@@ -1,3 +1,5 @@
+import { waitingRowsOf } from '../waiting-list'
+import { listedRequests, listedRequestWhere, offeredRequestIds } from './listed-requests'
 import { firstDayOf, NOTHING_READ, placesOf, waitingFrom } from '../first-day'
 import { ACCOUNTING_VIEW } from '@nexus/factory-domain/accounting/permissions'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
@@ -39,6 +41,9 @@ import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext, type RequestContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { seenOrdersWhere, seenRequestsWhere } from '../../../modules/sales/orders/access'
+import { ourEmptyDrafts } from '../../../modules/sales/portal-ordering/empty-drafts'
+import { offersFor } from '../../../modules/sales/portal-ordering/offers'
+import { DRAFT_REQUEST } from '../../../modules/sales/portal-orders/listed'
 import { typedFor } from '../../../modules/brand-privacy/mask'
 import { ownOrdersOf } from '../../../modules/sales/orders/on-the-order'
 import { handStepOf, standingStepsOf } from '../../../modules/sales/orders/step-read' // N16: the step shown
@@ -292,12 +297,24 @@ const accountRightOf = (roles: readonly string[], id: string): [string, Permissi
 }
 
 /**
+ * The sent orders that ended (refused, taken back, made an order, their quote over) and on which the customer wrote last: their chat stays in OUR lists
+ * until somebody answers or marks it done, exactly as in Sales › Customer replies (../waiting-list.ts, its walls too).
+ */
+const askedAfterwards = async (client: Reader, context: OfficeContext): Promise<string[]> =>
+  (await waitingRowsOf(client, context, { side: 'CUSTOMER', recordType: 'PortalOrderRequest' })).rows.map((row) => row.recordId)
+/** The same for one read of a list, asked once at the most. */
+const askedOnce = (client: Reader, context: OfficeContext): (() => Promise<string[]>) => {
+  let ids: Promise<string[]> | undefined
+  return () => (ids ??= askedAfterwards(client, context))
+}
+
+/**
  * The office's walls over chat threads, IN MEMORY before any page is cut: threads.read and the record type's gate (mayOnThread, with
  * the group wall for a group), the order wall for an order and a request (orders.view, or orders.view.own on an order the reader is
- * on), a request only while it is SENT with no order yet (a draft has no office chat), a General of a CUSTOMER or BRAND party
+ * on), a request only while it is SENT with no order yet, or answered with an offer that stands (./listed-requests), or while the customer waits for us on it (askedAfterwards); a draft has no office chat, a General of a CUSTOMER or BRAND party
  * the reader may view (parties.view), an adviser's of who sees the accounting, a supplier's or workshop's of who sees the purchases, a group never once deleted.
  */
-async function officeWalled(client: Reader, context: OfficeContext, threads: readonly ChatThread[], /* owr-f1-cap */ ordersWall?: Awaited<ReturnType<typeof orderWallFilter>>): Promise<ChatThread[]> {
+async function officeWalled(client: Reader, context: OfficeContext, threads: readonly ChatThread[], /* owr-f1-cap */ ordersWall?: Awaited<ReturnType<typeof orderWallFilter>>, asked = askedOnce(client, context)): Promise<ChatThread[]> {
   if (threads.length === 0) return []
   const actor = actorOf(context)
   const scopeOf = await wallScopesOf(client, threads)
@@ -305,7 +322,8 @@ async function officeWalled(client: Reader, context: OfficeContext, threads: rea
   const partyIds = unique(threads.filter((thread) => thread.recordType === 'Party').map((thread) => thread.recordId))
   const rightOf = new Map(partyIds.length === 0 ? [] : (await client.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, roles: true } })).flatMap((party) => accountRightOf(party.roles, party.id)))
   const requestIds = unique(threads.filter((thread) => thread.recordType === 'PortalOrderRequest').map((thread) => thread.recordId))
-  const sent = new Set(requestIds.length === 0 ? [] : (await client.portalOrderRequest.findMany({ where: { id: { in: requestIds }, status: 'SENT', salesOrderId: null }, select: { id: true } })).map((request) => request.id))
+  const listed = await listedRequests(client, requestIds)
+  if (requestIds.some((id) => !listed.has(id))) for (const id of await asked()) listed.add(id)
   return threads.filter((thread) => {
     const scope = scopeOf(thread)
     if (!mayOnThread(actor, THREADS_READ, thread.recordType, scope)) return false
@@ -314,7 +332,7 @@ async function officeWalled(client: Reader, context: OfficeContext, threads: rea
       case 'SalesOrder':
         return wall(record, scope)
       case 'PortalOrderRequest':
-        return sent.has(thread.recordId) && wall(record, scope)
+        return listed.has(thread.recordId) && wall(record, scope)
       case 'Party':
         return rightOf.has(thread.recordId) && can(actor, rightOf.get(thread.recordId)!, scope)
       case 'ChatGroup':
@@ -330,14 +348,15 @@ async function officeWalled(client: Reader, context: OfficeContext, threads: rea
  */
 export async function readableChatThreads(client: Reader, context: RequestContext, options: { readonly max: number; readonly since?: Date | null }): Promise<{ threads: ChatThread[]; capped: boolean }> {
   if (context.audience !== 'office') return { threads: [], capped: false }
+  const asked = askedOnce(client, context)
   // The designer's wall: a designer's newest message is the newest they READ — the walled statement says it (the plain one names the
   // newest of all). Everybody else: as before.
   const found = designsSomewhere(actorOf(context))
-    ? await officeReadableCandidates(client, context, await ownOrdersOf(client, context), options.max, options.since ?? null)
+    ? await officeReadableCandidates(client, context, await ownOrdersOf(client, context), options.max, options.since ?? null, asked)
     : await officeCandidates(client, context.actorId, options.max, options.since ?? null)
   const capped = found.length > options.max
   const threads = found.slice(0, options.max).flatMap((row) => toThread(row) ?? [])
-  return { threads: await officeWalled(client, context, threads), capped }
+  return { threads: await officeWalled(client, context, threads, undefined, asked), capped }
 }
 
 // ---- owr-f1-cap (OWNER-YES.md, addendum 2026-12-01 16:21 "the chat count at the top": the Owner picked A) ------------------------
@@ -354,8 +373,9 @@ export async function readableChatThreads(client: Reader, context: RequestContex
 export async function countableChatThreads(client: Reader, context: RequestContext, options: { readonly max: number; readonly since: Date | null }): Promise<{ threads: ChatThread[]; capped: boolean }> {
   if (context.audience !== 'office') return { threads: [], capped: false }
   const own = await ownOrdersOf(client, context)
-  const found = await officeReadableCandidates(client, context, own, options.max, options.since)
-  const walled = await officeWalled(client, context, found.flatMap((row) => toThread(row) ?? []), orderWallOf(context, own))
+  const asked = askedOnce(client, context)
+  const found = await officeReadableCandidates(client, context, own, options.max, options.since, asked)
+  const walled = await officeWalled(client, context, found.flatMap((row) => toThread(row) ?? []), orderWallOf(context, own), asked)
   return { threads: walled.slice(0, options.max), capped: walled.length > options.max }
 }
 
@@ -389,8 +409,9 @@ function canSql(actor: Actor, permission: Permission, columns: { readonly compan
 }
 
 /** officeCandidates with every office wall in its WHERE (countableChatThreads): at most `max` + 1 READABLE threads, newest first. */
-async function officeReadableCandidates(client: Reader, context: OfficeContext, own: Awaited<ReturnType<typeof ownOrdersOf>>, max: number, since: Date | null): Promise<CandidateRow[]> {
+async function officeReadableCandidates(client: Reader, context: OfficeContext, own: Awaited<ReturnType<typeof ownOrdersOf>>, max: number, since: Date | null, asked: () => Promise<string[]>): Promise<CandidateRow[]> {
   const actor = actorOf(context)
+  const offered = [...(await offeredRequestIds(client)), ...(await asked())]
   const values = new SqlValues()
   const thread = { company: 't."companyId"', site: 't."siteId"', party: 't."partyId"' }
   const order = { company: 't."companyId"', party: 't."partyId"' }
@@ -412,7 +433,7 @@ async function officeReadableCandidates(client: Reader, context: OfficeContext, 
   const member = `EXISTS (SELECT 1 FROM "ChatGroupMember" gm WHERE gm."groupId" = t."recordId" AND gm."userId" = ${values.add(context.actorId)}::uuid AND gm."endedAt" IS NULL)`
   const walls = `${canSql(actor, THREADS_READ, thread, values)} AND CASE t."recordType"
       WHEN 'SalesOrder' THEN ${orderWall}${gate('SalesOrder')}
-      WHEN 'PortalOrderRequest' THEN EXISTS (SELECT 1 FROM "PortalOrderRequest" r WHERE r."id" = t."recordId" AND r."status"::text = 'SENT' AND r."salesOrderId" IS NULL) AND ${orderWall}${gate('PortalOrderRequest')}
+      WHEN 'PortalOrderRequest' THEN EXISTS (SELECT 1 FROM "PortalOrderRequest" r WHERE r."id" = t."recordId" AND (r."status"::text = 'SENT' AND r."salesOrderId" IS NULL OR r."id"::text = ANY(${values.ids(offered)}))) AND ${orderWall}${gate('PortalOrderRequest')}
       WHEN 'Party' THEN (SELECT CASE WHEN 'CONSULTANT' = ANY (p."roles"::text[]) THEN ${canSql(actor, ACCOUNTING_VIEW, thread, values)} AND ${noDesigner}
           WHEN p."roles"::text[] && ARRAY['CUSTOMER', 'BRAND'] THEN ${canSql(actor, PARTIES_VIEW, thread, values)} AND ${noDesigner}
           WHEN p."roles"::text[] && ARRAY['SUPPLIER', 'SUBCONTRACTOR'] THEN ${canSql(actor, PURCHASING_VIEW, thread, values)} AND ${noDesigner}
@@ -543,7 +564,7 @@ async function officeQuietChats(client: Reader, context: OfficeContext, tab: Cha
     })
     for (const order of orders) out.push({ recordType: 'SalesOrder', id: order.id, at: order.createdAt })
     const requests = await client.portalOrderRequest.findMany({
-      where: { AND: [seenRequestsWhere(context, own), threadsRead as Prisma.PortalOrderRequestWhereInput, { status: 'SENT', salesOrderId: null }, { id: { notIn: [...(withMessage.get('PortalOrderRequest') ?? [])] } }, createdAfter(after)] },
+      where: { AND: [seenRequestsWhere(context, own), threadsRead as Prisma.PortalOrderRequestWhereInput, listedRequestWhere(await offeredRequestIds(client)), { id: { notIn: [...(withMessage.get('PortalOrderRequest') ?? [])] } }, createdAfter(after)] },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take,
       select: { id: true, createdAt: true },
@@ -645,7 +666,7 @@ export async function conversationRowsOf(client: Reader, reader: ChatRowReader, 
   const madeFrom = orderIds.length === 0 ? [] : await client.portalOrderRequest.findMany({ where: { salesOrderId: { in: orderIds } }, select: { salesOrderId: true, subject: true } })
   // N16 (owner round 2026-12-17): the step set by hand, the chip's step while it stands (a portal reader: only the ones shown to it).
   const standing = await standingStepsOf(client, orderIds, { customer: !office })
-  const requests = requestIds.length === 0 ? [] : await client.portalOrderRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, companyId: true, partyId: true, number: true, status: true, subject: true, pictureFileId: true } })
+  const requests = requestIds.length === 0 ? [] : await client.portalOrderRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, companyId: true, partyId: true, number: true, status: true, quoteId: true, subject: true, pictureFileId: true } })
   const groups = groupIds.length === 0 ? [] : await client.chatGroup.findMany({ where: { id: { in: groupIds } }, select: { id: true, companyId: true, partyId: true, name: true, tone: true, icon: true, photoFileId: true } })
   const members = groupIds.length === 0 ? [] : await client.chatGroupMember.findMany({ where: { groupId: { in: groupIds }, endedAt: null }, select: { groupId: true } })
   const partyIds = unique([...generalIds, ...orders.map((row) => row.partyId), ...requests.map((row) => row.partyId), ...groups.map((row) => row.partyId)])
@@ -768,7 +789,7 @@ export async function conversationRowsOf(client: Reader, reader: ChatRowReader, 
           // D7: a draft or a sent order has no number for the customer; the office names its request number.
           title: { ref: office ? request.number : null, customerSeq: null, subject: typedFor(reader.actor, request, request.subject), groupName: null, customerName: office ? nameOf(request.partyId) : null, companyName: null },
           picture: { kind: 'ORDER', recordType: 'PortalOrderRequest', recordId: request.id, fileId: request.pictureFileId },
-          life: lifeOf(orderLifeOf({ request: { status: request.status as RequestStatus } })),
+          life: lifeOf(orderLifeOf({ request: { status: request.status as RequestStatus, acceptedAs: request.quoteId ? 'QUOTE' : null } })),
           memberCount: null,
         })
         break
@@ -924,12 +945,8 @@ export async function officeChatCount(caller: CommandCaller): Promise<ChatCountA
 
 type PortalCandidateRow = { threadId: string; recordType: string; recordId: string; companyId: string | null; partyId: string | null; messageId: string; at: Date }
 
-/**
- * owr-s1-14 (look cv-C5; prototype chat.js:31 `chatThreads` over `ordersFor(door)`): the requests whose chat the portal lists — a draft
- * (for its keeper) and a sent request with no order yet, as the Orders page lists them. A request taken back or deleted (WITHDRAWN) and a
- * refused one (REFUSED) are gone from Orders, so their chats leave the list too (a discarded draft's row is deleted already).
- */
-export const PORTAL_LISTED_REQUEST_STATES = ['DRAFT', 'SENT'] as const
+/** The offers of the portal person's own customer (their requests are read behind the customer's own wall first). */
+const portalOffers = (caller: PartnerCaller, reader: PartnerReader) => offersFor({ inTenant: (work) => reader.inTenant(work), session: { partyId: caller.context.partyId } })
 
 /** The party's chat threads with a PARTNER message, newest first, in the partner scope (never the thread's last activity: no grant). */
 async function portalCandidates(client: FactoryClient, userId: string, partyId: string, max: number, since: Date | null): Promise<PortalCandidateRow[]> {
@@ -968,7 +985,7 @@ async function portalOpened(client: FactoryClient, caller: PartnerCaller, reader
 
 /**
  * The portal person's chat threads with a PARTNER message, newest first (the walls before any cut): its partner view opens the record,
- * a request only while it has no order yet (its order is the chat) and is a draft or sent (owr-s1-14), never a deleted group. `capped`:
+ * a request only while ./listed-requests lists it (its order is the chat then; a draft as its view opened it), never a deleted group. `capped`:
  * more than `max` had one.
  */
 export async function portalChatThreads(client: FactoryClient, caller: PartnerCaller, reader: PartnerReader, kinds: readonly PartnerKind[], options: { readonly max: number; readonly since?: Date | null }): Promise<{ threads: ChatThread[]; capped: boolean }> {
@@ -978,12 +995,12 @@ export async function portalChatThreads(client: FactoryClient, caller: PartnerCa
   if (threads.length === 0) return { threads, capped }
   const opened = await portalOpened(client, caller, reader, kinds, threads)
   const requestIds = unique(threads.filter((thread) => thread.recordType === 'PortalOrderRequest').map((thread) => thread.recordId))
-  const withoutOrder = new Set(requestIds.length === 0 ? [] : (await client.portalOrderRequest.findMany({ where: { id: { in: requestIds }, salesOrderId: null, status: { in: [...PORTAL_LISTED_REQUEST_STATES] } }, select: { id: true } })).map((request) => request.id))
+  const listed = await listedRequests(client, requestIds, { offers: portalOffers(caller, reader), drafts: {} })
   return {
     threads: threads.filter((thread) => {
       const key = `${thread.recordType}:${thread.recordId}`
       if (!opened.has(key)) return false
-      if (thread.recordType === 'PortalOrderRequest') return withoutOrder.has(thread.recordId)
+      if (thread.recordType === 'PortalOrderRequest') return listed.has(thread.recordId)
       return true
     }),
     capped,
@@ -1020,11 +1037,14 @@ async function portalQuietChats(client: FactoryClient, caller: PartnerCaller, re
       select: { id: true, createdAt: true },
     })
     for (const order of orders) out.push({ recordType: 'SalesOrder', id: order.id, at: order.createdAt })
-    // A draft only for whoever keeps the party's drafts (the request's partner view's rule, here in SQL); owr-s1-14: else only a SENT
-    // one (PORTAL_LISTED_REQUEST_STATES: never a withdrawn or refused request).
-    const draftRule = anyOf([{ status: 'SENT' }, { AND: [{ status: 'DRAFT' }, scopeWhere(actor, PORTAL_ORDER_DRAFTS_EDIT, ORDER_COLUMNS)] }])
+    // A draft only for whoever keeps the party's drafts (the request's partner view's rule, here in SQL).
+    const drafts = scopeWhere(actor, PORTAL_ORDER_DRAFTS_EDIT, ORDER_COLUMNS) as Prisma.PortalOrderRequestWhereInput
+    const listed = listedRequestWhere(await offeredRequestIds(client, portalOffers(caller, reader)), drafts)
+    // A draft that we started and that holds nothing yet is not the customer's (as on their Orders page).
+    const kept = await client.portalOrderRequest.findMany({ where: { AND: [DRAFT_REQUEST, drafts] }, select: { id: true } })
+    const ourEmpty = kept.length === 0 ? new Set<string>() : await reader.inTenant((db) => ourEmptyDrafts(db, caller.context.partyId, kept.map((row) => row.id)))
     const requests = await client.portalOrderRequest.findMany({
-      where: { AND: [threadsRead as Prisma.PortalOrderRequestWhereInput, draftRule as Prisma.PortalOrderRequestWhereInput, { salesOrderId: null }, { id: { notIn: [...(withMessage.get('PortalOrderRequest') ?? [])] } }, createdAfter(after)] },
+      where: { AND: [threadsRead as Prisma.PortalOrderRequestWhereInput, listed, { id: { notIn: [...(withMessage.get('PortalOrderRequest') ?? []), ...ourEmpty] } }, createdAfter(after)] },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take,
       select: { id: true, createdAt: true },

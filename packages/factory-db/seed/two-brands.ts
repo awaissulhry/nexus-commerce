@@ -116,6 +116,7 @@ export async function seed(context: SeedContext): Promise<TwoBrandsSeed> {
           sizes: [...SIZES],
           baseSize: '52',
           ppeCategory: PpeCategory.CATEGORY_II,
+          protectionSaid: true,
           ppeStandard: 'EN 17092-3:2020',
           ppeClass: 'AA',
           status: StyleStatus.ACTIVE,

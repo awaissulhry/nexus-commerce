@@ -210,6 +210,15 @@ export function aheadGroups(rows: readonly WaitingRow[], ahead: ReadonlyMap<stri
   return [...found.values()].map((one) => ({ wait: one.wait, sizes: one.rows.length === rows.length ? null : [...new Set(one.rows.map((row) => row.size))].join(', ') }))
 }
 
+/**
+ * The work orders of the pieces chosen whose labels lack exactly what this wait says. One that lacks something else has a line, and a yes, of its
+ * own: nobody says yes to a substitute that the page did not show.
+ */
+export function ordersLacking(wait: Pick<Wait, 'styleId' | 'labelWhy'>, baskets: readonly CheckBasket[]): readonly string[] {
+  const what = (one: Pick<Wait, 'styleId' | 'labelWhy'>) => JSON.stringify([one.styleId, one.labelWhy?.parts ?? [], (one.labelWhy?.materials ?? []).map(({ id, lacks, by }) => [id, lacks, by ?? null])])
+  return [...new Set(baskets.filter(({ check }) => (check?.standing?.waits ?? check?.rights?.waits ?? []).some((one) => one.label === 'NO_FIBRES' && what(one) === what(wait))).map(({ basket }) => basket.workOrderId))]
+}
+
 /** Of the baskets chosen: the ones this press releases, the ones a second person must release, and the ones that wait for something missing. */
 export function splitOf(rows: readonly WaitingRow[], draft: Draft, ahead: ReadonlyMap<string, readonly Wait[]> = new Map()): { readonly now: readonly WaitingRow[]; readonly second: readonly WaitingRow[]; readonly waits: readonly WaitingRow[] } {
   const waits = (row: WaitingRow) => (ahead.get(row.bundleId) ?? []).length > 0

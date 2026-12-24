@@ -4,6 +4,7 @@ import type { GateCover } from '@nexus/factory-domain/compliance/cert-gate/gate'
 import { daysToExpiry } from '@nexus/factory-domain/compliance/certificates/rules'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import { compositionOf } from '@nexus/factory-domain/compliance/labels/rules'
 import { can, holds, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { StyleComplianceView } from '@nexus/factory-domain/product/compliance/contracts'
@@ -36,6 +37,7 @@ import { serverClock, type Clock } from '../../../core/time'
 import { officeOf } from '../../compliance/certificates/certificates'
 import { gateRequestFor } from '../../compliance/certificates/gate'
 import { ownLabelOf } from '../../compliance/labels/own-label'
+import { fibresLacking } from '../../compliance/textile-rules/facts'
 import { coloursOfOthers } from '../styles/colours-of-others'
 import { styleScope } from '../styles/store' // B-PR-10
 
@@ -83,6 +85,7 @@ export const STYLE_SELECT = {
   brandPartyId: true,
   mtmAllowed: true,
   ppeCategory: true,
+  protectionSaid: true,
   ppeStandard: true,
   ppeClass: true,
   sizes: true,
@@ -114,6 +117,7 @@ export const styleFactsOf = (style: StyleRow) => ({
   code: style.code,
   productType: style.productType as ProductType,
   ppeCategory: style.ppeCategory as PpeCategory,
+  protectionSaid: style.protectionSaid,
   ppeStandard: style.ppeStandard,
   ppeClass: style.ppeClass,
   brandPartyId: style.brandPartyId,
@@ -363,6 +367,9 @@ export async function styleCompliance(caller: CommandCaller, styleId: string, qu
     const leaflets = statuses('USER_INFORMATION')
     const maker = classification.documentsRequired ? await readMaker(client, style, label) : null
 
+    // No stop: a label may go without them, with a reason (production/serials/without-fibres). A label nobody made yet is said on its own line; the customer's copy says nothing of it.
+    const composition = label ? await client.labelTemplate.findUnique({ where: { id: label.id }, select: { composition: true } }) : null
+    const fibres = !customerCopy && revision && composition ? await fibresLacking(client, { styleId, revisionIds: [revision.id], only: colourways.map((row) => row.id) }, compositionOf(composition.composition).composition) : null
     // Only of a certificate that covers what is made; the customer's copy says nothing of what we ask the notified body.
     const covering = new Set(checkedCells(cells).flatMap((cell) => (cell.status === 'COVERED' && cell.certificate ? [cell.certificate.id] : [])))
     const waits = customerCopy ? [] : (await certificateWaits(client, [revision?.id ?? null])).filter((wait) => covering.has(wait.certificateId))
@@ -429,6 +436,7 @@ export async function styleCompliance(caller: CommandCaller, styleId: string, qu
         })),
       },
       documents: { required: classification.documentsRequired, expectedLanguages, declarations, leaflets, takenBack: takenBackOf(papers, paperFiles), maker },
+      fibres,
       checks: checks.map(checkView),
       blockers: blockersOf(checks).map(checkView),
     }

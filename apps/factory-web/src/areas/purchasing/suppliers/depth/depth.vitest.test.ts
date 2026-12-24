@@ -11,6 +11,7 @@ import { SUPPLIERS } from '../../../parties/_shared/fixtures'
 import { designScreen as profileScreen } from '../../../../portal/supplier/profile/fixtures'
 import { changeHeld as portalHeld, draftProblems, ibanProblem, masked } from '../../../../portal/supplier/profile/bank/model'
 import { designScreen as listScreen } from '../fixtures'
+import { DocumentsTab, type DocumentsTabModel } from './view/DocumentsTab'
 import { designScreen as recordScreen } from '../record/fixtures'
 import { expiringTerm, onlyExpiring, SUPPLIERS_BAR, withExpiring } from '../list/bar'
 import { importHeldOf } from '../list/SupplierImport'
@@ -137,9 +138,38 @@ describe('the vault and the office review (SCM-020, B-W2b-189)', () => {
     const vault = vaultOf(CONCERIA)
     expect(nextStepWords(vault)).toEqual({ key: 'next.waiting', params: { count: 1 } })
     expect(nextStepWords({ ...vault, review: { uploads: [], changes: [] } })).toEqual({ key: 'next.expired', params: { count: 1 } })
+    // A changed address waits as a document does: never "Nothing waiting." beside it.
+    expect(nextStepWords({ ...vault, review: { ...vault.review, uploads: [] } })).toEqual({ key: 'next.changes', params: { count: 1 } })
     expect(gateWords(vault)).toEqual([{ key: 'gate.CR_VI_TEST_REPORT', params: { codes: 'DEMO-PL-SCAM08', count: 1 } }])
     expect(expiryWords('2026-11-12', '2026-11-30')).toEqual({ key: 'expiry.in', params: { count: 18 } })
     expect(expiryWords('2026-11-12', '2026-11-10')).toEqual({ key: 'expiry.ago', params: { count: 2 } })
+  })
+
+  it('what waits for our yes stands on top of the tab, a change before the documents; with nothing waiting it keeps its place', () => {
+    const vault = vaultOf(CONCERIA)
+    const draw = (over: Partial<DocumentsTabModel>) => {
+      const model: DocumentsTabModel = { vault: { status: 'ready', value: vault }, changes: { status: 'ready', value: CHANGES }, qualifications: { status: 'loading' }, can: ALL_CAN, today: '2026-11-12', questionnaireHref: null, notice: null, dialog: null, companies: [], ...over }
+      const html = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', NS]) }, createElement(DocumentsTab, { model })))
+      const at = (words: string) => html.indexOf(words)
+      return { review: at('aria-label="Waiting for our check"'), vault: at(`aria-label="${messagesFor('en', [NS])[NS]!['vault.title']}"`), change: at('Via del Cuoio 10'), upload: at('Documents sent'), html }
+    }
+    const both = draw({})
+    expect(both.review).toBeGreaterThan(-1)
+    expect(both.review).toBeLessThan(both.vault)
+    expect(both.change).toBeLessThan(both.upload)
+    expect(both.change).toBeGreaterThan(both.review)
+    // The change is read by itself: it shows while the documents are not read.
+    const alone = draw({ vault: { status: 'loading' } })
+    expect(alone.change).toBeGreaterThan(-1)
+    expect(alone.change).toBeLessThan(alone.vault)
+    // Only a colleague may decide it: said on top too, and never "Nothing waits" beside it.
+    const held = draw({ changes: null, vault: { status: 'ready', value: { ...vault, review: { ...vault.review, uploads: [] } } } })
+    expect(held.html.indexOf('deciding it needs the right')).toBeGreaterThan(-1)
+    expect(held.review).toBeLessThan(held.vault)
+    expect(held.html).not.toContain('Nothing waits for our check.')
+    const quiet = draw({ changes: { status: 'ready', value: [] }, vault: { status: 'ready', value: { ...vault, review: { uploads: [], changes: [] } } } })
+    expect(quiet.review).toBeGreaterThan(quiet.vault)
+    expect(quiet.html).toContain('Nothing waits for our check.')
   })
 
   it('never accepts an expired document; a refusal says why', () => {

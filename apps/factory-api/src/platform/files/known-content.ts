@@ -110,7 +110,7 @@ export async function picturesAmong(client: Reader, ids: readonly string[]): Pro
 }
 
 /** Records on which a stranger's things lie as long as nobody knows who they are: a file there is not ours, also when one of us put it there by hand. */
-const OF_STRANGERS = ['Inquiry', 'InboundEmail'] as const
+const OF_STRANGERS = ['Inquiry', 'InquiryLine', 'InboundEmail'] as const
 
 /**
  * The copies on another customer's record of a picture that is ours (a colour card, a leather): the chain of copies ends at a file one of our office put on

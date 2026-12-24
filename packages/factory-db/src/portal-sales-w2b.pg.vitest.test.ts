@@ -369,9 +369,9 @@ describe('order requests', () => {
     // The partner role cannot even write who decided (decidedById: no column grant).
     await expect(update(partner(), 'PortalOrderRequest', draft, `"decidedById" = $2::uuid`, seeded.orders.so1)).rejects.toThrow(DENIED)
     await expect(update(partner(), 'PortalOrderRequest', draft, `status = 'ACCEPTED', "salesOrderId" = $2::uuid, "decidedAt" = now()`, seeded.orders.so1)).rejects.toThrow(/the office decides order request/)
-    await expect(decide(`status = 'ACCEPTED'`)).rejects.toThrow(/the order or quote it became \(one\)/)
+    await expect(decide(`status = 'ACCEPTED'`)).rejects.toThrow(/the order or quote it became \(one; the order of its quote later\)/)
     const quote = (await admin(`SELECT id FROM "Quote" WHERE "tenantId" = $1::uuid AND "partyId" = $2::uuid LIMIT 1`, [a.tenantId, P1]))[0]!.id as string
-    await expect(decide(`status = 'ACCEPTED', "salesOrderId" = $3::uuid, "quoteId" = $4::uuid`, seeded.orders.so1, quote)).rejects.toThrow(/the order or quote it became \(one\)/)
+    await expect(decide(`status = 'ACCEPTED', "salesOrderId" = $3::uuid, "quoteId" = $4::uuid`, seeded.orders.so1, quote)).rejects.toThrow(/the order or quote it became \(one; the order of its quote later\)/)
     await expect(decide(`status = 'REFUSED'`)).rejects.toThrow(/words exactly when REFUSED/)
     await expect(decide(`status = 'REFUSED', "refuseReason" = 'x', "salesOrderId" = $3::uuid`, seeded.orders.so1)).rejects.toThrow(/exactly when ACCEPTED/)
     expect(await decide(`status = 'ACCEPTED', "salesOrderId" = $3::uuid`, seeded.orders.so1)).toBe(1)

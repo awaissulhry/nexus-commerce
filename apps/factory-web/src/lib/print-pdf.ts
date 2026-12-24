@@ -18,14 +18,15 @@ const DRAWN = 3
 let drop: (() => void) | null = null
 
 /** One file, or several (`null`: not there, left out). An address is read first. */
-export async function printPdf(pdf: PrintablePdf | null | readonly (PrintablePdf | null)[]): Promise<void> {
+export async function printPdf(pdf: PrintablePdf | null | readonly (PrintablePdf | null)[], /** `tab` false: what cannot be printed from here is an error, and opens nothing. */ { tab = true }: { readonly tab?: boolean } = {}): Promise<void> {
   const files = (typeof pdf === 'string' || pdf instanceof Uint8Array || pdf === null ? [pdf] : pdf).filter((file): file is PrintablePdf => file !== null)
   if (files.length === 0) return
   try {
     const read = await Promise.all(files.map(bytesOf))
     if (read.length === 1 && canShowPdfInline(navigator)) printFile(read[0]!)
     else await printDrawn(read)
-  } catch {
+  } catch (error) {
+    if (!tab) throw error
     // It can not be printed from here: the person gets it in a tab of its own.
     for (const file of files) window.open(typeof file === 'string' ? file : addressOf(file), '_blank', 'noopener')
   }

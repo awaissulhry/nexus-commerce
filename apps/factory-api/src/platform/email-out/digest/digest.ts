@@ -34,6 +34,7 @@ import type { Log } from '../../../core/queue'
 import { serverClock, type Clock } from '../../../core/time'
 import { heldRoles } from '../../auth/roles/access'
 import { companyLegalOf } from '../../documents/documents'
+import { stillTheirs } from '../../notifications/still-theirs'
 import { latestPerRecord, logDeliveries, NOTIFICATION_COLUMNS } from '../../notifications/store'
 // B-W2b-385 (PLT-141): the matrix's e-mail column decides what the digest lists.
 import { choiceFor, kindOf, madeQuiet } from '@nexus/factory-domain/notifications/preferences/preferences'
@@ -56,7 +57,8 @@ import { goneGroupIds, notOnGoneGroups } from '../../threads/chat/gone-groups' /
  *      not snoozed), of the kinds they chose (mentions, assignments, approvals, alerts by default), newest first, at
  *      most 50 listed ("and N more in the app"); none: nothing is sent, the day is marked checked. B-W2b-385: the kinds
  *      are the matrix's e-mail column set to "daily digest" (platform/notifications/preferences; the choice above is
- *      its quiet default), and a notification kept quiet (off in the app) is listed too;
+ *      its quiet default), and a notification kept quiet (off in the app) is listed too; one of a record that a role taken away since
+ *      opened is left out (platform/notifications/still-theirs);
  *   2. the mail is composed in memory in the person's language from each notification's own params (built for them,
  *      with only the amounts their grains reached), with the company's footer; one EmailOutbound row (record `User`,
  *      template `notifications.digest`, NO body) from the tenant's default NOTIFICATION identity (digestSender), sent at
@@ -216,14 +218,16 @@ export async function sendDigest(caller: CommandCaller, subscription: Subscripti
       return kind === null ? categories.includes(row.category) : choiceFor(matrix.cells, kind).digest
     })
     const latest = await latestPerRecord(client, subscription.userId, wanted.filter((row) => row.snoozedAt !== null).map((row) => row.recordId))
-    const open = wanted.filter((row) => madeQuiet(row) || stateOf(row, now, latest.get(`${row.recordType}:${row.recordId}`) ?? null) === 'OPEN')
+    const waiting = wanted.filter((row) => madeQuiet(row) || stateOf(row, now, latest.get(`${row.recordType}:${row.recordId}`) ?? null) === 'OPEN')
+    // Only what they may still see: a role may have been taken away since (notifications/still-theirs).
+    const tenantId = 'tenantId' in (caller.factoryContext ?? {}) ? (caller.factoryContext as { tenantId: string }).tenantId : ''
+    const open = await stillTheirs(client, tenantId, waiting, now)
     const user = await client.user.findUnique({ where: { id: subscription.userId }, select: { email: true, displayName: true } })
     const ids = [...new Set(open.flatMap((row) => peopleOf(row)))]
     const names = new Map(ids.length ? (await client.user.findMany({ where: { id: { in: ids } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName]) : [])
     // gh-b-15: the sender, by the ONE check the person's read asks too.
     const identity = await digestSender(client)
     // The person's grains now (their live roles): an amount whose grain they lost since the fan-out is left out.
-    const tenantId = 'tenantId' in (caller.factoryContext ?? {}) ? (caller.factoryContext as { tenantId: string }).tenantId : ''
     const grants = sessionGrants({ requireMfa: false }, await heldRoles(client, subscription.userId, now), true)
     const held = heldGrains({ audience: 'office', tenantId, grants })
     // B-TH-080: the messages the listed notifications are about, while the person may still read their threads.

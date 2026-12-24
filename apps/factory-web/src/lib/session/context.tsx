@@ -1,14 +1,17 @@
 'use client'
 
-import { createContext, useContext, useMemo, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react'
 import { browserApi } from '../api/browser'
 import type { ApiClient } from '../api/client'
+import { forgetLabels } from '../garment-labels-pdf'
 import type { OfficeSession } from './session'
 
 const SessionContext = createContext<OfficeSession | null>(null)
 
 /** Gives the office pages under it the signed-in person (loaded by the office layout). */
 export function OfficeSessionProvider({ session, children }: { session: OfficeSession; children?: ReactNode }) {
+  // Another person at this screen: the labels that the one before printed are not offered to them.
+  useEffect(() => forgetLabels, [session.user?.id])
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>
 }
 

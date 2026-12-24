@@ -81,6 +81,7 @@ import { FloorChatHost } from './chat/FloorChatHost'
 import { crewAddHeld } from './sign-in/crew-anyway' // owr-s5-ov-c3b-web (C23)
 import { useFloorChatTab } from './chat/store'
 // Fix round 21 Dec (FR-8): the screen's touches reach the server's idle end; a 401 for idle says the idle words.
+import { forgetLabels } from '../lib/garment-labels-pdf'
 import { listenForTouches, SessionHeartbeat, watchSignedOut } from './session-heartbeat'
 import { PinGate, withPinGate } from './own-phone/pin-gate'
 import { PinAskHost } from './own-phone/PinAskHost'
@@ -347,6 +348,8 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
 
   const device = load.status === 'ready' ? load.device : null
   const me = load.status === 'ready' ? load.me : null
+  // Another person at this tablet, or nobody: the labels that the one before printed are not offered to them.
+  useEffect(() => forgetLabels, [me?.worker.id])
   const sessionKey = me ? sessionKeyOf(me) : null
   // owr-s5-f4 (look18 N6; floor.json languageDialog.signedIn "until you sign out"): after a reload (or a crew switch) the language this
   // session chose comes back; another session (another person, a new sign-in) reads none; nobody signed in: nothing stays.

@@ -76,6 +76,12 @@ By hand, without the rehearsal: put the tag in `FACTORY_IMAGE_TAG` of the settin
 `migrate` runs the new migrations first, then the programs start again on the new images. The old tag alone brings you
 back only when the new build added no migration: a migration does not undo itself.
 
+## Is all well?
+    bash check.sh
+
+It only reads. It says OK or LOOK for each part, the pages, the data (every table against the last update's copy), who used it,
+the phones and the logs: counts and times, never a row or a secret.
+
 ## After the machine restarts
 Docker starts the database, Redis and the programs again by itself (`restart: unless-stopped`), once Docker runs.
 

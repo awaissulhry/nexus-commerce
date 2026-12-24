@@ -174,7 +174,8 @@ export interface DdtGoods {
   readonly quantity: number
   readonly batchNumber: string | null
   readonly serials: readonly string[]
-  readonly ppe: PpeMarking
+  /** Null: nobody of ours said yet if it protects its rider: the paper says nothing about it. */
+  readonly ppe: PpeMarking | null
   /** B-OP-042 (order page N6): the place of its order among the shipment's orders (0: the first); default 0. */
   readonly orderSeq?: number | undefined
 }
@@ -381,8 +382,9 @@ const PPE_ROMAN: Readonly<Record<PpeMarking['category'], string | null>> = { NOT
 /** The nature and quality of one cell's garments, in the DDT's language: style, colourway, size, PPE, batch, serials. */
 export function goodsDescription(goods: DdtGoods, language: DocumentLanguage): string {
   const words = WORDS[language]
-  const roman = PPE_ROMAN[goods.ppe.category]
-  const ppe = roman ? [words.ppe(roman), ...(filled(goods.ppe.standard) ? [goods.ppe.standard.trim()] : []), ...(filled(goods.ppe.class) ? [`${words.class} ${goods.ppe.class.trim()}`] : [])].join(', ') : null
+  const marking = goods.ppe
+  const roman = marking ? PPE_ROMAN[marking.category] : null
+  const ppe = marking && roman ? [words.ppe(roman), ...(filled(marking.standard) ? [marking.standard.trim()] : []), ...(filled(marking.class) ? [`${words.class} ${marking.class.trim()}`] : [])].join(', ') : null
   return [
     `${goods.styleName.trim()}, ${goods.colourway.trim()}, ${sizeSaid(words.size, goods.size, language)}${ppe ? ` (${ppe})` : ''}`,
     ...(filled(goods.batchNumber) ? [`${words.batch} ${goods.batchNumber.trim()}`] : []),

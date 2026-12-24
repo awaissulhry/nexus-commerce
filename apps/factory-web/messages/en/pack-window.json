@@ -75,8 +75,8 @@
     "invoice": "Its invoice travels with it. Once it left, it comes back only as a return."
   },
   "unpaid": {
-    "title_one": "Order {orders} is not paid",
-    "title_other": "Orders {orders} are not paid",
+    "title_one": "A payment for order {orders} is still open",
+    "title_other": "Payments for orders {orders} are still open",
     "text": "Send it anyway. “It left” does not ask again. The money people see it."
   },
   "foot": {

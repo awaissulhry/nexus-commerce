@@ -6,7 +6,7 @@ import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { passBaskets, sendBack, type Wait } from './api'
 import { checkBasket, checksRead, releasedRow, waitingRow } from './fixtures'
-import { aheadGroups, aheadOf, allGood, allOf, asksSaid, backMoves, CHECK_NS, customersOf, draftFor, eachPaper, faulted, groupsOf, labelReasonOf, labelsToCome, marked, NEW_DRAFT, outcomeOf, passBody, pointsOf, pressHeld, pressWords, releaseHeldBy, saidFrom, saidText, sinceOf, splitOf, stillThere, stillWaits, toggled, wayTo, withoutPapersOf, type Draft } from './model'
+import { aheadGroups, aheadOf, allGood, allOf, asksSaid, backMoves, CHECK_NS, customersOf, draftFor, eachPaper, faulted, groupsOf, labelReasonOf, labelsToCome, marked, NEW_DRAFT, ordersLacking, outcomeOf, passBody, pointsOf, pressHeld, pressWords, releaseHeldBy, saidFrom, saidText, sinceOf, splitOf, stillThere, stillWaits, toggled, wayTo, withoutPapersOf, type Draft } from './model'
 import type { QualityCheckModel } from './view/model'
 import { WaitLine } from './view/Outcome'
 import { QualityCheckView } from './view/QualityCheckView'
@@ -143,6 +143,17 @@ describe('a garment label that cannot print: why, and the one thing to do', () =
     expect(asksSaid([PAPER])).toEqual(['CERTIFICATE'])
     const drawn = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [CHECK_NS]) }, createElement(WaitLine, { wait: LABEL, prefix: '/w/A', may, labelAct: (styleId: string, said: ReactNode) => createElement('li', { 'data-style': styleId }, said) })))
     expect(drawn).toBe('<li data-style="style-1"><span>This order was started without a garment label.</span></li>')
+  })
+
+  it('two pieces of two work orders, one with a substitute: a yes to print without fibres goes only to the order that lacks what the line shows', () => {
+    const lacks = { id: 'm-1', code: 'T-1', name: 'Mesh lining', lacks: 'FIBRES' as const }
+    const wait = (size: string, materials: NonNullable<NonNullable<Wait['labelWhy']>['materials']>): Wait => ({ ...LABEL, label: 'NO_FIBRES', labelWhy: { ...NOTHING, size, parts: ['LINING'], materials } })
+    const plain = wait('L', [lacks])
+    const swapped = wait('L', [{ ...lacks, lacks: 'SUBSTITUTE', by: 'Cotton lining' }])
+    const of = (id: string, workOrderId: string, one: Wait) => checkBasket({ basket: { id, code: id, workOrderId }, check: { rights: { mayPass: true, mayOverFault: true, statementNeeded: false, waits: [one] }, standing: null } })
+    const baskets = [of('b-1', 'wo-1', plain), of('b-2', 'wo-2', swapped), of('b-3', 'wo-3', wait('XL', [lacks]))]
+    expect(ordersLacking(plain, baskets)).toEqual(['wo-1', 'wo-3'])
+    expect(ordersLacking(swapped, baskets)).toEqual(['wo-2'])
   })
 
   it('two sizes with two different reasons are two lines', () => {
@@ -310,7 +321,7 @@ describe('the press', () => {
       return (path.endsWith('/move') ? { groupId: 'grp-1', moved: 1, stay: 0, stayWords: [] } : { results: [] }) as T
     }
     const api: ApiClient = { request, get: (path, options) => request('GET', path, options), post: (path, options) => request('POST', path, options), bytes: async () => { throw new Error('no files here') } }
-    await passBaskets(api, [{ bundleId: 'bnd-1', clientEventId: 'press-0001' }])
+    await passBaskets(api, [{ bundleId: 'bnd-1', clientEventId: 'press-0001' }], 'list:made-up')
     await sendBack(api, { bundleIds: ['bnd-1'], toOperationId: 'op-sew', note: 'Zips', clientEventId: 'back-0001' })
     expect(writes).toEqual([
       { path: '/production/baskets/pass-and-release', body: { baskets: [{ bundleId: 'bnd-1', clientEventId: 'press-0001' }] } },

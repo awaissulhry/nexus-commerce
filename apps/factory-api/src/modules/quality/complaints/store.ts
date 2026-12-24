@@ -21,6 +21,7 @@ import {
   type ComplaintStatus,
 } from '@nexus/factory-domain/quality/complaints/rules'
 import { QUALITY_COMPLAINTS_ACKNOWLEDGE, QUALITY_COMPLAINTS_LOG, QUALITY_COMPLAINTS_MANAGE, QUALITY_COMPLAINTS_VIEW } from '@nexus/factory-domain/quality/complaints/permissions'
+import { categorySaid } from '@nexus/factory-domain/product/styles/rules'
 import { SALES_REPAIRS_MANAGE, SALES_REPAIRS_VIEW } from '@nexus/factory-domain/sales/repairs/permissions'
 import { StaleVersionError, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
@@ -199,7 +200,7 @@ export async function rowFacts(db: Reader, rows: readonly ComplaintRow[], contex
   const styleIds = unique(rows.map((row) => row.styleId))
   // FR-1 (the brand wall): another customer's private-label style is not named to a reader who does not reach that customer (a
   // style filled in from a garment's serial by a person who reaches every customer).
-  const styles = (styleIds.length ? await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, ppeCategory: true, brandPartyId: true } }) : []).filter(
+  const styles = (styleIds.length ? await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, ppeCategory: true, protectionSaid: true, brandPartyId: true } }) : []).filter(
     (style) => !style.brandPartyId || can(actor, QUALITY_COMPLAINTS_VIEW, { partyId: style.brandPartyId }),
   )
   const ids = rows.map((row) => row.id)
@@ -331,7 +332,7 @@ export async function complaintView(db: Reader, row: ComplaintRow, context: Offi
     ...base,
     description: row.description,
     contact: contact ? { id: contact.id, name: contact.name, email: contact.email } : null,
-    style: style ? { id: style.id, code: style.code, name: style.name, ppeCategory: style.ppeCategory } : null,
+    style: style ? { id: style.id, code: style.code, name: style.name, ppeCategory: categorySaid(style) } : null,
     garment: garmentSummary(seen, row.partyId),
     garmentHidden: seen.hidden,
     triagedAt: iso(row.triagedAt),

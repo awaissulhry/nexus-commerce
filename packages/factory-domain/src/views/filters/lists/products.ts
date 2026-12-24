@@ -18,6 +18,8 @@ import { DEADLINE, DEADLINE_ALWAYS, listFilters, PAST, type RowValues } from '..
 /** What the Status column of Products says: a draft with nothing before its release is "Ready for release", every other draft "Draft". */
 export const STYLE_LIST_STATES = ['DRAFT', 'READY', 'ACTIVE', 'ARCHIVED'] as const
 export type StyleListState = (typeof STYLE_LIST_STATES)[number]
+/** What the bar asks about its protection: its category, or that nobody said it yet (such a product is of no category). */
+export const PPE_CHOICES = ['NOT_SAID', ...PPE_CATEGORIES] as const
 
 /**
  * Products. `customer`: who it is made for; `family`: our own range, or made for a customer; `type`: the factory's own product type;
@@ -29,7 +31,7 @@ export const STYLE_FILTERS = listFilters({
     { key: 'customer', kind: 'choice' },
     { key: 'type', kind: 'choice' },
     { key: 'status', kind: 'choice', values: STYLE_LIST_STATES },
-    { key: 'ppe', kind: 'choice', values: PPE_CATEGORIES },
+    { key: 'ppe', kind: 'choice', values: PPE_CHOICES },
     { key: 'season', kind: 'choice', codes: true },
     { key: 'family', kind: 'choice', values: STYLE_FAMILIES },
     { key: 'sizeScale', kind: 'choice' },

@@ -65,7 +65,7 @@ export function StyleCardView({ style, currency, seesPrices, select, productHref
         </div>
         <div className="fw-pcat-pills">
           <Pill tone={style.ownLabel ? 'info' : 'neutral'}>{style.ownLabel ? t('card.ownLabel') : t('card.openRange')}</Pill>
-          <Pill tone={isPpe(style.ppe.category) ? 'warning' : 'neutral'}>{ppeWords(style.ppe, t)}</Pill>
+          {style.ppe ? <Pill tone={isPpe(style.ppe.category) ? 'warning' : 'neutral'}>{ppeWords(style.ppe, t)}</Pill> : null}
         </div>
         <dl className="fw-pcat-facts">
           <div>

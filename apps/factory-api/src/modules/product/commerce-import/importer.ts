@@ -1,4 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { COMMERCE_IMPORT_ACTION } from './action'
 import type { Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
@@ -51,7 +52,7 @@ import { asksEveryCustomer } from '../../../platform/imports/who'
  *              is the rows' creator; the audit rows name the import job.
  */
 
-export const COMMERCE_IMPORT_ACTION = 'product.styles.commerceImport'
+export { COMMERCE_IMPORT_ACTION }
 
 /** Stops the batch: the database changed since the check in a way the family no longer fits (apply again later). */
 class FamilyRefused extends ApiError {

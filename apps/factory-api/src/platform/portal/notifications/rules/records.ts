@@ -305,7 +305,13 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
     async drafts(context, raw) {
       const event = payload<{ invoiceId: string; number: string; partyId: string }>(invoicingEvents, 'invoice.issued', raw)
       const news = await newsOfIssued(context.tx, event.invoiceId)
-      return news ? [draft({ partyId: news.partyId, companyId: news.companyId, record: { type: 'Invoice', id: event.invoiceId, label: event.number }, messageKey: news.messageKey, params: news.params, anchor: null }, withPrice)] : []
+      if (!news) return []
+      const told = (params: PartnerDraft['params']) => draft({ partyId: news.partyId, companyId: news.companyId, record: { type: 'Invoice', id: event.invoiceId, label: event.number }, messageKey: news.messageKey, params, anchor: null }, withPrice)
+      if (news.params.toPay !== true) return [told(news.params)]
+      // "Please pay it" only for whom Home asks the same; who reads the invoice and may not pay it is told, and asked for nothing.
+      const asked = told(news.params)
+      const pays = (reader: PartnerReader) => isTaskFor(reader.actor, { kind: 'PAY_INVOICE', companyId: news.companyId, partyId: news.partyId })
+      return [{ ...asked, forReader: (reader: PartnerReader) => asked.forReader(reader) && pays(reader) }, told({ ...news.params, pays: false })]
     },
   },
   {

@@ -9,6 +9,7 @@ import { freshGuard } from '../auth/portal/testing/portal'
 import { addUser, Browser, enrolTotp, notBehindSystemClock, START, startHarness, stepUp, type Harness } from '../auth/sessions/testing/harness'
 import { storeGeneratedFile } from '../files/files'
 import { systemContext } from '../outbox/system'
+import { waitingFrom } from '../threads/first-day'
 import { inTenant, partnerWorld, signIn, type PartnerWorld, type Person } from '../search/partner/testing/world'
 
 /**
@@ -316,6 +317,42 @@ describe('owr-s1-r5-2 carried at Confirm: the order reads its request’s artwor
     expect((await as(owner.browser, 'GET', `/production/orders/${orderId}/print-start`)).designWaits).toBe(false)
     expect(((await as(owner.browser, 'GET', '/design-desk')).approvals as Json[]).filter((card) => card.orderId === orderId)).toEqual([])
     expect((await as(buyerA, 'GET', `/portal/sales-orders/${orderId}`)).order.designApproval).toBeNull()
+  })
+
+  it('their yes with nothing beside it waits for nobody, on the portal order and on the order; with words it does, and so does what they asked before it', async () => {
+    const past = (sql: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; ${sql}; COMMIT`)
+    const both = [sent, orderId]
+    const waiting = async () => ((await as(owner.browser, 'GET', `/threads/waiting?side=CUSTOMER&partyId=${world.p1}&limit=100`)).rows as Json[]).filter((row) => both.includes(row.recordId))
+    const counted = async () => (await as(owner.browser, 'GET', '/sales/incoming?tile=ALL')).counts.CUSTOMER_REPLIES as number
+    const onTop = async () => [(await as(owner.browser, 'GET', `/threads/PortalOrderRequest/${sent}`)).head.waiting, (await as(owner.browser, 'GET', `/threads/SalesOrder/${orderId}`)).head.waiting].map((wait) => wait?.on ?? null)
+    const threads = await admin<{ id: string; recordId: string }>('SELECT id, "recordId" FROM "Thread" WHERE "recordId" = ANY($1::uuid[])', [both])
+    // A colleague who began this moment: is there a word of before for them in the chat lists?
+    const forANewColleague = async () => {
+      const found = await system().withClient((client) => waitingFrom(client, newId(), new Date(h.clock.now().getTime() + 60_000), threads.map((thread) => thread.id)))
+      return threads.filter((thread) => found.has(thread.id)).map((thread) => thread.recordId).sort()
+    }
+    const said = async () => ({ list: (await waiting()).map((row) => row.recordId).sort(), top: await onTop(), chats: await forANewColleague() })
+    const nobody = { list: [], top: [null, null], chats: [] }
+    const count = await counted()
+    expect(await said()).toEqual(nobody)
+    // "Yes, but …", and a yes with changes.
+    const yeses = `id IN ('${sentAsk.id}', '${carried.id}')`
+    for (const words of [`answer = 'Made-up: yes, but a darker thread.'`, `answer = 'Made-up: a darker thread.', status = 'APPROVED_WITH_CHANGES'`]) {
+      await past(`UPDATE "ApprovalRequest" SET ${words} WHERE ${yeses}`)
+      expect(await said(), words).toEqual({ list: [...both].sort(), top: ['US', 'US'], chats: [...both].sort() })
+      expect(await counted(), words).toBe(count + 2)
+    }
+    await past(`UPDATE "ApprovalRequest" SET answer = NULL, status = 'APPROVED' WHERE ${yeses}`)
+    expect(await said()).toEqual(nobody)
+    // What they asked before the yes is not answered by it.
+    const question = newId()
+    await past(`INSERT INTO "Message" (id, "tenantId", "threadId", "partyId", direction, audience, channel, "authorKind", "authorName", "bodyText", "attachmentFileIds", "mentionedUserIds", at, "createdAt")
+      SELECT '${question}', m."tenantId", m."threadId", m."partyId", 'INBOUND', 'PARTNER', 'PORTAL', 'PARTY', 'Made-up buyer', 'Made-up: and when does it leave?', '{}', '{}', m.at - interval '1 millisecond', now()
+        FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = '${orderId}' AND m.direction = 'INBOUND' ORDER BY m.at DESC LIMIT 1`)
+    expect((await waiting()).map((row) => [row.recordId, row.lastMessage.excerpt])).toEqual([[orderId, 'Made-up: and when does it leave?']])
+    expect([await onTop(), await forANewColleague()]).toEqual([[null, 'US'], [orderId]])
+    await past(`DELETE FROM "Message" WHERE id = '${question}'`)
+    expect(await said()).toEqual(nobody)
   })
 
   it('the office takes that yes back: the list, the order’s requests, the print and the desk say so, and none counts it as a yes', async () => {

@@ -1025,3 +1025,7 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
 - Every generator has an `output` inside this package (`check-prisma-output`). No `Float` (`check-no-float`): amounts
   are Int minor units, unit prices and costs Decimal(18,6), quantities Decimal(18,4).
 - Never hand-edit `src/generated/` or a policy migration.
+- The day a rule counts in: a new guard never asks Italy's day (`factory_money_rome_day`, `factory_people_today`, `AT TIME ZONE 'Europe/Rome'`). "Not after today" asks
+  `factory_day_latest(tenant, company, site, at)`, "not before the day it came" `factory_day_earliest(…)`, a closed month `factory_period_refuse_locked_at(tenant, company, at, what)`: they take the company's
+  day, its site's and Italy's, because the server moves to the company's day module by module. A function that is written again starts from its LAST version (…_company_day_guards wrote 58);
+  `company-day.pg.vitest.test.ts` names the twelve that may still say Italy, and leads `now()` to an hour where the days differ.

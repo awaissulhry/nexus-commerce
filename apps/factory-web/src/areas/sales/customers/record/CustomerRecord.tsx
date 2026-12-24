@@ -28,7 +28,8 @@ import { useCustomerWork, useReacceptOrders, type WorkCan } from './use-customer
 import { CustomerDock, WorkTab, type DockPick } from './view/WorkTab'
 import { useCustomerDock } from './use-customer-work' // F-SA-279: the dock follows the row (`dock=`), All of <customer>
 import { DepthDialogs } from '../../../../record-panels/files/view/DepthParts' // F-OF-301 (T): the docked order's Versions…
-import { workAskAddress, type WorkAsk } from './use-customer-work' // F-CP-104: New order and Import orders in place
+import { workAskAddress, type WorkAsk } from './use-customer-work' // F-CP-104: Import orders in place
+import { useStartOrder } from './use-start-order'
 import { priceDifferOf } from './use-customer-work' // F-CP-141: the Money tab's "Prices differ on {count} orders ›"
 import { useAllOfCustomer } from '../../../_shared/record-thread/all-of-customer/use-all-of-customer' // F-SA-279: All of <customer>, read by the page
 import { readUnreadWith } from '../../../../lib/last-message-cell/api' // F-OP-213: whether the customer's thread may be read
@@ -72,7 +73,7 @@ import { mayOpenContacts } from '../../../../lib/designer-contact/use-party-cont
 // F-CT-405: end
 import { useBandHold } from './use-band-hold' // owr-b-5a (D12 sample band 1): the band's ONE status says On hold
 import { tileOf } from './use-customer-work' // owr-b-5a: the band's need chips read the Work band's own reads
-import type { CustomerNeeds } from './band-status'
+import { takesOrders, type CustomerNeeds } from './band-status'
 
 /**
  * `/w/<company>/sales/customers/<id>` (SCR-033): the customer's record. F-SA-270: its own view (./view/CustomerRecordView), split
@@ -194,7 +195,7 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
       <OpenTasksDialog customer={named.name} tasks={work.reads.tasks} onPick={pickOrGeneral} onClose={() => setWin(null)} />
     ) : null
   // ---- end F-SA-278
-  // ---- F-CP-104 (C2a): the band's New order and ⋯ Import orders for <customer>… open on this page — the ask is kept in memory (never an
+  // ---- F-CP-104 (C2a): the band's ⋯ Import orders for <customer>… opens on this page — the ask is kept in memory (never an
   // address term: nothing to loop on, a reload does not reopen it); on another tab the page writes `tab=work` first (one replace), the
   // Work sheet serves the ask once it is here. Without the Work tab (no orders.view) the old doors stay.
   const router = useRouter()
@@ -204,7 +205,13 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
     const address = workAskAddress(`${prefix}/sales/customers/${encodeURIComponent(partyId)}`, tab)
     if (address) router.replace(address, { scroll: false })
   }
-  const doors = can.orders ? { onNewOrder: () => askWork('new'), onImport: () => askWork('import') } : {}
+  // owr-b-5a (plan § 3 D12, sample band 1; prototype rec.js custBand): whether a hold is in force, for the band's ONE status on every tab
+  // (the holds read, parties.view — the right that opens this page); null while read: the customer's own state.
+  const onHold = useBandHold(partyId, record.party !== null && record.party !== undefined && can.view)
+  // New order: the draft of this customer, its lines open at once, from every tab.
+  const startOrder = useStartOrder({ prefix, companyId: session.company?.id ?? null, party: named })
+  const newOrderHere = !!record.party && takesOrders(record.party.status, onHold) // the empty sheet's button: the band's own rule
+  const doors = can.orders ? { onNewOrder: () => void startOrder(), onImport: () => askWork('import') } : {}
   // ---- end F-CP-104
   // ---- owr-s2-34 (look round 5, C-O10a; the Owner's D12 rule): the Work sheet's search, Sort, Views, Export and Work · Money have no place in
   // the design's bar — the band's ONE More actions menu opens them ("Search, sort and views", on the Work tab only); a search that is on keeps
@@ -227,7 +234,7 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
   // ---- end F-CM-104
   // F-SA-277: Quotes & incoming — a row's click docks its quote's or request's thread.
   const quotesTab = named && tab === 'quotes' ? <QuotesIncomingTab party={named} counts={pageCounts /* F-CQ-302 */} onPick={onPick} onFocus={customerDock.onFocus} shown={customerDock.shown} /> : null
-  const workTab = named && tab === 'work' && can.orders ? <WorkTab party={named} prefix={prefix} work={work} can={workCan} picked={customerDock.shown /* F-SA-279: the row marked = the record docked */} onPick={onPick} onFocus={customerDock.onFocus} onWindow={setWin /* F-SA-278 */} ask={ask} onAsked={() => setAsk(null) /* F-CP-104 */} tools={{ asked: workTools, onHeld: setWorkToolsHeld } /* owr-s2-34 */} before={before /* F-CW-101 */} urgencyFoot={urgencyFoot /* F-CW-302 */} mayIncoming={session.permissions.includes('sales.inquiries.view') /* cw fx5 (W-10): may open Sales › Incoming */} /> : null
+  const workTab = named && tab === 'work' && can.orders ? <WorkTab party={named} prefix={prefix} work={work} can={workCan} picked={customerDock.shown /* F-SA-279: the row marked = the record docked */} onPick={onPick} onFocus={customerDock.onFocus} onWindow={setWin /* F-SA-278 */} ask={ask} onAsked={() => setAsk(null) /* F-CP-104 */} {...(newOrderHere ? { onNewOrder: () => void startOrder() } : {})} tools={{ asked: workTools, onHeld: setWorkToolsHeld } /* owr-s2-34 */} before={before /* F-CW-101 */} urgencyFoot={urgencyFoot /* F-CW-302 */} mayIncoming={session.permissions.includes('sales.inquiries.view') /* cw fx5 (W-10): may open Sales › Incoming */} /> : null
   // ---- end F-SA-276
   // F-CA-118 (customer page › People & addresses, lane ca-; 13-backend §5.3; Z13, Z15): the tab's container, built on every tab (it reads
   // only while People shows), its view only on `?tab=people`; today's riders / profiles and personal-data cards stand under the new
@@ -295,9 +302,6 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
   const termsTab = named && record.party && tab === 'terms' ? <TermsTab model={terms.model} actions={terms.actions} requirements={terms.requirementsWindow /* F-CT-508 */} companyId={session.company?.id ?? null /* owb-b5 (w5.5): S3's slot */} /> : null
   const termsNotice = <TermsNotices notices={terms.notices} />
   // F-CT-405: end
-  // owr-b-5a (plan § 3 D12, sample band 1; prototype rec.js custBand): whether a hold is in force, for the band's ONE status on every tab
-  // (the holds read, parties.view — the right that opens this page); null while read: the customer's own state.
-  const onHold = useBandHold(partyId, record.party !== null && record.party !== undefined && can.view)
   // owr-s2-20 (the Owner, 2026-11-30 "One hold": the customer's menu item opens the SAME Hold as the Terms tab; the separate Block goes):
   // the ONE hold window, mounted ONCE here for every tab (Terms and Money open it too: one state); the band's "Put on hold…" only for who
   // may put this customer on hold (the server's answer first, parties.hold as the fallback).

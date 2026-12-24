@@ -662,6 +662,7 @@ export function completeHeldWords(
   if (held !== 'held.openPoints') return { key: held }
   const open = openPointLetters(record.points)
   if (open.length > 0) return { key: 'held.openPointsList', params: { count: open.length, points: open.join(', ') } }
+  if (record.file.style.ppeCategory === 'NOT_SAID') return { key: 'held.notSaid' }
   if (needsCertificate(record.file.style.ppeCategory) && !record.file.certificate) return { key: 'held.certificateNeeded' }
   return { key: 'held.openPoints' }
 }

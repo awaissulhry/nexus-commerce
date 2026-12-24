@@ -578,6 +578,11 @@ describe('a protective garment among the good garments', { timeout: 120_000 }, (
     const [was] = await admin<{ value: string }>(`SELECT "ppeCategory"::text AS value FROM "Style" WHERE id = $1`, [style])
     await category('NOT_PPE')
     await back((await ok('warehouse', 'POST', '/inventory/now/move', move(SECOND, GOOD))).actId)
+    // Kept as not protective, but nobody ever said it (running work of before): it asks.
+    const [standard] = await admin<{ standard: string | null; class: string | null }>(`SELECT "ppeStandard" AS standard, "ppeClass" AS class FROM "Style" WHERE id = $1`, [style])
+    await past(`UPDATE "Style" SET "protectionSaid" = false, "ppeStandard" = NULL, "ppeClass" = NULL WHERE id = $1`, [style])
+    expect((await refused('warehouse', 'POST', '/inventory/now/move', move(SECOND, GOOD), 409)).paths).toContain(GATE)
+    await past(`UPDATE "Style" SET "protectionSaid" = true, "ppeStandard" = $2, "ppeClass" = $3 WHERE id = $1`, [style, standard!.standard, standard!.class])
     await category(was!.value)
     expect(await at(GOOD)).toBe(0)
 

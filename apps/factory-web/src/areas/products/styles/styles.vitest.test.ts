@@ -16,7 +16,8 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import { recordAddress, listAddress } from '../../../lib/records/record-links'
 import { firstOfficePage, OFFICE_NAV, OFFICE_PAGES, officeNavFor } from '../../../shell/nav/office-nav'
 import { demoBom, demoRouting, demoStyle, REV, ROWS, SIZES } from './demo/fixtures'
-import { identityPatch } from './record/view/OverviewTab'
+import { customsDraftOf } from './record/customs'
+import { identityPatch, typeChosen } from './record/view/OverviewTab'
 import { designScreen as listScreen } from './list/fixtures'
 import { CHIP_VIEWS } from './list/list-model'
 import { designScreen as recordScreen } from './record/fixtures'
@@ -195,6 +196,20 @@ describe('the forms say only what the API accepts', () => {
     expect(identityPatch(style, same)).toEqual({})
     expect(identityPatch(style, { ...same, name: ' Giacca Nuova ', season: '' })).toEqual({ name: 'Giacca Nuova', season: null })
     expect(identityPatch(style, { ...same, ppe: { ppeCategory: 'CATEGORY_II', ppeStandard: 'EN 17092-3:2020', ppeClass: 'AA' } })).toEqual({ ppeCategory: 'CATEGORY_II', ppeStandard: 'EN 17092-3:2020', ppeClass: 'AA' })
+  })
+
+  it('a T-shirt that becomes a jacket: its "no" is cleared and not sent; said again it is sent; back to other goods it is what it was', () => {
+    const none = { ppeStandard: null, ppeClass: null }
+    const style = { ...demoStyle(), productType: 'OTHER' as const, ppeCategory: 'NOT_PPE' as const, protectionSaid: true, ...none }
+    const same = { code: style.code, name: style.name, productType: style.productType, season: style.season ?? '', brandPartyId: style.brand?.id ?? null, description: style.description ?? '', mtmAllowed: style.mtmAllowed, ppe: { ppeCategory: style.ppeCategory, ...none }, customs: customsDraftOf(style, 'it') }
+    const jacket = typeChosen(style, same, 'JACKET')
+    expect(jacket.ppe).toEqual({ ppeCategory: null, ...none })
+    expect(identityPatch(style, jacket)).toEqual({ productType: 'JACKET' })
+    expect(identityPatch(style, { ...jacket, ppe: { ppeCategory: 'NOT_PPE', ...none } })).toEqual({ productType: 'JACKET', ppeCategory: 'NOT_PPE', ...none })
+    expect(typeChosen(style, jacket, 'VEST').ppe.ppeCategory).toBeNull()
+    expect(identityPatch(style, typeChosen(style, jacket, 'OTHER'))).toEqual({})
+    // An answer the person chose already stays chosen.
+    expect(typeChosen(style, { ...same, ppe: { ppeCategory: 'CATEGORY_I', ...none } }, 'JACKET').ppe.ppeCategory).toBe('CATEGORY_I')
   })
 
   it('reads decimals typed either way, refuses what is not a number', () => {

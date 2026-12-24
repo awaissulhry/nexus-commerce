@@ -47,6 +47,7 @@
       "CATEGORY_III": "Categoria III — rischi mortali o irreversibili"
     },
     "becomes": "Da allora ogni suo capo vale come protettivo, anche quelli già fatti. Servono il certificato, la dichiarazione e le istruzioni: quello che manca è in Conformità.",
+    "again": "Il “no” valeva per altri articoli. Per l’abbigliamento da moto si chiede di nuovo: rispondi qui sotto, oppure salva e lascia la domanda aperta.",
     "why": {
       "NOT_PPE": "Capo moda: nessun certificato, nessuna dichiarazione di conformità.",
       "CATEGORY_I": "Autocertificato; capi e guanti da moto non sono di categoria I.",
@@ -54,6 +55,7 @@
       "CATEGORY_III": "Certificato e controlli di produzione dell’organismo notificato."
     },
     "short": {
+      "NOT_SAID": "Non ancora detto",
       "NOT_PPE": "Non DPI",
       "CATEGORY_I": "Cat. I",
       "CATEGORY_II": "Cat. II",
@@ -167,7 +169,7 @@
       "state": "Il suo stato non lo consente più: è stato riletto.",
       "blocked": "Il rilascio è stato rifiutato: il controllo qui sotto dice cosa sistemare.",
       "codeTaken": "Questo codice è già usato da un altro record: scegline un altro.",
-      "protection": "Ci sono capi fatti, venduti o ordinati come protettivi. Solo chi tiene le dichiarazioni di conformità può togliere o abbassare la sua protezione.",
+      "protection": "Abbigliamento da moto, e prodotti con capi già fatti, venduti o ordinati: solo chi tiene le dichiarazioni di conformità può togliere o abbassare la protezione.",
       "invalid": "Il server ha rifiutato un valore: controlla i campi segnati.",
       "stepUp": "Conferma la tua identità (codice dell’app) e ripeti.",
       "signed_out": "La sessione è scaduta: accedi di nuovo. Nulla è stato salvato.",
@@ -610,6 +612,9 @@
       "archiveHeld_other": "{count} sono già archiviati: toglili dalla selezione.",
       "archiveTitle_one": "Archiviare {count} prodotto?",
       "archiveTitle_other": "Archiviare {count} prodotti?",
+      "protection_one": "Protegge chi lo indossa?",
+      "protection_other": "Questi {count} proteggono chi li indossa?",
+      "protectionMany": "Al massimo {max} spunte",
       "archiveAct": "Archivia"
     },
     "margin": {
@@ -627,7 +632,8 @@
     "mtm": "Su misura",
     "protection": {
       "ce": "CE {class}",
-      "noClass": "Nessuna classe"
+      "noClass": "Nessuna classe",
+      "notSaid": "Non detto"
     },
     "noPicture": "Nessuna immagine ancora",
     "pictureOf": "L'immagine principale di {code}",
@@ -821,6 +827,16 @@
       "title_one": "{count} cosa ferma ancora questo prodotto",
       "title_other": "{count} cose fermano ancora questo prodotto",
       "addPaper": "Aggiungi il documento…"
+    },
+    "fibres": {
+      "missing": "L’etichetta non dice le fibre di: {parts}. La legge le chiede per le parti tessili.",
+      "fill": "Scrivile",
+      "part": {
+        "SHELL": "tessuto esterno",
+        "LINING": "fodera",
+        "PADDING": "imbottitura",
+        "MEMBRANE": "membrana"
+      }
     }
   },
   "keys": {

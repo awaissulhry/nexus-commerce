@@ -130,8 +130,8 @@ export async function beforeOrderCountsByParty(client: Reader, actor: Actor, par
         if (tally) tally.portal[row.status as PortalOrderStatus] = row._count._all
       }
       if (rights.portal) {
-        // Q5: accepted as an order (WON); the rest of ACCEPTED became a quote (MOVED).
-        for (const row of await client.portalOrderRequest.groupBy({ by: ['partyId'], where: { AND: [scope, ofParty, { status: 'ACCEPTED', salesOrderId: { not: null } }] }, _count: { _all: true } })) {
+        // Q5: accepted as an order (WON); the rest of ACCEPTED became a quote (MOVED), also once the quote's order is named on it: the quote is the one won.
+        for (const row of await client.portalOrderRequest.groupBy({ by: ['partyId'], where: { AND: [scope, ofParty, { status: 'ACCEPTED', salesOrderId: { not: null }, quoteId: null }] }, _count: { _all: true } })) {
           const tally = tallyOf(row.partyId)
           if (tally) tally.portalAsOrder = row._count._all
         }

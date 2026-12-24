@@ -756,6 +756,8 @@ export const linkQuoteView = output({
   /** What the page may offer now, and what it must ask first. */
   answers: z.array(output({ action: z.enum(['accept', 'decline']), typedName: z.enum(['required', 'optional', 'none']), email: z.boolean(), noWithdrawal: z.boolean() })),
   acceptance: output({ signerName: z.string(), acceptedAt: instant(), documentSha256: z.string(), termsVersion: z.string().nullable() }).nullable(),
+  /** The order made of the accepted quote is confirmed; false: not made yet, or it waits for a check of ours. */
+  orderConfirmed: z.boolean(),
   deposit: output({
     id: id(),
     kind: z.enum(STORED_DEPOSIT_KINDS),

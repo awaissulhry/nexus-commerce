@@ -1,6 +1,7 @@
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { decimalOf, decimalText } from '@nexus/factory-domain/product/units/units'
+import { categorySaid } from '@nexus/factory-domain/product/styles/rules'
 import { asWords, wordsIn, type Words } from '@nexus/factory-domain/production/instructions/rules'
 import type { CommandCaller } from '../../../core/command'
 import { assertDesignOpen } from '../baskets/design'
@@ -130,7 +131,7 @@ export async function floorSpec(caller: CommandCaller, query: BundleRef) {
     const cell = bundle ? await db.workOrderSize.findUnique({ where: { id: bundle.workOrderSizeId }, select: { id: true, size: true, quantity: true, colourwayId: true, styleId: true } }) : null
     const workOrder = await db.workOrder.findUnique({ where: { id: state.workOrder.id }, select: { id: true, number: true, batchNumber: true, styleId: true, styleRevisionId: true, labelTemplateId: true, releasedAt: true } })
     if (!bundle || !cell || !workOrder) throw new NotFoundError('Bundle not found.')
-    const style = await db.style.findUnique({ where: { id: workOrder.styleId }, select: { id: true, code: true, name: true, sizeScaleId: true, ppeCategory: true, ppeStandard: true, ppeClass: true } })
+    const style = await db.style.findUnique({ where: { id: workOrder.styleId }, select: { id: true, code: true, name: true, sizeScaleId: true, ppeCategory: true, protectionSaid: true, ppeStandard: true, ppeClass: true } })
     const revision = workOrder.styleRevisionId ? await db.styleRevision.findUnique({ where: { id: workOrder.styleRevisionId }, select: { id: true, revision: true, status: true, releasedAt: true, effectiveFrom: true } }) : null
     const colourway = await db.colourway.findUnique({ where: { id: cell.colourwayId }, select: { code: true, name: true } })
     const size = style ? await db.size.findFirst({ where: { scaleId: style.sizeScaleId, code: cell.size }, select: { code: true, label: true, bodyMeasures: true } }) : null
@@ -145,7 +146,7 @@ export async function floorSpec(caller: CommandCaller, query: BundleRef) {
     return {
       bundle: { id: bundle.id, code: bundle.code, quantity: bundle.quantity, part: bundle.part },
       workOrder: { id: workOrder.id, number: workOrder.number, batchNumber: workOrder.batchNumber, releasedAt: workOrder.releasedAt ? toUtcIso(workOrder.releasedAt) : null },
-      style: style ? { id: style.id, code: style.code, name: style.name, ppeCategory: style.ppeCategory as string, ppeStandard: style.ppeStandard, ppeClass: style.ppeClass } : null,
+      style: style ? { id: style.id, code: style.code, name: style.name, ppeCategory: categorySaid(style), ppeStandard: style.ppeStandard, ppeClass: style.ppeClass } : null,
       /** The revision the work order was released on: its spec is frozen with it. */
       revision: revision ? { id: revision.id, revision: revision.revision, status: revision.status as string, releasedAt: revision.releasedAt ? toUtcIso(revision.releasedAt) : null } : null,
       colourway: colourway ? { code: colourway.code, name: colourway.name } : null,

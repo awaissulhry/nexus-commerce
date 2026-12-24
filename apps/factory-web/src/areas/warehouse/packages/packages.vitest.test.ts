@@ -154,7 +154,7 @@ describe('drawn', () => {
     expect(html).toContain('Send this change')
     expect(html.match(/type="radio"/g)).toHaveLength(3)
     expect(html).toContain('It is at Stitching.')
-    expect(html).toContain('Order SEED-SO-0112 is not paid yet')
+    expect(html).toContain('A payment for order SEED-SO-0112 is still open')
     expect(html).toContain('Seed Racing must say yes to this.')
     expect(html).not.toContain('nothing on the invoice')
   })

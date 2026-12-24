@@ -1,0 +1,11 @@
+/* "The label names no fibres for …": the words, the two ways under them, and the reason when it is asked. */
+.fw-nf {
+  display: grid;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-nf-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}

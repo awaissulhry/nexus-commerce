@@ -241,7 +241,7 @@ const user = (n: number, displayName: string, email: string, extra: Partial<User
 export const USERS: User[] = [
   user(1, DEMO_USER.displayName, DEMO_USER.email, { locale: 'en', roles: [assignmentOf(0)] }),
   user(2, 'Bea Esempio', 'bea.esempio@example.com', { roles: [assignmentOf(1)] }),
-  user(3, 'Carlo Prova', 'carlo.prova@example.com', { roles: [assignmentOf(2, { companies: [DEMO_COMPANIES[0].id] })], mfaEnabled: false }),
+  user(3, 'Carlo Prova', 'carlo.prova@example.com', { roles: [assignmentOf(2, { companies: [DEMO_COMPANIES[0].id] })], mfaEnabled: false, noMail: { why: 'CAME_BACK', since: '2026-12-22T09:00:00Z' } }),
   user(4, 'Dora Campione', 'dora.campione@example.com', { roles: [assignmentOf(3, { companies: [DEMO_COMPANIES[0].id], sites: [SITES[0].id] }), assignmentOf(4, { all: true })] }),
   user(5, 'Elio Saggio', 'elio.saggio@example.com', { status: 'INVITED', roles: [assignmentOf(2, { companies: [DEMO_COMPANIES[1].id] })], mfaEnabled: false, lastSignInAt: null, invitationExpiresAt: '2026-11-04T09:00:00.000Z' }),
   user(6, 'Fabia Modello', 'fabia.modello@example.com', { status: 'SUSPENDED', roles: [assignmentOf(5, { companies: [DEMO_COMPANIES[0].id] })], lastSignInAt: at(12, 15) }),

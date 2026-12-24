@@ -51,7 +51,7 @@ export const fetchLibrary = (api: ApiClient, query: LibraryQuery, signal?: Abort
   })
 
 // ── conformity per style received ─────────────────────────────────────────────────────────────────────────────────────
-export const RECEIVED_STATES = ['COMPLETE', 'INCOMPLETE', 'NOT_REQUIRED'] as const
+export const RECEIVED_STATES = ['COMPLETE', 'INCOMPLETE', 'NOT_REQUIRED', 'NOTHING'] as const
 export type ReceivedState = (typeof RECEIVED_STATES)[number]
 
 const words = z.object({ it: z.string(), en: z.string() })
@@ -89,7 +89,8 @@ export const conformitySchema = z.object({
   styles: z.array(
     z.object({
       style: z.object({ code: z.string(), name: z.string() }),
-      ppe: z.boolean(),
+      /** Null: the factory did not say yet if it protects its rider. */
+      ppe: z.boolean().nullable(),
       certificateRequired: z.boolean(),
       standard: z.string().nullable(),
       ppeClass: z.string().nullable(),

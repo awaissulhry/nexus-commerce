@@ -257,6 +257,13 @@ describe('the CE class check (owr-s4-f10)', () => {
     expect([...CHANGE_ORDER_RELEASE_CODES].sort()).toEqual(['CHANGE_ORDER_NOT_APPROVED', 'CHANGE_ORDER_NOT_EFFECTIVE'])
     expect(releasableAnyway([])).toBe(false)
   })
+  it('nobody said yet if it protects its rider: that alone is asked, and nobody releases past it', () => {
+    const gate = releaseGate(facts({ mainMaterial: { productType: 'OTHER', ppeCategory: null, names: [], ppeClass: null, protectionSaid: false } }))
+    expect(gate.blockers.map((entry) => entry.code)).toEqual(['PROTECTION_NOT_SAID'])
+    expect(gate.releasable).toBe(false)
+    expect(releasableAnyway(gate.blockers)).toBe(false)
+    expect(releaseChecksOf(gate.blockers)).toMatchObject([{ code: 'PROTECTION_NOT_SAID', overridable: false, said: { en: expect.stringContaining('Nobody said yet'), it: expect.any(String) } }])
+  })
   it('a CE class chosen, a product that is not PPE, or a fact not read (a frozen revision): nothing to hold', () => {
     expect(releaseGate(facts({ mainMaterial: { productType: 'JACKET', ppeCategory: 'CATEGORY_II', names: ['Cowhide'], ppeClass: 'AA' } })).blockers).toEqual([])
     expect(releaseGate(facts({ mainMaterial: { productType: 'OTHER', ppeCategory: 'NOT_PPE', names: [], ppeClass: null } })).blockers).toEqual([])

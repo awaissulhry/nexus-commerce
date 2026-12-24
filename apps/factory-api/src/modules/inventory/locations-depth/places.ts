@@ -42,7 +42,7 @@ export const dayOf = (value: Date | null): BusinessDate | null => (value ? (valu
 export const toDay = (value: BusinessDate): Date => new Date(`${value}T00:00:00.000Z`)
 
 /**
- * Today, Europe/Rome, as the database's block rule reads it (its own clock: `factory_money_rome_day(now())`), so a block
+ * Today, Europe/Rome, as the database's block rule reads it for a company in Italy (its own clock: `factory_day_latest`), so a block
  * the API calls passed is one the database lets moves through, and the other way round.
  */
 export const blockToday = (): BusinessDate => businessDate(new Date())

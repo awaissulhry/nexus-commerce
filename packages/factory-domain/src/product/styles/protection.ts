@@ -7,7 +7,8 @@ import type { PpeCategory } from './rules'
  * garment protects somebody reads the product of today: one edit would make every piece out there harmless at once, a used one that comes back
  * as well as one with an accident. So it is a declaration, no edit: the right for the declarations of conformity, and a reason that is kept.
  * The same for a step down to category I: the certificate gate lets it through, so everything of it would be made and sold without one.
- * Before the first piece it stays a plain edit; the other way round it is always one.
+ * Before the first piece it stays a plain edit for other goods, never for riding clothing (`ridingWear`): it asks the same after a "yes", and when a
+ * product is made with "no" from the start. The other way round it is always a plain edit.
  */
 export const PROTECTION_GOES = 'PROTECTION_GOES'
 
@@ -38,4 +39,34 @@ const NO_RIGHT: Readonly<Record<ProtectionLost, { readonly en: string; readonly 
 export function protectionCheck(lost: ProtectionLost, mayDeclare: boolean): CheckResult {
   const said = mayDeclare ? { en: `${OUT_THERE.en}. ${LOST[lost].en}`, it: `${OUT_THERE.it}. ${LOST[lost].it}` } : { en: `${OUT_THERE.en}: ${NO_RIGHT[lost].en}`, it: `${OUT_THERE.it}: ${NO_RIGHT[lost].it}` }
   return { code: PROTECTION_GOES, words: said.en, said, overridable: mayDeclare }
+}
+
+/** Riding clothing: it usually protects, so "it does not" is always a declaration, also before the first piece. */
+export const ridingWear = (productType: string): boolean => productType !== 'OTHER'
+/** What a new product of this type says less than riding clothing does; null: nothing to declare (other goods, or it protects). */
+export const declaredNo = (productType: string, category: PpeCategory): ProtectionLost | null => (ridingWear(productType) ? protectionLost('CATEGORY_II', category) : null)
+
+/**
+ * Its type becomes riding clothing, and "it does not protect" was said about other goods: that is no answer for a jacket. An edit that does not
+ * say it again leaves the question open; one that does is asked as riding clothing is. Category I still counts as protective: it stays said.
+ */
+export const asksAgain = (current: { readonly productType: string; readonly ppeCategory: PpeCategory; readonly protectionSaid: boolean }, productType: string): boolean =>
+  current.protectionSaid && current.ppeCategory === 'NOT_PPE' && !ridingWear(current.productType) && ridingWear(productType)
+
+const NAMED = 3
+const listed = (names: readonly string[], more: (count: number) => string): string => (names.length <= NAMED ? names.join(', ') : `${names.slice(0, NAMED).join(', ')} ${more(names.length - NAMED)}`)
+
+/**
+ * The first answer of products nobody spoke about yet, where it takes something away: what is out there already (`out`), and riding clothing
+ * (`riding`), each by name. The same right and the same kept reason as for a product that was protective.
+ */
+export function answerCheck(facts: { readonly out: readonly string[]; readonly riding: readonly string[]; readonly lost: ProtectionLost; readonly mayDeclare: boolean }): CheckResult {
+  const about = {
+    en: [...(facts.out.length > 0 ? [`Pieces are ordered, made or sold already: ${listed(facts.out, (count) => `and ${count} more`)}.`] : []), ...(facts.riding.length > 0 ? [`Riding clothing usually protects: ${listed(facts.riding, (count) => `and ${count} more`)}.`] : [])].join(' '),
+    it: [...(facts.out.length > 0 ? [`Ci sono già capi ordinati, fatti o venduti: ${listed(facts.out, (count) => `e altri ${count}`)}.`] : []), ...(facts.riding.length > 0 ? [`L’abbigliamento da moto di solito protegge: ${listed(facts.riding, (count) => `e altri ${count}`)}.`] : [])].join(' '),
+  }
+  const said = facts.mayDeclare
+    ? { en: `${about.en} ${LOST[facts.lost].en} Write how you know it.`, it: `${about.it} ${LOST[facts.lost].it} Scrivi come lo sai.` }
+    : { en: `${about.en} Only a person who keeps the declarations of conformity gives this answer.`, it: `${about.it} Questa risposta la dà solo chi tiene le dichiarazioni di conformità.` }
+  return { code: PROTECTION_GOES, words: said.en, said, overridable: facts.mayDeclare }
 }

@@ -137,7 +137,7 @@ export function workEntry(base: string, partyId: string, params: Params): string
 // ---- F-CP-104 (customer page plan C2a; fx-12, review G4): New order and Import orders in place ------------------------------------
 
 /** What the band (New order) or its ⋯ (Import orders for <customer>…) asks of the Work sheet; held in the page's memory, never in the address. */
-export type WorkAsk = 'new' | 'import'
+export type WorkAsk = 'import'
 
 /**
  * The one address the band writes for an ask, or null: on the Work tab nothing (the sheet opens its window in place); on any other tab

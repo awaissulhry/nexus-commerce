@@ -217,7 +217,8 @@ export function ReviewSave({ order, subject = null, rows, labelOf, review, seesP
           </Field>
         )}
         {/* the design's first box, focused on open (P/app.js:70: a new window focuses its first `[data-in]`) */}
-        <Field label={t('review.whyIf')}>
+        {/* With the ask these words stand under "Why it changed" on the customer's page: said here, before the press. */}
+        <Field label={t('review.whyIf')} hint={order.party && ask ? t('review.whyRead') : undefined}>
           <Input value={review.words} maxLength={1000} autoComplete="off" placeholder={t('review.whyHolder')} data-autofocus onChange={(event) => actions?.onReviewWords?.(event.target.value)} />
         </Field>
         {order.party &&

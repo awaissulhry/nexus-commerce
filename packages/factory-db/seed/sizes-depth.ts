@@ -420,6 +420,7 @@ export async function seed(context: SeedContext): Promise<SizesDepthSeed> {
           sizes: ['50R', '50L', '52R', '52L'],
           baseSize: '52R',
           ppeCategory: PpeCategory.CATEGORY_II,
+          protectionSaid: true,
           ppeStandard: 'EN 17092-4:2020',
           ppeClass: 'A',
           status: StyleStatus.ACTIVE,

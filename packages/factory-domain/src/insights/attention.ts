@@ -7,6 +7,7 @@ import { PLANT_JOBS_WORK, PLANT_REQUESTS_TRIAGE, PLANT_VIEW } from '../plant/per
 import { ALERTS_HANDLE, ALERTS_VIEW } from '../alerts/permissions'
 // B-W2b-307: the approval engine's requests, change orders, SMV changes and inspection plan versions in the inbox.
 import { APPROVALS_DECIDE, APPROVALS_REQUEST, APPROVALS_VIEW } from '../approvals/permissions'
+import { PRODUCT_STYLES_MANAGE, PRODUCT_STYLES_VIEW } from '../product/styles/permissions'
 import { PRODUCT_CHANGES_APPROVE, PRODUCT_CHANGES_VIEW } from '../product/changes/permissions'
 import { PRODUCT_SMV_APPROVE } from '../product/minutes/permissions'
 import { PRODUCT_ROUTING_VIEW } from '../product/routing/permissions'
@@ -162,6 +163,8 @@ export const ATTENTION_KINDS = [
   'HURT_REPORT',
   // Somebody who left can still sign in to the office: for whoever may close it, until they do.
   'LEFT_SIGN_IN_OPEN',
+  // No mail reaches an Owner, or the news of the bank account did not: for the other Owners, until they know.
+  'OWNER_UNREACHED',
   // Pieces passed their check and lie still because a paper is missing: for the one who adds it, until it is there.
   'PAPER_MISSING',
   // Somebody outside who is no customer wrote and waits for our answer (the accountant, a supplier, a workshop): for who answers there.
@@ -182,6 +185,8 @@ export const ATTENTION_KINDS = [
   // Supplier invoices that need work before anybody can say yes (no order named, a difference nobody answered): one row for each company with
   // how many; opened on We must pay. The ones that are ready stand one by one above (SUPPLIER_INVOICE_YES), so no invoice is told twice.
   'SUPPLIER_INVOICES',
+  // Products about which nobody said yet if they protect their rider: one row with the number, for who edits products.
+  'PRODUCT_PROTECTION',
   // People asked for their own data, a correction or to be forgotten, and the time the law gives runs out: for whoever answers them, until
   // they do.
   'DATA_ASKED',
@@ -275,11 +280,11 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
   INVOICE_SDI: rule({
     kind: 'INVOICE_SDI',
     category: 'ALERT',
-    label: 'Invoices SDI rejected or did not take, not delivered, or without their files; credit notes nobody issued',
+    label: 'Invoices SDI rejected or did not take, not delivered, or without their files; credit notes nobody issued; drafts whose delivery note was annulled',
     view: INVOICES_VIEW,
     act: [INVOICES_ISSUE],
     decide: 'OPEN',
-    live: ['invoice.draft_saved', 'invoice.draft_deleted', 'invoice.sent_elsewhere', 'invoice.issued', 'invoice.files_attached', 'invoice.sdi_status_changed', 'invoice.sdi_corrected', 'invoice.courtesy_copy_queued', 'invoice.courtesy_copy_missing'],
+    live: ['invoice.draft_saved', 'invoice.draft_deleted', 'ddt.cancelled', 'ddt.source_cancelled', 'invoice.sent_elsewhere', 'invoice.issued', 'invoice.files_attached', 'invoice.sdi_status_changed', 'invoice.sdi_corrected', 'invoice.courtesy_copy_queued', 'invoice.courtesy_copy_missing'],
   }),
   QUOTE_APPROVAL: rule({
     kind: 'QUOTE_APPROVAL',
@@ -702,6 +707,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     decide: 'OPEN',
     live: ['leaver.started', 'leaver.step_done', 'leaver.ended'],
   }),
+  // An Owner no mail reaches (modules/insights/sources/owners-unreached.ts), opened on their page.
+  OWNER_UNREACHED: rule({
+    kind: 'OWNER_UNREACHED',
+    category: 'ALERT',
+    label: 'Owners no mail reaches',
+    view: 'users.view',
+    act: ['users.deactivate'],
+    decide: 'OPEN',
+    live: ['email.address_unblocked', 'email.status_changed', 'email.bounce_noted', 'company.bank_details_changed'],
+  }),
   // A paper that checked pieces wait for (modules/insights/sources/missing-papers.ts), added in one window.
   PAPER_MISSING: rule({
     kind: 'PAPER_MISSING',
@@ -711,6 +726,17 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [DECLARATIONS_MANAGE, CERTIFICATES_MANAGE],
     decide: 'OPEN',
     live: ['quality.release_waits', 'quality.garments_released', 'compliance.type_change_found', 'compliance.type_change_decided', 'style.compliance_document_issued', 'style.compliance_document_replaced', 'style.compliance_document_taken_back', 'compliance.certificate_changed'],
+  }),
+  // Products nobody spoke about yet (modules/insights/sources/product-protection.ts): answered in the list, many in one press.
+  PRODUCT_PROTECTION: rule({
+    kind: 'PRODUCT_PROTECTION',
+    // The own act of who edits the products, not news for everybody: a row of theirs on Today.
+    category: 'APPROVAL',
+    label: 'Products: do they protect the rider?',
+    view: PRODUCT_STYLES_VIEW,
+    act: [PRODUCT_STYLES_MANAGE],
+    decide: 'OPEN',
+    live: ['style.created', 'style.duplicated', 'style.updated', 'style.status_changed'],
   }),
   // Supplier invoices to look at (modules/insights/sources/supplier-invoices.ts), opened on Finance › We must pay.
   SUPPLIER_INVOICES: rule({

@@ -228,7 +228,8 @@ export function composeUserInformation(facts: LeafletFacts, language: string, bo
   const product = productName(style, language)
   const styleSource = source('STYLE', 'Style', style.id)
 
-  if (category === 'NOT_PPE') blocking.push({ code: 'NOT_PPE', point: null, message: `Style ${style.code} is not PPE: it has no PPE user information (Annex II 1.4).` })
+  if (style.protectionSaid === false) blocking.push({ code: 'NOT_SAID', point: null, message: `Nobody said yet if ${style.code} protects its rider: say it on the product's page first.` })
+  else if (category === 'NOT_PPE') blocking.push({ code: 'NOT_PPE', point: null, message: `Style ${style.code} is not PPE: it has no PPE user information (Annex II 1.4).` })
   if (!declaration.revision) blocking.push({ code: 'NO_REVISION', point: null, message: `Style ${style.code} has no version to write the user information of.` })
   if (!declaration.maker) {
     blocking.push({

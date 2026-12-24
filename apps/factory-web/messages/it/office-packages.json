@@ -63,7 +63,7 @@
     "pays_open": "non è ancora detto chi paga"
   },
   "warn": {
-    "NOT_PAID": "L’ordine {order} non è ancora pagato",
+    "NOT_PAID": "Per l’ordine {order} c’è ancora un pagamento aperto",
     "OTHER_COUNTRY": "L’ordine {order} era per un altro Paese ({value}): guarda l’IVA",
     "ORDER_LATE": "L’ordine {order} può andare in ritardo",
     "SEVERAL_BOXES": "Parte in {value} scatole",

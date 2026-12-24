@@ -61,6 +61,7 @@
     "whoDepartment": "Reparto {name}",
     "deptTile": "{no} · {name}",
     "lacks": {
+      "PROTECTION": "{name}: protegge chi lo indossa?",
       "CERTIFICATE": "{name}: manca il certificato",
       "PRODUCT": "{name}: non ancora rilasciato",
       "MATERIAL": "{name}: {amount} da ordinare",
@@ -74,6 +75,7 @@
       "needsMore_other": "Tanto serve in tutto per {orders} e altri {count}. La stampa può partire anche senza, con un motivo",
       "by": {
         "CUSTOMER_ASKS": "Risponde: {who}.",
+        "PROTECTION": "Lo dice: {who}.",
         "CERTIFICATE": "Lo aggiunge: {who}.",
         "PRODUCT": "Lo rilascia: {who}.",
         "MATERIAL": "Lo ordina: {who}."
@@ -128,6 +130,7 @@
       },
       "press": {
         "CUSTOMER_ASKS": "Rispondi",
+        "PROTECTION": "Rispondi",
         "CERTIFICATE": "Aggiungi il certificato",
         "PRODUCT": "Apri il prodotto",
         "MATERIAL": "Ordinalo",
@@ -181,6 +184,7 @@
       "OPEN": "Apri…"
     },
     "moreMine": "Altro per te",
+    "customersWait": "Clienti che aspettano una nostra risposta: {count}",
     "ready": {
       "title": "Prepara la fabbrica",
       "sub_one": "{count} cosa da fare prima del primo ordine",
