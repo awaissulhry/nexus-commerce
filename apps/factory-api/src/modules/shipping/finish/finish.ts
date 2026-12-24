@@ -12,7 +12,7 @@ import { companyLegalOf } from '../../../platform/documents/documents'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { withGateRecords } from '../../compliance/gates/gate'
 import { billedWithoutDdt } from '../../invoicing/from-shipment/without-ddt'
-import { creditWaitInCommand, withCreditHolds } from '../../sales/credit/check'
+import { creditWaitInCommand, withCreditHolds, type CreditNo } from '../../sales/credit/check'
 import { assertMay, assertMayPlan, mayOn, officeContextOf, shippingContextOf, type ShippingContext } from '../access'
 import { labelPrints, labelsDue, readBench } from '../cartons/store'
 import { atPrinter } from '../cartons/label-jobs'
@@ -27,6 +27,7 @@ import { boxesOpenedAgain, labelsToAskNow, stillThere } from '../leaving/door'
 import { whoPacks } from '../packages/packer'
 import { moveInCommand, printDocuments } from '../packing/packing'
 import { cancelInCommand, draftInCommand, planNewShipment } from '../shipments/shipments'
+import { creditOf, goodsMayGoInCommand } from '../shipments/leave'
 import { readShipment, type ShipmentHeader } from '../store'
 import { assertWeighed, finishRefused, putInBoxes, sayTransport, takeSerials, weighBoxes } from './boxes'
 import type { FinishBody, FinishNewBody } from './contract'
@@ -76,8 +77,8 @@ const noteOf = async (tx: CommandTx, shipment: ShipmentHeader, mayIssue: boolean
 const NEW_DAY_WORDS = 'Made again on the day the goods leave'
 
 /** Why goods that were to leave with the press are packed and stay: a yes over the credit limit, or a box whose new label is not on it yet. */
-type LeavingWait = { readonly for: 'CREDIT' | 'LABEL'; readonly asked: boolean; readonly words: string }
-const forCredit = (wait: { readonly asked: boolean; readonly words: string } | null): LeavingWait | null => (wait ? { for: 'CREDIT', asked: wait.asked, words: wait.words } : null)
+type LeavingWait = { readonly for: 'CREDIT' | 'LABEL'; readonly asked: boolean; readonly words: string; /** Who said no to the yes that was asked, and why. */ readonly no?: CreditNo | null }
+const forCredit = (wait: Awaited<ReturnType<typeof creditWaitInCommand>>): LeavingWait | null => (wait ? { for: 'CREDIT', ...wait } : null)
 const forLabel = (number: string, boxes: readonly { readonly seq: number }[]): LeavingWait | null =>
   boxes.length === 0 ? null : { for: 'LABEL', asked: false, words: `Shipment ${number} is packed and stays: box ${boxes.map((box) => box.seq).join(', ')} was opened again after its label was made. Put the new label on it, then it leaves.` }
 
@@ -97,8 +98,12 @@ async function finishInCommand(tools: CommandTools, shipmentId: string, body: Om
   const labelsBefore = body.leaves ? await labelsToAskNow(tx, shipment, tools.now) : []
   const openedAgain = body.leaves ? await boxesOpenedAgain(tx, shipment) : []
   const seen = new Set<string>([...(await seenAtPacking(tx, shipment)), ...(body.overrides ?? [])])
-  // The credit limit stops the leaving alone: the box is packed all the same, and the yes is asked for a shipment that is there.
-  const credit = () => creditWaitInCommand(tools, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, label: `Shipment ${shipment.number}`, companyId: shipment.companyId, partyIds: [shipment.partyId] })
+  // The credit limit stops the leaving alone: the box is packed all the same, and the yes is asked for a shipment that is there. Goods that stay
+  // whatever Finance says are refused first, as they are at the door.
+  const credit = async () => {
+    await goodsMayGoInCommand(tools, shipment)
+    return creditWaitInCommand(tools, creditOf(shipment))
+  }
   const packedBefore = shipment.status === 'PACKED'
   let waits: LeavingWait | null = body.leaves && packedBefore ? forCredit(await credit()) : null
   // Goods that stay keep their note: the new one is made on the day they leave.
@@ -138,7 +143,7 @@ async function finishInCommand(tools: CommandTools, shipmentId: string, body: Om
   if (makesNote) await issueInCommand(tools, shipment.id, plan.company!, { ship: leaves, printsLabels: { labelsBefore }, overrides: body.overrides, override: body.override }, plan.mayPassPapers)
   else if (leaves) await shipInCommand(tools, shipment.id, { printsLabels: { labelsBefore }, overrides: body.overrides, override: body.override }, plan.mayPassPapers)
 
-  tools.audit({ action: FINISH_ACTION, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { note, left: leaves, ...(waits ? { waits: waits.for, asked: waits.asked } : {}), ...(seen.size > 0 ? { seen: [...seen] } : {}) } })
+  tools.audit({ action: FINISH_ACTION, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { note, left: leaves, ...(waits ? { waits: waits.for, asked: waits.asked, ...(waits.no ? { refused: true } : {}) } : {}), ...(seen.size > 0 ? { seen: [...seen] } : {}) } })
   const after = (await readShipment(tx, shipment.id))!
   tools.emit({ type: 'shipment.packing_changed', subject: after.id, companyId: after.companyId, siteId: after.siteId, payload: { shipmentId: after.id, number: after.number, status: after.status, change: 'status', partyId: after.partyId } })
   // An old label that somebody put right by hand at the door is on its box, and the box is gone: no new one is printed for it.
@@ -247,7 +252,7 @@ async function answerOf(deps: FinishDeps, callers: PackCallers, done: Awaited<Re
     labels: { due: due.length > 0, there, over, ...labels, boxIds: labels.printed ? due.map((box) => box.id) : [], toPaper, coming },
     note: { state: done.note, id: live?.id ?? null, number: live?.number ?? null, fileId: file?.file?.id ?? null, ...paper },
     left: done.left,
-    waits: done.waits,
+    waits: done.waits && { ...done.waits, no: done.waits.no ?? null },
   }
 }
 

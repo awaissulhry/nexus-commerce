@@ -18,7 +18,7 @@ import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/aut
 import { systemContext } from '../../../platform/outbox/system'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { makeManualOrderInCommand } from '../orders/manual'
-import { creditGateInCommand, CreditHeldError, quoteCreditInCommand, withCreditHolds } from './check'
+import { askCreditAgainInCommand, creditGateInCommand, CreditHeldError, quoteCreditInCommand, withCreditHolds, type GateInput } from './check'
 import { recheckAfterPayment } from './handlers'
 
 /**
@@ -380,8 +380,9 @@ describe('a release and a shipment (SAL-241)', () => {
 
   it('a shipment leaving over the limit is held the same way (its own step and record)', async () => {
     const shipment = await one<{ id: string; companyId: string; number: string }>(`SELECT s.id, s."companyId", s.number FROM "Shipment" s JOIN "SalesOrder" o ON o.id = s."salesOrderId" WHERE s."tenantId" = $1 AND o."partyId" = $2 ORDER BY s.number LIMIT 1`, [A.tenant, p1])
-    const leave = () => withCreditHolds(officeCaller('sales'), null, () => command(officeCaller('sales'), { name: 'test.ship', input: {} }, async (tools) => {
-      await creditGateInCommand(tools, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, label: `Shipment ${shipment.number}`, companyId: shipment.companyId, partyIds: [p1] })
+    const gateOf = (of: typeof shipment): GateInput => ({ step: 'SHIPMENT', recordType: 'Shipment', recordId: of.id, label: `Shipment ${of.number}`, companyId: of.companyId, partyIds: [p1] })
+    const leave = (person: Person = 'sales') => withCreditHolds(officeCaller(person), null, () => command(officeCaller(person), { name: 'test.ship', input: {} }, async (tools) => {
+      await creditGateInCommand(tools, gateOf(shipment))
       tools.audit({ recordType: 'Shipment', recordId: shipment.id, after: { test: 'shipped' } })
       return 'shipped'
     }))
@@ -390,6 +391,31 @@ describe('a release and a shipment (SAL-241)', () => {
     expect(hold).toMatchObject({ step: 'SHIPMENT', result: 'HOLD' })
     const read = await ok('finance', 'GET', `/sales/credit/records/Shipment/${shipment.id}`)
     expect(read.customers[0].held).toMatchObject({ checkId: hold.id, step: 'SHIPMENT', request: { status: 'PENDING' } })
+    // Finance says no: pressed again it stops with who said no and nothing new is asked; the reason only for who may see money.
+    const task = (await tasksOf(hold.id))[0]!
+    await ok('finance', 'POST', `/approvals/tasks/${task.id}/reject`, { version: task.version, reasonCode: 'OVER_BUDGET', reason: 'Made-up: two invoices are 60 days late.' })
+    const refused = async (person: Person) => {
+      const error = await leave(person).catch((caught: unknown) => caught)
+      expect(error).toBeInstanceOf(CreditHeldError)
+      return (error as CreditHeldError).issues![0]
+    }
+    expect(await refused('sales')).toMatchObject({ path: 'credit/NO', words: { en: 'Held for credit. Made-up finance said no. Ask them why.' } })
+    expect(await refused('owner')).toMatchObject({ path: 'credit/NO', words: { en: 'Held for credit. Made-up finance said no: “Made-up: two invoices are 60 days late.”' } })
+    expect(await checksOf(shipment.id)).toHaveLength(1)
+    // Asked again with a word, by the person who asks now; the yes lets it go.
+    const again = () => command(officeCaller('sales'), { name: 'test.askAgain', input: {} }, async (tools) => {
+      tools.audit({ recordType: 'Shipment', recordId: shipment.id, after: { test: 'asked' } })
+      return askCreditAgainInCommand(tools, gateOf(shipment), 'They pay on Friday (made-up).')
+    })
+    expect((await again()).result).toBe('ASKED')
+    expect((await again()).result).toBe('WAITS')
+    const [, second] = await checksOf(shipment.id)
+    expect(second).toMatchObject({ result: 'HOLD', createdById: PEOPLE.sales })
+    const [asked] = await tasksOf(second!.id)
+    expect((await ok('finance', 'GET', `/approvals/tasks/${asked!.id}`)).task.history).toEqual([expect.objectContaining({ action: 'REQUESTED', words: 'They pay on Friday (made-up).' })])
+    await ok('finance', 'POST', `/approvals/tasks/${asked!.id}/approve`, { version: asked!.version })
+    expect((await leave()).result).toBe('shipped')
+    expect((await again()).result).toBe('FREE')
   })
 })
 

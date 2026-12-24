@@ -113,6 +113,22 @@ afterAll(async () => {
 // Each test begins with garments that have their label, whatever the one before left behind.
 beforeEach(() => w.force(`UPDATE "WorkOrderSize" SET "labelsCountedFrom" = '2100-01-01'`))
 
+/** The customer is over the credit limit, and a rule asks a yes for it. Gives the way back, and what was checked and asked of a shipment. */
+async function overLimit() {
+  const [terms, rule] = [newId(), newId()]
+  const [{ id: role }] = (await w.admin<Json>(`SELECT id FROM "Role" WHERE "tenantId" = $1 AND audience = 'OFFICE' ORDER BY key LIMIT 1`, [w.tenantId])) as [Json]
+  await w.force(`INSERT INTO "PartyCompanyTerms" (id, "tenantId", "companyId", "partyId", "creditLimitAmount", "creditLimitCurrency") VALUES ($1, $2, $3, $4, 1, 'EUR')`, [terms, w.tenantId, w.companyId, w.alpha])
+  await w.force(`INSERT INTO "ApprovalRule" (id, "tenantId", "companyId", kind, name, condition, "approverRoleId", sequence, active, "effectiveFrom") VALUES ($1, $2, $3, 'CREDIT_OVERRIDE', 'Seed limit at the door', '{"combinator":"and","rows":[{"id":"r1","field":"overLimit","operator":"isTrue","value":null}]}'::jsonb, $4, 10, true, now() - interval '1 day')`, [rule, w.tenantId, w.companyId, role])
+  return {
+    limit: (amount: number) => w.force(`UPDATE "PartyCompanyTerms" SET "creditLimitAmount" = $2 WHERE id = $1`, [terms, amount]),
+    checks: async (id: string) => (await w.admin<Json>(`SELECT c.result::text, t.status::text AS asked FROM "CreditCheck" c LEFT JOIN "ApprovalTask" t ON t."recordId" = c.id WHERE c."recordId" = $1 ORDER BY c.id`, [id])).map((row) => `${row.result} ${row.asked}`),
+    end: async () => {
+      await w.force(`UPDATE "ApprovalRule" SET active = false WHERE id = $1`, [rule])
+      await w.force(`DELETE FROM "PartyCompanyTerms" WHERE id = $1`, [terms])
+    },
+  }
+}
+
 describe('"It left"', () => {
   it('garments without a label and an open payment stand in one refusal; the labels need a reason, and the history keeps it', async () => {
     const { id, cellId } = await packed()
@@ -138,32 +154,69 @@ describe('"It left"', () => {
   it('what nobody at the door can answer comes before every question: a line closed short, then the credit limit, whose yes is asked at once', async () => {
     const { id, cellId } = await packed()
     await without(cellId)
-    const [terms, rule] = [newId(), newId()]
-    const [{ id: role }] = (await w.admin<Json>(`SELECT id FROM "Role" WHERE "tenantId" = $1 AND audience = 'OFFICE' ORDER BY key LIMIT 1`, [w.tenantId])) as [Json]
-    await w.force(`INSERT INTO "PartyCompanyTerms" (id, "tenantId", "companyId", "partyId", "creditLimitAmount", "creditLimitCurrency") VALUES ($1, $2, $3, $4, 1, 'EUR')`, [terms, w.tenantId, w.companyId, w.alpha])
-    await w.force(`INSERT INTO "ApprovalRule" (id, "tenantId", "companyId", kind, name, condition, "approverRoleId", sequence, active, "effectiveFrom") VALUES ($1, $2, $3, 'CREDIT_OVERRIDE', 'Seed limit at the door', '{"combinator":"and","rows":[{"id":"r1","field":"overLimit","operator":"isTrue","value":null}]}'::jsonb, $4, 10, true, now() - interval '1 day')`, [rule, w.tenantId, w.companyId, role])
-    const checks = async () => (await w.admin<Json>(`SELECT c.result::text, t.status::text AS asked FROM "CreditCheck" c LEFT JOIN "ApprovalTask" t ON t."recordId" = c.id WHERE c."recordId" = $1 ORDER BY c.id`, [id])).map((row) => `${row.result} ${row.asked}`)
+    const credit = await overLimit()
+    const checks = () => credit.checks(id)
     const shortened = (quantity: number | null) => w.force(`UPDATE "SalesOrderLine" SET "closedShortQuantity" = $2::int, "closedShortAt" = CASE WHEN $2::int IS NULL THEN NULL ELSE now() END, "closeShortReason" = CASE WHEN $2::int IS NULL THEN NULL ELSE 'Season over' END WHERE id = $1`, [w.lines.alpha2.BLK, quantity])
     try {
       // The line comes out of the box first: Finance is not asked about goods that do not go like this.
       await shortened(1)
       const closed = await post(`/shipping/shipments/${id}/ship`)
       expect([closed.status, closed.body.error.message], closed.text).toEqual([409, expect.stringMatching(/closed short/)])
+      // The one press of the packing says the same, and asks as little.
+      const pressed = await finish(id, { leaves: true, print: false })
+      expect([pressed.status, pressed.body.error?.message], pressed.text).toEqual([409, expect.stringMatching(/closed short/)])
       expect(await checks()).toEqual([])
       await shortened(null)
       // Held for credit: not a word about the labels, and the yes is asked. Pressed again it is asked once.
       for (const _press of [1, 2]) expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['credit/ASKED'])
       expect(await checks()).toEqual(['HOLD PENDING'])
       // Within the limit again: now the door asks its own, and the way out writes one check.
-      await w.force(`UPDATE "PartyCompanyTerms" SET "creditLimitAmount" = 900000000 WHERE id = $1`, [terms])
+      await credit.limit(900000000)
       expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['override/GARMENT_LABELS_OWED'])
       const gone = await post(`/shipping/shipments/${id}/ship`, { override: { reason: 'The customer puts the labels on', codes: ['GARMENT_LABELS_OWED'] } })
       expect(gone.status, gone.text).toBe(200)
       expect(await checks()).toEqual(['HOLD WITHDRAWN', 'PASS null'])
     } finally {
       await shortened(null)
-      await w.force(`UPDATE "ApprovalRule" SET active = false WHERE id = $1`, [rule])
-      await w.force(`UPDATE "PartyCompanyTerms" SET "creditLimitAmount" = NULL, "creditLimitCurrency" = NULL WHERE id = $1`, [terms])
+      await credit.end()
+    }
+  })
+
+  it('somebody said no to the yes: "It left" says who and asks nobody; "Ask again" is a press of its own, with a word', async () => {
+    const { id } = await packed()
+    const credit = await overLimit()
+    const [{ id: who }] = (await w.admin<Json>(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, 'seed-finance-door@example.com', 'Seed Finance', 'ACTIVE') RETURNING id`, [newId(), w.tenantId])) as [Json]
+    const again = (note?: string) => post(`/shipping/shipments/${id}/ask-credit`, note === undefined ? {} : { note })
+    try {
+      expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['credit/ASKED'])
+      await w.force(`UPDATE "ApprovalTask" SET status = 'REJECTED', "decidedAt" = now(), "decidedById" = $2, "rejectReasonCode" = 'OVER_BUDGET', "rejectReason" = 'Made-up: 9,000 is late.' WHERE "recordId" IN (SELECT c.id FROM "CreditCheck" c WHERE c."recordId" = $1)`, [id, who])
+      // Pressed twice, by both doors: the same no, and nothing new is asked. The reason names money, and the warehouse sees none.
+      for (const press of [() => post(`/shipping/shipments/${id}/ship`), () => post(`/shipping/shipments/${id}/ship`)]) {
+        const no = await press()
+        expect(asks(no)).toEqual(['credit/NO'])
+        expect(no.body.error.issues[0].words).toEqual({ en: 'Held for credit. Seed Finance said no. Ask them why.', it: 'Fermo per il fido. Seed Finance ha detto di no. Chiedi il perché.' })
+        expect(no.text).not.toContain('9,000')
+      }
+      const pressed = await finish(id, { leaves: true, print: false })
+      expect(pressed.body, pressed.text).toMatchObject({ left: false, waits: { for: 'CREDIT', asked: false, no: { en: 'Held for credit. Seed Finance said no. Ask them why.' } } })
+      expect(await credit.checks(id)).toEqual(['HOLD REJECTED'])
+      // Without a word it is no question. With one it is asked, with what is so now; a second one meanwhile waits for the same answer.
+      expect((await again()).status).toBe(400)
+      expect((await again('They pay on Friday.')).body).toEqual({ answer: 'ASKED' })
+      expect((await again('They pay on Friday.')).body).toEqual({ answer: 'WAITS' })
+      expect(await credit.checks(id)).toEqual(['HOLD REJECTED', 'HOLD PENDING'])
+      const [task] = await w.admin<Json>(`SELECT e.words AS note FROM "ApprovalEvent" e JOIN "ApprovalTask" t ON t.id = e."taskId" JOIN "CreditCheck" c ON c.id = t."recordId" WHERE c."recordId" = $1 AND t.status = 'PENDING' AND e.action = 'REQUESTED'`, [id])
+      expect(task).toEqual({ note: 'They pay on Friday.' })
+      expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['credit/ASKED'])
+      // A role that sends no goods asks nobody.
+      expect((await w.office('reader', 'POST', `/shipping/shipments/${id}/ask-credit`, { note: 'They pay on Friday.' })).status).toBe(403)
+      // Nothing holds it any more: nobody is asked, and it leaves.
+      await credit.limit(900000000)
+      const left = await post(`/shipping/shipments/${id}/ship`)
+      expect(left.status, left.text).toBe(200)
+      expect((await again('They pay on Friday.')).status).toBe(409)
+    } finally {
+      await credit.end()
     }
   })
 
@@ -710,8 +763,18 @@ describe('out of our own warehouse', () => {
     await createMarket(office, { code: 'FR', name: 'France (made up)', docLanguages: ['fr'] } as never, null)
     const { requirement } = await createRequirement(office, { code: 'DOC-FR', kind: 'DOC_LANGUAGE', name: 'The declaration is in French for France (made up)', legalReference: 'Made-up rule 1', marketCode: 'FR', blocks: ['SHIPMENT'], overrideRoleKeys: [], overrideMaxDays: 3, seq: 5 } as never, null)
     const { id, cellId } = await packed({ ourWarehouse: true })
+    const direct = await packed()
     try {
       await w.force(`UPDATE "SalesOrder" SET "shipTo" = $2::jsonb WHERE id = $1`, [w.orders.alpha2, JSON.stringify({ name: 'Seed Shop', line1: 'Seed Way 1', postalCode: '69001', city: 'Lyon', country: 'FR' })])
+      // Straight to that country, over the credit limit too: the rule is said, by both doors, and nobody is asked for a yes about goods that stay.
+      await w.force(`UPDATE "Shipment" SET "shipTo" = o."shipTo" FROM "SalesOrder" o WHERE "Shipment".id = $1 AND o.id = $2`, [direct.id, w.orders.alpha2])
+      const credit = await overLimit()
+      try {
+        for (const no of [await post(`/shipping/shipments/${direct.id}/ship`), await finish(direct.id, { leaves: true, print: false }), await post(`/shipping/shipments/${direct.id}/ask-credit`, { note: 'They pay on Friday.' })]) expect([no.status, asks(no)[0]], no.text).toEqual([409, 'gate/DOC-FR'])
+        expect(await credit.checks(direct.id)).toEqual([])
+      } finally {
+        await credit.end()
+      }
       const left = await post(`/shipping/shipments/${id}/ship`)
       expect(left.status, left.text).toBe(200)
       expect((await post(`/shipping/shipments/${id}/arrived`)).status).toBe(200)

@@ -9,7 +9,8 @@ import { closedShortLinesOf, lockOrderLinesForShipping } from './backorder'
 import { applyFreightInCommand } from './freight'
 import { shippedCells, takeFromFinishedGoodsInCommand } from './stock'
 // B-W2b-304 (SAL-241): the customer's credit checked again before the goods leave.
-import { creditGateInCommand } from '../../sales/credit/check'
+import { creditGateInCommand, type GateInput } from '../../sales/credit/check'
+import { shipmentGate } from '../../compliance/gates/at-steps'
 // B-W2b-395 (LOG-053): a shipment the customer's own carrier collects leaves only with who collected, the plate and the signed DDT.
 import { assertCollectedInCommand } from '../collection/collection'
 
@@ -43,15 +44,15 @@ export interface LeaveOptions {
    * a warning of the override kit, ddt.ts): it is not asked again here.
    */
   readonly collectionChecked?: boolean | undefined
-  /** `hardStopsInCommand` ran in this command, before the door's questions: the credit check is written once. */
+  /** The door asked for the credit in this command already, before its questions: the check is written once. */
   readonly hardStopsChecked?: boolean | undefined
   /** When the goods left (the audit names it beside the recording time; stock and cost of sales post now, D5). */
   readonly shippedAt?: Date | undefined
 }
 // ---- end B-OP-032
 
-const creditOfLeaving = (tools: CommandTools, shipment: ShipmentHeader): Promise<void> =>
-  creditGateInCommand(tools, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, label: `Shipment ${shipment.number}`, companyId: shipment.companyId, partyIds: [shipment.partyId] })
+/** What a check of the customer's credit is about when goods leave. */
+export const creditOf = (shipment: ShipmentHeader): GateInput => ({ step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, label: `Shipment ${shipment.number}`, companyId: shipment.companyId, partyIds: [shipment.partyId] })
 
 function assertNoRepair(cells: Awaited<ReturnType<typeof shippedCells>>): void {
   const repairs = cells.filter((cell) => cell.repair)
@@ -64,14 +65,20 @@ async function assertNoneClosedShort(tools: CommandTools, shipmentId: string): P
 }
 
 /**
- * The stops that whoever stands at the door can not answer, before the door asks anything: nobody types who took the goods only to hear
- * that they stay. What must come out of the shipment first is said before Finance is asked for a yes about it. `whenShipped` looks at the
- * garments again under their locks.
+ * What keeps the goods here whatever anybody says: a line that must come out of the shipment first, a rule of the market they go to. Before
+ * Finance is asked for a yes about them: nobody says yes for goods that stay all the same. `whenShipped` looks at the garments again under
+ * their locks.
  */
-export async function hardStopsInCommand(tools: CommandTools, shipment: ShipmentHeader): Promise<void> {
+export async function goodsMayGoInCommand(tools: CommandTools, shipment: ShipmentHeader): Promise<void> {
   assertNoRepair(await shippedCells(tools.tx, shipment.id))
   await assertNoneClosedShort(tools, shipment.id)
-  await creditOfLeaving(tools, shipment)
+  await shipmentGate(tools, shipment.id)
+}
+
+/** The stops that whoever stands at the door can not answer, before the door asks anything: nobody types who took the goods only to hear that they stay. */
+export async function hardStopsInCommand(tools: CommandTools, shipment: ShipmentHeader): Promise<void> {
+  await goodsMayGoInCommand(tools, shipment)
+  await creditGateInCommand(tools, creditOf(shipment))
 }
 
 export async function whenShipped(tools: CommandTools, shipment: ShipmentHeader, options: LeaveOptions = {}): Promise<void> {
@@ -84,7 +91,7 @@ export async function whenShipped(tools: CommandTools, shipment: ShipmentHeader,
   if (!options.elsewhere && !options.collectionChecked) await assertCollectedInCommand(tools, shipment)
   // B-W2b-304: over the credit limit where the company holds, the shipment waits for a yes (409 in words; the caller's
   // withCreditHolds writes the hold and asks for the yes after the rollback).
-  if (!overridden && !options.hardStopsChecked) await creditOfLeaving(tools, shipment)
+  if (!overridden && !options.hardStopsChecked) await creditGateInCommand(tools, creditOf(shipment))
   const tenantId = tenantOf(tools.context)
   const cells = await shippedCells(tools.tx, shipment.id)
   assertNoRepair(cells)

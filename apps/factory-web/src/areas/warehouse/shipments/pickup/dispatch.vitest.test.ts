@@ -161,6 +161,10 @@ describe('the list (SCR-655): the site a pickup is for, what the selection row m
     // owr-ov-d2 (BLOCKS D43): the collection's missing parts as a warning of the override kit read the same.
     expect(handOverRefusal(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'override/COLLECTION_INCOMPLETE', message: 'x' }])).key).toBe('handOver.why.collects')
     expect(handOverRefusal(new ApiError('conflict', 409, 'conflict', 'x')).key).toBe('handOver.why.notReady')
+    // Held for credit: whether the yes is asked, or who said no.
+    const credit = (path: string, words?: { en: string; it: string }) => handOverRefusal(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path, message: 'x', ...(words ? { words } : {}) }]), 'it')
+    expect([credit('credit/ASKED').key, credit('credit').key]).toEqual(['handOver.why.creditAsked', 'handOver.why.credit'])
+    expect(credit('credit/NO', { en: 'She said no.', it: 'Ha detto di no.' })).toMatchObject({ key: 'handOver.why.asks', params: { what: 'Ha detto di no.' } })
   })
 })
 
