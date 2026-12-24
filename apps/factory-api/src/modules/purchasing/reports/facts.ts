@@ -7,6 +7,7 @@ import type { PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/order
 import { PRODUCTION_ORDER_KINDS } from '@nexus/factory-domain/purchasing/sample-orders/rules'
 import { companyRef, type Place, type Ref } from './access'
 import type { Reader } from '../store'
+import { readableZone } from '../../../core/zones'
 
 /**
  * What the spend counts (B-W2b-350; the rules: factory-domain purchasing/reports/rules.ts): the lines (not cancelled) of the
@@ -94,7 +95,7 @@ export async function spendLinesOf(db: Reader, place: Place, extra: Prisma.Purch
     if (!order || !item || !company || !placedAt) return []
     const own = lineSpendOf({ netAmount: row.netAmount, cancelled: false, closedShort: row.closedShortAt !== null, baseQuantity: row.baseQuantity.toFixed(4), receivedBase: received.get(row.id) ?? '0.0000' })
     const money = inCompanyCurrency(own, { currency: order.currency, companyCurrency: company.currency, netAmount: order.netAmount, companyNetAmount: order.companyNetAmount })
-    const placedOn = businessDate(placedAt, company.timezone)
+    const placedOn = businessDate(placedAt, readableZone(company.timezone))
     const month = monthOf(placedOn)
     return [
       {

@@ -3,6 +3,7 @@ import type { HeldReason } from '@nexus/factory-domain/receivables/reminders'
 import { STOP_HELD, type StopReason } from '@nexus/factory-domain/receivables/stops/stops'
 import { reminderMailsOf, type Reader } from '../store'
 import { type GroupToday } from '../../../core/today'
+import { readableZone } from '../../../core/zones'
 
 /**
  * Of these invoices, those a mail or a letter reminded of on this day (a call is no mail). A mail counts on the day it LEFT, not on the day
@@ -16,7 +17,7 @@ export async function remindedToday(db: Reader, invoiceIds: readonly string[], t
       .filter((row) => {
         const mail = mails.get(row.id)
         if (mail?.mail) return mail.mail === 'WAITS'
-        return (mail?.leftOn ?? (row.sentAt ? businessDate(row.sentAt, row.company.timezone) : null)) === today.of(row.companyId)
+        return (mail?.leftOn ?? (row.sentAt ? businessDate(row.sentAt, readableZone(row.company.timezone)) : null)) === today.of(row.companyId)
       })
       .flatMap((row) => row.invoiceIds),
   )

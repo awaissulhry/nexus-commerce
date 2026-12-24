@@ -13,7 +13,7 @@ import { actorOf, type OfficeContext, type RequestContext } from '../../core/con
 import { serverClock } from '../../core/time'
 import { depositsToCarry } from '../payments/deposit-money'
 import { reachedSomebody } from '../../platform/email-out/mailbox/came-back'
-import { companyDay } from '../../core/zones'
+import { companyDay, readableZone } from '../../core/zones'
 import { groupToday, type GroupToday } from '../../core/today'
 
 /**
@@ -181,7 +181,7 @@ export async function openInvoices(db: Reader, filter: OpenFilter): Promise<Open
   const asked = filter.asOf ?? (await todays(db))
   const days = (await db.company.findMany({ where: filter.companyId ? { id: filter.companyId } : {}, select: { id: true, timezone: true } })).map(({ id, timezone }) => {
     const asOf = typeof asked === 'string' ? asked : asked.of(id)
-    return { id, asOf, end: toUtcIso(businessDayRange(asOf, timezone).end) }
+    return { id, asOf, end: toUtcIso(businessDayRange(asOf, readableZone(timezone)).end) }
   })
   const ids = filter.invoiceIds && filter.invoiceIds.length > 0 ? [...filter.invoiceIds] : null
   const rows = await db.$queryRaw<
@@ -285,8 +285,8 @@ export async function reminderMailsOf(db: Reader, reminders: readonly Pick<Remin
     // One of several addresses was wrong: who got it is not asked the same again. The mail says so, and goes to the corrected address only.
     else if (mail.status === 'FAILED' || mail.status === 'WITHDRAWN' || (mail.status === 'BOUNCED' && !(await reachedSomebody(db, mail)))) known.set(row.id, { mail: 'NOT_HEARD' })
     else {
-      const leftOn = mail.sentAt ? businessDate(mail.sentAt, row.company.timezone) : null
-      if (leftOn && row.sentAt && leftOn > businessDate(row.sentAt, row.company.timezone)) known.set(row.id, { leftOn })
+      const leftOn = mail.sentAt ? businessDate(mail.sentAt, readableZone(row.company.timezone)) : null
+      if (leftOn && row.sentAt && leftOn > businessDate(row.sentAt, readableZone(row.company.timezone))) known.set(row.id, { leftOn })
     }
   }
   return known
@@ -294,14 +294,14 @@ export async function reminderMailsOf(db: Reader, reminders: readonly Pick<Remin
 
 export const knownReminderOf = (row: Pick<ReminderRow, 'id' | 'level' | 'status' | 'invoiceIds' | 'amountDue' | 'currency' | 'createdAt' | 'createdById' | 'oldestDueDate' | 'company'> & { readonly sentAt?: Date | null }, mail?: ReminderMail): KnownReminder => ({
   ...mail,
-  ...(row.sentAt ? { sentOn: businessDate(row.sentAt, row.company.timezone) } : {}),
+  ...(row.sentAt ? { sentOn: businessDate(row.sentAt, readableZone(row.company.timezone)) } : {}),
   id: row.id,
   level: row.level,
   status: row.status as ReminderStatus,
   invoiceIds: row.invoiceIds,
   amountDue: row.amountDue,
   currency: row.currency,
-  preparedOn: businessDate(row.createdAt, row.company.timezone),
+  preparedOn: businessDate(row.createdAt, readableZone(row.company.timezone)),
   byHand: row.createdById !== null,
   oldestDueDate: businessDate(row.oldestDueDate, 'UTC'),
 })
