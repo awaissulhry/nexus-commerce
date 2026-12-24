@@ -8,7 +8,7 @@ import { useState, type ReactNode } from 'react'
 import { CheckCircle2, Info, TriangleAlert, Undo2 } from 'lucide-react'
 import { Banner, Modal, SummaryTable } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
-import { WAIT_MINUTES, type Step } from '../changes'
+import { WAIT_MINUTES, isTest, type Step } from '../changes'
 import { Go, GoesTo as GoesWhere } from '../parts'
 import { canStop, canTakeBack, sendSteps, stopWaiting, takeBack, wrote, type Happened, type Outcome } from '../send'
 
@@ -40,7 +40,8 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void): Flow {
   const [busy, setBusy] = useState(false)
   const run = async (steps: Step[], over: boolean, before: Outcome[]) => {
     setPhase('sending'); setDone(0)
-    const got = await sendSteps(steps, { over, told: (o) => setDone((n) => n + o.length) })
+    // In test mode nothing is on its way to a shop: it is saved here, and can be taken back.
+    const got = (await sendSteps(steps, { over, told: (o) => setDone((n) => n + o.length) })).map((o): Outcome => (o.state === 'on_its_way' && isTest(o.step.line) ? { ...o, state: 'saved' } : o))
     const all = [...before, ...got]
     setOutcomes(all); setPhase('done'); onChanged(all)
   }

@@ -2,6 +2,7 @@
  * Changes of what lies under a campaign: the bid of a keyword, the start bid of an ad group, on and off, who sets a bid, a
  * name. The same steps as `changes.ts`, so the same sending, stopping and taking back. Pure (`changes.vitest.test.ts`).
  */
+import { keywordWords } from './levels'
 import type { AdsManagerAdLine, AdsManagerGroupLine, AdsManagerKeywordLine } from '@nexus/shared/ads-manager'
 import { shopHeldWhy, type Plan, type Req, type Step } from './changes'
 import { money, unitsOf } from './format'
@@ -13,7 +14,7 @@ export const SMALL_WORDS: Record<SmallLine['level'], { one: string; many: string
 const PATH: Record<SmallLine['level'], string> = { groups: 'ad-groups', keywords: 'ad-targets', ads: 'product-ads' }
 const A = '/api/advertising', E = '/api/ebay-ads'
 const ebay = (l: SmallLine) => l.channel === 'EBAY'
-const stepOf = (l: SmallLine, kind: Step['kind'], now: string, next: string, req: Req, more: Partial<Step> = {}): Plan => ({ state: 'change', step: { id: `${kind}:${l.key}`, kind, line: l, now, next, to: 'shop', req, ...more } })
+const stepOf = (l: SmallLine, kind: Step['kind'], now: string, next: string, req: Req, more: Partial<Step> = {}): Plan => ({ state: 'change', step: { id: `${kind}:${l.key}`, kind, line: l.level === 'keywords' ? { ...l, name: keywordWords(l.name) } : l, now, next, to: 'shop', req, ...more } })
 
 export const bidOf = (l: SmallLine) => (l.level === 'groups' ? l.startBid : l.level === 'keywords' ? l.bid : null)
 /** The bid a person asks for, in the smallest unit; never under the 2 cents a shop takes. */
@@ -67,3 +68,6 @@ export function namePlan(l: AdsManagerGroupLine, name: string): Plan {
   if (!name.trim() || name.trim() === l.name) return { state: 'same', now: l.name }
   return stepOf(l, 'name', l.name, name.trim(), { method: 'PATCH', path: `${A}/ad-groups/${encodeURIComponent(l.id)}`, body: { name: name.trim(), applyImmediately: false, reason: 'Ad Manager' } })
 }
+
+/** A search can be a product number: an ad on another product's page. Amazon takes it as a product, never as a word. */
+export const isProductNumber = (text: string): boolean => /^(b0[a-z0-9]{8}|\d{9}[\dx])$/i.test(text.trim())

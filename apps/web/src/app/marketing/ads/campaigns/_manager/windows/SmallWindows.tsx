@@ -7,7 +7,7 @@ import { Banner, Field, KeyValue, Modal, SummaryTable } from '@/design-system/co
 import { Button, Input, SegmentedControl } from '@/design-system/primitives'
 import { currencySymbol } from '../../../_shell/adsMarkets'
 import { WAIT_MINUTES, isTest, type Plan } from '../changes'
-import { keywordWords } from '../columns'
+import { keywordWords } from '../levels'
 import { money, readNumber, whenWords } from '../format'
 import { Go, GoesTo } from '../parts'
 import { getJson } from '../read'

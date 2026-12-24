@@ -14,7 +14,7 @@ import { COLUMN, columnsOf, type SetId } from './columnSets'
 import { goalWords, heldWhy, isEbay, isTest, placesWords, rateWords, shopHeldWhy, span, typeWords } from './changes'
 import { DASH, count, dayWords, money, percent, ratio, whenWords } from './format'
 import { act, attrs, button, domCell, h, icon, link, mark, muted, reactCell, tag, twoLines, type Draw, type Drawn } from './dom'
-import { KIND_WORDS, MATCH_WORDS, SETTER_WORDS, SHOP_WORDS, STATUS_WORDS, shopTone } from './levels'
+import { KIND_WORDS, MATCH_WORDS, SETTER_WORDS, SHOP_WORDS, STATUS_WORDS, keywordWords, matchOf, shopTone } from './levels'
 import { insideName, isLine, type Row } from './rows'
 import { stamp } from './stamps'
 
@@ -277,11 +277,7 @@ export function groupColumns(w: World, o: { phone: boolean; sort: { sort: AdsMan
 }
 
 /** Amazon's four words for an automatic campaign, as a person says them. */
-const AUTO_WORDS: Record<string, string> = { QUERY_HIGH_REL_MATCHES: 'Close match', QUERY_BROAD_REL_MATCHES: 'Loose match', ASIN_SUBSTITUTE_RELATED: 'Similar products', ASIN_ACCESSORY_RELATED: 'Products bought with it' }
 const hours = (n: number): string => String(Math.round(n * 10) / 10)
-/** Amazon's four automatic aims come as products; for a person they are automatic. */
-export const matchOf = (l: { name: string; match: string }): string => (AUTO_WORDS[l.name] ? 'Automatic' : MATCH_WORDS[l.match] ?? l.match)
-export const keywordWords = (name: string): string => AUTO_WORDS[name] ?? name
 export function keywordColumns(w: World, o: { phone: boolean; sort: { sort: AdsManagerSort; dir: 'asc' | 'desc' } }): Col[] {
   type K = AdsManagerKeywordLine
   return build([

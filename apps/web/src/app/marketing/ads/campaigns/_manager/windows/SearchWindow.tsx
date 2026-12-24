@@ -14,6 +14,7 @@ import { currencySymbol } from '../../../_shell/adsMarkets'
 import { count, money, readNumber } from '../format'
 import { Go, GoesTo } from '../parts'
 import { getJson, noteChange } from '../read'
+import { isProductNumber } from '../small'
 import type { WindowProps } from './Windows'
 
 interface Said { line: AdsManagerSearchLine; what: string; r: AddResult }
@@ -41,7 +42,9 @@ export function SearchWindow({ act: a0, lines, testMode, onClose, onChanged }: W
     return () => { mine = false }
   }, [kw, market, first])
   const target = groups?.find((g) => g.id === group), n = readNumber(bid)
-  const blocks = useMemo(() => lines.flatMap((l) => { const c = l.campaign && camps?.get(l.campaign.id); return c?.shopId && l.market && !(kw && c.id === target?.campaign.id) ? [{ line: l, body: { externalCampaignId: c.shopId, keywordText: l.name, matchType: kw ? 'NEGATIVE_EXACT' : blockMatch, scope: 'CAMPAIGN', marketplace: l.market } }] : [] }), [lines, camps, kw, blockMatch, target])
+  const blocks = useMemo(() => lines.flatMap((l): Array<{ line: AdsManagerSearchLine; path: string; body: Record<string, unknown> }> => {
+    if (isProductNumber(l.name)) return l.group && l.group.id !== target?.id ? [{ line: l, path: '/api/advertising/negative-targets/create', body: { adGroupId: l.group.id, asin: l.name.trim().toUpperCase() } }] : []
+    const c = l.campaign && camps?.get(l.campaign.id); return c?.shopId && l.market && !(kw && c.id === target?.campaign.id) ? [{ line: l, path: '/api/advertising/negative-keywords', body: { externalCampaignId: c.shopId, keywordText: l.name, matchType: kw ? 'NEGATIVE_EXACT' : blockMatch, scope: 'CAMPAIGN', marketplace: l.market } }] : [] }), [lines, camps, kw, blockMatch, target])
   const same = kw && target ? lines.filter((l) => l.campaign?.id === target.campaign.id).length : 0, noPlace = lines.length - blocks.length - same
   const send = async (only?: Said[]) => {
     setBusy(true)
@@ -50,9 +53,9 @@ export function SearchWindow({ act: a0, lines, testMode, onClose, onChanged }: W
     const work = async () => {
       for (let line = left.shift(); line; line = left.shift()) {
         let there = true
-        if (kw && again(line, 'Keyword')) { const r = await adsAdd('/api/advertising/keywords/create', { adGroupId: group, keywordText: line.name, matchType: match, bidEur: n! }); there = r.added || !!r.savedOnly; out.push({ line, what: 'Keyword', r }) }
+        if (kw && again(line, 'Keyword')) { const r = await (isProductNumber(line.name) ? adsAdd('/api/advertising/targets/create', { adGroupId: group, kind: 'PRODUCT', value: line.name.trim().toUpperCase(), bidEur: n! }) : adsAdd('/api/advertising/keywords/create', { adGroupId: group, keywordText: line.name, matchType: match, bidEur: n! })); there = r.added || !!r.savedOnly; out.push({ line, what: 'Keyword', r }) }
         const block = !kw || also ? blocks.find((b) => b.line === line) : undefined
-        if (there && block && (again(line, 'Block') || again(line, 'Keyword'))) out.push({ line, what: 'Block', r: await adsAdd('/api/advertising/negative-keywords', block.body) })
+        if (there && block && (again(line, 'Block') || again(line, 'Keyword'))) out.push({ line, what: 'Block', r: await adsAdd(block.path, block.body) })
       }
     }
     await Promise.all(Array.from({ length: 3 }, work))
@@ -76,7 +79,7 @@ export function SearchWindow({ act: a0, lines, testMode, onClose, onChanged }: W
           {kw && <Checkbox checked={also} onChange={(e) => setAlso(e.target.checked)} label="Block it in the old campaigns too, so you do not pay twice" />}
           {kw && also && same > 0 && <p className="am-check"><Info size={14} aria-hidden /><span>{same === lines.length ? 'They come' : `${same} of them come`} from this campaign itself: there nothing is blocked, or the new keyword could not show.</span></p>}
           {(!kw || also) && camps && noPlace > 0 && <p className="am-check warn"><Info size={14} aria-hidden /><span>{noPlace} of them cannot be blocked: their campaign is not known at Amazon.</span></p>}
-          <SummaryTable label="Searches" density="roomy" stackOnPhone columns={['Search', 'From', 'Clicks', 'Spend', 'Orders', kw ? 'New keyword' : 'Blocked']} align={[undefined, undefined, 'right', 'right', 'right', undefined]} rows={lines.slice(0, 40).map((r) => ({ id: r.key, cells: [<b key="q">{r.name}</b>, <span key="f" className="am-sub">{r.campaign?.name ?? '–'}</span>, count(r.numbers.clicks), money(r.numbers.spendCents, r.currency), count(r.numbers.orders), kw ? `${{ EXACT: 'Exact', PHRASE: 'Phrase', BROAD: 'Broad' }[match]}, ${n ? money(Math.round(n * 100), cur) : '–'}` : blockMatch === 'NEGATIVE_EXACT' ? 'Exact' : 'Phrase'] }))} />
+          <SummaryTable label="Searches" density="roomy" stackOnPhone columns={['Search', 'From', 'Clicks', 'Spend', 'Orders', kw ? 'New keyword' : 'Blocked']} align={[undefined, undefined, 'right', 'right', 'right', undefined]} rows={lines.slice(0, 40).map((r) => ({ id: r.key, cells: [<b key="q">{r.name}</b>, <span key="f" className="am-sub">{r.campaign?.name ?? '–'}</span>, count(r.numbers.clicks), money(r.numbers.spendCents, r.currency), count(r.numbers.orders), kw ? `${isProductNumber(r.name) ? 'Product' : { EXACT: 'Exact', PHRASE: 'Phrase', BROAD: 'Broad' }[match]}, ${n ? money(Math.round(n * 100), cur) : '–'}` : isProductNumber(r.name) ? 'Product, in its ad group' : blockMatch === 'NEGATIVE_EXACT' ? 'Exact' : 'Phrase'] }))} />
         </div>
       )}
     </Modal>

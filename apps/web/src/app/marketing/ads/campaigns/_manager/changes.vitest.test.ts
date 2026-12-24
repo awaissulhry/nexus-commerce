@@ -4,7 +4,7 @@ import type { AdsManagerKeywordLine } from '@nexus/shared/ads-manager'
 import { adsSwitchedOff } from '@nexus/shared/ads-places'
 import { backSteps, budgetPast, heldWhy, isTest, jobsOf, planOf, shopHeldWhy, type Asked, type Kind, type Line, type Step } from './changes'
 import { canStop, canTakeBack, readAnswer, sendSteps, stopWaiting, takeBack, type Post } from './send'
-import { bidPlan, nextBid, runPlan } from './small'
+import { bidPlan, isProductNumber, nextBid, runPlan } from './small'
 
 const line = (over: Partial<Line> = {}): Line => ({
   level: 'campaigns', key: 'amazon:c1', id: 'c1', channel: 'AMAZON', market: 'IT', place: 'amazon-IT', currency: 'EUR', name: 'Boots | IT | Exact', notRead: null, kind: 'sp_manual', status: 'on', shopId: '9', low: null, setBy: null,
@@ -195,5 +195,12 @@ describe('what lies under a campaign', () => {
     const steps = ['a', 'b'].map((id) => { const p = runPlan(keyword({ id, key: `ebay:${id}`, channel: 'EBAY', kind: 'ebay_priority' }), 'pause'); if (p.state !== 'change') throw new Error('?'); return p.step })
     expect(jobsOf(steps)).toHaveLength(1)
     expect(jobsOf(steps)[0]!.req.body).toEqual({ updates: [{ keywordId: 'a', status: 'PAUSED' }, { keywordId: 'b', status: 'PAUSED' }] })
+  })
+})
+
+describe('a search that is a product number', () => {
+  it('is known as a product, so it goes to Amazon as one and not as a word', () => {
+    expect(['b0fxl87mvs', 'B0ABCDEF12', '123456789X'].map(isProductNumber)).toEqual([true, true, true])
+    expect(['black jacket', 'b0', 'b0fxl87mvs jacket', '1234567890123'].map(isProductNumber)).toEqual([false, false, false, false])
   })
 })

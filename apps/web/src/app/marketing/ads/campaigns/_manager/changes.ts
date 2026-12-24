@@ -50,7 +50,7 @@ export interface Asked {
 
 export interface Req { method: 'PATCH' | 'POST' | 'PUT'; path: string; body: Record<string, unknown> }
 /** What a step needs to know of its line, on any level. */
-export interface StepLine { key: string; id: string; name: string; channel: string }
+export interface StepLine { key: string; id: string; name: string; channel: string; access?: Line['access'] }
 export interface Step {
   id: string
   kind: Kind | SmallKind
@@ -79,7 +79,7 @@ export const isEbay = (l: Pick<Line, 'channel'>) => l.channel === 'EBAY'
 export const isBrand = (l: Pick<Line, 'kind'>) => l.kind === 'sb' || l.kind === 'sd' || l.kind === 'tv'
 const BRAND_WORDS: Record<string, string> = { sb: 'Brands', sd: 'Display', tv: 'TV' }
 /** In test mode every change may be tried: it stays in Nexus. */
-export const isTest = (l: Pick<Line, 'access'>) => l.access.mayWrite === 'read' && isAdsTestMode(l.access.why)
+export const isTest = (l: { access?: Line['access'] }): boolean => l.access?.mayWrite === 'read' && isAdsTestMode(l.access.why)
 
 /** Why nothing of this line can be changed from Nexus; null = it can. */
 export function heldWhy(l: Pick<Line, 'access' | 'channel'>): string | null {

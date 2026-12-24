@@ -103,3 +103,8 @@ export const filtersOf = (level: AdsManagerLevel): ManagerFilter[] => [...FILTER
 
 /** The order a level starts with: the most ads cost first. */
 export const START_SORT: { sort: AdsManagerSort; dir: 'asc' | 'desc' } = { sort: 'spend', dir: 'desc' }
+
+const AUTO_WORDS: Record<string, string> = { QUERY_HIGH_REL_MATCHES: 'Close match', QUERY_BROAD_REL_MATCHES: 'Loose match', ASIN_SUBSTITUTE_RELATED: 'Similar products', ASIN_ACCESSORY_RELATED: 'Products bought with it' }
+export const keywordWords = (name: string): string => AUTO_WORDS[name] ?? name
+/** Amazon's four automatic aims come as products; for a person they are automatic. */
+export const matchOf = (l: { name: string; match: string }): string => (AUTO_WORDS[l.name] ? 'Automatic' : MATCH_WORDS[l.match] ?? l.match)
