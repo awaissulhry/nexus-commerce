@@ -133,6 +133,12 @@ describe('🔴 every caller names the refusal', () => {
     expect(res.json()).toEqual({ error: 'Not changed: 19.90 is above its pricing ceiling of 15.00.', code: 'MASTER_PRICE_REFUSED' })
     expect(await scoped(() => footprint(product.id))).toEqual(before)
     // Inside the bounds the same route saves.
+    // An emptied price field is not 0: the empty text, null and 0 itself are refused with the same sentence.
+    for (const basePrice of ['', null, 0]) {
+      const empty = await app.inject({ method: 'PATCH', url: `/api/products/${product.id}`, payload: { basePrice } })
+      expect(empty.statusCode, empty.body).toBe(400)
+      expect(empty.json().error).toBe('Not changed: the new price would be 0.00, and a price must be above 0.')
+    }
     const ok = await app.inject({ method: 'PATCH', url: `/api/products/${product.id}`, payload: { basePrice: 12 } })
     expect(ok.statusCode, ok.body).toBe(200)
     expect(Number((await scoped(() => prisma.product.findUniqueOrThrow({ where: { id: product.id } }))).basePrice)).toBe(12)

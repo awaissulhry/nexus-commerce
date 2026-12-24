@@ -1,3 +1,5 @@
+import { scopePublicToken } from '../lib/workspace-public-links.js'
+import { buyerContact } from '../services/business-identity.service.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 /**
  * SR.1 — Sentient Review Loop routes.
@@ -721,7 +723,7 @@ const reviewsRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       const { token, channel, email } = request.query
       // Look up the email: token-derived (preferred) OR querystring fallback.
-      const { emailFromUnsubscribeToken, addSuppression } = await import(
+      const { emailFromUnsubscribeToken, addSuppression, languageOfLastMail } = await import(
         '../services/reviews/email-suppression.service.js'
       )
       let resolvedEmail: string | null = null
@@ -761,15 +763,18 @@ const reviewsRoutes: FastifyPluginAsync = async (fastify) => {
         ipAddress,
         userAgent: request.headers['user-agent'] ?? null,
       })
-      // Redirect the GET to a friendly confirmation page on the web app.
+      // Redirect the GET to a friendly confirmation page on the web app: in the language of the mail, and with the
+      // business it came from (`GET /public/seller/:token` gives the page its name; the buyer's own token never travels).
       const webBase = (process.env.NEXUS_WEB_URL ?? 'https://nexus-commerce-web.up.railway.app').replace(/\/$/, '')
-      reply.code(302).header(
-        'location',
-        `${webBase}/unsubscribed?channel=${encodeURIComponent(ch ?? 'all')}`,
-      )
-      return reply.send()
+      const lang = await languageOfLastMail(resolvedEmail, ch).catch(() => null)
+      const query = new URLSearchParams({ channel: ch ?? 'all', from: scopePublicToken('seller'), ...(lang ? { lang } : {}) })
+      return reply.code(302).header('location', `${webBase}/unsubscribed?${query}`).send()
     },
   )
+
+  // The name and reply address of the business a public link belongs to, for the pages a buyer sees without signing in.
+  // The link's business is entered by the workspace hook (`w.<business>.…`; without it the migrated business).
+  fastify.get<{ Params: { token: string } }>('/public/seller/:token', async () => ({ seller: await buyerContact() }))
 
   fastify.post<{ Body: { token?: string; email?: string; channel?: string } }>(
     '/email/unsubscribe',

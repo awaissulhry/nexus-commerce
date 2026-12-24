@@ -14,6 +14,7 @@
  *   Optional Fields — all remaining schema fields (schema-derived)
  */
 
+import { amazonSheetTexts, marksOf, newerSheetTexts, SHEET_MARKS, sheetTextCells, type SheetTexts } from './flat-file-sheet-texts.js'
 import { createHash } from 'node:crypto'
 import { marketCurrency, marketCurrencyRows, type MarketCurrencyRow } from '../pim/market-currency.js'
 import type { PrismaClient } from '@nexus/database'
@@ -1559,9 +1560,11 @@ export function withAmazonOfferRoots(feedBody: string, input: { facts: AmazonOff
 // Flat file is the authoritative source of truth for all content.
 // Only operational values legitimately managed outside the flat file
 // (live price from repricer, live qty from stock system) overlay the
-// snapshot. Content fields (title, description, bullets) must NEVER
-// override the snapshot — doing so silently discards flat file edits
-// before they reach the editor or Amazon.
+// snapshot. Content fields (title, description, bullets) of the LISTING's
+// old columns never override the snapshot — that would discard flat file
+// edits before they reach the editor or Amazon. A text that a person wrote in
+// the PRODUCT SHEET after the snapshot was saved does (`flat-file-sheet-texts.ts`):
+// the snapshot kept showing, and sending, the text from before.
 const SNAPSHOT_LIVE_OVERLAY = [
   'purchasable_offer__our_price', 'purchasable_offer__sale_price',
   'fulfillment_availability__quantity',
@@ -1577,7 +1580,10 @@ export function applySnapshotOverlay(
   parentageCodeMap?: Record<string, string>,
   /** U4b — the live offer cells (`flatFileOfferCells`): they overlay the snapshot as they are, '' (cleared) included. */
   liveOfferCells: Record<string, string> = {},
+  /** The product sheet's texts for this listing: one that is newer than the snapshot is shown instead of it. */
+  sheetTexts?: SheetTexts,
 ): FlatFileRow {
+  const newerTexts = sheetTexts ? sheetTextCells(sheetTexts, newerSheetTexts(snapshot, sheetTexts, snapshot[SHEET_MARKS])) : {}
   const overlay: Record<string, any> = {}
   for (const k of SNAPSHOT_LIVE_OVERLAY) {
     if (liveRow[k] !== undefined && liveRow[k] !== '') overlay[k] = liveRow[k]
@@ -1616,6 +1622,8 @@ export function applySnapshotOverlay(
     // content — the live DB value is only a fallback when no snapshot exists yet.
     bullet_point: '',
     bullet_point_1: snapshot['bullet_point_1'] || snapshot['bullet_point'] || (liveRow as any)['bullet_point_1'] || '',
+    ...newerTexts,
+    [SHEET_MARKS]: sheetTexts ? marksOf(sheetTexts) : undefined,
     // FFT-I3 — currency is marketplace-implied and NEVER legitimately blank:
     // Amazon's template downloads have no currency column, so imported rows
     // saved '' into the snapshot and (with no live overlay) the blank was
@@ -2531,8 +2539,13 @@ export class AmazonFlatFileService {
       }
     }
 
+    // The texts the product sheet shows for these listings. A pull rebuilds the copy from Amazon's own answer: it asks for none.
+    const sheetTextsById = opts?.skipSnapshotOverlay ? new Map<string, SheetTexts>()
+      : await amazonSheetTexts(products.filter((p: any) => p.channelListings.length > 0).map((p: any) => p.id as string), mp, this.prisma as any)
+
     return products.map((p) => {
       const listing = (p.channelListings as any[])[0]
+      const sheetTexts = sheetTextsById.get(p.id as string)
       const attrs = ((listing?.platformAttributes as any)?.attributes ?? {}) as Record<string, any>
       const bullets: string[] = Array.isArray(listing?.bulletPointsOverride)
         ? listing.bulletPointsOverride
@@ -2740,8 +2753,9 @@ export class AmazonFlatFileService {
       // expanded `row` above is the legacy fallback for listings with no snapshot.
       const snapshot = (listing as any)?.flatFileSnapshot as Record<string, any> | null | undefined
       if (!opts?.skipSnapshotOverlay && snapshot && typeof snapshot === 'object' && Object.keys(snapshot).length > 0) {
-        return applySnapshotOverlay(snapshot, row, parentageCodeMap, offerCells)
+        return applySnapshotOverlay(snapshot, row, parentageCodeMap, offerCells, sheetTexts)
       }
+      if (sheetTexts) Object.assign(row, sheetTextCells(sheetTexts, newerSheetTexts(row, sheetTexts, {})), { [SHEET_MARKS]: marksOf(sheetTexts) })
 
       return row
     })
@@ -3649,6 +3663,13 @@ export class AmazonFlatFileService {
     }
 
     const closedMarkets = await closedMarketSet([...productBySku.values()].map(product => product.id))
+    // The marks the row was loaded with (what its person saw); a row without them (a file, another market) gets today's.
+    const sheetNow = await amazonSheetTexts([...productBySku.values()].map(product => product.id), mp, this.prisma as any)
+    const sheetMarksOf = (row: FlatFileRow, productId: string): Array<[string, any]> => {
+      const now = sheetNow.get(productId)
+      const marks = (row as Record<string, unknown>)[SHEET_MARKS] ?? (now ? marksOf(now) : undefined)
+      return marks ? [[SHEET_MARKS, marks]] : []
+    }
     // Step 7 — the account a published row with no account of its own is live on: the primary, which the feed used.
     let primaryAmazonAccount: string | null | undefined
     await Promise.allSettled(validRows.map(async (row) => {
@@ -3729,7 +3750,9 @@ export class AmazonFlatFileService {
           flatFileSnapshot: Object.fromEntries(
             Object.entries({ ...row, parentage_level: parentageLevel || String(row.parentage_level ?? ''),
               ...(faCode && faCode !== rawFaCode && FULFILMENT_CODE_KEY in row ? { [FULFILMENT_CODE_KEY]: faCode } : {}) })
-              .filter(([k]) => !k.startsWith('_')),
+              .filter(([k]) => !k.startsWith('_'))
+              // Which text of the product sheet this copy was made beside: a later one in the sheet is newer than the copy.
+              .concat(sheetMarksOf(row, product.id)),
           ),
           // PA — merge instead of replace: preserve cockpit-only top-level keys
           // (aplus_content, searchTerms, …) while flat-file remains authoritative

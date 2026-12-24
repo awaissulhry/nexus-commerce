@@ -45,6 +45,7 @@ import {
 } from '@/lib/sync/invalidation-channel'
 import { useTranslations } from '@/lib/i18n/use-translations'
 import { productStudioPath } from '@/lib/products/studio-path'
+import { BIN_UNDO_MS, binDoneWords, binQuestion, bringBack, productsWords, readSellingNow } from '@/lib/products/moveToBin'
 
 interface ChannelTuple {
   platform: string
@@ -389,15 +390,14 @@ function KpiTile({
 
 // DR-A.1 — fields the per-row AI fill action targets. Title (name)
 // gets generated when the product is still on the NEW-…/Untitled
-// stub; description always benefits from a regenerate when missing
-// or under-length. Bullets + keywords land in Product columns the
+// stub. The server writes only the ones that are EMPTY and never over
+// a text somebody has. Bullets + keywords land in Product columns the
 // downstream wizard reads, so they're worth populating eagerly even
 // when the operator hasn't reached those steps yet.
 const AI_FILL_FIELDS = ['title', 'description', 'bullets', 'keywords'] as const
 
 // Heuristic: AI fill is only useful when there's actually room to
-// fill. Don't show the button on rows that are already 100% — the
-// action would overwrite good data with regenerated text.
+// fill. Don't show the button on rows that are already 100%.
 function canAiFill(d: Draft): boolean {
   if (d.completenessPct >= 100) return false
   return d.missingFactors.some(
@@ -990,7 +990,7 @@ const DraftRow = memo(function DraftRow({
             content={
               d.kind === 'wizard'
                 ? 'Discard this draft'
-                : 'Delete this DRAFT product'
+                : 'Move this product to the bin'
             }
             placement="top"
           >
@@ -1254,6 +1254,23 @@ export default function DraftsClient() {
   const { toast } = useToast()
   const [busyDelete, setBusyDelete] = useState(false)
 
+  // The products are in the bin, not gone: Undo brings them back with their sizes.
+  const undoDelete = useCallback(
+    async (ids: string[]) => {
+      try {
+        await bringBack(ids)
+        toast({ tone: 'success', title: 'Undone. They are back.' })
+        // The rows were hidden before the server answered: show them again.
+        setOptimisticallyHidden((prev) => new Set([...prev].filter((k) => !ids.includes(k.replace(/^product:/, '')))))
+        for (const id of ids) emitInvalidation({ type: 'product.created', id })
+        await refetch()
+      } catch (err) {
+        toast({ tone: 'error', title: 'They did not come back', description: `${err instanceof Error ? err.message : String(err)} You find them in Products › Deleted.` })
+      }
+    },
+    [toast, refetch],
+  )
+
   const performBulkDelete = useCallback(
     async (rows: Draft[]) => {
       if (rows.length === 0) return
@@ -1286,7 +1303,9 @@ export default function DraftsClient() {
           success?: boolean
           wizardsDiscarded?: number
           productsDeleted?: number
+          sizesDeleted?: number
           productsSkipped?: number
+          deletedProductIds?: string[]
           error?: string
         }
         if (!res.ok || !json.success) {
@@ -1305,14 +1324,17 @@ export default function DraftsClient() {
         }
         const wd = json.wizardsDiscarded ?? 0
         const pd = json.productsDeleted ?? 0
-        const total = wd + pd
+        const moved = json.deletedProductIds ?? []
+        const skipped = json.productsSkipped ?? 0
         toast({
-          tone: 'success',
-          title: `Deleted ${total} draft${total === 1 ? '' : 's'}`,
-          description:
-            (json.productsSkipped ?? 0) > 0
-              ? `${json.productsSkipped} non-DRAFT product${json.productsSkipped === 1 ? '' : 's'} skipped.`
-              : undefined,
+          tone: pd + wd > 0 ? 'success' : 'info',
+          title: [
+            ...(wd > 0 ? [`Discarded ${wd} wizard draft${wd === 1 ? '' : 's'}.`] : []),
+            ...(productIds.length > 0 ? [binDoneWords(pd, json.sizesDeleted)] : []),
+          ].join(' '),
+          description: skipped > 0 ? `${productsWords(skipped)} stayed: the status is not Draft any more.` : undefined,
+          durationMs: moved.length > 0 ? BIN_UNDO_MS : undefined,
+          action: moved.length > 0 ? { label: 'Undo', onClick: () => void undoDelete(moved) } : undefined,
         })
         // Local clear + cross-tab broadcast.
         setSelectedKeys((prev) => {
@@ -1344,7 +1366,7 @@ export default function DraftsClient() {
         setBusyDelete(false)
       }
     },
-    [toast, refetch],
+    [toast, refetch, undoDelete],
   )
 
   // DR-A.1 — per-row AI fill plumbing. The set tracks which productIds
@@ -1398,7 +1420,7 @@ export default function DraftsClient() {
           return
         }
         const json = (await res.json()) as {
-          results?: Array<{ ok: boolean; error?: string; written?: string[] }>
+          results?: Array<{ ok: boolean; error?: string; written?: string[]; kept?: string[] }>
         }
         const r = json.results?.[0]
         if (!r?.ok) {
@@ -1409,10 +1431,12 @@ export default function DraftsClient() {
           })
           return
         }
+        // Only empty texts are written; a text somebody has is named as kept.
+        const filled = r.written ?? []
         toast({
-          tone: 'success',
-          title: t('drafts.aiFillDone'),
-          description: r.written?.join(', '),
+          tone: filled.length > 0 ? 'success' : 'info',
+          title: t(filled.length > 0 ? 'drafts.aiFillDone' : 'drafts.aiFillNothingEmpty'),
+          description: [filled.join(', '), r.kept?.length ? t('drafts.aiFillKept', { fields: r.kept.join(', ') }) : ''].filter(Boolean).join('. '),
         })
         // Cross-tab broadcast + local refresh.
         emitInvalidation({ type: 'product.updated', id: d.productId })
@@ -1437,15 +1461,16 @@ export default function DraftsClient() {
 
   const onDeleteRow = useCallback(
     async (d: Draft) => {
-      const ok = await confirm({
-        title: d.kind === 'wizard' ? 'Discard this draft?' : 'Delete this DRAFT product?',
-        description:
-          d.kind === 'wizard'
-            ? `The wizard's progress for ${d.productName ?? d.productSku ?? 'this product'} will be removed. This can't be undone.`
-            : `${d.productName ?? d.productSku ?? 'This product'} will be deleted permanently. Only DRAFT-status products are removable here.`,
-        confirmLabel: 'Delete draft',
-        tone: 'danger',
-      })
+      const ok = await confirm(
+        d.kind === 'wizard'
+          ? {
+              title: 'Discard this draft?',
+              description: `The wizard's progress for ${d.productName ?? d.productSku ?? 'this product'} will be removed. This can't be undone. The product itself stays.`,
+              confirmLabel: 'Discard draft',
+              tone: 'danger',
+            }
+          : { ...binQuestion(1, await readSellingNow([d.id])), tone: 'danger' },
+      )
       if (!ok) return
       await performBulkDelete([d])
     },
@@ -1589,8 +1614,7 @@ export default function DraftsClient() {
   )
 
   // DR-A.2 — bulk AI fill across the current selection. Filters to
-  // rows where AI fill makes sense (canAiFill) so the action doesn't
-  // overwrite already-complete drafts. Fans out a single
+  // rows where AI fill makes sense (canAiFill). Fans out a single
   // /api/products/ai/bulk-generate call (capped at 50 per request
   // by the endpoint, rate-limited at 5/min) so the operator sees
   // one toast for the batch instead of N.
@@ -1726,7 +1750,7 @@ export default function DraftsClient() {
 
   // DR-B.1 — split the bulk action by kind. Wizards soft-archive
   // (status='DISCARDED', WizardStepEvent trail preserved); products
-  // hard-delete. Single button labelled "Delete N drafts" was lying
+  // go to the bin. Single button labelled "Delete N drafts" was lying
   // to the operator about wizards. Now: separate button per kind so
   // verbs match what the backend actually does.
   const wizardSelectionCount = useMemo(
@@ -1766,17 +1790,14 @@ export default function DraftsClient() {
       (d) => selectedKeys.has(selectionKey(d)) && d.kind === 'product',
     )
     if (selectedProducts.length === 0) return
+    // "Draft" is a word of Nexus only: the question says when such a product is live on a channel.
     const ok = await confirm({
-      title: t('drafts.deleteProductsTitle', { n: selectedProducts.length }),
-      description: t('drafts.deleteProductsDescription', {
-        n: selectedProducts.length,
-      }),
-      confirmLabel: t('drafts.deleteProductsConfirm'),
+      ...binQuestion(selectedProducts.length, await readSellingNow(selectedProducts.map((d) => d.id))),
       tone: 'danger',
     })
     if (!ok) return
     await performBulkDelete(selectedProducts)
-  }, [drafts, selectedKeys, confirm, performBulkDelete, t])
+  }, [drafts, selectedKeys, confirm, performBulkDelete])
 
   return (
     <div className="px-6 py-6 max-w-[1400px] mx-auto space-y-5">
@@ -1939,8 +1960,8 @@ export default function DraftsClient() {
               </Button>
             )}
             {/* DR-B.1 — split bulk action by kind. Archive (wizard
-                soft-delete to DISCARDED) and Delete (product hard
-                delete) get distinct buttons so the verb matches the
+                soft-delete to DISCARDED) and Delete (the product goes
+                to the bin) get distinct buttons so the verb matches the
                 actual backend behaviour. Each button only appears
                 when there's something of that kind to act on. */}
             {wizardSelectionCount > 0 && (

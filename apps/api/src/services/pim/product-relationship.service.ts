@@ -81,6 +81,21 @@ export async function reparentProduct(tx: Prisma.TransactionClient, productId: s
   return { success: true, productId, newParentId, oldParentId: product.parentId }
 }
 
+/**
+ * Put a product under a parent, wherever it stands now (the Organize page, the suggested groups): a loose product is attached,
+ * a size of another family is moved, one that is there already stays. A standalone target becomes a parent first. Every rule
+ * is that of the calls above: never a parent under a parent, never a product with a second listing, never one in the bin.
+ */
+export async function placeInFamily(tx: Prisma.TransactionClient, productId: string, toParentId: string): Promise<{ fromParentId: string | null; moved: boolean }> {
+  if (productId === toParentId) throw new ProductRelationshipError('A product cannot be its own parent')
+  const target = await relationshipProduct(tx, toParentId)
+  if (productRoleOf({ ...target, childCount: target._count.children }) === 'standalone') await promoteProduct(tx, toParentId)
+  const product = await relationshipProduct(tx, productId)
+  if (product.parentId && product.parentId !== toParentId) await reparentProduct(tx, productId, toParentId, product.parentId)
+  else await attachProduct(tx, toParentId, productId, {})
+  return { fromParentId: product.parentId, moved: product.parentId !== toParentId }
+}
+
 export async function unlinkProducts(tx: Prisma.TransactionClient, ids: string[], expectedParentId?: string) {
   const uniqueIds = [...new Set(ids)]
   const products = await tx.product.findMany({ where: { id: { in: uniqueIds }, deletedAt: null }, include: { _count: { select: { children: true } } } })

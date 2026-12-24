@@ -3,13 +3,15 @@
  *
  * GET  /api/ebay/phase3/gap?marketplace=IT         — gap analysis
  * GET  /api/ebay/phase3/progress?marketplace=IT    — schedule progress
- * POST /api/ebay/phase3/schedule                   — bulk schedule
+ * POST /api/ebay/phase3/plan                       — the look: what can be sent, what the others lack
+ * POST /api/ebay/phase3/schedule                   — plan the send of named products that can be sent
  * DELETE /api/ebay/phase3/schedule                 — cancel pending schedules
  */
 
 import type { FastifyInstance } from 'fastify'
 import {
   getEbayListingGap,
+  planEbayListings,
   scheduleBulkEbayListings,
   getPhase3Progress,
 } from '../services/ebay-listing-gap.service.js'
@@ -38,38 +40,36 @@ export default async function ebayPhase3Routes(fastify: FastifyInstance) {
     }
   })
 
-  // Bulk schedule — operator selects products and sets pace
+  // The look before planning: changes nothing. Without productIds: every product of the gap.
+  fastify.post<{ Body: { marketplace?: string; productIds?: string[] } | null }>('/ebay/phase3/plan', async (req, reply) => {
+    const body = req.body ?? {}
+    try {
+      return reply.send(await planEbayListings({ marketplace: body.marketplace ?? 'IT', ...(Array.isArray(body.productIds) ? { productIds: body.productIds } : {}) }))
+    } catch (err) {
+      logger.error('[phase3/plan] failed', { error: err instanceof Error ? err.message : String(err) })
+      return reply.code(500).send({ error: err instanceof Error ? err.message : String(err) })
+    }
+  })
+
+  // Bulk schedule — the operator saw the plan and names the products. There is no "all" without names: what a person says
+  // yes to is what they were shown.
   fastify.post<{
     Body: {
       marketplace?: string
       productIds?: string[]
       dailyLimit?: number
       startDate?: string
-      scheduleAll?: boolean
     }
   }>('/ebay/phase3/schedule', async (req, reply) => {
     const body = req.body ?? {}
-    const marketplace = body.marketplace ?? 'IT'
-    const dailyLimit = Math.min(body.dailyLimit ?? 50, 200) // hard cap at 200/day
+    const dailyLimit = Math.max(1, Math.min(body.dailyLimit ?? 50, 200)) // hard cap at 200/day
     const startDate = body.startDate ? new Date(body.startDate) : undefined
-
+    if (startDate && !Number.isFinite(startDate.getTime())) return reply.code(400).send({ error: 'The start day is not a date.' })
+    if (!Array.isArray(body.productIds) || body.productIds.length === 0) {
+      return reply.code(400).send({ error: 'Name the products to plan. Reload the page and look at the plan first.' })
+    }
     try {
-      let productIds: string[]
-      if (body.scheduleAll) {
-        // Schedule all gap products (operator confirmed)
-        const gap = await getEbayListingGap(marketplace, { limit: 1000 })
-        productIds = gap.products.map(p => p.id)
-      } else if (Array.isArray(body.productIds) && body.productIds.length > 0) {
-        productIds = body.productIds
-      } else {
-        return reply.code(400).send({ error: 'Provide productIds[] or set scheduleAll=true' })
-      }
-
-      if (productIds.length === 0) {
-        return reply.send({ message: 'No gap products to schedule', totalScheduled: 0 })
-      }
-
-      const result = await scheduleBulkEbayListings({ marketplace, productIds, dailyLimit, startDate })
+      const result = await scheduleBulkEbayListings({ marketplace: body.marketplace ?? 'IT', productIds: body.productIds, dailyLimit, startDate })
       return reply.send({ ok: true, ...result })
     } catch (err) {
       logger.error('[phase3/schedule] failed', { error: err instanceof Error ? err.message : String(err) })

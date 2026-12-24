@@ -21,6 +21,8 @@ import type { FastifyPluginAsync } from 'fastify'
 import prisma from '../db.js'
 import { validateProductPresetDraft, parseProductPresetScope, productPresetScopeOf, sameProductPresetScope, validateProductPresetScope } from '../services/listing-wizard/product-presets.js'
 import { listEtag, matches } from '../utils/list-etag.js'
+import { bulkActorOf } from '../services/bulk-action-actor.js'
+import { DeleteProductsError, moveProductsToDeleted } from '../services/products/soft-delete-products.service.js'
 import { AmazonService } from '../services/marketplaces/amazon.service.js'
 import { CategorySchemaService } from '../services/categories/schema-sync.service.js'
 import {
@@ -358,6 +360,9 @@ const listingWizardRoutes: FastifyPluginAsync = async (fastify) => {
       const staleCutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
       const expiringCutoff = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)
 
+      // The bin is not a list of drafts: a deleted product and the wizards of it are not counted.
+      const openWizard = { status: 'DRAFT' as const, product: { deletedAt: null } }
+
       const [
         wizardsTotal,
         wizardsStale,
@@ -367,25 +372,25 @@ const listingWizardRoutes: FastifyPluginAsync = async (fastify) => {
         wizardOldest,
         readyCandidates,
       ] = await Promise.all([
-        prisma.listingWizard.count({ where: { status: 'DRAFT' } }),
+        prisma.listingWizard.count({ where: openWizard }),
         prisma.listingWizard.count({
-          where: { status: 'DRAFT', updatedAt: { lt: staleCutoff } },
+          where: { ...openWizard, updatedAt: { lt: staleCutoff } },
         }),
         prisma.listingWizard.count({
           where: {
-            status: 'DRAFT',
+            ...openWizard,
             expiresAt: { gte: now, lt: expiringCutoff },
           },
         }),
-        prisma.product.count({ where: { status: 'DRAFT' } }),
+        prisma.product.count({ where: { status: 'DRAFT', deletedAt: null } }),
         prisma.listingWizard.groupBy({
           by: ['currentStep'],
-          where: { status: 'DRAFT' },
+          where: openWizard,
           _count: { _all: true },
           orderBy: { currentStep: 'asc' },
         }),
         prisma.listingWizard.findFirst({
-          where: { status: 'DRAFT' },
+          where: openWizard,
           orderBy: { createdAt: 'asc' },
           select: { createdAt: true },
         }),
@@ -393,7 +398,7 @@ const listingWizardRoutes: FastifyPluginAsync = async (fastify) => {
         // can have orphans after a hard-delete that bypassed the FK
         // cascade. Same two-step join pattern as the drafts list.
         prisma.listingWizard.findMany({
-          where: { status: 'DRAFT', currentStep: 9 },
+          where: { ...openWizard, currentStep: 9 },
           select: { productId: true },
         }),
       ])
@@ -504,10 +509,12 @@ const listingWizardRoutes: FastifyPluginAsync = async (fastify) => {
       const sort = (q.sort ?? 'recency').toLowerCase()
 
       const staleCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
-      const wizardWhere: any = { status: 'DRAFT' }
+      // A product in the bin is no draft any more: its rows leave this list and come back with it.
+      const wizardWhere: any = { status: 'DRAFT', product: { deletedAt: null } }
       if (onlyStale) wizardWhere.updatedAt = { lt: staleCutoff }
       if (search) {
         wizardWhere.product = {
+          deletedAt: null,
           OR: [
             { sku: { contains: search, mode: 'insensitive' } },
             { name: { contains: search, mode: 'insensitive' } },
@@ -664,6 +671,7 @@ const listingWizardRoutes: FastifyPluginAsync = async (fastify) => {
         const wizardProductIds = new Set(wizardRows.map((r) => r.productId))
         const productWhere: any = {
           status: 'DRAFT',
+          deletedAt: null,
           id: { notIn: Array.from(wizardProductIds) },
         }
         if (onlyStale) productWhere.updatedAt = { lt: staleCutoff }
@@ -1297,10 +1305,11 @@ const listingWizardRoutes: FastifyPluginAsync = async (fastify) => {
   // ── C.3 — POST /api/listing-wizard/drafts/bulk-delete ─────────
   // Bulk-deletes a mixed batch of drafts. Wizards are soft-deleted
   // (status='DISCARDED' + wizard_discarded telemetry) so the event
-  // trail survives. Products are hard-deleted only when their
-  // status is 'DRAFT' — anything ACTIVE/INACTIVE is silently
-  // skipped to defend against client-side bugs that pass the wrong
-  // ids. Returns counts so the UI can show "Deleted N drafts".
+  // trail survives. Products go to Deleted (the bin) with their sizes,
+  // never past it: "Draft" is a word of Nexus only, such a product can be
+  // live on a channel and can have orders. `POST /api/products/bulk-restore`
+  // with `deletedProductIds` brings them back. A product with another
+  // status than Draft stays and is counted in `productsSkipped`.
   fastify.post<{
     Body: { wizardIds?: string[]; productIds?: string[] }
   }>('/listing-wizard/drafts/bulk-delete', async (request, reply) => {
@@ -1327,7 +1336,9 @@ const listingWizardRoutes: FastifyPluginAsync = async (fastify) => {
 
     let wizardsDiscarded = 0
     let productsDeleted = 0
+    let sizesDeleted = 0
     let productsSkipped = 0
+    let deletedProductIds: string[] = []
 
     if (wizardIds.length > 0) {
       const wizards = await prisma.listingWizard.findMany({
@@ -1366,21 +1377,15 @@ const listingWizardRoutes: FastifyPluginAsync = async (fastify) => {
     }
 
     if (productIds.length > 0) {
-      // Defensive — only delete Products with status='DRAFT'. Anything
-      // ACTIVE/INACTIVE is silently skipped (count goes into
-      // productsSkipped) so the client can confirm the user-visible
-      // outcome without exposing other rows.
-      const eligible = await prisma.product.findMany({
-        where: { id: { in: productIds }, status: 'DRAFT' },
-        select: { id: true },
-      })
-      const eligibleIds = eligible.map((p) => p.id)
-      productsSkipped = productIds.length - eligibleIds.length
-      if (eligibleIds.length > 0) {
-        const r = await prisma.product.deleteMany({
-          where: { id: { in: eligibleIds } },
-        })
-        productsDeleted = r.count
+      try {
+        const deleted = await moveProductsToDeleted(productIds, { withSizes: true, actor: bulkActorOf(request as never), onlyDrafts: true })
+        deletedProductIds = deleted.moved
+        productsDeleted = deleted.moved.length
+        sizesDeleted = deleted.changed - deleted.moved.length
+        productsSkipped = deleted.notDrafts
+      } catch (error) {
+        if (error instanceof DeleteProductsError) return reply.code(error.status).send({ error: error.message, wizardsDiscarded })
+        throw error
       }
     }
 
@@ -1388,7 +1393,9 @@ const listingWizardRoutes: FastifyPluginAsync = async (fastify) => {
       success: true,
       wizardsDiscarded,
       productsDeleted,
+      sizesDeleted,
       productsSkipped,
+      deletedProductIds,
     })
   })
 

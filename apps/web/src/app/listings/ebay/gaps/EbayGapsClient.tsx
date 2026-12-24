@@ -17,6 +17,10 @@ import FreshnessIndicator from '@/components/filters/FreshnessIndicator'
 import { AutoRefreshSelect, GridToolbar } from '@/app/_shared/grid-lens'
 import { Listbox } from '@/design-system/components/Listbox'
 import { DateField } from '@/design-system/components/DateField'
+import { Modal } from '@/design-system/components'
+import { Button } from '@/design-system/primitives'
+import { lineReason, planLines, plannedWords, planTitle, type EbayPlan } from './gapPlan'
+import styles from './gaps.module.css'
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -70,7 +74,7 @@ const TYPE_LABELS: Record<string, string> = {
 
 function readinessBadge(p: GapProduct) {
   if (p.hasImages && p.hasDescription && p.productType) {
-    return <span className="px-1.5 py-0.5 bg-success-soft text-success-strong rounded text-xs font-medium">Ready</span>
+    return <span className="px-1.5 py-0.5 bg-success-soft text-success-strong rounded text-xs font-medium">Photos, text</span>
   }
   if (p.hasImages || p.hasDescription) {
     return <span className="px-1.5 py-0.5 bg-warning-soft text-warning-strong rounded text-xs font-medium">Partial</span>
@@ -86,7 +90,9 @@ export default function EbayGapsClient({ marketplace: initMarketplace, initialGa
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [dailyLimit, setDailyLimit] = useState(50)
   const [startDate, setStartDate] = useState('')
-  const [scheduleMsg, setScheduleMsg] = useState<string | null>(null)
+  const [scheduleMsg, setScheduleMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [plan, setPlan] = useState<EbayPlan | null>(null)
+  const [busy, setBusy] = useState(false)
   const [isPending, startTransition] = useTransition()
   const [lastFetchedAt, setLastFetchedAt] = useState<number | null>(Date.now())
   const [autoRefreshMin, setAutoRefreshMin] = useState<0 | 5 | 15>(0)
@@ -115,32 +121,43 @@ export default function EbayGapsClient({ marketplace: initMarketplace, initialGa
     }
   }
 
-  const handleSchedule = async (all: boolean) => {
-    setScheduleMsg('Scheduling…')
-    const body: any = {
-      marketplace,
-      dailyLimit,
-      startDate: startDate ? new Date(startDate).toISOString() : undefined,
+  // First the look (nothing changes), then the question, then only the products the question showed.
+  const askPlan = async (productIds?: string[]) => {
+    setBusy(true)
+    setScheduleMsg(null)
+    try {
+      const res = await fetch(`${backend}/api/ebay/phase3/plan`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ marketplace, ...(productIds ? { productIds } : {}) }),
+      })
+      const answer = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(answer.error ?? `HTTP ${res.status}`)
+      setPlan(answer as EbayPlan)
+    } catch (err) {
+      setScheduleMsg({ ok: false, text: `The plan could not be read: ${err instanceof Error ? err.message : String(err)}` })
+    } finally {
+      setBusy(false)
     }
-    if (all) {
-      body.scheduleAll = true
-    } else {
-      body.productIds = [...selected]
-    }
-
-    const res = await fetch(`${backend}/api/ebay/phase3/schedule`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    }).catch(() => null)
-
-    if (res?.ok) {
-      const data = await res.json()
-      setScheduleMsg(`✓ Scheduled ${data.totalScheduled} listings — ${data.dailyLimit}/day from ${new Date(data.startDate).toLocaleDateString('it-IT')} to ${new Date(data.endDate).toLocaleDateString('it-IT')}`)
+  }
+  const schedule = async () => {
+    if (!plan || plan.ready.length === 0) return
+    setBusy(true)
+    try {
+      const res = await fetch(`${backend}/api/ebay/phase3/schedule`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ marketplace, dailyLimit, startDate: startDate ? new Date(startDate).toISOString() : undefined, productIds: plan.ready.map((line) => line.id) }),
+      })
+      const answer = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(answer.error ?? `HTTP ${res.status}`)
+      setScheduleMsg({ ok: answer.totalScheduled > 0, text: plannedWords(answer) })
       await refreshData(marketplace)
-    } else {
-      const err = await res?.json().catch(() => null)
-      setScheduleMsg(`Error: ${err?.error ?? 'Unknown failure'}`)
+    } catch (err) {
+      setScheduleMsg({ ok: false, text: `Nothing was planned: ${err instanceof Error ? err.message : String(err)}` })
+    } finally {
+      setPlan(null)
+      setBusy(false)
     }
   }
 
@@ -209,7 +226,7 @@ export default function EbayGapsClient({ marketplace: initMarketplace, initialGa
           </div>
           <div className="bg-card border rounded-lg px-4 py-3">
             <div className="text-2xl font-semibold text-success-strong">{readyCount}</div>
-            <div className="text-xs text-tertiary">Ready (images + desc)</div>
+            <div className="text-xs text-tertiary">With photos and text</div>
           </div>
           <div className="bg-card border rounded-lg px-4 py-3">
             <div className="text-2xl font-semibold text-warning-strong">{partialCount}</div>
@@ -236,7 +253,7 @@ export default function EbayGapsClient({ marketplace: initMarketplace, initialGa
         {(gap?.gap ?? 0) > 0 && (
           <div className="bg-card border rounded-lg p-4 mb-5">
             <h3 className="font-medium text-primary mb-3 flex items-center gap-2">
-              <Calendar className="w-4 h-4" /> Schedule bulk listing creation
+              <Calendar className="w-4 h-4" /> Plan the sending to eBay
             </h3>
             <div className="flex gap-4 items-end flex-wrap">
               <div>
@@ -267,31 +284,54 @@ export default function EbayGapsClient({ marketplace: initMarketplace, initialGa
               <div className="flex gap-2">
                 {selected.size > 0 && (
                   <button
-                    onClick={() => handleSchedule(false)}
+                    onClick={() => void askPlan([...selected])}
+                    disabled={busy}
                     className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded text-sm font-medium hover:bg-blue-700"
                   >
                     <PackagePlus className="w-4 h-4" />
-                    Schedule {selected.size} selected
+                    Plan {selected.size} selected…
                   </button>
                 )}
                 <button
-                  onClick={() => handleSchedule(true)}
+                  onClick={() => void askPlan()}
+                  disabled={busy}
                   className="flex items-center gap-2 px-4 py-2 bg-gray-900 text-white rounded text-sm font-medium hover:bg-gray-800"
                 >
                   <PackagePlus className="w-4 h-4" />
-                  Schedule all {gap?.gap}
+                  Plan all {gap?.gap} products…
                 </button>
               </div>
             </div>
             {scheduleMsg && (
-              <div className={`mt-3 px-3 py-2 rounded text-sm ${scheduleMsg.startsWith('✓') ? 'bg-success-soft text-success-strong' : 'bg-danger-soft text-danger-strong'}`}>
-                {scheduleMsg}
+              <div className={`mt-3 px-3 py-2 rounded text-sm ${scheduleMsg.ok ? 'bg-success-soft text-success-strong' : 'bg-danger-soft text-danger-strong'}`}>
+                {scheduleMsg.text}
               </div>
             )}
             <p className="mt-3 text-xs text-tertiary">
-              ⚠ Scheduling creates eBay listing wizards. The eBay publish gate must be ON and EBAY_PUBLISH_MODE=live before listings actually go live. You can review/cancel scheduled publishes on the listing wizard pages.
+              Only a product with a complete eBay draft (title, price, eBay category) can be planned. The next window shows which ones, before anything changes.
             </p>
           </div>
+        )}
+
+        {plan && (
+          <Modal
+            open
+            onClose={() => { if (!busy) setPlan(null) }}
+            title={planTitle(plan, marketLabel)}
+            footer={<>
+              <Button data-autofocus disabled={busy} onClick={() => setPlan(null)}>{plan.ready.length > 0 ? 'Cancel' : 'Close'}</Button>
+              {plan.ready.length > 0 && <Button variant="primary" heldReason={busy ? 'Planning…' : null} onClick={() => void schedule()}>Plan {plan.ready.length}</Button>}
+            </>}
+          >
+            <div className={styles.body}>
+              {planLines(plan).map((line) => <p key={line}>{line}</p>)}
+              {plan.notReady.length > 0 && (
+                <ul className={styles.list}>
+                  {plan.notReady.map((line) => <li key={line.id}><b>{line.sku}</b> {lineReason(line)}</li>)}
+                </ul>
+              )}
+            </div>
+          </Modal>
         )}
 
         {/* Product table */}

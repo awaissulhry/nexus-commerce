@@ -44,18 +44,19 @@ return (request, reply, done) => {
   const path = request.routeOptions.url ?? ''
   const control = path === '/api/workspaces' || path.startsWith('/api/workspaces/')
   const isMe = path === '/api/auth/me'
-  if (/^\/api\/(?:po\/(?:ack|approve)\/|r\/|advertising\/reporting\/public\/share\/)/.test(path) || path === '/api/email/unsubscribe') {
+  // A tracking link names its business the same way (`w.<business>.<number>`); one without it is of the migrated business.
+  if (/^\/api\/(?:po\/(?:ack|approve)\/|r\/|public\/seller\/|advertising\/reporting\/public\/share\/)/.test(path) || path.startsWith('/api/public/track/') || path === '/api/email/unsubscribe') {
     try {
-      const token = (request.params as { token?: unknown })?.token ?? (request.query as { token?: unknown })?.token ?? (request.body as { token?: unknown })?.token
+      const token = (request.params as { token?: unknown })?.token ?? (request.params as { trackingNumber?: unknown })?.trackingNumber ?? (request.query as { token?: unknown })?.token ?? (request.body as { token?: unknown })?.token
       const id = publicTokenWorkspace(token)
       reply.header('Cache-Control', 'private, no-store')
       withWorkspace({ workspaceId: id, actorUserId: null, membershipId: null, roleKeys: [] }, done)
     } catch (error) { void reply.code(404).send({ error: 'This link is invalid.' }) }
     return
   }
-  if (path.startsWith('/webhooks/shopify/') || path.startsWith('/api/webhooks/sendcloud') || path.startsWith('/api/public/track/')) {
-    // The existing handlers still verify their provider secret or exact public token.
-    // Environment credentials and old tracking links belong only to the migrated business.
+  if (path.startsWith('/webhooks/shopify/') || path.startsWith('/api/webhooks/sendcloud')) {
+    // The existing handlers still verify their provider secret.
+    // Environment credentials belong only to the migrated business.
     withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, done)
     return
   }

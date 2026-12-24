@@ -340,12 +340,14 @@ function GroupsTab({
         throw new Error(err.error ?? `HTTP ${res.status}`)
       }
       const json = await res.json()
+      // A group that breaks a family rule is refused whole, with its reason: say it, never only "2 errors".
+      const refused: string[] = json.errors ?? []
       onStatus({
-        kind: 'success',
+        kind: refused.length > 0 && json.childrenLinked === 0 ? 'error' : 'success',
         text: `Created ${json.mastersCreated} master${
           json.mastersCreated === 1 ? '' : 's'
-        }, linked ${json.childrenLinked} children${
-          json.errors?.length ? ` (${json.errors.length} errors)` : ''
+        }, linked ${json.childrenLinked} children.${
+          refused.length ? ` Not changed: ${refused.slice(0, 3).join(' · ')}${refused.length > 3 ? ` · and ${refused.length - 3} more` : ''}` : ''
         }`,
       })
       setApproved(new Set())

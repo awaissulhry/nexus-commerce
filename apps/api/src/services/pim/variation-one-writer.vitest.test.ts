@@ -127,7 +127,8 @@ describe('2.6b — each writer that sets part of categoryAttributes keeps the st
   it('eBay Inventory import (update path): sets its aspects, keeps variations and every other attribute', async () => {
     await seed('kept-ebay-imported')
     ebayItems.items = [{ sku: 'kept-ebay-imported', product: { title: 'T', aspects: { Colore: ['Blu'], Taglia: ['M'], Materiale: ['Nylon'] } } }]
-    const result = await scoped(() => importEbayCatalog())
+    // Material differs from what Nexus has: it goes over only with a yes to exactly that (`ebay-import-overwrite.vitest.test.ts`).
+    const result = await scoped(() => importEbayCatalog({ overwrite: [{ sku: 'kept-ebay-imported', field: 'material', from: 'Mesh', to: 'Nylon' }] }))
     expect(result).toMatchObject({ updated: 1 })
     expect(await bag('kept-ebay-imported')).toEqual({ material: 'Nylon', color: 'Blu', apparel_size: 'M', variations: STORE })
   })

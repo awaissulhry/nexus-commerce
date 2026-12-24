@@ -4,7 +4,7 @@ import { applyProductBulkEdits } from '../services/products/bulk-edit.service.js
  * F4 — bulk AI content generation for /products grid.
  *
  *   POST /api/products/ai/bulk-generate
- *     body: { productIds: string[]; fields: ContentField[]; marketplace: string; dryRun?: boolean }
+ *     body: { productIds: string[]; fields: ContentField[]; marketplace: string; dryRun?: boolean; replace?: boolean }
  *     → { results: Array<{ productId, ok, generated?, error? }> }
  *
  * Loops the requested products, calls the same ListingContentService
@@ -36,6 +36,7 @@ import {
   type GenerationResult,
 } from '../services/ai/listing-content.service.js'
 import { auditLogService } from '../services/audit-log.service.js'
+import { emptyContentTexts } from '../services/products/empty-content.js'
 import { logUsage } from '../services/ai/usage-logger.service.js'
 import {
   getPrimaryLanguage,
@@ -64,6 +65,9 @@ interface BulkGenerateBody {
   marketplace?: string
   /** When true, return generated content but skip the write. */
   dryRun?: boolean
+  /** Write over texts that exist. Without it only EMPTY texts are written (`empty-content.ts`): one missing text used to
+   *  replace all four, a person's own words included. */
+  replace?: boolean
   /** H.7 — provider override. 'gemini' | 'anthropic'. Falls back to
    *  AI_PROVIDER env or first configured provider. */
   provider?: string
@@ -78,6 +82,8 @@ interface BulkGenerateResult {
   generated?: GenerationResult
   /** Fields actually written when dryRun=false. */
   written?: ContentField[]
+  /** Asked for, but there is a text already: left as it is. */
+  kept?: ContentField[]
   error?: string
 }
 
@@ -103,6 +109,7 @@ const productsAiRoutes: FastifyPluginAsync = async (fastify) => {
       const marketplace = (body.marketplace ?? '').trim().toUpperCase()
       const requestedFieldsRaw = Array.isArray(body.fields) ? body.fields : []
       const dryRun = body.dryRun === true
+      const onlyEmpty = !dryRun && body.replace !== true
       const providerName = body.provider
       const modelOverride = body.model ?? undefined
 
@@ -221,6 +228,12 @@ const productsAiRoutes: FastifyPluginAsync = async (fastify) => {
         }
 
         try {
+          // Asked before the model is: a text that exists is neither paid for nor replaced.
+          const wanted = onlyEmpty ? await emptyContentTexts(product, targetLanguage!, requestedFields) : requestedFields
+          if (wanted.length === 0) {
+            results.push({ productId: id, ok: true, written: [], kept: requestedFields })
+            continue
+          }
           const terminology = [
             ...(terminologyByBrand.get(product.brand) ?? []),
             ...(terminologyByBrand.get(null) ?? []),
@@ -254,7 +267,7 @@ const productsAiRoutes: FastifyPluginAsync = async (fastify) => {
               categoryAttributes: product.categoryAttributes,
             },
             marketplace,
-            fields: requestedFields,
+            fields: wanted,
             terminology,
             provider: providerName,
             modelOverride,
@@ -278,13 +291,14 @@ const productsAiRoutes: FastifyPluginAsync = async (fastify) => {
               ok: true,
               metadata: {
                 marketplace,
-                fields: requestedFields,
+                fields: wanted,
                 dryRun,
               },
             })
           }
 
           let written: ContentField[] = []
+          let kept: ContentField[] = []
           if (!dryRun) {
             // H.10 — route the write based on language. If the marketplace
             // resolves to the primary language (Italian for Xavia), write
@@ -296,13 +310,13 @@ const productsAiRoutes: FastifyPluginAsync = async (fastify) => {
             const targetLang = targetLanguage ?? await languageForMarketplace(marketplace, 'AMAZON')
             const writeToMaster = isPrimaryLanguage(targetLang)
 
-            const titleVal =
-              generated.title && requestedFields.includes('title')
-                ? generated.title.content
-                : undefined
-            const descVal = generated.description?.content
-            const bulletsVal = generated.bullets?.content
-            const keywordsVal = generated.keywords
+            // The model took its time: a text a person typed meanwhile stays.
+            const still = new Set<ContentField>(onlyEmpty ? await emptyContentTexts(product, targetLang, wanted) : wanted)
+            kept = requestedFields.filter((f) => !still.has(f))
+            const titleVal = still.has('title') ? generated.title?.content : undefined
+            const descVal = still.has('description') ? generated.description?.content : undefined
+            const bulletsVal = still.has('bullets') ? generated.bullets?.content : undefined
+            const keywordsVal = still.has('keywords') && generated.keywords
               ? generated.keywords.content
                   .split(',')
                   .map((k) => k.trim())
@@ -349,6 +363,7 @@ const productsAiRoutes: FastifyPluginAsync = async (fastify) => {
             ok: true,
             generated,
             written: dryRun ? [] : written,
+            ...(onlyEmpty ? { kept } : {}),
           })
         } catch (err) {
           results.push({

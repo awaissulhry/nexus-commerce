@@ -331,6 +331,9 @@ describe('permission manifest ordering', () => {
     // return could also refund it.
     expect(permissionForRoute('POST', '/api/fulfillment/returns/:id/refund')).toBe('orders.refund')
     expect(permissionForRoute('POST', '/api/fulfillment/returns/:id/refund/retry')).toBe('orders.refund')
+    // 24 December 2026 — "I have paid it" and the look at the channel are about the buyer's money too.
+    expect(permissionForRoute('POST', '/api/fulfillment/returns/:id/refund/confirm-paid')).toBe('orders.refund')
+    expect(permissionForRoute('POST', '/api/fulfillment/returns/:id/refund/check')).toBe('orders.refund')
     // The neighbours: refund READS stay with returns.view, the other return writes with returns.process.
     expect(permissionForRoute('GET', '/api/fulfillment/returns/:id/refunds')).toBe('returns.view')
     expect(permissionForRoute('GET', '/api/fulfillment/returns/:id/refund/retry-status')).toBe('returns.view')

@@ -241,7 +241,7 @@ export const ENTRIES: Entry[] = [
   P(PUBLIC, pfx('/api/po/ack/')),
   P(PUBLIC, pfx('/api/po/approve/')),
   P(PUBLIC, pfx('/api/r/')),
-  P(PUBLIC, (m, p) => isRead(m) && p.startsWith('/api/public/track/')),
+  P(PUBLIC, (m, p) => isRead(m) && (p.startsWith('/api/public/track/') || p.startsWith('/api/public/seller/'))),
   P(PUBLIC, (_m, p) => p === '/api/email/unsubscribe'),
 
   // ── S2 coverage: nav rail counts (any authenticated user) ──────
@@ -537,9 +537,9 @@ export const ENTRIES: Entry[] = [
 
   // ── Fulfillment / inventory ─────────────────────────────────────
   P(F.fulfillmentExport, (m, p) => p.startsWith('/api/fulfillment') && has('/export')(m, p)),
-  // Issuing or retrying a refund from a return sends money to the buyer: orders.refund, as on /api/orders. Before the
+  // Issuing, retrying, checking or confirming a refund from a return is about the buyer's money: orders.refund, as on /api/orders. Before the
   // returns rule below, which would otherwise match first. Refund READS stay with returns.view.
-  P(F.ordersRefund, (m, p) => !isRead(m) && p.startsWith('/api/fulfillment/returns/') && /\/refund(\/retry)?$/.test(p)),
+  P(F.ordersRefund, (m, p) => !isRead(m) && p.startsWith('/api/fulfillment/returns/') && /\/refund(\/(retry|check|confirm-paid))?$/.test(p)),
   RW(F.returnsView, F.returnsProcess, pfx('/api/fulfillment/returns')),
   RW(F.returnsView, F.returnsProcess, pfx('/api/returns')),
   // PO approval and receiving have their own permissions, so these come BEFORE the PO rule below, which matches every

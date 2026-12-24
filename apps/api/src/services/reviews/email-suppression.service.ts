@@ -25,6 +25,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  */
 
 import type { Prisma } from '@prisma/client'
+import { requestTextLanguageFor } from '@nexus/shared/review-request-text'
 import prisma from '../../db.js'
 
 export type SuppressionSource =
@@ -133,6 +134,21 @@ export async function removeSuppressionsById(ids: readonly string[]): Promise<{ 
   const clean = [...new Set(ids.filter((id) => typeof id === 'string' && id.trim()))].slice(0, 500)
   if (clean.length === 0) return { removed: 0, kept: 0 }
   return removeRows({ id: { in: clean } })
+}
+
+/**
+ * The language of the review e-mail this buyer last got, chosen as its sender chose it (by the order's market): the page
+ * after the unsubscribe link speaks it. Null when no such e-mail is known.
+ */
+export async function languageOfLastMail(email: string, channel: string | null): Promise<string | null> {
+  const order = { customerEmail: { equals: email.trim(), mode: 'insensitive' as const } }
+  const select = { order: { select: { marketplace: true } } } as const
+  if (channel === 'review-sentiment-check') {
+    const sent = await prisma.reviewSentimentCheck.findFirst({ where: { order, sentimentEmailSentAt: { not: null } }, orderBy: { sentimentEmailSentAt: 'desc' }, select })
+    return sent ? (await import('./sentiment-check-email.service.js')).resolveLocaleForMarketplace(sent.order.marketplace) : null
+  }
+  const sent = await prisma.reviewRequest.findFirst({ where: { order, sentAt: { not: null } }, orderBy: { sentAt: 'desc' }, select })
+  return sent ? requestTextLanguageFor(sent.order.marketplace) : null
 }
 
 /**

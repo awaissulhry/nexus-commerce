@@ -563,7 +563,7 @@ export class SchemaParserService {
     // empty PV table. Lower-cases attribute keys to match the way the
     // variations service surfaces them so the frontend's lookups line up.
     const variationRows = await this.prisma.product.findMany({
-      where: { parentId: opts.productId },
+      where: { parentId: opts.productId, deletedAt: null },
       select: { id: true, sku: true, variantAttributes: true, categoryAttributes: true },
     })
     const variations = variationRows.map((v) => {

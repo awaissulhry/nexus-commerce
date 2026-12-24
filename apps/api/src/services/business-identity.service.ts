@@ -151,6 +151,16 @@ export async function resolveBusinessIdentity(): Promise<IdentityResult> {
   }
 }
 
+/**
+ * Who a buyer's own page (parcel tracking, "you are unsubscribed") names, and where the buyer can write to: the identity the
+ * e-mails of this business carry. Null when the business has not said who it is: the page then names nobody, never another
+ * business.
+ */
+export async function buyerContact(): Promise<{ name: string; email: string } | null> {
+  const found = await resolveBusinessIdentity()
+  return found.ok === false ? null : { name: found.identity.brandName, email: found.identity.supportEmail }
+}
+
 /** O3 — the e-mail identity, or a MissingBusinessIdentityError (for outputs that throw rather than answer). */
 export async function requireBusinessIdentity(): Promise<BusinessIdentity> {
   const found = await resolveBusinessIdentity()

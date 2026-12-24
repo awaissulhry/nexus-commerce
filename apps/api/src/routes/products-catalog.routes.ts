@@ -4,6 +4,7 @@ import { OPERATIONAL_IMPACT_TARGET_CAP, parseOperationalImpact, readHardDeletePr
 import { assertRequestPermission, requestUserId } from '../lib/auth/request-permission.js'
 import prisma from '../db.js'
 import { sizesLeftBehind } from '../services/products/purge-products.service.js'
+import { DeleteProductsError, moveProductsToDeleted } from '../services/products/soft-delete-products.service.js'
 import { MasterPricePermissionError, MasterPriceRefusedError, masterPriceService } from '../services/master-price.service.js'
 import { permissionCheckerFor } from './studio-matrix.routes.js'
 import { BULK_FULFILMENT_REFUSAL } from '../lib/amazon-fulfillment.js'
@@ -996,6 +997,12 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
       }
 
       const stampFor = () => `${Date.now().toString(36).slice(-4)}${Math.random().toString(36).slice(2, 4)}`
+      // A size's own values go into the ONE store (`categoryAttributes.variations`), also when the source still has some of
+      // them in the retired bag only: the copy never carries that bag.
+      const copiedAttributes = (src: typeof sources[number]): any => {
+        const values = Object.entries(variationBag(src)).filter(([axis, value]) => variationValueRefusal(axis, value) === null)
+        return values.length ? { ...(src.categoryAttributes as object | null), variations: Object.fromEntries(values) } : src.categoryAttributes ?? null
+      }
       // One shape for both passes, so a clone of a variation and a clone of a parent cannot
       // drift apart in what they carry.
       const cloneData = (src: typeof sources[number], parentId: string | null) => ({
@@ -1010,7 +1017,7 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
         description: src.description,
         bulletPoints: src.bulletPoints,
         keywords: src.keywords,
-        categoryAttributes: (src.categoryAttributes as any) ?? null,
+        categoryAttributes: copiedAttributes(src),
         // Both were dropped before, so duplicating a parent produced a standalone product that
         // was not even flagged as a parent — the copy could never hold variations, and a copied
         // VARIATION was silently promoted out of its family.
@@ -1022,7 +1029,6 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
         variationAxes: src.variationAxes,
         variationAxisCodes: src.variationAxisCodes,
         variationValueOrder: (src.variationValueOrder as any) ?? undefined,
-        variantAttributes: (src.variantAttributes as any) ?? undefined,
         familyId: src.familyId,
       })
 
@@ -1559,85 +1565,17 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
    *  caller should work in batches rather than have us silently do a partial job. */
   const FAMILY_MAX = 1000
 
-  const softDelete = async (
-    productIds: string[],
-    target: Date,
-    request: any,
-    reply: any,
-    maxProducts = 200,
-  ) => {
-    if (productIds.length === 0) {
-      return reply.code(400).send({ error: 'productIds[] required' })
-    }
-    if (productIds.length > maxProducts) {
-      return reply.code(400).send({
-        error: `max ${maxProducts} products per call (got ${productIds.length})`,
-      })
-    }
-    const actor = userIdFor(request)
-
-    const result = await prisma.$transaction(async (tx) => {
-      // Read the current state so the AuditLog before/after snapshot
-      // captures what actually flipped (skips no-op rows where the
-      // bin state already matches the target).
-      const rows = await tx.product.findMany({
-        where: { id: { in: productIds } },
-        select: { id: true, sku: true, deletedAt: true },
-      })
-      const eligible = rows.filter((r) => r.deletedAt === null)
-      if (eligible.length === 0) {
-        await productReadCacheService.refreshInTransaction(tx, productIds)
-        return { changed: 0, skipped: rows.length }
-      }
-      const updated = await tx.product.updateMany({
-        where: { id: { in: eligible.map((r) => r.id) } },
-        data: { deletedAt: target },
-      })
-      // AuditLog one row per product so the recycle bin can render a
-      // per-row "deleted by X at Y" footer cheaply.
-      await tx.auditLog.createMany({
-        data: eligible.map((r) => ({
-          userId: actor,
-          entityType: 'Product',
-          entityId: r.id,
-          action: 'soft-delete',
-          before: { deletedAt: null },
-          after: { deletedAt: target.toISOString() },
-          metadata: { sku: r.sku, source: 'products-bulk' },
-        })),
-      })
-      // Commit the bin state and its grid projection together. Parallel per-row refreshes
-      // conflicted and left deleted rows visible while the live count had already shrunk.
-      await productReadCacheService.refreshInTransaction(tx, productIds)
-      return { changed: updated.count, skipped: rows.length - updated.count }
-    }, { timeout: 30_000 })
-
-    return result
-  }
-
   fastify.post('/products/bulk-soft-delete', {
     preHandler: allowApiKeyScope('products:write'),
   }, async (request, reply) => {
     try {
       const body = request.body as { productIds?: string[]; includeChildren?: boolean }
-      const productIds = Array.isArray(body.productIds) ? body.productIds : []
-      if (productIds.length > 200) return reply.code(400).send({ error: 'max 200 selected products per call' })
-      // Without this a soft-deleted parent leaves its variations alive but unreachable: the grid
-      // lists `parentId: null` only, so they vanish from view while still existing, still
-      // counted, still syncing. Zero such rows exist today, which is luck rather than design.
-      const targetIds = await expandToFamily(productIds, body.includeChildren)
-      if (targetIds.length > FAMILY_MAX) {
-        return reply.code(400).send({
-          error: `that selection expands to ${targetIds.length} products — work in smaller batches`,
-        })
-      }
-      const r = await softDelete(targetIds, new Date(), request, reply, FAMILY_MAX)
-      // The helper sends its own 400 on validation; if we got here with
-      // an undefined return, the reply is already mailed.
-      if (r === undefined) return
-      return { ok: true, ...r }
+      // `includeChildren`: a main product takes its variations along (`soft-delete-products.service.ts` says why).
+      const { changed, skipped } = await moveProductsToDeleted(Array.isArray(body.productIds) ? body.productIds : [],
+        { withSizes: body.includeChildren === true, actor: userIdFor(request) })
+      return { ok: true, changed, skipped }
     } catch (err: any) {
-      return reply.code(500).send({ error: err?.message ?? String(err) })
+      return reply.code(err instanceof DeleteProductsError ? err.status : 500).send({ error: err?.message ?? String(err) })
     }
   })
 

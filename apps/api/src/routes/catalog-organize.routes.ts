@@ -4,6 +4,8 @@ import { createOutboundRowsAndReturn } from '../services/outbound-rows.js'
 import prisma from '../db.js'
 import { fireOutboundJobs } from '../services/outbound-enqueue.js'
 import { writeVariationValues } from '../services/pim/category-attributes-write.js'
+import { placeInFamily, ProductRelationshipError, relationshipProduct, relationshipTransaction, reparentProduct, unlinkProducts } from '../services/pim/product-relationship.service.js'
+import { productReadCacheService } from '../services/product-read-cache.service.js'
 
 /**
  * /api/catalog/organize — session-based publish + undo.
@@ -75,83 +77,27 @@ const catalogOrganizeRoutes: FastifyPluginAsync = async (fastify) => {
         if (key && val) cleanedAttrs[key] = val
       }
 
+      let sku = '?'
       try {
-        // Snapshot + validate in one query.
-        const [product, parent] = await Promise.all([
-          prisma.product.findUnique({
-            where: { id: productId },
-            select: {
-              id: true,
-              sku: true,
-              parentId: true,
-              isParent: true,
-              variantAttributes: true,
-              categoryAttributes: true,
-              channelListings: {
-                select: {
-                  id: true,
-                  channel: true,
-                  marketplace: true,
-                },
-              },
-            },
-          }),
-          prisma.product.findUnique({
-            where: { id: toParentId },
-            select: { id: true, sku: true, isParent: true, parentId: true },
-          }),
-        ])
-
-        if (!product) {
-          errors.push({ productId, sku: '?', error: 'Product not found' })
-          continue
-        }
-        if (!parent) {
-          errors.push({ productId, sku: product.sku, error: `Parent ${toParentId} not found` })
-          continue
-        }
-        if (parent.parentId) {
-          errors.push({
-            productId,
-            sku: product.sku,
-            error: `Parent "${parent.sku}" is itself a child — pick a top-level parent`,
-          })
-          continue
-        }
-        if (product.isParent) {
-          errors.push({
-            productId,
-            sku: product.sku,
-            error: `${product.sku} is a parent product — demote it first`,
-          })
-          continue
-        }
-
-        // Apply the change + create queue rows in one transaction.
+        // Apply the change + create queue rows in one transaction, under the family rules and the snapshot the studio uses
+        // (`product-relationship.service.ts`): a parent never goes under a parent, a product with a second listing (alias)
+        // stays where it is, a product in the bin is refused, and a family that changes meanwhile is refused, not overwritten.
         const queueIds: string[] = []
 
-        await prisma.$transaction(async (tx) => {
-          // 1. Attach product to parent.
-          await tx.product.update({
+        await relationshipTransaction(async (tx) => {
+          const product = await tx.product.findUnique({
             where: { id: productId },
-            data: {
-              parentId: toParentId,
-              isParent: false,
-            },
+            select: { sku: true, variantAttributes: true, categoryAttributes: true, channelListings: { select: { id: true, channel: true, marketplace: true } } },
           })
+          if (!product) throw new ProductRelationshipError('Product not found', 404)
+          sku = product.sku
+          // 1. Attach product to parent (a standalone target becomes a parent).
+          const { fromParentId } = await placeInFamily(tx, productId, toParentId)
           // Steps 2.6b / 2.6c-2 (R-23) — the child's axis map replaces the store's; every other attribute stays,
           // and the legacy `variantAttributes` is emptied, never written. (It used to replace the whole bag with
           // `{ variations }`, deleting every other attribute, and to write the legacy bag.)
           if (Object.keys(cleanedAttrs).length > 0) await writeVariationValues(tx, productId, { set: cleanedAttrs, unset: [],
             legacyDrop: Object.keys((product.variantAttributes ?? {}) as Record<string, unknown>) }, { replaceStore: true })
-
-          // 2. Ensure parent flag is set.
-          if (!parent.isParent) {
-            await tx.product.update({
-              where: { id: toParentId },
-              data: { isParent: true },
-            })
-          }
 
           // FFT.3c — the Amazon flat-file grid reads snapshot.parent_sku
           // AUTHORITATIVELY (applySnapshotOverlay returns the snapshot
@@ -204,20 +150,21 @@ const catalogOrganizeRoutes: FastifyPluginAsync = async (fastify) => {
             })
             queueIds.push(...queueRows.map((r) => r.id))
           }
-        })
 
-        // 4. Record the change with before/after snapshot.
-        await prisma.catalogOrganizeChange.create({
-          data: {
-            sessionId: session.id,
-            productId,
-            toParentId,
-            fromParentId: product.parentId ?? null,
-            fromVariantAttributes: organizeBefore(product) as any,
-            attributes: cleanedAttrs as any,
-            status: 'APPLIED',
-            queueIds,
-          },
+          // 4. Record the change with before/after snapshot: with the change itself, so what is written can be undone.
+          await tx.catalogOrganizeChange.create({
+            data: {
+              sessionId: session.id,
+              productId,
+              toParentId,
+              fromParentId,
+              fromVariantAttributes: organizeBefore(product) as any,
+              attributes: cleanedAttrs as any,
+              status: 'APPLIED',
+              queueIds,
+            },
+          })
+          await productReadCacheService.refreshInTransaction(tx, [productId, toParentId])
         })
 
         // RT.2 — instant lane, post-commit (rows created inside the tx above).
@@ -228,11 +175,10 @@ const catalogOrganizeRoutes: FastifyPluginAsync = async (fastify) => {
 
         published++
       } catch (err) {
-        fastify.log.error({ err, productId }, '[catalog/organize/publish] change failed')
-        // Try to snapshot sku from the error context.
+        if (!(err instanceof ProductRelationshipError)) fastify.log.error({ err, productId }, '[catalog/organize/publish] change failed')
         errors.push({
           productId,
-          sku: '?',
+          sku,
           error: err instanceof Error ? err.message : String(err),
         })
       }
@@ -321,15 +267,19 @@ const catalogOrganizeRoutes: FastifyPluginAsync = async (fastify) => {
       fromVariantAttributes: unknown
     },
     sessionId: string,
-    now: Date,
+    undoneAt: Date,
   ): Promise<void> {
     const undoQueueIds: string[] = []
     const before = readOrganizeBefore(change.fromVariantAttributes)
-    await prisma.$transaction(async (tx) => {
+    // The same family rules on the way back: a product that moved again since stays where a person put it.
+    await relationshipTransaction(async (tx) => {
+      const now = await relationshipProduct(tx, change.productId)
+      if (now.parentId !== change.toParentId) throw new ProductRelationshipError(`${now.sku} moved to another place after this change. It stays there.`)
+      if (change.fromParentId === null) await unlinkProducts(tx, [change.productId], change.toParentId)
+      else if (change.fromParentId !== change.toParentId) await reparentProduct(tx, change.productId, change.fromParentId, change.toParentId)
       await tx.product.update({
         where: { id: change.productId },
         data: {
-          parentId: change.fromParentId ?? null,
           variantAttributes: (before.legacy as any) ?? null,
         },
       })
@@ -363,8 +313,9 @@ const catalogOrganizeRoutes: FastifyPluginAsync = async (fastify) => {
       }
       await tx.catalogOrganizeChange.update({
         where: { id: change.id },
-        data: { status: 'UNDONE', undoneAt: now },
+        data: { status: 'UNDONE', undoneAt },
       })
+      await productReadCacheService.refreshInTransaction(tx, [change.productId, change.toParentId, ...(change.fromParentId ? [change.fromParentId] : [])])
     })
     // RT.2 — instant lane, post-commit.
     void fireOutboundJobs(
@@ -452,7 +403,7 @@ const catalogOrganizeRoutes: FastifyPluginAsync = async (fastify) => {
       try {
         await revertChange(change, sessionId, now)
       } catch (err) {
-        return reply.code(500).send({
+        return reply.code(err instanceof ProductRelationshipError ? err.statusCode : 500).send({
           error: err instanceof Error ? err.message : String(err),
         })
       }

@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
  */
 async function getFBAInventoryData(): Promise<InventoryItem[]> {
   const products = await prisma.product.findMany({
-    where: { fulfillmentMethod: "FBA" },
+    where: { fulfillmentMethod: "FBA", deletedAt: null },
     include: {
       variations: true,
       images: true,

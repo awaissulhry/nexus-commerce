@@ -2356,7 +2356,7 @@ export default function AmazonFlatFileClient({
     const settled = await Promise.allSettled(
       [...markets].map(async (mp) => {
         const toSend = gatherRows(mp)
-        if (!toSend.length) return { mp, feedId: '', skipped: true, dryRun: false, created: 0 }
+        if (!toSend.length) return { mp, feedId: '', skipped: true, dryRun: false, created: 0, left: [] as Array<{ sku: string; error: string }> }
         const res = await fetch(`${getBackendUrl()}/api/amazon/flat-file/submit`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -2367,7 +2367,8 @@ export default function AmazonFlatFileClient({
         // PD.1 — carry the dry-run flag through so the UI never shows a gated/
         // dry-run no-op as a successful publish (it hid a 30-day outage).
         // FFC — carry the created count so one click (create + publish) is visible.
-        return { mp, feedId: data.feedId, skipped: false, dryRun: !!data.dryRun, created: Number(data.created) || 0 }
+        // Rows the server left out (closed offer, older text than the product sheet, refused by Amazon's own check).
+        return { mp, feedId: data.feedId, skipped: false, dryRun: !!data.dryRun, created: Number(data.created) || 0, left: (Array.isArray(data.skippedRows) ? data.skippedRows : []) as Array<{ sku: string; error: string }> }
       })
     )
 
@@ -2389,6 +2390,12 @@ export default function AmazonFlatFileClient({
       }
     }
     setFeedEntries(entries)
+    // A row that was left out was NOT sent: say which and why, and keep it as unsent below.
+    const leftIn = new Map(settled.flatMap((r) => (r.status === 'fulfilled' && r.value.left.length > 0 ? [[r.value.mp, r.value.left] as const] : [])))
+    for (const [mp, left] of leftIn) {
+      toast.warning(`${left.length} row${left.length === 1 ? ' was' : 's were'} not sent to ${mp}: ${left.slice(0, 2).map((l) => l.error).join(' ')}${left.length > 2 ? ` And ${left.length - 2} more.` : ''}`)
+    }
+    const wasLeft = (mp: string, row: Row) => leftIn.get(mp)?.some((l) => l.sku === String(row.item_sku ?? '').trim()) ?? false
     const isDry = (mp: string) => dryRunMarkets.includes(mp)
     // FFS.7 — explicit summary: skipped markets were silently dropped before
     // (leading to duplicate re-submits), and partial failures were invisible.
@@ -2442,7 +2449,7 @@ export default function AmazonFlatFileClient({
 
     if (markets.has(marketplace)) {
       setRows((prev) => prev.map((r) =>
-        r._dirty || r._isNew ? { ...r, _dirty: false, _isNew: false, _status: 'pending' } : r
+        wasLeft(marketplace, r) ? { ...r, _status: 'idle' } : r._dirty || r._isNew ? { ...r, _dirty: false, _isNew: false, _status: 'pending' } : r
       ))
     }
     // FFA.2 — clear _dirty/_isNew in OTHER submitted markets' localStorage too, so
@@ -2452,7 +2459,7 @@ export default function AmazonFlatFileClient({
       const saved = loadSavedRows(mp, productType)
       if (!saved) continue
       saveRows(mp, productType, saved.map((r) =>
-        r._dirty || r._isNew ? { ...r, _dirty: false, _isNew: false, _status: 'pending' } : r
+        !wasLeft(mp, r) && (r._dirty || r._isNew) ? { ...r, _dirty: false, _isNew: false, _status: 'pending' } : r
       ))
     }
     setSubmitting(false)

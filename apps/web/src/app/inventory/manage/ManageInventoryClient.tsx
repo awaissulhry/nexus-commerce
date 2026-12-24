@@ -4,6 +4,11 @@ import { useState, useMemo } from "react";
 import Link from '@/lib/workspaces/Link';
 import { Search } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
+import { Modal } from "@/design-system/components";
+import { Button } from "@/design-system/primitives";
+import { useRouter } from "@/lib/workspaces/navigation";
+import { EbayImportDialog } from "./EbayImportDialog";
+import { amazonCountWords, importDoneWords } from "./ebayImport";
 import { getBackendUrl } from "@/lib/backend-url";
 
 const BACKEND_URL = getBackendUrl();
@@ -31,6 +36,9 @@ export default function ManageInventoryClient({
   const [drawerItem, setDrawerItem] = useState<InventoryItem | null>(null);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [currentSyncId, setCurrentSyncId] = useState<string | null>(null);
+  const [ebayImportOpen, setEbayImportOpen] = useState(false);
+  const [askSendAll, setAskSendAll] = useState(false);
+  const router = useRouter();
 
   // ── Filter to only top-level products (parents and standalones) ──
   // Children are nested in subRows, not rendered as separate rows
@@ -93,6 +101,31 @@ export default function ManageInventoryClient({
     return items;
   }, [hierarchicalData, activeTab, search]);
 
+  const sendAll = async () => {
+    setAskSendAll(false);
+    try {
+      const response = await fetch(`${BACKEND_URL}/api/catalog/sync/bulk`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targetChannel: 'ALL' }),
+      });
+
+      const text = await response.text();
+
+      if (response.ok) {
+        const data = JSON.parse(text);
+        toast.success(`Sync initiated — ${data.data.queued} products queued.`);
+        window.location.reload();
+      } else {
+        const error = JSON.parse(text);
+        toast.error(`Sync failed: ${error.error?.message || error.message || 'Unknown error'}`);
+      }
+    } catch (error) {
+      console.error('Sync error:', error);
+      toast.error(`Error: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* ── Amazon Top Links ────────────────────────────────────────── */}
@@ -145,75 +178,23 @@ export default function ManageInventoryClient({
 
         {/* Marketplace Actions Dropdown */}
         <MarketplaceActionsDropdown
-          onImportAmazon={async () => {
+          onCountAmazon={async () => {
+            // The server route is named "import" but only counts, so the page says "counted", never "imported".
             try {
               const response = await fetch(`${BACKEND_URL}/api/catalog/amazon/import`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({}),
               });
-              
-              const text = await response.text();
-              
-              if (response.ok) {
-                const data = JSON.parse(text);
-                toast.success(`Successfully imported ${data.data.total} products from Amazon!`);
-                window.location.reload();
-              } else {
-                const error = JSON.parse(text);
-                toast.error(`Import failed: ${error.error?.message || error.message || 'Unknown error'}`);
-              }
+              const body = await response.json().catch(() => ({}));
+              if (!response.ok) throw new Error(body.error?.message || body.message || `HTTP ${response.status}`);
+              toast.info(amazonCountWords(body.data.total), { durationMs: 10000 });
             } catch (error) {
-              console.error('Import error:', error);
-              toast.error(`Error: ${error instanceof Error ? error.message : 'Unknown error'}`);
+              toast.error(`The Amazon products were not counted: ${error instanceof Error ? error.message : 'Unknown error'}`);
             }
           }}
-          onImportEbay={async () => {
-            try {
-              const response = await fetch(`${BACKEND_URL}/api/catalog/ebay/import`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({}),
-              });
-              
-              const text = await response.text();
-              
-              if (response.ok) {
-                const data = JSON.parse(text);
-                toast.success(`Successfully imported ${data.data.total} products from eBay!`);
-                window.location.reload();
-              } else {
-                const error = JSON.parse(text);
-                toast.error(`Import failed: ${error.error?.message || error.message || 'Unknown error'}`);
-              }
-            } catch (error) {
-              console.error('Import error:', error);
-              toast.error(`Error: ${error instanceof Error ? error.message : 'Unknown error'}`);
-            }
-          }}
-          onSyncAll={async () => {
-            try {
-              const response = await fetch(`${BACKEND_URL}/api/catalog/sync/bulk`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ targetChannel: 'ALL' }),
-              });
-              
-              const text = await response.text();
-              
-              if (response.ok) {
-                const data = JSON.parse(text);
-                toast.success(`Sync initiated — ${data.data.queued} products queued.`);
-                window.location.reload();
-              } else {
-                const error = JSON.parse(text);
-                toast.error(`Sync failed: ${error.error?.message || error.message || 'Unknown error'}`);
-              }
-            } catch (error) {
-              console.error('Sync error:', error);
-              toast.error(`Error: ${error instanceof Error ? error.message : 'Unknown error'}`);
-            }
-          }}
+          onImportEbay={() => setEbayImportOpen(true)}
+          onSyncAll={() => setAskSendAll(true)}
         />
 
         {/* Sync Button */}
@@ -287,6 +268,30 @@ export default function ManageInventoryClient({
         item={drawerItem}
         onClose={() => setDrawerItem(null)}
       />
+
+      <Modal
+        open={askSendAll}
+        onClose={() => setAskSendAll(false)}
+        size="sm"
+        title="Send every product to its channels?"
+        footer={<>
+          <Button data-autofocus onClick={() => setAskSendAll(false)}>Cancel</Button>
+          <Button variant="primary" onClick={() => void sendAll()}>Send all products</Button>
+        </>}
+      >
+        Nexus sends the data of all your products, not only the ones on this page, to every channel they are on.
+      </Modal>
+
+      {ebayImportOpen && (
+        <EbayImportDialog
+          onClose={() => setEbayImportOpen(false)}
+          onDone={(result) => {
+            setEbayImportOpen(false);
+            toast[result.products.some((p) => p.action === "error") ? "warning" : "success"](importDoneWords(result), { durationMs: 10000 });
+            router.refresh();
+          }}
+        />
+      )}
 
       {/* ── Sync Status Modal ─────────────────────────────────────── */}
       <SyncStatusModal

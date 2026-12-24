@@ -28,6 +28,7 @@
 import { usePathname } from '@/lib/workspaces/navigation'
 import { readinessLockFromPath } from '@/app/listings/_readiness/readinessScope'
 import { hrefMatchesPath } from '@/app/_shared/app-rail-active'
+import { isOutsidePage } from '@/lib/auth/outsidePages'
 import type { ReactNode } from 'react'
 // Rail styles (.h10-rail / .h10-item / .h10-sub* / chrome). These used to come from
 // ads.css, which meant every non-standalone route pulled in the whole ads cockpit —
@@ -89,7 +90,9 @@ export default function AppShell({
   children: ReactNode
 }) {
   const pathname = usePathname() || ''
-  const noChrome = NO_CHROME_PREFIXES.some((p) => pathname.startsWith(p))
+  // Buyers and suppliers without an account (tracking, unsubscribe, our mails' answers, a supplier's order): level 3 too.
+  const outside = isOutsidePage(pathname)
+  const noChrome = outside || NO_CHROME_PREFIXES.some((p) => pathname.startsWith(p))
   // `/products` exactly, and the Listings page with its store pages (`/listings`, `/listings/amazon`, `/listings/amazon/it`,
   // … — `readinessLockFromPath`): the other Listings pages (`/listings/publish-status`, `/listings/ebay/gaps`, …) keep the app rail.
   const noRail =
@@ -111,7 +114,7 @@ export default function AppShell({
     // pre-TB.1 standalone branch — `--nds-chrome-top` is never set, so its 0px fallback keeps
     // every shell at its original height.
     return (
-      <main id="main-content" tabIndex={-1} className="h-[100dvh] overflow-hidden">
+      <main id="main-content" tabIndex={-1} className={outside ? 'h-[100dvh] overflow-auto' : 'h-[100dvh] overflow-hidden'}>
         {children}
       </main>
     )

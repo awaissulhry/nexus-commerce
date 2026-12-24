@@ -2,13 +2,14 @@
 
 // O.21 — Branded customer tracking page client. Mobile-first,
 // PII-minimal. Reads /api/public/track/:trackingNumber and renders a
-// Xavia-branded timeline + ETA panel. No auth; URL itself is the key.
+// timeline with the name of the parcel's own business + ETA panel. No auth; URL itself is the key.
 
 import { useEffect, useState } from 'react'
 import {
   Truck, Package, MapPin, Clock, AlertTriangle, CheckCircle2, ExternalLink,
 } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
+import { sellerOf } from '@/lib/public-seller'
 
 interface TrackingResponse {
   trackingNumber: string
@@ -26,6 +27,8 @@ interface TrackingResponse {
     description: string
     location: string | null
   }>
+  /** The business the parcel is from. Null: not known, so nobody is named. */
+  seller?: { name: string; email: string } | null
 }
 
 const STATUS_LABEL_IT: Record<string, string> = {
@@ -111,21 +114,23 @@ export default function TrackingPageClient({ trackingNumber }: { trackingNumber:
         <div className="max-w-md w-full bg-white dark:bg-slate-900 rounded-lg shadow-sm border border-default dark:border-slate-700 p-6 text-center space-y-3">
           <AlertTriangle size={28} className="mx-auto text-amber-600 dark:text-amber-400" />
           <div className="text-md text-slate-700 dark:text-slate-300">{error ?? 'Tracking non disponibile.'}</div>
-          <div className="text-sm text-slate-500 dark:text-slate-400 font-mono">{trackingNumber}</div>
+          {/* The link may name its business before the number (`w.<business>.<number>`): the buyer reads the number. */}
+          <div className="text-sm text-slate-500 dark:text-slate-400 font-mono">{trackingNumber.replace(/^w\.[a-zA-Z0-9_-]{8,100}\./, '')}</div>
         </div>
       </div>
     )
   }
 
+  const seller = sellerOf(data.seller)
   const isDelivered = data.status === 'DELIVERED'
   const isException = data.status === 'RETURNED' || data.events[0]?.code === 'EXCEPTION'
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-50 to-white">
       <div className="max-w-2xl mx-auto p-4 md:p-8 space-y-5">
-        {/* Brand header — minimal Xavia branding placeholder */}
+        {/* The name of the business the parcel is from, or none. */}
         <div className="flex items-center justify-between">
-          <div className="text-xl font-bold text-slate-900 dark:text-slate-100">Xavia</div>
+          <div className="text-xl font-bold text-slate-900 dark:text-slate-100">{seller?.name}</div>
           <div className="text-xs text-slate-500 dark:text-slate-400">Tracking</div>
         </div>
 
@@ -237,12 +242,14 @@ export default function TrackingPageClient({ trackingNumber }: { trackingNumber:
           )}
         </div>
 
-        <div className="text-center text-xs text-tertiary dark:text-slate-500">
-          Hai domande? Scrivi a{' '}
-          <a href="mailto:support@xavia.it" className="text-blue-600 dark:text-blue-400 hover:underline">
-            support@xavia.it
-          </a>
-        </div>
+        {seller && (
+          <div className="text-center text-xs text-tertiary dark:text-slate-500">
+            Hai domande? Scrivi a{' '}
+            <a href={`mailto:${seller.email}`} className="text-blue-600 dark:text-blue-400 hover:underline">
+              {seller.email}
+            </a>
+          </div>
+        )}
       </div>
     </div>
   )

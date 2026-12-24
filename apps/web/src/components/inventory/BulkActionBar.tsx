@@ -7,6 +7,9 @@ import { getBackendUrl } from "@/lib/backend-url";
 import { useRouter } from "@/lib/workspaces/navigation";
 import { pauseOutcomeOf, type PauseResult } from "./pauseOutcome";
 import { sendCommand, useCommandKey } from "@/lib/command-key";
+import { useConfirm } from "@/components/ui/ConfirmProvider";
+import { useToast } from "@/components/ui/Toast";
+import { BIN_MAX, BIN_UNDO_MS, binDoneWords, binQuestion, bringBack, moveToBin, readSellingNow } from "@/lib/products/moveToBin";
 
 interface BulkActionBarProps {
   table: Table<InventoryItem>;
@@ -21,10 +24,11 @@ interface Toast {
 export default function BulkActionBar({ table }: BulkActionBarProps) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const router = useRouter();
   const pauseKey = useCommandKey();
+  const confirm = useConfirm();
+  const { toast } = useToast();
 
   const selectedRows = table.getFilteredSelectedRowModel().rows;
   const count = selectedRows.length;
@@ -33,7 +37,6 @@ export default function BulkActionBar({ table }: BulkActionBarProps) {
 
   // Collect product IDs from selected rows (all rows, not just parents)
   const selectedIds = selectedRows.map((row) => row.original.id);
-  const selectedSkus = selectedRows.map((row) => row.original.sku);
 
   // Toast helper
   const showToast = (type: "success" | "error" | "info", message: string, durationMs = 5000) => {
@@ -79,55 +82,39 @@ export default function BulkActionBar({ table }: BulkActionBarProps) {
     }
   };
 
-  const handleDelete = async () => {
-    if (selectedIds.length === 0) return;
-    setLoading(true);
-    setConfirmDelete(false);
+  // The products of the ticked rows go to the bin (Products › Deleted), with their sizes. This button spoke of
+  // "listings" and deleted the PRODUCTS for good, past the bin, while their listings stayed on the channels.
+  const handleMoveToBin = async () => {
     setDropdownOpen(false);
-
+    if (selectedIds.length > BIN_MAX) {
+      toast.error(`At most ${BIN_MAX} products at once; ${selectedIds.length} are selected.`);
+      return;
+    }
+    setLoading(true);
     try {
-      let successCount = 0;
-      let failedCount = 0;
-      const errors: string[] = [];
-
-      // Delete each product via Fastify API
-      for (const productId of selectedIds) {
-        try {
-          const response = await fetch(`/api/catalog/products/${productId}`, {
-            method: "DELETE",
-          });
-
-          if (!response.ok) {
-            const errorData = await response.json();
-            failedCount++;
-            errors.push(`${productId}: ${errorData.error?.message || "Unknown error"}`);
-          } else {
-            successCount++;
-          }
-        } catch (err) {
-          failedCount++;
-          errors.push(`${productId}: ${err instanceof Error ? err.message : "Network error"}`);
-        }
-      }
-
-      // Show appropriate toast message
-      if (successCount > 0) {
-        showToast("success", `✓ Successfully deleted ${successCount} product${successCount !== 1 ? "s" : ""} and all associated variations`);
-      }
-
-      if (failedCount > 0) {
-        showToast("error", `✗ Failed to delete ${failedCount} product${failedCount !== 1 ? "s" : ""}: ${errors.join("; ")}`);
-      }
-
-      // Clear selection if any succeeded
-      if (successCount > 0) {
-        table.resetRowSelection();
-      }
+      if (!(await confirm(binQuestion(count, await readSellingNow(selectedIds))))) return;
+      const { changed } = await moveToBin(selectedIds);
+      table.resetRowSelection();
+      router.refresh();
+      toast({
+        tone: changed > 0 ? "success" : "info",
+        title: binDoneWords(Math.min(count, changed), Math.max(0, changed - count)),
+        durationMs: BIN_UNDO_MS,
+        ...(changed > 0 ? { action: { label: "Undo", onClick: () => void undoMove(selectedIds) } } : {}),
+      });
     } catch (err) {
-      const errorMsg = err instanceof Error ? err.message : "Unknown error occurred";
-      showToast("error", `✗ Delete failed: ${errorMsg}`);
+      toast.error(`Nothing was moved: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setLoading(false);
+    }
+  };
+  const undoMove = async (ids: string[]) => {
+    try {
+      await bringBack(ids);
+      toast.success("Undone. They are back.");
+      router.refresh();
+    } catch (err) {
+      toast.error(`They did not come back: ${err instanceof Error ? err.message : String(err)}. You find them in Products › Deleted.`);
     }
   };
 
@@ -210,13 +197,10 @@ export default function BulkActionBar({ table }: BulkActionBarProps) {
               </button>
               <div className="border-t border-gray-100 my-1" />
               <button
-                onClick={() => {
-                  setConfirmDelete(true);
-                  setDropdownOpen(false);
-                }}
+                onClick={() => void handleMoveToBin()}
                 className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors"
               >
-                🗑️ Delete Listings
+                Move {count} {count === 1 ? "product" : "products"} to the bin…
               </button>
             </div>
           )}
@@ -230,62 +214,6 @@ export default function BulkActionBar({ table }: BulkActionBarProps) {
           Clear selection
         </button>
       </div>
-
-      {/* ── Delete Confirmation Modal ───────────────────────────── */}
-      {confirmDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-white rounded-xl shadow-2xl p-6 max-w-md w-full mx-4">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center">
-                <svg
-                  className="w-5 h-5 text-red-600"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z"
-                  />
-                </svg>
-              </div>
-              <div>
-                <h3 className="text-lg font-semibold text-gray-900">
-                  Delete {selectedSkus.length} listing
-                  {selectedSkus.length !== 1 ? "s" : ""}?
-                </h3>
-                <p className="text-sm text-gray-500">
-                  This action cannot be undone.
-                </p>
-              </div>
-            </div>
-
-            <p className="text-sm text-gray-600 mb-6">
-              This will permanently delete the selected product
-              {selectedSkus.length !== 1 ? "s" : ""}, including all
-              variations, images, and sync records.
-            </p>
-
-            <div className="flex items-center justify-end gap-3">
-              <button
-                onClick={() => setConfirmDelete(false)}
-                className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleDelete}
-                disabled={loading}
-                className="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
-              >
-                {loading ? "Deleting…" : "Delete permanently"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* ── Toast Notifications ─────────────────────────────────── */}
       <div className="fixed bottom-4 right-4 z-50 space-y-2">
