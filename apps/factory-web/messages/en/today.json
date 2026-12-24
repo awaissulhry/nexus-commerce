@@ -192,7 +192,8 @@
         "title": "Get the factory ready",
         "sub_one": "{count} more thing a factory needs. Each can wait",
         "sub_other": "{count} more things a factory needs. Each can wait",
-        "press": "Go on"
+        "press": "Go on",
+        "unread": "What it still needs could not be read. Open it and try again"
       },
       "floor": {
         "title": "Get the floor ready",
