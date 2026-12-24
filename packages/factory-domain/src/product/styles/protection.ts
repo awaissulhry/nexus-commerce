@@ -46,6 +46,13 @@ export const ridingWear = (productType: string): boolean => productType !== 'OTH
 /** What a new product of this type says less than riding clothing does; null: nothing to declare (other goods, or it protects). */
 export const declaredNo = (productType: string, category: PpeCategory): ProtectionLost | null => (ridingWear(productType) ? protectionLost('CATEGORY_II', category) : null)
 
+/**
+ * Its type becomes riding clothing, and "it does not protect" was said about other goods: that is no answer for a jacket. An edit that does not
+ * say it again leaves the question open; one that does is asked as riding clothing is. Category I still counts as protective: it stays said.
+ */
+export const asksAgain = (current: { readonly productType: string; readonly ppeCategory: PpeCategory; readonly protectionSaid: boolean }, productType: string): boolean =>
+  current.protectionSaid && current.ppeCategory === 'NOT_PPE' && !ridingWear(current.productType) && ridingWear(productType)
+
 const NAMED = 3
 const listed = (names: readonly string[], more: (count: number) => string): string => (names.length <= NAMED ? names.join(', ') : `${names.slice(0, NAMED).join(', ')} ${more(names.length - NAMED)}`)
 
