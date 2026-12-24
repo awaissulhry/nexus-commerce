@@ -1,7 +1,7 @@
 'use client'
 
 /** Everything that waits on this page in one window: a tab for each rule, every line ticked, one yes. */
-import { useMemo, useState } from 'react'
+import { useMemo, useRef } from 'react'
 import { Check, Undo2, Zap } from 'lucide-react'
 import { Banner } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
@@ -36,8 +36,10 @@ export function AskWindow({ rules, w, tab, onTab, held, onAuto, onChanged, onClo
   onChanged: () => void; onClose: () => void
 }) {
   const lines = useMemo(() => w.lines ?? [], [w.lines]), a = useAsks(w.lines, onChanged)
-  const [asked] = useState(() => new Set(rules.filter((r) => r.waiting > 0).map((r) => r.id)))
-  const groups = rules.filter((r) => asked.has(r.id)), at = groups.some((g) => g.id === tab) ? tab : 'all', shown = at === 'all' ? lines : lines.filter((l) => l.group === at), rule = groups.find((g) => g.id === at)
+  // A rule keeps its tab after its last question is answered. Opened from a link, the window is there before the rules are read.
+  const asked = useRef(new Set<string>())
+  for (const r of rules) if (r.waiting > 0) asked.current.add(r.id)
+  const groups = rules.filter((r) => asked.current.has(r.id)), at = groups.some((g) => g.id === tab) ? tab : 'all', shown = at === 'all' ? lines : lines.filter((l) => l.group === at), rule = groups.find((g) => g.id === at)
   const n = w.lines ? lines.length : groups.reduce((s, g) => s + g.waiting, 0), auto = rule ? (rule.mode.set === 'AUTO' ? 'It is on Auto already' : heldStep(rule, 'AUTO')) : null
   return (
     <DetailModal open onClose={onClose} title={n === 1 ? '1 bid change waits for you' : `${n} bid changes wait for you`} subtitle="Take a tick away where you do not agree, or write your own number. A no changes nothing at the shop." activeTab={at} onTabChange={(t) => { a.clear(); onTab(t) }}

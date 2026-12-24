@@ -17,11 +17,12 @@ import { useRead } from '../../dayparting/_data/api'
 import type { AskLine } from '../rules/asks'
 import type { BidRuleRow } from '../rules/bidRulesModel'
 import { changeStateView } from '../_shared/delivery'
-import { currencySymbol, dayWords, money, moneyText, relWords, whenWords } from '../_shared/format'
+import { currencySymbol, dayWords, money, moneyText, relWords } from '../_shared/format'
+import { whenSaid } from '../_shared/plain'
 import { SHOP_WORD } from '../rules/RuleParts'
 import { changeHeld } from './adjustModel'
 import { readCampaignLock, readWhatIf } from './bidsApi'
-import { autoHeld, isLowNow, matchWord, normalBid, planHref } from './bidsModel'
+import { autoHeld, isLowNow, matchWord, normalBid, plainWhy, planHref } from './bidsModel'
 import { isEbayRow } from './ebayKeywords'
 import { draftOf, goalChanges, goalHeld, goalText, parseGoal, type GoalDraft } from './goalModel'
 import { historyLines, NIGHT_FLOOR_MAX_CENTS, whoHref, type FeedRow, type HistoryLine } from './historyModel'
@@ -56,7 +57,7 @@ export function KeywordWindow(p: KeywordWindowProps) {
   const goalKey = `${r?.targetId}:${r?.goal?.acosPct ?? ''}:${r?.goal?.maxCents ?? ''}:${r?.goal?.tosPct ?? ''}`
   useEffect(() => { setGoal(draftOf(p.row?.goal)) }, [goalKey]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!r) return <DetailModal open onClose={p.onClose} title="Keyword" loading={p.loading} error={p.loading ? undefined : 'This keyword is not in the list: it may be in another market, off, or gone.'} onRetry={p.onRetry} returnFocusTo={p.returnFocusTo} />
-  const ebay = isEbayRow(r), { values, problems } = parseGoal(goal), changes = goalChanges(r.goal, values), bad = Object.values(problems)[0] ?? null, held = ebay ? 'A goal per keyword works on Amazon only' : r.writeBlock ?? goalHeld(r, p.market, p.canGoal)
+  const ebay = isEbayRow(r), { values, problems } = parseGoal(goal), changes = goalChanges(r.goal, values), bad = Object.values(problems)[0] ?? null, held = ebay ? 'A goal per keyword works on Amazon only' : r.writeBlock ?? plainWhy(goalHeld(r, p.market, p.canGoal))
   const goalWords = { targetAcosPct: 'From 1 to 300%', maxBidCents: `From ${currencySymbol(r.currency)}0.05 to ${currencySymbol(r.currency)}1,000`, tosTargetPct: 'From 5 to 95%' } as const
   return (
     <DetailModal open onClose={p.onClose} returnFocusTo={p.returnFocusTo} title={r.text} subtitle={`${matchWord(r.match)}, ${r.campaign.name}`} meta={<WhoSets inline row={r} />} nav={p.nav} activeTab={p.tab} onTabChange={(t) => p.onTab(t as KeywordTab)}
@@ -123,14 +124,14 @@ function Why({ row: r, version, ask, ruleOf, onAsks }: KeywordWindowProps & { ro
   const last = r.lastChange, mine = last && last.by.kind === kind && typeof last.from === 'number' && typeof last.to === 'number' ? last : null, rule = kind === 'RULE' && r.owner.id ? ruleOf(ebay ? `ebay:${r.owner.id}` : r.owner.id) : null
   const live = d ? isLiveDecision(d) : false, tag = d ? layerTag(d.layer) : null, up = d && typeof d.currentCents === 'number' && typeof d.decidedCents === 'number' ? Math.sign(d.decidedCents - d.currentCents) : 0
   const graph = (days.data?.days ?? []).map((x) => ({ day: dayWords(x.day), ...(typeof x.bidCents === 'number' ? { bid: x.bidCents / 100 } : {}), clicks: x.clicks }))
-  const since = mine ? `Since ${whenWords(mine.at)}` : 'Now'
+  const since = mine ? `Since ${whenSaid(mine.at, { inside: true })}` : 'Now'
   return (
     <div className="ads-col ads-gap">
       {r.delivery === 'failed' && <Banner tone="warning" title="The last change was refused">The shop or a limit of yours did not take it. The bid did not change. Its history says which one it was.</Banner>}
       {isLowNow(r) && <Banner tone="info" title={`Held low now at ${moneyText(r.bidNow, c)}. ${moneyText(bid, c)} comes back.`} action={r.nightFloor ? <Button size="sm" asChild><AdsLink href={planHref(r.campaign.id, r.market)}>Open the plan</AdsLink></Button> : undefined}>{r.nightFloor ? 'The hourly plan has it low for this hour.' : 'A stop holds it low: stock, budget or your own stop.'} A bid you set now is saved, waits, and goes when that ends.</Banner>}
       {ask && <Banner tone="warning" title={`A question waits: ${ask.now} → ${ask.next}`} action={<Button size="sm" onClick={() => onAsks(ask.group)}>Look…</Button>}>{ask.why}. {ask.age}.</Banner>}
       {kind === 'BRAIN' && (read.error ? <NotRead what="Why the Brain chose this bid" onRetry={() => void read.again()}>The bid stands as it is.</NotRead> : !read.data ? <Lines /> : !d ? <p className="ads-sub">The Brain has not decided this keyword yet. It looks again every 15 minutes.</p> : <>
-        <Big a="Before" from={moneyText(d.currentCents, c)} b={live ? `Since ${whenWords(d.decidedAt)}` : 'It would be'} to={moneyText(d.decidedCents, c)}><b>{live ? `The Brain ${up > 0 ? 'put it up' : up < 0 ? 'put it down' : 'left it as it is'}.` : `${wouldWords(d, c)}: it only watches.`}</b> {typeof r.d7.acosPct === 'number' ? `ACoS ${r.d7.acosPct}% in 7 days` : `${r.d7.clicks} clicks and no sale in 7 days`}{typeof d.aimPct === 'number' ? `, your goal is ${d.aimPct}%.` : '.'}{tag && ` What decided: ${tag.toLowerCase()}.`}</Big>
+        <Big a="Before" from={moneyText(d.currentCents, c)} b={live ? `Since ${whenSaid(d.decidedAt, { inside: true })}` : 'It would be'} to={moneyText(d.decidedCents, c)}><b>{live ? `The Brain ${up > 0 ? 'put it up' : up < 0 ? 'put it down' : 'left it as it is'}.` : `${wouldWords(d, c)}: it only watches.`}</b> {typeof r.d7.acosPct === 'number' ? `ACoS ${r.d7.acosPct}% in 7 days` : `${r.d7.clicks} clicks and no sale in 7 days`}{typeof d.aimPct === 'number' ? `, your goal is ${d.aimPct}%.` : '.'}{tag && ` What decided: ${tag.toLowerCase()}.`}</Big>
         <KeyValue labelCase="sentence" columns={3} phoneColumns={2} items={[{ label: 'The bid of its goal', value: moneyText(r.brainAim ?? d.goalBidCents, c), hint: 'The Brain looks again every 15 minutes' }, { label: 'ACoS goal', value: pct(d.aimPct), hint: typeof r.goal?.acosPct === 'number' ? 'Of this keyword' : 'Of the campaign or the product' }, { label: 'Leaves the bid alone', value: typeof d.bandLoPct === 'number' || typeof d.bandHiPct === 'number' ? `${pct(d.bandLoPct)} to ${pct(d.bandHiPct)}` : '–', hint: 'When the ACoS is in here' }, { label: 'It expects', value: typeof d.expectedAcosPct === 'number' ? `ACoS about ${Math.round(d.expectedAcosPct)}%` : '–', hint: 'With this bid' }, { label: 'Read up to', value: dayWords(d.dataDay), hint: 'The newest days are not complete' }, { label: 'What decided', value: tag ?? 'The goal', hint: tag ? 'It came before the goal' : 'Not a brake' }]} />
         {(typeof r.goal?.maxCents === 'number' || r.heldBy) && <div><h4 className="ads-h">What can stop it</h4><ul className="ads-b-brakes">{typeof r.goal?.maxCents === 'number' && <li><b>The highest bid of this keyword</b><span>{money(r.goal.maxCents, c)}</span>{bid !== null && bid >= r.goal.maxCents ? <Tag tone="warning">Reached</Tag> : <Tag>Not touched</Tag>}</li>}{r.heldBy && <li><b>{r.heldBy.label}</b><span>{r.heldBy.reason ?? 'It holds the bid away from the goal now'}</span><Tag tone="warning">Holds it</Tag></li>}</ul></div>}</>)}
       {kind === 'RULE' && <><Big a="Before" from={mine ? moneyText(mine.from, c) : '–'} b={since} to={moneyText(bid, c)}><b>The rule “{sets ?? r.owner.name}” {mine ? 'set it' : 'may set it'}.</b> {rule ? `${rule.words?.line ?? rule.sentence}.` : ''}</Big>{r.ownerHref && <div className="ads-row"><Button size="sm" asChild><AdsLink href={r.ownerHref}>Open the rule</AdsLink></Button></div>}</>}
@@ -138,7 +139,7 @@ function Why({ row: r, version, ask, ruleOf, onAsks }: KeywordWindowProps & { ro
       {kind === 'ENGINE' && <Big a="Before" from={mine ? moneyText(mine.from, c) : '–'} b={since} to={moneyText(bid, c)}><b>The goal keeper {sets && sets !== SETTER.ENGINE ? `“${sets}” ` : ''}sets it.</b> It moves the bid to the goal of the campaign.</Big>}
       {kind === 'PERSON' && <Big a="Before" from={mine ? moneyText(mine.from, c) : '–'} b={mine ? since : 'Your bid'} to={moneyText(bid, c)}><b>You set it.</b> {r.autoWhy ? `${r.autoWhy.replace(/\.?$/, '.')} ` : ''}No helper changes it.</Big>}
       {kind === 'NONE' && !isLowNow(r) && <Banner tone="warning" title="Nobody looks after this bid" action={ebay ? undefined : <Button size="sm" asChild><AdsLink href={makerHref('bid', { market: r.market })}>Make a rule</AdsLink></Button>}>{r.autoWhy && !ebay ? `${r.autoWhy.replace(/\.?$/, '.')} ` : ''}It stays at {moneyText(bid, c)} until you change it.</Banner>}
-      {r.others.length > 0 && <div><h4 className="ads-h">Also set by</h4><ul className="ads-b-brakes">{r.others.map((o) => <li key={o.key}><b>{o.href ? <AdsLink className="ads-link" href={o.href}>{o.name}</AdsLink> : o.name}</b><span>{o.kind === 'PLAN' ? 'Changes it by the hour, then the same bid comes back' : o.kind === 'RULE' ? 'Between rules, the upper one in your list goes first' : o.kind === 'BRAIN' ? 'It sets the bids of this campaign, but leaves the ones you keep' : 'It moves the bid to the goal of the campaign'}</span><Tag tone="info">{SETTER[o.kind]}</Tag></li>)}</ul></div>}
+      {r.others.length > 0 && <div><h4 className="ads-h">Also set by</h4><ul className="ads-b-brakes">{r.others.map((o) => <li key={o.key}><b>{o.href ? <AdsLink className="ads-link" href={o.href}>{o.name}</AdsLink> : o.name === 'Engine' ? SETTER.ENGINE : o.name}</b><span>{o.kind === 'PLAN' ? 'Changes it by the hour, then the same bid comes back' : o.kind === 'RULE' ? 'Between rules, the upper one in your list goes first' : o.kind === 'BRAIN' ? 'It sets the bids of this campaign, but leaves the ones you keep' : 'It moves the bid to the goal of the campaign'}</span><Tag tone="info">{SETTER[o.kind]}</Tag></li>)}</ul></div>}
       {kind !== 'BRAIN' && d && <Banner tone="info" title={`The Brain: ${wouldWords(d, c).replace(/^W/, 'w')}`}>{r.auto === 'MANUAL' ? 'You keep this bid for yourself, so the Brain leaves it.' : 'It only watches here, so nothing is changed.'} It looked {relWords(d.decidedAt)}.</Banner>}
       {days.data && graph.some((g) => 'bid' in g || g.clicks) ? <PerformanceGraph data={graph} xKey="day" height={168} left={{ key: 'bid', label: 'Your normal bid', color: 'var(--nds-viz-cat-1)', axis: 'left', format: (v) => money(Math.round(v * 100), c) }} right={{ key: 'clicks', label: 'Clicks', color: 'var(--nds-viz-cat-3)', axis: 'right', shape: 'bar' }} /> : days.error ? <p className="ads-sub">The bid and the clicks of each day could not be read. <Button size="xs" variant="link" onClick={() => void days.again()}>Try again</Button></p> : null}
     </div>
@@ -154,32 +155,36 @@ function Past({ row: r, version, tasks, market }: KeywordWindowProps & { row: Ke
   const folded = historyLines(items), shown = night ? historyLines(items, { raw: true }).lines : folded.lines, held = canEdit ? r.writeBlock ?? null : 'Needs the permission to change campaigns', isNight = (l: HistoryLine) => night && l.who.kind !== 'person' && (l.to <= NIGHT_FLOOR_MAX_CENTS || (l.from !== null && l.from <= NIGHT_FLOOR_MAX_CENTS))
   return (
     <div className="ads-col ads-gap">
-      <div className="ads-row"><span className="ads-sub ads-grow">{shown.length} {shown.length === 1 ? 'change' : 'changes'} in 30 days</span>{folded.foldedSteps > 0 && <Checkbox checked={night} onChange={(e) => setNight(e.target.checked)} label={`Show the night steps (${folded.foldedSteps})`} />}</div>
+      <div className="ads-row"><span className="ads-sub ads-grow">{shown.length ? `${shown.length} ${shown.length === 1 ? 'change' : 'changes'} in 30 days` : 'No change in 30 days.'}</span>{folded.foldedSteps > 0 && <Checkbox checked={night} onChange={(e) => setNight(e.target.checked)} label={`Show the night steps (${folded.foldedSteps})`} />}</div>
       {shown.length ? <SummaryTable label="History" density="roomy" stackOnPhone columns={['When', 'Who', 'Bid', 'Why', '']} widths={['17%', '17%', '20%', '24%', '22%']} align={[undefined, undefined, undefined, undefined, 'right']} rows={shown.map((l) => {
         const href = whoHref(l.who, market), s = l.state ? changeStateView({ delivery: { live: 'APPLIED', sent: 'IN_FLIGHT', waiting: 'PENDING', failed: 'FAILED', cancelled: 'CANCELLED', replaced: 'SUPERSEDED', undone: null }[l.state], undoBlocked: l.state === 'undone' ? 'Already undone.' : null }) : null, why = whyOf.get(l.id) || (l.who.kind === 'person' ? 'Set by hand' : l.who.name)
         return { id: l.id, tone: isNight(l) ? 'muted' as const : undefined, cells: [
-          <span key="w" title={relWords(l.at)}>{whenWords(l.at)}</span>, <span key="o" className="ads-two-line"><span><WhoTag who={WHO[l.who.kind]} /></span>{l.who.kind !== 'person' && l.who.name !== WHO[l.who.kind] && <em title={l.who.name}>{href ? <AdsLink className="ads-link" href={href}>{l.who.name}</AdsLink> : l.who.name}</em>}</span>,
+          <span key="w" title={relWords(l.at)}>{whenSaid(l.at)}</span>, <span key="o" className="ads-two-line"><span><WhoTag who={WHO[l.who.kind]} /></span>{l.who.kind !== 'person' && l.who.name !== WHO[l.who.kind] && <em title={l.who.name}>{href ? <AdsLink className="ads-link" href={href}>{l.who.name}</AdsLink> : l.who.name}</em>}</span>,
           <span key="b" className="ads-b-ba"><span className="ads-muted">{moneyText(l.from, r.currency)}</span> → <b>{money(l.to, r.currency)}</b></span>, <span key="y" className="ads-b-clamp" title={why}>{why}</span>,
           <span key="u" className="ads-b-end">{l.state && l.state !== 'live' && s && <Tag tone={l.state === 'failed' ? 'danger' : l.state === 'sent' || l.state === 'waiting' ? 'info' : 'neutral'}>{SHOP_WORD[l.state]}</Tag>}{l.undo.kind === 'undo' && !isNight(l) ? <Button size="sm" heldReason={held} onClick={() => tasks.ask({ kind: 'back', row: r, line: l })}><Undo2 size={13} aria-hidden /> Take back</Button> : isNight(l) ? <em>Night step</em> : l.state !== 'undone' && l.undo.kind === 'cant' && <em title={l.undo.reason}>{/24 h/.test(l.undo.reason) ? 'Over 24 hours' : l.undo.reason}</em>}</span>,
         ] }
-      })} /> : <p className="ads-sub">No change in 30 days.</p>}
+      })} /> : null}
       {folded.foldedSteps > 0 && !night && <p className="ads-sub">The hourly plan puts this bid low each night and gives the same bid back each morning. These steps are left out here.</p>}
     </div>
   )
 }
 
+const USUAL = [10, 20, 30, 40]
 /** Which bid fits another ACoS? One question to the Brain at a time; the answers stay in the table. */
 function WhatIf({ row: r, want, onWant, onGoal }: { row: KeywordRow; want: string; onWant: (v: string) => void; onGoal: ((acos: number) => void) | null }) {
   const [asked, setAsked] = useState<ReadonlyMap<number, WhatIfDecision | null>>(new Map()), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false), w = parseAcosPct(want), known = w !== null && asked.has(w), d = known ? asked.get(w) ?? null : null, c = r.currency
   const ask = useCallback(async (v: number) => { setBusy(true); try { const a = await readWhatIf(r.targetId, v); setAsked((m) => new Map(m).set(v, a)); setError(null) } catch (e) { setError((e as Error).message) } finally { setBusy(false) } }, [r.targetId])
   // Half a second after the last key: one question, not one for each key.
-  useEffect(() => { if (w === null || known) return; const t = window.setTimeout(() => void ask(w), 450); return () => window.clearTimeout(t) }, [w, known, ask])
+  useEffect(() => { if (w === null || known) return; const t = window.setTimeout(() => void ask(w), asked.size ? 450 : 0); return () => window.clearTimeout(t) }, [w, known, ask]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Then the usual ones, one after the other: the table shows how the bid moves with the ACoS.
+  const more = asked.get(w ?? -1) ? USUAL.find((v) => !asked.has(v)) : undefined
+  useEffect(() => { if (more !== undefined && !busy && !error) void ask(more) }, [more, busy, error, ask])
   const bid = normalBid(r), none = known && !d, answers = [...asked].filter((x): x is [number, WhatIfDecision] => !!x[1] && typeof x[1].whatIfCents === 'number').sort((a, b) => a[0] - b[0])
   if (none && !answers.length) return <Empty icon={<Calculator size={22} aria-hidden />} title="The Brain has no answer for this keyword" action={<Button size="sm" asChild><AdsLink href="/marketing/ads/ai-advertising">Open the Brain</AdsLink></Button>}>It does not look at this product yet. Put the product on Watch, and it can answer after about 14 days.</Empty>
   return (
     <div className="ads-col ads-gap">
       <p className="ads-sub">Ask the Brain: which bid fits another ACoS? It only answers. Nothing is changed.</p>
-      <div className="ads-row"><span className="ads-b-val"><Input suffix="%" inputMode="decimal" value={want} onChange={(e) => onWant(e.target.value)} aria-label="ACoS" /></span>{['10', '20', '30', '40'].map((v) => <Button key={v} size="sm" active={want === v} onClick={() => onWant(v)}>{v}%</Button>)}</div>
+      <div className="ads-row"><span className="ads-b-val"><Input suffix="%" inputMode="decimal" value={want} onChange={(e) => onWant(e.target.value)} aria-label="ACoS" /></span>{USUAL.map(String).map((v) => <Button key={v} size="sm" active={want === v} onClick={() => onWant(v)}>{v}%</Button>)}</div>
       {error && <NotRead what="The answer of the Brain" onRetry={() => { if (w !== null) void ask(w) }}>{error}</NotRead>}
       {w === null ? <p className="ads-sub">Write an ACoS from 1 to 500%.</p> : !known ? (busy || !error) && <Lines /> : d && <>
         <Big a="Now" from={moneyText(bid, c)} b={`For an ACoS of ${w}%`} to={moneyText(d.whatIfCents, c)}>{typeof d.whatIfCents !== 'number' || bid === null ? 'Bids are hidden for you.' : d.whatIfCents > bid ? 'The Brain would go up. More buyers see you, and each sale may cost more.' : d.whatIfCents < bid ? 'The Brain would go down. You pay less for a click, and fewer buyers see you.' : 'The Brain would not change it.'}{layerTag(d.whatIfLayer) && ` What decides: ${layerTag(d.whatIfLayer)!.toLowerCase()}.`}</Big>

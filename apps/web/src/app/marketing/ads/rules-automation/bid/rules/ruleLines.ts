@@ -2,7 +2,7 @@
  * The Rules list of the Bids page: what each cell says about a rule. Pure, over the rows of GET /advertising/bid-rules
  * (`bidRulesModel.ts` holds the row and the rules of its modes).
  */
-import { holdReason, holdsOf, isBrain, last7Text, noEffectWords, plural, worksOn, MODE_WORD, type BidRuleRow, type Effect } from './bidRulesModel'
+import { reasonSaid, holdsOf, isBrain, last7Text, noEffectWords, plural, worksOn, MODE_WORD, type BidRuleRow, type Effect } from './bidRulesModel'
 
 /** The place of each rule when two want the same bid: 1 goes first (the evaluator's own order: the number, then the older). */
 export function placesOf(rows: readonly BidRuleRow[]): Map<string, number> {
@@ -39,7 +39,7 @@ export interface ModeNote { text: string; why: string; less: boolean }
 export const nowWords = (m: Pick<BidRuleRow['mode'], 'set' | 'acts'>): string => (m.acts === 'OFF' ? 'Now it does nothing' : m.set === 'WATCH' ? 'It asks you too' : `Now only ${MODE_WORD[m.acts]}`)
 export function modeNote(row: BidRuleRow): ModeNote | null {
   const holds = holdsOf(row.mode)
-  const why = holds.map((h) => holdReason(h)).join(' ')
+  const why = holds.map((h) => reasonSaid(h)).join(' ')
   if (row.mode.acts !== row.mode.set) return { text: nowWords(row.mode), why: why || 'Something holds it lower now.', less: true }
   const h = holds[0]
   if (!h) return null

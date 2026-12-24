@@ -13,8 +13,9 @@ import { AdsLink, marketName } from '../../../_frame'
 import { NotRead } from '../../../_parts/states'
 import { useRead } from '../../dayparting/_data/api'
 import type { BrainTab } from '../address'
-import { dayWords, whenWords } from '../_shared/format'
-import { BRAIN_ID, BRAIN_STEP_MEANS, brainStepOf, holdReason, holdsOf, MODE_WORD, plural, worksOn, type BidRuleRow, type BrainStep, type RuleHistory as HistoryAnswer } from './bidRulesModel'
+import { dayWords } from '../_shared/format'
+import { whenSaid } from '../_shared/plain'
+import { BRAIN_ID, BRAIN_STEP_MEANS, brainStepOf, reasonSaid, holdsOf, MODE_WORD, plural, worksOn, type BidRuleRow, type BrainStep, type RuleHistory as HistoryAnswer } from './bidRulesModel'
 import { checksOf } from './checks'
 import type { BrainDiffDay } from './ruleApi'
 import { RuleHistory } from './RuleParts'
@@ -29,17 +30,17 @@ export function BrainWindow({ row, tab, onTab, nav, market, lists, held, tasks, 
 }) {
   const stop = tasks.stopView(row, held), { total, items } = worksOn(row, 'campaigns'), auto = row.mode.set === 'AUTO', acts = row.mode.acts !== row.mode.set, stopped = !!row.stop, notice = tasks.brainNotice
   const q = ['days=7', market !== 'all' ? `market=${market}` : '', lists].filter(Boolean).join('&'), diff = useRead<{ owned?: string[]; days?: BrainDiffDay[] }>(`automation/brain/bid-brain/diff?${q}`), owned = useMemo(() => new Set(diff.data?.owned ?? []), [diff.data])
-  const autoShut = row.mode.autoLocked ? holdReason(row.mode.autoLocked) : null, wait = <div className="ads-col" role="status" aria-label="Reading"><Skeleton height={40} /><Skeleton height={40} /><Skeleton height={40} /></div>
+  const autoShut = row.mode.autoLocked ? reasonSaid(row.mode.autoLocked) : null, wait = <div className="ads-col" role="status" aria-label="Reading"><Skeleton height={40} /><Skeleton height={40} /><Skeleton height={40} /></div>
   return (
     <DetailModal open onClose={onClose} returnFocusTo={returnFocusTo} title="Nexus Brain" subtitle="It sets the bid that fits your goal, keyword by keyword. No rule needed." nav={nav} activeTab={tab} onTabChange={(t) => onTab(t as BrainTab)}
-      meta={<><Tag tone={stopped ? 'danger' : auto && !acts ? 'positive' : 'info'}>{stopped ? 'Stopped' : auto ? (acts ? 'Set to Auto, held now' : 'Sets bids alone') : 'Only watches'}</Tag><Tag>{market === 'all' ? 'All markets' : marketName(market)}</Tag><Tag>{plural(total, 'campaign')}</Tag>{row.lastRunAt && <Tag>Last look {whenWords(row.lastRunAt)}</Tag>}</>}
+      meta={<><Tag tone={stopped ? 'danger' : auto && !acts ? 'positive' : 'info'}>{stopped ? 'Stopped' : auto ? (acts ? 'Set to Auto, held now' : 'Sets bids alone') : 'Only watches'}</Tag><Tag>{market === 'all' ? 'All markets' : marketName(market)}</Tag><Tag>{plural(total, 'campaign')}</Tag>{row.lastRunAt && <Tag>Last look {whenSaid(row.lastRunAt, { inside: true })}</Tag>}</>}
       actions={<><Button size="sm" asChild><AdsLink href="/marketing/ads/ai-advertising?tab=brain"><ExternalLink size={13} aria-hidden /> Its parts and limits</AdsLink></Button>{stop && <Tooltip label={stop.hint ?? ''} portal><Button size="sm" variant={stop.action === 'stop' ? 'danger-outline' : undefined} heldReason={stop.held} onClick={() => tasks.askStop(stop.action, row.stop ?? null)}>{stop.action === 'stop' ? <><CircleStop size={13} aria-hidden /> Stop the Brain…</> : <><Play size={13} aria-hidden /> Start again…</>}</Button></Tooltip>}</>}
       tabs={[{ id: 'camps', label: 'Campaigns', count: total }, { id: 'did', label: 'What it did' }, { id: 'clash', label: 'Clashes' }, { id: 'help', label: 'Did it help?' }]}
       footer={tab === 'camps' ? <span className="ads-sub">Auto = the Brain is the only one that sets the bids of this campaign. Rules step back. Your own choice always wins over the Brain.</span> : undefined}>
       <div className="ads-col ads-gap">
         {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={tasks.clearBrainNotice}>{notice.body}</Banner>}
-        {stopped && <Banner tone="danger" title={`The Brain is stopped ${row.stop!.market ? `in ${marketName(row.stop!.market)}` : 'in every market'}`}>Since {whenWords(row.stop!.at)}. All bids stay as they are. You can start it again at any time.</Banner>}
-        {!stopped && holdsOf(row.mode).length > 0 && <Banner tone="info" title={holdsOf(row.mode)[0]!.label}>{holdsOf(row.mode).map((h) => <span key={h.label} className="ads-b-block">{holdReason(h)}</span>)}</Banner>}
+        {stopped && <Banner tone="danger" title={`The Brain is stopped ${row.stop!.market ? `in ${marketName(row.stop!.market)}` : 'in every market'}`}>Since {whenSaid(row.stop!.at, { inside: true })}. All bids stay as they are. You can start it again at any time.</Banner>}
+        {!stopped && holdsOf(row.mode).length > 0 && <Banner tone="info" title={holdsOf(row.mode)[0]!.label}>{holdsOf(row.mode).map((h) => <span key={h.label} className="ads-b-block">{reasonSaid(h)}</span>)}</Banner>}
         {tab === 'camps' && (diff.error && !diff.data ? <NotRead what="The campaigns of the Brain" onRetry={() => void diff.again()} /> : !diff.data ? wait : items.length ? <>
           <SummaryTable label="Campaigns of the Brain" density="roomy" stackOnPhone columns={['Campaign', 'The Brain', 'What that means']} widths={['46%', '22%', '32%']} align={[undefined, undefined, 'left']} rows={items.map((c) => {
             const step = brainStepOf(c.id, owned)

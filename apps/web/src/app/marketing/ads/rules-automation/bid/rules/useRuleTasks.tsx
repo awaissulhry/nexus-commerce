@@ -10,15 +10,15 @@
  * still asks for one (`needsCode`): then the design system's code window comes, and leaving it withdraws the request.
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Archive, ArchiveRestore } from 'lucide-react'
 import { Modal } from '@/design-system/components'
 import { ReviewChangesModal, StepUpModal, type ReviewChange, type ReviewResult, type ReviewState } from '@/design-system/patterns'
 import { Button } from '@/design-system/primitives'
 import { emitAdsChange } from '../../_shared/adsBus'
-import { whenWords } from '../_shared/format'
+import { whenSaid } from '../_shared/plain'
 import { archiveWords, brainAskWords, brainPickChange, changeFromTo, fieldWord, MODE_WORD, plural, type ArchiveAnswer, type BidMode, type BidRulesAnswer, type BidRuleRow, type BrainPick, type RuleChange } from './bidRulesModel'
 import { brainStopView, startBody, startCodeWords, startConfirmWords, startingHeld, startNotice, stopBody, stopConfirmWords, stopNotice, type BrainStop, type BrainStopAction, type StopNotice } from './brainStop'
 import { isEbay } from './ebayRules'
+import { EndWindow, nameOf, type Ending } from './EndWindow'
 import { archiveRule, askBrainKill, askEnrollment, decideBrainRequest, fetchUndoPreview, restoreRule, saveEbayMode, saveMode, unarchiveRule, undoChange, saveScope, type BrainAsk, type Outcome, type ScopeValue } from './ruleApi'
 import { modeConflicts, modeReviewChanges, type ModeDraft } from './ruleChanges'
 
@@ -28,12 +28,10 @@ type Review =
   | { kind: 'mode'; draft: ModeDraft; where: WhereChange | null }
   | { kind: 'back'; row: BidRuleRow; changes: RuleChange[]; title: string; market: string | null }
   | { kind: 'brain'; pick: BrainPick }
-type Ending = { rows: BidRuleRow[]; to: 'archive' | 'list' }
 /** A new place for one rule, looked at and saved together with its mode. */
 export interface WhereChange { id: string; name: string; was: ScopeValue; next: ScopeValue; lines: ReviewChange[] }
 interface StopTask { action: BrainStopAction; phase: 'confirm' | 'code'; busy: boolean; stop: BrainStop | null; approvalId: string | null; error: string | null }
 
-const nameOf = (rows: readonly BidRuleRow[]) => (rows.length === 1 ? `“${rows[0]!.name}”` : plural(rows.length, 'rule'))
 const say = (out: Outcome, good: string): ReviewResult => (out.ok ? { ok: true, words: good } : { ok: false, words: out.words })
 const writeMode = (id: string, next: BidMode) => (isEbay({ id }) ? saveEbayMode(id, next) : saveMode(id, next))
 /** What was not done, in one sentence: "Refused: …" once for each reason. */
@@ -208,7 +206,7 @@ export function useRuleTasks({ market, byId, freshRules, after, onSaid, clearDra
     {review && <ReviewChangesModal open changes={lines} state={state} problems={problems} onSave={() => void save()} onClose={close} onDone={close} onUndo={back ? () => void undoNow() : undefined} undoing={undoing}
       title={review.kind === 'back' ? review.title : review.kind === 'brain' ? `The Brain in “${review.pick.name}”` : undefined}
       summary={review.kind === 'mode' ? 'It counts from the next check. Nothing goes to the shop now.' : review.kind === 'brain' ? 'It counts from the next look of the Brain. Nothing goes to Amazon now.'
-        : review.row.mode.set === 'AUTO' && !review.row.archived ? `${plural(review.changes.length, 'bid')} ${review.changes.length === 1 ? 'goes' : 'go'} to Amazon now. The rule may do the same again at its next check${review.row.nextRunAt ? `, ${whenWords(review.row.nextRunAt)}` : ''}: turn it off first if you do not want that.` : `${plural(review.changes.length, 'bid')} ${review.changes.length === 1 ? 'goes' : 'go'} to Amazon now.`}
+        : review.row.mode.set === 'AUTO' && !review.row.archived ? `${plural(review.changes.length, 'bid')} ${review.changes.length === 1 ? 'goes' : 'go'} to Amazon now. The rule may do the same again at its next check${review.row.nextRunAt ? `, ${whenSaid(review.row.nextRunAt, { inside: true })}` : ''}: turn it off first if you do not want that.` : `${plural(review.changes.length, 'bid')} ${review.changes.length === 1 ? 'goes' : 'go'} to Amazon now.`}
       labels={review.kind === 'back' ? { next: 'Goes back to', undo: 'Take back' } : { undo: 'Take back' }}
       saveLabel={review.kind === 'back' ? `Take back ${lines.length}` : `Save ${lines.length}`} doneVerb={review.kind === 'back' ? 'taken back' : 'saved'}
       ackLabel={!raises ? undefined : review.kind === 'brain' ? 'I understand: the Brain then sets the bids of this campaign alone.' : raises === 1 ? 'I understand: it changes bids by itself from its next check.' : 'I understand: they change bids by themselves from their next check.'}
@@ -245,13 +243,4 @@ async function answered(out: { ok: true; body: BrainAsk } | { ok: false; words: 
   if (out.body.approve?.ok) return { ok: true, words: brainAskWords(out.body) }
   await decideBrainRequest(out.body.approvalId, 'reject')
   return { ok: false, words: out.body.approve?.error ?? 'Not approved' }
-}
-
-/** Archive: what ends with it. Bring back: it comes back as Off. */
-function EndWindow({ rows, to, busy, onClose, onDo }: Ending & { busy: boolean; onClose: () => void; onDo: () => void }) {
-  const one = rows.length === 1, waiting = rows.reduce((n, r) => n + r.waiting, 0), ideas = rows.reduce((n, r) => n + r.last7d.brainInputs, 0), held = busy ? 'One moment…' : null
-  const foot = (Icon: typeof Archive, label: string) => <><span className="ads-grow" /><Button onClick={onClose} heldReason={held}>Cancel</Button><Button variant="primary" heldReason={held} onClick={onDo}><Icon size={14} aria-hidden /> {label}</Button></>
-  return to === 'list'
-    ? <Modal open onClose={onClose} size="sm" title={`Bring back ${nameOf(rows)}?`} footer={foot(ArchiveRestore, 'Bring back')}><div className="ads-col"><p>{one ? 'It comes back as' : 'They come back as'} <b>Off</b>, with all checks and limits of before.</p><p className="ads-sub">Nothing changes your ads until you pick Watch or Ask me.</p></div></Modal>
-    : <Modal open onClose={onClose} size="sm" title={`Archive ${nameOf(rows)}?`} footer={foot(Archive, 'Archive')}><div className="ads-col ads-gap"><ul className="ads-b-end-list"><li>{waiting ? <><b>{plural(waiting, 'question')}</b> that {waiting === 1 ? 'waits is' : 'wait are'} closed</> : 'No question waits'}</li>{ideas > 0 && <li><b>{plural(ideas, 'idea')}</b> {one ? 'it' : 'they'} gave to the Brain {ideas === 1 ? 'ends' : 'end'} now</li>}<li>What is not sent yet is stopped</li><li>Bids {one ? 'it' : 'they'} changed before stay as they are</li></ul><p className="ads-sub">{one ? 'Its' : 'Their'} history stays. You can bring {one ? 'it' : 'them'} back with “Show archived”.</p></div></Modal>
 }

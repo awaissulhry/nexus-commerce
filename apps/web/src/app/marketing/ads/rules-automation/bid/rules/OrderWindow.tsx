@@ -6,7 +6,8 @@ import { Banner, Modal, OrderedList, SummaryTable } from '@/design-system/compon
 import { Button, Skeleton, Tag, Tooltip } from '@/design-system/primitives'
 import { AdsLink } from '../../../_frame'
 import { NotRead } from '../../../_parts/states'
-import { currencyOf, money, relWords, whenWords } from '../_shared/format'
+import { currencyOf, money, relWords } from '../_shared/format'
+import { whenSaid } from '../_shared/plain'
 import { matchWord, OWNER_WORD, writerName, type OwnerKind } from '../bids/bidsModel'
 import type { BidRuleRow } from './bidRulesModel'
 import { savePriority } from './ruleApi'
@@ -38,7 +39,7 @@ export function OrderWindow({ rules, clashes, error, again, start, held, onKeywo
   }
   const side = (s: Side, market: string | null) => {
     const c = currencyOf(market), step = s.from != null && s.to != null ? `${money(s.from, c)} → ${money(s.to, c)}, ` : ''
-    return <span className="ads-two-line"><b title={writerName(s.by)}>{s.by.kind === 'NONE' ? 'Not known' : writerName(s.by)}</b><em title={whenWords(s.at)}>{s.by.kind === 'PLAN' ? `${OWNER_WORD.PLAN}, ` : ''}{step}{relWords(s.at)}</em></span>
+    return <span className="ads-two-line"><b title={writerName(s.by)}>{s.by.kind === 'NONE' ? 'Not known' : writerName(s.by)}</b><em title={whenSaid(s.at)}>{s.by.kind === 'PLAN' ? `${OWNER_WORD.PLAN}, ` : ''}{step}{relWords(s.at)}</em></span>
   }
   return (
     <Modal open onClose={() => { if (!busy) onClose() }} size="xl" title="Two want the same bid" subtitle="Two helpers changed the same keyword within 24 hours. Between rules, the upper one in your list goes first."

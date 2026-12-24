@@ -42,6 +42,7 @@ import { useEbayRules } from './rules/useEbayRules'
 import { useRuleTasks, type Said } from './rules/useRuleTasks'
 import { useWaiting } from './rules/useWaiting'
 import { bidTiles, type ClashAnswer } from './tiles'
+import './rules/rules.css'
 import './bids.css'
 
 const TITLE = 'Bids', SUB = 'A bid is what you pay for one click. Here you see who sets it, and why.', VIEWS = [{ value: 'rules', label: 'Rules' }, { value: 'keywords', label: 'Keywords' }]
@@ -137,13 +138,14 @@ function Page() {
     },
   })
 
-  // ── the list of rules ──
-  const lines = useMemo(() => (rules ? all.filter((r) => !isBrain(r) && !!r.archived === archived && (!modes.length || modes.includes(r.mode.set)) && (!rShows.includes('waiting') || r.waiting > 0) && (!rShows.includes('changed') || r.changed7d.bids > 0))
-    .sort((a, b) => Number(isEbay(a)) - Number(isEbay(b)) || (places.get(a.id) ?? 0) - (places.get(b.id) ?? 0)).map((r) => lineOf(r, draft, places.get(r.id) ?? null, blockOfRule(r))) : null), [rules, all, archived, modes, rShows, places, draft, blockOfRule])
-  const brainLine = useMemo(() => (brain && !archived ? lineOf(brain, {}, null, pageBlock) : null), [brain, archived, pageBlock]), rule = ruleId ? byId.get(ruleId) ?? null : null, ruleTab = tab ?? (rule?.waiting ? 'waiting' : 'what'), brainTab = brainTabOf(q.get('tab'))
   // Back from the maker: its rule is open and says so, once.
   const [saved, setSaved] = useState<{ id: string; kind: SavedKind } | null>(null)
   useSavedRule(useCallback((id: string, kind: SavedKind) => setSaved({ id, kind }), []))
+
+  // ── the list of rules ──
+  const lines = useMemo(() => (rules ? all.filter((r) => !isBrain(r) && !!r.archived === archived && (!modes.length || modes.includes(r.mode.set)) && (!rShows.includes('waiting') || r.waiting > 0) && (!rShows.includes('changed') || r.changed7d.bids > 0))
+    .sort((a, b) => Number(isEbay(a)) - Number(isEbay(b)) || (places.get(a.id) ?? 0) - (places.get(b.id) ?? 0)).map((r) => lineOf(r, draft, places.get(r.id) ?? null, blockOfRule(r))) : null), [rules, all, archived, modes, rShows, places, draft, blockOfRule])
+  const brainLine = useMemo(() => (brain && !archived ? lineOf(brain, {}, null, pageBlock) : null), [brain, archived, pageBlock]), rule = ruleId ? byId.get(ruleId) ?? null : null, ruleTab = tab ?? (rule?.waiting && saved?.id !== rule.id ? 'waiting' : 'what'), brainTab = brainTabOf(q.get('tab'))
   const nav = (order: () => string[], current: string, onGo: (id: string) => void, noun: string) => { const ids = order(); return { ids: ids.includes(current) ? ids : [current], current, onGo, noun } }
   const cell = (id: string | null) => () => (id ? document.querySelector<HTMLElement>(`.ag-row[row-id="${CSS.escape(id)}"] .ag-cell`) : null)
   const bid = bidId ? k.byId.get(bidId) ?? null : null, viewSwitch = { views: VIEWS, view, onView: (v: string) => goView(v) }

@@ -7,7 +7,8 @@
  * always can.
  */
 import { currencyOf, money, relWords } from '../_shared/format'
-import { MAX_BID_CENTS, MIN_BID_CENTS, parseBid } from '../bids/bidsModel'
+import { plainText } from '../_shared/plain'
+import { keywordSaid, matchWord as bidMatch, MAX_BID_CENTS, MIN_BID_CENTS, parseBid } from '../bids/bidsModel'
 import { GATE_MEANS, type WaitingAsk } from './waitingModel'
 import type { EbayProposal } from './ebayRules'
 
@@ -38,9 +39,9 @@ export interface AskLine {
 
 export function amazonLine(a: WaitingAsk, group: string, target: string | null = null): AskLine {
   return {
-    id: a.id, target, group, ebay: false, name: a.keyword, match: a.match,
+    id: a.id, target, group, ebay: false, name: keywordSaid(a.keyword), match: a.match ? bidMatch(a.match) : null,
     campaign: a.campaign ? { name: a.campaign.name, href: a.campaign.href ?? null } : null, adGroup: a.adGroup ? { name: a.adGroup.name, href: a.adGroup.href ?? null } : null,
-    why: a.reason, age: `Asked ${a.age}${a.expires ? `, ends ${a.expires}` : ''}`, now: a.now, next: a.next, nowCents: a.nowCents, nextCents: a.nextCents,
+    why: plainText(a.reason), age: plainText(`Asked ${a.age}${a.expires ? `, ends ${a.expires}` : ''}`), now: a.now, next: a.next, nowCents: a.nowCents, nextCents: a.nextCents,
     currency: currencyOf(a.market), own: a.nextCents != null && !a.held, brain: a.gate === 'brain', held: a.held,
   }
 }
@@ -56,7 +57,7 @@ export function ebayLine(p: EbayProposal, group: string, now = Date.now()): AskL
   return {
     id: p.id, target: p.entityRef.keywordId ? `ebay:${p.entityRef.keywordId}` : null, group, ebay: true, name: p.entityRef.keywordText ?? (p.entityRef.listingId ? `Listing ${p.entityRef.listingId}` : 'eBay'), match: null,
     campaign: p.entityRef.campaignName ? { name: p.entityRef.campaignName, href: p.entityRef.campaignId ? `/marketing/ads/ebay/campaigns/${encodeURIComponent(p.entityRef.campaignId)}` : null } : null, adGroup: null,
-    why: [why, p.reasoning?.windowDays ? `${p.reasoning.windowDays} days` : ''].filter(Boolean).join(', ') || 'Its rule asks', age: `Asked ${relWords(p.createdAt, now)}${p.expiresAt ? `, ends ${relWords(p.expiresAt, now)}` : ''}`,
+    why: [why, p.reasoning?.windowDays ? `${p.reasoning.windowDays} days` : ''].filter(Boolean).join(', ') || 'Its rule asks', age: plainText(`Asked ${relWords(p.createdAt, now)}${p.expiresAt ? `, ends ${relWords(p.expiresAt, now)}` : ''}`),
     now: say(from), next: say(to), nowCents: bid ? from : null, nextCents: bid ? to : null, currency, own: false, brain: false, held: null,
   }
 }

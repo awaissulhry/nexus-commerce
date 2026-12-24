@@ -1,0 +1,75 @@
+/* A list of rules and its windows: one rule, its checks, its questions, the order. Nothing here knows a bid; tokens only. */
+/* — cells: a name with a line under it, a number with a small line under it — */
+.ads-b-rn { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; height: 100%; }
+.ads-b-rn .ic { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-inline: -4px; border-radius: var(--nds-radius-md); background: var(--nds-primary-soft); color: var(--nds-primary); }
+.ads-b-rn > span:last-child { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.ads-b-rn b, .ads-b-rn em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ads-b-rn em { font-style: normal; font-weight: var(--nds-font-weight-normal); font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
+.ads-b-r { text-align: right; }
+.ads-b-num { display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.ads-b-num em { display: inline-flex; align-items: center; gap: 3px; font-style: normal; font-weight: var(--nds-font-weight-normal); font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); white-space: nowrap; }
+.ads-b-num em[data-bad], .ads-b-num[data-state='refused'] em { color: var(--nds-danger-text, var(--nds-danger)); }
+.ads-b-num[data-state='way'] em { color: var(--nds-text-link); }
+.ads-b-num[data-state='arrived'] em { color: var(--nds-success-strong, var(--nds-success)); }
+.ads-b-ba { display: inline-flex; align-items: center; gap: var(--nds-space-5); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ads-b-chg { display: inline-flex; align-items: center; gap: 1px; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); white-space: nowrap; }
+.ads-b-chg[data-good='true'] { color: var(--nds-success-strong, var(--nds-success)); }
+.ads-b-chg[data-good='false'] { color: var(--nds-danger-strong, var(--nds-danger)); }
+.ads-b-mode { display: flex; flex-direction: column; width: 100%; line-height: 1.3; }
+.ads-b-mode[data-card='true'] { display: inline-flex; width: auto; align-items: flex-start; }
+.ads-b-mode em { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; overflow: hidden; font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); text-overflow: ellipsis; white-space: nowrap; }
+.ads-b-mode em[data-low='true'] { color: var(--nds-warning-text, var(--nds-warning-strong, var(--nds-text))); }
+.ads-b-mode em svg { flex: none; }
+/* what a rule works on: a link like every other in the row, not a pill */
+.ads-b-works .nds-entitylinks-count { padding: 0; background: none; font-size: inherit; color: var(--nds-text-link); }
+.ads-b-works .nds-entitylinks-count:hover { text-decoration: underline; }
+.ads-b-match { margin-left: var(--nds-space-6); font-style: normal; font-weight: var(--nds-font-weight-normal); font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-3); }
+.ads-b-bad { color: var(--nds-danger-text, var(--nds-danger)); }
+/* — the questions that wait — */
+.ads-b-why { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 1px var(--nds-space-6); line-height: 1.35; }
+.ads-b-why em { flex-basis: 100%; font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
+.ads-b-new { display: inline-flex; flex-direction: column; align-items: flex-end; width: 92px; }
+.ads-b-new > :first-child { width: 100%; min-width: 0; }
+.ads-b-new input { width: 100%; min-width: 0; font-weight: var(--nds-font-weight-bold); text-align: right; font-variant-numeric: tabular-nums; }
+.ads-b-new em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
+.ads-b-new em[data-bad] { color: var(--nds-danger-text, var(--nds-danger)); }
+.ads-b-shut { display: inline-flex; align-items: center; gap: 2px; color: var(--nds-text-3); }
+.ads-b-said { font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
+.ads-b-said b { color: var(--nds-success-strong, var(--nds-success)); }
+.ads-b-said[data-bad='true'] b { color: var(--nds-text-strong); }
+/* — one line of news above a list — */
+.ads-b-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-14); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); font-size: var(--nds-font-size-sm-plus); }
+.ads-b-line[data-tone='success'] { border-color: var(--nds-success); }
+.ads-b-line[data-tone='warning'] { border-color: var(--nds-warning); }
+/* — one rule — */
+.ads-b-plain { display: flex; flex-direction: column; gap: var(--nds-space-8); padding: var(--nds-space-14) var(--nds-space-16); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); background: var(--nds-surface); }
+.ads-b-plain h4 { margin: 0; font-size: var(--nds-font-size-xs-plus); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-3); }
+.ads-b-plain p { margin: 0; font-size: var(--nds-font-size-base); line-height: 1.45; }
+.ads-b-plain b { color: var(--nds-text-strong); }
+.ads-b-block { display: block; }
+.ads-b-modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--nds-space-10); }
+.ads-b-shutname { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
+.ads-b-way { display: flex; flex-direction: column; gap: var(--nds-space-4); margin-top: var(--nds-space-8); }
+.ads-b-way em { font-style: normal; font-size: var(--nds-font-size-xs-plus); }
+.ads-b-where { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-14); }
+.ads-b-now { margin-top: var(--nds-space-12); }
+.ads-b-refs { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-8); }
+.ads-b-runs { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); }
+.ads-b-run + .ads-b-run { border-top: 1px solid var(--nds-border-subtle); }
+.ads-b-run > header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-10); min-height: 46px; padding: var(--nds-space-6) var(--nds-space-14); font-size: var(--nds-font-size-sm-plus); }
+.ads-b-run .gap { width: 20px; }
+.ads-b-run header .w { flex: 1; color: var(--nds-text-2); }
+.ads-b-run[data-open='true'] > header { background: var(--nds-surface-sunken); }
+.ads-b-run > .in { padding: 0 var(--nds-space-14) var(--nds-space-6); }
+.ads-b-run tr:last-child td { border-bottom: 0; }
+.ads-b-end-list { display: flex; flex-direction: column; gap: var(--nds-space-6); margin: 0; padding-left: var(--nds-space-18); list-style: disc; line-height: 1.45; }
+.ads-b-ord { display: flex; align-items: center; gap: var(--nds-space-12); min-width: 0; }
+.ads-b-ord i { flex: none; width: 18px; font-style: normal; font-weight: var(--nds-font-weight-bold); color: var(--nds-text-2); text-align: right; font-variant-numeric: tabular-nums; }
+.ads-b-ord[data-start] b { color: var(--nds-primary); }
+@media (max-width: 760px) {
+  .ads-b-num { align-items: flex-start; }
+  .ads-b-where, .ads-b-modes { grid-template-columns: minmax(0, 1fr); }
+  .ads-b-new { align-items: flex-start; }
+  .ads-b-new input { text-align: left; }
+  .ads-b-run > header .w { flex-basis: 60%; }
+}

@@ -16,10 +16,12 @@ import { useRead } from '../../dayparting/_data/api'
 import { makerHref } from '../../_maker/kinds'
 import type { SavedKind } from '../../_maker/OpenMaker'
 import type { RuleTab } from '../address'
-import { currencyOf, dayWords, money, relWords, whenWords } from '../_shared/format'
+import { currencyOf, dayWords, money, relWords } from '../_shared/format'
+import { plainText, whenSaid } from '../_shared/plain'
+import { keywordSaid, plainWhy } from '../bids/bidsModel'
 import { AskBody, AskFoot } from './AskWindow'
 import { useAsks } from './AskTable'
-import { MODE_WORD, holdReason, holdsOf, nextRunView, noEffectWords, plural, sampleFromTo, sampleHold, type BidMode, type BidRuleRow, type PreviewResult, type RuleHistory as HistoryAnswer } from './bidRulesModel'
+import { MODE_WORD, reasonSaid, holdsOf, nextRunView, noEffectWords, plural, sampleFromTo, sampleHold, type BidMode, type BidRuleRow, type PreviewResult, type RuleHistory as HistoryAnswer } from './bidRulesModel'
 import { checksOf } from './checks'
 import { isEbay } from './ebayRules'
 import type { RuleDay } from './ruleApi'
@@ -71,7 +73,7 @@ export function RuleWindow(p: RuleWindowProps) {
         where={was && options.data && stored.data ? <RuleWhere rule={r} draft={where ?? was} picked={pickedIn(stored.data.rule)} options={options.data} held={p.held ?? (r.archived ? 'Bring the rule back first' : null)} changeHref={makerHref('bid', { ruleId: r.id })} onDraft={setWhere} />
           : ebay ? null : <Card header="Where it may act" headingLevel={3}>{options.error ? <NotRead what="The lists of campaigns" onRetry={() => void options.again()}>The rule works as before. <Refs row={r} set="scope" /></NotRead> : <Skeleton height={60} />}</Card>}
         covers={where && options.data && stored.data ? coverOf(where, pickedIn(stored.data.rule), options.data).hit : null} />}
-      {tab === 'waiting' && <AskBody label={`Questions of ${r.name}`} w={p.w} lines={lines ?? []} a={a} nothing={`Nothing waits. ${r.archived || r.mode.set === 'OFF' ? 'The rule is off.' : r.mode.set === 'AUTO' && !acts ? 'This rule works alone.' : r.mode.acts === 'WATCH' ? 'This rule only watches: it asks nothing.' : r.nextRunAt ? `New questions come at the next check, ${whenWords(r.nextRunAt)}.` : 'New questions come with its next check.'}`} />}
+      {tab === 'waiting' && <AskBody label={`Questions of ${r.name}`} w={p.w} lines={lines ?? []} a={a} nothing={`Nothing waits. ${r.archived || r.mode.set === 'OFF' ? 'The rule is off.' : r.mode.set === 'AUTO' && !acts ? 'This rule works alone.' : r.mode.acts === 'WATCH' ? 'This rule only watches: it asks nothing.' : r.nextRunAt ? `New questions come at the next check, ${whenSaid(r.nextRunAt, { inside: true })}.` : 'New questions come with its next check.'}`} />}
       {tab === 'try' && (ebay ? <p className="ads-sub">You can test an eBay rule where you change it: <AdsLink className="ads-link" href={`${EBAY_RULES}/rules/${encodeURIComponent(r.id.slice(5))}`}>open the rule</AdsLink>.</p> : r.archived ? <p className="ads-sub">Bring the rule back first.</p> : <Try rule={r} own={own} />)}
       {tab === 'history' && (ebay ? <p className="ads-sub">{r.lastRunAt ? `Its last check was ${relWords(r.lastRunAt)}. ` : ''}What the eBay rules changed stands in <AdsLink className="ads-link" href={`${EBAY_RULES}?tab=applied`}>their own list</AdsLink>, with a way back.</p> : <Past rule={r} market={p.market} own={own} held={p.decideHeld} tasks={p.tasks} />)}
       {tab === 'help' && (ebay ? <p className="ads-sub">Not known: nobody measures an eBay rule yet.</p> : <Help rule={r} market={p.market} own={own} />)}
@@ -88,15 +90,15 @@ function What({ rule: r, place, places, saved, onSavedSeen, tasks, held, stored,
   return (
     <div className="ads-col ads-gap">
       {saved && <Banner tone="success" title={saved === 'created' ? 'The rule is made' : 'Your changes are saved'} onDismiss={onSavedSeen} action={saved === 'created' ? <Button size="sm" onClick={() => { onSavedSeen(); tasks.askArchive([r]) }}><Undo2 size={13} aria-hidden /> Take back…</Button> : undefined}>
-        {saved === 'created' ? `${r.nextRunAt ? `Its first check is ${relWords(r.nextRunAt)}${r.schedule ? `, then: ${r.schedule.toLowerCase()}` : ''}. ` : 'It is off: it checks nothing. '}Take back = it goes to the archive.` : r.nextRunAt ? `It works with them from its next check, ${whenWords(r.nextRunAt)}.` : 'It is off: it checks nothing.'}</Banner>}
-      {acts && <Banner tone="warning" icon={<ShieldAlert size={18} aria-hidden />} title={`Set to ${MODE_WORD[r.mode.set]}. ${nowWords(r.mode)}`}>{holds.map((h) => <span key={h.label} className="ads-b-block">{holdReason(h)}</span>)}</Banner>}
-      {!acts && note && <Banner tone="info" icon={<ShieldCheck size={18} aria-hidden />} title={holds[0]!.kind === 'brain' ? note.text.replace('Brain in', 'The Brain decides in').replace(/ of (\d+)$/, ' of its $1 campaigns') : note.text}>{holds.map((h) => <span key={h.label} className="ads-b-block">{holdReason(h)}</span>)}{holds[0]!.kind === 'brain' && 'There a yes only gives the idea to the Brain, for 7 days.'}</Banner>}
+        {saved === 'created' ? `${r.nextRunAt ? `Its first check is ${relWords(r.nextRunAt)}${r.schedule ? `, then: ${r.schedule.toLowerCase()}` : ''}. ` : 'It is off: it checks nothing. '}Take back = it goes to the archive.` : r.nextRunAt ? `It works with them from its next check, ${whenSaid(r.nextRunAt, { inside: true })}.` : 'It is off: it checks nothing.'}</Banner>}
+      {acts && <Banner tone="warning" icon={<ShieldAlert size={18} aria-hidden />} title={`Set to ${MODE_WORD[r.mode.set]}. ${nowWords(r.mode)}`}>{holds.map((h) => <span key={h.label} className="ads-b-block">{reasonSaid(h)}</span>)}</Banner>}
+      {!acts && note && <Banner tone="info" icon={<ShieldCheck size={18} aria-hidden />} title={holds[0]!.kind === 'brain' ? note.text.replace('Brain in', 'The Brain decides in').replace(/ of (\d+)$/, ' of its $1 campaigns') : note.text}>{holds.map((h) => <span key={h.label} className="ads-b-block">{reasonSaid(h)}</span>)}{holds[0]!.kind === 'brain' && 'There a yes only gives the idea to the Brain, for 7 days.'}</Banner>}
       <div className="ads-b-plain"><h4>In plain words</h4>
         {r.words ? r.words.blocks.map((b, i) => <p key={i}>{i > 0 && 'Else: '}{b.when.length ? <>{i ? 'when' : 'When'} a keyword has {b.when.map((w, j) => <span key={j}>{j > 0 && ' and '}<b>{w.name}</b> {w.how} <b>{w.value}</b></span>)}{r.words!.days ? ` in ${plural(r.words!.days, 'day')}` : ''}, </> : i ? 'every keyword: ' : 'For every keyword: '}{mode === 'ASK' && 'ask me to '}<b>{b.then.replace('the bid', 'its bid').replace('the keyword', 'it')}</b>.</p>) : <p>{r.sentence}.</p>}
         {!ebay && low && low !== '—' && <p className="ads-muted">Never under {low}{high && high !== 'No max' && high !== '—' ? ` and never over ${high}` : ', and no highest bid of its own'}. Only keywords that are on.</p>}</div>
       <Card header="Now" headingLevel={3}><KeyValue columns={3} dense labelCase="sentence" items={[
-        { label: 'Next check', value: r.nextRunAt ? run.value : '–', hint: r.nextRunAt ? run.hint ?? undefined : ebay ? 'Nexus looks at the eBay rules on its own clock' : r.archived || r.mode.set === 'OFF' ? 'It is off' : 'It is held' },
-        { label: 'Last check', value: r.lastRunAt ? relWords(r.lastRunAt) : 'Never', hint: r.lastRunAt ? whenWords(r.lastRunAt) : undefined },
+        { label: 'Next check', value: r.nextRunAt ? run.value : '–', hint: r.nextRunAt ? (run.hint ? plainText(run.hint) : undefined) : ebay ? 'Nexus looks at the eBay rules on its own clock' : r.archived || r.mode.set === 'OFF' ? 'It is off' : 'It is held' },
+        { label: 'Last check', value: r.lastRunAt ? relWords(r.lastRunAt) : 'Never', hint: r.lastRunAt ? whenSaid(r.lastRunAt) : undefined },
         ebay ? { label: 'Last 7 days', value: 'Not known', hint: 'eBay rules keep no weekly numbers' } : { label: 'Last 7 days', value: l.runs ? `${plural(l.runs, 'check')}, ${Math.max(r.changed7d.bids, l.written)} changed` : 'No check', hint: [l.asks ? `${l.asks} asked` : '', l.applied ? `${l.applied} with your yes` : '', l.brainInputs ? `${l.brainInputs} given to the Brain` : '', l.refused ? `${l.refused} refused` : ''].filter(Boolean).join(', ') || undefined },
       ]} />{r.changed7d.bids > 0 && <p className="ads-sub ads-b-now">Changed in 7 days: <Refs row={r} set="changed" />, {plural(r.changed7d.keywords, 'keyword')}</p>}</Card>
       <h4 className="ads-h">How it runs</h4><RuleModes rule={r} mode={mode} held={held} onMode={onMode} />
@@ -104,7 +106,7 @@ function What({ rule: r, place, places, saved, onSavedSeen, tasks, held, stored,
       {covers === 0 && <p className="ads-b-bad" role="status">With this choice it can do nothing: no campaign fits.</p>}
       {!ebay && <Card header="All settings" headingLevel={3} headerAction={r.archived || held ? undefined : <Button size="sm" asChild><AdsLink href={makerHref('bid', { ruleId: r.id })}>Change…</AdsLink></Button>}>
         {storedError ? <NotRead what="The settings" onRetry={again}>The rule works with them as before.</NotRead> : !items ? <Skeleton height={80} /> : <KeyValue columns={3} dense labelCase="sentence" items={[
-          ...items.map((i) => ({ label: SETTING_WORD[i.label] ?? i.label, value: i.note ? <span className="ads-row tight">{i.value}<InfoTip tip={i.note} /></span> : i.value })),
+          ...items.map((i) => ({ label: SETTING_WORD[i.label] ?? i.label, value: i.note ? <span className="ads-row tight">{typeof i.value === 'string' ? plainText(i.value) : i.value}<InfoTip tip={i.note} /></span> : typeof i.value === 'string' ? plainText(i.value) : i.value })),
           { label: 'Order', value: place ? `${place} of ${places}` : '–', hint: place ? 'The upper rule goes first' : undefined },
         ]} />}</Card>}
     </div>
@@ -112,6 +114,8 @@ function What({ rule: r, place, places, saved, onSavedSeen, tasks, held, stored,
 }
 const SETTING_WORD: Record<string, string> = { Lowest: 'Lowest bid', Highest: 'Highest bid', Over: 'It looks at', When: 'It checks', 'Keywords a day': 'Keywords a day, at most', 'Changes a day': 'Changes a day, at most', 'Most per run': 'At most in one check', 'Ad spend a day': 'Stops when the ads cost', Created: 'Made', 'Brands left out': 'Brands left out', 'Search-term filters': 'Search filters' }
 
+/** What a check does with a change it finds: by what the rule may do now, not by what is set. */
+const NEXT_SAYS = { AUTO: 'Changed at its next check', ASK: 'You are asked', WATCH: 'Only written down', OFF: 'Nothing: it does nothing now' } as const
 function Try({ rule: r, own }: { rule: BidRuleRow; own: string | null }) {
   const read = useRead<PreviewResult>('bid-rules/preview', { body: { ruleId: r.id, limit: 50 }, keep: false }), d = read.data
   if (!d) return read.error ? <NotRead what="The test" onRetry={() => void read.again()}>{read.error}</NotRead> : <Lines />
@@ -126,7 +130,7 @@ function Try({ rule: r, own }: { rule: BidRuleRow; own: string | null }) {
       {d.note && <Banner tone="info" title={d.note} />}
       {d.sample.length > 0 ? <SummaryTable label="Would change" columns={['Keyword', 'Now', 'New', 'What happens']} widths={['44%', '14%', '14%', '28%']} align={[undefined, 'right', 'right', 'left']} density="roomy" stackOnPhone rows={d.sample.map((s, i) => {
         const f = sampleFromTo(s, own), hold = sampleHold(s)
-        return { id: `${s.target?.id ?? ''}${i}`, tone: s.held && s.held !== 'brain' ? 'muted' as const : undefined, cells: [<span key="k" className="ads-two-line"><b title={s.target?.name}>{s.target?.name ?? s.adGroup?.name ?? '–'}</b><em>{s.campaign?.href ? <AdsLink className="ads-link" href={s.campaign.href}>{s.campaign.name}</AdsLink> : s.campaign?.name}</em></span>, f.from, <b key="t">{f.to}</b>, hold ? <Tooltip key="h" label={hold.reason} portal><span tabIndex={0}><Tag tone={hold.tone}>{hold.label}</Tag></span></Tooltip> : <span key="h" className="ads-sub">{r.mode.set === 'AUTO' ? 'Changed at its next check' : r.mode.set === 'ASK' ? 'You are asked' : r.mode.set === 'WATCH' ? 'Only written down' : 'Nothing: it is off'}</span>] }
+        return { id: `${s.target?.id ?? ''}${i}`, tone: s.held && s.held !== 'brain' ? 'muted' as const : undefined, cells: [<span key="k" className="ads-two-line"><b title={s.target?.name}>{s.target?.name ? keywordSaid(s.target.name) : s.adGroup?.name ?? '–'}</b><em>{s.campaign?.href ? <AdsLink className="ads-link" href={s.campaign.href}>{s.campaign.name}</AdsLink> : s.campaign?.name}</em></span>, f.from, <b key="t">{f.to}</b>, hold ? <Tooltip key="h" label={plainWhy(hold.reason)!} portal><span tabIndex={0}><Tag tone={hold.tone}>{hold.label}</Tag></span></Tooltip> : <span key="h" className="ads-sub">{NEXT_SAYS[r.mode.acts]}</span>] }
       })} /> : !d.note && <p className="ads-sub">Nothing would change now.</p>}
     </div>
   )

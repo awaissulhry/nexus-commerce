@@ -33,7 +33,7 @@ export function WhoSets({ row, inline }: { row: BidGridRow; inline?: boolean }) 
   return (
     <span className="ads-b-who" data-inline={inline}>
       <span><Tag tone={TONE[row.owner.kind]}>{SETTER[row.owner.kind]}</Tag>{others.length > 0 && <DetailPopover trigger={`+${others.length}`} triggerLabel={`Also set by ${others.map((o) => o.name).join(', ')}`} triggerClassName="nds-entitylinks-count" label="Also set by" hoverDelay={150}>
-        {({ close }) => <div className="ads-b-pop"><b>Also set by</b><ul>{others.map((o) => <li key={o.key}><Tag tone="info">{SETTER[o.kind]}</Tag>{o.href ? <AdsLink className="ads-link" href={o.href} onClick={() => close()}>{o.name}</AdsLink> : <span>{o.name}</span>}</li>)}</ul><p>{others.some((o) => o.kind === 'PLAN') && 'The plan changes it by the hour and gives the same bid back. '}{(others.some((o) => o.kind === 'RULE') || row.owner.kind === 'RULE') && 'Between rules, the upper one in your list goes first.'}</p></div>}
+        {({ close }) => <div className="ads-b-pop"><b>Also set by</b><ul>{others.map((o) => <li key={o.key}><Tag tone="info">{SETTER[o.kind]}</Tag>{o.href ? <AdsLink className="ads-link" href={o.href} onClick={() => close()}>{o.name}</AdsLink> : o.name !== 'Engine' && <span>{o.name}</span>}</li>)}</ul><p>{others.some((o) => o.kind === 'PLAN') && 'The plan changes it by the hour and gives the same bid back. '}{others.filter((o) => o.kind === 'RULE').length + Number(row.owner.kind === 'RULE') > 1 && 'Between rules, the upper one in your list goes first.'}</p></div>}
       </DetailPopover>}</span>
       {name && <em title={name}>{row.ownerHref ? <AdsLink href={row.ownerHref} data-owner-action="">{name}</AdsLink> : name}</em>}
     </span>

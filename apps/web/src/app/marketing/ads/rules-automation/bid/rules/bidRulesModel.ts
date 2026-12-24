@@ -118,6 +118,8 @@ export const holdWord = (label: string): string => label.replace(/\bshadow\b/gi,
 
 /** A hold's hover line: the server's reason, else its label (an older answer carries no reason). */
 export const holdReason = (h: Hold): string => (h.reason?.trim() ? h.reason.trim() : holdWord(h.label))
+/** The same on this page, where the Brain has a name. */
+export const reasonSaid = (h: Hold): string => holdReason(h).replace(/\bthe (?:bid )?brain\b/gi, (m) => (m[0] === 'T' ? 'The Brain' : 'the Brain'))
 
 /** Every hold on a row, the first one first (what makes it act lower, or turns its writes into brain inputs). */
 export function holdsOf(mode: BidRuleMode): Hold[] {

@@ -9,7 +9,8 @@ import { AdsLink, marketName } from '../../../_frame'
 import { NotRead } from '../../../_parts/states'
 import type { ScopeOptionsAnswer } from '../../_shared/scopeFilter/scopeFilterModel'
 import { changeStateView } from '../_shared/delivery'
-import { relWords, whenWords } from '../_shared/format'
+import { relWords } from '../_shared/format'
+import { whenSaid } from '../_shared/plain'
 import { changeFromTo, fieldWord, heldStep, worksOn, type BidMode, type BidRuleRow, type RuleChange } from './bidRulesModel'
 import { backOf, checkSaid, refusedOf, wayBack, type Check } from './checks'
 import { isEbay, NO_WATCH } from './ebayRules'
@@ -81,7 +82,7 @@ export function RuleHistory({ rule, brain, days, onDays, checks, error, again, m
       {!checks && !error && <div className="ads-col" role="status" aria-label="Reading the history"><Skeleton height={44} /><Skeleton height={44} /><Skeleton height={44} /></div>}
       {checks && !n && <p className="ads-sub">{rule.mode.set === 'WATCH' ? 'It only watches, so it has changed nothing. What it would do is in “Try it”.' : rule.archived || rule.mode.set === 'OFF' ? 'It is off, so there is nothing new. Older changes stay in the change log.' : `No change in ${days} days.`}</p>}
       {shown.length > 0 && <div className="ads-b-runs">{shown.map((c) => {
-        const on = open[c.id] ?? c === first, free = backOf(c), refused = refusedOf(c), when = whenWords(c.at)
+        const on = open[c.id] ?? c === first, free = backOf(c), refused = refusedOf(c), when = whenSaid(c.at)
         return (
           <section key={c.id} className="ads-b-run" data-open={on && c.changes.length > 0}>
             <header>{c.changes.length > 0 ? <ExpandToggle expanded={on} label={on ? 'Close' : 'Show the changes'} onClick={() => setOpen({ ...open, [c.id]: !on })} /> : <span className="gap" />}<b title={relWords(c.at)}>{when}</b><span className="w">{checkSaid(c)}</span>

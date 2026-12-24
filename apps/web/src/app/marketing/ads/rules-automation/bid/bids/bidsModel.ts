@@ -260,6 +260,11 @@ const MATCH_WORD: Record<string, string> = {
   PRODUCT_CATEGORY: 'Category',
   SEARCH_RELATED_TO_YOUR_BRAND: 'Brand',
   SEARCH_RELATED_TO_YOUR_LANDING_PAGES: 'Landing pages',
+  // The same four groups of an automatic campaign, as Amazon's older lists name them.
+  QUERY_HIGH_REL_MATCHES: 'Close',
+  QUERY_BROAD_REL_MATCHES: 'Loose',
+  ASIN_SUBSTITUTE_RELATED: 'Substitutes',
+  ASIN_ACCESSORY_RELATED: 'Complements',
 }
 
 /** Amazon's match type in one word; an unknown one in plain case; none is a dash. */
@@ -272,6 +277,9 @@ export function matchWord(match: string | null | undefined): string {
   const words = m.replace(/[_-]+/g, ' ').toLowerCase().trim()
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
+
+/** A keyword's own words; a group of an automatic campaign has none, only Amazon's code for it: "Close match". */
+export const keywordSaid = (text: string): string => { const known = /^[A-Z]+(_[A-Z]+)+$/.test(text) ? MATCH_WORD[text] : undefined; return known === 'Close' || known === 'Loose' ? `${known} match` : known ?? text }
 
 // ── Filter and search ────────────────────────────────────────────────────────────────────────────────────────────────
 
