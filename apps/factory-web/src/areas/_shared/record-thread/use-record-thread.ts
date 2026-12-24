@@ -42,7 +42,7 @@ import { discardUpload, draftOfTaken, lookAtFiles, sameFileOf, sendWaiting, take
 import { backInBox, inWhoseName, NO_MAIL_NAMES } from './state'
 // owr-s1-5 (5.2, 5.4, 5.5): a voice note (the chat's voice route), a floor note on an order (floor-notes), who sees the bin.
 import { announceVoice, answerFloorAsk, postFloorNote } from './api'
-import { deletedHere, floorMoved, sendRefusalKey } from './chat-sends'
+import { deletedHere, floorMoved, orderMadeHere, sendRefusalKey } from './chat-sends'
 import { voiceContentType, voiceName } from '../../../lib/record-thread/voice/model'
 import type { VoiceTake } from '../../../lib/voice'
 import { officeDeleteRight } from '../../../lib/record-thread/card/model'
@@ -143,6 +143,8 @@ export interface RecordThreadBase {
   readonly jumpTo: (messageId: string) => Promise<boolean>
   /** owr-b-37: the address of the record's company (`/w/<code>`) — the docked window's own links. */
   readonly prefix: string
+  /** The box's words go on in another chat: they are forgotten here. */
+  readonly letWordsGo: () => void
 }
 
 /** Why the box for the floor is held, by what the server says of the order's work. */
@@ -379,6 +381,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
         void loadThread()
         void loadPins()
       }
+      if (orderMadeHere(change, key)) void loadThread()
       for (const part of liveParts(change, key)) {
         if (part === 'thread') {
           void loadThread()
@@ -1592,7 +1595,20 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     if (can.post) void discardServerDraft(api, key).catch(() => undefined)
   }
 
-  const base: RecordThreadBase = { key, server, files, filesRead, closed, offline, held, can, partyId, people, loadFiles, loadThread, loadTimeline, notify: setNotice, newCount: server.reading?.newCount ?? 0, peopleState, loadPeople, pins, unpin: (messageId) => pinOrUnpin(messageId, false) /* B-TH-286 */, jumpTo /* B-TH-288 */, prefix /* owr-b-37 */ }
+  // Forgotten on this device and on the server at once: the chat may go off the screen with the same press. What else stands in the box stays.
+  const letWordsGo = () => {
+    const left = { ...workRef.current, draft: { ...workRef.current.draft, body: '' }, notes: [] }
+    workRef.current = left
+    setWork((now) => ({ ...now, draft: { ...now.draft, body: '' }, notes: [] }))
+    if (partsOf(left) !== null) {
+      for (const mode of ['note', 'reply', 'portal'] as const) writeDraft(storage(), draftKey(personId, key, mode), '', Date.now())
+      return void saveRef.current(true)
+    }
+    forgetDraft()
+    if (can.post) void discardServerDraft(api, key).catch(() => undefined)
+  }
+
+  const base: RecordThreadBase = { key, server, files, filesRead, closed, offline, held, can, partyId, people, loadFiles, loadThread, loadTimeline, notify: setNotice, newCount: server.reading?.newCount ?? 0, peopleState, loadPeople, pins, unpin: (messageId) => pinOrUnpin(messageId, false) /* B-TH-286 */, jumpTo /* B-TH-288 */, prefix /* owr-b-37 */, letWordsGo }
   return { model, actions, kept, guard: { ask: leave.ask }, base }
 }
 

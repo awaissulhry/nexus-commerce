@@ -18,6 +18,8 @@ describe('a message a page begins for the person', () => {
     expect(withBegun('Made-up: half a word', { text: 'We paid: 118.' })).toBe('Made-up: half a word')
     expect(withBegun(' ', { text: 'Made-up: in April', typed: true })).toBe('Made-up: in April')
     expect(withBegun('Made-up: half a word\n', { text: 'Made-up: in April', typed: true })).toBe('Made-up: half a word\nMade-up: in April')
+    // Pressed again before the old box was forgotten: once, not twice.
+    expect(withBegun('Made-up: half a word\nMade-up: in April', { text: 'Made-up: in April ', typed: true })).toBe('Made-up: half a word\nMade-up: in April')
   })
   it('the portal’s door names the chat; its box takes the words only when it is empty, and nothing sends them', () => {
     const shell = readFileSync(new URL('../../../portal/shell/PortalShell.tsx', import.meta.url), 'utf8')

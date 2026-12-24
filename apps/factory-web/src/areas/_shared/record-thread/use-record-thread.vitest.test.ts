@@ -1,3 +1,4 @@
+import { orderMadeHere } from './chat-sends'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -465,6 +466,17 @@ describe('TH-9 — pins, the draft on the server, Done, search, the follow-up', 
     // owr-b-25 (pin moved): the read-only host of the thread print went with ThreadPrint — every thread keeps its draft and guards.
     expect(container).toContain("useLeaveGuard(keptOnServer ? { text: '', files: notKept } : { text: work.draft.body, files: unsentFiles })")
     expect(container).not.toContain('host.readOnly')
+  })
+
+  it('words that go on in another chat are forgotten here at once, on the device and on the server; an order made of a sent order turns its open chat', () => {
+    const container = readFileSync(new URL('./use-record-thread.ts', import.meta.url), 'utf8')
+    expect(container).toMatch(/const letWordsGo = \(\) => \{[\s\S]*?workRef\.current = left[\s\S]*?forgetDraft\(\)\s+if \(can\.post\) void discardServerDraft\(api, key\)/)
+    expect(readFileSync(new URL('./OfficeRecordThread.tsx', import.meta.url), 'utf8')).toMatch(/typed: true \}\)\s+if \(draft\.body !== ''\) base\.letWordsGo\(\)\s+onTalk\(order\)/)
+    expect(container).toContain('if (orderMadeHere(change, key)) void loadThread()')
+    const made = (requestId: string) => ({ type: 'portal_order_request.accepted', fields: { requestId } })
+    expect(orderMadeHere(made('rq-1'), { type: 'PortalOrderRequest', id: 'rq-1' })).toBe(true)
+    expect(orderMadeHere(made('rq-2'), { type: 'PortalOrderRequest', id: 'rq-1' })).toBe(false)
+    expect(orderMadeHere(made('rq-1'), { type: 'SalesOrder', id: 'rq-1' })).toBe(false)
   })
 
   it('B-TH-288: Done on its own address (the customer can still write); search asks the server for this record’s messages only', async () => {

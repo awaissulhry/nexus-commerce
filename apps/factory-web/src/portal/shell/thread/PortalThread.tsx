@@ -315,7 +315,7 @@ function Conversation({ type, id, focus = false, title, onRecord, onMissing, onM
     if (wentAlready(was, mine)) setDraft((now) => (now === was.draft ? '' : now))
   }, [read])
   // What stands in the box unsent is kept: another chat, another page, the browser closed. A preview of the portal by the office keeps nothing.
-  useKeptBox(frame.me.preview ? null : frame.me.user.id, { type, id }, { draft, files, replyTo }, blobs, (parts) => {
+  const letWordsGo = useKeptBox(frame.me.preview ? null : frame.me.user.id, { type, id }, { draft, files, replyTo }, blobs, (parts) => {
     cameBack.current = parts
     setDraft(parts.draft)
     setFiles(parts.files)
@@ -572,6 +572,7 @@ function Conversation({ type, id, focus = false, title, onRecord, onMissing, onM
     ? (talk: TalkTarget) => {
         if (read?.now && draft.trim() !== '') {
           beginText({ type: talk.type, id: talk.id, text: draft, typed: true })
+          letWordsGo()
           setDraft('')
         }
         nav.openChat(talk)

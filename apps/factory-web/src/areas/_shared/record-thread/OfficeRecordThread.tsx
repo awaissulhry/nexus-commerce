@@ -65,7 +65,7 @@ export function OfficeRecordThread(host: DockedHost & { docked?: boolean; /* B-T
   const goesOn = onTalk
     ? (order: TalkTarget) => {
         beginText({ type: order.type, id: order.id, text: draft.body, typed: true })
-        if (draft.body !== '') actions.onDraft({ ...draft, body: '' }, [])
+        if (draft.body !== '') base.letWordsGo()
         onTalk(order)
       }
     : null

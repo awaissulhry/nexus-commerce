@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react'
 /**
  * A page begins a message for the person ("We paid: 118."): it opens the chat and leaves the words here; that chat's box takes them once it is read — only
  * into an empty box, and never sent by itself: the person reads them and presses Send. One at a time, for one chat; another chat never takes them.
- * `typed`: words the person typed themselves in another chat. They are never dropped: they stand after what is in the box (`withBegun`).
+ * `typed`: words the person typed themselves in another chat. They are never dropped: they stand after what is in the box, once (`withBegun`).
  */
 export interface BegunText {
   readonly type: string
@@ -15,7 +15,7 @@ export interface BegunText {
 }
 
 /** The box's words with the begun ones. */
-export const withBegun = (now: string, begun: Pick<BegunText, 'text' | 'typed'>): string => (now.trim() === '' ? begun.text : begun.typed ? `${now.trimEnd()}\n${begun.text}` : now)
+export const withBegun = (now: string, begun: Pick<BegunText, 'text' | 'typed'>): string => (now.trim() === '' ? begun.text : begun.typed && !now.includes(begun.text.trim()) ? `${now.trimEnd()}\n${begun.text}` : now)
 
 let pending: BegunText | null = null
 const listeners = new Set<() => void>()
