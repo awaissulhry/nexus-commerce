@@ -1,7 +1,7 @@
 import { words, type Words } from '../queue/shared/depth'
 import { REASON_LIMITS } from '../queue/move/model'
 import type { Shipment, UndoRead } from '../api'
-import type { CarrierReturn } from './doors-api'
+import type { CarrierReturn, ReceiveBackBody } from './doors-api'
 // owb-ss3 step 3.3: the warehouse leg (to our warehouse first) and the payment warning at the hand-over.
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { TRANSFER_REASON } from '../api'
@@ -49,20 +49,47 @@ export const ddtRequiredBody = (shipment: Pick<Shipment, 'version' | 'ddtRequire
 
 export interface ReceiveForm {
   readonly locationId: string | null
+  /** Did the parcel come back closed and whole? Null: not said yet. */
+  readonly whole: boolean | null
+  readonly holdLocationId: string | null
   readonly note: string
 }
 
+type ReceiveRead = Pick<CarrierReturn, 'state' | 'garments' | 'places' | 'protective' | 'holdPlaces'>
+
+/** The garments that go to the hold place with this answer: the protective ones of a parcel that came back opened or damaged. */
+export const toHold = (read: Pick<CarrierReturn, 'protective'>, form: Pick<ReceiveForm, 'whole'>): number => (form.whole === false ? read.protective : 0)
+
+/** Whether some of its garments go among the finished goods. */
+export const someFinished = (read: Pick<CarrierReturn, 'garments' | 'protective'>, form: Pick<ReceiveForm, 'whole'>): boolean => read.garments > toHold(read, form)
+
 /** Why "Receive the garments back" is held (null: it may go). */
-export function receiveHeld(read: Pick<CarrierReturn, 'state' | 'garments' | 'places'>, form: ReceiveForm, busy: boolean): Words | null {
+export function receiveHeld(read: ReceiveRead, form: ReceiveForm, busy: boolean): Words | null {
   if (read.state === 'RECEIVED') return words('door.receive.held.received')
   if (read.state !== 'AWAITED') return words('door.receive.held.notReturned')
   if (read.garments === 0) return words('door.receive.held.nothing')
-  if (read.places.length === 0) return words('door.receive.held.noPlace')
   if (busy) return words('door.held.busy')
-  if (!form.locationId) return words('door.receive.held.pickPlace')
+  if (read.protective > 0 && form.whole === null) return words('door.receive.held.whole')
+  if (toHold(read, form) > 0) {
+    if (read.holdPlaces.length === 0) return words('door.receive.held.noHoldPlace')
+    if (!form.holdLocationId) return words('door.receive.held.pickHold')
+  }
+  if (someFinished(read, form)) {
+    if (read.places.length === 0) return words('door.receive.held.noPlace')
+    if (!form.locationId) return words('door.receive.held.pickPlace')
+  }
   if (form.note.trim().length > REASON_LIMITS.max) return words('move.held.wordsLong', { max: REASON_LIMITS.max })
   return null
 }
+
+/** The write's body: only the places that something goes to. */
+export const receiveBody = (read: Pick<CarrierReturn, 'version' | 'garments' | 'protective'>, form: ReceiveForm): ReceiveBackBody => ({
+  version: read.version,
+  ...(form.locationId && someFinished(read, form) ? { locationId: form.locationId } : {}),
+  ...(read.protective > 0 && form.whole !== null ? { whole: form.whole } : {}),
+  ...(form.holdLocationId && toHold(read, form) > 0 ? { holdLocationId: form.holdLocationId } : {}),
+  note: form.note.trim() || null,
+})
 
 /** The place chosen for the person: the site's one finished-goods place, else the read's default, else none. */
 export const defaultPlaceOf = (read: Pick<CarrierReturn, 'places' | 'defaultLocationId'>): string | null => (read.places.length === 1 ? read.places[0]!.id : read.defaultLocationId)

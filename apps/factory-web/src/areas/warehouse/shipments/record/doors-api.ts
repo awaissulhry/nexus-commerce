@@ -33,10 +33,23 @@ export const carrierReturnSchema = z.object({
   receivedAt: z.string().nullable(),
   places: z.array(z.object({ id: z.string(), code: z.string(), name: z.string() })),
   defaultLocationId: z.string().nullable(),
+  onHold: z.object({ garments: z.number(), locationId: z.string() }).nullable().default(null),
+  /** The protective garments in it: with one, the window asks if the parcel came back closed and whole. */
+  protective: z.number().default(0),
+  holdPlaces: z.array(z.object({ id: z.string(), code: z.string(), name: z.string() })).default([]),
+  defaultHoldLocationId: z.string().nullable().default(null),
 })
 export type CarrierReturn = z.infer<typeof carrierReturnSchema>
 
 export const readCarrierReturn = (api: ApiClient, shipmentId: string): Promise<CarrierReturn> => api.get(`${base(shipmentId)}/carrier-return`, { schema: z.object({ carrierReturn: carrierReturnSchema }) }).then((answer) => answer.carrierReturn)
 
-export const receiveCarrierReturn = (api: ApiClient, shipmentId: string, body: { readonly version: number; readonly locationId?: string; readonly note?: string | null }, idempotencyKey: string): Promise<CarrierReturn> =>
+export interface ReceiveBackBody {
+  readonly version: number
+  readonly locationId?: string
+  readonly whole?: boolean
+  readonly holdLocationId?: string
+  readonly note: string | null
+}
+
+export const receiveCarrierReturn = (api: ApiClient, shipmentId: string, body: ReceiveBackBody, idempotencyKey: string): Promise<CarrierReturn> =>
   api.post(`${base(shipmentId)}/carrier-return`, { body, schema: z.object({ carrierReturn: carrierReturnSchema }), idempotencyKey }).then((answer) => answer.carrierReturn)

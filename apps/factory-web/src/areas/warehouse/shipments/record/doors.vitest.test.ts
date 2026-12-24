@@ -5,7 +5,7 @@ import { HAND_OVER_LIMITS as DOMAIN_HAND_OVER } from '@nexus/factory-domain/ship
 import type { Transport } from '../booking/api'
 import { etaBody, etaDialogOf, etaHeld, etaProblem, overridesLabels, statusBody, statusProblem } from '../booking/model'
 import { etaMinDayOf, etaReasonNeeded } from '../booking/model' // F-OS-306
-import { DDT_REQUIRED_REFUSAL_CODES, ddtRequiredBody, ddtRequiredHeld, defaultPlaceOf, receiveHeld } from './doors'
+import { DDT_REQUIRED_REFUSAL_CODES, ddtRequiredBody, ddtRequiredHeld, defaultPlaceOf, receiveBody, receiveHeld } from './doors'
 import { HAND_OVER_LIMITS, handOverBody, handOverTimeProblem } from './hand-over'
 import { handOverGoKey, legDdtReasonOf, withLegReason } from './doors' // owb-ss3
 import { ddtFormFor } from '../model' // owb-ss3
@@ -52,14 +52,32 @@ describe('This shipment travels without a DDT… / Put back the DDT (B-OS-017, L
 })
 
 describe('Receive the garments back… (H3-B11)', () => {
-  const read = { state: 'AWAITED', garments: 70, places: [{ id: 'p1', code: 'FG', name: 'Finished goods' }], defaultLocationId: null }
+  const read = { state: 'AWAITED', garments: 70, places: [{ id: 'p1', code: 'FG', name: 'Finished goods' }], defaultLocationId: null, protective: 0, holdPlaces: [] }
+  const form = (over: Partial<Parameters<typeof receiveHeld>[1]> = {}) => ({ locationId: 'p1', whole: null, holdLocationId: null, note: '', ...over })
   it('a shipment the carrier brought back, not received yet, into a finished-goods place (the site\'s one chosen for the person)', () => {
     expect(defaultPlaceOf(read)).toBe('p1')
-    expect(receiveHeld(read, { locationId: 'p1', note: '' }, false)).toBeNull()
-    expect(receiveHeld(read, { locationId: null, note: '' }, false)).toEqual({ key: 'door.receive.held.pickPlace' })
-    expect(receiveHeld({ ...read, state: 'RECEIVED' }, { locationId: 'p1', note: '' }, false)).toEqual({ key: 'door.receive.held.received' })
-    expect(receiveHeld({ ...read, state: 'NOT_RETURNED' }, { locationId: 'p1', note: '' }, false)).toEqual({ key: 'door.receive.held.notReturned' })
-    expect(receiveHeld({ ...read, places: [] }, { locationId: null, note: '' }, false)).toEqual({ key: 'door.receive.held.noPlace' })
+    expect(receiveHeld(read, form(), false)).toBeNull()
+    expect(receiveHeld(read, form({ locationId: null }), false)).toEqual({ key: 'door.receive.held.pickPlace' })
+    expect(receiveHeld({ ...read, state: 'RECEIVED' }, form(), false)).toEqual({ key: 'door.receive.held.received' })
+    expect(receiveHeld({ ...read, state: 'NOT_RETURNED' }, form(), false)).toEqual({ key: 'door.receive.held.notReturned' })
+    expect(receiveHeld({ ...read, places: [] }, form({ locationId: null }), false)).toEqual({ key: 'door.receive.held.noPlace' })
+  })
+
+  it('with a protective garment in it: first the answer, closed and whole or not; opened, those garments go to quarantine', () => {
+    const parcel = { ...read, version: 4, garments: 3, protective: 2, holdPlaces: [{ id: 'q1', code: 'QUA', name: 'Quarantine' }] }
+    expect(receiveHeld(parcel, form(), false)).toEqual({ key: 'door.receive.held.whole' })
+    expect(receiveHeld(parcel, form({ whole: true }), false)).toBeNull()
+    expect(receiveHeld({ ...parcel, holdPlaces: [] }, form({ whole: false }), false)).toEqual({ key: 'door.receive.held.noHoldPlace' })
+    expect(receiveHeld(parcel, form({ whole: false }), false)).toEqual({ key: 'door.receive.held.pickHold' })
+    expect(receiveHeld(parcel, form({ whole: false, holdLocationId: 'q1' }), false)).toBeNull()
+    // All of them protective: no finished-goods place is asked.
+    expect(receiveHeld({ ...parcel, protective: 3, places: [] }, form({ whole: false, holdLocationId: 'q1', locationId: null }), false)).toBeNull()
+    expect([receiveBody(parcel, form({ whole: true, holdLocationId: 'q1' })), receiveBody(parcel, form({ whole: false, holdLocationId: 'q1', note: ' Open box. ' })), receiveBody({ ...parcel, protective: 3 }, form({ whole: false, holdLocationId: 'q1' })), receiveBody({ ...parcel, protective: 0 }, form())]).toEqual([
+      { version: 4, locationId: 'p1', whole: true, note: null },
+      { version: 4, locationId: 'p1', whole: false, holdLocationId: 'q1', note: 'Open box.' },
+      { version: 4, whole: false, holdLocationId: 'q1', note: null },
+      { version: 4, locationId: 'p1', note: null },
+    ])
   })
 })
 

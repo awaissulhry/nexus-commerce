@@ -472,8 +472,14 @@ const carrierReturnView = output({
   cells: z.array(output({ cellId: id(), label: z.string(), garments: z.number().int() })),
   receivedAt: instant().nullable(),
   receivedById: id().nullable(),
-  /** The finished-goods place they went back into. */
+  /** The finished-goods place they went back into (null: none did). */
   locationId: id().nullable(),
+  /** The protective garments of an opened parcel, and the hold place where they wait for Quality. */
+  onHold: output({ garments: z.number().int(), locationId: id() }).nullable(),
+  /** The protective garments in it: with one, the write asks if the parcel came back closed and whole. */
+  protective: z.number().int(),
+  holdPlaces: z.array(output({ id: id(), code: z.string(), name: z.string() })),
+  defaultHoldLocationId: id().nullable(),
   moveIds: z.array(id()),
   /** The site's finished-goods places, and its one finished-goods location (the default). */
   places: z.array(output({ id: id(), code: z.string(), name: z.string() })),
@@ -488,6 +494,10 @@ export const receiveCarrierReturnContract = defineContract({
     version,
     /** A finished-goods place of the shipment's site; default its one finished-goods location. */
     locationId: id().optional(),
+    /** Closed and whole? Required when a protective garment is in it; false: those go to `holdLocationId` and wait for Quality. */
+    whole: z.boolean().optional(),
+    /** A hold place of the site; default its usual one. */
+    holdLocationId: id().optional(),
     note: z.string().trim().max(500).nullish(),
     /** B-W2a-F8: why the moves go into a SOFT-locked month. */
     periodLockOverride: periodLockOverride.optional(),

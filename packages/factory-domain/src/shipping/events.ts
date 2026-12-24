@@ -186,8 +186,8 @@ export const events = [
   defineEvent({
     type: 'shipment.carrier_return_received',
     context: 'shipping',
-    description: 'The garments of a shipment the carrier brought back were put back into finished goods.',
-    payload: z.strictObject({ shipmentId: z.uuid(), number: z.string(), garments: z.number().int().min(1), locationId: z.uuid(), partyId: livePartyId() /* B-SA-004 */ }),
+    description: 'The garments of a shipment the carrier brought back were received back: into finished goods, or on a hold place when the parcel came back opened.',
+    payload: z.strictObject({ shipmentId: z.uuid(), number: z.string(), garments: z.number().int().min(1), locationId: z.uuid(), /** Of the garments, how many wait on a hold place for Quality's word. */ onHold: z.number().int().min(1).optional(), partyId: livePartyId() /* B-SA-004 */ }),
     live: { permission: 'shipping.view', fields: ['shipmentId', 'number', 'garments'] },
   }),
   // B-OP-040 (order page N6, lines-derived): the orders a shipment carries changed (a line of another order added, or an

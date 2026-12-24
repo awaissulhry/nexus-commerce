@@ -106,7 +106,7 @@ export async function readBackorders(db: Reader, orderIds: readonly string[], sh
   for (const cell of cells) {
     const count = counts.get(cell.id)
     // B-W2b-275: the cells of these orders' lines (a SAMPLE cell may name none).
-    if (count && cell.salesOrderLineId !== null) add(released, key(cell.salesOrderLineId, cell.size), count.released - count.reversed)
+    if (count && cell.salesOrderLineId !== null) add(released, key(cell.salesOrderLineId, cell.size), count.released - count.reversed - (count.onHold ?? 0)) // what waits for Quality is not ready
   }
   const byOrder = new Map<string, ReturnType<typeof lineView>[]>()
   for (const line of lines) {
