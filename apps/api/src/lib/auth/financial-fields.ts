@@ -104,7 +104,8 @@ export const RESTRICTED_FIELD_NAMES = new Set(Object.keys(RESTRICTED_FIELDS))
  * Route prefixes whose responses are financial top-to-bottom and carry
  * generic-named money fields (SettlementReport.totalAmount)
  * that a name-based strip can't safely target. This list is a RECORD of them: nothing reads it (found 24 December 2026).
- * A route is closed only when it uses `moneyOnly` (sees-money.ts), as the Insights routes do.
+ * A route is closed only when it uses `moneyOnly` (sees-money.ts), as the Insights and the Amazon economics routes do. The
+ * cost grid (`/api/products/costs`) keeps `costPrice` back by name; the settlement and reimbursement addresses only start a job.
  */
 export const FINANCIAL_ONLY_ROUTE_PREFIXES: string[] = [
   '/api/insights/profit',

@@ -19,11 +19,15 @@ import {
 import { runTrueProfitRollupOnce } from '../services/advertising/true-profit-rollup.service.js'
 import { getSettlementFeeSummary } from '../services/amazon-settlements.service.js'
 import { logger } from '../utils/logger.js'
+import { moneyOnly } from '../lib/auth/sees-money.js'
 
 const clampDays = (raw?: string) =>
   raw ? Math.min(Math.max(parseInt(raw, 10) || 90, 1), 365) : 90
 
 const amazonEconomicsRoutes: FastifyPluginAsync = async (fastify) => {
+  // Money from top to bottom, under names the field filter does not know (`rate`, `total`): the door asks for the right.
+  fastify.addHook('preHandler', moneyOnly)
+
   fastify.get<{ Querystring: { days?: string } }>(
     '/amazon/economics/fee-rates',
     async (request) => getRealAmazonFeeRates(clampDays(request.query?.days)),
