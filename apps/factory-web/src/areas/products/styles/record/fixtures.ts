@@ -23,6 +23,8 @@ const duplicate = { source: { id: STYLE_ID, code: 'DEMO-JKT-01', name: 'Giacca T
 
 const plainStyle = owner.style?.status === 'ready' ? { ...owner.style, value: { ...owner.style.value, ppeCategory: 'NOT_PPE' as const, ppeStandard: null, ppeClass: null } } : owner.style
 
+const plainGoods = plainStyle?.status === 'ready' ? { ...plainStyle, value: { ...plainStyle.value, productType: 'OTHER' as const, protectionSaid: true } } : plainStyle
+
 export const designScreen = defineDesignScreen<StyleRecordViewModel>({
   screen: 'SCR-041',
   title: 'Style studio: Overview & variants',
@@ -32,6 +34,7 @@ export const designScreen = defineDesignScreen<StyleRecordViewModel>({
     { id: 'overview-product', label: 'Product office', model: recordModel('product') },
     { id: 'overview-production', label: 'Production manager (no cost)', model: recordModel('production'), note: 'Same studio; the Cost tab shows structure only (part 2).' },
     { id: 'overview-sales', label: 'Sales (reads)', model: recordModel('sales'), note: 'Identity drawn as text ("You can view, not change"); no BOM, routing or compliance tabs: the role does not read them.' },
+    { id: 'overview-other-type', label: 'Other goods with a "no" become a jacket: the question is open again', model: recordModel('owner', { style: plainGoods, identityDraft: { productType: 'JACKET' } }) },
     { id: 'overview-editing', label: 'Identity being changed', model: recordModel('owner', { identityDraft: { name: 'Giacca Touring Demo Evo', season: 'SS28' } }), note: 'The save bar counts the changes; ⌘S saves; leaving asks first.' },
     { id: 'overview-becomes-protective', label: 'A product that protected nobody becomes protective: what that means is said', model: { ...recordModel('owner', { identityDraft: { ppeCategory: 'CATEGORY_II', ppeStandard: null, ppeClass: null } }), style: plainStyle } },
     { id: 'overview-not-said', label: 'Nobody said yet if it protects the rider', model: recordModel('owner', { style: { status: 'ready', value: demoStyle({ protectionSaid: false, ppe: { ppeCategory: 'CATEGORY_II', ppeStandard: null, ppeClass: null } }) } }) },

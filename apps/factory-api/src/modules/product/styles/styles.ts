@@ -5,6 +5,7 @@ import { anyOf, scopeWhere, type WhereClause } from '@nexus/factory-domain/core/
 import { colourwayListProblems, normaliseColourway } from '@nexus/factory-domain/product/styles/colourways'
 import type { CreateStyleBody, GarmentTrackingBody, ListStylesQuery, StyleRow, StyleView, UpdateStyleBody } from '@nexus/factory-domain/product/styles/contracts'
 import { followPlan, generatePlan } from '@nexus/factory-domain/product/styles/matrix'
+import { asksAgain } from '@nexus/factory-domain/product/styles/protection'
 import { PRODUCT_STYLES_MANAGE, PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import {
   changeStyle,
@@ -46,7 +47,7 @@ import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { STYLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
 import { asksOf, choiceOf, filterWhere } from '../../../platform/list-filters/where'
 import { coloursFor } from './colours-of-others'
-import { declarationStop, protectionStop } from './protection'
+import { declarationStop, madeOrSold, protectionStop } from './protection'
 import { applyMatrixPlan, emitSkus } from './skus'
 import {
   assertMayWrite,
@@ -380,7 +381,8 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
       const scaleId = patch.sizeScaleId ?? current.sizeScaleId
       const scale = await scaleProblems(tx, scaleId, row.companyId, scaleId !== current.sizeScaleId)
       if (scale.length > 0) throw invalid(scale)
-      const change = changeStyle(current, patch as StylePatch, await readScaleSizes(tx, scaleId))
+      const turns = asksAgain(current, patch.productType ?? current.productType)
+      const change = changeStyle(current, patch as StylePatch, await readScaleSizes(tx, scaleId), { out: turns && (await madeOrSold(tx, [styleId])).has(styleId) })
       if (!change.ok) throw invalid(prefixed(change.issues))
       const { style: next, changed } = change
       // owr-s4-f10 (finish walk W4; prototype prod.js:71-73 — every size chip needs a draft): a released revision freezes how the product
@@ -396,7 +398,9 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
       const checks: CheckResult[] = [...(!frozenSizes ? [] : onlyMoreSizes(current, next, changed) ? [sizeAdded(current, next)] : [{ code: 'SIZES_FROZEN', words: SIZES_FROZEN, overridable: true }]), ...(rule ? [rule] : [])]
       // A product whose pieces are out there does not stop being protective by an edit: the right for declarations, and a reason that is kept.
       // Asked only when this edit says something about it: a new name on a product nobody spoke about yet takes nothing away.
-      const protection = changed.includes('protectionSaid') || changed.includes('ppeCategory') ? await protectionStop(tx, context, { id: styleId, companyId: row.companyId, name: current.name, productType: current.productType === 'OTHER' ? next.productType : current.productType, ppeCategory: current.ppeCategory, protectionSaid: current.protectionSaid }, next.ppeCategory) : null
+      // Other goods that become riding clothing, with an answer in the same edit: a first answer, about the type it becomes.
+      const anew = turns && next.protectionSaid
+      const protection = anew || changed.includes('protectionSaid') || changed.includes('ppeCategory') ? await protectionStop(tx, context, { id: styleId, companyId: row.companyId, name: current.name, productType: current.productType === 'OTHER' ? next.productType : current.productType, ppeCategory: current.ppeCategory, protectionSaid: current.protectionSaid && !anew }, next.ppeCategory) : null
       if (protection) checks.push(protection)
       await passChecks(tools, checks, body.override)
       const guarded = await styleRowRefusal(tx, styleId, next, changed)

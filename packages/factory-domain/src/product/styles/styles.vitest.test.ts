@@ -97,6 +97,29 @@ describe('a new style (PRD-001, PRD-048)', () => {
     expect(protects({ ppeCategory: 'NOT_PPE', protectionSaid: false })).toBe(true)
   })
 
+  it('other goods that become riding clothing: their "no" is no answer for a jacket, unless the same edit says it again', () => {
+    const made = (input: StyleInput) => {
+      const result = newStyle(input, SCALE)
+      if (!result.ok) throw new Error(JSON.stringify(result.issues))
+      return result.style
+    }
+    const { ppeCategory: _category, ppeStandard: _standard, ppeClass: _class, ...silent } = JACKET
+    const goods = made({ ...silent, productType: 'OTHER', ppeCategory: 'NOT_PPE' })
+    for (const productType of ['JACKET', 'TROUSERS', 'SUIT', 'GLOVES', 'VEST'] as const) {
+      expect(changeStyle(goods, { productType }, SCALE)).toMatchObject({ ok: true, changed: ['productType', 'ppeCategory', 'protectionSaid'], style: { ppeCategory: 'CATEGORY_II', protectionSaid: false } })
+      // Pieces are out there: their work goes on as it began, and new work asks.
+      const out = changeStyle(goods, { productType }, SCALE, { out: true })
+      expect(out).toMatchObject({ ok: true, changed: ['productType', 'protectionSaid'], style: { ppeCategory: 'NOT_PPE', protectionSaid: false } })
+      expect(out.ok && protects(out.style)).toBe(true)
+    }
+    // Said again in the same edit: an answer (who may give it is asked by the edit).
+    expect(changeStyle(goods, { productType: 'JACKET', ppeCategory: 'NOT_PPE' }, SCALE)).toMatchObject({ ok: true, changed: ['productType'], style: { ppeCategory: 'NOT_PPE', protectionSaid: true } })
+    // Category I still counts as protective; other goods stay other goods; a jacket that was declared stays declared as a vest.
+    expect(changeStyle(made({ ...silent, productType: 'OTHER', ppeCategory: 'CATEGORY_I' }), { productType: 'JACKET' }, SCALE)).toMatchObject({ ok: true, changed: ['productType'], style: { protectionSaid: true } })
+    expect(changeStyle(goods, { name: 'Another name' }, SCALE)).toMatchObject({ ok: true, changed: ['name'], style: { protectionSaid: true } })
+    expect(changeStyle(made({ ...silent, ppeCategory: 'NOT_PPE' }), { productType: 'VEST' }, SCALE)).toMatchObject({ ok: true, changed: ['productType'], style: { ppeCategory: 'NOT_PPE', protectionSaid: true } })
+  })
+
   it('W2b (B-W2b-25): keeps who it is cut for apart from the CN code, changes and clears it, and refuses a word that is no gender', () => {
     expect(made({ ...JACKET, hsCode: '6201 40 00', gender: 'WOMEN' })).toMatchObject({ hsCode: '62014000', gender: 'WOMEN' })
     expect(issuesOf({ ...JACKET, gender: 'KIDS' as never })).toEqual([{ path: 'gender', message: 'Expected one of MEN, WOMEN, UNISEX.' }])

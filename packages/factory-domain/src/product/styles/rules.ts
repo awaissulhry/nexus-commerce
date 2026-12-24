@@ -5,6 +5,7 @@ import type { LocalisedNames } from '../materials/rules'
 import { inScaleOrder, normaliseSizeCode, NOT_A_SIZE_WORDS, SIZE_CODE, SIZE_CODE_RULE, type PlacedSize } from '../sizes/rules'
 import { customsProblems, normaliseCustoms } from './customs'
 import { TO_MEASURE_SIZE } from './to-measure'
+import { asksAgain } from './protection'
 
 /**
  * The style rules (plan A1 §2.4 B; features PRD-001, PRD-002, PRD-022, PRD-025, PRD-048, PRD-270), pure. A style
@@ -336,17 +337,21 @@ export type StyleChange =
  * A change to a style: the patch over the current fields, then every rule against the scale's sizes (the new scale's
  * when the patch moves it). A new standard without a class takes its part's class again. What the database knows
  * (SKUs, the brand, the template) is the API's to check: `styleChangeRefusals`.
+ * Other goods that become riding clothing without a word about protection are "not said yet" again (./protection `asksAgain`): kept as category II,
+ * or as "not protective" when pieces are `out` there, so that running work goes on as it began.
  */
-export function changeStyle(current: StyleFields, patch: StylePatch, scale: ScaleSizes): StyleChange {
+export function changeStyle(current: StyleFields, patch: StylePatch, scale: ScaleSizes, options: { readonly out?: boolean } = {}): StyleChange {
   const given = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)) as StylePatch
   const merged = { ...current, ...given } as StyleFields
   const standardMoved = given.ppeStandard !== undefined && given.ppeStandard !== current.ppeStandard
   // Whoever names its category (the one it is kept as, too) or a standard says it; nothing else does, and nobody unsays it.
   const says = Boolean(given.ppeCategory) || (given.ppeStandard ?? null) !== null
+  const again = !says && asksAgain(current, merged.productType)
   const outcome = checked(
     {
       ...merged,
-      protectionSaid: current.protectionSaid || says,
+      ...(again && !options.out ? { ppeCategory: 'CATEGORY_II' as const } : {}),
+      protectionSaid: (current.protectionSaid && !again) || says,
       // Clearing the standard or the category clears the class it set, unless the patch types one.
       ppeClass: given.ppeClass !== undefined ? merged.ppeClass : standardMoved || merged.ppeCategory === 'NOT_PPE' ? null : merged.ppeClass,
       ppeStandard: merged.ppeCategory === 'NOT_PPE' && given.ppeStandard === undefined ? null : merged.ppeStandard,
