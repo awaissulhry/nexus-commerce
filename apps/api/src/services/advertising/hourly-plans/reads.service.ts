@@ -1,7 +1,8 @@
 /**
  * The reads of the Hourly bids page and its plan page (routes/advertising-hourly-plans.routes.ts). Nothing here writes.
  *
- *   board    one read for the whole list: every Sponsored Products campaign with its 30 days, its normal bid in the middle,
+ *   board    one read for the list and for the page of one plan: every plan as it is stored, with its level values and when
+ *            Nexus looked at it last; every Sponsored Products campaign with its 30 days, its normal bid in the middle,
  *            whether Nexus may change it, what its plan wrote today and what Amazon refused; each plan's special days; the
  *            changes of today by hour; whether plans set anything at all now. Never one request per row.
  *   touch    what a plan would touch, for campaigns that may not be saved in it yet: how many bids, where Nexus may not
@@ -23,7 +24,7 @@ import { excludeAmsDailySql } from '../../ads-core/ams-daily.js'
 import { marketCurrencyRows, marketCurrency } from '../../pim/market-currency.js'
 import { adProductOf } from '@nexus/shared/ads-ad-product'
 import { isSpOrUnknown } from '../ads-create.service.js'
-import { memberValues, type PlanValues } from './values.js'
+import { keptValues, memberValues, type PlanValues } from './values.js'
 
 /** Money keys of these answers the shared registry does not name. */
 export const HOURLY_PLANS_MONEY_KEYS = ['middleBidCents', 'exampleBidCents', 'highestBidCents', 'nightSpendCents'] as const
@@ -72,6 +73,8 @@ const currencyOf = async () => {
 
 export interface BoardCampaign {
   id: string; name: string; marketplace: string | null; currency: string | null; portfolioId: string | null; status: string
+  /** 'AUTO' | 'MANUAL'; null when Amazon did not say it yet. */
+  targeting: string | null
   spendCents: number; salesCents: number; orders: number; clicks: number
   /** The normal keyword bid in the middle; null when no keyword or target bids. */
   middleBidCents: number | null
@@ -80,10 +83,21 @@ export interface BoardCampaign {
   today: { changes: number; lastAt: string | null; refusedAt: string | null; refusedWhy: string | null }
 }
 
+export interface BoardPlan {
+  id: string; name: string; enabled: boolean; timezone: string; marketplace: string | null; windows: unknown; defaultTargetKey: string | null; portfolioId: string | null
+  campaignIds: string[]
+  /** Its level values as the engine reads them (./values.ts). */
+  values: PlanValues
+  changedAt: string
+  lastLook: string | null
+  /** Its campaigns that a plan for a whole product runs instead. */
+  elsewhere: string[]
+}
+
 export async function hourlyBoard() {
-  const [campaigns, money, bids, schedules, events, engine, mayWrite, currency, clock] = await Promise.all([
+  const [campaigns, money, bids, schedules, events, engine, mayWrite, currency, clock, groups, ruled] = await Promise.all([
     // Only the campaigns a plan can take in (Sponsored Products, or one whose kind nobody said).
-    prisma.campaign.findMany({ where: { status: { not: 'ARCHIVED' } }, orderBy: { name: 'asc' }, select: { id: true, name: true, marketplace: true, portfolioId: true, status: true, liveBidWritesEnabled: true, deliveryReasons: true, adProduct: true, type: true } })
+    prisma.campaign.findMany({ where: { status: { not: 'ARCHIVED' } }, orderBy: { name: 'asc' }, select: { id: true, name: true, marketplace: true, portfolioId: true, status: true, liveBidWritesEnabled: true, deliveryReasons: true, adProduct: true, type: true, targetingType: true } })
       .then((all) => all.filter(isSpOrUnknown)),
     prisma.$queryRaw<Array<{ id: string; cost: bigint; sales: bigint; orders: bigint; clicks: bigint }>>`
       SELECT c.id, SUM(p."costMicros")::bigint AS cost, COALESCE(SUM(p."sales7dCents"), 0)::bigint AS sales, COALESCE(SUM(p."orders7d"), 0)::bigint AS orders, SUM(p.clicks)::bigint AS clicks
@@ -93,17 +107,31 @@ export async function hourlyBoard() {
       SELECT g."campaignId", PERCENTILE_DISC(0.5) WITHIN GROUP (ORDER BY ${NORMAL_BID})::int AS middle, COUNT(*)::bigint AS bids
         FROM "AdTarget" t JOIN "AdGroup" g ON g.id = t."adGroupId"
        WHERE NOT t."isNegative" AND t.status::text = 'ENABLED' AND t."bidCents" > 0 GROUP BY g."campaignId"`,
-    prisma.adSchedule.findMany({ select: { id: true, campaignId: true, groupId: true } }),
+    prisma.adSchedule.findMany({ select: { id: true, campaignId: true, groupId: true, enabled: true, targetOverrides: true, lastEvaluatedAt: true } }),
     prisma.rankScheduleEvent.findMany({ where: { endsAt: { gt: new Date() } }, orderBy: { startsAt: 'asc' }, select: { id: true, groupId: true, name: true, startsAt: true, endsAt: true, enabled: true, defaultTargetKey: true } }),
     engineNow(), writeRule(), currencyOf(),
     prisma.$queryRaw<Array<{ now: Date }>>`SELECT now() AS now`,
+    prisma.rankScheduleGroup.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, enabled: true, timezone: true, marketplace: true, windows: true, defaultTargetKey: true, portfolioId: true, targetOverrides: true, updatedAt: true } }),
+    byProductPlan(),
   ])
   const today = await changesToday(schedules)
+  const membersOf = new Map<string, typeof schedules>()
+  for (const s of schedules) if (s.groupId) membersOf.set(s.groupId, [...(membersOf.get(s.groupId) ?? []), s])
+  const plans: BoardPlan[] = groups.map(({ targetOverrides, updatedAt, ...g }) => {
+    const members = membersOf.get(g.id) ?? [], looks = members.map((m) => m.lastEvaluatedAt?.getTime() ?? 0)
+    return {
+      ...g, campaignIds: members.map((m) => m.campaignId), values: keptValues(targetOverrides as PlanValues, members), changedAt: updatedAt.toISOString(),
+      lastLook: Math.max(0, ...looks) ? new Date(Math.max(...looks)).toISOString() : null, elsewhere: members.filter((m) => ruled.has(m.campaignId)).map((m) => m.campaignId),
+    }
+  })
+  // A plan can still hold a campaign the list does not have (archived, or not Sponsored Products): it keeps its name.
+  const listed = new Set(campaigns.map((c) => c.id)), away = [...new Set(schedules.filter((s) => s.groupId && !listed.has(s.campaignId)).map((s) => s.campaignId))]
+  const strays = away.length ? await prisma.campaign.findMany({ where: { id: { in: away } }, select: { id: true, name: true, marketplace: true, status: true } }) : []
   const moneyOf = new Map(money.map((m) => [m.id, m])), bidOf = new Map(bids.map((b) => [b.campaignId, b.middle]))
   const rows: BoardCampaign[] = campaigns.map((c) => {
     const m = moneyOf.get(c.id), t = today.byCampaign.get(c.id)
     return {
-      id: c.id, name: c.name, marketplace: c.marketplace, currency: currency(c.marketplace), portfolioId: c.portfolioId, status: c.status,
+      id: c.id, name: c.name, marketplace: c.marketplace, currency: currency(c.marketplace), portfolioId: c.portfolioId, status: c.status, targeting: c.targetingType,
       spendCents: Math.round(n(m?.cost) / 10_000), salesCents: n(m?.sales), orders: n(m?.orders), clicks: n(m?.clicks),
       middleBidCents: bidOf.get(c.id) ?? null,
       whyNoWrite: mayWrite(c),
@@ -112,10 +140,18 @@ export async function hourlyBoard() {
     }
   })
   return {
-    now: (clock[0]?.now ?? new Date()).toISOString(), windowDays: 30, engine, test: testMode(), campaigns: rows,
+    now: (clock[0]?.now ?? new Date()).toISOString(), windowDays: 30, engine, test: testMode(), plans, campaigns: rows, strays,
+    /** Level values of campaigns that run without a plan of the list; a plan that takes one in takes them along. */
+    own: Object.fromEntries(schedules.filter((s) => !s.groupId && s.targetOverrides && Object.keys(s.targetOverrides).length).map((s) => [s.campaignId, s.targetOverrides])),
     events: events.map((e) => ({ ...e, startsAt: e.startsAt.toISOString(), endsAt: e.endsAt.toISOString() })),
     today: { changes: today.byHour.reduce((a, b) => a + b, 0), byHour: today.byHour },
   }
+}
+
+/** Campaigns a plan for a whole product ran at its last look: the engine passes over them in the hourly plans. */
+async function byProductPlan(): Promise<Set<string>> {
+  const plans = await prisma.productRankPlan.findMany({ where: { enabled: true }, select: { lastSummary: true } })
+  return new Set(plans.flatMap((p) => ((p.lastSummary as { decisions?: Array<{ campaignId?: string }> } | null)?.decisions ?? []).flatMap((d) => d?.campaignId ?? [])))
 }
 
 /** What the plans changed since midnight (Rome), by hour and by campaign, and what Amazon refused in the last 24 hours. */

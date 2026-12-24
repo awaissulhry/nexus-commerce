@@ -7729,15 +7729,10 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // saving would MOVE a campaign out of another schedule (one campaign → one schedule row).
   fastify.get('/advertising/rank-schedule-groups/memberships', async (_request, reply) => {
     reply.header('Cache-Control', 'private, max-age=5')
-    const rows = await prisma.adSchedule.findMany({ select: { campaignId: true, targetOverrides: true, group: { select: { id: true, name: true } } } })
+    const rows = await prisma.adSchedule.findMany({ where: { groupId: { not: null } }, select: { campaignId: true, group: { select: { id: true, name: true } } } })
     const map: Record<string, { groupId: string; groupName: string }> = {}
-    // `own`: level values of a campaign's own, which it takes along into another plan. Only the campaigns that have some.
-    const own: Record<string, unknown> = {}
-    for (const r of rows) {
-      if (r.group) map[r.campaignId] = { groupId: r.group.id, groupName: r.group.name }
-      if (r.targetOverrides && Object.keys(r.targetOverrides).length) own[r.campaignId] = r.targetOverrides
-    }
-    return { items: map, count: Object.keys(map).length, own }
+    for (const r of rows) { if (r.group) map[r.campaignId] = { groupId: r.group.id, groupName: r.group.name } }
+    return { items: map, count: Object.keys(map).length }
   })
   /**
    * 2c (review G.11) — about how many changes a day each hourly bid plan sends to Amazon, from its painted hour table

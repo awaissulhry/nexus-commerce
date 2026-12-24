@@ -100,9 +100,8 @@ describe('an hourly plan and the values a person gave it', () => {
   it('hours added, a template, an old version and a campaign more leave a campaign’s own value alone', async () => {
     const night = { pause: { floorBidCents: 10, biasPct: 0 } }
     expect((await send('PATCH', `/schedules/${await rowId('hv-a')}`, { targetOverrides: night })).status).toBe(200)
-    // The plan is read with it, and so is what each campaign would take along into another plan.
+    // The plan is read with it.
     expect((await app.inject({ method: 'GET', url: `/api/advertising/rank-schedule-groups/${plan}` })).json().values).toMatchObject({ 'hv-a': night })
-    expect((await app.inject({ method: 'GET', url: '/api/advertising/rank-schedule-groups/memberships' })).json().own).toEqual({ 'hv-a': night, 'hv-b': { 'own-top': { maxCpcCents: 120, biasPct: 80 } } })
 
     expect((await send('POST', `/rank-schedule-groups/${plan}/merge-windows`, { windows: [{ days: [6], startHour: 9, endHour: 11, targetKey: 'own-top' }] })).status).toBe(200)
     expect(await own('hv-a')).toEqual(night)

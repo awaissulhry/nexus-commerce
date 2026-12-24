@@ -55,6 +55,10 @@ describe('the reads of the Hourly bids page', () => {
     expect(second.whyNoWrite).toBeTruthy()
     expect(c).toMatchObject({ spendCents: 1234, salesCents: 5000, orders: 2, middleBidCents: null })
     expect(b.events.map((e) => e.name)).toEqual(['Sale'])
+    // The plans as they are stored, so the page of one plan needs no other read.
+    expect(b.plans).toHaveLength(1)
+    expect(Object.keys(b.plans[0]!).sort()).toEqual(['campaignIds', 'changedAt', 'defaultTargetKey', 'elsewhere', 'enabled', 'id', 'lastLook', 'marketplace', 'name', 'portfolioId', 'timezone', 'values', 'windows'])
+    for (const id of b.plans[0]!.campaignIds) expect([...b.campaigns, ...b.strays].some((x) => x.id === id)).toBe(true)
   })
 
   it('the campaigns without a plan, and what stands beside them', async () => {
