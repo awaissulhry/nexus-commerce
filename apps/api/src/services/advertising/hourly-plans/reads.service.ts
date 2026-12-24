@@ -25,6 +25,7 @@ import { excludeAmsDailySql } from '../../ads-core/ams-daily.js'
 import { marketCurrencyRows, marketCurrency } from '../../pim/market-currency.js'
 import { adProductOf } from '@nexus/shared/ads-ad-product'
 import { isSpOrUnknown } from '../ads-create.service.js'
+import { normalBidSql } from '../normal-bid.js'
 import { keptValues, memberValues, type PlanValues } from './values.js'
 
 /** Money keys of these answers the shared registry does not name. */
@@ -34,8 +35,7 @@ export const CLOCKS: ReadonlySet<string> = new Set(['Europe/Rome', 'Europe/Londo
 const HOME = 'Europe/Rome'
 const ACTOR = 'automation:rank-defend-'
 
-/** The normal bid of the target row `t`: the bid before an hour's change, else the higher of the bid now and the one a stop remembers. */
-const NORMAL_BID = Prisma.sql`COALESCE(t."baseBidFromCents", GREATEST(t."bidCents", COALESCE(t."suppressedFromBidCents", 0)))`
+const NORMAL_BID = Prisma.raw(normalBidSql('t'))
 const n = (v: bigint | number | null | undefined) => Number(v ?? 0)
 
 /** In test mode nothing is sent to Amazon from any campaign: said once (`test`), not as a fault of each campaign. */
