@@ -5,8 +5,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 const f = vi.hoisted(() => ({ db: null as any, amazon: {} as Record<string, { slots: Record<string, string>; answer?: any; throws?: Error; test?: any }>, sent: [] as Array<{ sku: string; patches: any[] }>, during: null as null | ((sku: string) => Promise<void>),
   preview: vi.fn(), select: vi.fn(), submit: vi.fn(), result: vi.fn(), shopify: { media: [] as Array<{ id: string; url: string; alt: string }>, mode: 'live', uploads: 0, writes: [] as string[], variants: {} as Record<string, string[]> } }))
 vi.mock('@nexus/database', async () => {
+  const { concurrentDatabase, concurrentDatabaseUrl } = await import('../../test-support/concurrent-database.js')
   const { formulaDatabase } = await import('../../test-support/formula-database.js')
-  f.db = await formulaDatabase()
+  // scripts/run-real-postgres-tests.mjs runs this file on PostgreSQL, where the "same moment" tests really race.
+  f.db = concurrentDatabaseUrl() ? await concurrentDatabase() : await formulaDatabase()
   return { default: f.db.client }
 })
 vi.mock('../listing-events.service.js', () => ({ publishListingEvent: () => undefined }))

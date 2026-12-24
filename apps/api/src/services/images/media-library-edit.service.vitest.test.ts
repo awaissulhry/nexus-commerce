@@ -6,8 +6,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
  *  the same file twice, on the real schema. The photo store and the web are stand-ins: nothing leaves this machine. */
 const state = vi.hoisted(() => ({ db: null as any, events: [] as any[], files: new Map<string, Buffer>(), stored: [] as Array<{ bytes: number }>, slow: 0 }))
 vi.mock('@nexus/database', async () => {
+  const { concurrentDatabase, concurrentDatabaseUrl } = await import('../../test-support/concurrent-database.js')
   const { formulaDatabase } = await import('../../test-support/formula-database.js')
-  state.db = await formulaDatabase()
+  // scripts/run-real-postgres-tests.mjs runs this file on PostgreSQL, where the "same moment" tests really race.
+  state.db = concurrentDatabaseUrl() ? await concurrentDatabase() : await formulaDatabase()
   return { default: state.db.client }
 })
 vi.mock('../listing-events.service.js', () => ({ publishListingEvent: (event: unknown) => { state.events.push(event) } }))
