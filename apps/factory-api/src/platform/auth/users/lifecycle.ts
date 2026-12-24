@@ -2,7 +2,7 @@ import type { FastifyRequest } from 'fastify'
 import type { UserStatus } from '@nexus/factory-db'
 import { ForbiddenError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { requireContext, type OfficeContext } from '../../../core/context'
+import { actorOf, requireContext, type OfficeContext } from '../../../core/context'
 import { requireStepUp } from '../office/account'
 import { PARTNER_NO_PASSWORD, PARTNER_STATUS_ELSEWHERE } from '../office/password-reset'
 import type { OfficeAuth } from '../sessions/office-auth'
@@ -13,7 +13,7 @@ import type { UserChangeBody } from './contract'
 import { adminFacts, userStatus } from './status'
 import { assertEveryCustomer } from '../every-customer'
 import { unreachedAmong, type Unreached } from '../../notifications/unreached'
-import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { holds, type Permission } from '@nexus/factory-domain/core/permissions'
 
 /**
  * The user list and the lifecycle commands (features PLT-015, PLT-016, PLT-070). Each change is ONE command with its
@@ -51,6 +51,8 @@ const unreachedView = (row: Unreached | undefined) => ({
 export async function listUsers(auth: OfficeAuth, request: FastifyRequest) {
   assertEveryCustomer(request, 'users.view') // fix-pr-8
   const now = auth.clock.now()
+  // Whom no mail reaches is for who looks after the sign-ins, as on Today; not for everybody who may read the list.
+  const tells = holds(actorOf(requireContext(request)), 'users.deactivate')
   const { rows, roles, unreached } = await request.withClient(async (client) => {
     const rows = await client.user.findMany({
       orderBy: [{ displayName: 'asc' }, { id: 'asc' }],
@@ -73,7 +75,7 @@ export async function listUsers(auth: OfficeAuth, request: FastifyRequest) {
         invitations: { where: { acceptedAt: null, revokedAt: null }, orderBy: { expiresAt: 'desc' }, take: 1, select: { expiresAt: true } },
       },
     })
-    return { rows, roles: await liveAssignmentsOf(client, rows.map((row) => row.id), now), unreached: await unreachedAmong(client, rows.filter((row) => row.status !== 'DEACTIVATED'), now) }
+    return { rows, roles: await liveAssignmentsOf(client, rows.map((row) => row.id), now), unreached: tells ? await unreachedAmong(client, rows.filter((row) => row.status !== 'DEACTIVATED'), now) : new Map<string, Unreached>() }
   })
   return {
     users: rows.map(({ totpConfirmedAt, lastSignInAt, invitations, accessUntil, askedEmail, ...user }) => ({

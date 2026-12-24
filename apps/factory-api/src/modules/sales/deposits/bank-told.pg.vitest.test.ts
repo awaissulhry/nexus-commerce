@@ -187,9 +187,9 @@ describe('the factory’s own bank account changes', () => {
     expect(told.quiet).toBeTruthy()
     expect(mails.map((mail) => mail.to[0])).not.toContain(mailOf('quiet'))
     expect((await mine())[0]![1], 'a mail may take some time').toBe('BLOCKED')
-    const later = async () => {
+    const later = async (who = ids.quiet) => {
       await admin('SET session_replication_role = replica')
-      await admin(`UPDATE "Notification" SET "createdAt" = "createdAt" - interval '31 minutes' WHERE "userId" = $1 AND "readAt" IS NULL`, [ids.quiet])
+      await admin(`UPDATE "Notification" SET "createdAt" = "createdAt" - interval '31 minutes' WHERE "userId" = $1 AND "readAt" IS NULL`, [who])
       await admin('SET session_replication_role = DEFAULT')
     }
     await later()
@@ -210,6 +210,20 @@ describe('the factory’s own bank account changes', () => {
     expect(await mine()).toEqual([[ids.quiet, 'NEWS', 'HIGH']])
     await admin(`UPDATE "Notification" SET "readAt" = now() WHERE "userId" = $1`, [ids.quiet])
     expect(await mine()).toEqual([[ids.quiet, 'CAME_BACK', 'MEDIUM']])
+    // Refused by the other mail server: the mail stays "sent", and it did not arrive all the same.
+    const refused = await save(finance, financeCode, { accountHolder: 'Made-up works', iban: EXAMPLE_IBAN_DE })
+    expect(refused.mails.map((mail) => mail.to[0])).toContain(mailOf('quiet'))
+    expect(await mine(), 'a mail of today proves nothing yet').toEqual([[ids.quiet, 'CAME_BACK', 'MEDIUM']])
+    await admin(`UPDATE "EmailOutbound" SET "bounceKind" = 'UNDETERMINED' WHERE id = (SELECT id FROM "EmailOutbound" WHERE "recordId" = $1 AND status = 'SENT' ORDER BY "queuedAt" DESC LIMIT 1)`, [ids.quiet])
+    await later()
+    expect(await mine()).toEqual([[ids.quiet, 'NEWS', 'HIGH']])
+    // The one it is about is not sent to tell themselves.
+    await admin(`UPDATE "Notification" SET "readAt" = now() WHERE "userId" = $1`, [ids.quiet])
+    const own = await save(finance, financeCode, { accountHolder: 'Made-up works', iban: EXAMPLE_IBAN_IT })
+    expect(own.told.owner).toBeTruthy()
+    await admin(`UPDATE "EmailOutbound" SET "bounceKind" = 'TRANSIENT' WHERE id = (SELECT id FROM "EmailOutbound" WHERE "recordId" = $1 AND status = 'SENT' ORDER BY "queuedAt" DESC LIMIT 1)`, [ids.owner])
+    await later(ids.owner)
+    expect((await mine()).filter((row: unknown[]) => row[0] === ids.owner)).toEqual([[ids.owner, 'CAME_BACK', 'MEDIUM']])
     // Finance looks after no sign-in.
     expect((await finance.get('/home/today?limit=200&kind=OWNER_UNREACHED')).body.items ?? []).toEqual([])
   })

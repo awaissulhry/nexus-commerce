@@ -715,7 +715,7 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     view: 'users.view',
     act: ['users.deactivate'],
     decide: 'OPEN',
-    live: ['email.address_unblocked', 'company.bank_details_changed'],
+    live: ['email.address_unblocked', 'email.status_changed', 'email.bounce_noted', 'company.bank_details_changed'],
   }),
   // A paper that checked pieces wait for (modules/insights/sources/missing-papers.ts), added in one window.
   PAPER_MISSING: rule({

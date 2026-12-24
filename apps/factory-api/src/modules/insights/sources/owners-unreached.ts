@@ -14,8 +14,10 @@ export const ownersUnreached: Source = async ({ caller, viewer }) =>
     const owners = await db.user.findMany({ where: { id: { in: await activeOwners(db, viewer.now) } }, select: { id: true, email: true, displayName: true }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }] })
     const unreached = await unreachedAmong(db, owners, viewer.now)
     const candidates = owners.flatMap((owner): AttentionCandidate[] => {
-      const why = unreached.get(owner.id)
-      if (!why) return []
+      const found = unreached.get(owner.id)
+      // Nobody is sent to tell themselves: their own news stands in their bell.
+      const why = found && owner.id === viewer.personId ? { ...found, news: null } : found
+      if (!why || (!why.news && !why.address)) return []
       const state = why.news ? ('NEWS' as const) : why.address!.why
       return [
         {
