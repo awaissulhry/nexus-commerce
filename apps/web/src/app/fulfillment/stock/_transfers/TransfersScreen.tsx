@@ -34,7 +34,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { emitInvalidation, type InvalidationType } from '@/lib/sync/invalidation-channel'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { parseWindowParam, windowHref, withWindow } from '../../_area/window/windowParam'
 import { comingLater, needsPermission } from '../../_lib/heldWords'
@@ -98,7 +98,7 @@ interface Refused { transfer: ApiTransfer | null; verb: StepVerb | 'create'; res
 const units = (v: number) => `${v.toLocaleString('en-GB')} ${v === 1 ? 'unit' : 'units'}`
 
 export function TransfersScreen() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const phone = useNarrow()
   const { toast } = useToast()

@@ -86,6 +86,9 @@ describe('the one list of sales', () => {
     expect(await row('Two pairs')).toMatchObject({ kind: 'BUY_MORE', when: 'RUNNING', how: { type: 'TIERS', tiers: [{ minQty: 2, percentOff: 5 }] }, sizes: 1 })
     const planned = (await list()).rows.find((r) => r.kind === 'PRICE_CHANGE')!
     expect(planned).toMatchObject({ how: { type: 'FROM_TO', fromCents: 10000, toCents: 11000 }, state: { words: 'Waits for its day. 1 market keeps its own price.' } })
+    // Every market has its own price: the change still says for which product it is.
+    await prisma.channelListing.updateMany({ where: { productId: 'gloves' }, data: { followMasterPrice: false } }); forgetPrices()
+    expect((await list()).rows.find((r) => r.kind === 'PRICE_CHANGE')).toMatchObject({ productCount: 1, sizes: 1, where: [] })
     for (const id of [`event:${event.id}`, `change:${change.id}`]) {
       expect(await endOther(id, [], 'u')).toEqual({ ended: true, undoId: id, failed: [] })
       expect((await list()).rows.some((r) => r.id === id)).toBe(false)

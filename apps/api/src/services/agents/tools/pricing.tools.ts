@@ -34,7 +34,8 @@ import { priceBoundsOf, storedPriceReason } from '../../price-bounds.service.js'
 import { masterCurrency } from '../../fx-rate.service.js'
 import type { AgentTool, ToolResult, ToolUndo } from '../tool-types.js'
 import { liveProduct, PRODUCT_NOT_FOUND } from './live-product.js'
-import { accountRefusal, draftMarkdown, draftVolumePromotion, EbayPromotionRefusal, markdownLive, promotionAccount, volumeLive } from '../../pricing/ebay-price-promotion.service.js'
+import { marketCurrency } from '../../pim/market-currency.js'
+import { accountRefusal, draftMarkdown, draftVolumePromotion, EbayPromotionRefusal, markdownLive, markdownNoDiscount, promotionAccount, volumeLive } from '../../pricing/ebay-price-promotion.service.js'
 import { ebayMarkdownBenefit } from '../../ebay-markdown-benefit.js'
 import { validateVolumeTiers } from '../../ebay-volume-pricing.service.js'
 
@@ -647,6 +648,8 @@ async function planEbayPromotion(args: Record<string, unknown>): Promise<EbayPro
       // The same check the push makes: only a discount eBay takes is queued (currency is not needed for the check).
       const discount = ebayMarkdownBenefit({ discountType: type === 'PERCENTAGE' ? 'PERCENTAGE' : 'FIXED_PRICE', discountValue: value, price, currency: '' })
       if (!discount.ok) { problems.push(`${sku} on eBay ${row.marketplace}: ${discount.reason}`); continue }
+      const none = await markdownNoDiscount(row.id, discount.markdownPrice, start, await marketCurrency('EBAY', row.marketplace))
+      if (none) { problems.push(`${sku} on eBay ${row.marketplace}: ${none}`); continue }
       listings.push({ id: row.id, sku, marketplace: row.marketplace, price, markdownPrice: discount.markdownPrice })
     }
     if (problems.length) return { error: `Not queued: ${problems.slice(0, 5).join('; ')}${problems.length > 5 ? `; and ${problems.length - 5} more` : ''}` }

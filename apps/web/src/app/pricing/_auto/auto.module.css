@@ -71,6 +71,7 @@
 .lock { display: inline-flex; align-items: center; gap: var(--nds-space-5); }
 .trouble { display: flex; flex-direction: column; gap: var(--nds-space-10); }
 /* The window of a rule. */
+.missing { color: var(--nds-text); font-size: var(--nds-font-size-base); }
 .ruleForm { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--nds-space-20); color: var(--nds-text); font-size: var(--nds-font-size-base); }
 .ruleForm > div { display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; }
 .field { display: flex; flex-direction: column; gap: var(--nds-space-6); min-width: 0; }

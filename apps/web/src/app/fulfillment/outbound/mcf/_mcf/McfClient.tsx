@@ -30,7 +30,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { CommandKey, sendCommand } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../../_area/pageRouter'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { needsPermission } from '../../../_lib/heldWords'
@@ -113,7 +113,7 @@ async function readError(res: Response): Promise<string> {
 interface Loaded { tab: McfTab; rows: McfAnswer['shipments'] | null; error: string | null }
 
 export default function McfClient() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const { status: authStatus, has } = useAuth()
   // The API checks inventory.adjust for every write under /api/stock.

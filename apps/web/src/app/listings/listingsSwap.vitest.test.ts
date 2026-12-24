@@ -106,12 +106,14 @@ describe('the store pages', () => {
     for (const client of ['amazon/AmazonListingsClient.tsx', 'ebay/EbayListingsClient.tsx', 'shopify/ShopifyListingsClient.tsx']) {
       expect(existsSync(join(APP, 'listings', client))).toBe(false)
     }
-    for (const tool of ['campaigns', 'gaps', 'markdowns']) expect(existsSync(join(APP, 'listings', 'ebay', tool, 'page.tsx'))).toBe(true)
+    for (const tool of ['campaigns', 'gaps']) expect(existsSync(join(APP, 'listings', 'ebay', tool, 'page.tsx'))).toBe(true)
   })
 
   it('no redirect takes a store page or the eBay tool pages', async () => {
     const redirects = await loadRedirects()
-    expect(redirects.filter((r) => /^\/listings\/(amazon|ebay|shopify|etsy)/.test(r.source))).toEqual([])
+    // eBay markdowns are sales now (Pricing › Sales): that one old address leads there.
+    expect(redirects.filter((r) => r.source !== '/listings/ebay/markdowns' && /^\/listings\/(amazon|ebay|shopify|etsy)/.test(r.source))).toEqual([])
+    expect(redirects.find((r) => r.source === '/listings/ebay/markdowns')?.destination).toMatch(/^\/pricing/)
   })
 
   it('the app frame gives every store page the Listings page’s own rail', () => {

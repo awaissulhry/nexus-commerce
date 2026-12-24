@@ -20,6 +20,7 @@ import { Banner, EmptyState } from '@/design-system/components'
 import { NexusGrid, actionsColumn, numericColumn, type ColDef, type GridDensity, type ICellRendererParams } from '@/design-system/grid'
 
 import { transferApi } from '@/app/products/catalog-transfer/transferApi'
+import { plainMessage } from './plainMessage'
 import styles from './ProblemsView.module.css'
 import {
   NO_PROBLEMS, PROBLEMS_PATH, cappedWords, listingsUnit, problemChipText, problemFallbackText, problemTag, problemsParams, showProductsLabel,
@@ -84,7 +85,7 @@ function WhereCell(p: CellParams) {
 }
 
 function MessageCell(p: CellParams) {
-  return p.data ? <span className={styles.message}>{p.data.message}</span> : null
+  return p.data ? <span className={styles.message}>{plainMessage(p.data.message)}</span> : null
 }
 
 function problemColumns(show: (row: ReadinessProblemRow) => void): ColDef<ReadinessProblemRow>[] {

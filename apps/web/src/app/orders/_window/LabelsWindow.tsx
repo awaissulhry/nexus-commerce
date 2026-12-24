@@ -1,8 +1,9 @@
 'use client'
 
 /**
- * "Print 13 labels": one window from the press to the paper. It makes the parcels that are missing, asks the carriers for the prices,
- * says the sum, and buys only after a yes: one parcel after the other, each with its own key, so a lost answer never buys twice
+ * "Print 13 labels": one window from the press to the paper. A carrier only names a price for a parcel, so the missing parcels are made
+ * first; the ones without a label go again when the window closes, and their orders stand in the Ship queue as before. It says the sum
+ * and buys only after a yes: one parcel after the other, each with its own key, so a lost answer never buys twice
  * (the same purchase as Outbound › Shipments). What was bought, what was not and what nobody knows stand in the list then.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -22,13 +23,13 @@ import s from './windows.module.css'
 
 export interface LabelOrder { id: string; number: string; who: string | null }
 type Rate = Extract<BulkRate, { priceEur: number }>
-interface Line extends LabelOrder { parcel: string | null; rate: Rate | null; why: string | null; state: 'READY' | 'NO' | 'BUYING' | 'BOUGHT' | 'NOT_BOUGHT' | 'NOT_SURE'; url: string | null }
+interface Line extends LabelOrder { parcel: string | null; /** The parcel was made here, to ask for its price. */ made: boolean; rate: Rate | null; why: string | null; state: 'READY' | 'NO' | 'BUYING' | 'BOUGHT' | 'NOT_BOUGHT' | 'NOT_SURE'; url: string | null }
 
 const DONE_WORDS: Record<Exclude<Line['state'], 'READY' | 'NO' | 'BUYING'>, { words: string; tone: 'success' | 'danger' | 'warning' }> = { BOUGHT: { words: 'Bought', tone: 'success' }, NOT_BOUGHT: { words: 'Not bought', tone: 'danger' }, NOT_SURE: { words: 'Not sure', tone: 'warning' } }
 
 /** The parcels of these orders: the ones that stand already, and a new one where there is none. */
 async function parcelsOf(orders: readonly LabelOrder[]): Promise<Line[]> {
-  const made = new Map<string, string>(), why = new Map<string, string>()
+  const made = new Map<string, string>(), why = new Map<string, string>(), stood = new Set<string>()
   for (const part of chunks(orders, 200)) {
     const answer = await send<{ shipments?: Array<{ orderId: string; shipmentId: string }>; errors?: Array<{ orderId: string; reason: string }> }>('POST', '/fulfillment/shipments/bulk-create', { orderIds: part.map((o) => o.id) })
     for (const one of answer.data?.shipments ?? []) made.set(one.orderId, one.shipmentId)
@@ -38,10 +39,10 @@ async function parcelsOf(orders: readonly LabelOrder[]): Promise<Line[]> {
   // "Exists already" is no problem: its parcel waits for the label.
   await Promise.all(orders.filter((o) => !made.has(o.id) && /exists/.test(why.get(o.id) ?? '')).map(async (o) => {
     const parcel = (await readOrder(o.id)).data?.parcels.find((one) => !one.labelAt && !one.shippedAt && !one.heldReason)
-    if (parcel) made.set(o.id, parcel.id)
+    if (parcel) { made.set(o.id, parcel.id); stood.add(o.id) }
     else why.set(o.id, 'Its label is printed already, or the parcel is on hold')
   }))
-  return orders.map((o) => ({ ...o, parcel: made.get(o.id) ?? null, rate: null, why: made.has(o.id) ? null : why.get(o.id) ?? 'No parcel could be made', state: made.has(o.id) ? 'READY' : 'NO', url: null }))
+  return orders.map((o) => ({ ...o, parcel: made.get(o.id) ?? null, made: made.has(o.id) && !stood.has(o.id), rate: null, why: made.has(o.id) ? null : why.get(o.id) ?? 'No parcel could be made', state: made.has(o.id) ? 'READY' : 'NO', url: null }))
 }
 
 export function LabelsWindow({ orders, onClose }: { orders: readonly LabelOrder[]; onClose: () => void }) {
@@ -84,6 +85,18 @@ export function LabelsWindow({ orders, onClose }: { orders: readonly LabelOrder[
     setPhase('done')
     changedOrder(null)
   }
+  /** Nothing was bought for these: the parcel goes, and its order is in the Ship queue again. Nobody knows of one "not sure": it stays. */
+  const close = () => {
+    const over = (lines ?? []).filter((line) => line.made && line.parcel && line.state !== 'BOUGHT' && line.state !== 'NOT_SURE').map((line) => line.parcel!)
+    const away = async (ids: string[]) => {
+      const gone = await send('POST', '/fulfillment/shipments/bulk-soft-delete', { ids })
+      changedOrder(null)
+      // They lived for a minute and hold nothing: out of the trash too. Without the right for that they stay in it.
+      if (gone.error === null) await send('POST', '/fulfillment/shipments/bulk-hard-delete', { ids })
+    }
+    for (const ids of chunks(over, 200)) void away(ids)
+    onClose()
+  }
   const bought = (lines ?? []).filter((line) => line.state === 'BOUGHT')
   const cannot = (lines ?? []).filter((line) => line.state === 'NO').length
   const openAll = () => { for (const line of bought) if (line.url) window.open(line.url, '_blank', 'noopener') }
@@ -91,12 +104,12 @@ export function LabelsWindow({ orders, onClose }: { orders: readonly LabelOrder[
   const title = phase === 'done' ? `${plural(bought.length, 'label')} bought` : phase === 'reading' ? `Labels for ${plural(orders.length, 'order')}` : buyable.length ? `Print ${plural(buyable.length, 'label')} for ${moneyWords(total)}?` : 'No label can be bought now'
   return (
     <Modal
-      open onClose={() => { if (phase !== 'buying') onClose() }} size="lg" sheet title={title}
-      subtitle={phase === 'reading' ? 'The parcels are made, and the carriers are asked for their prices. Nothing is bought yet.' : phase === 'ask' ? `The cheapest price that fits each parcel.${cannot ? ` ${plural(cannot, 'order')} cannot get one: the reason stands beside it.` : ''}` : phase === 'buying' ? 'One after the other. Keep this window open.' : 'They stand in Outbound too, under Label printed.'}
+      open onClose={() => { if (phase !== 'buying' && phase !== 'reading') close() }} size="lg" sheet title={title}
+      subtitle={phase === 'reading' ? 'The carriers are asked for their prices. Nothing is bought yet.' : phase === 'ask' ? `The cheapest price that fits each parcel.${cannot ? ` ${plural(cannot, 'order')} cannot get one: the reason stands beside it.` : ''}` : phase === 'buying' ? 'One after the other. Keep this window open.' : 'They stand in Outbound too, under Label printed.'}
       footer={phase === 'done' ? (
-        <><Button asChild><Link href={outboundHref('shipments', { tab: 'label_printed' })}>See them in Outbound</Link></Button>{bought.some((line) => line.url) ? <Button variant="primary" onClick={openAll}><Printer size={14} aria-hidden />Open {plural(bought.length, 'label')}</Button> : <Button variant="primary" onClick={onClose}>Close</Button>}</>
+        <><Button asChild><Link href={outboundHref('shipments', { tab: 'label_printed' })}>See them in Outbound</Link></Button>{bought.some((line) => line.url) ? <Button variant="primary" onClick={openAll}><Printer size={14} aria-hidden />Open {plural(bought.length, 'label')}</Button> : <Button variant="primary" onClick={close}>Close</Button>}</>
       ) : (
-        <><Button data-autofocus heldReason={phase === 'buying' ? 'The labels are bought now' : null} onClick={onClose}>Not now</Button>
+        <><Button data-autofocus heldReason={phase === 'buying' ? 'The labels are bought now' : phase === 'reading' ? 'The prices are read…' : null} onClick={close}>Not now</Button>
           <Button variant="primary" heldReason={phase === 'reading' ? 'The prices are read…' : phase === 'buying' ? 'One moment…' : buyable.length ? null : 'There is no label to buy'} onClick={() => void buy()}>{phase === 'buying' ? `${bought.length} of ${buyable.length + bought.length}…` : buyable.length ? `Buy and print · ${moneyWords(total)}` : 'Buy and print'}</Button></>
       )}
     >

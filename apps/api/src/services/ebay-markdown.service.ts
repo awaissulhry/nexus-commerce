@@ -115,7 +115,7 @@ export async function endMarkdownOnEbay(prisma: PrismaClient, id: string, status
   if (!markdown) return { ok: false, status: 404, error: 'markdown not found' }
   if (['ENDED', 'CANCELLED'].includes(markdown.status) && !stillOnEbay(markdown, now)) return { ok: true, onEbay: false }
   if (markdown.externalPromotionId) {
-    if (process.env.NEXUS_EBAY_MARKDOWN_LIVE !== '1') return { ok: false, status: 409, error: 'This discount is on eBay, and sending markdowns to eBay is switched off here (NEXUS_EBAY_MARKDOWN_LIVE). Nothing was ended. End it in the eBay Seller Hub.' }
+    if (process.env.NEXUS_EBAY_MARKDOWN_LIVE !== '1') return { ok: false, status: 409, error: 'This discount is on eBay, and sending discounts to eBay is switched off here. Nothing was ended. End it in the eBay Seller Hub.' }
     const benefit = ebayMarkdownBenefit({ discountType: markdown.discountType === 'PERCENTAGE' ? 'PERCENTAGE' : 'FIXED_PRICE', discountValue: Number(markdown.discountValue), price: Number(markdown.originalPrice), currency: markdown.currency })
     const sent = await endOnEbay(MARKDOWN_PATH, markdown.externalPromotionId, { startsAt: markdown.startDate, endsAt: markdown.endDate }, now,
       () => markdownPayload({ ...markdown, endDate: endsNow(now) }, benefit.benefit ?? { percentageOffItem: String(Math.round(Number(markdown.discountValue))) }, photoOf(markdown.channelListing.product)))
@@ -132,7 +132,7 @@ export async function endMarkdownOnEbay(prisma: PrismaClient, id: string, status
 export async function moveMarkdownEnd(prisma: PrismaClient, id: string, endDate: Date, now = new Date()): Promise<EndOnEbay> {
   const markdown = await prisma.ebayMarkdown.findUnique({ where: { id }, include: { channelListing: { select: { marketplace: true, externalListingId: true, product: LISTING_PHOTO } } } })
   if (!markdown?.externalPromotionId) return { ok: false, status: 404, error: 'This discount is not on eBay.' }
-  if (process.env.NEXUS_EBAY_MARKDOWN_LIVE !== '1') return { ok: false, status: 409, error: 'Sending discounts to eBay is switched off here (NEXUS_EBAY_MARKDOWN_LIVE).' }
+  if (process.env.NEXUS_EBAY_MARKDOWN_LIVE !== '1') return { ok: false, status: 409, error: 'Sending discounts to eBay is switched off here.' }
   const benefit = ebayMarkdownBenefit({ discountType: markdown.discountType === 'PERCENTAGE' ? 'PERCENTAGE' : 'FIXED_PRICE', discountValue: Number(markdown.discountValue), price: Number(markdown.originalPrice), currency: markdown.currency })
   if (benefit.ok === false) return { ok: false, status: 409, error: `eBay was not asked: ${benefit.reason}.` }
   const sent = await changeEbayMarketing('PUT', `${MARKDOWN_PATH}/${encodeURIComponent(markdown.externalPromotionId)}`, markdownPayload({ ...markdown, endDate }, benefit.benefit, photoOf(markdown.channelListing.product)))

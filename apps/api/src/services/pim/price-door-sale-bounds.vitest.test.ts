@@ -62,11 +62,12 @@ it('a sale under the floor is refused, as a price under the floor is', () => sco
   expect(await stored(listing.id)).toBeNull()
 }))
 
-it('a sale that is not below the price is refused; one with a new higher price beside it is taken', () => scoped(async () => {
+it('a sale that is not below the price is refused; a new higher price beside it does not make it one: buyers paid 54.90 before', () => scoped(async () => {
   const listing = await seed()
   expect((await put(listing, 60)).reason).toContain('60.00 is not below the price 54.90')
-  expect((await put(listing, 60, { price: 70 })).outcome).toBe('applied')
-  expect(Number(await stored(listing.id))).toBe(60)
+  expect((await put(listing, 60, { price: 70 })).reason).toContain('not lower than the last 30 days: €54.90')
+  expect((await put(listing, 52, { price: 70 })).outcome).toBe('applied')
+  expect(Number(await stored(listing.id))).toBe(52)
 }))
 
 it('a good sale is stored and queued; the floor and ceiling do not speak for a market in another currency', () => scoped(async () => {

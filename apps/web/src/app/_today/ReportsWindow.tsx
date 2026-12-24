@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Download, Send, Trash2 } from 'lucide-react'
 import { Banner, Field, Modal, useNarrow, useToast } from '@/design-system/components'
 import { Button, Input, Select, Skeleton, Toggle } from '@/design-system/primitives'
+import { useToastOverWindow } from '@/lib/toast-over-window'
 import { UndoWords } from '../insights/_parts/UndoWords'
 import { get, send } from '../messages/_lib/api'
 import { saveOrdersFile } from '../orders/_lib/file'
@@ -17,6 +18,7 @@ const HOURS = Array.from({ length: 24 }, (_, h) => h)
 const clock = (h: number) => `${String(h).padStart(2, '0')}:00`
 
 export function ReportsWindow({ onClose }: { onClose: () => void }) {
+  useToastOverWindow()
   const narrow = useNarrow()
   const { toast } = useToast()
   const size = narrow ? 'md' as const : 'sm' as const

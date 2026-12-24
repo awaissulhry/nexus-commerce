@@ -41,8 +41,7 @@ describe('the legacy Input wrapper', () => {
   })
 })
 
-describe('the Customers search box (icon first, then the field)', () => {
-  // The same elements CustomersWorkspace.tsx renders in its GridToolbar searchSlot.
+describe('a search box (icon first, then the field)', () => {
   const html = renderToStaticMarkup(
     createElement('div', { className: 'flex-1 max-w-md relative' },
       createElement(Search, { size: 12, className: 'absolute left-2.5 top-1/2 -translate-y-1/2 text-tertiary dark:text-slate-500' }),
@@ -70,24 +69,21 @@ describe('every caller that puts an absolute element before a legacy <Input>', (
     return out
   }
   const importsLegacyInput = /from ['"](?:@\/components\/ui\/Input|(?:\.\.\/)+components\/ui\/Input|\.\/Input)['"]/
-  const sites: Array<{ at: string; tag: string }> = []
-  for (const file of walk(SRC)) {
-    const src = readFileSync(file, 'utf8')
-    if (!importsLegacyInput.test(src)) continue
+  const sitesIn = (src: string, name: string): Array<{ at: string; tag: string }> => {
+    if (!importsLegacyInput.test(src)) return []
     const lines = src.split('\n')
-    lines.forEach((line, i) => {
-      if (!/<Input(\s|$|>)/.test(line)) return
-      if (!/className="[^"]*\babsolute\b/.test(lines.slice(Math.max(0, i - 8), i).join('\n'))) return
+    return lines.flatMap((line, i) => {
+      if (!/<Input(\s|$|>)/.test(line)) return []
+      if (!/className="[^"]*\babsolute\b/.test(lines.slice(Math.max(0, i - 8), i).join('\n'))) return []
       const rest = lines.slice(i).join('\n')
-      sites.push({ at: `${relative(SRC, file)}:${i + 1}`, tag: rest.slice(0, rest.indexOf('/>') + 2) })
+      return [{ at: `${name}:${i + 1}`, tag: rest.slice(0, rest.indexOf('/>') + 2) }]
     })
   }
+  const sites = [...walk(SRC)].flatMap((file) => sitesIn(readFileSync(file, 'utf8'), relative(SRC, file)))
 
-  it('finds them (control: the Customers toolbar is one)', () => {
-    // 13 until 2026-10-26, when the old Listings page (one of them) was removed with the legacy exit.
-    // 6 since 2026-12-24: more old pages take the design system's field. It only proves that the finder finds.
-    expect(sites.length).toBeGreaterThanOrEqual(2)
-    expect(sites.some((s) => s.at.startsWith('app/customers/CustomersWorkspace.tsx:'))).toBe(true)
+  it('the finder finds one (the pages that had it took the design system\u2019s field: 0 are left since 2026-12-24)', () => {
+    const sample = `import { Input } from '@/components/ui/Input'\n<Search className="absolute left-2.5" />\n<Input\n  prefix="x"\n/>`
+    expect(sitesIn(sample, 'sample')).toEqual([{ at: 'sample:3', tag: '<Input\n  prefix="x"\n/>' }])
   })
 
   it('none gives the Input a prefix/suffix or positions the field, either of which would cover the icon again', () => {

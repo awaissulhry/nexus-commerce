@@ -26,7 +26,7 @@ import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
 import { dayWords } from '../../_lib/whenWords'
 import { Tip, TipText } from '../sync-control/SyncTip'
-import { CONTROL_HELP, QUANTITY_CHANNELS } from '../sync-control/sync-control-shared'
+import { CONTROL_HELP, QUANTITY_CHANNELS, numbersAgainWords } from '../sync-control/sync-control-shared'
 import { CONNECTIONS_URL, OLD_PAGES, POOL_GRANTS_URL, SHOPIFY_LOCATIONS_URL, postLocationRoutes } from './syncApi'
 import { MarketSourcesDialog } from './SyncRulesDialogs'
 import {
@@ -139,7 +139,7 @@ export function SyncRoutes({ overview, rows, notify, onChanged, heldReason, save
       const { status, body } = await postLocationRoutes({ code: pending.code, syncRoutes: pending.tokens })
       const data = (body ?? {}) as { error?: string; problems?: Array<{ token: string; problem: string }>; recascadeQueued?: number }
       if (status < 200 || status >= 300) throw new Error(data.problems ? data.problems.map((p) => `${p.token}: ${p.problem}`).join('; ') : data.error ?? `HTTP ${status}`)
-      notify(`Routing saved for ${pending.code} — recascading ${data.recascadeQueued} product(s).`)
+      notify(`Routing saved for ${pending.code}${data.recascadeQueued ? `: ${numbersAgainWords(data.recascadeQueued)}` : ''}.`)
       setEditing(null)
       setPending(null)
       onChanged()
@@ -281,7 +281,7 @@ export function SyncRoutes({ overview, rows, notify, onChanged, heldReason, save
           Market: any market a listing is on ({marketChoices.slice(1).map((o) => o.value).join(', ') || 'IT, DE, FR, ES'}) or All markets; Etsy offers All markets only. Account: All accounts, or one account — that writes the account’s own row, never the all-accounts row.
         </p>
         <p className={s.cardFoot}>
-          <Info size={11} aria-hidden /> Hold stock sync = channel-market kill-switch: quantities freeze on the marketplace until Release stock sync (which recascades pool truth). It never stops selling. FBA stays Amazon-managed regardless.
+          <Info size={11} aria-hidden /> Hold stock sync: Nexus sends no stock number to that channel or market until you press Release stock sync, which sends the right numbers again. It never stops selling. FBA numbers are always Amazon’s own.
         </p>
       </section>
 
@@ -302,7 +302,7 @@ export function SyncRoutes({ overview, rows, notify, onChanged, heldReason, save
               <Banner tone="warning" title={`Save: ${routeSaveWords(pending.code, pending.tokens)}`}
                 action={<span className={s.inlineEdit}>
                   <Button size="sm" onClick={() => setPending(null)}>Back</Button>
-                  <Button size="sm" variant="primary" heldReason={routesHeld} onClick={() => void saveRoutes()}>Save and recascade</Button>
+                  <Button size="sm" variant="primary" heldReason={routesHeld} onClick={() => void saveRoutes()}>Save and send the numbers</Button>
                 </span>}>
                 Every product stocked at {pending.code} is pushed again with its new number.
               </Banner>

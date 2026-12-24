@@ -35,7 +35,7 @@ import type { InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { windowHref } from '../../_area/window/windowParam'
 import { needsPermission } from '../../_lib/heldWords'
@@ -93,7 +93,7 @@ interface ViewPage extends Partial<Omit<CountsParams, 'page'>> { columns?: strin
 const isoDay = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
 export function CountsScreen() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const phone = useNarrow()
   const { toast } = useToast()

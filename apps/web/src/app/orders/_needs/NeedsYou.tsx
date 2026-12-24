@@ -9,7 +9,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { PackageOpen, RotateCw, Search } from 'lucide-react'
 import type { NeedsYouView, OrderRow } from '@nexus/shared/orders'
 import { Banner, EmptyState, useNarrow } from '@/design-system/components'
-import { actionsColumn, GridCard, GridSearchSlot, GridSelectionActions, GridSheetFooter, gridSelection, NexusGrid, numericColumn, type ColDef, type GridApi, type ICellRendererParams, type RowVerb } from '@/design-system/grid'
+import { actionsColumn, GridCard, GridSearchSlot, GridSelectionActions, GridSheetFooter, gridSelection, NexusGrid, numericColumn, type ColDef, type ICellRendererParams, type RowVerb } from '@/design-system/grid'
 import { GridCardList } from '@/design-system/grid/card-list'
 import { GridToolbar, LiveNote } from '@/design-system/patterns'
 import { Button, FilterChip, Input, Pill, Skeleton } from '@/design-system/primitives'
@@ -22,12 +22,14 @@ import { clockWords } from '../../insights/_lib/words'
 import { useNow } from '../../messages/_lib/useNow'
 import { ChannelMark } from '../../messages/_parts/ChannelMark'
 import { ordersHref } from '../_lib/ordersRoutes'
-import { useListKeys } from '../_lib/usePageKeys'
+import { useListGrid } from '../_lib/usePageKeys'
 import { pieceWords, plural, productWords, rowHas, totalWords } from '../_lib/words'
 import { BuyerCell, DueLines, DueWords, MoneyLines, OrderCell, ProductCell, WhyCell } from '../_parts/cells'
+import { RowLink } from '../_parts/RowLink'
 import { useBulk } from '../_parts/useBulk'
 import { useOrders } from '../_shell/OrdersShell'
 import { openOrder } from '../_window/orderDoor'
+import { orderAddress } from '../_window/orderTabs'
 import { LabelsWindow, type LabelOrder } from '../_window/LabelsWindow'
 import { useOrderActs } from '../_window/useOrderActs'
 import s from '../_parts/lists.module.css'
@@ -64,9 +66,9 @@ export function NeedsYou() {
   const search = useSearchParams()
   const [chip, setChip] = useState<string | null>(() => search?.get('chip') ?? null)
   const [typed, setTyped] = useState(() => search?.get('search') ?? '')
-  const [ticked, setTicked] = useState<string[]>([])
-  const grid = useRef<GridApi<OrderRow> | null>(null)
   const box = useRef<HTMLInputElement>(null)
+  const list = useListGrid<OrderRow>(box, useCallback((row: OrderRow) => openOrder(row.id), []))
+  const { ticked, setTicked, clear } = list
   const view = needs.data
   const acts = useOrderActs((order, tab, hint) => openOrder(order.id, tab, hint))
 
@@ -74,7 +76,6 @@ export function NeedsYou() {
   const rows = useMemo(() => all.filter((row) => (!chip || row.need?.chip === chip) && rowHas(row, typed)), [all, chip, typed])
   const chipName = view?.chips.find((one) => one.id === chip)?.label
   usePublishOrderList(useMemo<OrderList | null>(() => (view ? { name: chipName ?? 'Needs you', page: 'Orders', rows: rows.map((row) => ({ id: row.id, ref: row.number, who: row.buyer ?? row.channelName })) } : null), [view, rows, chipName]))
-  useListKeys(grid, box, useCallback((row: OrderRow) => openOrder(row.id), []))
 
   const { press } = acts
   const verbsOf = useCallback((row: OrderRow): RowVerb<OrderRow>[] => (row.need?.verbs ?? []).slice(0, 2).map((verb, i) => ({
@@ -87,7 +88,7 @@ export function NeedsYou() {
     return [
       { ...still, colId: 'why', headerName: 'Why it waits', flex: 1.9, minWidth: 296, cellRenderer: cell((row) => <WhyCell row={row} />) },
       { ...still, colId: 'items', headerName: 'Products', flex: 1.4, minWidth: 200, cellRenderer: cell((row) => <ProductCell row={row} />) },
-      { ...still, colId: 'order', headerName: 'Order', width: 172, cellRenderer: cell((row) => <OrderCell row={row} now={nowRef.current} />) },
+      { ...still, colId: 'order', headerName: 'Order', width: 178, cellRenderer: cell((row) => <OrderCell row={row} now={nowRef.current} />) },
       { ...still, colId: 'buyer', headerName: 'Buyer', flex: 1, minWidth: 130, cellRenderer: cell((row) => <BuyerCell row={row} />) },
       { ...still, colId: 'due', headerName: 'Ship by', width: 146, cellRenderer: cell((row) => <DueLines row={row} now={nowRef.current} />) },
       { ...still, ...numericColumn, colId: 'money', headerName: 'Total', width: 116, cellRenderer: cell((row) => <MoneyLines row={row} />) },
@@ -95,7 +96,6 @@ export function NeedsYou() {
     ]
   }, [verbsOf])
 
-  const clear = useCallback(() => { grid.current?.deselectAll(); setTicked([]) }, [])
   const bulk = useBulk({ ids: ticked, rows: all, clear, narrow })
   const searchBox = <Input ref={box} size={narrow ? 'md' : 'sm'} type="search" leadingIcon={<Search size={14} aria-hidden />} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Order, buyer or SKU" aria-label="Search the orders that wait" />
   const total = view ? view.count + view.others : 0
@@ -125,10 +125,10 @@ export function NeedsYou() {
         {narrow ? (
           <div className={s.cards}>
             <GridCardList<OrderRow>
-              label="Orders that need you" rows={view ? rows : needs.error ? [] : null} rowId={(row) => row.id} photo={(row) => ({ src: row.lines[0]?.image ?? null })} state={nothing ?? undefined}
-              columns={[{ colId: 'why', headerName: 'Why', valueGetter: (p) => p.data?.number ?? '' }, { colId: 'due', headerName: 'Ship by' }, { colId: 'short', headerName: 'More' }, { colId: 'items', headerName: 'Product' }, { colId: 'buyer', headerName: 'Buyer' }, { colId: 'act', headerName: 'Action' }]}
+              label="Orders that need you" rows={view ? rows : needs.error ? [] : null} rowId={(row) => row.id} hrefOf={(row) => orderAddress(row.id)} linkAs={RowLink} photo={(row) => ({ src: row.lines[0]?.image ?? null })} state={nothing ?? undefined}
+              columns={[{ colId: 'why', headerName: 'Why', valueGetter: (p) => p.data?.need?.title ?? p.data?.number ?? '' }, { colId: 'due', headerName: 'Ship by' }, { colId: 'short', headerName: 'More' }, { colId: 'items', headerName: 'Product' }, { colId: 'buyer', headerName: 'Buyer' }, { colId: 'act', headerName: 'Action' }]}
               fields={{
-                why: { role: 'title', draw: (row) => <Button variant="link" inline className={s.wrap} onClick={() => openOrder(row.id)}>{row.need?.title ?? row.number}</Button> },
+                why: { role: 'title', draw: (row) => row.need?.title ?? row.number },
                 due: { role: 'aside', draw: (row) => <DueWords row={row} now={now} /> },
                 short: { role: 'subtitle', draw: (row) => <span className={s.wrap}>{row.need?.short}</span> },
                 items: { role: 'field', draw: (row) => <span>{productWords(row.lines[0])}{row.lines[0] && <> · <b>{pieceWords(row.lines[0])}</b></>}</span> },
@@ -151,8 +151,7 @@ export function NeedsYou() {
             {nothing ? <div className={s.state}>{nothing}</div> : (
               <NexusGrid<OrderRow>
                 fill rows="media" rowData={view ? rows : undefined} loading={!view} getRowId={ROW_ID} columnDefs={columns} rowSelection={SELECTION} suppressCellFocus={false}
-                onGridReady={(e) => { grid.current = e.api }} onSelectionChanged={(e) => setTicked(e.api.getSelectedRows().map((row) => row.id))}
-                onRowClicked={(e) => { if (!(e.event?.target as HTMLElement | null)?.closest?.('a, button, input, [role="checkbox"]') && e.data) openOrder(e.data.id) }}
+                {...list.on}
               />
             )}
           </GridCard>

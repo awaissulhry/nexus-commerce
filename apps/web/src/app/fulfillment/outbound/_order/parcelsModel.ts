@@ -133,7 +133,6 @@ export function uploadWords(p: ParcelShipment, channel: string): { tone: Tone; w
   return { tone: 'neutral', word: 'Not sent yet', hint: `Sent to ${channel} when the parcel is marked shipped` }
 }
 
-
 export interface ParcelLine { key: string; title: string; sku: string; variant: string | null; image: string | null; qty: number; shipmentItemId: string | null }
 
 /** The parcel's own lines with the order line's title and photo; a parcel without lines of its own carries the whole order. */

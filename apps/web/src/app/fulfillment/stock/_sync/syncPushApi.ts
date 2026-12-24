@@ -18,7 +18,7 @@ export const DEAD_LETTERS_URL = '/api/outbound-queue?tab=dead&limit=1'
 /** The inventory-sync diagnostics (admin): the push heal's last run. */
 export const SYNC_DIAGNOSTICS_URL = '/api/admin/inventory-sync/diagnostics'
 /** The outbound queue screen (dead letters), where the badge opens. */
-export const OUTBOUND_QUEUE_PAGE = '/sync-logs/outbound-queue?tab=dead'
+export const OUTBOUND_QUEUE_PAGE = '/channels/activity?kind=push&state=bad'
 
 /** Drift (S19b): the channel reports of one status (the old page's read; 500 at most). */
 export const channelEventsUrl = (status: DriftStatus): string => `/api/stock/channel-events?status=${status}&limit=500`

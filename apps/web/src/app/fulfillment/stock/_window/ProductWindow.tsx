@@ -238,7 +238,7 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
       const w = staleWords(r.where, r.seen, r.typed, a.current)
       setConflict({ title: a.sentence && a.sentence !== w.title ? `${w.title} ${a.sentence}` : w.title, line: w.line, retry: { locationId: r.locationId, typed: r.typed, current: a.current, reasonId: r.reasonId } })
     } else {
-      setConflict({ title: a.sentence, line: a.kind === 'refused' ? `Nothing was saved (${a.code}).` : '', retry: null })
+      setConflict({ title: a.sentence, line: a.kind === 'refused' ? 'Nothing was saved.' : '', retry: null })
     }
     void load(true)
   }

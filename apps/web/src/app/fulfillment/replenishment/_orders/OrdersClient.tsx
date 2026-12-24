@@ -46,6 +46,7 @@ import s from '../_buying/buying.module.css'
 
 const HINTS = [{ keyLabel: '↑ ↓', label: 'move' }, { keyLabel: 'Enter', label: 'open the order' }, { keyLabel: 'Space', label: 'tick' }, { keyLabel: 'J / K', label: 'next, previous order in the window' }, { keyLabel: '/', label: 'search' }]
 const SELECTION = gridSelection({ checkboxes: true } as never) as NexusGridProps<OrderRow>['rowSelection']
+const ROW_ID = (r: { data: OrderRow }) => r.data.id
 const VIEW_WORDS: Array<[OrdersView, string]> = [['to-send', 'To send'], ['with-supplier', 'With supplier'], ['late', 'Late'], ['on-the-way', 'On the way'], ['received', 'Received'], ['all', 'All'], ['repeat', 'Repeat orders'], ['trash', 'Trash']]
 /** "November": the month before the one of the read. */
 const lastMonth = (at: string) => { const d = new Date(at); return new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1))) }
@@ -85,6 +86,10 @@ function Orders() {
   const [ticked, setTicked] = useState<string[]>([])
   const apiRef = useRef<GridApi<OrderRow> | null>(null)
   const clearTicks = useCallback(() => { setTicked([]); apiRef.current?.deselectAll() }, [])
+  // The options of the grid keep their identity: a new one at each render makes it work out its columns again.
+  const onTicked = useCallback((e: { api: GridApi<OrderRow> }) => setTicked(e.api.getSelectedRows().map((r) => r.id)), [])
+  const onKey = useCallback((e: { event?: Event | null; data?: OrderRow }) => { if ((e.event as KeyboardEvent | null)?.key === 'Enter' && e.data && !(e.event?.target as HTMLElement).closest('button, a, input')) open(e.data.id) }, [open])
+  const onRow = useCallback((e: { event?: Event | null; data?: OrderRow }) => { const at = e.event?.target as HTMLElement | undefined; if (e.data && !at?.closest('button, a, input, .ag-selection-checkbox')) open(e.data.id) }, [open])
   useEffect(() => { clearTicks() }, [state.view, state.page, clearTicks])
   const picked = rows.filter((r) => ticked.includes(r.id))
   const [importing, setImporting] = useState(false)
@@ -258,11 +263,11 @@ function Orders() {
       {nothing ? <div className={s.stateBox}>{empty}</div> : (
         <GridDensityProvider value={density}>
           <NexusGrid<OrderRow>
-            fill rows="two-line" rowData={rows} getRowId={(r) => r.data.id} columnDefs={columns} rowSelection={SELECTION} initialState={gridState.initialState} suppressCellFocus={false}
+            fill rows="two-line" rowData={rows} getRowId={ROW_ID} columnDefs={columns} rowSelection={SELECTION} initialState={gridState.initialState} suppressCellFocus={false}
             loading={!board || stale} loadingOverlayComponent={GridLoadingOverlay} noRowsOverlayComponent={GridNoRowsOverlay} onGridReady={onGridReady}
-            onSelectionChanged={(e) => setTicked(e.api.getSelectedRows().map((r) => r.id))}
-            onCellKeyDown={(e) => { if ((e.event as KeyboardEvent | null)?.key === 'Enter' && e.data && !(e.event?.target as HTMLElement).closest('button, a, input')) open((e.data as OrderRow).id) }}
-            onRowClicked={(e) => { const t = e.event?.target as HTMLElement | undefined; if (e.data && !t?.closest('button, a, input, .ag-selection-checkbox')) open(e.data.id) }}
+            onSelectionChanged={onTicked}
+            onCellKeyDown={onKey}
+            onRowClicked={onRow}
           />
         </GridDensityProvider>
       )}

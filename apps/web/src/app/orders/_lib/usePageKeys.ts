@@ -4,10 +4,10 @@
  * The keys that the foot of a list promises: J and K move, Enter opens, X ticks, "/" searches (the app says it, the page puts the
  * focus into its own search). They rest while a person types and while a window is open: the window has its own J and K.
  */
-import { useEffect, useRef, type RefObject } from 'react'
-import type { GridApi } from '@/design-system/grid'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import type { GridApi, NexusGridProps } from '@/design-system/grid'
 
-export function useListKeys<T>(grid: RefObject<GridApi<T> | null>, search: RefObject<HTMLInputElement | null>, open: (row: T) => void): void {
+function useListKeys<T>(grid: RefObject<GridApi<T> | null>, search: RefObject<HTMLInputElement | null>, open: (row: T) => void): void {
   const doer = useRef(open)
   useEffect(() => { doer.current = open })
   useEffect(() => {
@@ -39,4 +39,33 @@ export function useListKeys<T>(grid: RefObject<GridApi<T> | null>, search: RefOb
     window.addEventListener('nexus:focus-search', find)
     return () => { window.removeEventListener('keydown', press); window.removeEventListener('nexus:focus-search', find) }
   }, [grid, search])
+}
+
+/** After the paint: before it, the grid does not know its own new room yet. A column a person sized keeps its width. */
+function shareRoom<T>(api: GridApi<T>): void {
+  if (api.isDestroyed()) return
+  const state = api.getAllDisplayedColumns().flatMap((column) => (column.getFlex() ? [{ colId: column.getColId(), flex: column.getFlex() }] : []))
+  if (state.length) api.applyColumnState({ state })
+}
+
+/**
+ * What the three lists share: the ticked rows, a press on a row that opens it (not one on a button, a link or a tick), and the keys.
+ * The handlers keep their identity: AG Grid builds its columns again for a new one.
+ */
+export function useListGrid<T extends { id: string }>(search: RefObject<HTMLInputElement | null>, open: (row: T) => void) {
+  const grid = useRef<GridApi<T> | null>(null)
+  const [ticked, setTicked] = useState<string[]>([])
+  const doer = useRef(open)
+  useEffect(() => { doer.current = open })
+  useListKeys(grid, search, open)
+  const clear = useCallback(() => { grid.current?.deselectAll(); setTicked([]) }, [])
+  const on = useMemo<Pick<NexusGridProps<T>, 'onGridReady' | 'onSelectionChanged' | 'onRowClicked' | 'onColumnResized' | 'onFirstDataRendered'>>(() => ({
+    onGridReady: (event) => { grid.current = event.api },
+    onSelectionChanged: (event) => setTicked(event.api.getSelectedRows().map((row) => row.id)),
+    // The column of buttons takes the width of its widest row; the columns that share the rest have to share again then.
+    onColumnResized: (event) => { if (event.finished && event.source === 'api' && event.column?.getColId() === 'actions') window.setTimeout(shareRoom, 0, event.api) },
+    onFirstDataRendered: (event) => { window.setTimeout(shareRoom, 60, event.api) },
+    onRowClicked: (event) => { if (event.data && !(event.event?.target as HTMLElement | null)?.closest?.('a, button, input, [role="checkbox"]')) doer.current(event.data) },
+  }), [])
+  return { ticked, setTicked, clear, on }
 }

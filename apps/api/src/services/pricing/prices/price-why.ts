@@ -64,7 +64,7 @@ export async function whyThisPrice(listingId: string, viewer: string | null, now
     listingId, steps,
     sentence: sentenceOf(),
     history: [...(h.before !== null && h.points.length ? [{ from: new Date(0).toISOString(), priceCents: h.before, by: null, words: '' }] : []), ...h.points.map((p) => ({ from: p.at.toISOString(), priceCents: p.cents, by: person(p.by), words: p.words }))],
-    sales: h.sales.map((s) => ({ from: s.from.toISOString(), to: new Date(Math.min(s.to.getTime(), 8.64e14)).toISOString(), priceCents: s.cents, name: s.name })),
+    sales: h.sales.filter((s) => s.from <= now).map((s) => ({ from: s.from.toISOString(), to: new Date(Math.min(s.to.getTime(), 8.64e14)).toISOString(), priceCents: s.cents, name: s.name })),
     // A sale that runs now counts, also one that Nexus has no history of.
     lowest30Cents: cell.sale ? Math.min(cell.sale.priceCents, lowest ?? cell.sale.priceCents) : lowest,
     sends: sends.map((q) => ({ at: (q.syncedAt ?? q.createdAt).toISOString(), priceCents: cents((q.payload as { price?: unknown } | null)?.price), state: q.syncStatus, words: q.errorMessage })),

@@ -32,7 +32,7 @@ import { GridCardList, useCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, FilterChip, InfoTip, Input, Tag, Toggle } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../../_area/pageRouter'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { ReadError } from '../../../_ui/ReadError'
 import { outboundHref } from '../../_lib/outboundRoutes'
@@ -72,7 +72,7 @@ async function saveOrder(ordered: readonly ShippingRule[]): Promise<{ saved: num
 }
 
 export default function RulesScreen() {
-  const router = useRouter()
+  const router = usePageRouter()
   const query = useSearchParams()?.toString() ?? ''
   const params = useMemo(() => parseRulesParams(query), [query])
   const { status: authStatus, has } = useAuth()

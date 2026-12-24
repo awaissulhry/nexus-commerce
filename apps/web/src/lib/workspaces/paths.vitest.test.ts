@@ -8,20 +8,22 @@ it('keeps business context in copied links but personal and public routes indepe
   for (const path of ['/settings/profile', '/settings/security', '/settings/profiles', '/profiles', '/accept-workspace-invite?token=abc', '/backend/api/products', 'https://example.test/', '//example.test/']) expect(paths.workspaceHref('business_a', path)).toBe(path)
   expect(paths.workspaceHref('business_a', '/w/business_b/products')).toBe('/w/business_b/products')
   expect(paths.workspaceFromPath('/w/business_b/products')).toBe('business_b')
+  // Today is the first page: `/w/<business>`, without a slash at the end (Next would redirect once more).
+  expect(paths.workspaceHref('business_a', paths.HOME)).toBe('/w/business_a')
 })
 it('switches sections without carrying another business’s record ID or account filter', () => {
   expect(paths.workspaceSwitchPath('/w/business_a/products/foreign-id/edit?accountId=foreign')).toBe('/products')
   expect(paths.workspaceSwitchPath('/w/business_a/channels?account=foreign&part=connection')).toBe('/channels')
   expect(paths.workspaceSwitchPath('/w/business_a/channels/activity?product=foreign')).toBe('/channels/activity')
-  expect(paths.workspaceSwitchPath('/settings/profile')).toBe('/dashboard/overview')
+  expect(paths.workspaceSwitchPath('/settings/profile')).toBe('/')
   // Reviews: a rule or a product of the other business is left behind; the Reviews area stays.
   expect(paths.workspaceSwitchPath('/w/business_a/marketing/reviews/requests/rules/foreign-rule')).toBe('/marketing/reviews')
   expect(paths.workspaceSwitchPath('/w/business_a/marketing/reviews?period=7d')).toBe('/marketing/reviews')
-  expect(paths.workspaceSwitchPath('/w/business_a/marketing/reviewsx')).toBe('/dashboard/overview')
+  expect(paths.workspaceSwitchPath('/w/business_a/marketing/reviewsx')).toBe('/')
   // Bulk operations (SHELL-2): a page of the area stays the area; a job of the other business is left behind.
   expect(paths.workspaceSwitchPath('/w/business_a/bulk-operations?scope=master&page=2')).toBe('/bulk-operations')
   expect(paths.workspaceSwitchPath('/w/business_a/bulk-operations/history?jobId=foreign-job')).toBe('/bulk-operations')
-  expect(paths.workspaceSwitchPath('/w/business_a/bulk-operationsx')).toBe('/dashboard/overview')
+  expect(paths.workspaceSwitchPath('/w/business_a/bulk-operationsx')).toBe('/')
   // ISR v2 (RE-1 §1.1): Replenishment stays Replenishment; the other business's SKU window is left behind.
   expect(paths.workspaceSwitchPath('/w/business_a/fulfillment/replenishment?sku=FOREIGN-SKU')).toBe('/fulfillment/replenishment')
   expect(paths.workspaceSwitchPath('/w/business_a/fulfillment/replenishment/rules')).toBe('/fulfillment/replenishment')
@@ -40,10 +42,10 @@ it('drops Next’s internal `_rsc` from a destination and keeps everything else 
   }
 })
 
-it('signs in to a same-site `next` without `_rsc`, and to the dashboard otherwise', () => {
+it('signs in to a same-site `next` without `_rsc`, and to Today otherwise', () => {
   expect(paths.afterSignInPath('/dashboard/overview?_rsc=TvnZkL2Whu58I-dd')).toBe('/dashboard/overview')
   expect(paths.afterSignInPath('/oauth/authorize?client_id=c&state=s')).toBe('/oauth/authorize?client_id=c&state=s')
   for (const unsafe of [null, undefined, '', 'https://example.test/', '//example.test/', '/\\example.test', 'dashboard']) {
-    expect(paths.afterSignInPath(unsafe)).toBe('/dashboard/overview')
+    expect(paths.afterSignInPath(unsafe)).toBe('/')
   }
 })

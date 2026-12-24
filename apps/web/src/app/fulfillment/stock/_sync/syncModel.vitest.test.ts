@@ -161,7 +161,7 @@ describe('reading the action answer', () => {
   it('ok → the old notice words', () => {
     expect(readAnswer('PIN', 200, { updated: 12, unchanged: 3, skippedFba: 2, skippedInactive: 1, euExpanded: 4, scopedOut: 9, recascadeQueued: 5 })).toEqual({
       kind: 'ok',
-      notice: "Pin: updated 12, unchanged 3, FBA skipped 2, 1 Inactive left alone (change those in the product sheet's Status column), incl. 4 sibling EU row(s), 9 outside filters untouched, recascading 5 product(s)",
+      notice: "Pin: updated 12, unchanged 3, FBA skipped 2, 1 Inactive left alone (change those in the product sheet's Status column), incl. 4 sibling EU row(s), 9 outside filters untouched, the numbers of 5 products are sent again",
     })
   })
   it('Amazon EU 409 euExpandRequired → the true scope, nothing written', () => {

@@ -54,7 +54,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { useInvalidationChannel, emitInvalidation } from '@/lib/sync/invalidation-channel'
 import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../../_area/pageRouter'
 import { OutboundFrame, useOutboundPipelineReading } from '../../_shell/OutboundShell'
 import { PURGE_HELD, PURGE_PERMISSION, comingLater, needsPermission } from '../../../_lib/heldWords'
 import { moneyWords } from '../../../_lib/money'
@@ -112,7 +112,7 @@ type Notice = { tone: 'success' | 'warning' | 'danger' | 'info'; title: string; 
 type Conflict = (ConflictWords | { tone: 'warning' | 'danger' | 'info'; title: string; desc: string; action?: undefined }) & { orderId?: string | null }
 
 export default function ShipmentsScreen() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const { status: authStatus, has } = useAuth()
   const canManage = authStatus !== 'authed' || has('outbound.manage')

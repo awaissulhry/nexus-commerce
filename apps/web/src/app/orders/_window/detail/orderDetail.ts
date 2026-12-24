@@ -1,30 +1,22 @@
 /**
- * Outbound v2 (U18, ov2/orders-detail) — the order page's words, pure (board O35OrderDetail). Node tests import it; the
- * page and its cards only draw what it returns. Data: GET /api/orders/:id, its /timeline and /financials, and (for the
- * routing card's names) the routing rules read (GET fulfillment/routing-rules).
+ * The words of the order window's tabs "Money and papers" and "History", from `GET /api/orders/:id` and its /financials (and the
+ * routing rules, for names). Pure: Node tests import it; the tabs only draw what it returns.
  *
- *   headerView(o, now)         title, "Amazon IT · <buyer> · ordered Tue 8 Dec 16:40", tags (state · Prime · Business ·
- *                              fulfilment · ship by)
- *   customerFacts(o)           Buyer · E-mail · Orders with us · Business (never an e-mail as the buyer's name)
- *   itemsView / parcelsView    the Items card (O07's lines) and the read-only Parcels card + its "… in Outbound" link
- *   routingView(o, names)      the latest routing decision with names: warehouse, rule, when, scores (never a raw id)
- *   invoiceView / financialsView / returnsView / timelineSteps / tagsView
- *   reviewHeld · contactHeld · issueAnswer · TRASH words
+ *   itemsView · invoiceView · financialsView   the lines with VAT, the invoice, what the channel paid out
+ *   routingView(o, names)                      why this warehouse ships it: names, never a raw id
+ *   deliveryFacts · shipByImpact               the two dates, and what a late parcel costs on Amazon
+ *   reviewCard · reviewHeld · feedbackView     asking for a review; ebayMessages, shopifyPromotions
  */
-import { amazonFeedback, amazonMessages } from '@nexus/shared/channel-links'
+import { amazonFeedback } from '@nexus/shared/channel-links'
 import { lineTotalOf } from '@nexus/shared/order-lines'
-import { languageName, languageOfPlace } from '@nexus/shared/message-language'
-import { channelWords, fulfilmentWord } from '../../../fulfillment/outbound/_lib/outboundWords'
-import { orderOutboundHref, returnsSearchHref, stageWhere } from '../../../fulfillment/_area/links'
-import { outboundHref as outboundRouteHref } from '../../../fulfillment/outbound/_lib/outboundRoutes'
-import { comingLater } from '../../../fulfillment/_lib/heldWords'
+import { momentWords } from '../../../messages/_lib/timeWords'
 import { moneyWords } from '../../../fulfillment/_lib/money'
-import { clockWords, dayWords, whenInSentence, whenWords } from '../../../fulfillment/_lib/whenWords'
+import { dayWords, whenInSentence, whenWords } from '../../../fulfillment/_lib/whenWords'
 import { awaitingPayment, orderTotalString } from '../../_lib/money'
-import { needsLabel, orderState, shipByTag, type OutboundOrder, type Tone } from '../../../fulfillment/outbound/_order/orderModalModel'
 import { statusTone } from '../../../fulfillment/_ui/statusTone'
+import type { OutboundOrder, Tone } from '../../../fulfillment/outbound/_order/orderModalModel'
 import { itemsCard, stockFacts, type OverviewOrder } from '../../../fulfillment/outbound/_order/overviewModel'
-import { NO_COST, parcelList, sizeWords, SOURCE_WORD, STATUS, weightWords, type ParcelShipment } from '../../../fulfillment/outbound/_order/parcelsModel'
+import { type ParcelShipment } from '../../../fulfillment/outbound/_order/parcelsModel'
 
 interface DetailShipment extends ParcelShipment {
   warehouseId?: string | null
@@ -94,11 +86,8 @@ export interface Financials {
   transactions: ReadonlyArray<Partial<Record<FeeKey, number>> & { id?: string; transactionType?: string; transactionDate?: string; amount?: number }>
 }
 
-export interface TimelineEvent { at: string; kind: string; label: string }
-
 const CH: Record<string, string> = { AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy', WOOCOMMERCE: 'WooCommerce', MANUAL: 'Manual' }
 const chName = (o: Pick<DetailOrder, 'channel'>) => CH[o.channel] ?? o.channel
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const money = (o: Pick<DetailOrder, 'currencyCode'>, n: number) => moneyWords(n, o.currencyCode)
 
 /** The Outbound popup's shape of this order (its rules decide the state and the ship-by tag the same way). */
@@ -119,70 +108,6 @@ function asOverview(o: DetailOrder): OverviewOrder {
     returns: o.returns,
     fiscalInvoice: o.fiscalInvoice ?? null,
   }
-}
-
-/** The buyer's name as a person reads it; an e-mail is never shown as a name (privacy ruling 2026-12-11). */
-export function buyerName(o: Pick<DetailOrder, 'customerName'>): string | null {
-  const n = o.customerName?.trim()
-  return n && !n.includes('@') ? n : null
-}
-
-/** GET /api/orders/:id sends no isBusinessOrder: Amazon's own flag is in amazonMetadata.IsBusinessOrder. */
-export function isBusiness(o: Pick<DetailOrder, 'isBusinessOrder' | 'amazonMetadata'>): boolean {
-  return o.isBusinessOrder ?? o.amazonMetadata?.IsBusinessOrder === true
-}
-
-/**
- * The ship-by tag with its time, through the R5 helper (board O35 "Due today 18:00"): the day is in the words, so the
- * time follows alone; an overdue order names the whole moment ("Overdue since Tue 8 Dec 18:00").
- */
-export function dueWords(label: string, shipBy: string | null | undefined): string {
-  if (!shipBy) return label
-  // The day word capital, as "Today 16:09" on the same page (lead L10): "Due Today 18:00", "Due Tomorrow 01:07".
-  if (label === 'Due today') return `Due Today ${clockWords(shipBy)}`
-  if (label === 'Due tomorrow') return `Due Tomorrow ${clockWords(shipBy)}`
-  if (label === 'Overdue') return `Overdue since ${whenInSentence(shipBy)}`
-  return label
-}
-
-export function headerView(o: DetailOrder, now: number) {
-  const out = asOutbound(o)
-  const state = orderState(out)
-  const closed = ['Cancelled', 'Shipped', 'Delivered'].includes(state.word)
-  const tags: Array<{ tone: Tone; word: string }> = [
-    { tone: state.tone, word: closed ? state.word : `Unshipped · ${state.word.charAt(0).toLowerCase()}${state.word.slice(1)}` },
-  ]
-  if (o.isPrime) tags.push({ tone: 'info', word: 'Prime' })
-  if (isBusiness(o)) tags.push({ tone: 'neutral', word: 'Business' })
-  const f = fulfilmentWord(o.channel, o.fulfillmentMethod)
-  if (f) tags.push({ tone: 'neutral', word: f })
-  const due = shipByTag(out, now)
-  // One tone for one fact (audit r2): due within a day is "At risk" on the ship-by card (amber), so the tag is amber too.
-  const soon = o.shipByDate ? Date.parse(o.shipByDate) - now : NaN
-  if (due) tags.push({ tone: due.tone === 'info' && soon >= 0 && soon < 86_400_000 ? 'warning' : due.tone, word: dueWords(due.label, o.shipByDate) })
-  const orderedAt = o.purchaseDate ?? o.createdAt
-  const ordered = orderedAt ? whenWords(orderedAt) : null
-  return {
-    title: o.channelOrderId,
-    sub: [channelWords(o.channel, o.marketplace), buyerName(o) ?? 'No buyer name', ordered ? `Ordered ${ordered}` : null].filter(Boolean).join(' · '),
-    tags,
-  }
-}
-
-/** The order list's own capped read (10 other orders): more than that is "11 or more", never a guess. */
-export function ordersWithUs(o: Pick<DetailOrder, 'customerHistory'>): string {
-  const others = o.customerHistory?.length ?? 0
-  return others >= 10 ? '11 or more' : String(others + 1)
-}
-
-export function customerFacts(o: DetailOrder) {
-  const facts = [
-    { label: 'Buyer', value: buyerName(o) ?? 'No buyer name' },
-    { label: 'E-mail', value: o.customerEmail?.trim() || 'No e-mail on file' },
-    { label: 'Orders with us', value: ordersWithUs(o) },
-  ]
-  if (isBusiness(o) || o.partitaIva) facts.push({ label: 'Business', value: o.partitaIva ? `P.IVA ${o.partitaIva}` : 'Business order · no P.IVA on it' })
-  return facts
 }
 
 /** The old page's VAT maths: prices are VAT-inclusive; excl = incl / (1 + rate/100); no rate = 22% (IT) or 0%. */
@@ -228,58 +153,6 @@ export function itemsView(o: DetailOrder) {
   }
 }
 
-export const PARCELS_READ_ONLY = 'Read-only here. Labels are bought and printed in Outbound.'
-
-/** Outbound's popup for this order (U3 reads `?order=` and `&parcel=`); never the old dead `?id=`. */
-export function outboundHref(orderId: string, parcelId?: string | null): string {
-  return `/fulfillment/outbound?order=${encodeURIComponent(orderId)}${parcelId ? `&parcel=${encodeURIComponent(parcelId)}` : ''}`
-}
-
-/**
- * "Open in Outbound" (board O35, O99): the Outbound page of the order's stage, and that page's name for the link's
- * title; null when Amazon ships it (FBA / MCF-less Amazon order: no Outbound page).
- */
-export function openInOutbound(o: Pick<DetailOrder, 'id' | 'channelOrderId' | 'outboundStage'>): { href: string; where: string } | null {
-  const href = orderOutboundHref({ id: o.id, no: o.channelOrderId }, o.outboundStage)
-  return href ? { href, where: stageWhere(o.outboundStage) } : null
-}
-
-export function parcelsView(o: DetailOrder) {
-  const numbered = parcelList(asOutbound(o)) as Array<{ p: DetailShipment; n: number }>
-  const byId = new Map(numbered.map(({ p, n }) => [p.id, n]))
-  const rows = [...numbered].sort((a, b) => a.n - b.n).map(({ p, n }) => {
-    const [tone, word] = STATUS[p.status] ?? (['neutral', p.status.toLowerCase().replace(/_/g, ' ')] as [Tone, string])
-    const from = p.splitFromShipmentId ? byId.get(p.splitFromShipmentId) : undefined
-    const nameOf = (i: { sku: string; orderItemId?: string | null }) => (i.orderItemId && o.items.find((it) => it.id === i.orderItemId)?.product?.name) || i.sku
-    const skus = (p.items ?? []).map((i) => (i.quantity > 1 ? `${nameOf(i)} × ${i.quantity}` : nameOf(i)))
-    return {
-      key: p.id,
-      title: `Parcel ${n}`,
-      tone, word,
-      service: [SOURCE_WORD[p.carrierCode] ?? p.carrierCode, p.serviceName].filter(Boolean).join(' · '),
-      // R12: a stored 0 is no cost (never €0.00), the same words as Shipments and the order popup.
-      cost: p.costCents != null && p.costCents > 0 ? money(o, p.costCents / 100) : needsLabel(p) ? 'Label to buy' : NO_COST,
-      items: [skus.length ? skus.join(' · ') : 'No lines of its own', from ? `split from parcel ${from}` : null].filter(Boolean).join(' · '),
-      size: `${weightWords(p)} · ${sizeWords(p)}`,
-      track: p.trackingNumber || null,
-      // A parcel's facts in the R5 form, day capital ("Label Today 17:19", lead L10), as the board's "Label Today 10:12".
-      when: [p.shippedAt ? `Shipped ${whenWords(p.shippedAt)}` : p.labelPrintedAt ? `Label ${whenWords(p.labelPrintedAt)}` : 'No label yet',
-        p.deliveredAt ? `Delivered ${whenWords(p.deliveredAt)}` : null].filter(Boolean).join(' · '),
-      trackingUrl: p.trackingUrl || null,
-      from: p.warehouse?.code ? `Ships from ${p.warehouse.code}` : null,
-    }
-  })
-  const toBuy = numbered.find(({ p }) => needsLabel(p))
-  return {
-    count: rows.length ? plural(rows.length, 'parcel') : 'No parcel',
-    rows,
-    empty: 'No parcel yet. Shipments are made in Outbound.',
-    link: toBuy
-      ? { words: 'Buy and print in Outbound', href: outboundHref(o.id, toBuy.p.id) }
-      : { words: 'Open in Outbound', href: openInOutbound(o)?.href ?? outboundHref(o.id) },
-  }
-}
-
 export type RoutingNames =
   | { state: 'reading' }
   | { state: 'failed' }
@@ -290,8 +163,6 @@ const METHOD_WORDS: Record<string, string> = {
   rule: 'Rule match', scored: 'Scored', default: 'Default warehouse', fallback: 'Fallback', explicit: 'Chosen by hand',
   hold: 'Held stock', 'shared-stock': 'Shared stock', none: 'No warehouse',
 }
-export const ROUTING_EMPTY = 'No decision saved. Routing saves one when a shipment is made for this order.'
-export const ROUTING_LINK = outboundRouteHref('routing')
 
 /** The latest decision, every id turned into a name (from the decision's parcels, else the rules read); null = none. */
 export function routingView(o: DetailOrder, names: RoutingNames) {
@@ -355,20 +226,6 @@ export function invoiceView(o: DetailOrder) {
   }
 }
 
-/** The ask before Issue invoice (Italy only): it takes the next number of the series. */
-export const ISSUE_CONFIRM = {
-  title: 'Issue the invoice?',
-  sub: 'This takes the next invoice number. It cannot be undone.',
-  body: 'Check the buyer tax ids and the VAT per line first: an issued invoice can only be corrected with a credit note.',
-}
-
-/** POST /api/orders/bulk-issue-invoices for this one order, in words. */
-export function issueAnswer(body: { newlyIssued?: number; alreadyIssued?: number; errors?: Array<{ error: string }>; error?: string } | null) {
-  if (body?.newlyIssued) return { tone: 'success' as const, title: 'Invoice issued', desc: 'Its number is taken. Download it below; Amazon gets the PDF on the next upload run.' }
-  if (body?.alreadyIssued) return { tone: 'info' as const, title: 'The invoice was already issued', desc: 'Nothing new was numbered.' }
-  return { tone: 'danger' as const, title: 'The invoice was not issued', desc: body?.errors?.[0]?.error ?? body?.error ?? 'The server gave no reason. Nothing was numbered.' }
-}
-
 export function financialsView(o: DetailOrder, fin: Financials | null) {
   const itVat = o.marketplace === 'IT'
   const t = vatTotals(o)
@@ -404,39 +261,6 @@ export function financialsView(o: DetailOrder, fin: Financials | null) {
   }
 }
 
-export function returnsView(o: DetailOrder) {
-  const rows = (o.returns ?? []).map((r) => ({
-    key: r.id, rma: r.rmaNumber || 'Return without a number', status: r.status.charAt(0) + r.status.slice(1).toLowerCase().replace(/_/g, ' '),
-    // The Returns page reads no `?id=`: its search finds the return by its RMA number, else the order's returns.
-    href: returnsSearchHref(r.rmaNumber || o.channelOrderId),
-  }))
-  return {
-    rows,
-    empty: o.deliveredAt ? 'No return on this order.' : 'No return on this order. A return can be opened after delivery.',
-  }
-}
-
-const WHO: Record<string, string> = { placed: 'Buyer' }
-
-/**
- * The order's events, newest first (the board's order), each with its time in the R5 words ("Today 10:12", "Tue 8 Dec
- * 16:40"; never the DS Timeline's "24 hours ago") and who did it when the read knows.
- */
-export function timelineSteps(events: readonly TimelineEvent[], now?: number) {
-  return [...events]
-    .sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0))
-    .map((e, i) => ({
-      key: `${e.kind}-${i}`, label: e.label.replace(/\s+/g, ' ').trim(), tone: 'success' as Tone,
-      detail: [whenWords(e.at, { now }), WHO[e.kind]].filter(Boolean).join(' · '),
-    }))
-}
-
-export const ADD_TAG_HELD = comingLater('there is no route to add a tag to an order yet')
-
-export function tagsView(o: DetailOrder) {
-  return (o.tags ?? []).map((t) => ({ key: t.id, word: t.name, color: t.color && /^#[0-9a-f]{3,8}$/i.test(t.color) ? t.color : null }))
-}
-
 /** Why "Request a review" cannot run for this order; null = it may (the one sender decides the rest). */
 export function reviewHeld(o: DetailOrder): string | null {
   const last = o.reviewRequests?.[0]
@@ -449,79 +273,18 @@ export function reviewHeld(o: DetailOrder): string | null {
   return null
 }
 
-export function trashWords(o: DetailOrder) {
-  const since = o.deletedAt ? whenInSentence(o.deletedAt) : null
-  return {
-    banner: `In Trash since ${since ?? 'an unknown time'}. It is in no list. The order on ${chName(o)} is unaffected.`,
-    title: 'Move this order to Trash?',
-    sub: `It leaves every list. Nothing is sent to ${chName(o)}.`,
-    body: 'Restore it from Trash at any time. Its shipments in Outbound stay as they are.',
-    done: { tone: 'success' as const, title: 'Order moved to Trash', desc: 'Restore it from Trash at any time. Its shipments in Outbound stay as they are.' },
-  }
-}
-
-/**
- * Contact buyer — the draft's templates (the API's MESSAGE_TEMPLATES ids and labels; NEED: an API read of them). Amazon
- * allows only its own message kinds, so an Amazon draft needs one; a person's own words are added below it.
- */
-export const BUYER_TEMPLATES: ReadonlyArray<{ id: string; label: string; /** Why Amazon refuses this kind (the API answers the same). */ notOnAmazon?: string }> = [
-  { id: 'shipping-update', label: 'Your order is on its way soon', notOnAmazon: 'Amazon forbids shipping news' },
-  { id: 'delay-apology', label: 'Sorry, a short delay', notOnAmazon: 'Amazon has no such message' },
-  { id: 'address-check', label: 'Please confirm your address' },
-]
-/** The kinds of message for an order's channel: one that Amazon refuses stays in the list, grey, with its reason. */
-export function buyerTemplates(channel: string): Array<{ id: string; label: string; held: boolean }> {
-  return BUYER_TEMPLATES.map((t) => (channel === 'AMAZON' && t.notOnAmazon ? { id: t.id, label: `${t.label} (${t.notOnAmazon})`, held: true } : { id: t.id, label: t.label, held: false }))
-}
-
-/** What Contact buyer… needs of an order: the order page and Shipments › Exceptions open the same draft (R8). */
-export type ContactOrder = Pick<DetailOrder, 'id' | 'channel' | 'marketplace' | 'customerName'>
-
-/** The draft's language, as the API picks it: the market's; without a market the country of the parcel decides, so no name is said. */
-export function draftLanguage(o: Pick<ContactOrder, 'marketplace'>): string {
-  const market = (o.marketplace ?? '').toUpperCase().split(/[^A-Z]+/).find((part) => part.length === 2)
-  return market ? languageName(languageOfPlace(market)) : 'the buyer’s language'
-}
-
-/** The Kind of message hint: the opener follows the draft's language, named once in the subtitle (lead L10). */
-export const OPENER_HINT = 'Optional: a ready-made opening in the draft’s language.'
-
-export function contactView(o: ContactOrder) {
-  const route = o.channel === 'AMAZON' ? 'Amazon buyer messaging' : o.channel === 'EBAY' ? 'eBay Messages' : 'E-mail'
-  return {
-    title: `Message to ${buyerName(o) ?? 'the buyer'}`,
-    sub: `${route} · ${draftLanguage(o)} · saved as a draft`,
-    templateRequired: o.channel === 'AMAZON',
-    hint: 'Saving makes a draft. A person sends it from Messages; a sent message cannot be recalled.',
-  }
-}
-
-export function contactHeld(s: { amazon: boolean; template: string; text: string; saving: boolean }): string | null {
-  if (s.saving) return 'Saving…'
-  if (s.amazon && !s.template) return 'Pick a kind of message first: Amazon allows only its own kinds'
-  if (!s.template && !s.text.trim()) return 'Write a message or pick a kind of message first'
-  return null
-}
-
 // ── Kept from the old page (lead ruling: nothing goes except the three U18 removals), in the board's cards ──────────
 
 /** Ship by · Deliver by · the channel's service level (the old "Order summary" and "Shipping service" facts). */
-export function deliveryFacts(o: DetailOrder) {
+export function deliveryFacts(o: DetailOrder, now = new Date()) {
   const meta = o.amazonMetadata ?? {}
   const level = meta.ShipmentServiceLevelCategory ?? meta.ShipServiceLevel ?? null
   const facts = [
-    { label: 'Ship by', value: o.shipByDate ? whenWords(o.shipByDate) : 'No ship-by date' },
+    { label: 'Ship by', value: o.shipByDate ? momentWords(o.shipByDate, now) : 'No ship-by date' },
     { label: 'Deliver by', value: o.latestDeliveryDate ? dayWords(o.latestDeliveryDate) : `Not sent by ${chName(o)}` },
   ]
   if (level) facts.push({ label: 'Shipping', value: String(level) })
   return facts
-}
-
-/** The channel's own buyer-messages page (Amazon), else a mail to the buyer; null when there is neither. */
-export function channelMessagesLink(o: DetailOrder): { href: string; words: string } | null {
-  if (o.channel === 'AMAZON' && o.marketplace) return { href: amazonMessages(o.marketplace, o.channelOrderId), words: 'Buyer messages in Seller Central' }
-  if (o.customerEmail) return { href: `mailto:${o.customerEmail}`, words: 'E-mail the buyer' }
-  return null
 }
 
 /** Amazon's PaymentMethod codes in words (audit O35: "Standard" / "Other" told a person nothing). */

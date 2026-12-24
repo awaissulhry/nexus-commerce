@@ -248,7 +248,7 @@ export function numbersTiles(s: SyncOverview['summary'] | null | undefined): Num
     { key: 'held', label: 'Sync held', value: s ? (m.PAUSED ?? 0) + (m.PAUSED_POLICY ?? 0) + (m.EXCLUDED ?? 0) : null, help: 'Listings whose stock sync is held right now: held one by one, held by a channel policy, or excluded shared variants. They keep selling; no quantity is sent.' },
     { key: 'fba', label: 'FBA (excluded)', value: s ? m.FBA ?? 0 : null, help: 'Amazon-managed (FBA) listings. Amazon owns the quantity — Sync Control never writes them.' },
     { key: 'routed', label: 'Routed locations', value: s?.routedLocations ?? null, help: 'Warehouse locations restricted to specific channels/markets. 0 means every location feeds everywhere.' },
-    { key: 'policies', label: 'Policies', value: s?.policies ?? null, help: 'Active channel/market rules (push kill-switches and new-listing defaults).' },
+    { key: 'policies', label: 'Policies', value: s?.policies ?? null, help: 'Rules for a whole channel or market: what is held, and how new listings start.' },
   ]
 }
 

@@ -47,6 +47,7 @@ import {
   type ICellRendererParams,
 } from '@/design-system/grid'
 
+import { plainMessage } from './plainMessage'
 import styles from './readiness.module.css'
 import { chipGlyph, LIVE_COLUMN, onChannelWords, type ChipGlyph } from './liveMarks'
 import { CHANNEL_STATE_OPTIONS } from './liveFilters'
@@ -341,7 +342,7 @@ export function NextStepCell(p: CellParams) {
         {step.label}
       </Link>
       {/* Compact rows hold two lines; the message stays in the link's hover title there. */}
-      {density !== 'compact' && step.message && <span className={styles.stepMessage} title={step.message}>{step.message}</span>}
+      {density !== 'compact' && step.message && <span className={styles.stepMessage} title={plainMessage(step.message)}>{plainMessage(step.message)}</span>}
       <span className={styles.stepPlace}>{place}</span>
     </div>
   )

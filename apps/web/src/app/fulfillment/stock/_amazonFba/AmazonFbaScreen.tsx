@@ -36,7 +36,7 @@ import { streamsEnabled } from '@/lib/sync/dev-stream-gate'
 import type { InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { crossLinkHref } from '../../_area/links'
 import { windowHref } from '../../_area/window/windowParam'
@@ -77,7 +77,7 @@ interface ViewPage extends Partial<Omit<FbaParams, 'page' | 'view'>> { columns?:
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
 export function AmazonFbaScreen() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const phone = useNarrow()
   const { status: authStatus, has } = useAuth()

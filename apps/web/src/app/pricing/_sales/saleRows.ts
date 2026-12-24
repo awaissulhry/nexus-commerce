@@ -1,6 +1,6 @@
 /** Sales and offers — the words of a row, and what its one button does. Pure: `saleRows.vitest.test.ts`. */
 import type { SaleRow, SaleVerb, SaleWhen } from '../_lib/answers'
-import { longDay, many, money, placeLines, shortDay } from '../_lib/words'
+import { longDay, many, minus, money, placeLines, shortDay } from '../_lib/words'
 
 export const WHENS: ReadonlyArray<{ id: SaleWhen; title: string; note: string }> = [
   { id: 'RUNNING', title: 'Running', note: 'buyers see these prices now' },
@@ -14,10 +14,10 @@ export function kindWords(r: Pick<SaleRow, 'kind' | 'where'>): string {
 export function howWords({ how }: Pick<SaleRow, 'how'>): string {
   const cash = (big: number | null, currency: string | null) => (big === null ? 'Not known' : money(Math.round(big * 100), currency ?? 'EUR'))
   switch (how.type) {
-    case 'PERCENT': return how.value === null ? 'Not known' : `−${how.value} %`
-    case 'AMOUNT': return `−${cash(how.value, how.currency)}`
+    case 'PERCENT': return how.value === null ? 'Not known' : minus(`${how.value} %`)
+    case 'AMOUNT': return minus(cash(how.value, how.currency))
     case 'PRICE': return cash(how.value, how.currency)
-    case 'TIERS': return how.tiers?.length ? how.tiers.map((t) => `−${t.percentOff} % for ${t.minQty}+`).join(', ') : 'Not known'
+    case 'TIERS': return how.tiers?.length ? how.tiers.map((t) => `${minus(`${t.percentOff} %`)} for ${t.minQty}+`).join(', ') : 'Not known'
     case 'FROM_TO': { const say = (c?: number | null) => (c === null || c === undefined ? 'Not known' : money(c, how.currency ?? 'EUR')); return `${say(how.fromCents)} → ${say(how.toCents)}` }
   }
 }
@@ -30,9 +30,9 @@ export function dayLines(r: Pick<SaleRow, 'kind' | 'when' | 'firstDay' | 'lastDa
   return { days, at, part: r.when === 'RUNNING' && day !== null && r.days ? Math.min(1, day / r.days) : null }
 }
 /** "Amazon IT" · "eBay IT · Shopify". */
-export function whereLines(r: Pick<SaleRow, 'whereNames'>): [string, string] {
+export function whereLines(r: Pick<SaleRow, 'whereNames'> & { kind?: SaleRow['kind'] }): [string, string] {
   const [one, ...rest] = placeLines(r.whereNames)
-  return [one ?? 'Nowhere', rest.join(' · ')]
+  return [one ?? (r.kind === 'PRICE_CHANGE' ? 'No market follows it' : 'Nowhere'), rest.join(' · ')]
 }
 export const productsWords = (r: Pick<SaleRow, 'products' | 'productCount'>) => (r.productCount === 1 && r.products[0] ? r.products[0].name : many(r.productCount, 'product'))
 

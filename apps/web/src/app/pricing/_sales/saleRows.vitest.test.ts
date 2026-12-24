@@ -23,6 +23,7 @@ describe('a row of Sales and offers', () => {
     expect(howWords(row({ how: { type: 'TIERS', value: null, currency: null, tiers: [{ minQty: 2, percentOff: 8 }] } }))).toBe('−8 % for 2+')
     expect(kindWords(row({ where: ['EBAY:DE'] }))).toBe('Markdown')
     expect(whereLines(row())).toEqual(['Amazon IT', 'eBay IT · Shopify'])
+    expect(whereLines(row({ kind: 'PRICE_CHANGE', whereNames: [] }))[0]).toBe('No market follows it')
   })
   it('🔴 a price that is not back comes before everything; the question says what happens on the channel', () => {
     expect(mainVerb({ when: 'ENDED', actions: ['AGAIN', 'PUT_BACK'] })).toBe('PUT_BACK')

@@ -12,7 +12,7 @@ import { Button, Input, Skeleton } from '@/design-system/primitives'
 import type { SaleRow, Tier } from '../_lib/answers'
 import { get, send } from '../_lib/api'
 import { placeName } from '../_lib/model'
-import { many, money, pct, shortTitle, today } from '../_lib/words'
+import { many, money, pct, shortTitle, today, typedNumber } from '../_lib/words'
 import { usePriceRows } from '../_prices/usePriceRows'
 import { useOffer, useProblem } from '../_shell/messages'
 import { moreLines, tiersOf } from './buyMore'
@@ -111,7 +111,7 @@ export function BuyMoreWindow({ row, products: first, onClose, onSent, kinds }: 
               </div>
             ))}
             <span className={s.row}>
-              {percents.length < 3 && <Button size={size} touch={narrow} variant="ghost" onClick={() => setPercents((all) => [...all, String((Number(all.at(-1)) || 0) + 3)])}><Plus size={12} aria-hidden /> {percents.length + 2} pieces</Button>}
+              {percents.length < 3 && <Button size={size} touch={narrow} variant="ghost" onClick={() => setPercents((all) => [...all, String((typedNumber(all.at(-1) ?? '') ?? 0) + 3)])}><Plus size={12} aria-hidden /> {percents.length + 2} pieces</Button>}
               {!badTiers && !same && <Button size={size} touch={narrow} variant="link" onClick={() => void keepSteps()}><Bookmark size={12} aria-hidden /> Keep these steps</Button>}
             </span>
             <small className={s.muted}>eBay knows 2, 3 and 4 pieces. It counts them by itself.</small>

@@ -35,7 +35,7 @@ import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/pa
 import { Button, Input, SegmentedControl, Select, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { windowHref } from '../../_area/window/windowParam'
 import { comingLater, needsPermission } from '../../_lib/heldWords'
@@ -99,7 +99,7 @@ const SLOW_CSV: CsvColumn<SlowRow>[] = [
 interface ViewPage extends Partial<Omit<InsightsParams, 'page' | 'view'>> { hiddenOut?: string[]; hiddenSlow?: string[]; density?: GridDensityName }
 
 export function InsightsScreen() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const phone = useNarrow()
   const { toast } = useToast()

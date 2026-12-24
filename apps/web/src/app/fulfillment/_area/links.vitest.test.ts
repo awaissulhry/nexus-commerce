@@ -46,13 +46,13 @@ describe('crossPageLinks: the one map', () => {
     expect(crossLinkHref('stockFba')).toBe('/fulfillment/stock/amazon-fba')
     expect(crossLinkHref('replenishFba')).toBe('/fulfillment/replenishment')
     expect(crossLinkHref('inbound')).toBe('/fulfillment/inbound')
-    expect(crossLinkHref('order', 'o1')).toBe('/orders/o1')
+    expect(crossLinkHref('order', 'o1')).toBe('/orders/all?order=o1')
     expect(crossLinkHref('product', 'p 1')).toBe('/products/p%201')
     expect(crossLinkHref('returns')).toBe('/fulfillment/returns')
     // One return or order: the Returns page's own search (it reads no `?id=`).
     expect(returnsSearchHref('RMA 1/2')).toBe('/fulfillment/returns?q=RMA%201%2F2')
     expect(returnsSearchHref(null)).toBe('/fulfillment/returns')
-    expect(crossLinkHref('ordersTrash')).toBe('/orders?showDeleted=true')
+    expect(crossLinkHref('ordersTrash')).toBe('/orders/all?view=trash')
   })
 
   it('outside links say they open in Nexus', () => {

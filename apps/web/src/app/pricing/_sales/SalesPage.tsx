@@ -65,7 +65,7 @@ export function Days({ row }: { row: SaleRow }) {
 }
 const DaysCell = only((r) => <Days row={r} />)
 const SoldCell = only((r) => (r.kind === 'PRICE_CHANGE' || r.sold === null ? <span className={s.none}>{r.when === 'PLANNED' ? 'Not yet' : 'Not counted'}</span> : <span className={s.stack}><b>{r.sold.pieces.toLocaleString('en-GB')}</b><small>{r.sold.before.toLocaleString('en-GB')} before</small></span>))
-const LowCell = only((r) => <span className={s.stack}><b data-tone={r.lowest === null ? undefined : r.lowest.margin < 15 ? 'bad' : r.lowest.margin < 20 ? 'warn' : undefined}>{r.lowest === null ? 'Not known' : pct(r.lowest.margin)}</b><small title={r.lowest ? `${r.lowest.name}, ${r.lowest.where}` : undefined}>{r.lowest ? (r.productCount > 1 ? `${r.lowest.name}, ${r.lowest.where}` : r.lowest.where) : 'a cost is not known'}</small></span>)
+const LowCell = only((r) => <span className={s.stack}><b data-tone={r.lowest === null ? undefined : r.lowest.margin < 15 ? 'bad' : r.lowest.margin < 20 ? 'warn' : undefined}>{r.lowest === null ? 'Not known' : pct(r.lowest.margin)}</b><small title={r.lowest ? `${r.lowest.name}, ${r.lowest.where}` : undefined}>{r.lowest ? (r.productCount > 1 ? `${r.lowest.name}, ${r.lowest.where}` : r.lowest.where) : r.where.length ? 'a cost is not known' : 'on no market'}</small></span>)
 const StateCell = only((r) => { const { pill, note } = stateLines(r); return <span className={s.stack}><span><Pill tone={TONE[r.state.code]} size="sm">{pill}</Pill></span><small title={note}>{note}</small></span> })
 function VerbButton({ row, touch }: { row: SaleRow; touch?: boolean }) {
   const { run, held } = useContext(Verbs)
@@ -152,6 +152,9 @@ export function SalesPage() {
     [heldEdit])
   const endLeft = async () => {
     if (!data?.leftovers) return
+    // eBay ends them for good: no Undo, so one question.
+    const { count: many_, names } = data.leftovers, one = many_ === 1
+    if (!(await question.ask({ title: `End ${many(many_, 'discount')} on eBay now?`, words: `Buyers pay the normal price again for ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}. eBay ends ${one ? 'it' : 'them'} for good.`, yes: one ? 'Yes, end it' : 'Yes, end them', no: one ? 'No, keep it' : 'No, keep them', danger: true }))) return
     const answer = await command<{ ended: number; failed: string[] }>('POST', at('/sales/leftovers/end'), { ids: data.leftovers.ids })
     if (answer.data === null) problem(answer.error)
     else if (answer.data.failed.length) problem(`${answer.data.ended ? `${many(answer.data.ended, 'discount')} ended. ` : ''}${answer.data.failed[0]}`)
@@ -227,7 +230,7 @@ export function SalesPage() {
               <article key={r.id} className={s.card}>
                 <div className={s.cardTop}><span className={s.stack}><b>{r.name}</b><small>{kindWords(r)} · {howWords(r)}</small></span><Pill tone={TONE[r.state.code]} size="sm">{stateLines(r).pill}</Pill></div>
                 <Shots row={r} />
-                <p>{r.whereNames.join(', ') || 'Nowhere'}</p>
+                <p>{r.whereNames.join(', ') || whereLines(r)[0]}</p>
                 <p>{dayLines(r).days} · {dayLines(r).at}</p>
                 <p>{r.sold === null ? (r.when === 'PLANNED' ? 'Not started' : 'Not counted') : `${r.sold.pieces} sold`} · lowest margin {r.lowest === null ? 'not known' : pct(r.lowest.margin)}</p>
                 <span className={s.cardButtons}><VerbButton row={r} touch /><Button touch onClick={() => setOpen(r.id)}>Open</Button></span>

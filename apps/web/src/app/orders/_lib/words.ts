@@ -16,13 +16,18 @@ export function boughtWords(at: string | null, now: Date): string {
   return near ? `${new Intl.DateTimeFormat('en-GB', { timeZone: SHOP_ZONE, weekday: 'short' }).format(new Date(at))} ${clockAt(at)}` : rowTime(at, now)
 }
 
+/** "7 h 48 min" while it is near, then "27 h". */
+const leftWords = (ms: number): string => {
+  const minutes = Math.floor(ms / 60_000), hours = Math.floor(minutes / 60)
+  return hours >= 1 && hours < 12 && minutes % 60 ? `${hours} h ${minutes % 60} min` : durationWords(ms)
+}
 export interface Due { words: string; tone: string; /** "7 h 48 min left"; null = the day is far enough. */ left: string | null; late: boolean }
 /** The ship-by clock of a row: "Today 17:00" and "7 h left". The day and the tone come from the server. */
 export function dueOf(row: Pick<OrderRow, 'shipBy'>, now: Date): Due | null {
   if (!row.shipBy) return null
   const ms = Date.parse(row.shipBy.at) - now.getTime()
   const words = row.shipBy.words
-  return { words: words.charAt(0).toUpperCase() + words.slice(1), tone: row.shipBy.tone, late: ms < 0, left: ms > 0 && ms < 2 * DAY ? `${durationWords(ms)} left` : null }
+  return { words: words.charAt(0).toUpperCase() + words.slice(1), tone: row.shipBy.tone, late: ms < 0, left: ms > 0 && ms < 2 * DAY ? `${leftWords(ms)} left` : null }
 }
 
 export const totalWords = (row: Pick<OrderRow, 'total'>) => moneyWords(row.total.amount, row.total.currency)

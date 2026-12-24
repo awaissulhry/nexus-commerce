@@ -14,8 +14,8 @@ import prisma from '../../../db.js'
 import { ebayMarkdownBenefit } from '../../ebay-markdown-benefit.js'
 import { daysBetween, isDay } from '../../numbers/period.js'
 import { todayIn } from '../sale-days.js'
-import { lowestBefore } from '../prices/lowest-price.js'
-import { money } from '../prices/price-change.js'
+import { money } from '../money-words.js'
+import { lowestBefore, notLower, notLowerWords } from '../prices/lowest-price.js'
 import type { PriceCell, PriceColumn, PriceRow, PriceSize, PriceTable } from '../prices/prices-read.js'
 import { dayWords } from '../days-words.js'
 
@@ -36,7 +36,7 @@ export interface SaleAsk {
   /** A price of its own for some lines ("Use the floor price"), in cents. */
   own?: Record<string, number>
 }
-export type SaleNo = 'FLOOR' | 'OTHER_SALE' | 'NOT_BELOW' | 'CURRENCY' | 'NOT_ON' | 'CHANNEL' | 'NO_PRICE'
+export type SaleNo = 'FLOOR' | 'NOT_LOWER' | 'OTHER_SALE' | 'NOT_BELOW' | 'CURRENCY' | 'NOT_ON' | 'CHANNEL' | 'NO_PRICE'
 export interface SalePlanLine {
   listingId: string
   productId: string
@@ -81,6 +81,8 @@ export function salePriceOf(nowCents: number, ask: Pick<SaleAsk, 'how' | 'value'
   const raw = ask.how === 'PERCENT' ? Math.round(nowCents * (1 - ask.value / 100)) : ask.how === 'AMOUNT' ? nowCents - ask.value : ask.value
   return ask.endsIn90 && ask.how !== 'PRICE' ? downTo90(raw) : raw
 }
+/** The next price that a buyer sees as lower: one percent or more under `cents`, and on .90 when the sale is. */
+export const justUnder = (value: number, endsIn90?: boolean) => { const under = Math.floor(value * 0.99); return endsIn90 ? downTo90(under) : under }
 export const overlaps = (a: { first: string; last: string | null }, b: { first: string; last: string | null }) => a.first <= (b.last ?? '9999-12-31') && b.first <= (a.last ?? '9999-12-31')
 
 export function checkAsk(ask: SaleAsk): void {
@@ -106,7 +108,7 @@ export async function planSale(ask: SaleAsk, table: PriceTable, opts: { saleId?:
     .flatMap((size) => columns.flatMap((column) => (size.cells[column.key] ? [{ row, size, cell: size.cells[column.key], column }] : []))))
   const [others, lowest] = await Promise.all([
     otherSales(spots.map((s) => s.cell.listingId), opts.saleId),
-    lowestBefore(spots.map((s) => ({ listingId: s.cell.listingId, productId: s.size.productId, channel: s.column.channel, marketplace: s.column.market, normalCents: s.cell.normalCents })), ask.firstDay, 30, opts.saleId),
+    lowestBefore(spots.map((s) => placeOf(s.size, s.cell, s.column)), ask.firstDay, 30, opts.saleId),
   ])
   const live = process.env.NEXUS_EBAY_MARKDOWN_LIVE === '1'
   const held = (c: PriceColumn): string | null => {
@@ -117,9 +119,9 @@ export async function planSale(ask: SaleAsk, table: PriceTable, opts: { saleId?:
   const lines = spots.map((spot): SalePlanLine => lineOf(spot, ask, table, { others: others.get(spot.cell.listingId) ?? [], lowest: lowest.get(spot.cell.listingId) ?? null, held: held(spot.column), saleId: opts.saleId, today: todayIn(spot.column.market, now) }))
   // eBay's own discount can be a little lower than asked: what is left and the floor are looked at again with it.
   const spotOf = new Map(spots.map((s) => [s.cell.listingId, s]))
-  const along = await ebayWholeListings(lines, table, (line) => {
+  const along = await ebayWholeListings(lines, table, ask, opts.saleId, (line) => {
     const { cell } = spotOf.get(line.listingId)!
-    Object.assign(line, { useCents: undefined, ask: undefined, ...floorOf(line.saleCents!, cell, table, line.currency) })
+    Object.assign(line, { useCents: undefined, ask: undefined, ...(tooHigh(line.saleCents!, line.oldCents, cell, line.currency, ask.endsIn90) ?? floorOf(line.saleCents!, cell, table, line.currency)) })
   })
   const good = lines.filter((l) => l.ok)
   const margins = good.filter((l) => l.margin !== null)
@@ -130,6 +132,8 @@ export async function planSale(ask: SaleAsk, table: PriceTable, opts: { saleId?:
     columns: columns.map((c) => ({ key: c.key, way: wayOf(c.channel), name: [c.channelName, c.market === 'GLOBAL' ? '' : c.name, c.account ? `(${c.account})` : ''].filter(Boolean).join(' '), words: WAY_WORDS[wayOf(c.channel)], held: held(c), lines: lines.filter((l) => l.column === c.key && l.ok).length })),
   }
 }
+
+const placeOf = (size: PriceSize, cell: PriceCell, column: PriceColumn) => ({ listingId: cell.listingId, productId: size.productId, channel: column.channel, marketplace: column.market, normalCents: cell.normalCents })
 
 interface Other { name: string; first: string; last: string | null }
 /** The open lines of other sales on these listings. */
@@ -158,14 +162,22 @@ function lineOf({ row, size, cell, column }: Spot, ask: SaleAsk, table: PriceTab
   if (ask.how !== 'PERCENT' && ask.currency!.toUpperCase() !== currency) return no('CURRENCY', `Sells in ${currency}, not in ${ask.currency!.toUpperCase()}`)
   const saleCents = ask.own?.[cell.listingId] ?? salePriceOf(cell.normalCents, ask)
   base.saleCents = saleCents
-  if (saleCents <= 0 || saleCents >= cell.normalCents) return no('NOT_BELOW', `${say(Math.max(0, saleCents))} is not below the price ${say(cell.normalCents)}`)
+  if (saleCents <= 0) return { ...no('NOT_BELOW', `That is more off than the price ${say(cell.normalCents)}`), saleCents: null }
+  if (saleCents >= cell.normalCents) return no('NOT_BELOW', `${say(saleCents)} is not below the price ${say(cell.normalCents)}`)
   if (at.lowest !== null && at.lowest > 0) base.shownPercent = Math.round((1 - saleCents / at.lowest) * 100)
   const other = at.others.find((o) => overlaps(o, { first: ask.firstDay, last: ask.lastDay }))
   if (other) return no('OTHER_SALE', `Already in "${other.name}"${other.last ? ` until ${dayWords(other.last)}` : ''}`)
   // A sale typed on the listing itself, that no sale of this page made.
   const typed = cell.sale && !cell.sale.saleId ? { first: cell.sale.from ?? at.today, last: cell.sale.until } : cell.next && !cell.next.name ? { first: cell.next.from, last: cell.next.until } : null
   if (typed && overlaps(typed, { first: ask.firstDay, last: ask.lastDay })) return no('OTHER_SALE', `It has a sale of its own${typed.last ? ` until ${dayWords(typed.last)}` : ` from ${dayWords(typed.first)}`}`)
-  return { ...base, ...floorOf(saleCents, cell, table, currency) }
+  return { ...base, ...(tooHigh(saleCents, at.lowest, cell, currency, ask.endsIn90) ?? floorOf(saleCents, cell, table, currency)) }
+}
+
+/** Not lower than the 30 days before: no discount. With the price just under it when the floor allows that. */
+function tooHigh(saleCents: number, lowest: number | null, cell: PriceCell, currency: string, endsIn90?: boolean): Partial<SalePlanLine> | null {
+  if (!notLower(saleCents, lowest)) return null
+  const words = notLowerWords(lowest, currency), useCents = [justUnder(lowest, endsIn90), justUnder(lowest)].find((c) => c > 0 && (cell.floorCents === null || c >= cell.floorCents))
+  return { keepCents: null, margin: null, ok: false, no: 'NOT_LOWER', words: useCents === undefined ? `${words}. Lower goes under the floor of ${money(cell.floorCents!, currency)}` : words, useCents }
 }
 
 /** What a sale price leaves, and the two floors: a typed one is a wall, a worked-out one asks. */
@@ -185,10 +197,11 @@ function floorOf(saleCents: number, cell: PriceCell, table: PriceTable, currency
  * discount eBay takes, and their real prices; when eBay takes none, the lines say so. A size of that listing which is not
  * in the sale gets the discount too: when that puts it under its own floor, the listing stays out.
  */
-async function ebayWholeListings(lines: SalePlanLine[], table: PriceTable, again: (line: SalePlanLine) => void): Promise<number> {
-  const ebay = lines.filter((l) => l.way === 'EBAY' && (l.ok || l.no === 'FLOOR'))
+async function ebayWholeListings(lines: SalePlanLine[], table: PriceTable, ask: SaleAsk, saleId: string | undefined, again: (line: SalePlanLine) => void): Promise<number> {
+  const ebay = lines.filter((l) => l.way === 'EBAY' && (l.ok || l.no === 'FLOOR' || l.no === 'NOT_LOWER'))
   if (!ebay.length) return 0
-  const cells = new Map(table.rows.flatMap((r) => r.sizes.flatMap((s) => Object.values(s.cells).map((c) => [c.listingId, { cell: c, size: s.size ?? s.sku }] as const))))
+  const column = new Map(table.columns.map((c) => [c.key, c]))
+  const cells = new Map(table.rows.flatMap((r) => r.sizes.flatMap((s) => Object.entries(s.cells).map(([key, c]) => [c.listingId, { cell: c, size: s.size ?? s.sku, place: placeOf(s, c, column.get(key.split('#')[0])!) }] as const))))
   const items = await prisma.channelListing.findMany({ where: { id: { in: ebay.map((l) => l.listingId) } }, select: { id: true, externalListingId: true } })
   const itemOf = new Map(items.map((i) => [i.id, i.externalListingId]))
   const groups = new Map<string, SalePlanLine[]>()
@@ -198,17 +211,20 @@ async function ebayWholeListings(lines: SalePlanLine[], table: PriceTable, again
     groups.set(item, [...(groups.get(item) ?? []), l])
   }
   const mates = await prisma.channelListing.findMany({ where: { channel: 'EBAY', externalListingId: { in: [...groups.keys()] } }, select: { id: true, externalListingId: true } })
+  const lowest = await lowestBefore(mates.flatMap((m) => cells.get(m.id)?.place ?? []), ask.firstDay, 30, saleId)
   let along = 0
   const out = (group: SalePlanLine[], words: string) => { for (const l of group) if (l.ok) Object.assign(l, { ok: false, no: 'CHANNEL', words }) }
   for (const [item, group] of groups) {
     const asked = group.filter((l) => l.ok)
     if (!asked.length) continue
-    const cut = ebayCut(asked)
+    const cut = ebayCut(asked, own(asked, ask))
     if (!cut) { out(group, 'eBay takes 5 to 80 % in whole percents, or a whole amount of money'); continue }
     const cutOf = (cents: number) => (cut.type === 'PERCENTAGE' ? Math.round((cents * (100 - cut.value)) / 100) : cents - cut.value)
     const others = mates.filter((m) => m.externalListingId === item && !asked.some((l) => l.listingId === m.id)).flatMap((m) => cells.get(m.id) ?? []).filter(({ cell }) => !cell.off && cell.normalCents !== null)
     const wall = others.find(({ cell }) => cell.floorHow !== 'COSTS' && cell.floorCents !== null && cutOf(cell.normalCents!) < cell.floorCents)
     if (wall) { out(group, `eBay puts the whole listing on sale, and size ${wall.size} would go under its floor`); continue }
+    const dear = others.find(({ cell }) => notLower(cutOf(cell.normalCents!), lowest.get(cell.listingId) ?? null))
+    if (dear) { out(group, `eBay puts the whole listing on sale, and size ${dear.size} would not be lower than its last 30 days (${money(lowest.get(dear.cell.listingId)!, asked[0].currency)})`); continue }
     along += others.length
     for (const l of asked) {
       l.saleCents = cutOf(l.nowCents!)
@@ -223,13 +239,20 @@ export interface EbayCut { type: 'PERCENTAGE' | 'AMOUNT'; /** A percent, or cent
 /** The discount of a line's eBay listing, for the sender. */
 export const ebayCuts = new WeakMap<SalePlanLine, EbayCut>()
 
+/** What the prices typed for single sizes ask of the one discount: enough percent for one that must be lower, not more than one at its floor takes. */
+function own(group: readonly SalePlanLine[], ask: SaleAsk): { least: number; most: number } {
+  const typed = group.flatMap((l) => { const cents = ask.own?.[l.listingId]; return cents === undefined || !l.nowCents ? [] : [{ cents, off: (1 - cents / l.nowCents) * 100, asked: salePriceOf(l.nowCents, ask) }] })
+  return { least: Math.max(0, ...typed.filter((t) => t.cents < t.asked).map((t) => Math.ceil(t.off - 1e-9))), most: Math.min(100, ...typed.filter((t) => t.cents > t.asked).map((t) => Math.floor(t.off + 1e-9))) }
+}
+
 /** One discount for all sizes of an eBay listing: the same whole amount off when all lines ask for it, else the nearest whole percent. */
-export function ebayCut(group: ReadonlyArray<Pick<SalePlanLine, 'nowCents' | 'saleCents' | 'currency'>>): Omit<EbayCut, 'item'> | null {
+export function ebayCut(group: ReadonlyArray<Pick<SalePlanLine, 'nowCents' | 'saleCents' | 'currency'>>, within = { least: 0, most: 100 }): Omit<EbayCut, 'item'> | null {
   const off = new Set(group.map((l) => l.nowCents! - l.saleCents!))
   if (off.size === 1) {
     const [amount] = off
     if (group.every((l) => ebayMarkdownBenefit({ discountType: 'FIXED_PRICE', discountValue: l.saleCents! / 100, price: l.nowCents! / 100, currency: l.currency }).ok)) return { type: 'AMOUNT', value: amount }
   }
-  const percent = Math.round(group.reduce((s, l) => s + (1 - l.saleCents! / l.nowCents!) * 100, 0) / group.length)
+  if (within.least > within.most) return null
+  const percent = Math.min(within.most, Math.max(within.least, Math.round(group.reduce((s, l) => s + (1 - l.saleCents! / l.nowCents!) * 100, 0) / group.length)))
   return ebayMarkdownBenefit({ discountType: 'PERCENTAGE', discountValue: percent, price: group[0].nowCents! / 100, currency: group[0].currency }).ok ? { type: 'PERCENTAGE', value: percent } : null
 }

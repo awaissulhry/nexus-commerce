@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  BULK_MAX, contactHint, CONTACT_NO_ORDER, DELETE_WORDS, contactDraft, EXC_WORDS, TRASH_HELD, canRelease, canRetry, canVoid, contactOrderOf,
+  BULK_MAX, CONTACT_NO_ORDER, DELETE_WORDS, contactDraft, EXC_WORDS, TRASH_HELD, canRelease, canRetry, canVoid,
   deleteHeld, excBulk, excKind, excMain, hasLabel, isReturned, releaseAnswer, retryAnswer, trackWords, trashAnswer, trashBulkHeld,
 } from './exceptionsModel'
 import { PRINTED_HELD, VOID_UNSURE } from './printedModel'
@@ -135,15 +135,8 @@ describe('Contact buyer (R8: the order page’s draft modal)', () => {
     expect(contactDraft(row({ status: 'RETURNED', exceptionReason: 'RETURNED' }))).toMatch(/came back to us/)
     expect(contactDraft(row({ exceptionReason: 'RETURNED_TO_SENDER' }))).toMatch(/on its way back to us/)
     expect(contactDraft(row({ exceptionReason: 'DELIVERY_ATTEMPTED' }))).toMatch(/is delayed with the carrier/)
-    // Lead L10: the language is named once (the subtitle); the hint names it only where the words are not in it yet.
-    expect(contactHint({ marketplace: 'IT' })).toBe('These words are in English: change them to Italian before it is sent.')
-    expect(contactHint({ marketplace: 'DE' })).toBe('These words are in English: change them to German before it is sent.')
-    expect(contactHint({ marketplace: 'UK' })).toBe('Ready-made words: change them before it is sent if needed.')
-    expect(contactHint({ marketplace: null })).not.toMatch(/English|language/)
   })
-  it('the order the draft is about; none without an order', () => {
-    expect(contactOrderOf(row())).toEqual({ id: 'o1', channel: 'EBAY', marketplace: 'IT', customerName: 'Carla Esposito' })
-    expect(contactOrderOf(row({ order: null }))).toBeNull()
+  it('a parcel without an order says why there is nobody to write to', () => {
     expect(CONTACT_NO_ORDER).toBe('This parcel has no order to write about')
   })
 })

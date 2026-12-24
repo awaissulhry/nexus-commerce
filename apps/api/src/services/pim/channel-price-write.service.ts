@@ -65,6 +65,7 @@ import { masterCurrency } from '../fx-rate.service.js'
 import { boundsApply, priceBoundsOf, storedPriceReason, zeroPriceReason } from '../price-bounds.service.js'
 import type { MarketCurrencyRow } from './market-currency.js'
 import { MATRIX_COPY } from '@nexus/shared/matrix-contract'
+import { noDiscount, notLowerPart } from '../pricing/prices/lowest-price.js'
 import { announceListingValues, type ListingValueField } from '../listing-values-events.js'
 import { readAmazonOfferFacts } from '../amazon/offer-facts.js'
 import { amazonSellerBoundsRefusal } from '../amazon/offer-attributes.js'
@@ -77,6 +78,7 @@ import { storedAmazonLiveLeaf, withAmazonLiveLeaves } from './amazon-fulfilment-
 const VALID_SYNC_TARGETS = new Set(['AMAZON', 'EBAY', 'SHOPIFY', 'WOOCOMMERCE', 'ETSY'])
 /** The same operator grace window the FOLLOW/PIN primitives and the master-price cascade use: 30 s to undo before the push leaves. */
 const PRICE_HOLD_MS = FOLLOWER_PRICE_HOLD_MS
+const SALE_LOOKED_AT: ReadonlySet<string> = new Set<PriceWriteUnguardedReason>(['price-sale', 'price-undo', 'publish-accepted'])
 
 /**
  * 🔴 PLAN Step 2.2 — the reasons a price write may run with NO version guard.
@@ -341,6 +343,15 @@ export async function writeChannelPrices(input: {
   /** What each applied write changed that a person sees (`listing.values_changed`, after commit). */
   const announced: Array<{ listingId: string; fields: ListingValueField[] }> = []
 
+  // A sale that is not lower than the 30 days before it is no discount (`pricing/prices/lowest-price.ts`). A sale of Pricing was
+  // looked at there with the sale itself left out; Undo puts back what was there; what Amazon took already is only written down.
+  // The same price from the same first day, only with another last day, was looked at when it began.
+  const noSale = await noDiscount(input.recordOnly ? [] : input.targets.flatMap((t) => {
+    if (t.sale?.value == null || !t.sale.start || SALE_LOOKED_AT.has(t.unguardedReason ?? '')) return []
+    const same = decimalToNumber(byId.get(t.listingId)?.salePrice) === round2(Number(t.sale.value)) && windows.get(t.listingId)?.start === t.sale.start
+    return same ? [] : [{ listingId: t.listingId, saleCents: Math.round(Number(t.sale.value) * 100), firstDay: t.sale.start }]
+  }))
+
   targets: for (const t of input.targets) {
     const found = byId.get(t.listingId)
     let retried = false
@@ -593,6 +604,8 @@ export async function writeChannelPrices(input: {
         const outside = boundsSpeak ? storedPriceReason(nextSale!.value, priceBoundsOf(l.product ?? {})) : zeroPriceReason(nextSale!.value)
         if (outside) { refuse(`${who}: the sale was not set — ${outside}. Change the sale price, or the floor or ceiling on the product. Nothing was changed.`); continue targets }
         if (effectivePrice != null && nextSale!.value >= effectivePrice) { refuse(`${who}: the sale was not set — ${nextSale!.value.toFixed(2)} is not below the price ${effectivePrice.toFixed(2)}. Nothing was changed.`); continue targets }
+        const lowest = noSale.get(l.id)
+        if (lowest !== undefined) { refuse(`${who}: the sale was not set — ${notLowerPart(lowest, currency)}. By the EU rule it is no discount. Nothing was changed.`); continue targets }
       }
       // Amazon deactivates an offer priced outside the seller's own minimum and maximum, and the price job refuses it: the
       // price this change sends (or keeps sending) is checked against the bounds after the change. Publish's promotion is

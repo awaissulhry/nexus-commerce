@@ -4,7 +4,7 @@
  *   FOLLOW_STEPS          "Where a Follow number comes from — first match wins" (the core's order, ST-1 §2.2)
  *   policyTableRows       one row per channel (its all-markets default when it has no policy) + every real policy
  *   policyLastChange      "held 9 Dec by sara · photos being redone" from the history, else the row's own date
- *   policyDialogWords     the hold / release / new-listing confirm (the old KILL-SWITCH words, the board's three points)
+ *   policyDialogWords     the hold / release / new-listing confirm (its sentence, the board's three points)
  *   policyMarketChoices   All markets + the markets the channel's listings are on (Etsy: All markets only)
  *   accountChoices        All accounts + the channel's accounts (GET /api/connections?all=true)
  *   listingsInScope       how many listings a policy covers now
@@ -20,18 +20,18 @@ import {
 
 export interface PolicyPatch { pushesPaused?: boolean; newListingDefaultMode?: 'FOLLOW' | 'PAUSED' }
 
-/** The confirm of a policy change (the old page's words, word for word). */
+/** The confirm of a policy change, in plain words (2026-12-24: "KILL-SWITCH … AMAZON:all markets … recascades to pool truth" said it in code). */
 export function policyConfirmWords(channel: string, marketplace: string, patch: PolicyPatch): { title: string; description: string; scope: string } {
-  const scope = `${channel}:${marketplace === '*' ? 'all markets' : marketplace}`
+  const scope = marketplace === '*' ? `${channelWord(channel)} (all markets)` : `${channelWord(channel)} ${marketplace}`
   const description =
     patch.pushesPaused === true
-      ? `KILL-SWITCH: the stock sync of ${scope} is held — nothing pushes there until you release it. Current marketplace quantities freeze as they are.`
+      ? `Nexus sends no stock number to ${scope} until you release it. Buyers keep seeing the numbers of now.`
       : patch.pushesPaused === false
-        ? `The stock sync of ${scope} is released — every product in scope recascades to pool truth now.`
+        ? `Nexus sends stock numbers to ${scope} again, and sends the right number of every product there now.`
         : patch.newListingDefaultMode === 'PAUSED'
-          ? `New listings on ${scope} created from now on start with their stock sync held (dark) instead of following the pool. Existing listings are untouched.`
-          : `New listings on ${scope} follow the pool from birth again.`
-  return { title: `Policy — ${scope}`, description, scope }
+          ? `Listings made on ${scope} from now on send no stock number until you release them. Listings that exist do not change.`
+          : `Listings made on ${scope} from now on follow your stock at once.`
+  return { title: `Policy · ${scope}`, description, scope }
 }
 
 // ── How the number is chosen ──
@@ -118,7 +118,7 @@ export interface PolicyAsk {
 export interface PolicyDialogWords {
   title: string
   subtitle: string
-  /** The old confirm sentences (KILL-SWITCH …), word for word. */
+  /** What the change does, one sentence each (policyConfirmWords). */
   sentences: string[]
   /** The board's numbered points (a hold). */
   points: string[]
@@ -156,7 +156,7 @@ export function policyDialogWords(a: PolicyAsk): PolicyDialogWords {
       points: [
         'It never stops selling: buyers still see the last number.',
         'FBA stays Amazon-managed regardless.',
-        'Undo: the same switch, Release. Releasing recascades every product listed there.',
+        'Undo: the same switch, Release. Releasing sends the right number of every product listed there.',
       ],
       confirmLabel: `Hold ${shortWhere(a)}`, tone: 'warning', scope,
     }
@@ -268,11 +268,14 @@ export function sellsFromRows(sellsFrom: readonly SellsFromEntry[], rows: readon
 /** The typed routes, as the server reads them: comma-separated, trimmed, upper case. */
 export const routeTokens = (draft: string): string[] => draft.split(',').map((t) => t.trim().toUpperCase()).filter(Boolean)
 
+/** "AMAZON:IT" → "Amazon IT", "EBAY" → "eBay". */
+const tokenWords = (token: string): string => { const [channel, market] = token.split(':'); return [channelWord(channel), market].filter(Boolean).join(' ') }
+
 /** The save's confirm (the old words). */
 export function routeSaveWords(code: string, tokens: readonly string[]): string {
   return tokens.length
-    ? `${code} will sync ONLY to: ${tokens.join(', ')} — every product stocked here recascades now.`
-    : `${code} returns to the default (routes everywhere) — every product stocked here recascades now.`
+    ? `The stock of ${code} counts only for ${tokens.map(tokenWords).join(', ')}. The numbers of every product stocked here are sent again now.`
+    : `The stock of ${code} counts for every channel again. The numbers of every product stocked here are sent again now.`
 }
 
 export const ROUTE_HELP = CONTROL_HELP.routeInput

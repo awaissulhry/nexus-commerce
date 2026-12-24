@@ -388,7 +388,7 @@ describe('the API’s command receipts', () => {
       // one key per editor session, kept while the outcome is unknown).
       '/api/fulfillment/routing-rules',
       // Outbound v2 — Buy label (one press, one label), Split (one press, one parcel) and Void (one press, one void): the
-      // Shipments sheet's Buy label and bulk Buy (shipments/_ship/ShipmentsScreen.tsx), the order popup's parcels Buy label and
+      // Shipments sheet's Buy label and bulk Buy (shipments/_ship/ShipmentsScreen.tsx), the order window's parcels Buy label and
       // Void (_order/ParcelsTab.tsx), the pack station's Split (PackStation.tsx).
       '/api/fulfillment/shipments/:id/print-label',
       '/api/fulfillment/shipments/:id/split',
@@ -416,10 +416,10 @@ describe('the API’s command receipts', () => {
       // Orders, the order window — another size is sent, and the way back (orders/_window/SizeWindow.tsx).
       '/api/orders/:id/change-size',
       '/api/orders/:id/change-size/:changeId/undo',
-      // Outbound v2 order page (B7) — Request a review, Send to SDI, Issue invoice, Move to Trash and Restore
-      // (orders/[id]/OrderDetailClient.tsx `keyed`; the list's BulkActionBar.tsx runs the bulk ones through sendCommand).
+      // Orders — ask for a review, send to the tax office, make invoices, to the trash and back (orders/_window/acts.ts and
+      // MoneyPart.tsx, through `send` of messages/_lib/api.ts, which calls sendCommand).
       '/api/orders/:id/fattura-pa/dispatch',
-      // Outbound v2 — Add note: the order popup's Activity tab (sendKeyed) and the old order page (OrderDetailClient.tsx).
+      // Add a note: the one order window (orders/_window/Notes.tsx).
       '/api/orders/:id/notes',
       '/api/orders/:id/request-review',
       '/api/orders/bulk-issue-invoices',
@@ -532,8 +532,8 @@ describe('the API’s command receipts', () => {
       'DELETE /api/fba/box-sizes/:id',
       // ISR v2 F (FB-14) — a proof file deleted (soft; refused while a claim holds it).
       'DELETE /api/fba/inbound/proof/:id',
-      // Outbound v2 order page (B7) — a note's Delete and Pin / Unpin (orders/[id]/_outbound/NotesCard.tsx `change`), a
-      // line's VAT rate (OrderDetailClient.tsx `setVat`), all through sendCommand.
+      // The order window — a note's Delete and Pin / Unpin (orders/_window/acts.ts `changeNote`), a line's VAT rate
+      // (MoneyPart.tsx `setVat`), all through sendCommand.
       // Outbound v2 FNSKU labels (PR 6) — Save over a template, Set as default, Rename, Delete (FnskuLabelsClient.tsx
       // `saveTemplate` / `manage`, through sendCommand).
       'DELETE /api/fulfillment/fnsku/templates/:id',
@@ -641,15 +641,20 @@ describe('the API’s command receipts', () => {
     expect(pickups).toMatch(/headers\.set\(IDEMPOTENCY_KEY_HEADER, key\)/)
     expect(pickups).toMatch(/fetch\(url, \{ \.\.\.init, headers \}\)/)
     expect(keyedBody(path.join('app', 'fulfillment', 'outbound', '_order', 'ParcelsTab.tsx'))).toMatch(/\bsendCommand\(commandKeyFor\(/)
-    // The order page builds its paths without `/api` (`keyed`) or from a base url (NotesCard `${url}/${id}`), so the walk
-    // cannot see them: held to sendCommand by name (B7 — request-review, SDI, invoice, Trash, Restore, VAT, note Pin / Delete).
+    // The presses of Orders go through one door, `send(…, { key })` of Messages, so the walk cannot see their paths: that door is
+    // held to sendCommand by name (request-review, SDI, invoice, trash, restore, VAT, note, size).
     for (const door of [path.join('app', 'marketing', 'ads', 'campaign-builder', 'launchChecks.ts'), path.join('app', 'marketing', 'ads', '_shared', 'adsWrite.ts'),
-      path.join('app', 'orders', '[id]', 'OrderDetailClient.tsx'), path.join('app', 'orders', '[id]', '_outbound', 'NotesCard.tsx')]) {
+      path.join('app', 'messages', '_lib', 'api.ts')]) {
       expect(readFileSync(path.join(src, door), 'utf8'), door).toMatch(/\bsendCommand(<[^>]*>)?\(/)
     }
-    // And they write orders through nothing else: no bare fetch of an /orders/ path with a write method.
-    for (const door of [path.join('app', 'orders', '[id]', 'OrderDetailClient.tsx'), path.join('app', 'orders', '[id]', '_outbound', 'NotesCard.tsx')]) {
-      const code = withoutComments(readFileSync(path.join(src, door), 'utf8'))
+    // And Orders writes through nothing else: no file of it has a bare fetch with a write method, and a press that must not run
+    // twice hands over its key.
+    const keyed = readFileSync(path.join(src, 'app', 'orders', '_window', 'acts.ts'), 'utf8')
+    for (const press of ['/change-size`', '/undo`', 'bulk-issue-invoices', 'bulk-request-reviews', 'bulk-soft-delete', 'bulk-restore', '/notes`']) {
+      expect(keyed.split('\n').filter((line) => line.includes(press) && !line.includes('commandKeyFor(')), press).toEqual([])
+    }
+    for (const door of readdirSync(path.join(src, 'app', 'orders'), { recursive: true }).map(String).filter((name) => /\.tsx?$/.test(name) && !name.includes('vitest'))) {
+      const code = withoutComments(readFileSync(path.join(src, 'app', 'orders', door), 'utf8'))
       // Each fetch( call up to the next `;` or the next fetch( (a write's method follows its path).
       const bareWrites = code.split(/\bfetch\(/).slice(1).map((call) => call.split(';')[0]!)
         .filter((call) => /\/orders\b/.test(call) && /method:\s*['"](POST|PATCH|PUT|DELETE)['"]/.test(call))

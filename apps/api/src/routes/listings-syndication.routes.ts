@@ -2,6 +2,7 @@ import { resolveContent } from '../services/pim/content-resolver.js'
 import { writeChannelPrices } from '../services/pim/channel-price-write.service.js'
 import { sessionActor } from '../lib/auth/request-permission.js'
 import { marketCurrency } from '../services/pim/market-currency.js'
+import { markdownNoDiscount } from '../services/pricing/ebay-price-promotion.service.js'
 import { createOutboundRow } from '../services/outbound-rows.js'
 import { contentListing } from '../services/pim/content-read.js'
 import { marketLanguages, languageTag } from '../services/pim/market-languages.js'
@@ -1415,6 +1416,8 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
       // TRY for Turkey. The comment that used to sit here said the opposite,
       // and the code below it priced all three in euros.
       const currency = await marketCurrency(listing.channel, listing.marketplace)
+      const high = await markdownNoDiscount(listing.id, markdownPrice, new Date(body.startDate), currency)
+      if (high) return reply.code(400).send({ error: high })
 
       const created = await prisma.ebayMarkdown.create({
         data: {

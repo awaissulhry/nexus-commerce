@@ -59,6 +59,7 @@ import s from '../_buying/buying.module.css'
 const REPL = '/api/fulfillment/replenishment'
 const HINTS = [{ keyLabel: '↑ ↓', label: 'move' }, { keyLabel: 'Enter', label: 'open the supplier' }, { keyLabel: 'Space', label: 'tick' }, { keyLabel: '/', label: 'search' }]
 const SELECTION = gridSelection({ checkboxes: true } as never) as NexusGridProps<SupplierRow>['rowSelection']
+const ROW_ID = (r: { data: SupplierRow }) => r.data.id
 const NO_RUN = 'You need the right to run Replenishment. Ask an owner of this business.'
 const NO_MANAGE = 'You need the right to manage suppliers. Ask an owner of this business.'
 const PO_EVENTS = ['po.created', 'po.updated', 'po.transitioned', 'po.deleted', 'po.received'] as const
@@ -131,6 +132,10 @@ function Suppliers() {
   const picked = rows.filter((r) => ticked.includes(r.id))
   const apiRef = useRef<GridApi<SupplierRow> | null>(null)
   const clearTicks = () => { setTicked([]); apiRef.current?.deselectAll() }
+  // The options of the grid keep their identity: a new one at each render makes it work out its columns again.
+  const onTicked = useCallback((e: { api: GridApi<SupplierRow> }) => setTicked(e.api.getSelectedRows().map((r) => r.id)), [])
+  const onKey = useCallback((e: { event?: Event | null; data?: SupplierRow }) => { if ((e.event as KeyboardEvent | null)?.key === 'Enter' && e.data && !(e.event?.target as HTMLElement).closest('button, a, input')) open(e.data.id) }, [open])
+  const onRow = useCallback((e: { event?: Event | null; data?: SupplierRow }) => { const at = e.event?.target as HTMLElement | undefined; if (e.data && !at?.closest('button, a, input, .ag-selection-checkbox')) open(e.data.id) }, [open])
   const [q, setQ] = useState(state.q)
   useEffect(() => { setQ(state.q) }, [state.q])
   useEffect(() => { if (q === refs.current.state.q) return; const t = setTimeout(() => setState({ q }), 250); return () => clearTimeout(t) }, [q, setState])
@@ -202,10 +207,10 @@ function Suppliers() {
     >
       {all && !rows.length ? <div className={s.stateBox}><EmptyState title={active ? 'No supplier fits' : EMPTY.all[0]} description={active ? 'Clear the filters to see all suppliers.' : EMPTY.all[1]} action={active ? <Button onClick={clear}>Clear filters</Button> : undefined} /></div> : (
         <GridDensityProvider value={density}>
-          <NexusGrid<SupplierRow> fill rows="two-line" rowData={rows} getRowId={(r) => r.data.id} columnDefs={columns} rowSelection={SELECTION} initialState={gridState.initialState} suppressCellFocus={false} loading={!all} loadingOverlayComponent={GridLoadingOverlay} onGridReady={onGridReady}
-            onSelectionChanged={(e) => setTicked(e.api.getSelectedRows().map((r) => r.id))}
-            onCellKeyDown={(e) => { if ((e.event as KeyboardEvent | null)?.key === 'Enter' && e.data && !(e.event?.target as HTMLElement).closest('button, a, input')) open((e.data as SupplierRow).id) }}
-            onRowClicked={(e) => { const el = e.event?.target as HTMLElement | undefined; if (e.data && !el?.closest('button, a, input, .ag-selection-checkbox')) open(e.data.id) }} />
+          <NexusGrid<SupplierRow> fill rows="two-line" rowData={rows} getRowId={ROW_ID} columnDefs={columns} rowSelection={SELECTION} initialState={gridState.initialState} suppressCellFocus={false} loading={!all} loadingOverlayComponent={GridLoadingOverlay} onGridReady={onGridReady}
+            onSelectionChanged={onTicked}
+            onCellKeyDown={onKey}
+            onRowClicked={onRow} />
         </GridDensityProvider>
       )}
     </GridCard>

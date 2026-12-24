@@ -1,5 +1,5 @@
 /** Days as words for Today; the same way of writing as Insights. Pure. */
-export { dayWords, euros, pct, signed } from '../insights/_lib/words'
+export { dayWords, euros, ownMoney, pct, signed } from '../insights/_lib/words'
 
 export const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const at = (day: string) => new Date(`${day}T00:00:00Z`)

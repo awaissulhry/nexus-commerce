@@ -1,10 +1,9 @@
 /**
- * Outbound v2 (U3, ov2/order-overview) — the Overview tab's words, pure (boards O07OrderOverview, O07OrderOverviewPhone).
+ * The lines of an order with their money, and what its stock says. Pure; the order window's tab "Money and papers" reads them
+ * through `orders/_window/detail/orderDetail.ts`.
  *
- *   itemsCard(o)      "2 lines · 2 units", each line (photo, title, SKU, variant, tags, line total, "1 × €189.00", VAT),
- *                     Items · Order total (+ shipping hint) · Tax
- *   stockFacts(o)     Stock (from the parcels: picked / not picked yet), Invoice (+ fiscal line), Returns
- *   shippingFacts(o)  Ship by (+ source), Deliver by, Ordered, Ships from, Flags, Order tags, Buyer note
+ *   itemsCard(o)    "2 lines · 2 units", each line (photo, title, SKU, variant, line total, "1 × €189.00", VAT), the sums
+ *   stockFacts(o)   Stock (from the parcels: picked / not picked yet), Invoice, Returns
  */
 import { lineTotalOf } from '@nexus/shared/order-lines'
 import { moneyWords } from '../../_lib/money'
@@ -12,7 +11,7 @@ import { channelWords, fulfilmentWord, type FulfilmentInput } from '../_lib/outb
 import { gone, liveParcels, type OutboundOrder, type Tone } from './orderModalModel'
 import type { OrderLineItem, ParcelShipment } from './parcelsModel'
 import { crossLinkHref } from '../../_area/links'
-import { dayWords, whenWords } from '../../_lib/whenWords'
+import { dayWords } from '../../_lib/whenWords'
 
 export interface OverviewOrder extends OutboundOrder {
   items: ReadonlyArray<OrderLineItem & { price: number; lineTotal?: number; productId?: string | null; itVatRatePct?: number | string | null }>
@@ -95,34 +94,5 @@ export function stockFacts(o: OverviewOrder) {
     invoice: inv ? `Issued ${inv.invoiceNumber}` : 'Not issued yet',
     fiscal: inv ? `On ${dayWords(inv.issuedAt)}` : o.isBusinessOrder ? 'Business invoice asked' : 'No business invoice asked',
     returns: returns.length ? `${plural(returns.length, 'return')} · latest ${returns[0].status.toLowerCase().replace(/_/g, ' ')}` : 'No returns for this order',
-  }
-}
-
-
-const SHIP_BY_SOURCE: Record<string, (ch: string) => string> = {
-  CHANNEL: (ch) => `Set by ${ch}`,
-  HANDLING_TIME: () => 'From your handling time',
-  BUSINESS_DAY_RULE: () => 'From your shipping-day rule',
-}
-
-export function shippingFacts(o: OverviewOrder, now: number = Date.now()) {
-  const parcels = liveParcels(o) as ParcelShipment[]
-  const wh = parcels.find((p) => p.warehouse?.code)?.warehouse
-  const ch = chName(o)
-  const tags = [...(o.tags ?? []).map((t) => ({ tone: 'neutral' as Tone, word: t.name })),
-    ...(o.repeatBuyer?.otherOrders ? [{ tone: 'info' as Tone, word: 'Repeat buyer' }] : [])]
-  const note = o.channel === 'SHOPIFY'
-    ? (o.buyerNote ? { text: o.buyerNote.text, hint: 'From the Shopify order note' } : { text: 'None', hint: 'No note on the Shopify order' })
-    : o.channel === 'AMAZON' ? { text: 'None', hint: 'Amazon sends no buyer note' } : { text: 'No note stored', hint: `Nexus does not store the ${ch} buyer message yet` }
-  return {
-    shipBy: o.shipByDate ? whenWords(o.shipByDate, { now }) : 'No ship-by date',
-    shipBySource: o.shipByDate ? (SHIP_BY_SOURCE[o.shipBySource ?? '']?.(ch) ?? 'Source not known') : `Not sent by ${ch}`,
-    deliverBy: o.latestDeliveryDate ? dayWords(o.latestDeliveryDate, { now }) : `Not sent by ${ch}`,
-    ordered: o.purchaseDate ? whenWords(o.purchaseDate, { now }) : 'Not known',
-    from: wh?.code ?? 'Not chosen yet',
-    fromHint: wh ? wh.name : 'Routing decides at Create shipment',
-    flags: flagTags(o),
-    tags: tags.length ? tags : [{ tone: 'neutral' as Tone, word: 'No tags' }],
-    note,
   }
 }

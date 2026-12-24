@@ -38,8 +38,12 @@ describe('reserved rows', () => {
     expect(r).toMatchObject({ kindWord: 'Manual', title: 'GALE Touring Jacket · Black · L', canRelease: true, canWriteOff: false, settlesBy: null })
   })
 
+  it('a hold a person made for an order can be given back by a person (it no longer ends after a day)', () => {
+    expect(reservedRow(hold({ reason: 'PENDING_ORDER', orderId: 'o1' }))).toMatchObject({ kind: 'order', canRelease: true, canWriteOff: false })
+  })
+
   it('an order hold: source = channel, for = order number, no Release (ends by itself)', () => {
-    const r = reservedRow(hold({ reason: 'PENDING_ORDER', orderId: 'o1', order: { channel: 'AMAZON', channelLabel: 'Amazon', marketplace: 'IT', number: '402-8812345-1102231' } }))
+    const r = reservedRow(hold({ reason: 'OPEN_ORDER', orderId: 'o1', order: { channel: 'AMAZON', channelLabel: 'Amazon', marketplace: 'IT', number: '402-8812345-1102231' } }))
     expect(r).toMatchObject({ kind: 'order', source: 'Amazon IT', forWords: '402-8812345-1102231', canRelease: false })
     expect(r.settlesBy).toMatch(/consumed when it ships/)
   })
@@ -67,6 +71,8 @@ describe('ends (it ticks)', () => {
     expect(endsOf({ kind: 'damaged', state: 'active', expiresAt: '2027-12-14T08:42:00Z' }, NOW).words).toBe('no end')
     expect(endsOf({ kind: 'order', state: 'active', expiresAt: '2026-12-16T10:42:00Z' }, NOW)).toEqual({ words: 'in 2 d', tone: 'neutral', sub: 'ends by itself' })
     expect(endsOf({ kind: 'fbaSend', state: 'active', expiresAt: '2026-12-16T10:42:00Z' }, NOW).words).toBe('until it ships')
+    // An order's hold is stored as a year long: it ends when the order ships, not "no end".
+    expect(endsOf({ kind: 'order', state: 'active', expiresAt: '2027-12-14T08:42:00Z' }, NOW)).toEqual({ words: 'until it ships', tone: 'neutral', sub: 'ends by itself' })
   })
 })
 
@@ -97,6 +103,6 @@ describe('refusals keep the server words', () => {
     const pool = refusalWords('release', 'pool_hold', "This hold keeps your stock for another business's order; it is settled by that order.")
     expect(pool.title).toBe("This hold keeps your stock for another business's order; it is settled by that order.")
     expect(pool.line).toBe('Ask them, or wait for it to end. Nothing was released.')
-    expect(refusalWords('writeOff', 'NOT_NON_SELLABLE', 'Only damaged or quarantined units can be written off.')).toEqual({ title: 'Only damaged or quarantined units can be written off.', line: 'Nothing was written off. (NOT_NON_SELLABLE)' })
+    expect(refusalWords('writeOff', 'NOT_NON_SELLABLE', 'Only damaged or quarantined units can be written off.')).toEqual({ title: 'Only damaged or quarantined units can be written off.', line: 'Nothing was written off.' })
   })
 })

@@ -38,7 +38,7 @@ import type { InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { windowHref } from '../../_area/window/windowParam'
 import { comingLater, needsPermission } from '../../_lib/heldWords'
@@ -96,7 +96,7 @@ const CARD_COLUMNS: ColDef<ReservedRow>[] = [
 ]
 
 export function ReservedScreen() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const phone = useNarrow()
   const { toast } = useToast()
@@ -240,7 +240,7 @@ export function ReservedScreen() {
   const placed = useCallback((a: WriteAnswer, words: string) => {
     setPending(null)
     if (a.ok) { setRefusal(null); toast(words, 'success') }
-    else setRefusal({ title: a.error ?? 'Not reserved', line: a.code ? `Nothing was reserved. (${a.code})` : 'Nothing was reserved.' })
+    else setRefusal({ title: a.error ?? 'Not reserved', line: 'Nothing was reserved.' })
     refreshAll()
   }, [toast, refreshAll])
 
@@ -482,7 +482,7 @@ export function ReservedScreen() {
         : <ConfirmDialog
             title={pending.rows.length === 1 ? `Release ${unitsWords(pending.rows[0].units)}?` : `Release ${pending.rows.length} reservations?`}
             subtitle={pending.rows.length === 1
-              ? `${pending.rows[0].sku} at ${pending.rows[0].where}: they go back to Available at once, and the channels are told.`
+              ? `${pending.rows[0].sku} at ${pending.rows[0].where}${pending.rows[0].kind === 'order' ? `, kept for ${pending.rows[0].forWords}` : ''}: ${pending.rows[0].units === 1 ? 'it goes' : 'they go'} back to Available at once, and the channels are told.`
               : `${unitsWords(pending.rows.reduce((t, r) => t + r.units, 0))} go back to Available at once, and the channels are told.`}
             confirm="Release" cancel="Keep reserved" busyWords="Releasing…"
             onConfirm={() => runRelease(pending.rows)} onClose={() => setPending(null)} />

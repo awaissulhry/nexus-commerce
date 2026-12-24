@@ -1,5 +1,5 @@
 /** Pricing — how money, percents, days and places are written. */
-import { typedCents as readCents } from '@/lib/typed-money'
+import { NOT_AN_AMOUNT, typedAmount, typedCents as readCents } from '@/lib/typed-money'
 
 export { shortTitle } from '../../insights/_lib/words'
 
@@ -13,10 +13,21 @@ function writer(currency: string): Intl.NumberFormat {
 export const money = (cents: number, currency: string) => writer(currency).format(cents / 100).replace('-', '−')
 export const signOf = (currency: string) => writer(currency).formatToParts(0).find((p) => p.type === 'currency')?.value ?? currency
 export const pct = (value: number) => `${Math.round(value)} %`.replace('-', '−')
+/** One minus in front, whatever the number brings along: never "−−4 %". */
+export const minus = (words: string) => `−${words.replace(/^[-−]+/, '')}`
+/** What a buyer reads as "less": "−18 %", "less than 1 %". */
+export const lessWords = (percent: number) => (Math.round(percent) >= 1 ? minus(pct(percent)) : 'less than 1 %')
 /** The price a person types: "159,90" and "159.90" are the same (`lib/typed-money.ts`). null = no price, or one that reads two ways ("1.159"). */
 export function typedCents(text: string): number | null {
   const cents = readCents(text)
   return typeof cents === 'number' && cents > 0 ? cents : null
+}
+/** A percent or a number of days, read like money: "12,5" and "12.5" are the same. null = empty, under 0, or a text that reads two ways. */
+export const typedNumber = (text: string): number | null => typedAmount(text) ?? null
+/** What stands under a box when the typed text is no price; null = it is one, or the box is empty. */
+export function amountProblem(text: string, what = 'A price'): string | null {
+  const n = typedAmount(text)
+  return n === null ? null : n === 0 || /^\s*[-−–]/.test(text) ? `${what} is more than 0.` : n === undefined ? NOT_AN_AMOUNT : null
 }
 /** What stands in the box when it opens: the plain number, as people type it. */
 export const toType = (cents: number | null) => (cents === null ? '' : (cents / 100).toFixed(2))

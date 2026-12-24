@@ -15,7 +15,7 @@ export function orderTabOf(section: string | null | undefined, parcel?: string |
 }
 
 /** What a press wants when the tab opens: a step of the size answer, a chat to write in, or a label at once. */
-export interface OrderHint { step?: 'keep' | 'swap' | 'cancel' | 'ask' | 'anyway' | 'return'; label?: boolean; /** The person wants to write: a chat is made when there is none. */ write?: boolean; words?: 'ask_address' }
+export interface OrderHint { step?: 'keep' | 'swap' | 'cancel' | 'ask' | 'anyway' | 'return'; label?: boolean; /** The person wants to write: a chat is made when there is none. */ write?: boolean; words?: 'ask_address'; /** English words to start from (a parcel that is stuck): they stand in the empty box, nothing is sent. */ text?: string }
 const hints = new Map<string, OrderHint>()
 export const leaveHint = (orderId: string, hint: OrderHint | undefined): void => { if (hint) hints.set(orderId, hint); else hints.delete(orderId) }
 /** Read while the window is drawn, used up when it stands (`dropHint`): a hint works once. */

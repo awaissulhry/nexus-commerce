@@ -69,8 +69,8 @@ export async function todayChannels(now = new Date()): Promise<{ readAt: string;
       const sold = sales?.get(a.channelType)
       return {
         id: a.id, channel: a.channelType, name: channelLabel(a.channelType), account: a.displayName, today: sales && first ? { sales: sold?.sales ?? 0, orders: sold?.orders ?? 0 } : null,
-        ...(ended ? { state: 'SIGN_IN' as const, tone: 'danger' as const, words: 'The sign-in ended', button: { label: 'Sign in again', href: '/settings/channels' } }
-          : problems ? { state: 'PROBLEM' as const, tone: 'warning' as const, words: `${problems} ${problems === 1 ? 'problem' : 'problems'} to solve`, button: { label: 'Fix', href: '/channels' } }
+        ...(ended ? { state: 'SIGN_IN' as const, tone: 'danger' as const, words: 'The sign-in ended', button: { label: 'Sign in again', href: `/channels?account=${a.id}&part=connection` } }
+          : problems ? { state: 'PROBLEM' as const, tone: 'warning' as const, words: `${problems} ${problems === 1 ? 'problem' : 'problems'} to solve`, button: { label: 'Fix', href: `/channels?account=${a.id}` } }
             : { state: 'OK' as const, tone: 'success' as const, words: a.lastSyncAt ? `Read ${durationWords(now.getTime() - a.lastSyncAt.getTime())} ago` : 'Works', button: null }),
       }
     }),

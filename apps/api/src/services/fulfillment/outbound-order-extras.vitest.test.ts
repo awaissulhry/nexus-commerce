@@ -189,6 +189,12 @@ describe('GET /api/fulfillment/outbound/orders/:id', () => {
     expect(byId['test-ship-2']).toMatchObject({ pickedByName: null, packedByName: null })
   })
 
+  it('🔴 a parcel in the trash is not a parcel of the order: no "Buy label" for it', async () => {
+    await inside(() => database.client.shipment.create({ data: { id: 'test-ship-gone', orderId: 't-main', warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', status: 'DRAFT', deletedAt: new Date() } as never }))
+    const body = (await app.inject({ method: 'GET', url: '/api/fulfillment/outbound/orders/t-main' })).json()
+    expect(body.shipments.map((s: { id: string }) => s.id)).toEqual(['test-ship-1', 'test-ship-2'])
+  })
+
   it('activity[] and orderActivity[] rows carry userName (display name, never an e-mail; Nexus or an unknown id → null)', async () => {
     await inside(async () => {
       const db = database.client

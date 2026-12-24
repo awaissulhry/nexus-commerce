@@ -6,9 +6,9 @@ import { longDay, many, within, type Ask, type Entry } from './types.js'
 const cash = (value: number, currency: string | null) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: currency ?? 'EUR' }).format(value).replace('.00', '')
 /** "−15 %" · "−€10" · "€89.90" · "−8 % for 2+" */
 export function howWords({ how }: Pick<SaleRow, 'how'>): string {
-  if (how.type === 'PERCENT') return `−${how.value} %`
-  if (how.type === 'AMOUNT') return `−${cash(how.value ?? 0, how.currency)}`
-  if (how.type === 'TIERS') return (how.tiers ?? []).map((t) => `−${t.percentOff} % for ${t.minQty}+`).join(', ')
+  if (how.type === 'PERCENT') return minus(`${how.value} %`)
+  if (how.type === 'AMOUNT') return minus(cash(how.value ?? 0, how.currency))
+  if (how.type === 'TIERS') return (how.tiers ?? []).map((t) => `${minus(`${t.percentOff} %`)} for ${t.minQty}+`).join(', ')
   return how.value === null ? '' : cash(how.value, how.currency)
 }
 /** Shopify has no sale dates: the day after the sale Nexus puts the old prices in again. */
@@ -48,6 +48,8 @@ export async function endlessOffers(ask: Ask): Promise<string[]> {
 }
 
 const money = (cents: number | null | undefined, currency: string | null) => (cents === null || cents === undefined ? 'a new price' : new Intl.NumberFormat('en-GB', { style: 'currency', currency: currency ?? 'EUR' }).format(cents / 100))
+/** One minus in front, never two. */
+const minus = (words: string) => `−${words.replace(/^[-−]+/, '')}`
 const percent = (n: number) => `${Math.round(n)} %`.replace('-', '−')
 const short = (name: string) => name.split(/,| [–|-] /)[0].trim()
 const line = (e: Partial<Entry> & Pick<Entry, 'id' | 'kind' | 'from' | 'text' | 'title'>): Entry => ({ until: null, detail: '', owner: null, lock: null, tone: null, facts: [], source: null, ...e })

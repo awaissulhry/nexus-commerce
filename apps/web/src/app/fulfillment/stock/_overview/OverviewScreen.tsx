@@ -36,7 +36,7 @@ import type { InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { parseSupplyFilter, supplyCsvWords, supplyFiltersOn, withSupplyFilter, withoutSupplyFilter } from '../../_area/supply/stockSupplyModel'
 import { StockSupplyLadder, SupplyDeskChip, SupplyPhonePill, supplyDeskItem, supplyStatusColumn } from '../../_area/supply/StockSupplyParts'
@@ -97,7 +97,7 @@ type Conflict =
   | { kind: 'unknown'; title: string }
 
 export function OverviewScreen() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const phone = useNarrow()
   const { toast } = useToast()
@@ -447,7 +447,7 @@ export function OverviewScreen() {
     />
   )
   const total = list.data?.total ?? null
-  const countWords = total == null ? undefined : <><b>{total.toLocaleString('en-GB')}</b> {total === 1 ? 'product' : 'products'}{filtered ? ' match' : ''}</>
+  const countWords = total == null ? undefined : <><b>{total.toLocaleString('en-GB')}</b> {total === 1 ? 'product' : 'products'}{filtered ? (total === 1 ? ' matches' : ' match') : ''}</>
   const n = ticked.size
   const tickedRows = useMemo(() => rows.filter((r) => ticked.has(r.id)), [rows, ticked])
   const bulk = useStockBulk({

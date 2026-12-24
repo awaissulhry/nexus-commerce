@@ -37,7 +37,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { CommandKey, commandConflictMessage, keepsKey, sendCommand } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../../_area/pageRouter'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { needsPermission } from '../../../_lib/heldWords'
@@ -201,7 +201,7 @@ interface Ask { verb: 'retry' | 'send'; rows: TrackingRowView[]; words: ConfirmW
 // ── The page ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export default function TrackingClient() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const { status: authStatus, has } = useAuth()
   const canManage = authStatus !== 'authed' || has('outbound.manage')

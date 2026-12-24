@@ -40,7 +40,6 @@
 .said p { margin: 0; color: var(--nds-text); line-height: 1.4; }
 .chat .en { margin: var(--nds-space-2) 0 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); line-height: 1.35; }
 .reply { min-width: 0; }
-.reply textarea { min-block-size: 0; block-size: 64px; padding: var(--nds-space-4) var(--nds-space-8); font-size: var(--nds-font-size-sm-plus); line-height: 1.4; }
 
 .good { display: flex; align-items: center; gap: var(--nds-space-8); min-height: 38px; padding: var(--nds-space-6) var(--nds-space-14, 14px) var(--nds-space-6) 21px; border-top: 1px solid var(--nds-border-subtle); color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); }
 .good svg { flex: none; color: var(--nds-success); }
@@ -86,7 +85,7 @@
   .strip > div + div { border-left: 1px solid var(--nds-border-subtle); }
   .strip > div { padding-inline: var(--nds-space-8); }
   .strip .saleValue { font-size: var(--nds-font-size-lg); }
-  .strip .delta { white-space: nowrap; }
+  .strip .delta { display: block; font-size: var(--nds-font-size-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .salesCard { display: none; }
   .jobHead { grid-template-columns: 30px minmax(0, 1fr) auto 24px; gap: var(--nds-space-4) var(--nds-space-10); padding: var(--nds-space-10); }
   .count { display: none; }
@@ -101,9 +100,8 @@
   .rows { grid-template-columns: minmax(0, 1fr); }
   .row { grid-template-columns: auto minmax(0, 1fr); padding: var(--nds-space-8); }
   .row > .btn { grid-column: 1 / -1; }
-  .row > .btn > *, .chat > button { inline-size: 100%; justify-content: center; }
+  .row > .btn > *, .chat > :last-child { inline-size: 100%; justify-content: center; }
   .chat { grid-template-columns: minmax(0, 1fr); padding: var(--nds-space-10); }
-  .reply textarea { block-size: 136px; }
 }
 .phoneCount { display: none; }
 @media (max-width: 760px) { .phoneCount { display: inline; font-variant-numeric: tabular-nums; } }
@@ -118,3 +116,9 @@
 .wholeWidth { display: flex; flex-direction: column; gap: var(--nds-space-10); }
 @media (max-width: 760px) { .page { padding: var(--nds-space-12) var(--nds-space-16) var(--nds-space-24); } .line.channel { grid-template-columns: 62px minmax(0, 1fr) auto; min-height: 44px; } .line.channel > .muted { display: none; } }
 .pushed { margin-inline-start: auto; }
+/* A finger needs 44 px: the words stay small, the room around them takes the press. */
+@media (max-width: 760px) {
+  .tap, .open, .fold > * { position: relative; }
+  .tap::after, .open::after, .fold > *::after { position: absolute; inset: -14px -4px; content: ''; }
+  .fold > *::after { inset: -13px; }
+}

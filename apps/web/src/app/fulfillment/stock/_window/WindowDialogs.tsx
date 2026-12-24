@@ -15,7 +15,7 @@
  * the refusal's own words or the toast, and reads the product again.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { Field, Modal, useNarrow } from '@/design-system/components'
+import { Banner, Field, Modal, useNarrow } from '@/design-system/components'
 import { Button, Input, Select } from '@/design-system/primitives'
 import { COUNT_REASONS, DEFAULT_COUNT_REASON, countKeyName, countPayload, deltaWords, parseCount, type CountAnswer } from '../_overview/countModel'
 import { moveStock, readLocations, releaseHold, reserveStock, setCount, type Answer, type StockLocationLite } from './productWindowApi'
@@ -80,6 +80,10 @@ export function AdjustDialog({ productId, sku, rows, start, onClose, onDone }: {
   )
 }
 
+/** The server said no and nothing was written: the window stays open with what was typed and says why. No answer (0) and a
+ *  server fault go to the window behind it, which reads the numbers again. */
+export const refusedHere = (a: Pick<Answer<unknown>, 'ok' | 'status'>): boolean => !a.ok && a.status >= 400 && a.status < 500
+
 export function MoveDialog({ productId, sku, rows, start, onClose, onDone }: {
   productId: string; sku: string; rows: LocationRow[]; start: LocationRow | null; onClose: () => void; onDone: (a: Answer<unknown>, words: string) => void
 }) {
@@ -89,6 +93,7 @@ export function MoveDialog({ productId, sku, rows, start, onClose, onDone }: {
   const [to, setTo] = useState('')
   const [qty, setQty] = useState('')
   const [busy, setBusy] = useState(false)
+  const [refused, setRefused] = useState<string | null>(null)
   const [targets, setTargets] = useState<StockLocationLite[] | null>(null)
   useEffect(() => {
     const ctrl = new AbortController()
@@ -104,8 +109,10 @@ export function MoveDialog({ productId, sku, rows, start, onClose, onDone }: {
   const save = async () => {
     if (!src || !to || n === null || err) return
     setBusy(true)
+    setRefused(null)
     const a = await moveStock({ productId, fromLocationId: src.locationId, toLocationId: to, quantity: n })
     setBusy(false)
+    if (refusedHere(a)) { setRefused(a.words); return }
     onDone(a, `${n} × ${sku} moved ${src.code} → ${options.find((o) => o.id === to)?.code ?? ''}`)
   }
   return (
@@ -115,6 +122,7 @@ export function MoveDialog({ productId, sku, rows, start, onClose, onDone }: {
         <Button variant="primary" touch={narrow} heldReason={held} onClick={() => void save()}>Move</Button>
       </>}>
       <form className={s.dialogForm} onSubmit={(e) => { e.preventDefault(); void save() }}>
+        {refused && <Banner tone="danger" title="Not moved">{refused}</Banner>}
         <div className={s.two}>
           <Field label="From">
             <Select touch={narrow} value={from} onChange={(e) => setFrom(e.target.value)}>
@@ -152,17 +160,20 @@ export function ReserveDialog({ productId, sku, rows, start, onClose, onDone }: 
   const [orderId, setOrderId] = useState('')
   const [hours, setHours] = useState('')
   const [busy, setBusy] = useState(false)
+  const [refused, setRefused] = useState<string | null>(null)
   const row = own.find((r) => r.locationId === loc) ?? null
   const n = parseCount(qty)
-  const h = hours.trim() ? Number(hours) : null
+  const h = hours.trim() ? Number(hours.trim().replace(',', '.')) : null
   const err = n === null ? 'Type a whole number.' : n <= 0 ? 'Reserve at least 1.' : row && n > row.available ? `At most ${row.available} available at ${row.code}.` : null
   const hoursErr = h != null && (!Number.isFinite(h) || h <= 0) ? 'Type hours above 0, or leave it empty.' : null
-  const held = busy ? 'Reserving…' : !row ? 'Choose a warehouse.' : err ?? hoursErr ?? (reason === 'PENDING_ORDER' && !orderId.trim() ? 'Type the order id.' : null)
+  const held = busy ? 'Reserving…' : !row ? 'Choose a warehouse.' : err ?? hoursErr ?? (reason === 'PENDING_ORDER' && !orderId.trim() ? 'Type the order number.' : null)
   const save = async () => {
     if (!row || n === null || held) return
     setBusy(true)
+    setRefused(null)
     const a = await reserveStock({ productId, locationId: row.locationId, quantity: n, reason, ...(orderId.trim() ? { orderId: orderId.trim() } : {}), ...(h ? { ttlMs: Math.round(h * 3600_000) } : {}) })
     setBusy(false)
+    if (refusedHere(a)) { setRefused(a.words); return }
     onDone(a, `${n} × ${sku} reserved at ${row.code}`)
   }
   return (
@@ -172,6 +183,7 @@ export function ReserveDialog({ productId, sku, rows, start, onClose, onDone }: 
         <Button variant="primary" touch={narrow} heldReason={held} onClick={() => void save()}>Reserve</Button>
       </>}>
       <form className={s.dialogForm} onSubmit={(e) => { e.preventDefault(); void save() }}>
+        {refused && <Banner tone="danger" title="Not reserved">{refused}</Banner>}
         <div className={s.two}>
           <Field label="Warehouse">
             <Select touch={narrow} value={loc} onChange={(e) => setLoc(e.target.value)}>
@@ -188,9 +200,9 @@ export function ReserveDialog({ productId, sku, rows, start, onClose, onDone }: 
           </Select>
         </Field>
         {reason === 'PENDING_ORDER' && (
-          <Field label="Order id"><Input touch={narrow} value={orderId} onChange={(e) => setOrderId(e.target.value)} aria-label="Order id" /></Field>
+          <Field label="Order number" hint="As it stands on the order."><Input touch={narrow} value={orderId} onChange={(e) => setOrderId(e.target.value)} aria-label="Order number" /></Field>
         )}
-        <Field label="Ends after (hours)" hint="Empty: the server's default end." error={hoursErr}>
+        <Field label="Ends after (hours)" hint={reason === 'PENDING_ORDER' ? 'Empty: until the order ships or is cancelled.' : 'Empty: until you release it.'} error={hoursErr}>
           <Input touch={narrow} inputMode="decimal" value={hours} onChange={(e) => setHours(e.target.value)} aria-label="Ends after hours" />
         </Field>
       </form>

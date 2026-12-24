@@ -938,6 +938,9 @@ const pricingRoutes: FastifyPluginAsync = async (fastify) => {
         const { pushMarkdownToEbay } = await import(
           '../services/ebay-markdown.service.js'
         )
+        const { draftNoDiscount } = await import('../services/pricing/ebay-price-promotion.service.js')
+        const none = await draftNoDiscount(request.params.id)
+        if (none) return reply.code(422).send({ ok: false, markdownId: request.params.id, error: none })
         const result = await pushMarkdownToEbay(prisma, request.params.id)
         const { followMarkdown } = await import('../services/pricing/sales/sale-records.js')
         await followMarkdown(request.params.id)

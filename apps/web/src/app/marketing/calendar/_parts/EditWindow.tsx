@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { DateField, Field, Modal } from '@/design-system/components'
 import { Button, Input, SegmentedControl, Textarea } from '@/design-system/primitives'
+import { typedNumber } from '../../../pricing/_lib/words'
 import { addDays } from '../_lib/days'
 import s from './calendar.module.css'
 
@@ -12,8 +13,8 @@ export interface Draft { id: string | null; kind: 'NOTE' | 'REMINDER' | 'EVENT';
 export function EditWindow({ start, touch, error, busy, onClose, onSave, onRemove }: { start: Draft; touch: boolean; error: string | null; busy: boolean; onClose: () => void; onSave: (draft: Draft) => void; onRemove: (draft: Draft) => void }) {
   const [d, setD] = useState(start)
   const set = (change: Partial<Draft>) => setD((was) => ({ ...was, ...change }))
-  const event = d.kind === 'EVENT', lift = Number(d.lift.replace(',', '.')), prep = Number(d.prep)
-  const wrong = !d.title.trim() ? 'Write what it is' : !d.from ? 'Choose the day' : d.until && d.until < d.from ? 'The last day must not be before the first day' : event && !(lift >= 1 && lift < 100) ? 'Orders: a number from 1' : event && !(Number.isInteger(prep) && prep >= 0 && prep <= 365) ? 'Days before: from 0 to 365' : null
+  const event = d.kind === 'EVENT', lift = typedNumber(d.lift), prep = typedNumber(d.prep)
+  const wrong = !d.title.trim() ? 'Write what it is' : !d.from ? 'Choose the day' : d.until && d.until < d.from ? 'The last day must not be before the first day' : event && (lift === null || lift < 1 || lift >= 100) ? 'Orders: a number from 1' : event && (prep === null || !Number.isInteger(prep) || prep > 365) ? 'Days before: from 0 to 365' : null
   const size = touch ? undefined : 'sm' as const
   return (
     <Modal open onClose={onClose} size="sm" sheet title={start.id ? `Change the ${event ? 'event' : d.kind === 'NOTE' ? 'note' : 'reminder'}` : event ? 'New event' : 'Note or reminder'} subtitle={event ? 'It lifts what Nexus expects you to sell, and sets the last day to order.' : undefined} footer={(

@@ -77,7 +77,8 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "sku": "TEST-SKU-Q-OVERDUE",
           "quantity": 1,
           "productId": null,
-          "price": 30
+          "price": 30,
+          "lineTotal": 30
         }
       ],
       "shipToCountry": "IT",
@@ -113,7 +114,8 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "sku": "TEST-SKU-Q-TODAY",
           "quantity": 1,
           "productId": null,
-          "price": 80
+          "price": 80,
+          "lineTotal": 80
         }
       ],
       "shipToCountry": "IT",
@@ -149,7 +151,8 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "sku": "TEST-SKU-Q-TOMORROW",
           "quantity": 1,
           "productId": null,
-          "price": 15
+          "price": 15,
+          "lineTotal": 15
         }
       ],
       "shipToCountry": "DE",
@@ -185,7 +188,8 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "sku": "TEST-SKU-Q-WEEK",
           "quantity": 1,
           "productId": null,
-          "price": 22
+          "price": 22,
+          "lineTotal": 22
         }
       ],
       "shipToCountry": "IT",
@@ -221,7 +225,8 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "sku": "TEST-SKU-Q-LATER",
           "quantity": 1,
           "productId": null,
-          "price": 9
+          "price": 9,
+          "lineTotal": 9
         }
       ],
       "shipToCountry": "IT",
@@ -257,7 +262,8 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "sku": "TEST-SKU-Q-UNKNOWN",
           "quantity": 1,
           "productId": null,
-          "price": 41
+          "price": 41,
+          "lineTotal": 41
         }
       ],
       "shipToCountry": "IT",
@@ -317,7 +323,8 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "sku": "TEST-SKU-Q-OVERDUE",
           "quantity": 1,
           "productId": null,
-          "price": 30
+          "price": 30,
+          "lineTotal": 30
         }
       ],
       "shipToCountry": "IT",
@@ -353,7 +360,8 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "sku": "TEST-SKU-Q-WEEK",
           "quantity": 1,
           "productId": null,
-          "price": 22
+          "price": 22,
+          "lineTotal": 22
         }
       ],
       "shipToCountry": "IT",
@@ -389,7 +397,8 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "sku": "TEST-SKU-Q-LATER",
           "quantity": 1,
           "productId": null,
-          "price": 9
+          "price": 9,
+          "lineTotal": 9
         }
       ],
       "shipToCountry": "IT",
@@ -447,7 +456,8 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "sku": "TEST-SKU-Q-OVERDUE",
           "quantity": 1,
           "productId": null,
-          "price": 30
+          "price": 30,
+          "lineTotal": 30
         }
       ],
       "shipToCountry": "IT",
@@ -483,7 +493,8 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "sku": "TEST-SKU-Q-TODAY",
           "quantity": 1,
           "productId": null,
-          "price": 80
+          "price": 80,
+          "lineTotal": 80
         }
       ],
       "shipToCountry": "IT",
@@ -519,7 +530,8 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "sku": "TEST-SKU-Q-TOMORROW",
           "quantity": 1,
           "productId": null,
-          "price": 15
+          "price": 15,
+          "lineTotal": 15
         }
       ],
       "shipToCountry": "DE",
@@ -555,7 +567,8 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "sku": "TEST-SKU-Q-WEEK",
           "quantity": 1,
           "productId": null,
-          "price": 22
+          "price": 22,
+          "lineTotal": 22
         }
       ],
       "shipToCountry": "IT",
@@ -591,7 +604,8 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "sku": "TEST-SKU-Q-LATER",
           "quantity": 1,
           "productId": null,
-          "price": 9
+          "price": 9,
+          "lineTotal": 9
         }
       ],
       "shipToCountry": "IT",
@@ -627,7 +641,8 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "sku": "TEST-SKU-Q-UNKNOWN",
           "quantity": 1,
           "productId": null,
-          "price": 41
+          "price": 41,
+          "lineTotal": 41
         }
       ],
       "shipToCountry": "IT",
@@ -687,7 +702,8 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "sku": "TEST-SKU-Q-OVERDUE",
           "quantity": 1,
           "productId": null,
-          "price": 30
+          "price": 30,
+          "lineTotal": 30
         }
       ],
       "shipToCountry": "IT",
@@ -723,7 +739,8 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "sku": "TEST-SKU-Q-TODAY",
           "quantity": 1,
           "productId": null,
-          "price": 80
+          "price": 80,
+          "lineTotal": 80
         }
       ],
       "shipToCountry": "IT",
@@ -759,7 +776,8 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "sku": "TEST-SKU-Q-UNKNOWN",
           "quantity": 1,
           "productId": null,
-          "price": 41
+          "price": 41,
+          "lineTotal": 41
         }
       ],
       "shipToCountry": "IT",
@@ -819,7 +837,8 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "sku": "TEST-SKU-Q-WEEK",
           "quantity": 1,
           "productId": null,
-          "price": 22
+          "price": 22,
+          "lineTotal": 22
         }
       ],
       "shipToCountry": "IT",
@@ -855,7 +874,8 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "sku": "TEST-SKU-Q-TOMORROW",
           "quantity": 1,
           "productId": null,
-          "price": 15
+          "price": 15,
+          "lineTotal": 15
         }
       ],
       "shipToCountry": "DE",
@@ -891,7 +911,8 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "sku": "TEST-SKU-Q-LATER",
           "quantity": 1,
           "productId": null,
-          "price": 9
+          "price": 9,
+          "lineTotal": 9
         }
       ],
       "shipToCountry": "IT",

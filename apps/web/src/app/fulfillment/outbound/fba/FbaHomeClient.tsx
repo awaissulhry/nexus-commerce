@@ -38,7 +38,7 @@ import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 
 import {
   FBA_ROUTES, commandSlot, isFbaPlanEvent, planProductIds, readOnePlanAnswer, readPlanAnswer, readPlanListAnswer,
@@ -93,7 +93,7 @@ const openButton = (id: string): HTMLElement | null => document.querySelector<HT
 
 export default function FbaHomeClient() {
   useListingEvents()
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const { status: authStatus, has } = useAuth()
   const canManage = authStatus !== 'authed' || has('inbound.manage')

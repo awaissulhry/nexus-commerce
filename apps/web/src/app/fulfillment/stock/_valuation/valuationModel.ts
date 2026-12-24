@@ -18,6 +18,7 @@
  */
 import { channelLabel } from '@nexus/shared/channel-label'
 import { toParams, type SearchInput } from '../../_area/window/windowParam'
+import { moneyWords } from '../../_lib/money'
 
 // ── The address ──
 
@@ -143,6 +144,10 @@ export function dayWords(iso: string, year = false): string {
 }
 
 const n = (v: number) => v.toLocaleString('en-GB')
+/** What a warehouse or a brand is worth: when no unit in it has a cost, nobody knows (never €0.00). */
+export const worthWords = (g: { units: number; noCost: number; value: number }): string =>
+  (g.units !== 0 && g.noCost === g.units ? 'Not known' : moneyWords(g.value))
+
 export const unitsWords = (u: number) => `${n(u)} ${Math.abs(u) === 1 ? 'unit' : 'units'}`
 
 // ── Value now (S10) ──

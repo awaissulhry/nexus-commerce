@@ -45,12 +45,15 @@
 .rate + .rate { border-top: 1px solid var(--nds-border-subtle); }
 
 /* The chat: short, the write box follows the last message; long, the messages scroll and the write box stays in sight. */
-.chat { max-block-size: calc(min(880px, 100dvh - 40px) - 266px); min-block-size: 0; }
-.chat > :global(section), .chat > form, .chat > div:last-child { border-radius: var(--nds-radius-xl); }
+.chat { max-block-size: calc(min(880px, 100dvh - 40px) - 216px); min-block-size: 0; }
+.chat > section { border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-xl); }
 .waitChat { display: flex; flex-direction: column; gap: var(--nds-space-14, 14px); }
 .beside > :empty { display: none; }
 
 @media (max-width: 719px) {
+  /* A finger needs 44 px: the words stay small, the room around them takes the press. */
+  .tap { position: relative; }
+  .tap::after { position: absolute; inset: -14px -4px; content: ''; }
   .grid { grid-template-columns: minmax(0, 1fr); }
   /* The answer first, then the chat and the write box; the other chats last. */
   .beside { display: contents; }
@@ -58,9 +61,11 @@
   .beside > :last-child { order: 3; }
   .chat { max-block-size: none; }
   .heroBtns { flex-direction: column; inline-size: 100%; }
-  .heroBtns > * { justify-content: center; }
+  .heroBtns > * { justify-content: center; inline-size: 100%; }
+  .heroBtns > span { display: flex; }
+  .heroBtns > span > * { flex: 1 1 auto; justify-content: center; }
   .acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .acts > button, .acts > a { justify-content: center; }
+  .acts > * { justify-content: center; }
   .acts > span { display: flex; min-width: 0; }
   .acts > span > * { flex: 1 1 auto; justify-content: center; }
   .item { padding-inline: var(--nds-space-12); }

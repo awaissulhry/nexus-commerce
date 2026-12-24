@@ -8,12 +8,13 @@
  *                   at most COUNTS_DUE_CAP per warehouse — `countsDueCapped` says when a list was cut)
  *   recallsOpen     open lot recalls — Lots & recalls (rose)
  *   skusOut         products out of stock, pool-aware (readStockKpis.stockouts, the Overview tile) — Insights
- *   pushFailures    stock pushes to channels that failed (OutboundSyncQueue QUANTITY_UPDATE, FAILED) — Sync control (rose)
+ *   pushFailures    SKUs whose push to a channel did not arrive (Dead or Failed on Push health) — Sync control (rose)
  *
  * A part that fails answers null (the badge is left off), never a wrong 0; the rest still answers.
  */
 import prisma from '../../db.js'
 import { findDueForCount } from '../cycle-count-scheduler.service.js'
+import { failedPushSkus } from './push-problems.js'
 import { readStockKpis } from './stock-kpis.service.js'
 import { logger } from '../../utils/logger.js'
 
@@ -57,7 +58,7 @@ export async function readStockNavCounts(): Promise<StockNavCounts> {
     part('countsDue', countsDue),
     part('recallsOpen', () => prisma.lotRecall.count({ where: { status: 'OPEN' } })),
     part('skusOut', async () => (await readStockKpis()).stockouts),
-    part('pushFailures', () => prisma.outboundSyncQueue.count({ where: { syncType: 'QUANTITY_UPDATE', syncStatus: 'FAILED' } })),
+    part('pushFailures', failedPushSkus),
   ])
   return {
     reserved,

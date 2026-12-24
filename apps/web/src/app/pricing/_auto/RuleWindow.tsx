@@ -8,16 +8,16 @@ import { Banner, Listbox, Modal, MultiSelect } from '@/design-system/components'
 import { Button, Checkbox, Input, Skeleton } from '@/design-system/primitives'
 import type { AutoAnswer, RuleField, RuleParams, RulePreview, RuleRow } from '../_lib/answers'
 import { at, send } from '../_lib/api'
-import { many, money, shortTitle, toType, typedCents } from '../_lib/words'
+import { many, money, shortTitle, toType, typedCents, typedNumber } from '../_lib/words'
 import { usePriceRows } from '../_prices/usePriceRows'
 import { ProductChips } from '../_sales/ProductChips'
 import { joinProducts, pickedOf, ProductPicker, type PickedProduct } from '../_sales/ProductPicker'
 import { useOffer } from '../_shell/messages'
 import s from './auto.module.css'
 
-const numberOf = (f: RuleField, text: string): number | null => { const n = f.unit === 'money' ? typedCents(text) : Number(text.replace(',', '.')); return n === null || !Number.isFinite(n) || !text.trim() ? null : f.unit === 'days' ? Math.round(n) : n }
+const numberOf = (f: RuleField, text: string): number | null => { const n = f.unit === 'money' ? typedCents(text) : typedNumber(text); return n !== null && f.unit === 'days' && !Number.isInteger(n) ? null : n }
 const textOf = (f: RuleField, n: number | undefined) => (f.unit === 'money' ? toType(n ?? f.start) : String(n ?? f.start))
-const limit = (f: RuleField, n: number) => (f.unit === 'money' ? money(n, 'EUR') : f.unit === 'percent' ? `${n} %` : `${n} days`)
+const limit = (f: RuleField, n: number) => (f.unit === 'money' ? money(n, 'EUR') : f.unit === 'percent' ? `${n} %` : many(n, 'day'))
 
 export function RuleWindow({ rule, data, touch, onClose, onSaved }: { rule: RuleRow | null; data: AutoAnswer; touch: boolean; onClose: () => void; onSaved: () => void }) {
   const offer = useOffer()
@@ -71,7 +71,14 @@ export function RuleWindow({ rule, data, touch, onClose, onSaved }: { rule: Rule
       : rule ? await send('PATCH', at(`/auto/rules/${encodeURIComponent(rule.id)}`), { ...body, name: name.trim() }) : await send<{ id: string }>('POST', at('/auto/rules'), { ...body, name: name.trim(), on: true }, command.current)
     setBusy(false)
     if (answer.data === null) { setError(answer.error); return }
-    offer(rule ? 'The rule is changed.' : `The rule is on. It looks at the prices in ${data.everyMinutes} minutes.`)
+    const id = rule?.id ?? (answer.data as { id: string }).id
+    // Its Undo: a new rule goes away again, a changed one gets back what it was.
+    const was = rule && (old ? { name: rule.name } : { kind: rule.kind, params: rule.params, markets: rule.markets, types: rule.types, productIds: rule.productIds, name: rule.name })
+    offer(rule ? 'The rule is changed.' : `The rule is on. It looks at the prices in ${data.everyMinutes} minutes.`, async () => {
+      const back = was ? await send('PATCH', at(`/auto/rules/${encodeURIComponent(id)}`), was) : await send('POST', at(`/auto/rules/${encodeURIComponent(id)}/remove`), {})
+      onSaved()
+      return back.error
+    })
     onSaved(); onClose()
   }
   const remove = async () => {
@@ -96,6 +103,7 @@ export function RuleWindow({ rule, data, touch, onClose, onSaved }: { rule: Rule
     <Modal open onClose={onClose} size={old ? 'md' : 'xl'} title={rule ? 'Change the rule' : 'New rule'} subtitle="A rule only suggests. No price changes before you say yes." footer={(
       <>
         {rule && <Button size={size} touch={touch} variant="danger-outline" onClick={() => void remove()}><Trash2 size={13} aria-hidden /> Take away</Button>}
+        <span className={s.missing} role="status">{missing}</span>
         <span className="grow" />
         {!touch && <Button size="sm" onClick={onClose}>Cancel</Button>}
         <Button size={size} touch={touch} variant="primary" heldReason={busy ? 'It is being saved' : missing} onClick={() => void save()}>{rule ? 'Save' : 'Switch it on'}</Button>

@@ -10,10 +10,11 @@
  *                          refusal keeps its words (INSUFFICIENT_AVAILABLE, NO_STOCK_LEVEL, PROTECTED_LOCATION …).
  */
 import { useState } from 'react'
-import { Field, Modal, useNarrow } from '@/design-system/components'
+import { Banner, Field, Modal, useNarrow } from '@/design-system/components'
 import { Button, Input, Select } from '@/design-system/primitives'
 import { parseCount } from '../_overview/countModel'
 import { resolveProduct } from '../_window/productWindowApi'
+import { refusedHere } from '../_window/WindowDialogs'
 import { placeHold, type NewHoldReason, type WriteAnswer } from './reservedApi'
 import s from './reserved.module.css'
 
@@ -39,7 +40,7 @@ export function ConfirmDialog({ title, subtitle, confirm, cancel, busyWords, onC
 }
 
 const WHY: ReadonlyArray<{ id: NewHoldReason; label: string; hint: string }> = [
-  { id: 'MANUAL_HOLD', label: 'Manual', hint: 'Kept back by hand; it ends by the server’s default end, or when you release it.' },
+  { id: 'MANUAL_HOLD', label: 'Manual', hint: 'Kept back by hand until you release it.' },
   { id: 'PENDING_ORDER', label: 'For an order', hint: 'Kept for one order; it ends by itself when the order ships or is cancelled.' },
   { id: 'PROMOTION', label: 'Promotion', hint: 'Kept for a promotion or a bundle until you release it.' },
   { id: 'DAMAGED', label: 'Damaged', hint: 'Stays on the shelf, off sale and off the listings; release it or write it off.' },
@@ -62,21 +63,24 @@ export function NewReservationDialog({ warehouses, onClose, onDone }: {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [skuError, setSkuError] = useState<string | null>(null)
+  const [refused, setRefused] = useState<string | null>(null)
   const n = parseCount(qty)
   const qtyError = n === null ? 'Type a whole number.' : n <= 0 ? 'Reserve at least 1.' : null
   const held = busy ? 'Reserving…'
     : !sku.trim() ? 'Type the SKU.'
       : !loc ? 'No own warehouse to reserve at.'
-        : qtyError ?? (why === 'PENDING_ORDER' && !orderId.trim() ? 'Type the order id.' : null)
+        : qtyError ?? (why === 'PENDING_ORDER' && !orderId.trim() ? 'Type the order number.' : null)
   const code = warehouses.find((w) => w.id === loc)?.code ?? ''
   const save = async () => {
     if (held || n === null) return
     setBusy(true)
     setSkuError(null)
+    setRefused(null)
     try {
       const found = await resolveProduct(sku.trim(), null)
       if (!found.ok || !found.body) { setSkuError(found.words ?? 'No product has this SKU.'); return }
       const a = await placeHold({ productId: found.body.id, locationId: loc, quantity: n, reason: why, ...(why === 'PENDING_ORDER' ? { orderId: orderId.trim() } : {}), ...(note.trim() ? { note: note.trim() } : {}) })
+      if (refusedHere(a)) { setRefused(a.error ?? 'The server said no. Nothing was reserved.'); return }
       onDone(a, `${n} × ${sku.trim()} reserved at ${code}`)
     } finally {
       setBusy(false)
@@ -89,6 +93,7 @@ export function NewReservationDialog({ warehouses, onClose, onDone }: {
         <Button variant="primary" touch={narrow} heldReason={held} onClick={() => void save()}>Reserve</Button>
       </>}>
       <form className={s.dialogForm} onSubmit={(e) => { e.preventDefault(); void save() }}>
+        {refused && <Banner tone="danger" title="Not reserved">{refused}</Banner>}
         <Field label="SKU" error={skuError} hint="A size’s own SKU: a parent holds no units.">
           <Input touch={narrow} autoFocus value={sku} onChange={(e) => { setSku(e.target.value); setSkuError(null) }} aria-label="SKU" />
         </Field>
@@ -108,7 +113,7 @@ export function NewReservationDialog({ warehouses, onClose, onDone }: {
           </Select>
         </Field>
         {why === 'PENDING_ORDER'
-          ? <Field label="Order id"><Input touch={narrow} value={orderId} onChange={(e) => setOrderId(e.target.value)} aria-label="Order id" /></Field>
+          ? <Field label="Order number" hint="As it stands on the order."><Input touch={narrow} value={orderId} onChange={(e) => setOrderId(e.target.value)} aria-label="Order number" /></Field>
           : <Field label="Note" hint="Kept with the reservation’s movement."><Input touch={narrow} value={note} onChange={(e) => setNote(e.target.value)} aria-label="Note" /></Field>}
       </form>
     </Modal>

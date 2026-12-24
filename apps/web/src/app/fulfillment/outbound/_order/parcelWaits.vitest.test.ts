@@ -11,7 +11,7 @@ import { rowActionsOf, stockDetailOf } from '../_queue/queueColumns'
 import { skipWords } from '../_queue/queueModel'
 import { buyHeldReason, buyLeftOutWords, buyPlan, waitHeld, type ShipRow } from '../shipments/_ship/shipmentsModel'
 import { stageSteps } from '../shipments/_ship/stageModel'
-import { orderMenu, waitChoices, waitItem, type OutboundOrder } from './orderModalModel'
+import { waitChoices } from './orderModalModel'
 import { refusalBanner } from './refusals'
 import { heroOf, type WindowOrder } from './windowModel'
 
@@ -52,13 +52,6 @@ describe('the order window', () => {
     expect(waitChoices(at(2), NOW)).toEqual([])
     expect(waitChoices(null, NOW)).toEqual([])
   })
-  it('the menu offers it only where it can work, and says why when it is grey', () => {
-    const item = (over: Partial<WindowOrder>) => waitItem(order(over) as OutboundOrder, NOW)
-    expect(item({})).toEqual({ held: null })
-    expect(item({ shipByDate: at(1) })?.held).toMatch(/no time left/)
-    expect(item({ shipByDate: null })?.held).toMatch(/no ship-by time/)
-    for (const over of [{ wait: { ...WAIT, byName: null } }, { status: 'CANCELLED' }, { fulfilment: 'FBA' }, { fulfilment: 'MCF' }, { shipments: [{ id: 's', status: 'SHIPPED' }] }]) expect(item(over as Partial<WindowOrder>)).toBeNull()
-  })
   it('a refused step shows the server\'s sentence', () => {
     expect(refusalBanner(409, { code: 'ORDER_WAITS', error: 'This parcel waits until Fri.' })).toMatchObject({ tone: 'warning', title: 'The parcel waits', desc: 'This parcel waits until Fri.' })
   })
@@ -82,10 +75,8 @@ describe('a cancel is asked at the channel: the parcel stands still without an e
     expect(stockDetailOf(queued)).toBe(`Stands still: ${CANCEL.reason}`)
     expect(waitHeld({ wait: { until: null, reason: CANCEL.reason } } as ShipRow)).toBe(`Do not ship it. ${CANCEL.reason}`)
     expect(printHeld({ canManage: true, wait: { until: null, reason: CANCEL.reason } } as never)).toMatch(/^Do not ship it/)
-    expect(waitItem(order({ cancel: CANCEL }) as OutboundOrder, NOW)).toBeNull()
   })
   it('the menu holds "Cancel" with the reason while one is open; every channel\'s answer has its words', () => {
-    expect(orderMenu(order({ cancel: CANCEL }))).toMatchObject({ canHold: false, cancelHeld: `${CANCEL.reason}.` })
     expect(refusalBanner(409, { code: 'AMAZON_REFUSED', error: 'Amazon refused the cancel: No.' }, { channel: 'Amazon' })).toMatchObject({ title: 'The order is not cancelled', desc: 'Amazon refused the cancel: No.' })
     expect(refusalBanner(409, { code: 'SHOPIFY_NOT_SURE' }, { channel: 'Shopify' })).toMatchObject({ tone: 'danger', title: 'Not sure whether Shopify cancelled it' })
     expect(refusalBanner(409, { code: 'CANCEL_OPEN', error: 'Do not ship it.' })).toMatchObject({ title: 'Do not ship this parcel' })
@@ -144,11 +135,8 @@ describe('a blocked buyer: every screen says who blocked them and offers "Ship a
     expect(orderWindow(input('LABEL_PRINTED')).nextAction).toMatchObject({ kind: 'mark_shipped' })
     expect(orderWindow(input('SHIPPED')).blockers.map((b) => b.kind)).not.toContain('buyer_blocked')
   })
-  it('the label buttons are grey with the reason; "let it wait" and "hold" are not offered', () => {
+  it('the label buttons are grey with the reason', () => {
     expect(printHeld({ canManage: true, wait: { until: null, reason: BLOCK.reason, blocked: true } } as never)).toBe(`Do not ship it. ${BLOCK.reason}`)
-    const blocked = { ...order(), block: BLOCK } as unknown as OutboundOrder
-    expect(waitItem(blocked, NOW)).toBeNull()
-    expect(orderMenu(blocked).canHold).toBe(false)
   })
   it('a refused label says what to do', () => {
     expect(refusalBanner(409, { code: 'BUYER_BLOCKED', error: `${BLOCK.reason}. Cancel the order, or press “Ship anyway” in the order.` })).toMatchObject({ title: 'You do not ship to this buyer', reload: true })

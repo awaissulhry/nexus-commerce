@@ -133,7 +133,7 @@ describe('the label face', () => {
     expect(out).toContain('>X00GALE01L<')
     // The bars are drawn to scale (whole device pixels per module, pure black) and the readout says how they print.
     expect(out).toContain('is-to-scale')
-    expect(out).toContain('fill="#000"')
+    expect(out).toContain('fill="black"')
     expect(out).not.toContain('preserveAspectRatio')
     expect(out).toContain('Bars shown to scale; the printer draws them at')
     expect(out).toMatch(/Bars 0\.\d+ mm \(\d dots? @203\)/)

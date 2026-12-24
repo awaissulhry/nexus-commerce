@@ -36,7 +36,7 @@ import { emitInvalidation, type InvalidationType } from '@/lib/sync/invalidation
 import { useInboundEvents } from '@/lib/sync/use-inbound-events'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { withWindow } from '../../_area/window/windowParam'
 import { needsPermission } from '../../_lib/heldWords'
@@ -112,7 +112,7 @@ function useProblemsRead(query: string | null) {
 }
 
 function Problems() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const { toast } = useToast()
   const narrow = useNarrow()

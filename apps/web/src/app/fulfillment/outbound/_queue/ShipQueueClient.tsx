@@ -55,7 +55,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { orderHref, parseOrderParam, withOrder } from '../_lib/orderParam'
 import { MoneyButton } from '../_ui/MoneyButton'
 import { buyAnswer, sendKeyed } from '../_order/ParcelsTab'
@@ -166,7 +166,7 @@ export default function ShipQueueClient() {
 }
 
 function ShipQueue() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const { toast } = useToast()
   const confirm = useActionConfirm()

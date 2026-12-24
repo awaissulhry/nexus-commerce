@@ -15,7 +15,6 @@
  */
 import { commandConflictMessage, keepsKey, type CommandConflict } from '@/lib/command-key'
 import { refusalBanner, unknownOutcome, type RefusalBody } from '../../_order/refusals'
-import { draftLanguage, type ContactOrder } from '../../../../orders/_window/detail/orderDetail'
 import { CHANNEL_LABEL } from '../../_lib/outboundWords'
 import { whenInSentence } from '../../../_lib/whenWords'
 import { PRINTED_HELD, printedBulkHeld, type StepBanner } from './printedModel'
@@ -171,30 +170,12 @@ export function releaseAnswer(row: ShipRow, status: number | null, body: ({ rele
   return { kind: 'refused', banner: { tone: b.tone, title: b.title, desc: b.desc ?? '' } }
 }
 
-// ── Contact buyer (R8: the order page's draft modal, orders/_window/detail/ContactBuyerModal) ─────────────────────
-
-/** The order Contact customer… writes about; none when the parcel has no order. */
-export function contactOrderOf(row: ShipRow): ContactOrder | null {
-  const o = row.order
-  return o ? { id: o.id, channel: o.channel, marketplace: o.marketplace ?? null, customerName: o.customerName ?? '' } : null
-}
+// ── Contact buyer: the chat of the order (orders/_window/MessagesTab) ───────────────────────────────────────────────
 
 export const CONTACT_NO_ORDER = 'This parcel has no order to write about'
 
 /**
- * The Message hint over the exception's starting words, which are English (no translation here; lead ruling 12-11). The
- * draft's language is named once, in the modal's subtitle (lead L10): an English draft needs no word on it; another one
- * (the market's language) says its starting words are not in it yet.
- */
-export function contactHint(o: Pick<ContactOrder, 'marketplace'>): string {
-  const lang = draftLanguage(o)
-  return lang === 'English' || !o.marketplace
-    ? 'Ready-made words: change them before it is sent if needed.'
-    : `These words are in English: change them to ${lang} before it is sent.`
-}
-
-/**
- * The draft the modal starts with: a carrier delay for a carrier problem, and words true to the exception for the others
+ * The words the chat starts with, in English (the box beside them takes the buyer's language): a carrier delay for a carrier problem, and words true to the exception for the others
  * (lead ruling 12-11: a failed tracking upload is not "delayed with the carrier").
  */
 export function contactDraft(row: ShipRow): string {

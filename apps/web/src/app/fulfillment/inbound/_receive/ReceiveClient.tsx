@@ -39,7 +39,7 @@ import { useInboundEvents } from '@/lib/sync/use-inbound-events'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import { NOT_A_COUNT, typedCount } from '@/lib/typed-count'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { needsPermission } from '../../_lib/heldWords'
 import { RefreshFailedBanner } from '../../_ui/AreaStates'
 import { ReadError } from '../../_ui/ReadError'
@@ -98,7 +98,7 @@ export default function ReceiveClient() {
 function Receive() {
   const search = useSearchParams()
   const params = useMemo(() => parseReceiveParams(search?.toString() ?? ''), [search])
-  const router = useRouter()
+  const router = usePageRouter()
   const { status: authStatus, has, user } = useAuth()
   const checking = authStatus === 'loading'
   const canManage = authStatus !== 'authed' || has('inbound.manage')

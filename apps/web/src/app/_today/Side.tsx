@@ -17,7 +17,7 @@ import s from './today.module.css'
 
 export type Reading<T> = Read<T> & { again: () => void }
 export function Head({ title, link, more }: { title: string; link?: { label: string; href: string }; more?: ReactNode }) {
-  return <div className={s.head}><h2>{title}</h2>{more}{link && <Button asChild size="xs" variant="link" inline><Link href={link.href}>{link.label}</Link></Button>}</div>
+  return <div className={s.head}><h2>{title}</h2>{more}{link && <Button asChild size="xs" variant="link" inline className={s.tap}><Link href={link.href}>{link.label}</Link></Button>}</div>
 }
 /** What a part says while it is read, when it could not be read, and when this person may not see it. Never a 0. */
 export function Unread({ read, rows, narrow }: { read: Reading<unknown>; rows: number; narrow: boolean }): ReactNode {
@@ -33,7 +33,7 @@ export function Sales({ read, narrow }: { read: Reading<TodaySales>; narrow: boo
   const [mail, setMail] = useState(false)
   return (
     <Card>
-      <Head title="Sales, without VAT" more={<Button size="xs" variant="link" inline className={s.pushed} onClick={() => setMail(true)}>By e-mail or PDF</Button>} link={{ label: 'Open Insights', href: '/insights' }} />
+      <Head title="Sales, without VAT" more={<Button size="xs" variant="link" inline className={`${s.pushed} ${s.tap}`} onClick={() => setMail(true)}>By e-mail or PDF</Button>} link={{ label: 'Open Insights', href: '/insights' }} />
       {!sales || !profit ? <Unread read={read} rows={5} narrow={narrow} /> : (
         <>
           <div className={s.sales}>
@@ -48,7 +48,7 @@ export function Sales({ read, narrow }: { read: Reading<TodaySales>; narrow: boo
               <span className={s.saleNote}><b>{profit.name}</b>{profit.note && ` · ${profit.note}`}</span>
               <span className={s.saleValue}>{profit.value ?? (sales.seesMoney ? 'Not known' : 'Hidden')}</span>
               {!sales.seesMoney ? <span className={s.muted}>You need the right to see money</span>
-                : sales.withoutCost > 0 ? <Button asChild size="xs" variant="link" inline><Link href="/insights/products?view=no-cost">{sales.withoutCost === 1 ? '1 size has no cost' : `${sales.withoutCost} sizes have no cost`}</Link></Button>
+                : sales.withoutCost > 0 ? <Button asChild size="xs" variant="link" inline className={s.tap}><Link href="/insights/profit?show=nocost">{sales.withoutCost === 1 ? '1 size has no cost' : `${sales.withoutCost} sizes have no cost`}</Link></Button>
                   : <span className={s.muted}>{profit.value === null ? 'No sold size has a cost yet' : 'Every size has a cost'}</span>}
             </div>
           </div>
@@ -78,7 +78,7 @@ export function Channels({ read, narrow }: { read: Reading<{ rows: TodayChannel[
   return (
     <Card>
       <Head title="Channels" link={{ label: 'Open Channels', href: '/channels' }} />
-      {!rows ? <Unread read={read} rows={4} narrow={narrow} /> : rows.length === 0 ? <p className={s.note}>No shop is connected yet. <Button size="xs" asChild><Link href="/settings/channels">Connect one</Link></Button></p> : (
+      {!rows ? <Unread read={read} rows={4} narrow={narrow} /> : rows.length === 0 ? <p className={s.note}>No shop is connected yet. <Button size="xs" asChild><Link href="/channels?connect=1">Connect one</Link></Button></p> : (
         <ul className={s.lines}>
           {rows.map((row) => (
             <li key={row.id} className={`${s.line} ${s.channel}`}>

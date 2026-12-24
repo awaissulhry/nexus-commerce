@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { NOT_AN_AMOUNT } from '@/lib/typed-money'
+import { tiersOf } from '../_sales/buyMore'
 import type { PriceCell, PriceRow, PriceSize } from './answers'
 import { cellOf, newPrice, openEdits, pastOf, rowsOf, withEdit, withEdits } from './model'
-import { money, momentWords, placeLines, typedCents } from './words'
+import { amountProblem, lessWords, minus, momentWords, money, pct, placeLines, typedCents, typedNumber } from './words'
 
 const cell = (over: Partial<PriceCell> = {}): PriceCell => ({ listingId: 'l', v: 1, priceCents: 16990, why: 'MASTER', normalCents: 16990, whyNormal: 'MASTER', follows: true, keepCents: 3820, margin: 27.4, parts: 0, floorCents: 13640, floorHow: 'COSTS', ceilingCents: null, ...over })
 const size = (name: string, cells: Record<string, PriceCell>, over: Partial<PriceSize> = {}): PriceSize => ({ productId: `p-${name}`, sku: `SKU-${name}`, size: name, sold: 1, costCents: 6100, masterCents: 16990, floorCents: null, ceilingCents: null, minMargin: 15, marginTyped: false, cells, ...over })
@@ -95,6 +97,15 @@ it('the price before: the normal price with the sales laid over it, equal steps 
 })
 
 describe('words', () => {
+  it('🔴 every number field reads the same; what is no price says why', () => {
+    expect(['1.234,56', '12,5', '', '0', '-5', '1.234'].map(typedNumber)).toEqual([1234.56, 12.5, null, 0, null, null])
+    expect(['1.234,56', '', '0', '-5', '0,00', 'abc', '1.234'].map((t) => amountProblem(t))).toEqual([null, null, 'A price is more than 0.', 'A price is more than 0.', 'A price is more than 0.', NOT_AN_AMOUNT, NOT_AN_AMOUNT])
+    expect(tiersOf(['5', '']).problem).toBe('Type a percent for 3 pieces')
+  })
+  it('🔴 one minus, never two', () => {
+    expect([pct(-4), minus(pct(-4)), minus('20 %'), minus(money(-300, 'EUR'))]).toEqual(['−4 %', '−4 %', '−20 %', '−€3.00'])
+    expect([lessWords(18), lessWords(0.4), lessWords(0), lessWords(-4)]).toEqual(['−18 %', 'less than 1 %', 'less than 1 %', 'less than 1 %'])
+  })
   it('🔴 a comma and a point are the same thing: no price ten or a hundred times too high', () => {
     expect(['159,90', '159.90', '1.159,90', '1,159.90', '159', '€ 159,9', '0', '', 'abc'].map(typedCents)).toEqual([15990, 15990, 115990, 115990, 15900, 15990, null, null, null])
     // It reads two ways: the box waits for a clear number, it does not guess.

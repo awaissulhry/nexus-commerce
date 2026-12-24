@@ -12,10 +12,10 @@ import { Button, Checkbox, Input, Pill, SegmentedControl, Skeleton } from '@/des
 import type { EndAnswer, PlanAnswer, PriceColumn, SaleAsk, SaleHow, SaleSaved } from '../_lib/answers'
 import { at, command as press, send } from '../_lib/api'
 import { placeName } from '../_lib/model'
-import { addDays, longDay, many, money, pct, shortDay, signOf, today, toType, typedCents } from '../_lib/words'
+import { addDays, amountProblem, lessWords, longDay, many, money, pct, shortDay, signOf, today, toType, typedCents, typedNumber } from '../_lib/words'
 import { usePriceRows } from '../_prices/usePriceRows'
 import { useOffer, useProblem } from '../_shell/messages'
-import { formProblem, groupLines, groupWords, type SaleForm } from './plan'
+import { formProblem, groupLines, groupWords, seenLines, type SaleForm } from './plan'
 import { ProductChips } from './ProductChips'
 import { joinProducts, pickedOf, ProductPicker, type PickedProduct } from './ProductPicker'
 import s from './sale.module.css'
@@ -38,7 +38,6 @@ export interface SaleStart {
 }
 const WHERE_KEY = 'nexus-sale-where'
 const lastWhere = (): string[] => { try { return (JSON.parse(window.localStorage.getItem(WHERE_KEY) ?? '[]') as unknown[]).filter((x): x is string => typeof x === 'string') } catch { return [] } }
-const numberOf = (text: string) => { const n = Number(text.replace(',', '.')); return text.trim() && Number.isFinite(n) ? n : null }
 
 export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart; onClose: () => void; onSent: () => void; /** The switch "Lower price · Buy more · Price on a day". */ kinds?: ReactNode }) {
   const narrow = useNarrow(), offer = useOffer(), problem = useProblem()
@@ -89,11 +88,11 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
   }, [places, products])
   const where = form.where.filter((k) => places.some((c) => c.key === k))
 
-  const amount = form.how === 'PERCENT' ? numberOf(form.amount) : typedCents(form.amount)
+  const amount = form.how === 'PERCENT' ? typedNumber(form.amount) : typedCents(form.amount)
   // An amount is in one money: the one of the first market that is ticked.
   const currencies = [...new Set(places.filter((c) => where.includes(c.key)).map((c) => c.currency))]
   const currency = form.how === 'PERCENT' ? null : ask?.currency && currencies.includes(ask.currency) ? ask.currency : currencies[0] ?? 'EUR'
-  const missing = formProblem({ ...form, where }, products?.length ?? 0, amount)
+  const missing = formProblem({ ...form, where }, products?.length ?? 0, amount, amountProblem(form.amount, form.how === 'PERCENT' ? 'A percent' : form.how === 'AMOUNT' ? 'An amount' : 'A price'))
   const body: SaleAsk | null = missing || amount === null ? null : { name: form.name.trim() || `Sale from ${shortDay(form.firstDay)}`, how: form.how, value: amount, currency, endsIn90: form.endsIn90, firstDay: form.firstDay, lastDay: form.lastDay, productIds: products!.map((p) => p.id), where, own: form.own }
   const key = body ? JSON.stringify({ ...body, name: '' }) : ''
 
@@ -113,14 +112,15 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
 
   const old = !!plan && plan.key !== key
   const lines = key && plan ? plan.data.lines : []
-  const low = lines.filter((l) => l.ok && l.ask), floor = lines.filter((l) => l.no === 'FLOOR'), other = lines.filter((l) => l.no === 'OTHER_SALE')
+  const low = lines.filter((l) => l.ok && l.ask), floor = lines.filter((l) => l.no === 'FLOOR'), dear = lines.filter((l) => l.no === 'NOT_LOWER'), other = lines.filter((l) => l.no === 'OTHER_SALE')
   const out = lowToo ? floor : [...floor, ...low]
   const count = plan && key ? plan.data.count - (lowToo ? 0 : low.length) : 0
   const goes = lines.filter((l) => l.ok && (lowToo || !l.ask))
   const markets = new Set(goes.map((l) => l.column)).size
   const least = goes.reduce<number | null>((m, l) => (l.margin === null ? m : m === null ? l.margin : Math.min(m, l.margin)), null)
-  const leftGroups = groupLines(lines.filter((l) => !goes.includes(l))).length
-  const useFloor = out.filter((l) => l.useCents)
+  const heldPlaces = new Set(plan?.data.columns.filter((c) => c.held).map((c) => c.key)), leftGroups = seenLines(lines.filter((l) => !goes.includes(l) && !heldPlaces.has(l.column)))
+  const useFloor = out.filter((l) => l.useCents), goUnder = dear.filter((l) => l.useCents), under = new Set(goUnder.map((l) => `${l.useCents} ${l.currency}`))
+  const use = (which: typeof lines) => set({ own: { ...form.own, ...Object.fromEntries(which.map((l) => [l.listingId, l.useCents!])) } })
   const busyPlaces = [...new Set(other.map((l) => l.column))]
 
   const submit = async () => {
@@ -211,17 +211,23 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
           <div className={s.preview} data-old={old || undefined} aria-busy={old}>
             {out.length > 0 && (
               <div className={s.notice} data-tone="danger">
-                <span><b>{many(groupLines(out).length, 'line goes', 'lines go')} under the floor</b> and {groupLines(out).length === 1 ? 'is' : 'are'} left out.</span>
+                <span><b>{many(seenLines(out), 'line goes', 'lines go')} under the floor</b> and {seenLines(out) === 1 ? 'is' : 'are'} left out.</span>
                 <span className={s.noticeButtons}>
-                  {useFloor.length > 0 && <Button size={size} touch={narrow} onClick={() => set({ own: { ...form.own, ...Object.fromEntries(useFloor.map((l) => [l.listingId, l.useCents!])) } })}>Use the floor price</Button>}
+                  {useFloor.length > 0 && <Button size={size} touch={narrow} onClick={() => use(useFloor)}>Use the floor price</Button>}
                   {low.length > 0 && !lowToo && <Button size={size} touch={narrow} onClick={() => setLowToo(true)}>Send {low.length === 1 ? 'it' : 'them'} too</Button>}
                 </span>
+              </div>
+            )}
+            {dear.length > 0 && (
+              <div className={s.notice} data-tone="danger">
+                <span><b>{many(seenLines(dear), 'line is', 'lines are')} not lower than the last 30 days</b> and {seenLines(dear) === 1 ? 'is' : 'are'} left out. That is no discount (EU rule).</span>
+                {goUnder.length > 0 && <Button size={size} touch={narrow} onClick={() => use(goUnder)}>{under.size === 1 ? `Use ${money(goUnder[0].useCents!, goUnder[0].currency)}` : 'Go just under it'}</Button>}
               </div>
             )}
             {lowToo && low.length > 0 && <div className={s.notice} data-tone="warning"><span><b>{many(low.length, 'price')}</b> {low.length === 1 ? 'leaves' : 'leave'} less than 15 % and {low.length === 1 ? 'goes' : 'go'} too.</span><Button size={size} touch={narrow} onClick={() => setLowToo(false)}>Leave out</Button></div>}
             {other.length > 0 && (
               <div className={s.notice} data-tone="warning">
-                <span><b>{many(groupLines(other).length, 'line is', 'lines are')} in another sale.</b> That sale stays.</span>
+                <span><b>{many(seenLines(other), 'line is', 'lines are')} in another sale.</b> That sale stays.</span>
                 {busyPlaces.length === 1 && where.length > 1 && <Button size={size} touch={narrow} onClick={() => set({ where: where.filter((k) => k !== busyPlaces[0]) })}>Leave {plan!.data.columns.find((c) => c.key === busyPlaces[0])?.name} out</Button>}
               </div>
             )}
@@ -253,7 +259,7 @@ function PlanTable({ plan, narrow, lowToo }: { plan: PlanAnswer; narrow: boolean
             <div role="row" className={s.tr} data-group=""><span role="cell"><b>{c.name}</b> · {many(going, 'price')} · <span className={c.held ? s.bad : undefined}>{c.held ?? c.words}</span></span></div>
             {groups.map((g) => {
               const l = g.first, say = (v: number | null) => (v === null ? 'Not known' : money(v, l.currency)), off = !l.ok || (!!l.ask && !lowToo)
-              const lower = l.oldCents !== null && l.nowCents !== null && l.oldCents < l.nowCents, less = l.shownPercent === null ? null : Math.round(l.shownPercent)
+              const lower = l.oldCents !== null && l.nowCents !== null && l.oldCents < l.nowCents
               return (
                 <div role="row" key={g.id} className={s.tr} data-out={off || undefined}>
                   <span role="rowheader" className={s.lineName} title={`${g.name}${g.colour ? `, ${g.colour}` : ''}${g.sizes ? `: ${g.sizes.join(', ')}` : ''}`}><span>{g.name}</span><small>{groupWords(g)}</small></span>
@@ -263,7 +269,7 @@ function PlanTable({ plan, narrow, lowToo }: { plan: PlanAnswer; narrow: boolean
                     <>
                       {!narrow && <span role="cell">{say(l.keepCents)}</span>}
                       <span role="cell" data-low={(l.margin !== null && l.margin < 20) || undefined}>{l.margin === null ? 'Not known' : pct(l.margin)}</span>
-                      {!narrow && <span role="cell" title={!lower ? undefined : less === null || less > 0 ? 'The lowest price of the last 30 days was lower than today’s price' : 'This product was cheaper in the last 30 days. By the EU rule you may not show it as a lower price'}>{say(l.oldCents)}{lower && less !== null && <> <Pill tone="warning" size="sm">{less > 0 ? `−${less} %` : '0 %'}</Pill></>}</span>}
+                      {!narrow && <span role="cell" title={lower ? 'The lowest price of the last 30 days was lower than today’s price' : undefined}>{say(l.oldCents)}{lower && l.shownPercent !== null && <> <Pill tone="warning" size="sm">{lessWords(l.shownPercent)}</Pill></>}</span>}
                     </>
                   )}
                 </div>

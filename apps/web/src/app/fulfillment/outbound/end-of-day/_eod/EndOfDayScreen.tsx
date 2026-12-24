@@ -38,7 +38,7 @@ import { Button, FilterChip, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../../_area/pageRouter'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { needsPermission } from '../../../_lib/heldWords'
 import { keyHintWords } from '../../../_lib/keyHintWords'
@@ -97,7 +97,7 @@ const CARD_COLUMNS: ColDef<ShipRow>[] = [
 interface PageRead { printed: Read<ShipListAnswer>; today: Read<TodayAnswer> }
 
 export default function EndOfDayScreen() {
-  const router = useRouter()
+  const router = usePageRouter()
   const narrow = useNarrow()
   const { status: authStatus, has } = useAuth()
   const authed = authStatus === 'authed'

@@ -97,7 +97,7 @@ export async function today(viewer: Viewer, now = new Date()): Promise<TodayView
     },
     async signins() {
       const rows = await prisma.channelConnection.findMany({ where: { isActive: true, authStatus: { in: SIGN_IN_ENDED } }, orderBy: { channelType: 'asc' }, select: { id: true, channelType: true, displayName: true } })
-      return { count: rows.length, tone: 'danger', words: 'Nothing comes in or goes out there until somebody signs in again', examples: rows.slice(0, 2).map((r) => ({ words: channelLabel(r.channelType), detail: r.displayName, tone: 'danger', href: '/settings/channels', at: null })), button: { label: 'Sign in again', href: '/settings/channels' } }
+      return { count: rows.length, tone: 'danger', words: 'Nothing comes in or goes out there until somebody signs in again', examples: rows.slice(0, 2).map((r) => ({ words: channelLabel(r.channelType), detail: r.displayName, tone: 'danger', href: `/channels?account=${r.id}&part=connection`, at: null })), button: { label: 'Sign in again', href: rows[0] ? `/channels?account=${rows[0].id}&part=connection` : '/channels' } }
     },
     async channels() {
       const groups = (await (await import('../channel-desk/faults.js')).readFaults({ now })).filter((g) => g.state === 'open')
@@ -132,7 +132,7 @@ export async function today(viewer: Viewer, now = new Date()): Promise<TodayView
     },
     async approvals() {
       const count = await (await import('../agent-fleet/approval-queue.service.js')).approvalsNeedYouCount()
-      return { count, tone: 'warning', words: 'They wait for your yes or no', button: { label: 'Decide', href: '/approvals' } }
+      return { count, tone: 'warning', words: 'They wait for your yes or no', button: { label: 'Decide', href: '/fleet/approvals' } }
     },
     async reviews() { return { count: await reviewsNeedReplyCount(), tone: 'neutral', words: 'Buyers read your answer', button: { label: 'Answer', href: '/marketing/reviews/inbox' } } },
     async tracking() {

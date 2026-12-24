@@ -38,6 +38,7 @@ import {
 import { announceListingValues } from '../listing-values-events.js'
 import { computeListingPrice, listingMarketCurrency, listingSendPrice } from './follower-price.js'
 import { PRICE_PERMISSION_REASON } from './matrix-cells.js'
+import { noDiscount, notLowerPart } from '../pricing/prices/lowest-price.js'
 import { readSaleWindows, validateSaleWindow } from './sale-window.js'
 import { loadSharedInventoryTargets, sharesAmazonEuInventory } from './shared-inventory-targets.js'
 import { loadAmazonFbaListingIds } from './amazon-offer-cells.js'
@@ -175,6 +176,9 @@ export async function saveAmazonOfferDrafts(input: {
   const at = new Date().toISOString()
   const audit = { actor: input.actor, reason: input.reason ?? 'Product sheet: saved for Publish' }
 
+  // A sale that is not lower than the 30 days before it is no discount (`pricing/prices/lowest-price.ts`).
+  const noSale = await noDiscount(input.changes.flatMap((c) => { const v = c.leaf === 'sale' ? c.value as { price?: unknown; start?: unknown } | null : null; const price = Number(v?.price); return v && price > 0 && typeof v.start === 'string' ? [{ listingId: c.listingId, saleCents: Math.round(price * 100), firstDay: v.start.slice(0, 10) }] : [] }))
+
   const run = <T,>(work: (tx: Db) => Promise<T>): Promise<T> => (input.tx ? work(input.tx) : prisma.$transaction(work))
   let result: AmazonOfferDraftResult
   try {
@@ -247,6 +251,8 @@ export async function saveAmazonOfferDrafts(input: {
         }
         if (touched.length === 0) continue
         // The market's own offer, as Publish would send it after this change: price, floor/ceiling, Amazon's bounds.
+        const lowest = touched.includes('sale') ? noSale.get(id) : undefined
+        if (lowest !== undefined) throw refuse(`${who(row)}: the sale was not saved: ${notLowerPart(lowest, listingMarketCurrency(row, currencies as never) ?? master)}. By the EU rule it is no discount. Nothing was changed.`)
         if (namedIds.includes(id)) checkOffer(row, draft, touched, { saleWindow, currencies, master })
         changed.push({ row, before, draft, touched })
       }

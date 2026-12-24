@@ -63,7 +63,7 @@
 .endsDanger { color: var(--nds-danger); font-weight: 600; }
 .forCell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .actions { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
-.settles { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settles { font-size: var(--nds-font-size-xs); line-height: 1.3; color: var(--nds-text-2); white-space: normal; }
 .muted { color: var(--nds-text-2); }
 
 /* ── Phone (S05P) ────────────────────────────────────────────────────────────────────────────────────────────────── */

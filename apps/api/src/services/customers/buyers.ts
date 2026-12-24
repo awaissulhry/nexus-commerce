@@ -222,7 +222,7 @@ export async function buyerDetail(id: string, viewer: Viewer, now = new Date()):
     const key = [to.line1, to.postalCode, to.countryCode].join('|').toLowerCase()
     const seen = places.get(key)
     if (seen) seen.orders++
-    else places.set(key, { lines: [to.name, to.company, to.line1, to.line2, [to.postalCode, to.city].filter(Boolean).join(' ')].filter((x): x is string => !!x), country: to.countryCode, orders: 1, lastAt: (o.purchaseDate ?? o.createdAt).toISOString() })
+    else places.set(key, { lines: [...new Set([to.name, to.company, to.line1, to.line2, [to.postalCode, to.city].filter(Boolean).join(' ')].filter((x): x is string => !!x))], country: to.countryCode, orders: 1, lastAt: (o.purchaseDate ?? o.createdAt).toISOString() })
   }
   return {
     ...row, readAt: now.toISOString(), phone: orders.map((o) => shipToOf(o).phone).find(Boolean) ?? null, language: chats?.find((t) => t.language && t.language !== 'und')?.language ?? null, tax: { fiscalKind: head.fiscalKind, partitaIva: head.partitaIva, codiceFiscale: head.codiceFiscale, codiceDestinatario: head.codiceDestinatario, pecEmail: head.pecEmail },

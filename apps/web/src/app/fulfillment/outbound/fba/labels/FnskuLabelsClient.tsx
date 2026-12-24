@@ -30,7 +30,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, commandKeyFor, sendCommand, useCommandKey } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../../_area/pageRouter'
 
 import { FBA_ROUTES, readOnePlanAnswer } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { outboundHref } from '../../_lib/outboundRoutes'
@@ -86,7 +86,7 @@ export default function FnskuLabelsClient() {
   const [busy, setBusy] = useState<OutputKind | 'save' | null>(null)
   const busyRef = useRef(false)
   const saveKey = useCommandKey()
-  const router = useRouter()
+  const router = usePageRouter()
   const linesRef = useRef(lines)
   linesRef.current = lines
   const attached = !!(params.plan || params.shipmentId)

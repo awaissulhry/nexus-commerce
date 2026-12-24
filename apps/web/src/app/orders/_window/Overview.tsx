@@ -53,7 +53,7 @@ function Items({ order }: { order: OrderWindowData }) {
             <li key={line.id} className={s.item}>
               <Thumbnail src={line.image} alt="" size="lg" />
               <span className={s.grow}>
-                <span className={s.name}>{line.productId ? <Link className="nds-cell-title-link" href={`/products/${encodeURIComponent(line.productId)}`} title="Open the product">{productWords(line)}</Link> : productWords(line)}</span>
+                <span className={s.name}>{line.productId ? <Link className={`nds-cell-title-link ${s.tap}`} href={`/products/${encodeURIComponent(line.productId)}`} title="Open the product">{productWords(line)}</Link> : productWords(line)}</span>
                 <span className={s.sub}>{line.size && <>Size <b>{line.size}</b> </>}× {line.quantity} · {line.sku}</span>
               </span>
               {other && <Tag tone="info">Ordered {other.size ?? other.sku}, we send {line.size}</Tag>}

@@ -48,7 +48,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { emitInvalidation, type InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useInboundEvents } from '@/lib/sync/use-inbound-events'
 import { usePolledList } from '@/lib/sync/use-polled-list'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { workspaceFromPath, workspaceHref } from '@/lib/workspaces/paths'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { useSupplyStatusChanged } from '../../_area/supply/useSupplyLive'
@@ -131,7 +131,7 @@ export default function ArrivalsClient() {
 }
 
 function Arrivals() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const business = workspaceFromPath(usePathname() ?? '/')
   const { toast } = useToast()

@@ -66,7 +66,7 @@ export function QuickAnswer({ threadId, canSend, narrow, onSent }: { threadId: s
     <div className={s.chat}>
       {theirs}
       <div className={s.reply}>
-        <Textarea rows={2} value={words.text} lang={composer.language} maxLength={composer.max} placeholder={`Your answer to ${calledAs(thread.buyer)}${composer.english ? '' : ` in ${composer.languageName}`}`} aria-label={`Your answer to ${calledAs(thread.buyer)}`}
+        <Textarea rows={narrow ? 5 : 3} honourRows value={words.text} lang={composer.language} maxLength={composer.max} placeholder={`Your answer to ${calledAs(thread.buyer)}${composer.english ? '' : ` in ${composer.languageName}`}`} aria-label={`Your answer to ${calledAs(thread.buyer)}`}
           onChange={(e) => box.set({ text: e.target.value, textEn: '' })} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void go() } }} />
         {words.textEn && <p className={s.en}>{words.textEn}</p>}
         {line.block && !!words.text.trim() && <p className={s.en}>{line.block}</p>}

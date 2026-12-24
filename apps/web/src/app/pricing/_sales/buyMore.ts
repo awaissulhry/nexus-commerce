@@ -1,5 +1,6 @@
 /** "Buy more, pay less" on eBay: what each step leaves. Pure: `buyMore.vitest.test.ts`. */
 import { FLOOR_MARGIN, keepOf } from '@nexus/shared/price-keep'
+import { typedNumber } from '../_lib/words'
 import type { PartsRow, PriceRow, PriceSize, Tier } from '../_lib/answers'
 
 export interface StepPrice { minQty: number; priceCents: number; keepCents: number | null; margin: number | null }
@@ -7,7 +8,7 @@ export interface MoreLine { row: PriceRow; sizes: PriceSize[]; nowCents: number;
 
 /** eBay knows 2, 3 and 4 pieces, and each step must give more than the one before. */
 export function tiersOf(percents: readonly string[]): { tiers: Tier[]; problem: string | null } {
-  const tiers = percents.map((p, i): Tier => ({ minQty: i + 2, percentOff: Number(p.replace(',', '.')) }))
+  const tiers = percents.map((p, i): Tier => ({ minQty: i + 2, percentOff: typedNumber(p) ?? Number.NaN }))
   const wrong = tiers.find((t) => !Number.isFinite(t.percentOff) || t.percentOff <= 0 || t.percentOff >= 100)
   if (wrong) return { tiers, problem: `Type a percent for ${wrong.minQty} pieces` }
   const flat = tiers.findIndex((t, i) => i > 0 && t.percentOff <= tiers[i - 1].percentOff)

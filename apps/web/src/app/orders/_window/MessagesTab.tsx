@@ -86,6 +86,14 @@ export function MessagesTab({ order, hint, onLeave }: { order: OrderWindowData; 
     if (words) suggest(words, `Template: ${template.name}`)
   }, [detail, state, more.templates, suggest])
 
+  const start = useRef(hint?.text ?? null)
+  useEffect(() => {
+    if (!start.current || !detail || !state || state.box.text.trim() || state.box.textEn.trim()) return
+    const words = start.current
+    start.current = null
+    suggest(detail.composer.english ? { text: words, textEn: '' } : { text: '', textEn: words }, 'Words to start from')
+  }, [detail, state, suggest])
+
   const me = useMemo(() => (user ? { id: user.id, name: user.displayName } : null), [user])
   const change = useCallback(async (what: ThreadChange, words: string) => {
     if (!chat) return
@@ -120,7 +128,7 @@ export function MessagesTab({ order, hint, onLeave }: { order: OrderWindowData; 
         <div ref={setAside} className={s.col} data-size-aside="" />
         <Card header="All chats with this buyer" headingLevel={3}>
           {others.length === 0 ? <p className={s.note}>{detail && detail.panel.buyer.words && row.channel === 'AMAZON' ? detail.panel.buyer.words : 'No other chat.'}</p> : (
-            <ul className={s.list}>{others.map((one) => <li key={one.id}><span className={s.grow}><Button variant="link" size="sm" inline onClick={() => setPicked(one.id)}><span className={s.cut} title={one.words}>{one.at && `${dateWords(one.at)}: `}{one.words}</span></Button></span><Tag tone={one.state.tone}>{one.state.words}</Tag></li>)}</ul>
+            <ul className={s.list}>{others.map((one) => <li key={one.id}><span className={s.grow}><Button variant="link" size="sm" inline className={s.tap} onClick={() => setPicked(one.id)}><span className={s.cut} title={one.words}>{one.at && `${dateWords(one.at)}: `}{one.words}</span></Button></span><Tag tone={one.state.tone}>{one.state.words}</Tag></li>)}</ul>
           )}
           {chat && (
             <div className={s.kvBtns}>

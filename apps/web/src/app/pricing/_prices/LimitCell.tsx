@@ -9,7 +9,7 @@ import type { ICellRendererParams } from '@/design-system/grid'
 import { Button, Input } from '@/design-system/primitives'
 import type { PriceSize } from '../_lib/answers'
 import { most, rowWords, sizesOf, type GridRow } from '../_lib/model'
-import { money, signOf, toType, typedCents } from '../_lib/words'
+import { amountProblem, money, signOf, toType, typedCents } from '../_lib/words'
 import { usePrices, useTypingAt, type Limit } from './ctx'
 import { Under, useBoxFocus } from './PriceBox'
 import s from './prices.module.css'
@@ -54,7 +54,7 @@ function LimitBox({ row, what, start, now, shown }: { row: GridRow; what: Limit;
   const box = useRef<HTMLDivElement>(null)
   const [text, setText] = useState(() => start ?? toType(now))
   useBoxFocus(box, start)
-  const empty = text.trim() === '', cents = typedCents(text), wrong = !empty && cents === null
+  const empty = text.trim() === '', cents = typedCents(text), wrong = !empty && cents === null, problem = amountProblem(text, NAME[what] === 'Master price' ? 'A price' : `A ${what}`)
   const stop = () => { api.typing.stop(); api.focus(row.id, what) }
   const save = () => { if (wrong || (empty && what === 'master')) return; stop(); if ((empty ? null : cents) !== now) api.saveLimit(row, what, empty ? null : cents) }
   const onKey = (e: KeyboardEvent) => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); stop() } if (e.key === 'Enter') { e.preventDefault(); save() } }
@@ -66,6 +66,7 @@ function LimitBox({ row, what, start, now, shown }: { row: GridRow; what: Limit;
         <div className={s.popHead}><b>{NAME[what]}</b><span>{row.kind === 'size' ? '1 size' : `${sizes} ${sizes === 1 ? 'size' : 'sizes'}`}</span></div>
         <p>{what === 'cost' ? 'What one piece costs you, without VAT. The margin and the floor are worked out at once.'
           : what === 'floor' ? `No price goes under it, on any market.${now === null && shown !== null ? ` Now ${money(shown, api.master)}: worked out, so that 15 % is left.` : ''}` : 'No price goes over it, on any market.'}</p>
+        {problem && <p className={s.popBad}>{problem}</p>}
         <p className={s.popKeys}><kbd>Enter</kbd> save · <kbd>Esc</kbd> leave it{what === 'floor' || what === 'ceiling' ? ' · empty = no own number' : ''}</p>
       </Under>
     </div>

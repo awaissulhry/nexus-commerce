@@ -32,7 +32,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import type { InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useInboundEvents } from '@/lib/sync/use-inbound-events'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { windowHref } from '../../_area/window/windowParam'
 import { needsPermission } from '../../_lib/heldWords'
@@ -54,7 +54,7 @@ import {
 } from './valuationColumns'
 import {
   PAGE_SIZES, TURNOVER_DAYS, VALUATION_VIEWS, VIEW_WORDS, byWarehouse, channelTotals, dohWords, parseValuationParams, ratioWords,
-  serializeValuationParams, turnoverRows, brandMatches, brandOptions, byBrand, unitsWords, valueMatches, valueRows, valueTotals, viewGroup, warehouseCodes, yearEnd,
+  serializeValuationParams, turnoverRows, brandMatches, brandOptions, byBrand, unitsWords, valueMatches, valueRows, valueTotals, viewGroup, warehouseCodes, worthWords, yearEnd,
   type ApiStockLevel, type StockLevelsAnswer, type TurnoverAnswer, type ValuationParams, type ValuationView, type ValueRow,
 } from './valuationModel'
 import s from './valuation.module.css'
@@ -97,7 +97,7 @@ function useOwnLevels(canView: boolean) {
 }
 
 export function ValuationScreen() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const phone = useNarrow()
   const { status: authStatus, has } = useAuth()
@@ -183,11 +183,11 @@ export function ValuationScreen() {
   }, [draft, setState])
 
   // ── Tabs scroll to their section ──
-  const shown = useRef<ValuationView | null>(null)
+  const scrolledTo = useRef<ValuationView | null>(null)
   useEffect(() => {
-    if (shown.current === view) return
-    const wasFirst = shown.current === null
-    shown.current = view
+    if (scrolledTo.current === view) return
+    const wasFirst = scrolledTo.current === null
+    scrolledTo.current = view
     if (wasFirst && (view === 'now' || view === 'as-of')) return
     const el = document.getElementById(`valuation-${view}`)
     if (el) window.setTimeout(() => el.scrollIntoView({ behavior: wasFirst ? 'auto' : 'smooth', block: 'start' }), 60)
@@ -291,7 +291,7 @@ export function ValuationScreen() {
       {levels
         ? brands.length
           ? <BarList label="Value by brand" format={(v) => moneyWords(v)} onPick={(key) => setState((q) => ({ ...q, view: 'now', brand: q.brand.length === 1 && q.brand[0] === key ? [] : [key], page: 1 }))} active={state.brand.length === 1 ? state.brand[0] : null}
-              items={brands.map((b, i) => ({ id: b.key, tone: catTone(i), label: b.label, value: b.value, valueText: moneyWords(b.value), sub: `${unitsWords(b.units)} · ${b.products} SKUs${b.noCost ? ` · ${unitsWords(b.noCost)} without a cost` : ''}` }))} />
+              items={brands.map((b, i) => ({ id: b.key, tone: catTone(i), label: b.label, value: b.value, valueText: worthWords(b), sub: `${unitsWords(b.units)} · ${b.products} SKUs${b.noCost ? ` · ${unitsWords(b.noCost)} without a cost` : ''}` }))} />
           : <p className={s.muted}>No own stock{state.wh ? ` at ${state.wh}` : ''}.</p>
         : <p className={s.muted}>{own.readFailed ? 'Not read.' : 'Reading…'}</p>}
       <p className={s.note}>A product with no brand of its own takes its parent’s; “No brand” when neither has one. Pick a bar to filter the sheet.</p>

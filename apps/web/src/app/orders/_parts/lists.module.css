@@ -16,6 +16,7 @@
 .others { color: var(--nds-text-2); }
 
 .cards { padding: 0 var(--nds-space-16) var(--nds-space-16); }
+.cards :global(.nds-cardlist-title) a { color: var(--nds-text); text-decoration: none; }
 .cards :global(.nds-cardlist-search) * { min-inline-size: 0; max-inline-size: 100%; }
 .cardBtns { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: var(--nds-space-8); inline-size: 100%; }
 .cardBtns > * { justify-content: center; }

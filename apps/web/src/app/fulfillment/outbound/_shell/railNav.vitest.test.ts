@@ -45,13 +45,11 @@ describe('app rail — one Outbound row', () => {
     expect(flat(nav).map((row) => row.label)).not.toContain('Carriers')
   })
 
-  it('the listing push queue row and its page say "Listing push queue" (P3 U19)', () => {
+  it('the listing push queue row leads on to the page that holds the queue now (Channels › Activity)', () => {
     const row = flat(nav).find((r) => r.href === '/sync-logs/outbound-queue')!
     expect(row.label).toBe('Listing push queue')
-    const page = readFileSync(join(__dirname, '../../../sync-logs/outbound-queue/page.tsx'), 'utf8')
-    expect(page).toContain('title="Listing push queue"')
-    expect(page).toContain("{ label: 'Listing push queue' }")
-    expect(page).not.toContain('Outbound Sync Queue')
+    const moves = readFileSync(join(__dirname, '../../../channels/_lib/channelsMoves.cjs'), 'utf8')
+    expect(moves).toMatch(/source: '\/sync-logs\/outbound-queue', destination: `\$\{ACTIVITY\}\?kind=push`/)
   })
 })
 

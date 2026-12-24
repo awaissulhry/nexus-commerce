@@ -23,6 +23,7 @@ import { comingLater } from '../../_lib/heldWords'
 import { postSyncPolicy } from './syncApi'
 import { policyDialogWords, type PolicyAsk, type SellsFromRow } from './syncRulesModel'
 import type { SyncLocation } from './syncModel'
+import { numbersAgainWords } from '../sync-control/sync-control-shared'
 import s from './sync.module.css'
 
 export const WHY_LATER = comingLater('the policy write keeps no reason yet; History shows who and when')
@@ -49,7 +50,7 @@ export function usePolicyDialog({ notify, onSaved }: UsePolicyDialogOptions) {
       })
       const data = (body ?? {}) as { error?: string; recascadeQueued?: number }
       if (status < 200 || status >= 300) throw new Error(data.error ?? `HTTP ${status}`)
-      notify(`Policy saved for ${words.scope}${data.recascadeQueued ? ` — recascading ${data.recascadeQueued} product(s)` : ''}.`)
+      notify(`Policy saved for ${words.scope}${data.recascadeQueued ? `: ${numbersAgainWords(data.recascadeQueued)}` : ''}.`)
       onSaved()
     } catch (e) {
       notify(`Policy save failed: ${e instanceof Error ? e.message : String(e)}`)
@@ -123,8 +124,8 @@ export function MarketSourcesDialog({ row, locations, onClose, notify, onSaved }
     try {
       const a = await postMarketSources({ ...body, codes })
       notify(codes.length
-        ? `${marketSavedSentence(row.label, codes, a.listings)}${a.recascadeQueued ? ` — recascading ${a.recascadeQueued} product(s)` : ''}.`
-        : `${row.label}: no own list now — the location routes decide${a.recascadeQueued ? ` — recascading ${a.recascadeQueued} product(s)` : ''}.`)
+        ? `${marketSavedSentence(row.label, codes, a.listings)}${a.recascadeQueued ? `; ${numbersAgainWords(a.recascadeQueued)}` : ''}.`
+        : `${row.label}: no own list now — the location routes decide${a.recascadeQueued ? `; ${numbersAgainWords(a.recascadeQueued)}` : ''}.`)
       onSaved()
       onClose()
     } catch (e) {

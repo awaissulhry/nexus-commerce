@@ -408,6 +408,10 @@ describe('last night, cover, capacity, next run', () => {
       'Auto books only when a working day starts inside the 24 h void window',
       'always a person (Propose) until the first live pallet plan',
     ])
+    // The server names its own switch; a person reads the sentence without it.
+    const off = answer()
+    off.nextRun = { ...off.nextRun, onLowStock: { on: false, why: 'Switched off on this server (NEXUS_ENABLE_FBA_LOW_STOCK_RUN)' } }
+    expect(nextRunItems(off, NOW, TZ)[1].value).toBe('Off · Switched off on this server')
   })
 })
 

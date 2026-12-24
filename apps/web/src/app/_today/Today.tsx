@@ -7,12 +7,13 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { SlidersHorizontal } from 'lucide-react'
 import { TODAY_PART_LABELS, TODAY_PARTS, type TodayChannel, type TodayLayout, type TodayPart, type TodaySales, type TodayView } from '@nexus/shared/today'
-import { ToastProvider, useNarrow, useToast } from '@/design-system/components'
+import { EmptyState, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import { GridDensityProvider } from '@/design-system/grid'
 import { LiveNote, PREFERENCES_DEFAULTS, PreferencesModal } from '@/design-system/patterns'
 import { Button } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
+import { useRouter } from '@/lib/workspaces/navigation'
 import { AreaPage, AreaShell } from '../fulfillment/_area/AreaShell'
 import { usePublishOrderList, type OrderList } from '../fulfillment/outbound/_lib/orderList'
 import { useAnswer } from '../insights/_lib/useAnswer'
@@ -22,6 +23,7 @@ import { useNow } from '../messages/_lib/useNow'
 import { useOrderStream } from '../orders/_lib/useOrderStream'
 import { OrderWindowHost } from '../orders/_window/OrderWindowHost'
 import { ORDER_CHANGED } from '../orders/_window/useOrder'
+import { firstPageFor } from './firstPage'
 import { Happened, type HistoryAnswer } from './Happened'
 import { Jobs } from './Jobs'
 import { Channels, NextDays, Sales, Strip } from './Side'
@@ -51,7 +53,7 @@ function Page() {
   const week = useAnswer<CalendarAnswer>(authed ? `/calendar?from=${day}&until=${addDays(day, 6)}` : null, 0)
   // Yesterday 17:00 of the shop: the clock of the zone, moved by its own distance to UTC.
   const since = useMemo(() => { const guess = Date.parse(`${addDays(day, -1)}T17:00:00Z`); const there = Date.parse(`${new Date(guess).toLocaleString('sv-SE', { timeZone: SHOP_ZONE }).replace(' ', 'T')}Z`); return new Date(guess - (there - guess)).toISOString() }, [day])
-  const happened = useAnswer<HistoryAnswer>(authed ? `/change-history?since=${encodeURIComponent(since)}&pageSize=10` : null, 0)
+  const happened = useAnswer<HistoryAnswer>(authed ? `/change-history?since=${encodeURIComponent(since)}&pageSize=100` : null, 0)
 
   const [layout, setLayout] = useState<TodayLayout | null>(null)
   useEffect(() => { if (authed) void get<TodayLayout>('/today/layout').then((answer) => { if (answer.data) setLayout(answer.data) }) }, [authed])
@@ -81,7 +83,7 @@ function Page() {
   const wide = parts.includes('needs') && beside.length > 0
   const title = narrow ? dayLine(new Date(`${day}T12:00:00Z`), new Date(0)).replace(/^\w+ /, '').replace(/ \d{4}$/, '') : dayLine(new Date(`${day}T12:00:00Z`), new Date(0)).replace(/ \d{4}$/, '')
   return (
-    <AreaPage title={`Today, ${title}`} actions={<><LiveNote updatedAt={jobs.at} live={live} pollSeconds={60} failed={!!jobs.error && !!jobs.data} reading={jobs.reading} onRefresh={refresh} touch={narrow} /><Button size={narrow ? 'md' : 'sm'} touch={narrow} aria-label="Customise this page" onClick={() => setCustom(true)}><SlidersHorizontal size={14} aria-hidden />{narrow ? null : ' Customise'}</Button></>}>
+    <AreaPage title={`Today, ${title}`} actions={<><LiveNote updatedAt={jobs.at} live={live} pollSeconds={60} failed={!!jobs.error && !!jobs.data} reading={jobs.reading} onRefresh={refresh} touch={narrow} labels={narrow ? { polling: () => 'not live' } : undefined} /><Button size={narrow ? 'md' : 'sm'} touch={narrow} aria-label="Customise this page" onClick={() => setCustom(true)}><SlidersHorizontal size={14} aria-hidden />{narrow ? null : ' Customise'}</Button></>}>
       <div className={s.page} data-today-area="">
         {narrow && parts.includes('sales') && <Strip read={sales} />}
         {wide ? <div className={s.cols}>{draw.needs}<div className={s.side}>{beside.map((part) => draw[part])}</div></div> : parts.filter((part) => part !== 'happened').map((part) => draw[part])}
@@ -97,7 +99,16 @@ function Page() {
   )
 }
 
+/** A person whose role has no Today goes to the first page they may open; one without any page reads whom to ask. */
+function Elsewhere({ to }: { to: string | null }) {
+  const router = useRouter()
+  useEffect(() => { if (to) router.replace(to) }, [to, router])
+  return to ? null : <div className={s.state}><EmptyState title="There is no page for you yet" description="Ask an owner to give your role the pages that you need." /></div>
+}
+
 export function Today() {
+  const { status, has } = useAuth()
+  if (status === 'authed' && !has('pages.dashboard')) return <Elsewhere to={firstPageFor(has)} />
   return (
     <ToastProvider>
       <GridDensityProvider value="compact"><Suspense><AreaShell area={TODAY_AREA} host={<OrderWindowHost />}><Page /></AreaShell></Suspense></GridDensityProvider>

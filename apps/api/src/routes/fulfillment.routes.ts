@@ -2469,6 +2469,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
             },
           },
           shipments: {
+            // A parcel in the trash is no parcel of this order: until 2026-12-24 it stood there with "Buy label".
+            where: { deletedAt: null },
             include: {
               items: { select: { id: true, sku: true, quantity: true }, orderBy: { id: 'asc' } },
               warehouse: { select: { code: true, name: true } },

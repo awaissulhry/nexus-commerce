@@ -1,3 +1,7 @@
 /* Today — the frame: the band has no tabs, the page draws its own edges, and on a phone the title stands over its buttons. */
 .nds-area-frame:has([data-today-area]) > .nds-area-frame-sheet { padding: 0; }
 .nds-area-frame:has([data-today-area]) .nds-detailhdr-right { min-width: 0; }
+@media (max-width: 760px) {
+  .nds-area-frame:has([data-today-area]) .nds-detailhdr-right { flex-wrap: nowrap; gap: var(--nds-space-4); }
+  .nds-area-frame:has([data-today-area]) .nds-detailhdr-right > * { flex-wrap: nowrap; gap: var(--nds-space-4); min-width: 0; }
+}

@@ -6,13 +6,14 @@ import { createPortal } from 'react-dom'
 import { Button, Input } from '@/design-system/primitives'
 import type { PriceColumn, Yes } from '../_lib/answers'
 import { listingsOf, most, nameOfSize, newPrice, placeName, rowWords, sizesOf, type GridRow, type NewPrice } from '../_lib/model'
-import { money, pct, signOf, shortDay, toType, typedCents } from '../_lib/words'
+import { amountProblem, money, pct, shortDay, signOf, toType, typedCents } from '../_lib/words'
 import { usePrices } from './ctx'
 import s from './prices.module.css'
 
 /** What the new price does: Now and New side by side, or why it cannot be saved, with the price that can. */
-export function NewPriceWords({ list, view, cents, column, armed, onUse, onSend, touch }: {
-  list: ReturnType<typeof listingsOf>; view: NewPrice; cents: number | null; column: PriceColumn; armed: boolean; touch?: boolean; onUse: (cents: number) => void; onSend: () => void
+export function NewPriceWords({ list, view, cents, column, armed, onUse, onSend, touch, problem }: {
+  /** The typed text is no price: why. */
+  problem?: string | null; list: ReturnType<typeof listingsOf>; view: NewPrice; cents: number | null; column: PriceColumn; armed: boolean; touch?: boolean; onUse: (cents: number) => void; onSend: () => void
 }) {
   const say = (v: number | null) => (v === null ? 'Not known' : money(v, column.currency))
   const sale = list.find((l) => l.cell.why === 'SALE')?.cell.sale
@@ -33,6 +34,7 @@ export function NewPriceWords({ list, view, cents, column, armed, onUse, onSend,
   }
   return (
     <>
+      {problem && <p className={s.popBad}>{problem}</p>}
       <dl className={s.popGrid}>
         <dt /><dd>Now</dd><dd>New</dd>
         <dt>You keep</dt><dd>{say(view.keepNow)}</dd><dd><b data-tone={view.keepNew !== null && view.keepNew < 0 ? 'bad' : undefined}>{cents === null ? '' : say(view.keepNew)}</b></dd>
@@ -76,7 +78,8 @@ export function PriceBox({ row, column, start }: { row: GridRow; column: PriceCo
   const [armed, setArmed] = useState(false)
   const cents = typedCents(text)
   const view = newPrice(cells, cents, api.parts)
-  const danger = view.state === 'WALL' || view.state === 'OVER' || view.state === 'LOW'
+  const problem = amountProblem(text)
+  const danger = !!problem || view.state === 'WALL' || view.state === 'OVER' || view.state === 'LOW'
   useBoxFocus(box, start)
   const stop = () => { api.typing.stop(); api.focus(row.id, column.key) }
   const save = (yes: readonly Yes[] = []) => { if (cents !== null) { stop(); api.save(row, column.key, cents, yes) } }
@@ -96,7 +99,7 @@ export function PriceBox({ row, column, start }: { row: GridRow; column: PriceCo
       <Input size="xs" prefix={signOf(column.currency)} inputMode="decimal" value={text} aria-label={`New price of ${rowWords(row)} on ${placeName(column)}`} aria-invalid={danger || undefined} onChange={(e) => type(e.target.value)} />
       <Under box={box} danger={danger}>
         <div className={s.popHead}><b>{placeName(column)}</b><span>{row.kind === 'size' ? `Size ${nameOfSize(row.size)}` : list.length === row.row.sizes.length ? `All ${list.length} sizes` : `${list.length} of ${sizes.length} sizes`}</span></div>
-        <NewPriceWords list={list} view={view} cents={cents} column={column} armed={armed} onUse={(v) => { type(toType(v)); box.current?.querySelector('input')?.focus() }} onSend={() => save(['LOW'])} />
+        <NewPriceWords list={list} view={view} problem={problem} cents={cents} column={column} armed={armed} onUse={(v) => { type(toType(v)); box.current?.querySelector('input')?.focus() }} onSend={() => save(['LOW'])} />
       </Under>
     </div>
   )

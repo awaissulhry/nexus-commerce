@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_VALUATION_PARAMS, NO_BRAND, asOfLocationRows, brandMatches, brandOptions, byBrand, byWarehouse, channelWords, defaultAsOf, gapLines, layerRows, layerTotals, parseValuationParams,
-  serializeValuationParams, turnoverRows, valueRows, valueTotals, viewGroup, yearEnd, yearEndState, type ApiStockLevel, type TurnoverProduct,
+  serializeValuationParams, turnoverRows, valueRows, valueTotals, viewGroup, yearEnd, yearEndState, type ApiStockLevel, type TurnoverProduct, worthWords,
 } from './valuationModel'
 
 const loc = (code: string, type = 'WAREHOUSE') => ({ id: `loc_${code}`, code, name: code === 'IT-MAIN' ? 'Main warehouse' : code, type })
@@ -141,5 +141,13 @@ describe('By brand (SK-4a: GET /api/stock rows carry the brand)', () => {
     expect(brandOptions(rows).map((o) => o.label)).toEqual(['Gale', 'Xavia', 'No brand'])
     expect(rows.filter((r) => brandMatches(r, [NO_BRAND])).map((r) => r.sku).sort()).toEqual(['D', 'E'])
     expect(rows.filter((r) => brandMatches(r, [])).length).toBe(5)
+  })
+})
+
+describe('worthWords', () => {
+  it('a brand whose units have no cost is not known, never €0.00', () => {
+    expect(worthWords({ units: 11250, noCost: 11250, value: 0 })).toBe('Not known')
+    expect(worthWords({ units: 12, noCost: 2, value: 610 })).toBe('€610.00')
+    expect(worthWords({ units: 0, noCost: 0, value: 0 })).toBe('€0.00')
   })
 })

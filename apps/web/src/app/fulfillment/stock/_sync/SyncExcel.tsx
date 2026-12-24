@@ -26,7 +26,7 @@ import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
 import { clockWords } from '../../_lib/whenWords'
 import { Tip } from '../sync-control/SyncTip'
-import { CONTROL_HELP } from '../sync-control/sync-control-shared'
+import { CONTROL_HELP, numbersAgainWords } from '../sync-control/sync-control-shared'
 import { applyPreview, downloadWorkbook, previewWorkbook } from './syncApi'
 import {
   excelExportQuery, excelScopeWords, excelStep, fieldWords, minutesLeft, previewCsvRows, previewName, previewTitle, readApply,
@@ -218,7 +218,7 @@ export function SyncExcel({ state, rows, productName, notify, onApplied, history
                   {result.failed.slice(0, 3).map((f) => `${f.key}: ${f.error}`).join(' · ')}{result.failed.length > 3 ? ` · +${result.failed.length - 3} more` : ''}. Re-run applies only what is still different (applied rows are no-ops).
                 </Banner>
               ) : (
-                <Banner tone="success" title={`Import applied: ${result.applied} change(s)${result.recascadeQueued ? `, recascading ${result.recascadeQueued} product(s)` : ''}`} />
+                <Banner tone="success" title={`Import applied: ${result.applied} change(s)${result.recascadeQueued ? `, ${numbersAgainWords(result.recascadeQueued)}` : ''}`} />
               )}
               <span className={s.resultBar} aria-hidden>
                 {resultParts(result).map((p) => <span key={p.key} className={s[`res_${p.key}`]} style={{ flexGrow: p.value }} />)}

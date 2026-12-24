@@ -10,7 +10,7 @@ import { Modal, Thumbnail } from '@/design-system/components'
 import { Button, Input, Skeleton } from '@/design-system/primitives'
 import type { PriceColumn, PriceSize } from '../_lib/answers'
 import { cellOf, listingsOf, most, nameOfSize, newPrice, placeName, type CellView, type FamilyRow } from '../_lib/model'
-import { many, money, pct, shortTitle, signOf, toType, typedCents } from '../_lib/words'
+import { amountProblem, many, money, pct, shortTitle, signOf, toType, typedCents } from '../_lib/words'
 import { usePrices } from './ctx'
 import { NewPriceWords } from './PriceBox'
 import { EndWords } from './PriceCell'
@@ -88,17 +88,18 @@ function PriceSheet({ row, column, first, onClose }: { row: FamilyRow; column: P
   const now = (z: PriceSize | null) => toType(most((z ? [z] : sold).map((x) => x.cells[column.key].normalCents)) ?? null)
   const [text, setText] = useState(() => now(size))
   const cents = typedCents(text), view = newPrice(list.map((l) => l.cell), cents, api.parts)
+  const problem = amountProblem(text)
   const pick = (z: PriceSize | null, price?: number) => { setSize(z); setText(price === undefined ? now(z) : toType(price)) }
   const save = (yes?: ['LOW']) => { if (cents !== null) { onClose(); api.save(target, column.key, cents, yes) } }
-  const held = api.heldEdit ?? (view.state === 'EMPTY' ? 'Type a price' : view.state === 'SAME' ? 'It is this price already' : view.state === 'WALL' ? 'Under the floor' : view.state === 'OVER' ? 'Over the ceiling' : view.state === 'LOW' ? 'Choose above: the floor, or send it all the same' : null)
+  const held = api.heldEdit ?? (view.state === 'EMPTY' ? problem ?? 'Type a price' : view.state === 'SAME' ? 'It is this price already' : view.state === 'WALL' ? 'Under the floor' : view.state === 'OVER' ? 'Over the ceiling' : view.state === 'LOW' ? 'Choose above: the floor, or send it all the same' : null)
   return (
     <Modal open onClose={onClose} title={placeName(column)} subtitle={`${shortTitle(row.row.name)}${row.row.colour ? `, ${row.row.colour}` : ''}`} size="sm" sheet footer={(
       <><Button touch onClick={() => { onClose(); api.why(target, column.key) }}>Why this price?</Button><span className="grow" /><Button touch variant="primary" heldReason={held} onClick={() => save()}>Save and send</Button></>
     )}>
       <div className={s.sheet}>
         <div className={s.popHead}><b>{size ? `Size ${nameOfSize(size)}` : `All ${many(sold.length, 'size')}`}</b>{size && <Button variant="link" touch onClick={() => pick(null)}>All sizes</Button>}</div>
-        <Input touch prefix={signOf(column.currency)} inputMode="decimal" data-autofocus aria-label={`New price on ${placeName(column)}`} value={text} onChange={(e) => setText(e.target.value)} />
-        <NewPriceWords touch list={list} view={view} cents={cents} column={column} armed={false} onUse={(v) => setText(toType(v))} onSend={() => save(['LOW'])} />
+        <Input touch prefix={signOf(column.currency)} inputMode="decimal" data-autofocus aria-label={`New price on ${placeName(column)}`} value={text} aria-invalid={!!problem || undefined} onChange={(e) => setText(e.target.value)} />
+        <NewPriceWords touch problem={problem} list={list} view={view} cents={cents} column={column} armed={false} onUse={(v) => setText(toType(v))} onSend={() => save(['LOW'])} />
         <ul className={s.sheetSizes} aria-label="Sizes">
           {sold.map((z) => {
             const v = cellOf([z], column.key, false, api.money), end = v.end

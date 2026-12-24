@@ -106,7 +106,7 @@ export async function endVolumePromotion(prisma: PrismaClient, id: string, now =
   if (!promo) return { ok: false, status: 404, error: 'volume promotion not found' }
   if (promo.status === 'ENDED' && !stillOnEbay(promo, now)) return { ok: true, onEbay: false }
   if (promo.externalPromotionId) {
-    if (process.env.NEXUS_EBAY_VOLUME_LIVE !== '1') return { ok: false, status: 409, error: 'This offer is on eBay, and sending offers to eBay is switched off here (NEXUS_EBAY_VOLUME_LIVE). Nothing was ended. End it in the eBay Seller Hub.' }
+    if (process.env.NEXUS_EBAY_VOLUME_LIVE !== '1') return { ok: false, status: 409, error: 'This offer is on eBay, and sending offers to eBay is switched off here. Nothing was ended. End it in the eBay Seller Hub.' }
     const sent = await endOnEbay('/sell/marketing/v1/item_promotion', promo.externalPromotionId, { startsAt: promo.startDate, endsAt: promo.endDate }, now,
       () => volumePayload({ ...promo, endDate: endsNow(now) }, (promo.tiers ?? []) as unknown as VolumeTier[], (Array.isArray(promo.skus) ? promo.skus : []) as string[]))
     if (!sent.ok) {

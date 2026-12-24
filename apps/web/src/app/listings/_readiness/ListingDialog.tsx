@@ -36,6 +36,7 @@ import {
   detailPath, emptyWords, inBusiness, initialFocus, listingTotal, listingWords, moreWords, problemKindLabel, productTitle, publishStartKey,
   requiredByWords, salesHref, shownTab, stateLine, syncActivityHref, syncedWords, tabCount, tabLabel, windowTabs, windowTitle, type ListingTab,
 } from './listingDialogModel'
+import { plainMessage } from './plainMessage'
 import { ChannelTab, HistoryTab, PriceTab } from './ListingDialogTabs'
 import { channelLabel, destinationLines, stateWord } from './marketChips'
 import { absoluteTime } from './relativeTime'
@@ -312,7 +313,7 @@ function ProblemItem({ problem }: { problem: ReadinessProblem }) {
           </span>
         )}
       </div>
-      {problem.message && <p className={styles.message}>{problem.message}</p>}
+      {problem.message && <p className={styles.message}>{plainMessage(problem.message)}</p>}
       {(requiredBy || languages) && (
         <div className={styles.meta}>
           {requiredBy && <span>{requiredBy}</span>}

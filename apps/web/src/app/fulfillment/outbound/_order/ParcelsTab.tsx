@@ -33,6 +33,7 @@ import {
   SOURCE_WORD, splitWords, voidedWords, voidWords,
   type OrderLineItem, type ParcelShipment, type ParcelView, type Rate, type RatesRead, type ShipmentAnswer,
 } from './parcelsModel'
+import { CHOOSE_CARRIER, lastCarrier, rememberCarrier, startCarrier } from '../_lib/lastCarrier'
 import { refusalBanner, unknownOutcome, type RefusalBanner, type RefusalBody } from './refusals'
 import styles from './orderModal.module.css'
 import { TIMELINE_NOT_YET } from '../../_lib/whenWords'
@@ -627,7 +628,7 @@ function TrackingForm({ p, order, channel, run, busy, split }: { p: ParcelShipme
         if (!res.ok) { setOptionsFailed(true); return }
         const list = ((body?.carriers ?? []) as CarrierOption[]).map((c) => ({ key: c.key, label: c.label }))
         setOptions(list)
-        setCarrier((c) => c || list[0]?.key || '')
+        setCarrier((c) => c || startCarrier(list, lastCarrier()))
       } catch {
         if (live) setOptionsFailed(true)
       }
@@ -638,13 +639,14 @@ function TrackingForm({ p, order, channel, run, busy, split }: { p: ParcelShipme
   const isOther = carrier === 'OTHER'
   const save = () => {
     const num = number.trim()
+    if (!carrier) { setError(CHOOSE_CARRIER); return }
     if (!num) { setError('Type the tracking number from the carrier\'s receipt'); return }
     if (isOther && !other.trim()) { setError(null); return }
     setError(null)
     const word = isOther ? other.trim() : options?.find((c) => c.key === carrier)?.label ?? carrier
     void run(async () => {
       const r = await send('PATCH', `${ship(p.id)}/tracking`, { trackingNumber: num, carrier, ...(isOther ? { carrierOther: other.trim() } : {}) })
-      if (r.ok) { setNumber(''); setOther(''); return { tone: 'success', title: 'Tracking saved', desc: `${word} ${num}. Mark the parcel shipped to send it to ${channel}.` } }
+      if (r.ok) { rememberCarrier(carrier); setNumber(''); setOther(''); return { tone: 'success', title: 'Tracking saved', desc: `${word} ${num}. Mark the parcel shipped to send it to ${channel}.` } }
       if (unknownOutcome(r.status, r.body)) return { tone: 'warning', title: 'Not sure if the tracking was saved', desc: 'Reload the order to see the parcel.', reload: true }
       return refusalBanner(r.status ?? 0, r.body, { channel })
     })
@@ -654,7 +656,8 @@ function TrackingForm({ p, order, channel, run, busy, split }: { p: ParcelShipme
   return (
     <div className={`${styles.trackForm} ${styles.actions}`}>
       <Field label="Carrier" htmlFor={`${fid}-c`} hint={`Sent to ${channel} under its own carrier name`}>
-        <Select id={`${fid}-c`} value={carrier} onChange={(e) => setCarrier(e.target.value)} disabled={!options}>
+        <Select id={`${fid}-c`} value={carrier} onChange={(e) => { setCarrier(e.target.value); setError(null) }} disabled={!options}>
+          {!carrier && <option value="">{options ? 'Choose the carrier…' : 'Reading the carrier names…'}</option>}
           {(options ?? []).map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
         </Select>
       </Field>

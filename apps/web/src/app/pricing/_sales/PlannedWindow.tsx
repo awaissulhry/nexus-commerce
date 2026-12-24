@@ -9,9 +9,10 @@ import { Button, Checkbox, Input, SegmentedControl, Skeleton } from '@/design-sy
 import type { PlannedAnswer, PriceRow, PriceSize } from '../_lib/answers'
 import { at, command, send } from '../_lib/api'
 import { nameOfSize } from '../_lib/model'
-import { addDays, longDay, many, money, pct, shortTitle, signOf, today, toType, typedCents } from '../_lib/words'
+import { addDays, amountProblem, longDay, many, money, pct, shortTitle, signOf, today, toType, typedCents, typedNumber } from '../_lib/words'
 import { usePriceRows } from '../_prices/usePriceRows'
 import { useOffer } from '../_shell/messages'
+import { useQuestion } from '../_shell/useQuestion'
 import { ProductChips } from './ProductChips'
 import { joinProducts, pickedOf, ProductPicker, type PickedProduct } from './ProductPicker'
 import s from './sale.module.css'
@@ -22,7 +23,7 @@ export interface PlannedStart { products?: PickedProduct[]; /** Open the list of
 const to90 = (cents: number) => Math.ceil((cents - 90) / 100) * 100 + 90
 
 export function PlannedWindow({ start, onClose, onSent, kinds }: { start: PlannedStart; onClose: () => void; onSent: () => void; kinds?: ReactNode }) {
-  const narrow = useNarrow(), offer = useOffer()
+  const narrow = useNarrow(), offer = useOffer(), question = useQuestion(narrow)
   const read = usePriceRows(0, true), data = read.data
   const [products, setProducts] = useState<PickedProduct[] | null>(start.products ?? (start.productIds ? null : []))
   const [how, setHow] = useState<How>('PRICE')
@@ -42,7 +43,7 @@ export function PlannedWindow({ start, onClose, onSent, kinds }: { start: Planne
   }, [products, data, start.productIds])
 
   const master = data?.master ?? 'EUR'
-  const number = how === 'PRICE' ? typedCents(amount) : Number(amount.replace(',', '.')) || null
+  const number = how === 'PRICE' ? typedCents(amount) : typedNumber(amount)
   const picked = useMemo(() => { const ids = new Set((products ?? []).map((p) => p.id)); return (data?.rows ?? []).flatMap((row) => row.sizes.filter((z) => ids.has(row.key) || ids.has(z.productId)).map((size) => ({ row, size }))) }, [products, data?.rows])
   const priceOf = (size: PriceSize): number | null => {
     if (number === null) return null
@@ -59,13 +60,16 @@ export function PlannedWindow({ start, onClose, onSent, kinds }: { start: Planne
     // eslint-disable-next-line react-hooks/exhaustive-deps -- priceOf reads only the values named here
   }, [picked, how, number, in90])
   const go = picked.flatMap(({ size }) => { const cents = priceOf(size); return cents && cents > 0 && cents !== size.masterCents ? [{ productId: size.productId, priceCents: cents }] : [] })
-  const missing = !products?.length ? 'Add products first' : number === null || number <= 0 ? 'Type the new price' : day <= today() ? 'Choose a day after today' : !go.length ? 'No price changes' : null
+  const missing = !products?.length ? 'Add products first' : number === null || number <= 0 ? amountProblem(amount, how === 'PRICE' ? 'A price' : 'A percent') ?? (how === 'PRICE' ? 'Type the new price' : 'Type how much') : day <= today() ? 'Choose a day after today' : !go.length ? 'No price changes' : null
   /** The first market that follows the master says what the new price leaves. */
   const follow = (size: PriceSize) => Object.entries(size.cells).filter(([k, c]) => c.follows && !c.off && data?.columns.find((x) => x.key === k)?.currency === master)
   const marginOf = (size: PriceSize, cents: number) => { const c = follow(size)[0]?.[1]; return !c || c.parts === null || !data ? null : keepOf(cents, data.parts[c.parts])?.margin ?? null }
 
   const submit = async () => {
     if (missing || busy) return
+    // Three times as high or as low: mostly a comma in the wrong place. The Prices page asks the same.
+    const far = picked.filter(({ size }) => { const cents = priceOf(size); return cents && size.masterCents && (cents >= size.masterCents * 3 || cents * 3 <= size.masterCents) })
+    if (far.length && !(await question.ask({ title: 'Is the comma in the right place?', words: `${many(far.length, 'price')}: ${money(far[0].size.masterCents!, master)} becomes ${money(priceOf(far[0].size)!, master)}.`, yes: 'Yes, plan it', no: 'No, look again' }))) return
     setBusy(true)
     const answer = change && how === 'PRICE' ? await send<PlannedAnswer>('PATCH', at('/planned'), { ids: change, day, priceCents: number }) : await command<PlannedAnswer>('POST', at('/planned'), { day, lines: go })
     if (answer.data !== null && change && how !== 'PRICE') await command('POST', at('/planned/end'), { ids: change })
@@ -125,6 +129,7 @@ export function PlannedWindow({ start, onClose, onSent, kinds }: { start: Planne
             )}
         </div>
       </div>
+      {question.window}
       {picking && <ProductPicker data={data} error={read.error} touch={narrow} taken={new Set((products ?? []).map((p) => p.id))} onClose={() => setPicking(false)} onAdd={(more) => setProducts((was) => joinProducts(was ?? [], more, data?.rows ?? []))} />}
     </Modal>
   )

@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Download, Lock, Merge, RotateCw, Search, ShieldCheck, SlidersHorizontal, Tag as TagIcon } from 'lucide-react'
 import { BUYER_SORT_LABELS, BUYER_SORTS, BUYER_VIEW_LABELS, BUYER_VIEWS, RETURNS_A_LOT, type BuyerRow, type BuyerSort, type BuyersView } from '@nexus/shared/buyers'
 import { Banner, EmptyState, Modal, useNarrow } from '@/design-system/components'
-import { actionsColumn, GridCard, GridSearchSlot, GridSelectionActions, gridSelection, IdentityCell, NexusGrid, numericColumn, SelectionLabel, type ColDef, type GridApi, type ICellRendererParams, type RowVerb } from '@/design-system/grid'
+import { actionsColumn, GridCard, GridSearchSlot, GridSelectionActions, gridSelection, IdentityCell, NexusGrid, numericColumn, SelectionLabel, type ColDef, type ICellRendererParams, type RowVerb } from '@/design-system/grid'
 import { GridCardList } from '@/design-system/grid/card-list'
 import { FilterBar, GridToolbar, LiveNote, PREFERENCES_DEFAULTS, PreferencesModal, type FilterDimension } from '@/design-system/patterns'
 import { Button, FilterChip, Input, Pill } from '@/design-system/primitives'
@@ -23,10 +23,11 @@ import type { OrderChoices } from '@nexus/shared/orders'
 import { sameQuery } from '../_lib/allQuery'
 import { BUYER_COLUMNS, BUYER_KEY, BUYER_VIEW_READER, BUYERS_SHOWN, BUYERS_START, buyersOn, readBuyers, writeBuyers, type BuyersState } from '../_lib/buyersQuery'
 import { saveOrdersFile } from '../_lib/file'
-import { useListKeys } from '../_lib/usePageKeys'
+import { useListGrid } from '../_lib/usePageKeys'
 import { useOwnViews } from '../_lib/useOwnViews'
 import { boughtWords, plural } from '../_lib/words'
 import { TagsCell } from '../_parts/cells'
+import { buyerAddress, RowLink } from '../_parts/RowLink'
 import { SaveView } from '../_parts/SaveView'
 import { useTold } from '../_parts/useTold'
 import { useOrders } from '../_shell/OrdersShell'
@@ -97,11 +98,9 @@ export function Buyers() {
     return () => window.clearTimeout(timer)
   }, [typed, at.search, go])
 
-  const grid = useRef<GridApi<BuyerRow> | null>(null)
-  const [ticked, setTicked] = useState<string[]>([])
-  const clear = useCallback(() => { grid.current?.deselectAll(); setTicked([]) }, [])
+  const list = useListGrid<BuyerRow>(box, useCallback((row: BuyerRow) => openBuyer(row.id), []))
+  const { ticked, setTicked, clear } = list
   useEffect(() => { clear() }, [ask, clear])
-  useListKeys(grid, box, useCallback((row: BuyerRow) => openBuyer(row.id), []))
 
   // ── The one window ──
   const buyerId = params?.get(BUYER_KEY) ?? null
@@ -217,10 +216,10 @@ export function Buyers() {
         {narrow ? (
           <div className={s.cards}>
             <GridCardList<BuyerRow>
-              label="Buyers" rows={view ? rows : read.error ? [] : null} rowId={(row) => row.id} state={nothing ?? undefined}
+              label="Buyers" rows={view ? rows : read.error ? [] : null} rowId={(row) => row.id} hrefOf={(row) => buyerAddress(row.id)} linkAs={RowLink} state={nothing ?? undefined}
               columns={['name', 'state', 'from', 'orders', 'last', 'act'].map((colId) => ({ colId, headerName: { name: 'Buyer', state: 'State', from: 'From', orders: 'Orders', last: 'Last order', act: 'Action' }[colId], valueGetter: colId === 'name' ? (p) => (p.data ? nameOf(p.data) : '') : undefined }))}
               fields={{
-                name: { role: 'title', draw: (row) => <Button variant="link" inline className={s.wrap} onClick={() => open(row)}>{nameOf(row)}</Button> },
+                name: { role: 'title', draw: (row) => nameOf(row) },
                 state: { role: 'aside', draw: (row) => { const state = stateOf(row); return state ? <Pill size="sm" dot tone={state.tone}>{state.words}</Pill> : muted('OK') } },
                 from: { role: 'subtitle', draw: (row) => <span className={s.tags}>{row.channels.slice(0, 2).map((one) => <ChannelMark key={one.id} channel={one.id} market={one.id === row.newest?.channel ? row.market : null} />)} {[row.city ?? 'City not known', row.country && countryWords(row.country)].filter(Boolean).join(', ')}</span> },
                 orders: { role: 'field', draw: (row) => <span>{row.orders} · {euros(row.spentCents)} · {row.returns} sent back</span> },
@@ -245,8 +244,7 @@ export function Buyers() {
             {nothing ? <div className={s.state}>{nothing}</div> : (
               <NexusGrid<BuyerRow>
                 key={columnsNow.join()} fill rows="media" rowData={view ? rows : undefined} loading={!view || read.old} getRowId={ROW_ID} columnDefs={defs} rowSelection={SELECTION} suppressCellFocus={false}
-                onGridReady={(e) => { grid.current = e.api }} onSelectionChanged={(e) => setTicked(e.api.getSelectedRows().map((row) => row.id))}
-                onRowClicked={(e) => { if (!(e.event?.target as HTMLElement | null)?.closest?.('a, button, input, [role="checkbox"]') && e.data) open(e.data) }}
+                {...list.on}
               />
             )}
           </GridCard>

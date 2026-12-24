@@ -227,3 +227,39 @@ describe('change a sale', () => {
     await expect(changeSale(made.saleId!, ask(['sl-longer'], both, { value: 50, lastDay: day(9) }), who)).rejects.toThrow('This sale runs.')
   }))
 })
+
+describe('🔴 the server stopped between the channel and the note about it (a release in the middle of "Send")', () => {
+  /** The listing has the sale, the line still says "planned". */
+  const stopped = async (saleId: string) => prisma.priceSaleLine.updateMany({ where: { saleId }, data: { state: 'PLANNED', startedAt: null } })
+  it('Amazon: "End now" takes the sale off the listing; the clock knows its own sale and does not wait for it', () => scoped(async () => {
+    await product('sl-stop-a'); const id = await listing('sl-stop-a', 'AMAZON')
+    const one = await makeSale(ask(['sl-stop-a'], ['AMAZON:IT']), who); await stopped(one.saleId!)
+    await tickSales()
+    expect(await lines(one.saleId!)).toEqual(['AMAZON SENT'])
+    await stopped(one.saleId!)
+    expect(await endSale(one.saleId!, 'user-1')).toMatchObject({ ended: true, failed: [] })
+    expect((await now(id)).sale).toBeNull()
+  }))
+  it('Shopify: the old price comes back, not the sale price', () => scoped(async () => {
+    await product('sl-stop-s'); const id = await listing('sl-stop-s', 'SHOPIFY')
+    const one = await makeSale(ask(['sl-stop-s'], ['SHOPIFY:GLOBAL']), who)
+    await stopped(one.saleId!)
+    await tickSales()
+    expect(await lines(one.saleId!)).toEqual(['SHOPIFY ON'])
+    await endSale(one.saleId!, 'user-1')
+    expect(await now(id)).toMatchObject({ price: 100, follow: true })
+    const two = await makeSale(ask(['sl-stop-s'], ['SHOPIFY:GLOBAL'], { value: 25 }), who); await stopped(two.saleId!)
+    await endSale(two.saleId!, 'user-1')
+    expect(await now(id)).toMatchObject({ price: 100, follow: true })
+  }))
+  it('eBay: the discount that went out already is the one of this sale; no second one goes', () => scoped(async () => {
+    await product('sl-stop-e'); await listing('sl-stop-e', 'EBAY')
+    const one = await makeSale(ask(['sl-stop-e'], ['EBAY:IT']), who); await stopped(one.saleId!)
+    const sent = state.ebay.length
+    await tickSales(new Date(Date.now() + 700_000))
+    expect([await lines(one.saleId!), state.ebay.length]).toEqual([['EBAY SENT'], sent])
+    await stopped(one.saleId!)
+    await endSale(one.saleId!, 'user-1')
+    expect(state.ebay.at(-1)).toMatch(/^(DELETE|PUT) /)
+  }))
+})

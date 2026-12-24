@@ -159,7 +159,7 @@ export interface PlanLine {
   oldCents: number | null
   shownPercent: number | null
   ok: boolean
-  no?: 'FLOOR' | 'OTHER_SALE' | 'NOT_BELOW' | 'CURRENCY' | 'NOT_ON' | 'CHANNEL' | 'NO_PRICE'
+  no?: 'FLOOR' | 'NOT_LOWER' | 'OTHER_SALE' | 'NOT_BELOW' | 'CURRENCY' | 'NOT_ON' | 'CHANNEL' | 'NO_PRICE'
   words?: string
   useCents?: number
   ask?: string

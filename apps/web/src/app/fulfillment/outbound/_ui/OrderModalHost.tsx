@@ -12,6 +12,7 @@
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import { WindowHost, type WindowLookup } from '../../_area/window/WindowHost'
+import { forgetSteps } from '../../../orders/_window/orderDoor'
 import { OrderWindow } from '../../../orders/_window/OrderWindow'
 import { orderTabOf } from '../../../orders/_window/orderTabs'
 import { ORDER_WINDOW } from '../_lib/orderParam'
@@ -29,7 +30,7 @@ export function OrderModalHost() {
       spec={ORDER_WINDOW}
       lookup={shipmentOrder}
       render={({ id, extras, tab, go, goTab, close }) => (
-        <OrderWindow orderId={id} tab={orderTabOf(tab, extras.parcel)} onGo={go} onTab={goTab} onClose={close} />
+        <OrderWindow orderId={id} tab={orderTabOf(tab, extras.parcel)} onGo={go} onTab={goTab} onClose={() => { forgetSteps(); close() }} />
       )}
     />
   )

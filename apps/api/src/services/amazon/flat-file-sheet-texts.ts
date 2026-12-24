@@ -138,4 +138,4 @@ export async function rowsToSend<T extends Row>(rows: readonly T[], marketplace:
 }
 
 /** The price cell of a row, in either of its two names. */
-export const typedPriceOf = (row: Row) => ({ sku: textOf(row.item_sku), price: row.purchasable_offer__our_price ?? row.standard_price })
+export const typedPriceOf = (row: Row) => ({ sku: textOf(row.item_sku), price: row.purchasable_offer__our_price ?? row.standard_price, sale: { price: row.purchasable_offer__sale_price, start: row.purchasable_offer__sale_from_date, end: row.purchasable_offer__sale_end_date } })

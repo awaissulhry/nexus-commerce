@@ -35,7 +35,7 @@ import { Button, Checkbox, Input, Select, Toggle, Tooltip } from '@/design-syste
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { CommandKey, sendCommand } from '@/lib/command-key'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../../_area/pageRouter'
 import { useSearchParams } from 'next/navigation'
 import { withOrder } from '../../_lib/orderParam'
 import { crossLinkHref } from '../../../_area/links'
@@ -188,7 +188,7 @@ export default function RoutingClient() {
   const phone = useCardList()
 
   // ── The tab (in the address) ──
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()?.toString() ?? ''
   const searchRef = useRef(search)
   searchRef.current = search

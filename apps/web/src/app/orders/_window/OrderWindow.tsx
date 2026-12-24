@@ -15,6 +15,7 @@ import { Banner, useNarrow } from '@/design-system/components'
 import { NextStepHero } from '@/design-system/components/NextStepHero'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
+import { useToastOverWindow } from '@/lib/toast-over-window'
 import Link from '@/lib/workspaces/Link'
 import { moneyWords } from '../../fulfillment/_lib/money'
 import { moneyButtonHeld } from '../../fulfillment/outbound/_ui/moneyButtonWords'
@@ -66,6 +67,7 @@ function Grey() {
 }
 
 export function OrderWindow(props: OrderWindowProps) {
+  useToastOverWindow()
   const [id, go] = useQuick(props.orderId, props.onGo)
   const [tab, setTab] = useQuick<OrderTab>(props.tab, props.onTab)
   const { onClose } = props
@@ -158,7 +160,7 @@ export function OrderWindow(props: OrderWindowProps) {
         title={typeof title === 'string' ? <span className={s.title}>{title}</span> : title}
         subtitle={row ? `${row.buyer ?? 'Buyer not known'} · ordered ${boughtWords(row.boughtAt, now).replace(/^Today/, 'today')} · ${totalWords(row)}` : known?.who ?? null}
         meta={meta} actions={actions} lead={lead}
-        nav={{ ids, current: id, onGo: go, noun: 'order', listLabel: list?.name, offset: list?.offset, total: list?.total }}
+        nav={ids.length < 2 ? undefined : { ids, current: id, onGo: go, noun: 'order', listLabel: list?.name, offset: list?.offset, total: list?.total }}
         tabs={ORDER_TABS.map((one) => ({ id: one, label: names[one].label, count: names[one].count ?? null }))} activeTab={tab} onTabChange={(next) => show(next as OrderTab)} tabsLabel="Order sections"
       >
         {!order ? (error ? null : <Grey />) : (

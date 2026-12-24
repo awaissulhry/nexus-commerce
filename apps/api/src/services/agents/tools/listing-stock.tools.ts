@@ -29,6 +29,7 @@ import { FEATURES as F } from '@nexus/shared/permissions'
 import { MATRIX_COPY, type MatrixVerbParams, type MatrixVerbTarget, type VerbChange, type VerbPreview, type VerbRefusal, type MatrixWriteOutcome } from '@nexus/shared/matrix-contract'
 import { adjustPricesProblem, PREVIEW_WORDS } from '@nexus/shared/matrix-preview'
 import prisma from '../../../db.js'
+import { noDiscount, notLowerPart } from '../../pricing/prices/lowest-price.js'
 import { approvedOnVersion, BASIS_ON_FIELDS, factHash, type AgentTool, type PlanFacts, type PlanWrite, type ToolContext, type ToolResult, type ToolUndo } from '../tool-types.js'
 import { listingPlanFacts, listingPriceFacts, pinnedPrice, saleFact } from './listing-facts.js'
 import { liveProduct, PRODUCT_NOT_FOUND } from './live-product.js'
@@ -444,7 +445,10 @@ async function planSale(args: Record<string, unknown>, ctx: ToolContext) {
     if (from.value === to.value && from.start === to.start && from.end === to.end) continue
     cells.push({ rowId: row.id, sku: row.sku, coordinateKey: t.coordinateKey, from, to, version: cell.version, listingId: cell.listingId })
   }
-  return { family, cells, refused }
+  // Said before a person is asked: a sale that is not lower than the 30 days before it is no discount, and the door refuses it.
+  const high = await noDiscount(cells.flatMap((c) => (to.value !== null && to.start && (c.from.value !== to.value || c.from.start !== to.start) ? [{ listingId: c.listingId, saleCents: Math.round(to.value * 100), firstDay: to.start }] : [])))
+  for (const c of cells) if (high.has(c.listingId)) refused.push({ sku: c.sku, coordinateKey: c.coordinateKey, reason: `This is no discount by the EU rule: ${notLowerPart(high.get(c.listingId)!, read.coordinates.find((x) => x.key === c.coordinateKey)?.currency ?? '')}` })
+  return { family, cells: cells.filter((c) => !high.has(c.listingId)), refused }
 }
 
 /**

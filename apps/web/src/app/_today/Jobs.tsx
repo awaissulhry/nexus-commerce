@@ -85,7 +85,7 @@ export function Jobs({ read, has, narrow, now, changed }: { read: Read<TodayView
                     <span className={s.title}><span className={s.phoneCount}>{line.count === null ? '' : `${line.count} · `}</span>{line.label}</span>
                     <span className={s.sub} title={words}>{words}</span>
                   </span>
-                  <span className={s.tag}>{line.state === 'NOT_READ' ? <Pill tone="warning" dot size="sm">Not read</Pill> : line.tag && <Pill tone={line.tone} dot size="sm">{line.tag}</Pill>}</span>
+                  <span className={s.tag}>{line.state === 'NOT_READ' ? <Pill tone="warning" dot size="sm">Not read</Pill> : line.tag && !(narrow && line.id === 'waits') && <Pill tone={line.tone} dot size="sm">{line.tag}</Pill>}</span>
                   <span className={s.jobBtn}>
                     {line.state === 'NOT_READ' ? <Button size={size} touch={narrow} heldReason={read.reading ? 'Reading…' : null} onClick={read.again}>Read again</Button>
                       : canPrint ? <Button size={size} touch={narrow} variant="primary" heldReason={mayPrint} onClick={() => setLabels(view!.print!.orders.map((one) => ({ id: one.id, number: one.number, who: one.buyer })))}>{line.button?.label}</Button>

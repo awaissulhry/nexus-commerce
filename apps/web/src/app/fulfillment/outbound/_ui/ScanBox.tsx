@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ScanBarcode } from 'lucide-react'
 import { SuggestField, type SuggestItem } from '@/design-system/components'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { SCAN_DEBOUNCE_MS, SCAN_LABEL, SCAN_PLACEHOLDER, type ScanScope } from '../_lib/scan'
 import { createScanReader, type ScanAnswer } from '../_lib/scanReader'
@@ -22,7 +22,7 @@ import s from './scanBox.module.css'
 export const SCAN_READ_FAILED = 'Matches could not be read. Type again to try again.'
 
 export function ScanBox({ scope, touch, autoFocus }: { scope: ScanScope; touch?: boolean; autoFocus?: boolean }) {
-  const router = useRouter()
+  const router = usePageRouter()
   const box = useRef<HTMLInputElement>(null)
   useEffect(() => { if (autoFocus) box.current?.focus() }, [autoFocus])
   const [value, setValue] = useState('')

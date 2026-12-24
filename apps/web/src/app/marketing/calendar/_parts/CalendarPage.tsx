@@ -18,6 +18,7 @@ import { useKeys } from '../../../insights/_parts/useKeys'
 import { command, send } from '../../../pricing/_lib/api'
 import { PlannedWindow } from '../../../pricing/_sales/PlannedWindow'
 import { SaleWindow, type SaleStart } from '../../../pricing/_sales/SaleWindow'
+import { typedNumber } from '../../../pricing/_lib/words'
 import { useOffer, useProblem } from '../../../pricing/_shell/messages'
 import type { CalendarAnswer, DayAnswer, Entry, Kind, MoveAnswer, Need } from '../_lib/answers'
 import { addDays, dayWords, isDay, lastDay, monthName, monthOn, onDay, progress, spanWords, weekday, dayNo, weeksOf } from '../_lib/days'
@@ -126,7 +127,7 @@ export function CalendarPage() {
   const saveDraft = async (d: Draft) => {
     setBusy(true); setEditError(null)
     const until_ = d.until && d.until !== d.from ? d.until : null
-    const event = { name: d.title.trim(), startDate: d.from, endDate: until_ ?? d.from, description: d.words.trim() || null, expectedLift: Number(d.lift.replace(',', '.')), prepLeadTimeDays: Number(d.prep) }
+    const event = { name: d.title.trim(), startDate: d.from, endDate: until_ ?? d.from, description: d.words.trim() || null, expectedLift: typedNumber(d.lift) ?? 1, prepLeadTimeDays: typedNumber(d.prep) ?? 0 }
     const own = { kind: d.kind, title: d.title.trim(), from: d.from, until: until_, words: d.words }
     const answer = d.kind === 'EVENT'
       ? d.id ? await command<{ id?: string }>('PATCH', `${EVENTS}/${d.id.slice(6)}`, { ...event, expectedUpdatedAt: d.updatedAt }) : await command<{ id?: string }>('POST', EVENTS, event)
@@ -146,7 +147,7 @@ export function CalendarPage() {
     const answer = event ? await command<object>('DELETE', `${EVENTS}/${id.slice(6)}${d.updatedAt ? `?expectedUpdatedAt=${encodeURIComponent(d.updatedAt)}` : ''}`) : await send<object>('POST', `/calendar/entries/${encodeURIComponent(id)}/remove`, {})
     if (answer.data === null) { setMine((m) => ({ ...m, gone: m.gone.filter((x) => x !== id) })); problem(`Not taken away: ${answer.error}`); return }
     offer(`“${start(d)}” is taken away.`, async () => {
-      const back = event ? await command('POST', EVENTS, { name: d.title, startDate: d.from, endDate: d.until || d.from, description: d.words || null, expectedLift: Number(d.lift.replace(',', '.')), prepLeadTimeDays: Number(d.prep) }) : await send('POST', `/calendar/entries/${encodeURIComponent(id)}/put-back`, {})
+      const back = event ? await command('POST', EVENTS, { name: d.title, startDate: d.from, endDate: d.until || d.from, description: d.words || null, expectedLift: typedNumber(d.lift) ?? 1, prepLeadTimeDays: typedNumber(d.prep) ?? 0 }) : await send('POST', `/calendar/entries/${encodeURIComponent(id)}/put-back`, {})
       refresh()
       return back.error
     })

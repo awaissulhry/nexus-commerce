@@ -51,8 +51,11 @@ const RETURN_WORDS: Record<string, { words: string; tone: Tone }> = {
 }
 const iso = (at: Date | null | undefined) => at?.toISOString() ?? null
 
+/** The size the buyer asked for, while that question stands open. */
+const wantedSize = (needs: readonly Need[]): string | null => needs.find((need) => need.kind === 'WANTS_SIZE')?.verbs.find((verb) => verb.id === 'change_size')?.about ?? null
+
 /** Ordered → (paid) → (asked → answer) → label → shipped → delivered; what a person has to do now is `current`. Pure. */
-export function stepsOf(order: Pick<FactOrderRow, 'status' | 'purchaseDate' | 'createdAt' | 'cancelledAt' | 'channel' | 'fulfillmentMethod' | 'mcfShipments' | 'shipments'>, more: Pick<More, 'paidAt' | 'shippedAt' | 'deliveredAt' | 'deliveredAtSource' | 'shipments' | 'messageRuleRuns'>): WindowStep[] {
+export function stepsOf(order: Pick<FactOrderRow, 'status' | 'purchaseDate' | 'createdAt' | 'cancelledAt' | 'channel' | 'fulfillmentMethod' | 'mcfShipments' | 'shipments'>, more: Pick<More, 'paidAt' | 'shippedAt' | 'deliveredAt' | 'deliveredAtSource' | 'shipments' | 'messageRuleRuns'>, wants: string | null = null): WindowStep[] {
   const step = (id: string, label: string, at: Date | null | undefined, done: boolean, note?: string): WindowStep => ({ id, label, state: done ? 'done' : 'todo', at: iso(at), ...(note ? { note } : {}) })
   const first = step('placed', 'Ordered', order.purchaseDate ?? order.createdAt, true)
   if (order.status === 'CANCELLED') return [first, step('cancelled', 'Cancelled', order.cancelledAt, true)]
@@ -64,7 +67,7 @@ export function stepsOf(order: Pick<FactOrderRow, 'status' | 'purchaseDate' | 'c
   const deliveredAt = more.deliveredAtSource === 'HEURISTIC_FBA_3D' ? null : more.deliveredAt
   const steps = [
     first, ...(order.status === 'AWAITING_PAYMENT' ? [step('paid', 'Paid', null, false)] : []),
-    ...(run ? [step('asked', run.kind === 'SIZE_CHECK' ? 'Size asked' : 'Address asked', run.messages[0]?.sentAt, true), step('answer', 'Answer', run.answeredAt, !!run.answeredAt || left)] : []),
+    ...(run ? [step('asked', run.kind === 'SIZE_CHECK' ? 'Size asked' : 'Address asked', run.messages[0]?.sentAt, true), wants && !left ? step('answer', `Wants ${wants}`, run.answeredAt, false) : step('answer', 'Answer', run.answeredAt, !!run.answeredAt || left)] : []),
     // Amazon packs it, or it left without a label of ours: there was no such step.
     ...(amazonShipsOrder(order as FactOrderRow) || (left && !labelAt) ? [] : [step('label', 'Label', labelAt, !!labelAt || left)]),
     step('shipped', 'Shipped', shippedAt, left), step('delivered', 'Delivered', deliveredAt, order.status === 'DELIVERED' || !!deliveredAt),
@@ -153,7 +156,7 @@ export async function orderWindow(orderId: string, viewer: Viewer, now = new Dat
   ])
   const papers = await papersOf(order, more, buyer)
   return {
-    readAt: now.toISOString(), row, lines: linesOfOrder(order.items, photos), needs, steps: stepsOf(order, more), actions: buttons({ panel: actionsOf(panelOrder, now), order, needs, viewer, papers, hasSize: sized.length > 0, sizeHeld: change!.held }), buyer,
+    readAt: now.toISOString(), row, lines: linesOfOrder(order.items, photos), needs, steps: stepsOf(order, more, wantedSize(needs)), actions: buttons({ panel: actionsOf(panelOrder, now), order, needs, viewer, papers, hasSize: sized.length > 0, sizeHeld: change!.held }), buyer,
     chats: viewer.can('messages.view') ? order.buyerThreads.map((t) => ({ id: t.id, ...(t.hasFailed ? { words: 'An answer did not go out', tone: 'danger' as Tone } : t.state === 'TO_ANSWER' ? { words: 'To answer', tone: 'warning' as Tone } : t.state === 'WAITING' ? { words: 'We wait for the buyer', tone: 'neutral' as Tone } : { words: 'Done', tone: 'neutral' as Tone }), lastAt: t.lastAt.toISOString() })) : null,
     parcels: more.shipments.map((s) => parcelOf(s, viewer.seesMoney)), sizes, sizeChange: change!, papers, returns: more.returns.map(returnOf),
     notes: more.notes.map((n) => ({ id: n.id, text: n.body, pinned: n.pinned, by: (n.authorUserId && names.get(n.authorUserId)) || null, at: n.createdAt.toISOString() })), notRead: [...found.notRead, ...notRead],

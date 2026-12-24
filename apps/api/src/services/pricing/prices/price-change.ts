@@ -8,6 +8,7 @@
  * of the product) is a wall. The one Nexus works out by itself (all costs and 15 %) only asks: old goods must go out too. The door checks its own again (0, the typed floor and
  * ceiling, the money of the market, a paused listing).
  */
+import { money } from '../money-words.js'
 import { randomUUID } from 'node:crypto'
 import { FLOOR_MARGIN, keepOf } from '@nexus/shared/price-keep'
 import prisma from '../../../db.js'
@@ -52,8 +53,7 @@ export interface PriceCheck {
   ask?: string
 }
 
-const SIGN: Record<string, string> = { EUR: '€', GBP: '£', USD: '$' }
-export const money = (value: number, currency: string) => (SIGN[currency] ? `${SIGN[currency]}${(value / 100).toFixed(2)}` : `${(value / 100).toFixed(2)} ${currency}`)
+export { money } from '../money-words.js'
 
 interface Place { size: PriceSize; cell: PriceCell; column: PriceColumn; name: string }
 function placesOf(table: PriceTable): Map<string, Place> {

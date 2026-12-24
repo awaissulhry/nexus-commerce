@@ -66,7 +66,7 @@ export interface SalesList { rows: SaleRow[]; counts: { RUNNING: number; PLANNED
 
 interface Spot { row: PriceRow; size: PriceSize; key: string; column: PriceColumn; cell: PriceCell }
 interface Part { spot: Spot | null; productId: string | null; sku: string; column: string; saleCents: number | null; state: string; words: string | null }
-interface Draft extends Omit<SaleRow, 'products' | 'productCount' | 'sizes' | 'whereNames' | 'day' | 'days' | 'sold' | 'lowest' | 'state' | 'stock' | 'overlaps' | 'problems'> { parts: Part[]; createdAt: Date; code?: { code: SaleStateCode; words: string } }
+interface Draft extends Omit<SaleRow, 'products' | 'productCount' | 'sizes' | 'whereNames' | 'day' | 'days' | 'sold' | 'lowest' | 'state' | 'stock' | 'overlaps' | 'problems'> { parts: Part[]; /** A price change: its products, also when no market follows them. */ own?: PriceRow[]; createdAt: Date; code?: { code: SaleStateCode; words: string } }
 
 const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null)
 const ENDED_DAYS = 180
@@ -198,7 +198,7 @@ function changeRow(group: readonly Change[], byProduct: ReadonlyMap<string, { ro
   const stays = keep ? ` ${keep} ${keep === 1 ? 'market keeps its' : 'markets keep their'} own price.` : ''
   return {
     id: `change:${c.id}`, kind: 'PRICE_CHANGE', when: done || c.status === 'FAILED' ? 'ENDED' : 'PLANNED', name: mine[0].p?.row.name ?? 'A product that is gone', how: { type: 'FROM_TO', value: null, currency: table.master, fromCents: mine[0].from, toCents: mine[0].to }, where: [...follow], firstDay: first, lastDay: null, createdAt: c.createdAt, ask: null,
-    actions: done || c.status === 'FAILED' ? [] : ['CHANGE', 'END'], changeIds: group.map((g) => g.id), productIds: group.map((g) => g.productId),
+    actions: done || c.status === 'FAILED' ? [] : ['CHANGE', 'END'], changeIds: group.map((g) => g.id), productIds: group.map((g) => g.productId), own: mine.flatMap((m) => m.p?.row ?? []),
     parts: mine.flatMap((m) => m.follow.map(([key, cell]) => ({ spot: { ...m.p!, key, column: null as never, cell }, productId: m.one.productId, sku: m.p!.size.sku, column: key, saleCents: m.to, state: 'PLANNED', words: null }))),
     code: c.status === 'FAILED' ? { code: 'NOT_SENT', words: c.error ?? 'It did not work.' } : c.status === 'UNKNOWN' ? { code: 'NOT_SENT', words: 'Nobody knows if it was done. Look at the price.' } : done ? { code: 'ENDED', words: `Done.${stays}` } : { code: 'PLANNED', words: `Waits for its day${c.scheduledFor < now ? ', it is due' : ''}.${stays}` },
   }
@@ -227,9 +227,9 @@ async function stockOf(drafts: readonly Draft[]): Promise<Map<string, number>> {
 }
 
 function finish(d: Draft, at: { table: PriceTable; today: string; soldLines: Map<string, Array<{ day: string; pieces: number }>>; stock: Map<string, number>; sold30: ReadonlyMap<string, number>; drafts: readonly Draft[]; money: boolean; column: Map<string, PriceColumn> }): SaleRow {
-  const { parts, createdAt: _createdAt, code, ...row } = d
-  const families = new Map(parts.flatMap((p) => (p.spot ? [[p.spot.row.key, p.spot.row] as const] : [])))
-  const ids = [...new Set(parts.flatMap((p) => p.productId ?? []))]
+  const { parts, own, createdAt: _createdAt, code, ...row } = d
+  const families = new Map((own ?? parts.flatMap((p) => p.spot?.row ?? [])).map((r) => [r.key, r] as const))
+  const ids = [...new Set(d.productIds ?? parts.flatMap((p) => p.productId ?? []))]
   const end = minDay(d.lastDay, at.today)
   const length = d.firstDay && d.lastDay ? daysBetween(d.firstDay, d.lastDay) + 1 : null
   const place = (key: string) => { const c = at.column.get(key); return c ? [c.channelName, c.market === 'GLOBAL' ? '' : c.market].filter(Boolean).join(' ') : key.replace(':', ' ') }

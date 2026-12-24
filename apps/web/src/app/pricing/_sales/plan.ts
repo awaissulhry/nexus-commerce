@@ -19,14 +19,16 @@ export function groupLines(lines: readonly PlanLine[]): PlanGroup[] {
     return [...same.values()].map((group, i) => ({ id: `${key}|${i}`, name: group[0].name, colour: group[0].colour, sizes: same.size > 1 ? group.map((l) => l.size ?? l.sku) : null, lines: group, first: group[0] }))
   })
 }
+/** How many lines a person sees for these prices: each market has its own. */
+export const seenLines = (lines: readonly PlanLine[]): number => [...new Set(lines.map((l) => l.column))].reduce((n, c) => n + groupLines(lines.filter((l) => l.column === c)).length, 0)
 /** "Nero · 3XL" · "Nero · 5 sizes": two sizes by name, more as a number (all of them in the tip). */
 export const groupWords = (g: Pick<PlanGroup, 'colour' | 'sizes'>) => [g.colour, g.sizes && (g.sizes.length > 2 ? `${g.sizes.length} sizes` : g.sizes.join(', '))].filter(Boolean).join(' · ')
 /** The sale's words for "how much", as they stand in the list: "20 % off", "€10 off", "€89.90". */
 export interface SaleForm { name: string; how: SaleAsk['how']; amount: string; endsIn90: boolean; firstDay: string; lastDay: string; where: string[]; own: Record<string, number> }
 /** Why nothing can be asked yet; null = the form is whole. */
-export function formProblem(form: SaleForm, products: number, amount: number | null): string | null {
+export function formProblem(form: SaleForm, products: number, amount: number | null, typed?: string | null): string | null {
   if (!products) return 'Add products first'
-  if (amount === null || amount <= 0) return 'Type how much'
+  if (amount === null || amount <= 0) return typed ?? 'Type how much'
   if (form.how === 'PERCENT' && amount >= 100) return 'A sale takes off less than 100 %'
   if (!form.firstDay || !form.lastDay) return 'Choose both days'
   if (form.lastDay < form.firstDay) return 'The last day must not be before the first day'

@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Download, RotateCw, Search, SlidersHorizontal } from 'lucide-react'
 import { ORDER_SORT_LABELS, ORDER_SORTS, ORDER_VIEW_LABELS, ORDER_VIEWS, type AllOrdersRow, type AllOrdersView, type OrderChoices, type OrderSort, type OrderView } from '@nexus/shared/orders'
 import { Banner, EmptyState, useNarrow, useToast } from '@/design-system/components'
-import { actionsColumn, GridCard, GridSearchSlot, GridSelectionActions, gridSelection, NexusGrid, numericColumn, type ColDef, type GridApi, type ICellRendererParams, type RowVerb } from '@/design-system/grid'
+import { actionsColumn, GridCard, GridSearchSlot, GridSelectionActions, gridSelection, NexusGrid, numericColumn, type ColDef, type ICellRendererParams, type RowVerb } from '@/design-system/grid'
 import { GridCardList } from '@/design-system/grid/card-list'
 import { FilterBar, GridToolbar, LiveNote, PREFERENCES_DEFAULTS, PreferencesModal, type FilterDimension } from '@/design-system/patterns'
 import { Button, FilterChip, Input } from '@/design-system/primitives'
@@ -22,15 +22,17 @@ import { useNow } from '../../messages/_lib/useNow'
 import { ChannelMark } from '../../messages/_parts/ChannelMark'
 import { askOf, COLUMNS, fileOf, filtersOn, ORDER_VIEW_READER, readState, sameQuery, SHOWN, START, withoutFilters, writeState, type AllState, type FilterKey } from '../_lib/allQuery'
 import { saveOrdersFile } from '../_lib/file'
-import { useListKeys } from '../_lib/usePageKeys'
+import { useListGrid } from '../_lib/usePageKeys'
 import { useOwnViews } from '../_lib/useOwnViews'
 import { NOT_KNOWN, pieceWords, plural, productWords, totalWords } from '../_lib/words'
 import { BuyerCell, DueWords, OrderCell, ProductCell, Profit, ShipsCell, StatePill, TagsCell } from '../_parts/cells'
+import { RowLink } from '../_parts/RowLink'
 import { SaveView } from '../_parts/SaveView'
 import { useBulk } from '../_parts/useBulk'
 import { useOrders } from '../_shell/OrdersShell'
 import * as act from '../_window/acts'
 import { openOrder } from '../_window/orderDoor'
+import { orderAddress } from '../_window/orderTabs'
 import { changedOrder } from '../_window/useOrder'
 import { useOrderActs } from '../_window/useOrderActs'
 import s from '../_parts/lists.module.css'
@@ -96,12 +98,10 @@ export function AllOrders() {
   }, [typed, at.search, go])
 
   // ── The grid ──
-  const grid = useRef<GridApi<AllOrdersRow> | null>(null)
-  const [ticked, setTicked] = useState<string[]>([])
-  const clear = useCallback(() => { grid.current?.deselectAll(); setTicked([]) }, [])
+  const list = useListGrid<AllOrdersRow>(box, useCallback((row: AllOrdersRow) => openOrder(row.id), []))
+  const { ticked, setTicked, clear } = list
   useEffect(() => { clear(); setPhoneSize(50) }, [ask, clear])
   const acts = useOrderActs((order, tab, hint) => openOrder(order.id, tab, hint))
-  useListKeys(grid, box, useCallback((row: AllOrdersRow) => openOrder(row.id), []))
   const current = own.views.find((one) => sameQuery(one.query, writeState(at))) ?? null
   const offset = (at.page - 1) * at.pageSize
   usePublishOrderList(useMemo<OrderList | null>(() => (view ? { name: current?.name ?? (at.view === 'all' ? 'All orders' : ORDER_VIEW_LABELS[at.view]), page: 'All orders', rows: view.rows.map((row) => ({ id: row.id, ref: row.number, who: row.buyer ?? row.channelName })), offset: (view.page - 1) * view.pageSize, total: view.total } : null), [view, current, at.view]))
@@ -127,15 +127,15 @@ export function AllOrders() {
     const words = (id: string, headerName: string, width: number, of: (row: AllOrdersRow) => string | null | undefined): ColDef<AllOrdersRow> => ({ ...still, colId: id, headerName, width, cellRenderer: cell((row) => of(row) ?? <span className="nds-cell-muted">—</span>) })
     const money = (id: string, headerName: string, of: (row: AllOrdersRow) => number | null | undefined): ColDef<AllOrdersRow> => ({ ...still, ...numericColumn, colId: id, headerName, width: 104, cellRenderer: cell((row) => { const value = of(row); return value == null ? <span className="nds-cell-muted">{NOT_KNOWN}</span> : euros(value) }) })
     const all: Record<string, ColDef<AllOrdersRow>> = {
-      order: { ...still, colId: 'order', headerName: 'Order', width: 172, cellRenderer: cell((row) => <OrderCell row={row} now={nowRef.current} />) },
-      items: { ...still, colId: 'items', headerName: 'Products', flex: 1.5, minWidth: 200, cellRenderer: cell((row) => <ProductCell row={row} />) },
-      buyer: { ...still, colId: 'buyer', headerName: 'Buyer', flex: 1, minWidth: 128, cellRenderer: cell((row) => <BuyerCell row={row} />) },
-      state: { ...still, colId: 'state', headerName: 'State', width: 150, cellRenderer: cell((row) => <StatePill row={row} />) },
-      shipBy: { ...still, colId: 'shipBy', headerName: 'Ship by', width: 146, cellRenderer: cell((row) => <DueWords row={row} now={nowRef.current} />) },
-      ships: { ...still, colId: 'ships', headerName: 'Who ships', width: 104, cellRenderer: cell((row) => <ShipsCell row={row} />) },
-      total: { ...still, ...numericColumn, colId: 'total', headerName: 'Total', width: 96, cellRenderer: cell((row) => totalWords(row)) },
-      profit: { ...still, ...numericColumn, colId: 'profit', headerName: 'Profit', width: 98, cellRenderer: cell((row) => <Profit row={row} />) },
-      tags: { ...still, colId: 'tags', headerName: 'Tags', width: 112, cellRenderer: cell((row) => <TagsCell tags={row.tags} />) },
+      order: { ...still, colId: 'order', headerName: 'Order', width: 178, cellRenderer: cell((row) => <OrderCell row={row} now={nowRef.current} />) },
+      items: { ...still, colId: 'items', headerName: 'Products', flex: 1.5, minWidth: 190, cellRenderer: cell((row) => <ProductCell row={row} />) },
+      buyer: { ...still, colId: 'buyer', headerName: 'Buyer', flex: 1, minWidth: 120, cellRenderer: cell((row) => <BuyerCell row={row} />) },
+      state: { ...still, colId: 'state', headerName: 'State', width: 144, cellRenderer: cell((row) => <StatePill row={row} />) },
+      shipBy: { ...still, colId: 'shipBy', headerName: 'Ship by', width: 140, cellRenderer: cell((row) => <DueWords row={row} now={nowRef.current} />) },
+      ships: { ...still, colId: 'ships', headerName: 'Who ships', width: 98, cellRenderer: cell((row) => <ShipsCell row={row} />) },
+      total: { ...still, ...numericColumn, colId: 'total', headerName: 'Total', width: 88, cellRenderer: cell((row) => totalWords(row)) },
+      profit: { ...still, ...numericColumn, colId: 'profit', headerName: 'Profit', width: 94, cellRenderer: cell((row) => <Profit row={row} />) },
+      tags: { ...still, colId: 'tags', headerName: 'Tags', width: 104, cellRenderer: cell((row) => <TagsCell tags={row.tags} />) },
       vat: money('vat', 'VAT', (row) => row.money?.vat), fees: money('fees', 'Channel fees', (row) => row.money?.fees),
       tracking: words('tracking', 'Tracking number', 168, (row) => row.tracking?.number), invoice: words('invoice', 'Invoice', 116, (row) => row.invoice), country: words('country', 'Country', 116, (row) => row.country && countryWords(row.country)), account: words('account', 'Account', 150, (row) => row.account), warehouse: words('warehouse', 'Warehouse', 110, (row) => row.warehouse),
     }
@@ -216,10 +216,10 @@ export function AllOrders() {
         {narrow ? (
           <div className={s.cards}>
             <GridCardList<AllOrdersRow>
-              label="All orders" rows={view ? rows : read.error ? [] : null} rowId={(row) => row.id} photo={(row) => ({ src: row.lines[0]?.image ?? null })} state={nothing ?? undefined}
+              label="All orders" rows={view ? rows : read.error ? [] : null} rowId={(row) => row.id} hrefOf={(row) => orderAddress(row.id)} linkAs={RowLink} photo={(row) => ({ src: row.lines[0]?.image ?? null })} state={nothing ?? undefined}
               columns={['order', 'state', 'items', 'buyer', 'due', 'total', 'act'].map((colId) => ({ colId, headerName: { order: 'Order', state: 'State', items: 'Product', buyer: 'Buyer', due: 'Ship by', total: 'Total', act: 'Action' }[colId], valueGetter: colId === 'order' ? (p) => p.data?.number ?? '' : undefined }))}
               fields={{
-                order: { role: 'title', draw: (row) => <Button variant="link" inline className={s.wrap} onClick={() => openOrder(row.id)}>{row.number}</Button> },
+                order: { role: 'title', draw: (row) => row.number },
                 state: { role: 'aside', draw: (row) => <StatePill row={row} /> },
                 items: { role: 'subtitle', draw: (row) => <span className={s.wrap}>{productWords(row.lines[0])}{row.lines[0] && <> · <b>{pieceWords(row.lines[0])}</b></>}</span> },
                 buyer: { role: 'field', draw: (row) => <span className={s.tags}><ChannelMark channel={row.channel} market={row.market} /> {row.buyer ?? NOT_KNOWN}</span> },
@@ -245,8 +245,7 @@ export function AllOrders() {
             {nothing ? <div className={s.state}>{nothing}</div> : (
               <NexusGrid<AllOrdersRow>
                 key={columnsNow.join()} fill rows="media" rowData={view ? rows : undefined} loading={!view || read.old} getRowId={ROW_ID} columnDefs={defs} rowSelection={SELECTION} suppressCellFocus={false}
-                onGridReady={(e) => { grid.current = e.api }} onSelectionChanged={(e) => setTicked(e.api.getSelectedRows().map((row) => row.id))}
-                onRowClicked={(e) => { if (!(e.event?.target as HTMLElement | null)?.closest?.('a, button, input, [role="checkbox"]') && e.data) openOrder(e.data.id) }}
+                {...list.on}
               />
             )}
           </GridCard>

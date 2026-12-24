@@ -11,6 +11,7 @@ import { Banner, Card, KeyValue, Thumbnail, useNarrow } from '@/design-system/co
 import { NextStepHero } from '@/design-system/components/NextStepHero'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, SegmentedControl, Skeleton, Tag } from '@/design-system/primitives'
+import { useToastOverWindow } from '@/lib/toast-over-window'
 import Link from '@/lib/workspaces/Link'
 import { usePublishOrderList, type OrderList } from '../../fulfillment/outbound/_lib/orderList'
 import { countryWords, euros } from '../../insights/_lib/words'
@@ -51,6 +52,7 @@ export interface BuyerWindowProps {
 }
 
 export function BuyerWindow({ buyerId, ids, listName, offset, total, tags, away, wantsTax, onGo, onClose }: BuyerWindowProps) {
+  useToastOverWindow()
   const narrow = useNarrow()
   const { has } = useOrders()
   const { data: buyer, error, status, refresh } = useBuyer(buyerId)
@@ -166,7 +168,7 @@ function Body({ buyer, held, narrow, wantsTax }: { buyer: BuyerDetail; held: str
           {shown.map((row) => (
             <div key={row.id} className={w.item}>
               <Thumbnail src={row.lines[0]?.image ?? null} alt="" />
-              <span className={w.grow}><Button variant="link" inline onClick={() => openOrder(row.id)}>{row.number}</Button><span className={w.sub}>{[productWords(row.lines[0]), row.lines[0] && pieceWords(row.lines[0]), boughtWords(row.boughtAt, now)].filter(Boolean).join(' · ')}</span></span>
+              <span className={w.grow}><Button variant="link" inline className={w.tap} onClick={() => openOrder(row.id)}>{row.number}</Button><span className={w.sub}>{[productWords(row.lines[0]), row.lines[0] && pieceWords(row.lines[0]), boughtWords(row.boughtAt, now)].filter(Boolean).join(' · ')}</span></span>
               <StatePill row={row} />{!narrow && <span className={`${w.name} ${w.right}`}>{totalWords(row)}</span>}
             </div>
           ))}
@@ -204,7 +206,7 @@ function Body({ buyer, held, narrow, wantsTax }: { buyer: BuyerDetail; held: str
           {buyer.addresses.slice(0, 3).map((one, i) => {
             const words = [...one.lines, one.country && countryWords(one.country)].filter(Boolean).join('\n')
             return (
-              <div key={words}>
+              <div key={words} className={b.place}>
                 <p className={b.address}><b>{one.lines[0]}</b><br />{[...one.lines.slice(1), one.country && countryWords(one.country)].filter(Boolean).join(', ')}<br />last used {momentWords(one.lastAt, now)}</p>
                 <div className={b.btns}>
                   <Button size={size} touch={narrow} onClick={() => void copyWords(words).then((ok) => (ok ? told.done('Address copied.') : told.fail('The browser did not allow it. Mark the words and copy them.')))}><Copy size={13} aria-hidden />Copy</Button>
