@@ -16,13 +16,15 @@ export const denied = (deniedAt: string): GateAnswer => ({ allowed: false, denie
 export const HALTED = (ask: GateAsk): GateAnswer => (ask.isSuppression ? OPEN : denied('automation_halted'))
 
 export const world = {
-  database: null as Awaited<ReturnType<typeof formulaDatabase>> | null,
+  database: null as Pick<Awaited<ReturnType<typeof formulaDatabase>>, 'client' | 'close'> | null,
   /** External id → the bid Amazon holds, in cents. */
   amazon: new Map<string, number>(),
   /** The ad groups Amazon has, by external id. */
   adGroupsAtAmazon: new Map<string, { campaignId: string }>([['X-g', { campaignId: 'X-c' }]]),
   /** Every bid sent, in order. */
   sent: [] as Array<{ id: string; cents: number }>,
+  /** Amazon takes up to this many milliseconds to answer a write (a race needs overlapping calls). */
+  slowMs: 0,
   /** The next writes fail with this. */
   fail: null as string | null,
   gate: ((_ask: GateAsk) => OPEN) as (ask: GateAsk) => GateAnswer,
@@ -66,6 +68,7 @@ export const gateMock = async (original: () => Promise<object>) => ({
 })
 export const amazonMock = async (original: () => Promise<object>) => {
   const write = async (_ctx: unknown, id: string, patch: { bid?: number; defaultBid?: number }) => {
+    if (world.slowMs) await new Promise((done) => setTimeout(done, Math.random() * world.slowMs))
     if (world.fail) return { ok: false, rawResponse: null, error: world.fail }
     const eur = patch.bid ?? patch.defaultBid
     if (eur != null) { const cents = Math.round(eur * 100); world.amazon.set(id, cents); world.sent.push({ id, cents }) }
@@ -90,7 +93,7 @@ export async function closeWorld(): Promise<void> { await world.database?.close(
 
 /** One live campaign: ad group default 40¢, keyword one 35¢, keyword two 60¢ — the same at Amazon. */
 export async function resetWorld(): Promise<void> {
-  world.amazon.clear(); world.adGroupsAtAmazon = new Map([['X-g', { campaignId: 'X-c' }]]); world.sent = []; world.fail = null; world.gate = () => OPEN; world.asked = 0; world.endsAt = null
+  world.amazon.clear(); world.adGroupsAtAmazon = new Map([['X-g', { campaignId: 'X-c' }]]); world.sent = []; world.fail = null; world.slowMs = 0; world.gate = () => OPEN; world.asked = 0; world.endsAt = null
   await inside(async () => {
     const d = db()
     for (const table of [d.adMutation, d.outboundSyncQueue, d.advertisingActionLog, d.campaignBidHistory, d.bidHold, d.adSchedule, d.rankTarget, d.automationRule, d.adTarget, d.adProductAd, d.adGroup, d.campaign] as Array<{ deleteMany: (a: object) => Promise<unknown> }>) await table.deleteMany({})
