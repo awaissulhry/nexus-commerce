@@ -92,7 +92,7 @@ export interface Failed { id: SwitchId; why: string }
 export async function press(what: 'stop' | 'start', ids: readonly SwitchId[]): Promise<Failed[]> {
   const calls = what === 'stop' ? STOP : START
   const done = await Promise.allSettled(ids.map((id) => calls[id]()))
-  return done.flatMap((d, i) => (d.status === 'rejected' ? [{ id: ids[i]!, why: d.reason instanceof Error ? d.reason.message : String(d.reason) }] : []))
+  return done.flatMap((d, i) => (d.status === 'rejected' ? [{ id: ids[i]!, why: d.reason instanceof TypeError ? 'Nexus gave no answer' : d.reason instanceof Error ? d.reason.message.replace(/\.$/, '') : String(d.reason) }] : []))
 }
 
 /**

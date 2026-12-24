@@ -7,6 +7,7 @@ import { Banner } from '@/design-system/components/Banner'
 import { Modal } from '@/design-system/components/Modal'
 import { SummaryTable } from '@/design-system/components/SummaryTable'
 import { Button, Checkbox } from '@/design-system/primitives'
+import { listWords } from '../_where/whereModel'
 import { GOES_ON, STOPS_NOW, SWITCHES, SWITCH_NAME, press, readSwitches, type Failed, type SwitchId, type SwitchNow } from './stopAll'
 import styles from './frame.module.css'
 
@@ -38,7 +39,7 @@ export function StopWindow({ mode, onClose, onDone }: { mode: 'stop' | 'start'; 
   }
   const again = failed.length > 0 ? failed.map((f) => f.id) : null
   const trouble = again && (
-    <Banner tone="danger" title={`${failed.map((f) => SWITCH_NAME[f.id]).join(' and ')} ${failed.length === 1 ? 'is' : 'are'} not ${mode === 'stop' ? 'stopped' : 'started'}`}>
+    <Banner tone="danger" title={`${listWords(failed.map((f) => SWITCH_NAME[f.id]))} ${failed.length === 1 ? 'is' : 'are'} not ${mode === 'stop' ? 'stopped' : 'started'}`}>
       {failed.map((f) => `${SWITCH_NAME[f.id]}: ${f.why}.`).join(' ')} {failed.length < (mode === 'stop' ? SWITCHES.length : starting.length) ? 'The rest is done.' : ''}
     </Banner>
   )
@@ -67,7 +68,7 @@ export function StopWindow({ mode, onClose, onDone }: { mode: 'stop' | 'start'; 
     <Modal open sheet onClose={onClose} size="md" title="Start again?" subtitle="Helpers work again from their next check." busy={now === null}
       footer={(
         <>
-          {running.length > 0 && starting.length > 0 && <Button variant="link" heldReason={busy ? 'One moment…' : null} onClick={() => void run('stop', running)}>Stop {running.map((id) => SWITCH_NAME[id]).join(' and ')} too</Button>}
+          {running.length > 0 && starting.length > 0 && <Button variant="link" heldReason={busy ? 'One moment…' : null} onClick={() => void run('stop', running)}>Stop {listWords(running.map((id) => SWITCH_NAME[id]))} too</Button>}
           <span className="grow" />
           <Button onClick={onClose}>Stay stopped</Button>
           <Button variant="success" heldReason={busy ? 'Starting…' : now === null ? 'Reading the switches…' : nothing ? 'Nothing here can be started' : sure ? null : 'Tick the box first'} onClick={() => void run('start', again ?? starting)}><Play size={13} aria-hidden /> {again ? 'Try again' : 'Start again'}</Button>
