@@ -8,6 +8,7 @@ import type { CommandTools, CommandTx } from '../../../core/command'
 import { creditWithoutReturnInCommand } from '../../../modules/sales/returns-depth/credit-write'
 import { creditedBefore } from '../../../modules/sales/returns/before'
 import { currencyOf, lineKeyOf, lineValue, soldFactsOf } from '../../../modules/sales/returns/store'
+import { CREDIT_WITHOUT_RETURN_RECORD } from './credit-without-return-record'
 import type { ApprovalKindDefinition, ApprovalSubject, Reader, TaskRef } from './kind'
 
 /**
@@ -25,8 +26,6 @@ import type { ApprovalKindDefinition, ApprovalSubject, Reader, TaskRef } from '.
  * office would have written it (modules/sales/returns-depth/credit-write.ts), decided by the person who asked. Only its
  * module asks (no generic ask): the amount is the module's.
  */
-
-export const CREDIT_WITHOUT_RETURN_RECORD = 'ReturnLine'
 
 const PENDING = new Map<string, number>()
 
