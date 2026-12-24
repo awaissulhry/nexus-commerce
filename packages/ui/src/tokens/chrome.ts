@@ -15,7 +15,7 @@
  *      resolves the ROOT rail colour there and inherits that literal downward, so redefining
  *      `--nds-rail-bg` on an ancestor of the bar never reached it. Measured: a #f1f3f5 bar
  *      against a #f1f4f8 rail. A literal has no scope to resolve in, so it cannot drift.
- *   2. **The per-shell pin.** `.app-rail-host`, `.h10-shell` and `body:has(.h10-shell)` each
+ *   2. **The per-shell pin.** `.app-rail-host`, `.h10-shell` and `body[data-nds-has-h10-shell]` each
  *      re-declared the rail palette to a DIFFERENT light value, so "the rail colour" was never
  *      one colour — the bar could only match it on some routes. Chrome ends that: one palette,
  *      every shell.

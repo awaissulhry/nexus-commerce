@@ -17,6 +17,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Sparkles, Send, X, Loader2, Wrench, ShieldCheck } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getBackendUrl } from '@/lib/backend-url'
+import { fabOnPage } from '@/design-system/lib'
 
 interface ChatMsg {
   role: 'user' | 'assistant'
@@ -105,8 +106,10 @@ export default function AiCopilot({
              shell's page end, the DS sticky action bar). Below `breakpoint.sm` it is a 44px icon at a 12px inset and
              the reserves shrink with it. Its name stays "Ask AI" when only the icon shows.
              DS.1 2026-09-01: measured covering 104x19px of the studio sheet's keyboard-hint strip. */
-          /* The marker `grid.css` reads to reserve this button's footprint ONLY while it is on screen
-             (`:root:has([data-nds-fab])`), so a surface without it keeps its full width. */
+          /* While this button is on screen `<html>` carries `data-nds-fab-on-page` (the ref), and the surfaces that
+             reserve its footprint read that, so a surface without it keeps its full width. The button's own marker
+             stays for the page rules that still ask `:root:has([data-nds-fab])`. */
+          ref={fabOnPage}
           data-nds-fab=""
           aria-label="Ask AI"
           className="nds-fab"

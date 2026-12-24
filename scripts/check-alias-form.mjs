@@ -122,7 +122,7 @@ function tailwindViolations(raw, rel) {
  * reporting.css wrote `rgb(var(--x))` 242 times and 241 were invalid in its dialogs (the other,
  * `--surface-raised`, turned dark there under a dark OS). The same holds for the three channel names
  * tokens.css does not define (inverse, raised, overlay): unpinned on <body>, they follow `.dark`. Read the
- * `--nds-*` token: one form everywhere, pinned light on `.h10-shell` and `body:has(.h10-shell)`.
+ * `--nds-*` token: one form everywhere, pinned light on `.h10-shell` and `body[data-nds-has-h10-shell]`.
  */
 function adsViolations(src, rel) {
   const out = [];
@@ -131,7 +131,7 @@ function adsViolations(src, rel) {
       out.push([rel, lineAt(src, m.index), `${name} under the ads console — channels inside .h10-shell, a whole colour in a portal; read its --nds-* token`]);
   }
   // The whole-colour aliases are declared at :root, so they resolve THERE — to the dark value
-  // under a dark OS — and the light pin on body:has(.h10-shell) re-pins their --nds-* targets,
+  // under a dark OS — and the light pin on body[data-nds-has-h10-shell] re-pins their --nds-* targets,
   // not them. Measured 2026-10-01: "1.2× ahead" 1.54:1, a warning note 1.37:1 on the console.
   for (const name of WHOLE_TIER) {
     for (const m of src.matchAll(new RegExp(`var\\(\\s*${name}(?![a-z0-9-])`, 'g')))
