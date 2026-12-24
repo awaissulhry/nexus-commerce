@@ -428,6 +428,8 @@
       "INVOICE_SDI.CREDIT_DRAFT": "The credit note for {customer} on invoice {number} is written and nobody sent it: look at it and issue it.",
       "INVOICE_SDI.CREDIT_DRAFT_FREE": "A credit note for {customer} is written and nobody sent it: look at it and issue it.",
       "INVOICE_SDI.CREDIT_DRAFT.blocks": "Until then it does not count for the customer.",
+      "INVOICE_SDI.NOTE_ANNULLED": "The draft invoice for {customer} names the delivery note {number}, which was annulled: delete the draft and make it again from the new note.",
+      "INVOICE_SDI.NOTE_ANNULLED.blocks": "It cannot be issued like this.",
       "INVOICE_SDI.FILES_PENDING": "Invoice {number} for {customer} is issued, but its XML or PDF is not stored yet.",
       "INVOICE_SDI.FILES_PENDING.blocks": "It cannot go to SDI without its XML.",
       "QUOTE_APPROVAL.PENDING": "Quote {number} for {customer} waits for an approval: {reasons}.",

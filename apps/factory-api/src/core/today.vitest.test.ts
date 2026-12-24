@@ -14,7 +14,12 @@ describe('today of a group', () => {
   it('is the day of each company; a company nobody knows, or none, has Italy\'s', () => {
     const today = todayOfCompanies([ROME, LAHORE, YORK], NIGHT)
     expect([today.of('rome'), today.of('lahore'), today.of('york'), today.of('gone'), today.of(null)]).toEqual(['2026-12-23', '2026-12-24', '2026-12-23', '2026-12-23', '2026-12-23'])
-    expect(today.groups).toEqual([{ day: '2026-12-23', companyIds: ['rome', 'york'] }, { day: '2026-12-24', companyIds: ['lahore'] }])
+    expect(today.groups).toEqual([{ day: '2026-12-23', ids: ['rome', 'york'] }, { day: '2026-12-24', ids: ['lahore'] }])
+  })
+
+  it('asks each plant for its own day by the plant\'s column', () => {
+    const today = todayOfCompanies([ROME, LAHORE], NIGHT, 'siteId')
+    expect(onItsDay<Where>(today, (day) => ({ day }))).toEqual({ OR: [{ AND: [{ siteId: { in: ['rome'] } }, { day: '2026-12-23' }] }, { AND: [{ siteId: { in: ['lahore'] } }, { day: '2026-12-24' }] }] })
   })
 
   it('a filter stays the plain one while every company has the same day', () => {

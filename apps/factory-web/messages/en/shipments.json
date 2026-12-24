@@ -268,8 +268,6 @@
     "packing_other": "{count} packing checks open: see Cartons",
     "noIssue": "Needs the right to issue delivery notes",
     "noBuy": "Needs the right to buy labels",
-    "documents_one": "{count} document must be on file before the goods leave",
-    "documents_other": "{count} documents must be on file before the goods leave",
     "noAnnul": "Needs the right to annul delivery notes",
     "annulDelivered": "Delivered or returned: the delivery note stays as issued",
     "cancelLabels": "A parcel has a carrier label: void it first",

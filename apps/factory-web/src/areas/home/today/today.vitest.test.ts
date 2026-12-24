@@ -27,6 +27,7 @@ import {
   groupItems,
   newVerbsFor,
   nextAfter,
+  nextReadAt,
   queueKey,
   rejectReasonProblem,
   tileCount,
@@ -644,3 +645,18 @@ describe('B-TH-239: Today counts with Incoming’s own read, opens catalogue ord
   })
 })
 // ---- end B-TH-239
+
+describe('when Today reads itself again', () => {
+  it('after half a second; for a scan of the floor once a minute, and a scan never puts off another read', () => {
+    const now = 1_000_000
+    expect(nextReadAt('return.received', now, now - 1000, null)).toBe(now + 500)
+    // Several of one change: the last one counts.
+    expect(nextReadAt('return.received', now + 100, now - 1000, now + 500)).toBe(now + 600)
+    expect(nextReadAt(null, now, now, now + 40_000)).toBe(now + 500)
+    // A scan: a minute after the last read, or soon when that is long ago; the next scans of that minute wait for the same read.
+    expect(nextReadAt('production.scan_recorded', now, now - 10_000, null)).toBe(now + 50_000)
+    expect(nextReadAt('production.scan_recorded', now + 5000, now - 10_000, now + 50_000)).toBe(now + 50_000)
+    expect(nextReadAt('production.scan_recorded', now, now - 90_000, null)).toBe(now + 500)
+    expect(nextReadAt('production.scan_recorded', now, now - 10_000, now + 300)).toBe(now + 300)
+  })
+})

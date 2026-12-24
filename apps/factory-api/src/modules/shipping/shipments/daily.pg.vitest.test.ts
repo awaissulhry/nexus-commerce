@@ -724,7 +724,7 @@ describe('B-W2b-19: a carrier-returned shipment back into finished goods (the B-
     const cellNow = async () => ((await ok('warehouse', 'GET', `/shipping/ready?salesOrderId=${so2()}`)).orders as Json[]).flatMap((order) => order.cells as Json[]).find((cell) => cell.workOrderSizeId === blk52())
     const again = { salesOrderId: so2(), lines: [{ workOrderSizeId: blk52(), quantity: 1 }] }
     expect(await cellNow()).toBeUndefined()
-    expect((await refused('warehouse', 'POST', '/shipping/shipments', again, 409)).message).toMatch(/1 came back opened and waits for Quality/)
+    expect((await refused('warehouse', 'POST', '/shipping/shipments', again, 409)).message).toMatch(/1 came back and waits for Quality/)
 
     // Neither the packer's reason sends it out, nor does the list of what is left to send call it ready.
     const pushed = await refused('unreleasedA', 'POST', '/shipping/shipments', { ...again, override: { reason: 'The customer waits (made-up).', codes: ['SHIP_UNRELEASED'] } }, 409)

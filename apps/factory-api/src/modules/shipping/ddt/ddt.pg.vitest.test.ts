@@ -29,6 +29,7 @@ import { createGateway } from '../../../platform/gateway/gateway'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
+import { SOURCES } from '../../insights/sources'
 import { fileTravelDocuments, TRAVEL_DOCUMENT_PERMISSIONS } from '../documents/testing/compliance'
 
 /**
@@ -521,6 +522,10 @@ describe('a DDT and its invoices (B-W1-51: the deferred invoice TD24 refers to i
     expect(cancelled.draftInvoiceIds).toEqual([moneyA.draftInvoiceId])
     expect(cancelled.warning).toBe('1 draft invoice(s) name this DDT: they cannot be issued until their lines name the DDT that replaces it.')
     expect(await admin(`SELECT after->'draftInvoiceIds' AS drafts FROM "AuditLog" WHERE "recordId" = $1 AND action = 'shipping.cancelDdt'`, [seedA.ddtId])).toEqual([{ drafts: [moneyA.draftInvoiceId] }])
+    // Who issues invoices has it on Today, with the note's number; before the press "Issue" would refuse it.
+    const actor = { audience: 'office' as const, tenantId: A.tenant, grants: [grant(['invoices.view', 'invoices.issue'])] }
+    const rows = (await SOURCES.INVOICE_SDI!({ caller: callerFor(database, { ...actor, actorId: newId(), requestId: newId() }), viewer: { actor, now: new Date(), today: businessDate(new Date()) } as never })).candidates.filter((row) => row.state === 'NOTE_ANNULLED')
+    expect(rows.map((row) => [row.record.type, row.record.id, row.sentence.params?.number])).toEqual([['Invoice', moneyA.draftInvoiceId, '144/2026']])
     const [live] = await admin<{ id: string }>(`SELECT d.id FROM "Ddt" d WHERE d."shipmentId" = $1 AND NOT EXISTS (SELECT 1 FROM "DdtCancellation" x WHERE x."ddtId" = d.id)`, [sh2()])
     S.sh2Live = live!.id
   })

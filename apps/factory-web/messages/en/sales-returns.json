@@ -195,9 +195,7 @@
       "place": "Line {seq}: say in which place the goods go.",
       "noPlace": "Line {seq}: this site has no place for these goods yet. Make one in Warehouse › Locations, or decide another way.",
       "cause": "Line {seq}: a protective garment. Say first what was found: “Change the grade…”, then “No fault found”, “Normal wear” or another cause.",
-      "label": "Line {seq}: say which garment it is. Its number, item code or barcode stands on its label.",
-      "unknown": "Line {seq}: no garment of ours has this number or code. Look at its label once more.",
-      "noItem": "Line {seq}: this colour and size has no item code yet. Make the product’s sizes first."
+      "label": "Line {seq}: say which garment it is. Its number, item code or barcode stands on its label."
     },
     "repairNext": "After the decision, make the repair order from this line.",
     "why": "Why does it go back into stock all the same?",
@@ -219,7 +217,31 @@
     "label": "What stands on its label",
     "labelOf": "Line {seq}: the number, item code or barcode on the garment’s label",
     "labelIs": "{code} {name}, {colour}, size {size}",
-    "oursByHand": "Is this garment ours, and was never sold to them? The warehouse puts it into quarantine and corrects the count by hand. Then decide “Scrap” here: the customer reads “Not sent back”, and no money moves."
+    "ours": {
+      "UNKNOWN": "Line {seq}: no garment of ours has this number or code. Look at its label once more.",
+      "WHICH": "Line {seq}: say which garment it is. Its number, item code or barcode stands on its label.",
+      "SOLD_ROW": "Line {seq}: this was sold to them. Credit, repair, replace it or send it back.",
+      "SAMPLE": "Line {seq}: {garment} is a sample, and the stock does not count samples. Put it back with the samples and decide “Scrap” here: no money moves.",
+      "ONE_NUMBER": "Line {seq}: one number is one garment, and more came on this line. Type the item code instead.",
+      "SOLD_TO_THEM": "Line {seq}: {garment} was sold to them. Link this line to what was sold.",
+      "SOLD_TO_THEM_NAMED": "Line {seq}: {garment} was sold to them on order {named}. Link this line to that order.",
+      "SOLD_TO_OTHER": "Line {seq}: {garment} went to another customer. It is theirs, not ours: it goes to its owner by hand. Decide “Scrap” here: no money moves.",
+      "SOLD_TO_OTHER_NAMED": "Line {seq}: {garment} went to another customer on order {named}. It is theirs, not ours: it goes to them by hand. Decide “Scrap” here: no money moves.",
+      "PACKED": "Line {seq}: {garment} is packed for a customer. Take it out of that box first, or read its number once more.",
+      "PACKED_NAMED": "Line {seq}: {garment} is packed on shipment {named}. Take it out of that box first, or read its number once more.",
+      "TAKEN": "Line {seq}: {garment} was taken back already, and it waits for Quality.",
+      "TAKEN_NAMED": "Line {seq}: {garment} was taken back already on return {named}, and it waits for Quality.",
+      "NO_ITEM": "Line {seq}: this colour and size has no item code yet, so the stock cannot take it. Whoever looks after the products makes its sizes first.",
+      "COUNTED": "Line {seq}: say if the stock counts it already.",
+      "NOT_ON_SHELF": "Line {seq}: the shelves of the finished goods hold only {shelves} of it. The stock does not count them: say “No”.",
+      "OTHER_SITE": "Line {seq}: the stock counts {garment} at another site. The warehouse there sends it here in the books first, with a transfer."
+    },
+    "counted": {
+      "ask": "Does the stock count it already?",
+      "askOf": "Line {seq}: does the stock count it already?",
+      "yes": "Yes: the stock counts it",
+      "no": "No: the stock does not count it"
+    }
   },
   "disposition": {
     "CREDIT_ONLY": "Credit only",
@@ -288,7 +310,11 @@
       "SECOND_QUALITY": "goods to second quality at {place}"
     },
     "noCredit": "No credit",
-    "noWork": "no new work"
+    "noWork": "no new work",
+    "ours": {
+      "SHELF": "the stock counts it already: it moves from {from} to quarantine at {place}",
+      "NEW": "the stock does not count it yet: it comes into quarantine at {place}"
+    }
   },
   "fact": {
     "credit": "Credit decided",
