@@ -1,12 +1,12 @@
 /**
- * The low-bid watch (services/advertising/ads-low-bid-watch.service.ts), every 15 minutes: every campaign whose bids a stop
- * lowered is looked at — is every bid low, is its owner still there, did the bids come back — and what was left undone is
- * finished or given back.
+ * The low-bid watch (services/advertising/ads-low-bid-watch.service.ts), every 15 minutes. First every give-back somebody
+ * ordered and Amazon has not taken yet is asked again (always). Then every campaign whose bids a stop lowered is looked at —
+ * is every bid low, is its owner still there — and what is wrong is told, or put right when the watch may act.
  *
  * At :07, :22, :37 and :52, between the ticks the hourly plans, the rules and the syncs share, so the owner of a stop has
  * had its turn first. While a run of the hourly plans still holds its lock the watch stands down: the same campaigns are
  * being written. Cluster-safe through lib/cron/clustered.ts; with business profiles on it runs once per business.
- * NEXUS_ADS_LOW_BID_WATCH: act (default), tell, off. NEXUS_ADS_LOW_BID_WATCH_SCHEDULE moves it, as the other ads crons.
+ * NEXUS_ADS_LOW_BID_WATCH: tell (default), act, off. NEXUS_ADS_LOW_BID_WATCH_SCHEDULE moves it, as the other ads crons.
  */
 import cron from '../lib/cron/clustered.js'
 import { logger } from '../utils/logger.js'
@@ -18,12 +18,12 @@ export const LOW_BID_WATCH_SCHEDULE = '7,22,37,52 * * * *'
 /** One run in the business the caller is in, in one line. */
 export async function runLowBidWatchOnce(): Promise<string> {
   // Loaded at the tick, not when the scheduler boots (runtime/module-load-order.vitest.test.ts).
-  const { lowBidWatchLine, lowBidWatchMode, runLowBidWatch } = await import('../services/advertising/ads-low-bid-watch.service.js')
-  if (lowBidWatchMode() === 'off') return lowBidWatchLine({ mode: 'off', stops: 0, findings: [] })
+  const { finishGiveBacks, lowBidWatchLine, runLowBidWatch } = await import('../services/advertising/ads-low-bid-watch.service.js')
   const { currentWorkspaceId, engineLockHeld } = await import('../services/advertising/ads-engine-lock.js')
   const plans = await engineLockHeld(currentWorkspaceId(), 'rank-defend')
   if ('held' in plans && plans.held) return 'skipped: a run of the hourly bid plans is in progress'
-  return lowBidWatchLine(await runLowBidWatch())
+  const finished = await finishGiveBacks()
+  return lowBidWatchLine(await runLowBidWatch(), finished)
 }
 
 let task: ReturnType<typeof cron.schedule> | null = null
