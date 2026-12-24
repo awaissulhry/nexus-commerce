@@ -1342,12 +1342,12 @@ function OrderContainer({ id }: { id: string }) {
     return ask ? () => answers.open([ask]) : null
   }
   // A press before the list of what waits is there opens the same window a moment later, never the older one without a way back.
-  const readAsks = async () => {
+  const readYesAsks = async () => {
     const items = await work.waiting()
     return items && asksOf(items, locale).filter((ask) => ask.order?.id === id)
   }
   const readingAsks = useRef(false)
-  const door = { known: yesAsks, read: readAsks, mayRead: readsApprovals, reading: readingAsks, open: answers.open }
+  const door = { known: yesAsks, read: readYesAsks, mayRead: readsApprovals, reading: readingAsks, open: answers.open }
   const openDesign = yesDoor(door, record?.order.designApproval?.requestId, design.open, () => setNotice({ tone: 'danger', key: 'designWindow.failed' }))
   const openAccept = yesDoor(door, acceptId, () => void openReconfirm(), () => setNotice({ tone: 'danger', key: 'reconfirm.failed' }))
   // One yes for the looks (designs, samples, materials). A changed order, a price and a new date keep a row and a window of their own: what they

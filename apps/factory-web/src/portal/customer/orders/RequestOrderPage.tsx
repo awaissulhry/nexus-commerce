@@ -298,12 +298,12 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
     },
   })
   const yesAsks = useMemo(() => asksOf(work.approvals, locale), [work.approvals, locale])
-  const readAsks = async () => {
+  const readYesAsks = async () => {
     const items = await work.waiting()
     return items && asksOf(items, locale)
   }
   const readingAsks = useRef(false)
-  const door = { known: yesAsks, read: readAsks, mayRead: readsApprovals, reading: readingAsks, open: answers.open }
+  const door = { known: yesAsks, read: readYesAsks, mayRead: readsApprovals, reading: readingAsks, open: answers.open }
   const openDesign = yesDoor(door, designApproval?.requestId, design.open, () => setNotice({ tone: 'danger', text: words.t('designWindow.failed') }))
   const designFrame = { head: shown?.title ?? '', lines: orderLines }
   const designOpen = design.model({ ...designFrame, sheets: null }) !== null
