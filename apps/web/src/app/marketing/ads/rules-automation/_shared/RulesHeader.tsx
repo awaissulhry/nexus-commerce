@@ -3,8 +3,8 @@
 /**
  * Bid page programme, lane SHELL (2026-10-10) — the Rules & Automation header in the design system.
  *
- * One compact row: the page title on the left; Change log, the market and the page's own button on the right. No
- * eyebrow (the rail already says Ads) and no subtitle sentence. The section's layout puts this in place of
+ * One compact row in the platform's head band: the crumbs and the page title on the left; Change log, the market and the
+ * page's own button on the right. No subtitle sentence. The section's layout puts this in place of
  * `AdsPageHeader` (`AdsHeaderFrame`), so the eleven tab pages keep passing the props they pass today and every one
  * of them still works: the market a page writes, the Hourly Bids date range and its "Hourly Bid Plan" button, the
  * Automations "Rule" button.
@@ -15,7 +15,7 @@ import Link from '@/lib/workspaces/Link'
 import { usePathname, useRouter } from '@/lib/workspaces/navigation'
 import { Button, Spinner } from '@/design-system/primitives'
 import { Banner, Listbox, Menu, useNarrow } from '@/design-system/components'
-import { PageHeader } from '@/design-system/patterns'
+import { AdsPageHead } from '../../_frame/AdsBand'
 import { AdsHeaderFrame, type AdsHeaderProps } from '../../_shell/AdsPageHeader'
 import { DateRangePicker, lastCompleteDays } from '../../_shell/DateRangePicker'
 import { MarketSelect } from '../../_shell/MarketSelect'
@@ -66,7 +66,8 @@ export function RulesHeader({
 
   return (
     <>
-      <PageHeader
+      <AdsPageHead
+        today
         title={title}
         actions={(
           <>

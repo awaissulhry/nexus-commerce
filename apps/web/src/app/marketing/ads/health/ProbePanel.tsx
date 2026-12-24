@@ -20,6 +20,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { Stethoscope, Play, ChevronDown, ChevronRight, CheckCircle2, XCircle, Copy, Check, Loader2 } from 'lucide-react'
+import Link from '@/lib/workspaces/Link'
 import { getBackendUrl } from '@/lib/backend-url'
 import { Button, SegmentedControl } from '@/design-system/primitives'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
@@ -147,7 +148,7 @@ export function ProbePanel() {
           {profiles == null ? (
             <div className="hl-empty">Loading connections…</div>
           ) : profiles.length === 0 ? (
-            <div className="hl-empty">No Amazon Ads connection with credentials. Add one under <a href="/settings/advertising">Settings → Advertising</a> first.</div>
+            <div className="hl-empty">No Amazon Ads connection with credentials. Add one under <Link href="/settings/advertising">Settings → Advertising</Link> first.</div>
           ) : (
             <>
               <div className="hl-pb-ctl">

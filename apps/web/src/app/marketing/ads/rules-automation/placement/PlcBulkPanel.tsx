@@ -45,6 +45,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { DataGrid } from '@/design-system/grid/datagrid'
 import { createPortal } from 'react-dom'
 import { AlertTriangle, Loader2, ShieldAlert, X } from 'lucide-react'
+import Link from '@/lib/workspaces/Link'
 import { Button, Input, Select, ToolbarButton } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { money } from '../../campaigns/_grid/format'
@@ -321,7 +322,7 @@ export function PlcBulkPanel({ scope, lane, onClose, onDone }: {
                     The write will land, and <b>within about fifteen minutes</b>{' '}
                     the engine will snap the multiplier back to its target&rsquo;s own value. To change
                     those for good, change the target on{' '}
-                    <Button variant="link" inline className="h10-lnk" asChild><a href="/marketing/ads/rules-automation/dayparting">Rank &amp; Dayparting</a></Button>.
+                    <Button variant="link" inline className="h10-lnk" asChild><Link href="/marketing/ads/rules-automation/dayparting">Rank &amp; Dayparting</Link></Button>.
                   </span>
                 </p>
               )}

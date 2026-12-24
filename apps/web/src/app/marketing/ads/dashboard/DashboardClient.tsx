@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { ResponsiveContainer, ComposedChart, Line, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts'
 import { getBackendUrl } from '@/lib/backend-url'
+import Link from '@/lib/workspaces/Link'
 import { SegmentedControl } from '@/design-system/primitives'
 import { AdsPageHeader } from '../_shell/AdsPageHeader'
 import { orderMarketCodes } from '../_shell/adsMarkets'
@@ -220,13 +221,18 @@ export function DashboardClient() {
             <div className="dash-empty">{loading ? 'Loading…' : 'No alerts — all clear.'}</div>
           ) : (
             <div className="dash-alerts">
-              {topAlerts.map((a) => (
-                <a className="dash-alert" key={a.id} href={a.campaignId ? `/marketing/ads/campaigns/${a.campaignId}` : undefined}>
-                  <span className={`dash-sev dash-sev--${a.severity}`} />
-                  <span className={`dash-atype dash-atype--${a.type}`}>{ALERT_LABEL[a.type] ?? a.type}</span>
-                  <span className="dash-amsg" title={a.message}>{a.campaignName ? `${a.campaignName} — ` : ''}{a.message}</span>
-                </a>
-              ))}
+              {topAlerts.map((a) => {
+                const body = (
+                  <>
+                    <span className={`dash-sev dash-sev--${a.severity}`} />
+                    <span className={`dash-atype dash-atype--${a.type}`}>{ALERT_LABEL[a.type] ?? a.type}</span>
+                    <span className="dash-amsg" title={a.message}>{a.campaignName ? `${a.campaignName} — ` : ''}{a.message}</span>
+                  </>
+                )
+                return a.campaignId
+                  ? <Link className="dash-alert" key={a.id} href={`/marketing/ads/campaigns/${a.campaignId}`}>{body}</Link>
+                  : <div className="dash-alert" key={a.id}>{body}</div>
+              })}
             </div>
           )}
         </div>

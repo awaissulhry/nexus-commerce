@@ -12,11 +12,13 @@
  * same reason:
  *
  *   1. full chrome        — the app's own routes.
- *   2. NO_RAIL_PREFIXES   — the route brings its OWN shell and rail (the ads cockpit's
- *                           `AdsSidebar`, the `ProductsRail` of `/products`, `/products/next`,
- *                           `/listings` and its store pages). It never wanted the app rail; it does
- *                           want the top bar.
+ *   2. NO_RAIL_PREFIXES   — the route brings its OWN shell and rail (the `ProductsRail` of
+ *                           `/products`, `/products/next`, `/listings` and its store pages). It never
+ *                           wanted the app rail; it does want the top bar.
  *   3. NO_CHROME_PREFIXES — the route must show nothing about us AT ALL.
+ *
+ * And one platform beside this one (2026-12-24): Nexus Advertising (OWN_FRAME_PREFIXES) has a top bar, a main menu and
+ * a main region of its own (`marketing/ads/_frame/AdsFrame.tsx`). It gets the window and the overlays, nothing else.
  *
  * 🔴 Level 3 is a privacy boundary, not a styling choice. `/shared` renders a report for someone
  * with NO account (RPT.15: "no sidebar, no command palette, no banners: they see one table and
@@ -28,6 +30,8 @@
 import { usePathname } from '@/lib/workspaces/navigation'
 import { readinessLockFromPath } from '@/app/listings/_readiness/readinessScope'
 import { hrefMatchesPath } from '@/app/_shared/app-rail-active'
+import { useAuth } from '@/lib/auth/AuthProvider'
+import { navPagePermission } from '@/lib/auth/nav-permissions'
 import type { ReactNode } from 'react'
 // Rail styles (.h10-rail / .h10-item / .h10-sub* / chrome). These used to come from
 // ads.css, which meant every non-standalone route pulled in the whole ads cockpit —
@@ -47,7 +51,9 @@ import isrShell from './isr-area-shell.module.css'
  * That still governs their CONTENT. It no longer governs the chrome: since 2026-08-31 the bar
  * and rail are one dark surface on every route, so this list no longer needs to mark them.
  */
-const NO_RAIL_PREFIXES = ['/marketing/ads', '/products/next']
+const NO_RAIL_PREFIXES = ['/products/next']
+/** Nexus Advertising draws its whole frame itself, top bar included. */
+const OWN_FRAME_PREFIXES = ['/marketing/ads']
 /** ISR v2 areas that own their frame like Outbound (I NEED 373 (6)). */
 const ISR_AREAS = ['/fulfillment/inbound', '/fulfillment/stock', '/fulfillment/replenishment']
 
@@ -91,7 +97,12 @@ export default function AppShell({
   // The light pin and the theme-following sections, said on <body> for the token rules (shared-shell.css, tokens-global.css).
   useBodyHolds()
   const pathname = usePathname() || ''
+  const { status, has } = useAuth()
   const noChrome = NO_CHROME_PREFIXES.some((p) => pathname.startsWith(p))
+  // A person who may not open the page sees PageGuard's "Access denied" in place of the whole ads layout, so no frame
+  // would be left to leave it by: they keep this app's bar and rail.
+  const needs = navPagePermission(pathname)
+  const ownFrame = OWN_FRAME_PREFIXES.some((p) => hrefMatchesPath(p, pathname)) && !(status === 'authed' && needs !== null && !has(needs))
   // `/products` exactly, and the Listings page with its store pages (`/listings`, `/listings/amazon`, `/listings/amazon/it`,
   // … — `readinessLockFromPath`): the other Listings pages (`/listings/publish-status`, `/listings/ebay/gaps`, …) keep the app rail.
   const noRail =
@@ -116,6 +127,15 @@ export default function AppShell({
       <main id="main-content" tabIndex={-1} className="h-[100dvh] overflow-hidden">
         {children}
       </main>
+    )
+  }
+
+  if (ownFrame) {
+    return (
+      <>
+        <div className="nds-chrome-host">{children}</div>
+        <div data-print-hide>{overlays}</div>
+      </>
     )
   }
 

@@ -17,6 +17,18 @@ looks different; the same facts reach the rules as attributes.
 - **Guard**: `scripts/check-css-has-ratchet.mjs` — no new `:has()` on the page root, in the grid's stylesheets, or about any
   element at all (`*`, `:not()`).
 
+## ads-frame — the filter panel grows a little: option groups, a head control, a count in words — 2026-12-24
+
+For the advertising pages' "Where" bar (channels and markets): its lists grow with every market. Each part is opt-in; without
+it everything renders as before.
+- **OptionList / MultiSelect option `group`** (the grid's set filter takes it too): a heading per group, where the group first
+  appears, with how many options it holds and one tick for all of them (ticked, dash, empty). Options without a group stay plain
+  rows. A search shows one flat list. With `minSelected` the heading has no tick, as "Select all" is not offered there. The
+  heading's own words name the tick, so `labels` has no new word. Pure helpers: `nextGroupSelection`, `optionSections`.
+- **FilterPanel / FilterBar (`layout="panel"`) `headEnd`**: a control that stays in the head, open or closed, before Show / Hide.
+- **FilterBarOption `count`** may be words: an amount in its own currency ("€1,240").
+- Catalog: `#filter-groups-example` (apps/web design-system › FilterGroupsExample).
+
 ## vid PR-19 — a picture that fails to load is told: Thumbnail, MediaPreview and Lightbox `onError`; a `loading` stage — 2026-12-21
 
 The Factory draws stored files with signed addresses that live a minute; a picture that loaded after its address died (a lazy

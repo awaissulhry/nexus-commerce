@@ -6,7 +6,7 @@
  * with `answer` exactly as before (rank-schedule-group-route-parity.vitest.test.ts holds it byte for byte).
  *
  *   rename   trimmed; refused (409) when another plan in the same scope (portfolio, or none) already has the name — the
- *            duplicate DPS.1 removed would come back by hand otherwise (saveRankScheduleGroup adopts by name).
+ *            duplicate DPS.1 removed would come back by hand otherwise (saveRankScheduleGroup refuses a new plan the same way).
  *   switch   the members follow the group's `enabled`; switched off, the plan gives back what it floored on every member
  *            once they say paused (2a, rank-release.service.ts releaseGroupMembers).
  *   version  RD.P7 — a version row when something meaningful changed (the comparison saveRankScheduleGroup uses), so the
@@ -34,7 +34,7 @@ export async function patchRankScheduleGroup(id: string, b: Record<string, unkno
   for (const k of LIGHT_FIELDS) if (b[k] !== undefined) data[k] = b[k]
   if (!Object.keys(data).length) return refused(400, { error: 'nothing to update' })
   // RDX/B2 — a rename must not manufacture the duplicate DPS.1 spent a phase eliminating.
-  // saveRankScheduleGroup adopts an existing (name, portfolioId) group rather than minting a
+  // saveRankScheduleGroup refuses a new plan whose (name, portfolioId) is taken rather than minting a
   // rival, but this lightweight PATCH bypasses that path entirely — so without this guard,
   // renaming "IT AIRMESH 2" to "IT AIRMESH" would recreate the exact collision by hand.
   if (typeof data.name === 'string') {

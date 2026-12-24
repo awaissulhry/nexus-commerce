@@ -63,6 +63,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useRouter } from '@/lib/workspaces/navigation'
+import Link from '@/lib/workspaces/Link'
 import { AlertTriangle, Check, Info, Pencil, RefreshCw, Search, Sliders, X } from 'lucide-react'
 import { Button, Input, SegmentedControl, ToolbarButton } from '@/design-system/primitives'
 import { AdsPageHeader } from '../../_shell/AdsPageHeader'
@@ -688,13 +689,14 @@ export function PlacementClient() {
           )
         }
         return (
-          <a
+          <Link
             className={`h10-plc-own ${r.owner}`}
             href={`${RULES_BASE}/dayparting`}
+            prefetch={false}
             title={`Governed by ${r.owner === 'plan' ? 'a product rank plan' : 'an hourly bid schedule'}${r.ownerLabel ? ` — “${r.ownerLabel}”` : ''}. The plan behind the number lives on Rank & Dayparting.`}
           >
             {r.ownerLabel ?? (r.owner === 'plan' ? 'a rank plan' : 'an hourly bid schedule')}
-          </a>
+          </Link>
         )
       },
       sortValue: (r) => `${r.owner}:${r.ownerLabel ?? ''}`,
@@ -848,7 +850,7 @@ export function PlacementClient() {
               .map((l) => `${l.targetKey} (${l.heldPct}%)`).join(', ') || 'nothing else'} at other hours,
             {' '}<b>which is why the counts above are a reading of this hour and not a constant.</b>
           </span>
-          <Button variant="link" inline className="h10-lnk" asChild><a href={`${RULES_BASE}/dayparting`}>See the plan →</a></Button>
+          <Button variant="link" inline className="h10-lnk" asChild><Link href={`${RULES_BASE}/dayparting`}>See the plan →</Link></Button>
           {/* 🔴 It OFFERS. It never refetches under someone reading — the one screen used to decide
               whether a multiplier is wrong is not a screen that should reorder itself mid-sentence. */}
           {stale && (

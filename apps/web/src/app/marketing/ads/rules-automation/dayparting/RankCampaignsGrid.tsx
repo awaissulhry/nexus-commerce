@@ -15,6 +15,7 @@
 import { whenWords } from '../bid/_shared/format'
 import { useCallback, useMemo } from 'react'
 import { ExternalLink, History } from 'lucide-react'
+import Link from '@/lib/workspaces/Link'
 import { AdsDataGrid, type GridColumn, type FilterState } from '../../campaigns/_grid/AdsDataGrid'
 import { money } from '../../campaigns/_grid/format'
 import { NoDataIllus } from '../_shared/NoDataIllus'
@@ -197,9 +198,9 @@ export function RankCampaignsGrid({ palette }: { palette: { color: (k: string) =
         <span className="h10-nt-name rg-name rd-campname" title={r.campaignName}>{r.campaignName}</span>
         {/* Resolves to the PARENT schedule. No groupId → no link, rather than a link to nothing. */}
         {r.groupId && (
-          <a className="h10-nt-open" href={builderHref(r.groupId)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
+          <Link className="h10-nt-open" href={builderHref(r.groupId)} prefetch={false} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
             <ExternalLink size={11} /> Manage
-          </a>
+          </Link>
         )}
         {r.groupId && (
           <Button size="xs" className="h10-nt-open hist" onClick={(e) => { e.stopPropagation(); openRow(r, 'activity') }}>

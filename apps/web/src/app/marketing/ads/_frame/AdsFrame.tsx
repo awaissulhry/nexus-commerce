@@ -1,0 +1,59 @@
+'use client'
+
+/**
+ * The frame of Nexus Advertising: its own top bar, its own main menu (the design system's rail, as in Commerce), and the
+ * page. It stays while a person walks from page to page. `AppShell` gives every address under /marketing/ads only the
+ * window (`.nds-chrome-host`); everything in it is drawn here.
+ *
+ * The pages of today are drawn for a light ground (`.h10-shell`, shared-shell.css), so they stay light in dark mode, as
+ * before. A page built with `AdsPage` follows the theme, and the bar and the rail around it do too: that is why the rail
+ * stands beside the light shell and not in it.
+ */
+import { useMemo, type ReactNode } from 'react'
+import { AppRail, type RailLinkProps } from '@/design-system/patterns/shell'
+import { useAuth } from '@/lib/auth/AuthProvider'
+import { filterNavByPermission } from '@/lib/auth/nav-permissions'
+import { usePathname } from '@/lib/workspaces/navigation'
+import { useWorkspaceHref } from '@/lib/workspaces/useWorkspace'
+import { WhereProvider } from '../_where/WhereProvider'
+import { AdsLink } from './AdsLink'
+import { AdsTrail } from './AdsBand'
+import { AdsTopBar } from './AdsTopBar'
+import { FrameFactsProvider, useFrameFacts } from './FrameFacts'
+import { fromRailHref, isTrailOnly, railItems, railPath } from './menu'
+import styles from './frame.module.css'
+
+const RailLink = ({ href, ...rest }: RailLinkProps) => <AdsLink {...rest} href={fromRailHref(href)} />
+
+function MainMenu({ path }: { path: string }) {
+  const inBusiness = useWorkspaceHref()
+  const { counts } = useFrameFacts()
+  const { status, has } = useAuth()
+  const items = useMemo(() => {
+    const all = railItems(counts, inBusiness('/'))
+    // Rows a person may not open are not shown; without a session (local, no login) all of them are.
+    return status === 'anon' ? all : filterNavByPermission(all, has)
+  }, [counts, inBusiness, status, has])
+  return <AppRail navItems={items} pathname={railPath(path)} LinkComponent={RailLink} labels={RAIL_WORDS} />
+}
+const RAIL_WORDS = { navigation: 'Advertising' }
+
+export function AdsFrame({ children }: { children: ReactNode }) {
+  const path = usePathname() ?? ''
+  return (
+    <FrameFactsProvider>
+      <WhereProvider>
+        <AdsTopBar />
+        <div className={styles.host}>
+          <MainMenu path={path} />
+          <div className={`h10-shell ${styles.shell}`}>
+            <main id="main-content" className="h10-main" tabIndex={-1}>
+              {isTrailOnly(path) && <AdsTrail />}
+              {children}
+            </main>
+          </div>
+        </div>
+      </WhereProvider>
+    </FrameFactsProvider>
+  )
+}
