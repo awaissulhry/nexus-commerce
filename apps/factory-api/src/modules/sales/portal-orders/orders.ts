@@ -52,6 +52,7 @@ import { waitsForLabel } from './sheet-rows' // owr-s1-p3 (FINISH PORTAL H5): th
 import { claimsOf } from './shipments' // owr-s1-p3 (FINISH PORTAL H5): the Shipments read's claims (its own rights)
 import { orderIdsOfShipments } from '../../shipping/shipments/orders-of' // B-OP-044: the orders a shipment carries
 // owr-s2-1: P4 "Designer helps" (the ONE rule), the remake rule in ONE place, the lines' front + back pair (P11 c).
+import { withoutOurEmpty } from '../portal-ordering/empty-drafts'
 import { offersFor } from '../portal-ordering/offers'
 import { orderFirstPiece } from './first-piece'
 import { designApprovedOf, designerHelpsOf } from '../orders/designer-helps'
@@ -268,7 +269,7 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
     // owr-s2-23 (S4's ask): each order's subject, the order record's ONE rule (the partner scope: the party's own requests only).
     const subjects = await orderSubjects(client, ids)
     // owr-s2-fl3: the party's drafts (the partner read, the party named), only when asked by a draft keeper.
-    const drafts = withDrafts ? await draftRequests(client, { companyId, partyId: reader.session.partyId }) : []
+    const drafts = withDrafts ? await withoutOurEmpty({ inTenant: (work) => reader.inTenant(work), partyId: reader.session.partyId }, await draftRequests(client, { companyId, partyId: reader.session.partyId })) : []
     // N16 (D1): the steps set by hand the office showed this customer (the partner role reads only those).
     const standing = await standingStepsOf(client, ids, { customer: true })
     return { orders, lines, shipments: shown, shipped, tracking, requests, subjects, drafts, standing }
