@@ -3,6 +3,7 @@
 import { useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { Ambulance, BellRing, CircleAlert, Footprints, HeartPulse, PhoneCall, Trash2, UserRound, UserRoundPlus, UsersRound } from 'lucide-react'
 import type { CallCloser } from '@nexus/factory-domain/production/calls/closed'
+import { nobodyComes } from '@nexus/factory-domain/production/calls/rules'
 import { emergencyLink } from '@nexus/factory-domain/safety/incidents/emergency'
 import { FloorButton } from '@nexus/ui/floor'
 import { ReasonGrid, type ReasonTile } from '@nexus/ui/floor/ReasonGrid/index'
@@ -205,7 +206,8 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
           {/* An open call of before: first a window over everything, "is it the same person?", or the helpers run past whoever is hurt here. */}
           {model.same ? <SamePerson model={model.same} online={model.online ?? true} number={model.number} /> : null}
           <ComingLines comers={help.comers ?? []} />
-          {help.status === 'SENT' ? <HeardLine call={{ status: help.status, heard: help.heard }} hurtSince={help.sentAt ?? null} emergency={model.number} /> : null}
+          {/* Until somebody says that they come: who only marked it seen in the office helps nobody. The first line above says that it was seen. */}
+          {nobodyComes(help) ? <HeardLine call={{ status: help.status, heard: help.heard }} hurtSince={help.sentAt ?? null} emergency={model.number} seenSaid /> : null}
           <FloorButton size="lg" variant="danger" icon={<BellRing />} onClick={() => onAction({ type: 'callHelp' })}>
             {tc('callAgain')}
           </FloorButton>

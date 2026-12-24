@@ -14,7 +14,7 @@ import { useUnanswered } from '../use-unanswered'
  * is hurt and nobody answered for half a minute: what to do now stands first. Once somebody comes, that and nothing else. Never a comfort that
  * is not true.
  */
-export function HeardLine({ call, hurtSince = null, emergency = COMMON_EMERGENCY_NUMBER, comes }: { readonly call: HeardCallLine; /** A person is hurt: when they called. */ readonly hurtSince?: string | null; readonly emergency?: string | null; /** Who said that they come, once somebody does (null: no name may be said). Left out: the card says it itself. */ readonly comes?: string | null }) {
+export function HeardLine({ call, hurtSince = null, emergency = COMMON_EMERGENCY_NUMBER, comes, seenSaid = false }: { readonly call: HeardCallLine; /** A person is hurt: when they called. */ readonly hurtSince?: string | null; readonly emergency?: string | null; /** Who said that they come, once somebody does (null: no name may be said). Left out: the card says it itself. */ readonly comes?: string | null; /** The page above says already that somebody has seen it. */ readonly seenSaid?: boolean }) {
   const t = useT('floor-calls')
   const fw = useFloorWords('floor-calls')
   const unanswered = useUnanswered(hurtSince, call.status)
@@ -22,7 +22,7 @@ export function HeardLine({ call, hurtSince = null, emergency = COMMON_EMERGENCY
   const said = heardLineOf(call)
   // One line, not two: what the phones did says more than "not seen yet". No phone reached: both, for the call is on their screens still.
   const joined = phones !== null && phones.count > 0 && saysSentOnly(said)
-  const line = joined ? null : said
+  const line = joined || (seenSaid && call.status === 'SEEN') ? null : said
   const to = joined ? sentToOf(call) : null
   // Nobody at work has it, and only phones of people whose shift is over rang: that and what to do are one red line, and it stands first.
   const onlyHome = line?.key === 'heard.nobody' && phones !== null && phones.home > 0

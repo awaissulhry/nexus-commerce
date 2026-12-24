@@ -129,6 +129,41 @@ describe('the red button and the place, pressed on the page', () => {
     expect(draw()).not.toContain('Call out loud.')
   })
 
+  it('"shout for help now" stands until somebody says that they come or the call is over, on this page as on the help page: "seen" in the office takes nothing away', async () => {
+    const SHOUT = 'Nobody has answered yet. Shout for help now, and call 112.'
+    const long = new Date(Date.now() - 40_000).toISOString()
+    const comer = (here: string | null) => ({ by: { kind: 'USER', name: 'Seed Office' }, at: new Date().toISOString(), here })
+    const phones = { sent: 2, shown: 2, office: 0, nobody: false }
+    const its = (over: object) => stationWith({ ...outCall('Stitching'), sentAt: long, comers: [], heard: { at: 'FLOOR', now: true, names: [], phones }, ...over } as never)
+    const { signedInFrame } = await import('../../frame/fixtures')
+    const pages = (over: object): string[] => {
+      const station = its(over)
+      world.station = station
+      const model = { frame: signedInFrame('tile.help'), online: true, number: '112', step: { kind: 'call' as const, callId: 'call-1' }, station, asOf: null, queued: [] }
+      return [draw(), draw(() => createElement(HelpView, { model }))]
+    }
+    const shouts = (over: object) => pages(over).map((html) => html.includes(SHOUT))
+    expect(shouts({ status: 'SENT' }), 'sent').toEqual([true, true])
+    expect(shouts({ status: 'SEEN' }), 'seen, and nobody comes').toEqual([true, true])
+    expect(shouts({ status: 'ON_THE_WAY', comers: [comer(null)] }), 'somebody comes').toEqual([false, false])
+    expect(shouts({ status: 'ON_THE_WAY', comers: [comer(new Date().toISOString())] }), 'somebody is there').toEqual([false, false])
+    // The only one who came took it back: it is seen, and nobody comes (factory-domain calls/ring hurtStatus).
+    expect(shouts({ status: 'SEEN', comers: [] }), 'taken back').toEqual([true, true])
+    expect(shouts({ status: 'SOLVED', open: false }), 'over').toEqual([false, false])
+    // And one press rings the number, before and after the half minute.
+    for (const sentAt of [long, new Date().toISOString()]) for (const html of pages({ status: 'SEEN', sentAt })) expect(html).toContain('href="tel:112"')
+    // In its first half minute it is not said yet, seen or not.
+    for (const status of ['SENT', 'SEEN']) expect(shouts({ status, sentAt: new Date().toISOString() }), status).toEqual([false, false])
+  })
+
+  it('seen, and nobody comes: it is said once that it was seen, and what the phones did stays', () => {
+    world.station = stationWith({ ...outCall('Stitching'), status: 'SEEN', comers: [], heard: { at: 'FLOOR', now: true, names: [], phones: { sent: 2, shown: 2, office: 0, nobody: false } } } as never)
+    const html = draw()
+    expect(html).toContain('Help is called: Safety. Someone has seen it.')
+    expect(html).not.toContain('Somebody has seen it.')
+    expect(html).toContain('Nobody has said yet that they come.')
+  })
+
   it('before the press the red button stands above the names of the first aiders', () => {
     const html = draw()
     expect(html.indexOf('Call for help: Safety')).toBeGreaterThan(-1)

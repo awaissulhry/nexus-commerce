@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { nobodyComes } from '@nexus/factory-domain/production/calls/rules'
 
 /** Who has a call now, as the office says it to its caller (apps/factory-api calls/heard.ts). Null: not known. */
 export const heardSchema = z.object({ at: z.enum(['FLOOR', 'DESIGN_DESK', 'OFFICE']), now: z.boolean(), names: z.array(z.string()), more: z.number().optional(), phones: z.object({ sent: z.number(), shown: z.number(), office: z.number().optional(), nobody: z.boolean(), /** Phones of people whose shift is over: they may be at home. */ home: z.number().optional() }).optional() })
@@ -64,7 +65,7 @@ export interface PhonesSentence {
  */
 export function phonesLineOf(call: HeardCallLine): PhonesSentence | null {
   const phones = call.heard?.phones
-  if (!phones || (call.status !== 'SENT' && call.status !== 'SEEN')) return null
+  if (!phones || !nobodyComes(call)) return null
   const office = phones.office ?? 0
   const home = phones.sent === 0 ? (phones.home ?? 0) : 0
   if (phones.nobody && home === 0) return { key: 'heard.noPhone', count: 0, office: 0, home, tone: 'danger' }

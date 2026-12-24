@@ -42,7 +42,6 @@ import { ClosedHurt } from '../../../calls/view/ClosedHurt'
 import { HeardLine } from '../../../calls/view/HeardLine'
 import { NotSentYet } from '../../../calls/view/NotSentYet'
 import { NumberLine } from '../../../calls/view/NumberLine'
-import { useUnanswered } from '../../../calls/use-unanswered'
 import { WhereAreYou } from '../../../calls/view/WhereAreYou'
 import '../help.css'
 import { useDataLanguage } from '../../../../lib/floor-words/data-words'
@@ -539,14 +538,13 @@ function CallCard({ call, step, asOf, online, number, stoodAt, departments, same
   const name = coming ? whoWords(coming.who, t) : null
   const follow = followUpOf(call.type)
   const asked = callAskWords(call, locale, lang)
-  const unanswered = useUnanswered(isPerPersonCode(call.type.code) ? call.sentAt : null, call.status)
   return (
     <div className="fw-floor-stack">
       {/* What a waiting person looks for stands over the card: who has it (or that nobody has), then the one question. */}
       <ComingLines comers={call.comers ?? []} />
       <HeardLine call={{ status: call.status, heard: call.heard, seenBy: call.coming?.step === 'SEEN' ? (call.coming.by?.name ?? null) : null }} hurtSince={isPerPersonCode(call.type.code) ? call.sentAt : null} emergency={number} {...(isPerPersonCode(call.type.code) ? {} : { comes: coming?.step === 'ON_THE_WAY' ? name : null })} />
-      {/* The line above says the number itself while nobody has answered. */}
-      {call.type.code === HURT_TILE.type.code && !unanswered ? <NumberLine number={number} /> : null}
+      {/* Always: the red line above says the number, this one rings it with one press. */}
+      {call.type.code === HURT_TILE.type.code ? <NumberLine number={number} /> : null}
       {step.done ? <TaskLine tone="success" icon={<Check />}>{t(step.done === 'ask' ? 'ask.done' : step.done === 'place' ? 'place.done' : step.done === 'media' ? 'media.done' : 'details.done')}</TaskLine> : null}
       {asksPlace(call) ? <WhereAreYou hurt={isPerPersonCode(call.type.code)} departments={departments} last={stoodAt} placing={step.placing ?? null} online={online} send={send} t={t} /> : null}
       {same ? <SamePerson model={same} online={online} number={number} /> : null}
