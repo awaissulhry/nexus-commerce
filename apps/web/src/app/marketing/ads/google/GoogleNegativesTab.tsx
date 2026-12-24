@@ -12,7 +12,8 @@
 import { useEffect, useMemo } from 'react'
 import { SummaryTable } from '@/design-system/components'
 import { fetchAllGooglePages, fetchGoogleNegatives, GOOGLE_PAGE_LIMIT, type GoogleNegative, type GoogleNegativesPage } from '@/lib/google-ads/contract'
-import { AdsDataGrid, type GridColumn, type GridFilter } from '../campaigns/_grid/AdsDataGrid'
+import type { GridColumn, GridFilter } from '../campaigns/_grid/AdsDataGrid'
+import { LookGrid } from '../campaigns/_manager/look/LookGrid'
 import { GoogleGrainState } from './GoogleGrainState'
 import {
   accountListNote, activeNegatives, listScopes, MATCH_TYPE_OPTIONS, NEGATIVE_LEVEL_OPTIONS, NEGATIVE_LIST_COLUMNS, negativeLevelText,
@@ -79,7 +80,7 @@ export function GoogleNegativesTab({ campaignId, account, nextReadAt, onCount }:
       )}
     >
       {rows.length === 0 ? <p className="gads-meta">The lists above hold no negative keywords that Nexus has read.</p> : (
-      <AdsDataGrid<GoogleNegative>
+      <LookGrid<GoogleNegative>
         rows={rows}
         loading={read.loading}
         rowId={rowId}
@@ -89,13 +90,9 @@ export function GoogleNegativesTab({ campaignId, account, nextReadAt, onCount }:
         firstSortValue={firstSort}
         columns={columns}
         filters={FILTERS}
-        filtersDefaultOpen={false}
-        searchable
         searchPlaceholder="Search negative keywords…"
         searchValue={searchValue}
         storageKey="h10-google-negatives-cols"
-        // No row checkboxes and no totals: nothing here acts on a selection, and a negative keyword has no numbers.
-        selectable={false}
         emptyLabel="No negative keywords match these filters."
       />
       )}

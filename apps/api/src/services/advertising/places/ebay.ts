@@ -10,7 +10,7 @@
  */
 import prisma from '../../../db.js'
 import { channelLabel } from '@nexus/shared/channel-label'
-import { adsPlaceId, isAdsMarketCode, type AdsChannelCard } from '@nexus/shared/ads-places'
+import { adsPlaceId, adsSwitchedOff, isAdsMarketCode, type AdsChannelCard } from '@nexus/shared/ads-places'
 import { EBAY_MARKETPLACE_SHORT } from '../../ads-core/ebay-marketplace.js'
 import { listActiveConnections } from '../../connection-resolver.service.js'
 import { checkMarketingWriteGate } from '../../marketing/marketing-write-gate.js'
@@ -59,7 +59,7 @@ async function access(places: PlaceRow[]): Promise<Map<string, PlaceAccess>> {
   return new Map(places.map((p) => {
     // The same gate every eBay ads change goes through, asked with a change that costs nothing.
     const live = checkMarketingWriteGate({ channel: CHANNEL, marketplace: p.market, payloadValueCents: 0 }).mode === 'live'
-    const why = !accounts.length ? 'No eBay account is connected, so Nexus changes nothing there.' : live ? null : 'Changes to eBay ads are switched off: they are saved in Nexus and not sent to eBay.'
+    const why = !accounts.length ? 'No eBay account is connected, so Nexus changes nothing there.' : live ? null : adsSwitchedOff('eBay')
     return [p.id, { access: why ? 'read' as const : 'write' as const, whyReadOnly: why }]
   }))
 }

@@ -349,17 +349,17 @@ describe('read only, plain words, the DS grid', () => {
     expect(s).not.toMatch(/method:\s*'(POST|PUT|PATCH|DELETE)'|\/mutate|\/budget|Pause|Resume|Enable campaign|requestGoogleRead/)
   })
 
-  it.each(FILES)('%s: no emoji, no help cursor, no Amazon words', (file) => {
+  it.each(FILES)('%s: no emoji, no help cursor, and sales are always the ones Google counts', (file) => {
     const s = src(file)
     expect(s).not.toMatch(/\p{Extended_Pictographic}/u)
     expect(s).not.toMatch(/cursor:\s*help/)
-    expect(s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')).not.toMatch(/\b(ACoS|ACOS|Sales|Orders|Live)\b/)
+    expect(s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1').replace(/\b(Sales|Orders) it counts\b/g, '')).not.toMatch(/\b(ACoS|ACOS|Sales|Orders|Live)\b/)
   })
 
   it('every grid: no row checkboxes, its own column key, no sticky header', () => {
     for (const file of FILES.filter((f) => /Tab\.tsx$|Grid\.tsx$/.test(f) && f !== './GoogleCampaignActsTab.tsx')) {
       const s = src(file)
-      expect(s).toMatch(/selectable=\{false\}/)
+      expect(s).toMatch(/<LookGrid</)
       expect(s).toMatch(/h10-google-[a-z-]+-cols/)
       expect(s).not.toMatch(/selectionActions|sticky/)
     }

@@ -1,14 +1,14 @@
 'use client'
 
 /**
- * Google Ads — /marketing/ads/google, the third value of the Ads console's channel switch (step 1a PLAN.md L8; step 1b
- * PLAN-1B.md M3).
+ * Google Ads in the Ad Manager: what the page shows when only Google is chosen (`campaigns?chs=google`, step 1a PLAN.md L8;
+ * step 1b PLAN-1B.md M3). The head, the days and the choice of channels are the page's (`_manager/AdManager.tsx`).
  *
  * READ ONLY: Google's campaigns and numbers as Google reports them, in the account's own currency and time zone.
  * Nexus changes nothing in Google Ads here — there is no write control on this page, and "Read now" only asks Nexus
  * to read Google again (S, at most once an hour).
  *
- *   header      date range · Read now
+ *   line        the account · how old the numbers are · Read now
  *   cards       "Needs a look" (R14 alerts) · "Google acts on its own" (R12 summary)
  *   numbers     the step-1a tiles and the daily chart, unchanged
  *   tabs        Campaigns | Search terms | Products | Disapprovals | Google acts on its own | Google's recommendations
@@ -21,7 +21,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import Link from '@/lib/workspaces/Link'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
-import { AsOf, Banner, Card, EmptyState, Listbox, MetricStrip, PerformanceGraph, Tabs, tabPanelProps, type Metric } from '@/design-system/components'
+import { AsOf, Banner, Card, EmptyState, Listbox, MetricStrip, PerformanceGraph, tabPanelProps, type Metric } from '@/design-system/components'
 import { Button, Pill, Skeleton } from '@/design-system/primitives'
 import { chart } from '@/design-system/tokens'
 import {
@@ -31,9 +31,10 @@ import {
   type GoogleCampaign,
   type GoogleOverview,
 } from '@/lib/google-ads/contract'
-import { AdsPageHeader } from '../_shell/AdsPageHeader'
-import { lastCompleteDays } from '../_shell/DateRangePicker'
-import { AdsDataGrid, type GridColumn, type GridFilter } from '../campaigns/_grid/AdsDataGrid'
+import { currencySymbol } from '../_shell/adsMarkets'
+import { LookLevels, LookLine } from '../campaigns/_manager/look/LookLine'
+import type { GridColumn, GridFilter } from '../campaigns/_grid/AdsDataGrid'
+import { LookGrid } from '../campaigns/_manager/look/LookGrid'
 import { GoogleActsCard, GoogleActsPanel } from './GoogleActsPanel'
 import { GoogleAlertsCard } from './GoogleAlertsCard'
 import { GoogleCampaignModal, useGoogleCampaignParam } from './GoogleCampaignModal'
@@ -75,13 +76,15 @@ import './google.css'
 
 /** The id the tab bar and its panel share (`aria-controls` and `aria-labelledby`). */
 const VIEW_TABS_ID = 'gads-view'
+/** The Ad Manager's words for Google's tabs and tiles. */
+const LEVEL_WORDS: Record<GoogleView, string> = { campaigns: 'Campaigns', 'search-terms': 'Searches', products: 'Products', disapprovals: 'Refused', 'on-its-own': 'Google by itself', recommendations: 'Google’s tips' }
+const TILE_WORDS: Record<string, { label: string; hint?: string }> = { cost: { label: 'Spend' }, value: { label: 'Sales it counts', hint: 'By the rules of the Google account' }, roas: { label: 'Back for 1 spent', hint: 'Sales out of what was spent' }, conversions: { label: 'Orders it counts', hint: 'Google shares one order out over several clicks' }, clicks: { label: 'Clicks' }, impressions: { label: 'Views' } }
 
-export function GoogleAdsClient() {
+export function GoogleAdsClient({ days: range }: { days: { start: Date; end: Date } }) {
   const router = useRouter()
   const params = useSearchParams()
   const view = viewOf(params.get('view'))
   const detail = useGoogleCampaignParam()
-  const [range, setRange] = useState(() => lastCompleteDays(30))
   const [account, setAccount] = useState<string | null>(null)
   const from = ymd(range.start)
   const to = ymd(range.end)
@@ -104,7 +107,7 @@ export function GoogleAdsClient() {
   )
 
   // ── Read now (S) ──────────────────────────────────────────────────────
-  const [reading, setReading] = useState(false)
+  const [reading, setReading] = useState(false), [graph, setGraph] = useState(false)
   const [readNote, setReadNote] = useState<ReturnType<typeof readNowNote> | null>(null)
   const readNow = useCallback(async () => {
     if (reading) return
@@ -157,33 +160,8 @@ export function GoogleAdsClient() {
 
   return (
     <div className="h10-am gads-root">
-      <AdsPageHeader
-        channel="google"
-        title="Google Ads"
-        subtitle="Campaigns and daily numbers as Google reports them. Nexus reads them and changes nothing in Google Ads."
-        markets={[]}
-        market="all"
-        onMarketChange={() => {}}
-        showMarket={false}
-        dateRange={range}
-        onDateRange={(start, end) => setRange({ start, end })}
-        showDataSync={page.canReadNow}
-        onDataSync={() => { void readNow() }}
-        syncing={reading}
-        dataSyncLabel={reading ? 'Asking Google…' : 'Read now'}
-        dataSyncTip="Ask Nexus to read this Google Ads account again now (at most once an hour). It changes nothing in Google Ads."
-      />
-
+      {page.showData && <LookLevels channel="google" at={tabsRef} idBase={VIEW_TABS_ID} tabs={tabs.map((t) => ({ ...t, label: LEVEL_WORDS[t.id as GoogleView] ?? t.label }))} active={view} onChange={(id) => setView(viewOf(id))} />}
       {readNote && <Banner tone={readNote.tone} onDismiss={() => setReadNote(null)}>{readNote.text}</Banner>}
-
-      {accountOptions.length > 1 && (
-        <div className="gads-toolbar">
-          <span className="gads-meta">Google Ads account</span>
-          <Listbox ariaLabel="Google Ads account" options={accountOptions} width={280}
-            value={account ?? page.account?.connectionId ?? accountOptions[0]!.value}
-            onChange={(value) => { setAccount(value); detail.close() }} />
-        </div>
-      )}
 
       {page.kind === 'loading' && (
         <div className="gads-root" aria-busy="true" aria-label="Loading Google Ads">
@@ -211,49 +189,45 @@ export function GoogleAdsClient() {
       {page.showData && shown && (
         <>
           {page.banner && <Banner tone={page.banner.tone} title={page.banner.title}>{page.banner.text}</Banner>}
-          <p className="gads-meta">
-            <span>Read from Google <AsOf at={shown.dataAsOf ?? page.account?.read.lastReadAt ?? null} kind="event" /></span>
-            {dataLine(shown, page.account).map((part) => <span key={part}>· {part}</span>)}
-          </p>
-
-          <div className="gads-cards">
-            <GoogleAlertsCard account={account} currency={currency} onOpen={openTarget} />
-            <GoogleActsCard account={account} onSeeAll={() => setView('on-its-own', true)} />
-          </div>
+          <LookLine channel="google" reading={reading} canRead={page.canReadNow} onRead={() => { void readNow() }}
+            picker={accountOptions.length > 1 ? <Listbox size="sm" ariaLabel="Google Ads account" options={accountOptions} width={230} value={account ?? page.account?.connectionId ?? accountOptions[0]!.value} onChange={(value) => { setAccount(value); detail.close() }} /> : undefined}>
+            Read <AsOf at={shown.dataAsOf ?? page.account?.read.lastReadAt ?? null} kind="event" />{dataLine(shown, page.account).filter((part) => !(part.startsWith('showing ') && shown.window.from === from && shown.window.to === to)).map((part) => `, ${part}`)}.
+          </LookLine>
 
           {coverageNote(shown) && <Banner tone="warning">{coverageNote(shown)}</Banner>}
 
           <MetricStrip metrics={metricTiles(shown).map((t): Metric => ({
-            label: t.label,
-            value: t.value,
-            hint: t.hint,
+            label: t.key === 'roas' && currency ? `Back for ${currencySymbol(currency)}1` : TILE_WORDS[t.key]?.label ?? t.label,
+            value: t.key === 'roas' && currency && /^\d/.test(t.value) ? `${currencySymbol(currency)}${t.value}` : t.value,
+            title: 'Press to see the days', active: graph, onClick: () => setGraph((g) => !g),
+            hint: t.hint === 'Hidden for your role' ? t.hint : TILE_WORDS[t.key]?.hint ?? t.hint,
             delta: t.delta ? { value: t.delta.text, positive: t.delta.good } : undefined,
           }))} />
-          {compared && (
-            <p className="gads-meta">Changes compare with {formatWindow(compared.from, compared.to)}, which Nexus read in full.</p>
+          {graph && (
+            <Card header="Spend and sales, day by day" description={`A day Nexus has not read is a gap in the lines, not a zero.${compared ? ` The changes above compare with ${formatWindow(compared.from, compared.to)}, which Nexus read in full.` : ''}`}>
+              {chartHasMoney(shown.days) && currency ? (
+                <PerformanceGraph
+                  data={chartPoints(shown.days, currency)}
+                  xKey="day"
+                  left={{ key: 'cost', label: 'Spend', axisLabel: `Spend (${currency})`, color: chart.cap, axis: 'left', format: (v) => formatMoney(toMinor(v, currency), currency) }}
+                  right={{ key: 'value', label: 'Sales it counts', axisLabel: `Sales it counts (${currency})`, color: chart.actual, axis: 'right', format: (v) => formatMoney(toMinor(v, currency), currency) }}
+                  height={240}
+                />
+              ) : (
+                <p className="gads-meta">No cost or conversion value to draw for these days.</p>
+              )}
+              {provisionalNote(provisionalDays(shown.days, shown.window.provisionalFrom)) && (
+                <p className="gads-note">{provisionalNote(provisionalDays(shown.days, shown.window.provisionalFrom))}</p>
+              )}
+            </Card>
           )}
 
-          <Card header="Cost and conversion value per day" description="A day Nexus has not read is a gap in the lines, not a zero.">
-            {chartHasMoney(shown.days) && currency ? (
-              <PerformanceGraph
-                data={chartPoints(shown.days, currency)}
-                xKey="day"
-                left={{ key: 'cost', label: 'Cost', axisLabel: `Cost (${currency})`, color: chart.cap, axis: 'left', format: (v) => formatMoney(toMinor(v, currency), currency) }}
-                right={{ key: 'value', label: 'Conversion value', axisLabel: `Conversion value (${currency})`, color: chart.actual, axis: 'right', format: (v) => formatMoney(toMinor(v, currency), currency) }}
-                height={240}
-              />
-            ) : (
-              <p className="gads-meta">No cost or conversion value to draw for these days.</p>
-            )}
-            {provisionalNote(provisionalDays(shown.days, shown.window.provisionalFrom)) && (
-              <p className="gads-note">{provisionalNote(provisionalDays(shown.days, shown.window.provisionalFrom))}</p>
-            )}
-          </Card>
-
-          <div className="gads-tabs" ref={tabsRef}>
-            <Tabs size="lg" dense overflow="scroll" ariaLabel="Google Ads views" idBase={VIEW_TABS_ID}
-              tabs={tabs} active={view} onChange={(id) => setView(viewOf(id))} />
-          </div>
+          {view === 'campaigns' && (
+            <div className="gads-cards">
+              <GoogleAlertsCard account={account} currency={currency} onOpen={openTarget} />
+              <GoogleActsCard account={account} onSeeAll={() => setView('on-its-own', true)} />
+            </div>
+          )}
 
           <div className="gads-view" {...tabPanelProps(VIEW_TABS_ID, view)}>
             {view === 'campaigns' && (
@@ -267,18 +241,17 @@ export function GoogleAdsClient() {
                   <Banner tone="warning">This account has more campaigns than this page loads at once; the list and its totals show the first ones only.</Banner>
                 )}
                 {/* After a failed load the banner is all: an empty grid would say Google reported no campaigns. */}
-                {!campaigns.error && <AdsDataGrid<GoogleCampaign>
+                {!campaigns.error && <LookGrid<GoogleCampaign>
                   rows={campaignRows ?? []}
                   loading={campaigns.loading}
                   rowId={(r) => r.campaignId}
                   noun="Campaign"
+                  sub={(r) => campaignTypeLabel(r.type)}
                   firstColLabel="Campaign"
                   renderFirst={(r) => <span className="gads-camp" title={r.name}>{r.name}</span>}
                   firstSortValue={(r) => r.name.toLowerCase()}
                   columns={columns}
                   filters={filters}
-                  filtersDefaultOpen={false}
-                  searchable
                   searchPlaceholder="Search campaigns…"
                   searchValue={(r) => r.name}
                   showTotal
@@ -287,9 +260,6 @@ export function GoogleAdsClient() {
                   enabledFirst={(r) => r.status}
                   storageKey="h10-google-campaigns-cols"
                   onRowClick={(r) => openCampaign(r.campaignId)}
-                  // No row checkboxes: this page changes nothing in Google Ads, so there is no action for a selection.
-                  selectable={false}
-                  keyboardNav
                   emptyLabel="Google reported no campaigns for this account."
                 />}
               </>

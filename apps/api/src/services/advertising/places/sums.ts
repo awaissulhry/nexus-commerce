@@ -7,7 +7,7 @@
 import {
   ADS_PROFIT_MIN_KNOWN_PCT, adsMarketName,
   type AdsChange, type AdsChannelCard, type AdsChannelPart, type AdsCompare, type AdsCost, type AdsNumbers, type AdsPart, type AdsPlaceSplit,
-  type AdsPlacesDay, type AdsPlacesShop, type AdsPlacesSummary, type AdsRead, type AdsShopGap,
+  type AdsPlace, type AdsPlacesDay, type AdsPlacesShop, type AdsPlacesSummary, type AdsRead, type AdsShopGap,
 } from '@nexus/shared/ads-places'
 import { currencyExponent, microsToMinor } from '../../marketing/meta-ads/money.js'
 
@@ -423,7 +423,12 @@ export function summarize(input: SummaryInput): AdsPlacesSummary {
 }
 
 /** One place's own numbers, for the list of places. */
-export function placeNumbers(place: PlaceRow, facts: PlaceFacts, days: readonly string[]): { numbers: AdsNumbers; read: AdsRead } {
+export function placeNumbers(place: PlaceRow, facts: PlaceFacts, days: readonly string[]): { numbers: AdsNumbers; read: AdsRead; sales: AdsPlace['sales'] } {
   const sum = sumOver([place], days, new Facts(facts))
-  return { numbers: sum.numbers(), read: { days: sum.read, of: days.length } }
+  const numbers = sum.numbers()
+  const spent = new Map(numbers.cost.map((c) => [c.currency, c.spendCents]))
+  return {
+    numbers, read: { days: sum.read, of: days.length },
+    sales: sum.read ? [...sum.sales].map(([currency, salesCents]) => ({ currency, salesCents, acos: share(spent.get(currency) ?? 0, salesCents) })) : [],
+  }
 }
