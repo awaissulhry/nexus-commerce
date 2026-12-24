@@ -1,6 +1,6 @@
 import { OVERRIDE_REASON, tickPasses } from '@nexus/factory-domain/core/overrides'
 import type { MaterialsRead, PrintPreview, PrintProblem, StartBody } from './api'
-import { problemGroupsOf, startStateOf, type Said } from './model'
+import { problemGroupsOf, startStateOf, type Said, sameThingOnce } from './model'
 
 /**
  * What "Print and start the work" asks before the press, pure. Everything open stands in the window at once, each thing once:
@@ -65,7 +65,7 @@ export function startHeldOf(input: { readonly may: boolean; readonly preview: Pr
   const state = startStateOf(preview)
   if (state === 'printed') return { key: 'held.printed' }
   if (state === 'notConfirmed') return { key: 'held.notConfirmed' }
-  if (state === 'refused') return { key: 'held.refused', params: { count: problemGroupsOf(preview.problems).mustFix.length } }
+  if (state === 'refused') return { key: 'held.refused', params: { count: sameThingOnce(problemGroupsOf(preview.problems).mustFix).length } }
   const open = startAsksOf(preview).filter((ask) => !askAnswered(ask, input.answers))
   if (open.some((ask) => !asksWords(ask.key))) return { key: 'held.tick', params: { count: open.length } }
   if (open.length > 0) return { key: 'held.reason', params: { min: OVERRIDE_REASON.min } }

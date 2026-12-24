@@ -155,7 +155,9 @@
   },
   "bulk": {
     "solve_one": "Mark {count} solved",
-    "solve_other": "Mark {count} solved"
+    "solve_other": "Mark {count} solved",
+    "hurtAlone_one": "{count} call for a person hurt is closed alone, on its own page.",
+    "hurtAlone_other": "{count} calls for a person hurt are closed one by one, each on its own page."
   },
   "keys": {
     "title": "Keys",
@@ -256,7 +258,9 @@
     "ADJUSTED": "Adjusted",
     "EXPLAINED": "Explained on the spot",
     "REPLACED": "Part replaced",
-    "NOT_NEEDED": "No help needed after all"
+    "NOT_NEEDED": "No help needed after all",
+    "HELPED": "The person was helped",
+    "NOBODY_HURT": "Nobody was hurt"
   },
   "outcome": {
     "MaintenanceJob": "A maintenance job",
@@ -277,6 +281,7 @@
     "noCode": "Not said",
     "note": "Words",
     "noteHint": "Optional. Never about a person's work.",
+    "noteHintHurt": "Optional. What happened to the person: only who called and the safety people read it.",
     "do": "Mark solved",
     "doN_one": "Mark {count} solved",
     "doN_other": "Mark {count} solved"

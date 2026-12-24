@@ -200,6 +200,22 @@ export function problemGroupsOf(problems: readonly PrintProblem[]): { readonly m
   return { mustFix: rows.filter((problem) => problem.class !== 'WARN'), warnings: rows.filter((problem) => problem.class === 'WARN') }
 }
 
+/**
+ * The same thing of several products (or work orders) is one row that names them all; what has its own line or size stays its own row, and so does
+ * a sentence of the server that names its product: each has its own answer. The number of the rows is the number the window and its button say.
+ */
+export function sameThingOnce(problems: readonly PrintProblem[]): { readonly problem: PrintProblem; readonly about: readonly string[] }[] {
+  const rows = new Map<string, { problem: PrintProblem; about: string[] }>()
+  for (const problem of problems) {
+    const key = JSON.stringify([problem.code, problem.said?.en ?? null, problem.params ?? (problemPhraseOf(problem) ? null : problem.words)])
+    const row = rows.get(key) ?? { problem, about: [] }
+    const name = problem.product?.name ?? problem.product?.code ?? problem.workOrderNumber
+    if (name && !row.about.includes(name)) row.about.push(name)
+    rows.set(key, row)
+  }
+  return [...rows.values()]
+}
+
 // ---- owb-ss-lm2a (look match; prototype office.js modal 'cards'): the pieces, their pages, what prints in one sentence ------------
 
 export type StartPageKind = 'DESIGN' | 'MEASUREMENTS'

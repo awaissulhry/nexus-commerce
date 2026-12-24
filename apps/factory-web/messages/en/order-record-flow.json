@@ -1154,6 +1154,7 @@
       "title": "We said no on {day}",
       "titleBy": "We said no on {day} ({by})",
       "words": "The customer read: “{reason}”",
+      "willRead": "The customer will read: “{reason}”",
       "quiet": "The customer was not told yet.",
       "press": "Take the no back",
       "window": "Take the no back",

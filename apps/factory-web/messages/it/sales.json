@@ -656,6 +656,7 @@
     "ask": {
       "title": "Chiedi approvazione",
       "body": "L'offerta non rispetta: {reasons}. Decide un approvatore (Amministrazione o Titolare); fino ad allora le righe sono bloccate.",
+      "bodyPlain": "Decide un approvatore (Amministrazione o Titolare); fino ad allora le righe sono bloccate.",
       "note": "Nota per l'approvatore",
       "noteHint": "Perché questo prezzo ha senso (facoltativa).",
       "noteSpecial": "Perché una riga ha prezzo 0 — un pezzo gratuito o una sostituzione (necessaria: chi approva la legge).",

@@ -7,7 +7,7 @@ import { CLOSED_TOLD_MS } from '@nexus/factory-domain/production/calls/closed'
 import { WAREHOUSE_PLACE, answersNextPress, isPerPersonCode, placeOfDepartment, placeOfStation, placeText } from '@nexus/factory-domain/production/calls/place'
 import { answeredBy } from '@nexus/factory-domain/production/calls/press'
 import { calledAgainSince, type EndSaid } from '@nexus/factory-domain/production/calls/ring'
-import { CALL_LIMITS, CALL_REFUSALS, isOpenCall, isPressedNow, otherStationCheck, requestRefusal, sentAtOf, stepChange, stepRefusal, type CallKind, type CallStatus, type CallStep } from '@nexus/factory-domain/production/calls/rules'
+import { CALL_LIMITS, CALL_REFUSALS, isOpenCall, isPressedNow, otherStationCheck, requestRefusal, sentAtOf, stepChange, stepRefusal, type CallKind, type CallStatus, type CallStep, resolutionKept } from '@nexus/factory-domain/production/calls/rules'
 import { historyWords } from '@nexus/factory-domain/safety/incidents/hurt-calls'
 import { OverrideNeededError, overrideOutcome } from '@nexus/factory-domain/core/overrides'
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
@@ -550,7 +550,7 @@ export async function stepInCommand(
   if (refusal) refuse(refusal)
   if (call.perPerson && (step === 'SOLVED' || step === 'CANCELLED') && calledAgainSince(call, input.said ?? {})) refuse(CALL_REFUSALS.CALLED_AGAIN)
   if (input.expectedVersion !== undefined && input.expectedVersion !== call.version) throw new StaleVersionError('HelpCall', call.id, call.version, input.expectedVersion)
-  const change = stepChange(state, step, { at: afterComers(call, input.at), takerId: input.takerId, actor: input.actor, resolutionCode: input.resolutionCode ?? null, resolutionNote: input.resolutionNote ?? null })
+  const change = stepChange(state, step, { at: afterComers(call, input.at), takerId: input.takerId, actor: input.actor, resolutionCode: resolutionKept(call.perPerson, input.resolutionCode), resolutionNote: input.resolutionNote ?? null })
   // A person hurt: the first who came is written to the call's own times when it closes (./comers.ts).
   const ends = change.solvedAt ?? change.cancelledAt ?? null
   const first = call.perPerson && ends && call.onTheWayAt === null ? call.comers[0] : undefined

@@ -98,6 +98,13 @@ export const CALL_LIMITS = Object.freeze({
 
 /** How a call was solved: a code (BROUGHT, FIXED, ADJUSTED…), upper-case letters, digits and underscores. */
 export const RESOLUTION_CODE = /^[A-Z][A-Z0-9_]{1,39}$/
+/**
+ * How a call for a person hurt ended. Everybody who reads the calls reads this, and it stays when the words are erased, so it never says what
+ * happened to the person: that goes into the words, which only who called and the safety people read.
+ */
+export const HURT_RESOLUTIONS = ['HELPED', 'NOBODY_HURT'] as const
+/** What is kept of a code: for a person hurt only one of theirs. Another one is left out, for the end of such a call is never refused for a word. */
+export const resolutionKept = (perPerson: boolean, code: string | null | undefined): string | null => (!code || (perPerson && !(HURT_RESOLUTIONS as readonly string[]).includes(code)) ? null : code)
 
 // ---- what a material call asks (B-W2b-81; MES-137 "request extra material from the floor, with a reason") --------------------
 

@@ -41,6 +41,7 @@
     "tickFirst": "Tick a product first",
     "began": "ordered or made before",
     "declare_one": "{count} of them is riding clothing, or was ordered or made before. Only a person who keeps the declarations of conformity can say that it does not protect, with a reason.",
-    "declare_other": "{count} of them are riding clothing, or were ordered or made before. Only a person who keeps the declarations of conformity can say that they do not protect, with a reason."
+    "declare_other": "{count} of them are riding clothing, or were ordered or made before. Only a person who keeps the declarations of conformity can say that they do not protect, with a reason.",
+    "declareIt": "It is riding clothing, or it was ordered or made before. Only a person who keeps the declarations of conformity can say that it does not protect, with a reason."
   }
 }
