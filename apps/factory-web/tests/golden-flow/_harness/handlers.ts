@@ -9,6 +9,7 @@ import { sdiPollHandler } from '../../../../factory-api/src/modules/invoicing/sd
 import { structureHandlers } from '../../../../factory-api/src/modules/production/structures/handlers'
 import { tellBuyerHandler } from '../../../../factory-api/src/modules/purchasing/confirm/handler'
 import { orderHandlers } from '../../../../factory-api/src/modules/sales/orders/handlers'
+import { pagesFollowHandler } from '../../../../factory-api/src/modules/production/print-start/pages'
 import { repairFollowsHandler } from '../../../../factory-api/src/modules/sales/repairs/follow-work'
 import { afterAcceptanceHandler } from '../../../../factory-api/src/modules/sales/quotes/after-acceptance'
 import { shipDocumentsHandler } from '../../../../factory-api/src/modules/shipping/documents/handler'
@@ -29,7 +30,7 @@ import { chatWaitHandler } from '../../../../factory-api/src/platform/threads/ch
  * its seconds are over.
  */
 export function handlers(): readonly EventHandler[] {
-  return [inboundHandler(), ...importHandlers(), printDispatchHandler(), emailSendHandler(), ...emailInHandlers(), floorMoveValuationHandler(), startOnIssueHandler(), chatWaitHandler(), invoiceFilesHandler(), sdiPollHandler(), sdiArchiveHandler(), sdiCourtesyCopyHandler(), trackingPollHandler(), afterAcceptanceHandler(), shipDocumentsHandler(), ...orderHandlers(), repairFollowsHandler(), ...structureHandlers(), tellBuyerHandler(), ...costingHandlers(), ...exportHandlers(), ...pressHandlers()]
+  return [inboundHandler(), ...importHandlers(), printDispatchHandler(), emailSendHandler(), ...emailInHandlers(), floorMoveValuationHandler(), startOnIssueHandler(), chatWaitHandler(), invoiceFilesHandler(), sdiPollHandler(), sdiArchiveHandler(), sdiCourtesyCopyHandler(), trackingPollHandler(), afterAcceptanceHandler(), shipDocumentsHandler(), ...orderHandlers(), repairFollowsHandler(), pagesFollowHandler(), ...structureHandlers(), tellBuyerHandler(), ...costingHandlers(), ...exportHandlers(), ...pressHandlers()]
 }
 
-export const HANDLER_FACTORIES = ['inboundHandler', 'importHandlers', 'printDispatchHandler', 'emailSendHandler', 'emailInHandlers', 'floorMoveValuationHandler', 'startOnIssueHandler', 'chatWaitHandler', 'invoiceFilesHandler', 'sdiPollHandler', 'sdiArchiveHandler', 'sdiCourtesyCopyHandler', 'trackingPollHandler', 'afterAcceptanceHandler', 'shipDocumentsHandler', 'orderHandlers', 'repairFollowsHandler', 'structureHandlers', 'tellBuyerHandler', 'costingHandlers', 'exportHandlers']
+export const HANDLER_FACTORIES = ['inboundHandler', 'importHandlers', 'printDispatchHandler', 'emailSendHandler', 'emailInHandlers', 'floorMoveValuationHandler', 'startOnIssueHandler', 'chatWaitHandler', 'invoiceFilesHandler', 'sdiPollHandler', 'sdiArchiveHandler', 'sdiCourtesyCopyHandler', 'trackingPollHandler', 'afterAcceptanceHandler', 'shipDocumentsHandler', 'orderHandlers', 'repairFollowsHandler', 'pagesFollowHandler', 'structureHandlers', 'tellBuyerHandler', 'costingHandlers', 'exportHandlers']
