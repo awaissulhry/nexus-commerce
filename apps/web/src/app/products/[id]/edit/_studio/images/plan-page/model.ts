@@ -362,8 +362,6 @@ export function destinationCells(read: MediaRead, d: MediaDestinationRow): SetCe
   })
 }
 
-const SKU_CHANNELS: ReadonlySet<MediaChannel> = new Set(['AMAZON', 'SHOPIFY'])
-
 export function checkCounts(checks: readonly MediaCheck[]) {
   const unique = [...new Map(checks.map(c => [`${c.severity}|${c.message}`, c])).values()]
   return { errors: unique.filter(c => c.severity === 'error'), warnings: unique.filter(c => c.severity === 'warning') }
