@@ -11,7 +11,7 @@ import { readBalances } from '../../inventory/ledger/post-moves'
 import { locatedKeyOf } from '@nexus/factory-domain/inventory/ledger/moves'
 import { reachesStyleBrand } from '../../product/styles/store'
 import { lockCells } from '../../shipping/cells'
-import { heldMovesOf, waitingNumbers } from '../../shipping/shipments/held-back'
+import { heldMovesOf, heldRows, waitingNumbers } from '../../shipping/shipments/held-back'
 import { finishedInStockByCell } from '../../shipping/shipments/stock'
 import type { Reader } from './store'
 
@@ -128,7 +128,7 @@ async function inStockOfCell(db: Reader, serial: { readonly workOrderId: string;
   if (!itemId) return 0
   const cell = { cellId: serial.workOrderSizeId, workOrderId: serial.workOrderId, ...serial.workOrderSize }
   const counted = (await finishedInStockByCell(db, [cell])).get(serial.workOrderSizeId) ?? 0
-  const waiting = new Set((await waitingNumbers(db, { workOrderSizeId: serial.workOrderSizeId })).map((entry) => entry.returnLineId))
+  const waiting = new Set((await heldRows(db, { workOrderSizeId: serial.workOrderSizeId })).map((entry) => entry.returnLineId))
   const offTheShelf = (await heldMovesOf(db, [itemId])).filter((move) => move.workOrderId === null && move.returnLineId !== null && waiting.has(move.returnLineId))
   return counted - offTheShelf.reduce((sum, move) => sum + move.held, 0)
 }

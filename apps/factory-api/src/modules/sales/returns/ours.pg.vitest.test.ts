@@ -87,12 +87,20 @@ const take = async (row: Row, line: DecisionLine) => {
 const books = async () => (await admin<{ all: number; held: number }>(`SELECT coalesce(sum(CASE WHEN "toLocationId" IS NULL THEN 0 ELSE "baseQuantity" END - CASE WHEN "fromLocationId" IS NULL THEN 0 ELSE "baseQuantity" END), 0)::float AS all, coalesce(sum(CASE WHEN "toLocationId" = $1 THEN "baseQuantity" ELSE 0 END - CASE WHEN "fromLocationId" = $1 THEN "baseQuantity" ELSE 0 END), 0)::float AS held FROM "StockMove" m JOIN "Item" i ON i.id = m."itemId" JOIN "Variant" v ON v.id = i."variantId" WHERE v.sku = $2`, [holdId, SKU]))[0]!
 const ready = () => officeCaller().withClient(async (client) => shippable((await cellCounts(client as never, [cellId()])).get(cellId())!))
 const canReport = async () => (await finishedOf(officeCaller(), workOrderId)).finished.cells.find((cell) => cell.cellId === cellId())!.canReport
-/** Quality says that so many are good: from the hold place to the finished goods. */
-const good = (quantity = 1) =>
+/** A move of this jacket as the stock's page posts it. */
+const move = (reason: string, from: string | null, to: string | null, quantity = 1, siteId = siteA) =>
   force(
-    `INSERT INTO "StockMove" SELECT (jsonb_populate_record(NULL::"StockMove", to_jsonb(m) || jsonb_build_object('id', $1::text, 'reason', 'TRANSFER', 'fromLocationId', $2::text, 'toLocationId', $3::text, 'quantity', $4::int, 'baseQuantity', $4::int, 'workOrderId', NULL, 'returnLineId', NULL, 'returnPartyId', NULL, 'idempotencyKey', $5::text, 'createdAt', clock_timestamp()))).* FROM "StockMove" m JOIN "Item" i ON i.id = m."itemId" JOIN "Variant" v ON v.id = i."variantId" WHERE v.sku = $6 ORDER BY m.id DESC LIMIT 1`,
-    [newId(), holdId, schedule.finishedLocationId, quantity, `test.good:${newId()}`, SKU],
+    `INSERT INTO "StockMove" SELECT (jsonb_populate_record(NULL::"StockMove", to_jsonb(m) || jsonb_build_object('id', $1::text, 'reason', $2::text, 'siteId', $8::text, 'fromLocationId', $3::text, 'toLocationId', $4::text, 'quantity', $5::int, 'baseQuantity', $5::int, 'workOrderId', NULL, 'returnLineId', NULL, 'returnPartyId', NULL, 'idempotencyKey', $6::text, 'createdAt', clock_timestamp()))).* FROM "StockMove" m JOIN "Item" i ON i.id = m."itemId" JOIN "Variant" v ON v.id = i."variantId" WHERE v.sku = $7 ORDER BY m.id DESC LIMIT 1`,
+    [newId(), reason, from, to, quantity, `test.move:${newId()}`, SKU, siteId],
   )
+/** Quality says that so many are good: from the hold place to the finished goods. */
+const good = (quantity = 1) => move('TRANSFER', holdId, schedule.finishedLocationId, quantity)
+const mayPack = async (...serials: string[]) => {
+  const rows = await admin<{ id: string; serial: string }>(`SELECT id, serial FROM "GarmentSerial" WHERE serial = ANY($1) AND "tenantId" = $2 ORDER BY serial`, [serials, T])
+  const said: boolean[] = []
+  for (const row of rows) said.push((await officeCaller().withClient((client) => holdOnPacking(client as never, { audience: 'office', tenantId: T, actorId, grants: [] } as never, { shipmentId: newId(), serialIds: [row.id] }))) === null)
+  return said
+}
 const serialIs = (serial: string, status: string, lineId: string | null = null) => force(`UPDATE "GarmentSerial" SET status = $2::"GarmentSerialStatus", "shipmentLineId" = $3, "parcelId" = NULL, "packedAt" = NULL, "packedById" = NULL WHERE serial = $1 AND "tenantId" = $4`, [serial, status, lineId, T])
 
 beforeAll(async () => {
@@ -150,7 +158,7 @@ describe('a released garment', () => {
     expect(await asked(again, ours(again.lineIds[0]!, 'SEED-SN-0002'))).toMatchObject({ refusal: 'TAKEN', returnNumber: row.number })
     const [serial] = await admin<{ id: string }>(`SELECT id FROM "GarmentSerial" WHERE serial = 'SEED-SN-0002' AND "tenantId" = $1`, [T])
     const context = { audience: 'office', tenantId: T, actorId, grants: [] } as never
-    expect(await officeCaller().withClient((client) => holdOnPacking(client as never, context, { shipmentId: newId(), serialIds: [serial!.id] }))).toBe('Garment SEED-SN-0002 came back from a customer and waits for Quality in quarantine: it is not packed.')
+    expect(await officeCaller().withClient((client) => holdOnPacking(client as never, context, { shipmentId: newId(), serialIds: [serial!.id] }))).toBe('Garment SEED-SN-0002 came back from a customer, and it or one like it still waits for Quality in quarantine: it is not packed before Quality is done with them.')
 
     await good()
     expect([await ready(), await canReport()]).toEqual([2, 1])
@@ -167,6 +175,36 @@ describe('a released garment', () => {
     await good()
     expect([await ready(), await canReport()]).toEqual([2, 1])
     expect(await books()).toEqual({ all: before.all, held: 0 })
+  })
+
+  it('two numbers wait: Quality says how many are good, not which; so neither is packed until none waits any more, and then the good one is', async () => {
+    const one = await arrived(1)
+    await take(one, ours(one.lineIds[0]!, 'SEED-SN-0002'))
+    const two = await arrived(1)
+    expect((await take(two, ours(two.lineIds[0]!, 'SEED-SN-0003'))).moves).toMatchObject([{ reason: 'CUSTOMER_RETURN', order: workOrderId }])
+    expect([await ready(), ...(await mayPack('SEED-SN-0002', 'SEED-SN-0003'))]).toEqual([0, false, false])
+    await good()
+    expect([await ready(), ...(await mayPack('SEED-SN-0002', 'SEED-SN-0003'))]).toEqual([1, false, false])
+    await move('SCRAP', holdId, null)
+    expect([await ready(), ...(await mayPack('SEED-SN-0002', 'SEED-SN-0003'))]).toEqual([1, true, true])
+  })
+
+  it('that a count took off here while others lie at another site: the person says if it is one of those', async () => {
+    const far = { id: newId() }
+    await force(`INSERT INTO "Site" SELECT (jsonb_populate_record(NULL::"Site", to_jsonb(s) || jsonb_build_object('id', $1::text, 'code', 'FAR'))).* FROM "Site" s WHERE s.id = $2`, [far.id, siteA])
+    const place = newId()
+    await force(`INSERT INTO "Location" SELECT (jsonb_populate_record(NULL::"Location", to_jsonb(l) || jsonb_build_object('id', $1::text, 'siteId', $2::text, 'code', 'FAR-FG'))).* FROM "Location" l WHERE l.id = $3`, [place, far.id, schedule.finishedLocationId])
+    await move('ADJUSTMENT', schedule.finishedLocationId, null)
+    await move('TRANSFER', null, place, 40, far.id)
+    const row = await arrived(1)
+    const line = (counted?: boolean) => ours(row.lineIds[0]!, 'SEED-SN-0002', counted === undefined ? {} : { counted })
+    expect(await asked(row, line())).toMatchObject({ refusal: 'COUNTED', asksCounted: true, number: 'SEED-SN-0002' })
+    expect(await asked(row, line(true))).toMatchObject({ refusal: 'OTHER_SITE' })
+    expect(await asked(row, line(false))).toMatchObject({ refusal: null, way: 'NEW' })
+    await move('ADJUSTMENT', null, schedule.finishedLocationId)
+    await force(`DELETE FROM "StockMove" WHERE "toLocationId" = $1`, [place])
+    await force(`DELETE FROM "Location" WHERE id = $1`, [place])
+    await force(`DELETE FROM "Site" WHERE id = $1`, [far.id])
   })
 
   it('that is packed for somebody: out of that box first; the shipment is named to who may see it', async () => {
@@ -196,12 +234,16 @@ describe('a garment that left', () => {
 describe('a garment that was never passed, or whose number is void', () => {
   it('goes into quarantine; only the first counts for its work order, and neither is ready to ship', async () => {
     await serialIs('SEED-SN-0003', 'VOID')
-    const before = { ready: await ready(), books: await books() }
+    const before = { ready: await ready(), report: await canReport(), books: await books() }
     const made = await arrived(1)
     expect((await take(made, ours(made.lineIds[0]!, 'SEED-SN-0001'))).moves).toEqual([{ reason: 'CUSTOMER_RETURN', from: null, to: holdId, order: workOrderId, quantity: 1 }])
+    // It takes no place of a released one: as many can be reported finished as before.
+    expect(await canReport()).toBe(before.report)
     const dead = await arrived(1)
     expect((await take(dead, ours(dead.lineIds[0]!, 'SEED-SN-0003'))).moves).toEqual([{ reason: 'CUSTOMER_RETURN', from: null, to: holdId, order: null, quantity: 1 }])
     expect(await books()).toEqual({ all: before.books.all + 2, held: 2 })
+    // A number that Quality settled before does not wait again because another one like it does.
+    expect(await mayPack('SEED-SN-0001', 'SEED-SN-0002')).toEqual([false, true])
     expect(await ready()).toBe(before.ready)
   })
 })

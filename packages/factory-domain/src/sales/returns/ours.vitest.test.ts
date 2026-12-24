@@ -20,7 +20,10 @@ describe('"It is ours": where is this garment now', () => {
     expect(by({})).toBe('SHELF')
     // Somebody corrected the count since: the shelf has none, so this one is missing in the books.
     expect(by({}, { onShelves: 0 })).toBe('NEW')
-    expect(by({}, { onShelves: 0, elsewhere: 2 })).toBe('OTHER_SITE')
+    // None here, some at another site: the person says if it is one of those. No: a count here took it off when it was missing.
+    expect([null, true, false].map((counted) => by({}, { onShelves: 0, elsewhere: 2, counted }))).toEqual(['COUNTED', 'OTHER_SITE', 'NEW'])
+    expect(oursAnswer(facts({ onShelves: 0, elsewhere: 2 })).asks).toBe(true)
+    expect(oursAnswer(facts()).asks).toBeUndefined()
     // Released, and nobody reported it finished into stock: the shelf holds garments of another work order.
     expect(by({ inStock: false })).toBe('NEW of its work order')
   })
@@ -48,7 +51,7 @@ describe('"It is ours": where is this garment now', () => {
   it('every refusal says what to do, and names an order, a shipment or a return only when it is given', () => {
     const names = { label: 'SN-1', pieces: 5, onShelves: 2, order: null, shipment: null, returnNumber: null }
     for (const refusal of OURS_REFUSALS) expect(oursWords(refusal, names), refusal).toMatch(/[.]$/)
-    expect(oursWords('SOLD_TO_OTHER', names)).toBe('SN-1 went to another customer: it is theirs, not ours. Find out who misses it before you decide.')
+    expect(oursWords('SOLD_TO_OTHER', names)).toBe('SN-1 went to another customer: it is theirs, not ours. It goes to its owner by hand; decide "Scrap" here: no money moves.')
     expect(oursWords('SOLD_TO_THEM', { ...names, order: 'SO-7' })).toBe('SN-1 was sold to them on order SO-7: link this row to that order.')
   })
 })

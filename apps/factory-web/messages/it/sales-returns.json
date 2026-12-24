@@ -225,8 +225,8 @@
       "ONE_NUMBER": "Riga {seq}: un numero è un capo, e su questa riga ne sono arrivati di più. Scrivi invece il codice articolo.",
       "SOLD_TO_THEM": "Riga {seq}: {garment} è stato venduto a loro. Collega questa riga a ciò che è stato venduto.",
       "SOLD_TO_THEM_NAMED": "Riga {seq}: {garment} è stato venduto a loro con l’ordine {named}. Collega questa riga a quell’ordine.",
-      "SOLD_TO_OTHER": "Riga {seq}: {garment} è andato a un altro cliente. È suo, non nostro: scopri a chi manca prima di decidere.",
-      "SOLD_TO_OTHER_NAMED": "Riga {seq}: {garment} è andato a un altro cliente con l’ordine {named}. È suo, non nostro: chiedi a lui prima di decidere.",
+      "SOLD_TO_OTHER": "Riga {seq}: {garment} è andato a un altro cliente. È suo, non nostro: torna a mano a chi appartiene. Decidi qui “Rottama”: nessun importo si muove.",
+      "SOLD_TO_OTHER_NAMED": "Riga {seq}: {garment} è andato a un altro cliente con l’ordine {named}. È suo, non nostro: torna a mano a lui. Decidi qui “Rottama”: nessun importo si muove.",
       "PACKED": "Riga {seq}: {garment} è imballato per un cliente. Prima toglilo da quella scatola, o rileggi il numero.",
       "PACKED_NAMED": "Riga {seq}: {garment} è imballato nella spedizione {named}. Prima toglilo da quella scatola, o rileggi il numero.",
       "TAKEN": "Riga {seq}: {garment} è già stato ripreso e attende la Qualità.",
@@ -234,7 +234,7 @@
       "NO_ITEM": "Riga {seq}: questo colore e questa taglia non hanno ancora un codice articolo, quindi il magazzino non può prenderlo. Chi cura i prodotti crea prima le taglie.",
       "COUNTED": "Riga {seq}: di’ se il magazzino lo conta già.",
       "NOT_ON_SHELF": "Riga {seq}: gli scaffali dei prodotti finiti ne hanno solo {shelves}. Il magazzino non li conta: di’ “No”.",
-      "OTHER_SITE": "Riga {seq}: il magazzino conta {garment} in un altro stabilimento. Prima il magazzino di là corregge il conteggio."
+      "OTHER_SITE": "Riga {seq}: il magazzino conta {garment} in un altro stabilimento. Prima il magazzino di là lo manda qui nei conti, con un trasferimento."
     },
     "counted": {
       "ask": "Il magazzino lo conta già?",

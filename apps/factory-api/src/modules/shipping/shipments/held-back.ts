@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { freedFromHold, shareFreed } from '@nexus/factory-domain/shipping/shipments/stock'
 import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../../core/command'
-import { areasOf } from '../../inventory/locations-depth/areas'
+import { areasOf, holdPlaceIds } from '../../inventory/locations-depth/areas'
 import { itemsOf, shippedCells } from './stock'
 
 /**
@@ -87,13 +87,71 @@ export async function heldMovesOf(db: Reader, itemIds: readonly string[]): Promi
   return result
 }
 
-/** Of these numbers, the garments that were taken back as ours and still wait for Quality, with the row of the return. */
-export async function waitingNumbers(db: Reader, where: Prisma.GarmentSerialWhereInput): Promise<{ readonly serial: string; readonly status: string; readonly cellId: string; readonly returnLineId: string }[]> {
-  const lines = await db.returnLine.findMany({ where: { disposition: 'OURS', serialOfOurs: { is: where } }, select: { id: true, serialOfOurs: { select: { serial: true, status: true, workOrderSizeId: true } } } })
+interface HeldNumber {
+  readonly serial: string
+  readonly cellId: string
+  readonly returnLineId: string
+  readonly siteId: string
+  readonly itemId: string
+  /** When it came onto the hold place. */
+  readonly at: Date
+}
+
+/** These numbers, as far as they were taken back as ours. */
+async function numbersTaken(db: Reader, where: Prisma.GarmentSerialWhereInput): Promise<HeldNumber[]> {
+  const lines = await db.returnLine.findMany({ where: { disposition: 'OURS', serialOfOurs: { is: where } }, select: { id: true, serialOfOurs: { select: { serial: true, workOrderSizeId: true } } } })
   if (lines.length === 0) return []
-  const moves = await db.stockMove.findMany({ where: { idempotencyKey: { in: lines.map((line) => `${ROW_KEY}:${line.id}:1`) } }, select: { itemId: true } })
-  const held = new Set((await heldMovesOf(db, moves.map((move) => move.itemId))).flatMap((move) => (move.returnLineId && move.held > 0 ? [move.returnLineId] : [])))
-  return lines.flatMap((line) => (line.serialOfOurs && held.has(line.id) ? [{ serial: line.serialOfOurs.serial, status: line.serialOfOurs.status, cellId: line.serialOfOurs.workOrderSizeId, returnLineId: line.id }] : []))
+  const moves = await db.stockMove.findMany({ where: { idempotencyKey: { in: lines.map((line) => `${ROW_KEY}:${line.id}:1`) } }, select: { idempotencyKey: true, siteId: true, itemId: true, createdAt: true } })
+  const moveOf = new Map(moves.map((move) => [move.idempotencyKey.split(':')[1]!, move]))
+  return lines.flatMap((line) => {
+    const move = moveOf.get(line.id)
+    return move && line.serialOfOurs ? [{ serial: line.serialOfOurs.serial, cellId: line.serialOfOurs.workOrderSizeId, returnLineId: line.id, siteId: move.siteId, itemId: move.itemId, at: move.createdAt }] : []
+  })
+}
+
+/** The rows of returns whose garment still counts as held: a count (the first that came is free first), it does not say which number it is. */
+export async function heldRows(db: Reader, where: Prisma.GarmentSerialWhereInput): Promise<HeldNumber[]> {
+  const taken = await numbersTaken(db, where)
+  if (taken.length === 0) return []
+  const held = new Set((await heldMovesOf(db, taken.map((entry) => entry.itemId))).flatMap((move) => (move.returnLineId && move.held > 0 ? [move.returnLineId] : [])))
+  return taken.filter((entry) => held.has(entry.returnLineId))
+}
+
+/**
+ * Of these numbers, those that nobody packs or takes back again now. Quality says how many are good, not which number. So a number waits as long as,
+ * since it came, a garment of its kind always lay on a hold place. Once none lay there (all were good, or scrapped), it is settled for good.
+ */
+export async function waitingNumbers(db: Reader, where: Prisma.GarmentSerialWhereInput): Promise<HeldNumber[]> {
+  const taken = await numbersTaken(db, where)
+  const since = new Map<string, Date | null>()
+  const waits: HeldNumber[] = []
+  for (const entry of taken) {
+    const kind = `${entry.siteId}|${entry.itemId}`
+    if (!since.has(kind)) since.set(kind, await lyingSince(db, entry.siteId, entry.itemId))
+    const start = since.get(kind)
+    if (start && entry.at >= start) waits.push(entry)
+  }
+  return waits
+}
+
+/** Since when garments of this kind lie on the hold places of the site without a break; null: none lies there. */
+async function lyingSince(db: Reader, siteId: string, itemId: string): Promise<Date | null> {
+  const places = await holdPlaceIds(db, siteId)
+  if (places.length === 0) return null
+  const moves = await db.stockMove.findMany({
+    where: { itemId, siteId, OR: [{ toLocationId: { in: places } }, { fromLocationId: { in: places } }] },
+    select: { fromLocationId: true, toLocationId: true, baseQuantity: true, createdAt: true },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  })
+  let lies = ZERO
+  let start: Date | null = null
+  for (const move of moves) {
+    const quantity = new Dec(move.baseQuantity.toString())
+    if (move.toLocationId && places.includes(move.toLocationId)) lies = lies.plus(quantity)
+    if (move.fromLocationId && places.includes(move.fromLocationId)) lies = lies.minus(quantity)
+    start = lies.gt(ZERO) ? (start ?? move.createdAt) : null
+  }
+  return start
 }
 
 /** Per cell: its released garments that wait on a hold place for Quality (only cells that have some). */
@@ -103,7 +161,7 @@ export async function heldBackOf(db: Reader, cellIds: readonly string[]): Promis
   if (asked.size === 0) return held
   const add = (cellId: string, garments: number) => held.set(cellId, (held.get(cellId) ?? 0) + garments)
   // One that was never released does not count for its cell anyway.
-  for (const garment of await waitingNumbers(db, { workOrderSizeId: { in: [...asked] }, status: 'RELEASED' })) add(garment.cellId, 1)
+  for (const garment of await heldRows(db, { workOrderSizeId: { in: [...asked] }, status: 'RELEASED' })) add(garment.cellId, 1)
   // Almost every cell ends here: no parcel of it was received back.
   const back = await db.shipmentLine.findMany({
     where: { workOrderSizeId: { in: [...asked] }, shipment: { status: 'RETURNED', carrierReturnReceivedAt: { not: null } } },
@@ -128,10 +186,13 @@ export async function heldBackOf(db: Reader, cellIds: readonly string[]): Promis
   return held
 }
 
-/** Per item: this work order's garments that came into stock by a return instead of its report "finished" ("It is ours", by the number). */
+/**
+ * Per item: this work order's released garments that came into stock by a return instead of its report "finished" ("It is ours", by the number). One
+ * that was never passed takes no place of a released one: it counts from the day that Quality passes it.
+ */
 export async function cameByReturn(db: Reader, workOrderId: string): Promise<Map<string, number>> {
-  const rows = await db.stockMove.groupBy({ by: ['itemId', 'reversalOfId'], where: { reason: 'CUSTOMER_RETURN', workOrderId }, _sum: { baseQuantity: true } })
+  const rows = await db.stockMove.findMany({ where: { reason: 'CUSTOMER_RETURN', workOrderId, returnLine: { is: { serialOfOurs: { is: { status: { in: ['RELEASED', 'SHIPPED'] } } } } } }, select: { itemId: true, baseQuantity: true, reversalOfId: true } })
   const net = new Map<string, number>()
-  for (const row of rows) net.set(row.itemId, (net.get(row.itemId) ?? 0) + Number(row._sum.baseQuantity ?? 0) * (row.reversalOfId ? -1 : 1))
+  for (const row of rows) net.set(row.itemId, (net.get(row.itemId) ?? 0) + Number(row.baseQuantity) * (row.reversalOfId ? -1 : 1))
   return net
 }

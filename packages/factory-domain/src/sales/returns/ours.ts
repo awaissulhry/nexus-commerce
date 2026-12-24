@@ -38,7 +38,7 @@ export interface OursFacts {
   readonly pieces: number
   /** The number, when it stands on the label; null: only an item code or a barcode. */
   readonly byNumber: NumberFacts | null
-  /** The answer to "Does the stock count it already?" (asked only without a number). */
+  /** The answer to "Does the stock count it already?" (null: not said, or not asked). */
   readonly counted: boolean | null
   /** The pieces of this colour and size on the shelves of the finished goods, where the return is; `elsewhere`: at another site. */
   readonly onShelves: number
@@ -51,6 +51,8 @@ export interface OursAnswer {
   readonly refusal: OursRefusal | null
   /** NEW: the piece counts as one that its work order brought into stock (nobody reported it finished). */
   readonly forWorkOrder: boolean
+  /** The person is asked "Does the stock count it already?": only a code is known, or such garments lie at another site only. */
+  readonly asks?: boolean | undefined
 }
 
 const no = (refusal: OursRefusal): OursAnswer => ({ way: null, refusal, forWorkOrder: false })
@@ -66,14 +68,17 @@ export function oursAnswer(facts: OursFacts): OursAnswer {
     if (!facts.hasItemCode) return no('NO_ITEM')
     if (garment.state === 'RELEASED' && garment.inStock) {
       if (facts.onShelves > 0) return { way: 'SHELF', refusal: null, forWorkOrder: false }
-      return facts.elsewhere > 0 ? no('OTHER_SITE') : { way: 'NEW', refusal: null, forWorkOrder: false }
+      if (facts.elsewhere === 0) return { way: 'NEW', refusal: null, forWorkOrder: false }
+      // None lies here, and some lie at another site: is it one of those, or did a count here take it off when it was missing?
+      if (facts.counted === null) return { ...no('COUNTED'), asks: true }
+      return facts.counted ? { ...no('OTHER_SITE'), asks: true } : { way: 'NEW', refusal: null, forWorkOrder: false, asks: true }
     }
     return { way: 'NEW', refusal: null, forWorkOrder: garment.state !== 'VOID' }
   }
   if (!facts.hasItemCode) return no('NO_ITEM')
-  if (facts.counted === null) return no('COUNTED')
-  if (!facts.counted) return { way: 'NEW', refusal: null, forWorkOrder: false }
-  return facts.onShelves >= facts.pieces ? { way: 'SHELF', refusal: null, forWorkOrder: false } : no('NOT_ON_SHELF')
+  if (facts.counted === null) return { ...no('COUNTED'), asks: true }
+  if (!facts.counted) return { way: 'NEW', refusal: null, forWorkOrder: false, asks: true }
+  return facts.onShelves >= facts.pieces ? { way: 'SHELF', refusal: null, forWorkOrder: false, asks: true } : { ...no('NOT_ON_SHELF'), asks: true }
 }
 
 export interface OursNames {
@@ -101,7 +106,7 @@ export function oursWords(refusal: OursRefusal, names: OursNames): string {
     case 'SOLD_TO_THEM':
       return `${names.label} was sold to them${names.order ? ` on order ${names.order}` : ''}: link this row to that order.`
     case 'SOLD_TO_OTHER':
-      return `${names.label} went to another customer${names.order ? ` on order ${names.order}` : ''}: it is theirs, not ours. Find out who misses it before you decide.`
+      return `${names.label} went to another customer${names.order ? ` on order ${names.order}` : ''}: it is theirs, not ours. It goes to its owner by hand; decide "Scrap" here: no money moves.`
     case 'PACKED':
       return `${names.label} is packed${names.shipment ? ` on shipment ${names.shipment}` : ' for a customer'}: take it out of that box first, or read its number once more.`
     case 'TAKEN':
@@ -113,6 +118,6 @@ export function oursWords(refusal: OursRefusal, names: OursNames): string {
     case 'NOT_ON_SHELF':
       return `The shelves of the finished goods hold ${names.onShelves} of it, and ${names.pieces} came back: the stock does not count them.`
     case 'OTHER_SITE':
-      return `The stock counts ${names.label} at another site: the warehouse there corrects its count first.`
+      return `The stock counts ${names.label} at another site: the warehouse there sends it here in the books first (a transfer), then decide.`
   }
 }

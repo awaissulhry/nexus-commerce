@@ -333,6 +333,6 @@ export async function holdOnPacking(
   }
   // Taken back as ours from a customer's parcel: it lies in quarantine, and Quality has not said yet that it is good.
   const waits = serials.length > 0 ? (await waitingNumbers(tx, { id: { in: [...serials] } }))[0] : undefined
-  if (waits) return `Garment ${waits.serial} came back from a customer and waits for Quality in quarantine: it is not packed.`
+  if (waits) return `Garment ${waits.serial} came back from a customer, and it or one like it still waits for Quality in quarantine: it is not packed before Quality is done with them.`
   return null
 }

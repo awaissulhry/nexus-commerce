@@ -498,6 +498,8 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
     : draft.disposition
       ? effectOf({ disposition: draft.disposition, goodsOutcome: preview?.goodsOutcome ?? outcome, creditAmount: preview?.creditAmount ?? null, place: preview?.place?.code ?? null, ours: preview?.ours })
       : []
+  // What stands in the way is said on the line itself, in place of what would happen; the button "Decide" says it too.
+  const problems = decided || !preview ? [] : previewProblemsOf({ lines: [preview] }, [line])
   // One repair for each piece: made ones stand here with their number, and the button stays only while a piece has none.
   const made = (model.repairs.items ?? []).filter((repair) => repair.returnLineId === line.id && repair.stage !== 'CANCELLED')
   const repairNeeded = decided && line.followUp === 'REPAIR_ORDER' && made.length < line.receivedQuantity
@@ -649,7 +651,7 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
         <RestockWhy line={line} model={model} actions={actions} />
         {!decided && draft.disposition && (
           <p className="fw-q-hint" aria-live="polite">
-            {model.decisionPreviewing ? <Spinner size={12} /> : null} {effect.map((words) => say(t, words)).join('; ')}
+            {model.decisionPreviewing ? <Spinner size={12} /> : null} {problems.length > 0 ? <strong>{problems.map((words) => say(t, words)).join(' ')}</strong> : effect.map((words) => say(t, words)).join('; ')}
           </p>
         )}
         {!decided && draft.disposition === 'REPLACE' && line.kind === 'FREE' && <p className="fw-q-hint">{t('decide.replaceFree')}</p>}
