@@ -151,6 +151,7 @@
 @media (max-width: 760px) {
   .am-docked, .am-docked[data-open='true'] { grid-template-columns: minmax(0, 1fr); }
   .am-docked .am-dock-edge { flex-direction: row; width: 100%; justify-content: center; padding: var(--nds-space-10); order: -1; }
+  .am-docked > .am-dock { order: -1; }
   .am-docked .am-dock-edge span { writing-mode: horizontal-tb; }
 }
 .am-grip { display: grid; place-items: center; height: 12px; margin-bottom: calc(var(--nds-space-6) * -1); cursor: ns-resize; touch-action: none; border-radius: var(--nds-radius-sm); }
