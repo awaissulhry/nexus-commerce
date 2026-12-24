@@ -132,7 +132,7 @@
 }
 @media (min-width: 761px) {
   .screen { display: flex; flex-direction: column; }
-  .sheet { flex: none; inline-size: 640px; min-block-size: 0; margin-block: var(--nds-space-32); padding: var(--nds-space-20) var(--nds-space-24) var(--nds-space-24); border: 1px solid var(--nds-border); border-radius: 18px; box-shadow: var(--nds-shadow-card); gap: var(--nds-space-16); }
+  .sheet { flex: none; inline-size: 640px; min-block-size: 0; margin-block: var(--nds-space-32); padding: var(--nds-space-20) var(--nds-space-24) var(--nds-space-24); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-3xl); box-shadow: var(--nds-shadow-card); gap: var(--nds-space-16); }
   .screen[data-who='nexus'] .sheet { inline-size: 460px; margin-block: auto; }
   .reasons { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ask, .foot { margin-block-start: 0; }

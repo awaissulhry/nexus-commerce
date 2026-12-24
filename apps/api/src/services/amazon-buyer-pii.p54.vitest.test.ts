@@ -166,6 +166,8 @@ describe('Orders v2026-01-01 buyer personal data (amazon-address PR 0)', () => {
    * These files may use the word, and only while they name no `includedData` and no Orders API: then it is Amazon's section.
    */
   const chatFile = (rel: string) => rel.startsWith(join('services', 'messages') + '/')
+    // Returns (24 December 2026): `'US' | 'BUYER'` says who pays the way back. The answer pages: `kind: 'BUYER'` of a chat.
+    || rel.startsWith(join('services', 'returns', 'desk') + '/') || rel === join('services', 'outside', 'buyer-answer.service.ts')
     || [join('routes', 'messages.routes.ts'), join('scripts', 'seed-messages-dev.ts'),
       // The chats of a buyer, and of an order: `kind: 'BUYER'` of a thread.
       join('services', 'customers', 'buyers.ts'), join('services', 'orders', 'order-facts.ts')].includes(rel)
