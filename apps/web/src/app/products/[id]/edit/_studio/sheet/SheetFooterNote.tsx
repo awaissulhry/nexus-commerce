@@ -115,7 +115,8 @@ export function SheetFooterNote({ source, ...props }: SheetFooterNoteProps) {
   </span>
   if (layoutRecovery) return <SavedLayoutNote retry={layoutRecovery.retry} />
   return (
-    <span className="nds-grid-sheet-noteslot">
+    // The key hint gives way first: the row count beside it broke into two lines ("13" over "rows").
+    <span className="nds-grid-sheet-noteslot" style={{ flexShrink: 1000 }}>
       {hint.showHint && <GridSheetNote kind="hint">{sheetKeysHint(typeof navigator === 'undefined' ? null : navigator.platform)}</GridSheetNote>}
       {hint.showHelp && (
         /* 18px square, which no Button size offers. `size` and the class are COUPLED — grid.css

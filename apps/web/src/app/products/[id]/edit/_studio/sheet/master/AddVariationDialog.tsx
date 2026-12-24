@@ -20,7 +20,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Button, Input, Select } from '@/design-system/primitives'
 import { Modal } from '@/design-system/components'
 
-import { blocking, suggestSku, validateNewVariation, warnings, type NewVariationDraft } from './addVariation'
+import { axisExample, blocking, shownProblems, suggestSku, validateNewVariation, warnings, type DraftProblem, type NewVariationDraft } from './addVariation'
 import { familyAxes, type FamilyResponse } from './family'
 
 export interface AddVariationDialogProps {
@@ -39,16 +39,22 @@ export function AddVariationDialog({ open, family, onCancel, onCollected }: AddV
   // Whether the operator has taken over the SKU. Until they do it tracks the axis values, because a
   // suggestion that stops updating the moment you touch a colour is worse than no suggestion.
   const [skuTouched, setSkuTouched] = useState(false)
+  // Nothing is wrong yet on a window that just opened: a field is judged when the person left it, all of them at Review.
+  const [touched, setTouched] = useState<ReadonlySet<DraftProblem['field']>>(new Set())
+  const [reviewed, setReviewed] = useState(false)
+  const left = (field: DraftProblem['field']) => () => setTouched((before) => new Set([...before, field]))
 
   useEffect(() => {
-    if (open) { setDraft({ ...EMPTY, name: family?.self.name ?? '' }); setSkuTouched(false) }
+    if (open) { setDraft({ ...EMPTY, name: family?.self.name ?? '' }); setSkuTouched(false); setTouched(new Set()); setReviewed(false) }
   }, [open, family?.self.name])
 
   const suggested = suggestSku(family?.self.sku, draft.axisValues)
   const effective: NewVariationDraft = { ...draft, sku: skuTouched ? draft.sku : suggested }
   const problems = validateNewVariation(effective, family)
-  const blockers = blocking(problems)
-  const warns = warnings(problems)
+  const shown = shownProblems(problems, touched, reviewed)
+  const blockers = blocking(shown)
+  const warns = warnings(shown)
+  const review = () => { if (blocking(problems).length > 0) setReviewed(true); else onCollected(effective) }
 
   const setAxis = (axis: string, value: string) =>
     setDraft((d) => ({ ...d, axisValues: { ...d.axisValues, [axis]: value } }))
@@ -62,7 +68,7 @@ export function AddVariationDialog({ open, family, onCancel, onCollected }: AddV
       footer={
         <>
           <Button variant="secondary" onClick={onCancel}>Cancel</Button>
-          <Button variant="primary" disabled={blockers.length > 0} onClick={() => onCollected(effective)}>
+          <Button variant="primary" onClick={review}>
             Review…
           </Button>
         </>
@@ -79,7 +85,7 @@ export function AddVariationDialog({ open, family, onCancel, onCollected }: AddV
                   <Input
                     value={draft.axisValues[axis] ?? ''}
                     onChange={(e) => setAxis(axis, e.target.value)}
-                    placeholder={`e.g. ${axis === 'Taglia' ? 'L' : 'Nero'}`}
+                    placeholder={axisExample(axis, family) ? `e.g. ${axisExample(axis, family)}` : undefined}
                     autoComplete="off"
                   />
                 </label>
@@ -88,7 +94,7 @@ export function AddVariationDialog({ open, family, onCancel, onCollected }: AddV
           </>
         ) : (
           <span className="nds-cell-muted">
-            This family has no variation axes set, so there is nothing to tell children apart by yet.
+            This family has no options (such as colour or size) yet, so nothing tells its variations apart.
           </span>
         )}
       </div>
@@ -97,25 +103,26 @@ export function AddVariationDialog({ open, family, onCancel, onCollected }: AddV
         <div className="nds-cell-strong">Identity</div>
         <div className="nds-addvar-axes">
           <label className="nds-addvar-field">
-            <span className="nds-cell-muted">SKU{!skuTouched && suggested ? ' · suggested from the axes' : ''}</span>
+            <span className="nds-cell-muted">SKU{!skuTouched && suggested ? ' · made from the options' : ''}</span>
             <Input
               value={effective.sku}
               onChange={(e) => { setSkuTouched(true); setDraft((d) => ({ ...d, sku: e.target.value })) }}
+              onBlur={skuTouched ? left('sku') : undefined}
               autoComplete="off"
               spellCheck={false}
             />
           </label>
           <label className="nds-addvar-field">
             <span className="nds-cell-muted">Name</span>
-            <Input value={draft.name} onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} autoComplete="off" />
+            <Input value={draft.name} onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} onBlur={left('name')} autoComplete="off" />
           </label>
           <label className="nds-addvar-field">
             <span className="nds-cell-muted">Base price</span>
-            <Input value={draft.basePrice ?? ''} onChange={(e) => setDraft((d) => ({ ...d, basePrice: e.target.value }))} placeholder="0" inputMode="decimal" />
+            <Input value={draft.basePrice ?? ''} onChange={(e) => setDraft((d) => ({ ...d, basePrice: e.target.value }))} onBlur={left('basePrice')} placeholder="0" inputMode="decimal" />
           </label>
           <label className="nds-addvar-field">
             <span className="nds-cell-muted">Stock</span>
-            <Input value={draft.totalStock ?? ''} onChange={(e) => setDraft((d) => ({ ...d, totalStock: e.target.value }))} placeholder="0" inputMode="numeric" />
+            <Input value={draft.totalStock ?? ''} onChange={(e) => setDraft((d) => ({ ...d, totalStock: e.target.value }))} onBlur={left('totalStock')} placeholder="0" inputMode="numeric" />
           </label>
         </div>
       </div>
@@ -123,8 +130,9 @@ export function AddVariationDialog({ open, family, onCancel, onCollected }: AddV
       {(family?.children.length ?? 0) > 0 && (
         <div className="nds-grid-confirm-block">
           <div className="nds-cell-strong">Start from an existing child</div>
+          <label className="nds-addvar-field">
           <span className="nds-cell-muted">
-            Copies that child&apos;s channel content and attributes, without its colour, size or identifiers.
+            Copies that child&apos;s texts and details, without its colour, size and product codes.
           </span>
           {/* The DS Select takes children, not an options prop — it wraps the native element.
               🔴 Worded WITHOUT the literal element name: `ds-conformance-guard` matches the opening
@@ -140,6 +148,7 @@ export function AddVariationDialog({ open, family, onCancel, onCollected }: AddV
             <option value="">Start empty</option>
             {(family?.children ?? []).map((c) => <option key={c.id} value={c.id}>{c.sku}</option>)}
           </Select>
+          </label>
         </div>
       )}
 

@@ -204,7 +204,7 @@ describe('the shared Action cell', () => {
     expect(only.ariaLabel).toBe(`Action: Partial update. ${SHOPIFY_EXISTING_NOT_YET}`)
     expect(only.tooltip).not.toContain('only the fields you changed')
     // Amazon, Shopify and Etsy: the Shopify sentence after its market, then the other markets (Etsy among them).
-    const hint = `Shopify · GLOBAL: ${SHOPIFY_EXISTING_NOT_YET} Other markets: Publish sends only the fields you changed.`
+    const hint = `Shopify: ${SHOPIFY_EXISTING_NOT_YET} Other markets: Publish sends only the fields you changed.`
     expect(sharedPartialHint([cell(), shopify, etsy])).toBe(hint)
     expect(sharedActionValue([cell(), shopify, etsy], read)!.ariaLabel).toBe(`Action: Partial update on every market (3). ${hint}`)
     // No note anywhere (an Etsy market included): the usual hint.
@@ -213,7 +213,7 @@ describe('the shared Action cell', () => {
     expect(sharedActionValue([cell(), cell({ marketplace: 'DE' })], read)!.ariaLabel).toBe('Action: Partial update on every market (2). Publish sends only the fields you changed.')
     // The editor's Partial update says the same.
     expect(sharedActionEditorOptions([shopify, etsy]).find(o => o.value === 'partial')!.note)
-      .toBe(`The default. Shopify · GLOBAL: ${SHOPIFY_EXISTING_NOT_YET} Other markets: Publish sends only the fields you changed.`)
+      .toBe(`The default. Shopify: ${SHOPIFY_EXISTING_NOT_YET} Other markets: Publish sends only the fields you changed.`)
     expect(sharedActionEditorOptions([cell(), cell()]).find(o => o.value === 'partial')!.note).toBe('The default. Only the fields you changed.')
   })
 

@@ -1,11 +1,5 @@
 /* The sheet's own windows (the held-languages rule moved to the design system with the surface, `grid/sheet/sheet-surface.css`). */
 
-/* The footer's row count stays on one line; the notes beside it give way ("13" and "rows" stood on two lines at 1440). */
-.nds-grid-sheet-status-live > span:first-child:not(.nds-grid-sheet-noteslot) {
-  flex: none;
-  white-space: nowrap;
-}
-
 /* P1 — the body of the sheet's own questions (Delete: clear or reset; Set every row…). */
 .ps-dialog-body {
   display: grid;

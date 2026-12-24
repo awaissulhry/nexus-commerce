@@ -63,10 +63,11 @@ describe('an empty row\'s identity cell', () => {
   const [row] = makeNewRows('variation', 1, () => 'cell-1')
   const cell = (over = {}) => renderToStaticMarkup(createElement(NewRowCell, { row: { ...row, ...over }, onRemove: vi.fn() }))
 
-  it('asks for the SKU, wears "Not saved" and offers a named remove button', () => {
+  it('asks for the SKU in words that fit, says it is not saved, and offers a named remove button', () => {
     const html = cell()
     expect(html).toContain('>Type the SKU</span>')
-    expect(html).toContain('>Not saved</span>')
+    expect(html).toContain('New row, not saved')
+    expect(html).not.toContain('nds-pill')
     expect(html).toContain(NEW_ROWS_WORDS.newVariation)
     expect(html).toContain(`aria-label="${removeRowName(row)}"`)
     expect(removeRowName({ sku: 'GALE-L' })).toBe('Remove the new row GALE-L')

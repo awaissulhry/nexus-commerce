@@ -197,7 +197,9 @@ export function studioFieldHref(base: { pathname: string; search: string }, targ
   if (target.market) params.set('market', target.market)
   if (target.locale) params.set('locale', target.locale)
   if (target.accountId) params.set('account', target.accountId); else params.delete('account')
-  if (target.aliasId) params.set('alias', target.aliasId); else params.delete('alias')
+  // The studio reads the listing from `listing` (`contracts.tsx`); written as `alias` the link opened every listing.
+  if (target.aliasId) params.set('listing', target.aliasId); else params.delete('listing')
+  params.delete('alias')
   params.delete('tab')
   params.set('rec', target.rowId)
   params.set('cell', target.field)

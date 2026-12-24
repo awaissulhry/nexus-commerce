@@ -229,6 +229,8 @@ export interface ReadinessMemberRow extends ReadinessRowBase {
   parentId: string | null
   /** The parent product's own listing ("Parent listing"), shown first. */
   isParentListing: boolean
+  /** The variation's own words ("Black · L"): the names of one family start the same. Absent from an older API. */
+  variant?: string | null
 }
 
 /** GET /api/catalog-transfer/readiness/families */
@@ -272,6 +274,8 @@ export interface ReadinessMembersPage {
   total: number
   /** Variants in the whole family. */
   variantCount: number
+  /** The places in the family with their words, as on the families page: they name the store where two share a market. */
+  destinations?: ReadinessDestination[]
   rows: ReadinessMemberRow[]
 }
 

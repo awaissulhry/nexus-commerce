@@ -71,7 +71,12 @@ describe('coordinateProgressValue — a product at a channel coordinate, from th
 })
 
 describe('links and actions', () => {
-  it('studioFieldHref patches only its keys: scope, market, locale, account, alias, rec, cell — and drops the tab', () => {
+  it('studioFieldHref names an extra listing the way the studio reads it', () => {
+    const href = studioFieldHref({ pathname: '/p', search: '?listing=old' }, { scope: 'EBAY', market: 'IT', locale: 'it', accountId: 'acc', aliasId: 'alt', rowId: 'alt:c1', field: 'brand' })
+    expect(new URL(href, 'http://x').searchParams.get('listing')).toBe('alt')
+    expect(new URL(studioFieldHref({ pathname: '/p', search: '?listing=old' }, { scope: 'EBAY', aliasId: null, rowId: 'primary:c1', field: 'brand' }), 'http://x').searchParams.has('listing')).toBe(false)
+  })
+  it('studioFieldHref patches only its keys: scope, market, locale, account, listing, rec, cell — and drops the tab', () => {
     const href = studioFieldHref({ pathname: '/w/ws/products/p/edit/studio', search: '?market=IT&tab=errors&chip=x' },
       { scope: 'AMAZON', market: 'IT', locale: 'it', accountId: 'acc', aliasId: null, rowId: 'primary:c1', field: 'brand' })
     const url = new URL(href, 'http://x')

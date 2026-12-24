@@ -236,7 +236,7 @@ export function RecordPane({
         <div className={styles.group} style={{ padding: 12, marginBottom: 8 }}>
           {imagesError ? (
             <div className={`${styles.note} ${styles.noteError}`}>
-              <span>The images could not be read: {imagesError}. This is not “this record has no images”.</span>
+              <span title={imagesError}>The pictures could not be read. Close the record and open it again.</span>
             </div>
           ) : (
             <GalleryStrip images={images ?? NO_IMAGES} inheritedFrom={imagesInheritedFrom} />

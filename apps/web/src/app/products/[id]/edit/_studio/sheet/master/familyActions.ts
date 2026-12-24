@@ -34,6 +34,8 @@ import {
   type GridAction,
 } from '@/design-system/grid/actions/registry'
 
+import { typedAmount } from '@/lib/typed-money'
+
 import { ATTACH_MAX, UNLINK_MAX, type FamilyOps } from './familyOps'
 import { classifyListings } from './listingRisk'
 import { blocking, warnings, validateNewVariation, type NewVariationDraft } from './addVariation'
@@ -387,7 +389,7 @@ export function familyActions(ctx: FamilyActionContext): GridAction<StudioRow>[]
           sideEffects: [
             // 🔴 The thing the verb's name hides, and the reason this has a confirm at all.
             copyFrom && copiedListings
-              ? `Channel records are copied from ${copyFrom} on ${copiedListings.length} coordinates. They are not published, but stock synchronisation does not exclude them — the cascade filters on "sync paused", not on "published".`
+              ? `The ${copiedListings.length === 1 ? 'listing' : `${copiedListings.length} listings`} of ${copyFrom} ${copiedListings.length === 1 ? 'is' : 'are'} copied. They are not published, but stock changes are sent for them too.`
               : 'The child is created as a local draft. Review it before publishing.' ,
             ...warnings(validateNewVariation(d, family)).map((w) => w.message),
           ],
@@ -406,7 +408,7 @@ export function familyActions(ctx: FamilyActionContext): GridAction<StudioRow>[]
         const res = await ops.addVariation(p.parentId, {
           sku: d.sku.trim(),
           name: d.name.trim(),
-          ...(price ? { basePrice: Number(price) } : {}),
+          ...(typeof typedAmount(price) === 'number' ? { basePrice: typedAmount(price) as number } : {}),
           ...(stock ? { totalStock: Number(stock) } : {}),
           ...(Object.keys(axisValues).length > 0 ? { variantAttributes: axisValues } : {}),
           ...(d.copyFromProductId ? { copyFromProductId: d.copyFromProductId, copyGroups: ['content', 'attributes'] } : {}),

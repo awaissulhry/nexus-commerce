@@ -23,7 +23,7 @@ export function AliasPublishControl({ alias, rows }: AliasPublishControlProps) {
     problems.set(key, group)
   }
   return <div className="nds-alias-publish">
-    <Banner tone={selected.length === 0 ? 'neutral' : [...problems.values()].some(p => p.error) ? 'warning' : 'info'} title={[...problems.values()].some(p => p.error) ? 'Some fields need a value first' : 'The fields are ready'}>
+    <Banner tone={selected.length === 0 ? 'neutral' : [...problems.values()].some(p => p.error) ? 'warning' : 'info'} title="Saved values checked">
       {selected.length} {selected.length === 1 ? 'row' : 'rows'} of this listing checked: the fields of this sheet only. Publish checks the rest before it sends.
     </Banner>
     {[...problems.entries()].map(([key, problem]) => <div key={key}>

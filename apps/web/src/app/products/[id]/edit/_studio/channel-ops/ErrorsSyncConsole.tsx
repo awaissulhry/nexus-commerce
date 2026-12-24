@@ -118,6 +118,7 @@ export function ErrorsSyncConsole({ productId, channel, marketplace, accountId, 
         )}
         {/* Always there, also when the list is empty: an empty list must not read as "all is well everywhere". */}
         {page?.scope.coverageNote && <p className={styles.muted}>{page.scope.coverageNote}{(page.sources ?? []).filter((s) => !s.queried).map((s) => ` ${s.sentence}`).join('')}</p>}
+        {page && !page.sources && <p className={styles.muted}>Nexus did not say which lists it read. So this list can miss something.</p>}
       </div>
       {sending && <QueueRetryDialog request={{ ids: sendableIds(sending) }} scope={causeWords(sending).title} onClose={() => setSending(null)}
         onDone={(words) => { setSending(null); toast(words, 'success'); reload() }} />}
