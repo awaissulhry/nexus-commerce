@@ -8,6 +8,7 @@ import { roughInUse } from '@nexus/factory-domain/costing/keep/standard'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { PRODUCT_SETTINGS_MANAGE } from '@nexus/factory-domain/product/lifecycle/permissions'
 import { PRODUCT_STYLES_MANAGE, PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
+import { asksAgain } from '@nexus/factory-domain/product/styles/protection'
 import type { ProductType } from '@nexus/factory-domain/product/styles/rules'
 import type { CreateTypeBody, ListTypesQuery, SetStyleTypeBody, StyleTypeView, TypeStatusBody, TypeView, UpdateTypeBody } from '@nexus/factory-domain/product/types/contracts'
 import {
@@ -25,7 +26,8 @@ import {
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { requireEditRule } from '../lifecycle/edit-rule'
-import { assertMayWrite, contextOf, isUniqueViolation, readStyle } from '../styles/store'
+import { madeOrSold } from '../styles/protection'
+import { assertMayWrite, contextOf, isUniqueViolation, readStyle, typeNameOf } from '../styles/store'
 // B-W2b-283 (FU1:04): who changed the type last ("Changed by" without audit.read).
 import { changedByOf, updatedByOf } from '../settings/changed-by'
 
@@ -491,18 +493,23 @@ export async function setStyleType(caller: CommandCaller, styleId: string, body:
     { name: 'product.styles.setType', idempotencyKey, input: { styleId, ...body }, record: { type: 'Style', id: styleId, expectedVersion: body.version } },
     async (tools) => {
       const { tx } = tools
-      const style = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { code: true, status: true, companyId: true, productType: true, productTypeProfileId: true } })
+      const style = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { code: true, name: true, description: true, status: true, companyId: true, productType: true, productTypeProfileId: true, ppeCategory: true, protectionSaid: true } })
       if (style.status === 'ARCHIVED') throw new InvalidStateError('This style is archived: reactivate it before changing it.')
+      let opened: { ppeCategory?: 'CATEGORY_II'; protectionSaid?: false } = {}
       if (style.productTypeProfileId !== body.typeId) {
         await requireEditRule(tx, styleId, 'SPEC')
+        const type = body.typeId === null ? null : await tx.productTypeProfile.findUnique({ where: { id: body.typeId }, select: TYPE_SELECT })
         if (body.typeId !== null) {
-          const problem = typeForStyleProblem(await tx.productTypeProfile.findUnique({ where: { id: body.typeId }, select: TYPE_SELECT }), style)
+          const problem = typeForStyleProblem(type, style)
           if (problem) throw invalid([{ path: 'body/typeId', message: problem }])
         }
-        await tx.style.update({ where: { id: styleId }, data: { productTypeProfileId: body.typeId }, select: { id: true } })
-        tools.emit({ type: 'style.updated', subject: styleId, companyId: style.companyId, payload: { styleId, code: style.code, fields: ['productTypeProfileId'] } })
+        // "It does not protect" was said about a T-shirt, and now it is one of the boots: the question is open again (../styles/protection). With
+        // pieces out there the running work goes on as it began.
+        if (asksAgain(style, style, await typeNameOf(tx, styleId), type?.name ?? null)) opened = { protectionSaid: false, ...((await madeOrSold(tx, [styleId])).has(styleId) ? {} : { ppeCategory: 'CATEGORY_II' as const }) }
+        await tx.style.update({ where: { id: styleId }, data: { productTypeProfileId: body.typeId, ...opened }, select: { id: true } })
+        tools.emit({ type: 'style.updated', subject: styleId, companyId: style.companyId, payload: { styleId, code: style.code, fields: ['productTypeProfileId', ...Object.keys(opened)] } })
       }
-      tools.audit({ action: 'product.styles.setType', recordType: 'Style', recordId: styleId, companyId: style.companyId, before: { productTypeProfileId: style.productTypeProfileId }, after: { productTypeProfileId: body.typeId } })
+      tools.audit({ action: 'product.styles.setType', recordType: 'Style', recordId: styleId, companyId: style.companyId, before: { productTypeProfileId: style.productTypeProfileId, ...(opened.protectionSaid === false ? { protectionSaid: true, ppeCategory: style.ppeCategory } : {}) }, after: { productTypeProfileId: body.typeId, ...opened } })
       return styleTypeViewOf(tx, styleId)
     },
   )

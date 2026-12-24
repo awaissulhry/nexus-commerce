@@ -81,7 +81,7 @@ async function request(partyId: string | null, words = 'Made-up: a racing jacket
   const { inquiry } = await ok('ada', 'POST', '/sales/inquiries', { companyId: companyA, source: 'PHONE', ...(partyId ? { partyId } : { prospect: { company: 'Made-up Moto Club' } }), request: words, lines: [{ description: 'Made-up: racing jacket, own logo', quantity: 20 }] }, 201)
   return inquiry
 }
-const draftBody = (version: number, key: string, extra: Json = {}) => ({ version, code: code(key), productType: 'OTHER', sizeScaleId: scale, sizes: ['50', '52'], baseSize: '52', ppeCategory: 'NOT_PPE', ...extra })
+const draftBody = (version: number, key: string, extra: Json = {}) => ({ version, code: code(key), productType: 'OTHER', sizeScaleId: scale, sizes: ['50', '52'], baseSize: '52', ppeCategory: 'CATEGORY_II', ...extra })
 
 beforeAll(async () => {
   h = await startHarness('th2_style_draft')

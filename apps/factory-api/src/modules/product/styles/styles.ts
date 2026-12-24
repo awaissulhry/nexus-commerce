@@ -5,7 +5,7 @@ import { anyOf, scopeWhere, type WhereClause } from '@nexus/factory-domain/core/
 import { colourwayListProblems, normaliseColourway } from '@nexus/factory-domain/product/styles/colourways'
 import type { CreateStyleBody, GarmentTrackingBody, ListStylesQuery, StyleRow, StyleView, UpdateStyleBody } from '@nexus/factory-domain/product/styles/contracts'
 import { followPlan, generatePlan } from '@nexus/factory-domain/product/styles/matrix'
-import { asksAgain } from '@nexus/factory-domain/product/styles/protection'
+import { asksAgain, saysMore } from '@nexus/factory-domain/product/styles/protection'
 import { alsoCalled } from '@nexus/factory-domain/product/styles/protects-by-name'
 import { PRODUCT_STYLES_MANAGE, PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import {
@@ -74,6 +74,7 @@ import {
   templateProblems,
   VARIANT_COLUMNS,
   withRefs,
+  typeNameOf,
 } from './store'
 
 /**
@@ -294,9 +295,10 @@ export async function prepareStyleWith(reads: <T>(read: (client: FactoryClient |
 
 /**
  * The style made inside the caller's command (createStyle's, or Make style draft's): checked again, written, audited, its event.
- * s2-lines-tabs (D3): `ownCustomer` — made at a Confirm for the order's own customer (store.ts brandProblems).
+ * s2-lines-tabs (D3): `ownCustomer` — made at a Confirm for the order's own customer (store.ts brandProblems). `kind`: what it is, where no type of
+ * the factory's own says so ("T-shirt").
  */
-export async function makeStyleInCommand(tools: CommandTools, body: CreateStyleBody, prepared: PreparedStyle, options: { readonly ownCustomer?: boolean } = {}): Promise<StyleView> {
+export async function makeStyleInCommand(tools: CommandTools, body: CreateStyleBody, prepared: PreparedStyle, options: { readonly ownCustomer?: boolean; readonly kind?: string } = {}): Promise<StyleView> {
   const { tx, now } = tools
   const { companyId, typeId, sizeScaleId, input, colourways } = prepared
   if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) {
@@ -305,7 +307,7 @@ export async function makeStyleInCommand(tools: CommandTools, body: CreateStyleB
   const scale = await scaleProblems(tx, sizeScaleId, companyId, true)
   if (scale.length > 0) throw invalid(scale)
   // B-W2b-221: the type checked again in the transaction (archived meanwhile: refused in words before the database).
-  if (typeId !== null) await typeDefaultsForNewStyle(tx, typeId, { productType: body.productType, companyId })
+  const kind = typeId === null ? options.kind : (await typeDefaultsForNewStyle(tx, typeId, { productType: body.productType, companyId })).kind
   const outcome = newStyle(input, await readScaleSizes(tx, sizeScaleId))
   if (!outcome.ok) throw invalid(prefixed(outcome.issues))
   const style = outcome.style
@@ -316,7 +318,7 @@ export async function makeStyleInCommand(tools: CommandTools, body: CreateStyleB
   for (const [index, colourway] of colourways.entries()) problems.push(...(await colourProblems(tx, colourway.colourId, companyId, `body/colourways/${index}/colourId`)))
   if (problems.length > 0) throw invalid(problems)
   if (await codeTaken(tx, style.code)) throw codeConflict(style.code)
-  const declared = declarationStop(tools.context, { companyId, name: style.name, productType: style.productType, ppeCategory: style.ppeCategory, protectionSaid: style.protectionSaid })
+  const declared = declarationStop(tools.context, { companyId, name: style.name, description: style.description, productType: style.productType, ppeCategory: style.ppeCategory, protectionSaid: style.protectionSaid }, kind)
   await passChecks(tools, declared ? [declared] : [], body.override)
 
   const id = newId()
@@ -383,8 +385,9 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
       const scaleId = patch.sizeScaleId ?? current.sizeScaleId
       const scale = await scaleProblems(tx, scaleId, row.companyId, scaleId !== current.sizeScaleId)
       if (scale.length > 0) throw invalid(scale)
-      const turns = asksAgain(current, patch.productType ?? current.productType)
-      const change = changeStyle(current, patch as StylePatch, await readScaleSizes(tx, scaleId), { out: turns && (await madeOrSold(tx, [styleId])).has(styleId) })
+      const kind = await typeNameOf(tx, styleId)
+      const turns = asksAgain(current, { productType: patch.productType ?? current.productType, name: patch.name ?? current.name, description: patch.description === undefined ? current.description : patch.description }, kind)
+      const change = changeStyle(current, patch as StylePatch, await readScaleSizes(tx, scaleId), { out: turns && (await madeOrSold(tx, [styleId])).has(styleId), kind })
       if (!change.ok) throw invalid(prefixed(change.issues))
       const { style: next, changed } = change
       // owr-s4-f10 (finish walk W4; prototype prod.js:71-73 — every size chip needs a draft): a released revision freezes how the product
@@ -400,9 +403,10 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
       const checks: CheckResult[] = [...(!frozenSizes ? [] : onlyMoreSizes(current, next, changed) ? [sizeAdded(current, next)] : [{ code: 'SIZES_FROZEN', words: SIZES_FROZEN, overridable: true }]), ...(rule ? [rule] : [])]
       // A product whose pieces are out there does not stop being protective by an edit: the right for declarations, and a reason that is kept.
       // Asked only when this edit says something about it: a new name on a product nobody spoke about yet takes nothing away.
-      // Other goods that become riding clothing, with an answer in the same edit: a first answer, about the type it becomes.
+      // Other goods that become riding clothing, or get the name of something that protects, with an answer in the same edit: a first answer, about
+      // what they become.
       const anew = turns && next.protectionSaid
-      const protection = anew || changed.includes('protectionSaid') || changed.includes('ppeCategory') ? await protectionStop(tx, context, { id: styleId, companyId: row.companyId, name: current.name, description: current.description, productType: current.productType === 'OTHER' ? next.productType : current.productType, ppeCategory: current.ppeCategory, protectionSaid: current.protectionSaid && !anew }, next.ppeCategory) : null
+      const protection = anew || changed.includes('protectionSaid') || changed.includes('ppeCategory') ? await protectionStop(tx, context, { id: styleId, companyId: row.companyId, ...saysMore(current, next), ppeCategory: current.ppeCategory, protectionSaid: current.protectionSaid && !anew }, next.ppeCategory) : null
       if (protection) checks.push(protection)
       await passChecks(tools, checks, body.override)
       const guarded = await styleRowRefusal(tx, styleId, next, changed)

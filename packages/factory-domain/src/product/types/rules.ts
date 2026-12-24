@@ -62,6 +62,8 @@ export type DefaultField = (typeof DEFAULT_FIELDS)[number]
 
 /** What a type gives, after inheritance, and which type each value comes from. */
 export interface EffectiveType {
+  /** The type's own. */
+  readonly name: string
   readonly requiredAttributes: readonly { readonly name: string; readonly fromTypeId: string }[]
   readonly defaults: { readonly [Field in DefaultField]: { readonly value: TypeRow[Field]; readonly fromTypeId: string | null } }
 }
@@ -87,7 +89,7 @@ export function effectiveType(chain: readonly TypeRow[]): EffectiveType {
       requiredAttributes.push({ name, fromTypeId: row.id })
     }
   }
-  return { requiredAttributes, defaults }
+  return { name: chain[0]?.name ?? '', requiredAttributes, defaults }
 }
 
 /** A style's values as far as required attributes go (any field; null, '' and [] are empty). */
@@ -102,6 +104,8 @@ export function missingAttributes(style: StyleValues, required: readonly { reado
 
 /** The defaults a new style of the type takes, in Style's columns (null: the type gives none). */
 export interface StyleDefaults {
+  /** The type's own name: what its products are ("T-shirt"). */
+  readonly kind: string
   readonly sizeScaleId: string | null
   readonly measurementTemplateId: string | null
   readonly ppeCategory: PpeCategory | null
@@ -114,6 +118,7 @@ export interface StyleDefaults {
 export function styleDefaultsOf(effective: EffectiveType): StyleDefaults {
   const { defaults } = effective
   return {
+    kind: effective.name,
     sizeScaleId: defaults.defaultSizeScaleId.value,
     measurementTemplateId: defaults.measurementTemplateId.value,
     ppeCategory: defaults.defaultPpeCategory.value,
@@ -125,6 +130,8 @@ export function styleDefaultsOf(effective: EffectiveType): StyleDefaults {
 
 /** A new style's fields as typed (undefined: left out), the fields the type fills. */
 export interface NewStyleTyped {
+  readonly name?: string | undefined
+  readonly description?: string | null | undefined
   readonly productType?: string | undefined
   readonly sizeScaleId?: string | undefined
   readonly mtmAllowed?: boolean | undefined
@@ -139,15 +146,15 @@ export interface NewStyleTyped {
 /**
  * What a new style takes from its type: each field the person left out, from the type's defaults. The measurement template
  * only for a style that may be made to measure (W1's rule), the PPE standard and class only when the style's category is
- * the type's (a style typed "not PPE" takes no standard). A type of riding clothing that says "not protective" says it for no product: that is
- * declared for each one (../styles/protection), so the style stays "not said yet". Nor does a type answer where the person leaves the question open.
+ * the type's (a style typed "not PPE" takes no standard). A type that says "not protective" says it only for what is harmless for sure, by its own
+ * name or by the type's ("T-shirt"): anything else is declared for each one (../styles/protection), so the style stays "not said yet". Nor does a type answer where the person leaves the question open.
  */
 export function fillFromType<Body extends NewStyleTyped>(body: Body, defaults: StyleDefaults): Body {
   const filled = { ...body } as Record<string, unknown>
   if (body.sizeScaleId === undefined && defaults.sizeScaleId !== null) filled.sizeScaleId = defaults.sizeScaleId
   if (body.measurementTemplateId === undefined && body.mtmAllowed === true && defaults.measurementTemplateId !== null) filled.measurementTemplateId = defaults.measurementTemplateId
   if (body.protectionSaid === false) return filled as Body
-  if (body.ppeCategory === undefined && defaults.ppeCategory !== null && declaredNo(body.productType ?? 'OTHER', defaults.ppeCategory) === null) filled.ppeCategory = defaults.ppeCategory
+  if (body.ppeCategory === undefined && defaults.ppeCategory !== null && declaredNo({ productType: body.productType ?? 'OTHER', name: body.name ?? '', description: body.description }, defaults.ppeCategory, defaults.kind) === null) filled.ppeCategory = defaults.ppeCategory
   const category = (filled.ppeCategory as PpeCategory | undefined) ?? null
   if (category !== null && category !== 'NOT_PPE' && category === defaults.ppeCategory) {
     if (body.ppeStandard === undefined && defaults.ppeStandard !== null) filled.ppeStandard = defaults.ppeStandard
