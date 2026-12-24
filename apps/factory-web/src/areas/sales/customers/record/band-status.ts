@@ -67,3 +67,6 @@ export function needChipsOf(needs: CustomerNeeds | null | undefined): readonly N
   })
 }
 // ---- end owr-b-5a
+
+/** Whether an order is started for this customer: active, and no hold in force (one still being read holds nothing; the server decides). */
+export const takesOrders = (status: PartyStatus, onHold: boolean | null): boolean => customerBandStatusOf(status, onHold) === 'ACTIVE'

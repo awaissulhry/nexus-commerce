@@ -121,7 +121,7 @@ export function workEmptyOf(
   customer: string,
   t: (key: string, params?: Record<string, string | number>) => string,
   allHref: string,
-  door: { readonly phase?: OrderPhase | null; readonly plain?: boolean; readonly drafts?: { readonly count: number; readonly href: string } | null; /** cw fx5 (W-11): the priority door's level, in words. */ readonly priority?: string | null } = {},
+  door: { readonly phase?: OrderPhase | null; readonly plain?: boolean; readonly drafts?: { readonly count: number; readonly href: string } | null; /** cw fx5 (W-11): the priority door's level, in words. */ readonly priority?: string | null; /** False: no order is started for this customer now (the band's own rule). */ readonly mayNew?: boolean } = {},
 ): OrdersListModel['empty'] {
   const all = { href: allHref, label: t('customers.work.showAll') }
   const plain = door.plain !== false
@@ -136,7 +136,7 @@ export function workEmptyOf(
   // F-CP-102: each keyed to its view (the sheet shows it on that view when nothing else narrows it).
   if (rows === 'all') {
     const drafts = door.drafts && door.drafts.count > 0 ? door.drafts : null
-    return { title: t('customers.work.emptyAll', { customer }), view: 'all', newOrder: true /* F-CP-104: New order beside it */, ...(drafts ? { body: t('customers.work.emptyDrafts', { count: drafts.count }), link: { href: drafts.href, label: t('customers.work.showDrafts') } } : {}) }
+    return { title: t('customers.work.emptyAll', { customer }), view: 'all', ...(door.mayNew === false ? {} : { newOrder: true }) /* F-CP-104: New order beside it */, ...(drafts ? { body: t('customers.work.emptyDrafts', { count: drafts.count }), link: { href: drafts.href, label: t('customers.work.showDrafts') } } : {}) }
   }
   if (rows === 'IN_PRODUCTION') return { title: t('customers.work.empty', { customer }), link: all, view: 'IN_PRODUCTION' }
   if (rows === 'late') return plain ? { title: t('customers.work.none.late', { customer }), link: all, always: true } : null
@@ -295,7 +295,7 @@ export interface WorkTabProps {
   readonly urgencyFoot?: UrgencyFoot | null
   /** cw fx5 (walk W-10): the reader may open Sales › Incoming — "Replies waiting on us" is a door only then (else its count, plain). */
   readonly mayIncoming?: boolean
-  /** The page's "New order": the draft of this customer, its lines open (use-start-order.ts). */
+  /** The page's "New order": the draft of this customer, its lines open (use-start-order.ts); absent: no order for this customer now. */
   readonly onNewOrder?: () => void
   /** F-CP-104: the page's ask (⋯ Import orders for <customer>…), served once the sheet is here; then `onAsked`. */
   readonly ask?: WorkAsk | null
@@ -442,6 +442,7 @@ function WorkSheet({ party, prefix, work, can, picked, onPick, onFocus, onWindow
     empty:
       workEmptyOf(rows, waiting, party.name, t, all, {
         phase,
+        mayNew: onNewOrder !== undefined,
         // cw fx5 (walk W-11): a priority door's own sentence, the level in the words the Priority chip says it.
         priority: sheet.model.extra?.priority ? d(`priority.level.${sheet.model.extra.priority}`) : null,
         plain: sheet.model.q.trim() === '' && !sheet.model.brand && !sheet.model.company && !sheet.model.cf && !sheet.model.kind && !sheet.model.bar?.own /* N33 */ && Object.keys(sheet.model.extra ?? {}).every((key) => key === 'phase' || key === 'priority'),
