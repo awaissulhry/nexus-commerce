@@ -5,7 +5,8 @@ import type { ApiClient } from '../../../../lib/api/client'
 /** The first price of a product (the API's sales/first-price): where it stands today, the press, its way back. Only with the price right. */
 const place = {
   no: z.enum(FIRST_PRICE_NO).nullable(),
-  price: z.string().nullable(),
+  /** Left out for a person without the price right (their window never asks). */
+  price: z.string().nullable().optional(),
   list: z.object({ id: z.string(), name: z.string() }).nullable(),
   until: z.string().nullable(),
 }
