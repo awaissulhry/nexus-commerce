@@ -338,7 +338,7 @@ function TodayLists() {
     }, 500)
   }, [loadIncoming])
   useEffect(() => () => (incomingTimer.current ? clearTimeout(incomingTimer.current) : undefined), [])
-  useLiveBus({ onChange: (change) => incomingWants(change.type) && incomingAgain(), onReconnect: incomingAgain }, readsIncoming)
+  useLiveBus({ onChange: (change) => incomingWants(change) && incomingAgain(), onReconnect: incomingAgain }, readsIncoming)
   // ---- end B-TH-239
 
   const loadLayout = useCallback(async () => {

@@ -215,14 +215,17 @@ describe('a question from outside reaches who answers it', () => {
     expect(await bells(customer)).toEqual({ bob: 0, sara: 1, fia: 0 })
   })
 
-  it('who invited them has left: whoever may invite people hears it, never nobody', async () => {
-    const [gone, CARRIER] = [newId(), 'made-up.carrier@example.com']
+  it('who invited them has left: whoever may invite people to this record hears it, never nobody; a colleague who follows it is enough', async () => {
+    const [gone, order, CARRIER] = [newId(), seedUuid(NS, 'sales:SO1'), 'made-up.carrier@example.com']
     await admin(`BEGIN; SET LOCAL session_replication_role = replica;
       INSERT INTO "User" (id, "tenantId", email, "displayName", status, locale) VALUES ('${gone}', '${T}', 'gone@outside-asks.example.com', 'Made-up who left', 'DEACTIVATED', 'en');
-      INSERT INTO "RecordShare" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", email, permissions, "expiresAt", "createdById", "createdAt", "updatedAt") VALUES ('${newId()}', '${T}', '${companyA}', 'Party', '${customer}', '${customer}', '${CARRIER}', '{VIEW,COMMENT}', now() + interval '5 days', '${gone}', now(), now()); COMMIT`)
-    const before = await bells(customer)
-    await wrote({ type: 'Party', id: customer }, 'INBOUND', 'Made-up: the carrier asks.', CARRIER)
-    // The buyer and Sales may invite; finance may not.
-    expect(await bells(customer)).toEqual({ bob: before.bob + 1, sara: before.sara + 1, fia: 0 })
+      INSERT INTO "RecordShare" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", email, permissions, "expiresAt", "createdById", "createdAt", "updatedAt") VALUES ('${newId()}', '${T}', '${companyA}', 'SalesOrder', '${order}', '${customer}', '${CARRIER}', '{VIEW,COMMENT}', now() + interval '5 days', '${gone}', now(), now()); COMMIT`)
+    await wrote({ type: 'SalesOrder', id: order }, 'INBOUND', 'Made-up: the carrier asks.', CARRIER)
+    // Sales keeps the orders; the buyer may invite people too, but not to an order.
+    expect(await bells(order)).toEqual({ bob: 0, sara: 1, fia: 0 })
+    await admin(`UPDATE "Notification" SET "readAt" = now() WHERE "recordId" = $1`, [order])
+    await admin(`INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason, muted) VALUES ($1, $2, 'SalesOrder', $3, $4, 'CHOSE', false)`, [newId(), T, order, PEOPLE.sara])
+    await wrote({ type: 'SalesOrder', id: order }, 'INBOUND', 'Made-up: the carrier asks again.', CARRIER)
+    expect(await bells(order)).toEqual({ bob: 0, sara: 1, fia: 0 })
   })
 })

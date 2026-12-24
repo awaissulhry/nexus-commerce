@@ -8,6 +8,7 @@ import { authorNameOf } from '@nexus/factory-domain/shares/rules'
 import { events as threadEvents } from '@nexus/factory-domain/threads/events'
 import type { CommandTx } from '../../../core/command'
 import { NOTHING_READ } from '../../threads/first-day'
+import { shareRecordOf } from '../../shares/records'
 import { recordLabelOf } from '../../threads/labels'
 import { mayOnConversation, officeReaderOf } from '../../threads/order-wall'
 import { wallScopeOf } from '../../threads/records'
@@ -17,7 +18,8 @@ import type { Draft, FanOutRule, RuleContext } from '../fan-out'
  * A question from outside that would reach nobody (thread.message_posted, INBOUND): the accountant asks on the accounting page, a supplier or a
  * workshop writes on its own page, on an order or on a job, and nobody follows that record. It rings for who answers there (factory-domain
  * threads/chat/account answersOutside: who hands the months over; who sends purchase orders), while they may read the conversation; for a page
- * opened by a link (an inspector, a carrier, a laboratory), for the person who invited them too; that person has left: for who may invite.
+ * opened by a link (an inspector, a carrier, a laboratory), for the person who invited them too; that
+ * person has left and nobody follows the record: for who may invite people to it.
  *
  * ONE bell until they read it: somebody with this notice of this conversation still open gets no second one. Read is read, wherever: who opened the
  * conversation itself (from Today, among the chats) has read it too, and our answer settles the notice of everybody: the next question rings anew.
@@ -72,27 +74,36 @@ export const OUTSIDE_ASK_RULES: readonly FanOutRule[] = Object.freeze([
       const party = await tx.party.findUnique({ where: { id: thread.partyId }, select: { roles: true, legalName: true, tradeName: true } })
       if (!party) return []
       const message = await tx.message.findUnique({ where: { id: payload.messageId }, select: { mentionedUserIds: true, authorName: true } })
-      const inviters = message ? await inviterOf(tx, { ...record, partyId: thread.partyId }, message.authorName, context.now) : null
-      const invited = inviters ?? new Set<string>()
-      // Who invited them has left: whoever may invite people to such a record hears it, or nobody would.
-      let stillHere = false
-      for (const userId of invited) stillHere ||= (await context.reader(userId)) !== null
-      const right = answersOutside(record.type, party.roles) ?? (inviters !== null && !stillHere ? PARTNERS_SHARES_MANAGE : null)
-      if (right === null && invited.size === 0) return []
+      if (!message) return []
+      const invited = await inviterOf(tx, { ...record, partyId: thread.partyId }, message.authorName, context.now)
+      const answering = answersOutside(record.type, party.roles)
+      if (answering === null && invited === null) return []
       const label = await recordLabelOf(tx, record.type, record.id)
-      if (!message || label === null) return []
-      const people = right === null ? [...invited] : [...new Set([...invited, ...(await context.people())])]
-      const follows = await tx.recordFollower.findMany({ where: { recordType: record.type, recordId: record.id }, select: { userId: true } })
+      if (label === null) return []
+      const scope = await wallScopeOf(tx, thread)
+      const reads = async (userId: string): Promise<boolean> => {
+        const reader = await context.reader(userId)
+        return reader !== null && mayOnConversation(tx, officeReaderOf(reader.actor, userId), THREADS_READ, record, scope)
+      }
+      const someoneReads = async (userIds: Iterable<string>): Promise<boolean> => {
+        for (const userId of userIds) if (await reads(userId)) return true
+        return false
+      }
+      const follows = await tx.recordFollower.findMany({ where: { recordType: record.type, recordId: record.id }, select: { userId: true, muted: true } })
+      // Who invited them has left, or has a job without this conversation, and nobody took the record over (follows it): whoever may invite people to it.
+      const abandoned = answering === null && !(await someoneReads(invited ?? [])) && !(await someoneReads(follows.flatMap((follow) => (follow.muted ? [] : [follow.userId]))))
+      const inviting = abandoned ? shareRecordOf(record.type) : undefined
+      const rights: readonly Permission[] | null = answering !== null ? [answering] : inviting ? [PARTNERS_SHARES_MANAGE, inviting.manage] : null
+      const people = rights === null ? [...(invited ?? [])] : [...new Set([...(invited ?? []), ...(await context.people())])]
       const unread = (await openNotices(tx, record, thread.id)).filter((notice) => !notice.read)
       const told = new Set([...follows, ...unread].map((row) => row.userId).concat(message.mentionedUserIds))
-      const scope = await wallScopeOf(tx, thread)
-      const answers = (actor: Parameters<typeof can>[0], one: Permission | null) => one !== null && holds(actor, HOME_VIEW) && can(actor, one, scope) && can(actor, THREADS_POST, scope)
+      const answers = (actor: Parameters<typeof can>[0]) => rights !== null && holds(actor, HOME_VIEW) && [...rights, THREADS_POST].every((right) => can(actor, right, scope))
       const anchor = await conversationAnchor(tx, thread, payload.messageId)
       const drafts: Draft[] = []
       for (const userId of people) {
         if (told.has(userId)) continue
         const reader = await context.reader(userId)
-        if (!reader || !(invited.has(userId) || answers(reader.actor, right)) || !(await mayOnConversation(tx, officeReaderOf(reader.actor, userId), THREADS_READ, record, scope))) continue
+        if (!reader || !(invited?.has(userId) || answers(reader.actor)) || !(await reads(userId))) continue
         drafts.push({ userId, category: 'ASSIGNMENT', record: { ...record, label }, companyId: thread.companyId, anchor, messageKey: OUTSIDE_ASKS_KEY, params: { title: party.tradeName ?? party.legalName, messageId: payload.messageId }, actorId: null })
       }
       return drafts
