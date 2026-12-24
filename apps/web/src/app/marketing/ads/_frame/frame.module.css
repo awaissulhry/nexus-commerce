@@ -38,6 +38,10 @@
 .band[data-menu] .trail { padding-left: var(--nds-space-20); }
 @media (max-width: 760px) {
   .band :global(.nds-workspace-subheader-main > .nds-pagehdr), .band[data-menu] :global(.nds-workspace-subheader-main > .nds-pagehdr) { padding: var(--nds-space-10) var(--nds-space-16); }
+  /* A page of today: the crumbs get the whole row and the controls stand under them (the design system puts icon controls
+     beside a title, which is right for a title alone). */
+  .band :global(.nds-workspace-subheader-main > .nds-pagehdr:not(.phone-compact)) { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .band :global(.nds-pagehdr:not(.phone-compact) > .nds-pagehdr-actions > .nds-btn.icon + :not(.nds-btn)) { margin-left: var(--nds-space-8); }
   .barSlot, .band[data-menu] .barSlot, .trail, .band[data-menu] .trail, .ownHead, .band[data-menu] .ownHead { padding-inline: var(--nds-space-16); }
 }
 
