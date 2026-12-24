@@ -128,6 +128,8 @@ export interface RecordThreadSlots {
   head?: ReactNode
   /** The designer's wall: the band under the head (who does not read this chat) and the cards over the box (what waits for the office). */
   wall?: { readonly band: ReactNode; readonly cards: ReactNode } | null
+  /** The talk before the order (./talk): the line under the head of an order's chat, and what stands in the place of the box once a sent order is an order. */
+  talk?: { readonly line: ReactNode; readonly instead: ReactNode | null } | null
   /** Saved replies ▾ beside the @ button. */
   helpers?: ReactNode
   /** The pop-ups the bands open (file viewer, Files view, the doors' dialogs): drawn after the column. */
@@ -229,6 +231,7 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
         {model.feed.state !== 'forbidden' && slots?.head ? slots.head : place ? <PanelHead tools={<PanelPickMenu />} /> : slots?.top ? <TitleOnly pick={slots.top} /> : null}
         {/* tw- W2.1 (W-080, Z14): the pinned bar — the second and last band above the first message (S7). */}
         {model.feed.state !== 'forbidden' && model.pinned && model.pinned.length > 0 ? <PinnedBar pins={model.pinned} onJump={actions.onJump} /> : null}
+        {model.feed.state !== 'forbidden' ? slots?.talk?.line : null}
         {model.feed.state !== 'forbidden' ? slots?.wall?.band : null}
         {model.notice && (
           <div className="fw-rt-notice" role={model.notice.tone === 'danger' ? 'alert' : 'status'}>
@@ -260,7 +263,8 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
           }}
         />
         {model.feed.state !== 'forbidden' ? slots?.wall?.cards : null}
-        {model.feed.state !== 'forbidden' && (
+        {model.feed.state !== 'forbidden' && slots?.talk?.instead ? slots.talk.instead : null}
+        {model.feed.state !== 'forbidden' && !slots?.talk?.instead && (
           <Composer
             context={composer.context}
             draft={composer.draft}

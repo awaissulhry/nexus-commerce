@@ -721,6 +721,8 @@ function Conversation({ type, id, focus = false, title, onRecord, onMissing, onM
           said,
           accessLine,
           failed,
+          before: read?.before,
+          nowOrder: read?.now,
           // B-TH-286: one line per pin — who wrote it, one line of its words (or why not); never who pinned.
           pins: pins.map((pin) => ({ id: pin.messageId, author: pin.message.removed ? null : pin.message.authorName, words: pin.message.excerpt, date: pin.pinnedAt, pinnedAt: pin.pinnedAt, files: pin.message.attachmentCount, removed: pin.message.removed })),
           // F-CP-156: "Ask <name>, factory designer" in the box's chips row; an "@" being typed: the chip completes it.
@@ -764,6 +766,7 @@ function Conversation({ type, id, focus = false, title, onRecord, onMissing, onM
           setReplyTo(null)
         }}
         onJump={(messageId) => void jumpTo(messageId)}
+        onTalk={(talk) => frame.ask(talk)}
         onDismissNotice={() => setFailed(null)}
         onMore={() => void more()}
         onRetry={() => {

@@ -163,3 +163,12 @@
   }
 }
 /* ── end F-OP-217 */
+
+/* The talk before the order: one quiet line under the head of an order's chat (./talk). */
+.fw-rt-talk {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--nds-border);
+}

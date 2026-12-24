@@ -11,6 +11,9 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { officeMediaPort, useMessageDelete } from './use-message-delete'
 import { isDesigner } from '../../../lib/session/designer'
 import { useDesignerWall } from './use-designer-wall'
+import { useChatPanel } from '../../../lib/record-frame/chat-panel'
+import type { TalkTarget } from '../../../lib/record-thread/talk/model'
+import { NowOrderLine, TalkBeforeLine } from '../../../lib/record-thread/talk/view/Talk'
 
 /**
  * RecordThread in the office: `<OfficeRecordThread record={{ type, id, companyId, siteId }} title recordLabel party />`.
@@ -53,6 +56,10 @@ export function OfficeRecordThread(host: DockedHost & { docked?: boolean; /* B-T
   })
   const told = useMemo(() => withWords(shown, wall.wordsOf), [shown, wall.wordsOf])
   const withDelete = { ...actions, onDelete: removal.onDelete, onWhatItSaid: removal.onWhatItSaid, ...(wall.moreOf ? { moreOf: wall.moreOf } : {}), ...(wall.noteOf ? { noteOf: wall.noteOf } : {}) }
+  // ---- the talk before the order: a line on top of the order's chat, and the order's door in a sent order's (nothing new is written there).
+  const panel = useChatPanel()
+  const onTalk = panel ? (talk: TalkTarget) => panel.open(talk) : null
+  const talk = { line: <TalkBeforeLine before={base.server.before} onOpen={onTalk} />, instead: base.server.now ? <NowOrderLine now={base.server.now} onOpen={onTalk} /> : null }
   const overlays = (
     <>
       {reminder.dialog}
@@ -62,7 +69,7 @@ export function OfficeRecordThread(host: DockedHost & { docked?: boolean; /* B-T
   )
   return (
     <ThreadMediaContext.Provider value={port}>
-      {host.docked ? <DockedOfficeThread host={host} model={told} actions={withDelete} base={base} reminder={{ ...reminder, dialog: overlays }} wall={wall} /> : <RecordThread model={told} actions={withDelete} slots={{ overlays, wall }} />}
+      {host.docked ? <DockedOfficeThread host={host} model={told} actions={withDelete} base={base} reminder={{ ...reminder, dialog: overlays }} wall={wall} talk={talk} /> : <RecordThread model={told} actions={withDelete} slots={{ overlays, wall, talk }} />}
     </ThreadMediaContext.Provider>
   )
 }

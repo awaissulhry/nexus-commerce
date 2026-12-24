@@ -1,5 +1,7 @@
 'use client'
 
+import type { NowOrder, TalkBefore, TalkTarget } from '../../talk/model'
+import { NowOrderLine, TalkBeforeLine } from '../../talk/view/Talk'
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Clock, Mail } from 'lucide-react'
 import { isFloorFaceKey, PAPER_WAITS_WORDS } from '@nexus/factory-domain/threads/chat/floor-bridge' // session 5 N23
@@ -56,6 +58,9 @@ export interface PartnerColumnModel {
   readonly cards?: PartnerCardsModel | undefined
   /** The box; null: a page that only reads. */
   readonly composer: Omit<PartnerComposerModel, 'reply'> | null
+  /** The talk before this order; and, on a sent order that is an order now, that order (then nothing new is written here). */
+  readonly before?: TalkBefore | undefined
+  readonly nowOrder?: NowOrder | undefined
   /** The message the box answers (its bar), or null. */
   readonly replyTo?: string | null | undefined
   /** The host's long sentences for the ⓘ ("You can also answer our emails…", the designer's rule, price talk). */
@@ -87,6 +92,8 @@ export interface PartnerColumnActions extends PartnerComposerActions, PartnerCar
   /** "Undo" in a message's ten seconds, or "Back to the box" on one that could not go. */
   readonly onUndo?: ((messageId: string) => void) | undefined
   readonly mayDelete?: ((message: PortalThreadMessage) => boolean) | undefined
+  /** Opens the talk before this order, or the order's chat from it. */
+  readonly onTalk?: ((talk: TalkTarget) => void) | undefined
 }
 
 /**
@@ -261,8 +268,9 @@ function Column({ model, actions }: { model: PartnerColumnModel; actions?: Partn
           </Banner>
         </div>
       ) : null}
+      {model.state === 'ready' ? <TalkBeforeLine before={model.before} onOpen={actions?.onTalk ?? null} /> : null}
       {body}
-      {model.composer ? (
+      {model.nowOrder ? <NowOrderLine now={model.nowOrder} onOpen={actions?.onTalk ?? null} /> : model.composer ? (
         <PartnerComposer
           model={{ ...model.composer, reply: replyBar, ...(model.now ? { now: model.now } : {}) }}
           actions={{

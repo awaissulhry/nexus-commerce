@@ -140,5 +140,11 @@
   },
   "pinned": {
     "pill": "{who} pinned a message"
+  },
+  "talk": {
+    "before": "The talk before this order",
+    "now": "This is order {number} now.",
+    "nowPlain": "This is an order now.",
+    "open": "Open the order’s chat"
   }
 }

@@ -20,6 +20,9 @@ export const bareYesSql = (m: string, t: string): string =>
        WHERE q."tenantId" = ${m}."tenantId" AND q."partyId" = ${t}."partyId" AND q."status" = 'APPROVED' AND q."markupFileId" IS NULL AND btrim(COALESCE(q."answer", '')) = ''
          AND q."answeredAt" <= ${m}."at" + interval '1 minute' AND q."answeredAt" > ${m}."at" - interval '7 days' AND a."after" ->> 'messageId' = ${m}."id"::text))`
 
+/** The same rule on the answer itself, where it is at hand. */
+export const isBareYes = (answer: { readonly status: string; readonly answer: string | null; readonly markupFileId: string | null }): boolean => answer.status === 'APPROVED' && (answer.answer ?? '').trim() === '' && answer.markupFileId === null
+
 /** The newest shared message of a conversation that is no such yes and no quiet line (that one is no answer of ours, as in the lists); `yesAfter`: they said yes after it. Null: nothing shared, or a yes alone. */
 export async function lastWordOf(client: FactoryClient | CommandTx, threadId: string): Promise<{ readonly direction: 'INBOUND' | 'OUTBOUND'; readonly at: Date; readonly yesAfter: boolean } | null> {
   const [row] = await (client as CommandTx).$queryRawUnsafe<{ direction: 'INBOUND' | 'OUTBOUND'; at: Date; yesAfter: boolean }[]>(

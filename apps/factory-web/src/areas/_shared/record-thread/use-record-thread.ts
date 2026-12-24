@@ -265,7 +265,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       // B-TH-229: the reading on arrival draws "New since your last visit" for the whole visit (marking read does not move it).
       setArrival((seen) => seen ?? { firstNewId: page.reading?.firstNewMessageId ?? null, newCount: page.reading?.newCount ?? 0 })
       setServer((current) => {
-        const next = applyNewest(current, { thread: page.thread ? { id: page.thread.id, status: page.thread.status, version: page.thread.version, partyId: page.thread.partyId } : null, messages: page.messages, nextCursor: page.nextCursor, reading: page.reading, head: page.head, waitingMail: page.waitingMail /* B-TH-255 */, done: page.done /* B-TH-288 */, place: page.place ?? null /* F-SA-244 */, ...(page.contact ? { contact: page.contact } : {}), ...(page.floorWork ? { floorWork: page.floorWork } : {}), waiting: (page.waiting ?? []).map((item) => waitingFrom(item)) })
+        const next = applyNewest(current, { thread: page.thread ? { id: page.thread.id, status: page.thread.status, version: page.thread.version, partyId: page.thread.partyId } : null, messages: page.messages, nextCursor: page.nextCursor, reading: page.reading, head: page.head, waitingMail: page.waitingMail /* B-TH-255 */, done: page.done /* B-TH-288 */, place: page.place ?? null /* F-SA-244 */, ...(page.contact ? { contact: page.contact } : {}), ...(page.floorWork ? { floorWork: page.floorWork } : {}), ...(page.before ? { before: page.before } : {}), ...(page.now ? { now: page.now } : {}), waiting: (page.waiting ?? []).map((item) => waitingFrom(item)) })
         setWork((now) => afterRead(now, next))
         return next
       })
@@ -683,7 +683,9 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   // The reader's own words for the customer in their ten seconds, at the end of the chat: only they see them, with Undo (./waiting.ts).
   const waitingCards = useMemo<CardMessage[]>(() => (server.waiting ?? []).map((item) => ({ ...waitingCard(item, { id: session.user.id, name: session.user.displayName }, { emails, deliveries, names, me: session.user.id }), ...(item.replyToMessageId ? quotedIn(cards, item.replyToMessageId) : {}) })), [server.waiting, cards, emails, deliveries, names, session.user.id, session.user.displayName])
   // The newest message of somebody else offers "OK" by itself, while this person may write here and has nothing of their own on its way.
-  const offered = can.post && waitingCards.length === 0 ? offersOk(cards.map((card) => ({ id: card.id, mine: Boolean(card.mine), quiet: Boolean(card.event || card.deleted || card.erased), oks: card.oks }))) : null
+  // A sent order that is an order now: its talk is there to read, and the order's conversation is where one writes.
+  const writes = server.now ? { post: false, email: false } : { post: can.post, email: can.email }
+  const offered = writes.post && waitingCards.length === 0 ? offersOk(cards.map((card) => ({ id: card.id, mine: Boolean(card.mine), quiet: Boolean(card.event || card.deleted || card.erased), oks: card.oks }))) : null
   const tones = useMemo(() => tonesFor(cards.map((card) => card.senderKey)), [cards]) // tw- fx2 (G-7)
   const closed = server.thread?.status === 'CLOSED' ? closedBy(changes, names) : null
   const lastSubject = useMemo(() => {
@@ -715,7 +717,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     recordLabel: host.recordLabel,
     party: party ? { name: party.name } : null,
     prospect: host.prospect ?? null,
-    can: { post: can.post, email: can.email, manage: can.manage, price: held.has('money.price') },
+    can: { post: writes.post, email: writes.email, manage: can.manage, price: held.has('money.price') },
     closed,
     offline: offline !== null,
     // owr-s1-31 (the full list's row 3): while the chat panel shows THIS chat, an office note's @ writes the first name too ("@Dora",
@@ -723,7 +725,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     people: chatMentions ? withMentionWords(withMentionTags(key, people.filter((person) => person.id !== session.user.id))) : withMentionTags(key, people.filter((person) => person.id !== session.user.id)),
     // B-TH-237: "In the portal only" — a customer, threads.post, a thread shared with customers, and no NO_PORTAL answer yet.
     // The designer's wall: a factory designer writes to the office alone, until the office lets them write to this customer.
-    portal: party !== null && can.post && !NOT_SHAREABLE_TYPES.has(host.record.type) && !portalRefused && (tellsCustomer || passesOn),
+    portal: party !== null && writes.post && !NOT_SHAREABLE_TYPES.has(host.record.type) && !portalRefused && (tellsCustomer || passesOn),
     ...(passesOn ? { passOn: true } : {}),
     // A designer's own files go by the office's look, or with their own words; who manages orders sends what they put in themselves; any
     // other file of the record, and everybody else's, needs the right to share files.
@@ -754,11 +756,11 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       canTask: false,
       anchorId: anchor,
       // B-TH-236 (B-TH-050): Correct on one's own message, by the way it went.
-      canCorrect: { note: can.post, email: can.email && party !== null, portal: context.portal === true && !passesOn },
+      canCorrect: { note: writes.post, email: writes.email && party !== null, portal: context.portal === true && !passesOn },
       // B-TH-286 (B-TH-091): pin for everyone — whoever may write on the conversation, online.
-      canPin: can.post && offline === null,
+      canPin: writes.post && offline === null,
       // tw- W1.4 (D4, Z12): Reply on every message, the way the reader may answer — an office note, the customer by email, the portal.
-      replyWays: { note: can.post, email: can.email && party !== null, portal: context.portal === true && !passesOn },
+      replyWays: { note: writes.post, email: writes.email && party !== null, portal: context.portal === true && !passesOn },
       // tw- W2.2: "Remind me" on a message — the reader's own reminders live on Home (home.view).
       canRemind: held.has('home.view'),
       // tw- fx2 (walk G-7): one colour per person in this thread (the reply bar's quote takes the same).
@@ -1466,7 +1468,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     // View: the docked host puts its View back to All first, jumpInView).
     onReply: (messageId) => answer(messageId, false),
     onCameTo: (messageId) => setCameTo(messageId),
-    onOk: offline === null && can.post ? (messageId, word) => void okMessage(messageId, word) : undefined,
+    onOk: offline === null && writes.post ? (messageId, word) => void okMessage(messageId, word) : undefined,
     onReplyPrivately: (messageId) => answer(messageId, true),
     onJump: (messageId) => void jumpTo(messageId),
     // ---- B-TH-236 (B-TH-050): Correct — a new message linked to the old one, the way it went (never an edit).

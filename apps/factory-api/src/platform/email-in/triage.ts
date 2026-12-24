@@ -17,7 +17,7 @@ import { afterCursor, contextOf, cursorOf, ensureThread, officeRecord, scopeOfTh
 import type { InboundDetailView, InboundSummaryView } from './contract'
 import { putPart, type StoredPart } from './files'
 import type { EmailInRuntime } from './service'
-import { attachmentsOf, emitSorted, joinThread, keptOf, MAIL_SORT, type MailRow } from './sort'
+import { attachmentsOf, emitSorted, joinThread, keptOf, MAIL_SORT, openPlaceOf, type MailRow } from './sort'
 // B-W2b-371: a record type's thread gate (a rider's profile: sales.measurements.view).
 import { mayOnThread } from '../threads/records'
 import { mayShare, notShareableRefusal } from '../threads/records' // B-PR-08a part 2
@@ -321,7 +321,7 @@ export async function releaseInbound(runtime: EmailInRuntime, caller: CommandCal
     { name: 'emailIn.release', idempotencyKey, input: { inboundEmailId, reason: input.reason ?? null }, record: guarded(inboundEmailId, input.version) },
     async (tools) => {
       if (thread) {
-        const current = await tools.tx.thread.findUniqueOrThrow({ where: { id: thread.id }, select: THREAD_OFFICE })
+        const current = await openPlaceOf(tools, await tools.tx.thread.findUniqueOrThrow({ where: { id: thread.id }, select: THREAD_OFFICE }))
         return { mail: await joinManually(tools, context, inboundEmailId, current, copies, input.reason) }
       }
       const { tx, now } = tools

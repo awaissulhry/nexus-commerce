@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { useT } from '../../../lib/i18n/provider'
 import type { PartnerCards } from '../../../lib/record-thread/partner/cards'
 import type { PartnerKind, PortalThreadMessage } from '../../../lib/record-thread/partner/model'
+import type { NowOrder, TalkBefore } from '../../../lib/record-thread/talk/model'
 import { PartnerColumn, type PartnerColumnActions } from '../../../lib/record-thread/partner/view/PartnerColumn'
 import type { PartnerWidth } from '../../../lib/record-thread/partner/view/PartnerHead'
 
@@ -46,6 +47,9 @@ export interface ThreadViewModel {
   width?: PartnerWidth | null
   /** What waits for the person's answer in this chat, as cards, and what they just said yes to. */
   cards?: PartnerCards
+  /** The talk before this order; on a sent order that is an order now, that order. */
+  before?: TalkBefore | undefined
+  nowOrder?: NowOrder | undefined
 }
 
 export interface ThreadViewProps extends Omit<PartnerColumnActions, 'onOlder' | 'onAskDesigner' | 'onDesignerChip'> {
@@ -86,6 +90,8 @@ export function ThreadView({ model, onMore, ...actions }: ThreadViewProps): Reac
           : null,
         replyTo: model.replyTo ?? null,
         ...(model.cards ? { cards: model.cards } : {}),
+        before: model.before,
+        nowOrder: model.nowOrder,
         help: [...(model.composer?.hint ? [model.composer.hint] : []), ...(hint ? [hint] : []), ...(model.help ?? [])],
         notice: model.failed,
         width: model.width ?? null,

@@ -664,7 +664,7 @@ describe('F-OP-202 / tw- W2.1 — the pick in the head’s title: ONE label per 
     // The office thread hands it to its head (RecordThread's slots.top: the title, kept alone when the thread is forbidden).
     const docked = readFileSync(new URL('./DockedOfficeThread.tsx', import.meta.url), 'utf8')
     expect(docked).toContain('const pickBand = useDockTop()')
-    expect(docked).toContain('slots={{ top: pickBand /* F-OP-202; tw- W2.1: the head\'s title */, head: headSlot, helpers, overlays, wall: wall ?? null }}')
+    expect(docked).toContain('slots={{ top: pickBand /* F-OP-202; tw- W2.1: the head\'s title */, head: headSlot, helpers, overlays, wall: wall ?? null, talk: talk ?? null }}')
     // A record page's design case draws it inside its card too (as on the page).
     const design = readFileSync(new URL('../record-frame/fixtures.ts', import.meta.url), 'utf8')
     expect(design).toContain('const top = useDockTop()')
@@ -924,7 +924,7 @@ describe('tw- W1.4 — one door to a message, the jump, Reply on every message, 
     expect(container).toContain("const way: ComposerMode | null = privately ? (can.post ? 'note' : null) : replyWay(card, feed.context)")
     expect(container).toContain("audience: card.kind === 'note' || card.kind === 'floor' ? 'note' : 'shared',")
     expect(container).toContain('onReplyPrivately: (messageId) => answer(messageId, true),')
-    expect(container).toContain('replyWays: { note: can.post, email: can.email && party !== null, portal: context.portal === true && !passesOn },')
+    expect(container).toContain('replyWays: { note: writes.post, email: writes.email && party !== null, portal: context.portal === true && !passesOn },')
     // A message on its way is the reader's own: on the right, in their run.
     expect(container.match(/\.\.\.mineOf(?: \}|, \.\.\.\(room)/g)?.length).toBe(3) // session 5 N24: a room's post carries `room` too
   })
