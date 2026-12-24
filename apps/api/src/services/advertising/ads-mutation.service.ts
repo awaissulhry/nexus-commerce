@@ -254,12 +254,16 @@ async function goesToMemory(args: { person: boolean; reversal?: boolean; force?:
 /**
  * The memory saved with this bid: the caller's, and — for a bid a stop gave back whose memory still waits for Amazon — the
  * new bid itself. Whatever sets that bid now (the hour's change, a rule, a person) is what a give-back asked again must put
- * back, not the bid from before it.
+ * back, not the bid from before it. Never an engine's bid at a stop's level: below 5¢ no engine sets a normal bid, and the
+ * bid brain's forced lowering is a floor of its own (a Min-bid hour, a stock stop) whatever its height.
  */
-function memoryToSave(args: { lowBid?: LowBidWrite | null; remember?: BidMemoryToSave | null }, now: number, want: number | null | undefined, remembered: number | null): BidMemoryToSave {
-  const follows = want != null && args.lowBid !== 'stop' && remembered != null && now >= remembered && want !== remembered
+function memoryToSave(args: { lowBid?: LowBidWrite | null; remember?: BidMemoryToSave | null; force?: boolean; actor?: string | null }, person: boolean, now: number, want: number | null | undefined, remembered: number | null): BidMemoryToSave {
+  const aStops = want != null && !person && (want < ENGINE_BID_FLOOR_CENTS || (args.force === true && want < now && (args.actor ?? '').startsWith(BID_BRAIN_ACTOR)))
+  const follows = want != null && args.lowBid !== 'stop' && !aStops && remembered != null && now >= remembered && want !== remembered
   return { ...(follows ? { suppressedFromBidCents: want } : {}), ...(args.remember ?? {}) }
 }
+/** The bid brain's keyword bids (bid-brain/live-writer.ts). */
+const BID_BRAIN_ACTOR = 'automation:bid-brain'
 
 /** The refusal of a give-back's write on a row a stop holds now: the stop came after the give-back looked. */
 const STOPPED_AGAIN: MutationOutcome = { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'stopped_again' }
@@ -1857,7 +1861,7 @@ export async function updateAdGroupWithSync(args: {
   if (kept == null && args.patch.defaultBidCents != null) data.defaultBidCents = args.patch.defaultBidCents
   if (args.patch.status) data.status = args.patch.status
   if (replacesMemory) data.suppressedFromBidCents = args.patch.defaultBidCents
-  Object.assign(data, memoryToSave(args, existing.defaultBidCents, args.patch.defaultBidCents, existing.suppressedFromBidCents), personsBaseline(person, args, args.patch.defaultBidCents, existing.baseBidFromCents))
+  Object.assign(data, memoryToSave(args, person, existing.defaultBidCents, args.patch.defaultBidCents, existing.suppressedFromBidCents), personsBaseline(person, args, args.patch.defaultBidCents, existing.baseBidFromCents))
   if (newName) data.name = newName
   // Editing correctness (group 3) — compare-and-set when the caller named what it expects (see updateCampaignWithSync).
   if (args.expected) {
@@ -2305,7 +2309,7 @@ export async function updateAdTargetWithSync(args: {
   if (kept == null && args.patch.bidCents != null) data.bidCents = args.patch.bidCents
   if (args.patch.status) data.status = args.patch.status
   if (replacesMemory) data.suppressedFromBidCents = args.patch.bidCents
-  Object.assign(data, memoryToSave(args, existing.bidCents, args.patch.bidCents, existing.suppressedFromBidCents), personsBaseline(person, args, args.patch.bidCents, existing.baseBidFromCents))
+  Object.assign(data, memoryToSave(args, person, existing.bidCents, args.patch.bidCents, existing.suppressedFromBidCents), personsBaseline(person, args, args.patch.bidCents, existing.baseBidFromCents))
   // Negative Targeting — the hold is written with the pause it keeps (fresh: this pause is the one that keeps it, so its
   // Undo releases it — also over a hold Amazon's turn-on left standing); a release ends it.
   const keeping = args.keepPaused && args.patch.status === 'PAUSED' ? holdData(args.actor, args.keepPaused) : null

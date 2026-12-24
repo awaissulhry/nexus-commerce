@@ -198,4 +198,17 @@ describe('an old bid is never lost', () => {
     expect(await nexus()).toMatchObject({ stop: 'lifting', t1: [35, null], t2: [2, 60] })
   })
 
+  it('an engine\'s own bid at a stop\'s level is not the normal bid', async () => {
+    const at50 = () => inside(() => db().adTarget.update({ where: { id: 't1' }, data: { bidCents: 50, suppressedFromBidCents: 50 } }))
+    for (const [actor, cents] of [['automation:bid-brain', 2], ['automation:bid-brain', 12], ['automation:auto-bid', 4]] as const) {
+      await at50()
+      await inside(() => updateAdTargetWithSync({ adTargetId: 't1', patch: { bidCents: cents }, actor: actor as never, force: true }))
+      expect({ actor, cents, t1: (await nexus()).t1 }).toEqual({ actor, cents, t1: [cents, 50] })
+    }
+    // A new normal bid of an engine still is.
+    await at50()
+    await inside(() => updateAdTargetWithSync({ adTargetId: 't1', patch: { bidCents: 45 }, actor: 'automation:auto-bid' as never }))
+    expect((await nexus()).t1).toEqual([45, 45])
+  })
+
 })
