@@ -1031,7 +1031,7 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
   // 07 O9 — confirm a labelled shipment (preview only).
   'confirm-shipment': (ids) => ({ shipments: [{ shipmentId: ids.parcelShipmentId }] }),
   // 07 O10 — previews only here.
-  'cancel-order': (ids) => ({ orderId: ids.freeOrderId, reason: 'Money test cancel' }),
+  'cancel-order': (ids) => ({ orderId: ids.freeOrderId, reason: 'The buyer asked to cancel (money test)' }),
   // 07 O12 — returns and refunds (previews only here; the eBay refund is not sent).
   'create-return': (ids) => ({ orderId: ids.returnableOrderId, items: [{ orderItemId: ids.returnableLineId, quantity: 1 }] }),
   'update-return': (ids) => ({ returns: [{ returnId: ids.returnId, action: 'authorize' }] }),

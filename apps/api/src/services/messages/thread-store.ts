@@ -422,10 +422,10 @@ export function readThreadChange(body: Record<string, unknown>): ThreadChange {
   const change = body.change
   if (['read', 'unread', 'done', 'nothing', 'open'].includes(change as string)) return { change } as ThreadChange
   const until = body.until
-  if (change === 'snooze' && (until === null || typeof until === 'string')) return { change, until }
-  if (change === 'assign' && (body.userId === null || (typeof body.userId === 'string' && body.userId))) return { change, userId: body.userId as string | null }
-  if (change === 'topic' && (body.topic === null || (MESSAGE_TOPICS as readonly unknown[]).includes(body.topic))) return { change, topic: body.topic as MessageTopic | null }
-  if (change === 'link' && (body.orderId === null || (typeof body.orderId === 'string' && body.orderId))) return { change, orderId: body.orderId as string | null }
+  if (change === 'snooze' && (until === null || typeof until === 'string')) return { change: 'snooze', until: until as string | null }
+  if (change === 'assign' && (body.userId === null || (typeof body.userId === 'string' && body.userId))) return { change: 'assign', userId: body.userId as string | null }
+  if (change === 'topic' && (body.topic === null || (MESSAGE_TOPICS as readonly unknown[]).includes(body.topic))) return { change: 'topic', topic: body.topic as MessageTopic | null }
+  if (change === 'link' && (body.orderId === null || (typeof body.orderId === 'string' && body.orderId))) return { change: 'link', orderId: body.orderId as string | null }
   return refuse('BAD_INPUT')
 }
 

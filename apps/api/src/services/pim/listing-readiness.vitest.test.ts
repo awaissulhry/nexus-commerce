@@ -22,7 +22,7 @@ describe('materialized listing readiness', () => {
     expect(page.rows.map(r => r.locale)).toEqual(['nl', 'fr'])
     for (const record of page.rows) {
       const link = new URL(record.editorHref, 'http://nexus.test')
-      expect(Object.fromEntries(link.searchParams)).toMatchObject({ scope: 'AMAZON', market: 'BE', locale: record.locale, account: 'seller-a', alias: 'alternate' })
+      expect(Object.fromEntries(link.searchParams)).toMatchObject({ scope: 'AMAZON', market: 'BE', locale: record.locale, account: 'seller-a', listing: 'alternate' }) // the studio reads the second listing from `listing`
     }
   })
   it('preserves absent/null index data and does not invent a fresh timestamp for empty pages', async () => {
