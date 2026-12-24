@@ -37,7 +37,6 @@ const PREVIEW: PrintPreview = {
   state: 'READY',
   printedAt: null,
   basketsAtPrint: true,
-  drawingPages: false,
   workOrders: [
     { workOrderId: null, number: null, styleCode: 'DEMO-SUIT-01', pieces: 12, status: null },
     { workOrderId: 'wo-2', number: 'WO-2026-0042', styleCode: 'DEMO-GLV-02', pieces: 4, status: 'DRAFT' },
