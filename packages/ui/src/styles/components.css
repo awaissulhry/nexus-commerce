@@ -1362,6 +1362,19 @@ body.nds-drawer-resizing * {
   width: 15px;
   height: 15px;
 }
+/* Options with a `group` (OptionList, 2026-12-24): the heading carries the group's tick, its options sit one tick in. */
+.nds-ms-opt.group {
+  margin-top: 4px;
+  font-weight: 600;
+}
+div.nds-ms-opt.group,
+div.nds-ms-opt.group:hover {
+  background: none;
+  cursor: default;
+}
+.nds-ms-group > .nds-ms-opt:not(.group) {
+  padding-left: 26px;
+}
 /* A HELD MultiSelect (`heldReason`): focusable, says why, does not open. Its Tooltip wraps the trigger, so the wrapper
    takes the trigger's place in the row (2026-10-12). */
 .nds-ms > .nds-tooltip {
