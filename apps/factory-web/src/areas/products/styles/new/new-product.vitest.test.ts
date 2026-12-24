@@ -1,3 +1,4 @@
+import { ApiError } from '../../../../lib/api/errors'
 import { createElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
@@ -5,7 +6,7 @@ import { createTranslator } from '../../../../lib/i18n/messages'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { offerSchema, openSchema } from './api'
 import { BORA, HOODIE, MADE, OFFER, OPEN, RACE, TEAM } from './fixtures'
-import { coloursOf, asksOf, certificateOf, fillBodyOf, footOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, partRows, shownWider, withPart, withProduct, withWay, sizingOf, TO_MEASURE, protectionOf } from './model'
+import { declarationStopOf, coloursOf, asksOf, certificateOf, fillBodyOf, footOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, partRows, shownWider, withPart, withProduct, withWay, sizingOf, TO_MEASURE, protectionOf } from './model'
 import { placeOf } from './use-still-open'
 import { NewProductWindow, type NewProductModel } from './view/NewProductWindow'
 import { StillOpenCard } from './view/StillOpenCard'
@@ -19,7 +20,7 @@ vi.stubGlobal('document', { body: null, activeElement: null })
 const t = createTranslator('en', CATALOGUE.en[NEW_NS]!)
 const like = { ...withProduct(newForm(), RACE), name: 'Race suit 2027' }
 const nothing = () => undefined
-const actions = { onForm: nothing, onFind: nothing, onChoosing: nothing, onMake: nothing, onClose: nothing }
+const actions = { onForm: nothing, onFind: nothing, onChoosing: nothing, onMake: nothing, onLater: nothing, onClose: nothing }
 const kinds = [{ id: RACE.kindId!, name: 'Race suit', productType: 'SUIT' as const }]
 const model = (over: Partial<NewProductModel> = {}): NewProductModel => ({ form: like, offer: OFFER, find: '', choosing: false, kinds, lists: [{ id: 'l1', name: 'EU', codes: ['48', '50', '52', '54'] }], heldAt: 'NAME', customers: [{ id: 'p1', name: 'Demo Riders' }], busy: false, held: null, tried: false, problem: null, ...over })
 const drawn = (over: Partial<NewProductModel> = {}, locale: 'en' | 'it' = 'en') => textOf(render(createElement(NewProductWindow, { model: model(over), actions }), locale))
@@ -143,6 +144,14 @@ describe('empty', () => {
     expect(protectionOf(true, { says: 'CATEGORY_III' })).toEqual({ ppeCategory: 'CATEGORY_III' })
     expect(protectionOf(true, { says: 'NOT_PPE' })).toEqual({ ppeCategory: 'CATEGORY_II', ...plain })
     expect(protectionOf(false, { says: 'CATEGORY_II' })).toEqual({ ppeCategory: 'NOT_PPE', ...plain })
+  })
+
+  it('a "no" of riding clothing that this person may not say: who may, and the product all the same, with the question open', () => {
+    const refusal = (path: string) => new ApiError('conflict', 409, 'conflict', 'x', null, [{ path, message: 'x' }])
+    expect([declarationStopOf(refusal('check/PROTECTION_GOES')), declarationStopOf(refusal('override/PROTECTION_GOES')), declarationStopOf(refusal('body/code')), declarationStopOf(new Error('x'))]).toEqual(['STOP', 'ASK', null, null])
+    const form = { ...withWay(newForm(), 'EMPTY', OFFER), name: 'New jacket', kindId: 'k', protects: false }
+    expect(drawn({ form, problem: 'Only a person who keeps the declarations says it.', later: true })).toContain('Make it, they answer later')
+    expect(drawn({ form, problem: 'Another problem.' })).not.toContain('Make it, they answer later')
   })
 
   it('what its fields show is what it gets: the first size list with its middle as the base, or made to measure with no size', () => {

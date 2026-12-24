@@ -33,12 +33,15 @@ export interface NewProductModel {
   readonly heldAt: 'NAME' | 'KIND' | 'PROTECTS'
   readonly tried: boolean
   readonly problem: string | null
+  /** The problem is a "no" this person may not say: the product can be made without the answer. */
+  readonly later?: boolean
 }
 export interface NewProductActions {
   readonly onForm: (form: NewForm) => void
   readonly onFind: (find: string) => void
   readonly onChoosing: (on: boolean) => void
   readonly onMake: () => void
+  readonly onLater?: () => void
   readonly onClose: () => void
 }
 
@@ -68,7 +71,7 @@ export function NewProductWindow({ model, actions }: { readonly model: NewProduc
             <RadioCard key={way} name="fw-np-way" checked={form.way === way} selected={form.way === way} leading={<span className="fw-np-way-i" aria-hidden>{WAY_ICON[way]}</span>} markAt="end" title={t(`way.${way}`)} description={t(`wayLine.${way}`)} onChange={() => actions.onForm(withWay(form, way, offer))} />
           ))}
         </div>
-        {model.problem ? <Banner tone="danger" title={model.problem} /> : null}
+        {model.problem ? <Banner tone={model.later ? 'warning' : 'danger'} title={model.problem} action={model.later && actions.onLater ? <Button size="sm" onClick={actions.onLater}>{t('protects.later')}</Button> : undefined} /> : null}
         {model.tried && model.held && form.way === 'DESIGN' ? <Banner tone="warning" title={model.held} /> : null}
         {form.way === 'LIKE' ? <LikeWay model={model} actions={actions} /> : form.way === 'DESIGN' ? <DesignWay model={model} actions={actions} /> : <EmptyWay model={model} actions={actions} />}
       </div>

@@ -7,7 +7,8 @@ import type { PpeCategory } from './rules'
  * garment protects somebody reads the product of today: one edit would make every piece out there harmless at once, a used one that comes back
  * as well as one with an accident. So it is a declaration, no edit: the right for the declarations of conformity, and a reason that is kept.
  * The same for a step down to category I: the certificate gate lets it through, so everything of it would be made and sold without one.
- * Before the first piece it stays a plain edit; the other way round it is always one.
+ * Before the first piece it stays a plain edit for other goods, never for riding clothing (`ridingWear`): it asks the same after a "yes", and when a
+ * product is made with "no" from the start. The other way round it is always a plain edit.
  */
 export const PROTECTION_GOES = 'PROTECTION_GOES'
 
@@ -42,6 +43,8 @@ export function protectionCheck(lost: ProtectionLost, mayDeclare: boolean): Chec
 
 /** Riding clothing: it usually protects, so "it does not" is always a declaration, also before the first piece. */
 export const ridingWear = (productType: string): boolean => productType !== 'OTHER'
+/** What a new product of this type says less than riding clothing does; null: nothing to declare (other goods, or it protects). */
+export const declaredNo = (productType: string, category: PpeCategory): ProtectionLost | null => (ridingWear(productType) ? protectionLost('CATEGORY_II', category) : null)
 
 const NAMED = 3
 const listed = (names: readonly string[], more: (count: number) => string): string => (names.length <= NAMED ? names.join(', ') : `${names.slice(0, NAMED).join(', ')} ${more(names.length - NAMED)}`)

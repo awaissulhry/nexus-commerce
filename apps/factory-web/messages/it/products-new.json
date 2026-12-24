@@ -99,6 +99,8 @@
   "another": "Un altro…",
   "noGuess": "Nessun prodotto di questo tipo è ancora in uso. Scegli il più vicino.",
   "protects": {
+    "stopped": "L’abbigliamento da moto di solito protegge. Che non protegge lo dice solo chi tiene le dichiarazioni di conformità.",
+    "later": "Crealo, rispondono dopo",
     "ask": "Protegge chi lo indossa?",
     "yes": "Sì, protegge",
     "yesLine": "Giacche, pantaloni, tute, guanti da moto. Serve un certificato prima della prima stampa.",

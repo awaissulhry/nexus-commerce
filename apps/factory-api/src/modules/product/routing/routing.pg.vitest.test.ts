@@ -182,7 +182,7 @@ describe('a routing built through the API: cut, sew, finish, inspect (PRD-109, P
         'companyA',
         'POST',
         '/product/styles',
-        { companyId: companyA, code: 'RT-JKT-02', name: 'Routing jacket (made up)', productType: 'JACKET', ppeCategory: 'NOT_PPE', sizeScaleId: scale, sizes: ['50', '52', '54'], baseSize: '52', colourways: [{ code: 'BLK', name: 'Black' }] },
+        { companyId: companyA, code: 'RT-JKT-02', name: 'Routing jacket (made up)', productType: 'OTHER', ppeCategory: 'NOT_PPE', sizeScaleId: scale, sizes: ['50', '52', '54'], baseSize: '52', colourways: [{ code: 'BLK', name: 'Black' }] },
         201,
       )
     ).style
@@ -568,7 +568,7 @@ describe('B-W2b-88: steps side by side and the operation a BOM line names', () =
   const groups = (routing: Json) => routing.steps.map((step: Json) => [step.seq, step.code, step.parallelGroup])
 
   beforeAll(async () => {
-    style = (await ok('companyA', 'POST', '/product/styles', { companyId: companyA, code: 'RT-PAR-01', name: 'Side by side jacket (made up)', productType: 'JACKET', ppeCategory: 'NOT_PPE', sizeScaleId: scale, sizes: ['52'], baseSize: '52', colourways: [{ code: 'BLK', name: 'Black' }] }, 201)).style.id
+    style = (await ok('companyA', 'POST', '/product/styles', { companyId: companyA, code: 'RT-PAR-01', name: 'Side by side jacket (made up)', productType: 'OTHER', ppeCategory: 'NOT_PPE', sizeScaleId: scale, sizes: ['52'], baseSize: '52', colourways: [{ code: 'BLK', name: 'Black' }] }, 201)).style.id
     draft = (await ok('companyA', 'POST', `/product/styles/${style}/revisions`, { changeNote: 'Side by side (made up).' }, 201)).revision.id
     const routing = (await ok('companyA', 'POST', `${url()}/steps`, { version: 1, operations: [{ operationId: CUT }, { operationId: SEW }, { operationId: finishing }, { operationId: QC }] }, 201)).routing
     const [cut, sew, fin, qc] = routing.steps.map((step: Json) => step.id)

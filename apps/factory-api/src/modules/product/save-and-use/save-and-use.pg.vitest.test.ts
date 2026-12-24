@@ -457,7 +457,7 @@ describe('what comes along', () => {
 
   it('made to measure only: it goes into use without a size, and without a colour the look says what is missing', async () => {
     const [scale] = await admin<{ id: string }>(`SELECT "sizeScaleId"::text AS id FROM "Style" WHERE id = $1`, [style])
-    const made = (await ok('manager', 'POST', '/product/styles', { code: `MTM-${run}`.toUpperCase(), name: 'Made-up measured suit', productType: 'JACKET', sizeScaleId: scale!.id, sizes: [], mtmAllowed: true, ppeCategory: 'NOT_PPE' }, 201)).style as Json
+    const made = (await ok('manager', 'POST', '/product/styles', { code: `MTM-${run}`.toUpperCase(), name: 'Made-up measured suit', productType: 'OTHER', sizeScaleId: scale!.id, sizes: [], mtmAllowed: true, ppeCategory: 'NOT_PPE' }, 201)).style as Json
     const draft = (await ok('manager', 'POST', `/product/styles/${made.id}/revisions`, {}, 201)).revision as Json
     const [leather] = await admin<{ id: string; uom: string }>(`SELECT i.id::text AS id, i."consumptionUom"::text AS uom FROM "Item" i JOIN "BomLine" b ON b."itemId" = i.id WHERE b."revisionId" = $1 LIMIT 1`, [(await inUse()).id])
     const body = async () => ({ revisionId: draft.id, version: (await admin<{ version: number }>(`SELECT version FROM "StyleRevision" WHERE id = $1`, [draft.id]))[0]!.version, materials: { add: [{ itemId: leather!.id, qty: '2', uom: leather!.uom }] } })
@@ -469,7 +469,7 @@ describe('what comes along', () => {
     expect(await admin(`SELECT id FROM "Variant" WHERE "styleId" = $1`, [made.id])).toHaveLength(0)
     // In sizes: the first time it goes into use, each colour and size can be ordered at once; a SKU switched off stays off at the next one.
     const [base] = await admin<{ sizes: string[] }>(`SELECT sizes FROM "Style" WHERE id = $1`, [style])
-    const sized = (await ok('manager', 'POST', '/product/styles', { code: `SZD-${run}`.toUpperCase(), name: 'Made-up jacket', productType: 'JACKET', sizeScaleId: scale!.id, sizes: base!.sizes, ppeCategory: 'NOT_PPE', colourways: [{ code: 'BLK', name: 'Black' }, { code: 'RED', name: 'Red' }] }, 201)).style as Json
+    const sized = (await ok('manager', 'POST', '/product/styles', { code: `SZD-${run}`.toUpperCase(), name: 'Made-up jacket', productType: 'OTHER', sizeScaleId: scale!.id, sizes: base!.sizes, ppeCategory: 'NOT_PPE', colourways: [{ code: 'BLK', name: 'Black' }, { code: 'RED', name: 'Red' }] }, 201)).style as Json
     const first = (await ok('manager', 'POST', `/product/styles/${sized.id}/revisions`, {}, 201)).revision as Json
     await ok('manager', 'POST', `/product/styles/${sized.id}/save-and-use`, { revisionId: first.id, version: first.version, materials: { add: [{ itemId: leather!.id, qty: '2', uom: leather!.uom }] } })
     expect(await admin(`SELECT id FROM "Variant" WHERE "styleId" = $1 AND status = 'ACTIVE'`, [sized.id])).toHaveLength(base!.sizes.length * 2)

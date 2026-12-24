@@ -46,7 +46,7 @@ import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { STYLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
 import { asksOf, choiceOf, filterWhere } from '../../../platform/list-filters/where'
 import { coloursFor } from './colours-of-others'
-import { protectionStop } from './protection'
+import { declarationStop, protectionStop } from './protection'
 import { applyMatrixPlan, emitSkus } from './skus'
 import {
   assertMayWrite,
@@ -313,6 +313,8 @@ export async function makeStyleInCommand(tools: CommandTools, body: CreateStyleB
   for (const [index, colourway] of colourways.entries()) problems.push(...(await colourProblems(tx, colourway.colourId, companyId, `body/colourways/${index}/colourId`)))
   if (problems.length > 0) throw invalid(problems)
   if (await codeTaken(tx, style.code)) throw codeConflict(style.code)
+  const declared = declarationStop(tools.context, { companyId, name: style.name, productType: style.productType, ppeCategory: style.ppeCategory, protectionSaid: style.protectionSaid })
+  await passChecks(tools, declared ? [declared] : [], body.override)
 
   const id = newId()
   const createdById = tools.context.audience === 'office' ? tools.context.actorId : null

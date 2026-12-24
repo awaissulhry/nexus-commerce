@@ -1,6 +1,6 @@
 import type { CheckResult } from '@nexus/factory-domain/core/overrides'
 import { DECLARATIONS_MANAGE } from '@nexus/factory-domain/product/compliance/permissions'
-import { answerCheck, protectionCheck, protectionLost, ridingWear } from '@nexus/factory-domain/product/styles/protection'
+import { answerCheck, declaredNo, protectionCheck, protectionLost, ridingWear } from '@nexus/factory-domain/product/styles/protection'
 import { actorOf, type RequestContext } from '../../../core/context'
 import type { PpeCategory } from '@nexus/factory-domain/product/styles/rules'
 import type { CommandTx } from '../../../core/command'
@@ -38,7 +38,7 @@ export async function madeOrSold(tx: Reads, styleIds: readonly string[]): Promis
 
 /**
  * The stop of a change that takes a product's protection away (factory-domain product/styles/protection); null: nothing to ask. A product nobody
- * spoke about yet counts as protective until now, and riding clothing asks in any case.
+ * spoke about yet counts as protective until now, and riding clothing asks in any case, also after a "yes" and before its first piece.
  */
 export async function protectionStop(
   tx: CommandTx,
@@ -50,6 +50,15 @@ export async function protectionStop(
   if (!lost) return null
   const out = (await madeOrSold(tx, [style.id])).has(style.id)
   const mayDeclare = mayWrite(actorOf(context), DECLARATIONS_MANAGE, style.companyId)
-  if (style.protectionSaid) return out ? protectionCheck(lost, mayDeclare) : null
+  if (style.protectionSaid && out) return protectionCheck(lost, mayDeclare)
   return out || ridingWear(style.productType) ? answerCheck({ out: out ? [style.name] : [], riding: out ? [] : [style.name], lost, mayDeclare }) : null
+}
+
+/** The same for a product that is being made: riding clothing with "no" from the start. */
+export function declarationStop(
+  context: RequestContext,
+  style: { readonly companyId: string | null; readonly name: string; readonly productType: string; readonly ppeCategory: PpeCategory; readonly protectionSaid: boolean },
+): CheckResult | null {
+  const lost = style.protectionSaid ? declaredNo(style.productType, style.ppeCategory) : null
+  return lost ? answerCheck({ out: [], riding: [style.name], lost, mayDeclare: mayWrite(actorOf(context), DECLARATIONS_MANAGE, style.companyId) }) : null
 }

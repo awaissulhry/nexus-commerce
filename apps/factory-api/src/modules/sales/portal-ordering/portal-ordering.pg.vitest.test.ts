@@ -1059,7 +1059,7 @@ describe('od-ts: the office fills the customer’s draft — brand, money, style
     // The Production manager (product.styles.manage) makes a style draft on the customer's draft.
     const scale = (await one<{ sizeScaleId: string }>('SELECT "sizeScaleId" FROM "Style" WHERE id = $1', [jkt01])).sizeScaleId
     const code = `OD4-${newId().slice(-8)}`.toUpperCase()
-    const drafted = await ok(production, 'POST', `/sales/order-requests/${made.request.id}/style-draft`, { version: made.request.version, code, productType: 'JACKET', sizeScaleId: scale, sizes: ['50', '52'], baseSize: '52', ppeCategory: 'NOT_PPE' })
+    const drafted = await ok(production, 'POST', `/sales/order-requests/${made.request.id}/style-draft`, { version: made.request.version, code, productType: 'OTHER', sizeScaleId: scale, sizes: ['50', '52'], baseSize: '52', ppeCategory: 'NOT_PPE' })
     expect(drafted).toMatchObject({ code, version: made.request.version + 1 })
     const madeStyle = drafted.styleId as string
     expect(await one('SELECT revision, status FROM "StyleRevision" WHERE "styleId" = $1', [madeStyle])).toEqual({ revision: 1, status: 'DRAFT' })

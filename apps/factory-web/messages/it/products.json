@@ -168,7 +168,7 @@
       "state": "Il suo stato non lo consente più: è stato riletto.",
       "blocked": "Il rilascio è stato rifiutato: il controllo qui sotto dice cosa sistemare.",
       "codeTaken": "Questo codice è già usato da un altro record: scegline un altro.",
-      "protection": "Ci sono capi fatti, venduti o ordinati come protettivi. Solo chi tiene le dichiarazioni di conformità può togliere o abbassare la sua protezione.",
+      "protection": "Abbigliamento da moto, e prodotti con capi già fatti, venduti o ordinati: solo chi tiene le dichiarazioni di conformità può togliere o abbassare la protezione.",
       "invalid": "Il server ha rifiutato un valore: controlla i campi segnati.",
       "stepUp": "Conferma la tua identità (codice dell’app) e ripeti.",
       "signed_out": "La sessione è scaduta: accedi di nuovo. Nulla è stato salvato.",

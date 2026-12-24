@@ -79,6 +79,8 @@ export const createStyleBody = input({
   colourways: z.array(colourwayBody).max(MAX_COLOURWAYS).optional(),
   /** Make the SKU matrix at once (default false: generate it later from the style page). */
   generateSkus: z.boolean().optional(),
+  /** Riding clothing made as "not protective": the reason of who keeps the declarations of conformity (./protection). */
+  override: overrideField().optional(),
 })
 export type CreateStyleBody = z.output<typeof createStyleBody>
 

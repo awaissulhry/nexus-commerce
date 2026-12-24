@@ -185,7 +185,7 @@ describe('a BOM built through the API (PRD-076, PRD-100)', () => {
         'companyA',
         'POST',
         '/product/styles',
-        { companyId: companyA, code: 'BOM-JKT-02', name: 'Jacket two (made up)', productType: 'JACKET', ppeCategory: 'NOT_PPE', sizeScaleId: scale, sizes: ['50', '52', '54'], baseSize: '52', colourways: [{ code: 'BLK', name: 'Black' }, { code: 'RED', name: 'Red' }] },
+        { companyId: companyA, code: 'BOM-JKT-02', name: 'Jacket two (made up)', productType: 'OTHER', ppeCategory: 'NOT_PPE', sizeScaleId: scale, sizes: ['50', '52', '54'], baseSize: '52', colourways: [{ code: 'BLK', name: 'Black' }, { code: 'RED', name: 'Red' }] },
         201,
       )
     ).style

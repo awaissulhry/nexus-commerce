@@ -57,7 +57,7 @@ const SESSIONS: Record<string, SessionContext> = {
   // Reads the BOM and the gate; does not release.
   viewer: office(['product.bom.view', 'product.styles.view'] as Permission[]),
   // owr-s4-ea (BLOCKS.md E1–E4): releases, and "Release as is" past the stops that may be passed.
-  asIs: office([...OFFICE, 'product.release.override'] as Permission[]),
+  asIs: office([...OFFICE, 'product.release.override', 'compliance.declarations.manage'] as Permission[]),
 }
 
 type Json = Record<string, any>
@@ -365,7 +365,7 @@ describe('Release as is (owr-s4-ea)', () => {
   it('every stop may be passed: refused without a reason (409, each override/…); released with one, the normal route, scanned, the audit keeps it', async () => {
     const seedRow = await one<{ companyId: string | null; sizeScaleId: string }>('SELECT "companyId", "sizeScaleId" FROM "Style" WHERE id = $1', [jacket])
     const created = (
-      await ok('asIs', 'POST', '/product/styles', { companyId: seedRow.companyId, code: `AS-IS-${run}`.slice(0, 24).toUpperCase(), name: 'As-is jacket (made up)', productType: 'JACKET', ppeCategory: 'NOT_PPE', sizeScaleId: seedRow.sizeScaleId, sizes: ['52'], baseSize: '52', colourways: [{ code: 'BLK', name: 'Black' }] }, 201)
+      await ok('asIs', 'POST', '/product/styles', { companyId: seedRow.companyId, code: `AS-IS-${run}`.slice(0, 24).toUpperCase(), name: 'As-is jacket (made up)', productType: 'JACKET', ppeCategory: 'NOT_PPE', override: { reason: 'For walking (made up).', codes: ['PROTECTION_GOES'] }, sizeScaleId: seedRow.sizeScaleId, sizes: ['52'], baseSize: '52', colourways: [{ code: 'BLK', name: 'Black' }] }, 201)
     ).style
     const draft = (await ok('asIs', 'POST', `/product/styles/${created.id}/revisions`, { changeNote: 'As is (made up).' }, 201)).revision
     const { gate } = await ok('viewer', 'GET', `/product/styles/${created.id}/revisions/${draft.id}/release-gate`)

@@ -248,7 +248,7 @@ describe('B-CP-072: a draft order’s files', { timeout: SLOW_TEST_TIMEOUT_MS },
     await admin('UPDATE "StoredFile" SET priced = false WHERE id = $1', [picture.id])
     const [{ scale, version }] = (await admin<{ scale: string; version: number }>('SELECT s."sizeScaleId" AS scale, r.version FROM "Style" s, "PortalOrderRequest" r WHERE s.id = $1 AND r.id = $2', [G.style, draft.id])) as [{ scale: string; version: number }]
     const office = officeWith(['orders.view', 'threads.read', 'files.read', 'files.upload', 'product.styles.view', 'product.styles.manage'])
-    const body = { version, code: 'MADE-UP-PIC-1', productType: 'JACKET' as const, sizeScaleId: scale, sizes: ['50'], baseSize: '50', ppeCategory: 'NOT_PPE' as const }
+    const body = { version, code: 'MADE-UP-PIC-1', productType: 'OTHER' as const, sizeScaleId: scale, sizes: ['50'], baseSize: '50', ppeCategory: 'NOT_PPE' as const }
     await expect(styleDraftOfRequest(h.app, office as unknown as FastifyRequest, draft.id, { ...body, fileIds: [sheet.id] })).rejects.toThrow('Pick logos or references of this draft')
     expect((await styleDraftOfRequest(h.app, office as unknown as FastifyRequest, draft.id, { ...body, fileIds: [picture.id] })).files.notCarried).toEqual([])
   })
