@@ -9,6 +9,7 @@
 // columns). Each sealed count is edited like on-hand and travels in the SAME change of that cell, so
 // one Apply writes them all in one transaction. The rule is the shared one (`@nexus/shared/stock-cases`):
 // a lower on-hand previews the case it opens (the smallest first); counts the units cannot hold are refused.
+import { typedCount } from '@/lib/typed-count'
 import { CASE_COPY, caseCountProblem, countsFor, isCaseSize, sealedCases, sealedUnits, withCounts, type CaseCount } from '@nexus/shared/stock-cases'
 
 /** Location types whose stock we never let the operator edit from the grid. */
@@ -211,6 +212,23 @@ export function deltaOf(row: MatrixRow, locationId: string, pending: PendingEdit
 }
 
 /**
+ * A count as the grid hands it over: typed or pasted text, or the number of a fill or an undo. null = no count: a text that is
+ * no whole number ("1.200", "12,5"), and an emptied cell. Emptying a cell never means 0 pieces.
+ */
+export function countOf(value: unknown): number | null {
+  return typedCount(value === null || value === undefined ? '' : String(value)) ?? null
+}
+
+/**
+ * The words beside a count that moves far, for the person to look at before Apply: to 0 from more than 0, or ten times up or
+ * down. null for every other change (the "+5" says enough).
+ */
+export function farFrom(before: number, after: number): string | null {
+  if (before <= 0 || after === before) return null
+  return after === 0 || after >= before * 10 || before >= after * 10 ? `was ${before.toLocaleString('en-GB')}` : null
+}
+
+/**
  * Record a typed value. The base (`seen`) is the server's on-hand when the cell was first typed
  * over, and later keystrokes keep it. A value equal to the base is NOT a change — it clears the
  * pending edit, so "change and change back" leaves nothing to apply. Invalid values (negative,
@@ -218,8 +236,8 @@ export function deltaOf(row: MatrixRow, locationId: string, pending: PendingEdit
  */
 export function withEdit(pending: PendingEdits, row: MatrixRow, locationId: string, value: unknown): Map<string, PendingEdit> {
   const next = new Map(pending)
-  const n = typeof value === 'number' ? value : Number(String(value ?? '').trim())
-  if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0) return next
+  const n = countOf(value)
+  if (n === null) return next
   const key = pendingKey(row.productId, locationId)
   const seen = pending.get(key)?.seen ?? row.cells[locationId]?.quantity ?? 0
   if (n === seen) next.delete(key)
@@ -421,8 +439,8 @@ export function casesOf(row: MatrixRow, locationId: string, unitsPerCase: number
 export function withCasesEdit(pendingCases: PendingCases, row: MatrixRow, locationId: string, unitsPerCase: number, value: unknown, pending: PendingEdits): Map<string, number> {
   const next = new Map(pendingCases)
   if (!row.caseSizes.includes(unitsPerCase)) return next
-  const n = typeof value === 'number' ? value : Number(String(value ?? '').trim())
-  if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0) return next
+  const n = countOf(value)
+  if (n === null) return next
   const key = casesKey(row.productId, locationId, unitsPerCase)
   const implied = sealedCases(serverSealed(row, locationId), onHandOf(row, locationId, pending)).find((c) => c.unitsPerCase === unitsPerCase)?.cases ?? 0
   if (n === implied) next.delete(key)

@@ -11,7 +11,7 @@ import { IdentityCell, SkuTag, numericColumn, rendererOwnsKeyboard, type ColDef,
 import { Input, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { moneyWords } from '../../_lib/money'
-import { followWords, listingName, rowKind, rowTag, type ImportMode, type ImportTarget, type PreviewRow } from './importModel'
+import { followWords, listingName, rowError, rowKind, rowTag, type ImportMode, type ImportTarget, type PreviewRow } from './importModel'
 import s from './import.module.css'
 
 export interface PreviewGridContext {
@@ -110,7 +110,7 @@ const WarehouseCell = memo(function WarehouseCell({ data, context }: Cell) {
 /** "Amazon IT 7 → 10", one line per listing; the reason a row is skipped or refused; the warnings. */
 export function ChannelLines({ row, target }: { row: PreviewRow; target: ImportTarget }) {
   const kind = rowKind(row, target)
-  if (kind === 'error') return <span className={`${s.cellLines} ${s.danger}`}>{row._qtyEmpty ? 'Type a number or skip the errors: an empty Qty is never written as 0.' : row.error}</span>
+  if (kind === 'error') return <span className={`${s.cellLines} ${s.danger}`}>{row._qtyEmpty ? 'Type a number or skip the errors: an empty Qty is never written as 0.' : rowError(row)}</span>
   if (kind === 'skipped') return <span className={s.lock}><Lock size={12} aria-hidden /> No product matched: never written</span>
   const lines = target === 'WAREHOUSE'
     ? [<span key="f" className={s.muted}>Listings follow the warehouse</span>]

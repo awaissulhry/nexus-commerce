@@ -103,6 +103,11 @@ describe('Problems (I14)', () => {
     expect(damaged.ok && damaged.body.quantityImpact).toBe(-2)
     expect(addProblemBody({ ...d, qty: '-2' }, s)).toMatchObject({ ok: false, field: 'qty' })
     expect(addProblemBody({ ...d, itemId: null }, s)).toMatchObject({ ok: false, field: 'line' })
+    // A cost as it is written in Italy was refused, and "1.200" was stored as €1.20; "12,5" pieces are never 12 or 125.
+    const euros = { ...s, currencyCode: 'EUR', exchangeRate: null }
+    expect(addProblemBody({ ...d, cost: '1.234,56' }, euros)).toMatchObject({ ok: true, body: { costImpactCents: 123456 } })
+    expect(addProblemBody({ ...d, cost: '1.200' }, euros)).toEqual({ ok: false, error: '1.200 can be 1200 or 1,2. Type 1200 or 1,2.', field: 'cost' })
+    expect(addProblemBody({ ...d, qty: '12,5' }, s)).toMatchObject({ ok: false, field: 'qty' })
     expect(addProblemBody({ ...d, reasonCode: 'LATE_ARRIVAL', itemId: null, qty: '', cost: '' }, s)).toEqual({ ok: true, body: { reasonCode: 'LATE_ARRIVAL', description: 'Packing list says 8, the carton had 6.' } })
   })
   it('money with no rate says so', () => {
