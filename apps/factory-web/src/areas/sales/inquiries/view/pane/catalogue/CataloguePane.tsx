@@ -15,7 +15,7 @@ import { Combobox } from '../../../../../../lib/i18n/ds-parts'
 import { customWords, lineMapRowsOf, linesToMap, MAP_INTO_MAX, ownSizesOf, type CatalogueDialog } from '../../../catalogue-model'
 // ---- end F-CP-157
 import { priceText, waitingOf, type Phrase } from '../../../model'
-import { isPageKey, NoticeLine, useWords } from '../../../parts'
+import { isPageKey, NextUp, NoticeLine, useWords } from '../../../parts'
 import type { PaneNav } from '../RequestPane'
 import { RefuseWindow } from './RefuseWindow'
 
@@ -235,11 +235,7 @@ function Loaded({ model, actions, thread, row, nav, onClose, onNext, nextUp, com
         <div className="fw-rp-actions">{model.draft ? null : main ? (['order', 'quote', 'refuse'] as const).map(button) : (
           <>
             <span className="fw-inq-hint">{say(outcome)}</span>
-            {nextUp && nav ? (
-              <Button size="sm" variant="quiet" aria-keyshortcuts="j" onClick={() => nav.onGo(nextUp.id)}>
-                {t('catalogue.nextUp', { next: nextUp.label })} <ChevronRight size={14} aria-hidden />
-              </Button>
-            ) : null}
+            <NextUp next={nextUp} onGo={nav?.onGo} />
           </>
         )}</div>
       </div>

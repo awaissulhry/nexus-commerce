@@ -368,6 +368,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         byHand: facts.factsLife ? { factsLife: facts.factsLife } : null, // N16
         beingPacked: facts.beingPacked,
         partly: facts.partly,
+        refused: false,
         ours: false,
         factStatus: row.status as SalesOrderStatus, // N16: the facts, for the step window
         wantedFor: dayText(row.requestedDate),
@@ -423,6 +424,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       factStatus: null,
       beingPacked: false, // nothing of it is made yet
       partly: null,
+      refused: row.status === 'REFUSED',
       ours: row.createdById !== null && startedByUs.has(row.createdById),
       wantedFor: dayText(row.requestedDate),
       promised: null,

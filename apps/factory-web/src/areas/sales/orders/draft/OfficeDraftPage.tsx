@@ -39,6 +39,7 @@ import { confirmDraft, createOfficeDraft, makeDraftStyle, officeDraftPort, readO
 import { useConfirmUndo } from './use-confirm-undo'
 import { RefusedBack } from './RefusedBack'
 import { RefuseOrder } from './RefuseOrder'
+import { readWhileShown } from './page-read'
 import { refuseCatalogueOrder } from '../../inquiries/api'
 import { useConfirmOrder } from './use-confirm-order' // owb-of5 step 4: the ONE Confirm window's state and send (the promised day)
 import { BEFORE_CONFIRM_TABS, OfficeDraftView } from './view/OfficeDraftView'
@@ -125,6 +126,9 @@ interface StyleState {
 
 /** A style of the customer's catalogue as this page's lists read it (Session 2 PR 2: + its kind, sizes, colours and picture). */
 type OfficeStyle = ModelStyle & { readonly status: string; readonly brand: { readonly id: string } | null }
+
+/** What ends the wait of a sent order, or begins it again. */
+const DECISIONS: ReadonlySet<string> = new Set(['accepted', 'refused', 'open_again', 'withdrawn', 'taken_back'].map((what) => `portal_order_request.${what}`))
 
 const kindOf = (error: unknown): string | null => (isApiError(error) ? error.kind : null)
 
@@ -229,30 +233,38 @@ function OfficeDraftContainer() {
   )
 
   // ── reads ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  const shownId = useRef(draftId)
+  shownId.current = draftId
   const readOffice = useCallback((id: string) => {
     // owb-of5: the band's own read beside the office read (its number, subject, picture, life, open details, what this reader may do).
+    const still = () => shownId.current === null || shownId.current === id // null: just made on the start page, its address not changed yet
     readRequestBand(api, id)
-      .then(setBand)
-      .catch(() => setBand(null))
+      .then((read) => still() && setBand(read))
+      .catch(() => still() && setBand(null))
     readOfficeRequest(api, id)
       .then((read) => {
+        if (!still()) return
         setOffice(read)
         setPartyId(read.request.party.id)
       })
-      .catch(() => setOffice(null))
+      .catch(() => still() && setOffice(null))
   }, [api])
-  const read = useCallback(async () => {
-    if (!draftId) return
+  const read = useCallback(async (): Promise<DraftRecord | null> => {
+    if (!draftId) return null
     try {
-      const next = await port.read(draftId)
+      const next = await readWhileShown(draftId, () => shownId.current, (id) => port.read(id))
+      if (!next) return null
       apply(next)
       startFrom(next)
       setLetter(!next.request.note?.trim())
       setLoad('ready')
       readOffice(draftId)
+      return next
     } catch (error) {
       // owr-s2-36 step 1 (S2-18): a 404 asks the page read (the band, assertSeesPage) — a designer not on it reads "with sales".
-      setLoad(await draftLoadOf(error, () => readRequestBand(api, draftId)))
+      const failed = await draftLoadOf(error, () => readRequestBand(api, draftId))
+      if (shownId.current === draftId) setLoad(failed)
+      return null
     }
   }, [api, port, draftId, apply, startFrom, readOffice])
   useEffect(() => {
@@ -822,6 +834,8 @@ function OfficeDraftContainer() {
           rereadFacts()
         } else if (current && current.request.status !== 'DRAFT' && (change.fields.requestId === current.request.id || change.fields.recordId === current.request.id)) rereadFacts()
         if (!current || !change.type.startsWith('portal_order_request.') || change.fields.requestId !== current.request.id) return
+        // A colleague answered it, the no was taken back, or the customer took it back: the page says so, and offers no answer twice.
+        if (current.request.status !== 'DRAFT' && DECISIONS.has(change.type) && !confirm?.busy) return void read()
         if (typeof change.fields.version === 'number' && change.fields.version <= current.request.version) return
         recheck()
       },
@@ -971,7 +985,7 @@ function OfficeDraftContainer() {
         page: record ? page : null, // N14, N15, N32 (Session 3)
         beforeWork,
         refuse:
-          record?.request.status === 'SENT' && office?.may.refuse ? (
+          record?.request.status === 'SENT' && office?.request.id === record.request.id && office.may.refuse ? (
             <RefuseOrder
               requestId={record.request.id}
               number={draftMailName(record.request, t)}
@@ -979,6 +993,7 @@ function OfficeDraftContainer() {
               held={held}
               send={(reason, key) => enqueue(() => refuseCatalogueOrder(api, record.request.id, { version: recordRef.current!.request.version, reason }, key))}
               onDone={() => void read()}
+              reread={async () => (await read())?.request.status ?? null}
             />
           ) : null,
         design: design.model, // owr-s1-r5-3

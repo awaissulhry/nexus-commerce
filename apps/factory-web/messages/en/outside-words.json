@@ -2,7 +2,8 @@
   "change-log": {
     "action": {
       "AT_OUR_WAREHOUSE": "At the factory’s warehouse",
-      "SENT_ON": "Sent on to you"
+      "SENT_ON": "Sent on to you",
+      "REFUSED": "The factory said no"
     }
   },
   "ds-words": {
@@ -38,6 +39,9 @@
   "order-life": {
     "life": {
       "AT_OUR_WAREHOUSE": "At the factory’s warehouse"
+    },
+    "note": {
+      "REFUSED": "The factory said no"
     }
   },
   "photo-kit": {

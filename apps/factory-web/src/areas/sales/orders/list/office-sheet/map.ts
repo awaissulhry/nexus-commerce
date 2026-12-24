@@ -179,6 +179,7 @@ export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate, pr
     where: row.where,
     beingPacked: row.beingPacked,
     partly: row.partly ?? null,
+    refused: row.refused === true,
     ours: row.ours === true,
     byHand: row.byHand, // N16: the step shown was set by hand (the Where chip draws the hand chip)
     picture: row.picture,

@@ -418,17 +418,19 @@ export function useInquiriesList(host: InquiriesListHost): { model: InquiriesMod
   const [verbTarget, setVerbTarget] = useState<string | null>(null)
   const [catalogueTarget, setCatalogueTarget] = useState<{ readonly id: string; readonly companyId: string | null } | null>(null)
   const [cataloguePending, setCataloguePending] = useState<'order' | 'quote' | 'refuse' | null>(null)
-  const [decided, setDecided] = useState<{ readonly id: string; readonly next: string | null } | null>(null)
   // ---- end F-CQ-204
+  const [decided, setDecided] = useState<{ readonly id: string; readonly next: string | null } | null>(null)
+  // The page stays and says what was done: another customer's request or order never opens under a hand that still presses. The next one is offered.
+  const onDecided = useCallback((id: string) => {
+    const next = nextAfter(idsRef.current, id)
+    setDecided({ id, next: next === id ? null : next })
+  }, [])
   const record = useInquiry({
     inquiryId: address.open ?? verbTarget,
     tab: address.tab,
     onTab: (tab) => go({ tab }),
     onChanged: () => void load(),
-    onDecided: (inquiryId) => {
-      const next = nextAfter(idsRef.current, inquiryId)
-      if (next && next !== inquiryId) openId(next)
-    },
+    onDecided,
     pendingVerb,
     onPendingDone: () => setPendingVerb(null),
   })
@@ -441,13 +443,9 @@ export function useInquiriesList(host: InquiriesListHost): { model: InquiriesMod
     pending: cataloguePending,
     onPendingDone: () => setCataloguePending(null),
     onChanged: () => void load(),
-    // The page stays and says what was done: another customer's order never opens under a hand that still presses. The next one is offered.
-    onDecided: (requestId) => {
-      const next = nextAfter(idsRef.current, requestId)
-      setDecided({ id: requestId, next: next === requestId ? null : next })
-    },
+    onDecided,
   })
-  const catalogueNext = useMemo(() => nextUpOf(list, address.catalogue, decided), [list, address.catalogue, decided])
+  const nextUp = useMemo(() => nextUpOf(list, address.open ?? address.catalogue, decided), [list, address.open, address.catalogue, decided])
   const catalogueNotice = catalogue.model.notice
   useEffect(() => {
     // The decision's receipt stands in the pane; on a host whose dock is the pane, on the page.
@@ -457,8 +455,8 @@ export function useInquiriesList(host: InquiriesListHost): { model: InquiriesMod
   useEffect(() => {
     // A decision's receipt stays on the page when the queue moves on to the next inquiry.
     // owr-s2-ov1c (BLOCKS A3): Make order no longer decides the request (it lands on the draft order): its receipt is not one of these.
-    if (detailNotice && receiptStays(detailNotice.key)) setNotice(detailNotice)
-  }, [detailNotice])
+    if (paneHost && detailNotice && receiptStays(detailNotice.key)) setNotice(detailNotice)
+  }, [detailNotice, paneHost])
 
   // ---- F-CQ-201 / 203: the bar's loops and Add task to N (both hosts); the receipt's names dock the record on a host that docks.
   const rowsNow = useRef<readonly IncomingRow[]>([])
@@ -687,7 +685,7 @@ export function useInquiriesList(host: InquiriesListHost): { model: InquiriesMod
     questions: repliesView ? questions : null, // session 5 N24
     built: OFFICE_PAGES,
     catalogue: address.catalogue ? catalogue.model : null,
-    catalogueNext,
+    nextUp,
     // ---- end B-TH-233
     // B-TH-285; F-SA-277: an embedding host draws no band.
     ...(embedded ? {} : { addresses: { open: addressesOpen, model: addresses.model, door } }),

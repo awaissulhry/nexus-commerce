@@ -33,10 +33,10 @@ import type { ScaleOption } from '../../../inquiries/api'
 import type { StyleDraftDraft } from '../../../inquiries/model'
 import type { DraftRow } from '../../../customers/record/drafts/api'
 import type { ConfirmAnswer, OfficeRead } from '../api'
+import { requestLifeOf } from '../../../../../lib/order-draft/life'
 import { textOrderOf } from '../confirm-model'
 // ---- owb-of5 step 1 (L3; design § 5i): the order band on the Draft / Sent page — Back that says where it goes, the picture, "number ·
 // subject", ONE state chip (the base's StateChip, L9), ONE main button Confirm the order… ----
-import { orderLifeOf } from '@nexus/factory-domain/sales/order-life'
 import { StateChip } from '../../../../../lib/order-cells/view/StateChip'
 import { useBackPlace } from '../../../../../lib/record-frame/use-back'
 import type { ReadPictures } from '../../../../../lib/record-picture/cache'
@@ -348,7 +348,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   // owr-s2-42 (item 3): both through ONE helper (`requestHeadOf`) — the page's chat title reads the same.
   const { number, subject } = requestHeadOf(model.band, record?.request)
   const bandTitle = requestTitleOf({ number, subject }, { draft: f('owr.band.draft') })
-  const life = model.band ? { life: model.band.life, note: null } : orderLifeOf({ request: { status: record?.request.status ?? 'DRAFT' } })
+  const life = record ? requestLifeOf(record.request) : { life: model.band?.life ?? ('DRAFT' as const), note: null }
   const rowCount = record ? productRowsOf(record.request).length : 0
   // A button this reader may not use is not drawn (orders.manage: the band read's may.confirm, else the office read's); held while no row.
   const mayConfirmRight = model.band ? model.band.may.confirm : (model.office?.may.confirm ?? model.writeHeld === null)
@@ -440,6 +440,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
             record={record}
             ours={model.band?.ours === true}
             life={life.life}
+            note={life.note}
             number={number}
             customer={model.customer ? { id: model.customer.id, name: model.customer.name } : null}
             prefix={model.prefix}

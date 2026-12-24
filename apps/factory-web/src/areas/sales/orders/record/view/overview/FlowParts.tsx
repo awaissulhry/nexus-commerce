@@ -7,7 +7,7 @@ import { useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ArrowRight, Check, CheckCheck, Clock, Factory, Hand, Hourglass, Image as ImageIcon, Lock, Mail, Plus, Send, Shirt, SlidersHorizontal, Truck, Undo2, Users } from 'lucide-react'
 import { ChevronRight, Tag as PriceTag, type LucideIcon } from 'lucide-react' // owr-buildc-lk1: the ONE Linked records row (LinkRow)
-import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
+import type { LifeNote, OrderLife } from '@nexus/factory-domain/sales/order-life'
 import type { HandStep, LifeHand } from '../../../step/model' // N16 (Session 3): the step set by hand, in the strip
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
@@ -127,11 +127,14 @@ export interface NextFacts {
   readonly shipment?: { readonly number: string; readonly packed: boolean } | null
   /** A draft of our own (absent: the customer's): is something ordered on it yet. */
   readonly draft?: 'EMPTY' | 'FILLED'
+  /** How we answered an order that a customer sent, when that did not confirm it: no, or with an offer. */
+  readonly answered?: 'REFUSED' | 'QUOTE'
   /** Some pieces left and others are still here: what those wait for — a shipment of theirs, or the work. */
   readonly here?: 'READY' | 'MAKING' | null
 }
 export function nextKeyOf(life: OrderLife, printsNot: boolean, next: NextFacts = {}): string {
   if (next.onHold) return 'next.onHold'
+  if (next.answered) return next.answered === 'REFUSED' ? 'next.refused' : 'next.offered'
   // A draft of our own waits for us: its lines first, then the Confirm.
   if (life === 'DRAFT' && next.draft) return next.draft === 'EMPTY' ? 'next.fillLines' : 'next.confirmOurs'
   // gh-s1-walk2-order (E19, S5's walk 2; adds to E7): printed and started, the order is still CONFIRMED until its released work order
@@ -357,7 +360,7 @@ export function CardInfo({ title, children }: { readonly title: string; readonly
  * Owner round 2026-12-17 (question 1 = A): the first LINES_IN_LEAD lines, so the customer's message under the card is in sight; the count stays
  * the whole order's and the host's button says it ("All 12 lines"). No place in this table is a warning or a wait: those are the card's strips.
  */
-export function LinesWhere({ lines, life, onAll }: { readonly lines: readonly { readonly id: string; readonly name: string; readonly pieces: number; readonly picture: string | null; /** owr-buildc-f6 (row 25): this line's own place; absent: the order's life. */ readonly where?: LineWhere | null }[]; readonly life: OrderLife; readonly onAll?: ReactNode }) {
+export function LinesWhere({ lines, life, note = null, onAll }: { readonly lines: readonly { readonly id: string; readonly name: string; readonly pieces: number; readonly picture: string | null; /** owr-buildc-f6 (row 25): this line's own place; absent: the order's life. */ readonly where?: LineWhere | null }[]; readonly life: OrderLife; readonly note?: LifeNote | null; readonly onAll?: ReactNode }) {
   const f = useFlowWords()
   if (lines.length === 0) return null
   const where =
@@ -370,7 +373,7 @@ export function LinesWhere({ lines, life, onAll }: { readonly lines: readonly { 
         <Hourglass size={13} aria-hidden /> {f('lm.where.waitsPrint')}
       </Tag>
     ) : (
-      <StateChip life={life} />
+      <StateChip life={life} note={note} />
     )
   return (
     <div className="fw-flow-lw">
