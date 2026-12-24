@@ -99,6 +99,7 @@
 .fw-bcard-icon { width: 16px; height: 16px; color: var(--fw-dept-solid, var(--fw-dept-fg)); flex: none; }
 .fw-bcard-dot { width: 8px; height: 8px; border-radius: var(--nds-radius-full); background: var(--fw-dept-solid, var(--fw-dept-fg)); }
 .fw-bcard-name { overflow-wrap: anywhere; }
+.fw-bcard-it { font-weight: var(--nds-font-weight-medium); overflow-wrap: anywhere; hyphens: auto; }
 .fw-bcard-ur { font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); unicode-bidi: isolate; }
 
 /* owr-s3-23 (look S2 round 7, P-6; prototype core.js:178 qrSVG, v2.css:248 `.cardprint .qr svg{width:104px;height:104px}`): the SAMPLE

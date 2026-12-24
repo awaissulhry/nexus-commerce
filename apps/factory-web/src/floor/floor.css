@@ -163,6 +163,8 @@
 }
 .fw-floor-center-text {
   text-align: center;
+  /* A muted line is a flex row (its icon beside its words): its words stand in the middle too. */
+  justify-content: center;
 }
 .fw-floor-hero {
   display: grid;

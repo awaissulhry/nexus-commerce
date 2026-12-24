@@ -13,6 +13,7 @@ import { fetchTabletClock } from '../tasks/clock/api'
 import { useWedgeScans } from '../tasks/scans/wedge'
 import { crewAnywayOf } from './crew-anyway'
 import { afterFirstPin, goesBackAlone, scanTurns, whenLeftAlone } from './first-pin'
+import { useFreshNames } from './fresh-names'
 import { SignInView, type ChangeProblem, type SignInAction, type SignInProblem, type SignInStep } from './view/SignInView'
 import { FloorWelcome } from './Welcome'
 
@@ -97,6 +98,8 @@ function SignInScreen() {
       setStep({ kind: 'badge' })
     }
   }, [crewStep])
+
+  useFreshNames({ api: store.api, device, names: step.kind === 'names', online: store.online, take: store.setDevice })
 
   // B-W2b-67: whether the site clocks at all, so the kiosk's button says why it waits.
   const anyone = device?.rules?.signIn === 'ANYONE'
@@ -351,6 +354,8 @@ function SignInScreen() {
         step,
         badgeOnly: Boolean(device?.signIn.badgeOnly),
         roster: (device?.roster ?? []).map((entry) => ({ id: entry.id, name: entry.displayName })),
+        site: device?.site.name ?? null,
+        online: store.online,
         phoneFirst: phone && device?.roster.length === 0,
         problem,
         changeProblem,

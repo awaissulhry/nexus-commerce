@@ -23,7 +23,7 @@ export const printAgainContract = defineContract({
   response: { 201: output({ printId: id(), printNo: z.number().int(), solvedCalls: z.number().int(), pages: z.number().int(), cards: z.number().int(), changedBaskets: z.number().int() }) },
 })
 
-const step = output({ departmentNumber: z.number().int(), shortName: z.string(), name: z.string(), nameUr: z.string().nullable(), tone: z.string(), icon: z.string() })
+const step = output({ departmentNumber: z.number().int(), shortName: z.string(), name: z.string(), /** The name in the second language of the floor that sews it (./step-names.ts): one of the two, or none. */ nameUr: z.string().nullable(), nameIt: z.string().nullable(), tone: z.string(), icon: z.string() })
 
 export const printSheetContract = defineContract({
   params: orderParams,
