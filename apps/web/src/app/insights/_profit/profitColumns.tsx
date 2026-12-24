@@ -1,0 +1,66 @@
+'use client'
+
+/** The columns of the profit table: a product, and its sizes under it. "Not known" stands where the cost is missing, with the button that adds it. */
+import { numericColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
+import { Button } from '@/design-system/primitives'
+import Link from '@/lib/workspaces/Link'
+import { RowIdentity } from '../../fulfillment/_ui/table/RowIdentity'
+import type { ChildRowsControl } from '../../fulfillment/_ui/table/useChildRows'
+import type { ProfitNumbers, ProfitProduct, ProfitSize } from '../_lib/answers'
+import { count, euros, NOT_KNOWN, pct, plural, shortTitle } from '../_lib/words'
+import { productHref } from '../_parts/parts'
+import f from '../_parts/insights.module.css'
+import s from './profit.module.css'
+
+export interface ProfitRow { id: string; product: ProfitProduct; size?: ProfitSize; numbers: ProfitNumbers; kids?: ProfitRow[]; total?: string }
+type P = ICellRendererParams<ProfitRow>
+const right = numericColumn as ColDef<ProfitRow>
+
+/** Prices are changed where all prices of a product stand, with Undo. */
+export const priceHref = (p: Pick<ProfitProduct, 'productId'>) => (p.productId ? `/products/${encodeURIComponent(p.productId)}/edit/studio?tab=matrix` : '/pricing')
+
+const money = (id: string, headerName: string, width: number, get: (x: ProfitNumbers) => number, headerTooltip?: string): ColDef<ProfitRow> => ({
+  colId: id, headerName, width, headerTooltip, ...right, valueGetter: (p) => (p.data ? get(p.data.numbers) : null),
+  cellRenderer: (p: P) => (p.value === 0 ? <span className={f.quiet}>—</span> : <>{euros(p.value as number)}</>),
+})
+
+export function profitColumns(o: { tree: ChildRowsControl<ProfitRow>; low: number; onCost: (p: ProfitProduct) => void; heldPrice: string | null; heldCost: string | null }): ColDef<ProfitRow>[] {
+  return [
+    {
+      colId: 'name', headerName: 'Product', flex: 1, minWidth: 190, valueGetter: (p) => p.data?.total ?? p.data?.product.name,
+      cellRenderer: (p: P) => {
+        const { product, size, total } = p.data!
+        if (total) return <b>{total}</b>
+        const href = productHref(size ? size.productId : product.productId)
+        const name = size ? `Size ${size.size ?? size.sku}` : shortTitle(product.name)
+        return (
+          <RowIdentity tree={o.tree} row={p.data!} image={product.photo} noPhoto={!!size} title={href && !size ? <Link className={f.name} href={href} title={product.name}>{name}</Link> : <span className={f.name} title={size?.sku}>{name}</span>}
+            sub={size ? (size.why ? <span className={s.why}>{size.why}</span> : undefined) : product.why ? <span className={s.why}>{product.why}</span> : <span className={f.quiet}>{[product.sub, product.sku].filter(Boolean).join(' · ')}{product.sizesWithoutCost > 0 && product.profit !== null ? ` · without ${plural(product.sizesWithoutCost, 'size')}` : ''}</span>} />
+        )
+      },
+    },
+    { colId: 'pieces', headerName: 'Pieces', width: 64, ...right, valueGetter: (p) => p.data?.numbers.pieces, valueFormatter: (p) => count(Number(p.value ?? 0)) },
+    money('sales', 'Sales', 96, (x) => x.sales),
+    money('back', 'Refunds', 90, (x) => x.refunds),
+    money('fees', 'Fees, post', 92, (x) => x.fees + x.shipping, 'Channel fees and shipping together'),
+    money('ads', 'Ads', 88, (x) => x.ads),
+    { colId: 'cost', headerName: 'Cost', width: 92, ...right, valueGetter: (p) => p.data?.numbers.goods, cellRenderer: (p: P) => { const v = p.data!.numbers.goods; return v === null ? <span className={f.unknown} title="No cost in Nexus">{NOT_KNOWN}</span> : v === 0 ? <span className={f.quiet}>—</span> : <>{euros(v)}</> } },
+    {
+      colId: 'profit', headerName: 'Profit, margin', width: 110, ...right, valueGetter: (p) => p.data?.numbers.profit,
+      cellRenderer: (p: P) => {
+        const { profit, margin } = p.data!.numbers
+        if (profit === null) return <span className={f.unknown} title="Without the cost nobody knows the profit">{NOT_KNOWN}</span>
+        return <span className={s.two2}><b className={s.profit} data-loss={profit < 0 || undefined}>{euros(profit)}</b>{margin !== null && <span className={s.margin} data-tone={margin < 0 ? 'bad' : margin < o.low ? 'warn' : undefined}>{pct(margin)}</span>}</span>
+      },
+    },
+    {
+      colId: 'do', headerName: '', width: 124, sortable: false,
+      cellRenderer: (p: P) => {
+        const { product, size, total } = p.data!
+        if (total || size) return null
+        if (product.sizesWithoutCost > 0) return <Button size="xs" variant="primary" heldReason={o.heldCost ?? (product.withoutCostIds.length ? null : 'This SKU is not a product in Nexus yet')} aria-label={`Add cost: ${shortTitle(product.name)}`} onClick={() => o.onCost(product)}>Add cost</Button>
+        return o.heldPrice ? <Button size="xs" heldReason={o.heldPrice}>Change price</Button> : <Button size="xs" asChild><Link href={priceHref(product)} aria-label={`Change price: ${shortTitle(product.name)}`}>Change price</Link></Button>
+      },
+    },
+  ]
+}

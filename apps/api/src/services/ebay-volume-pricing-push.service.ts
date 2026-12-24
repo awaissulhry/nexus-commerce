@@ -39,8 +39,8 @@
 import type { PrismaClient } from '@prisma/client'
 import { logger } from '../utils/logger.js'
 import { assertPushAllowed } from '@nexus/shared/push-lock'
-import { changeEbayMarketing, postEbayMarketing, readEbayPromotionPushControls, type EbayMarketingPostResult } from './ebay-marketing-dispatch.service.js'
-import { endsNow, type EndOnEbay } from './ebay-markdown.service.js'
+import { endOnEbay, endsNow, postEbayMarketing, readEbayPromotionPushControls } from './ebay-marketing-dispatch.service.js'
+import type { EndOnEbay } from './ebay-markdown.service.js'
 import { validateVolumeTiers, type VolumeTier } from './ebay-volume-pricing.service.js'
 import { ebayMarketplaceId } from './ebay-account-defaults.js'
 
@@ -107,11 +107,8 @@ export async function endVolumePromotion(prisma: PrismaClient, id: string, now =
   if (promo.status === 'ENDED') return { ok: true, onEbay: false }
   if (promo.externalPromotionId) {
     if (process.env.NEXUS_EBAY_VOLUME_LIVE !== '1') return { ok: false, status: 409, error: 'This offer is on eBay, and sending offers to eBay is switched off here (NEXUS_EBAY_VOLUME_LIVE). Nothing was ended. End it in the eBay Seller Hub.' }
-    const path = `/sell/marketing/v1/item_promotion/${encodeURIComponent(promo.externalPromotionId)}`
-    const over = promo.endDate !== null && promo.endDate <= now
-    const sent: EbayMarketingPostResult = over ? { ok: true, status: 200 }
-      : promo.startDate !== null && promo.startDate > now ? await changeEbayMarketing('DELETE', path)
-        : await changeEbayMarketing('PUT', path, volumePayload({ ...promo, endDate: endsNow(now) }, (promo.tiers ?? []) as unknown as VolumeTier[], (Array.isArray(promo.skus) ? promo.skus : []) as string[]))
+    const sent = await endOnEbay('/sell/marketing/v1/item_promotion', promo.externalPromotionId, { startsAt: promo.startDate, endsAt: promo.endDate }, now,
+      () => volumePayload({ ...promo, endDate: endsNow(now) }, (promo.tiers ?? []) as unknown as VolumeTier[], (Array.isArray(promo.skus) ? promo.skus : []) as string[]))
     if (!sent.ok) {
       const words = `${sent.errorId ?? sent.status}: ${sent.errorMessage ?? 'eBay did not answer'}`
       await prisma.ebayVolumePromotion.update({ where: { id }, data: { lastSyncStatus: 'FAILED', lastSyncedAt: now, lastSyncError: words } })

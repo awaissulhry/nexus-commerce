@@ -5331,7 +5331,7 @@
   "automation.createFirst": "Create your first rule",
   "automation.tryPreset": "Or pick from 8 starter presets in the builder",
   "automation.aiDeferredTitle": "No rule starts by itself",
-  "automation.aiDeferredBody": "A rule runs only when you press “Run now”. Three actions write texts: write with AI, fill missing texts, translate. With test mode off they save the new texts on up to 50 products at once, without a question and without an undo. So look at a test run first. The other actions do nothing yet.",
+  "automation.aiDeferredBody": "“Run now” of a rule that writes texts shows first what it changes. It writes only after your yes, and only empty texts, unless you tick “Also write over texts that exist”. One press puts the old texts back. The other actions do nothing yet.",
   "automation.empty.title": "No automation rules yet",
   "automation.empty.body": "Operators define rules like 'when an asset is uploaded, generate Amazon + eBay variants' or 'every Sunday at 02:00, run the consistency check on all brands'. Apply a starter preset (MC.11.2) or build from scratch.",
   "automation.toggleError": "Couldn't toggle the rule — try again",

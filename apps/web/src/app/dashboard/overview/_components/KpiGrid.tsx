@@ -50,7 +50,7 @@ export default function KpiGrid({
           prevValue={formatCurrency(totals.revenue.previous, primary)}
           series={totals.revenue.series}
           sparkColor="emerald"
-          href="/dashboard/analytics/revenue"
+          href="/insights/sales"
         />
         <KpiCard
           t={t}
@@ -70,7 +70,7 @@ export default function KpiGrid({
           prevValue={formatCurrency(totals.aov.previous, primary)}
           series={totals.aov.series}
           sparkColor="violet"
-          href="/dashboard/analytics/revenue"
+          href="/insights/sales"
         />
         <KpiCard
           t={t}
@@ -80,7 +80,7 @@ export default function KpiGrid({
           prevValue={NUM_FMT.format(totals.units.previous)}
           series={totals.units.series}
           sparkColor="amber"
-          href="/dashboard/analytics/inventory"
+          href="/fulfillment/stock/valuation"
         />
       </div>
       {/* DO.12 — second row: operational KPIs.

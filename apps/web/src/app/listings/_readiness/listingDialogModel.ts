@@ -526,16 +526,15 @@ export function syncActivityHref(listingId: string): string {
 }
 
 /**
- * Sales on this destination (`/insights/products` reads `channels` and `markets`; it has no product filter, so it lists
- * every product there). Null where Insights has no such channel (Shared, Etsy).
+ * Sales on this destination (`/insights/sales` reads `channel` and `market`; it lists every product there). Null where Insights has no such channel (Shared).
  */
 export function salesHref(destination: Pick<ReadinessDestination, 'channel' | 'marketplace'>): string | null {
   const channel = destination.channel.toUpperCase()
-  if (!['AMAZON', 'EBAY', 'SHOPIFY'].includes(channel)) return null
-  const params = new URLSearchParams({ channels: channel })
+  if (!['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY'].includes(channel)) return null
+  const params = new URLSearchParams({ channel })
   const market = destination.marketplace.toUpperCase()
-  if (market && market !== 'GLOBAL') params.set('markets', market)
-  return `/insights/products?${params}`
+  if (market && market !== 'GLOBAL') params.set('market', market)
+  return `/insights/sales?${params}`
 }
 
 /** The studio's Matrix on this destination: buffer, quantity, fulfilment and rules are written there (with Undo). */

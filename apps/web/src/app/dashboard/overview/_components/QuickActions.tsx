@@ -79,7 +79,7 @@ export default function QuickActions({
     },
     {
       label: t('overview.quickActions.generateReport'),
-      href: '/dashboard/reports',
+      href: '/insights',
       icon: FileText,
     },
   ]

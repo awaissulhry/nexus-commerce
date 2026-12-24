@@ -58,10 +58,10 @@ export const CLOSED_ORDER_STATUSES = ['CANCELLED', 'SHIPPED', 'DELIVERED', 'REFU
 /** Which path created a shipment (the `source` of `shipment.created`). */
 export type ShipmentCreateSource = 'outbound' | 'bulk' | 'buy-shipping' | 'split' | 'ship' | 'part-ship'
 
-export type ShipmentCreateRefusalCode = 'ORDER_NOT_FOUND' | 'AMAZON_FULFILLED' | 'ORDER_CLOSED' | 'ORDER_WAITS' | 'SHIPMENT_EXISTS'
+export type ShipmentCreateRefusalCode = 'ORDER_NOT_FOUND' | 'AMAZON_FULFILLED' | 'ORDER_CLOSED' | 'ORDER_WAITS' | 'CANCEL_OPEN' | 'SHIPMENT_EXISTS'
 export interface ShipmentCreateRefusal {
   status: number
-  body: { error: string; code: ShipmentCreateRefusalCode; orderStatus?: string; shipmentId?: string; until?: string }
+  body: { error: string; code: ShipmentCreateRefusalCode; orderStatus?: string; shipmentId?: string; until?: string | null }
 }
 
 export type ShipmentWarehouseSource = 'EXPLICIT_OVERRIDE' | 'HOLD_WAREHOUSE' | 'SHARED_STOCK' | 'RULE_MATCH' | 'DEFAULT' | string

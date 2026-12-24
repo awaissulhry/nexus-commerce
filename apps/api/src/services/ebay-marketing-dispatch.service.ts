@@ -88,10 +88,10 @@ export async function postEbayMarketing(
 }
 
 /**
- * Change (PUT) or take away (DELETE) an offer that stands on eBay already: the way every "End now" goes. The push lock is
- * not asked: a paused listing must be able to lose its discount.
+ * Change (PUT), pause (POST …/pause) or take away (DELETE) an offer that stands on eBay already: the way every "End now"
+ * goes. The push lock is not asked: a paused listing must be able to lose its discount.
  */
-export function changeEbayMarketing(method: 'PUT' | 'DELETE', path: string, payload?: unknown): Promise<EbayMarketingPostResult> {
+export function changeEbayMarketing(method: 'PUT' | 'DELETE' | 'POST', path: string, payload?: unknown): Promise<EbayMarketingPostResult> {
   return sendEbayMarketing(method, path, payload)
 }
 
@@ -160,3 +160,19 @@ async function sendEbayMarketing(method: 'POST' | 'PUT' | 'DELETE', path: string
     raw: errBody,
   }
 }
+
+/**
+ * End an offer on eBay: one that has not begun is deleted; a running one gets "now" as its last moment, and when eBay does
+ * not take that, it is paused: then buyers do not get the discount either.
+ */
+export async function endOnEbay(path: string, id: string, offer: { startsAt: Date | null; endsAt: Date | null }, now: Date, withEnd: () => unknown): Promise<EbayMarketingPostResult> {
+  const own = `${path}/${encodeURIComponent(id)}`
+  if (offer.endsAt !== null && offer.endsAt <= now) return { ok: true, status: 200 }
+  if (offer.startsAt !== null && offer.startsAt > now) return changeEbayMarketing('DELETE', own)
+  const ended = await changeEbayMarketing('PUT', own, withEnd())
+  if (ended.ok || ended.status === 0) return ended
+  const paused = await changeEbayMarketing('POST', `/sell/marketing/v1/promotion/${encodeURIComponent(id)}/pause`)
+  return paused.ok ? paused : ended
+}
+/** eBay takes no moment that is over when the call arrives. */
+export const endsNow = (now: Date) => new Date(now.getTime() + 60_000)

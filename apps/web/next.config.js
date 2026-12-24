@@ -10,6 +10,8 @@ const { oauthRewrites, oauthHeaders } = require('./src/lib/oauth/oauthRoutes.cjs
 const { fulfillmentRedirects } = require('./src/app/fulfillment/_area/moves.cjs');
 // Content 2026-12-24 — the old addresses of the library, A+ content, Brand Story and the brand kit.
 const { contentRedirects } = require('./src/app/marketing/content/_lib/contentMoves.cjs');
+// Insights 2026-12-24 — the old report pages lead to its four tabs, or to the page that does the job.
+const { insightsRedirects } = require('./src/app/insights/_lib/insightsMoves.cjs');
 const path = require('node:path');
 
 /** @type {import('next').NextConfig} */
@@ -378,6 +380,9 @@ const nextConfig = {
 
       // ── Content (2026-12-24) — one page with four tabs; every old address of it leads there ──
       ...contentRedirects(),
+
+      // ── Insights (2026-12-24) — one page with four tabs; every old report page leads there ──
+      ...insightsRedirects(),
     ];
     // Config redirects run before the workspace rewrite. Keep legacy bookmarks
     // and routed tabs working with their original business context.

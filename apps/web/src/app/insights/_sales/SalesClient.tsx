@@ -32,8 +32,8 @@ const BY: { value: SalesGroup; label: string }[] = [
   { value: 'product', label: 'Product' }, { value: 'size', label: 'Size' }, { value: 'channel', label: 'Channel' }, { value: 'market', label: 'Market' }, { value: 'brand', label: 'Brand' },
   { value: 'type', label: 'Type' }, { value: 'day', label: 'Day' }, { value: 'hour', label: 'Hour' }, { value: 'sentby', label: 'Sent by' },
 ]
-export type Pick = 'all' | 'best' | 'worst' | 'none'
-const PICKS: readonly Pick[] = ['all', 'best', 'worst', 'none']
+export type SalesPick = 'all' | 'best' | 'worst' | 'none'
+const PICKS: readonly SalesPick[] = ['all', 'best', 'worst', 'none']
 const MODES: readonly SizeMode[] = ['sold', 'back', 'days']
 /** More rows than this scroll inside the table; fewer stand in full. */
 const MOST_TALL = 60
@@ -47,7 +47,7 @@ export function SalesClient() {
   const { choice, set, ready, narrow, tick } = useInsights()
   const search = useSearchParams()
   const [by, setBy] = useState<SalesGroup>(() => oneOf(SALES_GROUPS, search.get('by'), 'product'))
-  const [pick, setPick] = useState<Pick>(() => oneOf(PICKS, search.get('pick'), 'all'))
+  const [pick, setPick] = useState<SalesPick>(() => oneOf(PICKS, search.get('pick'), 'all'))
   const [typed, setTyped] = useState(() => search.get('q') ?? '')
   const [mode, setMode] = useState<SizeMode>(() => oneOf(MODES, search.get('show'), 'sold'))
   const views = useViews()

@@ -67,6 +67,8 @@ describe('a markdown', () => {
     state.answer = { status: 409, body: { errors: [{ errorId: 38227, message: 'The promotion cannot be changed.' }] } }
     const m = await markdown()
     expect(await endMarkdownOnEbay(prisma as never, m.id, 'ENDED', NOW)).toMatchObject({ ok: false, status: 502, error: expect.stringContaining('The promotion cannot be changed.') })
+    // A new end was refused, so it asked for a pause too: both said no.
+    expect(state.calls.map((c) => `${c.method} ${c.path}`)).toEqual(['PUT /sell/marketing/v1/item_price_markdown/P-1', 'POST /sell/marketing/v1/promotion/P-1/pause'])
     expect(await read(m.id)).toMatchObject({ status: 'ACTIVE', lastSyncStatus: 'FAILED', lastSyncError: expect.stringContaining('38227') })
   }))
   it('🔴 sending is switched off here: it says so, and nothing is shown as ended', () => scoped(async () => {

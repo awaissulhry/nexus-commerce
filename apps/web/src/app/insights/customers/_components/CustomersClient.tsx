@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { useInsightsLiveRefresh } from '../../_components/useInsightsLiveRefresh'
+import { useOrderEventsRefresh as useInsightsLiveRefresh } from '@/hooks/use-order-events-refresh'
 import Link from '@/lib/workspaces/Link'
 import { useSearchParams } from 'next/navigation'
 import { ChevronLeft } from 'lucide-react'

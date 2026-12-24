@@ -345,7 +345,9 @@ export async function profitTab(ask: Asked) {
   const products = [...groups].filter(([key]) => key !== NO_ROW).map(([key, x]) => {
     const own = (sizesByGroup.get(key) ?? []).map(({ key: k, t: y }) => ({ key: k, productId: current.products.get(k)?.id ?? null, size: current.products.get(k)?.size ?? null, sku: current.products.get(k)?.sku ?? k.replace(/^sku:/, ''), ...profitRow(y, !noCost.has(k)) }))
     const without = own.filter((s) => noCost.has(s.key)).length
-    return { key, ...faceOf('product', key, pair, bySize), ...profitRow(x, without === 0 || x.profit !== null), sizesWithoutCost: without, notCounted: x.notCounted, sizes: own.sort((a, b) => (sizeOrder.get(a.size ?? '') ?? 999) - (sizeOrder.get(b.size ?? '') ?? 999)) }
+    return { key, ...faceOf('product', key, pair, bySize), ...profitRow(x, without === 0 || x.profit !== null), sizesWithoutCost: without, notCounted: x.notCounted,
+      /** Every size of the product that has no cost, sold or not: "Add cost" sets them all. */
+      withoutCostIds: [...new Set([...own.filter((s) => noCost.has(s.key)).map((s) => s.productId), ...(bySize.get(key)?.cells ?? []).filter((c) => !c.costKnown).map((c) => c.productId)])].filter((id): id is string => !!id), sizes: own.sort((a, b) => (sizeOrder.get(a.size ?? '') ?? 999) - (sizeOrder.get(b.size ?? '') ?? 999)) }
   })
   // The ones that need a person are on top: a loss, then no cost, then by sales.
   const rank = (p: (typeof products)[number]) => (p.profit !== null && p.profit < 0 ? 0 : p.sizesWithoutCost ? 1 : 2)

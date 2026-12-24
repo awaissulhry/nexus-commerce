@@ -5329,7 +5329,7 @@
   "automation.createFirst": "Crea la tua prima regola",
   "automation.tryPreset": "Oppure scegli tra 8 preset starter nel builder",
   "automation.aiDeferredTitle": "Nessuna regola parte da sola",
-  "automation.aiDeferredBody": "Una regola parte solo quando premi “Esegui ora”. Tre azioni scrivono testi: scrivi con AI, completa i testi mancanti, traduci. Senza la modalità di prova salvano i nuovi testi su un massimo di 50 prodotti insieme, senza domanda e senza annulla. Guarda prima una prova. Le altre azioni non fanno ancora nulla.",
+  "automation.aiDeferredBody": "“Esegui ora” di una regola che scrive testi mostra prima che cosa cambia. Scrive solo dopo il tuo sì, e solo i testi vuoti, se non scegli “Also write over texts that exist” (scrivi anche sopra i testi che ci sono). Un clic rimette i testi di prima. Le altre azioni non fanno ancora nulla.",
   "automation.empty.title": "Nessuna regola di automazione",
   "automation.empty.body": "Gli operatori definiscono regole come 'quando un asset viene caricato, genera le varianti Amazon + eBay' o 'ogni domenica alle 02:00, esegui il controllo coerenza per tutti i brand'. Applica un preset (MC.11.2) o crea da zero.",
   "automation.toggleError": "Impossibile attivare/disattivare la regola — riprova",

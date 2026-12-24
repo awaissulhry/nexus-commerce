@@ -32,7 +32,7 @@ beforeEach(() => {
   s.send.mockResolvedValue(new Response('', { status: 201, headers: { location: '/promotion/fixture' } }) as never)
   s.connection.mockResolvedValue({ id: 'fixture' }); s.token.mockResolvedValue('fixture-token')
   s.markdown.mockResolvedValue({ id: 'markdown', status: 'DRAFT', originalPrice: 10, discountType: 'PERCENTAGE', discountValue: 5,
-    startDate: new Date('2026-09-12'), channelListing: { channel: 'EBAY', externalListingId: 'listing', marketplace: 'IT', price: 10 } })
+    startDate: new Date('2026-09-12'), channelListing: { product: { images: [{ url: 'https://photos.test/a.jpg' }], parent: null }, channel: 'EBAY', externalListingId: 'listing', marketplace: 'IT', price: 10 } })
   s.volume.mockResolvedValue({ id: 'volume', name: 'Local fixture', status: 'DRAFT', marketplace: 'IT', skus: ['SKU'], tiers: [{ minQty: 2, percentOff: 5 }] })
   s.updateMarkdown.mockResolvedValue({}); s.updateVolume.mockResolvedValue({})
 })

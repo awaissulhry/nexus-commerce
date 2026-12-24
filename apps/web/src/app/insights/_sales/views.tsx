@@ -14,11 +14,11 @@ import { get, send } from '../_lib/api'
 import { readChoice, START, writeChoice, type Choice } from '../_lib/choice'
 import { oldReports } from '../_lib/oldBrowser'
 import { useInsights, useOffer } from '../_shell/InsightsShell'
-import type { Pick } from './SalesClient'
+import type { SalesPick } from './SalesClient'
 
 const SURFACE = 'insights-sales'
 const VIEWS = '/saved-views'
-export interface SalesView { id: string; name: string; by: SalesGroup; pick: Pick; q: string; choice: Choice | null; old?: boolean }
+export interface SalesView { id: string; name: string; by: SalesGroup; pick: SalesPick; q: string; choice: Choice | null; old?: boolean }
 interface Kept { id: string; name: string; filters: unknown }
 
 /** Pure: what a kept view says; anything unknown falls back to the plain view. */
@@ -28,10 +28,11 @@ export function readView(v: Kept): SalesView {
   const search = new URLSearchParams(typeof x.choice === 'object' && x.choice ? (x.choice as Record<string, string>) : {})
   return { id: v.id, name: v.name, by: SALES_GROUPS.find((g) => g === text('by')) ?? 'product', pick: (['all', 'best', 'worst', 'none'] as const).find((p) => p === text('pick')) ?? 'all', q: text('q'), choice: { ...START, ...readChoice(search) } }
 }
-const filtersOf = (v: Pick2) => ({ by: v.by, pick: v.pick, q: v.q, choice: writeChoice(v.choice) })
-interface Pick2 { by: SalesGroup; pick: Pick; q: string; choice: Choice }
+/** What is on the screen now, as a view keeps it. */
+interface CurrentView { by: SalesGroup; pick: SalesPick; q: string; choice: Choice }
+const filtersOf = (v: CurrentView) => ({ by: v.by, pick: v.pick, q: v.q, choice: writeChoice(v.choice) })
 
-export interface Views { list: SalesView[]; add: (name: string, now: Pick2) => Promise<string | null>; remove: (view: SalesView) => Promise<string | null> }
+export interface Views { list: SalesView[]; add: (name: string, now: CurrentView) => Promise<string | null>; remove: (view: SalesView) => Promise<string | null> }
 
 export function useViews(): Views {
   const { ready } = useInsights()
@@ -49,7 +50,7 @@ export function useViews(): Views {
   }
 }
 
-export function ViewPicker({ views, value, onPick, current, narrow }: { views: Views; value: string; onPick: (view: SalesView | null) => void; current: Pick2; narrow: boolean }) {
+export function ViewPicker({ views, value, onPick, current, narrow }: { views: Views; value: string; onPick: (view: SalesView | null) => void; current: CurrentView; narrow: boolean }) {
   const { toast } = useToast()
   const offer = useOffer()
   const [naming, setNaming] = useState<string | null>(null)

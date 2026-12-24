@@ -291,7 +291,6 @@ const NOT_A_WRITE: Array<[string, string, string]> = [
   ['routes/product-translations.routes.ts', 'variantAttributes: product.variantAttributes,', 'AI prompt context'],
   ['routes/listing-content.routes.ts', 'variantAttributes: product.variantAttributes,', 'AI prompt context'],
   ['jobs/listing-quality-snapshot.job.ts', 'variantAttributes: product.variantAttributes,', 'AI prompt context'],
-  ['routes/marketing-automation.routes.ts', 'variantAttributes: (product.variantAttributes ?? undefined)', 'AI prompt context'],
   ['routes/pim.routes.ts', 'variantAttributes: variationBag({ categoryAttributes: _store', 'response DTO'],
   ['routes/images/images-workspace.routes.ts', 'variantAttributes: attrs,', 'response DTO (the store-first bag)'],
   ['routes/images/images-workspace.routes.ts', 'variantAttributes: v.variationAttributes as Record<string, string> | null,', 'response DTO (legacy ProductVariation rows)'],

@@ -8,6 +8,7 @@
  */
 
 import PageHeader from '@/components/layout/PageHeader'
+import { PushLatencyWidget } from '@/components/dashboard/PushLatencyWidget'
 import LiveActivityClient from './LiveActivityClient'
 
 export const dynamic = 'force-dynamic'
@@ -25,6 +26,8 @@ export default function SyncLogsLivePage() {
           { label: 'Live' },
         ]}
       />
+      {/* How long a push of a channel needs to reach Nexus (it stood on the old Insights › Live). */}
+      <PushLatencyWidget />
       <LiveActivityClient />
     </div>
   )

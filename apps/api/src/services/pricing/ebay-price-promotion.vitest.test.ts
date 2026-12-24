@@ -62,8 +62,8 @@ beforeAll(async () => {
     await db.marketplace.create({ data: { channel: 'EBAY', code: 'IT', name: 'Italy', currency: 'EUR', region: 'EU', language: 'it', languages: ['it'], marketplaceId: 'EBAY_IT' } as never })
     ids.primary = (await db.channelConnection.create({ data: { channelType: 'EBAY', accountLabel: 'TEST eBay main', externalAccountId: 'test-seller-main', isActive: true, isPrimary: true } as never })).id
     ids.other = (await db.channelConnection.create({ data: { channelType: 'EBAY', accountLabel: 'TEST eBay second', externalAccountId: 'test-seller-second', isActive: true, isPrimary: false } as never })).id
-    ids.jacket = (await db.product.create({ data: { sku: 'TEST-SKU-S13-JACKET', name: 'Test jacket', basePrice: '100.00' } })).id
-    ids.gloves = (await db.product.create({ data: { sku: 'TEST-SKU-S13-GLOVES', name: 'Test gloves', basePrice: '20.00' } })).id
+    ids.jacket = (await db.product.create({ data: { sku: 'TEST-SKU-S13-JACKET', name: 'Test jacket', basePrice: '100.00', images: { create: [{ url: 'https://photos.test/jacket.jpg', type: 'MAIN' }] } } })).id
+    ids.gloves = (await db.product.create({ data: { sku: 'TEST-SKU-S13-GLOVES', name: 'Test gloves', basePrice: '20.00', images: { create: [{ url: 'https://photos.test/gloves.jpg', type: 'MAIN' }] } } })).id
     const listing = (productId: string, connection: string, price: string, external: string) => db.channelListing.create({
       data: { productId, channelMarket: 'EBAY_IT', channel: 'EBAY', region: 'IT', marketplace: 'IT', price, quantity: 3, listingStatus: 'ACTIVE', externalListingId: external, channelConnectionId: connection } as never,
     })
@@ -104,7 +104,7 @@ describe('08 S13 — set-ebay-price-promotion', () => {
     vi.stubEnv('NEXUS_EBAY_MARKDOWN_LIVE', '1')
     const ran = await run('set-ebay-price-promotion', { listingIds: [ids.glovesListing], discountValue: 10, startDate: '2099-01-01' }, 'execute')
     expect(ran, ran.error).toMatchObject({ ok: true, data: { live: true } })
-    expect(dispatch.posts).toEqual([expect.objectContaining({ path: '/sell/marketing/v1/item_price_markdown', payload: expect.objectContaining({ marketplaceId: 'EBAY_IT', selectedInventoryDiscounts: [expect.objectContaining({ discountBenefit: { percentageOffItem: '10' }, inventoryCriterion: { inventoryCriterionType: 'INVENTORY_BY_VALUE', listingIds: ['TEST-ITEM-2'] } })] }) })])
+    expect(dispatch.posts).toEqual([expect.objectContaining({ path: '/sell/marketing/v1/item_price_markdown', payload: expect.objectContaining({ marketplaceId: 'EBAY_IT', promotionImageUrl: 'https://photos.test/gloves.jpg', selectedInventoryDiscounts: [expect.objectContaining({ discountBenefit: { percentageOffItem: '10' }, inventoryCriterion: { inventoryCriterionType: 'INVENTORY_BY_VALUE', listingIds: ['TEST-ITEM-2'] } })] }) })])
     expect(await inside(() => database.client.ebayMarkdown.findFirstOrThrow({ where: { channelListingId: ids.glovesListing }, select: { status: true, externalPromotionId: true } }))).toEqual({ status: 'SCHEDULED', externalPromotionId: 'TEST-PROMO-1' })
   })
 

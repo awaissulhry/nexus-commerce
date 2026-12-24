@@ -2,24 +2,22 @@
  * MC.11.1 / A4.2 — Marketing-content automation rule CRUD + executor.
  *
  * Reuses the shared AutomationRule model with domain='marketing_content'.
- * AI actions (generate_content, fill_missing_content, ai_translate) are now
- * live: the /run endpoint dispatches directly to ListingContentService.
+ * Three actions write texts (generate_content, fill_missing_content, ai_translate): `/look` shows what changes, `/run` needs
+ * the yes to that look, `/executions/:id/undo` puts it back (services/content/text-rules.service.ts). Nothing starts a rule by itself.
  * Non-AI actions (resize, watermark, tag_with) still emit DEFERRED until
  * their respective services are wired.
  */
 
 import type { FastifyPluginAsync } from 'fastify'
 import prisma from '../db.js'
-import {
-  ListingContentService,
-  type ContentField,
-} from '../services/ai/listing-content.service.js'
-import {
-  languageForMarketplace,
-} from '../services/products/translation-resolver.service.js'
-import { logger } from '../utils/logger.js'
+import type { FastifyReply } from 'fastify'
+import { lookAtTextRule, runTextRule, TEXT_ACTIONS, undoTextRun } from '../services/content/text-rules.service.js'
+import { WorkspaceScopeError } from '../services/pim/workspace-destination.js'
 
-const listingContentSvc = new ListingContentService()
+const refused = (reply: FastifyReply, error: unknown) => {
+  if (error instanceof WorkspaceScopeError) return reply.code(error.statusCode).send({ error: error.message })
+  throw error
+}
 
 const DOMAIN = 'marketing_content'
 
@@ -183,19 +181,12 @@ const marketingAutomationRoutes: FastifyPluginAsync = async (fastify) => {
       const actions = (rule.actions as Array<{ type?: string; config?: Record<string, unknown> }>) ?? []
       const action = actions[0]
       const actionType = action?.type ?? ''
-      const config = (action?.config ?? {}) as Record<string, unknown>
       const dryRun = rule.dryRun === true
 
-      // ── AI product-content actions ─────────────────────────────────────
-      const AI_PRODUCT_ACTIONS = new Set(['generate_content', 'fill_missing_content', 'ai_translate'])
-
-      if (AI_PRODUCT_ACTIONS.has(actionType)) {
-        if (!listingContentSvc.isConfigured()) {
-          return reply.code(503).send({ error: 'AI provider not configured — check GEMINI_API_KEY / ANTHROPIC_API_KEY' })
-        }
-        return reply.code(201).send(
-          await runAiProductAction({ rule, actionType, config, dryRun, startedAt, id }),
-        )
+      // ── The three actions that write texts: only after a look and a yes (services/content/text-rules.service.ts) ──
+      if (TEXT_ACTIONS.has(actionType)) {
+        const body = (request.body ?? {}) as { look?: unknown; overwrite?: unknown }
+        try { return reply.code(201).send(await runTextRule(rule, { look: typeof body.look === 'string' ? body.look : undefined, overwrite: body.overwrite === true }, request.authUser?.id ?? null)) } catch (error) { return refused(reply, error) }
       }
 
       // ── Legacy / non-AI actions — still deferred ───────────────────────
@@ -221,169 +212,16 @@ const marketingAutomationRoutes: FastifyPluginAsync = async (fastify) => {
     },
   )
 
-  // ── AI product-content action executor ────────────────────────────────
-  async function runAiProductAction({
-    rule, actionType, config, dryRun, startedAt, id,
-  }: {
-    rule: { id: string; dryRun: boolean | null; triggerConfig?: unknown }
-    actionType: string
-    config: Record<string, unknown>
-    dryRun: boolean
-    startedAt: Date
-    id: string
-  }) {
-    const marketplace = ((config.marketplace as string) ?? 'IT').toUpperCase()
-    const maxProducts = Math.min(Number(config.maxProducts ?? 50), 50)
-    const rawFields = Array.isArray(config.fields) ? (config.fields as string[]) : ['title', 'bullets', 'description']
-    const ALLOWED: ContentField[] = ['title', 'bullets', 'description', 'keywords']
-    const fields = rawFields.filter((f): f is ContentField => ALLOWED.includes(f as ContentField))
-
-    // ── Build target product list ────────────────────────────────────────
-    const isTranslate = actionType === 'ai_translate'
-    const onlyMissing = actionType === 'fill_missing_content'
-
-    const targetLocale = isTranslate
-      ? ((config.targetLocale as string) ?? 'DE').toUpperCase()
-      : marketplace
-
-    // F.1 — exclude soft-deleted (recycle-bin) rows so AI bulk actions
-    // never re-process trashed products.
-    let productWhere: Record<string, unknown> = { deletedAt: null }
-    if (onlyMissing) {
-      // Only products where at least one of the requested fields is empty
-      const orClauses: Record<string, unknown>[] = []
-      if (fields.includes('description')) orClauses.push({ description: null }, { description: '' })
-      if (fields.includes('bullets')) orClauses.push({ bulletPoints: { isEmpty: true } })
-      if (fields.includes('title')) orClauses.push({ name: null }, { name: '' })
-      if (orClauses.length > 0) productWhere.OR = orClauses
-    }
-
-    // Respect trigger-level product filter if present (productType / brand)
-    const triggerCfg = (rule.triggerConfig ?? {}) as Record<string, unknown>
-    if (triggerCfg.productType) productWhere.productType = triggerCfg.productType
-    if (triggerCfg.brand) productWhere.brand = triggerCfg.brand
-
-    const products = await prisma.product.findMany({
-      where: productWhere,
-      take: maxProducts,
-      select: {
-        id: true, sku: true, name: true, brand: true, description: true,
-        bulletPoints: true, keywords: true, weightValue: true, weightUnit: true,
-        dimLength: true, dimWidth: true, dimHeight: true, dimUnit: true,
-        productType: true, variantAttributes: true, categoryAttributes: true,
-      },
-      orderBy: { updatedAt: 'asc' },
-    })
-
-    logger.info('[automation-ai] dispatching', {
-      actionType, marketplace: isTranslate ? targetLocale : marketplace,
-      dryRun, productCount: products.length, fields,
-    })
-
-    // ── Execute per-product ──────────────────────────────────────────────
-    const results: Array<{ productId: string; sku: string; ok: boolean; written?: string[]; error?: string }> = []
-    let okCount = 0
-
-    for (const product of products) {
-      try {
-        const generated = await listingContentSvc.generate({
-          product: {
-            id: product.id,
-            sku: product.sku ?? '',
-            name: product.name ?? '',
-            brand: product.brand ?? '',
-            description: product.description ?? undefined,
-            bulletPoints: product.bulletPoints ?? [],
-            keywords: product.keywords ?? [],
-            weightValue: product.weightValue != null ? Number(product.weightValue) : undefined,
-            weightUnit: product.weightUnit ?? undefined,
-            dimLength: product.dimLength != null ? Number(product.dimLength) : undefined,
-            dimWidth: product.dimWidth != null ? Number(product.dimWidth) : undefined,
-            dimHeight: product.dimHeight != null ? Number(product.dimHeight) : undefined,
-            dimUnit: product.dimUnit ?? undefined,
-            productType: product.productType ?? undefined,
-            variantAttributes: (product.variantAttributes ?? undefined) as Record<string, string> | undefined,
-            categoryAttributes: (product.categoryAttributes ?? undefined) as Record<string, string> | undefined,
-          },
-          marketplace: isTranslate ? targetLocale : marketplace,
-          fields,
-          terminology: [],
-          provider: 'anthropic',
-        })
-
-        if (!dryRun) {
-          const writeData: Record<string, unknown> = {}
-          const targetLang = await languageForMarketplace(isTranslate ? targetLocale : marketplace, 'AMAZON')
-          const isPrimary = !isTranslate || targetLang === await languageForMarketplace('IT', 'AMAZON')
-
-          if (generated.title && fields.includes('title') && isPrimary) writeData.name = generated.title.content
-          if (generated.description && fields.includes('description') && isPrimary) writeData.description = generated.description.content
-          if (generated.bullets && fields.includes('bullets') && isPrimary) writeData.bulletPoints = generated.bullets.content
-          if (generated.keywords && fields.includes('keywords') && isPrimary) writeData.keywords = generated.keywords.content.split(/\s+/).filter(Boolean)
-
-          if (Object.keys(writeData).length > 0) {
-            await prisma.product.update({ where: { id: product.id }, data: writeData as never })
-          }
-
-          // Translation path — write to ProductTranslation
-          if (isTranslate && !isPrimary) {
-            const translationFields: Record<string, unknown> = {}
-            if (generated.title && fields.includes('title')) translationFields.title = generated.title.content
-            if (generated.description && fields.includes('description')) translationFields.description = generated.description.content
-            if (generated.bullets && fields.includes('bullets')) translationFields.bulletPoints = generated.bullets.content
-            if (Object.keys(translationFields).length > 0) {
-              await (prisma.productTranslation as any).upsert({
-                where: { productId_language: { productId: product.id, language: targetLang } },
-                update: translationFields,
-                create: { productId: product.id, language: targetLang, ...translationFields },
-              })
-            }
-          }
-        }
-
-        const written = fields.filter((f) => {
-          if (f === 'title') return generated.title != null
-          if (f === 'bullets') return generated.bullets != null
-          if (f === 'description') return generated.description != null
-          if (f === 'keywords') return generated.keywords != null
-          return false
-        })
-        results.push({ productId: product.id, sku: product.sku ?? '', ok: true, written })
-        okCount++
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'unknown error'
-        logger.warn('[automation-ai] product failed', { productId: product.id, err: msg })
-        results.push({ productId: product.id, sku: product.sku ?? '', ok: false, error: msg })
-      }
-    }
-
-    // ── Record execution ────────────────────────────────────────────────
-    const finishedAt = new Date()
-    const status = results.length === 0 ? 'COMPLETED' : okCount === results.length ? 'COMPLETED' : okCount > 0 ? 'COMPLETED' : 'FAILED'
-    const summary = dryRun
-      ? `Dry run: would update ${products.length} products`
-      : `Updated ${okCount}/${products.length} products`
-
-    const exec = await prisma.automationRuleExecution.create({
-      data: {
-        ruleId: id,
-        startedAt,
-        finishedAt,
-        status,
-        dryRun,
-        triggerData: { source: 'manual', firedAt: startedAt.toISOString() },
-        actionResults: results as never,
-        errorMessage: null,
-        durationMs: finishedAt.getTime() - startedAt.getTime(),
-      },
-    })
-    await prisma.automationRule.update({
-      where: { id },
-      data: { executionCount: { increment: 1 }, lastExecutedAt: new Date() },
-    })
-
-    return { execution: exec, status, summary, productsMatched: products.length, productsOk: okCount, dryRun }
-  }
+  /** What a run of a text rule would change. Nothing is written and the AI is not asked. */
+  fastify.post('/marketing-automation/rules/:id/look', async (request, reply) => {
+    const rule = await prisma.automationRule.findUnique({ where: { id: (request.params as { id: string }).id } })
+    if (!rule || rule.domain !== DOMAIN) return reply.code(404).send({ error: 'This rule is not here any more. Reload the page.' })
+    try { return { ...await lookAtTextRule(rule, { overwrite: (request.body as { overwrite?: unknown } | null)?.overwrite === true }), testMode: rule.dryRun !== false } } catch (error) { return refused(reply, error) }
+  })
+  /** Puts back the texts a run wrote over. */
+  fastify.post('/marketing-automation/executions/:id/undo', async (request, reply) => {
+    try { return await undoTextRun((request.params as { id: string }).id, request.authUser?.id ?? null) } catch (error) { return refused(reply, error) }
+  })
 
   fastify.get(
     '/marketing-automation/executions',

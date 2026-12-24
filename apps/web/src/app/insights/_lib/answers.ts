@@ -62,7 +62,7 @@ export interface SizesAnswer { today: string; soldDays: number; backDays: number
 // Profit
 export interface ProfitNumbers { pieces: number; orders: number; sales: number; refunds: number; fees: number; shipping: number; ads: number; goods: number | null; profit: number | null; margin: number | null; why: string | null }
 export interface ProfitSize extends ProfitNumbers { key: string; productId: string | null; size: string | null; sku: string }
-export interface ProfitProduct extends Face, ProfitNumbers { sizesWithoutCost: number; notCounted: number; sizes: ProfitSize[] }
+export interface ProfitProduct extends Face, ProfitNumbers { sizesWithoutCost: number; notCounted: number; withoutCostIds: string[]; sizes: ProfitSize[] }
 export type StepKey = 'PAID' | 'VAT' | 'SALES' | 'REFUNDS' | 'FEES' | 'SHIPPING' | 'ADS' | 'GOODS' | 'NOT_COUNTED' | 'PROFIT'
 export interface ProfitAnswer extends Tab {
   totals: ProfitNumbers & { notCounted: number; notCountedSales: number; change: number | null; marginBefore: number | null }
