@@ -99,13 +99,14 @@ interface AdsRow { marketplace: string; currency: string; date: Date; views: big
 
 async function ads(places: PlaceRow[], from: string, to: string) {
   const [rows, readDays] = await Promise.all([
-    // One read through (entityType, entityId, date): every campaign's days of the window, added up per market and day.
+    // One read through (workspaceId, entityType, date): every campaign's days of the window, added up per market and day. By a
+    // list of days, not "from … to": why is said in ../manager/numbers.ts.
     prisma.$queryRawUnsafe<AdsRow[]>(`
       SELECT p.marketplace, p."currencyCode" AS currency, p.date,
              SUM(p.impressions)::bigint AS views, SUM(p.clicks)::bigint AS clicks, SUM(p."costMicros")::bigint AS cost,
              COALESCE(SUM(p."sales7dCents"), 0)::bigint AS sales, COALESCE(SUM(p."orders7d"), 0)::bigint AS orders
         FROM "AmazonAdsDailyPerformance" p
-       WHERE p."entityType" = 'CAMPAIGN' AND p.date BETWEEN $1::date AND $2::date AND ${excludeAmsDailySql('p')}
+       WHERE p."entityType" = 'CAMPAIGN' AND p.date = ANY(ARRAY(SELECT x::date FROM generate_series($1::date, $2::date, '1 day') x)) AND ${excludeAmsDailySql('p')}
        GROUP BY 1, 2, 3`, from, to),
     amazonReadDays(places, from, to),
   ])
