@@ -5,6 +5,7 @@
  * NEXUS_ENABLE_SENDCLOUD_REAL=true. It runs in the caller's business.
  */
 
+import { pieceWorth } from '../orders/line-worth.js'
 import prisma from '../../db.js'
 import { AnswerReply, answered, type RouteAnswer, type RouteLog } from '../../lib/route-answer.js'
 import { shipToOf } from '../orders/ship-to.js'
@@ -82,7 +83,7 @@ export async function generateReturnLabel(id: string, log: RouteLog): Promise<Ro
     const weightKg = summedKg > 0 ? summedKg : 1.5
 
     const totalValue = order.items.reduce(
-      (acc, it) => acc + Number(it.price) * it.quantity,
+      (acc, it) => acc + pieceWorth(order, it) * it.quantity,
       0,
     )
 
@@ -101,7 +102,7 @@ export async function generateReturnLabel(id: string, log: RouteLog): Promise<Ro
           description: it.product?.sku ?? it.sku,
           quantity: it.quantity,
           weight: '0.100',
-          value: Number(it.price).toFixed(2),
+          value: pieceWorth(order, it).toFixed(2),
           hs_code: it.product?.hsCode ?? undefined,
           origin_country: it.product?.countryOfOrigin ?? undefined,
           sku: it.sku,

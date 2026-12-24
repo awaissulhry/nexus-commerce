@@ -43,6 +43,7 @@ import {
 } from './credit-note.service.js'
 import { logger } from '../utils/logger.js'
 import { requireFatturaPaIssuer } from './business-identity.service.js'
+import { issuedWithOldSums, pieceWorth } from './orders/line-worth.js'
 
 const ENABLED = process.env.NEXUS_ENABLE_SDI_DISPATCH === 'true'
 
@@ -124,8 +125,9 @@ export async function generateFatturaPaXml(orderId: string): Promise<FatturaPaRe
   const shipProvince = ship.state ?? ship.stateOrProvince ?? ship.StateOrRegion ?? 'XX'
   const shipCountry = ship.countryCode ?? ship.CountryCode ?? ship.country_code ?? 'IT'
 
+  const oldSums = issuedWithOldSums(inv.issuedAt)
   const lines = order.items.map((it, i) => {
-    const unitPrice = Number(it.price)
+    const unitPrice = oldSums ? Number(it.price) : pieceWorth(order, it)
     const qty = it.quantity
     const vatRatePct = it.itVatRatePct != null ? Number(it.itVatRatePct) : 22
     // FatturaPA wants pre-VAT prices on lines; recompute net.
@@ -418,11 +420,13 @@ export async function generateCreditNoteXml(
   // partial we prorate against the order total.
   const refundAmountEur = cn.amountCents / 100
   const orderItems = order.items
-  const orderGross = orderItems.reduce((s, it) => s + Number(it.price) * it.quantity, 0)
+  const oldSums = issuedWithOldSums(cn.issuedAt)
+  const priceOf = (it: (typeof orderItems)[number]) => (oldSums ? Number(it.price) : pieceWorth(order, it))
+  const orderGross = orderItems.reduce((s, it) => s + priceOf(it) * it.quantity, 0)
   const proRataFactor = orderGross > 0 ? refundAmountEur / orderGross : 1
 
   const lines = orderItems.map((it, i) => {
-    const unitPrice = Number(it.price)
+    const unitPrice = priceOf(it)
     const qty = it.quantity
     const vatRatePct = it.itVatRatePct != null ? Number(it.itVatRatePct) : 22
     const grossLine = unitPrice * qty * proRataFactor

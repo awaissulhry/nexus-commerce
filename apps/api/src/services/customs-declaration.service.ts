@@ -23,6 +23,7 @@
  * that don't speak the sender's language.
  */
 
+import { pieceWorthById } from './orders/line-worth.js'
 import prisma from '../db.js'
 import { parcelLines } from './fulfillment/parcel-lines.js'
 import { requireCompanyIdentity } from './business-identity.service.js'
@@ -125,6 +126,7 @@ export async function customsDeclarationHtml(
   if (!shipment.order) throw new Error(`Shipment ${shipmentId} has no order`)
   // Part shipments — the declaration is for THIS parcel's lines (the whole order for a whole parcel).
   const parcelItems = parcelLines(shipment.order.items, shipment.items).lines
+  const worth = pieceWorthById(shipment.order)
   const legal = await requireCompanyIdentity(['name', 'address', 'vat'], 'the customs declaration')
   const sender: CustomsSender = { name: legal.name, lines: legal.postalLines, phone: legal.phone, vatNumber: legal.vatNumber ?? '' }
 
@@ -156,7 +158,7 @@ export async function customsDeclarationHtml(
   }
 
   const totalValueEur = parcelItems.reduce(
-    (sum, it) => sum + Number(it.price) * it.quantity,
+    (sum, it) => sum + worth(it) * it.quantity,
     0,
   )
 
@@ -182,8 +184,8 @@ export async function customsDeclarationHtml(
       quantity: it.quantity,
       hsCode: it.product?.hsCode ?? null,
       originCountry: it.product?.countryOfOrigin ?? null,
-      unitValueEur: Number(it.price),
-      lineValueEur: Number(it.price) * it.quantity,
+      unitValueEur: worth(it),
+      lineValueEur: worth(it) * it.quantity,
       lineWeightGrams: lineWeight != null ? Math.round(lineWeight) : null,
     }
   })

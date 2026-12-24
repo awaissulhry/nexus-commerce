@@ -10,6 +10,7 @@
  * NEXUS_ENABLE_SENDCLOUD_REAL=true, Amazon Buy Shipping unless NEXUS_ENABLE_AMAZON_BUY_SHIPPING is set.
  */
 
+import { pieceWorthById } from '../orders/line-worth.js'
 import prisma from '../../db.js'
 import { amazonFulfilledRefusal } from './amazon-fulfilled-order.js'
 import { recordRoutingDecision, resolveWarehouseForOrder, type RouteOrderResult } from '../order-routing.service.js'
@@ -611,11 +612,12 @@ export async function printShipmentLabel(id: string, log: RouteLog, body?: unkno
     // Parcel items for customs declaration. Sendcloud uses these for
     // international shipments + ignores for domestic. HS code +
     // country-of-origin live on Product (per schema comment 1746).
+    const worth = pieceWorthById(order)
     const parcelItems = parcelItemsOfOrder.map((it) => ({
       description: it.product?.sku ?? it.sku,
       quantity: it.quantity,
       weight: '0.100', // per-line weight rarely matters for our use
-      value: Number(it.price).toFixed(2),
+      value: worth(it).toFixed(2),
       hs_code: it.product?.hsCode ?? undefined,
       origin_country: it.product?.countryOfOrigin ?? undefined,
       sku: it.sku,
@@ -665,7 +667,7 @@ export async function printShipmentLabel(id: string, log: RouteLog, body?: unkno
       ...addr,
       weight: weightKg.toFixed(3),
       order_number: order.channelOrderId,
-      total_order_value: (parcelSet.whole ? Number(order.totalPrice) : parcelItemsOfOrder.reduce((sum, it) => sum + Number(it.price) * it.quantity, 0)).toFixed(2),
+      total_order_value: (parcelSet.whole ? Number(order.totalPrice) : parcelItemsOfOrder.reduce((sum, it) => sum + worth(it) * it.quantity, 0)).toFixed(2),
       total_order_value_currency: order.currencyCode ?? 'EUR',
       shipment: pickedMethodId != null ? { id: pickedMethodId } : serviceId ? { id: serviceId } : undefined,
       sender_address: senderId,
