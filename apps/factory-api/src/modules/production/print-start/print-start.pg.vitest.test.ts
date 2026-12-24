@@ -1002,6 +1002,8 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
   /** What the print asks about the drawing and its pages. */
   const ABOUT = ['DRAWING_NOT_PRINTED', 'PAGE_BEFORE', 'NO_PAGE']
   const saidOf = (read: Json, code: string) => (read.problems as Json[]).find((problem) => problem.code === code)!.said as { en: string; it: string }
+  /** A person of the office puts this file on a line, now. */
+  const byHand = (file: string, line: string) => force(`UPDATE "StoredFile" SET "recordType" = 'SalesOrderLine', "recordId" = $2, category = 'ARTWORK', sha256 = repeat('9', 64), "createdAt" = now(), "createdById" = $3 WHERE id = $1`, [file, line, newId()])
   /** What a person says in the window, about the state they see. */
   const put = async (url: string, said: object) => ok('sales', 'PUT' as never, url, { seen: (await ok('sales', 'GET', url)).seen, pages: [], ...said })
   const putRefused = async (url: string, said: object, status: number) => refused('sales', 'PUT' as never, url, { seen: (await ok('sales', 'GET', url)).seen, pages: [], ...said }, status)
@@ -1156,7 +1158,7 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
     await closed(order)
   })
 
-  /** What the print asks about the drawing now: the codes, and the English sentence of one. */
+  /** What the print asks about the drawing now. */
   const asks = async (order: string) => ((await printOf(order)).overrideCodes as string[]).filter((code) => ABOUT.includes(code))
 
   it('a yes to the design of ONE product says nothing about the other: its page stays right, and the drawing of the order stays there to choose from', async () => {
@@ -1168,7 +1170,7 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
     const page = await designsOf(first!.salesOrderLineId)
     // The other product gets a design of its own, by hand, and the customer says yes to that one alone.
     const hand = await pictureFile(order, companyId, 'By hand (made up).png')
-    await force(`UPDATE "StoredFile" SET "recordType" = 'SalesOrderLine', "recordId" = $2, category = 'ARTWORK', sha256 = repeat('9', 64) WHERE id = $1`, [hand, second!.salesOrderLineId])
+    await byHand(hand, second!.salesOrderLineId)
     await yesTo(order, companyId, null, { copies: [hand] })
     expect([await designsOf(first!.salesOrderLineId), await designsOf(second!.salesOrderLineId)]).toEqual([page, [hand]])
     expect(await asks(order)).toEqual([])
@@ -1248,7 +1250,7 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
     const [first, second] = (await ok('sales', 'GET', url)).lines as Json[]
     const drawing = await yesTo(order, companyId, [300, 500])
     const hand = await pictureFile(order, companyId, 'By hand (made up).png')
-    await force(`UPDATE "StoredFile" SET "recordType" = 'SalesOrderLine', "recordId" = $2, category = 'ARTWORK', sha256 = repeat('9', 64), "createdAt" = now() WHERE id = $1`, [hand, second!.salesOrderLineId])
+    await byHand(hand, second!.salesOrderLineId)
     const read = await printOf(order)
     expect(saidOf(read, 'DRAWING_NOT_PRINTED').en).toBe(`The approved drawing is of the whole order: it does not print by itself. Without a page: line ${first!.seq} · ${first!.name}.`)
     expect([read.drawingPages, (await ok('sales', 'GET', url)).files]).toMatchObject([true, [{ fileId: drawing }]])
@@ -1272,6 +1274,41 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
     await closed(part.order)
   })
 
+  it('a file of the customer is nobody’s choice, and neither is the copy that the app makes of it for a second line: both are asked about, and a page can take their place', async () => {
+    const { order, companyId } = await orderWithPicture('SO-PAGES-LOGO', 'COMPANY')
+    const url = `/production/orders/${order}/drawing-pages`
+    const [first, second] = (await ok('sales', 'GET', url)).lines as Json[]
+    const [one, two] = [first!.salesOrderLineId as string, second!.salesOrderLineId as string]
+    // One row of the customer became two lines: the first has their logo itself, the second a copy that the app made when the order was accepted, after the yes.
+    const [logo, copy] = [await pictureFile(order, companyId, 'Logo of the customer (made up).png'), await pictureFile(order, companyId, 'Logo of the customer (made up).png')]
+    await byHand(logo, one)
+    await force(`UPDATE "StoredFile" SET "createdById" = NULL WHERE id = $1`, [logo])
+    // A new picture of the order after its lines came: it is asked about. The picture it began with is no news.
+    expect(await asks(order)).toEqual(['PAGE_BEFORE'])
+    await force(`UPDATE "SalesOrder" SET "pictureSetAt" = (SELECT min("createdAt") FROM "SalesOrderLine" WHERE "orderId" = $1) WHERE id = $1`, [order])
+    expect(await asks(order)).toEqual([])
+    const drawing = await yesTo(order, companyId, [300, 500])
+    await byHand(copy, two)
+    await force(`UPDATE "StoredFile" SET "sourceFileId" = $2 WHERE id = $1`, [copy, logo])
+    // As if a person had put it there: only the other one is asked about.
+    expect(saidOf(await printOf(order), 'PAGE_BEFORE').en).toBe(`What prints is a file of the customer, and nobody said that it is the design: line ${first!.seq} · ${first!.name}.`)
+    await force(`INSERT INTO "AuditLog" (id, "tenantId", "companyId", at, audience, "actorId", action, "recordType", "recordId", after, "requestId") VALUES ($1, $2, $3, now(), 'OFFICE', $4, 'portalOrdering.carryArtwork', 'StoredFile', $5, '{"carriedFrom":"PortalOrderRequest"}'::jsonb, 'test-carry')`, [newId(), A.tenant, companyId, newId(), copy])
+    expect(saidOf(await printOf(order), 'PAGE_BEFORE').en).toBe(`What prints is a file of the customer, and nobody said that it is the design: line ${first!.seq} · ${first!.name}, line ${second!.seq} · ${second!.name}.`)
+    expect((await ok('sales', 'GET', url)).lines).toMatchObject([{ own: true, page: null, has: { fileId: logo, before: true } }, { own: true, page: null, has: { fileId: copy, before: true } }])
+    // The page of the approved drawing for one, "keep it" for the other. Their file stays under the page.
+    expect((await putRefused(url, { none: [one] }, 409)).issues).toMatchObject([{ path: 'refusal/OWN_DESIGN' }])
+    await put(url, { pages: [{ salesOrderLineId: one, fileId: drawing, page: 1 }], keep: [two] })
+    expect(await asks(order)).toEqual([])
+    const [under, page] = await designsOf(one)
+    expect([under, ((await printOf(order)).pages as Json[]).find((line) => line.salesOrderLineId === one)!.fileId]).toEqual([logo, page])
+    // The customer sends another file after that: it would print, so it is asked about.
+    const later = await pictureFile(order, companyId, 'Another logo (made up).png')
+    await byHand(later, two)
+    await force(`UPDATE "StoredFile" SET "createdById" = NULL, sha256 = repeat('8', 64) WHERE id = $1`, [later])
+    expect(saidOf(await printOf(order), 'PAGE_BEFORE').en).toBe(`What prints is a file of the customer, and nobody said that it is the design: line ${second!.seq} · ${second!.name}.`)
+    await closed(order)
+  })
+
   it('what changed while the pages were being cut is read again: a design put on by hand, and a yes to another drawing', async () => {
     const { order, companyId } = await orderWithPicture('SO-PAGES-MEANWHILE', 'COMPANY')
     const url = `/production/orders/${order}/drawing-pages`
@@ -1285,7 +1322,7 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
         await what()
       }
     }
-    meanwhile(() => force(`UPDATE "StoredFile" SET "recordType" = 'SalesOrderLine', "recordId" = $2, category = 'ARTWORK', sha256 = repeat('9', 64) WHERE id = $1`, [hand, second!.salesOrderLineId]))
+    meanwhile(() => byHand(hand, second!.salesOrderLineId))
     expect((await no(second!, 2)).issues).toMatchObject([{ path: 'refusal/OWN_DESIGN' }])
     expect((await no(second!, 2)).issues).toMatchObject([{ path: 'refusal/OWN_DESIGN' }])
     let next = ''

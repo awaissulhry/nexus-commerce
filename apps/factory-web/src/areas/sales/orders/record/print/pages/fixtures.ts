@@ -34,7 +34,7 @@ export const designScreen = defineDesignScreen<DrawingPagesViewModel>({
     { id: 'all', label: 'All three are said, one has no page', model: pagesModel([SUIT, JACKET, GLOVES], 3, {}, { 'line-10': PAGE(1), 'line-20': PAGE(3), 'line-30': 'NONE' }) },
     { id: 'before', label: 'A new drawing of the gloves alone: the others keep their page', model: pagesModel([{ ...SUIT, ...BEFORE }, { ...JACKET, ...BEFORE }, { ...GLOVES, page: PAGE(1) }], 1, {}, { 'line-10': 'KEEP', 'line-30': PAGE(1) }) },
     { id: 'riders', label: 'Two lines of one product: the number, and whose they are', model: pagesModel([{ ...SUIT, who: 'Rider One' }, { ...SUIT, salesOrderLineId: 'line-20', seq: 20, who: 'Rider Two' }], 2, {}, { 'line-10': PAGE(1) }) },
-    { id: 'by-hand', label: 'A design by hand from before the last change: it can stay', model: pagesModel([{ ...SUIT, own: true, has: BEFORE.has }, JACKET], 2) },
+    { id: 'by-hand', label: 'A design of its own from before the last change, or a file of the customer: it stays, or a page takes its place', model: pagesModel([{ ...SUIT, own: true, has: BEFORE.has }, JACKET], 2) },
     { id: 'said', label: 'Said before, and one product has a design of its own', model: pagesModel([{ ...SUIT, page: PAGE(1) }, { ...JACKET, own: true }], 2) },
     { id: 'locked', label: 'The PDF is locked', model: { ...pagesModel([SUIT, JACKET], 0), read: { seen: 'seen-1', files: [{ fileId: FILE, name: 'demo-suit-and-jacket-2.pdf', contentType: 'application/pdf', locked: true }], lines: [SUIT, JACKET] } } },
     { id: 'none', label: 'No approved drawing', model: { ...pagesModel([SUIT], 1), state: 'none', read: { seen: 'seen-1', files: [], lines: [] } } },

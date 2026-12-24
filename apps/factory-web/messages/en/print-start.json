@@ -28,7 +28,8 @@
       "OWN_BEFORE": "Its own design, from before the last change"
     },
     "line": "Line {line} · {name}",
-    "keepOwn": "Its own design, from before the last change."
+    "keepOwn": "It has it now: its own file, from before the last change.",
+    "keepDesign": "Keep this design"
   },
   "start": {
     "title": "Print and start the work",

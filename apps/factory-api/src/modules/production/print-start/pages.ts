@@ -26,7 +26,7 @@ import { namesFor } from './whose'
  * Nothing takes a page away but a person here. A yes to ANOTHER drawing says nothing about which page is which, and it can be the drawing of one product alone: the
  * pages stay, and the print asks by name for each product whose page is older than anything that could change it (factory-domain production/print-start/fresh).
  * Each answer is kept with the state that stood on the screen (`seen`): what changed meanwhile is looked at first. The same drawing approved again is the same
- * drawing. A design put on by hand is never touched; that it stays can be said here too.
+ * drawing. A design put on by hand is never taken off here; that it stays can be said, or a page is put over it.
  */
 export interface DrawingPages {
   /** `locked`: no page can be taken out of it (a password, or damaged). */
@@ -191,7 +191,8 @@ export async function setDrawingPages(request: FastifyRequest, orderId: string, 
   const check = (state: DesignRead): void => {
     if (seenState(state) !== said.seen || pages.some((page) => !state.stands.offered.includes(page.fileId))) throw refusal('DRAWING_MOVED', MOVED)
     const byHand = (id: string) => state.shows.has(id) && state.shows.get(id)!.page === null
-    if ([...pages.map((page) => page.salesOrderLineId), ...none].some(byHand)) throw refusal('OWN_DESIGN', OWN)
+    // A page takes the place of a design that something could have changed since; that one stays under it, and nobody takes it off here.
+    if (none.some(byHand) || pages.some((page) => byHand(page.salesOrderLineId) && !mayKeep(state.stands.lines.get(page.salesOrderLineId)!))) throw refusal('OWN_DESIGN', OWN)
     if (keep.some((id) => !state.shows.has(id) || (state.stands.lines.get(id)!.state === 'OLD' && !mayKeep(state.stands.lines.get(id)!)))) throw refusal('NO_PAGE_TO_KEEP', NO_PAGE_TO_KEEP)
   }
   check(read)
@@ -216,7 +217,7 @@ export async function setDrawingPages(request: FastifyRequest, orderId: string, 
     const filed: { lineId: string; fileId: string; from: string; page: number }[] = []
     for (const { one, of, prepared } of cut) {
       const old = fresh.shows.get(one.lineId)
-      if (old) await takeOff(tools, old.fileId, order, 'Another page of the drawing took its place.')
+      if (old?.page) await takeOff(tools, old.fileId, order, 'Another page of the drawing took its place.')
       const { id } = await recordGeneratedFile(tools, prepared, { category: 'ARTWORK', details: { cutFrom: one.file.id, page: one.page, of, sha256: one.file.sha256, ...saidOf(one.lineId) } })
       filed.push({ lineId: one.lineId, fileId: id, from: one.file.id, page: one.page })
     }

@@ -52,6 +52,8 @@ export const productOf = (line: Pick<PrintLine, 'styleId' | 'colourwayId'>): str
 
 /** An order is split at most this many times in a row. */
 const SPLITS_FOLLOWED = 10
+/** The history's word for the app's copies of a customer's files (sales/portal-ordering/accept-artwork). */
+const CARRY_ARTWORK_ACTION = 'portalOrdering.carryArtwork'
 /** The records of an order that are the order itself: a line's file that was copied from one of them is still the order's drawing. */
 const OF_THE_ORDER: ReadonlySet<string> = new Set(['SalesOrder', 'PortalOrderRequest', 'ApprovalRequest'])
 
@@ -144,6 +146,25 @@ async function productChanges(db: Reader, orderId: string): Promise<Map<string, 
   return out
 }
 
+interface Made extends Known {
+  readonly createdAt: Date
+  readonly createdById: string | null
+}
+/**
+ * When a person of the office put each of these files where it is. What the customer sent has no maker in the office: nobody chose it. A copy that the app made of
+ * a file of theirs when the order was accepted (sales/portal-ordering/accept-artwork: one row, several lines) is as old as that file, and as little chosen.
+ */
+async function chosenOf(db: Reader, files: readonly Made[]): Promise<Map<string, number>> {
+  const copies = files.filter((file) => file.sourceFileId !== null)
+  const carried = new Set(copies.length === 0 ? [] : (await db.auditLog.findMany({ where: { action: CARRY_ARTWORK_ACTION, recordType: 'StoredFile', recordId: { in: copies.map((file) => file.id) } }, select: { recordId: true } })).map((row) => row.recordId))
+  const sourceIds = [...new Set(copies.flatMap((file) => (carried.has(file.id) ? [file.sourceFileId!] : [])))]
+  const sources = new Map(sourceIds.length === 0 ? [] : (await db.storedFile.findMany({ where: { id: { in: sourceIds } }, select: { id: true, createdAt: true, createdById: true } })).map((file) => [file.id, file]))
+  return new Map(files.flatMap((file) => {
+    const made = carried.has(file.id) ? sources.get(file.sourceFileId!) : file
+    return made && made.createdById !== null ? [[file.id, made.createdAt.getTime()] as const] : []
+  }))
+}
+
 export async function readDesigns(db: Reader, orderId: string): Promise<DesignRead> {
   const lines = await goodsLinesOf(db, orderId)
   const { questions, files } = await questionsOf(db, orderId, lines)
@@ -152,12 +173,13 @@ export async function readDesigns(db: Reader, orderId: string): Promise<DesignRe
   // Every design a line ever had, also one that was taken off since.
   const ever = lines.length === 0 ? [] : await db.storedFile.findMany({
     where: { OR: [{ recordType: 'SalesOrderLine', recordId: { in: lines.map((line) => line.id) } }, { id: { in: shown } }] },
-    select: { ...FILE, recordId: true, createdAt: true },
+    select: { ...FILE, recordId: true, category: true, createdAt: true, createdById: true },
   })
   const cut = await cutPagesOf(db, ever.map((file) => file.id))
   const sources = [...new Set(ever.flatMap((file) => (file.sourceFileId && !cut.has(file.id) ? [file.sourceFileId] : [])))]
   const ofALine = new Set(sources.length === 0 ? [] : (await db.storedFile.findMany({ where: { id: { in: sources } }, select: { id: true, recordType: true } })).flatMap((file) => (OF_THE_ORDER.has(file.recordType) ? [] : [file.id])))
-  const seen = await seenOf(db, shown)
+  const seen = await seenOf(db, ever.map((file) => file.id))
+  const chosen = await chosenOf(db, ever)
   const added = new Map(lines.length === 0 ? [] : (await db.salesOrderLine.findMany({ where: { id: { in: lines.map((line) => line.id) } }, select: { id: true, createdAt: true } })).map((row) => [row.id, row.createdAt.getTime()]))
   const changed = await productChanges(db, orderId)
   const facts: DesignFacts = {
@@ -174,7 +196,8 @@ export async function readDesigns(db: Reader, orderId: string): Promise<DesignRe
         product: productOf(line),
         addedAt: added.get(line.id) ?? 0,
         productAt: changed.get(line.id) ?? null,
-        shows: file ? { fileId: file.id, keys: keysOf(file), at: file.createdAt.getTime(), page: page ? { of: pageKeysOf(page), product: said?.product ?? null } : null, seen: said?.said ?? [] } : null,
+        shows: file ? { fileId: file.id, keys: keysOf(file), at: chosen.get(file.id) ?? null, page: page ? { of: pageKeysOf(page), product: said?.product ?? null } : null, seen: said?.said ?? [] } : null,
+        chosenAt: Math.max(0, ...ever.filter((one) => one.recordId === line.id && one.category === 'ARTWORK').flatMap((one) => [chosen.get(one.id) ?? 0, ...(seen.get(one.id)?.said ?? []).map((said) => said.at)])) || null,
         own: ever.filter((one) => one.recordId === line.id || one.id === file?.id).flatMap((one) => [`id:${one.id}`, ...(one.sourceFileId && ofALine.has(one.sourceFileId) ? [`id:${one.sourceFileId}`] : [])]),
       }
     }),

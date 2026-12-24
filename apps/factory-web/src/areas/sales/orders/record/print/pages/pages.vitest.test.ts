@@ -62,11 +62,13 @@ describe('which page is which product', () => {
     for (const words of ['Line 10 · Race suit Rider One · DEMO-SUIT-01 RED', 'Line 20 · Race suit Rider Two · DEMO-SUIT-01 RED', 'Page 1 Also for: Line 10 · Race suit']) expect(text, words).toContain(words)
     expect(textOf(drawnBy(modelOf('riders'), 'it'))).toContain('Riga 20 · Race suit')
   })
-  it('a design by hand from before the last change: it is said too, and only that it stays; no page takes its place here', () => {
+  it('a design of its own from before the last change: it is said too; it stays, or a page is put over it, and it is never taken off here', () => {
     const model = modelOf('by-hand')
     expect(pagesHeldOf(model)).toEqual({ key: 'pages.chosen', params: { chosen: 0, of: 2 } })
-    expect(textOf(drawnBy(model))).toContain('Its own design, from before the last change.')
-    expect(drawnBy(model).match(/type="radio"/g)).toHaveLength(1 + 3)
+    expect(textOf(drawnBy(model))).toContain('It has it now: its own file, from before the last change.')
+    expect(textOf(drawnBy(model))).toContain('Keep this design')
+    expect(drawnBy(model).match(/type="radio"/g)).toHaveLength(3 + 3)
+    expect(toSaveOf(model.read!, { 'line-10': PAGE(2) })).toEqual({ pages: [{ salesOrderLineId: 'line-10', ...PAGE(2) }], keep: [], none: [] })
     expect(toSaveOf(model.read!, { 'line-10': 'KEEP', 'line-20': 'NONE' })).toEqual({ pages: [], keep: ['line-10'], none: [] })
   })
   it('a new drawing: the page of it that was said stands, the rest is open', () => {

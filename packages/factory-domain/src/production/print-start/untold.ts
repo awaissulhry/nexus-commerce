@@ -51,6 +51,7 @@ const OLDER_THAN: Readonly<Record<OlderThan, Words>> = {
   YES: { en: 'What prints is from before the customer’s last yes', it: 'Quello che si stampa è di prima dell’ultimo sì del cliente' },
   WAITS: { en: 'What prints is from before the question that waits for the customer', it: 'Quello che si stampa è di prima della domanda che aspetta il cliente' },
   NO: { en: 'What prints is not what the customer said yes to', it: 'Quello che si stampa non è quello a cui il cliente ha detto sì' },
+  NOBODY: { en: 'What prints is a file of the customer, and nobody said that it is the design', it: 'Quello che si stampa è un file del cliente, e nessuno ha detto che è il disegno' },
   PICTURE: { en: 'What prints is from before the new picture of the order', it: 'Quello che si stampa è di prima della nuova immagine dell’ordine' },
   PRODUCT: { en: 'The product was changed after its page was chosen', it: 'Il prodotto è stato cambiato dopo la scelta della sua pagina' },
   GONE: { en: 'The drawing of what prints is not there any more', it: 'Il disegno di quello che si stampa non c’è più' },

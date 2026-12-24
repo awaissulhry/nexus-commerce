@@ -28,7 +28,8 @@
       "OWN_BEFORE": "Il suo disegno, di prima dell’ultimo cambiamento"
     },
     "line": "Riga {line} · {name}",
-    "keepOwn": "Il suo disegno, di prima dell’ultimo cambiamento."
+    "keepOwn": "Ce l’ha adesso: il suo file, di prima dell’ultimo cambiamento.",
+    "keepDesign": "Tenere questo disegno"
   },
   "start": {
     "title": "Stampa e avvia il lavoro",

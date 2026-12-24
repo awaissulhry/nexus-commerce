@@ -124,8 +124,7 @@ function Product({ line, model, read, onChoose }: { readonly line: DrawingPages[
         <b>{t('pages.line', { line: line.seq, name: line.name })}</b> <span>{[line.who, line.label].filter(Boolean).join(' · ')}</span>
       </legend>
       <div className="fw-pages-row">
-        {/* A design that was put on by hand is not taken off here: it stays, or its page of options changes it. */}
-        {(line.own ? [] : model.pages).map((page) => {
+        {model.pages.map((page) => {
           const also = alsoFor(read, model.choice, page, line.salesOrderLineId)
           return (
             <label key={pageKeyOf(page)} className="fw-pages-page">
@@ -141,7 +140,7 @@ function Product({ line, model, read, onChoose }: { readonly line: DrawingPages[
           <label className="fw-pages-page is-before">
             <input type="radio" name={group} checked={chosen === 'KEEP'} onChange={() => onChoose('KEEP')} />
             <Drawn src={model.has.get(before.fileId)?.src ?? null} />
-            <span>{t('pages.keep')}</span>
+            <span>{t(line.own ? 'pages.keepDesign' : 'pages.keep')}</span>
             <small>{t(line.own ? 'pages.keepOwn' : 'pages.keepWhy')}</small>
           </label>
         ) : null}

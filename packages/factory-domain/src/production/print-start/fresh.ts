@@ -41,8 +41,8 @@ export interface SaidOnIt {
 export interface ShownDesign {
   readonly fileId: string
   readonly keys: Keys
-  /** Since when it is on the line. */
-  readonly at: number
+  /** When a person of the office put it on the line; null: nobody did. The customer sent it, or the app copied what they sent: it prints until somebody says something else, and any word about the order is newer. */
+  readonly at: number | null
   /** A page that was taken out of an approved drawing: of which one, and for which product it was chosen; null: a design that was put on the line by hand. */
   readonly page: { readonly of: Keys; readonly product: string | null } | null
   readonly seen: readonly SaidOnIt[]
@@ -55,6 +55,8 @@ export interface PrintingLine {
   /** When its product was changed the last time; null: never. */
   readonly productAt: number | null
   readonly shows: ShownDesign | null
+  /** When a person of the office last put a design on this line, or said that one stays, whichever it was; null: never. A file of the customer that came after it took its place. */
+  readonly chosenAt: number | null
   /** Every design file it ever had, also the ones that do not print any more, each with the file of a line that it was copied from. What was copied FROM one of them is about this line; a drawing of the order that was put on this line is still the order's. */
   readonly own: Keys
 }
@@ -69,7 +71,7 @@ export interface DesignFacts {
 }
 
 /** What the page of a line is older than. */
-export type OlderThan = 'YES' | 'WAITS' | 'NO' | 'PICTURE' | 'PRODUCT' | 'GONE'
+export type OlderThan = 'YES' | 'WAITS' | 'NO' | 'PICTURE' | 'PRODUCT' | 'GONE' | 'NOBODY'
 export interface LineStands {
   /** `FRESH`: nothing to ask. `OLD`: it prints something from before. `NONE`: it prints nothing, and there is an approved drawing. `QUIET`: it prints nothing, and there is none. */
   readonly state: 'FRESH' | 'OLD' | 'NONE' | 'QUIET'
@@ -92,7 +94,8 @@ const speaksOf = (facts: DesignFacts, question: Question, line: PrintingLine): b
 /** The order's picture, where it is news after this question: not what was asked, and not the design of another line. */
 function newsOf(facts: DesignFacts, question: Question | null, line: PrintingLine | null): DesignFacts['picture'] {
   const { picture } = facts
-  if (!picture) return null
+  // What the order began with is no news for what it began with: it is, once somebody was asked.
+  if (!picture || (line && !question && picture.at <= line.addedAt)) return null
   if (!(line && belongsTo(line, picture.from)) && facts.lines.some((other) => belongsTo(other, picture.from))) return null
   if (question && (picture.at <= question.askedAt || question.files.some((file) => isSame(file.keys, picture.keys)))) return null
   return picture
@@ -119,20 +122,21 @@ function standOf(facts: DesignFacts, line: PrintingLine): LineStands {
   // Without another picture now, it does not matter which one the order had when a person said it.
   if (shows.seen.some((said) => (picture ? said.token === token : said.token.startsWith(word)))) return answered('FRESH')
   const { page } = shows
+  const chosenAt = shows.at ?? 0
   // The customer was asked about this very page or design; or about the drawing that the page is of, and the page was chosen for this very product.
   const there = last && last.answer !== 'NO' ? last.files.filter((file) => file.goneAt === null) : []
   const itself = (page === null || !isSame(shows.keys, page.of)) && there.some((file) => isSame(file.keys, shows.keys))
   const ofIt = page !== null && page.product === line.product && there.some((file) => isSame(file.keys, page.of))
   // A question that shows this very design changes nothing about it: what was said before it, with this picture and this product, still holds.
   if ((itself || ofIt) && shows.seen.some((said) => said.token.endsWith(`@${line.product}#${news?.id ?? ''}`))) return answered('FRESH')
-  if (!picture && (ofIt || (itself && (line.productAt ?? 0) <= Math.max(last!.at, shows.at)))) return answered('FRESH')
+  if (!picture && (ofIt || (itself && (line.productAt ?? 0) <= Math.max(last!.at, chosenAt)))) return answered('FRESH')
   // A design that was put on the line by hand was chosen at that moment. A question that shows this very design changes nothing about it.
-  const changedAt = Math.max(itself ? 0 : (last?.at ?? 0), ...(last?.files ?? []).map((file) => file.goneAt ?? 0), picture?.at ?? 0, line.productAt ?? 0)
-  if (page === null && shows.at >= changedAt) return answered('FRESH')
+  const changedAt = Math.max(itself ? 0 : (last?.at ?? 0), ...(last?.files ?? []).map((file) => file.goneAt ?? 0), picture?.at ?? 0, line.productAt ?? 0, shows.at === null ? (line.chosenAt ?? 0) : 0)
+  if (page === null && chosenAt >= changedAt) return answered('FRESH')
   // Said while a question stood that was withdrawn since: then the time tells.
   if (shows.seen.some((said) => said.question !== null && said.at >= changedAt && !facts.questions.some((question) => question.id === said.question))) return answered('FRESH')
-  const otherProduct = page ? page.product !== line.product : (line.productAt ?? 0) > shows.at
-  const than = otherProduct ? 'PRODUCT' : picture ? 'PICTURE' : !last || (last.answer !== 'NO' && last.files.every((file) => file.goneAt !== null)) ? 'GONE' : last.answer
+  const otherProduct = page ? page.product !== line.product : (line.productAt ?? 0) > chosenAt
+  const than = otherProduct ? 'PRODUCT' : picture ? 'PICTURE' : page === null && shows.at === null && last?.answer !== 'NO' && last?.answer !== 'WAITS' ? 'NOBODY' : !last || (last.answer !== 'NO' && last.files.every((file) => file.goneAt !== null)) ? 'GONE' : last.answer
   return answered('OLD', than)
 }
 
