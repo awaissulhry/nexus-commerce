@@ -400,7 +400,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     // A list in force that no customer has prices no order: its page says who gets it.
     if (part.lone) return point('price', { ...said('open', part.may ? 'detail.price.lone' : 'detail.price.loneNotMine', { name: part.lone.name }), ...(part.may ? act('open', link(`/sales/price-lists/${encodeURIComponent(part.lone.id)}?tab=customers`, '/sales/price-lists/[listId]')) : {}) }, door)
     if (!part.may) return point('price', said('open', 'detail.price.notMine'), door)
-    return point('price', { ...said('open', 'detail.price.none'), ...act('add', link('/sales/price-lists?new=1&kind=BASE')) }, door)
+    return point('price', { ...said('open', 'detail.price.none'), ...act('add', link('/sales/price-lists?price=1')) }, door)
   }
 
   const customer = (): Point => {

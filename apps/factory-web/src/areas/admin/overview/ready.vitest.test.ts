@@ -292,7 +292,7 @@ describe('the two lists', () => {
     expect(point('product')).toMatchObject({ state: 'open', action: { label: 'add', href: `${PREFIX}/products/styles` } })
     expect(point('price')).toMatchObject({ state: 'blocked', detail: { key: 'detail.blocked.product' } })
     const with1 = { products: { may: true, count: 1, ready: true, stopped: null } }
-    expect(point('price', setup(with1))).toMatchObject({ state: 'open', action: { label: 'add', href: `${PREFIX}/sales/price-lists?new=1&kind=BASE` } })
+    expect(point('price', setup(with1))).toMatchObject({ state: 'open', action: { label: 'add', href: `${PREFIX}/sales/price-lists?price=1` } })
     // In force, and nobody has it: no order gets this price, so it is not done.
     const lone = { id: 'l1', name: 'Seed list' }
     expect(point('price', setup({ ...with1, prices: { may: true, ready: false, draft: false, lone } }))).toMatchObject({ state: 'open', detail: { key: 'detail.price.lone', params: { name: 'Seed list' } }, action: { label: 'open', href: `${PREFIX}/sales/price-lists/l1?tab=customers` } })

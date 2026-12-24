@@ -7,7 +7,7 @@ import { Check, ChevronRight, Download, FileText, Image as ImageIcon, Layers, Pe
 import { Disclosure, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { EditModeBar, FileDropzone, Textarea } from '../../../../../lib/i18n/ds-parts'
-import { formatDateTime } from '../../../../../lib/i18n/format'
+import { formatDateTime, formatMoney } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { AnswerLine, PartFailed, PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
 import type { StylePatch, StyleView } from '../../api'
@@ -134,7 +134,7 @@ export function OverviewTab({ style, model, actions, depth, stillOpen }: { style
           {stillOpen ?? <ReleaseSection style={style} model={model} />}
           <MadeSection style={style} model={model} />
           <SizesShort style={style} model={model} actions={actions} />
-          <PricesSection model={model} />
+          <PricesSection model={model} onType={actions?.onTypePrice} />
         </div>
         <div>
           <PictureSection model={model} actions={actions} />
@@ -407,13 +407,14 @@ function ReleaseSection({ style, model }: { style: StyleView; model: StyleRecord
   )
 }
 
-/** Agreed prices (owb-pd-lm2, A4): the lowest and highest agreed price of the product over every customer (price grain); without it one line. */
-function PricesSection({ model }: { model: StyleRecordViewModel }) {
+/** What it costs: the price for every customer, and what is agreed (owb-pd-lm2, A4): the lowest and highest agreed price of the product over every customer (price grain); without it one line. */
+function PricesSection({ model, onType }: { model: StyleRecordViewModel; onType?: (() => void) | undefined }) {
   const { t } = useProductWords()
   const locale = useLocale()
   const part = model.agreed
   const row = part?.status === 'ready' ? part.value : null
   const text = row ? agreedText(row.agreedRange ?? null, locale) : null
+  const everyone = model.grains.price ? model.everyone : undefined
   const lists =
     model.grains.price && model.can.prices ? (
       <Button key="lists" size="sm" asChild>
@@ -437,10 +438,21 @@ function PricesSection({ model }: { model: StyleRecordViewModel }) {
       said
     )
   ) : part?.status === 'ready' ? (
-    t('overview.prices.none')
+    t(everyone?.priced ? 'overview.prices.noneAgreed' : 'overview.prices.none')
   ) : undefined
+  const type = onType ? (
+    <Button key="type" size="sm" variant="primary" onClick={onType}>
+      {t('overview.prices.type')}
+    </Button>
+  ) : null
   return (
-    <Section id="pd-prices" icon={<Tag />} tone="emerald" title={t('overview.prices.title')} answer={answer} buttons={lists ? [lists] : []} info={<p>{t('overview.prices.info')}</p>}>
+    <Section id="pd-prices" icon={<Tag />} tone="emerald" title={t('overview.prices.title')} answer={answer} buttons={[type, lists].filter((button) => button !== null)} info={<p>{t('overview.prices.info')}</p>}>
+      {everyone?.priced ? (
+        <p className="fw-pd-every">
+          {everyone.price === null ? t('overview.prices.everyoneSome') : t(everyone.notAll ? 'overview.prices.everyoneBut' : 'overview.prices.everyone', { price: formatMoney(Number(everyone.price), everyone.currency, locale) })}{' '}
+          {everyone.listHref ? <Link className="fw-st-link" href={everyone.listHref}>{t('overview.prices.list')}</Link> : null}
+        </p>
+      ) : null}
       {!model.grains.price ? null : !part || part.status === 'idle' ? <Quiet>{t('overview.prices.notRead')}</Quiet> : part.status === 'loading' ? <PartReading rows={1} /> : part.status === 'error' ? <PartFailed part={t('overview.prices.title')} problem={part.problem} /> : null}
     </Section>
   )

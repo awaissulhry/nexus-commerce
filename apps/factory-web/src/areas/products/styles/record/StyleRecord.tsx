@@ -125,6 +125,7 @@ import { CostSheets } from '../cost/versions/CostSheets'
 import { depthSlots } from './overview/slots'
 import { NEW_NS } from '../new/model'
 import { useStillOpen } from '../new/use-still-open'
+import { useProductPrice } from '../../../sales/pricelists/first/use-first-price'
 import { ProtectionAct } from '../../../../record-panels/protection/Protection'
 // B-W2b-283 (FU1:01): the markets the style is sold in, on the Overview.
 import { useStyleMarkets } from './overview/markets/use-style-markets'
@@ -828,6 +829,9 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
 
   // owr-s4-11 (look SP-19; prototype prod.js Label "Made by"): the factory that makes the product — the product's company, else the
   // company the page works in, by the name the person's session carries.
+  // What it costs for every customer, with the small window that types the first price.
+  const price = useProductPrice({ api, styleId: tab === 'overview' && value ? styleId : null, companyId: value?.companyId ?? companyId ?? session.companies[0]?.id ?? null, permissions: session.permissions })
+  const everyone = price.answer?.everyone
   const factoryName = factoryNameOf(session, value?.companyId ?? companyId) // owr-s4-14c: one function with the Tech pack's CE label
   const model: StyleRecordViewModel = {
     prefix,
@@ -895,6 +899,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
     routeSummary,
     ...(readsOrders ? { orders } : {}),
     ...(grains.price ? { agreed } : {}),
+    ...(price.answer && everyone ? { everyone: { price: everyone.price, currency: price.answer.currency, listHref: everyone.list ? `${prefix}/sales/price-lists/${encodeURIComponent(everyone.list.id)}?tab=prices` : null, priced: everyone.no === 'PRICED', notAll: price.answer.notReached > 0 } } : {}),
     ordersOpen: readsOrders,
     orderPictures, // owr-s5-f5a (rows 7 + 9)
     // owb-pd5
@@ -924,7 +929,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   const openCard = useStillOpen({
     styleId,
     name: value?.name ?? '',
-    version: value && tab === 'overview' ? `${value.version}:${value.revisions.map((row) => `${row.id}.${row.status}`).join(',')}` : null,
+    version: value && tab === 'overview' ? `${value.version}:${value.revisions.map((row) => `${row.id}.${row.status}`).join(',')}:${price.round}` : null,
     prefix,
     companyId: value?.companyId ?? session.company?.id ?? null,
     mayFill: can.manage || can.draftsEdit,
@@ -938,11 +943,13 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
       setDialog({ kind: 'release' })
     },
     onColour: () => setDialog({ kind: 'colourway', colourwayId: null }),
+    onPrice: price.open,
     onChanged: reloadAll,
   })
 
   return (
     <>
+      {price.window}
       <StyleRecordView
         model={model}
         stillOpen={value && value.status !== 'ARCHIVED' ? openCard : null}
@@ -1008,6 +1015,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
           // owb-pd4
           onRetryOrders: () => setOrdersTick((tick) => tick + 1),
           onRetry: () => void loadStyle(),
+          ...(price.open ? { onTypePrice: price.open } : {}),
           onReload: reloadAll,
           onDialog: (next) => {
             // A new material search starts empty (never the last dialog's results under an empty box).

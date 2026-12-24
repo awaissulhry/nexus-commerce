@@ -65,7 +65,7 @@ const doors = [
   ...new Set(
     [BARE, { ...BARE, companies: ok([]) }, { ...BARE, companies: ok([{ ...company, sites: [] }]) }, { ...BARE, setup: ok({ ...EMPTY_SETUP, products: { count: 1, may: true, ready: true, stopped: null } }) }]
       .flatMap((facts) => { const lists = readyLists(facts as OverviewFacts, 0, PREFIX, OFFICE_PAGES); return [...lists.road, ...lists.order, ...lists.floor] })
-      .flatMap((point) => (point.action && /[?&](?:new|enrol|write|site)=/.test(point.action.href) ? [point.action.href] : [])),
+      .flatMap((point) => (point.action && /[?&](?:new|enrol|write|site|price)=/.test(point.action.href) ? [point.action.href] : [])),
   ),
 ]
 
@@ -90,7 +90,7 @@ describe('the windows of "Get the factory ready"', () => {
         "/people/structure?new=team",
         "/production/settings?site=0190f0e2-2222-7000-8000-000000000001",
         "/sales/customers?new=1",
-        "/sales/price-lists?new=1&kind=BASE",
+        "/sales/price-lists?price=1",
       ]
     `)
     for (const href of doors) expect(Object.keys(PAGES), href).toContain(href.slice(PREFIX.length).split(/[?#]/)[0])

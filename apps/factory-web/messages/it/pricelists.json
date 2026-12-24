@@ -72,6 +72,7 @@
   "list": {
     "intro": "Listini clienti per versione datata: un'offerta prende i prezzi delle righe dal listino del cliente e tiene la versione con cui è stata prezzata.",
     "new": "Nuovo listino",
+    "onePrice": "Scrivi un prezzo…",
     "table": "Listini",
     "search": "Cerca codice o nome",
     "count_one": "{count} listino",
@@ -96,7 +97,7 @@
     "noMatch": "Nessuna riga corrisponde a questi filtri",
     "empty": {
       "title": "Ancora nessun listino",
-      "body": "Crea prima il listino base: prezza ogni cliente senza un listino suo.",
+      "body": "Scrivi il prezzo di un prodotto: vale da subito. O fai un listino intero.",
       "bodyView": "I listini li crea chi ha il permesso di gestirli."
     },
     "tileUnknown": "Impossibile contare",

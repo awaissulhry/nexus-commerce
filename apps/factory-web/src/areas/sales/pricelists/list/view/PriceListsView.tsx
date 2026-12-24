@@ -29,10 +29,11 @@ export type { PriceListsActions, PriceListsViewModel } from '../list-model'
  * with its reason), the grid with the header select-all and shift ranges, and the footer with the keys icon. Prices are
  * not in this list (no amount column); a list's prices are its record's. Import prices is W2b. It fetches nothing.
  */
-export function PriceListsView({ model, actions, top }: { model: PriceListsViewModel; actions?: PriceListsActions; /** The tabs of Prices above the list. */ top?: ReactNode }) {
+export function PriceListsView({ model, actions, top, first }: { model: PriceListsViewModel; actions?: PriceListsActions; /** The tabs of Prices above the list. */ top?: ReactNode; /** The small window "What does it cost?", while it is open. */ first?: ReactNode }) {
   return (
     <PriceListsMessages>
       <PriceLists model={model} actions={actions} top={top} />
+      {first}
     </PriceListsMessages>
   )
 }
@@ -194,9 +195,16 @@ function PriceLists({ model, actions, top }: { model: PriceListsViewModel; actio
         title={t('list.empty.title')}
         description={t(model.can.manage ? 'list.empty.body' : 'list.empty.bodyView')}
         action={
-          <Button size="sm" variant="primary" heldReason={manageHeld} onClick={() => actions?.onNew?.(true)}>
-            {t('list.new')}
-          </Button>
+          <span className="fw-pl-inline">
+            {actions?.onPrice ? (
+              <Button size="sm" variant="primary" onClick={actions.onPrice}>
+                {t('list.onePrice')}
+              </Button>
+            ) : null}
+            <Button size="sm" variant={actions?.onPrice ? 'secondary' : 'primary'} heldReason={manageHeld} onClick={() => actions?.onNew?.(true)}>
+              {t('list.new')}
+            </Button>
+          </span>
         }
       />
     )
@@ -213,6 +221,11 @@ function PriceLists({ model, actions, top }: { model: PriceListsViewModel; actio
         <span className="fw-pl-actions">
           {/* B-W2b-343: Import prices (design band "Import (W2b)"). */}
           {model.importer}
+          {actions?.onPrice ? (
+            <Button size="sm" onClick={actions.onPrice}>
+              {t('list.onePrice')}
+            </Button>
+          ) : null}
           <Button size="sm" variant="primary" heldReason={manageHeld} onClick={() => actions?.onNew?.(true)} aria-keyshortcuts="c">
             <Plus size={14} aria-hidden /> {t('list.new')}
           </Button>

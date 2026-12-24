@@ -1,0 +1,399 @@
+import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import { can, EVERY_PARTY_WORDS, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { BUSINESS_TIME_ZONE, businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
+import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
+import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
+import { activationPlan, inForceOn, listPriceText, nextStartAfter, PRICE_LIST_LIMITS, priceFrom, type FirstPriceNo } from '@nexus/factory-domain/sales/pricelists/pricelists'
+import { addDays } from '@nexus/factory-domain/sales/quotes/quotes'
+import type { Prisma } from '@nexus/factory-db'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+import { actorOf } from '../../../core/context'
+import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
+import { serverClock } from '../../../core/time'
+import { priceListFor } from '../../parties/company-terms/in-force'
+import { mayWrite as mayWriteParty } from '../../parties/store'
+import { mayWrite } from '../../product/materials/store'
+import { styleBrandWhere } from '../../product/styles/store'
+import { NOT_A_PRICE_HOLDER } from '../brand-prices/store'
+import { closedByFirstList } from '../portal-ordering/no-list'
+import { officeContextOf, type Reader } from '../quotes/store'
+import { givePriceListInCommand } from './assignments'
+import { listProblemFor, lockBase } from './lists'
+import { assertMayChangeList, changeHeldOf, dayValue, keepsEveryList, LIST_COLUMNS, lockList, priceChainOf, priceListWall, versionFactsOf, versionsOf, type ListRow } from './store'
+import { targetIssues } from './targets'
+
+/**
+ * "What does it cost?": the price of ONE product that has none yet, for every customer or for one, in force at once. The person says a price;
+ * where it is kept is made behind it:
+ *
+ *   for every customer   the company's own standard list (kind BASE) in its currency. None yet: it is made, and falls back to the standard list
+ *                        of every company when there is one
+ *   for one customer     the list that prices this customer alone. None yet: it is made (the customer gets it, and it falls back to the standard
+ *                        list, made empty when there is none, so a later price for every customer reaches this customer too)
+ *
+ * In that list the price joins the version in force today and every version after it, the draft too: where the product has no price there. A list
+ * with nothing in force begins today with this price alone; one that is written and not in force yet is somebody's work, and is left to them. A
+ * price that is there is never changed here: that is the price list's page. The way back takes away what the press wrote, for ten minutes; the
+ * empty list stays and prices nothing.
+ *
+ * Nobody may write more here than on the page of the price lists: pricelists.manage over the company, over every customer for the standard list
+ * and over the one customer (with parties.manage when the customer gets a list) else, and the price right.
+ */
+
+export const FIRST_PRICE_UNDO_MINUTES = 10
+
+/** Why the price is not written here. The page says it in the person's language, with the way to the list. */
+const NO_WORDS: Readonly<Record<FirstPriceNo, string>> = Object.freeze({
+  PRICED: 'This product has a price there already: change it on the price list.',
+  AGREED: 'This customer has an agreed price for this product: change it there.',
+  OTHER_LIST: 'This customer is priced from a list that is not theirs alone, or not in use: change it on the price list.',
+  WRITTEN: 'A price list is written there and does not hold yet: put it in force first.',
+  CURRENCY: "The customer's documents are in another currency than this company's.",
+  MEANWHILE: 'Somebody changed the prices of this customer meanwhile: look again.',
+  TOO_LATE: 'The time to take it back is over: change it on the price list.',
+  MOVED_ON: 'A new version of the price list was made since: change the price there.',
+})
+/** The day on which an order looks for its price: one day for every company, as everywhere the price lists are read. */
+const dayOfPrices = (at: Date): BusinessDate => businessDate(at, BUSINESS_TIME_ZONE)
+
+const refused = (code: FirstPriceNo): DomainError => new DomainError('conflict', NO_WORDS[code], [{ path: `refusal/${code}`, message: NO_WORDS[code] }])
+
+type Company = { readonly id: string; readonly name: string; readonly currency: string }
+type Party = { readonly id: string; readonly code: string; readonly name: string; readonly companyId: string | null; readonly currency: string; readonly priceListId: string | null; readonly createdAt: Date }
+type No = Exclude<FirstPriceNo, 'MEANWHILE' | 'TOO_LATE' | 'MOVED_ON'>
+
+/** Where a price of this product would go, and why it does not. */
+interface Place {
+  readonly no: No | null
+  /** The price it has there, when it has one for every colour. */
+  readonly price: string | null
+  readonly list: ListRow | null
+  /** The last day this price holds, when no version comes after the one it joins (null: it goes on). */
+  readonly until: BusinessDate | null
+}
+
+async function companyFor(caller: CommandCaller, companyId: string): Promise<Company> {
+  const row = await caller.withClient((client) => client.company.findUnique({ where: { id: companyId }, select: { id: true, legalName: true, tradeName: true, currency: true } }))
+  if (!row) throw new NotFoundError('Company not found.')
+  return { id: row.id, name: row.tradeName?.trim() || row.legalName, currency: row.currency }
+}
+
+const styleFor = (db: Reader, actor: Actor, companyId: string, styleId: string) =>
+  isUuid(styleId) ? db.style.findFirst({ where: { AND: [{ id: styleId, OR: [{ companyId: null }, { companyId }] }, styleBrandWhere(actor, PRICE_LISTS_VIEW)] }, select: { id: true, code: true, name: true, status: true, brandPartyId: true } }) : null
+
+/** A customer of this company whose prices this person may read; a customer out of reach reads as none. */
+async function partyFor(db: Reader, actor: Actor, companyId: string, partyId: string): Promise<Party> {
+  const mine = scopeWhere(actor, PRICE_LISTS_VIEW, { party: 'id' }) as Prisma.PartyWhereInput
+  const row = isUuid(partyId)
+    ? await db.party.findFirst({ where: { AND: [{ id: partyId, status: 'ACTIVE', roles: { hasSome: ['CUSTOMER', 'BRAND'] }, OR: [{ companyId: null }, { companyId }] }, mine] }, select: { id: true, code: true, legalName: true, tradeName: true, companyId: true, currency: true, priceListId: true, createdAt: true } })
+    : null
+  if (!row) throw new NotFoundError('Customer not found.')
+  return { ...row, name: row.tradeName?.trim() || row.legalName }
+}
+
+const ownBase = (db: Reader, company: Company) => db.priceList.findFirst({ where: { kind: 'BASE', status: 'ACTIVE', companyId: company.id, currency: company.currency }, select: LIST_COLUMNS })
+
+/** In this list: what the product has there today, else whether the list can take its price today. */
+async function placeIn(db: Reader, list: ListRow, styleId: string, today: BusinessDate): Promise<Place> {
+  const versions = await versionsOf(db, [list.id])
+  const facts = versions.map(versionFactsOf)
+  const now = inForceOn(facts, today)
+  const next = nextStartAfter(facts, today)
+  if (now) {
+    const there = await db.priceListEntry.findMany({ where: { versionId: now.id, styleId }, select: { colourwayId: true, unitPrice: true, validFrom: true, validTo: true } })
+    const whole = there.find((entry) => entry.colourwayId === null && entry.validFrom === null && entry.validTo === null)
+    return { no: there.length > 0 ? 'PRICED' : null, price: whole ? listPriceText(whole.unitPrice.toString()) : null, list, until: next ? null : now.validTo }
+  }
+  const draft = versions.find((version) => version.status === 'DRAFT')
+  // A draft with a price, or with a day somebody planned for it, is their work.
+  const written = draft ? draft.validFrom !== null || draft.validTo !== null || (await db.priceListEntry.count({ where: { versionId: draft.id } })) > 0 : false
+  return { no: written ? 'WRITTEN' : null, price: null, list, until: null }
+}
+
+/** For every customer: what an order of a customer without a list of their own finds today, else the company's standard list. */
+async function placeForEveryone(db: Reader, company: Company, styleId: string, today: BusinessDate): Promise<Place> {
+  const chain = await priceChainOf(db, { companyId: company.id, currency: company.currency, partyListId: null, pinnedVersionId: null, day: today, styleIds: [styleId] })
+  const level = chain.levels.find((each) => each.entries.length > 0)
+  if (level) {
+    const found = await db.priceList.findUnique({ where: { id: level.listId }, select: LIST_COLUMNS })
+    return { no: 'PRICED', price: priceFrom(chain.levels, styleId, '')?.unitPrice ?? null, list: found, until: null }
+  }
+  const list = await ownBase(db, company)
+  return list ? placeIn(db, list, styleId, today) : { no: null, price: null, list: null, until: null }
+}
+
+/** For one customer: the list that prices this customer alone. */
+async function placeForOne(db: Reader, actor: Actor, company: Company, party: Party, styleId: string, today: BusinessDate): Promise<Place> {
+  const nothing = { price: null, list: null, until: null }
+  if (party.currency !== company.currency) return { ...nothing, no: 'CURRENCY' }
+  if ((await db.agreedPrice.count({ where: { companyId: company.id, partyId: party.id, styleId }, take: 1 })) > 0) return { ...nothing, no: 'AGREED' }
+  const listId = await priceListFor(db, party, company.id)
+  if (listId === null) return { ...nothing, no: null }
+  const list = await db.priceList.findUnique({ where: { id: listId }, select: LIST_COLUMNS })
+  const alone = async () =>
+    (await db.party.count({ where: { priceListId: listId, id: { not: party.id } }, take: 1 })) + (await db.partyCompanyTerms.count({ where: { priceListId: listId, endedAt: null, partyId: { not: party.id } }, take: 1 })) + (await db.priceList.count({ where: { baseListId: listId }, take: 1 })) === 0
+  if (!list || list.kind === 'BASE' || listProblemFor(list, party) !== null || (list.companyId !== null && list.companyId !== company.id) || !(await alone()) || (await changeHeldOf(db, actor, listId)) !== null) return { ...nothing, no: 'OTHER_LIST', list }
+  return placeIn(db, list, styleId, today)
+}
+
+/**
+ * How many customers do not get a price of this list (null: a standard list that is made now), though it is for every customer: an order of theirs
+ * asks the list they have, and the lists that one falls back to. `partyId`: only this one is asked (a product of one brand).
+ */
+async function notReached(db: Reader, actor: Actor, company: Company, listId: string | null, partyId: string | null): Promise<number> {
+  const lists = new Map((await db.priceList.findMany({ where: { status: 'ACTIVE', currency: company.currency, OR: [{ companyId: null }, { companyId: company.id }] }, select: { id: true, baseListId: true } })).map((row) => [row.id, row.baseListId]))
+  const reaches = (from: string): boolean => {
+    let step: string | null = from
+    for (let depth = 0; step !== null && lists.has(step) && depth < PRICE_LIST_LIMITS.chain; depth += 1) {
+      if (step === listId) return true
+      step = lists.get(step) ?? null
+    }
+    return false
+  }
+  const terms = { some: { companyId: company.id, endedAt: null, priceListId: { not: null } } }
+  const parties = await db.party.findMany({
+    where: { AND: [{ status: 'ACTIVE', roles: { hasSome: ['CUSTOMER', 'BRAND'] }, ...(partyId ? { id: partyId } : {}) }, { OR: [{ companyId: null }, { companyId: company.id }] }, { OR: [{ priceListId: { not: null } }, { companyTerms: terms }] }, scopeWhere(actor, PRICE_LISTS_VIEW, { party: 'id' }) as Prisma.PartyWhereInput] },
+    select: { priceListId: true, companyTerms: { where: terms.some, select: { priceListId: true } } },
+  })
+  // As priceListFor reads it: the list of the customer's terms with this company, else its own; one that is not in use counts as none.
+  return parties.map((party) => party.companyTerms[0]?.priceListId ?? party.priceListId).filter((id) => id !== null && lists.has(id) && !reaches(id)).length
+}
+
+const seenList = async (db: Reader, actor: Actor, list: ListRow | null) =>
+  list && (await db.priceList.findFirst({ where: { AND: [{ id: list.id }, priceListWall(actor)] }, select: { id: true, name: true } }))
+
+const mayForEveryone = (actor: Actor, companyId: string): boolean => holds(actor, 'money.price') && mayWrite(actor, PRICE_LISTS_MANAGE, companyId) && keepsEveryList(actor, companyId)
+/** `gives`: the customer has no list yet and gets one, which is a change of the customer. */
+const mayForOne = (actor: Actor, companyId: string, party: Party, gives: boolean): boolean =>
+  holds(actor, 'money.price') && can(actor, PRICE_LISTS_MANAGE, { companyId, partyId: party.id }) && (!gives || mayWriteParty(actor, PARTIES_MANAGE, party))
+
+// ---- the read ------------------------------------------------------------------------------------------------------------
+
+const PRODUCTS = 200
+
+export interface FirstPriceQuery {
+  readonly companyId: string
+  readonly styleId?: string | undefined
+  readonly partyId?: string | undefined
+}
+
+/** GET /sales/first-price: what the product costs today, for every customer and for the one asked; without a product, the ones that have no price. */
+export async function readFirstPrice(caller: CommandCaller, query: FirstPriceQuery) {
+  const actor = actorOf(officeContextOf(caller))
+  if (!can(actor, PRICE_LISTS_VIEW, { companyId: query.companyId })) throw new ForbiddenError()
+  if (!holds(actor, 'money.price')) throw new ForbiddenError(NOT_A_PRICE_HOLDER)
+  const company = await companyFor(caller, query.companyId)
+  const today = dayOfPrices(serverClock.now())
+  return caller.withClient(async (client) => {
+    const viewOf = async (place: Place) => ({ no: place.no, price: asMoney('price', place.price), list: await seenList(client, actor, place.list), until: place.until })
+    const product = query.styleId === undefined ? null : await styleFor(client, actor, company.id, query.styleId)
+    if (query.styleId !== undefined && !product) throw new NotFoundError('Product not found.')
+    const party = query.partyId === undefined ? null : await partyFor(client, actor, company.id, query.partyId)
+    const everyone = product ? await placeForEveryone(client, company, product.id, today) : null
+    const one = product && party ? await placeForOne(client, actor, company, party, product.id, today) : null
+    let products: { id: string; code: string; name: string }[] = []
+    if (!product) {
+      const chain = await priceChainOf(client, { companyId: company.id, currency: company.currency, partyListId: null, pinnedVersionId: null, day: today })
+      const priced = new Set(chain.levels.flatMap((level) => level.entries.map((entry) => entry.styleId)))
+      const rows = await client.style.findMany({ where: { AND: [{ status: { not: 'ARCHIVED' }, OR: [{ companyId: null }, { companyId: company.id }] }, styleBrandWhere(actor, PRICE_LISTS_VIEW)] }, select: { id: true, code: true, name: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
+      products = rows.filter((row) => !priced.has(row.id)).slice(0, PRODUCTS)
+    }
+    return {
+      company: { id: company.id, name: company.name },
+      currency: company.currency,
+      product: product ? { id: product.id, code: product.code, name: product.name, open: product.status !== 'ARCHIVED', oneBrand: product.brandPartyId !== null } : null,
+      products,
+      closes: await closedByFirstList(client, { companyId: company.id, day: today, besides: product?.id ?? null, wall: styleBrandWhere(actor, PRICE_LISTS_VIEW) }),
+      everyone: everyone ? await viewOf(everyone) : null,
+      notReached: product && everyone ? await notReached(client, actor, company, everyone.list?.id ?? null, product.brandPartyId) : 0,
+      customer: party ? { id: party.id, name: party.name, ...(await viewOf(one ?? { no: null, price: null, list: null, until: null })), may: mayForOne(actor, company.id, party, one?.list === null) } : null,
+      may: { everyone: mayForEveryone(actor, company.id), customer: holds(actor, PRICE_LISTS_MANAGE) && mayWrite(actor, PRICE_LISTS_MANAGE, company.id) && holds(actor, PARTIES_MANAGE) },
+    }
+  })
+}
+
+// ---- the press -----------------------------------------------------------------------------------------------------------
+
+export interface FirstPriceBody {
+  readonly companyId: string
+  readonly styleId: string
+  readonly unitPrice?: string | undefined
+  /** The one customer it is for; null: every customer. */
+  readonly partyId?: string | null | undefined
+  /** What a standard list that is made now is called, in the words of the person. */
+  readonly listName?: string | undefined
+}
+
+async function freeCode(tx: CommandTx, wanted: string): Promise<string> {
+  const stem = wanted.toUpperCase().replace(/[^A-Z0-9._-]+/g, '-').replace(/^[^A-Z0-9]+/, '').slice(0, PRICE_LIST_LIMITS.code - 4) || 'LIST'
+  const taken = new Set((await tx.priceList.findMany({ where: { code: { startsWith: stem } }, select: { code: true } })).map((row) => row.code))
+  if (!taken.has(stem)) return stem
+  for (let number = 2; ; number += 1) if (!taken.has(`${stem}-${number}`)) return `${stem}-${number}`
+}
+
+async function makeList(tools: CommandTools, company: Company, list: { readonly kind: 'BASE' | 'CUSTOMER'; readonly code: string; readonly name: string; readonly baseListId: string | null }): Promise<ListRow> {
+  const { tx, now } = tools
+  const actorId = tools.context.audience === 'office' ? tools.context.actorId : null
+  const id = newId()
+  const versionId = newId()
+  const code = await freeCode(tx, list.code)
+  const name = list.name.trim().slice(0, PRICE_LIST_LIMITS.name)
+  const stamp = { createdAt: now, updatedAt: now, createdById: actorId }
+  await tx.priceList.create({ data: { id, companyId: company.id, code, name, kind: list.kind, currency: company.currency, baseListId: list.baseListId, note: null, ...stamp }, select: { id: true } })
+  await tx.priceListVersion.create({ data: { id: versionId, listId: id, revision: 1, validFrom: null, validTo: null, ...stamp }, select: { id: true } })
+  tools.audit({ action: 'priceLists.create', recordType: 'PriceList', recordId: id, companyId: company.id, after: { code, name, kind: list.kind, currency: company.currency, baseListId: list.baseListId, versionId, revision: 1, validFrom: null, validTo: null } })
+  tools.emit({ type: 'price_list.changed', subject: id, companyId: company.id, payload: { listId: id, code, change: 'CREATED', fields: [], partyIds: [] } })
+  return tx.priceList.findUniqueOrThrow({ where: { id }, select: LIST_COLUMNS })
+}
+
+/** The company's standard list, made when there is none; the lock of lockBase is held. */
+async function standardList(tools: CommandTools, company: Company, name: string | undefined): Promise<ListRow> {
+  const own = await ownBase(tools.tx, company)
+  if (own) return own
+  const ofAll = await tools.tx.priceList.findFirst({ where: { kind: 'BASE', status: 'ACTIVE', companyId: null, currency: company.currency }, select: { id: true } })
+  return makeList(tools, company, { kind: 'BASE', code: 'STANDARD', name: name?.trim() || 'Standard prices', baseListId: ofAll?.id ?? null })
+}
+
+/** The price into the version in force (begun today when there is none) and into every version after it that has none for the product. */
+async function join(tools: CommandTools, list: ListRow, styleId: string, price: string, today: BusinessDate): Promise<{ entryId: string; until: BusinessDate | null; entries: { id: string; versionId: string }[]; there: string[] }> {
+  const { tx, now } = tools
+  const actorId = tools.context.audience === 'office' ? tools.context.actorId : null
+  const versions = await versionsOf(tx, [list.id])
+  const facts = versions.map(versionFactsOf)
+  const running = inForceOn(facts, today)
+  const entries: { id: string; versionId: string }[] = []
+  const put = async (version: { readonly id: string; readonly revision: number }) => {
+    const id = newId()
+    await tx.priceListEntry.create({ data: { id, versionId: version.id, styleId, colourwayId: null, unitPrice: price, createdAt: now, updatedAt: now, createdById: actorId }, select: { id: true } })
+    if ((await tx.priceListEntry.count({ where: { versionId: version.id } })) > PRICE_LIST_LIMITS.entries) throw new ValidationError(`A version holds at most ${PRICE_LIST_LIMITS.entries} prices.`, [{ path: 'body/styleId', message: `A version holds at most ${PRICE_LIST_LIMITS.entries} prices.` }])
+    entries.push({ id, versionId: version.id })
+    tools.emit({ type: 'price_list.version_changed', subject: list.id, companyId: list.companyId, payload: { listId: list.id, versionId: version.id, revision: version.revision, change: 'PRICES' } })
+  }
+  const next = nextStartAfter(facts, today)
+  let first = running
+  if (!first) {
+    const draft = facts.find((version) => version.status === 'DRAFT')
+    let target = draft
+    if (!target) {
+      target = { id: newId(), revision: Math.max(0, ...facts.map((version) => version.revision)) + 1, status: 'DRAFT', validFrom: null, validTo: null }
+      await tx.priceListVersion.create({ data: { id: target.id, listId: list.id, revision: target.revision, validFrom: null, validTo: null, createdAt: now, updatedAt: now, createdById: actorId }, select: { id: true } })
+      tools.emit({ type: 'price_list.version_changed', subject: list.id, companyId: list.companyId, payload: { listId: list.id, versionId: target.id, revision: target.revision, change: 'CREATED' } })
+    }
+    await put(target)
+    const until = next ? addDays(next.validFrom!, -1) : null
+    const plan = activationPlan([...facts.filter((version) => version.id !== target!.id), target], target.id, today, until, today)
+    if (!plan.ok) throw new ValidationError('The price cannot be put in force.', plan.issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message })))
+    await tx.priceListVersion.update({ where: { id: target.id }, data: { status: 'ACTIVE', validFrom: dayValue(today), validTo: until === null ? null : dayValue(until), activatedAt: now, activatedById: actorId, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+    tools.audit({ action: 'priceLists.activate', recordType: 'PriceList', recordId: list.id, companyId: list.companyId, before: { versionId: target.id, revision: target.revision, status: 'DRAFT' }, after: { versionId: target.id, revision: target.revision, status: 'ACTIVE', validFrom: today, validTo: until, rows: 1 } })
+    tools.emit({ type: 'price_list.version_activated', subject: list.id, companyId: list.companyId, payload: { listId: list.id, versionId: target.id, revision: target.revision, validFrom: today, validTo: until, endedVersionId: null } })
+    first = target
+  } else await put(first)
+  const after = facts.filter((version) => version.id !== first.id && (version.status === 'DRAFT' || (version.validFrom !== null && version.validFrom > today)))
+  // Every price it has in this list already, of a version whose days are over too: none of them came from this press.
+  const there = await tx.priceListEntry.findMany({ where: { listVersion: { listId: list.id }, styleId, id: { notIn: entries.map((entry) => entry.id) } }, select: { id: true, versionId: true } })
+  for (const version of after) if (!there.some((entry) => entry.versionId === version.id)) await put(version)
+  return { entryId: entries[0]!.id, until: next ? null : (running?.validTo ?? null), entries, there: there.map((entry) => entry.id) }
+}
+
+/** POST /sales/first-price: the price, in force at once. */
+export async function setFirstPrice(caller: CommandCaller, body: FirstPriceBody, idempotencyKey?: string) {
+  const context = officeContextOf(caller)
+  const actor = actorOf(context)
+  assertMayChangeList(context, PRICE_LISTS_MANAGE, body.companyId)
+  if (!holds(actor, 'money.price')) throw new ForbiddenError(NOT_A_PRICE_HOLDER)
+  const partyId = body.partyId ?? null
+  if (partyId === null && !keepsEveryList(actor, body.companyId)) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  const typed = body.unitPrice
+  if (typed === undefined || Number(typed) <= 0) throw new ValidationError('A price above 0.', [{ path: 'body/unitPrice', message: 'A price above 0.' }])
+  const price = listPriceText(typed)
+  const company = await companyFor(caller, body.companyId)
+  const { result } = await command(caller, { name: 'priceLists.firstPrice', idempotencyKey, input: body }, async (tools) => {
+    const { tx, now } = tools
+    const today = dayOfPrices(now)
+    await lockBase(tx, context.tenantId, { companyId: company.id, currency: company.currency })
+    const wrong = await targetIssues(tx, actor, { companyId: company.id }, [{ styleId: body.styleId, colourwayId: null, unitPrice: price }], () => 'body')
+    if (wrong.length > 0) throw new ValidationError(wrong[0]!.message, wrong)
+
+    let list: ListRow
+    let gives: Party | null = null
+    if (partyId === null) {
+      const place = await placeForEveryone(tx, company, body.styleId, today)
+      if (place.no) throw refused(place.no)
+      list = place.list ?? (await standardList(tools, company, body.listName))
+    } else {
+      const party = await partyFor(tx, actor, company.id, partyId)
+      const place = await placeForOne(tx, actor, company, party, body.styleId, today)
+      if (!mayForOne(actor, company.id, party, place.no === null && place.list === null)) throw new ForbiddenError()
+      if (place.no) throw refused(place.no)
+      if (place.list) list = place.list
+      else {
+        // Who keeps some customers alone makes no standard list; the customer's falls back to the one that is there.
+        const below = keepsEveryList(actor, company.id) ? await standardList(tools, company, body.listName) : ((await ownBase(tx, company)) ?? (await tx.priceList.findFirst({ where: { kind: 'BASE', status: 'ACTIVE', companyId: null, currency: company.currency }, select: LIST_COLUMNS })))
+        list = await makeList(tools, company, { kind: 'CUSTOMER', code: party.code, name: party.name, baseListId: below?.id ?? null })
+        gives = party
+      }
+    }
+    // Every write to a list takes its row first; what was read before the wait is read again.
+    const locked = await lockList(tx, list.id)
+    if (locked.status !== 'ACTIVE') throw refused('MEANWHILE')
+    const again = await placeIn(tx, locked, body.styleId, today)
+    if (again.no) throw refused(again.no)
+    const made = await join(tools, locked, body.styleId, price, today)
+    if (gives) {
+      await tx.$queryRaw`SELECT id FROM "Party" WHERE id = ${gives.id}::uuid FOR UPDATE`
+      const still = await tx.party.findUniqueOrThrow({ where: { id: gives.id }, select: { id: true, priceListId: true } })
+      if ((await priceListFor(tx, still, company.id)) !== null) throw refused('MEANWHILE')
+      await givePriceListInCommand(tools, gives, locked.id, (id) => (id === locked.id ? locked.code : id))
+      await tx.party.update({ where: { id: gives.id }, data: { priceListId: locked.id, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+      tools.audit({ action: 'parties.setPriceList', recordType: 'Party', recordId: gives.id, companyId: gives.companyId, before: { listId: null }, after: { listId: locked.id } })
+      tools.emit({ type: 'party.updated', subject: gives.id, companyId: gives.companyId, payload: { partyId: gives.id, code: gives.code, fields: ['priceListId'] } })
+      tools.emit({ type: 'price_list.changed', subject: locked.id, companyId: company.id, payload: { listId: locked.id, code: locked.code, change: 'CUSTOMERS', fields: [], partyIds: [gives.id] } })
+    }
+    tools.audit({ action: 'priceLists.firstPrice', recordType: 'PriceList', recordId: locked.id, companyId: company.id, after: { styleId: body.styleId, partyId, unitPrice: markMoney('price', price), entryIds: made.entries.map((entry) => entry.id), versionIds: made.entries.map((entry) => entry.versionId), thereIds: made.there } })
+    return { entryId: made.entryId, list: { id: locked.id, name: locked.name }, until: made.until }
+  })
+  return result
+}
+
+// ---- the way back --------------------------------------------------------------------------------------------------------
+
+const taken = { undone: true as const }
+
+/** POST /sales/first-price/:entryId/take-back: what that press wrote goes again, while it is new and nothing was built on it. */
+export async function takeBackFirstPrice(caller: CommandCaller, entryId: string, idempotencyKey?: string): Promise<{ undone: true }> {
+  const context = officeContextOf(caller)
+  const actor = actorOf(context)
+  if (!holds(actor, 'money.price')) throw new ForbiddenError(NOT_A_PRICE_HOLDER)
+  const gone = (): NotFoundError => new NotFoundError('Price not found.')
+  const found = isUuid(entryId) ? await caller.withClient((client) => client.priceListEntry.findUnique({ where: { id: entryId }, select: { listVersion: { select: { listId: true } } } })) : null
+  if (!found) throw gone()
+  const { listId } = found.listVersion
+  return command(caller, { name: 'priceLists.firstPriceBack', idempotencyKey, input: { entryId } }, async (tools) => {
+    const { tx, now } = tools
+    const list = (await tx.priceList.findFirst({ where: { AND: [{ id: listId }, priceListWall(actor)] }, select: { id: true } })) ? await lockList(tx, listId) : null
+    if (!list) throw gone()
+    assertMayChangeList(context, PRICE_LISTS_MANAGE, list.companyId)
+    if ((await changeHeldOf(tx, actor, listId)) !== null) throw new ForbiddenError()
+    const press = (await tx.auditLog.findMany({ where: { recordType: 'PriceList', recordId: listId, action: 'priceLists.firstPrice' }, select: { at: true, after: true }, orderBy: [{ at: 'desc' }, { id: 'desc' }], take: 200 })).find((row) => {
+      const ids = ((row.after ?? {}) as { entryIds?: unknown }).entryIds
+      return Array.isArray(ids) && ids.includes(entryId)
+    })
+    if (!press) throw gone()
+    const { entryIds, thereIds } = press.after as { entryIds: string[]; thereIds: string[] }
+    const rows = await tx.priceListEntry.findMany({ where: { id: { in: entryIds } }, select: { id: true, version: true, styleId: true, unitPrice: true, createdAt: true, listVersion: { select: { status: true } } } })
+    const first = rows.find((row) => row.id === entryId)
+    if (!first) throw new NothingChanged()
+    if (now.getTime() - first.createdAt.getTime() > FIRST_PRICE_UNDO_MINUTES * 60_000) throw refused('TOO_LATE')
+    // A version made since holds a copy of this price: taken out here alone, it would come back with that version. The rows say it, not the clock.
+    if ((await tx.priceListEntry.count({ where: { styleId: first.styleId, listVersion: { listId }, id: { notIn: [...entryIds, ...thereIds] } }, take: 1 })) > 0) throw refused('MOVED_ON')
+    // A draft's price that somebody changed since is theirs.
+    const mine = rows.filter((row) => row.version === 1)
+    for (const row of mine) await tx.priceListEntry.delete({ where: { id: row.id }, select: { id: true } })
+    tools.audit({ action: 'priceLists.firstPriceBack', recordType: 'PriceList', recordId: listId, companyId: list.companyId, before: { styleId: first.styleId, unitPrice: markMoney('price', listPriceText(first.unitPrice.toString())), entryIds: mine.map((row) => row.id) } })
+    const versions = await tx.priceListVersion.findMany({ where: { listId, entries: { none: { styleId: first.styleId } } }, select: { id: true, revision: true, status: true }, orderBy: { revision: 'desc' }, take: 1 })
+    for (const version of versions) tools.emit({ type: 'price_list.version_changed', subject: listId, companyId: list.companyId, payload: { listId, versionId: version.id, revision: version.revision, change: 'PRICES' } })
+    return taken
+  }).then(({ result }) => result, ifNothingChanged(() => taken))
+}

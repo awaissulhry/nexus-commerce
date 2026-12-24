@@ -37,7 +37,7 @@ const MACHINES: Permission[] = ['plant.view', 'plant.machines.manage']
 const PLACES: Permission[] = ['inventory.locations.view', 'inventory.locations.manage']
 const MORNING: Permission[] = ['planning.view', 'planning.settings.manage']
 const BOXES: Permission[] = ['shipping.settings.view', 'shipping.settings.manage', 'shipping.packaging.manage']
-const PRICES: Permission[] = ['pricelists.view', 'pricelists.manage']
+const PRICES: Permission[] = ['pricelists.view', 'pricelists.manage', 'money.price']
 const TEAMS: Permission[] = ['people.structure.view', 'people.structure.manage']
 const CALLS: Permission[] = ['production.calls.view', 'production.calls.manage']
 
@@ -50,6 +50,8 @@ const SESSIONS: Record<string, SessionContext> = {
   otherSeller: { audience: 'office', tenantId: tenant, actorId: user, grants: [{ permissions: ['orders.view', 'orders.manage'], companies: 'all', sites: 'all', parties: [newId()] }] },
   finance: office(NUMBERS),
   manager: office([...DEPARTMENTS, ...FLOOR]),
+  // Keeps the lists and sees no price: the first price is somebody else's to type.
+  listsOnly: office(['pricelists.view', 'pricelists.manage']),
   oneCompany: office([...SIZES, ...DEPARTMENTS, ...MACHINES], [company]),
   reader: office(['workorders.view']),
   storekeeper: office(PLACES),
@@ -139,6 +141,7 @@ describe('GET /admin/setup', () => {
       expect((await setup('owner')).packages).toEqual({ companies: [{ ...packages, on }] })
     }
     expect(all.prices).toEqual({ may: true, ready: false, draft: false, lone: null })
+    expect((await setup('listsOnly')).prices).toEqual({ may: false, ready: false, draft: false, lone: null })
     expect(all.customers).toEqual({ may: true, count: 0 })
     expect(all.teams).toEqual({ sites: [{ ...plant, teams: 0, people: 0, may: true }] })
     // The company stands in Great Britain: the Italian article does not ask its three papers there.

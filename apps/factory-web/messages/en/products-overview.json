@@ -70,12 +70,18 @@
       "more_other": "And {count} more things."
     },
     "prices": {
-      "title": "Agreed prices",
-      "none": "No agreed price yet.",
+      "title": "What it costs",
+      "none": "No price yet.",
+      "noneAgreed": "No agreed price yet.",
+      "everyone": "{price} for every customer.",
+      "everyoneBut": "{price} for every customer without a price list of their own.",
+      "everyoneSome": "It has a price in some colours or on some days.",
+      "list": "Open its price list",
+      "type": "Type the price…",
       "notRead": "The agreed prices are not read yet.",
       "lists": "Agreed prices",
       "info": "The lowest and the highest price agreed with the customers for one piece. The price comes from each customer's agreed prices, never from the product.",
-      "answer": "{range} for one piece, by quantity and material.",
+      "answer": "{range} agreed with customers for one piece, by quantity and material.",
       "notYours": "Prices are not in your role."
     },
     "made": {
