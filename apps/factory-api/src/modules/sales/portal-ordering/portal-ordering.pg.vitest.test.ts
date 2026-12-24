@@ -1228,6 +1228,16 @@ describe('od-ts: the office fills the customer’s draft — brand, money, style
     await rows([{ key: 'one', styleId: jkt02, colourwayId: red02, size: '50', pieces: 1 }])
     expect(await seen(empty.id)).toEqual(YES)
 
+    // Made from a request of theirs: they asked for it, so it is theirs to see, also with nothing in it.
+    const asked = (await start()).id as string
+    made.push(asked)
+    const from = (inquiry: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "PortalOrderRequest" SET "inquiryId" = ${inquiry} WHERE id = '${asked}'; COMMIT;`)
+    expect(await seen(asked)).toEqual(NO)
+    await from(`'${newId()}'`)
+    expect(await seen(asked)).toEqual(YES)
+    await from('NULL')
+    expect(await seen(asked)).toEqual(NO)
+
     // A file or a message: only what the customer can read makes it theirs, never what we keep to ourselves on it.
     const file = async (id: string, visibility: string) =>
       admin(`BEGIN; SET LOCAL session_replication_role = replica;
