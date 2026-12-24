@@ -234,26 +234,19 @@ export const suppressWords = (label: string, activate: boolean) => ({
   note: 'It turns the offer off or on (not a stock number).',
 })
 
-export function retryWords(channel: string | null, rows: number | null) {
-  const where = channel ? ` on ${channelWord(channel)}` : ''
-  return {
-    title: `Retry failed pushes${where}?`,
-    subtitle: channel
-      ? `Re-queues every FAILED and dead-letter sync job of ${channelWord(channel)}`
-      : 'Re-queues every FAILED and dead-letter sync job, all channels',
-    description: `${rows == null ? '' : `${rows} ${rows === 1 ? 'row' : 'rows'}. `}${channel
-      ? `This re-enqueues every failed and dead-lettered ${channelWord(channel)} sync job. It is not limited to the SKUs on this page.`
-      : 'This re-enqueues every failed and dead-lettered sync job across all channels. It is not limited to the SKUs on this page.'} Held price changes are skipped and counted.`,
-    confirm: rows == null ? 'Retry failed' : `Retry ${rows}`,
-  }
+/**
+ * Retry failed: the listings on this screen whose push failed or was given up — under the search, the Channel and the
+ * Status filter, on every page. Never an FBA listing. The shared question (sync-logs `QueueRetryDialog`) counts their rows.
+ */
+export function failedListings(rows: readonly TowerRow[], channels: readonly string[], fba: ReadonlySet<string>): string[] {
+  return [...new Set(rows.flatMap((r) => shownCells(r, channels)
+    .filter((c) => (c.status === 'DEAD' || c.status === 'FAILED') && !fba.has(cellKey(r.productId, c.channel, c.marketplace)))
+    .map((c) => c.channelListingId)))]
 }
 
-/** The retry's answer, with the held rows it skipped (the old page dropped `heldSkipped`). */
-export function retryResultWords(channel: string | null, body: { count?: number; heldSkipped?: number; note?: string } | null): string {
-  const n = body?.count ?? 0
-  const base = `Re-enqueued ${n} sync job${n !== 1 ? 's' : ''}${channel ? ` · ${channelWord(channel)}` : ''}.`
-  return body?.heldSkipped ? `${base} ${body.heldSkipped} held skipped: ${body.note ?? ''}`.trim() : base
-}
+/** "3 listings on this screen · eBay, Shopify" */
+export const retryScopeWords = (listings: number, channels: readonly string[]): string =>
+  `${listings} ${listings === 1 ? 'listing' : 'listings'} on this screen · ${channels.length ? channels.map(channelWord).join(', ') : 'All channels'}`
 
 // ── The preview (read only) ──
 

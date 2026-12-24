@@ -71,6 +71,8 @@ interface ChannelStatus {
   lastSyncError: string | null
   errors24h: number
   status: 'ok' | 'warn' | 'fail' | 'inactive'
+  /** The account needs a new sign-in: nothing goes out, no orders come in. */
+  signInEnded?: boolean
 }
 
 interface RecentError {
@@ -346,7 +348,7 @@ export default function SyncHealthClient({
                       </div>
                       <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-2 flex-wrap">
                         <span className={tone.text}>
-                          {c.status.toUpperCase()}
+                          {c.signInEnded ? 'Sign-in ended' : c.status.toUpperCase()}
                         </span>
                         {c.lastSyncAt && (
                           <>

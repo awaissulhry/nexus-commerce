@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   addAlert, alertWords, cellKey, deltaLines, deltaSentence, fbaKeys, filterTower, isNeedsYou, pct, problemWords, problemsByChannel,
-  pushTickWords, pushable, resyncManyWords, retryResultWords, retryWords, rowStatus, statusChipWords, statusCounts, suppressWords, towerChannels, tickedPush, towerItems, whereWords, worstOf,
+  pushTickWords, pushable, resyncManyWords, failedListings, retryScopeWords, rowStatus, statusChipWords, statusCounts, suppressWords, towerChannels, tickedPush, towerItems, whereWords, worstOf,
   type PushAlert, type TowerCell, type TowerRow,
 } from './syncPushModel'
 import { NEEDS_YOU, parseSyncParams, serializeSyncParams } from './syncParams'
@@ -103,14 +103,17 @@ describe('Push health — filters and counts (ST-15, S19)', () => {
 })
 
 describe('Push health — the old words (ST-15)', () => {
-  it('Retry failed says it is not limited to the page, and reports the held rows it skipped', () => {
-    const w = retryWords('SHOPIFY', 2)
-    expect(w.title).toBe('Retry failed pushes on Shopify?')
-    expect(w.description).toContain('It is not limited to the SKUs on this page.')
-    expect(w.confirm).toBe('Retry 2')
-    expect(retryWords(null, null).confirm).toBe('Retry failed')
-    expect(retryResultWords('SHOPIFY', { count: 2 })).toBe('Re-enqueued 2 sync jobs · Shopify.')
-    expect(retryResultWords(null, { count: 1, heldSkipped: 1, note: '1 held price change was not retried.' })).toBe('Re-enqueued 1 sync job. 1 held skipped: 1 held price change was not retried.')
+  it('Retry failed takes the failed listings the filters leave, on every page, never an FBA one', () => {
+    const cell = (channelListingId: string, channel: string, status: 'DEAD' | 'FAILED' | 'IN_SYNC', marketplace = 'IT') => ({ channelListingId, channel, marketplace, status, lastSyncedAt: null, quantity: 1, offerActive: true })
+    const rows = [
+      { sku: 'A', productId: 'pa', negativeAvailable: false, worstStatus: 'DEAD', channels: [cell('l1', 'EBAY', 'DEAD'), cell('l2', 'SHOPIFY', 'FAILED'), cell('l3', 'AMAZON', 'DEAD')] },
+      { sku: 'B', productId: 'pb', negativeAvailable: false, worstStatus: 'IN_SYNC', channels: [cell('l4', 'EBAY', 'IN_SYNC')] },
+    ] as never
+    const fba = new Set([cellKey('pa', 'AMAZON', 'IT')])
+    expect(failedListings(rows, [], fba)).toEqual(['l1', 'l2'])
+    expect(failedListings(rows, ['EBAY'], fba)).toEqual(['l1'])
+    expect(retryScopeWords(2, [])).toBe('2 listings on this screen · All channels')
+    expect(retryScopeWords(1, ['EBAY'])).toBe('1 listing on this screen · eBay')
   })
 
   it('Suppress / Activate keep the control tower confirms', () => {

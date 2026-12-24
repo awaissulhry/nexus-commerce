@@ -30,6 +30,7 @@ import { useInvalidationChannel, type InvalidationType } from '@/lib/sync/invali
 import { streamsEnabled } from '@/lib/sync/dev-stream-gate'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
+import { QueueRetryDialog } from '@/app/_shared/queue-retry/QueueRetryDialog'
 import { comingLater } from '../../_lib/heldWords'
 import { whenWords } from '../../_lib/whenWords'
 import { rangeWords } from '../../_ui/AreaGridFooter'
@@ -40,12 +41,12 @@ import { useChildRows } from '../../_ui/table/useChildRows'
 import { DENSITY_SIZE } from '../sync-control/sync-control-shared'
 import { OLD_PAGES } from './syncApi'
 import {
-  DEAD_LETTERS_URL, OUTBOUND_QUEUE_PAGE, SYNC_DIAGNOSTICS_URL, orderEventsUrl, patchOfferActive, postResync, postRetryFailed,
+  DEAD_LETTERS_URL, OUTBOUND_QUEUE_PAGE, SYNC_DIAGNOSTICS_URL, orderEventsUrl, patchOfferActive, postResync,
   readControlTower, readDelta, type WriteAnswer,
 } from './syncPushApi'
 import {
   ALERT_TYPES, PUSH_MAX, STATUS_TONE, STATUS_WORDS, addAlert, alertWords, cellKey, deltaLines, deltaSentence, fbaKeys, filterTower,
-  isNeedsYou, pct, problemWords, problemsByChannel, pushTickWords, pushable, resyncManyWords, resyncWords, retryResultWords, retryWords, rowStatus,
+  isNeedsYou, pct, problemWords, problemsByChannel, pushTickWords, pushable, resyncManyWords, resyncWords, failedListings, retryScopeWords, rowStatus,
   shownCells, statusChipWords, statusCounts, suppressWords, tickedPush, towerChannels, towerItems, whereWords, worstOf,
   type DeltaAnswer, type PushAlert, type TowerCell, type TowerItem, type TowerRow,
 } from './syncPushModel'
@@ -142,7 +143,6 @@ type Ask =
   | { kind: 'resync'; cell: TowerCell; sku: string }
   | { kind: 'resyncMany'; listingIds: string[] }
   | { kind: 'suppress'; cell: TowerCell; row: TowerRow; activate: boolean }
-  | { kind: 'retry'; channel: string | null; rows: number | null }
 
 export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone }: SyncPushProps) {
   const tower = useTower(state.q, refreshTick)
@@ -228,14 +228,10 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
         const a = await postResync(next.listingIds)
         const job = typeof a.body?.jobId === 'string' ? ` · job ${a.body.jobId.slice(-6)}` : ''
         if (answered(a, `Resync queued · ${next.listingIds.length.toLocaleString('en-GB')} ${next.listingIds.length === 1 ? 'listing' : 'listings'}${job}`)) clearTicks()
-      } else if (next.kind === 'suppress') {
+      } else {
         const label = whereWords(next.cell.channel, next.cell.marketplace)
         const a = await patchOfferActive(next.row.productId, next.cell.channel, next.cell.marketplace, next.activate)
         answered(a, `${next.activate ? 'Activate' : 'Suppress'} · ${next.row.sku} on ${label}`)
-      } else {
-        const a = await postRetryFailed(next.channel)
-        answered(a, retryResultWords(next.channel, a.body as { count?: number; heldSkipped?: number; note?: string } | null))
-        dead.refetch()
       }
     } catch (e) {
       setNotice({ tone: 'danger', text: e instanceof Error ? e.message : String(e) })
@@ -245,15 +241,12 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
       setPreview(null)
       void tower.refresh()
     }
-  }, [answered, dead, tower, clearTicks])
+  }, [answered, tower, clearTicks])
 
-  const retryChannel = state.channels.length === 1 ? state.channels[0]! : null
-  const retryRows = useMemo(() => {
-    const st = dead.data?.stats
-    if (!st) return null
-    if (retryChannel) { const c = st.byChannel?.[retryChannel]; return c ? c.failed + c.dead : null }
-    return (st.failed ?? 0) + (st.dead ?? 0)
-  }, [dead.data, retryChannel])
+  // Retry failed follows the screen: the failed listings under the search and the filters, on every page.
+  const failed = useMemo(() => failedListings(filtered, state.channels, fba), [filtered, state.channels, fba])
+  const [retrying, setRetrying] = useState(false)
+  const retryHeld = held ?? (failed.length === 0 ? 'No failed push on this screen.' : null)
   const deadLetters = dead.data?.stats?.dead ?? null
 
   // ── Keys: / search · e expand all (r refresh and Esc are the page's and the dialogs') ──
@@ -396,7 +389,7 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
       <Button size="sm" variant="ghost" onClick={expandAll} heldReason={allGroups.length ? null : 'No variant group on this page'}>Expand all</Button>
       <Button size="sm" variant="ghost" onClick={collapseAll} heldReason={allGroups.length ? null : 'No variant group on this page'}>Collapse all</Button>
       <Button asChild size="sm"><Link href={OUTBOUND_QUEUE_PAGE} title="Opens the outbound queue (dead letters) in Nexus">Dead letters {deadLetters != null && <Pill tone={deadLetters > 0 ? 'danger' : 'neutral'}>{deadLetters}</Pill>}</Link></Button>
-      <Button size="sm" variant="primary" heldReason={held} onClick={() => setAsk({ kind: 'retry', channel: retryChannel, rows: retryRows })}><RotateCcw size={13} aria-hidden /> {retryChannel ? `Retry failed · ${channelWord(retryChannel)}…` : 'Retry failed…'}</Button>
+      <Button size="sm" variant="primary" heldReason={retryHeld} onClick={() => setRetrying(true)}><RotateCcw size={13} aria-hidden /> Retry failed{failed.length ? ` · ${failed.length.toLocaleString('en-GB')}` : ''}…</Button>
       <Button size="sm" onClick={() => { setDraftDensity(density); setColsOpen(true) }} title="Columns, order and density"><Columns3 size={13} aria-hidden /> Columns</Button>
     </span>
   )
@@ -468,6 +461,12 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
   const dialogs = <>
     {preview && <PreviewDialog cell={preview.cell} sku={preview.sku} held={held} onClose={() => setPreview(null)}
       onPush={() => void run({ kind: 'resync', cell: preview.cell, sku: preview.sku })} />}
+    {retrying && (
+      <QueueRetryDialog
+        request={{ filter: { tab: 'failed', channelListingIds: failed } }} scope={retryScopeWords(failed.length, state.channels)} onClose={() => setRetrying(false)}
+        onDone={(words) => { setRetrying(false); setNotice({ tone: 'info', text: words }); dead.refetch(); void tower.refresh() }}
+      />
+    )}
     {ask && <AskDialog ask={ask} busy={!!busy} onClose={() => { if (!busy) setAsk(null) }} onConfirm={() => void run(ask)} />}
     <PreferencesModal open={colsOpen} onClose={() => setColsOpen(false)} title="Columns"
       allColumns={[{ key: 'product', label: 'Product' }, ...channelCols.map((c) => ({ key: c, label: channelWord(c) }))]}
@@ -495,7 +494,7 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
           selection={{ selected: [...tickedKeys], onChange: (ids) => setTicked(new Set(ids)), actions: <><span className={s.bulkLine}>{pushTickWords(ticked)}</span>{pushTicked}</> }}
           count={<span>{countWords}</span>}
           tools={<span className={s.phoneTools}><FilterBar layout="chips" dimensions={[statusDim, channelDim]} onClear={clear} activeCount={(isNeedsYou(state.pushStatus) ? 0 : 1) + state.channels.length + (state.q ? 1 : 0)} />
-            <Button touch heldReason={held} onClick={() => setAsk({ kind: 'retry', channel: retryChannel, rows: retryRows })}>Retry failed…</Button></span>}
+            <Button touch heldReason={retryHeld} onClick={() => setRetrying(true)}>Retry failed…</Button></span>}
           state={(tower.error && !tower.data) || (tower.data && pageItems.length === 0) ? emptyState : null}
           fields={{
             name: { role: 'title', draw: (i) => <span className={s.cardName}><Link href={OLD_PAGES.productEditor(i.productId)} className="nds-cell-title-link">{i.name}</Link></span> },
@@ -588,17 +587,8 @@ function PreviewDialog({ cell, sku, held, onClose, onPush }: { cell: TowerCell; 
   )
 }
 
-/** The confirms: Push now (Resync), Suppress / Activate, Retry failed — the old page's words. */
+/** The confirms: Push now (Resync), Suppress / Activate — the old page's words. */
 function AskDialog({ ask, busy, onClose, onConfirm }: { ask: Ask; busy: boolean; onClose: () => void; onConfirm: () => void }) {
-  if (ask.kind === 'retry') {
-    const w = retryWords(ask.channel, ask.rows)
-    return (
-      <Modal open onClose={onClose} size="md" title={w.title} subtitle={w.subtitle}
-        footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" onClick={onConfirm} heldReason={busy ? 'Working…' : null}><RotateCcw size={13} aria-hidden /> {w.confirm}</Button></>}>
-        <div className={s.dialogBody}><p>{w.description}</p></div>
-      </Modal>
-    )
-  }
   if (ask.kind === 'resyncMany') {
     const w = resyncManyWords(ask.listingIds.length)
     return (

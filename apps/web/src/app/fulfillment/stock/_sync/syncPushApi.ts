@@ -17,7 +17,7 @@ export const DEAD_LETTERS_URL = '/api/outbound-queue?tab=dead&limit=1'
 /** The inventory-sync diagnostics (admin): the push heal's last run. */
 export const SYNC_DIAGNOSTICS_URL = '/api/admin/inventory-sync/diagnostics'
 /** The outbound queue screen (dead letters), where the badge opens. */
-export const OUTBOUND_QUEUE_PAGE = '/sync-logs/outbound-queue'
+export const OUTBOUND_QUEUE_PAGE = '/sync-logs/outbound-queue?tab=dead'
 
 /** Drift (S19b): the channel reports of one status (the old page's read; 500 at most). */
 export const channelEventsUrl = (status: DriftStatus): string => `/api/stock/channel-events?status=${status}&limit=500`
@@ -78,9 +78,6 @@ export const postResync = (listingIds: readonly string[]) => send('POST', '/api/
 /** Suppress / Activate: the offer off or on for one market (not a stock number). */
 export const patchOfferActive = (productId: string, channel: string, marketplace: string | null, offerActive: boolean) =>
   send('PATCH', `/api/products/${encodeURIComponent(productId)}/offer-availability`, { markets: [{ channel, marketplace: marketplace ?? '', offerActive }] })
-
-/** Retry failed: every FAILED and dead-letter sync job (of one channel, or all). */
-export const postRetryFailed = (channel: string | null) => send('POST', '/api/outbound-queue/bulk-retry', { channel: channel ?? undefined })
 
 /** Ignore a channel report, with its reason (kept in the audit). */
 export const postIgnoreReport = (id: string, reason: string) => send('POST', `/api/stock/channel-events/${encodeURIComponent(id)}/ignore`, { reason })

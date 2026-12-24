@@ -24,7 +24,8 @@
  *   ?limit=50, ?cursor=<id>  (recent endpoint pagination)
  */
 
-import { createOutboundRows } from '../services/outbound-rows.js'
+import { bulkActorOf } from '../services/bulk-action-actor.js'
+import { planSendAgain, SEND_AGAIN_MAX, sendListingsAgain } from '../services/sync-logs/listing-send-again.service.js'
 import {
   buildWhere,
   listErrorGroups,
@@ -1131,12 +1132,10 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
     if (statuses.length > 0) orClauses.push({ listingStatus: { in: statuses } })
     if (wantsDlq) orClauses.push({ syncRetryCount: { gte: 3 } })
 
+    const where = { channel, marketplace, OR: orClauses }
+    const count = await prisma.channelListing.count({ where })
     const listings = await prisma.channelListing.findMany({
-      where: {
-        channel,
-        marketplace,
-        OR: orClauses,
-      },
+      where,
       select: {
         id: true,
         listingStatus: true,
@@ -1189,6 +1188,8 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
       marketplace,
       buckets: requestedBuckets,
       total: rows.length,
+      // Every listing of the chosen states in this cell; `rows` holds the newest `limit` of them.
+      count,
       hasMore,
       rows,
     })
@@ -1294,130 +1295,24 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
     })
   })
 
-  // ── PIM E.5 — Retry failed listings (re-enqueue via OutboundSyncQueue) ──
-  // Accepts either an explicit list of channelListingIds OR a
-  // (channel, marketplace, buckets?) filter that resolves to "every
-  // failing listing in this cell." For each match, enqueues a
-  // FULL_SYNC row in OutboundSyncQueue with retryCount reset to 0 so
-  // the next sync worker tick picks them up.
-  //
-  // Returns summary { enqueued, skipped, errors } so the UI can toast
-  // "Retried 12 of 14 (2 not found)."
+  // ── "Send again" for the listings a person sees or ticks in the listing window ──
+  // Stock and price each go their own way (services/sync-logs/listing-send-again.service.ts). `dryRun: true` answers
+  // what would go and what would not, and queues nothing: the window's question reads it. A whole colour is not taken:
+  // the caller names the listings, so what goes is what was on the screen.
   fastify.post<{
-    Body: {
-      channelListingIds?: string[]
-      channel?: string
-      marketplace?: string
-      buckets?: string[]
-      maxRetries?: number
-    }
+    Body: { channelListingIds?: unknown; dryRun?: boolean }
   }>('/sync-logs/failing-listings/retry', async (request, reply) => {
-    const { channelListingIds, channel, marketplace, buckets, maxRetries = 3 } =
-      request.body ?? {}
-
-    // Resolve the target listing set: explicit ids OR filter.
-    let targetListings: Array<{
-      id: string
-      productId: string
-      channel: string
-      marketplace: string
-    }> = []
-
-    if (Array.isArray(channelListingIds) && channelListingIds.length > 0) {
-      targetListings = await prisma.channelListing.findMany({
-        where: { id: { in: channelListingIds } },
-        select: { id: true, productId: true, channel: true, marketplace: true },
-      })
-    } else if (channel && marketplace) {
-      const statusByBucket: Record<string, string[]> = {
-        red: ['ERROR', 'FAILED', 'ENDED'],
-        amber: ['DRAFT', 'PENDING', 'IN_SYNC', 'IDLE'],
-        gray: ['INACTIVE'],
-      }
-      const bks = (Array.isArray(buckets) && buckets.length > 0 ? buckets : ['red']).filter(
-        (b) => statusByBucket[b],
-      )
-      const statuses = bks.flatMap((b) => statusByBucket[b] ?? [])
-      if (statuses.length === 0) {
-        return reply.status(400).send({ error: 'no valid buckets' })
-      }
-      targetListings = await prisma.channelListing.findMany({
-        where: { channel, marketplace, listingStatus: { in: statuses } },
-        select: { id: true, productId: true, channel: true, marketplace: true },
-      })
-    } else {
-      return reply.status(400).send({
-        error: 'either channelListingIds[] OR (channel + marketplace) required',
-      })
+    const ids = request.body?.channelListingIds
+    if (!Array.isArray(ids) || ids.length === 0 || ids.some((id) => typeof id !== 'string' || !id)) {
+      return reply.status(400).send({ error: 'Name the listings to send again (channelListingIds). Reload the page if it is old.' })
     }
-
-    if (targetListings.length === 0) {
-      return reply.send({ enqueued: 0, skipped: 0, errors: 0, message: 'no listings matched' })
+    if (ids.length > SEND_AGAIN_MAX) {
+      return reply.status(400).send({ error: `At most ${SEND_AGAIN_MAX} listings at a time.` })
     }
-
-    // Enqueue. Reuse OutboundSyncQueue directly (single insertMany)
-    // rather than going through OutboundSyncService.queueProductUpdate
-    // per row — saves N round-trips and keeps the retry path simple.
-    // The sync worker reads PENDING rows and processes them in the
-    // existing 5-minute tick.
-    type QueueRow = {
-      productId: string
-      targetChannel: string
-      syncStatus: string
-      syncType: string
-      payload: object
-      retryCount: number
-      maxRetries: number
-    }
-    const rows: QueueRow[] = targetListings
-      .filter((l) => ['AMAZON', 'EBAY', 'SHOPIFY', 'WOOCOMMERCE'].includes(l.channel))
-      .map((l) => ({
-        productId: l.productId,
-        targetChannel: l.channel,
-        syncStatus: 'PENDING',
-        syncType: 'FULL_SYNC',
-        payload: {
-          source: 'E.5_retry',
-          marketplace: l.marketplace,
-          channelListingId: l.id,
-        },
-        retryCount: 0,
-        maxRetries,
-      }))
-
-    const skipped = targetListings.length - rows.length
-
-    let enqueued = 0
-    let errors = 0
-    try {
-      const result = await createOutboundRows(prisma, { data: rows as any })
-      enqueued = result.count
-    } catch (err: any) {
-      errors = rows.length
-      request.log.error({ err }, '[sync-logs/retry] createMany failed')
-      return reply.status(500).send({
-        enqueued: 0,
-        skipped,
-        errors,
-        message: err?.message ?? 'enqueue failed',
-      })
-    }
-
-    // Reset the listing-side syncRetryCount so the dashboard reflects
-    // that operator-driven retries reset the back-off window.
-    if (targetListings.length > 0) {
-      await prisma.channelListing.updateMany({
-        where: { id: { in: targetListings.map((l) => l.id) } },
-        data: { syncRetryCount: 0, syncStatus: 'PENDING' },
-      })
-    }
-
-    return reply.send({
-      enqueued,
-      skipped,
-      errors,
-      total: targetListings.length,
-    })
+    const answer = request.body?.dryRun === true
+      ? await planSendAgain(ids as string[])
+      : await sendListingsAgain(ids as string[], bulkActorOf(request as never) ?? 'operator')
+    return reply.send(answer)
   })
 }
 

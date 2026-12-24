@@ -1,34 +1,21 @@
 'use client'
 
 /**
- * PIM E.3 — Failing listings drill-down modal.
+ * The listings of one cell of the health grid that need attention: what is wrong with each, a link to its product, and
+ * "Send again" for the ones on the screen or the ones ticked.
  *
- * Opens when an operator clicks a red (or amber/gray) cell in the
- * ListingHealthGrid. Lists the affected ChannelListings inline with
- * lastSyncError text and a one-click "Edit" link that lands on the
- * specific product's edit page, with the correct channel tab pre-
- * selected so the operator sees the failing field immediately.
- *
- * Bucket filter inside the modal lets the operator widen to amber /
- * gray without leaving the dialog.
+ * Send again asks once: the server says first what goes (`dryRun`), the window shows it, one press sends, and the answer
+ * is shown row by row. The rules of what may go live on the server (services/sync-logs/listing-send-again.service.ts).
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ExternalLink, Send } from 'lucide-react'
+import { Button, Checkbox, FilterChip, Pill, Skeleton, Tag, type Tone } from '@/design-system/primitives'
+import { Banner, EmptyState, KeyValue, Modal } from '@/design-system/components'
 import Link from '@/lib/workspaces/Link'
-import {
-  X,
-  Loader2,
-  AlertCircle,
-  ExternalLink,
-  Clock,
-  AlertTriangle,
-  Minus,
-  RotateCw,
-  Skull,
-} from 'lucide-react'
-import { useToast } from '@/components/ui/Toast'
 import { getBackendUrl } from '@/lib/backend-url'
-import { cn } from '@/lib/utils'
+import { askTitle, chosenIds, FIRST_PAGE, LAST_PAGE, leftOut, placeWord, plural, resultTitle, resultWords, sendButton, shownWords, type SendAgainAnswer } from './sendAgainModel'
+import css from './failingListings.module.css'
 
 type Bucket = 'red' | 'amber' | 'gray' | 'dlq'
 
@@ -53,322 +40,194 @@ interface Props {
   onClose: () => void
   channel: string
   marketplace: string
-  /** Initial bucket filter; modal lets the operator widen. Default red. */
+  /** The chips that are on when the window opens. Default: failed. */
   initialBuckets?: Bucket[]
 }
 
-export default function FailingListingsModal({
-  open,
-  onClose,
-  channel,
-  marketplace,
-  initialBuckets = ['red'],
-}: Props) {
-  const { toast } = useToast()
+const DEFAULT_BUCKETS: Bucket[] = ['red']
+const CHIPS: Array<{ bucket: Bucket; label: string }> = [
+  { bucket: 'red', label: 'Failed or ended' },
+  { bucket: 'amber', label: 'Draft or waiting' },
+  { bucket: 'gray', label: 'Inactive' },
+  { bucket: 'dlq', label: 'Given up' },
+]
+
+type Step = { at: 'list' } | { at: 'ask'; ids: string[]; plan: SendAgainAnswer } | { at: 'done'; answer: SendAgainAnswer }
+
+async function call<T>(path: string, body?: unknown): Promise<T> {
+  const response = await fetch(`${getBackendUrl()}/api/sync-logs/${path}`, body === undefined
+    ? { cache: 'no-store' }
+    : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const answer = await response.json().catch(() => null) as (T & { error?: string }) | null
+  if (!response.ok || !answer) throw new Error(answer?.error ?? `The server answered ${response.status}.`)
+  return answer
+}
+
+export default function FailingListingsModal({ open, onClose, channel, marketplace, initialBuckets = DEFAULT_BUCKETS }: Props) {
   const [buckets, setBuckets] = useState<Bucket[]>(initialBuckets)
-  const [rows, setRows] = useState<FailingRow[]>([])
-  const [hasMore, setHasMore] = useState(false)
-  const [loading, setLoading] = useState(false)
+  const [limit, setLimit] = useState(FIRST_PAGE)
+  const [rows, setRows] = useState<FailingRow[] | null>(null)
+  const [count, setCount] = useState<number | null>(null)
+  const [reading, setReading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [retrying, setRetrying] = useState(false)
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
+  const [step, setStep] = useState<Step>({ at: 'list' })
+  const [busy, setBusy] = useState(false)
+  const latest = useRef(0)
 
-  // Reset to initial buckets each time the modal opens for a new cell.
-  useEffect(() => {
-    if (open) setBuckets(initialBuckets)
-  }, [open, initialBuckets, channel, marketplace])
-
-  const fetchRows = useCallback(async () => {
-    if (!open) return
-    setLoading(true)
-    setError(null)
+  const read = useCallback(async () => {
+    const turn = ++latest.current
+    if (buckets.length === 0) { setRows([]); setCount(0); setError(null); return }
+    setReading(true)
     try {
-      const url = new URL(`${getBackendUrl()}/api/sync-logs/failing-listings`)
-      url.searchParams.set('channel', channel)
-      url.searchParams.set('marketplace', marketplace)
-      url.searchParams.set('buckets', buckets.join(','))
-      url.searchParams.set('limit', '50')
-      const r = await fetch(url.toString(), { cache: 'no-store' })
-      if (!r.ok) {
-        const body = await r.json().catch(() => ({}))
-        throw new Error(body?.error ?? `HTTP ${r.status}`)
-      }
-      const data = (await r.json()) as { rows: FailingRow[]; hasMore: boolean }
-      setRows(data.rows)
-      setHasMore(data.hasMore)
-    } catch (e: any) {
-      setError(e?.message ?? 'Failed to load')
+      const query = new URLSearchParams({ channel, marketplace, buckets: buckets.join(','), limit: String(limit) })
+      const answer = await call<{ rows: FailingRow[]; count?: number }>(`failing-listings?${query}`)
+      if (turn !== latest.current) return
+      setRows(answer.rows); setCount(answer.count ?? null); setError(null)
+    } catch (e) {
+      if (turn === latest.current) setError(e instanceof Error ? e.message : 'The listings could not be read.')
     } finally {
-      setLoading(false)
+      if (turn === latest.current) setReading(false)
     }
-  }, [open, channel, marketplace, buckets])
+  }, [channel, marketplace, buckets, limit])
+  useEffect(() => { if (open) void read() }, [open, read])
 
-  useEffect(() => {
-    void fetchRows()
-  }, [fetchRows])
+  const shown = useMemo(() => (rows ?? []).map((row) => row.channelListingId), [rows])
+  const chosen = chosenIds(shown, ticked)
+  const tickedShown = shown.filter((id) => ticked.has(id)).length
 
-  // E.5 — Retry every currently-listed failing listing. Reuses the
-  // same filter so what you see is what gets retried.
-  const handleRetryAll = useCallback(async () => {
-    setRetrying(true)
-    try {
-      const r = await fetch(`${getBackendUrl()}/api/sync-logs/failing-listings/retry`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ channel, marketplace, buckets }),
-      })
-      if (!r.ok) {
-        const body = await r.json().catch(() => ({}))
-        throw new Error(body?.message ?? body?.error ?? `HTTP ${r.status}`)
-      }
-      const result = await r.json()
-      const enq = result?.enqueued ?? 0
-      const skp = result?.skipped ?? 0
-      const total = result?.total ?? 0
-      toast.success(
-        `Retried ${enq} of ${total}`,
-        { description: skp > 0 ? `${skp} skipped (channel not in retry scope)` : undefined },
-      )
-      await fetchRows()
-    } catch (e: any) {
-      toast.error('Retry failed', { description: e?.message })
-    } finally {
-      setRetrying(false)
-    }
-  }, [channel, marketplace, buckets, fetchRows, toast])
+  const toggle = (id: string) => setTicked((now) => { const next = new Set(now); if (!next.delete(id)) next.add(id); return next })
+  const toggleAll = () => setTicked(tickedShown === shown.length ? new Set() : new Set(shown))
+  const toggleBucket = (bucket: Bucket) => setBuckets((now) => now.includes(bucket) ? now.filter((b) => b !== bucket) : [...now, bucket])
 
-  if (!open) return null
+  const run = async (work: () => Promise<void>) => {
+    setBusy(true); setError(null)
+    try { await work() } catch (e) { setError(e instanceof Error ? e.message : 'It did not work.') } finally { setBusy(false) }
+  }
+  const ask = () => run(async () => {
+    const plan = await call<SendAgainAnswer>('failing-listings/retry', { channelListingIds: chosen, dryRun: true })
+    setStep({ at: 'ask', ids: chosen, plan })
+  })
+  const send = (ids: string[]) => run(async () => {
+    const answer = await call<SendAgainAnswer>('failing-listings/retry', { channelListingIds: ids })
+    setStep({ at: 'done', answer }); setTicked(new Set())
+    void read()
+  })
+  const back = () => { setError(null); setStep({ at: 'list' }) }
 
-  const toggleBucket = (b: Bucket) => {
-    setBuckets((prev) =>
-      prev.includes(b) ? prev.filter((x) => x !== b) : [...prev, b].sort(),
+  const place = placeWord(channel, marketplace)
+  const problem = error && <Banner tone="danger" title="That did not work">{error}</Banner>
+
+  if (step.at === 'ask') {
+    const { totals } = step.plan
+    const out = leftOut(step.plan)
+    return (
+      <Modal
+        key="ask" open={open} onClose={back} size="md" sheet initialFocus="dialog" title={askTitle(step.plan)}
+        subtitle={totals.listings > 0 ? `Buyers on ${place} see the stock and the prices in a few minutes.` : undefined}
+        footer={<>
+          <Button onClick={back}>{totals.listings > 0 ? 'Cancel' : 'Back to the list'}</Button>
+          {totals.listings > 0 && <Button variant="primary" onClick={() => void send(step.ids)} disabled={busy} aria-busy={busy}><Send size={14} aria-hidden />{busy ? 'Sending' : sendButton(totals.listings)}</Button>}
+        </>}
+      >
+        <div className={css.stack}>
+          {problem}
+          {totals.listings > 0 && <>
+            <KeyValue columns={3} items={[
+              { label: 'Stock', value: totals.stock ? plural(totals.stock, 'number') : 'None' },
+              { label: 'Prices', value: totals.prices ? plural(totals.prices, 'price') : 'None' },
+              { label: 'Goes to', value: place },
+            ]} />
+            <p>Nexus reads each stock number again before it sends. No old number goes out.</p>
+            <p className={css.note}>Names, texts and photos do not go from here. Publish in the product sends them.</p>
+          </>}
+          {out.length > 0 && (
+            <Banner tone="info" title={`${plural(totals.nothing, 'listing')} left out`}>
+              {out.map((group) => <div key={group.reason}><b>{group.skus.slice(0, 3).join(', ')}{group.skus.length > 3 ? ` and ${group.skus.length - 3} more` : ''}:</b> {group.reason}</div>)}
+            </Banner>
+          )}
+        </div>
+      </Modal>
+    )
+  }
+
+  if (step.at === 'done') {
+    return (
+      <Modal
+        key="done" open={open} onClose={onClose} size="lg" sheet initialFocus="dialog" title={resultTitle(step.answer)}
+        subtitle="What waits goes out by itself. If the channel refuses it, the listing comes back here with the reason."
+        footer={<><Button onClick={back}>Back to the list</Button><Button variant="primary" onClick={onClose}>Close</Button></>}
+      >
+        <ul className={css.list}>
+          {step.answer.lines.map((line) => {
+            const words = resultWords(line)
+            return (
+              <li key={line.channelListingId} className={css.result}>
+                <Tag tone={words.tone}>{words.tag}</Tag>
+                <div className={css.rowText}><span className={css.title}><span className={css.name}>{line.name ?? line.sku}</span> <span className={css.meta}>{line.sku}</span></span><span className={css.meta}>{words.text}</span></div>
+              </li>
+            )
+          })}
+        </ul>
+      </Modal>
     )
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-      onClick={onClose}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') onClose()
-      }}
+    <Modal
+      key="list" open={open} onClose={onClose} size="xl" sheet busy={reading} title={`${place}: listings that need you`}
+      subtitle={rows === null ? 'Reading' : shownWords(rows.length, count)}
+      subheader={<div className={css.chips} role="group" aria-label="Which listings">
+        {CHIPS.map(({ bucket, label }) => <FilterChip key={bucket} size="md" pressed={buckets.includes(bucket)} onClick={() => toggleBucket(bucket)}>{label}</FilterChip>)}
+      </div>}
+      footer={<>
+        <Button onClick={onClose}>Close</Button>
+        <Button variant="primary" onClick={() => void ask()} disabled={busy} aria-busy={busy} heldReason={shown.length === 0 ? 'There is no listing to send.' : null}>
+          <Send size={14} aria-hidden />{sendButton(chosen.length)}
+        </Button>
+      </>}
     >
-      <div
-        className="bg-white dark:bg-zinc-900 rounded-lg shadow-xl w-full max-w-3xl max-h-[85vh] flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-      >
-        {/* Header */}
-        <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
-          <div>
-            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              {channel} · {marketplace}
-            </h2>
-            <p className="text-[11px] text-zinc-500 mt-0.5">
-              {loading ? 'Loading…' : `${rows.length}${hasMore ? '+' : ''} listings need attention`}
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
-            <BucketFilter buckets={buckets} onToggle={toggleBucket} />
-            {rows.length > 0 && (
-              <button
-                type="button"
-                onClick={() => void handleRetryAll()}
-                disabled={retrying}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed"
-                title="Re-enqueue every listing currently shown for a new sync attempt"
-              >
-                {retrying ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : (
-                  <RotateCw className="w-3 h-3" />
-                )}
-                Retry all
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close"
-              className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+      {problem}
+      {rows === null && !error && <div className={css.loading} aria-hidden>{[0, 1, 2, 3].map((n) => <Skeleton key={n} height={34} />)}</div>}
+      {rows?.length === 0 && !error && (
+        <EmptyState title={buckets.length === 0 ? 'Pick what to see' : 'No listing here'} description={buckets.length === 0 ? 'Press one of the buttons above.' : 'Nothing on this market has this state now.'} />
+      )}
+      {!!rows?.length && <>
+        <div className={css.head}>
+          <Checkbox checked={tickedShown > 0 && tickedShown === shown.length} ref={(box) => { if (box) box.indeterminate = tickedShown > 0 && tickedShown < shown.length }} onChange={toggleAll} label={tickedShown > 0 ? `${tickedShown} ticked` : 'Tick all shown'} />
         </div>
-
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto">
-          {error && (
-            <div className="m-4 p-3 rounded bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300 text-sm flex items-center gap-2">
-              <AlertCircle className="w-4 h-4" />
-              {error}
-            </div>
-          )}
-          {loading && (
-            <div className="flex items-center justify-center py-10 text-zinc-500">
-              <Loader2 className="w-4 h-4 animate-spin mr-2" />
-              Loading failing listings…
-            </div>
-          )}
-          {!loading && !error && rows.length === 0 && (
-            <div className="text-center py-10 text-zinc-500 text-sm italic">
-              No listings match the current bucket filter.
-            </div>
-          )}
-          {!loading && !error && rows.length > 0 && (
-            <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
-              {rows.map((r) => (
-                <FailingRowItem
-                  key={r.channelListingId}
-                  row={r}
-                  channel={channel}
-                  marketplace={marketplace}
-                />
-              ))}
-            </ul>
-          )}
-          {hasMore && (
-            <div className="px-4 py-2 text-center text-[11px] text-zinc-500 italic">
-              Showing first 50 — narrow your bucket filter or open a focused query in /sync-logs/errors.
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+        <ul className={css.list}>
+          {rows.map((row) => <Row key={row.channelListingId} row={row} channel={channel} marketplace={marketplace} ticked={ticked.has(row.channelListingId)} onToggle={() => toggle(row.channelListingId)} />)}
+        </ul>
+        {count !== null && count > rows.length && limit < LAST_PAGE && (
+          <div className={css.more}><Button size="sm" onClick={() => setLimit(LAST_PAGE)} disabled={reading}>{count > LAST_PAGE ? `Show the newest ${LAST_PAGE}` : `Show all ${count}`}</Button></div>
+        )}
+      </>}
+    </Modal>
   )
 }
 
-function BucketFilter({
-  buckets,
-  onToggle,
-}: {
-  buckets: Bucket[]
-  onToggle: (b: Bucket) => void
-}) {
-  const items: Array<{ b: Bucket; label: string; Icon: typeof AlertCircle }> = [
-    { b: 'red', label: 'Failed', Icon: AlertCircle },
-    { b: 'amber', label: 'Pending', Icon: Clock },
-    { b: 'gray', label: 'Inactive', Icon: Minus },
-    { b: 'dlq', label: 'DLQ', Icon: Skull },
-  ]
-  return (
-    <div className="flex items-center gap-1">
-      {items.map(({ b, label, Icon }) => {
-        const active = buckets.includes(b)
-        return (
-          <button
-            key={b}
-            type="button"
-            onClick={() => onToggle(b)}
-            className={cn(
-              'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] border transition-colors',
-              active
-                ? b === 'red'
-                  ? 'border-red-300 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-900/30 dark:text-red-300'
-                  : b === 'amber'
-                  ? 'border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-900/30 dark:text-amber-300'
-                  : b === 'dlq'
-                  ? 'border-purple-300 bg-purple-50 text-purple-700 dark:border-purple-800 dark:bg-purple-900/30 dark:text-purple-300'
-                  : 'border-zinc-300 bg-zinc-100 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
-                : 'border-zinc-200 text-zinc-400 hover:text-zinc-700 dark:border-zinc-800 dark:hover:text-zinc-300',
-            )}
-          >
-            <Icon className="w-2.5 h-2.5" />
-            {label}
-          </button>
-        )
-      })}
-    </div>
-  )
+const STATUS: Record<string, { tone: Tone; label: string }> = {
+  ERROR: { tone: 'danger', label: 'Failed' }, FAILED: { tone: 'danger', label: 'Failed' }, ENDED: { tone: 'neutral', label: 'Ended' },
+  DRAFT: { tone: 'neutral', label: 'Draft' }, PENDING: { tone: 'warning', label: 'Waiting' }, IN_SYNC: { tone: 'warning', label: 'Waiting' }, IDLE: { tone: 'warning', label: 'Waiting' },
+  INACTIVE: { tone: 'neutral', label: 'Inactive' }, ACTIVE: { tone: 'success', label: 'Active' },
 }
 
-function FailingRowItem({
-  row,
-  channel,
-  marketplace,
-}: {
-  row: FailingRow
-  channel: string
-  marketplace: string
-}) {
-  // Deep-link: edit page opens with the channel tab pre-selected.
-  // The product edit page reads the `tab` query param; we pass the
-  // channel tab key ('AMAZON', 'EBAY', etc.) so the operator lands
-  // on the failing channel's panel and the InheritancePanel (B.2)
-  // surfaces the override state immediately.
-  // For variant children, link to the parent so the edit page can
-  // expand into the right variant context.
-  const editTargetId = row.parentProductId ?? row.productId
-  const href = `/products/${editTargetId}/edit?tab=${encodeURIComponent(channel)}&marketplace=${encodeURIComponent(marketplace)}&variant=${encodeURIComponent(row.productId)}`
-
+function Row({ row, channel, marketplace, ticked, onToggle }: { row: FailingRow; channel: string; marketplace: string; ticked: boolean; onToggle: () => void }) {
+  const name = row.titleOverride ?? row.productName ?? row.productSku
+  const status = STATUS[row.listingStatus] ?? { tone: 'neutral' as const, label: row.listingStatus }
+  const href = `/products/${row.parentProductId ?? row.productId}/edit?tab=${encodeURIComponent(channel)}&marketplace=${encodeURIComponent(marketplace)}&variant=${encodeURIComponent(row.productId)}`
   return (
-    <li className="px-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-900/50">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-2 mb-1">
-            <span className="font-mono text-xs text-zinc-500">{row.productSku}</span>
-            <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">
-              {row.titleOverride ?? row.productName ?? <em>unnamed</em>}
-            </span>
-            <StatusBadge status={row.listingStatus} />
-            {row.isDlq && (
-              <span
-                className="inline-flex items-center gap-0.5 text-[9px] font-medium px-1 py-0.5 rounded bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300"
-                title={`Exceeded retry back-off (count: ${row.syncRetryCount ?? '?'})`}
-              >
-                <Skull className="w-2 h-2" />
-                DLQ
-              </span>
-            )}
-            {!row.isDlq && (row.syncRetryCount ?? 0) > 0 && (
-              <span
-                className="text-[9px] text-zinc-500"
-                title={`Retried ${row.syncRetryCount} times`}
-              >
-                retry {row.syncRetryCount}
-              </span>
-            )}
-          </div>
-          {row.lastSyncError && (
-            <div className="flex items-start gap-1 text-[11px] text-red-700 dark:text-red-300 mt-1 break-words">
-              <AlertTriangle className="w-3 h-3 flex-shrink-0 mt-0.5" />
-              <span>{row.lastSyncError}</span>
-            </div>
-          )}
-          <div className="flex items-center gap-2 mt-1 text-[10px] text-zinc-500">
-            {row.externalListingId && (
-              <span className="font-mono">ext: {row.externalListingId}</span>
-            )}
-            {row.lastSyncedAt && (
-              <span>
-                last sync {new Date(row.lastSyncedAt).toLocaleString()}
-              </span>
-            )}
-          </div>
-        </div>
-        <Link
-          href={href}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 flex-shrink-0"
-        >
-          <ExternalLink className="w-3 h-3" />
-          Edit
-        </Link>
+    <li className={css.row}>
+      <Checkbox checked={ticked} onChange={onToggle} aria-label={`Tick ${row.productSku}`} />
+      <div className={css.rowText}>
+        <span className={css.title}><span className={css.name}>{name}</span><Pill tone={status.tone}>{status.label}</Pill>{row.isDlq && <Pill tone="danger">Given up after {row.syncRetryCount} tries</Pill>}</span>
+        <span className={css.meta}>
+          {[row.productSku, row.externalListingId, row.lastSyncedAt ? `Last sent ${new Date(row.lastSyncedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : 'Never sent'].filter(Boolean).join(' · ')}
+        </span>
+        {row.lastSyncError && <span className={css.error}>{row.lastSyncError}</span>}
       </div>
+      <Button asChild size="sm"><Link href={href}><ExternalLink size={13} aria-hidden />Open</Link></Button>
     </li>
-  )
-}
-
-function StatusBadge({ status }: { status: string }) {
-  const tone =
-    ['ERROR', 'FAILED', 'ENDED'].includes(status)
-      ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'
-      : ['DRAFT', 'PENDING', 'IN_SYNC', 'IDLE'].includes(status)
-      ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
-      : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
-  return (
-    <span className={cn('text-[9px] font-medium px-1 py-0.5 rounded', tone)}>
-      {status}
-    </span>
   )
 }

@@ -12,6 +12,7 @@ import { useToast } from '@/components/ui/Toast'
 import { Button } from '@/components/ui/Button'
 import FreshnessIndicator from '@/components/filters/FreshnessIndicator'
 import { AutoRefreshSelect, GridToolbar } from '@/app/_shared/grid-lens'
+import { QueueRetryDialog } from '@/app/_shared/queue-retry/QueueRetryDialog'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -85,6 +86,7 @@ export default function InboxClient() {
   const [tab, setTab] = useState<SourceTab>('all')
   const [busyKeys, setBusyKeys] = useState<Set<string>>(new Set())
   const [busyBulk, setBusyBulk] = useState<string | null>(null)
+  const [retrying, setRetrying] = useState(false)
   const [lastFetchedAt, setLastFetchedAt] = useState<number | null>(null)
   const [autoRefreshMin, setAutoRefreshMin] = useState<0 | 5 | 15>(0)
 
@@ -156,15 +158,6 @@ export default function InboxClient() {
   const doBulk = useCallback(async (bulkAction: string) => {
     setBusyBulk(bulkAction)
     try {
-      if (bulkAction === 'retry-dead') {
-        const res = await fetch(`${BACKEND}/api/outbound-queue/bulk-retry`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ filter: 'dead' }),
-        })
-        const json = await res.json().catch(() => ({})) as { retried?: number }
-        toast({ title: `Retried ${json.retried ?? '?'} dead-letter items`, tone: 'success' })
-      }
       if (bulkAction === 'ack-all-alerts') {
         const alertItems = (data?.items ?? []).filter((i) => i.source === 'alert')
         await Promise.allSettled(
@@ -199,6 +192,14 @@ export default function InboxClient() {
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-6 space-y-4">
+      {retrying && (
+        <QueueRetryDialog
+          request={{ ids: items.filter((i) => i.source === 'sync' && i.meta.isDead).map((i) => String(i.meta.id)) }}
+          scope="The given-up changes in this list"
+          onClose={() => setRetrying(false)}
+          onDone={(words) => { setRetrying(false); toast({ title: words, tone: 'success' }); void fetchData() }}
+        />
+      )}
 
       <GridToolbar
         quickFilterSlot={
@@ -246,11 +247,11 @@ export default function InboxClient() {
           <>
             <Button
               size="sm" variant="secondary"
-              disabled={deadCount === 0 || busyBulk === 'retry-dead'}
-              onClick={() => void doBulk('retry-dead')}
+              disabled={deadCount === 0}
+              onClick={() => setRetrying(true)}
             >
-              {busyBulk === 'retry-dead' ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5 mr-1.5" />}
-              Retry dead letters{deadCount > 0 ? ` (${deadCount})` : ''}
+              <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
+              Send given-up changes again{deadCount > 0 ? ` (${deadCount})` : ''}…
             </Button>
             <Button
               size="sm" variant="secondary"

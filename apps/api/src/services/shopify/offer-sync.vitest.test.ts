@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { parse } from 'graphql'
-const state = vi.hoisted(() => ({ market: { currency: 'EUR' } as any, listing: {} as any, product: {} as any, colour: null as any, remoteIdentity: 'workspace:family:c:colour', policies: [] as any[], policyReadFailed: false, routes: [] as string[], quantity: 3, price: '10.00', sku: 'BLUE-M', warehouse: 7, writes: [] as any[], stale: false }))
+const state = vi.hoisted(() => ({ market: { currency: 'EUR' } as any, listing: {} as any, product: {} as any, colour: null as any, remoteIdentity: 'workspace:family:c:colour', policies: [] as any[], policyReadFailed: false, routes: [] as string[], quantity: 3, price: '10.00', sku: 'BLUE-M', warehouse: 7, writes: [] as any[], stale: false, uncounted: false }))
 // Shared stock — the offer follows the product's ledger (loadSyncLedgers): its own WAREHOUSE rows here
 // (12 on the shelf, 7 available), no pool, no link history.
 vi.mock('../../db.js', () => ({ default: {
   channelListing: { findUnique: async () => state.listing },
   product: { findUnique: async () => state.product },
   shopifyColourProduct: { findUnique: async () => state.colour },
-  stockLevel: { findMany: async () => [{ productId: 'child', quantity: 12, available: state.warehouse, location: { type: 'WAREHOUSE', code: 'IT-MAIN', syncRoutes: state.routes } }] },
+  stockLevel: { findMany: async () => state.uncounted ? [] : [{ productId: 'child', quantity: 12, available: state.warehouse, location: { type: 'WAREHOUSE', code: 'IT-MAIN', syncRoutes: state.routes } }] },
   syncChannelPolicy: { findMany: async () => { if (state.policyReadFailed) throw new Error('Policy read failed'); return state.policies } },
   stockPoolLink: { findMany: async () => [] },
   // The market's currency (`marketCurrency`): the send price and the floor/ceiling read it.
@@ -40,7 +40,7 @@ import { syncNativeShopifyOffer } from './offer-sync.service.js'
 const item = { id: 'job', channelListing: { id: 'listing' }, syncType: 'STOCK_UPDATE', product: { id: 'child', sku: 'BLUE-M', totalStock: 12, basePrice: '19.50' }, payload: { quantity: 99 } }
 beforeEach(() => {
   vi.stubEnv('NEXUS_OVERSELL_CLAMP', '1')
-  state.quantity = 3; state.price = '10.00'; state.sku = 'BLUE-M'; state.warehouse = 7; state.writes = []; state.stale = false
+  state.quantity = 3; state.price = '10.00'; state.sku = 'BLUE-M'; state.warehouse = 7; state.writes = []; state.stale = false; state.uncounted = false
   state.product = { id: 'child', sku: 'BLUE-M', parentId: 'family', deletedAt: null }
   state.policies = []; state.routes = []; state.policyReadFailed = false; state.market = { currency: 'EUR' }
   state.remoteIdentity = 'workspace:family:c:colour'
@@ -105,6 +105,16 @@ it('refuses stock and price when only the remote colour family identity changed'
 it('follows canonical stock, applies the buffer and clamps to warehouse availability before a compared write', async () => {
   await syncNativeShopifyOffer(item)
   expect(state.writes[0].input.quantities[0]).toEqual({ inventoryItemId: 'gid://shopify/InventoryItem/3', locationId: 'gid://shopify/Location/4', quantity: 5, changeFromQuantity: 3 })
+})
+it('🔴 a following listing whose stock was never counted is refused by name, never sent as 0', async () => {
+  state.uncounted = true
+  await expect(syncNativeShopifyOffer(item)).rejects.toMatchObject({ code: 'NO_QUANTITY', message: expect.stringMatching(/there is no stock number for BLUE-M/) })
+  expect(state.writes).toEqual([])
+})
+it('a counted 0 still goes out', async () => {
+  state.warehouse = 0
+  await syncNativeShopifyOffer(item)
+  expect(state.quantity).toBe(0)
 })
 it('uses the explicit account offer when master following is disabled', async () => {
   state.listing.followMasterQuantity = false; state.listing.quantityOverride = 4

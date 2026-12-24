@@ -5,7 +5,7 @@
  *
  * Three tabs: Active (pending/in-progress/failed), Dead Letters, Recent Successes.
  * Header stat cards per channel. Per-row slide-over with payload + error detail.
- * Bulk retry and bulk cancel actions.
+ * Bulk cancel; "Send again" asks once, for the ticked rows or the filter on the screen (QueueRetryDialog).
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -38,6 +38,9 @@ import {
 import { Button } from '@/components/ui/Button'
 import { getBackendUrl } from '@/lib/backend-url'
 import { cn } from '@/lib/utils'
+import { QueueRetryDialog } from '@/app/_shared/queue-retry/QueueRetryDialog'
+import type { QueueRetryRequest } from '@/app/_shared/queue-retry/queueRetryModel'
+import { channelWord } from '../_shared/sendAgainModel'
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -213,7 +216,8 @@ export default function OutboundQueueClient() {
       if (reset) {
         setItems(data.items)
         setStats(data.stats)
-        setSelected(new Set())
+        // The list reads itself again every 15 s: ticks on rows that are still here stay.
+        setSelected((prev) => new Set(data.items.filter((r) => prev.has(r.id)).map((r) => r.id)))
       } else {
         setItems((prev) => [...prev, ...data.items])
       }
@@ -251,7 +255,8 @@ export default function OutboundQueueClient() {
     setActionLoading(id)
     try {
       const res = await fetch(`${BACKEND}/api/outbound-queue/${id}/retry`, { method: 'POST' })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      // A refusal says why (a held price, an old value): its words, never a bare status number.
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? `The server answered ${res.status}.`)
       showToast('Job re-enqueued', 'success')
       void load(true)
     } catch (e: any) {
@@ -275,19 +280,19 @@ export default function OutboundQueueClient() {
     }
   }
 
-  async function bulkAction(action: 'retry' | 'cancel') {
+  async function cancelSelected() {
     const ids = Array.from(selected)
     if (!ids.length) return
-    setActionLoading(`bulk-${action}`)
+    setActionLoading('bulk-cancel')
     try {
-      const res = await fetch(`${BACKEND}/api/outbound-queue/bulk-${action}`, {
+      const res = await fetch(`${BACKEND}/api/outbound-queue/bulk-cancel`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ids }),
       })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const body = await res.json()
-      showToast(`${action === 'retry' ? 'Re-enqueued' : 'Cancelled'} ${body.count} job${body.count !== 1 ? 's' : ''}`, 'success')
+      showToast(`Cancelled ${body.count} job${body.count !== 1 ? 's' : ''}`, 'success')
       setSelected(new Set())
       void load(true)
     } catch (e: any) {
@@ -297,24 +302,13 @@ export default function OutboundQueueClient() {
     }
   }
 
-  async function retryAllFailed() {
-    setActionLoading('bulk-retry-all')
-    try {
-      const res = await fetch(`${BACKEND}/api/outbound-queue/bulk-retry`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ channel: filterChannel || undefined }),
-      })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const body = await res.json()
-      showToast(`Re-enqueued ${body.count} job${body.count !== 1 ? 's' : ''}`, 'success')
-      void load(true)
-    } catch (e: any) {
-      showToast(e?.message ?? 'Failed', 'error')
-    } finally {
-      setActionLoading(null)
-    }
-  }
+  // Send again asks once, for the ticked rows or for exactly the filter on the screen.
+  const [ask, setAsk] = useState<{ request: QueueRetryRequest; scope: string } | null>(null)
+  const anyFailed = tab === 'dead' ? (stats?.dead ?? 0) > 0 : tab === 'active' && (stats?.failed ?? 0) > 0
+  const askForScreen = () => setAsk({
+    request: { filter: { tab: tab === 'dead' ? 'dead' : 'active', status: filterStatus || undefined, channel: filterChannel || undefined, syncType: filterType || undefined, stuckOnly: stuckOnly ? 'true' : undefined } },
+    scope: [tab === 'dead' ? 'Given up' : 'Failed', filterChannel ? channelWord(filterChannel) : 'All channels', filterType ? SYNC_TYPE_LABELS[filterType] ?? filterType : 'All kinds'].join(' · '),
+  })
 
   const allSelected = items.length > 0 && items.every((r) => selected.has(r.id))
   const someSelected = selected.size > 0
@@ -506,30 +500,10 @@ export default function OutboundQueueClient() {
         }
         trailingSlot={
           <>
-            {tab === 'active' && (stats?.failed ?? 0) > 0 && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => void retryAllFailed()}
-                disabled={actionLoading === 'bulk-retry-all'}
-              >
-                {actionLoading === 'bulk-retry-all'
-                  ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
-                  : <RotateCcw className="w-3.5 h-3.5 mr-1" />}
-                Retry all failed
-              </Button>
-            )}
-            {tab === 'dead' && (stats?.dead ?? 0) > 0 && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => void retryAllFailed()}
-                disabled={actionLoading === 'bulk-retry-all'}
-              >
-                {actionLoading === 'bulk-retry-all'
-                  ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
-                  : <RotateCcw className="w-3.5 h-3.5 mr-1" />}
-                Re-enqueue all dead
+            {anyFailed && (
+              <Button variant="secondary" size="sm" onClick={askForScreen}>
+                <RotateCcw className="w-3.5 h-3.5 mr-1" />
+                Send failed again…
               </Button>
             )}
           </>
@@ -543,16 +517,16 @@ export default function OutboundQueueClient() {
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => void bulkAction('retry')}
+            onClick={() => setAsk({ request: { ids: Array.from(selected) }, scope: 'The ticked rows' })}
             disabled={!!actionLoading}
           >
-            {actionLoading === 'bulk-retry' ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <RotateCcw className="w-3 h-3 mr-1" />}
-            Retry selected
+            <RotateCcw className="w-3 h-3 mr-1" />
+            Send again…
           </Button>
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => void bulkAction('cancel')}
+            onClick={() => void cancelSelected()}
             disabled={!!actionLoading}
           >
             {actionLoading === 'bulk-cancel' ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <X className="w-3 h-3 mr-1" />}
@@ -569,7 +543,7 @@ export default function OutboundQueueClient() {
       )}
 
       {/* Table */}
-      {loading ? (
+      {loading && items.length === 0 ? (
         <div className="flex justify-center py-12">
           <Loader2 className="w-6 h-6 animate-spin text-tertiary" />
         </div>
@@ -577,7 +551,7 @@ export default function OutboundQueueClient() {
         <div className="text-sm text-red-600 dark:text-red-400 py-8 text-center">{error}</div>
       ) : items.length === 0 ? (
         <div className="text-sm text-tertiary dark:text-slate-500 py-12 text-center">
-          {tab === 'dead' ? 'No dead jobs — all retries are succeeding.' :
+          {tab === 'dead' ? 'No given-up change matches this view.' :
            tab === 'success' ? 'No successful syncs in the last 2 hours.' :
            'No active jobs matching the current filters.'}
         </div>
@@ -720,6 +694,14 @@ export default function OutboundQueueClient() {
           onRetry={() => { void retryOne(detail.id); setDetail(null) }}
           onCancel={() => { void cancelOne(detail.id); setDetail(null) }}
           actionLoading={actionLoading === detail.id}
+        />
+      )}
+
+      {ask && (
+        <QueueRetryDialog
+          {...ask}
+          onClose={() => setAsk(null)}
+          onDone={(words) => { setAsk(null); setSelected(new Set()); showToast(words, 'success'); void load(true) }}
         />
       )}
 

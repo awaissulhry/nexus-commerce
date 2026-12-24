@@ -16,6 +16,7 @@ import { isHeldPriceRow } from '../services/pim/follower-price.js'
 // MCP full control P3 — the list read and the row shape live in sync-activity.service.ts (retry and cancel answer
 // with the same row shape).
 import { formatOutboundQueueRow as formatRow, listOutboundQueue } from '../services/sync-logs/sync-activity.service.js'
+import { overtakenRows, planQueueRetry, retryQueueRows, type QueueRetryFilter } from '../services/sync-logs/queue-retry.service.js'
 
 /**
  * Round 6 — a HELD price change (a price kept while its listing is paused or a draft, `pim/follower-price.ts`) is not
@@ -23,6 +24,9 @@ import { formatOutboundQueueRow as formatRow, listOutboundQueue } from '../servi
  * hand would send the number it recorded, possibly stale, to a listing that may still be paused — so it is refused.
  */
 const HELD_RETRY_REFUSAL = 'This price is kept in Nexus while the listing is paused or still a draft. It is sent when the listing resumes or is published. Resume the listing to send it now.'
+
+/** A row whose value was changed again later: sending it would put the old value back over the new one. */
+const NEWER_RETRY_REFUSAL = 'A newer change of the same thing is already in this list. Send that one again: this one holds the old value.'
 
 export default async function outboundQueueRoutes(fastify: FastifyInstance) {
 
@@ -59,6 +63,8 @@ export default async function outboundQueueRoutes(fastify: FastifyInstance) {
       const row = await prisma.outboundSyncQueue.findUnique({ where: { id } })
       if (!row) return reply.code(404).send({ error: 'Not found' })
       if (isHeldPriceRow(row)) return reply.code(409).send({ error: HELD_RETRY_REFUSAL, code: 'PRICE_HELD' })
+      // A stock row reads its number again at the send; every other row sends what it holds, so an overtaken one is refused.
+      if (row.syncType !== 'QUANTITY_UPDATE' && (await overtakenRows([row])).has(row.id)) return reply.code(409).send({ error: NEWER_RETRY_REFUSAL, code: 'NEWER_VALUE' })
 
       const updated = await (prisma.outboundSyncQueue as any).update({
         where: { id },
@@ -142,52 +148,27 @@ export default async function outboundQueueRoutes(fastify: FastifyInstance) {
   )
 
   // ── POST /api/outbound-queue/bulk-retry ──────────────────────────────────
+  // The rows named (`ids`), or the filter on the screen (`filter`); never "everything". `dryRun: true` answers how many
+  // go again and how many stay behind and why; the press sends the same request with `askedAt` (the time of the answer).
+  // The rules: services/sync-logs/queue-retry.service.ts.
   fastify.post<{
-    Body: { channel?: string; ids?: string[] }
+    Body: { ids?: unknown; filter?: unknown; askedAt?: unknown; dryRun?: boolean }
   }>('/api/outbound-queue/bulk-retry', async (request, reply) => {
-    const { channel, ids } = request.body ?? {}
-
-    const where: any = {}
-    if (ids?.length) {
-      where.id = { in: ids }
-    } else {
-      where.OR = [
-        { syncStatus: 'FAILED' },
-        { isDead: true },
-      ]
-      if (channel) where.targetChannel = channel
+    const { ids, filter, askedAt, dryRun } = request.body ?? {}
+    const named = Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string' && id !== '') : null
+    const screen = filter && typeof filter === 'object' && !Array.isArray(filter) ? filter as QueueRetryFilter : null
+    if (!named?.length && !screen) {
+      return reply.code(400).send({ error: 'Say which rows to send again: the ticked ones, or the filter on the screen. Reload the page if it is old.' })
     }
-
-    const found = await prisma.outboundSyncQueue.findMany({ where, select: { id: true, channelListingId: true, syncType: true, targetChannel: true, productId: true, syncStatus: true, errorCode: true } })
-    // A held price change waits for its listing's resume or go-live (see HELD_RETRY_REFUSAL): never retried in bulk.
-    const rows = found.filter((r) => !isHeldPriceRow(r))
-    const heldSkipped = found.length - rows.length
-
-    await (prisma.outboundSyncQueue as any).updateMany({
-      where: { id: { in: rows.map((r) => r.id) } },
-      data: { syncStatus: 'PENDING', retryCount: 0, errorMessage: null, errorCode: null, nextRetryAt: null, isDead: false, diedAt: null },
+    const at = typeof askedAt === 'string' && !Number.isNaN(Date.parse(askedAt)) ? new Date(askedAt) : null
+    const now = new Date().toISOString()
+    const wanted = named?.length ? { ids: named, askedAt: at } : { filter: screen!, askedAt: at }
+    const plan = dryRun === true ? await planQueueRetry(wanted) : await retryQueueRows(wanted)
+    const held = plan.leftOut.held ?? 0
+    return reply.send({
+      ok: true, ...plan, askedAt: now,
+      ...(held ? { heldSkipped: held, note: `${held} held price change${held === 1 ? ' was' : 's were'} not retried: ${held === 1 ? 'it is' : 'they are'} sent when the listing resumes or is published.` } : {}),
     })
-
-    // Re-enqueue all
-    // RT.2 — addJobSafely (bounded, circuit-broken); a bare .add() against an
-    // unreachable Redis blocks forever and would hang the bulk request.
-    await Promise.all(
-      rows.map((r) =>
-        r.channelListingId && r.syncType
-          ? addJobSafely(
-              outboundSyncQueue,
-              'sync-job',
-              { queueId: r.id, productId: r.productId, channelListingId: r.channelListingId, targetChannel: r.targetChannel, syncType: r.syncType },
-              withOutboundPriority({ jobId: safeJobId(r.channelListingId, r.syncType, 'retry', Date.now()) }, r.syncType),
-            )
-          : r.syncType?.startsWith('AD_') // B2 — ads rows go on the ads queue
-            ? adsSyncQueue.add('ads-sync', { queueId: r.id, syncType: r.syncType }, { jobId: safeJobId(adsSyncJobId(r.id), 'retry', Date.now()) }).catch(() => {})
-            : Promise.resolve(),
-      ),
-    )
-
-    logger.info('Bulk retry by operator', { count: rows.length, heldSkipped, channel })
-    return reply.send({ ok: true, count: rows.length, ...(heldSkipped ? { heldSkipped, note: `${heldSkipped} held price change${heldSkipped === 1 ? ' was' : 's were'} not retried: ${heldSkipped === 1 ? 'it is' : 'they are'} sent when the listing resumes or is published.` } : {}) })
   })
 
   // ── POST /api/outbound-queue/bulk-cancel ─────────────────────────────────

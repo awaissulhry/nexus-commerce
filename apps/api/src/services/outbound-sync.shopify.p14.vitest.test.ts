@@ -159,6 +159,44 @@ describe('P1.4 — what the queue asks the module to write', () => {
   })
 })
 
+describe('a stock row with no number is refused, never sent as 0', () => {
+  // The row the old "Retry all" of the listing window wrote: a FULL_SYNC that names its listing only inside the payload
+  // and carries no number. The lane read `payload?.quantity ?? 0`, and with no listing to read again the shop got 0.
+  const unnamed = { id: 'q9', syncType: 'FULL_SYNC', targetChannel: 'SHOPIFY', channelConnectionId: 'conn-B', channelListingId: null, channelListing: null,
+    product: { id: 'p1', sku: 'SKU-1' }, payload: { source: 'E.5_retry', marketplace: 'GLOBAL', channelListingId: 'listing-1' } }
+  it('🔴 no number and no listing to read: refused by name, 0 calls', async () => {
+    const r = await service.syncToShopify(unnamed)
+    expect(r).toMatchObject({ status: 'FAILED', errorCode: 'NO_QUANTITY', retryable: false })
+    expect(r.message).toMatch(/Nothing was sent to Shopify: there is no stock number for SKU-1/)
+    expect(h.sent).toHaveLength(0)
+  })
+  it.each([null, '', 'many', Number.NaN])('a number that is not one (%s) is no number', async (quantity) => {
+    expect(await service.syncToShopify({ ...unnamed, payload: { quantity } })).toMatchObject({ status: 'FAILED', errorCode: 'NO_QUANTITY' })
+    expect(h.sent).toHaveLength(0)
+  })
+  it('a listing with no number of its own, and a row with none: refused', async () => {
+    h.listingQuantity = null
+    expect(await service.syncToShopify(row({ channelConnectionId: 'conn-B', payload: {} }))).toMatchObject({ status: 'FAILED', errorCode: 'NO_QUANTITY' })
+    expect(h.sent).toHaveLength(0)
+  })
+  it('the same with the re-read switched off: refused, not 0', async () => {
+    vi.stubEnv('NEXUS_SYNC_ORDERING_V2', '0')
+    expect(await service.syncToShopify(row({ channelConnectionId: 'conn-B', payload: {} }))).toMatchObject({ status: 'FAILED', errorCode: 'NO_QUANTITY' })
+    expect(h.sent).toHaveLength(0)
+  })
+  it('a row that names its listing and carries no number: the listing\'s number, as before', async () => {
+    expect(await service.syncToShopify(row({ channelConnectionId: 'conn-B', payload: {} }))).toMatchObject({ status: 'SUCCESS' })
+    expect(h.sent.map((s) => s.work)).toEqual([{ quantity: 7 }])
+  })
+  it('a real 0 still goes out: the listing\'s own, and the row\'s', async () => {
+    h.listingQuantity = 0
+    expect(await service.syncToShopify(row({ channelConnectionId: 'conn-B' }))).toMatchObject({ status: 'SUCCESS' })
+    h.listingQuantity = null
+    expect(await service.syncToShopify(row({ channelConnectionId: 'conn-B', payload: { quantity: 0 } }))).toMatchObject({ status: 'SUCCESS' })
+    expect(h.sent.map((s) => s.work)).toEqual([{ quantity: 0 }, { quantity: 0 }])
+  })
+})
+
 describe('P1.4 — both queue loaders load the listing', () => {
   it('processSingle', async () => {
     await new OutboundSyncService().processSingle('q-missing')

@@ -93,6 +93,8 @@ export interface HealthRollup {
     lastSyncError: string | null
     errors24h: number
     status: 'ok' | 'warn' | 'fail' | 'inactive'
+    /** The account needs a new sign-in: nothing goes out, no orders come in. */
+    signInEnded?: boolean
   }>
   recentErrors: Array<{
     id: string
@@ -711,7 +713,7 @@ export default function SyncLogsHubClient({
                           </div>
                           <div className="text-xs text-slate-500 dark:text-slate-500 mt-0.5 flex items-center gap-2 flex-wrap">
                             <span className={tone.text}>
-                              {c.status.toUpperCase()}
+                              {c.signInEnded ? t('syncLogs.hub.row.signInEnded') : c.status.toUpperCase()}
                             </span>
                             {c.lastSyncAt && (
                               <>
