@@ -288,7 +288,7 @@ export function refuseHeld(reason: string, offline: boolean): Phrase | null {
   return null
 }
 
-/** Who answered a sent order, and how: a colleague, or the customer who took it back. `who` null: the reader may not read the name. */
+/** Who answered a sent order, and how: a colleague, or the customer who took it back. `who` null: not known here (not read yet, or not for this reader). */
 export interface AnsweredBy {
   readonly how: 'CONFIRMED' | 'OFFERED' | 'REFUSED' | 'WITHDRAWN' | 'TAKEN_BACK'
   readonly who: string | null

@@ -490,6 +490,16 @@ describe('upload with a dry run (SAL-073)', { timeout: SLOW_TEST_TIMEOUT_MS }, (
     expect((await desk.signIn(NS, reader.email, reader.password)).status).toBe(200)
     await enrolTotp(h, desk)
     h.clock.set(before2fa) // the sign-in moves the clock on; what the tests below ask and decide stays in order
+    const oursReads = async (): Promise<Json> => {
+      const answer = await desk.send('GET', `/sales/order-requests/${sent.id}/draft`)
+      expect(answer.status, JSON.stringify(answer.body).slice(0, 300)).toBe(200)
+      return (answer.body as Json).request as Json
+    }
+    // The office too: over at the end of its last day, before the night's job closes it.
+    await past(`UPDATE "QuoteVersion" SET "validUntil" = '2025-01-22' WHERE "quoteId" = '${id}'`)
+    expect((await oursReads()).offer).toMatchObject({ id, state: 'EXPIRED', validUntil: '2025-01-22' })
+    await past(`UPDATE "QuoteVersion" SET "validUntil" = '2099-02-22' WHERE "quoteId" = '${id}'`)
+    expect((await oursReads()).offer).toMatchObject({ id, state: 'SENT', validUntil: '2099-02-22', sentTo: null })
     // Said yes to, its order not made yet: the row stays and nothing waits. Over: it is kept with the withdrawn ones, and no list or count holds it.
     for (const [status, does, listed] of [['ACCEPTED', 'done', true], ['SENT', 'reopen', true], ['DECLINED', 'done', false], ['SENT', 'reopen', true], ['CANCELLED', 'cancel', false], ['SENT', 'reopen', true], ['EXPIRED', 'cancel', false]] as const) {
       await past(`UPDATE "Quote" SET status = '${status}' WHERE id = '${id}'`)
@@ -502,9 +512,7 @@ describe('upload with a dry run (SAL-073)', { timeout: SLOW_TEST_TIMEOUT_MS }, (
       expect(kept, status).toMatchObject(listed ? quote : { life: 'WITHDRAWN', lifeNote: { kind: 'QUOTE_OVER' }, words: { it: 'Offerta chiusa', en: 'Quote closed' }, waitCounts: { forYou: 0, onOther: 0 } })
       expect(kept!.waitCounts.forYou, status).toBe(status === 'SENT' ? 1 : 0)
       // The office's page of the sent order reads the same, by its own number, and never to whom it went (the quote says that).
-      const answer = await desk.send('GET', `/sales/order-requests/${sent.id}/draft`)
-      expect(answer.status, JSON.stringify(answer.body).slice(0, 300)).toBe(200)
-      const ours = (answer.body as Json).request as Json
+      const ours = await oursReads()
       expect(ours.offer, status).toMatchObject({ id, number: ours.quote.number, state: status === 'CANCELLED' ? 'TAKEN_BACK' : status, sentTo: null })
       expect(ours.salesOrder, status).toBeNull()
     }

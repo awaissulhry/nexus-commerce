@@ -40,7 +40,7 @@ describe('Refuse on the page of a sent order', () => {
 
   it('only on a sent order, for who the server lets refuse, by this order\'s own read; sent after the writes still on their way', () => {
     expect(page).toContain('const own = office && record && office.request.id === record.request.id ? office : null')
-    expect(page).toContain("offered: record.request.status === 'SENT' && own.may.refuse === true,")
+    expect(page).toContain("offered: record.request.status === 'SENT' && own?.may.refuse === true,")
     expect(page).toContain('send: (reason, key) => enqueue(() => refuseCatalogueOrder(api, record.request.id, { version: recordRef.current!.request.version, reason }, key)),')
     // Both ways, the no and its take-back, read the whole page again: it never goes on saying the state before.
     expect(page).toContain('onDone: () => void read(),')
@@ -66,6 +66,10 @@ describe('Refuse on the page of a sent order', () => {
       expect(late, locale).toContain(kept)
       expect(late, locale).toMatch(/<textarea[^>]*readonly[^>]*>Made-up reason<\/textarea>/i)
       expect(late, locale).not.toContain('danger')
+      // Who it was is not known here: only what happened, and no empty brackets.
+      const nameless = window({ how: 'CONFIRMED', who: null, at: null })
+      expect(nameless, locale).toContain(locale === 'en' ? 'This order was confirmed meanwhile.' : 'Questo ordine è stato confermato nel frattempo.')
+      expect(nameless, locale).not.toContain('(—)')
       const waits = window(null)
       expect(waits, locale).not.toContain(said)
       expect(waits, locale).toContain('danger')
@@ -89,7 +93,7 @@ describe('Refuse on the page of a sent order', () => {
     expect(src('../../inquiries/view/pane/catalogue/CataloguePane.tsx')).toContain('return <RefuseWindow ')
     for (const locale of LOCALES) {
       const t = createTranslator(locale, messagesFor(locale, ['sales-inquiries'])['sales-inquiries']!)
-      for (const key of ['refuse', 'refuseTitle', 'refuseReason', 'refuseHint', 'refusePreview', 'answered.colleague']) expect(t(`catalogue.${key}`), `${locale} ${key}`).not.toBe(`catalogue.${key}`)
+      for (const key of ['refuse', 'refuseTitle', 'refuseReason', 'refuseHint', 'refusePreview', 'answered.nameless.REFUSED']) expect(t(`catalogue.${key}`), `${locale} ${key}`).not.toBe(`catalogue.${key}`)
     }
   })
 })

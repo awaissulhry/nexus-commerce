@@ -1050,12 +1050,16 @@
     "promise": "Promise date",
     "promiseHint": "Starts as the date the customer asked for.",
     "answered": {
-      "colleague": "A colleague",
       "CONFIRMED": "{who} confirmed this order meanwhile ({at}).",
       "OFFERED": "{who} answered this order with an offer meanwhile ({at}).",
       "REFUSED": "{who} said no to this order meanwhile ({at}).",
-      "WITHDRAWN": "{customer} withdrew this order meanwhile.",
-      "TAKEN_BACK": "{customer} took this order back meanwhile.",
+      "nameless": {
+        "CONFIRMED": "This order was confirmed meanwhile.",
+        "OFFERED": "This order was answered with an offer meanwhile.",
+        "REFUSED": "This order was refused meanwhile.",
+        "WITHDRAWN": "{customer} withdrew this order meanwhile.",
+        "TAKEN_BACK": "{customer} took this order back meanwhile."
+      },
       "reasonKept": "Your reason was not sent. It stays here: you can copy it.",
       "nothingSent": "Nothing was sent.",
       "yourReason": "Your reason (not sent)"

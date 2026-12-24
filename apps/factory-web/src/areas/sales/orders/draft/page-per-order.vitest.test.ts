@@ -76,7 +76,7 @@ vi.mock('./api', async (original) => ({
     read: (id: string) => answer(`read ${id}`, () => h.orders.get(id)),
     header: (id: string, body: { subject?: string }) => answer(`save ${id}`, () => saved(id, body)),
   }),
-  readOfficeRequest: (_api: unknown, id: string) => answer(`office ${id}`, () => h.office.get(id)),
+  readOfficeRequest: (_api: unknown, id: string) => (h.office.has(id) ? answer(`office ${id}`, () => h.office.get(id)) : Promise.reject(new Error('Made-up: no answer'))),
   createOfficeDraft: () => answer('make', () => h.orders.get('made')),
 }))
 vi.mock('../record/band/api', async (original) => ({ ...(await original<object>()), readRequestBand: async () => null }))
@@ -194,6 +194,11 @@ describe('every order has a page of its own', () => {
 })
 
 describe('a colleague answers while the reason of a no is being typed', () => {
+  const colleagueConfirms = () => {
+    h.orders.set('7', orderOf('7', { status: 'ACCEPTED', number: 'RQ-DEMO-7', version: 4, salesOrder: { id: 'o1', number: 'SO-DEMO-1' } }))
+    h.office.set('7', officeOf('7', { status: 'ACCEPTED', decidedBy: 'Olivia Owner', decidedAt: '2026-12-24T09:12:00.000Z' }))
+  }
+  const hears = () => h.live!({ type: 'portal_order_request.accepted', fields: { requestId: '7' } })
   const pressRefuse = () => settle(() => (model().refuse as ReactElement<{ onClick: () => void }>).props.onClick())
   beforeEach(() => {
     h.orders.set('7', orderOf('7', { status: 'SENT', number: 'RQ-DEMO-7' }))
@@ -204,11 +209,45 @@ describe('a colleague answers while the reason of a no is being typed', () => {
     await pressRefuse()
     await settle(() => refuse().onReason('Made-up: no leather before March.'))
     expect(refuse()).toMatchObject({ reason: 'Made-up: no leather before March.', answered: null })
-    h.orders.set('7', orderOf('7', { status: 'ACCEPTED', number: 'RQ-DEMO-7', version: 4, salesOrder: { id: 'o1', number: 'SO-DEMO-1' } }))
-    h.office.set('7', officeOf('7', { status: 'ACCEPTED', decidedBy: 'Olivia Owner', decidedAt: '2026-12-24T09:12:00.000Z', salesOrder: { id: 'o1' }, quote: null }))
+    colleagueConfirms()
     h.refuse = null
-    await settle(() => h.live!({ type: 'portal_order_request.accepted', fields: { requestId: '7' } }))
+    await settle(hears)
     expect(refuse()).toMatchObject({ reason: 'Made-up: no leather before March.', answered: { how: 'CONFIRMED', who: 'Olivia Owner', at: '2026-12-24T09:12:00.000Z' } })
     expect(model().refuse).toBeNull()
+  })
+
+  it('who it was comes a moment later: until then the window says what happened, and no made-up name', async () => {
+    await open('draft=7')
+    await pressRefuse()
+    await settle(() => refuse().onReason('Made-up: no leather before March.'))
+    colleagueConfirms()
+    h.late.add('office 7')
+    await settle(hears)
+    expect(refuse()).toMatchObject({ reason: 'Made-up: no leather before March.', customer: 'Seed Racing 7', answered: { how: 'CONFIRMED', who: null } })
+    await letGo('office 7')
+    expect(refuse().answered).toMatchObject({ how: 'CONFIRMED', who: 'Olivia Owner' })
+  })
+
+  it('that read fails: the window and the typed reason stay', async () => {
+    await open('draft=7')
+    await pressRefuse()
+    await settle(() => refuse().onReason('Made-up: no leather before March.'))
+    colleagueConfirms()
+    h.office.delete('7')
+    h.refuse = null
+    await settle(hears)
+    expect(refuse()).toMatchObject({ reason: 'Made-up: no leather before March.', customer: 'Seed Racing 7', answered: { how: 'CONFIRMED', who: null } })
+  })
+
+  it('a no that was taken back waits again: an older answer is not said of it', async () => {
+    h.orders.set('7', orderOf('7', { status: 'REFUSED', number: 'RQ-DEMO-7' }))
+    h.office.set('7', officeOf('7', { status: 'REFUSED', decidedBy: 'Olivia Owner', decidedAt: '2026-12-24T09:12:00.000Z' }))
+    await open('draft=7')
+    expect(model().refuse).toBeNull()
+    h.orders.set('7', orderOf('7', { status: 'SENT', number: 'RQ-DEMO-7', version: 5 }))
+    h.office.set('7', officeOf('7'))
+    await settle(() => h.live!({ type: 'portal_order_request.open_again', fields: { requestId: '7' } }))
+    await pressRefuse()
+    expect(refuse()).toMatchObject({ reason: '', answered: null })
   })
 })

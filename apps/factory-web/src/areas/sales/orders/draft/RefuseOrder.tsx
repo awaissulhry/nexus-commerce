@@ -13,7 +13,8 @@ import { useEndUndo } from '../record/take-back/use-end-undo'
 export interface RefuseOrderInput {
   readonly requestId: string
   readonly number: string
-  readonly customer: string
+  /** Null: not read (yet, or this time); an open window goes on with the name it has. */
+  readonly customer: string | null
   /** The server lets this person refuse it, now. */
   readonly offered: boolean
   readonly held: string | null
@@ -38,10 +39,12 @@ export function useRefuseOrder(input: RefuseOrderInput | null): { readonly butto
   const [notice, setNotice] = useState<Notice | null>(null)
   const latest = useRef(input)
   latest.current = input
+  const named = useRef('')
+  if (input?.customer) named.current = input.customer
   const ended = useEndUndo(() => latest.current?.onDone())
   const key = useRef<{ readonly reason: string; readonly key: string } | null>(null)
   if (!input) return { button: null, window: null }
-  const { requestId, number, customer, offered, held, answered, send, onDone } = input
+  const { requestId, number, offered, held, answered, send, onDone } = input
   const close = () => {
     if (busy) return
     setOpen(false)
@@ -77,6 +80,6 @@ export function useRefuseOrder(input: RefuseOrderInput | null): { readonly butto
         <XCircle size={14} aria-hidden /> {t('catalogue.refuse')}…
       </Button>
     ) : null,
-    window: open ? <RefuseWindow number={number} customer={customer} reason={reason} busy={busy} notice={notice} answered={answered} onReason={setReason} onSubmit={() => void submit()} onClose={close} /> : null,
+    window: open ? <RefuseWindow number={number} customer={named.current} reason={reason} busy={busy} notice={notice} answered={answered} onReason={setReason} onSubmit={() => void submit()} onClose={close} /> : null,
   }
 }

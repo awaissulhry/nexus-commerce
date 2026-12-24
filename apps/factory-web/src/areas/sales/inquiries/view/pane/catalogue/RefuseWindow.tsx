@@ -52,7 +52,7 @@ export function RefuseWindow({ number, customer, reason, busy, offline = false, 
     >
       <div className="fw-inq-dialog">
         {late ? (
-          <Banner tone="warning" title={t(`catalogue.answered.${late.how}`, { who: late.who ?? t('catalogue.answered.colleague'), customer, at: when(late.at) })}>
+          <Banner tone="warning" title={late.who === null ? t(`catalogue.answered.nameless.${late.how}`, { customer }) : t(`catalogue.answered.${late.how}`, { who: late.who, at: when(late.at) })}>
             {t(reason.trim() ? 'catalogue.answered.reasonKept' : 'catalogue.answered.nothingSent')}
           </Banner>
         ) : (

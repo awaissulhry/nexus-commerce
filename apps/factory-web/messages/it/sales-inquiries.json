@@ -1050,12 +1050,16 @@
     "promise": "Data promessa",
     "promiseHint": "Parte dalla data chiesta dal cliente.",
     "answered": {
-      "colleague": "Un collega",
       "CONFIRMED": "{who} ha confermato questo ordine nel frattempo ({at}).",
       "OFFERED": "{who} ha risposto a questo ordine con un’offerta nel frattempo ({at}).",
       "REFUSED": "{who} ha detto no a questo ordine nel frattempo ({at}).",
-      "WITHDRAWN": "{customer} ha ritirato questo ordine nel frattempo.",
-      "TAKEN_BACK": "{customer} ha ripreso questo ordine nel frattempo.",
+      "nameless": {
+        "CONFIRMED": "Questo ordine è stato confermato nel frattempo.",
+        "OFFERED": "A questo ordine è stato risposto con un’offerta nel frattempo.",
+        "REFUSED": "Questo ordine è stato rifiutato nel frattempo.",
+        "WITHDRAWN": "{customer} ha ritirato questo ordine nel frattempo.",
+        "TAKEN_BACK": "{customer} ha ripreso questo ordine nel frattempo."
+      },
       "reasonKept": "Il vostro motivo non è stato inviato. Resta qui: potete copiarlo.",
       "nothingSent": "Non è stato inviato nulla.",
       "yourReason": "Il vostro motivo (non inviato)"

@@ -973,14 +973,15 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
   // Its own read of this order names the customer, what this person may do and who answered it.
   const own = office && record && office.request.id === record.request.id ? office : null
   const refuse = useRefuseOrder(
-    own && record
+    record
       ? {
           requestId: record.request.id,
           number: draftMailName(record.request, t),
-          customer: own.request.party.name,
-          offered: record.request.status === 'SENT' && own.may.refuse === true,
+          customer: own?.request.party.name ?? null,
+          offered: record.request.status === 'SENT' && own?.may.refuse === true,
           held,
-          answered: answeredOf(own.request.status && own.request.status !== 'SENT' ? { ...own.request, status: own.request.status } : { status: record.request.status, quote: record.request.quote, salesOrder: record.request.salesOrder }),
+          // Who and when come with that read; until then (or when it does not come) the page's own read says what happened.
+          answered: answeredOf({ status: record.request.status, quote: record.request.quote, salesOrder: record.request.salesOrder, ...(own?.request.status === record.request.status ? { decidedBy: own.request.decidedBy, decidedAt: own.request.decidedAt } : {}) }),
           send: (reason, key) => enqueue(() => refuseCatalogueOrder(api, record.request.id, { version: recordRef.current!.request.version, reason }, key)),
           onDone: () => void read(),
         }
