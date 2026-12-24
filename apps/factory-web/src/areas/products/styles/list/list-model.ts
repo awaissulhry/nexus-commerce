@@ -1,6 +1,7 @@
 import type { AskedProduct } from '../../../../record-panels/protection/view/ManyProtection'
 import type { ReactNode } from 'react'
 import type { ProductRow, StyleRow } from '../api'
+import { PROTECTION_GROUPS, protectionGroup } from '@nexus/factory-domain/product/styles/protects-by-name'
 import { storeUrl } from '../../../../record-panels/store'
 import type { LooksState } from '../gallery/gallery-model'
 import { moneyText, viewOf, type Grains, type StyleAbilities, type StyleListView } from '../model'
@@ -201,12 +202,19 @@ export function sizesWords(row: Pick<ProductRow, 'sizes' | 'mtmAllowed'> & { rea
 
 /** Protection: "Not said yet", "CE AA" (the class of a PPE product), "No class" (owr-s4-f11 W9: P prod.js:52), or none for a product that is not PPE. */
 /** A product as "Does it protect the rider?" asks about it. */
-export const askedOf = (row: Pick<ProductRow, 'id' | 'code' | 'name' | 'ppeCategory' | 'productType'>): AskedProduct => ({ id: row.id, code: row.code, name: row.name, began: row.ppeCategory === 'NOT_PPE', riding: row.productType !== 'OTHER' })
-/** Those that are asked together: the riding clothes first, then the rest. One answer fits each, and seldom a tick has to go. */
-export const askedFirst = (products: readonly AskedProduct[]): AskedProduct[] => {
-  const riding = products.filter((product) => product.riding)
-  return riding.length > 0 ? riding : [...products]
-}
+export const askedOf = (row: Pick<ProductRow, 'id' | 'code' | 'name' | 'ppeCategory' | 'productType' | 'alsoCalled'>): AskedProduct => ({
+  id: row.id,
+  code: row.code,
+  name: row.alsoCalled ? `${row.name} (${row.alsoCalled})` : row.name,
+  began: row.ppeCategory === 'NOT_PPE',
+  group: protectionGroup({ productType: row.productType, name: row.name, description: row.alsoCalled ?? null }),
+})
+/**
+ * Those that are asked together: riding clothing, then protectors, boots and what else protects by its words, then the rest. One answer fits each
+ * window, and no protector stands ticked among mugs and stickers.
+ */
+export const askedFirst = (products: readonly AskedProduct[]): AskedProduct[] =>
+  PROTECTION_GROUPS.map((group) => products.filter((product) => product.group === group)).find((together) => together.length > 0) ?? []
 export const waitsForWord = (words: ListWords): boolean => 'key' in words && (words.key === 'list.protection.noClass' || words.key === 'list.protection.notSaid')
 export function protectionWords(row: Pick<ProductRow, 'ppeCategory' | 'ppeClass' | 'protectionSaid'>): ListWords | null {
   if (!row.protectionSaid) return { key: 'list.protection.notSaid' }

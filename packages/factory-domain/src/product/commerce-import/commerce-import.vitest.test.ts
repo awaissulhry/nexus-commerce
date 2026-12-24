@@ -120,6 +120,7 @@ describe('the families', () => {
       name: 'Giacca Touring Demo',
       productType: 'JACKET',
       season: 'FW27',
+      shopKind: null,
       brandPartyId: null,
       sizeScaleId: 'scale-eu',
       sizes: ['50', '52'],

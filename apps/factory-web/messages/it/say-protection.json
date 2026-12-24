@@ -1,6 +1,7 @@
 {
   "ask": "Protegge chi lo indossa?",
-  "hint": "Giacche, pantaloni, tute e guanti da moto proteggono. Una maglietta o un berretto no.",
+  "hint": "Giacche, pantaloni, tute, guanti, stivali e protezioni da moto proteggono. Una maglietta o un berretto no.",
+  "hintNamed": "Protezioni, stivali, caschi e airbag proteggono. Un ricambio o una borsa no.",
   "yes": "Sì, protegge",
   "no": "No",
   "busy": "Un momento",
@@ -34,14 +35,16 @@
     "title_one": "Protegge chi lo indossa?",
     "title_other": "Questi {count} prodotti proteggono chi li indossa?",
     "lead": "Una risposta per tutti quelli con la spunta. Togli la spunta dove la risposta è un’altra.",
+    "leadNamed": "Segna quelli che hanno la stessa risposta, oppure segnali tutti.",
+    "tickAll": "Segna tutti",
     "yes_one": "Protegge",
     "yes_other": "Questi {count} proteggono",
     "no_one": "Non protegge",
     "no_other": "Questi {count} non proteggono",
     "tickFirst": "Prima metti una spunta",
     "began": "già ordinato o fatto",
-    "declare_one": "{count} di loro è abbigliamento da moto, o è già stato ordinato o fatto. Solo chi tiene le dichiarazioni di conformità può dire che non protegge, con un motivo.",
-    "declare_other": "{count} di loro sono abbigliamento da moto, o sono già stati ordinati o fatti. Solo chi tiene le dichiarazioni di conformità può dire che non proteggono, con un motivo.",
-    "declareIt": "È abbigliamento da moto, o è già stato ordinato o fatto. Solo chi tiene le dichiarazioni di conformità può dire che non protegge, con un motivo."
+    "declare_one": "{count} di questi di solito protegge, oppure è già stato ordinato, fatto o venduto. Solo chi tiene le dichiarazioni di conformità può dire che non protegge, con un motivo.",
+    "declare_other": "{count} di questi di solito proteggono, oppure sono già stati ordinati, fatti o venduti. Solo chi tiene le dichiarazioni di conformità può dire che non proteggono, con un motivo.",
+    "declareIt": "Di solito protegge, oppure è già stato ordinato, fatto o venduto. Solo chi tiene le dichiarazioni di conformità può dire che non protegge, con un motivo."
   }
 }

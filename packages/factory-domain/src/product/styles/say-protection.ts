@@ -1,11 +1,12 @@
 import type { CheckResult } from '../../core/overrides'
-import { answerCheck, ridingWear } from './protection'
+import { answerCheck } from './protection'
+import { usuallyProtects } from './protects-by-name'
 import type { PpeCategory } from './rules'
 
 /**
  * "Does it protect the rider?", said for one product or for many in one press. Yes: it stays kept as category II, and its standard, class
  * and certificate are asked where they are needed. No: it is not protective. Once a piece of it was ordered, made or sold (what came from the
- * shop was), and for riding clothing in any case, "no" is a declaration (./protection): the right for the declarations of conformity, and a
+ * shop was), and in any case for what usually protects (riding clothing, protectors, boots: ./protects-by-name), "no" is a declaration (./protection): the right for the declarations of conformity, and a
  * reason that is kept.
  */
 
@@ -16,6 +17,7 @@ export interface SayRow {
   readonly id: string
   readonly name: string
   readonly productType: string
+  readonly description?: string | null
   readonly ppeCategory: PpeCategory
   readonly protectionSaid: boolean
   /** Not archived. */
@@ -26,6 +28,8 @@ export interface SayRow {
   readonly mayDeclare: boolean
   /** A piece of it was ordered, made or sold, here or in the shop it came from. */
   readonly outThere: boolean
+  /** It is out there only because it came from the shop. */
+  readonly fromShop?: boolean
 }
 
 /** Why a product keeps waiting: somebody said it already · it is archived · this person may not edit it · "no" is a declaration, and this person keeps none. */
@@ -40,7 +44,7 @@ export interface SayPlan<Row extends SayRow> {
 }
 
 export function sayPlan<Row extends SayRow>(rows: readonly Row[], protects: boolean): SayPlan<Row> {
-  const declares = (row: Row): boolean => !protects && (row.outThere || ridingWear(row.productType))
+  const declares = (row: Row): boolean => !protects && (row.outThere || usuallyProtects(row))
   const because = (row: Row): SayLeft | null =>
     row.protectionSaid ? 'SAID' : !row.open ? 'ARCHIVED' : !row.mayEdit ? 'EDIT' : declares(row) && !row.mayDeclare ? 'DECLARATIONS' : null
   const left = rows.flatMap((row) => {
@@ -50,7 +54,14 @@ export function sayPlan<Row extends SayRow>(rows: readonly Row[], protects: bool
   const say = rows.filter((row) => because(row) === null)
   const held = left.filter((entry) => entry.because === 'DECLARATIONS').map((entry) => entry.row)
   const check = (rows: readonly Row[], mayDeclare: boolean): CheckResult =>
-    answerCheck({ out: rows.filter((row) => row.outThere).map((row) => row.name), riding: rows.filter((row) => !row.outThere).map((row) => row.name), lost: 'ALL', mayDeclare })
+    // What usually protects is named first, whoever ticked it among the others and wherever it came from.
+    answerCheck({
+      usual: rows.filter(usuallyProtects).map((row) => row.name),
+      out: rows.filter((row) => !usuallyProtects(row) && row.outThere && row.fromShop !== true).map((row) => row.name),
+      shop: rows.filter((row) => !usuallyProtects(row) && row.fromShop === true).map((row) => row.name),
+      lost: 'ALL',
+      mayDeclare,
+    })
   const asked = say.filter(declares)
   // Nothing of it goes on, and only for want of the right for the declarations: said as that stop, not as an answer that did nothing.
   return { say, left, check: say.length === 0 && held.length > 0 ? check(held, false) : asked.length > 0 ? check(asked, true) : null }

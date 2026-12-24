@@ -6,11 +6,12 @@ import { asMoney } from '@nexus/factory-domain/money/marked'
 import { CATALOGUE, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { BRANDS, GRAINS, ROWS } from '../demo/fixtures'
+import type { ProductRow } from '../api'
 import type { LooksState } from '../gallery/gallery-model'
 import { designScreen } from './fixtures'
 import { StylesListView } from './view/StylesListView'
 import { mayBringShop } from '../import/use-shop-products'
-import { agreedText, askedFirst, CHIP_VIEWS, isTypeId, CODE_TRIES, codeFromName, codeTry, familyWords, isStyleCode, isOwnKind, kindsOffered, marginHintKey, productCardOf, productColumns, protectionWords, READY_LOOK, revisionWords, sizesWords, STATUS_LOOK, thingsBefore, thingsBeforeRelease, filtersOf, rowsQuery, searchOf, STYLE_BAR, typeChoiceOf, typeWords, withTypeChoice } from './list-model'
+import { agreedText, askedFirst, askedOf, CHIP_VIEWS, isTypeId, CODE_TRIES, codeFromName, codeTry, familyWords, isStyleCode, isOwnKind, kindsOffered, marginHintKey, productCardOf, productColumns, protectionWords, READY_LOOK, revisionWords, sizesWords, STATUS_LOOK, thingsBefore, thingsBeforeRelease, filtersOf, rowsQuery, searchOf, STYLE_BAR, typeChoiceOf, typeWords, withTypeChoice } from './list-model'
 import { PHONE_LIST_QUERY } from './use-phone'
 import { viewQuery } from '../model'
 
@@ -316,10 +317,16 @@ describe('the shop’s products, from the Products page', () => {
     for (const left of all) expect(mayBringShop(all.filter((right) => right !== left)), left).toBe(false)
   })
 
-  it('afterwards the riding clothes are asked about first, then the rest: one answer fits each window', () => {
-    const asked = (id: string, riding: boolean) => ({ id, code: id, name: id, began: false, riding })
-    expect(askedFirst([asked('a', false), asked('b', true), asked('c', true)]).map((one) => one.id)).toEqual(['b', 'c'])
-    expect(askedFirst([asked('a', false)]).map((one) => one.id)).toEqual(['a'])
+  it('afterwards riding clothing is asked about first, then protectors and boots, then the rest: no protector stands ticked among mugs', () => {
+    const row = (name: string, productType: ProductRow['productType'] = 'OTHER', more: Partial<ProductRow> = {}) => askedOf({ id: name, code: name, name, productType, ppeCategory: 'CATEGORY_II', ...more } as ProductRow)
+    const all = [row('Tazza Moto'), row('Protettore spalla livello 2'), row('Giacca Race', 'JACKET'), row('Race Pro 2', 'OTHER', { alsoCalled: 'boots' }), row('Adesivi logo'), row('Stivali Tour')]
+    const windows: string[][] = []
+    for (let left = all; left.length > 0; ) {
+      const together = askedFirst(left)
+      windows.push(together.map((one) => one.name))
+      left = left.filter((one) => !together.includes(one))
+    }
+    expect(windows).toEqual([['Giacca Race'], ['Protettore spalla livello 2', 'Race Pro 2 (boots)', 'Stivali Tour'], ['Tazza Moto', 'Adesivi logo']])
     expect(askedFirst([])).toEqual([])
   })
 

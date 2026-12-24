@@ -6,6 +6,7 @@ import { colourwayListProblems, normaliseColourway } from '@nexus/factory-domain
 import type { CreateStyleBody, GarmentTrackingBody, ListStylesQuery, StyleRow, StyleView, UpdateStyleBody } from '@nexus/factory-domain/product/styles/contracts'
 import { followPlan, generatePlan } from '@nexus/factory-domain/product/styles/matrix'
 import { asksAgain } from '@nexus/factory-domain/product/styles/protection'
+import { alsoCalled } from '@nexus/factory-domain/product/styles/protects-by-name'
 import { PRODUCT_STYLES_MANAGE, PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import {
   changeStyle,
@@ -175,7 +176,7 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
     const colourways = forOrder ? await forOrder.colourwaysOf(client, ids) : null // B-OL-033
     const last = page.at(-1)
     return {
-      styles: page.map((row) => ({ ...styleSummaryView(row, { skuCount: skuCount.get(row.id) ?? 0, revisions: revisions.filter((entry) => entry.styleId === row.id) }), ...extras.get(row.id)!, ...(colourways ? { colourways: colourways.get(row.id) ?? [] } : {}) })),
+      styles: page.map((row) => ({ ...alsoCalled(row), ...styleSummaryView(row, { skuCount: skuCount.get(row.id) ?? 0, revisions: revisions.filter((entry) => entry.styleId === row.id) }), ...extras.get(row.id)!, ...(colourways ? { colourways: colourways.get(row.id) ?? [] } : {}) })),
       nextCursor: rows.length > query.limit && last ? encodeCursor(last) : null,
       count,
     }

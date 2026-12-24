@@ -715,7 +715,7 @@ describe('garment numbering per style (Q31): PUT /product/styles/:styleId/garmen
     // No piece and no paper any more: riding clothing asks all the same, after its "yes" too; a step down as well.
     for (const change of [none, down]) {
       expect(paths(await refused('editor', 'PATCH', `/product/styles/${fresh.id}`, { version: fresh.version, ...change }, 409))).toEqual(['check/PROTECTION_GOES'])
-      expect((await refused('declarer', 'PATCH', `/product/styles/${fresh.id}`, { version: fresh.version, ...change }, 409)).message).toContain('Riding clothing usually protects')
+      expect((await refused('declarer', 'PATCH', `/product/styles/${fresh.id}`, { version: fresh.version, ...change }, 409)).message).toContain('These usually protect the rider')
     }
     expect((await ok('declarer', 'PATCH', `/product/styles/${fresh.id}`, { version: fresh.version, ...none, override: { reason: 'A fashion jacket (made up).', codes: ['PROTECTION_GOES'] } })).style.ppeCategory).toBe('NOT_PPE')
     // Other goods of which nobody made a piece: an edit.

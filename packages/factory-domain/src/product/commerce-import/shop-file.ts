@@ -2,6 +2,7 @@ import { foldWord, type RawCell } from '../../imports/cells'
 import { normaliseHeader } from '../../imports/headers'
 import type { FileSheet, ShapedSheet } from '../../imports/importer'
 import type { SheetRow } from '../../imports/plan'
+import { usuallyProtects } from '../styles/protects-by-name'
 
 /**
  * The files Nexus Commerce writes, made into the importer's own sheet before anything is judged. Pure; the shapes are the shop's own:
@@ -17,7 +18,8 @@ import type { SheetRow } from '../../imports/plan'
  * label, never a customer we make for (a note says how many products have one, so that none of a customer becomes ours unseen); GTIN, EAN and UPC are one barcode, the first that is there; a value written as a list of one is that
  * value; a family's own row carries no colour, size or barcode; a colour that only the family names is each SKU's; where the shop says no
  * colour it is NO_COLOUR, where a product has no size at all it is ONE_SIZE, and a product without a parent is one of its own: none of them is
- * refused for it, and `notes` says once how many there are; the type is the shop's word when we know it, else the name's, else "other"; a parent SKU that is no style code
+ * refused for it, and `notes` says once how many there are; the type is the shop's word when we know it, else the name's, else "other" (and where only the shop's word says that
+ * it protects its rider, that word is kept); a parent SKU that is no style code
  * makes one, always the same.
  */
 
@@ -30,10 +32,10 @@ export const ONE_SIZE = 'ONE'
 export const RIGHT_FILE =
   'In Nexus Commerce open Products, press “Import & export”, then “Export existing products”. Choose the product family (or paste the SKUs), keep “Edit and re-import”, press “Download export”, and bring that file here as it comes, also a ZIP.'
 
-const COLUMN = { sku: 'SKU', parent: 'Parent SKU', name: 'Name', type: 'Product type', colour: 'Colour', colourCode: 'Colour code', size: 'Size', gtin: 'EAN / GTIN', season: 'Season', style: 'Style code' } as const
+const COLUMN = { sku: 'SKU', parent: 'Parent SKU', name: 'Name', type: 'Product type', colour: 'Colour', colourCode: 'Colour code', size: 'Size', gtin: 'EAN / GTIN', season: 'Season', style: 'Style code', shopKind: 'Kind in the shop' } as const
 type Part = keyof typeof COLUMN
 /** What the shop says itself. */
-type Said = Exclude<Part, 'style' | 'colourCode'>
+type Said = Exclude<Part, 'style' | 'colourCode' | 'shopKind'>
 /** The shop's names for each part, as `normaliseHeader` compares them; of several, the first that a row fills counts. */
 const NAMES: Readonly<Record<Said, readonly string[]>> = {
   sku: ['sku'],
@@ -109,6 +111,9 @@ export function shapeShopFile(sheet: FileSheet, kindOf: (text: string) => string
   for (const row of read) if (row.parent !== '') children.set(row.parent, [...(children.get(row.parent) ?? []), row])
 
   const typeOf = (type: string, name: string): string => (type === '' ? null : kindOf(type)) ?? kindOf(name) ?? 'OTHER'
+  // "Race Pro" of the type "boots": the name does not say that it protects, and our types have no boots, so the shop's word is kept beside it.
+  const kindToKeep = (type: string, name: string): string =>
+    typeOf(type, name) === 'OTHER' && usuallyProtects({ productType: 'OTHER', name, description: type }) && !usuallyProtects({ productType: 'OTHER', name }) ? type.slice(0, 120) : ''
   const parts = Object.keys(COLUMN) as Part[]
   const without = { parent: new Set<string>(), colour: new Set<string>(), someColour: new Set<string>(), size: new Set<string>() }
   const rows = read.map((row) => {
@@ -136,6 +141,7 @@ export function shapeShopFile(sheet: FileSheet, kindOf: (text: string) => string
       gtin: own ? '' : row.gtin,
       season: says('season').slice(0, 20),
       style: styleCodeFrom(key),
+      shopKind: kindToKeep(says('type'), of?.name || row.name),
     }
     return { rowNumber: row.rowNumber, cells: parts.map((part) => made[part] || null) }
   })
