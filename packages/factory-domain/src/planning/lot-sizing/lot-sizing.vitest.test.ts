@@ -62,7 +62,7 @@ describe('lot sizing (PLN-006): the net need by day becomes the orders the plan 
     expect(needsOfPegging({ coverage }, 'UNCOVERED')).toEqual([])
     expect(nextLotOf(lotRuleOf(row), { coverage })).toBe('150.0000')
     expect(nextLotOf(null, { coverage })).toBeNull()
-    expect(lotsWords(lotRuleOf(row), plannedLots(lotRuleOf(row), needs), 'FT2')).toMatch(/^4 orders in fixed lots of 150.0000 FT2: 150.0000 FT2 on 2026-11-20/)
+    expect(lotsWords(lotRuleOf(row), plannedLots(lotRuleOf(row), needs), 'FT2')).toMatch(/^4 orders in fixed lots of 150.0000 ft²: 150.0000 ft² on 2026-11-20/)
   })
 })
 
@@ -92,7 +92,7 @@ describe('the rules per item: exactness in words, merging, what each does', () =
   it('says what the rules do', () => {
     const facts = { method: 'ORDERS', itemKind: 'LEATHER', uom: 'FT2', minOrderQty: null, orderMultiple: null, maxOrderQty: null }
     const words = itemRuleWords({ ...EMPTY_ITEM_RULES, lotSizing: 'FIXED', fixedLotQty: '150.0000', scrapPct: '5.00', yieldPct: '90.00', delayDays: 2 }, facts)
-    expect(words.lotSizing).toBe('Each order brings 150 FT2, as many as the need takes.')
+    expect(words.lotSizing).toBe('Each order brings 150 ft², as many as the need takes.')
     expect(words.scrapYield).toBe('The need is multiplied by 1.1667 (5 % scrap, 90 % yield), on top of the BOM’s wastage.')
     expect(words.delay).toMatch(/^2 days between arrival and use/)
     expect(itemRuleWords({ ...EMPTY_ITEM_RULES, lotSizing: 'FIXED', fixedLotQty: '150.0000' }, { ...facts, method: 'MIN_MAX' }).lotSizing).toMatch(/read only when the item is planned by its orders/)

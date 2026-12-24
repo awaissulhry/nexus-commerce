@@ -74,7 +74,7 @@ describe('the question on the card', () => {
   /** On the card, where the window was closed without an answer. */
   const draw = (model: Partial<SamePersonModel>, online = true, locale: 'en' | 'it' | 'ur' = 'en', where = false) =>
     renderToString(
-      createElement(I18nProvider, { locale: locale === 'ur' ? 'en' : locale, messages: messagesFor(locale, ['floor', 'floor-calls', 'floor-tasks']) }, createElement(FloorWordsProvider, { locale, children: createElement(SameAnswers, { online, where, onSame: () => undefined, now: T0 + 4 * 60_000, model: { question, closed: null, state: null, onAnswer: () => undefined, onAgain: () => undefined, ...model } }) })),
+      createElement(I18nProvider, { locale: locale === 'ur' ? 'en' : locale, messages: messagesFor(locale, ['floor', 'floor-calls', 'floor-tasks']) }, createElement(FloorWordsProvider, { locale, children: createElement(SameAnswers, { online, where, onSame: () => undefined, onBack: () => undefined, now: T0 + 4 * 60_000, model: { question, closed: null, state: null, onAnswer: () => undefined, onAgain: () => undefined, ...model } }) })),
     ).replace(/<!-- -->/g, '')
 
   it('first whether it is the same person: two big answers, whatever is known of the places; none of them closes a call, so none needs a network', () => {
@@ -88,12 +88,35 @@ describe('the question on the card', () => {
 
   it('then where they are now: they may have walked on, so "yes" alone sends nobody to the place of before', () => {
     const html = draw({}, true, 'en', true)
-    expect(html).toMatch(/You called before, from SEW-01 · Sewing 1: 4 min ago\.[^]*Where is the hurt person\?[^]*They are here now[^]*They are still at SEW-01 · Sewing 1/)
-    expect(html.match(/<button/g)).toHaveLength(2)
+    expect(html).toMatch(/You called before, from SEW-01 · Sewing 1: 4 min ago\.[^]*Where is the hurt person\?[^]*They are here now[^]*They are still at SEW-01 · Sewing 1[^]*Back/)
+    expect(html.match(/<button/g)).toHaveLength(3)
     expect(draw({ question: { ...question, place: null } }, true, 'en', true)).toContain('They are where I called before')
     const there = draw({ question: { ...question, somebodyThere: true } }, true, 'en', true)
     expect(there).toMatch(/Somebody is with a hurt person at SEW-01 · Sewing 1\. Both calls stay\.[^]*They are still at/)
     expect(there).not.toContain('They are here now')
+  })
+
+  it('a wrong tap on "Yes" has a way back to "It is another person": it says nothing to anybody, so it needs no network', () => {
+    let backs = 0
+    const model = { question, closed: null, state: null, onAnswer: () => expect.unreachable(), onAgain: () => undefined } as unknown as SamePersonModel
+    const drawn = (online: boolean, state: SamePersonModel['state'] = null) => {
+      let back: { heldReason?: string | null; onClick: () => void } | null = null
+      const Probe = () => {
+        const seek = (node: unknown): void => {
+          if (Array.isArray(node)) return node.forEach(seek)
+          const props = (node as { props?: { children?: unknown; variant?: string } } | null)?.props
+          if (props?.variant === 'quiet') back = props as unknown as typeof back
+          if (props) seek(props.children)
+        }
+        const tree = SameAnswers({ model: { ...model, state }, online, where: true, onSame: () => undefined, onBack: () => void (backs += 1), now: T0 + 4 * 60_000 })
+        seek(tree)
+        return tree
+      }
+      renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-calls', 'floor-tasks']) }, createElement(FloorWordsProvider, { locale: 'en', children: createElement(Probe) } as never)))
+      return back as unknown as { heldReason?: string | null; onClick: () => void }
+    }
+    drawn(false).onClick()
+    expect([backs, drawn(false).heldReason, drawn(true, 'busy').heldReason]).toEqual([1, null, 'One moment.'])
   })
 
   it('from the same place only whether it is one person; while somebody stands there that call is not closed from here', () => {

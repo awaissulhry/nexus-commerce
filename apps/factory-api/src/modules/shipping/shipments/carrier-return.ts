@@ -1,4 +1,5 @@
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
+import { protects } from '@nexus/factory-domain/product/styles/rules'
 import { InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { SHIPPING_MANAGE } from '@nexus/factory-domain/shipping/permissions'
@@ -55,8 +56,8 @@ const onHoldMove = (move: { readonly idempotencyKey: string | null }): boolean =
 
 /** The cells whose garments protect whoever wears them. A product that nobody called "not protective" counts as one. */
 async function protectiveCells(db: CommandTx, cells: readonly ShippedCell[]): Promise<Set<string>> {
-  const styles = await db.style.findMany({ where: { id: { in: [...new Set(cells.map((cell) => cell.styleId))] } }, select: { id: true, ppeCategory: true } })
-  const plain = new Set(styles.flatMap((style) => (style.ppeCategory === 'NOT_PPE' ? [style.id] : [])))
+  const styles = await db.style.findMany({ where: { id: { in: [...new Set(cells.map((cell) => cell.styleId))] } }, select: { id: true, ppeCategory: true, protectionSaid: true } })
+  const plain = new Set(styles.flatMap((style) => (protects(style) ? [] : [style.id])))
   return new Set(cells.flatMap((cell) => (plain.has(cell.styleId) ? [] : [cell.cellId])))
 }
 

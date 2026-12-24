@@ -162,8 +162,8 @@ describe('what stops a send (SCM-055)', () => {
     const checks = sendChecks(facts({ lines: [line({ purchaseQuantity: '4.0000' }), line({ seq: 20, itemCode: 'PROT-01', purchaseQuantity: '10.0000', purchaseUom: 'PCS', minOrderQuantity: null, orderMultiple: '12', needDate: '2026-11-10' })] }))
     expect(checks.ready).toBe(true)
     expect(checks.checks.map((check) => [check.code, check.message])).toEqual([
-      ['BELOW_MINIMUM', 'Line 10 (LEA-BLK) asks 4 HIDE; the supplier sells at least 5 HIDE.'],
-      ['NOT_A_MULTIPLE', 'Line 20 (PROT-01) asks 10 PCS; the supplier sells in steps of 12 PCS.'],
+      ['BELOW_MINIMUM', 'Line 10 (LEA-BLK) asks 4 hides; the supplier sells at least 5 hides.'],
+      ['NOT_A_MULTIPLE', 'Line 20 (PROT-01) asks 10 pcs; the supplier sells in steps of 12 pcs.'],
       ['LATE_FOR_LEAD_TIME', "Line 20 (PROT-01) is needed on 2026-11-10; with 14 days' lead time it arrives on 2026-11-16 at the earliest."],
     ])
   })

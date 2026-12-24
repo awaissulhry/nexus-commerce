@@ -16,6 +16,8 @@ export interface WebReads {
   readonly reads: readonly WebRead[]
   /** Functions that take the API's client and name a reader, but asked for nothing with the stand-in (an upload that wants real bytes …). */
   readonly notReached: readonly string[]
+  /** Files that ask the API and can not be loaded without a browser: nothing of them is looked at. */
+  readonly notLoaded: readonly string[]
 }
 
 /** A read that asks for page after page is stopped here: the stand-in always has a next page. */
@@ -31,11 +33,12 @@ const sources = (dir: string): string[] =>
 
 /**
  * What the web reads of the API: every exported function that takes the API's client (lib/api/client.ts, the floor's `floorRead` too) is
- * called once with a client that only writes down the address and the reader. A file that can not load outside the browser is left out.
+ * called once with a client that only writes down the address and the reader. A file that can not load outside the browser is left out, by name.
  */
 export async function webReads(root: string): Promise<WebReads> {
   const reads: WebRead[] = []
   const notReached: string[] = []
+  const notLoaded: string[] = []
   for (const file of sources(root)) {
     const source = readFileSync(file, 'utf8')
     if (!/\bschema\b/.test(source) || !/ApiClient|\bapi\b/.test(source)) continue
@@ -43,6 +46,7 @@ export async function webReads(root: string): Promise<WebReads> {
     try {
       loaded = (await import(pathToFileURL(file).href)) as Record<string, unknown>
     } catch {
+      notLoaded.push(relative(root, file).split(sep).join('/'))
       continue
     }
     for (const [name, value] of Object.entries(loaded)) {
@@ -76,5 +80,5 @@ export async function webReads(root: string): Promise<WebReads> {
       if (reads.length === before && /\bschema\b/.test(body)) notReached.push(by)
     }
   }
-  return { reads, notReached }
+  return { reads, notReached, notLoaded }
 }

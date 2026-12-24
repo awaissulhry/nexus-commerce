@@ -537,8 +537,8 @@ describe('owr-s4-32 — the side a picture shows (21A)', () => {
     // A product of company A: a role over company B does not find it; company A's own role marks it.
     const styleA = newId()
     await admin(
-      `INSERT INTO "Style" (id, "tenantId", "companyId", code, name, "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", status)
-       SELECT $1, "tenantId", $2, 'SEED-JKT-A-SIDE', 'Seed jacket of company A', "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", 'DRAFT' FROM "Style" WHERE id = $3`,
+      `INSERT INTO "Style" (id, "tenantId", "companyId", code, name, "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", "protectionSaid", status)
+       SELECT $1, "tenantId", $2, 'SEED-JKT-A-SIDE', 'Seed jacket of company A', "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", "protectionSaid", 'DRAFT' FROM "Style" WHERE id = $3`,
       [styleA, seedUuid(NS, 'company:A'), jkt01],
     )
     const ofA = await added(styleA, 'side company a.png')

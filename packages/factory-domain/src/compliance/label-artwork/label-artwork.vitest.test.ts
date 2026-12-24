@@ -92,7 +92,7 @@ describe('label and packaging lines from the rules (PRD-088)', () => {
     // The leaflet's material, picked: added; a ribbon counted in metres cannot be a per-garment label.
     const picked = planLabelLines({ rules, lines: [], picked: { 'compliance:user-information': 'leaflet', 'compliance:label:LBL-1': 'ribbon' }, materials, companyId: 'c1' })
     expect(picked.find((entry) => entry.sourceKey === 'compliance:user-information')).toMatchObject({ action: 'ADD', held: null, next: { itemId: 'leaflet', qty: '1', uom: 'PCS', section: 'PACKAGING' } })
-    expect(picked.find((entry) => entry.sourceKey === 'compliance:label:LBL-1')!.held).toContain('counted in M')
+    expect(picked.find((entry) => entry.sourceKey === 'compliance:label:LBL-1')!.held).toContain('counted in m')
     // A blocked, archived or other company's material is held, not added.
     const held = (extra: Partial<RuleMaterial>) => planLabelLines({ rules, lines: [], picked: {}, materials: new Map([['bag', material('bag', extra)]]), companyId: 'c1' }).find((entry) => entry.sourceKey === 'branding:polybag')!.held
     expect(held({ approval: 'BLOCKED' })).toContain('blocked')

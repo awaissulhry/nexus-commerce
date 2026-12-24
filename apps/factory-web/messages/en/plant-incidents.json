@@ -730,6 +730,8 @@
     "calledTwice": "Called twice, then taken back",
     "calledOff": "Somebody else closed it as a mistake",
     "calledOffHere": "Closed as a mistake",
+    "ask_one": "Ask {people}: they stood there.",
+    "ask_other": "Ask {people}: they stood there.",
     "came": "Came: {people}",
     "cameAt": "{name} {at}",
     "cameThere": "{name} {at} (there {there})",

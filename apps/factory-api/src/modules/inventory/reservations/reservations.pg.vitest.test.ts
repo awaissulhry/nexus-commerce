@@ -242,7 +242,7 @@ describe('reserve to an order, leather by area, named hides (SCM-205, SCM-209)',
   it('refuses more than is available, line by line in words, and held stock', async () => {
     const error = await refused('warehouse', 'POST', '/inventory/reservations', { siteId: A.siteA1, workOrderId: WO.two.id, lines: [{ itemId: A.leather, itemColourId: A.leatherBLK, quantity: '150' }, { itemId: A.leather, itemColourId: A.leatherBLK, quantity: '20' }] }, 409)
     expect(paths(error)).toEqual(['body/lines/1/refusal/NOT_AVAILABLE'])
-    expect(error.message).toMatch(/11\.8000 FT2 available at this site .* 20\.0000 FT2 asked/)
+    expect(error.message).toMatch(/11\.8000 ft² available at this site .* 20\.0000 ft² asked/)
     const held = await refused('warehouse', 'POST', '/inventory/reservations', { siteId: A.siteA1, workOrderId: WO.two.id, lines: [{ hideId: hides.Q1 }] }, 409)
     // owr-ov-ffloor (BLOCKS F31): held stock is earmarked only with a reason — the office's "Do it anyway…" asks it.
     expect(paths(held)).toEqual(['override/LOT_HELD'])

@@ -1192,16 +1192,19 @@
     "nothing_other": "Puoi confermare. {count} prodotti si farebbero in un’altra pelle",
     "held": "Risolvi prima ciò che sta sopra.",
     "INVOICE_ADDRESS": "{label} non ha un indirizzo di fatturazione",
+    "PROTECTION": "Nessuno ha ancora detto se {label} protegge chi lo indossa",
     "CERTIFICATE": "{label} non ha un certificato valido",
     "LEATHER": "{label}: ordinato in {ordered}, la sua distinta dice {listed}",
     "who": {
       "INVOICE_ADDRESS": "Vendite o Amministrazione lo aggiunge nella pagina del cliente.",
+      "PROTECTION": "Lo dice chi si occupa dei prodotti, con un tocco sulla pagina del prodotto.",
       "CERTIFICATE": "Conformità lo aggiunge nella pagina del prodotto. Un certificato richiede giorni: avvisali ora.",
       "OTHER": "Cambialo qui, o nelle righe.",
       "LEATHER": "La fabbrica compra e taglia ciò che dice la distinta. Chi segue i prodotti mette {ordered} nella distinta, o scegli l’altra pelle nella riga."
     },
     "open": {
       "INVOICE_ADDRESS": "Apri il cliente",
+      "PROTECTION": "Apri il prodotto",
       "CERTIFICATE": "Apri il prodotto",
       "LEATHER": "Apri i suoi materiali"
     }

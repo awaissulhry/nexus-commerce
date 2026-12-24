@@ -96,6 +96,9 @@ describe('the PPE classification (PRD-270; Reg. (EU) 2016/425 art. 18, Annex I)'
     const plain = classificationOf({ ...JACKET, ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null })
     expect(plain).toMatchObject({ isPpe: false, certificateRequired: false, documentsRequired: false, standardCode: null, part: null })
     expect(plain.message).toMatch(/not PPE: no certificate, Declaration of Conformity or user information leaflet is needed/)
+    // Nobody said it yet: kept closed (its papers and its certificate are asked), and said so.
+    expect(plain.said).toBe(true)
+    expect(classificationOf({ ...JACKET, protectionSaid: false, ppeStandard: null, ppeClass: null })).toMatchObject({ said: false, isPpe: true, certificateRequired: true, message: expect.stringContaining('Nobody said yet') })
     const self = classificationOf({ ...JACKET, ppeCategory: 'CATEGORY_I', ppeStandard: null, ppeClass: null })
     expect(self).toMatchObject({ isPpe: true, certificateRequired: false, documentsRequired: true })
   })

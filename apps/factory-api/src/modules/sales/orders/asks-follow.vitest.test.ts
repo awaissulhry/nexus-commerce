@@ -4,7 +4,6 @@ import { orderEndedWords } from '../../../platform/approvals-out/adapter'
 import { TASK_SOURCES } from '../../../platform/portal/tasks/sources'
 import { noStepUp } from '../change-requests/refuse-agreed'
 import { floorAskKey, floorAskKeysOf, ORDER_ASK_PREFIXES, payRequestKey } from './ask-sources'
-import { reasonForCustomer, TURNED_DOWN_REASON } from '@nexus/factory-domain/sales/orders/turned-down'
 import { askHandlers, endedWhy, payMovesOf, questionAnswered } from './asks-follow'
 import { revisedQuestion } from './ask-revised'
 import { orderHandlers } from './handlers'
@@ -51,16 +50,14 @@ describe('item 13: one task per deposit or rest asked for', () => {
 
 describe('item 6: an ended order asks nothing', () => {
   it('says why in the customer’s language, one full stop', () => {
-    expect(endedWhy('CANCELLED', 'The season was called off.', 'en')).toBe('The order was cancelled: The season was called off.')
-    // Our second person turned it down: the customer reads that the order was cancelled, never our words for it.
-    expect(endedWhy('CANCELLED', reasonForCustomer(TURNED_DOWN_REASON), 'en')).toBe('The order was cancelled.')
-    expect([reasonForCustomer(`${TURNED_DOWN_REASON}: Made-up: too cheap`), reasonForCustomer('The season was called off.')]).toEqual([null, 'The season was called off.'])
+    expect(endedWhy('CANCELLED', 'The season was called off.', 'en')).toBe('The order was cancelled.') // why we cancelled is ours
+    expect(endedWhy('REFUSED', 'The season was called off.', 'en')).toBe('The order was not accepted: The season was called off.')
     expect(endedWhy('CLOSED', null, 'it')).toBe('L’ordine è stato chiuso.')
     expect(endedWhy('WITHDRAWN', '  ', null)).toBe('L’ordine è stato ritirato.')
     expect(endedWhy('REFUSED', 'x'.repeat(900), 'en').length).toBeLessThanOrEqual(500)
   })
   it('WALL: a reason that names an amount is left out', () => {
-    expect(endedWhy('CANCELLED', 'You still owe € 1.200,00', 'en')).toBe('The order was cancelled.')
+    expect(endedWhy('REFUSED', 'You still owe € 1.200,00', 'en')).toBe('The order was not accepted.')
   })
   it('an answer after the end is refused in words; a live order takes answers', () => {
     for (const status of ['CANCELLED', 'CLOSED', 'REFUSED', 'WITHDRAWN']) for (const locale of ['en', 'it'] as const) expect(orderEndedWords(status, locale), `${status} ${locale}`).toBeTruthy()
@@ -88,7 +85,8 @@ describe('item 3: which floor question a reply answers', () => {
 describe('the wiring', () => {
   it('each kind of ask has its source, its words and its end with the order', () => {
     // What has its own words and is no ask of an order: a claim on a supplier ends with its answer or its close, never with a sales order.
-    const ofNoOrder = ['SupplierClaim']
+    // Our offer for a sent order ends with its quote (../quotes/offer-task.ts), before there is an order.
+    const ofNoOrder = ['SupplierClaim', 'OrderQuote']
     for (const prefix of Object.keys(TASK_ABOUT)) {
       expect(TASK_SOURCES.find((source) => source.prefix === prefix), prefix).toMatchObject({ partnerDone: false })
       expect(ORDER_ASK_PREFIXES.includes(prefix), prefix).toBe(!ofNoOrder.includes(prefix))

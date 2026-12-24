@@ -130,7 +130,7 @@ beforeAll(async () => {
   // Our own collection's vest (no brand: any customer orders it), made by the owner through the style library's route.
   const scale = (await one('SELECT "sizeScaleId" FROM "Style" WHERE id = $1', [jacket])).sizeScaleId
   const colour = (await one('SELECT "colourId" FROM "Colourway" WHERE id = $1', [black])).colourId
-  const { style } = await ok('olivia', 'POST', '/product/styles', { companyId: companyA, code: `TH2-OWN-${run}`.toUpperCase(), name: 'Made-up own vest', productType: 'VEST', sizeScaleId: scale, sizes: ['50', '52'], baseSize: '52', ppeCategory: 'NOT_PPE', colourways: [{ code: 'GRY', name: 'Grey', colourId: colour }], generateSkus: true }, 201)
+  const { style } = await ok('olivia', 'POST', '/product/styles', { companyId: companyA, code: `TH2-OWN-${run}`.toUpperCase(), name: 'Made-up own vest', productType: 'OTHER', sizeScaleId: scale, sizes: ['50', '52'], baseSize: '52', ppeCategory: 'NOT_PPE', colourways: [{ code: 'GRY', name: 'Grey', colourId: colour }], generateSkus: true }, 201)
   liner = style.id
   grey = style.colourways[0].id
 }, 900_000)

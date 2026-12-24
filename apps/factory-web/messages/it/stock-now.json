@@ -537,7 +537,7 @@
     "done": "{quantity} {thing} spostati in {to}.",
     "stop": {
       "HOLD_PLACE": "È bloccato in {from}. In un posto aperto torna a magazzino e tutti possono usarlo.",
-      "GOOD_GARMENTS": "Qui stanno i capi buoni, e questo è un capo di protezione che viene da un altro posto. Lì si vende come nuovo."
+      "GOOD_GARMENTS": "Qui stanno i capi buoni, e questo è un capo di protezione che viene da un altro posto. Qui si vende come nuovo."
     },
     "held": {
       "nothing": "Qui non ce n’è.",

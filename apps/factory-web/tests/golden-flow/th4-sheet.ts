@@ -261,7 +261,7 @@ export default defineStage({
         {
           code: 'TH4UI-BETA-01',
           name: 'Made-up Beta team jacket (UI flow)',
-          productType: 'JACKET',
+          productType: 'OTHER',
           season: 'FW27',
           brandPartyId: betaId,
           sizeScaleId: await flow.seedId('product:size-scale:EU-JKT'),

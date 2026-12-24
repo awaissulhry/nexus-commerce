@@ -66,6 +66,7 @@ import {
   type RejectKind,
 } from '../model'
 import '../kits.css'
+import { type NoticeHeld } from '../../../model'
 
 /**
  * SCR-181 — Subcontract kits on the floor (design floor.kits; SCM-140, SCM-142, SCM-145): two tiles, Send a kit · Receive
@@ -82,7 +83,7 @@ import '../kits.css'
 export interface KitsViewModel {
   frame: FrameModel
   online: boolean
-  held?: boolean
+  held?: NoticeHeld
   stage: KitsStage
   /** The person's permissions here: send kits, receive goods back. */
   may: { readonly send: boolean; readonly receive: boolean; /** B-W2b-115: may open the incoming inspection of goods back. */ readonly inspect?: boolean }
@@ -198,7 +199,7 @@ function Kits({ model, onAction, onFrame, camera }: KitsViewProps) {
     <ScanInput
       label={label}
       keepFocus
-      hint={model.held ? floor('tile.held.notice') : hint}
+      hint={model.held ? floor(model.held) : hint}
       scannedLabel={(code) => floor('scan.read', { code })}
       keyboardLabel={floor('scan.type')}
       disabled={Boolean(model.held) || disabled}

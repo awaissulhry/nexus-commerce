@@ -116,8 +116,10 @@ describe('the safety check of a protective garment (design repair.safety)', () =
 
   it('treats a garment of unknown style as protective', () => {
     expect(safetyRequiredFor(null)).toBe(true)
-    expect(safetyRequiredFor({ ppeCategory: 'CATEGORY_II' })).toBe(true)
-    expect(safetyRequiredFor({ ppeCategory: 'NOT_PPE' })).toBe(false)
+    expect(safetyRequiredFor({ ppeCategory: 'CATEGORY_II', protectionSaid: true })).toBe(true)
+    expect(safetyRequiredFor({ ppeCategory: 'NOT_PPE', protectionSaid: true })).toBe(false)
+    // Nobody said yet if its product protects anybody: checked.
+    for (const ppeCategory of ['CATEGORY_II', 'NOT_PPE']) expect(safetyRequiredFor({ ppeCategory, protectionSaid: false }), ppeCategory).toBe(true)
   })
 })
 

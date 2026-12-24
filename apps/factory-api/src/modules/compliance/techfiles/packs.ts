@@ -6,7 +6,7 @@ import { PACK_CONTENTS, PACK_LINK_DAYS_MAX, packRequestProblems, retentionState,
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDayRange, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { localeOf } from '@nexus/factory-domain/email/rules'
 import { linkFilesMail } from '@nexus/factory-domain/links/mail'
 import { linkPasswordProblem } from '@nexus/factory-domain/links/password'
@@ -27,7 +27,7 @@ import { allocateNumber } from '../../../platform/numbering/allocate'
 import { inSerialRange, scopeOf, scopeOrders } from './build'
 import { assertMay, AUTHORITY_PACK_REFUSAL, dayOf, guarded, makesAuthorityPack, namesFor, officeOf, readsAuthorityPack, settings, techfilesClock, todayOf, type Reader } from './common'
 import { readFile, readStyle } from './store'
-import { companyZone } from '../../../core/zones'
+import { companyZone, lastMomentOf } from '../../../core/zones'
 
 /**
  * Evidence packs of a technical file (B-W2b-251; PRD-299; design compliance.techfiles › Evidence pack, tf-pack "Build evidence
@@ -374,7 +374,7 @@ export async function sharePack(request: FastifyRequest, packId: string, body: S
   if (problem) throw new ValidationError(problem, [{ path: 'body/password', message: problem }])
   const now = auth.clock.now()
   const today = todayOf(now)
-  const expiresAt = businessDayRange(body.expiresOn, await request.withClient((db) => companyZone(db, pack.companyId))).end
+  const expiresAt = lastMomentOf(body.expiresOn, await request.withClient((db) => companyZone(db, pack.companyId)))
   const latest = new Date(now.getTime() + PACK_LINK_DAYS_MAX * 24 * 60 * 60 * 1000)
   if (body.expiresOn < today || expiresAt.getTime() > latest.getTime()) throw new ValidationError('The end date is not valid.', [{ path: 'body/expiresOn', message: `Give a day from today (${today}) to a year ahead.` }])
   const rule = PURPOSE_RULES.DOCUMENT_VIEW

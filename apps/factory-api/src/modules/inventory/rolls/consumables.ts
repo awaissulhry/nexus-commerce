@@ -16,6 +16,7 @@ import { readPurchases } from '../../planning/store'
 import { assertMayWrite, contextOf, mayWrite, readMaterial } from '../../product/materials/store'
 import { officeContextOf, siteFor } from '../ledger/access'
 import { fixed } from '../stock/read-kit'
+import { withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Consumables by pack (B-W2b-107; SCM-263; design products.materials "Approved suppliers with … pack size", planning.settings
@@ -180,7 +181,7 @@ export async function setPack(caller: CommandCaller, itemId: string, body: PackB
     const after = await tx.item.findUniqueOrThrow({ where: { id: itemId }, select: ITEM_SELECT })
     return {
       item: { id: after.id, code: after.code, name: after.name, kind: after.kind, baseUom: after.baseUom, version: after.version },
-      pack: after.packSize !== null && after.packUom !== null ? { packSize: new Dec(after.packSize.toString()).toFixed(4), packUom: after.packUom, words: { it: `1 ${UNITS[after.packUom].name.it} = ${numberText(after.packSize.toString(), 'it')} ${UNITS[after.baseUom].symbol}`, en: `1 ${UNITS[after.packUom].name.en} = ${numberText(after.packSize.toString(), 'en')} ${UNITS[after.baseUom].symbol}` } } : null,
+      pack: after.packSize !== null && after.packUom !== null ? { packSize: new Dec(after.packSize.toString()).toFixed(4), packUom: after.packUom, words: { it: `1 ${UNITS[after.packUom].name.it} = ${withUnit(numberText(after.packSize.toString(), 'it'), after.baseUom, 'it')}`, en: `1 ${UNITS[after.packUom].name.en} = ${withUnit(numberText(after.packSize.toString(), 'en'), after.baseUom, 'en')}` } } : null,
     }
   })
   return result

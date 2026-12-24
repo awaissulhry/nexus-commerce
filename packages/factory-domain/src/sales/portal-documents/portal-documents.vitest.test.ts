@@ -170,6 +170,8 @@ describe('the declaration and certificate valid on the shipping date (SAL-087)',
     expect(receivedStateOf({ ppe: true, certificateRequired: true, declaration: true, userInformation: true, certificateValid: true })).toBe('COMPLETE')
     expect(receivedStateOf({ ppe: true, certificateRequired: true, declaration: true, userInformation: true, certificateValid: false })).toBe('INCOMPLETE')
     expect(receivedStateOf({ ppe: true, certificateRequired: false, declaration: true, userInformation: true, certificateValid: false })).toBe('COMPLETE')
+    // Nobody of ours said yet if it protects its rider: neither "missing" nor "not needed".
+    expect(receivedStateOf({ ppe: null, certificateRequired: false, declaration: false, userInformation: false, certificateValid: false })).toBe('NOTHING')
     expect(receivedStateOf({ ppe: true, certificateRequired: false, declaration: false, userInformation: true, certificateValid: false })).toBe('INCOMPLETE')
     expect(receivedStateOf({ ppe: false, certificateRequired: false, declaration: false, userInformation: false, certificateValid: false })).toBe('NOT_REQUIRED')
   })

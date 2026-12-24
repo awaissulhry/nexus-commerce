@@ -157,7 +157,7 @@ export function EnrolView({ model, onAction, onFrame, camera }: EnrolViewProps) 
       body = (
         <Section title={t('enrol.binding.title')} icon={<MonitorSmartphone />}>
           <BindingFacts binding={step.binding} />
-          <p className="fw-floor-muted">{step.binding.deviceMode === 'PHONE' ? t('enrol.done.phone') : t('enrol.binding.office')}</p>
+          <p className="fw-floor-muted">{step.binding.deviceMode === 'PHONE' ? t('enrol.done.phone') : needsStation(step.binding) ? t('enrol.binding.noStation', { device: step.binding.device }) : t('enrol.binding.office')}</p>
         </Section>
       )
       if (step.binding.deviceMode === 'PHONE') {
@@ -188,6 +188,7 @@ export function EnrolView({ model, onAction, onFrame, camera }: EnrolViewProps) 
       body = (
         <FloorState tone="success" icon={<CircleCheck />} title={t('enrol.done.title')} text={words}>
           <BindingFacts binding={binding} />
+          {needsStation(binding) ? <p className="fw-floor-muted">{t('enrol.binding.noStation', { device: binding.device })}</p> : null}
         </FloorState>
       )
       actions = [{ label: binding.deviceMode === 'DISPLAY' ? t('enrol.done.board') : t('enrol.done.signIn'), icon: <LogIn />, onPress: () => send({ type: 'sign-in' }) }]
@@ -250,6 +251,9 @@ function ScanStep({ step, camera, onCode }: { step: Extract<EnrolStep, { kind: '
   )
 }
 
+/** A station's tablet that the office gave no station: it is said, with what to press. A tablet of the warehouse has none for good. */
+const needsStation = (binding: Binding): boolean => binding.deviceMode === 'STATION' && binding.station === null
+
 function BindingFacts({ binding }: { binding: Binding }) {
   const t = useT('floor')
   return (
@@ -259,7 +263,7 @@ function BindingFacts({ binding }: { binding: Binding }) {
         { label: t('enrol.binding.site'), value: binding.site },
         { label: t('enrol.binding.station'), value: binding.station ?? t('frame.noStation') },
         // B-W2b-67: what the office chose; a station's tablet also says what its station does.
-        { label: t('enrol.binding.mode'), value: binding.deviceMode === 'STATION' ? `${t('deviceMode.STATION')} · ${t(`mode.${binding.mode ?? 'none'}`)}` : t(`deviceMode.${binding.deviceMode}`) },
+        { label: t('enrol.binding.mode'), value: binding.deviceMode === 'STATION' && binding.station ? `${t('deviceMode.STATION')} · ${t(`mode.${binding.mode ?? 'none'}`)}` : t(`deviceMode.${binding.deviceMode}`) },
         ...(binding.line ? [{ label: t('enrol.binding.line'), value: binding.line }] : []),
         { label: t('enrol.binding.language'), value: <span lang={binding.language}>{FLOOR_LOCALE_NAMES[binding.language]}</span> },
       ]}

@@ -88,6 +88,8 @@ export interface DeclarationFacts {
     /** The name per language ({ "de": "…" }); the style's name when a language has none. */
     readonly nameI18n: Readonly<Record<string, string>> | null
     readonly ppeCategory: PpeCategoryCode
+    /** False: nobody said yet if it protects its rider: no safety paper is written about it. */
+    readonly protectionSaid?: boolean
     readonly ppeStandard: string | null
     readonly ppeClass: string | null
   }
@@ -198,7 +200,8 @@ export function composeDeclaration(facts: DeclarationFacts, language: string, bo
   const category = style.ppeCategory
   const product = productName(style, language)
 
-  if (category === 'NOT_PPE') blocking.push({ code: 'NOT_PPE', point: null, message: `Style ${style.code} is not PPE: it has no Declaration of Conformity.` })
+  if (style.protectionSaid === false) blocking.push({ code: 'NOT_SAID', point: null, message: `Nobody said yet if ${style.code} protects its rider: say it on the product's page first.` })
+  else if (category === 'NOT_PPE') blocking.push({ code: 'NOT_PPE', point: null, message: `Style ${style.code} is not PPE: it has no Declaration of Conformity.` })
   if (!facts.revision) blocking.push({ code: 'NO_REVISION', point: null, message: `Style ${style.code} has no version to declare.` })
   if (!facts.maker) {
     blocking.push({

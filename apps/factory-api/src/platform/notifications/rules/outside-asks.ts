@@ -3,6 +3,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Permission } from '@nexus/factory-domain/core/permissions'
 import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
 import { accountKindOf, answersOutside } from '@nexus/factory-domain/threads/chat/account'
+import { PARTNERS_SHARES_MANAGE } from '@nexus/factory-domain/shares/permissions'
 import { authorNameOf } from '@nexus/factory-domain/shares/rules'
 import { events as threadEvents } from '@nexus/factory-domain/threads/events'
 import type { CommandTx } from '../../../core/command'
@@ -16,7 +17,7 @@ import type { Draft, FanOutRule, RuleContext } from '../fan-out'
  * A question from outside that would reach nobody (thread.message_posted, INBOUND): the accountant asks on the accounting page, a supplier or a
  * workshop writes on its own page, on an order or on a job, and nobody follows that record. It rings for who answers there (factory-domain
  * threads/chat/account answersOutside: who hands the months over; who sends purchase orders), while they may read the conversation; for a page
- * opened by a link (an inspector, a carrier, a laboratory), for the person who invited them too.
+ * opened by a link (an inspector, a carrier, a laboratory), for the person who invited them too; that person has left: for who may invite.
  *
  * ONE bell until they read it: somebody with this notice of this conversation still open gets no second one. Read is read, wherever: who opened the
  * conversation itself (from Today, among the chats) has read it too, and our answer settles the notice of everybody: the next question rings anew.
@@ -33,12 +34,13 @@ export async function conversationAnchor(tx: CommandTx, thread: { readonly recor
   return accountKindOf(party?.roles ?? []) === 'CUSTOMER' ? `message:${messageId}` : `chat:${messageId}`
 }
 
-/** Who invited the person who wrote this to the record by a link, while the invitation stands (a link's message is told by its writer's name alone). */
-async function inviterOf(tx: CommandTx, on: { readonly type: string; readonly id: string; readonly partyId: string }, authorName: string | null, now: Date): Promise<Set<string>> {
+/** Who invited the person who wrote this to the record by a link, while the invitation stands (a link's message is told by its writer's name alone); null: no invited person wrote it. */
+async function inviterOf(tx: CommandTx, on: { readonly type: string; readonly id: string; readonly partyId: string }, authorName: string | null, now: Date): Promise<Set<string> | null> {
   const shares = await tx.recordShare.findMany({ where: { recordType: on.type, recordId: on.id, partyId: on.partyId, revokedAt: null, expiresAt: { gt: now } }, select: { createdById: true, email: true, contactId: true } })
-  if (shares.length === 0) return new Set()
+  if (shares.length === 0) return null
   const contacts = new Map((await tx.partyContact.findMany({ where: { id: { in: shares.flatMap((share) => share.contactId ?? []) } }, select: { id: true, name: true } })).map((contact) => [contact.id, contact.name]))
-  return new Set(shares.flatMap((share) => (share.createdById && authorNameOf({ contactName: contacts.get(share.contactId ?? '') ?? null, email: share.email }) === authorName ? [share.createdById] : [])))
+  const theirs = shares.filter((share) => authorNameOf({ contactName: contacts.get(share.contactId ?? '') ?? null, email: share.email }) === authorName)
+  return theirs.length === 0 ? null : new Set(theirs.flatMap((share) => share.createdById ?? []))
 }
 
 /** The open notices of a conversation, each with whether its person has read that far in the conversation itself, whatever the bell says. */
@@ -69,9 +71,13 @@ export const OUTSIDE_ASK_RULES: readonly FanOutRule[] = Object.freeze([
       const record = { type: thread.recordType, id: thread.recordId }
       const party = await tx.party.findUnique({ where: { id: thread.partyId }, select: { roles: true, legalName: true, tradeName: true } })
       if (!party) return []
-      const right = answersOutside(record.type, party.roles)
       const message = await tx.message.findUnique({ where: { id: payload.messageId }, select: { mentionedUserIds: true, authorName: true } })
-      const invited = message ? await inviterOf(tx, { ...record, partyId: thread.partyId }, message.authorName, context.now) : new Set<string>()
+      const inviters = message ? await inviterOf(tx, { ...record, partyId: thread.partyId }, message.authorName, context.now) : null
+      const invited = inviters ?? new Set<string>()
+      // Who invited them has left: whoever may invite people to such a record hears it, or nobody would.
+      let stillHere = false
+      for (const userId of invited) stillHere ||= (await context.reader(userId)) !== null
+      const right = answersOutside(record.type, party.roles) ?? (inviters !== null && !stillHere ? PARTNERS_SHARES_MANAGE : null)
       if (right === null && invited.size === 0) return []
       const label = await recordLabelOf(tx, record.type, record.id)
       if (!message || label === null) return []

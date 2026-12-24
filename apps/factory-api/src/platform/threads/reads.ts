@@ -22,7 +22,7 @@ import { officeAuthOf } from '../auth/sessions/office-auth'
 import type { PartnerReader } from '../search/partner/view'
 import { databaseNow } from '../audit/security-events/record' // pg-fx2: a read mark's time is never ahead of the database's
 import { orderWallFilter, orderWallHolds } from './order-wall' // owb- po2.4: the designer wall on an order's thread
-import { answeredUpTo, firstDayOf, NOTHING_READ, readsNothing, type Place } from './first-day'
+import { firstDayOf, NOTHING_READ, placesOf, readsNothing, waitingFrom, type Place } from './first-day'
 import { notHiddenFor } from './chat/deleted' // owr-s1-2 (R18): a message deleted for me is never new to me
 
 /**
@@ -88,8 +88,8 @@ async function markOf(client: Reader, threadId: string, userId: string): Promise
   return { ...mark, lastReadMessage: message }
 }
 
-/** What is new to the person after a message (at, id), in the feed's order; the office leaves out its own. No message read yet: what came since `after.since`, and what waits for our answer (./first-day.ts; `answered` undefined: nobody waits). */
-type After = Place | { readonly since: Date; readonly answered: Place | null | undefined } | null
+/** What is new to the person after a message (at, id), in the feed's order; the office leaves out its own. No message read yet: what came since `after.since`, and what waits for our answer (./first-day.ts; no `waits`: nobody does). */
+type After = Place | { readonly since: Date; readonly waits: Place | undefined } | null
 const afterPlace = (place: Place): Prisma.MessageWhereInput => ({ OR: [{ at: { gt: place.at } }, { at: place.at, id: { gt: place.id } }] })
 function newWhere(threadId: string, who: Who, after: After): Prisma.MessageWhereInput {
   return {
@@ -102,7 +102,7 @@ function newWhere(threadId: string, who: Who, after: After): Prisma.MessageWhere
       after === null
         ? {}
         : 'since' in after
-          ? { OR: [{ at: { gte: after.since } }, ...(after.answered === undefined ? [] : [{ AND: [{ direction: 'INBOUND' as const }, after.answered ? afterPlace(after.answered) : {}] }])] }
+          ? { OR: [{ at: { gte: after.since } }, ...(after.waits ? [{ AND: [{ direction: 'INBOUND' as const }, afterPlace(after.waits)] }] : [])] }
           : afterPlace(after),
     ],
   }
@@ -111,7 +111,9 @@ function newWhere(threadId: string, who: Who, after: After): Prisma.MessageWhere
 /** Where "new" begins for this person on this thread: after their mark; without one, on their first day here (./first-day.ts). */
 async function afterOf(client: Reader, threadId: string, who: Who, mark: Awaited<ReturnType<typeof markOf>>): Promise<After> {
   if (mark?.lastReadMessage) return { at: mark.lastReadMessage.at, id: mark.lastReadMessageId }
-  return who.office && !mark?.nothing ? { since: await firstDayOf(client, who.userId), answered: (await answeredUpTo(client, [threadId])).get(threadId) } : null
+  if (!who.office || mark?.nothing) return null
+  const since = await firstDayOf(client, who.userId)
+  return { since, waits: (await waitingFrom(client, who.userId, since, [threadId])).get(threadId) }
 }
 
 // ---- B-TH-079: what is new to the person on a thread (after their own mark), for the timeline's "hidden by this view" count.
@@ -367,17 +369,17 @@ export async function unreadCounts(caller: CommandCaller, records: readonly Reco
     // Two statements, never one with both: the partner role holds no grant on a message's author (a column privilege is checked
     // whether or not the branch runs), and its row-level security keeps it to its party's shared messages.
     const since = who.office ? await firstDayOf(client, who.userId) : NOTHING_READ
+    const waits = placesOf(who.office ? await waitingFrom(client, who.userId, since, ids) : new Map())
     const rows = who.office
       ? await client.$queryRaw<{ threadId: string; newCount: number; lastAt: Date | null }[]>`
           SELECT m."threadId"::text AS "threadId", count(*)::int AS "newCount", max(m."at") AS "lastAt"
             FROM "Message" m
             LEFT JOIN "ThreadRead" r ON r."threadId" = m."threadId" AND r."userId" = ${who.userId}::uuid
             LEFT JOIN "Message" seen ON seen."id" = r."lastReadMessageId"
+            LEFT JOIN unnest(${waits.threads}::uuid[], ${waits.ids}::uuid[], ${waits.times}::timestamptz[]) AS waits("threadId", "id", "at") ON waits."threadId" = m."threadId"
            WHERE m."threadId" = ANY(${ids}::uuid[])
              AND CASE WHEN seen."id" IS NULL THEN m."at" >= ${since}
-                   OR (m."direction" = 'INBOUND' -- somebody outside waits: not answered, and not marked done
-                       AND EXISTS (SELECT 1 FROM "Thread" ot WHERE ot."id" = m."threadId" AND ot."status" = 'OPEN' AND ot."doneAt" IS NULL)
-                       AND NOT EXISTS (SELECT 1 FROM "Message" ours WHERE ours."tenantId" = m."tenantId" AND ours."threadId" = m."threadId" AND ours."direction" = 'OUTBOUND' AND ours."eventKey" IS NULL AND (ours."at", ours."id") > (m."at", m."id")))
+                   OR (m."direction" = 'INBOUND' AND (m."at", m."id") > (waits."at", waits."id")) -- somebody outside waits for us
                  WHEN r."readAt" = 'epoch'::timestamptz THEN TRUE ELSE (m."at", m."id") > (seen."at", seen."id") END -- ./first-day.ts
              AND m."authorId" IS DISTINCT FROM ${who.userId}::uuid
              AND m."eventKey" IS NULL -- owb- po2.3: a quiet line is never unread

@@ -18,9 +18,10 @@ import { readLines } from '../portal-ordering/store'
  *   INVOICE_ADDRESS    the customer's invoice address cannot be used (it ended, or waits for our check): on the customer's page
  *   OTHER              any other problem that no reason passes (a price that does not read, an address in use that ended), in its own words
  *   CERTIFICATE        a product lacks what the law asks for the release: the Confirm goes on, the Print would stop
+ *   PROTECTION         nobody said yet if a product protects its rider: the Confirm goes on, the Print asks
  *   LEATHER            the leather of a line is not in its product's list of materials: nothing stops, and the works would make another one
  */
-export const AHEAD_CODES = ['HELD', 'INVOICE_ADDRESS', 'OTHER', 'CERTIFICATE', 'LEATHER'] as const
+export const AHEAD_CODES = ['HELD', 'INVOICE_ADDRESS', 'OTHER', 'CERTIFICATE', 'PROTECTION', 'LEATHER'] as const
 export const AHEAD_STOPS = ['CONFIRM', 'PRINT', 'NOTHING'] as const
 export type AheadCode = (typeof AHEAD_CODES)[number]
 
@@ -56,7 +57,7 @@ export async function printStops(tx: CommandTx, request: { readonly id: string; 
   if (lines.length === 0) return []
   const address = await tx.partyAddress.findFirst({ where: request.shipToAddressId ? { id: request.shipToAddressId, partyId: request.partyId } : { partyId: request.partyId, status: 'ACTIVE', isDefaultShipTo: true }, select: { country: true } })
   const missing = await certificatesMissing(tx, { id: request.id, companyId: request.companyId, destination: countryOf(address) }, lines, now)
-  return missing.map((row) => ({ code: 'CERTIFICATE', stops: 'PRINT', words: row.words, on: { type: 'Style', id: row.style.id, label: `${row.style.code} · ${row.style.name}` } }))
+  return missing.map((row) => ({ code: row.notSaid ? 'PROTECTION' : 'CERTIFICATE', stops: 'PRINT', words: row.words, on: { type: 'Style', id: row.style.id, label: `${row.style.code} · ${row.style.name}` } }))
 }
 
 /** The lines whose leather is not in their product's list of materials: said here, because nobody else would before it is cut. */
@@ -84,6 +85,8 @@ export async function leatherAhead(tx: CommandTx, request: { readonly id: string
 export interface CertificateMissing {
   readonly style: { readonly id: string; readonly code: string; readonly name: string }
   readonly words: string
+  /** Nobody said yet if it protects its rider: that is asked first, and whether it needs a certificate follows from the answer. */
+  readonly notSaid: boolean
 }
 /** The products of an order (or of a sent one) that lack the certificate the law asks for before the work starts. */
 export async function certificatesMissing(
@@ -92,12 +95,12 @@ export async function certificatesMissing(
   lines: readonly { readonly styleId: string; readonly colourwayId: string | null; readonly sizes: readonly string[] }[],
   now: Date,
 ): Promise<CertificateMissing[]> {
-  const styles = await db.style.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.styleId))] } }, select: { id: true, code: true, name: true }, orderBy: { code: 'asc' } })
+  const styles = await db.style.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.styleId))] } }, select: { id: true, code: true, name: true, protectionSaid: true }, orderBy: { code: 'asc' } })
   const { destination } = subject
   const market = marketOfCountry(destination, await readMarkets(db))
   const out: CertificateMissing[] = []
   const colours = new Map((await db.colourway.findMany({ where: { id: { in: lines.flatMap((line) => (line.colourwayId ? [line.colourwayId] : [])) } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
-  for (const style of styles) {
+  for (const { protectionSaid, ...style } of styles) {
     // Each colour and size the lines name; a line without a size yet (made to measure, or later) is asked for its colour.
     const targets = new Map<string, GateTarget>()
     for (const line of lines.filter((entry) => entry.styleId === style.id)) {
@@ -121,7 +124,7 @@ export async function certificatesMissing(
     })
     // Its label and its papers are asked when the work orders are there; the certificate takes days: it is said now.
     const missing = decision.lines.find((line) => line.blocks && line.state === 'MISSING' && isCertificateCoverage(line.requirement))
-    if (missing) out.push({ style, words: missing.message })
+    if (missing) out.push({ style, words: missing.message, notSaid: !protectionSaid })
   }
   return out
 }

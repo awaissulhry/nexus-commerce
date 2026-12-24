@@ -6,6 +6,7 @@ import { lawWords, lotConcessionCode, type LotLaw } from '../../inventory/issue/
 import { NO_DPIA_NOTE, NO_WORKER_NOTICE_NOTE, type FloorReadiness } from '../../privacy/readiness'
 import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import type { WorkOrderStatus } from '../work-orders/machine'
+import { withUnit } from '../../product/units/words'
 
 /**
  * The cutting log per hide (B-W1-40; MES-051, MES-056, MES-058, SCM-194, SCM-253, PRD-030; PLAN §4.7 stage 11b-cut; A2
@@ -367,8 +368,8 @@ export function cutDecision(facts: CutFacts): CutDecision {
       return refuse(
         'REMNANT_TOO_LARGE',
         pieces.length > 0
-          ? `Hide ${hide.code} has ${text(left)} ${baseUom} left for work order ${workOrder.number}, and these pieces used some of it: the remnant is less than ${text(left)}.`
-          : `Hide ${hide.code} has ${text(left)} ${baseUom} left for work order ${workOrder.number}; the remnant is at most ${text(left)}.`,
+          ? `Hide ${hide.code} has ${withUnit(text(left), baseUom, 'en')} left for work order ${workOrder.number}, and these pieces used some of it: the remnant is less than ${text(left)}.`
+          : `Hide ${hide.code} has ${withUnit(text(left), baseUom, 'en')} left for work order ${workOrder.number}; the remnant is at most ${text(left)}.`,
       )
     }
     const nothingElse = dec(facts.elsewhere).lte(0)
@@ -390,7 +391,7 @@ export function cutDecision(facts: CutFacts): CutDecision {
   if (area.lte(0) || area.gt(left)) {
     return refuse(
       'AREA_EXCEEDED',
-      `Hide ${hide.code} has ${text(left)} ${baseUom} left for work order ${workOrder.number}; these pieces need ${text(area)}${facts.area === null ? ' (the BOM)' : ''}. Log fewer pieces, or close the hide with Hide done.`,
+      `Hide ${hide.code} has ${withUnit(text(left), baseUom, 'en')} left for work order ${workOrder.number}; these pieces need ${text(area)}${facts.area === null ? ' (the BOM)' : ''}. Log fewer pieces, or close the hide with Hide done.`,
     )
   }
   return { ok: true, entry: { areaUsed: text(area), remnant: text(ZERO), pattern: text(Dec.min(pattern, area)), pieces }, remnant: text(ZERO), hideState: 'PARTLY_CUT', closes: false, left: text(left.minus(area)) }

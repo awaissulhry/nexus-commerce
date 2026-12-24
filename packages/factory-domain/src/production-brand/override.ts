@@ -20,7 +20,8 @@ import { BEFORE_CUT_SAMPLE_KINDS, dayWords, type AskSampleKind, type CutStart } 
  *   reverse      the same switch and the same second person; and only while the record's effect can still be put back
  *                (reverseVerdict): a sample round back to under review and the gate it passed back to waiting, a swatch back
  *                to undecided — never once cutting started on the lines they are about (a PP or size set approval after
- *                cutting, a material approval after cutting); a new date asked again (it stands either way); a counter-offer
+ *                cutting, a material approval after cutting); a new date asked again (it stands either way); the design of an order, to be
+ *                asked again; a counter-offer
  *                never once carried out; any other answer is marked as put back
  *   urgency      setting a customer's order back to Regular, locking and unlocking it: step-up, never a second person (our own
  *                plan: the customer loses nothing it signed, R-45)
@@ -54,7 +55,7 @@ export const grantProblem = (override: { readonly requestedById: string }, grant
 // ---- what a reversal puts back ------------------------------------------------------------------------------------------
 
 /** What putting an answer back does to its record (each record adapter's reverse(), B-PR-30b). */
-export const REVERSE_EFFECTS = ['ROUND_UNDER_REVIEW', 'GATE_WAITING', 'SWATCH_UNDECIDED', 'ASK_AGAIN', 'MARK_ONLY'] as const
+export const REVERSE_EFFECTS = ['ROUND_UNDER_REVIEW', 'GATE_WAITING', 'SWATCH_UNDECIDED', 'ASK_AGAIN', 'DESIGN_ASK_AGAIN', 'MARK_ONLY'] as const
 export type ReverseEffect = (typeof REVERSE_EFFECTS)[number]
 
 export const REVERSE_EFFECT_WORDS: Readonly<Record<ReverseEffect, Words>> = Object.freeze({
@@ -62,8 +63,14 @@ export const REVERSE_EFFECT_WORDS: Readonly<Record<ReverseEffect, Words>> = Obje
   GATE_WAITING: { it: 'La tappa che aveva superato torna in attesa.', en: 'The gate it passed waits again.' },
   SWATCH_UNDECIDED: { it: 'Il campione di materiale torna da decidere.', en: 'The swatch is undecided again.' },
   ASK_AGAIN: { it: 'La nuova data resta: lo chiediamo di nuovo al cliente.', en: 'The new date stands: the customer is asked again.' },
+  DESIGN_ASK_AGAIN: { it: 'La risposta non vale più: la grafica si chiede di nuovo.', en: 'The answer counts no more: the design is asked again.' },
   MARK_ONLY: { it: 'La risposta resta, segnata come revocata.', en: 'The answer stays, marked as put back.' },
 })
+
+/** The records an order's design is asked on. */
+const ORDER_DESIGNS: readonly string[] = ['SalesOrder', 'PortalOrderRequest', 'SalesOrderLine']
+/** An answer about the design of an order: put back, it counts no more, and the office asks again. */
+export const isOrderDesign = (kind: ApprovalKind, recordType: string): boolean => kind === 'ARTWORK' && ORDER_DESIGNS.includes(recordType)
 
 export interface ReverseFacts {
   readonly kind: ApprovalKind
@@ -110,6 +117,8 @@ export function reverseVerdict(facts: ReverseFacts): ReverseVerdict {
     return possible(['SWATCH_UNDECIDED'])
   }
   if (facts.kind === 'REPROMISE') return possible(['ASK_AGAIN'])
+  // The design of an order: every page and the print of it read the answer as taken back (production/print-start designAnswerOf).
+  if (isOrderDesign(facts.kind, facts.recordType)) return possible(['DESIGN_ASK_AGAIN'])
   if (facts.kind === 'COUNTER_OFFER' && facts.applied) {
     return { possible: false, code: 'APPLIED', words: { it: 'La controproposta è già stata eseguita: non si può più revocare.', en: 'The counter-offer was carried out already: it can no longer be put back.' } }
   }

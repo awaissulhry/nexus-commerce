@@ -100,7 +100,7 @@ export async function materialsOf(db: Reader, styleId: string, revisionId: strin
 async function sheetRead(db: Reader, styleId: string, revisionId: string | null, door: SheetDoor, companyId: string | null, partyId: string | null, locale: string | null = null, shown: ReadonlySet<string> | null = null): Promise<SheetRead> {
   const style = await db.style.findUnique({
     where: { id: styleId },
-    select: { id: true, name: true, code: true, productType: true, productTypeProfileId: true, brandPartyId: true, sizes: true, mtmAllowed: true, ppeCategory: true, ppeStandard: true, ppeClass: true, companyId: true },
+    select: { id: true, name: true, code: true, productType: true, productTypeProfileId: true, brandPartyId: true, sizes: true, mtmAllowed: true, ppeCategory: true, protectionSaid: true, ppeStandard: true, ppeClass: true, companyId: true },
   })
   if (!style) throw new NotFoundError('Style not found.')
   const type = style.productTypeProfileId ? await db.productTypeProfile.findUnique({ where: { id: style.productTypeProfileId }, select: { name: true } }) : null
@@ -121,7 +121,7 @@ async function sheetRead(db: Reader, styleId: string, revisionId: string | null,
       sizes: [...style.sizes],
       madeToMeasure: style.mtmAllowed && style.sizes.length === 0,
       materials: await materialsOf(db, styleId, revisionId),
-      ppeCategory: style.ppeCategory,
+      ppeCategory: style.protectionSaid ? style.ppeCategory : null,
       ppeStandard: style.ppeStandard,
       ppeClass: style.ppeClass,
       released: revisions.find((row) => row.status === 'RELEASED')?.revision ?? null,

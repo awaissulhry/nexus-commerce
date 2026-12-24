@@ -62,7 +62,7 @@ describe('what a substitute stands for, and how much may be asked', () => {
     expect(stillOpen({ toIssue: '10', short: '3', standing: '1', onlyShort: true }).toFixed(4)).toBe('2.0000')
     expect(stillOpen({ toIssue: '1', short: '0', standing: '4', onlyShort: false }).toFixed(4)).toBe('0.0000')
     expect(tooMuchRefusal({ asked: '2', open: '2', ownCode: 'LIN-200', baseUom: 'M', onlyShort: true })).toBeNull()
-    expect(tooMuchRefusal({ asked: '2.5', open: '2', ownCode: 'LIN-200', baseUom: 'M', onlyShort: true })).toMatchObject({ code: 'TOO_MUCH', message: expect.stringContaining('at most 2.0000 M (the short part)') })
+    expect(tooMuchRefusal({ asked: '2.5', open: '2', ownCode: 'LIN-200', baseUom: 'M', onlyShort: true })).toMatchObject({ code: 'TOO_MUCH', message: expect.stringContaining('at most 2.0000 m (the short part)') })
     expect(tooMuchRefusal({ asked: '1', open: '0', ownCode: 'LIN-200', baseUom: 'M', onlyShort: false })?.message).toMatch(/^Nothing of LIN-200/)
     expect(standingTotal([{ status: 'WAITING', replaces: '1' }, { status: 'ISSUED', replaces: '2' }, { status: 'REFUSED', replaces: '5' }, { status: 'APPROVED', replaces: null }]).toFixed(4)).toBe('3.0000')
   })

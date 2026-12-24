@@ -112,6 +112,7 @@
     "detail": "Inspection"
   },
   "cutting": {
+    "sayWhat": "First tap what is wrong.",
     "fail_one": "Fail · {count} to recut",
     "fail_other": "Fail · {count} to recut",
     "pass": "Pass",

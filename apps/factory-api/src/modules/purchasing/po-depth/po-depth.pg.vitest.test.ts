@@ -346,7 +346,7 @@ describe('delivery tolerances read at receipt (SCM-061)', () => {
     const lineId = order.lines[0].id
     expect((await depth(order.id)).lines[0].tolerance).toMatchObject({ overPct: '0', underPct: '0', whenBeyond: 'BLOCK', source: 'RULE', toleranceId: exact.id })
     const over = await wall('manager', 'POST', '/inventory/receipts', { purchaseOrderId: order.id, lines: [{ purchaseOrderLineId: lineId, lots: [{ quantity: '25' }] }], }, 409)
-    expect(over.error.message).toMatch(/Beyond the delivery tolerance \(\+0 %\) the extra is refused: receive at most 24 pz in all/)
+    expect(over.error.message).toMatch(/Beyond the delivery tolerance \(\+0 %\) the extra is refused: receive at most 24 pcs in all/)
     // With the reason W1 asked, still refused: the rule says no.
     await wall('manager', 'POST', '/inventory/receipts', { purchaseOrderId: order.id, lines: [{ purchaseOrderLineId: lineId, differenceReason: 'One spare', lots: [{ quantity: '25' }] }] }, 409)
 

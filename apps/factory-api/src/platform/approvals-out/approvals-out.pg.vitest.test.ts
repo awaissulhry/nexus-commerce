@@ -269,8 +269,8 @@ describe('the customer\'s concession answered in the portal (QHS-085; AP1:01)', 
     // fix-pr-10 (B-TH-303): the concession as its task reads it, never the office's NCR number.
     expect(item).toMatchObject({ kind: 'CONCESSION', status: 'OPEN', words: { it: expect.stringMatching(/^concessione \d+$/), en: expect.stringMatching(/^concession \d+$/) } })
     for (const field of ['kindName', 'stateWords', 'dueWords', 'label']) expect(item).not.toHaveProperty(field)
-    // ---- fix-pr-10: a plain "Quality concession" (the NCR's title) and the customer's OWN number of the order its work order makes,
-    // never the office's NCR number. The seed's asked concession is of a material NCR (no work order): for these reads it names
+    // ---- fix-pr-10: the customer's OWN number of the order its work order makes, never the office's NCR number, nor the NCR's title
+    // (ours: it may name a person, a supplier, a lot or another customer). The seed's asked concession is of a material NCR (no work order): for these reads it names
     // WO-0001, which makes P1's order (its own number, or "—" while the order has none), and none of it again after.
     const ncr = await one<{ number: string; title: string }>('SELECT number, title FROM "Nonconformance" WHERE id = $1', [capa.ncrId])
     const orders = await admin<{ seq: number | null; number: string }>(
@@ -302,14 +302,14 @@ describe('the customer\'s concession answered in the portal (QHS-085; AP1:01)', 
     }
     expect(page.may.answer).toBe(false)
     expect(page.content.facts).toEqual([
-      { label: 'Quality concession', value: ncr.title },
       { label: 'Your order', value: ownOrders },
       expect.objectContaining({ label: 'The deviation' }),
       expect.objectContaining({ label: 'What we propose' }),
     ])
-    expect(italian.facts.map((fact) => fact.label)).toEqual(['Concessione di qualità', 'Il vostro ordine', 'La deviazione', 'Cosa proponiamo'])
+    expect(italian.facts.map((fact) => fact.label)).toEqual(['Il vostro ordine', 'La deviazione', 'Cosa proponiamo'])
     for (const read of [list, page, italian]) {
       expect(JSON.stringify(read)).not.toContain(ncr.number)
+      expect(JSON.stringify(read)).not.toContain(ncr.title)
       for (const order of orders) expect(JSON.stringify(read)).not.toContain(order.number)
     }
     // ---- end fix-pr-10

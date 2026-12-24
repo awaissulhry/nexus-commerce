@@ -24,6 +24,7 @@ import { closedWorkOrders } from '../final/named-only'
 import { PERMISSIONS, may, scopeOf, viewerOf, type Viewer } from './access'
 import { actorOf } from '../../../core/context'
 import { workOrderWhere } from '../../production/work-orders/scope'
+import { withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
  * The inspector queue (B-W2b-106; QHS-068; design floor.mywork "inspector queue (W2b, QHS-068: blocking lots first, waiting
@@ -318,8 +319,8 @@ async function incomingRowsIn(db: FactoryClient, viewer: Viewer, query: QueueQue
         waitingSince: iso(row.createdAt),
         dueAt: iso(row.dueAt),
         blocks: lot
-          ? blockOf({ kind: 'INCOMING', lot: lot.code, lotStatus: lot.qualityStatus, units: `${lotSize} ${row.uom.toLowerCase()}`, neededBy: { workOrders: orders.size, earliest } }, today)
-          : blockOf({ kind: 'INCOMING', lot: null, lotStatus: null, units: `${lotSize} ${row.uom.toLowerCase()}`, neededBy: { workOrders: 0, earliest: null } }, today),
+          ? blockOf({ kind: 'INCOMING', lot: lot.code, lotStatus: lot.qualityStatus, units: { it: withUnit(lotSize, row.uom, 'it'), en: withUnit(lotSize, row.uom, 'en') }, neededBy: { workOrders: orders.size, earliest } }, today)
+          : blockOf({ kind: 'INCOMING', lot: null, lotStatus: null, units: { it: withUnit(lotSize, row.uom, 'it'), en: withUnit(lotSize, row.uom, 'en') }, neededBy: { workOrders: 0, earliest: null } }, today),
         taken,
         // A workshop's receipt is not recorded through B-W2b-98's routes yet (B-W2b-111): shown, not recordable here.
         may: { record: lot !== null && taken !== 'OTHER' && may(viewer, PERMISSIONS.incoming.record, row), start: false },

@@ -31,7 +31,7 @@ const GOODS_SELECT = {
   workOrderSize: {
     select: {
       colourway: { select: { name: true } },
-      workOrder: { select: { batchNumber: true, style: { select: { id: true, code: true, name: true, ppeCategory: true, ppeStandard: true, ppeClass: true } } } },
+      workOrder: { select: { batchNumber: true, style: { select: { id: true, code: true, name: true, ppeCategory: true, protectionSaid: true, ppeStandard: true, ppeClass: true } } } },
     },
   },
   serials: { select: { serial: true } },
@@ -53,7 +53,7 @@ async function goodsOf(db: CommandTx, shipmentId: string, language: DocumentLang
       continue
     }
     const style = row.workOrderSize.workOrder.style
-    const ppe: PpeMarking = { category: style.ppeCategory, standard: style.ppeStandard, class: style.ppeClass }
+    const ppe: PpeMarking | null = !style.protectionSaid ? null : { category: style.ppeCategory, standard: style.ppeStandard, class: style.ppeClass }
     byCell.set(row.workOrderSizeId, {
       goods: {
         workOrderSizeId: row.workOrderSizeId,

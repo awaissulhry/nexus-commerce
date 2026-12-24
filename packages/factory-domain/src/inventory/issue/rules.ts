@@ -4,6 +4,7 @@ import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import { quantityText } from '../ledger/moves'
 import type { CheckResult } from '../../core/overrides'
 import { LATE_ISSUE, lawWords, lotConcessionCode, lotLawOf, OVER_ISSUE, QUALITY_HOLD, type LotLaw } from './overrides'
+import { withUnit } from '../../product/units/words'
 
 /**
  * Picking and issuing to a work order (B-W1-39; SCM-215, SCM-194, SCM-216; PLAN §4.7 stage 11a-issue; A2 SCR-093), pure:
@@ -192,14 +193,14 @@ export function issueDecision(facts: IssueFacts): IssueDecision {
     if (quantity.lte(0)) {
       return refuse('OVER_ISSUE', `Work order ${workOrder.number} has all it needs of ${label}. More is an over-issue: the office issues it with a reason and its quantity.`)
     }
-    if (quantity.gt(onHand)) return refuse('MORE_THAN_ON_HAND', `Only ${text(onHand)} ${baseUom} of ${label} is in stock at this site; the issue asks ${text(quantity)}.`)
+    if (quantity.gt(onHand)) return refuse('MORE_THAN_ON_HAND', `Only ${withUnit(text(onHand), baseUom, 'en')} of ${label} is in stock at this site; the issue asks ${text(quantity)}.`)
     over = quantity.gt(toIssue)
   }
   // Off the plan (F27), the override's reason stands for the over-issue's.
   if (over && !reason && !offPlan) {
     const needs = toIssue.lte(0)
-      ? `has all it needs of ${label} (planned ${text(line.planned)} ${baseUom}, issued ${text(line.issued)})`
-      : `still needs ${text(toIssue)} ${baseUom} of ${label}; the issue is ${text(quantity)}`
+      ? `has all it needs of ${label} (planned ${withUnit(text(line.planned), baseUom, 'en')}, issued ${text(line.issued)})`
+      : `still needs ${withUnit(text(toIssue), baseUom, 'en')} of ${label}; the issue is ${text(quantity)}`
     // owr-ov-ffloor (F28): the floor's team leader issues more with a reason (the override's reason is the over-issue's).
     if (!passable.overIssue) return refuse('OVER_ISSUE', `Work order ${workOrder.number} ${needs}. More is an over-issue: the office issues it with a reason.`)
     warnings.push({ code: OVER_ISSUE, words: `Work order ${workOrder.number} ${needs}. More is an over-issue, issued with a reason.`, overridable: true })
@@ -240,8 +241,8 @@ export function returnDecision(facts: ReturnFacts): ReturnDecision {
   const free = at.minus(cut)
   if (back.gt(free)) {
     return cut.gt(0)
-      ? refuse('MORE_THAN_AT_WORK_ORDER', `Work order ${facts.workOrder.number} holds ${text(at)} ${facts.baseUom} of ${what} and ${text(cut)} of it was cut; at most ${text(Dec.max(ZERO, free))} comes back.`)
-      : refuse('MORE_THAN_AT_WORK_ORDER', `Work order ${facts.workOrder.number} holds ${text(at)} ${facts.baseUom} of ${what}; the return is ${text(back)}.`)
+      ? refuse('MORE_THAN_AT_WORK_ORDER', `Work order ${facts.workOrder.number} holds ${withUnit(text(at), facts.baseUom, 'en')} of ${what} and ${text(cut)} of it was cut; at most ${text(Dec.max(ZERO, free))} comes back.`)
+      : refuse('MORE_THAN_AT_WORK_ORDER', `Work order ${facts.workOrder.number} holds ${withUnit(text(at), facts.baseUom, 'en')} of ${what}; the return is ${text(back)}.`)
   }
   const whole = back.equals(at) && cut.isZero()
   return { ok: true, hideState: facts.hide ? hideStateAfterReturn(facts.hide.state, whole) : null, reason: returnReasonOf(facts.hide !== null, whole) }
@@ -301,7 +302,7 @@ export function reversalRefusal(
     if (dec(hide.cut).gt(0) && stays.lt(dec(hide.cut))) {
       return {
         code: 'ALREADY_CUT',
-        message: `${text(hide.cut)} ${hide.baseUom} of hide ${hide.code} was already cut for work order ${facts.workOrderNumber}; the issue is not taken back. Return the remnant instead.`,
+        message: `${withUnit(text(hide.cut), hide.baseUom, 'en')} of hide ${hide.code} was already cut for work order ${facts.workOrderNumber}; the issue is not taken back. Return the remnant instead.`,
       }
     }
   }
@@ -309,7 +310,7 @@ export function reversalRefusal(
   if (short && moves[0]!.reason === 'ISSUE') {
     return {
       code: 'MORE_THAN_AT_WORK_ORDER',
-      message: `Work order ${facts.workOrderNumber} holds ${text(dec(short.atWorkOrder))} ${short.baseUom} of ${short.label}; this gave it ${text(dec(short.giving))}, and a part came back already. Return what is left of it instead.`,
+      message: `Work order ${facts.workOrderNumber} holds ${withUnit(text(dec(short.atWorkOrder)), short.baseUom, 'en')} of ${short.label}; this gave it ${text(dec(short.giving))}, and a part came back already. Return what is left of it instead.`,
     }
   }
   return null

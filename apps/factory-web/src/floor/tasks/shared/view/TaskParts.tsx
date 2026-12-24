@@ -93,7 +93,7 @@ export function TaskCard({
  * `answers`: what a press was answered with. The line then comes into view: at the end of a long page it stood below the bar with the buttons, and the
  * press looked as if nothing had happened. A screen reader hears it as an alert.
  */
-export function TaskLine({ tone, icon, children, alert, answers }: { tone: 'info' | 'success' | 'warning' | 'danger'; icon: ReactNode; children: ReactNode; alert?: boolean; answers?: TaskProblem }) {
+export function TaskLine({ tone, icon, children, alert, answers }: { tone: 'info' | 'success' | 'warning' | 'danger'; icon: ReactNode; children: ReactNode; alert?: boolean; answers?: object }) {
   const line = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
     if (!answers) return

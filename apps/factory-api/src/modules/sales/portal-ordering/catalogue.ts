@@ -59,6 +59,7 @@ export interface CatalogueStyle {
   readonly range: readonly string[]
   readonly baseSize: string | null
   readonly ppeCategory: string
+  readonly protectionSaid: boolean
   readonly ppeStandard: string | null
   readonly ppeClass: string | null
   readonly revisionNow: number | null
@@ -116,7 +117,7 @@ const STYLE_SELECT = {
   brandPartyId: true,
   sizes: true,
   baseSize: true,
-  ppeCategory: true,
+  ppeCategory: true, protectionSaid: true,
   ppeStandard: true,
   ppeClass: true,
   colourways: { select: { id: true, code: true, name: true, status: true, brandPartyId: true }, orderBy: { code: 'asc' } },
@@ -165,6 +166,7 @@ export async function readCatalogue(db: FactoryClient | CommandTx, input: { read
       range: row.sizes,
       baseSize: row.baseSize,
       ppeCategory: row.ppeCategory,
+      protectionSaid: row.protectionSaid,
       ppeStandard: row.ppeStandard,
       ppeClass: row.ppeClass,
       revisionNow: revisions.find((revision) => revision.styleId === row.id)?.revision ?? null,

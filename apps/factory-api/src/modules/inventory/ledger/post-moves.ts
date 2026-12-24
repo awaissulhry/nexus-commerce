@@ -44,6 +44,7 @@ import { fromGoodsIn, protectiveGarments } from '../locations-depth/good-garment
 import { placeRefusals, type ByHand } from '../locations-depth/moves'
 // B-W2b-314 (SCM-196): a posting date apart from the time it happened.
 import { honourPostingDate, postingDateColumn } from '../posting/store'
+import { withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
  * postMoves(): the ONE writer of the stock ledger (plan A1 §2.1, §2.6; SCM-189, SCM-192, SCM-194), called INSIDE the
@@ -722,7 +723,7 @@ function insufficient(found: readonly Shortfall[], facts: Facts, at: (index: num
     const lot = entry.lotId ? facts.lots.get(entry.lotId) : undefined
     const hide = entry.hideId ? facts.hides.get(entry.hideId) : undefined
     const what = [item?.code ?? entry.itemId, lot ? `lot ${lot.code}` : null, hide ? `hide ${hide.code}` : null].filter(Boolean).join(', ')
-    return `Location ${location?.code ?? entry.locationId} holds ${quantityText(entry.holds)} ${item?.baseUom ?? ''} of ${what}; the move takes ${quantityText(entry.takes)}. Stock never goes below zero.`.replace('  ', ' ')
+    return `Location ${location?.code ?? entry.locationId} holds ${withUnit(quantityText(entry.holds), item?.baseUom, 'en')} of ${what}; the move takes ${quantityText(entry.takes)}. Stock never goes below zero.`.replace('  ', ' ')
   }
   const issues = found.map((entry) => ({ path: `${at(entry.index)}/quantity`, message: describe(entry) }))
   return new InsufficientStockError(found.length === 1 ? issues[0]!.message : `${found.length} moves take more than their location holds; stock never goes below zero.`, issues)

@@ -32,6 +32,7 @@ describe('N14: each row opens the window or the page that exists for it', () => 
     chat: () => ran('chat'),
     message: (id: string) => ran(`message ${id}`),
     changes: () => ran('changes'),
+    quote: (id: string) => `/p/A/open/Quote/${id}`,
   } satisfies Parameters<typeof portalWaitDoorsOf>[0]
   const doors = portalWaitDoorsOf(input)
   const of = (kind: string, to: string, id?: string, over = doors) => {

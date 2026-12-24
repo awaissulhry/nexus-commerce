@@ -8,7 +8,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { ProductRow, StyleRow } from '../../api'
 import { decimalText, type Grains } from '../../model'
 import type { LooksState } from '../../gallery/gallery-model'
-import { productCardOf, revisionWords, type ListWords } from '../list-model'
+import { productCardOf, revisionWords, type ListWords, waitsForWord } from '../list-model'
 import { StatusPill } from './StatusPill'
 
 /** The product type's sign on a card whose product has no picture yet. */
@@ -98,7 +98,7 @@ export function StyleCards({ rows, state, selected, onSelected, bulk, grains, lo
                   </div>
                   <div>
                     <dt>{t('list.col.protection')}</dt>
-                    <dd>{card.protection ? card.protection.key === 'list.protection.noClass' ? <Pill tone="warning">{say(card.protection)}</Pill> : say(card.protection) : '—'}</dd>
+                    <dd>{card.protection ? waitsForWord(card.protection) ? <Pill tone="warning">{say(card.protection)}</Pill> : say(card.protection) : '—'}</dd>
                   </div>
                   <div>
                     <dt>{t('list.col.orders')}</dt>

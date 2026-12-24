@@ -62,7 +62,7 @@ describe('why the one button waits', () => {
     expect(kindPatch({ ...form, routeId: 'r1' })).toEqual({ routeTemplateId: 'r1' })
     expect(kindPatch({ ...form, ppe: { ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null } })).toEqual({ defaultPpeCategory: 'NOT_PPE', defaultPpeStandard: null, defaultPpeClass: null })
     // A new one says all of it.
-    expect(kindPatch({ ...kindForm(null), name: ' Cap ' })).toEqual({ name: 'Cap', defaultSizeScaleId: null, routeTemplateId: null, defaultPpeCategory: 'NOT_PPE', defaultPpeStandard: null, defaultPpeClass: null })
+    expect(kindPatch({ ...kindForm(null), name: ' Cap ' })).toEqual({ name: 'Cap', defaultSizeScaleId: null, routeTemplateId: null, defaultPpeCategory: null, defaultPpeStandard: null, defaultPpeClass: null })
   })
 
   it('a kind says its class as its products take it', () => {

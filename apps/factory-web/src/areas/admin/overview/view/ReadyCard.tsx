@@ -13,7 +13,7 @@ import { doneCount, type PackagesOf, type Point, type PointState, type ReadyList
 
 /**
  * "Get the factory ready" (Admin › All settings): the progress, "Fill in the usual things" while something can be made, and two short
- * lists of points. A point's state is a real check, said by its icon and in words for a reader of the page; its name opens the page
+ * lists of points; what nobody of the office can do stands apart, uncounted ("Done at going live"). A point's state is a real check, said by its icon and in words for a reader of the page; its name opens the page
  * where it lives. Draws its model; fetches nothing.
  */
 
@@ -25,6 +25,8 @@ interface PointActions {
   onNumberRight?: (site: EmergencySite) => void
   onNumberChange?: (site: EmergencySite) => void
   onPackages?: (company: PackagesOf, on: boolean) => void
+  /** The button of a point was pressed: its page opens. */
+  onGo?: (point: Point) => void
 }
 
 export function ReadyCard({ lists, plan, onFill, ...actions }: { lists: ReadyLists; plan: FillPlan | null; onFill?: () => void } & PointActions) {
@@ -49,6 +51,7 @@ export function ReadyCard({ lists, plan, onFill, ...actions }: { lists: ReadyLis
       <div className="fw-setup-lists">
         <PointList id="order" title={t('lists.order')} points={lists.order} {...actions} />
         <PointList id="floor" title={t('lists.floor')} points={lists.floor} {...actions} />
+        {lists.later.length > 0 && <PointList id="later" title={t('lists.later')} points={lists.later} {...actions} />}
       </div>
     </Section>
   )
@@ -95,7 +98,7 @@ function languageNames(codes: readonly string[], locale: string): string {
   return new Intl.ListFormat(locale, { type: 'conjunction' }).format(codes.map((code) => names.of(code) ?? code))
 }
 
-function PointRow({ point, onRetry, onNumberRight, onNumberChange, onPackages }: { point: Point } & PointActions) {
+function PointRow({ point, onRetry, onNumberRight, onNumberChange, onPackages, onGo }: { point: Point } & PointActions) {
   const t = useT('factory-setup')
   const ta = useT('admin')
   const Icon = ICON[point.state]
@@ -134,7 +137,7 @@ function PointRow({ point, onRetry, onNumberRight, onNumberChange, onPackages }:
         </Button>
       ) : point.action ? (
         <Button size="sm" asChild>
-          <Link href={point.action.href}>
+          <Link href={point.action.href} onClick={() => onGo?.(point)}>
             {t(`act.${point.action.label}`)}
             <span className="nds-vh"> {name}</span>
           </Link>

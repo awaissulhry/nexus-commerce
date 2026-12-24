@@ -1,7 +1,8 @@
-import { UNITS, type Uom } from '../../product/units/units'
+import type { Uom } from '../../product/units/units'
 import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import { quantityText } from '../ledger/moves'
 import { numberText, type Language } from '../rolls/rolls'
+import { withUnit } from '../../product/units/words'
 
 /**
  * Below the minimum (B-W2b-314; SCM-281 "Low stock alerts"; design warehouse.stock st-metrics "Below minimum"), pure.
@@ -73,7 +74,7 @@ export function lowStockOf(facts: LowStockFacts): LowStockVerdict {
  */
 export function lowStockWords(facts: LowStockFacts & { readonly uom: Uom }, language: Language): string {
   const verdict = lowStockOf(facts)
-  const amount = (value: DecimalInput) => `${numberText(value, language)} ${UNITS[facts.uom].symbol}`
+  const amount = (value: DecimalInput) => withUnit(numberText(value, language), facts.uom, language)
   const parts =
     language === 'it'
       ? `giacenza ${amount(facts.onHand)} + in arrivo ${amount(facts.onOrder)} − riservato ${amount(facts.reserved)}`

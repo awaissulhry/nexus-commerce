@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, output, overrideField } from '@nexus/factory-domain/core/contracts'
+import { SAY_LEFT, SAY_PROTECTION_MAX } from '@nexus/factory-domain/product/styles/say-protection'
 import { addSizesBody, createScaleBody, listScalesQuery, reorderSizesBody, scaleRow, scaleStatusBody, scaleView, updateScaleBody, updateSizeBody } from '@nexus/factory-domain/product/sizes/contracts'
 import {
   colourwayBody,
@@ -46,6 +47,16 @@ export const getStyleContract = defineContract({ params: style, querystring: inp
 export const styleOrdersContract = defineContract({ params: style, response: { 200: styleOrdersView } })
 export const createStyleContract = defineContract({ body: createStyleBody, response: created })
 export const updateStyleContract = defineContract({ params: style, body: updateStyleBody, response: one })
+const styleNamed = { id: id(), code: z.string(), name: z.string() }
+/** "Does it protect the rider?", for one product or many: what was said, and what stays open and why. */
+export const sayProtectionContract = defineContract({
+  body: input({ styleIds: z.array(id()).min(1).max(SAY_PROTECTION_MAX), protects: z.boolean(), override: overrideField().optional() }),
+  response: { 200: output({ said: z.array(output({ ...styleNamed, version: z.number().int() })), left: z.array(output({ ...styleNamed, because: z.enum(SAY_LEFT) })) }) },
+})
+export const sayProtectionBackContract = defineContract({
+  body: input({ styles: z.array(input({ id: id(), version: z.number().int().positive() })).min(1).max(SAY_PROTECTION_MAX) }),
+  response: { 200: output({ open: z.array(output(styleNamed)), kept: z.array(output(styleNamed)) }) },
+})
 export const styleStatusContract = defineContract({ params: style, body: styleStatusBody, response: one })
 export const garmentTrackingContract = defineContract({ params: style, body: garmentTrackingBody, response: one })
 

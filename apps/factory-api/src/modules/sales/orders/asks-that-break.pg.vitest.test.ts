@@ -254,7 +254,7 @@ describe('AB-4, AB-5, AB-6: the changed order (D3), its answer, its end', { time
     await nothingToB(events)
   })
 
-  it('a cancelled order asks nothing: the ask withdrawn with why, its task gone, an answer after that refused', async () => {
+  it('a cancelled order asks nothing: the ask withdrawn without our reason, its task gone, an answer after that refused', async () => {
     const asked = await ok(sales, 'POST', `/sales/orders/${orders.noPrices.orderId}/ask-acceptance`, { version: (await one<{ version: number }>('SELECT version FROM "SalesOrder" WHERE id = $1', [orders.noPrices.orderId])).version })
     await relay()
     const { version } = await one<{ version: number }>('SELECT version FROM "SalesOrder" WHERE id = $1', [orders.noPrices.orderId])
@@ -267,7 +267,9 @@ describe('AB-4, AB-5, AB-6: the changed order (D3), its answer, its end', { time
     const late = await send(buyerA, 'POST', `/portal/approvals/${asked.approvalRequestId}/answer`, { decision: 'APPROVED', typedName: 'Anna Buyer', version: ended.version })
     expect(late.status).not.toBe(200)
     const history = await one<{ reason: string }>(`SELECT reason FROM "AuditLog" WHERE action = 'orders.endAsks' AND "recordId" = $1`, [orders.noPrices.orderId])
-    expect(history.reason).toContain('Made-up: the season was called off.')
+    // The customer reads that it was cancelled and no more; why is ours, and stays on the order and in its own history.
+    expect(history.reason).toBe('L’ordine è stato annullato.')
+    expect(await one('SELECT reason FROM "AuditLog" WHERE action = \'orders.cancel\' AND "recordId" = $1', [orders.noPrices.orderId])).toEqual({ reason: 'Made-up: the season was called off.' })
     await nothingToB(events)
   })
 })

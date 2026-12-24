@@ -188,7 +188,7 @@ describe('approved sources (SCM-005)', () => {
   it('refuses in words: a unit the material does not convert, a party that is not a supplier, a one-company supplier for every company, a colour of another material', async () => {
     const body = { companyId: A.companyA, partyId: S3, itemId: A.leather, itemColourId: A.leatherBLK }
     const unit = await refused('buyer', 'POST', '/purchasing/supplier-items', { ...body, purchaseUom: 'KG' }, 400)
-    expect(unit.issues).toEqual([{ path: 'body/purchaseUom', message: "The material converts M2, DM2, FT2, HIDE: the supplier's unit must be one of them." }])
+    expect(unit.issues).toEqual([{ path: 'body/purchaseUom', message: "The material converts m², dm², ft², hides: the supplier's unit must be one of them." }])
     expect((await refused('buyer', 'POST', '/purchasing/supplier-items', { ...body, partyId: A.brand }, 400)).message).toBe('Seed Racing is not a supplier.')
     expect((await refused('buyer', 'POST', '/purchasing/supplier-items', { ...body, companyId: null, partyId: S2 }, 400)).message).toBe('Second Tannery Srl supplies one company only: its source holds for that company.')
     expect((await refused('buyer', 'POST', '/purchasing/supplier-items', { ...body, itemColourId: A.liningGRY }, 400)).message).toBe('Not a colour of this material.')

@@ -35,6 +35,8 @@
   },
   "door": {
     "office": {
+      "OFFER": "Apri l'offerta",
+      "FIRST_PIECE": "Apri Produzione",
       "DESIGN": "Guarda il disegno",
       "SAMPLE": "Apri il campione",
       "ACCEPT": "Apri le modifiche",
@@ -61,6 +63,8 @@
       "FLOOR_ASK": "Rispondi…"
     },
     "portal": {
+      "OFFER": "Aprite l'offerta",
+      "FIRST_PIECE": "Aprite la chat",
       "DESIGN": "Guardate il disegno",
       "SAMPLE": "Guardate il campione",
       "ACCEPT": "Guardate l'ordine…",

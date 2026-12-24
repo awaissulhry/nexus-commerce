@@ -14,6 +14,7 @@ import { movedFromDeposits, type MovedDepositMoney } from '../../payments/paid-o
 import { underpaymentsWrittenOff } from '../../payments/write-offs/sums'
 import type { Reader } from './store'
 import { riskRulesOf } from './view-facts'
+import type { GroupToday } from '../../../core/today'
 
 /**
  * The later columns of a Sales › Orders row (B-TH-059; threads plan TH-4; features O-SAL-ORD-LIST.grid-F16 Progress,
@@ -79,7 +80,7 @@ export interface LaterColumns {
 }
 
 export interface LaterOptions {
-  readonly today: BusinessDate
+  readonly today: GroupToday
   /** Count the progress (the Progress column is shown or written). */
   readonly progress: boolean
 }
@@ -169,7 +170,7 @@ export async function orderLaterColumns(client: Reader, actor: Actor, orders: re
       sites,
       internalNote: order.internalNote,
       priority: { level: order.priorityLevel, words: PRIORITY_WORDS[order.priorityLevel], number: order.priority, urgentReason: order.urgentReason },
-      atRisk: atRiskOf(order.status, order.promiseDate, options.today, riskDaysFor(rules, order.companyId)),
+      atRisk: atRiskOf(order.status, order.promiseDate, options.today.of(order.companyId), riskDaysFor(rules, order.companyId)),
       // B-CW-010: one truth — the mark is the state's (URGENT, else REGULAR) when the reader gives states.
       customerUrgency: urgencyStates ? (urgencyState ? (urgencyState.state === 'URGENT' ? 'URGENT' : 'REGULAR') : null) : (urgency?.get(order.id) ?? null),
       customerUrgencyState: urgencyState,

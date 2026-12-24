@@ -13,6 +13,7 @@ import { kpiReading } from '../kpis/value'
 import { wipDrill } from '../kpis/drills/wip'
 import { dayOrNull } from '../sources/common'
 import { today } from '../today'
+import { oneDay } from '../../../core/today'
 
 /**
  * What a person's morning e-mail says (B-W2b-435; ANA-032), read AS THAT PERSON (`person`: a caller with their office context and
@@ -79,7 +80,7 @@ async function late(person: CommandCaller, actor: Actor, scope: DigestScope, tod
       where: {
         AND: [
           scopeWhere(actor, ORDERS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.SalesOrderWhereInput,
-          { companyId: { in: [...scope.companyIds] }, ...lateWhere(today, floor) },
+          { companyId: { in: [...scope.companyIds] }, ...lateWhere(oneDay(today), floor) },
         ],
       },
       take: LIMIT,

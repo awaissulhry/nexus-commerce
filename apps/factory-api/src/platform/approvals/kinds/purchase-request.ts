@@ -4,6 +4,7 @@ import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import type { ApprovalKindDefinition, ApprovalSubject, Reader, TaskRef } from './kind'
+import { withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
  * PURCHASE_REQUEST (SCM-035; B-W2b-332): a request to buy from someone in the office (factory-db PurchaseRequest), before it
@@ -69,7 +70,7 @@ async function readSubject(client: Reader, recordId: string): Promise<ApprovalSu
     companyId: row.companyId,
     siteId: row.siteId,
     label: `Request to buy · ${material}`.slice(0, 200),
-    summary: `${quantity.replace(/\.?0+$/, '')} ${row.uom} of ${material} by ${needDate} at ${row.site.code}${forOrder}`.slice(0, 500),
+    summary: `${withUnit(quantity.replace(/\.?0+$/, ''), row.uom, 'en')} of ${material} by ${needDate} at ${row.site.code}${forOrder}`.slice(0, 500),
     facts: {
       estimatedValue: value,
       materialKind: row.item?.kind ?? null,

@@ -1,7 +1,7 @@
 import type { Issue } from '../../core/errors'
 import type { Words } from '../../sales/portal-ordering/rules'
 import { LABEL_NUMBER_PATH, type ReleaseCheckCode, type ReleaseChecklist } from '../work-orders/release'
-import { passableCodeOf, RELEASE_OVERRIDE_CODES, type ReleaseOverrideCode, type ReleaseOverrideRights } from '../work-orders/release-overrides'
+import { NO_STEPS_PATH, passableCodeOf, RELEASE_OVERRIDE_CODES, type ReleaseOverrideCode, type ReleaseOverrideRights } from '../work-orders/release-overrides'
 
 /**
  * "Print and start the work" runs today's release checks first (owb- order workflow, S3 ss2 step 2.1; settle L1, plan.md § 5 A + H,
@@ -50,7 +50,7 @@ export type CheckClass = (typeof CHECK_CLASSES)[number]
  * WORK_ORDER_SERIES, SAME_SIZE_TWICE) — and (owr-ov-b1, BLOCKS B27) BASKETS: more baskets than one print makes (the press refused it,
  * the preview never said it).
  */
-export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS', 'BASKETS', 'PRODUCT_RELEASE', 'FIRST_YES_WAITS', 'SIZES_TO_FOLLOW' /* owr-s2-ov2b */, 'MAKING_SITE', 'WORK_ORDER_SERIES', 'SAME_SIZE_TWICE' /* vid PR-17 */, 'SEVERAL_TO_MEASURE', 'SEVERAL_SHEETS', 'CERTIFICATE_LATER', 'SHEET_KEPT_BACK', 'MAKING_SITE_INACTIVE', 'REVISION_OBSOLETE' /* FR-2 */, 'WAY_NO_PLACE', 'WAY_TWICE', 'WAY_LAST_STAYS', 'WAY_AT_CUTTING', 'REST_WITHOUT_YES', 'CERTIFICATE_CHECK', 'NO_START_SIZE', 'MEASURES_NOT_COMPARED', 'NO_MEASURE_COMPARED', 'PRICE_YES_WAITS', 'PRICE_YES_NO', 'CUSTOMER_ASKS', 'DESIGN_WAITS', 'DESIGN_BEFORE', 'LEATHER_NOT_FOLLOWED', 'MADE_FOR', 'DRAWING_NOT_PRINTED', 'DESIGN_NO'] as const
+export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS', 'BASKETS', 'PRODUCT_RELEASE', 'FIRST_YES_WAITS', 'SIZES_TO_FOLLOW' /* owr-s2-ov2b */, 'MAKING_SITE', 'WORK_ORDER_SERIES', 'SAME_SIZE_TWICE' /* vid PR-17 */, 'SEVERAL_TO_MEASURE', 'SEVERAL_SHEETS', 'CERTIFICATE_LATER', 'SHEET_KEPT_BACK', 'MAKING_SITE_INACTIVE', 'REVISION_OBSOLETE' /* FR-2 */, 'WAY_NO_PLACE', 'WAY_TWICE', 'WAY_LAST_STAYS', 'WAY_AT_CUTTING', 'REST_WITHOUT_YES', 'CERTIFICATE_CHECK', 'NO_START_SIZE', 'MEASURES_NOT_COMPARED', 'NO_MEASURE_COMPARED', 'PRICE_YES_WAITS', 'PRICE_YES_NO', 'CUSTOMER_ASKS', 'DESIGN_WAITS', 'DESIGN_BEFORE', 'LEATHER_NOT_FOLLOWED', 'MADE_FOR', 'DRAWING_NOT_PRINTED', 'DESIGN_NO', 'PROTECTION_NOT_SAID'] as const
 export type PrintExtraCheck = (typeof PRINT_EXTRA_CHECKS)[number]
 
 /** The garments carry a serial number each, and the product has no label to print it on: "Make the standard label" in the same window. */
@@ -68,6 +68,7 @@ export const CHECK_CLASS: Readonly<Record<PrintCheckCode, CheckClass>> = Object.
   BATCH_NUMBER: 'STRUCTURE',
   CERTIFICATE: 'LAW',
   COMPLIANCE_GATE: 'LAW',
+  PROTECTION_NOT_SAID: 'LAW', // nobody said yet if the product protects its rider: one press answers it
   CREDIT_HOLD: 'MONEY',
   HOLDS: 'HOLD',
   MATERIAL: 'WARN',
@@ -205,6 +206,9 @@ export interface PrintCheckAnswer {
 
 const wordsOf = (issue: Issue): string => issue.message
 
+/** A product without steps: nothing is missing in the factory. Of one that this press puts in use first, its own stop (NO_STEPS) says it already. */
+const NO_STEPS_WORDS: Words = Object.freeze({ en: 'The product has no steps yet: nothing of it is scanned on its way through the factory.', it: 'Il prodotto non ha ancora fasi: niente viene letto lungo il suo percorso in fabbrica.' })
+
 /**
  * Every problem of every work order (each BLOCKED check's problems, in the checks' order) and of the print, classed; refused when
  * one is not a WARN; a material shortage asks for a reason, and (owr-ov-b1) a release stop this person may pass is listed under its
@@ -212,13 +216,22 @@ const wordsOf = (issue: Issue): string => issue.message
  */
 export function printProblems(checks: readonly WorkOrderChecks[], extras: readonly ExtraProblem[] = [], rights: ReleaseOverrideRights = { scope: false }): PrintCheckAnswer {
   const problems: PrintProblem[] = []
+  /** Passed with the press and said by another line. */
+  const saidElsewhere = new Set<string>()
+  const saysNoSteps = (product: ProblemProduct | undefined) => product !== undefined && extras.some((extra) => extra.override === 'NO_STEPS' && extra.product?.id === product.id)
   for (const entry of checks) {
     for (const check of entry.checklist.checks) {
       if (check.state !== 'BLOCKED') continue
       for (const issue of check.problems) {
         const code: PrintCheckCode = passableCodeOf(check.code, issue, rights) ?? (issue.path === LABEL_NUMBER_PATH ? LABEL_NUMBER : check.code)
-        const params = entry.params?.[issue.path] // vid PR-17
-        problems.push({ code, class: CHECK_CLASS[code], workOrderNumber: entry.workOrderNumber, ...(entry.product ? { product: entry.product } : {}), words: wordsOf(issue), ...(params ? { params } : {}), ...(issue.words ? { said: issue.words } : {}) })
+        const noSteps = issue.path === NO_STEPS_PATH
+        if (noSteps && saysNoSteps(entry.product)) {
+          saidElsewhere.add(code)
+          continue
+        }
+        const params = entry.params?.[issue.path] ?? (noSteps ? { noSteps: 1 } : undefined) // vid PR-17
+        const said = issue.words ?? (noSteps ? NO_STEPS_WORDS : undefined)
+        problems.push({ code, class: CHECK_CLASS[code], workOrderNumber: entry.workOrderNumber, ...(entry.product ? { product: entry.product } : {}), words: wordsOf(issue), ...(params ? { params } : {}), ...(said ? { said } : {}) })
       }
     }
   }
@@ -230,7 +243,7 @@ export function printProblems(checks: readonly WorkOrderChecks[], extras: readon
     problems,
     refused: problems.some((problem) => problem.class !== 'WARN'),
     needsMaterialReason: listed.has('MATERIAL'),
-    overrideCodes: [...new Set<string>([...RELEASE_OVERRIDE_CODES.filter((code) => listed.has(code)), ...productCodes])],
+    overrideCodes: [...new Set<string>([...RELEASE_OVERRIDE_CODES.filter((code) => listed.has(code) || saidElsewhere.has(code)), ...productCodes])],
   }
 }
 
@@ -265,6 +278,12 @@ export const severalSheetsWords = (seq: number, sheets: number): Words => ({
 export const sheetsOnOrderWords = (count: number): Words => ({
   en: count === 1 ? 'A sheet of measures lies on the order and on no line: no garment is cut to it. Put it on the line of its person.' : `${count} sheets of measures lie on the order and on no line: no garment is cut to them. Put each on the line of its person.`,
   it: count === 1 ? 'Una scheda misure è sull’ordine e su nessuna riga: nessun capo si taglia secondo quella. Mettila sulla riga della sua persona.' : `${count} schede misure sono sull’ordine e su nessuna riga: nessun capo si taglia secondo quelle. Metti ognuna sulla riga della sua persona.`,
+})
+
+/** Nobody said yet if the product protects its rider: asked once, before its first work. */
+export const protectionNotSaidWords = (product: string): Words => ({
+  en: `Nobody said yet if ${product} protects the rider.`,
+  it: `Nessuno ha ancora detto se ${product} protegge chi lo indossa.`,
 })
 
 /** A line that does not start yet hides nothing: what its product lacks by law takes days, so it is said now. */

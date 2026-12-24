@@ -70,6 +70,16 @@ describe('the calls for a hurt person without a report', () => {
     expect(draw({})).not.toContain('as a mistake')
   })
 
+  it('said to be a mistake while somebody stood there: they are named first, as who to ask; never who only said that they come, could not, or has no name here', () => {
+    const mistake = { calledOff: true, takenBack: true, mistake: true }
+    const html = draw(mistake)
+    expect(html).toMatch(/<b>Ask Sara Seed: they stood there\.<\/b>[^]*Came: Sara Seed[^]*Yes, it was a mistake/)
+    expect(html).not.toMatch(/Ask [^.]*Omar|Ask [^.]*somebody/)
+    const there = call.came[0]!
+    expect(draw({ ...mistake, came: [there, { ...there, name: 'Lea Seed' }, { ...there, name: null }] })).toContain('Ask Sara Seed, Lea Seed: they stood there.')
+    for (const over of [{}, { ...mistake, came: [{ ...there, name: null }] }, { ...mistake, came: [{ ...there, here: null }] }]) expect(draw(over)).not.toContain('Ask ')
+  })
+
   it('who may read it has one press to who called and what was said; nobody else sees that there is such a press', () => {
     expect(draw({ canOpen: true })).toContain('Who called and what was said')
     expect(draw()).not.toContain('Who called and what was said')

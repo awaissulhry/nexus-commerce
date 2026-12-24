@@ -217,7 +217,7 @@ function OrderCard({ card, model, actions, menuOf, row: asRow }: { card: BoardCa
       {/* what needs a look; an order that is on time says nothing */}
       {late || urgent || holds.length > 0 || day ? (
         <span className="fw-pboard-chips">
-          {day ? <small>{tb('board.sentOn', { date: formatDate(day, { locale }) })}</small> : null}
+          {day ? other?.quote ? <Pill tone={other.quote === 'ASKS' ? 'warning' : 'neutral'}>{tb(`board.quote.${other.quote}`)}</Pill> : <small>{tb('board.sentOn', { date: formatDate(day, { locale }) })}</small> : null}
           {late && row.health ? <HealthPill face="customer" {...healthInputOf({ ...row.health, reason: null })} /> : null}
           {row.health?.reason ? <small>{row.health.reason.words[locale]}</small> : null}
           {urgent ? <Pill tone="warning">{urgent}</Pill> : null}

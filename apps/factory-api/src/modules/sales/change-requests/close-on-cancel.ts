@@ -1,4 +1,3 @@
-import { reasonForCustomer } from '@nexus/factory-domain/sales/orders/turned-down'
 import type { CommandTools } from '../../../core/command'
 import { withdrawOpenInCancel } from '../../../platform/approvals-out/office'
 import { reverseInCommand } from '../../../platform/approvals-out/override-acts' // owr-s3-asks
@@ -8,7 +7,7 @@ import { lockRequest, type Reader } from './store'
 
 /**
  * gh-s1-cancel-requests (glitch hunt 12-07, F8; lead 43's word): a cancelled order's change requests that still wait — OPEN, or
- * COUNTERED — are answered by the cancel itself, in its own command: REFUSED with the cancel's words (the order's language), the
+ * COUNTERED — are answered by the cancel itself, in its own command: REFUSED because the order was cancelled (the order's language), the
  * counter-offer that still waits for the customer withdrawn. Before, they stayed open on a cancelled order: Approvals kept asking for
  * them, the portal said "waiting", and one the customer had said yes to could be closed by no door at all (Refuse is not offered for
  * it; Accept would carry a change out on a cancelled order). `keep`: the request whose accept cancels the order (it is answered by
@@ -21,17 +20,15 @@ import { lockRequest, type Reader } from './store'
  * back): that one request stays, named in the history; Refuse ends it in one step (./refuse-agreed.ts).
  *
  * s2-lines-tabs: the new lines the customer asked for that still wait end the same way (line-asks/refuse endLineAsksInCommand): REFUSED by
- * a person's cancel with its words, WITHDRAWN with the order by a system cancel. None stays asked on a cancelled order.
+ * a person's cancel, WITHDRAWN with the order by a system cancel. None stays asked on a cancelled order.
  *
  * s2-lines-tabs: an order that is CLOSED ends its change requests too, by the system's part of this one rule (endRequestsWithOrder below,
  * called by the worker: orders/asks-follow.ts endAsksOf). Before, a request still open on a closed order waited for ever.
  */
-export async function closeRequestsInCancel(tools: CommandTools, order: { readonly id: string; readonly companyId: string; readonly partyId: string; readonly language: string | null }, input: { readonly reason: string | null; readonly keep?: string | null }): Promise<string[]> {
+export async function closeRequestsInCancel(tools: CommandTools, order: { readonly id: string; readonly companyId: string; readonly partyId: string; readonly language: string | null }, input: { readonly keep?: string | null } = {}): Promise<string[]> {
   const byId = tools.context.audience === 'office' ? tools.context.actorId : null
-  // The reason as typed, without its own closing stop (the sentence ends once).
-  const typed = reasonForCustomer(input.reason)?.trim()
-  const why = typed ? typed.replace(/[.!?…]+$/u, '') || null : null
-  const answer = (order.language === 'en' ? `The order was cancelled${why ? `: ${why}` : ''}.` : `L’ordine è stato annullato${why ? `: ${why}` : ''}.`).slice(0, 2000)
+  // Why we cancelled is ours: it stands on the order and in its history. Who wants to tell the customer writes to them.
+  const answer = order.language === 'en' ? 'The order was cancelled.' : 'L’ordine è stato annullato.'
   const { ids } = await endRequests(tools, order, answer, byId, input.keep ?? null)
   await endLineAsksInCommand(tools, order, answer, byId) // s2-lines-tabs
   return ids

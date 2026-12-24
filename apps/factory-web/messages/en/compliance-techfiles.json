@@ -167,6 +167,7 @@
     "ARCHIVED": "Archived"
   },
   "ppe": {
+    "NOT_SAID": "Not said yet if it protects",
     "NOT_PPE": "Not PPE",
     "CATEGORY_I": "PPE category I",
     "CATEGORY_II": "PPE category II",
@@ -213,6 +214,7 @@
     "openPoints": "Every point must be reviewed or marked not applicable first.",
     "openPointsList_one": "{count} point still open: {points}. Review it or mark it not applicable.",
     "openPointsList_other": "{count} points still open: {points}. Review them or mark them not applicable.",
+    "notSaid": "Nobody said yet if the product protects the rider: say it on its page first.",
     "certificateNeeded": "A category II or III garment needs the certificate it supports: name it with Edit.",
     "notComplete": "Only a complete file is reopened.",
     "reviewed": "It is reviewed already.",

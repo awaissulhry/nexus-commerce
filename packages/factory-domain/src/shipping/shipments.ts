@@ -77,7 +77,8 @@ export const beyondReleased = (cell: CellCount, more: number): number => Math.ma
 export function unreleasedCheck(cell: CellCount & { readonly label: string; readonly tracking: 'BATCH' | 'SERIAL' }, more: number, may: boolean): CheckResult | null {
   const problems = shippableProblems(cell, more)
   if (problems.length === 0) return null
-  return { code: SHIP_UNRELEASED, words: problems.join(' '), overridable: may && cell.tracking === 'BATCH' }
+  // What came back opened waits for Quality: no reason sends it out before their word.
+  return { code: SHIP_UNRELEASED, words: problems.join(' '), overridable: may && cell.tracking === 'BATCH' && !cell.onHold }
 }
 
 // ---- lines ------------------------------------------------------------------------------------------------------

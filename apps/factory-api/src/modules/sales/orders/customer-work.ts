@@ -3,7 +3,7 @@ import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { PRIORITY_LEVELS, type PriorityLevel } from '@nexus/factory-domain/planning/backlog/rank'
 import { ORDER_PHASES, type OrderPhase } from '@nexus/factory-domain/production-brand/stages'
@@ -29,6 +29,7 @@ import { whereOf } from './orders'
 import { phaseCountsByParty } from './production-columns'
 import { asDay, dayOf, type Reader } from './store'
 import { waitingForMeasuresOnly } from '../orders-depth/approval'
+import { groupToday, onItsDay, type GroupToday } from '../../../core/today'
 
 /**
  * B-CL-001 / B-CL-003 (customers list, 13-backend §1, §3, §4; settles T2, T3, T13): where each customer's work stands.
@@ -102,7 +103,7 @@ const emptyPhases = (): Record<OrderPhase, number> => ({ NOT_SENT: 0, NOT_STARTE
  * The work facts of the reader's customers (all of them, or only `partyIds`), 12 statements at most and the waiting read's own. The ONE body
  * of the band, the `work=` door, the needs order and the route's chips (13-backend §1).
  */
-export async function partyWorkKeys(client: Reader, context: OfficeContext, today: BusinessDate, partyIds?: readonly string[]): Promise<PartyWorkFacts> {
+export async function partyWorkKeys(client: Reader, context: OfficeContext, today: GroupToday, partyIds?: readonly string[]): Promise<PartyWorkFacts> {
   const actor = actorOf(context)
   const base = whereOf(context, {}, today)
   const only: Prisma.SalesOrderWhereInput = partyIds ? { partyId: { in: [...partyIds] } } : {}
@@ -256,10 +257,10 @@ export async function customersWork(caller: CommandCaller, query: { readonly par
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   const ids = partyIdsTermOf(query.partyIds)
-  const today = businessDate(serverClock.now())
   const withheld: 'replies'[] = grantsFor(actor, THREADS_READ).length === 0 ? ['replies'] : []
   const limited = limitedToSomeCustomers(context)
   return caller.withClient(async (client) => {
+    const today = await groupToday(client, serverClock.now())
     // R0: the customers the reader reaches, by its parties AND its orders.
     const reached = (
       await client.party.findMany({
@@ -281,7 +282,7 @@ export async function customersWork(caller: CommandCaller, query: { readonly par
     const levels = await client.salesOrder.groupBy({ by: ['partyId', 'priorityLevel'], where: scoped({ status: { in: [...OPEN_STATUSES] } }, { priorityLevel: { in: ['URGENT', 'HIGH'] } }), _count: { _all: true } })
     // R5: the next promise from today on, over every company (promisesOf.next).
     const promises = new Map(
-      (await client.salesOrder.groupBy({ by: ['partyId'], where: scoped({ status: { in: [...PROMISE_STATUSES] } }, { promiseDate: { gte: asDay(today) } }), _min: { promiseDate: true } })).map((row) => [row.partyId, row._min.promiseDate]),
+      (await client.salesOrder.groupBy({ by: ['partyId'], where: scoped({ status: { in: [...PROMISE_STATUSES] } }, onItsDay<Prisma.SalesOrderWhereInput>(today, (day) => ({ promiseDate: { gte: asDay(day) } }))), _min: { promiseDate: true } })).map((row) => [row.partyId, row._min.promiseDate]),
     )
     // R6: every order and the last order date (the switcher's rule).
     const all = new Map((await client.salesOrder.groupBy({ by: ['partyId'], where: scoped(), _count: { _all: true }, _max: { orderDate: true } })).map((row) => [row.partyId, row]))
@@ -327,5 +328,5 @@ export async function customersWork(caller: CommandCaller, query: { readonly par
 
 // ── B-CL-001: the sales module registers its reader for the parties list, once, when the module loads (./routes imports this file;
 // the worker's customers file loads it too) — as ./customer-urgency registers production's reader ──
-usePartyWork({ of: (caller, client) => partyWorkKeys(client, officeContextOf(caller), businessDate(serverClock.now())) })
+usePartyWork({ of: async (caller, client) => partyWorkKeys(client, officeContextOf(caller), await groupToday(client, serverClock.now())) })
 // ── end B-CL-001 ──

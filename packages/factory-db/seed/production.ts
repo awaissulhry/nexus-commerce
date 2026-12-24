@@ -237,6 +237,7 @@ export async function seed(context: SeedContext): Promise<ProductionSeed> {
         sizes: SIZES.map((size) => size.code),
         baseSize: '52',
         ppeCategory: PpeCategory.CATEGORY_II,
+        protectionSaid: true,
         ppeStandard: 'EN 17092-3:2020',
         ppeClass: 'AA',
         status: StyleStatus.ACTIVE,

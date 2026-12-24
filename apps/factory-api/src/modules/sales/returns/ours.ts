@@ -1,4 +1,5 @@
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
+import { protects } from '@nexus/factory-domain/product/styles/rules'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { oursAnswer, oursWords, type NumberFacts, type OursAnswer, type OursRefusal } from '@nexus/factory-domain/sales/returns/ours'
 import { SALES_RETURNS_DECIDE, SALES_RETURNS_VIEW } from '@nexus/factory-domain/sales/returns/permissions'
@@ -81,7 +82,7 @@ export async function oursOf(db: Reader, actor: Actor, ask: OursAsk): Promise<Ou
   const serial = (await db.garmentSerial.findMany({ where: { serial: { in: forms } }, select: SERIAL }))[0] ?? null
   const cell = serial?.workOrderSize ?? (await db.variant.findFirst({ where: { OR: [{ sku: { in: forms } }, { gtin: { in: forms } }] }, select: { styleId: true, colourwayId: true, size: true } }))
   if (!cell || !(await reachesStyleBrand(db, actor, SALES_RETURNS_DECIDE, cell.styleId))) return refusedOurs('UNKNOWN', label)
-  const style = await db.style.findUnique({ where: { id: cell.styleId }, select: { id: true, code: true, name: true, ppeCategory: true, companyId: true } })
+  const style = await db.style.findUnique({ where: { id: cell.styleId }, select: { id: true, code: true, name: true, ppeCategory: true, protectionSaid: true, companyId: true } })
   const colourway = await db.colourway.findUnique({ where: { id: cell.colourwayId }, select: { id: true, code: true, name: true } })
   if (!style || !colourway || (style.companyId !== null && style.companyId !== ask.rma.companyId)) return refusedOurs('UNKNOWN', label)
 
@@ -89,7 +90,7 @@ export async function oursOf(db: Reader, actor: Actor, ask: OursAsk): Promise<Ou
   const shelves = sku?.itemId ? await shelvesOf(db, ask.rma.siteId, sku.itemId) : []
   const onShelves = shelves.reduce((sum, shelf) => sum + shelf.pieces, 0)
   const garment: OursGarment = {
-    style: { id: style.id, code: style.code, name: style.name, ppe: style.ppeCategory !== 'NOT_PPE' },
+    style: { id: style.id, code: style.code, name: style.name, ppe: protects(style) },
     colourway,
     size: cell.size,
     sku,
