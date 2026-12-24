@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 import { ArrowLeftRight, Copy, Crop, Download, FlipHorizontal2, RotateCw, Sparkles, SquareDashed, Trash2, Upload } from 'lucide-react'
 
 import { cdnFit } from '@/design-system/lib/cdn-image'
-import { Banner, Listbox, Menu, Modal, type MenuItemDef } from '@/design-system/components'
+import { Banner, Listbox, Menu, Modal, type MenuItemDef, useNarrow } from '@/design-system/components'
 import { Button, Checkbox, Input, Pill, SegmentedControl, Tag } from '@/design-system/primitives'
 import { chooseFiles } from './chooseFiles'
 import { framePixels, moveFrame, pullFrame, startFrame, wholeFrame, type Corner, type CropFrame } from './cropFrame'
@@ -47,6 +47,7 @@ export interface PhotoWindowProps {
 
 /** One photo (2026-12-24): big, where buyers see it, its texts in every language, its language versions, and what can be done with it. */
 export function PhotoWindow(props: PhotoWindowProps) {
+  const phone = useNarrow()
   const { read, facts, lines, layouts, places, photo, held, onClose, onOpen, onStep } = props
   const [change, setChange] = useState<Change>(NONE), [everywhere, setEverywhere] = useState(true), [busy, setBusy] = useState<string | null>(null), [error, setError] = useState<string | null>(null)
   const id = photo?.id ?? null
@@ -76,10 +77,10 @@ export function PhotoWindow(props: PhotoWindowProps) {
   const copies = (photo.copies ?? []).filter(c => !photo.merged?.some(m => m.id === c)).length, told = versionWords(read, photo, uses)
 
   return <Modal open onClose={onClose} size="xxl" title={title} subtitle={[file, video ? null : pixelWords(photo), sizeWords(photo.fileSize), addedWords(photo.createdAt)].filter(Boolean).join(' · ')} footer={<>
-    <Button variant="danger-outline" heldReason={held} onClick={() => props.onDelete(photo)}><Trash2 size={15} aria-hidden />Delete</Button>
+    <Button touch={phone} variant="danger-outline" heldReason={held} onClick={() => props.onDelete(photo)}><Trash2 size={15} aria-hidden />Delete</Button>
     <span className={w.footText}>Changes reach buyers only when you publish.</span>
-    <Button variant="secondary" asChild><a href={photo.url} download={file ?? photo.label} target="_blank" rel="noopener noreferrer"><Download size={15} aria-hidden />Download</a></Button>
-    <Button variant="primary" heldReason={held} onClick={() => props.onReplace(photo)}><ArrowLeftRight size={15} aria-hidden />Replace everywhere</Button>
+    <Button touch={phone} variant="secondary" asChild><a href={photo.url} download={file ?? photo.label} target="_blank" rel="noopener noreferrer"><Download size={15} aria-hidden />Download</a></Button>
+    <Button touch={phone} variant="primary" heldReason={held} onClick={() => props.onReplace(photo)}><ArrowLeftRight size={15} aria-hidden />Replace everywhere</Button>
   </>}>
     <div className={w.photo} onKeyDown={onKeyDown}>
       {error && <div style={{ gridColumn: '1 / -1' }}><Banner tone="danger" title="This did not work" onDismiss={() => setError(null)}>{error}</Banner></div>}

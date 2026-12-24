@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { Check, RefreshCw } from 'lucide-react'
 import type { MediaSetRef } from '@nexus/shared/media-plan'
 
-import { Banner, FileDropzone, Listbox, Modal, ProgressBar } from '@/design-system/components'
+import { Banner, FileDropzone, Listbox, Modal, ProgressBar, useNarrow } from '@/design-system/components'
 import { Button, Pill, SegmentedControl } from '@/design-system/primitives'
 import type { Board } from './board'
 import { languageWord, sizeWords, textLanguages } from './libraryModel'
@@ -34,6 +34,7 @@ const bytes = (items: readonly UploadItem[]) => items.reduce((n, i) => n + i.siz
  * says how far it is. The window may close: the files go on, and the button puts each one in its slot as soon as it is in.
  */
 export function UploadWindow({ read, lines, board, store, items, open, onClose, place, onPlace, onFiles, left, onLeft, onPut }: UploadWindowProps) {
+  const phone = useNarrow()
   const [by, setBy] = useState('name')
   const slots = useMemo(() => plannedSlots(read, place, items), [read, place, items]), order = useMemo(() => uploadOrder(items), [items])
   const ready = items.filter(i => !isMoving(i) && !needsWord(i)), stopped = items.filter(i => i.status.kind === 'failed'), look = items.filter(i => i.status.kind !== 'failed' && (needsWord(i) || i.notes.length > 0))
@@ -55,8 +56,8 @@ export function UploadWindow({ read, lines, board, store, items, open, onClose, 
 
   return <Modal open={open} onClose={onClose} size="xxl" title="Upload photos" subtitle={`${read.name ?? read.sku} · Nexus reads the file name and picks the slot`} footer={<>
     <span className={w.footText}>{noPlace > 0 && <b data-tone="warning">Choose a place for {noPlace} photo{noPlace === 1 ? '' : 's'}. </b>}{items.length ? 'You can close this window. The upload goes on by itself.' : 'Nothing goes to a channel before you publish.'}</span>
-    <Button variant="secondary" onClick={onClose}>Close</Button>
-    <Button variant="primary" heldReason={held} onClick={onPut}><Check size={15} aria-hidden />{goes ? `Put ${goes} photo${goes === 1 ? ' in its place' : 's in their places'}` : 'Put them in their places'}</Button>
+    <Button touch={phone} variant="secondary" onClick={onClose}>Close</Button>
+    <Button touch={phone} variant="primary" heldReason={held} onClick={onPut}><Check size={15} aria-hidden />{goes ? `Put ${goes} photo${goes === 1 ? ' in its place' : 's in their places'}` : 'Put them in their places'}</Button>
   </>}>
     {left.length > 0 && <Banner tone="warning" title={`${left.length} file${left.length === 1 ? ' was' : 's were'} left out`} onDismiss={onLeft}>{left.join(' ')}</Banner>}
     <div className={w.upTop}>

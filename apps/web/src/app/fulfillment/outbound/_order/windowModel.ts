@@ -146,7 +146,7 @@ export function heroOf(o: WindowOrder, ctx: HeroContext): Hero {
     const until = o.wait?.until ? whenInSentence(o.wait.until, { now }) : null
     return {
       tone: 'warning', icon: 'pause', title: `The parcel waits${until ? ` until ${until}` : ''}`,
-      desc: `${(o.wait?.reason ?? first.words).replace(/[.!?]+$/, '')}. No label and no "shipped" before that. Then it ships as ordered, by itself${urgent ? ` (${lower(urgent)})` : ''}.`,
+      desc: `${(o.wait?.reason ?? first.words).replace(/[.!?]+$/, '')}. Nobody can print its label before that. Then it ships as ordered${urgent ? ` (${lower(urgent)})` : ''}.`,
       action: { kind: 'end_wait' }, label: 'Release',
     }
   }

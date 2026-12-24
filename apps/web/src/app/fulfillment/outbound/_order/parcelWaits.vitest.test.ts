@@ -1,0 +1,99 @@
+/**
+ * The parcel waits (the buyer was asked, or somebody holds the order): what each Outbound screen says about it, and which
+ * button it offers. The server refuses the same steps; these are the words before the press. Invented orders only.
+ */
+import { describe, expect, it } from 'vitest'
+import { orderBlockers, nextAction, orderWindow, type OrderWindowInput } from '@nexus/shared/outbound-order-window'
+import { nextParcel } from '../_pack/autoNext'
+import { printHeld } from '../_pack/packModel'
+import { waitingWords, type PickListAnswer } from '../_pick/pickModel'
+import { rowActionsOf, stockDetailOf } from '../_queue/queueColumns'
+import { skipWords } from '../_queue/queueModel'
+import { buyHeldReason, buyLeftOutWords, buyPlan, waitHeld, type ShipRow } from '../shipments/_ship/shipmentsModel'
+import { stageSteps } from '../shipments/_ship/stageModel'
+import { waitChoices, waitItem, type OutboundOrder } from './orderModalModel'
+import { refusalBanner } from './refusals'
+import { heroOf, type WindowOrder } from './windowModel'
+
+const NOW = new Date('2026-12-24T10:00:00.000Z')
+const at = (h: number) => new Date(NOW.getTime() + h * 3_600_000).toISOString()
+const WAIT = { until: at(24), reason: 'We asked the buyer if the size is right' }
+const order = (over: Partial<WindowOrder> = {}) => ({
+  id: 'o1', channel: 'SHOPIFY', marketplace: 'IT', channelOrderId: 'TEST-1', status: 'PROCESSING', customerName: 'Prova Persona', shipByDate: at(26), deliveredAt: null, cancelledAt: null, isPrime: null, totalPrice: 20, currencyCode: 'EUR',
+  items: [{ sku: 'TEST-M', quantity: 1 }], shipments: [], ...over,
+}) as WindowOrder
+
+describe('the order window', () => {
+  const input = (over: Partial<OrderWindowInput['order']> = {}, status = 'PACKED'): OrderWindowInput => ({
+    now: NOW, channelName: 'Shopify', stock: null, linesWithoutHs: [], uploads: [],
+    order: { status: 'PROCESSING', cancelledAt: null, purchaseDate: null, paidAt: null, deliveredAt: null, shipSnoozedUntil: new Date(WAIT.until), shipSnoozedByName: 'Prova', shipToCountry: 'IT', wait: { until: new Date(WAIT.until), reason: WAIT.reason }, ...over },
+    parcels: [{ id: 's1', status, carrierCode: 'SENDCLOUD', trackingNumber: null, createdAt: NOW, packedAt: NOW, labelPrintedAt: null, shippedAt: null, deliveredAt: null, heldAt: null, heldReason: null, voidUnconfirmed: false, firstScanAt: null, lastScanAt: null }],
+  })
+  it('the wait stands before everything else, with a parcel too; its step is Release, never "Buy label"', () => {
+    const blockers = orderBlockers(input())
+    expect(blockers[0]).toMatchObject({ kind: 'waits', words: WAIT.reason })
+    expect(nextAction(input(), blockers)).toMatchObject({ kind: 'end_wait', label: 'Release' })
+    expect(orderWindow(input())).toMatchObject({ wait: { until: WAIT.until, reason: WAIT.reason, byName: 'Prova' }, snooze: null })
+  })
+  it('a parcel that left is not held any more; a plain snooze stays a snooze', () => {
+    expect(orderBlockers(input({}, 'SHIPPED')).some((b) => b.kind === 'waits')).toBe(false)
+    expect(orderWindow(input({ wait: null }))).toMatchObject({ wait: null, snooze: { until: WAIT.until } })
+  })
+  it('the hero says why and until when', () => {
+    const hero = heroOf(order({ wait: { ...WAIT, byName: null }, blockers: [{ kind: 'waits', words: WAIT.reason, tab: 'overview', shipmentId: null, since: null }] }), { now: NOW.getTime(), channel: 'Shopify' })
+    expect(hero).toMatchObject({ action: { kind: 'end_wait' }, label: 'Release', icon: 'pause' })
+    expect(hero.title).toMatch(/^The parcel waits until /)
+    expect(hero.desc).toContain('We asked the buyer if the size is right. Nobody can print its label before that.')
+  })
+  it('"Let the parcel wait…": the longest end is 2 hours before ship-by; a shorter one only when it fits', () => {
+    expect(waitChoices(at(26), NOW).map((c) => c.id)).toEqual(['latest', '4h', 'tomorrow'])
+    expect(waitChoices(at(26), NOW)[0].until).toBe(at(24))
+    expect(waitChoices(at(5), NOW).map((c) => c.id)).toEqual(['latest'])
+    expect(waitChoices(at(2), NOW)).toEqual([])
+    expect(waitChoices(null, NOW)).toEqual([])
+  })
+  it('the menu offers it only where it can work, and says why when it is grey', () => {
+    const item = (over: Partial<WindowOrder>) => waitItem(order(over) as OutboundOrder, NOW)
+    expect(item({})).toEqual({ held: null })
+    expect(item({ shipByDate: at(1) })?.held).toMatch(/no time left/)
+    expect(item({ shipByDate: null })?.held).toMatch(/no ship-by time/)
+    for (const over of [{ wait: { ...WAIT, byName: null } }, { status: 'CANCELLED' }, { fulfilment: 'FBA' }, { fulfilment: 'MCF' }, { shipments: [{ id: 's', status: 'SHIPPED' }] }]) expect(item(over as Partial<WindowOrder>)).toBeNull()
+  })
+  it('a refused step shows the server\'s sentence', () => {
+    expect(refusalBanner(409, { code: 'ORDER_WAITS', error: 'This parcel waits until Fri.' })).toMatchObject({ tone: 'warning', title: 'The parcel waits', desc: 'This parcel waits until Fri.' })
+  })
+})
+
+describe('the lists and the pack station', () => {
+  const row = (over: Partial<ShipRow> = {}) => ({ id: 's1', orderId: 'o1', status: 'PACKED', carrierCode: 'SENDCLOUD', createdAt: at(-5), packedAt: at(-2), items: [{ sku: 'TEST-M', quantity: 1 }], ...over }) as ShipRow
+  it('Ship queue: Release alone, with the reason; a snoozed order keeps Create and Wake', () => {
+    const queued = { stockState: 'READY' as const, snoozedUntil: WAIT.until, shortLines: [], shortUnits: 0 }
+    expect(rowActionsOf({ ...queued, wait: { kind: 'SIZE_CHECK', reason: WAIT.reason } }, 'snoozed')).toEqual({ create: false, partShip: false, wake: true, release: false })
+    expect(rowActionsOf(queued, 'snoozed')).toMatchObject({ create: true, wake: true })
+    expect(stockDetailOf({ ...queued, wait: { kind: 'HOLD', reason: WAIT.reason } })).toMatch(/^Waits until .*: We asked the buyer/)
+    expect(skipWords({ orderId: 'o1', reason: 'WAITS', detail: 'Its parcel waits.' })).toBe('o1 was left alone — Its parcel waits.')
+  })
+  it('Shipments: no price buys its label, alone or in a bulk run, and the row says why', () => {
+    const rate = { state: 'read' as const, rate: { shipmentId: 's1', source: 'SENDCLOUD', carrier: 'brt', serviceName: 'Test', priceEur: 5 } } as never
+    expect(waitHeld(row({ wait: WAIT }))).toMatch(/^The parcel waits until .*Open the order to release it$/)
+    expect(waitHeld(row())).toBeNull()
+    const plan = buyPlan([row({ wait: WAIT }), row({ id: 's2' })], new Set(['s1', 's2']), { s1: rate, s2: rate }, {})
+    expect(plan).toMatchObject({ waits: 1, items: [{ id: 's2' }] })
+    expect(buyLeftOutWords(plan)).toBe('Leaves out 1 that waits')
+    expect(buyHeldReason(buyPlan([row({ wait: WAIT })], new Set(['s1']), { s1: rate }, {}))).toBe('The ticked parcels wait: release their orders first')
+    expect(stageSteps(row({ wait: WAIT }), NOW).find((s) => s.current)).toMatchObject({ since: 'waits 24 h more', late: null })
+  })
+  it('Pack station: "Print label" says it first; nobody is sent to such a parcel by itself', () => {
+    const base = { status: 'PICKED', items: [{ id: 'i', sku: 'TEST-M', quantity: 1, productId: null }], counts: {}, weight: '', busy: false, canManage: true, rate: undefined, customs: null, customsError: null, unrecorded: null }
+    expect(printHeld({ ...base, wait: WAIT })).toMatch(/^The parcel waits until .*: release it first$/)
+    expect(printHeld(base)).toBe('1 unit to scan first')
+    const picked = (id: string, over = {}) => ({ shipmentId: id, status: 'PICKED', orderId: id, orderRef: id, createdAt: at(-9), pickedAt: at(-8), items: [], totalUnits: 1, ...over })
+    const list = { warehouses: [{ warehouseId: 'w', code: 'W', name: 'W', shipmentCount: 2, shipments: [picked('waits', { waits: WAIT }), picked('free')] }], totals: { warehouses: 1, shipments: 2, items: 0, units: 2 } } as unknown as PickListAnswer
+    expect(nextParcel(list, 'other')).toMatchObject({ state: 'found', row: { id: 'free' } })
+  })
+  it('Pick list: says how many are not in it', () => {
+    expect(waitingWords({ waiting: 1 })).toBe('1 parcel waits and is not in this list')
+    expect(waitingWords({ waiting: 3 })).toBe('3 parcels wait and are not in this list')
+    expect(waitingWords({})).toBeNull()
+  })
+})

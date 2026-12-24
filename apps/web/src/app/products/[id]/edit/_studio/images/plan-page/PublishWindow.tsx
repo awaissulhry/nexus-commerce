@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { FileArchive, RefreshCw, Send, X } from 'lucide-react'
 
-import { Banner, Modal, ProgressBar } from '@/design-system/components'
+import { Banner, Modal, ProgressBar, useNarrow } from '@/design-system/components'
 import { AliasMark, Button, Checkbox, Pill, Skeleton } from '@/design-system/primitives'
 import { LineState } from './BelowBoard'
 import { photoInSlot } from './buyer'
@@ -33,6 +33,7 @@ export interface PublishWindowProps {
  * send. The worker sends, so the window may close. Only photos: no price, no stock, no text.
  */
 export function PublishWindow({ read, lines, layouts, places, publishing, open, onClose, held, onZip, onReadAgain, onError }: PublishWindowProps) {
+  const phone = useNarrow()
   const [off, setOff] = useState<ReadonlySet<string>>(new Set()), [on, setOn] = useState<ReadonlySet<string>>(new Set())
   const [busy, setBusy] = useState(false), [refused, setRefused] = useState<NonNullable<PublishRun['refused']>>([])
   /** The send this window shows; null = the choice of the places. */
@@ -61,11 +62,11 @@ export function PublishWindow({ read, lines, layouts, places, publishing, open, 
   return <Modal open={open} onClose={onClose} size="xxl" title="Publish photos" subtitle={run ? `Started at ${readTime(run.startedAt)}` : words.subtitle} footer={<>
     <span className={w.footText}>Only photos. Prices, stock and texts do not change.</span>
     {run ? <>
-      <Button variant="secondary" onClick={onClose}>Close</Button>
-      {sending ? <Button variant="secondary" heldReason={busy ? 'One moment.' : held} onClick={() => void act(() => publishing.stop(run.id))}><X size={15} aria-hidden />Stop the rest</Button> : <Button variant="primary" onClick={() => { setShown(null); setRefused([]) }}>Publish more</Button>}
+      <Button touch={phone} variant="secondary" onClick={onClose}>Close</Button>
+      {sending ? <Button touch={phone} variant="secondary" heldReason={busy ? 'One moment.' : held} onClick={() => void act(() => publishing.stop(run.id))}><X size={15} aria-hidden />Stop the rest</Button> : <Button touch={phone} variant="primary" onClick={() => { setShown(null); setRefused([]) }}>Publish more</Button>}
     </> : <>
-      <Button variant="secondary" onClick={onClose}>Cancel</Button>
-      <Button variant="primary" heldReason={held ?? (busy ? 'One moment.' : chosen.length ? null : 'Tick a place first.')} onClick={() => void publish()}><Send size={15} aria-hidden />{words.button}</Button>
+      <Button touch={phone} variant="secondary" onClick={onClose}>Cancel</Button>
+      <Button touch={phone} variant="primary" heldReason={held ?? (busy ? 'One moment.' : chosen.length ? null : 'Tick a place first.')} onClick={() => void publish()}><Send size={15} aria-hidden />{words.button}</Button>
     </>}
   </>}>
     <div className={w.body}>

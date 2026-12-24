@@ -1,7 +1,7 @@
 /**
  * Messages — what a person typed in a chat, without the person. Everything that leaves for an AI goes through here: the
- * text of "Copy chat for AI" AND every prompt of Nexus itself. In place of the person stands [name], [phone], [address] or
- * [e-mail]; an answer that still holds one of these cannot be sent (GAP, message-check.ts).
+ * text of "Copy chat for AI" AND every prompt of Nexus itself. In place of the person stands [name], [phone], [address],
+ * [e-mail] or [number] (a tax, identity or bank number: buyers write it when they want an invoice); an answer that still holds one of these cannot be sent (GAP, message-check.ts).
  *
  * It takes out:
  *   - the names of this buyer (the order's, the chat's) in any spelling of capitals and accents, a name after "my name is"
@@ -15,8 +15,8 @@
  * and says "Read the text before you paste it". Pure.
  */
 
-export const GAPS = ['[name]', '[phone]', '[address]', '[e-mail]'] as const
-export const GAP = /\[(name|phone|address|e-mail)\]/i
+export const GAPS = ['[name]', '[phone]', '[address]', '[e-mail]', '[number]'] as const
+export const GAP = /\[(name|phone|address|e-mail|number)\]/i
 
 const LINK = /(?:https?:\/\/|www\.)[^\s<>"')\]]+/gi
 /** Starts only at the first sign of a word: else one word of 100,000 signs without an "@" (a hostile mail) takes seconds. */
@@ -26,6 +26,18 @@ const ORDER_NUMBER = /(?<![\d-])(?:\d{3}-\d{7}-\d{7}|\d{2}-\d{5}-\d{5}|#\d{3,12}
 /** 24.12.2026, 24/12/2026, 2026-12-24: a date with a full year stays. */
 const DATE = /(?<![\d./-])(?:\d{1,2}[./-]\d{1,2}[./-]20\d{2}|20\d{2}-\d{2}-\d{2})(?![./-]?\d)/g
 const PHONE = /(?:\+|\b00)?\(?\d[\d ()/.\-\u00a0]{6,}\d/g
+
+/** Tax, identity and bank numbers of a person or a small firm, with the country's own shape. */
+const IDENTITY: RegExp[] = [
+  // Italian codice fiscale (a digit may be written as a letter when two people would get the same code).
+  /(?<![\p{L}\d])[A-Z]{3}\s?[A-Z]{3}\s?[\dLMNP-V]{2}[A-EHLMPRST][\dLMNP-V]{2}\s?[A-Z][\dLMNP-V]{3}[A-Z](?![\p{L}\d])/giu,
+  // IBAN, with or without spaces.
+  /(?<![\p{L}\d])[A-Z]{2}\d{2}(?:\s?(?=[A-Z\d]{0,3}\d)[A-Z\d]{4}){3,7}(?:\s?[A-Z\d]{1,3})?(?![\p{L}\d])/gu,
+  // Spanish DNI, NIE and CIF.
+  /(?<![\p{L}\d])(?:\d{8}[ -]?[A-HJ-NP-TV-Z]|[XYZ][ -]?\d{7}[ -]?[A-HJ-NP-TV-Z]|[ABCDEFGHJNPQRSUVW][ -]?\d{7}[\dA-J])(?![\p{L}\d])/gu,
+  // A VAT number with its country in front.
+  /(?<![\p{L}\d])(?:ATU|AT|BE|CZ|DE|DK|EL|ES|FI|FR|GB|HR|HU|IE|IT|LU|NL|PL|PT|RO|SE|SI|SK)\s?[A-Z\d]{0,2}\d{7,12}(?:B\d{2})?(?![\p{L}\d])/gu,
+]
 
 const digitsOf = (text: string) => text.replace(/\D/g, '').length
 
@@ -117,6 +129,7 @@ export function withoutPerson(text: string, person: PersonInText = {}): string {
     out = out.replace(new RegExp(`(?<![\\p{L}\\d])${number.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?![\\p{L}\\d])`, 'gu'), hold)
   }
   out = out.replace(ORDER_NUMBER, hold).replace(MAIL, '[e-mail]').replace(DATE, hold)
+  for (const number of IDENTITY) out = out.replace(number, '[number]')
   const swap = (words: readonly (string | null | undefined)[], mark: string) => {
     const usable = [...new Set(words.map((w) => (w ?? '').trim()).filter((w) => w.length > 2))].sort((a, b) => b.length - a.length)
     for (const word of usable) out = out.replace(new RegExp(`(?<![\\p{L}\\d])${wordPattern(word)}(?![\\p{L}\\d])`, 'giu'), mark)
@@ -130,4 +143,35 @@ export function withoutPerson(text: string, person: PersonInText = {}): string {
   out = out.replace(INTRODUCED, (_match, before: string) => `${before}[name]`).replace(SIGNED, (_match, before: string, after: string) => `${before}[name]${after}`)
   out = out.replace(/\[address\](?:[\s,]*\[address\])+/g, '[address]').replace(/\[name\](?:\s+\[name\])+/g, '[name]')
   return out.replace(/\u0001(\d+)\u0001/g, (_match, i: string) => kept[Number(i)])
+}
+
+export interface Masked {
+  text: string
+  /** Puts back what was taken out, in a text a model made of the masked one. A gap that is not sure stays a gap. */
+  restore(answer: string): string
+}
+/**
+ * A text without the person that can get them back at home: a model translates "Dear [name]", and the shop reads "Dear
+ * Marta". Only when it is certain: each gap is found again in the original, and a kind that stood for two different things
+ * ("[name] … [name]") stays, because a translation may turn the order around.
+ */
+export function maskPerson(text: string, person: PersonInText = {}): Masked {
+  const masked = withoutPerson(text, person)
+  const pieces = masked.split(/(\[(?:name|phone|address|e-mail|number)\])/)
+  const was = new Map<string, Set<string>>()
+  let at = pieces[0].length
+  let sure = text.startsWith(pieces[0])
+  for (let i = 1; sure && i < pieces.length; i += 2) {
+    const [gap, next] = [pieces[i], pieces[i + 1]]
+    const last = i + 2 >= pieces.length
+    const end = last ? text.length - next.length : next ? text.indexOf(next, at + 1) : -1
+    const piece = text.slice(at, end)
+    sure = end > at && text.startsWith(next, end) && withoutPerson(piece, person) === gap
+    was.set(gap, (was.get(gap) ?? new Set()).add(piece))
+    at = end + next.length
+  }
+  return {
+    text: masked,
+    restore: (answer) => !sure ? answer : [...was].reduce((out, [gap, values]) => (values.size === 1 ? out.split(gap).join([...values][0]) : out), answer),
+  }
 }

@@ -5,7 +5,7 @@ import { ArrowRight, Download } from 'lucide-react'
 import type { AmazonArchiveKind } from '@nexus/shared/media-plan-archive'
 
 import { MediaRequestError } from '../ebay/transport'
-import { Banner, Disclosure, Listbox, Modal, ProgressBar } from '@/design-system/components'
+import { Banner, Disclosure, Listbox, Modal, ProgressBar, useNarrow } from '@/design-system/components'
 import { Button, Checkbox, SegmentedControl, Tag } from '@/design-system/primitives'
 import { downloadArchive, prepareArchive, requestArchivePreview } from './archiveApi'
 import { aboutBytes, countryName, filesByAsin, filesInWords, shrunk, zipBytes, type ArchivePreview, type ArchiveProfile } from './archiveModel'
@@ -35,6 +35,7 @@ export function ZipWindow({ read, ask, onAsk, onClose, job, onDownload }: {
   job: ZipJob | null
   onDownload(files: Array<{ query: Parameters<typeof downloadArchive>[1]; filename: string }>, stale: () => void): void
 }) {
+  const phone = useNarrow()
   const [profile, setProfile] = useState<ArchiveProfile>('SMALL')
   const [on, setOn] = useState<Record<'photos' | 'safety', boolean>>({ photos: true, safety: true })
   const [parts, setParts] = useState<Record<'photos' | 'safety', Part>>({ photos: EMPTY, safety: EMPTY })
@@ -87,15 +88,17 @@ export function ZipWindow({ read, ask, onAsk, onClose, job, onDownload }: {
   </div>
   const upload = kind === 'country' ? `In Seller Central open Image Manager → Country-Specific Upload → ${countryName(ask.market)}.` : 'In Seller Central open Catalog → Upload images. These photos are for every market.'
 
-  return <Modal open onClose={onClose} size="xl" title={`Photos ZIP for Amazon · ${kind === 'country' ? ask.market : `all markets, by ${ask.market}`}`} subtitle={`${read.name ?? read.sku} · ${variants.length || 1} SKU${variants.length === 1 || !variants.length ? '' : 's'} · ${loading ? 'counting the ASINs' : skipped.length ? `${skipped.length} without an ASIN` : 'all of them have an ASIN'}`}
-    headerActions={<><Listbox size="sm" width="auto" ariaLabel="Market" value={ask.market} onChange={market => onAsk({ ...ask, market })} options={ask.d.markets.map(m => ({ value: m, label: `Amazon ${m}` }))} />
-      {own && <SegmentedControl size="sm" ariaLabel="Which photos" value={ask.only ? 'only' : 'all'} onChange={v => onAsk({ ...ask, only: v === 'only' })} options={[{ value: 'all', label: 'All markets' }, { value: 'only', label: `Only ${ask.market}` }]} />}</>}
+  const choices = <><Listbox size="sm" width="auto" ariaLabel="Market" value={ask.market} onChange={market => onAsk({ ...ask, market })} options={ask.d.markets.map(m => ({ value: m, label: `Amazon ${m}` }))} />
+    {own && <SegmentedControl size="sm" ariaLabel="Which photos" value={ask.only ? 'only' : 'all'} onChange={v => onAsk({ ...ask, only: v === 'only' })} options={[{ value: 'all', label: 'All markets' }, { value: 'only', label: `Only ${ask.market}` }]} />}</>
+  return <Modal open onClose={onClose} size={phone ? 'xxl' : 'xl'} title={`Photos ZIP for Amazon · ${kind === 'country' ? ask.market : `all markets, by ${ask.market}`}`} subtitle={`${read.name ?? read.sku} · ${variants.length || 1} SKU${variants.length === 1 || !variants.length ? '' : 's'} · ${loading ? 'counting the ASINs' : skipped.length ? `${skipped.length} without an ASIN` : 'all of them have an ASIN'}`}
+    headerActions={phone ? undefined : choices}
     footer={<>
       <span className={w.footText}>{job ? 'You can close this window. Keep the page open until the file is saved.' : 'Nexus makes the ZIP on its server. Nothing is sent to Amazon.'}</span>
-      <Button variant="secondary" onClick={onClose}>{job ? 'Close' : 'Cancel'}</Button>
-      <Button variant="primary" heldReason={held} onClick={download}><Download size={15} aria-hidden />{job ? job.made ? `Saving · ${zipBytes(job.received)}${job.total ? ` of ${zipBytes(job.total)}` : ''}` : 'Making the ZIP …' : `Download${about ? ` · ${about}` : ''}`}</Button>
+      <Button touch={phone} variant="secondary" onClick={onClose}>{job ? 'Close' : 'Cancel'}</Button>
+      <Button touch={phone} variant="primary" heldReason={held} onClick={download}><Download size={15} aria-hidden />{job ? job.made ? `Saving · ${zipBytes(job.received)}${job.total ? ` of ${zipBytes(job.total)}` : ''}` : 'Making the ZIP …' : `Download${about ? ` · ${about}` : ''}`}</Button>
     </>}>
     <div className={w.body}>
+      {phone && <div className={w.zipSize}>{choices}</div>}
       {error && <Banner tone="danger" title="The list could not be made" action={<Button size="sm" variant="secondary" onClick={() => setAgain(n => n + 1)}>Try again</Button>}>{error}</Banner>}
       {issues.length > 0 && <Banner tone="danger" title="Repair these photos first"><ul className={w.zipList}>{issues.map(x => <li key={x}>{x}</li>)}</ul></Banner>}
       {broken.length > 0 && <Banner tone="danger" title={`${broken.length} photo${broken.length === 1 ? '' : 's'} could not be read`} action={<Button size="sm" variant="secondary" onClick={() => setAgain(n => n + 1)}>Try again</Button>}>{broken.map(b => `${b.photo}: ${b.error ?? 'not readable'}`).join(' ')}</Banner>}

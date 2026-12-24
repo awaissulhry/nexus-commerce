@@ -124,6 +124,9 @@
 .pickShot > span:last-child { display: block; overflow: hidden; margin-top: 2px; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 760px) {
+  .footText { flex: 1 1 100%; }
+  .h { flex-wrap: wrap; }
+  .zipSize + .zipSize { margin-top: var(--nds-space-10); }
   /* A finger needs 44 px: small buttons keep their look and take presses around them. */
   :is(.body, .photo, .cards, .upList, .zipRows, .compareRow) button { position: relative; }
   :is(.body, .photo, .cards, .upList, .zipRows, .compareRow) button::after { content: ''; position: absolute; top: 50%; left: 50%; width: 100%; min-width: 44px; height: 100%; min-height: 44px; transform: translate(-50%, -50%); }
@@ -137,9 +140,11 @@
   .uses > li { grid-template-columns: minmax(0, 1fr) auto; }
   .uses > li > span:nth-child(2) { grid-column: 1; }
   .uses > li > :last-child { grid-row: 1; grid-column: 2; }
-  .zipRows > div { grid-template-columns: minmax(0, 1fr) auto; }
+  .zipRows > div { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .zipRows > div > span:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
   .zipBig li { grid-template-columns: 40px minmax(0, 1fr) auto; }
   .zipBig li > svg, .zipBig li > span:last-child { display: none; }
+  .zipBig li > b { grid-column: 2 / -1; }
   .compareRow { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .compareRow > span:first-child { grid-column: 1 / -1; }
 }

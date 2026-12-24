@@ -35,15 +35,15 @@ export function LibraryRoom({ read, facts, lines, held, narrow, onBack, onOpen, 
     <span className={page.place} data-current={(query.value ?? null) === value || undefined}><span className={page.placeShot}><Photo photo={photo} px={64} /></span><span className={page.placeText}><span className={page.placeName}><span>{label}</span></span></span><span className={page.muted}>{n}</span></span></Press>
   const save = (list: string[]) => { for (const id of list) { const a = read.library.find(x => x.id === id); if (!a) continue; const link = document.createElement('a'); link.href = a.url; link.download = a.label; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.click() } }
   const more = <>
-    <Button size="sm" variant="secondary" heldReason={held} onClick={onVideos}><Film size={14} aria-hidden />Videos{videos.length ? ` · ${videos.length}` : ''}</Button>
-    <Button size="sm" variant="secondary" heldReason={held} onClick={onScene}><Sparkles size={14} aria-hidden />Make a scene with AI</Button>
-    <Button size="sm" variant="secondary" heldReason={held} onClick={onNexus}><Images size={14} aria-hidden />From all products or Shopify</Button>
-    <Button size="sm" variant="tonal" heldReason={held} onClick={() => void chooseFiles({ multiple: true }).then(files => { if (files.length) onFiles(files) })}><Upload size={14} aria-hidden />Upload</Button>
+    <Button size="sm" touch={narrow} variant="secondary" heldReason={held} onClick={onVideos}><Film size={14} aria-hidden />Videos{videos.length ? ` · ${videos.length}` : ''}</Button>
+    <Button size="sm" touch={narrow} variant="secondary" heldReason={held} onClick={onScene}><Sparkles size={14} aria-hidden />Make a scene with AI</Button>
+    <Button size="sm" touch={narrow} variant="secondary" heldReason={held} onClick={onNexus}><Images size={14} aria-hidden />From all products or Shopify</Button>
+    <Button size="sm" touch={narrow} variant="tonal" heldReason={held} onClick={() => void chooseFiles({ multiple: true }).then(files => { if (files.length) onFiles(files) })}><Upload size={14} aria-hidden />Upload</Button>
   </>
   return <>
     <div className={`${page.tools} ${r.top}`} role="toolbar" aria-label="Library tools">
-      <Button size="sm" variant="quiet" onClick={() => onBack()}><ArrowLeft size={14} aria-hidden />Back to the slots</Button>
-      <h2 className={page.toolsTitle}>Library</h2><span className={page.toolsSub}>Every photo of this product and its sizes</span><span className={page.grow} />{more}
+      <Button size="sm" variant="quiet" touch={narrow} onClick={() => onBack()}><ArrowLeft size={14} aria-hidden />Back to the slots</Button>
+      <h2 className={page.toolsTitle}>Library</h2>{!narrow && <span className={page.toolsSub}>Every photo of this product and its sizes</span>}<span className={page.grow} />{more}
     </div>
     <div className={r.room} data-narrow={narrow || undefined} data-side={one ? true : undefined}>
       {!narrow && <nav className={page.places} aria-label="Colours"><div className={page.paneHead}><h2>Photos of</h2></div><div className={page.placeList}>

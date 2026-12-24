@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 
-import { Banner, FileDropzone, Modal, ProgressBar } from '@/design-system/components'
+import { Banner, FileDropzone, Modal, ProgressBar, useNarrow } from '@/design-system/components'
 import { Button, Input } from '@/design-system/primitives'
 import { findPhotos, isVideo, useWords, type LibraryFacts } from './libraryModel'
 import type { LibraryAsset, MediaRead } from './model'
@@ -22,12 +22,13 @@ export interface PickAsk {
 
 /** "Choose a photo" (2026-12-24): one press on a photo of the library, or one file. It does the work at once; Undo is in the message. */
 export function PickPhotoWindow({ read, facts, ask, onClose }: { read: MediaRead; facts: LibraryFacts; ask: PickAsk | null; onClose(): void }) {
+  const phone = useNarrow()
   const [text, setText] = useState(''), [part, setPart] = useState<number | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null)
   useEffect(() => { setText(''); setPart(null); setBusy(false); setError(null) }, [ask])
   const rows = useMemo(() => ask ? findPhotos(read, facts, { chip: 'all', text }).filter(a => a.id !== ask.not && !isVideo(a)) : [], [read, facts, ask, text])
   if (!ask) return <Modal open={false} onClose={onClose} title="Choose a photo" />
   const run = async (work: () => Promise<void>) => { setBusy(true); setError(null); try { await work(); onClose() } catch (e) { setError((e as Error).message); setBusy(false); setPart(null) } }
-  return <Modal open onClose={() => { if (!busy) onClose() }} closeHeld={busy ? 'One moment: Nexus saves it.' : null} size="xl" title={ask.title} subtitle={ask.subtitle} footer={<><span className={w.footText}>Changes reach buyers only when you publish.</span><Button variant="secondary" heldReason={busy ? 'One moment: Nexus saves it.' : null} onClick={onClose}>Cancel</Button></>}>
+  return <Modal open onClose={() => { if (!busy) onClose() }} closeHeld={busy ? 'One moment: Nexus saves it.' : null} size={phone ? 'xxl' : 'xl'} title={ask.title} subtitle={ask.subtitle} footer={<><span className={w.footText}>Changes reach buyers only when you publish.</span><Button touch={phone} variant="secondary" heldReason={busy ? 'One moment: Nexus saves it.' : null} onClick={onClose}>Cancel</Button></>}>
     <div className={w.body}>
       {error && <Banner tone="danger" title="Nothing was changed" onDismiss={() => setError(null)}>{error}</Banner>}
       {ask.files !== false && ask.onFile && (part === null ? <FileDropzone disabled={busy} onFiles={files => void run(() => ask.onFile!(files[0], setPart))} hint="A new photo from your computer. JPG, PNG, WebP. Up to 50 MB." /> : <div><ProgressBar ariaLabel="Upload of the new photo" value={part * 100} /><p className={w.small}>{part < 1 ? `${Math.round(part * 100)} % is on its way.` : 'Nexus saves the photo.'}</p></div>)}
