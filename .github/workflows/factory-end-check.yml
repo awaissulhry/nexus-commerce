@@ -170,7 +170,10 @@ jobs:
           node scripts/factory/run-guards.mjs 2>&1 | tee "$RUNNER_TEMP/guards.log"; a=${PIPESTATUS[0]}
           node scripts/factory/check-i18n.mjs 2>&1 | tee -a "$RUNNER_TEMP/guards.log"; b=${PIPESTATUS[0]}
           node scripts/factory/check-event-contract.mjs 2>&1 | tee -a "$RUNNER_TEMP/guards.log"; c=${PIPESTATUS[0]}
-          rc=$(( a || b || c )); echo "$rc" > "$RUNNER_TEMP/exit"; exit "$rc"
+          # The small tests of the scripts these checks stand on (ci-report, affected-tests).
+          node --test --test-reporter=spec 'scripts/factory/*.test.mjs' 2>&1 | tee -a "$RUNNER_TEMP/guards.log"; d=${PIPESTATUS[0]}
+          [ "$d" -eq 0 ] || echo 'FAIL  scripts/factory/*.test.mjs' | tee -a "$RUNNER_TEMP/guards.log"
+          rc=$(( a || b || c || d )); echo "$rc" > "$RUNNER_TEMP/exit"; exit "$rc"
       - name: Record
         if: always()
         run: node scripts/factory/ci-report.mjs record --part guards --kind guards --input "$RUNNER_TEMP/guards.log" --exit-file "$RUNNER_TEMP/exit" --out "$RUNNER_TEMP/results"
@@ -252,11 +255,11 @@ jobs:
           [ -n "$DATABASE_URL_FOR_GUARD" ] && export FACTORY_DATABASE_URL="$DATABASE_URL_FOR_GUARD"
           [ -n "$HEAP" ] && export NODE_OPTIONS="--max-old-space-size=$HEAP"
           set +e
-          npx vitest run ${{ matrix.args }} --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/report.json"
-          rc=$?; echo "$rc" > "$RUNNER_TEMP/exit"; exit "$rc"
+          npx vitest run ${{ matrix.args }} --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/report.json" 2>&1 | tee "$RUNNER_TEMP/vitest.log"
+          rc=${PIPESTATUS[0]}; echo "$rc" > "$RUNNER_TEMP/exit"; exit "$rc"
       - name: Record
         if: always()
-        run: node scripts/factory/ci-report.mjs record --part "${{ matrix.part }}" ${{ matrix.shard && format('--shard {0}', matrix.shard) }} --kind vitest --input "$RUNNER_TEMP/report.json" --exit-file "$RUNNER_TEMP/exit" --out "$RUNNER_TEMP/results"
+        run: node scripts/factory/ci-report.mjs record --part "${{ matrix.part }}" ${{ matrix.shard && format('--shard {0}', matrix.shard) }} --kind vitest --input "$RUNNER_TEMP/report.json" --log "$RUNNER_TEMP/vitest.log" --exit-file "$RUNNER_TEMP/exit" --out "$RUNNER_TEMP/results"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -304,13 +307,13 @@ jobs:
           FACTORY_DATABASE_URL: postgresql://factory_app@127.0.0.1:5442/factory_test_ci
         run: |
           set +e
-          npx vitest run .pg.vitest.test.ts --maxWorkers=2 --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/pg-db.json"
-          rc=$?; echo "$rc" > "$RUNNER_TEMP/pg-db.exit"; exit "$rc"
+          npx vitest run .pg.vitest.test.ts --maxWorkers=2 --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/pg-db.json" 2>&1 | tee "$RUNNER_TEMP/pg-db.log"
+          rc=${PIPESTATUS[0]}; echo "$rc" > "$RUNNER_TEMP/pg-db.exit"; exit "$rc"
       - name: Record
         if: always()
         run: |
           node scripts/factory/ci-report.mjs record --part migrate --kind exit --input "$RUNNER_TEMP/migrate.log" --exit-file "$RUNNER_TEMP/migrate.exit" --out "$RUNNER_TEMP/results"
-          node scripts/factory/ci-report.mjs record --part pg-db --kind vitest --input "$RUNNER_TEMP/pg-db.json" --exit-file "$RUNNER_TEMP/pg-db.exit" --out "$RUNNER_TEMP/results"
+          node scripts/factory/ci-report.mjs record --part pg-db --kind vitest --input "$RUNNER_TEMP/pg-db.json" --log "$RUNNER_TEMP/pg-db.log" --exit-file "$RUNNER_TEMP/pg-db.exit" --out "$RUNNER_TEMP/results"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -349,11 +352,11 @@ jobs:
         run: |
           set +e
           npx vitest run .pg.vitest.test.ts --exclude 'src/golden-flow/**' --shard=${{ matrix.shard }}/${{ strategy.job-total }} --maxWorkers=2 \
-            --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/report.json"
-          rc=$?; echo "$rc" > "$RUNNER_TEMP/exit"; exit "$rc"
+            --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/report.json" 2>&1 | tee "$RUNNER_TEMP/vitest.log"
+          rc=${PIPESTATUS[0]}; echo "$rc" > "$RUNNER_TEMP/exit"; exit "$rc"
       - name: Record
         if: always()
-        run: node scripts/factory/ci-report.mjs record --part pg-api --shard "${{ matrix.shard }}/${{ strategy.job-total }}" --kind vitest --input "$RUNNER_TEMP/report.json" --exit-file "$RUNNER_TEMP/exit" --out "$RUNNER_TEMP/results"
+        run: node scripts/factory/ci-report.mjs record --part pg-api --shard "${{ matrix.shard }}/${{ strategy.job-total }}" --kind vitest --input "$RUNNER_TEMP/report.json" --log "$RUNNER_TEMP/vitest.log" --exit-file "$RUNNER_TEMP/exit" --out "$RUNNER_TEMP/results"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
