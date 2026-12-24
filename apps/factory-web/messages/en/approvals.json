@@ -75,6 +75,7 @@
     "NOT_WAITING": "Already decided.",
     "busy": "Working on it…",
     "changed": "Changed since asked: open the quote and ask again.",
+    "reading": "Reading the quote…",
     "reason": "Write the reason (at least 3 characters).",
     "long": "At most 500 characters."
   },

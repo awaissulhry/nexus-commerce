@@ -33,6 +33,7 @@ import { ConversationTick } from './ConversationTick'
 import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow' // owr-ov-b4 (BLOCKS B49)
 import { ExtraPieces } from './ExtraPieces'
 import { designOptionsOffered, NO_CHOICES, opensCancelFirst, outcomeHeld, planHeld, type TellTick } from '../model' // F-OP-107: outcomeHeld (the picker's props)
+import { useReadFirst } from '../../read-first'
 import {
   answerHeld,
   cardInputOf,
@@ -169,7 +170,10 @@ function OneReview({ review, grains, offline, busy = false, nav, actions }: Requ
   // F-CP-160: the price grain holds a priced counter-offer's accept for a reader without it.
   const state = { offline, busy, price: grains.price }
   const heldKey = (answer: 'accept' | 'refuse' | 'counter') => (request ? answerHeld(request, answer, state, words) : `${CR}.held.reading`)
-  const refuseHeld = heldKey('refuse')
+  // The request that comes next into the open window takes no answer from the end of the last press.
+  const { waits, counts } = useReadFirst(request ? request.id : null)
+  const waitsKey = waits ? `${CR}.held.reading` : null
+  const refuseHeld = heldKey('refuse') ?? waitsKey
   const counterHeldKey = heldKey('counter')
   const waiting = request !== null && (request.status === 'OPEN' || request.status === 'COUNTERED')
   // ---- F-SA-241 / F-SA-242: the apply plan, the choices before Accept, the done view, the conversation tick ----
@@ -184,7 +188,7 @@ function OneReview({ review, grains, offline, busy = false, nav, actions }: Requ
   const planHeldText = fromPlan ? ('words' in fromPlan ? said(fromPlan.words, locale) : t(fromPlan.key, fromPlan.params)) : null
   // The change cannot be carried out as it stands (a colour already cut, a style of our own collection): said once in the window.
   const blockedWhy = waiting ? (plan?.next.find((step) => (step.kind === 'AMEND' || step.kind === 'STYLE_CHANGE') && step.state === 'NOT_POSSIBLE' && step.why !== null)?.why ?? null) : null
-  const acceptHeldKey = heldKey('accept')
+  const acceptHeldKey = heldKey('accept') ?? waitsKey
   const acceptHeld = acceptHeldKey ? t(acceptHeldKey) : planHeldText
   const tell: TellTick | undefined = review.tell
   const doors = request ? { companyId: request.companyId, orderHref: review.orderHrefs[request.orderId] || null, orderNumber: request.orderNumber } : null
@@ -205,6 +209,7 @@ function OneReview({ review, grains, offline, busy = false, nav, actions }: Requ
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey || dialog || typing(event.target)) return
+      if ((event.key === 'a' || event.key === 'r') && !counts(event)) return event.preventDefault()
       if (event.key === 'a') {
         event.preventDefault()
         accept(false)

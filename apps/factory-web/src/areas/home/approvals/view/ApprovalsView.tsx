@@ -16,6 +16,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import type { ApprovalRow, QuoteDetail } from '../../../sales/quotes/api'
 import { APPROVAL_TONE, linesWithoutPrice, marginTone, money, percent, unitPrice } from '../../../sales/quotes/model'
 import { APPROVAL_VIEWS, heldKey, recheck, type ApprovalsActions, type ApprovalsViewModel } from '../model'
+import { useReadFirst } from '../read-first'
 import '../approvals.css'
 
 export type { ApprovalsViewModel, ApprovalsActions } from '../model'
@@ -254,7 +255,9 @@ function Review({ model, actions }: { model: ApprovalsViewModel; actions?: Appro
   const quote: QuoteDetail | null = loaded?.status === 'ready' ? loaded.value : null
   const held = row ? heldKey(row, model.busy) : 'held.busy'
   const state = row ? recheck(row, quote) : 'unknown'
-  const changedHeld = state === 'changed' ? 'held.changed' : null
+  // No answer to a quote that nobody has read: not while it is read, not when it could not be, not the moment it comes into the window.
+  const { waits, counts } = useReadFirst(state === 'unknown' ? null : openId)
+  const changedHeld = state === 'changed' ? 'held.changed' : waits ? 'held.reading' : null
   const approveHeld = held ?? changedHeld
   const approve = () => {
     if (approveHeld) return
@@ -271,6 +274,7 @@ function Review({ model, actions }: { model: ApprovalsViewModel; actions?: Appro
       const target = event.target as HTMLElement | null
       if (event.metaKey || event.ctrlKey || event.altKey || model.rejecting) return
       if (target && (target.closest('input, textarea, select, [contenteditable="true"]') || target.isContentEditable)) return
+      if ((event.key === 'a' || event.key === 'r') && !counts(event)) return event.preventDefault()
       if (event.key === 'a') {
         event.preventDefault()
         approve()

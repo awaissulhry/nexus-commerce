@@ -10,6 +10,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { orderHref as cutOrderHref } from '../../../../production/cutting/orders/model'
 import { DEPTH_NS } from '../../model'
+import { useReadFirst } from '../../read-first'
 import { said } from '../../requests/model'
 import type { WorkOrderChange } from '../api'
 import {
@@ -74,8 +75,11 @@ function Review({ review, prefix, offline, busy = false, nav, actions }: WorkOrd
   const found = change && records ? laysOf(change, records) : null
   const stop = found?.stop ?? null
   const facts = { workOrder, stop, problem: review.problem, offline, busy }
-  const applyWait = change ? applyHeld(change, facts) : { key: `${WOC}.held.reading` }
-  const declineWait = change ? declineHeld(change, null, { offline, busy }) : { key: `${WOC}.held.reading` }
+  // The change that comes next into the open window takes no answer from the end of the last press.
+  const { waits } = useReadFirst(change ? change.id : null)
+  const reading = waits ? { key: `${WOC}.held.reading` } : null
+  const applyWait = change ? (applyHeld(change, facts) ?? reading) : reading
+  const declineWait = change ? (declineHeld(change, null, { offline, busy }) ?? reading) : reading
   // Why it cannot be applied as it stands (decided, not this reader's, the work order now, a lay) — said once, not only on hover.
   const standing = change ? applyHeld(change, { ...facts, problem: null, offline: false, busy: false }) : null
   const route = change ? routeOf(change, workOrder) : null
