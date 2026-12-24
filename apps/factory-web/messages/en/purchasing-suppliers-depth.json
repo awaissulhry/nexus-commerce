@@ -297,6 +297,8 @@
     "nothing": "Nothing waiting.",
     "waiting_one": "{count} upload waits for our check.",
     "waiting_other": "{count} uploads wait for our check.",
+    "changes_one": "{count} change of its company data waits for our check.",
+    "changes_other": "{count} changes of its company data wait for our check.",
     "missing_one": "{count} required document is missing.",
     "missing_other": "{count} required documents are missing.",
     "expired_one": "{count} document has expired.",
