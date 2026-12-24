@@ -1,4 +1,5 @@
 import { defineMachine } from '../state/machine'
+import { ZIP_TYPES } from '../files/design'
 
 /**
  * An import job (plan A1 §2.3 ImportJob; feature PLT-176), pure: its states, its modes and the engine's limits.
@@ -69,8 +70,8 @@ export const SHEET_CONTENT_TYPES: readonly string[] = Object.values(SHEET_TYPES)
 export const CSV_ENCODINGS = ['utf-8', 'windows-1252'] as const
 export type CsvEncoding = (typeof CSV_ENCODINGS)[number]
 
-/** Why a content type or file name is refused as a sheet, or null when it is a sheet. */
-export function sheetTypeProblem(contentType: string, fileName: string): string | null {
+/** Why a content type or file name is refused as a sheet, or null when it is a sheet. `zip`: the importer reads a ZIP of workbooks too. */
+export function sheetTypeProblem(contentType: string, fileName: string, zip = false): string | null {
   const type = contentType.split(';')[0]!.trim().toLowerCase()
   const name = fileName.toLowerCase()
   if (type.includes('macroenabled') || /\.(xlsm|xltm|xlam)$/.test(name)) {
@@ -79,6 +80,7 @@ export function sheetTypeProblem(contentType: string, fileName: string): string 
   if (type === 'application/vnd.ms-excel' || /\.(xls|xlsb)$/.test(name)) {
     return 'Old Excel files (.xls, .xlsb) are not read: save the sheet as .xlsx (Excel Workbook) or .csv and upload that.'
   }
+  if (zip && ZIP_TYPES.includes(type)) return null
   if (!SHEET_CONTENT_TYPES.includes(type)) return 'Expected a .csv file (text/csv) or an Excel workbook (.xlsx).'
   return null
 }

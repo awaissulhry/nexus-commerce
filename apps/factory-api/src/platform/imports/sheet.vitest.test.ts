@@ -1,7 +1,8 @@
+import { deflateRawSync } from 'node:zlib'
 import ExcelJS from 'exceljs'
 import { describe, expect, it } from 'vitest'
-import { SHEET_TYPES } from '@nexus/factory-domain/imports/job'
-import { decodeCsv, detectDelimiter, excelCell, readSheet, SheetError, workbookProblem, zipEntries } from './sheet'
+import { SHEET_TYPES, sheetTypeProblem } from '@nexus/factory-domain/imports/job'
+import { decodeCsv, detectDelimiter, excelCell, readSheet, SheetError, unzipEntry, workbookProblem, zipEntries } from './sheet'
 
 // The sheet reader on made-up sheets built in memory: CSV in both encodings and delimiters, Excel workbooks with
 // formulas, dates, errors and several sheets, and the refusals (macros, a zip bomb, too many rows, not a sheet).
@@ -139,5 +140,55 @@ describe('Excel', () => {
     expect(excelCell({ text: 'link', hyperlink: 'https://example.com' })).toBe('link')
     expect(excelCell({ sharedFormula: 'A1', result: 'x' } as never)).toBe('x')
     expect(excelCell(undefined)).toBeNull()
+  })
+})
+
+describe('the file of another program: a ZIP of workbooks, its own sheet, many columns', () => {
+  const FILE = { sheet: 'Products', zip: true, maxColumns: 2_000 }
+  const ZIP = { contentType: 'application/zip', maxRows: 100, file: FILE }
+  const part = (rows: unknown[][]) =>
+    workbook((book) => {
+      book.addWorksheet('Instructions').addRow(['Start here'])
+      const sheet = book.addWorksheet('Products')
+      for (const cells of rows) sheet.addRow(cells)
+    })
+
+  it('puts the parts one after the other in the order of their names, each row under its own header', async () => {
+    const one = await part([['SKU', 'Name'], ['A', 'Seed A']])
+    const two = await part([['Colour', 'SKU', 'Name'], ['Red', 'B', 'Seed B']])
+    const ten = await part([['SKU', 'Name'], ['J', 'Seed J']])
+    const read = await readSheet(zip([{ name: 'part-10.xlsx', body: ten }, { name: 'README.txt', body: Buffer.from('x') }, { name: 'part-2.xlsx', body: two }, { name: 'part-1.xlsx', body: one }]), ZIP)
+    expect(read.headers).toEqual(['SKU', 'Name', 'Colour'])
+    expect(read.rows.map((row) => row.cells)).toEqual([['A', 'Seed A'], ['B', 'Seed B', 'Red'], ['J', 'Seed J']])
+    expect(new Set(read.rows.map((row) => row.rowNumber)).size).toBe(3)
+    expect(read.sheet).toBe('Products')
+  })
+
+  it('reads a packed entry by the sizes of the directory (a streamed ZIP says none in the entry itself), and never more than they say', () => {
+    const body = Buffer.from('seed '.repeat(200))
+    const packed = deflateRawSync(body)
+    const local = Buffer.alloc(30)
+    local.writeUInt32LE(0x04034b50, 0)
+    const bytes = Buffer.concat([local, packed])
+    const entry = { at: 0, method: 8, packedBytes: packed.length, unpackedBytes: body.length }
+    expect(unzipEntry(bytes, entry)?.toString()).toBe(body.toString())
+    expect(unzipEntry(bytes, { ...entry, unpackedBytes: 10 })).toBeNull()
+    expect(unzipEntry(bytes, { ...entry, method: 14 })).toBeNull()
+    expect(unzipEntry(bytes, { ...entry, packedBytes: 10_000 })).toBeNull()
+  })
+
+  it('is refused in words: no workbook in it, too much once unpacked, and a ZIP for an import that reads none', async () => {
+    expect(await refusal(readSheet(zip([{ name: 'README.txt', body: Buffer.from('x') }]), ZIP))).toBe('There is no Excel workbook (.xlsx) in this ZIP.')
+    expect(await refusal(readSheet(zip([{ name: 'a.xlsx', body: Buffer.from('x'), claimed: 200 * 1_048_576 }]), ZIP))).toContain('too large once unpacked')
+    expect(await refusal(readSheet(Buffer.from('no zip'), ZIP))).toContain('The ZIP cannot be opened')
+    expect(sheetTypeProblem('application/zip', 'a.zip')).toContain('Expected a .csv file')
+    expect(sheetTypeProblem('application/zip', 'a.zip', true)).toBeNull()
+  })
+
+  it('takes its own sheet when nobody names one, and more columns than a person’s sheet has', async () => {
+    const wide = await part([['SKU', ...Array.from({ length: 400 }, (_, index) => `c${index}`)], ['A']])
+    expect((await readSheet(wide, { ...XLSX, file: FILE })).headers).toHaveLength(401)
+    expect(await refusal(readSheet(wide, { ...XLSX, sheetName: 'Products' }))).toContain('more than 200 columns')
+    expect((await readSheet(wide, { ...XLSX, sheetName: 'Instructions', file: FILE }).catch((error: SheetError) => error)) instanceof SheetError).toBe(true)
   })
 })

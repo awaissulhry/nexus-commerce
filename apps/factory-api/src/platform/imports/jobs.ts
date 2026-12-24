@@ -91,6 +91,8 @@ export interface Layout {
   readonly headers: readonly string[]
   readonly columns: readonly { readonly index: number; readonly header: string; readonly column: string }[]
   readonly ignored: readonly { readonly index: number; readonly header: string; readonly reason: string }[]
+  /** What another program's file left open and the import settled (ShapedSheet). */
+  readonly notes?: readonly { readonly code: string; readonly count: number }[]
 }
 
 export const layoutOf = (row: { readonly layout: unknown }): Layout | null => (row.layout ?? null) as Layout | null
@@ -212,6 +214,7 @@ export function listImporters(caller: CommandCaller) {
       }),
       keyColumns: [...importer.keyColumns],
       maxRows: importer.maxRows,
+      zip: importer.file?.zip === true,
     }))
 }
 
@@ -376,7 +379,7 @@ export async function startImport(runtime: FilesRuntime, caller: CommandCaller, 
   if (mode === 'APPLY' && !can(actor, IMPORTS_APPLY, { companyId })) throw new ForbiddenError('Applying an import at once needs the right to apply imports.')
   if (refusals.length > 0) throw new DomainError('forbidden', NEEDS_MORE, refusals)
   const problems: Issue[] = []
-  const typeProblem = sheetTypeProblem(input.file.contentType, input.file.originalName)
+  const typeProblem = sheetTypeProblem(input.file.contentType, input.file.originalName, adapter.importer.file?.zip)
   if (typeProblem) problems.push({ path: 'body/file/contentType', message: typeProblem })
   for (const [header, column] of Object.entries(input.mapping ?? {})) {
     if (column !== null && !Object.hasOwn(adapter.importer.columns, column)) problems.push({ path: `body/mapping/${header}`, message: `This import has no column ${column}.` })

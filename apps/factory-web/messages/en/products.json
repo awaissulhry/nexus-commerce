@@ -661,6 +661,10 @@
     "first": {
       "title": "No product yet",
       "line": "A product is what you make: its sizes, its colours, its price. An order needs one."
+    },
+    "shop": {
+      "press": "Bring in your shop’s products…",
+      "more": "More"
     }
   },
   "completeness": {

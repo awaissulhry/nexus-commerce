@@ -106,6 +106,8 @@ export const importerSchema = z.object({
   columns: z.array(columnSchema),
   keyColumns: z.array(z.string()),
   maxRows: z.number(),
+  /** Another program writes this file (the shop): it comes as it is, also a ZIP of workbooks. An older answer says nothing. */
+  zip: z.boolean().optional(),
 })
 export type Importer = z.infer<typeof importerSchema>
 
@@ -119,6 +121,8 @@ export const layoutSchema = z.object({
   headers: z.array(z.string()),
   columns: z.array(z.object({ index: z.number(), header: z.string(), column: z.string() })),
   ignored: z.array(z.object({ index: z.number(), header: z.string(), reason: z.string() })),
+  /** What the other program's file left open and the import settled: said once. */
+  notes: z.array(z.object({ code: z.string(), count: z.number() })).optional(),
 })
 export type Layout = z.infer<typeof layoutSchema>
 
@@ -160,6 +164,7 @@ export function sheetContentType(name: string): string | null {
   const lower = name.toLowerCase()
   if (lower.endsWith('.csv')) return 'text/csv'
   if (lower.endsWith('.xlsx')) return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  if (lower.endsWith('.zip')) return 'application/zip'
   return null
 }
 
