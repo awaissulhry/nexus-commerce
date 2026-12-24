@@ -130,15 +130,20 @@ describe('BA-5 row 7 — "Give the graphics to the designer" on a Draft or Sent 
     expect((await band('sales', w.ids.rq2)).json().withDesigner).toBe(false)
   })
 
-  it('the bulk act takes Sent orders: the person on each once, one audit row each; one not managed refuses all, nothing written', async () => {
+  it('the bulk act takes Sent orders: the person on each once (on the order, where it is one already), one audit row each; one not managed refuses all, nothing written', async () => {
     const before = (await w.admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "tenantId" = $1 AND action = 'orders.designer.give' AND "recordType" = 'PortalOrderRequest'`, [w.tenant]))[0]!.n
-    const given = await w.post('sales', '/sales/orders/designer', { requestIds: [w.ids.rq2], userId: w.people.priced })
+    const given = await w.post('sales', '/sales/orders/designer', { requestIds: [w.ids.rq1, w.ids.rq2], userId: w.people.priced })
     expect(given.statusCode, given.body.slice(0, 300)).toBe(200)
-    expect(given.json()).toEqual({ added: 1 })
-    expect((await w.post('sales', '/sales/orders/designer', { requestIds: [w.ids.rq2], userId: w.people.priced })).json()).toEqual({ added: 0 })
-    const follows = await w.admin(`SELECT reason::text AS reason, "createdById" FROM "RecordFollower" WHERE "tenantId" = $1 AND "recordType" = 'PortalOrderRequest' AND "recordId" = $2 AND "userId" = $3`, [w.tenant, w.ids.rq2, w.people.priced])
-    expect(follows).toEqual([{ reason: 'ADDED', createdById: w.people.sales }])
-    expect((await w.admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "tenantId" = $1 AND action = 'orders.designer.give' AND "recordType" = 'PortalOrderRequest'`, [w.tenant]))[0]!.n).toBe(before + 2)
+    expect(given.json()).toEqual({ added: 2 })
+    expect((await w.post('sales', '/sales/orders/designer', { requestIds: [w.ids.rq1, w.ids.rq2], userId: w.people.priced })).json()).toEqual({ added: 0 })
+    // The second is an order since: a row on the sent order would open the talk from before it.
+    const follows = await w.admin(`SELECT "recordType", "recordId", reason::text AS reason, "createdById" FROM "RecordFollower" WHERE "tenantId" = $1 AND "userId" = $2 AND "recordType" IN ('PortalOrderRequest', 'SalesOrder') ORDER BY "recordType"`, [w.tenant, w.people.priced])
+    const [{ made }] = (await w.admin(`SELECT "salesOrderId" AS made FROM "PortalOrderRequest" WHERE id = $1`, [w.ids.rq2])) as [{ made: string }]
+    expect(follows).toEqual([
+      { recordType: 'PortalOrderRequest', recordId: w.ids.rq1, reason: 'ADDED', createdById: w.people.sales },
+      { recordType: 'SalesOrder', recordId: made, reason: 'ADDED', createdById: w.people.sales },
+    ])
+    expect((await w.admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "tenantId" = $1 AND action = 'orders.designer.give' AND "recordType" = 'PortalOrderRequest'`, [w.tenant]))[0]!.n).toBe(before + 4)
     // All or nothing: another customer's role sees none (404); an unknown request is the same 404; nothing is written.
     expect((await w.post('onlyP4', '/sales/orders/designer', { requestIds: [w.ids.rq3], userId: w.people.priced })).statusCode).toBe(404)
     const followsOfSo1 = async () => (await w.admin(`SELECT id FROM "RecordFollower" WHERE "tenantId" = $1 AND "recordId" = $2`, [w.tenant, w.ids.so1])).length
