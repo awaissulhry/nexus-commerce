@@ -10,7 +10,7 @@ import type { AdsPlacesSummary } from '@nexus/shared/ads-places'
 import { HoverCard, Listbox, PerformanceGraph, Sparkline, ToolbarButton } from '@/design-system/components'
 import { Checkbox, SegmentedControl } from '@/design-system/primitives'
 import { annotationLabel, useChangeAnnotations } from '../ChangeAnnotations'
-import { graphRows, metricsFromOld, metricsOf, type Metric, type MetricKey } from './overview'
+import { graphRows, metricsFromOld, metricsOf, perUnit, twoLines, type Metric, type MetricKey } from './overview'
 
 type Mode = 'two' | 'one' | 'six'
 const MODES = [{ value: 'two', label: 'Two lines' }, { value: 'one', label: 'Six in one' }, { value: 'six', label: 'Six small' }]
@@ -82,7 +82,8 @@ export function ManagerGraph({ summary, lines, onLines, onHide }: { summary: Ads
   const metrics = useMemo(() => metricsOf(summary), [summary])
   const rows = useMemo(() => graphRows(summary.days, metrics, middle), [summary, metrics, middle])
   const find = (k: string) => metrics.find((m) => m.key === k)
-  const [a, b] = [find(lines[0] ?? 'spend') ?? metrics[0]!, find(lines[1] ?? '') ?? metrics.find((m) => m.key.startsWith('sales:')) ?? metrics[1]!]
+  const [a, b] = twoLines(metrics, lines)
+  const two = useMemo(() => rows.map((r) => ({ day: r.day, a: r[a.key] == null ? null : (r[a.key] as number) / perUnit(a.key), b: r[b.key] == null ? null : (r[b.key] as number) / perUnit(b.key) })), [rows, a.key, b.key])
   const six = (state.six ?? ['spend', metrics[1]?.key, metrics[2]?.key, 'cpc', 'orders', 'clicks']).flatMap((k) => find(k ?? '') ?? []).slice(0, 6)
   const all = (m: Metric) => m.of(summary.days)
   const options = metrics.map((m) => ({ value: m.key, label: m.label }))
@@ -99,7 +100,7 @@ export function ManagerGraph({ summary, lines, onLines, onHide }: { summary: Ads
   }), [summary, flags.byDate, rows])
 
   const pull = useRef<{ y: number; h: number } | null>(null)
-  const draw = (m: Metric) => ({ key: m.key, label: m.label, format: (v: number) => m.show(v) })
+  const draw = (key: 'a' | 'b', m: Metric) => ({ key, label: m.label, format: (v: number) => m.show(v * perUnit(m.key)) })
   return (
     <section className="am-graph" aria-label="Graph">
       <div className="top">
@@ -110,7 +111,7 @@ export function ManagerGraph({ summary, lines, onLines, onHide }: { summary: Ads
         <SegmentedControl size="sm" ariaLabel="Graph" value={mode} onChange={(v) => set({ mode: v as Mode })} options={MODES} />
         <ToolbarButton icon={<X size={15} />} label="Hide the graph" onClick={onHide} />
       </div>
-      {mode === 'two' && <Marked marks={marks} days={rows.length} height={height}><PerformanceGraph data={rows as never} xKey="day" height={height} left={{ ...draw(a), color: COLORS[0]!, axis: 'left' }} right={{ ...draw(b), color: COLORS[1]!, axis: 'right' }} /></Marked>}
+      {mode === 'two' && <Marked marks={marks} days={rows.length} height={height}><PerformanceGraph data={two as never} xKey="day" height={height} left={{ ...draw('a', a), color: COLORS[0]!, axis: 'left' }} right={{ ...draw('b', b), color: COLORS[1]!, axis: 'right' }} /></Marked>}
       {mode === 'one' && <>
         <div className="am-row am-tight">{six.map((m, i) => <Listbox key={i} size="xs" width={150} ariaLabel={`Line ${i + 1}`} value={m.key} onChange={(v) => pickSix(i, v)} options={options} />)}</div>
         <Marked marks={marks} days={rows.length} height={height}><SixInOne rows={rows} metrics={six} all={all} height={height} /></Marked>

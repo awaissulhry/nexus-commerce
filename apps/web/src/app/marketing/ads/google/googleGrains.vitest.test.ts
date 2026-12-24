@@ -359,7 +359,7 @@ describe('read only, plain words, the DS grid', () => {
   it('every grid: no row checkboxes, its own column key, no sticky header', () => {
     for (const file of FILES.filter((f) => /Tab\.tsx$|Grid\.tsx$/.test(f) && f !== './GoogleCampaignActsTab.tsx')) {
       const s = src(file)
-      expect(s).toMatch(/selectable=\{false\}/)
+      expect(s).toMatch(/<LookGrid</)
       expect(s).toMatch(/h10-google-[a-z-]+-cols/)
       expect(s).not.toMatch(/selectionActions|sticky/)
     }

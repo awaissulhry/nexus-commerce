@@ -61,7 +61,7 @@ export const PAGE_SIZES = [25, 50, 100, 200]
 const TALL = 60
 
 /** Words typed in the search: asked 250 ms after the last key. */
-function SearchBox({ words, value, onChange }: ManagerListProps['search']) {
+export function SearchBox({ words, value, onChange }: ManagerListProps['search']) {
   const [text, setText] = useState(value)
   const told = useRef(value)
   useEffect(() => { if (value !== told.current) { told.current = value; setText(value) } }, [value])

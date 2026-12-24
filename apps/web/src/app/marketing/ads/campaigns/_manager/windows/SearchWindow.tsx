@@ -26,25 +26,35 @@ function useCampaigns(ids: string[]): Map<string, AdsManagerCampaignLine> | null
 
 export function SearchWindow({ act: a0, lines, testMode, onClose, onChanged }: WindowProps & { act: 'keyword' | 'block'; lines: AdsManagerSearchLine[] }) {
   const [act, setAct] = useState<'keyword' | 'block'>(a0), kw = act === 'keyword'
-  const first = lines[0]!, markets = [...new Set(lines.map((l) => l.market))], cur = first.currency ?? 'EUR'
+  const first = lines[0]!, markets = [...new Set(lines.map((l) => l.market))], market = markets.length === 1 ? markets[0] ?? '' : '', cur = first.currency ?? 'EUR'
   const camps = useCampaigns([...new Set(lines.flatMap((l) => (l.campaign ? [l.campaign.id] : [])))])
-  const [groups, setGroups] = useState<AdsManagerGroupLine[] | null>(null), [group, setGroup] = useState(''), [match, setMatch] = useState('EXACT'), [blockMatch, setBlockMatch] = useState('NEGATIVE_EXACT'), [also, setAlso] = useState(false)
+  const [groups, setGroups] = useState<AdsManagerGroupLine[] | null>(null), [group, setGroup] = useState(''), [match, setMatch] = useState('EXACT'), [blockMatch, setBlockMatch] = useState('NEGATIVE_EXACT'), [also, setAlso] = useState(true)
   // What a click costs now is a fair first bid: the middle of these searches.
   const [bid, setBid] = useState(() => { const spent = lines.reduce((a, l) => a + (l.numbers.spendCents ?? 0), 0), clicks = lines.reduce((a, l) => a + (l.numbers.clicks ?? 0), 0); return clicks ? (Math.max(5, spent / clicks) / 100).toFixed(2) : '0.50' })
   const [busy, setBusy] = useState(false), [done, setDone] = useState<Said[] | null>(null)
   useEffect(() => {
-    if (!kw || groups || markets.length !== 1) return
+    if (!kw || !market) return
+    let mine = true
     // The best place: a manual campaign of the same product; the one with an exact keyword list first.
-    void getJson<{ lines: AdsManagerGroupLine[] }>(`/advertising/manager/lines?${new URLSearchParams({ level: 'groups', size: '200', kind: 'sp_manual', status: 'on,paused', markets: markets[0] ?? '', channels: 'amazon', sort: 'spend' })}`)
-      .then((a) => { setGroups(a.lines); const from = first.campaign?.name.split(' | ')[0]?.toLowerCase() ?? '', near = a.lines.filter((g) => from && g.campaign.name.toLowerCase().startsWith(from)); setGroup((near.find((g) => /exact/i.test(g.campaign.name)) ?? near[0])?.id ?? '') }).catch(() => setGroups([]))
-  }, [kw, groups, markets, first])
+    void getJson<{ lines: AdsManagerGroupLine[] }>(`/advertising/manager/lines?${new URLSearchParams({ level: 'groups', size: '200', kind: 'sp_manual', status: 'on,paused', markets: market, channels: 'amazon', sort: 'spend' })}`)
+      .then((a) => { if (!mine) return; setGroups(a.lines); const from = first.campaign?.name.split(' | ')[0]?.toLowerCase() ?? '', near = a.lines.filter((g) => from && g.campaign.name.toLowerCase().startsWith(from)); setGroup((near.find((g) => /exact/i.test(g.campaign.name)) ?? near[0])?.id ?? '') }).catch(() => { if (mine) setGroups([]) })
+    return () => { mine = false }
+  }, [kw, market, first])
   const target = groups?.find((g) => g.id === group), n = readNumber(bid)
-  const blocks = useMemo(() => lines.flatMap((l) => { const c = l.campaign && camps?.get(l.campaign.id); return c?.shopId && l.market ? [{ line: l, body: { externalCampaignId: c.shopId, keywordText: l.name, matchType: kw ? 'NEGATIVE_EXACT' : blockMatch, scope: 'CAMPAIGN', marketplace: l.market } }] : [] }), [lines, camps, kw, blockMatch])
-  const noPlace = lines.length - blocks.length
+  const blocks = useMemo(() => lines.flatMap((l) => { const c = l.campaign && camps?.get(l.campaign.id); return c?.shopId && l.market && !(kw && c.id === target?.campaign.id) ? [{ line: l, body: { externalCampaignId: c.shopId, keywordText: l.name, matchType: kw ? 'NEGATIVE_EXACT' : blockMatch, scope: 'CAMPAIGN', marketplace: l.market } }] : [] }), [lines, camps, kw, blockMatch, target])
+  const same = kw && target ? lines.filter((l) => l.campaign?.id === target.campaign.id).length : 0, noPlace = lines.length - blocks.length - same
   const send = async (only?: Said[]) => {
     setBusy(true)
-    const out: Said[] = [], left = [...(kw ? lines.map((line) => ({ line, what: 'Keyword', path: '/api/advertising/keywords/create', body: { adGroupId: group, keywordText: line.name, matchType: match, bidEur: n! } as Record<string, unknown> })) : []), ...(!kw || also ? blocks.map((b) => ({ line: b.line, what: 'Block', path: '/api/advertising/negative-keywords', body: b.body as Record<string, unknown> })) : [])].filter((x) => !only || only.some((o) => o.line === x.line && o.what === x.what))
-    const work = async () => { for (let x = left.shift(); x; x = left.shift()) out.push({ line: x.line, what: x.what, r: await adsAdd(x.path, x.body) }) }
+    const out: Said[] = [], left = [...lines], again = (line: AdsManagerSearchLine, what: string) => !only || only.some((o) => o.line === line && o.what === what)
+    // First the new keyword, then the block: when the keyword is refused, the old place must go on showing the ad.
+    const work = async () => {
+      for (let line = left.shift(); line; line = left.shift()) {
+        let there = true
+        if (kw && again(line, 'Keyword')) { const r = await adsAdd('/api/advertising/keywords/create', { adGroupId: group, keywordText: line.name, matchType: match, bidEur: n! }); there = r.added || !!r.savedOnly; out.push({ line, what: 'Keyword', r }) }
+        const block = !kw || also ? blocks.find((b) => b.line === line) : undefined
+        if (there && block && (again(line, 'Block') || again(line, 'Keyword'))) out.push({ line, what: 'Block', r: await adsAdd('/api/advertising/negative-keywords', block.body) })
+      }
+    }
     await Promise.all(Array.from({ length: 3 }, work))
     noteChange()
     const all = [...(done ?? []).filter((d) => !only?.includes(d)), ...out].sort((a, b) => Number(a.r.added) - Number(b.r.added))
@@ -64,6 +74,7 @@ export function SearchWindow({ act: a0, lines, testMode, onClose, onChanged }: W
           {kw ? <div className="am-three"><Field label="Where" hint={target ? 'Picked for you: a campaign of the same product' : undefined}><Listbox width="100%" searchable value={group} emptyIsPlaceholder placeholder={groups ? 'Pick an ad group' : 'Reading the ad groups…'} onChange={setGroup} options={(groups ?? []).map((g) => ({ value: g.id, label: g.campaign.name, description: g.name }))} /></Field><Field label="Match"><Listbox width="100%" value={match} onChange={setMatch} options={[{ value: 'EXACT', label: 'Exact' }, { value: 'PHRASE', label: 'Phrase' }, { value: 'BROAD', label: 'Broad' }]} /></Field><Field label="Bid" hint="What a click costs now"><Input prefix={currencySymbol(cur)} inputMode="decimal" value={bid} onChange={(e) => setBid(e.target.value)} /></Field></div>
             : <div className="am-two-cards"><Field label="Where" hint="Only one ad group: open the campaign"><Listbox width="100%" value="c" onChange={() => {}} options={[{ value: 'c', label: 'The whole campaign it came from' }]} /></Field><Field label="How"><Listbox width="100%" value={blockMatch} onChange={setBlockMatch} options={[{ value: 'NEGATIVE_EXACT', label: 'Only this exact search' }, { value: 'NEGATIVE_PHRASE', label: 'Every search with these words' }]} /></Field></div>}
           {kw && <Checkbox checked={also} onChange={(e) => setAlso(e.target.checked)} label="Block it in the old campaigns too, so you do not pay twice" />}
+          {kw && also && same > 0 && <p className="am-check"><Info size={14} aria-hidden /><span>{same === lines.length ? 'They come' : `${same} of them come`} from this campaign itself: there nothing is blocked, or the new keyword could not show.</span></p>}
           {(!kw || also) && camps && noPlace > 0 && <p className="am-check warn"><Info size={14} aria-hidden /><span>{noPlace} of them cannot be blocked: their campaign is not known at Amazon.</span></p>}
           <SummaryTable label="Searches" density="roomy" stackOnPhone columns={['Search', 'From', 'Clicks', 'Spend', 'Orders', kw ? 'New keyword' : 'Blocked']} align={[undefined, undefined, 'right', 'right', 'right', undefined]} rows={lines.slice(0, 40).map((r) => ({ id: r.key, cells: [<b key="q">{r.name}</b>, <span key="f" className="am-sub">{r.campaign?.name ?? '–'}</span>, count(r.numbers.clicks), money(r.numbers.spendCents, r.currency), count(r.numbers.orders), kw ? `${{ EXACT: 'Exact', PHRASE: 'Phrase', BROAD: 'Broad' }[match]}, ${n ? money(Math.round(n * 100), cur) : '–'}` : blockMatch === 'NEGATIVE_EXACT' ? 'Exact' : 'Phrase'] }))} />
         </div>

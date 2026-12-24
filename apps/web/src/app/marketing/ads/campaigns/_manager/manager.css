@@ -276,7 +276,6 @@ button.am-edit:hover { background: var(--nds-primary-soft); }
 button.am-x:hover { background: var(--nds-surface-hover); color: var(--nds-text-strong); }
 .am-link { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
 .am-cell button:focus-visible, .am-cell a:focus-visible, .am-dock-edge:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 1px; }
-.am-prod .nds-thumb { width: 32px; height: 32px; flex: none; }
 .am-list { position: relative; }
 .am-list[data-waiting] .ag-center-cols-container, .am-list[data-waiting] .ag-pinned-left-cols-container { opacity: .55; transition: opacity .12s .12s; }
 
@@ -303,6 +302,10 @@ button.am-x:hover { background: var(--nds-surface-hover); color: var(--nds-text-
 @keyframes am-turn { to { transform: rotate(1turn); } }
 .am-spin { animation: am-turn 1s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .am-spin { animation: none; } }
+
+.am-look-cell { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.am-look-cell .gads-status, .am-look-cell .mads-status { display: flex; flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 1px; line-height: 1.15; }
+.am-name.am-namebtn { color: var(--nds-text-link); }
 
 /* — windows — */
 .am-list-dots { display: flex; flex-direction: column; gap: var(--nds-space-6); padding-left: var(--nds-space-18); list-style: disc; font-size: var(--nds-font-size-base); }

@@ -9,6 +9,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { AlertTriangle, ArrowRight, Check, ChevronDown, ChevronRight, Clock3, LockKeyhole, Moon, MoreHorizontal, Pencil, Timer, X } from 'lucide-react'
 import { Thumbnail } from '@/design-system/components'
+import { GridDensityProvider } from '@/design-system/lib/density'
 import { Button, Tag, Toggle } from '@/design-system/primitives'
 import { ChannelMark } from '../../_frame'
 
@@ -45,8 +46,10 @@ export function Stamps({ channels }: { channels: readonly string[] }) {
       <span data-stamp="more"><button type="button" className="nds-btn sm icon"><MoreHorizontal size={14} aria-hidden /></button></span>
       <span data-stamp="xs"><Button size="xs">x</Button></span>
       <span data-stamp="xs-tonal"><Button size="xs" variant="tonal">x</Button></span>
-      <span data-stamp="thumb"><Thumbnail src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="" /></span>
-      <span data-stamp="thumb-none"><Thumbnail src={null} alt="" /></span>
+      <GridDensityProvider value="cozy">
+        <span data-stamp="thumb"><Thumbnail src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="" /></span>
+        <span data-stamp="thumb-none"><Thumbnail src={null} alt="" /></span>
+      </GridDensityProvider>
       {all.map((c) => <span key={c} data-stamp={`ch-${c}`}><ChannelMark channel={c} size={16} /></span>)}
       {(Object.keys(ICONS) as IconName[]).map((k) => { const Icon = ICONS[k]; return <span key={k} data-stamp={`i-${k}`}><Icon size={k === 'open' || k === 'shut' ? 15 : k === 'pen' ? 12 : 11} aria-hidden /></span> })}
     </div>

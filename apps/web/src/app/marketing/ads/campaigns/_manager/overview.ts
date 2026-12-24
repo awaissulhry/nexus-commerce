@@ -54,6 +54,14 @@ export function metricsFromOld(raw: unknown): MetricKey[] {
   return Array.isArray(raw) ? raw.flatMap((k) => (typeof k === 'string' && names[k] ? [names[k]!] : [])).slice(0, 6) : []
 }
 /** One row for each day, every number on it. `middle`: the mean of the 7 days that end there. */
+/** The two lines of the graph: the chosen ones, else the cost and the first channel's sales. */
+export function twoLines(metrics: readonly Metric[], chosen: readonly MetricKey[]): [Metric, Metric] {
+  const find = (k: MetricKey | undefined) => metrics.find((m) => m.key === k)
+  const a = find(chosen[0]) ?? metrics[0]!
+  return [a, find(chosen[1]) ?? metrics.find((m) => m.key.startsWith('sales:') && m !== a) ?? metrics[1] ?? a]
+}
+/** Money is kept in cents; an axis says euros. */
+export const perUnit = (key: MetricKey): number => (/^(spend|sales:|shop|cpc)/.test(key) ? 100 : 1)
 export function graphRows(days: readonly AdsPlacesDay[], metrics: readonly Metric[], middle: boolean): Array<Record<string, string | number | null>> {
   return days.map((d, i) => {
     const from = middle ? days.slice(Math.max(0, i - 6), i + 1) : [d]

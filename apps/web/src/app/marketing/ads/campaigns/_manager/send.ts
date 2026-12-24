@@ -15,7 +15,7 @@ import { confirmed, readNeedsConfirmation } from '../../_shared/sendAnyway'
 import { backSteps, jobsOf, type Job, type Req, type Step } from './changes'
 import { noteChange } from './read'
 
-export type Happened = 'on_its_way' | 'saved' | 'waits' | 'refused' | 'nothing' | 'failed' | 'stopped' | 'back'
+export type Happened = 'on_its_way' | 'saved' | 'waits' | 'refused' | 'nothing' | 'failed' | 'stopped' | 'back' | 'tested'
 export interface Outcome { step: Step; state: Happened; why?: string; /** The waiting row of the change: it can be stopped. */ queueId?: string; /** Its line in the change log: it can be taken back. */ logId?: string; limits?: string[] }
 /** The page's rows changed when one of these happened. */
 export const wrote = (o: Outcome): boolean => o.state === 'on_its_way' || o.state === 'saved' || o.state === 'back'

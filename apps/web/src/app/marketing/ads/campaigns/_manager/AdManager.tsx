@@ -29,8 +29,9 @@ import { filterBar } from './filterBar'
 import { change as changeWords, count, money, percent, readNumber, whenWords } from './format'
 import { LEVELS, levelWords } from './levels'
 import { ManagerList } from './ManagerList'
+import { RowMenu, type MenuAt } from './RowMenu'
 import { MoneyMap } from './MoneyMap'
-import { metricsFromOld, tilesOf, type MetricKey } from './overview'
+import { type MetricKey, metricsFromOld, metricsOf, tilesOf, twoLines } from './overview'
 import { Go, NotRead, Reading } from './parts'
 import { getJson, linesPath, useChoices, useCompare, useLines, usePlacesIn, useSteadyQuery, useSummary, useTabs } from './read'
 import { isLine, lineRow, productRows, totalRows, type Opened, type Row } from './rows'
@@ -85,7 +86,7 @@ export function AdManager() {
   const [pickingAll, setPickingAll] = useState(false)
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [edit, setEdit] = useState<EditAt | null>(null)
-  const [menu, setMenu] = useState<{ row: Row; at: DOMRect } | null>(null)
+  const [menu, setMenu] = useState<MenuAt<Row> | null>(null)
   const [opening, setOpening] = useState<Opening | null>(null)
   const [columnsOpen, setColumnsOpen] = useState(false)
   const [products, setProducts] = useState<Record<string, Opened | undefined>>({})
@@ -112,6 +113,10 @@ export function AdManager() {
     lines.again(); tabs.again(); setProducts({})
   }, [lines.again, tabs.again])
 
+  // ── the numbers above ──
+  const tiles = useMemo(() => (summary.data ? tilesOf(summary.data) : null), [summary.data])
+  const onGraph = useMemo(() => (summary.data ? twoLines(metricsOf(summary.data), graphLines).map((m) => m.key) : []), [summary.data, graphLines])
+
   // ── the lines ──
   const answer = lines.data
   const world = useRef<CellWorld>(null as unknown as CellWorld)
@@ -129,9 +134,9 @@ export function AdManager() {
   const narrowed = filtersOn(view) > 0 || !!view.q
   const totals = useMemo((): Row[] => {
     if (!answer || !answer.totals.length) return []
-    if (answer.level === 'products') return [{ kind: 'product-total', key: 'total', name: `${narrowed ? 'These' : 'All'} ${answer.page.lines} products`, answer }]
-    return totalRows(answer.level, answer.totals, narrowed)
-  }, [answer, narrowed])
+    if (answer.level === 'products') return [{ kind: 'product-total', key: 'total', name: `${narrowed ? 'These' : 'All'} ${answer.page.lines} products`, answer, ...(narrowed ? {} : { whole: { tacos: tiles?.find((t) => t.key === 'tacos')?.value, profit: tiles?.find((t) => t.key === 'profit')?.value } }) }]
+    return totalRows(answer.totals, narrowed)
+  }, [answer, narrowed, tiles])
 
   const productChannels = useMemo(() => { const has = [...new Set([...(answer?.totals ?? []).map((t) => t.channel), ...where.channels.map((c) => c.toUpperCase())])].filter((c) => c === 'AMAZON' || c === 'EBAY' || (answer?.totals ?? []).some((t) => t.channel === c)); return has.length ? has.sort() : ['AMAZON'] }, [answer, where.channels])
   const channelKey = productChannels.join()
@@ -173,7 +178,7 @@ export function AdManager() {
 
   // ── presses in the cells ──
   const onAct = (what: string, row: Row, el: HTMLElement) => {
-    if (what === 'menu') { setMenu({ row, at: el.getBoundingClientRect() }); return }
+    if (what === 'menu') { setMenu({ row, at: el.getBoundingClientRect(), el }); return }
     if (row.kind === 'channel') { if (what === 'shut') setShut((s) => { const n = new Set(s); if (!n.delete(row.key)) n.add(row.key); return n }); return }
     if (row.kind === 'more') { campaignsOf(row.product, row.channel); return }
     if (!isLine(row)) return
@@ -321,13 +326,12 @@ export function AdManager() {
   const page = (children: ReactNode) => <AdsPage title="Ad Manager" subtitle="Everything you advertise, in one place." where actions={dates}>{children}</AdsPage>
   if (look) return page(<LookPage channel={look} days={range} />)
 
-  const tiles = summary.data ? tilesOf(summary.data) : null
   const own30 = { from: view.days?.from ?? places?.window.from ?? ymd(range.start), to: view.days?.to ?? places?.window.to ?? ymd(range.end) }
   const list = listings ? <EbayListings q={view.q} onWords={(q) => set({ q })} markets={where.markets.length ? new Set(where.markets) : null} days={own30} phone={phone} testMode={testMode} tools={tools} onChanged={changed} />
     : state === 'failed' ? <NotRead what={`The ${words.many}`} why={lines.error} again={() => lines.again()}>Your ads go on as before. Only this list has no answer from Nexus.</NotRead>
     : state === 'reading' ? <Reading label={words.many} />
       : <ManagerList
-          key={level} noun={answer!.page.lines === 1 ? words.one : words.many} total={answer!.page.lines} rows={rows} totals={totals} cols={cols} phone={phone} widths={widths} onWidth={(id, w) => setWidths((x) => { const next = { ...x, [id]: w }; keepIn(WIDTHS_KEY, next); return next })}
+          key={level} noun={answer!.page.lines === 1 ? words.one : words.many} total={level === 'portfolios' && !narrowed ? tabs.data?.tabs.portfolios ?? answer!.page.lines : answer!.page.lines} rows={rows} totals={totals} cols={cols} phone={phone} widths={widths} onWidth={(id, w) => setWidths((x) => { const next = { ...x, [id]: w }; keepIn(WIDTHS_KEY, next); return next })}
           search={{ words: words.search, value: view.q, onChange: (q) => set({ q }) }} filters={{ ...bar, on: filtersOn(view), onClear: clear }} tools={tools} sort={{ sort: answer!.sorted.by, dir: answer!.sorted.dir, onChange: (sort, dir) => set({ sort, dir }) }}
           page={{ number: answer!.page.number, pages: answer!.page.pages, size: view.size, onPage: (p) => set({ page: p }), onSize: (size) => set({ size }) }} picked={{ ...picked, onChange: (r) => setPicked({ rows: r, all: false }), bar: pickBar }}
           onAct={onAct} onOpen={onOpen} waiting={lines.waiting} redraw={redraw} rowClass={(r) => (r.kind === 'channel' || r.kind === 'more' || r.kind === 'reading' || (r.kind === 'line' && r.inside) ? 'nds-grid-kid' : undefined)}
@@ -347,9 +351,9 @@ export function AdManager() {
     {testMode && <Banner tone="warning" title="Test mode: nothing on this page goes to the shops" action={<Button size="sm" onClick={() => router.push('/settings/advertising')}>Change it in Ads settings</Button>}>You can try every button. Changes stay in Nexus.</Banner>}
     {summary.error && !summary.data ? <NotRead what="The numbers" why={summary.error} again={() => summary.again()} />
       : tiles ? <MetricStrip minTileWidth={170} metrics={tiles.map((t) => ({
-          label: t.label, value: t.value, accent: t.accent, hint: t.hint, active: view.graph && graphLines.includes(t.key), ...(t.values.length ? { trend: { values: t.values, label: `${t.label}, each day` } } : {}),
+          label: t.label, value: t.value, accent: t.accent, hint: t.hint, active: view.graph && onGraph.includes(t.key), ...(t.values.length ? { trend: { values: t.values, label: `${t.label}, each day` } } : {}),
           ...(t.change ? { delta: { value: <Tooltip label={summary.data!.comparison ? `Against the ${summary.data!.comparison.days} days before` : 'Against the days before'} portal><span className={`am-chg${t.change.good == null ? '' : t.change.good ? ' good' : ' bad'}`}>{t.change.by >= 0 ? '↗' : '↘'}{changeWords(t.change.by, t.change.unit)}</span></Tooltip>, tone: 'neutral' as const } } : {}),
-          ...(t.graph ? { title: 'Press to see it in the graph', onClick: () => { const next = graphLines.includes(t.key) ? graphLines : [t.key, graphLines[0] ?? 'spend']; setGraphLines(next); keepIn(LINES_KEY, next); set({ graph: true }) } } : {}),
+          ...(t.graph ? { title: 'Press to see it in the graph', onClick: () => { const next = onGraph.includes(t.key) ? onGraph : [t.key, onGraph[0]!]; setGraphLines(next); keepIn(LINES_KEY, next); set({ graph: true }) } } : {}),
         }))} />
         : <div className="am-tiles" role="status" aria-label="Reading the numbers">{Array.from({ length: 5 }, (_, i) => <span key={i}><Skeleton width="60%" /><Skeleton width="45%" height={22} /><Skeleton width="80%" /><Skeleton width="100%" height={30} /></span>)}</div>}
     {view.graph && summary.data ? <ManagerGraph summary={summary.data} lines={graphLines} onLines={(l) => { setGraphLines(l); keepIn(LINES_KEY, l) }} onHide={() => set({ graph: false })} /> : <MoneyMap places={places} summary={summary.data} error={where.list.error ?? own.error} />}
@@ -360,7 +364,7 @@ export function AdManager() {
     <p className="am-foot"><Button size="xs" onClick={again}><RefreshCw size={11} aria-hidden /> Read again</Button><span>{age ? `The newest numbers came in ${whenWords(new Date(age).toISOString())}.` : ''} {lines.error && answer ? `The last reading failed: ${lines.error} You see the numbers of ${whenWords(lines.at ? new Date(lines.at).toISOString() : null)}.` : ''} Every currency has its own total: Nexus never changes one money into another.</span></p>
     {draftSteps.length > 0 && <EditModeBar message={<><b>{draftSteps.length} {draftSteps.length === 1 ? 'change' : 'changes'}</b> not saved yet. Nothing went to the shops.</>} count={draftSteps.length} applyLabel={`Review ${draftSteps.length} ${draftSteps.length === 1 ? 'change' : 'changes'}…`} onApply={() => open({ kind: 'review', steps: draftSteps })} onDiscard={() => setDrafts({})} />}
     {edit && <EditHere at={edit} onKeep={(text) => keepDraft(edit.row, edit.field, text)} onClose={() => setEdit(null)} />}
-    {menu && <RowMenu key={menu.row.key} at={menu.at} name={menu.row.name} items={menuItems(menu.row)} onNavigate={(href) => router.push(href)} onClose={() => setMenu(null)} />}
+    {menu && <RowMenu key={menu.row.key} at={menu.at} el={menu.el} name={menu.row.name} items={menuItems(menu.row)} onNavigate={(href) => router.push(href)} onClose={() => setMenu(null)} />}
     {opening && <Windows opening={opening} query={query} days={view.days} testMode={testMode} view={view} answer={answer} compare={compare} onOpen={setOpening} onClose={() => setOpening(null)} onChanged={changed} onView={replace} />}
     {columnsOpen && <ColumnsWindow level={level} view={view} cols={cols} onlyEbay={onlyEbay} onClose={() => setColumnsOpen(false)} onOwn={(ids) => { if (level === 'campaigns') { keepIn(OWN_KEY, ids); setOwnCols(ids) } else setLevelCols((x) => { const next = { ...x, [level]: ids }; keepIn(LEVEL_COLS_KEY, next); return next }) }} onSet={set} onSaveView={(name, next) => open({ kind: 'viewSave', name, query: withView('', next) })} />}
   </>
@@ -382,7 +386,7 @@ function Notes({ answer: a, noun, onHidden }: { answer: NonNullable<ReturnType<t
   const none = a.withoutProduct?.filter((x) => x.spendCents > 0) ?? []
   const items = [
     a.hidden.lines > 0 && <span key="h">{count(a.hidden.lines)} archived or ended {noun} are not in the list and its totals{a.hidden.cost.length ? `. They cost ${cost(a.hidden.cost)} in these days` : ''}. {a.level !== 'searches' && a.level !== 'products' && a.level !== 'portfolios' && <button type="button" className="am-link" onClick={onHidden}>Show them</button>}</span>,
-    channels.length > 0 && <span key="l">{channels.join(' and ')}: {away.some((x) => x.why === 'own_page') ? `their ${noun} stand on the page of the channel. Pick only ${channels.length === 1 ? 'this channel' : 'one of them'} above to see them.` : `they have no ${noun}.`}</span>,
+    channels.length > 0 && <span key="l">{channels.join(' and ')}: {away.some((x) => x.why === 'own_page') ? `their ${noun} stand on the page of the channel. Pick only ${channels.length === 1 ? 'this channel' : 'one of them'} above to see them.` : `${channels.length === 1 ? 'it has' : 'they have'} no ${noun}.`}</span>,
     ...a.otherWindows.map((w) => <span key={w.channel}>{a.channels.find((k) => k.channel === w.channel)?.label ?? w.channel} gives these numbers only as one sum of other days: {w.from} to {w.to}.</span>),
     none.length > 0 && <span key="p">{cost(none)} of ads cost belongs to campaigns whose product Nexus does not know: it is in no line.</span>,
   ].filter(Boolean)
@@ -394,17 +398,6 @@ function PhoneTotals({ rows }: { rows: Row[] }) {
     <div className="am-phone-sum">
       {rows.map((r) => (r.kind === 'total' ? <div key={r.key}><b>{r.name} ({count(r.lines)})</b><span>Spend {money(r.numbers.spendCents, r.currency)} · sales {money(r.numbers.salesCents, r.currency)} · ACoS {percent(r.numbers.acos)} · {count(r.numbers.orders)} orders</span></div>
         : r.kind === 'product-total' ? <div key={r.key}><b>{r.name}</b>{r.answer.totals.map((t) => <span key={`${t.channel}${t.currency}`}>{r.answer.channels.find((c) => c.channel === t.channel)?.label ?? t.channel}: spend {money(t.numbers.spendCents, t.currency)} · sales {money(t.numbers.salesCents, t.currency)} · ACoS {percent(t.numbers.acos)}</span>)}</div> : null))}
-    </div>
-  )
-}
-
-/** One menu for the whole list, standing on the ⋯ that was pressed. */
-function RowMenu({ at, name, items, onNavigate, onClose }: { at: DOMRect; name: string; items: MenuItemDef[]; onNavigate: (href: string) => void; onClose: () => void }) {
-  useEffect(() => { const off = () => onClose(); window.addEventListener('scroll', off, true); window.addEventListener('resize', off); return () => { window.removeEventListener('scroll', off, true); window.removeEventListener('resize', off) } }, [onClose])
-  return (
-    <div className="am-menu-at" style={{ left: at.left, top: at.top, width: at.width, height: at.height }}>
-      <Menu open onOpenChange={(o) => { if (!o) onClose() }} align="right" label={<span aria-hidden />} triggerProps={{ 'aria-label': `More for ${name}`, className: 'am-menu-btn' }} items={items.map((i) => ({ ...i, ...(i.onSelect ? { onSelect: () => { onClose(); i.onSelect!() } } : {}) }))}
-        onNavigate={(e, i) => { if (i.target === '_blank' || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); onClose(); onNavigate(i.href!) }} />
     </div>
   )
 }

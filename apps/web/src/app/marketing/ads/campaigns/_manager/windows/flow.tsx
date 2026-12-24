@@ -19,6 +19,9 @@ export interface Flow {
   done: number
   /** Send these: with a question first when one goes past a limit the person set. */
   start: (steps: Step[]) => void
+  /** "Only test it": shows what each line would do. Nothing is sent. */
+  trial: (steps: Step[]) => void
+  look: () => void
   /** The answer to that question. */
   answer: (over: boolean) => void
   past: Array<{ id: string; says: string }>
@@ -47,6 +50,8 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void): Flow {
     phase, outcomes, done, busy, others: phase === 'ask' ? (waits.length ? 0 : asked.length - pastOf(asked).length) : 0,
     past: phase !== 'ask' ? [] : waits.length ? waits.map((o) => ({ id: o.step.id, says: `${o.step.line.name}: ${o.why}` })) : pastOf(asked).map((s) => ({ id: s.id, says: `${s.line.name}: ${s.past}` })),
     start: (steps) => { setAsked(steps); setOutcomes([]); if (pastOf(steps).length) setPhase('ask'); else void run(steps, false, []) },
+    trial: (steps) => { setAsked(steps); setOutcomes(steps.map((step) => ({ step, state: 'tested', why: step.past ? `You are asked first: ${step.past}` : 'Only tested. Nothing was sent' }))); setPhase('done') },
+    look: () => { setOutcomes([]); setPhase('look') },
     answer: (over) => {
       if (waits.length) { // the server asked, after the rest was sent
         const rest = outcomes.filter((o) => o.state !== 'waits')
@@ -68,19 +73,20 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void): Flow {
 
 const WORDS: Record<Happened, { word: string; tone: 'positive' | 'neutral' | 'info' | 'warning' | 'danger' }> = {
   on_its_way: { word: 'On its way', tone: 'positive' }, saved: { word: 'Saved', tone: 'positive' }, waits: { word: 'Waits for you', tone: 'warning' }, refused: { word: 'Refused', tone: 'danger' },
-  nothing: { word: 'Nothing moved', tone: 'neutral' }, failed: { word: 'No answer', tone: 'danger' }, stopped: { word: 'Stopped', tone: 'neutral' }, back: { word: 'Taken back', tone: 'neutral' },
+  nothing: { word: 'Nothing moved', tone: 'neutral' }, failed: { word: 'No answer', tone: 'danger' }, tested: { word: 'Would change', tone: 'info' }, stopped: { word: 'Stopped', tone: 'neutral' }, back: { word: 'Taken back', tone: 'neutral' },
 }
 const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`
 /** "12 on their way, 1 refused": never only "done". */
 export function outcomeWords(o: readonly Outcome[]): string {
   const at = (s: Happened) => o.filter((x) => x.state === s).length
+  if (at('tested')) return `${at('tested')} would change, nothing was sent`
   return [at('on_its_way') && n(at('on_its_way'), 'on its way', 'on their way'), at('saved') && `${at('saved')} saved`, at('back') && `${at('back')} taken back`, at('stopped') && `${at('stopped')} stopped`, at('waits') && n(at('waits'), 'waits for you', 'wait for you'), at('nothing') && n(at('nothing'), 'did not move', 'did not move'), at('refused') && `${at('refused')} refused`, at('failed') && `${at('failed')} without an answer`].filter(Boolean).join(', ') || 'Nothing to change'
 }
-export const goodOnly = (o: readonly Outcome[]): boolean => o.every((x) => wrote(x) || x.state === 'stopped' || x.state === 'nothing')
+export const goodOnly = (o: readonly Outcome[]): boolean => o.every((x) => wrote(x) || x.state === 'stopped' || x.state === 'nothing' || x.state === 'tested')
 
 export function Results({ outcomes, noun = 'Line' }: { outcomes: readonly Outcome[]; noun?: string }) {
   // What went wrong stands first: it is what a person must read.
-  const order: Happened[] = ['failed', 'refused', 'waits', 'nothing', 'on_its_way', 'saved', 'stopped', 'back']
+  const order: Happened[] = ['failed', 'refused', 'waits', 'nothing', 'on_its_way', 'saved', 'tested', 'stopped', 'back']
   const sorted = [...outcomes].sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state))
   return (
     <>
@@ -94,6 +100,7 @@ export function Results({ outcomes, noun = 'Line' }: { outcomes: readonly Outcom
 /** The foot of a window after sending. */
 export function DoneFoot({ flow, onClose, test }: { flow: Flow; onClose: () => void; test?: boolean }) {
   const { outcomes } = flow, good = goodOnly(outcomes), stop = outcomes.some(canStop), back = outcomes.some(canTakeBack), waits = outcomes.some((o) => o.state === 'waits')
+  if (outcomes.length && outcomes.every((o) => o.state === 'tested')) return <><span className="am-check ok"><CheckCircle2 size={15} aria-hidden /><span><b>Only tested.</b> Nothing was saved or sent.</span></span><span className="am-grow" /><Button onClick={flow.look}>Back to the change</Button><Button variant="primary" onClick={onClose}>Close</Button></>
   return (
     <>
       <span className={`am-check ${good ? 'ok' : 'warn'}`}>{good ? <CheckCircle2 size={15} aria-hidden /> : <Info size={15} aria-hidden />}<span><b>{outcomeWords(outcomes)}.</b> {test ? 'Test mode: nothing went to the shops.' : stop ? `You can stop it for ${WAIT_MINUTES} minutes.` : ''}</span></span>

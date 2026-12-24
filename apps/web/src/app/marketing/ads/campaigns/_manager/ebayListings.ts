@@ -51,6 +51,9 @@ export function listingGroups(wire: WireListings, rates: ReadonlyMap<string, num
   const groups = [...by.values()]
   for (const g of groups) {
     g.listings.sort((a, b) => b.orders - a.orders || b.feesCents - a.feesCents || a.title.localeCompare(b.title))
+    // Two listings with the same name ("Main listing" for two sizes) are told apart by their titles.
+    const names = g.listings.map((l) => l.label)
+    g.listings.forEach((l) => { if (names.filter((x) => x === l.label).length > 1) { l.label = l.title; l.main = false } })
     g.best = g.listings.length > 1 && g.listings[0]!.orders > 0 ? g.listings[0]! : null
     g.stock = g.listings.some((l) => l.stock == null) ? null : Math.max(...g.listings.map((l) => l.stock!))
   }

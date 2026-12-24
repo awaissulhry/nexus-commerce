@@ -27,8 +27,10 @@ import {
   type MetaAdsCampaignRow,
   type MetaAdsOverview,
 } from '@/lib/meta-ads/contract'
+import { currencySymbol } from '../_shell/adsMarkets'
 import { LookLevels, LookLine } from '../campaigns/_manager/look/LookLine'
-import { AdsDataGrid, type GridColumn, type GridFilter } from '../campaigns/_grid/AdsDataGrid'
+import type { GridColumn, GridFilter } from '../campaigns/_grid/AdsDataGrid'
+import { LookGrid } from '../campaigns/_manager/look/LookGrid'
 import { MetaCampaignModal } from './MetaCampaignModal'
 import {
   STATUS_FILTER_OPTIONS, accountLine, bidStrategyLabel, budgetText, chartEmptyText, chartHasMoney, chartPoints, comparedWindow, coverageNote, creativeText,
@@ -92,7 +94,7 @@ export function MetaAdsClient({ days: range }: { days: { start: Date; end: Date 
   const ads = useList<MetaAdsAdRow>(page.showData && view === 'ads', key, () => fetchAllMetaAds({ account, from, to }))
 
   // ── Read now ──────────────────────────────────────────────────────────
-  const [reading, setReading] = useState(false)
+  const [reading, setReading] = useState(false), [graph, setGraph] = useState(false)
   const [readNote, setReadNote] = useState<ReturnType<typeof readNowNote> | null>(null)
   const readNow = useCallback(async () => {
     if (reading) return
@@ -158,7 +160,7 @@ export function MetaAdsClient({ days: range }: { days: { start: Date; end: Date 
           {page.readNote && <Banner tone={page.readNote.tone} title={page.readNote.title}>{page.readNote.text}</Banner>}
           <LookLine channel="meta" reading={reading} canRead={page.canReadNow} onRead={() => { void readNow() }}
             picker={accountOptions.length > 1 ? <Listbox size="sm" ariaLabel="Meta ad account" options={accountOptions} width={230} value={account ?? page.connection?.connectionId ?? accountOptions[0]!.value} onChange={(value) => { setAccount(value); setOpen(null) }} /> : undefined}>
-            Read <AsOf at={shown.dataAsOf ?? page.connection?.read.lastReadAt ?? null} kind="event" />{dataLine(shown, page.connection).map((part) => ` · ${part}`)}.
+            Read <AsOf at={shown.dataAsOf ?? page.connection?.read.lastReadAt ?? null} kind="event" />{dataLine(shown, page.connection).filter((part) => !(part.startsWith('showing ') && shown.window.from === from && shown.window.to === to)).map((part) => `, ${part}`)}.
           </LookLine>
           {accountLine(shown).length > 0 && (
             <p className="mads-meta">{accountLine(shown).map((part, i) => <span key={part}>{i ? '· ' : ''}{part}</span>)}</p>
@@ -166,45 +168,45 @@ export function MetaAdsClient({ days: range }: { days: { start: Date; end: Date 
           {coverageNote(shown) && <Banner tone="warning">{coverageNote(shown)}</Banner>}
 
           <MetricStrip metrics={metricTiles(shown).map((t): Metric => ({
-            label: TILE_WORDS[t.key]?.label ?? t.label,
-            value: t.value,
+            label: t.key === 'roas' && currency ? `Back for ${currencySymbol(currency)}1` : TILE_WORDS[t.key]?.label ?? t.label,
+            value: t.key === 'roas' && currency && /^\d/.test(t.value) ? `${currencySymbol(currency)}${t.value}` : t.value,
+            title: 'Press to see the days', active: graph, onClick: () => setGraph((g) => !g),
             hint: t.hint === 'Hidden for your role' ? t.hint : TILE_WORDS[t.key]?.hint ?? t.hint,
             delta: t.delta ? { value: t.delta.text, positive: t.delta.good } : undefined,
           }))} />
-          {compared && <p className="mads-meta">Changes compare with {formatWindow(compared.from, compared.to)}, which Nexus read in full.</p>}
-
-          <Card header="Spend and sales, day by day" description="A day Nexus has not read is a gap in the lines, not a zero.">
-            {chartHasMoney(shown.days) && currency ? (
-              <PerformanceGraph
-                data={chartPoints(shown.days, currency)}
-                xKey="day"
-                left={{ key: 'spend', label: 'Spend', axisLabel: `Amount spent (${currency})`, color: chart.cap, axis: 'left', format: (v) => formatMoney(toMinor(v, currency), currency) }}
-                right={{ key: 'value', label: 'Sales it counts', axisLabel: `Purchase value (${currency})`, color: chart.actual, axis: 'right', format: (v) => formatMoney(toMinor(v, currency), currency) }}
-                height={240}
-              />
-            ) : (
-              <p className="mads-meta">{chartEmptyText(shown.days)}</p>
-            )}
-            {provisionalNote(provisionalDays(shown.days, shown.window.provisionalFrom)) && (
-              <p className="mads-note">{provisionalNote(provisionalDays(shown.days, shown.window.provisionalFrom))}</p>
-            )}
-          </Card>
+          {graph && (
+            <Card header="Spend and sales, day by day" description={`A day Nexus has not read is a gap in the lines, not a zero.${compared ? ` The changes above compare with ${formatWindow(compared.from, compared.to)}, which Nexus read in full.` : ''}`}>
+              {chartHasMoney(shown.days) && currency ? (
+                <PerformanceGraph
+                  data={chartPoints(shown.days, currency)}
+                  xKey="day"
+                  left={{ key: 'spend', label: 'Spend', axisLabel: `Spend (${currency})`, color: chart.cap, axis: 'left', format: (v) => formatMoney(toMinor(v, currency), currency) }}
+                  right={{ key: 'value', label: 'Sales it counts', axisLabel: `Sales it counts (${currency})`, color: chart.actual, axis: 'right', format: (v) => formatMoney(toMinor(v, currency), currency) }}
+                  height={240}
+                />
+              ) : (
+                <p className="mads-meta">{chartEmptyText(shown.days)}</p>
+              )}
+              {provisionalNote(provisionalDays(shown.days, shown.window.provisionalFrom)) && (
+                <p className="mads-note">{provisionalNote(provisionalDays(shown.days, shown.window.provisionalFrom))}</p>
+              )}
+            </Card>
+          )}
 
           <div className="mads-view" {...tabPanelProps(VIEW_TABS_ID, view)}>
             {view === 'campaigns' && (
               <ListView state={campaigns.now} reload={campaigns.reload} what="campaigns">
-                <AdsDataGrid<MetaAdsCampaignRow>
+                <LookGrid<MetaAdsCampaignRow>
                   rows={campaigns.now?.data ?? []}
                   loading={!campaigns.now}
                   rowId={(r) => r.campaignId}
                   noun="Campaign"
+                  sub={(r) => objectiveLabel(r.objective)}
                   firstColLabel="Campaign"
                   renderFirst={(r) => <span className="mads-name" title={r.name}>{r.name}</span>}
                   firstSortValue={(r) => r.name.toLowerCase()}
                   columns={campaignCols}
                   filters={statusFilter}
-                  filtersDefaultOpen={false}
-                  searchable
                   searchPlaceholder="Search campaigns…"
                   searchValue={(r) => r.name}
                   showTotal
@@ -213,16 +215,13 @@ export function MetaAdsClient({ days: range }: { days: { start: Date; end: Date 
                   enabledFirst={(r) => (r.status === 'ACTIVE' ? 'ENABLED' : r.status)}
                   storageKey="h10-meta-campaigns-cols"
                   onRowClick={(r) => setOpen(r)}
-                  // No row checkboxes: this page changes nothing in Meta, so there is no action for a selection.
-                  selectable={false}
-                  keyboardNav
                   emptyLabel="Meta reported no campaigns for this ad account."
                 />
               </ListView>
             )}
             {view === 'adsets' && (
               <ListView state={adSets.now} reload={adSets.reload} what="ad sets">
-                <AdsDataGrid<MetaAdsAdSetRow>
+                <LookGrid<MetaAdsAdSetRow>
                   rows={adSets.now?.data ?? []}
                   loading={!adSets.now}
                   rowId={(r) => r.adSetId}
@@ -232,8 +231,6 @@ export function MetaAdsClient({ days: range }: { days: { start: Date; end: Date 
                   firstSortValue={(r) => r.name.toLowerCase()}
                   columns={adSetCols}
                   filters={statusFilter}
-                  filtersDefaultOpen={false}
-                  searchable
                   searchPlaceholder="Search ad sets…"
                   searchValue={(r) => r.name}
                   showTotal
@@ -241,15 +238,13 @@ export function MetaAdsClient({ days: range }: { days: { start: Date; end: Date 
                   defaultSort={{ key: 'spend', dir: 'desc' }}
                   enabledFirst={(r) => (r.status === 'ACTIVE' ? 'ENABLED' : r.status)}
                   storageKey="h10-meta-adsets-cols"
-                  selectable={false}
-                  keyboardNav
                   emptyLabel="Meta reported no ad sets for this ad account."
                 />
               </ListView>
             )}
             {view === 'ads' && (
               <ListView state={ads.now} reload={ads.reload} what="ads">
-                <AdsDataGrid<MetaAdsAdRow>
+                <LookGrid<MetaAdsAdRow>
                   rows={ads.now?.data ?? []}
                   loading={!ads.now}
                   rowId={(r) => r.adId}
@@ -259,8 +254,6 @@ export function MetaAdsClient({ days: range }: { days: { start: Date; end: Date 
                   firstSortValue={(r) => r.name.toLowerCase()}
                   columns={adCols}
                   filters={statusFilter}
-                  filtersDefaultOpen={false}
-                  searchable
                   searchPlaceholder="Search ads…"
                   searchValue={(r) => r.name}
                   showTotal
@@ -268,8 +261,6 @@ export function MetaAdsClient({ days: range }: { days: { start: Date; end: Date 
                   defaultSort={{ key: 'spend', dir: 'desc' }}
                   enabledFirst={(r) => (r.status === 'ACTIVE' ? 'ENABLED' : r.status)}
                   storageKey="h10-meta-ads-cols"
-                  selectable={false}
-                  keyboardNav
                   emptyLabel="Meta reported no ads for this ad account."
                 />
               </ListView>

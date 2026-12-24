@@ -9,7 +9,8 @@ import { useMemo } from 'react'
 import { Banner, Card, EmptyState } from '@/design-system/components'
 import { Button, Pill, Skeleton } from '@/design-system/primitives'
 import { fetchGoogleRecommendations, type GoogleRecommendation, type GoogleRecommendations } from '@/lib/google-ads/contract'
-import { AdsDataGrid, type GridColumn, type GridFilter } from '../campaigns/_grid/AdsDataGrid'
+import type { GridColumn, GridFilter } from '../campaigns/_grid/AdsDataGrid'
+import { LookGrid } from '../campaigns/_manager/look/LookGrid'
 import { formatConversions, formatInt, formatMoney, sortable } from './googleAds'
 import { NOT_READ_YET, RECOMMENDATIONS_NO_TOTAL, autoAppliedText, impactExtra, readNote, recommendationsNote, signedText } from './googleAttention'
 import { googleReadKey, useGoogleRead } from './useGoogleRead'
@@ -64,7 +65,7 @@ export function GoogleRecommendationsTab({ account, currency, nextReadAt }: {
     <div className="gads-panel">
       <p className="gads-note">{recommendationsNote(data.read)} {RECOMMENDATIONS_NO_TOTAL}</p>
       {note && <Banner tone={note.tone} title={note.title}>{note.text}</Banner>}
-      <AdsDataGrid<GoogleRecommendation>
+      <LookGrid<GoogleRecommendation>
         rows={data.items}
         rowId={(r) => r.recommendationId}
         noun="Recommendation"
@@ -78,14 +79,11 @@ export function GoogleRecommendationsTab({ account, currency, nextReadAt }: {
         firstSortValue={(r) => r.typeText.toLowerCase()}
         columns={columns}
         filters={filters}
-        filtersDefaultOpen={false}
-        searchable
         searchPlaceholder="Search recommendations…"
         searchValue={(r) => `${r.typeText} ${r.campaignName ?? ''} ${r.adGroupName ?? ''}`}
         defaultSort={{ key: 'conversions', dir: 'desc' }}
         storageKey="h10-google-recommendations-cols"
         rowHeight={56}
-        selectable={false}
         emptyLabel="Google has no recommendations for this account right now."
       />
     </div>

@@ -13,7 +13,8 @@ import { useMemo } from 'react'
 import { Banner, Card, EmptyState, KeyValue } from '@/design-system/components'
 import { Button, Pill, Skeleton } from '@/design-system/primitives'
 import { fetchGoogleActsOnItsOwn, type GoogleActsOnItsOwn, type GoogleCampaignAutomation } from '@/lib/google-ads/contract'
-import { AdsDataGrid, type GridColumn, type GridFilter } from '../campaigns/_grid/AdsDataGrid'
+import type { GridColumn, GridFilter } from '../campaigns/_grid/AdsDataGrid'
+import { LookGrid } from '../campaigns/_manager/look/LookGrid'
 import { campaignTypeLabel, formatDay, formatInt, formatMoment } from './googleAds'
 import {
   ACTS_INTRO,
@@ -146,7 +147,7 @@ function AutoApplySection({ data, nextReadAt }: { data: GoogleActsOnItsOwn; next
           <ReadState note={note} />
           {data.autoApply.enabled.length === 0 && <p className="gads-note">{AUTO_APPLY_NONE}</p>}
           {rows.length > 0 && (
-            <AdsDataGrid<AutoApplyRow>
+            <LookGrid<AutoApplyRow>
               rows={rows}
               rowId={(r) => r.id}
               noun="Kind"
@@ -157,7 +158,6 @@ function AutoApplySection({ data, nextReadAt }: { data: GoogleActsOnItsOwn; next
               defaultSort={{ key: '__first', dir: 'asc' }}
               enabledFirst={(r) => r.on}
               storageKey="h10-google-auto-apply-cols"
-              selectable={false}
               emptyLabel={AUTO_APPLY_NONE}
             />
           )}
@@ -216,7 +216,7 @@ function WideningSection({ data, nextReadAt, onOpenCampaign }: { data: GoogleAct
       ) : (
         <>
           <ReadState note={note} />
-          <AdsDataGrid<GoogleCampaignAutomation>
+          <LookGrid<GoogleCampaignAutomation>
             rows={rows}
             rowId={(r) => r.campaignId}
             noun="Campaign"
@@ -224,7 +224,6 @@ function WideningSection({ data, nextReadAt, onOpenCampaign }: { data: GoogleAct
             renderFirst={(r) => <span className="gads-camp" title={r.name}>{r.name}</span>}
             firstSortValue={(r) => r.name.toLowerCase()}
             columns={columns}
-            searchable
             searchPlaceholder="Search campaigns…"
             searchValue={(r) => r.name}
             showTotal
@@ -232,8 +231,6 @@ function WideningSection({ data, nextReadAt, onOpenCampaign }: { data: GoogleAct
             defaultSort={{ key: 'on', dir: 'desc' }}
             storageKey="h10-google-widening-cols"
             onRowClick={(r) => onOpenCampaign(r.campaignId, 'on-its-own')}
-            selectable={false}
-            keyboardNav
             emptyLabel="Google reported no campaigns for this account."
           />
         </>
@@ -272,7 +269,7 @@ function ChangesSection({ data }: { data: GoogleActsOnItsOwn }) {
       <p className="gads-meta">{CHANGES_OUTSIDE_TEXT} {EDITOR_NOTE}</p>
       <p className="gads-meta">{outsideChangesNote(o)}</p>
       {o.coveredThrough && (
-        <AdsDataGrid<ChangeRowView>
+        <LookGrid<ChangeRowView>
           rows={rows}
           rowId={(r) => r.id}
           noun="Change"
@@ -281,13 +278,10 @@ function ChangesSection({ data }: { data: GoogleActsOnItsOwn }) {
           firstSortValue={(r) => r.at}
           columns={columns}
           filters={filters}
-          filtersDefaultOpen={false}
-          searchable
           searchPlaceholder="Search changes…"
           searchValue={(r) => `${r.campaign} ${r.what}`}
           defaultSort={{ key: '__first', dir: 'desc' }}
           storageKey="h10-google-outside-changes-cols"
-          selectable={false}
           emptyLabel="No changes outside Nexus in the span Nexus has read."
         />
       )}
