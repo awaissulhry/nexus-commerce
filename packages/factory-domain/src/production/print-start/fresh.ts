@@ -115,7 +115,9 @@ const wholeOf = (facts: DesignFacts, question: Question): readonly AskedFile[] =
 /** A design that a person of the office put on the line itself: the picture of the order, when it is another line's design, says nothing about it. */
 const hasOwnDesign = (line: PrintingLine): boolean => line.shows !== null && line.shows.at !== null && (line.shows.page === null || isPageOfOwn(line))
 /** The design on the line itself that its page was taken out of; null: a page of the order's drawing, or no page. */
-export const ownDesignOf = ({ shows, designs }: PrintingLine): PrintingLine['designs'][number] | null => (shows?.page && designs.find((design) => isSame(design.keys, shows.page!.of))) || null
+export const ownDesignOf = (line: PrintingLine): PrintingLine['designs'][number] | null => (line.shows?.page ? designWith(line, line.shows.page.of) : null)
+/** The same design can have been put there twice: the last time counts. */
+const designWith = ({ designs }: PrintingLine, content: Keys): PrintingLine['designs'][number] | null => designs.filter((design) => isSame(design.keys, content)).sort((a, b) => b.since - a.since)[0] ?? null
 const isPageOfOwn = (line: PrintingLine): boolean => ownDesignOf(line) !== null
 /** Whether the question says anything about this line. One that showed only the designs of other lines does not; one that showed nothing neither. */
 const speaksOf = (facts: DesignFacts, question: Question, line: PrintingLine): boolean =>
@@ -127,6 +129,8 @@ function newsOf(facts: DesignFacts, question: Question | null, line: PrintingLin
   // What the order began with is no news for what it began with: it is, once somebody was asked.
   if (!picture || (line && !question && picture.at <= line.addedAt)) return null
   if (!(line && belongsTo(line, picture.from)) && facts.lines.some((other) => belongsTo(other, picture.from))) return null
+  // Nor is a drawing that came for another line, for one that has a design of its own.
+  if (line && hasOwnDesign(line) && !canBeFor(facts, line, picture.from)) return null
   if (question && (picture.at <= question.askedAt || question.files.some((file) => isSame(file.keys, picture.keys)))) return null
   return picture
 }
@@ -153,6 +157,17 @@ function isOfNewest(facts: DesignFacts, line: PrintingLine): boolean | null {
   if (own) return own.since >= yes.at
   const asked = newestWith(facts, ...contents)
   return asked >= 0 && asked < facts.questions.indexOf(yes) && facts.questions[asked]!.answer === 'YES'
+}
+
+/** Whether the newest yes for this line is to another drawing than what it prints, and came after a person put or kept that. */
+function isOvertaken(facts: DesignFacts, line: PrintingLine): boolean {
+  const { shows } = line
+  if (!shows) return false
+  const yes = facts.questions[hasOwnDesign(line) ? facts.questions.findIndex((question) => question.answer === 'YES' && isAboutIt(facts, question, line)) : yesFor(facts, line)]
+  const contents = [shows.keys, ...(shows.page ? [shows.page.of] : [])]
+  if (!yes || isOfNewest(facts, line) === true || yes.files.some((file) => contents.some((keys) => isSame(file.keys, keys)))) return false
+  const put = shows.page ? 0 : Math.max(shows.at ?? 0, designWith(line, shows.keys)?.since ?? 0)
+  return yes.at > Math.max(put, ...shows.seen.flatMap((said) => (said.kept ? [said.at] : [])))
 }
 
 function standOf(facts: DesignFacts, line: PrintingLine): LineStands {
@@ -199,17 +214,20 @@ function standsAsItIs(facts: DesignFacts, line: PrintingLine): LineStands {
   if (shows.seen.some((said) => isSaid(said.token, token, word))) return answered('FRESH')
   // Of a design of its own, or a page of it, only the word about this very line counts.
   const aboutIt = (word: string): string => word.slice(word.indexOf('~'))
-  if (hasOwnDesign(line) && shows.seen.some((said) => isSaid(aboutIt(said.token), aboutIt(token), aboutIt(word)))) return answered('FRESH')
+  const saidOfOwn = (said: SaidOnIt): boolean => isSaid(aboutIt(said.token), aboutIt(token), aboutIt(word)) || (picture !== null && said.at > picture.at && aboutIt(said.token).startsWith(aboutIt(word)))
+  if (hasOwnDesign(line) && shows.seen.some(saidOfOwn)) return answered('FRESH')
   const chosenAt = shows.at ?? 0
   // The customer was asked about this very page or design; or about the drawing that the page is of, and the page was chosen for this very product.
   const there = last && last.answer !== 'NO' ? last.files.filter((file) => file.goneAt === null) : []
   const itself = (page === null || !isSame(shows.keys, page.of)) && there.some((file) => isSame(file.keys, shows.keys))
   const ofIt = page !== null && page.product === line.product && there.some((file) => isSame(file.keys, page.of))
+  // A newer drawing had their yes since a person chose this one: that they are asked about it again is no yes to it.
+  const overtaken = isOvertaken(facts, line)
   // A question that shows this very design changes nothing about it: what was said before it, with this picture and this product, still holds.
-  if ((itself || ofIt) && shows.seen.some((said) => said.token.endsWith(`@${line.product}#${news?.id ?? ''}`))) return answered('FRESH')
-  if (!picture && (ofIt || (itself && (line.productAt ?? 0) <= Math.max(last!.at, chosenAt)))) return answered('FRESH')
+  if (!overtaken && (itself || ofIt) && shows.seen.some((said) => said.token.endsWith(`@${line.product}#${news?.id ?? ''}`))) return answered('FRESH')
+  if (!overtaken && !picture && (ofIt || (itself && (line.productAt ?? 0) <= Math.max(last!.at, chosenAt)))) return answered('FRESH')
   // A design that was put on the line by hand was chosen at that moment. A question that shows this very design changes nothing about it.
-  const changedAt = Math.max(itself ? 0 : (last?.at ?? 0), ...(last?.files ?? []).map((file) => file.goneAt ?? 0), picture?.at ?? 0, line.productAt ?? 0, shows.at === null ? (line.chosenAt ?? 0) : 0)
+  const changedAt = Math.max(itself && !overtaken ? 0 : (last?.at ?? 0), ...(last?.files ?? []).map((file) => file.goneAt ?? 0), picture?.at ?? 0, line.productAt ?? 0, shows.at === null ? (line.chosenAt ?? 0) : 0)
   if (page === null && chosenAt >= changedAt) return answered('FRESH')
   // Said while a question stood that was withdrawn since: then the time tells.
   if (shows.seen.some((said) => said.question !== null && said.at >= changedAt && !facts.questions.some((question) => question.id === said.question))) return answered('FRESH')
