@@ -570,6 +570,13 @@ export const ENTRIES: Entry[] = [
 
   // ── Marketing / content / DAM ───────────────────────────────────
   RW(F.assetsManage, F.assetsManage, pfx('/api/assets')),
+  // Content (24 December 2026): A+ content and Brand Story keep their own rights. "Send to Amazon" needs marketing.publish; the
+  // route asks the document's right as well.
+  P(F.marketingPublish, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/content\/(?:aplus|story)\/docs\/[^/]+\/send(?:\/|$)/.test(p)),
+  RW(F.aplusManage, F.aplusManage, pfx('/api/content/aplus')),
+  RW(F.brandManage, F.brandManage, pfx('/api/content/story')),
+  RW(F.brandManage, F.brandManage, pfx('/api/content/brand')),
+  RW(F.assetsManage, F.assetsManage, pfx('/api/content/library')),
   RW(F.aplusManage, F.aplusManage, pfx('/api/aplus-content')),
   RW(F.brandManage, F.brandManage, pfx('/api/brand-story')),
   RW(F.brandManage, F.brandManage, pfx('/api/brand-stories')),

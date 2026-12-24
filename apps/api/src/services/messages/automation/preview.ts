@@ -109,7 +109,7 @@ export async function testRun(ruleId: string, input: Record<string, unknown>, no
     const found = decide(rule, f, now)
     const d = found.kind === 'ASK' && had.has(order.id) ? { kind: 'NO' as const, words: 'It had its question already.' } : found
     const line = d.kind === 'ASK' ? d.line : lineFor(rule, f.lines, null).line
-    const product = line ? [line.name, d.kind === 'ASK' && d.sizes.length ? joined(d.sizes, 'en') : line.size].filter(Boolean).join(' · ') : null
+    const product = line ? [shortName(line.name), d.kind === 'ASK' && d.sizes.length ? joined(d.sizes, 'en') : line.size].filter(Boolean).join(' · ') : null
     const buyer = shownName(order.customerName) ?? 'Buyer'
     if (d.kind === 'ASK' && !example) example = { buyer, product, paidAt: (rule.kind === 'AFTER_DELIVERY' ? f.deliveredAt ?? now : f.paidAt ?? now).toISOString(), askAt: d.plannedFor.toISOString(), waitUntil: d.waitUntil?.toISOString() ?? null, shipBy: f.shipByDate?.toISOString() ?? null }
     return { orderId: order.id, number: order.channelOrderId, buyer, channel: order.channel, market: f.market, product, asked: d.kind === 'ASK', words: d.kind === 'ASK' ? 'Would be asked' : d.words }

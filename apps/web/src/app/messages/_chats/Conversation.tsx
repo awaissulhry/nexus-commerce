@@ -9,7 +9,7 @@ import { AlarmClock, ArrowDown, ChevronDown, ClipboardPaste, ExternalLink, Langu
 import { ALL_PARTS, copiedWords, copyText, type CopyParts } from '@nexus/shared/copy-for-ai'
 import { ROUTE_RULES } from '@nexus/shared/message-check'
 import { STATUS_WORDS, type MessageFileView, type MessageView, type PersonView, type TemplateView, type ThreadDetail, type ThreadRow } from '@nexus/shared/messages'
-import { Banner, EmptyState, Menu, useToast } from '@/design-system/components'
+import { Banner, EmptyState, FileDropzone, Menu, Modal, useToast } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import { Lightbox } from '@/design-system/patterns'
 import { commandKeyFor } from '@/lib/command-key'
@@ -36,6 +36,7 @@ import { snoozeItems, ThreadHead } from './ThreadHead'
 import s from './chats.module.css'
 
 const AIS = [{ name: 'ChatGPT', href: 'https://chatgpt.com/' }, { name: 'Claude', href: 'https://claude.ai/new' }, { name: 'Gemini', href: 'https://gemini.google.com/app' }]
+const FILE_KINDS = '.jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.txt'
 /** "340 KB", "2.1 MB". */
 const fileSize = (bytes: number): string => (bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`)
 const NO_RIGHT = 'You can read. Ask an owner for the right to send.'
@@ -198,12 +199,10 @@ export function Conversation(props: ConversationProps) {
   }, [id, detail, boxOpen, canSend, stepKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Files ──
-  const fileInput = useRef<HTMLInputElement>(null)
+  const [picking, setPicking] = useState(false)
   const files = (composer?.draft && composer.draft.messageId === state?.draftId ? composer.draft.files : null) ?? []
-  const addFiles = (chosen: FileList | null) => {
-    const list = [...(chosen ?? [])]
-    if (fileInput.current) fileInput.current.value = ''
-    if (!list.length) return
+  const addFiles = (list: File[]) => {
+    setPicking(false)
     void act(async () => {
       for (const file of list) {
         const answer = await box.attach(file)
@@ -443,8 +442,7 @@ export function Conversation(props: ConversationProps) {
               <Button size="sm" heldReason={held ?? draftHeld ?? (acting ? 'One moment…' : null)} onClick={() => void askAi('draft-ai')}><Sparkles size={14} aria-hidden />Draft with Claude</Button>
               {!composer.english && composer.languageName !== 'Not known' && <Button size="sm" heldReason={held ?? translateHeld ?? (!words.textEn.trim() ? 'Write the English text first, at the left.' : acting ? 'One moment…' : null)} onClick={() => void askAi('translate')}><Languages size={14} aria-hidden />Put it in {composer.languageName}</Button>}
               <Button size="sm" heldReason={held} onClick={() => void pasteAnswer()}><ClipboardPaste size={14} aria-hidden />Paste AI answer</Button>
-              {!composer.copyOnly && <Button size="sm" heldReason={held ?? composer.files.held ?? (files.length >= composer.files.max ? `${composer.files.words}: take one off first.` : acting ? 'One moment…' : null)} onClick={() => fileInput.current?.click()}><Paperclip size={14} aria-hidden />File</Button>}
-              <input ref={fileInput} type="file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.txt" aria-label="Choose files" onChange={(event) => addFiles(event.target.files)} />
+              {!composer.copyOnly && <Button size="sm" heldReason={held ?? composer.files.held ?? (files.length >= composer.files.max ? `${composer.files.words}: take one off first.` : acting ? 'One moment…' : null)} onClick={() => setPicking(true)}><Paperclip size={14} aria-hidden />File</Button>}
               {narrow && <Menu label={<><AlarmClock size={14} aria-hidden />Snooze</>} triggerProps={{ className: 'nds-btn sm' }} items={snoozeItems(now, detail.thread.snoozedUntil, held, onSnooze)} />}
               {narrow && composer.open && <Button size="sm" asChild><a href={composer.open.url} target="_blank" rel="noopener noreferrer">{composer.open.words}<ExternalLink size={13} aria-hidden /></a></Button>}
             </>
@@ -468,6 +466,11 @@ export function Conversation(props: ConversationProps) {
           )}
           sending={out && seconds > 0 ? { words: goesTo(buyer, seconds), text: out.body, seconds, busy: acting, onUndo: () => void undoSend() } : null}
         />
+      )}
+      {composer && (
+        <Modal open={picking} onClose={() => setPicking(false)} size="sm" title="Add files to your answer" subtitle={`${composer.files.words}. The place and the phone in a photo are taken out.`}>
+          <FileDropzone onFiles={addFiles} accept={FILE_KINDS} maxBytes={10 * 1024 * 1024} multiple labels={{ prompt: 'Drop files here, or press to pick them' }} hint="Pictures, PDF, DOC, TXT · up to 10 MB each" />
+        </Modal>
       )}
       {photos.length > 0 && (
         <Lightbox open={photo !== null} onClose={() => setPhoto(null)} index={Math.max(0, photos.findIndex((file) => file.id === photo))} onIndex={(i) => setPhoto(photos[i]?.id ?? null)}

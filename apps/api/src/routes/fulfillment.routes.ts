@@ -6015,7 +6015,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       try {
         return await buying(reply, async () => {
           const done = await applyRevision(id, revisionId, { actor: sessionActor(request) ?? null, mayApprove: await mayApproveOrders(request) })
-          return { ok: true, applied: done.applied, supplierTold: done.mail?.state === 'SENT', mail: done.mail }
+          return { ok: true, applied: done.applied, supplierTold: done.mail?.state === 'SENT', reason: done.mail?.reasonWords ?? null }
         })
       } catch (err: any) {
         if (err?.message !== 'REVISION_CHANGED') throw err

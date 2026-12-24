@@ -5,14 +5,15 @@
  * two decimals at every key, so 4.50 became another amount.) "4,50" and "4.50" are the same; what is no amount is said.
  */
 import { useState } from 'react'
+import { Input } from '@/design-system/primitives'
 import { NOT_AN_AMOUNT, typedCents } from '@/lib/typed-money'
 
-export function CostInput({ cents, onCents, className, label }: { cents: number; onCents: (cents: number) => void; className?: string; label: string }) {
+export function CostInput({ cents, onCents, label }: { cents: number; onCents: (cents: number) => void; label: string }) {
   const [text, setText] = useState<string | null>(null)
   const wrong = text !== null && typedCents(text) === undefined
   return (
-    <input
-      type="text"
+    <Input
+      size="sm"
       inputMode="decimal"
       aria-label={label}
       aria-invalid={wrong || undefined}
@@ -25,7 +26,6 @@ export function CostInput({ cents, onCents, className, label }: { cents: number;
         if (typed !== undefined) onCents(typed ?? 0)
       }}
       onBlur={() => setText(null)}
-      className={className}
     />
   )
 }

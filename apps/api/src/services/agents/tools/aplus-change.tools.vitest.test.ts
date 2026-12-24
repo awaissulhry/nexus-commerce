@@ -46,6 +46,7 @@ const h = vi.hoisted(() => {
     suspend: vi.fn(),
     inspect: vi.fn(),
     upload: vi.fn(),
+    file: vi.fn(async () => 'row'),
   }
 })
 
@@ -58,6 +59,8 @@ vi.mock('../../../lib/queue.js', () => ({
   addJobSafely: vi.fn(async () => ({ enqueued: false })),
 }))
 vi.mock('../../amazon-publish-gate.service.js', () => ({ getAmazonPublishMode: () => h.mode }))
+// The one table the page shows: what the tools file there after a write (aplus-store.service.vitest.test.ts tests the table).
+vi.mock('../../aplus/aplus-store.service.js', () => ({ keepFromAmazon: h.file }))
 vi.mock('../../aplus/aplus-client.js', () => ({
   AplusError: h.AplusError,
   aplusErrorSentence: (error: unknown) => {
@@ -532,6 +535,30 @@ describe('set-aplus-content', () => {
       const request = undo.request(out.change!) as { tool: string; args: Record<string, unknown> }
       expect(request).toEqual({ tool: 'set-aplus-asins', args: { market: 'IT', accountId: 'acc-1', contentReferenceKey: 'NEW-KEY', remove: [A1, A2] } })
       expect(tool('set-aplus-asins').input.safeParse(request.args).success).toBe(true)
+    })
+
+    it('the A+ switch: not set, an approved send makes exactly the calls it always made; off and "another product" send nothing', async () => {
+      seed()
+      vi.stubEnv('NEXUS_APLUS_SEND', undefined)
+      const p = await preview('set-aplus-content', NEW_IMAGE)
+      h.calls.length = 0
+      expect(await run('set-aplus-content', NEW_IMAGE, approved(p))).toMatchObject({ ok: true })
+      const before = ['resolve:IT', 'inspect', 'upload', 'validate', 'create', 'post-asins']
+      expect(h.calls.slice(0, before.length)).toEqual(before)
+      // What Amazon answered is filed for the page, from the reads this run makes anyway.
+      expect(h.file).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'acc-1', market: 'IT', metadata: expect.objectContaining({ status: 'DRAFT' }) }))
+      const reads = h.calls.slice(before.length)
+      expect(reads.every((call) => /^(get|asins):/.test(call)) && reads.length).toBe(2)
+      for (const [value, asins, words] of [['off', '', 'sending to Amazon is off'], ['test', 'B0OTHER001', 'the test product only']]) {
+        vi.stubEnv('NEXUS_APLUS_SEND', value); vi.stubEnv('NEXUS_APLUS_SEND_TEST_ASINS', asins)
+        const shut = await preview('set-aplus-content', NEW_IMAGE)
+        expect(shut.warnings[0]).toContain('after approval this is NOT sent to Amazon')
+        h.calls.length = 0
+        const refused = await run('set-aplus-content', NEW_IMAGE, approved(shut))
+        expect(refused).toMatchObject({ ok: false }); expect((refused as { error: string }).error).toContain(words)
+        expect(h.calls).toEqual(['resolve:IT', 'inspect'])
+      }
+      vi.unstubAllEnvs()
     })
 
     it('Amazon refuses the uploaded document: nothing is created, and it says the uploads stay unused', async () => {

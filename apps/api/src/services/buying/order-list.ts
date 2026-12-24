@@ -125,7 +125,8 @@ async function byProduct(q: string): Promise<Set<string>> {
   return new Set(lines.map((l) => l.purchaseOrderId))
 }
 
-export async function listOrders(query: ListQuery, now = new Date()) {
+export async function listOrders(query: ListQuery, options: { mayMoney: boolean; now?: Date }) {
+  const now = options.now ?? new Date()
   const view = (VIEWS as readonly string[]).includes(query.view ?? '') ? (query.view as OrderView) : 'all'
   const entries = await allOrders(now)
   const rates = await ratesFor(entries.map((e) => e.po.currencyCode))
@@ -133,13 +134,15 @@ export async function listOrders(query: ListQuery, now = new Date()) {
   const hits = q ? await byProduct(q) : null
   const [suppliers, warehouses, currencies] = [list(query.supplier), list(query.warehouse), list(query.currency).map((c) => c.toUpperCase())]
   const [from, to] = [query.dueFrom ? new Date(query.dueFrom) : null, query.dueTo ? new Date(`${query.dueTo.slice(0, 10)}T23:59:59Z`) : null]
-  const [min, max] = [Number(query.minCents) || null, Number(query.maxCents) || null]
+  // Without the money right neither a filter nor the order of the rows may tell a total.
+  const [min, max] = options.mayMoney ? [Number(query.minCents) || null, Number(query.maxCents) || null] : [null, null]
+  const sort = SORTS[query.sort === 'value' && !options.mayMoney ? 'due' : query.sort ?? ''] ?? SORTS.due
   const mail = MAIL_FILTERS[query.mail ?? '']
   const found = entries.filter(({ po, facts }) => inView(view, facts, !!po.deletedAt)
     && (!suppliers.length || suppliers.includes(po.supplierId ?? '')) && (!warehouses.length || warehouses.includes(po.warehouseId ?? '')) && (!currencies.length || currencies.includes(po.currencyCode)) && (!mail || mail(facts))
     && (!from || (facts.due.date != null && facts.due.date >= from)) && (!to || (facts.due.date != null && facts.due.date <= to)) && (min == null || po.totalCents >= min) && (max == null || po.totalCents <= max)
     && (!q || po.poNumber.toLowerCase().includes(q) || !!po.supplier?.name.toLowerCase().includes(q) || !!po.supplier?.contactName?.toLowerCase().includes(q) || hits!.has(po.id)))
-    .sort((SORTS[query.sort ?? ''] ?? SORTS.due)(rates))
+    .sort(sort(rates))
   const pageSize = Math.min(200, Math.max(1, Math.floor(Number(query.pageSize)) || 50))
   const page = Math.min(Math.max(1, Math.floor(Number(query.page)) || 1), Math.max(1, Math.ceil(found.length / pageSize)))
   return {

@@ -250,13 +250,13 @@ async function changeDraft(id: string, block: PlaceBlock): Promise<string> {
   const loose = po.items.filter((i) => !i.productId)
   const next = lines.map((l) => {
     const old = po.items.find((i) => (l.productId ? i.productId === l.productId : i.sku === l.sku))
-    return { productId: l.productId ?? old?.productId ?? null, sku: old?.sku ?? l.sku ?? '', supplierSku: old?.supplierSku ?? null, note: old?.note ?? null, quantityOrdered: Math.floor(Number(l.quantity)), unitCostCents: l.unitCostCents ?? old?.unitCostCents ?? 0 }
+    return { productId: l.productId ?? old?.productId ?? null, sku: old?.sku ?? l.sku ?? '', supplierSku: old?.supplierSku ?? null, note: old?.note ?? null, quantityOrdered: Math.floor(Number(l.quantity)), unitCostCents: l.unitCostCents ?? old?.unitCostCents }
   })
   const now = [...next, ...loose.filter((i) => !next.some((n) => n.sku === i.sku)).map(({ productId, sku, supplierSku, note, quantityOrdered, unitCostCents }) => ({ productId, sku, supplierSku, note, quantityOrdered, unitCostCents }))]
   const missing = now.filter((l) => !l.sku)
   if (missing.length) { const skus = new Map((await prisma.product.findMany({ where: { id: { in: missing.flatMap((l) => (l.productId ? [l.productId] : [])) } }, select: { id: true, sku: true } })).map((p) => [p.id, p.sku])); for (const l of missing) l.sku = skus.get(l.productId ?? '') ?? '' }
   if (now.some((l) => !l.sku)) throw new BuyingError('LINE_PRODUCT', 'A product of this order is not there any more. Take the line out.')
-  const shape = (rows: ReadonlyArray<{ sku: string; quantityOrdered: number; unitCostCents: number }>) => JSON.stringify(rows.map((r) => [r.sku, r.quantityOrdered, r.unitCostCents]).sort())
+  const shape = (rows: ReadonlyArray<{ sku: string; quantityOrdered: number; unitCostCents?: number }>) => JSON.stringify(rows.map((r) => [r.sku, r.quantityOrdered, r.unitCostCents]).sort())
   if (shape(now) !== shape(po.items)) version = (await editLines(id, { version, items: now })).version
   const emailTo = block.emailTo === undefined ? undefined : await ownAddress(prisma, block)
   const head = {

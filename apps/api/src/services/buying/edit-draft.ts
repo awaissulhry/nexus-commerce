@@ -14,6 +14,7 @@ import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { publishInboundEvent } from '../inbound-events.service.js'
 import { publishPoEvent } from '../po-events.service.js'
+import { draftLineCosts } from '../supply/draft-line-costs.service.js'
 import { retireExpectedShipments } from '../supply/inbound-shipment.service.js'
 import { PO_SECRET_OMIT } from '../supply/po-secrets.js'
 import { BuyingError } from './buying-error.js'
@@ -97,7 +98,7 @@ export async function editHead(id: string, input: HeadInput) {
   return done
 }
 
-type LineInput = { sku: string; productId?: string | null; supplierSku?: string | null; quantityOrdered: number; unitCostCents: number; note?: string | null; lineOrder?: number; factoryName?: string | null; factorySize?: string | null; factorySpec?: string | null }
+type LineInput = { sku: string; productId?: string | null; supplierSku?: string | null; quantityOrdered: number; /** Left out (a person who may not see costs): the price stays. */ unitCostCents?: number | null; note?: string | null; lineOrder?: number; factoryName?: string | null; factorySize?: string | null; factorySpec?: string | null }
 type Naming = { factoryName: string | null; factorySize: string | null; factorySpec: string | null }
 /**
  * The factory's names of each sent line: a field the line sends wins (null clears it), else what the stored line of that SKU
@@ -113,12 +114,28 @@ export function keepFactoryNaming(sent: ReadonlyArray<{ sku: string } & { [K in 
   })
 }
 
+/**
+ * Whole pieces, and a price for each line. A price that was not sent is not 0: people without the cost right get the lines
+ * without it, and send them back that way. Then the line keeps its price; a new line gets the supplier's.
+ */
+export async function withCosts<T extends { sku: string; productId?: string | null; quantityOrdered: number; unitCostCents?: number | null }>(
+  tx: Tx, po: { supplierId: string | null; currencyCode: string }, lines: readonly T[], stored: ReadonlyArray<{ sku: string; unitCostCents: number }>,
+): Promise<Array<Omit<T, 'unitCostCents'> & { quantityOrdered: number; unitCostCents: number }>> {
+  const old = new Map(stored.map((s) => [s.sku, s.unitCostCents]))
+  const open = lines.filter((l) => l.unitCostCents == null && !old.has(l.sku) && l.productId)
+  const costs = open.length ? await draftLineCosts(po.supplierId, open.map((l) => l.productId!), { currencyCode: po.currencyCode, db: tx }) : null
+  return lines.map((l) => ({
+    ...l, quantityOrdered: Math.max(0, Math.round(Number(l.quantityOrdered) || 0)),
+    unitCostCents: l.unitCostCents != null ? Math.max(0, Math.round(Number(l.unitCostCents) || 0)) : old.get(l.sku) ?? (l.productId ? costs?.costOf(l.productId) : 0) ?? 0,
+  }))
+}
+
 export async function editLines(id: string, input: { version: number; items: LineInput[] }) {
   if (!input.items.length) throw new BuyingError('NO_LINES', 'items[] required (cannot empty a PO)', 400)
-  const items = input.items.map((it) => ({ ...it, quantityOrdered: Math.max(0, Math.round(Number(it.quantityOrdered) || 0)), unitCostCents: Math.max(0, Math.round(Number(it.unitCostCents) || 0)) }))
   const done = await prisma.$transaction(async (tx) => {
     const po = await claim(tx, id, input.version)
-    const stored = await tx.purchaseOrderItem.findMany({ where: { purchaseOrderId: id }, orderBy: [{ lineOrder: 'asc' }, { id: 'asc' }], select: { sku: true, factoryName: true, factorySize: true, factorySpec: true } })
+    const stored = await tx.purchaseOrderItem.findMany({ where: { purchaseOrderId: id }, orderBy: [{ lineOrder: 'asc' }, { id: 'asc' }], select: { sku: true, unitCostCents: true, factoryName: true, factorySize: true, factorySpec: true } })
+    const items = await withCosts(tx, po, input.items, stored)
     const naming = keepFactoryNaming(items, stored)
     await tx.purchaseOrderItem.deleteMany({ where: { purchaseOrderId: id } })
     await tx.purchaseOrderItem.createMany({

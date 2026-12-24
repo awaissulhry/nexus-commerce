@@ -23,6 +23,7 @@ import { startStockPoolWorker } from '../services/stock-pool/pool-tasks.js'
 import { startAssortmentSyncWorker } from '../services/assortment/sync-worker.js'
 import { startShopifyColourSyncWorker } from '../workers/shopify-colour-sync.worker.js'
 import { startMediaPublishWorker } from '../workers/media-publish.worker.js'
+import { startAplusSendWorker } from '../workers/aplus-send.worker.js'
 import { startAmazonMediaWorker, stopAmazonMediaWorker } from '../jobs/amazon-media.job.js'
 import { stopScheduledTasks } from '../lib/cron/clustered.js'
 import { envEnabled } from '../utils/env-flag.js'
@@ -68,6 +69,7 @@ export async function startWorker(): Promise<() => Promise<void>> {
     if (process.env.NEXUS_ENABLE_ASSORTMENT_SYNC !== '0') stopPollers.push(startAssortmentSyncWorker())
     stopPollers.push(startShopifyColourSyncWorker())
     stopPollers.push(startMediaPublishWorker())
+    stopPollers.push(startAplusSendWorker())
     startAmazonMediaWorker()
     return stop
   } catch (error) {

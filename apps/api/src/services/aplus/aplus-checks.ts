@@ -5,7 +5,7 @@
  * and stays the last word. Pure.
  */
 import { glossaryHits, type GlossaryRow } from '../ai/terminology.service.js'
-import { aplusParts, checkAplusDocument, payloadKeyOf, withoutEmpty, type AplusModuleType, type CheckedAplusDocument } from './aplus-modules.js'
+import { aplusParts, checkAplusDocument, emptyPayload, payloadKeyOf, withoutEmpty, type AplusModuleType, type CheckedAplusDocument } from './aplus-modules.js'
 import { kindName, moduleName, pictureWords } from './aplus-words.js'
 import type { DraftModule } from './aplus-old-modules.js'
 
@@ -63,7 +63,8 @@ export function aplusChecks(input: CheckInput): AplusCheck[] {
   // ── Pictures: the words for people who do not see them, and their size ──
   const pictures = modules.flatMap((m, module) => aplusParts(m.type, m.payload).flatMap(part => part.kind === 'image' ? [{ ...part, module, type: m.type, payload: m.payload }] : []))
   const chosen = pictures.filter(p => ['assetId', 'url', 'uploadDestinationId'].some(key => typeof p.value[key] === 'string' && p.value[key]))
-  for (const p of chosen.filter(x => !String(x.value.altText ?? '').trim())) add({ id: `alt:${p.module}:${p.path}`, tone: 'bad', title: '1 picture has no alt text', module: p.module, path: p.path, fix: { kind: 'alt' },
+  const silent = chosen.filter(x => !String(x.value.altText ?? '').trim())
+  for (const p of silent) add({ id: `alt:${p.module}:${p.path}`, tone: 'bad', title: silent.length === 1 ? '1 picture has no alt text' : `${upper(pictureWords(p.type, p.payload, p.path))} has no alt text`, module: p.module, path: p.path, fix: { kind: 'alt' },
     words: `${nameOf(p.module)}, ${pictureWords(p.type, p.payload, p.path)}. Amazon refuses it without the text.` })
   let measured = 0, small = 0
   for (const p of chosen) {
@@ -90,6 +91,10 @@ export function aplusChecks(input: CheckInput): AplusCheck[] {
     if (found) { claims++; add({ id: `claim:${t.module}:${t.path}`, tone: 'bad', title: `“${found[0].trim()}” is not allowed`, words: `Amazon refuses prices, links and words like “best seller”. It stands in “${nameOf(t.module)}”.`, module: t.module, path: t.path }) }
   }
 
+  // ── A module nobody filled in: Amazon would take most of them and show a gap ──
+  const empty = new Set(modules.flatMap((m, i) => aplusParts(m.type, m.payload).some(part => part.kind === 'image' ? chosen.some(c => c.module === i && c.path === part.path) : part.value.trim()) || !aplusParts(m.type, emptyPayload(m.type as AplusModuleType)).length ? [] : [i]))
+  for (const module of empty) add({ id: `blank:${module}`, tone: 'bad', title: 'A module is empty', words: `Fill “${kindName(modules[module].type)}” (module ${module + 1}), or take it out.`, module, path: null })
+
   // ── Amazon's rules for the document ──
   const answer = checkDraft(input)
   let long = 0
@@ -102,6 +107,7 @@ export function aplusChecks(input: CheckInput): AplusCheck[] {
       else add({ id: `doc:${problem.slice(0, 60)}`, tone: 'bad', title: 'Amazon does not take it like this', words: problem, module: null, path: null })
       continue
     }
+    if (empty.has(Number(at[1]) - 1)) continue
     const module = Number(at[1]) - 1, path = at[2] ?? null, words = at[3].replace(/\.$/, '')
     if (path && /altText$/.test(path) && /empty/.test(words)) continue // said above, picture by picture
     const count = /at most (\d+) characters \(it has (\d+)\)/.exec(words), place = placeWords(path)

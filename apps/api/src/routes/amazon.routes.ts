@@ -1589,14 +1589,12 @@ const amazonRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
-  // POST /api/amazon/aplus/sync — Phase 9 metadata reconciliation.
-  // Pulls all A+ Content documents from Amazon for the marketplace and
-  // upserts them into APlusContent. Body: { marketplaceId? }.
-  fastify.post<{ Body?: { marketplaceId?: string } }>('/aplus/sync', async (request, reply) => {
-    const { pullAPlusContentMetadata } = await import('../services/aplus-amazon-pull.service.js')
+  // POST /api/amazon/aplus/sync — reads the A+ documents and Brand Stories of every Amazon market into Nexus: the same read as
+  // "Read again" in Content › A+ content (services/aplus/aplus-read.service.ts).
+  fastify.post('/aplus/sync', async (_request, reply) => {
+    const { readAplusNow } = await import('../services/aplus/aplus-read.service.js')
     try {
-      const summary = await pullAPlusContentMetadata({ marketplaceId: request.body?.marketplaceId })
-      return { success: true, ...summary }
+      return { success: true, ...await readAplusNow() }
     } catch (err) {
       fastify.log.error({ err }, '[amazon/aplus/sync] failed')
       return reply.code(500).send({ success: false, error: err instanceof Error ? err.message : String(err) })

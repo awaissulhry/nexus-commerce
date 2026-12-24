@@ -20,12 +20,12 @@ const part = (value: unknown): Record<string, unknown> => (value && typeof value
 /** GET /suppliers/:id/scorecard → the drawer. What the answer does not hold is "not known", never a crash. */
 export function scorecardView(answer: unknown): ScorecardView {
   const a = part(answer); const lead = part(a.leadTime); const spend = part(a.spend)
-  const by = Array.isArray(spend.byCurrency) ? spend.byCurrency.map(part) : [{ currencyCode: spend.currencyCode, cents: spend.totalCents }]
+  const by = Array.isArray(spend.byCurrency) ? spend.byCurrency.map(part) : [spend]
   return {
     id: String(a.supplierId ?? ''), name: String(a.supplierName ?? 'Supplier'), windowDays: num(a.windowDays) ?? 365,
     leadTime: { avg: num(lead.observedAvgDays), median: num(lead.observedMedianDays), max: num(lead.observedMaxDays), samples: num(lead.sampleCount) ?? 0 },
     onTimePercent: num(part(a.onTime).percent), defectPercent: num(part(a.defectRate).percent), openOrders: num(a.openPOs) ?? 0,
-    spend: by.map((s) => ({ currencyCode: String(s.currencyCode ?? 'EUR'), cents: num(s.cents) ?? 0 })),
+    spend: by.map((s) => ({ currencyCode: String(s.currencyCode ?? 'EUR'), cents: num(s.totalCents) ?? 0 })),
   }
 }
 

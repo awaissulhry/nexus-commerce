@@ -1,20 +1,13 @@
 /**
- * Daily Amazon A+ Content metadata sync cron.
+ * Once a day: the A+ documents and Brand Stories of every Amazon market, as Amazon has them (services/aplus/aplus-read.service.ts,
+ * the same read as "Read again" in Content › A+ content). Reads only, idempotent.
  *
- * Schedule: 04:00 UTC daily. A+ Content changes infrequently (operators
- * publish via Brand Registry on their own cadence), so daily catch-up
- * is more than enough. Pulls metadata (name, status, marketplace,
- * updateTime) for all docs and upserts; full body extraction stays
- * out-of-band.
- *
- * Idempotent — `pullAPlusContentMetadata` upserts by amazonDocumentId.
- *
- * Gated behind NEXUS_ENABLE_AMAZON_APLUS_CRON=1.
+ * Schedule: 04:00 UTC. Gated behind NEXUS_ENABLE_AMAZON_APLUS_CRON=1.
  */
 
 import cron from '../lib/cron/clustered.js'
 import { logger } from '../utils/logger.js'
-import { pullAPlusContentMetadata } from '../services/aplus-amazon-pull.service.js'
+import { readAplusNow } from '../services/aplus/aplus-read.service.js'
 import { recordCronRun } from '../utils/cron-observability.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
@@ -22,14 +15,9 @@ let scheduledTask: ReturnType<typeof cron.schedule> | null = null
 async function runAplusSync(): Promise<void> {
   const startedAt = Date.now()
   await recordCronRun('amazon-aplus-sync', async () => {
-    const summary = await pullAPlusContentMetadata({})
-    logger.info('amazon-aplus cron: tick complete', {
-      durationMs: Date.now() - startedAt,
-      documentsListed: summary.documentsListed,
-      documentsUpserted: summary.documentsUpserted,
-      errors: summary.errors.length,
-    })
-    return `listed=${summary.documentsListed} upserted=${summary.documentsUpserted} errors=${summary.errors.length}`
+    const read = await readAplusNow()
+    logger.info('amazon-aplus cron: tick complete', { durationMs: Date.now() - startedAt, documents: read.documents, failed: read.failed, markets: read.errors.length })
+    return `documents=${read.documents} failed=${read.failed} errors=${read.errors.length}`
   }).catch((err) => {
     logger.error('amazon-aplus cron: failure', {
       durationMs: Date.now() - startedAt,

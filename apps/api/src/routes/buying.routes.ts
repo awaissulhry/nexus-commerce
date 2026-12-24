@@ -1,0 +1,95 @@
+/**
+ * Buying — the routes of the Purchase orders and Suppliers pages. The older routes of a purchase order stay in
+ * fulfillment.routes.ts. Rights: the paths stand under /fulfillment/purchase-orders (po.view, po.create) and
+ * /fulfillment/suppliers (suppliers.view, suppliers.manage) in permissions-manifest.ts. Money leaves the answer of everybody
+ * without its right (services/buying/buying-money.ts), refusals too.
+ */
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
+import { financialFilterHookWith } from '../lib/auth/field-filter.js'
+import { sessionActor } from '../lib/auth/request-permission.js'
+import { BuyingError } from '../services/buying/buying-error.js'
+import { BUYING_MONEY } from '../services/buying/buying-money.js'
+import { buying, mayApproveOrders, maySeeSupplierMoney, pressKey } from '../services/buying/buying-routes.js'
+import { acceptNewDate, cancelOrder, changeSentOrder, reopenDeclined, type ChangeHead, type ChangeLine } from '../services/buying/change-order.js'
+import { mailIn } from '../services/buying/edit-draft.js'
+import { readOrderCosts, saveInvoice, saveOrderCosts, type SaveCosts, type SaveInvoice } from '../services/buying/order-costs.js'
+import { addInvoiceFile, INVOICE_MAX_BYTES, openOrderFile, removeInvoiceFile } from '../services/buying/order-files.js'
+import { listOrders, type ListQuery } from '../services/buying/order-list.js'
+import { placeOrders, planOrders, type PlaceBlock, type PlanInput } from '../services/buying/order-plan.js'
+import { readOrderWindow } from '../services/buying/order-window.js'
+import { robotPrices } from '../services/buying/price-check.js'
+import { markAsSent, orderLink, sendAgain, sendMany } from '../services/buying/send-order.js'
+import { listSupplierBoard, readSupplierProducts, saveSupplierCosts, type CostRow } from '../services/buying/supplier-board.js'
+import { fileHeaders } from '../services/messages/sources/open-file.js'
+
+const ORDERS = '/fulfillment/purchase-orders'
+const SUPPLIERS = '/fulfillment/suppliers'
+const idOf = (request: FastifyRequest) => (request.params as { id: string }).id
+const body = <T,>(request: FastifyRequest) => (request.body && typeof request.body === 'object' ? request.body : {}) as Partial<T>
+const actor = (request: FastifyRequest) => sessionActor(request) ?? null
+const texts = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && !!v).slice(0, 2000) : [])
+
+const buyingRoutes: FastifyPluginAsync = async (fastify) => {
+  fastify.addHook('preSerialization', financialFilterHookWith(BUYING_MONEY))
+
+  // ── the list, the Order window, one press for many
+  fastify.get(`${ORDERS}/board`, async (request, reply) => buying(reply, async () => listOrders((request.query ?? {}) as ListQuery, { mayMoney: await maySeeSupplierMoney(request) })))
+  fastify.get(`${ORDERS}/price-check`, async (_request, reply) => buying(reply, () => robotPrices()))
+  fastify.post(`${ORDERS}/plan`, async (request, reply) => buying(reply, async () => {
+    const input = body<PlanInput>(request)
+    return planOrders({ productIds: texts(input.productIds), supplierIds: texts(input.supplierIds), orderIds: texts(input.orderIds), listId: typeof input.listId === 'string' ? input.listId : undefined }, { mayApprove: await mayApproveOrders(request) })
+  }))
+  fastify.post(`${ORDERS}/place`, async (request, reply) => buying(reply, async () => {
+    const input = body<{ action: 'send' | 'draft'; blocks: PlaceBlock[]; source: string }>(request)
+    return placeOrders({ action: input.action!, blocks: input.blocks!, source: input.source }, { actor: actor(request), mayApprove: await mayApproveOrders(request), pressKey: pressKey(request, 'place') })
+  }))
+  fastify.post(`${ORDERS}/send`, async (request, reply) => buying(reply, async () => {
+    const ids = texts(body<{ ids: string[] }>(request).ids)
+    if (!ids.length || ids.length > 100) throw new BuyingError('BAD_INPUT', 'Tick 1 to 100 orders.', 400)
+    return { results: await sendMany(ids, { actor: actor(request), mayApprove: await mayApproveOrders(request) }) }
+  }))
+
+  // ── one order
+  fastify.get(`${ORDERS}/:id/window`, async (request, reply) => buying(reply, async () => readOrderWindow(idOf(request), { mayApprove: await mayApproveOrders(request) })))
+  fastify.post(`${ORDERS}/:id/send-again`, async (request, reply) => buying(reply, () => {
+    const { emailTo } = body<{ emailTo: string | null }>(request)
+    return sendAgain(idOf(request), { actor: actor(request), ...(emailTo !== undefined ? { emailTo: mailIn(emailTo) } : {}) })
+  }))
+  fastify.post(`${ORDERS}/:id/link`, async (request, reply) => buying(reply, () => orderLink(idOf(request), actor(request))))
+  fastify.post(`${ORDERS}/:id/sent-by-hand`, async (request, reply) => buying(reply, async () => {
+    if (!(await markAsSent(idOf(request), actor(request)))) throw new BuyingError('NOT_READY', 'Only an approved order that did not leave yet is marked as sent.')
+    return { ok: true }
+  }))
+  fastify.post(`${ORDERS}/:id/change`, async (request, reply) => buying(reply, async () => {
+    const input = body<{ version: number; items: ChangeLine[]; head: ChangeHead; reason: string }>(request)
+    if (typeof input.version !== 'number' || !Array.isArray(input.items)) throw new BuyingError('BAD_INPUT', 'The version and the lines are missing.', 400)
+    return changeSentOrder(idOf(request), { version: input.version, items: input.items, head: input.head, reason: input.reason }, { actor: actor(request), mayApprove: await mayApproveOrders(request) })
+  }))
+  fastify.post(`${ORDERS}/:id/accept-date`, async (request, reply) => buying(reply, () => acceptNewDate(idOf(request))))
+  fastify.post(`${ORDERS}/:id/cancel`, async (request, reply) => buying(reply, () => cancelOrder(idOf(request), body<{ reason: string }>(request), actor(request))))
+  fastify.post(`${ORDERS}/:id/reopen`, async (request, reply) => buying(reply, () => reopenDeclined(idOf(request))))
+
+  // ── costs and invoice
+  fastify.get(`${ORDERS}/:id/costs`, async (request, reply) => buying(reply, () => readOrderCosts(idOf(request))))
+  fastify.put(`${ORDERS}/:id/costs`, async (request, reply) => buying(reply, () => saveOrderCosts(idOf(request), body<SaveCosts>(request), actor(request))))
+  fastify.put(`${ORDERS}/:id/invoice`, async (request, reply) => buying(reply, () => saveInvoice(idOf(request), body<SaveInvoice>(request), actor(request))))
+  fastify.post(`${ORDERS}/:id/invoice/file`, async (request, reply) => buying(reply, async () => {
+    const upload = request as unknown as { file: (options: { limits: { fileSize: number } }) => Promise<{ filename: string; toBuffer: () => Promise<Buffer> } | undefined> }
+    const file = await upload.file({ limits: { fileSize: INVOICE_MAX_BYTES } })
+    if (!file) throw new BuyingError('BAD_INPUT', 'Choose a file first.', 400)
+    const bytes = await file.toBuffer().catch(() => { throw new BuyingError('TOO_BIG', 'A file may have at most 20 MB.', 413) })
+    return addInvoiceFile(idOf(request), { bytes, name: file.filename }, actor(request))
+  }))
+  fastify.delete(`${ORDERS}/:id/invoice/file`, async (request, reply) => buying(reply, () => removeInvoiceFile(idOf(request))))
+  fastify.get(`${ORDERS}/files/:id`, async (request, reply) => buying(reply, async () => {
+    const file = await openOrderFile(idOf(request))
+    reply.headers(fileHeaders(file.bytes, file.name))
+    return file.bytes
+  }))
+
+  // ── suppliers
+  fastify.get(`${SUPPLIERS}/board`, async (request, reply) => buying(reply, async () => listSupplierBoard((request.query ?? {}) as Record<string, string>, { mayMoney: await maySeeSupplierMoney(request) })))
+  fastify.get(`${SUPPLIERS}/:id/products-and-costs`, async (request, reply) => buying(reply, () => readSupplierProducts(idOf(request))))
+  fastify.put(`${SUPPLIERS}/:id/products-and-costs`, async (request, reply) => buying(reply, () => saveSupplierCosts(idOf(request), body<{ rows: CostRow[] }>(request).rows ?? [], actor(request))))
+}
+export default buyingRoutes

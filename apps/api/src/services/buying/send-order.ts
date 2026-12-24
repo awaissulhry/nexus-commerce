@@ -31,7 +31,7 @@ import { ensureExpectedShipment } from '../supply/inbound-shipment.service.js'
 import { readYesCheck } from './approval-limit.js'
 import { BuyingError } from './buying-error.js'
 import { placeOf } from './order-place.js'
-import { languageOf, moneyWords, noteForSupplier, orderMail, pdfLanguage, type MailKind, type OrderLanguage } from './order-words.js'
+import { languageOf, mailText, noteForSupplier, orderMail, pdfLanguage, type MailKind, type OrderLanguage } from './order-words.js'
 
 export const SUPPLIER_MAIL_SWITCH = 'NEXUS_ENABLE_SUPPLIER_ORDER_MAIL'
 export const supplierMailOn = () => envEnabled(SUPPLIER_MAIL_SWITCH) && process.env.NEXUS_ENABLE_OUTBOUND_EMAILS === 'true'
@@ -80,9 +80,12 @@ export interface MailResult {
   already: boolean
   to: string | null
   language: OrderLanguage
-  /** What the supplier reads, without the link; `english` for the other languages. */
+  /** What the supplier reads, without the link and without the total; `english` for the other languages. */
   text: string
   english: string | null
+  /** The same with the total: only for people who may see money (buying-money.ts). */
+  fullText: string
+  fullEnglish: string | null
   link: string
   linkUntil: string
   at: string | null
@@ -131,9 +134,10 @@ export async function mailOrder(id: string, options: { kind?: MailKind; actor: s
     const language = languageOf(po, po.supplier)
     const to = addressOf(po)
     const state: MailState = !to ? 'NO_ADDRESS' : !supplierMailOn() ? 'OFF' : identity.ok ? 'WAITING' : 'FAILED'
-    const written = orderMail(factsOf(po, { kind, company: companyName(settings, identity), token, reason: options.reason ?? null, withPdf: true }), language)
+    const facts = factsOf(po, { kind, company: companyName(settings, identity), token, reason: options.reason ?? null, withPdf: true })
+    const written = orderMail(facts, language)
     const data = {
-      supplierId: po.supplier.id, purchaseOrderId: id, channel: 'EMAIL', direction: 'OUT', kind, language, subject: written.subject, body: written.body,
+      supplierId: po.supplier.id, purchaseOrderId: id, channel: 'EMAIL', direction: 'OUT', kind, language, subject: written.subject, body: mailText(facts, language, false), ...(kind === 'CANCEL' ? {} : { amountCents: po.totalCents, currencyCode: po.currencyCode }),
       emailTo: to, emailOk: null, byUserId: options.actor, mailState: state, mailError: state === 'FAILED' ? 'NO_SENDER' : state === 'WAITING' ? null : state, linkHash: linkHash(token),
     }
     // A mail that stopped half way (the server ended) keeps its row: the mail service knows its key and never sends it twice.
@@ -146,10 +150,11 @@ export async function mailOrder(id: string, options: { kind?: MailKind; actor: s
   const company = companyName(settings, identity)
   const answer = (row: { mailState: string | null; mailError: string | null; language: string | null; emailTo: string | null; sentAt: Date | null }, already: boolean, withPdf: boolean): MailResult => {
     const language = (row.language ?? 'en') as OrderLanguage
-    const words = orderMail(factsOf(po, { kind, company, token, reason: options.reason ?? null, withPdf }), language)
+    const facts = factsOf(po, { kind, company, token, reason: options.reason ?? null, withPdf })
+    const words = orderMail(facts, language)
     const state = (row.mailState ?? 'OFF') as MailState
     const reason = state === 'SENT' ? null : state === 'WAITING' ? 'WAITING' : row.mailError && row.mailError in MAIL_REASONS ? row.mailError : state === 'FAILED' ? 'REFUSED' : state
-    return { state, reason, reasonWords: reason ? MAIL_REASONS[reason] : null, already, to: row.emailTo, language, text: words.body, english: words.english, link: linkOf(token), linkUntil: until.toISOString(), at: row.sentAt?.toISOString() ?? null, withPdf }
+    return { state, reason, reasonWords: reason ? MAIL_REASONS[reason] : null, already, to: row.emailTo, language, text: mailText(facts, language, false), english: language === 'en' ? null : mailText(facts, 'en', false), fullText: words.body, fullEnglish: words.english, link: linkOf(token), linkUntil: until.toISOString(), at: row.sentAt?.toISOString() ?? null, withPdf }
   }
   if (!('mail' in claimed) || !claimed.mail) return answer(claimed.last!, true, true)
   const { mail, language, to } = claimed
@@ -281,7 +286,8 @@ function outcomeWords(mail: MailResult): Pick<SendResult, 'outcome' | 'title' | 
 }
 async function waits(id: string, base: Awaited<ReturnType<typeof summary>>['base'], asked: SendResult['asked']): Promise<SendResult> {
   const check = await readYesCheck(prisma as never, { totalCents: base.totalCents, currencyCode: base.currency })
-  const limit = check.reason === 'LIMIT' && check.limitCents != null ? `Over the ${moneyWords(check.limitCents, 'EUR')} limit.` : check.reason ? YES_WORDS[check.reason] : 'It waits for a yes.'
+  // No amount in a sentence: `limitCents` holds it, and only for people who may see money.
+  const limit = check.reason ? YES_WORDS[check.reason] : 'It waits for a yes.'
   const who = asked?.mailed && asked.to ? `${asked.to} was asked.` : 'A person who may approve must open it.'
   return { ...base, outcome: 'WAITS_FOR_YES', title: 'Waits for approval', words: `${limit} ${who} It goes out after their yes.`, code: check.reason ?? 'ALWAYS', limitCents: check.limitCents, asked, mail: null }
 }

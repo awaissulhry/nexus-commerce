@@ -100,7 +100,7 @@ export async function readOrderCosts(orderId: string) {
     piece: costs ? { goods: mean((c) => c.goods)!, shipping: mean((c) => c.extras.shipping)!, customs: mean((c) => c.extras.customs)!, duties: mean((c) => c.extras.duties)!, insurance: mean((c) => c.extras.insurance)!, total: mean((c) => c.total)! } : null,
     changes, usedAt: po.costUsedAt,
     arrivals: po.inboundShipments.map((s) => ({ id: s.id, reference: s.reference, status: s.status, version: s.version, expectedAt: s.expectedAt, arrivedAt: s.arrivedAt, carrier: s.carrierCode, tracking: s.trackingNumber, trackingUrl: s.trackingUrl, expected: s.items.reduce((n, i) => n + i.quantityExpected, 0), received: s.items.reduce((n, i) => n + i.quantityReceived, 0) })),
-    lines: costs,
+    pieceCosts: costs,
   }
 }
 const gramsOf = (p: { weightValue: unknown; weightUnit: string | null } | undefined) => (p?.weightValue == null ? null : normalizeWeightToGrams({ value: Number(p.weightValue), unit: p.weightUnit }))
@@ -155,10 +155,10 @@ export async function saveOrderCosts(orderId: string, input: SaveCosts, actor: s
 /** Writes the real cost where Profit, Pricing and Replenishment read it. One history row for each product that changed. */
 async function useCosts(orderId: string, actor: string | null) {
   const costs = await readOrderCosts(orderId)
-  if (!costs.lines) throw new BuyingError(costs.rate.missing.length ? 'NO_RATE' : 'NO_WEIGHT', costs.rate.missing.length ? `The real cost is not known: there is no rate for ${costs.rate.missing.join(', ')}. Type the rate first.` : `The real cost is not known: these products have no weight: ${costs.noWeight.slice(0, 5).join(', ')}. Split by value instead.`)
+  if (!costs.pieceCosts) throw new BuyingError(costs.rate.missing.length ? 'NO_RATE' : 'NO_WEIGHT', costs.rate.missing.length ? `The real cost is not known: there is no rate for ${costs.rate.missing.join(', ')}. Type the rate first.` : `The real cost is not known: these products have no weight: ${costs.noWeight.slice(0, 5).join(', ')}. Split by value instead.`)
   const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: orderId }, select: { poNumber: true, supplierId: true, currencyCode: true, items: { select: { productId: true, unitCostCents: true } }, inboundShipments: { where: { deletedAt: null, status: { not: 'CANCELLED' } }, select: { id: true } } } })
   // A price of 0 is "not known": it would make a product look cheap.
-  const lines = costs.lines.filter((l): l is PieceCost & { productId: string } => !!l.productId && l.pieces > 0 && l.goods > 0)
+  const lines = costs.pieceCosts.filter((l): l is PieceCost & { productId: string } => !!l.productId && l.pieces > 0 && l.goods > 0)
   const at = new Date()
   return prisma.$transaction(async (tx) => {
     const before = new Map((await tx.product.findMany({ where: { id: { in: lines.map((l) => l.productId) } }, select: { id: true, costPrice: true } })).map((p) => [p.id, p.costPrice == null ? null : Number(p.costPrice)]))

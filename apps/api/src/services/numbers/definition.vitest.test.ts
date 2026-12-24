@@ -40,6 +40,10 @@ describe('the VAT of a sale', () => {
     expect(line({ country: 'LU', totalCents: 11700 })).toMatchObject({ netEur: 10000, vatPercent: null, vatFrom: 'ESTIMATE' })
     expect(vatPercentOn(rates, 'LU', null, '2026-06-10')).toEqual({ percent: null, from: null, usualPercent: 17, otherPercent: null })
   })
+  it('🔴 no country and no stored rate at all is an estimate with the usual rate at home, never 0 %', () => {
+    const bare = { ...ctx, rates: { set: [], markets: new Map() } }
+    expect(saleLines(order({ country: null, marketplace: null, channel: 'SHOPIFY' }), bare)[0]).toMatchObject({ netEur: 10000, vatPercent: null, vatPlace: 'NO_COUNTRY', vatFrom: 'ESTIMATE', market: 'OTHER' })
+  })
   it('a rate a person set counts from its day on, and shows the other one', () => {
     expect(vatPercentOn(rates, 'DE', null, '2026-06-30')).toMatchObject({ percent: 19, from: 'MARKET', otherPercent: null })
     expect(vatPercentOn(rates, 'DE', null, '2026-07-01')).toMatchObject({ percent: 7, from: 'SET', otherPercent: 19 })

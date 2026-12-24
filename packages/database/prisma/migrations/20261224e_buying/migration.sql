@@ -38,7 +38,9 @@ ADD COLUMN     "supplierReference" TEXT;
 ALTER TABLE "PurchaseOrderRevision" ADD COLUMN     "appliedAt" TIMESTAMP(3);
 
 -- AlterTable
-ALTER TABLE "SupplierComm" ADD COLUMN     "kind" TEXT,
+ALTER TABLE "SupplierComm" ADD COLUMN     "amountCents" INTEGER,
+ADD COLUMN     "currencyCode" TEXT,
+ADD COLUMN     "kind" TEXT,
 ADD COLUMN     "language" TEXT,
 ADD COLUMN     "linkHash" TEXT,
 ADD COLUMN     "mailError" TEXT,

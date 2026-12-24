@@ -1,5 +1,6 @@
 /** Small helpers of every Buying route: the refusal in words, the key of a press, and who may give a second yes. */
 import type { FastifyReply, FastifyRequest } from 'fastify'
+import { FIELDS } from '@nexus/shared/permissions'
 import { assertRequestPermission } from '../../lib/auth/request-permission.js'
 import { logger } from '../../utils/logger.js'
 import { BuyingError } from './buying-error.js'
@@ -24,4 +25,9 @@ export function pressKey(request: FastifyRequest, kind: string): string | null {
 
 export async function mayApproveOrders(request: FastifyRequest): Promise<boolean> {
   try { await assertRequestPermission(request, 'po.approve'); return true } catch { return false }
+}
+
+/** May this person see what we pay suppliers? Asked where the ORDER of rows or a filter would tell it. */
+export async function maySeeSupplierMoney(request: FastifyRequest): Promise<boolean> {
+  try { await assertRequestPermission(request, FIELDS.financialsSuppliersView); return true } catch { return false }
 }

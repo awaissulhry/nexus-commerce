@@ -31,7 +31,7 @@ export interface TaxRow {
   /** Pounds stay pounds in the UK row: what Amazon took, in its own money. */
   vatOwn: { currency: string; cents: number } | null
   /** Who pays this VAT to the state. */
-  paidBy: 'US' | 'CHANNEL' | 'BUYER' | 'NOBODY'
+  paidBy: 'US' | 'CHANNEL' | 'COMPANY' | 'NOBODY'
 }
 export interface TaxFix {
   kind: 'NO_RATE' | 'TWO_RATES' | 'NO_COUNTRY' | 'COMPANY_NUMBER' | 'SENT_FROM' | 'NO_PRICE' | 'NO_FX'
@@ -63,7 +63,7 @@ export function taxRows(book: Pick<Book, 'lines' | 'refunds'>): TaxRow[] {
     if (!row) {
       row = {
         group, country: x.country, area: x.area ?? null, name: x.area && x.country ? areaName(x.country, x.area) : countryName(x.country), ratePercent: x.vatPercent, orders: 0, sales: 0, refunds: 0, vat: 0, vatOwn: null,
-        paidBy: byChannel ? 'CHANNEL' : group === 'COMPANY' ? 'BUYER' : x.vatPercent === 0 ? 'NOBODY' : 'US', ids: new Set(), known: x.vatPercent !== null, own: new Map(),
+        paidBy: byChannel ? 'CHANNEL' : group === 'COMPANY' ? 'COMPANY' : x.vatPercent === 0 ? 'NOBODY' : 'US', ids: new Set(), known: x.vatPercent !== null, own: new Map(),
       }
       rows.set(key, row)
     }

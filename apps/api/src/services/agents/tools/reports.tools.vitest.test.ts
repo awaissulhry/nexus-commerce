@@ -183,7 +183,8 @@ describe('P6 — insights-report: every report', () => {
     const answer = await report('summary')
     expect(answer.data.report).toBe('summary')
     expect(answer.data.totals.orders.current).toBe(2)
-    expect(answer.data.totals.revenue.current).toBeCloseTo(3007.8)
+    // 3,000.03 and 7.77 paid in Italy, without 22 % VAT: 2,459.04 + 6.37.
+    expect(answer.data.totals.revenue.current).toBeCloseTo(2465.41)
     expect(answer.data.topSkus.map((row: any) => row.sku)).toEqual(['TEST-SKU-R1'])
     expect(answer.data.topSkus[0]).toMatchObject({ productName: 'Report jacket', units: 4 })
   })
@@ -245,7 +246,7 @@ describe('P6 — insights-report: money and buyers', () => {
     }
     expect(problems).toEqual([])
     // Control: the money is really there for a person who may see it.
-    expect(JSON.stringify(await report('summary'))).toContain('3000.03')
-    expect(JSON.stringify(await report('summary', {}, operator()))).not.toContain('3000.03')
+    expect(JSON.stringify(await report('summary'))).toContain('2465.41')
+    expect(JSON.stringify(await report('summary', {}, operator()))).not.toContain('2465.41')
   })
 })

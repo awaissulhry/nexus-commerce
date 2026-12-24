@@ -1011,7 +1011,40 @@ const fieldViews = (fields: Fields) => Object.entries(fields).map(([name, field]
 
 /** Every module type with its tier and fields, for the editor. */
 export const aplusModuleTable = () =>
-  APLUS_MODULE_TYPES.map((type) => ({ type, tier: MODULES[type].tier, key: payloadKeyOf(type), about: MODULES[type].about, fields: fieldViews(MODULES[type].fields) }))
+  APLUS_MODULE_TYPES.map((type) => ({ type, tier: MODULES[type].tier, key: payloadKeyOf(type), about: MODULES[type].about, fields: fieldViews(MODULES[type].fields), empty: emptyPayload(type) }))
+
+/** A new, empty module of a type: every list with the fewest items Amazon takes, every choice with its first value. */
+export function emptyPayload(type: AplusModuleType): Record<string, unknown> {
+  const of = (field: Field, position: number): unknown => {
+    switch (field.kind) {
+      case 'text': return { value: '' }
+      case 'paragraph': return { textList: [{ value: '' }] }
+      case 'image': return { altText: '' }
+      case 'enum': return field.values[0]
+      case 'choice': return { value: field.values[0] }
+      case 'coordinate': return { value: String(Math.min(field.max, 200 * position)) }
+      case 'number': return field.min
+      case 'boolean': return false
+      case 'asin': return field.form === 'string' ? '' : { value: '' }
+      case 'string': return ''
+      case 'item': return { position, value: '' }
+      case 'object': return fieldsOf(field.fields, position)
+      case 'list': return Array.from({ length: Math.max(field.size[0], field.of.kind === 'object' ? 1 : 0) }, (_, i) => { const item = of(field.of, i + 1); return field.wrapper ? { [field.wrapper]: item } : item })
+      default: return undefined
+    }
+  }
+  const fieldsOf = (fields: Fields, position: number) => Object.fromEntries(Object.entries(fields).flatMap(([name, field]) => {
+    const value = name === 'position' && field.kind === 'number' ? position : of(field, position)
+    return value === undefined ? [] : [[name, value]]
+  }))
+  const payload = fieldsOf(MODULES[type].fields, 1) as Record<string, any>
+  // Three products and three lines are where every compare table starts.
+  if (type === 'STANDARD_COMPARISON_TABLE') {
+    payload.metricRowLabels = [1, 2, 3].map((position) => ({ position, value: '' }))
+    payload.productColumns = [1, 2, 3].map((position) => ({ position, title: '', asin: '', highlight: position === 1, image: { altText: '' }, metrics: [1, 2, 3].map((row) => ({ position: row, value: '' })) }))
+  }
+  return payload
+}
 
 /**
  * A module as a person leaves it, made ready for Amazon: a text nobody wrote, a line without words, a picture nobody chose and

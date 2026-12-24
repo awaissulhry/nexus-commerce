@@ -2331,7 +2331,6 @@ function RevisionEditor({
                       label={`Unit cost of ${it.sku || 'this line'}`}
                       cents={it.unitCostCents}
                       onCents={(unitCostCents) => updateItem(idx, { unitCostCents })}
-                      className="w-full h-8 px-2 text-base text-right tabular-nums border border-default dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                     />
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums font-medium text-slate-900 dark:text-slate-100">

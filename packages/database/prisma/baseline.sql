@@ -9740,6 +9740,8 @@ CREATE TABLE "SupplierComm" (
     "language" TEXT,
     "mailState" TEXT,
     "mailError" TEXT,
+    "amountCents" INTEGER,
+    "currencyCode" TEXT,
     "messageId" TEXT,
     "sentAt" TIMESTAMP(3),
     "linkHash" TEXT,

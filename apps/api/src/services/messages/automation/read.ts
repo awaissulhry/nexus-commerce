@@ -10,6 +10,7 @@ import { aiProblem } from '../ai-state.js'
 import { routeIsLive } from '../message-route.js'
 import { readPeople } from '../people.js'
 import { marketOf, shownName } from '../thread-rules.js'
+import { shortName } from './compose.js'
 import { sizesOf, twoSizesOf } from './decide.js'
 import { linesOf } from './facts.js'
 import { choicesOf, lineInScope, linesOfKind, readLines, typeName, wrongSizeReturns, type Line } from './lines.js'
@@ -53,7 +54,7 @@ function viewOf(run: RunRow, now: Date): RunView {
   const at = state === 'PLANNED' || state === 'DRAFT' ? run.plannedFor : state === 'SENT' ? run.messages[0]?.sentAt ?? run.updatedAt : run.updatedAt
   return {
     id: run.id, kind: run.kind as RuleKind, rule: run.rule?.name ?? RULE_KIND_WORDS[run.kind as RuleKind] ?? run.kind, orderId: run.orderId, orderNumber: run.order.channelOrderId, threadId: run.threadId, channel: run.order.channel, marketplace: marketOf(run.order.marketplace),
-    buyer: shownName(run.order.customerName) ?? 'Buyer', product: line ? [line.name, two?.some((l) => l.itemId === line.itemId) ? joined(sizesOf(two), 'en') : line.size].filter(Boolean).join(' · ') : null,
+    buyer: shownName(run.order.customerName) ?? 'Buyer', product: line ? [shortName(line.name), two?.some((l) => l.itemId === line.itemId) ? joined(sizesOf(two), 'en') : line.size].filter(Boolean).join(' · ') : null,
     state, at: at?.toISOString() ?? null, reason: next ? next.words : run.reasonWords, answer: run.answer as RunView['answer'], answerSize: run.answerSize, messageId: run.messages[0]?.id ?? null, lastMoment: run.lastMoment?.toISOString() ?? null, ...wordsOf(run, state, now),
   }
 }

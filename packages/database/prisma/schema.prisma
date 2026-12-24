@@ -20309,6 +20309,9 @@ model SupplierComm {
   /// WAITING | SENT | FAILED | OFF | NO_ADDRESS. Written before the mail service is called.
   mailState       String?
   mailError       String?
+  /// The total the mail named. Kept apart from `body`: not everybody who reads the mail may see money.
+  amountCents     Int?
+  currencyCode    String?
   messageId       String?
   sentAt          DateTime?
   /// SHA-256 of the link in this mail: an old link is known, and says that a newer one was sent.

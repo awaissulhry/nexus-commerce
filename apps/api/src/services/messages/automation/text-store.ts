@@ -167,32 +167,38 @@ const away = (text: string) => text.replace(/\{([a-z][a-z ]{1,30})\}/gi, '[$1]')
 const back = (text: string) => text.replace(/\[([a-z][a-z ]{1,30})\]/gi, '{$1}')
 const sameParts = (a: string, b: string) => partsOf(a).sort().join() === partsOf(b).sort().join()
 
-export async function translateText(ruleId: string, text: string, from: MessageLanguage, to: MessageLanguage): Promise<string> {
+/** One pattern text into another language; `entityId` = the message or the saved answer it belongs to (for the use log). */
+export async function translateText(entityId: string, text: string, from: MessageLanguage, to: MessageLanguage, entityType = 'MessageRule'): Promise<string> {
   if (!text.trim() || text.length > MAX_TEXT) refuse('BAD_INPUT', 'Write the text first.')
   const prompt = [
     `Translate this message of a shop to its buyer from ${languageName(from)} into ${languageName(to)}. It is a pattern: the words in square brackets, for example [size], are filled in later.`,
     'Keep every word in square brackets exactly as it is, in English, and put it where it belongs in the sentence. Use the polite form of the language, short sentences and simple words. Keep the meaning and the line breaks. Add nothing: no link, no phone number, no offer.',
     'Answer with JSON: {"text": "the translation"}', quoted(away(text)),
   ].join('\n\n')
-  return (await ask('message-translate', ruleId, prompt, Math.min(4096, 1024 + text.length), (answer) => { const made = words(answer.text, text.length * 4 + 400); const whole = made && back(made); return whole && sameParts(whole, text) ? whole : null }, 'MessageRule')).value
+  return (await ask('message-translate', entityId, prompt, Math.min(4096, 1024 + text.length), (answer) => { const made = words(answer.text, text.length * 4 + 400); const whole = made && back(made); return whole && sameParts(whole, text) ? whole : null }, entityType)).value
 }
 
-/** "Write with Claude": a new version of the text in the window. It only comes back; Save stays with the person. */
+/** A new version of one pattern text. It only comes back to the box; Save stays with the person. */
+export async function rewriteText(entityId: string, input: { text: string; language: MessageLanguage; about: string; more?: string }, entityType = 'MessageRule'): Promise<{ text: string; by: string }> {
+  if (!input.text.trim() || input.text.length > MAX_TEXT) refuse('BAD_INPUT', 'Write a few words first, in any language.')
+  const parts = partsOf(input.text)
+  const prompt = [
+    `Write one short message of a shop to its buyer in ${languageName(input.language)}. ${input.about} Below stands how it reads now. Make it warmer and clearer, at most 80 words, polite form, short sentences. Keep every fact and add none.`,
+    `${parts.length ? `Use these words in square brackets, each once, exactly as they are, where they belong: ${parts.map((part) => `[${part}]`).join(' ')}. ` : ''}Use no other brackets. ${input.more ?? ''}No link, no phone number, no e-mail, no offer, nothing about reviews. No signature.`,
+    'Answer with JSON: {"text": "the message"}', quoted(away(input.text)),
+  ].join('\n\n')
+  const { value, by } = await ask('message-draft', entityId, prompt, 2048, (answer) => { const made = words(answer.text, MAX_TEXT); const whole = made && back(made); return whole && sameParts(whole, input.text) ? whole : null }, entityType)
+  return { text: value, by }
+}
+/** "Write with Claude" in the window of an automatic message. */
 export async function writeText(ruleId: string, input: Record<string, unknown>): Promise<{ text: string; by: string }> {
   const rule = await mustRead(ruleId)
   const language = isLanguage(input.language) ? input.language : refuse('BAD_INPUT')
   const general = (l: MessageLanguage) => { const found = textFor(rule.texts, { productId: null, lineId: null, familyId: null, type: null }, l); return found && found !== 'NEVER' ? found.text : '' }
-  const example = (typeof input.text === 'string' ? input.text.trim().slice(0, MAX_TEXT) : '') || general(language) || general('en')
-  if (!example) refuse('BAD_INPUT', 'Write a few words first, in any language.')
-  const about = { SIZE_CHECK: 'asks if the ordered size is right before the parcel leaves', ADDRESS_CHECK: 'asks for the part that is missing in the address', ORDER_RECEIVED: 'says that the order came in', AFTER_DELIVERY: 'asks if all is well after the parcel arrived' }[rule.kind]
-  const product = typeof input.product === 'string' ? input.product.slice(0, 200) : ''
-  const prompt = [
-    `Write one short message of a shop to its buyer in ${languageName(language)}. It ${about}.${product ? ` The product is: ${product.replace(/[<>]/g, '')}.` : ''} Below stands how it reads now. Make it warmer and clearer, at most 80 words, polite form, short sentences.`,
-    `Use these words in square brackets, exactly as they are, where they belong: ${PARTS_OF_KIND[rule.kind].filter((part) => partsOf(example).includes(part)).map((part) => `[${part}]`).join(' ')}. Use no other brackets. ${rule.kind === 'SIZE_CHECK' ? 'Say that no answer is needed when the size is right. ' : ''}No link, no phone number, no e-mail, no offer, nothing about reviews. No signature.`,
-    'Answer with JSON: {"text": "the message"}', quoted(away(example)),
-  ].join('\n\n')
-  const { value, by } = await ask('message-draft', ruleId, prompt, 2048, (answer) => { const made = words(answer.text, MAX_TEXT); const whole = made && back(made); return whole && sameParts(whole, example) ? whole : null }, 'MessageRule')
-  return { text: value, by }
+  const text = (typeof input.text === 'string' ? input.text.trim() : '') || general(language) || general('en')
+  const about = { SIZE_CHECK: 'It asks if the ordered size is right before the parcel leaves.', ADDRESS_CHECK: 'It asks for the part that is missing in the address.', ORDER_RECEIVED: 'It says that the order came in.', AFTER_DELIVERY: 'It asks if all is well after the parcel arrived.' }[rule.kind]
+  const product = typeof input.product === 'string' ? input.product.replace(/[<>[\]{}]/g, '').slice(0, 200) : ''
+  return rewriteText(ruleId, { text, language, about: product ? `${about} The product is: ${product}.` : about, more: rule.kind === 'SIZE_CHECK' ? 'Say that no answer is needed when the size is right. ' : '' })
 }
 
 const A_PRESS = 20

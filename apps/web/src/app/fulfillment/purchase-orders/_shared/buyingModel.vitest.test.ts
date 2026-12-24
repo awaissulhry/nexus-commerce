@@ -5,7 +5,7 @@ describe('the scorecard drawer', () => {
   it('reads the answer of the server (it read other names, and the page crashed)', () => {
     const view = scorecardView({
       supplierId: 's1', supplierName: 'Test factory', windowDays: 365, leadTime: { stated: 30, observedAvgDays: 33.4, observedMedianDays: 32, observedMaxDays: 41, sampleCount: 4 },
-      onTime: { arrivedCount: 4, onTimeCount: 3, percent: 75 }, defectRate: { percent: null }, openPOs: 2, spend: { totalCents: 100, currencyCode: 'USD', byCurrency: [{ currencyCode: 'USD', cents: 100, poCount: 1 }, { currencyCode: 'EUR', cents: 50, poCount: 1 }] },
+      onTime: { arrivedCount: 4, onTimeCount: 3, percent: 75 }, defectRate: { percent: null }, openPOs: 2, spend: { totalCents: 100, currencyCode: 'USD', byCurrency: [{ currencyCode: 'USD', totalCents: 100, poCount: 1 }, { currencyCode: 'EUR', totalCents: 50, poCount: 1 }] },
     })
     expect(view).toEqual({ id: 's1', name: 'Test factory', windowDays: 365, leadTime: { avg: 33.4, median: 32, max: 41, samples: 4 }, onTimePercent: 75, defectPercent: null, openOrders: 2, spend: [{ currencyCode: 'USD', cents: 100 }, { currencyCode: 'EUR', cents: 50 }] })
   })

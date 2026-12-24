@@ -659,7 +659,6 @@ function EditableLineRow({
           label={`Unit cost of ${row.sku || 'this line'}`}
           cents={row.unitCostCents}
           onCents={(unitCostCents) => onUpdate({ unitCostCents })}
-          className="w-full h-8 px-2 text-base text-right tabular-nums border border-default dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
         />
       </td>
       <td className="px-3 py-2 text-right tabular-nums font-medium text-slate-900 dark:text-slate-100 align-top pt-3">

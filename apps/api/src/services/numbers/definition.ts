@@ -142,7 +142,9 @@ export function vatOf(order: Pick<OrderInput, 'day' | 'company' | 'vatId' | 'cha
   if (typedPercent != null && country === 'IT' && !area) return { share: shareOf(typedPercent), percent: typedPercent, place, from: 'LINE' }
   if (place === 'COMPANY') return { share: 0, percent: 0, place, from: 'COMPANY' }
   if (rate?.percent != null) return { share: shareOf(rate.percent), percent: rate.percent, place, from: rate.from! }
-  const usual = rate?.usualPercent ?? vatPercentOn(ctx.rates, ctx.home, null, order.day).percent ?? 0
+  // No country at all: the rate at home stands in, the stored one or the usual one. Never 0.
+  const home = vatPercentOn(ctx.rates, ctx.home, null, order.day)
+  const usual = rate?.usualPercent ?? home.percent ?? home.usualPercent ?? 0
   return { share: shareOf(usual), percent: null, place, from: 'ESTIMATE' }
 }
 

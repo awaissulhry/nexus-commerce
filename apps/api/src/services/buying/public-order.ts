@@ -54,6 +54,15 @@ function stateOf(po: Order, current: boolean, now: Date): PublicState {
   return po.revisions[0]?.appliedAt ? 'changed' : 'ask'
 }
 
+/**
+ * The lines as the holder of the link reads them. Their price has its own name (`eachCents`): `unitCostCents` is held back
+ * from everybody without the cost right, so from every page without a sign-in, and the supplier saw no price at all.
+ */
+const publicGroups = async (items: Order['items']) => (await groupLines(items, { forSupplier: true })).map((g) => ({
+  key: g.key, name: g.name, colour: g.colour, sku: g.sku, photoUrl: g.photoUrl, pieces: g.pieces, eachCents: g.unitCostCents, sumCents: g.cents,
+  cells: g.cells.map((c) => ({ sku: c.sku, label: c.label, theirNumber: c.theirNumber, quantity: c.quantity, note: c.note, ...(g.unitCostCents == null ? { eachCents: c.unitCostCents } : {}) })),
+}))
+
 export async function readPublicOrder(token: string, now = new Date()) {
   const found = await findByLink(token)
   if (!found) throw GONE()
@@ -79,8 +88,8 @@ export async function readPublicOrder(token: string, now = new Date()) {
       expectedDeliveryDate: po.expectedDeliveryDate, supplierConfirmedDeliveryDate: po.supplierConfirmedDeliveryDate, supplierConfirmedAt: po.supplierConfirmedAt,
       deliverTo: place ? { city: place.city, country: countryWords(place.country, language === 'zh' ? 'zh-CN' : language), lines: place.lines } : null,
       payment: po.paymentTerms ?? po.supplier?.paymentTerms ?? null,
-      notes: noteForSupplier(po.notes), groups: await groupLines(po.items, { forSupplier: true }),
-      items: po.items.map((i) => ({ sku: i.sku, supplierSku: i.supplierSku, quantityOrdered: i.quantityOrdered, unitCostCents: i.unitCostCents, note: i.note })),
+      notes: noteForSupplier(po.notes), groups: await publicGroups(po.items),
+      items: po.items.map((i) => ({ sku: i.sku, supplierSku: i.supplierSku, quantityOrdered: i.quantityOrdered, eachCents: i.unitCostCents, note: i.note })),
       pdfHref: `/api/po/ack/${encodeURIComponent(token)}/order.pdf`,
     }),
   }
@@ -227,8 +236,8 @@ export async function readApproverOrder(token: string) {
     expectedDeliveryDate: po.expectedDeliveryDate, notes: noteForSupplier(po.notes), goesOutAfter: po.sendWhenApproved === true,
     expired: approverState(po) === 'expired', approverAckExpiresAt: po.approverAckExpiresAt,
     supplier: po.supplier ? { name: po.supplier.name, email: po.supplier.email } : null, deliverTo: place ? { city: place.city, lines: place.lines } : null,
-    groups: await groupLines(po.items, { forSupplier: true }),
-    items: po.items.map((i) => ({ sku: i.sku, quantityOrdered: i.quantityOrdered, unitCostCents: i.unitCostCents, note: i.note })),
+    groups: await publicGroups(po.items),
+    items: po.items.map((i) => ({ sku: i.sku, quantityOrdered: i.quantityOrdered, eachCents: i.unitCostCents, note: i.note })),
   }
 }
 

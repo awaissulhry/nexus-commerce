@@ -13,7 +13,7 @@ interface PublicItem {
   sku: string
   supplierSku: string | null
   quantityOrdered: number
-  unitCostCents: number
+  eachCents: number
   note: string | null
 }
 
@@ -250,10 +250,10 @@ export default function PoAckClient({ token }: { token: string }) {
                   </td>
                   <td className="px-4 py-2 text-right tabular-nums">{it.quantityOrdered}</td>
                   <td className="px-4 py-2 text-right tabular-nums">
-                    {fmt(it.unitCostCents, po.currencyCode)}
+                    {fmt(it.eachCents, po.currencyCode)}
                   </td>
                   <td className="px-4 py-2 text-right tabular-nums font-medium">
-                    {fmt(it.unitCostCents * it.quantityOrdered, po.currencyCode)}
+                    {fmt(it.eachCents * it.quantityOrdered, po.currencyCode)}
                   </td>
                 </tr>
               ))}

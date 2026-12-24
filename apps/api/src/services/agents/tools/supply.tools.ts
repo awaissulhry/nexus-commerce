@@ -452,7 +452,7 @@ const draftPurchaseOrder: AgentTool = {
     notes: z.string().trim().max(500).nullable().optional().describe('notes on the PO'),
   }),
   requires: [F.poCreate],
-  restrictedFields: { totalCents: FIELDS.financialsSuppliersView, lineTotalCents: FIELDS.financialsSuppliersView, thresholdCents: FIELDS.financialsSuppliersView },
+  restrictedFields: { totalCents: FIELDS.financialsSuppliersView, lineTotalCents: FIELDS.financialsSuppliersView, thresholdCents: FIELDS.financialsSuppliersView, totalInEuroCents: FIELDS.financialsSuppliersView },
   category: 'fulfillment',
   riskTier: 'medium',
   readOnly: false,

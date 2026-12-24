@@ -18,7 +18,7 @@ import { publishPoEvent } from '../po-events.service.js'
 import { ensureExpectedShipment, retireExpectedShipments, type EnsuredExpected } from '../supply/inbound-shipment.service.js'
 import { readYesCheck } from './approval-limit.js'
 import { BuyingError } from './buying-error.js'
-import { dayIn, keepFactoryNaming } from './edit-draft.js'
+import { dayIn, keepFactoryNaming, withCosts } from './edit-draft.js'
 import { mailOrder, type MailResult } from './send-order.js'
 import { askedForNewDate } from './public-order.js'
 
@@ -130,8 +130,11 @@ export async function applyRevision(id: string, revisionId: string, options: { a
   return { ok: true, applied: revisionId, mail: await tellSupplier(id, revisionId, options.actor, revision.reason) }
 }
 
-export async function changeSentOrder(id: string, input: { version: number; items: ChangeLine[]; head?: ChangeHead; reason?: string | null }, options: { actor: string | null; mayApprove: boolean }) {
-  const after = snapshotOf(input.items).map((l) => ({ ...l, quantityOrdered: Math.max(0, Math.round(Number(l.quantityOrdered) || 0)), unitCostCents: Math.max(0, Math.round(Number(l.unitCostCents) || 0)) })).filter((l) => l.quantityOrdered > 0)
+export async function changeSentOrder(id: string, input: { version: number; items: Array<Omit<ChangeLine, 'unitCostCents'> & { unitCostCents?: number | null }>; head?: ChangeHead; reason?: string | null }, options: { actor: string | null; mayApprove: boolean }) {
+  const old = await prisma.purchaseOrder.findUnique({ where: { id }, select: { supplierId: true, currencyCode: true, items: { select: { sku: true, unitCostCents: true } } } })
+  if (!old) throw new BuyingError('NOT_FOUND', 'This order is not there any more.', 404)
+  const priced = await withCosts(prisma as unknown as Tx, old, input.items, old.items)
+  const after = snapshotOf(priced.map((l) => ({ ...l, productId: l.productId ?? null, supplierSku: l.supplierSku ?? null, note: l.note ?? null }))).filter((l) => l.quantityOrdered > 0)
   if (!after.length) throw new BuyingError('NO_LINES', 'An order without pieces is no order. Cancel it instead.', 400)
   await mayRaise(id, after, options.mayApprove)
   const done = await prisma.$transaction(async (tx) => {

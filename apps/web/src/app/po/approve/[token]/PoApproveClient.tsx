@@ -9,7 +9,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 interface PublicItem {
   sku: string
   quantityOrdered: number
-  unitCostCents: number
+  eachCents: number
   note: string | null
 }
 
@@ -223,10 +223,10 @@ export default function PoApproveClient({ token }: { token: string }) {
                   </td>
                   <td className="px-4 py-2 text-right tabular-nums">{it.quantityOrdered}</td>
                   <td className="px-4 py-2 text-right tabular-nums">
-                    {fmt(it.unitCostCents, po.currencyCode)}
+                    {fmt(it.eachCents, po.currencyCode)}
                   </td>
                   <td className="px-4 py-2 text-right tabular-nums font-medium">
-                    {fmt(it.unitCostCents * it.quantityOrdered, po.currencyCode)}
+                    {fmt(it.eachCents * it.quantityOrdered, po.currencyCode)}
                   </td>
                 </tr>
               ))}

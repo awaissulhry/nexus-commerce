@@ -74,6 +74,8 @@ import flatFileUnifiedRoutes from "./routes/flat-file-unified.routes.js";
 import flatFileImportRoutes from "./routes/flat-file-import.routes.js";
 import marketplacesRoutes from "./routes/marketplaces.routes.js";
 import fulfillmentRoutes from "./routes/fulfillment.routes.js";
+// Buying — the Purchase orders and Suppliers pages under Replenishment.
+import buyingRoutes from "./routes/buying.routes.js";
 import replenishmentRulesRoutes from "./routes/replenishment-rules.routes.js";
 // ISR v2 RP-4 — the Replenishment events editor (custom events) and the what-if scenario edit (typed params).
 import replenishmentEventsRoutes from "./routes/replenishment-events.routes.js";
@@ -145,8 +147,8 @@ import workflowsRoutes from "./routes/workflows.routes.js";
 import productWorkflowRoutes from "./routes/product-workflow.routes.js";
 import productChannelDataRoutes from "./routes/product-channel-data.routes.js";
 import assetsRoutes from "./routes/assets.routes.js";
-import aPlusContentRoutes from "./routes/aplus-content.routes.js";
-import brandStoryRoutes from "./routes/brand-story.routes.js";
+import contentAplusRoutes from "./routes/content-aplus.routes.js";
+import contentMovedRoutes from "./routes/content-moved.routes.js";
 import brandKitRoutes from "./routes/brand-kit.routes.js";
 import marketingAutomationRoutes from "./routes/marketing-automation.routes.js";
 import channelPublishRoutes from "./routes/channel-publish.routes.js";
@@ -689,6 +691,7 @@ app.register(flatFileUnifiedRoutes, { prefix: '/api' });
 app.register(flatFileImportRoutes, { prefix: '/api' }); // FF2.8b
 app.register(marketplacesRoutes, { prefix: '/api' });
 app.register(fulfillmentRoutes, { prefix: '/api' });
+app.register(buyingRoutes, { prefix: '/api' }); // /api/fulfillment/purchase-orders/board, /:id/window … and /api/fulfillment/suppliers/board
 app.register(replenishmentRulesRoutes, { prefix: '/api' }); // ISR v2 RP-2 — /api/fulfillment/replenishment/rules (reorder settings)
 app.register(replenishmentEventsRoutes, { prefix: '/api' });
 app.register(replenishmentScenariosRoutes, { prefix: '/api' });
@@ -761,8 +764,8 @@ app.register(workflowsRoutes, { prefix: '/api' });
 app.register(productWorkflowRoutes, { prefix: '/api' });
 app.register(productChannelDataRoutes, { prefix: '/api' });
 app.register(assetsRoutes, { prefix: '/api' });
-app.register(aPlusContentRoutes, { prefix: '/api' });
-app.register(brandStoryRoutes, { prefix: '/api' });
+app.register(contentAplusRoutes, { prefix: '/api' });
+app.register(contentMovedRoutes, { prefix: '/api' });
 app.register(brandKitRoutes, { prefix: '/api' });
 app.register(marketingAutomationRoutes, { prefix: '/api' });
 app.register(channelPublishRoutes, { prefix: '/api' });

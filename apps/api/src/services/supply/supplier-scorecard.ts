@@ -49,16 +49,16 @@ const rateOf = (v: ScorecardShipment['exchangeRate']): number | null => {
 
 /** Each currency apart, the biggest first. */
 function spendByCurrency(pos: readonly ScorecardPo[]) {
-  const by = new Map<string, { currencyCode: string; cents: number; poCount: number }>()
+  const by = new Map<string, { currencyCode: string; totalCents: number; poCount: number }>()
   for (const po of pos) {
     const currencyCode = (po.currencyCode ?? 'EUR').toUpperCase()
-    const own = by.get(currencyCode) ?? { currencyCode, cents: 0, poCount: 0 }
-    by.set(currencyCode, { currencyCode, cents: own.cents + (po.totalCents ?? 0), poCount: own.poCount + 1 })
+    const own = by.get(currencyCode) ?? { currencyCode, totalCents: 0, poCount: 0 }
+    by.set(currencyCode, { currencyCode, totalCents: own.totalCents + (po.totalCents ?? 0), poCount: own.poCount + 1 })
   }
-  return [...by.values()].sort((a, b) => b.cents - a.cents)
+  return [...by.values()].sort((a, b) => b.totalCents - a.totalCents)
 }
 /** What they got from us in their own currency. */
-export const ownSpendCents = (by: ReturnType<typeof spendByCurrency>, currencyCode: string) => by.find((c) => c.currencyCode === currencyCode.toUpperCase())?.cents ?? 0
+export const ownSpendCents = (by: ReturnType<typeof spendByCurrency>, currencyCode: string) => by.find((c) => c.currencyCode === currencyCode.toUpperCase())?.totalCents ?? 0
 
 /** Pure: the scorecard numbers over a supplier's POs (and their inbound shipments) in the window. */
 export function scoreSupplierPos(pos: readonly ScorecardPo[]) {

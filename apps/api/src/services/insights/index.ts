@@ -185,7 +185,8 @@ export function resolveCompareRange(
   // addZonedDays and preserve day alignment across DST.
   const spanDays = Math.max(1, zonedDayCount(current.from, current.to, timeZone))
   // Today is not over: the last day of the other side ends at the same time of the day.
-  const now = Date.now()
+  // In steps of ten minutes, so that the same question a moment later has the same answer.
+  const now = Math.floor(Date.now() / 600_000) * 600_000
   const left = now >= current.from.getTime() && now < current.to.getTime() ? current.to.getTime() - now : 0
   const sameTimeOfDay = (range: { from: Date; to: Date }) => ({ from: range.from, to: new Date(range.to.getTime() - left) })
   const shiftDays: Partial<Record<InsightsCompare, number>> = {
