@@ -9,7 +9,8 @@ import { BRANDS, GRAINS, ROWS } from '../demo/fixtures'
 import type { LooksState } from '../gallery/gallery-model'
 import { designScreen } from './fixtures'
 import { StylesListView } from './view/StylesListView'
-import { agreedText, CHIP_VIEWS, isTypeId, CODE_TRIES, codeFromName, codeTry, familyWords, isStyleCode, isOwnKind, kindsOffered, marginHintKey, productCardOf, productColumns, protectionWords, READY_LOOK, revisionWords, sizesWords, STATUS_LOOK, thingsBefore, thingsBeforeRelease, filtersOf, rowsQuery, searchOf, STYLE_BAR, typeChoiceOf, typeWords, withTypeChoice } from './list-model'
+import { mayBringShop } from '../import/use-shop-products'
+import { agreedText, askedFirst, CHIP_VIEWS, isTypeId, CODE_TRIES, codeFromName, codeTry, familyWords, isStyleCode, isOwnKind, kindsOffered, marginHintKey, productCardOf, productColumns, protectionWords, READY_LOOK, revisionWords, sizesWords, STATUS_LOOK, thingsBefore, thingsBeforeRelease, filtersOf, rowsQuery, searchOf, STYLE_BAR, typeChoiceOf, typeWords, withTypeChoice } from './list-model'
 import { PHONE_LIST_QUERY } from './use-phone'
 import { viewQuery } from '../model'
 
@@ -292,5 +293,39 @@ describe('owr-s4-f1 the type chips are the factory\'s own product types (data), 
     expect(isTypeId('00000000-0000-4000-8000-000000000003')).toBe(true)
     expect(isTypeId('JACKET')).toBe(false)
     expect(isTypeId('')).toBe(false)
+  })
+})
+
+describe('the shop’s products, from the Products page', () => {
+  const { model } = designScreen.cases.find((each) => each.model.rows.items !== null)!
+  const NONE = { open: 0, orders: 0, drafts: 0, waiting: 0, active: 0, archived: 0 }
+  const draw = (over: object, onShop?: () => void) =>
+    renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['products', 'list-filters', 'lists', 'ds-words']) }, createElement(StylesListView, { model: { ...model, filters: { ...model.filters, view: 'open', q: '', f: '' }, ...over }, actions: onShop ? { onShop } : {} } as never)))
+  const bare = { rows: { items: [], more: false, count: 0, problem: null }, tiles: NONE }
+
+  it('an empty page has the door in its middle, a page with products behind the ⋯, and who may not import has none', () => {
+    expect(draw(bare, () => undefined)).toContain('Bring in your shop’s products…')
+    expect(draw(bare)).not.toContain('Bring in your shop')
+    expect(draw({ tiles: { ...NONE, open: 3 } }, () => undefined)).toContain('aria-label="More"')
+    expect(draw({ tiles: { ...NONE, open: 3 } })).not.toContain('aria-label="More"')
+  })
+
+  it('it takes the rights that the import asks: to make products, to run an import, to upload its file', () => {
+    const all = ['product.styles.manage', 'imports.run', 'files.upload']
+    expect(mayBringShop(all)).toBe(true)
+    for (const left of all) expect(mayBringShop(all.filter((right) => right !== left)), left).toBe(false)
+  })
+
+  it('afterwards the riding clothes are asked about first, then the rest: one answer fits each window', () => {
+    const asked = (id: string, riding: boolean) => ({ id, code: id, name: id, began: false, riding })
+    expect(askedFirst([asked('a', false), asked('b', true), asked('c', true)]).map((one) => one.id)).toEqual(['b', 'c'])
+    expect(askedFirst([asked('a', false)]).map((one) => one.id)).toEqual(['a'])
+    expect(askedFirst([])).toEqual([])
+  })
+
+  it('hundreds of changes in a moment are one redraw', () => {
+    const page = readFileSync(new URL('./StylesPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('hearing.current ??= setTimeout(')
+    expect(page).not.toMatch(/startsWith\('style\.'\)\) setUpdates/)
   })
 })

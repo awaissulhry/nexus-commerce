@@ -200,6 +200,13 @@ export function sizesWords(row: Pick<ProductRow, 'sizes' | 'mtmAllowed'> & { rea
 }
 
 /** Protection: "Not said yet", "CE AA" (the class of a PPE product), "No class" (owr-s4-f11 W9: P prod.js:52), or none for a product that is not PPE. */
+/** A product as "Does it protect the rider?" asks about it. */
+export const askedOf = (row: Pick<ProductRow, 'id' | 'code' | 'name' | 'ppeCategory' | 'productType'>): AskedProduct => ({ id: row.id, code: row.code, name: row.name, began: row.ppeCategory === 'NOT_PPE', riding: row.productType !== 'OTHER' })
+/** Those that are asked together: the riding clothes first, then the rest. One answer fits each, and seldom a tick has to go. */
+export const askedFirst = (products: readonly AskedProduct[]): AskedProduct[] => {
+  const riding = products.filter((product) => product.riding)
+  return riding.length > 0 ? riding : [...products]
+}
 export const waitsForWord = (words: ListWords): boolean => 'key' in words && (words.key === 'list.protection.noClass' || words.key === 'list.protection.notSaid')
 export function protectionWords(row: Pick<ProductRow, 'ppeCategory' | 'ppeClass' | 'protectionSaid'>): ListWords | null {
   if (!row.protectionSaid) return { key: 'list.protection.notSaid' }
@@ -312,6 +319,8 @@ export interface StylesListActions {
   onDismissNotice?: () => void
   /** "Does it protect the rider?" for the ticked products nobody spoke about yet: the window with their names. */
   onProtection?: (products: readonly AskedProduct[]) => void
+  /** "Bring in your shop's products…"; absent: not this person's. */
+  onShop?: () => void
   /** B-W2b-237: Set season on the selected styles (null clears it); the pop-up closing clears the outcome. */
   onSetSeason?: (ids: string[], season: string | null) => Promise<void>
   onSeasonClosed?: () => void

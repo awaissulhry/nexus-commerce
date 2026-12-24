@@ -6,6 +6,8 @@ import { isMarkedJson, markMoney } from '../money/marked'
 import { cellMetaOf, sameValue, type CellInput, type CellValue } from './cells'
 import { headerLookup } from './headers'
 import { IMPORT_LIMITS } from './job'
+import type { Issue } from '../core/errors'
+import type { SheetRow } from './plan'
 
 /**
  * Importers (plan A1 W0-22; feature PLT-176): what one kind of import reads and how it decides, per row, what would
@@ -109,6 +111,26 @@ export type RowPlan =
   | { readonly action: 'UNCHANGED' }
   | { readonly action: 'ERROR'; readonly errors: readonly RowIssue[] }
 
+/** A sheet as it was read: its header row and its rows, each as long as it is. */
+export interface FileSheet {
+  readonly headers: readonly string[]
+  readonly rows: readonly SheetRow[]
+}
+/** The same sheet with the importer's columns; `issues`: why the file is not one to import, in words; `notes`: what was settled, said once. */
+export interface ShapedSheet extends FileSheet {
+  readonly issues?: readonly Issue[]
+  readonly notes?: readonly { readonly code: string; readonly count: number }[]
+}
+export interface ImportFile {
+  /** The workbook's sheet that is read when the person names none; without it the first. */
+  readonly sheet: string
+  /** The program writes a big export as a ZIP of workbooks: their rows are one sheet. */
+  readonly zip: boolean
+  /** It writes more columns than a person's sheet has (they are read, then left out by `shape`). */
+  readonly maxColumns: number
+  readonly shape: (sheet: FileSheet) => ShapedSheet
+}
+
 export interface ImporterSpec<Columns extends Readonly<Record<string, ImportColumn>>> {
   /** `<module>.<name>`: the job's importer key. */
   readonly key: string
@@ -121,6 +143,13 @@ export interface ImporterSpec<Columns extends Readonly<Record<string, ImportColu
   readonly maxRows?: number
   /** Rows per apply batch, each one transaction (default IMPORT_LIMITS.batchSize). */
   readonly batchSize?: number
+  /**
+   * Rows that are judged and written together, or not at all (a product and its SKUs): the sheet is then judged whole, and no batch of the
+   * apply cuts a group. Null: the row stands alone. Read from the key and the planned values.
+   */
+  readonly groupOf?: (values: RowValues) => string | null
+  /** The file as another program writes it, when it is not our own sheet. */
+  readonly file?: ImportFile
   /** Checks across the cells of one row, after each cell parsed. */
   readonly validateRow?: (values: RowValues) => readonly RowIssue[]
   /** What the row would do to the record its key found (or null). Default: `diffPlan`. */
@@ -135,6 +164,8 @@ export interface Importer<Columns extends Readonly<Record<string, ImportColumn>>
   readonly keyColumns: readonly string[]
   readonly maxRows: number
   readonly batchSize: number
+  readonly groupOf: ((values: RowValues) => string | null) | null
+  readonly file: ImportFile | null
   readonly validateRow: (values: RowValues) => readonly RowIssue[]
   readonly plan: (values: RowValues, existing: ExistingRecord | null) => RowPlan
 }
@@ -187,6 +218,8 @@ export function defineImporter<const Columns extends Readonly<Record<string, Imp
     keyColumns: Object.freeze([...keyColumns]),
     maxRows,
     batchSize,
+    groupOf: spec.groupOf ?? null,
+    file: spec.file ?? null,
     validateRow: spec.validateRow ?? (() => []),
     plan: (values, existing) => checkedPlan(importer, spec.plan ? spec.plan(values, existing) : diffPlan(importer, values, existing), existing),
   }

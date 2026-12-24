@@ -10,6 +10,7 @@ import {
   isFamilyRow,
   judgeFamilies,
   knownRecordValues,
+  ONE_SIZE_TO_MAKE,
   OPEN_LIFECYCLES,
   startedNote,
   styleCodeOf,
@@ -23,11 +24,14 @@ import {
 } from '@nexus/factory-domain/product/commerce-import/importer'
 import { PRODUCT_STYLES_MANAGE, PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import { newStyle } from '@nexus/factory-domain/product/styles/rules'
+import { normaliseScale, normaliseSize } from '@nexus/factory-domain/product/sizes/rules'
+import { ONE_SIZE_SCALE } from '@nexus/factory-domain/sales/other-products/rules'
 import { ApiError } from '../../../core/errors'
 import type { CommandTools, CommandTx } from '../../../core/command'
 // Types only: platform/imports/registry.ts lists this adapter, so a value import back from it would be a cycle.
 import type { CheckRow, ImportAdapter } from '../../../platform/imports/registry'
 import { mayWrite } from '../materials/store'
+import { writeScaleInCommand } from '../styles/scales'
 import { brandProblems, lockStyle, scaleProblems } from '../styles/store'
 import { codeTaken, columnsOf, readScaleSizes } from '../styles/styles'
 import { asksEveryCustomer } from '../../../platform/imports/who'
@@ -158,8 +162,21 @@ async function checkRows(client: CommandTx, rows: readonly CheckRow[], companyId
 
 // ---- the writes -------------------------------------------------------------------------------------------------------------
 
+/** The scale of one size for products that have none in the shop: the company's own or everybody's, else made now (the right to make styles makes it). */
+async function oneSizeScale(tools: CommandTools, companyId: string | null): Promise<string> {
+  const { tx } = tools
+  const scales = await tx.sizeScale.findMany({ where: { status: 'ACTIVE', OR: [{ companyId: null }, ...(companyId === null ? [] : [{ companyId }])] }, select: { id: true }, orderBy: { code: 'asc' } })
+  const sizes = await tx.size.findMany({ where: { scaleId: { in: scales.map((scale) => scale.id) }, code: ONE_SIZE_SCALE.size, status: 'ACTIVE' }, select: { scaleId: true } })
+  const found = scales.find((scale) => sizes.some((size) => size.scaleId === scale.id))
+  if (found) return found.id
+  const taken = new Set((await tx.sizeScale.findMany({ where: { code: { startsWith: ONE_SIZE_SCALE.code } }, select: { code: true } })).map((scale) => scale.code))
+  const code = [ONE_SIZE_SCALE.code, ...Array.from({ length: taken.size + 1 }, (_, index) => `${ONE_SIZE_SCALE.code}-${index + 2}`)].find((free) => !taken.has(free))!
+  return writeScaleInCommand(tools, { companyId, fields: normaliseScale({ code, name: ONE_SIZE_SCALE.name }), dimensions: 1, sizes: [normaliseSize({ code: ONE_SIZE_SCALE.size, label: ONE_SIZE_SCALE.label })], fits: [null] })
+}
+
 /** A new style for a family: the rules again on the scale as it is now (locked), then the style, its parts and revision 1. */
-async function startStyle(tools: CommandTools, plan: FamilyPlan, companyId: string | null, jobId: string | null): Promise<{ styleId: string; skus: Map<string, string> }> {
+async function startStyle(tools: CommandTools, planned: FamilyPlan, companyId: string | null, jobId: string | null): Promise<{ styleId: string; skus: Map<string, string> }> {
+  const plan = planned.sizeScaleId === ONE_SIZE_TO_MAKE.id ? { ...planned, sizeScaleId: await oneSizeScale(tools, companyId) } : planned
   const { tx, now } = tools
   const action = COMMERCE_IMPORT_ACTION
   const scale = await scaleProblems(tx, plan.sizeScaleId, companyId, true)

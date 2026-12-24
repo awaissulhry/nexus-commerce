@@ -136,7 +136,9 @@
       "fileHint": "A .csv or .xlsx file, up to 10 MB and 10,000 rows. The first row holds the column names.",
       "dropHint": ".csv or .xlsx · up to 10 MB",
       "sheet": "Worksheet",
-      "sheetHint": "Leave it empty to read the first worksheet of the file."
+      "sheetHint": "Leave it empty to read the first worksheet of the file.",
+      "fileHintZip": "The shop’s file, as it comes: .xlsx or .zip, up to 10 MB and 10,000 SKUs.",
+      "dropHintZip": ".xlsx, .zip or .csv · up to 10 MB"
     },
     "numbers": {
       "it": "Italian",
@@ -280,8 +282,8 @@
         "fills": "The rules over the substance list (a law’s, an industry RSL’s, a brand’s): what each restricts, where, the limit, the method and the evidence; one rule per row, found by its key."
       },
       "product_commerceStyles": {
-        "name": "Styles from a Nexus Commerce export",
-        "fills": "A Nexus Commerce product export (or a sheet with the same columns), one row per SKU: each product family becomes a draft style with its colours, sizes, SKU codes and barcodes. Nothing is sent to Nexus Commerce."
+        "name": "Products from your shop (Nexus Commerce)",
+        "fills": "In Nexus Commerce open Products, press “Import & export”, then “Export existing products”. Choose the product family, keep “Edit and re-import” and press “Download export”. Bring the file here as it comes, also a ZIP. Each product becomes a draft with its colours, sizes and barcodes. Nothing goes back to the shop."
       },
       "product_pointsOfMeasure": {
         "name": "Points of measure",
@@ -498,6 +500,19 @@
       "open": "Import anyway…",
       "act_one": "Import 1 row",
       "act_other": "Import all {count} rows"
+    },
+    "notes": {
+      "title": "In this file",
+      "PRODUCTS_one": "1 product.",
+      "PRODUCTS_other": "{count} products.",
+      "NO_PARENT_one": "1 product stands alone in the shop, without a parent. It becomes a product of its own.",
+      "NO_PARENT_other": "{count} products stand alone in the shop, without a parent. Each becomes a product of its own.",
+      "NO_COLOUR_one": "1 product has no colour in the shop. It gets one colour, “–”. Name it on the product when you want.",
+      "NO_COLOUR_other": "{count} products have no colour in the shop. They get one colour, “–”. Name it on the product when you want.",
+      "SKU_NO_COLOUR_one": "In 1 product some SKUs have no colour in the shop. They get the colour “–”.",
+      "SKU_NO_COLOUR_other": "In {count} products some SKUs have no colour in the shop. They get the colour “–”.",
+      "ONE_SIZE_one": "1 product has no size in the shop. It gets “One size”.",
+      "ONE_SIZE_other": "{count} products have no size in the shop. They get “One size”."
     }
   }
 }

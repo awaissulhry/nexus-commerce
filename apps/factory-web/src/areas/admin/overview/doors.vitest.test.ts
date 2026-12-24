@@ -89,7 +89,6 @@ describe('the windows of "Get the factory ready"', () => {
         "/admin?new=company",
         "/people/structure?new=team",
         "/production/settings?site=0190f0e2-2222-7000-8000-000000000001",
-        "/products/styles?new=1",
         "/sales/customers?new=1",
         "/sales/price-lists?new=1&kind=BASE",
       ]

@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { crc32 } from 'node:zlib'
+import ExcelJS from 'exceljs'
 import type { FastifyInstance } from 'fastify'
 import type { Redis } from 'ioredis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -126,6 +128,40 @@ afterAll(async () => {
   if (localRoot) rmSync(localRoot, { recursive: true, force: true })
 }, 60_000)
 
+/** A ZIP of these files, as they are (nothing packed). */
+function zipOf(files: readonly (readonly [string, Buffer])[]): Buffer {
+  const parts: Buffer[] = []
+  const directory: Buffer[] = []
+  let at = 0
+  for (const [name, body] of files) {
+    const title = Buffer.from(name)
+    const head = Buffer.alloc(30)
+    head.writeUInt32LE(0x04034b50, 0)
+    head.writeUInt32LE(crc32(body), 14)
+    head.writeUInt32LE(body.length, 18)
+    head.writeUInt32LE(body.length, 22)
+    head.writeUInt16LE(title.length, 26)
+    const entry = Buffer.alloc(46)
+    entry.writeUInt32LE(0x02014b50, 0)
+    entry.writeUInt32LE(crc32(body), 16)
+    entry.writeUInt32LE(body.length, 20)
+    entry.writeUInt32LE(body.length, 24)
+    entry.writeUInt16LE(title.length, 28)
+    entry.writeUInt32LE(at, 42)
+    parts.push(head, title, body)
+    directory.push(entry, title)
+    at += 30 + title.length + body.length
+  }
+  const list = Buffer.concat(directory)
+  const end = Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50, 0)
+  end.writeUInt16LE(files.length, 8)
+  end.writeUInt16LE(files.length, 10)
+  end.writeUInt32LE(list.length, 12)
+  end.writeUInt32LE(at, 16)
+  return Buffer.concat([...parts, list, end])
+}
+
 const sha256 = (body: Buffer): string => createHash('sha256').update(body).digest('hex')
 const csv = (lines: string[]): Buffer => Buffer.from(lines.join('\r\n'), 'utf8')
 const start = (session: string, body: Buffer, fields: Json = {}) =>
@@ -169,8 +205,8 @@ describe('the sources (Owner answer 11-09: an export file only)', () => {
     expect(response.statusCode, response.body).toBe(200)
     expect(response.json().commerceImport).toEqual({
       importerKey: 'product.commerceStyles',
-      maxRows: 500,
-      formats: ['csv', 'xlsx'],
+      maxRows: 10_000,
+      formats: ['csv', 'xlsx', 'zip'],
       sources: [
         { source: 'EXPORT_FILE', state: 'ON', reasonCode: null },
         { source: 'LIVE_READ', state: 'OFF', reasonCode: 'OWNER_WORD' },
@@ -219,6 +255,59 @@ describe('a Commerce family becomes a draft style (PRD-265)', () => {
     const started = (await call('product', 'GET', `/product/commerce-import/jobs/${job.id}`)).json()
     expect(started).toEqual({ jobId: job.id, status: 'APPLIED', styles: [{ id: styleId, code: 'DEMO-TOUR', name: 'Giacca Touring Demo', status: 'DRAFT', lifecycle: 'CONCEPT', started: true, skus: 4 }], hidden: 0 })
     expect((await call('viewer', 'GET', `/product/commerce-import/jobs/${job.id}`)).statusCode).toBe(404)
+  })
+
+  it('takes the shop’s own export: a ZIP of two workbooks that cut a family in two, words and keys above, "2XL" for our size', async () => {
+    const keys = ['sku', 'version', 'family', 'action:family', 'parentSku', 'action:parentSku', 'name', 'action:name', 'productType', 'action:productType', 'brand', 'color', 'action:color', 'ean', 'gtin', 'size', 'upc']
+    const words = ['SKU', 'version', 'Family code', 'Action · Family code', 'Parent SKU', 'Action · Parent SKU', 'Name', 'Action · Name', 'Product type', 'Action · Product type', 'Brand', 'Colore', 'Action · Colore', 'EAN', 'GTIN', 'Taglia', 'UPC']
+    const row = (sku: string, parent: string | null, name: string, colour: string | null, size: string | null, ean: string | null) => [sku, 2, parent ? null : 'MOTO_APPAREL', 'SET', parent, 'SET', name, 'SET', parent ? null : 'OUTERWEAR', 'SET', 'Seed Shop', colour, 'SET', ean, null, size, null]
+    const book = async (...rows: unknown[][]) => {
+      const workbook = new ExcelJS.Workbook()
+      workbook.addWorksheet('Instructions').addRow(['Start here', 'Catalog workbook'])
+      const products = workbook.addWorksheet('Products')
+      for (const cells of [words, keys, ...rows]) products.addRow(cells)
+      return Buffer.from(await workbook.xlsx.writeBuffer())
+    }
+    const parts = [
+      await book(row('SEED ZIP/1', null, 'Giacca Seed Zip', null, null, null), row('SEED-ZIP-1-48', 'SEED ZIP/1', 'Giacca Seed Zip Nero 48', 'Nero', '48', '2009001000055')),
+      await book(row('SEED-ZIP-1-50', 'SEED ZIP/1', 'Giacca Seed Zip Nero 50', 'Nero', 'Taglia 50', '2009001000062'), row('SEED-ZIP-2', null, 'Seed ohne', null, null, null), row('SEED-ZIP-2-A', 'SEED-ZIP-2', 'Seed A', 'Nero', '7XL', null)),
+    ]
+    const body = zipOf([['manifest.json', Buffer.from('{}')], ['nexus-catalog-editing-001.xlsx', parts[0]!], ['nexus-catalog-editing-002.xlsx', parts[1]!]])
+    const job = await upload('product', body, { companyId: companyA, file: { originalName: 'nexus-catalog-editing.zip', contentType: 'application/zip', sizeBytes: body.length, sha256: sha256(body) } })
+    expect(job, JSON.stringify(job)).toMatchObject({ status: 'PLANNED', rowCount: 5, errorCount: 2 })
+    // A family whose size no list holds stops alone, in words; its neighbour goes on.
+    const refused = (await rowsOf('product', job.id)).filter((entry) => entry.action === 'ERROR')
+    expect(JSON.stringify(refused)).toContain('No size scale holds every size of the family (7XL)')
+    const applied = await apply('product', job)
+    expect(applied).toMatchObject({ status: 'APPLIED', skippedCount: 0 })
+    const [made] = await admin<{ code: string; brandPartyId: string | null }>(`SELECT code, "brandPartyId" FROM "Style" WHERE name = 'Giacca Seed Zip'`)
+    // The shop's own label is no customer we make for.
+    expect(made!.brandPartyId).toBeNull()
+    expect(await styleByCode(made!.code)).toMatchObject({ productType: 'JACKET', sizes: ['48', '50'], protectionSaid: false })
+    const again = await upload('product', body, { companyId: companyA, file: { originalName: 'nexus-catalog-editing.zip', contentType: 'application/zip', sizeBytes: body.length, sha256: sha256(body) } })
+    expect(again).toMatchObject({ createCount: 0, unchangedCount: 3 })
+  })
+
+  it('no parent, no colour, no size: products all the same, in one size that is made once', async () => {
+    // A company without a list of one size: the first product that needs it makes it.
+    await admin(`UPDATE "SizeScale" SET status = 'ARCHIVED' WHERE id IN (SELECT "scaleId" FROM "Size" WHERE code = 'ONE')`)
+    const sheet = csv(['sku,version,parentSku,name,productType,color,size,ean', 'SEED-CAP,1,,Seed Cap,HAT,,,', 'SEED-MUG,1,,Seed Mug,HAT,,,2009001000079', 'SEED-CARE,1,,Seed Care,HAT,,,', 'SEED-CARE-1,1,SEED-CARE,Seed Care 1,,Blue,,'])
+    const job = await upload('product', sheet, { companyId: companyA })
+    expect(job, JSON.stringify(job)).toMatchObject({ status: 'PLANNED', rowCount: 4, errorCount: 0 })
+    expect(job.layout.notes).toEqual([{ code: 'PRODUCTS', count: 3 }, { code: 'NO_PARENT', count: 2 }, { code: 'NO_COLOUR', count: 2 }, { code: 'ONE_SIZE', count: 3 }])
+    expect(await apply('product', job)).toMatchObject({ status: 'APPLIED', appliedCount: 4, skippedCount: 0 })
+    const cap = await styleByCode('SEED-CAP')
+    expect(cap).toMatchObject({ name: 'Seed Cap', sizes: ['ONE'], protectionSaid: false })
+    expect(cap.colourways.map((entry: Json) => entry.name)).toEqual(['–'])
+    expect((await admin(`SELECT DISTINCT "sizeScaleId" FROM "Style" WHERE code IN ('SEED-CAP', 'SEED-MUG', 'SEED-CARE')`)).length).toBe(1)
+    expect((await admin(`SELECT code FROM "SizeScale" WHERE code LIKE 'ONE-SIZE%'`)).length).toBe(1)
+    expect(await upload('product', sheet, { companyId: companyA })).toMatchObject({ createCount: 0, errorCount: 0, unchangedCount: 4 })
+  })
+
+  it('a file of the shop that cannot make products is refused in words that name the right one; a ZIP is no sheet for another import', async () => {
+    const job = await upload('product', csv(['SKU,Name,Brand,Type,Status,Base price,Stock,EAN,UPC', 'SEED-9-M,Seed M,Seed Shop,HAT,ACTIVE,9.00,1,,']), { companyId: companyA })
+    expect(job.status).toBe('FAILED')
+    expect(JSON.stringify(job.issues)).toContain('press “Import & export”, then “Export existing products”')
   })
 
   it('changes nothing when the same file is imported again', async () => {

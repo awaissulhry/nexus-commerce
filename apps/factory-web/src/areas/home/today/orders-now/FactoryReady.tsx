@@ -22,6 +22,7 @@ export const notBegun = (rows: readonly { readonly life: SheetRowRead['life'] }[
 const FLOOR_NEEDS: readonly PointId[] = ['letter', 'workData', 'floorNames', 'device', 'people']
 /** Where the floor names the station only, nobody waits for the letter and the paper on work data to scan. */
 const FOR_NAMES: readonly PointId[] = ['letter', 'workData']
+const OPEN: readonly Point['state'][] = ['open', 'waiting', 'blocked']
 const isLeft = (point: Point): boolean => point.state !== 'done' && point.state !== 'off'
 
 /** Baskets were printed, and nothing ever moved one: the floor has not begun. */
@@ -39,7 +40,8 @@ export const NOTHING_TO_READY: ToReady = Object.freeze({ order: 0, floor: 0 })
 export function toReadyOf(lists: ReadyLists): ToReady {
   const floor = lists.floor.filter(isLeft)
   const station = lists.floor.some((point) => point.id === 'floorNames' && point.state === 'done' && point.detail.key === 'detail.floorNames.station')
-  const needed = (point: Point) => FLOOR_NEEDS.includes(point.id) && !(station && FOR_NAMES.includes(point.id))
+  // That nobody can scan is said only of what is known to be open; a read that failed says nothing about the floor.
+  const needed = (point: Point) => OPEN.includes(point.state) && FLOOR_NEEDS.includes(point.id) && !(station && FOR_NAMES.includes(point.id))
   // A point that could not be read is not done: "all is ready" is said only when it is.
   return { order: lists.order.filter(isLeft).length, floor: floor.some(needed) ? floor.length : 0 }
 }
