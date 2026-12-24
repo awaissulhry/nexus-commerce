@@ -39,7 +39,7 @@ import { bidCostType, marketLimitsOf, marketLimitsRefusal } from '@nexus/shared/
 import { normalizeMarketplaceCode } from '../../utils/marketplace-code.js'
 import { BRAIN_STATE_ACTOR, checkAdsWriteGate, entityBoundsDenial, logGateDeny, ownLimitsSentence, sentPastSentence, type EntityBoundsCampaign, type OwnLimit, type OwnLimitKind } from './ads-write-gate.js'
 import { brainLiveCeiling, brainOwnedCampaignIds } from './bid-brain/live.js'
-import { isHeldLow, type StopMark } from './normal-bid.js'
+import { isHeldLow, normalBidCents, type StopMark } from './normal-bid.js'
 import { queuedWriteLever } from './ads-authority-pins.js'
 import { NO_LIMITS, bidLimitsFor, limitSources, strategyWords, stepClamp, type StrategyBidLimits, type WriteSources } from './ads-strategy/bids.js'
 import { isPersonApprovedRun } from '../agents/tool-types.js'
@@ -299,6 +299,8 @@ export interface MutationOutcome {
    * and asks for his confirmation instead (`needsConfirmation`).
    */
   warnings?: string[]
+  /** The largest bid change per step moved the bid asked for (an engine's, a rule's): what was written instead. */
+  stepped?: { wantedCents: number; bidCents: number }
   /**
    * Negative Targeting (2026-10-11) — the write was refused because the target is KEPT paused (waste/hold.ts): who holds
    * it, since when, until when and why. A person's screen offers "confirm the release" (releaseKeptPaused) or Negative
@@ -2241,9 +2243,11 @@ export async function updateAdTargetWithSync(args: {
   const forcedLowering = args.force === true || stop
 
   if (givesBack(args.lowBid) && [existing.adGroup, campaignOfTarget].some((m) => m?.bidsSuppressedAt != null)) return STOPPED_AGAIN
-  // A stop holds it low: the bid is the normal bid, for when the stop ends (goesToMemory). No step of it is clamped: a step
-  // is measured from the bid in force, and that is the stop's.
-  const kept = (await goesToMemory({ ...args, person }, existing, args.patch.bidCents, [existing.adGroup, campaignOfTarget], campaignOfTarget?.id)) ? args.patch.bidCents! : null
+  // A stop holds it low: the bid is the normal bid, for when the stop ends (goesToMemory).
+  const keeps = await goesToMemory({ ...args, person }, existing, args.patch.bidCents, [existing.adGroup, campaignOfTarget], campaignOfTarget?.id)
+  // What a step is measured from. A bid that is the normal bid from now on is a step of the NORMAL bid: measured from the
+  // stop's 2¢, 42¢ was cut to 5¢, went into the memory and stayed (stepFrom).
+  const from = stepFrom(args, person, existing)
 
   // Apex A.2a — clamp the requested bid to the campaign's max-change-% guardrail
   // (when set). Caps how far a single bid move can swing from the current bid, so a
@@ -2255,18 +2259,25 @@ export async function updateAdTargetWithSync(args: {
   // Claude's preview, ads-change-kit.ts); a bid asked for inside the strategy band stays inside it. A person's own edit
   // past the strategy's largest change is sent, with a warning (never rewritten, never held for a confirmation). W4-4 — a
   // Claude request a person approved carries his mark (approvedRun) and goes the same way: the card warned him first.
-  if (kept == null && !args.force && !stop && args.patch.bidCents != null && existing.bidCents > 0) {
+  let stepped: MutationOutcome['stepped']
+  if (!args.force && !stop && args.patch.bidCents != null && from > 0) {
     if (!person) {
-      const step = stepClamp(existing.bidCents, args.patch.bidCents, campaignOfTarget?.dynamicBidding, strategy)
+      const step = stepClamp(from, args.patch.bidCents, campaignOfTarget?.dynamicBidding, strategy)
       if (step.by === 'strategy' && step.cents !== args.patch.bidCents) Object.assign(sources, limitSources({ ...NO_LIMITS, maxChangePct: strategy.maxChangePct }))
       if (step.bandHeld) Object.assign(sources, limitSources({ ...NO_LIMITS, [step.bandHeld.side === 'max' ? 'maxBidCents' : 'minBidCents']: step.bandHeld.limit }))
+      if (step.cents !== args.patch.bidCents) stepped = { wantedCents: args.patch.bidCents, bidCents: step.cents }
       args.patch.bidCents = step.cents
-    } else if (strategy.maxChangePct && stepClamp(existing.bidCents, args.patch.bidCents, null, { ...NO_LIMITS, maxChangePct: strategy.maxChangePct }).cents !== args.patch.bidCents) {
-      const pct = Math.round((Math.abs(args.patch.bidCents - existing.bidCents) / existing.bidCents) * 100)
-      warnings.push(`a ${pct} % change (${existing.bidCents}¢ → ${args.patch.bidCents}¢) is more than the largest bid change ${strategy.maxChangePct.value} % (${strategyWords(strategy.maxChangePct.source)}); sent, because a person made or approved it`)
+      // The hour's baseline that moves with it is a normal bid too, and takes the same step from its own value.
+      if (setsNormalBid(args, person) && args.remember?.baseBidFromCents != null && existing.baseBidFromCents) {
+        args.remember = { ...args.remember, baseBidFromCents: stepClamp(existing.baseBidFromCents, args.remember.baseBidFromCents, campaignOfTarget?.dynamicBidding, strategy).cents }
+      }
+    } else if (strategy.maxChangePct && stepClamp(from, args.patch.bidCents, null, { ...NO_LIMITS, maxChangePct: strategy.maxChangePct }).cents !== args.patch.bidCents) {
+      const pct = Math.round((Math.abs(args.patch.bidCents - from) / from) * 100)
+      warnings.push(`a ${pct} % change (${from}¢ → ${args.patch.bidCents}¢) is more than the largest bid change ${strategy.maxChangePct.value} % (${strategyWords(strategy.maxChangePct.source)}); sent, because a person made or approved it`)
     }
   }
 
+  const kept = keeps ? args.patch.bidCents! : null
   const changes: FieldChange[] = []
   let syncType: AdSyncType = 'AD_BID_UPDATE'
   if (kept == null && args.patch.bidCents != null && (args.forceResync || args.patch.bidCents !== existing.bidCents)) {
@@ -2323,7 +2334,7 @@ export async function updateAdTargetWithSync(args: {
     const out = await keepForAfterStop('AD_TARGET', args, existing, existing.bidCents, kept, campaignOfTarget?.id ?? null, withStrategyEvidence(withSentPast(args.evidence, past, args.actor), sources, warnings))
     // Negative Targeting — a hold on a target already paused, or a person's release that leaves it paused: Nexus only.
     await holdWithoutStatusChange(args, existing.status, hold, releasing)
-    return out
+    return { ...out, ...(warnings.length ? { warnings } : {}), ...(stepped ? { stepped } : {}) }
   }
   const atDispatch = await gateRefusedNow({
     askGate: args.askGate, quietRefusal: args.quietRefusal, actor: args.actor, entity: 'AD_TARGET', entityId: args.adTargetId,
@@ -2428,7 +2439,7 @@ export async function updateAdTargetWithSync(args: {
   }
 
   await enqueueBullMQJob(outboundQueueId, syncType)
-  return { ok: true, outboundQueueId, bidHistoryIds, actionLogId, error: null, ...(warnings.length ? { warnings } : {}), ...(kept != null ? { keptForAfterStop: { bidCents: kept, nowCents: existing.bidCents } } : {}) }
+  return { ok: true, outboundQueueId, bidHistoryIds, actionLogId, error: null, ...(warnings.length ? { warnings } : {}), ...(stepped ? { stepped } : {}), ...(kept != null ? { keptForAfterStop: { bidCents: kept, nowCents: existing.bidCents } } : {}) }
 }
 
 /**
@@ -2470,6 +2481,14 @@ async function keepForAfterStop(
  * still on their way back: the give-back that is asked again puts back this bid, not the one from before it.
  */
 const setsNormalBid = (args: { asNormalBid?: boolean }, person: boolean): boolean => person || args.asNormalBid === true
+/**
+ * The bid a step limit measures this write from: the bid in force — but the normal bid when that is what the write sets. So on
+ * a row held low (the bid in force is a stop's), and in an hour with bids of its own (the bid in force is the hour's), unless
+ * the caller moves the hour's bid and the baseline apart (`remember.baseBidFromCents`: a price that moved).
+ */
+function stepFrom(args: { asNormalBid?: boolean; reversal?: boolean; remember?: BidMemoryToSave | null }, person: boolean, row: { bidCents: number; suppressedFromBidCents: number | null; baseBidFromCents: number | null }): number {
+  return setsNormalBid(args, person) && !args.reversal && (isHeldLow(row) || args.remember?.baseBidFromCents == null) ? normalBidCents(row) : row.bidCents
+}
 /** A normal bid set in an hour with a changed base bid (±%, a fixed bid): the hour's way back is that bid. The caller's own `remember` wins. */
 function newBaseline(normal: boolean, args: { reversal?: boolean; force?: boolean }, want: number | null | undefined, base: number | null): { baseBidFromCents?: number } {
   return normal && !args.reversal && !args.force && want != null && base != null && want !== base ? { baseBidFromCents: want } : {}

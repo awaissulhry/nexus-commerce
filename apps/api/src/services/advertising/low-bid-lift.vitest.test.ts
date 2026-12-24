@@ -3,7 +3,7 @@
  * bid is lost on the way — not to a second give-back, a refusal, an engine's own low bid, or a row an older release queued.
  * The real suppression service, engines, queue and worker on PGlite; Amazon is a map (test-support/low-bid-world.ts).
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HALTED, OPEN, amazonMock, atAmazon, closeWorld, db, dbMock, denied, destinationMock, gateMock, hoursPass, inside, later, moreKeywords, nexus, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
 
 vi.mock('../../db.js', () => dbMock())
@@ -215,6 +215,51 @@ describe('an old bid is never lost', () => {
     await inside(() => updateAdTargetWithSync({ adTargetId: 't2', patch: { bidCents: 45 }, actor: PERSON, asNormalBid: true, applyImmediately: true })); await drain()
     await hoursPass(7); await finish()
     expect(atAmazon()).toEqual({ ...FULL, t2: 45 })
+  })
+
+  describe('the largest bid change per step is a step of the normal bid, never of the stop\'s', () => {
+    const LIMITS: Array<[string, () => Promise<unknown>]> = [
+      ['the campaign\'s', () => inside(() => db().campaign.update({ where: { id: 'c' }, data: { dynamicBidding: { maxBidChangePct: 20 } } }))],
+      ['the ads strategy\'s', () => inside(() => db().adsStrategy.create({ data: { market: 'IT', level: 'MARKET', scopeId: '*', label: 'Italy', maxChangePct: 20, updatedBy: 'user:u-1' } as never }))],
+    ]
+    const price = (to: number) => inside(() => ACTION_HANDLERS.scale_bids_for_price_change!({ type: 'scale_bids_for_price_change', campaignId: 'c', oldPriceEur: 10, newPriceEur: to }, {}, { ruleId: 'c0123456789abcdefghijklmn', dryRun: false }))
+    const tracker = (bidCents: number) => inside(() => updateAdTargetWithSync({ adTargetId: 't1', patch: { bidCents }, actor: PERSON, asNormalBid: true, applyImmediately: true }))
+    const person = (bidCents: number) => inside(() => updateAdTargetWithSync({ adTargetId: 't1', patch: { bidCents }, actor: PERSON, manual: true, applyImmediately: true }))
+    const settle = async () => { await drain(); await hoursPass(7); await finish(); await lift(BUDGET); await drain() }
+    afterEach(() => inside(() => db().adsStrategy.deleteMany({})))
+    for (const [whose, limit] of LIMITS) for (const floorCents of [2, 9]) for (const state of ['an open lift', 'a stop in force'] as const) {
+      it(`${whose}, ${state} at ${floorCents} cents`, async () => {
+        await limit()
+        const low = async () => {
+          await inside(async () => { await db().adMutation.deleteMany({}); await db().outboundSyncQueue.deleteMany({}); await db().campaign.update({ where: { id: 'c' }, data: { bidsSuppressedAt: null, bidsSuppressedBy: null, bidsGiveBackAt: null, bidsGiveBackBy: null } }); for (const [id, bidCents] of [['t1', 35], ['t2', 60]] as const) { await db().adTarget.update({ where: { id }, data: { bidCents, suppressedFromBidCents: null } }); world.amazon.set(`X-${id}`, bidCents) } })
+          await stop(BUDGET, { floorCents }); await drain()
+          if (state === 'a stop in force') return
+          world.gate = (ask) => (ask.isSuppression ? OPEN : denied('connection_writes')); await lift(BUDGET); await drain(); world.gate = () => OPEN
+        }
+        await low()
+        expect(await price(12)).toMatchObject({ ok: true, output: { scaled: 2 } }) // 20 %: the whole of it
+        await settle(); expect(atAmazon()).toEqual({ g: 40, t1: 42, t2: 72 })
+        await low()
+        expect(await price(15)).toMatchObject({ ok: true, output: { scaled: 2, heldByLargestChange: 2 } }) // 50 %: one step of the normal bid, and it says so
+        await settle(); expect(atAmazon()).toEqual({ g: 40, t1: 42, t2: 72 })
+        await low()
+        expect(await tracker(50)).toMatchObject({ ok: true, stepped: { wantedCents: 50, bidCents: 42 } })
+        await settle(); expect(atAmazon()).toEqual({ ...FULL, t1: 42 })
+        await low() // a person's bid is sent as it is; what they are told is counted from the bid they see
+        const own = await person(50)
+        expect(own).toMatchObject({ ok: true }); expect(own.stepped).toBeUndefined()
+        expect(own.warnings ?? []).toEqual(whose === 'the campaign\'s' ? [] : [expect.stringMatching(/^a 43 % change \(35¢ → 50¢\) is more than the largest bid change 20 %/)])
+        await settle(); expect(atAmazon()).toEqual({ ...FULL, t1: 50 })
+      })
+    }
+
+    it('an ordinary change of an engine is still a step of the bid in force, and what was remembered comes back', async () => {
+      await LIMITS[0]![1](); await stop(BUDGET, { floorCents: 9 }); await drain()
+      world.gate = (ask) => (ask.isSuppression ? OPEN : denied('connection_writes')); await lift(BUDGET); await drain(); world.gate = () => OPEN
+      await inside(() => updateAdTargetWithSync({ adTargetId: 't1', patch: { bidCents: 30 }, actor: 'automation:auto-bid' as never }))
+      expect((await nexus()).t1).toEqual([11, 35])
+      await settle(); expect(atAmazon()).toEqual(FULL)
+    })
   })
 
   it('behind a stop at 9 cents, refused for good, and then a later stop: the bid from before the first one comes back', async () => {

@@ -237,7 +237,8 @@ export async function applyProposal(args: {
       if (r.ok) {
         applied++
         undoHandle = undoHandle ?? r.actionLogId
-        rows.push({ ...rowBase, outcome: 'APPLIED', actionLogId: r.actionLogId })
+        // The largest bid change per step: the row says the bid that was written, and why it is not the one asked for.
+        rows.push({ ...rowBase, ...(r.stepped ? { toCents: r.stepped.bidCents, reason: `held to ${(r.stepped.bidCents / 100).toFixed(2)} EUR by the largest bid change per step` } : {}), outcome: 'APPLIED', actionLogId: r.actionLogId })
       } else {
         // The write gate lives downstream in ads-sync.worker.ts; a refusal there surfaces as an
         // error here rather than a silent success, which is why this is REFUSED and not SKIPPED.

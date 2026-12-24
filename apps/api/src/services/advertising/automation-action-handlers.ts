@@ -1989,7 +1989,8 @@ ACTION_HANDLERS.scale_bids_for_price_change = async (action, context, meta): Pro
   const entries = targets.map((t) => ({ adTargetId: t.id, bidCents: scaled(isHeldLow(t) ? normalBidCents(t) : t.bidCents), ...(t.baseBidFromCents != null ? { remember: { baseBidFromCents: scaled(t.baseBidFromCents) } } : {}) }))
   const r = await bulkUpdateAdTargetBids({ entries, asNormalBid: true, ...ruleWrite(meta, `scale_bids_for_price_change ×${clamped.toFixed(2)}`) })
   const later = r?.outcomes?.filter((o) => o.keptForAfterStop).length ?? 0
-  return { type: action.type, ok: true, output: { scaled: entries.length - (r?.failed ?? 0), ...(r?.failed ? { failed: r.failed } : {}), scaleFactor: clamped, ...(later ? { sentWhenTheStopEnds: later } : {}) } }
+  const stepped = r?.outcomes?.filter((o) => o.stepped).length ?? 0 // the largest bid change per step moved them less than the price
+  return { type: action.type, ok: true, output: { scaled: entries.length - (r?.failed ?? 0), ...(r?.failed ? { failed: r.failed } : {}), scaleFactor: clamped, ...(stepped ? { heldByLargestChange: stepped } : {}), ...(later ? { sentWhenTheStopEnds: later } : {}) } }
 }
 
 // ── enable_campaign ───────────────────────────────────────────────────
