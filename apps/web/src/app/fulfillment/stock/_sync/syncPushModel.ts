@@ -212,6 +212,9 @@ export function problemsByChannel(rows: readonly TowerRow[], channels: readonly 
   })
 }
 
+/** A count of the strip: "…" until the list is read (a 0 there says that nothing failed), then the number. */
+export const readCount = (n: number, read: boolean): string => (read ? String(n) : '…')
+
 /** "1 dead · 3 clamped" · "1 failed" · "0". */
 export function problemWords(p: ChannelProblems): string {
   const parts = [p.dead ? `${p.dead} dead` : '', p.failed ? `${p.failed} failed` : '', p.clamped ? `${p.clamped} clamped` : ''].filter(Boolean)

@@ -40,7 +40,7 @@ export function EnterTrackingModal({ row, onClose, onSaved, customsHref }: Enter
   const channel = row?.order?.channel ?? ''
 
   useEffect(() => {
-    setNumber(''); setOther(''); setError(null); setMissingHs([]); setOptions(null); setCarrier('')
+    setNumber(row?.trackingNumber ?? ''); setOther(''); setError(null); setMissingHs([]); setOptions(null); setCarrier('')
     if (!row) return
     let live = true
     if (channel) {
@@ -48,7 +48,7 @@ export function EnterTrackingModal({ row, onClose, onSaved, customsHref }: Enter
         if (!live) return
         const list = r.ok && r.body?.carriers ? r.body.carriers : []
         setOptions(list)
-        setCarrier(list.length ? startCarrier(list, lastCarrier()) : OTHER)
+        setCarrier(list.length ? startCarrier(list, row.trackingCarrier ?? lastCarrier()) : OTHER)
       })
     } else {
       setOptions([])

@@ -10,7 +10,7 @@
  *   Moved to trash Yesterday 16:10 · by M. Prova                    (Trash only)
  *   [thumb]  XAVIA Summer Gloves · Red · S / XAVIA-GLV-RED-S × 1 · +1 more   (CardLine: the SKU whole)
  *   Sendcloud · GLS Business Parcel 0-2 kg · rate €6.20         (grey; other tabs: the tracking number)
- *   [ Buy label · €6.20 ] / [ Enter tracking ] / Tracking saved      Label to buy
+ *   [ Buy label · €6.20 ] / [ Enter tracking ] / [ Mark shipped ]    Label to buy (a manual parcel with its number)
  *   [ Mark shipped ]                                                 Label printed
  *   [ Open ]                                                         In transit · Delivered · Exceptions · Trash
  *
@@ -56,7 +56,6 @@ const CARD_WORDS = { selectAll: 'Select all shown' }
 function CardButton({ row, ctx }: { row: ShipRow; ctx: ShipGridContext }) {
   const action = cardAction(row, ctx.tab, ctx.tracked.has(row.id))
   if (action === null) return null
-  if (action === 'tracked') return <span className={s.phoneActions}><Tag tone="success">Tracking saved</Tag></span>
   if (action === 'track') {
     return (
       <span className={s.phoneActions}>
@@ -89,6 +88,7 @@ function CardButton({ row, ctx }: { row: ShipRow; ctx: ShipGridContext }) {
         <Button variant="primary" onClick={() => ctx.ship(row)} heldReason={held}>
           <Truck size={13} aria-hidden /> Mark shipped
         </Button>
+        {ctx.tab === 'label_to_buy' && <Button onClick={() => ctx.track(row)} heldReason={ctx.heldReason}>Change tracking</Button>}
       </span>
     )
   }

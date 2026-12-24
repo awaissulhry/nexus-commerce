@@ -37,10 +37,12 @@ describe('cardLineWords (phone boards O18p, O34p)', () => {
 })
 
 describe('cardAction', () => {
-  it('Label to buy: Buy label; a manual carrier Enter tracking, then Tracking saved', () => {
+  it('Label to buy: Buy label; a manual carrier Enter tracking, then Mark shipped', () => {
     expect(cardAction({ carrierCode: 'SENDCLOUD', orderId: 'o1' }, 'label_to_buy', false)).toBe('buy')
     expect(cardAction({ carrierCode: 'MANUAL', orderId: 'o1' }, 'label_to_buy', false)).toBe('track')
-    expect(cardAction({ carrierCode: 'MANUAL', orderId: 'o1' }, 'label_to_buy', true)).toBe('tracked')
+    // Saved a moment ago, or days ago: the page said "Enter tracking" again after a reload, as if it were lost.
+    expect(cardAction({ carrierCode: 'MANUAL', orderId: 'o1' }, 'label_to_buy', true)).toBe('ship')
+    expect(cardAction({ carrierCode: 'MANUAL', orderId: 'o1', trackingNumber: 'TEST123' }, 'label_to_buy', false)).toBe('ship')
   })
   it('Label printed: Mark shipped; every other tab: Open (none without an order)', () => {
     expect(cardAction({ carrierCode: 'SENDCLOUD', orderId: 'o1' }, 'label_printed', false)).toBe('ship')

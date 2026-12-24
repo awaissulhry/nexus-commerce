@@ -46,7 +46,7 @@ import {
 } from './syncPushApi'
 import {
   ALERT_TYPES, PUSH_MAX, STATUS_TONE, STATUS_WORDS, addAlert, alertWords, cellKey, deltaLines, deltaSentence, fbaKeys, filterTower,
-  isNeedsYou, pct, problemWords, problemsByChannel, pushTickWords, pushable, failedListings, retryScopeWords, rowStatus,
+  isNeedsYou, pct, problemWords, readCount, problemsByChannel, pushTickWords, pushable, failedListings, retryScopeWords, rowStatus,
   shownCells, statusChipWords, statusCounts, suppressWords, tickedPush, towerChannels, towerItems, whereWords, worstOf,
   type DeltaAnswer, type PushAlert, type TowerCell, type TowerItem, type TowerRow,
 } from './syncPushModel'
@@ -346,15 +346,15 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
 
   const strip = (
     <section className={s.pushStrip} aria-label="Push status, every listing">
-      <p className={s.muted}><b>Push status, every listing</b> <b className={s.num}>{tower.data ? countTotal : '…'}</b> SKUs · <span className={needYou ? s.dangerText : undefined}>{needYou} need you</span> · counts follow the filters</p>
+      <p className={s.muted}><b>Push status, every listing</b> <b className={s.num}>{readCount(countTotal, !!tower.data)}</b> SKUs · <span className={needYou ? s.dangerText : undefined}>{readCount(needYou, !!tower.data)} need you</span> · counts follow the filters</p>
       <span className={s.statusBar} aria-hidden>
         {PUSH_STATUSES.map((k) => counts[k] > 0 && <span key={k} className={s[`tone_${STATUS_TONE[k] === 'info' ? 'primary' : STATUS_TONE[k] === 'neutral' ? 'neutral' : STATUS_TONE[k]}`]} style={{ flexGrow: counts[k] }} />)}
       </span>
       <span className={s.statusChips}>
         {PUSH_STATUSES.map((k) => (
-          <Button key={k} size="xs" variant={state.pushStatus.includes(k) ? 'tonal' : 'secondary'} aria-pressed={state.pushStatus.includes(k)} title={`${STATUS_WORDS[k]}: ${counts[k]}`} onClick={() => toggleStatus(k)}>
-            {phone ? <>{STATUS_WORDS[k]} <b className={s.num}>{counts[k]}</b></>
-              : <><Pill tone={STATUS_TONE[k]} dot>{STATUS_WORDS[k]}</Pill> <b className={s.num}>{counts[k]}</b> <span className={s.sub}>{pct(counts[k], countTotal)}</span></>}
+          <Button key={k} size="xs" variant={state.pushStatus.includes(k) ? 'tonal' : 'secondary'} aria-pressed={state.pushStatus.includes(k)} title={`${STATUS_WORDS[k]}: ${tower.data ? counts[k] : 'reading'}`} onClick={() => toggleStatus(k)}>
+            {phone ? <>{STATUS_WORDS[k]} <b className={s.num}>{readCount(counts[k], !!tower.data)}</b></>
+              : <><Pill tone={STATUS_TONE[k]} dot>{STATUS_WORDS[k]}</Pill> <b className={s.num}>{readCount(counts[k], !!tower.data)}</b> {tower.data && <span className={s.sub}>{pct(counts[k], countTotal)}</span>}</>}
           </Button>
         ))}
       </span>
@@ -438,7 +438,7 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
             <span className={p.dead ? s.dangerText : s.small}>{problemWords(p)}</span>
           </span>
         ))}
-        {problems.length === 0 && <span className={s.muted}>No channel listed.</span>}
+        {problems.length === 0 && <span className={s.muted}>{tower.data ? 'No channel listed.' : tower.error ? 'Not read.' : 'Reading…'}</span>}
       </div>
       <p className={s.cardFoot}>Clamped = Nexus sent less than asked so it cannot oversell. Per source push health also shows on each channel card (Overview).</p>
     </section>

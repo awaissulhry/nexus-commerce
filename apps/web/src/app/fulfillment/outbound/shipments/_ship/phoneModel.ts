@@ -2,8 +2,8 @@
  * Outbound › Shipments on a phone (≤ 760 px, board O18LabelToBuyPhone) — the cards' pure logic:
  *
  *   cardCarrierLine   the card's grey line: "Sendcloud · GLS Business Parcel 0-2 kg · <tracking> · rate €6.20"
- *   cardAction        the card's one button: Buy label · € / Enter tracking / Tracking saved (Label to buy),
- *                     Mark shipped (Label printed), Open (every other tab)
+ *   cardAction        the card's one button: Buy label · € / Enter tracking / Mark shipped once a manual parcel has its number
+ *                     (Label to buy), Mark shipped (Label printed), Open (every other tab)
  *   cardsShown        the first 5 cards, then "Show n more"
  *   phoneBulkTabs     the tabs whose ticked cards have a bulk button (Select is drawn only there)
  *   phoneTicks        the select-all box ticks every card, also the ones behind "Show n more" (board `toggleAll`)
@@ -40,11 +40,14 @@ export function cardCarrierLine(view: Pick<ShipRowView, 'carrier' | 'service'>, 
   return parts.join(' · ')
 }
 
-export type CardAction = 'buy' | 'track' | 'tracked' | 'ship' | 'open' | null
+export type CardAction = 'buy' | 'track' | 'ship' | 'open' | null
+
+/** A manual parcel with its number typed (stored, or saved a moment ago) needs no label: it only has to leave. */
+export const hasTypedTracking = (row: Pick<ShipRow, 'trackingNumber'>, savedNow: boolean): boolean => savedNow || !!row.trackingNumber?.trim()
 
 /** The card's button (board `aBuy` · `aTrack` · `aShip` · `aOther`). */
-export function cardAction(row: Pick<ShipRow, 'carrierCode' | 'orderId'>, tab: ShipTab, tracked: boolean): CardAction {
-  if (tab === 'label_to_buy') return row.carrierCode === 'MANUAL' ? (tracked ? 'tracked' : 'track') : 'buy'
+export function cardAction(row: Pick<ShipRow, 'carrierCode' | 'orderId' | 'trackingNumber'>, tab: ShipTab, tracked: boolean): CardAction {
+  if (tab === 'label_to_buy') return row.carrierCode === 'MANUAL' ? (hasTypedTracking(row, tracked) ? 'ship' : 'track') : 'buy'
   if (tab === 'label_printed') return 'ship'
   return row.orderId ? 'open' : null
 }

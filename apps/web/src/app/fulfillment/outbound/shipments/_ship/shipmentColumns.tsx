@@ -10,7 +10,7 @@
  * sorts (the Sort filter): no column sorts on the client.
  *
  * Action: Label to buy — "Buy label · €price" (the rate read for the row; held with the reason while it is not known)
- * or "Enter tracking" for a manual carrier ("Tracking saved" after). Label printed, In transit, Delivered — the
+ * or "Enter tracking" for a manual carrier ("Mark shipped" and "Change" once it has its number). Label printed, In transit, Delivered — the
  * LaterTabActions (Mark shipped, Reprint; Mark delivered (Coming later); Open). Exceptions and Trash — the
  * ExcTrashActions (the problem's button and the ⋯ menu; Restore).
  */
@@ -26,6 +26,8 @@ import { lineRest, orderLineWords } from '../../_lib/orderLineModel'
 import { OrderTags } from '../../_ui/OrderTags'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
 import { outboundHref } from '../../_lib/outboundRoutes'
+import { hasTypedTracking } from './phoneModel'
+import { PRINTED_HELD } from './printedModel'
 import { ExcTrashActions } from './ExcTrashActions'
 import { DUE_BAR_WORDS } from '../../../_lib/ageWords'
 import { LaterTabActions } from './LaterTabActions'
@@ -220,14 +222,22 @@ const UploadCell = memo(function UploadCell({ data, context }: Cell) {
   return <Pill tone={uploadPillTone(v.upText)} dot aria-label={`Tracking to ${channel}: ${v.upText}`}>{v.upText}</Pill>
 })
 
-/** Label to buy: Buy label · €price, or Enter tracking (manual carrier). */
+/** Label to buy: Buy label · €price; a manual carrier Enter tracking, then Mark shipped (and Change for a wrong number). */
 function ActionCell({ data, context }: Cell) {
   const ctx = context?.ref.current
   if (!data || !ctx) return null
   if (ctx.tab === 'exceptions' || ctx.tab === 'trash') return <ExcTrashActions row={data} ctx={ctx} />
   if (ctx.tab !== 'label_to_buy') return <LaterTabActions row={data} ctx={ctx} />
   if (data.carrierCode === 'MANUAL') {
-    if (ctx.tracked.has(data.id)) return <span className={s.actions}><Tag tone="success">Tracking saved</Tag></span>
+    if (hasTypedTracking(data, ctx.tracked.has(data.id))) {
+      const held = ctx.heldReason ?? ctx.blocked[data.id] ?? waitHeld(data) ?? (ctx.running ? PRINTED_HELD.running : null)
+      return (
+        <span className={s.actions}>
+          <Button size="sm" variant="primary" onClick={() => ctx.ship(data)} heldReason={held}>Mark shipped</Button>
+          <Button size="sm" onClick={() => ctx.track(data)} heldReason={ctx.heldReason} aria-label="Change the tracking number">Change</Button>
+        </span>
+      )
+    }
     return (
       <span className={s.actions}>
         <Button size="sm" variant="primary" onClick={() => ctx.track(data)} heldReason={ctx.heldReason}>

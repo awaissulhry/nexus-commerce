@@ -189,12 +189,14 @@ describe('Label to buy action', () => {
     expect(reason({ heldReason: 'You need Manage outbound to buy labels' })).toBe('You need Manage outbound to buy labels')
   })
 
-  it('a manual carrier: Enter tracking, then Tracking saved', () => {
+  it('a manual carrier: Enter tracking, then Mark shipped, with Change for a wrong number', () => {
     const manual = { ...ROW, carrierCode: 'MANUAL' }
     expect(text(cell('ActionCell', {}, manual))).toBe('Enter tracking')
     // The board's truck icon, not Buy label's tag.
     expect(cell('ActionCell', {}, manual)).toContain('lucide-truck')
-    expect(text(cell('ActionCell', { tracked: new Set(['s1']) }, manual))).toBe('Tracking saved')
+    for (const html of [cell('ActionCell', { tracked: new Set(['s1']) }, manual), cell('ActionCell', {}, { ...manual, trackingNumber: 'TEST123' })]) {
+      expect(text(html).replace(/\s+/g, ' ').trim()).toMatch(/^Mark shipped ?Change$/)
+    }
   })
 
   it('every tab has the pinned action column (Exceptions and Trash included)', () => {

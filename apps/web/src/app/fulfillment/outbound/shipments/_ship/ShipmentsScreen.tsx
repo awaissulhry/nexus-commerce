@@ -509,7 +509,8 @@ export default function ShipmentsScreen() {
     setTracked((t) => mark(t, [row.id], true))
     const where = row.order ? channelWords(row.order.channel, row.order.marketplace) : 'the channel'
     setNotice({ tone: 'success', title: `Tracking saved for ${row.order?.channelOrderId ?? 'the parcel'}`, desc: `${number} goes to ${where} when the parcel is marked shipped.` })
-  }, [])
+    void load()
+  }, [load])
 
   // ── The grid's context (what cells read now) ──
   const ctxRef = useRef<ShipGridContext>(null as unknown as ShipGridContext)
