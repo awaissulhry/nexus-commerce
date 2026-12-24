@@ -15,6 +15,7 @@ import { GridToolbar, LiveNote } from '@/design-system/patterns'
 import { Button, FilterChip, Input, Pill, Skeleton } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { useSearchParams } from '@/lib/workspaces/navigation'
+import { usePageKeys } from '@/lib/page-keys'
 import { AreaPage } from '../../fulfillment/_area/AreaShell'
 import { outboundHref } from '../../fulfillment/outbound/_lib/outboundRoutes'
 import { usePublishOrderList, type OrderList } from '../../fulfillment/outbound/_lib/orderList'
@@ -68,6 +69,7 @@ export function NeedsYou() {
   const [typed, setTyped] = useState(() => search?.get('search') ?? '')
   const box = useRef<HTMLInputElement>(null)
   const list = useListGrid<OrderRow>(box, useCallback((row: OrderRow) => openOrder(row.id), []))
+  usePageKeys(narrow ? null : HINTS)
   const { ticked, setTicked, clear } = list
   const view = needs.data
   const acts = useOrderActs((order, tab, hint) => openOrder(order.id, tab, hint))

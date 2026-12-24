@@ -17,6 +17,7 @@ import { Button, FilterChip, InfoTip, Input } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageKeys } from '@/lib/page-keys'
 import { AreaPage } from '../../fulfillment/_area/AreaShell'
 import { AreaToolbarEnd } from '../../fulfillment/_ui/AreaToolbarEnd'
 import { RowIdentity } from '../../fulfillment/_ui/table/RowIdentity'
@@ -282,6 +283,7 @@ export function PricesPage() {
     if (list.length) setBulk(editSource({ rows: list, columns: data.columns, master: data.master, today: today(), refresh }))
   }
   useKeys({ '/': () => document.querySelector<HTMLInputElement>('[data-price-search] input')?.focus(), n: () => { if (!heldEdit) openSale() } })
+  usePageKeys(narrow ? null : heldEdit ? KEYS.filter((key) => key.keyLabel === '/' || key.keyLabel === 'w') : KEYS)
   const startSale = params?.get('new') === 'sale'
   useEffect(() => { if (startSale) router.replace('/pricing/sales?new=sale') }, [startSale, router])
 

@@ -82,6 +82,7 @@ import {
 import { PartShipButton } from './PartShipButton'
 import { QueueCards } from './QueueCards'
 import { EndState } from '@/design-system/components/EndState'
+import { usePageKeys } from '@/lib/page-keys'
 import { QueueBars, type TodayRead } from './QueueBars'
 import { earnedAllClear, todayFrom } from './queueBarsModel'
 import {
@@ -795,6 +796,7 @@ function ShipQueue() {
   // The keys walk the grid: none on a phone (no grid, no key hint).
   const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !orderOpen && !narrow, fromPage: true })
   const keyHints = useMemo(() => queueKeyHints(hints), [hints])
+  usePageKeys(narrow ? null : keyHints)
 
   // ── Tabs, tiles, filters ──
   const setTab = useCallback((id: string) => setState((q) => ({ ...q, tab: id as ShipQueueTab, page: 1 })), [setState])

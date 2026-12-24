@@ -32,6 +32,7 @@ import { useListingEvents } from '@/lib/sync/use-listing-events'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import type { InvalidationType } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
+import { usePageKeys } from '@/lib/page-keys'
 import { usePageRouter } from '../../_area/pageRouter'
 import { needsPermission } from '../../_lib/heldWords'
 import { rangeWords } from '../../_ui/AreaGridFooter'
@@ -157,6 +158,7 @@ export function SyncProduct({ masterId }: { masterId: string }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [read, clearTicks, tickCount])
+  usePageKeys(phone ? null : KEY_HINTS)
 
   // ── Columns + density ──
   const [colsOpen, setColsOpen] = useState(false)

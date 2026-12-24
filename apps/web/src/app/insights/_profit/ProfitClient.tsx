@@ -11,6 +11,7 @@ import { GridCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, FilterChip, Input } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
+import { usePageKeys } from '@/lib/page-keys'
 import { useChildRows } from '../../fulfillment/_ui/table/useChildRows'
 import type { How, ProfitAnswer, ProfitProduct } from '../_lib/answers'
 import { tabPath } from '../_lib/api'
@@ -89,6 +90,7 @@ function WhereYouKeep({ rows }: { rows: ProfitAnswer['channels'] }) {
 
 export function ProfitClient() {
   const { choice, ready, narrow, tick, refresh } = useInsights()
+  usePageKeys(narrow ? null : HINTS)
   const { has } = useAuth()
   const search = useSearchParams()
   const [chip, setChip] = useState<Chip>(() => CHIPS.find((c) => c === search.get('show')) ?? 'all')

@@ -23,6 +23,7 @@ import {
 import { GridToolbar } from '@/design-system/patterns'
 import { Pill, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
+import { usePageKeys } from '@/lib/page-keys'
 
 import { SupplyPhonePill, SupplyStatusCell } from '../../../../_area/supply/StockSupplyParts'
 import type { SupplyStore } from '../../../../_area/supply/useStockSupply'
@@ -219,6 +220,7 @@ export function SkusGrid({ phone, rows, state, count, search, filters, tools, co
     { key: 'Enter', label: 'Open the SKU window', run: () => { const sku = focused()?.data?.sku; if (sku) onOpen(sku) } },
   ]
   useGridShortcuts(hostRef, shortcuts, { enabled: !phone && !windowOpen, fromPage: true })
+  usePageKeys(phone ? null : KEY_HINTS)
   const onGridReady = useCallback((e: GridReadyEvent<SkuRowView>) => { apiRef.current = e.api; bindViews?.(e) }, [bindViews])
   const onRowClicked = useCallback<NonNullable<NexusGridProps<SkuRowView>['onRowClicked']>>((e) => { if (e.data) onOpen(e.data.sku) }, [onOpen])
   const rowData = useMemo(() => (rows ? [...rows] : []), [rows])

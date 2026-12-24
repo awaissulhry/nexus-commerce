@@ -9,6 +9,7 @@ import { csvFileName, downloadCsv, GridCard, GridSheetFooter, NexusGrid, toCsv, 
 import { GridCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, FilterChip, Input, SegmentedControl } from '@/design-system/primitives'
+import { usePageKeys } from '@/lib/page-keys'
 import { SALES_GROUPS, type SalesAnswer, type SalesGroup, type SizesAnswer } from '../_lib/answers'
 import { tabPath } from '../_lib/api'
 import { askedFor, versusWords } from '../_lib/choice'
@@ -50,6 +51,7 @@ export function SalesClient() {
   const [typed, setTyped] = useState(() => search.get('q') ?? '')
   const [mode, setMode] = useState<SizeMode>(() => oneOf(MODES, search.get('show'), 'sold'))
   const views = useViews()
+  usePageKeys(narrow ? null : HINTS)
   const [view, setView] = useState('all')
   const query = useMemo(() => askedFor(choice), [choice])
   const read = useAnswer<SalesAnswer>(ready ? tabPath('/sales', { by, ...query }) : null, tick)

@@ -15,6 +15,7 @@ import { GridCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, FilterChip, Input, Kbd, Skeleton, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
+import { usePageKeys } from '@/lib/page-keys'
 import { get, messagesPath, send } from '../../_lib/api'
 import { copyWords } from '../../_lib/clipboard'
 import { useNow } from '../../_lib/useNow'
@@ -35,6 +36,7 @@ const still = { suppressHeaderMenuButton: true } as const
 /** A row as the list draws it: is it open at the right, and does it have words that are not saved? */
 type ListRow = TemplateView & { isOpen: boolean; unsaved: boolean }
 type Cell = ICellRendererParams<ListRow>
+const OPEN_KEY = [{ keyLabel: 'Enter', label: 'opens the answer' }], HINTS = [{ keyLabel: '/word', label: 'puts the answer in a chat' }, ...OPEN_KEY]
 
 export function TemplatesClient() {
   const narrow = useNarrow()
@@ -78,6 +80,7 @@ function Body({ page, narrow, held, current, setCurrent, open, setOpen, newButto
   const { toast } = useToast()
   const offer = useOffer()
   const now = useNow(60_000)
+  usePageKeys(narrow ? null : OPEN_KEY)
   const [filter, setFilter] = useState<Filter>({ topic: null, todo: false, q: '' })
   const [drafts, setDrafts] = useState<Record<string, EditorDraft>>({})
   const all = useMemo(() => rows ?? [], [rows])
@@ -157,7 +160,7 @@ function Body({ page, narrow, held, current, setCurrent, open, setOpen, newButto
     <div className={s.page} data-messages-area="" data-messages-fill="">
       <div className={s.list}>
         {banner}
-        <GridCard dock toolbar={<GridToolbar right={search}>{bar}</GridToolbar>} footer={<GridSheetFooter count={shown.length === all.length ? plural(all.length, 'answer') : `${shown.length} of ${plural(all.length, 'answer')}`} hints={[{ keyLabel: '/word', label: 'puts the answer in a chat' }, { keyLabel: 'Enter', label: 'opens the answer' }]} />}>
+        <GridCard dock toolbar={<GridToolbar right={search}>{bar}</GridToolbar>} footer={<GridSheetFooter count={shown.length === all.length ? plural(all.length, 'answer') : `${shown.length} of ${plural(all.length, 'answer')}`} hints={HINTS} />}>
           <NexusGrid<ListRow>
             fill rows="two-line" rowData={list} getRowId={rowId} columnDefs={columns} suppressCellFocus={false} rowClassRules={rowClass}
             onRowClicked={rowClicked}

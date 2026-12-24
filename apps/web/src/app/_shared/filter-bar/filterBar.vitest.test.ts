@@ -2,7 +2,7 @@ import { createElement as h, createRef } from 'react'
 import { renderToStaticMarkup as render } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 
-import { clearFilter, escapeStep, filterWords, filtersThatAreOn, findFilters, groupColumns, inGroups, isFilterKey, type BarFilter, type FilterGroup } from './filterBarModel'
+import { clearFilter, escapeStep, filterWords, filtersThatAreOn, findFilters, groupColumns, inGroups, wordsAndMore, isFilterKey, type BarFilter, type FilterGroup } from './filterBarModel'
 import { FiltersButton, FiltersRow } from './FiltersBar'
 import type { FilterBarState } from './useFilterBar'
 
@@ -23,6 +23,10 @@ describe('what a filter says', () => {
   it('in a narrow field two long names say the first and one more', () => {
     expect(filterWords(list('sells', 'c', 'Channel', ['EBAY', 'AMAZON'])).short).toBe('eBay, Amazon')
     expect(filterWords(list('sells', 'c', 'Channel', ['AMAZON', 'SHOPIFY']))).toMatchObject({ value: 'Amazon, Shopify', short: 'Amazon +1' })
+  })
+  it('the number of further picks is never what is cut', () => {
+    expect(wordsAndMore('Amazon Italy +2')).toEqual(['Amazon Italy', ' +2'])
+    expect(wordsAndMore('€50 to €150')).toEqual(['€50 to €150', ''])
   })
   it('a pick that is not in the list still has words', () => {
     expect(filterWords(list('sells', 'v', 'Variation mapping', ['teleport'])).value).toBe('teleport')
@@ -53,17 +57,17 @@ describe('the groups', () => {
 })
 
 describe('the columns of each group', () => {
-  // The Products page: 3 filters, 7 with one of them wide, 3.
-  const products = [[1, 1, 1], [1, 1, 1, 1, 1, 1, 2], [1, 1, 1]]
+  // The Products page: 5 filters and 8, each with a wide one, and 3.
+  const products = [[1, 1, 1, 1, 2], [1, 1, 1, 1, 1, 1, 1, 2], [1, 1, 1]]
   it('the fewest rows that fit, all groups about equally high', () => {
-    expect(groupColumns(products, 1830)).toEqual([2, 4, 2]) // two rows on a 1920 px screen
-    expect(groupColumns(products, 1350)).toEqual([1, 3, 1]) // three rows on 1440 px
-    expect(groupColumns(products, 1190)).toEqual([1, 3, 1]) // and on 1280 px
+    expect(groupColumns(products, 2400)).toEqual([3, 5, 2]) // two rows on a very wide screen
+    expect(groupColumns(products, 1830)).toEqual([2, 3, 1]) // three rows on 1920 px
+    expect(groupColumns(products, 1190)).toEqual([2, 3, 1]) // and down to 1280 px
     expect(groupColumns(products, 870)).toEqual([1, 2, 1])
   })
   it('without the room for one column each, or when they stand lower under each other, the groups wrap', () => {
     expect(groupColumns(products, 500)).toBeNull()
-    expect(groupColumns(products, 710)).toBeNull()
+    expect(groupColumns([[1, 1, 1], [1, 1, 1, 1, 1, 1, 2], [1, 1, 1]], 710)).toBeNull()
     expect(groupColumns([[1], [1], [1], [1], [1], [1]], 1190)).toBeNull()
   })
   it('a wide filter counts for two, and for one where there is one column', () => {

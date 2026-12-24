@@ -54,6 +54,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { useInvalidationChannel, emitInvalidation } from '@/lib/sync/invalidation-channel'
 import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
 import Link from '@/lib/workspaces/Link'
+import { usePageKeys } from '@/lib/page-keys'
 import { usePageRouter } from '../../../_area/pageRouter'
 import { OutboundFrame, useOutboundPipelineReading } from '../../_shell/OutboundShell'
 import { PURGE_HELD, PURGE_PERMISSION, comingLater, needsPermission } from '../../../_lib/heldWords'
@@ -602,6 +603,7 @@ export default function ShipmentsScreen() {
   ]
   useGridShortcuts(hostRef, shortcuts, { fromPage: true })
   const keyHints = useMemo(() => KEY_HINTS.filter((h) => (h.keyLabel !== 'l' && h.keyLabel !== 'h') || onBuyTab).filter((h) => h.keyLabel !== 's' || onPrintedTab), [onBuyTab, onPrintedTab])
+  usePageKeys(keyHints)
 
   // ── Words ──
   // Trash leaves the tabs (board O21): the toolbar's "Trash n" chip opens it; pressed there, it goes back to Label to buy.

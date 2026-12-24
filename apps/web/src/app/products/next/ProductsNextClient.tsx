@@ -85,6 +85,7 @@ import { fetchAllRowsForExport } from './productsExport'
 import { ProductTreeCell, type ProductTreeCellParams } from './ProductTreeCell'
 import { BULK_MAX } from './quickChangeModel'
 import { useProductChanges } from './useProductChanges'
+import { readFilterLink, unknownWords, writeFilterLink } from './filterLink'
 import { useReadAhead } from './readAhead'
 import { ProductCellActionsContext, type ProductCellActions } from './cells/cellActions'
 import { ProductCard, CARD_HEIGHT, FAMILY_CARD_HEIGHT } from './ProductCard'
@@ -99,7 +100,7 @@ import tabsBand from '../_tabs/band.module.css'
 import { UnfinishedClient } from '../_unfinished/UnfinishedClient'
 import { DensityControl, NumberChips, type NumberChip } from './_shell/SheetControls'
 import { FiltersButton, FiltersRow, useFilterBar } from '@/app/_shared/filter-bar'
-import { PRODUCT_FILTER_GROUPS, type ProductFilter } from './_shell/filterGroups'
+import { BAR_CODE_HINT, BAR_CODE_OPTS, CHANNEL_DIFFERS_HINT, CHANNEL_DIFFERS_OPTS, PRODUCT_FILTER_GROUPS, type ProductFilter } from './_shell/filterGroups'
 import { openPrintSheets } from '../_print/printSheets'
 import { ProductsPublishDialog } from '../_publication/dialog/ProductsPublishDialog'
 import { GridViewsMenu } from './GridViewsMenu'
@@ -225,6 +226,8 @@ interface ServerFacets {
   brands: Array<{ value: string; count: number }>
   families: Array<{ value: string; label: string; code: string | null; count: number }>
   workflowStages: Array<{ value: string; label: string; code: string | null; count: number }>
+  /** The markets in which this business has a listing. */
+  marketplaces?: Array<{ value: string; channel: string; label: string }>
 }
 
 /** The grid's selection, as the page reads it. The GRID owns it; this is a read. */
@@ -264,7 +267,9 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
   const familyId = searchParams?.get('parent') ?? null
 
   // ── State ─────────────────────────────────────────────────────
-  const [filters, setFilters] = useState<ProductFilters>(EMPTY_FILTERS)
+  /** What a link asks for (`?filter=bar-code:none`): an instruction, so it stands above the saved layout. */
+  const filterLink = searchParams?.get('filter') ?? ''
+  const [filters, setFilters] = useState<ProductFilters>(() => ({ ...EMPTY_FILTERS, ...readFilterLink(filterLink) }))
   const [density, setDensity] = useState<DensityMode>(DEFAULT_DENSITY)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [activeTile, setActiveTile] = useState<KpiTileKey>(null)
@@ -443,6 +448,25 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
     return () => { workingRequest.current += 1 }
   }, [loadSavedLayout])
 
+  // The address and the filters: a link opened while the page is up is taken over once; after that its terms follow the filters.
+  const linkSeen = useRef(filterLink)
+  useEffect(() => {
+    if (linkSeen.current === filterLink) return
+    linkSeen.current = filterLink
+    const asked = readFilterLink(filterLink)
+    setFilters((prev) => (writeFilterLink(filterLink, prev) === filterLink ? prev : { ...prev, ...asked }))
+  }, [filterLink])
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    const now = url.searchParams.get('filter') ?? '', next = writeFilterLink(now, filters)
+    if (next === now) return
+    linkSeen.current = next
+    if (next) url.searchParams.set('filter', next)
+    else url.searchParams.delete('filter')
+    // `{}`: see `setVariationMappingFilter`.
+    window.history.replaceState({}, '', `${url.pathname}${url.search}`)
+  }, [filters])
+
   const pageSnapshot = useCallback((): PageViewState => ({ filters, tile: activeTile, density, lockedColumns, pageSize, ...(columnLayoutRef.current ? { columnLayout: columnLayoutRef.current } : {}) }), [filters, activeTile, density, lockedColumns, pageSize])
   const restorePageState = useCallback((pg: PageViewState) => {
     columnLayoutRef.current = pg.columnLayout ?? null
@@ -454,7 +478,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
      * rendered the error boundary, `TypeError: Cannot read properties of undefined (reading 'filter')`. Any
      * future context key has the same shape, so the merge is the fix, not a guard on one field.
      */
-    setFilters({ ...EMPTY_FILTERS, ...(pg.filters ?? {}) })
+    setFilters({ ...EMPTY_FILTERS, ...(pg.filters ?? {}), ...(layoutLanded.current ? {} : readFilterLink(linkSeen.current)) })
     setActiveTile(pg.tile ?? null)
     setDensity(pg.density ?? DEFAULT_DENSITY)
     const viewLocks = composeLocks(pg.lockedColumns ?? DEFAULT_LOCKED_COLUMNS)
@@ -622,6 +646,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
       brands: (facets?.brands ?? []).map((b) => b.value).sort(byStr),
       families: fam.sort((a, b) => a[1].localeCompare(b[1])),
       stages: stg.sort((a, b) => a[1].localeCompare(b[1])),
+      markets: (facets?.marketplaces ?? []).map((m) => ({ value: `${m.channel}:${m.value}`, label: m.label })).sort((a, b) => byStr(a.label, b.label)),
     }
   }, [facets])
 
@@ -1271,7 +1296,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
     const columnFilters = Object.keys(filterModel).filter((k) => k !== AG_AUTO_COL && k !== 'product').length
     /* R-VT-11: an unknown word in the URL IS an active filter — it narrows the grid to nothing — so it
        counts. A toolbar reading "no filters" over an empty grid is the same lie one layer up. */
-    return columnFilters + f.stock.length + f.fulfillment.length + f.families.length + f.workflowStages.length + f.missingChannels.length + variationMappingRequest.length
+    return columnFilters + f.stock.length + f.fulfillment.length + f.families.length + f.workflowStages.length + f.missingChannels.length + f.markets.length + f.barCode.length + f.channelDiffers.length + variationMappingRequest.length
   }, [filters, filterModel, variationMappingRequest])
 
   /**
@@ -1334,13 +1359,15 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
     // always has its field, also when its list is empty: it must be seen, and it must come off.
     const loadingLists = facets === null
     const column = (colId: string) => ({ value: setValuesOf(colId), onChange: setSetFilter(colId) })
-    const page = (key: 'stock' | 'fulfillment' | 'families' | 'workflowStages' | 'missingChannels') => ({ value: filters[key], onChange: (value: string[]) => setF(key, value) })
+    const page = (key: 'stock' | 'fulfillment' | 'families' | 'workflowStages' | 'missingChannels' | 'markets' | 'barCode' | 'channelDiffers') => ({ value: filters[key], onChange: (value: string[]) => setF(key, value) })
     const offered = (list: readonly unknown[], value: readonly string[]) => loadingLists || list.length > 0 || value.length > 0
     const words = (list: readonly string[]) => list.map((value) => ({ value, label: value }))
     const all: Array<ProductFilter | false> = [
       { group: 'sells', key: 'channels', label: 'Channel', kind: 'multiselect', options: CHANNEL_OPTS, ...column('channels') },
+      offered(facetOptions.markets, filters.markets) && { group: 'sells', key: 'markets', label: 'Market', kind: 'multiselect', options: facetOptions.markets, ...page('markets') },
       { group: 'sells', key: 'missingChannels', label: 'Missing on', kind: 'multiselect', options: CHANNEL_OPTS, ...page('missingChannels') },
       { group: 'sells', key: 'fulfillment', label: 'Fulfilment', kind: 'multiselect', options: words(['FBA', 'FBM']), ...page('fulfillment') },
+      { group: 'sells', key: 'channelDiffers', label: 'Differs from the channel', kind: 'multiselect', wide: true, hint: CHANNEL_DIFFERS_HINT, options: CHANNEL_DIFFERS_OPTS, ...page('channelDiffers') },
       // Only the column's own menu sets it; here it is seen and taken off.
       setValuesOf('source').length > 0 && { group: 'sells', key: 'source', label: 'Source', kind: 'multiselect', options: SOURCE_OPTS, ...column('source') },
       // Build shape v2 (P11): the product's status in Nexus only — a listing's selling state is set in the Publish window.
@@ -1351,6 +1378,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
       // Sourced from every tag that EXISTS, not from the tags found on loaded rows.
       offered(allTags, setValuesOf('tags')) && { group: 'product', key: 'tags', label: 'Tags', kind: 'multiselect', options: words(allTags.map((tag) => tag.name)), searchable: true, ...column('tags') },
       offered(facetOptions.stages, filters.workflowStages) && { group: 'product', key: 'workflowStages', label: 'Stage', kind: 'multiselect', options: facetOptions.stages.map(([value, label]) => ({ value, label })), searchable: true, ...page('workflowStages') },
+      { group: 'product', key: 'barCode', label: 'Bar code', kind: 'multiselect', hint: BAR_CODE_HINT, options: BAR_CODE_OPTS, ...page('barCode') },
       /* VT.4 — VX §11.4. No `count` on the options: the facet numbers come from the `ReadinessIndex` variation rows (VT.1b), and an
          option labelled with a count nobody measured is worse than one with none. A word of the link that is no value stands here too. */
       { group: 'product', key: 'variationMapping', label: VARIATION_MAPPING_TITLE, kind: 'multiselect', wide: true, value: variationMappingRequest, onChange: setVariationMappingFilter,
@@ -1529,23 +1557,29 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
   )
 
   /* Rare words above the sheet. They scroll away; the sheet then docks under the band. */
+  const { nothing: foundNothing, ignored } = unknownWords(unsupported)
   const notices = (unsupported.length > 0 || urlVariationFilter.unknown.length > 0 || workingState.error || gridViews.loadError) ? (
     <>
       {/**
         * R-VT-11 — the sentence is chosen by WHICH layer could not apply the filter: a word the server rejected narrows to
         * nothing and says so; a filter the server ignored genuinely widens the rows. The word is named once.
         */}
-      {(unsupported.length > 0 || urlVariationFilter.unknown.length > 0) && (
+      {foundNothing.length > 0 && (
+        <Banner tone="warning">
+          Nexus does not know {foundNothing.map((one) => `${one.filter} “${one.word}”`).join(', ')}, so nothing is found for it. Take that filter off to see more.
+        </Banner>
+      )}
+      {(ignored.length > 0 || urlVariationFilter.unknown.length > 0) && (
         <Banner tone="warning">
           {urlVariationFilter.unknown.length > 0
             ? `No rows can match: the link asked for variation mapping "${urlVariationFilter.unknown.join('", "')}", which is not one of ${VARIATION_MAPPING_VALUES.join(' · ')}. Remove it to see the rows your other filters select.`
-            : `Not applied by the server: ${unsupported.map((u) => u.replace(':', ' ')).join(', ')} — the rows below are wider than the filters you set.`}
+            : `Not applied by the server: ${ignored.map((u) => u.replace(':', ' ')).join(', ')} — the rows below are wider than the filters you set.`}
           {/* Both layers had something to say: name the server's OTHER unapplied filters too, without
               repeating the variation-mapping word the sentence above already named. */}
-          {urlVariationFilter.unknown.length > 0 && unsupported.some((u) => !u.startsWith(`${VARIATION_MAPPING_URL_KEY}:`)) && (
+          {urlVariationFilter.unknown.length > 0 && ignored.some((u) => !u.startsWith(`${VARIATION_MAPPING_URL_KEY}:`)) && (
             <>
               {' '}Also not applied by the server:{' '}
-              {unsupported.filter((u) => !u.startsWith(`${VARIATION_MAPPING_URL_KEY}:`)).map((u) => u.replace(':', ' ')).join(', ')}
+              {ignored.filter((u) => !u.startsWith(`${VARIATION_MAPPING_URL_KEY}:`)).map((u) => u.replace(':', ' ')).join(', ')}
               {' '}— those rows are wider than the filters you set.
             </>
           )}

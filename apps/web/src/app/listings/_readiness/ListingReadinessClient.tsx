@@ -54,6 +54,7 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { WORKSPACES_ENABLED, browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { getBackendUrl } from '@/lib/backend-url'
 import { usePageKeys } from '@/lib/page-keys'
+import { useTypedRange } from '@/lib/typed-range'
 import { isSilence, readFailure, readTime } from '@/components/no-answer/noAnswerWords'
 import { useInvalidationChannel, type InvalidationEvent, type InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
@@ -61,7 +62,7 @@ import { streamsEnabled } from '@/lib/sync/dev-stream-gate'
 import { Button, Input, TokenChip } from '@/design-system/primitives'
 import { Banner, EmptyState, Menu, ToastProvider, useNarrow, useToast, type MenuItemDef } from '@/design-system/components'
 import { LiveNote } from '@/design-system/patterns/LiveNote'
-import { DetailHeader, GridToolbar, PreferencesModal, type DetailNav, type FilterDimension, type PreferencesValue } from '@/design-system/patterns'
+import { DetailHeader, GridToolbar, PreferencesModal, type DetailNav, type PreferencesValue } from '@/design-system/patterns'
 import type { PreferencesColumnSpec } from '@/design-system/patterns/PreferencesModal'
 import {
   AG_AUTO_COL,
@@ -94,7 +95,9 @@ import { DEFAULT_DENSITY, SHEET_ROW, type DensityMode } from '@/app/products/nex
 import { useColumnFit } from '@/app/products/next/_shell/fitColumn'
 import { SheetPage } from '@/app/products/next/_shell/SheetPage'
 import { LoadingRow, LoadingSheet } from '@/app/products/next/_shell/LoadingRow'
-import { DensityControl, FilterChipRow, NumberChips, type NumberChip } from '@/app/products/next/_shell/SheetControls'
+import { DensityControl, NumberChips, type NumberChip } from '@/app/products/next/_shell/SheetControls'
+import { FiltersButton, FiltersRow, useFilterBar } from '@/app/_shared/filter-bar'
+import { LISTING_FILTER_GROUPS, listingBarFilters, type ReadinessOptions } from './listingFilters'
 import sheetStyles from '@/app/products/next/_shell/sheetPage.module.css'
 import { LISTING_CARD_HEIGHT, LISTING_FAMILY_CARD_HEIGHT, ListingFullWidthRow } from './ListingCard'
 import { ListingDialog } from './ListingDialog'
@@ -122,18 +125,16 @@ import {
   serializeReadinessQuery,
   translateScope,
   viewFiltersOf,
-  withFilter,
   withLock,
   withViewFilters,
   withoutFilters,
-  type ReadinessFilterKey,
   type ReadinessPageQuery,
   type ReadinessPageSize,
   type ReadinessViewFilters,
 } from './readinessQuery'
 import { canExpand, isFamilyRow, isReadinessFooter, readinessRowId, type ReadinessDataRow, type ReadinessGridRow } from './readinessRows'
-import { NOT_CHECKED_LABEL, listingsInView, readinessFilterOptions, rowReadinessTiles, stateForTile, tileCount, tileHint, tileIsLit, tileLabel, tileTone } from './readinessTiles'
-import { channelLabel, destinationLookup, orderedChips, plural, storeOptions } from './marketChips'
+import { NOT_CHECKED_LABEL, listingsInView, rowReadinessTiles, stateForTile, tileCount, tileHint, tileIsLit, tileLabel, tileTone } from './readinessTiles'
+import { destinationLookup, orderedChips, plural } from './marketChips'
 import { MARKETS_MIN_WIDTH, withoutMarketsFlex } from './marketsWidth'
 import { relativeTime } from './relativeTime'
 import { hasLiveColumn, LIVE_COLUMN, orderWithLiveAfterMarkets, pageHasLive } from './liveMarks'
@@ -160,24 +161,15 @@ import {
   searchWords,
 } from './listingColumns'
 import {
-  CHANNEL_STATE_OPTIONS,
   LIVE_TILE_HINT,
-  CHANNEL_PROBLEM_OPTIONS,
   ROW_LIVE_TILES,
   anyLiveTileFilter,
   withoutLiveTiles,
-  channelProblemOf,
-  withChannelProblem,
-  STOCK_OPTIONS,
-  channelStatesOf,
   liveTileCount,
   liveTileIsLit,
   liveTileLabel,
   liveTileTone,
-  stockOf,
-  withChannelStates,
   withLiveTile,
-  withStock,
 } from './liveFilters'
 import { lockedKeys, marketCount, readinessPath, scopeWords, type ReadinessLock } from './readinessScope'
 // Live layer step 7: the Problems view.
@@ -213,8 +205,9 @@ const KEY_HINTS = [
   { keyLabel: 'Enter', label: 'Open what the cell holds' },
   { keyLabel: 'Space', label: 'Tick the row' },
   { keyLabel: 'Shift + click', label: 'Tick a range' },
+  { keyLabel: 'F', label: 'Open or close the filters' },
   { keyLabel: 'r', label: 'Refresh' },
-  { keyLabel: 'Esc', label: 'Clear the ticks' },
+  { keyLabel: 'Esc', label: 'Close the filters, clear the ticks' },
 ]
 const NO_CHOICES: number[] = []
 const NO_SORT_OPTIONS: Array<{ value: string; label: string }> = []
@@ -252,19 +245,13 @@ const isDensity = (value: unknown): value is DensityMode => (GRID_DENSITIES as r
 
 /* ── Types ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
-/** GET /api/catalog-transfer/readiness/options — the subset this page reads. */
-interface ReadinessOptions {
-  families: Array<{ id: string; code?: string | null; label: string }>
-  accounts: Array<{ id: string; channelType: string; marketplace?: string | null; accountLabel?: string | null; displayName: string }>
-  /** `currency`: step 4 (a store page offers Price only when its markets share one); absent from an older API. */
-  markets: Array<{ channel: string; code: string; name: string; currency?: string | null }>
-}
-
 /** What a saved view keeps beside the grid's own column state. */
 interface ReadinessViewState {
   density: DensityMode
   pageSize: ReadinessPageSize
   filters: ReadinessViewFilters
+  /** The filter bar is open: read back only from this page's own last visit, so a named view never opens or closes it. */
+  filtersOpen?: boolean
 }
 
 /** What the Listing window shows: one product or family on one destination, on one tab. */
@@ -286,11 +273,6 @@ interface ListingTarget {
 
 /** `GET /api/catalog-transfer/readiness/listing/:id` — where one listing sits on the page. */
 interface ListingLink { productId: string; rootId: string; destinationKey: string; sku: string; name: string | null }
-
-/** A select filter whose value the options do not list (still loading, or an older link) still shows that value. */
-function withCurrent(options: Array<{ value: string; label: string }>, value: string): Array<{ value: string; label: string }> {
-  return !value || options.some((o) => o.value === value) ? options : [...options, { value, label: value }]
-}
 
 /** What a new query is, for the purge (`signature`): what the datasource would send, and the family page and page size. */
 const signatureOf = (q: ReadinessPageQuery) => JSON.stringify({ filters: apiFilterParams(q), parent: q.parent, pageSize: q.pageSize })
@@ -382,6 +364,9 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
     setQueryState((prev) => (prev ? withLock(update(prev)) : prev))
   }, [])
   const [density, setDensity] = useState<DensityMode>(DEFAULT_DENSITY)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const filtersOpenRef = useRef(filtersOpen)
+  filtersOpenRef.current = filtersOpen
   const densityRef = useRef(density)
   densityRef.current = density
   /** The page a link asked for (`?page=3`), until the grid knows how many pages there are. */
@@ -407,6 +392,7 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
       density: densityRef.current,
       pageSize: queryRef.current?.pageSize ?? DEFAULT_READINESS_PAGE_SIZE,
       filters: viewFiltersOf(queryRef.current ?? EMPTY_READINESS_QUERY),
+      filtersOpen: filtersOpenRef.current,
     }),
     applyPageState: (page) => {
       if (!page) return
@@ -437,6 +423,7 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
     const parsed = parseReadinessQuery(search, lock)
     const remembered = gridViews.lastUsed?.page
     if (remembered && isDensity(remembered.density)) setDensity(remembered.density)
+    if (remembered?.filtersOpen) setFiltersOpen(true)
     const pageSize = !search.has('pageSize') && !search.has('page') && remembered && isPageSize(remembered.pageSize) ? remembered.pageSize : parsed.pageSize
     initialPageRef.current = parsed.page > 1 ? parsed.page : null
     setQueryState({ ...parsed, pageSize })
@@ -776,45 +763,15 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
   // ── Filters ───────────────────────────────────────────────────
   const languages = useCatalogLanguages()
 
-  const filterDimensions = useMemo<FilterDimension[]>(() => {
-    if (!query) return []
-    const set = (key: ReadinessFilterKey) => (value: string) => setQuery((q) => withFilter(q, key, value))
-    const markets = options?.markets ?? []
-    const channels = [...new Set(markets.map((m) => m.channel))]
-    const marketOptions = [...new Map(markets.filter((m) => !query.channel || m.channel === query.channel).map((m) => [m.code, m])).values()]
-    const accounts = (options?.accounts ?? []).filter((a) => !query.channel || a.channelType === query.channel)
-    // A store page's store (and market) is the page itself, not a filter: those two are not offered.
-    const locked: readonly string[] = lockedKeys(query.lock)
-    const dimensions: FilterDimension[] = [
-      { key: 'channel', label: 'Channel', kind: 'select', value: query.channel, onChange: set('channel'),
-        options: withCurrent([{ value: '', label: 'All channels' }, { value: 'SHARED', label: 'Shared product' }, ...channels.map((c) => ({ value: c, label: channelLabel(c) }))], query.channel) },
-      { key: 'marketplace', label: 'Market', kind: 'select', value: query.marketplace, onChange: set('marketplace'),
-        options: withCurrent([{ value: '', label: 'All markets' }, ...marketOptions.map((m) => ({ value: m.code, label: m.name }))], query.marketplace) },
-      { key: 'accountId', label: 'Store', kind: 'select', value: query.accountId, onChange: set('accountId'),
-        options: withCurrent([{ value: '', label: 'All stores' }, ...storeOptions(accounts)], query.accountId) },
-      { key: 'language', label: 'Language', kind: 'select', value: query.language, onChange: set('language'),
-        options: withCurrent([{ value: '', label: 'All languages' }, ...languages.options], query.language) },
-      { key: 'familyId', label: 'Product family', kind: 'select', value: query.familyId, onChange: set('familyId'),
-        options: withCurrent([{ value: '', label: 'All families' }, ...(options?.families ?? []).map((f) => ({ value: f.id, label: f.label }))], query.familyId) },
-      // 2026-10-26 (one tile row): the readiness states the row has no tile for live here — the same `state` the tiles set.
-      { key: 'state', label: 'Readiness', kind: 'select' as const, value: query.state,
-        onChange: (value: string) => setQuery((q) => ({ ...q, state: value as ReadinessPageQuery['state'], page: 1 })),
-        options: readinessFilterOptions(query.state) },
-      // What the channel shows: only when the answer carries it.
-      ...(liveShown ? [
-        { key: 'live', label: 'Channel state', kind: 'multiselect' as const, value: channelStatesOf(query),
-          onChange: (values: string[]) => setQuery((q) => withChannelStates(q, values)),
-          options: CHANNEL_STATE_OPTIONS.map((o) => ({ value: o.value, label: o.label })) },
-        { key: 'flags', label: 'Channel problem', kind: 'select' as const, value: channelProblemOf(query),
-          onChange: (value: string) => setQuery((q) => withChannelProblem(q, value)),
-          options: CHANNEL_PROBLEM_OPTIONS.map((o) => ({ value: o.value, label: o.label })) },
-        { key: 'stock', label: 'Stock', kind: 'select' as const, value: stockOf(query),
-          onChange: (value: string) => setQuery((q) => withStock(q, value)),
-          options: STOCK_OPTIONS.map((o) => ({ value: o.value, label: o.label })) },
-      ] : []),
-    ]
-    return dimensions.filter((d) => !locked.includes(d.key))
-  }, [query, options, languages.options, setQuery, liveShown])
+  /** The typed ranges of a market page's own columns, for when they are on (`listingFilters.ts`). */
+  const bounds = (min: string | undefined, max: string | undefined) => ({ min: min ? Number(min) : null, max: max ? Number(max) : null })
+  const typedInto = (min: 'priceMin' | 'qtyMin', max: 'priceMax' | 'qtyMax') => (range: { min: number | null; max: number | null }) =>
+    setQuery((q) => ({ ...q, [min]: range.min === null ? '' : String(range.min), [max]: range.max === null ? '' : String(range.max), page: 1 }))
+  const priceRange = useTypedRange(bounds(query?.priceMin, query?.priceMax), typedInto('priceMin', 'priceMax'))
+  const qtyRange = useTypedRange(bounds(query?.qtyMin, query?.qtyMax), typedInto('qtyMin', 'qtyMax'))
+  const barFilters = useMemo(() => (query ? listingBarFilters(query, {
+    options, languages: languages.options, live: liveShown,
+  }, setQuery, { price: priceRange, qty: qtyRange }) : []), [query, options, languages.options, setQuery, liveShown, priceRange.min, priceRange.max, qtyRange.min, qtyRange.max])
 
   // ── Search (debounced, like Products) ─────────────────────────
   useEffect(() => {
@@ -844,7 +801,7 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
   // ── Saved views remember what AG state cannot hold ────────────
   const viewKey = query ? JSON.stringify(viewFiltersOf(query)) : ''
   const markDirty = gridViews.markDirty
-  useEffect(() => { markDirty() }, [markDirty, density, query?.pageSize, viewKey])
+  useEffect(() => { markDirty() }, [markDirty, density, query?.pageSize, viewKey, filtersOpen])
 
   // ── Grid callbacks with stable identities ─────────────────────
   /** The element that holds the grid: the page's keys and the column fit look inside it. */
@@ -1058,11 +1015,20 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
   // ── Keys: the page's own, beside the grid's arrows and Space ──
   const searchRef = useRef<HTMLInputElement>(null)
   const refetch = useCallback(() => refreshGrid(REFRESH_ALL), [refreshGrid])
+  // The filter bar, the same as on Products: F opens and closes it.
+  const clearFilters = useCallback(() => setQuery(withoutFilters), [setQuery])
+  const saveView = gridViews.save
+  const bar = useFilterBar({
+    groups: LISTING_FILTER_GROUPS, filters: barFilters, open: filtersOpen, onOpenChange: setFiltersOpen, onClear: clearFilters, host: hostRef,
+    saveView: { onSave: (name) => saveView(name) },
+  })
+  const escapeBar = bar.escape
   const shortcuts = useMemo<GridShortcut[]>(() => [
     { key: '/', label: 'Search', run: () => { searchRef.current?.focus(); searchRef.current?.select() } },
     { key: 'r', label: 'Refresh', run: refetch },
-    { key: 'Escape', label: 'Clear the ticks', run: clearSelection },
-  ], [refetch, clearSelection])
+    // One step at a time: an open list, then the filter bar, then the ticks. In the grid the key is the ticks' own.
+    { key: 'Escape', label: 'Close the filters, clear the ticks', run: (e) => { if (!escapeBar(e.target)) clearSelection() } },
+  ], [refetch, clearSelection, escapeBar])
   // Bound once the address is read: before that the page draws its loading frame and there is no host yet.
   useGridShortcuts(hostRef, shortcuts, { fromPage: true, enabled: query !== null })
   usePageKeys(KEY_HINTS)
@@ -1166,8 +1132,8 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
     <>
       {!phone && <DensityControl value={density} onChange={setDensity} />}
       {!phone && (
-        <Button size="sm" onClick={openCustomise} heldReason={problemsShown ? 'Customise sets the Products columns. Switch to Products first.' : gridApi ? null : 'The grid is still loading.'}>
-          <SlidersHorizontal size={13} /> Customise
+        <Button size="sm" aria-label="Customise" onClick={openCustomise} heldReason={problemsShown ? 'Customise sets the Products columns. Switch to Products first.' : gridApi ? null : 'The grid is still loading.'}>
+          <SlidersHorizontal size={13} aria-hidden /> <span className={sheetStyles.roomyWords}>Customise</span>
         </Button>
       )}
       {!phone && viewsMenu}
@@ -1236,21 +1202,22 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
     <SheetPage band={<div className={tabsBand.band}>{band}</div>} notices={notices}>
       <div ref={hostRef} className={styles.host}>
         <GridSheet
-          className={sheetStyles.sheet}
+          className={bar.open ? `${sheetStyles.sheet} ${sheetStyles.withFilters}` : sheetStyles.sheet}
           density={density}
           toolbar={(
             <>
               {bulk.actions && !problemsShown ? (
                 // Ticked rows: one bar in the same place, with what the action reaches and every action in sight.
-                <div className={styles.selecting}><GridToolbar count={bulk.count}>{bulk.actions}</GridToolbar></div>
+                <div className={styles.selecting}><GridToolbar count={bulk.count} right={!phone && <FiltersButton bar={bar} />}>{bulk.actions}</GridToolbar></div>
               ) : (
                 <GridToolbar right={viewTools}>
                   {searchBox}
+                  {!phone && <FiltersButton bar={bar} />}
                   {/* One family's page reads its members only; the numbers count the whole result, so they stand aside there. */}
                   {!query.parent && <NumberChips chips={numbers} label="Numbers that filter" />}
                 </GridToolbar>
               )}
-              <FilterChipRow dimensions={filterDimensions} activeCount={filterCount} onClear={() => setQuery(withoutFilters)} lead={scopeChips} end={phone && <>{viewsMenu}{phoneMenu}</>} />
+              <FiltersRow bar={bar} lead={scopeChips} phoneEnd={<>{viewsMenu}{phoneMenu}</>} />
             </>
           )}
           footer={(

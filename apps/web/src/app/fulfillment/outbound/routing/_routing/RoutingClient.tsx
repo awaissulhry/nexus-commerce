@@ -35,6 +35,7 @@ import { Button, Checkbox, Input, Select, Toggle, Tooltip } from '@/design-syste
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { CommandKey, sendCommand } from '@/lib/command-key'
+import { usePageKeys } from '@/lib/page-keys'
 import { usePageRouter } from '../../../_area/pageRouter'
 import { useSearchParams } from 'next/navigation'
 import { withOrder } from '../../_lib/orderParam'
@@ -454,6 +455,7 @@ export default function RoutingClient() {
   ]
   const modalOpen = !!draft || !!doomed || testOpen || orderOpen
   useGridShortcuts(hostRef, shortcuts, { enabled: tab === 'rules' && !modalOpen, fromPage: true })
+  usePageKeys(narrow || tab !== 'rules' ? null : KEY_HINTS)
   // 1–2 pick a tab from anywhere on the page: never while a window is open, while typing, or with a modifier.
   useEffect(() => {
     if (modalOpen) return

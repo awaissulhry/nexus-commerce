@@ -41,9 +41,10 @@ export function declarePageKeys(keys: readonly PageKey[]): () => void {
   return () => { declared.delete(page); tell() }
 }
 
-/** The page's keys while it is on the screen. Nothing to say (a phone): null. */
+/** The page's keys while it is on the screen. Nothing to say (a phone): null. A list made anew with the same words is the same. */
 export function usePageKeys(keys: readonly PageKey[] | null | undefined): void {
-  useEffect(() => (keys && keys.length > 0 ? declarePageKeys(keys) : undefined), [keys])
+  const words = JSON.stringify((keys ?? []).map(({ keyLabel, label, disabled }) => ({ keyLabel, label, disabled: !!disabled })))
+  useEffect(() => { const same = JSON.parse(words) as PageKey[]; return same.length > 0 ? declarePageKeys(same) : undefined }, [words])
 }
 
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }

@@ -128,3 +128,19 @@ export async function productIdsWithChannelDrift(): Promise<string[]> {
   }
   return [...ids]
 }
+
+/**
+ * The products (and the parents of the sizes) with a listing that a source really compared and found equal. A source that
+ * looked and could not compare (`outcome: 'not_compared'`) says nothing; a row written before the clocks was compared.
+ */
+export async function productIdsComparedClean(): Promise<string[]> {
+  const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT DISTINCT known.id FROM "ChannelDrift" d
+    JOIN "ChannelListing" l ON l.id = d."channelListingId"
+    JOIN "Product" p ON p.id = l."productId" AND p."deletedAt" IS NULL
+    CROSS JOIN LATERAL (VALUES (p.id), (p."parentId")) AS known(id)
+    WHERE d."driftCount" = 0 AND known.id IS NOT NULL
+      AND (d."checkedBySource" = '{}'::jsonb
+        OR EXISTS (SELECT 1 FROM jsonb_each(d."checkedBySource") AS source WHERE source.value->>'outcome' IS DISTINCT FROM 'not_compared'))`
+  return rows.map((row) => row.id)
+}

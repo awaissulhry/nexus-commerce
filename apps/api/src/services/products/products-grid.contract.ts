@@ -13,6 +13,8 @@ import { SCOPE_STATES } from '../pim/readiness-model.js'
  * `gridRequestToListQuery` is pure (tested); `resolveGridLookups` is the one database touch.
  */
 import {
+  BAR_CODE_VALUES,
+  CHANNEL_DIFFERS_VALUES,
   AGG_FUNCS,
   catalogLanguageColumn,
   GRID_FILTER_COLUMNS,
@@ -73,7 +75,7 @@ export const GRID_SORT_FIELD: Readonly<Record<string, string>> = {
  */
 export const VARIATION_PREVIEW_CAP = 10
 
-const EMPTY_CONTEXT = { stock: [], fulfillment: [], families: [], workflowStages: [], missingChannels: [], variationMapping: [] }
+const EMPTY_CONTEXT = { stock: [], fulfillment: [], families: [], workflowStages: [], missingChannels: [], variationMapping: [], markets: [], barCode: [], channelDiffers: [] }
 
 /** A number filter's bounds as the list's min/max strings; `null` bounds are "no bound". */
 const numberBounds = (m: Extract<GridFilterModelEntry, { filterType: 'number' }>): { min?: string; max?: string } => {
@@ -250,6 +252,16 @@ export function gridRequestToListQuery(body: ProductsGridRequest | undefined, lo
       if (!known.has(value)) unsupported.push(`variation-mapping:${value}`)
     }
     list('variationMapping', cf.variationMapping ?? [])
+  }
+  // The same rule for the three a family answers with its sizes: every word is sent, an unknown one is named.
+  const asked: Array<['markets' | 'barCode' | 'channelDiffers', string, (word: string) => boolean]> = [
+    ['markets', 'market', (word) => /^[^:]+:[^:]+$/.test(word)],
+    ['barCode', 'bar-code', (word) => (BAR_CODE_VALUES as readonly string[]).includes(word)],
+    ['channelDiffers', 'differs', (word) => (CHANNEL_DIFFERS_VALUES as readonly string[]).includes(word)],
+  ]
+  for (const [key, name, known] of asked) {
+    for (const word of cf[key]) if (!known(word)) unsupported.push(`${name}:${word}`)
+    list(key, cf[key])
   }
   const familyIds: string[] = []
   for (const code of cf.families) {

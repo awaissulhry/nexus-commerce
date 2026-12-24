@@ -33,6 +33,7 @@ import Link from '@/lib/workspaces/Link'
 import { usePageRouter } from '../../../_area/pageRouter'
 
 import { FBA_ROUTES, readOnePlanAnswer } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
+import { usePageKeys } from '@/lib/page-keys'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import {
@@ -506,6 +507,7 @@ export default function FnskuLabelsClient() {
   const someChecked = lines.some((l) => checked.has(l.sku))
 
   // ── Keys (the ONE info icon in the SKUs card lists them) ──
+  usePageKeys(allowed ? KEY_HINTS : null)
   const footRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const keys = useRef({ shown, sel, remove, output })

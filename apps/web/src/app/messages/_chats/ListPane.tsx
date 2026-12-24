@@ -10,6 +10,7 @@ import type { SourceView, ThreadChange, ThreadCounts, ThreadRow, ThreadSort, Thr
 import { EmptyState, Listbox, Menu } from '@/design-system/components'
 import { GridKeyHint } from '@/design-system/grid'
 import { Button, Checkbox, FilterChip, Input, SegmentedControl, Tag, ToolbarButton } from '@/design-system/primitives'
+import { usePageKeys } from '@/lib/page-keys'
 import { moreWords } from '../_lib/api'
 import { KEY_HINTS } from '../_lib/keys'
 import { emptyWords, footWords, howMany, mainView, placeOptions, rowClock, rowName, secondLine, VIEW_TITLES, type MainView } from '../_lib/listModel'
@@ -53,6 +54,7 @@ export function ListPane(props: ListPaneProps) {
   const { at, threads, sources, now, redBeforeHours, current, hrefOf, search, onSearch, searchRef, onAt, onOpen, onNear, ticked, onTick, onTickAll, onBulk, me, canChange, canDelete } = props
   const { rows, counts, loading, error } = threads
   const view = mainView(at.view)
+  usePageKeys(KEY_HINTS)
   const filtered = !!at.q.trim() || !!at.place
   const places = useMemo(() => placeOptions(sources, rows), [sources, rows])
   const drawn = useMemo<ChatListRow[]>(() => rows.map((row: ThreadRow) => {

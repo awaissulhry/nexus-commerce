@@ -267,7 +267,6 @@ export function ChatsClient() {
         case 'tick': if (at.chat && index >= 0) setTicked((old) => tick(rows, old, at.chat!, null, false)); return
         case 'undo': if (!conversation.current?.undoSend()) changes.undoLast(); return
         case 'search': searchRef.current?.focus(); searchRef.current?.select(); return
-        case 'keys': document.querySelector<HTMLButtonElement>('.nds-grid-sheet-help')?.click()
       }
     }
   })

@@ -22,12 +22,14 @@ export interface PopProps {
   anchor: RefObject<HTMLElement | null>
   id: string
   label: string
+  /** What the filter means, over its list. */
+  hint?: string
   /** `back`: the focus goes back to what opened it. */
   onClose: (back: boolean) => void
 }
 
 /** The popover's shell. `list`: it holds an option list and is at least as wide as its filter. */
-export function Pop({ anchor, id, label, onClose, list, children }: PopProps & { list?: boolean; children: ReactNode }) {
+export function Pop({ anchor, id, label, hint, onClose, list, children }: PopProps & { list?: boolean; children: ReactNode }) {
   const { popRef, style } = usePopoverPosition(true, anchor, { width: list ? 'anchor' : 'auto' })
   useClickAway([anchor, popRef], () => onClose(false))
   useEffect(() => {
@@ -44,7 +46,8 @@ export function Pop({ anchor, id, label, onClose, list, children }: PopProps & {
   }
   return createPortal(
     <div ref={popRef} id={id} style={style} className="nds-ms-pop nds-fbar-pop" data-nds-light={opensDark(anchor.current) ? undefined : ''}
-      role={list ? 'listbox' : 'dialog'} aria-multiselectable={list || undefined} aria-label={label} onKeyDown={onKeyDown}>
+      role={list ? 'listbox' : 'dialog'} aria-multiselectable={list || undefined} aria-label={label} aria-describedby={hint ? `${id}-hint` : undefined} onKeyDown={onKeyDown}>
+      {hint && <p id={`${id}-hint`} className={styles.hint}>{hint}</p>}
       {children}
     </div>,
     document.body,
@@ -92,7 +95,7 @@ export function FilterPop({ filter, ...pop }: Omit<PopProps, 'label'> & { filter
       return <PickOne {...pop} label={label} filter={filter} />
     case 'multiselect':
       return (
-        <Pop {...pop} label={label} list>
+        <Pop {...pop} label={label} hint={filter.hint} list>
           <OptionList options={filter.options.map((option) => ({ value: option.value, label: optionLabel(option), searchText: option.searchText ?? option.label }))}
             value={filter.value} onChange={filter.onChange} searchable={filter.searchable || !!filter.onSearch} onSearch={filter.onSearch} selectAll={!filter.onSearch}
             labels={filter.allLabel ? { selectAll: filter.allLabel } : undefined} />
@@ -100,7 +103,7 @@ export function FilterPop({ filter, ...pop }: Omit<PopProps, 'label'> & { filter
       )
     case 'range':
       return (
-        <Pop {...pop} label={label}>
+        <Pop {...pop} label={label} hint={filter.hint}>
           {/* The rows follow what is typed, so Enter has nothing left to do but close the boxes. */}
           <div className={`nds-fbar-pop-form ${styles.form}`} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); pop.onClose(true) } }}>
             <span className="nds-fbar-pop-label" aria-hidden>{label}</span>

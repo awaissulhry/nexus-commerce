@@ -30,6 +30,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { CommandKey, sendCommand } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
+import { usePageKeys } from '@/lib/page-keys'
 import { usePageRouter } from '../../../_area/pageRouter'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { outboundHref } from '../../_lib/outboundRoutes'
@@ -331,6 +332,7 @@ export default function McfClient() {
     { key: 'Escape', label: 'Clear the ticks', run: clearTicks },
   ]
   useGridShortcuts(hostRef, shortcuts, { enabled: !ask, fromPage: true })
+  usePageKeys(narrow ? null : keyHints(!held))
 
   // ── Toolbar, cards, states ──
   const cancellable = ticked.filter((r) => r.canCancel)

@@ -13,6 +13,7 @@ import { Banner, DateField, EmptyState, Field, Listbox, Modal, useToast } from '
 import { LiveNote } from '@/design-system/patterns'
 import { Button, Skeleton } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
+import { usePageKeys } from '@/lib/page-keys'
 import { AreaPage } from '../../fulfillment/_area/AreaShell'
 import type { CompareKey, PeriodKey, PeriodView } from '../_lib/answers'
 import { saveFile } from '../_lib/api'
@@ -85,6 +86,8 @@ export interface InsightsPageProps<T extends { period: PeriodView }> {
 
 /** The band has no room for "checking every 60 s"; the tip says the rest. */
 const LIVE_WORDS = { polling: () => 'every minute' }
+/** The key that works on every tab; a tab with a list names its own beside it. */
+const EXPORT = [{ keyLabel: 'e', label: 'Export' }]
 
 function Loading() {
   return (
@@ -114,6 +117,7 @@ export function InsightsPage<T extends { period: PeriodView }>({ read, name, tax
     if (problem) toast(`The file was not made. ${problem}`, 'danger', { duration: 8_000 })
   }
   useKeys({ e: () => void save(), ...keys })
+  usePageKeys(narrow || held ? null : EXPORT)
 
   const exportButton = <Button size="sm" touch={narrow} heldReason={held} onClick={() => void save()}><Download size={14} aria-hidden /> Export</Button>
   const actions = narrow

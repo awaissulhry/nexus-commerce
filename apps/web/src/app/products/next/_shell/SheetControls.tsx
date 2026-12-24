@@ -1,22 +1,17 @@
 'use client'
 
 /**
- * The two rows of controls above a sheet, the same on Products and Listings (2026-12-24):
+ * The controls above a sheet, the same on Products and Listings (2026-12-24; the filters are `@/app/_shared/filter-bar`):
  *
  *   NumberChips   the numbers that filter ("Active 35", "Out of stock 7"): one press narrows, a second one lets go
- *   FilterChipRow every filter as a chip that opens where it stands (DS `FilterBar layout="chips"`); a filter that is on
- *                 shows what it holds and has a cross beside it. On a phone the DS's one "Filters (n)" button and sheet.
  *   DensityControl the three row heights: side by side on a wide screen, one small button with a menu on a laptop, where the
  *                 bar was 160px too wide and pushed Export off the screen
  */
-import type { ReactNode } from 'react'
-import { Rows3, X } from 'lucide-react'
+import { Rows3 } from 'lucide-react'
 
-import { Menu, useNarrow } from '@/design-system/components'
+import { Menu } from '@/design-system/components'
 import { GRID_DENSITY_OPTIONS, GridDensityToggle, type GridDensityName } from '@/design-system/grid'
-import { FilterBar, chipWords, type FilterDimension } from '@/design-system/patterns'
-import { chipName, clearDimension } from '@/design-system/patterns/filterChipsModel'
-import { Button, FilterChip } from '@/design-system/primitives'
+import { FilterChip } from '@/design-system/primitives'
 
 import styles from './sheetPage.module.css'
 
@@ -60,43 +55,5 @@ export function DensityControl({ value, onChange }: { value: GridDensityName; on
         />
       </span>
     </>
-  )
-}
-
-/** `lead`: what a link narrowed the page to ("3 products from Products"), before the filters, each with its own cross. */
-export function FilterChipRow({ dimensions, activeCount, onClear, lead, end }: { dimensions: FilterDimension[]; activeCount: number; onClear: () => void; lead?: ReactNode; end?: ReactNode }) {
-  const phone = useNarrow()
-  if (phone) {
-    return (
-      <div className={styles.filters}>
-        {lead}
-        <FilterBar layout="chips" dimensions={dimensions} activeCount={activeCount} onClear={onClear} />
-        <span className={styles.grow} />
-        {end}
-      </div>
-    )
-  }
-  return (
-    <div className={styles.filters}>
-      {lead}
-      {dimensions.map((dimension) => {
-        const on = chipWords(dimension).pressed
-        return (
-          // One bar per filter: the cross stands right after its own chip, and a chip never moves to another place in the
-          // page when it is switched on (its list would close under the person's hand).
-          <span key={dimension.key} className={styles.filter} data-on={on || undefined}>
-            <FilterBar layout="chips" dimensions={[dimension]} />
-            {on && (
-              <Button variant="quiet" size="xs" className="icon" aria-label={`Remove the filter ${chipName(dimension)}`} title={`Remove the filter ${chipName(dimension)}`} onClick={() => clearDimension(dimension)}>
-                <X size={12} aria-hidden />
-              </Button>
-            )}
-          </span>
-        )
-      })}
-      {activeCount > 0 && <Button variant="link" size="sm" onClick={onClear}>Clear</Button>}
-      <span className={styles.grow} />
-      {end}
-    </div>
   )
 }

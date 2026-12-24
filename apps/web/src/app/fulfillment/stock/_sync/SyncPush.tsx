@@ -31,6 +31,7 @@ import { streamsEnabled } from '@/lib/sync/dev-stream-gate'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
 import { QueueRetryDialog } from '@/app/_shared/queue-retry/QueueRetryDialog'
+import { usePageKeys } from '@/lib/page-keys'
 import { comingLater } from '../../_lib/heldWords'
 import { whenWords } from '../../_lib/whenWords'
 import { rangeWords } from '../../_ui/AreaGridFooter'
@@ -254,6 +255,7 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [allGroups, expanded, expandAll, collapseAll, tickedKeys, clearTicks])
+  usePageKeys(phone ? null : KEY_HINTS)
 
   // ── Columns + density (one dialog) ──
   const [colsOpen, setColsOpen] = useState(false)

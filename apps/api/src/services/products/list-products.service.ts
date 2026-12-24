@@ -9,6 +9,7 @@ import { catalogLanguageValues, orderCatalogLanguage, restrictCatalogLanguage } 
  */
 import { Prisma } from '@prisma/client'
 import { orderInSalesWindow, salesRollupCte } from './sales-rollup.js'
+import { barCodeCondition, channelDiffersCondition, marketCondition } from './size-facts.js'
 import prisma from '../../db.js'
 import { allowApiKeyScope } from '../../lib/api-key-hook.js'
 // PS.1 — the generic two-tier cache (L1 memory + L2 Redis, time-boxed, circuit-broken). Reused
@@ -134,6 +135,10 @@ export interface ProductListQuery {
   driftOnly?: string
   /** A-36 (Step 3.5a) — only products whose listing holds a different value ON THE CHANNEL (`ChannelDrift`). */
   channelDrift?: string
+  /** Market ("AMAZON:IT,EBAY:DE"), bar code (has, part, none) and differs from the channel (yes, no, unknown): `size-facts.ts`. */
+  markets?: string
+  barCode?: string
+  channelDiffers?: string
   /** Sharing studio step 2 — comma list of own | following | shared (the grid's Source column filter). */
   sharing?: string
   includeCoverage?: string
@@ -181,7 +186,8 @@ export interface ListProductsOptions {
 
 export type ListProductsResult =
   | { status: 304; etag: string }
-  | { status: 200; etag: string; body: ProductListBody }
+  /** `admitted`: every id the filters admit, when the counts below read them anyway (`numbersOfScope`). */
+  | { status: 200; etag: string; body: ProductListBody; admitted?: string[] }
 
 export type ProductListBody = {
   products: any[]
@@ -334,31 +340,55 @@ function cachedStatsTuple(scope: { where: any; cacheWhere: any; useCache: boolea
 
 async function countStatsTuple(scope: { where: any; cacheWhere: any; useCache: boolean }): Promise<[number, number, number, number, number]> {
   const { where, cacheWhere, useCache } = scope
+  if (!useCache) return (await numbersOfScope(where)).tuple
   // In / out of stock are the ROLL-UP's answer: a family with 539 units across its variations
   // is in stock, whatever its own (stale) `totalStock` column says.
   const stockCounts = async (): Promise<[number, number]> => {
-    const ids: Array<{ id: string }> = useCache
-      ? await prisma.productReadCache.findMany({ where: cacheWhere, select: { id: true } })
-      : await prisma.product.findMany({ where, select: { id: true } })
+    const ids: Array<{ id: string }> = await prisma.productReadCache.findMany({ where: cacheWhere, select: { id: true } })
     const qty = await stockRollup(ids.map((r) => r.id))
     let inStock = 0, outOfStock = 0
     for (const r of ids) { if ((qty.get(r.id) ?? 0) > 0) inStock++; else outOfStock++ }
     return [inStock, outOfStock]
   }
-  const [total, active, draft, [inStock, outOfStock]] = useCache
-    ? await Promise.all([
-        prisma.productReadCache.count({ where: cacheWhere }),
-        prisma.productReadCache.count({ where: { AND: [cacheWhere, { status: 'ACTIVE' }] } }),
-        prisma.productReadCache.count({ where: { AND: [cacheWhere, { status: 'DRAFT' }] } }),
-        stockCounts(),
-      ])
-    : await Promise.all([
-        prisma.product.count({ where }),
-        prisma.product.count({ where: { AND: [where, { status: 'ACTIVE' }] } }),
-        prisma.product.count({ where: { AND: [where, { status: 'DRAFT' }] } }),
-        stockCounts(),
-      ])
+  const [total, active, draft, [inStock, outOfStock]] = await Promise.all([
+    prisma.productReadCache.count({ where: cacheWhere }),
+    prisma.productReadCache.count({ where: { AND: [cacheWhere, { status: 'ACTIVE' }] } }),
+    prisma.productReadCache.count({ where: { AND: [cacheWhere, { status: 'DRAFT' }] } }),
+    stockCounts(),
+  ])
   return [total, active, draft, inStock, outOfStock]
+}
+
+/**
+ * The same numbers from the live tables. The filters are asked ONCE, for the ids and their status, and everything is counted
+ * from that list: each further count asked them all again, and with 5,000 products a filter over the listings or a long list
+ * of ids costs 30 to 90 ms a time (measured 24 December 2026; the grid asked eight times).
+ */
+async function numbersOfScope(where: any): Promise<{ ids: string[]; tuple: [number, number, number, number, number] }> {
+  const rows = await prisma.product.findMany({ where, select: { id: true, status: true } })
+  const ids = rows.map((row) => row.id)
+  const qty = await stockRollup(ids)
+  const inStock = ids.filter((id) => (qty.get(id) ?? 0) > 0).length
+  const of = (status: string) => rows.filter((row) => row.status === status).length
+  return { ids, tuple: [ids.length, of('ACTIVE'), of('DRAFT'), inStock, ids.length - inStock] }
+}
+
+/** What these products lack themselves: no photo, no description, no brand. The scopes of the three filters with those names. */
+export async function countMissing(ids: readonly string[]): Promise<{ photos: number; description: number; brand: number }> {
+  if (ids.length === 0) return { photos: 0, description: 0, brand: 0 }
+  const [row] = await prisma.$queryRaw<Array<{ photos: number; description: number; brand: number }>>`
+    SELECT count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM "ProductImage" i WHERE i."productId" = p.id AND i."mediaType" = 'IMAGE'))::int AS photos,
+           count(*) FILTER (WHERE p.description IS NULL OR p.description = '')::int AS description,
+           count(*) FILTER (WHERE p.brand IS NULL OR p.brand = '')::int AS brand
+    FROM unnest(${[...ids]}::text[]) AS asked(id) JOIN "Product" p ON p.id = asked.id`
+  return { photos: Number(row.photos), description: Number(row.description), brand: Number(row.brand) }
+}
+
+/** The grid's numbers for a query, with what the products lack: what the page's first read shows on its chips. */
+export async function countGridNumbers(q: ProductListQuery): Promise<ProductListBody['stats'] & { missing: Awaited<ReturnType<typeof countMissing>> }> {
+  const { where } = await resolveProductsScope(q)
+  const { ids, tuple: [total, active, draft, inStock, outOfStock] } = await numbersOfScope(where)
+  return { total, active, draft, inStock, outOfStock, missing: await countMissing(ids) }
 }
 
 /** The KPI counts for a query — what a grouped level reports beside its group rows. */
@@ -478,6 +508,9 @@ export async function resolveProductsScope(q: ProductListQuery) {
   // Sharing studio step 2 — the Source column's filter: an id condition, pushed into AND like the one above.
   const sharingCondition = q.sharing ? await (await import('../assortment/product-sharing.service.js')).sharingSourceCondition(q.sharing.split(',')) : null
   if (sharingCondition) where.AND = [...(where.AND ?? []), sharingCondition]
+  // What a family answers with its sizes (`size-facts.ts`).
+  const sizeFacts = [marketCondition(q.markets), barCodeCondition(q.barCode), await channelDiffersCondition(q.channelDiffers)].filter((one) => one !== null)
+  if (sizeFacts.length > 0) where.AND = [...(where.AND ?? []), ...sizeFacts]
   if (tagIdList.length > 0) {
     // Filter products that have AT LEAST ONE of the selected tags
     where.id = {
@@ -547,7 +580,7 @@ export async function resolveProductsScope(q: ProductListQuery) {
   // ES.3 — Build ProductReadCache where + decide whether to use it.
   // Cache can only serve queries that don't need ChannelListing joins
   // (marketplaces= and missingChannels= filters require those).
-  const useCacheFilters = marketplaceList.length === 0 && missingChannelList.length === 0 && listedChannels.length === 0
+  const useCacheFilters = marketplaceList.length === 0 && missingChannelList.length === 0 && listedChannels.length === 0 && sizeFacts.length === 0
   // Sales grids read changing relations directly; Product revisions cannot validate listing/image changes.
   const useCache = !includeSales && !search && useCacheFilters && (await isCacheReady())
 
@@ -996,7 +1029,8 @@ export async function listProducts(q: ProductListQuery, opts: ListProductsOption
         })
 
   // Stats reflect the FILTERED set — the same counts a grouped level reports for its scope.
-  const statsPromise = includeSales ? countStatsTuple({ where, cacheWhere, useCache }) : cachedStatsTuple({ where, cacheWhere, useCache, revision: `${etagCount}:${maxUpdatedAtMs}` })
+  let admitted: string[] | undefined
+  const statsPromise = includeSales && !useCache ? numbersOfScope(where).then(({ ids, tuple }) => { admitted = ids; return tuple }) : includeSales ? countStatsTuple({ where, cacheWhere, useCache }) : cachedStatsTuple({ where, cacheWhere, useCache, revision: `${etagCount}:${maxUpdatedAtMs}` })
 
   const [rawProducts, total, statsRows] = await Promise.all([
     rawProductsPromise,
@@ -1384,5 +1418,5 @@ export async function listProducts(q: ProductListQuery, opts: ListProductsOption
       outOfStock: statsRows[4],
     },
   }
-  return { status: 200 as const, etag, body }
+  return { status: 200 as const, etag, body, ...(admitted ? { admitted } : {}) }
 }

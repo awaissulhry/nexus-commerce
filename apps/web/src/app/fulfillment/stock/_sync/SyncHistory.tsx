@@ -15,6 +15,7 @@ import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { GridSheetFooter, type KeyHint } from '@/design-system/grid'
 import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input, Pill } from '@/design-system/primitives'
+import { usePageKeys } from '@/lib/page-keys'
 import { comingLater } from '../../_lib/heldWords'
 import { whenWords } from '../../_lib/whenWords'
 import { rangeWords } from '../../_ui/AreaGridFooter'
@@ -68,6 +69,7 @@ export function SyncHistory({ read, state, set, setPage, setPageSize, phone }: S
   const actorDim: FilterDimension = { key: 'actor', label: 'Actor', kind: 'multiselect', value: [], onChange: () => undefined, options: [], heldReason: ACTOR_LATER }
   const whenDim: FilterDimension = { key: 'when', label: 'When', kind: 'multiselect', value: [], onChange: () => undefined, options: [], heldReason: WHEN_LATER }
   const filtersOn = (state.scope ? 1 : 0) + (state.field ? 1 : 0)
+  usePageKeys(phone ? null : KEY_HINTS)
 
   const data = read.data
   const total = data?.total ?? null

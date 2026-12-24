@@ -18,6 +18,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageKeys } from '@/lib/page-keys'
 import { dateWords } from '../../channels/_lib/words'
 import { read, send } from '../../products/_tabs/api'
 import { downloadCsv } from '../../products/_tabs/csv'
@@ -38,6 +39,7 @@ const still = { sortable: false, suppressHeaderMenuButton: true } as const
 const cell = (C: (p: { row: GapRow }) => ReactNode) => ({ data }: ICellRendererParams<GapRow>) => (data ? <C row={data} /> : null)
 const rowId = ({ data }: { data: GapRow }) => data.id, SELECTION = gridSelection<GapRow>({ selectAll: 'currentPage' })
 const LAST = 'nexus:not-listed-place'
+const KEYS = [{ keyLabel: 'Enter', label: 'open what the cell holds' }, { keyLabel: 'Space', label: 'tick the row' }]
 
 function Missing({ lock }: { lock: ReadinessLock | null }) {
   const narrow = useNarrow(), router = useRouter(), say = useSay(), params = useSearchParams(), { status, has } = useAuth()
@@ -47,6 +49,7 @@ function Missing({ lock }: { lock: ReadinessLock | null }) {
   const [job, setJob] = useState<Job | null>(null), [q, setQ] = useState(''), [never, setNever] = useState(false), [picked, setPicked] = useState<string[]>([])
   const [ready, setReady] = useState<GapRow | null>(null), [markets, setMarkets] = useState<string | null>(null), [publishing, setPublishing] = useState<{ ids: string[]; families: number; keys: string[] } | null>(null)
   const grid = useRef<{ deselectAll: () => void } | null>(null), run = useRef(0)
+  usePageKeys(narrow ? null : KEYS)
 
   const load = useCallback(async (at: string | null) => {
     const mine = ++run.current
@@ -160,7 +163,7 @@ function Missing({ lock }: { lock: ReadinessLock | null }) {
             />}</div>
           ) : (
             <GridCard dock toolbar={picked.length ? bulk : <GridToolbar count={page ? <><b>{rows.length}</b> {rows.length === 1 ? 'product' : 'products'}, {plural(rows.reduce((k, g) => k + g.sizes, 0), 'size')} are not on {name}. What sells best elsewhere is on top</> : '…'} right={<GridSearchSlot compact>{search}</GridSearchSlot>} />}
-              footer={<GridSheetFooter count={page ? `${rows.length} of ${plural(all.length, 'product')}` : '…'} hints={[{ keyLabel: 'Enter', label: 'open what the cell holds' }, { keyLabel: 'Space', label: 'tick the row' }]} />}>
+              footer={<GridSheetFooter count={page ? `${rows.length} of ${plural(all.length, 'product')}` : '…'} hints={KEYS} />}>
               <NexusGrid<GapRow> fill rows="media" rowData={rows} getRowId={rowId} columnDefs={columns} rowSelection={SELECTION} suppressCellFocus={false} noRowsOverlayComponent={() => empty}
                 onGridReady={onReady} onSelectionChanged={onSelect} />
             </GridCard>

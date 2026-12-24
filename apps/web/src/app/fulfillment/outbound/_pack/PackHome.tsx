@@ -41,6 +41,7 @@ import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { workspaceFromPath, workspaceHref } from '@/lib/workspaces/paths'
+import { usePageKeys } from '@/lib/page-keys'
 import { OutboundFrame, useOutboundPipelineReading } from '../_shell/OutboundShell'
 import { needsPermission } from '../../_lib/heldWords'
 import { orderHref } from '../_lib/orderParam'
@@ -316,6 +317,7 @@ export default function PackHome() {
     { key: 'k', label: KEYS_WORDS.previous, run: () => moveFocus(-1), repeat: true },
   ]
   const hints = keyHintWords(useGridShortcuts(hostRef, shortcuts, { enabled: !narrow, fromPage: true }))
+  usePageKeys(narrow ? null : hints)
 
   // ── Words and parts ──
   const answer = picked.data

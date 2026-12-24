@@ -20,6 +20,7 @@ import { GridCard, GridSheetFooter, NexusGrid, useGridShortcuts, type ColDef, ty
 import { GridCardList, useCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, InfoTip, Tag } from '@/design-system/primitives'
+import { usePageKeys } from '@/lib/page-keys'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { REMOVAL_COLUMNS, REMOVAL_DEFAULT_COLDEF, RouteCell, WhereCell } from './removalsColumns'
 import {
@@ -109,6 +110,7 @@ export default function RemovalsScreen() {
   const hostRef = useRef<HTMLDivElement>(null)
   const shortcuts: GridShortcut[] = REMOVALS_TABS.map((t) => ({ key: t.key, label: t.label, run: () => setView(t.id) }))
   useGridShortcuts(hostRef, shortcuts, { enabled: !narrow && !stepsOpen, fromPage: true })
+  usePageKeys(narrow ? null : REMOVALS_KEY_HINTS)
 
   const tabs = useMemo(() => REMOVALS_TABS.map((t) => ({ id: t.id, label: t.label })), [])
 

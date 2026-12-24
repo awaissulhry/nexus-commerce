@@ -11,7 +11,7 @@ import type { ProductsGridRequest, ProductsListStats } from '@nexus/shared/produ
 import prisma from '../../db.js'
 import { PARENT_WORDS_SELECT, VARIANT_WORDS_SELECT, variantWords } from '../stock/variant-words.js'
 import { gridRequestToListQuery, type GridLookups } from './products-grid.contract.js'
-import { countProductStats, resolveProductsScope } from './list-products.service.js'
+import { countGridNumbers, countMissing, countProductStats } from './list-products.service.js'
 import { sizeSearch } from './size-search.js'
 
 type Stats = ProductsListStats
@@ -21,20 +21,16 @@ export interface FoundSize { id: string; sku: string; more: number }
 /** The first block of the page itself, not a family that opens and not a level inside a grouping. */
 const isTop = (body: ProductsGridRequest | undefined) => !(body?.request?.groupKeys ?? []).length
 
-/** The chips' numbers, or null when this request is not the page's own first read (the page keeps what it has). */
-export async function gridNumbers(body: ProductsGridRequest, lookups: GridLookups, own: Stats | null): Promise<Stats> {
+/**
+ * The chips' numbers; without `missing` when this request is not the page's own first read (the page keeps what it has).
+ * `admitted`: the products the list itself just counted (`listProducts`), so that nobody asks its filters a second time.
+ */
+export async function gridNumbers(body: ProductsGridRequest, lookups: GridLookups, own: Stats | null, admitted?: readonly string[]): Promise<Stats> {
   const tile = body?.context?.tile ?? null
   const { query } = tile ? gridRequestToListQuery({ ...body, context: { ...body.context, tile: null } }, lookups) : gridRequestToListQuery(body, lookups)
   if (!isTop(body)) return own ?? countProductStats(query)
-  const stats = own && !tile ? own : await countProductStats(query)
-  if ((body.request?.startRow ?? 0) > 0) return stats
-  const { where } = await resolveProductsScope(query)
-  const [photos, description, brand] = await Promise.all([
-    prisma.product.count({ where: { AND: [where, { images: { none: { mediaType: 'IMAGE' } } }] } }),
-    prisma.product.count({ where: { AND: [where, { OR: [{ description: null }, { description: '' }] }] } }),
-    prisma.product.count({ where: { AND: [where, { OR: [{ brand: null }, { brand: '' }] }] } }),
-  ])
-  return { ...stats, missing: { photos, description, brand } }
+  if ((body.request?.startRow ?? 0) > 0) return own && !tile ? own : countProductStats(query)
+  return own && !tile && admitted ? { ...own, missing: await countMissing(admitted) } : countGridNumbers(query)
 }
 
 /** Adds `variant` to the rows of sizes and `foundSize` to the main products a search found through one of their sizes. */

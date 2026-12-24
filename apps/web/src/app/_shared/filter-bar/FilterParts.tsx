@@ -8,7 +8,7 @@ import { Combobox, MultiSelect } from '@/design-system/components'
 import { FilterField } from '@/design-system/patterns'
 import { Button, FilterChip, Toggle } from '@/design-system/primitives'
 
-import { clearFilter, filterWords, type BarFilter } from './filterBarModel'
+import { clearFilter, filterWords, wordsAndMore, type BarFilter } from './filterBarModel'
 import { FilterBoxes, FilterPop, optionLabel } from './FilterPop'
 import styles from './filterBar.module.css'
 
@@ -77,11 +77,12 @@ export function FilterOnChip(part: PartProps) {
 export function FilterBoxField(part: PartProps) {
   const { host, words, props, pop, clear } = useOpener(part)
   const held = part.filter.kind === 'multiselect' ? part.filter.heldReason : null
+  const [short, more] = wordsAndMore(words.short)
   return (
     <span ref={host} className={part.filter.wide ? `${styles.field} ${styles.wide}` : styles.field}>
       <Button size="sm" block variant={words.on ? 'tonal' : 'secondary'} heldReason={held} {...props}>
         <span className={styles.fieldName}>{words.name}</span>
-        <span className={styles.fieldValue}>{words.short}</span>
+        <span className={styles.fieldValue}><span className={styles.cut}>{short}</span>{more}</span>
         {/* A yes-or-no filter opens no list: no arrow. */}
         {words.on || part.filter.kind === 'toggle' ? <span className={styles.room} /> : <ChevronDown size={14} aria-hidden />}
       </Button>
@@ -127,5 +128,5 @@ export function FilterSheetField({ filter }: { filter: BarFilter }) {
       }
     }
   }
-  return <FilterField label={filterWords(filter).name} labelId={label}>{control()}</FilterField>
+  return <FilterField label={filterWords(filter).name} labelId={label}>{filter.hint && <p className={styles.sheetHint}>{filter.hint}</p>}{control()}</FilterField>
 }

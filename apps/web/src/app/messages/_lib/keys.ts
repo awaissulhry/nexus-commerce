@@ -1,8 +1,8 @@
 /**
- * Messages — the keys of the Chats page, in one place: the page listens with `keyAction`, the "?" of the list shows
- * `KEY_HINTS`. A key never fires while a person types, or while a window is open. Pure.
+ * Messages — the keys of the Chats page, in one place: the page listens with `keyAction`; the "?" of the list and the "?"
+ * window of the app (`@/lib/page-keys`) show `KEY_HINTS`. A key never fires while a person types, or while a window is open. Pure.
  */
-export type KeyAction = 'next' | 'previous' | 'write' | 'done' | 'nothing' | 'snooze' | 'copy' | 'tick' | 'undo' | 'search' | 'keys'
+export type KeyAction = 'next' | 'previous' | 'write' | 'done' | 'nothing' | 'snooze' | 'copy' | 'tick' | 'undo' | 'search'
 
 export interface Pressed { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean }
 export function keyAction(event: Pressed): KeyAction | null {
@@ -18,7 +18,6 @@ export function keyAction(event: Pressed): KeyAction | null {
     case 'x': return 'tick'
     case 'z': return 'undo'
     case '/': return 'search'
-    case '?': return 'keys'
     default: return null
   }
 }

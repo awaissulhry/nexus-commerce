@@ -207,3 +207,33 @@ describe('a question that was asked before', () => {
     expect(pressed.rows()).toEqual([{ id: 'z' }])
   })
 })
+
+describe('two presses in one list, one right after the other', () => {
+  const withCode = (barCode: string[]) => ({ ...context, filters: { ...EMPTY_CONTEXT_FILTERS, barCode } })
+  it('🔴 a filter changed while its first answer was on the way is asked again, although the grid forgot to', async () => {
+    refreshServerSide.mockReset()
+    let now = withCode(['has'])
+    const source = createProductsDatasource<Row>({ getContext: () => now })
+    let finish!: (r: Response) => void
+    fetcher.mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
+    const waiting = source.getRows(ask().params)
+    now = withCode(['has', 'part'])
+    finish(answer([{ id: 'a' }]))
+    await waiting
+    vi.advanceTimersByTime(100)
+    expect(refreshServerSide).toHaveBeenCalledTimes(1)
+    expect(refreshServerSide).toHaveBeenCalledWith({ purge: false })
+  })
+  it('the grid that did ask again is not asked a third time, and an answer to the question on the screen asks nothing', async () => {
+    refreshServerSide.mockReset()
+    let now = withCode(['has'])
+    const source = createProductsDatasource<Row>({ getContext: () => now })
+    fetcher.mockImplementation(async () => answer([{ id: 'a' }]))
+    const first = source.getRows(ask().params)
+    now = withCode(['has', 'part'])
+    await first
+    await source.getRows(ask().params)
+    vi.advanceTimersByTime(100)
+    expect(refreshServerSide).not.toHaveBeenCalled()
+  })
+})

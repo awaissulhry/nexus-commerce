@@ -17,6 +17,7 @@ import { Button, FilterChip, Input, Select } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageKeys } from '@/lib/page-keys'
 import { whenWords } from '../../catalog/organize/_families/model'
 import { NewProductDialog } from '../next/NewProductDialog'
 import { statusUndo, type StatusChange } from '../next/quickChangeModel'
@@ -43,6 +44,7 @@ const sub = (r: UnfinishedRow) => [r.colours.length > 2 ? plural(r.colours.lengt
 type Undo = Record<string, unknown> | null
 
 const rowId = ({ data }: { data: UnfinishedRow }) => data.id, SELECTION = gridSelection<UnfinishedRow>({ selectAll: 'currentPage' })
+const KEYS = [{ keyLabel: 'Enter', label: 'open the missing fact' }, { keyLabel: 'Space', label: 'tick the row' }]
 
 export function UnfinishedClient() {
   const narrow = useNarrow(), router = useRouter(), say = useSay(), { status, has } = useAuth()
@@ -52,6 +54,7 @@ export function UnfinishedClient() {
   const [job, setJob] = useState<Job | null>(null), [chip, setChip] = useState<Chip | null>(null), [q, setQ] = useState(''), [picked, setPicked] = useState<string[]>([])
   const [making, setMaking] = useState(false), [amazon, setAmazon] = useState<UnfinishedRow | null>(null), [anyway, setAnyway] = useState<UnfinishedRow[] | null>(null), [deleting, setDeleting] = useState<UnfinishedRow[] | null>(null), [setting, setSetting] = useState<UnfinishedRow[] | null>(null)
   const grid = useRef<{ deselectAll: () => void } | null>(null), run = useRef(0), now = readAt ?? 0
+  usePageKeys(narrow ? null : KEYS)
 
   const load = useCallback(async () => {
     const mine = ++run.current
@@ -203,7 +206,7 @@ export function UnfinishedClient() {
             />}</div>
           ) : (
             <GridCard dock toolbar={picked.length ? bulk : <GridToolbar right={<GridSearchSlot compact>{search}</GridSearchSlot>}>{chips}</GridToolbar>}
-              footer={<GridSheetFooter count={!page ? '…' : rows.length === all.length && !filtered ? `${plural(all.length, 'product')} not finished · ${plural(all.reduce((k, r) => k + r.sizes, 0), 'size')}` : `${rows.length} of ${plural(all.length, 'product')}`} hints={[{ keyLabel: 'Enter', label: 'open the missing fact' }, { keyLabel: 'Space', label: 'tick the row' }]} />}>
+              footer={<GridSheetFooter count={!page ? '…' : rows.length === all.length && !filtered ? `${plural(all.length, 'product')} not finished · ${plural(all.reduce((k, r) => k + r.sizes, 0), 'size')}` : `${rows.length} of ${plural(all.length, 'product')}`} hints={KEYS} />}>
               <NexusGrid<UnfinishedRow> fill rows="media" rowData={rows} getRowId={rowId} columnDefs={columns} rowSelection={SELECTION} suppressCellFocus={false} noRowsOverlayComponent={() => empty}
                 onGridReady={onReady} onSelectionChanged={onSelect} />
             </GridCard>

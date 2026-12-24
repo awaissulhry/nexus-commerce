@@ -15,6 +15,7 @@ import { Banner, EmptyState, Thumbnail } from '@/design-system/components'
 import { GridToolbar, LiveNote } from '@/design-system/patterns'
 import { Button, FilterChip, Input, Pill, Skeleton } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
+import { usePageKeys } from '@/lib/page-keys'
 import { AreaPage } from '../../fulfillment/_area/AreaShell'
 import { AreaToolbarEnd } from '../../fulfillment/_ui/AreaToolbarEnd'
 import { useAnswer } from '../../insights/_lib/useAnswer'
@@ -163,6 +164,7 @@ export function SalesPage() {
   }
   const press = () => setWindow({ what: 'new' })
   const focused = () => { const cell = grid.current?.getFocusedCell(); const row = cell ? grid.current?.getDisplayedRowAtIndex(cell.rowIndex)?.data : undefined; return row && !isHead(row) ? row : undefined }
+  usePageKeys(narrow ? null : heldEdit ? KEYS.filter((key) => key.keyLabel === '/' || key.keyLabel === 'Enter') : KEYS)
   useKeys({
     '/': () => document.querySelector<HTMLInputElement>('[data-sale-search] input')?.focus(), n: () => { if (!heldEdit) press() },
     Enter: () => { const r = focused(); if (r) setOpen(r.id) }, e: () => { const r = focused(); if (r && !heldEdit && r.actions.includes('END')) void end(r) },

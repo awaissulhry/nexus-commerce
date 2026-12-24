@@ -13,6 +13,7 @@ import { GridCard, GridDensityProvider, GridSheetFooter, NexusGrid, actionsColum
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, FilterChip, Input, SegmentedControl, Skeleton, Tag, Toggle } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
+import { usePageKeys } from '@/lib/page-keys'
 import { get, send } from '../../_lib/api'
 import { MESSAGES_ROOT } from '../../_lib/messagesRoutes'
 import { useNow } from '../../_lib/useNow'
@@ -154,6 +155,7 @@ function RuleCards({ rows, held, busy, onFlip, onEdit, onNew }: { onNew: () => v
   )
 }
 
+const KEYS = [{ keyLabel: 'Enter', label: 'edit the text' }]
 interface TextsRead { view: TextsView | null; error: string | null; refresh: () => Promise<void> }
 function useTexts(ruleId: string | null): TextsRead {
   const [read, setRead] = useState<{ view: TextsView | null; error: string | null }>({ view: null, error: null })
@@ -171,6 +173,7 @@ function useTexts(ruleId: string | null): TextsRead {
 function Texts({ rules, rule, texts, held, aiHeld, narrow, onRule, onOpen, onSaved }: { rules: readonly RuleView[]; rule: RuleView; texts: TextsRead; held: string | null; aiHeld: string | null; narrow: boolean; onRule: (id: string) => void; onOpen: (targetId: string) => void; onSaved: (id?: string) => Promise<void> }) {
   const { toast } = useToast()
   const { view, error, refresh } = texts
+  usePageKeys(narrow || !view ? null : KEYS)
   const [q, setQ] = useState('')
   const [todo, setTodo] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -210,7 +213,7 @@ function Texts({ rules, rule, texts, held, aiHeld, narrow, onRule, onOpen, onSav
   )
   return (
     <section aria-label="Texts per product" className={s.panel}>
-      <GridCard toolbar={<GridToolbar right={<>{search}{button}</>}><h2 className={s.h}>Texts per product</h2>{pick}{chip}</GridToolbar>} footer={<GridSheetFooter count={`${counted} · “Type” = product type`} hints={[{ keyLabel: 'Enter', label: 'edit the text' }]} />}>
+      <GridCard toolbar={<GridToolbar right={<>{search}{button}</>}><h2 className={s.h}>Texts per product</h2>{pick}{chip}</GridToolbar>} footer={<GridSheetFooter count={`${counted} · “Type” = product type`} hints={KEYS} />}>
         <NexusGrid<TextsRow> domLayout="autoHeight" rows="two-line" rowData={rows} getRowId={textId} columnDefs={columns} suppressCellFocus={false}
           onRowClicked={rowClicked} />
       </GridCard>

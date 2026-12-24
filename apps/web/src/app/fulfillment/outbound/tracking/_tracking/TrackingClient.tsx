@@ -37,6 +37,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { CommandKey, commandConflictMessage, keepsKey, sendCommand } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
+import { usePageKeys } from '@/lib/page-keys'
 import { usePageRouter } from '../../../_area/pageRouter'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { outboundHref } from '../../_lib/outboundRoutes'
@@ -505,6 +506,7 @@ export default function TrackingClient() {
     { key: 'Escape', label: 'Clear the ticks', disabled: !tickable, run: clearTicks },
   ]
   useGridShortcuts(hostRef, shortcuts, { enabled: !ask && !state.upload, fromPage: true })
+  usePageKeys(narrow ? null : keyHints(state.tab))
 
   // ── Tabs, channel cards, filters ──
   const counts = uploads?.counts ?? null

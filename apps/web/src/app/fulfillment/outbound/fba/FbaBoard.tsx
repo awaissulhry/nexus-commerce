@@ -24,6 +24,7 @@ import { ProgressBar } from '@/design-system/components'
 import { GridKeyHint } from '@/design-system/grid'
 import { FilterBar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input, Pill, Tag } from '@/design-system/primitives'
+import { usePageKeys } from '@/lib/page-keys'
 
 import {
   LANES, LANE_COPY, RECONCILE_HREF, allClear, boardCountLine, boardSummary, phoneLane, type Board, type BoardCard, type CardAction, type CardActionId, type Lane,
@@ -129,6 +130,7 @@ export function FbaBoard(props: FbaBoardProps) {
   }, [keysOn, cards])
 
   const hints = useMemo(() => BOARD_KEYS.map((h) => ({ keyLabel: h.keyLabel, label: h.label })), [])
+  usePageKeys(phone ? null : hints)
 
   return (
     <div ref={hostRef} className={phone ? `${s.board} ${s.phone}` : s.board}>

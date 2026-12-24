@@ -44,19 +44,6 @@
 .dot[data-tone='warning'] { background: var(--nds-warning); }
 .dot[data-tone='danger'] { background: var(--nds-danger); }
 
-/* ── The filters, one line under the numbers; a second line when they need it ─────────────────────── */
-.filters {
-  display: flex;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-6);
-  min-height: 38px;
-  box-sizing: border-box;
-  padding: 5px var(--nds-space-6);
-  border-bottom: 1px solid var(--nds-border-subtle);
-}
-.filter { display: inline-flex; align-items: center; }
 /* One bar, one line: under 1600px the row heights fold into a small button (DensityControl). */
 .wideOnly, .tightOnly { display: inline-flex; flex: none; }
 @media (min-width: 1600px) { .tightOnly { display: none; } }
@@ -66,13 +53,10 @@
 /* The filter bar is open: on a low screen the page scrolls rather than leave no room for the products. */
 .withFilters { --nds-grid-sheet-min: 560px; }
 @media (max-width: 1279px) { .withFilters { --nds-grid-sheet-min: 640px; } }
-.filter[data-on] { gap: 1px; }
-.grow { flex: 1; }
 
 /* A phone: the numbers take a line of their own and slide sideways inside it, never the page. */
 @media (max-width: 760px) {
   .numbers { flex: 1 0 100%; order: 5; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-  .filters { min-height: 0; }
 }
 
 /* ── A row that is being read (LoadingRow.tsx) ─────────────────────────────────────────────────────── */

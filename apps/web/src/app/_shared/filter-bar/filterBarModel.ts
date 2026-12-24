@@ -11,7 +11,11 @@ import { matchGridShortcut, type ShortcutContainer, type ShortcutKeyEvent } from
 
 type BarDimension = Exclude<FilterDimension, { kind: 'date' | 'dateRange' }>
 
-export type BarFilter<G extends string = string> = BarDimension & { group: G }
+export type BarFilter<G extends string = string> = BarDimension & {
+  group: G
+  /** One sentence on what the filter means, where its name does not say it: it stands over its list. */
+  hint?: string
+}
 
 export interface FilterGroup<G extends string = string> {
   id: G
@@ -78,13 +82,19 @@ export function filterWords(filter: BarFilter): FilterWords {
   return { name: filterName(filter), on: pick !== null, value: pick?.value ?? rest, short: pick?.short ?? rest, full: pick?.full ?? rest }
 }
 
+/** "In stock +1" in two parts: in a narrow field the name gives way, never the number. */
+export function wordsAndMore(short: string): [words: string, more: string] {
+  const cut = /^(.*\S)( \+\d+)$/.exec(short)
+  return cut ? [cut[1], cut[2]] : [short, '']
+}
+
 /** The filters in their groups, in the groups' order; a group without a filter is not drawn. */
 export function inGroups(groups: readonly FilterGroup[], filters: readonly BarFilter[]): Array<FilterGroup & { filters: BarFilter[] }> {
   return groups.map((group) => ({ ...group, filters: filters.filter((filter) => filter.group === group.id) })).filter((group) => group.filters.length > 0)
 }
 
 /** The room of the open bar in pixels: the narrowest field, between two fields, between two groups. */
-export const FIELD_MIN = 190
+export const FIELD_MIN = 180
 export const FIELD_GAP = 8
 export const GROUP_GAP = 24
 /** The narrowest field while the groups stand under each other (`.fields` in the stylesheet). */

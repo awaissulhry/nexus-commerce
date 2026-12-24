@@ -72,7 +72,8 @@
 .field { position: relative; display: grid; min-width: 0; }
 .wide { grid-column: span min(2, var(--columns, 1)); }
 .fieldName { flex: none; color: var(--nds-text-2); font-weight: var(--nds-font-weight-normal); }
-.fieldValue { flex: 1 1 auto; overflow: hidden; min-width: 0; line-height: 1.4; text-align: end; text-overflow: ellipsis; }
+.fieldValue { display: flex; flex: 1 1 auto; justify-content: flex-end; min-width: 0; line-height: 1.4; white-space: pre; }
+.cut { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
 
 /* ── What opens under a filter ───────────────────────────────────────────────── */
 .boxes { display: flex; gap: var(--nds-space-8); }
@@ -80,6 +81,9 @@
 .form { width: 236px; }
 .formEnd { display: flex; justify-content: flex-end; gap: var(--nds-space-6); }
 
+.hint { max-width: 300px; margin: var(--nds-space-4) var(--nds-space-8) var(--nds-space-8); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); line-height: 1.4; }
+
 /* ── The phone's sheet ───────────────────────────────────────────────────────── */
 .sheetGroup + .sheetGroup { margin-top: var(--nds-space-24); }
 .sheetName { margin: 0 0 var(--nds-space-10); color: var(--nds-text); font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-bold); }
+.sheetHint { margin: 0 0 var(--nds-space-6); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); line-height: 1.4; }

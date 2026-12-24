@@ -43,6 +43,7 @@ import { usePageRouter } from '../../_area/pageRouter'
 import {
   FBA_ROUTES, commandSlot, isFbaPlanEvent, planProductIds, readOnePlanAnswer, readPlanAnswer, readPlanListAnswer,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
+import { usePageKeys } from '@/lib/page-keys'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { useSupplyStatusChanged } from '../../_area/supply/useSupplyLive'
 import { OutboundFrame } from '../_shell/OutboundShell'
@@ -52,7 +53,7 @@ import { FbaPlanModal } from './FbaPlanModal'
 import { NewSendPicker, startSendNow } from './send/NewSend'
 import { boardOrder, buildBoard, type BoardCard, type CardActionId, type Lane } from './fbaBoardModel'
 import {
-  FBA_HOME_VIEWS, HOME_COPY, VIEW_LABEL, automationPill, fbaSkusHeader, headerAges, needsViewWritten, parseHomeParams, pollsFor, readAutomationHome, restockAge, viewIsBuilt, withHomeParams,
+  FBA_HOME_VIEWS, HOME_COPY, VIEW_KEYS, VIEW_LABEL, automationPill, fbaSkusHeader, headerAges, needsViewWritten, parseHomeParams, pollsFor, readAutomationHome, restockAge, viewIsBuilt, withHomeParams,
   type AutomationHomeAnswer, type FbaHomeParams, type FbaHomeView, type StockRead,
 } from './fbaHome'
 import ProposalsView from './views/ProposalsView'
@@ -388,6 +389,7 @@ export default function FbaHomeClient() {
   const shownAges = readAgesWords(today?.readAges, Date.now(), TIME_ZONE, stockRead) ?? ages
   const narrow = useNarrow()
   const phone = narrow
+  usePageKeys(phone ? null : VIEW_KEYS)
   const pill = automationPill(auto, { timeZone: TIME_ZONE, failed: autoFailed })
   const shipmentsCount = board ? board.total : null
   const tabs = FBA_HOME_VIEWS.map((v) => ({

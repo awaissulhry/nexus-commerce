@@ -34,7 +34,7 @@ const grid = (request: ProductsGridRequest) => inside(async () => {
   const { query } = gridRequestToListQuery(request, LOOKUPS)
   const result = await listProducts({ ...query, asOf: new Date() })
   if (result.status !== 200) throw new Error('no answer')
-  return { total: result.body.total, stats: await gridNumbers(request, LOOKUPS, result.body.stats), rows: await withGridExtras(result.body.products as Array<{ id: string; parentId: string | null }>, query.parentId ? undefined : query.search) }
+  return { total: result.body.total, stats: await gridNumbers(request, LOOKUPS, result.body.stats, result.admitted), rows: await withGridExtras(result.body.products as Array<{ id: string; parentId: string | null }>, query.parentId ? undefined : query.search) }
 })
 
 beforeAll(async () => {
@@ -96,6 +96,10 @@ describe('the numbers on the chips', () => {
   })
   it('follow the other filters', async () => {
     expect((await grid(body({ brand: 'Other' }))).stats).toMatchObject({ total: 1, active: 0, missing: { photos: 1, description: 0, brand: 0 } })
+  })
+  it('say the same whether the list hands over what it counted or not', async () => {
+    const request = body({ brand: 'Other' })
+    expect(await inside(() => gridNumbers(request, LOOKUPS, null))).toMatchObject((await grid(request)).stats)
   })
   it('a later block and an opened family do not count again', async () => {
     expect((await grid(body({ startRow: 100 }))).stats.missing).toBeUndefined()

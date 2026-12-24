@@ -38,6 +38,7 @@ import { Button, FilterChip, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
+import { usePageKeys } from '@/lib/page-keys'
 import { usePageRouter } from '../../../_area/pageRouter'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { needsPermission } from '../../../_lib/heldWords'
@@ -234,6 +235,7 @@ export default function EndOfDayScreen() {
   ]
   // The keys the Outbound way (R3): lower-case letters, through the area's one word list.
   const hints = keyHintWords(useGridShortcuts(hostRef, shortcuts, { enabled: !narrow && allowed, fromPage: true }))
+  usePageKeys(narrow || !allowed ? null : hints)
 
   // ── Step 2 ──
   const pickupRowsToday = useMemo(() => {

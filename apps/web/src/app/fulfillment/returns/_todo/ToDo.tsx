@@ -14,6 +14,7 @@ import { actionsColumn, GridCard, GridSearchSlot, GridSelectionActions, GridShee
 import { GridCardList } from '@/design-system/grid/card-list'
 import { GridToolbar, LiveNote } from '@/design-system/patterns'
 import { Button, FilterChip, Input, Skeleton } from '@/design-system/primitives'
+import { usePageKeys } from '@/lib/page-keys'
 import { AreaPage } from '../../_area/AreaShell'
 import { useAnswer } from '../../../insights/_lib/useAnswer'
 import { clock } from '../../../channels/_lib/words'
@@ -51,6 +52,7 @@ export function ToDo() {
   const view = read.data
   const rows = useMemo(() => (view?.rows ?? []).filter((row) => rowHas(row, typed)), [view, typed])
   const list = useListGrid<ReturnRow>(box, useCallback((row: ReturnRow) => openReturn(row.id), []))
+  usePageKeys(narrow ? null : HINTS)
   const { ticked, setTicked, clear } = list
   const name = step ? STEPS[step].name : 'To do'
   usePublishReturnList(useMemo<ReturnList | null>(() => (view ? { name, rows } : null), [view, rows, name]))

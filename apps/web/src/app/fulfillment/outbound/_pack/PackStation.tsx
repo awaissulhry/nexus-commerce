@@ -40,6 +40,7 @@ import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageKeys } from '@/lib/page-keys'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { orderHref } from '../_lib/orderParam'
 import { keyHintWords } from '../../_lib/keyHintWords'
@@ -455,6 +456,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
   ]
   const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !!shipment, fromPage: true })
   const keyHints = useMemo(() => [SCANNER_HINT, ...keyHintWords(hints).map((h) => ({ ...h, disabled: false }))], [hints])
+  usePageKeys(keyHintWords(hints))
 
   const actions = (
     <>

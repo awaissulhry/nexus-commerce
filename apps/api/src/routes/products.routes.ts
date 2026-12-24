@@ -186,7 +186,7 @@ const productsRoutes: FastifyPluginAsync = async (fastify) => {
         const result = await listProducts(query)
         if (result.status !== 200) throw new Error('listProducts returned 304 without an ETag matcher')
         const { products, total, salesUnattributed } = result.body
-        const [rows, stats] = await Promise.all([withGridExtras(products, query.parentId ? undefined : query.search), gridNumbers(body, lookups, result.body.stats)])
+        const [rows, stats] = await Promise.all([withGridExtras(products, query.parentId ? undefined : query.search), gridNumbers(body, lookups, result.body.stats, result.admitted)])
         const response: ProductsGridResponse = { rows, rowCount: total, stats, salesUnattributed, unsupported }
         return response
       })

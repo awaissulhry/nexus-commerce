@@ -83,6 +83,8 @@ const KEPT_ANSWERS = 12
 /** A question asked again: an answer younger than the first is the answer; up to the second it is shown while the server is asked. */
 const SURE_MS = 4_000
 const SHOWN_MS = 5 * 60_000
+/** The grid asks again within a few milliseconds of an answer, when it does. */
+const FORGOTTEN_MS = 40
 /** What was read ahead waits this long for its press. */
 const AHEAD_MS = 15_000
 
@@ -247,6 +249,9 @@ export function createProductsDatasource<TRow extends { id: string }>({
           onTopLevel?.({ total: answer.total, stats: answer.response.stats, response: answer.response })
         }
         params.success({ rowData: patched(answer.rows), rowCount: answer.total })
+        // Two presses in one list: a refresh that the grid is told while the first one is being read can be forgotten, and the
+        // rows then answered the question of before for good. The newest answer checks, a moment after the grid had its chance.
+        if (rootVersion !== null) setTimeout(() => { if (rootVersion === rootRequest && !params.api.isDestroyed() && rootBody(request).question !== question) params.api.refreshServerSide({ purge: false }) }, FORGOTTEN_MS)
       }
       if (root) {
         const another = shown !== question

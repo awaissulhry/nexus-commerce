@@ -36,6 +36,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
+import { usePageKeys } from '@/lib/page-keys'
 import { usePageRouter } from '../../_area/pageRouter'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { orderHref } from '../_lib/orderParam'
@@ -390,6 +391,7 @@ function PickList() {
   ]
   const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !narrow, fromPage: true })
   const keyHints = useMemo(() => [...keyHintWords(hints, PICK_TABS.map((t) => t.key)), ...(onToPick ? PICK_GESTURE_HINTS : [])], [hints, onToPick])
+  usePageKeys(narrow ? null : keyHints)
 
   // ── Words ──
   const tabs = useMemo(() => pickTabs({ toPick: reads.toPick.data, picked: reads.picked.data, batches: reads.batches.data }).map((t) => ({
