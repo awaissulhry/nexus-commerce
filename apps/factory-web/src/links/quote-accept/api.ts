@@ -63,6 +63,7 @@ export const linkQuoteSchema = z.object({
   message: z.string(),
   answers: z.array(z.object({ action: z.enum(['accept', 'decline']), typedName: z.enum(['required', 'optional', 'none']), email: z.boolean(), noWithdrawal: z.boolean() })),
   acceptance: z.object({ signerName: z.string(), acceptedAt: z.string(), documentSha256: z.string(), termsVersion: z.string().nullable() }).nullable(),
+  orderConfirmed: z.boolean(),
   deposit: z
     .object({
       id: z.string(),

@@ -438,13 +438,15 @@ function lookTable(input: DocumentInput, paper: Paper, look: AttachedLook, words
 
 /** All pieces of a paper's goods; goods counted in several units: one sum for each. */
 function piecesOf(lines: readonly DocumentLine[], language: DocumentLanguage): string {
-  const byUnit = new Map<string, Decimal>()
+  const byUnit = new Map<string, { typed: string; sum: Decimal }>()
   for (const line of lines) {
     if (line.counts === false) continue
-    const unit = isPieceUnit(line.uom) ? '' : line.uom.trim().toUpperCase()
-    byUnit.set(unit, (byUnit.get(unit) ?? new Dec(0)).plus(new Dec(line.quantity)))
+    // One sum for one unit, however it was typed (MQ and M2).
+    const unit = isPieceUnit(line.uom) ? '' : unitShort(line.uom, language)
+    const before = byUnit.get(unit)
+    byUnit.set(unit, { typed: before?.typed ?? line.uom, sum: (before?.sum ?? new Dec(0)).plus(new Dec(line.quantity)) })
   }
-  return [...byUnit].map(([unit, sum]) => `${formatQuantity(sum.toFixed(4), language)}${unit ? ` ${unitShort(unit, language, sum.toFixed(4))}` : ''}`).join(' + ')
+  return [...byUnit].map(([unit, { typed, sum }]) => `${formatQuantity(sum.toFixed(4), language)}${unit ? ` ${unitShort(typed, language, sum.toFixed(4))}` : ''}`).join(' + ')
 }
 
 function referenceFacts(input: DocumentInput, words: DocumentWords, look = false): ComposedFact[] {

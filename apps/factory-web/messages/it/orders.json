@@ -598,6 +598,7 @@
     "totalAfter": "Totale dopo",
     "difference": "Differenza",
     "whyIf": "Perché (se vuoi)",
+    "whyRead": "Il cliente lo legge.",
     "whyHolder": "Per esempio: il cliente ha aggiunto un pilota",
     "askAll": "Chiedi al cliente di accettare il nuovo ordine",
     "askSmall": "Il cliente riceve una riga in chat e un solo pulsante: Accetta. Le modifiche valgono subito in entrambi i casi.",

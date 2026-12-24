@@ -4,6 +4,7 @@ import { InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/err
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
+import { ORDER_OF_QUOTE_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
 import { orderFromVersion, type AcceptedLine } from '@nexus/factory-domain/sales/orders/orders'
 import { NOBODY_PASSES } from '@nexus/factory-domain/sales/orders/order-stops'
 import type { CommandTools } from '../../../core/command'
@@ -78,8 +79,11 @@ async function linkDeposits(tools: CommandTools, order: { id: string; companyId:
  */
 export async function makeOrderInCommand(tools: CommandTools, versionId: string, customerRef?: string | null, office?: { readonly override?: OverrideInput | null | undefined }): Promise<MadeOrder> {
   const { tx, now } = tools
-  const existing = await tx.salesOrder.findFirst({ where: { quoteVersionId: versionId }, select: { id: true, number: true, companyId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
-  if (existing) return { order: { id: existing.id, number: existing.number }, created: false, waits: null, linkedDepositRequestIds: await linkDeposits(tools, existing, versionId) }
+  const existing = await tx.salesOrder.findFirst({ where: { quoteVersionId: versionId }, select: { id: true, number: true, companyId: true, quoteVersion: { select: { quoteId: true } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  if (existing) {
+    if (existing.quoteVersion) await nameOrderOnRequests(tools, existing.quoteVersion.quoteId, existing.id)
+    return { order: { id: existing.id, number: existing.number }, created: false, waits: null, linkedDepositRequestIds: await linkDeposits(tools, existing, versionId) }
+  }
 
   const version = await tx.quoteVersion.findUnique({
     where: { id: versionId },
@@ -353,7 +357,22 @@ export async function makeOrderInCommand(tools: CommandTools, versionId: string,
     companyId: quote.companyId,
     payload: { orderId: id, number: number.formatted, quoteId: quote.id, versionId: version.id, partyId: version.partyId, depositRequestIds: linked },
   })
+  await nameOrderOnRequests(tools, quote.id, id)
   return { order: { id, number: number.formatted }, created: true, waits: null, linkedDepositRequestIds: linked }
+}
+
+/**
+ * The customer's sent order that the office answered with this quote names the order made from it: its chat, its people, its designer and its open
+ * asks are the order's from now on, as when the office makes the order itself. Once: a request that names its order already is left alone.
+ */
+async function nameOrderOnRequests(tools: CommandTools, quoteId: string, orderId: string): Promise<void> {
+  const { tx, now } = tools
+  const requests = await tx.portalOrderRequest.findMany({ where: { quoteId, status: 'ACCEPTED', salesOrderId: null }, select: { id: true, number: true, companyId: true, partyId: true, version: true }, orderBy: { id: 'asc' } })
+  for (const request of requests) {
+    await tx.portalOrderRequest.update({ where: { id: request.id }, data: { salesOrderId: orderId, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+    tools.audit({ action: ORDER_OF_QUOTE_ACTION, recordType: 'PortalOrderRequest', recordId: request.id, companyId: request.companyId, before: { salesOrderId: null }, after: { salesOrderId: orderId, quoteId } })
+    tools.emit({ type: 'portal_order_request.accepted', subject: request.id, companyId: request.companyId, payload: { requestId: request.id, number: request.number!, partyId: request.partyId, salesOrderId: orderId, quoteId } })
+  }
 }
 
 /** B-W2b-330: the waterfall of the quote line an order line is made from, when it has one. */

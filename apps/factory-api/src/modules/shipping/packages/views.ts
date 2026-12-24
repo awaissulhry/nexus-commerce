@@ -15,7 +15,7 @@ import type { LinePicture } from '../../sales/portal-orders/line-pictures'
 import type { CustomerPicture, MadeFor } from './made-for'
 import { boxesOf, officeBoxesOf, type BoxesView, type BoxReader, type BoxShipment, type OfficeBoxesView } from '../box-receipt/store'
 import { twinNamesOf } from '../twin-names'
-import { UNPAID_AT_LEAVING } from '../warehouse-leg/payment'
+import { unpaidAtLeaving } from '../warehouse-leg/payment'
 import type { FloorPackageView, OfficePackageView, PortalPackageView } from './contract'
 import { packersOf, type PackerView } from './packer'
 import { customerPieces, pieceNames, type CustomerPieces, type PieceOf } from './pieces'
@@ -331,7 +331,7 @@ export async function officeFacts(db: Reader, facts: ReadonlyMap<string, Package
   const labelIds = packs.flatMap((pack) => (pack.labelFileId ? [pack.labelFileId] : []))
   const labels = new Map((labelIds.length > 0 ? await db.storedFile.findMany({ where: { id: { in: labelIds } }, select: { id: true, originalName: true } }) : []).map((file) => [file.id, file.originalName]))
   const orderIds = [...new Set([...names.values()].map((name) => name.orderId))]
-  const unpaid = new Set((orderIds.length > 0 ? await db.salesOrderMilestone.findMany({ where: { orderId: { in: orderIds }, ...UNPAID_AT_LEAVING }, select: { orderId: true } }) : []).map((step) => step.orderId))
+  const unpaid = await unpaidAtLeaving(db, orderIds)
   const countries = new Map((orderIds.length > 0 ? await db.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, shipTo: true } }) : []).map((order) => [order.id, countryOf(order.shipTo)]))
   const cells = ids.length > 0 ? await db.workOrderSize.findMany({ where: { salesOrderLineId: { in: ids } }, select: { salesOrderLineId: true, siteId: true } }) : []
   const sites = new Map<string, string[]>()

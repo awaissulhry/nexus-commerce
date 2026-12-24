@@ -105,6 +105,9 @@ async function linkView(request: FastifyRequest, facts: LinkFacts) {
     const company = await client.company.findUnique({ where: { id: quote.companyId }, select: { legalName: true, tradeName: true } })
     const labels = await lineLabels(client, lines)
     const deposit = version.status === 'ACCEPTED' ? await depositOfVersion(client, version.id) : null
+    // The order made of it: most are confirmed with the yes, some wait for a check of ours. The page says which, never a promise of a day.
+    const order = version.status === 'ACCEPTED' ? await client.salesOrder.findFirst({ where: { quoteVersionId: version.id }, orderBy: { id: 'asc' }, select: { status: true } }) : null
+    const orderConfirmed = order !== null && order.status !== 'PENDING_APPROVAL' && order.status !== 'CANCELLED'
     const language = version.language === 'en' ? 'en' : 'it'
     // Q2 = A (next round PR-12, D6): the bank's reference KEEPS the office number (unique for the factory's bank); every other
     // number this page shows is the customer's own.
@@ -116,7 +119,7 @@ async function linkView(request: FastifyRequest, facts: LinkFacts) {
     const showDiscount = await discountShownFor(client, terms?.priceListVersionId ?? null)
     // B-W2b-374 (XF3:03): the page shows the options the PDF printed (the library's names read in the tenant's scope).
     const options = await quoteLinesPrinted(client, lines.map((line) => line.id), language)
-    return { company, labels, deposit, instructions, depositDueDays, showDiscount, options }
+    return { company, labels, deposit, instructions, depositDueDays, showDiscount, options, orderConfirmed }
   })
   const customer = customerQuoteOf({
     quote,
@@ -183,6 +186,7 @@ async function linkView(request: FastifyRequest, facts: LinkFacts) {
     message: status.message,
     answers,
     acceptance: acceptance ? { signerName: acceptance.signerName, acceptedAt: toUtcIso(acceptance.acceptedAt), documentSha256: acceptance.documentSha256, termsVersion: acceptance.termsVersion } : null,
+    orderConfirmed: extra.orderConfirmed,
     deposit:
       extra.deposit && extra.instructions
         ? (() => {

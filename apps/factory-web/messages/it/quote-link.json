@@ -109,7 +109,8 @@
     "terms": "Versione delle condizioni",
     "next": "Cosa succede ora",
     "stepDeposit": "Pagate l'acconto di {amount} entro il {date}.",
-    "stepConfirm": "Confermiamo l'ordine entro un giorno lavorativo."
+    "stepConfirm": "Guardiamo il vostro ordine e lo confermiamo.",
+    "stepConfirmed": "Il vostro ordine è confermato."
   },
   "deposit": {
     "account": "Numero di conto",

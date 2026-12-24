@@ -194,6 +194,8 @@ const customLine = output({
   priceNow: money.price(z.string().nullable()).optional(),
   /** s2-lines-tabs: where `priceNow` comes from — HAND (our price typed on the line), AGREED, OFFER (not agreed yet), LIST; null: no price. The price grain only. */
   priceSource: money.price(z.enum(REQUEST_PRICE_SOURCES).nullable()).optional(),
+  /** The office only: the name of the price list a LIST price stands in; null: another source. */
+  priceList: money.price(z.string().nullable()).optional(),
   /** owb-po-lms2: the line's small picture (the portal order record's shape and rule, lms1): only the small preview's address (60 seconds; null until it exists); null: none. */
   picture: output({ small: output({ url: z.string(), expiresAt: at }).nullable() }).nullable().optional(),
   /** owr-s2-1 P11 c (D3 a): the line's FRONT and BACK pictures in its colour (the portal order record's `pictures`, by the same walls as `picture`: both doors read the same); null: none marked. */
@@ -336,6 +338,8 @@ const line = output({
   priceNow: money.price(z.string().nullable()),
   /** s2-lines-tabs: where `priceNow` comes from, as a custom line's (HAND · AGREED · OFFER · LIST; null: no price). The price grain only. */
   priceSource: money.price(z.enum(REQUEST_PRICE_SOURCES).nullable()).optional(),
+  /** The office only: the name of the price list a LIST price stands in; null: another source. */
+  priceList: money.price(z.string().nullable()).optional(),
   amount: money.price(z.string().nullable()),
   note: z.string().nullable(),
   /** A reorder line: the order line it came from. */

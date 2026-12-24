@@ -103,6 +103,8 @@ export const PICTURE_SET_ACTION = 'orders.picture.set'
 /** The baskets of a line show another design than the one they were printed with (a row on the line: its file). */
 export const NEW_DESIGN_ON_FLOOR_ACTION = 'production.newDesignOnFloor'
 export const TAKE_BACK_ACTION = 'portalOrdering.takeBack'
+/** A sent order answered with a quote names the order made from it: kept in its history, and no row of the log (the order's own "Confirmed" says it). */
+export const ORDER_OF_QUOTE_ACTION = 'portalOrdering.orderOfQuote'
 export const LEG_ARRIVED_ACTION = 'shipping.warehouseLeg.arrived'
 export const LEG_FORWARDED_ACTION = 'shipping.warehouseLeg.forwarded'
 export const LEG_LABEL_ACTION = 'shipping.warehouseLeg.label'

@@ -27,7 +27,7 @@ import { LinesGrid, type LinesGridDoor } from '../view/LinesGrid'
 import { deliverOptionsOf, useCellWindows, useProductOptions, type NewProductDoor } from '../view/cell-windows'
 import { QuickField } from '../view/QuickField'
 import { HiddenCell } from '../view/HiddenCell' // N22 (session 6)
-import { CELL_OF_FIELD, cellFilesOf, copyOfRow, copyWayOf, draftGridLinesOf, isHiddenShipTo, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, shipToWords, shownShipTo, sizesOutOf, takeOutOf, writeDraftRows, writeWithFactoryPrices, type DraftGridLine, type DraftGridRequest, type DraftLinesActions, type DraftLinesModel, type SaveFactoryPrice, type SaveGridRows, type SizeOut } from './model'
+import { CELL_OF_FIELD, cellFilesOf, copyOfRow, copyWayOf, draftGridLinesOf, isHiddenShipTo, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, priceFromWords, productFaceOfLine, refusedWordsOf, shipToWords, shownShipTo, sizesOutOf, takeOutOf, writeDraftRows, writeWithFactoryPrices, type DraftGridLine, type DraftGridRequest, type DraftLinesActions, type DraftLinesModel, type SaveFactoryPrice, type SaveGridRows, type SizeOut } from './model'
 
 /** What a host gives the draft's grid beyond the lines' model and actions. */
 export interface DraftGridHost {
@@ -387,6 +387,8 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
           t,
           brand: (line) => byLine(line)?.own ?? null,
           factory: (line) => byLine(line)?.list ?? null,
+          // The office reads where our price comes from, before the Confirm takes it.
+          ...(door === 'office' ? { factorySub: (line: DraftGridLine) => priceFromWords(byLine(line), t), factoryHint: (line: DraftGridLine) => priceFromWords(byLine(line), t) } : {}),
           pieces: (line) => line.pieces,
           brandSub: (line) => (line.rowsOfLine > 1 ? t(line.person ? 'price.allPeople' : 'price.allSizes', { count: line.rowsOfLine }) : null),
           // The customer types its own price; the office reads it (its route takes none), and types the factory's.

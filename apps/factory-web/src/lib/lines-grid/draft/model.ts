@@ -627,3 +627,12 @@ export function layoutForDraft(layout: GridLayout): LineLayout | null {
   const keys = (ids: readonly string[]) => [...new Set(ids.map(toServer))].slice(0, LAYOUT_LIMITS.keys)
   return { hidden: keys(layout.hidden ?? []), order: keys(layout.order), labels: named }
 }
+
+/** Where our price of a line comes from, in words: agreed, typed for this order, or the price list by its name; null: no price, or it is not told. */
+export function priceFromWords(price: LinePrices['byLine'][string] | undefined, t: (key: string) => string): string | null {
+  if (!price?.list) return null
+  if (price.source === 'AGREED') return t('price.agreed')
+  if (price.source === 'HAND') return t('price.hand')
+  if (price.source === 'LIST') return price.listName ?? t('price.fromList')
+  return null
+}
