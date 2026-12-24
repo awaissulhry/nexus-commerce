@@ -149,6 +149,8 @@ function Maker({ start, planId, hourly }: MakerProps) {
   }), [board])
   const products = useMemo((): PickGroup[] => (options?.productLines ?? []).map((p) => ({ id: p.id, name: p.name, sub: `${p.sku} · ${p.variations} ${p.variations === 1 ? 'variation' : 'variations'}`, campaignIds: p.campaigns })), [options])
   const conflicts = useMemo(() => detectScheduleConflicts(ids, Object.fromEntries(board.plans.flatMap((p) => p.campaignIds.map((id) => [id, { groupId: p.id, groupName: p.name }]))), planId ?? undefined), [ids, board, planId])
+  /** A campaign of the plan's portfolio joins at every save, so only the others can stay in their plan. */
+  const loose = useMemo(() => conflicts.filter((c) => !folder.includes(c.campaignId)), [conflicts, folder])
 
   // ── what the server says about it, while it is made ──
   const asked = useSettled({ campaignIds: ids, timezone: d.timezone }, 400)
@@ -293,12 +295,12 @@ function Maker({ start, planId, hourly }: MakerProps) {
       )}
       {edit && d.portfolioId === was.portfolioId && joiners.length > 0 && <p className="ads-small ads-sub">{plural(joiners.length)} of the portfolio {joiners.length === 1 ? 'is' : 'are'} not in the plan yet: {joiners.length === 1 ? 'it joins' : 'they join'} with your next save.</p>}
       {conflicts.length > 0 && (
-        <Banner tone="warning" title={`${conflicts.length === 1 ? '1 campaign runs' : `${conflicts.length} campaigns run`} in another plan now`} action={d.portfolioId ? undefined : <Button size="sm" onClick={() => setCampaigns(d.campaignIds.filter((id) => !conflicts.some((c) => c.campaignId === id)))}>Leave {conflicts.length === 1 ? 'it' : 'them'} there</Button>}>
-          {conflicts.slice(0, 3).map((c) => `“${nameOf(c.campaignId)}” is in “${c.groupName}”`).join(', ')}{conflicts.length > 3 && `, and ${conflicts.length - 3} more`}. When you save, {conflicts.length === 1 ? 'it moves' : 'they move'} here.
+        <Banner tone="warning" title={`${conflicts.length === 1 ? '1 campaign runs' : `${conflicts.length} campaigns run`} in another plan now`} action={loose.length > 0 && may ? <Button size="sm" onClick={() => setCampaigns(d.campaignIds.filter((id) => !loose.some((c) => c.campaignId === id)))}>Leave {loose.length < conflicts.length ? loose.length : loose.length === 1 ? 'it' : 'them'} there</Button> : undefined}>
+          {conflicts.slice(0, 3).map((c) => `“${nameOf(c.campaignId)}” is in “${c.groupName}”`).join(', ')}{conflicts.length > 3 && `, and ${conflicts.length - 3} more`}. When you save, {conflicts.length === 1 ? 'it moves' : 'they move'} here.{loose.length < conflicts.length && ` ${!loose.length ? (conflicts.length === 1 ? 'It comes' : 'They come') : `${conflicts.length - loose.length} come`} with the portfolio: to leave one out, choose “None, I pick campaigns”.`}
         </Banner>
       )}
     </Card>
-  ), [d.name, d.portfolioId, d.campaignIds, ids, people, pool, products, options, hourly.optionsError, folder, joiners, conflicts, picking, nameWords, may, edit, was, setCampaigns])
+  ), [d.name, d.portfolioId, d.campaignIds, ids, people, pool, products, options, hourly.optionsError, folder, joiners, conflicts, loose, picking, nameWords, may, edit, was, setCampaigns])
   const theWeek = (
     <Card step={2} done={d.week.some((r) => r.some(Boolean))} title="The week" sub="Pick a level, then paint: click, drag, press a day or an hour."
       right={<div className="ads-row tight">

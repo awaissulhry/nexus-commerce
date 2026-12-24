@@ -32,7 +32,7 @@ import { relativeWords, whenSaid } from './_model/clock'
 import { addUp, bestHour, HOUR_NUMBERS, hourGrid, isHourNumber, needsMoney, quietHours, type HourNumber } from './_model/hourNumbers'
 import { clickCosts, isLow, levelIn, levelOf, levelSays, type Level } from './_model/levels'
 import type { LiveOrphanList } from './_model/lowBids'
-import { emptyWeek, paintSpots, spotWords, whenWords } from './_model/week'
+import { emptyWeek, momentIn, paintSpots, spotWords, whenWords } from './_model/week'
 import { WORKS_TONE, WORKS_WORDS } from './_model/works'
 import { colour, Lv, WeekMini } from './_parts/bits'
 import { HourMap } from './_parts/HourMap'
@@ -230,7 +230,7 @@ function Hours() {
         <MetricStrip metrics={[
           { label: 'Campaigns with a plan', value: campaigns ? `${covered} of ${campaigns.length}` : '…', accent: 'var(--nds-success)', hint: !plans ? 'Reading' : empty ? 'No plan yet' : `${plural(on.length, 'plan')} ${words ? (on.length === 1 ? 'is on' : 'are on') : on.length === 1 ? 'works' : 'work'}.${off ? ` ${off} more are in a plan that is off` : ''}`, onClick: () => put({ view: 'campaigns', 'f.plan': on.map((p) => p.id).join(',') || null }) },
           { label: 'Without a plan', value: campaigns ? free.length : '…', accent: 'var(--nds-warning)', hint: !campaigns ? 'Reading' : empty ? 'They pay the same price all day' : free.length ? `${spentFree ? `${spentFree} spent in 30 days. ` : ''}Look and add` : 'Every campaign has one', onClick: () => setWin({ kind: 'noplan' }) },
-          { label: 'Set today', value: campaigns ? changes.toLocaleString('en-GB') : '…', accent: 'var(--nds-primary)', hint: !on.length ? 'No plan sets anything' : perDay != null ? `of about ${perDay.toLocaleString('en-GB')} changes a day` : 'changes since midnight', ...(board.data && !markets ? { trend: { values: board.data.today.byHour, label: 'Changes each hour today' } } : {}), href: '/marketing/ads/changelog' },
+          { label: 'Set today', value: campaigns ? changes.toLocaleString('en-GB') : '…', accent: 'var(--nds-primary)', hint: !on.length ? 'No plan sets anything' : perDay != null ? `of about ${perDay.toLocaleString('en-GB')} changes a day` : 'changes since midnight', ...(board.data && !markets ? { trend: { values: board.data.today.byHour.slice(0, momentIn('Europe/Rome', new Date(board.data.now)).hour + 1), label: 'Changes each hour today' } } : {}), href: '/marketing/ads/changelog' },
           { label: 'Bids still held low', value: low.data ? low.data.campaigns : low.error ? '–' : '…', accent: low.data?.campaigns ? 'var(--nds-danger)' : 'var(--nds-success)', hint: low.data ? (low.data.campaigns ? 'Left from an old plan. Give them back' : 'All bids are your own') : low.error ? 'Not read' : 'Reading', onClick: () => setWin({ kind: 'low' }) },
         ]} linkAs={AdsLink} />
       )}
