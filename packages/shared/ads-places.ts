@@ -244,6 +244,11 @@ export interface AdsPlacesSummary {
   days: AdsPlacesDay[]
 }
 
+/** Why nothing goes to a shop while its changes are switched off for the whole installation: "test mode". */
+export const adsSwitchedOff = (label: string): string => `Changes to ${label} ads are switched off: they are saved in Nexus and not sent to ${label}.`
+/** Test mode, and not a market Nexus may only read: a person may try every change there, it stays in Nexus. */
+export const isAdsTestMode = (whyReadOnly: string | null | undefined): boolean => !!whyReadOnly && /^Changes to (.+) ads are switched off: they are saved in Nexus and not sent to \1\.$/.test(whyReadOnly)
+
 const MARKET = /^[A-Z]{2}$/
 
 /** `AMAZON`, `IT` → `amazon-IT`; no market → `google`. */
