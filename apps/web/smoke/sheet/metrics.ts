@@ -34,9 +34,12 @@ export class NetworkMetrics {
     return this.pendingLatencyExclusions.some(path => new URL(request.url()).pathname.endsWith(path))
   }
 
+  /** Waits until every call ended and nothing new came for 1.5 seconds. A failure names the calls that are still open. */
   async settle() {
-    await expect.poll(() => [...this.pending].every(request => this.excludesLatency(request)) && Date.now() - this.changedAt >= 1_500,
-      { timeout: 30_000, message: 'API requests did not finish and remain quiet for 1.5 seconds' }).toBe(true)
+    await expect.poll(() => {
+      const open = [...this.pending].filter(request => !this.excludesLatency(request)).map(request => `${request.method()} ${new URL(request.url()).pathname}${new URL(request.url()).search}`)
+      return open.length ? open : Date.now() - this.changedAt >= 1_500 ? 'quiet' : 'calls still come'
+    }, { timeout: 30_000, message: 'API requests did not finish and remain quiet for 1.5 seconds' }).toBe('quiet')
   }
 
   async collect() {
