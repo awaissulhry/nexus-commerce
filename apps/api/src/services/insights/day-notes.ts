@@ -6,6 +6,7 @@ import prisma from '../../db.js'
 import { shortName } from '../numbers/look-at.js'
 import { businessPlace, dayOf, isDay, PeriodError, type Range } from '../numbers/period.js'
 import type { SizeMap } from '../numbers/sizes.js'
+import { saleWindowColumnsExist } from '../pim/sale-window.js'
 
 export interface DayNote { id: string | null; day: string; text: string; kind: 'PERSON' | 'SALE_STARTED' | 'SOLD_OUT'; by: string | null }
 const MAX_TEXT = 140
@@ -14,7 +15,7 @@ const asDate = (day: string) => new Date(`${day}T00:00:00Z`)
 
 /** Families whose sale began on a day. The two date columns are not in the Prisma schema, and an old database can lack them (pim/sale-window.ts). */
 async function salesStarted(range: Range): Promise<Array<{ day: string; id: string; name: string }>> {
-  if (!(await saleWindowColumnsReady())) return []
+  if (!(await saleWindowColumnsExist(prisma))) return []
   return prisma.$queryRaw`
     SELECT DISTINCT to_char(l."salePriceStart", 'YYYY-MM-DD') AS day, COALESCE(f.id, p.id) AS id, COALESCE(f.name, p.name) AS name
       FROM "ChannelListing" l JOIN "Product" p ON p.id = l."productId" LEFT JOIN "Product" f ON f.id = p."parentId"

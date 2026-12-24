@@ -1,0 +1,25 @@
+/*
+ * Content — the frame. Every page fills the room under the bars and never scrolls as a whole: its columns scroll alone
+ * (`data-content-fill`; the room is what the app leaves). On a phone the page scrolls as one and the band is one row of tabs,
+ * with the page's buttons in the page itself.
+ */
+.nds-area-frame:has([data-content-fill]) .nds-detailhdr-tabs .nds-tabs.scrollable { padding-block: 0; background: none; }
+.nds-area-frame:has([data-content-fill]) .nds-detailhdr-tabs .nds-tab:focus-visible { outline-offset: -3px; }
+.nds-area-frame:has([data-content-fill]) .nds-detailhdr-tabs { flex: 0 0 auto; }
+.nds-area-frame:has([data-content-fill]) .nds-detailhdr-title { flex: none; }
+.nds-area-frame:has([data-content-fill]) .nds-detailhdr-right { flex: 1 1 0; min-width: 0; justify-content: flex-end; }
+
+@media (min-width: 761px) {
+  #main-content:has([data-content-fill]) { display: flex; flex-direction: column; overflow: hidden; }
+  #main-content:has([data-content-fill]) > :last-child { flex: 1 1 0; min-height: 0; }
+  .nds-area-frame:has([data-content-fill]) { flex: 1 1 0; min-height: 0; overflow: hidden; }
+  .nds-area-frame:has([data-content-fill]) > .nds-area-frame-sheet { flex: 1 1 0; min-height: 0; overflow: hidden; padding: 0; }
+}
+@media (max-width: 760px) {
+  .nds-area-frame:has([data-content-fill]) > .nds-area-frame-sheet { padding: 0; }
+  .nds-area-frame:has([data-content-fill]) .nds-detailhdr-tabs { flex: 1 1 auto; }
+  .nds-area-frame:has([data-content-fill]) .nds-detailhdr-right { display: none; }
+  .nds-area-frame:has([data-content-fill]) .nds-detailhdr.dense.has-tabs .nds-detailhdr-title { display: none; }
+  .nds-area-frame:has([data-content-fill]) .nds-detailhdr.dense.has-tabs { padding-inline: var(--nds-space-4); }
+  .nds-area-frame:has([data-content-fill]) .nds-detailhdr.dense.has-tabs .nds-detailhdr-row { padding-block: 0; }
+}

@@ -47,6 +47,8 @@ function shared<T>(cache: WorkspaceCache<string, Held<T>>, key: string, fresh: b
   next.read.catch(() => { if (cache.get(key) === next) cache.delete(key) })
   return next.read
 }
+/** After a change of a rate or a cost: the next question reads again. */
+export function forgetNumbers(): void { pairs.clear(); maps.clear() }
 const pairOf = ({ period, filter, fresh }: Asked, costs: boolean) =>
   shared(pairs, JSON.stringify([period.key, period.firstDay, period.lastDay, period.compare?.key, filter, costs]), fresh, () => readPair(period, filter, { costs }))
 const sizesOf = ({ filter, fresh }: Asked) => shared(maps, JSON.stringify([filter.channels, filter.markets]), fresh, () => readSizeMap({ filter }))
@@ -83,7 +85,7 @@ async function aboutOf(ask: Asked, book: Book, ctx: Reading, money: boolean) {
     dayTotalsUntil: book.lines.filter((l) => l.source === 'DAY_TOTAL').map((l) => l.day).sort().at(-1) ?? null,
     ...(money ? {
       parts: { fees: howOf(t.fees), shipping: howOf(t.shipping), ads: howOf(t.ads), goods: howOf(t.goods) },
-      ordersWithoutShippingCost: orders((_l, i) => book.costs[i].shippingHow === 'NOT_KNOWN'),
+      ordersWithoutShippingCost: orders((l, i) => !l.apart && book.costs[i].shippingHow === 'NOT_KNOWN'),
       sizesWithoutCost: withoutCost(book).size,
       ads: { through: book.ads.amazonThrough, missingDays: book.ads.missingDays, leftOut: book.ads.leftOut, failed: book.ads.failed },
     } : {}),

@@ -8,7 +8,7 @@ import { FIELDS } from '@nexus/shared/permissions'
 import { addNote, hideNote, readNotes } from '../services/insights/day-notes.js'
 import { LANGUAGES, readDayText, writeDayText, type Language } from '../services/insights/day-text.js'
 import { overviewFile, profitFile, salesFile, taxFile, type TabFile } from '../services/insights/tab-files.js'
-import { asked, overviewTab, profitTab, SALES_GROUPS, salesTab, sizesTab, TAX_FILES, taxTab, withoutCosts, type SalesGroup, type TabQuery, type TaxFile } from '../services/insights/tabs.js'
+import { asked, forgetNumbers, overviewTab, profitTab, SALES_GROUPS, salesTab, sizesTab, TAX_FILES, taxTab, withoutCosts, type SalesGroup, type TabQuery, type TaxFile } from '../services/insights/tabs.js'
 import { dropVatPercent, setVatPercent } from '../services/insights/vat-rates.js'
 import { PeriodError } from '../services/numbers/period.js'
 import { readSizeMap } from '../services/numbers/sizes.js'
@@ -71,8 +71,16 @@ export default async function insightsTabsRoutes(app: FastifyInstance) {
   }))
 
   // VAT rates a person sets.
-  app.put<{ Body: { country?: unknown; area?: unknown; percent?: unknown; fromDay?: unknown } }>('/insights/tabs/tax/rate', (request, reply) => answer(request, reply, () => setVatPercent(request.body ?? {}, who(request))))
-  app.delete<{ Querystring: { country?: string; area?: string; fromDay?: string } }>('/insights/tabs/tax/rate', (request, reply) => answer(request, reply, async () => ({ removed: await dropVatPercent(request.query) })))
+  app.put<{ Body: { country?: unknown; area?: unknown; percent?: unknown; fromDay?: unknown } }>('/insights/tabs/tax/rate', (request, reply) => answer(request, reply, async () => {
+    const rate = await setVatPercent(request.body ?? {}, who(request))
+    forgetNumbers()
+    return rate
+  }))
+  app.delete<{ Querystring: { country?: string; area?: string; fromDay?: string } }>('/insights/tabs/tax/rate', (request, reply) => answer(request, reply, async () => {
+    const removed = await dropVatPercent(request.query)
+    forgetNumbers()
+    return { removed }
+  }))
 
   // Notes on the days.
   app.get<Ask>('/insights/tabs/notes', (request, reply) => answer(request, reply, async () => {

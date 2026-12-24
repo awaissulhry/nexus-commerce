@@ -40,7 +40,7 @@ export function Editor({ row, draft, onDraft, now, held, aiHeld, touch, onSave, 
   const english = language === 'en' ? '' : wordsAt(row, draft, 'en')
   // An empty new answer is not "missing" five times: that begins with its first words.
   const begun = !!row || LANGUAGES.some((l) => wordsAt(row, draft, l).trim())
-  const state = (l: MessageLanguage) => !begun ? 'ok' :  (wordsAt(row, draft, l).trim() ? (draft.texts[l] || !row ? 'ok' : stateOf(row, l)) : 'missing')
+  const state = (l: MessageLanguage) => !begun ? 'ok' : (wordsAt(row, draft, l).trim() ? (draft.texts[l] || !row ? 'ok' : stateOf(row, l)) : 'missing')
   const put = (to: MessageLanguage, words: string, more: { by?: 'AI' | 'PERSON'; fromLanguage?: MessageLanguage | null; seen?: boolean } = {}) => onDraft((d) => ({ ...d, texts: { ...d.texts, [to]: { text: words, by: 'PERSON', fromLanguage: null, ...more } } }))
   const parts = [...new Set(LANGUAGES.flatMap((l) => partsOf(wordsAt(row, draft, l))))]
   const byHand = parts.filter((part) => !fillsItself(part))

@@ -37,7 +37,7 @@ export function plainSentences(f: DayFacts, language: Language): string[] {
   if (!f.orders) out.push(en ? 'Yesterday there was no order.' : 'Ieri non è arrivato nessun ordine.')
   else out.push(en ? `Yesterday: ${m(f.sales)} from ${f.orders} ${f.orders === 1 ? 'order' : 'orders'}${f.profit === null ? '' : `, about ${m(f.profit)} profit`}.` : `Ieri: ${m(f.sales)} da ${f.orders} ${f.orders === 1 ? 'ordine' : 'ordini'}${f.profit === null ? '' : `, circa ${m(f.profit)} di utile`}.`)
   out.push(en ? `A usual day of the last 28 brings ${m(f.usualSales)}.` : `Un giorno normale degli ultimi 28 porta ${m(f.usualSales)}.`)
-  const more = change(f.month.sales, f.month.before)
+  const more = f.month.before > 0 ? change(f.month.sales, f.month.before) : null
   if (more !== null) {
     const pct = Math.abs(more).toLocaleString(en ? 'en-IE' : 'it-IT')
     out.push(en ? `The last 28 days sold ${pct} % ${more < 0 ? 'less' : 'more'} than the 28 before.${f.month.margin === null ? '' : ` You keep ${f.month.margin} %.`}` : `Gli ultimi 28 giorni hanno venduto il ${pct} % in ${more < 0 ? 'meno' : 'più'} dei 28 precedenti.${f.month.margin === null ? '' : ` Resta il ${f.month.margin.toLocaleString('it-IT')} %.`}`)
