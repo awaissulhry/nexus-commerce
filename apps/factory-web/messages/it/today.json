@@ -184,6 +184,7 @@
       "OPEN": "Apri…"
     },
     "moreMine": "Altro per te",
+    "customersWait": "Clienti che aspettano una nostra risposta: {count}",
     "ready": {
       "title": "Prepara la fabbrica",
       "sub_one": "{count} cosa da fare prima del primo ordine",
