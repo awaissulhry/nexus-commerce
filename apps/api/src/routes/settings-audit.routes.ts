@@ -29,6 +29,7 @@ import { currentProfileUser } from '../lib/auth/current-user.js'
 import type { FastifyPluginAsync } from 'fastify'
 import prisma from '../db.js'
 import { writeSettingsAudit, type SettingsAuditKey } from '../utils/settings-audit.js'
+import { restoreNotificationSettings } from '../services/settings/notification-revert.service.js'
 import { listSettingsAudit, settingsAuditKeyCounts, type SettingsAuditQuery } from '../services/audit/audit-search.service.js'
 
 const KNOWN_KEYS: ReadonlyArray<SettingsAuditKey> = [
@@ -42,6 +43,9 @@ const KNOWN_KEYS: ReadonlyArray<SettingsAuditKey> = [
   'meta-conversions-api',
   'meta-customer-lists',
 ]
+
+/** Settings of one person, not of the business: nobody else puts them back. */
+const PERSONAL_KEYS: ReadonlyArray<SettingsAuditKey> = ['profile', 'profile.password', 'notifications']
 
 const settingsAuditRoutes: FastifyPluginAsync = async (fastify) => {
   // ── GET /api/settings/audit ─────────────────────────────────────
@@ -85,7 +89,7 @@ const settingsAuditRoutes: FastifyPluginAsync = async (fastify) => {
           })
         }
         const key = row.entityId as SettingsAuditKey
-        if (process.env.NEXUS_WORKSPACES_ENABLED === '1' && (key === 'profile' || key === 'profile.password') && row.userId !== request.authUser?.id) {
+        if (process.env.NEXUS_WORKSPACES_ENABLED === '1' && PERSONAL_KEYS.includes(key) && row.userId !== request.authUser?.id) {
           return reply.code(403).send({ error: 'Personal settings can only be restored by their owner.' })
         }
         if (!KNOWN_KEYS.includes(key)) {
@@ -183,23 +187,11 @@ async function applyRevert(
       return { ok: true, before: beforeSnapshot, after: afterSnapshot }
     }
     case 'notifications': {
-      // Notifications snapshot is flattened ("NEW_ORDER.email": true).
-      // Split back into per-eventType updates.
-      const grouped: Record<string, Record<string, boolean>> = {}
-      for (const flat of Object.keys(before)) {
-        const [eventType, channel] = flat.split('.')
-        if (!eventType || !channel) continue
-        grouped[eventType] ??= {}
-        grouped[eventType][channel] = !!before[flat]
+      const user = await currentProfileUser()
+      if (!user) {
+        return { ok: false, code: 404, error: 'UserProfile row not found' }
       }
-      for (const [eventType, data] of Object.entries(grouped)) {
-        await (prisma as any).notificationPreference.upsert({
-          where: { eventType },
-          update: data,
-          create: { eventType, email: false, sms: false, inApp: false, ...data },
-        })
-      }
-      return { ok: true, before: {}, after: before }
+      return { ok: true, ...(await restoreNotificationSettings(user, before)) }
     }
     case 'company': {
       const row = await prisma.brandSettings.findFirst()
