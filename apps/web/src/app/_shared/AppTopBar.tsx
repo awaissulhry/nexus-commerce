@@ -37,7 +37,9 @@
 
 import { useEffect, useState } from 'react'
 import Link from '@/lib/workspaces/Link'
-import { Search, Sun, Moon, Monitor } from 'lucide-react'
+import { Search, Sun, Moon, Monitor, Sparkles } from 'lucide-react'
+import { usePathname } from '@/lib/workspaces/navigation'
+import { ASK_AI_MARK, OPEN_COPILOT_EVENT, copilotOnPage } from '@/components/copilotPages'
 import { useTheme } from '@/lib/theme/use-theme'
 import NotificationsBell from '@/components/NotificationsBell'
 import { ToolbarButton, SearchTrigger } from '@/design-system/components'
@@ -65,6 +67,7 @@ export function AppTopBar() {
    * the rail does plus the standalone shells, so owning it here is strictly wider coverage.
    */
   const { mode, cycleTheme } = useTheme()
+  const pathname = usePathname() || ''
   const ThemeIcon = mode === 'light' ? Sun : mode === 'dark' ? Moon : Monitor
   const themeLabel =
     mode === 'light'
@@ -109,6 +112,13 @@ export function AppTopBar() {
 
       <div className="nds-topbar-utility">
         <ProfileSwitcher />
+        {/* Until 2026-12-24 "Ask AI" floated over the bottom right corner and covered the last row's buttons. */}
+        {copilotOnPage(pathname) && (
+          <button type="button" {...{ [ASK_AI_MARK]: '' }} aria-label="Ask AI" className="nds-topbar-askai"
+            onClick={() => window.dispatchEvent(new CustomEvent(OPEN_COPILOT_EVENT))}>
+            <Sparkles size={15} aria-hidden /><span>Ask AI</span>
+          </button>
+        )}
         <span className="nds-tdivider" aria-hidden="true" />
         <ToolbarButton icon={<ThemeIcon size={16} />} label={themeLabel} onClick={cycleTheme} />
         {/* The wrapper carries the chrome hook, so NotificationsBell itself stays a plain
