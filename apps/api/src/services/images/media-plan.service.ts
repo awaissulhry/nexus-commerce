@@ -166,7 +166,10 @@ export async function loadDestinations(productIds: string[]) {
   }).sort((a, b) => order[a.channel] - order[b.channel] || a.marketplace.localeCompare(b.marketplace) || (a.accountLabel ?? '').localeCompare(b.accountLabel ?? '') || (a.alias?.position ?? 0) - (b.alias?.position ?? 0)) }
 }
 
-export type Destination = Awaited<ReturnType<typeof loadDestinations>>['destinations'][number]
+export type Destination = Awaited<ReturnType<typeof loadDestinations>>['destinations'][number] & {
+  /** Shopify: a store that shows each colour as its own product (`loadMediaContext`). */
+  shopifyProducts?: Array<{ productId: string; valueKey: string; label: string }>
+}
 /** What a publisher knows better than the page: the channel's own names and the variants its review includes. */
 export interface MediaLayoutOverrides { valueNames?: Record<string, string>; axisName?: string | null; includedIds?: readonly string[] }
 /** A publisher's channel values, as its variation projection resolved them: per variant, per axis label (`Colore`),

@@ -331,7 +331,10 @@ describe.skipIf(!serverUrl)(`Shared stock step 4 — orders through the doors (n
     expect(again.json()).toMatchObject({ code: 'ALREADY_RESTOCKED' })
     expect(await shelves()).toMatchObject({ aMain: [6, 0, 6] })
     const r2 = await returnRow(2) // the order took 2; 1 is back already
-    expect((await restock(r2)).statusCode).toBe(200)
+    // Since 2026-12-24 a restock that books nothing is refused with its reason, instead of a 200 that says "restocked".
+    const tooMany = await restock(r2)
+    expect(tooMany.statusCode, tooMany.body).toBe(409)
+    expect(tooMany.json()).toMatchObject({ code: 'NOTHING_TO_RESTOCK' })
     expect(await shelves()).toMatchObject({ aMain: [6, 0, 6], bJacket: [3, 1, 2] }) // neither the pool nor B's own shelf
     expect((await poolMovements(id.eb3)).map((m) => [m.reason, m.change])).toEqual([['ORDER_PLACED', -2], ['RETURN_RESTOCKED', 1]])
     expect(await q(`SELECT 1 FROM "StockMovement" WHERE "workspaceId" = $1 AND reason = 'RETURN_RESTOCKED'`, [B])).toEqual([])
@@ -574,7 +577,7 @@ describe.skipIf(!serverUrl)(`Shared stock step 4 — orders through the doors (n
     const kept = await ingestEbay(ebayOrder('EB-7C', [{ sku: 'JACKET', quantity: 1 }]))
     const returned = randomUUID()
     await q(`INSERT INTO "Return" (id, "workspaceId", "orderId", channel, "updatedAt") VALUES ($1,$2,$3,'EBAY',now())`, [returned, B, kept.id])
-    await q(`INSERT INTO "ReturnItem" (id, "workspaceId", "returnId", "productId", sku, quantity) VALUES ($1,$2,$3,$4,'JACKET',1)`, [randomUUID(), B, returned, id.bJacket])
+    await q(`INSERT INTO "ReturnItem" (id, "workspaceId", "returnId", "productId", sku, quantity, "conditionGrade", disposition) VALUES ($1,$2,$3,$4,'JACKET',1,'LIKE_NEW','SELLABLE')`, [randomUUID(), B, returned, id.bJacket])
     expect((await app.inject({ method: 'POST', url: `/api/fulfillment/returns/${returned}/restock`, payload: {} })).statusCode).toBe(200)
     expect(await sold()).toBe(before + 1)
 
