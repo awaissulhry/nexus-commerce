@@ -5,17 +5,18 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  *
  * Verified constraints baked in: one funding model per task; CPS tasks
  * enumerate campaignIds (≤1,000), CPC may run account-wide; TSV_GZIP only.
- * Upserts are absolute, so a rerun is safe. A day that was read is not read
- * again, although eBay corrects sales and fees for 72 hours more (its "Recon-
- * ciliation Period"); only keyword days are, four days back. Unknown TSV
+ * Upserts are absolute, so a rerun is safe. eBay corrects sales and fees for
+ * 72 hours more (its "Reconciliation Period"): the last four days are read
+ * again every night, an older day only once. Unknown TSV
  * columns are preserved in `extra` (fail-loud when NO known column maps —
  * never silently ingest garbage).
  *
  * One task = ONE market. eBay makes a report for a single marketplace, so the
  * scheduler asks once for each market the account has campaigns in, and every
  * row is stored under the market of its campaign. What it costs, per market:
- *   each day   1 task for each kind of campaign (General, Priority), + 1 for
- *              keywords and 1 per Priority campaign for search terms;
+ *   each day   4 tasks (the last four days) for each kind of campaign (Gene-
+ *              ral, Priority), + 1 for keywords and 1 per Priority campaign
+ *              for search terms;
  *   each task  3 calls as a rule (ask, look if it is ready, fetch), against
  *              the 200 report calls eBay allows an hour (we stop at 180);
  *   once       a market that was never read gets its last 28 days, at most
@@ -213,7 +214,7 @@ export function chunkDateWindow(fromYmd: string, toYmd: string, maxDays = 7): { 
 const LISTING_REPORT = 'LISTING_PERFORMANCE_REPORT'
 const KEYWORD_REPORT = 'KEYWORD_PERFORMANCE_REPORT'
 const SEARCH_REPORT = 'SEARCH_QUERY_PERFORMANCE_REPORT'
-/** The last four days come first in every run, for all markets. A day that was read once is not read a second time. */
+/** The last four days come first in every run, for all markets, and are read again every day: eBay still corrects them. */
 const TRAILING_DAYS = 4
 /** Search terms come as one total over this many days, for one campaign at a time. */
 const SEARCH_WINDOW_DAYS = 30
@@ -273,7 +274,7 @@ const LIVE_TASK = ['PENDING', 'IN_PROGRESS', 'SUCCESS', 'INGESTED']
 /**
  * Daily task creation: for every market of the account, each kind of campaign and each grain. The last four days first,
  * for all markets; then the past days a market was never read for (NEXUS_EBAY_ADS_BACKFILL_DAYS, default 28), the newest
- * first and within the limit for one run. Idempotent: a day with a task that worked, or still may, is not asked again.
+ * first and within the limit for one run. Idempotent on one day: a day of the calendar is asked at most once a day.
  */
 export async function scheduleEbayReportTasks(): Promise<ScheduleReport> {
   const report: ScheduleReport = { created: 0, skippedOpen: 0, markets: [], pastDaysLeft: 0, errors: [] }
@@ -290,7 +291,8 @@ export async function scheduleEbayReportTasks(): Promise<ScheduleReport> {
   const foreign = new Set(every.filter((c) => !known.has(c.externalCampaignId)).map((c) => c.externalCampaignId)).size
   if (foreign) report.errors.push(`${foreign} campaign${foreign === 1 ? '' : 's'} of another eBay account not read: reports are read for the main account only`)
 
-  await moveFactsToTheirMarket()
+  // Only a clean-up: when it fails, tonight's numbers are read all the same.
+  await moveFactsToTheirMarket().catch((e: unknown) => { report.errors.push(`numbers not moved to their market: ${(e as Error).message}`) })
 
   const backfillDays = Math.max(TRAILING_DAYS, Number(process.env.NEXUS_EBAY_ADS_BACKFILL_DAYS ?? 28))
   const trailingFrom = ymd(daysAgo(TRAILING_DAYS))
@@ -302,10 +304,14 @@ export async function scheduleEbayReportTasks(): Promise<ScheduleReport> {
   // for the first of them: it counts for that one.
   const asked = await prisma.ebayAdsReportTask.findMany({
     where: { dateTo: { gte: utcDay(ymd(daysAgo(backfillDays))) } },
-    select: { reportType: true, fundingModel: true, marketplaces: true, campaignIds: true, dateFrom: true, dateTo: true, status: true },
+    select: { reportType: true, fundingModel: true, marketplaces: true, campaignIds: true, dateFrom: true, dateTo: true, status: true, createdAt: true },
   })
   const taskKey = (reportType: string, g: { marketplace: string; fundingModel: string }, from: string, to: string, campaign = '') =>
     [reportType, g.marketplace, g.fundingModel, from, to, campaign].join('|')
+  const today = ymd(new Date())
+  /** Read on an earlier day, while eBay still corrects it: asked once more. */
+  const mayHaveChanged = (t: (typeof asked)[number]) =>
+    t.reportType === LISTING_REPORT && t.status === 'INGESTED' && ymd(t.dateFrom) >= trailingFrom && ymd(t.createdAt) < today
   const live = new Set<string>()
   const failed = new Map<string, number>()
   const readKeywords = new Set<string>()
@@ -313,7 +319,7 @@ export async function scheduleEbayReportTasks(): Promise<ScheduleReport> {
     const g = { marketplace: t.marketplaces[0] ?? 'EBAY_IT', fundingModel: t.fundingModel }
     const key = taskKey(t.reportType, g, ymd(t.dateFrom), ymd(t.dateTo), t.reportType === SEARCH_REPORT ? t.campaignIds[0] : '')
     if (LIVE_TASK.includes(t.status)) {
-      live.add(key)
+      if (!mayHaveChanged(t)) live.add(key)
       if (t.reportType === KEYWORD_REPORT) readKeywords.add(g.marketplace)
     } else failed.set(key, (failed.get(key) ?? 0) + 1)
   }

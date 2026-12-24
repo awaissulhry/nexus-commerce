@@ -12,7 +12,9 @@ import { formulaDatabase } from '../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
-vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_t, p) => Reflect.get(database.client, p) }) }))
+/** Set: the clean-up of rows under a wrong market fails with this. */
+let cleanUpFails: Error | null = null
+vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_t, p) => (p === '$executeRawUnsafe' && cleanUpFails ? async () => { throw cleanUpFails } : Reflect.get(database.client, p)) }) }))
 vi.mock('../ebay-auth.service.js', () => ({ EbayAuthService: class { async getValidToken(id: string) { return `token-${id}` } } }))
 
 interface FakeCampaign { id: string; market: string; model: string; cells: Record<string, string> }
@@ -168,6 +170,28 @@ describe('eBay ads numbers — every market the account runs campaigns in', { ti
     expect((await facts('LISTING')).filter((f) => ymd(f.date) === ymd(dayBefore(60))).map((f) => f.marketplace)).toEqual(['EBAY_DE'])
   }))
 
+  it('eBay corrects a day for 72 hours: the next night reads the last four days again, and older days not', () => inside(async () => {
+    await campaign('IT-1', 'EBAY_IT')
+    await readAll()
+    const first = ebay.tasks.length
+    await db().ebayAdsReportTask.updateMany({ data: { createdAt: dayBefore(1) } })
+    ebay.campaigns[0]!.cells = money('EUR', '2,10', '44,00')
+    await readAll()
+    expect(ebay.tasks.slice(first).map((t) => t.dateFrom.slice(0, 10))).toEqual([4, 3, 2, 1].map((n) => ymd(dayBefore(n))))
+    const byDay = Object.fromEntries((await facts()).map((f) => [ymd(f.date), [f.adFeesCents, f.salesCents]]))
+    expect(byDay[ymd(dayBefore(1))]).toEqual([210, 4400])
+    expect(byDay[ymd(dayBefore(4))]).toEqual([210, 4400])
+    expect(byDay[ymd(dayBefore(5))]).toEqual([150, 2000])
+  }))
+
+  it('the clean-up of old rows fails: the numbers of the night are read all the same, and the run says so', () => inside(async () => {
+    await campaign('IT-1', 'EBAY_IT')
+    cleanUpFails = new Error('unique row')
+    const { scheduled } = await readAll().finally(() => { cleanUpFails = null })
+    expect(scheduled.errors).toEqual(['numbers not moved to their market: unique row'])
+    expect(scheduled.created).toBeGreaterThan(0)
+  }))
+
   it('a second run on the same day asks for nothing again', () => inside(async () => {
     await campaign('IT-1', 'EBAY_IT')
     await campaign('DE-1', 'EBAY_DE')
@@ -178,12 +202,12 @@ describe('eBay ads numbers — every market the account runs campaigns in', { ti
     expect(scheduled.created).toBe(0)
   }))
 
-  it('the calls of one ordinary day: for each market one task per kind of campaign, plus one status and one download', () => inside(async () => {
+  it('the calls for one day: for each market one task per kind of campaign, plus one status and one download', () => inside(async () => {
     await campaign('IT-1', 'EBAY_IT')
     await campaign('IT-2', 'EBAY_IT', 'COST_PER_CLICK')
     await campaign('DE-1', 'EBAY_DE')
     await readAll()
-    // The next morning: yesterday is the only day not read yet.
+    // One day is not read yet.
     await db().ebayAdsReportTask.deleteMany({ where: { dateTo: dayBefore(1) } })
     ebay.calls = []
     const { scheduled } = await readAll()
