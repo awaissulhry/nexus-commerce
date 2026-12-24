@@ -1,4 +1,7 @@
-/** New ads console (Adtomic-match) — isolated at /marketing/ads; standalone via AppShell. */
+/**
+ * Nexus Advertising — a platform of its own beside Commerce (2026-12-24): its own top bar and main menu (`_frame/`), the
+ * choice of channels and markets for every page (`_where/`), and the pages. `AppShell` gives it only the window.
+ */
 // W6 (2026-08-20) — the DS token + primitive sheets load tree-wide, BEFORE ads.css, so the
 // promoted InfoTip's `.h10-tip` styles (now in primitives.css) reach every ads page exactly as
 // they did when ads.css carried them — and page styles keep the last word (source order).
@@ -13,7 +16,7 @@ import '@/design-system/styles/primitives.css'
 import '@/app/_shared/shared-shell.css'
 import './ads.css'
 import type { ReactNode } from 'react'
-import { AdsSidebar } from './_shell/AdsSidebar'
+import { AdsFrame } from './_frame/AdsFrame'
 import { AdsMarketplaceProvider } from './_shell/MarketplaceContext'
 import { SendAnywayHost } from './_shared/SendAnywayHost'
 
@@ -23,10 +26,7 @@ export default function AdsLayout({ children }: { children: ReactNode }) {
     // between builders and pages, and so there is exactly one answer to
     // "which market am I in" for the whole console.
     <AdsMarketplaceProvider>
-      <div className="h10-shell">
-        <AdsSidebar />
-        <main className="h10-main">{children}</main>
-      </div>
+      <AdsFrame>{children}</AdsFrame>
       {/* 3A — the one "Send anyway" dialog for a person's write past his own limits. */}
       <SendAnywayHost />
     </AdsMarketplaceProvider>

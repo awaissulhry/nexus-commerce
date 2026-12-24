@@ -1,0 +1,32 @@
+/* The bar "Where" and its window. Layout only: the panel, lists, chips and ticks are the design system's. */
+.bar { display: flex; flex-direction: column; gap: var(--nds-space-8); min-width: 0; }
+/* The panel stands in the page head, so it is as low as the head's other controls: one line of 28px when closed. */
+.bar > :global(.nds-fpanel) { padding: var(--nds-space-10) var(--nds-space-16); }
+.bar > :global(.nds-fpanel.collapsed) { padding-block: var(--nds-space-6); }
+
+.chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); padding: var(--nds-space-3) 0; vertical-align: middle; }
+.chips b { color: var(--nds-text-strong); font-weight: var(--nds-font-weight-semibold); }
+.mark { display: inline-flex; align-items: center; gap: var(--nds-space-6); white-space: nowrap; }
+.own { display: inline-block; margin-right: var(--nds-space-6); vertical-align: -1px; }
+.quiet { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.foot { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); min-width: 0; }
+.foot b { color: var(--nds-text-strong); }
+
+/* Opens a window, but stands in a row of pickers: their height, its words at the start. */
+.places.places { justify-content: space-between; height: auto; min-height: 35px; padding-inline: 11px; border-radius: var(--nds-radius-lg); font-weight: var(--nds-font-weight-normal); }
+.places > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--nds-text-muted); }
+.places > .placesOn { color: var(--nds-text); }
+.places > svg { flex: none; color: var(--nds-text-3); }
+
+.letter { display: inline-grid; place-items: center; flex: none; border: 1px solid var(--nds-border-strong); border-radius: var(--nds-radius-xs); background: var(--nds-surface); color: var(--nds-text-2); font-size: 9px; font-weight: var(--nds-font-weight-bold); line-height: 1; }
+
+.window { display: flex; flex-direction: column; gap: var(--nds-space-16); }
+.window td { white-space: nowrap; }
+.market { display: flex; flex-direction: column; gap: var(--nds-space-8); }
+.ticks { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); }
+
+/* A phone: one field on a line, as the panel's lists are too long for half of it. */
+@media (max-width: 760px) {
+  .bar > :global(.nds-fpanel) { padding-inline: var(--nds-space-12); }
+  .bar :global(.nds-fpanel-field.wide) { grid-column: 1 / -1; }
+}

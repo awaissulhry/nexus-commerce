@@ -5,9 +5,9 @@
  * Light only, like the rest of the ads console (Operator decision 2026-08-05, _shared/shared-shell.css).
  */
 
-/* The page: the products list's padding and rhythm (header → band → tiles → tabs → content). */
+/* The page under its head band: the platform's gutter (`.h10-main`) is its side room (state → tiles → tabs → content). */
 .page {
-  padding: var(--nds-space-18) var(--nds-space-24) var(--nds-space-30);
+  padding-bottom: var(--nds-space-30);
   font-size: var(--nds-font-size-base);
   display: flex;
   flex-direction: column;

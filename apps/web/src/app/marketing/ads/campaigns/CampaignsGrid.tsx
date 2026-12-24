@@ -1991,12 +1991,6 @@ export function CampaignsGrid() {
 
   return (
     <div className="h10-am">
-      {delivery?.sandbox && (
-        <div className="h10-pill bad" style={{ display: 'block', margin: '0 0 10px', padding: '8px 12px', lineHeight: 1.45 }} role="status">
-          <b>Sandbox mode — nothing on this page reaches Amazon.</b> Edits are written locally and audited, but no
-          Amazon call is made. Set <code>NEXUS_AMAZON_ADS_MODE=live</code> to push for real.
-        </div>
-      )}
       <AdsPageHeader
         title="Ad Manager" subtitle="Create and manage your campaigns"
         markets={markets} market={market} onMarketChange={setMarket}
@@ -2010,6 +2004,12 @@ export function CampaignsGrid() {
           { label: showGraph ? 'Hide Graph' : 'Show Graph', onClick: () => setShowGraph((v) => !v) },
         ]}
       />
+      {delivery?.sandbox && (
+        <div className="h10-pill bad" style={{ display: 'block', margin: '0 0 10px', padding: '8px 12px', lineHeight: 1.45 }} role="status">
+          <b>Sandbox mode — nothing on this page reaches Amazon.</b> Edits are written locally and audited, but no
+          Amazon call is made. Set <code>NEXUS_AMAZON_ADS_MODE=live</code> to push for real.
+        </div>
+      )}
 
       {showGraph && <AdManagerGraph market={market} start={dateRange.start} end={dateRange.end} refreshKey={refreshKey} />}
 

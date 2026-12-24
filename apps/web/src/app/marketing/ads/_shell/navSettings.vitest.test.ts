@@ -59,9 +59,10 @@ describe('the Google channel (Google Ads step 1a)', () => {
   it('the switch draws Google as an SVG tile, never an emoji', () => {
     const marks = readFileSync(fileURLToPath(new URL('./BrandMarks.tsx', import.meta.url)), 'utf8')
     expect(marks).toMatch(/export function GoogleBadge[\s\S]*<svg/)
-    const sidebar = readFileSync(fileURLToPath(new URL('./AdsSidebar.tsx', import.meta.url)), 'utf8')
-    expect(sidebar).toContain("{ id: 'google', label: 'Google', Badge: GoogleBadge }")
-    expect(sidebar + marks).not.toMatch(/\p{Extended_Pictographic}/u)
+    // The rail's channel switch is the bar "Where" since 2026-12-24; its channels wear the same tiles.
+    const channel = readFileSync(fileURLToPath(new URL('../_where/ChannelMark.tsx', import.meta.url)), 'utf8')
+    expect(channel).toMatch(/\bgoogle: GoogleBadge\b/)
+    expect(channel + marks).not.toMatch(/\p{Extended_Pictographic}/u)
   })
 })
 
@@ -92,8 +93,9 @@ describe('the Meta channel (Meta ads step 2)', () => {
   it('the switch draws Meta as an SVG tile, never an emoji', () => {
     const marks = readFileSync(fileURLToPath(new URL('./BrandMarks.tsx', import.meta.url)), 'utf8')
     expect(marks).toMatch(/export function MetaBadge[\s\S]*<svg/)
-    const sidebar = readFileSync(fileURLToPath(new URL('./AdsSidebar.tsx', import.meta.url)), 'utf8')
-    expect(sidebar).toContain("{ id: 'meta', label: 'Meta', Badge: MetaBadge }")
-    expect(sidebar + marks).not.toMatch(/\p{Extended_Pictographic}/u)
+    // The rail's channel switch is the bar "Where" since 2026-12-24; its channels wear the same tiles.
+    const channel = readFileSync(fileURLToPath(new URL('../_where/ChannelMark.tsx', import.meta.url)), 'utf8')
+    expect(channel).toMatch(/\bmeta: MetaBadge\b/)
+    expect(channel + marks).not.toMatch(/\p{Extended_Pictographic}/u)
   })
 })
