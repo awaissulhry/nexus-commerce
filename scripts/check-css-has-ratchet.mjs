@@ -15,8 +15,11 @@
  *   grid     any `:has()` in the DS grid's stylesheets. A table is thousands of cells, and it changes all the time.
  *            Instead: the grid marks what a cell holds (`grid/cellMarks.ts`), or the renderer sets a class.
  *   anything the question is about ANY element — `:has(*)`, `:has(:not(.x))`, `:has(.a:not(.b))` — so every element that
- *            comes or goes anywhere asks it; or it is asked OF any element (`> :has(.x)`: nothing before the `:has`).
- *            Instead: name the class of the thing looked for, and the class of the box it is in.
+ *            comes or goes anywhere asks it; or it is asked OF any element (`> :has(.x)`: nothing before the `:has`); or
+ *            its answer styles any element (`.a:has(.b) > div`): the browser keeps ONE list of what all the questions of a
+ *            page can restyle, and one bare `div` in it makes every other question restyle every div. Measured at phone
+ *            width: such a rule beside one `body:has(…)` cost 6 s, either of them alone about 1 s.
+ *            Instead: name the class of the thing looked for, of the box it is in, and of the part that changes.
  *
  * It is a ratchet, not a ban: the files below keep what they had, a new stylesheet starts at zero. The selectors left in
  * the grid's own file sit on one small box (`.nds-cell-value`, the tick box) and ask about one named class or the focus;
@@ -68,7 +71,9 @@ export function shapesOf(selector, file = '') {
   const shapes = new Set()
   if (!selector.includes(':has(')) return shapes
   if (file.startsWith(GRID)) shapes.add('grid')
-  for (const box of cut(selector, /[\s>+~]/)) {
+  const boxes = cut(selector, /[\s>+~]/), asked = boxes.findIndex((box) => box.includes(':has(')), styled = boxes.at(-1)
+  if (asked < boxes.length - 1 && !/[.#[]/.test(styled.replace(/:not\(.*/, ''))) shapes.add('anything')
+  for (const box of boxes) {
     let own = box, named = false // `:global(.x):has(…)` stands on .x
     for (let hit; (hit = /:(where|is|global)\(/.exec(own)); ) {
       const held = inside(own, own.indexOf('(', hit.index))
@@ -107,6 +112,9 @@ function selfTest() {
     ['.a > :has(.name)', '', 'anything'],
     ['.band :global(.head > .title):has(+ .slot)', '', ''],
     ['.head:has(> .actions .btn:not(.icon))', '', 'anything'],
+    ['.head:has(> .actions) > div:first-child', '', 'anything'],
+    ['.tile:has(.thumb) > :not(:first-child)', '', 'anything'],
+    ['.row:has(.status) :is(.icon, .count)', '', ''],
     ['.radio:has(> .aside) .body', '', ''],
     ['.list:not(:has(> li))', '', ''],
     ['.cell:has(.tip)', 'packages/ui/src/grid/theme/grid.css', 'grid'],
@@ -148,7 +156,7 @@ if (mode === '--baseline') {
     for (const r of risen) console.error(`   ${r}`)
     console.error('\n   page: say it on <html> while the part is there (packages/ui/src/lib/fabOnPage.ts).')
     console.error('   grid: read a mark of the grid (packages/ui/src/grid/cellMarks.ts) or a class of the renderer.')
-    console.error('   anything: name the class you look for, and the box it is in; no `*`, no `:not()` inside `:has()`.')
+    console.error('   anything: name the class you look for, the box it is in and the part that changes; no `*`, no `:not()` inside `:has()`.')
     process.exit(1)
   }
   console.log(`✓ :has() ratchet: ${line} — no stylesheet rose`)

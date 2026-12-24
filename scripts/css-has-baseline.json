@@ -7,6 +7,9 @@
     "apps/web/src/app/fulfillment/_area/area-frame.css": {
       "page": 1
     },
+    "apps/web/src/app/fulfillment/inbound/_receive/receive.module.css": {
+      "anything": 1
+    },
     "apps/web/src/app/marketing/ads/rules-automation/negative-targeting/negatives.module.css": {
       "page": 1
     },
@@ -27,7 +30,6 @@
       "page": 1
     },
     "packages/ui/src/styles/patterns.css": {
-      "page": 1,
       "anything": 3
     }
   }
