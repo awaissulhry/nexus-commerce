@@ -347,6 +347,19 @@ describe("the card of a basket, which says a size and no number", () => {
     await move('SCRAP', holdId, null)
     expect(await card()).toEqual([[], 'SCRAPPED'])
     await move('SCRAP', null, holdId, 1, siteA, await last())
+    // That one and a numbered one wait; one is called good, one is scrapped, and nobody said which: the card takes no number that may be the scrapped one.
+    const four = await arrived(1)
+    await take(four, ours(four.lineIds[0]!, 'SEED-SN-0003'))
+    await good()
+    await move('SCRAP', holdId, null)
+    expect(await card()).toEqual([['SEED-SN-0003'], 'SCRAPPED'])
+    await move('SCRAP', null, holdId, 1, siteA, await last())
+    await good()
+    expect(await card()).toEqual([[], null])
+    // One of ours came back under its item code only: its number is released, and nobody knows it.
+    const code = await arrived(1)
+    await take(code, ours(code.lineIds[0]!, SKU, { counted: false }))
+    expect(await card()).toEqual([[], 'WAITS'])
     await good()
     expect(await card()).toEqual([[], null])
   })
@@ -359,8 +372,9 @@ describe("the card of a basket, which says a size and no number", () => {
     expect([await ready(), (await card())[1]]).toEqual([before, null])
     await move('TRANSFER', schedule.finishedLocationId, holdId)
     await move('SCRAP', holdId, null)
-    expect([await ready(), (await card())[1]]).toEqual([before - 1, null])
-    // Which one of the two it was, nobody said: the card takes neither, and each garment in the hand is packed by its own number.
+    expect(await ready()).toBe(before - 1)
+    // Which one it was, nobody said (the one without a number can be it, too): the card takes none, and each garment in the hand is packed by its own number.
+    expect((await card())[1]).toBe('SCRAPPED')
     expect([(await card())[0], await mayPack('SEED-SN-0002', 'SEED-SN-0003')]).toEqual([['SEED-SN-0002', 'SEED-SN-0003'], [true, true]])
   })
 })

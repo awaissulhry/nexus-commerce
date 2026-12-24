@@ -55,7 +55,7 @@ export async function holdBookOf(db: Reader, siteId: string, itemId: string): Pr
   const shipped = new Set(brought.length > 0 ? (await db.garmentSerial.findMany({ where: { serial: { in: [...lastOf.keys()] }, status: 'SHIPPED' }, select: { serial: true } })).map((garment) => garment.serial) : [])
   const gone = new Set(brought.flatMap((move) => (shipped.has(move.number) || lastOf.get(move.number) !== move.id ? [move.id] : [])))
   const trace = traceHold(
-    moves.map((move): TraceMove => ({ id: move.id, pieces: Number(move.baseQuantity), from: move.fromLocationId, to: move.toLocationId, of: move.ofMoveId, named: numberOf(move) !== null, reversalOfId: move.reversalOfId })),
+    moves.map((move): TraceMove => ({ id: move.id, pieces: Number(move.baseQuantity), from: move.fromLocationId, to: move.toLocationId, of: move.ofMoveId, named: numberOf(move) !== null || about(move.idempotencyKey).kind === CARRIER_HOLD_KEY, reversalOfId: move.reversalOfId })),
     (place) => areas.get(place) ?? 'shelf',
     gone,
   )
@@ -176,19 +176,25 @@ export async function cardNumbers(db: Reader, cellId: string): Promise<CardNumbe
   const cell = await db.workOrderSize.findUnique({ where: { id: cellId }, select: { id: true, size: true, colourwayId: true, workOrderId: true, workOrder: { select: { styleId: true } } } })
   const itemId = cell ? (await itemsOf(db, [{ cellId, styleId: cell.workOrder.styleId, colourwayId: cell.colourwayId, size: cell.size }])).get(cellId) : undefined
   if (!cell || !itemId) return { leftOut, unknown: null }
-  // A parcel that came back, a good one that a hand put back, one that a count found there. (The number of what a customer sent back is still "shipped",
-  // and that of what the work sent there is not released: no card takes them.)
-  const nameless = { itemId, garmentSerial: null, reversalOfId: null, reason: { in: ['ADJUSTMENT', 'COUNT', 'TRANSFER'] } } as const satisfies Prisma.StockMoveWhereInput
+  // A parcel that came back, a good one that a hand put back, one that a count found there, one of ours that came back under its item code only. (The number
+  // of what a customer bought and sent back is still "shipped", and that of what the work sent there is not released: no card takes them.)
+  const nameless = { itemId, garmentSerial: null, reversalOfId: null, reason: { in: ['ADJUSTMENT', 'COUNT', 'TRANSFER', 'CUSTOMER_RETURN'] } } as const satisfies Prisma.StockMoveWhereInput
   const sites = await db.stockMove.findMany({ where: nameless, distinct: ['siteId'], select: { siteId: true } })
+  const oursOf = async (moves: Iterable<Move>): Promise<ReadonlySet<string>> => {
+    const lineIds = [...moves].flatMap((move) => (move.reason === 'CUSTOMER_RETURN' && move.returnLineId ? [move.returnLineId] : []))
+    return new Set(lineIds.length > 0 ? (await db.returnLine.findMany({ where: { id: { in: lineIds }, disposition: 'OURS' }, select: { id: true } })).map((line) => line.id) : [])
+  }
   let unknown: CardNumbers['unknown'] = null
   for (const { siteId } of sites) {
     const { trace, moves, numberOf } = await holdBookOf(db, siteId, itemId)
+    const ours = await oursOf(moves.values())
     for (const move of moves.values()) {
       const { kind } = about(move.idempotencyKey)
       if (numberOf(move) !== null || !(nameless.reason.in as readonly string[]).includes(move.reason) || (move.workOrderId !== null && move.workOrderId !== cell.workOrderId)) continue
+      if (move.reason === 'CUSTOMER_RETURN' && !ours.has(move.returnLineId ?? '')) continue
       if (trace.waits(move.id)) return { leftOut, unknown: 'WAITS' }
-      // From before the numbers were kept: which one of the parcel was scrapped, nobody said.
-      if (kind === CARRIER_HOLD_KEY && trace.scrapped(move.id) > 0) unknown = 'SCRAPPED'
+      // From before the numbers were kept: one of the parcel was scrapped, or it can be one that was, and nobody said which.
+      if (kind === CARRIER_HOLD_KEY && !trace.surelyGood(move.id)) unknown = 'SCRAPPED'
     }
   }
   return { leftOut, unknown }

@@ -20,7 +20,7 @@ export interface TraceMove {
   readonly to: string | null
   /** The origin it takes from (the move that brought the piece); null: nobody said. */
   readonly of: string | null
-  /** It says itself which garment it brings: a row of a return, a parcel that came back, a number. */
+  /** It says itself what it brings: a parcel that came back, or a garment by its number. Only these count as held until they are good. */
   readonly named: boolean
   readonly reversalOfId: string | null
 }
@@ -37,8 +37,10 @@ interface Origin {
   held: boolean
   /** Put there by hand, and it may be one that was called good before: naming it says a place, not a garment. */
   readonly byHand: boolean
-  /** Of its pieces, those that are one of the good ones of before (`lenders`); the others came from somewhere else. */
-  readonly borrowed: number
+  /** It counts as held until it is good: it came with a parcel, or with a number (TraceMove.named). */
+  readonly counts: boolean
+  /** Taken from the good ones by hand, whichever it was. `lenders`: those that count and were good then. */
+  readonly offShelf: boolean
   readonly lenders: readonly Origin[]
   /** Those it can be taken for. */
   doubt: Set<Origin>
@@ -81,9 +83,7 @@ export function traceHold(moves: readonly TraceMove[], areaOf: (place: string) =
     for (const origin of all) origin.doubt = all
   }
   const waitsNow = (origin: Origin): boolean => [...origin.at].some(([spot, pieces]) => pieces > 0 && spot !== GOOD && spot !== GONE && (origin.held || areaOf(spot) === 'hold'))
-  /** Pieces put back by hand that are not among the good ones: so many of the good ones of before are not good any more. */
-  const owed = (hand: Origin): number => Math.min(hand.borrowed, hand.pieces - count(hand, GOOD))
-  const isHere = (origin: Origin): boolean => !origin.byHand && !gone.has(origin.id)
+  const isHere = (origin: Origin): boolean => origin.counts && !gone.has(origin.id)
   /** Known: it leaves the doubt, and one that is left alone is known, too. */
   const settle = (origin: Origin): void => {
     if (origin.doubt.size === 1) return
@@ -113,15 +113,15 @@ export function traceHold(moves: readonly TraceMove[], areaOf: (place: string) =
     if (from === null || from === GOOD) {
       if (to === GOOD || to === GONE) continue
       const before = from === GOOD && !move.named && areaOf(to) === 'hold' ? origins.filter((other) => count(other, GOOD) > 0 && !gone.has(other.id)) : []
-      const goodNow = before.length === 0 ? 0 : origins.reduce((sum, other) => sum + (isHere(other) ? count(other, GOOD) : -owed(other)), 0)
       const origin: Origin = {
         id: move.id,
         pieces: move.pieces,
         at: new Map(),
         held: false,
         byHand: before.length > 0,
-        borrowed: Math.max(0, Math.min(move.pieces, goodNow)),
-        lenders: [...new Set(before.flatMap((other) => (other.byHand ? other.lenders : [other])))],
+        counts: move.named,
+        offShelf: from === GOOD && !move.named && areaOf(to) === 'hold',
+        lenders: [...new Set(before.flatMap((other) => (other.offShelf ? other.lenders : [other])))],
         doubt: new Set(),
       }
       origin.doubt.add(origin)
@@ -150,12 +150,13 @@ export function traceHold(moves: readonly TraceMove[], areaOf: (place: string) =
     }
   }
 
-  // What was put back by hand is taken off the good ones that it can be, else off any.
+  // A good garment that a hand put on a hold place, and that is not good again: so many less of those that count are good, first of those that it can be. It
+  // may be one that never came back, and then the number is right, too: as many of the size are not ready to ship.
   const lent = new Map(origins.map((origin) => [origin, { waits: 0, scrapped: 0 }]))
   const lentOf = (origin: Origin): number => lent.get(origin)!.waits + lent.get(origin)!.scrapped
-  for (const hand of origins.filter((origin) => origin.byHand)) {
-    const scrapped = Math.min(owed(hand), count(hand, GONE))
-    for (const [way, wanted] of [['scrapped', scrapped], ['waits', owed(hand) - scrapped]] as const) {
+  for (const hand of origins.filter((origin) => origin.offShelf)) {
+    const scrapped = count(hand, GONE)
+    for (const [way, wanted] of [['scrapped', scrapped], ['waits', hand.pieces - count(hand, GOOD) - scrapped]] as const) {
       let left = wanted
       for (const lender of [...hand.lenders, ...origins].filter(isHere)) {
         const pieces = Math.min(left, count(lender, GOOD) - lentOf(lender))
