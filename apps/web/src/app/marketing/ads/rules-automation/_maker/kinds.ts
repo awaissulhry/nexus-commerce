@@ -51,8 +51,8 @@ export interface Kind {
 }
 
 const M = {
-  acos: { metric: 'ACOS', label: 'ACoS', unit: 'pct', hint: 'Ad cost out of 100 of sales', small: 'ACoS' },
-  roas: { metric: 'ROAS', label: 'ROAS', unit: '', hint: 'Sales for 1 of ad cost', small: 'ROAS' },
+  acos: { metric: 'ACOS', label: 'ACoS', unit: 'pct', hint: 'Ad cost out of €100 sales', small: 'ACoS' },
+  roas: { metric: 'ROAS', label: 'ROAS', unit: '', hint: 'Sales for €1 of ads', small: 'ROAS' },
   spend: { metric: 'Spend', label: 'Spend', unit: 'eur' },
   sales: { metric: 'Sales', label: 'Sales', unit: 'eur' },
   orders: { metric: 'Orders', label: 'Orders', unit: '' },
@@ -94,8 +94,8 @@ const BID_ACTS: Act[] = [
   { op: 'decPct', label: 'Lower the bid by', unit: 'pct', words: (v) => `lower its bid by ${v}%`, note: example(0.6, down) },
   { op: 'incPct', label: 'Raise the bid by', unit: 'pct', words: (v) => `raise its bid by ${v}%`, note: example(0.6, up) },
   { op: 'set', label: 'Set the bid to', unit: 'eur', words: (v) => `set its bid to ${v}`, note: () => 'Every keyword that fits gets this bid. The old bid does not matter.' },
-  { op: 'incAbs', label: 'Raise the bid by (amount)', unit: 'eur', words: (v) => `raise its bid by ${v}`, note: example(0.6, (a, v) => a + v) },
-  { op: 'decAbs', label: 'Lower the bid by (amount)', unit: 'eur', words: (v) => `lower its bid by ${v}`, note: example(0.6, (a, v) => a - v) },
+  { op: 'incAbs', label: 'Raise the bid by (€)', unit: 'eur', words: (v) => `raise its bid by ${v}`, note: example(0.6, (a, v) => a + v) },
+  { op: 'decAbs', label: 'Lower the bid by (€)', unit: 'eur', words: (v) => `lower its bid by ${v}`, note: example(0.6, (a, v) => a - v) },
   { op: 'targetAcos', label: 'Fit an ACoS, from the click price', unit: 'pct', words: (v) => `set the bid that fits an ACoS of ${v}%`, note: (v) => `Starts from what a click really costs. ACoS ${loose(v) * 2}% is double your ${loose(v)}%, so the bid is half of it. No sale = no answer: the bid stays.` },
   { op: 'curBidTargetAcos', label: 'Fit an ACoS, from the bid now', unit: 'pct', words: (v) => `move the bid towards an ACoS of ${v}%`, note: (v) => `Starts from the bid now. ACoS ${loose(v) * 2}% is double your ${loose(v)}%, so the bid is cut in half. No sale = no answer: the bid stays.` },
   { op: 'setCpc', label: 'Set the bid to the real click price', unit: 'none', words: () => 'set its bid to what a click really costs', note: () => 'What you really paid for a click in these days. Often a little less than the bid.' },
@@ -108,8 +108,8 @@ const BUDGET_ACTS: Act[] = [
   { op: 'incPct', label: 'Raise the budget by', unit: 'pct', words: (v) => `raise its budget by ${v}%`, note: example(10, up, FROM_START) },
   { op: 'decPct', label: 'Lower the budget by', unit: 'pct', words: (v) => `lower its budget by ${v}%`, note: example(10, down, FROM_START) },
   { op: 'set', label: 'Set the budget to', unit: 'eur', words: (v) => `set its budget to ${v}`, note: () => 'Every campaign that fits gets this budget a day.' },
-  { op: 'incAbs', label: 'Raise the budget by (amount)', unit: 'eur', words: (v) => `raise its budget by ${v}`, note: example(10, (a, v) => a + v, FROM_START) },
-  { op: 'decAbs', label: 'Lower the budget by (amount)', unit: 'eur', words: (v) => `lower its budget by ${v}`, note: example(10, (a, v) => a - v, FROM_START) },
+  { op: 'incAbs', label: 'Raise the budget by (€)', unit: 'eur', words: (v) => `raise its budget by ${v}`, note: example(10, (a, v) => a + v, FROM_START) },
+  { op: 'decAbs', label: 'Lower the budget by (€)', unit: 'eur', words: (v) => `lower its budget by ${v}`, note: example(10, (a, v) => a - v, FROM_START) },
 ]
 const PLACE_ACTS: Act[] = [
   { op: 'decPct', label: 'Lower by', unit: 'pct', words: (v) => `lower it by ${v}%`, note: (v) => `A part of the % now: 50% becomes ${Math.round(down(50, loose(v)))}%, not ${50 - loose(v)}%.` },
@@ -211,5 +211,7 @@ export const makerHref = (kind: RuleKind, q: { ruleId?: string | null; market?: 
 export const metricOf = (k: Kind, metric: string): Metric => k.metrics.find((m) => m.metric === metric) ?? Object.values(M as Record<string, Metric>).find((m) => m.metric === metric) ?? { metric, label: metric, unit: '' }
 export const actOf = (k: Kind, op: string): Act => k.acts.find((a) => a.op === op) ?? { op, label: op, unit: 'eur', words: (v) => `${op} ${v}`.trim(), note: () => 'This page does not know this action. It is kept as it is.' }
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
+/** Words written with €, for a market with other money. */
+export const inSign = (text: string, sign: string): string => (sign === '€' ? text : text.replace(/€/g, sign))
 /** The sign of a market's money. A rule for every market is written in euro, as its stored numbers are. */
 export const signOf = (market: string | null | undefined): string => (market === 'UK' || market === 'GB' ? '£' : '€')

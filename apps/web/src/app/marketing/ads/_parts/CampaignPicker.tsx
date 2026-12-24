@@ -37,6 +37,8 @@ export interface CampaignPickerProps {
   /** Under the left list. */
   note: string
   out?: readonly { id: string; why: string }[]
+  /** The page around it says which ones, with its own button: no second line here. */
+  outSaid?: boolean
   height?: number
 }
 type Tab = 'all' | 'portfolios' | 'products'
@@ -56,7 +58,7 @@ function Row({ c, short, children }: { c: PickCampaign; short?: boolean; childre
 }
 const many = (n: number) => `${n} ${n === 1 ? 'campaign' : 'campaigns'}`
 
-export function CampaignPicker({ pool, portfolios, products, picked, onPicked, read, onRetry, note, out = [], height = 320 }: CampaignPickerProps) {
+export function CampaignPicker({ pool, portfolios, products, picked, onPicked, read, onRetry, note, out = [], outSaid, height = 320 }: CampaignPickerProps) {
   const [tab, setTab] = useState<Tab>('all')
   const [q, setQ] = useState(''), [status, setStatus] = useState('all'), [per, setPer] = useState(50), [page, setPage] = useState(1)
   const words = q.trim().toLowerCase(), on = useMemo(() => new Set(picked), [picked]), why = useMemo(() => new Map(out.map((o) => [o.id, o.why])), [out])
@@ -91,7 +93,7 @@ export function CampaignPicker({ pool, portfolios, products, picked, onPicked, r
     : null
   return (
     <>
-      {out.length > 0 && <Banner tone="warning" title={`${out.length} of ${many(picked.length)} cannot be in this`} action={<Button size="sm" onClick={() => onPicked(picked.filter((id) => !why.has(id)))}>Take out {out.length}</Button>}>{[...new Set(out.map((o) => o.why))].join('. ')}.</Banner>}
+      {out.length > 0 && !outSaid && <Banner tone="warning" title={`${out.length} of ${many(picked.length)} cannot be in this`} action={<Button size="sm" onClick={() => onPicked(picked.filter((id) => !why.has(id)))}>Take out {out.length}</Button>}>{[...new Set(out.map((o) => o.why))].join('. ')}.</Banner>}
       <div className="ads-pick">
         <div className="ads-pick-l">
           <Tabs ariaLabel="Pick from" size="md" overflow="scroll" tabs={[{ id: 'all', label: 'All campaigns', count: read ? undefined : pool.filter((c) => c.status !== 'archived').length }, { id: 'portfolios', label: 'Portfolios' }, { id: 'products', label: 'Products' }]} active={tab} onChange={(t) => { setTab(t as Tab); setPage(1) }} />
