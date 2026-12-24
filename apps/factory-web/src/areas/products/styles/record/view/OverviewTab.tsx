@@ -82,7 +82,7 @@ export function identityPatch(style: StyleView, draft: Identity): StylePatch {
   if (draft.brandPartyId !== (style.brand?.id ?? null)) patch.brandPartyId = draft.brandPartyId
   if (text(draft.description) !== style.description) patch.description = text(draft.description)
   if (draft.mtmAllowed !== style.mtmAllowed) patch.mtmAllowed = draft.mtmAllowed
-  if (draft.ppe.ppeCategory !== null && (!style.protectionSaid || asksAgain(style, draft.productType) || draft.ppe.ppeCategory !== style.ppeCategory || draft.ppe.ppeStandard !== style.ppeStandard || draft.ppe.ppeClass !== style.ppeClass)) {
+  if (draft.ppe.ppeCategory !== null && (!style.protectionSaid || asksAgain(style, draft, style.typeName) || draft.ppe.ppeCategory !== style.ppeCategory || draft.ppe.ppeStandard !== style.ppeStandard || draft.ppe.ppeClass !== style.ppeClass)) {
     patch.ppeCategory = draft.ppe.ppeCategory
     patch.ppeStandard = draft.ppe.ppeStandard
     patch.ppeClass = draft.ppe.ppeClass
@@ -91,12 +91,17 @@ export function identityPatch(style: StyleView, draft: Identity): StylePatch {
 }
 const sameIdentity = (a: Identity, b: Identity) => JSON.stringify(a) === JSON.stringify(b)
 
-/** Another type. Other goods that become riding clothing: their "no" is no answer any more, so none is chosen; back again, it is what it was. */
-export function typeChosen(style: StyleView, draft: Identity, productType: StyleView['productType']): Identity {
-  const was = asksAgain(style, draft.productType)
-  const now = asksAgain(style, productType)
+/**
+ * Another type or another name. Other goods that become riding clothing, or get the name of something that protects: their "no" is no answer any
+ * more, so none is chosen; back again, it is what it was.
+ */
+export function kindChosen(style: StyleView, draft: Identity, chosen: Partial<Pick<Identity, 'productType' | 'name' | 'description'>>): Identity {
+  const next = { ...draft, ...chosen }
+  const { productType } = next
+  const was = asksAgain(style, draft, style.typeName)
+  const now = asksAgain(style, next, style.typeName)
   const ppe = now && !was && draft.ppe.ppeCategory === 'NOT_PPE' ? { ppeCategory: null, ppeStandard: null, ppeClass: null } : was && !now && draft.ppe.ppeCategory === null ? identityOf(style).ppe : draft.ppe
-  return { ...draft, productType, ppe: settlePpe(ppe, productType) }
+  return { ...next, ppe: settlePpe(ppe, productType) }
 }
 
 function applyDesignDraft(style: StyleView, base: Identity, patch: StylePatch): Partial<Identity> {
@@ -104,7 +109,7 @@ function applyDesignDraft(style: StyleView, base: Identity, patch: StylePatch): 
     ...(patch.name !== undefined ? { name: patch.name ?? '' } : {}),
     ...(patch.productType !== undefined ? { productType: patch.productType } : {}),
     ...(patch.season !== undefined ? { season: patch.season ?? '' } : {}),
-    ...(patch.ppeCategory !== undefined ? { ppe: { ppeCategory: patch.ppeCategory, ppeStandard: patch.ppeStandard ?? null, ppeClass: patch.ppeClass ?? null } } : { ppe: patch.productType === undefined ? base.ppe : typeChosen(style, base, patch.productType).ppe }),
+    ...(patch.ppeCategory !== undefined ? { ppe: { ppeCategory: patch.ppeCategory, ppeStandard: patch.ppeStandard ?? null, ppeClass: patch.ppeClass ?? null } } : { ppe: patch.productType === undefined && patch.name === undefined ? base.ppe : kindChosen(style, base, { ...(patch.productType !== undefined ? { productType: patch.productType } : {}), ...(patch.name ? { name: patch.name } : {}) }).ppe }),
     customs: {
       hsCode: patch.hsCode !== undefined ? (patch.hsCode ?? '') : base.customs.hsCode,
       originCountry: patch.originCountry !== undefined ? (patch.originCountry ?? '') : base.customs.originCountry,
@@ -670,6 +675,8 @@ function IdentityForm({ style, model, actions, onDone }: { style: StyleView; mod
     if (done) onDone()
   }
   const brandName = style.brand ? style.brand.name : t('identity.ownCollection')
+  /** Which field opened the question again: said beside it. */
+  const asked = draft.ppe.ppeCategory !== null || !asksAgain(style, draft, style.typeName) ? null : asksAgain(style, { ...style, productType: draft.productType }, style.typeName) ? 'TYPE' : 'NAME'
   return (
     <div className="fw-st-form">
       <p className="fw-st-hint">{t('identity.intro')}</p>
@@ -677,15 +684,15 @@ function IdentityForm({ style, model, actions, onDone }: { style: StyleView; mod
         <Field label={t('identity.code')} required hint={codeFrozen ? t('identity.codeFrozen') : t('identity.codeHint')}>
           {codeFrozen ? <p className="fw-st-static">{style.code}</p> : <Input value={draft.code} maxLength={24} onChange={(event) => set('code', event.target.value.toUpperCase())} />}
         </Field>
-        <Field label={t('identity.name')} required>
-          <Input value={draft.name} maxLength={200} onChange={(event) => set('name', event.target.value)} />
+        <Field label={t('identity.name')} required hint={asked === 'NAME' ? t('ppe.again') : undefined}>
+          <Input value={draft.name} maxLength={200} onChange={(event) => setDraft((current) => kindChosen(style, current, { name: event.target.value }))} />
         </Field>
-        <Field label={t('identity.type')} hint={draft.ppe.ppeCategory === null && asksAgain(style, draft.productType) ? t('ppe.again') : undefined}>
+        <Field label={t('identity.type')} hint={asked === 'TYPE' ? t('ppe.again') : undefined}>
           <Select
             value={draft.productType}
             onChange={(event) => {
               const productType = event.target.value as StyleView['productType']
-              setDraft((current) => typeChosen(style, current, productType))
+              setDraft((current) => kindChosen(style, current, { productType }))
             }}
           >
             {PRODUCT_TYPES.map((type) => (
@@ -742,7 +749,7 @@ function IdentityForm({ style, model, actions, onDone }: { style: StyleView; mod
         </div>
       </div>
       <Field label={t('identity.description')} hint={t('identity.descriptionHint')}>
-        <Textarea value={draft.description} rows={3} maxLength={4000} onChange={(event) => set('description', event.target.value)} />
+        <Textarea value={draft.description} rows={3} maxLength={4000} onChange={(event) => setDraft((current) => kindChosen(style, current, { description: event.target.value }))} />
       </Field>
       {count > 0 ? (
         <EditModeBar count={count} message={t('identity.unsaved', { count })} onDiscard={() => setDraft(base)} onApply={() => void save()} applyLabel={t('identity.save')} applyHeldReason={held} busy={saving} saveShortcut />
