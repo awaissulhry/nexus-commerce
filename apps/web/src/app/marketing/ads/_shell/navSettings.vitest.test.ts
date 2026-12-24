@@ -15,7 +15,7 @@ describe('the rail’s Settings row', () => {
 
   it('the old route redirects there instead of showing a stub', () => {
     const page = readFileSync(fileURLToPath(new URL('../account-settings/page.tsx', import.meta.url)), 'utf8')
-    expect(page).toContain("redirect('/settings/advertising')")
+    expect(page).toMatch(/redirect\(workspaceHref\(.*, '\/settings\/advertising'\)\)/)
     expect(page).not.toContain('<p>This page is not built yet.</p>')
   })
 })

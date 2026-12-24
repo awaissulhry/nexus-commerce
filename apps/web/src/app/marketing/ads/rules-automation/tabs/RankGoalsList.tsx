@@ -18,6 +18,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button, Pill } from '@/design-system/primitives'
 import { Banner } from '@/design-system/components'
 import { Plus, ExternalLink, History } from 'lucide-react'
+import Link from '@/lib/workspaces/Link'
 import { AdsDataGrid, type GridColumn, type GridFilter, type FilterState } from '../../campaigns/_grid/AdsDataGrid'
 import { money } from '../../campaigns/_grid/format'
 import { rdFilters, rdFilterState, rdUrlPatch, rdFlattenBarChange, rdBaselineOptions } from '../dayparting/_rd/rdFilters'
@@ -413,8 +414,8 @@ export function RankGoalsList() {
       <span className="rg-namew">
         {/* FB.3e — `rd-campname`: the SAME 240px name cap the campaigns grain wears, so switching
             grains no longer moves the first column (schedule names run to 144 characters). */}
-        <a className="h10-nt-name rg-name rd-campname" href={builderHref(r.id)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} title={r.name}>{r.name}</a>
-        <a className="h10-nt-open" href={builderHref(r.id)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}><ExternalLink size={11} /> Manage</a>
+        <Link className="h10-nt-name rg-name rd-campname" href={builderHref(r.id)} prefetch={false} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} title={r.name}>{r.name}</Link>
+        <Link className="h10-nt-open" href={builderHref(r.id)} prefetch={false} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}><ExternalLink size={11} /> Manage</Link>
         {/* RDX/A4 — row click opens Activity too, but an explicit affordance keeps it discoverable
             next to Manage rather than relying on someone guessing the row is clickable. */}
         <Button size="xs" className="h10-nt-open hist" onClick={(e) => { e.stopPropagation(); openRow(r.id, 'activity') }}><History size={11} /> Activity</Button>
@@ -482,11 +483,11 @@ export function RankGoalsList() {
         <span className="h10-rr-empty">
           <NoDataIllus size={104} />
           <b>No hourly bid plans yet — create one named plan to set what each hour of the week holds across many campaigns.</b>
-          <a className="nds-btn primary" href={builderHref()}><Plus size={13} /> Create Hourly Bid Plan</a>
+          <Link className="nds-btn primary" href={builderHref()}><Plus size={13} /> Create Hourly Bid Plan</Link>
         </span>
       )}
       toolbarLeft={<GrainSwitch schedules={rows.length} campaigns={campaigns.length} skewMinutes={clock?.skewMinutes ?? null} />}
-      toolbarRight={<a className="nds-btn primary" href={builderHref()}><Plus size={13} /> Hourly Bid Plan</a>}
+      toolbarRight={<Link className="nds-btn primary" href={builderHref()}><Plus size={13} /> Hourly Bid Plan</Link>}
       /* RDX/E1 — a plain row click opens the forward view ("what is this about to do"), which is
          the more useful default; the explicit Activity button still opens the history it names. */
       onRowClick={(r) => openRow(r.id, 'next24')}

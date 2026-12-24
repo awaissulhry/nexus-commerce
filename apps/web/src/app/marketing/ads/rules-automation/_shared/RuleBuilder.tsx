@@ -23,6 +23,7 @@ import { PLACEMENT_LANES } from './placementLanes'
 import { guardLeaving } from './leaveGuard'
 import { emitAdsChange } from './adsBus'
 import { ruleMarketOptions } from './campaignPicks'
+import { newWindow, storedWindow, templateGroups, windowOf, windowOptions, windowToSave } from './ruleBuilderWindow'
 import { BID_FLOOR_EUR, EVERY_TICK, criteriaProblems, defaultBidCeiling, frequencyAsRun, frequencyReadsTime, normalizeDecimalText, readRuleNumbers, scheduleToSave } from './ruleBuilderValues'
 import { refusedSovMarkets } from './sovWeekWords'
 import { AUTOMATE_HELD_AT_CREATE, AUTOMATE_NEEDS_GATE, beltToSave, controlForRule, levelNote, levelRefusedNotice, levelToSend, noAnswerNotice, ruleLevel, saveFailed, saveRefusedNotice, scopeForSave, storedBelt, type RuleControl, type RuleLevel, type SaveNotice } from './ruleBuilderSave'
@@ -50,7 +51,7 @@ const FREQUENCY = ['Custom', 'Daily', 'Weekly', 'Monthly', 'Hourly'].map((f) => 
 const FREQUENCY_WITH_TICK = [...FREQUENCY, { value: EVERY_TICK, label: EVERY_TICK }]
 // BP.P4 — the Bid rule's lookback options (H10 offers Previous Day…90; ours start at 7 because
 // the two settling days are always excluded and a sub-week window over settled data is noise).
-const LOOKBACK_DAYS = ['7', '14', '30', '60', '90'].map((d) => ({ value: d, label: `Last ${d} Days` }))
+const LOOKBACK_DAYS = ['7', '14', '30', '60', '90']
 
 /**
  * BP.P5 — STARTER templates, shipped in code (H10 ships "Helium 10 Ads Default"; the research's
@@ -774,7 +775,7 @@ export function RuleBuilder({ slug, ruleId: ruleIdProp, initialMarket, onClose, 
   // BUD-P3 — the default is each trigger's own fixed window (bid 14 · budget 7), so an untouched
   // select stores the same number the engine would have used anyway.
   // PLC-P5 — placement joins budget at the trigger's 7 settled days; bid-like keep 14.
-  const [lookbackDays, setLookbackDays] = useState(slug === 'budget' || slug === 'placement' ? '7' : '14')
+  const [lookbackDays, setLookbackDays] = useState(newWindow(slug))
   // ── B3: rule templates (Budget) ──
   const [templates, setTemplates] = useState<Array<{ id: string; name: string; payload?: unknown }>>([])
   const [tmpl, setTmpl] = useState<{ mode: 'save' | 'apply' } | null>(null)
@@ -794,7 +795,7 @@ export function RuleBuilder({ slug, ruleId: ruleIdProp, initialMarket, onClose, 
     return () => { alive = false }
   }, [isCampaign, isHarvest, isNegative, slug])
   // Bid keeps lookback per-criteria (group[0] is canonical for the template); Budget keeps its global lookback.
-  const tmplPayload = () => ({ conditions: groups.map((g) => ({ conditions: g.conditions, action: { op: g.budgetOp ?? 'set', value: g.budgetValue ?? '' } })), lookback: pcWindowLabel(slug), exclude: PC_TRUTH_EXCLUDE, schedule: scheduleToSave({ frequency, everyN, interval, onDay, time, timezone }) })
+  const tmplPayload = () => ({ conditions: templateGroups(slug, groups), ...windowToSave(slug, lookbackDays), lookback: pcWindowLabel(slug), exclude: PC_TRUTH_EXCLUDE, schedule: scheduleToSave({ frequency, everyN, interval, onDay, time, timezone }) })
   const saveTemplate = async () => {
     const name = tmplName.trim(); if (!name) return
     try {
@@ -820,9 +821,8 @@ export function RuleBuilder({ slug, ruleId: ruleIdProp, initialMarket, onClose, 
      * starter on the default window would look broken. `lookback`/`exclude` stay ignored: those
      * are display strings, not the engine's window.
      */
-    if (advLookback && typeof p.windowDays === 'number' && Number.isFinite(p.windowDays)) {
-      setLookbackDays(String(Math.max(7, Math.min(90, Math.round(p.windowDays)))))
-    }
+    const days = storedWindow(p)
+    if (days) setLookbackDays(days)
     const s = p.schedule ?? {}
     if (s.frequency) setFrequency(s.frequency)
     if (s.time) setTime(s.time)
@@ -876,8 +876,7 @@ export function RuleBuilder({ slug, ruleId: ruleIdProp, initialMarket, onClose, 
           ...(isBudget ? { budgetFloor: nums.values.budgetFloor, budgetCeiling: nums.values.budgetCeiling } : {}),
           ...(isPlacement ? { placeFloor: nums.values.placeFloor, placeCeiling: nums.values.placeCeiling } : {}),
           ...(isBidLike ? { bidFloor: nums.values.bidFloor, bidCeiling: nums.values.bidCeiling } : {}),
-          ...(isBid ? { windowDays: Math.max(7, Math.min(90, Math.round(Number(lookbackDays)) || 14)) } : {}),
-          ...((isBudget || isPlacement) ? { windowDays: Math.max(7, Math.min(90, Math.round(Number(lookbackDays)) || 7)) } : {}),
+          ...windowToSave(slug, lookbackDays),
           mappings: blocks.map((b) => ({ groups: b.groups.map((g) => ({ id: g.id, name: g.name, campaignId: g.campaignId, campaignName: g.campaignName, status: g.status, adProduct: g.adProduct, portfolioId: g.portfolioId, look: g.look, types: g.types, ...(g.paused ? { paused: true } : {}) })) })),
           // Keyword Harvest — an edit keeps Auto's mark; without it the engine treats the rule's Auto as asking.
           ...(isHarvest && savedHarvestAuto.current ? { harvestAuto: savedHarvestAuto.current } : {}),
@@ -1628,8 +1627,10 @@ export function RuleBuilder({ slug, ruleId: ruleIdProp, initialMarket, onClose, 
         if (isBidLike) {
           if (a.bidFloor != null) setBidFloor(String(a.bidFloor))
           if (a.bidCeiling != null) setBidCeiling(String(a.bidCeiling))
-          if (a.windowDays != null) setLookbackDays(String(a.windowDays))
         }
+        // Every type that has the field: a budget or placement rule's days were not read, and its next save wrote 7.
+        const days = storedWindow(a)
+        if (days) setLookbackDays(days)
         if (Array.isArray(a.searchTerms)) setSearchTerms(a.searchTerms)
         const s = a.schedule ?? {}
         // 2026-10-11 — no or an unknown frequency runs every 15 minutes: shown so, and saved with none (ruleBuilderValues).
@@ -2047,7 +2048,7 @@ export function RuleBuilder({ slug, ruleId: ruleIdProp, initialMarket, onClose, 
                 <div className="h10-rb-lookback rulewide">
                   <label>Lookback period</label>
                   <div className="lbrow">
-                    <Listbox width={170} options={LOOKBACK_DAYS} value={lookbackDays} onChange={setLookbackDays} ariaLabel="Lookback period" />
+                    <Listbox width={170} options={windowOptions(LOOKBACK_DAYS, lookbackDays)} value={lookbackDays} onChange={setLookbackDays} ariaLabel="Lookback period" />
                     {/* The settling-tail half of this sentence moved into the note below rather
                         than being said twice a line apart. */}
                     <span className="exc">Applies to every criteria block.</span>
@@ -2063,7 +2064,7 @@ export function RuleBuilder({ slug, ruleId: ruleIdProp, initialMarket, onClose, 
                    * window it qualifies, reading the same floor constant the emitter filters on
                    * (`TARGET_PERFORMANCE_FLOOR` since 4f).
                    */}
-                  <PcWindowNote slug="bid" days={Math.max(7, Math.min(90, Math.round(Number(lookbackDays)) || 14))} />
+                  <PcWindowNote slug="bid" days={windowOf(slug, lookbackDays)} />
                 </div>
               )}
             </section>
@@ -2123,10 +2124,10 @@ export function RuleBuilder({ slug, ruleId: ruleIdProp, initialMarket, onClose, 
                       campaign×lane cells clear 20 clicks against 51 of 123 over 30. */}
                   {advLookback && (
                     <div className="lbrow">
-                      <Listbox width={170} options={LOOKBACK_DAYS} value={lookbackDays} onChange={setLookbackDays} ariaLabel="Lookback period" />
+                      <Listbox width={170} options={windowOptions(LOOKBACK_DAYS, lookbackDays)} value={lookbackDays} onChange={setLookbackDays} ariaLabel="Lookback period" />
                     </div>
                   )}
-                  <PcWindowNote slug={slug} {...(advLookback ? { days: Math.max(7, Math.min(90, Math.round(Number(lookbackDays)) || 7)) } : {})} />
+                  <PcWindowNote slug={slug} {...(advLookback ? { days: windowOf(slug, lookbackDays) } : {})} />
                 </div>
                 )}
                 <div className="advblock">

@@ -37,6 +37,7 @@ import { ControlPlane } from './ControlPlane'
 import { BudgetPoolsDrawer } from './BudgetPoolsDrawer'
 import { NO_MONTHLY_CAP, readMonthlyBudgetCents } from '../_shared/budgetInput'
 import { budgetMonthOf } from './budgetMonth'
+import { nextMonthSaved, type NextMonthPlan } from './nextMonth'
 import { initialLimitEdits } from './limitEdits'
 import { money } from '../campaigns/_grid/format'
 
@@ -83,6 +84,15 @@ const parseEur = (s: string) => Math.max(0, Math.round((parseFloat(s.replace(','
 
 async function postJson(path: string, body: Record<string, unknown>): Promise<boolean> {
   try { const r = await fetch(`${API()}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); const j = await r.json().catch(() => ({})); return r.ok && j?.error == null } catch { return false }
+}
+
+/** Next month's budget: the plan as the server saved it, or null. */
+async function postNextMonth(body: { marketplace: string; month: string; monthlyBudgetCents: number; switchesFromMonth: string }): Promise<NextMonthPlan | null> {
+  try {
+    const r = await fetch(`${API()}/api/advertising/budget-manager/plans`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    const j = await r.json().catch(() => null) as (NextMonthPlan & { error?: unknown }) | null
+    return r.ok && j && j.error == null ? j : null
+  } catch { return null }
 }
 
 // ── tiny inline SVG sparkline ──────────────────────────────────────────────
@@ -291,7 +301,7 @@ const faqFor = (engine: EngineMode | null, dayBoundary: string): Array<{ q: stri
   { q: 'What does Stop Over Spend do at the cap?', a: 'When month-to-date spend reaches the cap, it suppresses delivery by dropping bids to the floor (~€0.02) — it never pauses campaigns, which would disrupt Amazon’s ranking. Bids restore automatically next month or when you raise the cap.' },
   { q: 'How is “This Month” pace calculated?', a: `Over complete days only: a budget day runs ${dayBoundary}, and today is not counted until it is over (Amazon’s daily report for it arrives the next morning). Expected pace is the share of the month those days make up (or your calendar’s weighting through them); the month-end forecast is the spend over those days, per day, times the days in the month. If spend is more than 10 points ahead it shows “Over pace”, more than 10 behind “Under pace”, otherwise “On track”.` },
   { q: 'Can I keep full manual control?', a: `Yes. Leave Auto Pacing and Stop Over Spend off and edit every budget by hand; they are independent per market. The engine right now: ${engine ? engine.sentence : ENGINE_UNKNOWN}` },
-  { q: 'What is the Next Month Budget column?', a: 'A budget you pre-set for next month so pacing starts on day one. Click the cell to set it; it creates next month’s plan for that market.' },
+  { q: 'What is the Next Month Budget column?', a: 'A budget you pre-set for next month so pacing starts on day one. Click the cell to set it; it creates next month’s plan for that market, with Auto Pacing and Stop Over Spend as they are in the month you are looking at.' },
   { q: 'Does it support multiple markets?', a: 'Yes — one row per Amazon marketplace (Italy, Germany, France, Spain, …). Use the market selector to focus on one, or manage them all at once.' },
   { q: 'Where can I see what changed?', a: 'Every budget and bid change is recorded in the change log with its reason (manual vs automation), so you can audit and reverse any adjustment.' },
 ]
@@ -371,8 +381,9 @@ export function BudgetManagerClient() {
     setEditingNext(null)
     if (!read.ok) { toast(`Next month budget not saved. ${read.message}`); return }
     const cents = read.cents
-    const ok = await postJson('/api/advertising/budget-manager/plans', { marketplace: row.marketplace, month: result!.nextMonth, monthlyBudgetCents: cents })
-    if (ok) { toast('Next month budget saved.'); load(month) } else toast('Save failed.')
+    // A new plan starts with the two switches of the month on screen; one that exists keeps its own (the server decides).
+    const plan = await postNextMonth({ marketplace: row.marketplace, month: result!.nextMonth, monthlyBudgetCents: cents, switchesFromMonth: month })
+    if (plan) { toast(nextMonthSaved(plan)); load(month) } else toast('Save failed.')
   }
 
   const markets = useMemo(() => {

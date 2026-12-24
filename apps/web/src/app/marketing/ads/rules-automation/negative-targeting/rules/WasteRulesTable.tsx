@@ -26,6 +26,7 @@ import {
   type ColDef, type GridDensityName, type ICellRendererParams, type ModeCellParams, type NexusGridProps,
 } from '@/design-system/grid'
 import Link from '@/lib/workspaces/Link'
+import { inBusiness } from '../../../_shared/inBusiness'
 import { relWords } from '../../bid/_shared/format'
 import { MODES, MODE_WORD, holdReason, holdWord, type BidRuleMode } from '../../bid/rules/bidRulesModel'
 import {
@@ -225,7 +226,7 @@ function menuItems(g: GridRow): MenuItemDef[] {
   const open = (tab: PanelTab) => () => h.open(r.id, tab)
   if (isPseudo(r)) {
     const waiting: MenuItemDef[] = r.waiting <= 0 ? []
-      : decidedElsewhere(r) ? [{ id: 'waiting', label: `Waiting · ${r.waiting} · Keyword Harvest`, href: harvestWaitingHref(r.market ?? h.market), description: 'Decided on the Keyword Harvest page' }]
+      : decidedElsewhere(r) ? [{ id: 'waiting', label: `Waiting · ${r.waiting} · Keyword Harvest`, href: inBusiness(harvestWaitingHref(r.market ?? h.market)), description: 'Decided on the Keyword Harvest page' }]
         : [{ id: 'waiting', label: `Waiting · ${r.waiting}`, onSelect: open('waiting') }]
     return [
       { id: 'open', label: 'Open', onSelect: open('overview') },

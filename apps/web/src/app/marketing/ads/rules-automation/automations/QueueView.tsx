@@ -26,6 +26,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button, Input } from '@/design-system/primitives'
 import { AlertTriangle, Check, ExternalLink, RotateCcw, X } from 'lucide-react'
+import Link from '@/lib/workspaces/Link'
 import { getBackendUrl } from '@/lib/backend-url'
 
 interface Suggestion {
@@ -132,7 +133,7 @@ export function QueueView({ onDecided }: { onDecided?: () => void }) {
                       {s.entityName ?? s.entityId}
                       {s.marketplace && <em> · {s.marketplace}</em>}
                       {s.proposedAction.wouldChange != null && <em className="qw"> — {String(s.proposedAction.wouldChange)}</em>}
-                      {s.source?.href && <a href={s.source.href} title={s.source.label ?? 'Open the source'}><ExternalLink size={11} aria-hidden /></a>}
+                      {s.source?.href && <Link href={s.source.href} prefetch={false} title={s.source.label ?? 'Open the source'}><ExternalLink size={11} aria-hidden /></Link>}
                     </span>
                     <span className="qacts">
                       {editing?.id === s.id ? (

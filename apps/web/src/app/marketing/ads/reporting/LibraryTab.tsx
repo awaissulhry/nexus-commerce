@@ -32,6 +32,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from '@/lib/workspaces/Link'
+import { useRouter } from '@/lib/workspaces/navigation'
 import { RefreshCw, AlertTriangle, Info } from 'lucide-react'
 import { AdsDataGrid, type GridColumn } from '../campaigns/_grid/AdsDataGrid'
 import { HoverCard } from '../campaigns/FilterDropdown'
@@ -89,6 +90,7 @@ interface Row {
 }
 
 export function LibraryTab({ reloadKey = 0 }: { reloadKey?: number }) {
+  const router = useRouter()
   const [coverage, setCoverage] = useState<ReportingCoverage | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -340,7 +342,7 @@ export function LibraryTab({ reloadKey = 0 }: { reloadKey?: number }) {
         selectable={false}
         showTotal={false}
         storageKey="rpt-library-cols"
-        onRowClick={(r) => { if (r.href) window.location.assign(r.href) }}
+        onRowClick={(r) => { if (r.href) router.push(r.href) }}
         emptyLabel="No reports."
       />
     </div>
