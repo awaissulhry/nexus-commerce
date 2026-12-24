@@ -141,6 +141,16 @@ describe('step 1 — the face on the page', () => {
     expect(html).not.toContain('id="pd-cp-label"')
     expect(html).toContain('id="pd-cp-more"')
   })
+  it('no certificate: the red list has its button, for who keeps them; nobody else sees a press they may not do', () => {
+    const lacking = (role: 'owner' | 'sales') => {
+      const model = recordModel(role, { tab: 'compliance', ...draft })
+      if (model.compliance.status !== 'ready') throw new Error('the case reads its compliance')
+      const checks = [{ ...model.compliance.value.checks[0]!, code: 'CERTIFICATE', state: 'BLOCKED', blocks: ['PRODUCTION'] }] as typeof model.compliance.value.checks
+      return renderView(StyleDesign, { ...model, compliance: { ...model.compliance, value: { ...model.compliance.value, checks } } }, 'en')
+    }
+    expect(lacking('owner')).toMatch(/href="[^"]*\/compliance\/status\/missing\?certificate=[^"]+"[^>]*>.*?Add the certificate…/s)
+    expect(lacking('sales')).not.toContain('Add the certificate…')
+  })
   it('Sales reads the face and presses nothing (chips held with why); no price on the tab (money wall)', () => {
     const html = renderView(StyleDesign, recordModel('sales', { tab: 'compliance', ...draft }), 'en')
     const classPart = html.slice(html.indexOf('id="pd-cp-class"'), html.indexOf('id="pd-cp-label"'))

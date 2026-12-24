@@ -9,10 +9,11 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useT } from '../../../../lib/i18n/provider'
+import { EmptyStart } from '../../../../lib/empty/EmptyStart'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { pictureReader } from '../../../../lib/record-picture/api'
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
-import { OfficeCard, OfficeEmpty, OfficeFlag, RowCard, RowCards } from '../../../../lib/orders-sheet/view/OfficeCards'
+import { OfficeCard, OfficeFlag, RowCard, RowCards } from '../../../../lib/orders-sheet/view/OfficeCards'
 import { readSheet, type SheetRowRead } from '../../orders/list/office-sheet/api'
 import { ConfirmOrderWindow } from '../../orders/draft/ConfirmOrderWindow'
 import { listIncoming } from '../api'
@@ -76,6 +77,7 @@ function Sent({ allHref }: { allHref: string }) {
   return (
     <SentOrdersView
       read={read}
+      loginsHref={session.permissions.includes('partners.view') ? `${prefix}/sales/customers?tab=logins` : null}
       prefix={prefix}
       allHref={allHref}
       pictures={pictures}
@@ -101,7 +103,7 @@ function Sent({ allHref }: { allHref: string }) {
 }
 
 /** The face, drawn from its model (no fetch): the card, its rows, the empty line. */
-export function SentOrdersView({ read, prefix, allHref, pictures, mayConfirm, onConfirm, window = null }: { read: Read; prefix: string; allHref: string; pictures: ReadPictures | null; mayConfirm: boolean; onConfirm?: (requestId: string) => void; window?: ReactNode }) {
+export function SentOrdersView({ read, prefix, allHref, pictures, mayConfirm, onConfirm, loginsHref = null, window = null }: { read: Read; prefix: string; allHref: string; pictures: ReadPictures | null; mayConfirm: boolean; /** The customers' logins, for who may read them: an empty list leads there. */ loginsHref?: string | null; onConfirm?: (requestId: string) => void; window?: ReactNode }) {
   const t = useT(NS)
   const rows = read.status === 'ready' ? read.rows : []
   const others = read.status === 'ready' ? read.others : {}
@@ -132,7 +134,7 @@ export function SentOrdersView({ read, prefix, allHref, pictures, mayConfirm, on
       ) : read.status === 'failed' ? (
         <p className="fw-oc-sub">{t('incoming.face.failed')}</p>
       ) : rows.length === 0 && waiting.length === 0 && others !== null ? (
-        <OfficeEmpty>{t('incoming.face.none')}</OfficeEmpty>
+        <EmptyStart title={t('incoming.face.none')} line={t('incoming.face.noneLine')} press={loginsHref ? { words: t('incoming.face.logins'), href: loginsHref } : null} />
       ) : (
         <RowCards>
           {rows.map((row) => {

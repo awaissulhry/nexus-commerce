@@ -910,7 +910,9 @@
       "chosen": "Cliente",
       "start": "Inizia l'ordine",
       "another": "Scegli un altro cliente",
-      "notRead": "Il cliente di questo link non si può leggere: scegline uno."
+      "notRead": "Il cliente di questo link non si può leggere: scegline uno.",
+      "noneYet": "Ancora nessun cliente. Crea il primo: poi l’ordine continua.",
+      "newFirst": "Nuovo cliente…"
     },
     "delete": {
       "title_one": "Eliminare questa bozza?",
@@ -982,6 +984,11 @@
         "open": "Aperto, non tutto spedito"
       },
       "person": "Persona sull'ordine"
+    },
+    "first": {
+      "title": "Ancora nessun ordine",
+      "line": "Ogni ordine sta qui, dal primo desiderio alla consegna. Scrivine uno per un cliente; quello che mandano loro sta in In arrivo.",
+      "press": "Nuovo ordine…"
     }
   },
   "incoming": {
@@ -1031,7 +1038,9 @@
       },
       "othersFailed": "Le altre richieste non si possono leggere ora: apri la lista",
       "more": "Altro",
-      "moreLabel": "Altro per In arrivo"
+      "moreLabel": "Altro per In arrivo",
+      "noneLine": "Quello che i clienti ordinano con il loro accesso arriva qui, per la tua risposta.",
+      "logins": "Accessi dei tuoi clienti"
     }
   },
   "design": {

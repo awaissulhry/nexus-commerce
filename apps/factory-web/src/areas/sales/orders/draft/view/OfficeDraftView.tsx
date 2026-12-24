@@ -310,7 +310,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
                   {model.writeHeld ? (
                     <Input value="" readOnly />
                   ) : (
-                    <CustomerPick rows={start.customers.rows} partyId={start.partyId} newWords={(name) => t('start.newCustomer', { name })} {...(actions?.onCustomer ? { onPick: actions.onCustomer } : {})} {...(actions?.onNewCustomer ? { onNew: actions.onNewCustomer } : {})} />
+                    <CustomerPick rows={start.customers.rows} read={start.customers.state === 'ready'} partyId={start.partyId} newWords={(name) => (name ? t('start.newCustomer', { name }) : t('start.newCustomerFirst'))} {...(actions?.onCustomer ? { onPick: actions.onCustomer } : {})} {...(actions?.onNewCustomer ? { onNew: actions.onNewCustomer } : {})} />
                   )}
                 </Field>
               ),

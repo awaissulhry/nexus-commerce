@@ -58,6 +58,12 @@ it('says the law and what stops, in words', () => {
   expect(all).toContain('The work cannot start without it. This is the law.')
   expect(all).toContain('Good today, but it ends before the goods leave')
   expect(all).toContain('missing in: IT, DE')
+  // The print starts without the label's text, with a yes: only the label waits for it.
+  const label = JACKET.papers.find((paper) => paper.paper === 'LABEL_TEMPLATE') ?? { ...JACKET.papers[0]!, paper: 'LABEL_TEMPLATE' as const, stops: ['PRODUCTION', 'LABELS'], endsBefore: false, languages: [] }
+  const alone = { ...designScreen.cases.find((each) => each.id === 'all')!.model, all: { today: '2026-12-24', products: [{ ...JACKET, papers: [label] }], complete: 0, more: false } }
+  const words = text(renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['certificates', 'shell', 'ds-words', NS]) }, createElement(designScreen.view as never, { model: alone } as never))))
+  expect(words).toContain('The label cannot be printed without it.')
+  expect(words).not.toMatch(/The work cannot start|This is the law/)
 })
 
 describe('the words', () => {

@@ -67,9 +67,10 @@
   },
   "empty": {
     "title": "Nessun lavoro in produzione",
-    "body": "Un ordine confermato compare qui subito.",
+    "body": "Un ordine che confermi sta subito qui. La sua stampa avvia il lavoro.",
     "filtered": "Nessun ordine corrisponde",
-    "showAll": "Mostra tutti gli ordini"
+    "showAll": "Mostra tutti gli ordini",
+    "orders": "Apri gli ordini"
   },
   "row": {
     "repair": "Riparazione",

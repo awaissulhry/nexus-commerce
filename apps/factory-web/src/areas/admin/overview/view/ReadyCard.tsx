@@ -29,9 +29,10 @@ interface PointActions {
   onGo?: (point: Point) => void
 }
 
-export function ReadyCard({ lists, plan, onFill, ...actions }: { lists: ReadyLists; plan: FillPlan | null; onFill?: () => void } & PointActions) {
+export function ReadyCard({ lists, plan, orderHref = null, onFill, ...actions }: { lists: ReadyLists; plan: FillPlan | null; /** A new order, for who may write one: offered when all is ready for it. */ orderHref?: string | null; onFill?: () => void } & PointActions) {
   const t = useT('factory-setup')
   const { done, total } = doneCount(lists)
+  const canOrder = orderHref !== null && lists.order.every((point) => point.state === 'done' || point.state === 'off')
   return (
     <Section id="ready" title={t('title')} icon={<Flag size={16} aria-hidden />} tone="blue" more={<span className="fw-setup-count">{t('count', { done, total })}</span>}>
       <ProgressBar ariaLabel={t('progress')} value={(done / total) * 100} />
@@ -45,6 +46,17 @@ export function ReadyCard({ lists, plan, onFill, ...actions }: { lists: ReadyLis
           </div>
           <Button variant="primary" onClick={onFill}>
             <CheckCheck size={15} aria-hidden /> {t('fill.go')}
+          </Button>
+        </div>
+      )}
+      {canOrder && (
+        <div className="fw-setup-band">
+          <div className="fw-setup-band-text">
+            <strong>{t('orderNow.title')}</strong>
+            <span>{t('orderNow.line')}</span>
+          </div>
+          <Button variant="primary" asChild>
+            <Link href={orderHref}>{t('orderNow.press')}</Link>
           </Button>
         </div>
       )}

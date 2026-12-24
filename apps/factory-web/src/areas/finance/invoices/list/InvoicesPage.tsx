@@ -193,7 +193,7 @@ function InvoicesContainer() {
     [api, busy, prefix, returnId, router, readReturn],
   )
 
-  const model: InvoicesListModel = { prefix, can, abroad: sellsAbroad(session.company), today: companyToday(), filter: term, list, returnCredit, asOf, live, updates, notice, dialog, dialogProblem, busy }
+  const model: InvoicesListModel = { prefix, tabAlone: paid && INVOICES_BAR.term(address) === '' && (tab === 'unpaid' || tab === 'paid') ? tab : null, goodsHref: session.permissions.includes('shipping.view') ? `${prefix}/warehouse/ready-to-ship` : null, can, abroad: sellsAbroad(session.company), today: companyToday(), filter: term, list, returnCredit, asOf, live, updates, notice, dialog, dialogProblem, busy }
 
   const closeDepth = () => setDepthDialog(null)
   const table = (
