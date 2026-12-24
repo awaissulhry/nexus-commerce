@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { placeProblems, placeRefusal, reasonsInForce, releasePermissionFor, releaseProblems, releaseRefusal, type HoldFacts } from './holds'
+import { placeProblems, placeRefusal, reasonsInForce, releasePermissionFor, releaseProblems, releaseRefusal, waitsForCreditOnly, type HoldFacts } from './holds'
 import { SHIPPING_HOLDS_ADDS, SHIPPING_HOLDS_MANAGE, SHIPPING_HOLDS_RELEASE } from './permissions'
 import { LIFT_WORDS, systemHoldPlan, wantedHolds, type SystemHoldFacts } from './system'
 
 // Made-up facts: dates, numbers and codes are invented for the test.
 const at = (iso: string) => new Date(iso)
 const hold = (over: Partial<HoldFacts>): HoldFacts => ({ id: 'h1', reason: 'CUSTOMER_REQUEST', placedAt: at('2026-11-10T08:00:00Z'), placedById: 'person-1', releasedAt: null, releasedById: null, ...over })
+
+describe('goods that wait for the credit limit alone', () => {
+  it('only the system\'s own credit hold: any other one, or a person\'s, stops the goods as before', () => {
+    const system = { reason: 'CREDIT', bySystem: true }
+    expect([[system], [], [system, { reason: 'QUALITY', bySystem: false }], [{ reason: 'CREDIT', bySystem: false }], [{ reason: 'OTHER', bySystem: true }]].map(waitsForCreditOnly)).toEqual([true, false, false, false, false])
+  })
+})
 
 describe('placing and releasing a hold (LOG-017)', () => {
   it('needs words for OTHER only, at most 2000 characters', () => {

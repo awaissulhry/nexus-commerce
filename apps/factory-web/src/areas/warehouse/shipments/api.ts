@@ -130,6 +130,8 @@ export const shipmentRowSchema = z.object({
   partyTradeName: z.string().nullable().optional(),
   /** A hold in force: the red "On hold" flag; every next step waits. */
   held: z.boolean().optional(),
+  /** Only the system's own hold for the credit limit is in force: "It left" asks for the yes. */
+  waitsForCredit: z.boolean().optional(),
   deliveredAt: instant.nullable().optional(),
   expectedDeliveryAt: instant.nullable().optional(),
   /** The leg to our warehouse: its name, where it is now, when it arrived there and was sent on. */

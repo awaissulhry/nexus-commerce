@@ -11,11 +11,13 @@ import { callerFor } from '../../../core/command'
 import { localFileStore } from '../../../adapters/local-files/local'
 import { createFilesRuntime, useFiles } from '../../../platform/files/service'
 import { createGateway } from '../../../platform/gateway/gateway'
+import { systemContext } from '../../../platform/outbox/system'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
 import { createMarket } from '../../compliance/markets/markets'
 import { createRequirement } from '../../compliance/requirements/requirements'
+import { syncSystemHolds } from '../holds/system'
 import { packagesWorld, type Json, type World } from '../packages/testing/world'
 
 /**
@@ -200,6 +202,13 @@ describe('"It left"', () => {
       const pressed = await finish(id, { leaves: true, print: false })
       expect(pressed.body, pressed.text).toMatchObject({ left: false, waits: { for: 'CREDIT', asked: false, no: { en: 'Held for credit. Seed Finance said no. Ask them why.' } } })
       expect(await credit.checks(id)).toEqual(['HOLD REJECTED'])
+      // The app holds the shipment itself meanwhile: the list says that it waits for this alone, and the press still answers with the no.
+      const system = () => syncSystemHolds(callerFor(w.h.database, systemContext(w.tenantId, 'door-credit')), [id])
+      const row = async () => (await w.office('warehouse', 'GET', '/shipping/shipments?limit=100')).body.shipments.find((one: Json) => one.id === id)
+      expect(await row()).toMatchObject({ held: false, waitsForCredit: false })
+      expect(await system()).toEqual({ placed: 1, lifted: 0 })
+      expect(await row()).toMatchObject({ held: true, waitsForCredit: true })
+      expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['credit/NO'])
       // Without a word it is no question. With one it is asked, with what is so now; a second one meanwhile waits for the same answer.
       expect((await again()).status).toBe(400)
       expect((await again('They pay on Friday.')).body).toEqual({ answer: 'ASKED' })
@@ -212,6 +221,7 @@ describe('"It left"', () => {
       expect((await w.office('reader', 'POST', `/shipping/shipments/${id}/ask-credit`, { note: 'They pay on Friday.' })).status).toBe(403)
       // Nothing holds it any more: nobody is asked, and it leaves.
       await credit.limit(900000000)
+      expect(await system()).toEqual({ placed: 0, lifted: 1 })
       const left = await post(`/shipping/shipments/${id}/ship`)
       expect(left.status, left.text).toBe(200)
       expect((await again('They pay on Friday.')).status).toBe(409)

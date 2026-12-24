@@ -12,7 +12,7 @@ import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { PartReading, Quiet } from '../../../../lib/record-sections/Kit'
 import type { ShipmentRow } from '../../shipments/api'
-import { leaveTogether, onTheWayRows, rowActOf, SHIPPING_TABS, toSendRows, type ChipCount, type CustomerGroup, type ReadyRow, type Said, type ShipmentLine, type ShippingTab } from '../model'
+import { asksForCredit, leaveTogether, onTheWayRows, rowActOf, SHIPPING_TABS, toSendRows, type ChipCount, type CustomerGroup, type ReadyRow, type Said, type ShipmentLine, type ShippingTab } from '../model'
 // N33: one filter bar over the orders and the shipments.
 import { READY_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { ListFilterBar, NoRowsWithFilters } from '../../../../list-frame/filters/ListFilterBar'
@@ -421,7 +421,7 @@ function ShipmentRowLine({ row, model, actions }: { row: ShipmentLine; model: Re
         </Tag>
       ) : null}
       {row.status === 'PACKED' || (row.status === 'DRAFT' && model.tab === 'send') ? null : <ShipmentChipOf status={row.status} atWarehouse={row.leg === 'AT_OUR_WAREHOUSE'} />}
-      {row.held ? null : row.status === 'DRAFT' && model.pack ? (
+      {row.held && !asksForCredit(row) ? null : row.status === 'DRAFT' && model.pack ? (
         <Button size="sm" onClick={() => actions.onPack?.(row)}>
           <Package size={14} aria-hidden /> {t('ships.pack')}
         </Button>
