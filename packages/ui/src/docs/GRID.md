@@ -253,6 +253,13 @@ Light/dark through the tokens; the console shell pins light, so dark is verified
 `localeText` lives in one file; numbers and dates only through `design-system/lib`. Curated modules; memoised
 renderers; a 500-row page is the most a page grid draws. RTL is out of scope.
 
+**What a cell holds** (2026-12-24, `cellMarks.ts`). A stylesheet that must know a cell's content reads a mark the grid
+writes on it, never `:has()`: `data-nds-plain` (no element inside; on the cell and on every box in it), `data-nds-tip` (a DS
+tooltip inside), `data-nds-ticks` on the wrapper (the column of tick boxes the header shows), `data-nds-sticky-name` on a
+header component's root, `data-nds-skeleton` on the loading overlay. `useCellMarks` keeps them true before each paint,
+whatever draws the cell. In a table of 100 rows by 51 columns the `:has()` selectors cost 25 s of style work while the page
+opened; the marks cost less than a tenth of a second. Held by `scripts/check-css-has-ratchet.mjs`.
+
 **Phone** (≤ 760px, the DS sheet breakpoint `NARROW_QUERY`; grid audit E9). Every grid works at 390px: no control
 runs past its card and the page never scrolls sideways — the grid scrolls inside its card.
 - Pinned columns are drawn unpinned: they scroll with the rest (`grid.css`, `.nds-ag-nexus`; WorkspaceGrid since #578).
@@ -269,7 +276,7 @@ a failed SSRM block reports to the page (`onError`) and the page shows the DS `C
 ## 13. Guards
 
 `check-ag-grid-import-boundary` (imports + stylesheets) · `check-grid-option-identity` (AST) · `check-grid-kit-ratchet`
-(the rebuild backlog only shrinks) · `check-ds-gaps-append-only` · `theme.vitest.test.ts` (every param a grid token,
+(the rebuild backlog only shrinks) · `check-css-has-ratchet` (no `:has()` that makes the page slow) · `check-ds-gaps-append-only` · `theme.vitest.test.ts` (every param a grid token,
 no ramp) · `check-grid-chrome` (Playwright, measured; `npm run grid:conformance`, `--strict` in CI).
 
 A parameter picker may return `ActionImpact.cancelled: true`. The action runner returns its existing cancelled outcome before confirmation or execution; cancellation must not become a refusal message. The `/design/grid-lab` action-confirm specimen covers this path and a typed Parent demotion.

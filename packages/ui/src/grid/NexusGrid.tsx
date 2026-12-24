@@ -51,6 +51,7 @@ import { useAgThemeMode } from './hooks/useAgThemeMode'
 import { GridDensityProvider, useGridDensity } from './hooks/useGridDensity'
 import { useReadGridKeys } from './hooks/useReadGridKeys'
 import { useScrollEdges } from './hooks/useScrollEdges'
+import { useCellMarks } from './hooks/useCellMarks'
 import { CutCells } from './hooks/useCutCells'
 import { GridEmptyCellsContext, type GridEmptyCells } from './renderers/emptyCells'
 import './theme/grid.css'
@@ -632,6 +633,8 @@ export function NexusGrid<T>({
   // words are cut shows them whole: a `title` under the pointer, the DS tooltip's bubble on keyboard focus (`<CutCells />`,
   // below the wrapper: its state re-renders that layer only).
   const refreshEdges = useScrollEdges(wrapRef)
+  // What each cell holds, as attributes the stylesheet reads in place of `:has()` (`cellMarks.ts`).
+  useCellMarks(wrapRef)
   // One object for the life of the grid: AG reads `autoSizeStrategy` once, and a new object on every render made it
   // warn (#22) on every render of every `plain` grid.
   const plainAutoSize = useMemo(() => (plain ? ({ type: 'fitGridWidth' } as const) : undefined), [plain])
