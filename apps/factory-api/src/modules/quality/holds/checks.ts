@@ -155,7 +155,9 @@ export async function basketHoldsOnScan(tx: Tx, context: RequestContext, subject
   }
   if (standing.length === 0) return { stops: [], open: [], refusal: null, covering: [], workOrderPassed: false }
   // `passes: false` (an act no pass is for: the office's outside report): every stop refuses, as before the passes.
-  const passes = options.passes === false ? [] : await tx.holdPass.findMany({ where: { bundleId: subject.bundleId, kind: { in: ['QUALITY_HOLD', 'PRODUCTION_HOLD'] } }, select: { kind: true, recordId: true, bundleId: true, reason: true, givenAt: true } })
+  const rows = options.passes === false ? [] : await tx.holdPass.findMany({ where: { bundleId: subject.bundleId, kind: { in: ['QUALITY_HOLD', 'PRODUCTION_HOLD'] } }, select: { kind: true, recordId: true, bundleId: true, reason: true, givenAt: true } })
+  // A basket is let on by these two kinds alone (a label's pass is of the whole work order, and of its print only).
+  const passes = rows.flatMap((row) => (row.kind === 'QUALITY_HOLD' || row.kind === 'PRODUCTION_HOLD' ? [{ ...row, kind: row.kind }] : []))
   const stops = standing.map((entry) => entry.stop)
   const { open, covering } = passedStops(stops, passes, subject.bundleId)
   const first = standing.find((entry) => open.includes(entry.stop)) ?? null
