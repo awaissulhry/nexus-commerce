@@ -36,9 +36,10 @@ describe('information grid states', () => {
       onCustomise: vi.fn(), onImport: vi.fn(), onExport: vi.fn(), onReload: vi.fn(), ...state,
     }))
     expect(html).toContain(state.loading ? 'Loading information…' : 'Information unavailable')
-    // The Columns menu is held as a disabled "Columns" button while the sheet cannot be read (2026-09-27).
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*><span class="nds-toolbar-menu-lead">Columns<\/span><\/button>/)
-    for (const label of ['Customise', 'Import']) expect(html).toMatch(new RegExp(`<button[^>]*disabled=""[^>]*>${label}</button>`))
+    // Columns, Customise and Import are HELD, never disabled (24 December 2026): they keep their focus and say why.
+    const why = state.loading ? 'The sheet is still loading' : 'This sheet could not be read'
+    expect(html).toMatch(new RegExp(`<button(?![^>]*disabled="")[^>]*aria-disabled="true" aria-description="${why}"[^>]*><span class="nds-toolbar-menu-lead">Columns</span></button>`))
+    for (const label of ['Customise', 'Import']) expect(html).toMatch(new RegExp(`<button(?![^>]*disabled="")[^>]*aria-disabled="true" aria-description="${why}"[^>]*>${label}</button>`))
     // Export is HELD, never disabled (Bulk operations DS-1, 2026-12-08): it keeps its focus and says why.
     expect(html).toMatch(/<button(?![^>]*disabled="")[^>]*aria-disabled="true" aria-description="Nothing to export until the sheet has loaded">Export<\/button>/)
     expect(html).toContain('aria-label="More"')

@@ -2442,6 +2442,11 @@ button.nds-grid-sheet-note:focus-visible { outline: 2px solid var(--nds-text); o
   background: linear-gradient(to left, var(--nds-grid-bg), transparent);
   opacity: var(--nds-grid-more-end);
 }
+/* Where scrollbars float over the page (a tablet, a Mac while it scrolls) AG paints their 16 px strip in the row colour, over
+   the end of every row: the lines stop short and the last button is cut. The strip is see-through; the bar itself shows. */
+.nds-ag-nexus .ag-scrollbar-invisible > * {
+  background: transparent;
+}
 .nds-ag-nexus .ag-grid-pinned-left-cells {
   box-shadow: var(--nds-grid-lift-start);
 }

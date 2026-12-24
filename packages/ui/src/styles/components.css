@@ -1308,6 +1308,8 @@ body.nds-drawer-resizing * {
 /* The value stays on one line ("1 selected" wrapped in a half-width phone field) and ends in "…" when it must. */
 .nds-ms-btn > span {
   min-width: 0;
+  /* The words need their full line: at the small sizes' line height of 1.1 the tails of g, p and y were cut off. */
+  line-height: 1.4;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2374,7 +2376,7 @@ body.nds-drawer-resizing * {
    token's own ground wins. */
 .nds-listbox-btn:where(:disabled, [aria-disabled="true"]) { background: var(--nds-surface-sunken); }
 .nds-listbox-btn:is(:disabled, [aria-disabled="true"]) > * { opacity: 0.55; }
-.nds-listbox-btn > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nds-listbox-btn > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
 .nds-listbox-btn > span.ph { color: var(--nds-text-muted); }
 .nds-listbox-btn .chev { flex-shrink: 0; color: var(--nds-text-3); }
 

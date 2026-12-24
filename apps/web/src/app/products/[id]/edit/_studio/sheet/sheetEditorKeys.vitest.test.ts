@@ -396,11 +396,8 @@ describe.each(['Enter', 'Tab'] as const)('%s commits the operator\'s choice, wha
   })
 })
 
-/** Escape still saves in these: the cause is in the design system, and its change waits for a yes. */
-const ESCAPE_SAVES_UNTIL_THE_DESIGN_SYSTEM_CHANGE = ['MeasureEditor']
-
 describe('Escape keeps the stored value, whatever was chosen before it', () => {
-  const cases = distinctCases().filter((m) => !('na' in (CASES[nameOf(m.editor)] ?? { na: '' })) && !(CASES[nameOf(m.editor)] as KeyCase).commitsOnChoice && !ESCAPE_SAVES_UNTIL_THE_DESIGN_SYSTEM_CHANGE.includes(nameOf(m.editor)))
+  const cases = distinctCases().filter((m) => !('na' in (CASES[nameOf(m.editor)] ?? { na: '' })) && !(CASES[nameOf(m.editor)] as KeyCase).commitsOnChoice)
   it.each(cases.map((m) => [`${nameOf(m.editor)}${m.wrapper ? ' (inside the formula-aware wrapper)' : ''} · ${m.builder} · ${m.column}`, m]))('%s', async (_label, m) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {

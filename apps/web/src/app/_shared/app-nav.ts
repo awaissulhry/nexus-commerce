@@ -19,6 +19,7 @@ import {
   Factory,
   Undo2,
   Megaphone,
+  MessageSquare,
   CalendarDays,
   Image as ImageIcon,
   Star,
@@ -43,8 +44,12 @@ export interface SidebarCounts {
     total?: number
     byChannel?: Record<string, { total: number; markets: Record<string, number> }>
   }
-  /** pendingOrders: the Orders badge (every PENDING order). shipQueue: Outbound's badge (Ready + Waiting for stock). */
+  /** pendingOrders: every PENDING order (the Orders badge until 2026-12-24). shipQueue: Outbound's badge (Ready + Waiting for stock). */
   operations?: { pendingOrders?: number; shipQueue?: number }
+  /** Orders › Needs you: the orders that wait for a person, the number on its tab and on Today. */
+  orders?: { needsYou?: number }
+  /** Messages: chats that wait for an answer, and how many of them are red (late for the channel's score, or not sent). */
+  messages?: { toAnswer?: number; red?: number }
   monitoring?: { syncIssues?: number }
   system?: { connectedChannels?: number }
   inbox?: { critical?: number; warn?: number; total?: number }
@@ -110,6 +115,14 @@ export function buildAppNav(counts: SidebarCounts, conn: Connections, supply: Su
 
   return [
     { label: 'Home', href: '/', Icon: Home },
+    // One list for the buyers of every channel (24 December 2026). The badge counts the chats to answer, as its own first view.
+    {
+      label: 'Messages',
+      href: '/messages',
+      Icon: MessageSquare,
+      badge: n(counts.messages?.toAnswer),
+      indicator: (counts.messages?.red ?? 0) > 0 ? 'action' : undefined,
+    },
 
     // ── Catalog ──────────────────────────────────────────────────
     {
@@ -170,8 +183,8 @@ export function buildAppNav(counts: SidebarCounts, conn: Connections, supply: Su
       indicator: (counts.operations?.shipQueue ?? 0) > 0 ? 'action' : undefined,
     },
     { label: 'Replenishment', href: '/fulfillment/replenishment', Icon: RefreshCw, ...railBadge(supply, 'replenishment') },
-    { label: 'Purchase Orders', href: '/fulfillment/purchase-orders', Icon: ShoppingCart },
-    { label: 'Suppliers', href: '/fulfillment/suppliers', Icon: Factory },
+    { label: 'Purchase Orders', href: '/fulfillment/replenishment/purchase-orders', Icon: ShoppingCart },
+    { label: 'Suppliers', href: '/fulfillment/replenishment/suppliers?view=all', Icon: Factory },
     {
       label: 'Returns',
       href: '/fulfillment/returns',
@@ -188,8 +201,8 @@ export function buildAppNav(counts: SidebarCounts, conn: Connections, supply: Su
       label: 'Orders',
       href: '/orders',
       Icon: FileText,
-      badge: n(counts.operations?.pendingOrders),
-      indicator: (counts.operations?.pendingOrders ?? 0) > 0 ? 'action' : undefined,
+      badge: n(counts.orders?.needsYou),
+      indicator: (counts.orders?.needsYou ?? 0) > 0 ? 'action' : undefined,
     },
     { label: 'Pricing', href: '/pricing', Icon: Tag },
     {

@@ -1,3 +1,18 @@
+## eight-small-repairs — typed numbers, cut letters, keys and small messages — 2026-12-24
+
+Found by pressing every key and button of the rebuilt Commerce pages. No new prop; nothing to change in a feature.
+- **numberEntry** (sheet cells): "1.234,56" and "1,234.56" are 1234.56, "1.234.567" is 1234567. Before, "1.234,56" was saved as
+  1.23456. One separator alone stays the decimal one, as before ("1.234" is 1.234).
+- **NumberStepper**: a text field with a number keypad. "12,5" stays "12,5" and is refused where only whole numbers count;
+  a browser's number field made 125 of it.
+- **MeasureEditor**: Escape in the unit list closes without saving. It saved what was typed so far.
+- **Modal**: a small message ("Undo") over an open window takes a press and is read by a screen reader.
+- **NexusGrid**: where scrollbars float over the page, their strip is see-through, so the last button of a row is not cut. Rows
+  that a column measures are not reset by hand (AG warned about it).
+- **DetailHeader low band**: scrolling tabs keep the height of the band, and the focus ring stays inside it.
+- **components.css**: the tails of g, p and y are whole in small buttons and in the button of a listbox.
+- **SheetToolbar, GridSheetNote, sheetWriter**: plain words in the notes of a sheet, and a held button says why it is held.
+
 ## sale-price-comma — SaleCellEditor: "139,90" is 139.90, never 13990 — 2026-12-24
 
 - **SaleCellEditor**: the price is a text field with a decimal keypad, as MeasureEditor. A browser's number field drops a

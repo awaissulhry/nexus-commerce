@@ -303,7 +303,7 @@ export function SheetToolbar<TPage>(p: SheetToolbarProps<TPage>) {
             the bar, where the person who forgot the data will see it. Silence was the whole defect.
           */}
           {!gone('views') && (
-            blocked ? <Button size="sm" disabled><span className="nds-toolbar-menu-lead">Columns</span></Button> : p.views && p.presets ? (
+            blocked ? <Button size="sm" heldReason={blockedReason}><span className="nds-toolbar-menu-lead">Columns</span></Button> : p.views && p.presets ? (
               /* TOOLBAR REBUILD — "Columns ▾": which attributes. Built-in views, My layout, my views, the team's. */
               <GridViewsMenu
                 views={p.views}
@@ -387,7 +387,7 @@ export function SheetToolbar<TPage>(p: SheetToolbarProps<TPage>) {
           <div className="nds-sheet-toolbar-actions" ref={actionsRef}>
             {/* Beside Customise, as on the products grid: both change how the sheet LOOKS, not what it holds. */}
             {densityShown && !densityFolded && <GridDensityToggle value={p.density!} onChange={(d) => p.onDensity?.(d)} />}
-            {!gone('customise') && p.onCustomise && <Button size="sm" disabled={blocked} onClick={p.onCustomise}>Customise</Button>}
+            {!gone('customise') && p.onCustomise && <Button size="sm" heldReason={blocked ? blockedReason : null} onClick={p.onCustomise}>Customise</Button>}
             {!gone('export') && p.onExport && !tight && (
               /* The scope declares whether this file carries editable values or review data.
                  LX.F2 / R-LX-18 — when the bar is still over after the chips have folded, this verb
@@ -412,7 +412,7 @@ export function SheetToolbar<TPage>(p: SheetToolbarProps<TPage>) {
             {/* Beside Export deliberately: they are the same idea in two directions, and an operator
                 looking for one will look where the other is. */}
             {!gone('import') && p.onImport && !tight && (
-              <Button size="sm" onClick={p.onImport} disabled={blocked || p.importDisabled}>Import</Button>
+              <Button size="sm" onClick={p.onImport} heldReason={blocked ? blockedReason : p.importDisabled ? 'Import needs a loaded sheet and the right to import products' : null}>Import</Button>
             )}
             {((!gone('reload') && p.onReload) || (p.overflow?.length ?? 0) > 0 || p.absent?.length || foldedActions.length || familyItems.length || findReplaceItems.length) ? (
               /* The ONE overflow: the scope's own verbs first, then Reload. Reload is a recovery verb,

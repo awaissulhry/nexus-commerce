@@ -1748,6 +1748,8 @@
 .nds-detailhdr.dense.has-tabs .nds-detailhdr-title { flex: 0 1 auto; }
 .nds-detailhdr-tabs { flex: 1 1 auto; align-self: stretch; display: flex; align-items: flex-end; min-width: 0; margin-inline-start: var(--nds-space-4); }
 .nds-detailhdr-tabs .nds-tabs { margin: 0; border-bottom: 0; }
+.nds-detailhdr-tabs .nds-tabs.scrollable { padding-block: 0; background: none; }
+.nds-detailhdr-tabs .nds-tab:focus-visible { outline-offset: -3px; }
 .nds-detailhdr-tabs .nds-tab { display: inline-flex; align-items: center; height: 48px; padding-block: 0; white-space: nowrap; }
 /* The fold (`DETAIL_HEADER_FOLD`): 48 → 32 while the page scrolls. Moved here from the studio's own stylesheet (step 4,
    2026-10-01) so no page restyles this header. The HEIGHT SNAPS — the sheet re-measures its top on resize, so an

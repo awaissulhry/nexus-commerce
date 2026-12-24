@@ -39,7 +39,8 @@ function updateModalBackground() {
   for (const element of Array.from(document.body.children)) {
     if (!(element instanceof HTMLElement)) continue
     if (!previousInert.has(element)) previousInert.set(element, element.inert)
-    element.inert = element !== top
+    // The small messages stand over every dialog: "Undo" in one has to take a press, and a screen reader reads it.
+    element.inert = element !== top && !element.classList.contains('nds-toasts')
   }
 }
 

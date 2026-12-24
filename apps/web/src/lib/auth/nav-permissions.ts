@@ -8,9 +8,6 @@
 
 // href prefix → page permission (longest prefix wins).
 const NAV_PERMS: Array<[string, string]> = [
-  ['/dashboard/analytics', 'pages.analytics'],
-  ['/dashboard/reports', 'pages.analytics'],
-  ['/dashboard', 'pages.dashboard'],
   // ACR.6 — /marketing/advertising is retired to two parked Analytics pages, but the mapping
   // stays: they are still ads surfaces, and dropping it would fall through to the '/marketing'
   // prefix below and gate them on pages.marketing instead. Longest prefix wins, so this must
@@ -33,18 +30,19 @@ const NAV_PERMS: Array<[string, string]> = [
   ['/listings', 'pages.listings'],
   ['/reconciliation', 'pages.listings'],
   ['/orders', 'pages.orders'],
+  ['/messages', 'pages.messages'],
   ['/fulfillment', 'pages.fulfillment'],
   ['/pricing', 'pages.pricing'],
   ['/insights', 'pages.insights'],
   ['/analytics', 'pages.analytics'],
   ['/reports', 'pages.analytics'],
+  ['/orders/buyers', 'pages.customers'],
   ['/customers', 'pages.customers'],
   ['/bulk-operations', 'pages.bulkOperations'],
   ['/sync-logs', 'pages.syncLogs'],
   ['/inbox', 'pages.syncLogs'],
   ['/performance', 'pages.performance'],
   ['/admin', 'pages.admin'],
-  ['/command-matrix', 'pages.admin'],
   ['/settings', 'pages.settings'],
   ['/channels/mapping', 'pages.settings'],
   ['/channels/ebay', 'pages.products'],

@@ -484,7 +484,8 @@ export function NexusGrid<T>({
   useEffect(() => {
     const api = apiRef.current
     if (!api || api.isDestroyed()) return
-    api.resetRowHeights()
+    // Rows a column measures (`autoHeight`) are AG's own to size: a reset there does nothing and warns in development (#3).
+    if (!api.getColumns()?.some((c) => c.getColDef().autoHeight)) api.resetRowHeights()
     // Pinned rows are measured when their data is set, not by `resetRowHeights` — re-set them.
     for (const key of ['pinnedTopRowData', 'pinnedBottomRowData'] as const) {
       const data = api.getGridOption(key)
