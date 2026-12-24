@@ -303,6 +303,9 @@ export function budgetBoundsProblem(minCents: number | null, maxCents: number | 
  * writes and the gate enforces (and Auto Pacing keeps to). Audited as `set_campaign_budget_bounds`, like the grid's
  * write. A limit the older Budget Manager kept on this month's plan for the campaign is removed with it, so the two can
  * never disagree again. `month` names that plan only; the limit itself is not per month.
+ *
+ * `null` clears a side; `undefined` leaves it as it is. The Allocation Map stages one side at a time, and a new lowest
+ * budget used to delete the highest (2026-12-24).
  */
 export interface CampaignLimitResult {
   ok: boolean
@@ -310,13 +313,14 @@ export interface CampaignLimitResult {
   /** When not ok: why, and the HTTP status the route answers with. */
   error?: string; status?: 400 | 404
 }
-export async function setCampaignLimit(opts: { marketplace: string; month: string; campaignId: string; minCents: number | null; maxCents: number | null; createdBy?: string }): Promise<CampaignLimitResult> {
-  const minCents = opts.minCents == null ? null : Math.round(Number(opts.minCents))
-  const maxCents = opts.maxCents == null ? null : Math.round(Number(opts.maxCents))
-  const problem = budgetBoundsProblem(minCents, maxCents)
-  if (problem) return { ok: false, error: problem, status: 400 }
+export async function setCampaignLimit(opts: { marketplace: string; month: string; campaignId: string; minCents: number | null | undefined; maxCents: number | null | undefined; createdBy?: string }): Promise<CampaignLimitResult> {
   const c = await prisma.campaign.findUnique({ where: { id: opts.campaignId }, select: { id: true, marketplace: true, minBudgetCents: true, maxBudgetCents: true } })
   if (!c || (c.marketplace && c.marketplace !== opts.marketplace)) return { ok: false, error: `Nexus holds no campaign ${opts.campaignId} in ${opts.marketplace}.`, status: 404 }
+  const side = (asked: number | null | undefined, kept: number | null) => (asked === undefined ? kept : asked === null ? null : Math.round(Number(asked)))
+  const minCents = side(opts.minCents, c.minBudgetCents)
+  const maxCents = side(opts.maxCents, c.maxBudgetCents)
+  const problem = budgetBoundsProblem(minCents, maxCents)
+  if (problem) return { ok: false, error: problem, status: 400 }
   await prisma.campaign.update({ where: { id: c.id }, data: { minBudgetCents: minCents, maxBudgetCents: maxCents } })
   await prisma.advertisingActionLog.create({
     data: {

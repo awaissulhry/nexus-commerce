@@ -6846,7 +6846,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
           }
           case 'limit': {
             if (!c.marketplace) { error = 'marketplace required'; break }
-            const r = await setCampaignLimit({ marketplace: c.marketplace, month, campaignId: id, minCents: c.minCents ?? null, maxCents: c.maxCents ?? null, createdBy: actor }); ok = r.ok; error = r.ok ? undefined : r.error; break
+            // A side the map did not stage is absent: it stays as it is (`null` clears it).
+            const r = await setCampaignLimit({ marketplace: c.marketplace, month, campaignId: id, minCents: c.minCents, maxCents: c.maxCents, createdBy: actor }); ok = r.ok; error = r.ok ? undefined : r.error; break
           }
           case 'suppress': { const n = await suppressCampaignBids(id, { actor, reason: 'control plane: stop over spend (bid floor, no pause)' }); ok = true; detail = `${n} entities floored`; break }
           case 'restore': { const n = await restoreCampaignBids(id, { actor, manual, reason: 'control plane: restore prior bids' }); ok = true; detail = `${n} entities restored`; break }

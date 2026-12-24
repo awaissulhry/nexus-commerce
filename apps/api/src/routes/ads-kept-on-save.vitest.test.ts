@@ -88,3 +88,28 @@ describe('a new hourly plan with a used name', () => {
     expect((await send('POST', '/rank-schedule-groups', { name: 'Nights', campaignIds: ['keep-c'], windows: NIGHT, defaultTargetKey: 'own-top' })).status).toBe(200)
   })
 })
+
+describe('a budget limit staged on the Allocation Map', () => {
+  const MONTH = '2026-01'
+  const bounds = () => inside(() => db().campaign.findUnique({ where: { id: 'keep-a' }, select: { minBudgetCents: true, maxBudgetCents: true } }))
+  const commit = (limit: object) => send('POST', '/budget-manager/scenario/commit', { month: MONTH, changes: [{ entityType: 'campaign', entityId: 'keep-a', campaignId: 'keep-a', marketplace: 'IT', kind: 'limit', ...limit }] })
+  beforeEach(() => inside(() => db().campaign.update({ where: { id: 'keep-a' }, data: { minBudgetCents: 500, maxBudgetCents: 12_000 } })))
+
+  it('a new lowest budget keeps the highest, and the other way round', async () => {
+    expect((await commit({ minCents: 600 })).body).toMatchObject({ ok: true, applied: 1 })
+    expect(await bounds()).toEqual({ minBudgetCents: 600, maxBudgetCents: 12_000 })
+    expect((await commit({ maxCents: 9_000 })).body).toMatchObject({ ok: true, applied: 1 })
+    expect(await bounds()).toEqual({ minBudgetCents: 600, maxBudgetCents: 9_000 })
+  })
+
+  it('a new lowest budget above the kept highest is refused with the reason', async () => {
+    const res = await commit({ minCents: 20_000 })
+    expect(res.body).toMatchObject({ ok: false, applied: 0, results: [{ ok: false, error: expect.stringContaining('above the maximum') }] })
+    expect(await bounds()).toEqual({ minBudgetCents: 500, maxBudgetCents: 12_000 })
+  })
+
+  it('a side sent as null is still cleared (the Budget Manager’s own drawer sends both)', async () => {
+    expect((await commit({ minCents: 600, maxCents: null })).body).toMatchObject({ ok: true })
+    expect(await bounds()).toEqual({ minBudgetCents: 600, maxBudgetCents: null })
+  })
+})
