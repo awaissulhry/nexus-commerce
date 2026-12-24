@@ -7,7 +7,7 @@ import type { RuleAdGroup, RuleMakerPlaces } from '@nexus/shared/ads-rule-maker'
 import { EmptyState, Modal, Tabs } from '@/design-system/components'
 import { Badge, Button, Checkbox, Input, Select, Tag, ToolbarButton } from '@/design-system/primitives'
 import { MARKET_NAME } from '../../_shell/adsMarkets'
-import { Line, kindsOf } from './bits'
+import { Line, focusSoon, kindsOf } from './bits'
 import { makes, newKey, type DraftGroup, type DraftPath, type MatchKey, type RuleDraft } from './draft'
 import { addedGroup, known, pathName, suggest } from './groups'
 import { plural } from './kinds'
@@ -41,9 +41,9 @@ function Groups({ d, path, held, readOnly, onPath, onAdd }: { d: RuleDraft; path
   return (
     <div className="ads-r-ags">
       {path.groups.length > 0 && <div className="ads-r-ag head" aria-hidden><span>Ad group</span><span>Look here</span>{KINDS.map((x) => <span key={x.k}>{x.w}</span>)}<span /></div>}
-      <ul>{shown.map((g) => <Row key={g.id} g={g} neg={neg} held={held} readOnly={readOnly} onChange={(u) => onPath({ ...path, groups: path.groups.map((x) => (x.id === g.id ? { ...x, ...u } : x)) })} onRemove={() => onPath({ ...path, groups: path.groups.filter((x) => x.id !== g.id) })} />)}</ul>
+      <ul>{shown.map((g) => <Row key={g.id} g={g} neg={neg} held={held} readOnly={readOnly} onChange={(u) => onPath({ ...path, groups: path.groups.map((x) => (x.id === g.id ? { ...x, ...u } : x)) })} onRemove={() => { onPath({ ...path, groups: path.groups.filter((x) => x.id !== g.id) }); focusSoon(`add-groups-${path.key}`) }} />)}</ul>
       <div className="ft">
-        {!readOnly && <Button size="sm" onClick={onAdd}><Plus size={13} aria-hidden /> Add ad groups</Button>}
+        {!readOnly && <Button size="sm" id={`add-groups-${path.key}`} onClick={onAdd}><Plus size={13} aria-hidden /> Add ad groups</Button>}
         {many && <Button size="sm" variant="quiet" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show ${path.groups.length - 6} more`}</Button>}
         {gap && <span className="ads-r-line warn"><AlertTriangle size={14} aria-hidden /><span>{gap}</span></span>}
       </div>
@@ -96,14 +96,14 @@ export function Places({ d, places, read, onRetry, onPaths, held, picking, onPic
               <div className="ads-r-path" key={p.key} data-open={here}>
                 <div className="ph">
                   <button type="button" className="tog" aria-expanded={here} onClick={() => setOpen(here ? null : p.key)}><ChevronRight size={15} aria-hidden /><b>{name}</b>{goes(p)}</button>
-                  {paths.length > 1 && !readOnly && <ToolbarButton size="sm" tone="danger" icon={<Trash2 size={14} />} label={`Remove the path ${name}`} onClick={() => onPaths(paths.filter((x) => x.key !== p.key))} />}
+                  {paths.length > 1 && !readOnly && <ToolbarButton size="sm" tone="danger" icon={<Trash2 size={14} />} label={`Remove the path ${name}`} onClick={() => { onPaths(paths.filter((x) => x.key !== p.key)); focusSoon('add-path') }} />}
                 </div>
                 {here && <Groups d={d} path={p} held={held} readOnly={readOnly} onPath={put} onAdd={() => onPicking(p.key)} />}
               </div>
             )
           })}
       </div>
-      {!neg && <div className="ads-row">{!readOnly && <Button size="sm" onClick={() => { const key = newKey(); onPaths([...paths, { key, groups: [] }]); setOpen(key); onPicking(key) }}><Plus size={13} aria-hidden /> Add a path</Button>}<Line>Nexus cannot make product targets yet. Exact and phrase work.</Line></div>}
+      {!neg && <div className="ads-row">{!readOnly && <Button size="sm" id="add-path" onClick={() => { const key = newKey(); onPaths([...paths, { key, groups: [] }]); setOpen(key); onPicking(key) }}><Plus size={13} aria-hidden /> Add a path</Button>}<Line>Nexus cannot make product targets yet. Exact and phrase work.</Line></div>}
       {target && <AdGroupPicker d={d} title={neg ? 'Ad groups to look in' : `Ad groups for ${target.groups.length ? pathName(target, paths.indexOf(target), places) : 'the new path'}`} places={places} read={read} onRetry={onRetry} used={target.groups} onClose={() => onPicking(null)} onDone={(groups) => { put({ ...target, groups }); onPicking(null) }} />}
     </div>
   )

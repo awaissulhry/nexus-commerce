@@ -28,7 +28,7 @@ export interface Starter { name: string; says: string; checks: StartCheck[]; act
 export interface Floor { chips: string[]; note: string; soft?: Record<string, number>; /** "None of them …" */ none: string; /** "31: …", the ones Nexus never looks at */ out: string }
 export interface Kind {
   kind: RuleKind
-  /** The page of its list. */
+  /** Its list of rules, under `RULES_ROOT`; some lists are one view of a page. */
   list: string
   title: string
   sub: string
@@ -158,7 +158,7 @@ export const KINDS: Record<RuleKind, Kind> = {
     ],
   },
   'keyword-harvesting': {
-    kind: 'keyword-harvesting', list: 'keyword-harvest', title: 'New harvest rule', sub: 'When a search sells, Nexus makes it a keyword of its own and stops paying for it twice.', thing: 'search', things: 'searches', moves: 'harvest', groups: true,
+    kind: 'keyword-harvesting', list: 'keyword-harvest?view=rules', title: 'New harvest rule', sub: 'When a search sells, Nexus makes it a keyword of its own and stops paying for it twice.', thing: 'search', things: 'searches', moves: 'harvest', groups: true,
     metrics: BASE, acts: [], days: null, name: 'Harvest what sold twice',
     floor: { chips: ['2 orders or more'], note: TIGHTER, soft: { 'PPC Orders': 2, Orders: 2 }, none: 'sold 2 times', out: 'sold less than 2 times' },
     starters: [
@@ -168,7 +168,7 @@ export const KINDS: Record<RuleKind, Kind> = {
     ],
   },
   'negative-targeting': {
-    kind: 'negative-targeting', list: 'negative-targeting', title: 'New negative rule', sub: 'When a search costs money and never sells, Nexus blocks it.', thing: 'search', things: 'searches', moves: 'negative', groups: true,
+    kind: 'negative-targeting', list: 'negative-targeting?view=rules', title: 'New negative rule', sub: 'When a search costs money and never sells, Nexus blocks it.', thing: 'search', things: 'searches', moves: 'negative', groups: true,
     metrics: BASE, acts: [], days: null, name: 'Block what never sells',
     floor: { chips: ['no order', `${WASTING_FLOOR.minClicks} clicks or more`, `€${WASTE_MONEY} spent or more`], note: TIGHTER, soft: { Clicks: WASTING_FLOOR.minClicks, Spend: WASTE_MONEY }, none: `cost €${WASTE_MONEY} and sold nothing`, out: `sold, or cost less than €${WASTE_MONEY}` },
     starters: [
@@ -178,7 +178,7 @@ export const KINDS: Record<RuleKind, Kind> = {
     ],
   },
   sov: {
-    kind: 'sov', list: 'keyword-tracker', title: 'New share rule', sub: 'Bid more where buyers do not see us, and less where we already lead.', thing: 'keyword', things: 'keywords', moves: 'bid', groups: false,
+    kind: 'sov', list: 'share-of-voice', title: 'New share rule', sub: 'Bid more where buyers do not see us, and less where we already lead.', thing: 'keyword', things: 'keywords', moves: 'bid', groups: false,
     metrics: [M.share, M.best, M.acos, M.spend, M.sales, M.orders], acts: BID_ACTS, days: null, name: 'Be seen more', low: 'Lowest bid', high: 'Highest bid',
     floor: { chips: ['the keyword runs', 'Amazon gave a share for it'], note: 'No number is not a zero. Nexus leaves such a keyword alone.', none: 'have a share from Amazon', out: 'without a share from Amazon' },
     starters: [
@@ -200,6 +200,13 @@ export const MAKER_PATH: Record<RuleKind, string> = {
   'negative-targeting': 'negative-targeting/new-negative-targeting', sov: 'keyword-tracker/new-sov', 'keyword-tracker': 'keyword-tracker/new-keyword-tracker',
 }
 export const RULES_ROOT = '/marketing/ads/rules-automation'
+/** The list of a kind; `rule`: with that rule open, and `saved`: the list says once that it was made or changed. */
+export const listHref = (kind: RuleKind, q: { rule?: string | null; tab?: string; saved?: 'made' | 'changed' } = {}): string => {
+  const [path, view] = KINDS[kind].list.split('?'), p = new URLSearchParams(view)
+  if (q.rule) { p.set('rule', q.rule); p.set('tab', q.tab ?? 'overview') }
+  if (q.saved) p.set('saved', q.saved)
+  return `${RULES_ROOT}/${path}${p.size ? `?${p}` : ''}`
+}
 export const makerHref = (kind: RuleKind, q: { ruleId?: string | null; market?: string | null } = {}): string => {
   const p = new URLSearchParams()
   if (q.ruleId) p.set('ruleId', q.ruleId)

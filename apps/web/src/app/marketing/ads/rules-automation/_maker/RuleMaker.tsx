@@ -27,11 +27,11 @@ import { defaultBidCeiling } from '../_shared/ruleBuilderValues'
 import { windowOptions } from '../_shared/ruleBuilderWindow'
 import { autoHeldBy, type Starter as WasteStarter, type StopWasteForm } from '../_shared/builder/stopWasteSectionModel'
 import { send, useRead } from './api'
-import { Fixed, Line } from './bits'
+import { Fixed, Line, focusSoon } from './bits'
 import { Checks } from './Checks'
 import { actionsOf, allGroups, conditionsOf, draftOf, newDraft, newKey, partsOf, bodyOf, sameDraft, templateOf, windowDays, withTemplate, WASTE_FALLBACK, type DraftCampaign, type DraftPath, type Part, type RuleDraft, type StoredAnswer } from './draft'
 import { exactHeld, known, toExactOnly, withWaste, type TicksBefore } from './groups'
-import { KINDS, RULES_ROOT, inSign, makerHref, plural, signOf, type RuleKind } from './kinds'
+import { KINDS, inSign, listHref, makerHref, plural, signOf, type RuleKind } from './kinds'
 import { Limits, When } from './Limits'
 import { RuleLive, daysRead } from './Live'
 import { ModeCards } from './ModeCards'
@@ -167,8 +167,8 @@ export function RuleMaker({ kind, stored, copy, market = '' }: RuleMakerProps) {
   // ── saving ──
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState<SaveNotice | null>(null), madeId = useRef<string | null>(null), [offNow, setOffNow] = useState(false)
   const hold = readOnly ? 'You may look at this rule, not change it. Ask the owner of the business' : holdOf(live, { out: k.groups ? 0 : out.length, noNumbers: noNumbers && !was, noSource })
-  const back = `${RULES_ROOT}/${k.list}`, left = useRef(false)
-  const leave = (id: string | null, done: 'made' | 'changed') => { left.current = true; router.push(id ? `${back}?rule=${encodeURIComponent(id)}&tab=overview&saved=${done}` : back) }
+  const back = listHref(kind), left = useRef(false)
+  const leave = (id: string | null, done: 'made' | 'changed') => { left.current = true; router.push(listHref(kind, id ? { rule: id, saved: done } : {})) }
   const save = async () => {
     if (hold || busy) return
     setBusy(true); setNotice(null)
@@ -227,18 +227,18 @@ export function RuleMaker({ kind, stored, copy, market = '' }: RuleMakerProps) {
         : picking && !readOnly ? <>
           <CampaignPicker pool={offered} portfolios={places?.portfolios ?? []} products={products} picked={d.campaigns.map((c) => c.id)} onPicked={onPicked} read={placesRead.state === 'reading' ? 'loading' : placesRead.state === 'notRead' ? 'error' : undefined} onRetry={placesRead.again} out={out} outSaid height={260}
             note={[marketSaid && `${marketSaid} only`, kind === 'placement' && 'Sponsored Products only'].filter(Boolean).join(' · ') || 'All markets, all kinds of ads'} />
-          {d.campaigns.length > 0 && <div className="ads-row"><span className="ads-grow" /><Button size="sm" onClick={() => setPicking(false)}><Check size={13} aria-hidden /> Done, {plural(d.campaigns.length, 'campaign')}</Button></div>}
+          {d.campaigns.length > 0 && <div className="ads-row"><span className="ads-grow" /><Button size="sm" onClick={() => { setPicking(false); focusSoon('change-campaigns') }}><Check size={13} aria-hidden /> Done, {plural(d.campaigns.length, 'campaign')}</Button></div>}
         </>
-        : <div className="ads-picked-line"><Check size={15} aria-hidden /><b>{plural(d.campaigns.length, 'campaign')} added</b>{d.campaigns.slice(0, 2).map((c) => <Tag key={c.id}>{c.name}</Tag>)}{d.campaigns.length > 2 && <Tag>+{d.campaigns.length - 2} more</Tag>}<span className="ads-grow" />{!readOnly && <Button size="sm" onClick={() => setPicking(true)}>Change campaigns</Button>}</div>}
+        : <div className="ads-picked-line"><Check size={15} aria-hidden /><b>{plural(d.campaigns.length, 'campaign')} added</b>{d.campaigns.slice(0, 2).map((c) => <Tag key={c.id}>{c.name}</Tag>)}{d.campaigns.length > 2 && <Tag>+{d.campaigns.length - 2} more</Tag>}<span className="ads-grow" />{!readOnly && <Button size="sm" id="change-campaigns" onClick={() => { setPicking(true); focusSoon('rule-places', 'input[type="search"]') }}>Change campaigns</Button>}</div>}
     </Card>
   )
   const theRule = (
     <Card step={2} done={!wrong && !noSource.length} title="The rule" sub={closed ? 'Nexus made this rule for you.' : 'Start from a ready rule and change the numbers, or build your own.'}>
       {closed && <ClosedNote d={d} />}
       {!closed && !readOnly && (
-        <div className="ads-starters" role="radiogroup" aria-label="Ready rules">
-          {k.starters.map((s, i) => <button type="button" role="radio" aria-checked={start === i} key={s.name} onClick={() => useStarter(i)}><Sparkles size={14} aria-hidden /><b>{s.name}</b><span>{inSign(s.says, sign)}</span></button>)}
-          <button type="button" role="radio" aria-checked={false} className="mine" onClick={() => setWin('templates')}><b>My templates</b><span>{templates.state === 'notRead' && !mine ? 'Not read' : list.length ? `${list.length} saved` : templates.state === 'reading' ? 'Reading' : 'None yet'}</span></button>
+        <div className="ads-starters" role="group" aria-label="Ready rules">
+          {k.starters.map((s, i) => <button type="button" aria-pressed={start === i} key={s.name} onClick={() => useStarter(i)}><Sparkles size={14} aria-hidden /><b>{s.name}</b><span>{inSign(s.says, sign)}</span></button>)}
+          <button type="button" className="mine" onClick={() => setWin('templates')}><b>My templates</b><span>{templates.state === 'notRead' && !mine ? 'Not read' : list.length ? `${list.length} saved` : templates.state === 'reading' ? 'Reading' : 'None yet'}</span></button>
         </div>
       )}
       <Checks d={d} sign={sign} onParts={(parts) => set({ parts })} onDays={setDays} held={heldMetrics} readOnly={readOnly} then={k.groups ? <Then d={d} set={set} readOnly={readOnly} /> : undefined} />
@@ -281,7 +281,7 @@ export function RuleMaker({ kind, stored, copy, market = '' }: RuleMakerProps) {
           { id: 'run', label: 'How it runs', content: run4 },
         ]}
         aside={<RuleLive d={live} sign={sign} run={run} why={why} market={marketSaid} onFix={onFix} save={edit || offNow ? 'Save' : 'Create'} until={until} protectedWords={places?.protectedWords ?? null}
-          noTest={closed ? <><p className="ads-sub">This page cannot test an action it does not have. The rule itself keeps a list of all it did.</p><Button size="sm" asChild><AdsLink href={`${back}?rule=${encodeURIComponent(was?.id ?? '')}&tab=history`}>See what it did</AdsLink></Button></> : undefined} />} />
+          noTest={closed ? <><p className="ads-sub">This page cannot test an action it does not have. The rule itself keeps a list of all it did.</p><Button size="sm" asChild><AdsLink href={listHref(kind, { rule: was?.id, tab: 'history' })}>See what it did</AdsLink></Button></> : undefined} />} />
       {win === 'templates' && <TemplatesWindow kind={kind} list={list} read={mine ? 'ready' : templates.state} onRetry={templates.again} onList={setMine} onClose={() => setWin(null)} onUse={(t) => { setD((x) => withTemplate(x, t.payload)); if (typeof (t.payload as { more?: { high?: unknown } } | null)?.more?.high === 'string') setHighTyped(true); setWin(null) }} />}
       {win === 'save' && <SaveTemplate d={d} list={list} onClose={() => setWin(null)} onSave={async (name) => { const made = await saveTemplate(kind, name, templateOf(live)); if (!made) return false; setMine([made, ...list]); setSavedAs(name); setWin(null); return true }} />}
     </>

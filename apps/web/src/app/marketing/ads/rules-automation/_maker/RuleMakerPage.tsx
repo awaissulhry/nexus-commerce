@@ -20,7 +20,7 @@ import { AdsLink, AdsPage, useWhere } from '../../_frame'
 import { ReadingLines } from '../../_parts/states'
 import { useRead } from './api'
 import type { StoredAnswer } from './draft'
-import { KINDS, RULES_ROOT, makerHref, type RuleKind } from './kinds'
+import { KINDS, listHref, makerHref, type RuleKind } from './kinds'
 import { RuleMaker } from './RuleMaker'
 
 /** The kind a stored rule really is: the address may be of another one (an old link, a list that shows two kinds). */
@@ -40,7 +40,7 @@ export function RuleMakerPage({ kind }: { kind: RuleKind }) {
   const is = stored.data?.rule ? kindOfRule(stored.data) : null, elsewhere = is != null && is !== kind
   useEffect(() => { if (elsewhere) router.replace(ruleId ? makerHref(is, { ruleId }) : `${makerHref(is)}?copy=${encodeURIComponent(copy ?? '')}`) }, [elsewhere, is, ruleId, copy, router])
 
-  const k = KINDS[kind], back = `${RULES_ROOT}/${k.list}`
+  const k = KINDS[kind], back = listHref(kind)
   if (id && (stored.state === 'notRead' || (stored.data && !stored.data.rule))) return (
     <AdsPage crumb="Change rule" title="Change rule">
       <div className="ads-card">

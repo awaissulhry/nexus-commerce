@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { ArrowUp, Copy, Lock, Plus, Trash2, X } from 'lucide-react'
 import { Listbox } from '@/design-system/components'
 import { Button, Input, Select, Tag, ToolbarButton } from '@/design-system/primitives'
-import { Fixed, Line } from './bits'
+import { Fixed, Line, focusSoon } from './bits'
 import { newKey, needsValue, windowDays, type Check, type Part, type RuleDraft } from './draft'
 import { KINDS, OPS, PLACES, actOf, inSign, loose, metricOf } from './kinds'
 import { numberSaid } from './outcome'
@@ -52,7 +52,7 @@ export function Checks({ d, sign, onParts, onDays, held, then, readOnly }: Check
                 {!closed && !readOnly && <>
                   {i > 0 && <ToolbarButton size="sm" icon={<ArrowUp size={14} />} label="Move up" onClick={() => { const n = [...parts]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; onParts(n) }} />}
                   <ToolbarButton size="sm" icon={<Copy size={14} />} label="Copy this part" onClick={() => onParts([...parts, copy(p)])} />
-                  <ToolbarButton size="sm" tone="danger" icon={<Trash2 size={14} />} label="Remove this part" onClick={() => onParts(parts.filter((_, j) => j !== i))} />
+                  <ToolbarButton size="sm" tone="danger" icon={<Trash2 size={14} />} label="Remove this part" onClick={() => { onParts(parts.filter((_, j) => j !== i)); focusSoon(`add-check-${parts[i ? i - 1 : 1].key}`) }} />
                 </>}
               </div>
             )}
@@ -72,19 +72,19 @@ export function Checks({ d, sign, onParts, onDays, held, then, readOnly }: Check
                       return (
                         <div className="cond" key={n}>
                           {n > 0 && <span className="and">and</span>}
-                          {places && <Select size="sm" aria-label="Where" value={c.scope ?? 'campaign'} disabled={readOnly} onChange={(e) => check(i, n, { scope: e.target.value })}>{PLACES.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select>}
-                          <Listbox className={places ? 'ads-r-full' : undefined} size="sm" width={186} ariaLabel="What to check" disabled={readOnly} value={c.metric} onChange={(v) => check(i, n, { metric: v })}
+                          {places && <span className="ads-r-where"><Select size="sm" aria-label="Where" value={c.scope ?? 'campaign'} disabled={readOnly} onChange={(e) => check(i, n, { scope: e.target.value })}>{PLACES.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select></span>}
+                          <Listbox className="ads-r-full" size="sm" width="var(--ads-r-check)" ariaLabel="What to check" disabled={readOnly} value={c.metric} onChange={(v) => check(i, n, { metric: v })}
                             options={[...k.metrics, ...(known ? [] : [m])].map((x) => ({ value: x.metric, label: x.label, note: held.get(x.metric) ?? (x.hint ? inSign(x.hint, sign) : undefined), heldReason: held.get(x.metric) }))} />
                           <Select size="sm" aria-label="How to compare" value={c.op} disabled={readOnly} onChange={(e) => check(i, n, { op: e.target.value })}>{OPS.map((o) => <option key={o.op} value={o.op}>{o.label}</option>)}</Select>
                           <span className="ads-val"><Input size="sm" inputMode="decimal" aria-label={`${m.label}: the number`} aria-invalid={!!wrong.checks[n]} value={c.value} disabled={readOnly} onChange={(e) => check(i, n, { value: e.target.value })} prefix={m.unit === 'eur' ? sign : undefined} suffix={m.unit === 'pct' ? '%' : undefined} /></span>
-                          {p.checks.length > 1 && !readOnly && <ToolbarButton size="sm" icon={<X size={14} />} label="Remove this check" onClick={() => put(i, { checks: p.checks.filter((_, j) => j !== n) })} />}
+                          {p.checks.length > 1 && !readOnly && <ToolbarButton size="sm" icon={<X size={14} />} label="Remove this check" onClick={() => { put(i, { checks: p.checks.filter((_, j) => j !== n) }); focusSoon(`add-check-${p.key}`) }} />}
                           {soft != null && c.op.startsWith('g') && c.value.trim() !== '' && loose(c.value) + (c.op === 'gt' ? 1 : 0) < soft && <Tag>Nexus still asks for {m.unit === 'eur' ? `${sign}${soft}` : soft}</Tag>}
                         </div>
                       )
                     })}
                     {bad && <Line tone="bad">{bad}</Line>}
                     {!readOnly && <div className="ads-row tight">
-                      <Button size="xs" onClick={() => put(i, { checks: [...p.checks, { metric: free.metric, op: 'gte', value: '', ...(places ? { scope: 'campaign' } : {}) }] })}><Plus size={12} aria-hidden /> Add a check</Button>
+                      <Button size="xs" id={`add-check-${p.key}`} onClick={() => put(i, { checks: [...p.checks, { metric: free.metric, op: 'gte', value: '', ...(places ? { scope: 'campaign' } : {}) }] })}><Plus size={12} aria-hidden /> Add a check</Button>
                       {!closed && <Button size="xs" onClick={() => onParts([...parts, copy(p)])}><Copy size={12} aria-hidden /> Copy this part</Button>}
                       {often.length > 0 && <span className="ads-small ads-muted">Often used:</span>}
                       {often.map(({ words, ...q }) => <Button key={q.metric} size="xs" variant="quiet" onClick={() => put(i, { checks: [...p.checks, { ...q, ...(places ? { scope: 'campaign' } : {}) }] })}>{inSign(words, sign)}</Button>)}
@@ -102,7 +102,7 @@ export function Checks({ d, sign, onParts, onDays, held, then, readOnly }: Check
                 <div className="ads-r-act">
                   <div className="cond">
                     {places && <Select size="sm" aria-label="Which place" value={p.place} disabled={readOnly} onChange={(e) => put(i, { place: e.target.value })}>{PLACES.slice(1).map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select>}
-                    <Listbox className={places ? 'ads-r-full' : undefined} size="sm" width={k.moves === 'bid' ? 290 : 200} ariaLabel="What to do" disabled={readOnly} value={p.op} onChange={(op) => put(i, { op, ...(actOf(k, op).unit === act.unit ? {} : { value: '' }) })}
+                    <Listbox className="ads-r-full" size="sm" width={k.moves === 'bid' ? 'var(--ads-r-act-wide)' : 'var(--ads-r-act)'} ariaLabel="What to do" disabled={readOnly} value={p.op} onChange={(op) => put(i, { op, ...(actOf(k, op).unit === act.unit ? {} : { value: '' }) })}
                       options={k.acts.map((a) => ({ value: a.op, label: inSign(a.label, sign), ...(a.planned ? { note: a.planned, heldReason: a.planned } : {}) }))} />
                     {needsValue(d, p) && <span className="ads-val"><Input size="sm" inputMode="decimal" aria-label="How much" aria-invalid={!!wrong.act} value={p.value} disabled={readOnly} onChange={(e) => put(i, { value: e.target.value })} prefix={act.unit === 'eur' ? sign : undefined} suffix={act.unit === 'pct' ? '%' : undefined} /></span>}
                   </div>

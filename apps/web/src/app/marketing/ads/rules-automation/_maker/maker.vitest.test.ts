@@ -7,7 +7,7 @@ import { PROTECT_DAYS_MAX } from '../_shared/ruleBuilderValues'
 import { daysRead } from './Live'
 import { newDraft, partsOf, type DraftGroup, type RuleDraft } from './draft'
 import { exactHeld, known, pathName, suggest, toExactOnly, withWaste } from './groups'
-import { KINDS, MAKER_PATH, actOf, inSign, makerHref, metricOf, signOf } from './kinds'
+import { KINDS, MAKER_PATH, actOf, inSign, listHref, makerHref, metricOf, signOf } from './kinds'
 import { autoState, beltFor, modeOf, modeToSend, type Gate } from './mode'
 import { againstLimits, askSaid, columnsOf, funnelOf, lineWhy, missSaid, numberSaid, reasonOf, staySaid, whyOf } from './outcome'
 import { holdOf, missing, numberProblems, partProblems, pathGap, wasteProblems, wrongCount } from './problems'
@@ -39,6 +39,10 @@ describe('the choices of each kind', () => {
     expect(new Set(Object.values(MAKER_PATH)).size).toBe(7)
     expect(makerHref('sov', { ruleId: 'r 1' })).toBe('/marketing/ads/rules-automation/keyword-tracker/new-sov?ruleId=r+1')
     expect(makerHref('bid', { market: 'all' })).toBe('/marketing/ads/rules-automation/bid/new-bid')
+  })
+  it('goes back to the list of its kind, with the rule open and said once', () => {
+    expect([listHref('bid'), listHref('sov'), listHref('keyword-harvesting')].map((h) => h.replace('/marketing/ads/rules-automation/', ''))).toEqual(['bid', 'share-of-voice', 'keyword-harvest?view=rules'])
+    expect(listHref('negative-targeting', { rule: 'r1', saved: 'made' })).toBe('/marketing/ads/rules-automation/negative-targeting?view=rules&rule=r1&tab=overview&saved=made')
   })
   it('money has the sign of its market', () => {
     expect([signOf('UK'), signOf('IT'), signOf(''), inSign('€5 spent: bid to €0.05', '£')]).toEqual(['£', '€', '€', '£5 spent: bid to £0.05'])

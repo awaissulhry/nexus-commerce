@@ -11,6 +11,11 @@ export function Line({ children, tone, icon }: { children: ReactNode; tone?: 'wa
 /** Fixed by Nexus: words with a lock, not a box that looks as if it could change. */
 export const Fixed = ({ children }: { children: ReactNode }) => <span className="ads-r-closed"><Lock size={13} aria-hidden />{children}</span>
 
+/** The control a person used is gone (a check was removed, the picker closed): the keyboard goes on from this one. */
+export function focusSoon(id: string, inside?: string): void {
+  requestAnimationFrame(() => { const el = document.getElementById(id); (inside ? el?.querySelector<HTMLElement>(inside) : el)?.focus() })
+}
+
 export const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 export const listed = (words: readonly string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`)
 export const placeSay = (key?: string) => PLACES.find((p) => p.key === key)?.say ?? key ?? ''

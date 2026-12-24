@@ -58,7 +58,7 @@ const WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
 const TIMES = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}:00`)
 const ZONES: Array<{ value: string; label: string; say: string; planned?: boolean }> = [
   { value: 'cet', label: 'Rome time', say: 'Rome' }, { value: 'utc', label: 'UTC', say: 'UTC' }, { value: 'est', label: 'New York time', say: 'New York' }, { value: 'pst', label: 'Los Angeles time', say: 'Los Angeles' },
-  { value: 'london', label: 'London time (planned)', say: 'London', planned: true },
+  { value: 'london', label: 'London: planned', say: 'London', planned: true },
 ]
 export interface WhenProps { d: RuleDraft; bad?: string; onRhythm: (r: Partial<Rhythm>) => void; onEvery: (v: string) => void; readOnly?: boolean }
 /** When Nexus checks. A rule that was made without a time runs every 15 minutes, and stays so until a person picks one. */
