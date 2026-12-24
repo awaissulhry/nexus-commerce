@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { productTypeOf } from '../commerce-import/importer'
-import { alsoCalled, goodsByName, protectionGroup, usuallyProtects } from './protects-by-name'
+import { alsoCalled, goodsByName, kindKept, protectionGroup, usuallyProtects } from './protects-by-name'
 
 /** The words of a product where its type says only "other". When in doubt it is asked with what protects. */
 const other = (name: string, description?: string) => ({ productType: 'OTHER', name, ...(description === undefined ? {} : { description }) })
@@ -16,6 +16,11 @@ describe('what protects by its words', () => {
       'Rückenprotektor Level 2', 'Schulterprotektoren', 'Knieschutz', 'Motorradstiefel Race', 'Helm Integral', 'Dorsale niveau 2', 'Bottes Racing', 'Casque intégral', 'Genouillères', 'Protector de espalda', 'Botas Racing', 'Casco integral', 'Rodilleras', 'Espaldera nivel 2',
     ])
       expect(made(name), name).toBe('NAMED')
+  })
+
+  it('a bag that comes with a protector or an airbag protects; a mug with a helmet on it does not; a T-shirt with boots on it neither', () => {
+    for (const name of ['Zaino con paraschiena', 'Backpack with back protector', 'Rucksack mit Rückenprotektor', 'Sac à dos avec dorsale', 'Mochila con espaldera', 'Zaino airbag', 'T-shirt protettiva', 'Felpa in Kevlar']) expect(made(name), name).toBe('NAMED')
+    for (const name of ['Tazza con casco', 'T-shirt boots print', 'Zaino', 'Boot polish', 'Helmet keyring', 'Schlüsselanhänger Helm', 'Casquette']) expect(made(name), name).toBe('REST')
   })
 
   it('riding clothing keeps its type, whatever it comes with', () => {
@@ -38,5 +43,8 @@ describe('what protects by its words', () => {
   it('the shop\'s own word counts where the name is silent, and is said beside it', () => {
     expect([usuallyProtects(other('Race Pro 2')), usuallyProtects(other('Race Pro 2', 'boots')), usuallyProtects(other('Spray Cura', 'boots'))]).toEqual([false, true, false])
     expect([alsoCalled(other('Race Pro 2', 'boots')), alsoCalled(other('Stivali Race', 'boots')), alsoCalled(other('Tee', 'cotton'))]).toEqual([{ alsoCalled: 'boots' }, {}, {}])
+    // A text about the product is no kind.
+    expect(usuallyProtects(other('Tee', 'A soft shirt that goes well with your boots'))).toBe(false)
+    expect([kindKept('Clothing > Riding boots'), kindKept('boots')]).toEqual(['Riding boots', 'boots'])
   })
 })

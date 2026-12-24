@@ -2,7 +2,7 @@ import { foldWord, type RawCell } from '../../imports/cells'
 import { normaliseHeader } from '../../imports/headers'
 import type { FileSheet, ShapedSheet } from '../../imports/importer'
 import type { SheetRow } from '../../imports/plan'
-import { usuallyProtects } from '../styles/protects-by-name'
+import { kindKept, usuallyProtects } from '../styles/protects-by-name'
 
 /**
  * The files Nexus Commerce writes, made into the importer's own sheet before anything is judged. Pure; the shapes are the shop's own:
@@ -113,7 +113,7 @@ export function shapeShopFile(sheet: FileSheet, kindOf: (text: string) => string
   const typeOf = (type: string, name: string): string => (type === '' ? null : kindOf(type)) ?? kindOf(name) ?? 'OTHER'
   // "Race Pro" of the type "boots": the name does not say that it protects, and our types have no boots, so the shop's word is kept beside it.
   const kindToKeep = (type: string, name: string): string =>
-    typeOf(type, name) === 'OTHER' && usuallyProtects({ productType: 'OTHER', name, description: type }) && !usuallyProtects({ productType: 'OTHER', name }) ? type.slice(0, 120) : ''
+    typeOf(type, name) === 'OTHER' && usuallyProtects({ productType: 'OTHER', name, description: kindKept(type) }) && !usuallyProtects({ productType: 'OTHER', name }) ? kindKept(type) : ''
   const parts = Object.keys(COLUMN) as Part[]
   const without = { parent: new Set<string>(), colour: new Set<string>(), someColour: new Set<string>(), size: new Set<string>() }
   const rows = read.map((row) => {
