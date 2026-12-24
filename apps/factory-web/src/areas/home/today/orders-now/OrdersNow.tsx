@@ -33,7 +33,7 @@ import { PrintNeedCard, usePrintNeeds } from '../print-needs/PrintNeedCards'
 import { NAMED, roleNameOf } from '../print-needs/model'
 import { fetchCounts } from '../../notifications/api'
 import { CustomersWaitCard, useCustomersWaiting } from './CustomersWait'
-import { FactoryReadyCard, mayReady, useFactoryReady } from './FactoryReady'
+import { FactoryReadyCard, mayReady, notBegun, useFactoryReady } from './FactoryReady'
 import { readMyQueue, type MyQueue } from './my-queue'
 import { inReadingOrder, numbersOf, onePerOrder, pointsOf, type OrderRow, type Point, urgentRows } from './one-order'
 import { Behind } from './Behind'
@@ -181,8 +181,8 @@ function Now() {
   const { now: rowsNow, later, others } = inReadingOrder(orderRows, asked?.first)
   const redBehind = urgentRows(others)
   const [pricing, setPricing] = useState<PriceWaiting | null>(null)
-  // A factory without any order yet: the next step is to get it ready.
-  const empty = orders && first.status === 'ready' && first.value.rows.length === 0
+  // A factory where no order works yet (a draft is none): the next step is to get it ready.
+  const empty = orders && first.status === 'ready' && notBegun(first.value.rows)
   const toReady = useFactoryReady(empty && mayReady(session.permissions), session.permissions, prefix)
   // The customers who wait for a word of ours, whatever it is about.
   const customers = useCustomersWaiting(session.permissions)

@@ -8,10 +8,14 @@ import { useOfficeApi } from '../../../../lib/session/context'
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
 import { READ_RIGHTS, readyLists } from '../../../admin/overview/model'
 import { readOverviewFacts } from '../../../admin/overview/reads'
+import type { SheetRowRead } from '../../../sales/orders/list/office-sheet/api'
 
 /** The right of the page "Get the factory ready" (its own read of the companies). */
 const PAGE_RIGHT = READ_RIGHTS.companies!
 export const mayReady = (permissions: readonly string[]): boolean => permissions.includes(PAGE_RIGHT) && permissions.includes('companies.manage')
+
+/** No order works yet. A draft is none, nor one that was taken back: somebody who tried the page out once must not lose the help by it. */
+export const notBegun = (rows: readonly { readonly life: SheetRowRead['life'] }[]): boolean => rows.every((row) => row.life === 'DRAFT' || row.life === 'WITHDRAWN')
 
 /** In a factory without an order yet: how many things are still to do before the first one (the page's own count); null: not asked, or being read. */
 export function useFactoryReady(asked: boolean, permissions: readonly string[], prefix: string): number | null {

@@ -4,9 +4,10 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { catalogueFor, createTranslator } from '../../../../lib/i18n/messages'
 import type { TodayAnswer, TodayItem } from '../model'
 import { needHref, ordersOf, plainAmount } from '../print-needs/model'
-import { mayReady } from './FactoryReady'
+import { mayReady, notBegun } from './FactoryReady'
 import { ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
 import { KIND_RULES } from '@nexus/factory-domain/insights/attention'
+import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import { productProtectionWords } from '@nexus/factory-domain/insights/words'
 import { queueItem } from '../links'
 import { sentenceText } from '../words'
@@ -110,6 +111,14 @@ describe('"Needs you" counts everything only this person can solve', () => {
   it('"Get the factory ready" is for who keeps the company', () => {
     expect(mayReady(['companies.view', 'companies.manage'])).toBe(true)
     expect(mayReady(['companies.view'])).toBe(false)
+  })
+
+  it('"Get the factory ready" stays until an order works: a draft or one that was taken back does not hide it', () => {
+    expect(notBegun([])).toBe(true)
+    expect(notBegun([{ life: 'DRAFT' }])).toBe(true)
+    expect(notBegun([{ life: 'DRAFT' }, { life: 'WITHDRAWN' }])).toBe(true)
+    for (const life of ORDER_LIFE.filter((each) => each !== 'DRAFT' && each !== 'WITHDRAWN')) expect(notBegun([{ life: 'DRAFT' }, { life }]), life).toBe(false)
+    expect(readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')).toContain('notBegun(first.value.rows)')
   })
 
   it('never says that nothing waits while the bell has a new line; every word is there in both languages', () => {
