@@ -37,6 +37,7 @@ import type { ReactNode } from 'react'
 import '@/app/_shared/shared-shell.css'
 import '@/app/_shared/app-topbar.css'
 import { AppTopBar } from '@/app/_shared/AppTopBar'
+import { SignInBar } from '@/components/sign-in/SignInBar'
 import isrShell from './isr-area-shell.module.css'
 
 /**
@@ -124,6 +125,7 @@ export default function AppShell({
       <>
         <div className="nds-chrome-host">
           <AppTopBar />
+          <SignInBar overShell />
           <main id="main-content" tabIndex={-1} className="flex-1 min-h-0 overflow-hidden">
             {children}
           </main>
@@ -154,6 +156,7 @@ export default function AppShell({
         >
           {sidebar}
           <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+            <SignInBar />
             <main id="main-content" className="flex-1 overflow-auto" tabIndex={-1}>
               <div data-print-hide>{banners}</div>
               {/* Settings, Reviews, Bulk operations, Outbound and Orders own their edge-to-edge subheader and padding. */}

@@ -1567,6 +1567,7 @@
   "syncLogs.hub.empty.crons": "No cron runs recorded yet — wait for the next tick.",
   "syncLogs.hub.empty.audit": "No mutations in the last 24 hours.",
   "syncLogs.hub.row.lastSync": "last sync {when}",
+  "syncLogs.hub.row.signInEnded": "Sign-in ended",
   "syncLogs.hub.row.errors24hSingular": "{n} error 24h",
   "syncLogs.hub.row.errors24hPlural": "{n} errors 24h",
   "syncLogs.hub.row.totalLine": "{total} total · {failed} failed · {rate}% error rate",

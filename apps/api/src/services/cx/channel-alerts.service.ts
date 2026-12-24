@@ -82,6 +82,8 @@ export const CHANNEL_ALERT_KINDS = [
   'channel-write-drift',
   'channel-data-stale',
   'channel-authorization-revoked',
+  // 2026-12-24: a shop account needs a new sign-in (cx/sign-in-ended.service.ts). Once per ending; closed when it works again.
+  'channel-sign-in-ended',
   'channel-notification-unresolved',
   'channel-privacy-review',
   'channel-order-stock-shortfall',

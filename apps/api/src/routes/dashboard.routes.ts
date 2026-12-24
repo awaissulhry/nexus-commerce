@@ -26,6 +26,7 @@ import { writeChannelPrices } from '../services/pim/channel-price-write.service.
 import { bulkActorOf } from '../services/bulk-action-actor.js'
 import { followerListingPrice, roundCents } from '@nexus/shared/listing-price'
 import type { FastifyPluginAsync } from 'fastify'
+import { SHOP_CHANNELS, SIGN_IN_ENDED_STATES } from '../services/cx/sign-in-ended.service.js'
 import prisma from '../db.js'
 import { sseResponseHeaders } from '../lib/sse.js'
 import { isCircuitChannel, readCircuitBreakers, requestCircuitReset } from '../services/runtime-status/circuit-breakers.service.js'
@@ -717,6 +718,7 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
             channelType: true,
             lastSyncAt: true,
             lastSyncStatus: true,
+            authStatus: true,
           },
           orderBy: { lastSyncAt: 'desc' },
         }),
@@ -811,8 +813,9 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
 
         // health: ok | warn | fail | inactive. Promotion logic:
         //   inactive — no active ChannelConnection on file
-        //   fail     — last sync FAILED, OR > 5 errors in 24h, OR
-        //              any unresolved Amazon suppression
+        //   fail     — a sign-in of this shop ended, OR last sync FAILED,
+        //              OR > 5 errors in 24h, OR any unresolved Amazon
+        //              suppression
         //   warn     — > 0 errors in 24h, OR last sync > 24h ago,
         //              OR any failed listings
         //   ok       — otherwise
@@ -820,6 +823,7 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
         if (!conn) {
           health = 'inactive'
         } else if (
+          connectionsByChannel.some((c) => c.channelType === ch && SHOP_CHANNELS.includes(ch) && SIGN_IN_ENDED_STATES.includes(c.authStatus)) ||
           conn.lastSyncStatus === 'FAILED' ||
           errors24h > 5 ||
           suppressionsCount > 0
@@ -2126,6 +2130,7 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
         lastSyncAt: true,
         lastSyncError: true,
         displayName: true,
+        authStatus: true,
       },
     })
 
@@ -2142,8 +2147,12 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
 
     const channels = connections.map((c) => {
       const errors24h = errorCountByChannel.get(c.channelType) ?? 0
+      // A shop whose sign-in ended sends and receives nothing: red, whatever its last sync said. (Ads accounts: as before.)
+      const signInEnded = SHOP_CHANNELS.includes(c.channelType) && SIGN_IN_ENDED_STATES.includes(c.authStatus)
       const status =
-        !c.isActive
+        signInEnded
+          ? 'fail'
+          : !c.isActive
           ? 'inactive'
           : c.lastSyncStatus === 'FAILED'
             ? 'fail'
@@ -2162,6 +2171,7 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
         lastSyncError: c.lastSyncError,
         errors24h,
         status,
+        signInEnded,
       }
     })
 

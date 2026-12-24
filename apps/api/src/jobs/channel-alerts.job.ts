@@ -157,6 +157,16 @@ export async function runChannelAlertSweep(now: number = Date.now()): Promise<Ch
     logger.warn('[channel-alerts] etsy freshness sweep failed', { error: err?.message })
   }
 
+  // 6 — a shop account whose sign-in ended, and the notices of those that work again. Said once per ending, whatever the
+  //     number of sweeps (services/cx/sign-in-ended.service.ts).
+  try {
+    const signIn = await (await import('../services/cx/sign-in-ended.service.js')).sweepSignInNotices()
+    out.created += signIn.raised
+    out.deduped += signIn.open
+  } catch (err: any) {
+    logger.warn('[channel-alerts] sign-in sweep failed', { error: err?.message })
+  }
+
   logger.info('[channel-alerts] sweep', { ...out, windowHours: hours })
   return out
 }

@@ -897,6 +897,13 @@ async function announceTransition(row: Pick<ConnRow, 'id' | 'channelType' | 'aut
   } else if (next === 'connected' && (prev === 'degraded' || prev === 'needs_reauth')) {
     await alertService.createAlert(AlertType.CONNECTION_HEALTH, `${row.channelType} account "${label}" recovered`, reason, 1, [row.id])
   }
+  await tellSignInState(row.id)
+}
+
+/** The bell row and the e-mail of a shop's ended sign-in follow its state (an ads account is left alone). Never throws. */
+async function tellSignInState(connectionId: string): Promise<void> {
+  const { reportSignInState } = await import('./sign-in-ended.service.js')
+  await reportSignInState(connectionId)
 }
 
 // ── grants and revocation ────────────────────────────────────────────────────
@@ -977,7 +984,7 @@ async function runEbayGrantTransaction<T>(input: { grant: GrantResult; environme
           detail: { scopes: grant.grantedScopes.length, identity: grant.identity?.username ?? identity.userId, region: grant.region ?? null } })
         if (row.authStatus !== 'connected') await recordConnectionEventInTx(tx, { connectionId, channelKey: 'EBAY', type: 'status_change', actor,
           detail: { from: row.authStatus, to: 'connected', reason: event } })
-        await afterDatabaseCommit(`ebay-grant:${connectionId}`, async () => { lastFailureAt.delete(connectionId) })
+        await afterDatabaseCommit(`ebay-grant:${connectionId}`, async () => { lastFailureAt.delete(connectionId); await tellSignInState(connectionId) })
       })
     } finally { usable = false }
   }, { isolationLevel: 'ReadCommitted' })
@@ -1016,6 +1023,7 @@ export async function storeGrant(
   if (row.authStatus !== 'connected') {
     await recordConnectionEvent({ connectionId, channelKey: key, type: 'status_change', actor, detail: { from: row.authStatus, to: 'connected', reason: event } })
   }
+  await tellSignInState(connectionId)
 }
 
 /** Revoke at the channel (best effort), null credentials, deactivate. */
@@ -1078,6 +1086,7 @@ export async function revoke(connectionId: string, actor: Actor, reason: 'operat
   if (key === 'META') await prisma.metaAccountLink.deleteMany({ where: { connectionId } })
   await recordConnectionEvent({ connectionId, channelKey: key, type: reason === 'channel' ? 'revoke' : 'disconnect', actor, detail: { reason, revokedAtChannel, legacy } })
   await recordConnectionEvent({ connectionId, channelKey: key, type: 'status_change', actor, detail: { from: row.authStatus, to: next, reason } })
+  await tellSignInState(connectionId)
   return { revokedAtChannel }
 }
 

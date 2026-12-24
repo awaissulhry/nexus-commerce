@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   BELL_READ_PATH, bellItems, bellLabel, bellSettingsOf, chipCounts, dayGroups, entryTime, nothingNewWords, quietHoursUntil, readFailedWords,
   rowsForChip, snoozeBody, snoozeWords, snoozedToastWords, snoozesByProduct, splitSupplyBody,
-  supplyEntryOf, supplyUnreadCount, untilWords, type BellAlertSettings, type NotificationRow,
+  supplyEntryOf, bellUnreadCount, isOpenChannelAlert, untilWords, type BellAlertSettings, type NotificationRow,
 } from './supplyBellModel'
 
 const at = (y: number, mo: number, d: number, h: number, mi: number) => new Date(y, mo - 1, d, h, mi)
@@ -77,7 +77,19 @@ describe('chips and the bell count', () => {
   })
 
   it('the bell does not count other notices', () => {
-    expect(supplyUnreadCount(rows)).toBe(1)
+    expect(bellUnreadCount(rows)).toBe(1)
+  })
+
+  it('🔴 a red channel alert that stands open counts and needs somebody; a read one, a yellow one and an ads one do not', () => {
+    const ended = row({ id: 'c', type: 'channel-sign-in-ended', severity: 'danger' })
+    expect(bellUnreadCount([...rows, ended])).toBe(2)
+    const others = [
+      row({ id: 'c1', type: 'channel-sign-in-ended', severity: 'danger', readAt: at(2026, 12, 15, 10, 30).toISOString() }),
+      row({ id: 'c2', type: 'channel-dead-letters', severity: 'warn' }),
+      row({ id: 'c3', type: 'google-ads-disapproved', severity: 'danger' }),
+    ]
+    expect(bellUnreadCount([...rows, ...others])).toBe(1)
+    expect([ended, ...others].filter(isOpenChannelAlert).map((r) => r.id)).toEqual(['c'])
   })
 
   it('chip numbers: Unread is the API count (never less than the unread rows read)', () => {
@@ -106,7 +118,7 @@ describe('a send to Amazon that needs its person (easy send slice 7)', () => {
   ]
 
   it('is counted on the bell and shown when it opens, without another press', () => {
-    expect(supplyUnreadCount(rows)).toBe(2)
+    expect(bellUnreadCount(rows)).toBe(2)
     expect(rowsForChip(rows, 'supply').map((r) => r.id)).toEqual(['s1', 'f1', 'f0'])
     expect(chipCounts(rows, 3)).toEqual({ supply: 3, everything: 4, unread: 3 })
   })

@@ -1,0 +1,85 @@
+'use client'
+
+/**
+ * The red bar under the top bar, on every page of a business: a shop's sign-in ended, so nothing goes out and no order
+ * comes in. It cannot be closed: it goes away by itself when the account works again.
+ *
+ * It stands outside the page's own scroll. On the pages that bring their own rail (`overShell`) the page measures its
+ * height from `--nds-chrome-top`; the bar adds its own height there while it shows, so no page loses its last rows.
+ */
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { usePathname } from 'next/navigation'
+import { LogIn, TriangleAlert } from 'lucide-react'
+import { Button } from '@/design-system/primitives'
+import { useAuth } from '@/lib/auth/AuthProvider'
+import { getBackendUrl } from '@/lib/backend-url'
+import Link from '@/lib/workspaces/Link'
+import { workspaceFromPath } from '@/lib/workspaces/paths'
+import { SIGN_IN_PATH, signInStateOf, signInWords, type SignInState } from './signInModel'
+import s from './signInBar.module.css'
+
+const POLL_MS = 60_000
+const TIMEOUT_MS = 15_000
+
+function useSignInState(): SignInState | null {
+  const { status } = useAuth()
+  const workspaceId = workspaceFromPath(usePathname() ?? '/')
+  const [state, setState] = useState<{ for: string | null; value: SignInState } | null>(null)
+  const busy = useRef(false)
+
+  const read = useCallback(async () => {
+    if (status !== 'authed' || busy.current || document.visibilityState === 'hidden') return
+    busy.current = true
+    try {
+      const response = await fetch(`${getBackendUrl()}${SIGN_IN_PATH}`, { cache: 'no-store', credentials: 'include', signal: AbortSignal.timeout(TIMEOUT_MS) })
+      const value = response.ok ? signInStateOf(await response.json()) : null
+      // A failed read says nothing about the sign-in: what was known stays.
+      if (value) setState({ for: workspaceId, value })
+    } catch { /* the same */ } finally { busy.current = false }
+  }, [status, workspaceId])
+
+  useEffect(() => {
+    void read()
+    const id = setInterval(() => void read(), POLL_MS)
+    const again = () => void read()
+    window.addEventListener('focus', again)
+    // The sign-in window tells every tab that it worked: the bar goes away at once.
+    let channel: BroadcastChannel | null = null
+    try { channel = new BroadcastChannel('nexus-oauth'); channel.onmessage = again } catch { /* the next poll reads it */ }
+    return () => { clearInterval(id); window.removeEventListener('focus', again); channel?.close() }
+  }, [read])
+
+  return state && state.for === workspaceId ? state.value : null
+}
+
+export function SignInBar({ overShell = false }: { overShell?: boolean }) {
+  const words = signInWords(useSignInState(), new Date())
+  const shown = words !== null
+  const ref = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const bar = ref.current
+    const host = bar?.closest<HTMLElement>('.nds-chrome-host')
+    if (!overShell || !shown || !bar || !host) return
+    const measure = () => host.style.setProperty('--nds-chrome-top', `calc(var(--nds-topbar-h) + ${bar.offsetHeight}px)`)
+    measure()
+    const watch = new ResizeObserver(measure)
+    watch.observe(bar)
+    return () => { watch.disconnect(); host.style.removeProperty('--nds-chrome-top') }
+  }, [overShell, shown])
+
+  if (!words) return null
+  return (
+    <div ref={ref} className={s.bar} role="alert" data-print-hide>
+      <TriangleAlert size={16} aria-hidden />
+      <p className={s.text}>
+        <b>{words.title}</b> <span className={words.who ? undefined : s.more}>{words.effect}</span>{words.who && <> {words.who}</>}
+      </p>
+      {words.action && (
+        <Button asChild size="sm" className={s.button}>
+          <Link href={words.action.href}><LogIn size={14} aria-hidden /> {words.action.label}</Link>
+        </Button>
+      )}
+    </div>
+  )
+}

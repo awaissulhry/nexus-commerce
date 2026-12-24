@@ -1555,6 +1555,7 @@
   "syncLogs.hub.empty.crons": "Nessuna esecuzione cron registrata — attendi il prossimo tick.",
   "syncLogs.hub.empty.audit": "Nessuna modifica nelle ultime 24 ore.",
   "syncLogs.hub.row.lastSync": "ultima sync {when}",
+  "syncLogs.hub.row.signInEnded": "Accesso scaduto",
   "syncLogs.hub.row.errors24hSingular": "{n} errore 24h",
   "syncLogs.hub.row.errors24hPlural": "{n} errori 24h",
   "syncLogs.hub.row.totalLine": "{total} totali · {failed} falliti · {rate}% tasso errore",

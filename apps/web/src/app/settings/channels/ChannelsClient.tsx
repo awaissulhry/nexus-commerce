@@ -10,7 +10,7 @@
  * Spec: docs/2026-08-29-cx2-channels-ui.md.
  */
 
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { usePathname, useRouter } from '@/lib/workspaces/navigation'
 import { Tabs, Banner } from '@/design-system/components'
@@ -28,6 +28,7 @@ import { metaConnectedNotice, metaSavedNotice } from './meta-selection'
 import { useConnectPopup, type StartOptions } from './useConnectPopup'
 import { ConnectAccountDialog } from './ConnectAccountDialog'
 import { AccountsTab } from './AccountsTab'
+import { reconnectPlan } from './reconnectPlan'
 import { ConnectTab } from './ConnectTab'
 import { DiagnosticsTab } from './DiagnosticsTab'
 import { IngressTab } from './IngressTab'
@@ -126,6 +127,20 @@ export function ChannelsClient() {
     const account = accounts.data?.accounts.find(item => item.id === options.targetConnectionId)
     setPending({ channel, options: { ...options, workspaceId: activeProfile?.id, region: options.region ?? account?.region }, accountLabel: account?.label })
   }
+
+  // "Sign in again" of the red bar, the bell and the e-mail: `?reconnect=<account>` opens that account's sign-in at once.
+  // The word leaves the address, so a reload does not open it again. An account that works again needs nobody.
+  const reconnectId = searchParams.get('reconnect')
+  useEffect(() => {
+    if (!reconnectId || !accounts.data || !catalogue.data) return
+    const next = new URLSearchParams(searchParams.toString())
+    next.delete('reconnect')
+    router.replace(next.size ? `${pathname}?${next}` : pathname, { scroll: false })
+    const plan = reconnectPlan(accounts.data.accounts, catalogue.data, reconnectId)
+    if (plan.start) requestConnection(plan.start.key, { intent: 'reconnect', targetConnectionId: reconnectId, region: plan.start.region })
+    else setNotice(plan.notice)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- once per word in the address; the rest is read as it stands
+  }, [reconnectId, accounts.data, catalogue.data])
 
   const tabs = [
     { id: 'accounts', label: 'Accounts', count: accounts.data ? accounts.data.accounts.length : null },

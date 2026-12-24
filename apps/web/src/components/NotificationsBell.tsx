@@ -56,7 +56,7 @@ import { SupplyBellEntry } from './notifications/SupplyBellEntry'
 import {
   ALERT_SETTINGS_HREF, BELL_CHIPS, BELL_CHIP_WORDS, BELL_READ_PATH,
   bellItems, bellLabel, bellSettingsOf, chipCounts, dayGroups, nothingNewWords, quietHoursUntil, readFailedWords, rowsForChip,
-  snoozeBody, snoozedToastWords, snoozesByProduct, supplyEntryOf, supplyUnreadCount,
+  snoozeBody, snoozedToastWords, snoozesByProduct, supplyEntryOf, bellUnreadCount, isOpenChannelAlert,
   type BellAlertSettings, type BellChip, type BellReadFailure, type NotificationRow, type SnoozeChoice, type SnoozeView,
   type SupplyEntry,
 } from './notifications/supplyBellModel'
@@ -276,7 +276,8 @@ function BellPanel() {
   }
 
   const counts = chipCounts(rows, unreadCount)
-  const bellCount = supplyUnreadCount(rows)
+  const bellCount = bellUnreadCount(rows)
+  const alerts = rows.filter(isOpenChannelAlert)
   const quietUntil = quietHoursUntil(settings, now)
   const shown = useMemo(() => rowsForChip(rows, chip), [rows, chip])
 
@@ -331,14 +332,25 @@ function BellPanel() {
   const list = () => {
     if (chip === 'supply') {
       const groups = dayGroups(bellItems(shown), now)
-      return groups.map(g => (
-        <section key={g.key} className={entryStyles.group} aria-label={g.label}>
-          <h3 className={entryStyles.groupHead}>{g.label}</h3>
-          <ul className={entryStyles.entries}>
-            {g.items.map(i => (i.entry ? <SupplyBellEntry key={i.row.id} {...entryProps(i.entry)} /> : otherRow(i.row)))}
-          </ul>
-        </section>
-      ))
+      return (
+        <>
+          {/* A red alert of a channel stands first and under every chip: nothing is sent or read before somebody acts. */}
+          {alerts.length > 0 && (
+            <section className={entryStyles.group} aria-label="Channels">
+              <h3 className={entryStyles.groupHead}>Channels</h3>
+              <ul className={entryStyles.entries}>{alerts.map(otherRow)}</ul>
+            </section>
+          )}
+          {groups.map(g => (
+            <section key={g.key} className={entryStyles.group} aria-label={g.label}>
+              <h3 className={entryStyles.groupHead}>{g.label}</h3>
+              <ul className={entryStyles.entries}>
+                {g.items.map(i => (i.entry ? <SupplyBellEntry key={i.row.id} {...entryProps(i.entry)} /> : otherRow(i.row)))}
+              </ul>
+            </section>
+          ))}
+        </>
+      )
     }
     return (
       <ul className={styles.list}>
@@ -378,7 +390,7 @@ function BellPanel() {
         )}
         {loading && rows.length === 0 && !failure ? (
           <p className={styles.state} role="status">Loading notifications…</p>
-        ) : shown.length === 0 ? (failure ? null : empty) : list()}
+        ) : shown.length === 0 && (chip !== 'supply' || alerts.length === 0) ? (failure ? null : empty) : list()}
       </div>
 
       <div className={entryStyles.foot}>

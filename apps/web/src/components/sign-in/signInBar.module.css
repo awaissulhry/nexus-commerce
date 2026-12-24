@@ -1,0 +1,25 @@
+/* The red "sign-in ended" bar (SignInBar.tsx). --nds-danger-strong is the same dark red in both themes: white on it is 7.6:1. */
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  min-block-size: 44px;
+  padding: var(--nds-space-4) var(--nds-space-16);
+  background: var(--nds-danger-strong);
+  color: var(--nds-white);
+  font-family: var(--nds-font-sans);
+  font-size: var(--nds-font-size-base);
+}
+.bar > svg { flex: none; }
+.text { min-inline-size: 0; margin: 0; }
+.button { flex: none; }
+/* The page's own focus ring is blue: on the red bar it is white. */
+.bar a:focus-visible { outline: 2px solid var(--nds-white); outline-offset: 2px; box-shadow: none; }
+
+@media (max-width: 760px) {
+  .bar { padding-inline: var(--nds-space-12); }
+  .text { flex: 1; font-size: var(--nds-font-size-sm); }
+  .more { display: none; }
+  .bar .button { min-block-size: 44px; }
+}
