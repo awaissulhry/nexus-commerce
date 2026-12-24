@@ -8,7 +8,7 @@ import { Skeleton } from '@/design-system/primitives'
 import { AdsLink, marketName } from '../../../_frame'
 import type { Touch, Writes } from '../_data/plan'
 import { hourGrid, missedHours, shareIn } from '../_model/hourNumbers'
-import { clickCosts, levelIn, levelSays, pushes, type Level, type PriceKit } from '../_model/levels'
+import { clickCosts, levelIn, levelSays, nameInText, pushes, type Level, type PriceKit } from '../_model/levels'
 import { at, DAYS, hh, next24, weekWords, type Moment, type Week } from '../_model/week'
 import { colour } from './bits'
 
@@ -21,8 +21,8 @@ export function InWords({ week, rest, levels, prices }: { week: Week; rest: stri
   const other = levelIn(levels, rest)
   return (
     <>
-      {weekWords(week).map((g) => <p className="say" key={g.days}><b>{g.days}:</b> {g.parts.length ? g.parts.map((p, i) => <span key={p.from}>{i > 0 && ', '}{low(levelIn(levels, p.key).name)} {p.words}</span>) : 'nothing painted'}</p>)}
-      <p className="say ads-muted">All other hours: {low(other.name)}{prices && ` (${low(levelSays(other, prices.money ?? ((c) => (c / 100).toFixed(2))))})`}.</p>
+      {weekWords(week).map((g) => <p className="say" key={g.days}><b>{g.days}:</b> {g.parts.length ? g.parts.map((p, i) => <span key={p.from}>{i > 0 && ', '}{nameInText(levelIn(levels, p.key).name)} {p.words}</span>) : 'nothing painted'}</p>)}
+      <p className="say ads-muted">All other hours: {nameInText(other.name)}{prices && ` (${low(levelSays(other, prices.money ?? ((c) => (c / 100).toFixed(2))))})`}.</p>
     </>
   )
 }

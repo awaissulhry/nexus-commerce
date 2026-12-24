@@ -101,6 +101,8 @@ export const pushes = (l: Level) => !isLow(l) && (PLACES.some((p) => (l.places[p
 
 /** An amount in cents → words ("€0.45"); null when the person may not see it or nobody knows the currency yet. */
 export type Money = (cents: number) => string
+/** A level's name inside a sentence: "own top of search"; a word in capitals ("DE") stays. */
+export const nameInText = (name: string) => name.split(' ').map((w) => (/^[^a-z]{2,}$/.test(w) ? w : w.toLowerCase())).join(' ')
 const signed = (v: number) => `${v < 0 ? '−' : '+'}${Math.abs(v)}%`
 
 export function levelSays(l: Level, money: Money): string {

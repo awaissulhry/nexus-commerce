@@ -53,10 +53,11 @@ export function LevelForm({ under, own, level: l, reach, prices, symbol, onEdit,
         const v = l.places[p.id], not = without(l, p.id), price = priceWords(l, prices, p.id)
         const other = low && on > 0 && v == null ? 'A low level has one place. Take the other one away first.' : null
         const why = other ?? held({ place: p.id, pct: v == null ? p.start : null })
-        const box = <Checkbox checked={v != null} disabled={!!why} onChange={(e) => onEdit({ place: p.id, pct: e.target.checked ? (low ? 0 : p.start) : null })} label={<b>{p.name}</b>} />
+        // Held, not dead: it keeps its look and says why when a person points at it or comes to it by keyboard.
+        const box = <Checkbox checked={v != null} aria-disabled={!!why || undefined} onChange={(e) => !why && onEdit({ place: p.id, pct: e.target.checked ? (low ? 0 : p.start) : null })} label={<b>{p.name}</b>} />
         return (
           <div className="c" key={p.id} data-on={v != null}>
-            {why ? <Tooltip label={why} portal><span tabIndex={0}>{box}</span></Tooltip> : box}
+            {why ? <Tooltip label={why} portal>{box}</Tooltip> : box}
             {v != null ? <NumberStepper size="sm" value={v} min={LIMITS.place[0]} max={LIMITS.place[1]} step={5} suffix="%" onChange={(n) => onEdit({ place: p.id, pct: n })} aria-label={`${p.name}, plus percent`} disabled={readOnly} /> : <span className="off">{not[0]}</span>}
             <em>{v == null ? not[1] : price.startsWith('×') ? <>a click about <b>{price}</b> my bid</> : price ? <>a click about <b>{price}</b></> : 'over the bid itself'}</em>
           </div>

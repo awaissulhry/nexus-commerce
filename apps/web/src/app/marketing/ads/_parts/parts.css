@@ -46,12 +46,15 @@
 .ads-skeleton > div { display: flex; align-items: center; gap: var(--nds-space-24); min-height: 48px; padding: 0 var(--nds-space-16); border-top: 1px solid var(--nds-border-subtle); }
 .ads-skeleton > div > :first-child { flex: 1; }
 /* The row of totals holds no control of its own. */
-.nds-ag-wrap .ag-row[row-id='__all'] button, .nds-ag-wrap .ag-row[row-id='__all'] .nds-mode, .nds-ag-wrap .ag-row[row-id='__all'] .ag-selection-checkbox { display: none; }
+.nds-ag-wrap .ag-row-pinned .nds-mode { display: none; }
 
 /* ── a page that makes or changes one thing ── */
 .ads-maker .nds-builder.page .nds-builder-section { padding: 0; border: 0; background: none; box-shadow: none; }
 .ads-maker .nds-actionbar { margin: 0; }
-.ads-maker .nds-builder-footer { position: sticky; bottom: 0; z-index: var(--nds-z-sticky); }
+/* The bar stands on the edge of the window, from side to side; the floating "Ask AI" keeps its room at the right end. */
+.ads-maker .nds-builder-footer { position: sticky; bottom: calc(-1 * var(--nds-fab-reserve-block, 0px)); z-index: var(--nds-z-sticky); display: flex; flex-direction: column; gap: var(--nds-space-10); margin-inline: calc(var(--h10-gutter-x) * -1); margin-bottom: calc(-26px - var(--nds-fab-reserve-block, 0px)); }
+.ads-maker .nds-builder-footer > .nds-actionbar { padding-right: calc(var(--nds-fab-reserve-inline, 0px) + var(--nds-space-16)); }
+.ads-maker .nds-builder-footer > :not(.nds-actionbar) { margin-inline: var(--h10-gutter-x); box-shadow: var(--nds-shadow-card); }
 .ads-maker .nds-builder-aside { overflow: visible; }
 
 /* ── the picker of campaigns ── */
