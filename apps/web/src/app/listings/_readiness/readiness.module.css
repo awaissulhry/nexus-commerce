@@ -180,8 +180,9 @@
 .cardMarkets .markets, .cardMarkets .marketGroup { flex-wrap: nowrap; height: 44px; padding: 0; }
 .cardMarkets .markets > *, .cardMarkets .marketGroup > * { flex: none; }
 /* A thumb needs 44 px: the area around a name, a market and the next step takes the tap too. Nothing is drawn, nothing moves. */
-.cardProduct a, .cardMarkets button, .cardStep a { position: relative; }
-.cardMarkets button::after { content: ''; position: absolute; inset: -12px -2px; }
+.cardProduct a, .cardStep a, .cardMarkets [title] { position: relative; }
+/* A market's chip has a title, the words around it have none. */
+.cardMarkets [title]::after { content: ''; position: absolute; inset: -12px -2px; }
 /* These two cut a long word, and what stands outside a cut box takes no tap: room inside, taken back outside. */
 .cardProduct a { padding-block: 14px; margin-block: -14px; }
 .cardStep a { padding-block: 8px 20px; margin-block: -8px -20px; }
