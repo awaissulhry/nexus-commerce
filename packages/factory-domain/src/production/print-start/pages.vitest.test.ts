@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allPages, filledPages, pageFileName, pagesThatName, type PageOf } from './pages'
+import { allPages, filledPages, pageFileName, pagesSaid, pagesThatName, type PageOf } from './pages'
 
 const line = (id: string, page: PageOf | null = null, own = false) => ({ id, page, own })
 const at = (page: number, fileId = 'a'): PageOf => ({ fileId, page })
@@ -34,6 +34,13 @@ describe('which page is which product', () => {
     expect(said('Jackets of the season')).toEqual({})
     // Two lines of one product are never told apart by its name.
     expect([...pagesThatName([{ ...at(1), text: 'Gloves' }], [{ id: 'a', names: ['Gloves'] }, { id: 'b', names: ['Gloves'] }])]).toEqual([])
+  })
+  it('the history reads who got which page, by the line, in both languages', () => {
+    expect(pagesSaid({ pages: [{ line: 30, name: 'Gloves', page: 2, drawing: null }], kept: [{ line: 10, name: 'Race suit' }], none: [{ line: 20, name: 'Jacket' }] })).toEqual({
+      en: 'Line 10 · Race suit: keeps what it has, line 20 · Jacket: no page, line 30 · Gloves: page 2.',
+      it: 'Riga 10 · Race suit: tiene quello che ha, riga 20 · Jacket: nessuna pagina, riga 30 · Gloves: pagina 2.',
+    })
+    expect(pagesSaid({ pages: [{ line: 10, name: 'Race suit', page: 1, drawing: 2 }], kept: [], none: [] })).toEqual({ en: 'Line 10 · Race suit: page 1 of drawing 2.', it: 'Riga 10 · Race suit: pagina 1 del disegno 2.' })
   })
   it('the page has a name a person knows, with the product in it', () => {
     expect(pageFileName('suit-and-jacket.pdf', 2, 'Jacket')).toBe('Jacket · suit-and-jacket · 2.pdf')

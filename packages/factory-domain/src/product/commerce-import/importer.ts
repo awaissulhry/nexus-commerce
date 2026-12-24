@@ -1,9 +1,11 @@
 import { cell, foldWord, type CellValue } from '../../imports/cells'
+import { namesOf } from '../../imports/headers'
 import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../../imports/importer'
 import { IMPORT_LIMITS } from '../../imports/job'
 import { COLOURWAY_CODE, COLOURWAY_CODE_RULE } from '../styles/colourways'
 import { PRODUCT_TYPES, STYLE_CODE, STYLE_CODE_RULE, type ProductType } from '../styles/rules'
 import { parseGtin, SKU } from '../styles/sku'
+import { ONE_SIZE, sameSizeKey, shapeShopFile } from './shop-file'
 
 /**
  * Start a style from a Nexus Commerce product (B-W2b-209; PRD-265; plan W2b-4, Owner answer 2026-11-09 Q4 = A): a
@@ -30,21 +32,29 @@ import { parseGtin, SKU } from '../styles/sku'
  * all: one problem refuses every new row of it, so no style is ever half made. A SKU the factory has already, on the
  * same style, colour and size, is UNCHANGED (a file imported again changes nothing); on another, an error.
  *
- * The whole sheet is judged at once (families can only be judged whole): at most COMMERCE_IMPORT_LIMITS.rows rows, the
- * dry run's one batch, and the apply is ONE batch (one command). A bigger export is split by family.
+ * The whole sheet is judged at once (families can only be judged whole, a barcode only among all), and no batch of the apply cuts a
+ * family (`groupOf`). The shop's own files are read as it writes them (./shop-file), also a ZIP of several workbooks.
  */
 
 export const COMMERCE_IMPORTER_KEY = 'product.commerceStyles'
 
 export const COMMERCE_IMPORT_LIMITS = Object.freeze({
-  /** One sheet is judged as one batch: the dry run's batch size. */
-  rows: IMPORT_LIMITS.planBatchSize,
+  /** One row is one SKU: 200 products in a few colours and all their sizes are some thousands. */
+  rows: IMPORT_LIMITS.maxRows,
+  /** The shop writes every field twice (its value, its action). */
+  columns: 2_000,
 })
 
 /** The lifecycles in which an existing style still takes new colours, sizes and SKUs from a Commerce file. */
 export const OPEN_LIFECYCLES = ['CONCEPT', 'DEVELOPMENT'] as const
 
 const code = (max: number) => cell.code({ max, upper: true })
+
+/** The columns that the shop's exports do not have: one of their names says that a person wrote the sheet. */
+const OWN_COLUMNS = ['style', 'colourCode', 'sizeScale', 'brand', 'familyName'] as const
+const ownNames = (): ReadonlySet<string> =>
+  // "Brand" alone is the shop's own label, and a column of both.
+  new Set(OWN_COLUMNS.flatMap((name) => namesOf(name, commerceStylesImporter.columns[name])).filter((name) => name !== 'brand'))
 
 export const commerceStylesImporter = defineImporter({
   key: COMMERCE_IMPORTER_KEY,
@@ -133,8 +143,9 @@ export const commerceStylesImporter = defineImporter({
   },
   keyColumns: ['sku'],
   maxRows: COMMERCE_IMPORT_LIMITS.rows,
-  // The families are judged and written whole: the apply is ONE batch (one command).
-  batchSize: COMMERCE_IMPORT_LIMITS.rows,
+  // The families are judged and written whole.
+  groupOf: (values) => styleCodeOf(values),
+  file: { sheet: 'Products', zip: true, maxColumns: COMMERCE_IMPORT_LIMITS.columns, shape: (sheet) => shapeShopFile(sheet, productTypeOf, ownNames()) },
   validateRow: (values: RowValues): RowIssue[] => commerceRowProblems(values),
   plan: (values, existing) => planCommerceRow(values, existing),
 })
@@ -301,7 +312,7 @@ export function planCommerceRow(values: RowValues, existing: ExistingRecord | nu
     return { action: 'ERROR', errors: [{ column: 'sku', message: `${sku} is a SKU of style ${known.style} already, not a family: give the family's rows its own code.` }] }
   }
   if (known.kind === 'style') return { action: 'ERROR', errors: [{ column: 'sku', message: `${sku} is the code of style ${known.style}, not of a SKU: change the SKU.` }] }
-  const same = known.style === styleCodeOf(values) && known.colourCode === colourwayCodeOf(values) && known.size === sizeKey(String(values.size))
+  const same = known.style === styleCodeOf(values) && known.colourCode === colourwayCodeOf(values) && sameSizeKey(known.size) === sameSizeKey(String(values.size))
   return same ? { action: 'UNCHANGED' } : { action: 'ERROR', errors: [{ column: 'sku', message: skuElsewhere(sku, known) }] }
 }
 
@@ -390,6 +401,7 @@ export interface FamilyPlan {
   readonly productType: ProductType
   readonly season: string | null
   readonly brandPartyId: string | null
+  /** Empty: the scale of one size is still to be made (ONE_SIZE_TO_MAKE). */
   readonly sizeScaleId: string
   /** The whole range afterwards, in the scale's order. */
   readonly sizes: readonly string[]
@@ -424,8 +436,12 @@ export function sizeInScale(scale: ScaleFact, size: string): string | null {
   const key = sizeKey(size)
   const folded = foldWord(size)
   const active = scale.sizes.filter((entry) => entry.status === 'ACTIVE')
-  return active.find((entry) => entry.code === key)?.code ?? active.find((entry) => entry.label !== null && foldWord(entry.label) === folded)?.code ?? null
+  // "2XL" on the sheet, "XXL" in the list: one size, by the list's name.
+  return active.find((entry) => entry.code === key)?.code ?? active.find((entry) => entry.label !== null && foldWord(entry.label) === folded)?.code ?? active.find((entry) => sameSizeKey(entry.code) === sameSizeKey(size))?.code ?? null
 }
+
+/** The scale of one size, not made yet: the write makes it with the first product that needs it. */
+export const ONE_SIZE_TO_MAKE: ScaleFact = Object.freeze({ id: '', code: 'ONE-SIZE', name: 'One size', companyId: null, status: 'ACTIVE', sizes: [{ code: ONE_SIZE, label: 'One size', seq: 1, status: 'ACTIVE' }] })
 
 /** The scale of a new style: the one named (code or name; its sizes are checked row by row), else the one scale that holds every size. */
 export function scaleFor(named: string | null, sizes: readonly string[], scales: readonly ScaleFact[], companyId: string | null): { scale: ScaleFact } | { problem: RowIssue } {
@@ -440,6 +456,7 @@ export function scaleFor(named: string | null, sizes: readonly string[], scales:
   }
   const holding = usable.filter((scale) => sizes.every((size) => sizeInScale(scale, size) !== null))
   if (holding.length === 1) return { scale: holding[0]! }
+  if (sizes.length === 1 && sizes[0] === ONE_SIZE) return { scale: holding[0] ?? ONE_SIZE_TO_MAKE }
   if (holding.length === 0) return { problem: { column: 'size', message: `No size scale holds every size of the family (${list(sizes, 8)}): add them to a scale in Products › Sizes & measurements, or name the scale in a Size scale column.` } }
   return { problem: { column: 'sizeScale', message: `Several size scales hold the family's sizes (${list(holding.map((scale) => scale.code))}): name one in a Size scale column.` } }
 }
@@ -506,7 +523,7 @@ export function judgeFamilies(rows: readonly CommerceRow[], facts: CommerceFacts
         skuRows.push(index)
         continue
       }
-      const same = known.style === styleCodeOf(valuesOf(index)) && known.colourCode === colourwayCodeOf(valuesOf(index)) && known.size === sizeKey(String(valuesOf(index).size))
+      const same = known.style === styleCodeOf(valuesOf(index)) && known.colourCode === colourwayCodeOf(valuesOf(index)) && sameSizeKey(known.size) === sameSizeKey(String(valuesOf(index).size))
       if (!same) {
         issues[index]!.push({ column: 'sku', message: skuElsewhere(String(valuesOf(index).sku), known) })
         clashes.push(index)

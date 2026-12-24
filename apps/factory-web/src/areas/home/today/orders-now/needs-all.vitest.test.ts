@@ -141,6 +141,7 @@ describe('"Needs you" counts everything only this person can solve', () => {
     expect(toReadyOf(lists(['done'], { letter: 'done', workData: 'done', floorNames: 'done', device: 'done', people: 'done', printer: 'open' }))).toEqual({ order: 0, floor: 0 })
     // What could not be read is not done: never "all is ready".
     expect(toReadyOf(lists(['done', 'failed', 'unknown'], {}))).toEqual({ order: 2, floor: 0 })
+    expect(toReadyOf(lists([], { people: 'failed', device: 'unknown', team: 'open' })).floor).toBe(0)
     // The station only: the two papers for names stop nobody there.
     const station = (state: string) => ({ order: [], floor: [{ id: 'letter', state: 'open' }, { id: 'workData', state: 'open' }, { id: 'floorNames', state: 'done', detail: { key: 'detail.floorNames.station' } }, { id: 'device', state }], later: [] }) as never
     expect([toReadyOf(station('done')).floor, toReadyOf(station('open')).floor]).toEqual([0, 3])

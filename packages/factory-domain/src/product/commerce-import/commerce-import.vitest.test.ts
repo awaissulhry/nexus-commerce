@@ -52,9 +52,11 @@ describe('the importer and the export file', () => {
     expect(parsed.values).toMatchObject({ sku: 'DEMO-TOUR-NER-50', family: 'DEMO-TOUR', size: '50', gtin: '2009001000017' })
   })
 
-  it('judges the whole sheet at once: one dry-run batch, one apply batch', () => {
+  it('judges the whole sheet at once, and no batch of the apply cuts a family', () => {
     expect(commerceStylesImporter.maxRows).toBe(COMMERCE_IMPORT_LIMITS.rows)
-    expect(commerceStylesImporter.batchSize).toBe(COMMERCE_IMPORT_LIMITS.rows)
+    expect(commerceStylesImporter.batchSize).toBeLessThan(COMMERCE_IMPORT_LIMITS.rows)
+    const group = commerceStylesImporter.groupOf!
+    expect(new Set([group({ sku: 'A' }), group({ sku: 'A-M', family: 'A', colour: 'Red', size: 'M' })])).toEqual(new Set(['A']))
     expect(commerceStylesImporter.keyColumns).toEqual(['sku'])
   })
 
@@ -239,7 +241,7 @@ describe('the sources', () => {
     expect(commerceImportInfo()).toEqual({
       importerKey: 'product.commerceStyles',
       maxRows: COMMERCE_IMPORT_LIMITS.rows,
-      formats: ['csv', 'xlsx'],
+      formats: ['csv', 'xlsx', 'zip'],
       sources: [
         { source: 'EXPORT_FILE', state: 'ON', reasonCode: null },
         { source: 'LIVE_READ', state: 'OFF', reasonCode: 'OWNER_WORD' },

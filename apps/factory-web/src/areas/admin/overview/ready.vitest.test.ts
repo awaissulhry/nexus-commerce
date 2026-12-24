@@ -286,7 +286,7 @@ describe('the two lists', () => {
 
   it('a team, a first product and its price open the window that makes them; a price waits for the product', () => {
     expect(point('team')).toMatchObject({ state: 'open', action: { label: 'add', href: `${PREFIX}/people/structure?new=team` } })
-    expect(point('product')).toMatchObject({ state: 'open', action: { label: 'add', href: `${PREFIX}/products/styles?new=1` } })
+    expect(point('product')).toMatchObject({ state: 'open', action: { label: 'add', href: `${PREFIX}/products/styles` } })
     expect(point('price')).toMatchObject({ state: 'blocked', detail: { key: 'detail.blocked.product' } })
     const with1 = { products: { may: true, count: 1 } }
     expect(point('price', setup(with1))).toMatchObject({ state: 'open', action: { label: 'add', href: `${PREFIX}/sales/price-lists?new=1&kind=BASE` } })

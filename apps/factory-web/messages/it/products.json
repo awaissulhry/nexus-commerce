@@ -661,6 +661,10 @@
     "first": {
       "title": "Ancora nessun prodotto",
       "line": "Un prodotto è ciò che fai: le sue taglie, i suoi colori, il suo prezzo. A un ordine ne serve uno."
+    },
+    "shop": {
+      "press": "Porta qui i prodotti del tuo negozio…",
+      "more": "Altro"
     }
   },
   "completeness": {

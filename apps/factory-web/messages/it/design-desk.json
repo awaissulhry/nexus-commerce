@@ -94,7 +94,8 @@
     "bad": {
       "type": "Qui una grafica è solo un PDF, un JPG o un PNG.",
       "big": "Questo file è troppo grande: al massimo 25 MB.",
-      "empty": "Questo file è vuoto."
+      "empty": "Questo file è vuoto.",
+      "password": "Questo PDF chiede una password: qui nessuno potrebbe vederlo o stamparlo. Salvatelo senza password e mettetelo di nuovo."
     },
     "says": "{name} dice:",
     "officeSays": "L’ufficio dice:",

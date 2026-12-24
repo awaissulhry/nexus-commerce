@@ -15,7 +15,8 @@ import { tellOrderTeamsChanged } from '../../../../production/teams/teams-change
 import { ProtectionAct } from '../../../../../record-panels/protection/Protection'
 import { StandardLabelAct } from '../../../../../record-panels/standard-label/StandardLabelAct'
 import { readLineRoutes } from '../../../../products/styles/routing/line/api'
-import { readProblem, writeProblem } from '../../../../warehouse/shipments/model'
+import { readProblem } from '../../../../warehouse/shipments/model'
+import { refusedOf } from './refused'
 import { keepDrawingPrinted, printAndStart, printStartPreview, readFirstPiece, readPlacements, readPrintMaterials, type FirstPiece, type MaterialsRead, type Placement, type PrintPreview } from './api'
 import { answersAfter, NO_ANSWERS, startBodyOf, startHeldOf, type StartAnswers } from './asks'
 import { PRINT_NS, mayPrintOf, startPiecesOf } from './model'
@@ -23,7 +24,7 @@ import { savedOf } from './place/model'
 import { PlaceScanCodeWindow } from './PlaceScanCodeWindow'
 import { PrintSheet } from './sheet/PrintSheet'
 import { DrawingPagesWindow } from './DrawingPagesWindow'
-import { printableOf } from './print-drawing'
+import { DrawingShut, printableOf } from './print-drawing'
 import { drawKeyOf, useDrawnPages } from './use-drawn-pages'
 import { usePrintUndo } from './use-print-undo'
 import { PrintStartView, type PrintStartViewModel, type StartPieceView } from './view/PrintStartView'
@@ -220,8 +221,7 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
       owed.current = true
       setPrintId(started.printId)
     } catch (error) {
-      const said = writeProblem(error)
-      setProblem({ key: said.key, detail: said.detail ?? null })
+      setProblem(refusedOf(error))
       // A refusal (problems, a version that moved, printed meanwhile): the preview says it again in words.
       load()
     } finally {
@@ -242,8 +242,7 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
       await keepDrawingPrinted(api, orderId, drawing.files.map((file) => file.fileId), newIdempotencyKey())
       await print()
     } catch (error) {
-      const said = writeProblem(error)
-      setProblem({ key: said.key, detail: said.detail ?? null })
+      setProblem(error instanceof DrawingShut ? { own: { key: `start.drawing.shut.${error.why}`, params: { name: error.file.name } }, detail: null, file: error.file } : refusedOf(error))
     } finally {
       setDrawingBusy(false)
       load()
@@ -328,6 +327,9 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
           },
           onStart: () => void start(),
           onDrawing: () => void printTheDrawing(),
+          onOpenFile: () => {
+            if (problem?.file) window.open(URL.createObjectURL(new Blob([problem.file.bytes as BlobPart], { type: 'application/pdf' })), '_blank', 'noopener')
+          },
           onPages: () => setPagesOpen(true),
           onLeaveNoTeam: setLeaveNoTeam,
           onPlace: (salesOrderLineId, kind) => setPlacing({ salesOrderLineId, kind }),

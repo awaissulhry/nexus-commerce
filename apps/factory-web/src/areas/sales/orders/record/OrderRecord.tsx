@@ -786,7 +786,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     canUpload: session.permissions.includes('files.upload'),
     // owr-s2-f3c (F3b; P files.js:30): "Attach a mockup" on a waiting line — the line artwork route's rights; the order read again after.
     // owr-buildc-f5f6s (row 21): the same act from the Overview's empty viewer — after it the order's picture and design pages read again too.
-    attachMockup: session.permissions.includes('files.upload') && session.permissions.includes('orders.manage') ? { onDone: () => mockupOn(), onFailed: () => setNotice({ tone: 'danger', words: { key: 'files.mockupFailed' } }) } : null,
+    attachMockup: session.permissions.includes('files.upload') && session.permissions.includes('orders.manage') ? { onDone: () => mockupOn(), onFailed: (password: boolean) => setNotice({ tone: 'danger', words: { key: password ? 'files.mockupPassword' : 'files.mockupFailed' } }) } : null,
     canDelete: session.permissions.includes('files.delete'),
     // F-OF-201: "Waiting for files" — a floor ask lands on one of the order's live work orders; a closed or cancelled order holds a new ask
     // (L1); the session's rights until the read's `may` lands; Read-only acts nothing (L3); the company's day

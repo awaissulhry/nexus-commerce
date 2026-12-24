@@ -1,3 +1,4 @@
+import { DRAWING_PAGES_ACTION } from '../../production/print-start/pages'
 import { isDesignerShareWhat, type DesignerShareWhat } from '../../brand-privacy/rules'
 import { orderLifeOf, type OrderLife } from '../order-life'
 import type { SalesOrderStatus } from '../orders/orders'
@@ -53,11 +54,11 @@ export interface SaidInBoth {
   readonly en: string
   readonly it: string
 }
-/** The print's row names what a person went past (`after.passed`): which product started without a page, or with an older one. */
+/** Two rows say more than their action: the print's names what a person went past (`after.passed`): which product started without a page, or with an older one; the window of the pages names which page went to which product (`after.said`). */
 const passedOf = (row: Pick<LogAuditRow, 'action' | 'after'>): SaidInBoth | undefined => {
-  if (row.action !== 'production.printAndStart') return undefined
-  const { passed } = record(row.after)
-  const said = (Array.isArray(passed) ? passed : []).flatMap((one: unknown) => {
+  if (row.action !== 'production.printAndStart' && row.action !== DRAWING_PAGES_ACTION) return undefined
+  const after = record(row.after)
+  const said = (row.action === DRAWING_PAGES_ACTION ? [after] : Array.isArray(after.passed) ? after.passed : []).flatMap((one: unknown) => {
     const { en, it } = record(record(one).said)
     return typeof en === 'string' && typeof it === 'string' ? [{ en, it }] : []
   })

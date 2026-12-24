@@ -558,7 +558,8 @@
       "waits_one": "{names} attende il controllo antivirus.",
       "waits_other": "{names} attendono il controllo antivirus.",
       "others_one": "L'altro file è sull'ordine.",
-      "others_other": "Gli altri sono sull'ordine."
+      "others_other": "Gli altri sono sull'ordine.",
+      "password": "Questo PDF chiede una password: qui nessuno potrebbe vederlo o stamparlo. Salvatelo senza password e mettetelo di nuovo."
     },
     "zipFailed": "Non siamo riusciti a scaricare i file. Riprovate tra un momento.",
     "zipping": "Stiamo creando il file zip…",
