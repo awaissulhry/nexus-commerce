@@ -42,11 +42,18 @@ vi.mock('../services/advertising/ads-dayparting-refresh.service.js', async (impo
     campaigns: [{ id: 'fam-c1' }, { id: 'fam-c2' }, { id: 'fam-c3' }],
   }),
 }))
+// On PGlite's single connection the queue row's account lookup cannot run beside the open enqueue transaction.
+vi.mock('../services/outbound-destination.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  resolveDestinations: async (_db: unknown, rows: unknown[]) => rows.map(() => ({ connectionId: null, reason: 'NO_ACCOUNT' })),
+}))
 const placements = vi.hoisted(() => ({ calls: [] as Array<[string, number]> }))
 vi.mock('../services/advertising/ads-top-of-search.service.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   applyTopOfSearch: async (campaignId: string, pct: number) => { placements.calls.push([campaignId, pct]); return { ok: true } },
 }))
+
+const { suppressCampaignBids } = await import('../services/advertising/ads-bid-suppression.service.js')
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
@@ -87,6 +94,31 @@ describe('the product rank plan controls on Hourly Bids reach working routes', (
 
     const on = await call('PATCH', '/advertising/rank-plans/plan-1', { enabled: true })
     expect([on.status, on.body.enabled]).toEqual([200, true])
+  })
+
+  it('a campaign taken out, and the plan switched off: the bids it holds low come back at once, only there', async () => {
+    const by = 'automation:rank-plan-plan-1' as const
+    const low = (id: string) => inside(async () => {
+      const c = await database.client.campaign.findUniqueOrThrow({ where: { id } })
+      return c.bidsSuppressedAt ? (c.bidsGiveBackAt ? 'on its way back' : 'low') : 'normal'
+    })
+    await inside(async () => {
+      const db = database.client
+      await db.adsAutomationState.create({ data: { id: 'singleton', autonomy: 'AUTO' } as never })
+      for (const id of ['fam-c1', 'fam-c2']) {
+        await db.campaign.create({ data: { id, name: id, type: 'SP', adProduct: 'SPONSORED_PRODUCTS', marketplace: 'IT', status: 'ENABLED', externalCampaignId: `EXT-${id}`, dailyBudget: '20.00', startDate: new Date('2026-01-01T00:00:00Z') } as never })
+        await db.adGroup.create({ data: { id: `${id}-g`, campaignId: id, name: id, externalAdGroupId: `EXT-${id}-g`, defaultBidCents: 40 } as never })
+        await suppressCampaignBids(id, { actor: by })
+      }
+    })
+    const out = await call('PATCH', '/advertising/rank-plans/plan-1', { excludeCampaignIds: ['fam-c3', 'fam-c1'] })
+    expect(out.body).toMatchObject({ id: 'plan-1', enabled: true, release: { restored: 1, failed: 0 } })
+    expect([await low('fam-c1'), await low('fam-c2')]).toEqual(['on its way back', 'low'])
+
+    const off = await call('PATCH', '/advertising/rank-plans/plan-1', { enabled: false })
+    expect(off.body).toMatchObject({ enabled: false, release: { failed: 0 } })
+    expect(await low('fam-c2')).toBe('on its way back')
+    expect((await call('PATCH', '/advertising/rank-plans/plan-1', { enabled: true, excludeCampaignIds: ['fam-c3'] })).body).not.toHaveProperty('release')
   })
 
   it('a plan that is gone answers 404, which the page shows as "Nothing changed"', async () => {
