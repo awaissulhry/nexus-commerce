@@ -161,7 +161,7 @@ describe('"A new design… → Ask the factory" makes the customer\'s own draft 
 
   it('WALL: our range\'s drafts are never offered; a viewer may not ask for a design (403) and writes nothing', async () => {
     const range = newId()
-    await admin(`INSERT INTO "Style" (id, "tenantId", code, name, "productType", "sizeScaleId", sizes, "ppeCategory", status) SELECT $1, $2, 'F8-RANGE-DRAFT', 'Range draft (made up)', 'JACKET', "sizeScaleId", '{}', 'NOT_PPE', 'DRAFT' FROM "Style" WHERE id = $3`, [range, tenant, jkt01])
+    await admin(`INSERT INTO "Style" (id, "tenantId", code, name, "productType", "sizeScaleId", sizes, "ppeCategory", "protectionSaid", status) SELECT $1, $2, 'F8-RANGE-DRAFT', 'Range draft (made up)', 'JACKET', "sizeScaleId", '{}', 'NOT_PPE', true, 'DRAFT' FROM "Style" WHERE id = $3`, [range, tenant, jkt01])
     expect((await ok(buyer, 'GET', '/portal/catalogue')).styles.map((entry: Json) => entry.id)).not.toContain(range)
     expect((await send(buyer, 'GET', `/portal/catalogue/${range}`)).status).toBe(404)
     const before = (await admin('SELECT id FROM "Style"')).length

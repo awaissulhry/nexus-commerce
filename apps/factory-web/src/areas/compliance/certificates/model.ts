@@ -10,6 +10,7 @@ import type { BrandOption, Certificate, CertificateDetail, CertificateFile, Cert
 import type { RenewalsModel } from './renewals/model'
 import type { NotifiedBody } from './depth/api'
 import type { BodiesModel, DepthModel } from './depth/model'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * The certificate register's rules without a screen (SCR-050, SCR-051; Reg. (EU) 2016/425 Annex V, EN 17092): who may do
@@ -41,7 +42,7 @@ export function certCan(permissions: readonly string[]): CertCan {
 }
 
 /** Today in Europe/Rome (the register's business date), YYYY-MM-DD. */
-export const todayInRome = (now: Date = new Date()): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+export const todayInRome = (now: Date = new Date()): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 
 // ---- kinds and states -----------------------------------------------------------------------------------------------------
 

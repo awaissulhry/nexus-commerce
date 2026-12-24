@@ -1,0 +1,45 @@
+import type { FactoryClient } from '@nexus/factory-db'
+import { BUSINESS_TIME_ZONE, businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import type { CommandTx } from './command'
+
+/**
+ * "Today" of a group. A company in Lahore begins its day four hours before one in Italy, so a list over several companies has no one day:
+ * an order is late on the clock of ITS company, work on the clock of the PLANT it is made at (`sitesToday`). `of` says the day of a row; `onItsDay` turns a filter that asks for a day into one that asks each
+ * company for its own. Where every company has the same day (most groups, and every group at noon) the filter is the plain one, as it always was.
+ */
+export interface GroupToday {
+  /** The day at this company (or plant). One the reader does not see, or none: Italy's. */
+  readonly of: (id: string | null | undefined) => BusinessDate
+  /** Each day there is now, with its companies (or plants). */
+  readonly groups: readonly { readonly day: BusinessDate; readonly ids: readonly string[] }[]
+  /** The column of a row that names it. */
+  readonly by: 'companyId' | 'siteId'
+}
+
+/** From the companies (or plants) as they are read (pure). */
+export function todayOfCompanies(places: readonly { readonly id: string; readonly timezone: string }[], now: Date, by: GroupToday['by'] = 'companyId'): GroupToday {
+  const days = new Map(places.map((place) => [place.id, businessDate(now, place.timezone)]))
+  const byDay = new Map<BusinessDate, string[]>()
+  for (const [id, day] of days) byDay.set(day, [...(byDay.get(day) ?? []), id])
+  return {
+    of: (id) => (id ? days.get(id) : undefined) ?? businessDate(now, BUSINESS_TIME_ZONE),
+    groups: [...byDay].sort(([a], [b]) => (a < b ? -1 : 1)).map(([day, ids]) => ({ day, ids })),
+    by,
+  }
+}
+
+export const groupToday = async (db: Pick<FactoryClient | CommandTx, 'company'>, now: Date): Promise<GroupToday> =>
+  todayOfCompanies(await db.company.findMany({ select: { id: true, timezone: true } }), now)
+
+/** The same by plant: for work, which is late on the clock of the plant it is made at. */
+export const sitesToday = async (db: Pick<FactoryClient | CommandTx, 'site'>, now: Date): Promise<GroupToday> =>
+  todayOfCompanies(await db.site.findMany({ select: { id: true, timezone: true } }), now, 'siteId')
+
+/** One day for every company: a letter of a day (the morning's digest) speaks of that day. */
+export const oneDay = (day: BusinessDate): GroupToday => ({ of: () => day, groups: [{ day, ids: [] }], by: 'companyId' })
+
+/** A filter of rows that name their company (or plant) and asks for a day: for each its own. */
+export function onItsDay<Where extends object>(today: GroupToday, where: (day: BusinessDate) => Where): Where {
+  if (today.groups.length <= 1) return where(today.groups[0]?.day ?? today.of(null))
+  return { OR: today.groups.map(({ day, ids }) => ({ AND: [{ [today.by]: { in: [...ids] } }, where(day)] })) } as unknown as Where
+}

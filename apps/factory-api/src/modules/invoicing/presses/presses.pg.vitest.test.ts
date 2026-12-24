@@ -921,7 +921,7 @@ describe('a reminder waits the same way', () => {
 })
 
 describe('one paper, one piece of news for its customer', () => {
-  const people = { sameAddress: 'accounts.p1@example.com', pays: 'fina.finance@seed-racing.example', looks: 'vito.viewer@seed-racing.example' }
+  const people = { sameAddress: 'accounts.p1@example.com', pays: 'fina.finance@seed-racing.example', looks: 'vito.viewer@seed-racing.example', buys: 'made-up.buys@brand-p.example.com' }
   const ids = {} as Record<keyof typeof people, string>
   const done = new Set<string>()
   const partnerEvents = ['invoice.issued', 'partner_task.opened', 'thread.message_posted', 'email.outbound_left']
@@ -955,7 +955,7 @@ describe('one paper, one piece of news for its customer', () => {
     await portalWorld(h, { id: A.tenant, slug: ns.a, companies: [{ id: A.companyA, code: 'SCA' }] })
     await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, async (client) => {
       await client.portalSettings.upsert({ where: { id: A.brand }, create: { id: A.brand, partyId: A.brand, portalOn: true }, update: { portalOn: true } })
-      for (const [who, roleKey] of [['sameAddress', 'customer-finance'], ['pays', 'customer-finance'], ['looks', 'customer-viewer']] as const) {
+      for (const [who, roleKey] of [['sameAddress', 'customer-finance'], ['pays', 'customer-finance'], ['looks', 'customer-viewer'], ['buys', 'customer-buyer']] as const) {
         ids[who] = newId()
         await client.user.create({ data: { id: ids[who], email: people[who], displayName: who, locale: 'en', status: 'ACTIVE', audience: 'PARTNER', partyId: A.brand, partnerKind: 'CUSTOMER' }, select: { id: true } })
         const role = await client.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: A.tenant, key: roleKey } }, select: { id: true } })
@@ -974,6 +974,9 @@ describe('one paper, one piece of news for its customer', () => {
     // The invoice itself went to this address, with its PDF: that is their one mail.
     expect(await mailed('sameAddress', number)).toEqual([expect.stringMatching(new RegExp(`^(Invoice|Fattura) ${number} — `))])
     expect((await news('sameAddress', one.id)).map((row) => row.messageKey)).toEqual(['portal.invoice.issued'])
+    // Who sees the prices and may not pay is told, and asked for nothing.
+    expect(await news('buys', one.id)).toEqual([{ messageKey: 'portal.invoice.issued', params: { toPay: true, toPayBy: expect.any(String), pays: false } }])
+    expect(await mailed('buys', number)).toEqual([`Invoice ${number} was issued: to be paid by 31 Dec`])
     // No price right, no news of money.
     expect(await news('looks', one.id)).toEqual([])
     S.toCredit = { ...one, number }
@@ -986,6 +989,22 @@ describe('one paper, one piece of news for its customer', () => {
     expect(await news('pays', S.toCredit.id)).toHaveLength(1)
     expect(await mailed('pays', number)).toEqual([`Credit note ${number} was issued: it lowers invoice ${S.toCredit.number}`])
     expect(await mailed('sameAddress', number)).toEqual([expect.stringMatching(new RegExp(`^(Credit note|Nota di credito) ${number} — `))])
+  })
+
+  it('a company on another clock: the news, the request and the invoice name the same day to pay', async () => {
+    for (const zone of ['Asia/Karachi', 'America/New_York']) {
+      await admin(`UPDATE "Company" SET timezone = $1 WHERE id = $2`, [zone, A.companyA])
+      try {
+        const one = await draft()
+        const number = await pressed(one)
+        expect(await mailed('pays', number), zone).toEqual([`Invoice ${number} was issued: please pay it by 31 Dec`])
+        // The end of that day on the company's clock, as its pages say it.
+        expect(await admin(`SELECT to_char("dueAt" AT TIME ZONE $2, 'YYYY-MM-DD HH24:MI') AS due FROM "PartnerTask" WHERE "recordId" = $1 AND kind = 'PAY_INVOICE'`, [one.id, zone]), zone).toEqual([{ due: `${YEAR}-12-31 23:59` }])
+        expect(await admin(`SELECT "paymentTerms"->'installments'->0->>'dueDate' AS due FROM "Invoice" WHERE id = $1`, [one.id]), zone).toEqual([{ due: `${YEAR}-12-31` }])
+      } finally {
+        await admin(`UPDATE "Company" SET timezone = 'Europe/Rome' WHERE id = $1`, [A.companyA])
+      }
+    }
   })
 
   it('words typed beside the paper are a message of their own; a paper nobody mails is told by the news alone', async () => {

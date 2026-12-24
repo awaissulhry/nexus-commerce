@@ -109,6 +109,9 @@ export async function picturesAmong(client: Reader, ids: readonly string[]): Pro
   return new Set(rows.flatMap((row) => (row.pictureFileId ? [row.pictureFileId] : [])))
 }
 
+/** Records on which a stranger's things lie as long as nobody knows who they are: a file there is not ours, also when one of us put it there by hand. */
+const OF_STRANGERS = ['Inquiry', 'InquiryLine', 'InboundEmail'] as const
+
 /**
  * The copies on another customer's record of a picture that is ours (a colour card, a leather): the chain of copies ends at a file one of our office put on
  * a record of no customer. It went to their order first, and from there with a question; asking the next one the same is daily work. One uploaded there by
@@ -121,7 +124,7 @@ async function copiesOfOurs(client: Reader, copies: readonly { readonly id: stri
     return first?.kind === 'party' && first.partyId === null && owners.every((owner) => owner.kind === 'party')
   })
   if (nobodys.length === 0) return new Set()
-  const firsts = await client.storedFile.findMany({ where: { id: { in: nobodys.flatMap(([, chain]) => chain.firstFileId ?? []) }, createdById: { not: null } }, select: { id: true, createdById: true } })
+  const firsts = await client.storedFile.findMany({ where: { id: { in: nobodys.flatMap(([, chain]) => chain.firstFileId ?? []) }, createdById: { not: null }, recordType: { notIn: [...OF_STRANGERS] } }, select: { id: true, createdById: true } })
   const office = await officeAmong(client, firsts.map((file) => file.createdById))
   const byUs = new Set(firsts.filter((file) => office.has(file.createdById!)).map((file) => file.id))
   return new Set(nobodys.flatMap(([id, chain]) => (chain.firstFileId !== null && byUs.has(chain.firstFileId) ? [id] : [])))

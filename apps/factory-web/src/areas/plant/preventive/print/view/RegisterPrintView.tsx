@@ -6,7 +6,6 @@ import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { PrintSection, PrintView } from '@nexus/ui/patterns/print-view/index'
 import { Button, Spinner } from '@nexus/ui/primitives'
 import { DateField, useDsWords } from '../../../../../lib/i18n/ds-parts'
-import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 // gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
@@ -15,6 +14,7 @@ import type { CheckResult } from '../../api'
 import { printWindowHeld, reportState, typeLabel } from '../../model'
 import { PREVENTIVE_NAMESPACES, useDay, useWords } from '../../view/parts'
 import { REGISTER_LAW } from '../../view/RegisterSection'
+import { usePrintedWhen } from '../../../../../lib/session/printed-when'
 import '../../preventive.css'
 
 /** SCR-266-register-print — the check register for an inspector: one view model, nothing fetched. */
@@ -62,6 +62,7 @@ function Print({ model, onPeriod }: { model: RegisterPrintModel; onPeriod?: ((pe
   const t = useWords()
   const locale = useLocale()
   const ds = useDsWords()
+  const printed = usePrintedWhen()
   const day = useDay()
   const [period, setPeriod] = useState(model.window)
   useEffect(() => setPeriod({ from: model.window.from, to: model.window.to }), [model.window.from, model.window.to])
@@ -75,7 +76,7 @@ function Print({ model, onPeriod }: { model: RegisterPrintModel; onPeriod?: ((pe
     <PrintView
       title={t('print.title')}
       meta={[model.company, model.site ?? t('site.all')]}
-      printedAt={formatDateTime(model.at, { locale })}
+      printedAt={printed(model.at)}
       printedBy={model.person}
       filters={[{ label: t('print.period'), value: `${day(model.window.from)} – ${day(model.window.to)}` }, ...(model.chosen ? [{ label: t('print.chosen'), value: String(model.chosen) }] : [])]}
       printHeld={waiting ? t('common.stillLoading') : null}

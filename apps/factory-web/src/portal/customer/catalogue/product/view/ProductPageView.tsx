@@ -125,7 +125,7 @@ function Head({ page, model, onOrder }: { page: PortalProductPage; model: Produc
     },
     ...(page.colours.length > 0 ? [{ label: t('head.colours'), value: page.colours.join(' · ') }] : []),
     ...(material ? [{ label: t('overview.facts.materials'), value: 'text' in material ? material.text : <span className="fw-pprod-muted">{t(`overview.facts.${material.key}`)}</span> }] : []),
-    ...(page.protective ? [{ label: t('overview.facts.protection'), value: page.ppe.class ? t('overview.facts.ceClass', { class: page.ppe.class }) : <span className="fw-pprod-muted">{t('overview.facts.noClass')}</span> }] : []),
+    ...(page.protective ? [{ label: t('overview.facts.protection'), value: page.ppe?.class ? t('overview.facts.ceClass', { class: page.ppe.class }) : <span className="fw-pprod-muted">{t('overview.facts.noClass')}</span> }] : []),
     // MONEY WALL: a person without the price right has no price row at all.
     ...(page.price
       ? [

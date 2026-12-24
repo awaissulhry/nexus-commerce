@@ -204,7 +204,7 @@ describe('consumables by pack (SCM-263)', () => {
     expect(packWords('60000', 'M', { packSize: '5000', packUom: 'CONE' }, 'en')).toBe('12 cones · 60,000 m')
     expect(packWords('61250', 'M', { packSize: '5000', packUom: 'CONE' }, 'it')).toBe('12 coni + 1.250 m · 61.250 m')
     expect(packWords('5000', 'M', { packSize: '5000', packUom: 'CONE' }, 'en')).toBe('1 cone · 5,000 m')
-    expect(packWords('300', 'PCS', null, 'en')).toBe('300 pz')
+    expect(packWords('300', 'PCS', null, 'en')).toBe('300 pcs')
   })
 
   it('orders up to the maximum in whole packs once below the minimum', () => {

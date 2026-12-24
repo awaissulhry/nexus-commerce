@@ -20,6 +20,8 @@ export const recordSummarySchema = z.object({
     theirRef: z.string().nullable(),
     state: z.object({ code: z.string(), words }).nullable(),
     parent: z.object({ recordType: z.string(), recordId: z.string(), type: words, label: z.string().nullable() }).nullable(),
+    /** A quote that waits for a yes or no: until which day, and who of theirs has the link to answer. */
+    waits: z.object({ until: z.string().nullable(), linkTo: z.string().nullable() }).nullable().optional().catch(undefined),
   }),
 })
 export type RecordSummary = z.infer<typeof recordSummarySchema>['summary']

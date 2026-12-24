@@ -6,6 +6,7 @@ import type { CountLine, CountQuery, CountRecord, CountRow, CountStatus, CountTi
 // N33: the filter bar above the list.
 import { COUNT_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
 import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
+import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * Warehouse › Counts (SCR-132) — the pure rules of the list, the count record and its dialogs: what this person may do
@@ -16,7 +17,6 @@ import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
 
 // B-W2b-320: `warehouse-lots-counts` holds the W2b parts' words (schedules, freeze, frozen lines, blocked places).
 export const COUNTS_NAMESPACES = ['warehouse-counts', 'stock', 'lists', 'warehouse-lots-counts'] as const
-export const TIME_ZONE = 'Europe/Rome'
 
 // ---- abilities -------------------------------------------------------------------------------------------------------------
 
@@ -344,14 +344,14 @@ export function differenceSelectable(line: Pick<CountLine, 'status'>, record: Pi
 
 /** The year-end inventory dates the New count offers: 31 Dec of last year and of this year (the nearer one first). */
 export function yearEndChoices(now: Date): { years: number[]; preset: number } {
-  const year = Number(new Intl.DateTimeFormat('en', { timeZone: TIME_ZONE, year: 'numeric' }).format(now))
-  const month = Number(new Intl.DateTimeFormat('en', { timeZone: TIME_ZONE, month: 'numeric' }).format(now))
+  const year = Number(new Intl.DateTimeFormat('en', { timeZone: pageTimeZone(), year: 'numeric' }).format(now))
+  const month = Number(new Intl.DateTimeFormat('en', { timeZone: pageTimeZone(), month: 'numeric' }).format(now))
   return { years: [year - 1, year], preset: month >= 7 ? year : year - 1 }
 }
 
 /** A year-end inventory starts on its date or after it (Europe/Rome). */
 export function startsLater(inventoryDate: string, now: Date): boolean {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
   return today < inventoryDate
 }
 

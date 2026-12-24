@@ -1,6 +1,7 @@
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
+import { momentAt } from '../../../lib/i18n/moment'
 
 /**
  * The buying office's shared rules (Planning › What to buy & make SCR-055, Purchasing › Purchase orders SCR-058/059,
@@ -151,12 +152,7 @@ export function todayIn(timeZone: string, now: Date = new Date()): string {
 
 /** The instant a calendar day starts in a time zone (for "posted today": the API takes an instant). */
 export function startOfDayIn(timeZone: string, now: Date = new Date()): string {
-  const day = todayIn(timeZone, now)
-  // The zone's offset at that day's noon, applied to midnight (good to the minute away from a DST change at midnight).
-  const noon = new Date(`${day}T12:00:00Z`)
-  const local = new Date(noon.toLocaleString('en-US', { timeZone }))
-  const offset = local.getTime() - new Date(noon.toLocaleString('en-US', { timeZone: 'UTC' })).getTime()
-  return new Date(new Date(`${day}T00:00:00Z`).getTime() - offset).toISOString()
+  return momentAt(todayIn(timeZone, now), '00:00', timeZone)!.toISOString()
 }
 
 /** Whole days from one calendar day to another (positive: `to` is later). */

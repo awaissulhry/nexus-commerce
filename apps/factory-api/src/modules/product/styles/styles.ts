@@ -5,6 +5,7 @@ import { anyOf, scopeWhere, type WhereClause } from '@nexus/factory-domain/core/
 import { colourwayListProblems, normaliseColourway } from '@nexus/factory-domain/product/styles/colourways'
 import type { CreateStyleBody, GarmentTrackingBody, ListStylesQuery, StyleRow, StyleView, UpdateStyleBody } from '@nexus/factory-domain/product/styles/contracts'
 import { followPlan, generatePlan } from '@nexus/factory-domain/product/styles/matrix'
+import { asksAgain } from '@nexus/factory-domain/product/styles/protection'
 import { PRODUCT_STYLES_MANAGE, PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import {
   changeStyle,
@@ -46,6 +47,7 @@ import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { STYLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
 import { asksOf, choiceOf, filterWhere } from '../../../platform/list-filters/where'
 import { coloursFor } from './colours-of-others'
+import { declarationStop, madeOrSold, protectionStop } from './protection'
 import { applyMatrixPlan, emitSkus } from './skus'
 import {
   assertMayWrite,
@@ -132,7 +134,8 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
     query.productType ? { productType: { in: query.productType } } : {},
     // owr-s4-f1 (finish row 1): the factory's own product type (the list's type chips).
     query.productTypeProfileId ? { productTypeProfileId: query.productTypeProfileId } : {},
-    query.ppeCategory ? { ppeCategory: { in: query.ppeCategory } } : {},
+    // One about which nobody said anything yet is of no category (it is only kept as II).
+    query.ppeCategory ? { ppeCategory: { in: query.ppeCategory }, protectionSaid: true } : {},
     query.season ? { season: { equals: query.season, mode: 'insensitive' } } : {},
     query.brandPartyId ? { brandPartyId: query.brandPartyId } : {},
     // owb-pd4s s.1: our own range (no customer) or made for a customer.
@@ -146,10 +149,11 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
       customer: ({ values }) => ({ brandPartyId: { in: [...values] } }),
       type: ({ values }) => ({ productTypeProfileId: { in: [...values] } }),
       status: null, // statusWhere, below
-      ppe: ({ values }) => ({ ppeCategory: { in: [...values] as NonNullable<ListStylesQuery['ppeCategory']> } }),
+      ppe: ({ values }) => ({ OR: [{ protectionSaid: true, ppeCategory: { in: values.filter((value) => value !== 'NOT_SAID') as NonNullable<ListStylesQuery['ppeCategory']> } }, ...(values.includes('NOT_SAID') ? [{ protectionSaid: false }] : [])] }),
       season: ({ values }) => ({ season: { in: [...values] } }),
       family: ({ values }) => ({ OR: [...(values.includes('OUR_RANGE') ? [{ brandPartyId: null }] : []), ...(values.includes('FOR_CUSTOMER') ? [{ brandPartyId: { not: null } }] : [])] }),
       sizeScale: ({ values }) => ({ sizeScaleId: { in: [...values] } }),
+      company: ({ values }) => ({ OR: [{ companyId: { in: [...values] } }, { companyId: null }] }),
     }),
   ]
   const cursor = decodeCursor(query.cursor)
@@ -311,6 +315,8 @@ export async function makeStyleInCommand(tools: CommandTools, body: CreateStyleB
   for (const [index, colourway] of colourways.entries()) problems.push(...(await colourProblems(tx, colourway.colourId, companyId, `body/colourways/${index}/colourId`)))
   if (problems.length > 0) throw invalid(problems)
   if (await codeTaken(tx, style.code)) throw codeConflict(style.code)
+  const declared = declarationStop(tools.context, { companyId, name: style.name, productType: style.productType, ppeCategory: style.ppeCategory, protectionSaid: style.protectionSaid })
+  await passChecks(tools, declared ? [declared] : [], body.override)
 
   const id = newId()
   const createdById = tools.context.audience === 'office' ? tools.context.actorId : null
@@ -351,6 +357,8 @@ const SIZES_FROZEN = 'Its version is released: how the product is sized is froze
  * range moves the SKUs: sizes added get theirs (or their archived ones back), sizes taken out have theirs archived,
  * never deleted (PRD-022).
  */
+const PROTECTION_FIELDS: ReadonlySet<string> = new Set(['protectionSaid', 'ppeCategory', 'ppeStandard', 'ppeClass'])
+
 export async function updateStyle(caller: CommandCaller, styleId: string, body: UpdateStyleBody, idempotencyKey?: string): Promise<StyleView> {
   const context = contextOf(caller)
   const seen = await readStyle(caller, styleId)
@@ -374,7 +382,8 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
       const scaleId = patch.sizeScaleId ?? current.sizeScaleId
       const scale = await scaleProblems(tx, scaleId, row.companyId, scaleId !== current.sizeScaleId)
       if (scale.length > 0) throw invalid(scale)
-      const change = changeStyle(current, patch as StylePatch, await readScaleSizes(tx, scaleId))
+      const turns = asksAgain(current, patch.productType ?? current.productType)
+      const change = changeStyle(current, patch as StylePatch, await readScaleSizes(tx, scaleId), { out: turns && (await madeOrSold(tx, [styleId])).has(styleId) })
       if (!change.ok) throw invalid(prefixed(change.issues))
       const { style: next, changed } = change
       // owr-s4-f10 (finish walk W4; prototype prod.js:71-73 — every size chip needs a draft): a released revision freezes how the product
@@ -384,8 +393,16 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
       const frozenSizes = newest !== null && newest !== 'DRAFT'
       // B-W2b-221: the edit rule of the style's lifecycle state (its words, or its spec), and the database's style rules in words.
       // owr-s4-eb (BLOCKS.md E12): its CHANGE_ORDER / BLOCKED stops pass with the frozen sizes in ONE pass of the kit.
-      const rule = await editRuleCheck(tx, styleId, editKindOfFields(changed))
+      // The answer to "does it protect its rider?" changes nothing that somebody had said: it needs no change order.
+      const answers = !current.protectionSaid && changed.includes('protectionSaid') && changed.every((field) => PROTECTION_FIELDS.has(field))
+      const rule = answers ? null : await editRuleCheck(tx, styleId, editKindOfFields(changed))
       const checks: CheckResult[] = [...(!frozenSizes ? [] : onlyMoreSizes(current, next, changed) ? [sizeAdded(current, next)] : [{ code: 'SIZES_FROZEN', words: SIZES_FROZEN, overridable: true }]), ...(rule ? [rule] : [])]
+      // A product whose pieces are out there does not stop being protective by an edit: the right for declarations, and a reason that is kept.
+      // Asked only when this edit says something about it: a new name on a product nobody spoke about yet takes nothing away.
+      // Other goods that become riding clothing, with an answer in the same edit: a first answer, about the type it becomes.
+      const anew = turns && next.protectionSaid
+      const protection = anew || changed.includes('protectionSaid') || changed.includes('ppeCategory') ? await protectionStop(tx, context, { id: styleId, companyId: row.companyId, name: current.name, productType: current.productType === 'OTHER' ? next.productType : current.productType, ppeCategory: current.ppeCategory, protectionSaid: current.protectionSaid && !anew }, next.ppeCategory) : null
+      if (protection) checks.push(protection)
       await passChecks(tools, checks, body.override)
       const guarded = await styleRowRefusal(tx, styleId, next, changed)
       if (guarded) throw new ConflictError(guarded)

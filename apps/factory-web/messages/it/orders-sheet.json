@@ -770,6 +770,8 @@
       "designApproved": "Grafica approvata",
       "designBefore": "Grafica: la domanda era per l’immagine precedente",
       "designBeforeHint": "L’ordine mostra un’altra grafica dopo la domanda al cliente: chiedi di nuovo",
+      "designBack": "Grafica: la risposta è stata ritirata",
+      "designBackHint": "La loro risposta non vale più: chiedi di nuovo al cliente",
       "designChange": "Grafica: modifica chiesta",
       "problems_one": "{count} problema",
       "problems_other": "{count} problemi",

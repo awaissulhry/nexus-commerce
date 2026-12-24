@@ -33,6 +33,7 @@ import { processFiles } from '../../../platform/files/service'
 import { closeOne, TASK_COLUMNS, type TaskRow } from '../../../platform/portal/tasks/store'
 import { ACTIONS, iso, keyFor, lockSupplier, partyUploads, supplierUploader, type UploadRecord } from './store'
 import { refusedFileOf } from './task-source'
+import { companyZone } from '../../../core/zones'
 
 /**
  * A supplier's documents in the portal (B-W2b-189; SCM-096 "Document upload"; design portal.supplier.documents; QHS-112,
@@ -240,9 +241,11 @@ async function requestRows(request: FastifyRequest, session: PortalSession, uplo
   const categories = new Map(
     roots.length === 0 ? [] : (await system(request, session).withClient((client) => client.storedFile.findMany({ where: { id: { in: roots } }, select: { id: true, category: true } }))).map((row) => [row.id, row.category] as const),
   )
+  // The day is kept as a moment on the company's clock (what is asked for a day ends with it): it is read back on the same one.
+  const zone = tasks.length === 0 ? '' : await system(request, session).withClient((client) => companyZone(client, session.company.id))
   return tasks.map((task) => {
     const record = { type: task.recordType, id: task.recordId, label: task.recordLabel }
-    const base = { key: `task:${task.id}`, record, forRecords: [record], dueOn: task.dueAt === null ? null : businessDate(task.dueAt), level: null, state: null, taskId: task.id, askedBy: task.askedByName, waiting: false }
+    const base = { key: `task:${task.id}`, record, forRecords: [record], dueOn: task.dueAt === null ? null : businessDate(task.dueAt, zone), level: null, state: null, taskId: task.id, askedBy: task.askedByName, waiting: false }
     const expiry = expiryKeyParts(task.sourceKey)
     if (expiry) {
       const category = categories.get(expiry.root) ?? null

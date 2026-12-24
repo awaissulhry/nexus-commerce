@@ -37,6 +37,7 @@ import {
   type ToCount,
 } from '../model'
 import '../count.css'
+import { type NoticeHeld } from '../../../model'
 
 /**
  * SCR-178 — Count (B-W2b-310; design floor.count; SCM-228): one job per screen, tablet-first and centred, works offline.
@@ -85,7 +86,7 @@ export interface CountViewModel {
   frame: FrameModel
   online: boolean
   /** The worker notice holds scans. */
-  held?: boolean
+  held?: NoticeHeld
   step: CountStep
   /** What to count at this site; null: not read yet. */
   toCount?: ToCount | null
@@ -226,7 +227,7 @@ export function CountView({ model, onAction, onFrame, camera }: CountViewProps) 
         {phone ? null : (
           <ScanInput
             label={t('what.scan.label')}
-            hint={model.held ? floor('tile.held.notice') : t('what.scan.hint')}
+            hint={model.held ? floor(model.held) : t('what.scan.hint')}
             scannedLabel={scanWords.scannedLabel}
             keyboardLabel={scanWords.keyboardLabel}
             disabled={Boolean(model.held)}
@@ -242,7 +243,7 @@ export function CountView({ model, onAction, onFrame, camera }: CountViewProps) 
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} actions={actions ? <FloorActionBar label={t('title')} actions={actions} /> : undefined}>
       <div className="fw-count">
-        {phoneHint !== null ? <PhoneScan camera={camera} resting={Boolean(model.held) || Boolean(model.busy) || step === 'reading' || Boolean(model.pad)} tucked={step === 'bin' && Boolean(model.pad)} hint={model.held ? floor('tile.held.notice') : phoneHint} inHand={step === 'bin' ? (model.placeCode ?? null) : null} label={floor('scan.camera.start')} onCode={(code) => send({ type: 'scan', code })} /> : null}
+        {phoneHint !== null ? <PhoneScan camera={camera} resting={Boolean(model.held) || Boolean(model.busy) || step === 'reading' || Boolean(model.pad)} tucked={step === 'bin' && Boolean(model.pad)} hint={model.held ? floor(model.held) : phoneHint} inHand={step === 'bin' ? (model.placeCode ?? null) : null} label={floor('scan.camera.start')} onCode={(code) => send({ type: 'scan', code })} /> : null}
         {body}
       </div>
     </FloorFrameView>
@@ -353,7 +354,7 @@ function BinStep({
   const padLine = pad && pad.target.kind === 'line' ? (bin.lines.find((line) => line.lineId === (pad.target as { lineId: string }).lineId) ?? null) : null
   const padTitle = pad ? (pad.target.kind === 'code' ? t('pad.titleCode', { code: pad.target.code }) : t('pad.titleLine', { item: padLine ? unitName(padLine) : '' })) : null
   const readAloud = [t('bin.kind'), bin.location.code, bin.location.name, bin.count ? t('bin.readCount', { number: bin.count.number }) : null, t('bin.readUnits', { count: units })].filter(Boolean).join('. ')
-  const scanHint = model.held ? floor('tile.held.notice') : model.busy ? t('held.busy') : counted ? t('bin.counted') : t('scan.hint')
+  const scanHint = model.held ? floor(model.held) : model.busy ? t('held.busy') : counted ? t('bin.counted') : t('scan.hint')
   return (
     <div className="fw-floor-stack">
       {!model.online ? <HeldLine text={t('offline.bin')} /> : null}

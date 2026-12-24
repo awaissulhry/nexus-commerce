@@ -51,14 +51,14 @@ function designLine({ customer, me, before, may, when }: LineFacts): WorkLine | 
   const acts: WorkLine['acts'][number][] = []
   if (step === 'NOBODY' && may.manage) acts.push(giveTo ? act('give', said('design.give', { name: giveTo.name })) : act('givePick', said('design.givePick')))
   if (step === 'OFFICE' && may.look) acts.push(act('look', said('design.look')))
-  if (step === 'BEFORE' && may.look) acts.push(act('look', said('design.again')))
+  if ((step === 'BEFORE' || step === 'BACK') && may.look) acts.push(act('look', said('design.again')))
   if (step === 'CHANGE') {
     if (designer && !self && may.pass) acts.push(act('pass', said('design.pass', { name })))
     if (may.answer) acts.push(act('answer', said('design.answer')))
   }
   // A picture that is there already can go to the customer without a designer.
   if ((step === 'NOBODY' || step === 'CHANGE') && may.look) acts.push(act('look', said('design.look')))
-  if (may.draws && may.look && (step === 'NOBODY' || step === 'DESIGNER' || step === 'CHANGE' || step === 'BEFORE')) acts.splice(0, acts.length, act('look', said('design.send')))
+  if (may.draws && may.look && (step === 'NOBODY' || step === 'DESIGNER' || step === 'CHANGE' || step === 'BEFORE' || step === 'BACK')) acts.splice(0, acts.length, act('look', said('design.send')))
   if (step === 'DESIGNER' && designer && !self && may.manage) acts.push(act('remindDesign', said('price.remind')))
   // A designer who also reads every order sends it to the customer: they are the office that looks first.
   if (step === 'DESIGNER' && self && !may.draws && may.look) acts.push(act('look', said('design.look')))
@@ -69,7 +69,7 @@ function designLine({ customer, me, before, may, when }: LineFacts): WorkLine | 
     title: said(step !== 'DESIGNER' ? `design.${step}` : !designer ? 'design.DESIGNER_nobody' : self ? 'design.DESIGNER_you' : 'design.DESIGNER', params),
     sub: step === 'CHANGE' && words ? said('design.CHANGE_words', params) : (step === 'DESIGNER' && !since) || (step === 'OFFICE' && !designer) ? null : said(`design.${step}_sub`, params),
     acts,
-    mine: ((may.draws || (step === 'DESIGNER' && self)) && acts.length > 0) || (step === 'NOBODY' && may.manage) || (step === 'OFFICE' && may.look) || ((step === 'CHANGE' || step === 'BEFORE') && acts.length > 0),
+    mine: ((may.draws || (step === 'DESIGNER' && self)) && acts.length > 0) || (step === 'NOBODY' && may.manage) || (step === 'OFFICE' && may.look) || ((step === 'CHANGE' || step === 'BEFORE' || step === 'BACK') && acts.length > 0),
     decide: step === 'CUSTOMER' ? approvalId : null,
   }
 }

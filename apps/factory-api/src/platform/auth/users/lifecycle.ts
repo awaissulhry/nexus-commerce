@@ -2,7 +2,7 @@ import type { FastifyRequest } from 'fastify'
 import type { UserStatus } from '@nexus/factory-db'
 import { ForbiddenError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { requireContext, type OfficeContext } from '../../../core/context'
+import { actorOf, requireContext, type OfficeContext } from '../../../core/context'
 import { requireStepUp } from '../office/account'
 import { PARTNER_NO_PASSWORD, PARTNER_STATUS_ELSEWHERE } from '../office/password-reset'
 import type { OfficeAuth } from '../sessions/office-auth'
@@ -12,7 +12,8 @@ import { handBackInCommand } from '../../portal/tasks/people'
 import type { UserChangeBody } from './contract'
 import { adminFacts, userStatus } from './status'
 import { assertEveryCustomer } from '../every-customer'
-import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { unreachedAmong, type Unreached } from '../../notifications/unreached'
+import { holds, type Permission } from '@nexus/factory-domain/core/permissions'
 
 /**
  * The user list and the lifecycle commands (features PLT-015, PLT-016, PLT-070). Each change is ONE command with its
@@ -42,10 +43,17 @@ const TARGET: Readonly<Record<Exclude<UserChange, 'require-password-reset'>, Use
   deactivate: 'DEACTIVATED',
 }
 
+const unreachedView = (row: Unreached | undefined) => ({
+  noMail: row?.address ? { why: row.address.why, since: toUtcIso(row.address.since) } : null,
+  newsMissed: row?.news ? { since: toUtcIso(row.news.since), company: row.news.company } : null,
+})
+
 export async function listUsers(auth: OfficeAuth, request: FastifyRequest) {
   assertEveryCustomer(request, 'users.view') // fix-pr-8
   const now = auth.clock.now()
-  const { rows, roles } = await request.withClient(async (client) => {
+  // Whom no mail reaches is for who looks after the sign-ins, as on Today; not for everybody who may read the list.
+  const tells = holds(actorOf(requireContext(request)), 'users.deactivate')
+  const { rows, roles, unreached } = await request.withClient(async (client) => {
     const rows = await client.user.findMany({
       orderBy: [{ displayName: 'asc' }, { id: 'asc' }],
       take: 1000,
@@ -67,7 +75,7 @@ export async function listUsers(auth: OfficeAuth, request: FastifyRequest) {
         invitations: { where: { acceptedAt: null, revokedAt: null }, orderBy: { expiresAt: 'desc' }, take: 1, select: { expiresAt: true } },
       },
     })
-    return { rows, roles: await liveAssignmentsOf(client, rows.map((row) => row.id), now) }
+    return { rows, roles: await liveAssignmentsOf(client, rows.map((row) => row.id), now), unreached: tells ? await unreachedAmong(client, rows.filter((row) => row.status !== 'DEACTIVATED'), now) : new Map<string, Unreached>() }
   })
   return {
     users: rows.map(({ totpConfirmedAt, lastSignInAt, invitations, accessUntil, askedEmail, ...user }) => ({
@@ -86,6 +94,7 @@ export async function listUsers(auth: OfficeAuth, request: FastifyRequest) {
         validTo,
       })),
       mfaEnabled: totpConfirmedAt !== null,
+      ...unreachedView(unreached.get(user.id)),
       lastSignInAt: lastSignInAt ? toUtcIso(lastSignInAt) : null,
       invitationExpiresAt: user.status === 'INVITED' && invitations[0] ? toUtcIso(invitations[0].expiresAt) : null,
     })),

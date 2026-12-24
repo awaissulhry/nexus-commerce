@@ -47,6 +47,7 @@ import type { MakeCustomerBody } from '@nexus/factory-domain/sales/inquiries/con
 import { formatMoney } from '../../../lib/i18n/format'
 import { DEFAULT_LOCALE, localeOf } from '../../../lib/i18n/locales'
 import { parsePrice } from '../../../lib/typed-price'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * Sales › Inquiries (SCR-105, B-W2b-322 on B-W2b-295's API), pure: who may do what, the page's address (the tiles = the API's
@@ -1131,7 +1132,7 @@ export const fieldLines = (paths: readonly string[]): Phrase[] => {
 }
 
 /** A day in the business calendar (YYYY-MM-DD) in the site's zone. */
-export const todayOf = (iso: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso))
+export const todayOf = (iso: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso))
 
 /** The list's ids in the order shown (J / K walks them). B-TH-233: the rows that open beside the list (a change request opens Home › Approvals). */
 export const navIdsOf = (list: Pick<IncomingList, 'rows'> | null): string[] => (list ? list.rows.filter((row) => row.opens.place === 'INCOMING').map((row) => row.id) : [])
@@ -1141,6 +1142,15 @@ export function nextAfter(ids: readonly string[], current: string): string | nul
   const index = ids.indexOf(current)
   if (index < 0) return ids[0] ?? null
   return ids[index + 1] ?? ids[index - 1] ?? null
+}
+
+/** After a decision on the open sent order: the next row by its number and customer, else the first one left; null: nothing was decided here, or nothing is left. */
+export function nextUpOf(list: Pick<IncomingList, 'rows'> | null, open: string | null, decided: { readonly id: string; readonly next: string | null } | null): { readonly id: string; readonly label: string } | null {
+  if (!list || !decided || open !== decided.id) return null
+  const ids = navIdsOf(list).filter((id) => id !== decided.id)
+  const id = decided.next && ids.includes(decided.next) ? decided.next : ids[0]
+  const row = id ? list.rows.find((one) => one.id === id) : undefined
+  return row ? { id: row.id, label: [row.number, row.party?.name ?? row.fromWords].filter(Boolean).join(' · ') } : null
 }
 
 // ---- B-TH-233 (threads plan TH-3, G2, L2-G07; O-SAL-INQ-LIST.list-F01/F05/F11/F14, .tiles-F03): the rows of every kind ----------
@@ -1245,7 +1255,7 @@ export function replyWaiting(row: Pick<WaitingRow, 'waiting'>): { readonly time:
 }
 
 /** The record's kind in words (`recordType.<type>`), else the record's own label alone (a type without words says nothing more). */
-export const REPLY_RECORD_TYPES = ['SalesOrder', 'Quote', 'Invoice', 'PaymentReminder', 'Shipment', 'Ddt', 'ReturnAuthorisation', 'RepairOrder', 'Complaint', 'SampleRound', 'ServiceCase', 'ProductSafetyReport', 'Style', 'Certificate', 'Capa', 'MeasurementProfile', 'Party', 'ChangeRequest', 'ApprovalRequest', /* session 5 N23 N24 */ 'ChatGroup', 'FloorRoom', 'TeamRoom', 'WorkOrder'] as const
+export const REPLY_RECORD_TYPES = ['SalesOrder', 'PortalOrderRequest', 'Quote', 'Invoice', 'PaymentReminder', 'Shipment', 'Ddt', 'ReturnAuthorisation', 'RepairOrder', 'Complaint', 'SampleRound', 'ServiceCase', 'ProductSafetyReport', 'Style', 'Certificate', 'Capa', 'MeasurementProfile', 'Party', 'ChangeRequest', 'ApprovalRequest', /* session 5 N23 N24 */ 'ChatGroup', 'FloorRoom', 'TeamRoom', 'WorkOrder'] as const
 export const replyTypeKey = (recordType: string): string | null => ((REPLY_RECORD_TYPES as readonly string[]).includes(recordType) ? `recordType.${recordType}` : null)
 // ---- end B-TH-233
 

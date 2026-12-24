@@ -112,10 +112,10 @@ export type GateModel =
   /** No certificate is asked for this style (not a PPE). */
   | { kind: 'notRequired' }
   /** Red: the certificate gate or another label rule refuses this size today (its code; the API's words as data). */
-  | { kind: 'refused'; code: string; message: string; fix: string }
+  | { kind: 'refused'; code: string; message: string; fix: string; /** The textile parts without fibres. */ parts?: readonly string[] }
 
 export function gateOf(cell: ViewCell): GateModel {
-  if (cell.refusal) return { kind: 'refused', code: cell.refusal.code, message: cell.refusal.message, fix: cell.refusal.fix }
+  if (cell.refusal) return { kind: 'refused', code: cell.refusal.code, message: cell.refusal.message, fix: cell.refusal.fix, ...(cell.refusal.parts ? { parts: cell.refusal.parts } : {}) }
   if (cell.gate.outcome === 'refused') return { kind: 'refused', code: 'CERTIFICATE', message: cell.gate.words, fix: '' }
   if (cell.gate.outcome === 'covered' && cell.gate.certificate) {
     const certificate = cell.gate.certificate
@@ -133,8 +133,11 @@ export type PrinterChoice =
   | { kind: 'pick'; printers: LabelPrinter[]; picked: LabelPrinter | null }
   /** None at this site takes the label's size: printing waits for the office. */
   | { kind: 'none'; others: number }
+  /** No printer can be added here: a PDF, printed from this tablet. */
+  | { kind: 'pdf' }
 
-export function printerChoice(printers: readonly LabelPrinter[], picked: string | null): PrinterChoice {
+export function printerChoice(printers: readonly LabelPrinter[], picked: string | null, asPdf = false): PrinterChoice {
+  if (asPdf) return { kind: 'pdf' }
   const holding = printers.filter((printer) => printer.holdsLabel)
   if (holding.length === 0) return { kind: 'none', others: printers.length }
   if (holding.length === 1) return { kind: 'one', printer: holding[0]! }

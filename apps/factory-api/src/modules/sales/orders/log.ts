@@ -3,18 +3,20 @@ import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/error
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced'
-import type { Actor } from '@nexus/factory-domain/core/permissions'
+import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
+import { can, type Actor } from '@nexus/factory-domain/core/permissions'
+import { MARGIN_TARGET_ACTION } from '@nexus/factory-domain/costing/margins/hand-lines'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { buildOrderLog, decodeLogCursor, encodeLogCursor, type LogAuditRow, type LogContext, type OrderLogRow } from '@nexus/factory-domain/sales/order-log/build'
 import type { OrderLogAnswerView } from '@nexus/factory-domain/sales/order-log/contract'
-import type { FaceGate, LogAudience, LogDoor } from '@nexus/factory-domain/sales/order-log/faces'
-import { PAYMENT_ACT_STARTS } from '@nexus/factory-domain/sales/order-log/payments'
+import { ORDER_OF_QUOTE_ACTION, type FaceGate, type LogAudience, type LogDoor } from '@nexus/factory-domain/sales/order-log/faces'
+import { PAYMENT_ACT_STARTS, reasonOfMoney } from '@nexus/factory-domain/sales/order-log/payments'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { nameInstead } from '../../brand-privacy/facts'
 import { typedIn } from '../../brand-privacy/mask'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
-import { hearsWaitsOf } from './money-waits'
+import { hearsWaitsOf, readsPriceWords } from './money-waits'
 import { assertSees, officeContextOf } from './access' // owb-of1a: the designer reads the log of an order it is on (R20)
 
 /**
@@ -163,7 +165,8 @@ export async function readLogPage(db: Reader, records: LogRecords, query: { read
     AND: [
       { OR: which },
       ...(priced.length > 0 ? [{ id: { notIn: priced } }] : []),
-      ...(filter.actions ? [{ action: { in: [...filter.actions] } }] : []),
+      // The order of a quote named on the sent order it answered: the order's own first row says it already.
+      filter.actions ? { action: { in: [...filter.actions] } } : { action: { not: ORDER_OF_QUOTE_ACTION } },
       ...(filter.noPayments ? [{ NOT: { OR: PAYMENT_ACT_STARTS.map((start) => ({ action: { startsWith: start } })) } }] : []),
       ...(after ? [{ OR: [{ at: { lt: after.at } }, { at: after.at, id: { lt: after.id } }] }] : []),
     ],
@@ -227,12 +230,23 @@ export async function officeRows(db: Reader, actor: Actor, read: readonly Pick<A
   })
 }
 
+/**
+ * A row as this person reads it; the row itself stays. What was typed about a price, a payment or the credit is for who reads prices or has the order
+ * in hand; why an order aims at another margin only for who reads margins (platform/audit/money-words asks the same for the log of everything).
+ */
+export function forReader<T extends LogAuditRow>(actor: Actor, place: LogPlace, row: T): T {
+  if (row.reason === null) return row
+  const reads = row.action === MARGIN_TARGET_ACTION ? can(actor, grainPermission('margin'), place) : !reasonOfMoney(row) || readsPriceWords(actor, place)
+  return reads ? row : { ...row, reason: null }
+}
+
 /** One page of the log, as the office reads it. */
 async function officeAnswer(db: Reader, actor: Actor, place: LogPlace, records: LogRecords, query: { readonly cursor?: string | undefined; readonly limit: number }, filter: LogPageFilter = {}): Promise<OrderLogAnswerView> {
   const page = await readLogPage(db, records, query, { ...filter, noPayments: !hearsWaitsOf(actor, place) })
+  const read = page.rows.map((row) => forReader(actor, place, row))
   const people = await peopleOf(db, page.rows, 'office')
   const gate: FaceGate = { workerNamesOpen: true }
-  const rows = buildOrderLog(page.rows, { door: 'office', gate, ...people, labels: records.labels })
+  const rows = buildOrderLog(read, { door: 'office', gate, ...people, labels: records.labels })
   return { rows: await officeRows(db, actor, page.rows, rows, () => place), nextCursor: page.nextCursor }
 }
 

@@ -268,8 +268,6 @@
     "packing_other": "{count} controlli di imballo aperti: vedi Colli",
     "noIssue": "Serve il permesso di emettere DDT",
     "noBuy": "Serve il permesso di comprare etichette",
-    "documents_one": "{count} documento deve essere in archivio prima che la merce parta",
-    "documents_other": "{count} documenti devono essere in archivio prima che la merce parta",
     "noAnnul": "Serve il permesso di annullare DDT",
     "annulDelivered": "Consegnata o rientrata: il DDT resta come emesso",
     "cancelLabels": "Un collo ha un'etichetta del corriere: annullala prima",

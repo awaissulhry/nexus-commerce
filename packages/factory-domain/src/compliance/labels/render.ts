@@ -1,3 +1,4 @@
+import { COMPONENT_WORDS, type Component, type LacksOnMaterial } from '../textile-rules/composition'
 import { Decimal } from 'decimal.js'
 import type { Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
@@ -126,6 +127,8 @@ export interface RenderedLabel {
   readonly measuredAgain?: PersonOnLabel['again']
   /** Made to measure: the measures the label needs and nobody wrote (codes). */
   readonly lacksMeasures?: readonly string[]
+  /** The textile parts that neither the label nor their materials name fibres for. */
+  readonly lacksFibres?: LabelLacksFibres | null
 }
 
 /** The template as the renderer reads it. `storedProblems`: what its stored JSON had wrong (unreadable layout…). */
@@ -191,6 +194,12 @@ export interface LabelQr {
   readonly reference: string | null
 }
 
+/** Textile parts without fibres, and their materials (none said to whoever may not read them). */
+export interface LabelLacksFibres {
+  readonly parts: readonly Component[]
+  readonly materials: readonly LacksOnMaterial[]
+}
+
 export interface LabelValues {
   readonly style: LabelStyle
   readonly colourway: { readonly id: string; readonly code: string; readonly name: string } | null
@@ -213,6 +222,8 @@ export interface LabelValues {
    * text null: no approved words in that language). Left out or null while the template makes a claim: the phrase is not
    * in the library.
    */
+  /** The parts without fibres; `without`: somebody who may print labels said, with a reason, that it prints without them. Left out: not asked. */
+  readonly lacksFibres?: (LabelLacksFibres & { readonly without: boolean }) | null | undefined
   readonly originClaim?: { readonly key: string; readonly texts: readonly { readonly language: string; readonly text: string | null }[] } | null | undefined
 }
 
@@ -317,7 +328,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
     })
   }
 
-  for (const field of printedFields(template, classification.isPpe)) {
+  for (const field of printedFields(template, classification.isPpe && classification.said)) {
     const add = (block: Omit<RenderedBlock, 'field'>) => blocks.push({ field, ...block })
     switch (field) {
       case 'ceMark': {
@@ -693,6 +704,10 @@ export function renderLabel(template: LabelTemplateFacts, values: LabelValues): 
       message: `The buyer's market needs ${missing.join(', ')}; the label prints ${template.languages.join(', ') || 'no language'}: add ${missing.length === 1 ? 'it' : 'them'} (Reg. (EU) 1007/2011 art. 16(3); Reg. (EU) 2016/425 art. 8(7)).`,
     })
   }
+  const bare = values.lacksFibres && values.lacksFibres.parts.length > 0 ? { parts: values.lacksFibres.parts, materials: values.lacksFibres.materials } : null
+  if (bare && !values.lacksFibres!.without) {
+    problems.push({ path: 'fibres', message: `The label names no fibres for: ${bare.parts.map((part) => COMPONENT_WORDS[part].en).join(', ')}. The law asks for them on textile parts (Reg. (EU) 1007/2011).` })
+  }
   problems.push(...built.problems, ...fit.problems)
   return {
     template: { id: template.id, code: template.code, revision: template.revision, status: template.status, name: template.name },
@@ -707,6 +722,7 @@ export function renderLabel(template: LabelTemplateFacts, values: LabelValues): 
     printable: problems.length === 0,
     missingLanguages: missing,
     openMeasures: openMeasures(values.size?.bodyMeasures ?? null),
+    lacksFibres: bare,
     ...(({ again, lacks }) => ({ measuredAgain: again, lacksMeasures: lacks }))(values.size?.toMeasure ? personOnLabel(classificationOf(values.style).standardCode, values.size.person ?? []) : { again: null, lacks: [] }),
   }
 }

@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Calendar, Camera, CameraOff, Check, CircleAlert, CircleCheck, CloudOff, FastForward, Hand, HeartHandshake, Hourglass, Image as ImageIcon, Layers, Lock, LockOpen, MapPin, Maximize2, MessageSquare, Package, Play, RotateCcw, Route, Ruler, ShieldCheck, Shirt, Tag, TriangleAlert, UserCheck, UserRoundCheck, Wrench } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Calendar, Camera, CameraOff, Check, CircleAlert, CircleCheck, CloudOff, FastForward, Hand, HeartHandshake, Hourglass, Image as ImageIcon, Layers, Lock, LockOpen, MapPin, Maximize2, MessageSquare, Package, Play, Printer, RotateCcw, Route, Ruler, ShieldCheck, Shirt, Tag, TriangleAlert, UserCheck, UserRoundCheck, Wrench } from 'lucide-react'
 import { FloorButton, PinPad, type CameraScanner } from '@nexus/ui/floor'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
 import { Modal, useDsWords } from '../../../../lib/i18n/ds-parts'
@@ -118,6 +118,10 @@ export interface BasketPageViewModel {
   readonly qc: QcCardModel | null
   /** Its labels still to print, or to look at once they are sewn in (labels-owed); nothing to say draws nothing. */
   readonly labels?: ReactNode
+  /** "Print without them": the garment label names no fibres for a textile part; null: this person prints no labels. */
+  readonly fibresAct?: ReactNode
+  /** Somebody said here why the label prints without them: it prints later, with the release. */
+  readonly fibresSaid?: boolean
   readonly stepsOpen: boolean
   readonly askOpen: boolean
   /**
@@ -291,12 +295,16 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
   const name = basketNameOf(view.basket.code)
   const formatLocale = useFloorFormatLocale()
   const readText = () => tb('page.readAloud', { code: name, state: stateWord, step: stepWords })
-  const designWord = tb('page.designPage')
+  // Only the product's own picture is there: no design of this order, and the button does not promise one.
+  const ofProduct = read.picture?.of === 'PRODUCT'
+  const designWord = tb(ofProduct ? 'page.productPicture' : 'page.designPage')
   // owr-s5-19 step 13 (a) (look row W-82 (3); P/office.js:172 floor "Design page · Race suit 1"): the design window names what the basket
   // is (the product's name, and the part it carries when it carries one); none known: "Design page" alone.
   const waiting = waitingCheckOf(view.check)
   const ahead = waitsAheadOf(view.check)
-  const designTitle = view.basket.words.label ? tb('page.designTitle', { name: view.basket.words.label }) : designWord
+  // Not where the label can not be printed at all: the page says that already, and what to do.
+  const printsLater = model.fibresSaid === true && ![...ahead, ...(waiting?.waits ?? [])].some((wait) => wait.label)
+  const designTitle = view.basket.words.label ? tb(ofProduct ? 'page.productTitle' : 'page.designTitle', { name: view.basket.words.label }) : designWord
 
   return (
     <div className="fw-bk-page">
@@ -333,16 +341,24 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
           {read.designPageHref ? (
             // owb-fl-lm6 row 4: a long word ("Pagina del disegno") stays on one line beside the picture (smaller, as a long code is)
             <FloorButton size="md" variant="secondary" className="fw-bk-design" data-long={designWord.length > DESIGN_LONG || undefined} icon={<Maximize2 />} onClick={() => onAction({ type: 'designPage' })}>
-              {fw('page.designPage')}
+              {fw(ofProduct ? 'page.productPicture' : 'page.designPage')}
             </FloorButton>
           ) : null}
         </div>
       </header>
       <div className="fw-bk-stack">
         {/* Checked, and its release waits: the first thing the page says (after the PIN: its answer) */}
-        {waiting ? <CheckCard standing={waiting} busy={model.dock.busy} fresh={model.justPassed ?? false} labelReason={model.label?.reason ?? null} language={model.label?.language ?? 'en'} onRelease={() => onAction({ type: 'releaseChecked' })} onWithoutLabel={() => onAction({ type: 'labelOpen' })} /> : null}
+        {waiting ? <CheckCard standing={waiting} busy={model.dock.busy} fresh={model.justPassed ?? false} labelReason={model.label?.reason ?? null} language={model.label?.language ?? 'en'} onRelease={() => onAction({ type: 'releaseChecked' })} onWithoutLabel={() => onAction({ type: 'labelOpen' })} fibresAct={model.fibresAct} /> : null}
         {/* Not checked yet, and a paper is missing: said before the check, with who adds it */}
-        {ahead.length > 0 ? <AheadCard waits={ahead} labelReason={model.label?.reason ?? null} language={model.label?.language ?? 'en'} onWithoutLabel={() => onAction({ type: 'labelOpen' })} /> : null}
+        {ahead.length > 0 ? <AheadCard waits={ahead} labelReason={model.label?.reason ?? null} language={model.label?.language ?? 'en'} onWithoutLabel={() => onAction({ type: 'labelOpen' })} fibresAct={model.fibresAct} /> : null}
+        {printsLater ? (
+          <div className="fw-bk-needs" data-tone="info" role="status">
+            <Printer aria-hidden="true" />
+            <div className="fw-bk-needs-text">
+              <span>{fw('check.withoutFibresSaid')}</span>
+            </div>
+          </div>
+        ) : null}
         {view.helpsTeam && view.basket.team ? <HelpsTeamLine team={view.basket.team.name} held={model.dock.busy ? tb('homePage.loading') : model.online ? null : tb('dock.needsNetwork')} onStop={() => onAction({ type: 'helpTeam', on: false })} /> : null}
         {model.inspection === 'WAITS' || model.inspection === 'NOT_CHECKED' ? (
           <div className="fw-bk-needs" data-tone={model.inspection === 'WAITS' ? 'info' : 'danger'} role="status">

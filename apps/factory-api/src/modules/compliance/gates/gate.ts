@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { decide, explanationOf, refusalIssues, type GateDecision, type GateRefusal, type GateTarget } from '@nexus/factory-domain/compliance/gates/gate'
-import { checkOf, type ComplianceGate, type RequirementRow } from '@nexus/factory-domain/compliance/requirements/rules'
+import { checkOf, PROTECTION_SAID_REQUIREMENT, type ComplianceGate, type RequirementRow } from '@nexus/factory-domain/compliance/requirements/rules'
 import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -50,13 +50,15 @@ export interface GateAnswer {
 export async function decideGate(db: Reader, ask: GateAsk): Promise<GateAnswer> {
   const style = await readGateStyle(db, ask.styleId)
   if (!style) throw new DomainError('not_found', 'Style not found.')
-  const requirements = await gateRequirements(db)
-  const overrides = await overridesFor(db, ask.gate, ask.subjectType, ask.subjectId, ask.now)
+  // Work that begins asks first, and by itself, if its product protects its rider; what runs already goes on as it began.
+  const asksProtection = ask.gate === 'WORK_ORDER_RELEASE' && !style.row.protectionSaid
+  const requirements = asksProtection ? [PROTECTION_SAID_REQUIREMENT] : await gateRequirements(db)
+  const overrides = asksProtection ? [] : await overridesFor(db, ask.gate, ask.subjectType, ask.subjectId, ask.now)
   const labelTemplateId = ask.labelTemplateId ?? (await styleLabelTemplateId(db, ask.styleId))
   // B-W2b-283 (FU1:01): a market the style is sold in (Style.marketCodes) checks its languages; none named: as before.
   const targets = soldThereTargets(ask.targets, await styleMarketCodes(db, ask.styleId))
   const check = await checkerFor(db, {
-    style,
+    style: { ...style, asksProtection },
     labelTemplateId,
     day: ask.day,
     checks: checksAsked(requirements, checkOf),

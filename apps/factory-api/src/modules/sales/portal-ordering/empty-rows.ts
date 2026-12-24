@@ -36,7 +36,14 @@ export async function valuedLines(db: Reader, requestId: string, filled: FilledR
   return lines.filter((line) => !empty.has(line.id))
 }
 
-/** The lines (of one request) with no value: no cell, no file, no own value, no person. */
+/** Of these requests, the ones with a line that holds a value: an empty row of the grid is nothing yet. */
+export async function requestsWithValue(db: Reader, requestIds: readonly string[]): Promise<Set<string>> {
+  const lines = await readLines(db, requestIds)
+  const empty = new Set((await emptyLinesOf(db, lines)).map((line) => line.id))
+  return new Set(lines.flatMap((line) => (empty.has(line.id) ? [] : [line.requestId])))
+}
+
+/** The lines with no value: no cell, no file, no own value, no person. */
 async function emptyLinesOf(db: Reader, lines: readonly LineRow[]): Promise<LineRow[]> {
   if (lines.length === 0) return []
   const ids = lines.map((line) => line.id)

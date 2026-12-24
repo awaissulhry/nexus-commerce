@@ -195,9 +195,7 @@
       "place": "Riga {seq}: di’ in quale posto va la merce.",
       "noPlace": "Riga {seq}: questa sede non ha ancora un posto per questa merce. Crealo in Magazzino › Ubicazioni, o decidi in un altro modo.",
       "cause": "Riga {seq}: un capo di protezione. Di’ prima che cosa è stato trovato: «Cambia la valutazione…», poi «Nessun difetto», «Usura normale» o un’altra causa.",
-      "label": "Riga {seq}: di’ quale capo è. La matricola, il codice articolo o il codice a barre è sulla sua etichetta.",
-      "unknown": "Riga {seq}: nessun nostro capo ha questo numero o codice. Guarda ancora l’etichetta.",
-      "noItem": "Riga {seq}: questo colore e questa taglia non hanno ancora un codice articolo. Crea prima le taglie del prodotto."
+      "label": "Riga {seq}: di’ quale capo è. La matricola, il codice articolo o il codice a barre è sulla sua etichetta."
     },
     "repairNext": "Dopo la decisione, crea l’ordine di riparazione da questa riga.",
     "why": "Perché torna comunque a magazzino?",
@@ -219,7 +217,31 @@
     "label": "Che cosa c’è sulla sua etichetta",
     "labelOf": "Riga {seq}: la matricola, il codice articolo o il codice a barre sull’etichetta del capo",
     "labelIs": "{code} {name}, {colour}, taglia {size}",
-    "oursByHand": "Questo capo è nostro e non è mai stato venduto a loro? Il magazzino lo mette in quarantena e corregge il conteggio a mano. Poi qui decidi «Rottamazione»: il cliente legge «Non viene rispedito» e non si muovono soldi."
+    "ours": {
+      "UNKNOWN": "Riga {seq}: nessun nostro capo ha questo numero o codice. Guarda ancora la sua etichetta.",
+      "WHICH": "Riga {seq}: di’ quale capo è. Il suo numero, il codice articolo o il codice a barre è sull’etichetta.",
+      "SOLD_ROW": "Riga {seq}: questo è stato venduto a loro. Accreditalo, riparalo, sostituiscilo o rimandalo.",
+      "SAMPLE": "Riga {seq}: {garment} è un campione, e il magazzino non conta i campioni. Rimettilo con i campioni e decidi qui “Rottama”: nessun importo si muove.",
+      "ONE_NUMBER": "Riga {seq}: un numero è un capo, e su questa riga ne sono arrivati di più. Scrivi invece il codice articolo.",
+      "SOLD_TO_THEM": "Riga {seq}: {garment} è stato venduto a loro. Collega questa riga a ciò che è stato venduto.",
+      "SOLD_TO_THEM_NAMED": "Riga {seq}: {garment} è stato venduto a loro con l’ordine {named}. Collega questa riga a quell’ordine.",
+      "SOLD_TO_OTHER": "Riga {seq}: {garment} è andato a un altro cliente. È suo, non nostro: torna a mano a chi appartiene. Decidi qui “Rottama”: nessun importo si muove.",
+      "SOLD_TO_OTHER_NAMED": "Riga {seq}: {garment} è andato a un altro cliente con l’ordine {named}. È suo, non nostro: torna a mano a lui. Decidi qui “Rottama”: nessun importo si muove.",
+      "PACKED": "Riga {seq}: {garment} è imballato per un cliente. Prima toglilo da quella scatola, o rileggi il numero.",
+      "PACKED_NAMED": "Riga {seq}: {garment} è imballato nella spedizione {named}. Prima toglilo da quella scatola, o rileggi il numero.",
+      "TAKEN": "Riga {seq}: {garment} è già stato ripreso e attende la Qualità.",
+      "TAKEN_NAMED": "Riga {seq}: {garment} è già stato ripreso con il reso {named} e attende la Qualità.",
+      "NO_ITEM": "Riga {seq}: questo colore e questa taglia non hanno ancora un codice articolo, quindi il magazzino non può prenderlo. Chi cura i prodotti crea prima le taglie.",
+      "COUNTED": "Riga {seq}: di’ se il magazzino lo conta già.",
+      "NOT_ON_SHELF": "Riga {seq}: gli scaffali dei prodotti finiti ne hanno solo {shelves}. Il magazzino non li conta: di’ “No”.",
+      "OTHER_SITE": "Riga {seq}: il magazzino conta {garment} in un altro stabilimento. Prima il magazzino di là lo manda qui nei conti, con un trasferimento."
+    },
+    "counted": {
+      "ask": "Il magazzino lo conta già?",
+      "askOf": "Riga {seq}: il magazzino lo conta già?",
+      "yes": "Sì: il magazzino lo conta",
+      "no": "No: il magazzino non lo conta"
+    }
   },
   "disposition": {
     "CREDIT_ONLY": "Solo accredito",
@@ -288,7 +310,11 @@
       "SECOND_QUALITY": "merce in seconda scelta in {place}"
     },
     "noCredit": "Nessun accredito",
-    "noWork": "nessun nuovo lavoro"
+    "noWork": "nessun nuovo lavoro",
+    "ours": {
+      "SHELF": "il magazzino lo conta già: passa da {from} alla quarantena in {place}",
+      "NEW": "il magazzino non lo conta ancora: entra in quarantena in {place}"
+    }
   },
   "fact": {
     "credit": "Accredito deciso",

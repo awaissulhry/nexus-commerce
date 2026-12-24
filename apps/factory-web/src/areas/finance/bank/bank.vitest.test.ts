@@ -7,6 +7,7 @@ import { NUMBER_FORMATS as DOMAIN_NUMBER_FORMATS } from '@nexus/factory-domain/i
 import { FIGURES_REFUSALS, LINE_STATES } from '@nexus/factory-domain/receivables-figures/figures'
 import { LINE_LEFT, LINE_PAYS, type LinePays } from '@nexus/factory-domain/payables/to-pay/rules'
 import { ApiError } from '../../../lib/api/errors'
+import { besideSum, shownInvoices, sumOf, type OpenInvoice } from './suppliers/model'
 import en from '../../../../messages/en/finance-bank.json'
 import itWords from '../../../../messages/it/finance-bank.json'
 import { BANK_FORMATS, BANK_LINE_PROBLEMS, FORMAT_EXTENSIONS, IMPORT_REFUSALS, LINE_VERDICTS, MATCH_CONFIDENCES, MATCH_REASONS, NUMBER_FORMATS, STATEMENT_COLUMNS, STATEMENT_REFUSALS, WRITE_OFF_KINDS, WRITE_OFF_REASONS, WRITE_OFF_REFUSALS } from './api'
@@ -237,7 +238,7 @@ describe('the CSV of the lines', () => {
 })
 
 describe('what a press on the bank’s lines did', () => {
-  const answer = (recorded: boolean, supplierInvoice: LinePays | null = null) => ({ recorded, supplierInvoice, invoice: supplierInvoice ? { number: '2026/0412', paidOn: '2026-12-23' } : null })
+  const answer = (recorded: boolean, supplierInvoice: LinePays | null = null) => ({ recorded, suppliers: supplierInvoice ? [{ number: '2026/0412', paidOn: '2026-12-23', did: supplierInvoice }] : [] })
   const said = (answers: Parameters<typeof acceptedPhrases>[0], left: Parameters<typeof acceptedPhrases>[1] = []) => acceptedPhrases(answers, left, (day) => day)
 
   it('is said with its numbers: customers, suppliers paid, and those that are not with why', () => {
@@ -264,5 +265,27 @@ describe('what a press on the bank’s lines did', () => {
     expect(mayUndoAccepted([answer(true), answer(false, 'PAID')], { void: false })).toBe(false)
     expect(mayUndoAccepted([answer(false, 'PAID')], { void: false })).toBe(true)
     expect(mayUndoAccepted([], { void: true })).toBe(false)
+  })
+})
+
+describe('one transfer for several invoices of a supplier', () => {
+  const invoice = (id: string, supplier: string, asks: number, over: Partial<OpenInvoice> = {}): OpenInvoice => ({ id, supplier: { id: `s-${supplier}`, name: supplier }, number: `2026/${id}`, issueDate: '2026-11-02', dueDate: null, asks, currency: 'EUR', yes: true, ...over })
+  const rows = [invoice('0415', 'Conceria Demo', 5490), invoice('0416', 'Conceria Demo', 14640), invoice('77', 'Demo Zips', 9600), invoice('88', 'Demo Zips', 100, { currency: 'USD' })]
+  const line = { ...L_OUT, amount: -20130 }
+
+  it('one ticked: only its supplier is left to tick, whatever the search says; another currency is never offered', () => {
+    const shown = (over: Partial<Parameters<typeof shownInvoices>[0]> = {}) => shownInvoices({ line, rows, q: '', ticked: [], ...over }).map((row) => row.id)
+    expect(shown()).toEqual(['0415', '0416', '77'])
+    expect(shown({ q: 'ZIPS spa' })).toEqual(['77'])
+    // The bank writes a name in its own way: nothing found shows all of them.
+    expect(shown({ q: 'qwerty' })).toEqual(['0415', '0416', '77'])
+    expect(shown({ q: 'ZIPS', ticked: ['0415'] })).toEqual(['0415', '0416'])
+  })
+
+  it('the sum beside the line’s: fits, some is left, too much', () => {
+    expect(besideSum(line, sumOf(rows.slice(0, 2)))).toBe('FITS')
+    expect(besideSum(line, sumOf(rows.slice(0, 1)))).toBe('MORE')
+    expect(besideSum(line, sumOf(rows.slice(0, 3)))).toBe('LESS')
+    expect(acceptedPhrases([{ recorded: false, suppliers: [{ number: '2026/0415', paidOn: '2026-11-13', did: 'PAID' }, { number: '2026/0416', paidOn: '2026-11-13', did: 'PAID' }] }], [], (day) => day)).toEqual([{ key: 'acceptedNow.PAID', params: { count: 2 } }])
   })
 })

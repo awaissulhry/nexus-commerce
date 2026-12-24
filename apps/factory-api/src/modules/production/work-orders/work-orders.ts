@@ -74,6 +74,8 @@ import { gateHoldsOf } from '../../planning/schedule/gates'
 import { WORK_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
 import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { workDepartmentsOf } from './departments'
+import { onItsDay, sitesToday, type GroupToday } from '../../../core/today'
+import { siteZone } from '../../../core/zones'
 
 /**
  * The office's work orders (B-W1-38; MES-001, MES-002, MES-007, MES-305; A2 SCR-069, SCR-070): the list, the record,
@@ -101,7 +103,7 @@ export async function getWorkOrder(caller: CommandCaller, workOrderId: string): 
   const row = await officeWorkOrder(caller, workOrderId)
   // B-PR-42a: its production supervisor by name (inside one record only) and, for the supervisor himself, his muted follow.
   const viewerId = officeContextOf(caller).actorId
-  return { workOrder: await caller.withClient(async (client) => ({ ...(await workOrderView(client, row, todayNow())), ...(await recordSupervisorOf(client, row, viewerId)) })) }
+  return { workOrder: await caller.withClient(async (client) => ({ ...(await workOrderView(client, row, businessDate(serverClock.now(), await siteZone(client, row.siteId)))), ...(await recordSupervisorOf(client, row, viewerId)) })) }
 }
 
 export interface ListQuery {
@@ -157,7 +159,7 @@ function dueWhere(range: DayRange): Prisma.WorkOrderWhereInput {
 }
 
 /** The list's filters as one where (the list and its counts read the same rows). */
-function listWhere(context: ReturnType<typeof officeContextOf>, query: Omit<ListQuery, 'cursor' | 'limit'>, today: BusinessDate): Prisma.WorkOrderWhereInput {
+function listWhere(context: ReturnType<typeof officeContextOf>, query: Omit<ListQuery, 'cursor' | 'limit'>, today: GroupToday): Prisma.WorkOrderWhereInput {
   const q = query.q?.trim()
   return {
     AND: [
@@ -171,7 +173,7 @@ function listWhere(context: ReturnType<typeof officeContextOf>, query: Omit<List
       query.siteId ? { siteId: query.siteId } : {},
       query.salesOrderId ? { sizes: { some: { salesOrderLine: { orderId: query.salesOrderId } } } } : {},
       query.late ? lateWorkWhere(today) : {},
-      query.due ? dueWhere(relativeRange(query.due, today)) : {},
+      query.due ? onItsDay<Prisma.WorkOrderWhereInput>(today, (day) => dueWhere(relativeRange(query.due!, day))) : {},
       query.rush !== undefined ? { rush: query.rush } : {},
       // B-PR-33: made before the one-customer rule — no customer, and cells of a customer (a sample for no customer has none).
       query.mixed ? { partyId: null, sizes: { some: { partyId: { not: null } } } } : {},
@@ -203,7 +205,7 @@ const COMPUTED_FIELDS = ['waitingOn', 'risk', 'blockedBy', 'urgency', 'departmen
  * The filter bar's where, INSIDE `base` (the list's own where, its wall first): its plain fields as columns; its computed fields read
  * the rows those leave, light, and name the ones that pass. The list, its counts and its file ask through here, so they agree.
  */
-async function barWhere(client: Reader, context: ReturnType<typeof officeContextOf>, term: string | undefined, base: Prisma.WorkOrderWhereInput, today: BusinessDate, /* a field left out */ without?: 'risk' | 'waitingOn'): Promise<Prisma.WorkOrderWhereInput> {
+async function barWhere(client: Reader, context: ReturnType<typeof officeContextOf>, term: string | undefined, base: Prisma.WorkOrderWhereInput, today: GroupToday, /* a field left out */ without?: 'risk' | 'waitingOn'): Promise<Prisma.WorkOrderWhereInput> {
   const asks = new Map([...asksOf(actorOf(context), WORK_ORDER_FILTERS, term)].filter(([key]) => key !== without))
   if (asks.size === 0) return base
   const where: Prisma.WorkOrderWhereInput = {
@@ -215,7 +217,7 @@ async function barWhere(client: Reader, context: ReturnType<typeof officeContext
         status: ({ values }) => ({ status: { in: [...values] as WorkOrderStatus[] } }),
         line: ({ values }) => ({ lineId: { in: [...values] } }),
         product: ({ values }) => ({ styleId: { in: [...values] } }),
-        due: (ask) => dayWhere<Prisma.WorkOrderWhereInput>(ask, { today, column: (dueDate) => ({ dueDate }), open: { status: { in: [...OPEN_STATUSES] } } }),
+        due: (ask) => onItsDay(today, (day) => dayWhere<Prisma.WorkOrderWhereInput>(ask, { today: day, column: (dueDate) => ({ dueDate }), open: { status: { in: [...OPEN_STATUSES] } } })),
         rush: () => ({ rush: true }),
         waitingOn: null,
         risk: null,
@@ -319,12 +321,13 @@ const SUPERVISOR_SELECT = { id: true, partyId: true, sizes: { select: { salesOrd
  */
 export async function listWorkOrders(caller: CommandCaller, query: ListQuery) {
   const context = officeContextOf(caller)
-  const today = todayNow()
   // ── B-PR-34 ──
   const sort = query.sort ?? 'newest'
   const after = decodeCursor(sort, query.cursor)
-  if (sort !== 'newest' || hasComputedFilter(query) || /* B-PR-42a */ query.supervisor !== undefined || /* B-PR-33 */ query.gate === true) return listComputed(caller, context, query, sort, after, today)
+  if (sort !== 'newest' || hasComputedFilter(query) || /* B-PR-42a */ query.supervisor !== undefined || /* B-PR-33 */ query.gate === true) return listComputed(caller, context, query, sort, after)
   // ── end B-PR-34 ──
+  // Work is late on the clock of the plant it is made at.
+  const today = await caller.withClient((client) => sitesToday(client, serverClock.now()))
   const rows = await caller.withClient(async (client) =>
     client.workOrder.findMany({ where: { AND: [await barWhere(client, context, query.f, listWhere(context, query, today), today) /* N33 */, after ? { id: { lt: after.id } } : {}] }, orderBy: { id: 'desc' }, take: query.limit + 1, select: LIST_SELECT }),
   )
@@ -343,8 +346,9 @@ export async function listWorkOrders(caller: CommandCaller, query: ListQuery) {
  * The list by risk or due date, or with a computed filter: every row of the list's filters (id, status, due date, site),
  * their risk facts, the computed filters, the sort, the page after the cursor; then the page's full rows, in the sort's order.
  */
-async function listComputed(caller: CommandCaller, context: ReturnType<typeof officeContextOf>, query: ListQuery, sort: ListSort, after: SortKey | null, today: BusinessDate) {
+async function listComputed(caller: CommandCaller, context: ReturnType<typeof officeContextOf>, query: ListQuery, sort: ListSort, after: SortKey | null) {
   return caller.withClient(async (client) => {
+    const today = await sitesToday(client, serverClock.now())
     const where = await barWhere(client, context, query.f, listWhere(context, query, today), today) // N33
     const light = await client.workOrder.findMany({ where, select: { id: true, status: true, dueDate: true, siteId: true, site: { select: { timezone: true } } } })
     const facts = await riskFactsOf(client, light.map(riskRowOf), today)
@@ -446,10 +450,10 @@ async function listRowsOf(
  */
 export async function countWorkOrders(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly partyId?: string | undefined; /* N33: the search's and the filter bar's */ readonly q?: string | undefined; readonly f?: string | undefined }) {
   const context = officeContextOf(caller)
-  const today = todayNow()
   // B-PR-03: the customer filter, as the list's.
   const filter = { siteId: query.siteId, partyId: query.partyId, q: query.q }
   return caller.withClient(async (client) => {
+    const today = await sitesToday(client, serverClock.now())
     // N33: the tiles count the rows under the filter bar (its where read once, beside each tile's own terms).
     const barOf = async (without?: 'risk' | 'waitingOn') => (query.f ? barWhere(client, context, query.f, listWhere(context, filter, today), today, without) : {})
     const bar = await barOf()

@@ -147,7 +147,7 @@ async function newStyle(code: string, name: string): Promise<Json> {
     P.manager,
     'POST',
     '/product/styles',
-    { code, name, productType: 'JACKET', season: 'FW27', sizeScaleId: id('product:size-scale:EU-JKT'), sizes: ['50', '52'], baseSize: '52', ppeCategory: 'NOT_PPE', colourways: [{ code: 'BLU', name: 'Blu', colourId: id('product:colour:RED') }], generateSkus: true },
+    { code, name, productType: 'OTHER', season: 'FW27', sizeScaleId: id('product:size-scale:EU-JKT'), sizes: ['50', '52'], baseSize: '52', ppeCategory: 'NOT_PPE', colourways: [{ code: 'BLU', name: 'Blu', colourId: id('product:colour:RED') }], generateSkus: true },
     201,
   )
   await ok(P.manager, 'POST', `/product/styles/${style.id}/revisions`, { changeNote: `First version of ${code}` }, 201)

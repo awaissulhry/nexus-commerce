@@ -1,3 +1,4 @@
+import { nowOrderSchema, talkBeforeSchema } from '../../lib/record-thread/talk/model'
 import { APPROVAL_KINDS } from '@nexus/factory-domain/approvals-out/kinds'
 import { z } from 'zod'
 import { oksSchema } from '../../lib/record-thread/oks'
@@ -18,7 +19,7 @@ const legalBlock = z.object({ name: z.string(), lines: z.array(z.string()) })
 export const portalMeSchema = z.object({
   user: z.object({ id: z.string(), email: z.string(), displayName: z.string(), locale: z.string(), partnerKind: z.string().nullable(), accessUntil: z.string().nullable(), /** "Confirm it's you" may ask for the password. */ hasPassword: z.boolean().optional() }),
   party: z.object({ id: z.string(), name: z.string(), code: z.string(), kinds: z.array(z.string()) }),
-  company: z.object({ id: z.string(), code: z.string(), name: z.string(), legal: z.object({ it: legalBlock, en: legalBlock }) }),
+  company: z.object({ id: z.string(), code: z.string(), name: z.string(), timeZone: z.string().optional(), legal: z.object({ it: legalBlock, en: legalBlock }) }),
   session: z.object({ id: z.string(), createdAt: z.string(), idleExpiresAt: z.string(), absoluteExpiresAt: z.string(), stepUpUntil: z.string().nullable(), /** "Keep me signed in" on this device. */ kept: z.boolean().optional() }),
   preview: z.boolean(),
   terms: z.object({ noticeId: z.string(), label: z.string(), acknowledged: z.boolean() }).nullable(),
@@ -229,6 +230,9 @@ export const partnerThreadSchema = z.object({
   reading: z.object({ lastReadMessageId: z.string().nullable(), newCount: z.number().int(), firstNewMessageId: z.string().nullable() }).nullable().optional(),
   // The factory's designers who write with the customer on this order (first names); absent: none.
   designers: z.array(z.string()).optional().catch(undefined),
+  // The talk before this order; and the order a sent order is now (then nothing new is written here).
+  before: talkBeforeSchema,
+  now: nowOrderSchema,
 })
 export type PartnerThreadRead = z.infer<typeof partnerThreadSchema>
 

@@ -71,6 +71,7 @@
     "reading": "Lettura dell’etichetta di questa taglia…"
   },
   "printer": {
+    "asPdf": "Le etichette arrivano in PDF: stampalo qui.",
     "one": "Stampa su {printer}.",
     "pick": "Quale stampante di etichette?",
     "none": "Questa sede non ha una stampante di etichette. Avvisa l’ufficio.",
@@ -227,6 +228,16 @@
     "SERIAL_SHIPPED": {
       "title": "Questo capo è già stato spedito",
       "body": "La sua etichetta qui non si ristampa. Avvisa l’ufficio."
+    },
+    "NO_FIBRES": {
+      "title": "L’etichetta non dice le fibre di: {parts}",
+      "body": "La legge le chiede per le parti tessili. Le scrive l’ufficio, oppure l’etichetta si stampa senza, con un motivo."
     }
+  },
+  "part": {
+    "SHELL": "tessuto esterno",
+    "LINING": "fodera",
+    "PADDING": "imbottitura",
+    "MEMBRANE": "membrana"
   }
 }

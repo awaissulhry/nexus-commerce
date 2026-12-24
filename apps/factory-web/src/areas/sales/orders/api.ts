@@ -1049,7 +1049,7 @@ export interface SizeInput {
   quantity: number
 }
 
-/** A new line of a typed order: its style, colourway, size grid and (else the customer's list price) its unit price. */
+/** A new line of an order: its style, colourway, size grid and (else the customer's list price) its unit price. */
 export interface NewLineInput {
   styleId: string
   colourwayId: string
@@ -1057,83 +1057,6 @@ export interface NewLineInput {
   unitPrice?: string | null
   /** B-W2b-374 (XF3:02): the options chosen with the line (their surcharges join its price). */
   options?: PickBody[]
-  /** owr-s2-ov2b (BLOCKS A11, A13): the typed New order only — the line's pieces when its sizes follow (above the pieces of `sizes`). */
-  pieces?: number
-}
-
-export interface ManualOrderBody {
-  companyId: string
-  partyId: string
-  contactId?: string | null
-  customerRef?: string | null
-  requestedDate?: string | null
-  promiseDate?: string | null
-  internalNote?: string | null
-  lines: NewLineInput[]
-  /** owr-s2-ov2a (S4's BLOCKS A20 / A21; the override kit): "Do it anyway…" — the reason and every code the 409 named. */
-  override?: OverrideInput
-}
-
-/** The number a new order will get (the company's SALES_ORDER series; nothing is allocated). */
-export async function nextOrderNumber(api: ApiClient, companyId: string, signal?: AbortSignal): Promise<string | null> {
-  return (await api.get('/sales/order-numbers/next', { query: { companyId }, schema: z.object({ number: z.string().nullable() }), signal })).number
-}
-
-const previewLineSchema = z.object({
-  seq: z.number(),
-  styleId: z.string(),
-  colourwayId: z.string(),
-  styleRevisionId: z.string().nullable(),
-  description: z.string().nullable(),
-  quantity: z.number(),
-  sizes: z.array(z.object({ size: z.string(), quantity: z.number(), unitPrice: z.string().nullable().optional() })),
-  unitPrice: z.string().optional(),
-  netAmount: z.number().optional(),
-  vatAmount: z.number().optional(),
-  vatRatePct: z.string().nullable(), // null: VAT is added later (no tax details yet)
-  vatNature: z.string().nullable(),
-  costAmount: z.number().nullable().optional(),
-  /** B-W2b-374: what the line's options add a piece (net; already in its unit price); null: none. */
-  optionsAdd: z.string().nullable().optional(),
-})
-export type PreviewLine = z.infer<typeof previewLineSchema>
-
-export const scheduleStepPreviewSchema = z.object({ seq: z.number(), kind: z.enum(MILESTONE_KINDS), sharePct: z.string().nullable(), amount: z.number().optional(), dueDate: z.string().nullable() })
-
-export const manualPreviewSchema = z.object({
-  ok: z.boolean(),
-  number: z.string().nullable(),
-  problems: z.array(issueSchema),
-  order: z
-    .object({
-      currency: z.string(),
-      taxMode: z.string().nullable(), // null: no tax details yet
-      priceBasis: z.enum(['NET', 'GROSS']),
-      language: z.string(),
-      contactId: z.string().nullable(),
-      paymentTermsId: z.string().nullable(),
-      paymentTerms: z.string().nullable(),
-      depositPct: z.string().nullable(),
-      depositAmount: z.number().nullable().optional(),
-      netAmount: z.number().optional(),
-      vatAmount: z.number().optional(),
-      grossAmount: z.number().optional(),
-      costAmount: z.number().nullable().optional(),
-      lines: z.array(previewLineSchema),
-      schedule: z.array(scheduleStepPreviewSchema),
-    })
-    .nullable(),
-})
-export type ManualPreview = z.infer<typeof manualPreviewSchema>
-
-/** Prices a typed order as it stands (nothing written): totals, the deposit, the schedule, the problems by place. */
-export function previewManualOrder(api: ApiClient, body: ManualOrderBody, signal?: AbortSignal): Promise<ManualPreview> {
-  return api.post('/sales/orders/manual/preview', { body, schema: manualPreviewSchema, signal })
-}
-
-/** "Confirm order": the typed order is made CONFIRMED in one command (its deposit request and schedule with it). */
-export async function createManualOrder(api: ApiClient, body: ManualOrderBody, idempotencyKey: string): Promise<Order> {
-  return (await api.post('/sales/orders/manual', { body, schema: one, idempotencyKey })).order
 }
 
 /**

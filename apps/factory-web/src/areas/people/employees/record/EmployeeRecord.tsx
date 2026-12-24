@@ -27,7 +27,7 @@ import {
   type SiteLine,
   type Team,
 } from '../../_shared/api'
-import { fieldOf, minutesOfHours, ORDER_KEY, peopleCan, problemOf, readProblem, TIME_ZONE } from '../../_shared/model'
+import { fieldOf, minutesOfHours, ORDER_KEY, peopleCan, problemOf, readProblem } from '../../_shared/model'
 import type { Loaded, Notice, SightState } from '../../_shared/parts'
 import { printBadgesHref } from '../../everybody/model'
 import { useEmployeeDialogs } from '../use-dialogs'
@@ -37,6 +37,7 @@ import { EmployeeAttendance } from '../../attendance/employee/EmployeeAttendance
 import { EmployeeSafety } from './safety/EmployeeSafety'
 import { EMPLOYEE_TABS, personOf, type EditDraft, type EmployeeRecordModel, type EmployeeTab, type Rows } from '../view-model'
 import { EmployeeRecordView } from './view/EmployeeRecordView'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/people/employees/<id>` (SCR-085; `?tab=profile|job|documents|activity`): the privacy note's rules for the
@@ -275,7 +276,7 @@ export function EmployeeRecord({ employeeId }: { employeeId: string }) {
     [api, value, load],
   )
 
-  const dialogs = useEmployeeDialogs({ api, can, timeZone: TIME_ZONE, onChanged: () => void load(), onNotice: setNotice })
+  const dialogs = useEmployeeDialogs({ api, can, timeZone: pageTimeZone(), onChanged: () => void load(), onNotice: setNotice })
   const person = value ? personOf(value.employee) : null
   const leaver = value?.leaving?.status === 'OPEN' ? { ...value.leaving, employee: { id: value.employee.id, name: value.employee.name, displayName: value.employee.displayName, employeeCode: value.employee.employeeCode, kind: value.employee.kind, site: value.employee.site, companyId: value.employee.companyId }, openSteps: value.leaving.steps.filter((step) => step.status === 'OPEN').length } : null
 
@@ -295,7 +296,7 @@ export function EmployeeRecord({ employeeId }: { employeeId: string }) {
     dialog: dialogs.dialog,
     notice,
     neighbours,
-    timeZone: TIME_ZONE,
+    timeZone: pageTimeZone(),
   }
 
   return (

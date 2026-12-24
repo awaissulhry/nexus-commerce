@@ -226,7 +226,7 @@ describe('GET /sales/orders/customers/work — every count is the rows its door 
     // The made-up world counts something everywhere it should.
     expect(row).toMatchObject({ late: 1, waitsForYes: 1, depositOpen: 1, priority: { top: 1, high: 1 }, requests: { open: 2 }, replies: 1 })
     // Who only sees orders does not hear that one waits for money.
-    expect(rowOf(await work('onlyOrders', [R1]), R1)).toMatchObject({ late: 1, depositOpen: 0 })
+    expect(rowOf(await work('onlyOrders', [R1]), R1)).toMatchObject({ late: 1, depositOpen: null })
     expect((row.phases as Json[]).find((entry) => entry.phase === 'IN_PRODUCTION')!.count).toBe(1)
     expect((row.phases as Json[]).find((entry) => entry.phase === 'DONE')!.count).toBe(1)
   })

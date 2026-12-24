@@ -115,7 +115,7 @@ describe('the rules per item on the item parameters (PLN-006, PLN-008, PLN-081, 
     const created = await ok('buyer', 'POST', '/planning/item-parameters', { siteId: A.siteA1, itemId: A.leather, itemColourId: A.leatherBLK, lotSizing: 'FIXED', fixedLotQty: '315', scrapPct: '5', delayDays: 2 }, 201, key())
     leatherRow = created.parameters
     expect(leatherRow).toMatchObject({ method: 'ORDERS', lotSizing: 'FIXED', fixedLotQty: '315.0000', lotPeriodDays: null, planLevel: null, scrapPct: '5.00', yieldPct: null, delayDays: 2, version: 1 })
-    expect(leatherRow.rules).toMatchObject({ lotSizing: 'Each order brings 315 FT2, as many as the need takes.', planLevel: null, delay: expect.stringMatching(/^2 days between arrival and use/) })
+    expect(leatherRow.rules).toMatchObject({ lotSizing: 'Each order brings 315 ft², as many as the need takes.', planLevel: null, delay: expect.stringMatching(/^2 days between arrival and use/) })
     expect(leatherRow.rules.scrapYield).toMatch(/multiplied by 1\.05 \(5 % scrap\)/)
     // Refused in words, with the field.
     const fixedAlone = await refused('buyer', 'PATCH', `/planning/item-parameters/${leatherRow.id}`, { version: 1, lotSizing: 'PERIOD' }, 400)

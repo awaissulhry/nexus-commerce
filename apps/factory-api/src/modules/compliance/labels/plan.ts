@@ -1,9 +1,9 @@
 import type { Prisma } from '@nexus/factory-db'
 import { LABELS_VIEW } from '@nexus/factory-domain/compliance/labels/permissions'
 import { activationProblems, hasWholeRange } from '@nexus/factory-domain/compliance/labels/render'
-import { DEFAULT_LAYOUT, hundredthsOf, type CompositionPart } from '@nexus/factory-domain/compliance/labels/rules'
+import { compositionOf, DEFAULT_LAYOUT, hundredthsOf, type CompositionPart } from '@nexus/factory-domain/compliance/labels/rules'
 import { STANDARD_LABEL_SIZE, standardLanguages, type StandardLanguages } from '@nexus/factory-domain/compliance/labels/standard'
-import { computeComposition } from '@nexus/factory-domain/compliance/textile-rules/composition'
+import { computeComposition, type Component, type LacksOnMaterial } from '@nexus/factory-domain/compliance/textile-rules/composition'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { DOCUMENT_KINDS, documentStatus, type DocumentKind } from '@nexus/factory-domain/product/compliance/rules'
 import type { BodyMeasures } from '@nexus/factory-domain/product/sizes/rules'
@@ -15,9 +15,10 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { chosenRevision, readDocuments, readMaker, REVISION_SELECT, styleCompliance } from '../../product/compliance/read'
 import { stockHolds } from '../../production/serials/facts'
 import { readLabelPrinters } from '../../production/serials/store'
+import { printersCanBeAdded } from '../../../platform/print/service'
 import { labelMeasuresOf } from '../certificates/gate'
 import { countryOf } from '../gates/facts'
-import { revisionLines } from '../textile-rules/facts'
+import { fibresLacking, revisionLines } from '../textile-rules/facts'
 import { ownLabelOf } from './own-label'
 import { assertMayManage, labelStyleOf, officeOf, readVisibleStyle, TEMPLATE_SELECT, todayOf, type Reader, type StyleRow } from './store'
 
@@ -29,6 +30,7 @@ import { assertMayManage, labelStyleOf, officeOf, readVisibleStyle, TEMPLATE_SEL
  *   MEASURES            sizes that do not say which body they are for (`usual`: the usual ones can be written into the list in one press)
  *   MEASURES_TO_CHECK   sizes that still say the usual ones for men: no label prints before somebody of the maker says that they are right
  *   PAPER               the declaration or the leaflet is not on file in a language the label prints
+ *   FIBRES              textile parts whose materials name no fibres: the label prints without them only after somebody said so with a reason
  *   CERTIFICATE         no certificate covers every colour and size
  *   NO_PRINTER          the site that makes the garments has no label printer; PRINTER_TOO_SMALL: it has one with smaller labels
  *
@@ -47,6 +49,7 @@ export type LabelAsk =
   | { readonly kind: 'MEASURES'; readonly scaleId: string; readonly sizes: string[]; readonly usual: boolean }
   | { readonly kind: 'MEASURES_TO_CHECK'; readonly scaleId: string; readonly sizes: string[] }
   | { readonly kind: 'PAPER'; readonly paper: DocumentKind; readonly languages: string[] }
+  | { readonly kind: 'FIBRES'; readonly parts: Component[]; readonly materials: Omit<LacksOnMaterial, 'key'>[] }
   | { readonly kind: 'CERTIFICATE' }
   | { readonly kind: 'NO_PRINTER'; readonly siteId: string; readonly site: string }
   | { readonly kind: 'PRINTER_TOO_SMALL'; readonly siteId: string; readonly site: string; readonly printer: NonNullable<LabelWhy['printer']>; readonly label: { readonly widthMm: string; readonly heightMm: string } }
@@ -171,7 +174,8 @@ async function printerAsks(client: Reader, style: StyleRow, question: LabelQuest
   const asks: LabelAsk[] = []
   for (const site of sites) {
     const printers = await readLabelPrinters(client, site.id)
-    if (printers.some((printer) => stockHolds(printer, size))) continue
+    // Where no printer can be added, every label is a PDF: nobody is sent to look for a printer.
+    if (printers.some((printer) => stockHolds(printer, size)) || (printers.length === 0 && !printersCanBeAdded())) continue
     const why = printers.length > 0 ? printerTooSmall(printers, label).why : undefined
     asks.push(why?.printer && why.label ? { kind: 'PRINTER_TOO_SMALL', siteId: site.id, site: site.name, printer: { ...why.printer }, label: { ...why.label } } : { kind: 'NO_PRINTER', siteId: site.id, site: site.name })
   }
@@ -200,6 +204,8 @@ export async function planStandardLabel(caller: CommandCaller, question: LabelQu
         if (open.length > 0) asks.push({ kind: 'PAPER', paper, languages: open })
       }
     }
+    const fibres = await fibresLacking(client, { styleId: style.id, revisionIds: await madeTo(client, style.id) }, inUse ? compositionOf(inUse.composition).composition : [])
+    if (fibres) asks.push({ kind: 'FIBRES', ...fibres })
     const size = own ? { widthMm: own.widthMm.toFixed(2), heightMm: own.heightMm.toFixed(2) } : STANDARD_LABEL_SIZE
     asks.push(...(await printerAsks(client, style, question, size)))
     let missing: string[] = []

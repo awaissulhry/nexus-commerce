@@ -11,6 +11,7 @@ import type { StepData } from '../product/routing/rules'
 import { baseFactor, COST_SCALE, decimalOf, decimalText, QUANTITY_SCALE, roundTo, type RoundTo } from '../product/units/units'
 import type { CellCostView, CostCellView, LabourRateUsedView, MaterialLineView, MaterialPriceView, MissingCode, MissingInputView, OverheadUsedView, WaterfallStepView } from './contracts'
 import { categoryOf, COST_CATEGORIES, pickOverhead, pickRate, type CostCategory, type CostingMaterial, type LabourRate, type OverheadRule } from './inputs'
+import { unitShort } from '../product/units/words'
 
 /**
  * The style cost sheet (features FIN-001, FIN-002, FIN-004; plan §4.7 stage 04-cost), pure: what one garment of each size
@@ -180,7 +181,7 @@ export function prepareSheet(facts: CostFacts): PreparedSheet {
     const material = facts.materials.get(line.itemId)!
     const unit =
       baseFactor(line.uom, material.units) === null
-        ? note(missingOf('MATERIAL_UNIT', { lineId: line.id }, `BOM line ${line.seq} is in ${line.uom}, which ${material.code} does not convert to its base unit ${material.units.baseUom}.`))
+        ? note(missingOf('MATERIAL_UNIT', { lineId: line.id }, `BOM line ${line.seq} is in ${unitShort(line.uom, 'en')}, which ${material.code} does not convert to its base unit ${unitShort(material.units.baseUom, 'en')}.`))
         : null
     const sizes = new Map<string, string>()
     for (const size of facts.sizes) {

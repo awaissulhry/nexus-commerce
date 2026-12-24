@@ -107,6 +107,7 @@
       "confirm": "Cambia"
     },
     "binding": {
+      "noStation": "Non ha ancora una postazione: fino ad allora lavora per il magazzino. Per darne una, l’ufficio apre Sistema › Dispositivi e stampanti › {device} › Postazione e modalità.",
       "title": "Questo tablet ora è",
       "device": "Dispositivo",
       "site": "Stabilimento",

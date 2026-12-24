@@ -20,6 +20,7 @@ import { localeOfPerson, signInHref as portalSignInHref } from '../../../portal/
 import { loadPortalBranding, loadPortalSession, portalServerApi } from '../../../portal/shell/server'
 import { addressFromCookie, PORTAL_ADDRESS_COOKIE } from '../../../portal/signin/model'
 import { signInHref as officeSignInHref, TENANT_COOKIE } from '../../(auth)/_auth/auth-model'
+import { knownTimeZone } from '../../../lib/i18n/clock'
 
 export const generateMetadata = pageTitle('titles:box')
 
@@ -47,7 +48,10 @@ export default async function BoxCodePage({ params, searchParams }: { params: Pr
     const { session } = office
     const locale = pickLocale({ person: session.user.locale })
     const scope = landingCompany(jar.get(SCOPE_COOKIE)?.value, { tenantId: session.tenant.id, userId: session.user.id }, session.company?.code ?? null, session.companies.map((entry) => entry.code))
-    const found = await foundOr(async () => officeBoxData(code, await fetchOfficeBox(await serverApi({ company: scope }), code, typeof company === 'string' ? company : null)))
+    const found = await foundOr(async () => {
+      const read = await fetchOfficeBox(await serverApi({ company: scope }), code, typeof company === 'string' ? company : null)
+      return officeBoxData(code, read, zoneOf(session.companies.find((entry) => entry.code === read.company.code)))
+    })
     if (found === 'unavailable') return page(locale, 'office', <BoxUnavailable />)
     if (found) return page(locale, 'office', <BoxPage data={found} />)
   }
@@ -60,7 +64,7 @@ export default async function BoxCodePage({ params, searchParams }: { params: Pr
     const locale = localeOfPerson(me.user.locale)
     const branding = await loadPortalBranding(me.company.id)
     const brandingTokens = branding ? brandingTokensOf(branding, 'portal') : { name: me.company.name }
-    const found = me.termsDue ? null : await foundOr(async () => portalBoxData(code, await fetchPortalBox(await portalServerApi(), code), me.party.code, named !== null, brandingTokens))
+    const found = me.termsDue ? null : await foundOr(async () => portalBoxData(code, await fetchPortalBox(await portalServerApi(), code), me.party.code, named !== null, brandingTokens, zoneOf(me.company)))
     if (found === 'unavailable') return page(locale, 'outside', <BoxUnavailable />)
     if (found) return page(locale, 'outside', <BoxPage data={found} />)
     return page(locale, 'outside', <BoxNotFoundView customer />)
@@ -86,6 +90,8 @@ const page = (locale: Locale, reader: Reader, children: ReactNode): ReactNode =>
     </I18nProvider>
   </ReaderProvider>
 )
+
+const zoneOf = (company: { readonly timeZone?: string | undefined } | null | undefined): string | undefined => (knownTimeZone(company?.timeZone) ? company.timeZone : undefined)
 
 /** The box, null when this person has none with the code (404, no right to see shipments, a code of another shape), or that the API is away. */
 async function foundOr(read: () => Promise<BoxPageData>): Promise<BoxPageData | 'unavailable' | null> {

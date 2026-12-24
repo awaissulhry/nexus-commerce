@@ -46,9 +46,18 @@ export function ComplianceTab({ style, model, actions }: { style: StyleView; mod
   return (
     <div className="fw-pt fw-pd-cp">
       <ComplianceAnswer style={style} stops={stops.length} />
-      <WhatStops stops={stops} compliance={compliance} model={model} actions={actions} />
+      {/* What stops by law follows from the answer: it is asked first. */}
+      {family === 'NOT_SAID' ? null : <WhatStops stops={stops} compliance={compliance} model={model} actions={actions} />}
+      <NoFibres compliance={compliance} model={model} />
       <LockLine style={style} model={model} actions={actions} words="compliance.lock" />
-      {family !== 'NONE' ? (
+      {family === 'NOT_SAID' ? (
+        // The question and its two answers stand on the first tab, in "What is still open".
+        <p>
+          <Link className="nds-btn sm" href={`${model.prefix}/products/styles/${style.id}?tab=overview#pd-open`}>
+            {t('compliance.answer.answerIt')}
+          </Link>
+        </p>
+      ) : family !== 'NONE' ? (
         <div className="fw-pt-pairs">
           <ClassSection style={style} model={model} actions={actions} />
           <LabelSection style={style} model={model} />
@@ -72,6 +81,28 @@ function ComplianceAnswer({ style, stops }: { style: StyleView; stops: number })
     <AnswerLine icon={<ShieldCheck size={16} />} tone={answer.tone}>
       {boldFirst(t(answer.key, answer.params))}
     </AnswerLine>
+  )
+}
+
+/** A missing point that stops nothing: textile parts whose fibres neither the label nor a material names, with the way to where they are filled in. */
+function NoFibres({ compliance, model }: { compliance: StyleComplianceView | null; model: StyleRecordViewModel }) {
+  const t = useT('products')
+  const locale = useLocale()
+  const fibres = compliance?.fibres
+  if (!fibres) return null
+  const material = fibres.materials[0]
+  return (
+    <Banner
+      tone="warning"
+      title={t('compliance.fibres.missing', { parts: new Intl.ListFormat(locale, { type: 'conjunction' }).format(fibres.parts.map((part) => t(`compliance.fibres.part.${part}`))) })}
+      action={
+        material ? (
+          <Button size="sm" asChild>
+            <Link href={`${model.prefix}/products/materials/${encodeURIComponent(material.id)}?tab=properties`}>{t('compliance.fibres.fill')}</Link>
+          </Button>
+        ) : undefined
+      }
+    />
   )
 }
 
@@ -246,7 +277,7 @@ function ClassCard({ compliance, style, model }: { compliance: StyleComplianceVi
         columns={2}
         labelCase="sentence"
         items={[
-          { label: t('compliance.class.category'), value: t(`ppe.category.${c.category}`), hint: t(`ppe.why.${c.category}`) },
+          { label: t('compliance.class.category'), value: c.said ? t(`ppe.category.${c.category}`) : t('ppe.short.NOT_SAID'), hint: c.said ? t(`ppe.why.${c.category}`) : undefined },
           { label: t('ppe.standard'), value: c.standard ?? '—', hint: c.part ? t('compliance.class.part', { part: c.part, edition: c.edition ?? '—' }) : undefined },
           { label: t('ppe.class'), value: c.ppeClass ?? '—', hint: c.partClass && c.partClass !== c.ppeClass ? t('compliance.class.partClass', { class: c.partClass }) : undefined },
           { label: t('compliance.class.maker'), value: maker ? maker.makerName : t(c.legalMaker === 'BRAND' ? 'compliance.class.brand' : 'compliance.class.company'), hint: maker?.makerAddress },

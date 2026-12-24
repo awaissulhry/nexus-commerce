@@ -264,6 +264,37 @@ describe('what the Shipping page reads of a packed shipment', () => {
     await w.force(`DELETE FROM "SalesOrderMilestone" WHERE id = $1`, [milestone])
   })
 
+  it('an open deposit is said like the step before shipping: before the press and when it leaves, by order and without a sum; a waived one is not', async () => {
+    const milestone = newId()
+    await w.force(`INSERT INTO "SalesOrderMilestone" (id, "tenantId", "companyId", "orderId", "partyId", seq, kind, amount, status) SELECT $1, o."tenantId", o."companyId", o.id, o."partyId", 91, 'DEPOSIT', 76543, 'OPEN' FROM "SalesOrder" o WHERE o.id = $2`, [milestone, w.orders.alpha2])
+    try {
+      const number = (await w.admin<Json>(`SELECT number FROM "SalesOrder" WHERE id = $1`, [w.orders.alpha2]))[0]!.number
+      const shipment = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
+      const look = await get('warehouse', path(shipment.id, 'finish'))
+      expect(look.body, look.text).toMatchObject({ leavingAsks: ['PAYMENT_DUE_AT_SHIP'], notPaid: [number] })
+      expect(look.text).not.toContain('76543')
+      const done = await post('warehouse', path(shipment.id, 'finish'), { boxes: [{ grossWeightKg: '1' }] })
+      expect(done.status, done.text).toBe(200)
+      const asked = await post('warehouse', `/shipping/shipments/${shipment.id}/ship`, { version: done.body.shipment.version })
+      expect([asked.status, asked.body.error?.issues.map((issue: Json) => issue.path)], asked.text).toEqual([409, ['warning/PAYMENT_DUE_AT_SHIP']])
+      // Waived: the customer owes nothing before the goods, so nothing is said.
+      await w.force(`UPDATE "SalesOrderMilestone" SET status = 'WAIVED' WHERE id = $1`, [milestone])
+      expect((await get('warehouse', path(shipment.id, 'finish'))).body).toMatchObject({ leavingAsks: [], notPaid: [] })
+      expect((await post('warehouse', `/shipping/shipments/${shipment.id}/ship`, { version: done.body.shipment.version })).status).toBe(200)
+    } finally {
+      await w.force(`DELETE FROM "SalesOrderMilestone" WHERE id = $1`, [milestone])
+    }
+    // An extra deposit asked after a change has no step of its own: its open request is said all the same.
+    const extra = newId()
+    await w.force(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, currency, amount, "dueDate", "fiscalDocument", "fiscalRule", status, version, "createdAt", "updatedAt") SELECT $1, o."tenantId", o."companyId", o."partyId", o.id, 'ACCONTO', 'EUR', 4321, current_date + 7, 'NONE', 'made-up-rule', 'OPEN', 1, now(), now() FROM "SalesOrder" o WHERE o.id = $2`, [extra, w.orders.alpha2])
+    try {
+      const next = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
+      expect((await get('warehouse', path(next.id, 'finish'))).body).toMatchObject({ leavingAsks: ['PAYMENT_DUE_AT_SHIP'], notPaid: [expect.any(String)] })
+    } finally {
+      await w.force(`DELETE FROM "DepositRequest" WHERE id = $1`, [extra])
+    }
+  })
+
   it('what is open about the price is asked at the same moment: said before the press, passed with it, kept in the history; never a stop', async () => {
     const line = w.lines.alpha2.BLK
     const [before] = (await w.admin<Json>(`SELECT "unitPrice", "netAmount", "vatAmount" FROM "SalesOrderLine" WHERE id = $1`, [line])) as [Json]
@@ -368,6 +399,29 @@ describe('a customer over the credit limit', () => {
     } finally {
       await w.force(`UPDATE "ApprovalRule" SET active = false WHERE id = $1`, [rule])
       await w.force(`UPDATE "PartyCompanyTerms" SET "creditLimitAmount" = NULL, "creditLimitCurrency" = NULL WHERE id = $1`, [terms])
+    }
+  })
+})
+
+describe('two customers with one name', () => {
+  it('each is said with its number behind the name, where it is packed and in the lists; and only while they share it', async () => {
+    const shipment = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
+    const [mine] = (await w.admin<Json>(`SELECT code, "legalName", "tradeName" FROM "Party" WHERE id = $1`, [w.alpha])) as [Json]
+    const [beta] = (await w.admin<Json>(`SELECT id, "tradeName" FROM "Party" WHERE code = 'BRAND-BETA'`)) as [Json]
+    const short = mine.tradeName ?? mine.legalName
+    const said = async () => {
+      const window = (await get('warehouse', path(shipment.id, 'finish'))).body.customer.name
+      const row = (await get('warehouse', '/shipping/shipments?limit=100')).body.shipments.find((one: Json) => one.id === shipment.id)
+      const ready = (await get('warehouse', '/shipping/ready?limit=100')).body.orders.filter((order: Json) => order.partyId === w.alpha).map((order: Json) => order.party.tradeName ?? order.party.legalName)
+      return [window, row.partyTradeName ?? row.partyName, ...new Set(ready)]
+    }
+    expect(new Set(await said())).toEqual(new Set([short]))
+    // Written in another way, it is the same name to who reads it.
+    await w.force(`UPDATE "Party" SET "tradeName" = $2 WHERE id = $1`, [beta.id, short.toUpperCase()])
+    try {
+      expect(new Set(await said())).toEqual(new Set([`${short} (${mine.code})`]))
+    } finally {
+      await w.force(`UPDATE "Party" SET "tradeName" = $2 WHERE id = $1`, [beta.id, beta.tradeName])
     }
   })
 })

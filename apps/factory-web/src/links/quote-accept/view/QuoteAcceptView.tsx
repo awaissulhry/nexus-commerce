@@ -269,7 +269,7 @@ function Accepted({ quote, model, actions }: { quote: LinkQuote; model: QuoteAcc
       <h3 className="fw-qa-h3">{t('done.next')}</h3>
       <ol className="fw-qa-steps">
         {deposit && instructions && <li>{t('done.stepDeposit', { amount: money(instructions.amount, instructions.currency), date: day(instructions.dueDate, locale, model.timeZone) })}</li>}
-        <li>{t('done.stepConfirm')}</li>
+        <li>{t(quote.orderConfirmed ? 'done.stepConfirmed' : 'done.stepConfirm')}</li>
       </ol>
       {/* B-W2b-199: the deposit — the bank transfer and card or SEPA (links/quote-accept/deposit). */}
       <QuoteDeposit quote={quote} timeZone={model.timeZone} onCopy={actions?.onCopy} />

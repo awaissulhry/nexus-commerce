@@ -1,4 +1,5 @@
 {
+  "nextUp": "Successiva: {next}",
   "common": {
     "dismiss": "Chiudi",
     "updated": "Aggiornato alle {time}",
@@ -956,6 +957,7 @@
   },
   "recordType": {
     "SalesOrder": "Ordine",
+    "PortalOrderRequest": "Ordine dal portale",
     "Quote": "Offerta",
     "Invoice": "Fattura",
     "PaymentReminder": "Sollecito",
@@ -990,6 +992,8 @@
     "acceptOrder": "Accetta come ordine",
     "acceptQuote": "Accetta come offerta",
     "refuse": "Rifiuta",
+    "offerMade": "Offerta fatta",
+    "notRefused": "{number} non è stato rifiutato. {why}.",
     "handled": "Qualcun altro ha cambiato quest'ordine dal portale alle {time}",
     "held": {
       "DRAFT": "Il cliente lo sta ancora scrivendo",

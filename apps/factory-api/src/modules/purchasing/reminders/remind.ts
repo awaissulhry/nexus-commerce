@@ -1,6 +1,6 @@
 import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { purchaseOrderDocumentNumber } from '@nexus/factory-domain/purchasing/document'
 import { MAX_TEXT, supplierLanguageOf } from '@nexus/factory-domain/purchasing/orders'
 import { confirmationReminderMail, remindProblem } from '@nexus/factory-domain/purchasing/orders/delivery'
@@ -10,6 +10,7 @@ import { SYSTEM_ACTOR_ID } from '../../../core/context'
 import { sendEmail } from '../../../platform/email-out/outbound'
 import { detailInCommand, onOrder } from '../orders'
 import { officeContextOf, officeOrder, senderOf, type OrderRow } from '../store'
+import { companyZone } from '../../../core/zones'
 
 /**
  * A reminder to confirm a purchase order (B-W2a-52; SCM-087 "Confirmation deadline and reminders"; design
@@ -59,7 +60,7 @@ export async function remindInCommand(tools: CommandTools, current: OrderRow, in
     recipientName: contact.name,
     sentOn: businessDate(sentAt),
     confirmBy: current.confirmBy ?? sentAt,
-    timeZone: BUSINESS_TIME_ZONE,
+    timeZone: await companyZone(tx, current.companyId),
     message: input.message,
   })
   const sent = await sendEmail(tools, { record: { type: 'PurchaseOrder', id: current.id }, sender: input.sender, to: [contact.email], subject: mail.subject, body: mail.body, attachments: file ? [file.id] : [], locale: language })

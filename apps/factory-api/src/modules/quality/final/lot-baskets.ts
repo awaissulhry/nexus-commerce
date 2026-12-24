@@ -102,7 +102,18 @@ export async function looksOfCell(db: Reader, inspection: Pick<InspectionRow, 'i
   }
   const released = releases.reduce((sum, release) => sum + (release.inspectionId === inspection.id ? release.quantity : 0), 0)
   const before = await stillReleased(db, inspection.id, stands, baskets, releases)
-  return { looked: { garments: garmentsLookedAt(stands, [own]), released, ...(own.length === 0 ? { nothing: true } : {}), ...(named.size > seen.size ? { back: true } : {}), ...(before ? { before } : {}) }, once, number }
+  const back = named.size > seen.size
+  const failed = back && stands.length === 0 && (await lastLookFailed(db, inspection, baskets.filter((basket) => named.has(basket.bundleId))))
+  return { looked: { garments: garmentsLookedAt(stands, [own]), released, ...(own.length === 0 ? { nothing: true } : {}), ...(back ? { back: true } : {}), ...(failed ? { failed: true } : {}), ...(before ? { before } : {}) }, once, number }
+}
+
+/** Whether the newest signed look at one of these baskets did not pass, and the basket was not sent back to be mended since. */
+async function lastLookFailed(db: Reader, inspection: Pick<InspectionRow, 'id' | 'workOrderId'>, baskets: readonly CellBasket[]): Promise<boolean> {
+  const others = await db.inspection.findMany({ where: { workOrderId: inspection.workOrderId, status: { in: ['PASSED', 'FAILED'] }, id: { not: inspection.id }, decidedAt: { not: null } }, select: { ...LOOK, status: true, decidedAt: true }, orderBy: [{ decidedAt: 'desc' }, { id: 'desc' }] })
+  return baskets.some((basket) => {
+    const last = others.find((row) => entryOf(namedBy(row), basket) !== undefined)
+    return last?.status === 'FAILED' && (basket.since === null || last.decidedAt!.getTime() > basket.since.getTime())
+  })
 }
 
 type CellBasket = { readonly bundleId: string; readonly from: readonly { readonly bundleId: string; readonly at: Date }[]; readonly garments: number; readonly since: Date | null }

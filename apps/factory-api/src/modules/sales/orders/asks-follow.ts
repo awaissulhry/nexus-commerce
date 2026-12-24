@@ -1,4 +1,4 @@
-import { businessDayRange, businessDate } from '@nexus/factory-domain/core/time'
+import { businessDate } from '@nexus/factory-domain/core/time'
 import { priceInWords } from '@nexus/factory-domain/threads/price-check'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
@@ -11,6 +11,7 @@ import { endLineAsksInCommand } from '../line-asks/refuse' // s2-lines-tabs
 import type { FactoryClient } from '@nexus/factory-db'
 import { DEPOSIT_REQUEST_SOURCE, FLOOR_ASK_SOURCE, floorAskKeysOf, ORDER_ASK_PREFIXES, payRequestKey, REST_REQUEST_SOURCE } from './ask-sources'
 import { lockOrder } from './store'
+import { companyZone, lastMomentOf } from '../../../core/zones'
 
 /**
  * owr-s3-asks (Owner round 2026-12-17, N14 "The asks that break", items 3, 6 and 13) — what we asked a customer about an order follows
@@ -37,8 +38,6 @@ import { lockOrder } from './store'
 
 type Client = FactoryClient | CommandTx
 
-/** The end of a business day (Europe/Rome), the last millisecond: asked for that day, it is overdue the next (as PAY_INVOICE). */
-const endOfDay = (day: Date): Date => new Date(businessDayRange(businessDate(day)).end.getTime() - 1)
 const sameTime = (a: Date | null, b: Date | null): boolean => (a?.getTime() ?? null) === (b?.getTime() ?? null)
 
 export const ENDED = Object.freeze(['CLOSED', 'CANCELLED'] as const)
@@ -52,14 +51,14 @@ export type PayMove = { readonly key: string; readonly do: 'open' | 'reopen' | '
 
 /** What the tasks need to follow the requests (pure): one task per request of the order, by its key. `said`: an "I paid" about it waits for us. */
 export function payMovesOf(
-  order: { readonly status: string },
+  order: { readonly status: string; /** The clock of the company that asks. */ readonly timeZone: string },
   requests: readonly { readonly id: string; readonly status: string; readonly dueDate: Date; readonly rest: boolean; readonly said?: boolean }[],
   tasks: readonly Pick<TaskRow, 'sourceKey' | 'status' | 'dueAt'>[],
 ): PayMove[] {
   return requests.flatMap((request): PayMove[] => {
     const key = payRequestKey(request.rest ? 'BEFORE_SHIPPING' : 'DEPOSIT', request.id)
     const task = tasks.find((row) => row.sourceKey === key)
-    const dueAt = endOfDay(request.dueDate)
+    const dueAt = lastMomentOf(businessDate(request.dueDate), order.timeZone)
     if (request.status === 'OPEN' && !asksNoMoney(order.status)) {
       if (request.said) return task?.status === 'OPEN' ? [{ key, do: 'done', dueAt: null }] : []
       if (!task) return [{ key, do: 'open', dueAt }]
@@ -78,7 +77,7 @@ async function payFacts(db: Client, orderId: string) {
   const said = new Set(notices.flatMap((row) => [row.depositRequestId, row.milestoneId].filter((id): id is string => id !== null)))
   const tasks = (await tasksOfRecord(db, 'SalesOrder', orderId, { kinds: ['PAY_INVOICE'] })).filter((task) => [DEPOSIT_REQUEST_SOURCE.prefix, REST_REQUEST_SOURCE.prefix].includes(task.sourceKey.split(':', 1)[0] ?? ''))
   const requests = rows.map((row) => ({ id: row.id, status: row.status as string, dueDate: row.dueDate, rest: row.milestones.length > 0 && row.milestones.every((step) => step.kind === 'BEFORE_SHIPPING'), said: said.has(row.id) || row.milestones.some((step) => said.has(step.id)) }))
-  return { order, tasks, moves: payMovesOf(order, requests, tasks) }
+  return { order, tasks, moves: payMovesOf({ status: order.status, timeZone: await companyZone(db, order.companyId) }, requests, tasks) }
 }
 
 /** Keeps the order's tasks to pay to its deposit requests. Returns how many it moved. */
@@ -108,12 +107,12 @@ export async function followPayRequests(caller: CommandCaller, orderId: string, 
 
 // ---- item 6: an ended order asks nothing --------------------------------------------------------------------------------------------
 
-/** Why an ask ended with its order, in the customer's language (they read it on the approval). A reason that names an amount is left out: not
- *  everybody there sees prices. */
+/** Why an ask ended with its order, in the customer's language (they read it on the approval). Why we cancelled an order is ours and never said
+ *  here; the words of a refusal were written to the customer, and one that names an amount is left out: not everybody there sees prices. */
 export function endedWhy(what: 'CLOSED' | 'CANCELLED' | 'REFUSED' | 'WITHDRAWN', reason: string | null, language: string | null): string {
   const en = { CLOSED: 'The order was closed', CANCELLED: 'The order was cancelled', REFUSED: 'The order was not accepted', WITHDRAWN: 'The order was withdrawn' }[what]
   const it = { CLOSED: 'L’ordine è stato chiuso', CANCELLED: 'L’ordine è stato annullato', REFUSED: 'L’ordine non è stato accettato', WITHDRAWN: 'L’ordine è stato ritirato' }[what]
-  const why = (reason !== null && priceInWords(reason) === null ? reason : null)?.trim().replace(/[.!?…]+$/u, '') || null
+  const why = (what !== 'CANCELLED' && reason !== null && priceInWords(reason) === null ? reason : null)?.trim().replace(/[.!?…]+$/u, '') || null
   return `${language === 'en' ? en : it}${why ? `: ${why}` : ''}.`.slice(0, 500)
 }
 
@@ -135,14 +134,14 @@ type EndedRecord = { readonly type: 'SalesOrder' | 'PortalOrderRequest'; readonl
 async function waitingOnEnded(db: Client, record: EndedRecord): Promise<Ended | null> {
   let about: { partyId: string; companyId: string; why: string; records: { recordType: string; recordId: string | { in: string[] } }[] } | null = null
   if (record.type === 'SalesOrder') {
-    const order = await db.salesOrder.findUnique({ where: { id: record.id }, select: { id: true, companyId: true, partyId: true, status: true, cancelReason: true, party: { select: { language: true } }, lines: { select: { id: true } } } })
+    const order = await db.salesOrder.findUnique({ where: { id: record.id }, select: { id: true, companyId: true, partyId: true, status: true, party: { select: { language: true } }, lines: { select: { id: true } } } })
     if (!order || !isEnded(order.status)) return null
     const amendments = await db.salesOrderAmendment.findMany({ where: { orderId: order.id }, select: { id: true } })
     const requests = await db.portalOrderRequest.findMany({ where: { salesOrderId: order.id, partyId: order.partyId }, select: { id: true } })
     about = {
       partyId: order.partyId,
       companyId: order.companyId,
-      why: endedWhy(order.status, order.status === 'CANCELLED' ? order.cancelReason : null, order.party.language),
+      why: endedWhy(order.status, null, order.party.language),
       records: [
         { recordType: 'SalesOrder', recordId: order.id },
         { recordType: 'SalesOrderLine', recordId: { in: order.lines.map((line) => line.id) } },

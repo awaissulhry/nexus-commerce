@@ -42,7 +42,7 @@ function depositPage(over: Partial<PayPage> = {}): PayPage {
 function invoicePage(over: Partial<PayPage> = {}): PayPage {
   return depositPage({
     what: { target: 'INVOICE', id: '00000000-0000-4000-8000-0000000002b9', number: 'FT-2026-00042', orderNumber: '#88', quoteDocument: null, issueDate: '2026-10-20', dueDate: '2026-11-19', currency: 'EUR', total: 761280, settled: 228384, open: 532896 },
-    bank: { method: 'BANK_TRANSFER', amount: 532896, currency: 'EUR', dueDate: '2026-11-19', reference: 'Fattura FT-2026-00042', bank: { accountHolder: 'Officina Demo S.r.l.', iban: 'IT60X0542811101000000123456', bic: 'BEXAITMM', bankName: 'Banca Esempio' } },
+    bank: { method: 'BANK_TRANSFER', amount: 532896, currency: 'EUR', dueDate: '2026-11-19', reference: 'FT-2026-00042', bank: { accountHolder: 'Officina Demo S.r.l.', iban: 'IT60X0542811101000000123456', bic: 'BEXAITMM', bankName: 'Banca Esempio' } },
     ...over,
   })
 }

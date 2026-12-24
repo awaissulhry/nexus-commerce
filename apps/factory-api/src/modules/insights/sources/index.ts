@@ -33,6 +33,7 @@ import { shipmentsAtRisk } from './shipments-at-risk'
 // B-W2b-388: my reminders that came back.
 import { reminders } from './reminders'
 import { garmentsOnHold } from './garments-on-hold'
+import { productProtection } from './product-protection'
 import { repairChecks } from './repair-checks'
 // B-SA-044: work-order changes waiting for who may apply them.
 import { workOrderChanges } from './work-order-changes'
@@ -42,6 +43,7 @@ import { floorAsks } from './floor-asks'
 import { accidentsReported, inailDeadlines } from './accidents'
 import { hurtReports } from './hurt-reports'
 import { leftSignIns } from './left-sign-ins'
+import { ownersUnreached } from './owners-unreached'
 import { machinesBroken } from './machines'
 import { mailStopped } from './mail-stopped'
 import { returnsToInspect } from './returns-to-inspect'
@@ -133,8 +135,11 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   HURT_REPORT: hurtReports,
   // People who left and can still sign in to the office.
   LEFT_SIGN_IN_OPEN: leftSignIns,
+  OWNER_UNREACHED: ownersUnreached,
   // A paper that checked pieces wait for.
   PAPER_MISSING: missingPapers,
   // Supplier invoices that need work before anybody can say yes, one row for each company.
+  // Products nobody said yet if they protect their rider: one row with the number.
+  PRODUCT_PROTECTION: productProtection,
   SUPPLIER_INVOICES: supplierInvoices,
 })

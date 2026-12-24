@@ -762,4 +762,24 @@ describe('late is one rule on every page: the promised day is over, or the floor
     // The Work orders list behind the overview's number finds it by the same rule.
     expect(((await ok('office', 'GET', '/production/work-orders?late=true&limit=50')).workOrders as Json[]).map((row) => row.id)).toContain(A.wo1)
   })
+
+  it('the list of the work, its count and the record are late on the clock of the plant that makes it: two clocks 26 hours apart', async () => {
+    const EAST = 'Pacific/Kiritimati'
+    const WEST = 'Etc/GMT+12'
+    const clocks = (here: string, elsewhere: string) => tidy('UPDATE "Site" SET timezone = CASE WHEN id = $1::uuid THEN $2 ELSE $3 END WHERE "tenantId" = $4', [A.siteA1, here, elsewhere, A.tenant])
+    // The floor's word was answered, so only the day counts: the day it is now in the west, over in the east.
+    await promise(businessDate(new Date(), WEST))
+    try {
+      for (const [here, elsewhere, late] of [[EAST, WEST, true], [WEST, EAST, false]] as const) {
+        await clocks(here, elsewhere)
+        const rows = (await ok('office', 'GET', '/production/work-orders?late=true&limit=100')).workOrders as Json[]
+        expect(rows.map((row) => row.id).includes(A.wo1), here).toBe(late)
+        expect((await ok('office', 'GET', '/production/work-orders/counts')).counts.late, here).toBe(rows.length)
+        const own = ((await ok('office', 'GET', '/production/work-orders?sort=risk&limit=100')).workOrders as Json[]).find((row) => row.id === A.wo1)!
+        expect(own.risk.state === 'LATE', `${here} ${JSON.stringify(own.risk)}`).toBe(late)
+      }
+    } finally {
+      await clocks('Europe/Rome', 'Europe/Rome')
+    }
+  })
 })

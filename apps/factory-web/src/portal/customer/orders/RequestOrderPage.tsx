@@ -49,7 +49,7 @@ import { useMockupBig } from '../../../lib/order-lines/mockup-big' // owr-s4-f2b
 import { useMockupSheets } from './mockup-sheets'
 import { useDesignWindow } from './use-design-window' // owr-s1-r5-4: the confirmed order's ONE design window, on the request's waiting artwork
 import { askOnRequest, downloadRequestFilesZip, fetchRequestAsks, mayAddRequestFile, requestDeliveryOf, requestFilesReadOf, requestFilesSideOf, requestLinesOf, requestMaterialsOf, requestRemovedFilesOf, requestStepsOf, requestWaitRowsOf } from './request-look'
-import { offerAskOf, requestPriceToSet, requestWaitingLinesOf } from './request-look' // owr-s1-p4 (FINISH PORTAL H5 + H6)
+import { offerAskOf, quoteHrefOf, requestAgreedOf, requestPriceToSet, requestWaitingLinesOf } from './request-look' // owr-s1-p4 (FINISH PORTAL H5 + H6)
 import { AsksChangesWindow } from './view/AsksChangesWindow'
 import { useOrderWords } from './words'
 import { BOOK_NS } from '../book/model'
@@ -378,6 +378,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
       accept: null,
       tasks: [],
       pay: () => null,
+      quote: (quoteId) => quoteHrefOf(frame.prefix, quoteId),
       chat,
       message: null, // a question from the floor waits on an order in work, never on a Draft or Sent one
       changes: () => setChangesOpen(true),
@@ -456,6 +457,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
               <OrderDesignersSee order={{ recordType: 'PortalOrderRequest', recordId: id }} name={shown.name} customerRef={shown.customerRef} customer={book.model.customer?.name ?? null} offline={offline} />
             ) : null,
             currency: record.request.currency,
+            agreed: requestAgreedOf(record),
             remake,
             designerHelps, // owr-s1-p2
             designerAsked,

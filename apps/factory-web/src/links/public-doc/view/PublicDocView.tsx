@@ -116,9 +116,9 @@ function FoundBody({ page, model, actions }: { page: PublicDocPage; model: Publi
       {page.others.length > 0 && <OthersBanner page={page} actions={actions} />}
       <ProductSection page={page} model={model} />
       <DeclarationSection page={page} model={model} actions={actions} />
-      {page.ppe.category !== 'NOT_PPE' && <CertificateSection page={page} />}
+      {page.ppe && page.ppe.category !== 'NOT_PPE' && <CertificateSection page={page} ppe={page.ppe} />}
       <InstructionsSection page={page} model={model} />
-      {page.ppe.category !== 'NOT_PPE' && <VersionsSection page={page} model={model} />}
+      {page.ppe && page.ppe.category !== 'NOT_PPE' && <VersionsSection page={page} model={model} />}
       {/* B-W2b-357: Report a problem (absent: not drawn). */}
       {model.report && <PublicReportSection model={model.report} actions={actions?.report} />}
       <LookupCard model={model} actions={actions} />
@@ -312,11 +312,11 @@ function PdfArea({ model, file, actions, t, shellLabels }: { model: PublicDocVie
 }
 
 // sec:certificate — The facts an authority or a buyer checks.
-function CertificateSection({ page }: { page: PublicDocPage }) {
+function CertificateSection({ page, ppe }: { page: PublicDocPage; ppe: NonNullable<PublicDocPage['ppe']> }) {
   const t = useT('public-doc')
   const locale = useLocale()
   const day = (value: string) => formatDate(dayInstant(value), { locale, timeZone: 'UTC' })
-  const { ppe, certificate } = page
+  const { certificate } = page
   const standard = ppe.standard ? (ppe.ppeClass ? t('certificate.standardClass', { standard: ppe.standard, ppeClass: ppe.ppeClass }) : ppe.standard) : null
   const items = [
     { label: t('certificate.category'), value: t(`certificate.categoryValue.${ppe.category}`) },

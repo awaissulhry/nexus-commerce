@@ -10,11 +10,11 @@ import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
-import { TIME_ZONE } from '../../_shared/model'
 import type { MonthPanel } from '../api'
 import { closeHeld, dueTone, monthName, monthWords, movedMonth, showMeOf } from '../model'
 import type { AttendanceActions, AttendanceModel } from '../view-model'
 import { said, useAttendanceWords } from './parts'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * Month close (design people.attendance sec:close; D.L. 112/2008 art. 39): the checklist with each item's Show me, the LUL
@@ -66,7 +66,7 @@ function Panel({ model, value, actions }: { model: AttendanceModel; value: Month
   const t = useAttendanceWords()
   const ds = useDsWords()
   const locale = useLocale()
-  const place = { locale, timeZone: TIME_ZONE }
+  const place = { locale, timeZone: pageTimeZone() }
   const month = monthWords(value.month, locale)
   const held = closeHeld(value, model.can)
   const closed = value.state === 'CLOSED'

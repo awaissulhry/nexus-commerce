@@ -1,0 +1,54 @@
+'use client'
+
+import { useState } from 'react'
+import { useOfficeSession } from '../../lib/session/context'
+import { WithMessages } from '../i18n'
+import { maySayProtection, SAY_PROTECTION_NS } from './model'
+import { useSayProtection } from './use-say-protection'
+import { ManyProtection, type AskedProduct } from './view/ManyProtection'
+import { ProtectionQuestion } from './view/ProtectionQuestion'
+
+/**
+ * "Does it protect the rider?" for ONE product, on the page that stopped for it: two answers, one press, and an Undo at the foot of the
+ * page. Then the page reads again and asks what the answer needs (a standard and a certificate, or nothing).
+ */
+export function ProtectionAct(props: { readonly styleId: string; /** The page asks the question itself. */ readonly asked?: boolean; readonly onSaid: () => void }) {
+  return (
+    <WithMessages namespaces={[SAY_PROTECTION_NS]}>
+      <One {...props} />
+    </WithMessages>
+  )
+}
+
+function One({ styleId, asked = false, onSaid }: { readonly styleId: string; readonly asked?: boolean; readonly onSaid: () => void }) {
+  const session = useOfficeSession()
+  const { say, busy, problem } = useSayProtection(onSaid)
+  return <ProtectionQuestion model={{ may: maySayProtection(session.permissions), busy, problem, asked }} onSay={(protects) => void say([styleId], protects)} />
+}
+
+/** The same for MANY: the ticked rows of the list by name, and one answer for them. */
+export function ProtectionWindow(props: { readonly products: readonly AskedProduct[]; readonly onSaid: () => void; readonly onClose: () => void }) {
+  return (
+    <WithMessages namespaces={[SAY_PROTECTION_NS]}>
+      <Many {...props} />
+    </WithMessages>
+  )
+}
+
+function Many({ products, onSaid, onClose }: { readonly products: readonly AskedProduct[]; readonly onSaid: () => void; readonly onClose: () => void }) {
+  const [out, setOut] = useState<ReadonlySet<string>>(new Set())
+  const { say, busy, problem } = useSayProtection(onSaid)
+  const ticked = new Set(products.flatMap((product) => (out.has(product.id) ? [] : [product.id])))
+  return (
+    <ManyProtection
+      model={{ products, ticked, busy, problem }}
+      actions={{
+        onClose,
+        onTick: (id, on) => setOut((now) => new Set(on ? [...now].filter((one) => one !== id) : [...now, id])),
+        onSay: async (protects) => {
+          if (await say([...ticked], protects)) onClose()
+        },
+      }}
+    />
+  )
+}

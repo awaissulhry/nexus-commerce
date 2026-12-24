@@ -17,6 +17,7 @@ import { readBackorders } from '../../shipping/shipments/backorder' // B-CW-013
 import { shownCountsByParty, shownCountsOf, shownStepWhere } from './step-read' // N16: the step shown (the ONE read)
 import { IDS_TERM_MAX, PRODUCTION_WITHHELD } from './production-withheld'
 import { dayOf, type Reader } from './store'
+import type { GroupToday } from '../../../core/today'
 
 /**
  * B-SA-070 (sales page plan N5, picks R5, P10, P17; 13-backend B2; 11-customer-page §3.5 "Where it is", "Waiting on", "Supervisor"):
@@ -174,7 +175,7 @@ export function idsTermOf(text: string): string[] {
 }
 
 /** The production columns of each order of the page, by order id. */
-export async function orderProductionColumns(client: Reader, actor: Actor, viewerId: string, orders: readonly ProductionOrder[], today: BusinessDate): Promise<Map<string, ProductionColumns>> {
+export async function orderProductionColumns(client: Reader, actor: Actor, viewerId: string, orders: readonly ProductionOrder[], today: GroupToday): Promise<Map<string, ProductionColumns>> {
   const out = new Map<string, ProductionColumns>()
   if (orders.length === 0) return out
   const ids = orders.map((order) => order.id)
@@ -212,7 +213,7 @@ export async function orderProductionColumns(client: Reader, actor: Actor, viewe
       stage: row ? (row.stage as BrandStage) : null,
       stageSince: row ? businessDate(row.stageAt) : null,
       stageByHand: row && row.stageSet !== null && row.stageSetAt !== null ? { since: toUtcIso(row.stageSetAt) } : null, // B-MS-006
-      health: row ? shownHealthOf(row, today) : null,
+      health: row ? shownHealthOf(row, today.of(order.companyId)) : null,
       waitingOn: (row?.waitingOn as WaitingOn | null | undefined) ?? null,
       since: row?.waitingSince ? toUtcIso(row.waitingSince) : null,
       held: now && held.has(order.id), // B-CW-020

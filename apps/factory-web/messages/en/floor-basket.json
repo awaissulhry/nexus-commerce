@@ -92,6 +92,8 @@
     "retry": "Try again",
     "designPage": "Design page",
     "designTitle": "Design page · {name}",
+    "productPicture": "Picture of the product",
+    "productTitle": "Picture of the product · {name}",
     "readAloud": "Basket {code}. {state}. {step}",
     "readStep": "Step {at} of {total}: {now}.",
     "readNext": "Next: {next}."
@@ -123,7 +125,7 @@
     "passed": "Passed: {reason}"
   },
   "lock": {
-    "RESTRICTED": "Only a named worker opens this basket.",
+    "RESTRICTED": "You are not named for this basket.",
     "OTHER_TEAM": "This basket is with another team.",
     "askLeader": "Ask the team leader",
     "helpTake": "Take it for the other team",
@@ -320,7 +322,12 @@
       "named_other": "{done} taken back. {names} stay: their work has begun, or somebody changed them.",
       "count_one": "{done} taken back. {count} basket stays: its work has begun, or somebody changed it.",
       "count_other": "{done} taken back. {count} baskets stay: their work has begun, or somebody changed them."
-    }
+    },
+    "pdfLost": "The labels are made, and the PDF did not come.",
+    "pdfOnce_one": "Print the {count} label of {name} again",
+    "pdfOnce_other": "Print the {count} labels of {name} again",
+    "pdfPrint_one": "Print the {count} label of {name}",
+    "pdfPrint_other": "Print the {count} labels of {name}"
   },
   "give": {
     "whom": "Give it to whom?",
@@ -612,6 +619,7 @@
     "releasedTitle": "Released today",
     "undoFor": "Undo the release of {code}",
     "undoOffice": "It went on. The office takes it back.",
+    "withoutFibresSaid": "Nothing was printed yet. The label prints when the garment is passed and released.",
     "ahead": "You can check it now. It is released when this is solved.",
     "wait": {
       "DOCUMENTS": "The EU declaration or the user leaflet is missing",
@@ -648,7 +656,8 @@
       "RETIRED": "It was put away. The office makes a new one.",
       "CERTIFICATE": "Its certificate waits for an answer. The office looks at it.",
       "RULE": "A rule stops it. The office sees which.",
-      "NOT_PRINTABLE": "It cannot be printed. The office sees why."
+      "NOT_PRINTABLE": "It cannot be printed. The office sees why.",
+      "NO_FIBRES": "The label names no fibres for: {parts}. The law asks for them. The office fills them in."
     },
     "withoutMay": "You can release it without the label, with a reason.",
     "withoutLabel": "Release without the label…",
@@ -658,6 +667,12 @@
     "withoutTake": "Take this reason",
     "withoutHeld": "Pick a reason, or write a few words.",
     "goesWithout": "It goes without the garment label",
-    "labelToCome": "It comes later. Look at it when it is sewn in."
+    "labelToCome": "It comes later. Look at it when it is sewn in.",
+    "part": {
+      "SHELL": "the outer fabric",
+      "LINING": "the lining",
+      "PADDING": "the padding",
+      "MEMBRANE": "the membrane"
+    }
   }
 }

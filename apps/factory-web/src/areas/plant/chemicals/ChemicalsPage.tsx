@@ -27,11 +27,12 @@ import {
 } from './model'
 import type { AddState, ArchiveManyState, OpenState, PageNotice, QrState, Read } from './view-model'
 import { ChemicalsPageView } from './view/ChemicalsPageView'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 type Section = 'counts' | 'register' | 'library'
 
 /** Today in the factory's zone (Europe/Rome), the guards' "today". */
-const todayInRome = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+const todayInRome = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 
 /**
  * `/w/<company>/plant/chemicals` (SCR-213; B-W2b-143; design plant.chemicals): three reads — the tiles (GET

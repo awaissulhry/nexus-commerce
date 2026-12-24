@@ -1,6 +1,6 @@
 'use client'
 
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { ArrowLeft, Check, Printer, RotateCcw, Tag, Undo2 } from 'lucide-react'
 import { ELSEWHERE_REASONS, elsewhereWords, NOT_GOOD_REASONS } from '@nexus/factory-domain/production/serials/owed'
 import { REASON_MAX } from '@nexus/factory-domain/production/serials/rules'
@@ -8,7 +8,7 @@ import { Field } from '@nexus/ui/components'
 import { FloorButton, PinPad } from '@nexus/ui/floor'
 import { Modal, Textarea } from '../../../lib/i18n/ds-parts'
 import { formatDayTime } from '../../../lib/i18n/format'
-import { useT } from '../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useStateOf } from '../../../lib/use-state-of'
 import type { LabelsOwedRead, OwedLine, OwedWait } from '../../../record-panels/labels-owed/api'
 import { reasonHeld } from '../../../record-panels/labels-owed/model'
@@ -40,12 +40,18 @@ export interface OwedCardModel {
   /** The line whose labels are printed now. */
   readonly busy: string | null
   readonly waits: readonly OwedWait[]
-  readonly said: { readonly key: 'printed' | 'again' | 'printer' | 'changed' | 'held' | 'offline' | 'failed' | 'forbidden'; readonly count: number } | null
+  readonly said: { readonly key: 'printed' | 'pdf' | 'again' | 'printer' | 'changed' | 'held' | 'offline' | 'failed' | 'forbidden'; readonly count: number } | null
+  /** This card's labels were made as a PDF a moment ago: it did not come, or it can be printed again. */
+  readonly file?: { readonly came: boolean; readonly name: string; readonly count: number } | null
+  /** "Print without them": a textile part has no fibres. */
+  readonly fibresAct?: (line: OwedLine) => ReactNode
   readonly sheet: OwedSheet | null
 }
 
 export type OwedCardAction =
   | { readonly type: 'print'; readonly line: OwedLine }
+  /** The PDF of labels that were made did not come: it is brought again. */
+  | { readonly type: 'file' }
   | { readonly type: 'open'; readonly line: OwedLine; readonly act: OwedSheet['act'] }
   | { readonly type: 'garment'; readonly serialId: string }
   | { readonly type: 'quantity'; readonly quantity: number }
@@ -63,10 +69,18 @@ const nameOf = (line: OwedLine): string => [line.style.name || line.style.code, 
 export function OwedCard({ model, onAction }: { readonly model: OwedCardModel; readonly onAction: (action: OwedCardAction) => void }) {
   const t = useT('floor-owed')
   const lines = model.read.lines.filter((line) => line.owed > 0 || line.elsewhere.length > 0 || line.toLook > 0 || line.looked.length > 0)
-  if (lines.length === 0 && !model.said) return null
+  if (lines.length === 0 && !model.said && (!model.file || model.file.came)) return null
   const held = model.busy ? t('busy') : null
   return (
     <section className="fw-fo-card" aria-label={t('label')}>
+      {model.file ? (
+        <div role={!model.file.came ? 'alert' : 'status'} className="fw-fo-line">
+          <span className="fw-fo-sub">{t(!model.file.came ? 'file.lost' : 'file.made')}</span>
+          <FloorButton size={!model.file.came ? 'lg' : 'md'} variant={!model.file.came ? 'primary' : 'secondary'} block icon={<Printer />} heldReason={held} onClick={() => onAction({ type: 'file' })}>
+            {t(!model.file.came ? 'file.again' : 'file.once', { count: model.file.count, name: model.file.name })}
+          </FloorButton>
+        </div>
+      ) : null}
       {lines.map((line) => {
         const wait = model.waits.find((one) => one.workOrderSizeId === line.workOrderSizeId)
         return (
@@ -81,6 +95,7 @@ export function OwedCard({ model, onAction }: { readonly model: OwedCardModel; r
                 </span>
                 {line.printerFailed ? <span className="fw-fo-sub">{t('printerFailed', { count: line.owed })}</span> : null}
                 {wait ? <Wait wait={wait} size={line.size} /> : null}
+                {wait?.label === 'NO_FIBRES' && line.may.print ? (model.fibresAct?.(line) ?? null) : null}
                 {line.may.print ? (
                   <FloorButton size="md" variant="primary" block icon={<Printer />} heldReason={held} onClick={() => onAction({ type: 'print', line })}>
                     {t(model.busy === line.workOrderSizeId ? 'printing' : 'print')}
@@ -105,6 +120,7 @@ export function OwedCard({ model, onAction }: { readonly model: OwedCardModel; r
                   </span>
                 )}
                 {wait && line.owed === 0 ? <Wait wait={wait} size={line.size} /> : null}
+                {wait?.label === 'NO_FIBRES' && line.owed === 0 && line.may.print ? (model.fibresAct?.(line) ?? null) : null}
                 {line.may.look ? (
                   <FloorButton size="lg" variant="success" block icon={<Check />} heldReason={held} onClick={() => onAction({ type: 'look', line })}>
                     {t('look', { count: line.toLook })}
@@ -154,9 +170,10 @@ export function OwedCard({ model, onAction }: { readonly model: OwedCardModel; r
 
 function Wait({ wait, size }: { readonly wait: OwedWait; readonly size: string }) {
   const t = useT('floor-owed')
+  const parts = new Intl.ListFormat(useLocale(), { type: 'conjunction' }).format((wait.labelWhy?.parts ?? []).map((part) => t(`part.${part}`)))
   return (
     <span role="alert" className="fw-fo-sub">
-      {t(`wait.${wait.label}`, { size })}
+      {t(`wait.${wait.label}`, { size, parts })}
     </span>
   )
 }

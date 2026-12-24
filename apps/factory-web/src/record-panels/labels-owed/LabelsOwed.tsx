@@ -8,7 +8,9 @@ import { useOfficeApi, useOfficeSession } from '../../lib/session/context'
 import { companyPrefix } from '../../lib/session/session'
 import { useUndo } from '../../lib/undo/use-undo'
 import { WithMessages } from '../i18n'
+import { WithoutFibres } from '../without-fibres/WithoutFibres'
 import { StandardLabelAct } from '../standard-label/StandardLabelAct'
+import { labelsCame, labelsOfList, useLastLabels } from '../../lib/garment-labels-pdf'
 import { printLabelsOwed, printNotGood, readLabelsOwed, sayFromElsewhere, sayLookedAt, takeBackElsewhere, takeBackLookedAt, type LabelsOwedRead, type OwedLine, type OwedSubject, type OwedWait } from './api'
 import { LABELS_OWED_NS, owedRightsOf, printable, problemOf, saidOf } from './model'
 import { LabelsOwedView, type ElsewhereDraft, type LabelsOwedAction } from './view/LabelsOwedView'
@@ -50,6 +52,9 @@ function Owed({ on, guard, version, onChanged }: LabelsOwedProps) {
   const rights = useMemo(() => owedRightsOf(session.permissions), [session.permissions])
   const { orderId, workOrderId, shipmentId, bundleId, companyId } = on
   const subject = useMemo<OwedSubject>(() => ({ ...(orderId ? { orderId } : {}), ...(workOrderId ? { workOrderId } : {}), ...(shipmentId ? { shipmentId } : {}), ...(bundleId ? { bundleId } : {}), ...(companyId ? { companyId } : {}) }), [orderId, workOrderId, shipmentId, bundleId, companyId])
+  /** Labels made as a PDF a moment ago: one press prints the file again, and counts nothing. */
+  const listed = labelsOfList(subject)
+  const file = useLastLabels(listed)
 
   const load = useCallback(
     // Without an answer the card is not there: the pages it stands on say their own reads.
@@ -94,14 +99,17 @@ function Owed({ on, guard, version, onChanged }: LabelsOwedProps) {
       let printed = 0
       let lost = false
       const open: OwedWait[] = []
+      const pdf: string[] = []
       for (const id of workOrders) {
         const answer = await printLabelsOwed(api, { workOrderId: id, ...(line ? { workOrderSizeId: line.workOrderSizeId } : {}), ...(shipmentId ? { shipmentId } : {}) }, `${key}.${id}`)
         printed += answer.printed
         lost ||= answer.problem
         open.push(...answer.waits)
+        pdf.push(...(answer.pdf ?? []))
       }
+      const came = await labelsCame(api, pdf, { of: listed, name: line ? `${line.workOrder.number} ${line.size}` : [...new Set((read?.lines ?? []).filter((one) => workOrders.includes(one.workOrder.id) && !open.some((wait) => wait.workOrderSizeId === one.workOrderSizeId)).map((one) => one.workOrder.number))].join(', '), count: printed })
       setWaits(open)
-      if (printed > 0) toast(t('said.printed', { count: printed }), 'success')
+      if (printed > 0 && came) toast(t(pdf.length > 0 ? 'said.pdf' : 'said.printed', { count: printed }), 'success')
       if (lost) setProblem('printer')
       await changed()
     })
@@ -125,9 +133,10 @@ function Owed({ on, guard, version, onChanged }: LabelsOwedProps) {
   const again = (line: OwedLine, body: { readonly quantity: number; readonly reason: string; readonly serialIds?: readonly string[] }) =>
     act(`${line.workOrderSizeId}.again`, async (key) => {
       const answer = await printNotGood(api, { workOrderSizeId: line.workOrderSizeId, ...(bundleId ? { bundleId } : {}), ...(shipmentId ? { shipmentId } : {}), ...body }, key)
+      const came = await labelsCame(api, answer.pdf, { of: listed, name: `${line.workOrder.number} ${line.size}`, count: answer.printed })
       setDraft(null)
       setWaits(answer.waits)
-      if (answer.printed > 0) toast(t('said.again', { count: answer.printed }), 'success')
+      if (answer.printed > 0 && came) toast(t('said.again', { count: answer.printed }), 'success')
       if (answer.problem) setProblem('printer')
       await changed()
     })
@@ -144,6 +153,8 @@ function Owed({ on, guard, version, onChanged }: LabelsOwedProps) {
         })
       case 'print':
         return void print(action.line.workOrderSizeId, [action.line.workOrder.id], action.line)
+      case 'file':
+        return void act('file', async () => void (await file?.again()))
       case 'printAll':
         return void print('all', printable(read?.lines ?? []).workOrders)
       case 'open':
@@ -166,5 +177,5 @@ function Owed({ on, guard, version, onChanged }: LabelsOwedProps) {
     }
   }
   if (!read) return null
-  return <LabelsOwedView model={{ read, prefix, rights, busy, draft, waits, problem, labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} orderId={orderId ?? null} onMade={() => { setWaits([]); void changed() }} /> }} onAction={onAction} />
+  return <LabelsOwedView model={{ read, prefix, rights, busy, draft, waits, problem, file: file ? { came: file.came, name: file.name, count: file.count } : null, labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} orderId={orderId ?? null} onMade={() => { setWaits([]); void changed() }} />, fibresAct: (line, why) => <WithoutFibres workOrderIds={[line.workOrder.id]} why={why} onSaid={() => { setWaits((now) => now.filter((one) => one.label !== 'NO_FIBRES')); void print(line.workOrderSizeId, [line.workOrder.id], line) }} /> }} onAction={onAction} />
 }

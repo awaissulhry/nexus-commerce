@@ -24,6 +24,7 @@ import type { AttachmentView } from '../contract'
 import { contactsInForce } from '../designer/contacts'
 import { hideFiles, showFiles, type FilesToShow } from '../designer/show-files'
 import { POST_ACTION, postPartnerMessage } from '../partner/service'
+import { writePlaceOf } from '../records'
 import { NO_WORDS } from './no-words'
 import { mayShowFiles, postPortalReply, REPLY_COMMAND, replyWaits, type ReplyInput } from '../replies'
 import { contextOf, visibleAttachments, type RecordRef } from '../threads'
@@ -182,7 +183,7 @@ async function postAsWriter(system: CommandCaller, row: Row, record: RecordRef, 
   const writer = await asWriter(system, row.authorId, now)
   // The right to show these files is asked again, before the customer sees one: it may have been taken away in the seconds since.
   const { remindInDays, ...extra } = extraShape.parse(row.extra)
-  await mayShowFiles(writer, record, shown.fileIds, row.createdAt, extra.sameFileOk === true)
+  await mayShowFiles(writer, shown.record, shown.fileIds, row.createdAt, extra.sameFileOk === true)
   if (shown.fileIds.length > 0) await showFiles(writer, writer.factoryContext as OfficeContext, { ...shown, sameFileOk: extra.sameFileOk === true })
   const { message } = await postPortalReply(writer, record, { ...(extra as Extra), body: row.bodyText, attachments: row.attachmentFileIds, keepDraft: true }, waitKey(row.id))
   if (remindInDays !== undefined) await remindWriter(writer, record, message.id, new Date(now.getTime() + remindInDays * 86_400_000), row.id)
@@ -258,8 +259,10 @@ export async function sendDue(system: CommandCaller, waitId: string, options: { 
   if (!taken.result.taken) return 'GOING'
   const version = row.version + 1
   const record = { type: row.recordType, id: row.recordId }
+  // Where it is written now: a sent order made an order in these seconds has its files, and its talk, on the order.
+  const place = (await system.withClient((client) => writePlaceOf(client, record))) ?? record
   // The office's files are shown to the customer with the message; the customer's own are both sides' already.
-  const shown = { shownFor: row.id, record, partyId: row.partyId, fileIds: row.fromPortal ? [] : row.attachmentFileIds }
+  const shown = { shownFor: row.id, record: place, partyId: row.partyId, fileIds: row.fromPortal ? [] : row.attachmentFileIds }
   const sentAs = async (messageId: string): Promise<'SENT'> => {
     await command(system, { name: 'threads.chatWaitSent', input: { waitId, messageId } }, async (tools) => {
       await tools.tx.chatWait.updateMany({ where: { id: waitId, version, state: 'GOING' }, data: { state: 'SENT', messageId, ...NO_WORDS, version: { increment: 1 }, updatedAt: tools.now } })

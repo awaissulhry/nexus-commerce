@@ -236,6 +236,7 @@
       "designHelp": "Il designer aiuta con la grafica",
       "designChange": "Il cliente chiede una modifica della grafica",
       "designBefore": "La domanda al cliente era per l’immagine precedente",
+      "designBack": "La risposta del cliente sulla grafica è stata ritirata: chiedi di nuovo",
       "designWaits": "La grafica attende l’approvazione del cliente",
       "floor": "Il reparto chiede al {to}: {what} ({basket})",
       "floorBare": "Il reparto chiede al {to}: {what}",
@@ -597,6 +598,7 @@
     "totalAfter": "Totale dopo",
     "difference": "Differenza",
     "whyIf": "Perché (se vuoi)",
+    "whyRead": "Il cliente lo legge.",
     "whyHolder": "Per esempio: il cliente ha aggiunto un pilota",
     "askAll": "Chiedi al cliente di accettare il nuovo ordine",
     "askSmall": "Il cliente riceve una riga in chat e un solo pulsante: Accetta. Le modifiche valgono subito in entrambi i casi.",
@@ -1136,56 +1138,6 @@
     "shipToFollows": "Da comunicare",
     "hiddenByBrand": "Nascosto dal cliente"
   },
-  "editor": {
-    "add": {
-      "title": "Aggiungi un modello",
-      "style": "Modello",
-      "styleHint": "Scrivi codice o nome, sceglilo, poi i colori da aggiungere: le loro righe si aprono nella sua griglia.",
-      "placeholder": "Cerca modelli",
-      "searching": "Ricerca dei modelli…",
-      "none": "Nessun modello trovato.",
-      "found_one": "{count} modello",
-      "found_other": "{count} modelli",
-      "estimate": "Solo costi in bozza",
-      "noCost": "Ancora senza scheda costi",
-      "change": "Scegli un altro modello",
-      "colours": "Colori da aggiungere",
-      "go_one": "Aggiungi {count} colore",
-      "go_other": "Aggiungi {count} colori"
-    },
-    "held": {
-      "style": "Prima scegli un modello",
-      "colour": "Scegli almeno un colore"
-    },
-    "empty": {
-      "title": "Ancora nessuna riga",
-      "new": "Aggiungi un modello qui sopra, scegli i colori e scrivi i pezzi per taglia."
-    },
-    "gridCaption": "Pezzi di {style} per colore e taglia",
-    "pricesOf": "Prezzi di {style}",
-    "priceOf": "Prezzo unitario di {colour}",
-    "toFollow": "Taglie in arrivo",
-    "toFollowPieces": "Pezzi di {colour}: le taglie arrivano dopo",
-    "priceKept": "Come accettato",
-    "priceList": "Listino: {price}",
-    "priceListUnknown": "Prezzo di listino del cliente",
-    "col": {
-      "change": "Cambiamento"
-    },
-    "change": {
-      "added": "Aggiunta",
-      "removed": "Tolta",
-      "changed": "Cambiata",
-      "none": "Invariata",
-      "empty": "Scrivi le taglie"
-    },
-    "styleReading": "Lettura del modello…",
-    "styleUnread": "Non è stato possibile leggere il modello: solo le taglie dell'ordine",
-    "lockedLabel": "Righe tenute come sono",
-    "lockedClosed_one": "{colour}: chiusa in anticipo ({count} pezzo): riaprila prima di cambiarla",
-    "lockedClosed_other": "{colour}: chiusa in anticipo ({count} pezzi): riaprila prima di cambiarla",
-    "lockedMtm": "{colour}: un capo su misura, tenuto com'è"
-  },
   "issue": {
     "state": "Nel suo stato di ora l'ordine non accetta questo cambiamento.",
     "lines": "Una riga che gli ordini di lavoro fanno, chiusa in anticipo, o nominata da una spedizione o da una fattura non si toglie: chiudila in anticipo o abbassa le taglie.",
@@ -1434,44 +1386,7 @@
     "noSnapshot": "L'istantanea non è disponibile: le taglie vengono dal cambiamento stesso."
   },
   "newOrder": {
-    "title": "Nuovo ordine",
-    "body": "Inserito dall'ufficio (per esempio un ordine per telefono o per e-mail). Le righe si scrivono dopo; nulla viene salvato fino a Conferma ordine.",
-    "writtenRequest": "Non è ancora un ordine fermo, ma una richiesta a cui rispondere (una mail, una lettera, una telefonata)? Scrivila in In arrivo: lì si risponde e diventa l’offerta o l’ordine.",
-    "writtenRequestLink": "Nuova richiesta in In arrivo",
-    "company": "Azienda che vende",
-    "customer": "Cliente",
-    "customerHint": "Nome, codice, partita IVA o codice fiscale.",
-    "customerPlaceholder": "Cerca clienti",
-    "searching": "Ricerca dei clienti…",
-    "none": "Nessun cliente trovato.",
-    "found_one": "{count} cliente",
-    "found_other": "{count} clienti",
-    "viesWarning": "VIES non valido",
-    "change": "Scegli un altro cliente",
-    "code": "Codice",
-    "taxMode": "Regime fiscale",
-    "noTax": "Ancora nessun dato fiscale: i prezzi sono senza IVA e l’IVA arriva con la fattura.",
     "terms": "Termini di pagamento",
-    "termsNone": "Quelli del cliente",
-    "warnings_one": "Manca ancora una cosa nella scheda del cliente",
-    "warnings_other": "Mancano ancora {count} cose nella scheda del cliente",
-    "contact": "Contatto",
-    "contactHint": "Se c'è, si sceglie il contatto per gli ordini.",
-    "contactDefault": "Quello del cliente",
-    "noEmail": "senza e-mail",
-    "customerRef": "Numero d'ordine del cliente",
-    "customerRefHint": "Il loro numero d'ordine, stampato sui documenti.",
-    "numberLoading": "Lettura del prossimo numero…",
-    "numberUnknown": "Il numero si dà alla conferma dell'ordine.",
-    "number": "Avrà il numero {number} (se un altro ordine non lo prende prima).",
-    "numberDrawn": "Avrà un numero come {number}: le ultime cifre sono estratte a caso al salvataggio.",
-    "addLines": "Aggiungi le righe",
-    "partyStatus": {
-      "PROSPECT": "un potenziale cliente",
-      "ACTIVE": "attivo",
-      "BLOCKED": "bloccato",
-      "ARCHIVED": "archiviato"
-    },
     "taxModes": {
       "IT_B2B": "Impresa italiana",
       "IT_B2C": "Consumatore italiano",
@@ -1480,55 +1395,8 @@
       "EXTRA_EU": "Fuori UE",
       "none": "Ancora nessun dato fiscale"
     },
-    "held": {
-      "customer": "Prima scegli un cliente",
-      "party": "Questo cliente è {status}: non si prendono ordini da lui",
-      "lines": "Aggiungi una riga con almeno un pezzo",
-      "pricing": "Prima il calcolo dei prezzi",
-      "previewFailed": "Non è stato possibile calcolare i prezzi: riprova",
-      "problems": "Prima sistema ciò che il riepilogo elenca",
-      "made": "L’ordine è creato: riprova con i suoi file, o aprilo."
-    },
     "pageTitle": "Nuovo ordine",
-    "reading": "Lettura del cliente…",
-    "state": {
-      "missing": {
-        "title": "Nessun cliente scelto",
-        "body": "Inizia un nuovo ordine dall'elenco degli ordini: la finestra chiede prima il cliente."
-      },
-      "error": {
-        "title": "Non è stato possibile leggere il cliente"
-      }
-    },
-    "startAgain": "Inizia un nuovo ordine",
-    "discard": "Scarta",
-    "confirm": "Conferma ordine",
-    "draft": "Non ancora salvato",
-    "contactIs": "Contatto: {name}",
-    "nothingSaved": "Nulla viene salvato fino a Conferma ordine: le righe restano in questa scheda, anche se si ricarica. La conferma rende subito l'ordine confermato, con la sua richiesta d'acconto.",
-    "details": "Date e nota",
-    "requested": "Data richiesta dal cliente",
-    "requestedHint": "Oggi o dopo; vuota: nessuna.",
-    "promise": "Data promessa",
-    "promiseHint": "Oggi o dopo; vuota: si dà più avanti.",
-    "note": "Nota d'ufficio",
-    "noteHint": "Solo per il personale; mai stampata.",
-    "pricing": "Calcolo dei prezzi…",
-    "depositValue": "{pct} · {amount}",
-    "scheduleLater": "Le scadenze compaiono appena l'ordine ha i prezzi.",
-    "problems_one": "{count} cosa blocca l'ordine",
-    "problems_other": "{count} cose bloccano l'ordine",
-    "problem": {
-      "past": "Una data è oggi o dopo."
-    },
-    "discardAsk": {
-      "title": "Scartare questo nuovo ordine?",
-      "body": "Quello che hai scritto va perso: le righe ({lines}), le date e la nota. Non era ancora salvato nulla.",
-      "keep": "Continua a scrivere"
-    },
-    "window": {
-      "made": "Ordine {number} creato: entra nell'elenco con i prossimi aggiornamenti."
-    }
+    "promise": "Data promessa"
   },
   "portal": {
     "forbidden": "Non puoi vedere in anteprima il portale di questo cliente.",
@@ -2268,9 +2136,6 @@
       "state": "Non è stato possibile registrare la spedizione",
       "failed": "Non è stato possibile registrare la spedizione: riprova"
     }
-  },
-  "priced": {
-    "fromList": "Prezzi dal listino di {customer}"
   },
   "priceCheck": {
     "EQUAL": "Uguale",

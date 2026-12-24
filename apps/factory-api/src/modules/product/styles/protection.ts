@@ -1,0 +1,64 @@
+import type { CheckResult } from '@nexus/factory-domain/core/overrides'
+import { DECLARATIONS_MANAGE } from '@nexus/factory-domain/product/compliance/permissions'
+import { answerCheck, declaredNo, protectionCheck, protectionLost, ridingWear } from '@nexus/factory-domain/product/styles/protection'
+import { actorOf, type RequestContext } from '../../../core/context'
+import type { PpeCategory } from '@nexus/factory-domain/product/styles/rules'
+import type { CommandTx } from '../../../core/command'
+import { COMMERCE_IMPORT_ACTION } from '../commerce-import/action'
+import { mayWrite } from '../materials/store'
+
+type Reads = Pick<CommandTx, 'salesOrderLine' | 'workOrder' | 'item' | 'complianceDocument' | 'ppeRegisterEntry' | 'productSafetyReport' | 'complaint' | 'repairOrder' | 'recallAction' | 'serviceCase' | 'accidentLogEntry' | 'auditLog'>
+
+/**
+ * The products of which a piece was made or sold, or is on its way to be: a confirmed order, work that was released, a move of its garments in
+ * stock. One that was sold before this app shows itself by its papers (a declaration of conformity that was issued, an entry in the register of
+ * protective clothing, a safety report, a line of the accident log, a complaint, a service case, a repair, a recall), or came from the shop,
+ * where its pieces were sold. Each table is asked once for all of them.
+ */
+export async function madeOrSold(tx: Reads, styleIds: readonly string[]): Promise<ReadonlySet<string>> {
+  const found = new Set<string>()
+  const add = (rows: readonly { readonly styleId: string | null }[]) => rows.forEach((row) => row.styleId && found.add(row.styleId))
+  if (styleIds.length === 0) return found
+  const styleId = { in: [...styleIds] }
+  const of = { where: { styleId }, select: { styleId: true }, distinct: ['styleId' as const] }
+  add(await tx.salesOrderLine.findMany({ ...of, where: { styleId, order: { is: { status: { notIn: ['PENDING_APPROVAL', 'CANCELLED'] } } } } }))
+  add(await tx.workOrder.findMany({ ...of, where: { styleId, status: { notIn: ['DRAFT', 'CANCELLED'] } } }))
+  add((await tx.item.findMany({ where: { variant: { is: { styleId } }, stockMoves: { some: {} } }, select: { variant: { select: { styleId: true } } } })).map((row) => ({ styleId: row.variant?.styleId ?? null })))
+  add(await tx.complianceDocument.findMany({ ...of, where: { styleId, kind: 'DECLARATION_OF_CONFORMITY', status: { not: 'DRAFT' } } }))
+  add(await tx.ppeRegisterEntry.findMany(of))
+  add(await tx.productSafetyReport.findMany(of))
+  add(await tx.complaint.findMany(of))
+  add(await tx.repairOrder.findMany(of))
+  add(await tx.serviceCase.findMany(of))
+  add(await tx.accidentLogEntry.findMany(of))
+  add(await tx.recallAction.findMany(of))
+  add((await tx.auditLog.findMany({ where: { recordType: 'Style', recordId: { in: [...styleIds] }, action: COMMERCE_IMPORT_ACTION }, select: { recordId: true }, distinct: ['recordId'] })).map((row) => ({ styleId: row.recordId })))
+  return found
+}
+
+/**
+ * The stop of a change that takes a product's protection away (factory-domain product/styles/protection); null: nothing to ask. A product nobody
+ * spoke about yet counts as protective until now, and riding clothing asks in any case, also after a "yes" and before its first piece.
+ */
+export async function protectionStop(
+  tx: CommandTx,
+  context: RequestContext,
+  style: { readonly id: string; readonly companyId: string | null; readonly name: string; readonly productType: string; readonly ppeCategory: PpeCategory; readonly protectionSaid: boolean },
+  to: PpeCategory,
+): Promise<CheckResult | null> {
+  const lost = protectionLost(style.protectionSaid ? style.ppeCategory : 'CATEGORY_II', to)
+  if (!lost) return null
+  const out = (await madeOrSold(tx, [style.id])).has(style.id)
+  const mayDeclare = mayWrite(actorOf(context), DECLARATIONS_MANAGE, style.companyId)
+  if (style.protectionSaid && out) return protectionCheck(lost, mayDeclare)
+  return out || ridingWear(style.productType) ? answerCheck({ out: out ? [style.name] : [], riding: out ? [] : [style.name], lost, mayDeclare }) : null
+}
+
+/** The same for a product that is being made: riding clothing with "no" from the start. */
+export function declarationStop(
+  context: RequestContext,
+  style: { readonly companyId: string | null; readonly name: string; readonly productType: string; readonly ppeCategory: PpeCategory; readonly protectionSaid: boolean },
+): CheckResult | null {
+  const lost = style.protectionSaid ? declaredNo(style.productType, style.ppeCategory) : null
+  return lost ? answerCheck({ out: [], riding: [style.name], lost, mayDeclare: mayWrite(actorOf(context), DECLARATIONS_MANAGE, style.companyId) }) : null
+}

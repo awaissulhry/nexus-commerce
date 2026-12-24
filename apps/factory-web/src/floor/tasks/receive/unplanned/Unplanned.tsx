@@ -14,6 +14,7 @@ import { ddtFromPad, ddtNumberOf } from '../model'
 import { fetchMaterials, fetchStart, fetchUnplanned, postUnplanned, type Material, type UnplannedReceipt, type UnplannedStart } from './api'
 import { addLine, emptyDraft, firstStage, lineOf, removeLine, sendHeld, unplannedBody, type Draft, type UnplannedStage } from './model'
 import { UnplannedView, type UnplannedAction } from './view/UnplannedView'
+import { heldByNotice } from '../../../model'
 
 /**
  * The live SCR-378 (B-W2b-300; opened from Receive goods' first step, `/floor/receive`): goods that came without a purchase
@@ -229,7 +230,7 @@ export function FloorUnplanned({ frame, onFrame, ddtCode, onBack }: { frame: Fra
       model={{
         frame,
         online,
-        held: me.notice.blocksScans,
+        held: heldByNotice(me.notice),
         stage: !may ? 'noPermission' : start ? stage : 'loading',
         start,
         supplierQuery,

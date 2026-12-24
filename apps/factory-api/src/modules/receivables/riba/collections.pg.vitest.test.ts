@@ -306,9 +306,19 @@ describe('payment received notices (FIN-128)', () => {
     expect(received).toMatchObject({ recordType: 'Payment', params: { paymentId: ribaPayment!.id, netAmount: { $money: 'price', value: { minor: 30000, currency: 'EUR' } } } })
     // The seeded deposit (PAID) told as if just paid: who releases work orders hears production may start.
     const [allocation] = await admin<{ depositRequestId: string }>(`SELECT "depositRequestId" FROM "PaymentAllocation" WHERE id = $1`, [seeded.money.depositAllocationId])
+    // Three who release work orders: of every customer, of this one only, of another one only.
+    const releases = async (name: string, customers: string[]) => {
+      const person = await addUser(h, TENANT, { email: `${name}-${randomBytes(3).toString('hex')}@example.test`, role: 'production_manager' })
+      await admin(`UPDATE "RoleAssignment" SET "partyIds" = $2::uuid[] WHERE "userId" = $1`, [person.id, customers])
+      return person.id
+    }
+    const [everyone, own, others] = [await releases('all', []), await releases('own', [ids.P1]), await releases('others', [ids.P9])]
     const depositEvent = { eventId: newId(), type: 'payment.deposit_paid', payload: { depositRequestId: allocation!.depositRequestId, partyId: ids.P1, orderId: null } }
     expect(await fanOut(system, depositEvent as never)).toBeGreaterThanOrEqual(1)
     expect(await admin(`SELECT 1 FROM "Notification" WHERE "tenantId" = $1 AND "userId" = $2 AND "messageKey" = 'notifications.payments.depositPaid'`, [ids.tenant, owner.id])).toHaveLength(1)
+    const heard = (await admin<{ who: string }>(`SELECT "userId" AS who FROM "Notification" WHERE "tenantId" = $1 AND "messageKey" = 'notifications.payments.depositPaid'`, [ids.tenant])).map((row) => row.who)
+    expect(heard).toEqual(expect.arrayContaining([everyone, own]))
+    expect(heard).not.toContain(others)
     // The customer's notice: held while the switch is off; on (step-up), e-mailed once.
     expect(await sendPaymentNotice(system, ribaPayment!.id)).toEqual({ outboundId: null, held: 'SWITCHED_OFF' })
     await stepUp(h, owner.browser, owner.secret)

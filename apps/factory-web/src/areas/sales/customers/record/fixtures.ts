@@ -61,13 +61,6 @@ import { STEP_UP_CLOSED } from '../../../admin/shared/model'
 // ---- F-SA-276: the Work tab (the waiting strip with made-up reads, the ONE Orders sheet locked to the customer) ----
 import { useT } from '../../../../lib/i18n/provider'
 import { at as ordersAt, BOARD, canOf, LIST_ROWS, TODAY as ORDERS_TODAY } from '../../orders/_demo/fixtures'
-// ---- F-CP-113: the New order page's own lines editor in its window over the Work tab (made-up lines) ----
-import { BLK, BRN, COMPANY, MANUAL_PREVIEW, PARTY as ORDER_PARTY, STYLE, STYLE_ID } from '../../orders/_demo/fixtures'
-import { newKey } from '../../orders/daily-model'
-import { COMPOSER_EMPTY } from '../../orders/record/record-model'
-import type { NewOrderModel } from '../../orders/new/new-model'
-import { NewOrderWindow } from '../../orders/new/view/NewOrderView'
-// ---- end F-CP-113
 // ---- F-CP-107: Drafts of <customer> (made-up portal drafts) and one in its read-only window ----
 import { CATALOGUE_RECORD } from '../../inquiries/demo/fixtures'
 import { REQUEST_STATUS_WORDS } from '@nexus/factory-domain/sales/portal-ordering/rules' // cp-walk: a draft's own state words
@@ -109,7 +102,6 @@ import { DEMO_COMPANIES } from '../../../../shell/design-data'
 import { STEP_UP_CLOSED as ORDERS_STEP_UP_CLOSED } from '../../orders/hooks'
 import type { OrderAbilities } from '../../orders/model'
 import { manyTargetsOf, type ManyRead, type ManyResult, type OrderCommandManyModel, type OrderCommandModel } from '../../orders/list/commands/model'
-import type { NewOrderDialogModel } from '../../orders/list/list-model'
 // ---- end F-CP-112
 // ---- cw T.1 (customer Work tab: every state the seed lacks — made-up orders SEED-SO-0001 … 0014 of a made-up customer) ----
 import { useRecordFrame } from '../../../_shared/record-frame/RecordFrame'
@@ -218,8 +210,6 @@ interface WorkCase {
   readonly view?: RowView
   readonly problem?: string | null
   readonly price?: boolean
-  /** F-CP-113: the lines window open over the sheet (priced lines; or the Discard question). */
-  readonly linesWindow?: 'lines' | 'discard'
   /** F-CP-107: "Drafts of <customer>" shown (its list, none yet, or one draft open in its window). */
   readonly drafts?: 'list' | 'empty' | 'window'
   /** F-CP-114: the ONE customer's-price window open over the sheet (typing, changed meanwhile, a closed order). */
@@ -242,8 +232,6 @@ interface WorkCase {
   readonly many?: 'preview' | 'result'
   /** Orders ticked on the sheet (the bar's Mark N ready… · Close N… · Confirm N…). */
   readonly ticked?: number
-  /** The band's New order window: the customer held (no Change), Add the lines next. */
-  readonly newOrder?: boolean
   // ---- end F-CP-112
   // ---- cw T.1: the Work tab as the live page gives it (W1–W3), and the states the seed lacks ----
   /**
@@ -303,31 +291,6 @@ export const draftRequestOf = (party: Party): CatalogueRecord['request'] => {
 }
 // ---- end cp-walk
 
-/** F-CP-113: the lines window's made-up model (two colour lines, one at the list price, one typed; priced by the API). */
-// cp-walk (F-CP-113): the window names the page's customer (it said "New order · Moto Demo S.r.l." over Moda Demo's page).
-export const linesWindowOf = (kind: 'lines' | 'discard', price: boolean, party: Party): NewOrderModel => ({
-  prefix: '/w/DEMO',
-  can: price ? canOf('owner') : canOf('sales'), // B-CP-011: prices are the Owner's; the real Sales role holds no grain
-  today: ORDERS_TODAY,
-  header: { companyId: COMPANY, partyId: party.id, contactId: ORDER_PARTY.contacts[0]!.id, customerRef: 'PO-ESEMPIO-89' },
-  party: { status: 'ready', value: { ...ORDER_PARTY, id: party.id, code: party.code, legalName: party.legalName, tradeName: party.tradeName ?? null } },
-  number: 'SO-2026-0089',
-  draft: {
-    lines: [
-      { key: newKey(STYLE_ID, BLK.id), lineId: null, styleId: STYLE_ID, colourwayId: BLK.id, sizes: { '48': 2, '50': 2, '52': 2, '54': 2 }, price: '', locked: false },
-      { key: newKey(STYLE_ID, BRN.id), lineId: null, styleId: STYLE_ID, colourwayId: BRN.id, sizes: { '50': 2, '52': 2 }, price: price ? '430' : '', locked: false },
-    ],
-    requestedDate: '2026-12-01',
-    promiseDate: '2026-12-08',
-    internalNote: '',
-  },
-  styles: { [STYLE_ID]: STYLE },
-  composer: COMPOSER_EMPTY,
-  preview: { phase: 'ready', value: MANUAL_PREVIEW, problem: null },
-  busy: false,
-  problem: null,
-  discardAsk: kind === 'discard',
-})
 // F-CW-101: the made-up board as the API answers it now — the seven phases (the domain's rule over the made-up states: one of the two
 // orders in production has started) and the two whys of "Not sent to the factory".
 const DESIGN_PHASES = phaseCountsOf(Object.fromEntries(BOARD.byStatus.map((entry) => [entry.status, entry.count])) as Partial<Record<OrderRow['status'], number>>, 1)
@@ -385,21 +348,6 @@ function manyWindowOf(kind: NonNullable<WorkCase['many']>, rows: readonly OrderR
   const results: Record<string, ManyResult> = kind === 'result' ? { [rows[0]!.id]: { state: 'done' }, [rows[1]!.id]: { state: 'notDone', why: { key: 'commands.many.stale', params: { number: rows[1]!.number }, sheet: true } } } : {}
   return { command: 'ready', targets: manyTargetsOf(rows), reads, reason: kind === 'result' ? 'Made-up: the lot is finished and checked.' : '', phase: kind === 'result' ? 'done' : 'preview', progress: null, results, stepUp: ORDERS_STEP_UP_CLOSED, can }
 }
-/** The band's New order window over the Work tab, the customer of the page held (picked on open, no Change). */
-const newOrderOf = (party: Party, price: boolean): NewOrderDialogModel => ({
-  companies: DEMO_COMPANIES.slice(0, 1),
-  companyId: DEMO_COMPANIES[0].id,
-  results: null,
-  searchProblem: null,
-  party: { ...ORDER_PARTY, id: party.id, code: party.code, legalName: party.legalName, tradeName: party.tradeName ?? null },
-  partyProblem: null,
-  contactId: ORDER_PARTY.contacts[0]!.id,
-  customerRef: '',
-  number: 'SO-2026-0089',
-  incomingHref: '/w/DEMO/sales/incoming?new=1',
-  price,
-  partyLocked: true,
-})
 // ---- end F-CP-112
 
 // ---- cw T.1 (customer Work tab plan; 10-design §8, §9): the states the seed lacks — a busy customer with orders in all seven groups
@@ -739,14 +687,13 @@ function WorkDesign({ work, party }: { work: WorkCase; party: Party }) {
     ...(work.notEqual && work.price !== false ? { extra: { priceMatch: 'NOT_EQUAL' as const } } : {}),
     ...(work.notEqual && work.price === false ? { priceHeld: true } : {}),
     empty: workEmptyOf(view, null, name, t, `/w/DEMO/sales/customers/${party.id}?tab=work&rows=all`), // F-CP-101: per view
-    // ---- F-CP-112: the row's Next steps window, the ticked orders and their bulk window, the band's New order window ----
+    // ---- F-CP-112: the row's Next steps window, the ticked orders and their bulk window ----
     // cp-walk: the ticked orders' bar decides yeses too (Confirm N…), not only while a window is open.
     ...(work.command || work.many || work.ticked ? { commands: { window: work.command ? commandWindowOf(work.command, work.rows ?? [], can) : null, moved: [], receipt: null, many: work.many ? manyWindowOf(work.many, (work.rows ?? []).slice(0, 3), can) : null, decide: work.role !== 'manager' } } : {}),
     ...(work.ticked ? { selected: (work.rows ?? []).slice(0, work.ticked).map((row) => row.id) } : {}),
     // cp-walk: the bar's acts by each one's own right, as the live page reads them. F-CW-202 (10-design §4, §8): the Owner and the
     // Production manager assign supervisors, Sales does not; everyone here writes notes, replies and tasks (threads.post, tasks.manage).
     bulkCan: { supervisor: work.role === 'manager' || work.price !== false, note: true, task: null, reply: true },
-    ...(work.newOrder ? { newOrder: newOrderOf(party, can.price) } : {}),
     // ---- end F-CP-112
     ...(work.unread ? { unread: work.unread } : {}), // F-CP-107 (cp-fx16)
     ...live, // cw T.1: the live tab's own options, over the earlier cases' ones
@@ -778,7 +725,6 @@ function WorkDesign({ work, party }: { work: WorkCase; party: Party }) {
       createElement(OrdersListView, { model: work.priceWindow && work.price !== false ? { ...list, priceCheck: priceWindowOf(work.priceWindow) } : list /* F-CP-114 */, actions: work.live ? liveDoors(work, can.price) /* cw T.1 */ : workDoors(work, can.price) }),
     ),
     // owr-s2-32 step 4b: no foot line under the sheet (no place in the design).
-    work.linesWindow ? createElement(NewOrderWindow, { model: linesWindowOf(work.linesWindow, work.price !== false, party) }) : null, // F-CP-113
   )
 }
 // ---- end F-SA-276
@@ -1247,16 +1193,12 @@ export const designScreen = defineDesignScreen<CustomerCase>({
       model: workCase('MODA-DEMO', { reads: STRIP_READY, rows: workRows(by('MODA-DEMO'), () => ({ netAmount: undefined, grossAmount: undefined, paid: undefined, balance: undefined })), price: false }, { can: { ...RECORD_CAN, price: false }, quotes: loaded(withoutMoney(QUOTES)), orders: loaded(withoutMoney(ORDERS)) }),
     },
     { id: 'quotes-orders-empty', label: 'F-CP-101 · Work: All orders, none yet ("<customer> has no order yet.")', model: workCase('NUOVO-PROVA', { reads: STRIP_READY, rows: [] }) },
-    // ---- F-CP-113: "Add the lines" — the New order page's own editor in a large centred window over the Work tab (one editor, two doors).
-    { id: 'work-new-order-lines', label: 'F-CP-113 · Work: New order › Add the lines — the lines editor in a large window on this page (no page hop)', model: workCase('MODA-DEMO', { reads: STRIP_READY, rows: workRows(by('MODA-DEMO')), linesWindow: 'lines' }) },
-    { id: 'work-new-order-lines-no-price', label: 'F-CP-113 · Sales worker without prices: the same window, "Priced from <customer>\'s price list", no price typed', model: workCase('MODA-DEMO', { reads: STRIP_READY, rows: workRows(by('MODA-DEMO')), linesWindow: 'lines', price: false }) },
     // ---- F-CP-107 → F-CQ-303: the customer's portal drafts, read only, are Quotes & incoming's "Customer is writing" (the WRITING door;
     // a row docks its conversation; Open: its window) — no longer a view of the Work tab.
     { id: 'work-drafts', label: 'F-CQ-303 · Quotes & incoming › Customer is writing: two portal drafts, read only (one live update waiting)', model: workCase('MODA-DEMO', { reads: STRIP_READY, rows: [], drafts: 'list' }, { tab: 'quotes', can: { ...RECORD_CAN, inquiries: true } }) },
     { id: 'work-drafts-no-price', label: 'F-CQ-303 · Customer is writing as a Sales worker without prices: no Value column, readiness counted of 6', model: workCase('MODA-DEMO', { reads: STRIP_READY, rows: [], drafts: 'list', price: false }, { tab: 'quotes', can: { ...RECORD_CAN, inquiries: true } }) },
     { id: 'work-drafts-empty', label: 'F-CQ-303 · Customer is writing: none in the portal yet', model: workCase('MODA-DEMO', { reads: STRIP_READY, rows: [], drafts: 'empty' }, { tab: 'quotes', can: { ...RECORD_CAN, inquiries: true } }) },
     { id: 'work-drafts-window', label: 'od-w2.3 · Customer is writing: each row opens the office draft page, editable (the read-only window went); N still open', model: workCase('MODA-DEMO', { reads: STRIP_READY, rows: [], drafts: 'window' }, { tab: 'quotes', can: { ...RECORD_CAN, inquiries: true } }) },
-    { id: 'work-new-order-discard', label: 'F-CP-113 · Discard asks first when something is typed', model: workCase('MODA-DEMO', { reads: STRIP_READY, rows: workRows(by('MODA-DEMO')), linesWindow: 'discard' }) },
     // ---- F-CP-114: "Set customer's price…" (row ⋯, or the Customer's price cell) — the ONE window, price holders only.
     { id: 'work-price-window', label: 'F-CP-114 · Work: Set customer\'s price… — per line a unit price or a line total, the PO file, an optional order total', model: workCase('MODA-DEMO', { reads: STRIP_READY, rows: workRows(by('MODA-DEMO')), priceWindow: 'edit' }) },
     { id: 'work-price-window-stale', label: 'F-CP-114 · Changed meanwhile (409): "Someone changed these prices meanwhile. Here they are now."', model: workCase('MODA-DEMO', { reads: STRIP_READY, rows: workRows(by('MODA-DEMO')), priceWindow: 'stale' }) },
@@ -1271,9 +1213,7 @@ export const designScreen = defineDesignScreen<CustomerCase>({
     { id: 'work-not-equal-no-price', label: 'F-CP-141 · As Sales worker: a shared view with the price term — one line, no rows, Show all orders; no Not equal in Views ▾, no count', model: workCase('MODA-DEMO', { reads: STRIP_READY, rows: [], price: false, notEqual: 'held' }, { can: { ...RECORD_CAN, price: false } }) },
     { id: 'work-price-window-no-price', label: 'F-CP-114 · As Sales worker (no price grain): no door, no window, no call', model: workCase('MODA-DEMO', { reads: STRIP_READY, rows: workRows(by('MODA-DEMO'), () => ({ netAmount: undefined, grossAmount: undefined })), price: false, priceWindow: 'edit' }, { can: { ...RECORD_CAN, price: false } }) },
     { id: 'quotes-orders-empty-production', label: 'F-CP-101 · Work: In production, nothing (the way to All orders)', model: workCase('NUOVO-PROVA', { reads: STRIP_READY, rows: [], view: 'IN_PRODUCTION' }) },
-    // ---- F-CP-112 (SCR-033): New order in place, the row's Next steps window, the bulk window (light / dark; 375 / 1440 / 1920) ----
-    { id: 'work-new-order', label: 'F-CP-112 · Work: New order from the band — the customer held (no Change), Add the lines opens the lines window here', model: workCase('MODA-DEMO', { reads: STRIP_READY, rows: workRows(by('MODA-DEMO')), newOrder: true }) },
-    { id: 'work-new-order-no-price', label: 'F-CP-112 · As Sales worker (no price grain): the same window says "Priced from <customer>\'s price list"', model: workCase('MODA-DEMO', { reads: STRIP_READY, rows: workRows(by('MODA-DEMO'), () => ({ netAmount: undefined, grossAmount: undefined })), newOrder: true, price: false }, { can: { ...RECORD_CAN, price: false } }) },
+    // ---- F-CP-112 (SCR-033): the row's Next steps window, the bulk window (light / dark; 375 / 1440 / 1920) ----
     { id: 'work-command-ready', label: 'F-CP-112 · Work: row ⋯ Next steps › Mark ready… — the order page\'s own dialog on the order as read (a reason)', model: workCase('MODA-DEMO', { reads: STRIP_READY, rows: commandRows(by('MODA-DEMO')), command: 'ready' }) },
     { id: 'work-command-close', label: 'F-CP-112 · Close order… on a shipped order not settled: "not settled" in words and a reason — never an amount', model: workCase('MODA-DEMO', { reads: STRIP_READY, rows: commandRows(by('MODA-DEMO')), command: 'close', price: false }, { can: { ...RECORD_CAN, price: false } }) },
     { id: 'work-command-held', label: 'F-CP-112 · Mark ready… held in the order page\'s words: the order moved since the row was read (not in production)', model: workCase('MODA-DEMO', { reads: STRIP_READY, rows: commandRows(by('MODA-DEMO')), command: 'held' }) },

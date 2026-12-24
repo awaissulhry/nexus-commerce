@@ -314,7 +314,7 @@ describe('a work order from order lines (MES-001, MES-002)', () => {
       dueDate: '2026-12-10',
       release: null,
       nextActions: ['RELEASED', 'CANCELLED'],
-      orders: [{ id: order.orderId, number: order.number, partyId: A.brand, depositRequired: false }],
+      orders: [{ id: order.orderId, number: order.number, partyId: A.brand }],
       pieces: 5,
       progress: { counted: false },
     })
@@ -578,7 +578,7 @@ describe('the release (MES-005, MES-076; A1 §2.5)', () => {
     expect(refusal.issues).toEqual([
       {
         path: `materials/${A.leather}/${A.leatherRED}`,
-        message: 'SEED-LEA-100 RED: 48.16 FT2 needed, 0 usable on hand and 151.76 promised to other released work orders, so 48.16 FT2 short. On hand but not usable: 50 FT2 no chromium VI test result yet.',
+        message: 'SEED-LEA-100 RED: 48.16 ft² needed, 0 usable on hand and 151.76 promised to other released work orders, so 48.16 ft² short. On hand but not usable: 50 ft² no chromium VI test result yet.',
       },
     ])
     expect((await release(workOrder.id, { materialOverride: { reason: 'x' } })).statusCode).toBe(400)
@@ -586,7 +586,7 @@ describe('the release (MES-005, MES-076; A1 §2.5)', () => {
     const reason = 'The red lot passes its Cr VI test on Monday; cutting starts Tuesday'
     const response = await release(workOrder.id, { materialOverride: { reason } })
     expect(response.statusCode, response.body).toBe(200)
-    expect(response.json().workOrder.release).toMatchObject({ materialOverride: { reason, shortages: [expect.stringMatching(/^SEED-LEA-100 RED: 48.16 FT2 needed/)] } })
+    expect(response.json().workOrder.release).toMatchObject({ materialOverride: { reason, shortages: [expect.stringMatching(/^SEED-LEA-100 RED: 48.16 ft² needed/)] } })
     const audit = (await admin(`SELECT reason, after->'materialOverride'->>'reason' AS override FROM "AuditLog" WHERE "recordId" = $1 AND action = 'workorders.release'`, [workOrder.id]))[0]
     expect(audit).toEqual({ reason, override: reason })
     const [event] = await admin(`SELECT payload->>'materialOverride' AS flag FROM "OutboxEvent" WHERE type = 'workorder.released' AND subject = $1`, [workOrder.id])
@@ -736,7 +736,7 @@ describe('releases at once take their turns (one transaction each, the site rele
     expect(answers.map((answer) => answer.statusCode).sort()).toEqual([200, 409])
     const refusal = answers.find((answer) => answer.statusCode === 409)!.json().error
     expect(refusal.message).toMatch(/\(material\)/)
-    expect(refusal.issues[0].message).toMatch(/^SEED-LEA-100 BLK: (96.32|100.8) FT2 needed, 150 usable on hand and (100.8|96.32) promised to other released work orders/)
+    expect(refusal.issues[0].message).toMatch(/^SEED-LEA-100 BLK: (96.32|100.8) ft² needed, 150 usable on hand and (100.8|96.32) promised to other released work orders/)
     const won = answers.find((answer) => answer.statusCode === 200)!.json().workOrder
     expect(won.batchNumber).toBe('BB-00001')
   })

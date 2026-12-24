@@ -13,13 +13,14 @@
   "note": {
     "PARTLY_SHIPPED": "{shipped} di {total} spediti",
     "CANCELLED": "Annullato",
-    "REFUSED": "Rifiutato",
+    "REFUSED": "Abbiamo detto no",
     "QUOTE": "Un'offerta",
     "WAITS_FOR_APPROVAL": "In attesa di approvazione",
     "WAITS_FOR_PRINT": "Confermato: attende la stampa",
     "PRINTED": "Stampato",
     "BEING_PACKED": "Controllato, in imballaggio",
-    "WAITS_FOR_RELEASE": "Attende il rilascio della qualità"
+    "WAITS_FOR_RELEASE": "Attende il rilascio della qualità",
+    "QUOTE_OVER": "Offerta chiusa"
   },
   "tail": {
     "PARTLY_SHIPPED": "{shipped} di {total}"

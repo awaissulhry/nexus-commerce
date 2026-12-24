@@ -266,6 +266,15 @@ describe('ten seconds before the customer reads it', { timeout: SLOW_TEST_TIMEOU
       await planted(h, [{ sql: `UPDATE "StoredFile" SET "createdById" = NULL WHERE id = $1`, values: [ours.id] }])
       expect((await lookAtFiles(plain, ORDER(), [(await made(plain, card)).id])).files[0]!.word).toBe('STAYS')
       await planted(h, [{ sql: `UPDATE "StoredFile" SET "createdById" = $2 WHERE id = $1`, values: [ours.id, by] }])
+      // Nor when one of us put it by hand on the request of somebody we do not know yet: it is that stranger's design.
+      const stranger = newId()
+      await planted(h, [
+        { sql: `INSERT INTO "Inquiry" SELECT * FROM jsonb_populate_record(NULL::"Inquiry", (SELECT to_jsonb(i) || jsonb_build_object('id', $1::text, 'number', 'SEED-INQ-9099', 'partyId', NULL) FROM "Inquiry" i LIMIT 1))`, values: [stranger] },
+        { sql: `UPDATE "StoredFile" SET "recordType" = 'Inquiry', "recordId" = $2 WHERE id = $1`, values: [ours.id, stranger] },
+      ])
+      expect(await adminOf(h)(`SELECT id FROM "Inquiry" WHERE id = $1`, [stranger])).toHaveLength(1)
+      expect((await lookAtFiles(plain, ORDER(), [(await made(plain, card)).id])).files[0]!.word).toBe('STAYS')
+      await planted(h, [{ sql: `UPDATE "StoredFile" SET "recordType" = 'Colour', "recordId" = $2 WHERE id = $1`, values: [ours.id, colour!.id] }])
       // The same chain, but it began on their order: a design of theirs, wherever its copies went.
       await planted(h, [{ sql: `UPDATE "StoredFile" SET "sourceFileId" = NULL WHERE id = $1`, values: [onTheirOrder.id] }])
       expect((await lookAtFiles(plain, ORDER(), [(await made(plain, card)).id])).files[0]!.word).toBe('STAYS')

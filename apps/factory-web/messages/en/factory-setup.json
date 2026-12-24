@@ -7,7 +7,8 @@
   "hide": "Hide the points",
   "lists": {
     "order": "To take the first order",
-    "floor": "To start the floor"
+    "floor": "To start the floor",
+    "later": "Done at going live"
   },
   "state": {
     "done": "done",
@@ -26,6 +27,13 @@
     "add": "Add…",
     "open": "Open…",
     "switchOn": "Switch on"
+  },
+  "next": {
+    "done": "{point}: done",
+    "more": "{point}: there is one more to look at",
+    "all": "{point}: done. Every point is done",
+    "to": "Next: {point}",
+    "close": "Close this line"
   },
   "point": {
     "company": "Company, and what its papers need",
@@ -83,9 +91,9 @@
       "done": "{names}"
     },
     "einvoice": {
-      "none": "{name} is not connected: its invoices cannot be sent to the tax office",
+      "none": "Until the app is connected to the tax office, your bookkeeper must send the e-invoices of {name}",
       "paused": "{name}: the connection is paused, invoices wait",
-      "test": "{name}: connected as a test, invoices are not sent yet",
+      "test": "{name}: connected as a test, no invoice goes to the tax office. A technician makes it live",
       "done": "{names}"
     },
     "numbers": {
@@ -128,6 +136,8 @@
       "none": "None yet. An order takes its price from here",
       "draft": "Written, but not in force yet",
       "notMine": "None yet. Who keeps the prices makes it",
+      "lone": "“{name}” is in force, but no customer has it: no order gets its price. Say who gets it",
+      "loneNotMine": "“{name}” is in force, but no customer has it: no order gets its price. Who keeps the prices says who gets it",
       "done": "In force"
     },
     "portalRules": {
@@ -163,7 +173,7 @@
       "done": "Stored: {names}"
     },
     "floorNames": {
-      "open": "{name}: none on record. Until then the floor waits",
+      "open": "{name}: none on record. Until then the floor waits. Or let the floor write the station only: then it needs none",
       "letter": "{name}: say when the workers got the letter. Until then the floor waits",
       "notMine": "{name}: none on record. The production manager writes it down",
       "station": "The floor writes the station, no names: {names}",
@@ -177,6 +187,7 @@
       "done_other": "{count} connected"
     },
     "printer": {
+      "asPdf": "Labels print as a PDF: nothing to add",
       "none": "Without a printer each piece asks for a reason",
       "done_one": "1 printer",
       "done_other": "{count} printers"
@@ -245,7 +256,7 @@
       "done_other": "{count} boxes"
     },
     "phones": {
-      "off": "Alarms on sleeping phones are not switched on yet: the server has no keys for them. Until then a call shows only on an open page.",
+      "off": "The server’s keys are set at going live. Until then a call for help shows only on an open page: no sleeping phone rings",
       "none": "Nobody who is called for help has a phone of their own here yet.",
       "some": "{broken} of {count} phones cannot ring: {names}",
       "done": "{count} phones can ring, also when they sleep."

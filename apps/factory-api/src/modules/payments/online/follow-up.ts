@@ -1,5 +1,5 @@
 import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { businessDate, businessDayRange, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { amountText, receiptMail, type IntentMethod } from '@nexus/factory-domain/payments/online/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { sendEmail } from '../../../platform/email-out/outbound'
@@ -10,6 +10,7 @@ import { lockMoney } from '../locks'
 import { processPayments, type PaymentsRuntime } from './runtime'
 import { readIntent, targetFacts, targetOf, type IntentRow, type Reader } from './store'
 import { payInvoiceKey } from './task-source'
+import { companyZone, lastMomentOf } from '../../../core/zones'
 
 /**
  * What follows an online payment, in the worker (B-W2b-185), each in its own command so none of it can undo the payment:
@@ -37,9 +38,6 @@ import { payInvoiceKey } from './task-source'
 
 const PAY_TASK_EVENTS = ['invoice.issued', 'payment.allocated', 'payment.allocation_reversed', 'payment.overpayment_released', 'invoice.sdi_status_changed'] as const
 
-/** The end of a business day (Europe/Rome), the last millisecond: a request due that day is overdue the next. */
-const endOfDay = (day: string): Date => new Date(businessDayRange(day).end.getTime() - 1)
-
 /** The invoice a pay-task event is about, or null. */
 async function invoiceOfEvent(db: Reader, type: string, payload: Record<string, unknown>): Promise<string | null> {
   if (type === 'payment.allocated' || type === 'payment.allocation_reversed') return payload.target === 'INVOICE' && typeof payload.targetId === 'string' ? payload.targetId : null
@@ -55,7 +53,7 @@ async function payTaskMove(db: Reader, invoiceId: string): Promise<{ readonly mo
   const facts = await targetFacts(db, 'INVOICE', invoiceId)
   if (!facts || (facts.docType !== 'TD01' && facts.docType !== 'TD24')) return { move: null, facts, dueAt: null }
   const asks = facts.open > 0 && facts.status !== 'REJECTED'
-  const dueAt = facts.dueDate ? endOfDay(facts.dueDate) : null
+  const dueAt = facts.dueDate ? lastMomentOf(facts.dueDate, await companyZone(db, facts.companyId)) : null
   const [task] = await tasksOfRecord(db, 'Invoice', invoiceId, { kinds: ['PAY_INVOICE'], sourceKey: payInvoiceKey(invoiceId) })
   if (!asks) return { move: task?.status === 'OPEN' ? 'close' : null, facts, dueAt }
   if (!task) return { move: 'open', facts, dueAt }

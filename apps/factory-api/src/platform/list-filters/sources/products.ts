@@ -18,7 +18,7 @@ import { officeOf as projectsDoor, readableWhere } from '../../../modules/produc
 import { styleWall } from '../../../modules/product/styles/styles'
 import { roundWall } from '../../../modules/sales/samples/rounds'
 import { officeOf as samplesDoor } from '../../../modules/sales/samples/store'
-import { filterSource, libraryOperationChoices, materialColourChoices, partyChoices, peopleOf, plainChoices, productTypeChoices, sizeScaleChoices, styleChoices, userChoices, type FilterSource } from '../source'
+import { companyChoices, filterSource, libraryOperationChoices, materialColourChoices, partyChoices, peopleOf, plainChoices, productTypeChoices, sizeScaleChoices, styleChoices, userChoices, type FilterSource } from '../source'
 
 /** N33 — the choices of the filter bars of the product pages, each through the list's own door and wall. */
 export const PRODUCTS_FILTERS: readonly FilterSource[] = [
@@ -28,6 +28,7 @@ export const PRODUCTS_FILTERS: readonly FilterSource[] = [
     type: productTypeChoices((actor) => ({ styles: { some: styleWall(actor) } })),
     season: plainChoices(async ({ db, actor }) => (await db.style.findMany({ where: styleWall(actor), distinct: ['season'], select: { season: true } })).map((row) => row.season)),
     sizeScale: sizeScaleChoices((actor) => ({ styles: { some: styleWall(actor) } })),
+    company: companyChoices((actor) => ({ styles: { some: styleWall(actor) } })),
   }),
   // Materials: a supplier is named on the rows to every reader.
   filterSource(MATERIAL_FILTERS, productDoor, PRODUCT_MATERIALS_VIEW, {

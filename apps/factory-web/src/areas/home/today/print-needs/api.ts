@@ -5,7 +5,7 @@ import type { ApiClient } from '../../../../lib/api/client'
 const needsSchema = z.object({
   rows: z.array(
     z.object({
-      kind: z.enum(['CUSTOMER_ASKS', 'CERTIFICATE', 'PRODUCT', 'MATERIAL']),
+      kind: z.enum(['CUSTOMER_ASKS', 'PROTECTION', 'CERTIFICATE', 'PRODUCT', 'MATERIAL']),
       on: z.object({ id: z.string(), name: z.string() }),
       /** CUSTOMER_ASKS: what the customer asked, in both languages. */
       said: z.object({ en: z.string(), it: z.string() }).nullable(),

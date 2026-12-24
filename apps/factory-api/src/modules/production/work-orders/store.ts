@@ -84,7 +84,7 @@ export async function lockedStatus(tx: CommandTx, workOrderId: string, allowed: 
   return row
 }
 
-export const STYLE_COLUMNS = { id: true, code: true, name: true, companyId: true, sizes: true, ppeCategory: true, garmentTracking: true, status: true } as const satisfies Prisma.StyleSelect
+export const STYLE_COLUMNS = { id: true, code: true, name: true, companyId: true, sizes: true, ppeCategory: true, protectionSaid: true, garmentTracking: true, status: true } as const satisfies Prisma.StyleSelect
 export type StyleRow = Prisma.StyleGetPayload<{ select: typeof STYLE_COLUMNS }>
 
 export const SITE_COLUMNS = { id: true, companyId: true, code: true, name: true, kind: true, status: true } as const satisfies Prisma.SiteSelect
@@ -171,7 +171,6 @@ export interface OrderRow {
   readonly status: string
   readonly partyId: string
   readonly partyName: string
-  readonly depositRequired: boolean
   readonly quoteVersionId: string | null
   readonly priority: number
   readonly requestedDate: Date | null
@@ -183,7 +182,7 @@ export async function readOrders(db: Reader, orderIds: Iterable<string>): Promis
   if (ids.length === 0) return []
   const orders = await db.salesOrder.findMany({
     where: { id: { in: ids } },
-    select: { id: true, companyId: true, number: true, customerRef: true, status: true, partyId: true, depositRequired: true, quoteVersionId: true, priority: true, requestedDate: true, promiseDate: true },
+    select: { id: true, companyId: true, number: true, customerRef: true, status: true, partyId: true, quoteVersionId: true, priority: true, requestedDate: true, promiseDate: true },
     orderBy: { number: 'asc' },
   })
   const parties = await db.party.findMany({ where: { id: { in: [...new Set(orders.map((order) => order.partyId))] } }, select: { id: true, legalName: true, tradeName: true } })

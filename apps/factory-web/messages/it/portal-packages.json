@@ -301,7 +301,8 @@
     "look": "Guarda",
     "ready_one": "{count} pezzo è pronto. Dove va?",
     "ready_other": "{count} pezzi sono pronti. Dove vanno?",
-    "from": "Dai {orders}",
+    "from_one": "Dal {orders}",
+    "from_other": "Dai {orders}",
     "send": "Spedisci un pacco",
     "title": "I vostri pacchi"
   },

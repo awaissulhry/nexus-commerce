@@ -181,11 +181,11 @@ const STATE_WORDS: Readonly<Record<ApprovalStatus, Words>> = Object.freeze({
 })
 export const stateWords = (status: ApprovalStatus, locale: ApprovalLocale): string => STATE_WORDS[status][locale]
 
-/** "10:42" in Europe/Rome. */
-const timeOf = (at: Date): string => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit', hour12: false }).format(at)
+/** "10:42" on the company's clock. */
+const timeOf = (at: Date, timeZone: string): string => new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hour12: false }).format(at)
 /** "4 Nov" / "4 nov". */
-export const shortDayOf = (at: Date, locale: ApprovalLocale): string =>
-  new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { timeZone: 'Europe/Rome', day: 'numeric', month: 'short' }).format(at).replace('.', '')
+export const shortDayOf = (at: Date, locale: ApprovalLocale, timeZone: string): string =>
+  new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { timeZone, day: 'numeric', month: 'short' }).format(at).replace('.', '')
 
 /** What happens next, per kind and answer (the design's EndState: "We start cutting on 4 Nov."). */
 function nextWords(kind: ApprovalKind, approved: boolean, locale: ApprovalLocale): string {
@@ -207,11 +207,17 @@ function nextWords(kind: ApprovalKind, approved: boolean, locale: ApprovalLocale
   }
 }
 
+/** What was answered and signed, without what happens next: what is left to say of an answer that was put back. */
+export const answeredWords = (decided: string, kind: ApprovalKind, status: ApprovalStatus, locale: ApprovalLocale): string => {
+  const next = ` ${nextWords(kind, status !== 'REFUSED', locale)}`
+  return decided.endsWith(next) ? decided.slice(0, -next.length) : decided
+}
+
 /** The answer as the partner reads it afterwards: "Approved — signed by Anna Rossi at 10:42 on 3 Nov. We can go ahead with cutting." */
-export function decidedWords(kind: ApprovalKind, status: ApprovalStatus, typedName: string | null, answeredAt: Date | null, locale: ApprovalLocale): string {
+export function decidedWords(kind: ApprovalKind, status: ApprovalStatus, typedName: string | null, answeredAt: Date | null, locale: ApprovalLocale, timeZone: string): string {
   if (!isAnswered(status) || answeredAt === null) return stateWords(status, locale)
   const approved = status !== 'REFUSED'
-  const signed = locale === 'it' ? `firmato da ${typedName ?? ''} alle ${timeOf(answeredAt)} del ${shortDayOf(answeredAt, locale)}` : `signed by ${typedName ?? ''} at ${timeOf(answeredAt)} on ${shortDayOf(answeredAt, locale)}`
+  const signed = locale === 'it' ? `firmato da ${typedName ?? ''} alle ${timeOf(answeredAt, timeZone)} del ${shortDayOf(answeredAt, locale, timeZone)}` : `signed by ${typedName ?? ''} at ${timeOf(answeredAt, timeZone)} on ${shortDayOf(answeredAt, locale, timeZone)}`
   return `${stateWords(status, locale)} — ${signed}. ${nextWords(kind, approved, locale)}`
 }
 
@@ -393,7 +399,7 @@ export function decidedForPartyPageWords(kind: ApprovalKind, status: ApprovalSta
   return `${stateWords(status, locale)} — ${decidedForPartyWords(clean(reason).replace(/[.!?…\s]+$/u, ''), locale)}. ${nextWords(kind, status !== 'REFUSED', locale)}`
 }
 
-/** The decided words with a reversal after them: "… Put back by us: <why>" (the answer itself is kept, as the party gave it). */
+/** The decided words with a reversal after them: "… Put back by us: <why>" (the answer itself is kept, as the party gave it; `answeredWords`: without "We go ahead"). */
 export const withReversalWords = (decided: string, reason: string | null, locale: ApprovalLocale): string => (reason === null ? decided : `${decided} ${reversedWords(reason, locale)}`)
 
 

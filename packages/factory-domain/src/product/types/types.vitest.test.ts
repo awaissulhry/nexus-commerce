@@ -37,6 +37,12 @@ describe('product types inherit (PRD-008)', () => {
     expect(fillFromType(body, defaults)).toEqual({ code: 'X', sizeScaleId: 'scale', ppeCategory: 'CATEGORY_II', ppeStandard: 'EN 17092-3:2020', ppeClass: 'AA' })
     expect(fillFromType({ sizeScaleId: 'mine', mtmAllowed: true }, defaults)).toMatchObject({ sizeScaleId: 'mine', measurementTemplateId: 'template' })
     expect(fillFromType({ ppeCategory: 'NOT_PPE' }, defaults)).toEqual({ ppeCategory: 'NOT_PPE', sizeScaleId: 'scale' })
+    // A type of riding clothing that says less: no product takes it, for that is declared for each one. Other goods take it.
+    const less = { ...defaults, ppeCategory: 'NOT_PPE' as const, ppeStandard: null, ppeClass: null }
+    expect(fillFromType({ productType: 'GLOVES' }, less)).not.toHaveProperty('ppeCategory')
+    expect(fillFromType({ productType: 'OTHER' }, less)).toMatchObject({ ppeCategory: 'NOT_PPE' })
+    // The person leaves the question open: the type gives its sizes, and no answer.
+    expect(fillFromType({ productType: 'JACKET', protectionSaid: false }, defaults)).toEqual({ productType: 'JACKET', protectionSaid: false, sizeScaleId: 'scale' })
     expect(fillFromType({ ppeClass: null }, defaults)).toMatchObject({ ppeClass: null, ppeStandard: 'EN 17092-3:2020' })
   })
 

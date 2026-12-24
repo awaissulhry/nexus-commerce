@@ -75,7 +75,8 @@ export function kindForm(type: ProductType | null): Extract<Form, { kind: 'KIND'
     base: type?.productType ?? 'SUIT',
     scaleId: usual?.defaultSizeScaleId.value ?? null,
     routeId: type?.route?.inUse?.id ?? null,
-    ppe: { ppeCategory: usual?.defaultPpeCategory.value ?? 'NOT_PPE', ppeStandard: usual?.defaultPpeStandard.value ?? null, ppeClass: usual?.defaultPpeClass.value ?? null },
+    // Nobody chose it yet: no answer stands there, and none is sent.
+    ppe: { ppeCategory: usual?.defaultPpeCategory.value ?? null, ppeStandard: usual?.defaultPpeStandard.value ?? null, ppeClass: usual?.defaultPpeClass.value ?? null },
   }
 }
 

@@ -15,7 +15,8 @@ import { claimsCan, type ClaimsCan } from '../model'
  * (fixtures and tests import it); it exports no `designScreen`.
  */
 
-export { PREFIX, TIME_ZONE } from '../../../_shared/buying/fixtures'
+export { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
+export { PREFIX } from '../../../_shared/buying/fixtures'
 export const NOW = '2026-11-18T09:30:00.000Z'
 export const at = (day: number, hour: number, minute = 0, month = 11) => new Date(Date.UTC(2026, month - 1, day, hour, minute)).toISOString()
 export const COMPANY = DEMO_COMPANIES[0].id

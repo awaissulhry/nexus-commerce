@@ -4,7 +4,7 @@ import type { ReactNode } from 'react' // B-W2b-340
 import type { OrderPageModel } from './page/use-order-page' // N14, N15, N32 (Session 3)
 import type { DeliverToView } from './overview/use-deliver-to' // owr-s2-7
 import type { MockupPagesRead } from './overview/use-mockup-pages' // owr-s2-7 (check-view-boundaries)
-import type { StyleDetail, StyleRow, VersionsAnswer } from '../../quotes/api'
+import type { VersionsAnswer } from '../../quotes/api'
 import type { AmendmentsAnswer, CancelCheck, CancelReason, CloseLinesAnswer, CopyAnswer, DepositLinkAnswer, Order, OrderWorkOrder, Schedule, SdiStatus, Settlement } from '../api'
 import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules' // F-OP-107 (B2)
 import type { ClosePreview } from '../api' // F-OP-107
@@ -209,19 +209,6 @@ export interface RecordActsBase {
   readonly onEnded?: (ended: Ended) => void
 }
 // ---- end F-OP-134
-
-/** "Add a style" in the lines editor (the typed New order): type a style, pick its colours, Add (their rows open in its grid). */
-export interface ComposerState {
-  query: string
-  /** null: not searched yet (or a search is on its way when `searching`). */
-  results: StyleRow[] | null
-  searching: boolean
-  problem: string | null
-  chosen: StyleDetail | null
-  picked: string[]
-}
-
-export const COMPOSER_EMPTY: ComposerState = Object.freeze({ query: '', results: null, searching: false, problem: null, chosen: null, picked: [] }) as ComposerState
 
 // ---- F-OP-111: Split into new orders… (use-lines-acts) ----
 export interface SplitState {
@@ -647,16 +634,4 @@ export interface OrderRecordActions {
   onCustomerRef?: (input: { readonly value: string; readonly reason: string }) => void
   /** F-OL-04: Order facts' Ship to window (and the band's ⋯ Change ship-to…) — `{ version, shipToAddressId }`. */
   onShipTo?: (addressId: string) => void
-}
-
-/** The lines editor's own actions (the typed New order's; F-OL-05: the order's lines change in the Lines tab's table). */
-export interface EditorActions {
-  onCells?: (styleId: string, next: Record<string, Record<string, number>>) => void
-  onPrice?: (key: string, text: string) => void
-  /** owr-s2-ov2b (BLOCKS A11, A13): a typed line's "Sizes to follow" — its pieces (null: off, its sizes are its pieces again). */
-  onSizesToFollow?: (key: string, pieces: number | null) => void
-  onComposerQuery?: (query: string) => void
-  onComposerPick?: (styleId: string | null) => void
-  onComposerToggle?: (colourwayId: string) => void
-  onComposerAdd?: () => void
 }

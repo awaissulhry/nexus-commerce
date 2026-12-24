@@ -27,6 +27,8 @@ describe('what stops it', () => {
     expect(stoppedOf(refused('forbidden', 'x'))).toMatchObject({ key: 'problem.forbidden' })
     expect(stoppedOf(refused('conflict', 'On hold.'))).toEqual({ kind: 'said', key: 'problem.said', words: 'On hold.' })
     expect(stoppedOf(new Error('network'))).toEqual({ kind: 'said', key: 'problem.lost', words: null })
+    // Over the credit limit: in the reader's own words, never the server's English ones.
+    expect([stoppedOf(refused('conflict', 'Held.', [{ path: 'credit/ASKED' }])), stoppedOf(refused('conflict', 'Held.', [{ path: 'credit' }]))]).toMatchObject([{ key: 'problem.creditAsked', words: null }, { key: 'problem.credit', words: null }])
   })
 })
 

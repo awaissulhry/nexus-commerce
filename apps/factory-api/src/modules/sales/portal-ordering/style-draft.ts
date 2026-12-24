@@ -67,6 +67,7 @@ export async function styleDraftOfRequest(app: FastifyInstance, request: Fastify
     ...(body.baseSize !== undefined ? { baseSize: body.baseSize } : {}),
     ...(body.season !== undefined ? { season: body.season } : {}),
     ...(body.ppeCategory !== undefined ? { ppeCategory: body.ppeCategory } : {}),
+    ...(body.override !== undefined ? { override: body.override } : {}),
   } as CreateStyleBody
   // product.styles.manage over the company, the type's defaults and the range: refused in words before any lock.
   const prepared = await prepareStyle(request, styleBody)

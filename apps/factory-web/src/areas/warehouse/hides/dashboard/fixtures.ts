@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
-import { canFor, inShell, NOW, PREFIX, SITE, SITE_SOUTH, TIME_ZONE, type RoleCase } from '../../../_shared/stock/fixtures'
+import { canFor, inShell, NOW, PREFIX, SITE, SITE_SOUTH, type RoleCase } from '../../../_shared/stock/fixtures'
 import { HIDE_COUNTS, HIDE_HOLDS, HIDE_MATCHING, HIDE_ROWS } from '../demo/fixtures'
 import { CUTTING_YIELD, dashboardModel, GRADE_MIX, LEATHER_DASHBOARD, LEATHER_VALUE, PANEL_LOADING, REMNANT_TOTALS } from '../demo/w2b/fixtures'
 import { dailyFor, HOLD_REASONS } from '../../lots/demo/daily/fixtures'
@@ -8,6 +8,7 @@ import { DEFAULT_HIDE_VIEW, type HideFilters, type HidesListModel } from '../mod
 import { HidesListView } from '../list/view/HidesListView'
 import type { LeatherDashboardModel } from './use-dashboard'
 import { ITEMS, COLOURS, LOTS } from '../../../_shared/stock/fixtures'
+import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * SCR-134 — the leather dashboard (B-W2b-131; SCM-285; design warehouse.hides sec hd-dashboard) on the Hides page, made-up
@@ -54,7 +55,7 @@ function dashCase(role: RoleCase, dashboard: Partial<LeatherDashboardModel> = {}
       asOf: NOW,
       live: 'live',
       updates: 0,
-      timeZone: TIME_ZONE,
+      timeZone: DEFAULT_TIME_ZONE,
       print: null,
       canTransfer: true,
       remnantTotals: REMNANT_TOTALS,

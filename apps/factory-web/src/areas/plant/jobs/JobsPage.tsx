@@ -9,12 +9,13 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { assignJobs, createJob, getMachine, jobTiles, listJobs, listMachines, moveJob, plantPlaces, plantTechnicians, updateJob, type JobChange, type JobMove, type JobTiles, type MaintenanceJob } from '../_shared/api'
 import { downloadText, useCoalesced, useLive } from '../_shared/hooks'
-import { assigneeFields, assigneeWords, csvText, instantOf, isJobEvent, jobsAddressOf, jobsAddressText, JOBS_BAR, jobsQuery, labelOf, plantCan, problemOf, readProblem, TIME_ZONE, type JobsAddress } from '../_shared/model'
+import { assigneeFields, assigneeWords, csvText, instantOf, isJobEvent, jobsAddressOf, jobsAddressText, JOBS_BAR, jobsQuery, labelOf, plantCan, problemOf, readProblem, type JobsAddress } from '../_shared/model'
 import { getDeepJob, handBackJob } from '../requests/depth/api'
 import { closeBody, closeDraftOf, depthProblemOf } from '../requests/depth/model'
 import { PlantMessages, useWords, type Notice } from '../_shared/parts'
 import type { CellState, JobRows, JobsDialog, JobsListModel, SiteChoice, TechniciansBySite } from './view-model'
 import { JobsView } from './view/JobsView'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/plant/jobs` (SCR-149): the saved row (`?view=`), the site (`?site=`), one machine (`?machine=`), list or
@@ -259,7 +260,7 @@ function JobsContainer() {
           priority: draft.priority,
           source: draft.source,
           ...assigneeFields(draft.assignee),
-          dueAt: instantOf(draft.due, TIME_ZONE),
+          dueAt: instantOf(draft.due, pageTimeZone()),
           ...(draft.plan ? { plan: true } : {}),
         })
         setDialog(null)
@@ -279,7 +280,7 @@ function JobsContainer() {
   const exportRows = useCallback(
     (ids: readonly string[]) => {
       const picked = (rows.items ?? []).filter((row) => ids.includes(row.id))
-      const place = { locale, timeZone: TIME_ZONE }
+      const place = { locale, timeZone: pageTimeZone() }
       const header = ['number', 'type', 'site', 'machine', 'class', 'problem', 'priority', 'line', 'assignee', 'due', 'state', 'source', 'created'].map((column) => t(`csvJob.${column}`))
       const lines = picked.map((row) => [
         row.number,
@@ -311,7 +312,7 @@ function JobsContainer() {
     asOf,
     live,
     updates,
-    timeZone: TIME_ZONE,
+    timeZone: pageTimeZone(),
     // The due words read against the last read's clock (a fresh clock per render would rebuild the grid's columns).
     now: asOf ?? opened,
     technicians,

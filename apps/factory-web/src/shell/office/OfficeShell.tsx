@@ -52,9 +52,12 @@ import { MoneyMask } from '../../lib/money-privacy/MoneyMask'
 import { readsLists } from '../../lib/i18n/program-lists'
 import { DoorMark } from '../../lib/door-mark/DoorMark'
 import { personToneOf } from '../../lib/people-picture/model'
+import { setPageTimeZone } from '../../lib/i18n/clock'
 
 // A refusal says the right it asks for by its name (lib/i18n/rights.ts), from the words of Admin › Roles.
 readsLists('admin')
+
+const ReadyNext = lazy(() => import('../../areas/admin/overview/next/ReadyNext').then((module) => ({ default: module.ReadyNext })))
 
 /**
  * The live Office shell: the signed-in person (from the office layout) → the shell's view model. It owns what the view
@@ -99,6 +102,8 @@ interface OfficeShellProps {
 }
 
 function OfficeShellInside({ session, company, site: initialSite = null, children }: OfficeShellProps) {
+  // Before anything under it draws: every time of this company's pages is on its clock.
+  setPageTimeZone(session.company?.timeZone)
   const router = useRouter()
   const pathname = usePathname() ?? `/w/${company}`
   const search = useSearchParams()
@@ -272,6 +277,12 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
               <MailNowProvider value={mailNow}>{children}</MailNowProvider>
             </ListFilterProvider>
           </ListToolsProvider>
+          {/* "Get the factory ready": the way from a point that is done to the next one. */}
+          {session.permissions.includes('companies.manage') && (
+            <Suspense fallback={null}>
+              <ReadyNext />
+            </Suspense>
+          )}
           {/* A person is hurt on the floor and nobody answers: over whatever page is open. */}
           <HurtScreen />
         </OfficeScopeProvider>

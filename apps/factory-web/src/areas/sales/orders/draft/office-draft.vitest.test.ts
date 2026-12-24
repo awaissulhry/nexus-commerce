@@ -27,9 +27,9 @@ const draw = (id: string, locale: 'it' | 'en' = 'en') => {
   return renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(screen.view, { model: entry.model })))
 }
 
-describe('the route: ?party= the typed order, ?draft= the draft, nothing the start', () => {
-  it('the office New order page branches on the address (the typed catalogue order unchanged)', () => {
-    expect(src('./OfficeNewOrderRoute.tsx')).toContain("search?.get('party') ? <NewOrderPage /> : <OfficeDraftPage />")
+describe('the route: ?draft= the draft, nothing the start, an old ?party= the customer', () => {
+  it('the office New order page is the draft order; an old address of a customer goes to their page', () => {
+    expect(src('./OfficeNewOrderRoute.tsx')).toContain('return old ? null : <OfficeDraftPage />')
     expect(src('../../../../app/(office)/w/[company]/sales/orders/new/page.tsx')).toContain('<OfficeNewOrderRoute />')
     expect(src('./OfficeDraftPage.tsx')).toContain("const draftId = search?.get('draft') ?? null")
   })

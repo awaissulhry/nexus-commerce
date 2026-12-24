@@ -1,5 +1,6 @@
 import type { CardMessage } from '../card/model'
-import { dayOf, THREAD_TIME_ZONE } from '../parts/time'
+import { pageTimeZone } from '../../i18n/clock'
+import { dayOf } from '../parts/time'
 
 /**
  * tw- W1.1 (10-design §3 "Sides and runs", D1, D3; R5): where a message sits and whether it starts a run.
@@ -32,7 +33,7 @@ export type RunMessage = Pick<CardMessage, 'kind' | 'at' | 'senderKey' | 'mine'>
 export const sideOf = (message: Pick<CardMessage, 'mine'>): 'mine' | 'others' => (message.mine ? 'mine' : 'others')
 
 /** Two messages next to each other (nothing between) are one run. */
-export function sameRun(previous: RunMessage | null | undefined, next: RunMessage, timeZone: string = THREAD_TIME_ZONE): boolean {
+export function sameRun(previous: RunMessage | null | undefined, next: RunMessage, timeZone: string = pageTimeZone()): boolean {
   if (!previous || !previous.senderKey || !next.senderKey) return false
   return previous.senderKey === next.senderKey && readerOf(previous) === readerOf(next) && dayOf(previous.at, timeZone) === dayOf(next.at, timeZone)
 }
@@ -47,7 +48,7 @@ export function readerOf(message: RunMessage): string {
 
 /** The place of `message` between its neighbours in the feed (null: a row that is not a message, or none). */
 export function runPlace(previous: RunMessage | null, message: RunMessage, next: RunMessage | null, options: { readonly timeZone?: string } = {}): RunPlace {
-  const timeZone = options.timeZone ?? THREAD_TIME_ZONE
+  const timeZone = options.timeZone ?? pageTimeZone()
   const side = sideOf(message)
   const first = !sameRun(previous, message, timeZone)
   const last = next === null || !sameRun(message, next, timeZone)

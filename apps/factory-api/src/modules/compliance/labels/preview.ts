@@ -1,3 +1,5 @@
+import { COMPONENTS, computeComposition, labelFibres, type Component, type LacksOnMaterial, type LineFacts } from '@nexus/factory-domain/compliance/textile-rules/composition'
+import { animalOriginText, type CompositionPart } from '@nexus/factory-domain/compliance/labels/rules'
 import { labelQrOf } from '@nexus/factory-domain/compliance/label-rules/marking'
 import { LABELS_MANAGE } from '@nexus/factory-domain/compliance/labels/permissions'
 import { renderLabel, type CellCertificate, type Identification, type LabelValues, type RenderedLabel } from '@nexus/factory-domain/compliance/labels/render'
@@ -69,7 +71,7 @@ async function revisionFor(client: Reader, styleId: string, templateId: string, 
 }
 
 /** The cell's records, read with this client (a request's, or a command's transaction). The style is given, already checked. */
-async function readCell(client: Reader, style: StyleRow, templateId: string, ask: { revisionId: string | null; colourwayId?: string | undefined; size?: string | undefined; /** The garment is made to measure: whose measures; empty: nobody's are named. */ person?: readonly PersonMeasures[] | undefined; /** The certificate's answer, where it was asked before. */ covered?: GateAnswer | undefined; date: BusinessDate }): Promise<Cell> {
+async function readCell(client: Reader, style: StyleRow, templateId: string, ask: { revisionId: string | null; colourwayId?: string | undefined; size?: string | undefined; /** The garment is made to measure: whose measures; empty: nobody's are named. */ person?: readonly PersonMeasures[] | undefined; /** The certificate's answer, where it was asked before. */ covered?: GateAnswer | undefined; /** The garment is made already: its size may be off the style's list since. */ made?: boolean; date: BusinessDate }): Promise<Cell> {
   const revision = await revisionFor(client, style.id, templateId, ask.revisionId)
   const colourway = ask.colourwayId
     ? await client.colourway.findFirst({ where: { id: ask.colourwayId, styleId: style.id }, select: { id: true, code: true, name: true } })
@@ -84,11 +86,13 @@ async function readCell(client: Reader, style: StyleRow, templateId: string, ask
     const scale = await client.sizeScale.findUnique({ where: { id: style.sizeScaleId }, select: { id: true, code: true } })
     size = { code: sizeCode, label: null, scaleId: style.sizeScaleId, scaleCode: scale?.code ?? '', bodyMeasures: null, toMeasure: true, person: ask.person ?? [] }
   } else if (sizeCode !== null) {
-    if (!style.sizes.includes(sizeCode)) throw invalid('querystring/size', `Size ${sizeCode} is not in the size range of style ${style.code} (${style.sizes.join(', ') || 'none'}).`)
+    if (!ask.made && !style.sizes.includes(sizeCode)) throw invalid('querystring/size', `Size ${sizeCode} is not in the size range of style ${style.code} (${style.sizes.join(', ') || 'none'}).`)
     const row = await client.size.findFirst({ where: { scaleId: style.sizeScaleId, code: sizeCode }, select: { code: true, label: true, bodyMeasures: true } })
     const scale = await client.sizeScale.findUnique({ where: { id: style.sizeScaleId }, select: { id: true, code: true, usualMeasures: true } })
-    if (!row || !scale) throw invalid('querystring/size', `Size ${sizeCode} is not in the size scale of style ${style.code}.`)
-    size = { code: row.code, label: row.label, scaleId: scale.id, scaleCode: scale.code, bodyMeasures: labelMeasuresOf(row.bodyMeasures), waitsForALook: waitsForALook(scale, { code: row.code, bodyMeasures: labelMeasuresOf(row.bodyMeasures) as BodyMeasures | null }) }
+    if (!scale || (!row && !ask.made)) throw invalid('querystring/size', `Size ${sizeCode} is not in the size scale of style ${style.code}.`)
+    // A garment that is made and whose size is on no list any more: the label waits for the size's body measures, in words, and no page breaks.
+    if (!row) size = { code: sizeCode, label: null, scaleId: scale.id, scaleCode: scale.code, bodyMeasures: null }
+    else size = { code: row.code, label: row.label, scaleId: scale.id, scaleCode: scale.code, bodyMeasures: labelMeasuresOf(row.bodyMeasures), waitsForALook: waitsForALook(scale, { code: row.code, bodyMeasures: labelMeasuresOf(row.bodyMeasures) as BodyMeasures | null }) }
   }
   let certificate: CellCertificate | null = null
   if (colourway && size) {
@@ -299,6 +303,24 @@ export interface GarmentLabelQuestion {
   readonly date: BusinessDate
   /** The languages the buyer's market needs (the order's party, the market). */
   readonly marketLanguages: readonly string[]
+  /** What the garment is made of (its version's materials, in its colour): the parts the label does not name are read from them. */
+  readonly fibres?: GarmentFibres | undefined
+}
+
+/** What the labels of a work order lack in any of its colours, and nobody said yes to; each once. */
+export function lackingIn(typed: readonly CompositionPart[], colours: GarmentFibres['colours'], said: ReadonlySet<string> = new Set()): LacksOnMaterial[] {
+  return [...new Map(colours.flatMap((lines) => labelFibres(typed, lines).materials).filter((material) => !said.has(material.key)).map((material) => [material.key, material])).values()]
+}
+export const partsOf = (lacks: readonly Pick<LacksOnMaterial, 'part'>[]): Component[] => COMPONENTS.filter((part) => lacks.some((one) => one.part === part))
+
+export interface GarmentFibres {
+  readonly lines: readonly LineFacts[]
+  /** The same of every colour of the work order: "Print without them" is said for all its garments, so all that is missing is named. */
+  readonly colours: readonly (readonly LineFacts[])[]
+  /** What somebody said yes to, with a reason, for each label (its id): it prints without the fibres of these (LacksOnMaterial `key`). */
+  readonly without: ReadonlyMap<string, ReadonlySet<string>>
+  /** The reader may know the materials by name. */
+  readonly named: boolean
 }
 
 /**
@@ -310,13 +332,21 @@ export async function garmentLabelFor(client: Reader, question: GarmentLabelQues
   if (!row) throw new NotFoundError('Label not found.')
   const style = await findStyle(client, question.styleId)
   if (!style) throw new NotFoundError('Style not found.')
-  const cell = await readCell(client, style, row.id, { revisionId: question.styleRevisionId, colourwayId: question.colourwayId, size: question.size, person: question.person, covered: question.covered, date: question.date })
-  return renderLabel(factsOf(row), {
+  const cell = await readCell(client, style, row.id, { revisionId: question.styleRevisionId, colourwayId: question.colourwayId, size: question.size, person: question.person, covered: question.covered, made: true, date: question.date })
+  const typed = factsOf(row)
+  const said = question.fibres ? labelFibres(typed.composition, question.fibres.lines) : null
+  const yes = question.fibres?.without.get(row.id) ?? new Set<string>()
+  const open = question.fibres ? lackingIn(typed.composition, question.fibres.colours, yes) : []
+  // Fibres beside leather ask for the phrase of the parts of animal origin, where the label has its words.
+  const animal = said !== null && said.composition.length > 0 && computeComposition(question.fibres!.lines).animalParts.length > 0 && typed.languages.every((language) => animalOriginText(typed.layout, language) !== null)
+  const facts = said ? { ...typed, composition: [...said.composition], animalOriginPhrase: typed.animalOriginPhrase || animal } : typed
+  return renderLabel(facts, {
     style: labelStyleOf(style),
     colourway: cell.colourway,
     size: cell.size,
     certificate: cell.certificate,
     identification: question.identification,
+    lacksFibres: said && said.missing.length > 0 ? { parts: partsOf(open), materials: question.fibres!.named ? open : [], without: said.materials.every((material) => yes.has(material.key)) } : null,
     manufactured: question.manufactured,
     date: question.date,
     sample: false,

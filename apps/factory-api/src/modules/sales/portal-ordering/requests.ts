@@ -1,3 +1,5 @@
+import { draftsKept, withoutOurEmpty } from './empty-drafts'
+import { offersOf } from './offers'
 import { namedFor } from '../../../platform/portal/product-name'
 import { countedPrices, type CountedOrder } from '../order-price/counted'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
@@ -71,7 +73,7 @@ import { gridFieldsOf } from './store' // s2-grid
 import { dropEmptyRowsInCommand } from './empty-rows' // s2-grid
 import { layoutView } from './grid-schemas' // s2-grid
 // B-TH-304: the customer's own order numbers in the catalogue door (pick A).
-import { customerNumberOf, customerRefOrDash, type CustomerNumber } from '@nexus/factory-domain/sales/customer-numbers'
+import { customerNumberOf, type CustomerNumber } from '@nexus/factory-domain/sales/customer-numbers'
 import { requestYourNumber } from './your-number' // owr-s2-22: a sent request's "Your order n" (the ONE rule)
 // B-CP-070 (D11): who sends and who discards a draft.
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -328,13 +330,26 @@ export async function shipToAddresses(writer: DraftWriter) {
 
 const sizesOf = (line: LineRow): SizeAsk[] => line.sizes.map((row) => ({ size: row.size, quantity: row.quantity }))
 
+/** What only the office reads of a line's price: the names of the price lists the prices stand in. */
+interface OfficePrices {
+  readonly lists: ReadonlyMap<string, string>
+}
+const listNameOf = (office: OfficePrices, source: string | null, price: LinePrice | null | undefined): string | null => (source === 'LIST' && price?.listId ? (office.lists.get(price.listId) ?? null) : null)
+async function officePricesOf(writer: DraftWriter, prices: Iterable<LinePrice | null>): Promise<OfficePrices | undefined> {
+  if (writer.door !== 'office') return undefined
+  const ids = [...new Set([...prices].flatMap((price) => (price?.listId ? [price.listId] : [])))]
+  const rows = ids.length > 0 ? await writer.inTenant((db) => db.priceList.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })) : []
+  return { lists: new Map(rows.map((row) => [row.id, row.name])) }
+}
+
 /** One line as the customer sees it. */
 // B-CP-005: a catalogue line (its style, colourway, sizes offered and list price); the other kinds are B-CP-075's.
 // owr-s4-1: `price` = the line's price from the one price function (its leather, the pieces of its key over the request).
 // s2-lines-tabs (PR 4): + where that price comes from (./price-now).
-function lineView(line: CatalogueLineRow, catalogue: CustomerCatalogue, source: SourceFacts | null, seesPrices: boolean, price?: LinePrice | null) {
+function lineView(line: CatalogueLineRow, catalogue: CustomerCatalogue, source: SourceFacts | null, seesPrices: boolean, price?: LinePrice | null, office?: OfficePrices) {
   const facts = factsOfLine(catalogue, line.styleId, line.colourwayId, price === undefined ? undefined : (price?.unitPrice ?? null))
-  const now = priceNowOf(price, facts?.priceNow ?? null)
+  // The office reads the price that its Confirm takes, also of a product this customer is not offered yet; the customer's own page only what it is offered.
+  const now = priceNowOf(price, office ? (price?.unitPrice ?? null) : (facts?.priceNow ?? null))
   const style = catalogue.styles.get(line.styleId)
   const code = catalogue.codes.get(line.styleId)
   const colourway = catalogue.colourways.get(line.colourwayId)
@@ -360,6 +375,7 @@ function lineView(line: CatalogueLineRow, catalogue: CustomerCatalogue, source: 
     unitPriceShown: asMoney('price', shown === null ? null : priceShown(shown)),
     priceNow: asMoney('price', now.priceNow),
     priceSource: asMoney('price', now.priceSource), // s2-lines-tabs (PR 4)
+    ...(office ? { priceList: asMoney('price', listNameOf(office, now.priceSource, price)) } : {}),
     amount: asMoney('price', lineAmount(shown, pieces)),
     note: line.note,
     source: source ? { orderLineId: source.orderLineId, orderId: source.orderId, orderNumber: source.orderNumber, yourNumber: source.yourNumber /* B-TH-304 */, customerRef: source.customerRef, orderDate: source.orderDate } : null,
@@ -420,7 +436,8 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
     const leather = leathers.get(lineId)
     return leather ? { name: leather.name, valueId: leather.valueId } : null
   }
-  const views = listed.map((line) => ({ ...lineView(line, catalogue, line.sourceOrderLineId ? (sources.get(line.sourceOrderLineId) ?? null) : null, writer.seesPrices, linePrices.get(line.id)), leather: leatherOf(line.id) }))
+  const officePrices = await officePricesOf(writer, linePrices.values())
+  const views = listed.map((line) => ({ ...lineView(line, catalogue, line.sourceOrderLineId ? (sources.get(line.sourceOrderLineId) ?? null) : null, writer.seesPrices, linePrices.get(line.id), officePrices), leather: leatherOf(line.id) }))
   const linePictures = await linePicturesOf(writer, row.partyId, [...listed, ...custom]) // owb-po-lms2
   // owr-s2-1 P11 c (D3 a): each line's front + back pair in its colour, by the same walls (both doors read the same).
   const linePairs = await linePairsFor((work) => writer.inTenant(work), linePictureCaller(writer.request)(writer.tenantId), row.partyId, [...listed, ...custom])
@@ -447,16 +464,17 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   // with no product stays without (plan.md: an agreed price is a product + material's).
   const priced = custom.flatMap((line) => (line.styleId && line.colourwayId ? [{ id: line.id, styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: line.materialValueId, sizes: [{ quantity: piecesOfLine(line, people) }], handUnitPrice: line.handUnitPrice }] : []))
   const customPrices = priced.length > 0 ? await writer.inTenant((db) => requestLineUnitPricesOf(db, row, day, catalogue.chain.levels, priced)) : new Map<string, LinePrice | null>()
+  const officeCustom = await officePricesOf(writer, customPrices.values())
   // s2-lines-tabs (PR 4): our price typed by hand comes first here too (the Prices page, Confirm) — also on a line with no product yet.
   const customPriceNow = (line: (typeof custom)[number]) => {
     if (line.handUnitPrice !== null) return priceNowOf({ unitPrice: line.handUnitPrice.toString(), source: 'HAND' }, null)
     if (!line.styleId || !line.colourwayId || !customPrices.has(line.id)) return priceNowOf(null, null)
     const price = customPrices.get(line.id) ?? null
-    return priceNowOf(price, factsOfLine(catalogue, line.styleId, line.colourwayId, price?.unitPrice ?? null)?.priceNow ?? null)
+    return priceNowOf(price, officeCustom ? (price?.unitPrice ?? null) : (factsOfLine(catalogue, line.styleId, line.colourwayId, price?.unitPrice ?? null)?.priceNow ?? null))
   }
   const customViews = custom.map((line) => {
     const now = customPriceNow(line)
-    return { ...customLineView(line, people, sheetLines, catalogue, mtm, sheetOf, namesShown), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (catalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), leather: leatherOf(line.id) /* owr-b-83 (F16, S7) */, priceNow: asMoney('price', now.priceNow), priceSource: asMoney('price', now.priceSource) }
+    return { ...customLineView(line, people, sheetLines, catalogue, mtm, sheetOf, namesShown), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (catalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), leather: leatherOf(line.id) /* owr-b-83 (F16, S7) */, priceNow: asMoney('price', now.priceNow), priceSource: asMoney('price', now.priceSource), ...(officeCustom ? { priceList: asMoney('price', listNameOf(officeCustom, now.priceSource, customPrices.get(line.id))) } : {}) }
   })
   // s3-files (N11, N31; contract § 4, the request twin): + who sent each file and what the reader may change on it.
   const fileActs = await writer.inTenant((db) => requestFileActsOf(db, writer, row, shown))
@@ -684,36 +702,30 @@ async function removedFilesOf(writer: DraftWriter, row: RequestRow, lineIds: rea
 /** At most this many removed files are listed (the last removed ones). */
 const REMOVED_FILES_MAX = 200
 
-/** How an offer that answers a sent order stands, for its customer. */
-const OFFER_STATES = { DRAFT: 'PREPARED', PENDING_APPROVAL: 'PREPARED', APPROVED: 'PREPARED', SENT: 'SENT', ACCEPTED: 'ACCEPTED', DECLINED: 'DECLINED', EXPIRED: 'EXPIRED', CANCELLED: 'TAKEN_BACK' } as const
-
 /**
  * The order or quote a request became (partner reads: their number). Answered with an offer, the customer's page reads how the offer stands
- * (never one that is not sent: only that it is made), and once their yes made an order, that order.
+ * (./offers.ts: one that is not sent says only that it is made), and once their yes made an order, that order.
  */
 async function outcomeOf(writer: DraftWriter, row: Pick<RequestRow, 'salesOrderId' | 'quoteId' | 'partyId'>) {
-  const facts = { id: true, number: true, customerSeq: true, customerRef: true } as const
   // owr-s2-9b (the portal series wall): the order it became, by the customer's own number words in the portal (the office: its series).
-  const named = row.salesOrderId ? await writer.scoped((client) => client.salesOrder.findUnique({ where: { id: row.salesOrderId! }, select: facts })) : null
-  const found = row.quoteId ? await writer.scoped((client) => client.quote.findUnique({ where: { id: row.quoteId! }, select: { id: true, number: true } })) : null
-  if (writer.door !== 'portal' || !row.quoteId) return { salesOrder: named ? { id: named.id, number: orderNumberFor(writer.door, named) } : null, quote: found, offer: null, orderSeq: named?.customerSeq ?? null }
-  const order = named ?? (await writer.scoped((client) => client.salesOrder.findFirst({ where: { partyId: row.partyId, quoteVersion: { is: { quoteId: row.quoteId! } } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: facts })))
-  // This customer's own quote only; its state and its newest day, no price.
-  const quote = await writer.inTenant((client) => client.quote.findFirst({ where: { id: row.quoteId!, partyId: row.partyId }, select: { id: true, status: true, customerSeq: true, versions: { where: { sentAt: { not: null } }, orderBy: { revision: 'desc' }, take: 1, select: { validUntil: true } } } }))
-  const until = ((day) => (day ? (day.toISOString().slice(0, 10) as BusinessDate) : null))(quote?.versions[0]?.validUntil)
-  // Past its last day it is over, also before the night's job writes it: as its link reads it.
-  const state = !quote ? null : quote.status === 'SENT' && until !== null && until < businessDate(new Date()) ? ('EXPIRED' as const) : OFFER_STATES[quote.status]
-  const shown = quote && state && state !== 'PREPARED' ? customerRefOrDash('QUOTE', quote.customerSeq) : null
+  const orderNamed = async (id: string | null | undefined) => (id ? await writer.scoped((client) => client.salesOrder.findUnique({ where: { id }, select: { id: true, number: true, customerSeq: true, customerRef: true } })) : null)
+  if (writer.door !== 'portal' || !row.quoteId) {
+    const named = await orderNamed(row.salesOrderId)
+    const quote = row.quoteId ? await writer.scoped((client) => client.quote.findUnique({ where: { id: row.quoteId! }, select: { id: true, number: true } })) : null
+    return { salesOrder: named ? { id: named.id, number: orderNumberFor(writer.door, named) } : null, quote, offer: null, orderSeq: named?.customerSeq ?? null }
+  }
+  const offer = (await writer.inTenant((client) => offersOf(client, { ids: [row.quoteId], partyId: row.partyId }))).get(row.quoteId)
+  const order = await orderNamed(row.salesOrderId ?? offer?.orderId)
   return {
     salesOrder: order ? { id: order.id, number: orderNumberFor(writer.door, order) } : null,
-    quote: quote && shown ? { id: quote.id, number: shown } : null,
-    offer: quote && state ? { id: quote.id, state, number: shown, validUntil: shown ? until : null } : null,
+    quote: offer?.number ? { id: offer.id, number: offer.number } : null,
+    offer: offer ? { id: offer.id, state: offer.state, number: offer.number, validUntil: offer.validUntil, sentTo: offer.sentTo } : null,
     orderSeq: order?.customerSeq ?? null,
   }
 }
 
 export async function listRequests(writer: DraftWriter, query: { readonly status: RequestStatus | 'ALL' }) {
-  const rows = await writer.scoped((client) =>
+  const read = await writer.scoped((client) =>
     client.portalOrderRequest.findMany({
       where: { companyId: writer.companyId, partyId: writer.partyId, ...(writer.door === 'portal' ? { discardAt: null } : {}), ...(query.status === 'ALL' ? {} : { status: query.status }) },
       select: REQUEST_COLUMNS,
@@ -721,6 +733,8 @@ export async function listRequests(writer: DraftWriter, query: { readonly status
       take: LIST_MAX,
     }),
   )
+  // A draft that we started and that holds nothing yet is not told to the customer.
+  const rows = writer.door === 'portal' ? await withoutOurEmpty(writer, read) : read
   const ordered = [...rows.filter((row) => row.status === 'DRAFT'), ...rows.filter((row) => row.status !== 'DRAFT')]
   const lines = await writer.scoped((client) => readLines(client, ordered.map((row) => row.id)))
   const people = await writer.scoped((client) => readPeople(client, ordered.map((row) => row.id))) // B-CP-075: a by-person line's pieces are its people
@@ -830,7 +844,7 @@ export async function createDraft(writer: DraftWriter, body: HeaderBody & { read
   // od-s s.2 (W1): the cap counts this customer's drafts (the office scope would count every customer's). owr-s2-ov1a (BLOCKS A5; P
   // core.js:530 has no cap): the portal's door only — the office starts a busy customer's 21st order (it may delete a draft too, A4).
   if (writer.door === 'portal') {
-    const drafts = await writer.scoped((client) => client.portalOrderRequest.count({ where: { companyId: writer.companyId, partyId: writer.partyId, status: 'DRAFT', discardAt: null } }))
+    const drafts = await draftsKept(writer)
     if (drafts >= ORDERING_LIMITS.drafts) {
       const words = `You keep ${drafts} drafts already: send or discard one first.`
       throw new DomainError('conflict', words, [{ path: 'refusal/DRAFTS_FULL', message: words }]) // its own code: not "changed elsewhere"

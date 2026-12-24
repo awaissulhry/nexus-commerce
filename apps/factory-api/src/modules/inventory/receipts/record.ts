@@ -75,6 +75,7 @@ import { readColours, readEarlierLots, readItems, readOrderLines, RECEIPT_COLUMN
 import { defaultPlaceFor } from '../locations-depth/defaults'
 // B-W2b-377 (SCM-061): a line beyond a tolerance that "needs a yes" holds the receipt OPEN until its RECEIPT_OVER_TOLERANCE yes.
 import { holdReceiptInCommand, type HeldLine } from '../receiving/tolerance-hold'
+import { unitShort, withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Record a goods receipt against a purchase order (B-W1-32; SCM-113, SCM-116, SCM-117, SCM-187, SCM-232, SCM-233,
@@ -807,7 +808,7 @@ function planLines(
       const before = problems.length
       if (floor) problems.push({ path: `${at}/itemId`, message: "The goods-in tablet receives the order line's article and colour: record another one at the office." })
       else if (!other || (wantedItem !== orderLine.itemId && !extra.activeItems.has(wantedItem))) problems.push({ path: `${at}/itemId`, message: 'Not an active material.' })
-      else if (other.baseUom !== lineItem.baseUom) problems.push({ path: `${at}/itemId`, message: `${other.code} is counted in ${other.baseUom} and the order line's ${lineItem.code} in ${lineItem.baseUom}: receive it apart, as goods without a purchase order.` })
+      else if (other.baseUom !== lineItem.baseUom) problems.push({ path: `${at}/itemId`, message: `${other.code} is counted in ${unitShort(other.baseUom, 'en')} and the order line's ${lineItem.code} in ${unitShort(lineItem.baseUom, 'en')}: receive it apart, as goods without a purchase order.` })
       else if (other.isPpeComponent && other.tracking === 'NONE') problems.push({ path: `${at}/itemId`, message: `${other.code} is a PPE part not received by lot: as a substitute it would not wait for its certificate check. Receive it apart, as goods without a purchase order.` })
       else if (wantedColour !== null && (!otherColour || otherColour.itemId !== wantedItem)) problems.push({ path: `${at}/itemColourId`, message: `Not a colour of ${other.code}.` })
       if (problems.length > before) return
@@ -945,7 +946,7 @@ function planReceived(
   if (resolved.problems) return { problems: relative(resolved.problems) }
   const unit = resolved.unit
   const seq = (index + 1) * 10
-  const tooSmall = (path: string, quantity: string) => ({ path: `${at}/${path}`, message: `${quantity} ${uom} × ${new Dec(unit.factor).toString()} is less than 0.0001 ${item.baseUom}: too little to receive.` })
+  const tooSmall = (path: string, quantity: string) => ({ path: `${at}/${path}`, message: `${withUnit(quantity, uom, 'en')} × ${new Dec(unit.factor).toString()} is less than 0.0001 ${unitShort(item.baseUom, 'en')}: too little to receive.` })
   if (item.tracking === 'LOT') {
     const lotShape = lineShapeProblems({ lots: line.lots }, 'LOT', item.code)
     if (lotShape.length > 0) return { problems: relative(lotShape) }

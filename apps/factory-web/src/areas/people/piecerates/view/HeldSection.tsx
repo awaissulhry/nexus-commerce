@@ -12,11 +12,11 @@ import { HELD_SCAN_FILTERS } from '@nexus/factory-domain/views/filters/lists/peo
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listFilter } from '../../../../list-frame/filters/model'
 import { siteColumn } from '../../../../shell/scope/scope-context'
-import { TIME_ZONE } from '../../_shared/model'
 import type { HeldRow } from '../api'
 import { HELD_BAR, heldSelectable, HOLD_TONE } from '../model'
 import type { PieceActions, PieceModel } from '../view-model'
 import { said, Section, usePieceWords } from './parts'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * Held scans (design sec:held, MES-264): time · bundle · operation · pieces · why, no name and no person filter (the design's
@@ -55,7 +55,7 @@ export function HeldSection({ model, actions }: { model: PieceModel; actions?: P
                 actions?.onOpenHeld(params.data!.id)
               }}
             >
-              {formatDateTime(params.data.at, { locale, timeZone: TIME_ZONE })}
+              {formatDateTime(params.data.at, { locale, timeZone: pageTimeZone() })}
             </a>
           ) : null,
       },

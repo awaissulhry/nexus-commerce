@@ -1,5 +1,6 @@
 import type { Issue } from '../../core/errors'
 import { decimalOf, decimalText, type Uom } from '../../product/units/units'
+import { unitShort } from '../../product/units/words'
 
 /**
  * Label artwork, label lines in the BOM and the label reconciliation (B-W2b-259), pure. The tables are B-W2b-218's
@@ -214,7 +215,7 @@ export function materialHeld(material: RuleMaterial | undefined, rule: Pick<Line
   if (material.status !== 'ACTIVE') return `${material.code} is archived: the rule names a material no longer used.`
   if (material.approval === 'BLOCKED') return `${material.code} is blocked for use.`
   if (material.companyId !== null && material.companyId !== companyId) return `${material.code} belongs to another company.`
-  if (rule.source === 'COMPLIANCE' && material.consumptionUom !== 'PCS') return `${material.code} is counted in ${material.consumptionUom}: a label or leaflet line counts one piece per garment.`
+  if (rule.source === 'COMPLIANCE' && material.consumptionUom !== 'PCS') return `${material.code} is counted in ${unitShort(material.consumptionUom, 'en')}: a label or leaflet line counts one piece per garment.`
   return null
 }
 

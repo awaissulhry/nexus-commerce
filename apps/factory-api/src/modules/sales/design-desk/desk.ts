@@ -159,7 +159,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
     const requestDesignRows = requests.length > 0
       ? await client.approvalRequest.findMany({
           where: { kind: 'ARTWORK', recordType: REQUEST_RECORD, recordId: { in: requests.map((request) => request.id) } },
-          select: { id: true, recordType: true, recordId: true, kind: true, status: true, answer: true /* the change's words */, answeredAt: true, createdAt: true },
+          select: { id: true, recordType: true, recordId: true, kind: true, status: true, answer: true /* the change's words */, answeredAt: true, createdAt: true, reversedAt: true },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         })
       : []
@@ -188,7 +188,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
     const designRows = orderIds.length > 0
       ? await client.approvalRequest.findMany({
           where: { kind: { in: ['PROOF', 'ARTWORK'] }, OR: designRecords.where },
-          select: { id: true, recordType: true, recordId: true, kind: true, status: true, answer: true /* the change's words */, answeredAt: true, createdAt: true },
+          select: { id: true, recordType: true, recordId: true, kind: true, status: true, answer: true /* the change's words */, answeredAt: true, createdAt: true, reversedAt: true },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         })
       : []
@@ -207,7 +207,8 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
     const waiting = designsSomewhere(actor) ? await waitingDesigns(client, context.actorId, [...orderIds, ...requests.map((request) => request.id)]) : new Map<string, WaitingDesign>()
     const passed = await passedChanges(client, context.actorId, designsSomewhere(actor) ? [...newestOf.values()].map((row) => row.id) : [])
     const approvals = [...newestOf.values()]
-      .filter((row) => DESK_STATES.has(row.status) && seesDesignAnswer(row.status, { words: !toOffice(placeOfDesign(row)).toOffice, passed: passed.has(row.id) }))
+      // A change that was asked in an answer the office took back is asked no more.
+      .filter((row) => DESK_STATES.has(row.status) && row.reversedAt === null && seesDesignAnswer(row.status, { words: !toOffice(placeOfDesign(row)).toOffice, passed: passed.has(row.id) }))
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
       .slice(0, ASKED_MAX)
     // Nobody can say yes to a design that was changed since: the office asks again.
@@ -217,7 +218,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
     const orderOf = new Map(orders.map((order) => [order.id, order]))
     // The customer said yes in the last seven days: what is left is the scan code.
     const lately = serverClock.now().getTime() - DONE_DAYS * 86_400_000
-    const done = [...newestOf.values()].filter((row) => row.status === 'APPROVED' && row.answeredAt !== null && row.answeredAt.getTime() >= lately).sort((a, b) => b.answeredAt!.getTime() - a.answeredAt!.getTime() || a.id.localeCompare(b.id)).slice(0, ASKED_MAX)
+    const done = [...newestOf.values()].filter((row) => row.status === 'APPROVED' && row.reversedAt === null && row.answeredAt !== null && row.answeredAt.getTime() >= lately).sort((a, b) => b.answeredAt!.getTime() - a.answeredAt!.getTime() || a.id.localeCompare(b.id)).slice(0, ASKED_MAX)
 
     // ---- what a card carries to work from: who gave it, the customer's word the office passed on, the files ----
     const placeAt = (kind: 'ORDER' | 'REQUEST', id: string): DeskPlace | null => {
@@ -243,7 +244,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
     for (const row of [...newestOf.values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())) lastDesign.set(designRecords.orderOf(row) ?? row.recordId, row)
     const yesOf = (id: string): string | null => {
       const last = lastDesign.get(id)
-      return last?.status === 'APPROVED' && last.answeredAt ? toUtcIso(last.answeredAt) : null
+      return last?.status === 'APPROVED' && last.reversedAt === null && last.answeredAt ? toUtcIso(last.answeredAt) : null
     }
     const workingOn = (id: string) => ({ passed: saidOf(id), sentBack: back.get(id) ?? null, files: [...(files.get(id)?.files ?? [])], fileCount: files.get(id)?.count ?? 0 })
     // owr-s1-f12b (OFFICE-ORDERS 45; P core.js:749): what "Send the design for approval" sends at once from an order's card — the order's

@@ -31,6 +31,8 @@ export interface RequestMailFacts {
   readonly label: string
   readonly question: string
   readonly dueAt: Date
+  /** The clock its day is written on: the company's. */
+  readonly timeZone: string
 }
 
 /** "your order 12" in the middle of a sentence. */
@@ -38,7 +40,7 @@ const inSentence = (label: string): string => (/^(?:Il vostro|La vostra|Your) /.
 
 export function requestMail(locale: ApprovalLocale, facts: RequestMailFacts, url: string): Mail {
   const what = KIND_RULES[facts.kind].name[locale].toLowerCase()
-  const due = shortDayOf(facts.dueAt, locale)
+  const due = shortDayOf(facts.dueAt, locale, facts.timeZone)
   if (locale === 'it') {
     return {
       subject: `Da approvare: ${what} — ${facts.label} — ${facts.companyName}`,
@@ -78,12 +80,14 @@ export interface ReceiptFacts {
   readonly status: ApprovalStatus
   readonly typedName: string
   readonly answeredAt: Date
+  /** The clock of the company that writes. */
+  readonly timeZone: string
   readonly answer: string | null
 }
 
 export function receiptMail(locale: ApprovalLocale, facts: ReceiptFacts): Mail {
   const what = KIND_RULES[facts.kind].name[locale].toLowerCase()
-  const decided = decidedWords(facts.kind, facts.status, facts.typedName, facts.answeredAt, locale)
+  const decided = decidedWords(facts.kind, facts.status, facts.typedName, facts.answeredAt, locale, facts.timeZone)
   if (locale === 'it') {
     return {
       subject: `Ricevuta della vostra risposta: ${what} — ${facts.label}`,

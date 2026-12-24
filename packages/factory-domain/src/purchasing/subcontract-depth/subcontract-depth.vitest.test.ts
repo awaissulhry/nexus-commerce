@@ -81,7 +81,7 @@ describe('the material balance per job (SCM-144, SCM-143, TZ1:01)', () => {
     const balance = lineBalanceOf(line([declared], { checked: '12.4000', back: '2.0000' }), { allBack: true, someBack: true })
     expect(balance).toMatchObject({ sent: '12.6000', used: '9.0000', returned: '2.0000', scrapped: '0.5000', open: '1.1000', short: '-0.2000' })
     expect(balance.flags.map((flag) => flag.flag)).toEqual(['SHORT_AT_WORKSHOP', 'OPEN_AFTER_BACK'])
-    expect(balance.flags[1]!.words).toContain('1.1000 M is still out')
+    expect(balance.flags[1]!.words).toContain('1.1000 m is still out')
   })
 
   it('flags goods back without a declaration, and returns declared but not back (or back but not declared)', () => {
@@ -100,7 +100,7 @@ describe('the material balance per job (SCM-144, SCM-143, TZ1:01)', () => {
     expect(declarationProblems('body/lines/0', line([]), { used: '10', returned: '2', scrapped: '0.6' })).toEqual([])
     expect(declarationProblems('body/lines/0', line([]), { used: '0', returned: '0', scrapped: '0' }).map((p) => p.path)).toEqual(['body/lines/0/used'])
     expect(declarationProblems('body/lines/0', line([]), { used: '-1', returned: '0', scrapped: '1' }).map((p) => p.path)).toEqual(['body/lines/0/used'])
-    expect(declarationProblems('body/lines/0', line([declared]), { used: '2', returned: '0', scrapped: '0' })[0]!.message).toContain('Only 1.1000 M')
+    expect(declarationProblems('body/lines/0', line([declared]), { used: '2', returned: '0', scrapped: '0' })[0]!.message).toContain('Only 1.1000 m')
     expect(declarationProblems('body/lines/0', line([]), { used: '1', returned: '0', scrapped: '0', reasonCode: 'STAIN' }).map((p) => p.path)).toEqual(['body/lines/0/reason'])
   })
 
@@ -110,7 +110,7 @@ describe('the material balance per job (SCM-144, SCM-143, TZ1:01)', () => {
     expect(adjustmentProblems('body', line([declared]), { used: '0.1', returned: '0', scrapped: '0' }).map((p) => p.path)).toEqual(['body/reason'])
     expect(adjustmentProblems('body', line([declared]), { used: '0', returned: '0', scrapped: '0', reason: 'x' }).map((p) => p.path)).toEqual(['body/used'])
     expect(adjustmentProblems('body', line([declared]), { used: '-9.5', returned: '0', scrapped: '0', reason: 'x' })[0]!.message).toContain('below 0')
-    expect(adjustmentProblems('body', line([declared]), { used: '1.2', returned: '0', scrapped: '0', reason: 'x' })[0]!.message).toContain('would pass the 12.6000 M sent')
+    expect(adjustmentProblems('body', line([declared]), { used: '1.2', returned: '0', scrapped: '0', reason: 'x' })[0]!.message).toContain('would pass the 12.6000 m sent')
   })
 
   it('books stock where the material went: issue for more used, back from the work order for less, scrap and its taking back', () => {

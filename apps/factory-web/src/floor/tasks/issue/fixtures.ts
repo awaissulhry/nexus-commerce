@@ -229,7 +229,7 @@ export const designScreen = defineDesignScreen<PickViewModel>({
     { id: 'offline-choose', label: 'Offline: work orders from the tablet', model: { frame: frame({ online: false }), online: false, stage: 'choose', workOrders, asOf: AS_OF } },
     { id: 'error', label: 'Server not answering', model: { frame: frame(), online: true, stage: 'choose', workOrders: [], problem: { problem: { kind: 'unavailable' }, code: null } } },
     { id: 'no-permission', label: 'No permission', model: { frame: frame(), online: true, stage: 'noPermission' }, note: 'A person without inventory.issue (the tile is not shown to them either): fail closed.' },
-    { id: 'notice-held', label: 'Scans held by the worker notice', model: { frame: frame(), online: true, stage: 'choose', workOrders, held: true } },
+    { id: 'notice-held', label: 'Scans held by the worker notice', model: { frame: frame(), online: true, stage: 'choose', workOrders, held: 'tile.held.notice' } },
     // ---- B-W2a-75: Return unused (W2a; design floor.pick "Secondary: Return unused", sec "return") ----
     { id: 'pick-list-returns', label: 'Return unused, beside Done', model: base({ list: withReturns }), note: 'W2a: the secondary action opens Return unused (held with the reason when nothing can come back or offline).' },
     {

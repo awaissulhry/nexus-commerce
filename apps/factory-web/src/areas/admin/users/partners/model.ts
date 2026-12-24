@@ -2,13 +2,13 @@ import { PARTNER_PEOPLE, PARTNER_WORDS } from '@nexus/factory-domain/auth/partne
 // follow-up 14: the money wall's refusal code (only the Owner gives a role that sees prices).
 import { ONLY_OWNER_GIVES_PRICES } from '@nexus/factory-domain/auth/roles/roles'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
-import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/format'
 import type { LiveChange } from '../../../../shell/live/use-live'
 import type { User } from '../../shared/api'
 import { matches } from '../../shared/model'
 import { PARTNER_BAR, partnerTest } from '../bar' // N33
 import { reachOf, type BulkReach } from '../../shared/reach'
 import type { Capability, ChangeBody, InviteBody, Organisation, PartnerKind, PartnerPerson, PartnerRole, PersonAction, PortalAccess, PortalSettings, Seats, SettingsBody } from './api'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * Partner organisations in the office (B-W2b-180; PLT-006, PLT-021, PLT-022, SAL-060, SCM-092; design sales.customers and
@@ -28,18 +28,18 @@ function partsIn(instant: Date, timeZone: string): Record<string, number> {
 }
 
 /** The day ('YYYY-MM-DD') an instant falls on in the site's zone. */
-export function dayOf(instant: string | Date, timeZone = DEFAULT_TIME_ZONE): string {
+export function dayOf(instant: string | Date, timeZone = pageTimeZone()): string {
   const p = partsIn(new Date(instant), timeZone)
   return `${String(p.year).padStart(4, '0')}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`
 }
 
 /** The last second of a day in the site's zone, as an instant (an end of access chosen as a day lasts the whole day). */
-export function endOfDay(day: string, timeZone = DEFAULT_TIME_ZONE): string {
+export function endOfDay(day: string, timeZone = pageTimeZone()): string {
   return wallTimeIn(day, '23:59:59.000', timeZone)
 }
 
 /** gh-b-14 (glitch hunt B32): the first second of a day in the site's zone, as an instant (a start chosen as a day starts at its midnight). */
-export function startOfDay(day: string, timeZone = DEFAULT_TIME_ZONE): string {
+export function startOfDay(day: string, timeZone = pageTimeZone()): string {
   return wallTimeIn(day, '00:00:00.000', timeZone)
 }
 

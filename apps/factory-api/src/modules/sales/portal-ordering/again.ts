@@ -11,13 +11,15 @@ import { prepareFileCopy, recordGeneratedFile } from '../../../platform/files/fi
 import { processFiles } from '../../../platform/files/service'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { partnerUploader } from '../../../platform/threads/partner/service'
+import { draftsKept } from './empty-drafts'
+import { offerIsOver, offersOf } from './offers'
 import { choicesData } from './people'
 import { companyCurrencyOf, ownRequest, requestView, startDraftInCommand } from './requests'
 import { dayText, draftFilesWhere, readLines, type LineRow, type RequestRow } from './store'
 import { portalWriter, type DraftWriter } from './writer'
 
 /**
- * "Change it and send again" on an order the factory refused (or one its customer withdrew):
+ * "Change it and send again" on an order the factory refused (or one its customer withdrew, or whose offer is over):
  *
  *   POST /portal/order-requests/:requestId/again    a NEW draft with the same words, day, address and lines — sizes, choices, own columns
  *                                                   and people too — for the customer to change and send. The refused order stays as it is,
@@ -32,15 +34,16 @@ export async function draftAgain(app: FastifyInstance, request: FastifyRequest, 
   const writer = portalWriter(app, request)
   const row = await ownRequest(writer, requestId)
   const say = (words: { readonly it: string; readonly en: string }) => words[writer.locale]
-  if (row.status !== 'REFUSED' && row.status !== 'WITHDRAWN') throw new InvalidStateError(say(AGAIN_WORDS.NOT_CLOSED))
-  const [lines, address, drafts] = await writer.scoped((client) =>
+  // Answered with an offer that is over, and no order came of it: it may be asked for again too.
+  const offer = row.status === 'ACCEPTED' && row.quoteId ? (await writer.inTenant((client) => offersOf(client, { ids: [row.quoteId], partyId: writer.partyId }))).get(row.quoteId) : undefined
+  if (row.status !== 'REFUSED' && row.status !== 'WITHDRAWN' && !offerIsOver(offer)) throw new InvalidStateError(say(AGAIN_WORDS.NOT_CLOSED))
+  const [lines, address] = await writer.scoped((client) =>
     Promise.all([
       readLines(client, [row.id]),
       row.shipToAddressId ? client.partyAddress.findFirst({ where: { id: row.shipToAddressId, partyId: writer.partyId, status: 'ACTIVE', kinds: { has: 'SHIP_TO' } }, select: { id: true } }) : null,
-      client.portalOrderRequest.count({ where: { companyId: writer.companyId, partyId: writer.partyId, status: 'DRAFT', discardAt: null } }),
     ]),
   )
-  if (drafts >= ORDERING_LIMITS.drafts) throw new DomainError('conflict', say(AGAIN_WORDS.DRAFTS_FULL), [{ path: 'refusal/DRAFTS_FULL', message: say(AGAIN_WORDS.DRAFTS_FULL) }])
+  if ((await draftsKept(writer)) >= ORDERING_LIMITS.drafts) throw new DomainError('conflict', say(AGAIN_WORDS.DRAFTS_FULL), [{ path: 'refusal/DRAFTS_FULL', message: say(AGAIN_WORDS.DRAFTS_FULL) }])
   const [currency, files] = await Promise.all([
     writer.inTenant((db) => companyCurrencyOf(db, writer.companyId)),
     // as the customer sees them: a file only the factory reads is never one of them

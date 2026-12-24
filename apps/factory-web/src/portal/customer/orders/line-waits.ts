@@ -15,11 +15,14 @@ export function waitsForMockup(line: Pick<OrderLine, 'mockup' | 'pictures' | 'pi
 /** owr-s1-ordwait: some pieces of the line wait for their sizes (an older answer without the fact: none). */
 export const sizesLaterOf = (line: Pick<OrderLine, 'piecesToFollow'>): boolean => (line.piecesToFollow ?? 0) > 0
 
-/** The lines of a confirmed order that still wait, each with what it waits for (Files › Waiting for files; the Overview counts them). */
-export const waitingLinesOf = (lines: readonly OrderLine[]): WaitingLine[] =>
+/**
+ * The lines of a confirmed order that still wait, each with what it waits for (Files › Waiting for files; the Overview counts them).
+ * `designApproved`: the customer said yes to the design of the order, so no line waits for a mockup any more — only for its sizes.
+ */
+export const waitingLinesOf = (lines: readonly OrderLine[], designApproved = false): WaitingLine[] =>
   lines.flatMap((line) => {
     if (line.kind === 'FEE' || line.takenOut) return [] // s2-lines-tabs (R6): nothing is waited for on a line taken out
-    const noMockup = waitsForMockup(line)
+    const noMockup = !designApproved && waitsForMockup(line)
     const sizesLater = sizesLaterOf(line)
     return noMockup || sizesLater ? [{ line, noMockup, sizesLater }] : []
   })
@@ -30,6 +33,9 @@ export interface WaitingLine {
   readonly noMockup: boolean
   readonly sizesLater: boolean
 }
+
+/** The words of that row: only the sizes are missing, or a mockup too (`look.asks.*`). */
+export const linesWaitWordsOf = (lines: readonly Pick<WaitingLine, 'noMockup'>[]): 'look.asks.linesWaitSizes' | 'look.asks.linesWait' => (lines.some((one) => one.noMockup) ? 'look.asks.linesWait' : 'look.asks.linesWaitSizes')
 
 /** P/rec.js waitingOf: the row "N lines still wait for a mockup or the sizes" — not once the order left the factory or ended. */
 export const linesWaitRowShown = (life: OrderLife): boolean => life !== 'shipped' && life !== 'delivered' && life !== 'gone'

@@ -51,6 +51,8 @@ describe('the customer’s box, kept', () => {
   })
   it('the portal’s chat keeps it; a preview by the office keeps nothing', () => {
     const portal = readFileSync(new URL('../../../portal/shell/thread/PortalThread.tsx', import.meta.url), 'utf8')
+    // Words that go on in another chat are forgotten here before that chat opens: this one leaves the screen with the same press, and keeps its box then.
+    expect(portal).toMatch(/letWordsGo\(\)\s+setDraft\(''\)\s+\}\s+nav\.openChat\(talk\)/)
     expect(portal).toContain('useKeptBox(frame.me.preview ? null : frame.me.user.id, { type, id }, { draft, files, replyTo }, blobs,')
   })
 })

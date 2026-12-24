@@ -1,10 +1,11 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
-import { canFor, inShell, PREFIX, TIME_ZONE, type RoleCase } from '../../../_shared/stock/fixtures'
+import { canFor, inShell, PREFIX, type RoleCase } from '../../../_shared/stock/fixtures'
 import { HOLD_REASONS } from '../demo/daily/fixtures'
 import { FIND_SEVERAL, HIDE_TRACE } from '../demo/trace/fixtures'
 import { blankFind } from './model'
 import { TracePageView, type TracePageModel } from './view/TracePageView'
+import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * SCR-201-trace — the trace of a record that is not a lot (B-W2a-64; design warehouse.lots lt-trace: the kind is
@@ -22,7 +23,7 @@ interface TraceCase {
 const START = { kind: 'HIDE' as const, id: HIDE_TRACE.start.id, direction: 'BOTH' as const }
 
 function traceCase(role: RoleCase, over: Partial<TracePageModel> = {}): TraceCase {
-  return { role, page: { prefix: PREFIX, can: canFor(role), start: START, trace: { status: 'ready', value: HIDE_TRACE }, holdReasons: HOLD_REASONS, asOf: HIDE_TRACE.asOf, timeZone: TIME_ZONE, find: null, ...over } }
+  return { role, page: { prefix: PREFIX, can: canFor(role), start: START, trace: { status: 'ready', value: HIDE_TRACE }, holdReasons: HOLD_REASONS, asOf: HIDE_TRACE.asOf, timeZone: DEFAULT_TIME_ZONE, find: null, ...over } }
 }
 
 function TraceDesign({ model }: { model: TraceCase }) {

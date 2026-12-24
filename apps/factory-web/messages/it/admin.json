@@ -198,7 +198,7 @@
       "title": "Nuovo badge per {name}",
       "body": "Stampalo ora (stampante per tessere o carta normale). Sostituisce il badge precedente, che smette subito di funzionare. Viene mostrato solo questa volta.",
       "qr": "Codice badge di {name}",
-      "stored": "Ho stampato il badge",
+      "stored": "Ho stampato o salvato il badge",
       "printHint": "La stampa usa il browser; il badge riporta il codice QR e il codice a gruppi, mai il PIN."
     },
     "pin": {
@@ -619,6 +619,15 @@
     }
   },
   "users": {
+    "noMail": {
+      "short": "Nessuna mail",
+      "BLOCKED": "Nessuna e-mail parte per {name}. {email} è bloccato dal {day}.",
+      "CAME_BACK": "Nessuna e-mail raggiunge {name}. L’ultima a {email} è tornata indietro il {day}.",
+      "news": "L’avviso sul conto bancario di {company} ({day}) non è arrivato a {name} per e-mail, e nell’app non è stato letto.",
+      "tell": "Avvisa tu, per telefono o di persona. Nell’app l’avviso è nella campanella.",
+      "fix": "Chiedi se l’indirizzo è giusto. Se è sbagliato, invita di nuovo la persona con quello giusto.",
+      "open": "Indirizzi bloccati"
+    },
     "intro": "Tutti quelli che accedono: persone d'ufficio (un link di accesso — per e-mail, o da te quando la posta è spenta — e doppio fattore), operatori di reparto (badge e PIN, senza e-mail) e le persone delle organizzazioni partner (il loro portale, un codice per e-mail).",
     "addWorker": "Aggiungi operatore",
     "invite": {
@@ -781,6 +790,18 @@
       "pinStep": "Dai un primo PIN",
       "pinHow": "Badge e PIN › Azzera PIN: un PIN temporaneo; l'operatore sceglie il proprio al primo accesso.",
       "next": "Apri Badge e PIN",
+      "makes": {
+        "worker": "Crea il badge",
+        "signer": "Crea badge e primo PIN"
+      },
+      "makesBody": {
+        "worker": "Stampa il badge e dallo a {name}. Lo scansiona su un tablet e sceglie un PIN suo, entro 14 giorni.",
+        "signer": "{name} firma con il PIN: servono il badge e un primo PIN. Ognuno si vede una volta sola. Al primo accesso ne sceglie uno suo."
+      },
+      "canSignIn": {
+        "chooses": "{name} può iniziare: scansiona il badge su un tablet e sceglie un PIN",
+        "told": "{name} ora può accedere al tablet"
+      },
       "languageOn": "{language}: attivo a {site}",
       "languageWaits": "{language}: si attiva a {site} con la lettera ai lavoratori in questa lingua",
       "languageLetter": "Apri la lettera…",
@@ -1427,6 +1448,7 @@
     "readyPhone": "Solo quella persona accede da questo telefono; non traccia mai dove si trova."
   },
   "printers": {
+    "asPdf": "Qui le etichette si aprono in PDF: stampale con qualsiasi stampante. Per ora non si può aggiungere una stampante di etichette.",
     "add": "Aggiungi stampante",
     "save": "Salva la stampante",
     "editTitle": "Stampante {code}",

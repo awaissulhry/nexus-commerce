@@ -138,7 +138,7 @@ export function portalSheetFactsOf(detail: StyleDetail, sizes: PortalProductSize
   if (sheet) return { name: sheet.name, code: '', productType: sheet.productType, typeName: sheet.typeName, customerName: sheet.yours ? 'yours' : null, sizes: [...sheet.sizes], madeToMeasure: sheet.madeToMeasure, materials: [...sheet.materials], ppeCategory: sheet.ppeCategory, ppeStandard: sheet.ppeStandard, ppeClass: sheet.ppeClass, released: null, draft: null, companyName: sheet.companyName }
   const style = detail.style
   const productType: ProductType = (PRODUCT_TYPES as readonly string[]).includes(style.productType) ? (style.productType as ProductType) : 'OTHER'
-  const ppeCategory: PpeCategory | null = (PPE_CATEGORIES as readonly string[]).includes(style.ppe.category) ? (style.ppe.category as PpeCategory) : null
+  const ppeCategory: PpeCategory | null = style.ppe && (PPE_CATEGORIES as readonly string[]).includes(style.ppe.category) ? (style.ppe.category as PpeCategory) : null
   return {
     name: styleName(style, locale),
     code: '',
@@ -149,8 +149,8 @@ export function portalSheetFactsOf(detail: StyleDetail, sizes: PortalProductSize
     madeToMeasure: sizes?.mode === 'MADE_TO_MEASURE',
     materials: [...(sizes?.materials ?? [])],
     ppeCategory,
-    ppeStandard: style.ppe.standard,
-    ppeClass: style.ppe.class,
+    ppeStandard: style.ppe?.standard ?? null,
+    ppeClass: style.ppe?.class ?? null,
     released: null,
     draft: null,
     companyName: null,
@@ -279,7 +279,8 @@ export function portalProductOf(detail: StyleDetail, orders: readonly PortalOrde
     family: style.ownLabel ? 'OWN' : 'RANGE',
     type: style.productType,
     ppe: style.ppe,
-    protective: (PROTECTIVE_TYPES as readonly string[]).includes(style.productType) || isPpe(style.ppe.category),
+    // Nobody of ours said yet if it protects its rider: the page says nothing about it.
+    protective: style.ppe !== null && ((PROTECTIVE_TYPES as readonly string[]).includes(style.productType) || isPpe(style.ppe.category)),
     sizes: { range: style.range, list: [...style.sizes], base: style.baseSize },
     materials: sizes ? (sizes.materials ?? null) : null,
     colours: style.colours.map((colour) => colour.name),

@@ -54,6 +54,10 @@ describe('"Before the work starts"', () => {
     expect(line({ before: before('BEFORE') }, 'DESIGN')).toMatchObject({ ready: false, mine: true, decide: null, title: { key: 'design.BEFORE' }, acts: [{ act: 'look', words: { key: 'design.again' } }] })
   })
 
+  it('the answer was taken back: not ready, this reader’s turn, "Ask again"', () => {
+    expect(line({ before: before('BACK') }, 'DESIGN')).toMatchObject({ ready: false, mine: true, decide: null, title: { key: 'design.BACK' }, sub: { key: 'design.BACK_sub' }, acts: [{ act: 'look', words: { key: 'design.again' } }] })
+  })
+
   it('a reader without the rights gets the words and no button; the designer sends to the office', () => {
     const none = { manage: false, look: false, pass: false, answer: false, draws: false }
     for (const step of DESIGN_STEPS) expect(acts({ before: before(step), may: none }, 'DESIGN'), step).toEqual([])

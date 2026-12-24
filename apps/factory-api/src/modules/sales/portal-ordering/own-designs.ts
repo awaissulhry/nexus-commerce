@@ -13,7 +13,7 @@ import { coloursFor } from '../../product/styles/colours-of-others'
  * Its colours are everyone's or made for this customer, never one made for another (s2-lines-tabs, the brand wall, D7).
  */
 const OWN_DESIGN_SELECT = {
-  id: true, code: true, name: true, nameI18n: true, productType: true, season: true, ppeCategory: true, ppeStandard: true, ppeClass: true, description: true, baseSize: true, sizes: true, status: true,
+  id: true, code: true, name: true, nameI18n: true, productType: true, season: true, ppeCategory: true, protectionSaid: true, ppeStandard: true, ppeClass: true, description: true, baseSize: true, sizes: true, status: true,
 } as const
 export async function ownDesignsOf(db: FactoryClient | CommandTx, input: { readonly companyId: string; readonly partyId: string; readonly offered: readonly string[]; readonly styleId?: string; readonly styleIds?: readonly string[] }) {
   const asked = input.styleId ? { equals: input.styleId } : input.styleIds ? { in: [...input.styleIds] } : {}

@@ -37,7 +37,7 @@ export interface OrderPageModel {
 }
 
 /** The office's doors of a waiting row (contract § 9.1), each to the tab or window that exists; a tab this reader has not: words only. */
-export function officeWaitDoorsOf(input: { readonly tabs: readonly RecordTab[]; readonly toTab: (tab: RecordTab, anchor?: string) => void; readonly openRequest: ((id: string) => void) | null; /** Opens "Set the price"; null: this reader does not set prices. */ readonly setPrice?: (() => void) | null }): WaitDoors {
+export function officeWaitDoorsOf(input: { readonly tabs: readonly RecordTab[]; readonly toTab: (tab: RecordTab, anchor?: string) => void; readonly openRequest: ((id: string) => void) | null; /** Opens "Set the price"; null: this reader does not set prices. */ readonly setPrice?: (() => void) | null; /** The page of our quote that answers a sent order; left out: none is read here. */ readonly quoteHref?: ((quoteId: string) => string) | null }): WaitDoors {
   const tab = (to: RecordTab, anchor?: string) => (): WaitAct => (input.tabs.includes(to) ? { run: () => input.toTab(to, anchor) } : null)
   return {
     // The customer's yes to new dates is on Production with the dates; every other yes waits in Changes.
@@ -58,6 +58,10 @@ export function officeWaitDoorsOf(input: { readonly tabs: readonly RecordTab[]; 
     FLOOR_ASK: tab('changes'),
     // Who sets prices opens the window; anyone else reads the words (the order's lines say who has it).
     PRICE: () => (input.setPrice ? { run: input.setPrice } : null),
+    // Our offer that answers the sent order is a quote of its own; the page names it with its link.
+    // The customer's answer to the first piece is written on Production.
+    FIRST_PIECE: tab('production'),
+    QUOTE: (row) => (input.quoteHref ? { href: input.quoteHref(row.door.id) } : null),
   }
 }
 

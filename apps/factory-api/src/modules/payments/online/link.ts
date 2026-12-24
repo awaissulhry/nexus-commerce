@@ -50,7 +50,8 @@ export async function bankTransferOf(db: Reader, facts: TargetFacts, locale: Onl
   const company = await companyBankDetails(db, facts.companyId)
   const legal = await db.company.findUnique({ where: { id: facts.companyId }, select: { legalName: true } })
   const bank = facts.iban ? { accountHolder: company?.accountHolder ?? legal?.legalName ?? '', iban: facts.iban, bic: facts.iban === company?.iban ? company.bic : null, bankName: facts.iban === company?.iban ? company.bankName : null } : company
-  const reference = locale === 'it' ? `Fattura ${facts.number ?? ''}` : `Invoice ${facts.number ?? ''}`
+  // The invoice's number, as the portal's own list says it: one text for one transfer.
+  const reference = facts.number ?? ''
   const amount = `${(facts.open / 100).toFixed(2)} ${facts.currency}`
   const to = bank ? (locale === 'it' ? ` sul conto intestato a ${bank.accountHolder}, ${accountWords(bank, locale)}` : ` to the account of ${bank.accountHolder}, ${accountWords(bank, locale)}`) : ''
   const text =

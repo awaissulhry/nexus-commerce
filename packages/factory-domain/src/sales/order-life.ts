@@ -17,7 +17,7 @@ import { customerStatusOf, type LeftShipments } from './portal-orders/status'
  * words in messages/<locale>/order-life.json) draws word + note; inside In production it shows the department.
  *
  *   request  DRAFT → DRAFT · SENT → SENT · REFUSED → WITHDRAWN (note REFUSED) · WITHDRAWN → WITHDRAWN · ACCEPTED as a quote →
- *            SENT (note QUOTE); ACCEPTED as an order → the order's own life (pass the order: its facts win), CONFIRMED alone
+ *            SENT (note QUOTE), WITHDRAWN (note QUOTE_OVER) once that quote is over; ACCEPTED as an order → the order's own life (pass the order: its facts win), CONFIRMED alone
  *   order    PENDING_APPROVAL → SENT (note WAITS_FOR_APPROVAL) · CONFIRMED → CONFIRMED (note WAITS_FOR_PRINT before "Print and
  *            start the work", PRINTED after, when the facts say) · IN_PRODUCTION · READY → READY_TO_SHIP · PARTLY_SHIPPED →
  *            SHIPPED (note PARTLY_SHIPPED with the pieces) · SHIPPED and CLOSED → AT_OUR_WAREHOUSE while a warehouse leg
@@ -28,7 +28,7 @@ import { customerStatusOf, type LeftShipments } from './portal-orders/status'
 export const ORDER_LIFE = ['DRAFT', 'SENT', 'CONFIRMED', 'IN_PRODUCTION', 'READY_TO_SHIP', 'SHIPPED', 'AT_OUR_WAREHOUSE', 'DELIVERED', 'WITHDRAWN'] as const
 export type OrderLife = (typeof ORDER_LIFE)[number]
 
-export const LIFE_NOTE_KINDS = ['PARTLY_SHIPPED', 'CANCELLED', 'REFUSED', 'QUOTE', 'WAITS_FOR_APPROVAL', 'WAITS_FOR_PRINT', 'PRINTED', 'BEING_PACKED', 'WAITS_FOR_RELEASE'] as const
+export const LIFE_NOTE_KINDS = ['PARTLY_SHIPPED', 'CANCELLED', 'REFUSED', 'QUOTE', 'WAITS_FOR_APPROVAL', 'WAITS_FOR_PRINT', 'PRINTED', 'BEING_PACKED', 'WAITS_FOR_RELEASE', 'QUOTE_OVER'] as const
 export type LifeNoteKind = (typeof LIFE_NOTE_KINDS)[number]
 
 export type LifeNote = { readonly kind: 'PARTLY_SHIPPED'; readonly shipped: number; readonly total: number } | { readonly kind: Exclude<LifeNoteKind, 'PARTLY_SHIPPED'> }
@@ -43,6 +43,8 @@ export interface RequestLifeFacts {
   readonly status: RequestStatus
   /** What an ACCEPTED request became: an order or a quote (the accept's `as`); null when not known or not accepted. */
   readonly acceptedAs?: 'ORDER' | 'QUOTE' | null
+  /** Accepted as a quote that is over (a no, its last day passed, or taken back) and no order came of it. Left out: it stands, or not read. */
+  readonly quoteOver?: boolean
 }
 
 /** A sales order's facts. */
@@ -100,7 +102,8 @@ export function orderLifeOf(facts: OrderLifeFacts): OrderLifeAnswer {
     case 'WITHDRAWN':
       return answer('WITHDRAWN')
     case 'ACCEPTED':
-      return request.acceptedAs === 'QUOTE' ? answer('SENT', { kind: 'QUOTE' }) : answer('CONFIRMED')
+      if (request.acceptedAs !== 'QUOTE') return answer('CONFIRMED')
+      return request.quoteOver ? answer('WITHDRAWN', { kind: 'QUOTE_OVER' }) : answer('SENT', { kind: 'QUOTE' })
   }
 }
 

@@ -17,7 +17,7 @@ import { ORDER_THREAD_TYPES, orderWallHolds } from './order-wall'
 import { contextOf, officeRecord, type RecordRef } from './threads'
 // B-W2b-371: a record type's thread gate (a rider's profile: sales.measurements.view).
 import { mayOnThread } from './records'
-import { designerStepOf, livePartyOf, resolveRecord, type WallScope } from './records' // B-SA-002; the designer's wall
+import { designerStepOf, livePartyOf, orderMadeOf, resolveRecord, type WallScope } from './records' // B-SA-002; the designer's wall
 
 /**
  * Followers of a record (B-W2a-20; COL-011; design shell.panels popup followers, the band's Follow toggle,
@@ -61,10 +61,13 @@ async function livePartyOfRecord(tools: FollowTools, record: FollowedRecord): Pr
  * The designer's wall: on an order a follow row IS "on the order" (modules/sales/orders/on-the-order.ts), and only the office (or the system)
  * gives an order. So whoever sees it only while on it puts nobody on it, by no door (a mention, a task, a person added); and a row a person
  * once made for themselves makes room for the office's.
+ * A sent order that is an order now: the person is put on the order. A row on the sent order itself would open the talk from before to them (./order-wall.ts).
  * B-TH-068: `partyId` is a portal person's party (a project member of its outside company, reason ADDED: the database refuses
  * any other); an office person's row names none.
  */
-export async function followInCommand(tools: FollowTools, record: FollowedRecord, userId: string, reason: FollowReason, createdById: string | null, /* B-TH-068 */ partyId: string | null = null): Promise<boolean> {
+export async function followInCommand(tools: FollowTools, asked: FollowedRecord, userId: string, reason: FollowReason, createdById: string | null, /* B-TH-068 */ partyId: string | null = null): Promise<boolean> {
+  const made = await orderMadeOf(tools.tx, asked)
+  const record: FollowedRecord = made ? { ...asked, ...made } : asked
   const order = ORDER_THREAD_TYPES.has(record.type)
   if (order && (await seesOnlyWhileOnIt(tools, record))) return false
   if (order && createdById !== userId) await makeRoom(tools, record, userId)
@@ -243,9 +246,10 @@ export async function setMyFollow(caller: CommandCaller, record: RecordRef, body
  * nothing — reason ADDED, made by me ("added by Marco", not "chose to follow"), and they are told (thread.follower_added → the
  * notification centre's "added you", platform/notifications/rules/projects.ts); adding myself is my own choice (CHOSE).
  */
-export async function addFollower(caller: CommandCaller, record: RecordRef, body: { readonly userId: string }, idempotencyKey?: string) {
+export async function addFollower(caller: CommandCaller, asked: RecordRef, body: { readonly userId: string }, idempotencyKey?: string) {
   const context = contextOf(caller)
   if (context.audience !== 'office') throw new ForbiddenError()
+  const record: RecordRef = (await caller.withClient((client) => orderMadeOf(client, asked))) ?? asked // as followInCommand: on the order, once it is one
   const actor = actorOf(context)
   const { scope } = await caller.withClient((client) => openedRecord(client, context, record))
   if (!mayOnThread(actor, THREADS_POST, record.type, scope)) throw new ForbiddenError()

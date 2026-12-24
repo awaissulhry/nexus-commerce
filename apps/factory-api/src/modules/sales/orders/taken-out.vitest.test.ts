@@ -5,6 +5,7 @@ import { waitsOfOrders } from '../orders-depth/approval'
 import { barWhere, whereOf } from './orders'
 import { moneyWithLinesBack, priceLines, type LineDraft } from './pricing'
 import type { LineRecord } from './store'
+import { todayOfCompanies } from '../../../core/today'
 
 /**
  * s2-lines-tabs (Owner round 2026-12-17, R6 "nothing is ever deleted"), pure: a line a change of the order took out stays on the order
@@ -63,8 +64,9 @@ describe('put back, its money comes back to the cent', () => {
 })
 
 describe('a line taken out no longer finds nor holds its order', () => {
+  const TODAY = todayOfCompanies([], new Date('2026-12-17T10:00:00Z'))
   const context = { audience: 'office', tenantId: 'tenant-1', actorId: 'person-1', requestId: 'r', grants: [{ permissions: ['orders.view'], companies: 'all', sites: 'all', parties: 'all' }] } as never
-  const termsOf = (filters: Parameters<typeof whereOf>[1]) => (whereOf(context, filters, '2026-12-17' as never).AND as Record<string, unknown>[]).filter((term) => 'lines' in term)
+  const termsOf = (filters: Parameters<typeof whereOf>[1]) => (whereOf(context, filters, TODAY).AND as Record<string, unknown>[]).filter((term) => 'lines' in term)
 
   /** Every `lines: { some: … }` of a where, at any depth. */
   const lineTermsOf = (where: unknown): Record<string, unknown>[] =>
@@ -73,13 +75,13 @@ describe('a line taken out no longer finds nor holds its order', () => {
 
   it('the filter bar by label, product and site asks the lines still on the order (a work order of a line taken out is no site of it)', () => {
     for (const [term, lines] of [[`brand:${ID}`, 2], ['brand:own', 1], [`product:${ID}`, 1], [`site:${ID}`, 1]] as const) {
-      const asked = lineTermsOf(barWhere(context, term, '2026-12-17' as never))
+      const asked = lineTermsOf(barWhere(context, term, TODAY))
       expect(asked.map((line) => line.takenOut), term).toEqual(Array.from({ length: lines }, () => false))
     }
   })
 
   it('the list by brand and by made to measure asks the lines still on the order', () => {
-    expect(lineTermsOf(whereOf(context, { brand: ID } as never, '2026-12-17' as never)).map((line) => line.takenOut)).toEqual([false, false])
+    expect(lineTermsOf(whereOf(context, { brand: ID } as never, TODAY)).map((line) => line.takenOut)).toEqual([false, false])
     expect(termsOf({ brand: 'own' } as never)).toEqual([{ lines: { some: { takenOut: false, style: { brandPartyId: null } } } }])
     expect(termsOf({ kind: 'mtm' } as never)).toEqual([{ lines: { some: { takenOut: false, kind: 'MADE_TO_MEASURE' } } }])
   })

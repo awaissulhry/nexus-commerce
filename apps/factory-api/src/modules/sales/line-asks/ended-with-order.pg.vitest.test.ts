@@ -14,7 +14,7 @@ import { readOrder } from '../orders/store'
  * that ended, on the world of the customer requests (production/testing/urgency-world: brand A and brand B, the real app, people signed
  * in). Every name is made up. Run with `node scripts/factory/run-pg-tests.mjs modules/sales/line-asks/ended-with-order`.
  *
- *   person   a person cancels the order: its waiting asks are REFUSED by that person, with the cancel's words
+ *   person   a person cancels the order: its waiting asks are REFUSED by that person, because the order was cancelled (why is the office's)
  *   system   the system cancels it: WITHDRAWN in the same command, nobody named, the history says the order ended and why
  *   closed   an order shipped and closed while an ask waits: WITHDRAWN by the worker; a second run changes nothing
  *   late     an ask written at the moment of the cancel (it waits on a CANCELLED order): the worker ends it too
@@ -74,12 +74,12 @@ afterAll(async () => {
 })
 
 describe('a new line that waits when its order ends', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
-  it('person: refused by who cancels, with the cancel\'s words', async () => {
+  it('person: refused by who cancels; the customer reads that the order was cancelled, never why', async () => {
     const { orderId, askId } = await waitingLine(buyerA, world.ids.a, 'PERSON')
     const { version } = await one<{ version: number }>('SELECT version FROM "SalesOrder" WHERE id = $1', [orderId])
     const answer = await manager.browser.send('POST', `/sales/orders/${orderId}/cancel`, { version, reason: 'Made-up: the event was called off.' }, { headers: { 'idempotency-key': newId() } })
     expect(answer.status, JSON.stringify(answer.body)).toBe(200)
-    expect(await askRow(askId)).toMatchObject({ status: 'REFUSED', by: manager.id, ended: false, reason: expect.stringContaining('Made-up: the event was called off.') })
+    expect(await askRow(askId)).toMatchObject({ status: 'REFUSED', by: manager.id, ended: false, reason: expect.stringMatching(/^(The order was cancelled|L’ordine è stato annullato)\.$/) })
     await ended(orderId, 'CANCELLED')
     expect(await askRow(askId)).toMatchObject({ status: 'REFUSED', version: 2 }) // the worker finds nothing that waits
   })
@@ -92,7 +92,7 @@ describe('a new line that waits when its order ends', { timeout: SLOW_TEST_TIMEO
     }, { ...COMMAND_SETTINGS, clock: world.h.clock })
     expect(await askRow(askId)).toMatchObject({ status: 'WITHDRAWN', by: null, reason: null, ended: true, version: 2 })
     const history = await historyOf(orderId, 'orders.lineAskWithdrawn')
-    expect(history.after).toMatchObject({ askId, status: 'WITHDRAWN', endedWithOrder: true, why: expect.stringContaining('Made-up: nobody paid.') })
+    expect(history.after).toMatchObject({ askId, status: 'WITHDRAWN', endedWithOrder: true, why: expect.stringMatching(/^(The order was cancelled|L’ordine è stato annullato)\.$/) })
     expect(history.reason).toBe(history.after.why)
     expect(await stillAsked(orderId)).toBe(0)
   })

@@ -42,13 +42,15 @@ export interface CellCount {
   readonly released: number
   readonly reversed: number
   readonly onShipments: number
+  /** They came back (a parcel opened on its way, a garment that is ours) and lie on a hold place until Quality says that they are good (default none). */
+  readonly onHold?: number | undefined
 }
 
 /** Released less reversed: what quality lets leave the factory. */
 export const netReleased = (cell: CellCount): number => cell.released - cell.reversed
 
 /** What a cell can still put on a shipment (never below 0). */
-export const shippable = (cell: CellCount): number => Math.max(0, netReleased(cell) - cell.onShipments)
+export const shippable = (cell: CellCount): number => Math.max(0, netReleased(cell) - cell.onShipments - (cell.onHold ?? 0))
 
 /**
  * Why `more` garments of a cell cannot go on a shipment now (empty: they can). Only released garments ship (QHS-058,
@@ -57,7 +59,7 @@ export const shippable = (cell: CellCount): number => Math.max(0, netReleased(ce
 export function shippableProblems(cell: CellCount & { readonly label: string }, more: number): string[] {
   if (more <= shippable(cell)) return []
   return [
-    `Only released garments ship: ${cell.label} has ${netReleased(cell)} released (less reversals) and ${cell.onShipments} on shipments, so ${shippable(cell)} can still ship; ${more} asked.`,
+    `Only released garments ship: ${cell.label} has ${netReleased(cell)} released (less reversals)${cell.onHold ? `, ${cell.onHold} came back and ${cell.onHold === 1 ? 'waits' : 'wait'} for Quality` : ''} and ${cell.onShipments} on shipments, so ${shippable(cell)} can still ship; ${more} asked.`,
   ]
 }
 
@@ -75,7 +77,8 @@ export const beyondReleased = (cell: CellCount, more: number): number => Math.ma
 export function unreleasedCheck(cell: CellCount & { readonly label: string; readonly tracking: 'BATCH' | 'SERIAL' }, more: number, may: boolean): CheckResult | null {
   const problems = shippableProblems(cell, more)
   if (problems.length === 0) return null
-  return { code: SHIP_UNRELEASED, words: problems.join(' '), overridable: may && cell.tracking === 'BATCH' }
+  // What came back opened waits for Quality: no reason sends it out before their word.
+  return { code: SHIP_UNRELEASED, words: problems.join(' '), overridable: may && cell.tracking === 'BATCH' && !cell.onHold }
 }
 
 // ---- lines ------------------------------------------------------------------------------------------------------

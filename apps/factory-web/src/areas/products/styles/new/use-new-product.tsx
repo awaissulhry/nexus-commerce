@@ -7,13 +7,14 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi } from '../../../../lib/session/context'
 import { useUndo } from '../../../../lib/undo/use-undo'
+import { withAnyway } from '../../../../lib/window-shell/ask-anyway'
 import { undoLost } from '../../../../lib/undo/model'
 import { listTypes } from '../../settings/api'
 import { createStyle, listBrands, listScales, startRevision, type BrandRow, type ScaleRow } from '../api'
 import { CODE_TRIES, codeFromName, codeTry, isOwnKind, kindsOffered, type TypeChip } from '../list/list-model'
 import { writeProblem } from '../problems'
 import { fillDesign, makeLike, readOffer, undoMade, type Offer } from './api'
-import { coloursOf, fillBodyOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, productOf, sizingOf, withProduct, withWay, type NewForm, type Way } from './model'
+import { declarationStopOf, coloursOf, fillBodyOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, productOf, sizingOf, withProduct, withWay, type NewForm, type Way, answerOf } from './model'
 import { NewProductWindow } from './view/NewProductWindow'
 
 /**
@@ -57,6 +58,8 @@ export function useNewProduct(host: {
   const [busy, setBusy] = useState(false)
   const [tried, setTried] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
+  /** "No" was stopped: the product can be made with the question open. */
+  const [later, setLater] = useState(false)
   const [round, setRound] = useState(0)
   /** What an empty product is made with (the kinds, the size lists) could not be read: the window says it, and the next press reads it again. */
   const [unread, setUnread] = useState(false)
@@ -106,7 +109,7 @@ export function useNewProduct(host: {
     if (!isOpen || types !== null) return
     let live = true
     listTypes(api, companyId)
-      .then((rows) => (live ? setTypes(rows.filter((row) => row.status === 'ACTIVE').map((row) => ({ id: row.id, name: row.name, productType: row.productType }))) : undefined))
+      .then((rows) => (live ? setTypes(rows.filter((row) => row.status === 'ACTIVE').map((row) => ({ id: row.id, name: row.name, productType: row.productType, says: row.effective.defaults.defaultPpeCategory?.value ?? null }))) : undefined))
       .catch(() => (live ? setUnread(true) : undefined))
     if (mayBrands)
       listBrands(api)
@@ -155,12 +158,13 @@ export function useNewProduct(host: {
     return key.current.key
   }
 
-  const makeEmpty = async (now: NewForm): Promise<void> => {
+  /** `later`: this person may not say "no" of riding clothing; the product is made, and who keeps the declarations answers. */
+  const makeEmpty = async (now: NewForm, later = false): Promise<void> => {
     const kind = kinds.find((one) => one.id === now.kindId)
     const sizing = sizingOf(now, scales ?? [])!
     const make = async (attempt: number): Promise<{ id: string }> => {
       try {
-        return await createStyle(api, { companyId: host.companyId, code: codeTry(codeFromName(now.name), attempt), name: now.name.trim(), productType: kind?.productType ?? 'JACKET', productTypeProfileId: kind && isOwnKind(kind) ? kind.id : null, season: null, brandPartyId: now.brandPartyId, ...sizing, ppeCategory: 'CATEGORY_II', ppeStandard: null, ppeClass: null, colourways: coloursOf(now.colours) })
+        return await withAnyway((override) => createStyle(api, { ...(override ? { override } : {}), companyId: host.companyId, code: codeTry(codeFromName(now.name), attempt), name: now.name.trim(), productType: kind?.productType ?? 'JACKET', productTypeProfileId: kind && isOwnKind(kind) ? kind.id : null, season: null, brandPartyId: now.brandPartyId, ...sizing, ...answerOf(now.protects === true, kind, later), colourways: coloursOf(now.colours) }))
       } catch (error) {
         if (attempt < CODE_TRIES && writeProblem(error).key === 'problem.write.codeTaken') return make(attempt + 1)
         throw error
@@ -173,7 +177,7 @@ export function useNewProduct(host: {
     host.onMade(style.id)
   }
 
-  const make = async (): Promise<void> => {
+  const make = async (later = false): Promise<void> => {
     if (!form || busy) return
     if (listsMissing && unread) {
       setUnread(false)
@@ -185,8 +189,9 @@ export function useNewProduct(host: {
     }
     setBusy(true)
     setProblem(null)
+    setLater(false)
     try {
-      if (form.way === 'EMPTY') return await makeEmpty(form)
+      if (form.way === 'EMPTY') return await makeEmpty(form, later)
       const way = form.way
       const body = way === 'LIKE' ? likeBodyOf(form, offer, t) : fillBodyOf(form, offer, t)
       if (!body) return
@@ -210,8 +215,13 @@ export function useNewProduct(host: {
       host.onMade(made.product.id)
     } catch (error) {
       const status = error instanceof ApiError ? error.status : null
+      const stopped = form.way === 'EMPTY' ? declarationStopOf(error) : null
       if (undoLost(error)) setProblem(t('problem.lost'))
-      else {
+      else if (stopped) {
+        // A "no" of riding clothing: closed without a reason, nothing happened; without the right, who may is said, and the product can be made without it.
+        setProblem(stopped === 'STOP' ? t('protects.stopped') : null)
+        setLater(stopped === 'STOP')
+      } else {
         key.current = null
         setProblem(t(status === 403 ? 'problem.forbidden' : status === 409 || status === 404 ? 'problem.gone' : (status === 400 || status === 422) && form.kindId !== productOf(offer, form)?.kindId ? 'problem.kindFits' : 'problem.failed'))
         if (status === 409 || status === 404) setRound((current) => current + 1)
@@ -225,11 +235,13 @@ export function useNewProduct(host: {
     open,
     window: form ? (
       <NewProductWindow
-        model={{ form, offer, find, choosing, kinds: form.way === 'EMPTY' ? kinds : kinds.filter(isOwnKind), customers, lists: scales, reading: listsMissing && !unread, busy, held: held ? t(held) : null, heldAt: held === 'held.kind' ? 'KIND' : 'NAME', tried, problem: problem ?? (listsMissing && unread ? t('problem.lists') : null) }}
+        model={{ later, form, offer, find, choosing, kinds: form.way === 'EMPTY' ? kinds : kinds.filter(isOwnKind), customers, lists: scales, reading: listsMissing && !unread, busy, held: held ? t(held) : null, heldAt: held === 'held.kind' ? 'KIND' : held === 'held.protects' ? 'PROTECTS' : 'NAME', tried, problem: problem ?? (listsMissing && unread ? t('problem.lists') : null) }}
         actions={{
+          onLater: () => void make(true),
           onForm: (next) => {
             setForm(next)
             setProblem(null)
+            setLater(false)
             if (next.way !== form.way) {
               picked.current = true
               setTried(false)

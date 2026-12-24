@@ -33,7 +33,7 @@ const rowSchema = z.object({
   /** The bank has a payment for it already: is it this one? */
   /** Claims of broken goods of its order the supplier has not given the money back for. */
   claims: z.array(z.object({ id: z.string(), number: z.string(), status: z.enum(['SENT', 'ACCEPTED']), net: z.number().nullable().optional(), gross: z.number().nullable().optional(), /** Its sum can be kept back from the payment now. */ keep: z.boolean(), /** A credit note of theirs that names no claim: which one is it for? */ creditHere: z.object({ id: z.string(), number: z.string() }).nullable() })).default([]),
-  bankSays: z.object({ matchId: z.string(), lineId: z.string(), day: z.string(), amount: z.number().optional(), accepted: z.boolean(), fits: z.boolean(), may: z.boolean() }).nullable().optional(),
+  bankSays: z.object({ matchId: z.string(), lineId: z.string(), day: z.string(), amount: z.number().optional(), accepted: z.boolean(), fits: z.boolean(), /** One transfer for several: the other invoices, by number. */ together: z.array(z.string()).default([]), may: z.boolean() }).nullable().optional(),
 })
 export type ToPayRow = z.infer<typeof rowSchema>
 const paidSchema = z.object({ ...base, /** What left the bank: less the credit notes settled with it. */ wentOut: z.number().optional(), paidOn: z.string(), /** A line of the bank says so. */ byBank: z.boolean().optional(), words: z.string().nullable() })

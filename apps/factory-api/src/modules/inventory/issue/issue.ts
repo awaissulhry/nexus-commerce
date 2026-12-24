@@ -639,6 +639,7 @@ export async function returnStock(caller: CommandCaller, workOrderId: string, bo
         {
           key: keyFor('inventory.return', idempotencyKey),
           issuePath: () => 'body',
+          byHand: true,
           periodLockOverride: body.periodLockOverride,
         },
       )

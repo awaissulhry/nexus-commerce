@@ -22,16 +22,18 @@ import type { RecordRef } from './threads'
 
 export const ORDER_THREAD_TYPES: ReadonlySet<string> = new Set([ORDER_RECORD, REQUEST_RECORD])
 
-/** Whether the office reader may read this order's thread beside threads.read (true for every other record and reader). */
+/**
+ * Whether the office reader may read this order's thread beside threads.read (true for every other record and reader). The talk about a sent order is
+ * only for who was put on that sent order: who is put on the order made from it later never reads what was said before.
+ */
 export async function orderWallHolds(client: FactoryClient | CommandTx, context: RequestContext, record: RecordRef, scope: WallScope): Promise<boolean> {
   if (context.audience !== 'office' || !ORDER_THREAD_TYPES.has(record.type)) return true
   if (!scope.companyId || !scope.partyId) return false
-  return maySeeOrder(client, context as OfficeContext, {
-    scope: { companyId: scope.companyId, partyId: scope.partyId },
-    salesOrderId: record.type === ORDER_RECORD ? record.id : null,
-    requestId: record.type === REQUEST_RECORD ? record.id : null,
-  })
+  return seesPair(client, context as OfficeContext, record, { companyId: scope.companyId, partyId: scope.partyId }, record.type === REQUEST_RECORD)
 }
+
+const seesPair = (client: FactoryClient | CommandTx, context: OfficeContext, record: RecordRef, scope: { readonly companyId: string; readonly partyId: string }, itself: boolean): Promise<boolean> =>
+  maySeeOrder(client, context, { scope, salesOrderId: record.type === ORDER_RECORD ? record.id : null, requestId: record.type === REQUEST_RECORD ? record.id : null, itself })
 
 /**
  * The wall for what is no conversation (a file, a task, a reminder, a reply's placeholders): only a person who reads orders while on them —
@@ -40,14 +42,14 @@ export async function orderWallHolds(client: FactoryClient | CommandTx, context:
 export async function ownOrderHolds(client: FactoryClient | CommandTx, context: RequestContext, record: RecordRef, scope: WallScope): Promise<boolean> {
   if (context.audience !== 'office' || !ORDER_THREAD_TYPES.has(record.type) || !seesOwnOrdersOnly(context.grants)) return true
   if (!scope.companyId || !scope.partyId) return false
-  return !seesOnlyWhileOn(context as OfficeContext, { companyId: scope.companyId, partyId: scope.partyId }) || orderWallHolds(client, context, record, scope)
+  return !seesOnlyWhileOn(context as OfficeContext, { companyId: scope.companyId, partyId: scope.partyId }) || seesPair(client, context as OfficeContext, record, { companyId: scope.companyId, partyId: scope.partyId }, false)
 }
 
 /** The same question for a list: one read of the orders the person is on (none for anybody but a designer), then a pure check per row. */
 export async function ownOrdersFilter(client: FactoryClient | CommandTx, context: RequestContext): Promise<(record: RecordRef, scope: WallScope) => boolean> {
   if (context.audience !== 'office' || !seesOwnOrdersOnly(context.grants)) return () => true
   const office = context as OfficeContext
-  const wall = orderWallOf(office, await ownOrdersOf(client, office))
+  const wall = orderWallOf(office, await ownOrdersOf(client, office), 'record')
   return (record, scope) => {
     if (!ORDER_THREAD_TYPES.has(record.type)) return true
     if (!scope.companyId || !scope.partyId) return false
@@ -65,8 +67,8 @@ export async function orderWallFilter(client: FactoryClient | CommandTx, context
 }
 
 /** owr-f1-cap: the same wall over the orders the person is on, already read (`ownOrdersOf`): a caller that needs them twice reads them once. */
-export function orderWallOf(office: OfficeContext, own: Awaited<ReturnType<typeof ownOrdersOf>>): (record: RecordRef, scope: WallScope) => boolean {
-  const mine = new Set([...(own?.salesOrderIds ?? []), ...(own?.requestIds ?? [])])
+export function orderWallOf(office: OfficeContext, own: Awaited<ReturnType<typeof ownOrdersOf>>, /** 'record': the thing itself (a file, a task), not its conversation. */ of: 'talk' | 'record' = 'talk'): (record: RecordRef, scope: WallScope) => boolean {
+  const mine = new Set([...(own?.salesOrderIds ?? []), ...((of === 'talk' ? own?.followedRequestIds : own?.requestIds) ?? [])])
   return (record, scope) => {
     if (!ORDER_THREAD_TYPES.has(record.type)) return true
     if (!scope.companyId || !scope.partyId) return false

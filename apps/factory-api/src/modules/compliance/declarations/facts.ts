@@ -214,7 +214,7 @@ export async function readDeclarationFacts(db: Reader, input: FactsInput): Promi
     for (const [language, value] of Object.entries(style.nameI18n as Record<string, unknown>)) if (typeof value === 'string' && value.trim() !== '') nameI18n[language] = value.trim()
   }
   const facts: DeclarationFacts = {
-    style: { id: style.id, code: style.code, name: style.name, nameI18n, ppeCategory: style.ppeCategory as PpeCategoryCode, ppeStandard: style.ppeStandard, ppeClass: style.ppeClass },
+    style: { id: style.id, code: style.code, name: style.name, nameI18n, ppeCategory: style.ppeCategory as PpeCategoryCode, protectionSaid: style.protectionSaid, ppeStandard: style.ppeStandard, ppeClass: style.ppeClass },
     revision: revision ? { id: revision.id, revision: revision.revision, sizes } : null,
     colourways,
     maker,

@@ -304,7 +304,7 @@ function catalogueTile(tile: IncomingTile, facts: TileFacts): Prisma.PortalOrder
     case 'MINE':
       return { status: 'SENT', id: { in: [...facts.owned] } }
     case 'QUOTED':
-      return { status: 'ACCEPTED', quoteId: { not: null } }
+      return { status: 'ACCEPTED', quoteId: { not: null }, salesOrderId: null }
     case 'ORDERED':
       return { status: 'ACCEPTED', salesOrderId: { not: null } }
     case 'DECLINED':

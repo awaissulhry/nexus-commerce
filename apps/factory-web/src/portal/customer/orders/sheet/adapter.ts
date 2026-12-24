@@ -221,6 +221,7 @@ export function sheetOrderOf(order: OrderRow, ctx: SheetOrdersContext): OrdersSh
     daysLate: null,
     where: null,
     stageWord: order.stage?.[ctx.locale] ?? null,
+    refused: order.lifeNote?.kind === 'REFUSED',
     picture: null,
     pair: sheetPairOf(order.pictures), // owr-s2-40 (D3 a): the first product line's front + back, while no picture of its own is chosen
     // owb-po-lm7 (S2's dot strip, #2229): an order's departments; owr-s2-3 (P8, owr-s2-1): a draft's and a sent order's too (every
@@ -236,8 +237,8 @@ export function sheetOrderOf(order: OrderRow, ctx: SheetOrdersContext): OrdersSh
       deleteDraft: draft && (order.may?.delete ?? false),
       // owr-s2-3 (P5): a sent order the factory has not decided is withdrawn from its "x" (POST …/withdraw: kept under "Withdrawn"); a
       // draft has no Withdraw on the server — its bin deletes it.
-      // PR-16: never on one withdrawn or refused already (kept under ‹Withdrawn›: open only).
-      withdraw: order.kind === 'REQUEST' && life !== 'WITHDRAWN' && (ctx.mayOrder ?? false),
+      // PR-16: never on one withdrawn or refused already (kept under ‹Withdrawn›: open only), nor on one answered with a quote.
+      withdraw: order.kind === 'REQUEST' && life !== 'WITHDRAWN' && order.lifeNote?.kind !== 'QUOTE' && (ctx.mayOrder ?? false),
       askCancel: askable,
       editLines: draft && (order.may?.edit ?? false) ? 'DRAFT' : askable ? 'ASK' : null,
       ...((ctx.mayMark ?? false) && !draft && page !== null ? { mark: true } : {}), // N15: Mark as not read / as read (never in the office's preview)

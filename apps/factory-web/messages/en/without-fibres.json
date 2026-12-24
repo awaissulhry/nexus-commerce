@@ -1,0 +1,23 @@
+{
+  "names": "The label names no fibres for: {parts}. The law asks for them on textile parts.",
+  "part": {
+    "SHELL": "the outer fabric",
+    "LINING": "the lining",
+    "PADDING": "the padding",
+    "MEMBRANE": "the membrane"
+  },
+  "fill": "Fill in the fibres of {material}",
+  "without": "Print without them…",
+  "why": "Why does it print without them?",
+  "own": "Or in your words",
+  "save": "Print without them",
+  "short": "Write at least 3 letters.",
+  "busy": "One moment.",
+  "who": "The office fills them in, or whoever may print labels prints without them.",
+  "failed": "No answer came. Try again.",
+  "weight": "One of its fabrics, {material}, has no weight, so its fibres cannot be worked out.",
+  "fillWeight": "Fill in the weight of {material}",
+  "forAll": "It is for all labels of this work order. It cannot be taken back.",
+  "forThese": "It is for all labels of {orders}. It cannot be taken back.",
+  "substitute": "This work order got {by} in place of {material}: the fibres of {material} would be wrong on it."
+}

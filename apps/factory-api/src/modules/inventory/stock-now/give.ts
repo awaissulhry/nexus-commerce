@@ -18,6 +18,7 @@ import { lockWorkOrderIssues, readAtWorkOrder, readItems, type Reader } from '..
 import { siteFor, stockContextOf, type StockContext } from '../ledger/access'
 import { otherCustomersLotIds } from '../trace/wall'
 import { inRollsOf, lyingAt, oldestFirst, type Lying } from './lying'
+import { withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
  * "GIVE TO AN ORDER…" in one press (inventory.issue over the site and the order's customer; office and a floor device at its own site): so
@@ -166,7 +167,7 @@ export async function giveToOrder(caller: CommandCaller, body: GiveBody, idempot
       }
       const mayOver = (to: GiveWork): boolean => context.audience === 'office' && can(actorOf(context), INVENTORY_ISSUE_OVER, { companyId: to.companyId, siteId: to.siteId })
       const tooMuch = (needs: Decimal): never => {
-        throw giveRefused('MORE_THAN_NEEDED', `The order still needs ${quantityText(needs)} ${item.baseUom} of it. More needs a word why.`, { needs: quantityText(needs), may: String(mayOver(work.at(-1)!)) })
+        throw giveRefused('MORE_THAN_NEEDED', `The order still needs ${withUnit(quantityText(needs), item.baseUom, 'en')} of it. More needs a word why.`, { needs: quantityText(needs), may: String(mayOver(work.at(-1)!)) })
       }
 
       if (hideIds.length > 0) {
@@ -232,7 +233,7 @@ export async function giveToOrder(caller: CommandCaller, body: GiveBody, idempot
           const there = asked!.minus(left)
           const onHold = lying.filter((entry) => entry.hold !== null).reduce<Decimal>((sum, entry) => sum.plus(entry.balance.onHand), ZERO)
           const rolls = [...(await inRollsOf(tx, usable, item.baseUom)).values()].reduce<Decimal>((sum, value) => sum.plus(value), ZERO)
-          throw giveRefused('NOT_ENOUGH', `Only ${quantityText(there)} ${item.baseUom} can be given to this order now.`, { free: quantityText(there), onHold: quantityText(onHold), inRolls: quantityText(rolls) })
+          throw giveRefused('NOT_ENOUGH', `Only ${withUnit(quantityText(there), item.baseUom, 'en')} can be given to this order now.`, { free: quantityText(there), onHold: quantityText(onHold), inRolls: quantityText(rolls) })
         }
       }
       tools.audit({ action: 'inventory.gaveToOrder', recordType: 'Item', recordId: item.id, companyId: site.companyId, siteId: site.id, after: { orderId: body.orderId ?? null, workOrderIds: [...new Set(moves.map((move) => move.workOrderId))], itemColourId, given: quantityText(given), over: quantityText(over), hides: hideIds.length, moveIds: moves.map((move) => move.id) }, ...(reason ? { reason } : {}) })

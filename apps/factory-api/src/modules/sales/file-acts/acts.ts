@@ -37,7 +37,8 @@ import type { FilesRuntime } from '../../../platform/files/service'
 import { renameFile } from '../../../platform/files/versions/document'
 import { lockSeries, requestNewVersion } from '../../../platform/files/versions/versions'
 import { commandOn } from '../../../platform/portal/tasks/clock'
-import { partnerUploader, UPLOAD_ACTION } from '../../../platform/threads/partner/service'
+import { partnerUploader } from '../../../platform/threads/partner/service'
+import { UPLOAD_ACTION } from '../../../platform/threads/partner/upload-action'
 import { writeQuietLine, writeQuietLineAfter } from '../../../platform/threads/quiet-lines'
 import { portalReader, type PortalReader } from '../portal-orders/access'
 import { familyPlaceOf, familyRecordsOf, isOpenOrder, isOrderFamily, type FamilyPlace } from './family'
@@ -127,11 +128,6 @@ async function refuseRemove(db: Reader, rows: readonly OfficeRow[], locale: ActL
 
 /** The audit actions that name, in `after.fileId`, a file a portal person added (the person's own row). */
 const PORTAL_ADD_ACTIONS = ['portalOrders.addFile', 'portalOrdering.addDraftFile', /* s4 (N30): a photo of a return or a complaint, from the portal or by a claim link */ PHOTO_ADDED_ACTION, PHOTO_ADDED_BY_LINK_ACTION] as const
-/**
- * The person's own row ON the file it added (a chat attachment from the portal). Only an adding action counts: a link's download and
- * other rows of a person on a file (an open, a remove) say nothing of who added it.
- */
-const PORTAL_ADD_ROWS = [UPLOAD_ACTION] as const
 
 export interface FileOwner {
   readonly side: 'CUSTOMER' | 'FACTORY'
@@ -175,8 +171,10 @@ export async function ownersOf(db: Reader, files: readonly Pick<OfficeRow, 'id' 
   const evidence = new Map<string, { actorId: string; partyId: string | null }>()
   for (let at = 0; at < nobody.length; at += 100) {
     const chunk = nobody.slice(at, at + 100)
+    // The person's own row ON the file it added (a chat attachment from the portal). Only an adding action counts: a link's download and other
+    // rows of a person on a file (an open, a remove) say nothing of who added it.
     const found = await db.auditLog.findMany({
-      where: { audience: { in: ['PARTNER', 'LINK'] }, partyId: { not: null }, OR: [{ recordType: 'StoredFile', recordId: { in: chunk }, action: { in: [...PORTAL_ADD_ROWS] } }, ...chunk.map((id) => ({ action: { in: [...PORTAL_ADD_ACTIONS] }, after: { path: ['fileId'], equals: id } }))] },
+      where: { audience: { in: ['PARTNER', 'LINK'] }, partyId: { not: null }, OR: [{ recordType: 'StoredFile', recordId: { in: chunk }, action: UPLOAD_ACTION }, ...chunk.map((id) => ({ action: { in: [...PORTAL_ADD_ACTIONS] }, after: { path: ['fileId'], equals: id } }))] },
       select: { actorId: true, partyId: true, recordType: true, recordId: true, after: true },
       orderBy: [{ at: 'asc' }, { id: 'asc' }],
     })

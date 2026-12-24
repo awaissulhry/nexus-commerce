@@ -11,7 +11,8 @@ import type { Words } from '../portal-orders/status'
  *   ONE fact = ONE row. Each fact has the side whose turn it is. "For you" is the reader's own side, "on the other side" the rest: so
  *   the two sides always agree, and a count is always the number of rows its window shows (waitCountsOf counts waitRowsOf's rows).
  *
- *   the customer's turn   DESIGN (artwork, proof) · SAMPLE (a sample, colour, leather, fabric or trim) · ACCEPT (the changed order) ·
+ *   the customer's turn   OFFER (our offer that answers their sent order: yes or no) · FIRST_PIECE (one piece is made first: their word, before
+ *                         the rest is made; one row an order) · DESIGN (artwork, proof) · SAMPLE (a sample, colour, leather, fabric or trim) · ACCEPT (the changed order) ·
  *                         REPROMISE (a new promise date) · COUNTER (our counter-offer) · FILE (a document we asked for) · TASK (another
  *                         hand task) · QUESTION (a worker's question passed to them) · FILE_CHECK (our file for their ask) · LABEL (the shipping label) · PRICE (our price for this
  *                         order) · DEPOSIT · REST
@@ -28,7 +29,7 @@ import type { Words } from '../portal-orders/status'
  *   end        a closed or cancelled order waits for nobody; a payment still open on one that was delivered waits.
  */
 
-export const CUSTOMER_TURN_KINDS = ['DESIGN', 'SAMPLE', 'ACCEPT', 'REPROMISE', 'COUNTER', 'FILE', 'TASK', 'QUESTION', 'FILE_CHECK', 'LABEL', 'PRICE', 'DEPOSIT', 'REST'] as const
+export const CUSTOMER_TURN_KINDS = ['OFFER', 'FIRST_PIECE', 'DESIGN', 'SAMPLE', 'ACCEPT', 'REPROMISE', 'COUNTER', 'FILE', 'TASK', 'QUESTION', 'FILE_CHECK', 'LABEL', 'PRICE', 'DEPOSIT', 'REST'] as const
 export const FACTORY_TURN_KINDS = ['CHANGE_REQUEST', 'NEW_LINES', 'COUNTER_AGREED', 'CUSTOMER_FILE', 'PAYMENT_NOTICE', 'PROBLEM', 'PRICE_MISSING', 'PRICE_TOO_HIGH', 'REVISION_REFUSED', 'REPROMISE_REFUSED', 'FLOOR_ASK'] as const
 /** The office's own: a customer is never told of one, whatever is read. */
 export const OFFICE_ONLY_WAIT_KINDS: readonly string[] = ['FLOOR_ASK']
@@ -37,14 +38,14 @@ export const ORDER_WAIT_KINDS = [...CUSTOMER_TURN_KINDS, ...FACTORY_TURN_KINDS] 
 export type OrderWaitKind = (typeof ORDER_WAIT_KINDS)[number]
 
 /** Asks about money: only for a reader who sees the order's prices (never the designer). */
-export const MONEY_WAIT_KINDS = ['ACCEPT', 'PRICE', 'PRICE_MISSING', 'PRICE_TOO_HIGH', 'DEPOSIT', 'REST', 'PAYMENT_NOTICE', 'REVISION_REFUSED'] as const satisfies readonly OrderWaitKind[]
+export const MONEY_WAIT_KINDS = ['OFFER', 'ACCEPT', 'PRICE', 'PRICE_MISSING', 'PRICE_TOO_HIGH', 'DEPOSIT', 'REST', 'PAYMENT_NOTICE', 'REVISION_REFUSED'] as const satisfies readonly OrderWaitKind[]
 /**
  * Owner round 2026-12-17, end check (th9 step 13; the walk's fault C): the changed order and the customer's "no" to it are money in the
  * PORTAL only — answering it shows its prices (approvals-out kinds.ts REVISED_ORDER `price: true`), so a buyer without prices is never
  * told it is their turn. In the office the row carries no amount and the change is Sales' own (Sales sees no price, Owner O1): every
  * reader of the order counts it, so the order's number is never 0 while it waits for the customer's yes.
  */
-export const PORTAL_ONLY_MONEY_KINDS = ['ACCEPT', 'REVISION_REFUSED', 'PRICE', 'PRICE_MISSING', 'PRICE_TOO_HIGH'] as const satisfies readonly (typeof MONEY_WAIT_KINDS)[number][]
+export const PORTAL_ONLY_MONEY_KINDS = ['OFFER', 'ACCEPT', 'REVISION_REFUSED', 'PRICE', 'PRICE_MISSING', 'PRICE_TOO_HIGH'] as const satisfies readonly (typeof MONEY_WAIT_KINDS)[number][]
 export const isMoneyWait = (kind: OrderWaitKind, side: WaitSide): boolean =>
   (MONEY_WAIT_KINDS as readonly string[]).includes(kind) && !(side === 'OFFICE' && (PORTAL_ONLY_MONEY_KINDS as readonly string[]).includes(kind))
 
@@ -72,7 +73,7 @@ export function noticeWaits(notice: { readonly state: string; readonly namesStep
 export type WaitSide = 'OFFICE' | 'PORTAL'
 
 /** What a row opens: the record of that id (MESSAGE: one message of the order's chat; LINES: the order's own lines, its id). */
-export const WAIT_DOORS = ['APPROVAL', 'CHANGE_REQUEST', 'LINES', 'TASK', 'MESSAGE', 'FILE_ASK', 'SHIPMENT', 'PAYMENT', 'PAYMENT_NOTICE', 'PROBLEM', 'ACCEPTANCE', 'PROMISE', 'PRICE', 'FLOOR_ASK'] as const
+export const WAIT_DOORS = ['APPROVAL', 'CHANGE_REQUEST', 'LINES', 'TASK', 'MESSAGE', 'FILE_ASK', 'SHIPMENT', 'PAYMENT', 'PAYMENT_NOTICE', 'PROBLEM', 'ACCEPTANCE', 'PROMISE', 'PRICE', 'FLOOR_ASK', 'QUOTE', 'FIRST_PIECE'] as const
 export type WaitDoorTo = (typeof WAIT_DOORS)[number]
 export interface WaitDoor {
   readonly to: WaitDoorTo
@@ -86,7 +87,7 @@ export interface WaitFact {
   /** The day it is wanted by; null: none. */
   readonly due?: Date | null
   readonly door: WaitDoor
-  /** The customer's own words for a file it asked for (FILE_CHECK, CUSTOMER_FILE); how many lines it asked for (NEW_LINES); the basket (FLOOR_ASK). */
+  /** The customer's own words for a file it asked for (FILE_CHECK, CUSTOMER_FILE); how many lines it asked for (NEW_LINES); the customer's number of the offer (OFFER); the basket (FLOOR_ASK). */
   readonly what?: string | null
 }
 
@@ -114,6 +115,8 @@ export const turnOf = (kind: OrderWaitKind): 'CUSTOMER' | 'FACTORY' => (CUSTOMER
 /** Each thing in the reader's own words (the office: IT "tu"; the customer: IT "voi"). */
 export const WAIT_WORDS: Readonly<Record<WaitSide, Readonly<Record<OrderWaitKind, Words>>>> = Object.freeze({
   OFFICE: {
+    OFFER: { it: 'Il cliente risponde alla nostra offerta', en: 'The customer answers our quote' },
+    FIRST_PIECE: { it: 'Il cliente dice sì al primo capo, o che cosa cambiare', en: 'The customer says yes to the first piece, or what to change' },
     DESIGN: { it: 'Il cliente approva la grafica', en: 'The customer approves the design' },
     SAMPLE: { it: 'Il cliente approva il campione', en: 'The customer approves the sample' },
     ACCEPT: { it: "Il cliente accetta l'ordine modificato", en: 'The customer accepts the changed order' },
@@ -140,6 +143,8 @@ export const WAIT_WORDS: Readonly<Record<WaitSide, Readonly<Record<OrderWaitKind
     FLOOR_ASK: { it: 'Rispondi alla domanda della produzione', en: 'Answer the question of the floor' },
   },
   PORTAL: {
+    OFFER: { it: 'Dite sì o no all’offerta', en: 'Say yes or no to the quote' },
+    FIRST_PIECE: { it: 'Dite sì al primo capo, o che cosa cambiare', en: 'Say yes to the first piece, or what to change' },
     DESIGN: { it: 'Approvate il disegno', en: 'Approve the design' },
     SAMPLE: { it: 'Approvate il campione', en: 'Approve the sample' },
     ACCEPT: { it: "Accettate l'ordine modificato", en: 'Accept the changed order' },
@@ -183,6 +188,7 @@ export function taskWaitOf(task: { readonly id: string; readonly kind: PartnerTa
 const labelOf = (side: WaitSide, fact: WaitFact): Words => {
   const words = WAIT_WORDS[side][fact.kind]
   const what = fact.what?.trim()
+  if (what && fact.kind === 'OFFER') return { it: `Dite sì o no all’offerta ${what}`, en: `Say yes or no to quote ${what}` } // the portal's: the office names none
   return what ? { it: `${words.it}: ${what}`, en: `${words.en}: ${what}` } : words
 }
 

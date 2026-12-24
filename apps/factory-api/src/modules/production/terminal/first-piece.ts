@@ -25,7 +25,8 @@ type Reader = Pick<CommandTx, 'inProcessCheck' | 'workOrder' | 'bundle' | 'holdP
  * basket): the first pieces they name.
  */
 export async function firstPiecePassesOf(db: Pick<CommandTx, 'holdPass'>, workOrderId: string): Promise<(PassRow & { readonly givenAt: Date })[]> {
-  return db.holdPass.findMany({ where: { workOrderId, kind: 'FIRST_PIECE', bundleId: null }, select: { kind: true, recordId: true, bundleId: true, reason: true, givenAt: true } })
+  const rows = await db.holdPass.findMany({ where: { workOrderId, kind: 'FIRST_PIECE', bundleId: null }, select: { recordId: true, bundleId: true, reason: true, givenAt: true } })
+  return rows.map((row) => ({ ...row, kind: 'FIRST_PIECE' as const }))
 }
 
 /** Does this bundle's run wait for its first piece at this operation? The refusal in words, or null. */

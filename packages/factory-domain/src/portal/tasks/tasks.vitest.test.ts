@@ -106,6 +106,16 @@ describe('the one task list (B-W2b-167, COL-043)', () => {
     }
   })
 
+  it('an offer that waits for a yes or no is never reminded from here: it has a reminder of its own', () => {
+    const due = new Date('2026-11-10T12:00:00Z')
+    const offer = { kind: 'ACCEPT_QUOTE' as const, status: 'OPEN' as const, dueAt: due, createdAt: new Date('2026-11-01T08:00:00Z'), remindedAt: null }
+    for (const hours of [-47, -1, 1, 48]) {
+      const at = new Date(due.getTime() + hours * 3_600_000)
+      expect(reminderDue(offer, at), String(hours)).toBe(false)
+      expect(reminderDue({ ...offer, kind: 'UPLOAD_DOCUMENT' }, at), String(hours)).toBe(true)
+    }
+  })
+
   it('reminds once within 2 days before the due date, once when past, then weekly for 30 days, never twice a day', () => {
     const due = new Date('2026-11-10T12:00:00Z')
     const created = new Date('2026-11-01T08:00:00Z')

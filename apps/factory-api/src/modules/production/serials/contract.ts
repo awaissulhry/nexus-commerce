@@ -1,3 +1,4 @@
+import { COMPONENTS } from '@nexus/factory-domain/compliance/textile-rules/composition'
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { notMoney } from '@nexus/factory-domain/money/marked'
@@ -18,7 +19,7 @@ import { labelWhyOut } from '../baskets/check-once-contract'
 
 const status = z.enum(WORK_ORDER_STATUSES)
 const reason = () => z.string().trim().min(REASON_MIN).max(REASON_MAX)
-const refusal = output({ code: z.enum(LABEL_REFUSALS), message: z.string(), fix: z.string(), workOrderSizeId: id().nullable() })
+const refusal = output({ code: z.enum(LABEL_REFUSALS), message: z.string(), fix: z.string(), workOrderSizeId: id().nullable(), /** The textile parts the label names no fibres for, when that is all that stops it. */ parts: z.array(z.enum(COMPONENTS)).optional() })
 const jobState = z.enum(['QUEUED', 'SENT', 'PRINTED', 'FAILED'])
 const job = output({ jobId: id(), printerId: id(), scanId: z.string().nullable(), copies: z.number().int(), status: jobState, lastError: z.string().nullable(), createdAt: instant() })
 
@@ -74,6 +75,10 @@ const printedLine = output({
   ...queued,
 })
 
+/** Where no printer can be added: the prints whose labels the page fetches as ONE file and prints itself (POST /production/serials/labels/pdf). */
+const pdf = z.array(id())
+export const labelsPdfContract = defineContract({ body: input({ entryIds: z.array(id()).min(1).max(200) }), response: {} })
+
 const workOrderParams = input({ workOrderId: id() })
 const serialParams = input({ serialId: id() })
 /** The label printer; absent: the site's only ACTIVE label printer whose stock holds the label. */
@@ -105,6 +110,8 @@ export const labelsViewContract = defineContract({
         }),
       ),
       printers: z.array(output({ id: id(), code: z.string(), name: z.string(), labelWidthMm: z.number().int().nullable(), labelHeightMm: z.number().int().nullable(), holdsLabel: z.boolean() })),
+      /** No printer, and none can be added: the labels are made as a PDF. */
+      asPdf: z.boolean(),
       /** The label of `cellId` as it prints (a SERIAL style: with a stand-in serial of the longest form). */
       preview: renderedLabelView.nullable(),
     }),
@@ -130,7 +137,9 @@ export const scanContract = defineContract({
 const printAnswer = output({
   workOrder: output({ id: id(), number: z.string(), status, batchNumber: z.string() }),
   tracking: z.enum(GARMENT_TRACKINGS),
-  printerId: id(),
+  /** Null: they were made as a PDF. */
+  printerId: id().nullable(),
+  pdf,
   printed: z.array(printedLine),
   /** The sizes the certificate gate (or another label rule) refused today, in its words: they printed nothing. */
   refused: z.array(refusal),
@@ -154,7 +163,7 @@ export const printLabelsContract = defineContract({
   response: { 200: printAnswer, 201: printAnswer },
 })
 
-const reprintCellAnswer = output({ workOrder: output({ id: id(), number: z.string(), status, batchNumber: z.string() }), printerId: id(), reprinted: printedLine, cells: z.array(cell), replayed: z.boolean() })
+const reprintCellAnswer = output({ workOrder: output({ id: id(), number: z.string(), status, batchNumber: z.string() }), printerId: id().nullable(), pdf, reprinted: printedLine, cells: z.array(cell), replayed: z.boolean() })
 
 export const reprintCellContract = defineContract({
   params: workOrderParams,
@@ -162,7 +171,7 @@ export const reprintCellContract = defineContract({
   response: { 200: reprintCellAnswer, 201: reprintCellAnswer },
 })
 
-const reprintSerialAnswer = output({ serial, printerId: id(), reprinted: printedLine, replayed: z.boolean() })
+const reprintSerialAnswer = output({ serial, printerId: id().nullable(), pdf, reprinted: printedLine, replayed: z.boolean() })
 
 export const reprintSerialContract = defineContract({
   params: serialParams,
@@ -218,6 +227,12 @@ const owedPrinted = output({
   problem: z.boolean(),
   /** The sizes that print none now, and why. */
   waits: z.array(output({ workOrderSizeId: id(), label: z.enum(LABEL_WAITS), labelWhy: labelWhyOut.nullable() })),
+  pdf,
+})
+export const withoutFibresContract = defineContract({
+  params: z.object({ workOrderId: id() }),
+  body: input({ reason: reason() }),
+  response: { 200: output({ workOrderId: id(), labelTemplateId: id() }) },
 })
 export const printOwedContract = defineContract({
   body: input({ workOrderId: id(), workOrderSizeId: id().optional(), shipmentId: id().optional(), printerId: id().optional() }),

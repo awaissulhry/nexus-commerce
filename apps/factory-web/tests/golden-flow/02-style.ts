@@ -34,6 +34,8 @@ export default defineStage({
       await select(form, NEW('for')).selectOption({ value: flow.state.party.id })
       // The factory's own product types (the base seed's "Seed touring jacket", a JACKET whose one required fact, the CE class, this stage sets).
       await select(form, NEW('kind')).selectOption({ label: 'Seed touring jacket' })
+      // Nothing is guessed: whoever makes it says if it protects the rider. A riding jacket does.
+      await form.getByRole('radio', { name: startsWith(NEW('protects.yes')) }).check()
       const made = await answerOf(page, 'POST', /^\/product\/styles$/, () => press(form.getByRole('button', { name: NEW('make'), exact: true })))
       expect(made.style).toMatchObject({ code: STYLE.autoCode, name: STYLE.name, productType: 'JACKET', brand: { id: flow.state.party.id } })
       await page.waitForURL(/\/products\/styles\/[0-9a-f-]{36}/)

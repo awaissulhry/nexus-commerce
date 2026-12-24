@@ -5,6 +5,7 @@ import { LIMITS, STILL_OPEN_KINDS, type CustomLine, type CustomLineKind, type Dr
 import { DRAFT_FILES_MAX } from '@nexus/factory-domain/sales/portal-ordering/draft-files'
 import { isBlankPerson, PEOPLE_LIMITS, personPlaceWords } from '@nexus/factory-domain/sales/portal-ordering/people'
 import { holdsSend } from '@nexus/factory-domain/sales/portal-ordering/rules'
+import { SERVER_DAY_ZONE } from '../i18n/clock'
 
 /**
  * The ONE draft order, pure (THE SIMPLE ORDER START, od-w1.1 — moved out of the portal's New order, `portal/customer/neworder/model.ts`,
@@ -19,7 +20,7 @@ type Translate = (key: string, params?: Readonly<Record<string, string | number>
 export const pieces = (n: number, locale: Locale): string => formatNumber(n, locale, { maximumFractionDigits: 0 })
 
 /** Today in the site's zone (YYYY-MM-DD). */
-export const todayIn = (now: Date = new Date()): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+export const todayIn = (now: Date = new Date()): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 
 // ── the header ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 export interface HeaderDraft {
@@ -464,9 +465,9 @@ export function personChanges(person: DraftPerson, draft: PersonDraft): Partial<
 // the hosts' own cards (portal "Your price", office "Price").
 
 /** A catalogue line without its prices. */
-export type DraftViewLine = Omit<DraftLine, 'unitPriceShown' | 'priceNow' | 'amount' | 'brandUnitPrice'>
+export type DraftViewLine = Omit<DraftLine, 'unitPriceShown' | 'priceNow' | 'priceSource' | 'priceList' | 'amount' | 'brandUnitPrice'>
 /** A line in the customer's own words without its price (owr-s2-27b: nor its price now, the office's read). */
-export type DraftViewCustomLine = Omit<CustomLine, 'brandUnitPrice' | 'priceNow'>
+export type DraftViewCustomLine = Omit<CustomLine, 'brandUnitPrice' | 'priceNow' | 'priceSource' | 'priceList'>
 export type DraftViewRequest = Omit<DraftRequest, 'lines' | 'customLines' | 'summary' | 'pricesChanged' | 'currency'> & {
   lines: DraftViewLine[]
   customLines?: DraftViewCustomLine[]
@@ -485,8 +486,8 @@ export function draftViewOf(record: Pick<DraftRecord, 'request' | 'addresses' | 
   return {
     request: {
       ...rest,
-      lines: lines.map(({ unitPriceShown: _shown, priceNow: _now, amount: _amount, brandUnitPrice: _brand, ...line }) => line),
-      ...(customLines ? { customLines: customLines.map(({ brandUnitPrice: _brand, priceNow: _now, ...line }) => line) } : {}),
+      lines: lines.map(({ unitPriceShown: _shown, priceNow: _now, priceSource: _source, priceList: _list, amount: _amount, brandUnitPrice: _brand, ...line }) => line),
+      ...(customLines ? { customLines: customLines.map(({ brandUnitPrice: _brand, priceNow: _now, priceSource: _source, priceList: _list, ...line }) => line) } : {}),
       summary: { lines: summary.lines, pieces: summary.pieces },
     },
     addresses: record.addresses,

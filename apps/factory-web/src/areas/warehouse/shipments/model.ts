@@ -15,6 +15,8 @@ import type { BackPlace } from '../../../lib/record-frame/back'
 // N33: the filter bar above every grid of the list.
 import { SHIPMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { addressBar, termOfAddress, withoutField } from '../../../list-frame/filters/model'
+import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { momentAt } from '../../../lib/i18n/moment'
 
 /**
  * The shipping office screens' pure rules (SCR-066 the shipments list, SCR-067 a shipment; B-W1-46 … 49 part 2): what a
@@ -61,8 +63,6 @@ export interface ShippingAbilities {
   price: boolean
   /** Finance's invoices (the Invoice tab's link). */
   viewInvoices: boolean
-  /** owr-ov-d1 (BLOCKS D15): "The papers travel" — hand PPE over with its papers not on file, with a reason (compliance.gates.override). */
-  passPapers: boolean
 }
 
 export function abilitiesOf(permissions: readonly string[]): ShippingAbilities {
@@ -84,7 +84,6 @@ export function abilitiesOf(permissions: readonly string[]): ShippingAbilities {
     uploadFiles: held.has('files.upload'),
     price: held.has('money.price'),
     viewInvoices: held.has('invoices.view'),
-    passPapers: held.has('compliance.gates.override'),
   }
 }
 
@@ -298,7 +297,7 @@ export const carrierKey = (row: Pick<ShipmentRow, 'transportBy' | 'carrierCode'>
  * The cut-off cards of the open shipments, a card per carrier (own van and customer pickup their own), by the earliest
  * cut-off, then by name. `cutOffs` maps a site to its HH:MM (the site's zone); `today` is that zone's date.
  */
-export function cutOffCards(open: readonly ShipmentRow[], cutOffs: ReadonlyMap<string, string>, today: string, timeZone = 'Europe/Rome'): CutOffCard[] {
+export function cutOffCards(open: readonly ShipmentRow[], cutOffs: ReadonlyMap<string, string>, today: string, timeZone = pageTimeZone()): CutOffCard[] {
   const cards = new Map<string, CutOffCard>()
   for (const row of open) {
     if (row.status !== 'DRAFT' && row.status !== 'PACKED') continue
@@ -328,30 +327,15 @@ export function cutOffsBySite(sites: readonly SiteSettings[] | null): Map<string
 }
 
 /**
- * The instant (ISO, UTC) of a wall-clock time on a day in a zone (`2026-10-29`, `17:00`, Europe/Rome → 16:00Z). Pure:
- * the zone's offset at that moment is read with Intl, twice, so a day that changes its clock lands right.
+ * The instant (ISO, UTC) of a wall-clock time on a day in a zone (`2026-10-29`, `17:00`, Europe/Rome → 16:00Z); null for
+ * a day or a time that is not one.
  */
-export function zonedInstant(day: string, time: string, timeZone = 'Europe/Rome'): string | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day)
-  const clock = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time)
-  if (!match || !clock) return null
-  const wall = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(clock[1]), Number(clock[2]))
-  const offsetAt = (instant: number): number => {
-    const parts = Object.fromEntries(
-      new Intl.DateTimeFormat('en-GB', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
-        .formatToParts(new Date(instant))
-        .map((part) => [part.type, part.value]),
-    )
-    const asUtc = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour), Number(parts.minute), Number(parts.second))
-    return asUtc - instant
-  }
-  let guess = wall - offsetAt(wall)
-  guess = wall - offsetAt(guess)
-  return new Date(guess).toISOString()
+export function zonedInstant(day: string, time: string, timeZone = pageTimeZone()): string | null {
+  return momentAt(day, time, timeZone)?.toISOString() ?? null
 }
 
 /** Today in a zone (YYYY-MM-DD). */
-export function zonedToday(now: Date = new Date(), timeZone = 'Europe/Rome'): string {
+export function zonedToday(now: Date = new Date(), timeZone = SERVER_DAY_ZONE): string {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now).map((part) => [part.type, part.value]))
   return `${parts.year}-${parts.month}-${parts.day}`
 }
@@ -422,9 +406,8 @@ export function nextStep(facts: RecordFacts, can: ShippingAbilities): NextStep {
   if (shipment.ddtRequired && !facts.ddt) return { kind: 'issueDdt', held: can.issueDdt ? null : phrase('held.noIssue') }
   // The courier's own label may still be bought (labelsToBuy: behind the dots, and on its tab); a number is typed later too. It leaves without.
   if (!can.manage) return { kind: 'handOver', held: phrase('held.noManage') }
-  // owr-ov-d1 (BLOCKS D15): the papers not on file hold the hand-over only for who may not pass them ("The papers travel": the
-  // press answers a warning, the reason is asked).
-  if (facts.documents && facts.documents.blockers.length > 0 && !can.passPapers) return { kind: 'handOver', held: phrase('held.documents', { count: facts.documents.blockers.length }) }
+  // The papers not on file do not hold the press: its window (../leaving) asks as the list does. The server says there what is the law on this
+  // way, what may leave with a tick and a reason, and who may say so.
   return { kind: 'handOver', held: null }
 }
 

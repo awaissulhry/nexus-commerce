@@ -92,6 +92,8 @@
     "retry": "Riprova",
     "designPage": "Pagina del disegno",
     "designTitle": "Pagina del disegno · {name}",
+    "productPicture": "Immagine del prodotto",
+    "productTitle": "Immagine del prodotto · {name}",
     "readAloud": "Cesto {code}. {state}. {step}",
     "readStep": "Fase {at} di {total}: {now}.",
     "readNext": "Poi: {next}."
@@ -123,7 +125,7 @@
     "passed": "Fatto passare: {reason}"
   },
   "lock": {
-    "RESTRICTED": "Solo un addetto indicato apre questo cesto.",
+    "RESTRICTED": "Non sei tra le persone indicate per questo cesto.",
     "OTHER_TEAM": "Questo cesto è con un'altra squadra.",
     "askLeader": "Chiedi al capo squadra",
     "helpTake": "Prendilo per l'altra squadra",
@@ -320,7 +322,12 @@
       "named_other": "Ripresi: {done}. {names} restano: il lavoro è iniziato o qualcuno li ha cambiati.",
       "count_one": "Ripresi: {done}. {count} cesto resta: il lavoro è iniziato o qualcuno lo ha cambiato.",
       "count_other": "Ripresi: {done}. {count} cesti restano: il lavoro è iniziato o qualcuno li ha cambiati."
-    }
+    },
+    "pdfLost": "Le etichette sono pronte, ma il PDF non è arrivato.",
+    "pdfOnce_one": "Ristampa {count} etichetta di {name}",
+    "pdfOnce_other": "Ristampa {count} etichette di {name}",
+    "pdfPrint_one": "Stampa {count} etichetta di {name}",
+    "pdfPrint_other": "Stampa {count} etichette di {name}"
   },
   "give": {
     "whom": "A chi lo dai?",
@@ -612,6 +619,7 @@
     "releasedTitle": "Rilasciati oggi",
     "undoFor": "Annulla il rilascio di {code}",
     "undoOffice": "È andato avanti. Lo riprende l'ufficio.",
+    "withoutFibresSaid": "Non è ancora stampato nulla. L’etichetta si stampa quando il capo è superato e rilasciato.",
     "ahead": "Puoi controllarlo ora. Si rilascia quando questo è a posto.",
     "wait": {
       "DOCUMENTS": "Manca la dichiarazione UE o il foglio per l'utilizzatore",
@@ -648,7 +656,8 @@
       "RETIRED": "È stata messa via. L'ufficio ne crea una nuova.",
       "CERTIFICATE": "Il suo certificato attende una risposta. Lo guarda l'ufficio.",
       "RULE": "La ferma una regola. L'ufficio vede quale.",
-      "NOT_PRINTABLE": "Non si può stampare. L'ufficio vede perché."
+      "NOT_PRINTABLE": "Non si può stampare. L'ufficio vede perché.",
+      "NO_FIBRES": "L’etichetta non dice le fibre di: {parts}. La legge le chiede. Le scrive l’ufficio."
     },
     "withoutMay": "Puoi rilasciarlo senza l'etichetta, con un motivo.",
     "withoutLabel": "Rilascia senza l'etichetta…",
@@ -658,6 +667,12 @@
     "withoutTake": "Usa questo motivo",
     "withoutHeld": "Scegli un motivo, o scrivi due parole.",
     "goesWithout": "Va senza l'etichetta del capo",
-    "labelToCome": "Arriva dopo. Guardala quando è cucita."
+    "labelToCome": "Arriva dopo. Guardala quando è cucita.",
+    "part": {
+      "SHELL": "tessuto esterno",
+      "LINING": "fodera",
+      "PADDING": "imbottitura",
+      "MEMBRANE": "membrana"
+    }
   }
 }

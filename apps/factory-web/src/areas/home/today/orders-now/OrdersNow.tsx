@@ -32,6 +32,7 @@ import { PriceButton, PriceCard, PriceWindow, usePriceCards } from '../price-car
 import { PrintNeedCard, usePrintNeeds } from '../print-needs/PrintNeedCards'
 import { NAMED, roleNameOf } from '../print-needs/model'
 import { fetchCounts } from '../../notifications/api'
+import { CustomersWaitCard, useCustomersWaiting } from './CustomersWait'
 import { FactoryReadyCard, mayReady, useFactoryReady } from './FactoryReady'
 import { readMyQueue, type MyQueue } from './my-queue'
 import { inReadingOrder, numbersOf, onePerOrder, pointsOf, type OrderRow, type Point, urgentRows } from './one-order'
@@ -58,7 +59,7 @@ type Read<T> = { readonly status: 'loading' } | { readonly status: 'ready'; read
  * five order logs are no longer read.
  *
  * "Needs you" counts everything that only THIS person can solve: the orders' next acts they have the right for, the prices they set, what the
- * confirmed orders lack before the print and they solve (print-needs), what they are asked to decide, their tasks and where they were named
+ * confirmed orders lack before the print and they solve (print-needs), how many customers wait for our answer (./CustomersWait), what they are asked to decide, their tasks and where they were named
  * (./my-queue). ONE row for one order (./one-order): its next act, and "+ 3 more on this order" with the other points in place; the number of the
  * card is the number of its rows. Where a person was hurt (an accident to read, the hours of the report to INAIL) stands first, for who keeps it. The
  * other alerts are everybody's: one line with their number. It never says "Nothing waits" while the bell has a new line for them, and
@@ -183,12 +184,18 @@ function Now() {
   // A factory without any order yet: the next step is to get it ready.
   const empty = orders && first.status === 'ready' && first.value.rows.length === 0
   const toReady = useFactoryReady(empty && mayReady(session.permissions), session.permissions, prefix)
+  // The customers who wait for a word of ours, whatever it is about.
+  const customers = useCustomersWaiting(session.permissions)
   // The number of the card is the number of its rows: what is seen is what is counted. What can wait has its own line, with its own number.
-  const waiting = rowsNow.length + (toReady ? 1 : 0) + (mailStopped ? 1 : 0)
+  const waiting = rowsNow.length + (toReady ? 1 : 0) + (mailStopped ? 1 : 0) + (customers.count ? 1 : 0)
+  // Where a person was hurt stands before the customers who wait.
+  const hurt = rowsNow.filter((row) => asked?.first.has(row.first.key)).length
   // Ready: who does the orders' acts when the sheet and the board answered (a problem is a basket's); everyone else when the queue did.
   const ready = (acts ? first.status !== 'loading' && board.status !== 'loading' && mine.status !== 'loading' : queue.status !== 'loading') && lacks !== null && toReady !== null
   const needsFailed = acts ? first.status === 'failed' || mine.status === 'failed' : queue.status === 'failed'
-  const settled = ready && toInvoice.ready
+  const notAllRead = needsFailed || customers.failed
+  // The customers' number is waited for only while there is nothing else to show: no other row stands behind it.
+  const settled = ready && toInvoice.ready && (customers.count !== null || waiting > 0)
   const picture = (row: Pick<SheetRowRead, 'kind' | 'id' | 'number'>, size: 'board' | 'phone' = 'board') => (
     <RecordPicture source={row.kind === 'ORDER' ? 'order' : 'portalOrder'} recordId={row.id} number={row.number ?? sheet('part.noNumber')} size={size} read={pictures} />
   )
@@ -326,7 +333,7 @@ function Now() {
     <OfficeCard key="needs" icon={Hand} tone="yellow" quiet={waiting === 0 && unread === 0} title={t('orders.needs')} count={settled ? waiting : null}>
       {!settled ? (
         <p className="fw-onow-quiet">{t('orders.reading')}</p>
-      ) : waiting === 0 && unread > 0 && !needsFailed ? (
+      ) : waiting === 0 && unread > 0 && !notAllRead ? (
         <RowCards>
           <RowCard tone="yellow" href={`${prefix}/home/notifications`} plain title={t('orders.bell', { count: unread })}>
             <Link className="nds-btn sm" href={`${prefix}/home/notifications`}>
@@ -335,12 +342,14 @@ function Now() {
           </RowCard>
         </RowCards>
       ) : waiting === 0 ? (
-        <OfficeEmpty>{needsFailed ? t('orders.needsFailed') : t(others.length + later.length > 0 ? 'orders.needsNoneNow' : 'orders.needsNone')}</OfficeEmpty>
+        <OfficeEmpty>{notAllRead ? t('orders.needsFailed') : t(others.length + later.length > 0 ? 'orders.needsNoneNow' : 'orders.needsNone')}</OfficeEmpty>
       ) : (
         <RowCards>
           {toReady ? <FactoryReadyCard count={toReady} prefix={prefix} /> : null}
           {mailStopped && <RowCard tone="red" href={mailStopped.href} plain title={t(mailStopped.silent ? 'orders.mailSilent' : 'orders.mailStopped')} sub={t(mailStopped.silent ? 'orders.mailSilentDo' : 'orders.mailStoppedDo')}><Link className="nds-btn sm" href={mailStopped.href}>{t('orders.press.MAIL')}</Link></RowCard>}
-          {rowsNow.map(rowOf)}
+          {rowsNow.slice(0, hurt).map(rowOf)}
+          {customers.count ? <CustomersWaitCard waiting={customers} prefix={prefix} /> : null}
+          {rowsNow.slice(hurt).map(rowOf)}
         </RowCards>
       )}
       {ready ? <Behind words={[t('orders.waitsOthers', { count: others.length }), ...(redBehind > 0 ? [t('orders.moreUrgent', { count: redBehind })] : [])].join(', ')} rows={others.map(rowOf)} /> : null}

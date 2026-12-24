@@ -135,6 +135,38 @@ describe('"It left"', () => {
     }
   })
 
+  it('what nobody at the door can answer comes before every question: a line closed short, then the credit limit, whose yes is asked at once', async () => {
+    const { id, cellId } = await packed()
+    await without(cellId)
+    const [terms, rule] = [newId(), newId()]
+    const [{ id: role }] = (await w.admin<Json>(`SELECT id FROM "Role" WHERE "tenantId" = $1 AND audience = 'OFFICE' ORDER BY key LIMIT 1`, [w.tenantId])) as [Json]
+    await w.force(`INSERT INTO "PartyCompanyTerms" (id, "tenantId", "companyId", "partyId", "creditLimitAmount", "creditLimitCurrency") VALUES ($1, $2, $3, $4, 1, 'EUR')`, [terms, w.tenantId, w.companyId, w.alpha])
+    await w.force(`INSERT INTO "ApprovalRule" (id, "tenantId", "companyId", kind, name, condition, "approverRoleId", sequence, active, "effectiveFrom") VALUES ($1, $2, $3, 'CREDIT_OVERRIDE', 'Seed limit at the door', '{"combinator":"and","rows":[{"id":"r1","field":"overLimit","operator":"isTrue","value":null}]}'::jsonb, $4, 10, true, now() - interval '1 day')`, [rule, w.tenantId, w.companyId, role])
+    const checks = async () => (await w.admin<Json>(`SELECT c.result::text, t.status::text AS asked FROM "CreditCheck" c LEFT JOIN "ApprovalTask" t ON t."recordId" = c.id WHERE c."recordId" = $1 ORDER BY c.id`, [id])).map((row) => `${row.result} ${row.asked}`)
+    const shortened = (quantity: number | null) => w.force(`UPDATE "SalesOrderLine" SET "closedShortQuantity" = $2::int, "closedShortAt" = CASE WHEN $2::int IS NULL THEN NULL ELSE now() END, "closeShortReason" = CASE WHEN $2::int IS NULL THEN NULL ELSE 'Season over' END WHERE id = $1`, [w.lines.alpha2.BLK, quantity])
+    try {
+      // The line comes out of the box first: Finance is not asked about goods that do not go like this.
+      await shortened(1)
+      const closed = await post(`/shipping/shipments/${id}/ship`)
+      expect([closed.status, closed.body.error.message], closed.text).toEqual([409, expect.stringMatching(/closed short/)])
+      expect(await checks()).toEqual([])
+      await shortened(null)
+      // Held for credit: not a word about the labels, and the yes is asked. Pressed again it is asked once.
+      for (const _press of [1, 2]) expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['credit/ASKED'])
+      expect(await checks()).toEqual(['HOLD PENDING'])
+      // Within the limit again: now the door asks its own, and the way out writes one check.
+      await w.force(`UPDATE "PartyCompanyTerms" SET "creditLimitAmount" = 900000000 WHERE id = $1`, [terms])
+      expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['override/GARMENT_LABELS_OWED'])
+      const gone = await post(`/shipping/shipments/${id}/ship`, { override: { reason: 'The customer puts the labels on', codes: ['GARMENT_LABELS_OWED'] } })
+      expect(gone.status, gone.text).toBe(200)
+      expect(await checks()).toEqual(['HOLD WITHDRAWN', 'PASS null'])
+    } finally {
+      await shortened(null)
+      await w.force(`UPDATE "ApprovalRule" SET active = false WHERE id = $1`, [rule])
+      await w.force(`UPDATE "PartyCompanyTerms" SET "creditLimitAmount" = NULL, "creditLimitCurrency" = NULL WHERE id = $1`, [terms])
+    }
+  })
+
   it('the tag, the paper and the bag that nobody looked at are asked of the box that goes, and only an answer about them passes them', async () => {
     const other = await packed()
     const { id, cellId } = await packed()

@@ -176,6 +176,7 @@
     "UNDO_OVER": "Only who said “It left” takes it back, within five minutes."
   },
   "problem": {
+    "goodGarments": "A protective garment that did not leave the good garments of the other site: put it in another place here. Quality says if it is as good as new.",
     "invalid": "Some fields are not right: see below.",
     "notFound": "This transfer does not exist or is in another company.",
     "rateLimited": "Too many tries: wait a moment.",

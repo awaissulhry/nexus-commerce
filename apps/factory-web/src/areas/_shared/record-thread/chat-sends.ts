@@ -15,6 +15,11 @@ export function sendRefusalKey(error: unknown): string {
   return code && (SEND_REFUSALS as readonly string[]).includes(code) ? `refusal.${code}` : 'refusal.other'
 }
 
+/** THIS sent order was made an order: its open chat reads again, and says where the talk goes on. */
+export function orderMadeHere(change: { readonly type: string; readonly fields: Readonly<Record<string, unknown>> }, record: { readonly type: string; readonly id: string }): boolean {
+  return change.type === 'portal_order_request.accepted' && record.type === 'PortalOrderRequest' && change.fields.requestId === record.id
+}
+
 /**
  * owr-s1-5 (5.4): owr-s1-2's live `thread.message_deleted` (fields `threadId`, `messageId`, `recordType`, `recordId`) for the thread on
  * screen — the office container reads it again (the record panels' `liveParts` routes no delete).

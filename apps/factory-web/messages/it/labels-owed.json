@@ -45,7 +45,9 @@
     "elsewhere_one": "{count} capo ha un'etichetta da fuori.",
     "elsewhere_other": "{count} capi hanno un'etichetta da fuori.",
     "takenBack": "Annullato: l'etichetta è ancora da stampare.",
-    "lookedBack": "Annullato: l'etichetta è ancora da guardare."
+    "lookedBack": "Annullato: l'etichetta è ancora da guardare.",
+    "pdf_one": "{count} etichetta è pronta in PDF.",
+    "pdf_other": "{count} etichette sono pronte in PDF."
   },
   "problem": {
     "failed": "Nessuna risposta. Riprova.",
@@ -69,7 +71,8 @@
     "RETIRED": "L'etichetta è stata messa via.",
     "CERTIFICATE": "Prima si guarda il suo certificato: una modifica attende la risposta.",
     "RULE": "Una regola ferma l'etichetta.",
-    "NOT_PRINTABLE": "Qualcosa sull'etichetta non va."
+    "NOT_PRINTABLE": "Qualcosa sull'etichetta non va.",
+    "NO_FIBRES": "L’etichetta non dice le fibre di una parte tessile, e la legge le chiede."
   },
   "do": {
     "printerAdd": "Aggiungi una stampante",
@@ -80,5 +83,13 @@
     "certificate": "Apri la modifica",
     "label": "Apri l'etichetta"
   },
-  "who": "La stampa la Qualità da qui, o chi imballa dal telefono: chiedi a loro."
+  "who": "La stampa la Qualità da qui, o chi imballa dal telefono: chiedi a loro.",
+  "file": {
+    "lost": "Le etichette sono pronte, ma il PDF non è arrivato.",
+    "made": "Le etichette sono state fatte in PDF poco fa.",
+    "once_one": "Ristampa {count} etichetta di {name}",
+    "once_other": "Ristampa {count} etichette di {name}",
+    "again_one": "Stampa {count} etichetta di {name}",
+    "again_other": "Stampa {count} etichette di {name}"
+  }
 }

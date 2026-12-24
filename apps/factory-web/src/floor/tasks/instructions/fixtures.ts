@@ -144,7 +144,7 @@ export const designScreen = defineDesignScreen<InstructionsViewModel>({
     { id: 'ready-prompt', label: 'A new version picked, no bundle in hand', model: model({ kind: 'scan', prompt: { operation: 'PACK · Imballare', version: 1 } }, { due: DUE }), note: 'The floor reads an instruction only for a bundle (its size and operation): the person scans one at that operation.' },
     { id: 'wrong-label', label: 'A work order’s label scanned', model: model({ kind: 'scan', problem: { kind: 'wrongLabel', type: 'workOrder', code: WORK_ORDER_LABEL } }), note: 'A work order has many sizes; a printed instruction has no QR yet (B-W2b-230): the bundle’s ticket opens the version in force.' },
     { id: 'other-factory', label: 'Another factory’s ticket', model: model({ kind: 'scan', problem: { kind: 'unknownCode', reason: 'otherFactory', code: FOREIGN } }) },
-    { id: 'held-notice', label: 'Held: read the notice first', model: model({ kind: 'scan' }, { held: true }), note: 'Seen names the person: the worker notice holds the page as it holds Operation.' },
+    { id: 'held-notice', label: 'Held: read the notice first', model: model({ kind: 'scan' }, { held: 'tile.held.notice' }), note: 'Seen names the person: the worker notice holds the page as it holds Operation.' },
     { id: 'offline-scan', label: 'No network: For this work', model: model({ kind: 'scan' }, { online: false, inHand: IN_HAND.slice(0, 1) }) },
     { id: 'loading', label: 'Opening', model: model({ kind: 'loading', code: BUNDLE }) },
     { id: 'not-on-tablet', label: 'Offline: not on this tablet', model: model({ kind: 'notOnTablet', code: BUNDLE }, { online: false }) },

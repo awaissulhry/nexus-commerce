@@ -10,6 +10,7 @@ import { dayText, everyOrder, heldOf, lateWords, milestoneName, rowsOf, stateTon
 import type { MilestonesActions, MilestonesModel } from '../view-model'
 // F-PR-09: "Decide for <customer>" and "Reverse" on the round the gate waits for (the page's CustomerOverrideProvider draws them).
 import { CustomerOverrideSlot } from '../../../_shared/customer-override/slot'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * A milestone in a centred dialog (design planning.milestones sec:calendar "Click → popover with Mark done (date) and the gate
@@ -34,7 +35,7 @@ export function MilestoneDialog({ model, actions, words }: { model: MilestonesMo
     )
   }
   const gate = row.gate
-  const place = { locale, timeZone: world?.timeZone ?? 'Europe/Rome' }
+  const place = { locale, timeZone: world?.timeZone ?? pageTimeZone() }
   const items = [
     { label: t('dialog.order'), value: `${row.order.number} · ${row.order.customer.name}`, hint: row.order.customerRef ? t('dialog.customerRef', { ref: row.order.customerRef }) : undefined },
     { label: t('dialog.target'), value: dayText(row.target, locale) },

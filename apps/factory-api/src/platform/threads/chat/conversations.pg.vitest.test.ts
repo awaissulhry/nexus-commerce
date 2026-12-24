@@ -1,3 +1,4 @@
+import { waitingFrom } from '../first-day'
 import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
@@ -150,6 +151,47 @@ describe('the office chat list', () => {
     // A request that became an order (its order is the chat), and a refused one (not SENT), are no rows of their own.
     expect(keys).not.toContain(`PortalOrderRequest:${seeded.rq2}`)
     expect(keys).not.toContain(`PortalOrderRequest:${seeded.rq3}`)
+  })
+
+  it('a sent order answered with a quote keeps its chat while the quote stands, and after it, or after a no, while the customer waits for an answer; then it is gone', async () => {
+    const listed = async () => (await allPages('owner', 'ALL', 50)).find((row) => key(row) === `PortalOrderRequest:${seeded.rq1}`)
+    const unread = async () => (await get('owner', '/chat/count')).json().unread as number
+    const [quote, version, message] = [newId(), newId(), newId()]
+    const before = await listed()
+    expect(before).toMatchObject({ life: { life: 'SENT', note: null } })
+    await planted([
+      { sql: `INSERT INTO "Quote" SELECT q.* FROM (SELECT to_jsonb(o) || jsonb_build_object('id', $1::text, 'number', 'SEED-QT-9001', 'customerSeq', 9001, 'status', 'SENT') AS made FROM "Quote" o WHERE o."tenantId" = $2 LIMIT 1) one, jsonb_populate_record(NULL::"Quote", one.made) q`, values: [quote, tenant] },
+      { sql: `INSERT INTO "QuoteVersion" SELECT v.* FROM (SELECT to_jsonb(o) || jsonb_build_object('id', $1::text, 'quoteId', $2::text, 'status', 'SENT', 'sentAt', now(), 'validUntil', '2099-01-22') AS made FROM "QuoteVersion" o WHERE o."tenantId" = $3 LIMIT 1) one, jsonb_populate_record(NULL::"QuoteVersion", one.made) v`, values: [version, quote, tenant] },
+      { sql: `UPDATE "PortalOrderRequest" SET status = 'ACCEPTED', "decidedAt" = now(), "quoteId" = $2 WHERE id = $1`, values: [seeded.rq1, quote] },
+    ])
+    try {
+      // The sent order it was, "A quote" beside it; its own chat, for nothing else is about it yet.
+      expect(await listed()).toMatchObject({ key: before!.key, title: before!.title, life: { life: 'SENT', note: 'QUOTE' } })
+      const count = await unread()
+      const note = await post('owner', `/threads/PortalOrderRequest/${seeded.rq1}/notes`, { body: 'Made-up: we sent a quote.' })
+      expect(note.statusCode, note.body).toBe(201)
+      await planted([{ sql: `INSERT INTO "Message" (id, "tenantId", "threadId", direction, audience, channel, "authorKind", "authorName", "bodyText", "attachmentFileIds", "mentionedUserIds", at, "createdAt") SELECT $1, $2, t.id, 'INBOUND', 'PARTNER', 'PORTAL', 'PARTY', 'Made-up buyer', 'Made-up: and in blue?', '{}', '{}', now() + interval '1 second', now() FROM "Thread" t WHERE t."recordType" = 'PortalOrderRequest' AND t."recordId" = $3`, values: [message, tenant, seeded.rq1] }])
+      expect(await listed()).toMatchObject({ unread: 1, last: { excerpt: 'Made-up: and in blue?' } })
+      expect(await unread()).toBe(count + 1)
+      // It ended: its last day passed, the customer said no, or we refused the order. While nobody answered their question the chat stays; then it is gone.
+      const theirs = `SELECT id FROM "Thread" WHERE "recordType" = 'PortalOrderRequest' AND "recordId" = $2`
+      for (const over of [`UPDATE "QuoteVersion" SET "validUntil" = '2020-01-22' WHERE "quoteId" = $1`, `UPDATE "Quote" SET status = 'DECLINED' WHERE id = $1`, `UPDATE "PortalOrderRequest" SET status = 'REFUSED', "refuseReason" = 'Made-up: no place this month' WHERE "quoteId" = $1`]) {
+        await planted([{ sql: over, values: [quote] }])
+        expect(await listed(), over).toMatchObject({ unread: 1, last: { excerpt: 'Made-up: and in blue?' } })
+        expect(await unread(), over).toBe(count + 1)
+        const answer = newId()
+        await planted([{ sql: `INSERT INTO "Message" (id, "tenantId", "threadId", direction, audience, channel, "authorKind", "authorId", "authorName", "bodyText", "attachmentFileIds", "mentionedUserIds", at, "createdAt") SELECT $1, $4, t.id, 'OUTBOUND', 'PARTNER', 'PORTAL', 'USER', $3, 'Made-up sales', 'Made-up: yes, in blue too.', '{}', '{}', now() + interval '2 seconds', now() FROM (${theirs}) t`, values: [answer, seeded.rq1, PEOPLE.salesOfB, tenant] }])
+        expect(await listed(), over).toBeUndefined()
+        expect(await unread(), over).toBe(count)
+        await planted([{ sql: `DELETE FROM "Message" WHERE id = $1`, values: [answer] }])
+      }
+    } finally {
+      await planted([
+        { sql: `UPDATE "PortalOrderRequest" SET status = 'SENT', "decidedAt" = NULL, "quoteId" = NULL, "refuseReason" = NULL WHERE id = $1`, values: [seeded.rq1] },
+        { sql: `DELETE FROM "Message" WHERE "threadId" IN (SELECT id FROM "Thread" WHERE "recordType" = 'PortalOrderRequest' AND "recordId" = $1)`, values: [seeded.rq1] },
+        { sql: `UPDATE "Thread" SET "lastMessageAt" = NULL WHERE "recordType" = 'PortalOrderRequest' AND "recordId" = $1`, values: [seeded.rq1] },
+      ])
+    }
   })
 
   it('chats with a message come first, newest first; then no-message chats newest first', async () => {
@@ -362,3 +404,17 @@ describe('owr-f1-cap — the count walls before its cap', () => {
   })
 })
 // ---- end owr-f1-cap
+
+describe('who waits for us, for a colleague who began now (../first-day.ts)', () => {
+  it('a group waits only with the floor in it, as in Sales › Customer replies: else its people talk among themselves', async () => {
+    const group = seeded.sizes
+    const [{ id: threadId, at }] = (await db.admin.query(`SELECT id, now() - interval '9 days' AS at FROM "Thread" WHERE "recordType" = 'ChatGroup' AND "recordId" = $1`, [group])).rows as [{ id: string; at: Date }]
+    await planted([{ sql: `INSERT INTO "Message" (id, "tenantId", "threadId", direction, audience, channel, "authorKind", "authorName", "bodyText", "attachmentFileIds", "mentionedUserIds", at, "createdAt") VALUES ($1, $2, $3, 'INBOUND', 'PARTNER', 'PORTAL', 'PARTY', 'Made-up buyer', 'Made-up: and the sizes?', '{}', '{}', $4, $4)`, values: [newId(), tenant, threadId, at] }])
+    const now = new Date()
+    const waits = () => database.withScope({ audience: 'office', tenantId: tenant, actorId: newId() }, (client) => waitingFrom(client, newId(), now, [threadId]))
+    expect([...(await waits()).keys()]).toEqual([])
+    await planted([{ sql: `INSERT INTO "ChatFloorBridge" (id, "tenantId", "groupId", "partyId", "companyId", "openedById") VALUES ($1, $2, $3, $4, $5, $6)`, values: [newId(), tenant, group, newId(), newId(), newId()] }])
+    // We never answered: from the sixtieth day before they began.
+    expect(await waits()).toEqual(new Map([[threadId, { at: new Date(now.getTime() - 60 * 86_400_000), id: '00000000-0000-0000-0000-000000000000' }]]))
+  })
+})

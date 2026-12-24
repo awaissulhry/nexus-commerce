@@ -169,6 +169,9 @@ export const userSchema = z.object({
   status: z.enum(USER_STATUSES),
   roles: z.array(userRole),
   mfaEnabled: z.boolean(),
+  /** No mail reaches them (their address is blocked, or the last mail came back); the news of the bank account they missed. */
+  noMail: z.object({ why: z.enum(['BLOCKED', 'CAME_BACK']), since: z.string() }).nullable().optional(),
+  newsMissed: z.object({ since: z.string(), company: z.string() }).nullable().optional(),
   lastSignInAt: z.string().nullable(),
   invitationExpiresAt: z.string().nullable(),
   version: z.number(),
@@ -449,6 +452,8 @@ export const listPrinters = (api: ApiClient, siteId?: string, includeArchived = 
   api
     .get('/print/printers', { query: { siteId, includeArchived: includeArchived || undefined }, schema: z.object({ printers: z.array(printerSchema) }) })
     .then((answer) => answer.printers)
+/** Can a label printer be added on this server? If not, every label is a PDF (an older answer does not say: yes). */
+export const printersCanBeAdded = (api: ApiClient): Promise<boolean> => api.get('/print/printers', { schema: z.object({ canAdd: z.boolean().optional() }) }).then((answer) => answer.canAdd ?? true)
 export interface PrinterInput {
   siteId: string
   code: string

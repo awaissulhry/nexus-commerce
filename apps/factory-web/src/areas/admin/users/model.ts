@@ -1,3 +1,4 @@
+import type { RevealModel } from '../shared/view/OneTimeReveal'
 import type { Role, SavedWorker, User, UserRole, Worker } from '../shared/api'
 import { reachOf, type BulkReach } from '../shared/reach'
 import { grainsOf, matches, scopeWords, type Grain, type Loaded, type Notice, type ScopeChoice, type ScopeOption, type StepUpModel } from '../shared/model'
@@ -36,6 +37,8 @@ export interface UsersAbilities {
   deactivate: boolean
   /** privacy.manage: writes the letter to the workers (a language waits for it). */
   writeLetter?: boolean
+  /** workers.credentials (step-up): a new worker's badge, right after they are added. */
+  credentials?: boolean
 }
 
 export interface SiteOption {
@@ -101,6 +104,8 @@ export interface UsersViewModel {
   inviteResults?: readonly InviteResult[] | null
   /** The worker just added (the dialog shows what to do next). */
   workerMade?: SavedWorker | null
+  /** Their badge, then the PIN of who signs with it: each shown once. */
+  reveal?: RevealModel | null
   stepUp?: StepUpModel
   /** B-W2b-180: the Partners audience (partners.view); null without the right. */
   partners?: PartnersAudienceModel | null

@@ -6,6 +6,7 @@ import { messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { ANNA, APEX, BRANDS, DARIO, designScreen, FIONA, MOTO, PAOLO, TINA, TODAY, VERA, VITO } from './fixtures'
 import { actsAtOnce, comeBack, daysUntil, draftFor, draftProblems, filterCounts, invites, linkToGive, needsCode, ownAdmin, quickEnds, rolesFor, rowActs, shownBrands } from './model'
+import { formatTime } from '../../../../lib/i18n/format'
 
 // The windows draw in the page's body: here in place, so their words can be read.
 vi.mock('react-dom', async (orig) => ({ ...(await orig<typeof import('react-dom')>()), createPortal: (node: unknown) => node }))
@@ -132,7 +133,7 @@ describe('what is drawn', () => {
   it('who never came in has no green state; the list says the last visit once', () => {
     const page = draw('list')
     expect(page).toMatch(/nds-pill neutral[^>]*>(?:<[^>]*>)*Invited, never came in/)
-    const visit = `Today ${new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(new Date(ANNA.last!.at))}`
+    const visit = `Today ${formatTime(ANNA.last!.at, { locale: 'en' })}`
     expect(page.split(visit).length - 1).toBe(BRANDS.flatMap((entry) => entry.people).filter((person) => person.last).length)
     expect(page).toContain('iPhone, Milan')
     expect(page).toContain('fw-lg-acts is-brand')

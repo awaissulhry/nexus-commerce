@@ -138,6 +138,10 @@ describe('receipts', () => {
     expect(report.facts.some((fact) => fact.value === 'a'.repeat(64))).toBe(true)
     const { createdAt: _c, sample: _s, ...contents } = input
     expect(receiptFingerprintText(contents)).toBe(receiptFingerprintText({ ...contents }))
+    expect(receiptFingerprintText({ ...contents, timeZone: 'Asia/Karachi' })).toBe(receiptFingerprintText(contents))
+    // Late in the evening here is the next day in Lahore: its receipt says so.
+    expect(ppeReceipt({ ...input, issuedAt: '2026-11-12T19:30:00.000Z' }).meta.title).toContain('2026-11-12')
+    expect(ppeReceipt({ ...input, issuedAt: '2026-11-12T19:30:00.000Z', timeZone: 'Asia/Karachi' }).meta.title).toContain('2026-11-13')
     expect(ppeReceipt({ ...input, state: 'VOIDED', sample: false }).sample).toContain('VOID')
     // B-W2b-F35: handed over at 23:30 UTC on 12 November = 00:30 on 13 November in Rome: the receipt is of the Rome day.
     const lateNight = ppeReceipt({ ...input, issuedAt: '2026-11-12T23:30:00.000Z' })

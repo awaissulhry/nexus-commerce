@@ -10,6 +10,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useRoleWords } from '../../shared/view/parts'
 import type { TwoFactorRole } from '../api'
 import { drillFormErrors, drillPreview, grouped, keyWord, refusalWords, type Dialog, type DrillForm } from '../model'
+import { momentAt, wallAt } from '../../../../lib/i18n/moment'
 
 export interface DrillActions {
   onDrillChange?: (patch: Partial<DrillForm>, evidence?: File | null) => void
@@ -25,24 +26,16 @@ export interface TwoFactorActions {
 
 type DrillDialogModel = Extract<Dialog, { kind: 'drill' }>
 
-const pad = (n: number) => String(n).padStart(2, '0')
-/** An instant as the viewer's local day and time (`yyyy-mm-dd`, `HH:MM`). */
-function localParts(value: string): { day: string; time: string } {
-  if (value === '') return { day: '', time: '' }
-  const at = new Date(value)
-  return { day: `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`, time: `${pad(at.getHours())}:${pad(at.getMinutes())}` }
-}
-
 /**
  * A moment as a day and a time in the viewer's own words (DS DateField with the page's placeholder, and a time input
  * the browser draws in its language). Stands in for the DS DateTimeField, whose placeholder and names are English only
- * (DS gap). The value is an ISO instant, '' while no day is chosen; a day without a time is its 09:00.
+ * (DS gap). It is read and typed on the page's clock. The value is an ISO instant, '' while no day is chosen; a day without a time is its 09:00.
  */
 export function DayTimeField({ value, onChange, label }: { value: string; onChange: (value: string) => void; label: string }) {
   const t = useT('admin-security')
   const locale = useLocale()
-  const parts = localParts(value)
-  const emit = (day: string, time: string) => onChange(day === '' ? '' : new Date(`${day}T${time || '09:00'}`).toISOString())
+  const parts = wallAt(value) ?? { day: '', time: '' }
+  const emit = (day: string, time: string) => onChange(momentAt(day, time || '09:00')?.toISOString() ?? '')
   return (
     <span className="fw-sec-moment">
       <DateField value={parts.day} onChange={(day) => emit(day, parts.time)} locale={INTL_LOCALE[locale]} ariaLabel={t('sec.moment.day', { label })} placeholder={t('sec.moment.pickDay')} />

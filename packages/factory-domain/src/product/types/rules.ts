@@ -1,5 +1,6 @@
 import type { Issue } from '../../core/errors'
 import type { LocalisedNames } from '../materials/rules'
+import { declaredNo } from '../styles/protection'
 import { ppeProblems, type PpeCategory, type ProductType, type StyleField } from '../styles/rules'
 
 /**
@@ -124,10 +125,13 @@ export function styleDefaultsOf(effective: EffectiveType): StyleDefaults {
 
 /** A new style's fields as typed (undefined: left out), the fields the type fills. */
 export interface NewStyleTyped {
+  readonly productType?: string | undefined
   readonly sizeScaleId?: string | undefined
   readonly mtmAllowed?: boolean | undefined
   readonly measurementTemplateId?: string | null | undefined
   readonly ppeCategory?: PpeCategory | undefined
+  /** false: the person leaves the question open. */
+  readonly protectionSaid?: false | undefined
   readonly ppeStandard?: string | null | undefined
   readonly ppeClass?: string | null | undefined
 }
@@ -135,13 +139,15 @@ export interface NewStyleTyped {
 /**
  * What a new style takes from its type: each field the person left out, from the type's defaults. The measurement template
  * only for a style that may be made to measure (W1's rule), the PPE standard and class only when the style's category is
- * the type's (a style typed "not PPE" takes no standard).
+ * the type's (a style typed "not PPE" takes no standard). A type of riding clothing that says "not protective" says it for no product: that is
+ * declared for each one (../styles/protection), so the style stays "not said yet". Nor does a type answer where the person leaves the question open.
  */
 export function fillFromType<Body extends NewStyleTyped>(body: Body, defaults: StyleDefaults): Body {
   const filled = { ...body } as Record<string, unknown>
   if (body.sizeScaleId === undefined && defaults.sizeScaleId !== null) filled.sizeScaleId = defaults.sizeScaleId
   if (body.measurementTemplateId === undefined && body.mtmAllowed === true && defaults.measurementTemplateId !== null) filled.measurementTemplateId = defaults.measurementTemplateId
-  if (body.ppeCategory === undefined && defaults.ppeCategory !== null) filled.ppeCategory = defaults.ppeCategory
+  if (body.protectionSaid === false) return filled as Body
+  if (body.ppeCategory === undefined && defaults.ppeCategory !== null && declaredNo(body.productType ?? 'OTHER', defaults.ppeCategory) === null) filled.ppeCategory = defaults.ppeCategory
   const category = (filled.ppeCategory as PpeCategory | undefined) ?? null
   if (category !== null && category !== 'NOT_PPE' && category === defaults.ppeCategory) {
     if (body.ppeStandard === undefined && defaults.ppeStandard !== null) filled.ppeStandard = defaults.ppeStandard

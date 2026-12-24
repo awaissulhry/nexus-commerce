@@ -22,6 +22,7 @@ import {
   type ScaleSizes,
   type StyleFields,
   type StyleInput,
+  protects,
 } from './rules'
 import { DEFAULT_SKU_PATTERN, gtinCheckDigit, parseGtin, skuOf, skuProblem } from './sku'
 
@@ -63,6 +64,7 @@ describe('a new style (PRD-001, PRD-048)', () => {
       sizes: ['50', '52', '54'],
       baseSize: '52',
       ppeCategory: 'CATEGORY_II',
+      protectionSaid: true,
       ppeStandard: 'EN 17092-4:2020',
       ppeClass: 'A',
       mtmAllowed: false,
@@ -72,6 +74,52 @@ describe('a new style (PRD-001, PRD-048)', () => {
       netMassKg: null,
       gender: null,
     })
+  })
+
+  it('silence about its protection is "not said yet", never "not protective"; whoever names a category or a standard says it', () => {
+    const { ppeCategory: _category, ppeStandard: _standard, ppeClass: _class, ...silent } = JACKET
+    const unsaid = { ppeCategory: 'CATEGORY_II', protectionSaid: false, ppeStandard: null, ppeClass: null }
+    expect(made(silent)).toMatchObject(unsaid)
+    expect(protects(made(silent))).toBe(true)
+    // Said: with the category, or by the standard it is made to.
+    expect(made({ ...silent, ppeCategory: 'NOT_PPE' })).toMatchObject({ ppeCategory: 'NOT_PPE', protectionSaid: true })
+    expect(protects(made({ ...silent, ppeCategory: 'NOT_PPE' }))).toBe(false)
+    expect(made({ ...silent, ppeStandard: 'EN 17092-4:2020' })).toMatchObject({ ppeCategory: 'CATEGORY_II', protectionSaid: true, ppeClass: 'A' })
+    // A copy of one that nobody spoke about is not said either, whatever the old row kept.
+    expect(made({ ...silent, ppeCategory: 'NOT_PPE', protectionSaid: false })).toMatchObject(unsaid)
+    // Left open by who makes it: no category and no standard is an answer then.
+    expect(made({ ...silent, protectionSaid: false, ppeCategory: 'CATEGORY_II', ppeStandard: 'EN 17092-3:2020', ppeClass: 'AA' })).toMatchObject({ ...unsaid, ppeStandard: null, ppeClass: null })
+    // Another change says nothing about it; "yes" (the category it is kept as) and "no" do, and nobody unsays it.
+    const current = made(silent)
+    expect(changeStyle(current, { name: 'Other name' }, SCALE)).toMatchObject({ ok: true, changed: ['name'], style: { protectionSaid: false } })
+    expect(changeStyle(current, { ppeCategory: 'CATEGORY_II' }, SCALE)).toMatchObject({ ok: true, changed: ['protectionSaid'], style: { protectionSaid: true } })
+    expect(changeStyle(current, { ppeCategory: 'NOT_PPE' }, SCALE)).toMatchObject({ ok: true, changed: ['ppeCategory', 'protectionSaid'], style: { ppeCategory: 'NOT_PPE' } })
+    expect(changeStyle(made(JACKET), { protectionSaid: false }, SCALE)).toMatchObject({ ok: true, changed: [], style: { protectionSaid: true } })
+    // The running work of before: kept as NOT_PPE, but nobody said it.
+    expect(protects({ ppeCategory: 'NOT_PPE', protectionSaid: false })).toBe(true)
+  })
+
+  it('other goods that become riding clothing: their "no" is no answer for a jacket, unless the same edit says it again', () => {
+    const made = (input: StyleInput) => {
+      const result = newStyle(input, SCALE)
+      if (!result.ok) throw new Error(JSON.stringify(result.issues))
+      return result.style
+    }
+    const { ppeCategory: _category, ppeStandard: _standard, ppeClass: _class, ...silent } = JACKET
+    const goods = made({ ...silent, productType: 'OTHER', ppeCategory: 'NOT_PPE' })
+    for (const productType of ['JACKET', 'TROUSERS', 'SUIT', 'GLOVES', 'VEST'] as const) {
+      expect(changeStyle(goods, { productType }, SCALE)).toMatchObject({ ok: true, changed: ['productType', 'ppeCategory', 'protectionSaid'], style: { ppeCategory: 'CATEGORY_II', protectionSaid: false } })
+      // Pieces are out there: their work goes on as it began, and new work asks.
+      const out = changeStyle(goods, { productType }, SCALE, { out: true })
+      expect(out).toMatchObject({ ok: true, changed: ['productType', 'protectionSaid'], style: { ppeCategory: 'NOT_PPE', protectionSaid: false } })
+      expect(out.ok && protects(out.style)).toBe(true)
+    }
+    // Said again in the same edit: an answer (who may give it is asked by the edit).
+    expect(changeStyle(goods, { productType: 'JACKET', ppeCategory: 'NOT_PPE' }, SCALE)).toMatchObject({ ok: true, changed: ['productType'], style: { ppeCategory: 'NOT_PPE', protectionSaid: true } })
+    // Category I still counts as protective; other goods stay other goods; a jacket that was declared stays declared as a vest.
+    expect(changeStyle(made({ ...silent, productType: 'OTHER', ppeCategory: 'CATEGORY_I' }), { productType: 'JACKET' }, SCALE)).toMatchObject({ ok: true, changed: ['productType'], style: { protectionSaid: true } })
+    expect(changeStyle(goods, { name: 'Another name' }, SCALE)).toMatchObject({ ok: true, changed: ['name'], style: { protectionSaid: true } })
+    expect(changeStyle(made({ ...silent, ppeCategory: 'NOT_PPE' }), { productType: 'VEST' }, SCALE)).toMatchObject({ ok: true, changed: ['productType'], style: { ppeCategory: 'NOT_PPE', protectionSaid: true } })
   })
 
   it('W2b (B-W2b-25): keeps who it is cut for apart from the CN code, changes and clears it, and refuses a word that is no gender', () => {

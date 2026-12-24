@@ -7,8 +7,10 @@ import { Button, Spinner } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import type { JobRecord } from '../../../_shared/api'
-import { assigneeWords, labelOf, personWords, TIME_ZONE } from '../../../_shared/model'
+import { assigneeWords, labelOf, personWords } from '../../../_shared/model'
 import { PlantMessages, useWords } from '../../../_shared/parts'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
+import { usePrintedWhen } from '../../../../../lib/session/printed-when'
 
 /** SCR-149-sheet — a maintenance job on paper for the technician: one view model, nothing fetched. */
 export interface JobSheetModel {
@@ -36,14 +38,15 @@ export function JobSheetView({ model }: { model: JobSheetModel }) {
 function JobSheet({ model }: { model: JobSheetModel }) {
   const t = useWords()
   const locale = useLocale()
-  const place = { locale, timeZone: TIME_ZONE }
+  const printed = usePrintedWhen()
+  const place = { locale, timeZone: pageTimeZone() }
   const value = model.job.value
   const job = value?.job ?? null
   return (
     <article className="fw-pl-print">
       <header className="fw-pl-print-head">
         <h1 className="fw-pl-print-title">{job ? t('sheet.title', { number: job.number, machine: job.machine.assetNumber }) : t('sheet.titleLoading')}</h1>
-        <p className="fw-pl-hint" suppressHydrationWarning>{t('print.meta', { at: formatDateTime(model.at, place), person: model.person })}</p>
+        <p className="fw-pl-hint" suppressHydrationWarning>{t('print.meta', { at: printed(model.at), person: model.person })}</p>
         <Button className="fw-pl-print-button" variant="secondary" onClick={() => window.print()} heldReason={job ? null : t('print.held')}>
           <Printer size={14} aria-hidden /> {t('print.button')}
         </Button>

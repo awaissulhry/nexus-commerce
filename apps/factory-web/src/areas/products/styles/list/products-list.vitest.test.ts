@@ -59,6 +59,8 @@ describe('the family and the type in words', () => {
     expect(sizesWords(row({ sizes: ['52'], baseSize: '52' }))).toEqual({ text: '52' })
     expect(sizesWords(row({ sizes: [], mtmAllowed: true }))).toEqual({ key: 'list.mtm' })
     expect(protectionWords(row({ ppeCategory: 'NOT_PPE' }))).toBeNull()
+    // Nobody said yet: neither "no class" nor nothing, whatever the row keeps.
+    for (const ppeCategory of ['NOT_PPE', 'CATEGORY_II'] as const) expect(protectionWords(row({ ppeCategory, ppeClass: null, protectionSaid: false }))).toEqual({ key: 'list.protection.notSaid' })
     expect(protectionWords(row({ ppeCategory: 'CATEGORY_II', ppeClass: 'AA' }))).toEqual({ key: 'list.protection.ce', params: { class: 'AA' } })
     expect(protectionWords(row({ ppeCategory: 'CATEGORY_II', ppeClass: null }))).toEqual({ key: 'list.protection.noClass' })
     expect(agreedText({ low: '120', high: '120', currency: 'EUR' }, 'en')).toBe('€ 120')

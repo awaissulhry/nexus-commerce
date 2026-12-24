@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { PROTECTION_GOES } from '@nexus/factory-domain/product/styles/protection'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { EDIT_RULE_OVERRIDABLE as EDIT_RULE_CODES } from '@nexus/factory-domain/product/lifecycle/rules'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
@@ -124,6 +125,7 @@ import { CostSheets } from '../cost/versions/CostSheets'
 import { depthSlots } from './overview/slots'
 import { NEW_NS } from '../new/model'
 import { useStillOpen } from '../new/use-still-open'
+import { ProtectionAct } from '../../../../record-panels/protection/Protection'
 // B-W2b-283 (FU1:01): the markets the style is sold in, on the Overview.
 import { useStyleMarkets } from './overview/markets/use-style-markets'
 import { MarketsCard } from './overview/markets/view/MarketsCard'
@@ -433,7 +435,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   // (anyone who may change the style) or the edit rule (product.styles.editRule.override) — opens the ONE "Do it anyway…" window; its
   // button sends the same write again with `override`. Another stop, or one this person may not pass, is the refusal as before.
   const [anyway, setAnyway] = useState<{ warnings: OverrideWarning[]; words: string; send: (override: OverrideInput) => void } | null>(null)
-  const passable = (warnings: readonly OverrideWarning[]): boolean => warnings.every((warning) => warning.code === 'SIZES_FROZEN' || warning.code === 'SIZE_ADDED' || (EDIT_RULE_CODES.has(warning.code) && can.editRuleOverride === true))
+  const passable = (warnings: readonly OverrideWarning[]): boolean => warnings.every((warning) => warning.code === 'SIZES_FROZEN' || warning.code === 'SIZE_ADDED' || warning.code === PROTECTION_GOES || (EDIT_RULE_CODES.has(warning.code) && can.editRuleOverride === true))
 
   /** One write; true when the server took it. A 409 reads the style again and says why. `anyway`: the act's words, sent again with a reason. */
   const run = useCallback(
@@ -972,7 +974,20 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
         actions={{
           // B-W2b-245
           versions: versions.actions,
-          release: releaseGate.actions,
+          // Nobody said yet if it protects its rider: answered in the window, and its check is read again.
+          release: {
+            ...releaseGate.actions,
+            protection: (
+              <ProtectionAct
+                styleId={styleId}
+                asked
+                onSaid={() => {
+                  reloadAll()
+                  releaseGate.actions.onRetry?.()
+                }}
+              />
+            ),
+          },
           // owr-s4-8
           asks: asks.actions,
           // owr-s4-14b

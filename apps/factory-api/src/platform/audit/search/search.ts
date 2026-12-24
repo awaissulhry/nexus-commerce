@@ -10,6 +10,7 @@ import type { AuditViewName } from '../contract'
 import { peopleAsked, AUDIT_VIEW_ACTIONS, auditBarWhere, auditScope } from '../read'
 import { addressHashOf } from '../security-events/address'
 import { wallGarmentValues } from '../garment-wall'
+import { wallMoneyWords } from '../money-words'
 import { wallHurtCalls, withoutHurtCalls } from '../hurt-wall' // FR-1e (review S3)
 import type { SearchEntryView } from './contract'
 
@@ -137,7 +138,7 @@ export async function searchPage(client: FactoryClient, where: Prisma.AuditLogWh
 
 /** The entries as the screens show them: the office person's and the device's names, the field lines. */
 export async function entryViewsOf(client: FactoryClient, actor: Actor, read: readonly EntryRow[]): Promise<SearchEntryView[]> {
-  const rows = await wallHurtCalls(client, actor, await wallGarmentValues(client, actor, read)) // FR-1e (review S3): a garment's links only for a person who reaches its customers
+  const rows = await wallHurtCalls(client, actor, await wallGarmentValues(client, actor, await wallMoneyWords(client, actor, read))) // FR-1e (review S3): a garment's links only for a person who reaches its customers
   const officeIds = [...new Set(rows.flatMap((row) => (row.audience === 'OFFICE' && row.actorId ? [row.actorId] : [])))]
   const deviceIds = [...new Set(rows.flatMap((row) => (row.deviceId ? [row.deviceId] : [])))]
   const [people, devices] = await Promise.all([
@@ -184,12 +185,12 @@ export async function auditEntry(caller: CommandCaller, entryId: string) {
       where: { AND: [scope, { requestId: row.requestId, id: { not: row.id } }] },
       orderBy: [{ at: 'asc' }, { id: 'asc' }],
       take: 50,
-      select: { id: true, at: true, action: true, recordType: true, recordId: true, before: true, after: true, audience: true, requestId: true, actorId: true },
+      select: { id: true, at: true, action: true, recordType: true, recordId: true, before: true, after: true, audience: true, requestId: true, actorId: true, companyId: true, partyId: true },
     })
     return {
       entry: entry!,
       context: { ipCountry: sessions.length === 1 ? sessions[0]!.ipCountry : null, serverTime: toUtcIso(row.at), deviceTime: row.deviceTime ? toUtcIso(row.deviceTime) : null },
-      siblings: (await wallHurtCalls(client, actor, await wallGarmentValues(client, actor, siblings))).map(({ audience: _audience, requestId: _request, actorId: _actor, ...sibling }) => ({ ...sibling, at: toUtcIso(sibling.at) })), // FR-1e
+      siblings: (await wallHurtCalls(client, actor, await wallGarmentValues(client, actor, await wallMoneyWords(client, actor, siblings)))).map(({ audience: _audience, requestId: _request, actorId: _actor, companyId: _company, partyId: _party, ...sibling }) => ({ ...sibling, at: toUtcIso(sibling.at) })), // FR-1e
     }
   })
 }

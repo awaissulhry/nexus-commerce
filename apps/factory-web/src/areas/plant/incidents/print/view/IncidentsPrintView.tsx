@@ -6,13 +6,12 @@ import { Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 // gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
 import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
-import { formatDateTime } from '../../../../../lib/i18n/format'
-import { useLocale } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { IncidentRow } from '../../api'
 import { whereText, type IncidentsAddress } from '../../model'
 import '../../incidents.css'
 import { INCIDENT_NAMESPACES, useWhen, useWords } from '../../view/parts'
+import { usePrintedWhen } from '../../../../../lib/session/printed-when'
 
 /** SCR-210-print — the incident list for the safety meeting, ANONYMISED: one view model, nothing fetched. */
 export interface IncidentsPrintModel {
@@ -42,7 +41,7 @@ export function IncidentsPrintView({ model }: { model: IncidentsPrintModel }) {
 function Print({ model }: { model: IncidentsPrintModel }) {
   const t = useWords()
   const ds = useDsWords()
-  const locale = useLocale()
+  const printed = usePrintedWhen()
   const when = useWhen()
   const rows = model.list.rows
   const waiting = model.canView && !rows && !model.list.problem
@@ -56,7 +55,7 @@ function Print({ model }: { model: IncidentsPrintModel }) {
     <PrintView
       title={t('print.title')}
       meta={[model.company, model.site ?? t('print.allSites')]}
-      printedAt={formatDateTime(model.at, { locale })}
+      printedAt={printed(model.at)}
       printedBy={model.person}
       filters={filters}
       printHeld={waiting ? t('common.stillLoading') : null}

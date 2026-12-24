@@ -6,6 +6,8 @@ import { isApiError, issuePath } from '../../../lib/api/errors'
 import { addToCapa, escalatePreview, openCapaFrom, type CapaType, type EscalatePreview } from './api'
 import { readProblem, refusalOf, type Say } from './model'
 import type { NcrNotice } from './parts'
+import { serverDayOf } from '../../../lib/i18n/clock'
+import { dayPlus } from '../../../lib/i18n/picker-day'
 
 /**
  * Escalate to CAPA (B-W2b-113; design quality.ncr pop:ncr-capa "Link to an open CAPA (Combobox) or start a new one; many
@@ -59,11 +61,8 @@ export function recordProblem(record: PreviewRecord): Say | null {
 /** The NCRs that go (no problem). */
 export const goingOf = (preview: EscalatePreview): PreviewRecord[] => preview.records.filter((record) => record.problem === null)
 
-/** A day as YYYY-MM-DD, `days` after `from` (the reader's calendar day). */
-export function dayAfter(from: Date, days: number): string {
-  const at = new Date(Date.UTC(from.getFullYear(), from.getMonth(), from.getDate() + days))
-  return at.toISOString().slice(0, 10)
-}
+/** A day as YYYY-MM-DD, `days` after the server's day of `from`. */
+export const dayAfter = (from: Date, days: number): string => dayPlus(serverDayOf(from), days)
 
 /** A dialog just opened for these NCRs: link mode (else new when there is nothing to link to), due in 30 days. */
 export function escalateModelOf(ncrs: readonly { id: string; number: string }[], today: Date): EscalateModel {

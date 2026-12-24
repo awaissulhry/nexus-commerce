@@ -1,3 +1,4 @@
+import { printGarmentLabels } from '../../../lib/garment-labels-pdf'
 import type { ZodType } from 'zod'
 import type { ApiClient, HttpMethod } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'
@@ -156,6 +157,17 @@ export async function floorWrite<T>(api: ApiClient, method: Exclude<HttpMethod, 
       return api.request(method, path, { body: options.body ?? {}, schema: options.schema, idempotencyKey: options.idempotencyKey ?? newIdempotencyKey(), ...limit })
     })
     return { ok: true, value }
+  } catch (error) {
+    return { ok: false, problem: taskProblemOf(error) }
+  }
+}
+
+/** The garment labels a press made as a PDF are printed from here; when their file does not come, the press counts as not answered: again, with its key. */
+export async function withLabelPdf<T>(api: ApiClient, answer: TaskOutcome<T>, pdfOf: (value: T) => readonly string[] | undefined): Promise<TaskOutcome<T>> {
+  if (!answer.ok) return answer
+  try {
+    await printGarmentLabels(api, pdfOf(answer.value))
+    return answer
   } catch (error) {
     return { ok: false, problem: taskProblemOf(error) }
   }

@@ -392,12 +392,12 @@ describe('a cancel asked, withdrawn, refused (SAL-078)', { timeout: SLOW_TEST_TI
     // The world's own clock, as every command of this file (an answer is never older than its request: the database checks it).
     const closed = await runCommand(office(), { name: 'test.closeRequestsInCancel', input: { orderId: so3.id } }, async (tools) => {
       const order = (await tools.tx.salesOrder.findUnique({ where: { id: so3.id }, select: { id: true, companyId: true, partyId: true, language: true } }))!
-      return closeRequestsInCancel(tools, order, { reason: 'The event was called off.', keep: accepting })
+      return closeRequestsInCancel(tools, order, { keep: accepting })
     }, { ...COMMAND_SETTINGS, clock: h.clock })
     expect(closed.result).toContain(waiting)
     expect(closed.result).not.toContain(accepting)
     const rows = await admin<{ id: string; status: string; answer: string | null; by: string | null }>(`SELECT id, status::text AS status, answer, "answeredById" AS by FROM "OrderChangeRequest" WHERE id = ANY($1::uuid[]) ORDER BY id`, [[waiting, accepting]])
-    expect(rows.find((row) => row.id === waiting)).toMatchObject({ status: 'REFUSED', answer: expect.stringMatching(/^(The order was cancelled|L’ordine è stato annullato): The event was called off\.$/), by: expect.any(String) })
+    expect(rows.find((row) => row.id === waiting)).toMatchObject({ status: 'REFUSED', answer: expect.stringMatching(/^(The order was cancelled|L’ordine è stato annullato)\.$/), by: expect.any(String) })
     expect(rows.find((row) => row.id === accepting)).toMatchObject({ status: 'OPEN', answer: null })
     const audit = await one<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'OrderChangeRequest' AND "recordId" = $1 AND action = 'orders.refuseChangeRequest'`, [waiting])
     expect(audit.after).toMatchObject({ status: 'REFUSED', byCancel: true })

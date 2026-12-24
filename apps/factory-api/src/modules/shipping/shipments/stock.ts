@@ -3,12 +3,13 @@ import { locatedKeyOf } from '@nexus/factory-domain/inventory/ledger/moves'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { cellInStock, splitTakeByLines, stockMoveNote, takeFromStock, type CellLine, type StockCell, type StockTake } from '@nexus/factory-domain/shipping/shipments/stock'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
-import type { CommandTools, CommandTx } from '../../../core/command'
+import type { CommandTools } from '../../../core/command'
 import { finishedPlaces, PRODUCTION_RECEIPT, standardCostFor, type Reader } from '../../inventory/finished/post'
 import { postMoves, readBalances, type MoveDraft } from '../../inventory/ledger/post-moves'
 import { lockReservations } from '../../inventory/reservations/store'
 import { tenantOf } from '../cells'
 import type { ShipmentHeader } from '../store'
+import { heldMovesOf } from './held-back'
 
 /**
  * Shipping from finished-goods stock (B-W2a-48 with B-W2a-12; GAP-003, LOG-004; design warehouse.shipments "Mark handed
@@ -60,7 +61,7 @@ export interface ShippedCell {
 }
 
 /** The FINISHED item of each cell's SKU (null: the SKU never went into stock, so it has none). */
-async function itemsOf(db: Reader, cells: readonly Pick<ShippedCell, 'cellId' | 'styleId' | 'colourwayId' | 'size'>[]): Promise<Map<string, string>> {
+export async function itemsOf(db: Reader, cells: readonly Pick<ShippedCell, 'cellId' | 'styleId' | 'colourwayId' | 'size'>[]): Promise<Map<string, string>> {
   if (cells.length === 0) return new Map()
   const variants = await db.variant.findMany({
     where: { styleId: { in: [...new Set(cells.map((cell) => cell.styleId))] }, colourwayId: { in: [...new Set(cells.map((cell) => cell.colourwayId))] }, size: { in: [...new Set(cells.map((cell) => cell.size))] } },
@@ -148,6 +149,8 @@ async function inStockOf(db: Reader, workOrderIds: readonly string[], itemIds: r
   const received = await receivedOf(db, workOrderIds, itemIds)
   const back = await carrierReturnedOf(db, workOrderIds, itemIds)
   for (const [key, garments] of back) received.set(key, (received.get(key) ?? 0) + garments)
+  // Waited on a hold place, and Quality moved them among the good ones since.
+  for (const move of await heldMovesOf(db, itemIds)) if (move.freed > 0 && move.workOrderId) received.set(`${move.workOrderId}|${move.itemId}`, (received.get(`${move.workOrderId}|${move.itemId}`) ?? 0) + move.freed)
   return { received, taken: await takenOf(db, workOrderIds, itemIds) }
 }
 
@@ -181,7 +184,7 @@ export async function finishedInStockByItem(db: Reader, workOrderId: string, ite
 }
 
 /** The leaving shipment's cells: garments per cell (its lines added up), with what the stock side needs. */
-export async function shippedCells(tx: CommandTx, shipmentId: string): Promise<ShippedCell[]> {
+export async function shippedCells(tx: Reader, shipmentId: string): Promise<ShippedCell[]> {
   const lines = await tx.shipmentLine.findMany({
     where: { shipmentId },
     select: { id: true, workOrderSizeId: true, quantity: true, size: true, workOrderSize: { select: { colourwayId: true, colourway: { select: { code: true } }, workOrder: { select: { id: true, number: true, styleId: true, kind: true } } } } },

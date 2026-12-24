@@ -4,13 +4,14 @@ import { Banner, EmptyState, SummaryTable } from '@nexus/ui/components'
 import { PrintSection, PrintView } from '@nexus/ui/patterns/print-view/index'
 import { Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
-import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
+import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 // gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
 import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import { KPI_KEYS, type Compare, type Incoming, type Kpis, type Trend } from '../../api'
 import { changeWords, countText, daysIn, kpiValueText, oneText, pctText, refLabel, weekLabel, type ReportsAddress } from '../../model'
+import { usePrintedWhen } from '../../../../../lib/session/printed-when'
 import '../../reports.css'
 
 /** SCR-147-print — the quality report on paper or as a PDF (design tab:qr-pdf): one view model, nothing fetched. */
@@ -51,6 +52,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
   const quality = useT('quality')
   const locale = useLocale()
   const ds = useDsWords()
+  const printed = usePrintedWhen()
   const day = (date: string) => formatDate(`${date}T12:00:00Z`, { locale })
   if (!model.can) return <PrintRefused title={t('noAccess.title')} body={t('noAccess.body')} />
   const { kpis, trend, compare, incoming } = model
@@ -69,7 +71,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
     <PrintView
       title={t('print.title')}
       meta={[model.company, ...(model.site ? [model.site] : [])]}
-      printedAt={formatDateTime(model.at, { locale })}
+      printedAt={printed(model.at)}
       printedBy={model.person}
       filters={filters}
       printHeld={ready ? null : t('print.held')}

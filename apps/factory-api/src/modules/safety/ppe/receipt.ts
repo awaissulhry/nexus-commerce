@@ -15,6 +15,7 @@ import { renderDiscrepancyReport } from '../../inventory/receipts/report'
 import { assertMayWriteAt, officeOf, refuse } from '../organisation/access'
 import { readableReceipt, signedLanguage } from './issues'
 import { RECEIPT_KIND, RECORD_ISSUE, type ReceiptView } from './store'
+import { clockOf } from '@nexus/factory-domain/documents/model'
 
 /**
  * The PPE receipt as a PDF (B-W2b-134; QHS-261; design plant.ppe new tab "Receipt (PDF) — Per issue, signed", "Print
@@ -35,6 +36,7 @@ function contentsOf(receipt: ReceiptView, company: CompanyLegal, language: Docum
   const signed = signedLanguage(receipt)
   return {
     language,
+    timeZone: clockOf(company),
     company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
     site: receipt.site,
     person: { name: receipt.employee.name, employeeCode: receipt.employee.employeeCode },

@@ -97,7 +97,7 @@ describe('the units (PRD-030)', () => {
   })
 
   it('refuses a unit the item cannot convert, and a value that is not a plain decimal', () => {
-    expect(() => toBase('1', 'KG', leather, Q)).toThrow(/does not convert KG/)
+    expect(() => toBase('1', 'KG', leather, Q)).toThrow(/does not convert kg/)
     expect(() => toBase('1,5', 'HIDE', leather, Q)).toThrow(/not valid/)
     expect(() => toBase('1e3', 'HIDE', leather, Q)).toThrow(/not valid/)
     expect(convertibleUnits(leather)).toEqual(['M2', 'DM2', 'FT2', 'HIDE'])
@@ -135,7 +135,7 @@ describe("an item's units", () => {
   it('refuses a missing, wrong or out-of-range factor, saying what it should be', () => {
     expect(resolveItemUnits({ baseUom: 'FT2', purchaseUom: 'HIDE' })).toEqual({
       ok: false,
-      issues: [{ path: 'purchaseFactor', message: 'Say how many ft² one pelle holds (its average area).' }],
+      issues: [{ path: 'purchaseFactor', message: 'Say how many ft² one hide holds (its average area).' }],
     })
     expect(resolveItemUnits({ baseUom: 'M2', purchaseUom: 'FT2', purchaseFactor: '0.0929' })).toEqual({
       ok: false,
@@ -152,7 +152,7 @@ describe("an item's units", () => {
   it('gives one factor to a unit that is both the purchase and the consumption unit', () => {
     expect(resolveItemUnits({ baseUom: 'M2', purchaseUom: 'ROLL', purchaseFactor: '50', consumptionUom: 'ROLL', consumptionFactor: '45' })).toEqual({
       ok: false,
-      issues: [{ path: 'consumptionFactor', message: 'The purchase and consumption units are both rotolo: they hold the same number of m².' }],
+      issues: [{ path: 'consumptionFactor', message: 'The purchase and consumption units are both rolls: they hold the same number of m².' }],
     })
   })
 

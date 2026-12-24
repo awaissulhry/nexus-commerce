@@ -1,7 +1,7 @@
 import { BOM_BLOCKERS, BOM_WARNINGS, type BomColourway, type BomIssueCode, type SizeQuantity } from '../bom/rules'
 import type { ItemKind, ItemSourcing, MaterialStatus } from '../materials/rules'
 import { ROUTING_BLOCKERS, ROUTING_WARNINGS, type RoutingIssueCode } from '../routing/rules'
-import { decimalOf, UNITS, type ItemUnits, type Uom } from '../units/units'
+import { decimalOf, type ItemUnits, type Uom } from '../units/units'
 import {
   circleProblem,
   inGroupCircle,
@@ -15,6 +15,7 @@ import {
   type MaterialApproval,
   type SubAssemblyTarget,
 } from './rules'
+import { unitShort, withUnit } from '../units/words'
 
 /**
  * THE BOM check (B-W2b-223; PRD-087, PRD-106; design style.bom.check "What stops this BOM from being released, live"),
@@ -268,7 +269,7 @@ export function structureIssues(facts: StructureFacts): BomCheck {
     const circle = verdict ? circleProblem(line.seq, target, verdict, facts.codeOf) : null
     if (circle) block(verdict!.circleStyleId !== null ? 'SUB_ASSEMBLY_CIRCLE' : 'SUB_ASSEMBLY_TOO_DEEP', circle, at)
     if (outputBatches(line.uom, material.units, target) === null) {
-      block('SUB_ASSEMBLY_UNIT', `${name}: it counts ${target.code} in ${UNITS[line.uom].symbol} and the BOM of ${part} makes ${target.outputQuantity} ${UNITS[target.outputUom].symbol}: ${material.code} does not convert one to the other. Change the line's unit.`, { lineId, column: 'uom' })
+      block('SUB_ASSEMBLY_UNIT', `${name}: it counts ${target.code} in ${unitShort(line.uom, 'en')} and the BOM of ${part} makes ${withUnit(target.outputQuantity, target.outputUom, 'en')}: ${material.code} does not convert one to the other. Change the line's unit.`, { lineId, column: 'uom' })
     }
     for (const size of sizesUsed(line, facts.style.sizes)) {
       if (subAssemblySize(size, target) === null) {

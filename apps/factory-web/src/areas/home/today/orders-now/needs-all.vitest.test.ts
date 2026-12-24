@@ -7,6 +7,12 @@ import { needHref, ordersOf, plainAmount } from '../print-needs/model'
 import { mayReady } from './FactoryReady'
 import { ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
 import { KIND_RULES } from '@nexus/factory-domain/insights/attention'
+import { productProtectionWords } from '@nexus/factory-domain/insights/words'
+import { queueItem } from '../links'
+import { sentenceText } from '../words'
+import { needKeyOf } from './model'
+import { inReadingOrder, numbersOf, onePerOrder, pointsOf } from './one-order'
+import { pressOf } from './press'
 import { alertsOf, forAllOf, MINE, queueOf } from './my-queue'
 
 const item = (key: string, category: TodayItem['category']) => ({ key, category }) as TodayItem
@@ -59,6 +65,26 @@ describe('"Needs you" counts everything only this person can solve', () => {
 
   it('whose turn it is with a return, a repair or a missing delivery note is a row of who does it, never only a number', () => {
     for (const kind of ['RETURN_TURN', 'REPAIR_TURN', 'NOTE_MISSING'] as const) expect(MINE, kind).toContain(KIND_RULES[kind].category)
+  })
+
+  it('products nobody spoke about: a row of who may answer, with their number and the door to the list where one press answers for many', () => {
+    expect(MINE).toContain(KIND_RULES.PRODUCT_PROTECTION.category)
+    const row = (count: number) => ({ key: 'PRODUCT_PROTECTION:c-1', kind: 'PRODUCT_PROTECTION', category: KIND_RULES.PRODUCT_PROTECTION.category, severity: 'MEDIUM', state: 'OPEN', decide: KIND_RULES.PRODUCT_PROTECTION.decide, companyId: 'c-1', siteId: null, record: { type: 'Company', id: 'c-1', label: 'SCA' }, words: productProtectionWords({ count }) }) as unknown as TodayItem
+    const mine = queueOf([answer([row(7)], 4)])
+    expect([mine.items.map((one) => one.key), mine.alerts]).toEqual([['PRODUCT_PROTECTION:c-1'], 4])
+    // It stands with what is to be done now, not behind "When you can" nor with what waits for others.
+    const read = inReadingOrder(onePerOrder(pointsOf({ prices: [], lacks: [], needs: [], needKey: needKeyOf, items: mine.items, numbers: numbersOf([]) })))
+    expect([read.now.length, read.later.length, read.others.length]).toEqual([1, 0, 0])
+    expect(queueItem(row(7), '/w/SCA').href).toBe('/w/SCA/products/styles?f=ppe%3ANOT_SAID')
+    // Two companies have some: each row has the company's name and opens its own list.
+    const named = { ...row(7), state: 'OF_COMPANY', words: productProtectionWords({ count: 7, company: 'Seed B' }) } as unknown as TodayItem
+    expect(queueItem(named, '/w/SCA').href).toBe('/w/SCA/products/styles?f=ppe%3ANOT_SAID%3Bcompany%3Ac-1')
+    expect(LOCALES.map((locale) => sentenceText(named, createTranslator(locale, catalogueFor(locale, 'home', 'office')), locale))).toEqual(LOCALES.map((locale) => (locale === 'en' ? '7 products of Seed B: do they protect the rider?' : '7 prodotti di Seed B: proteggono chi li indossa?')))
+    for (const [locale, one, many, press] of [['en', '1 product: does it protect the rider?', '7 products: do they protect the rider?', 'Answer…'], ['it', '1 prodotto: protegge chi lo indossa?', '7 prodotti: proteggono chi li indossa?', 'Rispondi…']] as const) {
+      const home = createTranslator(locale, catalogueFor(locale, 'home', 'office'))
+      expect([sentenceText(row(1), home, locale), sentenceText(row(7), home, locale)]).toEqual([one, many])
+      expect(createTranslator(locale, catalogueFor(locale, 'today', 'office'))(`orders.press.${pressOf(row(7))}`)).toBe(press)
+    }
   })
 
   it('where a person was hurt is a row before everything, and no alert that is counted a second time', () => {

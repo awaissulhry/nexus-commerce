@@ -10,6 +10,7 @@ import type { AmendmentsState } from './depth/use-amendments'
 import type { FinalDepthState } from './depth/use-final-depth'
 import type { LiveState, Notice, QualityCan, Read } from '../_shared/model'
 import type { Assigned, DefectBody, FinalCell, FinalState, Inspection, InspectionPhoto, InspectionRead, InspectionRow, Inspectors, InspectorPick, PickedDefect, Release, ReleaseDetail, ReleaseRule, ReturnPick, ReturnRecord, ReverseImpact, Who, WorkOrderCells, WorkOrderPick, PartyPick } from './api'
+import { inputOf, instantOfInput } from '../../../lib/i18n/moment'
 
 /**
  * The rules of Inspections (SCR-075) and the inspection record (SCR-076), without React and without the API: the views
@@ -943,22 +944,11 @@ export function dueProblemKey(dueAt: string | null, now: Date): string | null {
   return null
 }
 
-const pad2 = (value: number) => String(value).padStart(2, '0')
-
-/** An ISO instant as a `datetime-local` value in the reader's time ("2026-10-31T16:00"); '' for none. */
-export function toLocalInput(iso: string | null): string {
-  if (!iso) return ''
-  const at = new Date(iso)
-  if (Number.isNaN(at.getTime())) return ''
-  return `${at.getFullYear()}-${pad2(at.getMonth() + 1)}-${pad2(at.getDate())}T${pad2(at.getHours())}:${pad2(at.getMinutes())}`
-}
+/** An ISO instant as a `datetime-local` value on the page's clock ("2026-10-31T16:00"); '' for none. */
+export const toLocalInput = (iso: string | null): string => inputOf(iso)
 
 /** A `datetime-local` value back as an ISO instant; null for '' (cleared) or an unreadable value. */
-export function fromLocalInput(value: string): string | null {
-  if (!value.trim()) return null
-  const at = new Date(value)
-  return Number.isNaN(at.getTime()) ? null : at.toISOString()
-}
+export const fromLocalInput = (value: string): string | null => instantOfInput(value)
 
 /** Why the Due of one row cannot be changed here (a `quality` key), or null: the right, and an open inspection. */
 export function dueRowHeld(row: Pick<InspectionRow, 'status'>, can: Pick<QualityCan, 'inspectionsRecord'>): string | null {

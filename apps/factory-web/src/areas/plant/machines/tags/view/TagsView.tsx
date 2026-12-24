@@ -4,11 +4,11 @@ import { Printer } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { QrCode } from '@nexus/ui/components/QrCode/index'
 import { Button, Spinner } from '@nexus/ui/primitives'
-import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import type { Machine } from '../../../_shared/api'
-import { labelOf, TIME_ZONE } from '../../../_shared/model'
+import { labelOf } from '../../../_shared/model'
 import { PlantMessages, useWords } from '../../../_shared/parts'
+import { usePrintedWhen } from '../../../../../lib/session/printed-when'
 
 /** SCR-150-tags — the machines' QR tags on paper: one view model, nothing fetched. */
 export interface TagsModel {
@@ -34,13 +34,14 @@ export function TagsView({ model }: { model: TagsModel }) {
 function Tags({ model }: { model: TagsModel }) {
   const t = useWords()
   const locale = useLocale()
+  const printed = usePrintedWhen()
   const machines = model.machines.value
   const labels = { copy: t('sheet.copy'), copied: t('sheet.copied'), copyFailed: t('sheet.copyFailed'), loading: t('record.loading'), tooLong: t('sheet.tooLong') }
   return (
     <article className="fw-pl-print">
       <header className="fw-pl-print-head">
         <h1 className="fw-pl-print-title">{t('tags.title', { count: machines?.length ?? 0 })}</h1>
-        <p className="fw-pl-hint" suppressHydrationWarning>{t('print.meta', { at: formatDateTime(model.at, { locale, timeZone: TIME_ZONE }), person: model.person })}</p>
+        <p className="fw-pl-hint" suppressHydrationWarning>{t('print.meta', { at: printed(model.at), person: model.person })}</p>
         <Button className="fw-pl-print-button" variant="secondary" onClick={() => window.print()} heldReason={machines && machines.length > 0 ? null : t('print.held')}>
           <Printer size={14} aria-hidden /> {t('print.button')}
         </Button>

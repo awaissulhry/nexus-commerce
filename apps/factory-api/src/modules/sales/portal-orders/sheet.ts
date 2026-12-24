@@ -1,3 +1,4 @@
+import { offersFor } from '../portal-ordering/offers'
 import { namedFor } from '../../../platform/portal/product-name'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { orderDepartmentsOf, type OrderDepartment } from './departments' // owb-po-lms1 (item 12); owr-s2-21: + the type
@@ -219,7 +220,7 @@ export async function orderProducts(app: FastifyInstance, request: FastifyReques
   const own = await request.withClient(async (client) => {
     const orders = await readOrders(client, companyId)
     const lines = await readLines(client, orders.map((order) => order.id))
-    const sent = await sentRequests(client, companyId)
+    const sent = await sentRequests(client, companyId, offersFor(reader))
     const drafts = isDraftKeeper(reader) ? await draftRequests(client, { companyId, partyId }) : []
     return [...lines.map((line) => line.styleId), ...sent.flatMap((row) => row.styleIds), ...drafts.flatMap((row) => row.styleIds)]
   })

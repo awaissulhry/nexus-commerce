@@ -111,6 +111,10 @@ export interface LogContext {
 export const BASKET_MOVE_ACTION = 'production.baskets.move'
 
 /** A basket moved back to be worked again: "Sent back", with the reason beside it, not one more move. */
+/** A sent order answered with a quote (the accept's `as`): an offer was made; the order is confirmed by the customer's yes, a row of its own. */
+const isOfferRow = (row: { readonly action: string; readonly after: unknown }): boolean =>
+  (row.action === 'portalOrdering.accept' || row.action === 'portalOrdering.confirm') && record(row.after).as === 'QUOTE'
+
 const isSentBackRow = (row: { readonly action: string; readonly after: unknown }): boolean => {
   const after = row.action === BASKET_MOVE_ACTION && typeof row.after === 'object' && row.after !== null ? (row.after as Record<string, unknown>) : null
   return after?.kind === 'BACK' && after.reason === 'REDO'
@@ -254,6 +258,8 @@ export function valuesOf(row: Pick<LogAuditRow, 'action' | 'recordType' | 'befor
   }
   // N16: the step shown, set by hand — `step`, never `status` (the facts did not move).
   if (STEP_ACTIONS.has(row.action)) return { from: lifeValue(row.recordType, before.step), to: lifeValue(row.recordType, after.step) }
+  if (isOfferRow(row)) return { from: null, to: null } // the order is still "Sent"
+  if (row.action === 'portalOrdering.refuse') return { from: null, to: null } // its own words: "Withdrawn" is what the customer does
   const from = lifeValue(row.recordType, before.status)
   const to = lifeValue(row.recordType, after.status)
   return { from, to }
@@ -316,7 +322,7 @@ export function buildOrderLog(rows: readonly LogAuditRow[], context: LogContext)
     .map((row) => {
       // A change of a confirmed order says its own word and names its line (amendedRow).
       const amended = row.action === AMEND_ACTION ? amendedRow(row) : null
-      const face = amended ? { key: amended.action, icon: ACTION_ICONS[amended.action] } : isSentBackRow(row) ? { key: 'SENT_BACK_ON_FLOOR' as const, icon: ACTION_ICONS.SENT_BACK_ON_FLOOR } : actionFaceOf(row.action)
+      const face = amended ? { key: amended.action, icon: ACTION_ICONS[amended.action] } : isSentBackRow(row) ? { key: 'SENT_BACK_ON_FLOOR' as const, icon: ACTION_ICONS.SENT_BACK_ON_FLOOR } : isOfferRow(row) ? { key: 'OFFER_MADE' as const, icon: ACTION_ICONS.OFFER_MADE } : actionFaceOf(row.action)
       const who = whoFaceOf(
         {
           audience: row.audience,

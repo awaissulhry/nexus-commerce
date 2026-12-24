@@ -243,8 +243,9 @@ describe('conformity per style received', () => {
     expect(style!.received[0]!.declaration!.isNew).toBe(false)
   })
 
-  it('every received state of the API has our words', () => {
-    for (const locale of ['it', 'en'] as const) for (const state of DOMAIN_RECEIVED) expect(CATALOGUE[locale]['portal-documents']?.[`received.${state}`]).toBeTruthy()
+  it('every received state of the API has our words; the one that says nothing has none', () => {
+    for (const locale of ['it', 'en'] as const) for (const state of DOMAIN_RECEIVED.filter((entry) => entry !== 'NOTHING')) expect(CATALOGUE[locale]['portal-documents']?.[`received.${state}`]).toBeTruthy()
+    expect(CATALOGUE.en['portal-documents']?.['received.NOTHING']).toBeUndefined()
   })
 })
 

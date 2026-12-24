@@ -5,6 +5,7 @@ import type { LocalisedNames } from '../materials/rules'
 import { inScaleOrder, normaliseSizeCode, NOT_A_SIZE_WORDS, SIZE_CODE, SIZE_CODE_RULE, type PlacedSize } from '../sizes/rules'
 import { customsProblems, normaliseCustoms } from './customs'
 import { TO_MEASURE_SIZE } from './to-measure'
+import { asksAgain } from './protection'
 
 /**
  * The style rules (plan A1 §2.4 B; features PRD-001, PRD-002, PRD-022, PRD-025, PRD-048, PRD-270), pure. A style
@@ -79,6 +80,8 @@ export interface StyleFields {
   readonly sizes: readonly string[]
   readonly baseSize: string | null
   readonly ppeCategory: PpeCategory
+  /** Somebody said if it protects its rider; false: nobody did yet (`protects`). */
+  readonly protectionSaid: boolean
   readonly ppeStandard: string | null
   readonly ppeClass: string | null
   readonly mtmAllowed: boolean
@@ -93,10 +96,10 @@ export interface StyleFields {
 export type StyleField = keyof StyleFields
 export const STYLE_FIELDS: readonly StyleField[] = Object.freeze([
   'code', 'name', 'nameI18n', 'description', 'productType', 'season', 'brandPartyId', 'sizeScaleId', 'sizes', 'baseSize',
-  'ppeCategory', 'ppeStandard', 'ppeClass', 'mtmAllowed', 'measurementTemplateId', 'hsCode', 'originCountry', 'netMassKg', 'gender',
+  'ppeCategory', 'protectionSaid', 'ppeStandard', 'ppeClass', 'mtmAllowed', 'measurementTemplateId', 'hsCode', 'originCountry', 'netMassKg', 'gender',
 ] as const)
 
-/** A new style as typed: what is left out is empty (no range yet, not PPE unless said, not made to measure). */
+/** A new style as typed: what is left out is empty (no range yet, not made to measure). Its protection left out is "not said yet", never "none". */
 export type StyleInput = Pick<StyleFields, 'code' | 'name' | 'productType' | 'sizeScaleId'> & {
   readonly [Field in Exclude<StyleField, 'code' | 'name' | 'productType' | 'sizeScaleId'>]?: StyleFields[Field] | null | undefined
 }
@@ -105,6 +108,23 @@ export type StylePatch = { readonly [Field in StyleField]?: StyleFields[Field] |
 
 /** The scale's sizes a range is checked against. */
 export type ScaleSizes = readonly PlacedSize[]
+
+/**
+ * Does it protect its rider? What every safety wall asks (a return, a hold, a repair, an accident, the good garments): a product about which
+ * nobody said anything counts as one that does.
+ */
+/** The category as a page reads it: NOT_SAID while nobody said if it protects its rider, whatever it is kept as. */
+export const categorySaid = (style: { readonly ppeCategory: string; readonly protectionSaid: boolean }): string => (style.protectionSaid ? style.ppeCategory : 'NOT_SAID')
+export const protects = (style: { readonly ppeCategory: string; readonly protectionSaid: boolean }): boolean => !style.protectionSaid || style.ppeCategory !== 'NOT_PPE'
+
+/** The protection of a new style: as typed; nothing typed: not said yet, kept as Category II so that everything asks for it. A standard says it. */
+function newProtection(input: StyleInput): Pick<StyleFields, 'ppeCategory' | 'protectionSaid' | 'ppeStandard' | 'ppeClass'> {
+  const standard = { ppeStandard: input.ppeStandard ?? null, ppeClass: input.ppeClass ?? null }
+  // Left open by who makes it: no category and no standard, wherever they come from, is an answer.
+  if (input.protectionSaid === false) return { ppeCategory: 'CATEGORY_II', protectionSaid: false, ppeStandard: null, ppeClass: null }
+  if (input.ppeCategory) return { ppeCategory: input.ppeCategory, protectionSaid: true, ...standard }
+  return { ppeCategory: 'CATEGORY_II', protectionSaid: standard.ppeStandard !== null, ...standard }
+}
 
 // ---- PPE ----------------------------------------------------------------------------------------------------------------
 
@@ -297,9 +317,7 @@ export function newStyle(input: StyleInput, scale: ScaleSizes): StyleOutcome {
       sizeScaleId: input.sizeScaleId,
       sizes: input.sizes ?? [],
       baseSize: input.baseSize ?? null,
-      ppeCategory: input.ppeCategory ?? 'NOT_PPE',
-      ppeStandard: input.ppeStandard ?? null,
-      ppeClass: input.ppeClass ?? null,
+      ...newProtection(input),
       mtmAllowed: input.mtmAllowed ?? false,
       measurementTemplateId: input.measurementTemplateId ?? null,
       hsCode: input.hsCode ?? null,
@@ -321,14 +339,21 @@ export type StyleChange =
  * A change to a style: the patch over the current fields, then every rule against the scale's sizes (the new scale's
  * when the patch moves it). A new standard without a class takes its part's class again. What the database knows
  * (SKUs, the brand, the template) is the API's to check: `styleChangeRefusals`.
+ * Other goods that become riding clothing without a word about protection are "not said yet" again (./protection `asksAgain`): kept as category II,
+ * or as "not protective" when pieces are `out` there, so that running work goes on as it began.
  */
-export function changeStyle(current: StyleFields, patch: StylePatch, scale: ScaleSizes): StyleChange {
+export function changeStyle(current: StyleFields, patch: StylePatch, scale: ScaleSizes, options: { readonly out?: boolean } = {}): StyleChange {
   const given = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)) as StylePatch
   const merged = { ...current, ...given } as StyleFields
   const standardMoved = given.ppeStandard !== undefined && given.ppeStandard !== current.ppeStandard
+  // Whoever names its category (the one it is kept as, too) or a standard says it; nothing else does, and nobody unsays it.
+  const says = Boolean(given.ppeCategory) || (given.ppeStandard ?? null) !== null
+  const again = !says && asksAgain(current, merged.productType)
   const outcome = checked(
     {
       ...merged,
+      ...(again && !options.out ? { ppeCategory: 'CATEGORY_II' as const } : {}),
+      protectionSaid: (current.protectionSaid && !again) || says,
       // Clearing the standard or the category clears the class it set, unless the patch types one.
       ppeClass: given.ppeClass !== undefined ? merged.ppeClass : standardMoved || merged.ppeCategory === 'NOT_PPE' ? null : merged.ppeClass,
       ppeStandard: merged.ppeCategory === 'NOT_PPE' && given.ppeStandard === undefined ? null : merged.ppeStandard,

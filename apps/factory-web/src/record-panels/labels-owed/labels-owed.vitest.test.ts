@@ -54,6 +54,11 @@ describe('labels still to print', () => {
     expect(printable([line(), line({ workOrderSizeId: 'cell-2', may: { print: false, elsewhere: true, look: true } })])).toEqual({ count: 2, workOrders: ['wo-1'] })
   })
 
+  it('the PDF did not come: said on the card, with the press that brings it, also when no line is left', () => {
+    expect(draw([line()])).not.toContain('Print the 2 labels of')
+    expect(draw([], { file: { came: false, name: 'WO-12 50', count: 2 } })).toMatch(/the PDF did not come.*<button.*Print the 2 labels of WO-12 50/s)
+  })
+
   it('says what the printer did not print, and what left without a label', () => {
     expect(draw([line({ owed: 1, printerFailed: true })])).toContain('1 garment was released without a label. The printer did not print it.')
     // It left: nothing is printed for it, and somebody may still say that it had one.

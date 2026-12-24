@@ -457,7 +457,7 @@ describe('what comes along', () => {
 
   it('made to measure only: it goes into use without a size, and without a colour the look says what is missing', async () => {
     const [scale] = await admin<{ id: string }>(`SELECT "sizeScaleId"::text AS id FROM "Style" WHERE id = $1`, [style])
-    const made = (await ok('manager', 'POST', '/product/styles', { code: `MTM-${run}`.toUpperCase(), name: 'Made-up measured suit', productType: 'JACKET', sizeScaleId: scale!.id, sizes: [], mtmAllowed: true, ppeCategory: 'NOT_PPE' }, 201)).style as Json
+    const made = (await ok('manager', 'POST', '/product/styles', { code: `MTM-${run}`.toUpperCase(), name: 'Made-up measured suit', productType: 'OTHER', sizeScaleId: scale!.id, sizes: [], mtmAllowed: true, ppeCategory: 'NOT_PPE' }, 201)).style as Json
     const draft = (await ok('manager', 'POST', `/product/styles/${made.id}/revisions`, {}, 201)).revision as Json
     const [leather] = await admin<{ id: string; uom: string }>(`SELECT i.id::text AS id, i."consumptionUom"::text AS uom FROM "Item" i JOIN "BomLine" b ON b."itemId" = i.id WHERE b."revisionId" = $1 LIMIT 1`, [(await inUse()).id])
     const body = async () => ({ revisionId: draft.id, version: (await admin<{ version: number }>(`SELECT version FROM "StyleRevision" WHERE id = $1`, [draft.id]))[0]!.version, materials: { add: [{ itemId: leather!.id, qty: '2', uom: leather!.uom }] } })
@@ -469,7 +469,7 @@ describe('what comes along', () => {
     expect(await admin(`SELECT id FROM "Variant" WHERE "styleId" = $1`, [made.id])).toHaveLength(0)
     // In sizes: the first time it goes into use, each colour and size can be ordered at once; a SKU switched off stays off at the next one.
     const [base] = await admin<{ sizes: string[] }>(`SELECT sizes FROM "Style" WHERE id = $1`, [style])
-    const sized = (await ok('manager', 'POST', '/product/styles', { code: `SZD-${run}`.toUpperCase(), name: 'Made-up jacket', productType: 'JACKET', sizeScaleId: scale!.id, sizes: base!.sizes, ppeCategory: 'NOT_PPE', colourways: [{ code: 'BLK', name: 'Black' }, { code: 'RED', name: 'Red' }] }, 201)).style as Json
+    const sized = (await ok('manager', 'POST', '/product/styles', { code: `SZD-${run}`.toUpperCase(), name: 'Made-up jacket', productType: 'OTHER', sizeScaleId: scale!.id, sizes: base!.sizes, ppeCategory: 'NOT_PPE', colourways: [{ code: 'BLK', name: 'Black' }, { code: 'RED', name: 'Red' }] }, 201)).style as Json
     const first = (await ok('manager', 'POST', `/product/styles/${sized.id}/revisions`, {}, 201)).revision as Json
     await ok('manager', 'POST', `/product/styles/${sized.id}/save-and-use`, { revisionId: first.id, version: first.version, materials: { add: [{ itemId: leather!.id, qty: '2', uom: leather!.uom }] } })
     expect(await admin(`SELECT id FROM "Variant" WHERE "styleId" = $1 AND status = 'ACTIVE'`, [sized.id])).toHaveLength(base!.sizes.length * 2)
@@ -549,6 +549,36 @@ describe('what the certificate covers', () => {
     expect(back.certificates).toEqual([])
     const next = await order()
     expect((await ok('manager', 'GET', `/production/orders/${next}/print-start`)).overrideCodes).not.toContain('CERTIFICATE_CHECK')
+  })
+
+  it('a changed version that is still a draft, put into use by the start of the work itself: the same window asks about the certificate, before the press', async () => {
+    await allChecked()
+    const old = await inUse()
+    const lines = await materialsOf(old.id)
+    const [protector] = await admin<{ id: string }>(`SELECT id::text AS id FROM "Item" WHERE id = ANY($1::uuid[]) AND (kind = 'PROTECTOR' OR "isPpeComponent") LIMIT 1`, [lines.map((line) => line.item.id)])
+    const line = lines.find((one) => one.item.id === protector!.id)!
+    const itemId = newId()
+    await force(`INSERT INTO "Item" SELECT * FROM jsonb_populate_record(NULL::"Item", (SELECT to_jsonb(i) || jsonb_build_object('id', $2::text, 'code', $3::text, 'name', 'Made-up other protector') FROM "Item" i WHERE id = $1))`, [protector!.id, itemId, `MADE-UP-${freshKey()}`])
+    const changed = (await ok('manager', 'POST', url('save-and-use'), { revisionId: old.id, version: old.version, materials: { remove: [line.id], add: [{ itemId, qty: '1', uom: line.uom }] } })).version.id as string
+    // As it stood before it was put into use: a fixture, not a path of the app.
+    const questions = () => admin<{ status: string }>(`SELECT status::text AS status FROM "TypeChangeReview" WHERE "revisionId" = $1`, [changed])
+    await force(`DELETE FROM "TypeChangeReview" WHERE "revisionId" = $1`, [changed])
+    await force(`UPDATE "StyleRevision" SET status = 'DRAFT', "releasedAt" = NULL, "releasedById" = NULL WHERE id = $1`, [changed])
+    await force(`UPDATE "StyleRevision" SET status = 'RELEASED' WHERE id = $1`, [old.id])
+    const waits = await order()
+    await force(`UPDATE "SalesOrderLine" SET "styleRevisionId" = $2 WHERE "orderId" = $1`, [waits, changed])
+    const preview = await ok('manager', 'GET', `/production/orders/${waits}/print-start`)
+    expect(preview.overrideCodes).toEqual(expect.arrayContaining(['REVISION_DRAFT', 'CERTIFICATE_CHECK']))
+    const said = (preview.problems as Json[]).filter((problem) => problem.code === 'CERTIFICATE_CHECK')
+    expect(said).toHaveLength(1)
+    expect(said[0]).toMatchObject({ class: 'WARN', words: expect.stringContaining('nobody checked it yet') })
+    // Only looked at: nothing is asked of Quality before the press.
+    expect(await questions()).toEqual([])
+    // Pressed without that reason: refused, and nothing is in use.
+    const without = await call('manager', 'POST', `/production/orders/${waits}/print-and-start`, { materialReason: 'Made-up: it comes tomorrow', override: { reason: 'Made-up: go on', codes: (preview.overrideCodes as string[]).filter((code) => code !== 'CERTIFICATE_CHECK') } })
+    expect([without.statusCode, without.body.includes('CERTIFICATE_CHECK'), (await inUse()).id]).toEqual([409, true, old.id])
+    await ok('manager', 'POST', `/production/orders/${waits}/print-and-start`, { materialReason: 'Made-up: it comes tomorrow', override: { reason: 'Made-up: go on', codes: preview.overrideCodes } })
+    expect([(await inUse()).id, await questions()]).toEqual([changed, [{ status: 'OPEN' }]])
   })
 })
 

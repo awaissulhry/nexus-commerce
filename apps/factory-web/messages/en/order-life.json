@@ -13,13 +13,14 @@
   "note": {
     "PARTLY_SHIPPED": "{shipped} of {total} shipped",
     "CANCELLED": "Cancelled",
-    "REFUSED": "Refused",
+    "REFUSED": "We said no",
     "QUOTE": "A quote",
     "WAITS_FOR_APPROVAL": "Waits for approval",
     "WAITS_FOR_PRINT": "Confirmed: waits for the print",
     "PRINTED": "Printed",
     "BEING_PACKED": "Checked, being packed",
-    "WAITS_FOR_RELEASE": "Waits for the quality release"
+    "WAITS_FOR_RELEASE": "Waits for the quality release",
+    "QUOTE_OVER": "Quote closed"
   },
   "tail": {
     "PARTLY_SHIPPED": "{shipped} of {total}"

@@ -13,6 +13,10 @@ export const manifest = defineManifest({
   // printed by who prints or releases; "from elsewhere" and its undo by who may release.
   'GET /production/serials/owed': { audiences: ['office', 'floor'], permission: SIGNED_IN, scope: 'record' },
   'POST /production/serials/owed/print': { audiences: ['office', 'floor'], permission: SIGNED_IN, scope: 'record' },
+  // The labels a press made as a PDF (./garment-pdf.ts): by who may print them (the handler asks, as for owed/print).
+  'POST /production/serials/labels/pdf': { audiences: ['office', 'floor'], permission: SIGNED_IN, scope: 'record' },
+  // "Print without them": who may print these labels (print.labels, and the garments' release or their serials: the handler asks it over the work order).
+  'POST /production/serials/work-orders/:workOrderId/without-fibres': { audiences: ['office', 'floor'], permission: SIGNED_IN, scope: 'record' },
   'POST /production/serials/owed/elsewhere': { audiences: ['office', 'floor'], permission: 'quality.garments.release', scope: 'record' },
   'POST /production/serials/owed/elsewhere/:noteId/undo': { audiences: ['office', 'floor'], permission: 'quality.garments.release', scope: 'record' },
   'POST /production/serials/owed/looked': { audiences: ['office', 'floor'], permission: SIGNED_IN, scope: 'record' },

@@ -1,3 +1,5 @@
+import { basketNameOf } from '../../lib/production/basket-name'
+import { printGarmentLabels } from '../../lib/garment-labels-pdf'
 import { LEADER_MOMENTS, MAY_BE_LATE_WHYS } from '@nexus/factory-domain/production/baskets/leader-day'
 import { z } from 'zod'
 import { heardSchema } from '../calls/heard'
@@ -171,6 +173,8 @@ const clearerSchema = z.object({ name: z.string().nullable(), where: z.enum(['OF
 /** What the release of a checked basket waits for, and who can clear it. */
 const labelWhySchema = z.object({
   size: z.string().nullable(),
+  /** The textile parts without fibres. */
+  parts: z.array(z.string()).optional(),
   printer: z.object({ code: z.string(), widthMm: z.number(), heightMm: z.number() }).nullable(),
   label: z.object({ widthMm: z.string(), heightMm: z.string() }).nullable(),
 })
@@ -721,7 +725,7 @@ const passAnswer = z.object({
   code: z.string(),
   released: z.boolean(),
   release: z.object({ id: z.string() }).nullable(),
-  labels: z.object({ printed: z.number().int(), problem: z.string().nullable() }),
+  labels: z.object({ printed: z.number().int(), problem: z.string().nullable(), pdf: z.array(z.string()).optional() }),
 })
 export type PassAnswer = z.infer<typeof passAnswer>
 
@@ -737,8 +741,14 @@ export interface PassBody {
  * person's own ticks, the garment labels, the release. ONLINE only, never kept on the phone: it is a signature. The API asks the person's
  * PIN (403 `stepUp`), then the same body goes again.
  */
-export function passAndRelease(api: ApiClient, bundleId: string, body: PassBody): Promise<TaskOutcome<PassAnswer>> {
-  return floorWrite(api, 'POST', `/production/baskets/${seg(bundleId)}/pass-and-release`, { body, schema: passAnswer, idempotencyKey: body.clientEventId })
+export async function passAndRelease(api: ApiClient, bundleId: string, body: PassBody): Promise<TaskOutcome<PassAnswer>> {
+  const answer = await floorWrite(api, 'POST', `/production/baskets/${seg(bundleId)}/pass-and-release`, { body, schema: passAnswer, idempotencyKey: body.clientEventId })
+  if (!answer.ok) return answer
+  // The release stands, whatever becomes of the file: a label that did not come is said, and is printed again from the garment's card.
+  const { labels } = answer.value
+  const { release, code } = answer.value
+  const came = await printGarmentLabels(api, labels.pdf, release ? { of: `release:${release.id}`, name: basketNameOf(code), count: labels.printed } : null).then(() => true, () => false)
+  return came ? answer : { ok: true, value: { ...answer.value, labels: { ...labels, problem: labels.problem ?? 'pdf' } } }
 }
 
 /** The quick undo of the own release, before the next step is reported: online only (the office alone knows if it is still in time). */

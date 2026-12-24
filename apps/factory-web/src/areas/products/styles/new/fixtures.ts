@@ -30,7 +30,7 @@ export const OPEN: StillOpen = {
 }
 
 const nothing = () => undefined
-const windowActions: NewProductActions = { onForm: nothing, onFind: nothing, onChoosing: nothing, onMake: nothing, onClose: nothing }
+const windowActions: NewProductActions = { onForm: nothing, onFind: nothing, onChoosing: nothing, onMake: nothing, onLater: nothing, onClose: nothing }
 const like = { ...withProduct(newForm(), RACE), name: 'Race suit 2027' }
 const windowModel = (over: Partial<NewProductModel> = {}): NewProductModel => ({ form: like, offer: OFFER, find: '', choosing: false, kinds: [{ id: RACE.kindId!, name: 'Race suit', productType: 'SUIT' }], lists: [{ id: 'scale-1', name: 'EU 44 to 60', codes: ['44', '46', '48', '50', '52', '54', '56', '58', '60'] }], heldAt: 'NAME', customers: [{ id: 'p1', name: 'Demo Riders' }], busy: false, held: null, tried: false, problem: null, ...over })
 
@@ -42,6 +42,7 @@ export const designScreen = defineDesignScreen<NewProductModel>({
     { id: 'like', label: 'Like one we make', model: windowModel() },
     { id: 'design', label: 'From a customer’s design', model: windowModel({ form: withWay(like, 'DESIGN', OFFER) }) },
     { id: 'empty', label: 'Empty', model: windowModel({ form: withWay(like, 'EMPTY', OFFER) }) },
+    { id: 'empty-no-right', label: 'Empty: a "no" of riding clothing that this person may not say', model: windowModel({ form: { ...withWay(like, 'EMPTY', OFFER), protects: false }, later: true, problem: 'Riding clothing usually protects. Only a person who keeps the declarations of conformity says that it does not.' }) },
     { id: 'held', label: 'Pressed too early: what is missing', model: windowModel({ form: newForm(), held: 'Pick the product it is like.', tried: true }) },
   ],
 })

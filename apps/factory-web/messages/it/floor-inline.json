@@ -112,6 +112,7 @@
     "detail": "Controllo"
   },
   "cutting": {
+    "sayWhat": "Prima tocca cosa non va.",
     "fail_one": "Non conforme · {count} da ritagliare",
     "fail_other": "Non conforme · {count} da ritagliare",
     "pass": "Conforme",

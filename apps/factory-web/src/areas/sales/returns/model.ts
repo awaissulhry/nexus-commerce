@@ -1,4 +1,5 @@
-import { OUTCOMES_BY_DISPOSITION, STOCK_OUTCOMES, asksCause, followUpOf, OURS_OFFERED } from '@nexus/factory-domain/sales/returns/rules'
+import type { OursRefusal } from '@nexus/factory-domain/sales/returns/ours'
+import { OUTCOMES_BY_DISPOSITION, STOCK_OUTCOMES, asksCause, followUpOf } from '@nexus/factory-domain/sales/returns/rules'
 import { repairTurnOf, type RepairTurn } from '@nexus/factory-domain/sales/repairs/turn'
 import type { EstimateStatus } from '@nexus/factory-domain/sales/repairs-depth/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
@@ -33,6 +34,7 @@ import type {
   ReturnStatus,
   Rma,
 } from './api'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * The rules of Sales › Returns & repairs without a screen (SCR-111, SCR-112): what a person may do, each step held with its
@@ -435,6 +437,8 @@ export interface DecisionDraft {
   readonly exchangeSize?: string
   /** "It is ours": what stands on the garment's label. */
   readonly garment?: string
+  /** "It is ours", when only a code stands there: does the stock count it already? Undefined: not said. */
+  readonly counted?: boolean
   /** Why goods with a named fault go back into stock all the same. */
   readonly why?: string
   /** The place picked for the goods, for each outcome that puts them into stock. */
@@ -453,7 +457,7 @@ export const PICKABLE_DISPOSITIONS: readonly ReturnDisposition[] = ['REPAIR', 'R
   'REMAKE']
 
 /** What this row can be decided to: "It is ours" is for a garment nobody sold them, a row in their own words. */
-export const pickableFor = (line: Pick<ReturnLine, 'kind'>): readonly ReturnDisposition[] => (OURS_OFFERED && line.kind === 'FREE' ? ['OURS', ...PICKABLE_DISPOSITIONS] : PICKABLE_DISPOSITIONS)
+export const pickableFor = (line: Pick<ReturnLine, 'kind'>): readonly ReturnDisposition[] => (line.kind === 'FREE' ? ['OURS', ...PICKABLE_DISPOSITIONS] : PICKABLE_DISPOSITIONS)
 
 /** Where the goods may go for a disposition, the usual one first. */
 export const outcomesFor = (disposition: ReturnDisposition | ''): readonly GoodsOutcome[] => (disposition ? OUTCOMES_BY_DISPOSITION[disposition] : [])
@@ -466,8 +470,6 @@ export function outcomeOf(draft: DecisionDraft, line: Pick<ReturnLine, 'suggeste
   const options = some.length > 0 ? some : every
   if (options.length === 0) return null
   if (draft.outcome && options.includes(draft.outcome)) return draft.outcome
-  // Nobody knows where it was: it waits for a look, unless somebody says otherwise (the server's rule).
-  if (draft.disposition === 'OURS') return 'QUARANTINE'
   if (line.suggestedOutcome && options.includes(line.suggestedOutcome)) return line.suggestedOutcome
   return options[0]!
 }
@@ -480,7 +482,7 @@ export function decisionLinesOf(drafts: Readonly<Record<string, DecisionDraft>>,
     if (!draft || !draft.disposition) continue
     const credit = price && draft.credit.trim() !== '' ? minorOf(draft.credit) : null
     const exchangeSize = draft.disposition === 'SIZE_EXCHANGE' && draft.exchangeSize ? { exchangeSize: draft.exchangeSize } : {}
-    out.push({ lineId: line.id, disposition: draft.disposition, goodsOutcome: outcomeOf(draft, line), ...(credit !== null ? { creditAmount: credit } : {}), ...exchangeSize, ...(draft.disposition === 'OURS' ? { garment: draft.garment?.trim() || null } : {}), ...(asksWhy(draft, line) || (draft.why?.trim() && outcomeOf(draft, line) === 'RESTOCK') ? { outcomeReason: draft.why?.trim() || null } : {}), ...placeOf(draft, line) })
+    out.push({ lineId: line.id, disposition: draft.disposition, goodsOutcome: outcomeOf(draft, line), ...(credit !== null ? { creditAmount: credit } : {}), ...exchangeSize, ...(draft.disposition === 'OURS' ? { garment: draft.garment?.trim() || null, ...(draft.counted !== undefined ? { counted: draft.counted } : {}) } : {}), ...(asksWhy(draft, line) || (draft.why?.trim() && outcomeOf(draft, line) === 'RESTOCK') ? { outcomeReason: draft.why?.trim() || null } : {}), ...placeOf(draft, line) })
   }
   return out
 }
@@ -501,6 +503,15 @@ export function needsCause(draft: DecisionDraft, line: Pick<ReturnLine, 'suggest
 /** Back into stock although a fault was named: the decision asks why. */
 export const asksWhy = (draft: DecisionDraft, line: Pick<ReturnLine, 'suggestedOutcome' | 'kind' | 'restockAsksWhy'>): boolean => line.restockAsksWhy === true && outcomeOf(draft, line) === 'RESTOCK'
 
+type OursLine = Pick<DecisionPreview['lines'][number], 'seq' | 'garment' | 'ours'>
+
+/** Why a garment is not ours, with the order, the shipment or the return when this reader may see it. */
+export function oursProblem(refusal: OursRefusal, line: OursLine): Words {
+  const facts = line.ours
+  const named = refusal === 'SOLD_TO_THEM' || refusal === 'SOLD_TO_OTHER' ? facts?.order : refusal === 'PACKED' ? facts?.shipment : refusal === 'TAKEN' ? facts?.returnNumber : null
+  return { key: `decide.ours.${refusal}${named ? '_NAMED' : ''}`, params: { seq: line.seq, garment: line.garment?.number ?? line.garment?.code ?? '', named: named ?? '', shelves: facts?.onShelves ?? 0 } }
+}
+
 /** What the preview refuses, in words that say what to do. */
 export function previewProblemsOf(preview: Pick<DecisionPreview, 'lines'> | null, lines: readonly Pick<ReturnLine, 'id' | 'kind'>[]): Words[] {
   return (preview?.lines ?? []).flatMap((line) =>
@@ -509,7 +520,8 @@ export function previewProblemsOf(preview: Pick<DecisionPreview, 'lines'> | null
       if (problem.path.endsWith('/cause')) return { key: 'decide.problem.cause', params }
       if (problem.path.endsWith('/toLocationId')) return { key: line.places?.length === 0 ? 'decide.problem.noPlace' : 'decide.problem.place', params }
       const row = lines.find((entry) => entry.id === line.lineId)
-      if (problem.path.endsWith('/garment')) return { key: /has no item code/.test(problem.message) ? 'decide.problem.noItem' : /No garment of ours/.test(problem.message) ? 'decide.problem.unknown' : 'decide.problem.label', params }
+      const ours = /\/(?:garment|disposition)\/([A-Z_]+)$/.exec(problem.path)?.[1]
+      if (ours) return oursProblem(ours as OursRefusal, line)
       if (problem.path.endsWith('/outcomeReason')) return { key: 'decide.problem.why', params }
       if (row?.kind === 'FREE' && /\/(goodsOutcome|creditAmount)$/.test(problem.path)) return { key: 'decide.problem.which', params }
       return { key: 'decide.problem.line', params }
@@ -549,10 +561,11 @@ export function decisionDraftProblems(drafts: Readonly<Record<string, DecisionDr
 }
 
 /** The line's decision effect in words (money, stock and work in one line), our words from its facts. */
-export function effectOf(decision: { disposition: ReturnDisposition; goodsOutcome: GoodsOutcome | null; creditAmount: number | null | undefined; place?: string | null }): Words[] {
+export function effectOf(decision: { disposition: ReturnDisposition; goodsOutcome: GoodsOutcome | null; creditAmount: number | null | undefined; place?: string | null; ours?: OursLine['ours'] | undefined }): Words[] {
   const credit = (decision.creditAmount ?? 0) > 0
   const parts: Words[] = [{ key: credit ? 'effect.credit' : 'effect.noCredit' }]
-  if (decision.goodsOutcome) parts.push(decision.place && STOCK_OUTCOMES.includes(decision.goodsOutcome) ? { key: `effect.goodsAt.${decision.goodsOutcome}`, params: { place: decision.place } } : { key: `effect.goods.${decision.goodsOutcome}` })
+  if (decision.ours?.way && decision.place) parts.push({ key: `effect.ours.${decision.ours.way}`, params: { place: decision.place, from: decision.ours.from ?? '' } })
+  else if (decision.goodsOutcome) parts.push(decision.place && STOCK_OUTCOMES.includes(decision.goodsOutcome) ? { key: `effect.goodsAt.${decision.goodsOutcome}`, params: { place: decision.place } } : { key: `effect.goods.${decision.goodsOutcome}` })
   const follow = followUpOf(decision.disposition, decision.creditAmount ?? 0)
   parts.push({ key: follow ? `effect.follow.${follow}` : 'effect.noWork' })
   if (decision.disposition !== 'CREDIT_ONLY' && follow !== 'CREDIT_NOTE' && credit) parts.push({ key: 'effect.follow.CREDIT_NOTE' })
@@ -881,7 +894,7 @@ export const liveConcerns = (change: { type: string; fields: Readonly<Record<str
 
 /** Today in the factory's zone (Europe/Rome), YYYY-MM-DD. */
 export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }
 
 /** The repair's words stand on the office's page only: the customer reads other ones, or none. (What they asked for themselves they read as they sent it.) */

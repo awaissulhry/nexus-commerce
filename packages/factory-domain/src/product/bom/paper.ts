@@ -2,8 +2,8 @@ import { BUSINESS_TIME_ZONE } from '../../core/time'
 import { formatDateTime } from '../../documents/format'
 import type { DocumentLanguage } from '../../documents/model'
 import type { RevisionStatus } from '../styles/revisions'
-import { UNITS } from '../units/units'
 import { numberText, type ExportedLine } from './importer'
+import { unitShort } from '../units/words'
 
 /**
  * The BOM sheet as a PDF (feature PRD-090; design style.bom.lines "Export XLSX / PDF"), composed here in words and
@@ -67,6 +67,8 @@ export interface BomPaperInput {
   readonly sizes: readonly string[]
   readonly lines: readonly PaperLine[]
   readonly printedAt: Date
+  /** The clock it is written on: the company's that prints it. */
+  readonly timeZone?: string
   readonly language: DocumentLanguage
 }
 
@@ -94,7 +96,7 @@ export function bomPaper(input: BomPaperInput): BomPaper {
       `${line.material} · ${line.materialName}`,
       line.placement ?? '',
       line.sizeDependent ? `${words.bySize}: ${line.sizes.map((row) => `${row.size} ${number(row.qty)}`).join(' · ')}` : number(line.qty),
-      UNITS[line.uom].symbol,
+      unitShort(line.uom, language),
       number(line.wastagePct),
       line.colourDependent ? `${words.byColourway}: ${line.colours.map((cell) => `${cell.colourway} ${cell.colour}`).join(' · ')}` : (line.colour ?? ''),
       line.colourway ?? '',
@@ -112,7 +114,7 @@ export function bomPaper(input: BomPaperInput): BomPaper {
       { label: words.facts.status, value: words.status[revision.status] },
       { label: words.facts.sizes, value: input.sizes.join(' · ') || '—' },
       { label: words.facts.lines, value: String(rows.length) },
-      { label: words.facts.printed, value: formatDateTime(input.printedAt, BUSINESS_TIME_ZONE, language) },
+      { label: words.facts.printed, value: formatDateTime(input.printedAt, input.timeZone ?? BUSINESS_TIME_ZONE, language) },
     ],
     columns,
     rows,

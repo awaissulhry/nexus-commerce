@@ -1,6 +1,7 @@
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
+import { categorySaid } from '@nexus/factory-domain/product/styles/rules'
 import { QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
@@ -67,7 +68,7 @@ export async function evidenceTrail(caller: CommandCaller, query: EvidenceQuery)
     if (!reach || !mayOnWorkOrder(context, QUALITY_INSPECTIONS_VIEW, reach)) throw notFound()
     const cellIds = cells.map((cell) => cell.id)
 
-    const style = await db.style.findUnique({ where: { id: header.styleId }, select: { id: true, code: true, name: true, ppeCategory: true, ppeStandard: true, ppeClass: true, garmentTracking: true } })
+    const style = await db.style.findUnique({ where: { id: header.styleId }, select: { id: true, code: true, name: true, ppeCategory: true, protectionSaid: true, ppeStandard: true, ppeClass: true, garmentTracking: true } })
     const revision = header.styleRevisionId ? await db.styleRevision.findUnique({ where: { id: header.styleRevisionId }, select: { id: true, revision: true, status: true, releasedAt: true } }) : null
     const label = await readLabel(db, header.labelTemplateId)
     const documents = revision ? (await readDocuments(db, header.styleId)).facts.filter((document) => document.revision === revision.revision) : []
@@ -153,7 +154,7 @@ export async function evidenceTrail(caller: CommandCaller, query: EvidenceQuery)
         workOrder: { id: header.id, number: header.number, status: header.status, companyId: header.companyId, siteId: header.siteId, releasedAt: header.releasedAt ? toUtcIso(header.releasedAt) : null },
         cells: cells.map((cell) => ({ workOrderSizeId: cell.id, colourwayCode: cell.colourwayCode, size: cell.size, pieces: cell.quantity })),
       },
-      style: style ? { id: style.id, code: style.code, name: style.name, ppeCategory: style.ppeCategory, ppeStandard: style.ppeStandard, ppeClass: style.ppeClass, tracking: style.garmentTracking } : null,
+      style: style ? { id: style.id, code: style.code, name: style.name, ppeCategory: categorySaid(style), ppeStandard: style.ppeStandard, ppeClass: style.ppeClass, tracking: style.garmentTracking } : null,
       revision: revision ? { id: revision.id, revision: revision.revision, status: revision.status, releasedAt: revision.releasedAt ? toUtcIso(revision.releasedAt) : null } : null,
       labelTemplate: label ? { id: label.id, code: label.code, revision: label.revision, status: label.status, languages: label.languages } : null,
       documents: documents.map((document) => ({ id: document.id, kind: document.kind, language: document.language, revision: document.revision, status: document.status, number: document.number, issuedAt: document.issuedAt, file: document.currentFile ? { id: document.currentFile.id, sha256: document.currentFile.sha256 } : null })),

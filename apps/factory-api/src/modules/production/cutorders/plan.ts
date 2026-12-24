@@ -30,6 +30,7 @@ import { recordOf } from './read'
 import { garmentsElsewhere, lockCells, readCells, readCutOrder, readLays, readLines, readTickets, type CutOrderRow } from './store'
 import { emitOrder, emitTicket } from './emit'
 import { fabricOrderCut } from '@nexus/factory-domain/production/cutorders/tickets'
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Planning cut orders (B-W2b-112; MES-034; design production.cutting pop "New cut order", the Cut record's head): the office
@@ -168,7 +169,7 @@ export async function createCutOrder(caller: CommandCaller, body: CreateBody, id
   if (!fits) {
     refuse({
       code: 'NOT_A_CUT_MATERIAL',
-      message: `${item.code} is ${item.tracking === 'HIDE' ? 'leather tracked by hide' : item.tracking === 'LOT' ? `tracked by lot in ${item.baseUom}` : `tracked by ${item.tracking}`}: a ${body.kind === 'LEATHER' ? 'leather cut order cuts hides' : 'fabric cut order cuts a fabric counted by length'}.`,
+      message: `${item.code} is ${item.tracking === 'HIDE' ? 'leather tracked by hide' : item.tracking === 'LOT' ? `tracked by lot in ${unitShort(item.baseUom, 'en')}` : `tracked by ${item.tracking}`}: a ${body.kind === 'LEATHER' ? 'leather cut order cuts hides' : 'fabric cut order cuts a fabric counted by length'}.`,
     })
   }
   const material: Material = { companyId: facts.site!.companyId, siteId: facts.site!.id, kind: body.kind, itemId: item.id, itemColourId: body.itemColourId ?? null }

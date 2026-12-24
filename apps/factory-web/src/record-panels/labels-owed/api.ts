@@ -44,10 +44,10 @@ export const readLabelsOwed = (api: ApiClient, on: OwedSubject, signal?: AbortSi
 const waitSchema = z.object({
   workOrderSizeId: z.string(),
   label: z.enum(LABEL_WAITS),
-  labelWhy: z.object({ size: z.string().nullable(), scaleId: z.string().nullable(), profileId: z.string().nullable().optional(), printer: z.object({ id: z.string() }).nullable() }).nullable(),
+  labelWhy: z.object({ size: z.string().nullable(), scaleId: z.string().nullable(), profileId: z.string().nullable().optional(), parts: z.array(z.string()).optional(), materials: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), lacks: z.enum(['FIBRES', 'WEIGHT', 'SUBSTITUTE']), by: z.string().optional() })).optional(), printer: z.object({ id: z.string() }).nullable() }).nullable(),
 })
 export type OwedWait = z.infer<typeof waitSchema>
-export const owedPrintedSchema = z.object({ printed: z.number(), problem: z.boolean(), waits: z.array(waitSchema) })
+export const owedPrintedSchema = z.object({ printed: z.number(), problem: z.boolean(), waits: z.array(waitSchema), /** Made as a PDF: the page prints them itself (lib/garment-labels-pdf). */ pdf: z.array(z.string()).optional() })
 export type OwedPrinted = z.infer<typeof owedPrintedSchema>
 
 /** The labels of one size, or of the whole work order. */

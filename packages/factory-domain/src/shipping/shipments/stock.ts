@@ -139,3 +139,38 @@ export function carrierReturnProblems(facts: { readonly number: string; readonly
 /** The note of a carrier return's move (the ledger's "why"). */
 export const carrierReturnNote = (shipmentNumber: string, label: string, note: string | null): string =>
   `Carrier return of ${shipmentNumber}: ${label} back into finished goods.${note ? ` ${note}` : ''}`
+
+/** The note of a move onto a hold place: the parcel was opened or damaged on its way. */
+export const carrierHoldNote = (shipmentNumber: string, label: string, note: string | null): string =>
+  `Carrier return of ${shipmentNumber}: ${label} came back opened or damaged. Quality looks at it.${note ? ` ${note}` : ''}`
+
+// ---- a parcel that came back opened: its protective garments wait for Quality -------------------------------------------
+
+/** What moved between the places of one garment since the first of it came back opened; each less what went the other way. */
+export interface HoldFlows {
+  readonly holdToFinished: number
+  readonly holdToShelf: number
+  readonly shelfToFinished: number
+}
+
+/** The garments Quality moved among the good ones: straight from the hold place, or over another shelf. A scrapped one never comes back. */
+export const freedFromHold = (flows: HoldFlows): number => max0(flows.holdToFinished + Math.min(max0(flows.holdToShelf), max0(flows.shelfToFinished)))
+
+export interface HeldPart {
+  readonly key: string
+  readonly garments: number
+}
+
+/** Shares the freed garments out, the first that came first: the stock does not know one piece from another. */
+export function shareFreed(parts: readonly HeldPart[], freed: number): (HeldPart & { readonly held: number; readonly freed: number })[] {
+  let left = max0(freed)
+  return parts.map((part) => {
+    const free = Math.min(left, max0(part.garments))
+    left -= free
+    return { ...part, held: max0(part.garments) - free, freed: free }
+  })
+}
+
+/** Why the answer to "closed and whole?" is asked: only protective garments wait for Quality. */
+export const wholeAskedWords = (number: string, protective: number): string =>
+  `Say first if ${number} came back closed and whole: ${protective === 1 ? 'one protective garment is' : `${protective} protective garments are`} in it.`

@@ -1,3 +1,5 @@
+import { basketNameOf } from '../../../lib/production/basket-name'
+import { printGarmentLabels } from '../../../lib/garment-labels-pdf'
 import { z } from 'zod'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { ApiClient } from '../../../lib/api/client'
@@ -81,6 +83,8 @@ const labelWhySchema = z.object({
   again: z.object({ takenOn: z.string(), points: z.array(z.string()) }).nullable().optional(),
   lacks: z.array(z.string()).optional(),
   open: z.array(z.object({ point: z.string(), missing: z.string() })).optional(),
+  parts: z.array(z.string()).optional(),
+  materials: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), lacks: z.enum(['FIBRES', 'WEIGHT', 'SUBSTITUTE']), by: z.string().optional() })).optional(),
   languages: z.array(z.string()),
   printer: z.object({ id: z.string(), code: z.string(), widthMm: z.number(), heightMm: z.number() }).nullable(),
   label: z.object({ widthMm: z.string(), heightMm: z.string() }).nullable(),
@@ -162,15 +166,20 @@ const answerSchema = z.object({
   released: z.boolean(),
   release: z.object({ id: z.string() }).nullable(),
   waits: z.array(waitSchema),
-  labels: z.object({ printed: z.number(), problem: z.string().nullable() }),
+  labels: z.object({ printed: z.number(), problem: z.string().nullable(), pdf: z.array(z.string()).optional() }),
 })
 const resultsSchema = z.object({
   results: z.array(z.object({ bundleId: z.string(), answer: answerSchema.nullable(), problem: z.object({ code: z.string(), message: z.string(), fix: z.string().nullable() }).nullable() })),
 })
 export type PassResult = z.infer<typeof resultsSchema>['results'][number]
 
-export const passBaskets = (api: ApiClient, baskets: readonly PassBody[]): Promise<{ readonly results: readonly PassResult[] }> =>
-  api.request('POST', '/production/baskets/pass-and-release', { body: { baskets }, schema: resultsSchema })
+export async function passBaskets(api: ApiClient, baskets: readonly PassBody[], /** The list on the page that offers their print again. */ listed: string): Promise<{ readonly results: readonly PassResult[] }> {
+  const { results } = await api.request('POST', '/production/baskets/pass-and-release', { body: { baskets }, schema: resultsSchema })
+  // Made as a PDF: the labels of all these baskets are one print. The releases stand, whatever becomes of the file.
+  const came = await printGarmentLabels(api, results.flatMap(({ answer }) => answer?.labels.pdf ?? []), { of: listed, name: results.flatMap(({ answer }) => (answer?.labels.pdf?.length ? [basketNameOf(answer.code)] : [])).join(', '), count: results.reduce((sum, { answer }) => sum + (answer?.labels.pdf?.length ? answer.labels.printed : 0), 0) }).then(() => true, () => false)
+  if (came) return { results }
+  return { results: results.map((result) => (result.answer?.labels.pdf?.length ? { ...result, answer: { ...result.answer, labels: { ...result.answer.labels, problem: result.answer.labels.problem ?? 'pdf' } } } : result)) }
+}
 
 export const undoRelease = (api: ApiClient, bundleId: string, body: { readonly clientEventId: string; readonly releaseId: string }): Promise<unknown> =>
   api.request('POST', `/production/baskets/${encodeURIComponent(bundleId)}/release/undo`, { body, schema: z.unknown() })

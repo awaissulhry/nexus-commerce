@@ -28,6 +28,7 @@ import {
   workerOf,
   type CellFacts,
 } from './facts'
+import { printersCanBeAdded } from '../../../platform/print/service'
 import { bundleCodes, LABEL_HEADER, readBundleByCode, readCells, readLabelJobs, readLabelPrinters, readSerialByText, readSerials, readTemplateSize, type LabelHeader, type SerialRow } from './store'
 
 /**
@@ -77,7 +78,7 @@ const cellView = (cell: CellFacts) => ({
   overLabelled: cell.overLabelled,
 })
 
-const refusalView = (refusal: LabelRefusal) => ({ code: refusal.code, message: refusal.message, fix: refusal.fix, workOrderSizeId: refusal.cellId })
+const refusalView = (refusal: LabelRefusal) => ({ code: refusal.code, message: refusal.message, fix: refusal.fix, workOrderSizeId: refusal.cellId, ...(refusal.why?.cause === 'FIBRES' ? { parts: [...(refusal.why.parts ?? [])] } : {}) })
 
 /** Each cell's finished, labelled and still-to-label garments (the commands' answers after the write). */
 export async function cellStateView(caller: CommandCaller, header: LabelHeader) {
@@ -151,6 +152,7 @@ export async function labelsOfWorkOrder(caller: CommandCaller, workOrderId: stri
       blocked: blocked ? refusalView(blocked) : floorReady ? refusalView(floorReady) : null,
       cells,
       printers,
+      asPdf: printers.length === 0 && !printersCanBeAdded(),
       preview,
     }
   })

@@ -6,8 +6,9 @@ import type { ReactNode } from 'react'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { AuthorisationState, SkillLevel, TraineeState } from '../api'
-import { isTrainee, SKILL_LEVELS, TIME_ZONE } from '../model'
+import { isTrainee, SKILL_LEVELS } from '../model'
 import { useSkillWords } from './SkillDialogs'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * The matrix's two cells, composed here (design SkillLevelCell: no DS part yet, a one-area part as plan §10 allows). A level
@@ -63,7 +64,7 @@ export function MachineMark({ state, until, ending, held = false }: { state: Aut
       <Pill tone={ending ? 'warning' : entry.tone}>
         {entry.icon} {t(`machine.${state}`)}
       </Pill>
-      {ending && until && <span className="fw-sk-word">{t('cell.until', { date: formatDate(`${until}T12:00:00Z`, { locale, timeZone: TIME_ZONE }) })}</span>}
+      {ending && until && <span className="fw-sk-word">{t('cell.until', { date: formatDate(`${until}T12:00:00Z`, { locale, timeZone: pageTimeZone() }) })}</span>}
     </span>
   )
 }

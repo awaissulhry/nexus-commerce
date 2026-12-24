@@ -403,6 +403,22 @@ describe('the kit out with its DDT for work on our behalf (SCM-140), stock at th
 describe('goods back by bundle (SCM-142), the fee on the cost ledger', () => {
   it('takes pieces back per operation and bundle, and unused lining back into our bin: PARTLY_RECEIVED, the fee posted', async () => {
     const [b1] = bundles
+    // A protective garment that was there comes back unused: not among the good ones, where nobody could tell it from a new one.
+    const [jacket, planted, good] = [newId(), newId(), newId()]
+    const [place] = await admin<{ id: string; companyId: string }>(`SELECT l.id, l."companyId" FROM "Location" l JOIN "SubcontractOrder" o ON o."locationId" = l.id WHERE o.id = $1`, [order.id])
+    await admin(`INSERT INTO "Location" (id, "tenantId", "companyId", "siteId", code, name, kind) VALUES ($1, $2, $3, $4, 'A1-GOOD-T', 'good garments', 'FINISHED_GOODS')`, [good, A.tenant, place!.companyId, A.siteA1])
+    await admin('BEGIN')
+    await admin('SET LOCAL session_replication_role = replica')
+    await admin(`INSERT INTO "Item" SELECT (jsonb_populate_record(NULL::"Item", to_jsonb(i) || jsonb_build_object('id', $1::text, 'code', 'SEED-JKT-SHOP', 'name', 'Seed jacket', 'kind', 'FINISHED', 'tracking', 'NONE', 'baseUom', 'PCS', 'purchaseUom', 'PCS', 'consumptionUom', 'PCS', 'variantId', $2::text))).* FROM "Item" i WHERE i.id = $3`, [jacket, newId(), A.lining])
+    await admin(`INSERT INTO "StockMove" SELECT (jsonb_populate_record(NULL::"StockMove", to_jsonb(m) || jsonb_build_object('id', $1::text, 'idempotencyKey', $1::text, 'itemId', $2::text, 'itemColourId', NULL, 'lotId', NULL, 'hideId', NULL, 'reason', 'ADJUSTMENT', 'fromLocationId', NULL, 'toLocationId', $3::text, 'quantity', '1', 'baseQuantity', '1', 'uom', 'PCS', 'receiptLineId', NULL))).* FROM "StockMove" m WHERE m."siteId" = $4 LIMIT 1`, [planted, jacket, place!.id, A.siteA1])
+    await admin('COMMIT')
+    const no = await refused('warehouse', 'POST', url(order.id, '/receive'), { version: order.version, lines: [{ operationId: order.operations[0].id, good: 1, defective: 0, scrapped: 0 }], returns: [{ itemId: jacket, quantity: '1', toLocationId: good }], supplierDdt: null }, 409)
+    expect((no.issues as Json[]).map((issue) => issue.path)).toContain('warehouse/GOOD_GARMENTS')
+    await admin('BEGIN')
+    await admin('SET LOCAL session_replication_role = replica')
+    await admin(`DELETE FROM "StockMove" WHERE id = $1`, [planted])
+    await admin(`DELETE FROM "Item" WHERE id = $1`, [jacket])
+    await admin('COMMIT')
     const answer = await ok(
       'warehouse',
       'POST',
@@ -451,7 +467,7 @@ describe('goods back by bundle (SCM-142), the fee on the cost ledger', () => {
     // Nobody booked what the workshop used of the lining: asked once, with how much; a person goes on with a reason, and it is kept.
     const asked = await refused('buyer', 'POST', url(order.id, '/close'), { version: order.version }, 409)
     expect(asked.issues.map((issue: Json) => issue.path)).toEqual(['override/USE_NOT_BOOKED'])
-    expect(asked.message).toMatch(/Nobody booked what the workshop used of [\d.]+ M of /)
+    expect(asked.message).toMatch(/Nobody booked what the workshop used of [\d.]+ m of /)
     expect((await ok('buyer', 'GET', url(order.id))).order.status).toBe('RECEIVED')
     order = (await ok('buyer', 'POST', url(order.id, '/close'), { version: order.version, override: { reason: 'They write it later (made-up).', codes: ['USE_NOT_BOOKED'] } })).order
     expect(order.status).toBe('CLOSED')

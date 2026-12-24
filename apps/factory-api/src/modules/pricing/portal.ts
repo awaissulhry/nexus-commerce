@@ -75,6 +75,8 @@ export interface LinePrice {
   /** Decimal text. */
   readonly unitPrice: string
   readonly source: RequestPriceSource
+  /** The price list it stands in (a LIST price); absent: none. */
+  readonly listId?: string | undefined
 }
 
 /** A request's line as it is priced: its product, colour, leather, pieces, and our price typed by hand on it (a line of any kind). */
@@ -108,7 +110,7 @@ export async function requestLineUnitPricesOf(
     [...prices.entries()].map(([id, price]): [string, LinePrice | null] => {
       const typed = hand.get(id)
       if (typed !== undefined) return [id, { unitPrice: typed, source: 'HAND' }]
-      return [id, price === null ? null : { unitPrice: price.unitPrice, source: price.source }]
+      return [id, price === null ? null : { unitPrice: price.unitPrice, source: price.source, ...(price.list ? { listId: price.list.listId } : {}) }]
     }),
   )
 }

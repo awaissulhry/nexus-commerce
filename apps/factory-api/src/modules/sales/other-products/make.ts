@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto'
+import { saidProtection } from '@nexus/factory-domain/product/portal-designs/rules'
 import { ConflictError, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -207,6 +208,7 @@ async function makeProduct(tools: CommandTools, customer: MadeFor, ask: NewProdu
   })
   if (!fixed && !type) throw refusal([{ path: `${at}/productTypeId`, message: OTHER_PRODUCT_WORDS.KIND_NOT_FOUND.en }])
   const facts = fixed ?? factsOfFactoryType(type!)
+  const said = saidProtection(fixed, type)
   const scale = await scaleFor(tools, customer, type?.defaultSizeScaleId ?? null, ask.kind === 'goods' || (facts.productType === 'OTHER' && facts.ppeCategory === 'NOT_PPE'))
   // The sizes its rows ask, in the scale's order; words the scale does not have are made as one of its sizes (other-products sizeOnLine).
   const asked = lines.flatMap((line): readonly (string | null)[] => (line.sizes.length === 0 ? [null] : line.sizes)).map((size) => sizeOnLine(size, { range: [], scale: scale.sizes, baseSize: null })!.size)
@@ -230,7 +232,8 @@ async function makeProduct(tools: CommandTools, customer: MadeFor, ask: NewProdu
     sizeScaleId: scale.id,
     sizes,
     baseSize: null,
-    ppeCategory: facts.ppeCategory,
+    // A guess by its kind is no word of ours: nobody said it yet.
+    ...(said ? { ppeCategory: said } : {}),
     mtmAllowed: facts.mtmAllowed,
     colourways: colours.map((colour) => colour.fields),
     generateSkus: true,

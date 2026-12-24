@@ -109,7 +109,8 @@
     "terms": "Terms version",
     "next": "What happens next",
     "stepDeposit": "Pay the deposit of {amount} by {date}.",
-    "stepConfirm": "We confirm the order within one working day."
+    "stepConfirm": "We look at your order and confirm it.",
+    "stepConfirmed": "Your order is confirmed."
   },
   "deposit": {
     "account": "Account number",

@@ -10,6 +10,7 @@ import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { formatScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { NEW_DESIGN_ON_FLOOR_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedAndon } from '../../../../../../packages/factory-db/seed/andon'
@@ -27,6 +28,7 @@ import { systemContext } from '../../../platform/outbox/system'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
+import { floorFilesAtPrint } from '../../sales/orders/floor-designs'
 import { orderHandlers } from '../../sales/orders/handlers'
 
 /**
@@ -358,6 +360,47 @@ describe('the picture of the order, set after the print', () => {
     const [now] = await admin<{ version: number }>(`SELECT version FROM "SalesOrder" WHERE id = $1`, [order.id])
     await ok('sales', 'POST', `/sales/orders/${order.id}/picture`, { fileId: second, version: now!.version })
     expect([await sharing(picture), await sharing(second)]).toEqual([OFFICE_ONLY, ON_FLOOR])
+  })
+
+  it('an order of two products: its one picture can be the other product, so no basket, card or page of a piece shows it as its own', async () => {
+    const order = await orderOf('SO-TWO-PRODUCTS')
+    const picture = await fileOn(order, { type: 'SalesOrder', id: order.id }, 'gloves.png', { contentType: 'image/png', category: null })
+    const [row] = await admin<{ version: number }>(`SELECT version FROM "SalesOrder" WHERE id = $1`, [order.id])
+    await ok('sales', 'POST', `/sales/orders/${order.id}/picture`, { fileId: picture, version: row!.version })
+    await print(order)
+    const [basket] = await basketsOf(order.red)
+    const design = async () => (await ok('worker', 'GET', `/production/baskets/${basket!.id}/design`)).design
+    expect(await design()).toMatchObject({ fileId: picture, of: 'ORDER' }) // one product, two colours: the order's picture is a picture of it
+    expect(await sharing(picture)).toEqual(ON_FLOOR)
+    const changed = (how: 'amended' | 'split') => happened(`sales_order.${how}`, { orderId: order.id })
+    await replica(`UPDATE "SalesOrderLine" SET "styleId" = (SELECT id FROM "Style" WHERE "tenantId" = $2 AND id <> "SalesOrderLine"."styleId" ORDER BY id LIMIT 1) WHERE id = $1`, [order.black, A.tenant])
+    const now = await design()
+    expect(now === null || now.of === 'PRODUCT').toBe(true)
+    expect(now?.fileId).not.toBe(picture)
+    expect((await homePictures()).get(basket!.id)?.picture?.fileId ?? null).not.toBe(picture)
+    // The floor gives it back when the order's lines changed.
+    await changed('amended')
+    expect(await sharing(picture)).toEqual(OFFICE_ONLY)
+
+    // The window of the print says the same: no line gets the order's picture. And another picture of the order is no new design of a basket.
+    const system = callerFor(h.database, systemContext(A.tenant, newId()))
+    const lines = [order.red, order.black].map((id) => ({ id, quoteLineId: null }))
+    expect(await system.withClient((db) => floorFilesAtPrint(db, order, lines))).toEqual([])
+    const told = async () => (await admin(`SELECT 1 FROM "AuditLog" WHERE "recordType" = 'SalesOrderLine' AND "recordId" = ANY($1::uuid[]) AND action = $2`, [[order.red, order.black], NEW_DESIGN_ON_FLOOR_ACTION])).length
+    const before = await told()
+    const second = await fileOn(order, { type: 'SalesOrder', id: order.id }, 'gloves 2.png', { contentType: 'image/png', category: null })
+    const [again] = await admin<{ version: number }>(`SELECT version FROM "SalesOrder" WHERE id = $1`, [order.id])
+    await ok('sales', 'POST', `/sales/orders/${order.id}/picture`, { fileId: second, version: again!.version })
+    expect(await told()).toBe(before)
+    expect((await design())?.fileId).not.toBe(second)
+    expect(await sharing(second)).toEqual(OFFICE_ONLY)
+
+    // A charge, or a line that was taken out, is no second product.
+    await replica(`UPDATE "SalesOrderLine" SET "takenOut" = true WHERE id = $1`, [order.black])
+    await changed('split')
+    expect(await sharing(second)).toEqual(ON_FLOOR)
+    expect(await design()).toMatchObject({ fileId: second, of: 'ORDER' })
+    expect(await system.withClient((db) => floorFilesAtPrint(db, order, lines.slice(0, 1)))).toMatchObject([{ fileId: second, of: 'ORDER', lineIds: [order.red] }])
   })
 })
 

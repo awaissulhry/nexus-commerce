@@ -8,10 +8,11 @@ import { Button, NumberStepper, Select, Skeleton, Spinner } from '@nexus/ui/prim
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
-import { TIME_ZONE, type Words } from '../../../_shared/model'
+import { type Words } from '../../../_shared/model'
 import type { LabelPrinter, RefusedTag, TagJob } from '../api'
 import { printStateOf, tagLayout } from '../model'
 import { TagQr, useDepthWords, useSay } from '../parts'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
 /** A machine as its tag prints it. */
 export interface TagMachine {
@@ -166,7 +167,7 @@ export function TagsDialog({
                   scale={3}
                   renderQr={(value) => <TagQr value={value} label={t('tags.qrLabel', { machine: machine.assetNumber })} />}
                   codeLabel={() => t('tags.qrLabel', { machine: machine.assetNumber })}
-                  {...(job ? { print: printStateOf(t, job, formatTime(job.at, { locale, timeZone: TIME_ZONE })) } : {})}
+                  {...(job ? { print: printStateOf(t, job, formatTime(job.at, { locale, timeZone: pageTimeZone() })) } : {})}
                   {...(job?.state === 'FAILED' ? { onRetry: () => onRetry?.(job), retryLabel: t('tags.retry'), retryHeldReason: state.retrying === job.jobId ? t('tags.held.busy') : canPrint ? null : t('tags.held.noRight') } : {})}
                 />
               )

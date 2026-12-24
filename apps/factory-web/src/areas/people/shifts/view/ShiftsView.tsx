@@ -15,7 +15,6 @@ import { listFilter } from '../../../../list-frame/filters/model'
 import { isListKey } from '../../../../list-frame/model'
 import { ScopeSiteChip } from '../../../../shell/scope/view/ScopeSiteChip'
 import { KeysModal, LiveLine, PeoplePrivacyNote } from '../../_shared/parts'
-import { TIME_ZONE } from '../../_shared/model'
 import type { RosterDay } from '../api'
 import { type CellRef, dayLong, dayOfInstant, localDate, OPTION_DEFAULT, optionOfCell, personRows, rangeText, ROSTER_BAR, valueWords, weekFrom } from '../model'
 import type { ShiftsActions, ShiftsModel } from '../view-model'
@@ -24,6 +23,7 @@ import { said, ShiftMessages, ShiftNotice, useShiftWords } from './parts'
 import { RosterSheet, shiftKeys, shiftOptions } from './RosterSheet'
 import { WhyWarning } from './ShiftCell'
 import { ShiftDialogs } from './ShiftDialogs'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * SCR-263 — People › Shifts (design people.shifts): the band (range, freshness, Request overtime, Publish, Assign shifts, ⋯),
@@ -117,7 +117,7 @@ function Shifts({ model, actions }: { model: ShiftsModel; actions?: ShiftsAction
           <LiveLine asOf={model.asOf} live={model.live} />
           {model.elsewhere && (
             <Button size="sm" variant="tonal" onClick={() => actions?.onShowElsewhere()}>
-              {t('band.elsewhere', { count: model.elsewhere.cells, time: formatTime(model.elsewhere.at, { locale, timeZone: TIME_ZONE }) })}
+              {t('band.elsewhere', { count: model.elsewhere.cells, time: formatTime(model.elsewhere.at, { locale, timeZone: pageTimeZone() }) })}
             </Button>
           )}
         </span>

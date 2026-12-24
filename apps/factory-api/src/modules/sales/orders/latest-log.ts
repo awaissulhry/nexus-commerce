@@ -4,7 +4,7 @@ import { BASKET_MOVE_ACTION, buildOrderLog, type LogAuditRow } from '@nexus/fact
 import { ACTION_FACES, type FaceGate, type LogAudience } from '@nexus/factory-domain/sales/order-log/faces'
 import type { CommandCaller } from '../../../core/command'
 import { officeContextOf, seenOrdersWhere, seenRequestsWhere } from './access'
-import { officeRows, peopleOf, rowsNamingPriced, type LogPlace } from './log'
+import { forReader, officeRows, peopleOf, rowsNamingPriced, type LogPlace } from './log'
 import { seesPrices } from '@nexus/factory-domain/files/priced'
 import { tellsOfPayment } from '@nexus/factory-domain/sales/order-log/payments'
 import { hearsWaitsOf } from './money-waits'
@@ -92,7 +92,7 @@ export async function latestChanges(caller: CommandCaller, query: { readonly lim
         const at = entry ? seen.get(`${entry.kind}:${entry.id}`) : undefined
         if (!entry || !at) continue
         if (tellsOfPayment(row.action) && !hearsWaitsOf(actorOf(context), at.place)) continue
-        kept.push({ row, order: { kind: entry.kind, id: entry.id, number: at.number }, place: at.place, label: entry.label })
+        kept.push({ row: forReader(actorOf(context), at.place, row), order: { kind: entry.kind, id: entry.id, number: at.number }, place: at.place, label: entry.label })
         if (kept.length >= limit) break
       }
       if (batch.length < BATCH) break

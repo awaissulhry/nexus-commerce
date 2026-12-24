@@ -38,6 +38,7 @@
       "print": "Stampa e avvia il lavoro",
       "designChange": "Il cliente vuole un altro disegno",
       "designBefore": "La domanda al cliente era per l’immagine precedente: chiedi di nuovo",
+      "designBack": "La risposta del cliente sulla grafica è stata ritirata: chiedi di nuovo",
       "designWaits": "Il disegno aspetta il cliente",
       "problem_one": "Un problema in reparto",
       "problem_other": "{count} problemi in reparto",
@@ -60,6 +61,7 @@
     "whoDepartment": "Reparto {name}",
     "deptTile": "{no} · {name}",
     "lacks": {
+      "PROTECTION": "{name}: protegge chi lo indossa?",
       "CERTIFICATE": "{name}: manca il certificato",
       "PRODUCT": "{name}: non ancora rilasciato",
       "MATERIAL": "{name}: {amount} da ordinare",
@@ -73,6 +75,7 @@
       "needsMore_other": "Tanto serve in tutto per {orders} e altri {count}. La stampa può partire anche senza, con un motivo",
       "by": {
         "CUSTOMER_ASKS": "Risponde: {who}.",
+        "PROTECTION": "Lo dice: {who}.",
         "CERTIFICATE": "Lo aggiunge: {who}.",
         "PRODUCT": "Lo rilascia: {who}.",
         "MATERIAL": "Lo ordina: {who}."
@@ -127,6 +130,7 @@
       },
       "press": {
         "CUSTOMER_ASKS": "Rispondi",
+        "PROTECTION": "Rispondi",
         "CERTIFICATE": "Aggiungi il certificato",
         "PRODUCT": "Apri il prodotto",
         "MATERIAL": "Ordinalo",
@@ -180,6 +184,8 @@
       "OPEN": "Apri…"
     },
     "moreMine": "Altro per te",
+    "customerOn": "{who}, {record}",
+    "customersWait": "Clienti che aspettano una nostra risposta: {count}",
     "ready": {
       "title": "Prepara la fabbrica",
       "sub_one": "{count} cosa da fare prima del primo ordine",

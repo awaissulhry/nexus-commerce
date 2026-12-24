@@ -1,6 +1,6 @@
 import { ValidationError, type Issue } from '../core/errors'
 import { fitsDecimal, isCurrencyCode, isMinorUnits, type MinorUnits } from '../core/money'
-import { BUSINESS_TIME_ZONE, businessDayStart, isBusinessDate, parseInstant, toUtcIso } from '../core/time'
+import { businessDayStart, isBusinessDate, parseInstant, toUtcIso } from '../core/time'
 import { Dec, parseDecimal, type Decimal } from '../tax/decimal'
 import { formatDate, formatDateTime, formatDecimal, formatMoney, formatPercent, formatQuantity, formatUnitPrice } from './format'
 import { countryName, DOCUMENT_WORDS, ddtPartyHeading, type DocumentWords } from './i18n'
@@ -32,6 +32,7 @@ import {
   isDocumentType,
   REFERENCE_KINDS,
   attachDocumentLogo,
+  clockOf,
   type DocumentInput,
   type DocumentLanguage,
   type DocumentLine,
@@ -437,13 +438,15 @@ function lookTable(input: DocumentInput, paper: Paper, look: AttachedLook, words
 
 /** All pieces of a paper's goods; goods counted in several units: one sum for each. */
 function piecesOf(lines: readonly DocumentLine[], language: DocumentLanguage): string {
-  const byUnit = new Map<string, Decimal>()
+  const byUnit = new Map<string, { typed: string; sum: Decimal }>()
   for (const line of lines) {
     if (line.counts === false) continue
+    // One sum for one unit, however it was typed (MQ and M2).
     const unit = isPieceUnit(line.uom) ? '' : unitShort(line.uom, language)
-    byUnit.set(unit, (byUnit.get(unit) ?? new Dec(0)).plus(new Dec(line.quantity)))
+    const before = byUnit.get(unit)
+    byUnit.set(unit, { typed: before?.typed ?? line.uom, sum: (before?.sum ?? new Dec(0)).plus(new Dec(line.quantity)) })
   }
-  return [...byUnit].map(([unit, sum]) => `${formatQuantity(sum.toFixed(4), language)}${unit ? ` ${unit}` : ''}`).join(' + ')
+  return [...byUnit].map(([unit, { typed, sum }]) => `${formatQuantity(sum.toFixed(4), language)}${unit ? ` ${unitShort(typed, language, sum.toFixed(4))}` : ''}`).join(' + ')
 }
 
 function referenceFacts(input: DocumentInput, words: DocumentWords, look = false): ComposedFact[] {
@@ -467,7 +470,7 @@ function facts(input: DocumentInput, words: DocumentWords, look = false): Compos
       return [...referenceFacts(input, words), ...date(words.facts.deliveryDate, input.deliveryDate), ...fact(words.facts.deliveryTerms, input.deliveryTerms), ...fact(words.facts.paymentTerms, input.paymentTerms)]
     case 'DDT': {
       const transport = input.transport!
-      const zone = input.timeZone ?? BUSINESS_TIME_ZONE
+      const zone = input.timeZone ?? clockOf(input.company)
       const reason = transport.reason === 'OTHER' ? transport.reasonText!.trim() : transport.reasonText?.trim() ? `${words.reasons[transport.reason]} - ${transport.reasonText.trim()}` : words.reasons[transport.reason]
       return [
         ...referenceFacts(input, words),
@@ -746,7 +749,7 @@ export function composeDocument(input: DocumentInput): ComposedDocument {
       title: `${title} ${input.number.trim()}`,
       author: name,
       subject: `${layoutId} ${language}`,
-      createdAt: toUtcIso(businessDayStart(input.date, input.timeZone ?? BUSINESS_TIME_ZONE)),
+      createdAt: toUtcIso(businessDayStart(input.date, input.timeZone ?? clockOf(input.company))),
       keywords: [input.type, input.number.trim(), input.date].join(' '),
     },
   }

@@ -104,6 +104,8 @@ const sheetRow = output({
   beingPacked: z.boolean().default(false),
   /** ORDER only: some of its pieces left and the others are still here ("Shipped 3 of 7", never "Shipped" alone); null: all, or none. */
   partly: output({ shipped: z.number().int(), of: z.number().int() }).nullable().default(null),
+  /** REQUEST only: we said no to it (`life` WITHDRAWN, as one the customer withdrew). */
+  refused: z.boolean().default(false),
   /** REQUEST only: a person of the office started it (a draft of ours waits for us). */
   ours: z.boolean().default(false),
   /** N16: ORDER only — the order's REAL status (the facts; never a hand step's): what "Move to a step…" offers and says. A request: null. */
@@ -129,8 +131,8 @@ const sheetRow = output({
     sentAsText: z.boolean(),
     remakeOf: output({ id: id(), number: z.string() }).nullable(),
     withDesigner: z.boolean(),
-    /** BEFORE: the customer was asked about the picture before, with a yes or without one. */
-    design: z.enum(['WAITS', 'APPROVED', 'BEFORE', 'CHANGE']).nullable(),
+    /** BEFORE: the customer was asked about the picture before, with a yes or without one. BACK: the office took their answer back. */
+    design: z.enum(['WAITS', 'APPROVED', 'BEFORE', 'BACK', 'CHANGE']).nullable(),
     problems: z.number().int(),
     late: z.boolean(),
     label: z.enum(['RECEIVED', 'WAITS']).nullable(),

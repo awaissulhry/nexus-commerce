@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import Link from 'next/link'
+import { asksAgain } from '@nexus/factory-domain/product/styles/protection'
 import { Check, ChevronRight, Download, FileText, Image as ImageIcon, Layers, Pencil, Route as RouteIcon, Ruler, Shirt, ShoppingBag, Tag, TriangleAlert } from 'lucide-react'
 import { Disclosure, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Input, Select } from '@nexus/ui/primitives'
@@ -65,7 +66,8 @@ const identityOf = (style: StyleView, locale: 'it' | 'en' = 'it'): Identity => (
   brandPartyId: style.brand?.id ?? null,
   description: style.description ?? '',
   mtmAllowed: style.mtmAllowed,
-  ppe: { ppeCategory: style.ppeCategory, ppeStandard: style.ppeStandard, ppeClass: style.ppeClass },
+  // Nobody said yet if it protects: no answer is chosen for the person.
+  ppe: { ppeCategory: style.protectionSaid ? style.ppeCategory : null, ppeStandard: style.ppeStandard, ppeClass: style.ppeClass },
   customs: customsDraftOf(style, locale),
 })
 
@@ -80,7 +82,7 @@ export function identityPatch(style: StyleView, draft: Identity): StylePatch {
   if (draft.brandPartyId !== (style.brand?.id ?? null)) patch.brandPartyId = draft.brandPartyId
   if (text(draft.description) !== style.description) patch.description = text(draft.description)
   if (draft.mtmAllowed !== style.mtmAllowed) patch.mtmAllowed = draft.mtmAllowed
-  if (draft.ppe.ppeCategory !== style.ppeCategory || draft.ppe.ppeStandard !== style.ppeStandard || draft.ppe.ppeClass !== style.ppeClass) {
+  if (draft.ppe.ppeCategory !== null && (!style.protectionSaid || asksAgain(style, draft.productType) || draft.ppe.ppeCategory !== style.ppeCategory || draft.ppe.ppeStandard !== style.ppeStandard || draft.ppe.ppeClass !== style.ppeClass)) {
     patch.ppeCategory = draft.ppe.ppeCategory
     patch.ppeStandard = draft.ppe.ppeStandard
     patch.ppeClass = draft.ppe.ppeClass
@@ -89,11 +91,20 @@ export function identityPatch(style: StyleView, draft: Identity): StylePatch {
 }
 const sameIdentity = (a: Identity, b: Identity) => JSON.stringify(a) === JSON.stringify(b)
 
-function applyDesignDraft(base: Identity, patch: StylePatch): Partial<Identity> {
+/** Another type. Other goods that become riding clothing: their "no" is no answer any more, so none is chosen; back again, it is what it was. */
+export function typeChosen(style: StyleView, draft: Identity, productType: StyleView['productType']): Identity {
+  const was = asksAgain(style, draft.productType)
+  const now = asksAgain(style, productType)
+  const ppe = now && !was && draft.ppe.ppeCategory === 'NOT_PPE' ? { ppeCategory: null, ppeStandard: null, ppeClass: null } : was && !now && draft.ppe.ppeCategory === null ? identityOf(style).ppe : draft.ppe
+  return { ...draft, productType, ppe: settlePpe(ppe, productType) }
+}
+
+function applyDesignDraft(style: StyleView, base: Identity, patch: StylePatch): Partial<Identity> {
   return {
     ...(patch.name !== undefined ? { name: patch.name ?? '' } : {}),
+    ...(patch.productType !== undefined ? { productType: patch.productType } : {}),
     ...(patch.season !== undefined ? { season: patch.season ?? '' } : {}),
-    ...(patch.ppeCategory !== undefined ? { ppe: { ppeCategory: patch.ppeCategory, ppeStandard: patch.ppeStandard ?? null, ppeClass: patch.ppeClass ?? null } } : { ppe: base.ppe }),
+    ...(patch.ppeCategory !== undefined ? { ppe: { ppeCategory: patch.ppeCategory, ppeStandard: patch.ppeStandard ?? null, ppeClass: patch.ppeClass ?? null } } : { ppe: patch.productType === undefined ? base.ppe : typeChosen(style, base, patch.productType).ppe }),
     customs: {
       hsCode: patch.hsCode !== undefined ? (patch.hsCode ?? '') : base.customs.hsCode,
       originCountry: patch.originCountry !== undefined ? (patch.originCountry ?? '') : base.customs.originCountry,
@@ -253,7 +264,7 @@ function FactsSection({ style, model, actions, everyCustomer }: { style: StyleVi
   // never a guess — every reader, Sam too: the leathers read is product.styles.view), and no sentence over
   // the facts (the design has none; who may change them sees "Change").
   const main = materialOf(model)
-  const ppe = style.ppeCategory !== 'NOT_PPE'
+  const ppe = !style.protectionSaid || style.ppeCategory !== 'NOT_PPE'
   const revision = revisionWords({ releasedRevision: releasedOf(style.revisions)?.revision ?? null, draftRevision: draftOf(style.revisions)?.revision ?? null })
   const reading = model.leathers?.status === 'loading' && main === null
   return (
@@ -271,7 +282,7 @@ function FactsSection({ style, model, actions, everyCustomer }: { style: StyleVi
             { label: t('sheet.type'), value: say(sheetPartWords(typeWordOf({ productType: style.productType, typeName: style.typeName ?? null }))) },
             { label: t('sheet.family'), value: say(madeForOf(style)) },
             { label: t('overview.facts.materials'), value: main ?? (reading ? '…' : <span className="fw-st-hint">{t('overview.facts.notChosen')}</span>) },
-            ...(ppe ? [{ label: t('sheet.protection'), value: style.ppeClass ? t('overview.facts.ceClass', { class: style.ppeClass }) : <span className="fw-st-hint">{t('overview.facts.noClass')}</span> }] : []),
+            ...(ppe ? [{ label: t('sheet.protection'), value: !style.protectionSaid ? <span className="fw-st-hint">{tp('ppe.short.NOT_SAID')}</span> : style.ppeClass ? t('overview.facts.ceClass', { class: style.ppeClass }) : <span className="fw-st-hint">{t('overview.facts.noClass')}</span> }] : []),
             { label: t('sheet.revisionLabel'), value: revision.length ? revision.map(say).join(' · ') : t('overview.answer.noRevision') },
           ]}
         />
@@ -592,7 +603,7 @@ function MoreFacts({ style }: { style: StyleView }) {
       columns={2}
       items={[
         { label: tp('identity.season'), value: style.season ?? '—' },
-        { label: tp('identity.ppe'), value: style.ppeCategory === 'NOT_PPE' ? tp('ppe.short.NOT_PPE') : [tp(`ppe.short.${style.ppeCategory}`), style.ppeStandard].filter(Boolean).join(' · ') },
+        { label: tp('identity.ppe'), value: !style.protectionSaid ? tp('ppe.short.NOT_SAID') : style.ppeCategory === 'NOT_PPE' ? tp('ppe.short.NOT_PPE') : [tp(`ppe.short.${style.ppeCategory}`), style.ppeStandard].filter(Boolean).join(' · ') },
         { label: tp('identity.tracking'), value: tp(`tracking.${style.tracking}`) },
         { label: tp('customs.hsCode'), value: hsCodeText(style.hsCode) },
         { label: tp('customs.origin'), value: style.originCountry ? (hydrated ? `${countryName(style.originCountry, locale)} (${style.originCountry})` : style.originCountry) : '—' },
@@ -611,7 +622,7 @@ function IdentityForm({ style, model, actions, onDone }: { style: StyleView; mod
   const locale = useLocale()
   const hydrated = useHydrated()
   const base = useMemo(() => identityOf(style, locale), [style, locale])
-  const seeded = model.identityDraft ? { ...base, ...applyDesignDraft(base, model.identityDraft) } : base
+  const seeded = model.identityDraft ? { ...base, ...applyDesignDraft(style, base, model.identityDraft) } : base
   const [draft, setDraft] = useState<Identity>(seeded)
   const [saving, setSaving] = useState(false)
   // A new read of the style starts the form again — unless the person has unsaved changes in it (they stay; after a
@@ -657,12 +668,12 @@ function IdentityForm({ style, model, actions, onDone }: { style: StyleView; mod
         <Field label={t('identity.name')} required>
           <Input value={draft.name} maxLength={200} onChange={(event) => set('name', event.target.value)} />
         </Field>
-        <Field label={t('identity.type')}>
+        <Field label={t('identity.type')} hint={draft.ppe.ppeCategory === null && asksAgain(style, draft.productType) ? t('ppe.again') : undefined}>
           <Select
             value={draft.productType}
             onChange={(event) => {
               const productType = event.target.value as StyleView['productType']
-              setDraft((current) => ({ ...current, productType, ppe: settlePpe(current.ppe, productType) }))
+              setDraft((current) => typeChosen(style, current, productType))
             }}
           >
             {PRODUCT_TYPES.map((type) => (
@@ -692,6 +703,7 @@ function IdentityForm({ style, model, actions, onDone }: { style: StyleView; mod
         </Field>
       </div>
       <PpeFields value={draft.ppe} productType={draft.productType} onChange={(ppe) => set('ppe', ppe)} />
+      {style.ppeCategory === 'NOT_PPE' && draft.ppe.ppeCategory !== null && draft.ppe.ppeCategory !== 'NOT_PPE' ? <p className="fw-st-hint">{t('ppe.becomes')}</p> : null}
       <KeyValue dense labelCase="sentence" items={[{ label: t('identity.tracking'), value: t(`tracking.${draft.ppe.ppeCategory === 'NOT_PPE' ? 'NONE' : 'LOT'}`) }]} />
       <div className="fw-st-stack">
         <h3 className="fw-st-h3">{t('customs.title')}</h3>

@@ -91,8 +91,8 @@ export interface FillPlan {
   readonly numbers: readonly { readonly companyId: string; readonly name: string; readonly missing: readonly { readonly kind: string; readonly fiscal: boolean; readonly pattern: string }[] }[]
   readonly sizes: readonly { readonly code: string; readonly name: string }[]
   readonly departments: readonly ReadyDepartment[]
-  /** Work centres the departments that are there already lack, by site. */
-  readonly centres: readonly { readonly siteId: string; readonly siteCode: string; readonly kind: string }[]
+  /** Work centres the departments that are there already lack, by site and by the names they are made with. */
+  readonly centres: readonly { readonly siteId: string; readonly siteCode: string; readonly kind: string; readonly name?: string }[]
   /** Stations the departments that are there already lack, by the names they are made with. */
   readonly stations: readonly { readonly siteCode: string; readonly name: string }[]
   readonly baskets: readonly { readonly siteId: string; readonly name: string }[]

@@ -4,6 +4,7 @@ import { readTerm, rowTest } from '@nexus/factory-domain/views/filters/spec'
 import { addressBar, barAt, termOfAddress, type AddressRules } from '../../../list-frame/filters/model'
 import { pressTile, tileOn } from '../_shared/bar-tile'
 import type { AssessmentRecord, Assessment, Catalogue, CountsAnswer, DvrVersion, FreezeBody, ImpactLine, ImpactRefs, Measure, MeasureBody, MeasureView, RoleSheet, SheetChanges, SheetDraftBody, Signer, SignerPlan, VersionBrief } from './api'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * Plant › Health & safety › Risk assessment (SCR-209; B-W2b-144; design plant.risk): the page's rules, pure. The words of the
@@ -432,7 +433,7 @@ export function newVersionHeld(record: Pick<AssessmentRecord, 'versions' | 'next
 // ---- days ----------------------------------------------------------------------------------------------------------------------
 
 /** Today in the factory's zone (Europe/Rome), the guards' "today". */
-export const todayInRome = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+export const todayInRome = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 export const isDay = (value: string): boolean => DAY.test(value) && !Number.isNaN(Date.parse(`${value}T12:00:00Z`))

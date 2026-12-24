@@ -4,6 +4,7 @@ import { baseFactor, decimalText, fixedRatio, type ItemUnits, type Uom } from '.
 import { normalisedWords, readFibre } from './fibres'
 // B-W2b-238: the typed weight of a textile (Item.properties).
 import { shapeOf, typedWeight } from '../../product/materials-depth/rules'
+import { unitShort, withUnit } from '../../product/units/words'
 
 /**
  * The fibre composition of a garment computed from its BOM (B-W2b-208; PRD-338, PRD-340; Reg. (EU) 1007/2011 arts. 2, 9,
@@ -74,6 +75,8 @@ export interface LineFacts {
   readonly qty: string | null
   readonly uom: Uom
   readonly material: MaterialFacts
+  /** Other materials that a work order got in its place (inventory/substitutions); left out: read for no work order. */
+  readonly replacedBy?: readonly MaterialFacts[]
 }
 
 export type Severity = 'FAIL' | 'WARN'
@@ -169,10 +172,10 @@ export function lineWeight(line: LineFacts): LineWeight {
   const qty = new Decimal(line.qty)
   const units = line.material.units
   const direct = fixedRatio(line.uom, 'G')
-  if (direct) return { grams: qty.times(direct), how: `${decimalText(qty)} ${line.uom} on the BOM` }
+  if (direct) return { grams: qty.times(direct), how: `${withUnit(decimalText(qty), line.uom, 'en')} on the BOM` }
   const lineFactor = baseFactor(line.uom, units)
   const gramFactor = baseFactor('G', units)
-  if (lineFactor && gramFactor) return { grams: qty.times(lineFactor).div(gramFactor), how: `the material's units convert ${line.uom} to grams` }
+  if (lineFactor && gramFactor) return { grams: qty.times(lineFactor).div(gramFactor), how: `the material's units convert ${unitShort(line.uom, 'en')} to grams` }
   const weight = weightOf(line.material)
   if (weight === null) {
     // B-W2b-238: a textile's weight is typed on its Properties & grades; any other kind keeps the attribute.
@@ -184,12 +187,12 @@ export function lineWeight(line: LineFacts): LineWeight {
   // B-W2b-238: a fabric weighed per m² with its typed width: a line in a length (M, CM) weighs length × width × g/m².
   const metres = weight.per === 'M2' && weight.widthCm !== undefined && (!lineFactor || !perFactor) ? fixedRatio(line.uom, 'M') : null
   if (metres) {
-    return { grams: qty.times(metres).times(new Decimal(weight.widthCm!).div(100)).times(weight.gramsPer), how: `${weight.text} × ${weight.widthCm} cm wide × ${decimalText(qty)} ${line.uom}` }
+    return { grams: qty.times(metres).times(new Decimal(weight.widthCm!).div(100)).times(weight.gramsPer), how: `${weight.text} × ${weight.widthCm} cm wide × ${withUnit(decimalText(qty), line.uom, 'en')}` }
   }
   if (!lineFactor || !perFactor) {
-    return { grams: null, why: `material ${line.material.code} weighs ${weight.text}, and its units do not convert ${line.uom} to ${weight.per}: give the weight per ${line.uom}` }
+    return { grams: null, why: `material ${line.material.code} weighs ${weight.text}, and its units do not convert ${unitShort(line.uom, 'en')} to ${weight.per}: give the weight per ${unitShort(line.uom, 'en', '1')}` }
   }
-  return { grams: qty.times(lineFactor).div(perFactor).times(weight.gramsPer), how: `${weight.text} × ${decimalText(qty)} ${line.uom}` }
+  return { grams: qty.times(lineFactor).div(perFactor).times(weight.gramsPer), how: `${weight.text} × ${withUnit(decimalText(qty), line.uom, 'en')}` }
 }
 
 // ---- the parts ---------------------------------------------------------------------------------------------------------------
@@ -359,6 +362,77 @@ export function compareWithLabel(parts: readonly ComputedPart[], typed: readonly
     }
   })
   return findings
+}
+
+// ---- what a label prints, and what it does not name ---------------------------------------------------------------------------------
+
+export interface LabelFibres {
+  /** The label's own parts, then those it does not name, as the materials say them today. */
+  readonly composition: readonly CompositionPart[]
+  /** The textile parts nobody named fibres for. */
+  readonly missing: readonly Component[]
+  /** Their materials, and why each says nothing. */
+  readonly materials: readonly LacksOnMaterial[]
+}
+/**
+ *   FIBRES       the material names none: they are filled in there
+ *   WEIGHT       it stands beside another fabric in one part, and has no weight to reckon their shares by: it is filled in there
+ *   SUBSTITUTE   this work order got `by`, made of something else, in its place: the product's list says nothing true of the garments
+ */
+export const LACKS = ['FIBRES', 'WEIGHT', 'SUBSTITUTE'] as const
+export interface LacksOnMaterial {
+  readonly id: string
+  readonly code: string
+  readonly name: string
+  readonly part: Component
+  readonly lacks: (typeof LACKS)[number]
+  /** The substitute's name. */
+  readonly by?: string
+  /** What a yes to "Print without them" was for: another part, material or substitute asks again. */
+  readonly key: string
+}
+
+const lacking = (part: Component, lacks: LacksOnMaterial['lacks'], { id, code, name }: MaterialFacts, by?: MaterialFacts): LacksOnMaterial => ({ id, code, name, part, lacks, ...(by ? { by: by.name || by.code } : {}), key: [part, lacks, id, ...(by ? [by.id] : [])].join('|') })
+const once = (all: readonly LacksOnMaterial[]): LacksOnMaterial[] => [...new Map(all.map((one) => [one.key, one])).values()]
+
+/** What keeps the fibres of one part unknown: materials without fibres, else those without a weight; each once. */
+function lacksOf(part: Component, lines: readonly LineFacts[]): LacksOnMaterial[] {
+  const bare = lines.filter((line) => fibresOf(line.material).length === 0)
+  return once(bare.length > 0 ? bare.map((line) => lacking(part, 'FIBRES', line.material)) : lines.filter((line) => lineWeight(line).grams === null).map((line) => lacking(part, 'WEIGHT', line.material)))
+}
+/** The substitutes in these lines that are made of something else than the material of the list. */
+const swapped = (part: Component, lines: readonly LineFacts[]): LacksOnMaterial[] =>
+  once(lines.flatMap((line) => (line.replacedBy ?? []).filter((by) => fibresOf(by).length === 0 || !sameFibres(fibresOf(by), fibresOf(line.material))).map((by) => lacking(part, 'SUBSTITUTE', line.material, by))))
+
+/**
+ * A label is written once and the materials get their fibres later: a part it does not name is read from the materials, and what neither says
+ * is missing. The label's own words stand, except where the work order got a substitute made of something else: they, and the list, speak of a
+ * material that is not in the garments. Words for a part that this does not know are the writer's own: nothing is said missing then.
+ */
+export function labelFibres(typed: readonly CompositionPart[], lines: readonly LineFacts[]): LabelFibres {
+  const used = lines.filter((line) => line.qty !== null)
+  const made = computeComposition(lines).parts
+  const parts = COMPONENTS.flatMap((component) => {
+    const own = used.filter((line) => componentOf(line.material) === component)
+    // A fabric that came in place of leather or another thing that is no textile: the garment has a textile part that its list does not know.
+    const came = used.filter((line) => componentOf(line.material) === null).map((line) => ({ ...line, replacedBy: (line.replacedBy ?? []).filter((by) => componentOf(by) === component) }))
+    const swaps = swapped(component, [...own, ...came])
+    const part = made.find((one) => one.component === component) ?? null
+    return part || swaps.length > 0 ? [{ component, part, own, swaps }] : []
+  })
+  const known = (entry: CompositionPart) => COMPONENTS.find((component) => partMatches(entry.part, component))
+  const doubt = parts.filter(({ swaps }) => swaps.length > 0)
+  if (doubt.length === 0 && typed.some((entry) => entry.fibres.length > 0 && !known(entry))) return { composition: typed, missing: [], materials: [] }
+  // Words that name no part known here may be the swapped one's: they go too.
+  const said = doubt.length === 0 ? typed : typed.filter((entry) => known(entry) && !doubt.some(({ component }) => partMatches(entry.part, component)))
+  const open = parts.filter(({ component, swaps }) => swaps.length > 0 || !said.some((entry) => entry.fibres.length > 0 && partMatches(entry.part, component)))
+  const read = open.flatMap(({ part, swaps }) => (swaps.length === 0 && part?.fibres ? [{ part: part.part, fibres: part.fibres.map(({ fibre, percent }) => ({ fibre, percent })) }] : []))
+  const missing = open.filter(({ part, swaps }) => swaps.length > 0 || !part?.fibres)
+  return {
+    composition: [...said, ...read],
+    missing: missing.map(({ component }) => component),
+    materials: missing.flatMap(({ component, own, swaps }) => (swaps.length > 0 ? swaps : lacksOf(component, own))),
+  }
 }
 
 // ---- the 80 % check (art. 2(2)(a)) ---------------------------------------------------------------------------------------------

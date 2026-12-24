@@ -70,7 +70,7 @@ export const sheetNewsSchema = z.object({
   sentAsText: z.boolean(),
   remakeOf: z.object({ id: z.string(), number: z.string() }).nullable(),
   withDesigner: z.boolean(),
-  design: z.enum(['WAITS', 'APPROVED', 'BEFORE', 'CHANGE']).nullable(),
+  design: z.enum(['WAITS', 'APPROVED', 'BEFORE', 'BACK', 'CHANGE']).nullable(),
   problems: z.number(),
   late: z.boolean(),
   label: z.enum(['RECEIVED', 'WAITS']).nullable(),
@@ -101,6 +101,7 @@ export const sheetRowSchema = z.object({
   byHand: z.object({ factsLife: z.enum(ORDER_LIFE) }).nullable().default(null),
   beingPacked: z.boolean().optional(),
   partly: z.object({ shipped: z.number(), of: z.number() }).nullable().optional(),
+  refused: z.boolean().optional(),
   ours: z.boolean().optional(),
   /** N16: ORDER only — the order's real status (the facts): what Move to a step… offers and says. Null or absent: not offered. */
   factStatus: z.enum(SALES_ORDER_STATUSES).nullable().default(null),

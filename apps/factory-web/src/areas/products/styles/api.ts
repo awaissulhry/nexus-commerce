@@ -166,9 +166,15 @@ export interface NewStyleInput {
   sizeScaleId: string
   sizes: string[]
   baseSize: string | null
-  ppeCategory: StyleView['ppeCategory']
-  ppeStandard: string | null
-  ppeClass: string | null
+  /** Left out: nobody says it yet (or the factory's own kind does). */
+  ppeCategory?: StyleView['ppeCategory']
+  /** false: the question stays open for who may answer it, whatever its kind says. */
+  protectionSaid?: false
+  /** Riding clothing made as "not protective": the reason of who keeps the declarations. */
+  override?: OverrideInput
+  /** Left out: what the factory's own kind says with the category. */
+  ppeStandard?: string | null
+  ppeClass?: string | null
   mtmAllowed: boolean
   /** Its colours, made with it. */
   colourways?: { code: string; name: string }[]

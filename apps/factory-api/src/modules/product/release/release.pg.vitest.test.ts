@@ -57,7 +57,7 @@ const SESSIONS: Record<string, SessionContext> = {
   // Reads the BOM and the gate; does not release.
   viewer: office(['product.bom.view', 'product.styles.view'] as Permission[]),
   // owr-s4-ea (BLOCKS.md E1–E4): releases, and "Release as is" past the stops that may be passed.
-  asIs: office([...OFFICE, 'product.release.override'] as Permission[]),
+  asIs: office([...OFFICE, 'product.release.override', 'compliance.declarations.manage'] as Permission[]),
 }
 
 type Json = Record<string, any>
@@ -340,6 +340,12 @@ describe('Release anyway (owr-s4-f10)', () => {
     expect(gate.items.find((item: Json) => item.code === 'ATTRIBUTES')).toMatchObject({ state: 'BLOCKED', fix: 'compliance' })
     const url = `/product/styles/${jacket}/revisions/${draft.id}/release`
     const row = await revisionRow(jacket, draft.revision)
+    // Nobody said yet if it protects its rider: only that is asked, and nobody releases past it, with a reason or without.
+    const say = (said: boolean) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "Style" SET "protectionSaid" = ${said} WHERE id = '${jacket}'; END $$`)
+    await say(false)
+    expect((await ok('viewer', 'GET', gateUrl(draft.id))).gate.blockers.map((blocker: Json) => blocker.code)).toEqual(['PROTECTION_NOT_SAID'])
+    for (const override of [undefined, { reason: 'We know it (made up).', codes: ['PROTECTION_NOT_SAID'] }]) expect((await no('asIs', 'POST', url, { version: row.version, ...(override ? { override } : {}) }, 409)).issues[0].path).toBe('gate/PROTECTION_NOT_SAID')
+    await say(true)
     // owr-s4-ea (the override kit): the 409 lists the stop to pass; a reason too short, or a person without product.release.override, is refused.
     const refused = await no('manager', 'POST', url, { version: row.version }, 409)
     expect(refused).toMatchObject({ code: 'conflict', issues: [{ path: 'override/NO_CE_CLASS', message: 'No CE class is chosen yet: the product cannot be released. Choose its class in Compliance.' }] })
@@ -359,7 +365,7 @@ describe('Release as is (owr-s4-ea)', () => {
   it('every stop may be passed: refused without a reason (409, each override/…); released with one, the normal route, scanned, the audit keeps it', async () => {
     const seedRow = await one<{ companyId: string | null; sizeScaleId: string }>('SELECT "companyId", "sizeScaleId" FROM "Style" WHERE id = $1', [jacket])
     const created = (
-      await ok('asIs', 'POST', '/product/styles', { companyId: seedRow.companyId, code: `AS-IS-${run}`.slice(0, 24).toUpperCase(), name: 'As-is jacket (made up)', productType: 'JACKET', sizeScaleId: seedRow.sizeScaleId, sizes: ['52'], baseSize: '52', colourways: [{ code: 'BLK', name: 'Black' }] }, 201)
+      await ok('asIs', 'POST', '/product/styles', { companyId: seedRow.companyId, code: `AS-IS-${run}`.slice(0, 24).toUpperCase(), name: 'As-is jacket (made up)', productType: 'JACKET', ppeCategory: 'NOT_PPE', override: { reason: 'For walking (made up).', codes: ['PROTECTION_GOES'] }, sizeScaleId: seedRow.sizeScaleId, sizes: ['52'], baseSize: '52', colourways: [{ code: 'BLK', name: 'Black' }] }, 201)
     ).style
     const draft = (await ok('asIs', 'POST', `/product/styles/${created.id}/revisions`, { changeNote: 'As is (made up).' }, 201)).revision
     const { gate } = await ok('viewer', 'GET', `/product/styles/${created.id}/revisions/${draft.id}/release-gate`)

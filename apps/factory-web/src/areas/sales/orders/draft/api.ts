@@ -51,7 +51,7 @@ const officeReadSchema = z.object({
     // owr-s2-fl4 (full list row 10): Restrict on the floor of a Draft / Sent order — by whom and when; null: open; absent: an older read.
     restricted: z.object({ by: z.string(), at: z.string() }).nullable().optional(),
   }),
-  may: z.object({ order: z.boolean(), quote: z.boolean(), confirm: z.boolean().optional(), styleDraft: z.boolean().optional() }),
+  may: z.object({ order: z.boolean(), quote: z.boolean(), refuse: z.boolean().optional(), confirm: z.boolean().optional(), styleDraft: z.boolean().optional() }),
 })
 export type OfficeRead = z.infer<typeof officeReadSchema>
 

@@ -17,6 +17,7 @@ import { takeHandedTask } from './handoff'
 import { fromOf, moveBody, padOf, placeActOf, placeHeld, taskOfMove, undoKept, undoLeftMs, undoOpen, type MoveLast, type MoveScan } from './model'
 import { HideHole } from '../../warehouse/hole/HideHole'
 import { MoveView, type MoveAction, type MoveProblem, type MoveStep } from './view/MoveView'
+import { heldByNotice } from '../../model'
 
 /**
  * The live SCR-177 (`/floor/move`; B-W2b-308 on B-W2b-292's API): Move & put away at the warehouse. A label scanned here, on Home
@@ -325,7 +326,7 @@ export function FloorMove() {
       model={{
         frame,
         online,
-        held: me.notice.blocksScans,
+        held: heldByNotice(me.notice),
         step: may ? step : { kind: 'noPermission' },
         extra: scan?.hand.hide && store.device?.device.mode === 'PHONE' ? <HideHole key={scan.hand.hide.id} hide={scan.hand.hide} api={api} online={online} onSignedOut={() => void sessionEnded()} /> : null,
         tasks: inbox.shown ? moveTasks(inbox.shown) : null,

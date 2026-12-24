@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { heldFor, SAME_PLACE, type Press, type Standing } from './same-place'
+import { FREE, heldFor, SAME_PLACE, type Press, type Standing } from './same-place'
 
 /** Two different acts at one place, one right after the other: the second is not pressed by the same hand's second press. */
 const DONE: Press = { x: 110, y: 717, at: 1_000, name: 'Done 4 Stitching' }
@@ -45,4 +46,13 @@ describe('what stands where the last press was', () => {
     expect(heldFor(DONE, undo(), 4_100, 3_800)).toBe(600)
     expect(heldFor(DONE, undo(), 4_700, 3_800)).toBe(0)
   })
+})
+
+it('the number, the red button for a person hurt and Help are never held, and every Help of the frame carries its mark', () => {
+  expect(FREE.split(', ')).toEqual(['a[href^="tel:"]', '[data-hurt-button]', '[data-help]', '.nds-floor-help'])
+  const text = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+  for (const path of ['./view/WindowHelp.tsx', './view/PhoneBars.tsx', './view/FloorFrameView.tsx']) expect(text(path), path).toContain('data-help="true"')
+  expect(text('../../../../../packages/ui/src/floor/FloorHelpButton.tsx')).toContain('className="nds-floor-help"')
+  const guard = text('./same-place.ts')
+  expect(guard.match(/!act\.matches\(FREE\)/g)).toHaveLength(2)
 })

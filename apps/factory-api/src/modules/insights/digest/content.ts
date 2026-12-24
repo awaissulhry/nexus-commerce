@@ -3,7 +3,7 @@ import { plusDays } from '@nexus/factory-domain/calendars/dates'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayRange, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { DIGEST_ITEMS, SECTION_NEEDS, WIP_STUCK_DAYS, sectionsInOrder, type DigestContent, type DigestItem, type DigestSection, type DigestSectionContent } from '@nexus/factory-domain/insights-digest/digest'
+import { DIGEST_ITEMS, SECTION_NEEDS, WIP_STUCK_DAYS, productsNotSaid, sectionsInOrder, type DigestContent, type DigestItem, type DigestSection, type DigestSectionContent } from '@nexus/factory-domain/insights-digest/digest'
 import { kpiFileOf } from '@nexus/factory-domain/insights/kpis/registry'
 import { periodOf } from '@nexus/factory-domain/insights/periods/periods'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
@@ -13,6 +13,7 @@ import { kpiReading } from '../kpis/value'
 import { wipDrill } from '../kpis/drills/wip'
 import { dayOrNull } from '../sources/common'
 import { today } from '../today'
+import { oneDay } from '../../../core/today'
 
 /**
  * What a person's morning e-mail says (B-W2b-435; ANA-032), read AS THAT PERSON (`person`: a caller with their office context and
@@ -79,7 +80,7 @@ async function late(person: CommandCaller, actor: Actor, scope: DigestScope, tod
       where: {
         AND: [
           scopeWhere(actor, ORDERS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.SalesOrderWhereInput,
-          { companyId: { in: [...scope.companyIds] }, ...lateWhere(today, floor) },
+          { companyId: { in: [...scope.companyIds] }, ...lateWhere(oneDay(today), floor) },
         ],
       },
       take: LIMIT,
@@ -147,7 +148,10 @@ const fromToday = (section: 'ALERTS' | 'APPROVALS', rows: Awaited<ReturnType<typ
   return ready(section, {
     count: mine.length,
     extra: section === 'ALERTS' ? mine.filter((row) => row.severity === 'HIGH').length : null,
-    items: mine.slice(0, DIGEST_ITEMS).map((row) => item(row.record.label, { type: row.record.type, id: row.record.id })),
+    items: mine.slice(0, DIGEST_ITEMS).map((row) => {
+      const named = item(row.record.label, { type: row.record.type, id: row.record.id })
+      return row.kind === 'PRODUCT_PROTECTION' ? { ...named, words: productsNotSaid(Number(row.words.sentence.params.count), row.state === 'OF_COMPANY' ? row.record.label : null) } : named
+    }),
   })
 }
 

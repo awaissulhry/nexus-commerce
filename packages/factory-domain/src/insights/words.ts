@@ -114,6 +114,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'INVOICE_SDI.CREDIT_DRAFT': 'The credit note for {customer} on invoice {number} is written and nobody sent it: look at it and issue it.',
   'INVOICE_SDI.CREDIT_DRAFT_FREE': 'A credit note for {customer} is written and nobody sent it: look at it and issue it.',
   'INVOICE_SDI.CREDIT_DRAFT.blocks': 'Until then it does not count for the customer.',
+  'INVOICE_SDI.NOTE_ANNULLED': 'The draft invoice for {customer} names the delivery note {number}, which was annulled: delete the draft and make it again from the new note.',
+  'INVOICE_SDI.NOTE_ANNULLED.blocks': 'It cannot be issued like this.',
   'INVOICE_SDI.FILES_PENDING': 'Invoice {number} for {customer} is issued, but its XML or PDF is not stored yet.',
   'INVOICE_SDI.FILES_PENDING.blocks': 'It cannot go to SDI without its XML.',
 
@@ -262,6 +264,12 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'MACHINE_BROKEN.REPORTED': '{machine} is broken: {wrong}. Nobody goes there yet.',
   'MACHINE_BROKEN.CALLED': '{machine} calls for help with a machine: {wrong}.',
   'MACHINE_BROKEN.blocks': 'The work at this machine waits.',
+  // Products nobody spoke about yet; one row for each company, by its name, where more than one has some.
+  'PRODUCT_PROTECTION.OPEN_one': '{count} product: does it protect the rider?',
+  'PRODUCT_PROTECTION.OPEN_other': '{count} products: do they protect the rider?',
+  'PRODUCT_PROTECTION.OF_COMPANY_one': '{count} product of {company}: does it protect the rider?',
+  'PRODUCT_PROTECTION.OF_COMPANY_other': '{count} products of {company}: do they protect the rider?',
+  'PRODUCT_PROTECTION.blocks': 'Their first print and their release wait for the answer.',
   // Supplier invoices that need work before anybody can say yes, one row for each company.
   'SUPPLIER_INVOICES.OPEN_one': '{count} supplier invoice of {company} to look at.',
   'SUPPLIER_INVOICES.OPEN_other': '{count} supplier invoices of {company} to look at.',
@@ -305,6 +313,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'GARMENT_ON_HOLD.RETURNED_other': '{garment}: {count} pieces in quarantine at {place} (return {returns}).',
   'GARMENT_ON_HOLD.MAYBE_one': '{garment}: {count} piece in quarantine at {place}. It may be of return {returns}: look at the garment.',
   'GARMENT_ON_HOLD.MAYBE_other': '{garment}: {count} pieces in quarantine at {place}. They may be of return {returns}: look at the garments.',
+  'GARMENT_ON_HOLD.MAYBE_MORE_one': '{garment}: {count} piece in quarantine at {place}. It may be of return {returns}, among others: look at the garment.',
+  'GARMENT_ON_HOLD.MAYBE_MORE_other': '{garment}: {count} pieces in quarantine at {place}. They may be of return {returns}, among others: look at the garments.',
   'GARMENT_ON_HOLD.blocks': 'Nobody can sell it. You say what comes next: it is good and goes to its shelf, with your reason, or it is scrapped.',
   'RETURN_TURN.DECIDE_one': '{customer}, return {number}: {count} piece was looked at. Decide what happens with it.',
   'RETURN_TURN.DECIDE_other': '{customer}, return {number}: {count} pieces were looked at. Decide what happens with them.',
@@ -342,6 +352,11 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'HURT_REPORT.blocks': 'The law counts from the accident: make the report, or say why there is none.',
   'LEFT_SIGN_IN_OPEN.OPEN': 'The last day of {name} was {day}. Their office sign-in still works.',
   'LEFT_SIGN_IN_OPEN.blocks': 'They can still read what the office reads: close the sign-in.',
+  'OWNER_UNREACHED.NEWS': 'The news about the bank account of {company} did not reach {name} by mail, and they did not read it in the app.',
+  'OWNER_UNREACHED.NEWS.blocks': 'Tell them yourself, by phone or in person. The row goes when they open the news in the app.',
+  'OWNER_UNREACHED.BLOCKED': 'No mail goes to {name}: {address} is blocked.',
+  'OWNER_UNREACHED.CAME_BACK': 'No mail reaches {name}: the last one to {address} came back.',
+  'OWNER_UNREACHED.blocks': 'They are an Owner: when the bank account changes, the mail would not reach them.',
   'PAPER_MISSING.DECLARATION': 'The EU declaration of {style} is missing.',
   'PAPER_MISSING.USER_INFORMATION': 'The paper for the user of {style} is missing.',
   'PAPER_MISSING.BOTH': 'The EU declaration and the paper for the user of {style} are missing.',
@@ -434,6 +449,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.INAIL_DEADLINE.safety_incidents_people': "You keep this site's reports to INAIL.",
   'why.HURT_REPORT.safety_incidents_manage': "You keep this site's incidents.",
   'why.LEFT_SIGN_IN_OPEN.users_deactivate': 'You look after the sign-ins.',
+  'why.OWNER_UNREACHED.users_deactivate': 'You look after the sign-ins.',
   'SUPPLIER_INVOICE_YES.WAITING': 'Invoice {number} of {supplier} waits for your yes.',
   'SUPPLIER_INVOICE_YES.SECOND': 'Invoice {number} of {supplier}: {first} said yes, and one more yes is needed.',
   'SUPPLIER_INVOICE_YES.blocks': 'Nobody pays it before that.',
@@ -442,6 +458,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'CUSTOMER_LATE.MANY': '{customer} is late with {count} invoices, the oldest by {days} days.',
   'CUSTOMER_LATE.blocks': 'Nobody reminded them. Read the mail, then send it.',
   'why.CUSTOMER_LATE.receivables_reminders_manage': 'You write the reminders to customers.',
+  'why.PRODUCT_PROTECTION.product_styles_manage': 'You look after the products.',
   'why.SUPPLIER_INVOICES.payables_approve': 'You look after supplier invoices. Nobody can say yes to these yet.',
   'why.PAPER_MISSING.compliance_declarations_manage': 'You add the declarations and the papers for the user.',
   'why.PAPER_MISSING.compliance_certificates_manage': 'You keep the certificates.',
@@ -516,10 +533,11 @@ export function lotHoldWords(facts: { readonly code: string; readonly item: stri
     : { sentence: phrase(facts.crViFail ? 'LOT_HOLD.BLOCKED_CR_VI' : 'LOT_HOLD.BLOCKED', base), blocks: phrase('LOT_HOLD.BLOCKED.blocks') }
 }
 
-/** CREDIT_DRAFT: a credit note that is written (by a decided return, or by hand) and not issued yet. */
-export type SdiAttentionState = 'REJECTED' | 'NOT_SENT' | 'CREDIT_DRAFT' | 'ERROR' | 'NOT_DELIVERABLE' | 'FILES_PENDING'
+/** CREDIT_DRAFT: a credit note that is written (by a decided return, or by hand) and not issued yet. NOTE_ANNULLED: a draft that names an annulled delivery note. */
+export type SdiAttentionState = 'REJECTED' | 'NOT_SENT' | 'CREDIT_DRAFT' | 'NOTE_ANNULLED' | 'ERROR' | 'NOT_DELIVERABLE' | 'FILES_PENDING'
 
-export function invoiceSdiWords(facts: { /** CREDIT_DRAFT: the number of the invoice it credits; null: it names none. */ readonly number: string | null; readonly customer: string; readonly state: SdiAttentionState; readonly deadline: BusinessDate | null; readonly late?: boolean }): RowWords {
+export function invoiceSdiWords(facts: { /** CREDIT_DRAFT: the number of the invoice it credits; null: it names none. NOTE_ANNULLED: the number of the note. */ readonly number: string | null; readonly customer: string; readonly state: SdiAttentionState; readonly deadline: BusinessDate | null; readonly late?: boolean }): RowWords {
+  if (facts.state === 'NOTE_ANNULLED') return { sentence: phrase('INVOICE_SDI.NOTE_ANNULLED', { customer: facts.customer, number: facts.number ?? '—' }), blocks: phrase('INVOICE_SDI.NOTE_ANNULLED.blocks') }
   if (facts.state === 'CREDIT_DRAFT') return { sentence: facts.number === null ? phrase('INVOICE_SDI.CREDIT_DRAFT_FREE', { customer: facts.customer }) : phrase('INVOICE_SDI.CREDIT_DRAFT', { number: facts.number, customer: facts.customer }), blocks: phrase('INVOICE_SDI.CREDIT_DRAFT.blocks') }
   const base = { number: facts.number ?? '', customer: facts.customer }
   const sentence =
@@ -801,9 +819,21 @@ export function hurtReportWords(facts: { readonly place: string; readonly called
 }
 
 /** Somebody who left and can still sign in to the office. */
+/** An Owner no mail reaches (BLOCKED, CAME_BACK), or whom the news of the bank account did not reach (NEWS). */
+export const ownerUnreachedWords = (facts: { readonly state: 'NEWS' | 'BLOCKED' | 'CAME_BACK'; readonly name: string; readonly address: string; readonly company: string }): RowWords =>
+  facts.state === 'NEWS'
+    ? { sentence: phrase('OWNER_UNREACHED.NEWS', { company: facts.company, name: facts.name }), blocks: phrase('OWNER_UNREACHED.NEWS.blocks') }
+    : { sentence: phrase(`OWNER_UNREACHED.${facts.state}`, { name: facts.name, address: facts.address }), blocks: phrase('OWNER_UNREACHED.blocks') }
+
 export function leftSignInWords(facts: { readonly name: string; readonly day: string }): RowWords {
   return { sentence: phrase('LEFT_SIGN_IN_OPEN.OPEN', { ...facts }), blocks: phrase('LEFT_SIGN_IN_OPEN.blocks') }
 }
+
+/** Products about which nobody said yet if they protect their rider; `company`: its name, where the reader has a row for more than one. */
+export const productProtectionWords = ({ count, company }: { readonly count: number; readonly company?: string | null }): RowWords => ({
+  sentence: company ? phrase('PRODUCT_PROTECTION.OF_COMPANY', { count, company }) : phrase('PRODUCT_PROTECTION.OPEN', { count }),
+  blocks: phrase('PRODUCT_PROTECTION.blocks'),
+})
 
 /** Supplier invoices of a company that need work before anybody can say yes, and how many of them are past their day of payment. */
 export function supplierInvoicesWords(facts: { readonly company: string; readonly count: number; readonly late: number }): RowWords {
@@ -824,10 +854,10 @@ export const mailStoppedWords = (facts: { readonly state: 'SIGN_IN' | 'NO_ANSWER
 /** Returned goods that arrived and that nobody looked at yet; `number`: the customer's own ("#4"). */
 export const returnToInspectWords = (facts: { readonly number: string; readonly customer: string; readonly count: number }): RowWords => ({ sentence: phrase('RETURN_TO_INSPECT.HERE', facts), blocks: phrase('RETURN_TO_INSPECT.blocks') })
 
-/** Finished garments of one size on a hold place; `returns`: the returns that may have brought them, null when none did (or the reader sees no returns); `sure`: it is they. */
-export function garmentOnHoldWords(facts: { readonly garment: string; readonly count: number; readonly place: string; readonly returns: string | null; readonly sure: boolean }): RowWords {
-  const { returns, sure, ...base } = facts
-  return { sentence: returns ? phrase(sure ? 'GARMENT_ON_HOLD.RETURNED' : 'GARMENT_ON_HOLD.MAYBE', { ...base, returns }) : phrase('GARMENT_ON_HOLD.WAITS', base), blocks: phrase('GARMENT_ON_HOLD.blocks') }
+/** Finished garments of one size on a hold place; `returns`: the returns that may have brought them, null when none did (or the reader sees no returns); `sure`: it is they; `more`: others may have, too. */
+export function garmentOnHoldWords(facts: { readonly garment: string; readonly count: number; readonly place: string; readonly returns: string | null; readonly sure: boolean; readonly more: boolean }): RowWords {
+  const { returns, sure, more, ...base } = facts
+  return { sentence: returns ? phrase(sure ? 'GARMENT_ON_HOLD.RETURNED' : more ? 'GARMENT_ON_HOLD.MAYBE_MORE' : 'GARMENT_ON_HOLD.MAYBE', { ...base, returns }) : phrase('GARMENT_ON_HOLD.WAITS', base), blocks: phrase('GARMENT_ON_HOLD.blocks') }
 }
 /** The next act of ours on a return whose goods are here; `number`: the customer's own ("#4"), `count`: the pieces it is about. */
 export const returnTurnWords = (turn: 'DECIDE' | 'REPLACE' | 'REPAIR' | 'NOTE', facts: { readonly number: string; readonly customer: string; readonly count: number }): RowWords => ({ sentence: phrase(`RETURN_TURN.${turn}`, facts), blocks: phrase('RETURN_TURN.blocks') })

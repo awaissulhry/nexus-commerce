@@ -484,7 +484,7 @@ export interface ReceivedRow {
 export interface ConformityStyleRow {
   readonly code: string
   readonly name: string
-  readonly ppe: boolean
+  readonly ppe: boolean | null
   readonly certificateRequired: boolean
   readonly standard: string | null
   readonly ppeClass: string | null

@@ -8,6 +8,7 @@ import { passChecks } from '../../platform/overrides/overrides'
 import type { RequestContext } from '../../core/context'
 import { ApiError } from '../../core/errors'
 import { mayOn, type ShipmentScope } from './access'
+import { heldBackOf } from './shipments/held-back'
 
 /**
  * Only released garments ship (QHS-058, LOG-001, LOG-002; Reg. (EU) 2016/425 art. 8): a work order cell's lines over
@@ -49,7 +50,9 @@ export async function cellCounts(tx: CommandTx, cellIds: readonly string[]): Pro
   const r = sumOf(released)
   const v = sumOf(reversed)
   const s = sumOf(shipped)
-  return new Map(ids.map((id) => [id, { released: r.get(id) ?? 0, reversed: v.get(id) ?? 0, onShipments: s.get(id) ?? 0 }]))
+  // Came back, and on a hold place until Quality says that they are good.
+  const held = await heldBackOf(tx, ids)
+  return new Map(ids.map((id) => [id, { released: r.get(id) ?? 0, reversed: v.get(id) ?? 0, onShipments: s.get(id) ?? 0, onHold: held.get(id) ?? 0 }]))
 }
 
 /**

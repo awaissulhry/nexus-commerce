@@ -1,7 +1,7 @@
 import type { ApiClient } from '../../../lib/api/client'
 import { phonesLineOf, readPhones } from '../../production/calls/phones/model'
 import { listAccounts } from '../connections/api'
-import { listCompanies, listDevices, listIdentities, listPrinters, listWorkers, privacyOverview } from '../shared/api'
+import { listCompanies, listDevices, listIdentities, listPrinters, listWorkers, printersCanBeAdded, privacyOverview } from '../shared/api'
 import { problemKey } from '../shared/model'
 import { readSetup } from './api'
 import { READ_RIGHTS, type OverviewFacts, type ReadName } from './model'
@@ -13,6 +13,7 @@ export const overviewReads = (api: ApiClient): Record<ReadName, () => Promise<un
   identities: () => listIdentities(api),
   devices: () => listDevices(api),
   printers: () => listPrinters(api),
+  printing: () => printersCanBeAdded(api),
   privacy: () => privacyOverview(api),
   accounts: () => listAccounts(api),
   workers: () => listWorkers(api),

@@ -19,6 +19,8 @@ import {
   listStylesContract,
   styleOrdersContract,
   reorderSizesContract,
+  sayProtectionBackContract,
+  sayProtectionContract,
   scaleStatusContract,
   styleStatusContract,
   updateColourwayContract,
@@ -33,6 +35,7 @@ import { manifest } from './manifest'
 import { styleOrders } from './orders'
 import { createRevision, listRevisions } from './revisions'
 import { addSizes, createScale, getScale, listScales, moveScale, reorderSizes, updateScale, updateSize } from './scales'
+import { sayProtection, sayProtectionBack } from './say-protection'
 import { generateSkus, updateSku } from './skus'
 import { createStyle, getStyle, listStyles, moveStyle, setGarmentTracking, updateStyle } from './styles'
 
@@ -54,6 +57,8 @@ export default defineRoutes('product.styles', manifest, async (app) => {
     reply.code(201).send({ style: await createStyle(request, request.body, idempotencyKeyFrom(request)) }),
   )
 
+  app.post('/product/styles/say-protection', { schema: sayProtectionContract }, (request) => sayProtection(request, request.body, idempotencyKeyFrom(request)))
+  app.post('/product/styles/say-protection/undo', { schema: sayProtectionBackContract }, (request) => sayProtectionBack(request, request.body, idempotencyKeyFrom(request)))
   app.patch('/product/styles/:styleId', { schema: updateStyleContract }, async (request) => ({
     style: await updateStyle(request, request.params.styleId, request.body, idempotencyKeyFrom(request)),
   }))

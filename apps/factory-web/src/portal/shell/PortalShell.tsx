@@ -105,6 +105,7 @@ import { SearchView, type SearchViewModel } from './view/SearchView'
 import type { TaskRowState, TasksViewModel } from './view/TasksView'
 import { DoorMark } from '../../lib/door-mark/DoorMark'
 import { personToneOf } from '../../lib/people-picture/model'
+import { setPageTimeZone } from '../../lib/i18n/clock'
 
 /**
  * The live portal frame (B-W2b-173): the signed-in partner (from the layout) → the frame's view model, and everything the
@@ -171,6 +172,8 @@ export function PortalShell(props: PortalShellProps) {
 }
 
 function PortalShellInside({ me, branding, children }: PortalShellProps) {
+  // Before anything under it draws: the clock of the company the partner works with, as on its papers.
+  setPageTimeZone(me.company.timeZone)
   const router = useRouter()
   const pathname = usePathname() ?? '/'
   const search = useSearchParams()
@@ -834,7 +837,7 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
                 // owb-po5.4 → owr-s1-4 (4.4): the ONE chat panel, a column beside the page — the list, one chat (the same PortalThread as
                 // everywhere, in the panel's place: its head ONE row), back.
                 <PortalChatPanel core={chatCore} api={chats.api} panelId={chats.panelId} pictures={pictures} openHrefOf={chatOpenHref} onNavigate={(href) => leaveTo(href)} peopleHost={peopleHost}>
-                  {chat.open && chat.record ? <PortalThread type={chat.record.type} id={chat.record.id} /> : null}
+                  {chat.open && chat.record ? <PortalThread key={`${chat.record.type}:${chat.record.id}`} type={chat.record.type} id={chat.record.id} /> : null}
                 </PortalChatPanel>
               }
             >

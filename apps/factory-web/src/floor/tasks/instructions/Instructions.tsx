@@ -17,6 +17,7 @@ import { forPerson, keepInstruction, keepMediaOf, keepNewer, keepSpec, keptInstr
 import { useMine } from './mine'
 import { bundleForDue, clampStep, dueOf, dueRows, EMPTY_PROBLEM, inHand, openByItself, photoName, problemBody, seenBody, seenHeld, sendHeld, withShown, type ProblemDraft } from './model'
 import { InstructionsView, type InstructionsAction, type InstructionsStep, type OpenWork } from './view/InstructionsView'
+import { heldByNotice } from '../../model'
 
 /**
  * The live SCR-174 (`/floor/instructions`; B-W2b-232 on the merged APIs of B-W2b-214, -220 and -226).
@@ -47,7 +48,7 @@ export function FloorInstructions() {
   const person = me?.worker.id ?? null
   forPerson(person)
   const allowed = Boolean(me?.permissions.includes('production.scan'))
-  const held = Boolean(me?.notice.blocksScans)
+  const held = me ? heldByNotice(me.notice) : null
   const offer = useRef<InstructionsOffer | null | undefined>(undefined)
   if (offer.current === undefined) offer.current = takeInstructionsOffer()
   const handed = useRef<string | null | undefined>(undefined)

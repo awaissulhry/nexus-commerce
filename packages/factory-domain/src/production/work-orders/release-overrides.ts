@@ -49,6 +49,9 @@ export interface ReleaseOverrideRights {
   readonly revision?: boolean
 }
 
+/** The work places' check of a product that has no steps at all: no place is missing. It passes with the code of a missing place (the release guard reads that one). */
+export const NO_STEPS_PATH = 'checks/WORK_CENTRES/none'
+
 /** The label check's path for a revision that names no label, on a product traced by batch (labelCheck). */
 export const NO_LABEL_PATH = 'checks/LABEL_TEMPLATE/none'
 

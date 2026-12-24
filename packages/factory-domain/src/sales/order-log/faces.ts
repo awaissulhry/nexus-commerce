@@ -103,6 +103,8 @@ export const PICTURE_SET_ACTION = 'orders.picture.set'
 /** The baskets of a line show another design than the one they were printed with (a row on the line: its file). */
 export const NEW_DESIGN_ON_FLOOR_ACTION = 'production.newDesignOnFloor'
 export const TAKE_BACK_ACTION = 'portalOrdering.takeBack'
+/** A sent order answered with a quote names the order made from it: kept in its history, and no row of the log (the order's own "Confirmed" says it). */
+export const ORDER_OF_QUOTE_ACTION = 'portalOrdering.orderOfQuote'
 export const LEG_ARRIVED_ACTION = 'shipping.warehouseLeg.arrived'
 export const LEG_FORWARDED_ACTION = 'shipping.warehouseLeg.forwarded'
 export const LEG_LABEL_ACTION = 'shipping.warehouseLeg.label'
@@ -223,6 +225,8 @@ export const ORDER_LOG_ACTIONS = [
   'WITHDRAWN',
   'REFUSED',
   'CONFIRMED',
+  // A sent order answered with a quote: we made an offer, nothing is confirmed yet (./build offerRow). On the customer's list as the accept is.
+  'OFFER_MADE',
   'PROMISE_MOVED',
   'PICTURE_SET',
   'DELIVER_TO',
@@ -331,6 +335,7 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   WITHDRAWN: 'undo-2',
   REFUSED: 'circle-x',
   CONFIRMED: 'circle-check',
+  OFFER_MADE: 'tag',
   PROMISE_MOVED: 'calendar-clock',
   PICTURE_SET: 'image',
   DELIVER_TO: 'map-pin',

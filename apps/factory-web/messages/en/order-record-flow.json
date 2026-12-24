@@ -28,7 +28,8 @@
     "PROBLEMS_one": "{count} problem",
     "PROBLEMS_other": "{count} problems",
     "REMAKE": "Remake",
-    "DESIGN_BEFORE": "Design: ask again"
+    "DESIGN_BEFORE": "Design: ask again",
+    "DESIGN_BACK": "Design: ask again"
   },
   "people": {
     "button": "People",
@@ -61,6 +62,8 @@
     "AT_OUR_WAREHOUSE": "Send it on to the customer.",
     "DELIVERED": "Nothing more: it is delivered.",
     "WITHDRAWN": "Nothing more: it is withdrawn.",
+    "refused": "Nothing more: we said no.",
+    "offered": "We made an offer: the customer answers it.",
     "printed": "Printed and started: the order turns to In production by itself.",
     "onHold": "The order is on hold. Lift the hold on the Production tab to go on.",
     "toWarehouse": "It travels to our warehouse.",
@@ -530,7 +533,8 @@
       "WAITS": "Design: waits for the customer’s approval",
       "APPROVED": "Design approved",
       "CHANGE": "Design: the customer asks a change",
-      "BEFORE": "The question was for the picture before"
+      "BEFORE": "The question was for the picture before",
+      "BACK": "The customer’s answer was taken back"
     },
     "again": "Ask again…"
   },
@@ -1015,7 +1019,8 @@
         "APPROVED": "Approved by the customer",
         "WAITS": "Waits for the customer’s approval",
         "CHANGE": "The customer asks a change",
-        "BEFORE": "The question was for the picture before"
+        "BEFORE": "The question was for the picture before",
+        "BACK": "The customer’s answer was taken back"
       },
       "chat": "Design change: open the chat"
     },
@@ -1189,16 +1194,19 @@
     "nothing_other": "You can confirm. {count} products would be made in another leather",
     "held": "Solve what stands above first.",
     "INVOICE_ADDRESS": "{label} has no invoice address",
+    "PROTECTION": "Nobody said yet if {label} protects the rider",
     "CERTIFICATE": "{label} has no valid certificate",
     "LEATHER": "{label}: ordered in {ordered}, its list of materials says {listed}",
     "who": {
       "INVOICE_ADDRESS": "Sales or Finance adds it on the customer’s page.",
+      "PROTECTION": "Who looks after the products says it, in one press on the product’s page.",
       "CERTIFICATE": "Compliance adds it on the product’s page. A certificate takes days: tell them now.",
       "OTHER": "Change it here, or on the lines.",
       "LEATHER": "The works buy and cut what the list says. Who looks after the products puts {ordered} into the list, or you pick the other leather on the line."
     },
     "open": {
       "INVOICE_ADDRESS": "Open the customer",
+      "PROTECTION": "Open the product",
       "CERTIFICATE": "Open the product",
       "LEATHER": "Open its materials"
     }

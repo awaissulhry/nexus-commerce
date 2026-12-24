@@ -6,7 +6,7 @@ import { escapeHtml, footerOf, privacyNoticeUrl } from '@nexus/factory-domain/em
 import { fromLine, messageIdFor } from '@nexus/factory-domain/email/headers'
 import { buildMime } from '@nexus/factory-domain/email/mime'
 import { identityReady } from '@nexus/factory-domain/email/rules'
-import { digestDueNow, digestMail, isDigestSection, type DigestContent, type DigestLocale } from '@nexus/factory-domain/insights-digest/digest'
+import { digestDueNow, digestMail, isDigestSection, itemLabel, type DigestContent, type DigestLocale } from '@nexus/factory-domain/insights-digest/digest'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { callerFor, command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -251,7 +251,7 @@ async function compose(caller: CommandCaller, query: PreviewQuery, now: Date) {
   return { context, digestId: row?.id ?? null, setting, companyId, locale, content, on, covered, user, companies }
 }
 
-const sectionView = (content: DigestContent['sections'][number]) => ({
+const sectionView = (content: DigestContent['sections'][number], locale: DigestLocale) => ({
   section: content.section,
   state: content.state,
   count: content.count,
@@ -260,7 +260,7 @@ const sectionView = (content: DigestContent['sections'][number]) => ({
   priceValue: asMoney('price', content.amount?.grain === 'price' ? content.amount.minor : null),
   costValue: asMoney('cost', content.amount?.grain === 'cost' ? content.amount.minor : null),
   currency: content.amount?.currency ?? null,
-  items: content.items.map((entry) => ({ label: entry.label, days: entry.days, place: entry.place, record: entry.record })),
+  items: content.items.map((entry) => ({ label: itemLabel(entry, locale), days: entry.days, place: entry.place, record: entry.record })),
 })
 
 /** GET /insights/digest/preview?locale&companyId&sections (home.view): today's digest as it would go out, in a language. */
@@ -277,7 +277,7 @@ export async function previewDigest(caller: CommandCaller, query: PreviewQuery) 
     companies: [...composed.content.companies],
     /** Would it go out (some company it covers has its morning e-mail on). */
     wouldSend: composed.on.length > 0,
-    sections: composed.content.sections.map(sectionView),
+    sections: composed.content.sections.map((content) => sectionView(content, composed.locale)),
     mail: { subject: mail.subject, lines: [...mail.lines], to: composed.user?.email ?? null },
   }
 }

@@ -8,7 +8,7 @@ import type { ReturnCause, ReturnStatus } from '@nexus/factory-domain/sales/retu
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
-import { CREDIT_WITHOUT_RETURN_RECORD } from '../../../platform/approvals/kinds/credit-without-return'
+import { CREDIT_WITHOUT_RETURN_RECORD } from '../../../platform/approvals/kinds/credit-without-return-record'
 import { officeOf, officeReturn, returnSight } from '../returns/access'
 import { returnsBarWhere, returnWall } from '../returns/bar'
 import { currencyOf, dayOrNull, lineKeyOf, lineValue, readLines, readRma, soldFactsOf, type Reader, type RmaRow } from '../returns/store'
