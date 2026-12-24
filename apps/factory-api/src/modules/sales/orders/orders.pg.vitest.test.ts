@@ -342,7 +342,8 @@ describe('the order from the accepted quote (SAL-200, SAL-203; Owner answer S1: 
     expect((await yesRows()).rows).toMatchObject([{ state: 'PO_NUMBER_REQUIRED', severity: 'MEDIUM' }])
     expect((await yesRows(26 * 60)).rows).toMatchObject([{ state: 'PO_NUMBER_REQUIRED', severity: 'HIGH' }])
     // The customer changes their mind on the phone: a yes is never taken out of a quote, so somebody says with a note that no order comes of it.
-    // The row goes for everybody and the bell with it; the note stands in the quote's history; the order can still be made. Another reason: it is back.
+    // The row goes for everybody and the bell with it; the note stands in the quote's history; the order can still be made. It holds whatever the order
+    // waited for: the customer wants none, also when their number is asked for no more.
     const row = `/home/today/rows/${encodeURIComponent(`QUOTE_ORDER_WAITS:${waiting.quoteId}`)}`
     const onToday = async (): Promise<Json[]> => ((await as(sales, 'GET', '/home/today?category=APPROVAL&limit=200')).items as Json[]).filter((item) => item.kind === 'QUOTE_ORDER_WAITS')
     const read = await as(sales, 'GET', row)
@@ -358,19 +359,26 @@ describe('the order from the accepted quote (SAL-200, SAL-203; Owner answer S1: 
     await tell('attention.resolved', (await one('SELECT id FROM "AttentionAction" WHERE "recordId" = $1', [waiting.quoteId])).id)
     expect(await bells()).toEqual(bell(true))
     await past(`UPDATE "PartyCompanyTerms" SET "poNumberRequired" = false WHERE id = '${terms}'`)
-    expect((await onToday()).map((item) => [item.record.id, item.state])).toEqual([[waiting.quoteId, 'NOT_MADE']])
-    // A second one of the same customer: one row, with how many; it opens the customer's list of them. Each can be put away by itself.
-    const second = (await as(owner, 'POST', '/sales/quotes', { companyId: companyA, partyId: P1, promiseDate: PROMISE }, 201)).quote
-    await past(`UPDATE "Quote" SET status = 'ACCEPTED' WHERE id = '${second.id}'`)
-    expect((await yesRows()).rows.map((entry) => entry.record.id).sort()).toEqual([waiting.quoteId, second.id].sort())
+    expect((await yesRows()).rows.map((entry) => entry.state)).toEqual(['NOT_MADE'])
+    expect(await onToday()).toEqual([])
+    expect(await as(owner, 'GET', row)).toMatchObject({ verbs: [], resolved: { note: 'Made-up: they rang, they want it no more' } })
+    // Two more of the same customer: one row, with how many (the one put away is not counted); it opens the customer's list of them. Each can be put
+    // away by itself, and the other one stands by its name.
+    const acceptedToo = async (): Promise<string> => {
+      const { id } = (await as(owner, 'POST', '/sales/quotes', { companyId: companyA, partyId: P1, promiseDate: PROMISE }, 201)).quote
+      await past(`UPDATE "Quote" SET status = 'ACCEPTED' WHERE id = '${id}'`)
+      return id
+    }
+    const [second, third] = [await acceptedToo(), await acceptedToo()]
+    expect((await yesRows()).rows.map((entry) => entry.record.id).sort()).toEqual([waiting.quoteId, second, third].sort())
     const [several, ...more] = await onToday()
     expect(more).toEqual([])
     expect(several).toMatchObject({ state: 'SEVERAL', record: { type: 'Party', id: P1, label: customer }, words: { sentence: { key: 'QUOTE_ORDER_WAITS.SEVERAL', params: { customer, count: 2 } } }, actions: { verbs: [] } })
-    const other = `/home/today/rows/${encodeURIComponent(`QUOTE_ORDER_WAITS:${second.id}`)}`
+    const other = `/home/today/rows/${encodeURIComponent(`QUOTE_ORDER_WAITS:${second}`)}`
     const its = await as(owner, 'GET', other)
     await as(owner, 'POST', `${other}/resolve`, { condition: its.condition, version: its.version, note: 'Made-up: one of the two' }, 200, { 'idempotency-key': key('away') })
-    expect((await onToday()).map((item) => item.record.id)).toEqual([waiting.quoteId])
-    await past(`UPDATE "Quote" SET status = 'CANCELLED' WHERE id = '${second.id}'; DELETE FROM "PartyCompanyTerms" WHERE id = '${terms}'; UPDATE "Quote" SET "customerRef" = 'RFQ-0077' WHERE id = '${waiting.quoteId}'`)
+    expect((await onToday()).map((item) => item.record.id)).toEqual([third])
+    await past(`UPDATE "Quote" SET status = 'CANCELLED' WHERE id IN ('${second}', '${third}'); DELETE FROM "PartyCompanyTerms" WHERE id = '${terms}'; UPDATE "Quote" SET "customerRef" = 'RFQ-0077' WHERE id = '${waiting.quoteId}'`)
     expect((await yesRows()).rows.map((entry) => entry.state)).toEqual(['NOT_MADE'])
 
     const made = await ok('a.sales', 'POST', '/sales/orders', { quoteVersionId: waiting.versionId }, 201)

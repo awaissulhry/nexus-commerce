@@ -98,8 +98,12 @@ export const comesToNothing = (item: { readonly kind?: string; readonly state?: 
 export const leavesByHand = (item: Pick<AttentionItem, 'category'> & { readonly kind?: string }): boolean => takesActions(item) && !(FIRST_KINDS as ReadonlySet<string>).has(item.kind ?? '')
 const stays = (item: { readonly kind?: string }): boolean => (FIRST_KINDS as ReadonlySet<string>).has(item.kind ?? '')
 
-/** Resolved in the row's present condition: it is not on Today. */
-export const isResolved = (item: Pick<AttentionItem, 'condition'> & { readonly kind?: string }, stored: StoredAction | undefined): boolean => !stays(item) && stored?.resolvedCondition === item.condition
+/**
+ * Resolved in the row's present condition: it is not on Today. That nothing comes of it (comesToNothing) holds whatever the row waited for: the customer
+ * wants no order any more, also when the hold ends or the number comes.
+ */
+export const isResolved = (item: Pick<AttentionItem, 'condition'> & { readonly kind?: string; readonly state?: string }, stored: StoredAction | undefined): boolean =>
+  !stays(item) && !!stored?.resolvedCondition && (comesToNothing(item) || stored.resolvedCondition === item.condition)
 
 /**
  * Snoozed now: snoozed in the row's present condition, until a time not yet come or until the condition changes (no

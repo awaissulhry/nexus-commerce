@@ -55,6 +55,10 @@ const ROWS = {
   margin: { action: 'orders.marginTarget', type: 'SalesOrder', id: orderP1, before: null, after: {}, reason: MARGIN },
   // Asked by the act that confirms the order: a payment by its record, not by the act's name.
   depositAsked: { action: 'orders.confirm', type: 'DepositRequest', id: newId(), before: null, after: { status: 'OPEN', note: TYPED }, reason: null },
+  // A row of Today put away with a note: a quote's (on the quote, and on the row's own entry), and one of an order.
+  quoteAway: { action: 'insights.resolveRow', type: 'Quote', id: quote, before: null, after: { key: `QUOTE_ORDER_WAITS:${quote}`, verb: 'RESOLVED', note: TYPED }, reason: TYPED },
+  quoteAwayRow: { action: 'insights.resolveRow', type: 'AttentionAction', id: newId(), before: null, after: { key: `QUOTE_ORDER_WAITS:${quote}`, verb: 'RESOLVED', note: TYPED }, reason: TYPED },
+  otherAway: { action: 'insights.resolveRow', type: 'AttentionAction', id: newId(), before: null, after: { key: `WORK_ORDER_HELD:${orderP1}`, verb: 'RESOLVED', note: OTHER }, reason: OTHER },
   bankAccount: { action: 'payments.bank.addAccount', type: 'BankAccount', id: newId(), before: null, after: { note: TYPED }, reason: null },
 } as const
 type Name = keyof typeof ROWS
@@ -205,6 +209,8 @@ describe('payments and typed words of money, at every door of the log', () => {
     expect(of('stockAsk')).toMatchObject({ reason: OTHER })
     expect(of('changeNo').after).toEqual({ taskId: askPrice, putBack: 'POST /made-up' })
     expect(of('quoteBack')).toMatchObject({ reason: null, after: { status: 'DRAFT' } })
+    for (const name of ['quoteAway', 'quoteAwayRow'] as const) expect([of(name).reason, of(name).after], name).toEqual([null, { key: `QUOTE_ORDER_WAITS:${quote}`, verb: 'RESOLVED' }])
+    expect(of('otherAway')).toMatchObject({ reason: OTHER, after: { note: OTHER } })
     // Who changed a setting of the company, and when, is everybody's row: without its values.
     expect(of('bankAccount')).toMatchObject({ action: 'payments.bank.addAccount', after: null })
     expect(of('margin').reason).toBeNull()
