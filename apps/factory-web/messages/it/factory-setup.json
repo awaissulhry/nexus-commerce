@@ -37,7 +37,8 @@
     "print": "Apri l’ordine",
     "later": "Più tardi",
     "back": "Riportalo qui",
-    "choose": "Scegli…"
+    "choose": "Scegli…",
+    "station": "Scegli la postazione…"
   },
   "next": {
     "done": "{point}: fatto",
@@ -207,7 +208,9 @@
       "waiting_one": "1 aspetta la lettura del suo codice",
       "waiting_other": "{count} aspettano la lettura del loro codice",
       "done_one": "1 collegato",
-      "done_other": "{count} collegati"
+      "done_other": "{count} collegati",
+      "bare_one": "{names} non ha una postazione: in quello stabilimento il reparto scrive solo la postazione, quindi non registra lavoro",
+      "bare_other": "{names} non hanno una postazione: in quello stabilimento il reparto scrive solo la postazione, quindi non registrano lavoro"
     },
     "printer": {
       "asPdf": "Le etichette si stampano in PDF: niente da aggiungere",

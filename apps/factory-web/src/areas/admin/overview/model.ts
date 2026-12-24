@@ -4,7 +4,8 @@ import type { CompanyLegal } from '@nexus/factory-domain/documents/model'
 import { rightRef } from '../../../lib/i18n/rights'
 import { TECHNICIAN_MAIL } from '../connections/home/model'
 import { adminHref } from '../shared/model'
-import type { Address } from '../shared/api'
+import type { Address, Device } from '../shared/api'
+import { wantsStation } from '../devices/model'
 import type { CardModel } from '../settings/cards'
 import type { Findable, GroupId } from '../../../shell/palette/find-list'
 import { writeHref } from '../privacy/model'
@@ -80,7 +81,7 @@ export interface OverviewFacts {
   >
   setup: Read<SetupAnswer>
   identities: Read<ReadonlyArray<{ domain: string; ready: boolean; status: string; /** The factory's own mailbox, and its address. */ ownMailbox?: boolean; fromAddress?: string }>>
-  devices: Read<ReadonlyArray<{ status: string }>>
+  devices: Read<ReadonlyArray<{ status: string } & Partial<Pick<Device, 'id' | 'name' | 'siteId' | 'stationId' | 'mode'>>>>
   printers: Read<ReadonlyArray<{ status: string }>>
   /** False: no printer can be added on this server, labels are PDFs. */
   printing: Read<boolean>
@@ -152,7 +153,7 @@ export const POINT_READ: Readonly<Record<PointId, ReadName>> = {
 
 /** `off`: a switch that may stay off; it is no point to do and is not counted. */
 export type PointState = 'done' | 'open' | 'waiting' | 'blocked' | 'unknown' | 'failed' | 'checking' | 'off'
-export type PointAction = 'choose' | 'connect' | 'add' | 'open' | 'setUp' | 'look' | 'fill' | 'certificate' | 'answer' | 'newOrder' | 'draft' | 'confirm' | 'print'
+export type PointAction = 'choose' | 'station' | 'connect' | 'add' | 'open' | 'setUp' | 'look' | 'fill' | 'certificate' | 'answer' | 'newOrder' | 'draft' | 'confirm' | 'print'
 /** A press that leads to one more thing of the same point: it is there, and not done by itself. */
 export const ONE_MORE: readonly PointAction[] = ['look', 'certificate', 'answer', 'confirm']
 
@@ -574,7 +575,13 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     if (devices.state !== 'ok') return point('device', pending(devices))
     const door = admin('/devices')
     const count = (status: string) => devices.value.filter((entry) => entry.status === status).length
-    if (count('ACTIVE') > 0) return point('device', said('done', 'detail.device.done', { count: count('ACTIVE') }), door)
+    if (count('ACTIVE') > 0) {
+      // Where the floor writes the station only, a tablet without one reports no work. The point stays done: a tablet of the warehouse has none and needs none.
+      const stationOnly = (setup.state === 'ok' ? (setup.value.floorNames?.sites ?? []) : []).flatMap((entry) => (entry.state === 'STATION' ? [{ id: entry.siteId, stationOnly: true }] : []))
+      const bare = devices.value.flatMap(({ id, name, siteId, stationId, mode, status }) => (id && name && siteId && stationId !== undefined && status === 'ACTIVE' && wantsStation({ status, siteId, stationId, mode }, stationOnly) ? [{ id, name }] : []))
+      if (bare[0]) return point('device', { ...said('done', 'detail.device.bare', { count: bare.length, names: namesOf(bare.map((entry) => entry.name)) }), ...act('station', bare.length === 1 ? admin(`/devices/${bare[0].id}`, '/devices/[deviceId]') : door) }, door)
+      return point('device', said('done', 'detail.device.done', { count: count('ACTIVE') }), door)
+    }
     if (count('PENDING') > 0) return point('device', { ...said('waiting', 'detail.device.waiting', { count: count('PENDING') }), ...act('open', door) }, door)
     return point('device', { ...said('open', 'detail.device.none'), ...act('connect', admin('/devices?enrol=1')) }, door)
   }

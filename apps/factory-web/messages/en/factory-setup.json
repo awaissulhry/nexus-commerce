@@ -37,7 +37,8 @@
     "print": "Open the order",
     "later": "Later",
     "back": "Bring it back",
-    "choose": "Choose…"
+    "choose": "Choose…",
+    "station": "Choose its station…"
   },
   "next": {
     "done": "{point}: done",
@@ -207,7 +208,9 @@
       "waiting_one": "1 waits for its code to be scanned",
       "waiting_other": "{count} wait for their code to be scanned",
       "done_one": "1 connected",
-      "done_other": "{count} connected"
+      "done_other": "{count} connected",
+      "bare_one": "{names} has no station: at that site the floor writes the station only, so it reports no work",
+      "bare_other": "{names} have no station: at that site the floor writes the station only, so they report no work"
     },
     "printer": {
       "asPdf": "Labels print as a PDF: nothing to add",
