@@ -210,8 +210,8 @@ async function handToPlan(s: { id: string; campaignId: string }, snap: Multiplie
 }
 
 /** Baselines a window left on this campaign's keywords (a way back refused, or not landed yet). */
-const leftoverBaselines = (campaignId: string) =>
-  prisma.adTarget.count({ where: { adGroup: { campaignId, bidsSuppressedAt: null }, baseBidFromCents: { not: null } } })
+const leftoverBaselines = async (campaignId: string) =>
+  (await prisma.adTarget.findMany({ where: { adGroup: { campaignId, bidsSuppressedAt: null }, baseBidFromCents: { not: null } }, select: { id: true }, take: 1 })).length > 0
 
 /** At a floor now. A floor being lifted is none: its bids are on their way back, and read as the bids they come back to. */
 const isFloored = async (campaignId: string) => {
