@@ -87,6 +87,8 @@ describe('a new style (PRD-001, PRD-048)', () => {
     expect(made({ ...silent, ppeStandard: 'EN 17092-4:2020' })).toMatchObject({ ppeCategory: 'CATEGORY_II', protectionSaid: true, ppeClass: 'A' })
     // A copy of one that nobody spoke about is not said either, whatever the old row kept.
     expect(made({ ...silent, ppeCategory: 'NOT_PPE', protectionSaid: false })).toMatchObject(unsaid)
+    // Left open by who makes it: no category and no standard is an answer then.
+    expect(made({ ...silent, protectionSaid: false, ppeCategory: 'CATEGORY_II', ppeStandard: 'EN 17092-3:2020', ppeClass: 'AA' })).toMatchObject({ ...unsaid, ppeStandard: null, ppeClass: null })
     // Another change says nothing about it; "yes" (the category it is kept as) and "no" do, and nobody unsays it.
     const current = made(silent)
     expect(changeStyle(current, { name: 'Other name' }, SCALE)).toMatchObject({ ok: true, changed: ['name'], style: { protectionSaid: false } })

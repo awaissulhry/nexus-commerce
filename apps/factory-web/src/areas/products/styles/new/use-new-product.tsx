@@ -14,7 +14,7 @@ import { createStyle, listBrands, listScales, startRevision, type BrandRow, type
 import { CODE_TRIES, codeFromName, codeTry, isOwnKind, kindsOffered, type TypeChip } from '../list/list-model'
 import { writeProblem } from '../problems'
 import { fillDesign, makeLike, readOffer, undoMade, type Offer } from './api'
-import { declarationStopOf, coloursOf, fillBodyOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, productOf, sizingOf, withProduct, withWay, type NewForm, type Way, protectionOf } from './model'
+import { declarationStopOf, coloursOf, fillBodyOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, productOf, sizingOf, withProduct, withWay, type NewForm, type Way, answerOf } from './model'
 import { NewProductWindow } from './view/NewProductWindow'
 
 /**
@@ -164,7 +164,7 @@ export function useNewProduct(host: {
     const sizing = sizingOf(now, scales ?? [])!
     const make = async (attempt: number): Promise<{ id: string }> => {
       try {
-        return await withAnyway((override) => createStyle(api, { ...(override ? { override } : {}), companyId: host.companyId, code: codeTry(codeFromName(now.name), attempt), name: now.name.trim(), productType: kind?.productType ?? 'JACKET', productTypeProfileId: kind && isOwnKind(kind) ? kind.id : null, season: null, brandPartyId: now.brandPartyId, ...sizing, ...(later ? {} : protectionOf(now.protects === true, kind)), colourways: coloursOf(now.colours) }))
+        return await withAnyway((override) => createStyle(api, { ...(override ? { override } : {}), companyId: host.companyId, code: codeTry(codeFromName(now.name), attempt), name: now.name.trim(), productType: kind?.productType ?? 'JACKET', productTypeProfileId: kind && isOwnKind(kind) ? kind.id : null, season: null, brandPartyId: now.brandPartyId, ...sizing, ...answerOf(now.protects === true, kind, later), colourways: coloursOf(now.colours) }))
       } catch (error) {
         if (attempt < CODE_TRIES && writeProblem(error).key === 'problem.write.codeTaken') return make(attempt + 1)
         throw error

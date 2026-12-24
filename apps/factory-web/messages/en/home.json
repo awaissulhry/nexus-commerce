@@ -745,6 +745,8 @@
       "why.DESIGNER_WAITS.threads_groups_manage": "You look after what goes to this customer.",
       "PRODUCT_PROTECTION.OPEN_one": "{count} product: does it protect the rider?",
       "PRODUCT_PROTECTION.OPEN_other": "{count} products: do they protect the rider?",
+      "PRODUCT_PROTECTION.OF_COMPANY_one": "{count} product of {company}: does it protect the rider?",
+      "PRODUCT_PROTECTION.OF_COMPANY_other": "{count} products of {company}: do they protect the rider?",
       "PRODUCT_PROTECTION.blocks": "Their first print and their release wait for the answer.",
       "SUPPLIER_INVOICES.OPEN_one": "{count} supplier invoice of {company} to look at.",
       "SUPPLIER_INVOICES.OPEN_other": "{count} supplier invoices of {company} to look at.",

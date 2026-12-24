@@ -76,6 +76,10 @@ describe('"Needs you" counts everything only this person can solve', () => {
     const read = inReadingOrder(onePerOrder(pointsOf({ prices: [], lacks: [], needs: [], needKey: needKeyOf, items: mine.items, numbers: numbersOf([]) })))
     expect([read.now.length, read.later.length, read.others.length]).toEqual([1, 0, 0])
     expect(queueItem(row(7), '/w/SCA').href).toBe('/w/SCA/products/styles?f=ppe%3ANOT_SAID')
+    // Two companies have some: each row has the company's name and opens its own list.
+    const named = { ...row(7), state: 'OF_COMPANY', words: productProtectionWords({ count: 7, company: 'Seed B' }) } as unknown as TodayItem
+    expect(queueItem(named, '/w/SCA').href).toBe('/w/SCA/products/styles?f=ppe%3ANOT_SAID%3Bcompany%3Ac-1')
+    expect(LOCALES.map((locale) => sentenceText(named, createTranslator(locale, catalogueFor(locale, 'home', 'office')), locale))).toEqual(LOCALES.map((locale) => (locale === 'en' ? '7 products of Seed B: do they protect the rider?' : '7 prodotti di Seed B: proteggono chi li indossa?')))
     for (const [locale, one, many, press] of [['en', '1 product: does it protect the rider?', '7 products: do they protect the rider?', 'Answer…'], ['it', '1 prodotto: protegge chi lo indossa?', '7 prodotti: proteggono chi li indossa?', 'Rispondi…']] as const) {
       const home = createTranslator(locale, catalogueFor(locale, 'home', 'office'))
       expect([sentenceText(row(1), home, locale), sentenceText(row(7), home, locale)]).toEqual([one, many])
