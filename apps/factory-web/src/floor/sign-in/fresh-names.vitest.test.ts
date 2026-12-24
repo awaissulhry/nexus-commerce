@@ -60,7 +60,7 @@ describe('a person\'s own phone that the office gave to somebody else', () => {
   it('the page begins again with the new person, and the pad keeps no digit of the one before', () => {
     const page = readFileSync(new URL('./SignIn.tsx', import.meta.url), 'utf8')
     expect(page).toContain('if (does !== null) startAgain()')
-    expect(page).toMatch(/const startAgain = \(\) => \{\s*turns\.current\.begin\(\)\s*held\.current = owner \? \{ workerId: owner\.id, name: owner\.name \} : \{\}\s*heldJoin\.current = null/)
+    expect(page).toMatch(/const startAgain = \(\) => \{\s*begun\.current \+= 1\s*turns\.current\.begin\(\)\s*setBusy\(false\)\s*held\.current = owner \? \{ workerId: owner\.id, name: owner\.name \} : \{\}\s*heldJoin\.current = null/)
     expect(page).toMatch(/setStep\(owner \? \{ kind: 'pin', forName: owner\.name \} : \{ kind: 'badge' \}\)\s*\}/)
     expect(readFileSync(new URL('./view/SignInView.tsx', import.meta.url), 'utf8')).toContain("key={own ? `own-${own}` : 'sign-in'}")
   })
@@ -69,6 +69,13 @@ describe('a person\'s own phone that the office gave to somebody else', () => {
 it('a sign-in that ends on the page itself (a new PIN was asked, and nobody chose it): the next person finds the page as at its start, and nothing of the last one is held', () => {
   const page = readFileSync(new URL('./SignIn.tsx', import.meta.url), 'utf8')
   expect(page).toMatch(/const wasIn = useRef\(me !== null\)\s*useEffect\(\(\) => \{\s*if \(wasIn\.current && !me\) startAgain\(\)\s*wasIn\.current = me !== null\s*\}, \[me\]\)/)
+  // An answer that was on its way then is for nobody: it never brings the last one's step back. Only a yes to a sign-in is taken.
+  const body = (from: string) => page.slice(page.indexOf(from), page.indexOf(from) + 420)
+  expect(body('await changePin(')).toMatch(/if \(isLate\(\)\) return\s*setBusy\(false\)/)
+  expect(body('await chooseFirstPin(')).toMatch(/if \(isLate\(\)\) return\s*setBusy\(false\)/)
+  expect(body('await signIn(store.api, credentials, route)')).toMatch(/if \(isLate\(\) && !answer\.ok\) return\s*setBusy\(false\)/)
+  expect(body("await signIn(store.api, credentials, 'crew-join', override)")).toMatch(/heldJoin\.current = null\s*if \(isLate\(\) && !answer\.ok\) return\s*held\.current = \{\}/)
+  expect(page.match(/const isLate = watchLate\(\)\s*const answer = await /g)).toHaveLength(4)
   // Before the page follows the owner of a phone: both may happen in one answer.
   expect(page.indexOf('const wasIn = useRef')).toBeLessThan(page.indexOf('const ownerWas = useRef'))
 })
