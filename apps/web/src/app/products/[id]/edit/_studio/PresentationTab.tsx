@@ -2,17 +2,17 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Banner, Card, EmptyState, Field, Listbox, ProgressBar } from '@/design-system/components'
-import { AliasMark, Button } from '@/design-system/primitives'
+import { AliasMark, Button, Skeleton, TooltipPortalProvider } from '@/design-system/primitives'
 import { useSaveReporter, useStudioProduct, useStudioScope } from './contracts'
 import { useChannelSheet, commitChannelRow } from './sheet/channel/useChannelSheet'
 import { withRowIdentity } from './sheet/channel/rows'
 import type { Theme } from '@/app/products/ebay-flat-file/DescriptionStudio/types'
 import dynamic from 'next/dynamic'
-import { PageHeader } from '@/design-system/patterns'
 import styles from '@/app/products/ebay-flat-file/Presentation/presentation.module.css'
 
-const EbayDescriptionStudio = dynamic(() => import('@/app/products/ebay-flat-file/DescriptionStudio').then(m => m.EbayDescriptionStudio), { loading: () => <ProgressBar indeterminate ariaLabel="Loading shared theme editor" /> })
+const EbayDescriptionStudio = dynamic(() => import('@/app/products/ebay-flat-file/DescriptionStudio').then(m => m.EbayDescriptionStudio), { loading: () => <ProgressBar indeterminate ariaLabel="Opening the themes" /> })
 import { fetchJson } from '@/app/products/ebay-flat-file/DescriptionStudio/fetchJson'
+import { sayReason, sayWarning } from '@/app/products/ebay-flat-file/DescriptionStudio/words'
 import Link from '@/lib/workspaces/Link'
 import { OrderEditor } from '@/app/products/ebay-flat-file/Presentation/OrderEditor'
 import { usePresentationNavigationGuard } from '@/app/products/ebay-flat-file/Presentation/usePresentationNavigationGuard'
@@ -56,7 +56,7 @@ function EbayPresentation({ market, mode }: { market: string; mode: 'description
   const [refresh, setRefresh] = useState(0)
   usePresentationNavigationGuard(busy, async () => false)
   useEffect(() => registerScopeChangeGuard(() => {
-    if (editorPending || orderPending || publicationPending || busy) { setError('Save or discard your changes before changing the account, market or listing.'); return false }
+    if (editorPending || orderPending || publicationPending || busy) { setError('Save your changes or throw them away before you go to another account, market or listing.'); return false }
     return true
   }), [editorPending, orderPending, publicationPending, busy, registerScopeChangeGuard])
   const rows = useMemo(() => sheet.data ? withRowIdentity(sheet.data.rows, sheet.data.aliases) : [], [sheet.data])
@@ -86,8 +86,10 @@ function EbayPresentation({ market, mode }: { market: string; mode: 'description
     })
     return () => controller.abort()
   }, [refresh, mode])
+  // Another listing has another description: its picture is never shown for this one.
+  const previewOf = row?.listing ? `${row.id}:${aliasKey}:${destinationAccount}` : ''
+  useEffect(() => { setPreview(null) }, [previewOf])
   useEffect(() => {
-    setPreview(null)
     if (mode !== 'description' || !row?.listing || !destinationAccount) return
     const controller = new AbortController()
     setPreviewing(true)
@@ -97,7 +99,7 @@ function EbayPresentation({ market, mode }: { market: string; mode: 'description
     }).then(result => {
       if (controller.signal.aborted) return
       setPreviewing(false)
-      if (result.ok) setPreview(result.data); else setError(result.error)
+      if (result.ok) setPreview(result.data); else { setPreview(null); setError(result.error) }
     })
     return () => controller.abort()
   }, [row, market, destinationAccount, aliasKey, refresh, mode])
@@ -109,7 +111,7 @@ function EbayPresentation({ market, mode }: { market: string; mode: 'description
     try {
       const result = await commitChannelRow({ rowId: row.rowId, row, expectedVersion: row.version,
         cells: [{ colId: 'descriptionThemeId', value: theme === '__inherit' ? null : theme, intent: theme === '__inherit' ? 'reset' : 'set' }] }, { channel: 'EBAY', marketplace: market, accountId: destinationAccount })
-      if (!result.ok) throw new Error(result.reason ?? 'The theme assignment was refused. Reload the current listing and try again.')
+      if (!result.ok) throw new Error(result.reason ?? 'The theme was not saved. Try again.')
       reporter.resolved(writeId, true, undefined, subject); sheet.reload()
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e)
@@ -123,26 +125,30 @@ function EbayPresentation({ market, mode }: { market: string; mode: 'description
         requestAnimationFrame(() => editorOpener.current?.focus({ preventScroll: true }))
       }} /></div>
   </div>
-  if (sheet.loading && !sheet.data) return <ProgressBar indeterminate ariaLabel="Loading eBay listing" />
   const selectedAlias = sheet.data?.aliases.find(a => (a.id ?? '') === aliasKey)
   /* A lone listing needs no mark (AliasMark, Owner 2026-09-05): ★ ①② are drawn only when this account and market hold
      two or more listings, so a family without aliases reads as it always did (review 2026-10-05, N2). */
   const multiListing = (sheet.data?.aliases.length ?? 0) > 1
   const accountLabel = accounts.find(a => a.id === destinationAccount)?.label ?? destinationAccount
-  const title = mode === 'description' ? 'Description themes' : 'Variation order'
   const pending = busy || editorPending || orderPending || publicationPending
-  return <div className={styles.page}>
-    <header><PageHeader title={title} />
-    <p className={styles.intro}>{mode === 'description'
-      ? 'Choose how this listing looks to buyers. Each alias can use its own description and theme.'
-      : 'Arrange the options buyers see in this listing. Each alias can use its own axis and value order.'}</p></header>
-    {(error || sheet.error) && <Banner tone="danger" action={<Button disabled={pending} onClick={() => { setError(null); setRefresh(n => n + 1); sheet.reload() }}>Try again</Button>}>{error || sheet.error}</Banner>}
+  const pendingReason = busy ? 'Saving. Wait a moment.' : pending ? 'Save your changes or throw them away first.' : null
+  // The value of the field, not the flag beside it: an empty choice follows the rule or the standard theme.
+  const own = selection !== '__inherit'
+  const chosen = themes.find(t => t.id === selection)
+  const itemId = row?.listing?.externalListingId
+  return <TooltipPortalProvider><div className={styles.page} aria-busy={sheet.loading || undefined}>
+    <header className={styles.head}>
+      <h2 className={styles.title}>{mode === 'description' ? 'Description themes' : 'Variation order'}</h2>
+      <p>{mode === 'description' ? 'How the description of this eBay listing looks to buyers.' : 'The order in which buyers see the options of this eBay listing.'}</p>
+    </header>
+    {(error || sheet.error) && <Banner tone="danger" title="That did not work" action={<Button size="sm" heldReason={pendingReason} onClick={() => { setError(null); setRefresh(n => n + 1); sheet.reload() }}>Try again</Button>}>{error || sheet.error}</Banner>}
+    {sheet.loading && !sheet.data && <Card padded><div className={styles.stack} role="status" aria-label="Reading the eBay listing"><Skeleton height={16} width="30%" /><Skeleton height={34} width="45%" /></div></Card>}
     {sheet.data && <Card padded>
       <div className={styles.destination}>
         {/* The studio's own names and marks (aliases, Owner 2026-10-05): ★ Main listing · ① ALT1 · ② ALT2… — marks only
             beside two or more listings. A listing this page's product holds no record of cannot be chosen (review
             2026-10-05, N3): it would open another product's record. */}
-        <Field label="Listing"><Listbox ariaLabel="Presentation listing" value={row ? aliasKey : undefined} disabled={pending || sheet.loading} onChange={selectListing}
+        <Field label="Listing"><Listbox ariaLabel="Listing" value={row ? aliasKey : undefined} disabled={pending || sheet.loading} onChange={selectListing}
           options={sheet.data.aliases.map(a => {
             const position = a.id ? a.position : 0
             const label = aliasName(position, a.id ? a.label : null)
@@ -156,59 +162,58 @@ function EbayPresentation({ market, mode }: { market: string; mode: 'description
         <dl className={styles.facts}>
           <div><dt>Account</dt><dd>{accountLabel}</dd></div>
           <div><dt>Market</dt><dd>{market}</dd></div>
-          <div><dt>eBay item</dt><dd>{row?.listing == null ? 'No listing record here' : row.listing.externalListingId == null ? 'No eBay item number recorded' : row.listing.externalListingId === '' ? 'The recorded eBay item number is empty' : row.listing.externalListingId}</dd></div>
+          <div><dt>eBay item</dt><dd>{itemId ? itemId : row?.listing ? 'Not on eBay yet' : 'No listing here yet'}</dd></div>
         </dl>
       </div>
     </Card>}
-    {sheet.data && !row && <EmptyState title="Choose an available listing" description="This listing is unavailable in the selected product, account and market. Select an alias above to continue." />}
+    {sheet.data && !row && <EmptyState title="This listing is not here" description="This product has no such listing on this market and account. Choose another one above." />}
     {row?.listing && mode === 'order' && (product.isParent || product.parentId
       ? <OrderEditor open embedded productId={row.id} marketplace={market} accountId={destinationAccount} aliasKey={aliasKey}
           onClose={() => setTab('sheet')} onPendingChange={setOrderPending} onSaved={() => void sheet.refresh(() => true)} />
-      : <Card><EmptyState title="This product has no variation order" description="Variation order applies to listings with a family of variants. Manage this product’s details in Information." action={<Button onClick={() => setTab('sheet')}>Open listing information</Button>} /></Card>)}
+      : <Card><EmptyState title="This product has no variants" description="There is no order to choose." action={<Button onClick={() => setTab('sheet')}>Open Information</Button>} /></Card>)}
     {row?.listing && mode === 'description' && <div className={styles.descriptionLayout}>
       <div className={styles.stack}>
-        <Card header={<span role="heading" aria-level={2} className={styles.sectionTitle}>Theme for this alias</span>}>
+        <Card header="Theme" headingLevel={3}>
           <div className={styles.stack}>
-            <Field label="Description theme">
-              <Listbox ariaLabel="Description theme" value={selection} disabled={busy || sheet.loading || !cell?.editable}
-                options={[{ value: '__inherit', label: 'Inherit rule or default' }, { value: 'none', label: 'No theme · description only' }, ...themes.filter(t => t.active || t.id === selection).map(t => ({ value: t.id, label: `${t.name} · v${t.version}${t.active ? '' : ' · inactive'}`, disabled: !t.active }))]}
+            <Field label="Theme of this listing">
+              <Listbox ariaLabel="Theme of this listing" value={selection} disabled={busy || sheet.loading || !cell?.editable}
+                options={[{ value: '__inherit', label: 'The rule or the standard theme' }, { value: 'none', label: 'No theme, only the text' }, ...themes.filter(t => t.active || t.id === selection).map(t => ({ value: t.id, label: `${t.name}${t.isDefault ? ' (standard)' : ''}${t.active ? '' : ' (switched off)'}`, disabled: !t.active }))]}
                 onChange={theme => void assign(theme)} />
             </Field>
-            <p>{cell?.inherited ? 'Following the current rule or default.' : 'Customized for this alias.'} Theme selections save automatically.</p>
-            {!cell?.editable && <p>The theme is read-only for this listing.</p>}
-            {cell?.mapped?.supplyingRule && <p>Supplied by {cell.mapped.supplyingRule.name} · v{cell.mapped.supplyingRule.version}.{' '}
-              <Button asChild inline variant="link"><Link href={cell.mapped.supplyingRule.href}>View shared rule</Link></Button>
+            <p role="status">{busy ? 'Saving…' : own ? (selection === 'none' ? 'This listing shows only its text.' : `This listing has its own theme${chosen ? `: ${chosen.name}, version ${chosen.version}` : ''}.`) : 'This listing has no theme of its own.'} {!busy && 'A choice is saved at once. eBay gets it when you send it.'}</p>
+            {!cell?.editable && <p>The theme of this listing cannot be changed here.</p>}
+            {cell?.mapped?.supplyingRule && <p>It comes from the rule {cell.mapped.supplyingRule.name}.{' '}
+              <Button asChild inline variant="link"><Link href={cell.mapped.supplyingRule.href}>Open the rule</Link></Button>
             </p>}
           </div>
         </Card>
-        <Card header={<span role="heading" aria-level={2} className={styles.sectionTitle}>Description text</span>}>
+        <Card header="Text" headingLevel={3}>
           <div className={styles.stack}>
-            <p>Edit the listing’s description in Information. Use a listing override when this alias needs different copy.</p>
-            <div><Button disabled={busy} onClick={() => setTab('sheet')}>Edit listing description</Button></div>
+            <p>The text itself is in Information, column Description.</p>
+            <div><Button heldReason={pendingReason} onClick={() => setTab('sheet')}>Edit the text</Button></div>
           </div>
         </Card>
-        <Card header={<span role="heading" aria-level={2} className={styles.sectionTitle}>Shared theme designs</span>}>
+        <Card header="All themes" headingLevel={3}>
           <div className={styles.stack}>
-            <p>Editing a theme changes its design for every listing that uses it. Assign separate themes when aliases need independent designs.</p>
-            <div><Button ref={editorOpener} disabled={busy} onClick={() => setEditorOpen(true)}>Manage shared themes</Button></div>
+            <p>Make a theme, or change one. A change is for every listing that uses the theme.</p>
+            <div><Button ref={editorOpener} heldReason={pendingReason} onClick={() => setEditorOpen(true)}>Manage shared themes</Button></div>
           </div>
         </Card>
-        <p>Theme selection and publication are separate. Review the saved description before sending it to eBay.</p>
       </div>
-      <Card header={<span role="heading" aria-level={2} className={styles.sectionTitle}>Buyer preview</span>} headerAction={<Button disabled={busy || previewing} onClick={() => setRefresh(n => n + 1)}>Refresh</Button>}>
+      <Card header="What buyers see" headingLevel={3} headerAction={<Button size="sm" heldReason={previewing ? 'The preview is being drawn.' : pendingReason} onClick={() => setRefresh(n => n + 1)}>Draw again</Button>}>
         <div className={styles.stack}>
-          <p>{selectedAlias ? (multiListing ? aliasMarkText : aliasName)(selectedAlias.id ? selectedAlias.position : 0, selectedAlias.id ? selectedAlias.label : null) : 'Listing not reported'} · {accountLabel} · {market}</p>
-          {previewing && <ProgressBar indeterminate ariaLabel="Rendering description preview" />}
-          {preview && <>
-            <p role="status">{preview.stale ? preview.reasons.join(' · ') : 'Matches the recorded description publication.'}</p>
-            {preview.warnings.map((warning, index) => <Banner key={`${index}:${warning}`} tone="warning">{warning}</Banner>)}
-            <iframe title="Buyer-facing eBay description" sandbox="" srcDoc={preview.html} className={styles.preview} />
-          </>}
-          {!preview && !previewing && <EmptyState title="Preview unavailable" description="Resolve the listing message above, then refresh the preview." />}
-          <div className={styles.actions}><Button variant="primary" disabled={busy || previewing || !preview} onClick={() => setPublicationOpen(true)}>Review description publication</Button></div>
+          <div className={styles.previewLine}>
+            <span role="status">{previewing ? 'Drawing the preview…' : preview ? (preview.stale ? preview.reasons.map(sayReason).join(' ') : 'eBay has this description.') : ''}</span>
+            <Button variant="primary" size="sm" heldReason={previewing ? 'The preview is being drawn.' : !preview ? 'There is no preview to send.' : pendingReason} onClick={() => setPublicationOpen(true)}>Review and send to eBay…</Button>
+          </div>
+          {multiListing && selectedAlias && <p className={styles.muted}>{aliasMarkText(selectedAlias.id ? selectedAlias.position : 0, selectedAlias.id ? selectedAlias.label : null)}</p>}
+          {preview?.warnings.map(warning => <Banner key={warning} tone="warning">{sayWarning(warning)}</Banner>)}
+          {/* The last picture stays while the next one is drawn: the page does not jump. */}
+          {preview ? <iframe title="What buyers see on eBay" sandbox="" srcDoc={preview.html} className={styles.preview} data-old={previewing || undefined} />
+            : previewing ? <div className={styles.preview} aria-hidden="true" /> : <EmptyState title="There is no preview" description="Solve the message above, then press Draw again." />}
         </div>
       </Card>
     </div>}
-    {publicationOpen && row?.listing && <PublicationReview productId={row.id} marketplace={market} accountId={destinationAccount} aliasKey={aliasKey} operation="description" onClose={() => { setPublicationOpen(false); setRefresh(n => n + 1) }} onPendingChange={setPublicationPending} />}
-  </div>
+    {publicationOpen && row?.listing && <PublicationReview productId={row.id} marketplace={market} accountId={destinationAccount} accountLabel={accountLabel} aliasKey={aliasKey} operation="description" onClose={() => { setPublicationOpen(false); setRefresh(n => n + 1) }} onPendingChange={setPublicationPending} />}
+  </div></TooltipPortalProvider>
 }

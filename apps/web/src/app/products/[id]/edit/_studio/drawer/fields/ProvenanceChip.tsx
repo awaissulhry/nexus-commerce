@@ -15,26 +15,26 @@
  */
 
 import { InfoTip } from '@/design-system/primitives/InfoTip'
-import { LAYER_HINT, LAYER_LABEL, type Layer } from '../types'
+import { ArrowLeftRight, Clock, HelpCircle, Languages, Link2, Lock, Minus, Pencil, PencilLine, Sigma, type LucideIcon } from 'lucide-react'
+import { LAYER_HINT, LAYER_LABEL, type FieldOrigin, type Layer } from '../types'
 import { Pill } from '@/design-system/primitives/Pill'
 import type { Tone } from '@/design-system/primitives/tone'
 
-/** One mark per layer, none repeated. `🔗` for inherited is the mark the layout spec names. */
-const GLYPH: Record<Layer, string> = {
-  master: '🔗',
-  variant: '✎',
-  alias: '✎',
-  // The narrowest layer there is, and the one most worth telling apart at a glance: a value
-  // pinned on ONE alias AND ONE variation. A second mark, not a shade of the first.
-  aliasVariant: '✎✎',
-  channel: '✎',
-  linked: '⇄',
-  default: '·',
-  locale: '🌐',
-  mapped: 'ƒ',
-  locked: '🔒',
-  channelSnapshot: '◷',
-  unknown: '?',
+/** The outline icons the sheet's own marks use (never an emoji: 🔗 🌐 🔒 stood here until 2026-12-24). */
+const ICON: Record<Layer, LucideIcon> = {
+  master: Link2,
+  variant: Pencil,
+  alias: Pencil,
+  // The narrowest layer there is: a value pinned on ONE alias AND ONE variation.
+  aliasVariant: PencilLine,
+  channel: Pencil,
+  linked: ArrowLeftRight,
+  default: Minus,
+  locale: Languages,
+  mapped: Sigma,
+  locked: Lock,
+  channelSnapshot: Clock,
+  unknown: HelpCircle,
 }
 
 const TONE: Record<Layer, Tone> = {
@@ -51,13 +51,17 @@ export interface ProvenanceChipProps {
    * to stay comparable between two fields.
    */
   from?: string | null
+  /** The words of the scope the record is open in (`fieldOrigin`); the layer's own when absent. */
+  origin?: FieldOrigin
   /** The raw `source` string the server sent, shown verbatim when this build cannot map it. */
   rawSource?: string
 }
 
-export function ProvenanceChip({ layer, from, rawSource }: ProvenanceChipProps) {
-  const hint =
-    layer === 'unknown' && rawSource
+export function ProvenanceChip({ layer, from, rawSource, origin }: ProvenanceChipProps) {
+  const Icon = ICON[layer]
+  const label = origin?.label ?? LAYER_LABEL[layer]
+  const hint = origin && layer !== 'unknown' ? origin.hint
+    : layer === 'unknown' && rawSource
       ? `${LAYER_HINT.unknown} Server said: “${rawSource}”.`
       : from
         ? `${LAYER_HINT[layer]} From ${from}.`
@@ -82,8 +86,8 @@ export function ProvenanceChip({ layer, from, rawSource }: ProvenanceChipProps) 
       {/* InfoTip with `children` deliberately adds neither a tab stop nor an accessible name, so
           the chip carries both — the hint has to reach a screen reader, which never sees the
           bubble. */}
-      <Pill tone={TONE[layer]} tabIndex={0} aria-label={`${LAYER_LABEL[layer]}. ${hint}`} icon={<span aria-hidden>{GLYPH[layer]}</span>}>
-        {LAYER_LABEL[layer]}
+      <Pill tone={TONE[layer]} tabIndex={0} aria-label={`${label}. ${hint}`} icon={<Icon size={11} strokeWidth={2.25} aria-hidden />}>
+        {label}
       </Pill>
     </InfoTip>
   )

@@ -42,6 +42,7 @@ import { ProductRelationshipError } from './product-relationship.service.js'
 import { readAxisValues, UnknownProductError, type StudioSheet } from './studio-sheet.service.js'
 import { getInformationSheet as getStudioSheet } from './information-sheet.js'
 import { informationLocaleFor } from './information-locale.js'
+import { channelReadError } from './projection-channel-error.js'
 import { coordinatesFor, type SheetColumn } from './sheet-columns.service.js'
 import { legacyAliasIndexesPresent } from './listing-alias.service.js'
 import { axisSynonymKey } from '../ebay-theme-axes.js'
@@ -1305,7 +1306,7 @@ async function readProjection(input: ProjectionInput, proposed?: MappingWriteInp
         productId: root.id, scope: 'channel', channel, market, locale: input.locale,
         // P1 — candidate axes and collisions are read per row: each row's own value, not eBay's one listing value.
         ...(input.accountId ? { accountId: input.accountId } : {}), includeMapping: true, rowOwnValues: true,
-      }),
+      }).catch((error: unknown) => { throw channelReadError(channel, error) }),
       getStudioSheet({ productId: root.id, scope: 'master', market, locale: input.locale, includeMapping: false }),
     ])
   const sheetMs = Date.now() - tSheet

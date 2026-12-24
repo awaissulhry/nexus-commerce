@@ -42,7 +42,7 @@ describe('the cell has ONE tooltip', () => {
     // sheet — the producer/consumer split, in the direction that fails quietly.
     for (const rel of SHEETS) {
       const src = read(rel)
-      if (!src.includes('LongTextCell')) continue
+      if (!/<(LongTextCell|SheetLongText)/.test(src) || rel.includes('SheetLongText')) continue
       expect(src, `${rel} renders LongTextCell but contributes no tooltip line`).toContain('longTextTooltipLine(')
     }
   })

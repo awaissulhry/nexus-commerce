@@ -185,7 +185,7 @@ function ProductPerformance() {
         <Card header="Sales" headingLevel={3} description={family ? `This product and its ${analytics.variantCount} ${analytics.variantCount === 1 ? 'variant' : 'variants'}, on every channel.` : 'This product, on every channel.'}>
           {sales?.kind === 'measured' ? (
             <div className={styles.stack}>
-              <MetricStrip metrics={[
+              <MetricStrip size="sm" metrics={[
                 { label: 'Units sold', value: sales.units.toLocaleString('en-GB'), hint: `${sales.avgDailyUnits.toFixed(1)} a day` },
                 { label: 'Revenue', ...revenueTile(sales.revenue) },
                 { label: 'Orders', value: sales.orders.toLocaleString('en-GB') },

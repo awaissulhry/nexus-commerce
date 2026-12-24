@@ -70,8 +70,7 @@ export function ListingsPane({
       <div className={`${styles.note} ${styles.noteInfo}`}>
         <CircleDashed size={14} className={styles.noteIcon} aria-hidden />
         <span>
-          The Shared product is the stored truth, not a channel — it has no listing of its own. Switch the scope bar to a channel
-          to see what that channel holds.
+          The shared product is not a listing itself. Choose a channel in the menu “Editing” above to see its listing.
         </span>
       </div>
     )

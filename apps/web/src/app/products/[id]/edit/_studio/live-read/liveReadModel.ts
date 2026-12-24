@@ -9,7 +9,7 @@ import type { LiveRead, LiveReadError, LiveValue } from '@nexus/shared/live-read
 
 export function formatLiveValue(value: LiveValue): string {
   if (value.state === 'absent') return 'Not on the channel'
-  if (value.state === 'unread') return `Could not read: ${value.reason}`
+  if (value.state === 'unread') return `Could not read: ${readableReason(value.reason)}`
   return text(value.value)
 }
 
@@ -21,9 +21,24 @@ function text(value: unknown): string {
   if (typeof value === 'object') {
     const bag = value as Record<string, unknown>
     if ('amount' in bag) return `${text(bag.amount)} ${typeof bag.currency === 'string' ? bag.currency : ''}`.trim()
-    return JSON.stringify(value)
+    // Amazon wraps every value with the market and the language it is for: the page is about one market already.
+    const parts = Object.entries(bag).filter(([key, part]) => !WRAPPER_KEYS.has(key) && part != null)
+    if ('value' in bag && parts.every(([key]) => key === 'value' || key === 'unit')) return [bag.value, bag.unit].filter(part => part != null).map(text).join(' ')
+    return parts.map(([key, part]) => `${fieldWords(key)}: ${text(part)}`).join(', ')
   }
   return String(value)
+}
+
+const WRAPPER_KEYS = new Set(['marketplace_id', 'language_tag'])
+/** "item_name" as words: "Item name". */
+const fieldWords = (key: string) => { const words = key.replace(/_/g, ' ').trim(); return words ? words[0].toUpperCase() + words.slice(1) : key }
+
+/**
+ * A failed read in words a person can act on. The reader names the login by its internal id
+ * ("Connection cmx… has no credentials — reconnect the account.").
+ */
+export function readableReason(reason: string): string {
+  return /^Connection \S+ has no credentials/.test(reason) ? 'Nexus is not signed in to this account. Sign in again in Settings → Channels, then press “Read again”.' : reason
 }
 
 const fold = (key: string) => key.toLowerCase().replace(/[\s_-]/g, '')
@@ -81,15 +96,21 @@ function parseField(field: string): { root: string; language: string | null; asp
   return { root: field, language: null, aspect: false }
 }
 
-function fieldLabel(field: string): string {
-  const { root, language, aspect } = parseField(field)
+/** A field's name: the sheet's own column name when the sheet has the field, else the channel's name as words. */
+function fieldLabel(field: string, nexus: Record<string, unknown>, labels: Readonly<Record<string, string>>): string {
+  const { root, aspect } = parseField(field)
   if (aspect) return root
-  if (language) return `${root} (${language})`
-  return /^[a-z]+$/.test(root) ? root[0].toUpperCase() + root.slice(1) : root
+  if (root === 'bullet_point') return 'Bullet points'
+  const key = sheetKey(field, nexus, false)
+  return (key && labels[key]) || (/^[a-z_]+$/.test(root) ? fieldWords(root) : root)
 }
 
 /** Where the sheet keeps a publish-review field when its key is not the field id itself. */
-const SHEET_KEYS: Record<string, string> = { title: 'name', pictures: 'imageUrls' }
+const SHEET_KEYS: Record<string, string> = { title: 'name', pictures: 'imageUrls',
+  // Amazon's own names (2026-12-24): without them a listing's title, description and keywords read "—" beside the live text.
+  item_name: 'name', product_description: 'description', generic_keyword: 'keywords' }
+/** The sheet keeps one column per bullet (`bulletPoints_1` … `_10`); Amazon answers with one list. */
+const BULLET = /^bulletPoints_(\d+)$/
 /**
  * E5 — the Etsy sheet keys these columns by their Shared name (`channel-specs/etsy.ts` masterKey; `sheet-columns.service.ts`
  * keys a column by it), so without this Etsy's Tags were never compared with the sheet's Search keywords.
@@ -100,12 +121,18 @@ const ETSY_SET_FIELDS = new Set(['tags', 'materials', 'styles'])
 /** Etsy's value + unit objects: the sheet holds the number and the unit in separate columns, so a plain comparison would lie. */
 const ETSY_NOT_COMPARED = new Set(['item_weight', 'item_dimensions'])
 
-/** The sheet's value for a live field: same key, then its root, then the sheet's own name for it, then the folded root. */
-function sheetValue(field: string, nexus: Record<string, unknown>, etsy = false): unknown {
+/** The sheet's key for a live field: same key, then its root, then the sheet's own name for it, then the folded root. */
+function sheetKey(field: string, nexus: Record<string, unknown>, etsy: boolean): string | undefined {
   const { root } = parseField(field)
-  for (const key of [field, root, SHEET_KEYS[root], etsy ? ETSY_SHEET_KEYS[root] : undefined]) if (key && key in nexus) return nexus[key]
-  const folded = Object.keys(nexus).find(key => fold(key) === fold(root))
-  return folded === undefined ? undefined : nexus[folded]
+  return [field, root, SHEET_KEYS[root], etsy ? ETSY_SHEET_KEYS[root] : undefined].find(key => key && key in nexus)
+    ?? Object.keys(nexus).find(key => fold(key) === fold(root))
+}
+function sheetValue(field: string, nexus: Record<string, unknown>, etsy = false): unknown {
+  const key = sheetKey(field, nexus, etsy)
+  if (key !== undefined) return nexus[key]
+  if (parseField(field).root !== 'bullet_point') return undefined
+  const slots = Object.keys(nexus).filter(k => BULLET.test(k)).sort((a, b) => Number(BULLET.exec(a)![1]) - Number(BULLET.exec(b)![1]))
+  return slots.length ? slots.map(k => nexus[k]).filter(v => v != null && v !== '') : undefined
 }
 
 /** A list as the Etsy review compares it: each item trimmed and lower-cased, once, sorted (a single value is a list of one). */
@@ -114,10 +141,14 @@ const foldedSet = (value: unknown): string[] => [...new Set((Array.isArray(value
 /** Etsy may store a description with Windows line ends and trailing space (the review's own `plain`). */
 const plainText = (value: unknown): string => text(value).replace(/\r\n/g, '\n').trim()
 
+const words = (value: unknown) => text(value).toLocaleLowerCase().split(/[\s,;]+/).filter(Boolean).join(' ')
+
 /** Same or different, by the channel's own rule where it has one (Etsy: the review's), else the shown text. */
 function sameValue(field: string, live: unknown, mine: unknown, etsy: boolean): boolean {
   if (etsy && ETSY_SET_FIELDS.has(field)) return JSON.stringify(foldedSet(live)) === JSON.stringify(foldedSet(mine))
   if (etsy && field === 'description') return plainText(live) === plainText(mine)
+  // Amazon's search keywords are one line of words; the sheet keeps them as a list.
+  if (parseField(field).root === 'generic_keyword') return words(live) === words(mine)
   return text(live).trim() === text(mine).trim()
 }
 
@@ -125,14 +156,16 @@ function sameValue(field: string, live: unknown, mine: unknown, etsy: boolean): 
 const shown = (field: string, value: unknown) => field === 'pictures' && Array.isArray(value) ? `${value.length} ${value.length === 1 ? 'picture' : 'pictures'}` : text(value)
 
 /** Every live content field, compared with the sheet's value for it. */
-export function contentRows(live: LiveRead, nexus: Record<string, unknown>): LiveContentRow[] {
+export function contentRows(live: LiveRead, nexus: Record<string, unknown>, labels: Readonly<Record<string, string>> = {}): LiveContentRow[] {
   const etsy = live.source === 'etsy-listing'
+  // The list above the table names the reason once; every row repeating it hid the table.
+  const said = new Set(live.errors.map(error => error.reason))
   return Object.keys(live.content).sort().map(field => {
     const value = live.content[field]
     const mine = sheetValue(field, nexus, etsy)
     const state: LiveContentRow['state'] = value.state === 'unread' ? 'unread' : value.state === 'absent' ? 'absent'
       : mine === undefined || (etsy && ETSY_NOT_COMPARED.has(field)) ? 'not-compared' : sameValue(field, value.value, mine, etsy) ? 'same' : 'differs'
-    return { field, label: fieldLabel(field), live: value.state === 'value' ? shown(field, value.value) : formatLiveValue(value),
+    return { field, label: fieldLabel(field, nexus, labels), live: value.state === 'value' ? shown(field, value.value) : value.state === 'unread' && said.has(value.reason) ? 'Not read' : formatLiveValue(value),
       nexus: mine === undefined ? null : shown(field, mine), state }
   })
 }
@@ -155,8 +188,9 @@ export function errorGroups(errors: readonly LiveReadError[]): Array<{ label: st
   return [...groups.values()].map(group => {
     const [first] = group
     const names = group.map(e => e.sku ?? e.field).filter((n): n is string => !!n)
-    if (group.length === 1) return { label: first.sku ?? first.field ?? 'Listing', reason: first.reason, names: [] }
+    const reason = readableReason(first.reason)
+    if (group.length === 1) return { label: first.sku ?? first.field ?? 'Listing', reason, names: [] }
     const noun = first.scope === 'sku' ? 'variants' : first.scope === 'field' ? 'fields' : 'parts'
-    return { label: `${group.length} ${noun}`, reason: first.reason, names }
+    return { label: `${group.length} ${noun}`, reason, names }
   })
 }

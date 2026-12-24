@@ -94,7 +94,7 @@ describe('RESTORABLE_FIELDS mirrors the restore allow-list', () => {
 
   it('excludes attributes, which the route cannot restore', () => {
     expect(RESTORABLE_FIELDS.has('attr_material')).toBe(false)
-    expect(notRestorableReason('attr_material', 'unchanged')).toMatch(/Schema attribute/)
+    expect(notRestorableReason('attr_material', 'unchanged')).toMatch(/cannot be put back from here/)
   })
 })
 
@@ -102,7 +102,7 @@ describe('notRestorableReason', () => {
   it('🔴 an `uncertain` field is refused whatever else is true of it', () => {
     // Owner decision: uncertain fields are EXCLUDED, not defaulted off. The server graded them
     // uncertain because no prior value was recorded — restoring writes a value nobody has.
-    expect(notRestorableReason('name', 'uncertain')).toMatch(/never recorded/)
+    expect(notRestorableReason('name', 'uncertain')).toMatch(/old value was not kept/)
     // Uncertainty outranks restorability: `name` IS in the allow-list and still refused.
     expect(RESTORABLE_FIELDS.has('name')).toBe(true)
   })

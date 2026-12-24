@@ -23,7 +23,7 @@
  * provenance is what this drawer is FOR.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import type { GridAction } from '@/design-system/grid/actions/registry'
 import { Drawer } from '@/design-system/components/Drawer'
 import { Tabs } from '@/design-system/components/Tabs'
@@ -306,10 +306,13 @@ export function RecordDrawer<R extends SheetRow = SheetRow>({
 
   // A new record means a new field context. Keeping the previous field selected would show one
   // record's title history under another record's name.
+  // History and Compare open on the field the record was opened from: one choice less (2026-12-24).
+  const columnsRef = useRef(columns)
+  columnsRef.current = columns
   useEffect(() => {
-    setInspecting(null)
+    setInspecting(columnsRef.current.find((c) => c.key === focusKey) ?? null)
     setWriteStates({})
-  }, [row?.id])
+  }, [row?.id, focusKey])
 
   /**
    * ⌘↑ / ⌘↓ step records. Plain arrows are left to the grid — it is live behind this panel and
@@ -373,8 +376,7 @@ export function RecordDrawer<R extends SheetRow = SheetRow>({
               tracking {cell?.inheritedFrom ? `“${cell.inheritedFrom}”` : 'the layer above it'}.
             </p>
             <p>
-              The current value is not kept anywhere the drawer can offer back — the field history records the
-              change, but only as far as the write path records it.
+              The value of today stays in the history of this field. To get it back, type it again.
             </p>
           </>
         ),
@@ -407,8 +409,8 @@ export function RecordDrawer<R extends SheetRow = SheetRow>({
               </p>
               <p>
                 {target.kind === 'channel'
-                  ? `This copy is a pin on ${target.label} — only that listing changes.`
-                  : `This copy changes the shared ${target.label} text, which every listing that follows it inherits.`}
+                  ? `Only the listing on ${target.label} changes.`
+                  : `This changes the shared text (${target.label}). Every listing that follows it changes too.`}
               </p>
               <p>
                 <strong>Currently there:</strong> {String(to.value ?? '(empty)')}
@@ -537,7 +539,7 @@ export function RecordDrawer<R extends SheetRow = SheetRow>({
             <span className={styles.sku}>{row.sku}</span>
             {selling ? <RecordSellingPill sku={row.sku} rowId={row.id} selling={selling} /> : <Pill tone={row.status === 'ACTIVE' ? 'success' : 'neutral'}>{row.status}</Pill>}
             <Pill tone="neutral">{scopeLabel}</Pill>
-            {row.isParent && <Pill tone="neutral">{row.childCount} variations</Pill>}
+            {row.isParent && row.childCount > 0 && <Pill tone="neutral">{row.childCount} {row.childCount === 1 ? 'variation' : 'variations'}</Pill>}
           </span>
         ) : undefined
       }
@@ -548,8 +550,9 @@ export function RecordDrawer<R extends SheetRow = SheetRow>({
                 exactly what the wrong mirror produced — is worse than one that prints nothing. */}
             {completeness
               ? `${completeness.required.filled} of ${completeness.required.total} required fields filled · ${completeness.overall.pct}% complete`
-              : 'completeness not reported for this row'}{' '}
-            · autosaves per field
+              : 'Progress not known for this row'}{' '}
+            {/* A channel record is edited in the sheet, so it does not say that it saves here. */}
+            · {writesRefused ? 'edit the values in the sheet' : 'every change saves by itself'}
           </span>
         ) : undefined
       }

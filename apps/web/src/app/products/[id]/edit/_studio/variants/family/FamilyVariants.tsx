@@ -587,6 +587,7 @@ function FamilyVariantsSurface({ productId, market, locale }: { productId: strin
         onGenerateItem={() => setGenerateOpen(true)}
       />
       <GridSheet
+        className={styles.sheet}
         toolbar={
           <SheetToolbar
             pendingWrite={pending > 0 || writer.busy}

@@ -9,7 +9,7 @@ import type { ChannelSheetRow } from '../sheet/channel/types'
 import { LiveReadDrawer, type LiveReadTarget } from './LiveReadDrawer'
 import type { AxisLink, NexusVariant } from './liveReadModel'
 
-export function useLiveRead(input: Omit<LiveReadTarget, 'accountId' | 'aliasKey'> & { accountId: string | null | undefined; aliasKey: string | null; rows: readonly ChannelSheetRow[] }): {
+export function useLiveRead(input: Omit<LiveReadTarget, 'accountId' | 'aliasKey'> & { accountId: string | null | undefined; aliasKey: string | null; rows: readonly ChannelSheetRow[]; columns?: ReadonlyArray<{ key: string; label: string }> }): {
   menuItem: { id: string; label: string; disabled: boolean; description: string; onSelect: () => void }
   element: ReactNode
 } {
@@ -23,12 +23,13 @@ export function useLiveRead(input: Omit<LiveReadTarget, 'accountId' | 'aliasKey'
   }, [parent])
   const nexusVariants = useMemo<NexusVariant[]>(() => mine.filter(row => row.parentId !== null).map(row => ({ sku: row.sku, values: row.axisValues ?? {} })), [mine])
   const nexusContent = useMemo<Record<string, unknown>>(() => Object.fromEntries(Object.entries(parent?.values ?? {}).map(([key, cell]) => [key, cell?.value])), [parent])
+  const labels = useMemo(() => Object.fromEntries((input.columns ?? []).map(column => [column.key, column.label])), [input.columns])
   const target = useMemo<LiveReadTarget | null>(() => input.accountId ? { productId: input.productId, channel: input.channel, channelLabel: input.channelLabel,
     marketplace: input.marketplace, accountId: input.accountId, aliasKey: alias } : null, [input.productId, input.channel, input.channelLabel, input.marketplace, input.accountId, alias])
   return {
     menuItem: { id: 'read-live', label: 'Read live…', disabled: !target,
       description: target ? 'Read what this listing shows on the channel now. Read only — nothing is changed.' : 'Choose an account to read the live listing.',
       onSelect: () => setOpen(true) },
-    element: target && open ? <LiveReadDrawer open={open} onClose={() => setOpen(false)} target={target} links={links} nexusVariants={nexusVariants} nexusContent={nexusContent} /> : null,
+    element: target && open ? <LiveReadDrawer open={open} onClose={() => setOpen(false)} target={target} links={links} nexusVariants={nexusVariants} nexusContent={nexusContent} labels={labels} /> : null,
   }
 }

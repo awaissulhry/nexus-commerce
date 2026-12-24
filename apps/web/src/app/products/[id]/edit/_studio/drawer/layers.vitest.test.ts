@@ -21,6 +21,7 @@ import { describe, expect, it } from 'vitest'
 import { pimFile } from './api-source.testutil'
 
 import {
+  fieldOrigin,
   isInherited,
   isOwnValue,
   LAYER_HINT,
@@ -211,5 +212,21 @@ describe('following channel snapshots', () => {
     expect(LAYER_HINT.channelSnapshot).toContain('not an operator pin')
     expect(isOwnValue({ source: 'channelSnapshot' })).toBe(false)
     expect(resolveLayer({ source: 'master', layer: 'master' })).toBe('master')
+  })
+})
+
+describe('2026-12-24 — the record of the Shared product', () => {
+  const own = { layer: 'master', source: 'masterColumn', pinned: false, inherited: false }
+  it('a row\'s own value is its own there, though nothing is "pinned"; the same cell on a channel still follows', () => {
+    expect(isOwnValue(own, 'master')).toBe(true)
+    expect(isOwnValue({ ...own, inherited: true }, 'master')).toBe(false)
+    expect(isOwnValue(undefined, 'master')).toBe(true) // an empty field opens as a box to type in
+    expect(isOwnValue(own, 'channel')).toBe(false)
+  })
+  it('the chip names the parent by its SKU, and says nothing on an own value', () => {
+    expect(fieldOrigin('master', { scopeKind: 'master', own: true, parentSku: 'RV-1' })).toBeNull()
+    expect(fieldOrigin('master', { scopeKind: 'master', own: false, parentSku: 'RV-1' })).toEqual({ label: 'Inherited', hint: 'This value comes from RV-1. Type a value to give this row its own.' })
+    expect(fieldOrigin('variant', { scopeKind: 'master', own: true, parentSku: 'RV-1' })?.label).toBe('Own value')
+    expect(fieldOrigin('master', { scopeKind: 'channel', own: false })?.label).toBe('Shared')
   })
 })

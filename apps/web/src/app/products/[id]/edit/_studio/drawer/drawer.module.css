@@ -133,6 +133,12 @@
   outline: none;
   box-shadow: var(--nds-focus-ring);
 }
+/* The arrow beside the name, not above it (an icon is a block of its own here). */
+.groupName {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .groupCount {
   font-weight: 400;
   color: var(--nds-text-muted);
@@ -153,7 +159,9 @@
    grid, and moving the caret in here would end that. */
 .fieldFocused {
   border-radius: var(--nds-radius-md);
-  box-shadow: 0 0 0 2px var(--nds-primary);
+  /* Clear of the label and the box: at 0 the ring cut through the first letter. */
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 6px;
 }
 .fieldHead {
   display: flex;
@@ -161,6 +169,15 @@
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 4px;
+}
+/* An own value has no chip: its two small buttons stand on the label's line, not on an empty line of their own. */
+.fieldHeadBare {
+  justify-content: flex-end;
+  margin-bottom: -20px;
+}
+.fieldHeadBare .fieldActions {
+  position: relative;
+  z-index: 1;
 }
 .fieldActions {
   display: inline-flex;
@@ -737,6 +754,7 @@
 .rpBtn {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 2px;
   width: 100%;
   padding: 7px 10px;

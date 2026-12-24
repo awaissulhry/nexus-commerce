@@ -25,7 +25,7 @@
 import type { ReactNode } from 'react'
 import type { SellingState, StatusTarget } from '@nexus/shared/listing-actions'
 import { SEND_MODE_LABEL, type PublishActionCell, type SendMode, type WaitingCounts } from '@nexus/shared/publish-actions'
-import { channelLabel } from '@nexus/shared/channel-label'
+import { channelLabel, channelPlace } from '@nexus/shared/channel-label'
 import { DetailPopover } from '@/design-system/components'
 import {
   PublishActionView, SELLING_STATE_TONE, SELLING_STATE_WORD, STATUS_TARGET_WORD, SellingStatusView, waitingSetPhrase,
@@ -46,7 +46,8 @@ type MarketCell = Pick<PublishActionCell, 'channel' | 'marketplace' | 'aliasKey'
  * yet leaves "· alias".
  */
 export function marketLabel(cell: MarketCell): string {
-  const base = `${channelLabel(cell.channel)} · ${cell.marketplace}`
+  // "Shopify", never "Shopify · GLOBAL": one listing there sells in every country.
+  const base = channelPlace(cell.channel, cell.marketplace)
   if (!cell.aliasKey) return base
   const position = typeof cell.aliasPosition === 'number' && cell.aliasPosition > 0 ? cell.aliasPosition : null
   const label = cell.aliasLabel?.trim() || null

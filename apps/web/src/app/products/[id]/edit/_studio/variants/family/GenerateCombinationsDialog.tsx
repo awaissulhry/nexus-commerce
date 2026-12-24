@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Field, Modal } from '@/design-system/components'
+import { Banner, Field, Modal } from '@/design-system/components'
 import { Button, Input, Tag, TokenChip } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import type { AxisSummary } from './coverage'
@@ -85,14 +85,14 @@ export function GenerateCombinationsDialog({ open, productId, version, parentSku
   return <Modal open={open} size="md" title="Generate combinations"
     subtitle={`${parentSku} · ${axes.map(a => a.label).join(' × ')} · every combination that does not exist yet becomes a variant`}
     onClose={() => { if (!busy) onClose() }} footer={<>
-      <Button size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
-      <Button size="sm" variant="primary" disabled={busy || previewing || reviewedKey !== key || !count || !!preview?.skipped.some(row => row.reason === 'sku_collision')}
-        title={!count ? 'Every combination already exists — add a value to create variants' : undefined}
-        onClick={() => void create()}>{busy ? 'Creating…' : `Create ${count} variants`}</Button>
+      <Button size="sm" heldReason={busy ? 'Creating the variants. Wait a moment.' : null} onClick={onClose}>Cancel</Button>
+      <Button size="sm" variant="primary" aria-busy={busy || undefined} heldReason={busy ? 'Creating the variants. Wait a moment.' : previewing || (reviewedKey !== key && !error) ? 'Nexus is counting the combinations.' : error ? 'Solve the message first.'
+        : preview?.skipped.some(row => row.reason === 'sku_collision') ? 'Some of these SKUs are used already. Change the pattern.' : !count ? 'Every combination exists already. Add a value above.' : null}
+        onClick={() => void create()}>{busy ? 'Creating…' : `Create ${count} ${count === 1 ? 'variant' : 'variants'}`}</Button>
     </>}>
     <div className={styles.dialog}>
       {axes.map(axis => <div key={axis.key} className={styles.axisSection}>
-        <Field label={axis.label} hint={`${axis.values.length} existing values${added[axis.key]?.length ? ` · ${added[axis.key].length} new` : ''}`}>
+        <Field label={axis.label} hint={`${axis.values.length} ${axis.values.length === 1 ? 'value' : 'values'}${added[axis.key]?.length ? ` · ${added[axis.key].length} new` : ''}`}>
           <div className={styles.valueRow}>
             {axis.values.map(value => <Tag key={value.code} tone="neutral">{value.label}</Tag>)}
             {(added[axis.key] ?? []).map(value => <TokenChip key={value} removeLabel={`Remove ${value}`} onRemove={() => setAdded(current => ({ ...current, [axis.key]: current[axis.key].filter(v => v !== value) }))}>+ {value}</TokenChip>)}
@@ -106,8 +106,8 @@ export function GenerateCombinationsDialog({ open, productId, version, parentSku
           <Input size="sm" fieldClassName={styles.patternField} aria-label="SKU pattern" value={pattern} disabled={busy} onChange={e => setPatternEdit(e.target.value)} />
         </Field>
         <span className={styles.preview}>
-          {Object.entries(preview?.codes ?? {}).map(([axis, codes]) => <span key={axis}>Codes: {Object.entries(codes).map(([value, code]) => `${value} → ${code}`).join(', ')} · </span>)}
-          {preview?.plan[0] && <>first new SKU <code>{preview.plan[0].sku}</code> · title and price copy from the nearest sibling; stock starts at 0</>}
+          {Object.entries(preview?.codes ?? {}).map(([axis, codes]) => <span key={axis}>Codes: {Object.entries(codes).map(([value, code]) => `${value} → ${code}`).join(', ')}. </span>)}
+          {preview?.plan[0] && <>The first new SKU is <code>{preview.plan[0].sku}</code>. The title and the price come from the nearest variant. The stock starts at 0.</>}
         </span>
         {axes.flatMap(axis => (added[axis.key] ?? []).map(value => <Field key={`${axis.key}:${value}`} label={`Code for ${value}`}>
           <Input size="sm" aria-label={`Code for ${value}`} value={codeEdit[axis.key]?.[value] ?? defaultCode(value)} disabled={busy}
@@ -116,10 +116,10 @@ export function GenerateCombinationsDialog({ open, productId, version, parentSku
         {!!preview?.skuConventionWarnings.length && <span className={styles.preview}>Check the SKU convention: {preview.skuConventionWarnings.map(w => `${w.value} → ${w.code}; existing ${w.exampleSku}`).join(' · ')}</span>}
       </div>
       <div className={styles.summary} role="status">{previewing ? 'Checking combinations…' : preview && <span>
-        <b>{Object.values(request.axisValues).map(v => v.length).join(' × ')} = {preview.counts.combinations}</b> combinations · {preview.counts.existing} exist · <b>{count} will be created</b> as drafts, excluded from every channel until you include them
+        <b>{Object.values(request.axisValues).map(v => v.length).join(' × ')} = {preview.counts.combinations}</b> combinations · {preview.counts.existing} exist · <b>{count} will be created</b> as drafts. No channel gets them until you tick them
       </span>}</div>
-      {!!preview?.skipped.filter(row => row.reason === 'sku_collision').length && <p role="alert">SKUs already in use: {preview.skipped.filter(row => row.reason === 'sku_collision').map(row => row.sku).join(', ')}. Edit the pattern before creating.</p>}
-      {error && <p role="alert">{error}</p>}
+      {!!preview?.skipped.filter(row => row.reason === 'sku_collision').length && <Banner tone="danger" title="These SKUs are used already">{preview.skipped.filter(row => row.reason === 'sku_collision').map(row => row.sku).join(', ')}. Change the pattern.</Banner>}
+      {error && <Banner tone="danger" title="That did not work">{error}</Banner>}
     </div>
   </Modal>
 }

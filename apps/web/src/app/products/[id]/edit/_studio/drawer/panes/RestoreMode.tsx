@@ -50,9 +50,9 @@ function show(v: unknown): string {
 }
 
 const COVERAGE_WORD: Record<FieldCoverage, string> = {
-  unchanged: 'unchanged since',
-  reconstructed: 'recovered',
-  uncertain: 'not recorded',
+  unchanged: 'not changed since',
+  reconstructed: 'old value found',
+  uncertain: 'old value not recorded',
 }
 
 export interface RestoreModeProps {
@@ -70,9 +70,11 @@ export interface RestoreModeProps {
   onRestored: (currentVersion?: number) => void
   /** The formula verb (#488) — a different write from `onRestore`, not a mode of it. */
   onRestoreFormula: (auditLogId: string) => Promise<{ ok: boolean; message?: string }>
+  /** The column's name for a stored field ("Brand", not "brand"). */
+  labelOf?: (field: string) => string
 }
 
-export function RestoreMode({ recordState, restorePoints, confirm, onRestore, onRestored, onRestoreFormula }: RestoreModeProps) {
+export function RestoreMode({ recordState, restorePoints, confirm, onRestore, onRestored, onRestoreFormula, labelOf = String }: RestoreModeProps) {
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<string | null>(null)
@@ -114,23 +116,21 @@ export function RestoreMode({ recordState, restorePoints, confirm, onRestore, on
       title: `Restore ${chosen.length} field${chosen.length === 1 ? '' : 's'} to ${new Date(at).toLocaleString()}?`,
       body: (
         <>
-          <p>These Shared product values are overwritten with the values from that time:</p>
+          <p>The shared product gets these old values back:</p>
           <ul>
             {chosen.slice(0, 8).map((r) => (
               <li key={r.field}>
-                <strong>{r.field}</strong>: {show(r.now)} → {show(r.was)}
+                <strong>{labelOf(r.field)}</strong>: {show(r.now)} → {show(r.was)}
               </li>
             ))}
             {chosen.length > 8 && <li>…and {chosen.length - 8} more</li>}
           </ul>
           {/* Every true thing the operator needs, and nothing that overstates it. */}
           <p>
-            The values being replaced are recorded first, so this restore appears in each field&rsquo;s history
-            and can itself be undone.
+            The values of today are kept in the history of each field, so you can go back.
           </p>
           <p>
-            This writes the <strong>Shared product</strong>, so it affects every channel that inherits these
-            fields — but it makes no marketplace call: nothing is published by restoring.
+            Every channel that follows these fields shows the old values again here in Nexus. Nothing is sent to a marketplace.
           </p>
           {data?.warnings?.map((w) => (
             <p key={w}>
@@ -156,7 +156,7 @@ export function RestoreMode({ recordState, restorePoints, confirm, onRestore, on
     }
     // Depends on the stable `confirm.confirm` callback, not the whole api object — the second half
     // of #153's fix, and the half that keeps working even if a future hook forgets to memoise.
-  }, [at, picked, rows, confirm.confirm, onRestore, onRestored, data])
+  }, [at, picked, rows, confirm.confirm, onRestore, onRestored, data, labelOf])
 
   /**
    * A formula point does NOT go through the reconstruction flow.
@@ -174,23 +174,21 @@ export function RestoreMode({ recordState, restorePoints, confirm, onRestore, on
         body: (
           <>
             <p>
-              This puts the formula back on <strong>{f.fieldKey}</strong> and recalculates it, replacing
-              whatever literal value was typed over it.
+              This puts the formula back on <strong>{labelOf(f.fieldKey)}</strong> and calculates it again. The value typed over it
+              goes away.
             </p>
             {f.expr ? (
               <p>
-                The formula being restored: <code>{f.expr}</code>
+                The formula: <code>{f.expr}</code>
               </p>
             ) : (
               // 🔴 Never an opaque id dressed up as a formula. `expr` is nullable on the wire.
               <p>
-                The expression was not recorded on this entry, so it cannot be shown here — the server
-                restores it from the pinned row either way.
+                The text of the formula was not kept with this change, so it cannot be shown here. It can still be put back.
               </p>
             )}
             <p>
-              Re-evaluating may cascade to cells that depend on this one. It writes no marketplace:
-              nothing is published by restoring.
+              Cells that use this one may change too. Nothing is sent to a marketplace.
             </p>
           </>
         ),
@@ -203,10 +201,10 @@ export function RestoreMode({ recordState, restorePoints, confirm, onRestore, on
       setResult(null)
       const res = await onRestoreFormula(f.auditLogId)
       setBusy(false)
-      setResult(res.ok ? `Formula re-applied to ${f.fieldKey}.` : (res.message ?? 'Could not re-apply the formula.'))
+      setResult(res.ok ? `The formula is back on ${labelOf(f.fieldKey)}.` : (res.message ?? 'Could not re-apply the formula.'))
       if (res.ok) onRestored(undefined)
     },
-    [confirm.confirm, onRestoreFormula, onRestored],
+    [confirm.confirm, onRestoreFormula, onRestored, labelOf],
   )
 
   return (
@@ -222,6 +220,7 @@ export function RestoreMode({ recordState, restorePoints, confirm, onRestore, on
         busy={recordState.status === 'loading'}
         onPick={(iso) => recordState.load(iso)}
         onPickFormula={runFormula}
+        labelOf={labelOf}
       />
 
       {/**
@@ -244,8 +243,7 @@ export function RestoreMode({ recordState, restorePoints, confirm, onRestore, on
         <div className={`${styles.note} ${styles.noteInfo}`}>
           <History size={14} className={styles.noteIcon} aria-hidden />
           <span>
-            Choose a moment above to see what this record held then. Values are reconstructed from what was
-            recorded about the changes since — not from a stored copy, so some fields cannot be recovered.
+            Choose a moment above to see the values of that time. Some old values were not kept, so not every field can go back.
           </span>
         </div>
       )}
@@ -253,21 +251,21 @@ export function RestoreMode({ recordState, restorePoints, confirm, onRestore, on
       {recordState.status === 'loading' && (
         <div className={`${styles.note} ${styles.noteInfo}`}>
           <Spinner size={14} />
-          <span>Walking the audit trail back…</span>
+          <span>Reading the values of that time…</span>
         </div>
       )}
 
       {recordState.status === 'unavailable' && (
         <div className={`${styles.note} ${styles.noteWarn}`}>
           <AlertTriangle size={14} className={styles.noteIcon} aria-hidden />
-          <span>Time-travel is not available on this API build.</span>
+          <span>Old values cannot be read right now.</span>
         </div>
       )}
 
       {recordState.status === 'error' && (
         <div className={`${styles.note} ${styles.noteError}`}>
           <AlertTriangle size={14} className={styles.noteIcon} aria-hidden />
-          <span>Could not reconstruct: {recordState.error}</span>
+          <span>The values of that time could not be read: {recordState.error} Choose the moment again to try again.</span>
         </div>
       )}
 
@@ -285,7 +283,7 @@ export function RestoreMode({ recordState, restorePoints, confirm, onRestore, on
           {rows.length === 0 ? (
             <div className={`${styles.note} ${styles.noteInfo}`}>
               <Info size={14} className={styles.noteIcon} aria-hidden />
-              <span>Nothing differs between now and then — there is nothing to restore.</span>
+              <span>All values are the same as at that time. Choose an older moment to go further back.</span>
             </div>
           ) : (
             <>
@@ -303,7 +301,7 @@ export function RestoreMode({ recordState, restorePoints, confirm, onRestore, on
                     }
                   />
                   <span className={styles.restoreField}>
-                    <span className={styles.cmpTarget}>{r.field}</span>
+                    <span className={styles.cmpTarget}>{labelOf(r.field)}</span>
                     <span className={styles.hMeta}>{COVERAGE_WORD[r.coverage]}</span>
                     <span className={styles.hDiff}>
                       <span className={styles.hOld}>{show(r.now)}</span>
@@ -322,7 +320,7 @@ export function RestoreMode({ recordState, restorePoints, confirm, onRestore, on
                   {blocked.map((r) => (
                     <div key={r.field} className={styles.restoreRow}>
                       <span className={styles.restoreField}>
-                        <span className={styles.cmpTarget}>{r.field}</span>
+                        <span className={styles.cmpTarget}>{labelOf(r.field)}</span>
                         <span className={styles.absent}>{r.blocked}</span>
                       </span>
                     </div>
@@ -364,7 +362,9 @@ function RestorePointList({
   busy,
   onPick,
   onPickFormula,
+  labelOf,
 }: {
+  labelOf: (field: string) => string
   points: RestorePointsState
   selected: string | null
   busy: boolean
@@ -384,7 +384,7 @@ function RestorePointList({
     return (
       <div className={`${styles.note} ${styles.noteWarn}`}>
         <AlertTriangle size={14} className={styles.noteIcon} aria-hidden />
-        <span>The restore-points read has not shipped on this API build.</span>
+        <span>The earlier moments cannot be read right now.</span>
       </div>
     )
   }
@@ -393,7 +393,7 @@ function RestorePointList({
     return (
       <div className={`${styles.note} ${styles.noteError}`}>
         <AlertTriangle size={14} className={styles.noteIcon} aria-hidden />
-        <span>Could not read the recorded moments: {points.error}.</span>
+        <span>The earlier moments could not be read: {points.error}</span>
       </div>
     )
   }
@@ -408,12 +408,10 @@ function RestorePointList({
         <Info size={14} className={styles.noteIcon} aria-hidden />
         <span>
           {c && c.auditRowsScanned > 0
-            ? `No moment here can be restored. ${c.auditRowsScanned} recorded ${
-                c.auditRowsScanned === 1 ? 'row' : 'rows'
-              }, of which ${c.eventRowsExcluded} record an event rather than values${
-                c.unreadableRowsExcluded > 0 ? ` and ${c.unreadableRowsExcluded} could not be read` : ''
+            ? `No earlier values to go back to. ${c.auditRowsScanned === 1 ? 'One change is' : `${c.auditRowsScanned} changes are`} recorded, but without field values${
+                c.unreadableRowsExcluded > 0 ? ` (${c.unreadableRowsExcluded} could not be read)` : ''
               }.`
-            : 'Nothing has been recorded for this record yet.'}
+            : 'No change is recorded for this product yet.'}
         </span>
       </div>
     )
@@ -429,11 +427,15 @@ function RestorePointList({
           busy={busy}
           onPick={onPick}
           onPickFormula={onPickFormula}
+          labelOf={labelOf}
         />
       ))}
     </ul>
   )
 }
+
+/** What happened, in a word a person uses; the server's action names are for the log. */
+const ACTION_WORD: Record<string, string> = { update: 'edit', create: 'created', restore: 'restore', delete: 'deleted', import: 'import' }
 
 function RestorePointRow({
   point,
@@ -441,14 +443,16 @@ function RestorePointRow({
   busy,
   onPick,
   onPickFormula,
+  labelOf,
 }: {
+  labelOf: (field: string) => string
   point: RestorePoint
   selected: boolean
   busy: boolean
   onPick: (iso: string) => void
   onPickFormula: (point: RestorePoint) => void
 }) {
-  const reason = notRestorablePointReason(point)
+  const reason = notRestorablePointReason(point, labelOf)
   const n = point.restorableFields.length
   return (
     <li className={`${styles.rpRow} ${selected ? styles.rpRowOn : ''}`}>
@@ -477,13 +481,13 @@ function RestorePointRow({
                 out apart, and invisible in the props, where they are two children. */}
             {' · '}
             <span className={styles.rpMeta}>
-          {point.action}
-          {point.actor ? ` · ${point.actor}` : ''}
+          {ACTION_WORD[point.action] ?? 'change'}
+          {point.actorName ? ` · ${point.actorName}` : ''}
           {/* The row says which verb it is, so the two are distinguishable before clicking. */}
           {point.restoreVia === 'formula'
-            ? ` · formula on ${point.formula?.fieldKey ?? 'a field'}`
+            ? ` · formula on ${point.formula ? labelOf(point.formula.fieldKey) : 'a field'}`
             : point.restorable
-              ? ` · ${n} field${n === 1 ? '' : 's'} restorable`
+              ? ` · ${n === 1 ? labelOf(point.restorableFields[0]) : `${n} fields`} can go back`
               : ''}
             </span>
           </>

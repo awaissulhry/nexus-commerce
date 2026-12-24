@@ -57,7 +57,7 @@ export function ProjectionPreflight({ productId, channel, marketplace, accountId
         {/* An honest failure, not an empty panel: a check that could not run and a check that found
             nothing look identical, and only one of them is a statement about the listing. */}
         {!sheet.loading && sheet.error && <p role="alert">The information check could not run: {sheet.error}</p>}
-        {!sheet.loading && !sheet.error && !alias && <p role="status">This coordinate has no listing to check yet.</p>}
+        {!sheet.loading && !sheet.error && !alias && <p role="status">There is no listing to check here yet.</p>}
         {alias && (
           <AliasPublishControl
             alias={alias}

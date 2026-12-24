@@ -258,10 +258,16 @@ function Projection({ source, productId }: { source: ProjectionSource; productId
 
   const overflow = useMemo<MenuItemDef[]>(() => overflowVerbs(() => setPreflightOpen(true), page), [page])
 
-  if (state.backendMissing || (state.error && !page)) return <SheetLoadError label="channel variants" unavailable={state.backendMissing} onRetry={state.reload} />
+  if (state.backendMissing || (state.error && !page)) return <SheetLoadError label="the variants of this channel" unavailable={state.backendMissing} message={state.backendMissing ? null : state.error} onRetry={state.reload} />
 
   return (
     <div className="nds-vp-channel" data-dock-open={dockOpen ? 'true' : 'false'}>
+      {/* A re-read that failed used to say nothing: the old rows looked like the newest ones. */}
+      {page && state.error && (
+        <div className="nds-vp-notice">
+          <Banner tone="warning" title="These rows may be old" action={<Button size="sm" onClick={state.reload}>Try again</Button>}>{state.error}</Banner>
+        </div>
+      )}
       {page && <MappingBand page={page} editing={dockOpen} onEditMapping={() => setDockOpen(true)} />}
 
       <GridSheet

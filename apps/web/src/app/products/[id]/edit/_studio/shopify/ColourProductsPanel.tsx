@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link2, RefreshCw, Search } from 'lucide-react'
 import { AsyncListboxPanel, Banner, Card, Disclosure, Field, KeyValue, Modal, Thumbnail, type ListboxPanelOption } from '@/design-system/components'
-import { Button, Checkbox, Input, Pill, Select, Toggle } from '@/design-system/primitives'
+import { Button, Checkbox, Input, Pill, Select, Skeleton, Toggle } from '@/design-system/primitives'
 import { linkedEndpoint, linkedRequest } from './api'
 import { colourNameClash, colourNameToSend, colourRows, confirmBlockers, confirmWrites, defaultColourName, fullSyncEffects, NOT_ON_SHOPIFY, notOnShopifyWords, pickSize, sizeMapAxes, sizeMapOf,
   swatchGroupWords, syncWords, type ColourRowModel, type ColourView, type SizeMapAxis, type StoreProduct } from './colourProducts'
@@ -46,7 +46,7 @@ export function ColourProductsPanel({ linkedPath, canEdit, canPublish }: { linke
     return linkedRequest<ColourView>(path)
   }, () => enabled ? 'Colour products are on for this store. Nothing was written to Shopify.' : 'Colour products are off for this store: the colour sync stops for every family of it.')
 
-  if (!view) return <Card header="Colour products" headingLevel={3}>{error ? <Banner tone="danger" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>{error}</Banner> : <p role="status">Loading colour products…</p>}</Card>
+  if (!view) return <Card header="Colour products" headingLevel={3}>{error ? <Banner tone="danger" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>{error}</Banner> : <div className={styles.panel} role="status" aria-label="Reading the colour products"><Skeleton height={16} width="45%" /><Skeleton height={16} width="70%" /></div>}</Card>
   if (view.plan.mode !== 'colour-products') return null
   const rows = colourRows(view), state = syncWords(view), off = notOnShopifyWords(view)
   const planErrors = view.plan.issues.filter(i => i.severity === 'error')
@@ -57,9 +57,9 @@ export function ColourProductsPanel({ linkedPath, canEdit, canPublish }: { linke
         <span className={styles.switch}><Toggle checked={view.settings.enabled} disabled={busy || !canPublish} aria-label="Colour products for this Shopify store" onChange={next => { void saveSwitch(next) }} />
           <span>Colour products for this store: <strong>{view.settings.enabled ? 'On' : 'Off'}</strong>{!canPublish && ' (you may not change it)'}</span></span>
         <span className={styles.actions}>
-          <Button size="sm" disabled={busy} onClick={() => void load()}><RefreshCw size={14} aria-hidden />Reload</Button>
-          <Button size="sm" disabled={busy || !canEdit} onClick={() => void find()}><Search size={14} aria-hidden />Find products</Button>
-          {view.sync?.linked && view.sync.adoptOnly && <Button size="sm" variant="secondary" disabled={busy || !canPublish || !view.settings.enabled} onClick={() => setFullSyncOpen(true)}>Start full sync…</Button>}
+          <Button size="sm" heldReason={busy ? 'Nexus is working with Shopify. Wait a moment.' : null} onClick={() => void load()}><RefreshCw size={14} aria-hidden />Reload</Button>
+          <Button size="sm" heldReason={busy ? 'Nexus is working with Shopify. Wait a moment.' : !canEdit ? 'You may look at products, not change them.' : null} onClick={() => void find()}><Search size={14} aria-hidden />Find products</Button>
+          {view.sync?.linked && view.sync.adoptOnly && <Button size="sm" variant="secondary" heldReason={busy ? 'Nexus is working with Shopify. Wait a moment.' : !canPublish ? 'You may not send changes to Shopify.' : !view.settings.enabled ? 'Switch colour products on for this store first.' : null} onClick={() => setFullSyncOpen(true)}>Start full sync…</Button>}
         </span>
       </div>
       <p className={styles.hint}>{state.text}</p>
@@ -128,10 +128,10 @@ function ColourRow({ model, group, busy, canEdit, canPublish, replace, onReplace
     <div className={styles.rowHead}>
       <div className={styles.colour}><strong>{model.name}</strong><Pill tone={tone}>{label}</Pill></div>
       <span className={styles.actions}>
-        {model.status !== 'linked' && <Button size="sm" disabled={busy || !canEdit} onClick={onPick}><Search size={14} aria-hidden />{model.product ? 'Choose another product…' : 'Choose product…'}</Button>}
-        {model.chosenByOperator && <Button size="sm" variant="ghost" disabled={busy || !canEdit} onClick={onClear}>Clear choice</Button>}
-        {model.canPairSizes && <Button size="sm" variant="secondary" disabled={busy || !canPublish} onClick={onPairSizes}>Pair sizes…</Button>}
-        {model.status !== 'linked' && <Button size="sm" variant="primary" disabled={busy || !canPublish || blockers.length > 0} onClick={onConfirm}><Link2 size={14} aria-hidden />Confirm…</Button>}
+        {model.status !== 'linked' && <Button size="sm" heldReason={busy ? 'Nexus is working with Shopify. Wait a moment.' : !canEdit ? 'You may look at products, not change them.' : null} onClick={onPick}><Search size={14} aria-hidden />{model.product ? 'Choose another product…' : 'Choose product…'}</Button>}
+        {model.chosenByOperator && <Button size="sm" variant="ghost" heldReason={busy ? 'Nexus is working with Shopify. Wait a moment.' : !canEdit ? 'You may look at products, not change them.' : null} onClick={onClear}>Clear choice</Button>}
+        {model.canPairSizes && <Button size="sm" variant="secondary" heldReason={busy ? 'Nexus is working with Shopify. Wait a moment.' : !canPublish ? 'Switch colour products on for this store first, or ask for the right to publish.' : null} onClick={onPairSizes}>Pair sizes…</Button>}
+        {model.status !== 'linked' && <Button size="sm" variant="primary" heldReason={busy ? 'Nexus is working with Shopify. Wait a moment.' : !model.product ? 'Choose the Shopify product first.' : !canPublish ? 'Switch colour products on for this store first, or ask for the right to publish.' : blockers.length ? 'Solve what stands below first.' : null} onClick={onConfirm}><Link2 size={14} aria-hidden />Confirm…</Button>}
       </span>
     </div>
     {model.product

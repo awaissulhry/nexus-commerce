@@ -25,13 +25,12 @@ describe('a column opens at least as wide as its name', () => {
 })
 
 describe('a stored width that nobody chose', () => {
-  const columns = [{ key: 'description', width: 110 }, { key: 'brand', width: 160 }, { key: 'progress:EBAY:IT', width: 199 }]
-  const opening = (id: string) => ({ description: 240, brand: 160, 'progress:EBAY:IT': 199 }[id])
+  const columns = [{ key: 'description', label: 'Description', kind: 'longtext', width: 110 }, { key: 'brand', label: 'Brand', width: 160 }, { key: 'progress:EBAY:IT', label: 'eBay · IT · Shop · ★ Main listing', width: 199 }]
   it('gives way to the width the name needs', () => {
-    expect(untouchedWidths([{ colId: 'description', width: 110 }, { colId: 'brand', width: 160 }, { colId: 'progress:EBAY:IT', width: 152 }], columns, opening))
+    expect(untouchedWidths([{ colId: 'description', width: 110 }, { colId: 'brand', width: 160 }, { colId: 'progress:EBAY:IT', width: 152 }], columns))
       .toEqual([{ colId: 'description', width: 240 }, { colId: 'progress:EBAY:IT', width: 199 }])
   })
   it('a width the person dragged stays, narrower or wider', () => {
-    expect(untouchedWidths([{ colId: 'description', width: 90 }, { colId: 'progress:EBAY:IT', width: 120 }, { colId: 'brand', width: 400 }], columns, opening)).toEqual([])
+    expect(untouchedWidths([{ colId: 'description', width: 90 }, { colId: 'progress:EBAY:IT', width: 120 }, { colId: 'brand', width: 400 }], columns)).toEqual([])
   })
 })

@@ -42,6 +42,9 @@ import { projectionActionRow, type ProjectionRow } from './rows'
 import { SCOPE_PROGRESS_COLUMN, coordinateProgressValue, listingsHref, openInSheetAction, progressColumn, type CoordinateReadinessColumn } from '../../sheet/progressColumns'
 import { studioRowId } from '../../sheet/channel/types'
 
+/** The engine's own class: a group's name starts where its first column starts, as on the sheet (else AG centres it). */
+const GROUP_START = 'nds-ag-group-start'
+
 /** What the cells need from the surface, read at paint time. */
 export interface ProjectionCellContext {
   page: ProjectionPage
@@ -322,7 +325,7 @@ export function projectionColumns(host: ProjectionCellHost, page: ProjectionPage
 
   return [
     {
-      headerName: 'PRODUCT',
+      headerName: 'Product', headerClass: GROUP_START,
       groupId: 'product',
       children: [
         {
@@ -349,18 +352,18 @@ export function projectionColumns(host: ProjectionCellHost, page: ProjectionPage
     /* The progress column has its OWN header group: inside the pinned Product group it split the group across the
        pinned boundary and AG drew "PRODUCT" twice (measured on production, 2026-09-27). */
     {
-      headerName: 'PROGRESS',
+      headerName: 'Progress', headerClass: GROUP_START,
       groupId: 'progress',
       children: [progressOfCoordinate(host, page.coordinate.label)],
     },
     {
-      headerName: coordinate,
+      headerName: coordinate, headerClass: GROUP_START,
       groupId: 'coordinate',
       children: [
         {
           colId: '__included',
           headerName: 'Included',
-          headerTooltip: 'Whether this variant is part of the listing on this coordinate',
+          headerTooltip: 'Is this variant part of the listing here',
           width: 108,
           minWidth: 108,
           maxWidth: 108,

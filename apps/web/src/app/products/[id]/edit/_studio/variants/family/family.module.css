@@ -100,3 +100,14 @@
   min-height: 0;
   min-width: 0;
 }
+
+/* On a phone the band's 40 px line cannot hold the axes and the two verbs: "Add variant" ran off the screen and the axes
+   were gone. There the axes take their line and the verbs the next one. */
+@media (max-width: 760px) {
+  .band { height: auto; flex-wrap: wrap; row-gap: 8px; padding-block: 8px; }
+  .band > :global(.nds-pageband-main) { flex: 1 1 100%; flex-wrap: wrap; overflow: visible; }
+  .band > :global(.nds-pageband-right) { margin-left: 0; }
+  /* The rows keep a height to work in; the page scrolls instead of cutting the footer off. */
+  .surface { overflow-y: auto; }
+  .surface > .sheet { flex: none; min-height: 440px; }
+}

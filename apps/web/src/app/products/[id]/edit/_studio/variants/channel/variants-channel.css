@@ -261,3 +261,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* The mapping band on a phone, as the family band: its chips and its verb take their own lines. */
+@media (max-width: 760px) {
+  .nds-pageband.nds-vp-band { height: auto; flex-wrap: wrap; row-gap: var(--nds-space-8); padding-block: var(--nds-space-8); }
+  .nds-vp-channel { overflow-y: auto; }
+  .nds-vp-channel > .nds-vp-sheet { flex: none; min-height: 440px; }
+}

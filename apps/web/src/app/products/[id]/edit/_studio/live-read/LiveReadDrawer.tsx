@@ -14,7 +14,7 @@ import { Banner, Drawer } from '@/design-system/components'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { Button, Pill, Spinner } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
-import { comparisonSummary, contentRows, errorGroups, variationRows, type AxisLink, type LiveContentRow, type LiveVariantRow, type NexusVariant } from './liveReadModel'
+import { comparisonSummary, contentRows, errorGroups, readableReason, variationRows, type AxisLink, type LiveContentRow, type LiveVariantRow, type NexusVariant } from './liveReadModel'
 import styles from './live-read.module.css'
 
 export interface LiveReadTarget { productId: string; channel: string; channelLabel: string; marketplace: string; accountId: string; aliasKey: string }
@@ -33,13 +33,15 @@ export function liveReadUrl(target: LiveReadTarget): string {
   return `${getBackendUrl()}/api/products/${encodeURIComponent(target.productId)}/live-read?${params}`
 }
 
-export function LiveReadDrawer({ open, onClose, target, links, nexusVariants, nexusContent }: {
+export function LiveReadDrawer({ open, onClose, target, links, nexusVariants, nexusContent, labels }: {
   open: boolean
   onClose: () => void
   target: LiveReadTarget
   links: AxisLink[]
   nexusVariants: NexusVariant[]
   nexusContent: Record<string, unknown>
+  /** The sheet's column names by key, for the fields both sides hold. */
+  labels?: Readonly<Record<string, string>>
 }) {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const read = useCallback(async () => {
@@ -47,7 +49,7 @@ export function LiveReadDrawer({ open, onClose, target, links, nexusVariants, ne
     try {
       const response = await fetch(liveReadUrl(target), { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(60_000) })
       const body = await response.json().catch(() => null)
-      if (!response.ok) throw new Error(typeof body?.error === 'string' ? body.error : `The channel could not be read (HTTP ${response.status}).`)
+      if (!response.ok) throw new Error(typeof body?.error === 'string' ? body.error : `The channel did not answer. Press “Read again”.`)
       setLoad({ status: 'ready', read: body as LiveRead })
     } catch (error) {
       setLoad({ status: 'error', message: error instanceof Error ? error.message : String(error) })
@@ -57,7 +59,7 @@ export function LiveReadDrawer({ open, onClose, target, links, nexusVariants, ne
 
   const ready = load.status === 'ready' ? load.read : null
   const variants = useMemo(() => ready ? variationRows(ready, links, nexusVariants) : [], [ready, links, nexusVariants])
-  const content = useMemo(() => ready ? contentRows(ready, nexusContent) : [], [ready, nexusContent])
+  const content = useMemo(() => ready ? contentRows(ready, nexusContent, labels) : [], [ready, nexusContent, labels])
   const axes = ready?.variations?.axes ?? []
 
   const variantColumns: Array<Column<LiveVariantRow>> = [
@@ -88,7 +90,7 @@ export function LiveReadDrawer({ open, onClose, target, links, nexusVariants, ne
       footer={<Button variant="secondary" size="sm" onClick={() => void read()} disabled={load.status === 'loading'}>Read again</Button>}>
       <div className={styles.body}>
         {load.status === 'loading' && <div className={styles.loading}><Spinner /> Reading the listing from the channel…</div>}
-        {load.status === 'error' && <Banner tone="danger" title="The channel could not be read">{load.message} Nothing was changed.</Banner>}
+        {load.status === 'error' && <Banner tone="danger" title="The channel could not be read">{readableReason(load.message)} Nothing was changed.</Banner>}
         {ready && <>
           {ready.errors.length > 0 && <Banner tone="warning" title={`${ready.errors.length} ${ready.errors.length === 1 ? 'part' : 'parts'} could not be read`}>
             <ul className={styles.errors}>{errorGroups(ready.errors).map((g, i) => <li key={i}>{g.label}: {g.reason}{g.names.length > 0 && <span className={styles.names}>{g.names.join(', ')}</span>}</li>)}</ul>

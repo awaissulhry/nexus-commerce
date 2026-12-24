@@ -966,7 +966,7 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
         const row = rowsRef.current.find((r) => r.id === rowId);
         return row ? ({ ...row, listings: {} } as unknown as DrawerSheetRow) : null;
     }, []);
-    const drawerScope = useMemo(() => ({ kind: 'master' as const, marketplace: market, locale, label: sheet?.scope.label ?? `Shared product · ${market}` }), [market, locale, sheet]);
+    const drawerScope = useMemo(() => ({ kind: 'master' as const, marketplace: market, locale, label: SHARED_SCOPE_LABEL }), [market, locale]);
     const setupMissing = sheet?.meta.schemaMissing ?? NO_KEYS;
     const familyUnset = setupMissing.includes(FAMILY_UNSET);
     const categoryLink = chooseCategoryLink('EBAY', market, setupMissing);
@@ -1010,7 +1010,7 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
         primaryLanguage: languageScope.primaryLanguage,
         coordinates: [],
         labels: { channel: channelLabel, language: languageLabel },
-        masterLabel: sheet.scope.label ?? 'Shared',
+        masterLabel: SHARED_SCOPE_LABEL,
         masterMarket: market,
     }) : [], [sheet, drawerScope, languageScope.options.locales, languageScope.primaryLanguage, market]);
     const staleTypes = sheet?.meta.schemaAge.filter((a) => Date.now() - new Date(a.fetchedAt).getTime() > 7 * 864e5) ?? [];

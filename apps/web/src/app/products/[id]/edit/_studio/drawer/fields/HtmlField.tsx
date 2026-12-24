@@ -126,6 +126,11 @@ export function HtmlField({
   /** Plain text as typed, for the cap count only. Null = not typing; read the DOM instead. */
   const [liveText, setLiveText] = useState<string | null>(null)
   const id = useId()
+  /**
+   * The markup as the browser shows the stored value. It is not always the stored text letter by letter (`<br/>` reads
+   * back as `<br>`), so a click into the field and out again looked like an edit and was saved (2026-12-24).
+   */
+  const shown = useRef('')
 
   // Re-sync from the prop only when the operator is not in the field. See invariant 2.
   useEffect(() => {
@@ -135,6 +140,7 @@ export function HtmlField({
     const el = area.current
     if (!el || document.activeElement === el) return
     if (el.innerHTML !== value) el.innerHTML = value
+    shown.current = el.innerHTML
   }, [value])
 
   const commit = useCallback(
@@ -310,7 +316,12 @@ export function HtmlField({
            * the start. This value is only ever READ for the count, never written back into the DOM.
            */
           onInput={(e) => setLiveText(e.currentTarget.innerText)}
-          onBlur={(e) => commit(e.currentTarget.innerHTML)}
+          onBlur={(e) => {
+            const html = e.currentTarget.innerHTML
+            if (html === shown.current) return
+            shown.current = html
+            commit(html)
+          }}
         />
       )}
 

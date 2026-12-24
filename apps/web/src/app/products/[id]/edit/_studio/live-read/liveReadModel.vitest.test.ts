@@ -68,7 +68,7 @@ describe('contentRows', () => {
     expect(rows).toEqual([
       { field: 'aspect:Marca', label: 'Marca', live: 'Xavia', nexus: null, state: 'not-compared' },
       { field: 'description', label: 'Description', live: '<p>Nuova</p>', nexus: '<p>Vecchia</p>', state: 'differs' },
-      { field: 'item_name:["MKT-IT","it_IT"]', label: 'item_name (it_IT)', live: 'Could not read: throttled', nexus: null, state: 'unread' },
+      { field: 'item_name:["MKT-IT","it_IT"]', label: 'Item name', live: 'Could not read: throttled', nexus: null, state: 'unread' },
       { field: 'pictures', label: 'Pictures', live: 'Not on the channel', nexus: null, state: 'absent' },
       { field: 'title', label: 'Title', live: 'Giacca Racing', nexus: 'Giacca Racing', state: 'same' },
     ])
@@ -132,9 +132,40 @@ describe('contentRows — Amazon fields', () => {
     } }), { item_name: 'Giacca Gale', bullet_point: ['A', 'C'] })
     expect(rows.map(r => [r.label, r.nexus, r.state])).toEqual([
       ['Brand', null, 'not-compared'],
-      ['bullet_point (it_IT)', 'A, C', 'differs'],
-      ['item_name (it_IT)', 'Giacca Gale', 'same'],
+      ['Bullet points', 'A, C', 'differs'],
+      ['Item name', 'Giacca Gale', 'same'],
     ])
+  })
+})
+
+describe('contentRows — Amazon beside the sheet as it is keyed today', () => {
+  it('compares the title, the text, the bullets and the keywords, under the names of the sheet\'s columns', () => {
+    const rows = contentRows(read({ source: 'amazon-listings-item', content: {
+      'item_name:["MKT-IT","it_IT"]': { state: 'value', value: ['Jacket'] },
+      'product_description:["MKT-IT","it_IT"]': { state: 'value', value: ['Old text'] },
+      'bullet_point:["MKT-IT","it_IT"]': { state: 'value', value: ['One', 'Two'] },
+      'generic_keyword:["MKT-IT","it_IT"]': { state: 'value', value: ['moto jacket Rain'] },
+      brand: { state: 'value', value: [{ value: 'Acme', marketplace_id: 'MKT-IT', language_tag: 'it_IT' }] },
+    } }), { name: 'Jacket', description: 'New text', bulletPoints_2: 'Two', bulletPoints_1: 'One', bulletPoints_3: null, keywords: ['moto', 'jacket', 'rain'], brand: 'Acme' }, { name: 'Title', description: 'Description', keywords: 'Search keywords' })
+    expect(rows.map(r => [r.label, r.live, r.nexus, r.state])).toEqual([
+      ['Brand', 'Acme', 'Acme', 'same'],
+      ['Bullet points', 'One, Two', 'One, Two', 'same'],
+      ['Search keywords', 'moto jacket Rain', 'moto, jacket, rain', 'same'],
+      ['Title', 'Jacket', 'Jacket', 'same'],
+      ['Description', 'Old text', 'New text', 'differs'],
+    ])
+  })
+  it('a value with its unit, and one with several parts, reads as words, never as code', () => {
+    expect(formatLiveValue({ state: 'value', value: [{ value: 60, unit: 'centimeters', marketplace_id: 'M' }] })).toBe('60 centimeters')
+    expect(formatLiveValue({ state: 'value', value: [{ size: 'M', size_system: 'as4', marketplace_id: 'M' }] })).toBe('Size: M, Size system: as4')
+  })
+})
+
+describe('a failed read', () => {
+  const reason = 'Connection abc has no credentials — reconnect the account.'
+  it('says what to do, never the internal id, and says it once', () => {
+    expect(errorGroups([{ scope: 'item', reason }])[0].reason).toBe('Nexus is not signed in to this account. Sign in again in Settings → Channels, then press “Read again”.')
+    expect(contentRows(read({ errors: [{ scope: 'item', reason }], content: { brand: { state: 'unread', reason } } }), {})[0].live).toBe('Not read')
   })
 })
 

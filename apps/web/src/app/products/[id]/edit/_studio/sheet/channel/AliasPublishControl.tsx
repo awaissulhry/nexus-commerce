@@ -23,14 +23,14 @@ export function AliasPublishControl({ alias, rows }: AliasPublishControlProps) {
     problems.set(key, group)
   }
   return <div className="nds-alias-publish">
-    <Banner tone={selected.length === 0 ? 'neutral' : [...problems.values()].some(p => p.error) ? 'warning' : 'info'} title="Saved values checked">
-      {selected.length} rows checked in this listing. These results cover Information fields. Publication eligibility and provider acceptance require their own checks.
+    <Banner tone={selected.length === 0 ? 'neutral' : [...problems.values()].some(p => p.error) ? 'warning' : 'info'} title={[...problems.values()].some(p => p.error) ? 'Some fields need a value first' : 'The fields are ready'}>
+      {selected.length} {selected.length === 1 ? 'row' : 'rows'} of this listing checked: the fields of this sheet only. Publish checks the rest before it sends.
     </Banner>
     {[...problems.entries()].map(([key, problem]) => <div key={key}>
       <Pill tone={problem.error ? 'danger' : 'warning'}>{problem.count} {problem.count === 1 ? 'row' : 'rows'}</Pill>{' '}
       <strong>{problem.label}</strong>: {problem.message}
     </div>)}
-    {selected.length > 0 && !problems.size && <p>No field errors reported by the loaded Information schema.</p>}
-    <p>Information edits are saved in Nexus. This check sends nothing to the provider.</p>
+    {selected.length > 0 && !problems.size && <p>No field is missing or wrong.</p>}
+    <p>Your changes are saved in Nexus. Nothing was sent.</p>
   </div>
 }

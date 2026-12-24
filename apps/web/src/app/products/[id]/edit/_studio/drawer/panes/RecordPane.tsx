@@ -246,7 +246,8 @@ export function RecordPane({
 
       {groups.map(([group, cols]) => {
         const isOpen = open[group] === true
-        const missing = cols.filter((c) => c.requiredBy.length > 0 && !row.values[c.key]?.value).length
+        // A variation's own field is locked on the parent, so it is not missing there.
+        const missing = cols.filter((c) => c.requiredBy.length > 0 && !(c.scope === 'per_variant' && row.isParent) && !row.values[c.key]?.value).length
         return (
           <section key={group} className={styles.group}>
             {/* A DISCLOSURE, so `expanded` — not `active`. `aria-pressed` here would tell a screen
@@ -256,7 +257,7 @@ export function RecordPane({
               expanded={isOpen}
               onClick={() => setOpen((o) => ({ ...o, [group]: !isOpen }))}
               label={
-                <span>
+                <span className={styles.groupName}>
                   {isOpen ? <ChevronDown size={13} aria-hidden /> : <ChevronRight size={13} aria-hidden />} {group}
                 </span>
               }
@@ -287,6 +288,7 @@ export function RecordPane({
                     onReset={onReset}
                     onHistory={onHistory}
                     rowId={row.id}
+                    parentSku={row.parentSku ?? null}
                     formulas={formulas}
                     candidates={formulaCandidates.get(languageField(col.key, scope.locale ?? '').locale) ?? []}
                     onFormulaSaved={onFormulaSaved}

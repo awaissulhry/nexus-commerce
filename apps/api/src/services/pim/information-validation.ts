@@ -72,8 +72,8 @@ export async function informationChangeErrors(input: {
         // Information saves incomplete language drafts; readiness still reports untranslated sources.
         if (/fallback|Translation into|content .*missing/i.test(found.message)) continue
         // Only a cell this save wrote can be refused; a new problem on a cell derived from it is a warning.
-        if (changed && editVerdict(found) === 'refuse') errors.push({ id: product.productId, field, error: `${cell.label}: ${found.message}` })
-        else warnings.push({ id: product.productId, field, warning: `${cell.label}: ${found.message}` })
+        if (changed && editVerdict(found) === 'refuse') errors.push({ id: product.productId, field, error: found.message.startsWith(cell.label) ? found.message : `${cell.label}: ${found.message}` })
+        else warnings.push({ id: product.productId, field, warning: found.message.startsWith(cell.label) ? found.message : `${cell.label}: ${found.message}` })
       }
     }
   }

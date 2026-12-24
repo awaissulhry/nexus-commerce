@@ -13,10 +13,10 @@
  */
 import { useCallback, useEffect, useId, useState } from 'react'
 
-import { ActionConfirm, Banner, Card, EmptyState, KeyValue, ProgressBar, SourceIndicator } from '@/design-system/components'
+import { ActionConfirm, Banner, Card, EmptyState, KeyValue, SourceIndicator } from '@/design-system/components'
 import type { ActionImpact } from '@/design-system/grid'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
-import { Button, Pill, TooltipPortalProvider } from '@/design-system/primitives'
+import { Button, Pill, Skeleton, TooltipPortalProvider } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { PoolSourceNote } from '@/app/_shared/stock-pool/PoolSourceTag'
@@ -45,7 +45,8 @@ export function SharingTab() {
     const controller = new AbortController()
     void readSharing(product.id, controller.signal).then((result) => {
       if (controller.signal.aborted) return
-      setView(result.ok ? { data: result.data } : { error: result.message })
+      // A failed re-read keeps the page that is on screen and says so: it used to empty the whole page.
+      setView((shown) => (result.ok ? { data: result.data } : { ...shown, error: result.message }))
     })
     return () => controller.abort()
   }, [product.id, reload])
@@ -65,10 +66,10 @@ export function SharingTab() {
       <div className={styles.page}>
         <header className={styles.head}>
           <h2 className={styles.title}>Other businesses</h2>
-          <p className={styles.lead}>How this product is shared between your business profiles. The deals themselves — what is offered to whom, and shared stock — are in Settings › Shared products.</p>
+          <p className={styles.lead}>How your businesses share this product. What is offered to whom, and shared stock, is in Settings › Shared products.</p>
         </header>
-        {!data && !view.error && <ProgressBar indeterminate ariaLabel="Reading how this product is shared" />}
-        {view.error && <Banner tone="danger" title="This page could not be read" action={<Button onClick={() => setReload((n) => n + 1)}>Try again</Button>}>{view.error}</Banner>}
+        {!data && !view.error && <Card padded><div className={styles.stack} role="status" aria-label="Reading how this product is shared"><Skeleton height={16} width="35%" /><Skeleton height={16} width="70%" /><Skeleton height={16} width="55%" /></div></Card>}
+        {view.error && <Banner tone={data ? 'warning' : 'danger'} title={data ? 'This page may be old' : 'This page could not be read'} action={<Button size="sm" onClick={() => setReload((n) => n + 1)}>Try again</Button>}>{view.error}</Banner>}
         {notice && <div role="status"><Banner tone={notice.tone}>{notice.text}</Banner></div>}
         {data && <>
           <Following data={data} canEdit={canEdit} busy={busy}
@@ -129,11 +130,11 @@ function Following({ data, canEdit, busy, onFollowAgain }: {
   ]
   const keptColumns: Array<Column<SharedField>> = canEdit ? [...base, {
     key: 'action', label: <span className={styles.srOnly}>Action</span>,
-    render: (f: SharedField) => <Button size="sm" variant="secondary" disabled={busy !== null} onClick={() => onFollowAgain([f.key], fieldName(f))}>Follow again</Button>,
+    render: (f: SharedField) => <Button size="sm" variant="secondary" heldReason={busy !== null ? 'Saving. Wait a moment.' : null} onClick={() => onFollowAgain([f.key], fieldName(f))}>Follow again</Button>,
   }] : base
   return <Card header="Comes from another business" headingLevel={3}
     description={`This product follows a product of ${businessName(link.sourceBusiness)}. A field this business changes keeps its own value.`}
-    headerAction={canEdit && kept.length > 1 ? <Button variant="secondary" disabled={busy !== null} onClick={() => onFollowAgain('all', `Every kept field (${kept.length})`)}>Follow again: all {kept.length}</Button> : undefined}>
+    headerAction={canEdit && kept.length > 1 ? <Button variant="secondary" heldReason={busy !== null ? 'Saving. Wait a moment.' : null} onClick={() => onFollowAgain('all', `Every kept field (${kept.length})`)}>Follow again: all {kept.length}</Button> : undefined}>
     <div className={styles.stack}>
       <KeyValue columns={2} items={followingFacts(link, fields)} />
       {link.heldSku && <Banner tone="warning" title={`SKU change waiting: ${data.product.sku} → ${link.heldSku}`}>{link.heldReason}</Banner>}
@@ -169,7 +170,7 @@ function SharedOut({ data, canEdit, busy, onChange }: {
     { key: 'offered', label: 'Offered to', render: (p) => p.openShares ? count(p.openShares, 'business', 'businesses') : 'Nobody yet' },
     ...(canEdit ? [{
       key: 'action', label: <span className={styles.srOnly}>Action</span>,
-      render: (p: AssortmentPlace) => <Button size="sm" variant="secondary" disabled={busy !== null} onClick={() => onChange(p, !p.holds)}>{placeActionLabel(p)}</Button>,
+      render: (p: AssortmentPlace) => <Button size="sm" variant="secondary" heldReason={busy !== null ? 'Saving. Wait a moment.' : null} onClick={() => onChange(p, !p.holds)}>{placeActionLabel(p)}</Button>,
     }] : []),
   ]
   const copies: Array<Column<ShareCopy>> = [

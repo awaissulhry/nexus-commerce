@@ -61,7 +61,7 @@ describe('the family read of a market written in another language', () => {
     state.schemaFails = true
     try {
       const read = await scoped(() => getFamilyRead(ids.parent, 'SE', 'it'))
-      expect(read.children[0].projections['SHOPIFY:GLOBAL']).toMatchObject({ unread: true, reason: 'The store did not answer.' })
+      expect(read.children[0].projections['SHOPIFY:GLOBAL']).toMatchObject({ unread: true, reason: 'Shopify did not answer, so its variants cannot be shown. The store did not answer.' })
       expect(read.parent.projections['SHOPIFY:GLOBAL']).toMatchObject({ unread: true })
       expect(read.children[0].projections['AMAZON:SE'].unread).toBeUndefined()
     } finally { state.schemaFails = false }

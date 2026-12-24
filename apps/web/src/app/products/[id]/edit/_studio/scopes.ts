@@ -45,7 +45,8 @@ function displayName(kind: 'region' | 'language', code: string): string | null {
   if (!wellFormed.test(code)) return null
   try {
     const dn = new Intl.DisplayNames(['en'], { type: kind })
-    const out = dn.of(kind === 'region' ? code.toUpperCase() : code.toLowerCase())
+    // The marketplaces say UK; the country list knows it as GB, so the United Kingdom was the one market without a name.
+    const out = dn.of(kind === 'region' ? code.toUpperCase().replace(/^UK$/, 'GB') : code.toLowerCase())
     // `of()` returns the input unchanged when it has no entry — that is not a name.
     return out && out.toLowerCase() !== code.toLowerCase() ? out : null
   } catch {

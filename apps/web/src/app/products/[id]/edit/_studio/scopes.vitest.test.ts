@@ -259,6 +259,7 @@ describe('labels', () => {
 
   it('names a country from its code, and a channel without countries in words instead of throwing', () => {
     expect(marketLabel('IT')).toBe('IT · Italy')
+    expect(marketLabel('UK')).toBe('UK · United Kingdom')
     // `Intl.DisplayNames#of` throws on a malformed code: any other unknown code still renders as it is.
     expect(marketLabel('GLOBAL')).toBe('All countries')
     expect(marketLabel('NOWHERE')).toBe('NOWHERE')

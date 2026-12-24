@@ -23,7 +23,8 @@ import { suppressSlotListKeys } from '@/design-system/grid/editors/slotList'
 import { SLOT_LIST_FIELDS, type SlotColumnLike } from '../slotListColumns'
 import { sheetColumnHeader } from '../columnHeader'
 import { formulaAvailability, formulaCellEditorSelector, scalarValueEditor, SelectPanelEditor, suppressFormulaKeys, type FormulaWiring } from '@/design-system/grid'
-import { CellSaveReason, saveNote, composeCellTooltip, longTextTooltipLine, EmptyValue, RequiredValue, LongTextCell, ShapeValue, isEmptyShape, shapeColumnDef, shapeEditorSpec, shapeTooltipLine, MarkedValue, longTextEditor, textLimitFor, numericColumn, provenanceClassRules, roundTripClassRules, selectEditor, SelectChevron, openCellEditor, SELECT_CELL_CLASS, SELECT_CLEAR_LABEL, sheetValidationFor, composeSheetCellClassRules, type CellSaveTracker, type ColDef, type ColGroupDef, type ICellRendererParams, type ValueGetterParams, type ValueSetterParams } from '@/design-system/grid'
+import { SheetLongText } from '../SheetLongText'
+import { CellSaveReason, saveNote, composeCellTooltip, longTextTooltipLine, EmptyValue, RequiredValue, ShapeValue, isEmptyShape, shapeColumnDef, shapeEditorSpec, shapeTooltipLine, MarkedValue, longTextEditor, textLimitFor, numericColumn, provenanceClassRules, roundTripClassRules, selectEditor, SelectChevron, openCellEditor, SELECT_CELL_CLASS, SELECT_CLEAR_LABEL, sheetValidationFor, composeSheetCellClassRules, type CellSaveTracker, type ColDef, type ColGroupDef, type ICellRendererParams, type ValueGetterParams, type ValueSetterParams } from '@/design-system/grid'
 import { CellSaveMark } from '@/design-system/grid/renderers/CellSaveMark'
 import type { CellClassParams } from '@/design-system/grid'
 
@@ -519,7 +520,7 @@ export function buildMasterColumns(
              The mirrors accept `null` defensively, never as the live shape. `capFrom` rides along because a mark that warns at 80% has to
              name whose cap it is. The remaining half — `lengthCapFor` and `lengthValidation` in the
              counted unit — is PES.2's. */
-          withMark(p, <LongTextCell {...p} maxLength={col.maxLength} maxBytes={col.maxBytes} capFrom={col.capFrom} required={col.requiredBy.length > 0} />),
+          withMark(p, <SheetLongText {...p} maxLength={col.maxLength} maxBytes={col.maxBytes} capFrom={col.capFrom} required={col.requiredBy.length > 0} />),
       }
     }
     if (col.kind === 'number') {

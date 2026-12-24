@@ -101,7 +101,7 @@ import { useReferenceNames } from '../useReferenceNames';
 import { referenceSearchText } from '../referenceLabels';
 import { RESERVED_COLUMN_IDS } from '../views';
 import { flaggedColumnKeys } from '../flaggedColumns';
-import { ACTION_ROLE_CANNOT_PUBLISH, actionMenuEntries, channelActions, listingBandActions } from './channelActions';
+import { ACTION_ROLE_CANNOT_PUBLISH, actionMenuEntries, channelActions, openRecordAction, listingBandActions } from './channelActions';
 import { invalidatePublishActions } from '../publishActionsApi';
 import { inactiveStatusMark, isInactiveCell, isWaitingCell, operationToast, publishCellKey, usePublishActions, waitingCountsOf, waitingStatusMark, waitingTotalOf, type PublishCellInput } from '../usePublishActions';
 import { sheetPublishColumnOf, usePublishCellEditing, type PublishCellPlace } from '../usePublishCellEditing';
@@ -244,7 +244,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     /* The grid's skeleton rows only before the first read, as on the master sheet. */
     const firstLoad = loading && !reloading;
     // Read live (Owner, 2026-09-26) — one ⋯ item and its drawer; everything else lives in _studio/live-read.
-    const liveRead = useLiveRead({ productId, channel, channelLabel: placeName, marketplace, accountId, aliasKey: selectedAlias, rows });
+    const liveRead = useLiveRead({ productId, channel, channelLabel: placeName, marketplace, accountId, aliasKey: selectedAlias, rows, columns: data?.columns });
     const channelRefusal = (key: string, row: ChannelSheetRow): string | null => {
         if (key === IDENTITY_SKU_COLUMN)
             return identitySkuEditability({ kind: 'channel', channel, marketplace }, row).reason;
@@ -748,12 +748,11 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
         clearSelection(); reload(); refreshReadiness(); invalidatePublishActions(productId); if (selectedAlias !== null) setListing(undefined);
     } });
     const deleteVerbs = useMemo(() => [deleteRows], [deleteRows]);
-    const verbs = useMemo(() => data
-        ? [...channelActions({
-            openRecord: (rowId: string) => record.open(rowId, lastDataCell.current ?? undefined),
-            openRecordId: record.rowId,
-        }), deleteRows]
-        : [], [data, record.open, record.rowId, deleteRows]);
+    const recordDeps = useMemo(() => ({
+        openRecord: (rowId: string) => record.open(rowId, lastDataCell.current ?? undefined),
+        openRecordId: record.rowId,
+    }), [record.open, record.rowId]);
+    const verbs = useMemo(() => data ? [...channelActions(recordDeps), deleteRows] : [], [data, recordDeps, deleteRows]);
     const { press, problem, clearProblem, confirmElement } = useActionPress<ChannelSheetRow>();
     const isRecordRow = useCallback((r: ChannelSheetRow) => r.rowKind === 'variant', []);
     const menuItems = useMemo(() => actionMenuItems<ChannelSheetRow>({ actions: verbs, onSelect: press, isRecord: isRecordRow }), [verbs, press, isRecordRow]);
@@ -762,7 +761,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     const studioProduct = useStudioProduct();
     const [publishListingScope, setPublishListingScope] = useState<StudioPublishScope | null>(null);
     const publishAccount = data?.scope.connectionId ?? accountId ?? null;
-    const bandVerbs = useMemo(() => [...listingBandActions({
+    const bandVerbs = useMemo(() => [openRecordAction(recordDeps), ...listingBandActions({
         listingCount: loadedData?.aliases.length ?? 0,
         shownAliasKey: selectedAlias,
         // The `listing=` that shows one listing alone: the alias id, or THIS page's product's own main record — a
@@ -772,7 +771,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
         publishListing: (aliasId) => { if (publishAccount) setPublishListingScope(listingPublishScope({ channel, marketplace, accountId: publishAccount }, aliasId)); },
         publishRefusal: studioProduct.deletedAt ? 'This product is deleted, so it cannot be published.'
             : !publishAccount ? 'Choose an account for this market first.' : null,
-    }), deleteRows], [loadedData?.aliases.length, loadedData?.rows, selectedAlias, setListing, publishAccount, channel, marketplace, studioProduct.deletedAt, studioProduct.id, deleteRows]);
+    }), deleteRows], [recordDeps, loadedData?.aliases.length, loadedData?.rows, selectedAlias, setListing, publishAccount, channel, marketplace, studioProduct.deletedAt, studioProduct.id, deleteRows]);
     // A listing band the sheet read — never an empty "new listing" row that has no listing yet.
     const isBandRow = useCallback((r: ChannelSheetRow) => r.rowKind === 'parent' && !isUnsavedRowData(r), []);
     const bandMenuItems = useMemo(() => actionMenuItems<ChannelSheetRow>({ actions: bandVerbs, onSelect: press, isRecord: isBandRow }), [bandVerbs, press, isBandRow]);
@@ -1276,7 +1275,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
         findReplace: titles ? { ...titles, rowLabel: (row: ChannelSheetRow) => row.sku, apply: (changes) => writeChangesAsOneOperation(undo.operation, getGridApi, changes) } : undefined,
         footerNote: <SheetFooterNote layoutRecovery={sheetColumns.loadError ? { retry: sheetColumns.reloadSavedPreferences } : null} showRefusedOnly={showRefusedOnly} onToggleRefused={() => setShowRefusedOnly((v) => !v)} onRetry={() => { writer.retryFailed(); }} source={saveStatus}/>,
         footerExtra: exportNote ? <span className="nds-cell-sub">{exportNote}</span> : null, footerBefore: null, footerStart: <NewRowsControl {...newRows.control}/>, footerLead: crossChannelCols.length > 0 && <span className="nds-cell-muted cs-cross-channel-note" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={`An edit here changes the Shared product, so every channel that follows it changes too: ${crossChannelCols.join(', ')}`}>
-              {crossChannelCols.length} {crossChannelCols.length === 1 ? 'column writes' : 'columns write'} the Shared product — every channel sees {crossChannelCols.length === 1 ? 'that edit' : 'those edits'}
+              {crossChannelCols.length} {crossChannelCols.length === 1 ? 'column changes' : 'columns change'} every channel
             </span>,
         notice: <><FamilyOrderNotice error={familyOrder.error} onRetry={familyOrder.reload}/>{startsDraftHere && <Banner tone={noAccount ? 'warning' : 'info'} title={noAccount ? noAccountTitle(channel) : notListedTitle(channel, marketplace)}>{noAccount ? connectAccountSentence(channel, marketplace) : draftStartSentence(channel, 'edit')}</Banner>}
             {fieldsBanner}
@@ -1329,8 +1328,10 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
             onWrite={async () => ({ state: 'refused' as const, message: DRAWER_READ_ONLY })}
             writesRefused={DRAWER_READ_ONLY}
             // The record's selling state on this destination (its one listing here).
-            selling={{ status: publishActions.status, error: publishActions.error, cellsOf: (id: string) => {
-                    const row = rows.find(r => r.rowId === id);
+            selling={{ status: publishActions.status, error: publishActions.error, cellsOf: () => {
+                    // By the sheet row, not the product id the drawer hands over: that never matched here, and every record
+                    // said "Not listed" while its listing was on sale (2026-12-24).
+                    const row = rows.find(r => r.rowId === record.rowId);
                     const cell = row ? publishCellOf(row) : null;
                     return cell ? [cell] : [];
                 } }}

@@ -679,7 +679,7 @@ const productStudioRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const q = request.query as Record<string, unknown>
     try {
-      return await getCellHistory({
+      const history = await getCellHistory({
         productId: id,
         accountId: q.accountId === undefined ? undefined : String(q.accountId),
         listingId: q.listingId === undefined ? undefined : String(q.listingId),
@@ -691,6 +691,10 @@ const productStudioRoutes: FastifyPluginAsync = async (fastify) => {
         aliasId: q.aliasId ? String(q.aliasId) : undefined,
         limit: q.limit ? Number(q.limit) : undefined,
       })
+      // The person by name: the drawer showed the internal user id (2026-12-24).
+      const { userNames } = await import('../services/pim/publication-history/users.js')
+      const names = await userNames(history.entries.map(entry => entry.by))
+      return { ...history, entries: history.entries.map(entry => ({ ...entry, byName: entry.by ? names.get(entry.by) ?? null : null })) }
     } catch (err) {
       return sendError(reply, err, request.log, { id })
     }
@@ -1130,7 +1134,10 @@ const productStudioRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const q = request.query as Record<string, unknown>
     try {
-      return await getRestorePoints({ productId: id, limit: q.limit ? Number(q.limit) : undefined })
+      const found = await getRestorePoints({ productId: id, limit: q.limit ? Number(q.limit) : undefined })
+      const { userNames } = await import('../services/pim/publication-history/users.js')
+      const names = await userNames(found.points.map(point => point.actor))
+      return { ...found, points: found.points.map(point => ({ ...point, actorName: point.actor ? names.get(point.actor) ?? null : null })) }
     } catch (err) {
       return sendError(reply, err, request.log, { id })
     }

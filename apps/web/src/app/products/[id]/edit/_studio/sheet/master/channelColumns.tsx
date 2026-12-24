@@ -121,7 +121,7 @@ export function buildChannelColumns(options: BuildChannelColumnsOptions): ColDef
         const colForRow = scoped
         if (Array.isArray(colForRow.validation?.recordFields)) return { component: StructuredAttributeEditor, popup: true, params: { attributeColumn: colForRow } }
         return (data?.scope.channel === 'EBAY' && colForRow.key === 'categoryId' || data?.scope.channel === 'AMAZON' && colForRow.key === 'productType' || data?.scope.channel === 'ETSY' && colForRow.key === 'taxonomy_id')
-        ? { component: ChannelCategoryEditor, popup: true, params: { channel: data.scope.channel, market: data.scope.marketplace, accountId: data.scope.connectionId ?? accountId } }
+        ? { component: ChannelCategoryEditor, popup: true, params: { channel: data.scope.channel, market: data.scope.marketplace, accountId: data.scope.connectionId ?? accountId, labels: colForRow.optionLabels } }
         : data?.scope.channel === 'EBAY' && isEbayPolicyField(colForRow.key)
         ? { component: EbayPolicyEditor, popup: true, params: { fieldKey: colForRow.key, market: data.scope.marketplace, connectionId: data.scope.connectionId ?? accountId } }
         : isReferenceField(colForRow.key)

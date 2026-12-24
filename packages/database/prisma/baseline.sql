@@ -11575,6 +11575,8 @@ CREATE TABLE "ReadinessIndex" (
     "sortTitle" TEXT,
     "sortDescription" TEXT,
     "computedAt" TIMESTAMP(3) NOT NULL,
+    "rulesVersion" INTEGER,
+    "standing" TEXT,
     "pendingSince" TIMESTAMP(3),
 
     CONSTRAINT "ReadinessIndex_pkey" PRIMARY KEY ("id")

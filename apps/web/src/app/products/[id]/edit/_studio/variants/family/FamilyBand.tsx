@@ -23,6 +23,7 @@ import { Menu, usePointerReorder, type MenuItemDef } from '@/design-system/compo
 import { AxisChip, Button } from '@/design-system/primitives'
 
 import type { AxisSummary, CombinationCoverage } from './coverage'
+import styles from './family.module.css'
 
 export interface FamilyBandProps {
   axes: readonly AxisSummary[]
@@ -63,7 +64,7 @@ export function FamilyBand({ axes, coverage, onManageAxes, onGenerate, onReorder
     ...verbs.filter(item => item.id === 'attach-existing'),
   ]
   return (
-    <div className="nds-pageband">
+    <div className={`nds-pageband ${styles.band}`}>
       <span className="nds-pageband-label">Axes</span>
       <div className="nds-pageband-main" data-nds-reorder-list>
         {axes.map((axis, i) => (

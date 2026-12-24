@@ -83,9 +83,8 @@ export function broadcastToListings(): GridAction<ChannelSheetRow> {
  * master sheet's precedent and is mirrored on the grid; this verb is the DISCOVERABLE half, because
  * a gesture nothing names is a feature only the person who built it can find.
  *
- * No permission gate: reading a record is not `products.edit`. Hidden on a band row — an alias band
- * is a group header, not a record, and offering to open one would promise a drawer that has nothing
- * to show.
+ * No permission gate: reading a record is not `products.edit`. The parent row too (2026-12-24): it carries the listing's own
+ * values since the bands went, and the shared sheet offers its record; here its menu had only "Delete…".
  */
 export function openRecordAction(deps: ChannelActionDeps): GridAction<ChannelSheetRow> {
   return {
@@ -98,7 +97,7 @@ export function openRecordAction(deps: ChannelActionDeps): GridAction<ChannelShe
       // Not disabled — HIDDEN. A verb offered on the record it would open is not "unavailable", it
       // is meaningless, and a greyed-out control with no explanation is the trap #114 names.
       if (row.rowId === deps.openRecordId) return HIDDEN
-      return row.rowKind === 'variant' ? AVAILABLE : HIDDEN
+      return row.rowKind === 'variant' || row.rowKind === 'parent' ? AVAILABLE : HIDDEN
     },
     // No preflight: nothing is written, nothing is fetched, and a confirmation for "look at this"
     // would be noise. The registry treats an absent preflight as "run straight away".

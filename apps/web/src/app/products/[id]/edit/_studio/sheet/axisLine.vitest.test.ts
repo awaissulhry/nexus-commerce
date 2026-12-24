@@ -19,4 +19,7 @@ describe('the small line under a variation', () => {
     expect(line({ fit: 'Slim', size: 'S', color: '' }, ['Colore', 'Taglia'])).toBe('S · Slim')
     expect(axisLine(null, ['Colore'])).toEqual([])
   })
+  it('says an axis once when it is stored under two names, with the family\'s own name', () => {
+    expect(axisLine({ Color: 'Red', Taglia: 'L', Colore: 'Rosso' }, ['Colore', 'Taglia'])).toEqual([{ axis: 'Colore', value: 'Rosso' }, { axis: 'Taglia', value: 'L' }])
+  })
 })

@@ -274,7 +274,7 @@ export const CollisionsSection = memo(function CollisionsSection({ page, draft }
 
   return (
     <section className="nds-vp-dock-section" aria-labelledby="vp-dock-collisions">
-      <h3 id="vp-dock-collisions" className="nds-vp-dock-title">Collisions</h3>
+      <h3 id="vp-dock-collisions" className="nds-vp-dock-title">Variants that look the same</h3>
 
       {collisions === undefined ? (
         <p className="nds-vp-dock-hint">
@@ -288,13 +288,13 @@ export const CollisionsSection = memo(function CollisionsSection({ page, draft }
         </p>
       ) : (
         <>
-          {/* The server's sentence, verbatim. The dock composes no count of its own. */}
-          <p className="nds-vp-dock-hint">{collisions.summary}</p>
+          {/* The server's sentence, verbatim: the dock composes no count of its own. Zero is said once, below. */}
+          {collisions.unresolved > 0 && <p className="nds-vp-dock-hint">{collisions.summary}</p>}
           {collisions.unresolved === 0 ? (
             <p className="nds-vp-dock-note">
               {dropped.length > 0
                 ? `${dropped.map(a => a.label).join(', ')} ${dropped.length === 1 ? 'is' : 'are'} dropped on this ${page.vocabulary.axisNoun === 'option' ? 'store' : 'listing'}, and the variants are still distinct without ${dropped.length === 1 ? 'it' : 'them'}.`
-                : 'No collisions on this listing.'}
+                : 'No two variants look the same here.'}
             </p>
           ) : (
             <SummaryTable

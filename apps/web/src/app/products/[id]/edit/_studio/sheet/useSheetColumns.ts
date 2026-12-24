@@ -262,7 +262,7 @@ export function useSheetColumns<TRow, TPage>(a: UseSheetColumnsArgs<TRow, TPage>
        Identity everywhere else (the Owner folded Variation theme, Product relationships, Identity and Identifiers into
        one identity group). Progress leads Offer Identity on every sheet. */
     return [
-      { key: identityColumn, label: 'Identity (SKU, readiness)', locked: true },
+      { key: identityColumn, label: 'Product (SKU, photo)', locked: true },
       ...fieldColumns.filter((c) => c.managedBy === 'progress').map(spec),
       ...fieldColumns.filter((c) => c.managedBy !== 'progress').map((c) => (structural.includes(c.key) ? { ...spec(c), alwaysShown: true } : spec(c))),
     ]
@@ -517,7 +517,7 @@ export function useSheetColumns<TRow, TPage>(a: UseSheetColumnsArgs<TRow, TPage>
     const widths = Object.entries(display.columnWidths ?? {}).flatMap(([key, width]) => toGrid([key]).filter((colId) => present.has(colId)).map((colId) => ({ colId, width })))
     if (widths.length) api.applyColumnState({ state: widths, applyOrder: false })
     // A width nobody chose gives way to the one the column's name needs (`headerWidth.ts`).
-    const untouched = untouchedWidths(api.getColumnState().map((c) => ({ colId: c.colId, width: c.width })), columns as ReadonlyArray<{ key: string; width?: number | null }>, (colId) => api.getColumnDef(colId)?.width)
+    const untouched = untouchedWidths(api.getColumnState().map((c) => ({ colId: c.colId, width: c.width })), columns)
     if (untouched.length) api.applyColumnState({ state: untouched, applyOrder: false })
     if (display.sort) {
       // A sort names a FIELD; with languages split it sorts by the field's first language column.

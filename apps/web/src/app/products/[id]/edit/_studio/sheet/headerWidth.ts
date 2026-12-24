@@ -43,10 +43,14 @@ const PROGRESS_WIDTH_BEFORE = 152
  * A layout keeps the width of every column, also of the ones nobody touched, so the cut names would have stayed for
  * everybody who had opened the sheet before. A stored width equal to the server's own is not a choice.
  */
-export function untouchedWidths(state: ReadonlyArray<{ colId: string; width?: number }>, columns: ReadonlyArray<{ key: string; width?: number | null }>, opening: (colId: string) => number | undefined): Array<{ colId: string; width: number }> {
-  const given = new Map(columns.map(c => [c.key, c.key.startsWith('progress:') ? PROGRESS_WIDTH_BEFORE : c.width]))
+export function untouchedWidths(state: ReadonlyArray<{ colId: string; width?: number }>, columns: ReadonlyArray<Parameters<typeof openingWidth>[0] & { key: string }>): Array<{ colId: string; width: number }> {
+  const byKey = new Map(columns.map(c => [c.key, c]))
   return state.flatMap(({ colId, width }) => {
-    const opens = opening(colId)
-    return typeof width === 'number' && width === given.get(colId) && typeof opens === 'number' && opens > width ? [{ colId, width: opens }] : []
+    const column = byKey.get(colId)
+    if (!column?.width || typeof width !== 'number') return []
+    // A progress column carries the width its name needs; any other column carries the server's.
+    const progress = colId.startsWith('progress:')
+    const opens = progress ? column.width : openingWidth(column, column.width)
+    return width === (progress ? PROGRESS_WIDTH_BEFORE : column.width) && opens > width ? [{ colId, width: opens }] : []
   })
 }

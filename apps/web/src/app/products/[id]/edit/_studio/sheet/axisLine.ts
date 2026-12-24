@@ -18,12 +18,13 @@ export function axisId(name: string): string {
   return Object.keys(SAME_AXIS).find(id => SAME_AXIS[id].includes(key)) ?? key
 }
 
-/** The values in the family's order; a value of an axis the family does not name comes last. */
+/** The values in the family's order; a value of an axis the family does not name comes last. An axis stored under two of its names ("Color" and "Colore") is said once, with the name the family uses. */
 export function axisLine(values: Readonly<Record<string, unknown>> | null | undefined, familyAxes: readonly string[]): Array<{ axis: string; value: string }> {
   const order = familyAxes.map(axisId)
   const rank = (axis: string) => { const at = order.indexOf(axisId(axis)); return at < 0 ? order.length : at }
   return Object.entries(values ?? {}).map(([axis, value], i) => ({ axis, value: String(value ?? '').trim(), i }))
     .filter(entry => entry.value !== '')
-    .sort((a, b) => rank(a.axis) - rank(b.axis) || a.i - b.i)
+    .sort((a, b) => rank(a.axis) - rank(b.axis) || Number(!familyAxes.includes(a.axis)) - Number(!familyAxes.includes(b.axis)) || a.i - b.i)
+    .filter((entry, at, all) => all.findIndex(other => axisId(other.axis) === axisId(entry.axis)) === at)
     .map(({ axis, value }) => ({ axis, value }))
 }

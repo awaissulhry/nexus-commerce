@@ -290,7 +290,7 @@ export function ChannelsTab({ bundle, syncHref, matrixHref, pushHeld, onPush }: 
               <p className={s.note}>Amazon EU sells from one quantity for all EU markets (one list, not per market). A fixed number ignores stock. Amazon FBA is Amazon's own number: read only.</p>
             </div>
           </Card>
-          <p className={s.note}>All listings of this family across markets: <Link className={s.link} href={matrixHref}>Listings › Matrix <ExternalLink size={12} aria-hidden /></Link></p>
+          <p className={s.note}>All listings of this family on every market: <Link className={s.link} href={matrixHref}>the product’s Matrix <ExternalLink size={12} aria-hidden /></Link></p>
         </div>
       </div>
     </div>

@@ -16,7 +16,7 @@ export async function loadCategoryOptions(channel: 'AMAZON' | 'EBAY' | 'ETSY', m
   }
   const body = await response.json().catch(() => null)
   if (!response.ok) {
-    if (['auth', 'auth_missing', 'auth_failed'].includes(body?.code) || response.status === 401 || response.status === 403) throw new Error(`Category search is unavailable. Check the ${channel === 'EBAY' ? 'eBay' : channel === 'ETSY' ? 'Etsy' : 'Amazon'} connection in Connections, then try again.`)
+    if (['auth', 'auth_missing', 'auth_failed'].includes(body?.code) || response.status === 401 || response.status === 403) throw new Error(`Category search is unavailable. Check the ${channel === 'EBAY' ? 'eBay' : channel === 'ETSY' ? 'Etsy' : 'Amazon'} login in Settings → Channels, then try again.`)
     throw new Error('Category search is temporarily unavailable. Try again.')
   }
   if (body?.state === 'missing') throw new Error('Synchronize this channel in Products → Categories → Taxonomy updates, then try again.')

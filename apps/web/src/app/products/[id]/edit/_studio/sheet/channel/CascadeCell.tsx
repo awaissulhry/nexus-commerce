@@ -13,7 +13,8 @@ import { memo, useCallback, useSyncExternalStore } from 'react'
 import { CellAction } from '@/design-system/components'
 
 import type { CellSaveTracker, ICellRendererParams } from '@/design-system/grid'
-import { CellSaveReason, EmptyValue, LongTextCell, MarkedValue, MetafieldValue, RequiredValue, ShapeValue, isShaped, SelectChevron, openCellEditor, saveNote } from '@/design-system/grid'
+import { SheetLongText } from '../SheetLongText'
+import { CellSaveReason, EmptyValue, MarkedValue, MetafieldValue, RequiredValue, ShapeValue, isShaped, SelectChevron, openCellEditor, saveNote } from '@/design-system/grid'
 import { CellSaveMark } from '@/design-system/grid/renderers/CellSaveMark'
 
 import { isReferenceField } from '../referenceOptions'
@@ -128,7 +129,7 @@ export const CascadeCell = memo(function CascadeCell(
           /* master's long-text renderer — the text with its length mark — so a capped field reads the
              same on every scope (2026-09-04). `required` is never reached here (`present` is true);
              the required treatment of an EMPTY cell stays this renderer's below. */
-          <LongTextCell {...p} maxLength={column.maxLength} maxBytes={column.maxBytes} capFrom={column.capFrom} required={column.requiredBy.length > 0} />
+          <SheetLongText {...p} maxLength={column.maxLength} maxBytes={column.maxBytes} capFrom={column.capFrom} required={column.requiredBy.length > 0} />
         ) : (
           /* A price draws two decimals (`moneyFields.ts`, Owner 1A 2026-10-13) unless a formatter already resolved it. */
           (p.valueFormatted == null && isMoneyColumn(column) && moneyText(p.value ?? cell?.value)) || String(p.valueFormatted ?? p.value ?? cell?.value ?? '')

@@ -34,9 +34,11 @@ import { Field } from '@/design-system/components/Field'
 import { Button } from '@/design-system/primitives/Button'
 import { Input } from '@/design-system/primitives/Input'
 import { Select } from '@/design-system/primitives/Select'
+import { Textarea } from '@/design-system/primitives/Textarea'
 import { Toggle } from '@/design-system/primitives/Toggle'
 import { ToolbarButton } from '@/design-system/primitives/ToolbarButton'
 import {
+  fieldOrigin,
   isOwnValue,
   resolveLayer,
   type DrawerFormulas,
@@ -56,6 +58,7 @@ import { ProvenanceChip } from './ProvenanceChip'
 import { FormulaField } from './FormulaField'
 import { HtmlField } from './HtmlField'
 import { createIdleCommit } from '../idleCommit'
+import { isRichText } from '../richText'
 import { usePublicationSave, useStudioScope } from '../../contracts'
 import { longTextState } from '@/design-system/grid/renderers/longTextState'
 import {
@@ -97,6 +100,8 @@ export interface RecordFieldProps {
      field with no formula affordances rather than a broken one, and `=` stays ordinary text. ── */
   /** The record's id — what the formula store keys on, alongside the column. */
   rowId?: string
+  /** The parent a variation inherits from, by the name a person knows. */
+  parentSku?: string | null
   /** Supplied by the HOST sheet, which already owns `useCellFormulas`. See `DrawerFormulas`. */
   formulas?: DrawerFormulas
   /** What a `$reference` may name on this row, with values. Built ONCE per record by the pane. */
@@ -137,6 +142,7 @@ function RecordFieldImpl({
   onReset,
   onHistory,
   rowId,
+  parentSku,
   formulas,
   candidates,
   onFormulaSaved,
@@ -146,7 +152,8 @@ function RecordFieldImpl({
   // read supplied them — the server knows which layer stores the value; this component was only
   // ever inferring it.
   const layer = resolveLayer(cell)
-  const inherited = !isOwnValue(cell)
+  const inherited = !isOwnValue(cell, scopeKind)
+  const origin = fieldOrigin(layer, { scopeKind, own: !inherited, parentSku })
   // An axes cell is a structured projection. `String(value)` prints `[object Object]` and, worse,
   // routes it into the generic bulk text writer even though that writer explicitly refuses axes.
   // The dedicated editor lives in the sheet, so the drawer gives the same canonical summary and
@@ -316,8 +323,9 @@ function RecordFieldImpl({
   const over = capReading.state === 'over'
 
   const head = (
-    <div className={styles.fieldHead}>
-      <ProvenanceChip layer={layer} from={cell?.inheritedFrom ?? undefined} rawSource={cell?.source} />
+    <div className={origin ? styles.fieldHead : `${styles.fieldHead} ${styles.fieldHeadBare}`}>
+      {/* The parent's SKU, never `inheritedFrom`: that is the row's internal id. */}
+      {origin && <ProvenanceChip layer={layer} origin={origin} rawSource={cell?.source} />}
       <span className={styles.fieldActions}>
         {state?.state === 'saving' && <span className={`${styles.state} ${styles.stateSaving}`}>saving…</span>}
         {state?.state === 'saved' && <span className={`${styles.state} ${styles.stateSaved}`}>saved</span>}
@@ -432,6 +440,39 @@ function RecordFieldImpl({
       loadSizes={rowId ? () => loadGarmentSizes(rowId) : undefined} />
   } else if (column.shape === 'list' || column.shape === 'measure') {
     control = <AttributeShapeInput column={column} value={cell?.value} disabled={!editable} onChange={scheduleCommit} />
+  } else if (column.kind === 'longtext' && !isRichText(column.key, cell?.value)) {
+    // A title, search keywords, care instructions: plain text. In the rich-text box a click in and out stored "Pants &amp; gloves".
+    control = (
+      <Textarea
+        honourRows
+        rows={column.key === 'name' ? 2 : 3}
+        value={draft}
+        disabled={!editable}
+        title={disabledReason}
+        autoFocus={editing}
+        aria-label={column.label}
+        aria-invalid={over || issue?.severity === 'error' || undefined}
+        onChange={(e) => {
+          const next = e.target.value
+          setDraft(next)
+          if (formulaSeam && !formulaWritesRefused && availability.kind === 'available' && isFormulaDraft(next)) {
+            autosave.cancel()
+            setFormulaMode(true)
+            return
+          }
+          scheduleCommit(next)
+        }}
+        onBlur={() => { setEditing(false); commit(draft) }}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape') return
+          autosave.cancel()
+          e.preventDefault()
+          e.stopPropagation()
+          setDraft(effective)
+          setEditing(false)
+        }}
+      />
+    )
   } else if (column.kind === 'longtext') {
     control = (
       <HtmlField
@@ -561,7 +602,7 @@ function RecordFieldImpl({
         {control}
       </Field>
 
-      {capReading.cap != null && column.kind !== 'longtext' && (
+      {capReading.cap != null && !(column.kind === 'longtext' && isRichText(column.key, cell?.value)) && (
         <div className={styles.capRow}>
           {/* 🔴 Exactly ONE surface names the source at a time, and which one depends on state
               (DS1-25 / DS.1's ruling). Not over: there is no message, so this span carries it.

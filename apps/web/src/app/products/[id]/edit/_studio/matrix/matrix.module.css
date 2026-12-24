@@ -20,10 +20,9 @@
   min-width: 0;
 }
 
-/* The toolbar already counts variants; the Not listed coordinates stay one tick away in Customise (2026-10-08).
-   Leave the phone footer's space for the saved row count and an actionable refusal. */
+/* Where the product is NOT listed is a fact the person needs on a phone too: it takes its own line there. */
 @media (max-width: 600px) {
-  .footerDetails { display: none; }
+  .footerDetails { flex: 1 1 100%; }
 }
 
 /* The strip label + roll-up tag on one line, the tag trailing. The strip is a SIZE CONTAINER (the grid DS's own

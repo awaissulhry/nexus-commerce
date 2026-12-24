@@ -23,10 +23,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { Banner, Modal, OrderedList } from '@/design-system/components'
-import { Button, Select } from '@/design-system/primitives'
+import { Button, Select, Skeleton } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 
 import { useSaveReporter, useStudioScope } from '../../contracts'
+import styles from './family.module.css'
 
 /** `GET /products/:id/studio/variation-axes` — mirrored only as far as this file reads it. */
 interface AxisSetup {
@@ -78,7 +79,7 @@ export function ManageAxesDialog({ open, productId, market, focus, onClose, onCh
 
   const dirty = !!setup && JSON.stringify(axes) !== JSON.stringify(setup.axes)
   const canClose = useCallback(() => {
-    const allowed = !busy && (!dirty || window.confirm('Discard the unsaved axis changes?'))
+    const allowed = !busy && (!dirty || window.confirm('Throw away your changes?'))
     if (allowed && setup) reporter.cleared([`variation-axes:${setup.product.id}`])
     return allowed
   }, [busy, dirty, setup, reporter])
@@ -133,33 +134,36 @@ export function ManageAxesDialog({ open, productId, market, focus, onClose, onCh
   }
 
   if (!open) return null
-  const labelOf = (key: string) => setup?.options.find(option => option.key === key)?.label ?? key
+  /** "Color (Color)": the channel's word is said only when it is another word. */
+  const plain = (label: string) => label.replace(/^(.+) \(\1\)$/, '$1')
+  const labelOf = (key: string) => plain(setup?.options.find(option => option.key === key)?.label ?? key)
   return (
     <Modal
       open
       size="md"
       title="Manage shared axes"
-      subtitle={setup ? `${setup.product.sku} · ${setup.childIds.length} variants · all channels and listing aliases` : 'Loading the shared family…'}
+      subtitle={setup ? `${setup.product.sku} · ${setup.childIds.length} ${setup.childIds.length === 1 ? 'variant' : 'variants'} · every channel` : 'What the variants differ by'}
       onClose={() => { if (canClose()) onClose() }}
       footer={
         <>
-          <Button size="sm" disabled={busy} onClick={() => { if (canClose()) onClose() }}>Cancel</Button>
-          <Button size="sm" variant="primary" disabled={!setup?.product.isParent || !dirty || busy} onClick={() => void save()}>
+          <Button size="sm" heldReason={busy ? 'Saving. Wait a moment.' : null} onClick={() => { if (canClose()) onClose() }}>Cancel</Button>
+          <Button size="sm" variant="primary" heldReason={busy ? 'Saving. Wait a moment.' : !setup ? 'The axes are not read yet.' : !setup.product.isParent ? 'This product has no variants yet.' : !dirty ? 'There is nothing to save.' : null} onClick={() => void save()}>
             {busy ? 'Saving…' : 'Save axes'}
           </Button>
         </>
       }
     >
+      <div className={styles.dialog}>
       {error && (
-        <Banner tone="danger" action={<Button disabled={busy} onClick={() => { if (canClose()) setRevision(n => n + 1) }}>Reload axes</Button>}>
+        <Banner tone="danger" title="That did not work" action={<Button size="sm" heldReason={busy ? 'Saving. Wait a moment.' : null} onClick={() => { if (canClose()) setRevision(n => n + 1) }}>Read again</Button>}>
           {error}
         </Banner>
       )}
-      {!setup && !error && <p role="status">Loading available attributes…</p>}
+      {!setup && !error && <div className={styles.dialog} role="status" aria-label="Reading the axes"><Skeleton height={16} width="80%" /><Skeleton height={36} /><Skeleton height={36} /></div>}
       {setup && (
         <>
-          <p>Choose the attributes that distinguish this family’s variants. The order below is shared; each channel keeps its own supported variation rules and listing values.</p>
-          {!setup.product.isParent && <Banner tone="neutral">Use Add variant to promote this product before defining variation axes.</Banner>}
+          <p>Choose what the variants of this product differ by, for example colour and size. The first one comes first in every list.</p>
+          {!setup.product.isParent && <Banner tone="neutral">This product has no variants yet. Add a variant first.</Banner>}
           <OrderedList
             label="Shared axis order"
             items={axes}
@@ -181,16 +185,17 @@ export function ManageAxesDialog({ open, productId, market, focus, onClose, onCh
             disabled={busy || !setup.product.isParent}
             onChange={event => { const key = event.target.value; if (key) setAxes(current => [...current, key]) }}
           >
-            <option value="">Add an attribute…</option>
+            <option value="">Add an axis…</option>
             {setup.options
               .filter(option => !axes.some(axis => setup.options.find(selected => selected.key === axis)?.identity === option.identity))
-              .map(option => <option key={option.key} value={option.key}>{option.label}</option>)}
+              .map(option => <option key={option.key} value={option.key}>{plain(option.label)}</option>)}
           </Select>
           <Banner tone="neutral">
-            Saving changes the shared axis definition for this parent and {setup.childIds.length} variants. Existing attribute values and listing aliases are retained. Review each channel’s requirements before publishing.
+            This is for the product and all its variants. No value is deleted. Look at Variants of each channel before you publish: a channel can have its own rules.
           </Banner>
         </>
       )}
+      </div>
     </Modal>
   )
 }

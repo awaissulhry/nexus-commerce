@@ -28,6 +28,13 @@ import { RestoreMode, type RestoreModeProps } from './RestoreMode'
 import { when } from '../format'
 import styles from '../drawer.module.css'
 
+/** A stored field by the name of its column: `attr_material` is "Material", `it.description` is "Description". */
+export function fieldName(columns: ReadonlyArray<Pick<SheetColumn, 'key' | 'label' | 'writeField'>>, field: string): string {
+  const bare = field.replace(/^[a-z]{2}(?:-[A-Z]{2})?\./, '')
+  const same = (c: { key: string; writeField?: string }) => c.key === bare || c.writeField === bare || `attr_${c.key}` === bare
+  return columns.find(same)?.label ?? bare.replace(/^attr_/, '').replace(/_/g, ' ')
+}
+
 function preview(v: unknown): string {
   if (v == null) return 'empty'
   const s = typeof v === 'string' ? v : JSON.stringify(v)
@@ -78,7 +85,7 @@ export function HistoryPane({
           />
         </div>
         {mode === 'restore' ? (
-          <RestoreMode {...restore} />
+          <RestoreMode {...restore} labelOf={field => fieldName(columns, field)} />
         ) : (
           <>
             <FieldPicker columns={columns} fieldKey={fieldKey} onPickField={onPickField} />
@@ -131,7 +138,7 @@ function FieldHistory({ fieldLabel, history }: { fieldLabel: string | null; hist
     return (
       <div className={`${styles.note} ${styles.noteInfo}`}>
         <Info size={14} className={styles.noteIcon} aria-hidden />
-        <span>Choose a field above, or the ⟲ beside any attribute on the Record tab.</span>
+        <span>Choose a field above. Or press the clock beside a field on the Record tab.</span>
       </div>
     )
   }
@@ -140,7 +147,7 @@ function FieldHistory({ fieldLabel, history }: { fieldLabel: string | null; hist
     return (
       <div className={`${styles.note} ${styles.noteInfo}`}>
         <Spinner size={14} />
-        <span>Reading the audit trail for {fieldLabel}…</span>
+        <span>Reading the changes of {fieldLabel}…</span>
       </div>
     )
   }
@@ -150,9 +157,7 @@ function FieldHistory({ fieldLabel, history }: { fieldLabel: string | null; hist
       <div className={`${styles.note} ${styles.noteWarn}`}>
         <AlertTriangle size={14} className={styles.noteIcon} aria-hidden />
         <span>
-          The per-field history API has not shipped yet (PES.5). This is not “nothing has changed” — it is “nothing
-          can be read”. The rows exist in <code>AuditLog</code>, <code>ChannelListingOverride</code> and{' '}
-          <code>ProductEvent</code>; they have no single endpoint yet.
+          The history cannot be read right now, so it is not known whether {fieldLabel} changed.
         </span>
       </div>
     )
@@ -174,23 +179,19 @@ function FieldHistory({ fieldLabel, history }: { fieldLabel: string | null; hist
 
   // An empty list means two completely different things depending on this one field, and the
   // difference is "nobody has touched it" versus "nothing was watching".
-  if (history.entries.length === 0 && history.coverageNote) return <p className={styles.note}>{history.coverageNote}</p>
-
   if (history.entries.length === 0) {
     return history.coverageSince ? (
       <div className={`${styles.note} ${styles.noteInfo}`}>
         <Clock size={14} className={styles.noteIcon} aria-hidden />
         <span>
-          No recorded change to {fieldLabel} on this scope since {when(history.coverageSince)}, which is as far
-          back as per-cell history goes.
+          No change to {fieldLabel} is recorded here since {when(history.coverageSince)}. Older changes were not kept.
         </span>
       </div>
     ) : (
-      <div className={`${styles.note} ${styles.noteWarn}`}>
-        <AlertTriangle size={14} className={styles.noteIcon} aria-hidden />
+      <div className={`${styles.note} ${styles.noteInfo}`}>
+        <Info size={14} className={styles.noteIcon} aria-hidden />
         <span>
-          Per-cell history is not being recorded yet, so this is not “{fieldLabel} has never changed” — it is
-          “nothing was watching”. Edits made from here on will appear.
+          No change to {fieldLabel} is recorded here yet. The next change will show here, with the old value and the person.
         </span>
       </div>
     )
@@ -201,9 +202,9 @@ function FieldHistory({ fieldLabel, history }: { fieldLabel: string | null; hist
       <div className={`${styles.note} ${styles.noteInfo}`} style={{ marginBottom: 8 }}>
         <Clock size={14} className={styles.noteIcon} aria-hidden />
         <span>
-          {history.coverageNote ?? (history.coverageSince
-            ? `Per-cell history goes back to ${when(history.coverageSince)}. Anything earlier was not recorded.`
-            : 'Per-cell history has no recorded start date, so older changes may exist without being listed.')}
+          {history.coverageSince
+            ? `Old values are kept since ${when(history.coverageSince)}.`
+            : 'The old values of these changes were not kept.'}
         </span>
       </div>
       {history.entries.map((e, i) => (
@@ -215,12 +216,15 @@ function FieldHistory({ fieldLabel, history }: { fieldLabel: string | null; hist
   )
 }
 
+/** How a change was made, in words. */
+const SOURCE_WORD: Record<string, string> = { manual: 'typed by hand', ai: 'written by AI', sync: 'read from the channel', rule: 'written by a rule', unknown: 'way not recorded' }
+
 function HistoryRow({ entry }: { entry: FieldHistoryEntry }) {
   return (
     <div className={styles.hEntry}>
       <span className={styles.hWhen}>{when(entry.at)}</span>
-      <span className={entry.by ? styles.hWho : `${styles.hWho} ${styles.hWhoUnknown}`}>
-        {entry.by ?? 'author not recorded'}
+      <span className={entry.byName ? styles.hWho : `${styles.hWho} ${styles.hWhoUnknown}`}>
+        {entry.byName ?? (entry.by ? 'A person without a name in Nexus' : 'Person not recorded')}
       </span>
 
       <div className={styles.hDiff}>
@@ -237,7 +241,7 @@ function HistoryRow({ entry }: { entry: FieldHistoryEntry }) {
       </div>
 
       <div className={styles.hMeta}>
-        {LAYER_LABEL[toLayer(entry.layer)]} · via {entry.source}
+        {LAYER_LABEL[toLayer(entry.layer)]} · {SOURCE_WORD[entry.source] ?? entry.source}
       </div>
     </div>
   )

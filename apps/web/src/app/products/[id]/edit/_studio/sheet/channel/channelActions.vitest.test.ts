@@ -27,6 +27,7 @@ describe('the drawer has a way in (#135)', () => {
 
   it('is offered on a listing row', () => {
     expect(openRecordAction(deps(() => {})).available([variant])).toEqual(AVAILABLE)
+    expect(openRecordAction(deps(() => {})).available([{ ...variant, rowKind: 'parent' } as ChannelSheetRow])).toEqual(AVAILABLE)
   })
 
   it('is HIDDEN on an alias band — a group header is not a record', () => {

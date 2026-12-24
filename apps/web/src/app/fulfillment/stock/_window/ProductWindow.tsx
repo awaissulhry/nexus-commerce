@@ -254,7 +254,7 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
   const masterId = bundle ? (read.state === 'ok' && read.parentId ? read.parentId : bundle.product.id) : null
   const replenishHref = windowHref(SKU_WINDOW, '/fulfillment/replenishment', sku)
   const syncHref = masterId ? `/fulfillment/stock/sync-control/product/${encodeURIComponent(masterId)}` : '/fulfillment/stock/sync-control'
-  const matrixHref = masterId ? `/products/${encodeURIComponent(masterId)}/matrix` : '/products'
+  const matrixHref = masterId ? `/products/${encodeURIComponent(masterId)}/edit/studio?tab=matrix` : '/products'
   const recallHref = (id: string) => stockHref('lots', { view: 'recalls', recall: id })
   const sizeHref = (child: string) => windowHref(PRODUCT_WINDOW, STOCK_ROOT, child)
   const selfHref = windowHref(PRODUCT_WINDOW, STOCK_ROOT, sku, undefined, active)
@@ -282,7 +282,7 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
   const menuItems: MenuItemDef[] = [
     { id: 'sheet', label: 'Open in the product sheet', href: workspaceHref(ws, bundle ? `/products/${encodeURIComponent(bundle.product.id)}/edit` : '/products'), disabled: !bundle },
     { id: 'copy', label: 'Copy link', onSelect: () => { void navigator.clipboard?.writeText(`${window.location.origin}${workspaceHref(ws, selfHref)}`).then(() => toast('Link copied', 'success')) } },
-    { id: 'matrix', label: 'Open in Listings › Matrix', href: workspaceHref(ws, matrixHref), disabled: !bundle },
+    { id: 'matrix', label: 'Open in the product’s Matrix', href: workspaceHref(ws, matrixHref), disabled: !bundle },
     { id: 'sep', separator: true },
     { id: 'label', label: 'Print bin label', disabled: true, description: 'Coming later: bin labels print from Locations › bins.' },
   ]

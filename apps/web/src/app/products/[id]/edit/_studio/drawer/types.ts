@@ -300,6 +300,8 @@ export interface SheetRow {
 
 /** PES.5 §3.2 — `SheetRow` plus the alias axis. What the studio's family read returns. */
 export interface StudioRow extends SheetRow {
+  /** The parent a variation belongs to, by its SKU. */
+  parentSku?: string | null
   aliasId: string | null
   rowKind: 'parent' | 'variant'
 }
@@ -443,6 +445,20 @@ export const LAYER_HINT: Record<Layer, string> = {
   unknown: 'The server reported a provenance this build does not recognise. Shown verbatim, not guessed.',
 }
 
+/** What the chip beside a field says: a word and its sentence, or `null` for nothing to say. */
+export interface FieldOrigin { label: string; hint: string }
+
+/**
+ * Where a field's value comes from, in the words of the scope the record is open in. On a channel the layers are the
+ * answer. On the Shared product the record IS the source: its own value needs no mark (the sheet draws none either), a
+ * variation's own value of a family field says so, and an inherited one names the parent.
+ */
+export function fieldOrigin(layer: Layer, f: { scopeKind: 'master' | 'channel'; own: boolean; parentSku?: string | null }): FieldOrigin | null {
+  if (f.scopeKind === 'channel' || layer === 'linked' || layer === 'locked' || layer === 'unknown') return { label: LAYER_LABEL[layer], hint: LAYER_HINT[layer] }
+  if (f.own) return layer === 'variant' ? { label: 'Own value', hint: `This variation has its own value. It does not follow ${f.parentSku ?? 'the parent product'}.` } : null
+  return { label: 'Inherited', hint: `This value comes from ${f.parentSku ?? 'the parent product'}. Type a value to give this row its own.` }
+}
+
 /**
  * True when the value is NOT this scope's own — resetting is a no-op and pinning is what an edit
  * would do.
@@ -479,7 +495,12 @@ export function isInherited(layer: Layer): boolean {
  */
 export function isOwnValue(
   cell: Pick<StudioCellValue, 'layer' | 'source' | 'pinned' | 'inherited'> | undefined,
+  scopeKind: 'master' | 'channel' = 'channel',
 ): boolean {
+  /* The Shared product (2026-12-24): there is no layer above the record, so "not pinned" does not mean "inherited" — only
+     `inherited` does. A variation's own title and brand were drawn as quoted text that a click had to open first, and an
+     empty field (which nobody fills in for this row) had no box to type in. */
+  if (scopeKind === 'master') return !cell || cell.inherited !== true
   if (!cell) return false
   if (typeof cell.pinned === 'boolean') return cell.pinned
   if (typeof cell.inherited === 'boolean') return !cell.inherited
@@ -572,7 +593,9 @@ export interface DrawerTarget {
  */
 export interface FieldHistoryEntry {
   at: string
+  /** The person's id, and their name when the server knows it. An id is never shown. */
   by: string | null
+  byName?: string | null
   layer: string
   fieldKey: string
   previous: unknown

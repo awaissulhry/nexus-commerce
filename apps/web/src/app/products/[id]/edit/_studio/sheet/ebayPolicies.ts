@@ -15,7 +15,7 @@ export function loadEbayPolicies(market: string, refresh: boolean, connectionId?
     .then(async response => {
       const body = await response.json().catch(() => null)
       if (!response.ok) {
-        if (response.status === 401 || response.status === 403 || /credential|auth|token|not connected/i.test(body?.error ?? '')) throw new Error('Seller policies are unavailable. Check the eBay connection in Connections, then refresh policies.')
+        if (response.status === 401 || response.status === 403 || /credential|auth|token|not connected/i.test(body?.error ?? '')) throw new Error('Seller policies are unavailable. Check the eBay login in Settings → Channels, then refresh policies.')
         throw new Error('Seller policies are temporarily unavailable. Refresh policies to try again.')
       }
       if (!body || typeof body !== 'object' || !Object.values(policyLists).every(list => Array.isArray(body[list]) && body[list].every((policy: unknown) => {

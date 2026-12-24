@@ -115,12 +115,12 @@ export const RESTORABLE_FIELDS: ReadonlySet<string> = new Set([
 /** Why this field cannot be restored — null when it can. One sentence, shown on the row. */
 export function notRestorableReason(field: string, coverage: FieldCoverage): string | null {
   if (coverage === 'uncertain') {
-    return 'Changed after this time, but its prior value was never recorded — restoring would write a value nobody has.'
+    return 'It changed later, but the old value was not kept.'
   }
   if (!RESTORABLE_FIELDS.has(field)) {
     return field.startsWith('attr_') || field.includes('.')
-      ? 'Schema attribute — restore covers the Shared product’s own fields only.'
-      : 'Not a restorable field on the Shared product.'
+      ? 'A product detail cannot be put back from here. Type the old value in the sheet; the field history shows it.'
+      : 'This field cannot be put back from here.'
   }
   return null
 }
