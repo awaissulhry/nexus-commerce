@@ -12,6 +12,7 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { liveCall, adsMode, type AdsRegion } from './ads-api-client.js'
 import { syncHoldBack, type SyncHoldBack } from './ads-sync-hold-back.js'
+import { syncAdGroupDefaultBids } from './ads-ad-group-bid-sync.service.js'
 import { SYNC_BID_SELECT, keepStopMemory } from './low-bid-memory.js'
 // Negative Targeting (2026-10-11, PLAN D2; review M3) — a KEPT-PAUSED target Amazon reports ENABLED is never a silent
 // flip: waste/hold.ts keptPausedTurnedOn (the v1 export ingest asks the same, whichever reads it first).
@@ -349,10 +350,13 @@ export async function resyncAllCampaignKeywords(opts: { chunk?: number } = {}): 
     agsByProfile.set(conn.profileId, bucket)
   }
 
+  let adGroupBids = 0
   let adGroups = 0, positives = 0, negatives = 0, upserted = 0, targetsUpdated = 0, campaignNegatives = 0, archived = 0
   for (const [profileId, { region, ids, campaignIds }] of agsByProfile) {
     const all = [...ids]
     adGroups += all.length
+    // The ad groups' own default bids first: a target with no bid of its own takes it (syncTargetsForAdGroups).
+    adGroupBids += (await syncAdGroupDefaultBids({ profileId, region, externalCampaignIds: [...campaignIds] })).updated
     for (let i = 0; i < all.length; i += chunk) {
       const slice = all.slice(i, i + chunk)
       const [kw, tg] = await Promise.all([
@@ -380,7 +384,7 @@ export async function resyncAllCampaignKeywords(opts: { chunk?: number } = {}): 
     FROM "AdGroup" ag
     WHERE t."adGroupId" = ag.id AND t."isNegative" = false
       AND t.status = 'ENABLED' AND t."bidCents" <= 0 AND ag."defaultBidCents" > 0`
-  logger.info('[kw-resync-all] done', { profiles: agsByProfile.size, adGroups, positives, negatives, upserted, targetsUpdated, campaignNegatives, archived, stampedDefault: stamped })
+  logger.info('[kw-resync-all] done', { profiles: agsByProfile.size, adGroups, positives, negatives, upserted, targetsUpdated, campaignNegatives, archived, adGroupBids, stampedDefault: stamped })
   return { profiles: agsByProfile.size, adGroups, positives, negatives, upserted, targetsUpdated, campaignNegatives, archived, stampedDefault: stamped, mode }
 }
 
