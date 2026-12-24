@@ -4,7 +4,7 @@ import { listedRequestWhere, listedRequests, offeredRequestIds } from './listed-
 /** The sent orders whose chat stands in the lists of both sides (./listed-requests.ts); the walls and the reads: ./portal-conversations.pg, ./conversations.pg. */
 const today = new Date()
 const day = (days: number) => new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + days))
-const quote = (id: string, status: string, until: Date | null = day(5)) => ({ id, partyId: 'p', status, customerSeq: 3, versions: until ? [{ validUntil: until, sentAt: day(-3) }] : [] })
+const quote = (id: string, status: string, until: Date | null = day(5)) => ({ id, companyId: 'c', partyId: 'p', contactId: null, status, customerSeq: 3, versions: until ? [{ validUntil: until, sentAt: day(-3) }] : [] })
 
 /** A made-up reader: it answers what is asked of the quotes and orders, and keeps the wheres it was given. */
 function reader(rows: { id: string; quoteId: string | null }[], quotes: ReturnType<typeof quote>[], ordered: string[] = []) {
@@ -12,6 +12,7 @@ function reader(rows: { id: string; quoteId: string | null }[], quotes: ReturnTy
   const db = {
     portalOrderRequest: { findMany: async ({ where }: { where: unknown }) => (wheres.push(where), rows) },
     quote: { findMany: async () => quotes },
+    company: { findMany: async () => [{ id: 'c', timezone: 'Europe/Rome' }] },
     salesOrder: { findMany: async () => ordered.map((quoteId) => ({ id: `order-of-${quoteId}`, quoteVersion: { quoteId } })) },
   }
   return { db: db as unknown as Parameters<typeof offeredRequestIds>[0], wheres }

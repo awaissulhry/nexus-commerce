@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { offersOf, offerStands } from '../../../modules/sales/portal-ordering/offers'
+import { offersOf, offerStands, type OffersRead } from '../../../modules/sales/portal-ordering/offers'
 import { DRAFT_REQUEST, LISTED_REQUEST, OFFERED_REQUEST } from '../../../modules/sales/portal-orders/listed'
 
 type Reader = Pick<FactoryClient, 'portalOrderRequest'> & Parameters<typeof offersOf>[0]
@@ -11,10 +11,13 @@ type Reader = Pick<FactoryClient, 'portalOrderRequest'> & Parameters<typeof offe
  * Made an order: the order's chat. Refused, taken back, or its offer over: in no list.
  */
 
+/** The office reads the offers where it reads the requests; the portal gives its own way (portal-ordering/offers offersFor: the customer named). */
+const byOffice = (client: Reader): OffersRead => (ids) => offersOf(client, { ids })
+
 /** The answered ones among these requests, or all the reader's scope holds: the offer stands (the ones long over are left out before they are read). */
-export async function offeredRequestIds(client: Reader, of: Prisma.PortalOrderRequestWhereInput = {}): Promise<string[]> {
+export async function offeredRequestIds(client: Reader, offersRead: OffersRead = byOffice(client), of: Prisma.PortalOrderRequestWhereInput = {}): Promise<string[]> {
   const rows = await client.portalOrderRequest.findMany({ where: { AND: [OFFERED_REQUEST, { quote: { is: { status: { notIn: ['DECLINED', 'EXPIRED', 'CANCELLED'] } } } }, of] }, select: { id: true, quoteId: true } })
-  const offers = await offersOf(client, { ids: rows.map((row) => row.quoteId) })
+  const offers = await offersRead(rows.map((row) => row.quoteId))
   return rows.filter((row) => offerStands(offers.get(row.quoteId ?? ''))).map((row) => row.id)
 }
 
@@ -23,9 +26,9 @@ export const listedRequestWhere = (offered: readonly string[], drafts?: Prisma.P
   OR: [{ ...LISTED_REQUEST, salesOrderId: null }, { id: { in: [...offered] } }, ...(drafts ? [{ AND: [{ ...DRAFT_REQUEST, salesOrderId: null }, drafts] }] : [])],
 })
 
-/** Of these requests, the ones whose chat is listed. */
-export async function listedRequests(client: Reader, ids: readonly string[], drafts?: Prisma.PortalOrderRequestWhereInput): Promise<Set<string>> {
+/** Of these requests, the ones whose chat is listed; `portal`: how it reads the offers, and which drafts. */
+export async function listedRequests(client: Reader, ids: readonly string[], portal?: { readonly offers: OffersRead; readonly drafts: Prisma.PortalOrderRequestWhereInput }): Promise<Set<string>> {
   if (ids.length === 0) return new Set()
-  const offered = await offeredRequestIds(client, { id: { in: [...ids] } })
-  return new Set((await client.portalOrderRequest.findMany({ where: { AND: [{ id: { in: [...ids] } }, listedRequestWhere(offered, drafts)] }, select: { id: true } })).map((row) => row.id))
+  const offered = await offeredRequestIds(client, portal?.offers, { id: { in: [...ids] } })
+  return new Set((await client.portalOrderRequest.findMany({ where: { AND: [{ id: { in: [...ids] } }, listedRequestWhere(offered, portal?.drafts)] }, select: { id: true } })).map((row) => row.id))
 }

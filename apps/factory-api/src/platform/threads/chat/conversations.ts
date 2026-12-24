@@ -40,6 +40,7 @@ import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext, type RequestContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { seenOrdersWhere, seenRequestsWhere } from '../../../modules/sales/orders/access'
+import { offersFor } from '../../../modules/sales/portal-ordering/offers'
 import { typedFor } from '../../../modules/brand-privacy/mask'
 import { ownOrdersOf } from '../../../modules/sales/orders/on-the-order'
 import { handStepOf, standingStepsOf } from '../../../modules/sales/orders/step-read' // N16: the step shown
@@ -926,6 +927,9 @@ export async function officeChatCount(caller: CommandCaller): Promise<ChatCountA
 
 type PortalCandidateRow = { threadId: string; recordType: string; recordId: string; companyId: string | null; partyId: string | null; messageId: string; at: Date }
 
+/** The offers of the portal person's own customer (their requests are read behind the customer's own wall first). */
+const portalOffers = (caller: PartnerCaller, reader: PartnerReader) => offersFor({ inTenant: (work) => reader.inTenant(work), session: { partyId: caller.context.partyId } })
+
 /** The party's chat threads with a PARTNER message, newest first, in the partner scope (never the thread's last activity: no grant). */
 async function portalCandidates(client: FactoryClient, userId: string, partyId: string, max: number, since: Date | null): Promise<PortalCandidateRow[]> {
   return client.$queryRaw<PortalCandidateRow[]>`
@@ -973,7 +977,7 @@ export async function portalChatThreads(client: FactoryClient, caller: PartnerCa
   if (threads.length === 0) return { threads, capped }
   const opened = await portalOpened(client, caller, reader, kinds, threads)
   const requestIds = unique(threads.filter((thread) => thread.recordType === 'PortalOrderRequest').map((thread) => thread.recordId))
-  const listed = await listedRequests(client, requestIds, {})
+  const listed = await listedRequests(client, requestIds, { offers: portalOffers(caller, reader), drafts: {} })
   return {
     threads: threads.filter((thread) => {
       const key = `${thread.recordType}:${thread.recordId}`
@@ -1017,7 +1021,7 @@ async function portalQuietChats(client: FactoryClient, caller: PartnerCaller, re
     for (const order of orders) out.push({ recordType: 'SalesOrder', id: order.id, at: order.createdAt })
     // A draft only for whoever keeps the party's drafts (the request's partner view's rule, here in SQL).
     const drafts = scopeWhere(actor, PORTAL_ORDER_DRAFTS_EDIT, ORDER_COLUMNS) as Prisma.PortalOrderRequestWhereInput
-    const listed = listedRequestWhere(await offeredRequestIds(client), drafts)
+    const listed = listedRequestWhere(await offeredRequestIds(client, portalOffers(caller, reader)), drafts)
     const requests = await client.portalOrderRequest.findMany({
       where: { AND: [threadsRead as Prisma.PortalOrderRequestWhereInput, listed, { id: { notIn: [...(withMessage.get('PortalOrderRequest') ?? [])] } }, createdAfter(after)] },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
