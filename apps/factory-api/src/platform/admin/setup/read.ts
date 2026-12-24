@@ -309,7 +309,7 @@ export async function readSetup(caller: CommandCaller): Promise<SetupView> {
       const lone = ready ? null : await client.priceList.findFirst({ where: inForce, orderBy: { code: 'asc' }, select: { id: true, name: true } })
       // Written, and it holds from a later day or not at all yet.
       const written = async () => (await client.priceList.count({ where: { AND: [mine, inUse({ OR: [{ status: 'DRAFT' }, { status: 'ACTIVE', validFrom: { gt: today } }] })] } })) > 0
-      prices = { may: holds(actor, PRICE_LISTS_MANAGE), ready, draft: ready ? false : await written(), lone }
+      prices = { may: holds(actor, PRICE_LISTS_MANAGE) && holds(actor, 'money.price'), ready, draft: ready ? false : await written(), lone }
     }
 
     let customers: SetupView['customers'] = null

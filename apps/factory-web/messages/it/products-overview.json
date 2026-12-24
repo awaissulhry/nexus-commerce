@@ -70,12 +70,17 @@
       "more_other": "E ancora {count} cose."
     },
     "prices": {
-      "title": "Prezzi concordati",
-      "none": "Ancora nessun prezzo concordato.",
+      "title": "Quanto costa",
+      "none": "Ancora nessun prezzo.",
+      "noneAgreed": "Ancora nessun prezzo concordato.",
+      "everyone": "{price} per ogni cliente.",
+      "everyoneSome": "Ha un prezzo per alcuni colori o per alcuni giorni.",
+      "list": "Apri il suo listino",
+      "type": "Scrivi il prezzo…",
       "notRead": "I prezzi concordati non sono ancora letti.",
       "lists": "Prezzi concordati",
       "info": "Il prezzo più basso e il più alto concordati con i clienti per un pezzo. Il prezzo viene dai prezzi concordati di ogni cliente, mai dal prodotto.",
-      "answer": "{range} per un pezzo, secondo quantità e materiale.",
+      "answer": "{range} concordato con i clienti per un pezzo, secondo quantità e materiale.",
       "notYours": "I prezzi non fanno parte del tuo ruolo."
     },
     "made": {

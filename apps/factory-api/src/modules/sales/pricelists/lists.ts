@@ -150,9 +150,14 @@ async function checkBase(tx: CommandTx, actor: Actor, list: { id: string | null;
   return base
 }
 
+/** Whoever makes a BASE list of this company and currency, or looks if there is one to write in, waits here for the other. */
+export async function lockBase(tx: CommandTx, tenantId: string, list: { companyId: string | null; currency: string }): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.price-list-base', ${tenantId}::uuid, ${list.companyId ?? 'all'}::text, ${list.currency}::text), 0))`
+}
+
 /** One ACTIVE BASE list per company (or every company) and currency: the lock and the check, inside the command. */
 async function assertOneBase(tx: CommandTx, tenantId: string, list: { id: string; companyId: string | null; currency: string }): Promise<void> {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.price-list-base', ${tenantId}::uuid, ${list.companyId ?? 'all'}::text, ${list.currency}::text), 0))`
+  await lockBase(tx, tenantId, list)
   const other = await tx.priceList.findFirst({ where: { kind: 'BASE', status: 'ACTIVE', currency: list.currency, companyId: list.companyId, id: { not: list.id } }, select: { code: true } })
   if (other) throw new ConflictError(`${other.code} is the base list of ${list.companyId === null ? 'every company' : 'this company'} in ${list.currency} already: one base list each (archive it first, or make a customer, group or contract list).`)
 }

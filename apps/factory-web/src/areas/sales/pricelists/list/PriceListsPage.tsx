@@ -11,6 +11,8 @@ import { abilitiesOf, barAsked, emptyNewList, filtersOf, listsCsv, newListBody, 
 import { PriceListsMessages } from '../parts'
 import { createProblem, readProblem } from '../problems'
 import type { NewListModel, PriceListsViewModel } from './list-model'
+import { FirstPriceWindow } from '../first/FirstPriceWindow'
+import { typesPrices } from '../first/model'
 import { PriceListsView } from './view/PriceListsView'
 // B-W2b-343: Import prices on the band.
 import { PriceListImport } from '../import/PriceListImport'
@@ -20,7 +22,7 @@ import { PricesTop } from '../../../finance/prices/top/PricesTop'
  * `/w/<company>/sales/price-lists` (SCR-106): reads the lists the company may use (its own and every company's;
  * pricelists.view) with the tiles' counts as the API answers them, keeps live changes behind "N updates · Show"
  * (`price_list.*`), and makes a new list (its version 1 a draft) that then opens on its Prices tab. Filters live in the
- * address (`?rows=&soon=&q=&f=`, `?new=1` opens New price list); N33: `?f=` is the filter bar's, an older `?kind=` reads into it.
+ * address (`?rows=&soon=&q=&f=`, `?new=1` opens New price list, `?price=1` the small window "What does it cost?"); N33: `?f=` is the filter bar's, an older `?kind=` reads into it.
  */
 export function PriceListsPage() {
   return (
@@ -54,6 +56,9 @@ function PriceListsContainer() {
   const [busy, setBusy] = useState(false)
   const [allLists, setAllLists] = useState<PriceListRow[]>([])
   const [newList, setNewList] = useState<NewListModel | null>(params?.get('new') === '1' && can.manage ? { draft: emptyNewList(companyId ?? companies[0]?.id ?? '', params.get('kind')), companies, lists: [], busy: false, problem: null } : null)
+  const priceFor = companyId ?? companies[0]?.id ?? null
+  const mayPrice = typesPrices(session.permissions) && priceFor !== null
+  const [pricing, setPricing] = useState(params?.get('price') === '1' && mayPrice)
   const filtersRef = useRef(filters)
   filtersRef.current = filters
 
@@ -109,6 +114,11 @@ function PriceListsContainer() {
     }
     setNewList({ draft: emptyNewList(companyId ?? companies[0]?.id ?? ''), companies, lists: allLists, busy: false, problem: null })
     readBases()
+  }
+
+  const closePrice = () => {
+    setPricing(false)
+    if (params?.get('price')) router.replace(`${pathname}${searchOf(filters)}`, { scroll: false })
   }
 
   const create = () => {
@@ -169,7 +179,22 @@ function PriceListsContainer() {
     <PriceListsView
       top={<PricesTop tab="lists" />}
       model={model}
+      first={
+        pricing && priceFor !== null ? (
+          <FirstPriceWindow
+            companyId={priceFor}
+            styleId={null}
+            onClose={closePrice}
+            onDone={() => void load()}
+            onWhole={() => {
+              closePrice()
+              openNew(true)
+            }}
+          />
+        ) : null
+      }
       actions={{
+        ...(mayPrice ? { onPrice: () => setPricing(true) } : {}),
         onFilters: go,
         onRetry: () => {
           setRows({ items: null, problem: null })

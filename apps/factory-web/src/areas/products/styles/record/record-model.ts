@@ -211,6 +211,8 @@ export interface StyleRecordViewModel {
   routeSummary?: RouteSummaryStep[] | null
   /** The open order lines of the product (Where it is used, the riders' sheets); absent: no orders read in the person's role. */
   orders?: Part<StyleOrders>
+  /** What it costs for every customer today, and whether this reader may type the first price; absent: not read (no price right). */
+  everyone?: { readonly price: string | null; readonly currency: string; readonly listHref: string | null; readonly priced: boolean }
   /** The product's own list row (its agreed price range: price grain); absent: not read (no price grain). */
   agreed?: Part<ProductRow | null>
   /** owb-pd5 (step 5.2): the released revision's BOM while a draft's Materials show (the CE re-check); idle otherwise. */
@@ -234,6 +236,8 @@ export interface StyleRecordViewModel {
 }
 
 export interface StyleRecordActions {
+  /** "What does it cost?", for who types prices, while it has no price for every customer. */
+  onTypePrice?: () => void
   onRetry?: () => void
   onReload?: () => void
   onDialog?: (dialog: StyleDialog | null) => void

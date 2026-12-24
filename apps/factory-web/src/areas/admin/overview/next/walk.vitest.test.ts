@@ -52,8 +52,8 @@ describe('the next point', () => {
   it('stands in one line, in both languages', () => {
     const draw = (locale: 'en' | 'it', next: Parameters<typeof NextLine>[0]['next']) =>
       renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['factory-setup']) }, createElement(NextLine, { done: 'product', next, listHref: '/w/A/admin' }))).replace(/<!-- -->/g, '')
-    const en = draw('en', { kind: 'point', id: 'price', href: '/w/A/sales/price-lists?new=1' })
-    for (const words of ['A first product: done', 'Next: A price', 'href="/w/A/sales/price-lists?new=1"', 'aria-label="Close this line"']) expect(en).toContain(words)
+    const en = draw('en', { kind: 'point', id: 'price', href: '/w/A/sales/price-lists?price=1' })
+    for (const words of ['A first product: done', 'Next: A price', 'href="/w/A/sales/price-lists?price=1"', 'aria-label="Close this line"']) expect(en).toContain(words)
     expect(draw('it', { kind: 'list' })).toContain('href="/w/A/admin"')
     // On the phone it stands over the bottom bar.
     expect(readFileSync(new URL('./view/next.css', import.meta.url), 'utf8')).toMatch(/@media \(max-width: 719px\) \{\n {2}\.fw-ready-next \{ bottom: calc\(64px \+ env\(safe-area-inset-bottom\)/)
