@@ -1,3 +1,4 @@
+import { waitingRowsOf } from '../waiting-list'
 import { listedRequests, listedRequestWhere, offeredRequestIds } from './listed-requests'
 import { firstDayOf, NOTHING_READ, placesOf, waitingFrom } from '../first-day'
 import { ACCOUNTING_VIEW } from '@nexus/factory-domain/accounting/permissions'
@@ -296,9 +297,16 @@ const accountRightOf = (roles: readonly string[], id: string): [string, Permissi
 }
 
 /**
+ * The sent orders that ended (refused, taken back, made an order, their quote over) and on which the customer wrote last: their chat stays in OUR lists
+ * until somebody answers or marks it done, exactly as in Sales › Customer replies (../waiting-list.ts, its walls too).
+ */
+const askedAfterwards = async (client: Reader, context: OfficeContext): Promise<string[]> =>
+  (await waitingRowsOf(client, context, { side: 'CUSTOMER', recordType: 'PortalOrderRequest' })).rows.map((row) => row.recordId)
+
+/**
  * The office's walls over chat threads, IN MEMORY before any page is cut: threads.read and the record type's gate (mayOnThread, with
  * the group wall for a group), the order wall for an order and a request (orders.view, or orders.view.own on an order the reader is
- * on), a request only while it is SENT with no order yet, or answered with an offer that stands (./listed-requests; a draft has no office chat), a General of a CUSTOMER or BRAND party
+ * on), a request only while it is SENT with no order yet, or answered with an offer that stands (./listed-requests), or while the customer waits for us on it (askedAfterwards); a draft has no office chat, a General of a CUSTOMER or BRAND party
  * the reader may view (parties.view), an adviser's of who sees the accounting, a supplier's or workshop's of who sees the purchases, a group never once deleted.
  */
 async function officeWalled(client: Reader, context: OfficeContext, threads: readonly ChatThread[], /* owr-f1-cap */ ordersWall?: Awaited<ReturnType<typeof orderWallFilter>>): Promise<ChatThread[]> {
@@ -309,7 +317,7 @@ async function officeWalled(client: Reader, context: OfficeContext, threads: rea
   const partyIds = unique(threads.filter((thread) => thread.recordType === 'Party').map((thread) => thread.recordId))
   const rightOf = new Map(partyIds.length === 0 ? [] : (await client.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, roles: true } })).flatMap((party) => accountRightOf(party.roles, party.id)))
   const requestIds = unique(threads.filter((thread) => thread.recordType === 'PortalOrderRequest').map((thread) => thread.recordId))
-  const listed = await listedRequests(client, requestIds)
+  const listed = requestIds.length === 0 ? new Set<string>() : new Set([...(await listedRequests(client, requestIds)), ...(await askedAfterwards(client, context))])
   return threads.filter((thread) => {
     const scope = scopeOf(thread)
     if (!mayOnThread(actor, THREADS_READ, thread.recordType, scope)) return false
@@ -395,7 +403,7 @@ function canSql(actor: Actor, permission: Permission, columns: { readonly compan
 /** officeCandidates with every office wall in its WHERE (countableChatThreads): at most `max` + 1 READABLE threads, newest first. */
 async function officeReadableCandidates(client: Reader, context: OfficeContext, own: Awaited<ReturnType<typeof ownOrdersOf>>, max: number, since: Date | null): Promise<CandidateRow[]> {
   const actor = actorOf(context)
-  const offered = await offeredRequestIds(client)
+  const offered = [...(await offeredRequestIds(client)), ...(await askedAfterwards(client, context))]
   const values = new SqlValues()
   const thread = { company: 't."companyId"', site: 't."siteId"', party: 't."partyId"' }
   const order = { company: 't."companyId"', party: 't."partyId"' }
