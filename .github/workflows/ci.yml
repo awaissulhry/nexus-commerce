@@ -387,7 +387,8 @@ jobs:
     needs: [sheet-changes]
     if: needs.sheet-changes.outputs.run == 'true'
     name: Sheet commit sweep (${{ matrix.part }}/6) — production build
-    runs-on: ubuntu-latest
+    # Pinned, as the factory's browser job: Playwright has no Chromium for 26.04, ubuntu-latest's image.
+    runs-on: ubuntu-24.04
     # The slowest part measured 24.5 min on the first six-part run (one chunk then timed out at 10 min); 40 leaves room.
     timeout-minutes: 40
     strategy:
