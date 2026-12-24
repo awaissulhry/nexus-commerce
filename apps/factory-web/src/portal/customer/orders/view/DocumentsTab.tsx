@@ -55,7 +55,7 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
   const total = read?.total ?? 0
   // owr-s1-p3 (FINISH PORTAL H6; P/files.js:25 `waits`): the lines that still wait for their mockup — rows of Waiting for files, counted.
   // Not once the order left the factory (the Overview row's rule: a shipped order's missing mockup waits for nothing any more).
-  const waitingLines = model.record && linesWaitRowShown(lifeOf(model.record.order.status)) ? waitingLinesOf(model.record.lines) : []
+  const waitingLines = model.record && linesWaitRowShown(lifeOf(model.record.order.status)) ? waitingLinesOf(model.record.lines, model.record.order.designApproved === true) : []
   const answer = filesAnswerOf(total, asks, waitingLines.length)
   const sentence =
     total === 0 && answer.open === 0 ? (

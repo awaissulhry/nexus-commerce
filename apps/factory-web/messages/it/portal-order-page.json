@@ -34,6 +34,8 @@
       "SENT": {
         "head": "La fabbrica vi ha mandato la sua offerta",
         "next": "Aspetta il vostro sì o no: il link è nell’e-mail.",
+        "nextTo": "Aspetta il vostro sì o no: il link è nell’e-mail a {name}.",
+        "nextUntilTo": "Aspetta il vostro sì o no fino al {day}: il link è nell’e-mail a {name}.",
         "nextUntil": "Aspetta il vostro sì o no fino al {day}: il link è nell’e-mail."
       },
       "ACCEPTED": {
@@ -183,6 +185,11 @@
     "notAsked_other": "{count} righe non sono state chieste: le loro celle dicono perché."
   },
   "money": {
+    "agreed": {
+      "AGREED": "Ai vostri prezzi concordati: {amount} senza IVA.",
+      "PART": "Concordato per una parte: {amount} senza IVA. La fabbrica fissa il resto.",
+      "plan": "Il piano dei pagamenti parte quando la fabbrica conferma l’ordine."
+    },
     "offer": {
       "waits": {
         "price": "Il prezzo è nell’offerta.",

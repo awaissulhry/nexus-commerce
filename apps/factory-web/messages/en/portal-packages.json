@@ -301,7 +301,8 @@
     "look": "Look",
     "ready_one": "{count} piece is ready. Where shall it go?",
     "ready_other": "{count} pieces are ready. Where shall they go?",
-    "from": "From {orders}",
+    "from_one": "From {orders}",
+    "from_other": "From {orders}",
     "send": "Send a package",
     "title": "Your packages"
   },

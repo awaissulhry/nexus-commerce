@@ -19,7 +19,8 @@
     "WAITS_FOR_PRINT": "Confermato: attende la stampa",
     "PRINTED": "Stampato",
     "BEING_PACKED": "Controllato, in imballaggio",
-    "WAITS_FOR_RELEASE": "Attende il rilascio della qualità"
+    "WAITS_FOR_RELEASE": "Attende il rilascio della qualità",
+    "QUOTE_OVER": "Offerta chiusa"
   },
   "tail": {
     "PARTLY_SHIPPED": "{shipped} di {total}"

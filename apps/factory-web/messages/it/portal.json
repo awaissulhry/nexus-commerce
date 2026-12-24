@@ -196,7 +196,7 @@
     },
     "kind": {
       "CONFIRM_PO": "Ordini da confermare",
-      "ACCEPT_QUOTE": "Offerte da accettare",
+      "ACCEPT_QUOTE": "Offerte a cui rispondere",
       "APPROVE": "Da approvare",
       "SEND_MEASUREMENTS": "Misure da inviare",
       "UPLOAD_DOCUMENT": "Documenti richiesti",
@@ -303,6 +303,12 @@
       "messagesNewLabel_one": "Chat, {count} messaggio nuovo",
       "messagesNewLabel_other": "Chat, {count} messaggi nuovi",
       "back": "Indietro"
+    },
+    "quoteWaits": {
+      "until": "Aspetta un sì o un no fino al {day}.",
+      "open": "Aspetta un sì o un no.",
+      "linkTo": "Il link è nell’e-mail a {name}.",
+      "link": "Il link è nell’e-mail."
     },
     "summary": {
       "title": "Su questa pratica",

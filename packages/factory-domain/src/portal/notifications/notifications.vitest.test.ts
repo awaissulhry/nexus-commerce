@@ -81,11 +81,11 @@ describe('partner notifications (B-W2b-167, PLT-148)', () => {
   // leaves it out as the portal Home does, in both languages, for every kind; a real label is still named.
   it('a reminder of a record with no number of its own ("—" or no label) names no dash', () => {
     const reminder = (recordLabel: string, kind = 'ACCEPT_QUOTE') => ({ messageKey: 'portal.task.reminded', recordLabel, params: { kind, dueAt: '2026-11-13T17:00:00.000Z' } })
-    expect(partnerSentence(reminder('—'), 'en', 'Factory Spa', 'Europe/Rome')).toBe('Reminder: Accept quote (by 13 Nov)')
-    expect(partnerSentence(reminder('—'), 'it', 'Factory Spa', 'Europe/Rome')).toBe("Promemoria: Accettate l'offerta (entro il 13 nov)")
-    expect(partnerSentence(reminder(''), 'en', 'Factory Spa', 'Europe/Rome')).toBe('Reminder: Accept quote (by 13 Nov)')
-    expect(partnerSentence(reminder(' — '), 'en', 'Factory Spa', 'Europe/Rome')).toBe('Reminder: Accept quote (by 13 Nov)')
-    expect(partnerSentence({ messageKey: 'portal.task.opened', recordLabel: '—', params: { kind: 'ACCEPT_QUOTE' } }, 'en', 'Factory Spa', 'Europe/Rome')).toBe('Factory Spa asks you: Accept quote')
+    expect(partnerSentence(reminder('—'), 'en', 'Factory Spa', 'Europe/Rome')).toBe('Reminder: Say yes or no to quote (by 13 Nov)')
+    expect(partnerSentence(reminder('—'), 'it', 'Factory Spa', 'Europe/Rome')).toBe("Promemoria: Rispondete all'offerta (entro il 13 nov)")
+    expect(partnerSentence(reminder(''), 'en', 'Factory Spa', 'Europe/Rome')).toBe('Reminder: Say yes or no to quote (by 13 Nov)')
+    expect(partnerSentence(reminder(' — '), 'en', 'Factory Spa', 'Europe/Rome')).toBe('Reminder: Say yes or no to quote (by 13 Nov)')
+    expect(partnerSentence({ messageKey: 'portal.task.opened', recordLabel: '—', params: { kind: 'ACCEPT_QUOTE' } }, 'en', 'Factory Spa', 'Europe/Rome')).toBe('Factory Spa asks you: Say yes or no to quote')
     for (const kind of Object.keys(KIND_RULES)) {
       for (const locale of ['it', 'en'] as const) {
         const words = partnerSentence(reminder('—', kind), locale, 'Factory Spa', 'Europe/Rome')
@@ -94,7 +94,7 @@ describe('partner notifications (B-W2b-167, PLT-148)', () => {
       }
     }
     // A real label is named as before.
-    expect(partnerSentence(reminder('#4'), 'en', 'Factory Spa', 'Europe/Rome')).toBe('Reminder: Accept quote #4 (by 13 Nov)')
+    expect(partnerSentence(reminder('#4'), 'en', 'Factory Spa', 'Europe/Rome')).toBe('Reminder: Say yes or no to quote #4 (by 13 Nov)')
   })
 
   // th2-backend step 7 (threads plan §0.5, counts do not leak): a customer's request, quote or order by its OWN number.

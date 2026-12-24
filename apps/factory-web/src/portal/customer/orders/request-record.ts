@@ -1,4 +1,4 @@
-import type { LifeNote, OrderLife } from '@nexus/factory-domain/sales/order-life'
+import { orderLifeOf, type LifeNote, type OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import { lifeOfStatus } from '../../../lib/order-cells/model'
@@ -22,6 +22,9 @@ export type RequestTab = (typeof REQUEST_TABS)[number]
 
 /** A decided request that became nothing: refused by the factory, or withdrawn. */
 export const closedOf = (status: DraftRecord['request']['status']): 'refused' | 'withdrawn' | null => (status === 'REFUSED' ? 'refused' : status === 'WITHDRAWN' ? 'withdrawn' : null)
+
+/** An offer in one of these is over: no order comes of it. */
+const OVER: ReadonlySet<string> = new Set<NonNullable<DraftRecord['request']['offer']>['state']>(['DECLINED', 'EXPIRED', 'TAKEN_BACK'])
 
 /** What the frame draws of a request. */
 export interface RequestFrame {
@@ -62,8 +65,9 @@ export interface RequestFrame {
  */
 export function requestFrameOf(record: DraftRecord, words: { orderName: string; locale?: 'it' | 'en' }, rights: { mayOrder: boolean; mayDraft: boolean; preview: boolean }): RequestFrame {
   const request = record.request
-  // Answered with an offer and no order made of it yet: nothing is confirmed.
-  const life = lifeOfStatus(request.status === 'ACCEPTED' && request.offer && !request.salesOrder ? 'SENT' : request.status)
+  // Answered with an offer and no order made of it yet: nothing is confirmed; the list says the same ("Sent · A quote", "Quote closed").
+  const offer = request.status === 'ACCEPTED' && !request.salesOrder ? (request.offer ?? null) : null
+  const life = offer ? orderLifeOf({ request: { status: 'ACCEPTED', acceptedAs: 'QUOTE', quoteOver: OVER.has(offer.state) } }) : lifeOfStatus(request.status)
   const subject = request.subject?.trim() ? request.subject.trim() : null
   // owr-s2-22: a sent order's own number ("Your order 7"); a draft none (D7: the server sends none, and a draft never draws one).
   const name = request.status !== 'DRAFT' && request.yourNumber ? request.yourNumber.words[words.locale ?? 'en'] : words.orderName
@@ -86,7 +90,7 @@ export function requestFrameOf(record: DraftRecord, words: { orderName: string; 
     closed: closedOf(request.status),
     refuseReason: request.status === 'REFUSED' ? request.refuseReason?.trim() || null : null,
     orderId: request.status === 'ACCEPTED' ? (request.salesOrder?.id ?? null) : null,
-    offer: request.status === 'ACCEPTED' && !request.salesOrder ? (request.offer ?? null) : null,
+    offer,
     lines: lineCountOf(request),
     pieces: request.summary.pieces,
     wanted: request.requestedDate,

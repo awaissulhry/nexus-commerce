@@ -893,6 +893,14 @@
       "sent": "La fabbrica lo legge e lo conferma.",
       "confirmed": "La fabbrica stampa le pagine e avvia il lavoro.",
       "production": "I vostri pezzi passano per i reparti, uno dopo l'altro.",
+      "first": {
+        "MAKING": "La fabbrica fa prima un capo solo. Vi chiede il sì prima di fare gli altri.",
+        "WAITS": "Il primo capo è fatto. La fabbrica aspetta il vostro sì prima di fare gli altri.",
+        "WAITS_YOU": "Il primo capo è fatto. Dite alla fabbrica nella chat di sì, o che cosa cambiare: poi fa gli altri.",
+        "CHANGED": "Avete detto di sì al primo capo. Dopo il prodotto è cambiato, e gli altri non sono ancora iniziati.",
+        "YES": "Avete detto di sì al primo capo. La fabbrica fa gli altri.",
+        "CHANGE": "Volete un cambio sul primo capo. Gli altri non sono ancora iniziati."
+      },
       "productionStatus": "La fabbrica realizza i vostri pezzi.",
       "ready": "La fabbrica lo spedisce.",
       "shipped": "Il corriere ve lo porta.",
@@ -1008,6 +1016,8 @@
       "openMoney": "Apri Importi",
       "label": "Inviateci l'etichetta di spedizione",
       "labelSend": "Inviate l'etichetta di spedizione",
+      "linesWaitSizes_one": "{count} riga aspetta ancora le taglie",
+      "linesWaitSizes_other": "{count} righe aspettano ancora le taglie",
       "linesWait_one": "{count} riga aspetta ancora un mockup o le taglie",
       "linesWait_other": "{count} righe aspettano ancora un mockup o le taglie",
       "rest": "Il resto del pagamento è aperto",

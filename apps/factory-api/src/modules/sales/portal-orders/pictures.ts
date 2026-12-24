@@ -1,3 +1,4 @@
+import { OFFERED_REQUEST } from './listed'
 import { namedFor } from '../../../platform/portal/product-name'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
@@ -75,7 +76,7 @@ export async function orderPictures(app: FastifyInstance, request: FastifyReques
   // ---- owb- po1.1: the party's Draft and Sent orders among the request ids (the partner read), their chosen picture and first styled line.
   const requests = await request.withClient(async (client) => {
     if (requestIds.length === 0) return { found: [] as { id: string; pictureFileId: string | null }[], lines: [] as { requestId: string; styleId: string | null; colourwayId: string | null }[] }
-    const found = await client.portalOrderRequest.findMany({ where: { companyId: reader.session.company.id, id: { in: [...requestIds] }, status: { in: ['DRAFT', 'SENT'] } }, select: { id: true, pictureFileId: true } })
+    const found = await client.portalOrderRequest.findMany({ where: { companyId: reader.session.company.id, id: { in: [...requestIds] }, OR: [{ status: { in: ['DRAFT', 'SENT'] } }, OFFERED_REQUEST] }, select: { id: true, pictureFileId: true } })
     const lines = found.length === 0 ? [] : await client.portalOrderRequestLine.findMany({ where: { requestId: { in: found.map((row) => row.id) }, removedAt: null }, select: { requestId: true, styleId: true, colourwayId: true }, orderBy: [{ requestId: 'asc' }, { seq: 'asc' }] })
     return { found, lines }
   })

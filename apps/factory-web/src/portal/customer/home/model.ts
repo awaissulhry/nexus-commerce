@@ -268,8 +268,15 @@ export function taskWaitsOf<T extends WaitingTask>(groups: readonly { readonly r
   )
 }
 
+/** A link to the page of an order or of a sent order. */
+const ORDER_PAGE_LINK = /\/(?:open\/(?:SalesOrder|PortalOrderRequest)|orders(?:\/requests)?)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i
+
 /** owr-s2-36 step 6: the picture of the customer's own ORDER a task names (`yours`), when Home's own orders hold it; else null (the mark). */
 function ownOrderPictureOf(task: WaitingTask, orders: HomeOrdersRead | null): PictureRef | null {
+  // A task of a sent order (its link names it): that order's own picture.
+  const linked = ORDER_PAGE_LINK.exec(task.href)?.[1]?.toLowerCase()
+  const asked = linked ? orders?.items.find((item) => pageOfRow(item).id.toLowerCase() === linked) : undefined
+  if (asked) return pictureOfRow(asked)
   const no = task.yours?.kind === 'ORDER' ? task.yours.seq : null
   const row = !orders || no === null ? undefined : orders.items.find((item) => item.kind === 'ORDER' && item.yourNumber?.seq === no)
   return row ? pictureOfRow(row) : null
@@ -320,7 +327,6 @@ export function taskWordsOf(task: { readonly title: string; readonly record: str
 export const waitingCountOf = (rows: readonly WaitingRow[]): number =>
   rows.reduce((sum, row) => sum + (row.kind === 'detail' ? 0 : row.kind === 'order' || row.kind === 'prices' ? row.count : row.kind === 'task' && row.task.done ? 0 : 1), 0)
 
-const ORDER_PAGE_LINK = /\/(?:open\/(?:SalesOrder|PortalOrderRequest)|orders(?:\/requests)?)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i
 /** The order of Home's read a task is about: its link names it, or the customer's own number does (the server's `yours`). */
 function orderOfTask(task: WaitingTask, orders: HomeOrdersRead): HomeOrder | null {
   const id = ORDER_PAGE_LINK.exec(task.href)?.[1]?.toLowerCase() ?? null

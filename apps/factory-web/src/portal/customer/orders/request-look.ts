@@ -1,3 +1,4 @@
+import { reviewDraftOf } from '../../../lib/order-draft/review-send'
 import { z } from 'zod'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
@@ -105,9 +106,11 @@ export function requestStepsOf(status: DraftRecord['request']['status'], pieces:
 }
 
 // ── Asks & changes ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** The page of an offer. */
+export const quoteHrefOf = (prefix: string, quoteId: string): string => `${prefix}/open/Quote/${encodeURIComponent(quoteId)}`
 /** The offer that waits for the customer's yes or no, with the way to it: for who sees prices (an offer is prices, its page is shut for anybody else). */
 export const offerAskOf = (frame: Pick<RequestFrame, 'offer' | 'seesPrices'>, prefix: string): { readonly number: string | null; readonly href: string } | null =>
-  frame.offer?.state === 'SENT' && frame.seesPrices ? { number: frame.offer.number, href: `${prefix}/open/Quote/${encodeURIComponent(frame.offer.id)}` } : null
+  frame.offer?.state === 'SENT' && frame.seesPrices ? { number: frame.offer.number, href: quoteHrefOf(prefix, frame.offer.id) } : null
 
 /**
  * The rows of Asks & changes the server returns for a request, in the words and order of the confirmed order's (OverviewTab waitRowsOf;
@@ -147,6 +150,13 @@ export function requestWaitingLinesOf(record: DraftRecord, lines: readonly Order
     const wait = waits.get(line.id)
     return wait ? [{ line, noMockup: wait.noMockup, sizesLater: wait.sizesLater }] : []
   })
+}
+
+/** What the order makes at the prices agreed today, as the send window said it (lib/order-draft/review-send), until the factory answers; null: no price is agreed, or they see none. */
+export function requestAgreedOf(record: DraftRecord): { readonly kind: 'AGREED' | 'PART'; readonly cents: number } | null {
+  if (record.request.status !== 'DRAFT' && record.request.status !== 'SENT') return null
+  const { price } = reviewDraftOf(record, '')
+  return price === null || price.kind === 'FACTORY' ? null : { kind: price.kind, cents: Math.round(Number(price.amount) * 100) }
 }
 
 /** "The factory still sets a price" (P/rec.js:517): a line that names a product (not one in the customer's own words) with no price yet. */

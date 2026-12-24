@@ -196,7 +196,7 @@
     },
     "kind": {
       "CONFIRM_PO": "Orders to confirm",
-      "ACCEPT_QUOTE": "Quotes to accept",
+      "ACCEPT_QUOTE": "Quotes to answer",
       "APPROVE": "To approve",
       "SEND_MEASUREMENTS": "Measurements to send",
       "UPLOAD_DOCUMENT": "Documents we asked for",
@@ -303,6 +303,12 @@
       "messagesNewLabel_one": "Chat, {count} new message",
       "messagesNewLabel_other": "Chat, {count} new messages",
       "back": "Back"
+    },
+    "quoteWaits": {
+      "until": "It waits for a yes or no until {day}.",
+      "open": "It waits for a yes or no.",
+      "linkTo": "The link is in the e-mail to {name}.",
+      "link": "The link is in the e-mail."
     },
     "summary": {
       "title": "About this record",
