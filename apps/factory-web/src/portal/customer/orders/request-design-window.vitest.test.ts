@@ -67,7 +67,7 @@ describe('owr-s1-r5-4: the design that waits for you on a Draft / Sent order', (
     expect(page).toContain('...(openDesign ? { onDesign: () => { setChangesOpen(false); openDesign() } } : {}),')
     // Who may answer gets the one window of every yes (Home's: the whole file, one press, Undo); the old one says why to who may not.
     // A press before the list of what waits is there reads it first (answers/yes-door.ts): the older window is only for who may not answer.
-    expect(page).toContain('const openDesign = yesDoor({ known: yesAsks, read: readAsks, mayRead: readsApprovals, open: answers.open }, designApproval?.requestId, design.open)')
+    expect(page).toContain('const openDesign = yesDoor(door, designApproval?.requestId, design.open, ')
     expect(read('./view/RequestOrderView.tsx')).toContain('{model.design ? <DesignWindow model={model.design} actions={actions?.design} /> : null}')
   })
 })

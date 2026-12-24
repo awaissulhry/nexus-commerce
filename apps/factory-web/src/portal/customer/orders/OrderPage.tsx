@@ -1346,9 +1346,10 @@ function OrderContainer({ id }: { id: string }) {
     const items = await work.waiting()
     return items && asksOf(items, locale).filter((ask) => ask.order?.id === id)
   }
-  const doorTo = (approvalId: string | null | undefined, otherwise: (() => void) | null) => yesDoor({ known: yesAsks, read: readAsks, mayRead: readsApprovals, open: answers.open }, approvalId, otherwise)
-  const openDesign = doorTo(record?.order.designApproval?.requestId, design.open)
-  const openAccept = doorTo(acceptId, () => void openReconfirm()) ?? undefined
+  const readingAsks = useRef(false)
+  const door = { known: yesAsks, read: readAsks, mayRead: readsApprovals, reading: readingAsks, open: answers.open }
+  const openDesign = yesDoor(door, record?.order.designApproval?.requestId, design.open, () => setNotice({ tone: 'danger', key: 'designWindow.failed' }))
+  const openAccept = yesDoor(door, acceptId, () => void openReconfirm(), () => setNotice({ tone: 'danger', key: 'reconfirm.failed' }))
   // One yes for the looks (designs, samples, materials). A changed order, a price and a new date keep a row and a window of their own: what they
   // ask is read before the yes.
   const looks = yesAsks.filter((ask) => isLook(ask.kind))

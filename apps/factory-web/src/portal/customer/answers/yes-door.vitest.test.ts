@@ -9,23 +9,24 @@ function page(over: Partial<YesDoor> = {}) {
   const open = vi.fn<YesDoor['open']>()
   const read = vi.fn<YesDoor['read']>(async () => [OTHER, DESIGN])
   const older = vi.fn<() => void>()
-  const door: YesDoor = { known: [], read, mayRead: true, open, ...over }
-  return { door, open, read, older }
+  const failed = vi.fn<() => void>()
+  const door: YesDoor = { known: [], read, mayRead: true, open, reading: { current: false }, ...over }
+  return { door, open, read, older, failed }
 }
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe('the press for one question opens the one window of every yes', () => {
   it('at once where the page knows the question, and reads nothing', () => {
-    const { door, open, read, older } = page({ known: [OTHER, DESIGN] })
-    yesDoor(door, 'ask-1', older)!()
+    const { door, open, read, older, failed } = page({ known: [OTHER, DESIGN] })
+    yesDoor(door, 'ask-1', older, failed)!()
     expect(open).toHaveBeenCalledExactlyOnceWith([DESIGN])
     expect(read).not.toHaveBeenCalled()
     expect(older).not.toHaveBeenCalled()
   })
 
   it('also for a press that comes before the list of what waits: it is read first, and the older window without a way back stays shut', async () => {
-    const { door, open, read, older } = page()
-    yesDoor(door, 'ask-1', older)!()
+    const { door, open, read, older, failed } = page()
+    yesDoor(door, 'ask-1', older, failed)!()
     expect(open).not.toHaveBeenCalled()
     await settled()
     expect(read).toHaveBeenCalledOnce()
@@ -33,21 +34,47 @@ describe('the press for one question opens the one window of every yes', () => {
     expect(older).not.toHaveBeenCalled()
   })
 
-  it('the older window is for a question this person may not answer, and for a list that cannot be read', async () => {
-    for (const read of [async () => [OTHER], async () => null, async () => Promise.reject(new Error('made up'))]) {
-      const { door, open, older } = page({ read })
-      yesDoor(door, 'ask-1', older)!()
+  it('two quick presses are one press: the window opens once, and what is typed in it stays; later a press counts again', async () => {
+    const { door, open, read, older, failed } = page()
+    const press = yesDoor(door, 'ask-1', older, failed)!
+    press()
+    press()
+    await settled()
+    expect(read).toHaveBeenCalledOnce()
+    expect(open).toHaveBeenCalledOnce()
+    press()
+    await settled()
+    expect(open).toHaveBeenCalledTimes(2)
+  })
+
+  it('the older window is only for a question this person may not answer', async () => {
+    const { door, open, older, failed } = page({ read: async () => [OTHER] })
+    yesDoor(door, 'ask-1', older, failed)!()
+    await settled()
+    expect(older).toHaveBeenCalledOnce()
+    expect(open).not.toHaveBeenCalled()
+    expect(failed).not.toHaveBeenCalled()
+  })
+
+  it('a list that cannot be read is said, and no other window takes the yes; the next press tries again', async () => {
+    for (const read of [async () => null, async () => Promise.reject(new Error('made up'))]) {
+      const { door, open, older, failed } = page({ read })
+      const press = yesDoor(door, 'ask-1', older, failed)!
+      press()
       await settled()
-      expect(older).toHaveBeenCalledOnce()
+      press()
+      await settled()
+      expect(failed).toHaveBeenCalledTimes(2)
+      expect(older).not.toHaveBeenCalled()
       expect(open).not.toHaveBeenCalled()
     }
   })
 
   it('who may not read what waits gets the older window at once; no question or no window is no press', () => {
-    const { door, read, older } = page({ mayRead: false })
-    expect(yesDoor(door, 'ask-1', older)).toBe(older)
-    expect(yesDoor(door, null, older)).toBe(older)
-    expect(yesDoor(door, 'ask-1', null)).toBeNull()
+    const { door, read, older, failed } = page({ mayRead: false })
+    expect(yesDoor(door, 'ask-1', older, failed)).toBe(older)
+    expect(yesDoor(door, null, older, failed)).toBe(older)
+    expect(yesDoor(door, 'ask-1', null, failed)).toBeNull()
     expect(read).not.toHaveBeenCalled()
   })
 })
