@@ -138,7 +138,7 @@ describe('the portal chat list', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(await row(buyer)).toBeDefined()
   })
 
-  it('a draft that we started and that holds nothing yet is no chat of theirs; as soon as it holds something, it is', async () => {
+  it('a draft that we started and that holds nothing yet is no chat of theirs; as soon as it holds something, or when they asked for it, it is', async () => {
     const draft = newId()
     const past = (sql: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; ${sql}; END $$`)
     await past(`INSERT INTO "PortalOrderRequest" (id, "tenantId", "companyId", "partyId", number, status, "createdById") VALUES ('${draft}', '${world.tenantId}', '${world.companyA}', '${world.p1}', 'SEED-RQ-9002', 'DRAFT', '${world.officeId}')`)
@@ -146,6 +146,11 @@ describe('the portal chat list', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const others = await listed()
     expect(others).not.toContain(`PortalOrderRequest:${draft}`)
     for (const own of seeded.drafts) expect(others).toContain(`PortalOrderRequest:${own}`)
+    // One made from a request of theirs is theirs, also with nothing in it: they asked for it.
+    await past(`UPDATE "PortalOrderRequest" SET "inquiryId" = '${newId()}' WHERE id = '${draft}'`)
+    expect((await listed()).sort()).toEqual([...others, `PortalOrderRequest:${draft}`].sort())
+    await past(`UPDATE "PortalOrderRequest" SET "inquiryId" = NULL WHERE id = '${draft}'`)
+    expect(await listed()).toEqual(others)
     await past(`UPDATE "PortalOrderRequest" SET subject = 'Made-up: spring suits' WHERE id = '${draft}'`)
     expect((await listed()).sort()).toEqual([...others, `PortalOrderRequest:${draft}`].sort())
     await past(`DELETE FROM "PortalOrderRequest" WHERE id = '${draft}'`)
