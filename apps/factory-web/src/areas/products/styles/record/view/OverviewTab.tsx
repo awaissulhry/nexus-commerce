@@ -443,11 +443,11 @@ function PricesSection({ model, onType }: { model: StyleRecordViewModel; onType?
       said
     )
   ) : part?.status === 'ready' ? (
-    t(everyone?.priced ? 'overview.prices.noneAgreed' : 'overview.prices.none')
+    t(everyone?.priced || everyone?.own?.length ? 'overview.prices.noneAgreed' : 'overview.prices.none')
   ) : undefined
   const type = onType ? (
-    <Button key="type" size="sm" variant="primary" onClick={onType}>
-      {t('overview.prices.type')}
+    <Button key="type" size="sm" variant={everyone?.priced ? 'secondary' : 'primary'} onClick={onType}>
+      {t(everyone?.priced ? 'overview.prices.typeOne' : 'overview.prices.type')}
     </Button>
   ) : null
   return (
@@ -458,6 +458,12 @@ function PricesSection({ model, onType }: { model: StyleRecordViewModel; onType?
           {everyone.listHref ? <Link className="fw-st-link" href={everyone.listHref}>{t('overview.prices.list')}</Link> : null}
         </p>
       ) : null}
+      {everyone?.own?.map((row) => (
+        <p key={row.id} className="fw-pd-every">
+          {row.price === null ? t('overview.prices.oneSome', { customer: row.name }) : t('overview.prices.one', { price: formatMoney(Number(row.price), everyone.currency, locale), customer: row.name })}
+        </p>
+      ))}
+      {everyone?.ownMore ? <p className="fw-pd-every">{t('overview.prices.more', { count: everyone.ownMore })}</p> : null}
       {!model.grains.price ? null : !part || part.status === 'idle' ? <Quiet>{t('overview.prices.notRead')}</Quiet> : part.status === 'loading' ? <PartReading rows={1} /> : part.status === 'error' ? <PartFailed part={t('overview.prices.title')} problem={part.problem} /> : null}
     </Section>
   )

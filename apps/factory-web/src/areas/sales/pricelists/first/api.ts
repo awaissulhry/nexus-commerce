@@ -14,11 +14,13 @@ const productSchema = z.object({ id: z.string(), code: z.string(), name: z.strin
 const answerSchema = z.object({
   company: z.object({ id: z.string(), name: z.string() }),
   currency: z.string(),
-  product: productSchema.extend({ open: z.boolean(), oneBrand: z.boolean() }).nullable(),
+  product: productSchema.extend({ open: z.boolean(), oneBrand: z.boolean(), found: z.enum(['YES', 'DRAFT', 'NO_SIZES']) }).nullable(),
   products: z.array(productSchema),
   closes: z.number().int().nullable(),
   everyone: z.object(place).nullable(),
   notReached: z.number().int(),
+  own: z.array(z.object({ id: z.string(), name: z.string(), price: z.string().nullable().optional() })),
+  ownMore: z.number().int(),
   customer: z.object({ id: z.string(), name: z.string(), ...place, may: z.boolean() }).nullable(),
   may: z.object({ everyone: z.boolean(), customer: z.boolean() }),
 })

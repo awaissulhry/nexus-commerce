@@ -81,7 +81,7 @@ async function companyFor(caller: CommandCaller, companyId: string): Promise<Com
 }
 
 const styleFor = (db: Reader, actor: Actor, companyId: string, styleId: string) =>
-  isUuid(styleId) ? db.style.findFirst({ where: { AND: [{ id: styleId, OR: [{ companyId: null }, { companyId }] }, styleBrandWhere(actor, PRICE_LISTS_VIEW)] }, select: { id: true, code: true, name: true, status: true, brandPartyId: true } }) : null
+  isUuid(styleId) ? db.style.findFirst({ where: { AND: [{ id: styleId, OR: [{ companyId: null }, { companyId }] }, styleBrandWhere(actor, PRICE_LISTS_VIEW)] }, select: { id: true, code: true, name: true, status: true, brandPartyId: true, sizes: true } }) : null
 
 /** A customer of this company whose prices this person may read; a customer out of reach reads as none. */
 async function partyFor(db: Reader, actor: Actor, companyId: string, partyId: string): Promise<Party> {
@@ -138,27 +138,85 @@ async function placeForOne(db: Reader, actor: Actor, company: Company, party: Pa
   return placeIn(db, list, styleId, today)
 }
 
-/**
- * How many customers do not get a price of this list (null: a standard list that is made now), though it is for every customer: an order of theirs
- * asks the list they have, and the lists that one falls back to. `partyId`: only this one is asked (a product of one brand).
- */
-async function notReached(db: Reader, actor: Actor, company: Company, listId: string | null, partyId: string | null): Promise<number> {
-  const lists = new Map((await db.priceList.findMany({ where: { status: 'ACTIVE', currency: company.currency, OR: [{ companyId: null }, { companyId: company.id }] }, select: { id: true, baseListId: true } })).map((row) => [row.id, row.baseListId]))
-  const reaches = (from: string): boolean => {
-    let step: string | null = from
-    for (let depth = 0; step !== null && lists.has(step) && depth < PRICE_LIST_LIMITS.chain; depth += 1) {
-      if (step === listId) return true
-      step = lists.get(step) ?? null
-    }
-    return false
-  }
+/** The customers this person reads who have a price list of their own in use here, with it. `partyId`: this one alone. */
+async function ownListsOf(db: Reader, actor: Actor, company: Company, partyId: string | null): Promise<{ readonly fallsTo: ReadonlyMap<string, string | null>; readonly customers: readonly { readonly id: string; readonly name: string; readonly listId: string; /** Their list is a standard one, given by name. */ readonly house: boolean }[] }> {
+  const lists = await db.priceList.findMany({ where: { status: 'ACTIVE', currency: company.currency, OR: [{ companyId: null }, { companyId: company.id }] }, select: { id: true, baseListId: true, kind: true } })
+  const house = new Set(lists.filter((row) => row.kind === 'BASE').map((row) => row.id))
+  const fallsTo = new Map(lists.map((row) => [row.id, row.baseListId]))
   const terms = { some: { companyId: company.id, endedAt: null, priceListId: { not: null } } }
   const parties = await db.party.findMany({
     where: { AND: [{ status: 'ACTIVE', roles: { hasSome: ['CUSTOMER', 'BRAND'] }, ...(partyId ? { id: partyId } : {}) }, { OR: [{ companyId: null }, { companyId: company.id }] }, { OR: [{ priceListId: { not: null } }, { companyTerms: terms }] }, scopeWhere(actor, PRICE_LISTS_VIEW, { party: 'id' }) as Prisma.PartyWhereInput] },
-    select: { priceListId: true, companyTerms: { where: terms.some, select: { priceListId: true } } },
+    select: { id: true, legalName: true, tradeName: true, priceListId: true, companyTerms: { where: terms.some, select: { priceListId: true } } },
+    orderBy: [{ legalName: 'asc' }, { id: 'asc' }],
   })
   // As priceListFor reads it: the list of the customer's terms with this company, else its own; one that is not in use counts as none.
-  return parties.map((party) => party.companyTerms[0]?.priceListId ?? party.priceListId).filter((id) => id !== null && lists.has(id) && !reaches(id)).length
+  const customers = parties.flatMap((party) => {
+    const listId = party.companyTerms[0]?.priceListId ?? party.priceListId
+    return listId !== null && fallsTo.has(listId) ? [{ id: party.id, name: party.tradeName?.trim() || party.legalName, listId, house: house.has(listId) }] : []
+  })
+  return { fallsTo, customers }
+}
+type OwnLists = Awaited<ReturnType<typeof ownListsOf>>
+
+/**
+ * How many customers do not get a price of this list (null: a standard list that is made now), though it is for every customer: an order of theirs
+ * asks the list they have, and the lists that one falls back to.
+ */
+function notReached({ fallsTo, customers }: OwnLists, listId: string | null): number {
+  const reaches = (from: string): boolean => {
+    let step: string | null = from
+    for (let depth = 0; step !== null && fallsTo.has(step) && depth < PRICE_LIST_LIMITS.chain; depth += 1) {
+      if (step === listId) return true
+      step = fallsTo.get(step) ?? null
+    }
+    return false
+  }
+  return customers.filter((customer) => !reaches(customer.listId)).length
+}
+
+/** The customers with a price of their own for the product, in their own list today; null: a price for some colours or some days. */
+async function ownPricesOf(db: Reader, { customers }: OwnLists, styleId: string, today: BusinessDate): Promise<{ id: string; name: string; price: string | null }[]> {
+  const listIds = [...new Set(customers.filter((customer) => !customer.house).map((customer) => customer.listId))]
+  if (listIds.length === 0) return []
+  const versions = await versionsOf(db, listIds)
+  const now = new Map(listIds.flatMap((id) => {
+    const running = inForceOn(versions.filter((version) => version.listId === id).map(versionFactsOf), today)
+    return running ? [[running.id, id] as const] : []
+  }))
+  const entries = await db.priceListEntry.findMany({ where: { versionId: { in: [...now.keys()] }, styleId }, select: { versionId: true, colourwayId: true, validFrom: true, validTo: true, unitPrice: true } })
+  return customers.flatMap((customer) => {
+    const there = entries.filter((entry) => now.get(entry.versionId) === customer.listId)
+    const whole = there.find((entry) => entry.colourwayId === null && entry.validFrom === null && entry.validTo === null)
+    return there.length === 0 ? [] : [{ id: customer.id, name: customer.name, price: whole ? listPriceText(whole.unitPrice.toString()) : null }]
+  })
+}
+
+/** Whether a customer who has its price finds the product today (portal-ordering readCatalogue): a draft, and one without a colour with sizes, not yet. */
+async function foundBy(db: Reader, style: { readonly id: string; readonly status: string; readonly sizes: readonly string[]; readonly brandPartyId: string | null }): Promise<'YES' | 'DRAFT' | 'NO_SIZES'> {
+  if (style.status !== 'ACTIVE') return 'DRAFT'
+  return (await db.variant.count({ where: { styleId: style.id, status: 'ACTIVE', size: { in: [...style.sizes] }, colourway: { status: 'ACTIVE', OR: [{ brandPartyId: null }, ...(style.brandPartyId ? [{ brandPartyId: style.brandPartyId }] : [])] } }, take: 1 })) > 0 ? 'YES' : 'NO_SIZES'
+}
+
+/** The products that have no price yet, the newest first: for every customer, or for this one (nothing in their own list, nothing agreed with them). */
+async function withoutPrice(db: Reader, actor: Actor, company: Company, party: Party | null, today: BusinessDate): Promise<{ id: string; code: string; name: string }[]> {
+  const priced = new Set<string>()
+  if (party) {
+    const listId = await priceListFor(db, party, company.id)
+    const list = listId === null ? null : await db.priceList.findUnique({ where: { id: listId }, select: { kind: true } })
+    // The standard list given by name is nobody's own: its prices are not theirs alone.
+    const running = listId === null || list?.kind === 'BASE' ? null : inForceOn((await versionsOf(db, [listId])).map(versionFactsOf), today)
+    for (const entry of running ? await db.priceListEntry.findMany({ where: { versionId: running.id }, select: { styleId: true } }) : []) priced.add(entry.styleId)
+    for (const row of await db.agreedPrice.findMany({ where: { companyId: company.id, partyId: party.id }, select: { styleId: true }, distinct: ['styleId'] })) priced.add(row.styleId)
+  } else {
+    const chain = await priceChainOf(db, { companyId: company.id, currency: company.currency, partyListId: null, pinnedVersionId: null, day: today })
+    for (const level of chain.levels) for (const entry of level.entries) priced.add(entry.styleId)
+  }
+  const rows = await db.style.findMany({
+    where: { AND: [{ status: { not: 'ARCHIVED' }, OR: [{ companyId: null }, { companyId: company.id }] }, ...(party ? [{ OR: [{ brandPartyId: null }, { brandPartyId: party.id }] }] : []), styleBrandWhere(actor, PRICE_LISTS_VIEW)] },
+    select: { id: true, code: true, name: true },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+  })
+  return rows.filter((row) => !priced.has(row.id)).slice(0, PRODUCTS)
 }
 
 const seenList = async (db: Reader, actor: Actor, list: ListRow | null) =>
@@ -172,6 +230,8 @@ const mayForOne = (actor: Actor, companyId: string, party: Party, gives: boolean
 // ---- the read ------------------------------------------------------------------------------------------------------------
 
 const PRODUCTS = 200
+/** So many customers with a price of their own are named; the rest is a number. */
+const OWN_SHOWN = 3
 
 export interface FirstPriceQuery {
   readonly companyId: string
@@ -179,7 +239,10 @@ export interface FirstPriceQuery {
   readonly partyId?: string | undefined
 }
 
-/** GET /sales/first-price: what the product costs today, for every customer and for the one asked; without a product, the ones that have no price. */
+/**
+ * GET /sales/first-price: what the product costs today, for every customer and for the one asked; without a product, the ones that have no price
+ * (`partyId`: no price of this customer's own).
+ */
 export async function readFirstPrice(caller: CommandCaller, query: FirstPriceQuery) {
   const actor = actorOf(officeContextOf(caller))
   if (!can(actor, PRICE_LISTS_VIEW, { companyId: query.companyId })) throw new ForbiddenError()
@@ -193,21 +256,18 @@ export async function readFirstPrice(caller: CommandCaller, query: FirstPriceQue
     const party = query.partyId === undefined ? null : await partyFor(client, actor, company.id, query.partyId)
     const everyone = product ? await placeForEveryone(client, company, product.id, today) : null
     const one = product && party ? await placeForOne(client, actor, company, party, product.id, today) : null
-    let products: { id: string; code: string; name: string }[] = []
-    if (!product) {
-      const chain = await priceChainOf(client, { companyId: company.id, currency: company.currency, partyListId: null, pinnedVersionId: null, day: today })
-      const priced = new Set(chain.levels.flatMap((level) => level.entries.map((entry) => entry.styleId)))
-      const rows = await client.style.findMany({ where: { AND: [{ status: { not: 'ARCHIVED' }, OR: [{ companyId: null }, { companyId: company.id }] }, styleBrandWhere(actor, PRICE_LISTS_VIEW)] }, select: { id: true, code: true, name: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
-      products = rows.filter((row) => !priced.has(row.id)).slice(0, PRODUCTS)
-    }
+    const own = product && everyone ? await ownListsOf(client, actor, company, product.brandPartyId) : null
+    const theirs = own && product ? await ownPricesOf(client, own, product.id, today) : []
     return {
       company: { id: company.id, name: company.name },
       currency: company.currency,
-      product: product ? { id: product.id, code: product.code, name: product.name, open: product.status !== 'ARCHIVED', oneBrand: product.brandPartyId !== null } : null,
-      products,
+      product: product ? { id: product.id, code: product.code, name: product.name, open: product.status !== 'ARCHIVED', oneBrand: product.brandPartyId !== null, found: await foundBy(client, product) } : null,
+      products: product ? [] : await withoutPrice(client, actor, company, party, today),
       closes: await closedByFirstList(client, { companyId: company.id, day: today, besides: product?.id ?? null, wall: styleBrandWhere(actor, PRICE_LISTS_VIEW) }),
       everyone: everyone ? await viewOf(everyone) : null,
-      notReached: product && everyone ? await notReached(client, actor, company, everyone.list?.id ?? null, product.brandPartyId) : 0,
+      notReached: own ? notReached(own, everyone?.list?.id ?? null) : 0,
+      own: theirs.slice(0, OWN_SHOWN).map((row) => ({ ...row, price: asMoney('price', row.price) })),
+      ownMore: Math.max(0, theirs.length - OWN_SHOWN),
       customer: party ? { id: party.id, name: party.name, ...(await viewOf(one ?? { no: null, price: null, list: null, until: null })), may: mayForOne(actor, company.id, party, one?.list === null) } : null,
       may: { everyone: mayForEveryone(actor, company.id), customer: holds(actor, PRICE_LISTS_MANAGE) && mayWrite(actor, PRICE_LISTS_MANAGE, company.id) && holds(actor, PARTIES_MANAGE) },
     }

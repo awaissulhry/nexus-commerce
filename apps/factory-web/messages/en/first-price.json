@@ -9,7 +9,10 @@
   "everyone": {
     "title": "For every customer",
     "words": "Every customer finds the product with this price.",
-    "brand": "The product is made for one brand: only that brand finds it.",
+    "any": "Every customer gets this price.",
+    "draft": "Every customer gets this price. They find the product when it is put into use.",
+    "noSizes": "Every customer gets this price. They find the product when it has a colour with sizes.",
+    "brand": "The product is made for one brand: only that brand gets this price.",
     "but_one": "Every customer gets this price, but not {count}: it has a price list of its own.",
     "but_other": "Every customer gets this price, but not {count}: they have price lists of their own.",
     "brandOwn": "The product is made for one brand. That brand has a price list of its own: it does not get this price.",
@@ -62,6 +65,7 @@
     "forbidden": "Prices are not in your role."
   },
   "none": "Every product has a price already.",
+  "noneOne": "{customer} has a price of their own for every product.",
   "listName": "Standard prices",
   "again": "Try again"
 }
