@@ -108,3 +108,7 @@ const AUTO_WORDS: Record<string, string> = { QUERY_HIGH_REL_MATCHES: 'Close matc
 export const keywordWords = (name: string): string => AUTO_WORDS[name] ?? name
 /** Amazon's four automatic aims come as products; for a person they are automatic. */
 export const matchOf = (l: { name: string; match: string }): string => (AUTO_WORDS[l.name] ? 'Automatic' : MATCH_WORDS[l.match] ?? l.match)
+
+/** A stop is over, and the old bids are still on their way to the shop. (`goingBack` comes from the server when it knows it.) */
+export const isGoingBack = (low: object | null | undefined): boolean => !!low && (low as { goingBack?: boolean }).goingBack === true
+export const lowShort = (low: object): string => (isGoingBack(low) ? 'Old bids are coming back' : 'Bids very low')

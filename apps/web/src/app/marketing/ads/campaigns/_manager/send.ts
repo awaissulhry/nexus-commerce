@@ -20,7 +20,7 @@ export interface Outcome { step: Step; state: Happened; why?: string; /** The wa
 /** The page's rows changed when one of these happened. */
 export const wrote = (o: Outcome): boolean => o.state === 'on_its_way' || o.state === 'saved' || o.state === 'back'
 
-type Answer = Record<string, unknown> & { ok?: boolean; error?: string | null; results?: Array<{ entityId?: string; key?: string; ok: boolean; error?: string | null; blocked?: string; warning?: string | null; detail?: string; needsConfirmation?: { limits?: Array<{ reason: string }> } }>; outcomes?: Array<{ ok: boolean; outboundQueueId?: string | null; actionLogId?: string | null; error?: string | null; needsConfirmation?: { limits: Array<{ reason: string }> } }>; needsConfirmation?: Array<{ adTargetId: string; limits: Array<{ reason: string }> }> | { limits: unknown } }
+type Answer = Record<string, unknown> & { ok?: boolean; error?: string | null; results?: Array<{ entityId?: string; key?: string; ok: boolean; error?: string | null; blocked?: string; warning?: string | null; detail?: string; needsConfirmation?: { limits?: Array<{ reason: string }> } }>; outcomes?: Array<{ keptForAfterStop?: unknown; ok: boolean; outboundQueueId?: string | null; actionLogId?: string | null; error?: string | null; needsConfirmation?: { limits: Array<{ reason: string }> } }>; needsConfirmation?: Array<{ adTargetId: string; limits: Array<{ reason: string }> }> | { limits: unknown } }
 export type Post = (req: { method: string; path: string; body?: Record<string, unknown> }) => Promise<{ status: number; body: Answer }>
 
 export const post: Post = async ({ method, path, body }) => {
@@ -30,6 +30,9 @@ export const post: Post = async ({ method, path, body }) => {
 
 const NOTHING_LOW = 'Nothing moved: its bids are low already, or a plan or the Brain holds them'
 const NOTHING_BACK = 'Nothing moved: no old bids are kept for it, or a plan or the Brain holds them'
+
+/** A bid set while a stop holds the row low: Nexus has it, nothing was sent, and the shop gets it when the stop ends. */
+const AFTER_STOP = 'It waits: the shop gets it when the stop ends'
 
 /** What an answer says about each step of its request. Pure. */
 export function readAnswer(job: Job, status: number, body: Answer): Outcome[] {
@@ -47,6 +50,7 @@ export function readAnswer(job: Job, status: number, body: Answer): Outcome[] {
       if (limits) return { step, state: 'waits', limits, why: limits.join('; ') }
       const r = body.outcomes![asked.indexOf(step)]
       if (!r) return { step, state: 'failed', why: 'The server did not say what happened to it.' }
+      if (r.ok && r.keptForAfterStop) return { step, state: 'saved', why: AFTER_STOP, ...(r.actionLogId ? { logId: r.actionLogId } : {}) }
       return r.ok ? { step, state: r.outboundQueueId ? 'on_its_way' : 'saved', ...(r.outboundQueueId ? { queueId: r.outboundQueueId } : {}), ...(r.actionLogId ? { logId: r.actionLogId } : {}) } : { step, state: 'refused', why: reasonText(r.error) }
     })
   }
@@ -67,6 +71,7 @@ export function readAnswer(job: Job, status: number, body: Answer): Outcome[] {
   }
   if (!okay || body.ok === false) return job.steps.map((step) => ({ step, state: status >= 500 && !body.reason && !body.error ? 'failed' : 'refused', why: reason }))
   const queueId = typeof body.outboundQueueId === 'string' ? body.outboundQueueId : undefined, logId = typeof body.actionLogId === 'string' ? body.actionLogId : undefined
+  if (body.keptForAfterStop) return job.steps.map((step) => ({ step, state: 'saved', why: AFTER_STOP, ...(logId ? { logId } : {}) }))
   return job.steps.map((step) => ({ step, state: done(step), ...(queueId ? { queueId } : {}), ...(logId ? { logId } : {}) }))
 }
 

@@ -12,7 +12,7 @@ import { AdsLink } from '../../../_frame'
 import { currencySymbol } from '../../../_shell/adsMarkets'
 import { WAIT_MINUTES, isTest, shopHeldWhy } from '../changes'
 import { setterWords } from '../columns'
-import { keywordWords, matchOf } from '../levels'
+import { isGoingBack, keywordWords, matchOf } from '../levels'
 import { count, money, percent, readNumber, whenWords } from '../format'
 import { Go, NotRead, Reading } from '../parts'
 import { getJson } from '../read'
@@ -60,7 +60,7 @@ export function WordWindow({ line, all, onClose, onChanged, onOpen, days }: Wind
         footer={tab !== 'bid' ? undefined : done ? <DoneFoot flow={flow} onClose={onClose} test={isTest(k)} /> : <>{!eb && <Button heldReason={held} onClick={() => onOpen({ kind: 'mode', to: mine ? 'AUTO' : 'MANUAL', lines: [k] })}><Lock size={13} aria-hidden /> {mine ? 'Let Nexus set it again…' : 'Only I set it…'}</Button>}<Button heldReason={held} onClick={() => onOpen(k.keptOff ? { kind: 'kept', line: k } : { kind: 'run', to: k.status === 'paused' ? 'on' : 'pause', lines: [k] })}>{k.status === 'paused' ? 'Turn it on…' : 'Pause the keyword…'}</Button><span className="am-grow" /><Go variant="primary" busy={flow.phase === 'sending'} heldReason={held ?? (!cents ? 'Type a bid first' : step ? null : plan?.state === 'out' ? plan.why : 'The bid is the same as now')} onClick={() => step && flow.start([step])}>Save bid {cents ? money(cents, k.currency) : ''}</Go></>}>
         {tab === 'bid' && <div className="am-col am-gap">
           {done && <Results outcomes={flow.outcomes} noun="Keyword" />}
-          {k.bid?.lowNowCents != null && <Banner tone="info" title={`The bid is very low now (${money(k.bid.lowNowCents, k.currency)}). ${money(k.bid.bidCents, k.currency)} comes back.`}>{k.low ? `By ${k.low.by.name ?? 'a plan'}, since ${whenWords(k.low.since)}. ` : ''}When you type a new bid now, Nexus keeps it for the time after.</Banner>}
+          {k.bid?.lowNowCents != null && <Banner tone="info" title={isGoingBack(k.low) ? `The old bid of ${money(k.bid.bidCents, k.currency)} is coming back now.` : `The bid is very low now (${money(k.bid.lowNowCents, k.currency)}). ${money(k.bid.bidCents, k.currency)} comes back.`}>{k.low && !isGoingBack(k.low) ? `By ${k.low.by.name ?? 'a plan'}, since ${whenWords(k.low.since)}. ` : ''}A new bid you type now waits, and comes when the stop ends.</Banner>}
           {k.keptOff && <Banner tone="info" title="You keep this word off">Since {whenWords(k.keptOff.since)}{k.keptOff.until ? `, until ${whenWords(k.keptOff.until)}` : ', until you turn it on again'}. No rule and no plan does it.</Banner>}
           {held && <Banner tone="info" title="Its bid cannot be changed from here">{held}</Banner>}
           <Numbers l={k} over={k.targetAcosPct} />

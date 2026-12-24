@@ -27,7 +27,7 @@ export function bidPlan(l: SmallLine, cents: number): Plan {
   const why = shopHeldWhy(l) ?? (!bid ? 'It has no bid of its own' : ebay(l) && l.level === 'groups' ? 'eBay: the start bid is changed on the page of the campaign' : null)
   if (why) return { state: 'out', now, why }
   if (cents === bid!.bidCents) return { state: 'same', now }
-  const note = bid!.lowNowCents != null ? `Held low now (${money(bid!.lowNowCents, l.currency)}). This is the bid that comes back` : `${cents > bid!.bidCents ? '+' : '−'}${money(Math.abs(cents - bid!.bidCents), l.currency)} for a click`
+  const note = bid!.lowNowCents != null ? `Held low now (${money(bid!.lowNowCents, l.currency)}). Your new bid waits, and comes when the stop ends` : `${cents > bid!.bidCents ? '+' : '−'}${money(Math.abs(cents - bid!.bidCents), l.currency)} for a click`
   const next = money(cents, l.currency)
   if (l.level === 'groups') return stepOf(l, 'bid', now, next, { method: 'PATCH', path: `${A}/ad-groups/${encodeURIComponent(l.id)}`, body: { defaultBidCents: cents, applyImmediately: false, reason: 'Ad Manager' } }, { note })
   if (ebay(l)) {

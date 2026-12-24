@@ -14,7 +14,7 @@ import { COLUMN, columnsOf, type SetId } from './columnSets'
 import { goalWords, heldWhy, isEbay, isTest, placesWords, rateWords, shopHeldWhy, span, typeWords } from './changes'
 import { DASH, count, dayWords, money, percent, ratio, whenWords } from './format'
 import { act, attrs, button, domCell, h, icon, link, mark, muted, reactCell, tag, twoLines, type Draw, type Drawn } from './dom'
-import { KIND_WORDS, MATCH_WORDS, SETTER_WORDS, SHOP_WORDS, STATUS_WORDS, keywordWords, matchOf, shopTone } from './levels'
+import { KIND_WORDS, MATCH_WORDS, SETTER_WORDS, SHOP_WORDS, STATUS_WORDS, isGoingBack, keywordWords, lowShort, matchOf, shopTone } from './levels'
 import { insideName, isLine, type Row } from './rows'
 import { stamp } from './stamps'
 
@@ -94,7 +94,7 @@ export const kindWords = (l: Pick<AdsManagerCampaignLine, 'kind' | 'market'>) =>
 export const setterWords = (s: AdsManagerSetBy | null | undefined): string => (!s ? DASH : s.kind === 'engine' && s.name ? s.name : SETTER_WORDS[s.kind])
 const setterTitle = (s: AdsManagerSetBy): string => [s.name && `${SETTER_WORDS[s.kind]}: ${s.name}`, s.also.length > 0 && `Also set up to write it: ${s.also.map((a) => a.name ?? SETTER_WORDS[a.kind]).join(', ')}`].filter(Boolean).join('. ')
 const whoCell = (s: AdsManagerSetBy | null | undefined): Drawn => (!s ? muted(DASH) : tag(s.kind === 'nobody' ? 'warning' : s.kind === 'person' ? 'neutral' : 'info', setterWords(s), setterTitle(s) || undefined))
-const lowWords = (low: NonNullable<AdsManagerCampaignLine['low']>) => `Bids are held very low since ${whenWords(low.since)}, by ${low.by.name ?? SETTER_WORDS[low.by.kind]}. The normal bids come back`
+const lowWords = (low: NonNullable<AdsManagerCampaignLine['low']>) => isGoingBack(low) ? 'The stop is over. The shop gets the old bids now, one after the other' : `Bids are held very low since ${whenWords(low.since)}, by ${low.by.name ?? SETTER_WORDS[low.by.kind]}. The normal bids come back`
 const total = (r: Row): Drawn | undefined => (r.kind === 'total' ? h('span', 'am-lv', mark(r.channel), h('b', '', r.name), h('span', 'am-small am-sub', count(r.lines))) : undefined)
 
 const runs = (o: { on: boolean; held: string | null; name: string; word?: string }): Drawn => {
@@ -128,7 +128,7 @@ export function campaignName(l: AdsManagerCampaignLine, w: CellWorld, o: { insid
   const warn = l.delivery && !SHOWS.has(l.delivery.shop) ? SHOP_WORDS[l.delivery.shop] : null
   const sub = h('em', '', kindWords(l), l.status === 'archived' || l.status === 'ended' || l.status === 'draft' ? ` · ${STATUS_WORDS[l.status]}` : null)
   if (warn) sub.append(' · ', h('span', 'am-warnword', icon('warn'), ` ${warn}`))
-  if (l.low) sub.append(' · ', attrs(h('span', 'am-low', icon('moon'), ' Bids very low'), { title: lowWords(l.low) }))
+  if (l.low) sub.append(' · ', attrs(h('span', 'am-low', icon(isGoingBack(l.low) ? 'clock' : 'moon'), ` ${lowShort(l.low)}`), { title: lowWords(l.low) }))
   return h('span', 'am-rn', o.inside == null ? mark(l.channel) : null, h('span', '', link(w.campaignHref(l), o.inside ?? l.name), sub))
 }
 
@@ -145,7 +145,7 @@ export function campaignColumns(set: SetId | 'own', own: readonly string[] | nul
   }
   const m = (v: number, c: string | null) => money(v, c), whole = (v: number, c: string | null) => money(v, c, true)
   const look: Record<string, Partial<ColumnIn> & Pick<ColumnIn, 'value' | 'draw'>> = {
-    name: { value: (r) => (r.kind === 'total' ? `${r.name}${r.lines}` : campValue((l) => `${l.name}|${l.status}|${l.delivery?.shop ?? ''}|${l.low ? 'low' : ''}`)(r)), draw: (r) => total(r) ?? (isLine(r) && r.line.level === 'campaigns' ? campaignName(r.line, world.current) : r.name) },
+    name: { value: (r) => (r.kind === 'total' ? `${r.name}${r.lines}` : campValue((l) => `${l.name}|${l.status}|${l.delivery?.shop ?? ''}|${l.low ? lowShort(l.low) : ''}`)(r)), draw: (r) => total(r) ?? (isLine(r) && r.line.level === 'campaigns' ? campaignName(r.line, world.current) : r.name) },
     on: { value: campValue((l) => l.status), draw: camp((l) => runs({ on: l.status === 'on' || l.status === 'sleeping', held: l.status === 'archived' || l.status === 'ended' ? `${STATUS_WORDS[l.status]} for ever` : shopHeldWhy(l), name: l.name, word: l.status === 'sleeping' ? 'Sleeps' : l.status === 'archived' || l.status === 'ended' ? STATUS_WORDS[l.status] : undefined })) },
     budget: {
       right: true, value: (r) => (r.kind === 'total' ? r.total.budgetsCents ?? null : campValue((l) => `${l.settings?.budgetCents ?? ''}|${l.settings?.ratePct ?? ''}|${world.current.draft[l.key]?.budget ?? ''}|${l.delivery?.budgetUsed?.pct ?? ''}`)(r)),

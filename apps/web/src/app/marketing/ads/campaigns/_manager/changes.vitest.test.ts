@@ -4,6 +4,7 @@ import type { AdsManagerKeywordLine } from '@nexus/shared/ads-manager'
 import { adsSwitchedOff } from '@nexus/shared/ads-places'
 import { backSteps, budgetPast, heldWhy, isTest, jobsOf, planOf, shopHeldWhy, type Asked, type Kind, type Line, type Step } from './changes'
 import { canStop, canTakeBack, readAnswer, sendSteps, stopWaiting, takeBack, type Post } from './send'
+import { isGoingBack, lowShort } from './levels'
 import { bidPlan, isProductNumber, nextBid, runPlan } from './small'
 
 const line = (over: Partial<Line> = {}): Line => ({
@@ -174,7 +175,7 @@ describe('what lies under a campaign', () => {
   })
   it('a bid that is held low: the normal one is changed, and it is said so', () => {
     const p = bidPlan(keyword({ bid: { bidCents: 35, lowNowCents: 2 } }), 40)
-    expect(p.state === 'change' && [p.step.now, p.step.next, p.step.note]).toEqual(['€0.35', '€0.40', 'Held low now (€0.02). This is the bid that comes back'])
+    expect(p.state === 'change' && [p.step.now, p.step.next, p.step.note]).toEqual(['€0.35', '€0.40', 'Held low now (€0.02). Your new bid waits, and comes when the stop ends'])
   })
   it('up, down and set, never under what a shop takes', () => expect([nextBid(35, 'up', 10, 'EUR'), nextBid(35, 'down', 99, 'EUR'), nextBid(35, 'set', 0.47, 'EUR')]).toEqual([39, 2, 47]))
   it('many bids are one request; the answer names each one, also the ones that wait for the person', () => {
@@ -184,6 +185,12 @@ describe('what lies under a campaign', () => {
     const out = readAnswer(job!, 200, { ok: true, outcomes: [{ ok: true, outboundQueueId: 'q1', actionLogId: 'l1' }, { ok: false, error: 'bid_below_floor_5_cents' }], needsConfirmation: [{ adTargetId: 'k2', limits: [{ reason: 'over your highest bid' }] }] })
     expect(out.map((o) => o.state)).toEqual(['on_its_way', 'waits', 'refused'])
     expect(out[2]!.why).toMatch(/under 5 cents/)
+  })
+  it('a bid set while a stop holds it low is kept, not on its way, and says when the shop gets it: for one and for many', () => {
+    const at = (bid: number) => { const p = bidPlan(keyword({ bid: { bidCents: 35, lowNowCents: 2 } }), bid); if (p.state !== 'change') throw new Error('no change'); return p.step }
+    const kept = { ok: true, outboundQueueId: null, actionLogId: 'l1', keptForAfterStop: { bidCents: 40, nowCents: 2 } }, [job] = jobsOf([at(40)])
+    expect(readAnswer(job!, 200, { ok: true, outcomes: [kept] })[0]).toMatchObject({ state: 'saved', logId: 'l1', why: 'It waits: the shop gets it when the stop ends' })
+    expect(readAnswer(job!, 200, kept)[0]).toMatchObject({ state: 'saved', logId: 'l1', why: 'It waits: the shop gets it when the stop ends' })
   })
   it('a keyword a person keeps off is not turned on with many others', () => {
     const kept = keyword({ status: 'paused', keptOff: { since: '', until: null, why: null } })
@@ -195,6 +202,12 @@ describe('what lies under a campaign', () => {
     const steps = ['a', 'b'].map((id) => { const p = runPlan(keyword({ id, key: `ebay:${id}`, channel: 'EBAY', kind: 'ebay_priority' }), 'pause'); if (p.state !== 'change') throw new Error('?'); return p.step })
     expect(jobsOf(steps)).toHaveLength(1)
     expect(jobsOf(steps)[0]!.req.body).toEqual({ updates: [{ keywordId: 'a', status: 'PAUSED' }, { keywordId: 'b', status: 'PAUSED' }] })
+  })
+})
+
+describe('the end of a stop', () => {
+  it('a stop that is over says that the old bids are coming back', () => {
+    expect([lowShort({}), lowShort({ goingBack: true }), isGoingBack(null)]).toEqual(['Bids very low', 'Old bids are coming back', false])
   })
 })
 

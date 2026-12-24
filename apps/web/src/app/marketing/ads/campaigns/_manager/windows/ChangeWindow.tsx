@@ -14,6 +14,7 @@ import { currencySymbol } from '../../../_shell/adsMarkets'
 import type { BudgetMode } from '../../../_shared/budgetInput'
 import { GOAL_WORDS, TYPE_WORDS, WAIT_MINUTES, goesToShop, isEbay, isTest, kindsOf, nowWords, planOf, type Asked, type BidGoal, type BiddingType, type Kind, type Lane, type Line, type OnOff, type Step } from '../changes'
 import { count, money, percent, readNumber, whenWords } from '../format'
+import { isGoingBack } from '../levels'
 import { Go, GoesTo, NotRead, Planned, Reading } from '../parts'
 import { getJson } from '../read'
 import type { Outcome } from '../send'
@@ -116,7 +117,7 @@ function Change({ lines, what: asked0, start, onClose, onChanged }: ChangeProps 
   const past = steps.filter((x) => x.past), test = lines.some(isTest)
   const more = steps.filter((x) => x.kind === 'budget').reduce((a, x) => a + centsIn(x), 0)
   const toShop = now.some(goesToShop), stops = now.length === 1 && now[0] === 'onoff' && onoff !== 'on', danger = now.includes('onoff') && onoff === 'archive'
-  const low = lines.filter((l) => l.low), plan = lines.filter((l) => l.setBy?.kind === 'plan' || l.setBy?.kind === 'brain')
+  const low = lines.filter((l) => l.low), asleep = low.filter((l) => !isGoingBack(l.low)), plan = lines.filter((l) => l.setBy?.kind === 'plan' || l.setBy?.kind === 'brain')
   const done = flow.phase === 'done', shop = eb ? 'eBay' : lines.some(isEbay) ? 'Amazon and eBay' : 'Amazon'
   const back = now.every((k) => ['budget', 'places'].includes(k)) && !eb ? 'A budget and a place can go back for 7 days.' : ''
   const put = <T,>(set: (x: T) => void, k: Kind) => (x: T) => { set(x); touch(k) }
@@ -148,14 +149,14 @@ function Change({ lines, what: asked0, start, onClose, onChanged }: ChangeProps 
 
               {what === 'onoff' && <>
                 <div className="am-two-cards">
-                  <RadioCard name="onoff" checked={onoff === 'on'} selected={onoff === 'on'} onChange={() => put(setOnoff, 'onoff')('on')} leading={<Play size={16} aria-hidden />} title={low.length && !eb ? 'On, wake up' : 'On'} description={low.length && !eb ? 'The ads run. Bids that Nexus holds very low come back.' : 'The ads run.'} />
+                  <RadioCard name="onoff" checked={onoff === 'on'} selected={onoff === 'on'} onChange={() => put(setOnoff, 'onoff')('on')} leading={<Play size={16} aria-hidden />} title={asleep.length && !eb ? 'On, wake up' : 'On'} description={asleep.length && !eb ? 'The ads run. Bids that Nexus holds very low come back.' : 'The ads run.'} />
                   {eb ? <RadioCard name="onoff" checked={false} disabled onChange={() => {}} leading={<Moon size={16} aria-hidden />} title={<>Sleep <Planned /></>} description="Very low bids that come back are not there for eBay yet. For a short stop use Pause." />
                     : <RadioCard name="onoff" checked={onoff === 'sleep'} selected={onoff === 'sleep'} onChange={() => put(setOnoff, 'onoff')('sleep')} leading={<Moon size={16} aria-hidden />} title="Sleep (best for a short stop)" description={`All bids go very low and Nexus keeps the old ones. Almost nothing is spent. “On” gives the old bids back.`} />}
                   <RadioCard name="onoff" checked={onoff === 'pause'} selected={onoff === 'pause'} onChange={() => put(setOnoff, 'onoff')('pause')} leading={<Pause size={16} aria-hidden />} title="Pause" description={eb ? 'eBay stops the ads until you start them again.' : 'Amazon stops the ads. After you start again, it can take an hour until they show.'} />
                   <RadioCard name="onoff" checked={onoff === 'archive'} selected={onoff === 'archive'} onChange={() => put(setOnoff, 'onoff')('archive')} leading={<Archive size={16} aria-hidden />} title={eb ? 'End' : 'Archive'} description={eb ? 'For ever. The history stays, and its listings are free for another campaign.' : 'For ever. It cannot come back, also not with “Take back”.'} />
                 </div>
                 {onoff === 'sleep' && plan.length > 0 && <Banner tone="warning" title={one ? 'A plan holds the bids here' : `A plan holds the bids of ${plan.length} of ${lines.length}`} action={<Button size="sm" onClick={() => router.push('/marketing/ads/rules-automation/dayparting')}>Open the plans</Button>}>An hourly plan or the Brain sets these bids. It gives them back at its next hour, and then the ads run again. Take the campaign out of the plan first. Doing both in one step is planned.</Banner>}
-                {onoff === 'sleep' && low.length > 0 && <p className="am-check"><Info size={14} aria-hidden /><span>{low.length === 1 ? '1 sleeps' : `${low.length} sleep`} already.</span></p>}
+                {onoff === 'sleep' && asleep.length > 0 && <p className="am-check"><Info size={14} aria-hidden /><span>{asleep.length === 1 ? '1 sleeps' : `${asleep.length} sleep`} already.</span></p>}
               </>}
 
               {what === 'acos' && <div className="set"><Field label="Target ACoS" hint="Ads cost out of 100 of sales"><NumberOrNone label="Target ACoS" value={acos} onChange={put(setAcos, 'acos')} none="None" suffix="%" /></Field><span className="am-sub">This number moves the bids: rules and the Brain work towards it. “None” = they use the goal of the rule.</span></div>}
