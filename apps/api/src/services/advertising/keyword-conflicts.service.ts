@@ -13,6 +13,7 @@
  * console then offers one-click resolutions (step the others down / take 2nd /
  * move to rest of search) — all gated, nothing live until the write-gate flips.
  */
+import { BID_MEMORY_SELECT, normalBidCents } from './normal-bid.js'
 
 export type Contender = {
   campaignId: string
@@ -126,10 +127,10 @@ function foldTarget(into: Map<string, Agg>, t: RawTarget) {
   if (!key) return
   const g = into.get(key)
   if (!g) {
-    into.set(key, { ids: [t.id], raw: t.expressionValue, matchType: t.expressionType, bidCents: t.bidCents, impressions: t.impressions, clicks: t.clicks, spendCents: t.spendCents, salesCents: t.salesCents, orders: t.ordersCount })
+    into.set(key, { ids: [t.id], raw: t.expressionValue, matchType: t.expressionType, bidCents: normalBidCents(t), impressions: t.impressions, clicks: t.clicks, spendCents: t.spendCents, salesCents: t.salesCents, orders: t.ordersCount })
   } else {
     g.ids.push(t.id)
-    g.bidCents = Math.max(g.bidCents, t.bidCents)
+    g.bidCents = Math.max(g.bidCents, normalBidCents(t))
     g.impressions += t.impressions; g.clicks += t.clicks; g.spendCents += t.spendCents; g.salesCents += t.salesCents; g.orders += t.ordersCount
   }
 }
@@ -159,7 +160,7 @@ export async function detectKeywordConflicts(prisma: PrismaLike, campaignId: str
   // 1. My positive keywords, aggregated across ad groups.
   const mine = (await prisma.adTarget.findMany({
     where: { adGroup: { campaignId }, kind: 'KEYWORD', isNegative: false },
-    select: { id: true, expressionValue: true, expressionType: true, bidCents: true, impressions: true, clicks: true, spendCents: true, salesCents: true, ordersCount: true },
+    select: { id: true, expressionValue: true, expressionType: true, bidCents: true, ...BID_MEMORY_SELECT, impressions: true, clicks: true, spendCents: true, salesCents: true, ordersCount: true },
   })) as RawTarget[]
   const myKeys = new Map<string, Agg>()
   for (const t of mine) foldTarget(myKeys, t)
@@ -168,7 +169,7 @@ export async function detectKeywordConflicts(prisma: PrismaLike, campaignId: str
   // 2. Every enabled positive keyword in the market, with its campaign. Bounded.
   const market = (await prisma.adTarget.findMany({
     where: { kind: 'KEYWORD', isNegative: false, status: 'ENABLED', adGroup: { campaign: { marketplace, status: 'ENABLED' } } },
-    select: { id: true, expressionValue: true, expressionType: true, bidCents: true, impressions: true, clicks: true, spendCents: true, salesCents: true, ordersCount: true, adGroup: { select: { campaignId: true, campaign: { select: { id: true, name: true, status: true, dynamicBidding: true } } } } },
+    select: { id: true, expressionValue: true, expressionType: true, bidCents: true, ...BID_MEMORY_SELECT, impressions: true, clicks: true, spendCents: true, salesCents: true, ordersCount: true, adGroup: { select: { campaignId: true, campaign: { select: { id: true, name: true, status: true, dynamicBidding: true } } } } },
     take: 8000,
   })) as Array<RawTarget & { adGroup: { campaignId: string; campaign: { id: string; name: string; status: string; dynamicBidding: unknown } } }>
 
@@ -184,8 +185,8 @@ export async function detectKeywordConflicts(prisma: PrismaLike, campaignId: str
     let byCamp = perKw.get(key)
     if (!byCamp) { byCamp = new Map(); perKw.set(key, byCamp) }
     const g = byCamp.get(c.id)
-    if (!g) byCamp.set(c.id, { ids: [t.id], raw: t.expressionValue, matchType: t.expressionType, bidCents: t.bidCents, impressions: t.impressions, clicks: t.clicks, spendCents: t.spendCents, salesCents: t.salesCents, orders: t.ordersCount, camp: c })
-    else { g.ids.push(t.id); g.bidCents = Math.max(g.bidCents, t.bidCents); g.impressions += t.impressions; g.clicks += t.clicks; g.spendCents += t.spendCents; g.salesCents += t.salesCents; g.orders += t.ordersCount }
+    if (!g) byCamp.set(c.id, { ids: [t.id], raw: t.expressionValue, matchType: t.expressionType, bidCents: normalBidCents(t), impressions: t.impressions, clicks: t.clicks, spendCents: t.spendCents, salesCents: t.salesCents, orders: t.ordersCount, camp: c })
+    else { g.ids.push(t.id); g.bidCents = Math.max(g.bidCents, normalBidCents(t)); g.impressions += t.impressions; g.clicks += t.clicks; g.spendCents += t.spendCents; g.salesCents += t.salesCents; g.orders += t.ordersCount }
   }
 
   // 4. ASINs per involved campaign — to tell cross-product rivals from same-product.

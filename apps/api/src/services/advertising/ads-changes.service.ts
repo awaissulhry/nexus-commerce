@@ -20,7 +20,7 @@
  */
 
 import prisma from '../../db.js'
-import { rollbackWindowMsFor, rollbackWindowLabel } from './rollback.service.js'
+import { GIVE_BACK_NOT_UNDONE, isGiveBackLog, rollbackWindowMsFor, rollbackWindowLabel } from './rollback.service.js'
 
 export type ChangeSource = 'automation' | 'operator' | 'system' | 'external'
 export interface ChangeOrigin { kind: 'schedule' | 'plan' | 'rule' | 'job' | 'manual' | 'unknown'; id: string | null; name: string }
@@ -586,12 +586,14 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
       // op row can never disagree about the same event.
       const landed = chosen.amazonResponseStatus === 'SUCCESS' || chosen.amazonResponseStatus === 'PENDING'
       const inWindow = now - chosen.createdAt.getTime() < rollbackWindowMsFor(chosen.actionType)
+      const gaveBack = isGiveBackLog(chosen)
       if (chosen.rolledBackAt != null) r.undoBlockedReason = 'Already undone.'
+      else if (gaveBack) r.undoBlockedReason = `Not undone: ${GIVE_BACK_NOT_UNDONE}`
       else if (!landed) r.undoBlockedReason = 'This change never reached Amazon, so there is nothing to reverse.'
       else if (!inWindow) r.undoBlockedReason = `Older than the ${rollbackWindowLabel(chosen.actionType)} undo window for this kind of change.`
       else if (!hasRestorableBefore(chosen.payloadBefore)) r.undoBlockedReason = 'No prior value was recorded, so there is nothing to restore.'
 
-      const usable = landed && chosen.rolledBackAt == null && inWindow && hasRestorableBefore(chosen.payloadBefore)
+      const usable = landed && !gaveBack && chosen.rolledBackAt == null && inWindow && hasRestorableBefore(chosen.payloadBefore)
       r.undoable = usable
       r.undoActionLogId = usable ? chosen.id : null
     }

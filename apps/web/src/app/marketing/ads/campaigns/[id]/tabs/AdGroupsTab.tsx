@@ -15,6 +15,8 @@ import { AdsDataGrid, type GridColumn, type GridFilter, type GridEditMode } from
 import { num, eur, int, STATUS_PILL, latestReportLabel, METRIC_TIPS, acosRank, acosFilterValue } from '../../_grid/format'
 import { pickMetricFilters } from '../../_grid/filters'
 import { bulkPatch, AdjustBidModal } from '../../_grid/bulkActions'
+import { BidCell } from '../../_grid/BidCell'
+import { normalOf, type BidMemory } from '../../_grid/targetBids'
 import { StatusOptions, AD_STATUS_OPTS } from '../../FilterDropdown'
 import { ColumnNA, naCell } from '../../../_shared/RuleColumnCells'
 import { CreateAdGroupModal } from './CreateAdGroupModal'
@@ -26,7 +28,7 @@ import { adsWriteMany, eachSummary, type EachResult, SEND_NOW } from '../../../_
 import { useAdsMarketplace } from '../../../_shell/MarketplaceContext'
 import { currencySymbol } from '../../../_shell/adsMarkets'
 
-interface AdGroupRow {
+interface AdGroupRow extends BidMemory {
   id: string
   name: string
   status: string
@@ -82,7 +84,7 @@ export function AdGroupsTab({ campaign, campaignId, onRefresh }: { campaign: Cam
   // pull from the shared METRIC_TIPS so they match the filter tooltips verbatim.
   const columns: GridColumn<AdGroupRow>[] = useMemo(() => [
     { key: 'status', label: 'Status', metric: false, sortable: false, render: (r) => { const sp = STATUS_PILL[r.status] ?? { label: r.status, cls: '' }; return <Pill tone={pillTone(sp.cls)}>{sp.label}</Pill> }, total: '' },
-    { key: 'defaultBid', label: 'Default Bid', render: (r) => eur(num(r.defaultBidCents) / 100), sortValue: (r) => num(r.defaultBidCents), total: '' },
+    { key: 'defaultBid', label: 'Default Bid', render: (r) => <BidCell bidCents={r.defaultBidCents} row={r} />, sortValue: (r) => normalOf(r.defaultBidCents, r).cents, total: '' },
     { key: 'target', label: 'Target', tip: 'Number of keyword/product targets in this ad group', render: (r) => <span className="h10-tgt">{int(r.targetCount ?? 0)}<ExternalLink size={13} className="og" /></span>, sortValue: (r) => r.targetCount ?? 0, total: (vr) => { const T = tot(vr); return int(T.targets) } },
     { key: 'spend', label: 'Spend', tip: METRIC_TIPS.spend, render: (r) => eur(spendOf(r)), sortValue: spendOf, filterValue: spendOf, total: (vr) => { const T = tot(vr); return eur(T.spend) } },
     { key: 'sales', label: 'Sales', tip: METRIC_TIPS.sales, render: (r) => eur(salesOf(r)), sortValue: salesOf, filterValue: salesOf, total: (vr) => { const T = tot(vr); return eur(T.sales) } },
@@ -130,7 +132,7 @@ export function AdGroupsTab({ campaign, campaignId, onRefresh }: { campaign: Cam
     fields: [
       { key: '__first', initial: (r) => r.name, render: (v, set) => <input className="h10-edit-in" value={v} onChange={(e) => set(e.target.value)} aria-label="Ad group name" /> },
       { key: 'status', initial: (r) => r.status, render: (v, set) => <Listbox width="100%" value={v} onChange={set} options={AD_STATUS_OPTS} ariaLabel="Status" />, renderPopover: (v, set) => <StatusOptions value={v} onChange={set} /> },
-      { key: 'defaultBid', initial: (r) => (num(r.defaultBidCents) / 100).toFixed(2), render: (v, set) => <div className="h10-edit-money">{cur && <span className="cur">{cur}</span>}<input inputMode="decimal" value={v} onChange={(e) => set(e.target.value)} aria-label="Default bid" /></div> },
+      { key: 'defaultBid', initial: (r) => (normalOf(r.defaultBidCents, r).cents / 100).toFixed(2), render: (v, set) => <div className="h10-edit-money">{cur && <span className="cur">{cur}</span>}<input inputMode="decimal" value={v} onChange={(e) => set(e.target.value)} aria-label="Default bid" /></div> },
     ],
     onApply: async (edits) => {
       const res = await adsWriteMany(edits.map((e) => {

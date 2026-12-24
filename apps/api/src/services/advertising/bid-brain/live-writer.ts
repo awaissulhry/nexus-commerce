@@ -169,6 +169,8 @@ export async function writeOwnedDecisions(writes: readonly BrainWrite[], ctx: { 
           // A floor lands exactly (below the 5¢ engine floor, past the step clamp); the gate sees a forced lowering. A
           // give-back lands exactly too; the gate judges it as a raise (isSuppressionWrite: not every value goes down).
           ...(isExactWrite(d) ? { force: true } : {}),
+          // The bid before is forgotten as this is sent (shadow.ts rememberFloors): the queue row says so, for a write that is lost.
+          ...(d.layer === 'restore' && d.bidCents > d.currentCents ? { lowBid: 'brain-back' as const } : {}),
         })
         if (r.ok && r.outboundQueueId) { out.queued++; changes++; out.byTarget.set(d.targetId, { sent: 'queued', outboundQueueId: r.outboundQueueId, actionLogId: r.actionLogId, ...(heldAt ? { heldAt } : {}) }) }
         else if (r.ok) { out.unchanged++; out.byTarget.set(d.targetId, { sent: 'unchanged' }) }

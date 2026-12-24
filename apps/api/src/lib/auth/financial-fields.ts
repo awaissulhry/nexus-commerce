@@ -72,7 +72,7 @@ add(FIELDS.financialsAdspendView, [
   'acos', 'roas', 'acos7d', 'roas7d', 'spendCents', 'salesCents', 'costMicros',
   'costEurCents', 'sales1dCents', 'sales7dCents', 'sales14dCents', 'sales30dCents',
   'ntbSalesCents14d', 'defaultBidCents', 'bidCents', 'baseBidFromCents',
-  'suppressedFromBidCents', 'budgetAmount', 'dailyBudget', 'totalDailyBudgetCents',
+  'suppressedFromBidCents', 'normalBidCents', 'lowNowCents', 'nowCents', 'budgetAmount', 'dailyBudget', 'totalDailyBudgetCents',
   'totalDailyCents', 'minDailyBudgetCents', 'maxDailyBudgetCents', 'maxDailyAdSpendCentsEur',
   'maxHourlySpendCentsEur', 'bidPercentage', 'budgetCents', 'acosCapPct', 'maxCpcCents',
   'bidValueCents', 'bidDeltaPct', 'familyDailyBudgetCents', 'familyAcosCapPct',

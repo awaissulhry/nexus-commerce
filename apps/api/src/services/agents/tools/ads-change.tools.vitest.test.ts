@@ -13,6 +13,7 @@ import { __codeRuleTest } from './ads-code-rule.js'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { formulaDatabase } from '../../../test-support/formula-database.js'
 import { seedAdsFixture } from '../../../test-support/ads-fixtures.js'
+import { landAdWrites } from '../../../test-support/land-ad-writes.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
@@ -46,6 +47,8 @@ import { getTool } from '../tool-registry.js'
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
+/** Amazon takes what waits in the queue: only then does a restore forget the bids it put back. */
+const landed = () => inside(() => landAdWrites(database.client))
 const person = (userId: string, via: 'claude' | 'app'): UserPrincipal => ({
   kind: 'user', userId, label: `Person ${userId}`, via, workspace: business,
   permissions: { isOwner: false, permissions: new Set([...Object.values(FEATURES), ...Object.values(FIELDS)]) },
@@ -340,6 +343,9 @@ describe('A8 — suppress-campaign and restore-campaign (never a pause)', () => 
     expect(getTool('restore-campaign')).toMatchObject({ alwaysAsk: true, maxClaudeTrust: 'auto', strategyBound: 'amazon-ads' })
     const asked = await ask('restore-campaign', { campaignId: 'c-a8' })
     expect(await approve(asked.approvalId!)).toMatchObject({ ok: true, status: 'executed', result: { restored: 3 } })
+    // On their way: the bids from before the stop are kept until Amazon has taken them.
+    expect(await bids()).toEqual({ 's-1': [55, 55], 's-2': [25, 25] })
+    await landed()
     expect(await bids()).toEqual({ 's-1': [55, null], 's-2': [25, null] })
     expect((await sql('SELECT "bidsSuppressedAt" AS at FROM "Campaign" WHERE id = $1', ['c-a8']))[0]).toEqual({ at: null })
     expect(await inside(() => undoRequestFor({ approvalId: asked.approvalId! }))).toMatchObject({ request: { tool: 'suppress-campaign', args: { campaignId: 'c-a8' } } })
@@ -348,6 +354,25 @@ describe('A8 — suppress-campaign and restore-campaign (never a pause)', () => 
   it('restore never lifts an engine\'s suppression, nor one that is not there', async () => {
     expect((await preview('restore-campaign', { campaignId: 'c-engine' })).error).toMatch(/suppressed by automation:rank-defend-sched9; only a suppression a person set may be lifted/)
     expect((await preview('restore-campaign', { campaignId: 'c-a8' })).error).toMatch(/its bids are not suppressed/)
+  })
+
+  it('a stop over an engine\'s is kept beside it, and restore takes back that one only', async () => {
+    const holds = () => sql('SELECT "by", "endedAt" IS NULL AS open FROM "BidHold" WHERE "campaignId" = $1', ['c-engine'])
+    const p = await preview('suppress-campaign', { campaignId: 'c-engine' })
+    expect(p.preview).toMatchObject({ keptBeside: 'automation:rank-defend-sched9', effect: expect.stringContaining('This stop is kept beside it') })
+    const stop = await ask('suppress-campaign', { campaignId: 'c-engine', why: 'out of season' })
+    expect(await approve(stop.approvalId!)).toMatchObject({ ok: true, status: 'executed', result: { moved: 0, note: expect.stringContaining('this stop is kept') } })
+    expect(await holds()).toEqual([{ by: 'user:u-approver', open: true }])
+    expect((await preview('suppress-campaign', { campaignId: 'c-engine' })).error).toMatch(/already suppressed/)
+
+    const r = await preview('restore-campaign', { campaignId: 'c-engine' })
+    expect(r.preview).toMatchObject({ endsStopOf: ['user:u-approver'], restores: { targets: 0, adGroups: 0 }, effect: expect.stringContaining('No bid moves now') })
+    // Never by a rule: a person set that stop.
+    expect(getTool('restore-campaign')!.withinLimits!(r.preview, getTool('restore-campaign')!.limits!.parse({ maxRestoredBidCents: 100 }) as Record<string, unknown>)).toMatch(/a person decides|by rule/)
+    const back = await ask('restore-campaign', { campaignId: 'c-engine' })
+    expect(await approve(back.approvalId!)).toMatchObject({ ok: true, status: 'executed', result: { restored: 0 } })
+    expect(await holds()).toEqual([{ by: 'user:u-approver', open: false }])
+    expect((await sql('SELECT "bidsSuppressedBy" AS by, "bidsGiveBackAt" AS back FROM "Campaign" WHERE id = $1', ['c-engine']))[0]).toEqual({ by: 'automation:rank-defend-sched9', back: null })
   })
 
   it('a restore whose remembered bids changed after approval is not run', async () => {
@@ -370,6 +395,7 @@ describe('A8 — suppress-campaign and restore-campaign (never a pause)', () => 
       expect(r.preview).toMatchObject({ effect: expect.stringContaining('the highest EUR 0.50; 2 at a bid limit instead of the bid it had') })
       const asked = await ask('restore-campaign', { campaignId: 'c-a8' })
       expect(await approve(asked.approvalId!)).toMatchObject({ ok: true, status: 'executed', result: { restored: 3 } })
+      await landed()
       expect(await bids()).toEqual({ 's-1': [50, null], 's-2': [50, null] })
       expect((await sql('SELECT "bidsSuppressedAt" AS at FROM "Campaign" WHERE id = $1', ['c-a8']))[0]).toEqual({ at: null })
     } finally {
@@ -420,6 +446,7 @@ describe('W1-6b — a person\'s restore leaves an ad group floored on its own (a
     expect(p.effect).toMatch(/1 ad group stays at its own floor: "capped" until the 1st or until that cap is raised \(a product of it is over its monthly cap in the ads strategy\)/)
     const asked = await ask('restore-campaign', { campaignId: 'c-a8g' })
     expect(await approve(asked.approvalId!)).toMatchObject({ ok: true, status: 'executed', result: { restored: 2 } })
+    await landed()
     const after = await sql<{ id: string; b: number; r: number | null }>('SELECT id, "bidCents" AS b, "suppressedFromBidCents" AS r FROM "AdTarget" WHERE id LIKE $1 ORDER BY id', ['tg-%'])
     expect(after.map((t) => [t.id, t.b, t.r])).toEqual([['tg-capped', 2, 55], ['tg-free', 45, null]])
     expect((await sql('SELECT "bidsSuppressedBy" AS by FROM "AdGroup" WHERE id = $1', ['g-a8g-capped']))[0]).toEqual({ by: 'automation:budget-manager-cron' })

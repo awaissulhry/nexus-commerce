@@ -35,6 +35,7 @@ import prisma from '../../../db.js'
 import { logger } from '../../../utils/logger.js'
 import { giveBackBounds, plannedGiveBack, SUPPRESSION_FLOOR_CENTS } from '../ads-bid-suppression.service.js'
 import type { AdsActor } from '../ads-mutation.service.js'
+import { isStopped } from '../normal-bid.js'
 import { ARTIFACT_COMPILERS, previewArtifacts, type ArtifactCompiler, type ArtifactContext, type ArtifactPreviewLine, type StoredArtifactLink } from './artifacts.js'
 import { loadProductPlaybook } from './build-preview.js'
 import type { BuildRunOptions } from './build.js'
@@ -132,7 +133,7 @@ const samePlacements = (a: readonly Placement[], b: readonly Placement[]) => {
 }
 
 const CAMPAIGN_SELECT = {
-  id: true, name: true, status: true, marketplace: true, externalCampaignId: true, liveBidWritesEnabled: true, bidsSuppressedAt: true,
+  id: true, name: true, status: true, marketplace: true, externalCampaignId: true, liveBidWritesEnabled: true, bidsSuppressedAt: true, bidsGiveBackAt: true,
   bidsSuppressedBy: true, bidsSuppressedFloorCents: true, dailyBudget: true, dailyBudgetCurrency: true, dynamicBidding: true,
 } as const
 
@@ -389,8 +390,8 @@ export interface ApplyOutcome {
 async function stillRunning(playbookId: string): Promise<string[]> {
   const built = await prisma.adsPlaybookLink.findMany({ where: { playbookId, kind: 'slot', origin: 'built' }, select: { key: true, refId: true } })
   if (!built.length) return []
-  const rows = await prisma.campaign.findMany({ where: { id: { in: built.map((l) => l.refId) }, status: { not: 'ARCHIVED' } }, select: { id: true, liveBidWritesEnabled: true, bidsSuppressedAt: true, bidsSuppressedBy: true } })
-  const running = new Set(rows.filter((c) => c.liveBidWritesEnabled && !(c.bidsSuppressedAt && isPersonFloor(c.bidsSuppressedBy))).map((c) => c.id))
+  const rows = await prisma.campaign.findMany({ where: { id: { in: built.map((l) => l.refId) }, status: { not: 'ARCHIVED' } }, select: { id: true, liveBidWritesEnabled: true, bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true } })
+  const running = new Set(rows.filter((c) => c.liveBidWritesEnabled && !(isStopped(c) && isPersonFloor(c.bidsSuppressedBy))).map((c) => c.id))
   return built.filter((l) => running.has(l.refId)).map((l) => l.key)
 }
 
@@ -423,7 +424,7 @@ async function record(plan: StartPlan, state: string, writer: PlaybookApplyWrite
 /** START, as planned and approved (the caller re-planned it and checked nothing moved). */
 export async function runStart(plan: StartPlan, run: ApplyRun, writer: PlaybookApplyWriter, opts: { compilers?: readonly ArtifactCompiler[] } = {}): Promise<ApplyOutcome> {
   const { setLiveWrites } = await import('../campaign-settings.service.js')
-  const { restoreCampaignBids } = await import('../ads-bid-suppression.service.js')
+  const { newGiveBackOut, restoreCampaignBids } = await import('../ads-bid-suppression.service.js')
   const { settleLaunchPortfolios, updatePlacementBidding } = await import('../ads-create.service.js')
   const out: ApplyOutcome = { done: [], failed: [], left: [], artifacts: [], floorsHeld: [], errors: [], state: plan.playbook.state }
   for (const c of plan.campaigns) {
@@ -439,11 +440,12 @@ export async function runStart(plan: StartPlan, run: ApplyRun, writer: PlaybookA
       // 2 — the planned bids back (never above what was remembered; a bid moved since stays).
       if (c.bids.does === 'restore') {
         const left: Array<{ kind: 'adGroup' | 'target'; id: string; bidCents: number; rememberedCents: number }> = []
-        await restoreCampaignBids(c.campaignId, { actor: run.actor, reason: run.reason, changeSetId: run.changeSetId, manual: run.manual, planned: { floorCents: c.bids.floorCents, left } })
+        const back = newGiveBackOut()
+        await restoreCampaignBids(c.campaignId, { actor: run.actor, reason: run.reason, changeSetId: run.changeSetId, manual: run.manual, planned: { floorCents: c.bids.floorCents, left }, out: back })
         const texts = new Map(c.bids.left.map((l) => [`${l.bidCents}:${l.rememberedCents}`, l.text]))
         for (const l of left) out.left.push({ slot: c.slot, text: texts.get(`${l.bidCents}:${l.rememberedCents}`) ?? `${l.kind} ${l.id}`, bidCents: l.bidCents, rememberedCents: l.rememberedCents })
-        const after = await prisma.campaign.findUnique({ where: { id: c.campaignId }, select: { bidsSuppressedAt: true } })
-        if (after?.bidsSuppressedAt) { fail('some of its planned bids were not taken: it stays at the floor until START runs again (each bid not taken keeps its planned value)'); continue }
+        const after = await prisma.campaign.findUnique({ where: { id: c.campaignId }, select: { bidsSuppressedAt: true, bidsGiveBackAt: true } })
+        if (back.failed || (after && isStopped(after))) { fail('some of its planned bids were not taken: it stays at the floor until START runs again (each bid not taken keeps its planned value)'); continue }
         changed = true
       }
       // 3 — the placements the build deferred, onto a campaign that holds none.
@@ -464,10 +466,11 @@ export async function runStart(plan: StartPlan, run: ApplyRun, writer: PlaybookA
   for (const h of plan.heldFloors) {
     try {
       const left: Array<{ kind: 'adGroup' | 'target'; id: string; bidCents: number; rememberedCents: number }> = []
-      await restoreCampaignBids(h.campaignId, { actor: run.actor, reason: run.reason, changeSetId: run.changeSetId, manual: run.manual, planned: { floorCents: h.bids.floorCents, left } })
+      const back = newGiveBackOut()
+      await restoreCampaignBids(h.campaignId, { actor: run.actor, reason: run.reason, changeSetId: run.changeSetId, manual: run.manual, planned: { floorCents: h.bids.floorCents, left }, out: back })
       for (const l of left) out.left.push({ slot: h.slot, text: `${l.kind} ${l.id}`, bidCents: l.bidCents, rememberedCents: l.rememberedCents })
-      const after = await prisma.campaign.findUnique({ where: { id: h.campaignId }, select: { bidsSuppressedAt: true } })
-      if (after?.bidsSuppressedAt) out.failed.push({ slot: h.slot, campaignId: h.campaignId, why: 'some of its bids were not taken: it stays at the floor the stop holds until START runs again' })
+      const after = await prisma.campaign.findUnique({ where: { id: h.campaignId }, select: { bidsSuppressedAt: true, bidsGiveBackAt: true } })
+      if (back.failed || (after && isStopped(after))) out.failed.push({ slot: h.slot, campaignId: h.campaignId, why: 'some of its bids were not taken: it stays at the floor the stop holds until START runs again' })
       else out.done.push(h.slot)
     } catch (e) { out.failed.push({ slot: h.slot, campaignId: h.campaignId, why: (e as Error).message.slice(0, 200) }) }
   }
@@ -486,8 +489,8 @@ export async function runStart(plan: StartPlan, run: ApplyRun, writer: PlaybookA
   }
   // A floor the stop held that is gone (given back) or no longer the stop's: its link is dropped.
   const given = [...plan.staleFloorLinks, ...[...plan.campaigns, ...plan.heldFloors].map((c) => c.campaignId)]
-  const gone = given.length ? await prisma.campaign.findMany({ where: { id: { in: given } }, select: { id: true, bidsSuppressedAt: true } }) : []
-  const drop = [...new Set([...plan.staleFloorLinks, ...gone.filter((c) => !c.bidsSuppressedAt).map((c) => c.id)])]
+  const gone = given.length ? await prisma.campaign.findMany({ where: { id: { in: given } }, select: { id: true, bidsSuppressedAt: true, bidsGiveBackAt: true } }) : []
+  const drop = [...new Set([...plan.staleFloorLinks, ...gone.filter((c) => !isStopped(c)).map((c) => c.id)])]
   if (drop.length) await prisma.adsPlaybookLink.deleteMany({ where: { playbookId: plan.playbook.id, kind: STOP_FLOOR_KIND, refId: { in: drop } } })
   // 4 — the portfolio read-back repair: off the allowlist the launch could not repair it; now it can.
   const builtIds = plan.campaigns.map((c) => c.campaignId)

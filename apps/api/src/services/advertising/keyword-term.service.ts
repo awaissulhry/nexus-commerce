@@ -27,6 +27,7 @@
  *     `isNegative` and is filtered explicitly.
  */
 import prisma from '../../db.js'
+import { BID_MEMORY_SELECT, normalBidCents } from './normal-bid.js'
 import { chooseViewPeriod, periodCoverageByMarket, resolveScope, sqpShareFromCounts, sqpVolumeOf, KT_COVERAGE_FLOOR, type KtScopeGraph } from './keyword-tracker.service.js'
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim()
@@ -255,7 +256,7 @@ export async function getKeywordTerm(q: KeywordTermQuery) {
       adGroup: { campaign: { marketplace: market, ...(scope.boundBy === 'market' ? {} : { id: { in: scope.campaignIds } }) } },
     },
     select: {
-      expressionType: true, bidCents: true, status: true, adGroupId: true,
+      expressionType: true, bidCents: true, ...BID_MEMORY_SELECT, status: true, adGroupId: true,
       adGroup: { select: { id: true, name: true, campaignId: true, campaign: { select: { id: true, name: true, status: true, portfolioId: true } } } },
     },
   })
@@ -269,7 +270,7 @@ export async function getKeywordTerm(q: KeywordTermQuery) {
     const entry = campMap.get(c.id) ?? { id: c.id, name: c.name, status: String(c.status), adGroups: new Map() }
     const g = entry.adGroups.get(t.adGroupId) ?? { id: t.adGroupId, name: t.adGroup!.name, matchTypes: new Set<string>(), bidCents: [], enabled: 0, total: 0 }
     g.matchTypes.add(t.expressionType)
-    g.bidCents.push(t.bidCents)
+    g.bidCents.push(normalBidCents(t)) // not a stop's 2¢ of this hour
     g.total += 1
     if (String(t.status) === 'ENABLED') g.enabled += 1
     entry.adGroups.set(t.adGroupId, g)

@@ -132,16 +132,38 @@ interface AdLog {
  * payloads; undoing it puts the memory back, so the morning restore again restores the bid from before the floor.
  * Compare-and-set: a memory something else has moved since (a restore cleared it, a later edit) is left alone.
  */
-async function restoreFloorMemory(log: AdLog, before: Record<string, unknown>): Promise<void> {
-  if (!('suppressedFromBidCents' in before)) return
+async function restoreFloorMemory(log: AdLog, before: Record<string, unknown>): Promise<boolean> {
+  if (!('suppressedFromBidCents' in before)) return false
   const after = (log.payloadAfter ?? {}) as Record<string, unknown>
   const was = before.suppressedFromBidCents
   const now = after.suppressedFromBidCents
-  if (typeof was !== 'number' || typeof now !== 'number') return
+  if (typeof was !== 'number' || typeof now !== 'number') return false
   const where = { id: log.entityId, suppressedFromBidCents: now }
-  if (log.entityType === 'AD_TARGET') await prisma.adTarget.updateMany({ where, data: { suppressedFromBidCents: was } })
-  else if (log.entityType === 'AD_GROUP') await prisma.adGroup.updateMany({ where, data: { suppressedFromBidCents: was } })
+  // The baseline of an hour's base bid moved with the memory (keepForAfterStop), and goes back with it.
+  const data = { suppressedFromBidCents: was, ...(typeof before.baseBidFromCents === 'number' && after.baseBidFromCents === now ? { baseBidFromCents: before.baseBidFromCents } : {}) }
+  if (log.entityType === 'AD_TARGET') return (await prisma.adTarget.updateMany({ where, data })).count > 0
+  if (log.entityType === 'AD_GROUP') return (await prisma.adGroup.updateMany({ where, data })).count > 0
+  return false
 }
+
+/**
+ * The row gave a stop's remembered bid back (ads-mutation.service.ts `gaveBack`). Its Undo would set the stop's 2¢ again
+ * with nothing remembered and no stop above it: a low bid for good, that no engine and no page would ever give back. So it
+ * is refused, and says what does what the person wants.
+ */
+export const isGiveBackLog = (log: { payloadAfter: unknown }): boolean => (log.payloadAfter as { gaveBack?: unknown } | null)?.gaveBack === true
+export const GIVE_BACK_NOT_UNDONE = 'this gave a bid back after a stop. Undoing it would leave the bid at the stop\'s 2 cents for good, with the old bid forgotten. To stop the campaign again, use Stop (low bids): it remembers every bid and gives them back.'
+
+/** A bid set while a stop held the row low: only the remembered bid changed, in Nexus (ads-mutation.service.ts keepForAfterStop). */
+function isMemoryEdit(log: Pick<AdLog, 'amazonResponseStatus' | 'payloadBefore' | 'payloadAfter' | 'entityType'>): boolean {
+  if (log.amazonResponseStatus !== 'SKIPPED' || (log.entityType !== 'AD_TARGET' && log.entityType !== 'AD_GROUP')) return false
+  const before = (log.payloadBefore ?? {}) as Record<string, unknown>
+  const after = (log.payloadAfter ?? {}) as Record<string, unknown>
+  const column = log.entityType === 'AD_GROUP' ? 'defaultBidCents' : 'bidCents'
+  return typeof before.suppressedFromBidCents === 'number' && typeof after.suppressedFromBidCents === 'number'
+    && before.suppressedFromBidCents !== after.suppressedFromBidCents && before[column] === after[column]
+}
+const MEMORY_MOVED = 'the stop ended or the bid was set again since, so there is nothing to put back.'
 
 /** CM-22 — why a row has nothing to put back, in words the Undo shows. */
 const NO_DIFF = 'the values before and after this change are the same, so there is nothing to put back.'
@@ -211,6 +233,11 @@ async function reverseOne(
     expectAfter?: boolean
   } = {},
 ): Promise<{ ok: boolean; reason?: string; skipped?: boolean; actionLogId?: string | null; changedSince?: boolean }> {
+  // A normal bid set while a stop held the row low: it never went to Amazon, and its Undo does not either.
+  if (isMemoryEdit(log)) {
+    return (await restoreFloorMemory(log, log.payloadBefore as Record<string, unknown>)) ? { ok: true, actionLogId: null } : { ok: true, skipped: true, reason: MEMORY_MOVED }
+  }
+  if (isGiveBackLog(log)) return { ok: false, skipped: true, reason: GIVE_BACK_NOT_UNDONE }
   // Refuse to invert anything that never made it past the gate / queue
   // — there's nothing to undo on the Amazon side, and re-applying the
   // before-state via the worker would create noise.
@@ -427,7 +454,8 @@ export async function previewRollbackOfAction(actionLogId: string): Promise<{
   const base = { found: true, actionType: log.actionType, entityType: log.entityType, entityId: log.entityId, changeSetId: log.executionId, at: log.createdAt }
   if (log.rolledBackAt) return { ...base, eligible: false, reason: 'Already undone.' }
   if (isArchiveLog(log)) return { ...base, eligible: false, reason: ARCHIVE_IS_FINAL }
-  if (log.amazonResponseStatus !== 'SUCCESS' && log.amazonResponseStatus !== 'PENDING') {
+  if (isGiveBackLog(log)) return { ...base, eligible: false, reason: `Not undone: ${GIVE_BACK_NOT_UNDONE}` }
+  if (log.amazonResponseStatus !== 'SUCCESS' && log.amazonResponseStatus !== 'PENDING' && !isMemoryEdit(log)) {
     // Nothing reached Amazon, so there is nothing to put back.
     return { ...base, eligible: false, reason: `This change never landed (${log.amazonResponseStatus ?? 'unknown'}) — there is nothing to reverse.` }
   }
