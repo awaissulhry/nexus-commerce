@@ -22,6 +22,7 @@ import { userNames } from '../pim/publication-history/users.js'
 import { isEmailSuppressed } from '../reviews/email-suppression.service.js'
 import { sizeOfVariant } from '../reviews/review-fit.js'
 import { lineProducts, productOf } from '../supply/inbound-line-product.js'
+import { aiProblem } from './ai-state.js'
 import { composerOf } from './message-route.js'
 import { amazonShips, loadPanelOrder, orderPanel, orderStatusWords, type PanelOrder } from './order-panel.js'
 import { colourOfVariant } from './size-stock.js'
@@ -276,7 +277,7 @@ export async function threadDetail(id: string, options: { viewer: string | null;
     prisma.accountSettings.findFirst({ select: { timezone: true } }),
   ])
   const shown = messages.slice(0, DETAIL_LIMIT).sort((a, b) => messageTime(a).getTime() - messageTime(b).getTime() || a.id.localeCompare(b.id))
-  const [ctx, names, panel, composer] = await Promise.all([rowContext([row], now), userNames(shown.flatMap((m) => [m.sentByUserId, m.savedByUserId])), orderPanel(row, order, now), composerFor(row, order, now)])
+  const [ctx, names, panel, composer, draftHeld, translateHeld] = await Promise.all([rowContext([row], now), userNames(shown.flatMap((m) => [m.sentByUserId, m.savedByUserId])), orderPanel(row, order, now), composerFor(row, order, now), aiProblem('message-draft'), aiProblem('message-translate')])
   const head = rowView(row, ctx)
   const place = placeOf(head.market, order ? shipToCountryOf(order) : null)
   const spoken = shown.filter((m) => m.status !== 'DRAFT')
@@ -289,7 +290,7 @@ export async function threadDetail(id: string, options: { viewer: string | null;
   return {
     thread,
     messages: spoken.concat(shown.filter((m) => m.status === 'DRAFT' && m.errorCode === COPIED)).map((m) => messageView(m, { buyer: head.buyer, names, viewer: options.viewer, now })),
-    composer: { ...composer, ...(noRight ? { live: false, held: 'You can read. Ask an owner for the right to send.', heldCode: 'NO_RIGHT' as const } : {}), draft: draftOf(messages), seenMessageId: newestIn?.id ?? null },
+    composer: { ...composer, ...(noRight ? { live: false, held: 'You can read. Ask an owner for the right to send.', heldCode: 'NO_RIGHT' as const } : {}), draft: draftOf(messages), seenMessageId: newestIn?.id ?? null, ai: { draft: draftHeld, translate: translateHeld } },
     card: null,
     panel,
     copy: copyContext({

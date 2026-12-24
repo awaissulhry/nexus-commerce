@@ -19,9 +19,11 @@ import { namesOf, personOfAddress, withoutPerson } from '@nexus/shared/message-p
 import { MESSAGE_TOPICS, type MessageTopic, type OrderCandidate, type ThreadChange, type ThreadChangeAnswer } from '@nexus/shared/messages'
 import prisma from '../../db.js'
 import { workspaceIdForQuery } from '../../lib/workspace-context.js'
+import { envEnabled } from '../../utils/env-flag.js'
 import { logger } from '../../utils/logger.js'
 import { publishMessageEvent, threadChanged } from '../message-events.service.js'
 import { shipToCountryOf } from '../orders/ship-to.js'
+import { MESSAGE_AI_SWITCH } from './ai-state.js'
 import { removeFiles } from './file-store.js'
 import { refuse } from './refusal.js'
 import { readSettings } from './settings-store.js'
@@ -160,6 +162,14 @@ async function ordersOfBuyer(tx: Tx | typeof prisma, who: { channel: string; rep
   return []
 }
 
+/** A new message of a person, not one of the old ones a first read brings (those get their line when the chat is opened). */
+const fromTheBuyerNow = (input: IncomingMessage, kind: string) => kind === 'BUYER' && input.from === 'BUYER' && Date.now() - input.at.getTime() < 48 * 3_600_000
+/** The English line, after the commit and beside it: it can never stop or slow a message that comes in. */
+function englishLineSoon(messageId: string): void {
+  if (!envEnabled(MESSAGE_AI_SWITCH)) return
+  void import('./message-ai.service.js').then(({ translateSoon }) => translateSoon([messageId])).catch(() => {})
+}
+
 const sameWords = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim()
 
 /**
@@ -283,16 +293,34 @@ export async function upsertIncoming(input: IncomingMessage): Promise<{ threadId
     }
     return { threadId: thread.id, messageId: row.id, isNew: true }
   }, { timeout: 20_000 })
+  if (answer.isNew && fromTheBuyerNow(input, kind)) englishLineSoon(answer.messageId)
   if (answer.isNew) publishMessageEvent({ type: 'message.received', threadId: answer.threadId, channel: input.channel, marketplace: input.marketplace ?? null, ts: Date.now() })
   else threadChanged(answer.threadId)
   return answer
 }
 const RULE_TOPIC = 'RULE'
 
+/** eBay's item number of an order: eBay takes a first message to a buyer only about an item. */
+async function ebayItemOf(tx: Tx | typeof prisma, orderId: string): Promise<string | null> {
+  const lines = await tx.orderItem.findMany({ where: { orderId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { ebayMetadata: true } })
+  for (const { ebayMetadata } of lines) {
+    const id = (ebayMetadata as { legacyItemId?: unknown } | null)?.legacyItemId
+    if ((typeof id === 'string' || typeof id === 'number') && /^\d{6,}$/.test(String(id))) return String(id)
+  }
+  return null
+}
+
 /** The newest chat of an order, made when there is none. Nobody waits in a new one. */
 export async function ensureThreadForOrder(orderId: string, tx: Tx | typeof prisma = prisma): Promise<string | null> {
-  const open = await tx.buyerThread.findFirst({ where: { orderId, deletedAt: null, kind: 'BUYER' }, orderBy: [{ lastAt: 'desc' }, { id: 'desc' }], select: { id: true } })
-  if (open) return open.id
+  const open = await tx.buyerThread.findFirst({ where: { orderId, deletedAt: null, kind: 'BUYER' }, orderBy: [{ lastAt: 'desc' }, { id: 'desc' }], select: { id: true, channel: true, externalListingId: true, externalThreadId: true } })
+  if (open) {
+    // A chat that was started before its item was known.
+    if (open.channel === 'EBAY' && !open.externalThreadId && !open.externalListingId) {
+      const item = await ebayItemOf(tx, orderId)
+      if (item) await tx.buyerThread.update({ where: { id: open.id }, data: { externalListingId: item } })
+    }
+    return open.id
+  }
   const order = await tx.order.findFirst({ where: { id: orderId }, select: ORDER_SELECT })
   if (!order) return null
   const threadKey = threadKeys.order(order.id)
@@ -300,7 +328,7 @@ export async function ensureThreadForOrder(orderId: string, tx: Tx | typeof pris
   await tx.buyerThread.createMany({
     data: [{
       channel: order.channel, marketplace: order.marketplace, connectionId: order.channelConnectionId, threadKey, orderId: order.id, orderBasis: 'CHANNEL', customerId: order.customerId,
-      buyerName: shownName(order.customerName), buyerKey: buyerKeyOf(workspaceIdForQuery(), order.channel, buyer), replyTo: order.channel === 'EBAY' ? buyer : null,
+      buyerName: shownName(order.customerName), buyerKey: buyerKeyOf(workspaceIdForQuery(), order.channel, buyer), replyTo: order.channel === 'EBAY' ? buyer : null, externalListingId: order.channel === 'EBAY' ? await ebayItemOf(tx, order.id) : null,
       language: languageOfPlace(order.marketplace, shipToCountryOf(order)), state: 'WAITING',
     }],
     skipDuplicates: true,

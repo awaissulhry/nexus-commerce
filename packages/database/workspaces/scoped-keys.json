@@ -3395,7 +3395,8 @@
     "scalar": {
       "poNumber": "workspace_poNumber",
       "supplierAckToken": "workspace_supplierAckToken",
-      "approverAckToken": "workspace_approverAckToken"
+      "approverAckToken": "workspace_approverAckToken",
+      "createKey": "workspace_createKey"
     },
     "compound": {},
     "relations": [
@@ -6020,6 +6021,16 @@
         "model": "Supplier",
         "from": [
           "supplierId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "purchaseOrder",
+        "model": "PurchaseOrder",
+        "from": [
+          "purchaseOrderId"
         ],
         "to": [
           "id"

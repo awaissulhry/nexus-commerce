@@ -310,7 +310,10 @@ describe('settings, size tables, saved answers, automatic, accounts', () => {
     expect((await call('GET', `/messages/automation/rules/${ids.rule}/texts`)).body.texts).toEqual([expect.objectContaining({ level: 'ALL', texts: { it: { text: 'La taglia è giusta?' } } })])
     expect((await call('GET', '/messages/templates')).body.templates).toEqual([expect.objectContaining({ name: 'Link', refusedBy: [expect.objectContaining({ channel: 'AMAZON' }), expect.objectContaining({ channel: 'EBAY' })] })])
     expect((await call('GET', '/messages/sources')).body).toMatchObject({ sources: [{ label: 'Amazon IT', health: { tone: 'warning', words: 'Silent: last mail 3 days ago' } }], band: [{ id: 'AMAZON', name: 'Amazon' }] })
-    for (const [method, url] of [['POST', '/messages/templates'], ['POST', '/messages/automation/mode'], ['POST', `/messages/threads/${ids.thread}/draft-ai`]] as const) expect((await call(method, url, {})).status, url).toBe(501)
+    for (const [method, url] of [['POST', '/messages/templates'], ['POST', '/messages/automation/mode'], ['POST', `/messages/threads/${ids.thread}/size`]] as const) expect((await call(method, url, {})).status, url).toBe(501)
+    // The AI is there, and shut: the page says why beside the grey button.
+    expect(await call('POST', `/messages/threads/${ids.thread}/draft-ai`, {})).toMatchObject({ status: 503, body: { code: 'AI_OFF', error: expect.stringMatching(/switched off on this server/) } })
+    expect((await call('POST', `/messages/threads/${ids.thread}/translate`, { textEn: 'Hello' })).body.code).toBe('AI_OFF')
     expect((await call('POST', '/webhooks/mail/resend', {}, { 'x-test-permissions': '' })).status).toBe(503)
   })
 })

@@ -11965,6 +11965,13 @@ model Supplier {
   leadTimeSampleCount    Int       @default(0)
   leadTimeStatsUpdatedAt DateTime?
 
+  /// Language of the mail, the PDF and the public page: en | it | zh. Null: by country.
+  language      String?
+  /// Smallest order they take, in defaultCurrency. Null: not known.
+  minOrderCents Int?
+  /// The last price list: { name, url, sizeBytes, readAt, found, rows, different, askFirst }.
+  priceList     Json?
+
   isActive Boolean @default(true)
   notes    String?
 
@@ -12148,6 +12155,47 @@ model PurchaseOrder {
   // Surfaces on the factory PDF in PO.12 as the "Ship to" block.
   shipToAddress Json?
 
+  // Buying (2026-12-24) — one press, one order: a second request with the same key gets the first order back.
+  createKey        String?
+  /// HAND | SUGGESTIONS | SUPPLIER | REPEAT | SCHEDULE | ROBOT | RULE | IMPORT | MERGE | CLAUDE | SAMPLE (null: made before)
+  source           String?
+  /// Language of the mail, the PDF and the public page: en | it | zh. Null: the supplier's.
+  language         String?
+  /// The address this order goes to, when it is not the supplier's own.
+  emailTo          String?
+  /// What the supplier reads under "Payment". Null: the supplier's terms.
+  paymentTerms     String?
+  /// Over the limit: the mail goes out by itself after the second yes.
+  sendWhenApproved Boolean?
+
+  // Buying — what the supplier did with the link of the mail.
+  supplierOpenedAt      DateTime?
+  supplierDeclinedAt    DateTime?
+  supplierDeclineReason String?
+  /// The no was dealt with: the order was cancelled for good (a changed order starts again as a draft).
+  declineSettledAt      DateTime?
+  supplierAnsweredBy    String?
+  supplierReference     String?
+  /// The supplier pressed "Send me a new link" and has not got one yet.
+  supplierLinkAskedAt   DateTime?
+
+  // Buying — the costs on top (written on the arrivals) and the supplier's invoice.
+  /// How the costs on top are split over the lines: value | pieces | weight. Null: value.
+  costSplit        String?
+  costUsedAt       DateTime?
+  invoiceNumber    String?
+  /// In the currency of the order.
+  invoiceCents     Int?
+  invoiceDate      DateTime?
+  invoiceDueAt     DateTime?
+  /// PurchaseOrderAttachment.id
+  invoiceFileId    String?
+  invoiceNote      String?
+  invoiceSavedAt   DateTime?
+  /// A person said "The invoice is right" although it differs.
+  invoiceCheckedAt DateTime?
+  invoiceCheckedBy String?
+
   supplier         Supplier?                 @relation(fields: [supplierId], references: [id])
   warehouse        Warehouse?                @relation(fields: [warehouseId], references: [id])
   items            PurchaseOrderItem[]
@@ -12158,6 +12206,7 @@ model PurchaseOrder {
   attachments      PurchaseOrderAttachment[]
   revisions        PurchaseOrderRevision[]
   comments         PoComment[]
+  mails            SupplierComm[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -12167,6 +12216,7 @@ model PurchaseOrder {
 
   @@unique([workspaceId, poNumber], name: "workspace_poNumber", map: "PurchaseOrder_workspace_poNumber_key")
   @@unique([workspaceId, supplierAckToken], name: "workspace_supplierAckToken", map: "PurchaseOrder_workspace_supplierAckToken_key")
+  @@unique([workspaceId, createKey], name: "workspace_createKey", map: "PurchaseOrder_workspace_createKey_key")
   @@unique([workspaceId, approverAckToken], name: "workspace_approverAckToken", map: "PurchaseOrder_workspace_approverAckToken_key")
   @@index([supplierId])
   @@index([status])
@@ -12272,6 +12322,8 @@ model PurchaseOrderRevision {
   supplierNotifiedAt DateTime?
   supplierAckedAt    DateTime?
   cancelledAt        DateTime?
+  /// The order took the new lines. The supplier's yes is `supplierAckedAt`, never this.
+  appliedAt          DateTime?
 
   purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
 
@@ -20070,9 +20122,25 @@ model SupplierComm {
   emailOk     Boolean?
   createdAt   DateTime @default(now())
 
-  supplier Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  // Buying (2026-12-24) — a mail about an order, and the supplier's answer on the public page (channel PORTAL).
+  purchaseOrderId String?
+  /// ORDER | CHANGE | CANCEL | ANSWER (null: a mail or note that belongs to no order)
+  kind            String?
+  language        String?
+  /// WAITING | SENT | FAILED | OFF | NO_ADDRESS. Written before the mail service is called.
+  mailState       String?
+  mailError       String?
+  messageId       String?
+  sentAt          DateTime?
+  /// SHA-256 of the link in this mail: an old link is known, and says that a newer one was sent.
+  linkHash        String?
+
+  supplier      Supplier       @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  purchaseOrder PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id], onDelete: SetNull)
 
   @@index([supplierId, createdAt])
+  @@index([purchaseOrderId, createdAt])
+  @@index([linkHash])
   @@index([workspaceId])
 }
 

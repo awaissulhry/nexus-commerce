@@ -17,7 +17,8 @@
  *   GET    /api/messages/events                   live hints (SSE), ids only
  *   POST   /api/messages/files?threadId=&draftId= one file for the write box; it hangs on the draft (message-files.ts)
  *   GET, DELETE /api/messages/files/:id           a file of either side; take ours off a draft
- *   Not ready yet, 501: …/draft-ai, …/translate, …/size
+ *   POST   /api/messages/threads/:id/draft-ai|translate   words of a model for the box (message-ai.service.ts)
+ *   Not ready yet, 501: …/size
  *
  * Rights (permissions-manifest.ts): messages.view reads, messages.send writes to buyers and changes chats, messages.manage
  * deletes. No answer of a write repeats the words of a message: receipts (lib/command-idempotency.ts) keep answers.
@@ -34,6 +35,7 @@ import { publishMessageEvent, replayMessageEventsSince, subscribeMessageEvents }
 import { composerForThread } from '../services/messages/composer-read.js'
 import { fileStoreProblem } from '../services/messages/file-store.js'
 import { attachFile, detachFile, FILE_MAX_BYTES, openFile } from '../services/messages/message-files.js'
+import { draftReply, translateOut, translateSoon } from '../services/messages/message-ai.service.js'
 import { refuse } from '../services/messages/refusal.js'
 import { refreshEbayChatSoon } from '../services/messages/sources/ebay-read.js'
 import { answering, bodyOf, idsOf, notReady, pressKey } from '../services/messages/route-answer.js'
@@ -76,6 +78,8 @@ const messagesRoutes: FastifyPluginAsync = async (app) => {
     const detail = await threadDetail(request.params.id, { viewer, before: text(request.query.before), canSend: !rights || hasPermission(rights, F.messagesSend) }) ?? refuse('NOT_FOUND')
     // An open eBay chat is read again soon after the answer; what comes in reaches the page as a live hint.
     if (detail.thread.channel === 'EBAY') refreshEbayChatSoon(request.params.id)
+    // English lines that are missing (an old message, or the AI did not answer then) come the same way.
+    if (detail.thread.kind === 'BUYER' && !detail.thread.purgedAt) translateSoon(detail.messages.filter((m) => m.side === 'buyer' && !m.bodyEn && m.language !== 'en').slice(-10).map((m) => m.id), { opened: true })
     return detail
   }))
 
@@ -118,7 +122,7 @@ const messagesRoutes: FastifyPluginAsync = async (app) => {
     return { ok: true }
   }))
   app.put<Id>('/messages/threads/:id/draft', async (request, reply) => answering(reply, 'a draft', async () => saveDraft(request.params.id, bodyOf(request), requestUserId(request))))
-  app.delete<Id & { Querystring: { draftId?: string } }>('/messages/threads/:id/draft', async (request, reply) => answering(reply, 'a draft', async () => { requestUserId(request); await deleteDraft(request.params.id, text(request.query.draftId)); return { ok: true } }))
+  app.delete<Id & { Querystring: { draftId?: string } }>('/messages/threads/:id/draft', async (request, reply) => answering(reply, 'a draft', async () => { await deleteDraft(request.params.id, text(request.query.draftId), requestUserId(request)); return { ok: true } }))
   app.post<Id>('/messages/threads/:id/writing', async (request) => {
     publishMessageEvent({ type: 'message.writing', threadId: request.params.id, userId: requestUserId(request), ts: Date.now() })
     return { ok: true }
@@ -129,8 +133,13 @@ const messagesRoutes: FastifyPluginAsync = async (app) => {
   app.put('/messages/size-tables', async (request, reply) => answering(reply, 'a size table', async () => ({ table: await saveSizeTable(bodyOf(request), requestUserId(request)) })))
 
   // ── Comes later: words by the AI, the size card, files ────────────
-  app.post<Id>('/messages/threads/:id/draft-ai', async (_request, reply) => notReady(reply))
-  app.post<Id>('/messages/threads/:id/translate', async (_request, reply) => notReady(reply))
+  // Both answer a text for the box and save nothing. Not in COMMAND_SCOPES: a receipt would keep the words.
+  app.post<Id>('/messages/threads/:id/draft-ai', async (request, reply) => answering(reply, 'a draft of the AI', async () => draftReply(request.params.id, requestUserId(request))))
+  app.post<Id>('/messages/threads/:id/translate', async (request, reply) => answering(reply, 'a translation', async () => {
+    requestUserId(request)
+    const body = bodyOf(request)
+    return translateOut(request.params.id, { textEn: text(body.textEn), text: text(body.text), language: text(body.language) })
+  }))
   app.post<Id>('/messages/threads/:id/size', async (_request, reply) => notReady(reply))
   // One file for the write box of a chat: `?threadId=` (and `draftId=` when the box has a draft). It hangs on the draft.
   app.post<{ Querystring: { threadId?: string; draftId?: string } }>('/messages/files', async (request, reply) => answering(reply, 'adding a file', async () => {

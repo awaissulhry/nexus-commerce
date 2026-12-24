@@ -208,6 +208,18 @@ describe('what each way out hands to the channel', () => {
     expect(wire.ebay[0].body).toMatchObject({ otherPartyUsername: 'test_rider', reference: { referenceType: 'LISTING', referenceId: '110000000001' } })
   })
 
+  it('eBay, "Contact buyer" on an order nobody wrote about: the buyer and the item come from the order', async () => {
+    open('EBAY')
+    const orderId = await inside(async () => (await db().order.create({ data: { channel: 'EBAY', marketplace: 'EBAY-GLOBAL', status: 'PROCESSING', channelOrderId: '77-1', channelConnectionId: ids.ebay, totalPrice: '10.00', customerName: 'first_time', customerEmail: 'x@buyer.ebay.invalid', shippingAddress: { CountryCode: 'DE' }, ebayMetadata: { buyer: { username: 'first_time' } }, items: { create: [{ sku: 'A', quantity: 1, price: '5.00', ebayMetadata: { legacyItemId: null } }, { sku: 'B', quantity: 1, price: '5.00', ebayMetadata: { legacyItemId: '110000000077' } }] } } as never })).id)
+    const chat = (await inside(() => ensureThreadForOrder(orderId)))!
+    expect((await sendNow(chat, { seenMessageId: null })).status).toBe('SENT')
+    expect(wire.ebay[0].body).toMatchObject({ otherPartyUsername: 'first_time', reference: { referenceType: 'LISTING', referenceId: '110000000077' } })
+    // A chat from before the item was known gets it with the next press.
+    await inside(() => db().buyerThread.update({ where: { id: chat }, data: { externalListingId: null } }))
+    expect(await inside(() => ensureThreadForOrder(orderId))).toBe(chat)
+    expect((await thread(chat)).externalListingId).toBe('110000000077')
+  })
+
   it('Amazon, an answer: a plain-text mail from the address Amazon knows to the masked one; no html, no signature, same subject', async () => {
     open('AMAZON_MAIL')
     await inside(() => db().messageSettings.create({ data: { signatureOn: true, signature: 'Your shop, www.example.test' } }))
@@ -338,7 +350,7 @@ describe('files we send', () => {
     const [one, two] = [await shopChat('files5@example.test'), await shopChat('files6@example.test')]
     const mine = await attach(one, PDF, 'a.pdf')
     await expect(queue(two, { text: 'Ecco.', language: 'it', fileIds: [mine.file.id] })).rejects.toMatchObject({ code: 'BAD_INPUT' })
-    await inside(() => deleteDraft(one, mine.draftId))
+    await inside(() => deleteDraft(one, mine.draftId, ACTOR))
     expect(store.files.size).toBe(0)
   })
 })
@@ -420,6 +432,26 @@ describe('how it can end', () => {
     expect(await inside(() => messagesTick())).toMatchObject({ delivered: 1 })
     expect(await inside(() => messagesTick())).toMatchObject({ delivered: 0 })
     expect(wire.ebay).toHaveLength(1)
+  })
+
+  it('a deleted automatic question ends the wait of its own parcel, and no other wait', async () => {
+    const waits = { shipSnoozedUntil: new Date(Date.now() + 3_600_000), shipSnoozeKind: 'SIZE_CHECK' }
+    const [asked, other] = await inside(async () => {
+      const rule = await db().messageRule.create({ data: { kind: 'SIZE_CHECK', name: 'Size check', channels: ['SHOPIFY'], scope: {} } })
+      const make = async (n: string) => {
+        const { id: orderId } = await db().order.create({ data: { channel: 'SHOPIFY', marketplace: 'IT', status: 'PROCESSING', channelOrderId: n, totalPrice: '10.00', customerName: 'Testa', customerEmail: `${n}@example.test`, shippingAddress: {} } as never })
+        const run = await db().messageRuleRun.create({ data: { ruleId: rule.id, kind: 'SIZE_CHECK', orderId, onceKey: `SIZE_CHECK:${orderId}`, state: 'DRAFT' } as never })
+        await db().order.update({ where: { id: orderId }, data: { ...waits, shipSnoozeRunId: run.id } })
+        return { orderId, runId: run.id }
+      }
+      return [await make('wait-1'), await make('wait-2')]
+    })
+    const threadId = (await inside(() => ensureThreadForOrder(asked.orderId)))!
+    const { id } = await inside(() => db().buyerMessage.create({ data: { threadId, orderId: asked.orderId, direction: 'OUT', channel: 'SHOPIFY', route: 'EMAIL', language: 'it', body: 'La taglia è giusta?', status: 'DRAFT', via: 'rule', runId: asked.runId } }))
+    await inside(() => deleteDraft(threadId, id, ACTOR))
+    const until = async (orderId: string) => (await inside(() => db().order.findUniqueOrThrow({ where: { id: orderId } }))).shipSnoozedUntil
+    expect([await until(asked.orderId), await until(other.orderId)]).toEqual([null, waits.shipSnoozedUntil])
+    expect(await inside(() => db().messageRuleRun.findUnique({ where: { id: asked.runId } }))).toMatchObject({ state: 'SKIPPED', reason: 'STOPPED' })
   })
 
   it('"Send and release": the parcel is released first; a second try does not release again', async () => {

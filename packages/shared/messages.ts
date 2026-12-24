@@ -233,6 +233,8 @@ export interface ComposerState {
   draft: ComposerDraft | null
   /** Give it back with the send: a newer message of the buyer then stops it. */
   seenMessageId: string | null
+  /** Why "Draft with Claude" and the translation are grey, in one sentence; null = they work. */
+  ai?: { draft: string | null; translate: string | null }
 }
 
 export interface OrderCandidate { orderId: string; number: string; at: string | null; words: string }

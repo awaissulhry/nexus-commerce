@@ -18,6 +18,7 @@ import { ROUTE_RULES, checkMessage, type CheckIssue } from '@nexus/shared/messag
 import type { MessageAction, MessageRoute, SendRequest } from '@nexus/shared/messages'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
+import { endOrderWait } from '../fulfillment/order-wait.js'
 import { threadChanged } from '../message-events.service.js'
 import { ADAPTERS } from './adapters/index.js'
 import type { OutgoingFile, OutgoingMessage } from './adapters/types.js'
@@ -308,7 +309,7 @@ export async function saveDraft(threadId: string, input: Record<string, unknown>
     if (old && typeof input.updatedAt === 'string' && new Date(input.updatedAt).getTime() !== old.updatedAt.getTime()) refuse('VERSION')
     // A box without words but with a file is still a draft.
     if (!text.trim() && !textEn && !(await filesOf(tx, old?.id)).length) {
-      if (old) await dropDraft(tx, old)
+      if (old) await dropDraft(tx, old, actor)
       await recount(tx, threadId)
       return { messageId: null, updatedAt: null }
     }
@@ -324,19 +325,24 @@ export async function saveDraft(threadId: string, input: Record<string, unknown>
 }
 
 /** An automatic draft that is thrown away keeps its run in the log ("you stopped it"): the order is never asked again. */
-async function dropDraft(tx: Tx, draft: { id: string; runId: string | null }): Promise<string[]> {
+async function dropDraft(tx: Tx, draft: { id: string; runId: string | null }, actor: string): Promise<string[]> {
   const files = await filesOf(tx, draft.id)
-  if (draft.runId) await tx.messageRuleRun.updateMany({ where: { id: draft.runId, state: 'DRAFT' }, data: { state: 'SKIPPED', reason: 'STOPPED', reasonWords: 'You stopped it.' } })
+  if (draft.runId) {
+    await tx.messageRuleRun.updateMany({ where: { id: draft.runId, state: 'DRAFT' }, data: { state: 'SKIPPED', reason: 'STOPPED', reasonWords: 'You stopped it.' } })
+    // Nobody is asked any more, so the parcel does not wait for an answer. Only the wait of this one question ends.
+    const run = await tx.messageRuleRun.findUnique({ where: { id: draft.runId }, select: { orderId: true } })
+    if (run?.orderId) await endOrderWait(tx, { orderId: run.orderId, runId: draft.runId, actor, why: 'the question was stopped' })
+  }
   await tx.buyerMessage.delete({ where: { id: draft.id } })
   return files.flatMap((file) => file.storageKey ?? [])
 }
 
-export async function deleteDraft(threadId: string, draftId: string | null): Promise<void> {
+export async function deleteDraft(threadId: string, draftId: string | null, actor: string): Promise<void> {
   const gone = await prisma.$transaction(async (tx) => {
     await lock(tx, threadId)
     const draft = await tx.buyerMessage.findFirst({ where: { threadId, status: 'DRAFT', ...(draftId ? { id: draftId } : {}) }, orderBy: { updatedAt: 'desc' }, select: { id: true, runId: true } })
     if (!draft) refuse('NOT_FOUND', 'There is no draft.')
-    const keys = await dropDraft(tx, draft!)
+    const keys = await dropDraft(tx, draft!, actor)
     await recount(tx, threadId)
     return keys
   })
