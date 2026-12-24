@@ -7,7 +7,7 @@ import { hintsOf, openingOf, toSaveOf, withoutPage } from './model'
 import { BeforeSave, DrawingPagesInside, pagesHeldOf, WithoutPage, type DrawingPagesViewModel } from './view/DrawingPagesView'
 
 const modelOf = (id: string) => designScreen.cases.find((item) => item.id === id)!.model
-const line = (id: string, extra: Partial<DrawingPages['lines'][number]> = {}): DrawingPages['lines'][number] => ({ salesOrderLineId: id, seq: 10, label: id, name: id, code: id, own: false, page: null, has: null, ...extra })
+const line = (id: string, extra: Partial<DrawingPages['lines'][number]> = {}): DrawingPages['lines'][number] => ({ salesOrderLineId: id, seq: 10, label: id, name: id, who: null, code: id, own: false, page: null, has: null, ...extra })
 const drawnBy = (model: DrawingPagesViewModel, locale: 'en' | 'it' = 'en') => render(createElement(DrawingPagesInside, { model }), locale)
 
 describe('which page is which product', () => {
@@ -28,12 +28,12 @@ describe('which page is which product', () => {
     expect(pagesHeldOf(modelOf('all'))).toBeNull()
     // "No page here" is a press like the others, and is read once more above "Save".
     expect(withoutPage(modelOf('all').read!, modelOf('all').choice).map((one) => one.name)).toEqual(['Gloves'])
-    expect(textOf(render(createElement(WithoutPage, { read: modelOf('all').read!, choice: modelOf('all').choice }), 'en'))).toContain('Gloves has no page: it starts without one on paper.')
+    expect(textOf(render(createElement(WithoutPage, { read: modelOf('all').read!, choice: modelOf('all').choice }), 'en'))).toContain('Line 30 · Gloves has no page: it starts without one on paper.')
   })
   it('what a page says itself stands under its picture and chooses nothing; a page of two products says the other one', () => {
     expect(textOf(drawnBy(modelOf('pick')))).toContain('Page 3 The page says “Jacket”')
     const text = textOf(drawnBy(modelOf('partly')))
-    for (const words of ['Page 1 Also for: Jacket', 'Page 1 Also for: Race suit']) expect(text, words).toContain(words)
+    for (const words of ['Page 1 Also for: Line 20 · Jacket', 'Page 1 Also for: Line 10 · Race suit']) expect(text, words).toContain(words)
     const read = { ...modelOf('pick').read! }
     expect([...hintsOf(read, [{ ...PAGE(1), text: 'Gloves, front' }, { ...PAGE(2), text: 'logo positions' }, { ...PAGE(3), text: 'DEMO-JKT-01 back' }])]).toEqual([
       ['line-30', { page: PAGE(1), name: 'Gloves' }],
@@ -54,11 +54,23 @@ describe('which page is which product', () => {
     expect([pagesHeldOf(model), toSaveOf(model.read!, model.choice)]).toEqual([null, { pages: [], keep: [], none: [] }])
     expect(toSaveOf(model.read!, { ...model.choice, 'line-10': PAGE(2) }).pages).toEqual([{ salesOrderLineId: 'line-10', ...PAGE(2) }])
     const html = drawnBy(model)
-    expect(textOf(html)).toContain('Jacket: it has a design of its own.')
+    expect(textOf(html)).toContain('Line 20 · Jacket: it has a design of its own.')
     expect(html.match(/type="radio"/g)).toHaveLength(3)
   })
+  it('two lines of one product are told apart by the number, and by whose they are, for who may read it', () => {
+    const text = textOf(drawnBy(modelOf('riders')))
+    for (const words of ['Line 10 · Race suit Rider One · DEMO-SUIT-01 RED', 'Line 20 · Race suit Rider Two · DEMO-SUIT-01 RED', 'Page 1 Also for: Line 10 · Race suit']) expect(text, words).toContain(words)
+    expect(textOf(drawnBy(modelOf('riders'), 'it'))).toContain('Riga 20 · Race suit')
+  })
+  it('a design by hand from before the last change: it is said too, and only that it stays; no page takes its place here', () => {
+    const model = modelOf('by-hand')
+    expect(pagesHeldOf(model)).toEqual({ key: 'pages.chosen', params: { chosen: 0, of: 2 } })
+    expect(textOf(drawnBy(model))).toContain('Its own design, from before the last change.')
+    expect(drawnBy(model).match(/type="radio"/g)).toHaveLength(1 + 3)
+    expect(toSaveOf(model.read!, { 'line-10': 'KEEP', 'line-20': 'NONE' })).toEqual({ pages: [], keep: ['line-10'], none: [] })
+  })
   it('a new drawing: the page of it that was said stands, the rest is open', () => {
-    const read = { files: [{ fileId: 'new', name: 'n.pdf', contentType: 'application/pdf', locked: false }], lines: [line('a', { has: { fileId: 'x', contentType: 'application/pdf', before: true } }), line('b', { page: { fileId: 'new', page: 2 } })] }
+    const read = { seen: 'seen-1', files: [{ fileId: 'new', name: 'n.pdf', contentType: 'application/pdf', locked: false }], lines: [line('a', { has: { fileId: 'x', contentType: 'application/pdf', before: true } }), line('b', { page: { fileId: 'new', page: 2 } })] }
     expect(openingOf(read, [{ fileId: 'new', pages: 3 }])).toEqual({ choice: { b: { fileId: 'new', page: 2 } }, filled: false })
   })
   it('a locked PDF is said when the window opens, in both languages; no page of it is offered', () => {

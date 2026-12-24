@@ -1,5 +1,6 @@
 import type { Words } from '../../sales/portal-ordering/rules'
 import type { ExtraProblem } from './checks'
+import type { OlderThan } from './fresh'
 
 /**
  * What the window of "Print and start" says beside its questions, before the press. "Make the rest" and "Start the rest" have no window: they ask
@@ -17,20 +18,21 @@ export interface Untold {
 /** The history's word for the press that prints the approved drawing. */
 export const PRINT_DRAWING_ACTION = 'production.printDrawing'
 
-/** The last word of the customer about the design is no yes, or was taken back, and nobody asked again. Asked at every door, the print's window too. */
-export const designNotAgreed = (answer: 'REFUSED' | 'CHANGE' | 'BACK'): ExtraProblem =>
-  ask('DESIGN_NO', answer === 'BACK'
-    ? { en: 'The customer’s answer about the design was taken back. Nobody asked them again since.', it: 'La risposta del cliente sulla grafica è stata ritirata. Da allora nessuno gliel’ha più chiesto.' }
-    : answer === 'REFUSED'
-    ? { en: 'The customer said no to the design. Nobody asked them again since.', it: 'Il cliente ha detto di no alla grafica. Da allora nessuno gliel’ha più chiesto.' }
-    : { en: 'The customer said yes to the design, but with a change. Nobody asked them again since.', it: 'Il cliente ha detto di sì alla grafica, ma con una modifica. Da allora nessuno gliel’ha più chiesto.' })
-
 /** A product by its line and its name, as a person looks for it. */
 export interface NamedLine {
   readonly line: number
   readonly name: string
 }
 const namesOf = (lines: readonly NamedLine[]): Words => ({ en: lines.map(({ line, name }) => `line ${line} · ${name}`).join(', '), it: lines.map(({ line, name }) => `riga ${line} · ${name}`).join(', ') })
+
+/** The last word of the customer about the design is no yes, or was taken back, and nobody asked again. Asked at every door, the print's window too. */
+export const designNotAgreed = (answer: 'REFUSED' | 'CHANGE' | 'BACK', lines: readonly NamedLine[] = []): ExtraProblem =>
+  ask('DESIGN_NO', both([answer === 'BACK'
+    ? { en: 'The customer’s answer about the design was taken back. Nobody asked them again since.', it: 'La risposta del cliente sulla grafica è stata ritirata. Da allora nessuno gliel’ha più chiesto.' }
+    : answer === 'REFUSED'
+    ? { en: 'The customer said no to the design. Nobody asked them again since.', it: 'Il cliente ha detto di no alla grafica. Da allora nessuno gliel’ha più chiesto.' }
+    : { en: 'The customer said yes to the design, but with a change. Nobody asked them again since.', it: 'Il cliente ha detto di sì alla grafica, ma con una modifica. Da allora nessuno gliel’ha più chiesto.' },
+    ...(lines.length > 0 ? [{ en: `It is about ${namesOf(lines).en}.`, it: `Riguarda ${namesOf(lines).it}.` }] : [])]))
 
 /** The approved drawing of the whole order, that no paper of these lines shows; `without`: the products with no page. Asked at every door; nothing once it was printed. */
 export const drawingNotPrinted = (without: readonly NamedLine[]): ExtraProblem =>
@@ -39,11 +41,20 @@ export const drawingNotPrinted = (without: readonly NamedLine[]): ExtraProblem =
     it: `Il disegno approvato è di tutto l’ordine: non si stampa da solo.${without.length > 0 ? ` Senza pagina: ${namesOf(without).it}.` : ''}`,
   })
 
-/** These products have a page of a drawing that the customer's last word is not about; `waits`: they were asked about another one and have not answered. Every door. */
-export const pageBefore = (lines: readonly NamedLine[], waits: boolean): ExtraProblem =>
-  ask('PAGE_BEFORE', waits
-    ? { en: `The page that prints is from the drawing before the question that waits: ${namesOf(lines).en}.`, it: `La pagina che si stampa è del disegno prima della domanda in attesa: ${namesOf(lines).it}.` }
-    : { en: `The page that prints is from a drawing before the customer’s last yes: ${namesOf(lines).en}.`, it: `La pagina che si stampa è di un disegno prima dell’ultimo sì del cliente: ${namesOf(lines).it}.` })
+/** These products print something from before the last thing that could change it (./fresh.ts OlderThan). Every door, by name, one sentence for each cause. */
+export const pageBefore = (lines: readonly (NamedLine & { readonly than: OlderThan })[]): ExtraProblem =>
+  ask('PAGE_BEFORE', both((Object.keys(OLDER_THAN) as OlderThan[]).flatMap((than) => {
+    const some = namesOf(lines.filter((line) => line.than === than))
+    return some.en === '' ? [] : [{ en: `${OLDER_THAN[than].en}: ${some.en}.`, it: `${OLDER_THAN[than].it}: ${some.it}.` }]
+  })))
+const OLDER_THAN: Readonly<Record<OlderThan, Words>> = {
+  YES: { en: 'What prints is from before the customer’s last yes', it: 'Quello che si stampa è di prima dell’ultimo sì del cliente' },
+  WAITS: { en: 'What prints is from before the question that waits for the customer', it: 'Quello che si stampa è di prima della domanda che aspetta il cliente' },
+  NO: { en: 'What prints is not what the customer said yes to', it: 'Quello che si stampa non è quello a cui il cliente ha detto sì' },
+  PICTURE: { en: 'What prints is from before the new picture of the order', it: 'Quello che si stampa è di prima della nuova immagine dell’ordine' },
+  PRODUCT: { en: 'The product was changed after its page was chosen', it: 'Il prodotto è stato cambiato dopo la scelta della sua pagina' },
+  GONE: { en: 'The drawing of what prints is not there any more', it: 'Il disegno di quello che si stampa non c’è più' },
+}
 
 /** The order has an approved drawing, and these products start without a page of it. Every door, each time. */
 export const noPage = (lines: readonly NamedLine[]): ExtraProblem =>

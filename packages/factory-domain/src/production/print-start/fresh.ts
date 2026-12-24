@@ -12,6 +12,8 @@ export const isSame = (a: Keys, b: Keys): boolean => a.some((key) => b.includes(
 export interface AskedFile {
   readonly id: string
   readonly keys: Keys
+  /** Itself and the file it is a copy of. A copy of a line's design is about that line; the same drawing that came another way is about the order. */
+  readonly from: Keys
   /** When it was taken away; null: it is there. */
   readonly goneAt: number | null
   /** A PDF or a picture: a printer can show it. */
@@ -29,6 +31,12 @@ export interface Question {
   readonly at: number
   readonly files: readonly AskedFile[]
 }
+/** That a person chose it, or said that it stays: in which state (LineStands.token), after which question, and when. */
+export interface SaidOnIt {
+  readonly token: string
+  readonly question: string | null
+  readonly at: number
+}
 /** What a line prints. */
 export interface ShownDesign {
   readonly fileId: string
@@ -37,8 +45,7 @@ export interface ShownDesign {
   readonly at: number
   /** A page that was taken out of an approved drawing: of which one, and for which product it was chosen; null: a design that was put on the line by hand. */
   readonly page: { readonly of: Keys; readonly product: string | null } | null
-  /** The states (LineStands.token) in which a person chose it, or said that it stays. */
-  readonly seen: ReadonlySet<string>
+  readonly seen: readonly SaidOnIt[]
 }
 export interface PrintingLine {
   readonly id: string
@@ -48,14 +55,14 @@ export interface PrintingLine {
   /** When its product was changed the last time; null: never. */
   readonly productAt: number | null
   readonly shows: ShownDesign | null
-  /** Every design it ever had, also the ones that do not print any more and its own pages (but a page that is a whole drawing): a question about one of them is about this line. */
-  readonly own: readonly Keys[]
+  /** Every design file it ever had, also the ones that do not print any more, each with the file of a line that it was copied from. What was copied FROM one of them is about this line; a drawing of the order that was put on this line is still the order's. */
+  readonly own: Keys
 }
 export interface DesignFacts {
   /** The newest first. */
   readonly questions: readonly Question[]
   /** The picture of the order that a person chose; null: none. */
-  readonly picture: { readonly id: string; readonly keys: Keys; readonly at: number } | null
+  readonly picture: { readonly id: string; readonly keys: Keys; readonly from: Keys; readonly at: number } | null
   /** The whole drawings that went to the printer. */
   readonly printed: readonly { readonly at: number; readonly files: readonly Keys[] }[]
   readonly lines: readonly PrintingLine[]
@@ -67,21 +74,26 @@ export interface LineStands {
   /** `FRESH`: nothing to ask. `OLD`: it prints something from before. `NONE`: it prints nothing, and there is an approved drawing. `QUIET`: it prints nothing, and there is none. */
   readonly state: 'FRESH' | 'OLD' | 'NONE' | 'QUIET'
   readonly than: OlderThan | null
+  /** What the customer said last about this line; null: nobody asked. */
+  readonly last: Question['answer'] | null
   /** Everything that could change this line, as it is now: what is chosen with it is fresh until one of them changes. */
   readonly token: string
+  /** The question it stands on; null: none. */
+  readonly question: string | null
 }
 
-const belongsTo = (line: PrintingLine, keys: Keys): boolean => line.own.some((own) => isSame(own, keys))
+const belongsTo = (line: PrintingLine, from: Keys): boolean => isSame(line.own, from)
 /** What the question showed of the whole order: not only the design of one line. */
-const wholeOf = (facts: DesignFacts, question: Question): readonly AskedFile[] => question.files.filter((file) => !facts.lines.some((line) => belongsTo(line, file.keys)))
+const wholeOf = (facts: DesignFacts, question: Question): readonly AskedFile[] => question.files.filter((file) => !facts.lines.some((line) => belongsTo(line, file.from)))
 /** Whether the question says anything about this line. One that showed only the designs of other lines does not; one that showed nothing neither. */
 const speaksOf = (facts: DesignFacts, question: Question, line: PrintingLine): boolean =>
-  question.files.length > 0 && (question.line !== null ? question.line === line.id : wholeOf(facts, question).length > 0 || question.files.some((file) => belongsTo(line, file.keys)))
+  question.files.length > 0 && (question.line !== null ? question.line === line.id : wholeOf(facts, question).length > 0 || question.files.some((file) => belongsTo(line, file.from)))
 
-/** The order's picture, where it is news after this question: not what was asked, and not the design of one line. */
-function newsOf(facts: DesignFacts, question: Question | null): DesignFacts['picture'] {
+/** The order's picture, where it is news after this question: not what was asked, and not the design of another line. */
+function newsOf(facts: DesignFacts, question: Question | null, line: PrintingLine | null): DesignFacts['picture'] {
   const { picture } = facts
-  if (!picture || facts.lines.some((line) => belongsTo(line, picture.keys))) return null
+  if (!picture) return null
+  if (!(line && belongsTo(line, picture.from)) && facts.lines.some((other) => belongsTo(other, picture.from))) return null
   if (question && (picture.at <= question.askedAt || question.files.some((file) => isSame(file.keys, picture.keys)))) return null
   return picture
 }
@@ -89,26 +101,36 @@ function newsOf(facts: DesignFacts, question: Question | null): DesignFacts['pic
 function standOf(facts: DesignFacts, line: PrintingLine): LineStands {
   const words = facts.questions.filter((question) => speaksOf(facts, question, line))
   const last = words[0] ?? null
-  const picture = newsOf(facts, last)
-  const token = JSON.stringify([last ? [last.id, last.answer, last.files.flatMap((file) => (file.goneAt === null ? [file.id] : []))] : null, picture?.id ?? null, line.product])
   const { shows } = line
-  const answered = (state: LineStands['state'], than: OlderThan | null = null): LineStands => ({ state, than, token })
+  const news = newsOf(facts, last, line)
+  // The token knows nothing of what the line prints: it stays the same when a person chooses.
+  const word = `${JSON.stringify([last ? [last.id, last.answer, last.files.flatMap((file) => (file.goneAt === null ? [file.id] : []))] : null])}@${line.product}#`
+  const token = word + (news?.id ?? '')
+  // The order's picture is this very design: no news for it.
+  const picture = shows && news && isSame(shows.keys, news.keys) ? null : news
+  const answered = (state: LineStands['state'], than: OlderThan | null = null): LineStands => ({ state, than, last: last?.answer ?? null, token, question: last?.id ?? null })
   if (!shows) {
     // From the first yes to a drawing on: then a product that starts without a page of it is no small thing.
     if (!words.some((question) => question.answer === 'YES' && question.files.some((file) => file.prints))) return answered('QUIET')
     const drawing = last!.files.filter((file) => file.prints && file.goneAt === null)
-    const onPaper = last!.answer !== 'NO' && !picture && drawing.length > 0 && facts.printed.some((print) => print.at >= Math.max(line.addedAt, line.productAt ?? 0) && drawing.every((file) => print.files.some((keys) => isSame(keys, file.keys))))
+    const onPaper = last!.answer !== 'NO' && drawing.length > 0 && facts.printed.some((print) => print.at >= Math.max(line.addedAt, line.productAt ?? 0, picture?.at ?? 0) && drawing.every((file) => print.files.some((keys) => isSame(keys, file.keys))))
     return onPaper ? answered('FRESH') : answered('NONE', last!.answer === 'NO' ? 'NO' : null)
   }
-  if (shows.seen.has(token)) return answered('FRESH')
+  // Without another picture now, it does not matter which one the order had when a person said it.
+  if (shows.seen.some((said) => (picture ? said.token === token : said.token.startsWith(word)))) return answered('FRESH')
   const { page } = shows
   // The customer was asked about this very page or design; or about the drawing that the page is of, and the page was chosen for this very product.
-  const there = last && !picture && last.answer !== 'NO' ? last.files.filter((file) => file.goneAt === null) : []
-  const itself = (page === null || !isSame(shows.keys, page.of)) && there.some((file) => isSame(file.keys, shows.keys)) && (line.productAt ?? 0) <= Math.max(last!.at, shows.at)
-  if (itself || (page !== null && page.product === line.product && there.some((file) => isSame(file.keys, page.of)))) return answered('FRESH')
-  // A design that was put on the line by hand was chosen at that moment.
-  const changedAt = Math.max(last?.at ?? 0, ...(last?.files ?? []).map((file) => file.goneAt ?? 0), picture?.at ?? 0, line.productAt ?? 0)
+  const there = last && last.answer !== 'NO' ? last.files.filter((file) => file.goneAt === null) : []
+  const itself = (page === null || !isSame(shows.keys, page.of)) && there.some((file) => isSame(file.keys, shows.keys))
+  const ofIt = page !== null && page.product === line.product && there.some((file) => isSame(file.keys, page.of))
+  // A question that shows this very design changes nothing about it: what was said before it, with this picture and this product, still holds.
+  if ((itself || ofIt) && shows.seen.some((said) => said.token.endsWith(`@${line.product}#${news?.id ?? ''}`))) return answered('FRESH')
+  if (!picture && (ofIt || (itself && (line.productAt ?? 0) <= Math.max(last!.at, shows.at)))) return answered('FRESH')
+  // A design that was put on the line by hand was chosen at that moment. A question that shows this very design changes nothing about it.
+  const changedAt = Math.max(itself ? 0 : (last?.at ?? 0), ...(last?.files ?? []).map((file) => file.goneAt ?? 0), picture?.at ?? 0, line.productAt ?? 0)
   if (page === null && shows.at >= changedAt) return answered('FRESH')
+  // Said while a question stood that was withdrawn since: then the time tells.
+  if (shows.seen.some((said) => said.question !== null && said.at >= changedAt && !facts.questions.some((question) => question.id === said.question))) return answered('FRESH')
   const otherProduct = page ? page.product !== line.product : (line.productAt ?? 0) > shows.at
   const than = otherProduct ? 'PRODUCT' : picture ? 'PICTURE' : !last || (last.answer !== 'NO' && last.files.every((file) => file.goneAt !== null)) ? 'GONE' : last.answer
   return answered('OLD', than)
@@ -126,5 +148,5 @@ export interface DesignStands {
 export function designStands(facts: DesignFacts): DesignStands {
   const whole = facts.questions.find((question) => question.line === null && wholeOf(facts, question).length > 0) ?? null
   const offered = whole?.answer === 'YES' ? wholeOf(facts, whole).flatMap((file) => (file.prints && file.goneAt === null ? [file.id] : [])) : []
-  return { lines: new Map(facts.lines.map((line) => [line.id, standOf(facts, line)])), offered, approved: newsOf(facts, whole) ? [] : offered }
+  return { lines: new Map(facts.lines.map((line) => [line.id, standOf(facts, line)])), offered, approved: newsOf(facts, whole, null) ? [] : offered }
 }

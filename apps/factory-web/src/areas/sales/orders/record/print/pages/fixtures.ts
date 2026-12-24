@@ -11,13 +11,13 @@ const OLD = '00000000-0000-4000-8000-0000000000d0'
 /** It shows a page of the drawing before. */
 const BEFORE = { has: { fileId: OLD, contentType: 'application/pdf', before: true } }
 const drawnOf = (pages: number) => new Map(Array.from({ length: pages }, (_, index) => [pageKeyOf({ fileId: FILE, page: index + 1 }), sheet(index + 1, ['#b3261e', '#1a4fa0', '#1c1c1c'][index % 3]!)] as const))
-const line = (seq: number, name: string, label: string, extra: Partial<DrawingPages['lines'][number]> = {}): DrawingPages['lines'][number] => ({ salesOrderLineId: `line-${seq}`, seq, label, name, code: label.split(' ')[0]!, own: false, page: null, has: null, ...extra })
+const line = (seq: number, name: string, label: string, extra: Partial<DrawingPages['lines'][number]> = {}): DrawingPages['lines'][number] => ({ salesOrderLineId: `line-${seq}`, seq, label, name, who: null, code: label.split(' ')[0]!, own: false, page: null, has: null, ...extra })
 const SUIT = line(10, 'Race suit', 'DEMO-SUIT-01 RED')
 const JACKET = line(20, 'Jacket', 'DEMO-JKT-01 BLU')
 const GLOVES = line(30, 'Gloves', 'DEMO-GLV-01 BLK')
 
 export const pagesModel = (lines: DrawingPages['lines'], pages: number, extra: Partial<DrawingPagesViewModel> = {}, choice?: PageChoice): DrawingPagesViewModel => {
-  const read: DrawingPages = { files: [{ fileId: FILE, name: 'demo-suit-and-jacket-2.pdf', contentType: 'application/pdf', locked: false }], lines }
+  const read: DrawingPages = { seen: 'seen-1', files: [{ fileId: FILE, name: 'demo-suit-and-jacket-2.pdf', contentType: 'application/pdf', locked: false }], lines }
   const counts = [{ fileId: FILE, pages }]
   return { open: true, state: 'ready', readProblem: null, read, pages: pagesInARow(counts, drawnOf(pages)), ...openingOf(read, counts), has: new Map([[OLD, sheet(3, '#777')]]), hints: new Map(), ...(choice ? { choice, filled: false } : {}), busy: false, problem: null, ...extra }
 }
@@ -33,9 +33,11 @@ export const designScreen = defineDesignScreen<DrawingPagesViewModel>({
     { id: 'partly', label: 'Two of three are chosen', model: pagesModel([SUIT, JACKET, GLOVES], 3, {}, { 'line-10': PAGE(1), 'line-20': PAGE(1) }), note: 'Save waits. A page that is chosen for another product too says so.' },
     { id: 'all', label: 'All three are said, one has no page', model: pagesModel([SUIT, JACKET, GLOVES], 3, {}, { 'line-10': PAGE(1), 'line-20': PAGE(3), 'line-30': 'NONE' }) },
     { id: 'before', label: 'A new drawing of the gloves alone: the others keep their page', model: pagesModel([{ ...SUIT, ...BEFORE }, { ...JACKET, ...BEFORE }, { ...GLOVES, page: PAGE(1) }], 1, {}, { 'line-10': 'KEEP', 'line-30': PAGE(1) }) },
+    { id: 'riders', label: 'Two lines of one product: the number, and whose they are', model: pagesModel([{ ...SUIT, who: 'Rider One' }, { ...SUIT, salesOrderLineId: 'line-20', seq: 20, who: 'Rider Two' }], 2, {}, { 'line-10': PAGE(1) }) },
+    { id: 'by-hand', label: 'A design by hand from before the last change: it can stay', model: pagesModel([{ ...SUIT, own: true, has: BEFORE.has }, JACKET], 2) },
     { id: 'said', label: 'Said before, and one product has a design of its own', model: pagesModel([{ ...SUIT, page: PAGE(1) }, { ...JACKET, own: true }], 2) },
-    { id: 'locked', label: 'The PDF is locked', model: { ...pagesModel([SUIT, JACKET], 0), read: { files: [{ fileId: FILE, name: 'demo-suit-and-jacket-2.pdf', contentType: 'application/pdf', locked: true }], lines: [SUIT, JACKET] } } },
-    { id: 'none', label: 'No approved drawing', model: { ...pagesModel([SUIT], 1), state: 'none', read: { files: [], lines: [] } } },
+    { id: 'locked', label: 'The PDF is locked', model: { ...pagesModel([SUIT, JACKET], 0), read: { seen: 'seen-1', files: [{ fileId: FILE, name: 'demo-suit-and-jacket-2.pdf', contentType: 'application/pdf', locked: true }], lines: [SUIT, JACKET] } } },
+    { id: 'none', label: 'No approved drawing', model: { ...pagesModel([SUIT], 1), state: 'none', read: { seen: 'seen-1', files: [], lines: [] } } },
     { id: 'failed', label: 'Not for this person', model: { ...pagesModel([SUIT], 1), state: 'failed', read: null, readProblem: 'pages.notForYou' } },
   ],
 })

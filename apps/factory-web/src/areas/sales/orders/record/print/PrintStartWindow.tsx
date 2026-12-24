@@ -17,7 +17,7 @@ import { StandardLabelAct } from '../../../../../record-panels/standard-label/St
 import { readLineRoutes } from '../../../../products/styles/routing/line/api'
 import { readProblem, writeProblem } from '../../../../warehouse/shipments/model'
 import { keepDrawingPrinted, printAndStart, printStartPreview, readFirstPiece, readPlacements, readPrintMaterials, type FirstPiece, type MaterialsRead, type Placement, type PrintPreview } from './api'
-import { NO_ANSWERS, startBodyOf, startHeldOf, type StartAnswers } from './asks'
+import { answersAfter, NO_ANSWERS, startBodyOf, startHeldOf, type StartAnswers } from './asks'
 import { PRINT_NS, mayPrintOf, startPiecesOf } from './model'
 import { savedOf } from './place/model'
 import { PlaceScanCodeWindow } from './PlaceScanCodeWindow'
@@ -107,9 +107,13 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
   }, [])
   useEffect(() => sayIt, [sayIt])
 
+  const shown = useRef<PrintPreview | null>(null)
   const load = useCallback(() => {
     printStartPreview(api, orderId)
       .then((value) => {
+        const before = shown.current
+        shown.current = value
+        setAnswers((now) => answersAfter(now, before, value))
         setPreview(value)
         setReadFailed(null)
       })

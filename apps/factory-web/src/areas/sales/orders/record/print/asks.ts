@@ -30,6 +30,11 @@ export interface StartAnswers {
 }
 export const NO_ANSWERS: StartAnswers = Object.freeze({ ticks: Object.freeze({}), words: '' })
 
+/** The questions that name products: when they name others after the window read again, the tick from before is not an answer to them. */
+const ABOUT_THE_DRAWING: readonly AskKey[] = ['DESIGN', 'DRAWING', 'PAGE']
+export const answersAfter = (answers: StartAnswers, before: Pick<PrintPreview, 'drawingSeen'> | null, now: Pick<PrintPreview, 'drawingSeen'>): StartAnswers =>
+  before === null || before.drawingSeen === now.drawingSeen ? answers : { ...answers, ticks: Object.fromEntries(Object.entries(answers.ticks).filter(([key]) => !ABOUT_THE_DRAWING.includes(key as AskKey))) }
+
 /** The sizes and the measures of a person. */
 const SIZE_CODES: ReadonlySet<string> = new Set(['SIZE_RANGE', 'MEASUREMENTS', 'NO_START_SIZE', 'MEASURES_NOT_COMPARED'])
 const askOf = (code: string): AskKey =>
@@ -75,12 +80,13 @@ export function startHeldOf(input: { readonly may: boolean; readonly preview: Pr
 }
 
 /** The start's body: the version read, every code with its tick or the words; `leaveNoTeam`: the person said no to the one team the window names. */
-export function startBodyOf(preview: Asked & Pick<PrintPreview, 'version' | 'onlyTeam'>, answers: StartAnswers, leaveNoTeam = false): StartBody {
+export function startBodyOf(preview: Asked & Pick<PrintPreview, 'version' | 'onlyTeam' | 'drawingSeen'>, answers: StartAnswers, leaveNoTeam = false): StartBody {
   const codes = startAsksOf(preview).flatMap((ask) => ask.codes)
   const team = leaveNoTeam && preview.onlyTeam ? { noTeam: true as const } : {}
-  if (codes.length === 0) return { version: preview.version, ...team }
+  const seen = preview.drawingSeen === undefined ? {} : { drawingSeen: preview.drawingSeen }
+  if (codes.length === 0) return { version: preview.version, ...seen, ...team }
   const ticked = codes.filter((code) => tickPasses(code))
-  return { version: preview.version, ...team, override: { reason: ticked.length === codes.length ? '' : answers.words.trim(), codes, ...(ticked.length > 0 ? { ticked } : {}) } }
+  return { version: preview.version, ...seen, ...team, override: { reason: ticked.length === codes.length ? '' : answers.words.trim(), codes, ...(ticked.length > 0 ? { ticked } : {}) } }
 }
 
 /** A line this press leaves out, or a part of it. */

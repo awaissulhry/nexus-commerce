@@ -1,4 +1,3 @@
-import { readsPeople } from '../../sales/portal-ordering/people'
 import { isToMeasureOnly } from '@nexus/factory-domain/product/styles/to-measure'
 import { FIRST_YES_WAITS } from '@nexus/factory-domain/production/one-first/rules'
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
@@ -17,7 +16,8 @@ import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { floorFilesAtPrint } from '../../sales/orders/floor-designs'
-import { drawingOf, drawingProblems, pagesToSay, standingOf } from './drawing'
+import { readDesigns } from './design-facts'
+import { drawingOf, drawingProblems, drawingSeen, pagesToSay, standsOf } from './drawing'
 import { sheetsKeptBack } from './kept-back'
 import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, codeWordsOf, customerAsksProblems, designFilesOf, draftGroupsOf, productLooksOf, goodsLinesOf, measurementFilesOf, orderNow, priceYesProblems, designAnswerOf, printOrder, printsOf, certificatesLater, sizesToFollowProblems, workOrdersOf } from './store'
 import { printChecksInCommand, waysAtPrint } from './start'
@@ -31,17 +31,10 @@ import { floorCustomer } from '@nexus/factory-domain/production/floor-customer'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import { actorOf } from '../../../core/context'
 import { linesAtStart, startProblems } from '../one-first/yes'
-import { whoseLinesOf } from '../../sales/portal-ordering/whose-lines'
+import { namesFor } from './whose'
 
 /** What is asked about a line that is cut to one person's measures. */
 const MEASURE_CODES: ReadonlySet<string> = new Set(['MEASUREMENTS', 'SEVERAL_TO_MEASURE', 'SEVERAL_SHEETS'])
-/** By the line's number: for whom it is, as the customer typed it (sales/portal-ordering/whose-lines); nobody can say: not in it. */
-async function namesByLine(db: Parameters<typeof whoseLinesOf>[0], partyId: string, lines: readonly { readonly id: string; readonly seq: number }[]): Promise<Map<number, string>> {
-  const facts = await db.salesOrderLine.findMany({ where: { id: { in: lines.map((line) => line.id) } }, select: { id: true, seq: true, orderId: true, quantity: true } })
-  const whose = await whoseLinesOf(db, partyId, facts)
-  return new Map(facts.flatMap((line) => { const names = whose.get(line.id)?.names ?? []; return names.length > 0 ? [[line.seq, names.join(', ')] as const] : [] }))
-}
-
 /**
  * GET /production/orders/:orderId/print-start (production.print.start; owb- order workflow, S3 ss2 step 2.2; settles L1, L6; the
  * Shape of build/briefs/owb-ss2.md). What "Print and start the work" would do now, read without a command: the work orders (the
@@ -94,7 +87,9 @@ export async function previewWith(asker: CommandCaller, orderId: string, reads: 
     if (credit?.result === 'HOLD') extras.push({ code: 'CREDIT_HOLD', workOrderNumber: null, words: credit.words })
     else if (credit?.result === 'WARN') extras.push({ code: 'CREDIT_WARN', workOrderNumber: null, words: credit.words })
     // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes — the rest, a warning.
-    if (!first) extras.push(...(await customerAsksProblems(db, order.id)), ...(await sizesToFollowProblems(db, lines)), ...(await certificatesLater(db, order, lines, serverClock.now())), ...(await priceYesProblems(db, order.id)), ...(await drawingProblems(db, order.id, lines)))
+    const designs = await readDesigns(db, order.id)
+    const aboutDrawing = first ? [] : await drawingProblems(db, order.id, lines, designs)
+    if (!first) extras.push(...(await customerAsksProblems(db, order.id)), ...(await sizesToFollowProblems(db, lines)), ...(await certificatesLater(db, order, lines, serverClock.now())), ...(await priceYesProblems(db, order.id)), ...aboutDrawing)
 
     if (!first) extras.push(...(await sheetsKeptBack(db, context, order, lines)))
     const scope = { companyId: order.companyId, partyId: order.partyId }
@@ -127,7 +122,9 @@ export async function previewWith(asker: CommandCaller, orderId: string, reads: 
     const measures = seesSheets ? await measurementFilesOf(db, lines) : new Map<string, { fileId: string; contentType: string }>()
     // "Line 20 has no measures": whose they are is what the office asks next. A name, for the same reader alone.
     const aboutMeasures = new Set(answer.problems.flatMap((problem) => (MEASURE_CODES.has(problem.code) && problem.params?.line !== undefined ? [problem.params.line] : [])))
-    const whoOf = readsPeople(actorOf(context), scope) && aboutMeasures.size > 0 ? await namesByLine(db, order.partyId, lines.filter((line) => aboutMeasures.has(line.seq))) : new Map<number, string>()
+    // Two lines of one product are told apart by their number, and by whose they are.
+    const showsPages = pagesToSay(designs) || [...designs.shows.values()].some((shown) => shown.page !== null)
+    const whoOf = await namesFor(db, context, order, lines.filter((line) => showsPages || aboutMeasures.has(line.seq)))
     // owb-ss2b: page 1 of each line's design file is placed when a place is saved for it.
     const places = await placementsOf(db, order.id)
     // owr-s3-25: the work order whose number a line's page carries — the first by number, as the print sheet takes it.
@@ -137,8 +134,7 @@ export async function previewWith(asker: CommandCaller, orderId: string, reads: 
     // What the floor will be able to open: the office reads it before the press (a drawing can hold a price or a name).
     const opensFiles = can(actorOf(context), FILES_READ, { companyId: order.companyId, partyId: order.partyId })
     const floorFiles = await floorFilesAtPrint(db, order, lines)
-    const standing = await standingOf(db, order.id)
-    const drawing = await drawingOf(db, order.id, lines, standing)
+    const drawing = await drawingOf(db, order.id, lines, designs)
     // The picture each basket card will carry, before a basket exists (../baskets/pictures.ts cardPicturesOf, the same order): the design of its
     // line, which stands beside it as the page; a line without one, its product's.
     const garmentAsk = (line: (typeof lines)[number]) => ({ key: line.id, styleId: line.styleId, styleRevisionId: line.styleRevisionId, colourwayId: line.colourwayId, tenantId: context.tenantId, companyId: order.companyId })
@@ -159,7 +155,8 @@ export async function previewWith(asker: CommandCaller, orderId: string, reads: 
         codeNumber: codeNumberOf(order.number, index + 1, codeWords.get(line.id) ?? null),
         picture: looks.get(line.id) ?? null,
         name: productNames.get(line.styleId) ?? line.styleCode,
-        at: standing.shows.get(line.id)?.at ?? null,
+        at: standsOf(designs, line.id),
+        who: showsPages ? (whoOf.get(line.seq) ?? null) : null,
       }
     })
     // Who gets the work: the teams this order was given to, the one in charge first. None: each team of the site can take it.
@@ -194,7 +191,8 @@ export async function previewWith(asker: CommandCaller, orderId: string, reads: 
       placed: placedCount(pages.filter((page) => page.fileId !== null)),
       floorFiles: floorFiles.map((file) => ({ ...file, lineIds: [...file.lineIds], name: opensFiles ? file.name : null })),
       drawing: drawing ? { ...drawing, files: drawing.files.map((file) => ({ ...file, name: opensFiles ? file.name : null })) } : null,
-      drawingPages: await pagesToSay(db, standing),
+      drawingPages: pagesToSay(designs),
+      drawingSeen: drawingSeen(aboutDrawing),
       designWaits: design.waits,
       designBefore: design.before,
       teams: teams.map((row) => ({ name: row.team.name, inCharge: row.inCharge })),

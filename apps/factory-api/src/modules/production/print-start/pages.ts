@@ -7,7 +7,10 @@ import { processFiles } from '../../../platform/files/service'
 import { placingOrder } from '../prints/placements'
 import { cutPage, opensForCutting, PageNotCut } from './cut-page'
 import { isPageOf } from './cut-pages'
-import { drawingsToShare, standingOf, type LastWord, type Standing } from './drawing'
+import { productOf, readDesigns, type DesignRead, type DrawingFile } from './design-facts'
+import { mayKeep, seenState, standsOf } from './drawing'
+import { goodsLinesOf } from './store'
+import { namesFor } from './whose'
 
 /**
  * Which page of the approved drawing belongs to which product.
@@ -21,17 +24,20 @@ import { drawingsToShare, standingOf, type LastWord, type Standing } from './dra
  * Who: the people who place the scan code (../prints/placements placingOrder).
  *
  * Nothing takes a page away but a person here. A yes to ANOTHER drawing says nothing about which page is which, and it can be the drawing of one product alone: the
- * pages stay, and the print asks, by name, for each product whose page the last word of the customer is not about (./drawing.ts drawingProblems). The same drawing
- * approved again is the same drawing. A design put on by hand is never touched.
+ * pages stay, and the print asks by name for each product whose page is older than anything that could change it (factory-domain production/print-start/fresh).
+ * Each answer is kept with the state that stood on the screen (`seen`): what changed meanwhile is looked at first. The same drawing approved again is the same
+ * drawing. A design put on by hand is never touched; that it stays can be said here too.
  */
 export interface DrawingPages {
   /** `locked`: no page can be taken out of it (a password, or damaged). */
   readonly files: { readonly fileId: string; readonly name: string; readonly contentType: string; readonly locked: boolean }[]
+  readonly seen: string
   readonly lines: {
     readonly salesOrderLineId: string
     readonly seq: number
     readonly label: string
     readonly name: string
+    readonly who: string | null
     readonly code: string
     readonly own: boolean
     readonly page: { readonly fileId: string; readonly page: number } | null
@@ -39,14 +45,22 @@ export interface DrawingPages {
   }[]
 }
 export interface SaidPages {
+  readonly seen: string
   readonly pages: readonly { readonly salesOrderLineId: string; readonly fileId: string; readonly page: number }[]
   readonly keep?: readonly string[] | undefined
   readonly none?: readonly string[] | undefined
 }
 
-/** A page that another one takes the place of goes away: no older one of the line may come back in its place. Its history stays. The order's own picture is never taken away. */
-async function takeOff(tools: CommandTools, fileId: string, order: { readonly id: string; readonly partyId: string }, reason: string): Promise<void> {
-  if ((await tools.tx.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { pictureFileId: true } })).pictureFileId === fileId) return
+/**
+ * A page that another one takes the place of, or that a person took away, goes: no older one of the line may come back in its place. Its history stays. When it is the
+ * picture of the order too, it is never deleted: it is only no design of its line any more.
+ */
+async function takeOff(tools: CommandTools, fileId: string, order: { readonly id: string; readonly companyId: string; readonly partyId: string }, reason: string): Promise<void> {
+  if ((await tools.tx.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { pictureFileId: true } })).pictureFileId === fileId) {
+    await tools.tx.storedFile.update({ where: { id: fileId }, data: { category: null }, select: { id: true } })
+    tools.audit({ recordType: 'StoredFile', recordId: fileId, companyId: order.companyId, before: { category: 'ARTWORK' }, after: { category: null }, reason })
+    return
+  }
   const row = await tools.tx.storedFile.update({ where: { id: fileId }, data: { status: 'DELETED', deletedAt: tools.now }, select: { companyId: true, recordType: true, recordId: true } })
   tools.audit({ action: 'files.delete', recordType: 'StoredFile', recordId: fileId, companyId: row.companyId, before: { status: 'AVAILABLE' }, after: { status: 'DELETED' }, reason })
   tools.emit({ type: 'file.removed', subject: fileId, companyId: row.companyId, payload: { fileId, recordType: row.recordType, recordId: row.recordId, fileIds: [fileId], partyId: order.partyId } })
@@ -64,43 +78,50 @@ export async function readDrawingPages(request: FastifyRequest, orderId: string)
 }
 
 async function drawingPages(caller: CommandCaller, orderId: string): Promise<DrawingPages> {
-  const { order } = await placingOrder(caller, orderId)
+  const { order, context } = await placingOrder(caller, orderId)
   return caller.withClient(async (db) => {
-    const standing = await standingOf(db, order.id)
-    const { lines, shows } = standing
-    const drawings = await drawingsToShare(db, standing)
-    const names = new Map((await db.style.findMany({ where: { id: { in: lines.map((line) => line.styleId) } }, select: { id: true, name: true } })).map((style) => [style.id, style.name]))
+    const read = await readDesigns(db, order.id)
+    const drawings = offeredOf(read)
+    const names = new Map((await db.style.findMany({ where: { id: { in: read.lines.map((line) => line.styleId) } }, select: { id: true, name: true } })).map((style) => [style.id, style.name]))
+    // Of what the customer wants no more, nothing is asked.
+    const wanted = new Set((await goodsLinesOf(db, order.id, true)).map((line) => line.id))
+    const lines = read.lines.filter((line) => wanted.has(line.id))
+    const whose = await namesFor(db, context, order, lines)
     return {
       files: drawings.map((file) => ({ fileId: file.id, name: file.originalName, contentType: file.contentType, locked: false })),
+      seen: seenState(read),
       lines: lines.map((line) => {
-        const shown = shows.get(line.id)
+        const shown = read.shows.get(line.id)
+        const at = standsOf(read, line.id)
         const page = shown?.page ?? null
-        const from = shown?.at === 'NOW' && page ? drawings.find((file) => isPageOf(page, file)) : undefined
+        const from = at === 'NOW' && page ? drawings.find((file) => isPageOf(page, file)) : undefined
         return {
           salesOrderLineId: line.id,
           seq: line.seq,
           label: line.label,
           name: names.get(line.styleId) ?? line.styleCode,
+          who: whose.get(line.seq) ?? null,
           code: line.styleCode,
-          own: shown?.at === 'OWN',
+          own: at === 'OWN' || at === 'OWN_BEFORE',
           page: page && from ? { fileId: from.id, page: page.page } : null,
-          has: shown && page && shown.at !== 'OWN' ? { fileId: shown.fileId, contentType: shown.contentType, before: shown.at === 'BEFORE' } : null,
+          has: shown && at !== 'OWN' ? { fileId: shown.fileId, contentType: shown.contentType, before: mayKeep(read.stands.lines.get(line.id)!) } : null,
         }
       }),
     }
   })
 }
+const offeredOf = (read: DesignRead): readonly DrawingFile[] => read.stands.offered.map((id) => read.files.get(id)!)
 
 const OWN = { en: 'A product has a design of its own now: it keeps it. Close this window and open it again.', it: 'Un prodotto ora ha un disegno suo: lo tiene. Chiudete questa finestra e riapritela.' }
 const refusal = (code: string, words: { readonly en: string; readonly it: string }): DomainError => new DomainError('conflict', words.en, [{ path: `refusal/${code}`, message: words.en, words }])
 
 const LOCKED = { en: 'This PDF is locked or damaged: no page can be taken out of it. Ask for one without a password, or print the whole drawing.', it: 'Questo PDF è protetto o danneggiato: non si può prendere una pagina. Chiedetene uno senza password, o stampate tutto il disegno.' }
-const MOVED = { en: 'Another drawing was approved since this window opened. Look at it, then say it again.', it: 'Nel frattempo è stato approvato un altro disegno. Guardatelo, poi ditelo di nuovo.' }
+const MOVED = { en: 'Something changed since this window opened: the drawing, the picture of the order, or its products. Look at it, then say it again.', it: 'Qualcosa è cambiato da quando si è aperta questa finestra: il disegno, l’immagine dell’ordine o i suoi prodotti. Guardate, poi ditelo di nuovo.' }
 
 interface ToCut {
   readonly lineId: string
   readonly product: string
-  readonly file: LastWord['files'][number]
+  readonly file: DrawingFile
   readonly page: number
 }
 
@@ -160,43 +181,46 @@ export async function setDrawingPages(request: FastifyRequest, orderId: string, 
   const keep = said.keep ?? []
   const none = said.none ?? []
   const now = await drawingPages(caller, order.id)
-  const standing = await caller.withClient((db) => standingOf(db, order.id))
+  const read = await caller.withClient((db) => readDesigns(db, order.id))
   const lineOf = (id: string) => now.lines.find((line) => line.salesOrderLineId === id)
   const named = [...pages.map((page) => page.salesOrderLineId), ...keep, ...none]
   const problems: Issue[] = named.flatMap((id) => (lineOf(id) ? [] : [{ path: 'body', message: 'Not a product of this order.' }]))
   if (new Set(named).size !== named.length) problems.push({ path: 'body', message: 'A product is said once: a page, the page it has, or none.' })
   if (problems.length > 0) throw new ValidationError('These pages do not fit the order.', problems)
-  /** What does not fit what stands now: asked before anything is cut, and again inside the command. */
-  const check = ({ drawings, shows }: Pick<Standing, 'drawings' | 'shows'>): void => {
-    if (pages.some((page) => !drawings.some((file) => file.id === page.fileId)) || (keep.length > 0 && drawings.length === 0)) throw refusal('DRAWING_MOVED', MOVED)
-    if (named.some((id) => shows.get(id)?.at === 'OWN')) throw refusal('OWN_DESIGN', OWN)
-    if (keep.some((id) => !shows.get(id)?.page)) throw refusal('NO_PAGE_TO_KEEP', NO_PAGE_TO_KEEP)
+  /** What does not fit what stands now: asked before anything is cut, and again inside the command. What a person said is about what they saw, and about nothing newer. */
+  const check = (state: DesignRead): void => {
+    if (seenState(state) !== said.seen || pages.some((page) => !state.stands.offered.includes(page.fileId))) throw refusal('DRAWING_MOVED', MOVED)
+    const byHand = (id: string) => state.shows.has(id) && state.shows.get(id)!.page === null
+    if ([...pages.map((page) => page.salesOrderLineId), ...none].some(byHand)) throw refusal('OWN_DESIGN', OWN)
+    if (keep.some((id) => !state.shows.has(id) || (state.stands.lines.get(id)!.state === 'OLD' && !mayKeep(state.stands.lines.get(id)!)))) throw refusal('NO_PAGE_TO_KEEP', NO_PAGE_TO_KEEP)
   }
-  check(standing)
+  check(read)
   // What stands already is not cut again, not kept again, and what is not there does not go away.
   const wanted = pages.flatMap((page): ToCut[] => {
     const line = lineOf(page.salesOrderLineId)!
     if (line.page?.fileId === page.fileId && line.page.page === page.page) return []
-    return [{ lineId: line.salesOrderLineId, product: line.name, file: standing.drawings.find((file) => file.id === page.fileId)!, page: page.page }]
+    return [{ lineId: line.salesOrderLineId, product: `${line.seq} · ${line.name}`, file: read.files.get(page.fileId)!, page: page.page }]
   })
-  const kept = keep.filter((id) => standing.shows.get(id)!.at === 'BEFORE')
-  const gone = none.filter((id) => standing.shows.has(id))
+  const kept = keep.filter((id) => read.stands.lines.get(id)!.state === 'OLD')
+  const gone = none.filter((id) => read.shows.has(id))
   if (wanted.length + kept.length + gone.length === 0) return now
   const cut = await cutAll(system, order, wanted)
-  await command(caller, { name: DRAWING_PAGES_ACTION, idempotencyKey, input: { orderId: order.id, pages: pages.map((page) => ({ ...page })), keep: [...keep], none: [...none] } }, async (tools) => {
+  await command(caller, { name: DRAWING_PAGES_ACTION, idempotencyKey, input: { orderId: order.id, seen: said.seen, pages: pages.map((page) => ({ ...page })), keep: [...keep], none: [...none] } }, async (tools) => {
     const current = await tools.tx.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { number: true, status: true } })
     if (current.status === 'CANCELLED' || current.status === 'CLOSED') throw new InvalidStateError(`Order ${current.number} is ${current.status}: its drawing changes no more.`)
     // Read again: a yes or a design can have come while the pages were cut.
-    const fresh = await standingOf(tools.tx, order.id)
+    const fresh = await readDesigns(tools.tx, order.id)
     check(fresh)
+    /** The state this answer is about, and the product it is for. */
+    const saidOf = (lineId: string) => ({ seen: fresh.stands.lines.get(lineId)!.token, question: fresh.stands.lines.get(lineId)!.question, product: productOf(fresh.lines.find((line) => line.id === lineId)!) })
     const filed: { lineId: string; fileId: string; from: string; page: number }[] = []
     for (const { one, of, prepared } of cut) {
       const old = fresh.shows.get(one.lineId)
       if (old) await takeOff(tools, old.fileId, order, 'Another page of the drawing took its place.')
-      const { id } = await recordGeneratedFile(tools, prepared, { category: 'ARTWORK', details: { cutFrom: one.file.id, page: one.page, of, sha256: one.file.sha256 } })
+      const { id } = await recordGeneratedFile(tools, prepared, { category: 'ARTWORK', details: { cutFrom: one.file.id, page: one.page, of, sha256: one.file.sha256, ...saidOf(one.lineId) } })
       filed.push({ lineId: one.lineId, fileId: id, from: one.file.id, page: one.page })
     }
-    for (const id of kept) tools.audit({ recordType: 'StoredFile', recordId: fresh.shows.get(id)!.fileId, companyId: order.companyId, after: { keptFor: fresh.word.requestId } })
+    for (const id of kept) tools.audit({ recordType: 'StoredFile', recordId: fresh.shows.get(id)!.fileId, companyId: order.companyId, after: { kept: true, ...saidOf(id) } })
     for (const id of gone) {
       const old = fresh.shows.get(id)
       if (old) await takeOff(tools, old.fileId, order, 'A person said that this product has no page.')

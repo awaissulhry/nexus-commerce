@@ -99,12 +99,12 @@ function Container({ open, orderId, onClose }: DrawingPagesWindowProps): ReactEl
     const body = toSaveOf(read, choice)
     // All as it stands already: nothing to say.
     if (body.pages.length + body.keep.length + body.none.length === 0) return onClose(false)
-    const text = JSON.stringify(body)
+    const text = JSON.stringify([read.seen, body])
     if (key.current?.body !== text) key.current = { body: text, key: newIdempotencyKey() }
     setBusy(true)
     setProblem(null)
     try {
-      await saveDrawingPages(api, orderId, body, key.current.key)
+      await saveDrawingPages(api, orderId, { seen: read.seen, ...body }, key.current.key)
       onClose(true)
     } catch (error) {
       const said = writeProblem(error)

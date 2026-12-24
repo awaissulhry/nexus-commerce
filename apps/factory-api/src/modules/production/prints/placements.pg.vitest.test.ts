@@ -387,7 +387,7 @@ describe('owr-s3-25: the page\'s work order number before the print; the garment
       expect((read.lines as Json[]).map((line) => line.salesOrderLineId)).toContain(ids.line)
       expect((await ok('designerOn', 'GET', `/files/${file}`)).file).toMatchObject({ id: file })
       expect((await call('designerOff', 'GET', url)).statusCode).toBe(404)
-      expect((await call('designerOff', 'PUT', url, { pages: [{ salesOrderLineId: ids.line, fileId: file, page: 1 }] })).statusCode).toBe(404)
+      expect((await call('designerOff', 'PUT', url, { seen: read.seen, pages: [{ salesOrderLineId: ids.line, fileId: file, page: 1 }] })).statusCode).toBe(404)
     } finally {
       await admin(`DELETE FROM "StoredFile" WHERE id = $1`, [file])
       await admin(`DELETE FROM "ApprovalRequest" WHERE id = $1`, [ask])

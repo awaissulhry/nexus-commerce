@@ -79,7 +79,7 @@ export function BeforeSave({ model, read }: { readonly model: DrawingPagesViewMo
 export function WithoutPage({ read, choice }: Pick<DrawingPagesViewModel, 'choice'> & { readonly read: DrawingPages }): ReactElement {
   const t = useT('print-start')
   const open = withoutPage(read, choice)
-  return <p className="fw-pages-open">{t('pages.without', { count: open.length, names: open.map((line) => line.name).join(', ') })}</p>
+  return <p className="fw-pages-open">{t('pages.without', { count: open.length, names: open.map((line) => t('pages.line', { line: line.seq, name: line.name })).join(', ') })}</p>
 }
 
 /** The window's inside (its frame is drawn in a browser only). */
@@ -98,9 +98,9 @@ export function DrawingPagesInside({ model, actions = NO_ACTIONS }: { readonly m
             {read.files.some((file) => file.locked) ? <Banner tone="warning" title={t('pages.locked', { names: read.files.filter((file) => file.locked).map((file) => file.name).join(', ') })}>{t('pages.lockedWhy')}</Banner> : null}
             {model.pages.length > 0 || read.lines.some((line) => line.has?.before) ? <p className="fw-pages-say">{t(model.filled ? 'pages.filled' : 'pages.pick')}</p> : null}
             {read.lines.map((line) =>
-              line.own ? (
+              line.own && !line.has?.before ? (
                 <p key={line.salesOrderLineId} className="fw-pages-own">
-                  {t('pages.own', { name: line.name })}
+                  {t('pages.own', { name: t('pages.line', { line: line.seq, name: line.name }) })}
                 </p>
               ) : (
                 <Product key={line.salesOrderLineId} line={line} model={model} read={read} onChoose={(chosen) => actions.onChoose?.(line.salesOrderLineId, chosen)} />
@@ -121,10 +121,11 @@ function Product({ line, model, read, onChoose }: { readonly line: DrawingPages[
   return (
     <fieldset className="fw-pages-product" disabled={model.busy}>
       <legend>
-        <b>{line.name}</b> <span>{line.label}</span>
+        <b>{t('pages.line', { line: line.seq, name: line.name })}</b> <span>{[line.who, line.label].filter(Boolean).join(' · ')}</span>
       </legend>
       <div className="fw-pages-row">
-        {model.pages.map((page) => {
+        {/* A design that was put on by hand is not taken off here: it stays, or its page of options changes it. */}
+        {(line.own ? [] : model.pages).map((page) => {
           const also = alsoFor(read, model.choice, page, line.salesOrderLineId)
           return (
             <label key={pageKeyOf(page)} className="fw-pages-page">
@@ -132,7 +133,7 @@ function Product({ line, model, read, onChoose }: { readonly line: DrawingPages[
               <Drawn src={page.drawn?.src ?? null} />
               <span>{t('pages.page', { number: page.number })}</span>
               {hint && samePage(hint.page, page) ? <small>{t('pages.says', { name: hint.name })}</small> : null}
-              {also.length > 0 ? <small>{t('pages.also', { names: also.join(', ') })}</small> : null}
+              {also.length > 0 ? <small>{t('pages.also', { names: also.map((other) => t('pages.line', { line: other.seq, name: other.name })).join(', ') })}</small> : null}
             </label>
           )
         })}
@@ -141,13 +142,15 @@ function Product({ line, model, read, onChoose }: { readonly line: DrawingPages[
             <input type="radio" name={group} checked={chosen === 'KEEP'} onChange={() => onChoose('KEEP')} />
             <Drawn src={model.has.get(before.fileId)?.src ?? null} />
             <span>{t('pages.keep')}</span>
-            <small>{t('pages.keepWhy')}</small>
+            <small>{t(line.own ? 'pages.keepOwn' : 'pages.keepWhy')}</small>
           </label>
         ) : null}
-        <label className="fw-pages-page is-none">
-          <input type="radio" name={group} checked={chosen === 'NONE'} onChange={() => onChoose('NONE')} />
-          <span>{t('pages.noPage')}</span>
-        </label>
+        {line.own ? null : (
+          <label className="fw-pages-page is-none">
+            <input type="radio" name={group} checked={chosen === 'NONE'} onChange={() => onChoose('NONE')} />
+            <span>{t('pages.noPage')}</span>
+          </label>
+        )}
       </div>
     </fieldset>
   )

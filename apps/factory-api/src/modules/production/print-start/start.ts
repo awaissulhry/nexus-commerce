@@ -34,7 +34,7 @@ import {
 import { NO_SIZE_YET_WORDS, notConfirmedWords, printedAlreadyWords, PRINT_START_ORDER_STATUSES } from '@nexus/factory-domain/production/print-start/prints'
 import { stopSaid } from '@nexus/factory-domain/production/print-start/said'
 import { beforeRelease } from '@nexus/factory-domain/production/work-orders/bulk'
-import { drawingProblems } from './drawing'
+import { drawingProblems, drawingSeen, isAboutDrawing } from './drawing'
 import { untoldOf } from './untold'
 import { sheetsKeptBack } from './kept-back'
 import { divideShared, type Divided } from './divide'
@@ -103,6 +103,8 @@ export interface PrintAndStartInput {
   readonly materialReason?: string | undefined
   /** owr-ov-b1 (the override kit): the release's passable stops the preview listed (`overrideCodes`), named with one reason. */
   readonly override?: OverrideInput | undefined
+  /** The preview's `drawingSeen`: what the person read about the drawing and its pages. Left out: not compared. */
+  readonly drawingSeen?: string | undefined
   /** The person said no to "It goes to <the site's only team>" (the preview's `onlyTeam`): the order stays without a team. */
   readonly noTeam?: boolean | undefined
 }
@@ -115,8 +117,7 @@ function refusedPrint(code: string, words: string): never {
 /** createWorkOrderInCommand's `change`: the print has no change record to mark APPLIED (its id is never read). */
 const NO_CHANGE: ChangeWorkOrderSource = { changeId: 'print-and-start', inCommand: async () => {} }
 /** gh-s1-desk (E12): the print went on while the customer's design approval still waited (a note of the print's history row). */
-/** What the order's history names by product when a person goes past it. */
-const ABOUT_THE_DRAWING: ReadonlySet<string> = new Set(['PAGE_BEFORE', 'NO_PAGE', 'DRAWING_NOT_PRINTED', 'DESIGN_NO'])
+const DRAWING_ASKS_NOW = { en: 'The pages of the products changed since this window opened. Read the question again, then print.', it: 'Le pagine dei prodotti sono cambiate da quando si è aperta questa finestra. Rileggete la domanda, poi stampate.' }
 
 const DESIGN_WAITS = 'DESIGN_WAITS'
 const DESIGN_WAITS_WORDS = 'The customer had not approved the design yet: printed anyway.'
@@ -167,6 +168,10 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         const { drafts, checks } = found
         // A press with no window asks what the window would have said; the approved drawing that is on no paper is asked by both.
         const refusals = [...found.refusals, ...yes, ...(options.kit ? [...(await untoldOf(tx, context, current, lines)), ...(await sheetsKeptBack(tx, context, current, lines, true))] : await drawingProblems(tx, current.id, lines))]
+        // A tick is about the products it named: another one that must be asked about since is read first.
+        if (body.drawingSeen !== undefined && refusals.some((problem) => isAboutDrawing(problem.code)) && body.drawingSeen !== drawingSeen(refusals)) {
+          throw new DomainError('conflict', DRAWING_ASKS_NOW.en, [{ path: 'refusal/DRAWING_ASKS_NOW', message: DRAWING_ASKS_NOW.en, words: DRAWING_ASKS_NOW }])
+        }
         // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes — the rest a warning, kept in the
         // print's audit (`warnings`). vid PR-17: a work order the print cannot make — its cause, a stop (STRUCTURE).
         const answer = printProblems(checks, [...refusals, ...(await customerAsksProblems(tx, current.id)), ...(await sizesToFollowProblems(tx, lines)), ...(await waysAtPrint(tx, current.id, lines, drafts)).problems, ...(await priceYesProblems(tx, current.id))], releaseRightsOf(context, current.companyId))
@@ -186,7 +191,7 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         // What the whole order asks (the yes to its first piece, its certificate): passed here, once; each release passes its own below.
         const asked = await passChecks(tools, refusals.flatMap((problem) => (problem.override ? [{ code: problem.override, words: problem.words, overridable: true }] : [])), body.override)
         // Which product started without its page, or with an older one: by name, in both languages, for the order's history.
-        const passed = refusals.flatMap(({ override, said }) => (override && said && ABOUT_THE_DRAWING.has(override) && asked.some((check) => check.code === override) ? [{ code: override, said }] : []))
+        const passed = refusals.flatMap(({ override, said }) => (override && said && isAboutDrawing(override) && asked.some((check) => check.code === override) ? [{ code: override, said }] : []))
         if (asked.some((check) => check.code === REST_WITHOUT_YES)) keepWithoutYes(tools, at.ask.map(({ piece }) => piece))
         const wordedCodes = answer.overrideCodes.filter((code) => code.startsWith('PRICE_YES_') || code === 'CUSTOMER_ASKS')
         // The material shortage gone past with its reason: the override kit's note on every audit row of the print.

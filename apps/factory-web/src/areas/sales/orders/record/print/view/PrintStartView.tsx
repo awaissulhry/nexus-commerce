@@ -175,7 +175,8 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
       {preview.designBefore ? (
         <Note tone="warn" icon={<AlertTriangle aria-hidden />}>
           <b className="fw-print-note-b">{t('start.designBefore')}</b>
-          <span className="fw-print-why">{t('start.designBeforeWhy')}</span>
+          {/* "The work gets the new picture" is not true of a product that prints a page from before: the question under it names those. */}
+          {preview.pages.some((page) => page.at === 'BEFORE' || page.at === 'OWN_BEFORE') ? null : <span className="fw-print-why">{t('start.designBeforeWhy')}</span>}
         </Note>
       ) : null}
       {model.firstPiece ? (
@@ -284,8 +285,8 @@ function PagesOfProducts({ pieces, onPages }: { readonly pieces: readonly StartP
             <li key={piece.salesOrderLineId} className={piece.at === 'NOW' || piece.at === 'OWN' ? undefined : 'is-open'}>
               <span className="fw-print-each-pic">{page?.drawn ? <img src={page.drawn.src} alt="" /> : null}</span>
               <span>
-                <b>{piece.name}</b>
-                {piece.label === piece.name ? null : <small>{piece.label}</small>}
+                <b>{t('pages.line', { line: piece.seq, name: piece.name })}</b>
+                <small>{[piece.who, piece.label === piece.name ? null : piece.label].filter(Boolean).join(' · ')}</small>
                 <small className="is-said">{t(`pages.at.${piece.at ?? 'NONE'}`)}</small>
               </span>
             </li>

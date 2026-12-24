@@ -33,12 +33,12 @@ export function openingOf(read: DrawingPages, counts: readonly { readonly fileId
 export const hintsOf = (read: DrawingPages, texts: readonly (PageOf & { readonly text: string })[]): ReadonlyMap<string, { readonly page: PageOf; readonly name: string }> =>
   pagesThatName(texts, read.lines.map((line) => ({ id: line.salesOrderLineId, names: line.own ? [] : [line.name, line.code] })))
 
-/** The products that a person says something about here; one with a design of its own is none of them. */
-export const linesToSay = (read: DrawingPages): readonly Line[] => read.lines.filter((line) => !line.own)
+/** The products that a person says something about here. One with a design of its own is none of them, as long as nothing could have changed that since. */
+export const linesToSay = (read: DrawingPages): readonly Line[] => read.lines.filter((line) => !line.own || line.has?.before === true)
 export const chosenCount = (read: DrawingPages, choice: PageChoice): number => linesToSay(read).filter((line) => choice[line.salesOrderLineId] !== undefined).length
 
 /** What a save sends: only what is another thing than what stands. */
-export function toSaveOf(read: DrawingPages, choice: PageChoice): SaidPages {
+export function toSaveOf(read: DrawingPages, choice: PageChoice): Omit<SaidPages, 'seen'> {
   const lines = linesToSay(read).map((line) => ({ line, id: line.salesOrderLineId, now: choice[line.salesOrderLineId] }))
   return {
     pages: lines.flatMap(({ line, id, now }) => (typeof now === 'object' && !samePage(now, line.page) ? [{ salesOrderLineId: id, fileId: now.fileId, page: now.page }] : [])),
@@ -61,5 +61,5 @@ export function savesHeldOf(read: DrawingPages, choice: PageChoice): Said | null
 export const withoutPage = (read: DrawingPages, choice: PageChoice): readonly Line[] => linesToSay(read).filter((line) => choice[line.salesOrderLineId] === 'NONE')
 
 /** The other products this page is chosen for: seen on its picture, so that two products do not get one page by mistake. */
-export const alsoFor = (read: DrawingPages, choice: PageChoice, page: PageOf, lineId: string): readonly string[] =>
-  linesToSay(read).filter((line) => line.salesOrderLineId !== lineId && samePage(choice[line.salesOrderLineId], page)).map((line) => line.name)
+export const alsoFor = (read: DrawingPages, choice: PageChoice, page: PageOf, lineId: string): readonly Line[] =>
+  linesToSay(read).filter((line) => line.salesOrderLineId !== lineId && samePage(choice[line.salesOrderLineId], page))

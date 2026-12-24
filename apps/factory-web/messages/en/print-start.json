@@ -16,16 +16,19 @@
     "says": "The page says “{name}”",
     "also": "Also for: {names}",
     "keep": "Keep this page",
-    "keepWhy": "It has it now, from another drawing.",
+    "keepWhy": "It has it now, from before the last change.",
     "locked": "No page can be taken out of {names}",
     "lockedWhy": "The PDF is locked or damaged. Ask for one without a password. Or print the whole drawing in the window before.",
     "eachTitle": "The page of each product",
     "at": {
       "NOW": "From the approved drawing",
-      "BEFORE": "From another drawing",
+      "BEFORE": "From before the last change",
       "OWN": "A design of its own",
-      "NONE": "No page"
-    }
+      "NONE": "No page",
+      "OWN_BEFORE": "Its own design, from before the last change"
+    },
+    "line": "Line {line} · {name}",
+    "keepOwn": "Its own design, from before the last change."
   },
   "start": {
     "title": "Print and start the work",
@@ -128,7 +131,7 @@
       "OLD_VERSION": "This order is made to an older version of the product.",
       "DESIGN_NO": "The customer said no to the design, or yes with a change. Nobody asked them again since.",
       "DRAWING_NOT_PRINTED": "The approved drawing is of the whole order: it does not print by itself.",
-      "PAGE_BEFORE": "The page of a product is from a drawing that the customer’s last word was not about.",
+      "PAGE_BEFORE": "What prints for a product is from before the last change of its design.",
       "DESIGN_WAITS": "The customer has not approved the design yet.",
       "DESIGN_BEFORE": "The customer was asked about the picture before this one.",
       "LEATHER_NOT_FOLLOWED": "The leather that was ordered is not the one that is cut.",
@@ -205,7 +208,7 @@
       "none": "All is said. You can print.",
       "DESIGN": "The design has no yes of the customer",
       "DRAWING": "The approved drawing does not print by itself",
-      "PAGE": "A page is missing, or not from the last approved drawing",
+      "PAGE": "A page is missing, or older than the last change",
       "MATERIAL": "Material is missing",
       "SIZES": "A size or a measure is not the usual one, or not there yet",
       "PRODUCT": "The product is not finished",

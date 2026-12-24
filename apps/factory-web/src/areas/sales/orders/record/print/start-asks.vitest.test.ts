@@ -5,7 +5,7 @@ import type { Locale } from '../../../../../lib/i18n/locales'
 import { leftKeys, render, textOf } from '../../../../../lib/record-thread/parts/testing'
 import { missingRowsOf, solverHrefOf } from '../before-print/model'
 import { BeforePrintView } from '../before-print/BeforePrintPart'
-import { ASK_KEYS, startAsksOf, startBodyOf, startHeldOf } from './asks'
+import { answersAfter, ASK_KEYS, startAsksOf, startBodyOf, startHeldOf } from './asks'
 import { designScreen } from './fixtures'
 import { PrintStartReady, type PrintStartViewModel } from './view/PrintStartView'
 
@@ -115,22 +115,31 @@ describe('the print window names what is missing', () => {
     expect(after).not.toContain('Start anyway')
   })
   it('the page of each product stands open beside its name; an older page or none is asked by name, with the door to choose', () => {
-    const drawn = (id: string, locale: Locale = 'en', over: Partial<PrintStartViewModel> = {}) => render(createElement(PrintStartReady, { preview: modelOf(id).preview!, model: { ...modelOf(id), ...over }, actions: { onClose: () => undefined, onPages: () => undefined } }), locale)
+    const drawn = (id: string, locale: Locale = 'en', over: Partial<PrintStartViewModel> = {}, preview = modelOf(id).preview!) => render(createElement(PrintStartReady, { preview, model: { ...modelOf(id), ...over }, actions: { onClose: () => undefined, onPages: () => undefined } }), locale)
     // All chosen: seen once, before anything that is closed, and nothing is asked.
     const seen = drawn('pages')
     expect(startAsksOf(modelOf('pages').preview!)).toEqual([])
     expect(seen.indexOf('fw-print-each')).toBeGreaterThan(-1)
     expect(seen.indexOf('fw-print-each')).toBeLessThan(seen.indexOf('<details'))
-    for (const words of ['The page of each product', 'Race suit', 'Gloves', 'From the approved drawing', 'Choose the pages…']) expect(textOf(seen), words).toContain(words)
+    for (const words of ['The page of each product', 'Line 1 · Race suit', 'Line 2 · Gloves', 'From the approved drawing', 'Choose the pages…']) expect(textOf(seen), words).toContain(words)
     expect(textOf(seen)).not.toContain('Start anyway')
     // One question for both, each product by its name, and one door; the tick goes on without.
     const asked = modelOf('pages-asked').preview!
     expect(startAsksOf(asked)).toMatchObject([{ key: 'PAGE', codes: ['PAGE_BEFORE', 'NO_PAGE'] }])
     expect(startHeldOf({ may: true, preview: asked, answers: { ticks: {}, words: '' }, busy: false })).toMatchObject({ key: 'held.tick' })
     expect(startBodyOf(asked, { ticks: { PAGE: true }, words: '' }).override).toMatchObject({ ticked: ['PAGE_BEFORE', 'NO_PAGE'] })
-    for (const words of ['A page is missing, or not from the last approved drawing', 'line 1 · Race suit', 'line 2 · Gloves', 'From another drawing', 'No page', 'Start anyway']) expect(textOf(drawn('pages-asked')), words).toContain(words)
+    for (const words of ['A page is missing, or older than the last change', 'line 1 · Race suit', 'line 2 · Gloves', 'From before the last change', 'No page', 'Start anyway']) expect(textOf(drawn('pages-asked')), words).toContain(words)
     expect(textOf(drawn('pages-asked', 'it'))).toContain('Nessuna pagina del disegno approvato si stampa per riga 2 · Gloves.')
     expect([textOf(drawn('pages')), textOf(drawn('pages-asked'))].map((text) => text.match(/Choose the pages…/g)?.length)).toEqual([1, 1])
+    // The press says what was read; when other products are named since, the tick from before answers nothing.
+    expect(startBodyOf({ ...asked, drawingSeen: 'a' }, { ticks: { PAGE: true }, words: '' })).toMatchObject({ drawingSeen: 'a' })
+    const ticked = { ticks: { PAGE: true, MATERIAL: true }, words: 'x' }
+    expect(answersAfter(ticked, { drawingSeen: 'a' }, { drawingSeen: 'b' })).toEqual({ ticks: { MATERIAL: true }, words: 'x' })
+    expect([answersAfter(ticked, { drawingSeen: 'a' }, { drawingSeen: 'a' }), answersAfter(ticked, null, { drawingSeen: 'a' })]).toEqual([ticked, ticked])
+    // "The work gets the new picture" is not said over a product that prints a page from before.
+    const before = modelOf('pages-asked').preview!
+    const note = (at: 'NOW' | 'BEFORE') => textOf(drawn('pages-asked', 'en', { preview: undefined as never }, { ...before, designBefore: true, pages: before.pages.map((page) => ({ ...page, at })) }))
+    expect([note('NOW').includes('The work gets the new picture'), note('BEFORE').includes('The work gets the new picture')]).toEqual([true, false])
     // Who does not place the codes sees the pictures, and no door that answers no.
     expect(textOf(drawn('pages', 'en', { mayPlace: false }))).not.toContain('Choose the pages')
     expect(drawn('ready')).not.toContain('fw-print-each')
