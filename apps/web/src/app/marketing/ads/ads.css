@@ -183,7 +183,7 @@
 /* AM-26 — a header control kept as a placeholder: visible and focusable (it says why on focus), but it does not act. */
 .h10-hbtn[aria-disabled="true"] { cursor: default; color: var(--nds-text-muted); }
 .h10-hbtn[aria-disabled="true"]:hover { background: var(--nds-grey-75); }
-.h10-hbtn svg { color: var(--nds-grey-600); }
+.h10-hbtn svg { color: var(--nds-text-2); }
 .h10-hbtn.ghost { background: var(--nds-white); border-color: var(--nds-blue-200); color: var(--nds-blue-600); }
 .h10-hbtn.ghost:hover { background: var(--nds-blue-50); }
 .h10-hbtn.ghost svg { color: var(--nds-blue-600); }
