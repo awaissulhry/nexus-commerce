@@ -10,6 +10,7 @@
  *   splitWords       extra cost per unit, by value or by quantity (the screen's own sum, nothing is saved)
  *   rateWords / costingWords   "1 USD = 0.9210 EUR · set 9 Dec by Sara" and "How stock is costed"
  */
+import { typedCents } from '@/lib/typed-money'
 import { centsWords, moneyWords } from '../../_lib/money'
 import { shortDay } from '../_arrivals/arrivalsModel'
 import { lineTitle, type WindowHistoryRow, type WindowLine, type WindowShipment } from './windowModel'
@@ -72,16 +73,15 @@ export function costsDirty(d: CostsDraft, s: CostShipment): boolean {
   return !sameDraft(d, costsDraftOf(s))
 }
 
-/** "46.15" → 4615; "" → null; anything else → undefined (wrong). */
+/** "46.15", "46,15" → 4615; "1.234,56" → 123456; "" → null; anything else, "1.050" (it reads two ways) too → undefined (wrong). */
 export function centsOf(text: string): number | null | undefined {
-  const t = text.trim().replace(',', '.')
-  if (t === '') return null
-  if (!/^\d+(\.\d{0,2})?$/.test(t)) return undefined
-  return Math.round(Number(t) * 100)
+  // "46." is on its way to 46.15.
+  return typedCents(text.trim().replace(/[.,]$/, ''))
 }
 
 export function rateValue(d: Pick<CostsDraft, 'currency' | 'rate'>): number | null | undefined {
   if (d.currency === 'EUR') return 1
+  // A rate has more digits than money ("1,085", "0.9210"): one comma or point is always the decimal mark.
   const t = d.rate.trim().replace(',', '.')
   if (t === '') return null
   const n = Number(t)

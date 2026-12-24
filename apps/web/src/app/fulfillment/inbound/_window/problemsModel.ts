@@ -13,6 +13,8 @@
  * Money: the API keeps costImpactCents in the shipment's currency; the screen shows euros (× exchangeRate) with the
  * foreign amount in small text. The Add dialog asks euros and stores them back in the shipment's currency (÷ rate).
  */
+import { typedCount } from '@/lib/typed-count'
+import { NOT_AN_AMOUNT, typedAmount } from '@/lib/typed-money'
 import { centsWords } from '../../_lib/money'
 import { whenWords } from '../../_lib/whenWords'
 import { actorWords, lineTitle, type WindowLine, type WindowShipment } from './windowModel'
@@ -292,15 +294,15 @@ export function addProblemBody(d: AddProblemDraft, s: WindowShipment): { ok: tru
     body.itemId = d.itemId
   }
   if (d.qty.trim() !== '') {
-    const n = Number(d.qty)
-    if (!Number.isInteger(n) || n < 0) return { ok: false, error: 'A whole number of units, 0 or more.', field: 'qty' }
+    const n = typedCount(d.qty)
+    if (n == null) return { ok: false, error: 'A whole number of units, 0 or more.', field: 'qty' }
     if (n > 0) body.quantityImpact = sideOf(d) === 'short' ? n : -n
   } else if (!shipLevel) {
     return { ok: false, error: 'How many units?', field: 'qty' }
   }
   if (d.cost.trim() !== '') {
-    const eur = Number(d.cost.replace(',', '.'))
-    if (!Number.isFinite(eur) || eur < 0) return { ok: false, error: 'An amount in euros, 0 or more.', field: 'cost' }
+    const eur = typedAmount(d.cost)
+    if (eur == null) return { ok: false, error: NOT_AN_AMOUNT, field: 'cost' }
     const rate = rateOf(s)
     if (rate == null) return { ok: false, error: 'This shipment has no rate to EUR yet: set it on Costs, or leave the cost empty.', field: 'cost' }
     body.costImpactCents = Math.round((eur * 100) / rate)
@@ -314,8 +316,8 @@ export function addProblemBody(d: AddProblemDraft, s: WindowShipment): { ok: tru
 export function storedAsWords(d: Pick<AddProblemDraft, 'cost'>, s: WindowShipment): string | null {
   const cur = (s.currencyCode || 'EUR').toUpperCase()
   if (cur === 'EUR' || d.cost.trim() === '') return null
-  const eur = Number(d.cost.replace(',', '.'))
+  const eur = typedAmount(d.cost)
   const rate = rateOf(s)
-  if (!Number.isFinite(eur) || rate == null) return null
+  if (eur == null || rate == null) return null
   return `Stored in the shipment's currency: ${centsWords(Math.round((eur * 100) / rate), cur)} at ${rate.toFixed(4)}`
 }

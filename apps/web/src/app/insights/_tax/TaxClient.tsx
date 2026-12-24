@@ -23,6 +23,7 @@ import { SendWindow } from './SendWindow'
 import { TakingsWindow } from './TakingsWindow'
 import f from '../_parts/insights.module.css'
 import s from './tax.module.css'
+import { orderAddress } from '../../orders/_window/orderTabs'
 
 const num = (v: ReactNode, key?: string) => <span key={key} className={f.num}>{v}</span>
 const minus = (cents: number) => (cents ? `−${euros(cents)}` : '—')
@@ -181,12 +182,12 @@ export function TaxClient() {
                 {table}
                 <Box className={s.invoices} title="Business invoices" sub={a.invoices.length > LAST ? `last ${LAST} of ${a.invoices.length}` : a.invoices.length ? count(a.invoices.length) : undefined}>
                   {a.invoices.length ? <SummaryTable label="Business invoices" columns={narrow ? ['Company', 'Money', 'State'] : ['Number', 'Company', 'Without VAT', 'VAT', 'State']} align={narrow ? ['left', 'right', 'left'] : ['left', 'left', 'right', 'right', 'left']} widths={narrow ? ['44%'] : ['96px', undefined, '92px', '72px', '104px']}
-                    rows={a.invoices.slice(0, LAST).map((i) => { const who = [i.company, i.country].filter(Boolean).join(', ') || 'Not known', state = <Pill key="p" size="sm" tone={STATE_TONE[i.state] ?? 'neutral'}>{i.state}</Pill>; return { id: i.id, cells: narrow ? [who, num(ownMoney(i.net, i.currency)), state] : [<Link key="n" href={`/orders/${encodeURIComponent(i.orderId)}`}>{i.number}</Link>, who, num(ownMoney(i.net, i.currency)), num(i.vat ? ownMoney(i.vat, i.currency) : '0 %'), state] } })} />
+                    rows={a.invoices.slice(0, LAST).map((i) => { const who = [i.company, i.country].filter(Boolean).join(', ') || 'Not known', state = <Pill key="p" size="sm" tone={STATE_TONE[i.state] ?? 'neutral'}>{i.state}</Pill>; return { id: i.id, cells: narrow ? [who, num(ownMoney(i.net, i.currency)), state] : [<Link key="n" href={orderAddress(i.orderId, 'money')}>{i.number}</Link>, who, num(ownMoney(i.net, i.currency)), num(i.vat ? ownMoney(i.vat, i.currency) : '0 %'), state] } })} />
                     : <p className={f.quiet}>No invoice to a company in these days.</p>}
                 </Box>
                 <Box className={s.credits} title="Credit notes" sub={a.creditNotes.length > LAST ? `last ${LAST} of ${a.creditNotes.length}` : a.creditNotes.length ? count(a.creditNotes.length) : undefined}>
                   {a.creditNotes.length ? <SummaryTable label="Credit notes" columns={['Number', 'Order', 'Why', 'Without VAT']} align={['left', 'left', 'left', 'right']} widths={['84px', '104px', undefined, '96px']}
-                    rows={a.creditNotes.slice(0, LAST).map((n) => ({ id: n.id, cells: [n.number, n.orderId ? <Link key="o" href={`/orders/${encodeURIComponent(n.orderId)}`} className={s.cut} title={n.orderNo ?? undefined}>{n.orderNo ?? 'Open'}</Link> : '—', n.why ? n.why.charAt(0) + n.why.slice(1).toLowerCase().replace(/_/g, ' ') : 'Not known', num(`−${ownMoney(n.net, n.currency)}`)] }))} />
+                    rows={a.creditNotes.slice(0, LAST).map((n) => ({ id: n.id, cells: [n.number, n.orderId ? <Link key="o" href={orderAddress(n.orderId, 'money')} className={s.cut} title={n.orderNo ?? undefined}>{n.orderNo ?? 'Open'}</Link> : '—', n.why ? n.why.charAt(0) + n.why.slice(1).toLowerCase().replace(/_/g, ' ') : 'Not known', num(`−${ownMoney(n.net, n.currency)}`)] }))} />
                     : <p className={f.quiet}>No credit note in these days.</p>}
                 </Box>
                 <Box className={s.months} title="By month" sub="without VAT">

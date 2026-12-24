@@ -66,7 +66,7 @@ export const readOnly = (e: Pick<RetailEvent, 'editable'>) => !e.editable
 
 export const READ_ONLY_WORDS: Record<ReadOnlyReason, string> = {
   PRICING: 'This event sets sale prices. Edit it in Pricing.',
-  AUTOMATION: 'An ads rule made this event. Edit it in Pricing.',
+  AUTOMATION: 'An ads rule made this event. Change the rule in Ads, or make your own event.',
   CALENDAR: 'It came with the event list. Make your own event to change it.',
 }
 

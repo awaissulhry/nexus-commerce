@@ -609,7 +609,7 @@ export default function RoutingClient() {
                 <Input {...lock} readOnly={frozen} autoFocus value={draft.name} maxLength={120} placeholder="e.g. Italy orders → IT-MAIN" onChange={(e) => set('name', e.target.value)} />
               </Field>
               <Field label="Priority" hint="Lower is checked first" error={shownErrors.priority}>
-                <Input {...lock} readOnly={frozen} type="number" inputMode="numeric" value={draft.priority} onChange={(e) => set('priority', e.target.value)} />
+                <Input {...lock} readOnly={frozen} inputMode="numeric" value={draft.priority} onChange={(e) => set('priority', e.target.value)} />
               </Field>
             </div>
             <div className={s.g3}>

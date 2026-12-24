@@ -56,7 +56,7 @@ import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame, useOutboundPipelineReading } from '../../_shell/OutboundShell'
-import { comingLater, needsPermission } from '../../../_lib/heldWords'
+import { PURGE_HELD, PURGE_PERMISSION, comingLater, needsPermission } from '../../../_lib/heldWords'
 import { moneyWords } from '../../../_lib/money'
 import { STATE_NAMES, channelWords } from '../../_lib/outboundWords'
 import { usePublishOrderList, type OrderList } from '../../_lib/orderList'
@@ -693,7 +693,7 @@ export default function ShipmentsScreen() {
   const leftOut = buyLeftOutWords(plan)
   const printedHeld = printedBulkHeld(tickedRows, blocked, runningNow)
   const excTicked = excBulk(tickedRows, blocked, runningNow, held)
-  const trashHeld = trashBulkHeld(tickedRows, blocked, runningNow, held)
+  const trashHeld = trashBulkHeld(tickedRows, blocked, runningNow, held, authStatus !== 'authed' || has(PURGE_PERMISSION) ? null : PURGE_HELD)
   const bulk = n > 0 ? (
     <GridSelectionActions>
       {onBuyTab && (

@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, RotateCcw, Search, Trash2 } from 'lucide-react'
 
-import { needsPermission } from '@/app/fulfillment/_lib/heldWords'
+import { PURGE_HELD, PURGE_PERMISSION, needsPermission } from '@/app/fulfillment/_lib/heldWords'
 import { Banner, EmptyState, Modal, Thumbnail, useNarrow, useToast } from '@/design-system/components'
 import { GridLoadingOverlay, GridSearchSlot, GridSelectionActions, GridSheet, GridSheetFooter, LoadedRowsSelectionHeader, NexusGrid, SelectionLabel, actionsColumn, type ColDef, type GridApi, type ICellRendererParams } from '@/design-system/grid'
 import { GridCardList } from '@/design-system/grid/card-list'
@@ -74,7 +74,7 @@ export function DeletedProducts({ onBack }: { onBack: () => void }) {
   const { status, has } = useAuth()
   const checking = status === 'loading'
   const restoreHeld = checking ? 'Checking your access…' : status !== 'authed' || has('products.edit') ? null : needsPermission('Edit products', 'bring products back')
-  const purgeHeld = checking ? 'Checking your access…' : status !== 'authed' || has('products.delete') ? null : needsPermission('Delete products', 'delete for good')
+  const purgeHeld = checking ? 'Checking your access…' : status !== 'authed' || has(PURGE_PERMISSION) ? null : PURGE_HELD
 
   const [data, setData] = useState<DeletedPage | null>(null)
   const [error, setError] = useState<string | null>(null)

@@ -87,10 +87,10 @@ export function NeedsYou() {
     return [
       { ...still, colId: 'why', headerName: 'Why it waits', flex: 1.9, minWidth: 296, cellRenderer: cell((row) => <WhyCell row={row} />) },
       { ...still, colId: 'items', headerName: 'Products', flex: 1.4, minWidth: 200, cellRenderer: cell((row) => <ProductCell row={row} />) },
-      { ...still, colId: 'order', headerName: 'Order', width: 180, cellRenderer: cell((row) => <OrderCell row={row} now={nowRef.current} />) },
+      { ...still, colId: 'order', headerName: 'Order', width: 172, cellRenderer: cell((row) => <OrderCell row={row} now={nowRef.current} />) },
       { ...still, colId: 'buyer', headerName: 'Buyer', flex: 1, minWidth: 130, cellRenderer: cell((row) => <BuyerCell row={row} />) },
-      { ...still, colId: 'due', headerName: 'Ship by', width: 130, cellRenderer: cell((row) => <DueLines row={row} now={nowRef.current} />) },
-      { ...still, ...numericColumn, colId: 'money', headerName: 'Total', width: 120, cellRenderer: cell((row) => <MoneyLines row={row} />) },
+      { ...still, colId: 'due', headerName: 'Ship by', width: 146, cellRenderer: cell((row) => <DueLines row={row} now={nowRef.current} />) },
+      { ...still, ...numericColumn, colId: 'money', headerName: 'Total', width: 116, cellRenderer: cell((row) => <MoneyLines row={row} />) },
       actionsColumn<OrderRow>({ primary: (row) => (row ? verbsOf(row) as never : []) }),
     ]
   }, [verbsOf])
@@ -142,7 +142,7 @@ export function NeedsYou() {
           </div>
         ) : (
           <GridCard
-            className={s.card}
+            dock className={s.card}
             toolbar={ticked.length ? (
               <GridToolbar count={`${ticked.length} ticked`}><GridSelectionActions>{bulk.buttons}<Button size="sm" variant="link" onClick={clear}>Clear</Button></GridSelectionActions></GridToolbar>
             ) : <GridToolbar right={<GridSearchSlot compact>{searchBox}</GridSearchSlot>}>{chips}</GridToolbar>}

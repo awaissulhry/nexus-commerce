@@ -48,6 +48,17 @@ const PROFILES: Profile[] = [
       'Draft improved listing content for a SKU',
     ],
   },
+  // Before Orders: the longer address first.
+  {
+    match: ['/customers', '/orders/buyers'],
+    title: 'Customers copilot',
+    placeholder: 'Ask about customers…',
+    suggestions: [
+      'Who are my top customers this quarter?',
+      'How are orders trending by marketplace?',
+      'Draft a message to a customer',
+    ],
+  },
   {
     match: ['/orders'],
     title: 'Orders copilot',
@@ -96,16 +107,6 @@ const PROFILES: Profile[] = [
       'How are sales tracking this month?',
       'What looks anomalous right now?',
       'What should I act on next?',
-    ],
-  },
-  {
-    match: ['/customers'],
-    title: 'Customers copilot',
-    placeholder: 'Ask about customers…',
-    suggestions: [
-      'Who are my top customers this quarter?',
-      'How are orders trending by marketplace?',
-      'Draft a message to a customer',
     ],
   },
   {

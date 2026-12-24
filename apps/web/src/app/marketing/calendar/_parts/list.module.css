@@ -26,3 +26,4 @@
 .phone .when small { display: none; }
 .phone .row > :last-child { grid-column: 1 / -1; justify-self: stretch; }
 .nothing { margin: 0; padding: var(--nds-space-12) var(--nds-space-16); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.row[data-done] .what b { color: var(--nds-text-2); font-weight: var(--nds-font-weight-regular); text-decoration: line-through; }

@@ -52,6 +52,8 @@ export interface ArrivalVerbs {
   purge: (row: ArrivalRow) => void
   /** The writes are held now (no right, a write running): the reason. */
   held?: string | null
+  /** Trash: why this person cannot delete for good (its own right, or `held`). */
+  purgeHeld?: string | null
 }
 
 type Cell = ICellRendererParams<ArrivalRow> & { verbs: RefObject<ArrivalVerbs> }
@@ -288,7 +290,7 @@ export function TrashActions({ row, verbs, touch = false }: { row: ArrivalRow; v
       <Button size="sm" touch={touch} onClick={(e) => { e.stopPropagation(); verbs.restore(row) }} heldReason={verbs.held ?? null}>
         <ArchiveRestore size={13} aria-hidden /> Restore
       </Button>
-      <Button size="sm" touch={touch} variant="danger-outline" aria-label={`Delete ${shipmentTitle(row)} permanently`} title="Delete permanently" onClick={(e) => { e.stopPropagation(); verbs.purge(row) }} heldReason={verbs.held ?? purgeBlock(row)}>
+      <Button size="sm" touch={touch} variant="danger-outline" aria-label={`Delete ${shipmentTitle(row)} permanently`} title="Delete permanently" onClick={(e) => { e.stopPropagation(); verbs.purge(row) }} heldReason={verbs.purgeHeld ?? purgeBlock(row)}>
         Delete…
       </Button>
     </span>
@@ -301,7 +303,7 @@ function rowVerbs(row: ArrivalSheetRow, v: ArrivalVerbs | null): RowVerbs<Arriva
   if (v.trash) {
     return [
       { id: 'restore', label: 'Restore', onClick: () => v.restore(row), disabled: () => v.held },
-      { id: 'purge', label: 'Delete…', tone: 'danger', ariaLabel: () => `Delete ${shipmentTitle(row)} permanently`, onClick: () => v.purge(row), disabled: () => v.held ?? purgeBlock(row) },
+      { id: 'purge', label: 'Delete…', tone: 'danger', ariaLabel: () => `Delete ${shipmentTitle(row)} permanently`, onClick: () => v.purge(row), disabled: () => v.purgeHeld ?? purgeBlock(row) },
     ]
   }
   const a = rowAction(row, v.trash)

@@ -41,10 +41,10 @@ function Forbidden() {
         You don't have permission to view this page. Ask your workspace Owner if you need access.
       </p>
       <a
-        href="/dashboard/overview"
+        href="/"
         className="mt-5 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
       >
-        Back to dashboard
+        Go to Today
       </a>
     </div>
   )

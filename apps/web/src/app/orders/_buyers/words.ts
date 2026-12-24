@@ -2,7 +2,7 @@
 import type { BuyerDecision, BuyerRow } from '@nexus/shared/buyers'
 import type { Tone } from '@nexus/shared/messages'
 
-const month = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })
+const month = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }).replace('Sept', 'Sep')
 /** "New", "Since Mar 2025"; "New" = their first order is the only one, and not a month old. */
 export function sinceWords(row: Pick<BuyerRow, 'orders' | 'firstOrderAt'>, now: Date): string {
   if (!row.firstOrderAt) return 'No order counted'

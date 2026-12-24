@@ -143,7 +143,7 @@ export function CalendarPage() {
     const id = d.id
     setEdit(null); setSheet(null); setMine((m) => ({ ...m, gone: [...m.gone, id] }))
     const event = d.kind === 'EVENT'
-    const answer = event ? await command<object>('DELETE', `${EVENTS}/${id.slice(6)}`) : await send<object>('POST', `/calendar/entries/${encodeURIComponent(id)}/remove`, {})
+    const answer = event ? await command<object>('DELETE', `${EVENTS}/${id.slice(6)}${d.updatedAt ? `?expectedUpdatedAt=${encodeURIComponent(d.updatedAt)}` : ''}`) : await send<object>('POST', `/calendar/entries/${encodeURIComponent(id)}/remove`, {})
     if (answer.data === null) { setMine((m) => ({ ...m, gone: m.gone.filter((x) => x !== id) })); problem(`Not taken away: ${answer.error}`); return }
     offer(`“${start(d)}” is taken away.`, async () => {
       const back = event ? await command('POST', EVENTS, { name: d.title, startDate: d.from, endDate: d.until || d.from, description: d.words || null, expectedLift: Number(d.lift.replace(',', '.')), prepLeadTimeDays: Number(d.prep) }) : await send('POST', `/calendar/entries/${encodeURIComponent(id)}/put-back`, {})

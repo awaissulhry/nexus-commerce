@@ -11,6 +11,7 @@ import { Banner, Field, Modal, Thumbnail } from '@/design-system/components'
 import { PhotoCapture, type CapturedPhoto } from '@/design-system/components/PhotoCapture'
 import { Button, Input, Select, Tag } from '@/design-system/primitives'
 import { findProduct, postPhoto, postProblem } from './receiveApi'
+import { NOT_A_COUNT, typedCount } from '@/lib/typed-count'
 import { createAttempt, type CreateAttempt } from '../_create/createModel'
 import { newTapKey, toGo, type ReceiveLine } from './receiveModel'
 import { catalogueWords, wrongItemBody, wrongItemHeld } from './scanEdges'
@@ -54,7 +55,8 @@ export function WrongItemModal({ sku, shipmentId, shipmentName, lines, openLineI
   }, [sku])
 
   const line = lines.find((l) => l.id === lineId) ?? null
-  const n = Math.max(0, Math.floor(Number(units) || 0))
+  const typed = typedCount(units)
+  const n = typed ?? 0
   const why = held ?? (busy ? 'Reporting…' : wrongItemHeld({ units: n, lineId }))
 
   const onPhoto = async (shot: CapturedPhoto) => {
@@ -121,8 +123,8 @@ export function WrongItemModal({ sku, shipmentId, shipmentName, lines, openLineI
               {choices.map((l) => <option key={l.id} value={l.id}>{l.sku} · {toGo(l)} to go</option>)}
             </Select>
           </Field>
-          <Field label="Units" htmlFor="wrong-units">
-            <Input id="wrong-units" inputMode="numeric" value={units} onChange={(e) => setUnits(e.target.value.replace(/\D/g, ''))} />
+          <Field label="Units" htmlFor="wrong-units" error={typed === undefined ? NOT_A_COUNT : undefined}>
+            <Input id="wrong-units" inputMode="numeric" value={units} onChange={(e) => setUnits(e.target.value)} />
           </Field>
         </div>
         <span className={s.groupLabel}>Photos · {photos.length}</span>

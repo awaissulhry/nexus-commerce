@@ -183,10 +183,11 @@ export function ValuationScreen() {
   }, [draft, setState])
 
   // ── Tabs scroll to their section ──
-  const first = useRef(true)
+  const shown = useRef<ValuationView | null>(null)
   useEffect(() => {
-    const wasFirst = first.current
-    first.current = false
+    if (shown.current === view) return
+    const wasFirst = shown.current === null
+    shown.current = view
     if (wasFirst && (view === 'now' || view === 'as-of')) return
     const el = document.getElementById(`valuation-${view}`)
     if (el) window.setTimeout(() => el.scrollIntoView({ behavior: wasFirst ? 'auto' : 'smooth', block: 'start' }), 60)
@@ -276,7 +277,7 @@ export function ValuationScreen() {
       Their {unitsWords(totals.noCostUnits)} are counted and listed with “—”, so the total is not silently low. Add the cost in the product sheet.
     </Banner>
   )
-  const whItems = warehouses.map((w, i) => ({ id: w.code, tone: catTone(i), label: w.name ? `${w.code} · ${w.name}` : w.code, value: w.value, valueText: moneyWords(w.value), sub: `${unitsWords(w.units)}${w.noCost ? ` · ${unitsWords(w.noCost)} without a cost` : ''}` }))
+  const whItems = warehouses.map((w, i) => ({ id: w.code, tone: catTone(i), label: w.name ? `${w.code} · ${w.name}` : w.code, value: w.value, valueText: worthWords(w), sub: `${unitsWords(w.units)}${w.noCost ? ` · ${unitsWords(w.noCost)} without a cost` : ''}` }))
   const whPanel = (
     <section className={s.card} aria-labelledby="valuation-by-wh">
       <h2 id="valuation-by-wh" className={s.cardTitle}>By warehouse</h2>

@@ -68,9 +68,9 @@ function Frame({ children }: { children?: ReactNode }) {
     return () => { gone = true; window.clearInterval(again) }
   }, [authed, tick])
 
-  // A phone shows two of the three tabs: the open one comes into sight.
+  // A phone shows two of the three tabs: the open one comes into sight (the strip scrolls, never the page).
   const known = counts.prices !== undefined, path = usePathname(), box = useRef<HTMLDivElement>(null)
-  useEffect(() => { if (narrow) box.current?.closest('.nds-area-frame')?.querySelector('.nds-tabs [aria-current="page"]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }) }, [narrow, path, known])
+  useEffect(() => { if (!narrow) return; const tab = box.current?.closest('.nds-area-frame')?.querySelector<HTMLElement>('.nds-tabs [aria-current="page"]'); if (tab?.parentElement) tab.parentElement.scrollLeft = tab.offsetLeft - 24 }, [narrow, path, known])
 
   const held = useCallback((permission: string, words: string) => (!authed || has(permission) ? null : `You do not have the right to ${words}. Ask an owner.`), [authed, has])
   const value = useMemo<Shared>(() => ({

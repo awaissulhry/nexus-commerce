@@ -53,7 +53,7 @@ import { workspaceFromPath, workspaceHref } from '@/lib/workspaces/paths'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { useSupplyStatusChanged } from '../../_area/supply/useSupplyLive'
 import { parseWindowParam, withWindow } from '../../_area/window/windowParam'
-import { comingLater, needsPermission } from '../../_lib/heldWords'
+import { PURGE_HELD, PURGE_PERMISSION, comingLater, needsPermission } from '../../_lib/heldWords'
 import { readAnswerWords, thrownWords } from '../../_lib/readErrorWords'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
@@ -248,9 +248,10 @@ function Arrivals() {
   const restoreRef = useRef<(row: ArrivalRow) => void>(() => {})
   const purgeRef = useRef<(row: ArrivalRow) => void>(() => {})
   const heldRef = useRef<string | null>(null)
+  const purgeHeldRef = useRef<string | null>(null)
   const verbs = useMemo<ArrivalVerbs>(() => ({
     shipmentHref, open: openShipment, qcHref, scoped: (href) => workspaceHref(business, href), trash: state.trash,
-    restore: (row) => restoreRef.current(row), purge: (row) => purgeRef.current(row), get held() { return heldRef.current },
+    restore: (row) => restoreRef.current(row), purge: (row) => purgeRef.current(row), get held() { return heldRef.current }, get purgeHeld() { return purgeHeldRef.current },
   }), [shipmentHref, openShipment, qcHref, business, state.trash])
   const verbsRef = useRef<ArrivalVerbs>(verbs)
   verbsRef.current = verbs
@@ -340,8 +341,11 @@ function Arrivals() {
   // A write the server refused or partly kept (a 409, or shipments that received stock meanwhile): ONE banner (I08).
   const [conflict, setConflict] = useState<string | null>(null)
   const held = !canManage ? MANAGE : checking ? CHECKING : running ? WORKING : undefined
+  // Deleting for good is its own right; the API refuses it to everybody else.
+  const purgeHeld = held ?? (authStatus !== 'authed' || has(PURGE_PERMISSION) ? undefined : PURGE_HELD)
   heldRef.current = held ?? null
-  useEffect(() => { liveApi()?.refreshCells({ columns: ['actions'], force: true }) }, [held, liveApi])
+  purgeHeldRef.current = purgeHeld ?? null
+  useEffect(() => { liveApi()?.refreshCells({ columns: ['actions'], force: true }) }, [held, purgeHeld, liveApi])
   const flipBin = useCallback(async (verb: 'bulk-soft-delete' | 'bulk-restore' | 'bulk-hard-delete', picked: ArrivalRow[]) => {
     if (picked.length === 0) return
     setRunning(true)
@@ -569,7 +573,7 @@ function Arrivals() {
           <Button size="sm" variant="primary" onClick={() => void flipBin('bulk-restore', selected)} heldReason={held}>
             <ArchiveRestore size={13} aria-hidden /> <SelectionLabel>Restore {selected.length}</SelectionLabel>
           </Button>
-          <Button size="sm" variant="danger-outline" onClick={() => { setPurgeTyped(''); setPurgeAsk(selected) }} heldReason={held}>
+          <Button size="sm" variant="danger-outline" onClick={() => { setPurgeTyped(''); setPurgeAsk(selected) }} heldReason={purgeHeld}>
             <Trash2 size={13} aria-hidden /> <SelectionLabel>Delete permanently…</SelectionLabel>
           </Button>
         </>
@@ -625,7 +629,7 @@ function Arrivals() {
       {state.trash ? (
         <>
           <Button touch variant="primary" onClick={() => void flipBin('bulk-restore', selected)} heldReason={held}>Restore {selected.length}</Button>
-          <Button touch variant="danger-outline" onClick={() => { setPurgeTyped(''); setPurgeAsk(selected) }} heldReason={held}>Delete permanently…</Button>
+          <Button touch variant="danger-outline" onClick={() => { setPurgeTyped(''); setPurgeAsk(selected) }} heldReason={purgeHeld}>Delete permanently…</Button>
         </>
       ) : (
         <>
@@ -788,7 +792,7 @@ function Arrivals() {
               <Button
                 size="sm"
                 variant="danger"
-                heldReason={held ?? (purgeable.length === 0 ? 'None of them can be deleted' : purgeTyped.trim() !== PURGE_WORD ? `Type ${PURGE_WORD} to confirm` : undefined)}
+                heldReason={purgeHeld ?? (purgeable.length === 0 ? 'None of them can be deleted' : purgeTyped.trim() !== PURGE_WORD ? `Type ${PURGE_WORD} to confirm` : undefined)}
                 onClick={() => { const picked = purgeable; setPurgeAsk(null); void flipBin('bulk-hard-delete', picked) }}
               >
                 <Trash2 size={13} aria-hidden /> Delete {purgeable.length} permanently

@@ -62,6 +62,7 @@ import {
   type ApiReservation, type KindId, type ReservationsAnswer, type ReservedParams, type ReservedRow, type ReservedTab,
 } from './reservedModel'
 import s from './reserved.module.css'
+import { orderAddress } from '../../../orders/_window/orderTabs'
 
 const PATH = stockHref('reserved')
 const SUBTITLE = 'Units kept back from sale: for orders, by hand, for promotions, damaged'
@@ -258,7 +259,7 @@ export function ReservedScreen() {
   const ctxRef = useRef<ReservedGridContext>(null as unknown as ReservedGridContext)
   ctxRef.current = {
     now, productHref, held: writeHeld,
-    orderHref: (id) => `/orders/${encodeURIComponent(id)}`,
+    orderHref: (id) => orderAddress(id),
     transferHref: (number) => stockLink('transfers', { transfer: number }) ?? '/fulfillment/stock/transfers',
     onRelease: (row) => setPending({ kind: 'release', rows: [row] }),
     onWriteOff: (row) => setPending({ kind: 'writeOff', row }),

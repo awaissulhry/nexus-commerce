@@ -59,7 +59,7 @@ import { PackPhone } from './PackPhone'
 import {
   BOX_PRESETS_HELD, HOLD_REASONS, KEYS, MANAGE, SCANNER_HINT, SPLIT_INFO,
   SOUND_KEY, addExtra, canSplit, countScan, holdReasonText, holdToast, leftWords, linesWords, logLine, packBody, packOnlyHeld, packedToast,
-  notPickedNotice, parcelRef, phoneHeld, printHeld as printHeldReason, problemHeld, ringView, scanFlash, scanNotice, soundOn, splitPlan,
+  measureError, notPickedNotice, parcelRef, phoneHeld, printHeld as printHeldReason, problemHeld, ringView, scanFlash, scanNotice, soundOn, splitPlan,
   splitToast, startForm, statusBlock, printWord, stepMove, whoWords,
   type CustomsPreflight, type Notice, type PackForm, type PackItem, type PackOrder, type PackShipment, type ScanCounts, type ScanExtras,
 } from './packModel'
@@ -236,7 +236,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
   const [result, setResult] = useState<Result | null>(null)
   const status = shipment?.status ?? ''
   const unrecorded = shipment && readUnrecorded()[shipment.id] ? NOT_RECORDED : null
-  const holdInput = { status, heldReason: shipment?.heldReason, items, counts, weight: form.weight, busy: busy !== null, canManage }
+  const holdInput = { status, heldReason: shipment?.heldReason, items, counts, weight: form.weight, sizes: [form.length, form.width, form.height], busy: busy !== null, canManage }
   const packHeld = shipment ? packOnlyHeld(holdInput) : 'Reading…'
   const printHeld = shipment ? printHeldReason({ ...holdInput, wait: shipment.wait, rate, customs, customsError: customs ? null : customsError, unrecorded }) : 'Reading…'
 
@@ -751,15 +751,15 @@ function Station({ shipmentId }: { shipmentId: string }) {
             {/* ── Box ── */}
             <Card header="Box" description="Weight is needed for the label" headingLevel={2}>
               <div className={s.stack}>
-                <Field label="Weight" required>
-                  <Input type="number" inputMode="decimal" min={1} value={form.weight} onChange={set('weight')} suffix="g" />
+                <Field label="Weight" required error={measureError(form.weight)}>
+                  <Input inputMode="decimal" value={form.weight} onChange={set('weight')} suffix="g" />
                 </Field>
                 {/* Visual pass (P1 §3.4): the gauge replaces the hint and the check line ("expected 0.90–1.50"). */}
                 <WeightGauge expectedGrams={shipment.suggestedWeightGrams} typed={form.weight} parcelRef={ref} />
                 <div className={s.fields}>
-                  <Field label="Length"><Input type="number" inputMode="decimal" min={0} value={form.length} onChange={set('length')} suffix="cm" /></Field>
-                  <Field label="Width"><Input type="number" inputMode="decimal" min={0} value={form.width} onChange={set('width')} suffix="cm" /></Field>
-                  <Field label="Height"><Input type="number" inputMode="decimal" min={0} value={form.height} onChange={set('height')} suffix="cm" /></Field>
+                  <Field label="Length" error={measureError(form.length)}><Input inputMode="decimal" value={form.length} onChange={set('length')} suffix="cm" /></Field>
+                  <Field label="Width" error={measureError(form.width)}><Input inputMode="decimal" value={form.width} onChange={set('width')} suffix="cm" /></Field>
+                  <Field label="Height" error={measureError(form.height)}><Input inputMode="decimal" value={form.height} onChange={set('height')} suffix="cm" /></Field>
                 </div>
                 <span><Button size="sm" variant="link" heldReason={BOX_PRESETS_HELD}>Box presets</Button></span>
               </div>

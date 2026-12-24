@@ -2,8 +2,8 @@
  * ISR v2 RP-4a / RP-4b — the Replenishment events editor (board R13) and the upcoming-events read (R01, R13).
  *
  * RP-4a: create / update / delete of CUSTOM retail events — the demand bumps a person types in Replenishment (name,
- * window, scope, lift, prep days). Every other event is read-only here and answers 409 EVENT_READ_ONLY with the hint
- * "Open in Pricing" (Pricing lists every RetailEvent, `services/pricing/promotion.service.ts` listPromotions):
+ * window, scope, lift, prep days). Every other event is read-only here and answers 409 EVENT_READ_ONLY; only one that sets
+ * sale prices has a page to go to ("Open in Pricing"), the others say what to do instead:
  *   - an event with any RetailEventPriceAction is a sale (Pricing promotions, ads "create_amazon_promotion" and
  *     "liquidate_aged_stock"): editing its window here would move prices the scheduler sets on the channels;
  *   - source 'AUTOMATION' is written by the ads automation (automation-action-handlers.ts, promotion-ad-coordinator);
@@ -48,7 +48,7 @@ export function readOnlyReason(event: { source: string | null; priceActionCount:
 
 const READ_ONLY_COPY: Record<ReadOnlyReason, string> = {
   PRICING: 'This event sets sale prices. Edit it in Pricing.',
-  AUTOMATION: 'An ads rule made this event. Edit it in Pricing.',
+  AUTOMATION: 'An ads rule made this event. Change the rule in Ads, or make your own event.',
   CALENDAR: 'This event came with the event list. Make your own event to change it.',
 }
 
@@ -183,7 +183,7 @@ function auditShape(e: EventRow | null) {
 function assertEditable(e: EventRow): void {
   const reason = readOnlyReason({ source: e.source, priceActionCount: e._count.priceActions })
   if (reason) {
-    throw new RetailEventEditError(409, 'EVENT_READ_ONLY', READ_ONLY_COPY[reason], { readOnlyReason: reason, hint: OPEN_IN_PRICING_HINT })
+    throw new RetailEventEditError(409, 'EVENT_READ_ONLY', READ_ONLY_COPY[reason], { readOnlyReason: reason, ...(reason === 'PRICING' ? { hint: OPEN_IN_PRICING_HINT } : {}) })
   }
 }
 

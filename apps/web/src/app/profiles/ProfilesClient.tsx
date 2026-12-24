@@ -40,7 +40,7 @@ export default function ProfilesClient() {
     setSigningOut(false)
   }
   useEffect(() => { if (search.get('create') === '1') setCreating(true) }, [search])
-  if (!WORKSPACES_ENABLED) return <div className="business-profiles"><Banner title="Business profiles are being prepared">Your existing workspace is available from the dashboard.</Banner><Button asChild><a href="/dashboard/overview">Open dashboard</a></Button></div>
+  if (!WORKSPACES_ENABLED) return <div className="business-profiles"><Banner title="Business profiles are being prepared">Your existing workspace is on Today.</Banner><Button asChild><a href="/">Open Today</a></Button></div>
   return <div className="business-profiles">
     <header className="business-profiles-heading">
       <div><p className="business-profiles-eyebrow">Nexus Commerce · {user?.email}</p><h1>Business profiles</h1><p>Keep each business’s accounts, catalog, settings, and team together.</p></div>

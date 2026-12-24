@@ -24,7 +24,7 @@ export function ListView({ entries, from, until, today, daily, picked, narrow, o
           {d.entries.map((e) => {
             const k = kindOf(e.kind), Icon = k.icon, runs = !!e.until && e.from <= today && lastDay(e) >= today
             return (
-              <div key={e.id} role="listitem" className={s.row} data-kind={e.kind} data-tone={e.tone ?? undefined} data-picked={picked === e.id || undefined}>
+              <div key={e.id} role="listitem" className={s.row} data-kind={e.kind} data-tone={e.tone ?? undefined} data-picked={picked === e.id || undefined} data-done={e.own?.done || undefined}>
                 <span className={s.kind}><Icon size={14} aria-hidden />{k.one}</span>
                 <Button variant="quiet" className={s.what} onClick={() => onEntry(e, d.day)}><b>{e.title}</b><small>{e.detail}</small></Button>
                 <span className={s.when}>{e.until ? spanWords(e) : e.tone === 'late' ? `due ${dayWords(e.from)}` : dayWords(e.from)}<small>{runs ? progress(e, today, today) : progress({ from: e.from, until: null }, d.day, today)}</small></span>

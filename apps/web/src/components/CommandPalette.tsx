@@ -40,6 +40,8 @@ import { listingWindowHref } from '@/app/listings/_readiness/readinessScope'
 import { outboundCommands } from '@/app/fulfillment/outbound/_lib/outboundRoutes'
 import { inboundCommands } from '@/app/fulfillment/inbound/_lib/inboundRoutes'
 import { messagesCommands } from '@/app/messages/_lib/messagesRoutes'
+import { ordersCommands } from '@/app/orders/_lib/ordersRoutes'
+import { todayCommands } from '@/app/_today/todayRoutes'
 import { insightsCommands } from '@/app/insights/_lib/insightsRoutes'
 import { calendarCommands } from '@/app/marketing/calendar/_lib/calendarRoutes'
 import { contentCommands } from '@/app/marketing/content/_lib/contentRoutes'
@@ -114,7 +116,9 @@ export const COMMANDS: Command[] = [
   // Navigation
   { id: 'goto-products', label: 'Go to Products', icon: Package, href: '/products', group: 'Navigation', chord: 'g p' },
   { id: 'goto-listings', label: 'Go to Listings', icon: Boxes, href: '/listings', group: 'Navigation', chord: 'g l' },
-  { id: 'goto-orders', label: 'Go to Orders', icon: FileText, href: '/orders', group: 'Navigation', chord: 'g o' },
+  // Today, and Orders with its three pages (g o = Needs you), each from its route table.
+  ...todayCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
+  ...ordersCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
   ...pricingCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
   { id: 'goto-stock', label: 'Go to Stock', icon: Warehouse, href: '/fulfillment/stock', group: 'Navigation', chord: 'g s' },
   { id: 'goto-pos', label: 'Go to Purchase orders (every order and its next step)', icon: FileEdit, href: '/fulfillment/replenishment/purchase-orders', group: 'Navigation', chord: 'g u', keywords: 'po purchase order ordine acquisto supplier fornitore' },

@@ -253,7 +253,7 @@ function PlanTable({ plan, narrow, lowToo }: { plan: PlanAnswer; narrow: boolean
             <div role="row" className={s.tr} data-group=""><span role="cell"><b>{c.name}</b> · {many(going, 'price')} · <span className={c.held ? s.bad : undefined}>{c.held ?? c.words}</span></span></div>
             {groups.map((g) => {
               const l = g.first, say = (v: number | null) => (v === null ? 'Not known' : money(v, l.currency)), off = !l.ok || (!!l.ask && !lowToo)
-              const lower = l.oldCents !== null && l.nowCents !== null && l.oldCents < l.nowCents
+              const lower = l.oldCents !== null && l.nowCents !== null && l.oldCents < l.nowCents, less = l.shownPercent === null ? null : Math.round(l.shownPercent)
               return (
                 <div role="row" key={g.id} className={s.tr} data-out={off || undefined}>
                   <span role="rowheader" className={s.lineName} title={`${g.name}${g.colour ? `, ${g.colour}` : ''}${g.sizes ? `: ${g.sizes.join(', ')}` : ''}`}><span>{g.name}</span><small>{groupWords(g)}</small></span>
@@ -263,7 +263,7 @@ function PlanTable({ plan, narrow, lowToo }: { plan: PlanAnswer; narrow: boolean
                     <>
                       {!narrow && <span role="cell">{say(l.keepCents)}</span>}
                       <span role="cell" data-low={(l.margin !== null && l.margin < 20) || undefined}>{l.margin === null ? 'Not known' : pct(l.margin)}</span>
-                      {!narrow && <span role="cell" title={!lower ? undefined : off === null || off > 0 ? 'The lowest price of the last 30 days was lower than today’s price' : 'This product was cheaper in the last 30 days. By the EU rule you may not show it as a lower price'}>{say(l.oldCents)}{lower && off !== null && <> <Pill tone="warning" size="sm">{off > 0 ? `−${off} %` : 'Was cheaper'}</Pill></>}</span>}
+                      {!narrow && <span role="cell" title={!lower ? undefined : less === null || less > 0 ? 'The lowest price of the last 30 days was lower than today’s price' : 'This product was cheaper in the last 30 days. By the EU rule you may not show it as a lower price'}>{say(l.oldCents)}{lower && less !== null && <> <Pill tone="warning" size="sm">{less > 0 ? `−${less} %` : '0 %'}</Pill></>}</span>}
                     </>
                   )}
                 </div>

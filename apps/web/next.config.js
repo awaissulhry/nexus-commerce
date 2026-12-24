@@ -16,6 +16,8 @@ const { insightsRedirects } = require('./src/app/insights/_lib/insightsMoves.cjs
 const { channelsRedirects } = require('./src/app/channels/_lib/channelsMoves.cjs');
 // Pricing 2026-12-24 — the matrix pages, Repricing, eBay markdowns and Product costs lead to its three tabs.
 const { pricingRedirects } = require('./src/app/pricing/_lib/pricingMoves.cjs');
+// Orders, Buyers and Today 2026-12-24 — the older list, the page of one order, Customers and the old start page.
+const { ordersRedirects } = require('./src/app/orders/_lib/ordersMoves.cjs');
 const path = require('node:path');
 
 /** @type {import('next').NextConfig} */
@@ -393,12 +395,15 @@ const nextConfig = {
 
       // ── Channels and Settings (2026-12-24) — see channelsMoves.cjs: every old address leads to its new place ──
       ...channelsRedirects(),
+
+      // ── Orders and Today (2026-12-24) — Needs you, All orders, Buyers; `/` is Today; see ordersMoves.cjs ──
+      ...ordersRedirects(),
     ];
     // Config redirects run before the workspace rewrite. Keep legacy bookmarks
     // and routed tabs working with their original business context.
     if (process.env.NEXT_PUBLIC_WORKSPACES_ENABLED !== '1') return redirects;
     return [...redirects, ...redirects.filter(rule => rule.source.startsWith('/') && rule.destination.startsWith('/') && !rule.destination.startsWith('//')).map(rule => ({
-      ...rule, source: `/w/:workspaceId${rule.source}`, destination: `/w/:workspaceId${rule.destination}`,
+      ...rule, source: `/w/:workspaceId${rule.source}`, destination: `/w/:workspaceId${rule.destination === '/' ? '' : rule.destination}`,
     }))];
   },
 };

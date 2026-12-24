@@ -21,6 +21,7 @@ import { readLotSerials, readTrace } from './lotsApi'
 import { dayWords, recallRef, shareWords, traceSplit, unitsWords, type ApiSerial, type LotTrace, type RecallRow, type TraceSplit } from './lotsModel'
 import { poHref as purchaseOrderHref } from '../../replenishment/_orders/ordersParams'
 import s from './lots.module.css'
+import { orderAddress } from '../../../orders/_window/orderTabs'
 
 export interface TraceRead { trace: LotTrace | null; serials: ApiSerial[] | null; failed: string | null; loading: boolean; reload: () => void }
 
@@ -190,7 +191,7 @@ export function RecallPanel({ recall, read, held, now, onRelease, onClose }: {
                   rows={split.orders.map((o) => ({
                     id: o.orderId,
                     cells: [
-                      <Link key="o" href={`/orders/${encodeURIComponent(o.orderId)}`} className="nds-cell-title-link">#{o.orderId}</Link>,
+                      <Link key="o" href={orderAddress(o.orderId)} className="nds-cell-title-link">#{o.orderId}</Link>,
                       o.units,
                       o.returned ? `Returned ${o.returned}` : `Took units ${dayWords(o.at, now)}`,
                     ],

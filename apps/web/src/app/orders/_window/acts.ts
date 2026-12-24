@@ -75,3 +75,5 @@ export const takeApart = async (id: string): Promise<Problem> => (await send('PO
 export const addBuyerNote = async (id: string, body: string): Promise<Problem> => (await send('POST', `/customers/${at(id)}/notes`, { body }, { key: commandKeyFor(`buyer-note-add:${id}:${body}`) })).error
 export const changeBuyerNote = async (id: string, noteId: string, what: 'pin' | 'unpin' | 'delete'): Promise<Problem> =>
   (await send(what === 'delete' ? 'DELETE' : 'PATCH', `/customers/${at(id)}/notes/${at(noteId)}`, what === 'delete' ? undefined : { pinned: what === 'pin' })).error
+/** Counts their orders, the money and the risk again. */
+export const countAgain = async (id: string): Promise<Problem> => (await send('POST', `/customers/${at(id)}/recompute-risk`)).error ?? (await send('POST', `/customers/${at(id)}/refresh-cache`)).error

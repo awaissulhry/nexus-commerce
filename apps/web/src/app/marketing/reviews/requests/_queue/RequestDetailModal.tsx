@@ -22,6 +22,7 @@ import { gridDateTime } from './queueColumns'
 import { headerView, moneyWords, orderDate, requestActions, returnWords, snoozeChoices, timelineView, windowView } from './requestDetailModel'
 import { STATUS_TONES, STATUS_WORDS } from './queueTiles'
 import s from './queue.module.css'
+import { orderAddress } from '../../../../orders/_window/orderTabs'
 
 type Tab = 'request' | 'order' | 'history'
 const TABS = [
@@ -277,7 +278,7 @@ function OrderTab({ detail }: { detail: RequestDetail }) {
       />
       <div>
         <Button asChild size="sm">
-          <Link href={`/orders/${encodeURIComponent(o.id)}`}>
+          <Link href={orderAddress(o.id)}>
             <ExternalLink size={13} aria-hidden /> Open the order
           </Link>
         </Button>

@@ -20,7 +20,7 @@ export const ORDERS_AREA: AreaDef<OrdersPageId, 'pages', OrdersCount> = {
   routes: [
     {
       id: 'needs', label: 'Needs you', path: ORDERS_ROOT, group: 'pages', icon: BellRing, frame: 'sheet', permission: 'orders.view', live: true, exact: true, count: 'needsYou', countTone: 'red', description: 'Which sales are stuck, and why?',
-      palette: { label: 'Go to Orders › Needs you', keywords: 'orders stuck waiting hold no stock cancel size ordini bloccati attesa' },
+      palette: { label: 'Go to Orders › Needs you', chord: 'g o', keywords: 'orders stuck waiting hold no stock cancel size ordini bloccati attesa' },
       morePalette: [
         { id: 'stock', label: 'Orders: no stock', query: { chip: 'stock' }, keywords: 'short missing esaurito manca' },
         { id: 'cancel', label: 'Orders: the buyer wants to cancel', query: { chip: 'cancel' }, keywords: 'cancel annullare' },

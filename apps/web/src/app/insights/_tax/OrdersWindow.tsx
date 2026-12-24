@@ -10,6 +10,7 @@ import { Unknown } from '../_parts/parts'
 import { useInsights } from '../_shell/InsightsShell'
 import f from '../_parts/insights.module.css'
 import s from './tax.module.css'
+import { orderAddress } from '../../orders/_window/orderTabs'
 
 export function OrdersWindow({ fix, onClose }: { fix: TaxFix; onClose: () => void }) {
   const { narrow } = useInsights()
@@ -18,7 +19,7 @@ export function OrdersWindow({ fix, onClose }: { fix: TaxFix; onClose: () => voi
       <div className={s.orders}>
         <SummaryTable label={fix.title} density={narrow ? 'roomy' : undefined} columns={narrow ? ['Order', 'Paid'] : ['Day', 'Order', 'Channel', 'Country', 'Paid, with VAT']} align={narrow ? ['left', 'right'] : ['left', 'left', 'left', 'left', 'right']} widths={narrow ? ['64%'] : ['64px', undefined, '84px', '72px', '110px']}
           rows={fix.list.map((o) => {
-            const link = <Link key="o" href={`/orders/${encodeURIComponent(o.id)}`}>{o.number || o.id}</Link>
+            const link = <Link key="o" href={orderAddress(o.id, 'money')}>{o.number || o.id}</Link>
             const paid = o.paid === null ? <Unknown key="p" /> : <span key="p" className={f.num}>{ownMoney(o.paid, o.currency)}</span>
             return { id: o.id, cells: narrow ? [link, paid] : [dayWords(o.day), link, o.channel, o.country ?? <Unknown key="c" />, paid] }
           })} />

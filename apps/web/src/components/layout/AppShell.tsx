@@ -102,7 +102,7 @@ export default function AppShell({
     NO_RAIL_PATTERNS.some((r) => r.test(pathname))
   // Settings, Reviews, Bulk operations, Outbound and Orders own their edge-to-edge subheader and padding (Reviews: the
   // pinned sub-sidebar column; Bulk operations, Outbound and Orders: the band with its toggle before the page title).
-  // Orders: the list, Trash AND an order's page (`/orders/<id>`, board O35 draws the list's band; OrdersSubheader).
+  // Today (`/`) and Orders (Needs you, All orders, Buyers): the low band (_today/today-frame.css, orders/_shell/orders-frame.css).
   // Messages: the low band, and Chats fills the screen under it (messages/_shell/messages-frame.css).
   // Insights (Overview, Sales, Profit, Tax): the same low band (insights/_shell/insights-frame.css).
   // Content (Library, A+ content, Brand Story, Brand kit): the same low band (marketing/content/_shell/content-frame.css).
@@ -111,7 +111,7 @@ export default function AppShell({
   // ISR v2: Inbound, Stock and Replenishment draw the same band; their old pages keep the padding (isr-area-shell.module.css).
   const isrArea = ISR_AREAS.some((root) => hrefMatchesPath(root, pathname))
   const subheaderShell =
-    hrefMatchesPath('/settings', pathname) || hrefMatchesPath('/marketing/reviews', pathname) || hrefMatchesPath('/bulk-operations', pathname) ||
+    pathname === '/' || hrefMatchesPath('/settings', pathname) || hrefMatchesPath('/marketing/reviews', pathname) || hrefMatchesPath('/bulk-operations', pathname) ||
     hrefMatchesPath('/fulfillment/outbound', pathname) || hrefMatchesPath('/orders', pathname) || hrefMatchesPath('/messages', pathname) || hrefMatchesPath('/marketing/content', pathname) || hrefMatchesPath('/insights', pathname) || hrefMatchesPath('/pricing', pathname) || hrefMatchesPath('/marketing/calendar', pathname) || (hrefMatchesPath('/channels', pathname) && !hrefMatchesPath('/channels/listing-presets', pathname)) || isrArea
 
   if (noChrome) {

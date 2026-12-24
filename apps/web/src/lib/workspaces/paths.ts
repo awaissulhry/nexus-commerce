@@ -11,8 +11,10 @@ export function isIdentityPath(path: string): boolean {
 }
 export function workspaceHref(id: string | null, href: string): string {
   if (!WORKSPACES_ENABLED || !id || !href.startsWith('/') || href.startsWith('//') || workspaceFromPath(href) || isIdentityPath(href.split(/[?#]/)[0]) || /^\/(?:api|backend|_next)(?:\/|$)/.test(href)) return href
-  return `/w/${id}${href}`
+  return href === '/' ? `/w/${id}` : `/w/${id}${href}`
 }
+/** The first page of a business: Today. */
+export const HOME = '/'
 
 /**
  * Next's own query parameters, which never belong in an address. `_rsc` rides on every React Server Component request
@@ -38,9 +40,9 @@ export function withoutNextInternals(href: string): string {
   return `${beforeHash.slice(0, queryAt)}${kept.length ? `?${kept.join('&')}` : ''}${hashAt < 0 ? '' : href.slice(hashAt)}`
 }
 
-/** Where sign-in goes: a same-site `next` path (never another site, never a backslash trick) without Next's internals, else the dashboard. */
+/** Where sign-in goes: a same-site `next` path (never another site, never a backslash trick) without Next's internals, else Today. */
 export function afterSignInPath(next: string | null | undefined): string {
-  return next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\') ? withoutNextInternals(next) : '/dashboard/overview'
+  return next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\') ? withoutNextInternals(next) : HOME
 }
 
 export function browserWorkspaceId(): string | null {
@@ -51,21 +53,21 @@ export function browserWorkspaceId(): string | null {
 export function workspaceSwitchPath(path: string): string {
   const current = withoutWorkspace(path).split(/[?#]/)[0]
   const sections = ['/channels/activity', '/channels/mapping', '/channels', '/settings/my-account', '/settings/history', '/settings/alerts', '/settings/company', '/settings/team', '/settings/terminology', '/settings/sharing', '/settings/profiles', '/fulfillment/stock', '/fulfillment/inbound', '/fulfillment/outbound', '/fulfillment/replenishment/purchase-orders', '/fulfillment/replenishment/suppliers', '/fulfillment/replenishment', '/products', '/listings', '/orders', '/pricing', '/insights', '/marketing/reviews', '/bulk-operations']
-  return sections.find(section => current === section || current.startsWith(`${section}/`)) ?? '/dashboard/overview'
+  return sections.find(section => current === section || current.startsWith(`${section}/`)) ?? HOME
 }
 
 /**
  * Where "Open profile" on the picker goes: the page the person asked for (`next`, which the proxy sets when a page
- * without a business in its URL sends them here) inside the chosen business, else that business's dashboard. Only a
+ * without a business in its URL sends them here) inside the chosen business, else that business's first page (Today). Only a
  * same-site path is followed (never another site, never a backslash trick), a business already in `next` is replaced
  * by the chosen one, and a page that belongs to no business (the picker itself, sign-in, personal settings) is not.
  */
 export function profileEntryHref(profileId: string, next: string | null | undefined): string {
-  const dashboard = `/w/${profileId}/dashboard/overview`
-  if (!next || !next.startsWith('/') || next.startsWith('//') || next.includes('\\')) return dashboard
+  const first = `/w/${profileId}`
+  if (!next || !next.startsWith('/') || next.startsWith('//') || next.includes('\\')) return first
   next = withoutNextInternals(next)
   const at = next.search(/[?#]/)
   const path = withoutWorkspace(at < 0 ? next : next.slice(0, at))
-  if (path === '/' || isIdentityPath(path) || /^\/(?:api|backend|_next)(?:\/|$)/.test(path)) return dashboard
+  if (path === '/' || isIdentityPath(path) || /^\/(?:api|backend|_next)(?:\/|$)/.test(path)) return first
   return `/w/${profileId}${path}${at < 0 ? '' : next.slice(at)}`
 }

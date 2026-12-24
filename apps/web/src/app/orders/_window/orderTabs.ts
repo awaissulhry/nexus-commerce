@@ -21,3 +21,6 @@ export const leaveHint = (orderId: string, hint: OrderHint | undefined): void =>
 /** Read while the window is drawn, used up when it stands (`dropHint`): a hint works once. */
 export const hintOf = (orderId: string): OrderHint | null => hints.get(orderId) ?? null
 export const dropHint = (orderId: string): void => { hints.delete(orderId) }
+
+/** The address of one order from anywhere in the app: the list with the window over it. */
+export const orderAddress = (orderId: string, tab?: OrderTab): string => `/orders/all?order=${encodeURIComponent(orderId)}${tab && tab !== 'overview' ? `&section=${tab}` : ''}`

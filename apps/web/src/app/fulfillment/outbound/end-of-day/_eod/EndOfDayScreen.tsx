@@ -408,7 +408,7 @@ export default function EndOfDayScreen() {
             headingLevel={2}
             headerAction={(
               <Button size="sm" variant="primary" className={touch} onClick={() => setClosed(true)} heldReason={close.held}>
-                <Check size={13} aria-hidden /> Day closed
+                <Check size={13} aria-hidden /> Close the day
               </Button>
             )}
             aria-label="Close the day"

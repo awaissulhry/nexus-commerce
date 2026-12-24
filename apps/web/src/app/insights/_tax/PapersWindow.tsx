@@ -18,6 +18,7 @@ import { Unknown } from '../_parts/parts'
 import { useInsights } from '../_shell/InsightsShell'
 import f from '../_parts/insights.module.css'
 import s from './tax.module.css'
+import { orderAddress } from '../../orders/_window/orderTabs'
 
 const SHOWN = 100
 const dayOf = (day: string) => rangeWords(day, day, { year: true })
@@ -31,7 +32,7 @@ export function PapersWindow({ fix, heldExport, onClose }: { fix: TaxFix; heldEx
   const a = read.data
   const save = async () => { setSaving(true); setProblem(await saveFile(tabPath('/tax/export/wrong-papers'), 'papers-with-a-wrong-sum.csv')); setSaving(false) }
   const money = (cents: number | null, currency: string) => (cents === null ? <Unknown /> : <span className={f.num}>{ownMoney(cents, currency)}</span>)
-  const order = (o: { id: string; number: string }) => <Link href={`/orders/${encodeURIComponent(o.id)}`}>{o.number}</Link>
+  const order = (o: { id: string; number: string }) => <Link href={orderAddress(o.id, 'money')}>{o.number}</Link>
   const both = (p: { onPaper: number; right: number | null; currency: string }) => <span className={f.num}>{ownMoney(p.onPaper, p.currency)}<br /><b>{p.right === null ? 'Not known' : ownMoney(p.right, p.currency)}</b></span>
   return (
     <Modal open onClose={onClose} size="lg" sheet title={fix.title} subtitle={fix.detail} footer={<><Button onClick={onClose}>Close</Button><Button variant="primary" heldReason={heldExport ?? (saving ? 'Making the file…' : null)} onClick={() => void save()}><Download size={14} aria-hidden /> {saving ? 'Making the file…' : 'Download for the accountant'}</Button></>}>

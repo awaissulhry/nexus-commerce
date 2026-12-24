@@ -17,7 +17,6 @@ import { AreaPage } from '../../fulfillment/_area/AreaShell'
 import { AreaGridFooter } from '../../fulfillment/_ui/AreaGridFooter'
 import { useAnswer } from '../../insights/_lib/useAnswer'
 import { clockWords, countryWords, euros } from '../../insights/_lib/words'
-import { momentWords } from '../../messages/_lib/timeWords'
 import { useNow } from '../../messages/_lib/useNow'
 import { ChannelMark } from '../../messages/_parts/ChannelMark'
 import type { OrderChoices } from '@nexus/shared/orders'
@@ -26,7 +25,7 @@ import { BUYER_COLUMNS, BUYER_KEY, BUYER_VIEW_READER, BUYERS_SHOWN, BUYERS_START
 import { saveOrdersFile } from '../_lib/file'
 import { useListKeys } from '../_lib/usePageKeys'
 import { useOwnViews } from '../_lib/useOwnViews'
-import { plural } from '../_lib/words'
+import { boughtWords, plural } from '../_lib/words'
 import { TagsCell } from '../_parts/cells'
 import { SaveView } from '../_parts/SaveView'
 import { useTold } from '../_parts/useTold'
@@ -50,7 +49,7 @@ const NO_RIGHT = 'You do not have the right to change buyers. Ask the owner.'
 const muted = (words: string) => <span className="nds-cell-muted">{words}</span>
 const nameOf = (row: Pick<BuyerRow, 'name' | 'email'>) => row.name ?? row.email
 
-const Name = ({ row, now }: { row: BuyerRow; now: Date }) => <IdentityCell noImage title={<b className={b.cut} title={nameOf(row)}>{nameOf(row)}</b>} sub={<span className={s.tags}>{row.channels.slice(0, 2).map((one) => <ChannelMark key={one.id} channel={one.id} market={one.id === row.newest?.channel ? row.market : null} />)}{sinceWords(row, now)}{row.joined > 0 && ` · ${row.joined + 1} joined`}</span>} />
+const Name = ({ row, now }: { row: BuyerRow; now: Date }) => <IdentityCell noImage title={<b className={b.cut} title={nameOf(row)}>{nameOf(row)}</b>} sub={<span className={s.tags}>{row.channels.slice(0, 2).map((one) => <ChannelMark key={one.id} channel={one.id} market={one.id === row.newest?.channel ? row.market : null} />)}<span className={b.cut}>{sinceWords(row, now)}{row.joined > 0 && ` · ${row.joined + 1} joined`}</span></span>} />
 const From = ({ row }: { row: BuyerRow }) => <IdentityCell noImage title={row.city ?? muted('Not known')} sub={row.country ? countryWords(row.country) : undefined} />
 const Back = ({ row }: { row: BuyerRow }) => (row.returns ? <span className={row.returns >= RETURNS_A_LOT ? b.many : undefined}>{row.returns} of {row.orders}</span> : muted('0'))
 function State({ row }: { row: BuyerRow }) {
@@ -124,11 +123,11 @@ export function Buyers() {
       orders: { ...still, ...numericColumn, colId: 'orders', headerName: 'Orders', width: 74, cellRenderer: cell((row) => row.orders) },
       spent: { ...still, ...numericColumn, colId: 'spent', headerName: 'Bought for', width: 104, cellRenderer: cell((row) => euros(row.spentCents)) },
       returns: { ...still, ...numericColumn, colId: 'returns', headerName: 'Sent back', width: 94, cellRenderer: cell((row) => <Back row={row} />) },
-      last: { ...still, colId: 'last', headerName: 'Last order', width: 116, cellRenderer: cell((row) => (row.lastOrderAt ? momentWords(row.lastOrderAt, nowRef.current) : muted('Not known'))) },
+      last: { ...still, colId: 'last', headerName: 'Last order', width: 116, cellRenderer: cell((row) => (row.lastOrderAt ? boughtWords(row.lastOrderAt, nowRef.current) : muted('Not known'))) },
       sizes: { ...still, colId: 'sizes', headerName: 'Usual size', flex: 1, minWidth: 140, cellRenderer: cell((row) => (row.sizes ? <span className={b.cut} title={row.sizes}>{row.sizes}</span> : muted('Not known'))) },
       tags: { ...still, colId: 'tags', headerName: 'Tags', width: 122, cellRenderer: cell((row) => <TagsCell tags={[...(row.company ? ['Company'] : []), ...row.tags].map((name) => ({ id: name, name, colour: null }))} />) },
-      state: { ...still, colId: 'state', headerName: 'State', flex: 1.3, minWidth: 190, cellRenderer: cell((row) => <State row={row} />) },
-      first: { ...still, colId: 'first', headerName: 'First order', width: 116, cellRenderer: cell((row) => (row.firstOrderAt ? momentWords(row.firstOrderAt, nowRef.current) : muted('Not known'))) },
+      state: { ...still, colId: 'state', headerName: 'State', flex: 1.4, minWidth: 204, cellRenderer: cell((row) => <State row={row} />) },
+      first: { ...still, colId: 'first', headerName: 'First order', width: 116, cellRenderer: cell((row) => (row.firstOrderAt ? boughtWords(row.firstOrderAt, nowRef.current) : muted('Not known'))) },
       email: { ...still, colId: 'email', headerName: 'E-mail', width: 210, cellRenderer: cell((row) => <span className={b.cut} title={row.email}>{row.email}</span>) },
     }
     return [
@@ -225,7 +224,7 @@ export function Buyers() {
                 state: { role: 'aside', draw: (row) => { const state = stateOf(row); return state ? <Pill size="sm" dot tone={state.tone}>{state.words}</Pill> : muted('OK') } },
                 from: { role: 'subtitle', draw: (row) => <span className={s.tags}>{row.channels.slice(0, 2).map((one) => <ChannelMark key={one.id} channel={one.id} market={one.id === row.newest?.channel ? row.market : null} />)} {[row.city ?? 'City not known', row.country && countryWords(row.country)].filter(Boolean).join(', ')}</span> },
                 orders: { role: 'field', draw: (row) => <span>{row.orders} · {euros(row.spentCents)} · {row.returns} sent back</span> },
-                last: { role: 'field', draw: (row) => <span>{row.lastOrderAt ? momentWords(row.lastOrderAt, now) : 'Not known'}</span> },
+                last: { role: 'field', draw: (row) => <span>{row.lastOrderAt ? boughtWords(row.lastOrderAt, now) : 'Not known'}</span> },
                 act: { role: 'footer', draw: (row) => <span className={s.cardBtns}><Button touch variant={row.verb.id === 'write' ? 'secondary' : 'primary'} heldReason={row.verb.id === 'write' && !row.newest ? 'No order to write about' : null} onClick={() => press(row)}>{row.verb.label}</Button><Button touch onClick={() => open(row)}>Open</Button></span> },
               }}
               beforeHeader={amazon ?? undefined} count={view ? <><b>{view.total.toLocaleString('en-GB')}</b> buyers</> : undefined} search={search} touch
@@ -235,7 +234,7 @@ export function Buyers() {
           </div>
         ) : (
           <GridCard
-            className={s.card}
+            dock className={s.card}
             toolbar={ticked.length ? <GridToolbar count={`${ticked.length} ticked`}><GridSelectionActions>{bulk}<Button size="sm" variant="link" onClick={clear}>Clear</Button></GridSelectionActions></GridToolbar> : (
               <GridToolbar right={<><Button size="sm" onClick={() => setCustom(true)}><SlidersHorizontal size={13} aria-hidden /> Customise</Button><Button size="sm" heldReason={saving ? 'Making the file…' : view?.total === 0 ? 'There is no row to export' : null} onClick={() => void save()}><Download size={13} aria-hidden /> Export</Button></>}>
                 <GridSearchSlot compact>{search}</GridSearchSlot>{bar}

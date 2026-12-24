@@ -357,7 +357,7 @@ export default function TodayView({ today, live, phone, heldReason, timeZone, li
       {decide.dialog}
 
       {!phone && (
-        <p className={s.foot}><Info size={13} aria-hidden /> Today = exceptions first, then what Auto did, then cover, capacity and the next run. The 5 live views are unchanged behind the tabs.</p>
+        <p className={s.foot}><Info size={13} aria-hidden /> First what needs you, then what Auto did, then cover, capacity and the next run.</p>
       )}
     </div>
   )

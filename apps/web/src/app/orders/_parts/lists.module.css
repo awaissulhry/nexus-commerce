@@ -1,6 +1,6 @@
 /* The lists of Orders: what stands above the sheet keeps the band's 16 px inner edge; the sheet runs edge to edge and only its rows scroll. */
 .page { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--nds-space-10); height: 100%; min-height: 0; min-width: 0; font-size: var(--nds-font-size-base); }
-.page .card { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
+.page .card { display: flex; flex: 1 1 0; flex-direction: column; height: auto; min-height: 0; }
 .above { display: flex; flex: none; flex-direction: column; gap: var(--nds-space-10); min-width: 0; padding: var(--nds-space-10) var(--nds-space-16) 0; }
 .chips, .views { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
 .push { margin-inline-start: auto; }
@@ -21,7 +21,7 @@
 .cardBtns > * { justify-content: center; }
 .cardBtns > :only-child { grid-column: 1 / -1; }
 .wrap { white-space: normal; }
-.tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4); min-width: 0; }
+.tags { display: inline-flex; align-items: center; gap: var(--nds-space-4); min-width: 0; }
 
 @media (max-width: 760px) {
   .page { height: auto; }

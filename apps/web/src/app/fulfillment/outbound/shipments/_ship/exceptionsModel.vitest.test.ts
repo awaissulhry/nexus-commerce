@@ -167,6 +167,8 @@ describe('Trash (O21)', () => {
   it('Restore n and Delete: held by permission, a running step, a row not settled; the label reason first for Delete', () => {
     expect(trashBulkHeld([binned()], {}, false, null)).toEqual({ restore: null, delete: null })
     expect(trashBulkHeld([binned()], {}, false, 'No permission')).toEqual({ restore: 'No permission', delete: 'No permission' })
+    // Restore stays free for a person who may not delete for good.
+    expect(trashBulkHeld([binned()], {}, false, null, 'Only an admin')).toEqual({ restore: null, delete: 'Only an admin' })
     expect(trashBulkHeld([binned()], {}, true, null)).toEqual({ restore: PRINTED_HELD.running, delete: PRINTED_HELD.running })
     expect(trashBulkHeld([binned()], { s1: 'Working…' }, false, null).restore).toBe(PRINTED_HELD.blocked)
     expect(trashBulkHeld([binned({ labelUrl: 'l' })], {}, true, null)).toEqual({ restore: PRINTED_HELD.running, delete: TRASH_HELD.labelled })

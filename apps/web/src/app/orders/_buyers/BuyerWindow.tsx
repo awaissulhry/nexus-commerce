@@ -142,6 +142,8 @@ function Body({ buyer, held, narrow, wantsTax }: { buyer: BuyerDetail; held: str
   const more = buyer.orders - shown.length
   const chosen: string = busy ?? (buyer.decision?.id === 'OLD_MARK' ? '' : buyer.decision?.id ?? 'SAFE')
   const notes = useMemo<NoteStore>(() => ({ add: (words) => act.addBuyerNote(buyer.id, words), change: (noteId, what) => act.changeBuyerNote(buyer.id, noteId, what), changed: () => changedOrder(null) }), [buyer.id])
+  const [counting, setCounting] = useState(false)
+  const count = async () => { setCounting(true); const wrong = await act.countAgain(buyer.id); setCounting(false); if (wrong) told.fail(wrong); else told.done('Counted again.'); changedOrder(null) }
   const open = buyer.orderList.find((row) => row.channel !== 'AMAZON' && row.ships === 'US' && OPEN.has(row.state))
 
   const join = async (other: { id: string; name: string | null; email: string }) => {
@@ -185,8 +187,10 @@ function Body({ buyer, held, narrow, wantsTax }: { buyer: BuyerDetail; held: str
       </div>
       <div className={w.col}>
         <Card header="Can we ship to this buyer?" headingLevel={3}>
-          <SegmentedControl<string> ariaLabel="Can we ship to this buyer?" value={chosen} disabled={!!held} options={[{ value: 'SAFE', label: 'Safe' }, { value: 'CHECK', label: 'Check first' }, { value: 'BLOCKED', label: 'Blocked' }]} onChange={(next) => { if (next !== chosen) void decide(next as BuyerDecision) }} />
+          <SegmentedControl ariaLabel="Can we ship to this buyer?" value={chosen} disabled={!!held} options={[{ value: 'SAFE', label: 'Safe' }, { value: 'CHECK', label: 'Check first' }, { value: 'BLOCKED', label: 'Blocked' }]} onChange={(next) => { if (next !== chosen) void decide(next as BuyerDecision) }} />
           <p className={`${w.note} ${w.gap}`}>{buyer.decision?.id === 'BLOCKED' && !busy && <><b>{buyer.decision.words}.</b> </>}{chosen ? DECISION_WORDS[chosen as BuyerDecision] : 'Marked Rejected in the past. It stops nothing: choose one.'}{held && ` ${held}`}</p>
+          {buyer.why.length > 0 && <p className={`${w.note} ${w.gap}`}><b>Why Nexus asks:</b> {buyer.why.join(', ')}.</p>}
+          <div className={w.kvBtns}><Button size={size} touch={narrow} variant="quiet" heldReason={held ?? (counting ? 'Counting…' : null)} title="Their orders, the money and the risk" onClick={() => void count()}>Count again</Button></div>
         </Card>
         <Card header="What we know" headingLevel={3}>
           <KeyValue columns={2} phoneColumns={2} labelCase="sentence" items={[

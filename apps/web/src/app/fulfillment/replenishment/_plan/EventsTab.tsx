@@ -7,7 +7,7 @@
  *            → Suggestions filtered to the event (`?event=`)
  *   List     Event (name + where it came from) · Dates · Where · Lift · Last day to PO (+ tag: passed, Tomorrow, 4 d
  *            left, 23 d) · SKUs lifted ("42 SKUs" → Suggestions filtered) · Action: Edit (CUSTOM events) or
- *            "Open in Pricing" (events from Pricing, an ads rule or the calendar: read only here)
+ *            "Open in Pricing" (an event with sale prices; one from an ads rule or the event list says so: read only here)
  *            toolbar = count · search · Source · Channel · Clear | Views (Next 12 months / Every event) · Export CSV
  *   Form     EventModal; PATCH / DELETE carry the event's updatedAt → a 409 is the one banner with the server's sentence
  *
@@ -161,8 +161,8 @@ export function EventsTab({ ctx, read, upcoming, rows, view, today }: EventsTabP
         )),
     },
     {
-      // An event of the list has no page that changes it: the words say so instead of a link that leads nowhere.
-      key: 'action', label: 'Action', width: 150, render: e => (e.readOnlyReason === 'CALENDAR' ? <span className={s.cellSub} title={READ_ONLY_WORDS.CALENDAR}>From the event list</span> : readOnly(e)
+      // Only an event with sale prices has a page that changes it: the others say why instead of a link that leads nowhere.
+      key: 'action', label: 'Action', width: 150, render: e => (e.readOnlyReason && e.readOnlyReason !== 'PRICING' ? <span className={s.cellSub} title={READ_ONLY_WORDS[e.readOnlyReason]}>{e.readOnlyReason === 'CALENDAR' ? 'From the event list' : 'From an ads rule'}</span> : readOnly(e)
         ? <Button size="sm" variant="link" touch={ctx.narrow} asChild><Link href={PRICING_HREF} title={e.readOnlyReason ? READ_ONLY_WORDS[e.readOnlyReason] : undefined}>Open in Pricing</Link></Button>
         : <Button size="sm" touch={ctx.narrow} heldReason={ctx.heldReason} onClick={() => { setFormError(null); setEditing(e) }}><Pencil size={13} aria-hidden /> Edit</Button>),
     },

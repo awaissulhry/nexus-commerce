@@ -135,6 +135,9 @@ describe('Costs (I15)', () => {
     expect(centsOf('46.15')).toBe(4615)
     expect(centsOf('')).toBeNull()
     expect(centsOf('46.155')).toBeUndefined()
+    expect(centsOf('46,15')).toBe(4615)
+    expect(centsOf('1.234,56')).toBe(123456)
+    expect(centsOf('46.')).toBe(4600)
   })
   it('switching to EUR clears the rate', () => {
     const s = po0412()

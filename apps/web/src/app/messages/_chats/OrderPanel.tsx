@@ -5,13 +5,14 @@
  * shows (a grey one says why) · all sizes with their stock and centimetres · this buyer's earlier orders and chats · the
  * team's notes. Read with the chat; its own writes are Fulfillment's and Orders' own routes.
  */
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { Clock, Copy, CornerDownLeft, ExternalLink, FileText, Link2, MapPin, PanelRightClose, PauseCircle, PlayCircle, RotateCcw, Search, Truck, Undo2, Unlink, XCircle } from 'lucide-react'
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { Clock, Copy, CornerDownLeft, FileText, Link2, MapPin, PanelRightClose, PanelTopOpen, PauseCircle, PlayCircle, RotateCcw, Search, Truck, Undo2, Unlink, XCircle } from 'lucide-react'
 import type { EarlierView, NoteView, OrderPanelView, OrderView } from '@nexus/shared/messages'
 import { Thumbnail } from '@/design-system/components'
 import { Button, Input, Tag, ToolbarButton } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { returnsSearchHref } from '../../fulfillment/_area/links'
+import { orderAddress } from '../../orders/_window/orderTabs'
 import { get } from '../_lib/api'
 import { calledAs } from '../_lib/chatModel'
 import { hasLeft, lineFacts, money, waitLine } from '../_lib/orderPanelModel'
@@ -36,17 +37,22 @@ export interface OrderPanelProps {
   onAddress: () => void
   onLink: (orderId: string | null, number: string | null) => void
   onOpenChat: (id: string) => void
+  /** The one order window, here over the chat. */
+  onOpenOrder: (id: string) => void
   chatHref: (id: string) => string
   onNote: (text: string) => Promise<string | null>
   onHide?: () => void
 }
 
-function Head({ title, order, onCopy, onHide }: { title: string; order: OrderView | null; onCopy: OrderPanelProps['onCopy']; onHide?: () => void }) {
+/** A plain press opens the window here; with Ctrl, Cmd or Shift the browser opens the address in a new tab. */
+const inPlace = (open: () => void) => (event: MouseEvent) => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); open() }
+
+function Head({ title, order, onCopy, onOpenOrder, onHide }: { title: string; order: OrderView | null; onCopy: OrderPanelProps['onCopy']; onOpenOrder: OrderPanelProps['onOpenOrder']; onHide?: () => void }) {
   return (
     <div className={s.head}>
       <h2 className={s.title}>{title}{order && <span className={s.number} title={order.number}>{order.number}</span>}</h2>
       {order && <ToolbarButton icon={<Copy size={14} />} label="Copy the order number" size="sm" onClick={() => onCopy(order.number, 'the order number')} />}
-      {order && <Button size="sm" variant="quiet" className={`icon ${s.headLink}`} asChild><Link href={`/orders/${encodeURIComponent(order.id)}`} target="_blank" aria-label="Open the order in a new tab" title="Open the order in a new tab"><ExternalLink size={14} aria-hidden /></Link></Button>}
+      {order && <Button size="sm" variant="quiet" className={`icon ${s.headLink}`} asChild><Link href={orderAddress(order.id)} onClick={inPlace(() => onOpenOrder(order.id))} aria-label="Open the whole order" title="Open the whole order"><PanelTopOpen size={14} aria-hidden /></Link></Button>}
       {onHide && <ToolbarButton icon={<PanelRightClose size={16} />} label="Hide the order" size="sm" tooltipAlign="end" onClick={onHide} />}
     </div>
   )
@@ -145,7 +151,7 @@ function NoOrder({ panel, buyer, canLink, busy, onLink }: Pick<OrderPanelProps, 
   )
 }
 
-function Earlier({ one, chatHref, onOpenChat }: { one: EarlierView } & Pick<OrderPanelProps, 'chatHref' | 'onOpenChat'>) {
+function Earlier({ one, chatHref, onOpenChat, onOpenOrder }: { one: EarlierView } & Pick<OrderPanelProps, 'chatHref' | 'onOpenChat' | 'onOpenOrder'>) {
   const words = one.kind === 'CHAT' ? `Chat: “${one.words}”` : one.words
   const when = [one.at && dateWords(one.at), one.amount].filter(Boolean).join(' · ')
   const body = <span className={s.earlierWords}><b title={one.words}>{words}</b><span>{when}</span></span>
@@ -153,7 +159,7 @@ function Earlier({ one, chatHref, onOpenChat }: { one: EarlierView } & Pick<Orde
     <li className={s.earlier}>
       {one.kind === 'CHAT'
         ? <a className={s.earlierOpen} href={chatHref(one.id)} onClick={(event) => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); onOpenChat(one.id) }}>{body}</a>
-        : <Link className={s.earlierOpen} href={`/orders/${encodeURIComponent(one.id)}`} target="_blank">{body}</Link>}
+        : <Link className={s.earlierOpen} href={orderAddress(one.id)} onClick={inPlace(() => onOpenOrder(one.id))}>{body}</Link>}
       <Tag tone={one.state.tone}>{one.state.words}</Tag>
     </li>
   )
@@ -195,13 +201,13 @@ const Block = ({ title, end, children }: { title: string; end?: string | null; c
 )
 
 export function OrderPanel(props: OrderPanelProps) {
-  const { panel, buyer, now, canLink, canUnlink, busy, onCopy, onLink, chatHref, onOpenChat, onNote, onHide } = props
+  const { panel, buyer, now, canLink, canUnlink, busy, onCopy, onLink, chatHref, onOpenChat, onOpenOrder, onNote, onHide } = props
   const { order, sizes } = panel
   // A short answer stands beside the heading; a reason ("Amazon does not say …") is a line of its own.
   const short = panel.buyer.words.length <= 34
   return (
     <div className={s.panel}>
-      <Head title={order ? 'Order' : 'No order yet'} order={order} onCopy={onCopy} onHide={onHide} />
+      <Head title={order ? 'Order' : 'No order yet'} order={order} onCopy={onCopy} onOpenOrder={onOpenOrder} onHide={onHide} />
       <div className={s.scroll}>
         {order ? <OrderBlock order={order} now={now} busy={busy} onCopy={onCopy} onHold={props.onHold} onRelease={props.onRelease} onCancel={props.onCancel} onAddress={props.onAddress} /> : <NoOrder panel={panel} buyer={buyer} canLink={canLink} busy={busy} onLink={onLink} />}
         {sizes && sizes.cells.length > 0 && (
@@ -215,7 +221,7 @@ export function OrderPanel(props: OrderPanelProps) {
           {!short && <p className={s.quiet}>{panel.buyer.words}</p>}
           {panel.buyer.earlier.length === 0
             ? short && <p className={s.quiet}>No earlier orders and no earlier chats.</p>
-            : <ul className={s.picks}>{panel.buyer.earlier.map((one) => <Earlier key={`${one.kind}:${one.id}`} one={one} chatHref={chatHref} onOpenChat={onOpenChat} />)}</ul>}
+            : <ul className={s.picks}>{panel.buyer.earlier.map((one) => <Earlier key={`${one.kind}:${one.id}`} one={one} chatHref={chatHref} onOpenChat={onOpenChat} onOpenOrder={onOpenOrder} />)}</ul>}
         </Block>
         {order && <Notes key={order.id} notes={panel.notes} now={now} onNote={onNote} />}
         {order && canLink && canUnlink && <div className={s.unlink}><Button size="xs" variant="quiet" muted heldReason={busy} onClick={() => onLink(null, order.number)}><Unlink size={12} aria-hidden />This is the wrong order</Button></div>}

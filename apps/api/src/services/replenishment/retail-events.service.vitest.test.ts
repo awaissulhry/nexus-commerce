@@ -171,11 +171,13 @@ describe('update and delete refuse events from Pricing, promotions and ads', () 
     ['an ads automation event', { source: 'AUTOMATION' }, 'AUTOMATION'],
     ['a calendar seed', { source: 'AMAZON_OFFICIAL' }, 'CALENDAR'],
   ]
-  it.each(cases)('%s → 409 EVENT_READ_ONLY with "Open in Pricing"', async (_label, over, reason) => {
+  // 🔴 Only an event with sale prices stands in Pricing: the link of the others led to a page that did not have them.
+  it.each(cases)('%s → 409 EVENT_READ_ONLY; "Open in Pricing" only when Pricing has it', async (_label, over, reason) => {
     s.events = [ev({ id: 'ev-1', ...over })]
     const before = { ...s.events[0] }
     const u = await refused(updateRetailEvent('ev-1', { expectedLift: 3, expectedUpdatedAt: before.updatedAt.toISOString() }, 'user-1'))
-    expect(u).toMatchObject({ status: 409, code: 'EVENT_READ_ONLY', extra: { readOnlyReason: reason, hint: 'Open in Pricing' } })
+    expect(u).toMatchObject({ status: 409, code: 'EVENT_READ_ONLY', extra: { readOnlyReason: reason } })
+    expect([(u as { extra: { hint?: string } }).extra.hint, /Pricing/.test((u as Error).message)]).toEqual(reason === 'PRICING' ? ['Open in Pricing', true] : [undefined, false])
     const d = await refused(deleteRetailEvent('ev-1', undefined, 'user-1'))
     expect(d).toMatchObject({ status: 409, code: 'EVENT_READ_ONLY' })
     expect(s.events[0]).toEqual(before)

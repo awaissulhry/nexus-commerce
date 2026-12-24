@@ -33,10 +33,10 @@ export const CROSS_LINKS = {
   replenishFba: { board: 'R08FbaSend', words: 'FBA restock', to: () => '/fulfillment/replenishment' },
   inbound: { board: 'I01Expected', words: 'Inbound', to: () => '/fulfillment/inbound' },
   product: { board: 'outside (R-9)', words: 'Opens Product in Nexus', to: (id?: string) => `/products/${enc(id ?? '')}` },
-  order: { board: 'outside (R-9)', words: 'Opens Orders in Nexus', to: (id?: string) => `/orders/${enc(id ?? '')}` },
+  order: { board: 'outside (R-9)', words: 'Opens Orders in Nexus', to: (id?: string) => `/orders/all?order=${enc(id ?? '')}` },
   // The Returns page opens no return from its address (it reads no `?id=`), so the link is the list, as board O99 draws it.
   returns: { board: 'outside (R-9)', words: 'Opens Returns in Nexus', to: () => '/fulfillment/returns' },
-  ordersTrash: { board: 'outside (R-9)', words: 'Opens Trash in Nexus', to: () => '/orders?showDeleted=true' },
+  ordersTrash: { board: 'outside (R-9)', words: 'Opens Trash in Nexus', to: () => '/orders/all?view=trash' },
 } as const satisfies Record<string, CrossLink>
 
 export type CrossLinkId = keyof typeof CROSS_LINKS
@@ -138,7 +138,7 @@ export const O99_LINKS: readonly O99Link[] = [
   { kind: 'nexus', to: 'Opens Orders in Nexus', why: '/w/<ws>/orders/<id>', href: crossLinkHref('order', SAMPLE) },
   { kind: 'nexus', to: 'Opens Product in Nexus', why: '/w/<ws>/products/<id>', href: crossLinkHref('product', SAMPLE) },
   { kind: 'nexus', to: 'Opens Returns in Nexus', why: '/w/<ws>/fulfillment/returns', href: crossLinkHref('returns') },
-  { kind: 'nexus', to: 'Opens Trash in Nexus', why: '/w/<ws>/orders?showDeleted=true', href: crossLinkHref('ordersTrash') },
+  { kind: 'nexus', to: 'Opens Trash in Nexus', why: '/w/<ws>/orders/all?view=trash', href: crossLinkHref('ordersTrash') },
   { kind: 'inner', to: 'F01FbaAutoHome', why: 'FBA automation (menu, header, Drafts empty text)', href: outboundHref('fbaShipments', { view: 'proposals' }) },
   { kind: 'inner', to: 'F01FbaAutoHomePhone', why: 'FBA automation (header, Drafts empty text)', href: outboundHref('fbaShipments', { view: 'proposals' }) },
   { kind: 'inner', to: 'O02ShipQueue', why: 'Shipping moved to Outbound', href: outboundHref('shipQueue') },

@@ -24,6 +24,7 @@ import { ConflictBanner } from '../../_ui/AreaStates'
 import { Tip, TipText } from '../sync-control/SyncTip'
 import { END_TIME_ACTIONS, useSyncActionDialog, type SyncActionAnswer } from '../sync-control/SyncActionDialog'
 import { ACTION_HELP, BULK_ACTIONS, CONTROL_HELP, actionLabel } from '../sync-control/sync-control-shared'
+import { NOT_A_COUNT, typedCount } from '@/lib/typed-count'
 import { useEuConfirm } from './SyncDialogs'
 import { OLD_PAGES, postSyncAction } from './syncApi'
 import { readAnswer, type ActionAnswer, type Row } from './syncModel'
@@ -157,15 +158,16 @@ export function ProblemBanner({ problem, onDismiss, run, lastRun, tickCount, act
 /** The Buffer number + Apply. */
 export function BufferField({ run, actionHeld, phone }: { run: (action: string, opts?: { buffer?: number }) => void; actionHeld: string | null; phone?: boolean }) {
   const [value, setValue] = useState('')
+  const buffer = typedCount(value)
   return (
     <span className={s.bufferField}>
       <TipText help={ACTION_HELP.BUFFER}>Buffer</TipText>
       <Tip help={CONTROL_HELP.bufferInput}>
-        <Input size="sm" touch={phone} className={s.bufferInput} inputMode="numeric" aria-label="Buffer" placeholder="0" value={value}
-          onChange={(e) => setValue(e.target.value.replace(/[^0-9]/g, ''))} />
+        <Input size="sm" touch={phone} className={s.bufferInput} inputMode="numeric" aria-label="Buffer" placeholder="0" value={value} aria-invalid={buffer === undefined || undefined}
+          onChange={(e) => setValue(e.target.value)} />
       </Tip>
       <Tip help={CONTROL_HELP.bufferApply}>
-        <Button size="sm" touch={phone} heldReason={actionHeld ?? (value === '' ? 'Type a number first' : null)} onClick={() => void run('BUFFER', { buffer: Number(value) })}>Apply</Button>
+        <Button size="sm" touch={phone} heldReason={actionHeld ?? (buffer === undefined ? NOT_A_COUNT : buffer === null ? 'Type a number first' : null)} onClick={() => { if (typeof buffer === 'number') void run('BUFFER', { buffer }) }}>Apply</Button>
       </Tip>
     </span>
   )

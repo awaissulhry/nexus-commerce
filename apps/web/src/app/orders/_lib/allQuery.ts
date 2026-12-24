@@ -25,7 +25,11 @@ type Params = Pick<URLSearchParams, 'get'>
 const oneOf = <T extends string>(list: readonly T[], value: string | null, other: T): T => list.find((x) => x === value) ?? other
 const count = (value: string | null, other: number) => { const n = Math.trunc(Number(value)); return n > 0 ? n : other }
 
-export function readState(params: Params): AllState {
+/** Words only the older list had: an address with one of them is read as that list meant it. */
+const ONLY_OLD = ['status', 'noInvoice', 'showDeleted', 'deleted', 'lens', 'list', 'fulfillment', 'dateRange', 'sortBy'] as const
+export function readState(from: Params): AllState {
+  const kept = ONLY_OLD.some((key) => from.get(key)) ? oldList(from) : null
+  const params: Params = kept ? new URLSearchParams(kept) : from
   const size = count(params.get('pageSize'), START.pageSize)
   return {
     view: oneOf(ORDER_VIEWS, params.get('view'), 'all'), search: params.get('search') ?? '', sort: oneOf(ORDER_SORTS, params.get('sort'), 'newest'), page: count(params.get('page'), 1),

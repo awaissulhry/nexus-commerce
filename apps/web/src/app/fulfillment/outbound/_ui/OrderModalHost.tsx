@@ -5,13 +5,15 @@
  * (`fulfillment/_area/window/WindowHost`) on `?order=<orderId>&parcel=<shipmentId>`. Mounted once in OutboundShell;
  * pages only link (`orderHref`) or write (`withOrder`) the address.
  *
- * It shows the DetailModal `OrderModal` (U3, boards O07–O10); `&section=` names its tab, J / K move `?order=` on.
+ * It shows the one order window of the app (`orders/_window/OrderWindow`); `&section=` names its tab (the old names too), J / K move
+ * `?order=` on.
  * Old addresses still open the right order: `?drawer=<orderId>` becomes `?order=`; `?id=<shipmentId>` (the dead link of the
  * order page) is read once to find its order, then becomes `?order=<its order>&parcel=<it>`.
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import { WindowHost, type WindowLookup } from '../../_area/window/WindowHost'
-import { OrderModal } from '../_order/OrderModal'
+import { OrderWindow } from '../../../orders/_window/OrderWindow'
+import { orderTabOf } from '../../../orders/_window/orderTabs'
 import { ORDER_WINDOW } from '../_lib/orderParam'
 
 /** `?id=<shipmentId>`: the shipment's order, opened on that parcel; a shipment with no order (or none at all) opens nothing. */
@@ -27,7 +29,7 @@ export function OrderModalHost() {
       spec={ORDER_WINDOW}
       lookup={shipmentOrder}
       render={({ id, extras, tab, go, goTab, close }) => (
-        <OrderModal orderId={id} parcel={extras.parcel} section={tab} onGo={go} onSection={goTab} onClose={close} />
+        <OrderWindow orderId={id} tab={orderTabOf(tab, extras.parcel)} onGo={go} onTab={goTab} onClose={close} />
       )}
     />
   )

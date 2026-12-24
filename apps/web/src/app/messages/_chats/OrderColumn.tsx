@@ -11,6 +11,8 @@ import { Skeleton } from '@/design-system/primitives'
 import { commandKeyFor } from '@/lib/command-key'
 import { ShipToModal } from '../../fulfillment/outbound/_shipto/ShipToModal'
 import { formFromShipTo, type ShipTo } from '../../fulfillment/outbound/_shipto/shipToModel'
+import type { OrderTab } from '../../orders/_window/orderTabs'
+import { OrderWindow } from '../../orders/_window/OrderWindow'
 import { get, paths, send } from '../_lib/api'
 import { copyWords } from '../_lib/clipboard'
 import { hideUntil, noParcel, skippedWords, type Skipped } from '../_lib/orderPanelModel'
@@ -37,6 +39,7 @@ export function OrderColumn({ detail, known, now, canSend, refresh, offer, chatH
   const [busy, setBusy] = useState<string | null>(null)
   const [asking, setAsking] = useState<'cancel' | null>(null)
   const [address, setAddress] = useState<{ orderId: string; shipTo: ShipTo | null } | null>(null)
+  const [whole, setWhole] = useState<{ id: string; tab: OrderTab } | null>(null)
   if (!detail) return <div className={s.greyOrder} aria-hidden>{known && <><Skeleton width={180} height={16} /><Skeleton height={48} radius={8} /><Skeleton height={28} /><Skeleton height={150} radius={8} /><Skeleton width="70%" height={12} /></>}</div>
 
   const { panel, thread } = detail
@@ -95,8 +98,9 @@ export function OrderColumn({ detail, known, now, canSend, refresh, offer, chatH
       <OrderPanel
         key={thread.id} panel={panel} buyer={thread.buyer} now={now} canLink={canSend} canUnlink={thread.orderBasis !== 'CHANNEL'} busy={busy}
         onCopy={(text, what) => void copyWords(text).then((copied) => toast(copied ? `Copied: ${what}` : `Your browser did not let Nexus copy: ${text}`, copied ? 'success' : 'warning'))}
-        onHold={() => void hold()} onRelease={() => void release()} onCancel={() => setAsking('cancel')} onAddress={() => void openAddress()} onLink={(id, number) => void link(id, number)} chatHref={chatHref} onOpenChat={onOpenChat} onNote={note} onHide={onHide}
+        onHold={() => void hold()} onRelease={() => void release()} onCancel={() => setAsking('cancel')} onAddress={() => void openAddress()} onLink={(id, number) => void link(id, number)} chatHref={chatHref} onOpenChat={onOpenChat} onOpenOrder={(id) => setWhole({ id, tab: 'overview' })} onNote={note} onHide={onHide}
       />
+      {whole && <OrderWindow orderId={whole.id} tab={whole.tab} onGo={(id) => setWhole({ ...whole, id })} onTab={(tab) => setWhole({ ...whole, tab })} onClose={() => { setWhole(null); void refresh() }} />}
       {asking === 'cancel' && order && <CancelWindow order={order} onClose={() => setAsking(null)} onDone={(asked) => { setAsking(null); toast(asked ?? `Order ${order.number} is cancelled in Nexus.`, asked ? 'info' : 'success', { duration: asked ? 12_000 : 7_000 }); void refresh() }} />}
       {address && (
         <ShipToModal

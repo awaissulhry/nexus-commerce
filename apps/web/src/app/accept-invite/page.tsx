@@ -60,7 +60,7 @@ function AcceptInner() {
       }
       if (data.csrfToken) setCsrfToken(data.csrfToken)
       await refresh()
-      router.replace('/dashboard/overview')
+      router.replace('/')
     } catch {
       setError('Could not reach the server. Try again.')
       setBusy(false)

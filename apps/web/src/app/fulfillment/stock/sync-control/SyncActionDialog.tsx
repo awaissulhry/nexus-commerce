@@ -11,6 +11,7 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { Banner, DateTimeField, Field, Modal } from '@/design-system/components'
 import { Button, Input, SegmentedControl } from '@/design-system/primitives'
+import { NOT_A_COUNT, typedCount } from '@/lib/typed-count'
 import styles from './styles.module.css'
 
 export const END_TIME_ACTIONS = new Set(['PIN', 'ZERO_PIN', 'PAUSE', 'EXCLUDE'])
@@ -55,7 +56,9 @@ function SyncActionDialog({ request, onDone }: { request: Ask; onDone: (answer: 
     if (ends === 'at' && !until) { setError('Choose the date and time it ends, or choose No end.'); return }
     if (ends === 'at' && new Date(until).getTime() < Date.now() + 60_000) { setError('The end must be at least one minute from now.'); return }
     const answer: SyncActionAnswer = { until: ends === 'at' ? until : null }
-    if (request.allowQuantity && quantity !== '') answer.quantity = Number(quantity)
+    const fixed = request.allowQuantity ? typedCount(quantity) : null
+    if (fixed === undefined) { setError(`Fixed number: ${NOT_A_COUNT}`); return }
+    if (fixed !== null) answer.quantity = fixed
     onDone(answer)
   }
 
@@ -67,7 +70,7 @@ function SyncActionDialog({ request, onDone }: { request: Ask; onDone: (answer: 
       {request.action === 'PIN' && <Banner tone="warning">A fixed number is not real stock. If fewer are left, the channel can sell more than you have.</Banner>}
       {error && <Banner tone="danger">{error}</Banner>}
       {request.allowQuantity && <Field label="Fixed number" hint="For these shared eBay variants. Leave empty to keep the number eBay shows now.">
-        <Input inputMode="numeric" value={quantity} onChange={(e) => setQuantity(e.target.value.replace(/[^0-9]/g, ''))} placeholder="As shown now" />
+        <Input inputMode="numeric" value={quantity} onChange={(e) => { setQuantity(e.target.value); setError(null) }} placeholder="As shown now" />
       </Field>}
       <Field label="Ends" hint={ends === 'at' ? WHAT_ENDS[request.action] : 'It stays until someone changes it.'}>
         <SegmentedControl ariaLabel="Ends" value={ends} onChange={(v) => { setEnds(v as 'none' | 'at'); setError(null) }}

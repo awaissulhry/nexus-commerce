@@ -235,9 +235,9 @@ export function deleteHeld(ticked: readonly ShipRow[]): string | null {
 }
 
 /** Restore n and Delete permanently, for the ticked rows: held reasons (null = free). */
-export function trashBulkHeld(ticked: readonly ShipRow[], blocked: Readonly<Record<string, string>>, running: boolean, held: string | null) {
+export function trashBulkHeld(ticked: readonly ShipRow[], blocked: Readonly<Record<string, string>>, running: boolean, held: string | null, purgeHeld: string | null = null) {
   const base = running ? PRINTED_HELD.running : ticked.some((r) => blocked[r.id]) ? PRINTED_HELD.blocked : ticked.length > BULK_MAX ? EXC_WORDS.bulkMax : null
-  return { restore: held ?? base, delete: held ?? deleteHeld(ticked) ?? base }
+  return { restore: held ?? base, delete: held ?? purgeHeld ?? deleteHeld(ticked) ?? base }
 }
 
 export const DELETE_WORDS = {

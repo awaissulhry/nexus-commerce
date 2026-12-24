@@ -40,6 +40,7 @@ import {
   topicChips, type DetailTab, type InboxDetail,
 } from './reviewDetailModel'
 import s from './inbox.module.css'
+import { orderAddress } from '../../../orders/_window/orderTabs'
 
 export interface ReviewDetailModalProps {
   reviewId: string
@@ -490,7 +491,7 @@ export function ReviewDetailModal({ reviewId, ids, place, onGo, onClose, canMana
               <div className={s.tabBody}>
                 <KeyValue items={orderFacts(detail).map((f) => ({ label: f.label, value: f.value, hint: f.hint }))} columns={2} labelCase="sentence" />
                 <div className={s.linkRow}>
-                  <Button asChild size="sm"><Link href={`/orders/${encodeURIComponent(detail.order.id)}`}>Open the order</Link></Button>
+                  <Button asChild size="sm"><Link href={orderAddress(detail.order.id)}>Open the order</Link></Button>
                   {detail.return && <Button asChild size="sm"><Link href={returnsHref(detail.order.label)}>Find the return in Returns</Link></Button>}
                 </div>
               </div>
@@ -544,7 +545,7 @@ function productItems(d: InboxDetail): KeyValueItem[] {
   if (d.variant?.words) items.push({ label: 'Size and colour', value: d.variant.words, hint: d.variant.sku })
   items.push({
     label: 'Order',
-    value: d.order ? <Link href={`/orders/${encodeURIComponent(d.order.id)}`}>{d.order.label}</Link> : 'No order',
+    value: d.order ? <Link href={orderAddress(d.order.id)}>{d.order.label}</Link> : 'No order',
     hint: d.order ? (d.order.deliveredAt ? `delivered ${dateWords(d.order.deliveredAt)}` : 'not delivered yet') : undefined,
   })
   if (d.return) {

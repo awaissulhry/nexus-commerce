@@ -160,8 +160,9 @@ export function readPaste(text: string): PasteRead {
     if (i === 0 && qtyText && !/^\d+$/.test(qtyText) && /qty|quantity|sku/i.test(line)) return
     if (!sku) { bad.push(`Line ${i + 1}: no SKU.`); return }
     if (!/^\d+$/.test(qtyText) || Number(qtyText) <= 0) { bad.push(`Line ${i + 1} (${sku}): the quantity must be a whole number above 0.`); return }
-    if (costText && centsOf(costText) === undefined) { bad.push(`Line ${i + 1} (${sku}): the unit cost "${costText}" is not an amount like 42.50.`); return }
-    rows.push({ sku, qty: Number(qtyText), cost: costText.replace(',', '.'), line: i + 1 })
+    const cents = centsOf(costText)
+    if (cents === undefined) { bad.push(`Line ${i + 1} (${sku}): the unit cost "${costText}" is not an amount like 42.50.`); return }
+    rows.push({ sku, qty: Number(qtyText), cost: cents === null ? '' : (cents / 100).toFixed(2), line: i + 1 })
   })
   return { rows, bad }
 }

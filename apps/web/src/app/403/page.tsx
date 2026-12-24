@@ -12,10 +12,10 @@ export default function ForbiddenPage() {
           If you think this is a mistake, ask your workspace Owner to grant you access.
         </p>
         <a
-          href="/dashboard/overview"
+          href="/"
           className="inline-block w-full rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700"
         >
-          Back to dashboard
+          Go to Today
         </a>
       </div>
     </AuthCard>

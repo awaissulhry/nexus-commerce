@@ -127,11 +127,11 @@ export function AllOrders() {
     const words = (id: string, headerName: string, width: number, of: (row: AllOrdersRow) => string | null | undefined): ColDef<AllOrdersRow> => ({ ...still, colId: id, headerName, width, cellRenderer: cell((row) => of(row) ?? <span className="nds-cell-muted">—</span>) })
     const money = (id: string, headerName: string, of: (row: AllOrdersRow) => number | null | undefined): ColDef<AllOrdersRow> => ({ ...still, ...numericColumn, colId: id, headerName, width: 104, cellRenderer: cell((row) => { const value = of(row); return value == null ? <span className="nds-cell-muted">{NOT_KNOWN}</span> : euros(value) }) })
     const all: Record<string, ColDef<AllOrdersRow>> = {
-      order: { ...still, colId: 'order', headerName: 'Order', width: 180, cellRenderer: cell((row) => <OrderCell row={row} now={nowRef.current} />) },
+      order: { ...still, colId: 'order', headerName: 'Order', width: 172, cellRenderer: cell((row) => <OrderCell row={row} now={nowRef.current} />) },
       items: { ...still, colId: 'items', headerName: 'Products', flex: 1.5, minWidth: 200, cellRenderer: cell((row) => <ProductCell row={row} />) },
       buyer: { ...still, colId: 'buyer', headerName: 'Buyer', flex: 1, minWidth: 128, cellRenderer: cell((row) => <BuyerCell row={row} />) },
       state: { ...still, colId: 'state', headerName: 'State', width: 150, cellRenderer: cell((row) => <StatePill row={row} />) },
-      shipBy: { ...still, colId: 'shipBy', headerName: 'Ship by', width: 128, cellRenderer: cell((row) => <DueWords row={row} now={nowRef.current} />) },
+      shipBy: { ...still, colId: 'shipBy', headerName: 'Ship by', width: 146, cellRenderer: cell((row) => <DueWords row={row} now={nowRef.current} />) },
       ships: { ...still, colId: 'ships', headerName: 'Who ships', width: 104, cellRenderer: cell((row) => <ShipsCell row={row} />) },
       total: { ...still, ...numericColumn, colId: 'total', headerName: 'Total', width: 96, cellRenderer: cell((row) => totalWords(row)) },
       profit: { ...still, ...numericColumn, colId: 'profit', headerName: 'Profit', width: 98, cellRenderer: cell((row) => <Profit row={row} />) },
@@ -234,7 +234,7 @@ export function AllOrders() {
           </div>
         ) : (
           <GridCard
-            className={s.card}
+            dock className={s.card}
             toolbar={ticked.length ? <GridToolbar count={`${ticked.length} ticked`}><GridSelectionActions>{bulk.buttons}<Button size="sm" variant="link" onClick={clear}>Clear</Button></GridSelectionActions></GridToolbar> : (
               <GridToolbar right={<><Button size="sm" onClick={() => setCustom(true)}><SlidersHorizontal size={13} aria-hidden /> Customise</Button><Button size="sm" heldReason={exportHeld} onClick={() => void save()}><Download size={13} aria-hidden /> Export</Button></>}>
                 <GridSearchSlot compact>{search}</GridSearchSlot>{bar}

@@ -40,7 +40,7 @@ export default function AcceptWorkspaceInvitation() {
       const data = await response.json()
       if (!response.ok) throw new Error(data.error ?? 'The invitation could not be accepted.')
       try { sessionStorage.removeItem(STORAGE_KEY) } catch { /* private browsing */ }
-      window.location.assign(`/w/${data.workspaceId}/dashboard/overview`)
+      window.location.assign(`/w/${data.workspaceId}`)
     } catch (err) { setError(err instanceof Error ? err.message : 'The invitation could not be accepted.'); setBusy(false); inFlight.current = false }
   }
   return <div className="business-profiles"><Card header={preview ? `Join ${preview.name}` : 'Business invitation'} description={preview ? `${preview.email} · ${preview.roleNames.join(' · ')}` : undefined}>

@@ -4,6 +4,7 @@
 .strong { color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .due { display: inline-flex; align-items: center; gap: var(--nds-space-4); white-space: nowrap; }
+.due svg { flex: none; }
 .due[data-tone='danger'] { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }
 .due[data-tone='warning'] { color: var(--nds-warning-text); font-weight: var(--nds-font-weight-semibold); }
 .minus { color: var(--nds-danger-text); }

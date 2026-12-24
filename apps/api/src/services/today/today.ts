@@ -78,7 +78,7 @@ export async function today(viewer: Viewer, now = new Date()): Promise<TodayView
     async ship() {
       const { top } = (await orders)!
       return {
-        count: top.today, tone: top.late ? 'danger' : 'warning', tag: top.late ? `${top.late} late` : null, words: top.canGo === null ? 'The stock could not be read' : top.canGo.count ? `${top.canGo.count} can get ${top.canGo.count === 1 ? 'its' : 'their'} label now` : 'None can get a label now',
+        count: top.today, tone: top.late || top.canGo?.count ? 'danger' : 'warning', tag: top.late ? `${top.late} late` : null, words: top.canGo === null ? 'The stock could not be read' : top.canGo.count ? `${top.canGo.count} can get ${top.canGo.count === 1 ? 'its' : 'their'} label now` : 'None can get a label now',
         button: { label: top.canGo?.count ? `Print ${many(top.canGo.count, 'label')}` : 'Open the ship queue', href: '/fulfillment/outbound' },
       }
     },
@@ -86,7 +86,7 @@ export async function today(viewer: Viewer, now = new Date()): Promise<TodayView
       const view = (await orders)!
       const mine = view.rows.filter((r) => r.need?.turn === 'YOU')
       const euros = mine.every((r) => r.total.currency === 'EUR') ? mine.reduce((sum, r) => sum + r.total.amount, 0) : 0
-      return { count: view.count, tag: euros ? `€${euros.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} waits` : null, tone: mine[0]?.need?.tone ?? 'neutral', words: view.chips.slice(0, 3).map((c) => `${c.label} ${c.count}`).join(' · '), examples: mine.slice(0, 2).map((r) => ({ words: r.need!.title, detail: `${r.channelName} ${r.number}`, tone: r.need!.tone, href: `/orders?order=${r.id}`, at: r.need!.by })), button: { label: `Open the ${many(view.count, 'order')}`, href: '/orders' } }
+      return { count: view.count, tag: euros ? `€${euros.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} waits` : null, tone: mine.map((r) => r.need!.tone).sort((a, b) => RANK[a] - RANK[b])[0] ?? 'neutral', words: view.chips.slice(0, 3).map((c) => `${c.label} ${c.count}`).join(' · '), examples: mine.slice(0, 2).map((r) => ({ words: r.need!.title, detail: `${r.channelName} ${r.number}`, tone: r.need!.tone, href: `/orders?order=${r.id}`, at: r.need!.by })), button: { label: `Open the ${many(view.count, 'order')}`, href: '/orders' } }
     },
     async messages() {
       const { counts, rows } = await listThreads({ view: 'answer', sort: 'urgent' }, now)

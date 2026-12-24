@@ -25,6 +25,7 @@ import { Button, Input, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { dayWords } from '../../_lib/whenWords'
 import { trackingView } from '../_arrivals/arrivalsModel'
+import { NOT_A_COUNT, typedCount } from '@/lib/typed-count'
 import { LineSupplyPill, UrgentLine, useLineSupply } from './lineSupply'
 import {
   costOf, expectedEditCloses, lineNext, lineTitle, lineUnits, lotOf, unitsOf,
@@ -245,10 +246,10 @@ function ExpectedCell({ line, held, onSave }: { line: WindowLine; held: string |
       </span>
     )
   }
-  const n = Number(draft)
-  const bad = !draft.trim() || !Number.isInteger(n) || n < 0
+  const n = typedCount(draft)
+  const bad = n == null
   const save = async () => {
-    if (bad || saving) return
+    if (n == null || saving) return
     if (n === line.quantityExpected) { setDraft(null); return }
     setSaving(true)
     const outcome = await onSave(line, n)
@@ -257,7 +258,7 @@ function ExpectedCell({ line, held, onSave }: { line: WindowLine; held: string |
   }
   return (
     <Input
-      type="number" inputMode="numeric" min={0} step={1} autoFocus className={s.expectedInput}
+      inputMode="numeric" autoFocus className={s.expectedInput} title={bad ? NOT_A_COUNT : undefined}
       aria-label={`Expected quantity of ${line.sku}: Enter saves, Escape cancels`} aria-invalid={bad || undefined}
       value={draft} readOnly={saving} aria-busy={saving || undefined}
       onChange={(e) => setDraft(e.target.value)}
