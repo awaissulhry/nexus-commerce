@@ -268,6 +268,14 @@ const BID_BRAIN_ACTOR = 'automation:bid-brain'
 /** The refusal of a give-back's write on a row a stop holds now: the stop came after the give-back looked. */
 const STOPPED_AGAIN: MutationOutcome = { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'stopped_again' }
 const givesBack = (lowBid: LowBidWrite | null | undefined) => lowBid === 'back' || lowBid === 'base-back'
+/**
+ * The other way round: a stop's low bid whose stop was lifted between the moment it was decided and the moment it is written.
+ * Asked in the statement that writes the bid (STILL_STOPPED), so a lift that came first always wins.
+ */
+const STOP_IS_OVER: MutationOutcome = { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'not sent: the stop was lifted meanwhile, so nothing was changed' }
+export const isStopOver = (o: Pick<MutationOutcome, 'error'>): boolean => o.error === STOP_IS_OVER.error
+/** A stop in force on this ad group, or on its campaign: the condition of a stop's own write. */
+const STILL_STOPPED = { OR: [{ bidsSuppressedAt: { not: null } }, { campaign: { bidsSuppressedAt: { not: null } } }] }
 
 export type AdEntityType = 'CAMPAIGN' | 'AD_GROUP' | 'AD_TARGET' | 'PRODUCT_AD' | 'PORTFOLIO'
 
@@ -686,7 +694,7 @@ interface EnqueueArgs {
   lowBid?: LowBidWrite | null
 }
 
-/** Nexus's own copy of the change, written with its queue row. False: a compare-and-set that found another value now. */
+/** Nexus's own copy of the change, written with its queue row. False: its condition does not hold any more (another value now, a stop that is over). */
 type LocalWrite = (tx: Tx) => Promise<boolean>
 
 /**
@@ -713,7 +721,7 @@ const TRIES_TO_BEGIN = 3
  * transaction of its own: when the database was slow (no connection within 2 seconds) the row was not written, so Nexus
  * showed a bid of 2 cents that Amazon never got, and nobody looked again. One row is locked here (the entity's) and
  * the rest is inserted, so this waits for no lock that another writer could hold against it.
- * Null: the compare-and-set of `local` found another value; nothing was written.
+ * Null: the condition of `local` did not hold any more (a compare-and-set, a stop that is over); nothing was written.
  */
 async function enqueueOutbound(args: EnqueueArgs, local: LocalWrite): Promise<string | null> {
   // Owner 2026-10-12 — a write a person approved goes at once; every other write as before.
@@ -1908,6 +1916,7 @@ export async function updateAdGroupWithSync(args: {
   // Editing correctness (group 3) — compare-and-set when the caller named what it expects (see updateCampaignWithSync).
   const local: LocalWrite = async (tx) => {
     if (args.expected) return (await tx.adGroup.updateMany({ where: { id: args.adGroupId, ...casWhere(args.expected, existing) }, data })).count > 0
+    if (args.lowBid === 'stop') return (await tx.adGroup.updateMany({ where: { id: args.adGroupId, ...STILL_STOPPED }, data })).count > 0
     await tx.adGroup.update({ where: { id: args.adGroupId }, data })
     return true
   }
@@ -1929,6 +1938,7 @@ export async function updateAdGroupWithSync(args: {
     sbSd: sbSdWrite != null && isSbSdCampaign(existing.campaign),
     lowBid: args.lowBid,
   }, local)
+  if (outboundQueueId == null && !args.expected) return STOP_IS_OVER
   if (outboundQueueId == null) {
     const now = await prisma.adGroup.findUnique({ where: { id: args.adGroupId } })
     const field = (now && movedField(args.expected, now)) ?? Object.keys(args.expected!)[0]!
@@ -2368,6 +2378,7 @@ export async function updateAdTargetWithSync(args: {
   // Editing correctness (group 3) — compare-and-set when the caller named what it expects (see updateCampaignWithSync).
   const local: LocalWrite = async (tx) => {
     if (args.expected) return (await tx.adTarget.updateMany({ where: { id: args.adTargetId, ...casWhere(args.expected, existing) }, data })).count > 0
+    if (args.lowBid === 'stop') return (await tx.adTarget.updateMany({ where: { id: args.adTargetId, adGroup: STILL_STOPPED }, data })).count > 0
     await tx.adTarget.update({ where: { id: args.adTargetId }, data })
     return true
   }
@@ -2390,6 +2401,7 @@ export async function updateAdTargetWithSync(args: {
     letsGo: args.letsGo,
     sbSd: sbSdWrite != null && isSbSdCampaign(existing.adGroup?.campaign),
   }, local)
+  if (outboundQueueId == null && !args.expected) return STOP_IS_OVER
   if (outboundQueueId == null) {
     const now = await prisma.adTarget.findUnique({ where: { id: args.adTargetId } })
     const field = (now && movedField(args.expected, now)) ?? Object.keys(args.expected!)[0]!

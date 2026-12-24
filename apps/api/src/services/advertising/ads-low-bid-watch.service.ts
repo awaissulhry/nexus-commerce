@@ -508,6 +508,11 @@ async function lowWithoutStop(run: Run): Promise<void> {
       const whole = await wholeCampaignStop(campaignId, rows, lowered)
       if (whole) {
         if (!olderThan(whole.at, SETTLE_MS, run.now)) return
+        const restored = await restoredByPerson(campaignId, whole.at)
+        if (restored) {
+          run.tell(c, `${floorOwnerWords(whole.actor)} lowered these bids together ${sinceWords(whole.at)}, and a person gave the campaign's bids back ${sinceWords(restored)}: stop the campaign again, or give these bids back too`, whole.bids)
+          return
+        }
         const done = !!run.guard && (await markStopAgain(campaignId, { by: whole.actor, floorCents: whole.cents, since: whole.at }))
         run.findings.push({ campaignId, name: c.name, outcome: 'mark-repaired', bids: whole.bids, writes: 0, why: `${floorOwnerWords(whole.actor)} lowered the campaign's bids together ${sinceWords(whole.at)}, and the campaign does not say that it is stopped`, ...(done ? {} : { waits: run.guard ? 'the campaign changed meanwhile' : ONLY_TELLS }) })
         return
@@ -515,6 +520,19 @@ async function lowWithoutStop(run: Run): Promise<void> {
       await aloneOrTold(run, c, rows, lowered)
     })
   }
+}
+
+/**
+ * When a person last gave bids of this campaign back: after the bids went low, or in the hour before (their Restore and a
+ * stop's last writes can cross). A mark put back would undo that, so then nobody but a person decides. Null: nobody did.
+ */
+async function restoredByPerson(campaignId: string, lowSince: Date): Promise<Date | null> {
+  const [groups, targets] = await Promise.all([prisma.adGroup.findMany({ where: { campaignId }, select: { id: true } }), prisma.adTarget.findMany({ where: { adGroup: { campaignId }, isNegative: false }, select: { id: true } })])
+  const last = await prisma.advertisingActionLog.findFirst({
+    where: { entityId: { in: [...groups, ...targets].map((x) => x.id) }, userId: { startsWith: 'user:' }, createdAt: { gte: new Date(lowSince.getTime() - 60 * MINUTE) }, payloadAfter: { path: ['gaveBack'], equals: true } },
+    orderBy: { createdAt: 'desc' }, select: { createdAt: true },
+  })
+  return last?.createdAt ?? null
 }
 
 /** For each bid: the write that set it as low as it is, and whether anything asked for the old bid since. None: nobody lowered it. */

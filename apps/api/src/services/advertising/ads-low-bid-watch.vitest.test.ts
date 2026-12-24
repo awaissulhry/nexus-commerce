@@ -223,6 +223,22 @@ describe('a stop that lost its mark', () => {
     expect(await nexus()).toEqual(FREE)
   })
 
+  it('a person gave the campaign\'s bids back a moment before the bids went low, or since: told, and no mark comes back over it', async () => {
+    const BUDGET = 'automation:budget-manager-cron'
+    for (const restore of ['before', 'since'] as const) {
+      await resetWorld(); notices.length = 0
+      const low = async () => { for (const [id, was] of [['t1', 35], ['t2', 60]] as const) await inside(() => db().adTarget.update({ where: { id }, data: { bidCents: 2, suppressedFromBidCents: was } })) }
+      const wrote = (entityId: string, from: number, to: number, actor: string, minutesAgo: number) => inside(() => db().adMutation.create({ data: { entityType: 'AD_TARGET', entityId, field: 'bid', previousValue: String(from), intendedValue: String(to), state: 'APPLIED', actor, idempotencyKey: `${entityId}-${restore}-${minutesAgo}`, createdAt: new Date(Date.now() - minutesAgo * 60_000) } as never }))
+      await low(); await wrote('t1', 35, 2, BUDGET, 180); await wrote('t2', 60, 2, BUDGET, 180)
+      await inside(() => db().advertisingActionLog.create({ data: { userId: 'user:u-1', actionType: 'AD_BID_UPDATE', entityType: 'AD_GROUP', entityId: 'g', payloadBefore: { defaultBidCents: 2 }, payloadAfter: { defaultBidCents: 40, gaveBack: true }, createdAt: new Date(Date.now() - (restore === 'before' ? 200 : 90) * 60_000) } as never }))
+      expect((await watch()).findings).toMatchObject([{ outcome: 'told', bids: 2, writes: 0, why: expect.stringMatching(/lowered these bids together .*, and a person gave the campaign's bids back/) }])
+      expect((await nexus()).stop).toBe('none')
+      // Nobody gave them back near that time: the mark is put back as before.
+      await inside(() => db().advertisingActionLog.updateMany({ where: { userId: 'user:u-1' }, data: { createdAt: new Date(Date.now() - 300 * 60_000) } }))
+      expect((await watch()).findings).toMatchObject([{ outcome: 'mark-repaired' }])
+    }
+  })
+
   it('bids born low with a planned bid (a build that waits for its start) are no stop: nothing is marked or raised', async () => {
     await inside(() => db().adTarget.update({ where: { id: 't1' }, data: { bidCents: 2, suppressedFromBidCents: 35 } }))
     expect((await watch()).findings).toEqual([])

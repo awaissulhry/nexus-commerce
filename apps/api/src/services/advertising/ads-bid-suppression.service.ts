@@ -39,7 +39,7 @@
 
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
-import { isPersonEdit, isSbSdCampaign, updateAdTargetWithSync, updateAdGroupWithSync, type AdsActor } from './ads-mutation.service.js'
+import { isPersonEdit, isSbSdCampaign, isStopOver, updateAdTargetWithSync, updateAdGroupWithSync, type AdsActor } from './ads-mutation.service.js'
 import type { AdWriteEvidence } from './ads-evidence.js'
 import { deltaBidCents } from './ads-placement-math.js'
 import { checkAdsWriteGate, effectiveBidBounds, withStrategyBand, type BidBound } from './ads-write-gate.js'
@@ -88,6 +88,12 @@ const writeBid = (r: Pick<BidRow, 'entity' | 'id'>, cents: number, opts: BidWrit
 const saveOnRow = (r: Pick<BidRow, 'entity' | 'id'>, data: { suppressedFromBidCents?: number | null; baseBidFromCents?: number | null }) =>
   r.entity === 'AD_GROUP' ? prisma.adGroup.update({ where: { id: r.id }, data }) : prisma.adTarget.update({ where: { id: r.id }, data })
 
+/** Take back a memory saved for a low bid that was not written, if the row still is as it was read. */
+const undoRemember = (r: BidRow, saved: number) =>
+  r.entity === 'AD_GROUP'
+    ? prisma.adGroup.updateMany({ where: { id: r.id, defaultBidCents: r.bid, suppressedFromBidCents: saved }, data: { suppressedFromBidCents: r.remembered } })
+    : prisma.adTarget.updateMany({ where: { id: r.id, bidCents: r.bid, suppressedFromBidCents: saved }, data: { suppressedFromBidCents: r.remembered } })
+
 /** Forget a memory only while the row still holds it at this bid: a stop that came back meanwhile keeps its own. */
 const forgetOnRow = (r: Pick<BidRow, 'entity' | 'id'>, bid: number, was: { suppressedFromBidCents: number } | { baseBidFromCents: number }) => {
   const data = Object.fromEntries(Object.keys(was).map((k) => [k, null]))
@@ -128,7 +134,12 @@ async function lowerBids(rows: readonly BidRow[], to: (r: BidRow) => number, kee
       if (r.remembered !== remember) await saveOnRow(r, { suppressedFromBidCents: remember })
       const res = await writeBid(r, to(r), { ...opts, lowBid: 'stop', remember: { suppressedFromBidCents: remember } })
       if (res.ok) out.moved++
-      else { out.failed++; out.refused.add(r.id); logger.warn(`[no-pause] ${how.what}: a lower bid was not accepted`, { entity: r.entity, id: r.id, error: res.error }) }
+      else if (isStopOver(res)) {
+        // Lifted while this ran: the rest is not this stop's to lower any more, and what was remembered for it goes again.
+        if (r.remembered !== remember) await undoRemember(r, remember)
+        logger.info(`[no-pause] ${how.what}: the stop was lifted meanwhile — the rest stays as it is`, { entity: r.entity, id: r.id, moved: out.moved })
+        break
+      } else { out.failed++; out.refused.add(r.id); logger.warn(`[no-pause] ${how.what}: a lower bid was not accepted`, { entity: r.entity, id: r.id, error: res.error }) }
     } catch (e) { out.failed++; out.refused.add(r.id); logger.warn(`[no-pause] ${how.what} threw — skipping`, { entity: r.entity, id: r.id, error: (e as Error).message }) }
   }
   return out
@@ -774,8 +785,9 @@ export async function restoreCampaignBids(
   if (!again && failed > 0 && touched === 0 && waiting === 0) {
     // Not one bid was accepted: nothing was lifted. The stop stands as it was, and its owner asks again.
     await prisma.campaign.updateMany({ where: { id: campaignId, bidsSuppressedAt: null, bidsGiveBackAt: at }, data: { bidsSuppressedAt: camp.bidsSuppressedAt, bidsSuppressedFloorCents: camp.bidsSuppressedFloorCents, bidsSuppressedBy: camp.bidsSuppressedBy, bidsGiveBackAt: null, bidsGiveBackBy: null } })
-  } else if (failed === 0 && waiting === 0) await prisma.campaign.updateMany({ where: { id: campaignId, bidsSuppressedAt: null }, data: { bidsGiveBackAt: null, bidsGiveBackBy: null } })
-  // The worker may have landed them all while this loop still ran: then nothing is left to close the lift but this.
+  }
+  // Closed when nothing is left that is remembered: the worker may have landed them all while this loop still ran; and a bid
+  // that a stop lowered at the very moment it was lifted keeps the lift open, and is asked for with the rest.
   else await closeGiveBack({ campaignId })
   if (failed) logger.warn('[no-pause] restore incomplete — the bids not taken stay remembered and are asked again', { campaignId, failed, touched })
   if (failed === 0 && stopMemory) await giveBackRecipe()
@@ -898,8 +910,7 @@ export async function restoreAdGroupBids(
   if (!again && failed > 0 && touched === 0 && waiting === 0) {
     // Not one bid was accepted: its floor stays owned, and its owner asks again (as restoreCampaignBids).
     await prisma.adGroup.updateMany({ where: { id: group.id, bidsSuppressedAt: null, bidsGiveBackAt: at }, data: { bidsSuppressedAt: group.bidsSuppressedAt, bidsSuppressedBy: group.bidsSuppressedBy, bidsSuppressedFloorCents: group.bidsSuppressedFloorCents, bidsGiveBackAt: null, bidsGiveBackBy: null } })
-  } else if (failed === 0 && waiting === 0) await prisma.adGroup.updateMany({ where: { id: group.id, bidsSuppressedAt: null }, data: { bidsGiveBackAt: null, bidsGiveBackBy: null } })
-  else await closeGiveBack({ adGroupId })
+  } else await closeGiveBack({ adGroupId })
   if (failed) logger.warn('[no-pause] ad group restore incomplete — the bids not taken stay remembered and are asked again', { adGroupId, failed, touched })
   logger.info('[no-pause] restored ad group bids', { adGroupId, targets: targets.length, touched, failed, waiting })
   return touched

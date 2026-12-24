@@ -143,6 +143,52 @@ describe('a stop set while the last one is on its way back', () => {
   })
 })
 
+describe('a stop that is lifted while its owner still lowers bids', () => {
+  /** Two keywords stand above the stop; its owner has read them, and goes on only after `meanwhile`. */
+  const overtaken = async (finishes: () => Promise<number>, meanwhile: () => Promise<unknown>) => {
+    await inside(() => db().adTarget.updateMany({ where: { id: { in: ['t1', 't2'] } }, data: { bidCents: 50, suppressedFromBidCents: null } }))
+    world.amazon.set('X-t1', 50); world.amazon.set('X-t2', 50)
+    let go = (): void => undefined
+    const reached = new Promise<void>((r) => { world.slowRead = { of: 'adMutation.findMany', nth: 1, reached: r, go: new Promise<void>((done) => { go = done }) } })
+    const wrote = inside(finishes)
+    await reached; await meanwhile(); go()
+    return wrote
+  }
+
+  for (const closed of [false, true]) {
+    it(`a person's Restore ${closed ? 'that Amazon has taken already' : 'still on its way'}: nothing goes low any more, and nothing is left remembered`, async () => {
+      await stop(BUDGET); await drain()
+      const wrote = await overtaken(() => stops.finishStop('c', { actor: BUDGET }), async () => { await lift(PERSON, { manual: true }); if (closed) await drain() })
+      expect(wrote).toBe(0)
+      await drain()
+      expect(atAmazon()).toEqual({ g: 40, t1: 50, t2: 50 })
+      expect(await nexus()).toEqual({ ...FREE, t1: [50, null], t2: [50, null] })
+      await hoursPass(3); await finish()
+      expect(atAmazon()).toEqual({ g: 40, t1: 50, t2: 50 })
+    })
+  }
+
+  it('an ad group\'s own stop: the same', async () => {
+    await inside(() => stops.suppressAdGroupBids('g', { actor: BUDGET })); await drain()
+    expect(await overtaken(() => stops.finishAdGroupStop('g', { actor: BUDGET, reason: 'test' }), async () => { await inside(() => stops.restoreAdGroupBids('g', { actor: BUDGET })); await drain() })).toBe(0)
+    await drain()
+    expect(await nexus()).toEqual({ ...FREE, t1: [50, null], t2: [50, null] })
+  })
+
+  it('the write itself says "not sent"; under a stop of the campaign or of the ad group it is written', async () => {
+    const low = () => inside(() => updateAdTargetWithSync({ adTargetId: 't1', patch: { bidCents: 2 }, actor: BUDGET, force: true, lowBid: 'stop', remember: { suppressedFromBidCents: 35 } }))
+    expect(await low()).toMatchObject({ ok: false, outboundQueueId: null, error: expect.stringMatching(/^not sent: the stop was lifted meanwhile/) })
+    expect([(await nexus()).t1, await inside(() => db().outboundSyncQueue.count())]).toEqual([[35, null], 0])
+    for (const table of ['campaign', 'adGroup'] as const) {
+      await resetWorld()
+      const id = table === 'campaign' ? 'c' : 'g'
+      await inside(() => (db()[table] as unknown as { update: (a: object) => Promise<unknown> }).update({ where: { id }, data: { bidsSuppressedAt: new Date(), bidsSuppressedBy: BUDGET } }))
+      expect(await low()).toMatchObject({ ok: true })
+      expect((await nexus()).t1).toEqual([2, 35])
+    }
+  })
+})
+
 describe('an old bid is never lost', () => {
   it('a give-back that read the bids before another one wrote them: "nothing to change" is no proof that Amazon has them', async () => {
     await stop(RANK); await drain()
