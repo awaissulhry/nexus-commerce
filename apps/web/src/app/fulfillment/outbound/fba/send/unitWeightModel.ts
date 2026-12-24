@@ -11,6 +11,7 @@ import {
   type FbaUnitSizeFact, type FbaUnitWeightFact,
 } from '@nexus/shared/fba-send'
 
+import { crossLinkHref } from '@/app/fulfillment/_area/links'
 import { errorSentence, parseSide } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
 
 export const WEIGHT_COPY = {
@@ -197,7 +198,7 @@ export async function saveWeights(values: ReadonlyMap<string, UnitFact>, baseUrl
 export function addressLinks(missing: readonly FbaAddressField[]): Array<{ href: string; label: string }> {
   const company = missing.filter((f) => COMPANY_ADDRESS_FIELDS.includes(f)).length
   return [
-    ...(missing.length > company ? [{ href: '/fulfillment/stock/locations', label: 'Open Locations' }] : []),
+    ...(missing.length > company ? [{ href: crossLinkHref('stockLocations'), label: 'Open Locations' }] : []),
     ...(company > 0 ? [{ href: '/settings/company', label: 'Open Settings › Company' }] : []),
   ]
 }

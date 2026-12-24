@@ -28,6 +28,7 @@ export interface CrossLink {
 export const CROSS_LINKS = {
   stockHolds: { board: 'S05Holds', words: 'Holds', to: () => '/fulfillment/stock/reserved' },
   stockProduct: { board: 'S03ProductDetail', words: 'On hand', to: (sku?: string) => `/fulfillment/stock?search=${enc(sku ?? '')}` },
+  stockLocations: { board: 'S06Locations', words: 'Open Locations', to: () => '/fulfillment/stock/locations' },
   stockFba: { board: 'S09AmazonFba', words: 'FBA stock', to: () => '/fulfillment/stock/amazon-fba' },
   replenishFba: { board: 'R08FbaSend', words: 'FBA restock', to: () => '/fulfillment/replenishment' },
   inbound: { board: 'I01Expected', words: 'Inbound', to: () => '/fulfillment/inbound' },
