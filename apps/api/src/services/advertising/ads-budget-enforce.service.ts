@@ -40,6 +40,7 @@
  */
 
 import prisma from '../../db.js'
+import { isStopped } from './normal-bid.js'
 import { logger } from '../../utils/logger.js'
 import { updateCampaignWithSync, type AdsActor } from './ads-mutation.service.js'
 import { suppressCampaignBids, restoreCampaignBids, suppressAdGroupBids, restoreAdGroupBids, openStopHolds } from './ads-bid-suppression.service.js'
@@ -307,7 +308,7 @@ export async function computeBudgetEnforcement(opts: { month?: string } = {}): P
 
     // CM-30 — each campaign's own Min/Max Budget (the columns the grid and the Budget Manager both write, and the write
     // gate enforces), not the per-month copy the plan used to keep: a target outside them was refused at the gate anyway.
-    const camps = await prisma.campaign.findMany({ where: { marketplace, status: 'ENABLED' }, select: { id: true, name: true, dailyBudget: true, bidsSuppressedAt: true, bidsSuppressedBy: true, minBudgetCents: true, maxBudgetCents: true } })
+    const camps = await prisma.campaign.findMany({ where: { marketplace, status: 'ENABLED' }, select: { id: true, name: true, dailyBudget: true, bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true, minBudgetCents: true, maxBudgetCents: true } })
     // BID BRAIN pre-go-live — the brain's own Min-bid floor mark on a campaign it owns is no stop: over the cap, the stop
     // is declared over it (suppressCampaignBids lands it), never skipped as "already floored" and lost at the hour's end.
     // #513 review — on a campaign the brain owns, a stop is declared: the mark, or a STOP hold behind another owner's mark.
@@ -316,7 +317,7 @@ export async function computeBudgetEnforcement(opts: { month?: string } = {}): P
     const { brainOwnedCampaignIds } = await import('./bid-brain/live.js')
     const { isPlanFloorMark } = await import('./bid-brain/facts.js')
     const brainOwned = await brainOwnedCampaignIds(camps.map((c) => c.id))
-    const stopHolds = await openStopHolds([...brainOwned])
+    const stopHolds = await openStopHolds(camps.map((c) => c.id))
     const curById = new Map(camps.map((c) => [c.id, Math.round(Number(c.dailyBudget ?? 0) * 100)]))
     const curTotal = camps.reduce((s, c) => s + (curById.get(c.id) ?? 0), 0)
     const spendTotal = camps.reduce((s, c) => s + (mtdByCamp.get(c.id) ?? 0), 0)
@@ -345,7 +346,10 @@ export async function computeBudgetEnforcement(opts: { month?: string } = {}): P
       const held = stopHolds.get(c.id) ?? []
       const marked = !!c.bidsSuppressedAt && !(owned && isPlanFloorMark(c.bidsSuppressedBy))
       const currentlySuppressed = marked || held.length > 0
-      const ownStop = owned ? (marked && isBudgetFloor(c.bidsSuppressedBy)) || held.some(isBudgetFloor) : currentlySuppressed
+      // Its own stop: the mark, or a STOP hold beside another owner's mark. On every campaign: a cap reached at night was
+      // not stopped while the hourly plan held the bids low, and the morning ran at full bids until the next look.
+      const ownMark = marked && isBudgetFloor(c.bidsSuppressedBy)
+      const ownStop = (ownMark && isStopped(c)) || held.some(isBudgetFloor)
       // Only this engine's own suppressions may be restored. `bidsSuppressedAt` is shared
       // state — the rank engine's Min-bid windows, dayparting and the retail guard all set
       // it — so "suppressed and under cap" is not evidence that budget enforcement did it.
@@ -355,7 +359,7 @@ export async function computeBudgetEnforcement(opts: { month?: string } = {}): P
       // W1-6 — given back whenever the market is under its stop cap: also when no stop is in force any more (the
       // cap removed, Stop Over Spend switched off, last month's plan gone), so a floor never outlives its cap.
       const suppress = stopNow && !ownStop
-      const restore = !stopNow && (owned ? ownStop : currentlySuppressed && isBudgetFloor(c.bidsSuppressedBy))
+      const restore = !stopNow && (ownMark || held.some(isBudgetFloor))
       return { id: c.id, name: c.name, currentDailyCents: cur, targetDailyCents: target, deltaCents: target != null ? target - cur : 0, clamp, suppress, restore, currentlySuppressed }
     })
 
