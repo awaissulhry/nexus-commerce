@@ -104,6 +104,13 @@ node scripts/check-link-targets.mjs || {
   exit 1
 }
 
+# 2026-12-24 — a plain link without `/w/<id>` opened in a new tab lands on the business picker. The ads pages hold none.
+echo "→ Checking the ads pages' links keep the business..."
+{ node scripts/check-workspace-links.mjs --self-test && node scripts/check-workspace-links.mjs --check; } || {
+  echo "❌ workspace links FAILED — see message above"
+  exit 1
+}
+
 # P3 — UI legibility guard (UI_REBUILD_STRATEGY.md). Fails the push if
 # raw text-slate-400 / faint slate-100/200 borders are reintroduced
 # outside dark: variants + the exempt flat-file/design dirs. Keeps the
