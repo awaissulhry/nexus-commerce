@@ -7,6 +7,7 @@ import { LEDGER_SELECT, type LedgerRow } from '../../inventory/ledger/post-moves
 import { releasedPerCell } from '../../quality/final/store'
 import { cellLabel, readCells, type CellRow, type Header } from '../work-orders/store'
 import { onShipmentsFromRelease } from '@nexus/factory-domain/shipping/shipments/stock'
+import { cameByReturn } from '../../shipping/shipments/held-back'
 import { finishedInStockByItem, takenFromStockByCell } from '../../shipping/shipments/stock'
 
 /**
@@ -83,6 +84,8 @@ export async function readCompletionFacts(db: Reader, workOrder: Header): Promis
   // B-W2a-48: a garment a shipment took out of finished goods is in the receipts AND on the shipment: count it once.
   const takenFromStock = await takenFromStockByCell(db, workOrder.id, cells.map((cell) => ({ cellId: cell.id, itemId: skus.get(skuKey(cell.colourwayId, cell.size))?.itemId ?? null })))
   const receivedByItem = sumBy(moves, (move) => move.itemId, (move) => Number(new Dec(move.baseQuantity.toString()).toFixed(0)) * (move.reversalOfId ? -1 : 1))
+  // Taken back as ours before anybody reported it finished: it is in the stock already.
+  const byReturn = await cameByReturn(db, workOrder.id)
   const figures = cells.map((cell) => {
     const itemId = skus.get(skuKey(cell.colourwayId, cell.size))?.itemId ?? null
     const counts = released.get(cell.id) ?? { released: 0, reversed: 0 }
@@ -93,7 +96,7 @@ export async function readCompletionFacts(db: Reader, workOrder: Header): Promis
       released: counts.released,
       reversed: counts.reversed,
       onShipments: onShipmentsFromRelease(onShipments.get(cell.id) ?? 0, takenFromStock.get(cell.id) ?? 0),
-      received: itemId ? (receivedByItem.get(itemId) ?? 0) : 0,
+      received: itemId ? (receivedByItem.get(itemId) ?? 0) + (byReturn.get(itemId) ?? 0) : 0,
       heldSerials: held.get(cell.id) ?? 0,
     })
   })

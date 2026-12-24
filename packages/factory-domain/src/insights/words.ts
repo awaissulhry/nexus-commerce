@@ -114,6 +114,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'INVOICE_SDI.CREDIT_DRAFT': 'The credit note for {customer} on invoice {number} is written and nobody sent it: look at it and issue it.',
   'INVOICE_SDI.CREDIT_DRAFT_FREE': 'A credit note for {customer} is written and nobody sent it: look at it and issue it.',
   'INVOICE_SDI.CREDIT_DRAFT.blocks': 'Until then it does not count for the customer.',
+  'INVOICE_SDI.NOTE_ANNULLED': 'The draft invoice for {customer} names the delivery note {number}, which was annulled: delete the draft and make it again from the new note.',
+  'INVOICE_SDI.NOTE_ANNULLED.blocks': 'It cannot be issued like this.',
   'INVOICE_SDI.FILES_PENDING': 'Invoice {number} for {customer} is issued, but its XML or PDF is not stored yet.',
   'INVOICE_SDI.FILES_PENDING.blocks': 'It cannot go to SDI without its XML.',
 
@@ -528,10 +530,11 @@ export function lotHoldWords(facts: { readonly code: string; readonly item: stri
     : { sentence: phrase(facts.crViFail ? 'LOT_HOLD.BLOCKED_CR_VI' : 'LOT_HOLD.BLOCKED', base), blocks: phrase('LOT_HOLD.BLOCKED.blocks') }
 }
 
-/** CREDIT_DRAFT: a credit note that is written (by a decided return, or by hand) and not issued yet. */
-export type SdiAttentionState = 'REJECTED' | 'NOT_SENT' | 'CREDIT_DRAFT' | 'ERROR' | 'NOT_DELIVERABLE' | 'FILES_PENDING'
+/** CREDIT_DRAFT: a credit note that is written (by a decided return, or by hand) and not issued yet. NOTE_ANNULLED: a draft that names an annulled delivery note. */
+export type SdiAttentionState = 'REJECTED' | 'NOT_SENT' | 'CREDIT_DRAFT' | 'NOTE_ANNULLED' | 'ERROR' | 'NOT_DELIVERABLE' | 'FILES_PENDING'
 
-export function invoiceSdiWords(facts: { /** CREDIT_DRAFT: the number of the invoice it credits; null: it names none. */ readonly number: string | null; readonly customer: string; readonly state: SdiAttentionState; readonly deadline: BusinessDate | null; readonly late?: boolean }): RowWords {
+export function invoiceSdiWords(facts: { /** CREDIT_DRAFT: the number of the invoice it credits; null: it names none. NOTE_ANNULLED: the number of the note. */ readonly number: string | null; readonly customer: string; readonly state: SdiAttentionState; readonly deadline: BusinessDate | null; readonly late?: boolean }): RowWords {
+  if (facts.state === 'NOTE_ANNULLED') return { sentence: phrase('INVOICE_SDI.NOTE_ANNULLED', { customer: facts.customer, number: facts.number ?? '—' }), blocks: phrase('INVOICE_SDI.NOTE_ANNULLED.blocks') }
   if (facts.state === 'CREDIT_DRAFT') return { sentence: facts.number === null ? phrase('INVOICE_SDI.CREDIT_DRAFT_FREE', { customer: facts.customer }) : phrase('INVOICE_SDI.CREDIT_DRAFT', { number: facts.number, customer: facts.customer }), blocks: phrase('INVOICE_SDI.CREDIT_DRAFT.blocks') }
   const base = { number: facts.number ?? '', customer: facts.customer }
   const sentence =

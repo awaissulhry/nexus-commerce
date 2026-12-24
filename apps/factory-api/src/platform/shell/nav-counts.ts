@@ -159,14 +159,15 @@ async function readyToShipCount(client: FactoryClient, context: OfficeContext): 
   const scope = looseScope(actorOf(context), SHIPPING_VIEW)
   if (!scope) return 0
   // The page's own rule (modules/shipping/shipments/ready.ts): releases less their reversals less the garments on shipments that
-  // are not CANCELLED (nor RETURNED and received back) less those that came back opened and wait for Quality > 0; a repair never ships here, nor a line that was closed short; a cell names its line
+  // are not CANCELLED (nor RETURNED and received back) less those that came back and wait for Quality > 0; a repair never ships here, nor a line that was closed short; a cell names its line
   // and its customer.
   const found = await client.$queryRaw<{ cellId: string; free: number; cameBack: boolean; orderId: string; companyId: string; siteId: string; partyId: string }[]>`
     SELECT * FROM (SELECT c.id AS "cellId",
            (COALESCE((SELECT SUM(q.quantity) FROM "QualityRelease" q WHERE q."workOrderSizeId" = c.id), 0)
          - COALESCE((SELECT SUM(r.quantity) FROM "QualityReleaseReversal" r WHERE r."workOrderSizeId" = c.id), 0)
          - COALESCE((SELECT SUM(sl.quantity) FROM "ShipmentLine" sl JOIN "Shipment" s ON s.id = sl."shipmentId" WHERE sl."workOrderSizeId" = c.id AND s.status::text <> 'CANCELLED' AND NOT (s.status::text = 'RETURNED' AND s."carrierReturnReceivedAt" IS NOT NULL)), 0))::int AS free,
-           EXISTS (SELECT 1 FROM "ShipmentLine" sl JOIN "Shipment" s ON s.id = sl."shipmentId" WHERE sl."workOrderSizeId" = c.id AND s.status::text = 'RETURNED' AND s."carrierReturnReceivedAt" IS NOT NULL) AS "cameBack",
+           (EXISTS (SELECT 1 FROM "ShipmentLine" sl JOIN "Shipment" s ON s.id = sl."shipmentId" WHERE sl."workOrderSizeId" = c.id AND s.status::text = 'RETURNED' AND s."carrierReturnReceivedAt" IS NOT NULL)
+            OR EXISTS (SELECT 1 FROM "GarmentSerial" g JOIN "ReturnLine" rl ON rl."garmentSerial" = g.serial WHERE g."workOrderSizeId" = c.id AND rl.disposition::text = 'OURS')) AS "cameBack",
            o.id AS "orderId", w."companyId" AS "companyId", c."siteId" AS "siteId", c."partyId" AS "partyId"
       FROM "SalesOrder" o
       JOIN "SalesOrderLine" l ON l."orderId" = o.id
