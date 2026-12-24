@@ -11,6 +11,8 @@ import {
   planCommerceRow,
   productTypeOf,
   scaleFor,
+  settledRows,
+  commerceRowProblems,
   type CommerceFacts,
   type CommerceRow,
   type ScaleFact,
@@ -22,7 +24,7 @@ import { COMMERCE_LIVE_READ, commerceImportInfo } from './source'
 /** B-W2b-209: a style started from a Nexus Commerce export file (PRD-265), pure. Made-up codes and names only. */
 
 const size = (code: string, seq: number, label: string | null = null) => ({ code, label, seq, status: 'ACTIVE' })
-const EU: ScaleFact = { id: 'scale-eu', code: 'EU-JKT', name: 'EU jacket', companyId: null, status: 'ACTIVE', sizes: [size('48', 1), size('50', 2), size('52', 3), size('54', 4)] }
+const EU: ScaleFact = { id: 'scale-eu', code: 'EU-JKT', name: 'Jackets', companyId: null, status: 'ACTIVE', sizes: [size('48', 1), size('50', 2), size('52', 3), size('54', 4)] }
 const LETTERS: ScaleFact = { id: 'scale-abc', code: 'LETTERS', name: 'Letters', companyId: null, status: 'ACTIVE', sizes: [size('S', 1), size('M', 2), size('L', 3), size('XL', 4, 'Extra large')] }
 const GLOVES: ScaleFact = { id: 'scale-glv', code: 'GLOVES', name: 'Gloves', companyId: null, status: 'ACTIVE', sizes: [size('S', 1), size('M', 2), size('L', 3)] }
 const OTHERS: ScaleFact = { id: 'scale-b', code: 'B-ONLY', name: 'Company B', companyId: 'company-b', status: 'ACTIVE', sizes: [size('50', 1)] }
@@ -123,6 +125,8 @@ describe('the families', () => {
       shopKind: null,
       brandPartyId: null,
       sizeScaleId: 'scale-eu',
+      scaleCode: 'EU-JKT',
+      newList: null,
       sizes: ['50', '52'],
       newSizes: ['50', '52'],
       colourways: [
@@ -148,30 +152,85 @@ describe('the families', () => {
     expect(unnamed.issues[0]![0]!.message).toContain('Name the style')
   })
 
-  it('picks the one scale that holds every size, by code or label; asks for one when several or none do', () => {
-    expect(scaleFor(null, ['S', 'XL'], [EU, LETTERS], 'company-a')).toEqual({ scale: LETTERS })
-    expect(scaleFor(null, ['S', 'EXTRA LARGE'], [EU, LETTERS], 'company-a')).toEqual({ scale: LETTERS })
-    const two = scaleFor(null, ['S', 'M'], [LETTERS, GLOVES], 'company-a')
-    expect('problem' in two && two.problem).toMatchObject({ column: 'sizeScale', message: expect.stringContaining('LETTERS, GLOVES') })
-    const none = scaleFor(null, ['3XL'], [LETTERS], 'company-a')
-    expect('problem' in none && none.problem.column).toBe('size')
+  const of = (name: string, sizes: string[], extra: Partial<ScaleFact> = {}): ScaleFact => ({ id: `id-${name}`, code: name.toUpperCase().replace(/[^A-Z0-9]+/g, '-'), name, companyId: null, status: 'ACTIVE', sizes: sizes.map((code, at) => size(code, at + 1)), ...extra })
+  const chosen = (words: string, sizes: string[], scales: ScaleFact[], made: { name: string; sizes: string[] } | null = null) => {
+    const answer = scaleFor(null, sizes, scales, 'company-a', { words, made })
+    return 'problem' in answer ? answer.problem.message : `${answer.scale.id === '' ? 'NEW ' : ''}${answer.scale.name}`
+  }
+  const NUMBERS = ['44', '46', '48', '50', '52', '54', '56', '58', '60']
+
+  it('takes the list that is there for the same body; none is: a list is made, never a refusal', () => {
+    expect(scaleFor(null, ['S', 'XL'], [EU, LETTERS], 'company-a', { words: 'letters' })).toEqual({ scale: LETTERS })
+    expect(scaleFor(null, ['S', 'EXTRA LARGE'], [EU, LETTERS], 'company-a', { words: 'letters' })).toEqual({ scale: LETTERS })
+    // The list the file proposes, else one of its own sizes; a code that is taken gets a number.
+    const made = { name: 'Boots 36 to 47', sizes: ['36', '37', '39-42'] }
+    expect(scaleFor(null, ['37'], [LETTERS], 'company-a', { made })).toMatchObject({ scale: { id: '', code: 'BOOTS-36-47', name: 'Boots 36 to 47', sizes: [{ code: '36', label: null }, { code: '37', label: null }, { code: '39_42', label: '39-42' }] } })
+    expect(scaleFor(null, ['37'], [{ ...LETTERS, code: 'BOOTS-36-47' }], 'company-a', { made })).toMatchObject({ scale: { code: 'BOOTS-36-47-2' } })
+    expect(scaleFor(null, ['3XL'], [LETTERS], 'company-a')).toMatchObject({ scale: { id: '', name: '3XL', sizes: [{ code: '3XL' }] } })
     expect(scaleFor('letters', ['S'], [LETTERS, GLOVES], 'company-a')).toEqual({ scale: LETTERS })
     const theirs = scaleFor('B-ONLY', ['50'], [OTHERS], 'company-a')
     expect('problem' in theirs && theirs.problem.message).toContain('another company')
     // Another company's scale is never picked by itself.
-    expect(scaleFor(null, ['50'], [OTHERS], 'company-a')).toMatchObject({ problem: { column: 'size' } })
+    expect(scaleFor(null, ['50'], [OTHERS], 'company-a')).toMatchObject({ scale: { id: '' } })
+  })
+
+  it('never takes the list of another body, however short it is', () => {
+    const men = of('44 to 60', NUMBERS, { men: true })
+    const women = of('Donna 38 to 50', ['38', '40', '42', '44', '46', '48', '50'])
+    expect(chosen('Giacca Uomo Race', ['46', '48', '50'], [women, men])).toBe('44 to 60')
+    expect(chosen('Giacca Donna Race', ['46', '48', '50'], [women, men])).toBe('Donna 38 to 50')
+    // The usual measures are a man's: not for a woman, not for a child, not where nobody says who it is for.
+    expect(chosen('Giacca Donna Race', ['44', '46'], [men])).toBe('NEW 44 to 46, women')
+    expect(chosen('Giacca Bimbo Race', ['44', '46'], [men])).toBe('NEW 44 to 46, children')
+    expect(chosen('Giacca Race', ['44', '46'], [men])).toBe('NEW 44 to 46')
+    expect(chosen('Giacca Race', NUMBERS, [men])).toBe('NEW 44 to 60, from the shop')
+    // Feet, hands, a chest; a shirt by its neck; a list that says what the product does not say.
+    expect(chosen('Giacca Race', ['S', 'M', 'L'], [of('Gloves S to XL', ['S', 'M', 'L', 'XL'])])).toBe('NEW S to L')
+    expect(chosen('Giacca Race', ['38', '40', '42'], [of('Boots 36 to 47', ['36', '37', '38', '39', '40', '41', '42'])])).toBe('NEW 38 to 42')
+    expect(chosen('Giacca Race', ['38', '40', '42'], [of('37 to 44', ['37', '38', '39', '40', '41', '42', '43', '44'])])).toBe('NEW 38 to 42')
+    expect(chosen('Giacca Race', ['S', 'M', 'L'], [of('Knee sliders', ['S', 'M', 'L'])])).toBe('NEW S to L')
+    // Another country's 44 is no 44 of ours.
+    expect(chosen('Giacca Uomo Race', ['US 44', 'US 46'], [men])).toBe('NEW US 44 to US 46, men')
+    expect(chosen('Scarpe Race', ['UK 8', 'UK 9'], [of('Gloves 6 to 12', ['6', '7', '8', '9'])])).toBe('NEW Shoes UK 8 to UK 9')
+    expect(chosen('Giacca Uomo Race', ['EU 44', 'EU 46'], [men])).toBe('44 to 60')
+  })
+
+  it('the proposed name first, then the only one; of several a sheet without a proposal asks', () => {
+    const lists = [of('Boots 36 to 47', ['36', '37', '38', '39', '40']), of('Boots 36 to 40', ['36', '37', '38', '39', '40'])]
+    expect(chosen('boots Race', ['37', '38'], lists, { name: 'Boots 36 to 40', sizes: ['36', '37', '38'] })).toBe('Boots 36 to 40')
+    expect(chosen('boots Race', ['37', '38'], [lists[0]!], { name: 'Boots 37 to 39', sizes: ['37', '38', '39'] })).toBe('Boots 36 to 47')
+    expect(chosen('boots Race', ['37', '38'], lists, { name: 'Boots 37 to 39', sizes: ['37', '38', '39'] })).toBe('NEW Boots 37 to 39')
+    expect(chosen('boots Race', ['37', '38'], lists)).toBe('Several lists hold these sizes (Boots 36 to 47, Boots 36 to 40): name one in the column Size scale.')
+  })
+
+  it('what the check chose stands in the rows, and the write never looks again', () => {
+    const jacket = (extra: RowValues = {}) => rows({ sku: 'J-44', family: 'DEMO-J', familyName: 'Giacca Donna Demo', colour: 'Nero', size: '44', ...extra }, { sku: 'J-46', family: 'DEMO-J', familyName: 'Giacca Donna Demo', colour: 'Nero', size: '46' })
+    const plan = (scales: ScaleFact[]) => judgeFamilies(jacket(), facts({ scales })).families[0]!
+    const fresh = settledRows(plan([]), jacket())
+    expect([...fresh.values()].map((values) => [values.sizeScale, values.sizeList])).toEqual([[undefined, '44 to 46, women: 44, 46'], [undefined, undefined]])
+    const there = of('Donna 38 to 50', ['38', '40', '42', '44', '46', '48', '50'])
+    expect(settledRows(plan([there]), jacket()).get(2)).toMatchObject({ sizeScale: 'DONNA-38-TO-50' })
+    // A list that was made since the check, the right one or not, is not taken.
+    const sheet = rows(...fresh.values())
+    expect(judgeFamilies(sheet, facts({ scales: [there], settled: true })).families).toMatchObject([{ sizeScaleId: '', newList: { name: '44 to 46, women' } }])
+    // Rows of a check without a choice are not written.
+    expect(judgeFamilies(jacket(), facts({ scales: [there], settled: true })).families).toEqual([])
+  })
+
+  it('"made to measure" is no size', () => {
+    for (const words of ['MTM', 'Su misura', 'Made to measure', 'Maßanfertigung', 'Sur mesure', 'Custom'])
+      expect(commerceRowProblems({ sku: 'X-1', family: 'X', colour: 'Nero', size: words })[0]?.message, words).toBe(`“${words}” means made to measure, and that is no size: take this row out of the file.`)
   })
 
   it('starts a family whole or not at all', () => {
     const sheet = [...sample()]
     sheet[3] = { ...sheet[3]!, values: { ...sheet[3]!.values, size: '58' } }
+    // No scale holds 50, 52 and 58: a list of them is made with the family.
     const judged = judgeFamilies(sheet, facts())
-    expect(judged.families).toEqual([])
-    // No scale holds 50, 52 and 58: a problem of the family, said on each of its rows.
-    expect(judged.issues.every((list) => list.some((issue) => issue.message.includes('No size scale holds every size')))).toBe(true)
+    expect(judged.families).toMatchObject([{ family: 'DEMO-TOUR', sizeScaleId: '', newList: { name: '50 to 58' }, sizes: ['50', '52', '58'] }])
 
     const named = judgeFamilies(sample().map((row) => ({ ...row, values: { ...row.values, sizeScale: 'EU-JKT', ...(row.rowNumber === 4 ? { size: '58' } : {}) } })), facts())
-    expect(judged.families).toEqual([])
+    expect(named.families).toEqual([])
     expect(named.issues[2]![0]!.message).toContain('EU-JKT has no active size 58')
     expect(named.issues[1]).toEqual([{ column: 'family', message: 'Family DEMO-TOUR is started whole or not at all: row 4 has a problem.' }])
   })

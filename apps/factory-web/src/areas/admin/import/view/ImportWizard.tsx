@@ -97,7 +97,7 @@ interface WizardParts {
 
 /** The wizard in a centred dialog (full sheet on a phone); the cancel confirm in its own small one. */
 /** What an import settles by itself, in our words (ShapedSheet `notes`). */
-const NOTES: readonly string[] = ['PRODUCTS', 'BRAND', 'NO_PARENT', 'NO_COLOUR', 'SKU_NO_COLOUR', 'ONE_SIZE']
+const NOTES: readonly string[] = ['PRODUCTS', 'BRAND', 'NO_PARENT', 'NO_COLOUR', 'SKU_NO_COLOUR', 'ONE_SIZE', 'SIZE_LISTS']
 
 /** The file is another program's: nothing is asked about it, and a ZIP of it is read too. */
 const asItComes = (importers: readonly Importer[], key: string): boolean => importers.find((importer) => importer.key === key)?.zip === true
@@ -485,9 +485,10 @@ function Checked({
         <Banner tone="info" title={t('imp.notes.title')}>
           <ul className="fw-adm-list">
             {layout.notes.filter((note) => NOTES.includes(note.code)).map((note) => (
-              <li key={note.code}>{t(`imp.notes.${note.code}`, { count: note.count })}</li>
+              <li key={note.code}>{t(`imp.notes.${note.code}`, { count: note.count, names: (note.names ?? []).join(' · ') })}</li>
             ))}
           </ul>
+          {phaseOf(job) === 'planned' && <p>{t('imp.notes.stay')}</p>}
         </Banner>
       )}
       {/* Another program's file: which column is which was no question, and is none now. */}

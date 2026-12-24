@@ -8,7 +8,7 @@ import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { IMPORT_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
 import { cellMetaOf, type NumberFormat } from '@nexus/factory-domain/imports/cells'
-import type { RowAction } from '@nexus/factory-domain/imports/importer'
+import type { ImportNote, RowAction } from '@nexus/factory-domain/imports/importer'
 import { importMachine, sheetTypeProblem, type CsvEncoding, type ImportMode, type RowOutcome } from '@nexus/factory-domain/imports/job'
 import { command, type CommandCaller, type CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext, type RequestContext } from '../../core/context'
@@ -92,7 +92,7 @@ export interface Layout {
   readonly columns: readonly { readonly index: number; readonly header: string; readonly column: string }[]
   readonly ignored: readonly { readonly index: number; readonly header: string; readonly reason: string }[]
   /** What another program's file left open and the import settled (ShapedSheet). */
-  readonly notes?: readonly { readonly code: string; readonly count: number }[]
+  readonly notes?: readonly ImportNote[]
 }
 
 export const layoutOf = (row: { readonly layout: unknown }): Layout | null => (row.layout ?? null) as Layout | null

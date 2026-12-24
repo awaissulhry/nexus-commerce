@@ -122,7 +122,7 @@ export const layoutSchema = z.object({
   columns: z.array(z.object({ index: z.number(), header: z.string(), column: z.string() })),
   ignored: z.array(z.object({ index: z.number(), header: z.string(), reason: z.string() })),
   /** What the other program's file left open and the import settled: said once. */
-  notes: z.array(z.object({ code: z.string(), count: z.number() })).optional(),
+  notes: z.array(z.object({ code: z.string(), count: z.number(), names: z.array(z.string()).optional() })).optional(),
 })
 export type Layout = z.infer<typeof layoutSchema>
 

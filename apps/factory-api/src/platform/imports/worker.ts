@@ -8,7 +8,7 @@ import { events as fileEvents } from '@nexus/factory-domain/files/events'
 import { events as importEvents } from '@nexus/factory-domain/imports/events'
 import type { NumberFormat } from '@nexus/factory-domain/imports/cells'
 import { mapHeaders } from '@nexus/factory-domain/imports/headers'
-import { keyOf, keyValues, markValues, splitRowIssues, unmarkValues, type ExistingRecord, type Importer, type RowIssue, type RowValues } from '@nexus/factory-domain/imports/importer'
+import { keyOf, keyValues, markValues, splitRowIssues, unmarkValues, type ExistingRecord, type Importer, type ImportNote, type RowIssue, type RowValues } from '@nexus/factory-domain/imports/importer'
 import { IMPORT_LIMITS, importMachine, type CsvEncoding } from '@nexus/factory-domain/imports/job'
 import { applyCheck, parseRow, planner } from '@nexus/factory-domain/imports/plan'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
@@ -244,6 +244,7 @@ export async function planImport(caller: CommandCaller, jobId: string, work: Imp
     }
 
     const run = planner(importer)
+    const settled: ImportNote[] = []
     const context = { numberFormat: job.numberFormat as NumberFormat }
     // Rows that belong together are judged with all of the sheet; the plan is written in batches either way.
     const judged = importer.groupOf ? Math.max(1, sheet.rows.length) : IMPORT_LIMITS.planBatchSize
@@ -253,11 +254,14 @@ export async function planImport(caller: CommandCaller, jobId: string, work: Imp
       const checkable = adapter.check ? parsed.filter((row) => row.errors.length === 0 && row.key !== null) : []
       const read =
         keys.length === 0 && checkable.length === 0
-          ? { records: [] as readonly ExistingRecord[], refusals: [] as RowIssue[][] }
+          ? { records: [] as readonly ExistingRecord[], refusals: [] as RowIssue[][], chosen: new Map<number, RowValues>() as ReadonlyMap<number, RowValues>, notes: [] as readonly ImportNote[] }
           : await readOnly(caller, async (tx) => ({
               records: keys.length === 0 ? [] : await adapter.load(tx, keys.map((key) => keyValues(importer, key)), scope),
               refusals: await checkRows(adapter, tx, checkable.map((row) => ({ rowNumber: row.rowNumber, key: keyValues(importer, row.key!), values: row.values })), scope, starter),
+              chosen: adapter.settle?.(tx, checkable.map((row) => ({ rowNumber: row.rowNumber, key: keyValues(importer, row.key!), values: row.values }))) ?? new Map<number, RowValues>(),
+              notes: adapter.notes?.(tx) ?? [],
             }), importer.groupOf ? WHOLE_SHEET_MS : undefined)
+      settled.push(...read.notes)
       // owr-b-67 (A7): a row the check only WARNS about is planned as usual and keeps its warnings; any other issue refuses it.
       const refused = new Map<(typeof checkable)[number], RowIssue[]>()
       const warned = new Map<number, RowIssue[]>()
@@ -266,7 +270,7 @@ export async function planImport(caller: CommandCaller, jobId: string, work: Imp
         if (splitRowIssues(issues).hard.length > 0) refused.set(row, issues)
         else if (issues.length > 0) warned.set(row.rowNumber, issues)
       })
-      const answered = parsed.map((row) => (refused.has(row) ? { ...row, errors: refused.get(row)! } : row))
+      const answered = parsed.map((row) => (refused.has(row) ? { ...row, errors: refused.get(row)! } : read.chosen.has(row.rowNumber) ? { ...row, values: read.chosen.get(row.rowNumber)! } : row))
       const planned = run.plan(answered, existingByKey(importer, read.records))
       const warningsOf = (row: (typeof planned)[number]) => (row.action === 'CREATE' || row.action === 'UPDATE' ? warned.get(row.rowNumber) : undefined)
       for (let at = 0; at < planned.length; at += IMPORT_LIMITS.planBatchSize, batch++) {
@@ -306,7 +310,7 @@ export async function planImport(caller: CommandCaller, jobId: string, work: Imp
         const applyNow = job.mode === 'APPLY'
         if (applyNow) assertTransition(importMachine, 'PLANNED', 'APPLYING', { planned: true })
         const data = {
-          layout: json(layout),
+          layout: json(settled.length > 0 ? { ...layout, notes: [...(layout.notes ?? []), ...settled] } : layout),
           rowCount: counts.reduce((sum, entry) => sum + entry._count._all, 0),
           createCount: count('CREATE'),
           updateCount: count('UPDATE'),
@@ -360,7 +364,7 @@ export async function applyPlan(caller: CommandCaller, jobId: string, work: Impo
   const adapter = processImporters().get(job.importerKey)
   if (!adapter) return failJob(caller, jobId, { error: `The importer ${job.importerKey} is not available in this version of the factory.` }, causationId)
   const importer = adapter.importer
-  const scope: ImportScope = { companyId: job.companyId }
+  const scope: ImportScope = { companyId: job.companyId, applying: true }
   // The person who applies (the starter, for a job started in mode APPLY): the adapter's row check judges for them.
   const applier = adapter.check ? await starterOf(caller, job.applyRequestedById ?? job.createdById) : null
   // owr-b-67 (A7): the override kept on the job ("Import anyway…"); none: the warned rows are skipped.

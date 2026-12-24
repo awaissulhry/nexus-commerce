@@ -514,7 +514,10 @@
       "SKU_NO_COLOUR_one": "In 1 product some SKUs have no colour in the shop. They get the colour “–”.",
       "SKU_NO_COLOUR_other": "In {count} products some SKUs have no colour in the shop. They get the colour “–”.",
       "ONE_SIZE_one": "1 product has no size in the shop. It gets “One size”.",
-      "ONE_SIZE_other": "{count} products have no size in the shop. They get “One size”."
+      "ONE_SIZE_other": "{count} products have no size in the shop. They get “One size”.",
+      "SIZE_LISTS_one": "It also makes 1 list of sizes that you do not have yet: {names}.",
+      "SIZE_LISTS_other": "It also makes {count} lists of sizes that you do not have yet: {names}.",
+      "stay": "Products and lists of sizes stay. What you do not want you can put in the archive."
     }
   }
 }

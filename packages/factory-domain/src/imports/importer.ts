@@ -116,10 +116,16 @@ export interface FileSheet {
   readonly headers: readonly string[]
   readonly rows: readonly SheetRow[]
 }
+/** What an import settles by itself, said once before it starts: how many, and which (by name, where that helps). */
+export interface ImportNote {
+  readonly code: string
+  readonly count: number
+  readonly names?: readonly string[]
+}
 /** The same sheet with the importer's columns; `issues`: why the file is not one to import, in words; `notes`: what was settled, said once. */
 export interface ShapedSheet extends FileSheet {
   readonly issues?: readonly Issue[]
-  readonly notes?: readonly { readonly code: string; readonly count: number }[]
+  readonly notes?: readonly ImportNote[]
 }
 export interface ImportFile {
   /** The workbook's sheet that is read when the person names none; without it the first. */

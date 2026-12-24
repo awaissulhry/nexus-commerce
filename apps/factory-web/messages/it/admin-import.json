@@ -514,7 +514,10 @@
       "SKU_NO_COLOUR_one": "In 1 prodotto alcuni SKU non hanno un colore nel negozio. Ricevono il colore “–”.",
       "SKU_NO_COLOUR_other": "In {count} prodotti alcuni SKU non hanno un colore nel negozio. Ricevono il colore “–”.",
       "ONE_SIZE_one": "1 prodotto non ha una taglia nel negozio. Riceve “Taglia unica”.",
-      "ONE_SIZE_other": "{count} prodotti non hanno una taglia nel negozio. Ricevono “Taglia unica”."
+      "ONE_SIZE_other": "{count} prodotti non hanno una taglia nel negozio. Ricevono “Taglia unica”.",
+      "SIZE_LISTS_one": "Crea anche 1 elenco di taglie che non hai ancora: {names}.",
+      "SIZE_LISTS_other": "Crea anche {count} elenchi di taglie che non hai ancora: {names}.",
+      "stay": "I prodotti e gli elenchi di taglie restano. Quello che non vuoi lo puoi archiviare."
     }
   }
 }

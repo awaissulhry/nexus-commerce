@@ -16,7 +16,8 @@ const read = (of: FileSheet) => {
   expect(made.issues ?? []).toEqual([])
   const mapping = mapHeaders(commerceStylesImporter.columns, made.headers)
   expect(mapping.issues).toEqual([])
-  return made.rows.map((row) => Object.fromEntries(mapping.columns.flatMap(({ index, column }) => (row.cells[index] === null ? [] : [[column, row.cells[index]]]))))
+  // The list of sizes that a product's first row carries has its own test below.
+  return made.rows.map((row) => Object.fromEntries(mapping.columns.flatMap(({ index, column }) => (row.cells[index] === null || column === 'sizeList' ? [] : [[column, row.cells[index]]]))))
 }
 
 // Products › Import & export › Export existing products: words, then keys, and an action beside each field.
@@ -55,6 +56,17 @@ describe('the export to bring: Catalog import & export, "Edit and re-import"', (
     expect(said).toMatchObject({ colour: 'Verde', size: 'M' })
     const [family] = read(export3({ sku: 'B', name: 'Seed', ean: '2000000000015', size: 'M' }, { sku: 'B-M', parent: 'B', size: 'M' }))
     expect(family).toEqual({ sku: 'B', name: 'Seed', productType: 'OTHER', style: 'B' })
+  })
+
+  it('says once for each product, on its first row, which sizes belong together; "One size" in any words is one size', () => {
+    const file = export3(
+      { sku: 'A', name: 'Stivali Prova', type: 'boots' }, { sku: 'A-36', parent: 'A', color: 'Nero', size: '36' }, { sku: 'A-38', parent: 'A', color: 'Nero', size: '38' }, { sku: 'A-37', parent: 'A', color: 'Nero', size: '37' },
+      { sku: 'B', name: 'Stivali Tour', type: 'boots' }, { sku: 'B-37', parent: 'B', color: 'Nero', size: '37' }, { sku: 'C-U', name: 'Zaino', color: 'Nero', size: 'Taglia unica' },
+    )
+    const { headers, rows } = shape(file)
+    const column = (name: string) => rows.map((row) => row.cells[headers.indexOf(name)])
+    expect(column('Sizes that belong together')).toEqual(['Boots 36 to 38: 36, 37, 38', null, null, null, 'Boots 36 to 38: 36, 37, 38', null, null])
+    expect(column('Size').at(-1)).toBe(ONE_SIZE)
   })
 
   it('keeps the shop\'s word where only that says that the product protects; a word that the name says already is not said twice', () => {
