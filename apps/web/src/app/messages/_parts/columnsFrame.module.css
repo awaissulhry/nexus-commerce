@@ -1,0 +1,24 @@
+.desk { display: grid; grid-template-columns: 344px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); flex: 1; height: 100%; min-height: 0; background: var(--nds-bg); font-size: var(--nds-font-size-base); }
+.desk[data-end] { grid-template-columns: 344px minmax(0, 1fr) 324px; }
+.desk:not([data-end]) .end { display: none; }
+.start, .main, .end { min-width: 0; min-height: 0; overflow: hidden; }
+.start { border-inline-end: 1px solid var(--nds-border); }
+.main { display: flex; flex-direction: column; }
+.end { display: flex; flex-direction: column; border-inline-start: 1px solid var(--nds-border); }
+
+@media (max-width: 1240px) and (min-width: 761px) {
+  .desk { grid-template-columns: 300px minmax(0, 1fr); }
+  .desk[data-end] { grid-template-columns: 300px minmax(0, 1fr) 300px; }
+}
+/* A small window: the facts lie over the chat, so the write box keeps its room. */
+@media (max-width: 1100px) and (min-width: 761px) {
+  .desk[data-end] { position: relative; grid-template-columns: 300px minmax(0, 1fr); }
+  .desk[data-end] .end { position: absolute; inset-block: 0; inset-inline-end: 0; z-index: 3; width: 324px; background: var(--nds-surface); box-shadow: var(--nds-shadow-pop); }
+}
+@media (max-width: 760px) {
+  .desk, .desk[data-end] { grid-template-columns: minmax(0, 1fr); }
+  .start, .main, .end, .desk:not([data-end]) .end { display: none; border: 0; }
+  .desk[data-step='start'] .start { display: block; }
+  .desk[data-step='main'] .main { display: flex; }
+  .desk[data-step='end'] .end { display: flex; }
+}

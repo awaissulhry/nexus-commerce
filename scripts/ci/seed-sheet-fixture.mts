@@ -104,6 +104,9 @@ await client.connect()
 const seeded: Record<string, unknown> = {}
 try {
   await client.query('BEGIN')
+  /* The two sale-date columns are not in schema.prisma (`apps/api/src/services/pim/sale-window.ts` says why): production has
+     them from migration 20260913_mx1_sale_price_window, a database built from baseline.sql does not, and refuses every sale. */
+  await client.query(`ALTER TABLE "ChannelListing" ADD COLUMN IF NOT EXISTS "salePriceStart" DATE, ADD COLUMN IF NOT EXISTS "salePriceEnd" DATE`)
   await client.query(`SELECT set_config('nexus.workspace_id', $1, true)`, [workspace])
   const exists = await client.query(`SELECT 1 FROM "Workspace" WHERE id = $1`, [workspace])
   if (!exists.rowCount) throw new Error(`business ${workspace} does not exist — run prepare-test-database (and seed-smoke) first`)
@@ -124,7 +127,7 @@ try {
   await client.query(`INSERT INTO "StockLocation" (id, "workspaceId", type, code, name, "warehouseId", "updatedAt")
     SELECT $1, "workspaceId", 'WAREHOUSE', code, name, id, now() FROM "Warehouse" WHERE id = $2 AND "workspaceId" = $3
     ON CONFLICT ("warehouseId") DO NOTHING`, [`e2e_sheet_stock_${workspace}`, stockWarehouse, workspace])
-  const stockLocation = await client.query(`SELECT 1 FROM "StockLocation" WHERE "warehouseId" = $1 AND "workspaceId" = $2 AND "isActive" AND type = 'WAREHOUSE'`, [stockWarehouse, workspace])
+  const stockLocation = await client.query(`SELECT id FROM "StockLocation" WHERE "warehouseId" = $1 AND "workspaceId" = $2 AND "isActive" AND type = 'WAREHOUSE'`, [stockWarehouse, workspace])
   if (!stockLocation.rowCount) throw new Error('the default warehouse has no active warehouse stock location; the seed will not change an existing location')
 
   // ── markets and connections ────────────────────────────────────────────────────────────────────────────
@@ -199,6 +202,14 @@ try {
           "listingStatus", "isPublished", "platformAttributes", "updatedAt")
         SELECT 'l_' || id, $2, id, $3, $4, $5, $6, $7, 'DRAFT', false, $8::jsonb, now() FROM unnest($1::text[]) AS id`,
       [[f.id, ...ids], workspace, f.channel, f.channelMarket, f.market, f.region, connections[f.channel], JSON.stringify(f.attributes)])
+      /* Amazon: a whole sale on every variation, below the price of 10 and above every minimum the sweep types. Amazon takes a
+         price, a start and an end together, so one of the three cells can only be changed where the other two are filled. */
+      if (f.channel === 'AMAZON') await client.query(`UPDATE "ChannelListing" SET "salePrice" = 9.5, "salePriceStart" = current_date + 1, "salePriceEnd" = current_date + 120
+        WHERE "workspaceId" = $2 AND "productId" = ANY($1::text[])`, [ids, workspace])
+      // A counted number per variation: "Pinned" keeps the number a listing has, and is refused where nobody counted any
+      // (`matrix-write.service.ts`, NO_NUMBER_TO_PIN) — a fixed 0 is never made up.
+      await client.query(`INSERT INTO "StockLevel" (id, "workspaceId", "locationId", "productId", quantity, available, "lastUpdatedAt")
+        SELECT 'e2e_stock_' || id, $2, $3, id, 25, 25, now() FROM unnest($1::text[]) AS id`, [ids, workspace, stockLocation.rows[0].id])
     }
     seeded[f.scope] = {
       family: f.id, sku: f.sku, name: `E2E sheet ${f.label} ${nonce}`, variations: ids.length,

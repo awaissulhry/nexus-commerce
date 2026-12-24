@@ -1,0 +1,30 @@
+.list { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.row { position: relative; display: flex; border-bottom: 1px solid var(--nds-border-subtle); }
+.row:hover { background: var(--nds-surface-hover); }
+.row[data-ticked] { background: var(--nds-surface-raised); }
+.row[data-on] { background: var(--nds-wash-primary); }
+.row[data-on]::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: var(--nds-primary); }
+.tick { flex: none; padding: var(--nds-space-10) 0 0 var(--nds-space-12); }
+.open { flex: 1; min-width: 0; display: flex; gap: var(--nds-space-10); padding: var(--nds-space-10) var(--nds-space-12) var(--nds-space-10) var(--nds-space-8); text-align: start; color: inherit; text-decoration: none; }
+.open:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: -2px; }
+.pic { flex: none; width: 44px; height: 44px; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-white); object-fit: contain; }
+.pic[data-none] { display: inline-flex; align-items: center; justify-content: center; background: var(--nds-surface-sunken); color: var(--nds-text-3); }
+.words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.grey { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--nds-space-7); padding-top: var(--nds-space-2); }
+.line1 { display: flex; align-items: center; gap: var(--nds-space-6); height: 18px; }
+.dot { flex: none; width: 8px; height: 8px; border-radius: var(--nds-radius-full); background: var(--nds-primary); }
+.name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text); }
+.name[data-unread] { font-weight: var(--nds-font-weight-bold); }
+.clock { display: inline-flex; align-items: center; gap: var(--nds-space-4); flex: none; font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-medium); font-variant-numeric: tabular-nums; color: var(--nds-text-muted); }
+.clock[data-tone='danger'] { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-bold); }
+.clock[data-tone='warning'] { color: var(--nds-warning-text); font-weight: var(--nds-font-weight-bold); }
+.first, .en { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.first { margin-top: 2px; font-size: var(--nds-font-size-sm-plus); line-height: 18px; color: var(--nds-text); }
+.en { min-height: 16px; font-size: var(--nds-font-size-sm); line-height: 16px; color: var(--nds-text-muted); }
+.tags { display: flex; align-items: center; gap: var(--nds-space-6); min-width: 0; margin-top: var(--nds-space-6); }
+.end { height: 1px; }
+@media (max-width: 760px) {
+  .pic { width: 48px; height: 48px; }
+  /* The tick's label is 44 px tall on a phone: it starts at the row's edge, so its box stays beside the name. */
+  .tick { padding-top: 0; }
+}

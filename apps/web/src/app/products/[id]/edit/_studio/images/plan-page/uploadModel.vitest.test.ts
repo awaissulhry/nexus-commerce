@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { MediaPlan } from '@nexus/shared/media-plan'
 
 import type { LibraryAsset, MediaRead } from './model'
-import { fileNameContext, libraryUpdate, placementOps, rowFromFile, type UploadRow, type UploadStatus } from './uploadModel'
+import { fileNameContext, goesWords, itemFromAnswer, libraryUpdate, needsWord, placementOps, plannedSlots, rowFromFile, settledBatches, uploadOrder, uploadView, type UploadItem, type UploadRow, type UploadStatus } from './uploadModel'
 
 const ids = (...list: string[]) => list.map(assetId => ({ assetId }))
 const asset = (id: string, extra: Partial<LibraryAsset> = {}): LibraryAsset => ({ id, productId: 'root', url: `https://cdn.test/${id}.jpg`, alt: null, mediaType: 'IMAGE',
@@ -37,8 +37,8 @@ describe('upload dialog', () => {
       row('gale-black-detail.jpg', { kind: 'new', assetId: 'a2' }),
       row('size-chart-it.jpg', { kind: 'new', assetId: 'cit' }),
       row('size-chart-de.jpg', { kind: 'new', assetId: 'cde' }),
-      row('cover-again.jpg', { kind: 'exact', assetId: 'cover' }),
-      row('look-alike.jpg', { kind: 'similar', candidate: { id: 'n1', url: 'u', label: 'n1' } }, { set: 'value:color:black' }),
+      row('cover-again.jpg', { kind: 'exact', assetId: 'cover' }, { goes: 'set' }),
+      row('look-alike.jpg', { kind: 'similar', candidate: { id: 'n1', url: 'u', label: 'n1' } }, { set: 'value:color:black', goes: 'set', choice: 'use' }),
       row('giallo-swatch.jpg', { kind: 'new', assetId: 'sw' }),
       row('broken.jpg', { kind: 'failed', message: 'Too large' }),
     ]
@@ -56,7 +56,7 @@ describe('upload dialog', () => {
   })
   it('a look-alike that is another SKU\'s copy of a picture places the picture\'s library card, and counts as already there', () => {
     const withCopies: MediaRead = { ...read, library: read.library.map(a => a.id === 'n1' ? { ...a, copies: ['n1-kid'] } : a) }
-    const placed = placementOps(withCopies, { layer: 'SHARED' }, [row('nero-again.jpg', { kind: 'similar', candidate: { id: 'n1-kid', url: 'u', label: 'n1' } }, { set: 'common' })])
+    const placed = placementOps(withCopies, { layer: 'SHARED' }, [row('nero-again.jpg', { kind: 'similar', candidate: { id: 'n1-kid', url: 'u', label: 'n1' } }, { set: 'common', choice: 'use' })])
     expect(placed.ops).toEqual([{ op: 'insert', set: 'common', assetIds: ['n1'] }])
     expect(placementOps(withCopies, { layer: 'SHARED' }, [row('nero-again.jpg', { kind: 'exact', assetId: 'n1-kid' }, { set: 'value:color:black' })]).skipped).toEqual(['nero-again.jpg'])
   })
@@ -65,5 +65,37 @@ describe('upload dialog', () => {
       .toEqual({ languages: [{ id: 'cit', languageTag: 'it' }, { id: 'cde', languageTag: 'de' }, { id: 'a1', languageTag: 'zxx' }], groups: [{ ids: ['cit', 'cde'], join: null }] })
     expect(libraryUpdate([row('size-chart-es.jpg', { kind: 'exact', assetId: 'chart-es' }), row('size-chart-fr.jpg', { kind: 'new', assetId: 'cfr' })]).groups)
       .toEqual([{ ids: ['cfr'], join: 'chart-es' }])
+  })
+})
+
+describe('the upload window', () => {
+  const item = (name: string, status: UploadStatus, extra: Partial<UploadItem> = {}): UploadItem => ({ ...row(name, status), size: 1, part: 1, notes: [], at: null, batch: null, away: false, byHand: false, ...extra })
+  const SHARED_AT = { key: null, market: null }
+  it('a name that says nothing asks for a place; it never goes to Common by itself', () => {
+    const camera = item('IMG_4471.jpg', { kind: 'new', assetId: 'z' })
+    expect([camera.goes, goesWords(read, camera, undefined)]).toEqual(['ask', ''])
+    expect(placementOps(read, { layer: 'SHARED' }, [camera]).ops).toEqual([])
+    expect(item('T-NERO_lining.jpg', { kind: 'waiting' }).goes).toBe('set')
+  })
+  it('says the slot each file will really get: a row has no holes, and the versions of one chart share a slot', () => {
+    const items = [item('gale-black-01.jpg', { kind: 'waiting' }), item('gale-black-9.jpg', { kind: 'waiting' }), item('gale-black-detail.jpg', { kind: 'waiting' }), item('size-chart-it.jpg', { kind: 'waiting' }), item('size-chart-de.jpg', { kind: 'waiting' }), item('t_ps02.jpg', { kind: 'waiting' })]
+    const slots = plannedSlots(read, SHARED_AT, items)
+    expect(items.map(i => goesWords(read, i, slots.get(i.key)))).toEqual(['Nero · MAIN', 'Nero · 3', 'Nero · 4', 'Common · 1 · Italian', 'Common · 1 · German', 'Safety · PS1'])
+  })
+  it('safety photos of one market go to all Amazon markets: Amazon has one set', () => {
+    const at = { key: 'LISTING:AMAZON:GLOBAL:a:', market: 'DE' }
+    expect(uploadView(item('x_ps01.jpg', { kind: 'waiting' }), at)).toEqual({ layer: 'LISTING', destination: at.key })
+    expect(uploadView(item('gale-black-01.jpg', { kind: 'waiting' }), at)).toEqual({ layer: 'LISTING', destination: at.key, market: 'DE' })
+  })
+  it('shows what needs a person first, and places a batch only when all of it is in', () => {
+    const list = [item('gale-black-01.jpg', { kind: 'new', assetId: 'a' }, { batch: 'x' }), item('gale-black-02.jpg', { kind: 'uploading' }, { batch: 'x' }), item('IMG_1.jpg', { kind: 'new', assetId: 'b' }), item('gale-black-03.jpg', { kind: 'failed', message: 'x', part: 0.31 }, { batch: 'y' })]
+    expect(uploadOrder(list).map(i => i.fileName)).toEqual(['gale-black-03.jpg', 'IMG_1.jpg', 'gale-black-02.jpg', 'gale-black-01.jpg'])
+    expect(settledBatches(list).map(b => b.map(i => i.fileName))).toEqual([['gale-black-03.jpg']])
+    expect(needsWord({ status: { kind: 'similar', candidate: { id: 'c', url: '', label: 'c' } }, choice: 'ask', goes: 'set' })).toBe(true)
+  })
+  it('a file that waited since yesterday stands where it was dropped', () => {
+    const answer = { id: 'u1', state: 'READY' as const, fileName: 'IMG_9.jpg', fileSize: 10, message: null, notes: [], photo: { id: 'p', url: 'https://cdn.test/p.jpg', width: 1, height: 1, fileSize: 10, label: 'IMG_9' }, looksLike: null, createdAt: '' }
+    expect(itemFromAnswer({ ...answer, target: { set: 'value:color:black', position: 2 } }, context, () => SHARED_AT)).toMatchObject({ set: 'value:color:black', position: 2, goes: 'set', at: SHARED_AT, away: true, status: { kind: 'new', assetId: 'p' } })
+    expect(itemFromAnswer({ ...answer, target: null }, context, () => SHARED_AT)).toMatchObject({ goes: 'ask', at: null })
   })
 })

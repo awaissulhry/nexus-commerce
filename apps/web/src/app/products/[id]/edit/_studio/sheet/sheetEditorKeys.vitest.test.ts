@@ -178,6 +178,8 @@ interface KeyCase {
   choose: (m: Mounted, spec: Spec) => unknown | Promise<unknown>
   /** The editor commits the moment the choice is made (a native select): Enter and Tab must not undo it. */
   commitsOnChoice?: boolean
+  /** What is typed in the editor before the choice, where the editor reports it at once (the Escape cases). */
+  typed?: (m: Mounted) => void
   /** What the column's own setter does to the committed value before it is written (compared after this). */
   normalize?: (value: unknown) => unknown
 }
@@ -205,6 +207,7 @@ const CASES: Record<string, Case> = {
   },
   MeasureEditor: {
     value: { value: 10, unit: 'kg' },
+    typed: (m) => m.change(labelled(m, 'Value')!, '7'),
     // The unit list is a ListboxPanel inside the editor: ↓ then Enter/Tab must carry the unit.
     choose: (m) => {
       const units = m.find((n) => n.props.role === 'listbox')!
@@ -390,5 +393,29 @@ describe.each(['Enter', 'Tab'] as const)('%s commits the operator\'s choice, wha
   })
   it('covers at least one mounted case per editor with a choice', () => {
     expect(new Set(cases().map((m) => nameOf(m.editor))).size).toBeGreaterThanOrEqual(10)
+  })
+})
+
+/** Escape still saves in these: the cause is in the design system, and its change waits for a yes. */
+const ESCAPE_SAVES_UNTIL_THE_DESIGN_SYSTEM_CHANGE = ['MeasureEditor']
+
+describe('Escape keeps the stored value, whatever was chosen before it', () => {
+  const cases = distinctCases().filter((m) => !('na' in (CASES[nameOf(m.editor)] ?? { na: '' })) && !(CASES[nameOf(m.editor)] as KeyCase).commitsOnChoice && !ESCAPE_SAVES_UNTIL_THE_DESIGN_SYSTEM_CHANGE.includes(nameOf(m.editor)))
+  it.each(cases.map((m) => [`${nameOf(m.editor)}${m.wrapper ? ' (inside the formula-aware wrapper)' : ''} · ${m.builder} · ${m.column}`, m]))('%s', async (_label, m) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const keyCase = CASES[nameOf(m.editor)] as KeyCase
+      const { mounted, session } = await open(m, keyCase)
+      keyCase.typed?.(mounted)
+      await keyCase.choose(mounted, m.spec)
+      let ended = gridKey(mounted, session, focusedIn(mounted), 'Escape', m.def.suppressKeyboardEvent)
+      // A search field may take the first Escape to clear itself.
+      if (!ended) ended = gridKey(mounted, session, focusedIn(mounted), 'Escape', m.def.suppressKeyboardEvent)
+      expect(ended, 'Escape did not end the edit').not.toBeNull()
+      expect(ended!.value, 'Escape saved what was chosen').toEqual(session.params.initialValue)
+      mounted.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

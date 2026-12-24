@@ -1,0 +1,20 @@
+.scroll { overflow-x: auto; scrollbar-width: thin; }
+.table { min-width: 100%; width: max-content; font-size: var(--nds-font-size-sm); font-variant-numeric: tabular-nums; }
+.row { display: grid; grid-template-columns: 60px repeat(var(--sizes), minmax(30px, 1fr)); align-items: stretch; }
+.label { position: sticky; inset-inline-start: 0; z-index: 1; display: flex; align-items: center; background: var(--nds-surface); font-weight: var(--nds-font-weight-medium); color: var(--nds-text-muted); white-space: nowrap; }
+.cell { display: flex; align-items: center; justify-content: center; padding: 3px 1px; line-height: 17px; text-align: center; color: var(--nds-text-2); }
+.row[data-kind='head'] .cell { padding-top: 5px; font-weight: var(--nds-font-weight-bold); color: var(--nds-text); }
+.row[data-kind='own'] .cell b { font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); color: var(--nds-text); }
+.row[data-kind='own'] .cell b[data-zero] { color: var(--nds-danger-text); }
+.row[data-kind='cm'] .cell { font-size: var(--nds-font-size-xs); line-height: 13px; }
+.row:last-child .cell { padding-bottom: 6px; }
+.cell[data-mark='ordered'] { background: var(--nds-surface-sunken); }
+.cell[data-mark='wanted'] { background: var(--nds-primary-soft); color: var(--nds-text); }
+.row[data-kind='head'] .cell[data-mark] { border-radius: var(--nds-radius-sm) var(--nds-radius-sm) 0 0; }
+.row[data-kind='head'] .cell[data-mark='wanted'] { background: var(--nds-primary); color: var(--nds-text-inverse); }
+.row:last-child .cell[data-mark] { border-radius: 0 0 var(--nds-radius-sm) var(--nds-radius-sm); }
+.fba { display: inline-flex; align-items: center; gap: 3px; }
+.legend { display: flex; flex-wrap: wrap; gap: var(--nds-space-4) var(--nds-space-14); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.legend span { display: inline-flex; align-items: center; gap: var(--nds-space-5); }
+.legend i { width: 12px; height: 12px; border-radius: var(--nds-radius-xs); background: var(--nds-surface-sunken); border: 1px solid var(--nds-border); }
+.legend i[data-mark='wanted'] { background: var(--nds-primary); border-color: var(--nds-primary); }

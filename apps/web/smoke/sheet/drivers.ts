@@ -9,6 +9,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { elsewhereInRow, type ApiColumn, type ScopeName } from './grid'
 import { normalizeFitGarment, readFitGarment, type FitGarment } from '@nexus/shared/fit-garment'
+import { unitChoiceLabels } from '@/design-system/grid/renderers/shapeFormat'
 
 export type EditorId =
   | 'FormulaCellEditor' | 'SelectPanelEditor' | 'ListPanelEditor' | 'MeasureEditor' | 'ReferenceSelectEditor'
@@ -180,11 +181,17 @@ export function pickFor(editor: EditorId, column: ApiColumn, current: unknown, n
     }
     case 'FormulaCellEditor': {
       if (column.kind === 'number') {
-        const min = typeof column.validation?.min === 'number' ? column.validation.min : 0
+        // Amazon refuses a maximum price below the price it has to hold: the seeded price is 10.
+        const min = typeof column.validation?.min === 'number' ? column.validation.min : /maximum_seller_allowed_price$/.test(column.key) ? 20 : 0
         const value = min + 7 + n + (current === min + 7 + n ? 10 : 0)
         return { input: String(value), wire: value, shows: String(value) }
       }
-      if (column.kind === 'date') { const day = `2026-10-${String(11 + n + (current === `2026-10-${11 + n}` ? 3 : 0)).padStart(2, '0')}`; return { input: day, wire: day, shows: day } }
+      if (column.kind === 'date') {
+        // Counted from today: Amazon takes no restock date that has passed, so a fixed day went red when it came.
+        const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+        const day = inDays(40 + n) === current ? inDays(50 + n) : inDays(40 + n)
+        return { input: day, wire: day, shows: day }
+      }
       // A product identifier must be one: digits of its own length, with a valid check digit (made up, never assigned).
       const code = { gtin: 13, ean: 13, upc: 12 }[column.key as 'gtin' | 'ean' | 'upc']
       if (code) { const id = withCheckDigit(`20${String(Date.now() % 1e8).padStart(8, '0')}${n}`.slice(0, code - 1)); return { input: id, wire: id, shows: id } }
@@ -234,6 +241,8 @@ export function pickFor(editor: EditorId, column: ApiColumn, current: unknown, n
 /* ── gestures ─────────────────────────────────────────────────────────────────────────────────────────────── */
 
 const popup = (page: Page) => page.locator('.ag-popup-editor')
+/** The unit as the list names it (`KILOGRAM` reads "kg" since 2026-10-05); the cell stores, and a paste takes, the channel's code. */
+const unitName = (column: ApiColumn, unit: string) => unitChoiceLabels(column.unitOptions ?? []).find((choice) => choice.value === unit)?.label ?? unit
 const isMac = process.platform === 'darwin'
 const selectAll = isMac ? 'Meta+A' : 'Control+A'
 
@@ -382,11 +391,11 @@ export const DRIVERS: Record<EditorId, Driver> = {
   MeasureEditor: {
     kinds: ['measure'],
     // A digit opens on the number (P0); Tab goes to the units; ↓ to the unit; Enter saves both.
-    keyboard: async ({ page, pick }) => {
+    keyboard: async ({ page, column, pick }) => {
       const [value, unit] = pick.input.split(' ')
       await typeToStart(page, value)
       await page.keyboard.press('Tab')
-      if (unit) await arrowTo(page, unit)
+      if (unit) await arrowTo(page, unitName(column, unit))
       await page.keyboard.press('Enter')
     },
     mouse: async (ctx) => {
@@ -394,7 +403,7 @@ export const DRIVERS: Record<EditorId, Driver> = {
       await ctx.cell.dblclick({ position: { x: 10, y: 10 } })
       await expect(popup(ctx.page)).toBeVisible()
       await popup(ctx.page).getByRole('textbox', { name: 'Value' }).fill(value)
-      if (unit) await popup(ctx.page).getByRole('option', { name: unit, exact: true }).click()
+      if (unit) await popup(ctx.page).getByRole('option', { name: unitName(ctx.column, unit), exact: true }).click()
       await clickAway(ctx)
     },
     paste: async ({ page, cell, pick }) => paste(page, pick.input, cell),

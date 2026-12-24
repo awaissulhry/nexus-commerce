@@ -17,6 +17,15 @@ export interface LibraryAsset {
   id: string; productId: string; url: string; alt: string | null; mediaType: string
   width: number | null; height: number | null; mimeType: string | null; fileSize: number | null
   languageTag: string; versionGroupId: string | null; label: string
+  /** MAIN, ALT, LIFESTYLE, SWATCH … — what kind of photo it is. */
+  type?: string
+  /** A video's still picture and its length. */
+  posterUrl?: string | null; durationSec?: number | null
+  /** What a screen reader says, per language ("it" → …). */
+  altByLanguage?: Record<string, string> | null
+  createdAt?: string
+  /** The whole name, when `label` is its short form (`shortNames.ts`). */
+  fullName?: string
   /** The same picture stored again (another SKU's copy, or the same bytes at another address): one card, these ids
    *  resolve to it (2026-09-28: the library showed one picture once per SKU). */
   copies?: string[]

@@ -1,0 +1,17 @@
+.line { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 var(--nds-space-14); max-height: 20px; overflow: hidden; line-height: 20px; border-radius: var(--nds-radius-sm); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); text-decoration: none; white-space: nowrap; }
+.line:hover { color: var(--nds-text); }
+.line:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+.item { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
+.item b { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text); }
+.item i { flex: none; width: 7px; height: 7px; border-radius: var(--nds-radius-full); background: var(--nds-text-3); }
+.item[data-tone='success'] i { background: var(--nds-live); }
+.item[data-tone='warning'] { color: var(--nds-warning-text); font-weight: var(--nds-font-weight-semibold); }
+.item[data-tone='warning'] b { color: inherit; }
+.item[data-tone='warning'] i { background: var(--nds-warning); }
+.item[data-tone='danger'] { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-bold); }
+.item[data-tone='danger'] b { color: inherit; font-weight: inherit; }
+.item[data-tone='danger'] i { background: var(--nds-danger); }
+
+/* One row only: what does not fit steps out of sight, so on a crowded line the channels that need a look stand first. */
+.line[data-crowded] .item[data-tone='danger'], .line[data-crowded] .item[data-tone='warning'] { order: -1; }
+.single { flex-wrap: nowrap; justify-content: flex-start; align-items: center; max-height: none; min-height: 44px; padding: 0 var(--nds-space-12); border-bottom: 1px solid var(--nds-border-subtle); background: var(--nds-surface); }

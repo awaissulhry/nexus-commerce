@@ -1,0 +1,37 @@
+.wrap { display: flex; flex-direction: column; gap: var(--nds-space-10); }
+.list { display: flex; flex-direction: column; gap: var(--nds-space-10); margin: 0; padding: 0; list-style: none; }
+.day { display: flex; justify-content: center; }
+.day > span { padding: 1px var(--nds-space-10); border-radius: var(--nds-radius-full); background: var(--nds-surface); border: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); line-height: 18px; color: var(--nds-text-muted); }
+.notice { align-self: center; max-width: 84%; padding: var(--nds-space-6) var(--nds-space-12); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-sm); line-height: 17px; text-align: center; color: var(--nds-text-2); white-space: pre-line; overflow-wrap: anywhere; }
+.notice span { display: block; color: var(--nds-text-muted); }
+.item { display: flex; flex-direction: column; gap: var(--nds-space-8); }
+.msg { display: flex; flex-direction: column; gap: var(--nds-space-4); width: 84%; }
+.msg[data-ours] { margin-inline-start: auto; }
+.meta { display: flex; align-items: center; gap: var(--nds-space-8); min-width: 0; min-height: 22px; font-size: var(--nds-font-size-sm); font-variant-numeric: tabular-nums; color: var(--nds-text-muted); }
+.meta > * { flex: none; }
+.who { display: inline-flex; align-items: center; gap: var(--nds-space-4); flex: 0 1 auto !important; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--nds-font-weight-bold); color: var(--nds-text); }
+.state { display: inline-flex; align-items: center; gap: 3px; flex: 0 1 auto !important; min-width: 0; color: var(--nds-text-muted); }
+.state[data-tone='success'] { color: var(--nds-success-text); }
+.state[data-tone='info'] { color: var(--nds-text-link); font-weight: var(--nds-font-weight-semibold); }
+.state[data-tone='warning'] { color: var(--nds-warning-text); font-weight: var(--nds-font-weight-bold); }
+.state[data-tone='danger'] { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-bold); }
+.state svg { flex: none; }
+.grow { flex: 1 1 0 !important; }
+.bubble { padding: var(--nds-space-10) var(--nds-space-14); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-2xl); background: var(--nds-surface); }
+.msg:not([data-ours]) .bubble { border-start-start-radius: var(--nds-radius-xs); }
+.msg[data-ours] .bubble { border-start-end-radius: var(--nds-radius-xs); background: var(--nds-primary-soft); border-color: var(--nds-tonal-border); }
+.msg[data-leaving] .bubble { border-style: dashed; opacity: 0.82; }
+.msg[data-picked] .bubble { border-color: var(--nds-primary); box-shadow: inset 0 0 0 1px var(--nds-primary); }
+.text { margin: 0; font-size: var(--nds-font-size-base-plus); line-height: 20px; color: var(--nds-text); white-space: pre-line; overflow-wrap: anywhere; }
+.en { margin: var(--nds-space-6) 0 0; padding-top: var(--nds-space-6); border-top: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm-plus); line-height: 18px; color: var(--nds-text-muted); white-space: pre-line; overflow-wrap: anywhere; }
+.msg[data-ours] .en { border-top-color: var(--nds-tonal-border); }
+.action { display: flex; align-items: center; gap: var(--nds-space-5); margin: var(--nds-space-6) 0 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.files { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); margin-top: var(--nds-space-6); }
+.file { display: inline-flex; align-items: center; gap: var(--nds-space-5); padding: var(--nds-space-3) var(--nds-space-8); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-sm); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-link); text-decoration: none; overflow-wrap: anywhere; }
+.file[data-gone] { color: var(--nds-text-2); }
+.fileNote { font-weight: var(--nds-font-weight-medium); color: var(--nds-text-muted); }
+.photo { display: block; max-width: 220px; max-height: 180px; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-white); object-fit: contain; }
+.photoLink { display: inline-flex; border-radius: var(--nds-radius-lg); }
+.photoLink:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+.greyLine { display: block; margin-block: var(--nds-space-4); }
+@media (max-width: 760px) { .msg, .notice { width: 94%; } .notice { width: auto; } }

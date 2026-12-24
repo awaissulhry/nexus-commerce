@@ -1,0 +1,38 @@
+.card {
+  display: flex; flex-direction: column; gap: var(--nds-space-8);
+  padding: var(--nds-space-12) var(--nds-space-14) var(--nds-space-14);
+  border: 1px solid var(--nds-tonal-border); border-radius: var(--nds-radius-2xl); background: var(--nds-surface);
+}
+.head { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; }
+.sizes { display: inline-flex; align-items: center; gap: var(--nds-space-4); flex: none; color: var(--nds-text-3); }
+.from, .to {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 24px; padding: 0 var(--nds-space-6);
+  border-radius: var(--nds-radius-sm); font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-bold);
+}
+.from { background: var(--nds-surface-sunken); color: var(--nds-text-2); text-decoration: line-through; }
+.to { background: var(--nds-primary); color: var(--nds-text-inverse); }
+.title { margin: 0; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); line-height: 20px; color: var(--nds-text); }
+.stock { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
+.wrong { margin-inline-start: auto; flex: none; }
+.why { margin: 0; font-size: var(--nds-font-size-sm-plus); line-height: 18px; color: var(--nds-text-2); }
+.steps { gap: var(--nds-space-8) !important; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr) !important; }
+.stacked .steps { grid-template-columns: minmax(0, 1fr) !important; }
+.card :global(.nds-selcard) { padding: var(--nds-space-10) var(--nds-space-12); gap: var(--nds-space-4); font-size: var(--nds-font-size-base); line-height: 18px; }
+/* The picked step already has its frame, its ground and its reply below: the "Selected" line would only add height. */
+.card :global(.nds-selcard-mark) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.card :global(.nds-selcard), .card :global(.nds-selcard-group > *) { width: 100%; }
+.what { font-size: var(--nds-font-size-sm); line-height: 16px; }
+.warn { display: inline-flex; align-items: flex-start; gap: var(--nds-space-4); font-size: var(--nds-font-size-sm); line-height: 16px; font-weight: var(--nds-font-weight-semibold); color: var(--nds-warning-text); }
+.warn svg { flex: none; margin-top: 1.5px; }
+.stacked .head { flex-wrap: wrap; }
+.stacked .title { flex: 1; min-width: 60%; }
+@media (max-width: 760px) {
+  .head { flex-wrap: wrap; row-gap: var(--nds-space-6); }
+  .title { flex: 1; min-width: 60%; }
+  .card { padding: var(--nds-space-10); gap: var(--nds-space-6); }
+  .card :global(.nds-selcard) { padding: var(--nds-space-8) var(--nds-space-10); }
+}
+.after { display: flex; flex-direction: column; gap: var(--nds-space-6); margin: 0; padding: 0; list-style: none; }
+.after li { display: flex; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm-plus); line-height: 18px; color: var(--nds-text-2); }
+.after li span { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; border-radius: var(--nds-radius-full); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); color: var(--nds-text); }
+.effect { margin: var(--nds-space-8) 0 0; font-size: var(--nds-font-size-sm); line-height: 17px; color: var(--nds-text-2); }

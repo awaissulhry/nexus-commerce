@@ -85,6 +85,8 @@ export function useMediaPlan(productId: string) {
     if (!read || (event.id && event.id !== read.rootId && event.id !== read.productId)) return
     if (event.meta?.writer === writer) return
     const layer = typeof event.meta?.layer === 'string' ? event.meta.layer : null
+    // A place was read, or a send went on: the photos themselves did not change (`usePlaces` hears it).
+    if (layer && /^(LIVE|PUBLISH):/.test(layer)) return
     if (layer && (own.current.get(layer) ?? 0) > Date.now() - 5000) return
     refreshSoon()
   })

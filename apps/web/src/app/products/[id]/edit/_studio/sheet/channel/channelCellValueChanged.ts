@@ -19,6 +19,7 @@ import { channelResetOffer } from '../sheetReset';
 import { slotFanOut } from '../slotListColumns';
 import { wholeListWriteField } from './provenance';
 import { channelWriteGate, channelWriteIdentity, rowIdOf } from './rows';
+import { saleCellsWaitingFor } from './saleParts';
 import type { ChannelScopeChannel, ChannelSheetRow, SheetColumn, StudioCellValue } from './types';
 
 /** A content edit that writes through to the shared record, waiting for the person's yes (the gate's "acknowledge"). */
@@ -175,6 +176,12 @@ export function channelCellValueChanged(parts: ChannelCellValueChangedParts): (e
         const onOutcome = undo.edit({ rowId: e.data.rowId, colId, before, after: history ? history.after : e.newValue }, e.source);
         const replay = shopifyValue ? takeShopifyReplayIntent(e.data.values?.[colId]) : undefined;
         writer.set(e.data.rowId, colId, replay === 'reset' ? null : e.newValue, { row: e.data, intent: replay ?? 'set', onOutcome });
+        // The parts of an Amazon sale that were refused for want of this one leave with it, as one save and one ⌘Z step.
+        if (e.source !== 'undo' && e.source !== 'redo') for (const part of saleCellsWaitingFor(colId, (key) => tracker.get(e.data!.rowId, key)?.state)) {
+            const shown = e.data.values?.[part]?.value ?? null;
+            const partOutcome = undo.edit({ rowId: e.data.rowId, colId: part, before: shown, after: shown }, e.source);
+            writer.set(e.data.rowId, part, shown, { row: e.data, onOutcome: partOutcome });
+        }
     };
     return handle;
 }

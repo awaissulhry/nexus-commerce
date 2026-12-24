@@ -1,0 +1,32 @@
+/*
+ * Messages — the frame. Chats fills the room under the bars and never scrolls as a whole: each column scrolls alone
+ * (`data-messages-fill`; the room is what the app leaves, so a bar on top of the page takes its own height). On a phone an
+ * open chat has its own Back, so the band is not drawn (`data-messages-bare`), and the band is one row: the tabs say where
+ * you are. `--messages-keyboard` = the height of a phone's keyboard, so the write box stays above it.
+ */
+#main-content:has([data-messages-fill]) { display: flex; flex-direction: column; overflow: hidden; }
+#main-content:has([data-messages-fill]) > :last-child { flex: 1 1 0; min-height: 0; }
+.nds-area-frame:has([data-messages-fill]) { flex: 1 1 0; min-height: 0; overflow: hidden; margin-bottom: var(--messages-keyboard, 0px); }
+.nds-area-frame:has([data-messages-fill]) > .nds-area-frame-sheet { flex: 1 1 0; min-height: 0; overflow: hidden; padding: 0; }
+/* The strip keeps 4 px round its tabs for the focus ring; in the 48 px band that lifts the words off the title's line. */
+.nds-area-frame:has([data-messages-area]) .nds-detailhdr-tabs .nds-tabs.scrollable { padding-block: 0; background: none; }
+.nds-area-frame:has([data-messages-area]) .nds-detailhdr-tabs .nds-tab:focus-visible { outline-offset: -3px; }
+/* The pages stand in full; the line of the channels takes the room that is left. */
+.nds-area-frame:has([data-messages-area]) .nds-detailhdr-tabs { flex: 0 0 auto; }
+.nds-area-frame:has([data-messages-area]) .nds-detailhdr-title { flex: none; }
+.nds-area-frame:has([data-messages-area]) .nds-detailhdr-right { flex: 1 1 0; min-width: 0; justify-content: flex-end; }
+.nds-area-frame:has([data-messages-area]) .nds-detailhdr-status { flex: 1 1 0; min-width: 0; }
+
+/* "Done. Undo" stands for ten seconds: over the end of the list, never over the write box and its buttons. */
+@media (min-width: 761px) {
+  body:has([data-messages-fill]) .nds-toasts { bottom: calc(36px + var(--nds-space-10)); left: calc(var(--rail-reserve, var(--nds-rail-collapsed)) + var(--nds-space-12)); width: 320px; align-items: flex-start; transform: none; }
+}
+
+@media (max-width: 760px) {
+  .nds-area-frame:has([data-messages-area]) .nds-detailhdr-tabs { flex: 1 1 auto; }
+  .nds-area-frame:has([data-messages-area]) .nds-detailhdr-right { display: none; }
+  .nds-area-frame:has([data-messages-area]) .nds-detailhdr.dense.has-tabs .nds-detailhdr-title { display: none; }
+  .nds-area-frame:has([data-messages-area]) .nds-detailhdr.dense.has-tabs { padding-inline: var(--nds-space-4); }
+  .nds-area-frame:has([data-messages-area]) .nds-detailhdr.dense.has-tabs .nds-detailhdr-row { padding-block: 0; }
+  .nds-area-frame:has([data-messages-bare]) > .nds-area-frame-band { display: none; }
+}
