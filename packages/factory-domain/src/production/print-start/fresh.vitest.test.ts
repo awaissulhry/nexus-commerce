@@ -356,6 +356,17 @@ describe('the print is silent only about what was chosen or approved after the l
     // Only the design of that line: it says nothing about the others.
     expect(statesOf(false)).toEqual({ states: ['FRESH', 'QUIET', 'FRESH', 'FRESH'], offered: [] })
   })
+  it('a page of a design that the customer sent after the yes to the picture of the order: chosen once, asked no more', () => {
+    const [first, second] = [{ line: 0 }, { line: 1 }]
+    const story: readonly Event[] = [{ is: 'BY_HAND', ...first }, { is: 'PICTURE_OF_LINE', ...first }, { is: 'ASK_SHOWN' }, { is: 'YES' }, { is: 'SEVERAL_FROM_CUSTOMER', ...second }, { is: 'WHICH', ...second }, { is: 'ASK_SHOWN' }, { is: 'YES' }]
+    let world = start(2)
+    const states = story.map((event) => {
+      world = play(world, event)!
+      expect(wrong(world), said([event])).toBeNull()
+      return designStands(factsOf(world)).lines.get('line-1')!.state
+    })
+    expect(states).toEqual(['QUIET', 'QUIET', 'QUIET', 'NONE', 'OLD', 'FRESH', 'FRESH', 'FRESH'])
+  })
   it('two people in the same moment: a choice that did not see the yes is not saved by its clock', () => {
     const [drawing, next] = ['a', 'b'].map((id) => ({ id, keys: [id], from: [id], goneAt: null, prints: true, picture: false }))
     const question = (id: string, file: typeof drawing, at: number): Question => ({ id, line: null, answer: 'YES', askedAt: at - 10, at, files: [file!] })

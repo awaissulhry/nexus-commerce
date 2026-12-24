@@ -97,7 +97,9 @@ const isOfALine = (facts: DesignFacts, file: AskedFile): boolean => facts.lines.
 /** What the question showed of the whole order: not only the design of one line, or the design of one line that is the order's picture. */
 const wholeOf = (facts: DesignFacts, question: Question): readonly AskedFile[] => question.files.filter((file) => file.picture || !isOfALine(facts, file))
 /** A design that a person of the office put on the line itself: the picture of the order, when it is another line's design, says nothing about it. */
-const hasOwnDesign = ({ shows, own }: PrintingLine): boolean => shows !== null && shows.at !== null && (shows.page === null || isSame(own, shows.page.of))
+const hasOwnDesign = (line: PrintingLine): boolean => line.shows !== null && line.shows.at !== null && (line.shows.page === null || isPageOfOwn(line))
+/** It prints a page of the design that lies on the line itself. */
+const isPageOfOwn = ({ shows, own }: PrintingLine): boolean => shows !== null && shows.page !== null && isSame(own, shows.page.of)
 /** Whether the question says anything about this line. One that showed only the designs of other lines does not; one that showed nothing neither. */
 const speaksOf = (facts: DesignFacts, question: Question, line: PrintingLine): boolean =>
   question.files.length > 0 && (question.line !== null ? question.line === line.id : question.files.some((file) => !isOfALine(facts, file) || belongsTo(line, file.from) || (file.picture && !hasOwnDesign(line))))
@@ -150,6 +152,9 @@ function standsAsItIs(facts: DesignFacts, line: PrintingLine): LineStands {
   // A design that was put on the line by hand was chosen at that moment. A question that shows this very design changes nothing about it.
   const changedAt = Math.max(itself ? 0 : (last?.at ?? 0), ...(last?.files ?? []).map((file) => file.goneAt ?? 0), picture?.at ?? 0, line.productAt ?? 0, shows.at === null ? (line.chosenAt ?? 0) : 0)
   if (page === null && chosenAt >= changedAt) return answered('FRESH')
+  // So was a page of the line's own design. The person saw the picture of the order too, for nobody had chosen anything here yet: from that press on it says nothing about this line.
+  const nth = (id: string | null): number => facts.questions.findIndex((question) => question.id === id)
+  if (isPageOfOwn(line) && chosenAt >= changedAt && (last === null || shows.seen.some((said) => said.question !== null && nth(said.question) >= 0 && nth(said.question) < nth(last.id)))) return answered('FRESH')
   // Said while a question stood that was withdrawn since: then the time tells.
   if (shows.seen.some((said) => said.question !== null && said.at >= changedAt && !facts.questions.some((question) => question.id === said.question))) return answered('FRESH')
   const otherProduct = page ? page.product !== line.product : (line.productAt ?? 0) > chosenAt
