@@ -97,6 +97,9 @@ export interface ErrorGroupsQuery {
   cursor?: string
 }
 
+/** The mute and the solved of the Channels page stand in the same table (channel-desk/faults.ts); they are no raw errors. */
+export const PROBLEM_STATE_OPERATION = 'channel-problem'
+
 /**
  * GET /api/sync-logs/error-groups — error groups seen since `since` (default the last 7 days), ACTIVE unless a status
  * (or ALL) is named, newest first by cursor, with a count per resolution status for the filter chips.
@@ -109,7 +112,7 @@ export async function listErrorGroups(q: ErrorGroupsQuery) {
     : new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
 
   const where: Prisma.SyncLogErrorGroupWhereInput = {
-    lastSeen: { gte: since },
+    lastSeen: { gte: since }, operation: { not: PROBLEM_STATE_OPERATION },
   }
   if (status !== 'ALL') where.resolutionStatus = status
   if (q.channel) where.channel = q.channel
@@ -124,7 +127,7 @@ export async function listErrorGroups(q: ErrorGroupsQuery) {
     // Counts per resolution status for the filter chip badges.
     prisma.syncLogErrorGroup.groupBy({
       by: ['resolutionStatus'],
-      where: { lastSeen: { gte: since } },
+      where: { lastSeen: { gte: since }, operation: { not: PROBLEM_STATE_OPERATION } },
       _count: { _all: true },
     }),
   ])

@@ -63,7 +63,7 @@ describe('the order window', () => {
   it('🔴 one read holds it all: the reason with its button, the lines, all sizes, the buyer, the note, the chat', async () => {
     const w = await open('w-open')
     expect(w.needs.map((n) => n.kind)).toEqual(['WANTS_SIZE'])
-    expect(w.needs[0].verbs[0]).toMatchObject({ id: 'change_size', about: '43' })
+    expect(w.needs[0].verbs).toMatchObject([{ id: 'change_size', about: '43', held: expect.stringContaining('cannot change the size of an order yet') }, { id: 'reply' }, { id: 'keep_size', about: '42' }])
     expect(w.lines).toMatchObject([{ name: 'Stivale Prova', size: '42', quantity: 1 }])
     expect(w.sizes).toMatchObject([{ cells: [{ size: '42', here: 9, ordered: true }, { size: '43', here: 2, amazon: 6, wanted: true }] }])
     expect(w.buyer).toMatchObject({ id: 'c1', name: 'Marco Prova', email: 'marco@example.test', country: 'IT', language: 'Italian', otherOrders: 1, otherReturns: 1, decision: null, address: ['Via Prova 1', '10100 Torino'] })
@@ -75,7 +75,7 @@ describe('the order window', () => {
   })
   it('🔴 a grey button says why: before it left, after it left, and when Amazon ships it', async () => {
     const [before, after, amazon] = [await open('w-open'), await open('w-gone'), await open('w-amazon')]
-    expect(before.actions).toMatchObject({ hold: { held: null }, cancel: { held: null }, change_size: { held: null }, refund: { held: 'When the parcel has left.' }, ship_anyway: { held: 'Nobody blocked this buyer.' } })
+    expect(before.actions).toMatchObject({ hold: { held: null }, cancel: { held: null }, change_size: { held: expect.stringContaining('yet') }, refund: { held: 'When the parcel has left.' }, ship_anyway: { held: 'Nobody blocked this buyer.' } })
     expect(after.actions).toMatchObject({ hold: { held: 'The parcel has left.' }, cancel: { held: 'The parcel has left.' }, refund: { held: null }, return: { held: null } })
     expect(amazon.actions).toMatchObject({ cancel: { held: 'Amazon ships this order. Only the buyer can cancel it.' }, change_size: { held: expect.stringContaining('Amazon ships') } })
     expect(amazon.row.shipBy, "Amazon's clock is not ours").toBeNull()

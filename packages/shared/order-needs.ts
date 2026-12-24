@@ -4,7 +4,7 @@
  * read or written here.
  *
  * An order can have several reasons. They come back in the order a person should take them: a parcel that must not leave
- * (cancel, wrong size, risky buyer) before one that cannot leave (no stock), before a question, before a paper. The first is
+ * (cancel, blocked buyer, wrong size, risky buyer) before one that cannot leave (no stock), before a question, before a paper. The first is
  * the reason of its row; the numbers on the chips count that one, so they add up to "All".
  *
  * `turn`: YOU = a person has to do something. OTHERS = the buyer, the channel or a time decides, and it goes on by itself:
@@ -132,21 +132,22 @@ export function needsOf(f: NeedFacts, now: Date, timeZone = 'Europe/Rome'): Need
     if (f.buyerCancels && !f.cancel) {
       add('BUYER_CANCELS', { tone: 'warning', title: `${f.buyer} pressed Cancel on ${f.channelName}`, short: 'Not shipped. Does not count against us', verbs: [{ id: 'confirm_cancel', label: 'Confirm cancel' }, write] })
     }
+    if (f.block) {
+      // Red until a person decides: it has no end, so the order can become late here.
+      add('BLOCKED_BUYER', { tone: 'danger', title: bare(f.block.words), short: `No label until you decide${f.shipBy ? `. Ship by ${momentWords(f.shipBy, now, timeZone)}` : ''}`, verbs: [{ id: 'cancel', label: 'Cancel order' }, { id: 'ship_anyway', label: 'Ship anyway' }] })
+    }
     const wants = f.chat?.toAnswer ? f.chat.wants : null
     if (wants) {
       const ordered = f.sizes.ordered.length === 1 ? f.sizes.ordered[0] : null
       add('WANTS_SIZE', {
         tone: 'warning', by: earliest(f.shipBy, f.chat!.clock?.by ?? null), title: wants.size ? `${f.buyer} wants size ${wants.size}${ordered ? `, not ${ordered}` : ''}` : `${f.buyer} wants another size`,
         short: wants.size && wants.here !== null ? (wants.here > 0 ? `${wants.here} of ${wants.size} here. The right reply is ready` : `No ${wants.size} here`) : 'Nobody said which one yet',
-        verbs: [{ id: 'change_size', label: wants.size ? 'Change size' : 'Reply', ...(wants.size ? { about: wants.size } : {}) }, ...(ordered ? [{ id: 'keep_size' as const, label: `Keep ${ordered}`, about: ordered }] : [])],
+        verbs: [...(wants.size ? [{ id: 'change_size' as const, label: 'Change size', about: wants.size }] : []), f.chat!.copyOnly ? { id: 'copy_reply', label: 'Copy the reply' } : { id: 'reply', label: 'Reply' }, ...(ordered ? [{ id: 'keep_size' as const, label: `Keep ${ordered}`, about: ordered }] : [])],
       })
     }
-    if (f.block) {
-      // Red until a person decides: it has no end, so the order can become late here.
-      add('BLOCKED_BUYER', { tone: 'danger', title: bare(f.block.words), short: `No label until you decide${f.shipBy ? `. Ship by ${momentWords(f.shipBy, now, timeZone)}` : ''}`, verbs: [{ id: 'cancel', label: 'Cancel order' }, { id: 'ship_anyway', label: 'Ship anyway' }] })
-    } else if (f.oldMark) {
+    if (!f.block && f.oldMark) {
       add('OLD_MARK', { tone: 'warning', title: 'This buyer was marked Rejected in the past', short: 'Nobody noted by whom. The parcel can ship meanwhile', verbs: [{ id: 'block_buyer', label: 'Block this buyer' }, { id: 'clear_mark', label: 'Take the mark away' }] })
-    } else if (f.risk) {
+    } else if (!f.block && f.risk) {
       add('RISKY_BUYER', { tone: 'warning', title: 'Check this buyer before you ship', short: f.risk.why.length ? upper(f.risk.why.join(', ')) : 'Nexus finds this order unusual', verbs: [{ id: 'buyer_safe', label: 'Release' }, { id: 'cancel', label: 'Cancel order' }] })
     }
     const unlinked = f.stock?.short.find((s) => s.reason === 'UNLINKED')

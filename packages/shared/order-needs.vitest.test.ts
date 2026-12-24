@@ -37,9 +37,9 @@ describe('why an order waits', () => {
     expect(kinds({ buyerCancels: true, cancel: { state: 'ASKED', since: null } })).toEqual(['CANCEL_ASKED'])
   })
   it('wants another size: which one, how many are here, and "Keep L"', () => {
-    expect(first({ chat: chat({ wants: { size: 'M', here: 3 }, clock: { by: at(5), tone: 'warning', words: '5 h left' } }) })).toMatchObject({ kind: 'WANTS_SIZE', title: 'Marco F. wants size M, not L', short: '3 of M here. The right reply is ready', by: at(5).toISOString(), verbs: [{ id: 'change_size', about: 'M' }, { id: 'keep_size', label: 'Keep L', about: 'L' }] })
+    expect(first({ chat: chat({ wants: { size: 'M', here: 3 }, clock: { by: at(5), tone: 'warning', words: '5 h left' } }) })).toMatchObject({ kind: 'WANTS_SIZE', title: 'Marco F. wants size M, not L', short: '3 of M here. The right reply is ready', by: at(5).toISOString(), verbs: [{ id: 'change_size', about: 'M' }, { id: 'reply' }, { id: 'keep_size', label: 'Keep L', about: 'L' }] })
     expect(first({ chat: chat({ wants: { size: 'M', here: 0 } }) }).short).toBe('No M here')
-    expect(kinds({ chat: chat({ wants: { size: null, here: null } }) })).toEqual(['WANTS_SIZE'])
+    expect(first({ chat: chat({ wants: { size: null, here: null } }) })).toMatchObject({ kind: 'WANTS_SIZE', verbs: [{ id: 'reply' }, { id: 'keep_size' }] })
   })
 
   it('🔴 a blocked buyer is red until a person decides, with who and when, "Cancel order" and "Ship anyway"', () => {

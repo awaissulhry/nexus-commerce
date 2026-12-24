@@ -27,7 +27,7 @@ import { lineProducts } from '../supply/inbound-line-product.js'
 import { userNames } from '../supply/inbound-user-names.js'
 import { amazonShipsOrder, hasLeftOrder, type FactOrderRow } from './order-facts.js'
 import { rowsOf } from './all-orders.js'
-import { linesOfOrder, verbsFor } from './needs-you.js'
+import { linesOfOrder, NO_CHANGE_SIZE, verbsFor } from './needs-you.js'
 import { shipToOf } from './ship-to.js'
 
 const SIZES_MAX = 3
@@ -83,7 +83,7 @@ function buttons(input: { panel: ReturnType<typeof actionsOf>; order: FactOrderR
   const blocked = input.needs.some((n) => n.kind === 'BLOCKED_BUYER')
   return {
     hold: right('outbound.manage', panel.hold), release: right('outbound.manage', panel.release), ship_anyway: right('outbound.manage', blocked ? free : { held: 'Nobody blocked this buyer.' }),
-    change_size: right('messages.send', amazon ? { held: 'Amazon ships this order: nobody can change it.' } : left ? { held: 'The parcel has left.' } : order.status === 'CANCELLED' ? { held: 'This order is cancelled.' } : !input.hasSize ? { held: 'Nothing in this order has a size.' } : free),
+    change_size: right('messages.send', amazon ? { held: 'Amazon ships this order: nobody can change it.' } : left ? { held: 'The parcel has left.' } : order.status === 'CANCELLED' ? { held: 'This order is cancelled.' } : !input.hasSize ? { held: 'Nothing in this order has a size.' } : { held: NO_CHANGE_SIZE }),
     address: right('orders.edit', panel.address), cancel: right('orders.cancel', panel.cancel), refund: right('orders.refund', panel.refund), return: right('returns.process', panel.return), invoice: papers.invoice ? free : right('orders.edit', { held: papers.invoiceHeld }),
     write: right('messages.send', free),
   }
@@ -95,7 +95,7 @@ async function buyerOf(order: FactOrderRow, more: More): Promise<WindowBuyer> {
   const known = order.channel !== 'AMAZON' && !!order.customer
   const root = order.customer?.joinedInto ?? order.customer
   const ids = known ? await buyerIds(root!.id) : []
-  const others: Prisma.OrderWhereInput = { customerId: { in: ids }, id: { not: order.id }, deletedAt: null }
+  const others: Prisma.OrderWhereInput = { customerId: { in: ids }, id: { not: order.id }, deletedAt: null, channel: { not: 'AMAZON' } }
   const [otherOrders, otherReturns, blocks] = await Promise.all([known ? prisma.order.count({ where: others }) : null, known ? prisma.return.count({ where: { order: others } }) : null, root?.manualReviewState === 'REJECTED' ? blockedBy([root.id]) : null])
   const block = root && blocks?.get(root.id)
   const company = order.fiscalKind === 'B2B' || !!order.partitaIva?.trim() || isBusinessOrder(order.amazonMetadata)
