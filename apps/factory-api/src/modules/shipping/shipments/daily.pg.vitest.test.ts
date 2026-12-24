@@ -764,7 +764,7 @@ describe('B-W2b-19: a carrier-returned shipment back into finished goods (the B-
       `INSERT INTO "Variant" (id, "tenantId", "styleId", "colourwayId", size, sku) SELECT $1, w."tenantId", w."styleId", c."colourwayId", c.size, 'SEED-JKT-03-F1-' || c.size FROM "WorkOrderSize" c JOIN "WorkOrder" w ON w.id = c."workOrderId" WHERE c.id = $2`,
       [newId(), qa().serialCellId],
     )
-    // It came back opened: its garment waits for Quality, and the order's other garment may still go.
+    // It came back opened: its garments wait for Quality.
     const view = (await ok('warehouse', 'GET', `/shipping/shipments/${sh2()}/carrier-return`)).carrierReturn
     const holdId = view.defaultHoldLocationId ?? view.holdPlaces[0].id
     expect((await ok('warehouse', 'POST', `/shipping/shipments/${sh2()}/carrier-return`, { whole: false, holdLocationId: holdId }, 201)).carrierReturn).toMatchObject({ state: 'RECEIVED', onHold: { garments: ids.length } })
@@ -786,11 +786,15 @@ describe('B-W2b-19: a carrier-returned shipment back into finished goods (the B-
     } finally {
       await admin('SET session_replication_role = DEFAULT')
     }
+    const { itemId, siteId } = (await admin<{ itemId: string; siteId: string }>(`SELECT "itemId", "siteId" FROM "StockMove" WHERE "idempotencyKey" LIKE $1`, [`shipping.carrierReturnHeld:${sh2()}:%`]))[0]!
+    const good = (quantity: string) => ok('adjuster', 'POST', '/inventory/transfers', { siteId, itemId, fromLocationId: holdId, toLocationId: scheduleA.finishedLocationId, quantity, override: { reason: 'Looked at, it is good (made-up).', codes: ['HOLD_PLACE'] } }, 201)
+    // Both garments came back; Quality freed one, and the other one still waits.
+    expect(ids).toHaveLength(2)
+    await good('1')
     const next = (await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: cell!.orderId, lines: [{ workOrderSizeId: cellId, quantity: 1 }] }, 201)).shipment
     const card = await refused('warehouse', 'POST', `/shipping/packing/${next.id}/scan`, { code: 'SEED-BN-F1' }, 409)
     expect(card).toMatchObject({ message: expect.stringMatching(/came back and waits for Quality: scan each garment's own number/), issues: [{ path: expect.stringMatching(/SERIAL_NEEDED$/) }] })
-    const { itemId, siteId } = (await admin<{ itemId: string; siteId: string }>(`SELECT "itemId", "siteId" FROM "StockMove" WHERE "idempotencyKey" LIKE $1`, [`shipping.carrierReturnHeld:${sh2()}:%`]))[0]!
-    await ok('adjuster', 'POST', '/inventory/transfers', { siteId, itemId, fromLocationId: holdId, toLocationId: scheduleA.finishedLocationId, quantity: String(ids.length), override: { reason: 'Looked at, they are good (made-up).', codes: ['HOLD_PLACE'] } }, 201)
+    await good('1')
     expect((await ok('warehouse', 'POST', `/shipping/packing/${next.id}/scan`, { code: 'SEED-BN-F1' })).scan).toMatchObject({ kind: 'BASKET', quantity: 1 })
   })
 })
