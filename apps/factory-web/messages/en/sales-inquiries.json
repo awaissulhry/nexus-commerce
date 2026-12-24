@@ -992,6 +992,7 @@
     "acceptQuote": "Accept as quote",
     "refuse": "Refuse",
     "nextUp": "Next: {next}",
+    "offerMade": "Offer made",
     "handled": "Someone else changed this portal order at {time}",
     "held": {
       "DRAFT": "The customer is still writing it",

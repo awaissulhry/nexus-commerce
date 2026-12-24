@@ -37,6 +37,13 @@ describe('Refuse on the page of a sent order', () => {
     expect(page.match(/onDone=\{\(\) => void read\(\)\}/g)?.length).toBe(2)
   })
 
+  it('refused, the page no longer says that Confirm asks the product of its lines', () => {
+    const { record } = sent()
+    const asText = (status: 'SENT' | 'REFUSED') => draw({ record: record && { ...record, request: { ...record.request, status, lines: [], customLines: record.request.customLines?.map((line) => ({ ...line, style: null })) } } })
+    expect(asText('SENT')).toContain('This order came as text.')
+    expect(asText('REFUSED')).not.toContain('This order came as text.')
+  })
+
   it('is the window that Incoming opens, with the same Undo', () => {
     expect(src('./RefuseOrder.tsx')).toContain('<RefuseWindow ')
     expect(src('./RefuseOrder.tsx')).toContain("ended({ kind: 'REFUSE', id: requestId, number })")

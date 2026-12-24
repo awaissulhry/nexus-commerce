@@ -179,10 +179,12 @@ describe('the queue', () => {
   it('beside the list: what was done and a quiet "Next: …"; no blue button of another order', () => {
     const base = listScreen.cases.find((item) => item.id === 'th3-233-catalogue')!.model as { model: InquiriesModel }
     const decided = { ...base, model: { ...base.model, catalogueNext: { id: 'next', label: 'RQ-DEMO-0009 · Made-up Racing' }, catalogue: { ...base.model.catalogue!, loaded: { status: 'ready' as const, value: { ...CATALOGUE_RECORD, request: { ...CATALOGUE_RECORD.request, status: 'ACCEPTED' as const, quote: { id: 'q', number: 'QT-DEMO-0012' } }, may: { order: false, quote: false, refuse: false } } } } } }
-    for (const [locale, words] of [['en', 'Next: RQ-DEMO-0009 · Made-up Racing'], ['it', 'Successiva: RQ-DEMO-0009 · Made-up Racing']] as const) {
+    for (const [locale, words, state] of [['en', 'Next: RQ-DEMO-0009 · Made-up Racing', 'Offer made'], ['it', 'Successiva: RQ-DEMO-0009 · Made-up Racing', 'Offerta fatta']] as const) {
       const html = render(listScreen as DesignScreen<unknown>, decided, locale)
       expect(html, locale).toContain(words)
       expect(html, locale).toContain('QT-DEMO-0012')
+      // Our offer is no confirmation.
+      expect(html, locale).toContain(`>${state}<`)
       const next = html.slice(html.lastIndexOf('<button', html.indexOf(words)), html.indexOf(words))
       expect(next, locale).not.toContain('primary')
     }

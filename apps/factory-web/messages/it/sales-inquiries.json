@@ -992,6 +992,7 @@
     "acceptQuote": "Accetta come offerta",
     "refuse": "Rifiuta",
     "nextUp": "Successiva: {next}",
+    "offerMade": "Offerta fatta",
     "handled": "Qualcun altro ha cambiato quest'ordine dal portale alle {time}",
     "held": {
       "DRAFT": "Il cliente lo sta ancora scrivendo",

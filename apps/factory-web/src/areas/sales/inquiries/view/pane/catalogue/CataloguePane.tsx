@@ -178,7 +178,8 @@ function Loaded({ model, actions, thread, row, nav, onClose, onNext, nextUp, com
           <span className="fw-rp-subject">{model.draft ? model.draft.title /* F-CP-107: a draft has no number yet */ : t('catalogue.title', { number })}</span>
         </h2>
         <span className="fw-rp-state">
-          <Pill tone={STATE_TONE[request.status]}>{request.words[locale]}</Pill>
+          {/* Answered with a quote: an offer is made, and nothing is confirmed before the customer says yes to it. */}
+          {request.status === 'ACCEPTED' && request.quote && !request.salesOrder ? <Pill tone="info">{t('catalogue.offerMade')}</Pill> : <Pill tone={STATE_TONE[request.status]}>{request.words[locale]}</Pill>}
           {waiting?.time && <span className={waiting.tone === 'warning' ? 'fw-rp-wait is-late' : 'fw-rp-wait'}>{say(waiting.time)}</span>}
         </span>
         {nav && index >= 0 && nav.ids.length > 1 && (
