@@ -80,7 +80,7 @@ interface Seeded {
   /** 07 O11 — a Shopify order whose buyer may be e-mailed. */
   messageOrderId: string
   /** 07 O12 — a REQUESTED return of the paid order; a shipped order with a line to return; an inspected return. */
-  returnId: string; returnableOrderId: string; returnableLineId: string; inspectedReturnId: string
+  returnId: string; returnableOrderId: string; billableOrderId: string; returnableLineId: string; inspectedReturnId: string
   /** 07 O13 — an Amazon order delivered 10 days ago (a review may be asked for). */
   reviewableOrderId: string
   /** Reviews eBay REST (PR G) — an eBay sale waiting for the seller's feedback for the buyer. */
@@ -1050,7 +1050,8 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
   'apply-review-timing-winner': (ids) => ({ testId: ids.doneTimingTestId, armId: 'before' }),
   'apply-review-ab-winner': (ids) => ({ testId: ids.doneAbTestId, armId: 'before' }),
   // 07 O14 — preview only (the company identity is seeded below).
-  'issue-fiscal-document': (ids) => ({ orderIds: [ids.returnableOrderId] }),
+  // An order with a total: without one no number is given (fiscal-paper.ts).
+  'issue-fiscal-document': (ids) => ({ orderIds: [ids.billableOrderId] }),
   // 07 O17 — previews only (the pickup carrier is MANUAL; the account is switched on for its runs only).
   'schedule-pickup': () => ({ carrier: 'MANUAL', date: new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10) }),
   'sync-orders-now': (ids) => ({ channel: 'EBAY', accountId: ids.syncAccountId }),
@@ -1497,6 +1498,14 @@ async function seedBusiness(workspaceId: string, mark: string): Promise<Seeded> 
       } as never,
       include: { items: true },
     })
+    // A paid order with a total, for the invoice; years old, so that no number of today changes.
+    const billable = await db.order.create({
+      data: {
+        channel: 'EBAY', channelOrderId: `${mark}-ORDER-BILL`, marketplace: 'IT', currencyCode: 'EUR', totalPrice: '12.20', status: 'DELIVERED', fulfillmentMethod: 'MFN',
+        customerName: `${mark} Buyer`, customerEmail: `${mark.toLowerCase()}.bill@example.test`, shippingAddress: { city: 'Milano' }, purchaseDate: new Date('2020-01-10T10:00:00Z'),
+        items: { create: [{ sku: `${mark}-BILL-SKU`, quantity: 1, price: '12.20' }] },
+      } as never,
+    })
     const inspected = await db.return.create({
       data: { orderId: returnable.id, channel: 'EBAY', marketplace: 'IT', rmaNumber: `${mark}-RMA-2`, status: 'INSPECTING', items: { create: [{ sku: `${mark}-RET-SKU`, quantity: 1, conditionGrade: 'GOOD' }] } } as never,
     })
@@ -1615,7 +1624,7 @@ async function seedBusiness(workspaceId: string, mark: string): Promise<Seeded> 
       attributeId: attribute.id, productFamilyId: productFamily.id, categoryId: category.id,
       customerId: customer.id, reviewId: review.id,
       sizedOrderId: sizedOrder.id, freeOrderId: freeOrder.id, draftShipmentId: draftShipment.id, parcelShipmentId: labelled.id, sentShipmentId: sent.id, messageOrderId: messageOrder.id,
-      returnId: ret.id, returnableOrderId: returnable.id, returnableLineId: (returnable as unknown as { items: Array<{ id: string }> }).items[0].id, inspectedReturnId: inspected.id,
+      returnId: ret.id, returnableOrderId: returnable.id, billableOrderId: billable.id, returnableLineId: (returnable as unknown as { items: Array<{ id: string }> }).items[0].id, inspectedReturnId: inspected.id,
       reviewableOrderId: reviewable.id,
       buyerFeedbackLineId: buyerLine.id,
       timingTestId: timingTest.id, doneTimingTestId: doneTimingTest.id, doneAbTestId: doneAbTest.id,
