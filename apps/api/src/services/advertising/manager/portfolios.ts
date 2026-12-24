@@ -31,7 +31,7 @@ const stateOf = (state: string | null) => (state === 'ENABLED' ? 'on' as const :
 
 /** The Amazon campaigns of the chosen places by portfolio, with their numbers of a window. */
 export async function campaignsOf(a: Asked, w: NumbersWindow): Promise<Map<string, SqlLine[]>> {
-  const { rows } = await askLines(a, w, { sort: 'name', dir: 'asc', limit: MAX_CAMPAIGNS, offset: 0 })
+  const { rows } = await askLines(a, w, { sort: 'name', dir: 'asc', limit: MAX_CAMPAIGNS, offset: 0 }, { slim: true })
   const out = new Map<string, SqlLine[]>()
   for (const r of rows ?? []) out.set(r.pf ?? 'none', [...(out.get(r.pf ?? 'none') ?? []), r])
   return out

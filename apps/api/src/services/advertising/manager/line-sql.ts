@@ -57,6 +57,8 @@ export interface LineInput {
   narrowed?: Narrowed[]
   /** Only these lines. */
   ids?: string[]
+  /** Only what a sum over campaigns needs (portfolios.ts): thousands of lines, a third of the size. */
+  slim?: boolean
   /** The ids of all lines that fit, too: a comparison counts the same lines on both sides. */
   allIds?: boolean
   withOrders?: boolean
@@ -228,6 +230,19 @@ export class LineSql {
     for (const n of narrowed) {
       if (n.campaigns) out.push(any('c.id', n.campaigns))
       if (n.ebayCampaigns) out.push(`(c.ch <> 'EBAY' OR ${any('c.id', n.ebayCampaigns)})`)
+    }
+    // Named lines: only their campaigns are worked out. A part of a campaign needs the whole campaign, but no other one.
+    const { ids } = this.q
+    if (ids && ids.length <= MAX_NAMED) {
+      const named = this.p.add(ids)
+      const of: Partial<Record<LineInput['level'], string>> = {
+        campaigns: `SELECT unnest(${named}::text[])`,
+        groups: `SELECT x."campaignId" FROM "AdGroup" x WHERE x.id = ANY(${named}::text[]) UNION SELECT x."campaignId" FROM "EbayAdGroup" x WHERE x.id = ANY(${named}::text[])`,
+        keywords: `SELECT g."campaignId" FROM "AdTarget" x JOIN "AdGroup" g ON g.id = x."adGroupId" WHERE x.id = ANY(${named}::text[]) UNION SELECT x."campaignId" FROM "EbayKeyword" x WHERE x.id = ANY(${named}::text[])`,
+        ads: `SELECT g."campaignId" FROM "AdProductAd" x JOIN "AdGroup" g ON g.id = x."adGroupId" WHERE x.id = ANY(${named}::text[]) UNION SELECT x."campaignId" FROM "EbayAd" x WHERE x.id = ANY(${named}::text[])`,
+      }
+      // A search says its campaign only in its own words: nothing to narrow, but the parameter needs its type.
+      out.push(of[level] ? `c.id IN (${of[level]})` : `${named}::text[] IS NOT NULL`)
     }
     // `status` is the line's own word: only on this level the campaign is the line.
     if (level === 'campaigns' && f.low) out.push(f.low === 'yes' ? 'c.low' : 'NOT c.low')
@@ -503,7 +518,7 @@ export class LineSql {
     const text = `WITH ${this.ctes.join(',\n')}
       SELECT (SELECT json_agg(t) FROM (SELECT f.ch, f.cur, COUNT(*) AS n, ${list(shown.map((m) => `SUM(f.${m}) AS ${m}`))}, SUM(f.budget) FILTER (WHERE f.st IN ('on', 'sleeping')) AS budgets FROM f WHERE NOT f.gone GROUP BY 1, 2) t) AS totals,
              (SELECT json_agg(t) FROM (SELECT f.cur, COUNT(*) AS n, SUM(f.spend) AS spend FROM f WHERE f.gone GROUP BY 1) t) AS hidden,
-             (SELECT json_agg(t) FROM (SELECT f.* FROM f WHERE NOT f.gone ORDER BY ${order} ${dir} NULLS LAST, LOWER(f.name), f.id LIMIT ${this.p.add(this.q.limit)}::int OFFSET ${this.p.add(this.q.offset)}::int) t) AS rows${this.q.allIds ? ', (SELECT json_agg(f.id) FROM f WHERE NOT f.gone) AS ids' : ''}`
+             (SELECT json_agg(t) FROM (SELECT ${this.q.slim ? list(SLIM.map((x) => `f.${x}`)) : 'f.*'} FROM f WHERE NOT f.gone ORDER BY ${order} ${dir} NULLS LAST, LOWER(f.name), f.id LIMIT ${this.p.add(this.q.limit)}::int OFFSET ${this.p.add(this.q.offset)}::int) t) AS rows${this.q.allIds ? ', (SELECT json_agg(f.id) FROM f WHERE NOT f.gone) AS ids' : ''}`
     return { text, values: this.p.values }
   }
 
@@ -516,6 +531,9 @@ export class LineSql {
   }
 }
 
+const SLIM = ['ch', 'place', 'cur', 'id', 'pf', 'st', 'may', 'budget', 'spend', 'sales', 'orders', 'clicks', 'views']
+/** As many lines as a page has: more ids than this are the lines of a whole list. */
+const MAX_NAMED = 200
 const MONEY: ReadonlySet<string> = new Set<AdsManagerRange>(['budget', 'bid', 'spend', 'sales', 'cpc'])
 
 /** The numbers made of two numbers. The words for a person's eyes are made in lines.service.ts, by the same rule. */

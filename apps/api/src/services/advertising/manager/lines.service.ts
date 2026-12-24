@@ -53,7 +53,7 @@ export async function narrowedBy(f: ManagerFilters, level: AdsManagerLevel): Pro
 export interface Asked { scope: ManagerScope; level: LineInput['level']; filters: ManagerFilters; narrowed: Narrowed[]; wide: boolean; fresh?: boolean }
 
 /** The statement of a level with the numbers of a window. */
-export async function askLines(a: Asked, w: NumbersWindow, page: Pick<LineInput, 'sort' | 'dir' | 'limit' | 'offset'>, only: Pick<LineInput, 'ids' | 'allIds'> = {}): Promise<SqlAnswer> {
+export async function askLines(a: Asked, w: NumbersWindow, page: Pick<LineInput, 'sort' | 'dir' | 'limit' | 'offset'>, only: Pick<LineInput, 'ids' | 'allIds' | 'slim'> = {}): Promise<SqlAnswer> {
   if (!a.scope.places.some((p) => channelsOf(a.level).includes(p.channel))) return { totals: null, hidden: null, rows: null, ids: null }
   const reports = reportsOf(a.level, a.scope.places.map((p) => p.channel))
   const numbers = Object.fromEntries(await Promise.all(reports.map(async (r) => [r, await readNumbers(r, w, { wide: a.wide, fresh: a.fresh })])))
