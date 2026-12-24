@@ -195,6 +195,15 @@ describe('the factory’s own bank account changes', () => {
     await later()
     expect(await mine()).toEqual([[ids.quiet, 'NEWS', 'HIGH']])
     expect(await named()).toMatchObject({ noMail: { why: 'BLOCKED' }, newsMissed: { company: expect.any(String) } })
+    // The wall: who may only read the list of people gets the person, and an empty answer to both.
+    const reads = await person('reads', 'read_only', 'all')
+    const reader = new Browser(h.app)
+    expect((await reader.signIn(tenant.slug, reads.email, reads.password)).status).toBe(200)
+    const list = await reader.get('/auth/users')
+    expect(list.status, JSON.stringify(list.body).slice(0, 300)).toBe(200)
+    expect(list.body.users.find((user: Json) => user.id === ids.quiet)).toMatchObject({ email: mailOf('quiet'), noMail: null, newsMissed: null })
+    expect(list.body.users.filter((user: Json) => user.noMail !== null || user.newsMissed !== null)).toEqual([])
+    expect((await reader.get('/home/today?limit=200&kind=OWNER_UNREACHED')).body.items ?? []).toEqual([])
     // Whoever got the mail stands nowhere; the block lifted, the missed news still does; read in the app, all is well.
     await admin(`UPDATE "Suppression" SET "liftedAt" = now(), "liftedById" = $2, "liftReason" = 'Made-up: right again' WHERE address = $1`, [mailOf('quiet'), ids.owner])
     expect(await mine()).toEqual([[ids.quiet, 'NEWS', 'HIGH']])
