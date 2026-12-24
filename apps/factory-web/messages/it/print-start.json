@@ -34,7 +34,14 @@
     "keepDesign": "Tenere questo disegno",
     "shutWhy": "Da qui non si stampa neanche tutto: chiede una password, è protetto contro la stampa o è danneggiato. Chiedetene uno senza protezione e mettetelo di nuovo.",
     "which": "Ha un disegno suo. Premete la pagina che si stampa.",
-    "ownWhich": "{name}: nessuno ha detto quale pagina del suo disegno si stampa, e adesso qui non se ne può scegliere nessuna."
+    "ownWhich": "{name}: nessuno ha detto quale pagina del suo disegno si stampa, e adesso qui non se ne può scegliere nessuna.",
+    "nothing": "{name}: qui non c’è una pagina da scegliere.",
+    "lockedOwn": "Chiedetene uno senza protezione, e mettetelo di nuovo sul prodotto.",
+    "yesAt": "Il loro sì: {when}",
+    "older": "Più vecchio: il loro sì è del {when}",
+    "olderOwn": "Di prima del loro ultimo sì",
+    "olderSay": "Un disegno più nuovo ha il sì del cliente. Per {names} va bene la pagina più vecchia.",
+    "olderHeld": "Spuntate che la pagina più vecchia va bene, o scegliete quella nuova."
   },
   "start": {
     "title": "Stampa e avvia il lavoro",

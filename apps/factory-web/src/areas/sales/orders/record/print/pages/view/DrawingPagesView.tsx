@@ -3,12 +3,14 @@
 import { Files, FileWarning } from 'lucide-react'
 import { useId, type ReactElement } from 'react'
 import { Banner } from '@nexus/ui/components'
-import { useT } from '../../../../../../../lib/i18n/provider'
+import { Checkbox } from '@nexus/ui/primitives'
+import { formatDayTime } from '../../../../../../../lib/i18n/format'
+import { useLocale, useT } from '../../../../../../../lib/i18n/provider'
 import { PartReading } from '../../../../../../../lib/record-sections/Kit'
 import { WindowShell } from '../../../../../../../lib/window-shell/view/WindowShell'
 import type { DrawingPages } from '../../api'
 import type { Said } from '../../model'
-import { alsoFor, keepsOf, linesToSay, pageKeyOf, pagesFor, samePage, savesHeldOf, withoutPage, type Chosen, type DrawingPage, type PageChoice } from '../model'
+import { alsoFor, keepsOf, linesToSay, olderChosen, pageKeyOf, pagesFor, samePage, savesHeldOf, withoutPage, type Chosen, type DrawingPage, type PageChoice } from '../model'
 import type { PrintRefusal } from '../../refused'
 import { RefusalNote } from '../../view/RefusalNote'
 import '../../print.css'
@@ -34,20 +36,23 @@ export interface DrawingPagesViewModel {
   readonly filled: boolean
   readonly busy: boolean
   readonly problem: PrintRefusal | null
+  /** A person ticked that the older drawing is right for the products that got a page of it. */
+  readonly olderSaid: boolean
   /** The locked files that do not even open without their password: they do not print whole either. */
   readonly shut: ReadonlySet<string>
 }
 export interface DrawingPagesViewActions {
   readonly onClose: () => void
   readonly onChoose?: (salesOrderLineId: string, chosen: Chosen) => void
+  readonly onOlder?: (said: boolean) => void
   readonly onSave?: () => void
 }
 const NO_ACTIONS: DrawingPagesViewActions = Object.freeze({ onClose: () => undefined })
 
 /** Why "Save" waits. */
-export function pagesHeldOf(model: Pick<DrawingPagesViewModel, 'read' | 'choice' | 'state'>): Said | null {
+export function pagesHeldOf(model: Pick<DrawingPagesViewModel, 'read' | 'choice' | 'state' | 'olderSaid'>): Said | null {
   if (model.state !== 'ready' || !model.read) return { key: 'held.reading' }
-  return savesHeldOf(model.read, model.choice)
+  return savesHeldOf(model.read, model.choice, model.olderSaid)
 }
 
 export function DrawingPagesView({ model, actions = NO_ACTIONS }: { readonly model: DrawingPagesViewModel; readonly actions?: DrawingPagesViewActions }): ReactElement {
@@ -64,7 +69,7 @@ export function DrawingPagesView({ model, actions = NO_ACTIONS }: { readonly mod
       tone="violet"
       size="lg"
       act={model.state === 'ready' ? { words: t('pages.save'), onAct: () => actions.onSave?.(), busy: model.busy, held: held ? t(held.key, held.params) : null } : null}
-      above={model.problem || (read && model.state === 'ready' && (held || withoutPage(read, model.choice).length > 0)) ? <div className="fw-pages-foot">{model.problem ? <RefusalNote refusal={model.problem} /> : null}{read && model.state === 'ready' ? <BeforeSave model={model} read={read} /> : null}</div> : undefined}
+      above={model.problem || (read && model.state === 'ready' && (held || olderChosen(read, model.choice).length > 0 || withoutPage(read, model.choice).length > 0)) ? <div className="fw-pages-foot">{model.problem ? <RefusalNote refusal={model.problem} /> : null}{read && model.state === 'ready' ? <BeforeSave model={model} read={read} actions={actions} /> : null}</div> : undefined}
     >
       <DrawingPagesInside model={model} actions={actions} />
     </WindowShell>
@@ -72,11 +77,24 @@ export function DrawingPagesView({ model, actions = NO_ACTIONS }: { readonly mod
 }
 
 /** Read right above "Save": how many are chosen while it waits, and which products start without a page. */
-export function BeforeSave({ model, read }: { readonly model: DrawingPagesViewModel; readonly read: DrawingPages }): ReactElement | null {
+export function BeforeSave({ model, read, actions = NO_ACTIONS }: { readonly model: DrawingPagesViewModel; readonly read: DrawingPages; readonly actions?: DrawingPagesViewActions }): ReactElement | null {
   const t = useT('print-start')
-  const held = pagesHeldOf(model)
-  if (held) return <p className="fw-pages-open" role="status">{t(held.key, held.params)}</p>
-  return withoutPage(read, model.choice).length > 0 ? <WithoutPage read={read} choice={model.choice} /> : null
+  const open = model.state === 'ready' ? savesHeldOf(read, model.choice, true) : { key: 'held.reading' }
+  const older = olderChosen(read, model.choice)
+  return (
+    <>
+      {open ? <p className="fw-pages-open" role="status">{t(open.key, open.params)}</p> : null}
+      {older.length > 0 ? (
+        <Checkbox
+          checked={model.olderSaid}
+          disabled={model.busy}
+          onChange={(event) => actions.onOlder?.(event.target.checked)}
+          label={t('pages.olderSay', { names: older.map((line) => t('pages.line', { line: line.seq, name: line.name })).join(', ') })}
+        />
+      ) : null}
+      {!open && withoutPage(read, model.choice).length > 0 ? <WithoutPage read={read} choice={model.choice} /> : null}
+    </>
+  )
 }
 
 /** Which products start without a page. */
@@ -98,12 +116,12 @@ export function DrawingPagesInside({ model, actions = NO_ACTIONS }: { readonly m
         {model.state === 'none' ? <Banner tone="info" title={t('pages.none')} /> : null}
         {model.state === 'ready' && read ? (
           <>
-            {read.files.some((file) => file.locked) ? <Banner tone="warning" title={t('pages.locked', { names: read.files.filter((file) => file.locked).map((file) => file.name).join(', ') })}>{t(read.files.some((file) => model.shut.has(file.fileId)) ? 'pages.shutWhy' : 'pages.lockedWhy')}</Banner> : null}
+            {read.files.some((file) => file.locked) ? <Banner tone="warning" title={t('pages.locked', { names: read.files.filter((file) => file.locked).map((file) => file.name).join(', ') })}>{t(read.files.some((file) => model.shut.has(file.fileId)) ? 'pages.shutWhy' : read.files.some((file) => file.locked && file.yesAt !== null) ? 'pages.lockedWhy' : 'pages.lockedOwn')}</Banner> : null}
             {model.pages.length > 0 || read.lines.some((line) => line.has?.before) ? <p className="fw-pages-say">{t(model.filled ? 'pages.filled' : 'pages.pick')}</p> : null}
             {read.lines.map((line) =>
               !linesToSay(read).includes(line) ? (
                 <p key={line.salesOrderLineId} className="fw-pages-own">
-                  {t(line.which ? 'pages.ownWhich' : 'pages.own', { name: t('pages.line', { line: line.seq, name: line.name }) })}
+                  {t(line.which ? 'pages.ownWhich' : line.own ? 'pages.own' : 'pages.nothing', { name: t('pages.line', { line: line.seq, name: line.name }) })}
                 </p>
               ) : (
                 <Product key={line.salesOrderLineId} line={line} model={model} read={read} onChoose={(chosen) => actions.onChoose?.(line.salesOrderLineId, chosen)} />
@@ -118,6 +136,7 @@ export function DrawingPagesInside({ model, actions = NO_ACTIONS }: { readonly m
 function Product({ line, model, read, onChoose }: { readonly line: DrawingPages['lines'][number]; readonly model: DrawingPagesViewModel; readonly read: DrawingPages; readonly onChoose: (chosen: Chosen) => void }): ReactElement {
   const t = useT('print-start')
   const group = useId()
+  const locale = useLocale()
   const chosen = model.choice[line.salesOrderLineId]
   const hint = model.hints.get(line.salesOrderLineId)
   const kept = keepsOf(line)
@@ -135,6 +154,9 @@ function Product({ line, model, read, onChoose }: { readonly line: DrawingPages[
               <input type="radio" name={group} checked={samePage(page, chosen)} onChange={() => onChoose({ fileId: page.fileId, page: page.page })} />
               <Drawn src={page.drawn?.src ?? null} />
               <span>{t('pages.page', { number: page.number })}</span>
+              {read.files.length > 1 ? <small>{page.file.name}</small> : null}
+              {page.file.yesAt && (read.files.length > 1 || page.file.olderFor.length > 0) ? <small>{t(page.file.olderFor.includes(line.salesOrderLineId) ? 'pages.older' : 'pages.yesAt', { when: formatDayTime(page.file.yesAt, { locale }) })}</small> : null}
+              {page.file.yesAt === null && page.file.olderFor.includes(line.salesOrderLineId) ? <small>{t('pages.olderOwn')}</small> : null}
               {hint && samePage(hint.page, page) ? <small>{t('pages.says', { name: hint.name })}</small> : null}
               {also.length > 0 ? <small>{t('pages.also', { names: also.map((other) => t('pages.line', { line: other.seq, name: other.name })).join(', ') })}</small> : null}
             </label>

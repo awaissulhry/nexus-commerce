@@ -1,12 +1,12 @@
-import { designStands, type AskedFile, type DesignFacts, type DesignStands, type Keys, type LineStands, type Question } from '@nexus/factory-domain/production/print-start/fresh'
+import { designStands, ownDesignOf, type AskedFile, type DesignFacts, type DesignStands, type Keys, type Question } from '@nexus/factory-domain/production/print-start/fresh'
 import { PRINT_DRAWING_ACTION } from '@nexus/factory-domain/production/print-start/untold'
 import { PICTURE_SET_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
 import { SPLIT_OFF_ACTION } from '@nexus/factory-domain/sales/orders-depth/rules'
-import { lineDesigns } from '../../sales/configurator/line-designs'
+import { lineDesigns, LIVE } from '../../sales/configurator/line-designs'
 import { carriedRequestsOf, carriedWhere } from '../../sales/orders/design-records'
 import { currentPictures } from '../../sales/orders/floor-picture'
 import type { Reader } from '../scans/store'
-import { cutPagesOf, seenOf, type CutPage } from './cut-pages'
+import { cutPagesOf, isPageOf, seenOf, type CutPage } from './cut-pages'
 import { hasSeveral } from './page-counts'
 import { goodsLinesOf, type PrintLine } from './store'
 
@@ -26,11 +26,16 @@ export interface DrawingFile {
   readonly contentType: string
   readonly sha256: string | null
 }
-/** A drawing whose pages can be chosen. `only`: for these products; null: for all of the order. `cameFor`: the products it lies on. */
+/** A drawing whose pages can be chosen, by the lines that can get one (the rule: fresh.ts Offer). The same content stands there once. */
 export interface Offered {
   readonly file: DrawingFile
-  readonly only: readonly string[] | null
-  readonly cameFor: readonly string[]
+  /** When the customer said yes to it; null: a product's own design, which nobody asked about. */
+  readonly yesAt: number | null
+  readonly for: readonly string[]
+  /** For these of them it is older than the customer's newest yes. */
+  readonly olderFor: readonly string[]
+  /** For these of them its one page is filled in. */
+  readonly fillFor: readonly string[]
 }
 export interface ShownOnLine {
   readonly fileId: string
@@ -62,6 +67,8 @@ export const productOf = (line: Pick<PrintLine, 'styleId' | 'colourwayId'>): str
 
 /** What a file is when it is a design of its line (configurator/line-designs). */
 const DESIGN = 'ARTWORK'
+/** The states in which it lies there. */
+const LIVE_DESIGN: ReadonlySet<string> = new Set(LIVE)
 /** An order is split at most this many times in a row. */
 const SPLITS_FOLLOWED = 10
 /** The history's word for the app's copies of a customer's files (sales/portal-ordering/accept-artwork). */
@@ -186,17 +193,17 @@ interface Made extends Known {
   readonly createdById: string | null
 }
 /**
- * When a person of the office put each of these files where it is. What the customer sent has no maker in the office: nobody chose it. A copy that the app made of
+ * When each of these files was put where it is, and whether a person of the office did. What the customer sent has no maker in the office: nobody chose it. A copy that the app made of
  * a file of theirs when the order was accepted (sales/portal-ordering/accept-artwork: one row, several lines) is as old as that file, and as little chosen.
  */
-async function chosenOf(db: Reader, files: readonly Made[]): Promise<Map<string, number>> {
+async function putOf(db: Reader, files: readonly Made[]): Promise<Map<string, { readonly at: number; readonly byOffice: boolean }>> {
   const copies = files.filter((file) => file.sourceFileId !== null)
   const carried = new Set(copies.length === 0 ? [] : (await db.auditLog.findMany({ where: { action: CARRY_ARTWORK_ACTION, recordType: 'StoredFile', recordId: { in: copies.map((file) => file.id) } }, select: { recordId: true } })).map((row) => row.recordId))
   const sourceIds = [...new Set(copies.flatMap((file) => (carried.has(file.id) ? [file.sourceFileId!] : [])))]
   const sources = new Map(sourceIds.length === 0 ? [] : (await db.storedFile.findMany({ where: { id: { in: sourceIds } }, select: { id: true, createdAt: true, createdById: true } })).map((file) => [file.id, file]))
   return new Map(files.flatMap((file) => {
     const made = carried.has(file.id) ? sources.get(file.sourceFileId!) : file
-    return made && made.createdById !== null ? [[file.id, made.createdAt.getTime()] as const] : []
+    return made ? [[file.id, { at: made.createdAt.getTime(), byOffice: made.createdById !== null }] as const] : []
   }))
 }
 
@@ -208,7 +215,7 @@ export async function readDesigns(db: Reader, orderId: string): Promise<DesignRe
   // Every file that lies on a line, also one that was taken off since.
   const on = lines.length === 0 ? [] : await db.storedFile.findMany({
     where: { OR: [{ recordType: 'SalesOrderLine', recordId: { in: lines.map((line) => line.id) } }, { id: { in: shown } }] },
-    select: { ...FILE, recordId: true, category: true, createdAt: true, createdById: true, originalName: true, contentType: true },
+    select: { ...FILE, recordId: true, category: true, status: true, createdAt: true, createdById: true, originalName: true, contentType: true },
   })
   const cut = await cutPagesOf(db, on.map((file) => file.id))
   // Of these its designs. A drawing that the customer sent for a line, a file they were asked for, is no design of that line: nobody made it one. It is a drawing of
@@ -217,7 +224,8 @@ export async function readDesigns(db: Reader, orderId: string): Promise<DesignRe
   const sources = [...new Set(ever.flatMap((file) => (file.sourceFileId && !cut.has(file.id) ? [file.sourceFileId] : [])))]
   const ofALine = new Set(sources.length === 0 ? [] : (await db.storedFile.findMany({ where: { id: { in: sources } }, select: { id: true, recordType: true, category: true } })).flatMap((file) => (OF_THE_ORDER.has(file.recordType) || file.category !== DESIGN ? [] : [file.id])))
   const seen = await seenOf(db, ever.map((file) => file.id))
-  const chosen = await chosenOf(db, ever)
+  const put = await putOf(db, ever)
+  const chosen = new Map([...put].flatMap(([id, { at, byOffice }]) => (byOffice ? [[id, at] as const] : [])))
   const added = new Map(lines.length === 0 ? [] : (await db.salesOrderLine.findMany({ where: { id: { in: lines.map((line) => line.id) } }, select: { id: true, createdAt: true } })).map((row) => [row.id, row.createdAt.getTime()]))
   const changed = await productChanges(db, orderId)
   const facts: DesignFacts = {
@@ -237,6 +245,7 @@ export async function readDesigns(db: Reader, orderId: string): Promise<DesignRe
         shows: file ? { fileId: file.id, keys: keysOf(file), at: chosen.get(file.id) ?? null, page: page ? { of: pageKeysOf(page), product: said?.product ?? null } : null, several: page === null && hasSeveral(file), seen: said?.said ?? [] } : null,
         chosenAt: Math.max(0, ...ever.filter((one) => one.recordId === line.id && one.category === DESIGN).flatMap((one) => [chosen.get(one.id) ?? 0, ...(seen.get(one.id)?.said ?? []).map((said) => said.at)])) || null,
         own: ever.filter((one) => one.recordId === line.id || one.id === file?.id).flatMap((one) => [`id:${one.id}`, ...(one.sourceFileId && ofALine.has(one.sourceFileId) ? [`id:${one.sourceFileId}`] : [])]),
+        designs: ever.filter((one) => (one.recordId === line.id || one.id === file?.id) && !cut.has(one.id) && LIVE_DESIGN.has(one.status)).map((one) => ({ keys: keysOf(one), since: put.get(one.id)?.at ?? one.createdAt.getTime() })),
         // A sheet of measures is no drawing.
         cameFor: on.filter((one) => one.recordId === line.id && one.category !== 'MEASUREMENTS' && !cut.has(one.id)).map((one) => `id:${one.id}`),
       }
@@ -245,37 +254,33 @@ export async function readDesigns(db: Reader, orderId: string): Promise<DesignRe
   const stands = designStands(facts)
   const shows = new Map([...designs].map(([lineId, { fileId, contentType }]) => [lineId, { fileId, contentType, page: cut.get(fileId) ?? null }] as const))
   const known = new Map([...files, ...ever.map(({ id, originalName, contentType, sha256 }) => [id, { id, originalName, contentType, sha256 }] as const)])
-  return { facts, stands, lines, shows, files: known, offered: offeredOf(facts, stands, shows, known) }
+  const own = new Map(lines.map((line) => [line.id, ever.filter((one) => (one.recordId === line.id || one.id === shows.get(line.id)?.fileId) && !cut.has(one.id) && LIVE_DESIGN.has(one.status)).map((one) => known.get(one.id)!)]))
+  return { facts, stands, lines, shows, files: known, offered: offeredOf(facts, stands, shows, known, own) }
 }
 
-/** A page that was taken out of the line's own design, not out of the order's drawing: the design lies under it. */
-export const isOfOwnDesign = (facts: DesignFacts, lineId: string, page: CutPage | null): boolean => page !== null && facts.lines.some((line) => line.id === lineId && line.own.includes(`id:${page.from}`))
+/** The design of its own that the page of this line was taken out of lies under it: it can get another page of it, and is never without one. */
+export const isOfOwnDesign = (facts: DesignFacts, lineId: string): boolean => facts.lines.some((line) => line.id === lineId && ownDesignOf(line) !== null)
 
-/**
- * The approved drawing of the whole order, for every product. For one product alone: the approved drawings that came for it, and its own design of several pages,
- * where no question about something else stands against it. The same content stands there once.
- */
-function offeredOf(facts: DesignFacts, stands: DesignStands, shows: ReadonlyMap<string, ShownOnLine>, files: ReadonlyMap<string, DrawingFile>): Offered[] {
-  const cameFor = (file: DrawingFile): string[] => facts.lines.flatMap((line) => (stands.ofLine.get(line.id)!.some((id) => sameContent(files.get(id)!, file)) ? [line.id] : []))
-  const all = stands.offered.map((id) => files.get(id)!)
-  const out: { file: DrawingFile; only: string[] | null; cameFor: string[] }[] = all.map((file) => ({ file, only: null, cameFor: cameFor(file) }))
-  const offer = (lineId: string, file: DrawingFile) => {
-    const there = out.find((one) => sameContent(one.file, file))
-    if (!there) out.push({ file, only: [lineId], cameFor: cameFor(file) })
-    else if (there.only !== null && !there.only.includes(lineId)) there.only.push(lineId)
+/** What a person can choose from: the approved drawings that the rule offers each line, and a line's own design of several pages. */
+function offeredOf(facts: DesignFacts, stands: DesignStands, shows: ReadonlyMap<string, ShownOnLine>, files: ReadonlyMap<string, DrawingFile>, designs: ReadonlyMap<string, readonly DrawingFile[]>): Offered[] {
+  const out: { file: DrawingFile; yesAt: number | null; for: string[]; olderFor: string[]; fillFor: string[] }[] = []
+  const offer = (lineId: string, file: DrawingFile, { yesAt, older, fill }: { readonly yesAt: number | null; readonly older: boolean; readonly fill: boolean }): void => {
+    const there = out.find((one) => sameContent(one.file, file)) ?? out[out.push({ file, yesAt, for: [], olderFor: [], fillFor: [] }) - 1]!
+    if (there.for.includes(lineId)) return
+    there.for.push(lineId)
+    if (older) there.olderFor.push(lineId)
+    if (fill) there.fillFor.push(lineId)
   }
-  for (const { id } of facts.lines) {
-    const line = stands.lines.get(id)!
-    const shown = shows.get(id)
+  for (const line of facts.lines) {
+    const stand = stands.lines.get(line.id)!
+    const shown = shows.get(line.id)
     // It prints a design of its own, and nothing is to be said about it.
-    if (shown?.page === null && line.state === 'FRESH') continue
-    for (const fileId of stands.ofLine.get(id)!) offer(id, files.get(fileId)!)
-    // Of a design whose page was chosen, another one can be chosen: the way back.
-    const own = !shown ? undefined : line.which ? (line.than === 'WHICH' || mayStay(line) ? shown.fileId : undefined) : isOfOwnDesign(facts, id, shown.page) && (line.state === 'FRESH' || mayStay(line)) ? shown.page!.from : undefined
-    if (own !== undefined && files.has(own)) offer(id, files.get(own)!)
+    if (shown?.page === null && stand.state === 'FRESH') continue
+    for (const one of stands.offers.get(line.id)!) offer(line.id, files.get(one.fileId)!, one)
+    // Its own design of several pages: which one prints, also after one was chosen (the way back). Never against a question that waits, or their "no".
+    const own = stand.which ? designs.get(line.id)?.find((file) => file.id === shown?.fileId) : isOfOwnDesign(facts, line.id) ? designs.get(line.id)?.find((file) => isPageOf(shown!.page!, file)) : undefined
+    if (own && (stand.state === 'FRESH' || stand.than === 'WHICH' || (stand.last !== 'WAITS' && stand.last !== 'NO'))) offer(line.id, own, { yesAt: null, older: stand.which && stand.than === 'YES', fill: false })
   }
   return out
 }
 const sameContent = (a: DrawingFile, b: DrawingFile): boolean => a.id === b.id || (a.sha256 !== null && a.sha256 === b.sha256)
-/** What a line shows from before can stay by a person's word, but not against the customer's: while they are asked, or after their "no", there is nothing to keep. */
-const mayStay = (line: LineStands): boolean => line.last !== 'WAITS' && line.last !== 'NO'
