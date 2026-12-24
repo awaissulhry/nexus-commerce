@@ -3084,6 +3084,9 @@ CREATE TABLE "Order" (
     "deletedAt" TIMESTAMP(3),
     "shipSnoozedUntil" TIMESTAMP(3),
     "shipSnoozedBy" TEXT,
+    "shipSnoozeKind" TEXT,
+    "shipSnoozeReason" TEXT,
+    "shipSnoozeRunId" TEXT,
     "channelConnectionId" TEXT,
 
     CONSTRAINT "Order_pkey" PRIMARY KEY ("id")
@@ -3233,23 +3236,277 @@ CREATE TABLE "CreditNote" (
 CREATE TABLE "BuyerMessage" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
-    "orderId" TEXT NOT NULL,
+    "orderId" TEXT,
+    "threadId" TEXT,
+    "direction" TEXT NOT NULL DEFAULT 'OUT',
     "channel" TEXT NOT NULL,
     "route" TEXT NOT NULL,
+    "connectionId" TEXT,
+    "externalMessageId" TEXT,
+    "sendKey" TEXT,
+    "authorName" TEXT,
     "template" TEXT,
     "language" TEXT NOT NULL,
     "subject" TEXT,
     "body" TEXT NOT NULL,
+    "bodyEn" TEXT,
+    "bodyEnBy" TEXT,
     "status" TEXT NOT NULL DEFAULT 'PENDING',
+    "channelAt" TIMESTAMP(3),
+    "sendAfter" TIMESTAMP(3),
+    "sendingAt" TIMESTAMP(3),
+    "attempt" INTEGER NOT NULL DEFAULT 0,
+    "seenMessageId" TEXT,
+    "channelKind" TEXT,
+    "action" TEXT,
+    "actionState" JSONB,
     "providerRef" TEXT,
     "error" TEXT,
+    "errorCode" TEXT,
+    "readByBuyerAt" TIMESTAMP(3),
     "sentByUserId" TEXT,
+    "savedByUserId" TEXT,
     "via" TEXT NOT NULL,
     "approvalId" TEXT,
+    "templateId" TEXT,
+    "runId" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "sentAt" TIMESTAMP(3),
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "deletedAt" TIMESTAMP(3),
 
     CONSTRAINT "BuyerMessage_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "BuyerThread" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "channel" TEXT NOT NULL,
+    "marketplace" TEXT,
+    "connectionId" TEXT,
+    "sourceId" TEXT,
+    "threadKey" TEXT NOT NULL,
+    "externalThreadId" TEXT,
+    "buyerName" TEXT,
+    "replyTo" TEXT,
+    "subject" TEXT,
+    "buyerKey" TEXT,
+    "orderId" TEXT,
+    "orderBasis" TEXT,
+    "customerId" TEXT,
+    "productId" TEXT,
+    "externalListingId" TEXT,
+    "kind" TEXT NOT NULL DEFAULT 'BUYER',
+    "state" TEXT NOT NULL DEFAULT 'TO_ANSWER',
+    "topic" TEXT,
+    "topicBy" TEXT,
+    "language" TEXT,
+    "unread" INTEGER NOT NULL DEFAULT 0,
+    "hasFailed" BOOLEAN NOT NULL DEFAULT false,
+    "assignedToUserId" TEXT,
+    "snoozedUntil" TIMESTAMP(3),
+    "answerSince" TIMESTAMP(3),
+    "answerBy" TIMESTAMP(3),
+    "clockKind" TEXT,
+    "firstInAt" TIMESTAMP(3),
+    "lastInAt" TIMESTAMP(3),
+    "lastOutAt" TIMESTAMP(3),
+    "lastAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "lastWords" TEXT,
+    "lastWordsEn" TEXT,
+    "sizeAnswer" JSONB,
+    "doneAt" TIMESTAMP(3),
+    "doneBy" TEXT,
+    "doneAs" TEXT,
+    "purgeAt" TIMESTAMP(3),
+    "purgedAt" TIMESTAMP(3),
+    "deletedAt" TIMESTAMP(3),
+    "deletedBy" TEXT,
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "BuyerThread_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "BuyerMessageFile" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "messageId" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "mime" TEXT,
+    "bytes" INTEGER,
+    "origin" TEXT NOT NULL,
+    "sourceRef" TEXT,
+    "storageKey" TEXT,
+    "sha256" TEXT,
+    "deletedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "BuyerMessageFile_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MessageSource" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "kind" TEXT NOT NULL,
+    "connectionId" TEXT,
+    "sourceKey" TEXT NOT NULL,
+    "label" TEXT NOT NULL,
+    "markets" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "address" TEXT,
+    "sendingAddress" TEXT,
+    "isOn" BOOLEAN NOT NULL DEFAULT true,
+    "cursorAt" TIMESTAMP(3),
+    "lastReadAt" TIMESTAMP(3),
+    "lastInAt" TIMESTAMP(3),
+    "lastReadError" TEXT,
+    "lastFailureAt" TIMESTAMP(3),
+    "lastFailureWords" TEXT,
+    "silentAfterHours" INTEGER NOT NULL DEFAULT 48,
+    "stepsDone" JSONB NOT NULL DEFAULT '{}',
+    "testAskedAt" TIMESTAMP(3),
+    "testOkAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "MessageSource_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MessageRule" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "kind" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "isOn" BOOLEAN NOT NULL DEFAULT false,
+    "mode" TEXT NOT NULL DEFAULT 'INHERIT',
+    "channels" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "markets" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "startsAt" TEXT NOT NULL DEFAULT 'PAID',
+    "delayMinutes" INTEGER NOT NULL DEFAULT 0,
+    "scope" JSONB NOT NULL DEFAULT '{}',
+    "twoSizes" BOOLEAN NOT NULL DEFAULT true,
+    "waitHours" INTEGER,
+    "onSilence" TEXT NOT NULL DEFAULT 'SHIP',
+    "skipWhen" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "sendFrom" INTEGER NOT NULL DEFAULT 8,
+    "sendTo" INTEGER NOT NULL DEFAULT 21,
+    "dailyCap" INTEGER NOT NULL DEFAULT 20,
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "createdBy" TEXT,
+    "updatedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "deletedAt" TIMESTAMP(3),
+
+    CONSTRAINT "MessageRule_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MessageRuleText" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "ruleId" TEXT NOT NULL,
+    "level" TEXT NOT NULL,
+    "targetId" TEXT NOT NULL DEFAULT '',
+    "texts" JSONB NOT NULL DEFAULT '{}',
+    "never" BOOLEAN NOT NULL DEFAULT false,
+    "updatedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "MessageRuleText_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MessageRuleRun" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "ruleId" TEXT,
+    "kind" TEXT NOT NULL,
+    "orderId" TEXT NOT NULL,
+    "orderItemId" TEXT,
+    "onceKey" TEXT NOT NULL,
+    "state" TEXT NOT NULL DEFAULT 'PLANNED',
+    "reason" TEXT,
+    "reasonWords" TEXT,
+    "plannedFor" TIMESTAMP(3),
+    "lastMoment" TIMESTAMP(3),
+    "waitUntil" TIMESTAMP(3),
+    "threadId" TEXT,
+    "messageId" TEXT,
+    "answer" TEXT,
+    "answerSize" TEXT,
+    "answeredAt" TIMESTAMP(3),
+    "confirmedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "MessageRuleRun_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MessageTemplate" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "topic" TEXT,
+    "shortcut" TEXT,
+    "texts" JSONB NOT NULL DEFAULT '{}',
+    "channels" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "usedCount" INTEGER NOT NULL DEFAULT 0,
+    "lastUsedAt" TIMESTAMP(3),
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "createdBy" TEXT,
+    "updatedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "deletedAt" TIMESTAMP(3),
+
+    CONSTRAINT "MessageTemplate_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MessageSettings" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "automation" TEXT NOT NULL DEFAULT 'OFF',
+    "sendYesBy" TEXT,
+    "sendYesAt" TIMESTAMP(3),
+    "pausedAt" TIMESTAMP(3),
+    "pausedBy" TEXT,
+    "goals" JSONB NOT NULL DEFAULT '{}',
+    "redBeforeHours" INTEGER NOT NULL DEFAULT 4,
+    "owners" JSONB NOT NULL DEFAULT '[]',
+    "signatureOn" BOOLEAN NOT NULL DEFAULT false,
+    "signature" TEXT,
+    "keepMonths" INTEGER NOT NULL DEFAULT 24,
+    "translateIn" BOOLEAN NOT NULL DEFAULT true,
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "updatedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "MessageSettings_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "BodySizeTable" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "level" TEXT NOT NULL,
+    "targetId" TEXT NOT NULL,
+    "measures" JSONB NOT NULL,
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "updatedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "BodySizeTable_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -14119,10 +14376,130 @@ CREATE UNIQUE INDEX "CreditNote_issuer_fiscalYear_sequenceNumber_key" ON "Credit
 CREATE INDEX "BuyerMessage_orderId_idx" ON "BuyerMessage"("orderId");
 
 -- CreateIndex
+CREATE INDEX "BuyerMessage_threadId_createdAt_idx" ON "BuyerMessage"("threadId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "BuyerMessage_status_sendAfter_idx" ON "BuyerMessage"("status", "sendAfter");
+
+-- CreateIndex
+CREATE INDEX "BuyerMessage_templateId_idx" ON "BuyerMessage"("templateId");
+
+-- CreateIndex
+CREATE INDEX "BuyerMessage_runId_idx" ON "BuyerMessage"("runId");
+
+-- CreateIndex
 CREATE INDEX "BuyerMessage_workspaceId_createdAt_idx" ON "BuyerMessage"("workspaceId", "createdAt");
 
 -- CreateIndex
 CREATE INDEX "BuyerMessage_workspaceId_idx" ON "BuyerMessage"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "BuyerMessage_workspace_externalMessage_key" ON "BuyerMessage"("workspaceId", "channel", "externalMessageId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "BuyerMessage_workspace_sendKey_key" ON "BuyerMessage"("workspaceId", "sendKey");
+
+-- CreateIndex
+CREATE INDEX "BuyerThread_workspaceId_kind_state_answerBy_idx" ON "BuyerThread"("workspaceId", "kind", "state", "answerBy");
+
+-- CreateIndex
+CREATE INDEX "BuyerThread_workspaceId_lastAt_idx" ON "BuyerThread"("workspaceId", "lastAt");
+
+-- CreateIndex
+CREATE INDEX "BuyerThread_workspaceId_buyerKey_idx" ON "BuyerThread"("workspaceId", "buyerKey");
+
+-- CreateIndex
+CREATE INDEX "BuyerThread_orderId_idx" ON "BuyerThread"("orderId");
+
+-- CreateIndex
+CREATE INDEX "BuyerThread_connectionId_idx" ON "BuyerThread"("connectionId");
+
+-- CreateIndex
+CREATE INDEX "BuyerThread_sourceId_idx" ON "BuyerThread"("sourceId");
+
+-- CreateIndex
+CREATE INDEX "BuyerThread_customerId_idx" ON "BuyerThread"("customerId");
+
+-- CreateIndex
+CREATE INDEX "BuyerThread_productId_idx" ON "BuyerThread"("productId");
+
+-- CreateIndex
+CREATE INDEX "BuyerThread_purgeAt_idx" ON "BuyerThread"("purgeAt");
+
+-- CreateIndex
+CREATE INDEX "BuyerThread_workspaceId_idx" ON "BuyerThread"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "BuyerThread_workspace_threadKey_key" ON "BuyerThread"("workspaceId", "threadKey");
+
+-- CreateIndex
+CREATE INDEX "BuyerMessageFile_messageId_idx" ON "BuyerMessageFile"("messageId");
+
+-- CreateIndex
+CREATE INDEX "BuyerMessageFile_workspaceId_idx" ON "BuyerMessageFile"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MessageSource_address_key" ON "MessageSource"("address");
+
+-- CreateIndex
+CREATE INDEX "MessageSource_connectionId_idx" ON "MessageSource"("connectionId");
+
+-- CreateIndex
+CREATE INDEX "MessageSource_workspaceId_idx" ON "MessageSource"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MessageSource_workspace_sourceKey_key" ON "MessageSource"("workspaceId", "sourceKey");
+
+-- CreateIndex
+CREATE INDEX "MessageRule_workspaceId_idx" ON "MessageRule"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MessageRule_workspace_name_key" ON "MessageRule"("workspaceId", "name");
+
+-- CreateIndex
+CREATE INDEX "MessageRuleText_ruleId_idx" ON "MessageRuleText"("ruleId");
+
+-- CreateIndex
+CREATE INDEX "MessageRuleText_workspaceId_idx" ON "MessageRuleText"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MessageRuleText_workspace_rule_target_key" ON "MessageRuleText"("workspaceId", "ruleId", "level", "targetId");
+
+-- CreateIndex
+CREATE INDEX "MessageRuleRun_workspaceId_state_plannedFor_idx" ON "MessageRuleRun"("workspaceId", "state", "plannedFor");
+
+-- CreateIndex
+CREATE INDEX "MessageRuleRun_ruleId_idx" ON "MessageRuleRun"("ruleId");
+
+-- CreateIndex
+CREATE INDEX "MessageRuleRun_orderId_idx" ON "MessageRuleRun"("orderId");
+
+-- CreateIndex
+CREATE INDEX "MessageRuleRun_threadId_idx" ON "MessageRuleRun"("threadId");
+
+-- CreateIndex
+CREATE INDEX "MessageRuleRun_workspaceId_idx" ON "MessageRuleRun"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MessageRuleRun_workspace_onceKey_key" ON "MessageRuleRun"("workspaceId", "onceKey");
+
+-- CreateIndex
+CREATE INDEX "MessageTemplate_workspaceId_idx" ON "MessageTemplate"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MessageTemplate_workspace_name_key" ON "MessageTemplate"("workspaceId", "name");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MessageTemplate_workspace_shortcut_key" ON "MessageTemplate"("workspaceId", "shortcut");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MessageSettings_workspaceId_key" ON "MessageSettings"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "BodySizeTable_workspaceId_idx" ON "BodySizeTable"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "BodySizeTable_workspace_target_key" ON "BodySizeTable"("workspaceId", "level", "targetId");
 
 -- CreateIndex
 CREATE INDEX "OrderNote_orderId_idx" ON "OrderNote"("orderId");
@@ -19052,6 +19429,48 @@ ALTER TABLE "CreditNote" ADD CONSTRAINT "CreditNote_originalInvoiceId_fkey" FORE
 
 -- AddForeignKey
 ALTER TABLE "BuyerMessage" ADD CONSTRAINT "BuyerMessage_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "BuyerMessage" ADD CONSTRAINT "BuyerMessage_threadId_fkey" FOREIGN KEY ("threadId") REFERENCES "BuyerThread"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "BuyerMessage" ADD CONSTRAINT "BuyerMessage_templateId_fkey" FOREIGN KEY ("templateId") REFERENCES "MessageTemplate"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "BuyerMessage" ADD CONSTRAINT "BuyerMessage_runId_fkey" FOREIGN KEY ("runId") REFERENCES "MessageRuleRun"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "BuyerThread" ADD CONSTRAINT "BuyerThread_connectionId_fkey" FOREIGN KEY ("connectionId") REFERENCES "ChannelConnection"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "BuyerThread" ADD CONSTRAINT "BuyerThread_sourceId_fkey" FOREIGN KEY ("sourceId") REFERENCES "MessageSource"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "BuyerThread" ADD CONSTRAINT "BuyerThread_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "BuyerThread" ADD CONSTRAINT "BuyerThread_customerId_fkey" FOREIGN KEY ("customerId") REFERENCES "Customer"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "BuyerThread" ADD CONSTRAINT "BuyerThread_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "BuyerMessageFile" ADD CONSTRAINT "BuyerMessageFile_messageId_fkey" FOREIGN KEY ("messageId") REFERENCES "BuyerMessage"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "MessageSource" ADD CONSTRAINT "MessageSource_connectionId_fkey" FOREIGN KEY ("connectionId") REFERENCES "ChannelConnection"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "MessageRuleText" ADD CONSTRAINT "MessageRuleText_ruleId_fkey" FOREIGN KEY ("ruleId") REFERENCES "MessageRule"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "MessageRuleRun" ADD CONSTRAINT "MessageRuleRun_ruleId_fkey" FOREIGN KEY ("ruleId") REFERENCES "MessageRule"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "MessageRuleRun" ADD CONSTRAINT "MessageRuleRun_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "MessageRuleRun" ADD CONSTRAINT "MessageRuleRun_threadId_fkey" FOREIGN KEY ("threadId") REFERENCES "BuyerThread"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "OrderNote" ADD CONSTRAINT "OrderNote_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE CASCADE ON UPDATE CASCADE;

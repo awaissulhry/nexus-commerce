@@ -6,12 +6,11 @@ import type { MediaSetRef } from '@nexus/shared/media-plan'
 import { Banner, FileDropzone, JobProgress, Modal, Thumbnail } from '@/design-system/components'
 import { Button, Input, Radio, SegmentedControl, Select, Tag } from '@/design-system/primitives'
 
-import { getBackendUrl } from '@/lib/backend-url'
-
 import { apiSend, routes } from '../api'
 import { CHANNEL_LABEL, destinationCells, destinationLabel, setRows, swatchRows, type LayerView, type MediaChannel, type MediaRead } from './model'
 import { fileNameContext, libraryUpdate, placedAsset, placementOps, rowFromFile, versionRows, type UploadRow } from './uploadModel'
 import { uploadPhoto } from './uploadApi'
+import { pool, sortFiles, UPLOADS_AT_ONCE } from './uploadFiles'
 import type { MediaPlanState } from './useMediaPlan'
 import styles from './planPage.module.css'
 
@@ -30,6 +29,8 @@ export interface UploadDialogProps {
   open: boolean
   /** Files dropped on the page before the dialog opened. */
   files: File[]
+  /** What the page shows: the photos go there unless another place is chosen (it always said Shared, 2026-12-24). */
+  start?: LayerView
   onClose(): void
   onReview?(): void
 }
@@ -39,7 +40,7 @@ export interface UploadDialogProps {
  * name says (set, position, language) and what the library's duplicate check found, change any guess, then place them
  * all in one step. Nothing is sent to a channel. Cancel removes the photos this window added to the library.
  */
-export function UploadDialog({ read, plan, open, files, onClose, onReview }: UploadDialogProps) {
+export function UploadDialog({ read, plan, open, files, start, onClose, onReview }: UploadDialogProps) {
   const [rows, setRows_] = useState<UploadRow[]>([])
   const [where, setWhere] = useState<Where>('SHARED')
   const channels = useMemo(() => [...new Set(read.destinations.filter(d => d.targetable).map(d => d.channel))], [read.destinations])
@@ -52,24 +53,23 @@ export function UploadDialog({ read, plan, open, files, onClose, onReview }: Upl
   const [started, setStarted] = useState<number | null>(null)
   const fileOf = useRef(new Map<string, File>())
   const previews = useRef(new Set<string>())
-  const queue = useRef<Promise<unknown>>(Promise.resolve())
+  // Four at a time: the server holds a lock for the same file, so two uploads of the same photo are one photo.
+  const uploads = useRef(pool(UPLOADS_AT_ONCE))
+  const running = useRef(new Set<Promise<unknown>>())
+  const [left, setLeft] = useState<string[]>([])
   const context = useMemo(() => fileNameContext(read), [read])
   const rowsRef = useRef(rows)
   rowsRef.current = rows
-  const phaseRef = useRef(phase)
-  phaseRef.current = phase
-  /** Set once this window's new photos were removed (Cancel), so leaving the page does not remove them twice. */
-  const cleared = useRef(false)
 
-  const view: LayerView = where === 'SHARED' ? { layer: 'SHARED' } : where === 'CHANNEL' ? { layer: 'CHANNEL', channel } : { layer: 'LISTING', destination }
+  const view: LayerView = where === 'SHARED' ? { layer: 'SHARED' } : where === 'CHANNEL' ? { layer: 'CHANNEL', channel } : { layer: 'LISTING', destination, ...(start?.layer === 'LISTING' && start.market && start.destination === destination ? { market: start.market } : {}) }
   const patch = useCallback((key: string, change: Partial<UploadRow>) => setRows_(list => list.map(r => r.key === key ? { ...r, ...change } : r)), [])
 
-  /** One file at a time through the library's duplicate check (two parallel uploads of the same bytes could both pass). */
+  /** One file to the library: its duplicate check and the same file's lock are on the server. Also "Try again". */
   const send = useCallback((key: string, force = false) => {
     const file = fileOf.current.get(key)
     if (!file) return
     patch(key, { status: { kind: 'uploading' } })
-    queue.current = queue.current.then(async () => {
+    const job = uploads.current.add(async () => {
       let status = await uploadPhoto(read.rootId, file, force)
       // Language versions look alike (a size chart in IT and DE): a file in another language than the photo it looks
       // like is a version of it, not a duplicate — it is uploaded, and the version group joins them.
@@ -81,11 +81,14 @@ export function UploadDialog({ read, plan, open, files, onClose, onReview }: Upl
       }
       patch(key, { status })
     })
+    running.current.add(job)
+    void job.catch(() => undefined).finally(() => running.current.delete(job))
   }, [patch, read.library, read.rootId])
 
   const add = useCallback((list: File[]) => {
-    const images = list.filter(f => f.type.startsWith('image/'))
-    if (!images.length) { setError('Choose image files (JPEG, PNG, WebP …).'); return }
+    const { take: images, left: out } = sortFiles(list)
+    setLeft(out)
+    if (!images.length) return
     setError(null); setDone(null); setPhase('working'); setStarted(s => s ?? Date.now())
     const made = images.map(file => {
       const key = crypto.randomUUID()
@@ -101,7 +104,9 @@ export function UploadDialog({ read, plan, open, files, onClose, onReview }: Upl
   // A new opening starts from the files dropped on the page; closing frees the previews.
   useEffect(() => {
     if (!open) return
-    setRows_([]); setDone(null); setError(null); setPhase('idle'); setStarted(null); fileOf.current.clear(); cleared.current = false
+    setRows_([]); setDone(null); setError(null); setPhase('idle'); setStarted(null); setLeft([]); fileOf.current.clear()
+    if (start?.layer === 'LISTING' && listings.some(d => d.key === start.destination)) { setWhere('LISTING'); setDestination(start.destination) }
+    else if (start?.layer === 'CHANNEL') { setWhere('CHANNEL'); setChannel(start.channel) } else setWhere('SHARED')
     if (files.length) add(files)
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { for (const url of previews.current) URL.revokeObjectURL(url); previews.current.clear() }, [open])
@@ -158,26 +163,14 @@ export function UploadDialog({ read, plan, open, files, onClose, onReview }: Upl
 
   /** The photos this window added leave the library again (a photo that was already there stays). */
   const removeAdded = async () => {
-    await queue.current
+    await Promise.allSettled([...running.current])
     const added = rowsRef.current.flatMap(r => r.status.kind === 'new' ? [r.status.assetId] : [])
-    cleared.current = true
     for (const id of added) await apiSend<unknown>(routes.masterImage(read.rootId, id), 'DELETE')
     if (added.length) await plan.reload(true)
   }
 
-  // Leaving the page (another tab of the studio, another page, closing the browser tab) with photos uploaded but not
-  // placed removes them too, so an abandoned upload never leaves unused photos behind in the library.
-  useEffect(() => {
-    const abandon = () => {
-      if (cleared.current || phaseRef.current === 'done') return
-      const added = rowsRef.current.flatMap(r => r.status.kind === 'new' ? [r.status.assetId] : [])
-      if (!added.length) return
-      cleared.current = true
-      for (const id of added) void fetch(`${getBackendUrl()}${routes.masterImage(read.rootId, id)}`, { method: 'DELETE', credentials: 'include', keepalive: true }).catch(() => undefined)
-    }
-    window.addEventListener('pagehide', abandon)
-    return () => { window.removeEventListener('pagehide', abandon); abandon() }
-  }, [read.rootId])
+  // Leaving the page keeps what arrived (2026-12-24): the photos stay in the library, not placed. They were deleted before, and
+  // a photo another person had placed meanwhile could go with them. Only Cancel removes the photos this window added.
   /** Cancel before placing removes what this window added. */
   const cancel = async () => {
     if (phase !== 'done' && rows.some(r => r.status.kind === 'new' || r.status.kind === 'uploading')) { setPhase('placing'); await removeAdded() }
@@ -208,7 +201,9 @@ export function UploadDialog({ read, plan, open, files, onClose, onReview }: Upl
       if (s.kind === 'uploading') return <span className={styles.muted}>Uploading…</span>
       if (s.kind === 'new') return <Tag tone="success">New</Tag>
       if (s.kind === 'exact') return <span className={styles.uploadStatus}><Tag tone="neutral">Already in the library</Tag><span className={styles.muted}>That photo is used.</span></span>
-      if (s.kind === 'failed') return <span className={styles.uploadStatus}><Tag tone="danger">Not uploaded</Tag><span className={styles.refusal}>{s.message}</span></span>
+      if (s.kind === 'failed') return <span className={styles.uploadStatus}><Tag tone="danger">Not uploaded</Tag><span className={styles.refusal}>{s.message}</span>
+        <span className={styles.cell}><Button size="xs" variant="secondary" onClick={() => { setPhase('working'); send(r.key) }}>Try again</Button>
+          <Button size="xs" variant="ghost" onClick={() => { fileOf.current.delete(r.key); setRows_(list => list.filter(x => x.key !== r.key)) }}>Leave it out</Button></span></span>
       return <span className={styles.uploadStatus}>
         <span className={styles.cell}><Thumbnail src={s.candidate.url} alt={s.candidate.label} /> Looks like {s.candidate.label}</span>
         <span className={styles.muted}>Another language of that photo? Choose Upload anyway.</span>
@@ -246,11 +241,13 @@ export function UploadDialog({ read, plan, open, files, onClose, onReview }: Upl
     subtitle={rows.length ? undefined : 'Name files like "gale-nero-01.jpg" or "size-chart-de.jpg": the set, the position and the language are read from the name.'} footer={footer}>
     <div className={styles.compareBody}>
       {error && <Banner tone="danger" title="This did not work" onDismiss={() => setError(null)}>{error}</Banner>}
+      {left.length > 0 && <Banner tone="warning" title={`${left.length} file${left.length === 1 ? ' was' : 's were'} left out`} onDismiss={() => setLeft([])}>{left.join(' ')}</Banner>}
       {phase === 'done' && done ? <Banner tone="success" title={done.undone ? 'Placement undone' : `${done.placed} file${done.placed === 1 ? '' : 's'} placed${done.fresh ? ` (${done.fresh} new in the library)` : ''}`}>
         {done.undone ? 'The sets are as they were. The new photos stay in the library, unused.'
           : `${followers} destination${followers === 1 ? '' : 's'} follow${followers === 1 ? 's' : ''} them. Nothing was sent to a channel.${done.skipped.length ? ` Already in their set, so skipped: ${done.skipped.join(', ')}.` : ''}`}
       </Banner> : <>
-        <FileDropzone accept="image/*" multiple disabled={phase === 'placing'} onFiles={add}
+        {/* No `accept`: the drop area refuses ALL files when one of them is a video. Each file is sorted, and named, in `add`. */}
+        <FileDropzone multiple disabled={phase === 'placing'} onFiles={add}
           hint={rows.length ? 'Drop more files here.' : 'Or drop files anywhere on the Media page. Unknown names go to Common, where one click moves them.'} />
         {rows.length > 0 && <>
           <p className={styles.muted} role="status">{[

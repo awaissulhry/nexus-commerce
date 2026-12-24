@@ -20,12 +20,15 @@ import { clockTime } from '@/design-system/grid/renderers/format'
 import { useStudioSave, useStudioScope, useStudioSaveMessage } from './contracts'
 import { describeSaveState } from './saveState'
 import { MASTER_SCOPE } from './types'
+import { usePhotoPublish } from './images/plan-page/photoPublish'
 import styles from './studio.module.css'
 
 export function SaveIndicator() {
   const state = useStudioSave()
   const manualMessage = useStudioSaveMessage()
   const { tab, scope } = useStudioScope()
+  // The Images page of a family on the photo plan is open: it saves each change by itself and reports it here.
+  const photosSave = !!usePhotoPublish()
   // Every word, and which branch, is decided in `saveState.ts` where it is asserted. This is markup.
   const d = describeSaveState(state, clockTime) // the footer's clock: "Saved 03:48 AM" stood above "Saved 03:48"
   const channelInformation = (tab === 'sheet' || tab === 'variants') && scope !== MASTER_SCOPE
@@ -35,7 +38,7 @@ export function SaveIndicator() {
   if (manualMessage) return <span className={styles.saveState}>{manualMessage}</span>
 
   if (tab === 'variation-order' || tab === 'shopify-family' || tab === 'shopify-metafields') return <span className={styles.saveState}>Save draft on this page</span>
-  if (tab === 'images' && (scope === 'EBAY' || scope === 'AMAZON')) return <span className={styles.saveState}>Save draft on this page</span>
+  if (tab === 'images' && !photosSave && (scope === 'EBAY' || scope === 'AMAZON')) return <span className={styles.saveState}>Save draft on this page</span>
 
   /*
    * MX.P — the Matrix autosaves like the sheet, and says so EXPLICITLY rather than by falling

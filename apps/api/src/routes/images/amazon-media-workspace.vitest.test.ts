@@ -38,6 +38,8 @@ const fixture = vi.hoisted(() => {
       findFirst: async ({ where }: any) => structuredClone(state.aliases.find(a => match(a, where)) ?? null),
     },
     marketplace: { findFirst: async ({ where }: any) => markets.find(m => match(m, where)), findMany: async () => markets },
+    // "Publish photos" as a job (2026-12-24): none is open in this file.
+    mediaPublishLine: { count: async () => 0 },
     amazonMediaRun: {
       create: async ({ data }: any) => { const row = { id: `run-${++state.seq}`, createdAt: new Date(), updatedAt: new Date(), ...structuredClone(data) }; state.runs.push(row); return structuredClone(row) },
       findFirst: async ({ where }: any) => structuredClone(state.runs.find(r => match(r, where)) ?? null),
@@ -497,6 +499,16 @@ describe('Amazon Media immutable review and publication', () => {
     await processAmazonMediaRun(run.id)
     expect(fixture.patch.mock.calls.filter(c => !c[3])).toHaveLength(0)
     expect((await readAmazonMediaRun(d, run.id)).receipts[0].message).toContain('changed since')
+  })
+  it('one SKU that Amazon refuses, or that changed there, does not hold back the others (2026-12-24)', async () => {
+    const { d, w, run } = await reviewed()
+    await approveAmazonMediaRun(d, run.id, w.revision)
+    fixture.patch.mockImplementation(async (sku: string) => sku === 'BOTTLE-BLUE' ? { status: 'INVALID', issues: [{ severity: 'ERROR', code: '20000', message: 'We could not open the image for slot PT04.' }] } : { status: 'ACCEPTED', submissionId: 's-2' })
+    await processAmazonMediaRun(run.id)
+    const result = await readAmazonMediaRun(d, run.id)
+    expect(result.receipts.map(r => r.status)).toEqual(['REJECTED', 'ACCEPTED'])
+    expect(result.receipts[0].message).toContain('We could not open the image for slot PT04.')
+    expect(result.status).toBe('COMPLETE')
   })
   it('marks lost write responses unknown and stops the remaining SKUs', async () => {
     const { d, w, run } = await reviewed()

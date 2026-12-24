@@ -8,6 +8,7 @@ import { AMAZON_ALIAS_PUBLISH } from '@nexus/shared/product-media'
 import { amazonSlotsFor, type AmazonMediaLayout } from '@nexus/shared/media-plan-channels'
 import { isOnMediaPlan } from './media-plan-switch.js'
 import { mediaLayoutFor } from './media-plan.service.js'
+import { GatewayRefusal } from '../gateway/gateway.js'
 
 /**
  * Images rebuild P2e — for a family on the media plan, the images a review asks Amazon for come from the plan's Amazon
@@ -61,6 +62,9 @@ export async function approveAmazonMediaRun(destination: WorkspaceDestination, i
     throw new WorkspaceScopeError('This review expired or has already been submitted. Build a fresh review.')
   if (!run.items.length || run.items.some(i => i.issues.length)) throw new WorkspaceScopeError('Resolve every blocking issue in this review before publishing.', 422)
   if (!run.items.some(i => i.patches.length)) throw new WorkspaceScopeError('There are no image changes to publish.', 422)
+  // Images server 2026-12-24 — "Publish photos" may be sending to this account: two senders would write over each other.
+  if (await prisma.mediaPublishLine.count({ where: { productId: destination.familyId, channel: 'AMAZON', accountId: destination.accountId, status: { in: ['WAITING', 'SENDING'] } } }))
+    throw new WorkspaceScopeError('Photos of this product are being sent to Amazon now. Wait until that is done, then publish.', 409)
   // P0.1 — refuse before the run is queued, so nothing waits for a send that must not happen.
   const refusal = amazonMediaWriteRefusal()
   if (refusal) throw new WorkspaceScopeError(refusal, 409)
@@ -86,7 +90,9 @@ export async function processAmazonMediaRun(id: string) {
   if (claimed.count !== 1) return
   const plan = initial.plan as unknown as AmazonMediaPlanItem[]
   const receipts = initial.receipts as unknown as AmazonMediaReceipt[]
-  let stopped = false
+  // Why the SKUs after this one are not sent. One SKU that Amazon refuses, or that changed, stops only itself (2026-12-24);
+  // a lost answer, a paused account or closed sending stops the rest.
+  let stopped: string | null = null
   try {
     const destination = await amazonMediaDestination({ productId: initial.productId, accountId: initial.accountId, market: initial.marketplace, listingId: initial.listingId })
     const client = await amazonMediaClient(initial.accountId, initial.marketplace)
@@ -117,7 +123,7 @@ export async function processAmazonMediaRun(id: string) {
         plan.push(entry)
       } else {
         const entry = plan.find(p => p.listingId === item.id)!
-        if (stopped) { receipt.message = 'Not submitted after a preceding failure. Review the remaining SKUs again.'; continue }
+        if (stopped) { receipt.message = `Not sent: ${stopped} Review the remaining SKUs again.`; continue }
         try {
           if (entry.sku !== item.sku || (item.asin && entry.asin !== item.asin)) throw new Error('The reviewed seller SKU or ASIN changed.')
           const observed = await client.observe(item)
@@ -129,18 +135,19 @@ export async function processAmazonMediaRun(id: string) {
           if ((await readAmazonMedia(destination)).revision !== initial.revision) throw new Error('The listing changed while Amazon was being checked. Build a fresh review.')
           // P0.1 — checked before SENDING, so a refusal is recorded as NOT_SENT, never UNKNOWN.
           const refusal = amazonMediaWriteRefusal()
-          if (refusal) throw new Error(refusal)
+          if (refusal) throw new WorkspaceScopeError(refusal)
           receipt.status = 'SENDING'
           await prisma.amazonMediaRun.update({ where: { id }, data: { receipts: json(receipts) } })
           const response = await writer.patch(entry.sku, entry.productType, entry.patches, false)
           receipt.status = response.status === 'ACCEPTED' ? 'ACCEPTED' : response.status === 'INVALID' ? 'REJECTED' : 'UNKNOWN'
           if (typeof response.submissionId === 'string') receipt.submissionId = response.submissionId
           receipt.message = (response.issues ?? []).map((i: any) => `${i.severity} ${i.code}: ${i.message}`).join('; ')
-          if (receipt.status !== 'ACCEPTED') stopped = true
+          if (receipt.status === 'UNKNOWN') stopped = `Amazon gave no clear answer for ${item.sku}.`
         } catch (error) {
           receipt.status = receipt.status === 'SENDING' ? 'UNKNOWN' : 'NOT_SENT'
           receipt.message = error instanceof Error ? error.message : 'Amazon submission outcome is unknown.'
-          stopped = true
+          if (receipt.status === 'UNKNOWN') stopped = `Amazon gave no clear answer for ${item.sku}.`
+          else if (error instanceof WorkspaceScopeError || error instanceof GatewayRefusal) stopped = receipt.message
         }
       }
       await prisma.amazonMediaRun.update({ where: { id }, data: { plan: json(plan), receipts: json(receipts) } })

@@ -4743,14 +4743,51 @@
     ]
   },
   "BuyerMessage": {
-    "scalar": {},
-    "compound": {},
+    "scalar": {
+      "sendKey": "workspace_sendKey"
+    },
+    "compound": {
+      "workspace_externalMessage": [
+        "channel",
+        "externalMessageId"
+      ]
+    },
     "relations": [
       {
         "field": "order",
         "model": "Order",
         "from": [
           "orderId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "thread",
+        "model": "BuyerThread",
+        "from": [
+          "threadId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "messageTemplate",
+        "model": "MessageTemplate",
+        "from": [
+          "templateId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "run",
+        "model": "MessageRuleRun",
+        "from": [
+          "runId"
         ],
         "to": [
           "id"
@@ -7801,6 +7838,188 @@
   "MediaPhotoRemoval": {
     "scalar": {},
     "compound": {},
+    "relations": []
+  },
+  "BuyerThread": {
+    "scalar": {
+      "threadKey": "workspace_threadKey"
+    },
+    "compound": {},
+    "relations": [
+      {
+        "field": "connection",
+        "model": "ChannelConnection",
+        "from": [
+          "connectionId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "source",
+        "model": "MessageSource",
+        "from": [
+          "sourceId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "order",
+        "model": "Order",
+        "from": [
+          "orderId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "customer",
+        "model": "Customer",
+        "from": [
+          "customerId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "product",
+        "model": "Product",
+        "from": [
+          "productId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "BuyerMessageFile": {
+    "scalar": {},
+    "compound": {},
+    "relations": [
+      {
+        "field": "message",
+        "model": "BuyerMessage",
+        "from": [
+          "messageId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "MessageSource": {
+    "scalar": {
+      "sourceKey": "workspace_sourceKey"
+    },
+    "compound": {},
+    "relations": [
+      {
+        "field": "connection",
+        "model": "ChannelConnection",
+        "from": [
+          "connectionId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "MessageRule": {
+    "scalar": {
+      "name": "workspace_name"
+    },
+    "compound": {},
+    "relations": []
+  },
+  "MessageRuleText": {
+    "scalar": {},
+    "compound": {
+      "workspace_rule_target": [
+        "ruleId",
+        "level",
+        "targetId"
+      ]
+    },
+    "relations": [
+      {
+        "field": "rule",
+        "model": "MessageRule",
+        "from": [
+          "ruleId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "MessageRuleRun": {
+    "scalar": {
+      "onceKey": "workspace_onceKey"
+    },
+    "compound": {},
+    "relations": [
+      {
+        "field": "rule",
+        "model": "MessageRule",
+        "from": [
+          "ruleId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "order",
+        "model": "Order",
+        "from": [
+          "orderId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "thread",
+        "model": "BuyerThread",
+        "from": [
+          "threadId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "MessageTemplate": {
+    "scalar": {
+      "name": "workspace_name",
+      "shortcut": "workspace_shortcut"
+    },
+    "compound": {},
+    "relations": []
+  },
+  "MessageSettings": {
+    "scalar": {},
+    "compound": {},
+    "relations": []
+  },
+  "BodySizeTable": {
+    "scalar": {},
+    "compound": {
+      "workspace_target": [
+        "level",
+        "targetId"
+      ]
+    },
     "relations": []
   }
 }

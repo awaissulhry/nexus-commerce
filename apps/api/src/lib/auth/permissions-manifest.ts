@@ -669,7 +669,14 @@ export const ENTRIES: Entry[] = [
   P(F.productsExport, pfx('/api/scheduled-exports')),
   P(F.productsExport, pfx('/api/export-jobs')),
   RW(F.productsView, F.productsImagesEdit, (_m, p) => /^\/api\/products\/[^/]+\/product-media$/.test(p)),
-  RW(F.productsView, F.productsImagesEdit, (_m, p) => /^\/api\/products\/[^/]+\/media(?:\/ops|\/switch|\/switch-preview|\/library(?:\/lookalikes)?|\/amazon-archive(?:\/file)?)?$/.test(p)),
+  // Images server (2026-12-24) — sending photos to a channel is publishing; looking at a send, a place or the photos on sale is
+  // a view (reading a place again changes nothing); one photo's edits and uploads are image edits. The move of all products
+  // to the photo plan decides what later publishes send, so it is publishing too.
+  RW(F.productsView, F.productsPublish, (_m, p) => /^\/api\/products\/[^/]+\/media\/publish(?:\/|$)/.test(p)),
+  P(F.productsView, (_m, p) => /^\/api\/products\/[^/]+\/media\/(?:places|place|live)$/.test(p)),
+  RW(F.productsView, F.productsImagesEdit, (_m, p) => /^\/api\/products\/[^/]+\/media\/(?:uploads|photos)(?:\/|$)/.test(p)),
+  RW(F.productsView, F.productsPublish, (_m, p) => p === '/api/media/plan-move' || p.startsWith('/api/media/plan-move/')),
+  RW(F.productsView, F.productsImagesEdit, (_m, p) => /^\/api\/products\/[^/]+\/media(?:\/ops|\/switch|\/switch-preview|\/library(?:\/lookalikes)?|\/amazon-archive(?:\/file|\/prepare)?)?$/.test(p)),
   RW(F.productsView, F.productsImagesEdit, (_m, p) => /^\/api\/products\/[^/]+\/videos$/.test(p)),
   RW(F.productsView, F.productsImagesEdit, (_m, p) => /^\/api\/products\/[^/]+\/images-workspace\/ebay$/.test(p)),
   P(F.productsEdit, (_m, p) => /^\/api\/products\/[^/]+\/shopify-linked\/rebase$/.test(p)),
@@ -752,6 +759,13 @@ export const ENTRIES: Entry[] = [
   RW(F.adminView, F.jobsManage, pfx('/api/push-')),
   RW(F.adminView, F.jobsManage, pfx('/api/outbound-latency')),
   RW(F.adminView, F.jobsManage, pfx('/api/inventory-sync-diagnostics')),
+  // Messages with buyers — first the settings, rules and deletes (manage), then the POSTs that only read, then the rest.
+  // "Cancel the order" inside a send also needs orders.cancel (checked in the route: the path does not show it).
+  P(F.messagesManage, (m, p) => m === 'DELETE' && p === '/api/messages/threads'),
+  P(F.messagesManage, (m, p) => !isRead(m) && ['/api/messages/threads/restore', '/api/messages/threads/delete-for-good', '/api/messages/automation/mode', '/api/messages/automation/resume', '/api/messages/automation/translate', '/api/messages/automation/test-mail'].includes(p)),
+  P(F.messagesView, (m, p) => m === 'POST' && ['/api/messages/check', '/api/messages/for-order/:orderId', '/api/messages/automation/preview', '/api/messages/automation/rules/:id/test'].includes(p)),
+  P(F.messagesManage, (m, p) => !isRead(m) && (p.startsWith('/api/messages/automation/rules') || p.startsWith('/api/messages/sources') || p === '/api/messages/settings' || p === '/api/messages/size-tables')),
+  RW(F.messagesView, F.messagesSend, pfx('/api/messages')),
   RW(F.adminView, F.syncManage, pfx('/api/inbox')),
   // 2026-09-16 — was RW(adminView, settingsNotificationsEdit). The bell renders for
   // EVERY signed-in person (AppTopBar), so a non-admin got a 403 and an empty bell.

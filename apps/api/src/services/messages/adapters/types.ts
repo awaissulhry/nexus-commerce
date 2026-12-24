@@ -1,0 +1,26 @@
+/** Messages — what a way out needs and answers. An adapter never throws and calls the wire at most once. */
+import type { MessageRoute } from '@nexus/shared/messages'
+import type { SendResult } from '../send-outcome.js'
+
+export interface OutgoingMessage {
+  id: string
+  body: string
+  subject: string | null
+  language: string
+  orderId: string | null
+  connectionId: string | null
+  /** The order's number and market on the channel. */
+  order: { number: string; marketplace: string | null } | null
+  /** The masked Amazon address, the eBay name, or the buyer's e-mail address. */
+  to: string | null
+  externalThreadId: string | null
+  externalListingId: string | null
+  /** Our approved sending address (Amazon), and where an answer should come back to. */
+  sendingAddress: string | null
+  readingAddress: string | null
+  /** The newest incoming mail's own id, so that mail programs keep the thread together. */
+  inReplyTo: string | null
+}
+export interface ChannelAdapter { route: MessageRoute; send(message: OutgoingMessage): Promise<SendResult> }
+export const failed = (errorCode: string, words: string): SendResult => ({ outcome: 'FAILED', errorCode, words })
+export const unsure = (words: string): SendResult => ({ outcome: 'UNKNOWN', errorCode: 'NO_ANSWER', words })

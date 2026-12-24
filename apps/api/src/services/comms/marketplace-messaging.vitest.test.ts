@@ -28,7 +28,8 @@ vi.mock('../../lib/queue.js', () => ({
 const gw = vi.hoisted(() => ({
   amazon: [] as Array<{ accountId?: string; method?: string; path: string; body?: unknown }>,
   ebay: [] as Array<{ connectionId: string | null; body: string; headers: Record<string, string> }>,
-  allowed: ['confirmOrderDetails', 'unexpectedProblem'],
+  allowed: ['confirmOrderDetails'],
+  amazonPost: null as (() => Response) | null,
   ebayAnswer: '<AddMemberMessageAAQToPartnerResponse><Ack>Success</Ack><CorrelationID>TEST-CORR-1</CorrelationID></AddMemberMessageAAQToPartnerResponse>',
 }))
 vi.mock('../gateway/amazon-sdk.js', async (importOriginal) => ({
@@ -38,6 +39,7 @@ vi.mock('../gateway/amazon-sdk.js', async (importOriginal) => ({
     if ((input.method ?? 'GET') === 'GET') {
       return new Response(JSON.stringify({ _links: { actions: gw.allowed.map((name) => ({ name, href: `/messaging/v1/orders/x/messages/${name}` })) } }), { status: 200 })
     }
+    if (gw.amazonPost) return gw.amazonPost()
     return new Response('', { status: 201, headers: { 'x-amzn-requestid': 'TEST-AMZ-REQ-1' } })
   }),
 }))
@@ -60,6 +62,7 @@ vi.mock('../email/transport.js', () => ({
 }))
 
 import { callTool, executeTool, type UserPrincipal } from '../agents/call-tool.js'
+import { GatewayNoAnswer } from '../gateway/gateway.js'
 
 const SECOND = 'test_o15_second_business'
 const business = (workspaceId: string) => ({ workspaceId, actorUserId: null, membershipId: null, roleKeys: [] })
@@ -91,6 +94,13 @@ beforeAll(async () => {
   ids.amazon = await order(LEGACY_WORKSPACE_ID, {})
   ids.amazonLive = await order(LEGACY_WORKSPACE_ID, {})
   ids.amazonNotAllowed = await order(LEGACY_WORKSPACE_ID, {})
+  ids.amazonUs = await order(LEGACY_WORKSPACE_ID, { marketplace: 'US' })
+  ids.amazonLost = await order(LEGACY_WORKSPACE_ID, {})
+  // What the eBay import really stores as the market of every order.
+  ids.ebayGlobal = await order(LEGACY_WORKSPACE_ID, {
+    channel: 'EBAY', marketplace: 'EBAY-GLOBAL', shippingAddress: { city: 'Teststadt', countryCode: 'DE' }, ebayMetadata: { buyer: { username: 'test_buyer_2' } },
+    items: { create: [{ sku: 'TEST-SKU-2', quantity: 1, price: '10.00', ebayMetadata: { legacyItemId: '110000000002' } }] },
+  })
   ids.ebay = await order(LEGACY_WORKSPACE_ID, {
     channel: 'EBAY', ebayMetadata: { buyer: { username: 'test_buyer_1' } },
     items: { create: [{ sku: 'TEST-SKU-1', quantity: 1, price: '10.00', ebayMetadata: { legacyItemId: '110000000001' } }] },
@@ -108,27 +118,29 @@ afterAll(async () => {
 
 describe('Amazon Buyer-Seller Messaging (07 O15)', () => {
   it('dry run: the preview says so, nothing is called, the row and the event say DRY_RUN', async () => {
-    const asked = await dryRun({ orderId: ids.amazon, template: 'delay-apology', message: 'It leaves on Monday.' })
+    const asked = await dryRun({ orderId: ids.amazon, template: 'address-check', message: 'Manca il numero civico.' })
     expect(asked.preview).toMatchObject({
-      route: 'AMAZON', template: 'delay-apology', mode: expect.stringMatching(/^dry run: Amazon is not called/),
-      sendsAs: { from: 'Amazon Buyer-Seller Messaging (as "unexpectedProblem")' }, to: { firstName: 'Mario' },
+      route: 'AMAZON', template: 'address-check', mode: expect.stringMatching(/^dry run: Amazon is not called/),
+      sendsAs: { from: 'Amazon Buyer-Seller Messaging (as "confirmDeliveryDetails")' }, to: { firstName: 'Mario' },
     })
     expect(JSON.stringify(asked.preview)).not.toMatch(/Rossi/)
-    const done = await run({ orderId: ids.amazon, template: 'delay-apology', message: 'It leaves on Monday.' })
+    const done = await run({ orderId: ids.amazon, template: 'address-check', message: 'Manca il numero civico.' })
     expect(done.ok, done.error).toBe(true)
     expect(gw.amazon).toEqual([])
-    expect(await rowsOf(ids.amazon)).toEqual([{ route: 'AMAZON', channel: 'AMAZON', status: 'DRY_RUN', providerRef: null, error: null, template: 'delay-apology' }])
+    expect(await rowsOf(ids.amazon)).toEqual([{ route: 'AMAZON', channel: 'AMAZON', status: 'DRY_RUN', providerRef: null, error: null, template: 'address-check' }])
   })
 
   it('live: asks Amazon which kinds the order allows, then sends the allowed one through the gateway', async () => {
     vi.stubEnv('NEXUS_ENABLE_AMAZON_MESSAGING', 'true')
-    const done = await run({ orderId: ids.amazonLive, template: 'shipping-update' })
+    gw.allowed = ['confirmOrderDetails', 'confirmDeliveryDetails']
+    const done = await run({ orderId: ids.amazonLive, template: 'address-check' })
+    gw.allowed = ['confirmOrderDetails']
     expect(done.ok, done.error).toBe(true)
     expect(gw.amazon.map((c) => [c.method ?? 'GET', c.path, c.accountId])).toEqual([
       ['GET', expect.stringMatching(/^\/messaging\/v1\/orders\/TEST-O15-\d+\?marketplaceIds=APJ6JRA9NG5V4$/), 'test-connection-1'],
-      ['POST', expect.stringMatching(/^\/messaging\/v1\/orders\/TEST-O15-\d+\/messages\/confirmOrderDetails\?marketplaceIds=APJ6JRA9NG5V4$/), 'test-connection-1'],
+      ['POST', expect.stringMatching(/^\/messaging\/v1\/orders\/TEST-O15-\d+\/messages\/confirmDeliveryDetails\?marketplaceIds=APJ6JRA9NG5V4$/), 'test-connection-1'],
     ])
-    expect(gw.amazon[1].body).toEqual({ text: expect.stringMatching(/^Il tuo ordine TEST-O15-\d+ è in preparazione/) })
+    expect(gw.amazon[1].body).toEqual({ text: expect.stringMatching(/^Per spedire il tuo ordine TEST-O15-\d+ ci serve/) })
     expect(await rowsOf(ids.amazonLive)).toEqual([expect.objectContaining({ status: 'SENT', providerRef: 'TEST-AMZ-REQ-1' })])
     const events = await inside(LEGACY_WORKSPACE_ID, () => database.client.eventOutbox.findMany({ where: { type: 'customer.message.sent' } }))
     expect(events.map((e) => e.payload)).toContainEqual(expect.objectContaining({ orderId: ids.amazonLive, route: 'AMAZON', outcome: 'SENT' }))
@@ -142,14 +154,35 @@ describe('Amazon Buyer-Seller Messaging (07 O15)', () => {
     expect(done.error).toMatch(/Amazon does not allow a "confirmDeliveryDetails" message for this order now/)
     expect(gw.amazon.filter((c) => c.method === 'POST')).toEqual([])
     expect(await rowsOf(ids.amazonNotAllowed)).toEqual([expect.objectContaining({ status: 'FAILED' })])
-    expect((await dryRun({ orderId: ids.amazon, template: 'delay-apology', message: 'See https://shop.example.test' })).error).toMatch(/Amazon does not allow this in a buyer message — External link/)
-    expect((await dryRun({ orderId: ids.amazon, template: 'delay-apology', message: 'Leave a 5-star review' })).error).toMatch(/positive \/ 5-star/)
+    expect((await dryRun({ orderId: ids.amazon, template: 'address-check', message: 'See https://shop.example.test' })).error).toMatch(/Amazon refuses links/)
+    expect((await dryRun({ orderId: ids.amazon, template: 'address-check', message: 'Leave a 5-star review' })).error).toMatch(/Never ask for a good review/)
     expect((await dryRun({ orderId: ids.amazon, message: 'Hello' })).error).toMatch(/name a template/)
     vi.unstubAllEnvs()
   })
 
+  it('the wrong kinds are gone: no shipping news on Amazon, no "delay" message in Europe (Amazon has it in America)', async () => {
+    expect((await dryRun({ orderId: ids.amazon, template: 'shipping-update' })).error).toMatch(/Amazon forbids shipping news/)
+    expect((await dryRun({ orderId: ids.amazon, template: 'delay-apology' })).error).toMatch(/no message for a delay in Europe/)
+    expect((await dryRun({ orderId: ids.amazonUs, template: 'delay-apology' })).preview.sendsAs.from).toMatch(/unexpectedProblem/)
+  })
+
+  it('no answer after the call left: UNKNOWN, never "failed" and never a second call', async () => {
+    vi.stubEnv('NEXUS_ENABLE_AMAZON_MESSAGING', 'true')
+    gw.allowed = ['confirmDeliveryDetails']
+    gw.amazonPost = () => { throw new GatewayNoAnswer('AMAZON_SP', 'messaging.confirmDeliveryDetails', 'timeout', 'timed out') }
+    const done = await run({ orderId: ids.amazonLost, template: 'address-check' })
+    expect(done.ok).toBe(false)
+    expect(done.error).toMatch(/not sure/i)
+    gw.amazonPost = () => new Response('', { status: 503 })
+    expect((await run({ orderId: ids.amazonLost, template: 'address-check' })).ok).toBe(false)
+    gw.amazonPost = null
+    expect((await rowsOf(ids.amazonLost)).map((r) => r.status)).toEqual(['UNKNOWN', 'UNKNOWN'])
+    expect(gw.amazon.filter((c) => c.method === 'POST')).toHaveLength(2)
+    vi.unstubAllEnvs()
+  })
+
   it('another business\'s order is not found', async () => {
-    expect(await dryRun({ orderId: ids.other, template: 'delay-apology' })).toEqual({ ok: false, error: 'Order not found' })
+    expect(await dryRun({ orderId: ids.other, template: 'address-check' })).toEqual({ ok: false, error: 'Order not found' })
   })
 })
 
@@ -168,6 +201,15 @@ describe('eBay member messages (07 O15)', () => {
     expect(gw.ebay[0].headers).toMatchObject({ 'X-EBAY-API-CALL-NAME': 'AddMemberMessageAAQToPartner', 'X-EBAY-API-SITEID': '101' })
     expect(gw.ebay[0].body).toMatch(/<ItemID>110000000001<\/ItemID>.*<Body>Your parcel ships today\.<\/Body>.*<RecipientID>test_buyer_1<\/RecipientID>/s)
     expect((await rowsOf(ids.ebay)).map((r) => r.status)).toEqual(['DRY_RUN', 'SENT'])
+    vi.unstubAllEnvs()
+  })
+
+  it('an order as the import stores it (market "EBAY-GLOBAL") goes to the site and in the language of the parcel\'s country', async () => {
+    const asked = await dryRun({ orderId: ids.ebayGlobal, template: 'shipping-update' })
+    expect(asked.preview, asked.error).toMatchObject({ route: 'EBAY', language: 'de' })
+    vi.stubEnv('NEXUS_ENABLE_EBAY_MESSAGING', 'true')
+    expect((await run({ orderId: ids.ebayGlobal, template: 'shipping-update' })).ok).toBe(true)
+    expect(gw.ebay[0].headers['X-EBAY-API-SITEID']).toBe('77')
     vi.unstubAllEnvs()
   })
 

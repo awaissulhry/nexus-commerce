@@ -135,12 +135,12 @@ export async function addPhoto(home: PhotoHome, photo: FetchedPhoto, label: stri
   }
 }
 
-/** Why a photo cannot be removed (something uses it), or null. */
-export async function photoInUse(home: PhotoHome, imageId: string): Promise<string | null> {
+/** Why a photo cannot be removed (something uses it), or null. `allowMain`: a person may delete the product's main photo. */
+export async function photoInUse(home: PhotoHome, imageId: string, allowMain = false): Promise<string | null> {
   const image = await prisma.productImage.findFirst({ where: { id: imageId, productId: { in: home.scope } },
     select: { url: true, isPrimary: true, versionGroupId: true } })
   if (!image) return 'it is not one of this product\'s photos'
-  if (image.isPrimary) return 'it is the product\'s main photo'
+  if (image.isPrimary && !allowMain) return 'it is the product\'s main photo'
   if (image.versionGroupId) return 'it is a language version of another photo'
   const layers = await prisma.productMediaPlan.findMany({ where: { productId: home.rootId }, select: { layer: true, channel: true, plan: true } })
   const placed = layers.find((l) => JSON.stringify(l.plan).includes(`"assetId":"${imageId}"`))

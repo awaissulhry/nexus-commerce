@@ -43,6 +43,9 @@ vi.mock('../db.js', () => {
     },
   }
 })
+// The chat the message stands in and how a send ends (services/messages) have their own tests on a real database.
+vi.mock('./messages/thread-store.js', () => ({ ensureThreadForOrder: vi.fn(async () => 'test-thread-1'), recount: vi.fn(async () => undefined) }))
+vi.mock('./messages/send-outcome.js', () => ({ finishSend: vi.fn(async () => true) }))
 vi.mock('../lib/queue.js', () => ({
   outboundSyncQueue: null, channelSyncQueue: null, bulkJobQueue: null, redis: null,
   searchIndexQueue: null, readCacheQueue: null, readinessQueue: null,

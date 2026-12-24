@@ -287,6 +287,9 @@ describe('subject derivation', () => {
       'order.updated': { orderId: 'o1', channel: 'SHOPIFY' },
       'order.cancelled': { orderId: 'o1' },
       'customer.message.sent': { messageId: 'm1', orderId: 'o1', channel: 'SHOPIFY', route: 'EMAIL', outcome: 'DRY_RUN' },
+      'message.received': { threadId: 't1', channel: 'EBAY', marketplace: null },
+      'message.thread.changed': { threadId: 't1' },
+      'message.writing': { threadId: 't1', userId: 'u1' },
       'refund.issued': { refundId: 'f1', returnId: 'r1', orderId: 'o1', channel: 'EBAY', outcome: 'OK' },
       'invoice.issued': { kind: 'INVOICE', documentId: 'i1', number: '00001/2026', orderId: 'o1', refundId: null },
       'return.created': { returnId: 'r1', channel: 'SHOPIFY' },
@@ -495,5 +498,20 @@ describe('supply.status_changed (FBA v3 FB-4)', () => {
     expect(() => parseEventPayload('supply.status_changed', { ...valid, from: { level: 'OK', nextPage: 'orders' } })).toThrow(/Invalid payload/)
     expect(() => parseEventPayload('supply.status_changed', { ...valid, cause: 'cron' })).toThrow(/Invalid payload/)
     expect(() => parseEventPayload('supply.status_changed', { ...valid, coverDays: 3 })).toThrow(/Invalid payload/)
+  })
+})
+
+describe('customer.message.sent and the live hints of Messages', () => {
+  const sent = { messageId: 'm1', channel: 'EBAY', route: 'EBAY', outcome: 'SENT' }
+
+  it('takes the shape of the release before (an order) and a chat without an order', () => {
+    expect(deriveSubject('customer.message.sent', parseEventPayload('customer.message.sent', { ...sent, orderId: 'o1' }))).toBe('o1')
+    expect(deriveSubject('customer.message.sent', parseEventPayload('customer.message.sent', { ...sent, orderId: null, threadId: 't1', route: 'AMAZON_MAIL', outcome: 'UNKNOWN' }))).toBe('m1')
+  })
+
+  it('never a word or a name: an unknown key is refused', () => {
+    expect(() => parseEventPayload('customer.message.sent', { ...sent, body: 'Hello' })).toThrow(/Invalid payload/)
+    expect(() => parseEventPayload('message.received', { threadId: 't1', channel: 'EBAY', words: 'Hello' })).toThrow(/Invalid payload/)
+    expect(() => parseEventPayload('message.thread.changed', { threadId: 't1', buyer: 'x' })).toThrow(/Invalid payload/)
   })
 })

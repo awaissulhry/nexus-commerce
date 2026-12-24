@@ -190,6 +190,11 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fulfillment/pick-batches/:id/cancel': 'pick-batch-cancel',
   // Outbound v2 — one "Save draft" per press of Contact buyer: a resend replays its answer, never saves a second draft.
   '/api/orders/:id/buyer-messages/draft': 'buyer-message-draft',
+  // Messages — one Send per press, one "Send again" per press, one automatic draft sent per press: a resend after a lost
+  // answer replays it, and the row's own key (BuyerMessage.sendKey) keeps the message single for ever.
+  '/api/messages/threads/:id/messages': 'message-send',
+  '/api/messages/messages/:id/again': 'message-send-again',
+  '/api/messages/automation/runs/:id/send': 'message-run-send',
   // Outbound v2 — one Add note press adds one note: a resend after a lost answer replays it, never a second note.
   '/api/orders/:id/notes': 'order-note-add',
   // Outbound v2 order page (B7) — one review request per press: a resend never asks the buyer twice.

@@ -402,6 +402,7 @@ model Product {
   qualitySnapshots          ListingQualitySnapshot[] // PA.2: listing quality history
   fieldLinkGroups           FieldLinkGroup[] // FL.1: cross-channel/market field-sharing groups
   skuAliases                SkuAlias[] // IM.1: alternate names / codes that resolve to this product
+  buyerThreads              BuyerThread[] // Messages: chats about this product without an order
 
   // H.16 — Compliance master data. HS code = customs classification,
   // mostly 6-digit (HS) or 8-10 digit (CN/HTS); stored as text since
@@ -6499,6 +6500,8 @@ model Order {
   fiscalInvoice         FiscalInvoice? // F.2 — at most one IT invoice per order
   notes                 OrderNote[] // AU.5 — per-order operator notes
   buyerMessages         BuyerMessage[] // MCP full control 07 O11 — messages to the buyer
+  buyerThreads          BuyerThread[] // Messages — the chats about this order
+  messageRuleRuns       MessageRuleRun[] // Messages — the automatic messages of this order (planned, sent, refused)
   routingDecisions      RoutingDecision[] // CE.4 — routing audit trail
 
   // Metadata
@@ -6519,6 +6522,13 @@ model Order {
   // under Snoozed. Set and cleared only by POST /fulfillment/outbound/orders/snooze|wake; By = the signed-in user.
   shipSnoozedUntil DateTime?
   shipSnoozedBy    String?
+  /// Messages — why the parcel waits: null or PERSON = "hide until" (stops no label, as before); SIZE_CHECK, ADDRESS_CHECK
+  /// and HOLD stop the parcel until shipSnoozedUntil, and end by themselves by the time compare.
+  shipSnoozeKind   String?
+  /// Messages — the reason in words ("Waits for the size"). Never a buyer's words.
+  shipSnoozeReason String?
+  /// Messages — the MessageRuleRun that set the wait; null when a person did.
+  shipSnoozeRunId  String?
 
   // MAP.2a — which connected account this row belongs to.
   channelConnection   ChannelConnection? @relation(fields: [channelConnectionId], references: [id], onDelete: SetNull)
@@ -6605,6 +6615,7 @@ model Customer {
   orders    Order[]
   addresses CustomerAddress[]
   notes     CustomerNote[]
+  threads   BuyerThread[] // Messages: this buyer's chats
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -6824,39 +6835,430 @@ model CreditNote {
 // Distinct from CustomerNote (which persists across all the customer's
 // orders). OrderNote is about THIS order: pack instructions, fraud
 // review notes, buyer-messaged-about-gift-wrap memos, etc.
-/// MCP full control 07 O11 — one message to a buyer, written by the one buyer-message door
-/// (apps/api/src/services/comms/buyer-message.service.ts): who asked for it and through which door, the route it
-/// took (EMAIL; AMAZON and EBAY through the marketplaces' own messaging from O15), and how it ended. A message is
-/// never edited: a resend is a new row.
+/// Messages — one message of a chat with a buyer, both ways. Outgoing rows are written by the one send door
+/// (apps/api/src/services/messages/send.service.ts; MCP full control 07 O11 for "Contact buyer" and Claude), incoming rows
+/// only by thread-store.ts `upsertIncoming`. A sent message is never edited: "Send again" sends the same row once more
+/// only when the first try surely did not go out.
 model BuyerMessage {
   // Business ownership comes from verified database context.
-  workspaceId  String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id           String    @id @default(cuid())
-  order        Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  orderId      String
-  /// The order's channel (AMAZON, EBAY, SHOPIFY, ETSY, WOOCOMMERCE, MANUAL).
-  channel      String
-  /// EMAIL | AMAZON | EBAY.
-  route        String
+  workspaceId       String           @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id                String           @id @default(cuid())
+  /// Null for a chat without an order (a question before a sale).
+  order             Order?           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId           String?
+  /// The chat; null only on rows written before the Messages area (thread-store.ts `adoptOldMessages` gives them one).
+  thread            BuyerThread?     @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  threadId          String?
+  /// OUT (we wrote) | IN (the buyer, or the channel's own notice).
+  direction         String           @default("OUT")
+  /// The order's channel (AMAZON, EBAY, SHOPIFY, ETSY, WOOCOMMERCE, MANUAL) or INSTAGRAM, MESSENGER.
+  channel           String
+  /// EMAIL | AMAZON | AMAZON_MAIL | EBAY | ETSY | INSTAGRAM | MESSENGER.
+  route             String
+  /// The account it went through or came from (ChannelConnection id).
+  connectionId      String?
+  /// The channel's own message id: the same message read twice stays one row.
+  externalMessageId String?
+  /// One press, one message: the page's Idempotency-Key, or "run:<id>" for an automatic one.
+  sendKey           String?
+  /// Who wrote it, as the channel names them (incoming). Cleared by the 30-day rule.
+  authorName        String?
   /// The template it was made from; null for a free message.
-  template     String?
-  /// Its language (it, en, de, fr, es).
-  language     String
-  subject      String?
-  body         String
-  /// PENDING | SENT | DRY_RUN | SUPPRESSED | FAILED | DRAFT (saved by a person, not sent; Outbound "Contact buyer").
-  status       String    @default("PENDING")
-  providerRef  String?
-  error        String?
-  sentByUserId String?
-  /// The door the request came through: app, claude, fleet or system.
-  via          String
-  approvalId   String?
-  createdAt    DateTime  @default(now())
-  sentAt       DateTime?
+  template          String?
+  /// Its language (it, en, de, fr, es, or another ISO code; "und" = not known).
+  language          String
+  subject           String?
+  body              String
+  /// The same words in English, for the team, and who wrote that line (AI | PERSON).
+  bodyEn            String?
+  bodyEnBy          String?
+  /// DRAFT → QUEUED (10 s to undo) → SENDING → SENT | FAILED | SUPPRESSED | DRY_RUN (sending is off) | UNKNOWN (not sure it
+  /// went out; never sent again by itself). RECEIVED for an incoming one. PENDING: rows of older releases.
+  status            String           @default("PENDING")
+  /// The channel's time of the message; createdAt is ours.
+  channelAt         DateTime?
+  /// A queued message leaves after this moment (undo until then); sendingAt = the one claim that may call the channel.
+  sendAfter         DateTime?
+  sendingAt         DateTime?
+  attempt           Int              @default(0)
+  /// The newest incoming message the writer had seen: a newer one stops the send (NEW_MESSAGE).
+  seenMessageId     String?
+  /// Amazon's own message kind (confirmOrderDetails …), when the route has kinds.
+  channelKind       String?
+  /// What the message does beside its words (RELEASE | CANCEL_ORDER | CHANGE_SIZE) and how that ended.
+  action            String?
+  actionState       Json?
+  providerRef       String?
+  /// The channel's words when it did not go out, and our short code for it.
+  error             String?
+  errorCode         String?
+  readByBuyerAt     DateTime?
+  sentByUserId      String?
+  savedByUserId     String?
+  /// The door the request came through: app, claude, fleet, system, rule or copied.
+  via               String
+  approvalId        String?
+  messageTemplate   MessageTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  templateId        String?
+  run               MessageRuleRun?  @relation(fields: [runId], references: [id], onDelete: SetNull)
+  runId             String?
+  createdAt         DateTime         @default(now())
+  sentAt            DateTime?
+  updatedAt         DateTime         @default(now()) @updatedAt
+  deletedAt         DateTime?
 
+  files BuyerMessageFile[]
+
+  @@unique([workspaceId, channel, externalMessageId], name: "workspace_externalMessage", map: "BuyerMessage_workspace_externalMessage_key")
+  @@unique([workspaceId, sendKey], name: "workspace_sendKey", map: "BuyerMessage_workspace_sendKey_key")
   @@index([orderId])
+  @@index([threadId, createdAt])
+  @@index([status, sendAfter])
+  @@index([templateId])
+  @@index([runId])
   @@index([workspaceId, createdAt])
+  @@index([workspaceId])
+}
+
+/// Messages — one chat with one buyer about one thing. Every row is written by apps/api/src/services/messages/thread-store.ts.
+model BuyerThread {
+  // Business ownership comes from verified database context.
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
+
+  /// AMAZON | EBAY | SHOPIFY | ETSY | WOOCOMMERCE | MANUAL | INSTAGRAM | MESSENGER.
+  channel          String
+  marketplace      String?
+  connection       ChannelConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  connectionId     String?
+  source           MessageSource?     @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  sourceId         String?
+  /// One chat, one row. ebay:<account>:<conversation> · mail:<source>:<hash of the sender>:<order number or "-"> ·
+  /// meta:<conversation> · order:<order id> (a chat we started). Built only in thread-store.ts.
+  threadKey        String
+  externalThreadId String?
+
+  /// The buyer as the page shows them, where an answer goes, and the subject. Cleared by the 30-day rule (purgedAt).
+  buyerName String?
+  replyTo   String?
+  subject   String?
+  /// sha256 of business + channel + name or address: finds "this buyer" without keeping the name.
+  buyerKey  String?
+
+  order             Order?    @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  orderId           String?
+  /// CHANNEL | NUMBER | ONLY_ONE | PERSON — how the order was found; null = not linked.
+  orderBasis        String?
+  customer          Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  customerId        String?
+  product           Product?  @relation(fields: [productId], references: [id], onDelete: SetNull)
+  productId         String?
+  externalListingId String?
+
+  /// BUYER | SYSTEM (a notice of the channel) | SPAM.
+  kind             String    @default("BUYER")
+  /// TO_ANSWER | WAITING | DONE.
+  state            String    @default("TO_ANSWER")
+  /// DELIVERY SIZE PROBLEM RETURN QUESTION INVOICE ADDRESS CANCEL THANKS; topicBy = RULE | PERSON (a person's stays).
+  topic            String?
+  topicBy          String?
+  language         String?
+  unread           Int       @default(0)
+  hasFailed        Boolean   @default(false)
+  assignedToUserId String?
+  snoozedUntil     DateTime?
+  /// The first message of the buyer nobody answered yet, and when its clock ends (null = no clock).
+  answerSince      DateTime?
+  answerBy         DateTime?
+  /// SCORE (the channel counts it) | WINDOW (after it the channel lets nobody answer) | GOAL (our own).
+  clockKind        String?
+  firstInAt        DateTime?
+  lastInAt         DateTime?
+  lastOutAt        DateTime?
+  lastAt           DateTime  @default(now())
+  lastWords        String?
+  lastWordsEn      String?
+  /// What the buyer wants after a size question, as a person confirmed it: { kind, size?, by, at, messageId }.
+  sizeAnswer       Json?
+  doneAt           DateTime?
+  doneBy           String?
+  /// ANSWERED | NOTHING_TO_DO | DONE.
+  doneAs           String?
+  purgeAt          DateTime?
+  purgedAt         DateTime?
+  deletedAt        DateTime?
+  deletedBy        String?
+  version          Int       @default(1)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  messages BuyerMessage[]
+  runs     MessageRuleRun[]
+
+  @@unique([workspaceId, threadKey], name: "workspace_threadKey", map: "BuyerThread_workspace_threadKey_key")
+  @@index([workspaceId, kind, state, answerBy])
+  @@index([workspaceId, lastAt])
+  @@index([workspaceId, buyerKey])
+  @@index([orderId])
+  @@index([connectionId])
+  @@index([sourceId])
+  @@index([customerId])
+  @@index([productId])
+  @@index([purgeAt])
+  @@index([workspaceId])
+}
+
+/// Messages — a file of a message: its name and where to read it. Buyer files are never copied (origin BUYER: sourceRef);
+/// storageKey is set only for files we send.
+model BuyerMessageFile {
+  // Business ownership comes from verified database context.
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
+
+  message    BuyerMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  messageId  String
+  name       String
+  mime       String?
+  bytes      Int?
+  /// BUYER | US.
+  origin     String
+  sourceRef  String?
+  storageKey String?
+  sha256     String?
+  deletedAt  DateTime?
+  createdAt  DateTime     @default(now())
+
+  @@index([messageId])
+  @@index([workspaceId])
+}
+
+/// Messages — one row per account that Nexus reads or answers buyers through (Settings › Channels).
+model MessageSource {
+  // Business ownership comes from verified database context.
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
+
+  /// AMAZON_MAIL | ETSY_MAIL | SHOP_MAIL | EBAY_API | META_API.
+  kind             String
+  connection       ChannelConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  connectionId     String?
+  /// One source per kind, account and set of markets: "<kind>:<connection or ->:<markets sorted, or ->".
+  sourceKey        String
+  label            String
+  markets          String[]           @default([])
+  /// Our reading address, in small letters. One address belongs to ONE business (unique over all of them).
+  address          String?            @unique
+  /// The address the channel must know as ours.
+  sendingAddress   String?
+  isOn             Boolean            @default(true)
+  cursorAt         DateTime?
+  lastReadAt       DateTime?
+  lastInAt         DateTime?
+  lastReadError    String?
+  /// A refused answer of this account, in the channel's words.
+  lastFailureAt    DateTime?
+  lastFailureWords String?
+  silentAfterHours Int                @default(48)
+  stepsDone        Json               @default("{}")
+  testAskedAt      DateTime?
+  testOkAt         DateTime?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  threads BuyerThread[]
+
+  @@unique([workspaceId, sourceKey], name: "workspace_sourceKey", map: "MessageSource_workspace_sourceKey_key")
+  @@index([connectionId])
+  @@index([workspaceId])
+}
+
+/// Messages › Automatic — one rule ("ask the size when the order is paid"). A saved change is a new version; AuditLog keeps
+/// before and after.
+model MessageRule {
+  // Business ownership comes from verified database context.
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
+
+  /// SIZE_CHECK | ADDRESS_CHECK | ORDER_RECEIVED | AFTER_DELIVERY.
+  kind         String
+  name         String
+  isOn         Boolean   @default(false)
+  /// INHERIT (the big switch decides) | DRAFT | SEND.
+  mode         String    @default("INHERIT")
+  channels     String[]  @default([])
+  markets      String[]  @default([])
+  /// PAID | ADDRESS_GAP | DELIVERED.
+  startsAt     String    @default("PAID")
+  delayMinutes Int       @default(0)
+  /// { all, types[], familyIds[], lineIds[], productIds[], never[] }.
+  scope        Json      @default("{}")
+  /// Also when one order holds two sizes of one product.
+  twoSizes     Boolean   @default(true)
+  /// The parcel waits until this many hours before ship-by; null = it does not wait.
+  waitHours    Int?
+  /// SHIP | TELL_ME.
+  onSilence    String    @default("SHIP")
+  /// SIZE_BEFORE | COMPANY.
+  skipWhen     String[]  @default([])
+  sendFrom     Int       @default(8)
+  sendTo       Int       @default(21)
+  dailyCap     Int       @default(20)
+  version      Int       @default(1)
+  createdBy    String?
+  updatedBy    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  texts MessageRuleText[]
+  runs  MessageRuleRun[]
+
+  @@unique([workspaceId, name], name: "workspace_name", map: "MessageRule_workspace_name_key")
+  @@index([workspaceId])
+}
+
+/// Messages › Automatic — a rule's words for one product, line, family, type or for all.
+model MessageRuleText {
+  // Business ownership comes from verified database context.
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
+
+  rule      MessageRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  ruleId    String
+  /// PRODUCT | LINE | FAMILY | TYPE | ALL.
+  level     String
+  /// Product id, parent id, family id or type; "" for ALL.
+  targetId  String      @default("")
+  /// { "<language>": { text, by, at, from } } — from = the hash of the text it was translated from.
+  texts     Json        @default("{}")
+  never     Boolean     @default(false)
+  updatedBy String?
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  @@unique([workspaceId, ruleId, level, targetId], name: "workspace_rule_target", map: "MessageRuleText_workspace_rule_target_key")
+  @@index([ruleId])
+  @@index([workspaceId])
+}
+
+/// Messages › Automatic — the queue AND the log: one row per order and kind of question, for ever (onceKey). It holds no
+/// buyer data, so it stays when a chat is deleted and the order is never asked twice.
+model MessageRuleRun {
+  // Business ownership comes from verified database context.
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
+
+  rule        MessageRule? @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+  ruleId      String?
+  kind        String
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId     String
+  orderItemId String?
+  /// "<kind>:<order id>", written before the message, in the same transaction.
+  onceKey     String
+  /// PLANNED | DRAFT | SENT | SKIPPED | REFUSED.
+  state       String       @default("PLANNED")
+  reason      String?
+  reasonWords String?
+  plannedFor  DateTime?
+  lastMoment  DateTime?
+  waitUntil   DateTime?
+  thread      BuyerThread? @relation(fields: [threadId], references: [id], onDelete: SetNull)
+  threadId    String?
+  /// The message it made (BuyerMessage.runId is the link the database keeps).
+  messageId   String?
+  /// RIGHT | OTHER | UNCLEAR, as read from the buyer's answer; confirmedBy = the person who agreed.
+  answer      String?
+  answerSize  String?
+  answeredAt  DateTime?
+  confirmedBy String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  messages BuyerMessage[]
+
+  @@unique([workspaceId, onceKey], name: "workspace_onceKey", map: "MessageRuleRun_workspace_onceKey_key")
+  @@index([workspaceId, state, plannedFor])
+  @@index([ruleId])
+  @@index([orderId])
+  @@index([threadId])
+  @@index([workspaceId])
+}
+
+/// Messages › Templates — a saved answer in up to five languages.
+model MessageTemplate {
+  // Business ownership comes from verified database context.
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
+
+  name       String
+  topic      String?
+  /// The short word typed after "/" in the write box; small letters.
+  shortcut   String?
+  /// { "<language>": { text, by, at, from } }.
+  texts      Json      @default("{}")
+  /// Empty = every channel.
+  channels   String[]  @default([])
+  usedCount  Int       @default(0)
+  lastUsedAt DateTime?
+  version    Int       @default(1)
+  createdBy  String?
+  updatedBy  String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  deletedAt  DateTime?
+
+  messages BuyerMessage[]
+
+  @@unique([workspaceId, name], name: "workspace_name", map: "MessageTemplate_workspace_name_key")
+  @@unique([workspaceId, shortcut], name: "workspace_shortcut", map: "MessageTemplate_workspace_shortcut_key")
+  @@index([workspaceId])
+}
+
+/// Messages › Settings — one row per business. No row = the defaults below (automatic messages OFF).
+model MessageSettings {
+  // Business ownership comes from verified database context.
+  workspaceId    String    @unique @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id             String    @id @default(cuid())
+  /// OFF | DRAFT | SEND. SEND also needs sendYesAt (a person said yes to the question) and the server switches.
+  automation     String    @default("OFF")
+  sendYesBy      String?
+  sendYesAt      DateTime?
+  pausedAt       DateTime?
+  pausedBy       String?
+  /// Own reply goals in hours per channel: { "EBAY": 24, … }.
+  goals          Json      @default("{}")
+  redBeforeHours Int       @default(4)
+  /// Who gets which topic: [{ topic, userId }].
+  owners         Json      @default("[]")
+  signatureOn    Boolean   @default(false)
+  signature      String?
+  keepMonths     Int       @default(24)
+  translateIn    Boolean   @default(true)
+  version        Int       @default(1)
+  updatedBy      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
+
+/// Messages — the BODY sizes a size is made for (chest 97–102 cm = M), for the order panel and {size help}. Never the
+/// garment's own measurements (Product.fitGarment).
+model BodySizeTable {
+  // Business ownership comes from verified database context.
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
+
+  /// PRODUCT | LINE | FAMILY | TYPE.
+  level     String
+  targetId  String
+  /// { "measures": ["chest", "height"], "sizes": [{ "name": "M", "chest": [97, 102], "height": [172, 179] }] }, cm.
+  measures  Json
+  version   Int      @default(1)
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([workspaceId, level, targetId], name: "workspace_target", map: "BodySizeTable_workspace_target_key")
   @@index([workspaceId])
 }
 
@@ -7810,6 +8212,9 @@ model ChannelConnection {
   googleAccountLinks       GoogleAccountLink[]
   // Meta M1 — the Meta ad account, Facebook Page and Instagram account each business picked through this system user.
   metaAccountLinks         MetaAccountLink[]
+  // Messages — the chats of this account, and where its messages are read.
+  buyerThreads             BuyerThread[]
+  messageSources           MessageSource[]
 
   @@index([workspaceId, channelType])
   // The partial unique index `ChannelConnection_channelType_marketplace_active_key`

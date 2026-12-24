@@ -64,7 +64,7 @@ export function amazonCheck(run: AmazonRunLike, path: string): PhotoCheck {
   if (run.status === 'REVIEW_QUEUED' || run.status === 'REVIEWING') return { kind: 'checking' }
   const problems = run.items.flatMap(i => i.issues.map(issue => `${i.sku}: ${issue}`))
   if (run.status === 'REVIEW_FAILED' || problems.length) return { kind: 'blocked', reason: problems.slice(0, 3).join(' ') + (problems.length > 3 ? ` (+${problems.length - 3} more)` : '') || 'Amazon could not check these photos.' }
-  if (run.status !== 'REVIEW') return { kind: 'blocked', reason: 'An earlier Amazon photo run is still open. Finish it on the Amazon photo page first.' }
+  if (run.status !== 'REVIEW') return { kind: 'blocked', reason: 'Amazon still works on photos sent earlier for this product. Wait a few minutes, then check again.' }
   const changed = run.items.filter(i => i.changes.length)
   if (!changed.length) return { kind: 'same', summary: 'Amazon already shows these photos.' }
   const slots = changed.reduce((n, i) => n + i.changes.length, 0)
@@ -88,7 +88,7 @@ export function amazonOutcome(run: AmazonRunLike): PhotoOutcome {
     return rejected.length ? { tone: 'danger', text: `${rejected.length} SKU${rejected.length === 1 ? '' : 's'} refused: ${rejected[0].message ?? 'Amazon gave no reason.'}`, final: true }
       : { tone: 'success', text: `Sent — Amazon accepted ${count('ACCEPTED')} SKU${count('ACCEPTED') === 1 ? '' : 's'}${count('UNCHANGED') ? ` (${count('UNCHANGED')} unchanged)` : ''}.`, final: true }
   }
-  if (run.status === 'UNKNOWN') return { tone: 'danger', text: 'Amazon\'s answer is unknown. Check the Amazon photo page before sending again.', final: true }
+  if (run.status === 'UNKNOWN') return { tone: 'danger', text: 'Amazon gave no clear answer. Wait a few minutes, then check again before you send: the check reads what Amazon shows now.', final: true }
   return { tone: 'info', text: `Sending to Amazon… ${count('ACCEPTED')} of ${run.receipts.length} accepted so far.`, final: false }
 }
 

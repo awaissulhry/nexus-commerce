@@ -33,6 +33,8 @@ export interface UploadRow {
   swatch: boolean
   base: string
   reason: string
+  /** False: the file's name does not say where it goes. */
+  certain?: boolean
   status: UploadStatus
   /** For a "looks like" file: place the library photo (`use`) or upload this file anyway (`upload`). */
   choice: 'use' | 'upload'
@@ -47,7 +49,7 @@ export function fileNameContext(read: MediaRead): FileNameContext {
       const code = v.key.slice(v.key.indexOf(':') + 1).replace(/^text:/, '')
       return { key: v.key, label: valueLabel(read, v.key), names: [...new Set([code, v.label].filter(Boolean))] }
     }),
-    skus: read.family.variants.map(v => ({ productId: v.productId, sku: v.sku })),
+    skus: read.family.variants.map(v => ({ productId: v.productId, sku: v.sku, value: (axis && v.values[axis]) || null })),
   }
 }
 

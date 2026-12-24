@@ -370,7 +370,7 @@ export function ebayPublicationXml(input: AddFixedPriceItemInput, itemId: string
   return xml
 }
 
-async function requestLiveItem(itemId: string, accountId: string, market: string) {
+export async function requestLiveItem(itemId: string, accountId: string, market: string) {
   const oauthToken = await ebayAuthService.getValidToken(accountId)
   return callTradingApi('GetItem', `<?xml version="1.0" encoding="UTF-8"?><GetItemRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>${escapeXml(itemId)}</ItemID><DetailLevel>ReturnAll</DetailLevel><IncludeItemSpecifics>true</IncludeItemSpecifics></GetItemRequest>`, { oauthToken, siteId: siteIdForMarket(market), connectionId: accountId, market })
 }

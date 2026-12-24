@@ -129,6 +129,10 @@ import { startScheduledPoCron } from "../jobs/scheduled-po.job.js";
 import { startObservabilityRetentionCron } from "../jobs/observability-retention.job.js";
 import { startAlertEvaluatorCron } from "../jobs/alert-evaluator.job.js";
 import { startRepricingEvaluatorCron } from "../jobs/repricing-evaluator.job.js";
+import { startMessagesTickCron } from "../jobs/messages-tick.job.js";
+import { startMessagesRetentionCron } from "../jobs/messages-retention.job.js";
+import { startMessagesEbayReadCron } from "../jobs/messages-ebay-read.job.js";
+import { startMessagesAutomationCron } from "../jobs/messages-automation.job.js";
 import { envEnabled } from "../utils/env-flag.js";
 import { cronStartupState, markCronStep } from "../jobs/cron-startup-state.js";
 import { registerStatusSection } from "../lib/runtime-status/process-snapshot.js";
@@ -568,6 +572,14 @@ export async function startScheduler(): Promise<void> {
   if (process.env.NEXUS_ENABLE_RESERVATION_SWEEP_CRON !== '0') {
     startReservationSweepCron();
   }
+  // Messages with buyers (default OFF, each on its own): the minute tick and the nightly clean of personal data, reading
+  // eBay's chats, planning automatic messages. None of them can reach a buyer while NEXUS_MESSAGES_LIVE_ROUTES is empty.
+  if (envEnabled('NEXUS_ENABLE_MESSAGES')) {
+    startMessagesTickCron();
+    startMessagesRetentionCron();
+  }
+  if (envEnabled('NEXUS_ENABLE_EBAY_MESSAGES_READ')) startMessagesEbayReadCron();
+  if (envEnabled('NEXUS_ENABLE_MESSAGE_AUTOMATION')) startMessagesAutomationCron();
   startReservationReconcileCron();
   // RT.0 — OutboundSyncQueue janitor: reclaims crashed IN_PROGRESS rows,
   // expires stale PENDING, dead-letters invisible terminal failures.

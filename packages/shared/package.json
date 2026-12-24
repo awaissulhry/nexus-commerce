@@ -394,6 +394,38 @@
       "types": "./dist/review-request-text.d.ts",
       "default": "./dist/review-request-text.js"
     },
+    "./messages": {
+      "types": "./dist/messages.d.ts",
+      "default": "./dist/messages.js"
+    },
+    "./message-language": {
+      "types": "./dist/message-language.d.ts",
+      "default": "./dist/message-language.js"
+    },
+    "./message-privacy": {
+      "types": "./dist/message-privacy.d.ts",
+      "default": "./dist/message-privacy.js"
+    },
+    "./message-check": {
+      "types": "./dist/message-check.d.ts",
+      "default": "./dist/message-check.js"
+    },
+    "./message-clock": {
+      "types": "./dist/message-clock.d.ts",
+      "default": "./dist/message-clock.js"
+    },
+    "./size-answer": {
+      "types": "./dist/size-answer.d.ts",
+      "default": "./dist/size-answer.js"
+    },
+    "./size-steps": {
+      "types": "./dist/size-steps.d.ts",
+      "default": "./dist/size-steps.js"
+    },
+    "./copy-for-ai": {
+      "types": "./dist/copy-for-ai.d.ts",
+      "default": "./dist/copy-for-ai.js"
+    },
     "./barcode": {
       "types": "./dist/src/barcode/index.d.ts",
       "default": "./dist/src/barcode/index.js"

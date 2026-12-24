@@ -50,6 +50,11 @@ import fbaClaimsRoutes from "./routes/fba-claims.routes.js";
 import { sendcloudWebhookRoutes } from "./routes/sendcloud-webhooks.routes.js";
 import { ordersRoutes } from "./routes/orders.routes.js";
 import orderBuyerMessagesRoutes from "./routes/order-buyer-messages.routes.js";
+import messagesRoutes from "./routes/messages.routes.js";
+import messageSourcesRoutes from "./routes/message-sources.routes.js";
+import messageTemplatesRoutes from "./routes/message-templates.routes.js";
+import messageAutomationRoutes from "./routes/message-automation.routes.js";
+import mailInboundRoutes from "./routes/mail-inbound.routes.js";
 import { customersRoutes } from "./routes/customers.routes.js";
 import { catalogSafeRoutes } from "./routes/catalog-safe.routes.js";
 import catalogOrganizeRoutes from "./routes/catalog-organize.routes.js";
@@ -857,6 +862,13 @@ app.register(savedViewAlertsRoutes, { prefix: '/api' });
 // savedViewsRoutes register removed — see import comment above.
 // /api/saved-views{,/...} is owned by products-catalog.routes.ts.
 app.register(notificationsRoutes, { prefix: '/api' });
+// Messages — the chats with buyers of every channel (services/messages/), their accounts and settings, saved answers,
+// automatic messages, and the door for incoming mails.
+app.register(messagesRoutes, { prefix: '/api' });
+app.register(messageSourcesRoutes, { prefix: '/api' });
+app.register(messageTemplatesRoutes, { prefix: '/api' });
+app.register(messageAutomationRoutes, { prefix: '/api' });
+app.register(mailInboundRoutes, { prefix: '/api' });
 app.register(inboxRoutes, { prefix: '/api' });
 app.register(ordersReviewsRoutes, { prefix: '/api' });
 app.register(reviewInsertsRoutes, { prefix: '/api' });

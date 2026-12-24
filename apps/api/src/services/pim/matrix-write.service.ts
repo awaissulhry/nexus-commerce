@@ -228,6 +228,9 @@ export async function sharedStockLender(productId: string): Promise<string | nul
   return link ? link.grant?.ownerWorkspace?.name ?? 'another business' : null
 }
 
+/** A PIN without a number, on stock nobody counted. */
+export const NO_NUMBER_TO_PIN = 'This stock is not counted yet, so there is no number to keep. Type a number in Qty: the listing stays at that number'
+
 export async function writeQuantityMode(input: {
   productId: string
   channel: string
@@ -250,6 +253,9 @@ export async function writeQuantityMode(input: {
   /* The door bumped every target above, under CAS: the primitive must not bump again (the answer names version + 1). */
   const r = await setFollowMasterQuantity({ productIds: [input.productId], channel: input.channel as 'AMAZON' | 'EBAY', markets: input.targets.map((t) => t.marketplace), follow: input.follow, actor: input.actor, ...(input.coordinates ? { coordinates: input.coordinates } : {}), ...(!input.follow && input.quantity !== undefined ? { pinQuantity: input.quantity } : {}), bumpVersion: false })
   if (await skippedLiveFba(input.channel, r.results)) return { refused: MATRIX_COPY.amazonManaged, staged: true }
+  /* Nothing to pin: nobody counted this stock and the listing never had a number, so the primitive left it on Follow (a
+     fixed 0 would be made up). It was answered "saved" and the cell jumped back to Follow without a word (2026-12-24). */
+  if (!input.follow && r.notCounted && !r.updated) return { refused: NO_NUMBER_TO_PIN, staged: true }
   return {}
 }
 

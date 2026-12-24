@@ -418,6 +418,12 @@
           "relationFromFields": []
         },
         {
+          "name": "buyerThreads",
+          "kind": "object",
+          "type": "BuyerThread",
+          "relationFromFields": []
+        },
+        {
           "name": "certificates",
           "kind": "object",
           "type": "ProductCertificate",
@@ -2468,6 +2474,18 @@
           "relationFromFields": []
         },
         {
+          "name": "buyerThreads",
+          "kind": "object",
+          "type": "BuyerThread",
+          "relationFromFields": []
+        },
+        {
+          "name": "messageRuleRuns",
+          "kind": "object",
+          "type": "MessageRuleRun",
+          "relationFromFields": []
+        },
+        {
           "name": "routingDecisions",
           "kind": "object",
           "type": "RoutingDecision",
@@ -2503,6 +2521,12 @@
           "name": "notes",
           "kind": "object",
           "type": "CustomerNote",
+          "relationFromFields": []
+        },
+        {
+          "name": "threads",
+          "kind": "object",
+          "type": "BuyerThread",
           "relationFromFields": []
         }
       ]
@@ -2601,8 +2625,225 @@
             "orderId"
           ],
           "relationOnDelete": "Cascade"
+        },
+        {
+          "name": "thread",
+          "kind": "object",
+          "type": "BuyerThread",
+          "relationFromFields": [
+            "threadId"
+          ],
+          "relationOnDelete": "Cascade"
+        },
+        {
+          "name": "messageTemplate",
+          "kind": "object",
+          "type": "MessageTemplate",
+          "relationFromFields": [
+            "templateId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "run",
+          "kind": "object",
+          "type": "MessageRuleRun",
+          "relationFromFields": [
+            "runId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "files",
+          "kind": "object",
+          "type": "BuyerMessageFile",
+          "relationFromFields": []
         }
       ]
+    },
+    {
+      "name": "BuyerThread",
+      "fields": [
+        {
+          "name": "connection",
+          "kind": "object",
+          "type": "ChannelConnection",
+          "relationFromFields": [
+            "connectionId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "source",
+          "kind": "object",
+          "type": "MessageSource",
+          "relationFromFields": [
+            "sourceId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "order",
+          "kind": "object",
+          "type": "Order",
+          "relationFromFields": [
+            "orderId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "customer",
+          "kind": "object",
+          "type": "Customer",
+          "relationFromFields": [
+            "customerId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "product",
+          "kind": "object",
+          "type": "Product",
+          "relationFromFields": [
+            "productId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "messages",
+          "kind": "object",
+          "type": "BuyerMessage",
+          "relationFromFields": []
+        },
+        {
+          "name": "runs",
+          "kind": "object",
+          "type": "MessageRuleRun",
+          "relationFromFields": []
+        }
+      ]
+    },
+    {
+      "name": "BuyerMessageFile",
+      "fields": [
+        {
+          "name": "message",
+          "kind": "object",
+          "type": "BuyerMessage",
+          "relationFromFields": [
+            "messageId"
+          ],
+          "relationOnDelete": "Cascade"
+        }
+      ]
+    },
+    {
+      "name": "MessageSource",
+      "fields": [
+        {
+          "name": "connection",
+          "kind": "object",
+          "type": "ChannelConnection",
+          "relationFromFields": [
+            "connectionId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "threads",
+          "kind": "object",
+          "type": "BuyerThread",
+          "relationFromFields": []
+        }
+      ]
+    },
+    {
+      "name": "MessageRule",
+      "fields": [
+        {
+          "name": "texts",
+          "kind": "object",
+          "type": "MessageRuleText",
+          "relationFromFields": []
+        },
+        {
+          "name": "runs",
+          "kind": "object",
+          "type": "MessageRuleRun",
+          "relationFromFields": []
+        }
+      ]
+    },
+    {
+      "name": "MessageRuleText",
+      "fields": [
+        {
+          "name": "rule",
+          "kind": "object",
+          "type": "MessageRule",
+          "relationFromFields": [
+            "ruleId"
+          ],
+          "relationOnDelete": "Cascade"
+        }
+      ]
+    },
+    {
+      "name": "MessageRuleRun",
+      "fields": [
+        {
+          "name": "rule",
+          "kind": "object",
+          "type": "MessageRule",
+          "relationFromFields": [
+            "ruleId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "order",
+          "kind": "object",
+          "type": "Order",
+          "relationFromFields": [
+            "orderId"
+          ],
+          "relationOnDelete": "Cascade"
+        },
+        {
+          "name": "thread",
+          "kind": "object",
+          "type": "BuyerThread",
+          "relationFromFields": [
+            "threadId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "messages",
+          "kind": "object",
+          "type": "BuyerMessage",
+          "relationFromFields": []
+        }
+      ]
+    },
+    {
+      "name": "MessageTemplate",
+      "fields": [
+        {
+          "name": "messages",
+          "kind": "object",
+          "type": "BuyerMessage",
+          "relationFromFields": []
+        }
+      ]
+    },
+    {
+      "name": "MessageSettings",
+      "fields": []
+    },
+    {
+      "name": "BodySizeTable",
+      "fields": []
     },
     {
       "name": "OrderNote",
@@ -2902,6 +3143,18 @@
           "name": "metaAccountLinks",
           "kind": "object",
           "type": "MetaAccountLink",
+          "relationFromFields": []
+        },
+        {
+          "name": "buyerThreads",
+          "kind": "object",
+          "type": "BuyerThread",
+          "relationFromFields": []
+        },
+        {
+          "name": "messageSources",
+          "kind": "object",
+          "type": "MessageSource",
           "relationFromFields": []
         }
       ]

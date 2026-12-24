@@ -206,7 +206,26 @@ export function libraryUsage(read: MediaRead): Map<string, string[]> {
   }
   const stack = viewStack(read, { layer: 'SHARED' })
   for (const s of swatchRows(read, { layer: 'SHARED' })) if (s.assetId && stack.shared) usage.set(card(s.assetId), [...(usage.get(card(s.assetId)) ?? []), `${s.label} · swatch`])
+  // A photo that only one channel, listing or Amazon market shows is used too (2026-12-24): the window said "Not in any set".
+  for (const layer of read.layers) {
+    if (layer.layer === 'SHARED') continue
+    const place = layerPlace(read, layer)
+    const add = (id: string, where: string) => { for (const member of members(card(id))) if (!usage.get(member)?.includes(`${place}: ${where}`)) usage.set(member, [...(usage.get(member) ?? []), `${place}: ${where}`]) }
+    const each = (label: string, items?: Array<{ assetId: string }>) => items?.forEach((item, i) => add(item.assetId, i === 0 ? `${label} · main` : `${label} · ${i + 1}`))
+    each('Common', layer.plan.sets.common); each('Safety', layer.plan.sets.safety)
+    for (const [key, items] of Object.entries(layer.plan.sets.values ?? {})) each(valueLabel(read, key), items)
+    for (const [id, items] of Object.entries(layer.plan.sets.skus ?? {})) each(read.family.variants.find(v => v.productId === id)?.sku ?? 'One SKU', items)
+    for (const [key, item] of Object.entries(layer.plan.sets.swatches ?? {})) if (item) add(item.assetId, `${valueLabel(read, key)} · swatch`)
+  }
   return usage
+}
+
+/** A stored layer's place in words: "eBay", "Amazon DE", "eBay IT · ① Winter". */
+function layerPlace(read: MediaRead, layer: PlanLayer): string {
+  const channel = CHANNEL_LABEL[layer.channel as MediaChannel] ?? layer.channel
+  if (layer.layer === 'CHANNEL') return channel
+  const d = read.destinations.find(x => x.key === layer.key)
+  return d ? destinationLabel(d) : `${channel} ${layer.marketplace}`
 }
 
 export type LibraryFilter = 'all' | 'unused' | 'used' | 'problems' | 'text' | 'lookalikes'

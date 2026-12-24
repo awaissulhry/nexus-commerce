@@ -7,7 +7,9 @@ const f = vi.hoisted(() => ({
   account: vi.fn(), upload: vi.fn(), attach: vi.fn(), cloud: vi.fn(), configured: vi.fn(), emit: vi.fn(),
 }))
 // A product that is not on the photo plan: the duplicate check looks at its own photos only.
-vi.mock('../db.js', () => ({ default: { product: { findUnique: f.product, findFirst: vi.fn(async () => ({ parentId: null })), findMany: vi.fn(async () => []) },
+vi.mock('../db.js', () => ({ default: { product: { findUnique: f.product, findFirst: vi.fn(async () => ({ id: 'product-1', parentId: null })), findMany: vi.fn(async () => []) },
+  // The upload's record: its row is the lock for the same file (photo-store.service.ts).
+  mediaUpload: { create: vi.fn(async () => ({ id: 'up-1' })), update: vi.fn(async () => ({})), updateMany: vi.fn(async () => ({ count: 1 })), findFirst: vi.fn(async () => null) },
   productMediaPlan: { count: vi.fn(async () => 0) }, productImage: {
   findFirst: f.exact, findMany: vi.fn(async () => []), aggregate: vi.fn(async () => ({ _max: { sortOrder: null } })), update: f.update, create: f.create,
 } } }))
@@ -44,17 +46,20 @@ beforeAll(async () => {
 afterEach(() => { vi.restoreAllMocks() })
 afterAll(() => app.close())
 
+// A photo is checked by its own bytes (2026-12-24), so the stand-in is a real, tiny PNG; a video is checked by its name.
+const PHOTO = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+const bytesOf = (kind: 'images' | 'videos') => kind === 'images' ? PHOTO : Buffer.from('synthetic bytes')
 function upload(kind: 'images' | 'videos' = 'images') {
   const name = kind === 'images' ? 'front.jpg' : 'demo.mp4', mime = kind === 'images' ? 'image/jpeg' : 'video/mp4'
   return app.inject({ method: 'POST', url: `/api/products/product-1/${kind}`, headers: { 'content-type': 'multipart/form-data; boundary=nexus-test' },
-    payload: `--nexus-test\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: ${mime}\r\n\r\nsynthetic bytes\r\n--nexus-test--\r\n` })
+    payload: Buffer.concat([Buffer.from(`--nexus-test\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: ${mime}\r\n\r\n`), bytesOf(kind), Buffer.from('\r\n--nexus-test--\r\n')]) })
 }
 
 it.each(['images', 'videos'] as const)('uploads product %s to the primary Shopify store without requiring Cloudinary', async kind => {
   const response = await upload(kind)
   expect(response.statusCode).toBe(201)
   expect(response.json()).toMatchObject({ ...image, contentHash: 'exact-hash' })
-  expect(f.upload).toHaveBeenCalledWith('store-primary', Buffer.from('synthetic bytes'), kind === 'images' ? 'front.jpg' : 'demo.mp4')
+  expect(f.upload).toHaveBeenCalledWith('store-primary', bytesOf(kind), kind === 'images' ? 'front.jpg' : 'demo.mp4')
   expect(f.cloud).not.toHaveBeenCalled(); expect(f.configured).not.toHaveBeenCalled()
   expect(f.emit).toHaveBeenCalledWith(expect.objectContaining({ eventType: 'IMAGES_UPDATED' }))
 })

@@ -214,6 +214,7 @@ CREATE INDEX "MediaPhotoRemoval_workspaceId_idx" ON "MediaPhotoRemoval"("workspa
 CREATE INDEX "MediaPhotoRemoval_workspaceId_productId_createdAt_idx" ON "MediaPhotoRemoval"("workspaceId", "productId", "createdAt");
 
 -- (2) Row-level security ──────────────────────────────────────────────────────────────────────────────────────────
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "MediaZipPhoto" TO nexus_workspace_runtime;
 ALTER TABLE "MediaZipPhoto" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "MediaZipPhoto" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS nexus_workspace_isolation ON "MediaZipPhoto";
@@ -229,6 +230,7 @@ CREATE POLICY nexus_workspace_isolation ON "MediaZipPhoto" FOR ALL TO nexus_work
 DROP TRIGGER IF EXISTS nexus_workspace_references ON "MediaZipPhoto";
 CREATE TRIGGER nexus_workspace_references BEFORE INSERT OR UPDATE ON "MediaZipPhoto" FOR EACH ROW EXECUTE FUNCTION nexus_workspace_reference_guard('[]');
 
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "MediaUpload" TO nexus_workspace_runtime;
 ALTER TABLE "MediaUpload" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "MediaUpload" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS nexus_workspace_isolation ON "MediaUpload";
@@ -244,6 +246,7 @@ CREATE POLICY nexus_workspace_isolation ON "MediaUpload" FOR ALL TO nexus_worksp
 DROP TRIGGER IF EXISTS nexus_workspace_references ON "MediaUpload";
 CREATE TRIGGER nexus_workspace_references BEFORE INSERT OR UPDATE ON "MediaUpload" FOR EACH ROW EXECUTE FUNCTION nexus_workspace_reference_guard('[]');
 
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "MediaPublishRun" TO nexus_workspace_runtime;
 ALTER TABLE "MediaPublishRun" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "MediaPublishRun" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS nexus_workspace_isolation ON "MediaPublishRun";
@@ -259,6 +262,7 @@ CREATE POLICY nexus_workspace_isolation ON "MediaPublishRun" FOR ALL TO nexus_wo
 DROP TRIGGER IF EXISTS nexus_workspace_references ON "MediaPublishRun";
 CREATE TRIGGER nexus_workspace_references BEFORE INSERT OR UPDATE ON "MediaPublishRun" FOR EACH ROW EXECUTE FUNCTION nexus_workspace_reference_guard('[]');
 
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "MediaPublishLine" TO nexus_workspace_runtime;
 ALTER TABLE "MediaPublishLine" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "MediaPublishLine" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS nexus_workspace_isolation ON "MediaPublishLine";
@@ -274,6 +278,7 @@ CREATE POLICY nexus_workspace_isolation ON "MediaPublishLine" FOR ALL TO nexus_w
 DROP TRIGGER IF EXISTS nexus_workspace_references ON "MediaPublishLine";
 CREATE TRIGGER nexus_workspace_references BEFORE INSERT OR UPDATE ON "MediaPublishLine" FOR EACH ROW EXECUTE FUNCTION nexus_workspace_reference_guard('[]');
 
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "MediaLiveRead" TO nexus_workspace_runtime;
 ALTER TABLE "MediaLiveRead" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "MediaLiveRead" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS nexus_workspace_isolation ON "MediaLiveRead";
@@ -289,6 +294,7 @@ CREATE POLICY nexus_workspace_isolation ON "MediaLiveRead" FOR ALL TO nexus_work
 DROP TRIGGER IF EXISTS nexus_workspace_references ON "MediaLiveRead";
 CREATE TRIGGER nexus_workspace_references BEFORE INSERT OR UPDATE ON "MediaLiveRead" FOR EACH ROW EXECUTE FUNCTION nexus_workspace_reference_guard('[]');
 
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "MediaPlanMove" TO nexus_workspace_runtime;
 ALTER TABLE "MediaPlanMove" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "MediaPlanMove" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS nexus_workspace_isolation ON "MediaPlanMove";
@@ -304,6 +310,7 @@ CREATE POLICY nexus_workspace_isolation ON "MediaPlanMove" FOR ALL TO nexus_work
 DROP TRIGGER IF EXISTS nexus_workspace_references ON "MediaPlanMove";
 CREATE TRIGGER nexus_workspace_references BEFORE INSERT OR UPDATE ON "MediaPlanMove" FOR EACH ROW EXECUTE FUNCTION nexus_workspace_reference_guard('[]');
 
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "MediaPhotoRemoval" TO nexus_workspace_runtime;
 ALTER TABLE "MediaPhotoRemoval" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "MediaPhotoRemoval" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS nexus_workspace_isolation ON "MediaPhotoRemoval";

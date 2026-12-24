@@ -7,9 +7,12 @@
  *     messaging (O15, marketplace-messaging.service: through the gateway, each behind its own switch) — Amazon only in
  *     its own message kinds (a template), no links; Shopify, Etsy, WooCommerce and own-shop orders get an e-mail.
  *   - The business's own identity (O3, business-identity.service): its name, contact and sender; refused without one.
- *   - Language per market (Italian for Italy, English elsewhere), a template or a free text.
- *   - Suppression of e-mails (an opted-out buyer is refused), and the marketplace copy lint (rules of message-lint.ts;
- *     warnings for an e-mail, refusals for an Amazon or eBay message, whose rules forbid links and incentives).
+ *   - Language of the buyer's market, else of the country the parcel goes to (Italian, German, French, Spanish, English),
+ *     a template or a free text.
+ *   - Suppression of e-mails (an opted-out buyer is refused), and one text check for every route, the one the Messages page
+ *     uses (@nexus/shared/message-check): what a channel forbids is refused, the rest is a warning in the preview.
+ *   - Every message stands in a chat of the Messages area (services/messages/thread-store.ts); how a send ends is written
+ *     in one place (services/messages/send.service.ts, `finishSend`).
  *   - Each route is a dry run until its switch is on (NEXUS_ENABLE_OUTBOUND_EMAILS, …_AMAZON_MESSAGING,
  *     …_EBAY_MESSAGING); the preview says which.
  *
@@ -18,41 +21,63 @@
  */
 
 import prisma from '../../db.js'
-import { publishEvent } from '../../lib/events/publish.js'
 import { sendEmail, defaultFrom } from '../email/transport.js'
 import { isEmailSuppressed } from '../reviews/email-suppression.service.js'
 import { resolveBusinessIdentity, type BusinessIdentity } from '../business-identity.service.js'
 import { maskBuyer } from '../orders/buyer-mask.js'
-import { lintBuyerCopy, type LintIssue } from './message-lint.js'
-import {
-  AMAZON_MESSAGE_KINDS, amazonMessagingMode, ebayMessagingMode, sendAmazonMessage, sendEbayMemberMessage,
-} from './marketplace-messaging.service.js'
+import { shipToCountryOf } from '../orders/ship-to.js'
+import type { LintIssue } from './message-lint.js'
+import { AMAZON_QUESTION_KIND, amazonKindFor, amazonMessagingMode, ebayMessagingMode, sendAmazonMessage, sendEbayMemberMessage } from './marketplace-messaging.service.js'
 import { amazonMarketplaceIdFor } from '../reviews/amazon-solicitations.service.js'
+import { checkMessage } from '@nexus/shared/message-check'
+import { languageOfPlace, MESSAGE_LANGUAGES, type MessageLanguage } from '@nexus/shared/message-language'
+import { ensureThreadForOrder, recount } from '../messages/thread-store.js'
+import { finishSend } from '../messages/send-outcome.js'
+import { threadChanged } from '../message-events.service.js'
 
-export const MESSAGE_LANGUAGES = ['it', 'en'] as const
-export type MessageLanguage = (typeof MESSAGE_LANGUAGES)[number]
+export { MESSAGE_LANGUAGES, type MessageLanguage }
 export type MessageRoute = 'EMAIL' | 'AMAZON' | 'EBAY'
 
 /** The suppression list's channel for these messages (unchanged since ACP.3b). */
 export const BUYER_MESSAGE_SUPPRESSION_CHANNEL = 'agent-customer-message'
 
-/** Ready-made messages: {orderNumber} and {brand} are filled in; a free `message` is added below the template. */
-export const MESSAGE_TEMPLATES: Record<string, { label: string; it: string; en: string }> = {
+/**
+ * Ready-made messages in the five languages: {orderNumber} and {brand} are filled in, and {this} says where the buyer
+ * reads it ("this e-mail" by mail, "this message" on a marketplace); a free `message` is added below the template.
+ */
+export const MESSAGE_TEMPLATES: Record<string, { label: string } & Record<MessageLanguage, string>> = {
   'shipping-update': {
     label: 'Your order is on its way soon',
     it: 'Il tuo ordine {orderNumber} è in preparazione e partirà a breve. Ti scriveremo appena lo affidiamo al corriere.',
     en: 'Your order {orderNumber} is being prepared and will leave shortly. We will write as soon as it is with the carrier.',
+    de: 'Ihre Bestellung {orderNumber} wird vorbereitet und geht in Kürze raus. Wir schreiben Ihnen, sobald das Paket beim Versanddienst ist.',
+    fr: 'Votre commande {orderNumber} est en préparation et partira bientôt. Nous vous écrirons dès que le colis sera chez le transporteur.',
+    es: 'Su pedido {orderNumber} se está preparando y saldrá en breve. Le escribiremos en cuanto lo tenga el transportista.',
   },
   'delay-apology': {
     label: 'Sorry, a short delay',
     it: 'Ci scusiamo: il tuo ordine {orderNumber} partirà con qualche giorno di ritardo. Grazie per la pazienza.',
     en: 'We are sorry: your order {orderNumber} will leave a few days later than planned. Thank you for your patience.',
+    de: 'Es tut uns leid: Ihre Bestellung {orderNumber} geht einige Tage später raus als geplant. Vielen Dank für Ihre Geduld.',
+    fr: 'Nous sommes désolés : votre commande {orderNumber} partira avec quelques jours de retard. Merci de votre patience.',
+    es: 'Lo sentimos: su pedido {orderNumber} saldrá unos días más tarde de lo previsto. Gracias por su paciencia.',
   },
   'address-check': {
     label: 'Please confirm your address',
-    it: 'Per spedire il tuo ordine {orderNumber} ci serve una conferma dell\'indirizzo di consegna. Puoi rispondere a questa email?',
-    en: 'To ship your order {orderNumber} we need you to confirm the delivery address. Could you reply to this e-mail?',
+    it: 'Per spedire il tuo ordine {orderNumber} ci serve una conferma dell\'indirizzo di consegna. Puoi rispondere a {this}?',
+    en: 'To ship your order {orderNumber} we need you to confirm the delivery address. Could you reply to {this}?',
+    de: 'Um Ihre Bestellung {orderNumber} zu versenden, brauchen wir eine Bestätigung der Lieferadresse. Können Sie auf {this} antworten?',
+    fr: 'Pour expédier votre commande {orderNumber}, nous avons besoin que vous confirmiez l\'adresse de livraison. Pouvez-vous répondre à {this} ?',
+    es: 'Para enviar su pedido {orderNumber} necesitamos que confirme la dirección de entrega. ¿Puede responder a {this}?',
   },
+}
+/** Where the buyer reads the message: by e-mail, or in the marketplace's own messages. */
+const THIS: Record<MessageLanguage, [mail: string, message: string]> = {
+  it: ['questa email', 'questo messaggio'], en: ['this e-mail', 'this message'], de: ['diese E-Mail', 'diese Nachricht'], fr: ['cet e-mail', 'ce message'], es: ['este correo', 'este mensaje'],
+}
+const SUBJECT: Record<MessageLanguage, (brand: string) => string> = {
+  it: (brand) => `Un messaggio sul tuo ordine ${brand}`, en: (brand) => `A message about your ${brand} order`, de: (brand) => `Eine Nachricht zu Ihrer Bestellung bei ${brand}`,
+  fr: (brand) => `Un message sur votre commande ${brand}`, es: (brand) => `Un mensaje sobre su pedido en ${brand}`,
 }
 export const MESSAGE_TEMPLATE_IDS = Object.keys(MESSAGE_TEMPLATES) as [string, ...string[]]
 
@@ -63,9 +88,9 @@ export function routeFor(channel: string): MessageRoute {
   return 'EMAIL'
 }
 
-/** The language of a market: Italian for Italy, English elsewhere (the languages the templates are written in). */
-export function languageFor(marketplace: string | null | undefined): MessageLanguage {
-  return (marketplace ?? '').toUpperCase() === 'IT' ? 'it' : 'en'
+/** The language a buyer is written to: the market's, else the country the parcel goes to, else English. */
+export function languageFor(marketplace: string | null | undefined, country?: string | null): MessageLanguage {
+  return languageOfPlace(marketplace, country)
 }
 
 export function emailMode(): string {
@@ -123,8 +148,9 @@ export async function prepareBuyerMessage(request: MessageRequest): Promise<Prep
   let amazon: MessagePlan['internal']['amazon']
   let ebay: MessagePlan['internal']['ebay']
   if (route === 'AMAZON') {
-    const kind = request.template ? AMAZON_MESSAGE_KINDS[request.template] : undefined
-    if (!kind) return { ok: false, error: `${which} is an Amazon order: Amazon allows only its own message kinds, so name a template (${Object.keys(AMAZON_MESSAGE_KINDS).join(', ')}); a message of your own is added below it. Nothing was queued.` }
+    const allowed = amazonKindFor(request.template, order.marketplace)
+    if ('refusal' in allowed) return { ok: false, error: `${which} is an Amazon order: ${allowed.refusal} Nothing was queued.` }
+    const kind = allowed.kind
     const marketplaceId = amazonMarketplaceIdFor(order.marketplace)
     if (!marketplaceId) return { ok: false, error: `${which}: Nexus does not know the Amazon marketplace of market "${order.marketplace ?? 'none'}"; write from Seller Central. Nothing was queued.` }
     amazon = { amazonOrderId: order.channelOrderId, marketplaceId, kind }
@@ -134,7 +160,7 @@ export async function prepareBuyerMessage(request: MessageRequest): Promise<Prep
     if (!buyerUserId || !itemId) return { ok: false, error: `${which}: Nexus does not have the eBay buyer or item of this order; write from eBay Messages. Nothing was queued.` }
     let siteId: string
     try {
-      siteId = (await import('../ebay-trading-api.service.js')).siteIdForMarket(order.marketplace ?? 'IT')
+      siteId = await ebaySiteOf(order)
     } catch {
       return { ok: false, error: `${which}: Nexus does not know the eBay site of market "${order.marketplace ?? 'none'}"; write from eBay Messages. Nothing was queued.` }
     }
@@ -150,16 +176,17 @@ export async function prepareBuyerMessage(request: MessageRequest): Promise<Prep
     const suppressed = await isEmailSuppressed(order.customerEmail!, BUYER_MESSAGE_SUPPRESSION_CHANNEL)
     if (suppressed.suppressed) return { ok: false, error: `${which}: the buyer has opted out of e-mails (${suppressed.source ?? 'opt-out'}). Nothing was queued.` }
   }
-  const language = request.language ?? languageFor(order.marketplace)
-  const templated = request.template ? MESSAGE_TEMPLATES[request.template][language].replace('{orderNumber}', order.channelOrderId).replace('{brand}', identity.brandName) : ''
+  const language = request.language ?? languageFor(order.marketplace, shipToCountryOf(order))
+  const templated = request.template ? MESSAGE_TEMPLATES[request.template][language].replace('{orderNumber}', order.channelOrderId).replace('{brand}', identity.brandName).replace('{this}', THIS[language][route === 'EMAIL' ? 0 : 1]) : ''
   const body = [templated, request.message?.trim() ?? ''].filter(Boolean).join('\n\n')
-  const subject = language === 'it' ? `Un messaggio sul tuo ordine ${identity.brandName}` : `A message about your ${identity.brandName} order`
-  const lint = lintBuyerCopy(body)
-  // Amazon and eBay forbid links and incentives in buyer messages: what the lint flags is refused there, not warned.
-  if (route !== 'EMAIL') {
-    const blocked = lint.filter((issue) => issue.severity === 'error' || /link/i.test(issue.message))
-    if (blocked.length) return { ok: false, error: `${which}: ${route === 'AMAZON' ? 'Amazon' : 'eBay'} does not allow this in a buyer message — ${blocked.map((issue) => `${issue.message}${issue.match ? ` ("${issue.match}")` : ''}`).join(' ')} Nothing was queued.` }
-  }
+  const subject = SUBJECT[language](identity.brandName)
+  // One check for every route (what the channel forbids is refused, the rest is a warning). The order's number and the
+  // template's own words are fine by it (buyer-message.vitest.test.ts).
+  // Only Amazon's question kind needs a question; its other kinds follow the rules of an answer.
+  const issues = checkMessage({ text: body, route: amazon && amazon.kind !== AMAZON_QUESTION_KIND ? 'AMAZON_MAIL' : route, language })
+  const blocked = issues.filter((issue) => issue.level === 'block')
+  if (blocked.length) return { ok: false, error: `${which}: this cannot go to the buyer. ${blocked.map((issue) => `${issue.words}${issue.match ? ` ("${issue.match}")` : ''}`).join(' ')} Nothing was queued.` }
+  const lint: LintIssue[] = issues.map((issue) => ({ severity: 'warn', message: issue.words, ...(issue.match ? { match: issue.match } : {}) }))
   return {
     ok: true,
     plan: {
@@ -181,16 +208,31 @@ export async function prepareBuyerMessage(request: MessageRequest): Promise<Prep
   }
 }
 
+/** eBay stores one market for every order ("EBAY-GLOBAL"): the site is the market's, else the country's, else Italy's. */
+async function ebaySiteOf(order: { marketplace: string | null; shippingAddress: unknown }): Promise<string> {
+  const { siteIdForMarket } = await import('../ebay-trading-api.service.js')
+  for (const market of [order.marketplace, /GLOBAL/i.test(order.marketplace ?? 'GLOBAL') ? shipToCountryOf(order) : null]) {
+    try { if (market) return siteIdForMarket(market) } catch { /* Not a site of its own: the next one. */ }
+  }
+  if (order.marketplace && !/GLOBAL/i.test(order.marketplace)) throw new Error('unknown eBay site')
+  return siteIdForMarket('IT')
+}
+
+const MAIL_WORDS: Record<MessageLanguage, { greet: (name: string) => string; nobody: string; footer: string }> = {
+  it: { greet: (name) => `Ciao ${name},`, nobody: 'cliente', footer: 'Per dubbi, scrivi a' },
+  en: { greet: (name) => `Hi ${name},`, nobody: 'there', footer: 'Questions? Write to' },
+  de: { greet: (name) => `Hallo ${name},`, nobody: 'und guten Tag', footer: 'Fragen? Schreiben Sie an' },
+  fr: { greet: (name) => `Bonjour ${name},`, nobody: 'à vous', footer: 'Des questions ? Écrivez à' },
+  es: { greet: (name) => `Hola ${name},`, nobody: 'cliente', footer: '¿Dudas? Escriba a' },
+}
 /** The e-mail itself, as the business. The Italian free message keeps exactly the text it had since O3. */
 function renderEmail(plan: MessagePlan): { html: string; text: string } {
-  const it = plan.language === 'it'
-  const name = plan.internal.customerName || (it ? 'cliente' : 'there')
+  const words = MAIL_WORDS[plan.language]
+  const name = plan.internal.customerName || words.nobody
   const brand = escapeHtml(plan.internal.identity.brandName)
   const support = escapeHtml(plan.internal.identity.supportEmail)
-  const greet = it ? `Ciao ${name},` : `Hi ${name},`
-  const footer = it
-    ? `Per dubbi, scrivi a <a href="mailto:${support}" style="color:#2563eb;">${support}</a>.`
-    : `Questions? Write to <a href="mailto:${support}" style="color:#2563eb;">${support}</a>.`
+  const greet = words.greet(name)
+  const footer = `${words.footer} <a href="mailto:${support}" style="color:#2563eb;">${support}</a>.`
   const html = `<!doctype html><html><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;"><tr><td align="center">
 <table cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;"><tr><td>
@@ -210,27 +252,36 @@ export interface SendContext {
 }
 
 /**
- * Sends a prepared message: the BuyerMessage row first (PENDING), then the e-mail (refused again if the buyer opted
- * out meanwhile), then the outcome on the row and the event. Returns the row's outcome.
+ * Sends a prepared message: first its row in the order's chat (SENDING: this call is the only one that may use the wire),
+ * then the send (an e-mail is refused again if the buyer opted out meanwhile), then the outcome on the row, the chat and
+ * the event (`finishSend`). A crash in between leaves SENDING, which the minute tick turns into "Not sure it went out":
+ * never a second send. Returns the row's outcome.
  */
 export async function sendBuyerMessage(plan: MessagePlan, context: SendContext) {
-  const row = await prisma.buyerMessage.create({
-    data: {
-      orderId: plan.order.id,
-      channel: plan.order.channel,
-      route: plan.route,
-      template: plan.template,
-      language: plan.language,
-      subject: plan.subject,
-      body: plan.body,
-      status: 'PENDING',
-      sentByUserId: context.sentByUserId,
-      via: context.via,
-      approvalId: context.approvalId ?? null,
-    },
-    select: { id: true },
+  const row = await prisma.$transaction(async (tx) => {
+    const threadId = await ensureThreadForOrder(plan.order.id, tx)
+    return tx.buyerMessage.create({
+      data: {
+        orderId: plan.order.id,
+        threadId,
+        channel: plan.order.channel,
+        route: plan.route,
+        template: plan.template,
+        channelKind: plan.internal.amazon?.kind ?? null,
+        language: plan.language,
+        subject: plan.subject,
+        body: plan.body,
+        status: 'SENDING',
+        sendingAt: new Date(),
+        attempt: 1,
+        sentByUserId: context.sentByUserId,
+        via: context.via,
+        approvalId: context.approvalId ?? null,
+      },
+      select: { id: true },
+    })
   })
-  let outcome: 'SENT' | 'DRY_RUN' | 'SUPPRESSED' | 'FAILED'
+  let outcome: 'SENT' | 'DRY_RUN' | 'SUPPRESSED' | 'FAILED' | 'UNKNOWN'
   let providerRef: string | null = null
   let error: string | null = null
   const suppressed = plan.route === 'EMAIL' ? await isEmailSuppressed(plan.internal.email!, BUYER_MESSAGE_SUPPRESSION_CHANNEL) : { suppressed: false, source: null }
@@ -255,17 +306,11 @@ export async function sendBuyerMessage(plan: MessagePlan, context: SendContext) 
       tag: BUYER_MESSAGE_SUPPRESSION_CHANNEL,
       ...(plan.internal.identity.emailFrom ? { from: plan.internal.identity.emailFrom } : {}),
     })
-    outcome = !sent.ok ? 'FAILED' : sent.dryRun ? 'DRY_RUN' : 'SENT'
+    outcome = !sent.ok ? (sent.noAnswer ? 'UNKNOWN' : 'FAILED') : sent.dryRun ? 'DRY_RUN' : 'SENT'
     providerRef = sent.messageId ?? null
     error = sent.ok ? null : sent.error ?? 'email send failed'
   }
-  await prisma.$transaction(async (tx) => {
-    await tx.buyerMessage.update({
-      where: { id: row.id },
-      data: { status: outcome, providerRef, error, ...(outcome === 'SENT' || outcome === 'DRY_RUN' ? { sentAt: new Date() } : {}) },
-    })
-    await publishEvent(tx, 'customer.message.sent', { messageId: row.id, orderId: plan.order.id, channel: plan.order.channel, route: plan.route, outcome })
-  })
+  await finishSend(row.id, { outcome, providerRef, words: error })
   return { messageId: row.id, outcome, providerRef, error }
 }
 
@@ -278,14 +323,19 @@ export function publicPlan(plan: MessagePlan) {
 /**
  * Outbound v2 (ov2/api-buyer-draft) — "Contact buyer" on the Outbound screens SAVES a draft; a person sends it later.
  * The same preparation as a send (route, language, template, suppression, marketplace copy rules: a refusal is the
- * same sentence), then one BuyerMessage row with status DRAFT (no sentByUserId: nobody sent it) and one AuditLog row
+ * same sentence), then one BuyerMessage row with status DRAFT in the order's chat (no sentByUserId: nobody sent it;
+ * `threadId` in the answer opens it: Messages › Drafts) and one AuditLog row
  * 'buyer-message.draft' naming the person who saved it. Never sends: no e-mail, no marketplace call, no event.
  */
 export async function saveBuyerMessageDraft(plan: MessagePlan, userId: string) {
   const row = await prisma.$transaction(async (tx) => {
+    const threadId = await ensureThreadForOrder(plan.order.id, tx)
     const draft = await tx.buyerMessage.create({
       data: {
         orderId: plan.order.id,
+        threadId,
+        savedByUserId: userId,
+        channelKind: plan.internal.amazon?.kind ?? null,
         channel: plan.order.channel,
         route: plan.route,
         template: plan.template,
@@ -296,8 +346,9 @@ export async function saveBuyerMessageDraft(plan: MessagePlan, userId: string) {
         sentByUserId: null,
         via: 'app',
       },
-      select: { id: true },
+      select: { id: true, threadId: true },
     })
+    if (threadId) await recount(tx, threadId)
     await tx.auditLog.create({
       data: {
         userId,
@@ -309,7 +360,8 @@ export async function saveBuyerMessageDraft(plan: MessagePlan, userId: string) {
     })
     return draft
   })
-  return { id: row.id, status: 'DRAFT' as const, ...publicPlan(plan) }
+  if (row.threadId) threadChanged(row.threadId)
+  return { id: row.id, threadId: row.threadId, status: 'DRAFT' as const, ...publicPlan(plan) }
 }
 
 /** One order's buyer messages (drafts and sends), newest first; null when the order is not in this business. */

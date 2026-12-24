@@ -744,14 +744,40 @@ export const EVENTS = {
     context: 'orders',
     description:
       'A message to a buyer went through the buyer-message door (MCP full control 07 O11). Ids, channel, route and outcome only: never its text or the buyer.',
+    // Messages (2026-12-24): a chat may have no order, and there are more routes. A process of the release before this one
+    // refuses the new shape, so the send service publishes this event only for the old shape until the next release
+    // (services/messages/send.service.ts, `sentEventOf`).
     schema: z.strictObject({
       messageId: z.string().min(1),
-      orderId: z.string().min(1),
+      orderId: z.string().min(1).nullable().optional(),
+      threadId: z.string().min(1).optional(),
       channel: z.string().min(1),
-      route: z.enum(['EMAIL', 'AMAZON', 'EBAY']),
-      outcome: z.enum(['SENT', 'DRY_RUN', 'SUPPRESSED', 'FAILED']),
+      route: z.enum(['EMAIL', 'AMAZON', 'EBAY', 'AMAZON_MAIL', 'ETSY', 'INSTAGRAM', 'MESSENGER']),
+      outcome: z.enum(['SENT', 'DRY_RUN', 'SUPPRESSED', 'FAILED', 'UNKNOWN']),
     }),
-    subject: (p) => p.orderId,
+    subject: (p) => p.orderId ?? p.messageId,
+  }),
+  // The Messages page's live hints (services/message-events.service.ts). Ids only: never a buyer's words or name.
+  'message.received': defineEvent({
+    type: 'message.received',
+    context: 'orders',
+    description: 'A buyer wrote: a new incoming message was stored in a chat. The page reads the chat again.',
+    schema: z.strictObject({ threadId: z.string().min(1), channel: z.string().min(1), marketplace: z.string().nullable().optional() }),
+    subject: (p) => p.threadId,
+  }),
+  'message.thread.changed': defineEvent({
+    type: 'message.thread.changed',
+    context: 'orders',
+    description: 'A chat with a buyer changed (state, owner, a message of ours); the page reads it again.',
+    schema: z.strictObject({ threadId: z.string().min(1) }),
+    subject: (p) => p.threadId,
+  }),
+  'message.writing': defineEvent({
+    type: 'message.writing',
+    context: 'orders',
+    description: 'A person of the team is writing an answer in a chat right now; shown for a few seconds, stored nowhere.',
+    schema: z.strictObject({ threadId: z.string().min(1), userId: z.string().min(1) }),
+    subject: (p) => p.threadId,
   }),
   'refund.issued': defineEvent({
     type: 'refund.issued',

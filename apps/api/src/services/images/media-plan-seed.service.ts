@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 import prisma from '../../db.js'
-import { mediaLayerKey, mediaPlanSchema, type MediaLayer, type MediaPlan, type MediaPlanStack } from '@nexus/shared/media-plan'
+import { mediaLayerKey, mediaPlanSchema, planAssetIds, type MediaLayer, type MediaPlan, type MediaPlanStack } from '@nexus/shared/media-plan'
 import { projectMediaDestination, type MediaAsset } from '@nexus/shared/media-plan-channels'
+import { parseMediaFileName } from '@nexus/shared/media-plan-files'
 import { canonicalVariantAxis } from '../pim/variant-attribute-keys.js'
 import { axisSynonymKey } from '../ebay-theme-axes.js'
 import { WorkspaceScopeError } from '../pim/workspace-destination.js'
@@ -28,7 +29,7 @@ import { mediaObject, readMediaCollection } from '@nexus/shared/product-media'
  * is sent to any channel — publishing stays its own click.
  */
 
-type Source = 'old eBay builder' | 'eBay media draft' | 'library' | 'Product media'
+type Source = 'old eBay builder' | 'eBay media draft' | 'library' | 'Product media' | 'Amazon photo tool'
 /** `common` null = the layer owns no Common set (it follows). A value's `key` is its plan key when it is known already.
  *  `noAxis`: the layer shows one gallery for every variation (plan `axis: null`), as eBay does when no axis fits. */
 interface Curation { source: Source; axisLabel: string | null; common: string[] | null; values: Array<{ text: string; urls: string[]; key?: string }>; noAxis?: true }
@@ -91,6 +92,47 @@ function ownPhotoUrls(platformAttributes: unknown, language: string, urlOf: Read
   const urls = collection.items.flatMap(item => urlOf.has(item.assetId) ? [urlOf.get(item.assetId)!] : [])
   const dropped = collection.items.length - urls.length
   return collection.items.length && !urls.length ? { dropped } : { urls, dropped }
+}
+
+/**
+ * The galleries a person saved in the older Amazon photo tool (`_amazonMediaWorkspace`), per account: each SKU gets exactly its
+ * photos, in slot order. Amazon keeps one photo set per ASIN, so the market with the most saved galleries is taken and another
+ * market that differs is named. `Common` holds only what every SKU shows: the plan adds Common after a SKU's own photos.
+ */
+async function amazonToolLayers(rootId: string, ids: string[], assetFor: (url: string) => string, report: string[]): Promise<SeedLayer[]> {
+  const listings = await prisma.channelListing.findMany({ where: { productId: rootId, channel: 'AMAZON', aliasKey: '', channelConnectionId: { not: null } }, orderBy: { marketplace: 'asc' }, select: { id: true, marketplace: true, channelConnectionId: true, platformAttributes: true } })
+  const saved = listings.filter(l => mediaObject(l.platformAttributes)._amazonMediaWorkspace)
+  if (!saved.length) return []
+  const [{ amazonMediaDestination, readAmazonMedia }, { effectiveImageSlots }] = await Promise.all([import('./amazon-media-workspace.service.js'), import('@nexus/shared/amazon-media')])
+  const out: SeedLayer[] = []
+  for (const accountId of new Set(saved.map(l => l.channelConnectionId!))) {
+    const markets: Array<{ market: string; skus: Map<string, { photos: string[]; safety: string[] }> }> = []
+    for (const listing of saved.filter(l => l.channelConnectionId === accountId)) {
+      const workspace = await amazonMediaDestination({ productId: rootId, accountId, market: listing.marketplace, listingId: listing.id }).then(d => readAmazonMedia(d)).catch(() => null)
+      if (!workspace) { report.push(`Amazon ${listing.marketplace}: its saved photos could not be read and were left out.`); continue }
+      const url = new Map(workspace.assets.map(a => [a.id, a.url])), skus = new Map<string, { photos: string[]; safety: string[] }>()
+      for (const item of workspace.items.filter(i => ids.includes(i.productId))) {
+        const slots = effectiveImageSlots(workspace.draft, item.id)
+        const at = (code: string) => { const a = slots[code as keyof typeof slots]; return a && url.has(a.assetId) ? [assetFor(url.get(a.assetId)!)] : [] }
+        const photos = ['MAIN', ...Array.from({ length: 8 }, (_, i) => `PT0${i + 1}`)].flatMap(at)
+        if (photos.length) skus.set(item.productId, { photos: unique(photos), safety: Array.from({ length: 6 }, (_, i) => `PS0${i + 1}`).flatMap(at) })
+      }
+      if (skus.size) markets.push({ market: listing.marketplace, skus })
+    }
+    const [chosen, ...others] = markets.sort((a, b) => b.skus.size - a.skus.size || a.market.localeCompare(b.market))
+    if (!chosen) continue
+    const text = (m: typeof chosen) => JSON.stringify([...m.skus].sort(([a], [b]) => a.localeCompare(b)))
+    for (const other of others) if (text(other) !== text(chosen)) report.push(`Amazon ${other.market} had other saved photos than Amazon ${chosen.market}. Amazon shows one photo set in every market, so the ones of ${chosen.market} are taken.`)
+    const variants = [...chosen.skus].filter(([id]) => id !== rootId), lists = (variants.length ? variants : [...chosen.skus]).map(([, v]) => v.photos)
+    const parent = chosen.skus.get(rootId)?.photos ?? lists[0]
+    const common = lists[0].filter(id => lists.every(list => list.includes(id)))
+    const lost = parent.filter(id => !lists.some(list => list.includes(id)))
+    if (lost.length) report.push(`Amazon ${chosen.market}: ${lost.length} photo${lost.length > 1 ? 's' : ''} of the main product alone ${lost.length > 1 ? 'are' : 'is'} not on any SKU; ${lost.length > 1 ? 'they stay' : 'it stays'} in the library.`)
+    const item = (list: string[]) => list.map(assetId => ({ assetId })), safety = unique([...chosen.skus.values()].flatMap(v => v.safety)).slice(0, 6)
+    out.push({ address: { layer: 'LISTING', channel: 'AMAZON', marketplace: 'GLOBAL', accountId, aliasKey: '' }, source: 'Amazon photo tool', label: 'Amazon', plan: mediaPlanSchema.parse({ version: 1, sets: {
+      common: item(common), ...(variants.length ? { skus: Object.fromEntries(variants.map(([id, v]) => [id, item(v.photos)])) } : {}), ...(safety.length ? { safety: item(safety) } : {}) } }) })
+  }
+  return out
 }
 
 export async function buildMediaSeed(productId: string) {
@@ -223,10 +265,51 @@ export async function buildMediaSeed(productId: string) {
     return oneGallery
   }
 
+  /**
+   * All products to the photo plan (2026-12-24) — the family's own library, when nobody arranged its photos for eBay. The
+   * library of the main product holds the photos of every colour; all of them in Common would show the black jacket on the
+   * yellow one. So a photo goes to a colour when that colour's variants hold it, or when its name says exactly one colour;
+   * every other photo stays in Common, where all colours show it, in the library's order.
+   */
+  function libraryCuration(): Curation {
+    const photos = library.filter(a => (a.mediaType ?? 'IMAGE') === 'IMAGE')
+    const own = photos.filter(a => a.productId === rootId)
+    const axis = fam.axes.find(a => a.code === fam.family.defaultAxis)
+    if (!axis || axis.values.length < 2) return { source: 'library', axisLabel: null, values: [], common: own.map(a => a.url) }
+    const valueOf = new Map(fam.family.variants.map(v => [v.productId, v.values[axis.code]]))
+    const holders = new Map<string, Set<string>>() // picture → the values whose variants hold it
+    const values = new Map<string, string[]>(axis.values.map(v => [v.key, []]))
+    const put = (key: string, url: string) => { const list = values.get(key); if (list && !list.some(u => assetFor(u) === assetFor(url))) list.push(url) }
+    for (const photo of photos) { const value = valueOf.get(photo.productId); if (value) { const id = card.get(photo.id)!; holders.set(id, (holders.get(id) ?? new Set()).add(value)) } }
+    const names = { values: axis.values.map(v => ({ key: v.key, label: v.label, names: [v.key.slice(v.key.indexOf(':') + 1).replace(/^text:/, ''), v.label, ...(fam.attributes.find(a => a.code === axis.code)?.options.find(o => `${axis.code}:${o.code}` === v.key)?.synonyms ?? [])] })), skus: [] }
+    const named = (photo: (typeof photos)[number]) => {
+      for (const text of [photo.alt ?? '', photo.url.split('?')[0].split('/').pop() ?? '']) { const parsed = text ? parseMediaFileName(text, names) : null; if (parsed?.certain && parsed.set.startsWith('value:')) return parsed.set.slice(6) }
+      return null
+    }
+    // The variants' own photos first, in their order (their first photo is the colour's main photo), then the main product's.
+    for (const photo of photos) { const held = holders.get(card.get(photo.id)!); if (photo.productId !== rootId && held?.size === 1) put([...held][0], photo.url) }
+    const common: string[] = []
+    let byName = 0
+    for (const photo of own) {
+      const held = holders.get(card.get(photo.id)!)
+      if (held?.size === 1) continue
+      const value = held && held.size > 1 ? null : named(photo)
+      if (value) { put(value, photo.url); byName++ } else common.push(photo.url)
+    }
+    if (byName) report.push(`Shared: ${byName} photo${byName > 1 ? 's' : ''} went to a ${axis.label} because ${byName > 1 ? 'their names say' : 'its name says'} it.`)
+    // A photo that variants of several values hold, and the main product does not, is every colour's.
+    for (const photo of photos) if (photo.productId !== rootId && (holders.get(card.get(photo.id)!)?.size ?? 0) > 1 && !common.some(u => assetFor(u) === assetFor(photo.url))) common.push(photo.url)
+    const filled = [...values].filter(([, urls]) => urls.length)
+    if (!filled.length) return { source: 'library', axisLabel: null, values: [], common }
+    const empty = [...values].filter(([, urls]) => !urls.length).map(([key]) => fam.family.valueLabels[key] ?? key)
+    if (empty.length) report.push(`Shared: ${empty.join(', ')} ${empty.length > 1 ? 'have' : 'has'} no photos of ${empty.length > 1 ? 'their' : 'its'} own.`)
+    return { source: 'library', axisLabel: axis.code, common, values: filled.map(([key, urls]) => ({ text: fam.family.valueLabels[key] ?? key, key, urls })) }
+  }
+
   const primary = ebayRoots.find(l => l.aliasKey === '' && draftCuration(l.platformAttributes))
   const sharedCuration = await builderCuration(rootId, root.imageAxisPreference, report, 'Shared')
     ?? (primary ? draftCuration(primary.platformAttributes) : null)
-    ?? { source: 'library' as const, axisLabel: null, values: [], common: library.filter(a => a.productId === rootId && a.mediaType === 'IMAGE').map(a => a.url) }
+    ?? libraryCuration()
   const sharedCommon = sharedCuration.common ?? []
   const layers: SeedLayer[] = [{ address: { layer: 'SHARED', channel: '', marketplace: '', accountId: '', aliasKey: '' }, plan: toPlan(sharedCuration, 'Shared'), source: sharedCuration.source, label: 'Shared' }]
   const add = (listing: { channel: string; marketplace: string; accountId: string; aliasKey: string }, curation: Curation, label: string) => {
@@ -255,6 +338,7 @@ export async function buildMediaSeed(productId: string) {
     const curation = draftCuration(listing.platformAttributes) ?? productMediaCuration({ marketplace: listing.marketplace, accountId: listing.channelConnectionId, aliasKey: '', label }, sharedCommon)
     if (curation) add({ channel: 'EBAY', marketplace: listing.marketplace, accountId: listing.channelConnectionId, aliasKey: '' }, curation, label)
   }
+  for (const layer of await amazonToolLayers(rootId, ids, assetFor, report)) layers.push(layer)
   return { rootId, switched: switched > 0, fam, library, destinations, mainLanguage, layers, imports: [...imports].map(([url, id]) => ({ url, id })), report }
 }
 
@@ -278,7 +362,15 @@ export async function previewMediaSwitch(productId: string) {
     return { key: d.key, channel: d.channel, marketplace: d.marketplace, markets: d.markets, accountLabel: d.accountLabel, alias: d.alias,
       source: own ? `${own.source} (${own.label})` : `${shared.source} (Shared)`, layout, checks }
   })
-  return { rootId: seed.rootId, switched: false as const, revision: revisionOf(seed), sharedSource: shared.source,
+  // What a person asks before the move: is every photo in a place? A picture on several SKUs counts once.
+  const placed = new Set(seed.layers.flatMap(l => planAssetIds(l.plan)))
+  const cards = libraryEntries(seed.library, seed.rootId, placed)
+  const unplaced = cards.filter(c => ![c.id, ...c.copies].some(id => placed.has(id)))
+  const numbers = { photos: cards.filter(c => c.mediaType === 'IMAGE').length, videos: cards.filter(c => c.mediaType === 'VIDEO').length, added: seed.imports.length,
+    placed: cards.length - unplaced.length, notPlaced: unplaced.filter(c => c.mediaType === 'IMAGE').length, layers: seed.layers.length, places: destinations.length,
+    placesWithProblem: destinations.filter(d => d.checks.some(c => c.severity === 'error')).length }
+  return { rootId: seed.rootId, switched: false as const, revision: revisionOf(seed), sharedSource: shared.source, numbers,
+    notPlaced: unplaced.map(c => ({ id: c.id, label: c.label, url: c.url, mediaType: c.mediaType })),
     layers: seed.layers.map(l => ({ key: mediaLayerKey({ ...l.address }), label: l.label, source: l.source, plan: l.plan })),
     imports: seed.imports.length, report: seed.report, destinations, assets: Object.fromEntries(assets) }
 }

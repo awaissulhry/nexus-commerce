@@ -15,12 +15,14 @@ import { initializeGoogleAdsSyncWorker } from '../workers/google-ads-sync.worker
 import { initializeMetaAdsSyncWorker } from '../workers/meta-ads-sync.worker.js'
 import { initializeSearchIndexWorker } from '../workers/search-index.worker.js'
 import { initializeAdsSyncWorker } from '../workers/ads-sync.worker.js'
+import { initializeBuyerMessageSendWorker } from '../workers/buyer-message-send.worker.js'
 import { initializeSyncWorker } from '../workers/sync.worker.js'
 import { startEventInfrastructure, stopEventInfrastructure } from '../workers/event-relay.worker.js'
 import { closeBroker } from '../lib/events/index.js'
 import { startStockPoolWorker } from '../services/stock-pool/pool-tasks.js'
 import { startAssortmentSyncWorker } from '../services/assortment/sync-worker.js'
 import { startShopifyColourSyncWorker } from '../workers/shopify-colour-sync.worker.js'
+import { startMediaPublishWorker } from '../workers/media-publish.worker.js'
 import { startAmazonMediaWorker, stopAmazonMediaWorker } from '../jobs/amazon-media.job.js'
 import { stopScheduledTasks } from '../lib/cron/clustered.js'
 import { envEnabled } from '../utils/env-flag.js'
@@ -51,6 +53,9 @@ export async function startWorker(): Promise<() => Promise<void>> {
     if (envEnabled('NEXUS_ENABLE_AMAZON_ADS_CRON')) workers.push(initializeAdsSyncWorker())
     // FBA v3 FB-5: the on-low-stock FBA proposal (services/supply/supply-listener.service.ts); default OFF.
     if (envEnabled('NEXUS_ENABLE_FBA_LOW_STOCK_RUN')) workers.push(initializeFbaLowStockWorker())
+    // Messages: carries queued messages to buyers out (services/messages/send.service.ts); default OFF, and with it on a
+    // message still reaches nobody until its route is named in NEXUS_MESSAGES_LIVE_ROUTES.
+    if (envEnabled('NEXUS_ENABLE_MESSAGES')) workers.push(initializeBuyerMessageSendWorker())
     await startEventInfrastructure({ relay: true, intake: false, watchdog: true })
     initializeSyncWorker()
     startAmazonSqsPollCron()
@@ -62,6 +67,7 @@ export async function startWorker(): Promise<() => Promise<void>> {
     if (process.env.NEXUS_ENABLE_STOCK_POOL_WORKER !== '0') stopPollers.push(startStockPoolWorker())
     if (process.env.NEXUS_ENABLE_ASSORTMENT_SYNC !== '0') stopPollers.push(startAssortmentSyncWorker())
     stopPollers.push(startShopifyColourSyncWorker())
+    stopPollers.push(startMediaPublishWorker())
     startAmazonMediaWorker()
     return stop
   } catch (error) {

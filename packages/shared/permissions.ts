@@ -22,6 +22,7 @@ export const PAGES = {
   products: 'pages.products',
   listings: 'pages.listings',
   orders: 'pages.orders',
+  messages: 'pages.messages',
   fulfillment: 'pages.fulfillment',
   repricing: 'pages.repricing',
   pricing: 'pages.pricing',
@@ -76,6 +77,10 @@ export const FEATURES = {
   ordersCancel: 'orders.cancel',
   ordersExport: 'orders.export',
   ordersRoutingManage: 'orders.routing.manage',
+  // Messages: the chats with buyers. A buyer's words are personal, so only the roles that answer buyers hold these.
+  messagesView: 'messages.view',
+  messagesSend: 'messages.send',
+  messagesManage: 'messages.manage',
   reviewsView: 'reviews.view',
   reviewsManage: 'reviews.manage',
   // Fulfillment / inventory
@@ -223,7 +228,7 @@ const F = FEATURES
 // OPS_MANAGER — full operational control; no financial fields (except ad
 // spend so campaigns are usable), no settings, no user management.
 const OPS_MANAGER_PERMS: string[] = [
-  P.dashboard, P.products, P.listings, P.orders, P.fulfillment, P.repricing,
+  P.dashboard, P.products, P.listings, P.orders, P.messages, P.fulfillment, P.repricing,
   P.pricing, P.insights, P.analytics, P.marketing, P.advertising, P.reviews,
   P.customers, P.bulkOperations, P.syncLogs, P.performance,
   F.productsView, F.productsCreate, F.productsEdit, F.productsDelete,
@@ -233,6 +238,7 @@ const OPS_MANAGER_PERMS: string[] = [
   F.listingsFlatfileEdit, F.channelsSync,
   F.ordersView, F.ordersEdit, F.ordersFulfill, F.ordersRefund, F.ordersCancel,
   F.ordersExport, F.ordersRoutingManage, F.reviewsView, F.reviewsManage,
+  F.messagesView, F.messagesSend, F.messagesManage,
   F.inventoryView, F.inventoryAdjust, F.stockTransfer, F.stockCount, F.lotsManage,
   F.inboundManage, F.outboundManage, F.returnsView, F.returnsProcess,
   F.suppliersView, F.suppliersManage, F.poView, F.poCreate, F.poApprove,
@@ -373,6 +379,7 @@ const MODULE_LABELS: Record<string, string> = {
   listings: 'Listings & channels',
   channels: 'Listings & channels',
   orders: 'Orders',
+  messages: 'Messages',
   reviews: 'Reviews',
   inventory: 'Fulfillment & inventory',
   stock: 'Fulfillment & inventory',

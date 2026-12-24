@@ -123,5 +123,8 @@ export function workspacePolicySql() {
   // asset picker, and (step 10) which business portfolio another business's chosen ad account belongs to; yes or no per
   // id, never naming the business. Byte-for-byte the tail of 20261021r10_meta_links_taken_portfolio.
   sql.push(readFileSync(new URL('../workspaces/meta-links-taken.sql', import.meta.url), 'utf8'))
+  // Messages — the business and source a reading address belongs to, for a mail that just arrived. Byte-for-byte the tail
+  // of 20261224d_messages.
+  sql.push(readFileSync(new URL('../workspaces/message-mailbox.sql', import.meta.url), 'utf8'))
   return sql.join('\n') + '\n' 
 }

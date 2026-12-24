@@ -578,6 +578,15 @@
     "MediaPublishLine",
     "MediaLiveRead",
     "MediaPlanMove",
-    "MediaPhotoRemoval"
+    "MediaPhotoRemoval",
+    "BuyerThread",
+    "BuyerMessageFile",
+    "MessageSource",
+    "MessageRule",
+    "MessageRuleText",
+    "MessageRuleRun",
+    "MessageTemplate",
+    "MessageSettings",
+    "BodySizeTable"
   ]
 }

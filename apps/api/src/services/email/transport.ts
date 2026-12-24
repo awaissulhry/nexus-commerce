@@ -33,9 +33,14 @@ export interface EmailAttachment {
 export interface EmailMessage {
   to: string | string[]
   subject: string
-  html: string
+  /** Left out for a plain-text mail (an answer to an Amazon buyer: Amazon refuses anything else); then `text` is required. */
+  html?: string
   /** Optional plain-text alternative. Resend renders both when present. */
   text?: string
+  /** Where an answer to this mail goes, when that is not the sender. */
+  replyTo?: string
+  /** The provider sends one mail per key, also when the same request arrives twice. */
+  idempotencyKey?: string
   /** Sender override; defaults to NEXUS_EMAIL_FROM. */
   from?: string
   attachments?: EmailAttachment[]
@@ -55,6 +60,8 @@ export interface SendResult {
   messageId?: string
   error?: string
   dryRun: boolean
+  /** The provider gave no answer (network, 5xx): the mail may have gone out. Never send it again by itself. */
+  noAnswer?: boolean
 }
 
 function isReal(): boolean {
@@ -151,6 +158,7 @@ export async function sendEmail(msg: EmailMessage): Promise<SendResult> {
     return { ok: true, provider: 'mock', dryRun: true, messageId: `mock-${Date.now()}` }
   }
 
+  if (!msg.html && !msg.text) return { ok: false, provider: 'resend', dryRun: false, error: 'the e-mail has no text' }
   // Surrounding whitespace (a trailing newline from a paste) is trimmed, as fetch itself trims a header value.
   const apiKey = process.env.RESEND_API_KEY?.trim()
   if (!apiKey) {
@@ -176,9 +184,10 @@ export async function sendEmail(msg: EmailMessage): Promise<SendResult> {
     from,
     to,
     subject: msg.subject,
-    html: msg.html,
   }
+  if (msg.html) payload.html = msg.html
   if (msg.text) payload.text = msg.text
+  if (msg.replyTo) payload.reply_to = msg.replyTo
   if (msg.attachments?.length) {
     payload.attachments = msg.attachments.map(encodeAttachment)
   }
@@ -198,6 +207,7 @@ export async function sendEmail(msg: EmailMessage): Promise<SendResult> {
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
+        ...(msg.idempotencyKey && isHeaderSafe(msg.idempotencyKey) ? { 'Idempotency-Key': msg.idempotencyKey } : {}),
       },
       body: JSON.stringify(payload),
     })
@@ -207,6 +217,7 @@ export async function sendEmail(msg: EmailMessage): Promise<SendResult> {
       provider: 'resend',
       dryRun: false,
       error: err instanceof Error ? err.message : String(err),
+      noAnswer: true,
     }
   }
 
@@ -217,6 +228,7 @@ export async function sendEmail(msg: EmailMessage): Promise<SendResult> {
       provider: 'resend',
       dryRun: false,
       error: body?.message ?? `HTTP ${res.status}`,
+      ...(res.status >= 500 ? { noAnswer: true } : {}),
     }
   }
   return {

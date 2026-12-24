@@ -36,6 +36,8 @@ vi.mock('../email/transport.js', () => ({
 }))
 
 import { callTool, executeTool, type UserPrincipal } from '../agents/call-tool.js'
+import { checkMessage } from '@nexus/shared/message-check'
+import { MESSAGE_LANGUAGES, MESSAGE_TEMPLATES } from './buyer-message.service.js'
 
 const SECOND = 'test_o11_second_business'
 const business = (workspaceId: string) => ({ workspaceId, actorUserId: null, membershipId: null, roleKeys: [] })
@@ -77,7 +79,7 @@ describe('the buyer-message door (07 O11)', () => {
   it('Amazon and eBay buyers only through their marketplace messaging: never an e-mail', async () => {
     expect((await dryRun({ orderId: ids.amazon, message: 'Hello' })).error).toMatch(/is an Amazon order: Amazon allows only its own message kinds, so name a template/)
     expect((await dryRun({ orderId: ids.ebay, message: 'Hello' })).error).toMatch(/Nexus does not have the eBay buyer or item of this order; write from eBay Messages/)
-    expect((await dryRun({ orderId: ids.amazon, template: 'delay-apology' })).preview).toMatchObject({ route: 'AMAZON', sendsAs: { from: expect.stringMatching(/^Amazon Buyer-Seller Messaging/) } })
+    expect((await dryRun({ orderId: ids.amazon, template: 'address-check' })).preview).toMatchObject({ route: 'AMAZON', sendsAs: { from: expect.stringMatching(/^Amazon Buyer-Seller Messaging/) }, body: expect.stringMatching(/rispondere a questo messaggio\?$/) })
   })
 
   it('an opted-out buyer is refused; another business\'s order is not found; a business without an identity is refused', async () => {
@@ -92,12 +94,33 @@ describe('the buyer-message door (07 O11)', () => {
       route: 'EMAIL', language: 'it', template: 'delay-apology', subject: 'Un messaggio sul tuo ordine Xavia',
       mode: expect.stringMatching(/^dry run/), sendsAs: { name: 'Xavia', from: 'Xavia <ship@xavia.it>' },
       to: { firstName: 'Mario', city: 'Testville', country: 'IT', email: expect.stringMatching(/^m\*\*\*@example\.test$/) },
-      lint: [expect.objectContaining({ severity: 'warn', message: expect.stringMatching(/External link/) })],
+      // The shop's own mail may carry a link.
+      lint: [],
     })
     expect(it.preview.body).toMatch(/^Ci scusiamo: il tuo ordine TEST-O11-\d+ partirà/)
     expect(JSON.stringify(it.preview)).not.toMatch(/Rossi|mario\.rossi|Via Segreta/)
     const de = await dryRun({ orderId: ids.shopifyDe, template: 'shipping-update' })
-    expect(de.preview).toMatchObject({ language: 'en', subject: 'A message about your Xavia order' })
+    expect(de.preview).toMatchObject({ language: 'de', subject: 'Eine Nachricht zu Ihrer Bestellung bei Xavia' })
+    expect(de.preview.body).toMatch(/^Ihre Bestellung TEST-O11-\d+ wird vorbereitet/)
+  })
+
+  it('five languages by market, else by the country of the parcel; every text passes the check of its own route', async () => {
+    const seen: Record<string, string> = {}
+    for (const market of ['IT', 'DE', 'FR', 'ES', 'UK']) seen[market] = (await dryRun({ orderId: await order(LEGACY_WORKSPACE_ID, { marketplace: market }), template: 'address-check' })).preview.language
+    expect(seen).toEqual({ IT: 'it', DE: 'de', FR: 'fr', ES: 'es', UK: 'en' })
+    const noMarket = await order(LEGACY_WORKSPACE_ID, { marketplace: null, shippingAddress: { city: 'Testville', country_code: 'FR' } })
+    expect((await dryRun({ orderId: noMarket, template: 'delay-apology' })).preview).toMatchObject({ language: 'fr', body: expect.stringMatching(/^Nous sommes désolés/), lint: [] })
+    for (const [id, template] of Object.entries(MESSAGE_TEMPLATES)) for (const language of MESSAGE_LANGUAGES) {
+      expect(template[language], `${id} ${language}`).toContain('{orderNumber}')
+      const text = template[language].replace('{orderNumber}', 'TEST-1').replace('{this}', 'x')
+      expect(checkMessage({ text, route: 'EMAIL', language }), `${id} ${language}`).toEqual([])
+      expect(checkMessage({ text, route: 'EBAY', language }), `${id} ${language}`).toEqual([])
+    }
+  })
+
+  it('"refund" and "free" are normal words; a gift for a review is refused on every route', async () => {
+    expect((await dryRun({ orderId: ids.shopifyIt, message: 'We will refund you today. Feel free to reply.' })).preview.lint).toEqual([expect.objectContaining({ message: expect.stringMatching(/looks like English/) })])
+    expect((await dryRun({ orderId: ids.shopifyIt, message: 'Un buono sconto per la sua recensione!' })).error).toMatch(/A gift or money for a review is forbidden/)
   })
 
   it('one BuyerMessage row per send and its event (ids, channel, route, outcome; no text, no buyer)', async () => {
@@ -110,6 +133,8 @@ describe('the buyer-message door (07 O11)', () => {
     expect(rows).toEqual([expect.objectContaining({ channel: 'SHOPIFY', route: 'EMAIL', language: 'it', body: 'Your parcel ships today.', status: 'DRY_RUN', via: 'claude', approvalId: 'test-approval-1', sentByUserId: 'u-o11' })])
     const events = await inside(LEGACY_WORKSPACE_ID, () => database.client.eventOutbox.findMany({ where: { type: 'customer.message.sent' } }))
     expect(events).toHaveLength(1)
+    // The message stands in the order's chat, and the chat is not "answered" by a dry run.
+    expect(await inside(LEGACY_WORKSPACE_ID, () => database.client.buyerThread.findUnique({ where: { id: rows[0].threadId! } }))).toMatchObject({ orderId: ids.shopifyIt, state: 'WAITING', lastOutAt: null, lastWords: 'Your parcel ships today.' })
     expect(events[0].payload).toEqual({ messageId: rows[0].id, orderId: ids.shopifyIt, channel: 'SHOPIFY', route: 'EMAIL', outcome: 'DRY_RUN' })
     expect(mail.sent.at(-1)).toMatchObject({ to: expect.stringMatching(/^mario\.rossi/), subject: 'Un messaggio sul tuo ordine Xavia' })
   })

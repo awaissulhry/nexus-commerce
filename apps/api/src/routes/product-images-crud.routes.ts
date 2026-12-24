@@ -38,22 +38,20 @@ import type { FastifyPluginAsync } from 'fastify'
 import prisma from '../db.js'
 import {
   buildAutoEnhanceUrl,
-  buildDerivedUrl,
-  deleteFromCloudinary,
   isCloudinaryConfigured,
   uploadBufferToCloudinary,
   type AutoEnhancePreset,
-  type DeriveTransforms,
 } from '../services/cloudinary.service.js'
 import { analyzeProductImage } from '../services/ai/image-vision.service.js'
 import { generateLifestyleImage, type ImagenAspectRatio } from '../services/ai/image-generation.service.js'
+import { savePhoto, familyRootOf } from '../services/images/photo-store.service.js'
+import { derivePhoto } from '../services/images/photo-derive.service.js'
+import { photoInUseWords } from '../services/images/photo-use.service.js'
+import { changesPhoto, PhotoFileError, type PhotoChange } from '../services/images/photo-file.js'
 import { applyImagesToProducts, MediaPlanRefusal } from '../services/images/bulk-apply.service.js'
-import { uploadDedupScope } from '../services/images/media-plan-switch.js'
 import {
   DHASH256_NEAR_DUP_THRESHOLD,
   NEAR_DUP_HAMMING_THRESHOLD,
-  aHashBuffer,
-  dHash256Buffer,
   hammingHex,
   sha256Buffer,
 } from '../services/images/image-hash.service.js'
@@ -61,11 +59,15 @@ import { refreshAmazonLiveImages } from '../services/images/amazon-live-images.s
 import { refreshEbayLiveImages } from '../services/images/ebay-live-images.service.js'
 import { refreshShopifyLiveImages } from '../services/images/shopify-live-images.service.js'
 import { productEventService } from '../services/product-event.service.js'
+import { publishListingEvent } from '../services/listing-events.service.js'
 
 // PG.1b — fire IMAGES_UPDATED to refresh ProductReadCache.imageUrl
 // (and emit SSE) within ~2s of any master-image mutation. Fail-open:
 // emit() never throws.
+// The family's Images page listens to `product.media.changed`: without it, a photo another person adds or deletes is not
+// seen there until a reload (Images server 2026-12-24).
 function emitImagesUpdated(productId: string, source: string, extra?: Record<string, unknown>): void {
+  void familyRootOf(productId).then(rootId => { if (rootId) publishListingEvent({ type: 'product.media.changed', productId: rootId, layer: 'LIBRARY', ts: Date.now() }) }).catch(() => undefined)
   void productEventService.emit({
     aggregateId: productId,
     aggregateType: 'Product',
@@ -79,23 +81,6 @@ const VALID_ASPECT_RATIOS: ImagenAspectRatio[] = ['1:1', '3:4', '4:3', '9:16', '
 const VALID_PRESETS: AutoEnhancePreset[] = ['AMAZON_MAIN', 'EBAY_MAIN', 'SHOPIFY_PORTRAIT']
 
 const VALID_TYPES = new Set(['MAIN', 'ALT', 'LIFESTYLE', 'SWATCH', 'DIAGRAM'])
-
-// Cloudinary returns `format` as a bare extension ('jpg', 'png', 'webp', ...).
-// Convert to a proper MIME type so the ProductImage.mimeType column matches
-// ListingImage.mimeType conventions ('image/jpeg', etc.) and downstream
-// validation can compare against acceptedMimeTypes lists uniformly.
-function formatToMimeType(format: string | undefined): string | null {
-  if (!format) return null
-  const f = format.toLowerCase()
-  if (f === 'jpg' || f === 'jpeg') return 'image/jpeg'
-  if (f === 'png') return 'image/png'
-  if (f === 'webp') return 'image/webp'
-  if (f === 'gif') return 'image/gif'
-  if (f === 'svg') return 'image/svg+xml'
-  if (f === 'avif') return 'image/avif'
-  if (f === 'heic' || f === 'heif') return 'image/heic'
-  return `image/${f}`
-}
 
 // IE.15 — Next append position. Count-based assignment collided after
 // deletions (5 rows, delete one, count=4 duplicates the last row's
@@ -202,154 +187,22 @@ const productImagesCrudRoutes: FastifyPluginAsync = async (fastify) => {
       const alt = req.query.alt ?? null
       const force = req.query.force === 'true'
 
-      if (!data.mimetype.startsWith('image/')) return reply.code(400).send({ error: 'Choose an image file.' })
       const buf = await data.toBuffer()
-
-      // IE.1.2 — Exact-content dedup. SHA-256 the buffer and check
-      // whether this product already owns a row for these bytes. A
-      // hit returns the existing row with `reused: 'exact'` so the
-      // FE can show "duplicate — using existing" without re-uploading
-      // to Cloudinary or appending another card to the gallery.
-      const contentHash = sha256Buffer(buf)
-      // A family on the photo plan has ONE library: a picture any of its products holds is not new (2026-09-28).
-      const dedupScope = await uploadDedupScope(id)
-      const exact = await prisma.productImage.findFirst({
-        where: { productId: { in: dedupScope }, contentHash },
-      })
-      if (exact) {
-        return reply.status(200).send({ ...exact, reused: 'exact' })
-      }
-
-      // Count existing images to assign next sortOrder. Done after the
-      // exact-dedup short-circuit because the reused row keeps its
-      // original sortOrder; a no-op upload shouldn't reshuffle.
-      const existing = await nextSortOrder(id)
-
-      // IE.2 — Compute the perceptual hashes locally (sharp) BEFORE
-      // Cloudinary so a near-dup miss short-circuits the upload. Local
-      // hashing also keeps the algorithm uniform with the backfills,
-      // which run the same functions on Amazon-synced rows that never
-      // touched Cloudinary. Fail-open: a sharp decode error logs and
-      // proceeds with NULL hashes rather than blocking upload.
-      let perceptualHash: string | null = null
-      let dhash256: string | null = null
+      // Images server 2026-12-24 — one way in for every photo (photo-store.service.ts): the file's own bytes are checked, the
+      // same file is stored once (also when two windows send it at the same moment), a look-alike is the person's choice.
       try {
-        perceptualHash = await aHashBuffer(buf)
-        dhash256 = await dHash256Buffer(buf)
-      } catch (e) {
-        req.log.warn({ err: e, productId: id }, 'perceptual hashing failed; proceeding without')
-      }
-
-      // IE.1.3 + IE.13 — Near-duplicate gate. aHash alone collapses
-      // same-silhouette catalog shots and same-template artwork to the
-      // same 64 bits (live-catalog calibration: 44 blocked pairs, 100%
-      // different bytes), so a 409 now requires BOTH hashes to agree:
-      // aHash ≤ 6 AND dhash256 ≤ 26. Candidates missing dhash256 (not
-      // yet backfilled) fail open — a missed warning is recoverable,
-      // a false block is the bug this fixes. The FE shows a "looks
-      // similar — use existing or upload anyway?" modal; ?force=true
-      // bypasses. Done BEFORE the Cloudinary upload so a "use existing"
-      // decision doesn't waste an upload.
-      if (perceptualHash && dhash256 && !force) {
-        const candidates = await prisma.productImage.findMany({
-          where: { productId: { in: dedupScope }, perceptualHash: { not: null } },
-          select: {
-            id: true,
-            url: true,
-            type: true,
-            alt: true,
-            perceptualHash: true,
-            dhash256: true,
-            width: true,
-            height: true,
-          },
-        })
-        let best: { id: string; url: string; type: string; alt: string | null; width: number | null; height: number | null } | null = null
-        let bestDistance = Number.POSITIVE_INFINITY
-        let bestDhashDistance: number | null = null
-        for (const c of candidates) {
-          if (!c.perceptualHash) continue
-          const d = hammingHex(c.perceptualHash, perceptualHash)
-          if (d > NEAR_DUP_HAMMING_THRESHOLD) continue
-          if (!c.dhash256) continue // not backfilled yet — fail open
-          const d256 = hammingHex(c.dhash256, dhash256)
-          if (d256 > DHASH256_NEAR_DUP_THRESHOLD) continue
-          // Rank surviving candidates by the finer-grained hash so the
-          // modal shows the closest match, not the first row scanned.
-          if (bestDhashDistance === null || d256 < bestDhashDistance) {
-            bestDistance = d
-            bestDhashDistance = d256
-            best = {
-              id: c.id,
-              url: c.url,
-              type: c.type,
-              alt: c.alt,
-              width: c.width,
-              height: c.height,
-            }
-          }
+        const saved = await savePhoto({ productId: id, buffer: buf, fileName: data.filename || 'photo', type, alt, force, source: 'upload', actorId: req.authUser?.id ?? null })
+        if (saved.kind === 'alike') {
+          const { aHash, dhash256, ...candidate } = saved.candidate
+          return reply.status(409).send({ error: 'NEAR_DUPLICATE', hammingDistance: aHash, threshold: NEAR_DUP_HAMMING_THRESHOLD, dhash256Distance: dhash256,
+            dhash256Threshold: DHASH256_NEAR_DUP_THRESHOLD, candidate })
         }
-        if (best) {
-          // No Cloudinary asset to roll back — we hash BEFORE upload,
-          // so the 409 path never spent any Cloudinary cost.
-          return reply.status(409).send({
-            error: 'NEAR_DUPLICATE',
-            hammingDistance: bestDistance,
-            threshold: NEAR_DUP_HAMMING_THRESHOLD,
-            dhash256Distance: bestDhashDistance,
-            dhash256Threshold: DHASH256_NEAR_DUP_THRESHOLD,
-            candidate: best,
-          })
-        }
-      }
-
-      // Connected stores use Shopify for new catalog images. Keep the existing dedup
-      // checks, and never silently switch providers if Shopify needs attention.
-      const { defaultShopifyMediaAccount, uploadReadyShopifyAsset, attachShopifyImage, ShopifyMediaError } = await import('../services/shopify/media-library.service.js')
-      try {
-        const accountId = await defaultShopifyMediaAccount()
-        if (accountId) {
-          const { asset } = await uploadReadyShopifyAsset(accountId, buf, data.filename)
-          const result = await attachShopifyImage(id, asset, type, alt)
-          const image = await saveMediaFingerprint(result.image.id, { contentHash, perceptualHash, dhash256 })
-          emitImagesUpdated(id, 'upload-shopify', { imageId: image.id, type })
-          return reply.code(result.reused ? 200 : 201).send({ ...image, ...(result.reused ? { reused: 'exact' } : {}) })
-        }
+        return reply.code(saved.kind === 'same' ? 200 : 201).send({ ...saved.image, ...(saved.kind === 'same' ? { reused: 'exact' } : {}) })
       } catch (error) {
-        if (error instanceof ShopifyMediaError) return reply.code(error.statusCode).send({ error: error.message })
-        req.log.error({ err: error }, 'Shopify default image upload failed')
-        return reply.code(502).send({ error: 'The Shopify upload could not be confirmed. Refresh the media library before retrying.' })
+        if (error instanceof PhotoFileError) return reply.code(error.statusCode).send({ error: error.message, code: error.code })
+        req.log.error({ err: error }, 'Photo upload failed')
+        return reply.code(502).send({ error: 'The upload could not be confirmed. Refresh the media library before retrying.' })
       }
-      if (!isCloudinaryConfigured()) return reply.code(503).send({ error: 'Connect a Shopify store or configure Cloudinary to upload images.' })
-
-      // No connected Shopify store: retain the existing Nexus upload provider.
-      const cloudResult = await uploadBufferToCloudinary(buf, {
-        folder: `product-images/${id}`,
-      })
-
-      const image = await prisma.productImage.create({
-        data: {
-          productId: id,
-          url: cloudResult.url,
-          publicId: cloudResult.publicId,
-          type,
-          alt,
-          sortOrder: existing,
-          // IR.2.2 — persist Cloudinary's asset metadata so QualityChecklist
-          // + Amazon matrix dim warnings + master gallery card subtitle
-          // have real numbers to read instead of guessing.
-          width: cloudResult.width,
-          height: cloudResult.height,
-          fileSize: cloudResult.bytes,
-          mimeType: formatToMimeType(cloudResult.format),
-          contentHash,
-          perceptualHash,
-          dhash256,
-        },
-      })
-
-      emitImagesUpdated(id, 'upload-cloudinary', { imageId: image.id, type })
-      return reply.status(201).send(image)
     },
   )
 
@@ -481,24 +334,32 @@ const productImagesCrudRoutes: FastifyPluginAsync = async (fastify) => {
   // ── POST /api/products/:id/images/reorder ────────────────────────────
   fastify.post<{
     Params: { id: string }
-    Body: { order?: Array<{ id: string; sortOrder: number }> }
+    Body: { order?: Array<{ id: string; sortOrder: number }>; imageIds?: string[] }
   }>(
     '/products/:id/images/reorder',
     async (req, reply) => {
       const { id } = req.params
-      const order = req.body?.order
-      if (!Array.isArray(order) || order.length === 0) {
+      // `imageIds`: the gallery's new sequence, first to last (what the gallery sends). `order`: each row with its number.
+      const imageIds = req.body?.imageIds
+      const order = Array.isArray(imageIds) ? imageIds.map((imageId, sortOrder) => ({ id: imageId, sortOrder })) : req.body?.order
+      if (!Array.isArray(order) || order.length === 0 || new Set(order.map(row => row.id)).size !== order.length) {
         return reply.status(400).send({ error: 'INVALID_ORDER' })
       }
 
       // Verify all IDs belong to this product
       const owned = await prisma.productImage.findMany({
         where: { productId: id },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
         select: { id: true },
       })
       const ownedSet = new Set(owned.map((r) => r.id))
       if (!order.every((row) => ownedSet.has(row.id))) {
-        return reply.status(400).send({ error: 'FOREIGN_IMAGE_ID' })
+        return reply.status(400).send({ error: 'FOREIGN_IMAGE_ID', message: 'A photo is not in this gallery any more. Reload the page, then sort it again.' })
+      }
+      // A sequence that does not name every photo (videos, a photo somebody just added): those keep their order, after it.
+      if (Array.isArray(imageIds)) {
+        const named = new Set(imageIds)
+        for (const row of owned) if (!named.has(row.id)) order.push({ id: row.id, sortOrder: order.length })
       }
 
       await prisma.$transaction(
@@ -556,7 +417,7 @@ const productImagesCrudRoutes: FastifyPluginAsync = async (fastify) => {
   // operator's crop/rotate/flip chain baked into the path.
   fastify.post<{
     Params: { id: string; imageId: string }
-    Body: DeriveTransforms & {
+    Body: PhotoChange & {
       type?: string
       alt?: string | null
     }
@@ -568,72 +429,22 @@ const productImagesCrudRoutes: FastifyPluginAsync = async (fastify) => {
         where: { id: imageId, productId: id },
       })
       if (!source) return reply.status(404).send({ error: 'IMAGE_NOT_FOUND' })
-      if (!source.publicId) {
-        return reply.status(400).send({
-          error: 'NO_PUBLIC_ID',
-          message: 'Source image has no Cloudinary publicId (legacy or external import) — cannot derive in-place.',
-        })
-      }
 
-      const body = req.body ?? {}
-      const { crop, rotate, flipH, flipV, type: typeOverride, alt: altOverride } = body
-
-      // At least one transform must be requested.
-      const hasTransform = !!crop || (typeof rotate === 'number' && rotate !== 0) || flipH || flipV
-      if (!hasTransform) {
-        return reply.status(400).send({ error: 'NO_TRANSFORMS' })
-      }
-
+      const { type: typeOverride, alt, ...change } = req.body ?? {}
+      if (!changesPhoto(change)) return reply.status(400).send({ error: 'NO_TRANSFORMS', message: 'Nothing was changed on this photo.' })
       if (typeOverride !== undefined && !VALID_TYPES.has(typeOverride)) {
         return reply.status(400).send({ error: 'INVALID_TYPE', validTypes: [...VALID_TYPES] })
       }
-
-      if (!isCloudinaryConfigured()) {
-        return reply.status(503).send({ error: 'CLOUDINARY_NOT_CONFIGURED' })
+      // Images server 2026-12-24 — the copy is a real file, wherever the photo is kept (Shopify, Cloudinary, a channel's
+      // address). It was a Cloudinary address of the original: not possible for a Shopify photo, and gone with the original.
+      try {
+        const saved = await derivePhoto(source, change, { type: typeOverride, alt, actorId: req.authUser?.id ?? null })
+        return reply.code(saved.kind === 'new' ? 201 : 200).send(saved.kind === 'alike' ? saved.candidate : saved.image)
+      } catch (error) {
+        if (error instanceof PhotoFileError) return reply.code(error.statusCode).send({ error: error.message, code: error.code })
+        req.log.error({ err: error }, 'Photo edit failed')
+        return reply.code(502).send({ error: 'The changed photo could not be saved. The original is not changed. Try again.' })
       }
-
-      // Compute derived dimensions from the request — Cloudinary doesn't
-      // round-trip metadata on transformation URLs, and re-fetching to
-      // measure adds latency. crop's w/h is authoritative; pure rotation
-      // ±90° swaps axes.
-      let derivedWidth: number | null = source.width
-      let derivedHeight: number | null = source.height
-      if (crop) {
-        derivedWidth = Math.round(crop.width)
-        derivedHeight = Math.round(crop.height)
-      }
-      if (typeof rotate === 'number' && Math.abs(rotate) % 180 === 90) {
-        ;[derivedWidth, derivedHeight] = [derivedHeight, derivedWidth]
-      }
-
-      const derivedUrl = buildDerivedUrl(source.publicId, { crop, rotate, flipH, flipV })
-
-      const count = await nextSortOrder(id)
-
-      const created = await prisma.productImage.create({
-        data: {
-          productId: id,
-          url: derivedUrl,
-          // publicId stays NULL — this row doesn't own a Cloudinary asset.
-          // Deleting it doesn't remove the source; deleting the source
-          // sets derivedFromImageId to NULL via the FK.
-          publicId: null,
-          type: typeOverride ?? source.type,
-          alt: altOverride !== undefined ? altOverride : source.alt,
-          sortOrder: count,
-          width: derivedWidth,
-          height: derivedHeight,
-          mimeType: source.mimeType,
-          // fileSize stays NULL — transformations change byte count
-          // unpredictably and a HEAD request to measure would slow the
-          // request path. Set when the derivative is first served.
-          fileSize: null,
-          derivedFromImageId: source.id,
-        },
-      })
-
-      emitImagesUpdated(id, 'derive', { imageId: created.id, sourceImageId: source.id })
-      return reply.status(201).send(created)
     },
   )
 
@@ -930,10 +741,12 @@ const productImagesCrudRoutes: FastifyPluginAsync = async (fastify) => {
         where: { id: imageId, productId: id },
       })
       if (!image) return reply.status(404).send({ error: 'IMAGE_NOT_FOUND' })
-      if (!image.publicId) {
+      // A photo kept in the Shopify store is in the library already (its file has a library row): only its use is added.
+      const linked = image.sourceAssetId ? await prisma.digitalAsset.findFirst({ where: { id: image.sourceAssetId } }) : null
+      if (!linked && !image.publicId) {
         return reply.status(400).send({
-          error: 'NO_PUBLIC_ID',
-          message: 'Image has no Cloudinary publicId — DAM library only accepts assets we own.',
+          error: 'NOT_OUR_FILE',
+          message: 'This photo is kept at another address (a channel or a web link), not in your photo store. Download it and add it with Upload, then it can join the library.',
         })
       }
 
@@ -941,18 +754,18 @@ const productImagesCrudRoutes: FastifyPluginAsync = async (fastify) => {
 
       // Reuse-or-create the DigitalAsset by storageId. Cloudinary
       // publicId is globally unique within an account.
-      let asset = await prisma.digitalAsset.findFirst({
-        where: { storageProvider: 'cloudinary', storageId: image.publicId },
+      let asset = linked ?? await prisma.digitalAsset.findFirst({
+        where: { storageProvider: 'cloudinary', storageId: image.publicId! },
       })
       if (!asset) {
         asset = await prisma.digitalAsset.create({
           data: {
-            label: image.alt ?? image.publicId.split('/').pop() ?? image.id,
+            label: image.alt ?? image.publicId!.split('/').pop() ?? image.id,
             type: 'image',
             mimeType: image.mimeType ?? 'image/jpeg',
             sizeBytes: image.fileSize ?? 0,
             storageProvider: 'cloudinary',
-            storageId: image.publicId,
+            storageId: image.publicId!,
             url: image.url,
             metadata: {
               productImageId: image.id,
@@ -1170,6 +983,11 @@ const productImagesCrudRoutes: FastifyPluginAsync = async (fastify) => {
         where: { id: imageId, productId: id },
       })
       if (!existing) return reply.status(404).send({ error: 'IMAGE_NOT_FOUND' })
+
+      // Images server 2026-12-24 — a photo that a photo set, a listing or a saved gallery shows is never deleted from under
+      // it: the next publish would be refused, or go out without it. The Images page takes it out everywhere, with Undo.
+      const inUse = await photoInUseWords(id, imageId)
+      if (inUse) return reply.status(409).send({ error: 'PHOTO_IN_USE', message: inUse })
 
       await prisma.productImage.delete({ where: { id: imageId } })
 

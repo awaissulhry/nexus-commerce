@@ -11,6 +11,7 @@ import { usePathname, useRouter, useSearchParams } from '@/lib/workspaces/naviga
 
 import { MASTER_SCOPE } from '../../types'
 import { useStudioScope } from '../../contracts'
+import { useScopeGate } from '../../ScopeGate'
 import { languageLabel } from '../../scopes'
 import { LibraryPanel } from './LibraryPanel'
 import { LibraryManager } from './LibraryManager'
@@ -27,7 +28,7 @@ import { setPhotoPublish } from './photoPublish'
 import { joinVersions, leaveVersions, markDistinct, markSame, separate, undoSame, undoVersions, type SamePhotoUndo, type VersionsUndo } from './lookalikeApi'
 import {
   CHANNEL_LABEL, amazonMarketLayout, amazonOwnMarkets, assetMap, cardOf, computeLayouts, copyFromOps, destinationLabel, destinationNameParts, followAllOps, libraryUsage, listingName,
-  ownedSkuSets, scopeDestinationKey, setRows, siblingListings, swatchRows, viewAxis, viewStack, withReadableNames, wordList, languageName, versionLanguages, versionsOf,
+  ownedSkuSets, scopeDestinationKey, setRows, siblingListings, swatchRows, viewAxis, viewKey, viewStack, withReadableNames, wordList, languageName, versionLanguages, versionsOf,
   type LayerView, type LibraryAsset, type MediaChannel, type MediaDestinationRow, type MediaRead,
 } from './model'
 import { apiSend } from '../api'
@@ -74,6 +75,7 @@ function writeLibraryPref(on: boolean) {
  */
 export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: MediaPlanState }) {
   const { scope, market, destination: studioDestination, marketplaces, setListing } = useStudioScope()
+  const gate = useScopeGate()
   const router = useRouter()
   const pathname = usePathname()
   const search = useSearchParams()
@@ -82,7 +84,7 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
   // Readable names for photos named by a storage code: every part of the page shows them (not saved anywhere).
   const read = useMemo(() => withReadableNames(raw), [raw])
   const [showSkus, setShowSkus] = useState(false)
-  const [pending, setPending] = useState<{ view: LayerView; target: AddTarget } | null>(null)
+  const [pendingAny, setPending] = useState<{ view: LayerView; target: AddTarget } | null>(null)
   const [libraryBeside, setLibraryBeside] = useState(readLibraryPref)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [managing, setManaging] = useState(false)
@@ -91,7 +93,8 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
   // The ZIP window: closed, or open on a market and a kind ("Only DE" opens on the DE ZIP).
   const [zip, setZip] = useState<{ market: string | null; kind: AmazonArchiveKind } | null>(null)
   // Amazon: the switch "All Amazon markets | Only <market>" (default All; kept while the page is open).
-  const [amazonOnly, setAmazonOnly] = useState(false)
+  // It belongs to one place: another market opens on "All", so an edit never lands in a market the person did not choose.
+  const [amazonOnlyAt, setAmazonOnlyAt] = useState<string | null>(null)
   // P4b — the upload dialog, with the files dropped on the page (if any).
   const [uploading, setUploading] = useState<File[] | null>(null)
   const [dropping, setDropping] = useState(false)
@@ -112,8 +115,11 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
   const d = scopeKey ? read.destinations.find(x => x.key === scopeKey) ?? null : null
   // "Only DE": an Amazon market the account lists the product on; the page then edits that market's own layer.
   const amazonMarket = d?.channel === 'AMAZON' && market && d.markets.includes(market) ? market : null
-  const onlyMarket = amazonOnly ? amazonMarket : null
+  const placeKey = `${scopeKey ?? ''}|${market ?? ''}`
+  const onlyMarket = amazonOnlyAt === placeKey ? amazonMarket : null
+  // "Adding to X" ends when the place changes.
   const view: LayerView = d ? { layer: 'LISTING', destination: d.key, ...(onlyMarket ? { market: onlyMarket } : {}) } : shared
+  const pending = pendingAny && viewKey(pendingAny.view) === viewKey(view) ? pendingAny : null
   // A market sees its own language versions (eBay IT the Italian size chart, Amazon DE the German one in its ZIP). All
   // Amazon markets shows the versions Publish photos sends to every market (the account's first market's language).
   const marketLanguages = d ? marketplaces.find(m => m.channel === d.channel && m.code === market)?.languages ?? [] : []
@@ -134,7 +140,7 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
   const edit = useCallback((target: LayerView, ops: MediaOp[], label: string) => {
     void plan.edit(target, ops, label).then(outcome => {
       if (!outcome.ok) return
-      toast(<span className={styles.toast}>{label}. <Button size="xs" variant="secondary" onClick={() => plan.undo()}>Undo</Button></span>, 'success', { duration: 6000 })
+      toast(<span className={styles.toast}>{label}. <Button size="xs" variant="secondary" onClick={() => plan.undoEdit(outcome.entry)}>Undo</Button></span>, 'success', { duration: 6000 })
     })
   }, [plan, toast])
 
@@ -170,7 +176,7 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
     } })
   const done = (entry: ActionEntry, text: string) => {
     plan.record(entry)
-    void plan.reload()
+    void plan.reload(true)
     toast(<span className={styles.toast}>{text}{' '}<Button size="xs" variant="secondary" onClick={() => void plan.undoAction(entry)}>Undo</Button></span>, 'success', { duration: 10000 })
   }
   const layersText = (n: number) => n ? ` (${n} photo layer${n === 1 ? '' : 's'} changed)` : ''
@@ -189,7 +195,7 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
   const setPhotoLanguage = async (asset: LibraryAsset, languageTag: string) => {
     const res = await apiSend<unknown>(`/api/products/${encodeURIComponent(read.rootId)}/media/library`, 'PATCH', { languages: [{ id: asset.id, languageTag }], groups: [] })
     if (!res.ok) { toast(res.message, 'danger'); return }
-    void plan.reload()
+    void plan.reload(true)
     toast(`${asset.label}: ${languageName(languageTag)}.`, 'success')
   }
 
@@ -319,7 +325,7 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
           {d ? <>
             <h3 id="media-grid-title" className={styles.sectionTitle}>{d.channel === 'AMAZON' ? destinationNameParts(d).head : <DestinationName d={d} />}</h3>
             {amazonMarket && <SegmentedControl ariaLabel="Which Amazon photos to edit" size="sm" wrap value={onlyMarket ? 'market' : 'all'}
-              onChange={value => setAmazonOnly(value === 'market')}
+              onChange={value => setAmazonOnlyAt(value === 'market' ? placeKey : null)}
               options={[{ value: 'all', label: 'All Amazon markets' }, { value: 'market', label: `Only ${amazonMarket}` }]} />}
             <span className={styles.spacer} />
             {d.channel === 'AMAZON' && <Button size="sm" variant="secondary" disabled={!layouts[d.key] || !d.markets.length}
@@ -341,7 +347,7 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
           They reach Amazon only through the {m} ZIP (Seller Central → Image Manager → Country-Specific Upload). Publish photos sends the All Amazon markets photos.
         </Banner>)}
 
-        {channelScope && !d ? <ScopeState status={studioDestination.status} message={studioDestination.status === 'error' ? studioDestination.message : null}
+        {channelScope && !d ? gate && studioDestination.status !== 'loading' ? gate : <ScopeState status={studioDestination.status} message={studioDestination.status === 'error' ? studioDestination.message : null}
           retry={studioDestination.status === 'error' ? studioDestination.retry : undefined} channel={scope} market={market} />
           : <PhotoGrid read={read} view={view} destination={d} assets={assets} languages={languages} showSkus={!d && showSkus}
             edit={edit} onAddRequest={requestAdd} onOpen={openAsset} />}
@@ -359,7 +365,7 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
     <Drawer open={!beside && drawerOpen} onClose={() => { setDrawerOpen(false); setPending(null) }} title="Photo library" width="min(520px, 100vw)">
       {library}
     </Drawer>
-    <UploadDialog read={read} plan={plan} open={uploading !== null} files={uploading ?? []} onClose={() => setUploading(null)} onReview={() => setPublishing(publishKeys ?? 'all')} />
+    <UploadDialog read={read} plan={plan} open={uploading !== null} files={uploading ?? []} start={view} onClose={() => setUploading(null)} onReview={() => setPublishing(publishKeys ?? 'all')} />
     <PublishPhotosDialog read={read} open={publishing !== false} only={publishing === 'all' || publishing === false ? null : publishing} onClose={() => setPublishing(false)} />
     <CompareDialog read={read} assets={assets} open={comparing} initial={compareStart} onClose={() => setComparing(false)}
       onOpenDestination={key => { const x = read.destinations.find(y => y.key === key); if (x) openDestination(x) }} />
@@ -371,7 +377,7 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
       {viewingAsset && <p className={styles.muted}>{viewingAsset.width && viewingAsset.height ? `${viewingAsset.width} × ${viewingAsset.height} px · ` : ''}{usage.get(viewingAsset.id)?.join(' · ') || 'Not in any set'}</p>}
       {skuCopies ? <p className={styles.muted}>The same picture is stored {skuCopies} more time{skuCopies === 1 ? '' : 's'} (copies on other SKUs). The library shows it once.</p> : null}
       {viewingAsset?.merged?.map(copy => <p key={copy.id} className={styles.muted}>{copy.label} was marked the same photo as this one, so the library shows it here.{' '}
-        <Button size="xs" variant="link" onClick={() => void separate(read.rootId, copy.id).then(() => { void plan.reload(); toast(`${copy.label} is its own photo again. Photo sets did not change.`, 'success') },
+        <Button size="xs" variant="link" onClick={() => void separate(read.rootId, copy.id).then(() => { void plan.reload(true); toast(`${copy.label} is its own photo again. Photo sets did not change.`, 'success') },
           (e: unknown) => toast(e instanceof Error ? e.message : String(e), 'danger'))}>Separate it</Button></p>)}
       {viewingAsset?.lookalikes?.map(other => <p key={other.id} className={styles.muted}>
         {other.kind === 'versions' ? 'Similar to' : 'Looks like'} {read.library.find(x => x.id === other.id)?.label ?? 'another photo'}{other.kind === 'versions' ? ' — maybe another language of this photo.' : ', at another address.'}{' '}
@@ -386,7 +392,7 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
         </Field>
         {versionsOf(read, viewingAsset.id).length > 1 && <p className={styles.muted}>
           Versions: {versionsOf(read, viewingAsset.id).map(v => `${v.label} (${languageName(v.languageTag)})`).join('; ')}.{' '}
-          <Button size="xs" variant="link" onClick={() => void leaveVersions(read.rootId, viewingAsset.id).then(() => { void plan.reload(); toast(`${viewingAsset.label} is its own photo again. Photo sets did not change.`, 'success') },
+          <Button size="xs" variant="link" onClick={() => void leaveVersions(read.rootId, viewingAsset.id).then(() => { void plan.reload(true); toast(`${viewingAsset.label} is its own photo again. Photo sets did not change.`, 'success') },
             (e: unknown) => toast(e instanceof Error ? e.message : String(e), 'danger'))}>Leave its versions</Button></p>}
         <Field label="Add a language version of this photo">
           <Select size="sm" value="" onChange={e => { const other = e.target.value; if (other) { setViewing(null); setLookalike({ a: viewingAsset.id, b: other, kind: 'versions' }) } }}>

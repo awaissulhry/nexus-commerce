@@ -43,4 +43,13 @@ describe('file-name rules', () => {
     expect(parse('lifestyle-01.jpg')).toMatchObject({ set: 'common', position: 1, reason: 'Common photo' })
     expect(parse('IMG_4411.jpg')).toMatchObject({ set: 'common', reason: 'No value or SKU in the name — check it' })
   })
+  it('the start that only one colour\'s SKUs share names that colour; the start all colours share does not', () => {
+    const family = { values: ctx.values, skus: [{ productId: 'a', sku: 'RV-STORM-BK-M', value: 'color:black' }, { productId: 'b', sku: 'RV-STORM-BK-L', value: 'color:black' }, { productId: 'c', sku: 'RV-STORM-YL-M', value: 'color:yellow' }] }
+    expect(parseMediaFileName('RV-STORM-BK_lining.jpg', family)).toMatchObject({ set: 'value:color:black', certain: true, reason: 'RV-STORM-BK in the name: Nero' })
+    expect(parseMediaFileName('RV-STORM-YL_night 2.jpg', family)).toMatchObject({ set: 'value:color:yellow', position: 2, certain: true })
+    // A black photo in Common would show on yellow too: a name that does not say it is never "certain".
+    expect(parseMediaFileName('RV-STORM_front.jpg', family)).toMatchObject({ set: 'common', certain: false })
+    expect(parseMediaFileName('IMG_4471.jpg', family)).toMatchObject({ set: 'common', certain: false })
+    expect(parseMediaFileName('size-chart-de.jpg', family)).toMatchObject({ set: 'common', certain: true, language: 'de' })
+  })
 })

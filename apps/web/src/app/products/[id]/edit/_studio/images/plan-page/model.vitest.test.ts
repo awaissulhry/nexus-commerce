@@ -76,6 +76,12 @@ describe('Media page model', () => {
     expect(followAllOps(r, { layer: 'LISTING', destination: WINTER })).toEqual([{ op: 'follow', set: 'common' }, { op: 'follow', set: 'value:color:black' }])
     expect(followAllOps(r, { layer: 'SHARED' })).toEqual([])
   })
+  it('a photo that only one listing or one Amazon market shows is used: it says where, and "Not used" leaves it out', () => {
+    const r = read([{ key: 'SHARED', plan: SHARED }, { key: WINTER, plan: plan({ values: { 'color:black': ids('n1', 'spare') } }) }, { key: 'LISTING:AMAZON:DE:amz:', plan: plan({ common: ids('spare') }) }])
+    const usage = libraryUsage(r)
+    expect(usage.get('spare')).toEqual([`${destinationLabel(r.destinations[1])}: Nero · 2`, 'Amazon DE: Common · main'])
+    expect(filterLibrary(r, usage, 'unused', '')).toEqual([])
+  })
   it('one picture stored on several SKUs is one photo: its copies show its picture, count as its usage, and are never placed twice', () => {
     const r = read([{ key: 'SHARED', plan: plan({ common: ids('cover-kid'), values: { 'color:black': ids('n1') } }, 'color') }])
     r.library = r.library.map(a => a.id === 'cover' ? { ...a, copies: ['cover-kid', 'cover-kid2'] } : a)

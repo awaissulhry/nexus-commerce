@@ -1,0 +1,70 @@
+/**
+ * Messages — how a send ended, written in ONE place for every door (the page, an automatic rule, "Contact buyer", Claude):
+ * the row, the chat it stands in, the account it went through, and the event other parts read.
+ *
+ *   SENT        the channel took it. (Nobody tells us "delivered".)
+ *   FAILED      the channel said no, or nothing left: it may be sent again.
+ *   UNKNOWN     the call left and no clear answer came: only a person, or the next read of the chat, may settle it.
+ *   SUPPRESSED  the buyer wants no mails.   DRY_RUN   sending is switched off.
+ *
+ * A late answer may still settle a row the tick already called UNKNOWN; nothing else is written twice.
+ */
+import type { Prisma } from '@prisma/client'
+import prisma from '../../db.js'
+import { publishEvent } from '../../lib/events/publish.js'
+import { threadChanged } from '../message-events.service.js'
+import { recount } from './thread-store.js'
+
+export type SendOutcome = 'SENT' | 'FAILED' | 'UNKNOWN' | 'SUPPRESSED' | 'DRY_RUN'
+export interface SendResult {
+  outcome: SendOutcome
+  providerRef?: string | null
+  externalMessageId?: string | null
+  /** Our short code; the page chooses its help by it. */
+  errorCode?: string | null
+  /** The channel's own words. */
+  words?: string | null
+}
+
+type Tx = Prisma.TransactionClient
+/** The routes of the release before Messages: only their event has a shape that release accepts (events, catalog.ts). */
+const OLD_ROUTES = ['EMAIL', 'AMAZON', 'EBAY']
+const OLD_OUTCOMES = ['SENT', 'DRY_RUN', 'SUPPRESSED', 'FAILED']
+
+export async function finishSend(messageId: string, result: SendResult): Promise<boolean> {
+  const threadId = await prisma.$transaction(async (tx) => {
+    const now = new Date()
+    const { count } = await tx.buyerMessage.updateMany({
+      where: { id: messageId, status: { in: ['SENDING', 'UNKNOWN'] } },
+      data: {
+        status: result.outcome, providerRef: result.providerRef ?? null, error: result.words ?? null, errorCode: result.errorCode ?? null,
+        ...(result.externalMessageId ? { externalMessageId: result.externalMessageId } : {}), ...(result.outcome === 'SENT' || result.outcome === 'DRY_RUN' ? { sentAt: now } : {}),
+      },
+    })
+    if (count === 0) return null
+    const row = await tx.buyerMessage.findUniqueOrThrow({ where: { id: messageId }, select: { threadId: true, orderId: true, channel: true, route: true } })
+    await settleThread(tx, row.threadId, result.outcome, result.words ?? null, now)
+    if (row.orderId && OLD_ROUTES.includes(row.route) && OLD_OUTCOMES.includes(result.outcome)) {
+      await publishEvent(tx, 'customer.message.sent', { messageId, orderId: row.orderId, channel: row.channel, route: row.route as 'EMAIL', outcome: result.outcome as 'SENT' })
+    }
+    return row.threadId ?? ''
+  })
+  if (threadId) threadChanged(threadId)
+  return threadId !== null
+}
+
+/** What an outcome means for the chat: answered = it waits for the buyer; not gone = it is on top again. */
+export async function settleThread(tx: Tx, threadId: string | null, outcome: SendOutcome, words: string | null, now: Date): Promise<void> {
+  if (!threadId) return
+  if (outcome === 'FAILED' || outcome === 'UNKNOWN') {
+    const thread = await tx.buyerThread.findUnique({ where: { id: threadId }, select: { sourceId: true } })
+    if (outcome === 'FAILED' && thread?.sourceId) await tx.messageSource.updateMany({ where: { id: thread.sourceId }, data: { lastFailureAt: now, lastFailureWords: words?.slice(0, 500) ?? null } })
+    return recount(tx, threadId, { state: 'TO_ANSWER', doneAt: null, doneBy: null, doneAs: null, snoozedUntil: null })
+  }
+  await recount(tx, threadId)
+  if (outcome !== 'SENT') return
+  const after = await tx.buyerThread.findUnique({ where: { id: threadId }, select: { state: true, answerSince: true, sourceId: true } })
+  // Our answer went out and nothing newer waits: the chat waits for the buyer now.
+  if (after && (after.state !== 'TO_ANSWER' || !after.answerSince)) await recount(tx, threadId, { state: 'WAITING', doneAt: null, doneBy: null, doneAs: null, unread: 0, snoozedUntil: null })
+  if (after?.sourceId) await tx.messageSource.updateMany({ where: { id: after.sourceId, lastFailureAt: { not: null } }, data: { lastFailureAt: null, lastFailureWords: null } })
+}
