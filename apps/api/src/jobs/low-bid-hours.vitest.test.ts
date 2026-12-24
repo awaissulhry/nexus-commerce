@@ -4,7 +4,7 @@
  * dayparting job, suppression service, queue and worker on PGlite; Amazon is a map (test-support/low-bid-world.ts).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { HALTED, OPEN, amazonMock, atAmazon, closeWorld, db, dbMock, destinationMock, gateMock, inside, nexus, openWorld, queueMock, resetWorld, world } from '../test-support/low-bid-world.js'
+import { HALTED, OPEN, amazonMock, atAmazon, closeWorld, db, dbMock, destinationMock, gateMock, inside, later, nexus, openWorld, queueMock, resetWorld, world } from '../test-support/low-bid-world.js'
 
 vi.mock('../db.js', () => dbMock())
 vi.mock('../lib/queue.js', () => queueMock())
@@ -18,6 +18,7 @@ vi.mock('../services/advertising/ads-automation-state.service.js', async (origin
 const { runRankDefendOnce } = await import('./ad-rank-defend.job.js')
 const { runDaypartingOnce, giveBackMultiplier } = await import('./ad-dayparting.job.js')
 const { drainAdsSyncOnce } = await import('../workers/ads-sync.worker.js')
+const stops = await import('../services/advertising/ads-bid-suppression.service.js')
 const { updateAdTargetWithSync } = await import('../services/advertising/ads-mutation.service.js')
 
 const drain = () => inside(() => drainAdsSyncOnce(200))
@@ -127,6 +128,57 @@ describe('the classic bid multiplier', () => {
     world.gate = () => OPEN
     await classic()
     expect(atAmazon()).toEqual(FULL)
+    expect(await bases()).toEqual(NONE)
+  })
+
+  /** Amazon does not answer: the write runs out of tries, and Nexus and Amazon hold different bids. */
+  const busy = async (run: () => Promise<unknown>) => { world.fail = 'HTTP 503'; await run(); for (let i = 0; i < 4; i++) { await later(0); await drain() } world.fail = null }
+
+  it('Amazon busy when one window follows another: no bid of the window before stays, and no baseline is lost', async () => {
+    await schedule({ windows: windows(50) })
+    await classic()
+    await setWindows(-20)
+    await busy(classic)
+    expect(atAmazon()).toEqual({ ...FULL, t1: 53, t2: 90 })
+    expect(await bases()).toEqual({ ...NONE, t1: 35, t2: 60 })
+    await later(1); await classic() // the window asks again for the bids that did not land
+    expect(atAmazon()).toEqual({ ...FULL, t1: 28, t2: 48 })
+    await setWindows(null); await classic()
+    expect(atAmazon()).toEqual(FULL)
+    expect(await bases()).toEqual(NONE)
+  })
+
+  it('Amazon busy at a change, and the last window ends before it is asked again: the bids from before the first window come back', async () => {
+    await schedule({ windows: windows(50) })
+    await classic()
+    await setWindows(-20); await busy(classic)
+    await setWindows(null); await classic(); await later(7); await classic()
+    expect(atAmazon()).toEqual(FULL)
+    expect(await bases()).toEqual(NONE)
+  })
+
+  it('one bid still held low by a stop whose give-back is refused: the next window does not take it for somebody else\'s, and its bid from before comes back', async () => {
+    await schedule({ windows: windows(50) })
+    await classic()
+    await inside(() => stops.suppressCampaignBids('c', { actor: 'automation:budget-manager-cron' })); await drain()
+    world.refuses.set('X-t2', 'amazon_rejected: [{"errorType":"rangeError","errorValue":{"rangeError":{"message":"Bid is too high"}}}]')
+    await inside(() => stops.restoreCampaignBids('c', { actor: 'automation:budget-manager-cron' })); await drain()
+    await setWindows(-20); await classic()
+    expect(atAmazon()).toEqual({ ...FULL, t1: 28, t2: 2 })
+    expect(await bases()).toEqual({ ...NONE, t1: 35, t2: 60 })
+    world.refuses.clear()
+    await setWindows(null); await classic(); await later(7)
+    await inside(() => stops.restoreCampaignBids('c', { actor: 'automation:budget-manager-cron' })); await drain(); await classic()
+    expect(atAmazon()).toEqual(FULL)
+    expect(await bases()).toEqual(NONE)
+  })
+
+  it('a bid another engine set inside the window stays, and its baseline goes with the window', async () => {
+    await schedule({ windows: windows(50) })
+    await classic()
+    await inside(() => updateAdTargetWithSync({ adTargetId: 't1', patch: { bidCents: 44 }, actor: 'automation:auto-bid', applyImmediately: true })); await drain()
+    await setWindows(null); await classic()
+    expect(atAmazon()).toEqual({ ...FULL, t1: 44 })
     expect(await bases()).toEqual(NONE)
   })
 

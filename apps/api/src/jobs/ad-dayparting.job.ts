@@ -26,7 +26,8 @@ import cron from '../lib/cron/clustered.js'
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { recordCronRun } from '../utils/cron-observability.js'
-import { bulkUpdateAdTargetBids, type AdsActor } from '../services/advertising/ads-mutation.service.js'
+import { bulkUpdateAdTargetBids, updateAdTargetWithSync, type AdsActor } from '../services/advertising/ads-mutation.service.js'
+import { recentBidWrites, waitBeforeRetry } from '../services/advertising/low-bid-memory.js'
 import { suppressCampaignBids, restoreCampaignBids, revertBaseBidDelta } from '../services/advertising/ads-bid-suppression.service.js'
 import { isGoalMode } from './ad-rank-defend.job.js'
 import { allowChange, engineGuardNote, nothingHeld, openEngineGuard, readEnginePosture, type EngineGuard, type EngineGuardReport } from '../services/advertising/ads-engine-guard.js'
@@ -137,9 +138,36 @@ export function ownedTargets(snap: MultiplierSnapshot, now: Map<string, number |
 
 const readBids = (ids: string[]) =>
   ids.length ? prisma.adTarget.findMany({ where: { id: { in: ids } }, select: { id: true, bidCents: true, suppressedFromBidCents: true, baseBidFromCents: true } }) : Promise.resolve([])
-/** Each target's bid now, or (`remembered`) the bid its floor will restore. */
-async function bidsNow(ids: string[], remembered: boolean): Promise<Map<string, number | null>> {
-  return new Map((await readBids(ids)).map((r) => [r.id, remembered ? r.suppressedFromBidCents : r.bidCents]))
+type BidRow = Awaited<ReturnType<typeof readBids>>[number]
+
+/**
+ * Whose is each bid of the snapshot now?
+ *   window   what the window set, or — it differs — nobody else set it: a change Amazon or the write gate did not take is put
+ *            back in Nexus, and then the bid does not match although the window is the only one who moved it.
+ *   person   the keyword's baseline is not the window's any more: a bid a person set inside the window is the normal bid
+ *            (ads-mutation.service.ts, low-bid-memory.ts), and stays.
+ *   other    another writer set the bid it has now (its write says so): it stays, as before.
+ * A difference alone never says that a bid is somebody else's: the baseline behind it was deleted for that, and the bid the
+ * window had raised stayed for good. A keyword with no baseline (a window entered by an older release) is judged by its bid.
+ * A bid a stop still holds low (its give-back was refused) is judged by the bid it comes back to: the stop's 2¢ is nobody's.
+ */
+async function whoseBids(scheduleId: string, snap: MultiplierSnapshot, rows: readonly BidRow[], floored: boolean): Promise<{ window: BidRow[]; person: BidRow[]; other: BidRow[] }> {
+  const out = { window: [] as BidRow[], person: [] as BidRow[], other: [] as BidRow[] }
+  const now = new Map(rows.map((r) => [r.id, floored || isHeldLow(r) ? r.suppressedFromBidCents : r.bidCents]))
+  const matches = new Set(ownedTargets(snap, now))
+  for (const r of rows) {
+    if (r.baseBidFromCents != null && r.baseBidFromCents !== snap.base[r.id]) out.person.push(r)
+    else if (matches.has(r.id)) out.window.push(r)
+    else if (r.baseBidFromCents == null) out.other.push(r)
+    else (await setBySomebodyElse(r.id, now.get(r.id) ?? null, scheduleId) ? out.other : out.window).push(r)
+  }
+  return out
+}
+/** A write of this very bid by another actor, and none by the window's. */
+async function setBySomebodyElse(adTargetId: string, cents: number | null, scheduleId: string): Promise<boolean> {
+  if (cents == null) return false
+  const writes = await prisma.adMutation.findMany({ where: { entityType: 'AD_TARGET', entityId: adTargetId, field: 'bid', intendedValue: String(cents) }, orderBy: { createdAt: 'desc' }, take: 20, select: { actor: true } })
+  return writes.length > 0 && !writes.some((w) => w.actor === `automation:dayparting-${scheduleId}`)
 }
 
 /**
@@ -148,13 +176,35 @@ async function bidsNow(ids: string[], remembered: boolean): Promise<Map<string, 
  */
 async function applyMultiplier(scheduleId: string, base: Record<string, number>, mult: number, reason: string): Promise<number> {
   await prisma.adSchedule.update({ where: { id: scheduleId }, data: { originalBids: { [MULT_KEY]: mult, ...base } } })
-  const entries = Object.entries(base).map(([adTargetId, b]) => ({ adTargetId, bidCents: scaled(b, mult), remember: { baseBidFromCents: b } }))
+  // Not on a bid a stop still holds low: what the stop gives back is asked for by whoever asks its bids back.
+  const low = new Set((await readBids(Object.keys(base))).filter(isHeldLow).map((r) => r.id))
+  const entries = Object.entries(base).filter(([id]) => !low.has(id)).map(([adTargetId, b]) => ({ adTargetId, bidCents: scaled(b, mult), remember: { baseBidFromCents: b } }))
   await bulkUpdateAdTargetBids({ entries, actor: `automation:dayparting-${scheduleId}` as AdsActor, reason, applyImmediately: true })
-  const landed = await bidsNow(Object.keys(base), false)
+  const landed = new Map((await readBids(Object.keys(base))).map((r) => [r.id, r.bidCents]))
   const set: Record<string, number> = {}
   for (const id of Object.keys(base)) { const b = landed.get(id); if (b != null) set[id] = b }
   await prisma.adSchedule.update({ where: { id: scheduleId }, data: { originalBids: { [MULT_KEY]: mult, ...base, [SET_KEY]: set } } })
   return entries.length
+}
+
+/** The window's bids that did not land, written again as the window set them. Returns the bids written. Never throws. */
+async function askWindowAgain(scheduleId: string, snap: MultiplierSnapshot, may: () => boolean): Promise<number> {
+  try {
+    const actor = `automation:dayparting-${scheduleId}` as AdsActor
+    const rows = (await readBids(Object.keys(snap.base))).filter((r) => r.baseBidFromCents === snap.base[r.id] && snap.set![r.id] != null && !isHeldLow(r))
+    const writes = await recentBidWrites('AD_TARGET', rows.map((r) => r.id))
+    const due = rows.filter((r) => {
+      const last = writes.get(r.id)?.[0]
+      return !!last && (last.state === 'FAILED' || last.state === 'CANCELLED') && last.intendedCents === snap.set![r.id] && last.actor === actor && waitBeforeRetry(snap.set![r.id]!, writes.get(r.id)!) == null
+    })
+    if (!due.length || !may()) return 0
+    let n = 0
+    for (const r of due) {
+      const res = await updateAdTargetWithSync({ adTargetId: r.id, patch: { bidCents: snap.set![r.id]! }, actor, reason: `bid multiplier ${snap.mult}% (asked again: it had not landed)`, applyImmediately: true, forceResync: true, remember: { baseBidFromCents: r.baseBidFromCents! } })
+      if (res.ok) n++
+    }
+    return n
+  } catch (e) { logger.warn('[dayparting] the window\'s bids that did not land could not be asked again', { scheduleId, error: (e as Error).message }); return 0 }
 }
 
 /**
@@ -166,23 +216,21 @@ async function applyMultiplier(scheduleId: string, base: Record<string, number>,
  */
 async function leaveMultiplier(s: { id: string; campaignId: string }, snap: MultiplierSnapshot, floored: boolean, mayWrite: boolean, reason: string): Promise<number | null> {
   const ids = Object.keys(snap.base)
-  const rows = await readBids(ids)
-  const mine = new Set(ownedTargets(snap, new Map(rows.map((r) => [r.id, floored ? r.suppressedFromBidCents : r.bidCents]))))
-  // A run cut off before it wrote down what landed (no `__set__`): the keyword's own baseline says the window set its bid.
-  if (!snap.set) for (const r of rows) if (r.baseBidFromCents === snap.base[r.id]) mine.add(r.id)
-  const owned = [...mine]
-  // A bid that is no longer the window's stays as it is, so the baseline the window kept for it goes.
-  for (const r of rows) if (!mine.has(r.id) && r.baseBidFromCents != null && (r.baseBidFromCents === snap.base[r.id] || r.baseBidFromCents === r.bidCents)) await prisma.adTarget.updateMany({ where: { id: r.id, baseBidFromCents: r.baseBidFromCents }, data: { baseBidFromCents: null } })
+  const { window, person, other } = await whoseBids(s.id, snap, await readBids(ids), floored)
+  // The bid from before the window, or the one a person set inside it (their own bid: nothing to write).
+  const owned = [...window, ...person].map((r) => ({ id: r.id, base: r.baseBidFromCents ?? snap.base[r.id] }))
+  // Another writer's bid stays as it is, so the baseline the window kept for it goes.
+  for (const r of other) if (r.baseBidFromCents != null) await prisma.adTarget.updateMany({ where: { id: r.id, baseBidFromCents: r.baseBidFromCents }, data: { baseBidFromCents: null } })
   if (floored) {
-    for (const adTargetId of owned) {
-      await prisma.adTarget.updateMany({ where: { id: adTargetId, suppressedFromBidCents: { not: null } }, data: { suppressedFromBidCents: snap.base[adTargetId], baseBidFromCents: null } })
+    for (const o of owned) {
+      await prisma.adTarget.updateMany({ where: { id: o.id, suppressedFromBidCents: { not: null } }, data: { suppressedFromBidCents: o.base, baseBidFromCents: null } })
     }
     await prisma.adSchedule.updateMany({ where: { id: s.id }, data: { originalBids: {} } })
     logger.info('[dayparting] bid multiplier left while floored — restore will return to the base bids', { scheduleId: s.id, targets: owned.length, keptChangedInWindow: ids.length - owned.length })
     return 0
   }
   if (!mayWrite) return null
-  for (const adTargetId of owned) await prisma.adTarget.updateMany({ where: { id: adTargetId }, data: { baseBidFromCents: snap.base[adTargetId] } })
+  for (const o of owned) await prisma.adTarget.updateMany({ where: { id: o.id }, data: { baseBidFromCents: o.base } })
   const n = owned.length ? await revertBaseBidDelta(s.campaignId, { actor: `automation:dayparting-${s.id}` as AdsActor, reason, only: 'AD_TARGET' }) : 0
   await prisma.adSchedule.updateMany({ where: { id: s.id }, data: { originalBids: {} } })
   logger.info('[dayparting] bid multiplier restored', { scheduleId: s.id, targets: n, keptChangedInWindow: ids.length - owned.length })
@@ -375,7 +423,7 @@ export async function runDaypartingOnce(): Promise<DaypartingSummary> {
     } else if (action === 'transition' && !floored && allow('forward')) {
       // TRANSITION between two multiplier windows: re-apply from base at new level. 2d — only to the bids the window
       // still owns; a bid a person changed in the window leaves the snapshot and stays as they set it.
-      const owned = ownedTargets(snap, await bidsNow(Object.keys(snap.base), false))
+      const owned = (await whoseBids(s.id, snap, await readBids(Object.keys(snap.base)), false)).window.map((r) => r.id)
       try {
         const n = await applyMultiplier(s.id, Object.fromEntries(owned.map((id) => [id, snap.base[id]])), effMult, `bid multiplier ${effMult >= 0 ? '+' : ''}${effMult}% (transition)`)
         bidsAdjusted += n; writes += n
@@ -389,6 +437,10 @@ export async function runDaypartingOnce(): Promise<DaypartingSummary> {
         const n = await leaveMultiplier(s, snap, floored, !floored && allow('restore'), 'bid multiplier restore')
         if (n) { bidsAdjusted += n; writes += n }
       } catch (e) { logger.warn('[dayparting] bid restore failed', { scheduleId: s.id, error: (e as Error).message }) }
+    } else if (action === 'none' && inWindow && snap.set && !floored) {
+      // Inside the window: a bid Amazon or the write gate did not take is asked again (waitBeforeRetry says when).
+      const n = await askWindowAgain(s.id, snap, () => allow('forward'))
+      bidsAdjusted += n; writes += n
     } else if (action === 'none' && !hasBase && !floored && (await leftoverBaselines(s.campaignId)) && allow('restore')) {
       // The last window's way back was refused or did not land: asked again.
       try {
