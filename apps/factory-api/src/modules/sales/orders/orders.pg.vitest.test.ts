@@ -21,6 +21,10 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { systemContext } from '../../../platform/outbox/system'
+import { fanOut } from '../../../platform/notifications/fan-out'
+import { SOURCES } from '../../insights/sources'
+import { whyMine } from '@nexus/factory-domain/insights/attention'
+import { ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
 import { afterAccept, afterAcceptanceHandler } from '../quotes/after-acceptance'
 import { orderHandlers } from './handlers'
 import { moneySettlementPort, useOrderSettlement } from './settlement'
@@ -184,6 +188,33 @@ async function acceptedQuote(terms?: Json, deposit?: { depositPct: string | null
   return { quoteId: quote.id, versionId: quote.current.id, number: quote.number }
 }
 
+// ---- a yes that made no order: its row on Today and its bell -----------------------------------------------------------------
+const past = (sql: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; ${sql}; END $$`)
+/** The rows of a person with these grants, `later` minutes from now. */
+async function yesRowsOf(grants: Grant[], later = 0): Promise<Json[]> {
+  const actor = { audience: 'office' as const, tenantId: T.a, actorId: newId(), requestId: newId(), grants } as never as Json
+  const viewer = { actor, personId: actor.actorId, now: new Date(h.clock.now().getTime() + later * 60_000) } as never
+  const answer = await SOURCES.QUOTE_ORDER_WAITS!({ caller: callerFor(h.database, actor as never), viewer })
+  return answer.candidates.filter((row) => whyMine(viewer, row) !== null).map((row) => ({ state: row.state, record: row.record, severity: row.severity, params: row.sentence.params }))
+}
+/** Whose Today has them, of all roles, and the rows. */
+async function yesRows(later = 0): Promise<{ roles: string[]; rows: Json[] }> {
+  const roles: string[] = []
+  let rows: Json[] = []
+  for (const template of ROLE_TEMPLATES.filter((role) => role.audience === 'office')) {
+    const theirs = await yesRowsOf([grant([...template.permissions] as Permission[])], later)
+    if (theirs.length === 0) continue
+    roles.push(template.key)
+    rows = theirs
+  }
+  return { roles: roles.sort(), rows }
+}
+/** The event as the worker hands it to the bells. */
+async function tell(type: string, subject: string): Promise<void> {
+  const event = await one('SELECT id AS "eventId", type, version, "tenantId", "companyId", "siteId", payload, "correlationId", "occurredAt" FROM "OutboxEvent" WHERE type = $1 AND subject = $2 ORDER BY "occurredAt" DESC LIMIT 1', [type, subject])
+  await fanOut(systemCaller('a'), event as never, [])
+}
+
 const systemCaller = (tenant: TenantKey) => callerFor(h.database, systemContext(T[tenant], newId()))
 const handler = (name: string) => orderHandlers().find((entry) => entry.name === name)!
 const envelope = (tenant: TenantKey, type: string, payload: Json) => ({ eventId: newId(), type, version: 1, tenantId: T[tenant], payload }) as never
@@ -288,11 +319,76 @@ describe('the order from the accepted quote (SAL-200, SAL-203; Owner answer S1: 
     expect(noSeries.message).toMatch(/no active SALES_ORDER number series/)
     expect(noSeries.issues.map((issue: Json) => issue.path)).toEqual(['numbering/SALES_ORDER']) // gh-s1-quote (D7): the web says why
 
+    // The yes is seen: a row on Today for who reads the quote and may make its order, nobody else's.
+    const customer = (await one<{ legalName: string }>('SELECT "legalName" FROM "Party" WHERE id = $1', [P1])).legalName
+    const theirs = { roles: ['owner', 'sales'], rows: [{ state: 'NO_SALES_ORDER_SERIES', record: { type: 'Quote', id: waiting.quoteId, label: waiting.number }, severity: 'MEDIUM', params: { customer, number: waiting.number } }] }
+    expect(await yesRows()).toEqual(theirs)
+    const wall = (permissions: Permission[], companies: Grant['companies'], parties: Grant['parties']) => yesRowsOf([grant(permissions, companies, parties)])
+    expect(await wall(['quotes.view', 'orders.manage'], [companyA], [P1])).toHaveLength(1)
+    for (const outside of [wall(['quotes.view', 'orders.manage'], [companyB], 'all'), wall(['quotes.view', 'orders.manage'], 'all', [P3]), wall(['quotes.view', 'orders.view'], 'all', 'all'), wall(['orders.view', 'orders.manage'], 'all', 'all')]) expect(await outside).toEqual([])
+    // One bell to the same people, at the yes, also for who follows the quote; told again, nothing new.
+    await tell('quote.accepted', waiting.quoteId)
+    await tell('quote.accepted', waiting.quoteId)
+    const bells = () => admin<{ email: string; key: string; done: boolean; params: Json }>(`SELECT u.email, n."messageKey" AS key, n."doneAt" IS NOT NULL AS done, n.params FROM "Notification" n JOIN "User" u ON u.id = n."userId" WHERE n."recordId" = $1 AND n."eventType" = 'quote.accepted' ORDER BY u.email`, [waiting.quoteId])
+    const bell = (done: boolean) => ['olga.orders@seed-a.example.com', 'oscar.owner@seed-a.example.com'].map((email) => ({ email, key: 'notifications.orders.customerSaidYes', done, params: { customer: expect.any(String) } }))
+    expect(await bells()).toEqual(bell(false))
+
     await admin(series, [T.a, companyA, 'ACTIVE']) // the seed's (packages/factory-db/seed/numbering.ts)
+    // Nothing holds it back now, and still it is not there.
+    expect((await yesRows()).rows.map((row) => row.state)).toEqual(['NOT_MADE'])
+    // Its customer's own number is asked for, and nobody gave one; the day after it is urgent.
+    const terms = newId()
+    await past(`INSERT INTO "PartyCompanyTerms" (id, "tenantId", "partyId", "companyId", "poNumberRequired") VALUES ('${terms}', '${T.a}', '${P1}', '${companyA}', true); UPDATE "Quote" SET "customerRef" = NULL WHERE id = '${waiting.quoteId}'`)
+    expect((await yesRows()).rows).toMatchObject([{ state: 'PO_NUMBER_REQUIRED', severity: 'MEDIUM' }])
+    expect((await yesRows(26 * 60)).rows).toMatchObject([{ state: 'PO_NUMBER_REQUIRED', severity: 'HIGH' }])
+    // The customer changes their mind on the phone: a yes is never taken out of a quote, so somebody says with a note that no order comes of it.
+    // The row goes for everybody and the bell with it; the note stands in the quote's history; the order can still be made. It holds whatever the order
+    // waited for: the customer wants none, also when their number is asked for no more.
+    const row = `/home/today/rows/${encodeURIComponent(`QUOTE_ORDER_WAITS:${waiting.quoteId}`)}`
+    const onToday = async (): Promise<Json[]> => ((await as(sales, 'GET', '/home/today?category=APPROVAL&limit=200')).items as Json[]).filter((item) => item.kind === 'QUOTE_ORDER_WAITS')
+    const read = await as(sales, 'GET', row)
+    expect(read).toMatchObject({ version: 0, verbs: ['RESOLVE'], resolved: null })
+    expect((await onToday()).map((item) => [item.record.id, item.actions.verbs])).toEqual([[waiting.quoteId, ['RESOLVE']]])
+    const away = (note: string, status: number, verb = 'resolve') => as(sales, 'POST', `${row}/${verb}`, { condition: read.condition, version: read.version, ...(verb === 'resolve' ? { note } : {}) }, status, { 'idempotency-key': key('away') })
+    await away('Made-up', 409, 'acknowledge')
+    await away(' ', 400)
+    await away('Made-up: they rang, they want it no more', 200)
+    expect(await onToday()).toEqual([])
+    expect(await as(owner, 'GET', row)).toMatchObject({ verbs: [], resolved: { by: expect.any(String), note: 'Made-up: they rang, they want it no more' } })
+    expect((await one(`SELECT reason FROM "AuditLog" WHERE action = 'insights.resolveRow' AND "recordType" = 'Quote' AND "recordId" = $1`, [waiting.quoteId])).reason).toBe('Made-up: they rang, they want it no more')
+    await tell('attention.resolved', (await one('SELECT id FROM "AttentionAction" WHERE "recordId" = $1', [waiting.quoteId])).id)
+    expect(await bells()).toEqual(bell(true))
+    await past(`UPDATE "PartyCompanyTerms" SET "poNumberRequired" = false WHERE id = '${terms}'`)
+    expect((await yesRows()).rows.map((entry) => entry.state)).toEqual(['NOT_MADE'])
+    expect(await onToday()).toEqual([])
+    expect(await as(owner, 'GET', row)).toMatchObject({ verbs: [], resolved: { note: 'Made-up: they rang, they want it no more' } })
+    // Two more of the same customer: one row, with how many (the one put away is not counted); it opens the customer's list of them. Each can be put
+    // away by itself, and the other one stands by its name.
+    const acceptedToo = async (): Promise<string> => {
+      const { id } = (await as(owner, 'POST', '/sales/quotes', { companyId: companyA, partyId: P1, promiseDate: PROMISE }, 201)).quote
+      await past(`UPDATE "Quote" SET status = 'ACCEPTED' WHERE id = '${id}'`)
+      return id
+    }
+    const [second, third] = [await acceptedToo(), await acceptedToo()]
+    expect((await yesRows()).rows.map((entry) => entry.record.id).sort()).toEqual([waiting.quoteId, second, third].sort())
+    const [several, ...more] = await onToday()
+    expect(more).toEqual([])
+    expect(several).toMatchObject({ state: 'SEVERAL', record: { type: 'Party', id: P1, label: customer }, words: { sentence: { key: 'QUOTE_ORDER_WAITS.SEVERAL', params: { customer, count: 2 } } }, actions: { verbs: [] } })
+    const other = `/home/today/rows/${encodeURIComponent(`QUOTE_ORDER_WAITS:${second}`)}`
+    const its = await as(owner, 'GET', other)
+    await as(owner, 'POST', `${other}/resolve`, { condition: its.condition, version: its.version, note: 'Made-up: one of the two' }, 200, { 'idempotency-key': key('away') })
+    expect((await onToday()).map((item) => item.record.id)).toEqual([third])
+    await past(`UPDATE "Quote" SET status = 'CANCELLED' WHERE id IN ('${second}', '${third}'); DELETE FROM "PartyCompanyTerms" WHERE id = '${terms}'; UPDATE "Quote" SET "customerRef" = 'RFQ-0077' WHERE id = '${waiting.quoteId}'`)
+    expect((await yesRows()).rows.map((entry) => entry.state)).toEqual(['NOT_MADE'])
+
     const made = await ok('a.sales', 'POST', '/sales/orders', { quoteVersionId: waiting.versionId }, 201)
     expect(made).toMatchObject({ created: true, order: { number: `SO-${YEAR}-0001`, status: 'CONFIRMED', chain: { quote: { id: waiting.quoteId, versionId: waiting.versionId } } } })
     waitingOrderId = made.order.id
     expect((await one('SELECT "orderId" FROM "DepositRequest" WHERE id = $1', [deposit.id])).orderId).toBe(waitingOrderId)
+    // The order is there: the row is gone, and the bell is done for both.
+    expect(await yesRows(26 * 60)).toEqual({ roles: [], rows: [] })
+    await tell('sales_order.created', waitingOrderId)
+    expect(await bells()).toEqual(bell(true))
     // Asked again: the same order, nothing new.
     const again = await ok('a.sales', 'POST', '/sales/orders', { quoteVersionId: waiting.versionId }, 200)
     expect(again).toMatchObject({ created: false, order: { id: waitingOrderId } })
@@ -302,6 +398,10 @@ describe('the order from the accepted quote (SAL-200, SAL-203; Owner answer S1: 
   it('the acceptance makes the order CONFIRMED in its own step: lines, sizes, prices, costs, tax mode, addresses, dates as accepted', async () => {
     const asked = newId()
     accepted = await acceptedQuote(undefined, undefined, asked)
+    // An order that follows the yes by itself is no work for anybody: no row, no bell that asks for it.
+    await tell('quote.accepted', accepted.quoteId)
+    expect(await yesRows(26 * 60)).toEqual({ roles: [], rows: [] })
+    expect((await one(`SELECT count(*)::int AS n FROM "Notification" WHERE "recordId" = $1 AND "messageKey" = 'notifications.orders.customerSaidYes'`, [accepted.quoteId])).n).toBe(0)
     const version = await one('SELECT "taxMode"::text AS "taxMode", currency, language, "billTo", "shipTo", "paymentTerms", "promiseDate", "netAmount", "vatAmount", "grossAmount", "costAmount", "noWithdrawal" FROM "QuoteVersion" WHERE id = $1', [accepted.versionId])
     order = await one('SELECT *, "promiseDate"::text AS promise, "originalPromiseDate"::text AS original, "orderDate"::text AS day FROM "SalesOrder" WHERE "quoteVersionId" = $1', [accepted.versionId])
     expect(order).toMatchObject({

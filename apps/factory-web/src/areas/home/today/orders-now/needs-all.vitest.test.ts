@@ -8,7 +8,7 @@ import { firstStepsOf, floorStill, mayReady, notBegun, toReadyOf } from './Facto
 import { ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
 import { KIND_RULES } from '@nexus/factory-domain/insights/attention'
 import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
-import { productProtectionWords } from '@nexus/factory-domain/insights/words'
+import { productProtectionWords, quoteOrderWaitsWords } from '@nexus/factory-domain/insights/words'
 import { queueItem } from '../links'
 import { sentenceText } from '../words'
 import { needKeyOf } from './model'
@@ -68,6 +68,17 @@ describe('"Needs you" counts everything only this person can solve', () => {
 
   it('whose turn it is with a return, a repair or a missing delivery note is a row of who does it, never only a number', () => {
     for (const kind of ['RETURN_TURN', 'REPAIR_TURN', 'NOTE_MISSING'] as const) expect(MINE, kind).toContain(KIND_RULES[kind].category)
+  })
+
+  it('a yes of a customer whose order waits: what it waits for, and the press that makes it; several: how many', () => {
+    expect(MINE).toContain(KIND_RULES.QUOTE_ORDER_WAITS.category)
+    const row = (reason: Parameters<typeof quoteOrderWaitsWords>[0]['reason'], count = 1) => ({ key: 'QUOTE_ORDER_WAITS:q-1', kind: 'QUOTE_ORDER_WAITS', words: quoteOrderWaitsWords({ customer: 'Seed Racing', number: 'QT-DEMO-2', count, reason }) }) as unknown as TodayItem
+    const said = (locale: 'en' | 'it', item: TodayItem) => [sentenceText(item, createTranslator(locale, catalogueFor(locale, 'home', 'office')), locale), createTranslator(locale, catalogueFor(locale, 'today', 'office'))(`orders.press.${pressOf(item)}`)]
+    expect(said('en', row('PO_NUMBER_REQUIRED'))).toEqual(['Seed Racing said yes to QT-DEMO-2: the order waits for their number.', 'Make the order…'])
+    expect(said('it', row('PO_NUMBER_REQUIRED'))).toEqual(['Seed Racing ha detto sì a QT-DEMO-2: l’ordine aspetta il loro numero.', 'Fai l’ordine…'])
+    expect(said('en', row('SEVERAL', 3))[0]).toBe('Seed Racing said yes to 3 quotes: their orders wait.')
+    expect(pressOf(row('SEVERAL', 3))).toBe('OPEN')
+    for (const reason of ['PO_NUMBER_REQUIRED', 'ACCOUNT_ON_HOLD', 'NO_SALES_ORDER_SERIES', 'NOT_MADE', 'SEVERAL'] as const) for (const locale of ['en', 'it'] as const) expect(said(locale, row(reason, 2)).join(' '), `${locale} ${reason}`).not.toMatch(/QUOTE_ORDER_WAITS|[{}€$]/)
   })
 
   it('products nobody spoke about: a row of who may answer, with their number and the door to the list where one press answers for many', () => {

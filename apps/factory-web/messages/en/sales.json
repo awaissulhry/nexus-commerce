@@ -283,10 +283,19 @@
     "orderWaits": {
       "NO_SALES_ORDER_SERIES": "Order waits: the company has no order numbering yet. An administrator sets up the series, then the order is made.",
       "ACCOUNT_ON_HOLD": "Order waits: the customer is on hold for this company. Look at the hold before you make it: Make the order now asks your reason, and the hold stays.",
-      "PO_NUMBER_REQUIRED": "Order waits: this customer's terms need their order number on every order, and the quote has none. Make the order now goes on without it with your reason: the invoice asks for it again.",
+      "PO_NUMBER_REQUIRED": "Order waits: this customer wants their own order number on every order, and the quote has none. Press “Make the order now”: type their number, or go on without it.",
       "NOT_MADE": "Order waits: the customer accepted the quote and its order is not made yet."
     },
     "makeOrder": "Make the order now",
+    "theirNumber": "Their order number",
+    "noOrder": {
+      "press": "No order comes of it",
+      "lead": "It leaves Today for everybody. The customer hears nothing from us. Their yes stays here, and the order can still be made here later.",
+      "why": "What happened",
+      "whyHint": "It stands in the history of the quote, with your name.",
+      "held": "Write what happened first.",
+      "said": "No order comes of it: “{note}” ({who}, {at}). It can still be made here."
+    },
     "requestWithdrawn": "The customer withdrew the request",
     "requestWithdrawnOn": "The customer withdrew the request on {date}",
     "withdrawnFlag": "Withdrawn"

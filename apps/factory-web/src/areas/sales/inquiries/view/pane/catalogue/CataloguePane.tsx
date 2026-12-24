@@ -7,7 +7,7 @@ import { Button, Input, Pill, Skeleton, Tag } from '@nexus/ui/primitives'
 import { DateField, Modal } from '../../../../../../lib/i18n/ds-parts'
 import type { CatalogueRecord, IncomingRow } from '../../../api'
 import { NewAddresses } from '../../../../orders/draft/view/NewAddresses'
-import { acceptHeld, addressesToRead, catalogueHeld, catalogueMain, catalogueOutcome, lineSizes, type CatalogueActions, type CatalogueAction, type CatalogueModel } from '../../../catalogue-model'
+import { acceptHeld, addressesToRead, answeredOf, catalogueHeld, catalogueMain, catalogueOutcome, lineSizes, type CatalogueActions, type CatalogueAction, type CatalogueModel } from '../../../catalogue-model'
 // ---- F-CP-157: the accept window's line map ----
 import { Lock, Plus, Trash2 } from 'lucide-react'
 import { Select } from '@nexus/ui/primitives'
@@ -312,7 +312,7 @@ export function CatalogueDialogs({ model, actions, record }: { model: CatalogueM
   const number = record.request.number ?? ''
   const close = () => actions?.onCloseDialog?.()
   if (dialog.kind === 'refuse')
-    return <RefuseWindow number={number} customer={record.request.party.name} reason={dialog.reason} busy={dialog.busy} offline={model.offline} notice={dialog.notice} onReason={(reason) => actions?.onReason?.(reason)} onSubmit={() => actions?.onSubmit?.()} onClose={close} />
+    return <RefuseWindow number={number} customer={record.request.party.name} reason={dialog.reason} busy={dialog.busy} offline={model.offline} notice={dialog.notice} answered={answeredOf(record.request)} onReason={(reason) => actions?.onReason?.(reason)} onSubmit={() => actions?.onSubmit?.()} onClose={close} />
   const order = dialog.draft.as === 'ORDER'
   const addresses = addressesToRead(record, dialog)
   const heldPhrase: Phrase | null = dialog.busy ? { key: 'common.working' } : acceptHeld(record, dialog.draft, model.can, model.offline)

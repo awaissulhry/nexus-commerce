@@ -510,6 +510,7 @@
         "customerApprovedLeatherChanges": "{customer} approved the leather of {record} with changes: read them in its thread",
         "customerRefusedLeather": "{customer} refused the leather of {record}: it waits on us",
         "customerPaid": "{customer} says it paid for order {record}: record the payment, or say it did not arrive",
+        "customerSaidYes": "{customer} said yes to {record}, and the order waits: open it and make the order",
         "customerAskedFile": "{customer} asks for a file on {record}: send it from its chat",
         "customerAskedFileAgain": "{customer} asks again for a file on {record}: send another one from its chat",
         "customerSentDocument": "{customer} marked the document we asked for on {record} as sent",

@@ -15,6 +15,13 @@
   overflow-wrap: anywhere;
 }
 
+/* The two ways on when an order waits after the customer's yes. */
+.fw-q-waits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+
 .fw-q-actions,
 .fw-q-tags,
 .fw-q-inline {

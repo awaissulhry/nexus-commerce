@@ -339,8 +339,7 @@
     "newCustomer": "Nuovo cliente “{name}”…",
     "newCustomerFirst": "Nuovo cliente…",
     "prospect": "Un potenziale cliente, non ancora cliente?",
-    "request": "Nuova richiesta in In arrivo",
-    "typed": "Scrivi subito un ordine da catalogo"
+    "request": "Nuova richiesta in In arrivo"
   },
   "still": {
     "none": "Niente è ancora aperto.",

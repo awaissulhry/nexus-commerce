@@ -63,7 +63,16 @@
     "DELIVERED": "Niente altro: è consegnato.",
     "WITHDRAWN": "Niente altro: è ritirato.",
     "refused": "Niente altro: abbiamo detto no.",
-    "offered": "Abbiamo fatto un’offerta: risponde il cliente.",
+    "offer": {
+      "PREPARED": "La nostra offerta non è ancora inviata: completala e inviala.",
+      "SENT": "Abbiamo fatto un’offerta: risponde il cliente.",
+      "ACCEPTED": "Hanno detto sì alla nostra offerta: ora arriva l’ordine.",
+      "DECLINED": "Hanno detto no alla nostra offerta.",
+      "EXPIRED": "La nostra offerta è scaduta.",
+      "TAKEN_BACK": "Abbiamo ritirato la nostra offerta."
+    },
+    "offerOpen": "Apri l’offerta",
+    "offerNew": "Fai una nuova offerta",
     "printed": "Stampato e avviato: l’ordine passa da solo a In produzione.",
     "onHold": "L’ordine è in sospeso. Togli la sospensione nella scheda Produzione per andare avanti.",
     "toWarehouse": "Viaggia verso il nostro magazzino.",

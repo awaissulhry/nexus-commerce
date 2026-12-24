@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
 import { useBandSlot } from '../../../../../shell/office/band-slot' // owb-of-lm20
 import { BandDoorsContext } from '../../record/band/view/BandDoors' // owb-of-lm20
 import Link from 'next/link'
-import { Check, PencilLine, Send } from 'lucide-react'
+import { Check, Send } from 'lucide-react'
 import { Banner, Field, Tabs, type MenuItemDef } from '@nexus/ui/components'
 import { EndState } from '@nexus/ui/components/EndState/index'
 import type { SaveStatusState } from '@nexus/ui/components/SaveStatus/index'
@@ -145,6 +145,8 @@ export interface OfficeDraftModel {
   beforeWork?: ReactNode
   /** "Refuse…" of a sent order, for who may refuse it: beside the Confirm. */
   refuse?: ReactNode
+  /** The way to the offer that answered it: to open it, or to make a new one there. */
+  offerDoor?: 'OPEN' | 'NEW' | null
 }
 
 export interface OfficeDraftActions {
@@ -323,19 +325,10 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
             rows={start.drafts.rows.map((row) => ({ id: row.id, title: row.draft?.title ?? t('head.untitled', { date: '' }).trim(), line: continueLine({ openCount: row.draft?.openCount, savedAt: row.draft?.lastEditedAt }, row.draft?.lastEditedBy ?? '') }))}
             onOpen={(id) => actions?.onContinue?.(id)}
             foot={
-              <>
-                {/* od-fx8 W-28: today's typed editor (the orders list's New order window, its customer picked) — for a writer, once the
-                    customer is picked; a reader never sees it. */}
-                {!model.writeHeld && start.partyId ? (
-                  <Link href={`${model.prefix}/sales/orders?new=1&party=${encodeURIComponent(start.partyId)}`}>
-                    <PencilLine size={14} aria-hidden /> {t('start.typed')}
-                  </Link>
-                ) : null}
-                <span className="fw-od-quiet">
-                  {t('start.prospect')} {/* od-w2.7: Incoming reads `party` as its list filter, never as New request's customer: the link opens New request alone. */}
-                  <Link href={`${model.prefix}/sales/incoming?new=1`}>{t('start.request')}</Link>
-                </span>
-              </>
+              <span className="fw-od-quiet">
+                {t('start.prospect')} {/* od-w2.7: Incoming reads `party` as its list filter, never as New request's customer: the link opens New request alone. */}
+                <Link href={`${model.prefix}/sales/incoming?new=1`}>{t('start.request')}</Link>
+              </span>
             }
           />
         ) : null,
@@ -441,6 +434,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
             ours={model.band?.ours === true}
             life={life.life}
             note={life.note}
+            offerDoor={model.offerDoor ?? null}
             number={number}
             customer={model.customer ? { id: model.customer.id, name: model.customer.name } : null}
             prefix={model.prefix}

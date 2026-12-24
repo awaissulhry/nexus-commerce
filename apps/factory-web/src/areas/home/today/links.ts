@@ -4,6 +4,7 @@ import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { DECIDED_HERE, type HandledList, type HandledView, type PanelRow, type QueueItem, type TodayItem } from './model'
 import type { PanelRecordRow } from './panels'
 import { catalogueOrderHref, INCOMING_PAGE } from './incoming/model' // B-TH-239
+import { quotesGroupDoor } from '../../sales/customers/record/before-order'
 
 /**
  * Where Today's rows open (design 00 §2.3): the row's kind's own page when it has one (a privacy duty: Admin › Privacy &
@@ -19,6 +20,8 @@ export function queueItem(item: TodayItem, prefix: string, built: ReadonlySet<st
   //    only its record panels: no page decided it). Its Accept / Refuse live there. ──
   if (item.kind === 'PORTAL_ORDER_REQUEST' && built.has(INCOMING_PAGE)) return { ...item, href: catalogueOrderHref(prefix, item.record.id), reviewHref: null }
   // ── end B-TH-239 ──
+  // Several yeses of one customer whose orders wait: the customer's own list of them. One: its quote (below), where the order is made.
+  if (item.kind === 'QUOTE_ORDER_WAITS' && item.record.type === 'Party') return { ...item, href: `${prefix}${quotesGroupDoor(recordAddress({ type: 'Party', id: item.record.id }, built), 'ORDER_WAITS')}`, reviewHref: null }
   // Who left and can still sign in: their row, with the button that closes it.
   if (item.kind === 'LEFT_SIGN_IN_OPEN') return { ...item, href: `${prefix}/people/employees?who=${encodeURIComponent(item.record.id)}`, reviewHref: null }
   // The report to INAIL is written down on its own tab of the accident, with its window open.
