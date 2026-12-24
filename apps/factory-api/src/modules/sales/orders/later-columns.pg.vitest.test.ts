@@ -870,7 +870,15 @@ describe('an order is late on the clock of its company', { timeout: SLOW_TEST_TI
     }
     const page = async (number: string) => (await ok('owner', 'GET', `/sales/orders/${(await rowOf('owner', number)).id}`)).order
     expect(await page('T-DAY-EAST')).toMatchObject({ daysLate: late, late: { days: late } })
-    expect((await page('T-DAY-WEST')).late).toBeNull()
+    // The clocks changed over: the same order on the same promised day is not late any more, on its page and on its row.
+    await clocks(WEST, EAST)
+    try {
+      expect((await page('T-DAY-EAST')).late).toBeNull()
+      expect((await rowOf('owner', 'T-DAY-EAST')).late).toBeNull()
+      expect((await rowOf('owner', 'T-DAY-WEST')).late).toMatchObject({ days: late })
+    } finally {
+      await clocks(EAST, WEST)
+    }
   })
 
   it('every count opens the rows it counts: the tile, the summary, the customers\' list; at risk begins on the company\'s day too', async () => {
