@@ -188,13 +188,13 @@ export function rowHeld(call: Pick<Call, 'open'>, can: Pick<CallsCan, 'answer'>)
   return call.open ? null : 'held.closed'
 }
 
-/** The calls Acknowledge N reaches: open, nobody saw them yet. */
-export const ackTargets = <T extends Pick<Call, 'status'>>(calls: readonly T[]): T[] => calls.filter((call) => call.status === 'SENT')
 /** A call for a person hurt. */
 export const isHurt = (call: { readonly type: Pick<CallType, 'code'> } | null): boolean => call !== null && isPerPersonCode(call.type.code)
+/** The calls Acknowledge N reaches: open, nobody saw them yet. Never one for a person hurt: "seen" among many others would be said of it by nobody who read it. */
+export const ackTargets = <T extends Pick<Call, 'status' | 'type'>>(calls: readonly T[]): T[] => calls.filter((call) => call.status === 'SENT' && !isHurt(call))
 /** The calls Solve N reaches: open. One for a person hurt is closed alone, on its own page: the words of several calls are the same for each, and what happened to a person is not for the others. */
 export const solveTargets = <T extends Pick<Call, 'open' | 'type'>>(calls: readonly T[]): T[] => calls.filter((call) => call.open && !isHurt(call))
-/** The open calls for a person hurt that Solve N leaves out: the page says how many, beside the button and as why it is held. */
+/** The open calls for a person hurt that Acknowledge N and Solve N leave out: the page says how many, beside the button and as why it is held. */
 export const leftAlone = (calls: readonly Pick<Call, 'open' | 'type'>[]): number => calls.filter((call) => call.open && isHurt(call)).length
 
 export interface StepState {

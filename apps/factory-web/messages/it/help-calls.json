@@ -156,8 +156,8 @@
   "bulk": {
     "solve_one": "Segna {count} risolta",
     "solve_other": "Segna {count} risolte",
-    "hurtAlone_one": "{count} chiamata per chi si è fatto male si chiude a parte, nella sua pagina.",
-    "hurtAlone_other": "{count} chiamate per chi si è fatto male si chiudono una alla volta, ognuna nella sua pagina."
+    "hurtAlone_one": "{count} chiamata per chi si è fatto male riceve risposta e si chiude a parte, nella sua pagina.",
+    "hurtAlone_other": "{count} chiamate per chi si è fatto male ricevono risposta e si chiudono una alla volta, ognuna nella sua pagina."
   },
   "keys": {
     "title": "Tasti",

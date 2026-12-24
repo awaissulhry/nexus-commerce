@@ -408,7 +408,7 @@ function CallsList({
   onSelected: (ids: string[]) => void
   acks: readonly Call[]
   solves: readonly Call[]
-  /** So many ticked calls are for a person hurt: closed one by one, never together with others. */
+  /** So many ticked calls are for a person hurt: answered and closed one by one, never together with others. */
   hurtTicked: number
 }) {
   const t = useCallsT()
@@ -585,7 +585,7 @@ function CallsList({
                 onChange: onSelected,
                 actions: (
                   <>
-                    <Button size="sm" variant="primary" aria-label={t('page.ackN', { count: acks.length })} heldReason={acks.length === 0 ? t('held.ackNothing') : model.busy ? t('held.busy') : null} onClick={() => actions?.onAcknowledge?.(acks.map((row) => row.id))}>
+                    <Button size="sm" variant="primary" aria-label={t('page.ackN', { count: acks.length })} heldReason={acks.length === 0 ? (hurtTicked > 0 ? t('bulk.hurtAlone', { count: hurtTicked }) : t('held.ackNothing')) : model.busy ? t('held.busy') : null} onClick={() => actions?.onAcknowledge?.(acks.map((row) => row.id))}>
                       <Check size={13} aria-hidden /> <SelectionLabel>{t('page.ackN', { count: acks.length })}</SelectionLabel>
                     </Button>
                     <Button size="sm" aria-label={t('bulk.solve', { count: solves.length })} heldReason={solves.length === 0 ? (hurtTicked > 0 ? t('bulk.hurtAlone', { count: hurtTicked }) : t('held.solveNothing')) : model.busy ? t('held.busy') : null} onClick={() => actions?.onSolveOpen?.(solves.map((row) => row.id))}>
