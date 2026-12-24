@@ -15,6 +15,11 @@
  * (it would raise it), and leaving a multiplier window gives back only bids still at what the window set
  * (a person's in-window edit stays). Switching a schedule off or deleting it gives its multiplier back
  * (`giveBackMultiplier`).
+ *
+ * The bid before a multiplier is remembered on the keyword too (`baseBidFromCents`, as an hourly plan's ±% hour does it):
+ * saved before the first bid moves, and forgotten only once Amazon holds it again. So a run cut off in the middle never
+ * scales a scaled bid, the largest change per step never cuts a way back, a refused way back is asked again on the next
+ * run, and a schedule that becomes an hourly plan hands its baselines to the plan (`handToPlan`).
  */
 
 import cron from '../lib/cron/clustered.js'
@@ -22,10 +27,11 @@ import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { recordCronRun } from '../utils/cron-observability.js'
 import { bulkUpdateAdTargetBids, type AdsActor } from '../services/advertising/ads-mutation.service.js'
-import { suppressCampaignBids, restoreCampaignBids } from '../services/advertising/ads-bid-suppression.service.js'
+import { suppressCampaignBids, restoreCampaignBids, revertBaseBidDelta } from '../services/advertising/ads-bid-suppression.service.js'
 import { isGoalMode } from './ad-rank-defend.job.js'
 import { allowChange, engineGuardNote, nothingHeld, openEngineGuard, readEnginePosture, type EngineGuard, type EngineGuardReport } from '../services/advertising/ads-engine-guard.js'
 import { isRankOwnedFloor } from '../services/advertising/rank-release.service.js'
+import { isHeldLow, isStopped } from '../services/advertising/normal-bid.js'
 import { brainOwnedCampaignIds } from '../services/advertising/bid-brain/live.js'
 import { leverHeldNote, readLeverHolds, type LeverHeld } from '../services/advertising/brain/engine-skips.js'
 
@@ -129,15 +135,20 @@ export function ownedTargets(snap: MultiplierSnapshot, now: Map<string, number |
   })
 }
 
+const readBids = (ids: string[]) =>
+  ids.length ? prisma.adTarget.findMany({ where: { id: { in: ids } }, select: { id: true, bidCents: true, suppressedFromBidCents: true, baseBidFromCents: true } }) : Promise.resolve([])
 /** Each target's bid now, or (`remembered`) the bid its floor will restore. */
 async function bidsNow(ids: string[], remembered: boolean): Promise<Map<string, number | null>> {
-  const rows = ids.length ? await prisma.adTarget.findMany({ where: { id: { in: ids } }, select: { id: true, bidCents: true, suppressedFromBidCents: true } }) : []
-  return new Map(rows.map((r) => [r.id, remembered ? r.suppressedFromBidCents : r.bidCents]))
+  return new Map((await readBids(ids)).map((r) => [r.id, remembered ? r.suppressedFromBidCents : r.bidCents]))
 }
 
-/** Apply `mult` to each base bid, then keep the snapshot: the base, the multiplier and the bids that landed. */
+/**
+ * Apply `mult` to each base bid. The base and the multiplier are kept first (a run cut off after the bids moved, but
+ * before it was written down, scaled them a second time), then the bids that landed.
+ */
 async function applyMultiplier(scheduleId: string, base: Record<string, number>, mult: number, reason: string): Promise<number> {
-  const entries = Object.entries(base).map(([adTargetId, b]) => ({ adTargetId, bidCents: scaled(b, mult) }))
+  await prisma.adSchedule.update({ where: { id: scheduleId }, data: { originalBids: { [MULT_KEY]: mult, ...base } } })
+  const entries = Object.entries(base).map(([adTargetId, b]) => ({ adTargetId, bidCents: scaled(b, mult), remember: { baseBidFromCents: b } }))
   await bulkUpdateAdTargetBids({ entries, actor: `automation:dayparting-${scheduleId}` as AdsActor, reason, applyImmediately: true })
   const landed = await bidsNow(Object.keys(base), false)
   const set: Record<string, number> = {}
@@ -150,29 +161,63 @@ async function applyMultiplier(scheduleId: string, base: Record<string, number>,
  * Leave a multiplier: the targets the window still owns go back to their base. On a floored campaign (any owner) the
  * base goes into the floor's memory instead — Nexus only, nothing to Amazon, which keeps the floor — so whoever lifts
  * it returns to the base. Returns the bids written to Amazon, or null when it must wait (`mayWrite` false and not
- * floored). The snapshot is cleared once done.
+ * floored). The snapshot is cleared once done; each bid's own baseline stays until Amazon holds it (revertBaseBidDelta),
+ * so a way back that is refused is asked again on the next run (`leftoverBaselines`).
  */
 async function leaveMultiplier(s: { id: string; campaignId: string }, snap: MultiplierSnapshot, floored: boolean, mayWrite: boolean, reason: string): Promise<number | null> {
   const ids = Object.keys(snap.base)
+  const rows = await readBids(ids)
+  const mine = new Set(ownedTargets(snap, new Map(rows.map((r) => [r.id, floored ? r.suppressedFromBidCents : r.bidCents]))))
+  // A run cut off before it wrote down what landed (no `__set__`): the keyword's own baseline says the window set its bid.
+  if (!snap.set) for (const r of rows) if (r.baseBidFromCents === snap.base[r.id]) mine.add(r.id)
+  const owned = [...mine]
+  // A bid that is no longer the window's stays as it is, so the baseline the window kept for it goes.
+  for (const r of rows) if (!mine.has(r.id) && r.baseBidFromCents != null && (r.baseBidFromCents === snap.base[r.id] || r.baseBidFromCents === r.bidCents)) await prisma.adTarget.updateMany({ where: { id: r.id, baseBidFromCents: r.baseBidFromCents }, data: { baseBidFromCents: null } })
   if (floored) {
-    const owned = ownedTargets(snap, await bidsNow(ids, true))
     for (const adTargetId of owned) {
-      await prisma.adTarget.updateMany({ where: { id: adTargetId, suppressedFromBidCents: { not: null } }, data: { suppressedFromBidCents: snap.base[adTargetId] } })
+      await prisma.adTarget.updateMany({ where: { id: adTargetId, suppressedFromBidCents: { not: null } }, data: { suppressedFromBidCents: snap.base[adTargetId], baseBidFromCents: null } })
     }
     await prisma.adSchedule.updateMany({ where: { id: s.id }, data: { originalBids: {} } })
     logger.info('[dayparting] bid multiplier left while floored — restore will return to the base bids', { scheduleId: s.id, targets: owned.length, keptChangedInWindow: ids.length - owned.length })
     return 0
   }
   if (!mayWrite) return null
-  const entries = ownedTargets(snap, await bidsNow(ids, false)).map((adTargetId) => ({ adTargetId, bidCents: snap.base[adTargetId] }))
-  if (entries.length) await bulkUpdateAdTargetBids({ entries, actor: `automation:dayparting-${s.id}` as AdsActor, reason, applyImmediately: true })
+  for (const adTargetId of owned) await prisma.adTarget.updateMany({ where: { id: adTargetId }, data: { baseBidFromCents: snap.base[adTargetId] } })
+  const n = owned.length ? await revertBaseBidDelta(s.campaignId, { actor: `automation:dayparting-${s.id}` as AdsActor, reason, only: 'AD_TARGET' }) : 0
   await prisma.adSchedule.updateMany({ where: { id: s.id }, data: { originalBids: {} } })
-  logger.info('[dayparting] bid multiplier restored', { scheduleId: s.id, targets: entries.length, keptChangedInWindow: ids.length - entries.length })
-  return entries.length
+  logger.info('[dayparting] bid multiplier restored', { scheduleId: s.id, targets: n, keptChangedInWindow: ids.length - owned.length })
+  return n
 }
 
-const isFloored = async (campaignId: string) =>
-  !!(await prisma.campaign.findUnique({ where: { id: campaignId }, select: { bidsSuppressedAt: true } }))?.bidsSuppressedAt
+/**
+ * A classic schedule that became an hourly plan (or whose campaign a product plan took) while its multiplier was on: the
+ * hourly loop runs the campaign now, and it gives back a baseline it finds on a keyword. So a bid still at what the window
+ * set gets its baseline (or, at a floor, the floor gets it as its memory), and the snapshot goes. No bid is written here.
+ */
+async function handToPlan(s: { id: string; campaignId: string }, snap: MultiplierSnapshot): Promise<number> {
+  const rows = await readBids(Object.keys(snap.base))
+  const low = new Set(ownedTargets(snap, new Map(rows.map((r) => [r.id, r.suppressedFromBidCents]))))
+  const now = new Set(ownedTargets(snap, new Map(rows.map((r) => [r.id, r.bidCents]))))
+  let handed = 0
+  for (const r of rows) {
+    if (r.baseBidFromCents != null || (!low.has(r.id) && !now.has(r.id))) continue
+    await prisma.adTarget.updateMany({ where: { id: r.id, baseBidFromCents: null }, data: low.has(r.id) ? { suppressedFromBidCents: snap.base[r.id] } : { baseBidFromCents: snap.base[r.id] } })
+    handed++
+  }
+  await prisma.adSchedule.updateMany({ where: { id: s.id }, data: { originalBids: {} } })
+  logger.info('[dayparting] the bids before a multiplier handed to the hourly plan that runs the campaign now', { scheduleId: s.id, campaignId: s.campaignId, targets: handed })
+  return handed
+}
+
+/** Baselines a window left on this campaign's keywords (a way back refused, or not landed yet). */
+const leftoverBaselines = (campaignId: string) =>
+  prisma.adTarget.count({ where: { adGroup: { campaignId, bidsSuppressedAt: null }, baseBidFromCents: { not: null } } })
+
+/** At a floor now. A floor being lifted is none: its bids are on their way back, and read as the bids they come back to. */
+const isFloored = async (campaignId: string) => {
+  const c = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { bidsSuppressedAt: true, bidsGiveBackAt: true } })
+  return !!c && isStopped(c)
+}
 
 export interface MultiplierGiveBack { restored: number; deferred: boolean; why: string | null }
 
@@ -235,8 +280,13 @@ export async function runDaypartingOnce(): Promise<DaypartingSummary> {
     }
   } catch { /* best-effort */ }
 
-  const classic = (await prisma.adSchedule.findMany({ where: { enabled: true } }))
-    .filter((s) => !isGoalMode(s.windows, s.defaultTargetKey) && !planGoverned.has(s.campaignId))
+  const enabled = await prisma.adSchedule.findMany({ where: { enabled: true } })
+  const classic = enabled.filter((s) => !isGoalMode(s.windows, s.defaultTargetKey) && !planGoverned.has(s.campaignId))
+  for (const s of enabled.filter((x) => !classic.includes(x))) {
+    const snap = readSnapshot(s.originalBids)
+    if (!Object.keys(snap.base).length) continue
+    try { await handToPlan(s, snap) } catch (e) { logger.warn('[dayparting] a multiplier could not be handed to the hourly plan — kept for the next run', { scheduleId: s.id, error: (e as Error).message }) }
+  }
   // BID BRAIN BB-6 — a campaign the brain owns has one writer, the brain: its classic schedule is left alone.
   const brainOwned = await brainOwnedCampaignIds(classic.map((s) => s.campaignId))
   // ONE BRAIN AB-6 — and a campaign whose ad-group default bids a product's brain owns, or the Owner holds at his own
@@ -259,14 +309,14 @@ export async function runDaypartingOnce(): Promise<DaypartingSummary> {
     const inWindow = shouldDeliver((s.windows as Window[]) ?? [], s.timezone, clockNow)
     const desired = inWindow ? 'ENABLED' : 'PAUSED'
     const multiplier = activeMultiplier((s.windows as Window[]) ?? [], s.timezone, clockNow)
-    const campaign = await prisma.campaign.findUnique({ where: { id: s.campaignId }, select: { status: true, bidsSuppressedAt: true, bidsSuppressedBy: true, marketplace: true } })
+    const campaign = await prisma.campaign.findUnique({ where: { id: s.campaignId }, select: { status: true, bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true, marketplace: true } })
     if (!campaign) continue
     // W1-6 — the campaign's market: that market's own "most actions per run" (the ads strategy) counts its changes too.
     const permit = guard!.permit({ market: campaign.marketplace })
     const held = nothingHeld()
     const allow = (kind: 'forward' | 'floor' | 'restore') => allowChange(true, permit, held, kind)
     let writes = 0
-    let floored = !!campaign.bidsSuppressedAt
+    let floored = isStopped(campaign)
 
     // ── NP — never pause (Amazon algo disruption). Window OPEN: lift any no-pause
     // floor BEFORE the multiplier logic reads current bids, so 'enter' snapshots the
@@ -274,7 +324,8 @@ export async function runDaypartingOnce(): Promise<DaypartingSummary> {
     // 1c — a give-back: never capped; while stopped it waits (the gate would refuse the raise after Nexus restored).
     // 2d — only a Rank & Dayparting floor (2a's owner rule): a person's, the out-of-stock check's or budget enforcement's
     // floor stays until its owner lifts it.
-    if (inWindow && floored && isRankOwnedFloor(campaign.bidsSuppressedBy) && allow('restore')) {
+    // The mark, not `floored`: a floor being lifted is asked again until Amazon took every bid (restoreCampaignBids).
+    if (inWindow && campaign.bidsSuppressedAt && isRankOwnedFloor(campaign.bidsSuppressedBy) && allow('restore')) {
       try { writes += await restoreCampaignBids(s.campaignId, { actor: `automation:dayparting-${s.id}` as AdsActor, reason: 'dayparting: window open → restore bids' }); changed++ } catch (e) { logger.warn('[dayparting] restore failed', { scheduleId: s.id, error: (e as Error).message }) }
       floored = await isFloored(s.campaignId)
     }
@@ -292,6 +343,8 @@ export async function runDaypartingOnce(): Promise<DaypartingSummary> {
     // 0 / undefined multiplier behaves like "no adjustment".
     const effMult = (multiplier == null || multiplier === 0) ? null : multiplier
     const action = bidAction({ inWindow, effMult, hasBase, appliedMult: snap.mult })
+    // The last run was cut off before it wrote down what landed: the same window goes on from the saved bases.
+    const cutOff = action === 'none' && inWindow && effMult != null && Object.keys(snap.base).length > 0 && !snap.set
 
     // 1c — entering or moving between multiplier windows is a new change (capped; withheld under SUGGEST and while
     // stopped, where the gate would refuse it after Nexus changed its bids); leaving one gives its own change back.
@@ -302,15 +355,23 @@ export async function runDaypartingOnce(): Promise<DaypartingSummary> {
       // W1-6b — not the targets of an ad group floored on its own (a product over its cap): scaling them would lift it.
       const targets = await prisma.adTarget.findMany({
         where: { status: 'ENABLED', isNegative: false, adGroup: { campaignId: s.campaignId, bidsSuppressedAt: null } },
-        select: { id: true, bidCents: true },
-      })
+        select: { id: true, bidCents: true, baseBidFromCents: true, suppressedFromBidCents: true },
+      }).then((rows) => rows.filter((t) => !isHeldLow(t)))
       if (targets.length > 0 && allow('forward')) {
         try {
-          const n = await applyMultiplier(s.id, Object.fromEntries(targets.map((t) => [t.id, t.bidCents])), effMult, `bid multiplier ${effMult >= 0 ? '+' : ''}${effMult}%`)
+          // From the bid before any window: one whose way back has not landed yet still remembers it.
+          const n = await applyMultiplier(s.id, Object.fromEntries(targets.map((t) => [t.id, t.baseBidFromCents ?? t.bidCents])), effMult, `bid multiplier ${effMult >= 0 ? '+' : ''}${effMult}%`)
           bidsAdjusted += n; writes += n
           logger.info('[dayparting] bid multiplier applied', { scheduleId: s.id, multiplier: effMult, targets: n })
         } catch (e) { logger.warn('[dayparting] bid multiply failed', { scheduleId: s.id, error: (e as Error).message }) }
       }
+    } else if (cutOff && !floored && allow('forward')) {
+      const rows = await readBids(Object.keys(snap.base))
+      const mine = rows.filter((r) => r.baseBidFromCents === snap.base[r.id] || (r.baseBidFromCents == null && r.bidCents === snap.base[r.id]))
+      try {
+        const n = await applyMultiplier(s.id, Object.fromEntries(mine.map((r) => [r.id, snap.base[r.id]])), effMult!, `bid multiplier ${effMult! >= 0 ? '+' : ''}${effMult}% (finished)`)
+        bidsAdjusted += n; writes += n
+      } catch (e) { logger.warn('[dayparting] bid multiply not finished', { scheduleId: s.id, error: (e as Error).message }) }
     } else if (action === 'transition' && !floored && allow('forward')) {
       // TRANSITION between two multiplier windows: re-apply from base at new level. 2d — only to the bids the window
       // still owns; a bid a person changed in the window leaves the snapshot and stays as they set it.
@@ -328,13 +389,19 @@ export async function runDaypartingOnce(): Promise<DaypartingSummary> {
         const n = await leaveMultiplier(s, snap, floored, !floored && allow('restore'), 'bid multiplier restore')
         if (n) { bidsAdjusted += n; writes += n }
       } catch (e) { logger.warn('[dayparting] bid restore failed', { scheduleId: s.id, error: (e as Error).message }) }
+    } else if (action === 'none' && !hasBase && !floored && (await leftoverBaselines(s.campaignId)) && allow('restore')) {
+      // The last window's way back was refused or did not land: asked again.
+      try {
+        const n = await revertBaseBidDelta(s.campaignId, { actor: `automation:dayparting-${s.id}` as AdsActor, reason: 'bid multiplier restore, asked again', only: 'AD_TARGET' })
+        bidsAdjusted += n; writes += n
+      } catch (e) { logger.warn('[dayparting] bid restore failed', { scheduleId: s.id, error: (e as Error).message }) }
     }
 
     // ── NP — window CLOSED: floor bids instead of pausing. The 'exit' branch above
     // has already restored base bids, so we snapshot + floor the true base. ──
     // 1c — a floor: the one new change allowed while stopped; capped like any other. If the exit above was held
     // (stopped), this floor remembers the multiplied bids; the next run's exit moves the base into that memory.
-    if (!inWindow && !campaign.bidsSuppressedAt && allow('floor')) {
+    if (!inWindow && !isStopped(campaign) && allow('floor')) {
       try { writes += await suppressCampaignBids(s.campaignId, { actor: `automation:dayparting-${s.id}` as AdsActor, reason: 'dayparting: window closed → bids floored (no-pause)' }); changed++ } catch (e) { logger.warn('[dayparting] suppress failed', { scheduleId: s.id, error: (e as Error).message }) }
     }
     guard!.settle(permit, writes, held)
