@@ -88,10 +88,10 @@ const books = async () => (await admin<{ all: number; held: number }>(`SELECT co
 const ready = () => officeCaller().withClient(async (client) => shippable((await cellCounts(client as never, [cellId()])).get(cellId())!))
 const canReport = async () => (await finishedOf(officeCaller(), workOrderId)).finished.cells.find((cell) => cell.cellId === cellId())!.canReport
 /** A move of this jacket as the stock's page posts it. */
-const move = (reason: string, from: string | null, to: string | null, quantity = 1, siteId = siteA) =>
+const move = (reason: string, from: string | null, to: string | null, quantity = 1, siteId = siteA, reversalOfId: string | null = null) =>
   force(
-    `INSERT INTO "StockMove" SELECT (jsonb_populate_record(NULL::"StockMove", to_jsonb(m) || jsonb_build_object('id', $1::text, 'reason', $2::text, 'siteId', $8::text, 'fromLocationId', $3::text, 'toLocationId', $4::text, 'quantity', $5::int, 'baseQuantity', $5::int, 'workOrderId', NULL, 'returnLineId', NULL, 'returnPartyId', NULL, 'idempotencyKey', $6::text, 'createdAt', clock_timestamp()))).* FROM "StockMove" m JOIN "Item" i ON i.id = m."itemId" JOIN "Variant" v ON v.id = i."variantId" WHERE v.sku = $7 ORDER BY m.id DESC LIMIT 1`,
-    [newId(), reason, from, to, quantity, `test.move:${newId()}`, SKU, siteId],
+    `INSERT INTO "StockMove" SELECT (jsonb_populate_record(NULL::"StockMove", to_jsonb(m) || jsonb_build_object('id', $1::text, 'reason', $2::text, 'siteId', $8::text, 'fromLocationId', $3::text, 'toLocationId', $4::text, 'quantity', $5::int, 'baseQuantity', $5::int, 'workOrderId', NULL, 'returnLineId', NULL, 'returnPartyId', NULL, 'idempotencyKey', $6::text, 'reversalOfId', $9::text, 'createdAt', clock_timestamp()))).* FROM "StockMove" m JOIN "Item" i ON i.id = m."itemId" JOIN "Variant" v ON v.id = i."variantId" WHERE v.sku = $7 ORDER BY m.id DESC LIMIT 1`,
+    [newId(), reason, from, to, quantity, `test.move:${newId()}`, SKU, siteId, reversalOfId],
   )
 /** Quality says that so many are good: from the hold place to the finished goods. */
 const good = (quantity = 1) => move('TRANSFER', holdId, schedule.finishedLocationId, quantity)
@@ -175,6 +175,21 @@ describe('a released garment', () => {
     await good()
     expect([await ready(), await canReport()]).toEqual([2, 1])
     expect(await books()).toEqual({ all: before.all, held: 0 })
+  })
+
+  it('"good" taken back, or second quality, is not "good": its number is still not packed', async () => {
+    const row = await arrived(1)
+    await take(row, ours(row.lineIds[0]!, 'SEED-SN-0002'))
+    await good()
+    expect(await mayPack('SEED-SN-0002')).toEqual([true])
+    const [word] = await admin<{ id: string }>(`SELECT id FROM "StockMove" WHERE reason = 'TRANSFER' AND "fromLocationId" = $1 ORDER BY "createdAt" DESC LIMIT 1`, [holdId])
+    await move('TRANSFER', schedule.finishedLocationId, holdId, 1, siteA, word!.id)
+    expect(await mayPack('SEED-SN-0002')).toEqual([false])
+    const [shelf] = await admin<{ id: string }>(`SELECT id FROM "Location" WHERE "siteId" = $1 AND kind::text IN ('WAREHOUSE', 'ZONE', 'BIN', 'BULK', 'PICK_FACE') AND status = 'ACTIVE' ORDER BY code LIMIT 1`, [siteA])
+    await move('TRANSFER', holdId, shelf!.id)
+    expect(await mayPack('SEED-SN-0002')).toEqual([false])
+    await move('TRANSFER', shelf!.id, schedule.finishedLocationId)
+    expect(await mayPack('SEED-SN-0002')).toEqual([true])
   })
 
   it('two numbers wait: Quality says how many are good, not which; so neither is packed until none waits any more, and then the good one is', async () => {

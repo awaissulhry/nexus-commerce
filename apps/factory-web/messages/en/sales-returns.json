@@ -239,8 +239,8 @@
     "counted": {
       "ask": "Does the stock count it already?",
       "askOf": "Line {seq}: does the stock count it already?",
-      "yes": "Yes: it is one of those on our shelf",
-      "no": "No: it is not in the stock"
+      "yes": "Yes: the stock counts it",
+      "no": "No: the stock does not count it"
     }
   },
   "disposition": {

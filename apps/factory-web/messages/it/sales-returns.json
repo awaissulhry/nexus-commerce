@@ -239,8 +239,8 @@
     "counted": {
       "ask": "Il magazzino lo conta già?",
       "askOf": "Riga {seq}: il magazzino lo conta già?",
-      "yes": "Sì: è uno di quelli sul nostro scaffale",
-      "no": "No: non è nel magazzino"
+      "yes": "Sì: il magazzino lo conta",
+      "no": "No: il magazzino non lo conta"
     }
   },
   "disposition": {

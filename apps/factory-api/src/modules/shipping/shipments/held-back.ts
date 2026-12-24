@@ -1,8 +1,9 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { waitsSince, type HoldMove } from '@nexus/factory-domain/shipping/shipments/on-hold-numbers'
 import { freedFromHold, shareFreed } from '@nexus/factory-domain/shipping/shipments/stock'
 import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../../core/command'
-import { areasOf, holdPlaceIds } from '../../inventory/locations-depth/areas'
+import { areasOf, placesWithArea } from '../../inventory/locations-depth/areas'
 import { itemsOf, shippedCells } from './stock'
 
 /**
@@ -117,41 +118,32 @@ export async function heldRows(db: Reader, where: Prisma.GarmentSerialWhereInput
   return taken.filter((entry) => held.has(entry.returnLineId))
 }
 
-/**
- * Of these numbers, those that nobody packs or takes back again now. Quality says how many are good, not which number. So a number waits as long as,
- * since it came, a garment of its kind always lay on a hold place. Once none lay there (all were good, or scrapped), it is settled for good.
- */
+/** Of these numbers, those that nobody packs or takes back again now (factory-domain shipping/shipments/on-hold-numbers says which). */
 export async function waitingNumbers(db: Reader, where: Prisma.GarmentSerialWhereInput): Promise<HeldNumber[]> {
   const taken = await numbersTaken(db, where)
-  const since = new Map<string, Date | null>()
+  const kinds = new Map<string, (came: Date) => boolean>()
   const waits: HeldNumber[] = []
   for (const entry of taken) {
     const kind = `${entry.siteId}|${entry.itemId}`
-    if (!since.has(kind)) since.set(kind, await lyingSince(db, entry.siteId, entry.itemId))
-    const start = since.get(kind)
-    if (start && entry.at >= start) waits.push(entry)
+    if (!kinds.has(kind)) kinds.set(kind, waitsSince(await holdMovesOf(db, entry.siteId, entry.itemId)))
+    if (kinds.get(kind)!(entry.at)) waits.push(entry)
   }
   return waits
 }
 
-/** Since when garments of this kind lie on the hold places of the site without a break; null: none lies there. */
-async function lyingSince(db: Reader, siteId: string, itemId: string): Promise<Date | null> {
-  const places = await holdPlaceIds(db, siteId)
-  if (places.length === 0) return null
+/** The garment's moves at the site that say something about its stays on the hold places: onto and off them, and off a shelf that is not of the finished goods. */
+async function holdMovesOf(db: Reader, siteId: string, itemId: string): Promise<HoldMove[]> {
+  const places = await placesWithArea(db, { siteId })
+  const areaOf = new Map(places.map((place) => [place.id, place.area.hold ? ('hold' as const) : place.area.finished ? ('finished' as const) : ('shelf' as const)]))
+  const known = (id: string | null) => (id === null ? null : (areaOf.get(id) ?? 'shelf'))
+  const hold = places.flatMap((place) => (place.area.hold ? [place.id] : []))
+  const finished = places.flatMap((place) => (place.area.finished ? [place.id] : []))
   const moves = await db.stockMove.findMany({
-    where: { itemId, siteId, OR: [{ toLocationId: { in: places } }, { fromLocationId: { in: places } }] },
-    select: { fromLocationId: true, toLocationId: true, baseQuantity: true, createdAt: true },
+    where: { itemId, siteId, OR: [{ toLocationId: { in: hold } }, { fromLocationId: { in: hold } }, { fromLocationId: { not: null, notIn: finished } }] },
+    select: { id: true, fromLocationId: true, toLocationId: true, baseQuantity: true, createdAt: true, idempotencyKey: true, reversalOfId: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })
-  let lies = ZERO
-  let start: Date | null = null
-  for (const move of moves) {
-    const quantity = new Dec(move.baseQuantity.toString())
-    if (move.toLocationId && places.includes(move.toLocationId)) lies = lies.plus(quantity)
-    if (move.fromLocationId && places.includes(move.fromLocationId)) lies = lies.minus(quantity)
-    start = lies.gt(ZERO) ? (start ?? move.createdAt) : null
-  }
-  return start
+  return moves.map((move) => ({ id: move.id, at: move.createdAt, pieces: Number(move.baseQuantity), from: known(move.fromLocationId), to: known(move.toLocationId), ofReturn: move.idempotencyKey.startsWith(`${ROW_KEY}:`), reversalOfId: move.reversalOfId }))
 }
 
 /** Per cell: its released garments that wait on a hold place for Quality (only cells that have some). */
