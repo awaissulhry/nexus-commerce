@@ -133,7 +133,7 @@ export function ListingsPane({
             ) : listing.offerActive ? (
               'not marked paused'
             ) : (
-              <span title="A Nexus mark. Amazon acts on it at the next Amazon flat-file publish; eBay, Shopify and Etsy do not read it.">
+              <span title="Nexus holds this offer as paused. The Status column of the sheet shows it and changes it.">
                 marked paused
               </span>
             )}

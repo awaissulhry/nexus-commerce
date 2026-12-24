@@ -51,13 +51,13 @@ function syncIssueCells(c: NonNullable<MatrixRead['rows'][number]['cells'][strin
 }
 
 const RULES: readonly ChipRule[] = [
-  { id: 'matrix-pinned', label: 'Pinned', tone: 'info', note: 'Variants whose quantity is pinned on at least one coordinate',
+  { id: 'matrix-pinned', label: 'Pinned', tone: 'info', note: 'Variants whose quantity is a fixed number in at least one place',
     cells: (c) => (c.sync?.kind === 'PINNED' || (c.sync?.kind === 'PAUSED' && c.sync.mode === 'PINNED') ? ['syncMode', 'syncQty'] : []) },
   { id: 'matrix-paused', label: 'Sync held', tone: 'warning', note: 'Variants whose stock sync is held — by the listing or by the channel policy',
     cells: (c) => (c.sync?.kind === 'PAUSED' ? INVENTORY : []) },
-  { id: 'matrix-oversold', label: 'Oversold', tone: 'danger', note: 'The channel holds more than the pool can back',
+  { id: 'matrix-oversold', label: 'Oversold', tone: 'danger', note: 'The channel shows more units than you have in stock',
     cells: (c) => (c.sync?.oversold ? ['syncQty'] : []) },
-  { id: 'matrix-sync-issues', label: 'Sync issues', tone: 'danger', note: 'A stock or price push that failed, or Amazon EU markets that disagree on the quantity',
+  { id: 'matrix-sync-issues', label: 'Sync issues', tone: 'danger', note: 'A stock or price update that did not reach the channel, or Amazon EU markets that do not agree on the quantity',
     cells: syncIssueCells },
   { id: 'matrix-suppressed', label: 'Suppressed', tone: 'danger', note: 'Listings Amazon has suppressed, or that carry an error',
     cells: (c) => (c.listing?.state === 'suppressed' || c.listing?.state === 'error' ? ['listing'] : []) },

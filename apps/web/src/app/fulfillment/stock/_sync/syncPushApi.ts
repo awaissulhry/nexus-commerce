@@ -7,6 +7,7 @@
 import { getBackendUrl } from '@/lib/backend-url'
 import type { ControlTowerPage, DeltaAnswer } from './syncPushModel'
 import type { DriftStatus } from './syncParams'
+import type { PushNowJob, PushNowPlan } from './pushNowModel'
 
 const API = getBackendUrl()
 const TOWER_PAGE = 200
@@ -33,13 +34,14 @@ export const productEbayTab = (productId: string): string => `/products/${encode
 /**
  * Every control tower row (the API builds them all, then pages): read 200 at a time, so the status counts, the
  * Status filter (several at once) and the Channel filter can follow the page's filters. `q` is the API's SKU filter.
+ * Never from the browser's cache: after a push the grid must not show the state from before it.
  */
 export async function readControlTower(q: string, signal?: AbortSignal): Promise<ControlTowerPage> {
   const out: ControlTowerPage = { rows: [], total: 0, summary: {} }
   for (let page = 1; page <= TOWER_PAGES_MAX; page++) {
     const p = new URLSearchParams({ page: String(page), pageSize: String(TOWER_PAGE) })
     if (q) p.set('filter', q)
-    const res = await fetch(`${API}/api/inventory-sync/control-tower?${p.toString()}`, { credentials: 'include', signal })
+    const res = await fetch(`${API}/api/inventory-sync/control-tower?${p.toString()}`, { credentials: 'include', cache: 'no-store', signal })
     const body = (await res.json().catch(() => null)) as (ControlTowerPage & { error?: string }) | null
     if (!res.ok || !body) throw new Error(body?.error ?? `The push status did not answer (HTTP ${res.status}).`)
     out.total = body.total
@@ -72,8 +74,20 @@ async function send(method: 'POST' | 'PATCH', path: string, body?: unknown): Pro
   return { status: res.status, body: (await res.json().catch(() => null)) as Record<string, unknown> | null }
 }
 
-/** Push now = the control tower's Resync: the listings go PENDING and are queued again (POST /listings/bulk-action, 1 000 at most). */
-export const postResync = (listingIds: readonly string[]) => send('POST', '/api/listings/bulk-action', { action: 'resync', listingIds })
+const answerOf = <T,>(a: WriteAnswer): T => {
+  if (a.status < 200 || a.status >= 300 || !a.body) throw new Error(typeof a.body?.error === 'string' ? a.body.error : `Nexus answered ${a.status}.`)
+  return a.body as T
+}
+const PUSH_NOW = '/api/listings/bulk-action'
+/** Push now, asked first: which listing sends which stock number, and why the others do not. Changes nothing (1 000 at most). */
+export const readPushNow = async (listingIds: readonly string[]) => answerOf<PushNowPlan>(await send('POST', PUSH_NOW, { action: 'resync', listingIds, dryRun: true }))
+/** Push now: queues the stock number of each listing that may send, in the background. Answers the job's id. */
+export const postPushNow = async (listingIds: readonly string[]) => answerOf<{ jobId: string }>(await send('POST', PUSH_NOW, { action: 'resync', listingIds })).jobId
+/** How far a push is: the queued ones counted, each other one named with its reason. */
+export async function readPushNowJob(jobId: string): Promise<PushNowJob> {
+  const res = await fetch(`${API}${PUSH_NOW}/${encodeURIComponent(jobId)}`, { credentials: 'include', cache: 'no-store' })
+  return answerOf<PushNowJob>({ status: res.status, body: (await res.json().catch(() => null)) as Record<string, unknown> | null })
+}
 
 /** Suppress / Activate: the offer off or on for one market (not a stock number). */
 export const patchOfferActive = (productId: string, channel: string, marketplace: string | null, offerActive: boolean) =>

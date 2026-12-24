@@ -73,7 +73,7 @@ import type { StudioRow } from '../../sheet/master/types'
 import { axisSummary, combinationCoverage, orderByAxisValues, type AxisSummary } from './coverage'
 import { axisColumnsFor, buildVariantColumns, identityLine, IDENTITY_COL } from './columns'
 import { SCOPE_PROGRESS_COLUMN } from '../../sheet/progressColumns'
-import { excludedSomewhere, mergeAxisValues } from './projections'
+import { excludedSomewhere, mergeAxisValues, pickFamilyRead, tickKey, withPendingTicks, type PendingTick } from './projections'
 import { liveSource } from '../channel/source'
 import { unknownOutcome } from '../channel/copy'
 import { writeQueue } from '../writeQueue'
@@ -87,7 +87,7 @@ import styles from './family.module.css'
 
 /** §1.5, verbatim — the ONE reason this page may omit the views trigger. */
 const ABSENT_VIEWS = [
-  { control: 'views' as const, reason: 'This page has a fixed column set: product, axes and channel projections.' },
+  { control: 'views' as const, reason: 'This page has a fixed column set: product, axes and channels.' },
 ]
 
 export function FamilyVariants() {
@@ -123,6 +123,8 @@ function FamilyVariantsSurface({ productId, market, locale }: { productId: strin
   const sheet = useReferenceNames(loadedSheet, 'MASTER', market)
   const familyQuery = useFamily(productId)
   const projectionsQuery = useFamilyProjections(productId, market, locale)
+  /* The axes and the row order alone: one sheet, not one per channel, so it answers with the sheet (`pickFamilyRead`). */
+  const orderQuery = useFamilyProjections(productId, market, locale, 'order')
 
   /* ── the axes, and the rows they describe ──────────────────────────────────────────────── */
 
@@ -142,9 +144,18 @@ function FamilyVariantsSurface({ productId, market, locale }: { productId: strin
    * why the order below is what it is; the sheet's own flags are the last resort, for a family whose
    * axes happen to be spelled like its columns.
    */
-  const projections = projectionsQuery.projections
+  const read = pickFamilyRead(projectionsQuery.projections, orderQuery.projections)
+  /** This page's own ticks the read does not show yet: they are drawn at once and dropped by the next read. */
+  const [ticks, setTicks] = useState<ReadonlyMap<string, PendingTick>>(() => new Map())
+  useEffect(() => {
+    setTicks(current => [...current.values()].some(tick => tick.landed) ? new Map([...current].filter(([, tick]) => !tick.landed)) : current)
+  }, [projectionsQuery.projections])
+  const projections = useMemo(() => withPendingTicks(read, ticks), [read, ticks])
   const projectionsRef = useRef(projections)
   projectionsRef.current = projections
+  /** Neither read has answered: the axes are not known, which is not "no axes". */
+  const familyUnread = projections.version === undefined
+  const familyReading = familyUnread && (projectionsQuery.loading || orderQuery.loading)
 
   /** The axis KEYS, before anything that depends on a row — the merge below needs them. */
   const axisKeys = useMemo(() => {
@@ -257,7 +268,7 @@ function FamilyVariantsSurface({ productId, market, locale }: { productId: strin
         label: 'Excluded somewhere',
         count: projectionsQuery.loading || projectionsQuery.error ? null : { n: excluded.length, unit: 'variants' as const },
         hideWhenZero: false,
-        note: projectionsQuery.error ? `The channel projections could not be read: ${projectionsQuery.error}` : 'Variants left out of at least one connected channel',
+        note: projectionsQuery.error ? `The channels could not be read: ${projectionsQuery.error}` : 'Variants left out of at least one connected channel',
         cells: cellsFor(excluded, projections.channels.map(c => `proj:${c.key}`)),
       }),
       [excluded, projections.channels, projectionsQuery.loading, projectionsQuery.error, cellsFor],
@@ -348,8 +359,9 @@ function FamilyVariantsSurface({ productId, market, locale }: { productId: strin
   const onFamilyChanged = useCallback(() => {
     familyQuery.reload()
     projectionsQuery.reload()
+    orderQuery.reload()
     reload()
-  }, [familyQuery, projectionsQuery, reload])
+  }, [familyQuery, projectionsQuery, orderQuery, reload])
   const transfer = useVariantTransfer({ productId, market, locale }, onFamilyChanged)
   onFamilyChangedRef.current = onFamilyChanged
   afterWrite.current = projectionsQuery.reload
@@ -390,21 +402,28 @@ function FamilyVariantsSurface({ productId, market, locale }: { productId: strin
   const inLine = useMemo(() => writeQueue(), [])
   const setIncluded = useCallback(async (row: StudioRow, channel: import('./projections').ProjectionChannel, included: boolean) => {
     if (!channel.accountId) { toast.toast('Choose a channel account before changing inclusion.', 'danger'); return }
-    const source = liveSource({ productId, channel: channel.channel, market: channel.market, accountId: channel.accountId, aliasKey: '', locale })
+    /* No language: this page is in the SHARED one, and "in or out of the listing" has none. Sent, it was refused on every
+       market written in another language, so no tick of a German column could be saved from here. */
+    const source = liveSource({ productId, channel: channel.channel, market: channel.market, accountId: channel.accountId, aliasKey: '' })
     const ticket = `variant-inclusion:${channel.key}:${row.id}`
+    const key = tickKey(row.id, channel.key)
+    const setTick = (tick: PendingTick | null) => setTicks(current => { const next = new Map(current); if (tick) next.set(key, tick); else next.delete(key); return next })
     reporter.pending(ticket, row.id)
+    setTick({ included, landed: false })
     try {
       const result = await includeVariant(inLine, source, row.id, included)
       /* 2.4 — no verdict is not a refusal: it may have landed, so the page reads again and says so. */
       if (!result.ok && !result.conflict && result.unknown) { onFamilyChanged(); throw new Error(unknownOutcome(result.reason)) }
       if (!result.ok) throw new Error(result.reason)
       reporter.resolved(ticket, true, undefined, row.id)
+      setTick({ included, landed: true })
       onFamilyChanged()
     } catch (err) {
+      setTick(null)
       const message = err instanceof Error ? err.message : String(err)
       reporter.resolved(ticket, false, message, row.id); toast.toast(message, 'danger')
     }
-  }, [productId, locale, reporter, toast, onFamilyChanged, inLine])
+  }, [productId, reporter, toast, onFamilyChanged, inLine])
 
   const columnDefs = useMemo(
     () =>
@@ -468,7 +487,7 @@ function FamilyVariantsSurface({ productId, market, locale }: { productId: strin
       { key: IDENTITY_COL, label: 'Product', locked: true, group: 'Product' },
       { key: SCOPE_PROGRESS_COLUMN, label: 'Shared product (progress)', group: 'Product' },
       ...axisColumns.map((column, i) => ({ key: column.key, label: axes[i]?.label ?? column.label, group: 'Axes' })),
-      ...projections.channels.map(c => ({ key: `proj:${c.key}`, label: c.label, group: 'Channel projections' })),
+      ...projections.channels.map(c => ({ key: `proj:${c.key}`, label: c.label, group: 'Channels' })),
     ],
     [axes, axisColumns, projections.channels],
   )
@@ -508,7 +527,7 @@ function FamilyVariantsSurface({ productId, market, locale }: { productId: strin
   const [generateOpen, setGenerateOpen] = useState(false)
   const [axisSaving, setAxisSaving] = useState(false)
   const reorderAxes = useCallback(async (keys: string[]) => {
-    if (axisSaving || projections.version === null) return
+    if (axisSaving || projections.version === undefined) return
     setAxisSaving(true)
     const writeId = `variation-axes:${productId}:${Date.now()}`
     reporter.pending(writeId, `variation-axes:${productId}`)
@@ -533,6 +552,12 @@ function FamilyVariantsSurface({ productId, market, locale }: { productId: strin
     [parent, sheet, rows, axes],
   )
 
+  /* The first paint waits for the axes too (they answer with the sheet): rows in SKU order that change places when the
+     axes arrive are worse than one more moment of skeleton rows. */
+  const firstRead = (loading && !reloading) || (familyReading && !error)
+  /* The channel cells draw facts that are not the cell's value (a state, a saving tick): repaint when they change. */
+  useEffect(() => { if (gridReady) getGridApi()?.refreshCells({ force: true, columns: projections.channels.map(c => `proj:${c.key}`) }) }, [getGridApi, gridReady, projections])
+
   const total = rows.length
   const variants = rows.filter(r => !r.isParent).length
   const emptyState = useMemo(
@@ -545,13 +570,15 @@ function FamilyVariantsSurface({ productId, market, locale }: { productId: strin
       <FamilyBand
         axes={axes}
         coverage={coverage}
-        loading={loading}
-        disabled={loading || axisSaving || !!error || !canEdit}
+        loading={loading || familyReading}
+        unread={!loading && !familyReading && familyUnread}
+        disabled={loading || familyUnread || axisSaving || !!error || !canEdit}
         disabledReason={
-          loading ? 'Still reading this family…'
+          loading || familyReading ? 'Still reading this family…'
             : axisSaving ? 'Saving axis order…'
             : error ? `This family could not be read: ${error}`
-              : 'You do not have permission to change products (products.edit)'
+              : familyUnread ? 'The axes of this family could not be read. Try again.'
+                : 'You cannot change products. Ask an owner for the “Edit products” permission.'
         }
         onManageAxes={(focus) => setAxesDialog(focus)}
         onReorder={keys => void reorderAxes(keys)}
@@ -572,7 +599,7 @@ function FamilyVariantsSurface({ productId, market, locale }: { productId: strin
             selectionActions={<FamilySelectionVerbs rows={selectedRows} actions={famActions} onDone={onFamilyChanged} />}
             onClearSelection={() => getGridApi()?.deselectAll()}
             /* §3.2's count, verbatim: `21 rows · 1 parent · 20 variants`. */
-            descriptor={!loading && !error ? <span className="nds-cell-muted"> · {parent ? '1 parent' : 'no parent'} · {variants} {variants === 1 ? 'variant' : 'variants'}</span> : null}
+            descriptor={!firstRead && !error ? <span className="nds-cell-muted"> · {parent ? '1 parent' : 'no parent'} · {variants} {variants === 1 ? 'variant' : 'variants'}</span> : null}
             search={search}
             onSearch={setSearch}
             chips={chipBar.chips}
@@ -584,7 +611,7 @@ function FamilyVariantsSurface({ productId, market, locale }: { productId: strin
             exportPurpose="editing"
             exportDisabled={!sheet || loading}
             onReload={onFamilyChanged}
-            loading={loading}
+            loading={loading || firstRead}
             unavailable={!!error}
             overflow={familyVerbs.items}
             /* §1.5 — the ONE omission, and it costs a reason. Import is absent too: this page edits
@@ -628,12 +655,12 @@ function FamilyVariantsSurface({ productId, market, locale }: { productId: strin
         ) : (
           <>
             {contractProblems.length > 0 && (
-              <Banner tone="warning" title="The family read did not match its contract">{contractProblems.join(' · ')}</Banner>
+              <Banner tone="warning" title="Some data of this family is not complete">{contractProblems.join(' · ')}</Banner>
             )}
             {projectionsQuery.error && (
-              <Banner tone="warning" title="The channel projections could not be read"
-                action={<Button size="sm" onClick={projectionsQuery.reload}>Try again</Button>}>
-                {projectionsQuery.error} — the axes below are still live; the channel columns are empty because nothing answered, not because this family is on no channel.
+              <Banner tone="warning" title={familyUnread ? 'The axes and the channels of this family could not be read' : 'The channels of this family could not be read'}
+                action={<Button size="sm" onClick={() => { projectionsQuery.reload(); orderQuery.reload() }}>Try again</Button>}>
+                {projectionsQuery.error} {familyUnread ? '' : 'The axes are right. '}The channel columns are missing because there was no answer, not because this family is on no channel.
               </Banner>
             )}
             <NexusGrid<StudioRow>
@@ -646,7 +673,7 @@ function FamilyVariantsSurface({ productId, market, locale }: { productId: strin
               groupHeaderHeight={gridGeometry.stripH}
               getContextMenuItems={stableContextMenu}
               /* Grid audit F8: skeleton rows only before the first read; a re-read keeps the rows under the loading veil. */
-              rowData={loading && !reloading ? [] : visibleRows}
+              rowData={firstRead ? [] : visibleRows}
               columnDefs={columnDefs}
               defaultColDef={defaultColDef}
               getRowId={getRowId}
@@ -655,7 +682,7 @@ function FamilyVariantsSurface({ productId, market, locale }: { productId: strin
               onGridReady={onGridReady}
               onGridPreDestroyed={onGridPreDestroyed}
               onCellValueChanged={onCellValueChanged}
-              loading={loading && !reloading}
+              loading={firstRead}
               reloading={reloading}
               columnDialog={columnDialog}
             />

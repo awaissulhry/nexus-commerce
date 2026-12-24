@@ -1132,9 +1132,9 @@ export function MatrixSurface({ productId }: { productId: string }) {
     const byKind = (kinds: readonly MatrixCellKind[], shared: readonly string[]) => [IDENTITY_COL, ...shared, ...allColIds.filter((id) => { const p = parseMatrixColId(id); return !!p && kinds.includes(p.kind) })]
     return [
       /* "All columns" and its count, as the Information page's Columns menu says it (audit 2026-10-08). */
-      { id: ALL_VIEW_ID, label: 'All columns', description: 'Every listed coordinate, every cell', columns: listedColIds },
-      { id: 'inventory', label: 'Inventory', description: 'Stock, Case, FBA qty and the inventory lane: Fulfilment · From · Mode · Qty · Buffer', columns: [...byKind(INVENTORY_KINDS, [STOCK_COL, CASE_COL, FBA_COL]), ...allColIds.filter(isMatrixFromColId)] },
-      { id: 'pricing', label: 'Pricing', description: 'Base price and every coordinate\'s Price and Sale; B2B price and Tiers on Amazon Business markets', columns: byKind(PRICING_KINDS, [BASE_PRICE_COL]) },
+      { id: ALL_VIEW_ID, label: 'All columns', description: 'Every place where it is listed, every column', columns: listedColIds },
+      { id: 'inventory', label: 'Inventory', description: 'Stock, Case, FBA qty, and for each place: Fulfilment · From · Mode · Qty · Buffer', columns: [...byKind(INVENTORY_KINDS, [STOCK_COL, CASE_COL, FBA_COL]), ...allColIds.filter(isMatrixFromColId)] },
+      { id: 'pricing', label: 'Pricing', description: 'Base price, and each place\'s Price and Sale; B2B price and Tiers on Amazon Business markets', columns: byKind(PRICING_KINDS, [BASE_PRICE_COL]) },
       { id: 'listings', label: 'Listings', description: 'Every market\'s Listing state and selling Status', columns: [...byKind(['listing'], []), ...allColIds.filter(isMatrixStatusColId)] },
     ]
   }, [allColIds, listedColIds])
@@ -1417,14 +1417,14 @@ export function MatrixSurface({ productId }: { productId: string }) {
           <SheetLoadError label="the Matrix" onRetry={onReload} />
         ) : (
           <>
-            {contractProblems.length > 0 && <Banner tone="warning" title="The family read did not match its contract">{contractProblems.join(' · ')}</Banner>}
+            {contractProblems.length > 0 && <Banner tone="warning" title="Some data of this family is not complete">{contractProblems.join(' · ')}</Banner>}
             {projectionsQuery.error && (
               <Banner tone="warning" title="The family's axis values could not be read" action={<Button size="sm" onClick={projectionsQuery.reload}>Try again</Button>}>
-                {projectionsQuery.error} — the rows below are still live; the identity line falls back to the SKU.
+                {projectionsQuery.error} The rows below are right; only the colour and size under each SKU are missing.
               </Banner>
             )}
             {visibleCoordinates.length === 0 && read && (
-              <Banner tone="info">{scopeNote ?? 'This family is listed on no coordinate the scope bar shows.'}</Banner>
+              <Banner tone="info">{scopeNote ?? 'This family is not listed in the place you chose. Choose another one, or Shared product to see them all.'}</Banner>
             )}
             <NexusGrid<StudioRow>
               fill

@@ -8,37 +8,11 @@ import type { PublishActionCell } from '@nexus/shared/publish-actions'
 import { tidyServerMessage } from './rows'
 
 import {
-  ACTION_NOT_ON_CHANNEL, ACTION_ROLE_CANNOT_PUBLISH, CHANNEL_VERB_PERMISSION, LISTING_NOT_RECORDED, PUBLISH_THIS_LISTING, SHOW_ALL_LISTINGS, SHOW_ONLY_LISTING,
-  actionMenuEntries, broadcastToListings, channelActions, listingBandActions, openRecordAction, permissionRefusal, type ChannelActionDeps, type ListingBandDeps,
+  ACTION_NOT_ON_CHANNEL, ACTION_ROLE_CANNOT_PUBLISH, BROADCAST_NOT_IN_USE, LISTING_NOT_RECORDED, PUBLISH_THIS_LISTING, SHOW_ALL_LISTINGS, SHOW_ONLY_LISTING,
+  actionMenuEntries, broadcastToListings, channelActions, listingBandActions, openRecordAction, type ChannelActionDeps, type ListingBandDeps,
 } from './channelActions'
 import { actionsFor, ROW } from '@/design-system/grid/actions/registry'
 import type { ChannelSheetRow } from './types'
-
-describe('permission refusals name the RIGHT permission (ruling #123)', () => {
-  it('names products.edit, not a channels permission', () => {
-    // Measured against permissions-manifest.ts:412 — `/api/products` prefix, so a CHANNEL verb
-    // needs a PRODUCTS permission. Guessing by subject matter names the wrong one.
-    expect(CHANNEL_VERB_PERMISSION).toBe('products.edit')
-    expect(permissionRefusal('denied')).toContain('products.edit')
-  })
-
-  it('distinguishes NOT SIGNED IN from genuinely lacking it', () => {
-    const noSession = permissionRefusal('no-session')!
-    const denied = permissionRefusal('denied')!
-    expect(noSession).not.toBe(denied)
-    // The local-dev case must say so, or a developer reads a missing cookie as a permission defect.
-    expect(noSession).toMatch(/not a permission problem/i)
-    expect(denied).toMatch(/lacks/i)
-  })
-
-  it('says it is still checking rather than guessing', () => {
-    expect(permissionRefusal('checking')).toMatch(/checking/i)
-  })
-
-  it('refuses nothing once granted', () => {
-    expect(permissionRefusal('granted')).toBeNull()
-  })
-})
 
 describe('the drawer has a way in (#135)', () => {
   /**
@@ -46,17 +20,7 @@ describe('the drawer has a way in (#135)', () => {
    * — and unreachable, because nothing offered to open it. A surface that exists only for the
    * person who built it has not shipped.
    */
-  const deps = (openRecord: (id: string) => void): ChannelActionDeps => ({
-    permission: 'granted', channelConnectionId: null,
-    channel: 'EBAY',
-    marketplace: 'IT',
-    scopeLabel: 'eBay · IT',
-    aliases: [],
-    siblingMarkets: [],
-    pickMarkets: async () => null,
-    openRecord,
-    openRecordId: null,
-  })
+  const deps = (openRecord: (id: string) => void): ChannelActionDeps => ({ openRecord, openRecordId: null })
 
   const variant = { rowId: 'primary:p1', rowKind: 'variant' } as unknown as ChannelSheetRow
   const band = { rowId: 'primary:band', rowKind: 'band' } as unknown as ChannelSheetRow
@@ -85,11 +49,6 @@ describe('the drawer has a way in (#135)', () => {
     const d = deps(() => {})
     expect(openRecordAction({ ...d, openRecordId: 'primary:p1' }).available([variant]).kind).toBe('hidden')
   })
-
-  it('needs no permission — reading a record is not products.edit', () => {
-    const d = deps(() => {})
-    expect(openRecordAction({ ...d, permission: 'no-session' }).available([variant])).toEqual(AVAILABLE)
-  })
 })
 
 describe('#327·10 — a server sentence never ends mid-clause', () => {
@@ -112,25 +71,18 @@ describe('#327·10 — a server sentence never ends mid-clause', () => {
   })
 })
 
-describe('Presence W0 — broadcast stays held', () => {
-  const deps = (channel: ChannelActionDeps['channel']): ChannelActionDeps => ({
-    permission: 'granted', channelConnectionId: null, channel, marketplace: 'IT', scopeLabel: `${channel} · IT`,
-    aliases: [], siblingMarkets: [{ code: 'DE', label: 'Germany' }], pickMarkets: async () => ['DE'],
-    openRecord: () => {}, openRecordId: null,
-  })
-  const row = { id: 'p1', sku: 'GALE-JACKET', rowId: 'primary:p1', rowKind: 'variant', aliasId: null, listing: { offerActive: true } } as ChannelSheetRow
-  it('broadcast is held on rows with and without an identity', async () => {
-    const verb = broadcastToListings(deps('EBAY'))
-    const impact = await verb.preflight!([row])
-    expect(impact.level).toBe('none')
-    expect(impact.unavailable).toBe('Broadcast is not built. Nothing is sent on any row, live or not.')
-    expect((await verb.run([row])).message).toBe(impact.unavailable)
+describe('Broadcast to other markets — not built, and it says so', () => {
+  const row = { id: 'p1', sku: 'RV-1', rowId: 'primary:p1', rowKind: 'variant', aliasId: null, listing: { offerActive: true } } as ChannelSheetRow
+  it('is grey with the true reason and the way to do it today, never "no other market connected"', async () => {
+    const verb = broadcastToListings()
+    expect(verb.available([row])).toEqual({ kind: 'disabled', reason: BROADCAST_NOT_IN_USE })
+    expect(BROADCAST_NOT_IN_USE).toBe('Not in use yet. Until then: copy the cells, choose the other market at the top, and paste.')
+    expect(await verb.run([row])).toEqual({ ok: false, message: BROADCAST_NOT_IN_USE })
   })
 })
 
 describe('build shape v2 — "Mark paused / active" is gone; Action ▾ counts what it would do', () => {
-  const deps: ChannelActionDeps = { permission: 'granted', channelConnectionId: null, channel: 'AMAZON', marketplace: 'IT', scopeLabel: 'Amazon · IT',
-    aliases: [], siblingMarkets: [], pickMarkets: async () => null, openRecord: () => {}, openRecordId: null }
+  const deps: ChannelActionDeps = { openRecord: () => {}, openRecordId: null }
 
   it('the channel verbs are Open record and Broadcast — no offer toggle', () => {
     expect(channelActions(deps).map(action => action.id)).toEqual(['open-record', 'broadcast-to-listings'])

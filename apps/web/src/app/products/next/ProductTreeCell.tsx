@@ -15,6 +15,8 @@ import { ExpandButton, GroupCell, type ICellRendererParams, type IRowNode } from
 import { ProductCell, isGroupRow, type ProductGroupRow, groupRowLabel, type PageColumn } from './columns'
 
 export interface ProductTreeCellParams {
+  /** One family's own page: no arrows, no room for one. */
+  flat?: boolean
   grouped: boolean
   columns: readonly PageColumn[]
   canExpand: (row: ProductRow) => boolean
@@ -48,9 +50,10 @@ export function ProductTreeCell(p: ICellRendererParams<ProductRow | ProductGroup
   const hasChildren = !p.grouped && p.canExpand(data)
   const level = p.grouped ? p.node.level : 0
   return (
-    <div style={level > 0 ? { paddingLeft: level * 28, minWidth: 0, display: 'flex' } : undefined}>
+    <div style={{ width: '100%', minWidth: 0, ...(level > 0 ? { paddingLeft: level * 28 } : {}) }}>
       <ProductCell
         row={data}
+        flat={p.flat}
         isChild={data.parentId !== null}
         hasChildren={hasChildren}
         isExpanded={expanded}

@@ -52,6 +52,7 @@ import { useSupplyStatus } from '../../_area/supply/useSupplyStatus'
 import { StockSupplyCard, useStoryCount } from './windowSupply'
 import { sizeSupplies, sizeSupplyRows, windowHero } from './windowSupplyModel'
 import { ChannelsTab, CostTab, LotsTab, MovementsTab, ReservedTab, SizesTab, StockTab } from './WindowTabs'
+import { PushNowDialog } from '../_sync/PushNowDialog'
 import { AdjustDialog, MoveDialog, ReleaseDialog, ReserveDialog, type AdjustResult } from './WindowDialogs'
 import s from './productWindow.module.css'
 
@@ -219,6 +220,8 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
   const permissionHeld = authStatus === 'loading' ? 'Checking your access…'
     : authStatus !== 'authed' || has('inventory.adjust') ? null : needsPermission('Adjust stock', 'change stock here')
   const held = writesHeld(bundle, permissionHeld)
+  const pushHeld = permissionHeld ?? (authStatus !== 'authed' || has('listings.publish') ? null : needsPermission('Publish listings', 'send a stock number to a channel'))
+  const [push, setPush] = useState<string[] | null>(null)
 
   const after = useCallback((words: string) => {
     toast(words, 'success')
@@ -348,7 +351,7 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
           supply={supplyOn && view ? <StockSupplyCard supply={supply} view={view} storyHref={storyHref} phone={narrow} /> : undefined} />}
         {active === 'reserved' && <ReservedTab bundle={bundle} now={now} phone={narrow} reserveHeld={held.reserve}
           onNew={() => setDialog({ kind: 'reserve', row: null })} onRelease={(id, units) => setDialog({ kind: 'release', id, units })} />}
-        {active === 'channels' && <ChannelsTab bundle={bundle} syncHref={syncHref} matrixHref={matrixHref} />}
+        {active === 'channels' && <ChannelsTab bundle={bundle} syncHref={syncHref} matrixHref={matrixHref} pushHeld={pushHeld} onPush={setPush} />}
         {active === 'movements' && <MovementsTab bundle={bundle} />}
         {active === 'lots' && <LotsTab bundle={bundle} now={now} recallHref={recallHref} />}
         {active === 'cost' && <CostTab bundle={bundle} valuationHref={stockHref('valuation')} recomputeHeld={permissionHeld}
@@ -414,6 +417,10 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
       >
         {body}
       </DetailModal>
+      {bundle && push && (
+        <PushNowDialog listingIds={push} scope={`${bundle.product.sku} · ${push.length} ${push.length === 1 ? 'listing' : 'listings'}`} onClose={() => { setPush(null); void load(true) }}
+          onDone={(words, close) => { toast(words, 'info'); if (close) setPush(null); void load(true) }} />
+      )}
       {bundle && dialog?.kind === 'adjust' && (
         <AdjustDialog productId={bundle.product.id} sku={bundle.product.sku} rows={rows} start={dialog.row} onClose={() => setDialog(null)} onDone={onAdjusted} />
       )}

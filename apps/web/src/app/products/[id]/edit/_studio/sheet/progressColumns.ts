@@ -17,6 +17,7 @@
  */
 import { clockTime } from '@/design-system/grid/renderers/format'
 import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
+import { headerFitWidth } from './headerWidth'
 import { ProgressCell, cellDetailKeys, progressText, combinedPercent, type ColDef, type ICellRendererParams, type ProgressAction, type ProgressCellParams, type ProgressField, type ProgressValue } from '@/design-system/grid'
 
 export const PROGRESS_COLUMN_PREFIX = 'progress:'
@@ -27,6 +28,8 @@ export const isProgressColumn = (colId: string): boolean => colId.startsWith(PRO
 export const SHARED_PROGRESS_TIP = 'Progress of the shared product: filled ÷ every field that applies here, required and optional. Red — a required field is empty. Yellow — only optional fields are empty. Green — nothing is empty. Hover or click a bar to see what is missing. Completeness, not publish readiness.'
 /** Wide enough for a 56px bar and "100%" beside it, with the cell's padding. */
 export const PROGRESS_COLUMN_WIDTH = 152
+/** …and wider when the name above the bar is longer ("eBay · IT ★ Rivano Outlet"). */
+export const progressWidth = (header: string): number => Math.max(PROGRESS_COLUMN_WIDTH, headerFitWidth(header))
 
 /* ── values ───────────────────────────────────────────────────────────────────────────────── */
 
@@ -220,10 +223,10 @@ export function listingsHref(target: { channel: string | null; market?: string |
  * "Progress"), in saved views, lockable (a lock pins it left) and hideable; never a server column and never a write
  * field. `managedBy: 'progress'` makes it STRUCTURAL (`views.ts`), so a view saved before it existed cannot drop it.
  */
-export function progressSheetColumn<T>(key: string, label: string, helpText: string): T {
+export function progressSheetColumn<T>(key: string, label: string, helpText: string, width = PROGRESS_COLUMN_WIDTH): T {
   return {
     key, writeField: '', label, group: 'Progress', groupKey: 'progress', kind: 'text', storage: 'column', scope: 'global',
-    requiredBy: [], editable: false, formulaWritable: false, width: PROGRESS_COLUMN_WIDTH, defaultVisible: true,
+    requiredBy: [], editable: false, formulaWritable: false, width, defaultVisible: true,
     managedBy: 'progress', helpText,
   } as unknown as T
 }
@@ -266,6 +269,8 @@ export function progressColumn<Row>(input: {
   colId: string
   headerName: string
   headerTooltip: string
+  /** Wider than the bar needs when the name does (`progressWidth`). */
+  width?: number
   value: (row: Row) => ProgressValue | null
   cell: ProgressCellParams
   /** The column's own header-menu verbs, read when the menu opens (`NexusGrid` adds them above Customise). */
@@ -276,7 +281,7 @@ export function progressColumn<Row>(input: {
     colId: input.colId,
     headerName: input.headerName,
     headerTooltip: input.headerTooltip,
-    width: PROGRESS_COLUMN_WIDTH,
+    width: input.width ?? PROGRESS_COLUMN_WIDTH,
     minWidth: 104,
     /* NOT pinned and NOT locked (Owner, 2026-09-26: "they must not all be locked … I'll manually pin them if I need
        anything like that"). They open right after Product and scroll with the sheet; the header menu pins, moves,

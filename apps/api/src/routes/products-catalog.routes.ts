@@ -684,8 +684,13 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
       // family against 3 tags was 123 sequential round trips, and with `includeChildren` that is
       // the normal case rather than the extreme one.
       let touched = 0
+      // What this press really changes, so an Undo puts back exactly that: a size that had the tag already keeps it.
+      const had = await prisma.productTag.findMany({ where: { productId: { in: targetIds }, tagId: { in: tagIds } }, select: { productId: true, tagId: true } })
+      let changes = had
       if (mode === 'add') {
         const rows = targetIds.flatMap((productId) => tagIds.map((tagId) => ({ productId, tagId })))
+        const held = new Set(had.map((t) => `${t.productId} ${t.tagId}`))
+        changes = rows.filter((r) => !held.has(`${r.productId} ${r.tagId}`))
         const res = await prisma.productTag.createMany({ data: rows, skipDuplicates: true })
         touched = res.count
       } else {
@@ -696,7 +701,7 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
       }
       // `products` is what the caller asked for expanded to what was actually written, so a
       // client can say "tagged 41 products" instead of guessing.
-      return { ok: true, mode, touched, products: targetIds.length }
+      return { ok: true, mode, touched, products: targetIds.length, changes }
     } catch (err: any) {
       fastify.log.error({ err }, '[products/bulk-tag] failed')
       return reply.code(500).send({ error: err?.message ?? String(err) })
@@ -903,6 +908,8 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
       const errors: Array<{ id: string; error: string }> = []
       let updated = 0
       let cascadedListings = 0
+      // The status each changed product had, so an Undo puts back exactly that (a size may have had another one).
+      const changes: Array<{ id: string; from: string | null }> = []
       const queuedSyncIds: string[] = []
 
       // Cap N to keep one transaction reasonable. With 50 products at
@@ -934,6 +941,7 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
             })
             if (r.changed) {
               updated++
+              changes.push({ id, from: r.oldStatus })
               cascadedListings += r.cascadedListingIds.length
               queuedSyncIds.push(...r.queuedSyncIds)
             }
@@ -957,6 +965,7 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
       return {
         ok: errors.length === 0,
         updated,
+        changes,
         cascadedListings,
         queuedSyncCount: queuedSyncIds.length,
         errors: errors.length > 0 ? errors : undefined,
@@ -1007,6 +1016,14 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
         // VARIATION was silently promoted out of its family.
         isParent: src.isParent,
         parentId,
+        // What makes the copy of a family a family: its axes, each size's own values, its product family. Without them the
+        // copy had sizes that nobody could tell apart (2026-12-24).
+        variationTheme: src.variationTheme,
+        variationAxes: src.variationAxes,
+        variationAxisCodes: src.variationAxisCodes,
+        variationValueOrder: (src.variationValueOrder as any) ?? undefined,
+        variantAttributes: (src.variantAttributes as any) ?? undefined,
+        familyId: src.familyId,
       })
 
       const cloned = []

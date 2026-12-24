@@ -55,6 +55,10 @@ export interface ReadinessIssue {
    * VTR step 0 added the two publish re-checks (`theme-deprecated`, `value-missing`).
    */
   kind?: 'language-fallback' | 'theme-unset' | 'collision' | 'attribute-unbound' | 'theme-deprecated' | 'value-missing'
+    /** No category is chosen on this destination, or its rules are not here: nothing could be checked (`studio-sheet-verdict.ts`). */
+    | 'category-unset' | 'rules-missing'
+  /** The rule behind the sentence (`value-verdict.ts`), when a channel cell's own check found it: Publish reads the same. */
+  rule?: import('./value-verdict.js').FindingRule
 }
 
 export interface SheetReadiness {

@@ -16,6 +16,7 @@
  * is the only safe test, and it is why `hasAxisValues` exists rather than a `!!row.axisValues`
  * at each call site.
  */
+import { axisId } from '../axisLine'
 import type { SheetColumn, StudioRow } from './types'
 
 /** The family's axis KEYS, from the contract's own flag — never from a localised label (#711). */
@@ -25,10 +26,9 @@ export function axisKeysOf(columns: readonly SheetColumn[]): string[] {
 
 const valueFor = (row: StudioRow, axisKey: string): string => {
   const bag = row.axisValues ?? {}
-  /* Case-insensitive: the column key is the schema's spelling (`color`) and the stored bag uses the
-     family's axis key (`Color`). Matching exactly here would reproduce P11's defect one layer down —
-     a rule that looks right and silently finds nothing. */
-  const hit = Object.keys(bag).find((k) => k.toLowerCase() === axisKey.toLowerCase())
+  /* By the AXIS, not by its spelling: the column key is the schema's (`color`) and the stored bag uses the family's
+     (`Color`, or `Colore` on a product stored the old way — it had no second line at all, 2026-12-24). */
+  const hit = Object.keys(bag).find((k) => axisId(k) === axisId(axisKey))
   return hit ? String(bag[hit] ?? '').trim() : ''
 }
 
@@ -63,6 +63,8 @@ export function axesFullyCovered(rows: readonly StudioRow[], columns: readonly S
 export interface SecondaryPlan {
   mode: 'axes' | 'none'
   axisKeys: string[]
+  /** The words of a coded value ("red" → "Red"), per axis column — the cell shows the same words. */
+  labels?: Readonly<Record<string, Readonly<Record<string, string>> | undefined>>
 }
 
 /**
@@ -71,7 +73,8 @@ export interface SecondaryPlan {
  * answer it differently on two rows — which is the per-row fallback this rule exists to prevent.
  */
 export function secondaryPlan(rows: readonly StudioRow[], columns: readonly SheetColumn[]): SecondaryPlan {
-  return { mode: axesFullyCovered(rows, columns) ? 'axes' : 'none', axisKeys: axisKeysOf(columns) }
+  return { mode: axesFullyCovered(rows, columns) ? 'axes' : 'none', axisKeys: axisKeysOf(columns),
+    labels: Object.fromEntries(columns.filter(c => c.axis === true).map(c => [c.key, c.optionLabels])) }
 }
 
 /**
@@ -82,7 +85,7 @@ export function secondaryPlan(rows: readonly StudioRow[], columns: readonly Shee
  */
 export function identitySecondary(row: StudioRow, plan: SecondaryPlan): string | null {
   if (plan.mode !== 'axes' || !hasAxisValues(row)) return null
-  const parts = plan.axisKeys.map((k) => valueFor(row, k)).filter((v) => v !== '')
+  const parts = plan.axisKeys.map((k) => { const v = valueFor(row, k); return plan.labels?.[k]?.[v] ?? v }).filter((v) => v !== '')
   /* A row that passes coverage but formats to nothing renders NO line rather than an empty one —
      belt and braces, since coverage is measured over the same values. */
   return parts.length > 0 ? parts.join(' · ') : null

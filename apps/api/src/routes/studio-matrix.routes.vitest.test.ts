@@ -39,6 +39,8 @@ vi.mock('../db.js', () => ({
   default: {
     $transaction: (fn: (tx: unknown) => Promise<unknown>) => mocks.tx(fn),
     channelListing: { updateMany: (...a: unknown[]) => mocks.updateMany(...a), findMany: (...a: unknown[]) => mocks.findMany(...a), findUnique: (...a: unknown[]) => mocks.findUnique(...a) },
+    // The product's own floor and ceiling, read for the price verbs' preview.
+    product: { findMany: async () => [{ id: 'c1', minPrice: 40, maxPrice: 200 }] },
     bulkOperation: { create: (...a: unknown[]) => mocks.bulkCreate(...a), findUnique: (...a: unknown[]) => mocks.bulkFindUnique(...a), updateMany: vi.fn().mockResolvedValue({ count: 1 }), update: vi.fn().mockResolvedValue({}) },
     syncControlAudit: { createMany: vi.fn().mockResolvedValue({ count: 0 }) },
     outboundSyncQueue: { findFirst: vi.fn().mockResolvedValue(null), update: vi.fn(), create: vi.fn(), updateMany: vi.fn() },
@@ -345,6 +347,12 @@ describe('POST …/verbs and …/verbs/:id/revert', () => {
     expect(res.json()).toEqual(JSON.parse(JSON.stringify(previewVerb(read(), req as never, { can: () => true, simulated: false }))))
     expect(res.json().changes[0]).toMatchObject({ sku: 'CHILD-1', to: 95, toLabel: '€95.00' })
     expect(res.json().simulated).toBe(false)
+  })
+  it('a price under the product\'s floor is skipped in the preview with the reason — not promised and then refused by Apply', async () => {
+    const targets = [{ rowId: 'c1', coordinateKey: 'AMAZON:IT' }]
+    const res = await app.inject({ method: 'POST', url: '/products/root/studio/matrix/verbs', payload: { params: { verb: 'set-price', value: 10, currency: 'EUR' }, targets, commit: false } })
+    expect(res.statusCode).toBe(200)
+    expect(res.json()).toMatchObject({ changes: [], refusals: [{ rowId: 'c1', reason: '10.00 is below its pricing floor of 40.00' }] })
   })
   it('commit:true re-verifies a carried change and refuses one the fresh preview does not reproduce; the honest one applies as ONE operation', async () => {
     const carried = { verb: 'set-price', changes: [

@@ -6,25 +6,19 @@
  * The page owns its column IDS, labels, widths, groups and what each column's VALUE is (including
  * the aggregate a group row carries). The CELL — how a money, a date, a status, a tag list, an
  * actions cluster is drawn, and what a null looks like next to a measured zero — is the design
- * system's (`design-system/grid/renderers`, `columns/presets`). Two cells stay page-specific
- * because they are the page: the product identity cell (expander + family link) and the Available
- * cell (the button that opens the inventory editor).
+ * system's (`design-system/grid/renderers`, `columns/presets`). The cells a person works IN are the page's own (`cells/`,
+ * 2026-12-24): the product, its channels, its status, its tags and its stock — each opens or changes right where it stands.
+ *
+ * Widths: at 1440 every column of the default layout is on screen beside a product column of 330 px and more; the product
+ * column takes what a wider screen adds. A width a person drags still wins (#571).
  */
 import type { ReactNode } from 'react'
-import { ExternalLink } from 'lucide-react'
-
 import type { ProductRow } from '@/app/products/_types'
 import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
-import { Tag, type Tone } from '@/design-system/primitives'
+import type { Tone } from '@/design-system/primitives'
 import type { CoverageChannel, MenuItemDef } from '@/design-system/components'
 import {
-  CoverageCell,
-  ExpandButton,
-  ExpandSlot,
-  IdentityCell,
   NumericCell,
-  SkuTag,
-  TagsCell,
   actionsColumn,
   dateColumn,
   euroColumn,
@@ -38,9 +32,13 @@ import {
 import { NULL_GROUP_KEY, type AggFunc, type ProductGroupRow } from './productsServerContract'
 export type { ProductGroupRow }
 
-import styles from './styles.module.css'
 import { InventoryCell } from './InventoryCell'
 import { SourceCell, sourceExport } from './SourceCell'
+import { ChannelsCell } from './cells/ChannelsCell'
+import { ProductIdentity } from './cells/ProductIdentity'
+import { SoftNumericCell } from './cells/SoftValue'
+import { StatusCell } from './cells/StatusCell'
+import { TagsCell } from './cells/TagsCell'
 import { TRAIL_COLUMN } from './columnLocks'
 
 export const SALES_WINDOW_DAYS = 7
@@ -81,6 +79,8 @@ export interface PageColumn {
   key: string
   label: ReactNode
   prefsLabel?: string
+  /** A shorter header than the column's name; the whole name is its tooltip, and Customise and the file keep it. */
+  header?: string
   group?: string
   /** Stable presentation group ID, independent of the displayed label. */
   groupKey?: string
@@ -177,7 +177,7 @@ export function variationCount(row: ProductRow): number {
  */
 const inBusiness = (href: string) => workspaceHref(browserWorkspaceId(), href)
 export const familyHref = (parentId: string) => inBusiness(`/products?parent=${encodeURIComponent(parentId)}`)
-const editHref = (row: ProductRow) => inBusiness(`/products/${encodeURIComponent(row.id)}/edit/studio`)
+export const editHref = (row: Pick<ProductRow, 'id'>) => inBusiness(`/products/${encodeURIComponent(row.id)}/edit/studio`)
 
 /**
  * What you can do to one product — the ONE list.
@@ -190,12 +190,27 @@ const editHref = (row: ProductRow) => inBusiness(`/products/${encodeURIComponent
  * Labels are plain strings on purpose. AG's context menu takes `name: string`, so a ReactNode label
  * would render as nothing there while looking correct in the DS menu.
  */
-export function rowActions(row: ProductRow, deps: Pick<ColumnDeps, 'onDuplicate' | 'navigate'>): MenuItemDef[] {
+export function rowActions(row: ProductRow, deps: RowActionDeps): MenuItemDef[] {
+  const verb = (id: string, label: string, run: ((row: ProductRow) => void) | undefined): MenuItemDef[] => (run ? [{ id, label, onSelect: () => run(row) }] : [])
   return [
     { id: 'edit', label: 'Edit', onSelect: () => deps.navigate(editHref(row)) },
-    { id: 'duplicate', label: 'Duplicate', onSelect: () => deps.onDuplicate(row.id) },
     { id: 'open-new', label: 'Open in new tab', onSelect: () => window.open(editHref(row), '_blank') },
+    ...verb('photos', 'Photos', deps.onPhotos),
+    ...verb('stock', 'Stock…', deps.onStock),
+    ...verb('publish', 'Publish…', deps.onPublish),
+    { id: 'duplicate', label: 'Duplicate', onSelect: () => deps.onDuplicate(row.id) },
+    ...(deps.onDelete ? [{ id: 'delete', label: 'Delete…', tone: 'danger' as const, onSelect: () => deps.onDelete!(row) }] : []),
   ]
+}
+/** The verbs of one row; the page gives those it can run. */
+export interface RowActionDeps {
+  onDuplicate: (id: string) => void
+  /** Same-tab navigation for Edit. */
+  navigate: (href: string) => void
+  onPhotos?: (row: ProductRow) => void
+  onStock?: (row: ProductRow) => void
+  onPublish?: (row: ProductRow) => void
+  onDelete?: (row: ProductRow) => void
 }
 
 export interface ProductCellProps {
@@ -204,59 +219,19 @@ export interface ProductCellProps {
   hasChildren?: boolean
   isExpanded?: boolean
   onExpand?: () => void
+  flat?: boolean
 }
 
-/** The identity cell: expander · photo · title (same-tab link, hover "Open" pill) · SKU · type · family link. */
-export function ProductCell({ row, isChild, hasChildren, isExpanded, onExpand }: ProductCellProps) {
-  const n = variationCount(row)
-  return (
-    <IdentityCell
-      leading={
-        hasChildren ? (
-          <ExpandButton expanded={!!isExpanded} onToggle={() => onExpand?.()} labels={['Expand variations', 'Collapse variations']} />
-        ) : (
-          <ExpandSlot />
-        )
-      }
-      image={row.imageUrl}
-      photoCount={row.photoCount}
-      title={row.name}
-      titleAttr={row.name}
-      href={editHref(row)}
-      openPill
-      sub={
-        <>
-          <SkuTag>{row.sku}</SkuTag>
-          {row.productType && <Tag title={row.productType}>{row.productType}</Tag>}
-          {/* The count is the way to the family page — the same grid scoped to this family, paged
-              and sorted like the catalogue. It opens in a new tab so the place in this list is kept. */}
-          {!isChild && n > 0 && (
-            <a
-              className={styles.varCount}
-              href={familyHref(row.id)}
-              target="_blank"
-              rel="noopener noreferrer"
-              title="Open this family as its own page (new tab)"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {n} {n === 1 ? 'variation' : 'variations'} <ExternalLink size={10} aria-hidden />
-            </a>
-          )}
-        </>
-      }
-    />
-  )
+/** The product cell (`cells/ProductIdentity.tsx`) with this business's links. */
+export function ProductCell({ row, ...rest }: ProductCellProps) {
+  return <ProductIdentity row={row} {...rest} hrefs={{ edit: editHref(row), family: familyHref(row.id), found: row.foundSize ? editHref(row.foundSize) : null }} />
 }
 
-export interface ColumnDeps {
+export interface ColumnDeps extends RowActionDeps {
   activeChannels: readonly string[]
-  onDuplicate: (id: string) => void
-  onOpenInventory: (row: ProductRow) => void
-  /** Same-tab navigation for the row menu's Edit. */
-  navigate: (href: string) => void
 }
 
-export function buildPageColumns({ activeChannels, onDuplicate, onOpenInventory, navigate }: ColumnDeps): PageColumn[] {
+export function buildPageColumns({ activeChannels, ...verbs }: ColumnDeps): PageColumn[] {
   const productCol: PageColumn = {
     key: 'product',
     groupKey: 'products-next:identity', group: 'Identity',
@@ -272,10 +247,10 @@ export function buildPageColumns({ activeChannels, onDuplicate, onOpenInventory,
     groupKey: 'products-next:meta', group: 'Meta',
     label: '',
     prefsLabel: 'Actions',
-    width: 120,
+    width: 118,
     preset: actionsColumn<ProductRow>({
       primary: { label: 'Edit', href: editHref },
-      items: (row) => rowActions(row, { onDuplicate, navigate }),
+      items: (row) => rowActions(row, verbs),
       menuLabel: (row) => `More actions for ${row.name}`,
     }),
   }
@@ -286,25 +261,27 @@ export function buildPageColumns({ activeChannels, onDuplicate, onOpenInventory,
       key: 'channels',
       groupKey: 'products-next:identity', group: 'Identity',
       label: 'Channels',
-      /* Wide enough for all three states on one line ("1 live · 1 draft · 3 missing"): at 130 "1 draft · 3 missing" was
-         cut through a letter (Owner 2026-10-13). A width a person drags still wins (#571). */
-      width: 190,
+      /* Wide enough for "4 live · 1 missing" and "3 live · 1 draft" on one line. A width a person drags still wins (#571). */
+      width: 152,
       value: (row) => channelsOf(row, activeChannels),
       exportValue: (row) => coverageText(channelsOf(row, activeChannels)),
-      preset: { cellClass: 'nds-ag-cell', cellRenderer: CoverageCell },
+      preset: { cellClass: 'nds-ag-cell' },
+      render: (row) => <ChannelsCell row={row} channels={channelsOf(row, activeChannels)} />,
     },
     // Build shape v2 (P11): "Catalog status" — the product's status in Nexus only; a listing's selling state lives in the sheet.
-    { key: 'status', groupable: true, groupKey: 'products-next:identity', group: 'Identity', label: 'Catalog status', width: 140, sortable: true,
-      preset: { ...statusColumn('status', { tones: STATUS_TONES }), minWidth: 140, headerTooltip: CATALOG_STATUS_HINT } },
-    { key: 'tags', groupKey: 'products-next:identity', group: 'Identity', label: 'Tags', width: 150, value: (row) => row.tags ?? [], exportValue: (row) => (row.tags ?? []).map((t) => t.name).join(', '), preset: { cellClass: 'nds-ag-cell', cellRenderer: TagsCell } },
-    // Sharing studio step 2 — between business profiles: what this product follows, and who follows it.
-    { key: 'source', groupKey: 'products-next:identity', group: 'Identity', label: 'Source', width: 170, value: (row) => sourceExport(row.sharing), exportValue: (row) => sourceExport(row.sharing), preset: { cellClass: 'nds-ag-cell' }, render: (row) => <SourceCell row={row} /> },
+    { key: 'status', groupable: true, groupKey: 'products-next:identity', group: 'Identity', label: 'Catalog status', header: 'Status', width: 112, sortable: true,
+      preset: { ...statusColumn('status', { tones: STATUS_TONES }), minWidth: 96, headerTooltip: `Catalog status. ${CATALOG_STATUS_HINT}` }, render: (row) => <StatusCell row={row} /> },
+    { key: 'tags', groupKey: 'products-next:identity', group: 'Identity', label: 'Tags', width: 116, value: (row) => row.tags ?? [], exportValue: (row) => (row.tags ?? []).map((t) => t.name).join(', '), preset: { cellClass: 'nds-ag-cell' }, render: (row) => <TagsCell row={row} /> },
+    // Sharing studio step 2 — between business profiles: what this product follows, and who follows it. Hidden at first since
+    // 2026-12-24: in a business that shares nothing it was 170 px of empty column, and a product that is shared says so
+    // beside its SKU. A saved layout that shows it keeps it.
+    { key: 'source', groupKey: 'products-next:identity', group: 'Identity', label: 'Source', width: 170, defaultHidden: true, value: (row) => sourceExport(row.sharing), exportValue: (row) => sourceExport(row.sharing), preset: { cellClass: 'nds-ag-cell' }, render: (row) => <SourceCell row={row} /> },
     {
       key: 'available',
       aggregate: ['sum', 'avg', 'min', 'max'],
       groupKey: 'products-next:inventory', group: 'Inventory',
       label: 'Available',
-      width: 120,
+      width: 108,
       sortable: true,
       groupValue: (g) => g.totalStock ?? null,
       /**
@@ -319,14 +296,15 @@ export function buildPageColumns({ activeChannels, onDuplicate, onOpenInventory,
       exportValue: (row) =>
         row.fbaStock != null || row.fbmStock != null ? (row.fbaStock ?? 0) + (row.fbmStock ?? 0) : row.totalStock,
       preset: { cellClass: 'nds-ag-cell' },
-      render: (row) => <InventoryCell row={row} onOpen={onOpenInventory} />,
+      render: (row) => <InventoryCell row={row} />,
     },
     {
       key: 'sales',
       aggregate: ['sum', 'avg', 'min', 'max'],
       groupKey: 'products-next:commerce', group: 'Commerce',
       label: `Sales (${SALES_WINDOW_DAYS}d)`,
-      width: 144,
+      header: `Sales ${SALES_WINDOW_DAYS}d`,
+      width: 104,
       sortable: true,
       value: (row) => row.sales?.revenueCents ?? null,
       // CENTS on the wire, euros on screen (`moneyColumn`). Without this the file says 15900 where
@@ -334,7 +312,7 @@ export function buildPageColumns({ activeChannels, onDuplicate, onOpenInventory,
       exportValue: (row) => (row.sales?.revenueCents == null ? null : row.sales.revenueCents / 100),
       groupValue: (g) => g.sales?.revenueCents ?? null,
       preset: {
-        ...moneyColumn<ProductRow>('sales.revenueCents', { zero: 'dash', zeroTitle: noSalesTitle }), minWidth: 144,
+        ...moneyColumn<ProductRow>('sales.revenueCents', { zero: 'dash', zeroTitle: noSalesTitle }), minWidth: 88, cellRenderer: SoftNumericCell,
         headerTooltip: 'Order line sales in EUR, by purchase date. Cancelled orders are excluded.',
         tooltipValueGetter: p => p.data?.sales && p.data.sales.revenueCents == null
           ? 'EUR total unavailable: this period includes orders in another currency.' : undefined,
@@ -345,23 +323,24 @@ export function buildPageColumns({ activeChannels, onDuplicate, onOpenInventory,
       aggregate: ['sum', 'avg', 'min', 'max'],
       groupKey: 'products-next:commerce', group: 'Commerce',
       label: `Units (${SALES_WINDOW_DAYS}d)`,
-      width: 128,
+      header: `Units ${SALES_WINDOW_DAYS}d`,
+      width: 100,
       sortable: true,
       value: (row) => row.sales?.units ?? null,
       groupValue: (g) => g.units ?? null,
-      preset: { ...integerColumn<ProductRow>('sales.units', { zero: 'dash', zeroTitle: noUnitsTitle }), minWidth: 128 },
+      preset: { ...integerColumn<ProductRow>('sales.units', { zero: 'dash', zeroTitle: noUnitsTitle }), minWidth: 80, cellRenderer: SoftNumericCell },
     },
     {
       key: 'price',
       aggregate: ['avg', 'min', 'max', 'sum'],
       groupKey: 'products-next:commerce', group: 'Commerce',
       label: 'Price',
-      width: 96,
+      width: 88,
       sortable: true,
       groupValue: (g) => g.basePrice ?? null,
-      preset: euroColumn<ProductRow>('basePrice'),
+      preset: { ...euroColumn<ProductRow>('basePrice'), cellRenderer: SoftNumericCell },
     },
-    { key: 'updated', groupKey: 'products-next:meta', group: 'Meta', label: 'Last updated', width: 132, sortable: true, preset: dateColumn<ProductRow>('updatedAt') },
+    { key: 'updated', groupKey: 'products-next:meta', group: 'Meta', label: 'Last updated', header: 'Updated', width: 112, sortable: true, preset: dateColumn<ProductRow>('updatedAt') },
   ]
   return [productCol, ...movable, brandCol, productTypeCol, actionsCol]
 }
@@ -371,6 +350,21 @@ export const columnLabel = (c: PageColumn): string => c.prefsLabel ?? (typeof c.
 /** A group row's aggregate, drawn as the column's number. */
 function GroupAggregate(p: ICellRendererParams<ProductRow>) {
   return <NumericCell {...p} kind="integer" />
+}
+
+/**
+ * One renderer per column, for as long as the column lives. The definitions are made again whenever a tag, a filter list or a
+ * lock moves; a renderer that was new each time made AG build every cell again — and closed the list a person had open in it.
+ */
+const renderers = new WeakMap<PageColumn, (p: ICellRendererParams<ProductRow>) => ReactNode>()
+function rendererOf(c: PageColumn): (p: ICellRendererParams<ProductRow>) => ReactNode {
+  let renderer = renderers.get(c)
+  if (!renderer) {
+    const render = c.render!
+    renderer = (p) => (!p.data ? null : isGroupRow(p.data) ? <GroupAggregate {...p} /> : render(p.data))
+    renderers.set(c, renderer)
+  }
+  return renderer
 }
 
 export function projectColDefs(
@@ -387,7 +381,8 @@ export function projectColDefs(
       const def: ColDef<ProductRow> = {
         ...c.preset,
         colId: c.key,
-        headerName: columnLabel(c),
+        headerName: c.header ?? columnLabel(c),
+        ...(c.header && !c.preset?.headerTooltip ? { headerTooltip: columnLabel(c) } : {}),
         width: c.width,
         sortable: !!c.sortable,
         // The operator's padlock, not the preset's: a locked column cannot move or hide.
@@ -442,10 +437,7 @@ export function projectColDefs(
         valueGetter: (p) => (!p.data ? null : isGroupRow(p.data) ? (c.groupValue ? c.groupValue(p.data) : null) : c.value ? c.value(p.data) : byField(p.data)),
         ...opts.filterDefFor(c.key),
       }
-      if (c.render) {
-        const render = c.render
-        def.cellRenderer = (p: ICellRendererParams<ProductRow>) => (!p.data ? null : isGroupRow(p.data) ? <GroupAggregate {...p} /> : render(p.data))
-      }
+      if (c.render) def.cellRenderer = rendererOf(c)
       return def
     })
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ProductRow } from '../_types'
 import { buildPageColumns, columnLabel, pageColumnExportValue, pageColumnValue } from './columns'
 
-const columns = buildPageColumns({ activeChannels: [], onDuplicate: () => {}, onOpenInventory: () => {}, navigate: () => {} })
+const columns = buildPageColumns({ activeChannels: [], onDuplicate: () => {}, navigate: () => {} })
 const column = (key: string) => columns.find(c => c.key === key)!
 const row: ProductRow = {
   createdAt: '2026-09-01T08:00:00Z', id: 'one', name: 'Jacket', sku: 'JACKET-M', brand: 'Brand', productType: 'Jacket', status: 'ACTIVE',

@@ -8,14 +8,14 @@ const decimalFields: Record<string, { precision: number; scale: number }> = {
 }
 
 export function numericStorageError(field: string, value: number): string | null {
-  if (!Number.isFinite(value)) return 'Enter a finite number'
-  if (value < 0) return 'Must be ≥ 0'
+  if (!Number.isFinite(value)) return 'Type a number, for example 61.40'
+  if (value < 0) return 'This cannot be less than 0'
   if (['totalStock', 'lowStockThreshold', 'quantity'].includes(field)) {
-    return !Number.isInteger(value) || value > 2147483647 ? 'Enter a whole number from 0 to 2147483647' : null
+    return !Number.isInteger(value) ? 'Type a whole number, without a part after the point' : value > 2147483647 ? 'This number is too large for this field' : null
   }
   const decimal = decimalFields[field]
   if (!decimal) return null
-  if (Number(value.toFixed(decimal.scale)) !== value) return `Use at most ${decimal.scale} decimal places; the value has not been rounded or saved`
-  if (value >= 10 ** (decimal.precision - decimal.scale)) return 'The value exceeds this field’s storage limit'
+  if (Number(value.toFixed(decimal.scale)) !== value) return `Use at most ${decimal.scale} digits after the point. The value was not saved`
+  if (value >= 10 ** (decimal.precision - decimal.scale)) return 'This number is too large for this field'
   return null
 }

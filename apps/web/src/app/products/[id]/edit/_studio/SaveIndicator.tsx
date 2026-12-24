@@ -15,24 +15,19 @@
 
 import { AlertTriangle, Check } from 'lucide-react'
 import { Spinner } from '@/design-system/primitives'
+import { clockTime } from '@/design-system/grid/renderers/format'
 
 import { useStudioSave, useStudioScope, useStudioSaveMessage } from './contracts'
 import { describeSaveState } from './saveState'
 import { MASTER_SCOPE } from './types'
 import styles from './studio.module.css'
 
-function clock(at: number): string {
-  // Locale-formatted and client-only: the timestamp cannot exist before a write, so there is no
-  // server render of it to mismatch against.
-  return new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-}
-
 export function SaveIndicator() {
   const state = useStudioSave()
   const manualMessage = useStudioSaveMessage()
   const { tab, scope } = useStudioScope()
   // Every word, and which branch, is decided in `saveState.ts` where it is asserted. This is markup.
-  const d = describeSaveState(state, clock)
+  const d = describeSaveState(state, clockTime) // the footer's clock: "Saved 03:48 AM" stood above "Saved 03:48"
   const channelInformation = (tab === 'sheet' || tab === 'variants') && scope !== MASTER_SCOPE
   const deliveryNote = scope === 'ETSY'
     ? 'Information edits save as Nexus drafts. Saving does not publish or deliver them to Etsy.'

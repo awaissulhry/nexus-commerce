@@ -1,117 +1,72 @@
 'use client'
 
 /**
- * PES.7 — Analytics · Ads.
+ * Performance (master scope): sales, stock, quality, reviews, prices and ads of the whole product — for a family, of its
+ * variants together. One channel's own page is `ScopedPerformance`.
  *
- * Written fresh on the DS against the old tabs' capability list, not ported from their markup
- * (`AnalyticsTab` 369 L / `AdsTab` 523 L, 910 Tailwind tokens between them, zero DS).
- *
- * 🔴 Two measurements decide how this tab behaves, and both are in `readAnalytics`/`readAds`:
- *   • A **parent** product's analytics row is empty at every window while its variants sell — 427
- *     units across 17 of 20 children on GALE-JACKET. So a zero is never printed where there are no
- *     channel rows; the surface says where the figures live instead.
- *   • Ad rows are keyed by **ASIN**: `?productId=` returns 0 for the same product that
- *     `?asin=` returns 103 ads and 74 campaigns for. The query carries every identifier.
+ * Two facts decide how it reads:
+ *   - Sales, stock and prices are kept per VARIANT. The server sums them for a family (`product-analytics.service.ts`);
+ *     ads are kept per variant ASIN and are read per product, so a family names the way to each variant instead.
+ *   - Three reads feed the page (figures, daily trend, ads). Each says its own failure in its own place with "Try again":
+ *     a failed ads read never says "No ads are running", a failed trend never says "not enough days".
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
+import { Card, MetricStrip, PerformanceGraph, type ChartSeries } from '@/design-system/components'
 import { NexusGrid, numericColumn } from '@/design-system/grid'
-import { Pill, SegmentedControl } from '@/design-system/primitives'
+import { DataGrid, type Column } from '@/design-system/grid/datagrid'
+import { Pill } from '@/design-system/primitives'
 import type { ColDef } from '@/design-system/grid'
+import { channelLabel } from '@/app/listings/_readiness/marketChips'
 
 // One error client for the whole lane. Deliberately not a second copy: `apiGet` already turns a
 // non-JSON body, a network failure and a server message into one discriminated result, and two
 // copies of that logic drift.
-import { apiGet } from '../images/api'
+import { apiGet, type ApiResult } from '../images/api'
 import { useStudioProduct, useStudioScope } from '../contracts'
-import { adsHeadline, adsQuery, money, readAds, readEfficiency } from './analytics/readAds'
+import { adsHeadline, adsQuery, money, readAds, readEfficiency, termCurrency } from './analytics/readAds'
 import {
-  joinPriceRows, readAvailable, readDaysOfInventory, readReviews, readSales, readStockoutRisk, readTrend,
-  sparklinePath,
+  marketWords, moneyText, readAvailable, readDaysOfInventory, readPriceRows, readReviews, readSales, readStockoutRisk, readTrend, stockSplit,
+  type PriceRowReading,
 } from './analytics/readAnalytics'
-import type { AdCampaign, AdSearchTerm, AnalyticsPayload, ProductAdsPayload, TrendPoint } from './analytics/types'
+import type { AdCampaign, AdSearchTerm, AnalyticsPayload, ChannelSales, ProductAdsPayload, TrendPoint } from './analytics/types'
+import { PerformancePage, PerformanceSkeleton, ReadFailed, revenueTile, TABLE_MAX, VariantsCard } from './performanceParts'
 import styles from './analytics.module.css'
 import { ScopedPerformance } from './ScopedPerformance'
-
-const WINDOWS = [
-  { value: '30', label: '30 days' },
-  { value: '60', label: '60 days' },
-  { value: '90', label: '90 days' },
-]
 
 /** Tall enough to read a dozen rows at a glance, short enough that the page stays navigable. */
 const GRID_HEIGHT = 460
 
-/**
- * 🔴 Hoisted, not inline.
- *
- * An object literal in JSX is a new identity every render, and AG re-runs its whole column model
- * for each one — the guard `check-grid-option-identity` caught this as two inline literals here.
- * Module scope is the strongest form of the fix: there is nothing to forget to memoise.
- */
+/** Hoisted, not inline: an object literal in JSX is a new identity every render, and AG re-runs its whole column model for
+ *  each one (`check-grid-option-identity`). */
 const DEFAULT_COL_DEF = { sortable: true, resizable: true } as const
 
-/**
- * 🔴 The small tables are `NexusGrid`, not a hand-rolled `<table>` — and not the DS `DataGrid`.
- *
- * Grid chrome lives in the engine, and `check-grid-kit-ratchet` counts BOTH: a raw JSX table (mine
- * took it 193 → 195) and an importer of a **retiring** kit. `DataGrid` is retiring — the guard's own
- * words are "a retiring grid kit gained an importer. New grids are built on design-system/grid
- * (NexusGrid)". So the first migration, to `DataGrid`, traded one ratchet failure for another. This
- * is also what §5 specified for the per-channel breakdown in the first place, and it closes the
- * "wants sort and has none" gap §30.2 recorded against these tables.
- */
-type ChannelRow = { channel: string; marketplace: string | null; units: number; revenue: number; orders: number }
-type PriceRow = { key: string; channel: string; marketplace: string | null; price: string; priceKnown: boolean; buyBox: string; buyBoxKnown: boolean }
-
-const CHANNEL_COLUMNS: ColDef<ChannelRow>[] = [
-  { field: 'channel', headerName: 'Channel', flex: 1, minWidth: 120 },
-  { headerName: 'Market', width: 105, valueGetter: (p) => p.data?.marketplace ?? '—' },
-  { field: 'units', headerName: 'Units', width: 105, ...numericColumn },
-  {
-    field: 'revenue', headerName: 'Revenue', width: 125, ...numericColumn,
-    valueFormatter: (p) => (typeof p.value === 'number' ? p.value.toFixed(2) : ''),
-  },
-  { field: 'orders', headerName: 'Orders', width: 105, ...numericColumn },
+const CHANNEL_COLUMNS: Column<ChannelSales>[] = [
+  { key: 'channel', label: 'Channel', sortable: true, sortValue: (r) => channelLabel(r.channel), render: (r) => channelLabel(r.channel) },
+  { key: 'market', label: 'Market', sortable: true, sortValue: (r) => marketWords(r.marketplace), render: (r) => marketWords(r.marketplace) },
+  { key: 'units', label: 'Units sold', numeric: true, sortable: true, sortValue: (r) => r.units, render: (r) => r.units.toLocaleString('en-GB') },
+  { key: 'orders', label: 'Orders', numeric: true, sortable: true, sortValue: (r) => r.orders, render: (r) => r.orders.toLocaleString('en-GB') },
+  { key: 'revenue', label: 'Revenue', numeric: true, sortable: true, sortValue: (r) => r.revenue, render: (r) => moneyText(r.revenue, r.currency) },
 ]
 
-const PRICE_COLUMNS: ColDef<PriceRow>[] = [
-  { field: 'channel', headerName: 'Channel', flex: 1, minWidth: 120 },
-  { headerName: 'Market', width: 105, valueGetter: (p) => p.data?.marketplace ?? '—' },
-  {
-    headerName: 'Price', width: 125, ...numericColumn,
-    // "Not set" sorts below every real price rather than alphabetically among them.
-    valueGetter: (p) => (p.data?.priceKnown ? Number(p.data.price) : -1),
-    valueFormatter: (p) => (p.data?.priceKnown ? p.data.price : 'Not set'),
-    cellClass: (p) => [...numericColumn.cellClass, ...(p.data?.priceKnown ? [] : ['nds-muted'])],
-  },
-  {
-    headerName: 'Buy box', width: 125, ...numericColumn,
-    valueGetter: (p) => (p.data?.buyBoxKnown ? Number(p.data.buyBox) : -1),
-    valueFormatter: (p) => (p.data?.buyBoxKnown ? p.data.buyBox : 'No observation'),
-    cellClass: (p) => [...numericColumn.cellClass, ...(p.data?.buyBoxKnown ? [] : ['nds-muted'])],
-  },
+/** The Buy box column is drawn only when Nexus has read one: a column of "none read" on every row says nothing. */
+const priceColumns = (withBuyBox: boolean): Column<PriceRowReading>[] => [
+  { key: 'channel', label: 'Channel', render: (r) => r.channel },
+  { key: 'market', label: 'Market', render: (r) => r.market },
+  { key: 'listing', label: 'Listing', render: (r) => r.listing },
+  { key: 'price', label: 'Price', numeric: true, render: (r) => r.price },
+  ...(withBuyBox ? [{ key: 'buyBox', label: 'Buy box', numeric: true, render: (r: PriceRowReading) => r.buyBox ?? 'Not read' }] : []),
 ]
 
-/**
- * A small table is exactly as wide as its columns. `.tableWrap` is `width: auto` on a flex column,
- * which shrank it to the stylesheet's 380px floor, and the four-column pricing table at 475px then
- * clipped its last column to "No…" (measured 2026-09-04, CT.1). The flex column counts at its
- * `minWidth`; +2 is the grid's own border pair.
- */
-function tableWidth<T>(cols: ReadonlyArray<ColDef<T>>): number {
-  return cols.reduce((w, c) => w + (c.width ?? c.minWidth ?? 100), 0) + 2
-}
-
-const SPARK_WIDTH = 320
-const SPARK_HEIGHT = 48
+const UNITS: ChartSeries = { key: 'units', label: 'Units sold per day', color: 'var(--nds-viz-cat-1)', axis: 'left', shape: 'bar' }
+const AVERAGE: ChartSeries = { key: 'average', label: 'Average of 7 days', color: 'var(--nds-viz-cat-2)', axis: 'left' }
 
 function Efficiency({ row }: { row: { spendCents: number; adSalesCents: number; acos: number | null } }) {
   const e = readEfficiency(row)
   // "No sales" is the worst outcome on the table and must not look like the best — so it is a
   // warning, never a dash and never "0%".
   if (e.kind === 'spentNoSales') return <Pill tone="warning">{e.label}</Pill>
-  if (e.kind === 'noSpend') return <span className={styles.unknown}>{e.label}</span>
+  if (e.kind === 'noSpend') return <span className="nds-muted">{e.label}</span>
   return <span>{e.label}</span>
 }
 
@@ -120,58 +75,57 @@ export function AnalyticsAdsTab() {
   return scope === 'master' ? <ProductPerformance /> : <ScopedPerformance />
 }
 
+/** The three answers of one window, together, so the numbers on screen always belong to one choice of days. */
+interface Answers {
+  days: string
+  figures: ApiResult<{ analytics: AnalyticsPayload }>
+  trend: ApiResult<{ trend: TrendPoint[] }>
+  ads: ApiResult<ProductAdsPayload>
+}
+
 function ProductPerformance() {
   const product = useStudioProduct()
+  const { locale } = useStudioScope()
   const [days, setDays] = useState('30')
-  const [analytics, setAnalytics] = useState<AnalyticsPayload | null>(null)
-  const [trend, setTrend] = useState<TrendPoint[]>([])
-  const [ads, setAds] = useState<ProductAdsPayload | null>(null)
-  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
-  const [error, setError] = useState<string | null>(null)
+  const [answers, setAnswers] = useState<Answers | null>(null)
+  const [nonce, setNonce] = useState(0)
+  const retry = useCallback(() => setNonce((n) => n + 1), [])
+  const [settled, setSettled] = useState<string | null>(null)
+  const key = `${days}:${nonce}`
 
-  const load = useCallback(async (signal: AbortSignal) => {
-    setState('loading')
+  useEffect(() => {
+    const controller = new AbortController()
     const window = Number(days)
-    const [a, t, ad] = await Promise.all([
-      apiGet<{ analytics: AnalyticsPayload }>(`/api/products/${product.id}/analytics?days=${window}`, signal),
-      apiGet<{ trend: TrendPoint[] }>(`/api/products/${product.id}/analytics/trend?days=${window}`, signal),
-      apiGet<ProductAdsPayload>(`/api/advertising/product-ads?${adsQuery({
-        productId: product.id, sku: product.sku, asin: product.asin, windowDays: window,
-      })}`, signal),
-    ])
-    if (signal.aborted) return
-    if (!a.ok) { setError(a.message); setState('error'); return }
-    setAnalytics(a.data?.analytics ?? null)
-    setTrend(t.ok ? (t.data?.trend ?? []) : [])
-    // Ads failing must not blank the analytics half — they are separate questions.
-    setAds(ad.ok ? (ad.data ?? null) : null)
-    setError(null)
-    setState('ready')
-  }, [product.id, product.sku, product.asin, days])
+    void Promise.all([
+      apiGet<{ analytics: AnalyticsPayload }>(`/api/products/${product.id}/analytics?days=${window}`, controller.signal),
+      apiGet<{ trend: TrendPoint[] }>(`/api/products/${product.id}/analytics/trend?days=${window}`, controller.signal),
+      apiGet<ProductAdsPayload>(`/api/advertising/product-ads?${adsQuery({ productId: product.id, sku: product.sku, asin: product.asin, windowDays: window })}`, controller.signal),
+    ]).then(([figures, trend, ads]) => {
+      if (controller.signal.aborted) return
+      setAnswers({ days, figures, trend, ads })
+      setSettled(key)
+    })
+    return () => controller.abort()
+  }, [product.id, product.sku, product.asin, days, key])
 
-  useEffect(() => { const controller = new AbortController(); void load(controller.signal); return () => controller.abort() }, [load])
-
-  const sales = useMemo(
-    () => (analytics ? readSales(analytics, { isParent: product.isParent }) : null),
-    [analytics, product.isParent],
-  )
-  const trendReading = useMemo(() => readTrend(trend), [trend])
-  const priceRows = useMemo<PriceRow[]>(
-    // Joined on the coordinate, in a tested pure function — see `joinPriceRows`.
-    () => (analytics ? joinPriceRows(analytics.pricing.currentPrices, analytics.pricing.latestBuyBoxPrices) : []),
-    [analytics],
-  )
-  const adsReading = useMemo(() => readAds(ads), [ads])
+  const analytics = answers?.figures.ok ? answers.figures.data?.analytics ?? null : null
+  const sales = useMemo(() => (analytics ? readSales(analytics) : null), [analytics])
+  const trend = useMemo(() => readTrend(answers?.trend.ok ? answers.trend.data?.trend ?? [] : []), [answers])
+  const priceRows = useMemo(() => (analytics ? readPriceRows(analytics.pricing) : []), [analytics])
+  const pricesWithBuyBox = priceRows.some((r) => r.buyBox !== null)
+  const pricing = useMemo(() => priceColumns(pricesWithBuyBox), [pricesWithBuyBox])
+  const ads = useMemo(() => readAds(answers?.ads.ok ? answers.ads.data ?? null : null, answers && !answers.ads.ok ? answers.ads.message : null), [answers])
+  const variantHref = useCallback((id: string) => `/products/${encodeURIComponent(id)}/edit/studio?tab=analytics${locale ? `&locale=${encodeURIComponent(locale)}` : ''}`, [locale])
 
   const campaignColumns = useMemo<ColDef<AdCampaign>[]>(() => [
     { field: 'name', headerName: 'Campaign', flex: 1, minWidth: 220 },
     { field: 'marketplace', headerName: 'Market', width: 105 },
-    { field: 'status', headerName: 'Status', width: 115 },
+    { field: 'status', headerName: 'Status', width: 115, valueFormatter: (p) => sentence(p.value as string | null) },
     { field: 'impressions', headerName: 'Impressions', width: 140, ...numericColumn },
     { field: 'clicks', headerName: 'Clicks', width: 105, ...numericColumn },
     { field: 'orders', headerName: 'Orders', width: 105, ...numericColumn },
     {
-      headerName: 'Spend', width: 110, ...numericColumn,
+      headerName: 'Spend', width: 120, ...numericColumn,
       valueGetter: (p) => (p.data ? p.data.spendCents / 100 : 0),
       valueFormatter: (p) => money(Math.round((p.value as number) * 100), p.data?.currencyCode ?? null),
     },
@@ -191,17 +145,18 @@ function ProductPerformance() {
     },
   ], [])
 
+  const campaigns = ads.campaigns
   const termColumns = useMemo<ColDef<AdSearchTerm>[]>(() => [
     { field: 'query', headerName: 'Search term', flex: 1, minWidth: 240 },
-    { field: 'matchType', headerName: 'Match', width: 105 },
+    { field: 'matchType', headerName: 'Match', width: 105, valueFormatter: (p) => sentence(p.value as string | null) },
     { field: 'marketplace', headerName: 'Market', width: 105 },
     { field: 'impressions', headerName: 'Impressions', width: 140, ...numericColumn },
     { field: 'clicks', headerName: 'Clicks', width: 105, ...numericColumn },
     { field: 'orders', headerName: 'Orders', width: 105, ...numericColumn },
     {
-      headerName: 'Spend', width: 110, ...numericColumn,
+      headerName: 'Spend', width: 120, ...numericColumn,
       valueGetter: (p) => (p.data ? p.data.spendCents / 100 : 0),
-      valueFormatter: (p) => (p.value as number).toFixed(2),
+      valueFormatter: (p) => money(Math.round((p.value as number) * 100), p.data ? termCurrency(p.data, campaigns) : null),
     },
     {
       headerName: 'ACOS', width: 110, ...numericColumn,
@@ -210,214 +165,105 @@ function ProductPerformance() {
         : p.data?.acos ?? null),
       cellRenderer: (p: { data?: AdSearchTerm }) => (p.data ? <Efficiency row={p.data} /> : null),
     },
-  ], [])
-
-  if (state === 'loading') return <p className={styles.state}>Reading this product’s figures…</p>
-  if (state === 'error') {
-    return (
-      <div className={styles.page}>
-        <p className={styles.error} role="alert">{error}</p>
-      </div>
-    )
-  }
+  ], [campaigns])
 
   const inventory = analytics?.inventory
   const available = readAvailable(inventory?.totalAvailable)
-  const cover = inventory ? readDaysOfInventory(inventory.daysOfInventory) : null
-  const risk = inventory ? readStockoutRisk(inventory.stockoutRisk) : null
+  const cover = readDaysOfInventory(inventory?.daysOfInventory ?? null)
+  const risk = readStockoutRisk(inventory?.stockoutRisk ?? '')
   const reviews = readReviews(analytics?.reviews)
+  const family = (analytics?.variantCount ?? 0) > 0
+  const split = inventory ? stockSplit(inventory.ownAvailable, inventory.amazonAvailable) : null
 
   return (
-    <div className={styles.page}>
-      <header className={styles.head}>
-        <h2 className={styles.title}>Product performance · all destinations</h2>
-        <span className={styles.spacer} />
-        <SegmentedControl
-          options={WINDOWS}
-          value={days}
-          onChange={setDays}
-          aria-label="Reporting window"
-        />
-      </header>
+    <PerformancePage title="Performance · all channels" days={days} onDays={setDays} reading={answers !== null && settled !== key}>
+      {!answers && <PerformanceSkeleton />}
+      {answers && !answers.figures.ok && <ReadFailed what="Sales, stock and prices could not be read" reason={answers.figures.message} onRetry={retry} />}
+      {answers?.figures.ok && !analytics && <ReadFailed what="Sales, stock and prices are not known" reason="The server sent no numbers for this product. That is not a zero." onRetry={retry} />}
 
-      {/* ── sales ────────────────────────────────────────────────── */}
-      <section className={styles.card}>
-        <h3 className={styles.cardTitle}>Sales</h3>
-        {sales?.kind === 'measured' ? (
-          <>
-            <dl className={styles.stats}>
-              <div><dt>Units</dt><dd>{sales.units}</dd></div>
-              <div><dt>Revenue</dt><dd>{sales.revenue.toFixed(2)}</dd></div>
-              <div><dt>Orders</dt><dd>{sales.orders}</dd></div>
-              <div><dt>Units / day</dt><dd>{sales.avgDailyUnits.toFixed(1)}</dd></div>
-              <div>
-                <dt>Stockout days</dt>
-                {/* Through the reading, like its four siblings — a `?? 0` here printed a clean
-                    bill of health for a field the server never sent. */}
-                <dd className={sales.stockoutDays === null ? styles.unknown : undefined}>
-                  {sales.stockoutDays === null ? 'Not known' : sales.stockoutDays}
-                </dd>
-              </div>
-            </dl>
-            {trendReading.empty ? (
-              <p className={styles.unknown}>Not enough daily readings to draw a trend.</p>
-            ) : (
-              <svg
-                className={styles.spark}
-                viewBox={`0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}`}
-                preserveAspectRatio="none"
-                role="img"
-                aria-label={`Daily units over ${days} days, peaking at ${trendReading.max}`}
-              >
-                <path className={styles.sparkLine} d={sparklinePath(trendReading.points, SPARK_WIDTH, SPARK_HEIGHT)} />
-              </svg>
-            )}
-            {analytics && analytics.sales.byChannel.length > 0 && (
-              <div className={styles.tableWrap} style={{ width: tableWidth(CHANNEL_COLUMNS) }}>
-                <NexusGrid<ChannelRow>
-                  rowData={analytics.sales.byChannel as ChannelRow[]}
-                  columnDefs={CHANNEL_COLUMNS}
-                  domLayout="autoHeight"
-                  defaultColDef={DEFAULT_COL_DEF}
-                />
-              </div>
-            )}
-          </>
-        ) : (
-          // The number is refused, and the reason takes its place.
-          <p className={styles.absence}>{sales?.note}</p>
-        )}
-      </section>
+      {analytics && <>
+        <Card header="Sales" headingLevel={3} description={family ? `This product and its ${analytics.variantCount} ${analytics.variantCount === 1 ? 'variant' : 'variants'}, on every channel.` : 'This product, on every channel.'}>
+          {sales?.kind === 'measured' ? (
+            <div className={styles.stack}>
+              <MetricStrip metrics={[
+                { label: 'Units sold', value: sales.units.toLocaleString('en-GB'), hint: `${sales.avgDailyUnits.toFixed(1)} a day` },
+                { label: 'Revenue', ...revenueTile(sales.revenue) },
+                { label: 'Orders', value: sales.orders.toLocaleString('en-GB') },
+                { label: 'Days out of stock', value: sales.stockoutDays === null ? 'Not known' : sales.stockoutDays, hint: family && sales.stockoutDays ? 'at least one variant' : undefined },
+              ]} />
+              {answers && !answers.trend.ok
+                ? <ReadFailed what="The sales per day could not be read" reason={answers.trend.message} onRetry={retry} />
+                : trend.empty
+                  ? <p className={styles.note}>There are not enough days with a sale to draw a chart.</p>
+                  : <PerformanceGraph data={trend.rows} xKey="day" left={UNITS} right={AVERAGE} height={200} />}
+              <DataGrid size="sm" ariaLabel="Sales per channel and market" rows={analytics.sales.byChannel} rowKey={(r) => `${r.channel}:${r.marketplace ?? ''}`} columns={CHANNEL_COLUMNS} maxHeight={TABLE_MAX} />
+            </div>
+          ) : <p className={styles.text}>{sales?.note}</p>}
+        </Card>
 
-      {/*
-        🔴 The whole row is gated on `analytics`, not each figure inside it.
-        With the state `ready` but no payload — a request that succeeded and returned nothing —
-        every card below fell through to its non-null branch: `Available` rendered `?? 0`
-        ("out of stock", the most actionable number on the page, printed exactly when the read
-        failed), and Cover, Stockout risk, Quality and Reviews rendered EMPTY `<dd>`s. Optional
-        chaining made each of them typecheck while producing a blank or a lie.
-      */}
-      {analytics ? (
         <div className={styles.row}>
-          <section className={styles.card}>
-            <h3 className={styles.cardTitle}>Inventory</h3>
-            <dl className={styles.stats}>
-              <div>
-                <dt>Available</dt>
-                {/* A real 0 shows as 0 — out of stock is a fact. An absent value never does. */}
-                <dd className={available.known ? undefined : styles.unknown}>{available.text}</dd>
-              </div>
-              <div>
-                <dt>Cover</dt>
-                <dd className={cover?.known ? undefined : styles.unknown}>{cover?.text ?? 'Not known'}</dd>
-              </div>
-              <div>
-                <dt>Stockout risk</dt>
-                <dd>
-                  {risk
-                    ? <Pill tone={risk.tone}>{risk.label}</Pill>
-                    : <span className={styles.unknown}>Not known</span>}
-                </dd>
-              </div>
-            </dl>
-          </section>
-
-          <section className={styles.card}>
-            <h3 className={styles.cardTitle}>Quality</h3>
-            {analytics.quality.latestScore === null ? (
-              <p className={styles.unknown}>No quality score has been recorded for this product.</p>
-            ) : (
-              <dl className={styles.stats}>
-                <div><dt>Latest score</dt><dd>{analytics.quality.latestScore}</dd></div>
-              </dl>
-            )}
-          </section>
-
-          <section className={styles.card}>
-            <h3 className={styles.cardTitle}>Reviews</h3>
-            {reviews.empty ? (
-              <p className={styles.unknown}>No reviews have been recorded for this product.</p>
-            ) : (
-              <dl className={styles.stats}>
-                {reviews.stats.map((row) => <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
-              </dl>
-            )}
-          </section>
+          <Card header="Stock" headingLevel={3}>
+            <MetricStrip size="sm" metrics={[
+              { label: 'Available', value: available.text, hint: available.known ? split ?? undefined : 'Nexus has no stock count for it' },
+              { label: 'Lasts about', value: cover.text, hint: cover.known ? 'at this speed of sale' : 'needs sales and stock' },
+              { label: 'Risk to run out', value: <Pill tone={risk.tone}>{risk.label}</Pill> },
+            ]} />
+          </Card>
+          <Card header="Quality" headingLevel={3}>
+            {analytics.quality.latestScore === null
+              ? <p className={styles.text}>Nexus has no quality score for this product yet.</p>
+              : <MetricStrip size="sm" metrics={[{ label: 'Latest score', value: analytics.quality.latestScore, hint: 'of 100' },
+                ...(analytics.quality.byChannel.length > 1 ? analytics.quality.byChannel.map((c) => ({ label: channelLabel(c.channel), value: c.score ?? 'Not known' })) : [])]} />}
+          </Card>
+          <Card header="Reviews" headingLevel={3}>
+            {reviews.empty
+              ? <p className={styles.text}>There are no reviews of this product in Nexus.</p>
+              : <MetricStrip size="sm" metrics={reviews.stats.map((row) => ({ label: row.label, value: row.value }))} />}
+          </Card>
         </div>
-      ) : (
-        <section className={styles.card}>
-          <p className={styles.absence}>
-            The server returned no figures for this product, so nothing here is known — including
-            stock. That is an absence of data, not a reading of zero.
-          </p>
-        </section>
-      )}
 
-      {analytics && analytics.pricing.currentPrices.length > 0 && (
-        <section className={styles.card}>
-          <h3 className={styles.cardTitle}>Pricing</h3>
-          <div className={styles.tableWrap} style={{ width: tableWidth(PRICE_COLUMNS) }}>
-            <NexusGrid<PriceRow>
-              rowData={priceRows}
-              columnDefs={PRICE_COLUMNS}
-              domLayout="autoHeight"
-              defaultColDef={DEFAULT_COL_DEF}
-            />
-          </div>
-        </section>
-      )}
+        <VariantsCard rows={analytics.variants} hrefOf={variantHref} days={answers!.days} showStock />
 
-      {/* ── ads ──────────────────────────────────────────────────── */}
-      <header className={styles.head}>
-        <h2 className={styles.title}>Ads</h2>
-        {adsReading.hasAds && <Pill tone="neutral">{adsReading.campaigns.length} campaigns</Pill>}
-        {adsReading.spendingNothingBack > 0 && (
-          <Pill tone="warning">{adsReading.spendingNothingBack} returned nothing</Pill>
-        )}
-      </header>
+        <Card header="Prices" headingLevel={3} description={family ? 'From the lowest to the highest variant, on each listing.' : 'On each listing of this product.'}>
+          {priceRows.length === 0
+            ? <p className={styles.text}>This product is not listed anywhere yet, so there is no price.</p>
+            : <div className={styles.stack}>
+              <DataGrid size="sm" ariaLabel="Prices per listing" rows={priceRows} rowKey={(r) => r.key} columns={pricing} maxHeight={TABLE_MAX} />
+              {!pricesWithBuyBox && <p className={styles.note}>Nexus has read no buy box price in the last 7 days.</p>}
+            </div>}
+        </Card>
+      </>}
 
-      <section className={styles.card}>
-        <p className={styles.absence}>{adsHeadline(adsReading, { isParent: product.isParent })}</p>
-        {adsReading.hasAds && adsReading.summary && (
-          <dl className={styles.stats}>
-            <div><dt>Spend</dt><dd>{money(adsReading.summary.totalSpendCents, adsReading.campaigns[0]?.currencyCode ?? null)}</dd></div>
-            <div><dt>Ad sales</dt><dd>{money(adsReading.summary.totalAdSalesCents, adsReading.campaigns[0]?.currencyCode ?? null)}</dd></div>
-            <div><dt>ACOS</dt><dd>{adsReading.summary.acos === null ? <span className={styles.unknown}>No sales</span> : `${adsReading.summary.acos.toFixed(1)}%`}</dd></div>
-            <div><dt>Ads</dt><dd>{adsReading.summary.productAdCount}</dd></div>
-          </dl>
-        )}
-      </section>
-
-      {adsReading.campaigns.length > 0 && (
-        <section className={styles.card}>
-          <h3 className={styles.cardTitle}>Campaigns</h3>
-          {/*
-            🔴 A height, not `autoHeight`.
-            74 campaigns under `autoHeight` measured 3675px — the grid became the page, and every
-            section below it was pushed out of reach. The grid scrolls inside its own box instead,
-            which is also what makes its header sticky and its sort usable.
-          */}
-          <NexusGrid<AdCampaign>
-            rowData={adsReading.campaigns}
-            columnDefs={campaignColumns}
-            height={GRID_HEIGHT}
-            defaultColDef={DEFAULT_COL_DEF}
-          />
-        </section>
-      )}
-
-      {adsReading.searchTerms.length > 0 && (
-        <section className={styles.card}>
-          <h3 className={styles.cardTitle}>Top search terms</h3>
-          {/* Ten rows at most — it can grow with its content without taking the page over. */}
-          <NexusGrid<AdSearchTerm>
-            rowData={adsReading.searchTerms}
-            columnDefs={termColumns}
-            domLayout="autoHeight"
-            defaultColDef={DEFAULT_COL_DEF}
-          />
-        </section>
-      )}
-    </div>
+      {answers && <Card header="Ads" headingLevel={3} headerAction={ads.hasAds ? <span className={styles.pills}>
+        <Pill tone="neutral">{campaigns.length} {campaigns.length === 1 ? 'campaign' : 'campaigns'}</Pill>
+        {ads.spendingNothingBack > 0 && <Pill tone="warning">{ads.spendingNothingBack} sold nothing</Pill>}
+      </span> : undefined}>
+        <div className={styles.stack}>
+          {ads.failed !== null
+            ? <ReadFailed what="The ads could not be read" reason={`${adsHeadline(ads)} ${ads.failed}`} onRetry={retry} />
+            : <p className={styles.text}>{adsHeadline(ads, { isParent: product.isParent })}</p>}
+          {ads.hasAds && ads.money.map((m) => (
+            <MetricStrip key={m.currency ?? 'unknown'} metrics={[
+              { label: 'Spend', value: money(m.spendCents, m.currency) },
+              { label: 'Ad sales', value: money(m.adSalesCents, m.currency) },
+              { label: 'ACOS', value: m.acos === null ? 'No sales' : `${m.acos.toFixed(1)}%` },
+              ...(ads.summary && ads.money.length === 1 ? [{ label: 'Ads', value: ads.summary.productAdCount.toLocaleString('en-GB') }] : []),
+            ]} />
+          ))}
+          {campaigns.length > 0 && <>
+            <h4 className={styles.subhead}>Campaigns</h4>
+            {/* A height, not `autoHeight`: 74 campaigns measured 3,675 px and pushed the rest of the page out of reach. */}
+            <NexusGrid<AdCampaign> rowData={campaigns} columnDefs={campaignColumns} height={GRID_HEIGHT} defaultColDef={DEFAULT_COL_DEF} />
+          </>}
+          {ads.searchTerms.length > 0 && <>
+            <h4 className={styles.subhead}>Top search terms</h4>
+            <NexusGrid<AdSearchTerm> rowData={ads.searchTerms} columnDefs={termColumns} domLayout="autoHeight" defaultColDef={DEFAULT_COL_DEF} />
+          </>}
+        </div>
+      </Card>}
+    </PerformancePage>
   )
 }
+
+/** `ENABLED` → `Enabled`: a code is not a word on a screen. */
+const sentence = (code: string | null | undefined) => (code ? code.charAt(0).toUpperCase() + code.slice(1).toLowerCase().replace(/_/g, ' ') : '—')

@@ -9,6 +9,8 @@ import { Button } from '@/design-system/primitives'
 import { useLiveShopifySchema } from '../shopify/useLiveShopifySchema'
 import { useStudioProduct, useStudioScope } from '../contracts'
 import { NoMarketState } from '../NoMarketState'
+import { CHANNELS_SETTINGS } from '../presence/connection'
+import Link from '@/lib/workspaces/Link'
 
 import { ProductSheet } from './ProductSheet'
 import type { ChannelScopeChannel } from './channel/types'
@@ -49,7 +51,10 @@ export function ProductSheetTab({ productId: override, shopifySchema }: ProductS
 
   return (<>
     {recoveryAt && recoveryAt === recoveryKey && <Banner tone="warning" action={<Button size="sm" onClick={() => setTab('shopify-family')}>Review recovered changes</Button>}>A recovery copy from the previous Shopify editor is retained in this browser. Review it in Product family.</Banner>}
-    {capabilities.error && <Banner tone="warning" action={<Button size="sm" onClick={() => void capabilities.refresh()}>Try again</Button>}>{capabilities.error}</Banner>}
+    {capabilities.error && <Banner tone="warning" title="Shopify's own fields could not be read" action={<>
+      <Button asChild size="sm" variant="link"><Link href={CHANNELS_SETTINGS.href}>{CHANNELS_SETTINGS.label}</Link></Button>
+      <Button size="sm" onClick={() => void capabilities.refresh()}>Try again</Button>
+    </>}>{capabilities.error}</Banner>}
     <ProductSheet
       scope="channel"
       // Remounting on a coordinate change is deliberate: an in-flight write belongs to the

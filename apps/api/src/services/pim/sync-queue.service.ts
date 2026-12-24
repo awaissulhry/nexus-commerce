@@ -74,6 +74,12 @@ export interface SyncQueueRow {
   aliasResolved: boolean
   targetChannel: string
   targetRegion: string | null
+  /** The market of the listing the row is for (`targetRegion` can hold a region instead). */
+  marketplace: string | null
+  /** The account the row was made for; null = an old row that did not record it. */
+  accountId: string | null
+  /** A newer row for the same listing and field exists: this one failed and nothing is lost. */
+  replaced: boolean
   syncType: string
   syncStatus: string
   /** REQUIRED. Null = never synced; a value = it completed, so it is not stuck. */
@@ -208,12 +214,14 @@ export async function getProductSyncQueue(input: {
       ...(input.channel || input.marketplace ? [] : [{ productId: { in: familyIds } }]),
       { channelListingId: { in: listingIds } },
     ],
+    // The market is the LISTING's (above). A row's own `targetRegion` can hold the region ("EU") instead of the market.
     ...(input.channel ? { targetChannel: input.channel as never } : {}),
-    ...(input.marketplace ? { targetRegion: input.marketplace } : {}),
-    // A listing can be reassigned. Its current owner cannot attribute an old job.
+    // A listing can be reassigned, so the row says its account itself: the column every writer fills (`outbound-rows`).
+    // Asking the payload for it alone matched no row at all, and every channel read "nothing failed".
     ...(destination ? { AND: [{ OR: [
-      { payload: { path: ['accountId'], equals: destination.accountId } },
-      { payload: { path: ['channelConnectionId'], equals: destination.accountId } },
+      { channelConnectionId: destination.accountId },
+      { channelConnectionId: null, payload: { path: ['accountId'], equals: destination.accountId } },
+      { channelConnectionId: null, payload: { path: ['channelConnectionId'], equals: destination.accountId } },
     ] }] } : {}),
   }
 
@@ -309,7 +317,7 @@ export async function getProductSyncQueue(input: {
   const pageListings = pageListingIds.length
     ? await prisma.channelListing.findMany({
         where: { id: { in: pageListingIds } },
-        select: { id: true, productId: true, aliasId: true, aliasKey: true },
+        select: { id: true, productId: true, aliasId: true, aliasKey: true, marketplace: true, channelConnectionId: true },
       })
     : []
   const listingById = new Map(pageListings.map((l) => [l.id, l]))
@@ -322,13 +330,16 @@ export async function getProductSyncQueue(input: {
     ? await prisma.product.findMany({ where: { id: { in: skuIds } }, select: { id: true, sku: true } })
     : []
   const skuById = new Map(skuRows.map((p) => [p.id, p.sku]))
+  // A failed row with a newer one for the same listing and field needs nobody: the newer value counts (`queue-retry`).
+  const failed = rows.filter((r) => r.isDead || r.syncStatus === 'FAILED')
+  const replaced = failed.length ? await (await import('../sync-logs/queue-retry.service.js')).overtakenRows(failed) : new Set<string>()
 
   return {
     sources: [
-      { source: 'OutboundSyncQueue', queried: true, status: 'ok', sentence: 'This console reads queued writes linked to this product family.' },
-      { source: 'ListingIssue', queried: false, status: 'not-queried', sentence: 'Listing issues are not queried by this console.' },
-      { source: 'AmazonSuppression', queried: false, status: 'not-queried', sentence: 'Amazon suppressions are not queried by this console.' },
-      { source: 'ChannelListing.validationStatus', queried: false, status: 'not-queried', sentence: 'Listing validation status is not queried by this console.' },
+      { source: 'OutboundSyncQueue', queried: true, status: 'ok', sentence: 'This list shows the updates Nexus sends for this product.' },
+      { source: 'ListingIssue', queried: false, status: 'not-queried', sentence: 'Problems that a channel reports about a listing are on Listings, not in this list.' },
+      { source: 'AmazonSuppression', queried: false, status: 'not-queried', sentence: 'Listings that Amazon hides from search are on Listings, not in this list.' },
+      { source: 'ChannelListing.validationStatus', queried: false, status: 'not-queried', sentence: 'The check of a listing’s data is in “What to fix”, not in this list.' },
     ],
     scope: {
       productId: rootId,
@@ -337,7 +348,7 @@ export async function getProductSyncQueue(input: {
       marketplace: input.marketplace ?? null,
       filter,
       coverageNote:
-        destination ? 'Only queue entries with a matching listing and recorded account are shown. Older jobs without account attribution are excluded, including jobs linked to a listing that has since changed accounts.' : 'Only queue entries linked to this product family are shown. Entries without product or listing attribution are excluded.',
+        destination ? 'Updates of this product on this market and account. Old updates that did not record their account are only in Sync Logs.' : 'Updates of this product and its variants on every channel. Updates that name no product are only in Sync Logs.',
     },
     counts: { all, dead, retrying, stuck },
     stuckThresholdHours: STUCK_THRESHOLD_HOURS,
@@ -360,6 +371,9 @@ export async function getProductSyncQueue(input: {
       aliasResolved: Boolean(listing),
       targetChannel: String(r.targetChannel),
       targetRegion: r.targetRegion,
+      marketplace: listing?.marketplace ?? r.targetRegion,
+      accountId: r.channelConnectionId ?? null,
+      replaced: replaced.has(r.id),
       syncType: r.syncType,
       syncStatus: String(r.syncStatus),
       syncedAt: r.syncedAt?.toISOString() ?? null,

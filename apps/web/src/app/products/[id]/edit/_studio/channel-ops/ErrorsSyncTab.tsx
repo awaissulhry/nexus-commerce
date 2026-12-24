@@ -1,67 +1,45 @@
 'use client'
 
-/**
- * PES.3 — the route half of the Errors & Sync console: read the coordinate, render the pane.
- *
- * Split from the console itself for the same reason every other lane splits it: the pane takes
- * plain props and can be rendered in a test without the frame's providers, while this file is the
- * only place that knows about `useStudioScope()`.
- */
+/** Needs attention — what to fix (readiness), and the updates that did not reach the channel. */
 import { useCallback } from 'react'
 
+import { TooltipPortalProvider } from '@/design-system/primitives'
+import { useRouter } from '@/lib/workspaces/navigation'
+
 import { useStudioProduct, useStudioRecord, useStudioScope } from '../contracts'
-import { ReadinessPanel } from './ReadinessPanel'
 import { ErrorsSyncConsole } from './ErrorsSyncConsole'
+import { ReadinessPanel } from './ReadinessPanel'
+import type { SyncQueueRow } from './syncQueue'
+import styles from './readiness.module.css'
 
 export function ErrorsSyncTab() {
-  const { coordinate, options, scope, setTab, accountId, listingId } = useStudioScope()
+  const { coordinate, setTab, accountId, listingId, locale } = useStudioScope()
   const product = useStudioProduct()
   const record = useStudioRecord()
+  const router = useRouter()
 
   /**
-   * Jump to the row, or to the sheet when the row cannot be known.
-   *
-   * PES.5 now resolves the alias server-side for 396 of 441 rows, returning COMPONENTS
-   * (`aliasId` / `aliasKey` / `aliasResolved`) rather than a composed id — so the composition stays
-   * here, where the format lives (hub #143). `rowId` is null for the 45 that are product-only; those
-   * land on the sheet rather than on a row guessed from `primary:`.
+   * The row an update is about. On its own channel: the sheet of this scope, with the row open (both writes land in one
+   * navigation, `contracts.tsx`). From the Shared product: the sheet of that channel, market and account. Without a
+   * known listing (an old update) the sheet opens, never a row that was guessed.
    */
-  /**
-   * Jump to the row, or to the sheet when the row cannot be known.
-   *
-   * Both writes land now: PES.1 coalesces every URL patch in a tick into ONE navigation against the
-   * freshest URL (`contracts.tsx:636`), so `setTab` no longer loses `rec` to `record.open`. Before
-   * that fix this was tab-only and the control said "Open sheet", because nothing may claim a
-   * precision the navigation cannot deliver.
-   *
-   * `rowId` is null for the ~10% of rows whose alias the server could not resolve; those still
-   * reach the sheet rather than a row guessed from `primary:`.
-   */
-  const jump = useCallback(
-    (rowId: string | null) => {
-      setTab('sheet')
-      if (rowId) record.open(rowId)
-    },
-    [setTab, record],
-  )
-
-  if (!coordinate) return <ReadinessPanel />
-
-  const label =
-    options.channels.find((c) => c.id === scope)?.label ?? `${coordinate.channel} · ${coordinate.marketplace}`
+  const jump = useCallback((row: SyncQueueRow, rowId: string | null) => {
+    if (coordinate) { setTab('sheet'); if (rowId) record.open(rowId); return }
+    const query = new URLSearchParams({ scope: row.targetChannel })
+    if (row.marketplace) query.set('market', row.marketplace)
+    if (row.accountId) query.set('account', row.accountId)
+    if (rowId) query.set('rec', rowId)
+    router.push(`/products/${encodeURIComponent(product.id)}/edit/studio?${query}`)
+  }, [coordinate, setTab, record, router, product.id])
 
   return (
-    <>
-    <ReadinessPanel />
-    <ErrorsSyncConsole
-      productId={product.id}
-      channel={coordinate.channel}
-      marketplace={coordinate.marketplace}
-      accountId={accountId}
-      listingId={listingId}
-      scopeLabel={label}
-      onJumpToRow={jump}
-    />
-    </>
+    <TooltipPortalProvider>
+      <div className={styles.page}>
+        <ReadinessPanel />
+        <ErrorsSyncConsole key={JSON.stringify([coordinate, accountId, listingId, locale])} productId={product.id}
+          channel={coordinate?.channel ?? null} marketplace={coordinate?.marketplace} accountId={coordinate ? accountId : undefined} listingId={coordinate ? listingId : undefined}
+          onJumpToRow={jump} />
+      </div>
+    </TooltipPortalProvider>
   )
 }

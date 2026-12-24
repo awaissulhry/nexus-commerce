@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { retiresOnSave, shortcutHintState } from './shortcutHint'
+import { retiresOnSave, sheetKeysHint, shortcutHintState } from './shortcutHint'
 
 describe('§14.6 — the shortcut hint retires; the way back does not', () => {
   it('shows the hint to an operator who has never saved', () => {
@@ -54,5 +54,15 @@ describe('retiresOnSave — a SUCCESSFUL edit, never an attempted one', () => {
     // would take the help away at the moment it started earning its line.
     expect(retiresOnSave(null)).toBe(false)
     expect(retiresOnSave(undefined)).toBe(false)
+  })
+})
+
+describe('the keys, in words', () => {
+  it('names the undo key of the computer in front of the person, and what it does', () => {
+    expect(sheetKeysHint('MacIntel')).toMatch(/⌘Z undoes$/)
+    for (const platform of ['Win32', 'Linux x86_64', null, undefined]) {
+      expect(sheetKeysHint(platform)).toMatch(/Ctrl\+Z undoes$/)
+      expect(sheetKeysHint(platform)).not.toContain('⌘')
+    }
   })
 })

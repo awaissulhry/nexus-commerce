@@ -1,15 +1,19 @@
 'use client'
 
-/** Activity reads only explicitly attributed product/listing events. Audit access
- * remains with the audit log's existing permission boundary. */
+/**
+ * Activity, in two views: this product's publishes, and everything else that was changed here. The audit log keeps its
+ * own permission: this page shows the product's event log only.
+ */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { FileUp, History, Image as ImageIcon, Pencil } from 'lucide-react'
 
 import type { HistoryRun, HistoryTotals } from '@nexus/shared/publication-history'
 import type { StudioPublishScope, StudioRetrySelection } from '@nexus/shared/studio-publication'
 import { fillResultSentence } from '@nexus/shared/publish-actions'
-import { Button, Pill, SegmentedControl } from '@/design-system/primitives'
+import { Button, SegmentedControl, Skeleton, TooltipPortalProvider } from '@/design-system/primitives'
 
-import { Banner, ProgressBar, useToast } from '@/design-system/components'
+import { Banner, Card, EmptyState, useToast } from '@/design-system/components'
+import { formatDate } from '@/design-system/lib/format'
 import { PublishRuns } from '@/app/products/_publication/history/PublishRuns'
 import { PublishHistoryHost, type PublishHistoryHostValue } from '@/app/products/_publication/history/PublishRunDrawer'
 import { historyRequest, parseHistoryDeepLink, requestSheetLanding, sheetFieldHints, sheetRowIdOf, type RunUndo } from '@/app/products/_publication/history/runActions'
@@ -18,117 +22,93 @@ import { StudioPublishDialog } from '../StudioPublishDialog'
 import { retryPublishScope, undoPublishScope } from '../listingScope'
 import { readPublishActions, writePublishActions } from '../sheet/publishActionsApi'
 import { useWorkspaceRead } from '../useWorkspaceRead'
-import {
-  groupEvents, readValue, summariseActivity, type EventKind, type ProductEvent,
-} from './activity/readEvents'
+import { byDay, groupEvents, readValue, shortValues, type EventGroup, type EventKind, type ProductEvent } from './activity/readEvents'
 import styles from './analytics.module.css'
 
-const KIND_TONE: Record<EventKind, 'info' | 'success' | 'warning' | 'neutral'> = {
-  images: 'info', import: 'neutral', bulk: 'warning', other: 'neutral',
-}
+const KIND_ICON: Record<EventKind, typeof Pencil> = { images: ImageIcon, import: FileUp, edit: Pencil, other: History }
+const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
 interface ActivityPage { events: ProductEvent[]; nextCursor: string | null; coverageNote: string }
 
-/** Everything attributed to this product. `viewSwitch` sits above it, in the same page. */
+/** The page of both views: its title, the choice of the view on the right, and its own scroll. */
+function ActivityPageFrame({ viewSwitch, children }: { viewSwitch: ReactNode; children: ReactNode }) {
+  return (
+    <TooltipPortalProvider>
+      <div className={styles.page}>
+        <header className={styles.head}>
+          <h2 className={styles.title}>Activity</h2>
+          <span className={styles.spacer} />
+          {viewSwitch}
+        </header>
+        {children}
+      </div>
+    </TooltipPortalProvider>
+  )
+}
+
+/** One act: when, what, the new value, on which product, by whom. Long values open under the row. */
+function ActivityRow({ group }: { group: EventGroup }) {
+  const [open, setOpen] = useState(false)
+  const { reading, skus, events } = group
+  const Icon = KIND_ICON[reading.kind]
+  const short = shortValues(reading.fields)
+  const products = skus.length > 1 ? `${skus.length} products` : skus[0] ?? null
+  // The same thing several times on one product ("Photo added", six times) states its number.
+  const times = group.grouped && skus.length <= 1 ? `${events.length} times` : null
+  return (
+    <li className={styles.eventRow}>
+      <time className={styles.eventWhen} dateTime={group.at}>{timeOf(group.at)}</time>
+      <Icon size={16} className={styles.eventIcon} aria-hidden />
+      <div className={styles.eventMain}>
+        <p className={styles.eventTitle}>
+          <strong>{reading.title}</strong>
+          {short && <span>{short}</span>}
+          {reading.fields && !short && <Button size="sm" variant="link" inline aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? 'Hide the new values' : 'Show the new values'}</Button>}
+        </p>
+        <p className={styles.eventDetail}>{[products, reading.detail, times, reading.actor].filter(Boolean).join(' · ')}</p>
+        {open && reading.fields && (
+          <dl className={styles.delta}>
+            {reading.fields.map((f) => <div key={f.field}><dt>{f.label}</dt><dd>{readValue(f.value)}</dd></div>)}
+          </dl>
+        )}
+      </div>
+    </li>
+  )
+}
+
+/** Everything that was changed here beside the publishes. Mounted once per place: another market starts a new list. */
 function AllActivity({ viewSwitch }: { viewSwitch: ReactNode }) {
   const [events, setEvents] = useState<ProductEvent[]>([])
   const [cursor, setCursor] = useState<string>()
-  const [expanded, setExpanded] = useState<Set<string>>(new Set())
-  const read = useWorkspaceRead<ActivityPage>('activity', cursor ? new URLSearchParams({ cursor }).toString() : '')
+  const [nonce, setNonce] = useState(0)
+  const [last, setLast] = useState<ActivityPage | null>(null)
+  const read = useWorkspaceRead<ActivityPage>('activity', cursor ? new URLSearchParams({ cursor }).toString() : '', nonce)
   useEffect(() => {
-    if (read.data) setEvents(previous => cursor ? [...previous, ...read.data!.events.filter(event => !previous.some(old => old.id === event.id))] : read.data!.events)
+    if (!read.data) return
+    const page = read.data
+    setLast(page)
+    setEvents(previous => cursor ? [...previous, ...page.events.filter(event => !previous.some(old => old.id === event.id))] : page.events)
   }, [read.data, cursor])
 
-  const groups = useMemo(() => groupEvents(events ?? []), [events])
-  const summary = useMemo(() => summariseActivity(events ?? []), [events])
-
-  const toggle = useCallback((id: string) => {
-    setExpanded((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id); else next.add(id)
-      return next
-    })
-  }, [])
+  const days = useMemo(() => byDay(groupEvents(events), formatDate), [events])
+  const retry = <Button size="sm" onClick={() => setNonce(n => n + 1)}>Try again</Button>
 
   return (
-    <div className={styles.page}>
-      {viewSwitch}
-      <header className={styles.head}>
-        <h2 className={styles.title}>Activity</h2>
-        {summary.total > 0 && (
-          <>
-            <Pill tone="neutral">{summary.total} {summary.total === 1 ? 'event' : 'events'}</Pill>
-            {summary.firstAt && (
-              <span className={styles.unknown}>
-                since {new Date(summary.firstAt).toLocaleDateString()}
-              </span>
-            )}
-          </>
-        )}
-      </header>
-
-      {read.loading && <ProgressBar indeterminate ariaLabel="Reading activity for the selected scope" />}
-      {read.error && <Banner tone="danger">{read.error}</Banner>}
-      {read.data && <Banner tone="neutral">{read.data.coverageNote}</Banner>}
-      {!read.loading && !read.error && summary.total === 0 && <p className={styles.state}>No attributed activity has been recorded in this scope.</p>}
-
-      {groups.length > 0 && (
-        <section className={styles.card}>
-          {groups.map((group) => {
-            const r = group.reading
-            const open = expanded.has(group.id)
-            return (
-              <div key={group.id} className={styles.eventRow}>
-                <div className={styles.eventMain}>
-                  <Pill tone={KIND_TONE[r.kind]}>{r.title}</Pill>
-                  {/* A group states its own size — summarising, not dropping. */}
-                  {group.grouped && (
-                    <span className={styles.unknown}>{group.events.length} events</span>
-                  )}
-                  {r.detail && <span className={styles.eventDetail}>{r.detail}</span>}
-                  {r.actor && <span className={styles.unknown}>{r.actor}</span>}
-                  <span className={styles.spacer} />
-                  <span className={styles.eventWhen}>
-                    {new Date(group.at).toLocaleString()}
-                  </span>
-                  {/* Offered only where there is something behind it. */}
-                  {r.fields && (
-                    <Button size="sm" variant="ghost" onClick={() => toggle(group.id)}>
-                      {open ? 'Hide' : `${r.fields.length} change${r.fields.length === 1 ? '' : 's'}`}
-                    </Button>
-                  )}
-                </div>
-                {open && r.fields && (
-                  /*
-                   * 🔴 A description list, not a grid and not a table.
-                   *
-                   * This is one or two field→value pairs inside an expanded row — a property list,
-                   * which `<dl>` is the semantic element for. The programme rule that grid chrome
-                   * lives in the engine is about GRIDS: there is nothing here to sort, filter,
-                   * virtualise or customise, and mounting an AG instance per expanded row would put
-                   * several on screen at once to render four words. It also counts against neither
-                   * arm of `check-grid-kit-ratchet`, so this is not a way around the gate — the
-                   * gate is green either way.
-                   */
-                  <dl className={styles.delta}>
-                    {r.fields.map((f) => (
-                      <div key={f.field}>
-                        <dt>{f.field}</dt>
-                        <dd className={f.value === null ? styles.unknown : undefined}>
-                          {readValue(f.value)}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                )}
-              </div>
-            )
-          })}
-        </section>
+    <ActivityPageFrame viewSwitch={viewSwitch}>
+      {read.error && !last && <Banner tone="danger" title="The activity could not be read" action={retry}>{read.error}</Banner>}
+      {!last && !read.error && (
+        <Card padded><div className={styles.skeleton} role="status" aria-label="Reading the activity">{[70, 55, 65, 50].map((width, i) => <Skeleton key={i} height={16} width={`${width}%`} />)}</div></Card>
       )}
-
-      {read.data?.nextCursor && <Button disabled={read.loading} onClick={() => setCursor(read.data!.nextCursor!)}>Load earlier activity</Button>}
-    </div>
+      {last && events.length === 0 && <Card padded><EmptyState icon={<History size={22} aria-hidden />} title="Nothing was changed here yet" description={last.coverageNote} /></Card>}
+      {days.map(({ day, groups }) => (
+        <Card key={day} header={day} headingLevel={3}>
+          <ul className={styles.events}>{groups.map(group => <ActivityRow key={group.id} group={group} />)}</ul>
+        </Card>
+      ))}
+      {read.error && last && <Banner tone="danger" title="Earlier activity could not be read" action={retry}>{read.error}</Banner>}
+      {last?.nextCursor && !read.error && <div><Button aria-busy={read.loading || undefined} heldReason={read.loading ? 'Reading the earlier activity.' : null} onClick={() => setCursor(last.nextCursor!)}>{read.loading ? 'Reading…' : 'Show earlier activity'}</Button></div>}
+      {last && events.length > 0 && <p className={styles.note}>{last.coverageNote}</p>}
+    </ActivityPageFrame>
   )
 }
 
@@ -222,16 +202,15 @@ export function ActivityTab() {
       size="sm"
       value={view ?? 'publishes'}
       onChange={choose}
-      options={[{ value: 'publishes', label: publishesLabel }, { value: 'all', label: 'All activity' }]}
+      options={[{ value: 'publishes', label: publishesLabel }, { value: 'all', label: 'All changes' }]}
     />
   )
 
-  if (view === 'all') return <AllActivity viewSwitch={viewSwitch} />
+  if (view === 'all') return <AllActivity key={JSON.stringify([product.id, scope.scope, scope.market, scope.accountId, scope.listingId])} viewSwitch={viewSwitch} />
   return (
-    <div className={styles.page}>
-      {viewSwitch}
+    <ActivityPageFrame viewSwitch={viewSwitch}>
       {view === null
-        ? <ProgressBar indeterminate ariaLabel="Reading this product's publishes" />
+        ? <Card padded><div className={styles.skeleton} role="status" aria-label="Reading this product's publishes">{[70, 55, 65, 50].map((width, i) => <Skeleton key={i} height={16} width={`${width}%`} />)}</div></Card>
         : (
           <PublishHistoryHost value={host}>
             <PublishRuns scope="product" productId={product.id} />
@@ -242,6 +221,6 @@ export function ActivityTab() {
       {retry && <StudioPublishDialog onClose={() => setRetry(null)}
         initialDestination={retryPublishScope(retry.destination)}
         initialSelection={{ productIds: retry.productIds, fieldIds: retry.fieldIds }} />}
-    </div>
+    </ActivityPageFrame>
   )
 }

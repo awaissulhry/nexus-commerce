@@ -10,7 +10,7 @@
  *   Live alerts    the six SSE sync alerts, newest first, at most five, each dismissible (ControlTowerBanner)
  *   Grid           one row per product, its variants under it (Expand all / Collapse all; a filter opens every one), tick → Push now,
  *                  one column per channel: a cell per market with status, number, when, "suppressed"; Preview (the
- *                  read-only delta), Push now (= Resync), Suppress / Activate (offerActive) — none on FBA cells.
+ *                  read-only delta), Push now (PushNowDialog: the stock number, asked first), Suppress / Activate (offerActive) — none on FBA cells.
  *                  Toolbar: search SKU, Status (several), Channel, Clear · Expand all, Collapse all, Dead letters (DLQ
  *                  badge → the outbound queue), Retry failed…, Columns (+ density). Footer: count, pager, keys.
  *   Push heal      the heal job's rules (ST-1 §2.2 "Push failures") and its last run
@@ -41,15 +41,16 @@ import { useChildRows } from '../../_ui/table/useChildRows'
 import { DENSITY_SIZE } from '../sync-control/sync-control-shared'
 import { OLD_PAGES } from './syncApi'
 import {
-  DEAD_LETTERS_URL, OUTBOUND_QUEUE_PAGE, SYNC_DIAGNOSTICS_URL, orderEventsUrl, patchOfferActive, postResync,
+  DEAD_LETTERS_URL, OUTBOUND_QUEUE_PAGE, SYNC_DIAGNOSTICS_URL, orderEventsUrl, patchOfferActive,
   readControlTower, readDelta, type WriteAnswer,
 } from './syncPushApi'
 import {
   ALERT_TYPES, PUSH_MAX, STATUS_TONE, STATUS_WORDS, addAlert, alertWords, cellKey, deltaLines, deltaSentence, fbaKeys, filterTower,
-  isNeedsYou, pct, problemWords, problemsByChannel, pushTickWords, pushable, resyncManyWords, resyncWords, failedListings, retryScopeWords, rowStatus,
+  isNeedsYou, pct, problemWords, problemsByChannel, pushTickWords, pushable, failedListings, retryScopeWords, rowStatus,
   shownCells, statusChipWords, statusCounts, suppressWords, tickedPush, towerChannels, towerItems, whereWords, worstOf,
   type DeltaAnswer, type PushAlert, type TowerCell, type TowerItem, type TowerRow,
 } from './syncPushModel'
+import { PushNowDialog } from './PushNowDialog'
 import { channelWord, type Row } from './syncModel'
 import { AREA_PAGE_SIZES, DEFAULT_SYNC_PARAMS, NEEDS_YOU, PUSH_STATUSES, type PushStatus, type SyncParams } from './syncParams'
 import s from './sync.module.css'
@@ -64,7 +65,7 @@ const VARIANT_WORDS = (i: TowerItem) => `${i.kids.length} ${i.kids.length === 1 
 const NAME_OF = (i: TowerItem) => i.name
 const NONE: ReadonlySet<string> = new Set()
 const NOT_PUSHABLE = 'Nothing to push here: Amazon-managed (FBA), or not listed'
-const FOOT = 'Push now = the Resync route the control tower used. Suppress / Activate turns the offer off or on (not a stock number) and is never offered on FBA cells. Counts follow the filters.'
+const FOOT = 'Push now sends the stock number again, never the price. Suppress / Activate turns the offer off or on (not a stock number) and is never offered on FBA cells. Counts follow the filters.'
 
 export interface SyncPushProps {
   state: SyncParams
@@ -139,9 +140,8 @@ function useAlerts() {
   return { alerts, dismiss }
 }
 
+/** Push now is asked in its own window (PushNowDialog); this is the offer's off / on. */
 type Ask =
-  | { kind: 'resync'; cell: TowerCell; sku: string }
-  | { kind: 'resyncMany'; listingIds: string[] }
   | { kind: 'suppress'; cell: TowerCell; row: TowerRow; activate: boolean }
 
 export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone }: SyncPushProps) {
@@ -219,20 +219,9 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
   const run = useCallback(async (next: Ask) => {
     setBusy(next.kind)
     try {
-      if (next.kind === 'resync') {
-        const label = whereWords(next.cell.channel, next.cell.marketplace)
-        const a = await postResync([next.cell.channelListingId])
-        const job = typeof a.body?.jobId === 'string' ? ` · job ${a.body.jobId.slice(-6)}` : ''
-        answered(a, `Resync queued · ${next.sku} on ${label}${job}`)
-      } else if (next.kind === 'resyncMany') {
-        const a = await postResync(next.listingIds)
-        const job = typeof a.body?.jobId === 'string' ? ` · job ${a.body.jobId.slice(-6)}` : ''
-        if (answered(a, `Resync queued · ${next.listingIds.length.toLocaleString('en-GB')} ${next.listingIds.length === 1 ? 'listing' : 'listings'}${job}`)) clearTicks()
-      } else {
-        const label = whereWords(next.cell.channel, next.cell.marketplace)
-        const a = await patchOfferActive(next.row.productId, next.cell.channel, next.cell.marketplace, next.activate)
-        answered(a, `${next.activate ? 'Activate' : 'Suppress'} · ${next.row.sku} on ${label}`)
-      }
+      const label = whereWords(next.cell.channel, next.cell.marketplace)
+      const a = await patchOfferActive(next.row.productId, next.cell.channel, next.cell.marketplace, next.activate)
+      answered(a, `${next.activate ? 'Activate' : 'Suppress'} · ${next.row.sku} on ${label}`)
     } catch (e) {
       setNotice({ tone: 'danger', text: e instanceof Error ? e.message : String(e) })
     } finally {
@@ -241,7 +230,9 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
       setPreview(null)
       void tower.refresh()
     }
-  }, [answered, tower, clearTicks])
+  }, [answered, tower])
+  const [push, setPush] = useState<{ listingIds: string[]; scope: string; ticked?: boolean } | null>(null)
+  const pushOne = useCallback((cell: TowerCell, sku: string) => { setPreview(null); setPush({ listingIds: [cell.channelListingId], scope: `${sku} on ${whereWords(cell.channel, cell.marketplace)}` }) }, [])
 
   // Retry failed follows the screen: the failed listings under the search and the filters, on every page.
   const failed = useMemo(() => failedListings(filtered, state.channels, fba), [filtered, state.channels, fba])
@@ -311,7 +302,7 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
       return [
         ...(cells.length > 1 ? [{ id: `${id}:h`, heading: true, label: whereWords(c.channel, c.marketplace) }] : []),
         { id: `${id}:preview`, label: 'Preview the push…', icon: <Eye size={13} aria-hidden />, onSelect: () => setPreview({ cell: c, sku: row.sku }) },
-        { id: `${id}:push`, label: 'Push now…', icon: <Send size={13} aria-hidden />, onSelect: () => setAsk({ kind: 'resync', cell: c, sku: row.sku }), ...why },
+        { id: `${id}:push`, label: 'Push now…', icon: <Send size={13} aria-hidden />, onSelect: () => pushOne(c, row.sku), ...why },
         { id: `${id}:offer`, label: c.offerActive ? 'Suppress pushes…' : 'Activate pushes…', icon: c.offerActive ? <Pause size={13} aria-hidden /> : <Play size={13} aria-hidden />,
           onSelect: () => setAsk({ kind: 'suppress', cell: c, row, activate: !c.offerActive }), ...why },
       ]
@@ -408,9 +399,10 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
   )
   const countWords = `${isNeedsYou(state.pushStatus) ? 'Needs you' : `Status: ${statusChipWords(state.pushStatus)}`} · ${skus ?? '…'} ${skus === 1 ? 'SKU' : 'SKUs'}`
 
-  const tooMany = ticked.listingIds.length > PUSH_MAX ? `One push takes at most ${PUSH_MAX.toLocaleString('en-GB')} listings: tick fewer rows` : null
+  const tooMany = ticked.listingIds.length > PUSH_MAX ? `One push takes at most ${PUSH_MAX.toLocaleString('en-GB')} listings: tick fewer rows`
+    : ticked.listingIds.length === 0 ? 'A main product has no stock number of its own: tick its sizes' : null
   const pushTicked = (
-    <Button size="sm" touch={phone} variant="primary" heldReason={held ?? tooMany} onClick={() => setAsk({ kind: 'resyncMany', listingIds: ticked.listingIds })}><Send size={13} aria-hidden /> Push now…</Button>
+    <Button size="sm" touch={phone} variant="primary" heldReason={held ?? tooMany} onClick={() => setPush({ listingIds: ticked.listingIds, scope: pushTickWords(ticked), ticked: true })}><Send size={13} aria-hidden /> Push now…</Button>
   )
   const bulkBar = tickedKeys.size > 0 && (
     <div className={s.bulk} role="region" aria-label="Bulk actions">
@@ -460,7 +452,17 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
 
   const dialogs = <>
     {preview && <PreviewDialog cell={preview.cell} sku={preview.sku} held={held} onClose={() => setPreview(null)}
-      onPush={() => void run({ kind: 'resync', cell: preview.cell, sku: preview.sku })} />}
+      onPush={() => pushOne(preview.cell, preview.sku)} />}
+    {push && (
+      <PushNowDialog
+        listingIds={push.listingIds} scope={push.scope} onClose={() => { setPush(null); void tower.refresh() }}
+        onDone={(words, close) => {
+          setNotice({ tone: 'info', text: words })
+          if (close) { setPush(null); if (push.ticked) clearTicks() }
+          void tower.refresh()
+        }}
+      />
+    )}
     {retrying && (
       <QueueRetryDialog
         request={{ filter: { tab: 'failed', channelListingIds: failed } }} scope={retryScopeWords(failed.length, state.channels)} onClose={() => setRetrying(false)}
@@ -580,27 +582,18 @@ function PreviewDialog({ cell, sku, held, onClose, onPush }: { cell: TowerCell; 
               ))}
             </div>
             {sentence && <Banner tone={sentence.tone} title={sentence.title}>{sentence.body}</Banner>}
-            <p className={s.muted}>Read-only preview — nothing is pushed or changed. It reflects what the next FBM sync would set. Push now marks the listing as PENDING and re-queues it for channel sync.</p>
+            <p className={s.muted}>Read-only preview — nothing is pushed or changed. It reflects what the next FBM sync would set. Push now asks first, with the number that goes.</p>
           </>}
       </div>
     </Modal>
   )
 }
 
-/** The confirms: Push now (Resync), Suppress / Activate — the old page's words. */
+/** The confirm of Suppress / Activate — the old page's words. */
 function AskDialog({ ask, busy, onClose, onConfirm }: { ask: Ask; busy: boolean; onClose: () => void; onConfirm: () => void }) {
-  if (ask.kind === 'resyncMany') {
-    const w = resyncManyWords(ask.listingIds.length)
-    return (
-      <Modal open onClose={onClose} size="sm" title={w.title}
-        footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="warning" onClick={onConfirm} heldReason={busy ? 'Working…' : null}>Push now</Button></>}>
-        <div className={s.dialogBody}><p>{w.description}</p></div>
-      </Modal>
-    )
-  }
   const label = whereWords(ask.cell.channel, ask.cell.marketplace)
-  const w = ask.kind === 'resync' ? { ...resyncWords(`${ask.sku} on ${label}`), note: null } : suppressWords(label, ask.activate)
-  const confirm = ask.kind === 'resync' ? 'Push now' : ask.activate ? 'Activate' : 'Suppress'
+  const w = suppressWords(label, ask.activate)
+  const confirm = ask.activate ? 'Activate' : 'Suppress'
   return (
     <Modal open onClose={onClose} size="sm" title={w.title}
       footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="warning" onClick={onConfirm} heldReason={busy ? 'Working…' : null}>{confirm}</Button></>}>

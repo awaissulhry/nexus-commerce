@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 const build = vi.hoisted(() => vi.fn())
-vi.mock('./sheet-columns.service.js', () => ({ getSheetColumns: build, lacksShopifyStoreFields: (set: { schemaMissing?: string[] }) => !!set.schemaMissing?.includes('SHOPIFY:*') }))
+vi.mock('./sheet-columns.service.js', () => ({ getSheetColumns: build, lacksShopifyStoreFields: (set: { schemaMissing?: string[] }) => !!set.schemaMissing?.includes('SHOPIFY:*'),
+  lacksDownloadableRules: (set: { schemaMissing?: string[] }) => !!set.schemaMissing?.includes('EBAY:100') }))
 vi.mock('../../lib/workspace-context.js', () => ({ workspaceIdForQuery: () => 'workspace' }))
 vi.mock('../../lib/workspace-cache.js', () => ({ WorkspaceCache: Map }))
 import { clearStudioColumnCache, getStudioColumns } from './studio-columns.js'
@@ -26,6 +27,14 @@ it('serves a Shopify set built without the store fields once and never keeps it 
   const input = { accountId: 'store', market: 'GLOBAL', productTypes: [], onlyChannels: ['SHOPIFY'] }
   build.mockResolvedValueOnce({ schemaMissing: ['SHOPIFY:*'] }).mockResolvedValue({ schemaMissing: [] })
   await expect(getStudioColumns(input)).resolves.toEqual({ schemaMissing: ['SHOPIFY:*'] })
+  await expect(getStudioColumns(input)).resolves.toEqual({ schemaMissing: [] })
+  await getStudioColumns(input)
+  expect(build).toHaveBeenCalledTimes(2)
+})
+it('the same for a set whose rules are not downloaded yet: "Download rules" shows, and is checked, at once (2026-12-24)', async () => {
+  const input = { accountId: 'seller', market: 'IT', productTypes: [], onlyChannels: ['EBAY'], ebayCategoryIds: ['100'] }
+  build.mockResolvedValueOnce({ schemaMissing: ['EBAY:100'] }).mockResolvedValue({ schemaMissing: [] })
+  await expect(getStudioColumns(input)).resolves.toEqual({ schemaMissing: ['EBAY:100'] })
   await expect(getStudioColumns(input)).resolves.toEqual({ schemaMissing: [] })
   await getStudioColumns(input)
   expect(build).toHaveBeenCalledTimes(2)

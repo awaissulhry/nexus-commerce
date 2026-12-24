@@ -19,7 +19,7 @@ import { VariantIdentity as SharedVariantIdentity } from '../VariantIdentity'
  * and this page's second line is always the axis values, never the product name) and the projection
  * columns, which have no counterpart on the sheet.
  */
-import type { MutableRefObject } from 'react'
+import { memo, type MutableRefObject } from 'react'
 
 import {
   ProjectionCell,
@@ -38,7 +38,7 @@ import type { CellSaveTracker } from '@/design-system/grid'
 import type { SheetColumn, StudioRow } from '../../sheet/master/types'
 
 import type { AxisSummary } from './coverage'
-import { parentIdentityNote, projectionIncluded, projectionState, type FamilyProjections, type ProjectionChannel } from './projections'
+import { parentIdentityNote, projectionIncluded, projectionState, unreadFacts, type FamilyProjections, type ProjectionChannel, type RowProjection } from './projections'
 
 /**
  * The identity column's id.
@@ -51,6 +51,8 @@ import { parentIdentityNote, projectionIncluded, projectionState, type FamilyPro
  * NOT MEASURED there.
  */
 export const IDENTITY_COL = 'identity'
+/** The group names start at their group's left edge (as on the Matrix): a centred name of a wide group sat off screen. */
+const GROUP_START = 'nds-ag-group-start'
 
 /* ── §3.3's measured widths, from the canvas ──────────────────────────────────────────────── */
 
@@ -108,6 +110,13 @@ function VariantIdentity(p: ICellRendererParams<StudioRow> & Partial<IdentityPar
     menuItems={p.rowMenuRef?.current(d)} />
 }
 
+/** The DS projection cell, and "Not known" in its place where the channel could not be read. */
+const FamilyProjectionCell = memo(function FamilyProjectionCell(p: ICellRendererParams<StudioRow> & ProjectionCellParams & { projectionOf: (id: string) => RowProjection | undefined }) {
+  const unread = p.data ? unreadFacts(p.projectionOf(p.data.id)) : null
+  if (unread) return <span className="nds-projcell muted" title={unread.title}><span className="nds-projcell-word">{unread.word}</span></span>
+  return <ProjectionCell {...p} />
+})
+
 /* ── the projection cell ──────────────────────────────────────────────────────────────────── */
 
 export interface ProjectionWrite {
@@ -141,15 +150,20 @@ function projectionColumn(
            draw the identity instead of a word; where there is no identity to draw, the state is
            worth saying (an unconnected channel still reads "Not set up"). */
         if (!channel.connected) return { state }
-        // A parent published on Amazon whose ASIN is not read back yet is live, not excluded: say so.
-        if (!projection?.externalId) return { state: state === 'asin-pending' ? state : 'excluded' }
+        // No id yet: the parent's OWN state — a draft, an ASIN on its way, no account chosen — never a flat "Excluded".
+        if (!projection?.externalId) return { state, title: projection?.reason }
         return {
           state: null,
           detail: projection.externalId,
           note: parentIdentityNote(channel, projections.listingsPerChannel[channel.key] ?? 0, state),
         }
       }
-      return { state, heldReason: channel.connected ? write.heldReason ?? null : null }
+      return {
+        state, busy: projection?.saving,
+        /* A connected channel that reads "Not set up" has its own reason (two accounts, none chosen): the box says that
+           one, not the general "connect it before including variants". */
+        heldReason: channel.connected ? write.heldReason ?? (state === 'not-set-up' ? projection?.reason ?? null : null) : null,
+      }
     },
     ...(write.setIncluded
       ? { onToggle: (next, p) => { const d = p.data as StudioRow | undefined; if (d) write.setIncluded?.(d, channel, next) } }
@@ -185,8 +199,8 @@ function projectionColumn(
        nineteen others. `null` on the parent: it has no tick. */
     valueGetter: (p: ValueGetterParams<StudioRow>) =>
       !p.data || p.data.isParent ? null : projectionIncluded(channel, projectionsRef.current.byProduct[p.data.id]?.[channel.key]),
-    cellRenderer: ProjectionCell,
-    cellRendererParams: params,
+    cellRenderer: FamilyProjectionCell,
+    cellRendererParams: { ...params, projectionOf: (id: string) => projectionsRef.current.byProduct[id]?.[channel.key] },
   }
 }
 
@@ -268,13 +282,13 @@ export function buildVariantColumns(opts: BuildVariantColumnsOptions): (ColDef<S
    * carries the same finding). Nothing here needs it — every column is `suppressMovable`.
    */
   const groups: (ColDef<StudioRow> | ColGroupDef<StudioRow>)[] = [
-    { groupId: 'grp-product', headerName: 'Product', children: [identity] },
+    { groupId: 'grp-product', headerName: 'Product', headerClass: GROUP_START, children: [identity] },
     /* The progress column has its OWN header group. Inside the Product group it split that group across the pinned
        boundary (Product is pinned, progress is not) and AG drew "PRODUCT" twice — measured on production 2026-09-27. */
-    { groupId: 'grp-progress', headerName: 'Progress', children: [sharedProgressColumn<StudioRow>({ market: opts.market, locale: opts.locale })] },
+    { groupId: 'grp-progress', headerName: 'Progress', headerClass: GROUP_START, children: [sharedProgressColumn<StudioRow>({ market: opts.market, locale: opts.locale })] },
   ]
-  if (axisColumns.length > 0) groups.push({ groupId: 'grp-axes', headerName: 'Axes', children: axisColumns })
-  if (projectionColumns.length > 0) groups.push({ groupId: 'grp-projections', headerName: 'Channel projections', children: projectionColumns })
+  if (axisColumns.length > 0) groups.push({ groupId: 'grp-axes', headerName: 'Axes', headerClass: GROUP_START, children: axisColumns })
+  if (projectionColumns.length > 0) groups.push({ groupId: 'grp-projections', headerName: 'Channels', headerClass: GROUP_START, children: projectionColumns })
   return groups
 }
 

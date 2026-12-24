@@ -19,9 +19,10 @@ import { assertCreatable, createProduct, CreateProductError } from '../services/
 import { FbmOnHandError, setFbmOnHand } from '../services/stock/location-adjust.service.js'
 import { LocationAdjustmentError } from '../services/location-adjustment.js'
 import { listEtag, matches } from '../utils/list-etag.js'
-import { countProductStats, listProducts, type ProductListQuery } from '../services/products/list-products.service.js'
+import { listProducts, type ProductListQuery } from '../services/products/list-products.service.js'
 import { gridRequestToListQuery, resolveGridLookups, type ProductsGridRequest, type ProductsGridResponse } from '../services/products/products-grid.contract.js'
 import { listProductGroups } from '../services/products/products-grid-groups.service.js'
+import { gridNumbers, withGridExtras } from '../services/products/grid-row-extras.js'
 import { productEventService } from '../services/product-event.service.js'
 import { reconstructState } from '../services/pim/audit-state.js'
 import { productReadCacheService } from '../services/product-read-cache.service.js'
@@ -178,14 +179,15 @@ const productsRoutes: FastifyPluginAsync = async (fastify) => {
         query.asOf = new Date()
         if (grouping) {
           // A grouped level: group rows over the same scope, and the KPI stats of that scope.
-          const [level, stats] = await Promise.all([listProductGroups(query, grouping), countProductStats(query)])
+          const [level, stats] = await Promise.all([listProductGroups(query, grouping), gridNumbers(body, lookups, null)])
           const response: ProductsGridResponse = { rows: level.rows, rowCount: level.rowCount, stats, salesUnattributed: null, unsupported }
           return response
         }
         const result = await listProducts(query)
         if (result.status !== 200) throw new Error('listProducts returned 304 without an ETag matcher')
-        const { products, total, stats, salesUnattributed } = result.body
-        const response: ProductsGridResponse = { rows: products, rowCount: total, stats, salesUnattributed, unsupported }
+        const { products, total, salesUnattributed } = result.body
+        const [rows, stats] = await Promise.all([withGridExtras(products, query.parentId ? undefined : query.search), gridNumbers(body, lookups, result.body.stats)])
+        const response: ProductsGridResponse = { rows, rowCount: total, stats, salesUnattributed, unsupported }
         return response
       })
     } catch (err: any) {

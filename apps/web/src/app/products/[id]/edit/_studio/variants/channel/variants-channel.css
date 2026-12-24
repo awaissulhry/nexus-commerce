@@ -97,12 +97,23 @@
   height: 100%;
 }
 
-/* The mapped-value cell lays out value · chevron · source with `.nds-cascade` / `.nds-cascade-value`, defined in
-   `sheet/channel/channel-sheet.css` and kept there for this cell alone (since 2026-10-04 the product sheet's channel
-   cells draw the design system's `MarkedValue`, not `.nds-cascade`). This adds nothing to it and exists so the page can
-   be found in the DOM. */
+/* The mapped-value cell: value · chevron · source on ONE line. Its rules live here, in the sheet this page loads: they
+   were in the Information sheet's stylesheet, and since each tab loads its own code (2026-09-30) a Variants page opened
+   first drew the value above the row line and the source mark below it. */
 .nds-vp-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   width: 100%;
+}
+
+.nds-vp-value-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /**

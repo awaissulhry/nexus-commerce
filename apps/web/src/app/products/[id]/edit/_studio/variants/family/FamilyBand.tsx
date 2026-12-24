@@ -45,9 +45,11 @@ export interface FamilyBandProps {
    */
   disabledReason?: string
   loading?: boolean
+  /** The read that names the axes failed: the band says so, never "No axes yet". */
+  unread?: boolean
 }
 
-export function FamilyBand({ axes, coverage, onManageAxes, onGenerate, onReorder, verbs, onGenerateItem, disabled, disabledReason, loading }: FamilyBandProps) {
+export function FamilyBand({ axes, coverage, onManageAxes, onGenerate, onReorder, verbs, onGenerateItem, disabled, disabledReason, loading, unread }: FamilyBandProps) {
   const pointer = usePointerReorder({ disabled, horizontal: true, onMove: (from, to) => {
     const order = axes.map(axis => axis.key)
     const [key] = order.splice(from, 1); order.splice(to, 0, key)
@@ -95,6 +97,8 @@ export function FamilyBand({ axes, coverage, onManageAxes, onGenerate, onReorder
         <span className="nds-pageband-note">
           {loading ? (
             'Reading this family…'
+          ) : unread ? (
+            'The axes could not be read'
           ) : coverage.state === 'no-axes' ? (
             'No axes yet — add one to describe how these variants differ'
           ) : coverage.state === 'no-values' ? (

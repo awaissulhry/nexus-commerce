@@ -40,6 +40,23 @@ export const SHEET_NAMES: Readonly<Record<string, SheetNameEntry>> = {
   totalStock: { all: 'Stock' },
   quantity: { all: 'Qty', formerNames: ['Available quantity', 'Quantity'] },
   fulfillment_availability__quantity: { AMAZON: 'Qty', formerNames: ['Fulfillment availability · Quantity'] },
+  /* Amazon's offer fields, in the words the Publish review uses for them (`studio-publication-amazon-offer.ts`). Built from
+     the key they read "Purchasable offer · Value with tax · Purchasable offer · Our price" (2026-12-24). */
+  purchasable_offer__our_price: { AMAZON: 'Price', formerNames: ['Purchasable offer · Our price'] },
+  purchasable_offer__discounted_price__value_with_tax: { AMAZON: 'Sale price', formerNames: ['Purchasable offer · Discounted price · Value with tax'] },
+  purchasable_offer__discounted_price__start_at: { AMAZON: 'Sale start', formerNames: ['Purchasable offer · Discounted price · Start at'] },
+  purchasable_offer__discounted_price__end_at: { AMAZON: 'Sale end', formerNames: ['Purchasable offer · Discounted price · End at'] },
+  purchasable_offer__minimum_seller_allowed_price: { AMAZON: 'Minimum price', formerNames: ['Purchasable offer · Minimum seller allowed price'] },
+  purchasable_offer__maximum_seller_allowed_price: { AMAZON: 'Maximum price', formerNames: ['Purchasable offer · Maximum seller allowed price'] },
+  purchasable_offer__map_price: { AMAZON: 'Minimum advertised price', formerNames: ['Purchasable offer · Map price'] },
+  purchasable_offer__start_at: { AMAZON: 'Offer start', formerNames: ['Purchasable offer · Start at'] },
+  purchasable_offer__end_at: { AMAZON: 'Offer end', formerNames: ['Purchasable offer · End at'] },
+  purchasable_offer__automated_pricing_merchandising_rule_plan: { AMAZON: 'Automated pricing rule', formerNames: ['Purchasable offer · Rule id'] },
+  fulfillment_availability__lead_time_to_ship_max_days: { AMAZON: 'Handling time (days)', formerNames: ['Fulfillment availability · Lead time to ship max days'] },
+  fulfillment_availability__restock_date: { AMAZON: 'Restock date', formerNames: ['Fulfillment availability · Restock date'] },
+  fulfillment_availability__is_inventory_available: { AMAZON: 'Always available', formerNames: ['Fulfillment availability · Is inventory available'] },
+  gift_options__can_be_messaged: { AMAZON: 'Gift message', formerNames: ['Gift options · Can be messaged'] },
+  gift_options__can_be_wrapped: { AMAZON: 'Gift wrap', formerNames: ['Gift options · Can be wrapped'] },
   availableQuantity: { all: 'Available', formerNames: ['Available quantity'] },
   onHandQuantity: { all: 'On hand', formerNames: ['On hand quantity'] },
   // eBay's "Quantità" / "Unità di misura" item specifics are the UNIT PRICE's parts (a pack of 2 · per piece), not stock.

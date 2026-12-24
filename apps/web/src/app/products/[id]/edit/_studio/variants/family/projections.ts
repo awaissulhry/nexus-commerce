@@ -34,6 +34,12 @@ export interface RowProjection {
   /** The server's per-coordinate row readiness, or `null` when there is none to report. */
   state: RowReadinessState | null
   externalId: string | null
+  /** Set when the server could not READ this place: the row's place here is not known, and this is why. */
+  unreadReason?: string
+  /** The server's one sentence for this state ("2 connected accounts — pick one …"). */
+  reason?: string
+  /** This page's own tick here is being saved: the cell shows it already and holds the box until it is settled. */
+  saving?: boolean
 }
 
 /**
@@ -125,7 +131,56 @@ export function projectionState(channel: ProjectionChannel, projection: RowProje
 /** The cell VALUE — the include flag, which is what AG's fill handle carries down a column. */
 export function projectionIncluded(channel: ProjectionChannel, projection: RowProjection | undefined): boolean | null {
   if (!channel.connected) return null
+  // Not read: an empty tick would say "left out", which nobody knows.
+  if (projection?.unreadReason) return null
   return projection?.included === true
+}
+
+/** One tick of this page that the family read does not show yet. `landed` = the server saved it, the re-read is on its way. */
+export interface PendingTick { included: boolean; landed: boolean }
+export const tickKey = (productId: string, channelKey: string) => `${productId}|${channelKey}`
+
+const NOT_READ_YET = { published: false, state: null, externalId: null } as const
+
+/**
+ * The projections with this page's own unsettled ticks laid over them, so a tick shows at once instead of after the
+ * write AND the family re-read (seconds). A row put in reads Draft (nothing is sent until a publish); a row left out
+ * reads Excluded. The next family read replaces both.
+ */
+export function withPendingTicks(projections: FamilyProjections, ticks: ReadonlyMap<string, PendingTick>): FamilyProjections {
+  if (ticks.size === 0) return projections
+  const byProduct = { ...projections.byProduct }
+  for (const [key, tick] of ticks) {
+    const [productId, channelKey] = key.split('|')
+    const before: RowProjection | undefined = byProduct[productId]?.[channelKey]
+    // The row as it was read keeps its facts (its channel id, its state); only a row the read did not name starts empty.
+    const next: RowProjection = {
+      ...(before ?? NOT_READ_YET),
+      included: tick.included, reason: undefined, saving: !tick.landed,
+      projectionState: before?.included === tick.included ? before.projectionState : tick.included ? before?.externalId ? 'listed' : 'draft' : 'excluded',
+    }
+    byProduct[productId] = { ...byProduct[productId], [channelKey]: next }
+  }
+  return { ...projections, byProduct }
+}
+
+/**
+ * The axes, their order and each row's axis values come from a quick read; the channel columns from the full one, which
+ * builds one sheet per connected channel. Until the full read answers (or when it fails) the quick one carries the page,
+ * so the page never says "No axes yet" about a family it has not read, and its rows do not change places a second later.
+ */
+export function pickFamilyRead(full: FamilyProjections, quick: FamilyProjections): FamilyProjections {
+  return full.version === undefined && quick.version !== undefined ? quick : full
+}
+
+/**
+ * What a cell says about a place that could not be read, or `null` when it was read. "Not known" with the reason, never
+ * "Not set up": the account is connected, the answer is what is missing.
+ */
+export function unreadFacts(projection: RowProjection | undefined): { word: string; title: string } | null {
+  return projection?.unreadReason
+    ? { word: 'Not known', title: `This place could not be read: ${projection.unreadReason} Reload the page to try again.` }
+    : null
 }
 
 /**
@@ -187,7 +242,10 @@ export function mergeAxisValues(
 export function excludedSomewhere(projections: FamilyProjections, childIds: readonly string[]): string[] {
   const live = projections.channels.filter(c => c.connected)
   if (live.length === 0) return []
-  return childIds.filter(id => live.some(c => !projections.byProduct[id]?.[c.key]?.included))
+  return childIds.filter(id => live.some(c => {
+    const place = projections.byProduct[id]?.[c.key]
+    return !place?.included && !place?.unreadReason
+  }))
 }
 
 const ROW_STATES = new Set<RowReadinessState>(['ready', 'missing', 'errors', 'live', 'pending', 'unlisted'])

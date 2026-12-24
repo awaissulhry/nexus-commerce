@@ -425,7 +425,7 @@ describe('ensureBuiltInThemes — upgrade guard', () => {
     return {
       ebayDescriptionTheme: {
         findMany: vi.fn(async () => rows),
-        create: vi.fn(async () => ({})),
+        createMany: vi.fn(async () => ({ count: 0 })),
         update: vi.fn(async () => ({})),
       },
     }
@@ -440,14 +440,18 @@ describe('ensureBuiltInThemes — upgrade guard', () => {
   it('missing themes are still inserted (existing behaviour unchanged)', async () => {
     const prisma = seedPrisma([])
     await ensureBuiltInThemes(asClient(prisma))
-    expect(prisma.ebayDescriptionTheme.create).toHaveBeenCalledTimes(BUILT_IN_THEMES.length)
+    expect(prisma.ebayDescriptionTheme.createMany).toHaveBeenCalledTimes(1)
+    const [insert] = prisma.ebayDescriptionTheme.createMany.mock.calls[0] as unknown as [{ data: Array<{ name: string }>; skipDuplicates: boolean }]
+    expect(insert.data.map((row) => row.name)).toEqual(BUILT_IN_THEMES.map((row) => row.name))
+    // Two first reads at once: the second one skips the names that are there now, it does not fail the page.
+    expect(insert.skipDuplicates).toBe(true)
     expect(prisma.ebayDescriptionTheme.update).not.toHaveBeenCalled()
   })
 
   it('an UNEDITED seeded row (html byte-equals the frozen v1) is upgraded: html + notes, version incremented', async () => {
     const prisma = seedPrisma([{ name: XAVIA.name, html: V1_HTML, builtIn: true }, ...otherRows])
     await ensureBuiltInThemes(asClient(prisma))
-    expect(prisma.ebayDescriptionTheme.create).not.toHaveBeenCalled()
+    expect(prisma.ebayDescriptionTheme.createMany).not.toHaveBeenCalled()
     expect(prisma.ebayDescriptionTheme.update).toHaveBeenCalledTimes(1)
     expect(prisma.ebayDescriptionTheme.update).toHaveBeenCalledWith({
       where: { workspace_name: { name: XAVIA.name } },
@@ -462,14 +466,14 @@ describe('ensureBuiltInThemes — upgrade guard', () => {
     ])
     await ensureBuiltInThemes(asClient(prisma))
     expect(prisma.ebayDescriptionTheme.update).not.toHaveBeenCalled()
-    expect(prisma.ebayDescriptionTheme.create).not.toHaveBeenCalled()
+    expect(prisma.ebayDescriptionTheme.createMany).not.toHaveBeenCalled()
   })
 
   it('rows already at the CURRENT html are left alone — no useless version bumps', async () => {
     const prisma = seedPrisma(BUILT_IN_THEMES.map((t) => ({ name: t.name, html: t.html, builtIn: true })))
     await ensureBuiltInThemes(asClient(prisma))
     expect(prisma.ebayDescriptionTheme.update).not.toHaveBeenCalled()
-    expect(prisma.ebayDescriptionTheme.create).not.toHaveBeenCalled()
+    expect(prisma.ebayDescriptionTheme.createMany).not.toHaveBeenCalled()
   })
 
   it('a same-named NON-built-in (operator-created) theme is never upgraded, even at v1 html', async () => {
@@ -502,7 +506,7 @@ describe('ensureBuiltInThemes — Xavia Modernist upgrade chain (prod incident r
     return {
       ebayDescriptionTheme: {
         findMany: vi.fn(async () => rows),
-        create: vi.fn(async () => ({})),
+        createMany: vi.fn(async () => ({ count: 0 })),
         update: vi.fn(async () => ({})),
       },
     }

@@ -48,6 +48,7 @@ import { loadChannelPolicies, policyFor } from "./sync-control-policy.service.js
 import { publishOrderEvent } from "./order-events.service.js";
 import { productEventService } from "./product-event.service.js";
 import { recordListingSyncOutcome } from "./listing-sync-outcome.js";
+import { PERSON_STOCK_SOURCES } from "./stock-push-sources.js";
 import {
   buildReviseInventoryStatusXml,
   callTradingApi,
@@ -2474,7 +2475,9 @@ export class OutboundSyncService {
         if (hold.kind === "unread") {
           return refuse(`The shared stock of ${sku} on eBay item ${itemId} could not be read (${hold.error}), so nothing was sent.`, "EBAY_TRANSIENT", true);
         }
-        if (hold.kind === "held") {
+        // "Push now" on the Stock page and "Send again": the shared stock's own number, asked for by a person, goes from this
+        // row. A SKU left out of the shared stock stays held for them too.
+        if (hold.kind === "held" && !(hold.code === "EBAY_SHARED_LISTING_OWNS_SKU" && PERSON_STOCK_SOURCES.has(payload.source))) {
           if (price === undefined) return skip(`${hold.sentence} Nothing was sent from this row.${contentNote}`, hold.code);
           quantity = undefined;
           quantityNote = ` ${hold.sentence}`;

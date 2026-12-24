@@ -1,21 +1,9 @@
 /**
- * What the derived (`🔗`) column says when the mapping run did not fully answer.
+ * What the sheet says when the mapping run did not fully answer (hub #295; wired 2026-12-24).
  *
- * 🔴 The defect this closes (hub #295). The mapping enrichment has an 8s budget and times out while
- * its Redis-backed queue connects on a cold process. When it does, the sheet still ships — but every
- * cell comes back `mapped: null`, so for the first load or two after a deploy the `🔗` column
- * renders SILENTLY EMPTY and then fills on a later load. An operator reads that as data loss, and
- * nothing on screen says otherwise.
- *
- * The reason is already in the contract at `meta.mapping.skippedReason`; it had no consumer at all.
- * The whole class here is "an empty column has four causes and the screen names none of them" — an
- * empty cell must always be attributable, which is the same invariant `EmptyValue` defends one
- * level down.
- *
- * `productLevelOnly` is the second unwired honesty flag on this same object, and it is NOT the same
- * state: mapping succeeded, but the resolver is keyed by PRODUCT, so every alias projection of one
- * product shows the same mapped value and a derived cell does not account for per-alias overrides.
- * Silence there lets an operator read four aliases as four independently mapped listings.
+ * The run has 8 seconds and may miss them on a cold server. The sheet still opens, but every cell a mapping rule fills
+ * comes back empty — for the first load or two after a restart the mapped columns stood empty without a word, and a person
+ * reads that as lost data. The sentence for it existed and nothing drew it. The sheet reads again by itself, and says so.
  */
 
 export interface MappingMeta {
@@ -25,52 +13,22 @@ export interface MappingMeta {
 }
 
 export interface MappingNotice {
-  /** The footer note's kind. `slow` is a state, not a failure — the next load usually fills it. */
-  kind: 'slow' | 'provenance'
-  /** Appended to the `🔗` column header, so the column explains itself where it is looked at. */
-  headerSuffix: string
-  /** The footer note. */
-  note: string
-  /** The contract's own words, never paraphrased into a diagnosis this lane cannot make. */
+  title: string
+  text: string
+  /** The server's own words, for the hover. */
   detail?: string
 }
 
-export function mappingNotice(meta: MappingMeta | null | undefined): MappingNotice | null {
-  // No mapping block at all is not the same as a failed one: a scope that derives nothing has
-  // nothing to report, and inventing a warning there is the false-positive that costs more than
-  // the silence it replaces.
+/** How often, and when, the sheet reads again by itself. After that only the button does. */
+export const MAPPING_REREAD_MS = [4_000, 12_000] as const
+
+export function mappingNotice(meta: MappingMeta | null | undefined, readsDone = 0): MappingNotice | null {
   if (!meta) return null
-
-  // 1 — the run did not happen. This is the empty-column case, and it is RETRYING, not lost.
-  if (meta.skippedReason) {
-    return {
-      kind: 'slow',
-      headerSuffix: 'unavailable',
-      note: 'Derived values unavailable — retrying',
-      detail: meta.skippedReason,
-    }
-  }
-
-  // 2 — the run happened but some products are not in it. Partial, and the count is the honest
-  // thing to say: which rows are affected is knowable, how many is what the contract gives us.
-  if (meta.missingProductIds.length > 0) {
-    const n = meta.missingProductIds.length
-    return {
-      kind: 'slow',
-      headerSuffix: 'partial',
-      note: `Derived values missing for ${n} ${n === 1 ? 'product' : 'products'} — retrying`,
-    }
-  }
-
-  // 3 — the run fully succeeded, but at PRODUCT grain. The values are real; what is not real is the
-  // impression that each alias was resolved independently.
-  if (meta.productLevelOnly) {
-    return {
-      kind: 'provenance',
-      headerSuffix: 'per product',
-      note: 'Derived per product — aliases of one product share this value',
-    }
-  }
-
+  const more = readsDone < MAPPING_REREAD_MS.length ? 'Nothing is lost: the sheet reads them again by itself.' : 'Nothing is lost. Press “Read again”, or go on: Publish works them out again.'
+  // The run did not happen: every mapped cell is empty.
+  if (meta.skippedReason) return { title: 'Values from your mapping rules are not here yet', text: `The cells they fill are empty for now. ${more}`, detail: meta.skippedReason }
+  // It happened without some products: how many is what the read says.
+  const missing = meta.missingProductIds.length
+  if (missing) return { title: `Values from your mapping rules are missing on ${missing} ${missing === 1 ? 'product' : 'products'}`, text: more }
   return null
 }

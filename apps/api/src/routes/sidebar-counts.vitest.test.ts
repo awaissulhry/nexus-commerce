@@ -123,4 +123,22 @@ describe('Outbound T6 — GET /sidebar/counts operations.shipQueue', () => {
     expect(body.operations.pendingOrders).toBe(2) // b-short, b-fba
     expect(Object.keys(body.operations).sort()).toEqual(['pendingOrders', 'shipQueue'])
   })
+
+  it('Products and Listings count what their pages show: a deleted product, its listings and an eBay listing shell are left out (2026-12-24)', async () => {
+    const before = (await get('/sidebar/counts')).body
+    await inside(async () => {
+      const db = database.client
+      const product = (id: string, extra: Record<string, unknown>) => db.product.create({ data: { id, sku: id.toUpperCase(), name: id, basePrice: '10.00', ...extra } as never })
+      await product('test-in-bin', { deletedAt: hours(-1), reviewStatus: 'PENDING_REVIEW' })
+      await product('test-shell', { productType: 'EBAY_LISTING_SHELL' })
+      await product('test-live', {})
+      for (const productId of ['test-in-bin', 'test-live']) {
+        await db.channelListing.create({ data: { productId, channel: 'EBAY', marketplace: 'IT', region: 'IT', channelMarket: 'EBAY_IT', platformAttributes: {} } as never })
+      }
+    })
+    const after = (await get('/sidebar/counts')).body
+    expect(after.catalog).toEqual({ products: before.catalog.products + 1, pimPending: before.catalog.pimPending })
+    expect(after.listings.total).toBe(before.listings.total + 1)
+    expect(after.listings.byChannel.EBAY).toEqual({ total: 1, markets: { IT: 1 } })
+  })
 })

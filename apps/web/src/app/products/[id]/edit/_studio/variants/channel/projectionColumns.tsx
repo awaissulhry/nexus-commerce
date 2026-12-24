@@ -205,8 +205,8 @@ const ValueCell = memo(function ValueCell(
   const actionLabel = held ? undefined : pinned ? plan.actionLabel : `Edit ${axisLabel} for ${child.sku} on ${channel}`
 
   return (
-    <span className="nds-cascade nds-vp-value">
-      <span className="nds-cascade-value">
+    <span className="nds-vp-value">
+      <span className="nds-vp-value-text">
         {cell.value ? String(cell.value) : <EmptyValue />}
       </span>
       {/* A SIBLING of the ellipsizing value box, never inside it — PES.2 #707 measured what an icon

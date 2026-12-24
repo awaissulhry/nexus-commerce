@@ -1,0 +1,123 @@
+/* The products grid's own cells (2026-12-24). Everything a cell offers under the pointer has its room all the time: things
+   appear, nothing moves. `--nds-*` only. */
+
+.muted { color: var(--nds-text-muted); }
+
+/* A value that changed by itself: a soft glow, then nothing. */
+.soft { display: inline-flex; align-items: center; border-radius: var(--nds-radius-sm); }
+.softOn { animation: soft-glow 1.8s ease-out; }
+@keyframes soft-glow {
+  0%, 25% { background: var(--nds-primary-soft); box-shadow: 0 0 0 3px var(--nds-primary-soft); }
+  100% { background: transparent; box-shadow: 0 0 0 3px transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .softOn { animation: none; } }
+
+/* ── The product ───────────────────────────────────────────────────────────────────────────────── */
+.identity { display: flex; align-items: center; gap: var(--nds-space-10); width: 100%; min-width: 0; }
+.arrow { display: inline-flex; flex: none; }
+/* The picture answers the pointer: a little closer, the big one follows (DS Thumbnail preview). */
+.identity :global(.nds-thumb-btn) { transition: transform 0.12s ease-out; }
+.identity :global(.nds-thumb-btn):hover { transform: scale(1.06); }
+@media (prefers-reduced-motion: reduce) { .identity :global(.nds-thumb-btn):hover { transform: none; } }
+.words { flex: 1 1 auto; min-width: 0; line-height: 1.35; }
+.titleRow { display: flex; align-items: center; gap: var(--nds-space-4); min-width: 0; }
+.title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--nds-primary);
+  font-size: var(--nds-font-size-base);
+  font-weight: var(--nds-font-weight-semibold);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.title:hover { text-decoration: underline; }
+/* Its room is always kept; it shows under the pointer and on focus. */
+.newTab { flex: none; opacity: 0; transition: opacity 0.1s ease-out; }
+.identity:hover .newTab, .newTab:focus-visible { opacity: 1; }
+@media (hover: none) { .newTab { opacity: 1; } }
+
+/* One line. What does not fit whole wraps under it and is not drawn: a type cut to "O…" says nothing. */
+.sub { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--nds-space-8); min-width: 0; height: 19px; overflow: hidden; color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); line-height: 19px; white-space: nowrap; }
+.sku { flex: none; font-family: var(--nds-font-mono, ui-monospace, monospace); }
+.link, .found { display: inline-flex; flex: none; align-items: center; gap: 3px; color: inherit; text-decoration: none; }
+.link:hover, .found:hover { color: var(--nds-text); text-decoration: underline; }
+.found { padding: 0 var(--nds-space-6); border-radius: var(--nds-radius-pill); background: var(--nds-info-soft); color: var(--nds-info-text); font-weight: var(--nds-font-weight-semibold); }
+/* A variation's long name takes what is left of the line, and ends in "…"; the whole name is its title. */
+.gives { flex: 1 1 0; min-width: 48px; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── A cell that opens something ─────────────────────────────────────────────────────────────────── */
+/* The DS menu trigger and toggletip trigger carry these: the value, a quiet box under the pointer, and a hint in its own room. */
+.press {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  max-width: 100%;
+  min-height: 26px;
+  margin-inline-start: calc(-1 * var(--nds-space-6));
+  padding: 0 var(--nds-space-6);
+  border: 0;
+  border-radius: var(--nds-radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.press:hover, .press[aria-expanded='true'] { background: var(--nds-surface-hover); }
+.press:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: -1px; }
+.hint { display: inline-flex; align-items: center; gap: 3px; flex: none; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); opacity: 0; }
+.press:hover .hint, .press:focus-visible .hint, .press[aria-expanded='true'] .hint { opacity: 1; }
+@media (hover: none) { .hint { opacity: 1; } }
+
+/* ── Channels ───────────────────────────────────────────────────────────────────────────────────── */
+.channels { composes: press; gap: var(--nds-space-8); }
+.live { display: inline-flex; align-items: center; gap: 5px; }
+.live i, .place > i { width: 7px; height: 7px; flex: none; border-radius: var(--nds-radius-round); background: var(--nds-success); }
+.issue { display: inline-flex; align-items: center; gap: 3px; color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }
+.places { display: flex; flex-direction: column; min-width: 320px; min-height: 0; }
+.placeList { display: flex; flex-direction: column; gap: 1px; min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.placeList[role='status'] { gap: var(--nds-space-10); }
+.place { display: flex; align-items: center; gap: var(--nds-space-8); padding: 5px var(--nds-space-6); border-radius: var(--nds-radius-sm); color: var(--nds-text); text-decoration: none; }
+.place:hover, .place:focus-visible { background: var(--nds-surface-hover); }
+.place > svg { flex: none; color: var(--nds-text-3); opacity: 0; }
+.place:hover > svg, .place:focus-visible > svg { opacity: 1; }
+.place[data-tone='problem'] > i { background: var(--nds-danger); }
+.place[data-tone='off'] > i { background: var(--nds-warning); }
+.place[data-tone='none'] > i { box-shadow: inset 0 0 0 1.5px var(--nds-text-3); background: transparent; }
+.placeWhat { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; line-height: 1.35; }
+.placeWhat b { font-weight: var(--nds-font-weight-semibold); }
+.placeWhat span { color: var(--nds-text-2); font-size: var(--nds-font-size-xs-plus); }
+.place[data-tone='problem'] .placeWhat span { color: var(--nds-danger-text); }
+.placeState { flex: none; color: var(--nds-text-2); }
+.placeFail { margin: var(--nds-space-6) 0; color: var(--nds-danger-text); }
+.placeNone { margin: 0; color: var(--nds-text-2); }
+.placeFoot { margin-top: var(--nds-space-8); padding: 0 var(--nds-space-6); color: var(--nds-text-link); font-weight: var(--nds-font-weight-semibold); text-decoration: none; }
+.placeFoot:hover { text-decoration: underline; }
+
+/* ── Tags ───────────────────────────────────────────────────────────────────────────────────────── */
+.tags { display: inline-flex; align-items: center; gap: var(--nds-space-4); min-width: 0; min-height: 20px; }
+.tagSolo { display: inline-flex; align-items: center; gap: 5px; min-width: 0; padding: 1px var(--nds-space-8); border-radius: var(--nds-radius-pill); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-xs-plus); font-weight: var(--nds-font-weight-medium); }
+.tagSolo > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tagGlyph { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: var(--nds-radius-pill); background: var(--nds-surface-sunken); }
+.tagPanel { display: flex; flex-direction: column; gap: var(--nds-space-6); width: 230px; min-height: 0; }
+.tagList { display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; }
+.tagOption { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
+
+/* ── Stock ──────────────────────────────────────────────────────────────────────────────────────── */
+.stock { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; text-align: start; }
+.stockLine { display: inline-flex; align-items: center; gap: var(--nds-space-4); color: var(--nds-text-muted); }
+.stockLine b { color: var(--nds-text); font-variant-numeric: tabular-nums; font-weight: var(--nds-font-weight-bold); }
+.stockLine b[data-level='out'] { color: var(--nds-danger-text); }
+.stockLine b[data-level='low'] { color: var(--nds-warning-text); }
+.stockLine b[data-level='ok'] { color: var(--nds-success-text); }
+.stockLine b.stockFba { font-weight: var(--nds-font-weight-medium); }
+.stockTag { font-size: var(--nds-font-size-micro); letter-spacing: 0.04em; text-transform: uppercase; }
+.stockPress { composes: press; height: auto; justify-content: flex-start; width: 100%; }
+.stockPanel { display: flex; flex-direction: column; gap: var(--nds-space-8); width: 280px; }
+.stockRows { display: flex; flex-direction: column; gap: var(--nds-space-8); }
+.stockRow { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-12); }
+.stockInput { width: 92px; }
+.stockInput input { font-variant-numeric: tabular-nums; text-align: end; }
+.stockFixed { display: inline-flex; align-items: center; gap: var(--nds-space-4); color: var(--nds-text-2); font-variant-numeric: tabular-nums; }
+.stockFoot { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); }
+.stockNote { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-xs-plus); }

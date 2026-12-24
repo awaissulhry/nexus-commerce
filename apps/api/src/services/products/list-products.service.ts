@@ -45,6 +45,7 @@ import { computeAvailableToPublish } from '../available-to-publish.service.js'
 import { MARKETPLACE_ID_TO_CODE } from '../../utils/marketplace-code.js'
 import { getPendingMcfReservedByProduct } from '../amazon-mcf.service.js'
 import { primaryConnectionIds } from '../connection-resolver.service.js'
+import { sizeSearch } from './size-search.js'
 import { loadPoolSources, summarizePoolSources, type PoolSourceSummary } from '../stock-pool/pool-sources.js'
 import {
   shadowCompareProductRead,
@@ -89,6 +90,11 @@ export interface ProductListQuery {
   page?: string
   limit?: string
   search?: string
+  /**
+   * 2026-12-24 — '1': the search also finds a main product through one of its sizes (SKU, name, barcode). Only the products
+   * grid asks: typing a size's SKU there answered "0 products". Other callers of this list keep their answer.
+   */
+  searchSizes?: string
   status?: string
   channels?: string
   /** Actual listing presence, used by the grid's Channels column. */
@@ -412,6 +418,7 @@ export async function resolveProductsScope(q: ProductListQuery) {
       { name: { contains: search, mode: 'insensitive' } },
       { brand: { contains: search, mode: 'insensitive' } },
       { gtin: { contains: search } },
+      ...(q.searchSizes === '1' && !q.parentId ? [{ children: { some: sizeSearch(search) } }] : []),
     ]
   }
   if (statusList.length > 0) {

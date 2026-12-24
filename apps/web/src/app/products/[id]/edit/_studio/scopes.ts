@@ -54,6 +54,8 @@ function displayName(kind: 'region' | 'language', code: string): string | null {
 }
 
 export function marketLabel(code: string): string {
+  // Shopify and Etsy sell one listing in every country: the code word GLOBAL said that to nobody.
+  if (code === 'GLOBAL') return 'All countries'
   const name = displayName('region', code)
   return name ? `${code} · ${name}` : code
 }
@@ -184,15 +186,24 @@ export function deriveScopeOptions(marketplaces: MarketplaceLite[], primaryLangu
  *
  * This is the fallback ONLY: `lastMarket.ts` restores what the operator actually chose, and that
  * is what a returning session lands on.
+ *
+ * 2026-12-24 — `home` breaks the tie before the alphabet does: a market that speaks the language the product is written
+ * in. A shop whose texts are Italian opened on Germany (DE comes before IT), so the Editing menu showed "Amazon · DE" and
+ * "eBay · DE", all red, to somebody who sells in Italy.
  */
-export function defaultMarket(options: StudioScopeOptions): string | null {
+export function defaultMarket(options: StudioScopeOptions, home?: { marketplaces: MarketplaceLite[]; primaryLanguage: string | null }): string | null {
+  const speaksHome = new Set(!home?.primaryLanguage ? [] : home.marketplaces
+    .filter((m) => (m.languages ?? []).some((language) => language.toLowerCase() === home.primaryLanguage))
+    .map((m) => m.code))
   const real = options.markets.filter((m) => m.code !== 'GLOBAL')
   const pool = real.length ? real : options.markets
   if (!pool.length) return null
   // Copy before sorting: in the fallback branch `pool` IS `options.markets`, and the caller's
   // option list must not be reordered underneath it.
   return [...pool].sort(
-    (a, b) => b.channels.length - a.channels.length || a.code.localeCompare(b.code),
+    (a, b) => b.channels.length - a.channels.length
+      || Number(speaksHome.has(b.code)) - Number(speaksHome.has(a.code))
+      || a.code.localeCompare(b.code),
   )[0].code
 }
 
@@ -250,6 +261,21 @@ export function channelServesMarket(
 export function visibleTabs(scope: StudioScopeId): StudioTabId[] {
   // The sidebar and URL reader share availability. Presentation uses eBay’s existing services.
   return STUDIO_TABS.filter(tab => ['shopify-family', 'shopify-metafields'].includes(tab) ? scope === 'SHOPIFY' : !['presentation', 'variation-order'].includes(tab) || scope === 'EBAY')
+}
+
+/**
+ * A channel's own tasks: the lines of its group in the product menu. Every page that only this channel offers has a line
+ * here — "Metafields & content" had none and opened only for somebody who typed its address (2026-12-24).
+ *
+ * 🔴 No per-channel Variants item (variants spec §1.2). A channel's projection IS the Variants page under THIS PRODUCT with
+ * this channel's scope chip selected — a second way in would make the drawer bigger rather than the page more capable
+ * (layout doc D9). The Owner restored eBay's separate Variation order task on 2026-09-12; it uses the existing
+ * alias-scoped presentation editor. Shopify keeps Product family: deleting a capability with no replacement fails the
+ * parity rule.
+ */
+export function channelTasks(channel: string): StudioTabId[] {
+  const everywhere = new Set(visibleTabs('master'))
+  return ['sheet', ...visibleTabs(channel).filter(tab => !everywhere.has(tab))]
 }
 
 /** Is this tab offered in this scope? */

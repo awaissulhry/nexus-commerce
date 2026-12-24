@@ -7,24 +7,50 @@
  * would erase — see `readAnalytics.ts`.
  */
 
+/** One amount in one currency. `null` = the market of the sale is not known and the channel sells in more than one. */
+export interface CurrencyAmount { currency: string | null; amount: number }
+
 export interface ChannelSales {
   channel: string
   marketplace: string | null
   units: number
   revenue: number
+  currency: string | null
   orders: number
-  conversionRate?: number | null
-  buyBoxPercentage?: number | null
-  sessions?: number | null
+}
+
+/** One listing's price. `price`…`priceTo` is the range over a family's variants; `null` = no price is set. */
+export interface ListingPrice {
+  channel: string
+  marketplace: string | null
+  /** The listing's own name; `null` = the main listing. */
+  listing: string | null
+  /** The account, when the channel has more than one. */
+  account: string | null
+  currency: string | null
+  price: number | null
+  priceTo: number | null
+}
+
+export interface VariantFigures {
+  id: string
+  sku: string
+  units: number
+  revenue: CurrencyAmount[]
+  /** `undefined` on a channel (stock is not per channel); `null` = Nexus holds no stock row for it. */
+  available?: number | null
 }
 
 export interface AnalyticsPayload {
   productId: string
   sku: string
   days: number
+  /** How many variants the figures cover; 0 = this product alone. */
+  variantCount: number
   sales: {
     totalUnits: number
-    totalRevenue: number
+    /** One amount per currency: two currencies are never one number. */
+    revenue: CurrencyAmount[]
     totalOrders: number
     avgDailyUnits: number
     stockoutDays: number
@@ -32,21 +58,24 @@ export interface AnalyticsPayload {
     byChannel: ChannelSales[]
   }
   inventory: {
-    totalAvailable: number
+    /** `null` = no stock row: not known, which is not 0. */
+    totalAvailable: number | null
+    ownAvailable: number | null
+    amazonAvailable: number | null
     /** `null` when it cannot be calculated (no run-rate). Not the same as 0 days of cover. */
     daysOfInventory: number | null
     /** Observed: `'UNKNOWN'` as well as HIGH/MEDIUM/LOW. */
     stockoutRisk: string
   }
   pricing: {
-    currentPrices: Array<{ channel: string; marketplace: string | null; price: number | null }>
-    latestBuyBoxPrices: Array<{ channel: string; marketplace: string | null; buyBoxPrice: number | null }>
+    currentPrices: ListingPrice[]
+    latestBuyBoxPrices: Array<{ channel: string; marketplace: string | null; buyBoxPrice: number | null; buyBoxPriceTo?: number | null }>
     latestRepricingDecision: unknown | null
   }
   quality: {
     latestScore: number | null
     latestScoreAt: string | null
-    byChannel: Array<{ channel: string; marketplace: string | null; score: number | null }>
+    byChannel: Array<{ channel: string; marketplace?: string | null; score: number | null }>
   }
   reviews: {
     /** Average stars of the product's reviews (Amazon only from imported reviews; never eBay seller feedback). */
@@ -56,12 +85,13 @@ export interface AnalyticsPayload {
     /** Per channel: stars, or eBay's % positive. Absent from an older server. */
     byChannel?: Array<{ channel: string; kind: 'stars' | 'positive'; rating: number | null; count: number }>
   }
+  variants: VariantFigures[]
 }
 
+/** Every day of the window: a day without a sale is there with 0. */
 export interface TrendPoint {
-  date: string
+  day: string
   units: number
-  revenue: number
 }
 
 /* ── ads ───────────────────────────────────────────────────────────────────────────────────── */

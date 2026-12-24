@@ -29,6 +29,7 @@ import {
   scopeLanguages,
   localeLabel,
   marketLabel,
+  channelTasks,
   tabAvailable,
   visibleTabs,
 } from './scopes'
@@ -131,6 +132,14 @@ describe('defaultMarket', () => {
     const twoChannel = options.markets.filter((m) => m.channels.length === 2).map((m) => m.code)
     expect(twoChannel).toEqual(['DE', 'ES', 'FR', 'IT', 'UK'])
     expect(defaultMarket(options)).toBe('DE')
+  })
+
+  it('breaks the tie with the language the product is written in, before the alphabet', () => {
+    expect(defaultMarket(options, { marketplaces: rows, primaryLanguage: 'it' })).toBe('IT')
+    expect(defaultMarket(options, { marketplaces: rows, primaryLanguage: 'fr' })).toBe('FR')
+    // Dutch is spoken only where one channel sells: the count still comes first.
+    expect(defaultMarket(options, { marketplaces: rows, primaryLanguage: 'nl' })).toBe('DE')
+    expect(defaultMarket(options, { marketplaces: rows, primaryLanguage: null })).toBe('DE')
   })
 
   it('is INVARIANT to the order the marketplaces API returns rows in', () => {
@@ -248,11 +257,11 @@ describe('labels', () => {
     expect(channelLabel('TIKTOK')).toBe('Tiktok')
   })
 
-  it('names a country from its code, and leaves GLOBAL alone instead of throwing', () => {
+  it('names a country from its code, and a channel without countries in words instead of throwing', () => {
     expect(marketLabel('IT')).toBe('IT · Italy')
-    // `Intl.DisplayNames#of` throws on a malformed code; GLOBAL is exactly that case, and the
-    // switcher must still render it.
-    expect(marketLabel('GLOBAL')).toBe('GLOBAL')
+    // `Intl.DisplayNames#of` throws on a malformed code: any other unknown code still renders as it is.
+    expect(marketLabel('GLOBAL')).toBe('All countries')
+    expect(marketLabel('NOWHERE')).toBe('NOWHERE')
   })
 
   it('names a language, and passes through one it has no entry for', () => {
@@ -408,5 +417,15 @@ describe('localeForMarketChange — a market change keeps the chosen language wh
   it('defaults when nothing was chosen, and says null for a market it does not know', () => {
     expect(localeForMarketChange('AMAZON', 'IT', null, rows)).toBe('it')
     expect(localeForMarketChange('AMAZON', 'XX', 'it', rows)).toBeNull()
+  })
+})
+
+describe('the product menu', () => {
+  it('has a line for every page: a page only one channel offers is in that channel\'s group', () => {
+    expect(channelTasks('EBAY')).toEqual(['sheet', 'presentation', 'variation-order'])
+    expect(channelTasks('SHOPIFY')).toEqual(['sheet', 'shopify-family', 'shopify-metafields'])
+    for (const channel of ['AMAZON', 'ETSY']) expect(channelTasks(channel)).toEqual(['sheet'])
+    const reachable = new Set([...visibleTabs('master'), ...['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY'].flatMap(channelTasks)])
+    expect(STUDIO_TABS.filter(tab => !reachable.has(tab))).toEqual([])
   })
 })

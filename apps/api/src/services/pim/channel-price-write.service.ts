@@ -571,6 +571,14 @@ export async function writeChannelPrices(input: {
         refuse(`${who}: the offer was not set — Amazon's offer settings are sent with the listing's price, and this listing holds none. Set the listing's own price first. Nothing was changed.`)
         continue targets
       }
+      // A typed sale is held to the rules of a price, as a promotion's sale already is (`promotion-scheduler`): above 0,
+      // inside the product's floor and ceiling (master currency only), and below the price it takes off. A sale of 4990
+      // on a price of 54.90 — a lost decimal comma — was stored and sent.
+      if (saleChanges && nextSale!.value != null && !input.recordOnly && !publishAccepted) {
+        const outside = boundsSpeak ? storedPriceReason(nextSale!.value, priceBoundsOf(l.product ?? {})) : zeroPriceReason(nextSale!.value)
+        if (outside) { refuse(`${who}: the sale was not set — ${outside}. Change the sale price, or the floor or ceiling on the product. Nothing was changed.`); continue targets }
+        if (effectivePrice != null && nextSale!.value >= effectivePrice) { refuse(`${who}: the sale was not set — ${nextSale!.value.toFixed(2)} is not below the price ${effectivePrice.toFixed(2)}. Nothing was changed.`); continue targets }
+      }
       // Amazon deactivates an offer priced outside the seller's own minimum and maximum, and the price job refuses it: the
       // price this change sends (or keeps sending) is checked against the bounds after the change. Publish's promotion is
       // not re-checked — Amazon took those values.

@@ -190,7 +190,7 @@ export function gridRequestToListQuery(body: ProductsGridRequest | undefined, lo
   const text = fm[PRODUCT_COLUMN_ID]
   if (text && text.filterType === 'text') {
     const search = text.filter.trim()
-    if (search) q.search = search
+    if (search) { q.search = search; q.searchSizes = '1' }
   }
   // A KPI tile is a filter the operator clicked, so it narrows the status list rather than
   // adding to it: "Active" tile + "Draft" in the column filter is an empty set, not a union.
@@ -268,6 +268,8 @@ export function gridRequestToListQuery(body: ProductsGridRequest | undefined, lo
   }
   list('workflowStages', stageIds)
   if (tile === 'attention') q.photos = 'none'
+  if (tile === 'no-description') q.hasDescription = 'false'
+  if (tile === 'no-brand') q.hasBrand = 'false'
 
   // ── the opened group path narrows the list to that group, over everything above ────────
   if (grouped) {

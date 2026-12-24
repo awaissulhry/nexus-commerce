@@ -41,6 +41,7 @@ import { addsForTheme, amazonAxisName, bindSegmentToAttribute, classifyThemes, d
 import { ProductRelationshipError } from './product-relationship.service.js'
 import { readAxisValues, UnknownProductError, type StudioSheet } from './studio-sheet.service.js'
 import { getInformationSheet as getStudioSheet } from './information-sheet.js'
+import { informationLocaleFor } from './information-locale.js'
 import { coordinatesFor, type SheetColumn } from './sheet-columns.service.js'
 import { legacyAliasIndexesPresent } from './listing-alias.service.js'
 import { axisSynonymKey } from '../ebay-theme-axes.js'
@@ -120,6 +121,11 @@ export interface ProjectionCellState {
   completeness: RowCompleteness | null
   /** One sentence saying WHY this state. Server-stated so two surfaces cannot word it differently. */
   reason: string
+  /**
+   * This place could not be READ (the store did not answer, …) and `reason` says why. The state is then only a
+   * placeholder: a reader says "Not known", never "Not set up", and offers no include tick.
+   */
+  unread?: true
 }
 
 // ────────────────────────────────────────────────────────────────────
@@ -524,7 +530,7 @@ export async function getFamilyRead(productId: string, market: string, locale?: 
   const memberIds = [root.id, ...children.map((c) => c.id)]
   const [listings, marketplaces, connections] = await Promise.all([
     prisma.channelListing.findMany({ where: { productId: { in: memberIds } }, select: LISTING_SELECT }) as Promise<FamilyListing[]>,
-    prisma.marketplace.findMany({ where: { isActive: true }, select: { channel: true, code: true, isActive: true } }),
+    prisma.marketplace.findMany({ where: { isActive: true }, select: { channel: true, code: true, isActive: true, languages: true } }),
     prisma.channelConnection.findMany({ where: { isActive: true }, select: { id: true, channelType: true } }),
   ])
   const excluded = await readExcludedListingIds(listings.map((l) => l.id))
@@ -642,8 +648,11 @@ export async function getFamilyRead(productId: string, market: string, locale?: 
 
   const projectionReads = new Map<string, ProjectionRead>()
   const failures = new Map<string, string>()
+  // `locale` is the shared product's language. A market written in another one is read in its own: "listed or not" does
+  // not depend on the language, and the refusal of the wrong one drew every German market as "Not set up".
+  const languagesOf = (c: { channel: string; market: string }) => marketplaces.find(m => m.channel?.toUpperCase() === c.channel && m.code?.toUpperCase() === c.market)?.languages
   await Promise.all(channels.filter(c => options.projections !== false && c.connected && c.accountId).map(async c => {
-    try { projectionReads.set(c.key, await getProjectionRead({ productId: root.id, channel: c.channel, market: c.market, accountId: c.accountId!, locale, includeOrder: false })) }
+    try { projectionReads.set(c.key, await getProjectionRead({ productId: root.id, channel: c.channel, market: c.market, accountId: c.accountId!, locale: informationLocaleFor(c.channel, locale, languagesOf(c)), includeOrder: false })) }
     catch (err) { failures.set(c.key, err instanceof Error ? err.message : String(err)) }
   }))
   const cellFor = (id: string, coordinate: typeof channels[number]): ProjectionCellState => {
@@ -653,7 +662,8 @@ export async function getFamilyRead(productId: string, market: string, locale?: 
       state: member.listing.state, externalId: member.listing.externalId, reason: member.listing.reason,
       readiness: member.readiness, completeness: member.completeness }
     if (coordinate.connected) return { included: false, state: 'not_set_up', externalId: null, readiness: null, completeness: null,
-      reason: failures.get(coordinate.key) ?? coordinate.note ?? 'Choose an account to check this projection.' }
+      reason: failures.get(coordinate.key) ?? coordinate.note ?? 'Choose an account to check this projection.',
+      ...(failures.has(coordinate.key) ? { unread: true as const } : {}) }
     return projectionFor(id, coordinate.key, false)
   }
   const projectionsFor = (memberId: string) => Object.fromEntries(channels.map(c => [c.key, cellFor(memberId, c)]))

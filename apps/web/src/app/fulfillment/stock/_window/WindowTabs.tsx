@@ -250,14 +250,15 @@ export function StockTab({ bundle, phone, adjustHeld, moveHeld, onAdjust, onMove
 
 // ── Channels (S03b) ──
 
-export function ChannelsTab({ bundle, syncHref, matrixHref }: { bundle: ProductBundle; syncHref: string; matrixHref: string }) {
+export function ChannelsTab({ bundle, syncHref, matrixHref, pushHeld, onPush }: { bundle: ProductBundle; syncHref: string; matrixHref: string; pushHeld: string | null; onPush: (listingIds: string[]) => void }) {
   const rows = channelRows(bundle)
   const eq = toSellEquation(bundle)
-  const pushHeld = comingLater('a per-product push route is not in this build')
+  const own = rows.filter((r) => !r.fba).map((r) => r.id)
+  const nothing = !rows.length ? 'No listing for this product yet.' : !own.length ? 'Amazon counts FBA stock itself: Nexus never sends it.' : null
   return (
     <div className={s.stack}>
       <Card title="Listings" actions={<>
-        <Button size="sm" heldReason={pushHeld}><RefreshCw size={14} aria-hidden /> Push now</Button>
+        <Button size="sm" heldReason={pushHeld ?? nothing} onClick={() => onPush(own)}><RefreshCw size={14} aria-hidden /> Push now…</Button>
         <Button size="sm" asChild><Link href={syncHref}>Change mode</Link></Button>
       </>}>
         <div className={s.tableWrap}>

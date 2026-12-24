@@ -1,59 +1,36 @@
 /**
- * PES.7 — reading the analytics payload honestly. Pure, tested.
+ * The figures of the Performance page, read honestly. Pure, tested.
  *
- * 🔴 **On a parent product every figure here is zero, and the family is selling.**
- *
- * Measured on GALE-JACKET, scanning the full set of 20 children rather than sampling:
- *
- * | | parent row | children |
- * |---|---|---|
- * | `sales.byChannel` | `[]` at 30, 60 and 90 days | 3 channels on the first child alone |
- * | units (90d) | **0** | **427 across 17 of 20 children** |
- *
- * `totalUnits` is `byChannel.reduce(...)` — the sum of an empty list, not a measured zero. So a tab
- * that renders "0 units · £0 revenue" on a parent is stating, confidently, the opposite of the
- * truth. This module refuses to produce that number: with no channel rows it reports **absence**,
- * and on a parent it says where the figures actually live.
- *
- * Aggregating the children would be feature invention (this lane is a port), so the surface names
- * the situation instead of inventing a total nobody computed.
+ * A family is read WHOLE (2026-12-24): the server sums the parent and its variants, so the page no longer says "Available
+ * 0" and "no sales" about a family whose variants hold stock and sell. Three rules stay:
+ *   - an absent value is "Not known", never 0;
+ *   - no sales row is "no sales recorded", never a computed 0 drawn as a measurement;
+ *   - money of two currencies is two lines, never one number.
  */
 import { channelLabel } from '@/app/listings/_readiness/marketChips'
-import type { AnalyticsPayload, TrendPoint } from './types'
+import type { AnalyticsPayload, CurrencyAmount, TrendPoint } from './types'
 
 export type SalesReading =
   /** Channel rows exist; the totals mean what they say. */
   | {
     kind: 'measured'
     units: number
-    revenue: number
+    revenue: CurrencyAmount[]
     orders: number
     avgDailyUnits: number
-    /**
-     * 🔴 `null` when the payload did not report it — NOT 0.
-     *
-     * It travels in the reading with its four siblings for a reason: while it was read straight off
-     * the raw payload in the component (`analytics?.sales.stockoutDays ?? 0`) it was the one figure
-     * in that list that could silently print "0 stockout days" — a clean bill of health — for a
-     * field the server never sent.
-     */
+    /** 🔴 `null` when the payload did not report it — NOT 0, which would be a clean bill of health. */
     stockoutDays: number | null
   }
-  /** No channel rows, and this row is a parent — the figures belong to its variants. */
-  | { kind: 'parentHasNoRows'; note: string }
-  /** No channel rows on a product that should have its own. */
+  /** No channel row in the window. */
   | { kind: 'noData'; note: string }
 
-export function readSales(
-  payload: AnalyticsPayload,
-  product: { isParent: boolean; variantCount?: number | null },
-): SalesReading {
+export function readSales(payload: AnalyticsPayload): SalesReading {
   const { sales, days } = payload
   if (sales.byChannel.length > 0) {
     return {
       kind: 'measured',
       units: sales.totalUnits,
-      revenue: sales.totalRevenue,
+      revenue: sales.revenue,
       orders: sales.totalOrders,
       avgDailyUnits: sales.avgDailyUnits,
       stockoutDays: typeof sales.stockoutDays === 'number' && Number.isFinite(sales.stockoutDays)
@@ -61,20 +38,38 @@ export function readSales(
         : null,
     }
   }
-  if (product.isParent) {
-    const n = product.variantCount ?? null
-    return {
-      kind: 'parentHasNoRows',
-      note: `Sales are recorded against each variant, and this parent row has none of its own. `
-        + `Its ${n === null ? '' : `${n} `}variants hold the figures for the last ${days} days — `
-        + 'open one to see them. Nothing here is a measurement of zero.',
-    }
-  }
-  return {
-    kind: 'noData',
-    note: `No sales rows were recorded for this product in the last ${days} days. That is an `
-      + 'absence of data, which is not the same as no sales.',
-  }
+  const who = payload.variantCount > 0 ? `this product or its ${payload.variantCount} ${payload.variantCount === 1 ? 'variant' : 'variants'}` : 'this product'
+  return { kind: 'noData', note: `Nexus has no sale of ${who} in the last ${days} days.` }
+}
+
+/** `€1,234.50` · `£8.00` · `1,234.50 (currency not known)`. */
+export function moneyText(amount: number, currency: string | null): string {
+  const digits = { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+  if (!currency) return `${amount.toLocaleString('en-GB', digits)} (currency not known)`
+  try { return new Intl.NumberFormat('en-GB', { style: 'currency', currency, currencyDisplay: 'narrowSymbol', ...digits }).format(amount) }
+  catch { return `${amount.toLocaleString('en-GB', digits)} ${currency}` }
+}
+
+/** One line per currency, the largest first; `—` when there is none. */
+export const revenueLines = (revenue: readonly CurrencyAmount[]): string[] =>
+  revenue.length ? revenue.map((r) => moneyText(r.amount, r.currency)) : ['—']
+
+/** A market's code; `—` for a store that has none; "All markets" for a sale whose market the channel does not say (eBay). */
+export function marketWords(marketplace: string | null): string {
+  if (!marketplace || marketplace.toUpperCase() === 'GLOBAL') return '—'
+  return /GLOBAL$/i.test(marketplace) ? 'All markets' : marketplace.toUpperCase()
+}
+
+/** `€169.90` · `€169.90 – €179.90` · `Not set`. */
+export function priceRangeText(price: number | null, priceTo: number | null | undefined, currency: string | null): string {
+  if (price === null) return 'Not set'
+  return priceTo == null || priceTo === price ? moneyText(price, currency) : `${moneyText(price, currency)} – ${moneyText(priceTo, currency)}`
+}
+
+/** Where the units are: `147 in your warehouses · 92 at Amazon (FBA)`. Null when there is nothing to split. */
+export function stockSplit(own: number | null, amazon: number | null): string | null {
+  if (amazon === null) return null
+  return own === null ? 'All at Amazon (FBA)' : `${own.toLocaleString('en-GB')} in your warehouses · ${amazon.toLocaleString('en-GB')} at Amazon (FBA)`
 }
 
 /**
@@ -88,15 +83,15 @@ export function readSales(
  */
 export function readAvailable(value: number | null | undefined): { text: string; known: boolean } {
   return typeof value === 'number' && Number.isFinite(value)
-    ? { text: String(value), known: true }
+    ? { text: value.toLocaleString('en-GB'), known: true }
     : { text: 'Not known', known: false }
 }
 
 /** Days of cover. `null` is "cannot be calculated", never 0. */
 export function readDaysOfInventory(value: number | null): { text: string; known: boolean } {
   return value === null
-    ? { text: 'Not calculable', known: false }
-    : { text: `${value} days`, known: true }
+    ? { text: 'Not known', known: false }
+    : { text: `${value.toLocaleString('en-GB')} ${value === 1 ? 'day' : 'days'}`, known: true }
 }
 
 /**
@@ -113,118 +108,56 @@ export function readStockoutRisk(risk: string): { label: string; tone: 'danger' 
   }
 }
 
-/** A price list with `null` prices is not a list of free products. */
-export function readPrices(
-  rows: ReadonlyArray<{ channel: string; marketplace: string | null; price?: number | null; buyBoxPrice?: number | null }>,
-): Array<{ channel: string; marketplace: string | null; text: string; known: boolean }> {
-  return rows.map((r) => {
-    const value = r.price ?? r.buyBoxPrice ?? null
-    // 🔴 `0` is kept as a real reading — a zero price is a data problem worth seeing, and hiding it
-    // behind "not set" would silently repair it on screen.
-    return value === null
-      ? { channel: r.channel, marketplace: r.marketplace, text: 'Not set', known: false }
-      : { channel: r.channel, marketplace: r.marketplace, text: value.toFixed(2), known: true }
-  })
-}
-
 export interface TrendReading {
-  points: TrendPoint[]
+  /** One row per day, for the chart: the day in words, the units, and the average of the seven days up to it. */
+  rows: Array<{ day: string; units: number; average: number }>
   max: number
   /** True when there is nothing to draw — the caller shows a sentence, not an empty chart. */
   empty: boolean
 }
 
-export function readTrend(points: readonly TrendPoint[]): TrendReading {
-  const clean = points.filter((p) => typeof p.units === 'number' && Number.isFinite(p.units))
-  return {
-    points: [...clean],
-    max: clean.reduce((m, p) => Math.max(m, p.units), 0),
-    // A single point is not a trend; a flat line drawn from one reading implies a history.
-    empty: clean.length < 2,
-  }
+const dayWords = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00Z`)
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 }
 
-/**
- * The sparkline path. Pure arithmetic, tested — the crop-geometry lesson: a wrong path and a right
- * one look equally plausible on screen and neither is diagnosable by looking.
- */
-export function sparklinePath(points: readonly TrendPoint[], width: number, height: number): string {
-  if (points.length < 2) return ''
-  const max = points.reduce((m, p) => Math.max(m, p.units), 0)
-  const stepX = width / (points.length - 1)
-  // An all-zero series draws along the BOTTOM, not through the middle: dividing by a zero max
-  // would put a flat line at half height and imply activity.
-  const y = (units: number) => (max <= 0 ? height : height - (units / max) * height)
-  return points
-    .map((p, i) => `${i === 0 ? 'M' : 'L'}${(i * stepX).toFixed(2)},${y(p.units).toFixed(2)}`)
-    .join(' ')
+export function readTrend(points: readonly TrendPoint[]): TrendReading {
+  const clean = points.filter((p) => typeof p.units === 'number' && Number.isFinite(p.units))
+  const rows = clean.map((p, i) => {
+    const week = clean.slice(Math.max(0, i - 6), i + 1)
+    return { day: dayWords(p.day), units: p.units, average: Math.round((week.reduce((s, w) => s + w.units, 0) / week.length) * 10) / 10 }
+  })
+  return { rows, max: clean.reduce((m, p) => Math.max(m, p.units), 0), empty: clean.length < 2 || clean.every((p) => p.units === 0) }
 }
 
 export interface PriceRowReading {
   key: string
   channel: string
-  marketplace: string | null
+  market: string
+  listing: string
   price: string
   priceKnown: boolean
-  buyBox: string
-  buyBoxKnown: boolean
+  /** `null` = no buy box price was read here: that is Nexus's own gap, never the seller's "not set". */
+  buyBox: string | null
 }
 
 /**
- * Pair each current price with its buy-box price, **joined on (channel, marketplace)**.
- *
- * 🔴 Not by array position. Both sides carry the coordinate, and the version this replaces threw it
- * away and paired `currentPrices[i]` with `latestBuyBoxPrices[i]`. On the live payload the arrays
- * arrive the same length in the same order, so nothing was wrong on screen — which is exactly why
- * it needed a test rather than a look. A server omitting ONE coordinate's buy-box row shifts every
- * row below the gap under the wrong label, and the result looks entirely plausible: real prices,
- * real markets, silently mismatched.
- *
- * Second instance of this fault in this lane (the first produced a phantom "moved" in a snapshot
- * diff): **an array index is a fact about the array, not about the data.** Where a key exists, join
- * on it — and put the join somewhere a test can reach, because a component helper is where the
- * first one hid too.
+ * Each listing's price with the buy box price of its PLACE, joined on (channel, market) — never by array position: a
+ * server that leaves out one place shifted every row below it under the wrong label.
  */
-export function joinPriceRows(
-  current: ReadonlyArray<{ channel: string; marketplace: string | null; price?: number | null }>,
-  buyBox: ReadonlyArray<{ channel: string; marketplace: string | null; buyBoxPrice?: number | null }>,
-): PriceRowReading[] {
-  const coordOf = (r: { channel: string; marketplace: string | null }) =>
-    `${r.channel}-${r.marketplace ?? ''}`
-  const byCoord = new Map(readPrices(buyBox).map((b) => [coordOf(b), b] as [string, ReturnType<typeof readPrices>[number]]))
-  /*
-   * 🔴 The join key and the row's IDENTITY are different things.
-   *
-   * A buy-box price is a property of the COORDINATE (Amazon's buy box is per ASIN × marketplace),
-   * so the lookup fans out one-to-many: several listings on one coordinate all show that
-   * coordinate's price, which is the true answer. But `currentPrices` is one entry per LISTING ROW,
-   * so two aliases on one coordinate produce two rows that are identical in channel and marketplace
-   * — and a `key` of just the coordinate would collide. Nothing consumes `key` today; a future
-   * `getRowId` would silently merge the two rows. So identity carries an ordinal and the join
-   * does not.
-   */
-  const seen = new Map<string, number>()
-  return readPrices(current).map((p) => {
-    const coord = coordOf(p)
-    const bb = byCoord.get(coord)
-    const n = seen.get(coord) ?? 0
-    seen.set(coord, n + 1)
+export function readPriceRows(pricing: Pick<AnalyticsPayload['pricing'], 'currentPrices' | 'latestBuyBoxPrices'>): PriceRowReading[] {
+  const place = (r: { channel: string; marketplace: string | null }) => JSON.stringify([r.channel, r.marketplace ?? ''])
+  const byPlace = new Map(pricing.latestBuyBoxPrices.map((b) => [place(b), b]))
+  return pricing.currentPrices.map((p, i) => {
+    const bb = byPlace.get(place(p))
     return {
-      key: n === 0 ? coord : `${coord}#${n}`,
-      channel: p.channel,
-      marketplace: p.marketplace,
-      price: p.text,
-      priceKnown: p.known,
-      /*
-       * 🔴 "No observation", not "Not set" — they are different claims.
-       *
-       * An unset PRICE is a configuration the seller has not made. An absent BUY BOX is a reading
-       * *we* have never taken: `BuyBoxHistory` holds zero rows today, so every buy-box value on
-       * every product is null (PES.5, 2026-09-02). "Not set" would put that on the seller. The
-       * absence is ours, and the column says so — and it is never borrowed from a neighbouring row.
-       */
-      buyBox: bb?.known ? bb.text : 'No observation',
-      buyBoxKnown: bb?.known ?? false,
+      key: `${place(p)}#${i}`,
+      channel: channelLabel(p.channel),
+      market: marketWords(p.marketplace),
+      listing: [p.listing ?? 'Main listing', p.account].filter(Boolean).join(' · '),
+      price: priceRangeText(p.price, p.priceTo, p.currency),
+      priceKnown: p.price !== null,
+      buyBox: bb?.buyBoxPrice != null ? priceRangeText(bb.buyBoxPrice, bb.buyBoxPriceTo, p.currency) : null,
     }
   })
 }

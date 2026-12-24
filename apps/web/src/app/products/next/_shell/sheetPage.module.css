@@ -1,0 +1,74 @@
+/* The Products and Listings frame (SheetPage.tsx). */
+
+/* The shell's scroll area gives up its page room: a sheet page runs edge to edge (Owner 2026-12-08). Both halves of the
+   shell's rule are named, the second is the room it keeps for the Ask AI button (the sheet's footer keeps that room). */
+:global(.h10-main).main,
+:global(:root:has([data-nds-fab])) :global(.h10-main).main {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+
+.band {
+  background: var(--nds-surface);
+}
+
+/* A warning above the sheet; without one the sheet starts right under the band. */
+.notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-8) var(--nds-space-12);
+}
+.notices:empty { display: none; }
+
+/* Edge to edge, as the DS draws its docked card (`.nds-grid-card-dock`): no corners and no side lines at the screen's edge. */
+.sheet { border-width: 0; border-radius: 0; }
+
+/* The grid's room, and the page's words over it when there is no row to show. */
+.body { position: relative; display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
+/* Where scrollbars float over the page (a Mac, a tablet) AG still painted their 16px strip white, over the end of every row:
+   the row lines stopped short and the last button was cut. The strip is see-through; the bar shows while a person scrolls. */
+.body :global(.ag-scrollbar-invisible) > * { background: transparent; }
+.empty { position: absolute; inset: 60px 0 0; z-index: 1; display: flex; align-items: center; justify-content: center; }
+
+/* ── The numbers that filter ─────────────────────────────────────────────────────────────────────── */
+.numbers { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: var(--nds-space-6); }
+.number { color: var(--nds-text); font-weight: var(--nds-font-weight-bold); font-variant-numeric: tabular-nums; }
+[aria-pressed='true'] > * > .number { color: inherit; }
+.dot { width: 7px; height: 7px; flex: none; border-radius: var(--nds-radius-round); background: var(--nds-text-3); }
+.dot[data-tone='primary'] { background: var(--nds-primary); }
+.dot[data-tone='success'] { background: var(--nds-success); }
+.dot[data-tone='warning'] { background: var(--nds-warning); }
+.dot[data-tone='danger'] { background: var(--nds-danger); }
+
+/* ── The filters, one line under the numbers; a second line when they need it ─────────────────────── */
+.filters {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-height: 38px;
+  box-sizing: border-box;
+  padding: 5px var(--nds-space-6);
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+.filter { display: inline-flex; align-items: center; }
+.filter[data-on] { gap: 1px; }
+.grow { flex: 1; }
+
+/* A phone: the numbers take a line of their own and slide sideways inside it, never the page. */
+@media (max-width: 760px) {
+  .numbers { flex: 1 0 100%; order: 5; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .filters { min-height: 0; }
+}
+
+/* ── A row that is being read (LoadingRow.tsx) ─────────────────────────────────────────────────────── */
+.loading { display: flex; align-items: center; gap: var(--nds-space-12); height: 100%; padding-inline: 74px var(--nds-space-24); }
+.loadingWords { display: flex; flex: 0 1 260px; flex-direction: column; gap: 7px; min-width: 0; }
+.loadingFacts { display: flex; flex: 1 1 auto; align-items: center; justify-content: space-between; gap: var(--nds-space-24); max-width: 900px; margin-inline-start: var(--nds-space-40); }
+.loadingSheet { flex: 1 1 0; min-height: 0; overflow: hidden; }
+.loadingHead { box-sizing: border-box; border-bottom: 1px solid var(--nds-border); background: var(--nds-surface-raised); }
+.loadingLine { box-sizing: border-box; border-bottom: 1px solid var(--nds-border-subtle); }
+@media (max-width: 760px) { .loading { padding-inline: var(--nds-space-12); } .loadingFacts { display: none; } }

@@ -1,0 +1,19 @@
+/* A product on a phone (ProductCard.tsx). */
+.card {
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  height: 100%;
+  padding: var(--nds-space-8) var(--nds-space-10);
+  border-bottom: 1px solid var(--nds-border);
+  background: var(--nds-surface);
+  white-space: normal;
+}
+.card[data-child] { border-left: 3px solid var(--nds-border-strong); background: var(--nds-surface-sunken); }
+.card[data-ticked] { background: var(--nds-primary-soft); }
+.head { display: flex; align-items: center; gap: var(--nds-space-8); min-width: 0; }
+.head > :nth-child(2) { flex: 1 1 auto; min-width: 0; }
+.facts { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); min-width: 0; padding-inline-start: var(--nds-space-6); }
+.price { flex: none; font-variant-numeric: tabular-nums; }
+.fold { align-self: flex-start; }

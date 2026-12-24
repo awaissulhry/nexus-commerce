@@ -28,7 +28,10 @@ import ProductTypePicker from '@/components/products/ProductTypePicker'
 import { AttributeShapeInput } from '../../sheet/AttributeShapeInput'
 import { memo, useCallback, useEffect, useState } from 'react'
 import { History, Pencil, Pin, RotateCcw } from 'lucide-react'
+import { mappingHref } from '@/app/channels/mapping/_shared/navigation'
+import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { Field } from '@/design-system/components/Field'
+import { Button } from '@/design-system/primitives/Button'
 import { Input } from '@/design-system/primitives/Input'
 import { Select } from '@/design-system/primitives/Select'
 import { Toggle } from '@/design-system/primitives/Toggle'
@@ -156,7 +159,7 @@ function RecordFieldImpl({
   const [draft, setDraft] = useState(effective)
   const [autosave] = useState(() => createIdleCommit(IDLE_MS))
   const { registerPublicationBarrier } = usePublicationSave()
-  const { registerScopeChangeGuard } = useStudioScope()
+  const { registerScopeChangeGuard, scope: studioScope, market: studioMarket } = useStudioScope()
 
   // Repaint from the server's answer whenever it changes underneath — a 409 refetch, a copy-across
   // from the compare pane, a sibling's edit arriving on the sheet. Not while the operator is
@@ -214,7 +217,7 @@ function RecordFieldImpl({
     (layer === 'locked'
       ? 'An identity field pinned to the Shared product — it cannot diverge per channel.'
       : layer === 'mapped'
-        ? 'Derived by the mapping engine. Change the rule at /channels/mapping, not the value here.'
+        ? 'This value comes from a mapping rule. Change the rule, not the value here.'
         : !(cell?.editable ?? column.editable)
           ? 'This field is read-only in this scope.'
           : undefined)
@@ -540,6 +543,7 @@ function RecordFieldImpl({
   }
 
   const required = column.requiredBy.length > 0
+  const ruleHref = (cell?.mapped as { supplyingRule?: { href?: string } } | null | undefined)?.supplyingRule?.href
 
   return (
     <div
@@ -584,6 +588,17 @@ function RecordFieldImpl({
       {crossChannel && (
         <div className={`${styles.issue} ${styles.issueWarn}`}>
           Writes to the Shared product — this changes every channel, not just this one.
+        </div>
+      )}
+
+      {/* The way to the rule, where the sentence stands (it named the page's address instead, 2026-12-24). A new tab: the
+          record and its edits stay open here. */}
+      {layer === 'mapped' && (
+        <div className={styles.issue}>
+          This value comes from a mapping rule.{' '}
+          <Button asChild inline variant="link">
+            <a href={workspaceHref(browserWorkspaceId(), ruleHref ?? mappingHref({ channel: studioScope, market: studioMarket, field: column.key }))} target="_blank" rel="noopener">Open the rule</a>
+          </Button>
         </div>
       )}
 

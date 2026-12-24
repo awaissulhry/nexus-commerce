@@ -1,0 +1,12 @@
+/* Products › Deleted (DeletedProducts.tsx). */
+.meta { color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); white-space: nowrap; }
+.selecting { background: var(--nds-primary-soft); }
+.name { display: flex; align-items: center; gap: var(--nds-space-10); width: 100%; min-width: 0; }
+.words { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; line-height: 1.4; }
+.title { overflow: hidden; font-weight: var(--nds-font-weight-semibold); text-overflow: ellipsis; white-space: nowrap; }
+.sub { display: flex; align-items: center; gap: var(--nds-space-8); overflow: hidden; color: var(--nds-text-muted); font-size: var(--nds-font-size-xs-plus); white-space: nowrap; }
+.sku { font-family: var(--nds-font-mono, ui-monospace, monospace); }
+.sale { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
+.question { display: flex; flex-direction: column; gap: var(--nds-space-10); font-size: var(--nds-font-size-base); }
+.question ul { max-height: 220px; margin: 0; padding-inline-start: var(--nds-space-18); overflow-y: auto; }
+.question p { margin: 0; color: var(--nds-text-2); }

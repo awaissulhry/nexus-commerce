@@ -21,16 +21,15 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  * easier to cache server-side.
  */
 
-import { createOutboundRow } from '../services/outbound-rows.js'
 import { writeChannelPrices } from '../services/pim/channel-price-write.service.js'
 import { bulkActorOf } from '../services/bulk-action-actor.js'
 import { followerListingPrice, roundCents } from '@nexus/shared/listing-price'
 import type { FastifyPluginAsync } from 'fastify'
 import { SHOP_CHANNELS, SIGN_IN_ENDED_STATES } from '../services/cx/sign-in-ended.service.js'
+import { sendListingsAgain } from '../services/sync-logs/listing-send-again.service.js'
 import prisma from '../db.js'
 import { sseResponseHeaders } from '../lib/sse.js'
 import { isCircuitChannel, readCircuitBreakers, requestCircuitReset } from '../services/runtime-status/circuit-breakers.service.js'
-import { fireOutboundJobs } from '../services/outbound-enqueue.js'
 import { listActiveConnections } from '../services/connection-resolver.service.js'
 // MCP full control P3 — the snapshot and market-health reads, and the Europe/Rome day they share with this file.
 import { globalSnapshot, marketHealth } from '../services/dashboard/global-snapshot.service.js'
@@ -2340,12 +2339,12 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // Force-resync a single drifting ChannelListing. Repairs the
-  // displayed value to match the master snapshot + enqueues an
-  // OutboundSyncQueue row with no grace window so the cron worker
-  // pushes immediately.
+  // displayed value + enqueues an OutboundSyncQueue row with no grace
+  // window so the worker pushes immediately.
   //
-  // Body: { kind: 'quantity' | 'price' }. The quantity case sets
-  // ChannelListing.quantity = masterQuantity - stockBuffer. The price case
+  // Body: { kind: 'quantity' | 'price' }. The quantity case is "Push now":
+  // what may be sold here now (counted, minus held units and the buffer),
+  // or a 409 with the reason nothing may go. The price case
   // (2026-10-01) goes through the ONE channel price door's follower mode:
   // the price is recomputed by the listing's rule (FIXED or
   // PERCENT_OF_MASTER) and queued with the door's 30 s hold, or refused by
@@ -2362,16 +2361,6 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
         where: { id },
         select: {
           id: true,
-          channel: true,
-          region: true,
-          marketplace: true,
-          externalListingId: true,
-          productId: true,
-          masterPrice: true,
-          price: true,
-          masterQuantity: true,
-          quantity: true,
-          stockBuffer: true,
           pricingRule: true,
           followMasterQuantity: true,
           followMasterPrice: true,
@@ -2385,50 +2374,15 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
         if (!listing.followMasterQuantity) {
           return reply.code(409).send({
             error:
-              'Listing has followMasterQuantity=false; quantity divergence is intentional. Toggle on to resync.',
+              'This listing has a fixed stock number, so the difference is meant. Let it follow the stock first.',
           })
         }
-        if (listing.masterQuantity == null) {
-          return reply.code(409).send({
-            error: 'Master quantity not snapshotted yet; cannot resync.',
-          })
-        }
-        const newQty = Math.max(
-          0,
-          listing.masterQuantity - (listing.stockBuffer ?? 0),
-        )
-        const qRow = await prisma.$transaction(async (tx) => {
-          await tx.channelListing.update({
-            where: { id },
-            data: {
-              quantity: newQty,
-              lastSyncStatus: 'PENDING',
-              version: { increment: 1 },
-            },
-          })
-          return createOutboundRow(tx, {
-            select: { id: true, productId: true, syncType: true, holdUntil: true },
-            data: {
-              productId: listing.productId,
-              channelListingId: listing.id,
-              targetChannel: listing.channel as any,
-              targetRegion: listing.region,
-              syncStatus: 'PENDING' as any,
-              syncType: 'QUANTITY_UPDATE',
-              holdUntil: null, // immediate — operator-initiated
-              externalListingId: listing.externalListingId,
-              payload: { quantity: newQty } as any,
-            },
-          })
-        })
-        // RT.2 — instant lane, fired POST-COMMIT (a job inside the tx could
-        // dispatch before the row is visible).
-        void fireOutboundJobs([qRow], { source: 'DASHBOARD_RESYNC' })
-        return reply.send({
-          success: true,
-          kind,
-          newValue: newQty,
-        })
+        // The one stock send of a person (Stock › Push now, Sync Logs › Send again): the number counted now, under the
+        // product's stock lock, and every hold asked. Before (2026-12-24) this stored the gross count, units held for
+        // orders included, and queued it for a paused, draft or Amazon-counted listing too.
+        const { stock } = (await sendListingsAgain([listing.id], bulkActorOf(request) ?? 'dashboard-resync', { stockOnly: true })).lines[0]
+        if (!stock.sends) return reply.code(409).send({ error: stock.reason ?? 'The stock number was not queued.' })
+        return reply.send({ success: true, kind, newValue: stock.value })
       }
 
       // kind === 'price'

@@ -85,6 +85,8 @@ import { getMatrixRead } from './matrix.service.js'
 import { roundCents } from '@nexus/shared/listing-price'
 import type { ListingCoordinate } from '../../lib/listing-coordinate.js'
 import { businessSettingOfCell, PRICE_PERMISSION_REASON, sharedStockReason } from './matrix-cells.js'
+import { boundsApply, masterPriceBoundsReason, priceBoundsOf } from '../price-bounds.service.js'
+import { masterCurrency } from '../fx-rate.service.js'
 import { loadSharedInventoryTargets, type SharedInventoryOptions } from './shared-inventory-targets.js'
 import { announceListingValues } from '../listing-values-events.js'
 import { SELLING_PAUSED_SENTENCE } from '@nexus/shared/push-lock'
@@ -758,9 +760,26 @@ async function amazonFulfilmentFacts(read: MatrixRead, req: MatrixVerbRequest & 
   return (rowId, key) => facts.get(`${rowId}|${key}`) ?? null
 }
 
+/**
+ * The product's own floor and ceiling for the price verbs, read once per run: the preview then skips a line the price door
+ * would refuse, with the door's reason (master currency only, `boundsApply`).
+ */
+async function priceRefusals(read: MatrixRead, req: MatrixVerbRequest & { preview?: VerbPreview }): Promise<PreviewContext['priceRefusal']> {
+  if (!['set-price', 'adjust-prices', 'copy-prices'].includes(req.params.verb)) return undefined
+  const ids = [...new Set([...req.targets, ...(req.preview?.changes ?? [])].map((t) => t.rowId))]
+  const products = await prisma.product.findMany({ where: { id: { in: ids } }, select: { id: true, minPrice: true, maxPrice: true } })
+  const bounds = new Map(products.map((p) => [p.id, priceBoundsOf(p)]))
+  const currencyOf = new Map(read.coordinates.map((c) => [c.key, c.currency]))
+  const master = masterCurrency()
+  return (rowId, key, price) => {
+    const own = bounds.get(rowId)
+    return own && boundsApply(currencyOf.get(key) ?? null, master) ? masterPriceBoundsReason(price, own) : null
+  }
+}
+
 export async function runMatrixVerb(ctx: DoorContext, req: MatrixVerbRequest & { preview?: VerbPreview }): Promise<VerbPreview | VerbCommitResult> {
   const read = await doorRead(ctx)
-  const pctx: PreviewContext = { can: ctx.can, simulated: false, ebayZeroAllowed: await ebayZeroAllowed(read, req), amazonFulfilment: await amazonFulfilmentFacts(read, req) }
+  const pctx: PreviewContext = { can: ctx.can, simulated: false, ebayZeroAllowed: await ebayZeroAllowed(read, req), amazonFulfilment: await amazonFulfilmentFacts(read, req), priceRefusal: await priceRefusals(read, req) }
   if (!req.commit) return previewVerb(read, { ...req, commit: false }, pctx)
   const verb = req.params.verb
   /* The page commits with `params: { verb }` + the preview it showed; a caller with full params gets a fresh preview. */

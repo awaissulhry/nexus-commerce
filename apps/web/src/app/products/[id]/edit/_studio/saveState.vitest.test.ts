@@ -130,8 +130,8 @@ describe('what the header says', () => {
     expect(d.text).not.toMatch(/saved/i)
   })
 
-  it('counts what is in flight while saving', () => {
-    expect(describeSaveState({ kind: 'saving', pending: 3 }, clock).text).toBe('Saving 3…')
+  it('says that it saves, without a number: the ledger counts rows, the footer counts cells', () => {
+    expect(describeSaveState({ kind: 'saving', pending: 3 }, clock).text).toBe('Saving…')
   })
 
   it('saving → saved carries the clock and the session count', () => {
@@ -149,14 +149,14 @@ describe('what the header says', () => {
       { kind: 'error', failed: 1, pending: 3, message: 'SKU is locked on a live listing.' },
       clock,
     )
-    expect(d.text).toBe('1 change not saved · 3 in flight')
+    expect(d.text).toBe('Changes not saved · still saving')
     // Verbatim: rewording a refusal gives the operator two explanations for one event.
     expect(d).toHaveProperty('title', 'SKU is locked on a live listing.')
   })
 
-  it('drops the in-flight clause when nothing is left in flight', () => {
+  it('drops "still saving" when nothing is left on its way, and names no number of its own', () => {
     expect(describeSaveState({ kind: 'error', failed: 2, pending: 0, message: 'x' }, clock).text)
-      .toBe('2 changes not saved')
+      .toBe('Changes not saved')
   })
 })
 

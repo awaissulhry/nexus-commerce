@@ -9,7 +9,8 @@
 // id means); dimensions that are not columns — the KPI tile, stock level, fulfilment, family,
 // workflow stage, missing channel — travel as page context.
 
-export type KpiTile = 'active' | 'out-of-stock' | 'attention' | null
+/** `attention` = no photos (its name since the first saved views); the two others are the other things a product may lack. */
+export type KpiTile = 'active' | 'out-of-stock' | 'attention' | 'no-description' | 'no-brand' | null
 
 /** The accordion dimensions that are NOT grid columns, as the operator sees them (codes). */
 export interface ProductGridContextFilters {
@@ -204,6 +205,8 @@ export interface ProductsListStats {
   draft: number
   inStock: number
   outOfStock: number
+  /** 2026-12-24 — products of the same scope that lack something; on the page's own first read only. */
+  missing?: { photos: number; description: number; brand: number }
 }
 
 export interface ProductsGridResponse<TRow = unknown> {

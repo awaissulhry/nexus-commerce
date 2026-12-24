@@ -34,11 +34,14 @@ const marketplacesRoutes: FastifyPluginAsync = async (fastify) => {
         reviewsNeedReply,
         shipQueue,
       ] = await Promise.all([
-        prisma.product.count({ where: { parentId: null } }),
-        prisma.product.count({ where: { reviewStatus: 'PENDING_REVIEW' } }),
-        prisma.channelListing.count(),
+        // What the Products page shows as its total (`list-products.service.ts`): main products that are not deleted, and
+        // no eBay listing shells. A deleted product and its listings counted here made the menu say 39 and the page 37.
+        prisma.product.count({ where: { parentId: null, deletedAt: null, OR: [{ productType: null }, { productType: { not: 'EBAY_LISTING_SHELL' } }] } }),
+        prisma.product.count({ where: { reviewStatus: 'PENDING_REVIEW', deletedAt: null } }),
+        prisma.channelListing.count({ where: { product: { deletedAt: null } } }),
         prisma.channelListing.groupBy({
           by: ['channel', 'marketplace'],
+          where: { product: { deletedAt: null } },
           _count: { _all: true },
         }),
         // Order table is empty in dev; wrap in try/catch so a missing

@@ -6,19 +6,7 @@
  * only what a channel operation MEANS, which is this lane's and nobody else's. One definition, so a
  * verb offered in two places cannot drift into two behaviours.
  *
- * ── The order every verb follows (ruling #118) ──────────────────────────────────────────────────
- *   COLLECT → PREFLIGHT → CONFIRM → RUN
- * The lane owns its picker and runs it FIRST, then folds the choice into the impact — so the
- * confirmation describes the ACTUAL parameterised operation rather than the verb in the abstract.
- * One honest flow, not two dialogs.
- *
- * ── Why nothing here sends to a channel ─────────────────────────────────────────────────────────
- * Wave-1 constraint: a verb that would touch a LIVE listing ships preview-first, exactly as publish
- * does. Every eBay·IT listing in the XAVIA fixture family is ACTIVE with a real ItemID (measured:
- * 40 of 40), so "test it on a fixture" is not available here — a pause on GALE is a pause on a real
- * eBay offer. So these verbs PREFLIGHT truthfully and refuse the outward-facing half, and say which
- * half they refused. A verb that quietly did it anyway would be the same dishonesty as a green
- * dry-run read as a live publish.
+ * Nothing here sends to a channel: Publish does, after its review.
  */
 
 // Imported from the registry's own module, NOT the `@/design-system/grid` barrel: the barrel pulls
@@ -31,70 +19,16 @@ import {
   ROW,
   SELECTION,
   disabled,
-  type ActionImpact,
   type ActionResult,
   type GridAction,
 } from '@/design-system/grid/actions/registry'
-import { isAsinPending } from '@nexus/shared/listing-risk'
 import { AMAZON_NO_END, ETSY_NO_END, STATUS_TARGET_LABEL, type StatusTarget } from '@nexus/shared/listing-actions'
 import { SEND_MODE_LABEL, type PublishActionCell, type PublishActionChange, type SendMode } from '@nexus/shared/publish-actions'
 
-import { aliasKeyOf, type AliasGroup, type ChannelScopeChannel, type ChannelSheetRow } from './types'
+import type { ChannelSheetRow } from './types'
 import { LISTING_NOT_RECORDED } from '../../listingScope'
 
-/**
- * 🔴 The permission a channel verb needs is NOT a channel permission (ruling #123).
- *
- * Measured against the manifest rather than inferred: `PATCH /api/products/:id/offer-availability`
- * and `PATCH /api/products/bulk` are both caught by the ordered prefix rule
- * `RW(productsView, productsEdit, pfx('/api/products'))` at permissions-manifest.ts:412 — so a
- * channel operation requires **`products.edit`**, while `/api/marketplaces` requires
- * `channels.sync`. Namespaces follow the ROUTE, not the subject matter, and guessing "it is a
- * channel verb so it needs a channel permission" would have named the wrong one in every refusal.
- */
-export const CHANNEL_VERB_PERMISSION = 'products.edit'
-
-/**
- * What the browser knows about the operator's permissions — THREE states, not two (ruling #123).
- *
- * `unknown` is the one that matters: under local dev the browser holds no session for the API's
- * origin, so every gated control looks denied. A surface that renders that as "you lack permission"
- * teaches an operator something false about their own account, and teaches a developer that they
- * have found a permission defect when they have found a missing cookie.
- */
-export type PermissionState = 'checking' | 'no-session' | 'granted' | 'denied'
-
-export function permissionRefusal(state: PermissionState): string | null {
-  switch (state) {
-    case 'granted': return null
-    case 'checking': return 'Checking your permissions…'
-    case 'no-session': return `Not signed in to the API — this needs ${CHANNEL_VERB_PERMISSION}. Local dev holds no session for the API origin, so this is not a permission problem.`
-    case 'denied': return `Your account lacks ${CHANNEL_VERB_PERMISSION}, which this channel operation requires.`
-  }
-}
-
 export interface ChannelActionDeps {
-  accountSpecific?: boolean
-  /** Explicit account reported by the sheet; null is a named legacy account, never an omitted level. */
-  channelConnectionId: string | null
-  /** The operator's permission state for `products.edit`. Never assume `granted`. */
-  permission: PermissionState
-  channel: ChannelScopeChannel
-  marketplace: string
-  scopeLabel: string
-  /**
-   * The scope's alias groups. Liveness is an ALIAS fact, not a row fact: PES.5 §3.2 puts
-   * `externalListingId` / `listingStatus` on `AliasGroup`, and `StudioRow` carries no listing at
-   * all. Writing `row.listing` compiled in my head and not in the file — the contract was right.
-   */
-  aliases: AliasGroup[]
-  /** Coordinates this product could broadcast to, from the frame's own options. */
-  siblingMarkets: Array<{ code: string; label: string }>
-  /**
-   * The lane's picker, run BEFORE preflight (#118). Returns the chosen coordinates, or null if the
-   * operator backed out — in which case the verb never reaches a confirmation.
-   */
-  pickMarkets: (offered: Array<{ code: string; label: string }>) => Promise<string[] | null>
   /**
    * Open PES.4's record drawer on a row — the frame's URL-backed record state, exactly as the
    * master sheet reaches it (`useStudioRecord().open`). Declared as a dep rather than called
@@ -112,85 +46,27 @@ export interface ChannelActionDeps {
   openRecordId: string | null
 }
 
-/** A row is a real listing line, not the alias band. */
-const variantsOf = (rows: ChannelSheetRow[]) => rows.filter((r) => r.rowKind === 'variant')
-
-/**
- * Is this row's listing live on the channel?
- *
- * `listingStatus` alone is NOT the answer: a DRAFT row still carries a real ItemID, so eBay knows
- * about it — measured across 20 non-ACTIVE rows tonight, every one had an `externalListingId`.
- * Liveness is therefore "the channel has an id for it", and it is an ALIAS-level fact. One addition,
- * Amazon only: a listing Publish promoted is live before its ASIN is read back (`isAsinPending`).
- */
-const liveAliasKeys = (aliases: AliasGroup[], channel: string) =>
-  new Set(aliases.filter((a) => !!a.externalListingId || isAsinPending({ ...a, channel })).map((a) => aliasKeyOf(a.id)))
-
 // ────────────────────────────────────────────────────────────────────────────────────────────────
-// Broadcast to listings (3.13n)
+// Broadcast to other markets (3.13n)
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 
-/**
- * Push the selected rows' values for THIS coordinate out to sibling markets.
- *
- * The write endpoint has supported this since R.1 — `PATCH /api/products/bulk` fans out over
- * `marketplaceContexts` — and no surface has ever reached it. That is why this was the cheapest of
- * the 22: the mechanism exists, only the verb was missing.
- *
- * COLLECT first (#118): the operator picks the target markets, and only then does the preflight
- * describe what those particular markets will receive.
- */
-export function broadcastToListings(deps: ChannelActionDeps): GridAction<ChannelSheetRow> {
-  let chosen: string[] = []
+/** Why the verb is grey, and what does the same job today. */
+export const BROADCAST_NOT_IN_USE = 'Not in use yet. Until then: copy the cells, choose the other market at the top, and paste.'
 
+/**
+ * "Broadcast to other markets…" — on the Owner's list, not built. It stays in the menu and says so.
+ *
+ * Until 2026-12-24 it said "AMAZON has no other market connected to broadcast to", also with five markets connected: the
+ * sheet always handed it an empty list. The write behind it is not ready either: `PATCH /api/products/bulk` can fan one
+ * value out over markets, but it would write one language's text into the others and replace a market's own price.
+ */
+export function broadcastToListings(): GridAction<ChannelSheetRow> {
   return {
     id: 'broadcast-to-listings',
     label: 'Broadcast to other markets…',
     scope: SELECTION,
-    available: (rows) => {
-      const refusal = permissionRefusal(deps.permission)
-      if (refusal) return disabled(refusal)
-      if (variantsOf(rows).length === 0) return disabled('Select one or more listing rows')
-      if (deps.siblingMarkets.length === 0) {
-        return disabled(`${deps.channel} has no other market connected to broadcast to`)
-      }
-      return AVAILABLE
-    },
-    preflight: async (rows): Promise<ActionImpact> => {
-      const vs = variantsOf(rows)
-      const picked = await deps.pickMarkets(deps.siblingMarkets)
-      if (picked === null || picked.length === 0) {
-        return { level: 'none', title: 'No markets chosen', unavailable: 'Nothing was selected to broadcast to.' }
-      }
-      chosen = picked
-      const labels = deps.siblingMarkets.filter((m) => picked.includes(m.code)).map((m) => m.label)
-      return {
-        level: 'none',
-        title: `Broadcast ${vs.length} ${vs.length === 1 ? 'SKU' : 'SKUs'} from ${deps.scopeLabel} to ${labels.length} other ${labels.length === 1 ? 'market' : 'markets'}?`,
-        consequences: [
-          `Receiving markets: ${labels.join(', ')}.`,
-          'Each receiving market is overwritten for the fields this scope carries — their own values for those fields are replaced, not merged.',
-        ],
-        sideEffects: [
-          'A market that has no listing row for this product yet will have one created by the write.',
-        ],
-        findings: vs.map((r) => ({ rowId: r.rowId, label: r.sku, severity: 'info' as const })),
-        // The phrase is the CHANNEL, not "CONFIRM": typing the thing you are about to change is
-        // what makes a typed confirm more than a slower click.
-        unavailable: 'Broadcast is not built. Nothing is sent on any row, live or not.',
-      }
-    },
-    run: async (rows): Promise<ActionResult> => {
-      const vs = variantsOf(rows)
-      if (vs.some((r) => liveAliasKeys(deps.aliases, deps.channel).has(aliasKeyOf(r.aliasId)))) {
-        return { ok: false, message: 'Broadcast is not built. Nothing is sent on any row, live or not.' }
-      }
-      if (chosen.length === 0) return { ok: false, message: 'No target markets were chosen.' }
-      return {
-        ok: false,
-        message: 'Broadcast is not built. Nothing is sent on any row, live or not.',
-      }
-    },
+    available: () => disabled(BROADCAST_NOT_IN_USE),
+    run: async (): Promise<ActionResult> => ({ ok: false, message: BROADCAST_NOT_IN_USE }),
   }
 }
 
@@ -327,8 +203,7 @@ export function listingBandActions(deps: ListingBandDeps): GridAction<ChannelShe
 export function channelActions(deps: ChannelActionDeps): GridAction<ChannelSheetRow>[] {
   // Build shape v2 (Owner 2026-10-04): "Mark paused / active" is gone — the Status column and the selection bar's
   // Action ▾ (`actionMenuEntries` below) set what Publish sends.
-  const actions = [openRecordAction(deps), broadcastToListings(deps)]
-  return deps.accountSpecific ? actions.map(action => action.id === 'open-record' ? action : { ...action, available: () => disabled('This bulk action currently uses the primary account. Edit this account’s cells or use explicit account destinations in Catalog import.') }) : actions
+  return [openRecordAction(deps), broadcastToListings()]
 }
 
 // ────────────────────────────────────────────────────────────────────────────────────────────────

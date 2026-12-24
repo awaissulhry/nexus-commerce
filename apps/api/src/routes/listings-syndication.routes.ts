@@ -5,6 +5,7 @@ import { contentListing } from '../services/pim/content-read.js'
 import { marketLanguages, languageTag } from '../services/pim/market-languages.js'
 import { amazonCredsConfigured, getAmazonSellerId } from '../lib/amazon-sp-client.js'
 import type { FastifyInstance } from 'fastify'
+import { planSendAgain, sendListingsAgain, type SendAgainLine, type SendAgainPart } from '../services/sync-logs/listing-send-again.service.js'
 import prisma from '../db.js'
 import { bulkActorOf } from '../services/bulk-action-actor.js'
 import { sseResponseHeaders } from '../lib/sse.js'
@@ -110,6 +111,18 @@ export function extractLocaleTitle(product: Record<string, any>, listing: Record
   const hydrated = contentListing(product, listing, undefined, languages)!
   const resolved = resolveContent({ product: product as any, parent: product.parent, listing: hydrated, field: 'title', address: { requested, coordinate: hydrated.coordinate } })
   return typeof resolved.value === 'string' && resolved.value.length ? resolved.value : null
+}
+
+const PUSH_NOW_PART = 100
+const LISTING_GONE = 'This listing is not here any more.'
+
+/** What "Push now" would do with these listings, in parts; the ones that are gone by their id. Reads only. */
+async function planPushNow(listingIds: readonly string[]) {
+  const lines: SendAgainLine[] = []
+  for (let i = 0; i < listingIds.length; i += PUSH_NOW_PART) lines.push(...(await planSendAgain(listingIds.slice(i, i + PUSH_NOW_PART), { stockOnly: true })).lines)
+  const known = new Set(lines.map((line) => line.channelListingId))
+  const stock = lines.filter((line) => line.stock.sends).length
+  return { lines, totals: { listings: stock, stock, prices: 0, nothing: lines.length - stock }, missing: [...new Set(listingIds)].filter((id) => !known.has(id)) }
 }
 
 export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
@@ -2356,7 +2369,10 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
   // body: { action, listingIds[], payload? }
   // actions:
   // Publication uses the channel workflows; this route cannot submit or withdraw a listing.
-  //   - "resync"           → syncStatus=PENDING, syncRetryCount=0
+  //   - "resync"           → "Push now" of Stock › Push health: ONE stock row per listing that may send, with the number
+  //                          counted now; never the price (services/sync-logs/listing-send-again.service.ts, stockOnly).
+  //                          A listing that may not send is a failed item of the job, with its reason. `dryRun: true`
+  //                          answers 200 with that same split ({ lines, totals, missing }) and changes nothing.
   //   - "set-price"        → pins each listing at payload.price through the channel price door (queued, 30 s hold)
   //   - "follow-master"    → followMaster* = true; the price is recomputed by its rule and sent through the door
   //   - "unfollow-master"  → followMaster* = false (freeze current values; nothing is sent)
@@ -2376,6 +2392,7 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
         action?: string
         listingIds?: string[]
         payload?: any
+        dryRun?: boolean
       }
       const action = body.action
       let ids = Array.isArray(body.listingIds) ? body.listingIds : []
@@ -2392,6 +2409,10 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
       const validActions = ['resync', 'set-price', 'follow-master', 'unfollow-master', 'set-pricing-rule', 'undo']
       if (!validActions.includes(action)) {
         return reply.code(400).send({ error: `Invalid action. Allowed: ${validActions.join(', ')}` })
+      }
+      if (body.dryRun === true) {
+        if (action !== 'resync') return reply.code(400).send({ error: 'Only "resync" can be asked first (dryRun). Nothing was changed.' })
+        return reply.send(await planPushNow(ids))
       }
       // S1 (F5) — every action but a resync changes listing prices: refused before the job exists.
       if (action !== 'resync') {
@@ -2530,16 +2551,17 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
           }
         }
 
-        for (const id of ids) {
+        // "Push now" goes in parts of 100: what each listing did, asked for when the loop reaches its part.
+        const pushed = new Map<string, SendAgainPart>()
+        for (const [index, id] of ids.entries()) {
           try {
             if (action === 'resync') {
-              const data: any = {}
-              data.syncStatus = 'PENDING'
-              data.lastSyncStatus = 'PENDING'
-              data.syncRetryCount = 0
-              data.lastSyncError = null
-              data.version = { increment: 1 }
-              await prisma.channelListing.update({ where: { id }, data })
+              if (index % PUSH_NOW_PART === 0) {
+                const part = await sendListingsAgain(ids.slice(index, index + PUSH_NOW_PART), job.createdBy ?? 'push-now', { stockOnly: true })
+                for (const line of part.lines) pushed.set(line.channelListingId, line.stock)
+              }
+              const stock = pushed.get(id)
+              if (!stock?.sends) throw new Error(stock?.reason ?? LISTING_GONE)
             } else if (action === 'undo') {
               const before = undoOf?.before.get(id) ?? {}
               const restored = await restoreBulkFollowFlags({ listingId: id, before, actor: job.createdBy ?? 'listings-bulk-action' })

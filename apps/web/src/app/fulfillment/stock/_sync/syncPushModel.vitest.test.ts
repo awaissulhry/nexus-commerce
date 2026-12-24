@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   addAlert, alertWords, cellKey, deltaLines, deltaSentence, fbaKeys, filterTower, isNeedsYou, pct, problemWords, problemsByChannel,
-  pushTickWords, pushable, resyncManyWords, failedListings, retryScopeWords, rowStatus, statusChipWords, statusCounts, suppressWords, towerChannels, tickedPush, towerItems, whereWords, worstOf,
+  pushTickWords, pushable, failedListings, retryScopeWords, rowStatus, statusChipWords, statusCounts, suppressWords, towerChannels, tickedPush, towerItems, whereWords, worstOf,
   type PushAlert, type TowerCell, type TowerRow,
 } from './syncPushModel'
 import { NEEDS_YOU, parseSyncParams, serializeSyncParams } from './syncParams'
@@ -93,7 +93,16 @@ describe('Push health — filters and counts (ST-15, S19)', () => {
     expect(pushable(items[0]!.kids[0]!, [], fba)).toEqual([])
     expect(pushable(items[0]!.kids[2]!, ['AMAZON'], fba)).toEqual([])
     expect(pushTickWords({ rows: 1, listingIds: ['a'] })).toBe('1 row ticked · 1 listing')
-    expect(resyncManyWords(1200).title).toBe('Push now · 1,200 listings?')
+  })
+
+  it('🔴 a main product\'s own listings are never pushed: it has no stock number, its sizes have', () => {
+    const items = towerItems([
+      row('Q', [cell('EBAY', 'IN_SYNC', 'IT', 'main')], { isParent: true, productId: 'Q', name: 'Q' }),
+      row('Q-S', [cell('EBAY', 'IN_SYNC', 'IT', 'size')], { productId: 'Q-S', parentId: 'Q', parentSku: 'Q' }),
+    ], [])
+    expect(tickedPush(items, new Set([items[0]!.key]), [], new Set()).listingIds).toEqual(['size'])
+    const own = items[0]!.kids.find((k) => k.row?.isParent)!
+    expect(tickedPush(items, new Set([own.key]), [], new Set())).toEqual({ rows: 1, listingIds: [] })
   })
 
   it('problems per channel in words', () => {

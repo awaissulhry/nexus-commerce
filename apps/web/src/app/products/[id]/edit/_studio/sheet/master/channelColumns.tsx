@@ -26,6 +26,7 @@ import type { ShopifyStoreSchema } from '@nexus/shared/shopify-linked-products'
 import type { ChannelSheetRow, SheetColumn, ChannelScopePage } from '../channel/types'
 import { createOwnAxisAttribute, loadOwnAxisSources } from './ownAxisSourcesLoader'
 import { sheetColumnHeader } from '../columnHeader'
+import { openingWidth } from '../headerWidth'
 
 /* Sheet pop-up P3 A2 — the channel variation pop-up reads "Values from" through this host loader (a STABLE object: AG re-runs
    its column model on a new params object, reference_ag_react_inline_options_rerun_column_model). A3 — and makes a new
@@ -97,7 +98,7 @@ export function buildChannelColumns(options: BuildChannelColumnsOptions): ColDef
     cellClass: 'nds-ag-cell',
     // W3-6 — the header the Shared scope draws too (`columnHeader.ts`): " *" when required, who requires it, the cap, the help.
     ...sheetColumnHeader(col, { fallbackTooltip: `${col.label} — ${col.group}` }),
-    width: col.width ?? 180,
+    width: openingWidth(col, 180),
     suppressKeyboardEvent: suppressFormulaKeys,
     ...(col.kind === 'longtext'
       ? longTextEditor()

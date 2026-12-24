@@ -177,11 +177,15 @@ export function pushable(item: TowerItem, channels: readonly string[], fba: Read
   return shownCells(item.row, channels).filter((c) => !fba.has(cellKey(productId, c.channel, c.marketplace)))
 }
 
-/** What the ticked rows push: each listing once, also when a family and its variant are both ticked. */
+/**
+ * What the ticked rows push: each listing once, also when a family and its variant are both ticked. A main product's own
+ * listings are left out: it has no stock number, its sizes have.
+ */
 export function tickedPush(items: readonly TowerItem[], ticked: ReadonlySet<string>, channels: readonly string[], fba: ReadonlySet<string>): { rows: number; listingIds: string[] } {
   const ids = new Set<string>()
   let rows = 0
-  const take = (i: TowerItem) => { rows += 1; for (const c of pushable(i, channels, fba)) ids.add(c.channelListingId) }
+  const add = (i: TowerItem) => { if (!i.row) i.kids.forEach(add); else if (!i.row.isParent) for (const c of pushable(i, channels, fba)) ids.add(c.channelListingId) }
+  const take = (i: TowerItem) => { rows += 1; add(i) }
   for (const i of items) {
     if (ticked.has(i.key)) { take(i); continue }
     for (const k of i.kids) if (ticked.has(k.key)) take(k)
@@ -189,16 +193,11 @@ export function tickedPush(items: readonly TowerItem[], ticked: ReadonlySet<stri
   return { rows, listingIds: [...ids] }
 }
 
-/** The most listings one push takes (POST /listings/bulk-action). */
+/** The most listings one push takes (POST /listings/bulk-action, in parts of 100 there). */
 export const PUSH_MAX = 1000
 const listingsWords = (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'listing' : 'listings'}`
 export const pushTickWords = (t: { rows: number; listingIds: readonly string[] }): string =>
   `${t.rows} ${t.rows === 1 ? 'row' : 'rows'} ticked · ${listingsWords(t.listingIds.length)}`
-export const resyncManyWords = (n: number) => ({
-  title: `Push now · ${listingsWords(n)}?`,
-  description: `This marks ${listingsWords(n)} as PENDING and re-queues them for channel sync. The published quantities will be recalculated on the next sync run. Amazon-managed (FBA) listings are left out.`,
-})
-
 // ── Push problems by channel (the rows the filters leave, now) ──
 
 export interface ChannelProblems { channel: string; dead: number; failed: number; clamped: number; total: number }
@@ -220,11 +219,6 @@ export function problemWords(p: ChannelProblems): string {
 }
 
 // ── The confirms (the old page's words) ──
-
-export const resyncWords = (label: string) => ({
-  title: `Push now · ${label}?`,
-  description: 'This marks the listing as PENDING and re-queues it for channel sync. The published quantity will be recalculated on the next sync run.',
-})
 
 export const suppressWords = (label: string, activate: boolean) => ({
   title: `${activate ? 'Activate' : 'Suppress'} ${label}?`,

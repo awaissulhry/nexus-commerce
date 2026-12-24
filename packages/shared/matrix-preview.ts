@@ -61,6 +61,12 @@ export interface PreviewContext {
    * unchecked). Absent (the page's own fixture preview) = the cell facts alone, as before.
    */
   amazonFulfilment?: (rowId: string, coordinateKey: CoordinateKey) => AmazonFulfilmentFacts | null | undefined
+  /**
+   * Why the price door would refuse `price` for this row on this coordinate — the product's own floor and ceiling — or
+   * null. Given by the server, so the preview skips the line and says why, instead of promising a change that Apply
+   * refuses. Absent (the page's fixture preview) = the door alone decides, as before.
+   */
+  priceRefusal?: (rowId: string, coordinateKey: CoordinateKey, price: number) => string | null
 }
 
 /** What the server read for one Amazon set-fulfilment target, fresh, before anything is sent. */
@@ -545,6 +551,8 @@ export function previewVerb(read: MatrixRead, req: MatrixVerbRequest, ctx: Previ
         /* Every channel refuses a price of 0, and the door refuses it (above 0): refused here, before Apply. */
         if (to == null || !Number.isFinite(to) || to <= 0) { refuse(row, key, 'not-applicable', PREVIEW_WORDS.priceAboveZero); break }
         if (to === cells.price.value) break
+        const outside = ctx.priceRefusal?.(row.id, key, to)
+        if (outside) { refuse(row, key, 'not-applicable', outside); break }
         const note = cells.price.source === 'master' ? PREVIEW_WORDS.ownPrice : undefined
         changes.push({ rowId: row.id, sku: row.sku, coordinateKey: key, cell: 'price', from: cells.price.value, to, fromLabel: cur, toLabel: money(to, coord.currency), note })
         break

@@ -13,70 +13,22 @@
  * measurements in .claude/DS-GAPS.md under "/products/next DS alignment".
  */
 
-/* ── Page wrapper ────────────────────────────────────────── */
-.wrap {
-  padding: 18px 24px 28px;
-  min-height: 100vh;
-}
-/* A phone (≤ 760px): the shell's 16px margins are the page's only side gutter (Owner 4A, 2026-10-13). */
-@media (max-width: 760px) {
-  .wrap { padding-left: 0; padding-right: 0; }
-}
+/* ── The page's band, bars and footer (2026-12-24) ─────────────────────────────── */
+.host { display: flex; flex: 1 0 auto; flex-direction: column; min-width: 0; }
+.bandMeta { display: inline-flex; align-items: center; gap: var(--nds-space-8); color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); white-space: nowrap; }
+.bandSku { font-family: var(--nds-font-mono, ui-monospace, monospace); }
+/* Ticked rows: the same bar, on the colour of a ticked row, so it cannot be missed. */
+.selecting { background: var(--nds-primary-soft); }
+.deletedCount { color: var(--nds-text); font-variant-numeric: tabular-nums; }
+.footWords { display: inline-flex; align-items: center; gap: var(--nds-space-14); min-width: 0; }
+.footNote { display: inline-flex; align-items: center; gap: var(--nds-space-4); color: var(--nds-warning-text); }
+.footError { display: inline-flex; align-items: center; gap: var(--nds-space-6); color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }
 
-/* ── Header actions row ──────────────────────────────────── */
-.acts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-/* ── KPI tiles ───────────────────────────────────────────── */
-/* MetricStrip brings its own grid and gap (`.nds-metrics` auto-fits); the page owns only the
-   space between the strip and the filter bar below it. */
-.kpis {
-  margin-bottom: 14px;
-}
-
-/* ── Toolbar (inside .nds-gridcard) ───────────────────── */
-/* The grid card is the size container the toolbar adapts to. */
-/* ── Filter bar wrapper (DS FilterBar spacing) ───────────── */
-.filterBar {
-  margin-bottom: 12px;
-}
-
-/* ── Product column cell ─────────────────────────────────── */
-
-/* Exact copy of ads.css .h10-open — hidden until the product cell is hovered. */
-
-/* The variation count is the link to the family page. */
-.varCount {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: var(--nds-text-muted);
-  white-space: nowrap;
-  text-decoration: none;
-}
-.varCount:hover {
-  color: var(--nds-text);
-  text-decoration: underline;
-}
-
-/* ── Row action cluster ──────────────────────────────────── */
-
-/* ── Variation expand chevron ────────────────────────────── */
-
-/* Invisible placeholder keeps column alignment on non-parent rows */
-
-/* Dates are supporting detail, not the row's subject. */
-
-/* The Sales column's own admission of what it cannot count. */
-.unattributed {
-  margin-bottom: 12px;
-}
-
-/* The blast radius of the current selection, stated before any action is clicked. */
+/* ── The delete question ────────────────────────────────────────────────────── */
+.deleteBody { display: flex; flex-direction: column; gap: var(--nds-space-12); font-size: var(--nds-font-size-base); }
+.deleteList { display: flex; flex-direction: column; gap: var(--nds-space-4); margin: 0; padding: 0; list-style: none; }
+.deleteList b { font-family: var(--nds-font-mono, ui-monospace, monospace); font-weight: var(--nds-font-weight-semibold); }
+.deleteReading { margin: 0; color: var(--nds-text-2); }
 
 /* ── Tag dialog ───────────────────────────────────────────────────────── */
 .tagBody { display: flex; flex-direction: column; gap: 12px; }
@@ -153,81 +105,10 @@
 .tagFootNote { font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }
 .tagFootActions { display: inline-flex; gap: 8px; }
 
-/* ── Tags column ──────────────────────────────────────────────────────── */
-
-/* ── Variation-family footer ──────────────────────────────────────────── */
-/* Drawn by the DS `FamilyFooterFrame` (`.nds-grid-famfoot` in design-system/grid/theme/grid.css, 2026-10-23). */
-
-/* Loading row shown while fetching children */
-/* Aligned with the child rows it stands in for — it IS one, briefly. The DS's tint and the 3px
-   rail on the first cell already say "child" without moving anything, which is why neither this
-   nor the real child rows are indented. */
-.childLoadingRow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--nds-text-muted);
-  font-size: var(--nds-font-size-sm);
-  font-style: italic;
-}
-
-/* ── Inventory cell (FBA/FBM split button) ───────────────────── */
-.invCellBtn {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  width: 100%;
-  padding: 2px 4px;
-  background: none;
-  border: none;
-  border-radius: var(--nds-radius-sm);
-  cursor: pointer;
-  text-align: left;
-}
-.invCellBtn:hover {
-  background: var(--nds-surface-hover);
-}
-.invCellBtn:focus-visible {
-  outline: none;
-  box-shadow: var(--nds-focus-ring);
-}
-.invSplit {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-/* Shared stock: a third line (the pool). No gaps, so three lines fit the compact row (51px). */
-.invCellBtnThree {
-  padding-block: 0;
-}
-.invCellBtnThree .invSplit {
-  gap: 0;
-}
-.invLine {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.invNum {
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--nds-font-weight-bold);
-}
-.invTag {
-  color: var(--nds-text-muted);
-  font-size: var(--nds-font-size-micro);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.invLock {
-  color: var(--nds-text-3);
-}
-
 /* ── LocationQtyInput — editable on-hand control ─────────────── */
 /* Tokens substituted: --surface-subtle→--nds-grey-25, --border-subtle→--border-default,
    --surface-base→--surface-card, --border-focus→--color-primary              */
 .invRoLevel { display: inline-flex; align-items: center; gap: 4px; }
-.invSynced { composes: invTag; }
 .invQtyBtn {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 2px 6px; min-width: 40px;
@@ -258,13 +139,6 @@
 .invLocType { color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); text-transform: capitalize; }
 .invModalFoot { display: flex; justify-content: space-between; align-items: center; width: 100%; gap: 12px; }
 .invManageLink { color: var(--nds-text-link); font-size: var(--nds-font-size-base); }
-
-/* ── Waiting for the saved layout (the grid's first block then loads in AG's own loading row, at the real row height) ── */
-.layoutLoading { display: flex; padding: var(--nds-space-12) var(--nds-space-16); }
-
-/* A group row's auto-column cell: the key, then how many products it folds. */
-
-/* Pagination footer — Ad Manager's: pages, then rows per page, right-aligned under the grid. */
 
 /* ── Bulk edit: a tick per field, then a review (Ad Manager's shape) ─────────────────────── */
 .bulkBody { display: flex; flex-direction: column; }

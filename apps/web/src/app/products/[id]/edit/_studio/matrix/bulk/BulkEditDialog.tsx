@@ -661,7 +661,8 @@ export function BulkEditDialog(p: BulkEditDialogProps) {
     <div className={styles.done}>
       {failureBanner}
       {result && <Banner tone={receipt !== null ? 'success' : result.tone}>{receipt ?? result.sentence}</Banner>}
-      {table}
+      {/* Undone: the lines say "Saved" with the new values, which no longer stand. The sentence above says what was put back. */}
+      {receipt === null && table}
     </div>
   )
 

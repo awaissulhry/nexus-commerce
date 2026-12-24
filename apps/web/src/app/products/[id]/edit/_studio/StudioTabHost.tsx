@@ -18,7 +18,7 @@ import type { ComponentType } from 'react'
 import { Banner, ProgressBar } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 
-import { useStudioScope, useStudioProduct } from './contracts'
+import { useStudioDiscovery, useStudioScope, useStudioProduct } from './contracts'
 import { studioAccountAccess } from './accountScope'
 import { STUDIO_TAB_LABELS } from './navigation'
 import { STUDIO_TAB_LOADERS } from './studioTabs'
@@ -41,9 +41,14 @@ const TABS = Object.fromEntries(STUDIO_TABS.map((id) => [id, dynamic(STUDIO_TAB_
 
 export function StudioTabHost() {
   const product = useStudioProduct()
-  const { scope, tab, market, locale, listingId, destination, scopeError, accountId, accounts, setAccount } = useStudioScope()
+  const { scope, tab, market, locale, listingId, destination, scopeError, scopeProblem, accountId, accounts, setAccount } = useStudioScope()
+  const discovery = useStudioDiscovery()
   const { primary, selected } = studioAccountAccess(accounts, accountId)
-  if (scopeError) return <Banner tone="neutral" title="Choose an available scope">{scopeError}</Banner>
+  // The address names a place that does not exist here: what is wrong, and the one step that shows something.
+  if (scopeError) return <Banner tone="neutral" title={scopeProblem?.title}
+    action={scopeProblem?.fix && scopeProblem.solve ? <Button size="sm" variant="primary" onClick={scopeProblem.solve}>{scopeProblem.fix.label}</Button>
+      : discovery?.failed && discovery.retry ? <Button size="sm" variant="secondary" disabled={discovery.retrying} onClick={() => void discovery.retry?.()}>{discovery.retrying ? 'Trying again…' : 'Try again'}</Button> : undefined}>
+    {scopeProblem?.message ?? scopeError}</Banner>
   if (scope !== MASTER_SCOPE && destination.status === 'loading') return <ProgressBar indeterminate ariaLabel="Checking the selected destination" />
   if (scope !== MASTER_SCOPE && destination.status === 'error') return <Banner tone="danger" title="This destination is unavailable"
     action={destination.retry ? <Button size="sm" variant="secondary" onClick={destination.retry}>Try again</Button> : undefined}>{destination.message}</Banner>

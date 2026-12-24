@@ -31,7 +31,7 @@ import { variationThemeColumnDef } from '@/design-system/grid'
 import { scalarColumnDef, booleanLabel, BOOLEAN_OPTIONS, SHEET_NUMBER_EDITOR_PARAMS } from '@/design-system/grid/editors/scalarValue'
 import { columnRequiredByAny, isProductRelationshipColumn } from '@nexus/shared/master-sheet'
 
-import { cellIsEditable, cellOf, holdsFamilyValue, sharedCellFrom, sharedCellMember, sharedCellNotes, sharedHoverNote, validationApplies, widthFor, type AiDraft, type SharedCellFacts } from './columnRules'
+import { cellIsEditable, cellOf, holdsFamilyValue, sharedCellFrom, sharedCellMember, sharedCellNotes, sharedHoverNote, typedSharedCell, validationApplies, widthFor, type AiDraft, type SharedCellFacts } from './columnRules'
 import { optionLabel } from '@/design-system/grid/sheet/optionLabel'
 import { isMoneyColumn, moneyText } from '../moneyFields'
 import { languageColumn } from '../languages'
@@ -253,22 +253,7 @@ export function buildMasterColumns(
         // returns, so the row object must be MUTATED here — scheduling React state hands the save
         // path the OLD value (reference_ag_value_setter_must_mutate_params_data).
         const previous = cellOf(p.data, col.key)
-        const next: StudioRow['values'][string] = {
-          ...previous,
-          // The row keeps a real `source` after an edit: this row now stores the value, so the
-          // resolver would report it as the row's own on the next read.
-          source: p.data.isParent ? 'master' : 'variant',
-          value: parseReferenceOrScalarValue(col, p.newValue),
-          // Editing a cell gives THIS row the value: it is no longer inherited, and on a child
-          // that is exactly the layout's "edit to pin".
-          inherited: false,
-          inheritedFrom: null,
-          layer: p.data.isParent ? 'master' : 'variant',
-          pinned: !p.data.isParent,
-          editable: previous?.editable ?? true,
-          writeField: previous?.writeField ?? col.writeField,
-          writeTarget: previous?.writeTarget ?? 'master',
-        }
+        const next: StudioRow['values'][string] = typedSharedCell(previous, parseReferenceOrScalarValue(col, p.newValue), col, p.data.isParent)
         // The sheet's undo reads what the cell was — its value AND whether it was inherited (G3, `sheetUndo.ts`).
         noteEditPrior(next, previous)
         p.data.values = { ...p.data.values, [col.key]: next }

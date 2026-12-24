@@ -1,56 +1,145 @@
 'use client'
 
-import { Lock } from 'lucide-react'
+/**
+ * The stock of one row: your own number over Amazon's. Amazon's number is read only (the lock), never edited.
+ *
+ * A press on a product or a variation opens its warehouses right under the cell: type a count, Enter saves, Undo is in the
+ * message. It is the stock window's own read and write (`useInventoryEditor`: the count is checked against the number the
+ * person saw), with its own reasons; a saved number goes on to the channels exactly as from that window. A family has no
+ * stock of its own: its press opens the stock window with all its variations, as before.
+ */
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { ExternalLink, Lock } from 'lucide-react'
 import type { ProductRow } from '../_types'
-import { getStockColor } from './inventoryEditor.logic'
-import styles from './styles.module.css'
 import { poolSourceSentence } from '@/app/_shared/stock-pool/PoolSourceTag'
+import { DetailPopover, Listbox } from '@/design-system/components'
+import { Button, Input, Skeleton } from '@/design-system/primitives'
+import { DEFAULT_REASON, REASON_OPTIONS, stockLevelOf, type MatrixModel } from './inventoryEditor.logic'
+import { useInventoryEditor } from './useInventoryEditor'
+import { useProductCellActions } from './cells/cellActions'
+import { SoftValue } from './cells/SoftValue'
+import styles from './cells/cells.module.css'
 
-/** Available column cell: FBA (read-only, lock) over FBM (color-coded). Whole
- *  cell is a button that opens the per-location inventory editor. */
-export function InventoryCell({ row, onOpen }: { row: ProductRow; onOpen: (row: ProductRow) => void }) {
-  const hasSplit = row.fbaStock != null || row.fbmStock != null
-  // Shared stock step 5 — the pool it sells from, on its own line: labelled, never added to the own
-  // numbers. (At the end of the FBM line it was cut off by the column once the pool reached two digits.)
-  const shared = row.poolSource ? (
-    <span className={styles.invLine}>
-      <span className={styles.invNum}>{row.poolSource.available}</span>
-      <span className={styles.invTag}>Shared</span>
-    </span>
-  ) : null
+const n = (value: number) => value.toLocaleString('en-GB')
+
+function Numbers({ row }: { row: ProductRow }) {
+  const split = row.fbaStock != null || row.fbmStock != null
+  const own = split ? row.fbmStock ?? 0 : row.totalStock
   return (
-    <button
-      type="button"
-      className={shared ? `${styles.invCellBtn} ${styles.invCellBtnThree}` : styles.invCellBtn}
-      onClick={() => onOpen(row)}
-      aria-label={`Edit inventory for ${row.name}${row.poolSource ? `. ${poolSourceSentence(row.poolSource)}` : ''}`}
-    >
-      <span className={styles.invSplit}>
-        {hasSplit ? (
-          <>
-            <span className={styles.invLine}>
-              <span className={styles.invNum}>{row.fbaStock ?? 0}</span>
-              <span className={styles.invTag}>FBA</span>
-              <Lock size={10} className={styles.invLock} aria-hidden="true" />
-            </span>
-            <span className={styles.invLine}>
-              <span className={styles.invNum} style={{ color: getStockColor(row.fbmStock ?? 0, row.lowStockThreshold) }}>
-                {row.fbmStock ?? 0}
-              </span>
-              <span className={styles.invTag}>FBM</span>
-            </span>
-            {shared}
-          </>
-        ) : (
-          <span className={styles.invLine}>
-            <span className={styles.invNum} style={{ color: getStockColor(row.totalStock, row.lowStockThreshold) }}>
-              {row.totalStock}
-            </span>
-            <span className={styles.invTag}>units</span>
-          </span>
-        )}
-        {!hasSplit && shared}
+    <span className={styles.stock}>
+      <span className={styles.stockLine}>
+        <SoftValue id={row.id} value={own}><b data-level={stockLevelOf(own, row.lowStockThreshold)}>{n(own)}</b></SoftValue>
+        <span className={styles.stockTag}>{split ? 'FBM' : 'units'}</span>
       </span>
-    </button>
+      {split && (
+        <span className={styles.stockLine}>
+          <SoftValue id={row.id} value={row.fbaStock ?? 0}><b className={styles.stockFba}>{n(row.fbaStock ?? 0)}</b></SoftValue>
+          <span className={styles.stockTag}>FBA</span>
+          <Lock size={9} aria-hidden />
+        </span>
+      )}
+      {/* Shared stock: the pool it sells from, labelled, never added to the own numbers. */}
+      {row.poolSource && (
+        <span className={styles.stockLine}><b>{n(row.poolSource.available)}</b><span className={styles.stockTag}>Shared</span></span>
+      )}
+    </span>
   )
+}
+
+export function InventoryCell({ row }: { row: ProductRow }) {
+  const { openStock, stockHeld } = useProductCellActions()
+  const family = row.isParent || (row.childCount ?? 0) > 0
+  const words = `${row.sku}: ${row.fbmStock ?? row.totalStock} of your own, ${row.fbaStock ?? 0} at Amazon${row.poolSource ? `. ${poolSourceSentence(row.poolSource)}` : ''}`
+  if (family || stockHeld) {
+    return (
+      <button type="button" className={styles.stockPress} aria-label={`Stock of ${words}. ${family ? 'Open the stock of its variations' : 'Open the stock window'}`}
+        title={family ? 'Open the stock of all its variations' : 'Open the stock window'} onClick={(e) => { e.stopPropagation(); openStock(row) }}>
+        <Numbers row={row} />
+      </button>
+    )
+  }
+  return (
+    <DetailPopover triggerClassName={styles.stockPress} hoverDelay={0} label={`Stock of ${row.sku}`} triggerLabel={`Stock of ${words}. Set the count`} trigger={<Numbers row={row} />}>
+      {({ close }) => <StockPanel row={row} close={close} />}
+    </DetailPopover>
+  )
+}
+
+function StockPanel({ row, close }: { row: ProductRow; close: (options?: { returnFocus?: boolean }) => void }) {
+  const { openStock, stockSaved } = useProductCellActions()
+  const { loading, error, model, reload, applyBatch } = useInventoryEditor(row)
+  const [draft, setDraft] = useState<Record<string, string>>({})
+  const [reason, setReason] = useState<string>(DEFAULT_REASON)
+  const [saving, setSaving] = useState(false)
+  const [refused, setRefused] = useState<string | null>(null)
+  const first = useRef<HTMLInputElement>(null)
+  const ready = !!model && !loading
+  useEffect(() => { if (ready) { first.current?.focus(); first.current?.select() } }, [ready])
+
+  const cells = model?.rows[0]?.cells ?? {}
+  const changes = plan(model, draft)
+  const bad = Object.values(draft).some((text) => text.trim() !== '' && !/^\d+$/.test(text.trim()))
+  const save = async () => {
+    if (saving || bad || changes.length === 0) { if (!saving && !bad) close({ returnFocus: true }); return }
+    setSaving(true)
+    setRefused(null)
+    const answer = await applyBatch({ reason, changes: changes.map((c) => ({ productId: row.id, locationId: c.locationId, value: c.after, expected: c.before })) })
+    setSaving(false)
+    if (!answer.ok) { setRefused(answer.error); return }
+    const no = answer.results.filter((r) => !r.ok)
+    for (const c of changes) if (answer.results.some((r) => r.ok && !r.noop && r.locationId === c.locationId)) stockSaved(row, c)
+    if (no.length) { setDraft({}); setRefused(no.map((r) => r.error ?? 'Not saved').join(' ')); return }
+    close({ returnFocus: true })
+  }
+  const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); void save() } }
+
+  return (
+    <div className={styles.stockPanel}>
+      <div className="nds-detailpop-h">Stock of {row.sku}</div>
+      {!model && loading && <div role="status" aria-label="Reading the stock" className={styles.stockRows}><Skeleton height={28} /><Skeleton height={28} /></div>}
+      {error && <p className={styles.placeFail} role="alert">{error} <Button size="xs" onClick={() => void reload()}>Try again</Button></p>}
+      {model && (
+        <div className={styles.stockRows} onKeyDown={onKeyDown}>
+          {model.columns.filter((c) => c.editable).map((c, i) => {
+            const cell = cells[c.locationId]
+            const onHand = cell?.quantity ?? 0
+            return (
+              <label key={c.locationId} className={styles.stockRow}>
+                <span className={styles.placeWhat}><b>{c.locationCode}</b><span>{cell?.reserved ? `${n(cell.reserved)} reserved, ${n(cell.available)} free` : 'nothing reserved'}</span></span>
+                <Input ref={i === 0 ? first : undefined} size="sm" inputMode="numeric" fieldClassName={styles.stockInput} aria-label={`On hand at ${c.locationCode}, was ${onHand}`}
+                  value={draft[c.locationId] ?? String(onHand)} onFocus={(e) => e.currentTarget.select()} onChange={(e) => { const text = e.target.value; setDraft((d) => ({ ...d, [c.locationId]: text })) }} />
+              </label>
+            )
+          })}
+          {model.columns.filter((c) => !c.editable && cells[c.locationId]).map((c) => (
+            <div key={c.locationId} className={styles.stockRow}>
+              <span className={styles.placeWhat}><b>{c.locationName}</b><span>{c.locationType === 'AMAZON_FBA' ? 'Amazon counts it' : 'read only'}</span></span>
+              <span className={styles.stockFixed}><Lock size={11} aria-hidden /> {n(cells[c.locationId].quantity)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {bad && <p className={styles.placeFail} role="alert">A whole number of 0 or more.</p>}
+      {refused && <p className={styles.placeFail} role="alert">{refused}</p>}
+      {model && (
+        <div className={styles.stockFoot}>
+          <Listbox size="sm" width={156} ariaLabel="Reason" options={[...REASON_OPTIONS]} value={reason} onChange={setReason} />
+          <Button size="sm" variant="primary" heldReason={saving ? 'Saving…' : bad ? 'Type a whole number first' : changes.length === 0 ? 'Type a new count first' : null} onClick={() => void save()}>{saving ? 'Saving…' : 'Save'}</Button>
+        </div>
+      )}
+      <p className={styles.stockNote}>A saved count goes to the channels.
+        {' '}<Button variant="link" size="xs" inline onClick={() => { close(); openStock(row) }}>Open the stock window <ExternalLink size={10} aria-hidden /></Button></p>
+    </div>
+  )
+}
+
+/** The typed counts that differ from what the server holds. Exported for its test. */
+export function plan(model: MatrixModel | null, draft: Readonly<Record<string, string>>): Array<{ locationId: string; code: string; before: number; after: number }> {
+  if (!model) return []
+  return model.columns.flatMap((c) => {
+    const text = draft[c.locationId]?.trim()
+    const before = model.rows[0]?.cells[c.locationId]?.quantity ?? 0
+    if (!c.editable || !text || !/^\d+$/.test(text) || Number(text) === before) return []
+    return [{ locationId: c.locationId, code: c.locationCode, before, after: Number(text) }]
+  })
 }
