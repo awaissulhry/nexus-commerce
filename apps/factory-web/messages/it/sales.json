@@ -20,13 +20,13 @@
     "MARGIN_FLOOR": "margine sotto la soglia",
     "DISCOUNT_LIMIT": "sconto oltre il limite",
     "AMOUNT_LIMIT": "importo oltre il limite",
-    "SPECIAL_ITEM": "articolo speciale"
+    "SPECIAL_ITEM": "una riga senza prezzo"
   },
   "ruleName": {
     "MARGIN_FLOOR": "Margine rispetto alla soglia",
     "DISCOUNT_LIMIT": "Sconto rispetto al limite",
     "AMOUNT_LIMIT": "Importo rispetto al limite",
-    "SPECIAL_ITEM": "Articoli speciali"
+    "SPECIAL_ITEM": "Righe senza prezzo"
   },
   "severity": {
     "BLOCKS": "Blocca",
@@ -668,8 +668,20 @@
       "bodyPlain": "Decide un approvatore (Amministrazione o Titolare); fino ad allora le righe sono bloccate.",
       "note": "Nota per l'approvatore",
       "noteHint": "Perché questo prezzo ha senso (facoltativa).",
-      "noteSpecial": "Perché una riga ha prezzo 0 — un pezzo gratuito o una sostituzione (necessaria: chi approva la legge).",
       "go": "Invia la richiesta"
+    },
+    "zero": {
+      "title_one": "La riga {lines} non ha un prezzo",
+      "title_other": "Le righe {lines} non hanno un prezzo",
+      "type": "Scrivi prima il prezzo sulla riga. È gratis (un omaggio, una sostituzione)? Allora scrivi perché, qui sotto.",
+      "other": "Lo scrive chi vede i prezzi: chiedi prima a loro. È gratis (un omaggio, una sostituzione)? Allora scrivi perché, qui sotto.",
+      "press": "Scrivi il prezzo",
+      "why": "Perché è gratis?",
+      "whyHint": "Lo legge chi approva. Il cliente non paga nulla.",
+      "held": "Scrivi prima il prezzo, o scrivi perché è gratis.",
+      "heldOther": "Fai scrivere prima il prezzo, o scrivi perché è gratis.",
+      "approve": "Il cliente non paga nulla. Approva solo se è gratis.",
+      "approveWhy": "Il cliente non paga nulla. Approva solo se è gratis. La nota dice: «{note}»"
     },
     "withdraw": {
       "title": "Ritirare la richiesta di approvazione?",

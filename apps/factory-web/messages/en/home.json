@@ -601,7 +601,7 @@
           "MARGIN_FLOOR": "margin under the floor",
           "DISCOUNT_LIMIT": "discount over the limit",
           "AMOUNT_LIMIT": "amount over the limit",
-          "SPECIAL_ITEM": "a special item"
+          "SPECIAL_ITEM": "a line without a price"
         },
         "duties": {
           "RISK_ASSESSMENT": "the risk to decide",

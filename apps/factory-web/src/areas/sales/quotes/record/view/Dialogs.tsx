@@ -1,12 +1,13 @@
 'use client'
 
-import { Field } from '@nexus/ui/components'
+import Link from 'next/link'
+import { Banner, Field } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { useStateOf } from '../../../../../lib/use-state-of'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
 import type { QuoteDetail } from '../../api'
-import { decideHeld, pendingRequest } from '../../model'
+import { decideHeld, linesWithoutPrice, pendingRequest } from '../../model'
 import type { QuoteDialog, QuoteRecordActions, QuoteRecordViewModel } from '../record-model'
 
 const MAX = 500
@@ -27,6 +28,8 @@ interface DialogSpec {
   tone: 'primary' | 'danger'
   run: (text: string) => Promise<boolean> | undefined
   held?: string | null
+  /** What a person has to know before the press, with the way to put it right. */
+  first?: { title: string; body: string; door?: boolean } | null
 }
 
 /**
@@ -35,22 +38,35 @@ interface DialogSpec {
  * record as it was. A reject and a cancel after sending need a reason.
  */
 /** F-CQ-204: what the windows read of their host — the quote page's model, or a list's that opens them on a row (use-quote-dialog.ts). */
-export type QuoteDialogsModel = Pick<QuoteRecordViewModel, 'dialog' | 'me' | 'can' | 'grains' | 'busy'>
+export type QuoteDialogsModel = Pick<QuoteRecordViewModel, 'dialog' | 'me' | 'can' | 'grains' | 'busy' | 'notice'>
 export type QuoteDialogsActions = Pick<QuoteRecordActions, 'onDialog' | 'onAsk' | 'onWithdraw' | 'onApprove' | 'onReject' | 'onCancelQuote' | 'onRevise' | 'onNewLink'>
 
-export function QuoteDialogs({ quote, model, actions }: { quote: QuoteDetail; model: QuoteDialogsModel; actions?: QuoteDialogsActions }) {
+export function QuoteDialogs({ quote, model, actions, linesHref }: { quote: QuoteDetail; model: QuoteDialogsModel; actions?: QuoteDialogsActions; /** Where the lines and their prices are typed. */ linesHref: string }) {
   const t = useT('sales')
   const [text, setText] = useStateOf([model.dialog], '')
+  // The act was refused while this window is open: why stands here, not behind it.
+  const [refused, setRefused] = useStateOf([model.dialog], false)
   if (!model.dialog) return null
   const close = () => actions?.onDialog?.(null)
   const broken = quote.approval.rules.filter((rule) => rule.broken).map((rule) => t(`reason.${rule.reason}`)).join(' · ')
-  // owr-s4-ec (BLOCKS E28): a line priced 0 (a free piece or a replacement) goes for approval WITH a reason: the note is asked.
-  const special = quote.approval.rules.some((rule) => rule.reason === 'SPECIAL_ITEM' && rule.broken)
+  // owr-s4-ec (BLOCKS E28): a line priced 0 (a free piece or a replacement) goes for approval WITH a reason: the note is asked. Of everybody: which
+  // lines have no price stands on the page for who reads no prices too (the rule about it does not).
+  const zero = linesWithoutPrice(quote)
+  const zeroTitle = t('dialog.zero.title', { count: zero.length, lines: zero.join(', ') })
   const request = pendingRequest(quote)
   const decide = decideHeld(quote, model.me, model.can, model.grains)
   const next = quote.currentRevision + 1
   const specs: Record<QuoteDialog, DialogSpec> = {
-    ask: { title: t('dialog.ask.title'), body: broken ? t('dialog.ask.body', { reasons: broken }) : t('dialog.ask.bodyPlain'), field: { label: t('dialog.ask.note'), hint: t(special ? 'dialog.ask.noteSpecial' : 'dialog.ask.noteHint'), required: special }, go: t('dialog.ask.go'), tone: 'primary', run: (value) => actions?.onAsk?.(value) },
+    ask: {
+      title: t('dialog.ask.title'),
+      body: broken ? t('dialog.ask.body', { reasons: broken }) : t('dialog.ask.bodyPlain'),
+      field: zero.length > 0 ? { label: t('dialog.zero.why'), hint: t('dialog.zero.whyHint'), required: true } : { label: t('dialog.ask.note'), hint: t('dialog.ask.noteHint'), required: false },
+      go: t('dialog.ask.go'),
+      tone: 'primary',
+      run: (value) => actions?.onAsk?.(value),
+      first: zero.length > 0 ? { title: zeroTitle, body: t(model.grains.price ? 'dialog.zero.type' : 'dialog.zero.other'), door: model.grains.price } : null,
+      held: zero.length > 0 && text.trim().length < 3 ? t(model.grains.price ? 'dialog.zero.held' : 'dialog.zero.heldOther') : null,
+    },
     withdraw: { title: t('dialog.withdraw.title'), body: t('dialog.withdraw.body'), field: { label: t('dialog.reason'), required: false }, go: t('dialog.withdraw.go'), tone: 'primary', run: (value) => actions?.onWithdraw?.(value) },
     approve: {
       title: t('dialog.approve.title', { number: quote.number }),
@@ -60,6 +76,7 @@ export function QuoteDialogs({ quote, model, actions }: { quote: QuoteDetail; mo
       tone: 'primary',
       run: (value) => actions?.onApprove?.(value),
       held: decide ? t(decide) : null,
+      first: zero.length > 0 ? { title: zeroTitle, body: request?.requestNote ? t('dialog.zero.approveWhy', { note: request.requestNote }) : t('dialog.zero.approve') } : null,
     },
     reject: { title: t('dialog.reject.title'), body: t('dialog.reject.body'), field: { label: t('dialog.reason'), hint: t('dialog.reject.hint'), required: true }, go: t('action.reject'), tone: 'danger', run: (value) => actions?.onReject?.(value), held: decide ? t(decide) : null },
     cancel: {
@@ -79,7 +96,8 @@ export function QuoteDialogs({ quote, model, actions }: { quote: QuoteDetail; mo
   const held = spec.held ?? (typed ? t(typed) : null) ?? (model.busy ? t('held.busy') : null)
   const go = () => {
     if (held) return
-    void spec.run(text)?.then((done) => done && close())
+    setRefused(false)
+    void spec.run(text)?.then((done) => (done ? close() : setRefused(true)))
   }
   return (
     <Modal
@@ -106,11 +124,29 @@ export function QuoteDialogs({ quote, model, actions }: { quote: QuoteDetail; mo
         }}
       >
         <p className="fw-q-hint">{spec.body}</p>
+        {spec.first && (
+          <Banner
+            tone="warning"
+            title={spec.first.title}
+            action={
+              spec.first.door ? (
+                <Button size="sm" asChild>
+                  <Link href={linesHref} onClick={close}>
+                    {t('dialog.zero.press')}
+                  </Link>
+                </Button>
+              ) : undefined
+            }
+          >
+            {spec.first.body}
+          </Banner>
+        )}
         {spec.field && (
           <Field label={spec.field.label} hint={spec.field.hint} required={spec.field.required}>
             <Textarea value={text} onChange={(event) => setText(event.target.value)} rows={3} maxLength={MAX} />
           </Field>
         )}
+        {refused && model.notice?.tone === 'danger' && !model.busy && <Banner tone="danger" title={t(model.notice.key, model.notice.params)} />}
       </div>
     </Modal>
   )

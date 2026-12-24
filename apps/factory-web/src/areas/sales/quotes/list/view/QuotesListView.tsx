@@ -517,7 +517,7 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
           }}
         />
       )}
-      {model.quoteDialog && <QuoteDialogs quote={model.quoteDialog.quote} model={model.quoteDialog.model} actions={actions?.quoteDialog} />}
+      {model.quoteDialog && <QuoteDialogs quote={model.quoteDialog.quote} model={model.quoteDialog.model} actions={actions?.quoteDialog} linesHref={`${model.prefix}/sales/quotes/${encodeURIComponent(model.quoteDialog.quote.id)}?tab=lines`} />}
       {/* F-CQ-304: the Orders sheet's ONE Reply-to-N window, given the quotes (their own conversations and words). */}
       {model.reply && <ReplyManyDialog model={model.reply} actions={actions?.reply} />}
       {dialog === 'help' && (

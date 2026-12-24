@@ -789,7 +789,7 @@ describe('F-CQ-201 / 202 / 204: the Quotes list acts — the bar, the row ⋯, t
   it('a row opens the quote\'s own window in place — the quote read once on open (never for every row), the list read again after', () => {
     expect(dialog).toContain('getQuote(told.current.api, quoteId)')
     expect(dialog).toContain('QUOTE_ACTS[kind].run(told.current.api, before, text')
-    expect(view).toContain('{model.quoteDialog && <QuoteDialogs quote={model.quoteDialog.quote} model={model.quoteDialog.model} actions={actions?.quoteDialog} />}')
+    expect(view).toContain('{model.quoteDialog && <QuoteDialogs quote={model.quoteDialog.quote} model={model.quoteDialog.model} actions={actions?.quoteDialog} linesHref={')
     expect(hook).toContain('quoteDialog.openOn(row.id, act)')
     // The row ⋯: each next step only with its right (the asker never decides: said inside the window), by its state.
     expect(view).toContain("...(manage && data.status === 'DRAFT' ? [{ id: 'ask'")
