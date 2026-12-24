@@ -51,7 +51,7 @@ const h = vi.hoisted(() => {
   doc.defaultView = win
   Object.assign(globalThis, { window: win, document: doc, IS_REACT_ACT_ENVIRONMENT: true })
   type Live = { onChange?: (change: unknown) => void }
-  return { container: () => new Node(1, 'DIV', doc), rows: new Map<string, { title: string; href?: string }>(), counted: null as number | null, replies: 6 as number | null, fails: false, live: null as Live | null, reads: 0, silent: false, items: [] as unknown[] }
+  return { container: () => new Node(1, 'DIV', doc), rows: new Map<string, { title: string; href?: string }>(), counted: null as number | null, replies: 6, fails: false, live: null as Live | null, reads: 0, silent: false, items: [] as unknown[], links: [] as [string, string][] }
 })
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: () => undefined, push: () => undefined, refresh: () => undefined }), usePathname: () => '/w/DEMO/home/today', useSearchParams: () => new URLSearchParams('') }))
@@ -60,18 +60,20 @@ vi.mock('../../../../lib/orders-sheet/view/OfficeCards', () => ({
   OfficeEmpty: () => null,
   OfficeTiles: () => null,
   RowCards: (props: { children: ReactNode }) => props.children,
-  RowCard: (props: { title: string; href?: string }) => (h.rows.set(props.title, { title: props.title, href: props.href }), null),
+  RowCard: (props: { title: string; href?: string; children?: ReactNode }) => (h.rows.set(props.title, { title: props.title, href: props.href }), props.children),
 }))
+vi.mock('next/link', () => ({ default: (props: { href: string; children: ReactNode }) => (h.links.push([props.href, [props.children].flat().join('')]), null) }))
 vi.mock('../../../../shell/live/use-live', () => ({ useLiveBus: (handlers: { onChange?: (change: unknown) => void }, on = true) => (on && (h.live = handlers), 'live'), useLiveState: () => 'live' }))
+const row = (recordType: string, label: string, name: string) => ({ recordType, recordId: `id-${label}`, label, companyId: 'c1', party: { id: name, code: name, name }, lastMessage: { id: `m-${label}`, at: '2026-12-24T08:00:00.000Z', channel: 'PORTAL', authorName: null, excerpt: 'Made-up' } })
 // Every other read of the page fails: what is asked here stands on its own.
 const api = vi.hoisted(() => ({ get: async (_path: string): Promise<unknown> => undefined }))
 vi.mock('../../../../lib/session/context', async (actual) => ({ ...(await actual<object>()), useOfficeApi: () => api }))
 api.get = async (path) => {
   if (path === '/home/today' && h.items.length > 0) return { items: h.items, first: h.items, nextCursor: null }
-  if (path === '/sales/incoming' && h.silent) return new Promise(() => undefined)
-  if (path !== '/sales/incoming' || h.fails) throw new Error('not here')
+  if (path === '/threads/waiting' && h.silent) return new Promise(() => undefined)
+  if (path !== '/threads/waiting' || h.fails) throw new Error('not here')
   h.reads += 1
-  return { counts: { CUSTOMER_REPLIES: h.replies } }
+  return { rows: h.replies ? [row('SalesOrder', 'SO-12', 'Seed Racing'), row('PortalOrderRequest', 'RQ-7', 'Seed Moto')] : [], count: h.replies ?? 0, complete: true, next: null }
 }
 
 const item = (kind: string, record: TodayItem['record'], params: Record<string, string> = {}, severity: TodayItem['severity'] = 'MEDIUM', sub = 'r1') => ({ key: `${kind}:${record.id}:${sub}`, kind, category: 'APPROVAL', severity, record, words: { sentence: { key: kind, params } } }) as unknown as TodayItem
@@ -91,7 +93,7 @@ const door = () => [...h.rows.values()].filter((row) => row.href?.includes('CUST
 afterEach(async () => {
   await act(async () => root?.unmount())
   h.rows.clear()
-  Object.assign(h, { counted: null, replies: 6, fails: false, live: null, reads: 0, silent: false, items: [] })
+  Object.assign(h, { counted: null, replies: 6, fails: false, live: null, reads: 0, silent: false, items: [], links: [] })
 })
 
 const REQUESTS = ['home.view', 'sales.inquiries.view', 'sales.inquiries.manage', 'threads.read']
@@ -101,21 +103,22 @@ describe('"Customers waiting for our answer" on Today', () => {
     await open(REQUESTS)
     expect(door()).toEqual([{ title: 'Customers waiting for our answer: 6', href: '/w/DEMO/sales/incoming?tile=CUSTOMER_REPLIES' }])
     expect(h.counted).toBe(1)
+    // Who waits longest is named; each name opens that conversation at what they wrote. The others are counted.
+    const named = h.links.filter(([href]) => href.includes('message=')).slice(-2)
+    expect(named.map(([, words]) => words)).toEqual(['Seed Racing, SO-12', 'Seed Moto, RQ-7'])
+    expect(named.map(([href]) => href)).toEqual([expect.stringMatching(/id-SO-12.*message=m-SO-12$/), expect.stringMatching(/id-RQ-7.*message=m-RQ-7$/)])
   })
   it('says it in Italian too, and for who also does the orders', async () => {
     await open([...REQUESTS, 'orders.view', 'orders.manage'], 'it')
     expect(door().map((row) => row.title)).toEqual(['Clienti che aspettano una nostra risposta: 6'])
   })
-  it('no row when nobody waits, for who reads no conversations, and for who does not answer requests (then nothing is asked)', async () => {
+  it('no row when nobody waits; for who reads no conversations or does not answer requests, nothing is asked', async () => {
     h.replies = 0
-    await open(REQUESTS)
-    expect(door()).toEqual([])
-    h.replies = null
     await open(REQUESTS)
     expect(door()).toEqual([])
     h.reads = 0
     h.replies = 6
-    for (const only of [['home.view', 'threads.read'], ['home.view', 'sales.inquiries.view', 'threads.read']]) {
+    for (const only of [['home.view', 'threads.read'], ['home.view', 'sales.inquiries.view', 'sales.inquiries.manage'], ['home.view', 'sales.inquiries.view', 'threads.read']]) {
       await open(only)
       expect([door(), h.reads]).toEqual([[], 0])
     }
