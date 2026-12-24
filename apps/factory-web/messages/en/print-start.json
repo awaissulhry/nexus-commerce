@@ -18,18 +18,20 @@
     "keep": "Keep this page",
     "keepWhy": "It has it now, from before the last change.",
     "locked": "No page can be taken out of {names}",
-    "lockedWhy": "The PDF is locked or damaged. Ask for one without a password. Or print the whole drawing in the window before.",
+    "lockedWhy": "Ask for one without a lock. Or print the whole drawing in the window before.",
     "eachTitle": "The page of each product",
     "at": {
       "NOW": "From the approved drawing",
       "BEFORE": "From before the last change",
       "OWN": "A design of its own",
       "NONE": "No page",
-      "OWN_BEFORE": "Its own design, from before the last change"
+      "OWN_BEFORE": "Its own design, from before the last change",
+      "KEPT": "Kept, from another drawing"
     },
     "line": "Line {line} · {name}",
     "keepOwn": "It has it now: its own file, from before the last change.",
-    "keepDesign": "Keep this design"
+    "keepDesign": "Keep this design",
+    "shutWhy": "The PDF asks for a password, or it is damaged: it does not print from here either. Save it without a password and put it in again."
   },
   "start": {
     "title": "Print and start the work",
@@ -244,7 +246,10 @@
       "busy": "Printing…",
       "printed": "The approved drawing was printed, {when}.",
       "again": "Print it again",
-      "without": "Without a page: {names}."
+      "without": "Without a page: {names}.",
+      "password": "Nothing was printed: {name} asks for a password. Save it without a password and put it in again. Or open it, print it there, and tick “Start anyway”.",
+      "broken": "Nothing was printed: {name} does not open. Ask for a new file.",
+      "open": "Open the file"
     },
     "goodToKnow": "Good to know",
     "look": "Look at the pages and the card",
@@ -261,7 +266,9 @@
       "none": "No team has this order yet: each team can take it."
     },
     "actStart": "Start the work",
-    "divided": "{numbers} also makes another order. Only this order starts; the other one stays prepared."
+    "divided": "{numbers} also makes another order. Only this order starts; the other one stays prepared.",
+    "customerFiles": "The customer sent {files}. It does not print. To print it, put it on the line: ⋯ of the line, “Options and artwork…”.",
+    "customerFile": "{name} for line {line}"
   },
   "held": {
     "noRight": "Your role does not print and start the work",
@@ -433,5 +440,6 @@
     "ROLL": "rolls",
     "CONE": "cones",
     "BOX": "boxes"
-  }
+  },
+  "refused": "That did not go through. The window was read again: look, then press again."
 }

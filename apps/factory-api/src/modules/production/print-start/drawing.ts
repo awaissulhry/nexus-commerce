@@ -31,13 +31,15 @@ export interface OrderDrawing {
   readonly printedAt: string | null
 }
 
-/** Where one line stands, for a person: `NOW`: a page of the approved drawing. `OWN`: a design that was put on it by hand. `BEFORE`, `OWN_BEFORE`: something could have changed it since. */
-export type PageStands = 'NOW' | 'OWN' | 'BEFORE' | 'OWN_BEFORE'
-export function standsOf({ stands, shows }: DesignRead, lineId: string): PageStands | null {
+/** Where one line stands, for a person: `NOW`: a page of the approved drawing. `KEPT`: a page of another drawing, and a person said that it stays. `OWN`: a design that was put on it by hand. `BEFORE`, `OWN_BEFORE`: something could have changed it since. */
+export type PageStands = 'NOW' | 'KEPT' | 'OWN' | 'BEFORE' | 'OWN_BEFORE'
+export function standsOf({ stands, shows, files }: DesignRead, lineId: string): PageStands | null {
   const shown = shows.get(lineId)
   if (!shown) return null
   const old = stands.lines.get(lineId)?.state !== 'FRESH'
-  return shown.page ? (old ? 'BEFORE' : 'NOW') : old ? 'OWN_BEFORE' : 'OWN'
+  const { page } = shown
+  const ofIt = page !== null && (stands.offered.length === 0 || stands.offered.some((id) => isPageOf(page, files.get(id)!)))
+  return page ? (old ? 'BEFORE' : ofIt ? 'NOW' : 'KEPT') : old ? 'OWN_BEFORE' : 'OWN'
 }
 
 /** Everything that could change what the products of this order print, in one word: a person who saw another one is asked to look again. */

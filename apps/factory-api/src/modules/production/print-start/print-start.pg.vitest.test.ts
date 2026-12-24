@@ -1115,6 +1115,8 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
     for (let time = 0; time < 2; time += 1) await put(url, { pages: [], keep: [one] })
     expect(await designsOf(one)).toEqual(stood[0])
     expect((await ok('sales', 'GET', url)).lines).toMatchObject([{ has: { fileId: stood[0]![0], before: false } }, { page: { fileId: next, page: 1 } }])
+    // It is not said to be of the approved drawing.
+    expect(((await printOf(order)).pages as Json[]).map((page) => page.at)).toEqual(['KEPT', 'NOW'])
     expect(((await printOf(order)).overrideCodes as string[]).filter((code) => ABOUT.includes(code))).toEqual([])
 
     // The next yes asks again. "No page here" takes it away, because a person said so; the print names the product that has none.
@@ -1127,6 +1129,10 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
     expect(codesOf(none)).not.toContain('PAGE_BEFORE')
     expect(saidOf(none, 'NO_PAGE')).toEqual({ en: `No page of the approved drawing prints for ${named(first!)}.`, it: `Nessuna pagina del disegno approvato si stampa per riga ${first!.seq} · ${first!.name}.` })
 
+    // The history of the order has one row for each press of the window, and says which page went to which product.
+    const chosen = ((await ok('sales', 'GET', `/sales/orders/${order}/log`)).rows as Json[]).filter((row) => row.action === 'PAGES_CHOSEN')
+    expect(chosen).toHaveLength(4)
+    expect(chosen[0]!.said).toEqual({ en: `L${named(first!).slice(1)}: no page, ${named(second!)}: page 1.`, it: `Riga ${first!.seq} · ${first!.name}: nessuna pagina, riga ${second!.seq} · ${second!.name}: pagina 1.` })
     // Nothing starts before it is answered in the same window; then the order's history says who, when and which product, to the office alone.
     const body = { version: await versionOf(order), materialReason: MATERIAL }
     expect(((await refused('sales', 'POST', start(order), body, 409)).issues as Json[]).map((issue) => issue.path)).toContain('problem/NO_PAGE')
@@ -1306,6 +1312,32 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
     await byHand(later, two)
     await force(`UPDATE "StoredFile" SET "createdById" = NULL, sha256 = repeat('8', 64) WHERE id = $1`, [later])
     expect(saidOf(await printOf(order), 'PAGE_BEFORE').en).toBe(`What prints is a file of the customer, and nobody said that it is the design: line ${second!.seq} · ${second!.name}.`)
+    await closed(order)
+  })
+
+  it('what the customer put into "The design" is named beside a line that prints none; papers of the app, prices and files of the office are not', async () => {
+    const { order, companyId } = await orderWithPicture('SO-PAGES-REFERENCE', 'COMPANY')
+    const [first, second] = (await ok('sales', 'GET', `/production/orders/${order}/drawing-pages`)).lines as Json[]
+    const sent = async (name: string, more: { readonly line?: string; readonly kind?: string; readonly priced?: boolean; readonly office?: boolean } = {}) => {
+      const file = await pictureFile(order, companyId, name)
+      await force(`UPDATE "StoredFile" SET category = NULL, "recordType" = $2, "recordId" = $3, kind = $4::"FileKind", priced = $5, "createdById" = $6 WHERE id = $1`, [file, more.line ? 'SalesOrderLine' : 'SalesOrder', more.line ?? order, more.kind ?? 'PHOTO', more.priced === true, more.office ? newId() : null])
+      return file
+    }
+    await force(`DELETE FROM "StoredFile" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1`, [order])
+    await force(`UPDATE "SalesOrder" SET "pictureFileId" = NULL, "pictureSetAt" = NULL, "pictureSetById" = NULL WHERE id = $1`, [order])
+    expect((await printOf(order)).customerFiles).toEqual([])
+    await sent('Idea of the customer (made up).png')
+    const logo = await sent('Logo of the customer (made up).png', { line: second!.salesOrderLineId })
+    await sent('Confirmation of the app (made up).pdf', { kind: 'DOCUMENT' })
+    await sent('Of the office (made up).png', { office: true })
+    expect((await printOf(order)).customerFiles).toEqual([{ name: 'Idea of the customer (made up).png', line: null }, { name: 'Logo of the customer (made up).png', line: second!.seq }])
+    // Who may not open the order's files reads no name of one.
+    expect((await printOf(order, 'printer')).customerFiles).toEqual([])
+    // A person of the office makes it the design of the line: it prints, and is not named any more; the idea is, while another line prints none.
+    await byHand(logo, second!.salesOrderLineId)
+    expect((await printOf(order)).customerFiles).toEqual([{ name: 'Idea of the customer (made up).png', line: null }])
+    await byHand(await pictureFile(order, companyId, 'By hand (made up).png'), first!.salesOrderLineId)
+    expect((await printOf(order)).customerFiles).toEqual([])
     await closed(order)
   })
 

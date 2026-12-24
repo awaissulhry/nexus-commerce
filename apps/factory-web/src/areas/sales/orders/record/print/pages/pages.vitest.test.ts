@@ -77,8 +77,21 @@ describe('which page is which product', () => {
   })
   it('a locked PDF is said when the window opens, in both languages; no page of it is offered', () => {
     expect(textOf(drawnBy(modelOf('locked')))).toContain('No page can be taken out of demo-suit-and-jacket-2.pdf')
-    expect(textOf(drawnBy(modelOf('locked'), 'it'))).toContain('Il PDF è protetto o danneggiato.')
+    expect(textOf(drawnBy(modelOf('locked'), 'it'))).toContain('Chiedetene uno senza protezione.')
     expect(textOf(drawnBy(modelOf('locked')))).not.toContain('Page 1')
+  })
+  it('a PDF that asks for a password does not print from here either: nobody is sent there', () => {
+    expect(textOf(drawnBy(modelOf('locked')))).toContain('Or print the whole drawing in the window before.')
+    expect(textOf(drawnBy(modelOf('shut')))).toContain('it does not print from here either')
+    expect(textOf(drawnBy(modelOf('shut')))).not.toContain('in the window before')
+  })
+  it('opened again: what a person kept is still kept, and "Save" does not ask for it once more', () => {
+    const model = modelOf('kept')
+    expect(model.choice).toEqual({ 'line-10': 'KEEP', 'line-30': PAGE(1) })
+    expect([pagesHeldOf(model), toSaveOf(model.read!, model.choice)]).toEqual([null, { pages: [], keep: [], none: [] }])
+    expect(textOf(drawnBy(model))).toContain('Keep this page')
+    // It can still get the page of the new drawing.
+    expect(toSaveOf(model.read!, { ...model.choice, 'line-10': PAGE(1) }).pages).toEqual([{ salesOrderLineId: 'line-10', ...PAGE(1) }])
   })
   it('no drawing, or not for this person: said in words; no key is left as a word, in both languages', () => {
     expect(textOf(drawnBy(modelOf('none')))).toContain('This order has no approved drawing.')

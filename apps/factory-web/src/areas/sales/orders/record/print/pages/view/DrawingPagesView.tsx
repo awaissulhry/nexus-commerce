@@ -8,7 +8,9 @@ import { PartReading } from '../../../../../../../lib/record-sections/Kit'
 import { WindowShell } from '../../../../../../../lib/window-shell/view/WindowShell'
 import type { DrawingPages } from '../../api'
 import type { Said } from '../../model'
-import { alsoFor, pageKeyOf, samePage, savesHeldOf, withoutPage, type Chosen, type DrawingPage, type PageChoice } from '../model'
+import { alsoFor, keepsOf, pageKeyOf, samePage, savesHeldOf, withoutPage, type Chosen, type DrawingPage, type PageChoice } from '../model'
+import type { PrintRefusal } from '../../refused'
+import { RefusalNote } from '../../view/RefusalNote'
 import '../../print.css'
 
 /**
@@ -31,7 +33,9 @@ export interface DrawingPagesViewModel {
   /** Filled in by the window itself: a person looks before they save. */
   readonly filled: boolean
   readonly busy: boolean
-  readonly problem: { readonly key: string; readonly detail: string | null } | null
+  readonly problem: PrintRefusal | null
+  /** The locked files that do not even open without their password: they do not print whole either. */
+  readonly shut: ReadonlySet<string>
 }
 export interface DrawingPagesViewActions {
   readonly onClose: () => void
@@ -60,7 +64,7 @@ export function DrawingPagesView({ model, actions = NO_ACTIONS }: { readonly mod
       tone="violet"
       size="lg"
       act={model.state === 'ready' ? { words: t('pages.save'), onAct: () => actions.onSave?.(), busy: model.busy, held: held ? t(held.key, held.params) : null } : null}
-      above={read && model.state === 'ready' && (held || withoutPage(read, model.choice).length > 0) ? <BeforeSave model={model} read={read} /> : undefined}
+      above={model.problem || (read && model.state === 'ready' && (held || withoutPage(read, model.choice).length > 0)) ? <div className="fw-pages-foot">{model.problem ? <RefusalNote refusal={model.problem} /> : null}{read && model.state === 'ready' ? <BeforeSave model={model} read={read} /> : null}</div> : undefined}
     >
       <DrawingPagesInside model={model} actions={actions} />
     </WindowShell>
@@ -92,10 +96,9 @@ export function DrawingPagesInside({ model, actions = NO_ACTIONS }: { readonly m
         {model.state === 'reading' ? <PartReading /> : null}
         {model.state === 'failed' ? <Banner tone="danger" title={model.readProblem?.startsWith('pages.') ? t(model.readProblem) : ship(model.readProblem ?? 'problem.read.other')} /> : null}
         {model.state === 'none' ? <Banner tone="info" title={t('pages.none')} /> : null}
-        {model.problem ? <Banner tone="danger" title={model.problem.detail ?? ship(model.problem.key)} /> : null}
         {model.state === 'ready' && read ? (
           <>
-            {read.files.some((file) => file.locked) ? <Banner tone="warning" title={t('pages.locked', { names: read.files.filter((file) => file.locked).map((file) => file.name).join(', ') })}>{t('pages.lockedWhy')}</Banner> : null}
+            {read.files.some((file) => file.locked) ? <Banner tone="warning" title={t('pages.locked', { names: read.files.filter((file) => file.locked).map((file) => file.name).join(', ') })}>{t(read.files.some((file) => model.shut.has(file.fileId)) ? 'pages.shutWhy' : 'pages.lockedWhy')}</Banner> : null}
             {model.pages.length > 0 || read.lines.some((line) => line.has?.before) ? <p className="fw-pages-say">{t(model.filled ? 'pages.filled' : 'pages.pick')}</p> : null}
             {read.lines.map((line) =>
               line.own && !line.has?.before ? (
@@ -117,7 +120,7 @@ function Product({ line, model, read, onChoose }: { readonly line: DrawingPages[
   const group = useId()
   const chosen = model.choice[line.salesOrderLineId]
   const hint = model.hints.get(line.salesOrderLineId)
-  const before = line.has?.before ? line.has : null
+  const kept = keepsOf(line)
   return (
     <fieldset className="fw-pages-product" disabled={model.busy}>
       <legend>
@@ -136,10 +139,10 @@ function Product({ line, model, read, onChoose }: { readonly line: DrawingPages[
             </label>
           )
         })}
-        {before ? (
+        {kept ? (
           <label className="fw-pages-page is-before">
             <input type="radio" name={group} checked={chosen === 'KEEP'} onChange={() => onChoose('KEEP')} />
-            <Drawn src={model.has.get(before.fileId)?.src ?? null} />
+            <Drawn src={model.has.get(kept.fileId)?.src ?? null} />
             <span>{t(line.own ? 'pages.keepDesign' : 'pages.keep')}</span>
             <small>{t(line.own ? 'pages.keepOwn' : 'pages.keepWhy')}</small>
           </label>

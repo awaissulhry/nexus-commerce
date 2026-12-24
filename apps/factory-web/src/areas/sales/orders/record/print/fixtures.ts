@@ -40,6 +40,7 @@ const PREVIEW: PrintPreview = {
   ],
   drawing: null,
   drawingPages: false,
+  customerFiles: [],
   designWaits: false,
   designBefore: false,
   printedAgain: [],

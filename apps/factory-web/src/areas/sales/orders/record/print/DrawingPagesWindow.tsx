@@ -5,11 +5,13 @@ import { newIdempotencyKey } from '../../../../../lib/api/client'
 import { isApiError } from '../../../../../lib/api/errors'
 import { useOfficeApi } from '../../../../../lib/session/context'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import { readProblem, writeProblem } from '../../../../warehouse/shipments/model'
+import { readProblem } from '../../../../warehouse/shipments/model'
 import { fileBytes, readDrawingPages, saveDrawingPages, type DrawingPages } from './api'
+import { opensHere } from '../../../../../lib/pdf/opens-here'
 import { PRINT_NS } from './model'
+import { refusedOf } from './refused'
 import { imageDrawn, pdfPageDrawn, pdfPagesDrawn } from './page-image'
-import { hintsOf, openingOf, pageKeyOf, pagesInARow, toSaveOf, type DrawingPage, type PageChoice } from './pages/model'
+import { hintsOf, keepsOf, openingOf, pageKeyOf, pagesInARow, toSaveOf, type DrawingPage, type PageChoice } from './pages/model'
 import { DrawingPagesView, type DrawingPagesViewModel } from './pages/view/DrawingPagesView'
 
 /**
@@ -43,6 +45,7 @@ function Container({ open, orderId, onClose }: DrawingPagesWindowProps): ReactEl
   const [failed, setFailed] = useState<string | null>(null)
   const [pages, setPages] = useState<readonly DrawingPage[]>([])
   const [has, setHas] = useState<DrawingPagesViewModel['has']>(new Map())
+  const [shut, setShut] = useState<DrawingPagesViewModel['shut']>(new Set())
   const [hints, setHints] = useState<DrawingPagesViewModel['hints']>(new Map())
   const [opening, setOpening] = useState<{ readonly choice: PageChoice; readonly filled: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -73,8 +76,8 @@ function Container({ open, orderId, onClose }: DrawingPagesWindowProps): ReactEl
       }
       // The page a product has from a drawing before stands beside the new ones: "Keep this page". One that cannot be drawn is still said.
       const older = new Map<string, { readonly src: string }>()
-      for (const { has: page } of answer.lines) {
-        if (!page?.before || older.has(page.fileId)) continue
+      for (const page of answer.lines.map(keepsOf)) {
+        if (!page || older.has(page.fileId)) continue
         try {
           const bytes = await fileBytes(api, page.fileId)
           older.set(page.fileId, page.contentType === 'application/pdf' ? await pdfPageDrawn(bytes, 1, DRAWN_WIDTH) : await pictureOf(bytes))
@@ -82,6 +85,9 @@ function Container({ open, orderId, onClose }: DrawingPagesWindowProps): ReactEl
           // Its place stays empty.
         }
       }
+      const closed = new Set<string>()
+      for (const file of answer.files.filter((one) => one.locked)) if ((await opensHere(await fileBytes(api, file.fileId).catch(() => new Uint8Array()))) !== 'YES') closed.add(file.fileId)
+      setShut(closed)
       setHas(older)
       setHints(hintsOf(answer, texts))
       setPages(pagesInARow(counts, drawn))
@@ -107,8 +113,7 @@ function Container({ open, orderId, onClose }: DrawingPagesWindowProps): ReactEl
       await saveDrawingPages(api, orderId, { seen: read.seen, ...body }, key.current.key)
       onClose(true)
     } catch (error) {
-      const said = writeProblem(error)
-      setProblem({ key: said.key, detail: said.detail ?? null })
+      setProblem(refusedOf(error))
       setBusy(false)
       void load()
     }
@@ -126,6 +131,7 @@ function Container({ open, orderId, onClose }: DrawingPagesWindowProps): ReactEl
     filled: opening?.filled ?? false,
     busy,
     problem,
+    shut,
   }
   return (
     <DrawingPagesView

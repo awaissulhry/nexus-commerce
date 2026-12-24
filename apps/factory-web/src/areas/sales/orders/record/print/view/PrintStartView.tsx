@@ -16,7 +16,9 @@ import { BasketCardPrint } from '../card/BasketCardPrint'
 import { SampleCode } from '../card/SampleCode'
 import { A4_UPRIGHT, codeWordsOf, printSumOf, teamsSaid, startStateOf, type Said, type StartPage, type StartPiece } from '../model'
 import type { PageMm, Place } from '../place/model'
+import type { PrintRefusal } from '../refused'
 import { PageThumb } from './PageThumb'
+import { RefusalNote } from './RefusalNote'
 import { asksWithPagesDoor, opensDrawing, StartAsks } from './StartAsks'
 import type { CheckDoors } from '../../before-print/model'
 import '../print.css'
@@ -62,7 +64,7 @@ export interface PrintStartViewModel {
   readonly held: Said | null
   readonly busy: boolean
   /** A refused start, in the Warehouse's refusal words (`shipments`: problem.write.*); a refusal's list is said again by the preview. */
-  readonly writeProblem: { readonly key: string; readonly detail: string | null } | null
+  readonly writeProblem: PrintRefusal | null
   /** The one piece that is made first while the rest waits (absent: none, or not to be read). */
   readonly firstPiece?: FirstPiece | null
   /** owb-ss-lm2a: the pieces with their pages drawn (empty while the pages are read). */
@@ -86,6 +88,8 @@ export interface PrintStartViewActions {
   readonly onDrawing?: () => void
   /** Opens "Which page is which product?". */
   readonly onPages?: () => void
+  /** "Open the file": the drawing that does not print from here. */
+  readonly onOpenFile?: () => void
   /** Give the order to the site's only team at the press, or leave it without one. */
   readonly onLeaveNoTeam?: (leave: boolean) => void
   /** owb-ss-lm2a: Place the scan code, at this piece. */
@@ -112,16 +116,11 @@ export function PrintStartView({ model, actions = NO_ACTIONS }: { model: PrintSt
   const preview = model.preview
   const act = model.state === 'ready' && preview && startStateOf(preview) !== 'printed' ? { words: t(nothingPrints(preview) ? 'start.actStart' : 'start.act'), icon: nothingPrints(preview) ? undefined : <Printer size={14} aria-hidden />, onAct: () => actions.onStart?.(), held: model.held ? t(model.held.key, model.held.params) : null, busy: model.busy } : null
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} title={t(preview && nothingPrints(preview) ? 'start.actStart' : 'start.title')} subtitle={model.orderNumber ?? undefined} act={act} size="xl" width={860 /* owr-s2-24: P/office.js:160 modalShell(…, true) `.modal.wide` */} icon={Printer} tone="violet">
+    <WindowShell open={model.open} onClose={actions.onClose} title={t(preview && nothingPrints(preview) ? 'start.actStart' : 'start.title')} subtitle={model.orderNumber ?? undefined} act={act} above={model.writeProblem ? <RefusalNote refusal={model.writeProblem} {...(actions.onOpenFile ? { onOpenFile: actions.onOpenFile } : {})} /> : undefined} size="xl" width={860 /* owr-s2-24: P/office.js:160 modalShell(…, true) `.modal.wide` */} icon={Printer} tone="violet">
       <div className="fw-pwin">
         {model.state === 'reading' ? <PartReading rows={4} /> : null}
         {model.state === 'failed' ? <Banner tone="danger" title={t('start.readFailed')}>{model.readProblem ? s(model.readProblem) : null}</Banner> : null}
         {model.state === 'ready' && preview ? <PrintStartReady preview={preview} model={model} actions={actions} /> : null}
-        {model.writeProblem ? (
-          <Banner tone="danger" title={s(model.writeProblem.key)}>
-            {model.writeProblem.detail}
-          </Banner>
-        ) : null}
       </div>
     </WindowShell>
   )
@@ -208,6 +207,11 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
       ) : null}
       {preview.dividedFrom?.length ? <p className="fw-print-mu">{t('start.divided', { numbers: preview.dividedFrom.join(', ') })}</p> : null}
       {sum.pages === 0 && !preview.drawing ? <p className="fw-print-mu">{t('start.noPages')}</p> : null}
+      {preview.customerFiles.length > 0 ? (
+        <Note tone="info" icon={<Files aria-hidden />}>
+          {t('start.customerFiles', { files: preview.customerFiles.map((file) => (file.line === null ? file.name : t('start.customerFile', { name: file.name, line: file.line }))).join(', ') })}
+        </Note>
+      ) : null}
       {sum.pages > 0 || model.pieces.length > 0 || sum.cards !== 0 ? (
       <details className="fw-pwin-look">
         <summary>{t('start.look')}</summary>
@@ -282,7 +286,7 @@ function PagesOfProducts({ pieces, onPages }: { readonly pieces: readonly StartP
         {pieces.map((piece) => {
           const page = piece.pages.find((one) => one.kind === 'DESIGN')
           return (
-            <li key={piece.salesOrderLineId} className={piece.at === 'NOW' || piece.at === 'OWN' ? undefined : 'is-open'}>
+            <li key={piece.salesOrderLineId} className={piece.at === 'NOW' || piece.at === 'KEPT' || piece.at === 'OWN' ? undefined : 'is-open'}>
               <span className="fw-print-each-pic">{page?.drawn ? <img src={page.drawn.src} alt="" /> : null}</span>
               <span>
                 <b>{t('pages.line', { line: piece.seq, name: piece.name })}</b>

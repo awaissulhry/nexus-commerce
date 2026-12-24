@@ -297,6 +297,7 @@ button.fw-print-thumb:focus-visible { outline: 2px solid var(--nds-primary); out
 
 /* "Which page is which product?": under each product the pages of the approved drawing, one of them chosen. */
 .fw-pages { display: flex; flex-direction: column; gap: var(--nds-space-14); }
+.fw-pages-foot { display: flex; flex-direction: column; gap: var(--nds-space-8); }
 .fw-pages-say, .fw-pages-own, .fw-pages-open { margin: 0; font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
 .fw-pages-own { color: var(--nds-text-muted); }
 .fw-pages-open { font-weight: var(--nds-font-weight-semibold); }

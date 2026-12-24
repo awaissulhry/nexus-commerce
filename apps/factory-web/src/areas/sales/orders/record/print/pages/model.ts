@@ -23,10 +23,14 @@ export const samePage = (a: Chosen | null | undefined, b: Chosen | null | undefi
 export const pagesInARow = (counts: readonly { readonly fileId: string; readonly pages: number }[], drawn: ReadonlyMap<string, Pick<DrawnPage, 'src'>>): DrawingPage[] =>
   allPages(counts).map((page, index) => ({ ...page, number: index + 1, drawn: drawn.get(pageKeyOf(page)) ?? null }))
 
+/** What a product prints that is no page of this drawing: it can stay. From before the last change a person says so; what they said already stands. */
+export const keepsOf = (line: Line): Line['has'] => (line.has && (line.has.before || (line.page === null && !line.own)) ? line.has : null)
+
 /** What stands in the window when it opens (factory-domain filledPages), and whether it was filled in now: then a person looks before they save. */
 export function openingOf(read: DrawingPages, counts: readonly { readonly fileId: string; readonly pages: number }[]): { readonly choice: PageChoice; readonly filled: boolean } {
   const filled = filledPages(counts, read.lines.map((line) => ({ id: line.salesOrderLineId, page: line.page, own: line.own })))
-  return { choice: Object.fromEntries(filled), filled: read.lines.some((line) => filled.has(line.salesOrderLineId) && !samePage(filled.get(line.salesOrderLineId), line.page)) }
+  const kept = read.lines.flatMap((line) => (keepsOf(line) && !line.has!.before ? [[line.salesOrderLineId, 'KEEP' as const] as const] : []))
+  return { choice: { ...Object.fromEntries(kept), ...Object.fromEntries(filled) }, filled: read.lines.some((line) => filled.has(line.salesOrderLineId) && !samePage(filled.get(line.salesOrderLineId), line.page)) }
 }
 
 /** The page that names the product itself, by line: a hint under its picture, never a choice. */

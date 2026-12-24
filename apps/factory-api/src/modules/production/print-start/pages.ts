@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { ConflictError, DomainError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
-import { DRAWING_PAGES_ACTION, pageFileName } from '@nexus/factory-domain/production/print-start/pages'
+import { DRAWING_PAGES_ACTION, pageFileName, pagesSaid } from '@nexus/factory-domain/production/print-start/pages'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { prepareFileCopy, putGeneratedFile, recordGeneratedFile, systemCallerOf, type PreparedGeneratedFile } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
@@ -226,7 +226,13 @@ export async function setDrawingPages(request: FastifyRequest, orderId: string, 
       const old = fresh.shows.get(id)
       if (old) await takeOff(tools, old.fileId, order, 'A person said that this product has no page.')
     }
-    tools.audit({ recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { pages: filed, kept, none: gone } })
+    const named = (id: string) => ({ line: lineOf(id)!.seq, name: lineOf(id)!.name })
+    const sentence = pagesSaid({
+      pages: filed.map(({ lineId, from, page }) => ({ ...named(lineId), page, of: now.files.length > 1 ? fresh.files.get(from)!.originalName : null })),
+      kept: kept.map(named),
+      none: gone.map(named),
+    })
+    tools.audit({ recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { pages: filed, kept, none: gone, said: sentence } })
     return { filed, kept, gone }
   })
   return drawingPages(caller, order.id)

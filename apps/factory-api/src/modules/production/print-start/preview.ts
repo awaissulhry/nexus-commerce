@@ -16,6 +16,7 @@ import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { floorFilesAtPrint } from '../../sales/orders/floor-designs'
+import { customerFilesOf } from './customer-files'
 import { readDesigns } from './design-facts'
 import { drawingOf, drawingProblems, drawingSeen, pagesToSay, standsOf } from './drawing'
 import { sheetsKeptBack } from './kept-back'
@@ -27,6 +28,7 @@ import { placedCount } from '@nexus/factory-domain/production/print-start/placem
 import { namesOf, placeKey, placementsOf } from '../prints/placements'
 // owb-ss-lm2a (look match): the measurement page is body data (as the print sheet reads it); the card's customer CODE.
 import { can } from '@nexus/factory-domain/core/permissions'
+import { seesPrices } from '@nexus/factory-domain/files/priced'
 import { floorCustomer } from '@nexus/factory-domain/production/floor-customer'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import { actorOf } from '../../../core/context'
@@ -192,6 +194,7 @@ export async function previewWith(asker: CommandCaller, orderId: string, reads: 
       floorFiles: floorFiles.map((file) => ({ ...file, lineIds: [...file.lineIds], name: opensFiles ? file.name : null })),
       drawing: drawing ? { ...drawing, files: drawing.files.map((file) => ({ ...file, name: opensFiles ? file.name : null })) } : null,
       drawingPages: pagesToSay(designs),
+      customerFiles: opensFiles ? await customerFilesOf(db, order.id, lines.filter((line) => !designs.shows.has(line.id)), seesPrices(actorOf(context))) : [],
       drawingSeen: drawingSeen(aboutDrawing),
       designWaits: design.waits,
       designBefore: design.before,
