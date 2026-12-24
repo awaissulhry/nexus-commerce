@@ -42,6 +42,7 @@ const CHIP_OF: Readonly<Partial<Record<OrderLogAction, Exclude<LogChip, 'all'>>>
   FILE_READERS_CHANGED: 'design',
   DRAFT_STARTED: 'status',
   SENT: 'status',
+  OFFER_MADE: 'status',
   TAKEN_BACK: 'status',
   WITHDRAWN: 'status',
   REFUSED: 'status',

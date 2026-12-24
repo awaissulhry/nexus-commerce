@@ -340,7 +340,7 @@ describe('the order from the accepted quote (SAL-200, SAL-203; Owner answer S1: 
     expect(lines.map((line) => [line.colourwayId, line.quantity, line.unitPrice])).toEqual([[BLK, 8, '450.000000'], [RED, 6, '440.000000']])
     const sizes = await admin('SELECT l.seq, s.size, s.quantity FROM "SalesOrderLineSize" s JOIN "SalesOrderLine" l ON l.id = s."lineId" WHERE l."orderId" = $1 ORDER BY l.seq, s.size', [order.id])
     expect(sizes.map((row) => [row.seq, row.size, row.quantity])).toEqual([[10, '50', 2], [10, '52', 4], [10, '54', 2], [20, '50', 1], [20, '52', 3], [20, '54', 2]])
-    // The sent order that this quote answered names the order from now on: its chat, its people and its designer follow it there.
+    // The sent order that this quote answered names the order from now on: its people, its designer and its history follow it there.
     expect(await one('SELECT status::text AS status, "salesOrderId", "quoteId", version FROM "PortalOrderRequest" WHERE id = $1', [asked])).toEqual({ status: 'ACCEPTED', salesOrderId: order.id, quoteId: accepted.quoteId, version: 2 })
     expect((await one(`SELECT after FROM "AuditLog" WHERE action = 'portalOrdering.orderOfQuote' AND "recordId" = $1`, [asked])).after).toEqual({ salesOrderId: order.id, quoteId: accepted.quoteId })
     expect((await one(`SELECT payload FROM "OutboxEvent" WHERE type = 'portal_order_request.accepted' AND subject = $1`, [asked])).payload).toMatchObject({ requestId: asked, salesOrderId: order.id, quoteId: accepted.quoteId })
