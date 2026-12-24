@@ -320,7 +320,13 @@ describe('the two lists', () => {
     expect(point('numbers', setup({ numbers: null })).state).toBe('unknown')
     expect(point('device', { devices: ok([{ status: 'PENDING' }]) }).state).toBe('waiting')
     // A person who left does not count as somebody on the floor.
-    expect(point('people', { workers: ok([{ status: 'INACTIVE' }]) }).state).toBe('open')
+    const worker = (over: object) => ({ workers: ok([{ status: 'ACTIVE', hasPin: false, badge: { id: 'b' }, roles: [{}], displayName: 'Seed One', ...over }]) })
+    expect(point('people', worker({ status: 'INACTIVE' })).state).toBe('open')
+    // Nor one who cannot sign in there: no role, or neither a badge nor a PIN.
+    expect(point('people', worker({})).state).toBe('done')
+    expect(point('people', worker({ badge: null, hasPin: true })).state).toBe('done')
+    expect(point('people', worker({ badge: null }))).toMatchObject({ state: 'open', detail: { key: 'detail.people.cannot', params: { name: 'Seed One' } } })
+    expect(point('people', worker({ roles: [] })).state).toBe('open')
   })
 })
 

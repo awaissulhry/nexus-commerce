@@ -46,7 +46,7 @@ import { lacksCalls, type DepartmentTick, type FillPlan } from './fill'
  *   floorNames   GET /admin/setup            the legal basis is on record at every site whose floor writes names (else the floor waits there)
  *   device       GET /auth/floor/devices     a tablet or phone is connected; one that waits for its code is "Waiting"
  *   printer      GET /print/printers         a printer is active
- *   people       GET /auth/floor/workers     somebody works on the floor
+ *   people       GET /auth/floor/workers     somebody works on the floor and can sign in there: with a role, and a badge or a PIN
  *   languages    GET /admin/setup            every language they read is on for the screens of their site
  *   team         GET /admin/setup            every active plant has a team that takes orders
  *
@@ -84,7 +84,7 @@ export interface OverviewFacts {
   printing: Read<boolean>
   privacy: Read<ReadonlyArray<{ company: { id: string; name: string }; duties: ReadonlyArray<{ key: string; done: boolean }> }>>
   accounts: Read<ReadonlyArray<{ provider: string; companyId: string | null; mode: string; status: string }>>
-  workers: Read<ReadonlyArray<{ status: string }>>
+  workers: Read<ReadonlyArray<{ status: string; hasPin: boolean; badge: unknown; roles: readonly unknown[]; displayName: string }>>
   phones: Read<{ readonly switchedOn: boolean; readonly line: PhonesLine }>
 }
 export type ReadName = keyof OverviewFacts
@@ -569,8 +569,10 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     const { workers } = facts
     if (workers.state !== 'ok') return point('people', pending(workers))
     const door = admin('/users?audience=floor')
-    const count = workers.value.filter((entry) => entry.status === 'ACTIVE').length
+    const active = workers.value.filter((entry) => entry.status === 'ACTIVE')
+    const count = active.filter((entry) => entry.roles.length > 0 && (entry.hasPin || entry.badge)).length
     if (count > 0) return point('people', said('done', 'detail.people.done', { count }), door)
+    if (active.length > 0) return point('people', { ...said('open', 'detail.people.cannot', { name: active[0]!.displayName }), ...act('open', admin('/users?audience=floor')) }, door)
     return point('people', { ...said('open', 'detail.people.none'), ...act('add', admin('/users?audience=floor&new=worker')) }, door)
   }
 

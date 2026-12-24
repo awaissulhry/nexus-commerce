@@ -195,7 +195,8 @@
     "people": {
       "none": "Aggiungi chi lavora in reparto",
       "done_one": "1 persona in reparto",
-      "done_other": "{count} persone in reparto"
+      "done_other": "{count} persone in reparto",
+      "cannot": "{name} non può ancora entrare in reparto: serve un ruolo, e un badge o un PIN"
     },
     "languages": {
       "letter_one": "1 persona a {name} legge: {languages}. Si attiva con la lettera ai lavoratori in questa lingua",

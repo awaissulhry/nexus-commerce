@@ -221,7 +221,8 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
   })
 
   // Nothing was ever made here, archived ones counted too: the page says what a product is, and brings the first one.
-  const noProduct = Object.values(model.tiles).every((count) => count === 0)
+  // (The numbers are under the search and the filters: nobody may have asked for less.)
+  const noProduct = model.filters.q === '' && !model.filters.f && Object.values(model.tiles).length > 0 && Object.values(model.tiles).every((count) => count === 0)
   // owr-s4-11 (look SP-2; prototype prodList): an empty list — whatever chip is pressed — says ONE line, "No product here." (the head
   // keeps New product…; the chips stay above it to pick another).
   const state = model.rows.problem === 'problem.read.forbidden' ? (

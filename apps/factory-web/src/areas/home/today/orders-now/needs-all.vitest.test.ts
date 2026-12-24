@@ -124,10 +124,15 @@ describe('"Needs you" counts everything only this person can solve', () => {
   })
 
   it('a new factory always has a next step: get it ready, then the first order, and the floor until somebody can work there', () => {
-    const lists = (order: string[], floor: Record<string, string>) => ({ order: order.map((state) => ({ id: 'product', state })), floor: Object.entries(floor).map(([id, state]) => ({ id, state })), later: [] }) as never
+    const lists = (order: string[], floor: Record<string, string>) => ({ order: order.map((state) => ({ id: 'product', state })), floor: Object.entries(floor).map(([id, state]) => ({ id, state, detail: { key: '' } })), later: [] }) as never
     expect(toReadyOf(lists(['done', 'open', 'blocked', 'off'], { letter: 'open', cartons: 'open', team: 'done' }))).toEqual({ order: 2, floor: 2 })
     // A printer that is not there stops nobody on the floor.
     expect(toReadyOf(lists(['done'], { letter: 'done', workData: 'done', floorNames: 'done', device: 'done', people: 'done', printer: 'open' }))).toEqual({ order: 0, floor: 0 })
+    // What could not be read is not done: never "all is ready".
+    expect(toReadyOf(lists(['done', 'failed', 'unknown'], {}))).toEqual({ order: 2, floor: 0 })
+    // The station only: the two papers for names stop nobody there.
+    const station = (state: string) => ({ order: [], floor: [{ id: 'letter', state: 'open' }, { id: 'workData', state: 'open' }, { id: 'floorNames', state: 'done', detail: { key: 'detail.floorNames.station' } }, { id: 'device', state }], later: [] }) as never
+    expect([toReadyOf(station('done')).floor, toReadyOf(station('open')).floor]).toEqual([0, 3])
     const steps = (begun: boolean, order: number, floor: number, rows: { life: string }[] = [], mayOrder = true) => firstStepsOf({ begun, toReady: { order, floor }, mayOrder, rows: rows as never }).map((step) => (step.kind === 'order' ? (step.draft ? 'draft' : 'order') : step.kind))
     expect(steps(false, 10, 8)).toEqual(['ready'])
     expect(steps(false, 0, 8)).toEqual(['order', 'floor'])

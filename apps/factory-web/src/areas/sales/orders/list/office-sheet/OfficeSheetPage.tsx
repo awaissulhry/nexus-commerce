@@ -145,8 +145,9 @@ function Page() {
     says: { department: (no) => fixedDepartments(say).find((department) => String(department.no) === no)?.name },
   })
   const { refused, instead } = useNoRows(bar, model.rows?.length)
-  // No order at all, not one draft: what stands here one day, and the first one.
-  const none = model.counts !== null && model.counts.all === 0 && model.counts.withdrawn === 0 && model.rows?.length === 0
+  // No order at all, not one draft: what stands here one day, and the first one. The counts are under the search and the bar, so nobody may
+  // have asked for less: the sheet holds the search that is cleared again.
+  const none = model.q === '' && model.bar === '' && model.counts !== null && model.counts.all === 0 && model.counts.withdrawn === 0 && model.rows?.length === 0
   const empty = instead ?? (none ? <EmptyStart title={t('office.first.title')} line={t('office.first.line')} press={model.manage ? { words: t('office.first.press'), onPress: () => void actions.onNewOrder({ column: 'customer', value: '' }) } : null} /> : undefined)
   const firstOrder = model.rows?.find((row) => row.kind !== 'REQUEST') ?? null
   const problem = refused ? null : model.problem

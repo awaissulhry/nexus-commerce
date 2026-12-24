@@ -27,7 +27,7 @@ export type Part<T> = { readonly state: 'reading' } | { readonly state: 'failed'
 
 export interface OurWarehousesViewModel {
   readonly prefix: string
-  /** Where a warehouse of its own is added, for who keeps the company. */
+  /** Where a warehouse of its own is added, for who may add a site. */
   readonly addHref?: string | null
   readonly sections: Part<readonly WarehouseSection[]>
   readonly acts: { readonly sendOn: boolean; readonly arrived: boolean }

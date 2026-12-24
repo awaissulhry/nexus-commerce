@@ -185,7 +185,7 @@ function Now() {
   const empty = orders && first.status === 'ready' && notBegun(first.value.rows)
   const still = board.status === 'ready' && floorStill(board.value.columns, board.value.readyToShip)
   const toReady = useFactoryReady((empty || still) && mayReady(session.permissions), session.permissions, prefix)
-  const steps = empty || still ? firstStepsOf({ begun: !empty, toReady, mayOrder: acts, rows: rows ?? [] }) : []
+  const steps = empty || still ? firstStepsOf({ begun: !empty, toReady, mayOrder: session.permissions.includes('orders.manage'), rows: rows ?? [] }) : []
   // The customers who wait for a word of ours, whatever it is about.
   const customers = useCustomersWaiting(session.permissions)
   // The number of the card is the number of its rows: what is seen is what is counted. What can wait has its own line, with its own number.
