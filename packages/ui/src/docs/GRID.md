@@ -257,8 +257,8 @@ renderers; a 500-row page is the most a page grid draws. RTL is out of scope.
 writes on it, never `:has()`: `data-nds-plain` (no element inside; on the cell and on every box in it), `data-nds-tip` (a DS
 tooltip inside), `data-nds-ticks` on the wrapper (the column of tick boxes the header shows), `data-nds-sticky-name` on a
 header component's root, `data-nds-skeleton` on the loading overlay. `useCellMarks` keeps them true before each paint,
-whatever draws the cell. In a table of 100 rows by 51 columns the `:has()` selectors cost 25 s of style work while the page
-opened; the marks cost less than a tenth of a second. Held by `scripts/check-css-has-ratchet.mjs`.
+whatever draws the cell. In a table of 100 rows by 51 columns the `:has()` selectors cost 17 to 25 s of style work while
+the page opened; the marks cost less than a tenth of a second. Held by `scripts/check-css-has-ratchet.mjs`.
 
 **Phone** (≤ 760px, the DS sheet breakpoint `NARROW_QUERY`; grid audit E9). Every grid works at 390px: no control
 runs past its card and the page never scrolls sideways — the grid scrolls inside its card.
