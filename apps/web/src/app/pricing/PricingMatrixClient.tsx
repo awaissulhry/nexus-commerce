@@ -912,7 +912,7 @@ export default function PricingMatrixClient() {
             {t('pricing.bulk.apply')}
           </Button>
 
-          {bulkProblem && <span role="alert" style={{ color: 'inherit', fontSize: 13 }}>{bulkProblem}</span>}
+          {bulkProblem && <span role="alert" className="nds-type-base" style={{ color: 'inherit' }}>{bulkProblem}</span>}
 
           {/* Spacer pushes Clear to the right edge so it never
               competes with Apply for the operator's attention. */}
