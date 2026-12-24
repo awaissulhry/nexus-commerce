@@ -40,6 +40,7 @@ import { FileViewer } from '../../../lib/record-thread/popups/view/FileViewer'
 import { useOrderBook } from './book-doors'
 import { asksOf, NS as ANSWERS_NS } from '../answers/model'
 import { useAnswers } from '../answers/use-answers'
+import { yesDoor } from '../answers/yes-door'
 import { NS as HOME_NS } from '../home/model'
 import { useWork } from './use-work'
 import { OrderDesignersSee } from '../designers/OrderDesignersSee' // N22 (session 6)
@@ -296,8 +297,12 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
       frame.refreshTasks()
     },
   })
-  const designAsk = useMemo(() => asksOf(work.approvals, locale).find((ask) => ask.id === designApproval?.requestId) ?? null, [work.approvals, locale, designApproval?.requestId])
-  const openDesign = designAsk ? () => answers.open([designAsk]) : design.open
+  const yesAsks = useMemo(() => asksOf(work.approvals, locale), [work.approvals, locale])
+  const readAsks = async () => {
+    const items = await work.waiting()
+    return items && asksOf(items, locale)
+  }
+  const openDesign = yesDoor({ known: yesAsks, read: readAsks, mayRead: readsApprovals, open: answers.open }, designApproval?.requestId, design.open)
   const designFrame = { head: shown?.title ?? '', lines: orderLines }
   const designOpen = design.model({ ...designFrame, sheets: null }) !== null
   // ---- end owr-s1-r5-4

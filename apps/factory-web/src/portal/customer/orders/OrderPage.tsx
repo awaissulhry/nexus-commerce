@@ -61,6 +61,7 @@ import { askDoorsOf, type DoorId } from './ask-doors'
 import { asksOf, changedAsksOf, colleagueAsksOf, isLook, nounOf, NS as ANSWERS_NS } from '../answers/model'
 import { NS as HOME_NS } from '../home/model'
 import { useAnswers } from '../answers/use-answers'
+import { yesDoor } from '../answers/yes-door'
 import { ChangedAsks } from '../answers/ChangedAsks'
 import { ColleagueAsks } from '../answers/ColleagueAsks'
 import { useAnswerWords } from '../answers/words'
@@ -1340,6 +1341,14 @@ function OrderContainer({ id }: { id: string }) {
     const ask = yesAsks.find((one) => one.id === approvalId)
     return ask ? () => answers.open([ask]) : null
   }
+  // A press before the list of what waits is there opens the same window a moment later, never the older one without a way back.
+  const readAsks = async () => {
+    const items = await work.waiting()
+    return items && asksOf(items, locale).filter((ask) => ask.order?.id === id)
+  }
+  const doorTo = (approvalId: string | null | undefined, otherwise: (() => void) | null) => yesDoor({ known: yesAsks, read: readAsks, mayRead: readsApprovals, open: answers.open }, approvalId, otherwise)
+  const openDesign = doorTo(record?.order.designApproval?.requestId, design.open)
+  const openAccept = doorTo(acceptId, () => void openReconfirm()) ?? undefined
   // One yes for the looks (designs, samples, materials). A changed order, a price and a new date keep a row and a window of their own: what they
   // ask is read before the yes.
   const looks = yesAsks.filter((ask) => isLook(ask.kind))
@@ -1364,8 +1373,8 @@ function OrderContainer({ id }: { id: string }) {
       waitingHref: `${frame.prefix}/waiting`,
       readsApprovals,
       yes: yesTo,
-      design: { id: record?.order.designApproval?.requestId ?? null, open: yesTo(record?.order.designApproval?.requestId) ?? design.open },
-      accept: acceptId ? { id: acceptId, open: () => void openReconfirm() } : null,
+      design: { id: record?.order.designApproval?.requestId ?? null, open: openDesign },
+      accept: acceptId && openAccept ? { id: acceptId, open: openAccept } : null,
       tasks: orderTasks,
       pay: (depositId) => (pay[depositId] && pay[depositId].held === null ? () => openPay(depositId) : null),
       chat: can('threads.read') ? openChat : null,
@@ -1701,9 +1710,9 @@ function OrderContainer({ id }: { id: string }) {
           setShipments(loading())
           void loadShipments()
         },
-        onReconfirm: () => (yesTo(acceptId) ?? (() => void openReconfirm()))(),
+        onReconfirm: () => openAccept?.(),
         // owr-s1-p1 (FINISH PORTAL H4): from the notice or the "Asks & changes" row (that window closes first: one window at a time).
-        ...(design.open ? { onDesign: () => { setChangesOpen(false); (yesTo(record?.order.designApproval?.requestId) ?? design.open)?.() } } : {}),
+        ...(design.open ? { onDesign: () => { setChangesOpen(false); openDesign?.() } } : {}),
         onPay: openPay,
         onWithdraw: withdraw,
         onLine: (lineId) => setOpenLine(lineId),

@@ -16,6 +16,8 @@ export interface Work {
   readonly state: 'loading' | 'ready' | 'error' | 'none'
   readonly updates: number
   readonly approvals: readonly WaitingApproval[]
+  /** What waits for a yes, read now; null: it cannot be read now. */
+  readonly waiting: () => Promise<readonly WaitingApproval[] | null>
   readonly reload: () => Promise<ProductionBoard | null>
 }
 
@@ -26,9 +28,17 @@ export function useWork(api: ApiClient, may: { readonly board: boolean; readonly
   const [approvals, setApprovals] = useState<readonly WaitingApproval[]>([])
   const reading = useRef<AbortController | null>(null)
 
-  const readApprovals = useCallback(() => {
-    if (may.approvals) fetchWaiting(api).then(({ items }) => setApprovals(items), () => undefined)
+  const waiting = useCallback(async (): Promise<readonly WaitingApproval[] | null> => {
+    if (!may.approvals) return null
+    try {
+      const { items } = await fetchWaiting(api)
+      setApprovals(items)
+      return items
+    } catch {
+      return null
+    }
   }, [api, may.approvals])
+  const readApprovals = useCallback(() => void waiting(), [waiting])
 
   const readBoard = useCallback(async (): Promise<ProductionBoard | null> => {
     if (!may.board) return null
@@ -66,5 +76,5 @@ export function useWork(api: ApiClient, may: { readonly board: boolean; readonly
     readApprovals()
     return readBoard()
   }, [readBoard, readApprovals])
-  return { board, state, updates, approvals, reload }
+  return { board, state, updates, approvals, waiting, reload }
 }
