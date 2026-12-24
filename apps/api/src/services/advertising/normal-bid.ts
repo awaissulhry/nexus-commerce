@@ -48,6 +48,10 @@ export function isHeldLow(b: Pick<BidWithMemory, 'bidCents' | 'suppressedFromBid
   return b.suppressedFromBidCents != null && b.bidCents < b.suppressedFromBidCents && (b.baseBidFromCents == null || b.bidCents < b.baseBidFromCents)
 }
 
+/** `isHeldLow` of the target row aliased `alias`, for raw SQL. True or false, never null. */
+export const heldLowSql = (alias: string) =>
+  `(${alias}."suppressedFromBidCents" IS NOT NULL AND ${alias}."bidCents" < ${alias}."suppressedFromBidCents" AND (${alias}."baseBidFromCents" IS NULL OR ${alias}."bidCents" < ${alias}."baseBidFromCents"))`
+
 /** The columns `normalBidCents` reads, for a select. */
 export const BID_MEMORY_SELECT = { suppressedFromBidCents: true, baseBidFromCents: true } as const
 
