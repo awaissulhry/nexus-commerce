@@ -5,10 +5,10 @@
 import { adsPlaceId, type AdsChannelCard } from '@nexus/shared/ads-places'
 import type { DayFact, PlaceRow, ProfitFact, ShopFact } from './sums.js'
 
+/** May Nexus change ads there, and why not. */
+export interface PlaceAccess { access: 'write' | 'read'; whyReadOnly: string | null }
 /** A place with what a person sees about it beside its numbers. */
-export interface PlaceDetail {
-  access: 'write' | 'read'
-  whyReadOnly: string | null
+export interface PlaceDetail extends PlaceAccess {
   lastReadAt: Date | null
   readThrough: string | null
 }
@@ -26,9 +26,12 @@ export interface AdsPlaceSource {
   card: AdsChannelCard
   /** Every place of the business on this channel, with and without ads. */
   places(): Promise<PlaceRow[]>
+  access(places: PlaceRow[]): Promise<Map<string, PlaceAccess>>
   details(places: PlaceRow[]): Promise<Map<string, PlaceDetail>>
   /** The ads numbers of the days `from` to `to`, both counted, and which of these days were read. */
   ads(places: PlaceRow[], from: string, to: string): Promise<AdsFacts>
+  /** The days whose reports were taken in, by place, without reading a number: what a list needs to tell "zero" from "not read". */
+  readDays(places: PlaceRow[], from: string, to: string): Promise<Map<string, Set<string>>>
   /** All sales of the channel's own shop. Absent: it has none. */
   shop?(places: PlaceRow[], from: string, to: string): Promise<ShopFacts>
 }

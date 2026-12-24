@@ -10,7 +10,7 @@ import prisma from '../../../db.js'
 import { channelLabel } from '@nexus/shared/channel-label'
 import { adsPlaceId, type AdsChannelCard } from '@nexus/shared/ads-places'
 import { currencyExponent, microsToMinor } from '../../marketing/meta-ads/money.js'
-import { dateOf, dayOf, daysInside, placeRow, type AdsPlaceSource, type PlaceDetail } from './source.js'
+import { dateOf, dayOf, daysInside, placeRow, type AdsPlaceSource, type PlaceAccess, type PlaceDetail } from './source.js'
 import type { DayFact } from './sums.js'
 
 interface Account { id: string; currency: string; from: Date | null; through: Date | null; lastSuccessAt: Date | null }
@@ -22,16 +22,19 @@ interface AccountChannel { card: AdsChannelCard; account(): Promise<{ id: string
 function accountPlaces(c: AccountChannel): AdsPlaceSource {
   const { channel, label } = c.card
   const id = adsPlaceId(channel, null)
+  const lookOnly: PlaceAccess = { access: 'read', whyReadOnly: `The advertising pages only read ${label}. Make a change in ${label} itself.` }
+  const daysRead = (read: Account | null | undefined, from: string, to: string) => new Map([[id, read?.from && read.through ? daysInside([{ from: dayOf(read.from), to: dayOf(read.through) }], from, to) : new Set<string>()]])
   return {
     card: c.card,
     async places() {
       const chosen = await c.account()
       return chosen ? [placeRow(channel, null, chosen.read?.currency ?? null, true)] : []
     },
+    access: async (places) => new Map(places.map((p) => [p.id, lookOnly])),
     async details(places) {
       const read = (await c.account())?.read
       const detail: PlaceDetail = {
-        access: 'read', whyReadOnly: `The advertising pages only read ${label}. Make a change in ${label} itself.`,
+        ...lookOnly,
         lastReadAt: read?.lastSuccessAt ?? null, readThrough: read?.through ? dayOf(read.through) : null,
       }
       return new Map(places.map((p) => [p.id, detail]))
@@ -45,9 +48,10 @@ function accountPlaces(c: AccountChannel): AdsPlaceSource {
           place: id, date: dayOf(r.date), currency: r.currency, costMicros: r.costMicros, clicks: r.clicks, views: r.views, orders: r.orders,
           salesCents: microsToMinor(r.valueMicros, currencyExponent(r.currency)),
         })),
-        readDays: new Map([[id, read?.from && read.through ? daysInside([{ from: dayOf(read.from), to: dayOf(read.through) }], from, to) : new Set<string>()]]),
+        readDays: daysRead(read, from, to),
       }
     },
+    readDays: async (_places, from, to) => daysRead((await c.account())?.read, from, to),
   }
 }
 
