@@ -152,8 +152,30 @@ describe('the red button and the place, pressed on the page', () => {
     expect(shouts({ status: 'SOLVED', open: false }), 'over').toEqual([false, false])
     // And one press rings the number, before and after the half minute.
     for (const sentAt of [long, new Date().toISOString()]) for (const html of pages({ status: 'SEEN', sentAt })) expect(html).toContain('href="tel:112"')
+    // On the help page before what the phones did, which fills a small screen.
+    const help = pages({ status: 'SEEN' })[1]!
+    expect(help.indexOf('href="tel:112"')).toBeLessThan(help.indexOf(SHOUT))
     // In its first half minute it is not said yet, seen or not.
     for (const status of ['SENT', 'SEEN']) expect(shouts({ status, sentAt: new Date().toISOString() }), status).toEqual([false, false])
+  })
+
+  it('what to do now stands above the question and its keys, which fill the screen of a phone: also when it was only seen, and at once when nobody has it', () => {
+    const order = (over: object, words: string) => {
+      world.station = stationWith({ ...outCall(null), comers: [], ...over } as never)
+      const html = draw()
+      expect(html.split(words), words).toHaveLength(2)
+      expect(html.indexOf('Help is called: Safety.'), words).toBeLessThan(html.indexOf(words))
+      expect(html.indexOf(words), words).toBeLessThan(html.indexOf('Where is the hurt person?'))
+    }
+    const long = new Date(Date.now() - 40_000).toISOString()
+    const reached = { at: 'FLOOR', now: true, names: [], phones: { sent: 2, shown: 2, office: 0, nobody: false } }
+    const nobody = { at: 'FLOOR', now: false, names: [], phones: null }
+    for (const status of ['SENT', 'SEEN']) {
+      order({ status, sentAt: long, heard: reached }, 'Nobody has answered yet. Shout for help now, and call 112.')
+      order({ status, heard: { ...reached, phones: { sent: 0, shown: 0, office: 1, nobody: false } } }, 'Shout for help now, and call 112.')
+      order({ status, heard: nobody }, 'Call 112. Call out loud.')
+      expect(draw(), status).toContain('Nobody has this on the phone now.')
+    }
   })
 
   it('seen, and nobody comes: it is said once that it was seen, and what the phones did stays', () => {

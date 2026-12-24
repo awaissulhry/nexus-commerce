@@ -8,6 +8,8 @@ export type HeardWords = z.infer<typeof heardSchema>
 export interface HeardCallLine {
   readonly status: string
   readonly heard?: HeardWords | null
+  /** A person is hurt: "seen" is no comfort while nobody has the call. */
+  readonly hurt?: boolean
   /** Who marked it seen, where a name may be said. */
   readonly seenBy?: string | null
 }
@@ -22,15 +24,16 @@ export interface HeardSentence {
 
 /** The one true sentence about an open call that nobody comes to yet; null: somebody comes, or it is closed (the card says that). */
 export function heardLineOf(call: HeardCallLine): HeardSentence | null {
-  if (call.status === 'SEEN') return call.seenBy ? { key: 'heard.seenBy', names: call.seenBy, tone: 'info' } : { key: 'heard.seen', tone: 'info' }
-  if (call.status !== 'SENT') return null
   const heard = call.heard ?? null
+  // Nobody has it on a screen, and no phone of the floor took it either: a device of the office may stand in an empty room.
+  const nobody = heard?.at === 'FLOOR' && !heard.now && !(heard.phones && heard.phones.sent > 0)
+  if (call.status === 'SEEN' && !(call.hurt && nobody)) return call.seenBy ? { key: 'heard.seenBy', names: call.seenBy, tone: 'info' } : { key: 'heard.seen', tone: 'info' }
+  if (!nobodyComes(call)) return null
   if (!heard) return { key: 'heard.sent', tone: 'info' }
   if (heard.at === 'OFFICE') return { key: 'heard.office', tone: 'info' }
   // A question to the designer: by name to who is on the order (an older server names nobody).
   if (heard.at === 'DESIGN_DESK') return heard.names.length > 0 ? { key: 'heard.sentTo', names: heard.names.join(', '), tone: 'info' } : { key: 'heard.desk', tone: 'info' }
-  // Nobody has it on a screen, and no phone of the floor took it either: a device of the office may stand in an empty room.
-  if (!heard.now && !(heard.phones && heard.phones.sent > 0)) return { key: 'heard.nobody', tone: 'danger' }
+  if (nobody) return { key: 'heard.nobody', tone: 'danger' }
   if (heard.names.length > 0 && (heard.more ?? 0) > 0) return { key: 'heard.sentToMore', names: heard.names.join(', '), count: heard.more!, tone: 'info' }
   return heard.names.length > 0 ? { key: 'heard.sentTo', names: heard.names.join(', '), tone: 'info' } : { key: 'heard.sentFloor', tone: 'info' }
 }

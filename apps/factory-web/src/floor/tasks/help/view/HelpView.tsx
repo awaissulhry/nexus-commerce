@@ -542,9 +542,9 @@ function CallCard({ call, step, asOf, online, number, stoodAt, departments, same
     <div className="fw-floor-stack">
       {/* What a waiting person looks for stands over the card: who has it (or that nobody has), then the one question. */}
       <ComingLines comers={call.comers ?? []} />
-      <HeardLine call={{ status: call.status, heard: call.heard, seenBy: call.coming?.step === 'SEEN' ? (call.coming.by?.name ?? null) : null }} hurtSince={isPerPersonCode(call.type.code) ? call.sentAt : null} emergency={number} {...(isPerPersonCode(call.type.code) ? {} : { comes: coming?.step === 'ON_THE_WAY' ? name : null })} />
-      {/* Always: the red line above says the number, this one rings it with one press. */}
+      {/* Always, and before what the phones did, which fills a small screen: the red line only says the number, this one rings it with one press. */}
       {call.type.code === HURT_TILE.type.code ? <NumberLine number={number} /> : null}
+      <HeardLine call={{ status: call.status, heard: call.heard, seenBy: call.coming?.step === 'SEEN' ? (call.coming.by?.name ?? null) : null }} hurtSince={isPerPersonCode(call.type.code) ? call.sentAt : null} emergency={number} {...(isPerPersonCode(call.type.code) ? {} : { comes: coming?.step === 'ON_THE_WAY' ? name : null })} />
       {step.done ? <TaskLine tone="success" icon={<Check />}>{t(step.done === 'ask' ? 'ask.done' : step.done === 'place' ? 'place.done' : step.done === 'media' ? 'media.done' : 'details.done')}</TaskLine> : null}
       {asksPlace(call) ? <WhereAreYou hurt={isPerPersonCode(call.type.code)} departments={departments} last={stoodAt} placing={step.placing ?? null} online={online} send={send} t={t} /> : null}
       {same ? <SamePerson model={same} online={online} number={number} /> : null}

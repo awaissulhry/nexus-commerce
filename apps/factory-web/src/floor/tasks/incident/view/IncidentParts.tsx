@@ -22,6 +22,7 @@ import type { SamePersonModel } from '../../../calls/same'
 import { ClosedHurt } from '../../../calls/view/ClosedHurt'
 import { HeardLine } from '../../../calls/view/HeardLine'
 import { NotSentYet } from '../../../calls/view/NotSentYet'
+import { WhatNowLine } from '../../../calls/view/WhatNowLine'
 import { WhereAreYou } from '../../../calls/view/WhereAreYou'
 import { TaskLine, Ticks, type TickState } from '../../shared/view/TaskParts'
 import type { PersonDraft } from '../model'
@@ -192,22 +193,23 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
         </div>
       )
     case 'open': {
-      // Nobody knows where the hurt person is: that is asked at once, before who has the call; and nobody has it: what to do now stands before the question.
+      // What to do now stands first, above the question and its keys, which fill the screen of a phone. Then where the hurt person is, before who has the call.
+      const call = { status: help.status, heard: help.heard ?? null, hurt: true }
       const ask = help.place ? <WhereAreYou hurt departments={model.departments ?? []} last={model.stoodAt ?? null} placing={help.place === 'ask' ? null : help.place} online={model.online ?? true} send={({ departmentId }) => onAction({ type: 'hurtPlace', departmentId })} t={th} /> : null
-      const nobody = ask !== null && heardLineOf({ status: help.status, heard: help.heard ?? null })?.tone === 'danger'
+      const nobody = ask !== null && heardLineOf(call)?.tone === 'danger'
       return (
         <div className="fw-in-help" role="status">
           <p className="fw-in-emergency-line">
             <strong>{t(`emergency.helpOpen.${help.status}`, { call: help.label })}</strong>
           </p>
           {help.notOver ? <p className="fw-in-emergency-line" role="alert">{tc('calledAgain')}</p> : null}
-          {nobody ? <p className="fw-in-emergency-line"><strong>{model.number === null ? tc('notSent.doAmbulance') : tc('notSent.do', { number: model.number })}</strong></p> : null}
+          <WhatNowLine call={call} since={help.sentAt ?? null} number={model.number} otherwise={nobody ? <p className="fw-in-emergency-line"><strong>{model.number === null ? tc('notSent.doAmbulance') : tc('notSent.do', { number: model.number })}</strong></p> : null} />
           {ask}
           {/* An open call of before: first a window over everything, "is it the same person?", or the helpers run past whoever is hurt here. */}
           {model.same ? <SamePerson model={model.same} online={model.online ?? true} number={model.number} /> : null}
           <ComingLines comers={help.comers ?? []} />
           {/* Until somebody says that they come: who only marked it seen in the office helps nobody. The first line above says that it was seen. */}
-          {nobodyComes(help) ? <HeardLine call={{ status: help.status, heard: help.heard }} hurtSince={help.sentAt ?? null} emergency={model.number} seenSaid /> : null}
+          {nobodyComes(help) ? <HeardLine call={call} hurtSince={help.sentAt ?? null} emergency={model.number} seenSaid nowSaid /> : null}
           <FloorButton size="lg" variant="danger" icon={<BellRing />} onClick={() => onAction({ type: 'callHelp' })}>
             {tc('callAgain')}
           </FloorButton>
