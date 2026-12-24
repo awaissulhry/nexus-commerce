@@ -271,7 +271,8 @@ export function moveBody(item: StockItem, source: Source, draft: MoveDraft, wait
     toLocationId: draft.to!.id,
     ...(source.onHold ? { onHold: true } : {}),
     ...(draft.lotId ? { lotId: draft.lotId } : {}),
-    ...(waits.asks ? (draft.which === 'ALL' ? {} : { quantity: String(pickedPieces(draft.which, waits)), which: whichBody(draft.which)! }) : all ? {} : source.hides.length > 0 ? { hideIds: draft.hideIds } : { quantity: numberOf(draft.amount)! }),
+    // Garments: always how many the person saw. One that came to lie there since is not moved with them.
+    ...(waits.asks ? { quantity: String(pickedPieces(draft.which, waits)), ...(whichBody(draft.which) ? { which: whichBody(draft.which)! } : {}) } : all && item.item.kind !== 'FINISHED' ? {} : source.hides.length > 0 ? { hideIds: draft.hideIds } : { quantity: numberOf(draft.amount)! }),
   }
 }
 

@@ -88,9 +88,10 @@ export async function scanIntoCarton(callers: PackCallers, shipmentId: string, b
 
       if (piece.kind === 'BASKET') {
         const carton = openOrNamed()
+        const all = await tools.tx.garmentSerial.findMany({ where: { bundleId: piece.bundleId, parcelId: null }, select: { id: true, serial: true } })
         // Those of its numbers that wait for Quality, or were scrapped, stay out of the box (planBasket): they stop none of the others.
-        const { leftOut } = await cardNumbers(tools.tx, piece.cellId)
-        const labels = await tools.tx.garmentSerial.findMany({ where: { bundleId: piece.bundleId, parcelId: null, serial: { notIn: [...leftOut] } }, select: { id: true } })
+        const leftOut = all.length > 0 ? (await cardNumbers(tools.tx, piece.cellId)).leftOut : new Set<string>()
+        const labels = all.filter((label) => !leftOut.has(label.serial))
         await refuseQualityHold(carton?.id ?? null, piece.workOrderId, labels.map((label) => label.id))
         await lockCells(tools.tx, tenantOf(tools.context), [piece.cellId])
         const plan = await planBasket(tools.tx, bench, piece, carton, floorReason !== null)

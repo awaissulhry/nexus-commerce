@@ -312,7 +312,7 @@ describe("the card of a basket, which says a size and no number", () => {
 
   it('leaves out each number that waits or was scrapped, one for one, and stops only for a garment whose number nobody knows', async () => {
     // From here on: none of what the tests before moved.
-    await force(`DELETE FROM "StockMove" WHERE "itemId" = (SELECT id FROM "Item" WHERE code = $1 AND "tenantId" = $2)`, [SKU, T])
+    await force(`DELETE FROM "StockMove" WHERE "itemId" IN (SELECT i.id FROM "Item" i JOIN "Variant" v ON v.id = i."variantId" WHERE v.sku = $1 AND v."tenantId" = $2)`, [SKU, T])
     await force(`UPDATE "ReturnLine" SET disposition = 'RETURN_UNCHANGED', "garmentSerial" = NULL WHERE disposition = 'OURS' AND "tenantId" = $1`, [T])
     for (const serial of ['SEED-SN-0002', 'SEED-SN-0003']) await serialIs(serial, 'RELEASED')
     expect([await card(), await ready()]).toEqual([[[], null], 2])
@@ -347,6 +347,19 @@ describe("the card of a basket, which says a size and no number", () => {
     await move('SCRAP', holdId, null)
     expect(await card()).toEqual([[], 'SCRAPPED'])
     await move('SCRAP', null, holdId, 1, siteA, await last())
+    // That one and a numbered one wait; one is called good, one is scrapped, and nobody said which: the card takes no number that may be the scrapped one.
+    const four = await arrived(1)
+    await take(four, ours(four.lineIds[0]!, 'SEED-SN-0003'))
+    await good()
+    await move('SCRAP', holdId, null)
+    expect(await card()).toEqual([['SEED-SN-0003'], 'SCRAPPED'])
+    await move('SCRAP', null, holdId, 1, siteA, await last())
+    await good()
+    expect(await card()).toEqual([[], null])
+    // One of ours came back under its item code only: its number is released, and nobody knows it.
+    const code = await arrived(1)
+    await take(code, ours(code.lineIds[0]!, SKU, { counted: false }))
+    expect(await card()).toEqual([[], 'WAITS'])
     await good()
     expect(await card()).toEqual([[], null])
   })
@@ -359,8 +372,37 @@ describe("the card of a basket, which says a size and no number", () => {
     expect([await ready(), (await card())[1]]).toEqual([before, null])
     await move('TRANSFER', schedule.finishedLocationId, holdId)
     await move('SCRAP', holdId, null)
-    expect([await ready(), (await card())[1]]).toEqual([before - 1, null])
-    // Which one of the two it was, nobody said: the card takes neither, and each garment in the hand is packed by its own number.
+    expect(await ready()).toBe(before - 1)
+    // Which one it was, nobody said (the one without a number can be it, too): the card takes none, and each garment in the hand is packed by its own number.
+    expect((await card())[1]).toBe('SCRAPPED')
     expect([(await card())[0], await mayPack('SEED-SN-0002', 'SEED-SN-0003')]).toEqual([['SEED-SN-0002', 'SEED-SN-0003'], [true, true]])
+  })
+
+  it('two work orders made the same size: what a hand took off the shelf and scrapped before holds back nothing that came back later', async () => {
+    // Five of them lie on the shelf, and nothing else ever moved.
+    const [five] = await admin<{ id: string }>(`SELECT m.id FROM "StockMove" m JOIN "Item" i ON i.id = m."itemId" JOIN "Variant" v ON v.id = i."variantId" WHERE v.sku = $1 AND m."tenantId" = $2 ORDER BY m.id DESC LIMIT 1`, [SKU, T])
+    await force(`DELETE FROM "StockMove" WHERE id <> $1 AND "itemId" = (SELECT "itemId" FROM "StockMove" WHERE id = $1)`, [five!.id])
+    await force(`UPDATE "StockMove" SET reason = 'OPENING', "fromLocationId" = NULL, "toLocationId" = $2, quantity = 5, "baseQuantity" = 5, "workOrderId" = NULL, "returnLineId" = NULL, "returnPartyId" = NULL, "garmentSerial" = NULL, "ofMoveId" = NULL, "reversalOfId" = NULL, "idempotencyKey" = 'test.open:five' WHERE id = $1`, [five!.id, schedule.finishedLocationId])
+    await force(`UPDATE "ReturnLine" SET disposition = 'RETURN_UNCHANGED', "garmentSerial" = NULL WHERE disposition = 'OURS' AND "tenantId" = $1`, [T])
+    // Another work order of the same jacket made one of them; it is found broken, put into quarantine by hand, and scrapped.
+    const other = { order: newId(), cell: newId() }
+    await force(`INSERT INTO "WorkOrder" SELECT (jsonb_populate_record(NULL::"WorkOrder", to_jsonb(w) || jsonb_build_object('id', $1::text, 'number', 'SEED-WO-OTHER', 'batchNumber', 'SEED-BT-OTHER'))).* FROM "WorkOrder" w WHERE w.id = $2`, [other.order, workOrderId])
+    await force(`INSERT INTO "WorkOrderSize" SELECT (jsonb_populate_record(NULL::"WorkOrderSize", to_jsonb(c) || jsonb_build_object('id', $1::text, 'workOrderId', $2::text))).* FROM "WorkOrderSize" c WHERE c.id = $3`, [other.cell, other.order, cellId()])
+    await move('PRODUCTION_RECEIPT', null, schedule.finishedLocationId)
+    await force(`UPDATE "StockMove" SET "workOrderId" = $2 WHERE id = $1`, [await last(), other.order])
+    await move('TRANSFER', schedule.finishedLocationId, holdId)
+    await move('SCRAP', holdId, null)
+    expect([await ready(), await card()]).toEqual([2, [[], null]])
+    // Two months later one of ours comes back, and it is good: all of its work order's garments are ready to ship.
+    const later = await arrived(1)
+    await take(later, ours(later.lineIds[0]!, 'SEED-SN-0002'))
+    expect(await ready()).toBe(1)
+    await good()
+    expect([await ready(), await card(), ...(await mayPack('SEED-SN-0002'))]).toEqual([2, [[], null], true])
+    // One that a hand puts there after it can be it: then one less is ready, also when it is scrapped.
+    await move('TRANSFER', schedule.finishedLocationId, holdId)
+    expect(await ready()).toBe(1)
+    await move('SCRAP', holdId, null)
+    expect(await ready()).toBe(1)
   })
 })

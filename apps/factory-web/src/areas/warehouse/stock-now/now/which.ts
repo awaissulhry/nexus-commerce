@@ -30,9 +30,9 @@ export function pick(picks: WhichPicks, garment: Pick<WaitingGarment, 'moveId'>,
   const { [garment.moveId]: _before, ...others } = picks === 'ALL' ? Object.fromEntries(waits.garments.map((entry) => [entry.moveId, entry.atMost])) : picks
   return count === null ? others : { ...others, [garment.moveId]: count }
 }
-/** After the list was read again: only what still lies there stays chosen. */
+/** After the list was read again: only what still lies there stays chosen. "All" was said of the list of before: it is asked once more. */
 export function stillThere(picks: WhichPicks, waits: Waits): WhichPicks {
-  if (picks === 'ALL') return waits.asks ? 'ALL' : {}
+  if (picks === 'ALL') return {}
   return Object.fromEntries(waits.garments.flatMap((garment) => (picks[garment.moveId] === undefined ? [] : [[garment.moveId, Math.min(garment.atMost, picks[garment.moveId]!)]])))
 }
 /** All of them leave: nobody has to say which. */

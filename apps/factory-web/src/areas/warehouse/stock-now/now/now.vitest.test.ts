@@ -373,19 +373,21 @@ describe('which garment is it', () => {
     const chosen = { ...draft, which: pick({}, two, 1, waits) }
     expect(moveHeld(sources[0], chosen, waits)).toBeNull()
     expect(moveBody(jacket, sources[0]!, chosen, waits)).toMatchObject({ fromLocationId: 'p-hold', quantity: '1', which: [{ moveId: 'mv-2', quantity: 1 }] })
-    // Nobody asks: as always, all of it, and no word about which.
+    // Nobody asks: no word about which. Of garments it says how many the person saw: one that came since stays.
+    expect(moveBody(jacket, sources[0]!, draft).quantity).toBe('5')
     expect(moveBody(jacket, sources[0]!, draft)).not.toHaveProperty('which')
     expect(moveHeld(sources[0], { ...draft, which: { 'mv-3': 3, 'mv-1': 1 } }, { ...waits, pieces: 3 })).toEqual({ key: 'which.tooMany', params: { count: 3 } })
   })
-  it('all of them is one tick, and says nothing about which', () => {
+  it('all of them is one tick: it says how many the person saw, and nothing about which', () => {
     const all = { ...draft, which: 'ALL' as const }
     expect(moveHeld(sources[0], all, waits)).toBeNull()
-    expect(moveBody(jacket, sources[0]!, all, waits)).not.toHaveProperty('quantity')
+    expect(moveBody(jacket, sources[0]!, all, waits).quantity).toBe('5')
     expect(moveBody(jacket, sources[0]!, all, waits)).not.toHaveProperty('which')
     expect(pickedPieces('ALL', waits)).toBe(5)
     // One tick taken away: the others stay.
     expect(pick('ALL', one, null, waits)).toEqual({ 'mv-2': 1, 'mv-3': 3 })
-    expect([stillThere('ALL', waits), stillThere('ALL', NOBODY_ASKS)]).toEqual(['ALL', {}])
+    // Read again: it was said of another list.
+    expect(stillThere('ALL', waits)).toEqual({})
   })
   it('a number can be deleted and typed again; never more of one than lie there, and what left meanwhile is not chosen any more', () => {
     const empty = pick(pick({}, bare, 1, waits), bare, 0, waits)
