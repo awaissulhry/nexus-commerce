@@ -75,6 +75,7 @@
     "NOT_WAITING": "Già decisa.",
     "busy": "In corso…",
     "changed": "Cambiata dalla richiesta: apri l'offerta e chiedi di nuovo.",
+    "reading": "Lettura dell’offerta…",
     "reason": "Scrivi il motivo (almeno 3 caratteri).",
     "long": "Al massimo 500 caratteri."
   },

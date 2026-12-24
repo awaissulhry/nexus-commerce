@@ -5,10 +5,24 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Banner } from '@nexus/ui/components'
 import { messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
+import type { ApiClient } from '../../../../lib/api/client'
+import { ApiError } from '../../../../lib/api/errors'
 import type { QuoteDetail } from '../api'
 import { CAN, GRAINS, PEOPLE, pending, quote as draftQuote } from './fixtures'
 import type { QuoteNotice } from './record-model'
+import { useQuoteDialog } from './use-quote-dialog'
 import { QuoteDialogs, type QuoteDialogsActions, type QuoteDialogsModel } from './view/Dialogs'
+
+const server = vi.hoisted(() => ({ quote: null as unknown, reads: 0, asked: [] as number[] }))
+vi.mock('../api', async (original) => ({
+  ...(await original<object>()),
+  getQuote: async () => ((server.reads += 1), server.quote),
+  askApproval: async (_api: unknown, quote: { version: number }) => {
+    server.asked.push(quote.version)
+    if (quote.version !== (server.quote as { version: number }).version) throw new ApiError('conflict', 409, 'version_conflict', 'Made-up', 'req-1', [])
+    return server.quote
+  },
+}))
 
 /**
  * A quote with a line that nobody priced goes for approval only with the reason why it is free. The window says so to everybody, also to who reads
@@ -113,5 +127,42 @@ describe('a refusal stands in the window', () => {
     expect(said()).toEqual([])
     await act(async () => answer(true))
     expect(closed).toHaveBeenCalledWith(null)
+  })
+  it('approve: withdrawn, changed and asked anew under the open window, the yes is held until it was read again', async () => {
+    h.live = true
+    h.dom()
+    root = createRoot(h.container() as unknown as Element)
+    const held = () => (((h.frame as { footer: ReactElement<{ children: ReactElement<{ heldReason?: string | null }>[] }> }).footer.props.children)[1]!.props.heldReason ?? null)
+    const model = modelOf('approve', { me: PEOPLE.owner, can: CAN.owner, grains: SEES })
+    const anew = { ...pending(), approval: { ...pending().approval, requests: pending().approval.requests.map((request) => ({ ...request, id: 'another-request' })) } }
+    const show = (quote: QuoteDetail, over: QuoteDialogsModel = model) => act(async () => root!.render(element('en', quote, over)))
+    await show(pending())
+    expect(held()).toBeNull()
+    await show(anew)
+    expect(held()).toBe('It was asked anew meanwhile: close this window and read it again.')
+    // Closed and opened again: read, so it may go.
+    await show(anew, { ...model, dialog: null })
+    await show(anew)
+    expect(held()).toBeNull()
+  })
+
+  it('in a list: after "changed meanwhile" the quote is read again, and the next press goes with what stands there now', async () => {
+    h.live = true
+    h.dom()
+    root = createRoot(h.container() as unknown as Element)
+    Object.assign(server, { quote: draftQuote({ version: 7 } as never), reads: 0, asked: [] })
+    server.quote = { ...(server.quote as QuoteDetail), version: 7 }
+    const told: QuoteNotice[] = []
+    let hook: ReturnType<typeof useQuoteDialog> | null = null
+    const List = () => ((hook = useQuoteDialog({ api: {} as ApiClient, me: PEOPLE.sales, can: CAN.sales, grains: SELLER, onDone: (notice) => void told.push(notice) })), null)
+    await act(async () => root!.render(createElement(List)))
+    await act(async () => hook!.openOn('q-1', 'ask'))
+    server.quote = { ...(server.quote as QuoteDetail), version: 8 }
+    let done = true
+    await act(async () => void (done = (await hook!.actions.onAsk!('Made-up note')) as boolean))
+    expect([done, server.asked, hook!.open?.quote.version, hook!.open?.model.notice]).toEqual([false, [7], 8, { key: 'problem.write.moved', tone: 'danger' }])
+    await act(async () => void (done = (await hook!.actions.onAsk!('Made-up note')) as boolean))
+    expect([done, server.asked]).toEqual([true, [7, 8]])
+    expect(told.at(-1)).toEqual({ key: 'notice.asked', tone: 'success' })
   })
 })

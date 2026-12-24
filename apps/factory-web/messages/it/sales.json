@@ -670,6 +670,7 @@
       "noteHint": "Perché questo prezzo ha senso (facoltativa).",
       "go": "Invia la richiesta"
     },
+    "askedAnew": "È stata chiesta di nuovo nel frattempo: chiudi questa finestra e rileggi.",
     "zero": {
       "title_one": "La riga {lines} non ha un prezzo",
       "title_other": "Le righe {lines} non hanno un prezzo",
