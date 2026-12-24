@@ -186,6 +186,7 @@ describe('"It left"', () => {
 
   it('somebody said no to the yes: "It left" says who and asks nobody; "Ask again" is a press of its own, with a word', async () => {
     const { id } = await packed()
+    const second = (await packed()).id
     const credit = await overLimit()
     const [{ id: who }] = (await w.admin<Json>(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, 'seed-finance-door@example.com', 'Seed Finance', 'ACTIVE') RETURNING id`, [newId(), w.tenantId])) as [Json]
     const again = (note?: string) => post(`/shipping/shipments/${id}/ask-credit`, note === undefined ? {} : { note })
@@ -203,10 +204,10 @@ describe('"It left"', () => {
       expect(pressed.body, pressed.text).toMatchObject({ left: false, waits: { for: 'CREDIT', asked: false, no: { en: 'Held for credit. Seed Finance said no. Ask them why.' } } })
       expect(await credit.checks(id)).toEqual(['HOLD REJECTED'])
       // The app holds the shipment itself meanwhile: the list says that it waits for this alone, and the press still answers with the no.
-      const system = () => syncSystemHolds(callerFor(w.h.database, systemContext(w.tenantId, 'door-credit')), [id])
-      const row = async () => (await w.office('warehouse', 'GET', '/shipping/shipments?limit=100')).body.shipments.find((one: Json) => one.id === id)
+      const system = () => syncSystemHolds(callerFor(w.h.database, systemContext(w.tenantId, 'door-credit')), [id, second])
+      const row = async (of = id) => (await w.office('warehouse', 'GET', '/shipping/shipments?limit=100')).body.shipments.find((one: Json) => one.id === of)
       expect(await row()).toMatchObject({ held: false, waitsForCredit: false })
-      expect(await system()).toEqual({ placed: 1, lifted: 0 })
+      expect(await system()).toEqual({ placed: 2, lifted: 0 })
       expect(await row()).toMatchObject({ held: true, waitsForCredit: true })
       expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['credit/NO'])
       // Without a word it is no question. With one it is asked, with what is so now; a second one meanwhile waits for the same answer.
@@ -219,9 +220,11 @@ describe('"It left"', () => {
       expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['credit/ASKED'])
       // A role that sends no goods asks nobody.
       expect((await w.office('reader', 'POST', `/shipping/shipments/${id}/ask-credit`, { note: 'They pay on Friday.' })).status).toBe(403)
-      // Nothing holds it any more: nobody is asked, and it leaves.
+      // Nothing holds them any more, and the app did not look yet: its own hold goes with the press, and with the question that is not needed.
       await credit.limit(900000000)
-      expect(await system()).toEqual({ placed: 0, lifted: 1 })
+      expect([(await row()).held, (await row(second)).held]).toEqual([true, true])
+      expect((await post(`/shipping/shipments/${second}/ask-credit`, { note: 'They paid.' })).body).toEqual({ answer: 'FREE' })
+      expect(await row(second)).toMatchObject({ held: false, status: 'PACKED' })
       const left = await post(`/shipping/shipments/${id}/ship`)
       expect(left.status, left.text).toBe(200)
       expect((await again('They pay on Friday.')).status).toBe(409)

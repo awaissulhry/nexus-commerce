@@ -3,7 +3,7 @@ import { SHIPPING_MANAGE } from '@nexus/factory-domain/shipping/permissions'
 import { command, type CommandCaller } from '../../../core/command'
 import { withGateRecords } from '../../compliance/gates/gate'
 import { askCreditAgainInCommand } from '../../sales/credit/check'
-import { creditOf, goodsMayGoInCommand } from '../shipments/leave'
+import { creditHoldGoesInCommand, creditOf, goodsMayGoInCommand } from '../shipments/leave'
 import { officeShipment } from '../shipments/shipments'
 import { readShipment } from '../store'
 
@@ -21,6 +21,7 @@ export async function askCredit(caller: CommandCaller, shipmentId: string, { not
     if (shipment.status !== 'PACKED') throw new InvalidStateError(`Shipment ${shipment.number} is ${shipment.status.toLowerCase()}: only packed goods wait for a yes.`)
     await goodsMayGoInCommand(tools, shipment)
     const answer = await askCreditAgainInCommand(tools, creditOf(shipment), note)
+    if (answer === 'FREE') await creditHoldGoesInCommand(tools, shipment)
     tools.audit({ action: 'shipping.askCredit', recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { answer }, reason: note })
     return { answer }
   }))

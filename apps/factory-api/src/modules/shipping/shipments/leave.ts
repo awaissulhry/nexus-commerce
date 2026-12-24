@@ -11,6 +11,7 @@ import { shippedCells, takeFromFinishedGoodsInCommand } from './stock'
 // B-W2b-304 (SAL-241): the customer's credit checked again before the goods leave.
 import { creditGateInCommand, type GateInput } from '../../sales/credit/check'
 import { shipmentGate } from '../../compliance/gates/at-steps'
+import { syncSystemHoldsInCommand } from '../holds/system'
 // B-W2b-395 (LOG-053): a shipment the customer's own carrier collects leaves only with who collected, the plate and the signed DDT.
 import { assertCollectedInCommand } from '../collection/collection'
 
@@ -75,10 +76,17 @@ export async function goodsMayGoInCommand(tools: CommandTools, shipment: Shipmen
   await shipmentGate(tools, shipment.id)
 }
 
+/**
+ * The credit holds the goods no more: the app's own hold for it goes now. A payment tells it nothing, so it stood for up to half an hour on, and
+ * goods that the page let go were refused at the last step.
+ */
+export const creditHoldGoesInCommand = async (tools: CommandTools, shipment: Pick<ShipmentHeader, 'id'>): Promise<void> => void (await syncSystemHoldsInCommand(tools, [shipment.id]))
+
 /** The stops that whoever stands at the door can not answer, before the door asks anything: nobody types who took the goods only to hear that they stay. */
 export async function hardStopsInCommand(tools: CommandTools, shipment: ShipmentHeader): Promise<void> {
   await goodsMayGoInCommand(tools, shipment)
   await creditGateInCommand(tools, creditOf(shipment))
+  await creditHoldGoesInCommand(tools, shipment)
 }
 
 export async function whenShipped(tools: CommandTools, shipment: ShipmentHeader, options: LeaveOptions = {}): Promise<void> {
