@@ -25,6 +25,8 @@ export interface Board {
 }
 /** `GET /advertising/rank-runtime`, the part these pages read. */
 export interface Runtime {
+  /** How far the clock of the server is from the clock of the database, which the plans follow. */
+  clock?: { skewMinutes?: number }
   campaigns: Array<{
     campaignId: string; activeTargetKey: string | null; eventName: string | null; scheduleEnabled: boolean; lastEvaluatedAt: string | null
     livePlacement: { top: number | null; rest: number | null; product: number | null }

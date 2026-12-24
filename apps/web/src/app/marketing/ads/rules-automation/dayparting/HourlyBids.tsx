@@ -224,6 +224,7 @@ function Hours() {
       {said && <Banner tone={said.tone} title={said.title} onDismiss={() => setSaid(null)} action={said.again ? <Button size="xs" onClick={() => { const a = said.again!; void switchOne(a.id, true, a.name).then((r) => done(r.said ? { tone: 'success', title: `“${a.name}” is on again`, words: r.said.words } : { tone: 'danger', title: `“${a.name}” is still off`, words: r.res.error })) }}>Turn it on again</Button> : undefined}>{said.words}</Banner>}
       {words && on.length > 0 ? <Banner tone="warning" title="No plan sets anything now">{words}</Banner> : board.data?.test && on.length > 0 && <Banner tone="info" title="Amazon is in test mode">Plans run and are counted here, and nothing goes to Amazon.</Banner>}
       {(board.error || run.error) && read && <Banner tone="warning" title={`These numbers are from ${whenSaid(new Date(board.at ?? Date.now()))}`} action={<Button size="sm" onClick={() => void again()}>Try again</Button>}>Newer ones could not be read. Your plans go on as before.</Banner>}
+      {Math.abs(run.data?.clock?.skewMinutes ?? 0) >= 3 && <Banner tone="warning" title={`The clock of the server is ${Math.abs(run.data!.clock!.skewMinutes!)} minutes off`}>The plans follow the clock of the database, so every hour still begins at its time.</Banner>}
       <MapCard ready={where.ready} markets={markets} plans={plans ?? []} campaigns={campaigns} picked={picked} onPicked={setPicked} brush={brushLevel ?? null} levels={levels} onBrush={setBrush} money={money} may={may} onAdd={() => setWin({ kind: 'add' })} onTemplate={() => setWin({ kind: 'templates', picked: true })} q={q} put={put} />
       {failed ? <MetricStrip metrics={['Campaigns with a plan', 'Without a plan', 'Set today', 'Bids still held low'].map((label) => ({ label, value: '–', hint: 'Not read' }))} /> : (
         <MetricStrip metrics={[
@@ -320,7 +321,7 @@ function MapCard({ ready, markets, plans, campaigns, picked, onPicked, brush, le
           <Button size="sm" variant="primary" heldReason={may ? null : 'You may look, not change'} onClick={onAdd}>Put in a plan…</Button><Button size="sm" heldReason={may ? null : 'You may look, not change'} onClick={onTemplate}>Save as template…</Button><Button size="sm" variant="link" onClick={() => onPicked(new Set())}>Clear</Button>
         </div>
       ) : (
-        <div className="ads-row ads-small ads-sub">{best && <span>Best hour: <b>{best.words}</b></span>}{best && quiet && <span>·</span>}{quiet && <span>Quiet hours: {quiet.words}</span>}<span className="ads-grow" /><span>Darker is more. Today is left out, it is not over yet.{covered != null && covered < d.windowDays && ` ${covered} of ${d.windowDays} days have numbers.`}</span></div>
+        <div className="ads-row ads-small ads-sub">{best && <span>Best hour: <b>{best.words}</b></span>}{best && quiet && <span>·</span>}{quiet && <span>Quiet hours: {quiet.words}</span>}<span className="ads-grow" /><span>Darker is more. Today is left out, it is not over yet.{covered != null && covered < d.windowDays && ` ${covered} of ${d.windowDays} days have numbers.`}{d.windowDays % 7 !== 0 && ' These are not full weeks: some days of the week count once more.'}</span></div>
       ))}
     </Card>
   )

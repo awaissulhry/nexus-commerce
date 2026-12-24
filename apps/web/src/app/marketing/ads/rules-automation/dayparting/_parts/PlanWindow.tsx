@@ -214,7 +214,12 @@ export function AtAmazon({ row, timezone, onLook }: { row: CampaignRow; timezone
 }
 
 interface Pending { pending?: Array<{ queueId: string; entityType: string | null; fieldChanges: Array<{ field: string; oldValue: string | null; newValue: string | null }>; holdUntil: string | null }>; recent?: Array<{ id: string; status?: string; syncStatus?: string; error?: string | null; errorMessage?: string | null; at?: string; updatedAt?: string }>; gate?: { allowed: boolean; reason?: string } }
-interface DryRun { decisions?: Array<{ campaignId: string; action?: string; reason?: string; note?: string }> }
+/** What the engine would do now, asked without doing it. */
+interface DryRun { decisions?: Array<{ campaignId: string; reason: string; currentPct: number; nextPct: number; lanes?: Array<{ placement: string; fromPct: number; toPct: number }> }> }
+const wouldDo = (d: NonNullable<DryRun['decisions']>[number]) => {
+  const steps = d.lanes?.length ? d.lanes.filter((l) => l.fromPct !== l.toPct).map((l) => `${FIELD[l.placement] ?? l.placement} ${l.fromPct}% → ${l.toPct}%`) : d.currentPct !== d.nextPct ? [`${d.currentPct}% → ${d.nextPct}%`] : []
+  return `${steps.length ? steps.join(', ') : 'Nothing: it is as the plan says'}. ${d.reason}`
+}
 export function CampaignLook({ row, test, onClose }: { row: CampaignRow; test: boolean; onClose: () => void }) {
   const pending = useRead<Pending>(`campaigns/${row.id}/pending-writes`), dry = useRead<DryRun>('rank-defend/run-now?dryRun=1', { body: { dryRun: true } })
   const p = pending.data, mine = dry.data?.decisions?.find((d) => d.campaignId === row.id), wait = p?.pending ?? []
@@ -227,7 +232,7 @@ export function CampaignLook({ row, test, onClose }: { row: CampaignRow; test: b
         {row.run?.ceiling && <p className="ads-sub"><b>Highest price:</b> {row.run.ceiling.label}</p>}
         {row.run && <p className="ads-sub"><b>Now:</b> {row.run.mode.detail}</p>}
         <div className="ads-h">What the plan would do now</div>
-        {dry.data ? <p className="ads-sub">{mine ? [mine.action, mine.reason ?? mine.note].filter(Boolean).join(': ') || 'Nothing: it is as the plan says.' : 'Nothing: it is as the plan says, or no plan sets it.'}</p> : dry.error ? <p className="ads-sub">It could not be asked now. {dry.error}</p> : <Skeleton width="60%" />}
+        {dry.data ? <p className="ads-sub">{mine ? wouldDo(mine) : 'Nothing: no plan sets it now.'}</p> : dry.error ? <p className="ads-sub">It could not be asked now. {dry.error}</p> : <Skeleton width="60%" />}
         <div className="ads-h">Waiting for Amazon</div>
         {!p ? (pending.error ? <p className="ads-sub">It could not be read. {pending.error}</p> : <Skeleton width="60%" />) : !wait.length ? <p className="ads-sub">Nothing waits.</p> : (
           <SummaryTable label="Waiting for Amazon" columns={['What', 'From → to', 'Goes']} rows={wait.slice(0, 20).map((w) => ({ id: w.queueId, cells: [w.entityType === 'CAMPAIGN' ? 'Campaign' : w.entityType === 'AD_GROUP' ? 'Ad group' : 'Keyword', w.fieldChanges.map((f) => `${fmtChangeValue(f.oldValue, f.field, row.c.currency)} → ${fmtChangeValue(f.newValue, f.field, row.c.currency)}`).join(', '), w.holdUntil && new Date(w.holdUntil) > new Date() ? whenSaid(w.holdUntil) : 'Soon'] }))} />
