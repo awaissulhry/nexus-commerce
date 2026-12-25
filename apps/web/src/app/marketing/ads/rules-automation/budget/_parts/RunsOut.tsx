@@ -87,6 +87,6 @@ export function SetBudgets({ title, save, rows, reason, onClose, onChanged }: { 
       summary={`${WAITS_SHORT}, so you can stop it. Then you can take it back for 7 days, in the change log.`} backLabel="Stop" metrics={currency ? [{ label: 'Together a day, now', value: euro(sum((r) => r.c.budgetCents ?? 0), currency) }, { label: 'After', value: euro(sum((r) => r.next), currency) }] : undefined}
       changes={now.map((r) => ({ id: r.c.id, where: r.c.name, what: 'Budget a day', now: euro(r.c.budgetCents, r.c.currency), next: euro(r.next, r.c.currency), note: over ? over.find((l) => l.id === r.c.id)?.asks?.join('; ') : r.note, raise: !!over }))} ackLabel={over ? 'I understand: these go over the limits I set.' : undefined}
       doneActions={asking.length ? <Button onClick={() => { setOver(asking); setLast([]) }}>Look at {many(asking.length, 'budget')} over your limits…</Button> : undefined}
-      send={send} back={Object.keys(ways).length ? () => wayBack(ways, 'the budget', 'ads.schedule.changed') : null} onSent={onChanged} onClose={onClose} />
+      send={send} back={Object.keys(ways).length ? () => wayBack(ways, 'ads.schedule.changed') : null} onSent={onChanged} onClose={onClose} />
   )
 }

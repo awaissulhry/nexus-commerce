@@ -51,7 +51,7 @@ export function Changes({ ask, days, currencyOf, held, empty, why = true, places
       {back && <Review title={back.length === 1 ? 'Take back 1 change' : `Take back ${back.length} changes`} summary="The old value goes back to Amazon in about 1 minute. A value that somebody changed later stays." saveLabel={`Take back ${back.length}`} doneVerb="taken back" changes={back.map((c) => ({ id: c.id, where: c.name, what: c.place ?? 'Budget a day', now: c.to, next: c.from }))}
         send={async () => {
           const out: Results = {}
-          for (const c of back) { const r = await call<{ reversed?: number; reason?: string }>('POST', `changes/${encodeURIComponent(c.back!)}/undo`, {}); out[c.id] = r.ok && r.body?.reversed ? { ok: true, words: `Taken back: ${c.from} is on its way` } : { ok: false, words: r.body?.reason || r.error || 'It was not taken back' } }
+          for (const c of back) { const r = await call<{ reversed?: number; reason?: string }>('POST', `changes/${encodeURIComponent(c.back!)}/undo`, {}); out[c.id] = r.ok && r.body?.reversed ? { ok: true, words: `Back to ${c.from}, on its way` } : { ok: false, words: r.body?.reason || r.error || 'It was not taken back' } }
           emitAdsChange(places ? 'ads.placement.changed' : 'ads.rule.changed')
           return out
         }}
