@@ -17,6 +17,7 @@ import { queuePage } from '../../agent-fleet/approval-queue.service.js'
 import { acosThresholdOf, attachDecisionData, attachDeliveryData, attachSourceLinks, familyOfRow } from '../ads-suggestions.service.js'
 import { buildRecommendations } from '../ads-recommendations.service.js'
 import { isSettle } from '../ads-recommendation-mutes.service.js'
+import { peekCached, putCached } from '../ads-cache.js'
 import { listAiDecisions } from '../autopilot/decisions.js'
 import { rollbackWindowMsFor } from '../rollback.service.js'
 import { conditionsTextOf, ruleWindowOf } from '../rule-conditions-text.js'
@@ -33,6 +34,20 @@ const NOTHING: Part = { items: [], total: 0 }
 export async function asksOf(q: { from: AdsTodayFrom; view: AdsTodayView }, viewer: ToolPrincipal | null, now = new Date()): Promise<AdsTodayAsks> {
   const part = await ({ rule: () => ruleAsks(q.view, now), goal: () => goalAsks(q.view, now), idea: () => ideaAsks(q.view, now), ebay: () => ebayAsks(q.view, now), asked: () => askedAsks(q.view, viewer) })[q.from]()
   return { at: now.toISOString(), from: q.from, view: q.view, ...part, items: q.view === 'waiting' ? part.items.sort(byMoney) : part.items }
+}
+
+/** The ideas are worked out from many numbers: the bar counts them from the last read of the page, and leaves them out before it. */
+const IDEAS_COUNT = 'ads:today:ideas-count'
+/** How many questions wait, as the page counts them; the rules by their kind. What Claude asks is for one person: only the page counts it. */
+export async function questionsWaiting(): Promise<{ pending: number; kinds: Record<string, number> }> {
+  const [rules, goals, ebay, ideas] = await Promise.all([
+    prisma.adsRuleSuggestion.findMany({ where: { status: 'pending' }, select: { proposedAction: true, proposedKey: true } }),
+    // Questions of the rules are copied there as `rule-setting`: they count once.
+    prisma.autopilotDecision.count({ where: { status: 'PROPOSED', source: { not: 'rule-setting' } } }), prisma.ebayAdsProposal.count({ where: { status: 'PENDING' } }), peekCached<number>(IDEAS_COUNT),
+  ])
+  const kinds: Record<string, number> = {}
+  for (const r of rules) { const kind = familyOfRow(r); kinds[kind] = (kinds[kind] ?? 0) + 1 }
+  return { pending: rules.length + goals + ebay + (ideas ?? 0), kinds }
 }
 
 // ── the rules of Amazon ─────────────────────────────────────────────────────────────────────────
@@ -115,6 +130,7 @@ async function ideaAsks(view: AdsTodayView, now: Date): Promise<Part> {
   if (view === 'waiting') {
     const feed = await buildRecommendations(), found = await ideaFacts(feed.recommendations), places = await placesOf({ amazon: [...found.values()].map((f) => f.campaign?.id) }), at = new Date(feed.generatedAt)
     const items = feed.recommendations.map((r) => { const f = found.get(r.id) ?? EMPTY; return ideaAsk(r, feed.windowDays, f, places.amazon(f.campaign?.id), at) })
+    putCached(IDEAS_COUNT, items.length, 3600)
     return { items, total: items.length, ...(feed.leftOut?.total ? { leftOut: { total: feed.leftOut.total, by: feed.leftOut.byReason as Record<string, number> } } : {}) }
   }
   // An idea is counted new at each read: of an old one only its name and what was said about it are left.

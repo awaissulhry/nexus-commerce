@@ -183,6 +183,13 @@ export function digestWindow(mode: 'current' | 'previous', now = new Date()): { 
   }
 }
 
+/** Any finished week by its Monday (YYYY-MM-DD), Monday to Sunday as the two above; the running one ends today. */
+export function digestWeek(monday: string, now = new Date()): ReturnType<typeof digestWindow> {
+  const from = new Date(`${monday}T00:00:00Z`), to = new Date(from.getTime() + 7 * DAY - 1), running = digestWindow('current', now)
+  if (from.getTime() === running.from.getTime()) return running
+  return { from, to, label: `${isoDate(from)} → ${isoDate(to)}`, complete: true }
+}
+
 /** Recipients, operator-controlled. No default: mailing someone who never asked is worse than
  *  not mailing at all, and an empty list is a state the panel can show and fix. */
 export function digestRecipients(): string[] {
@@ -210,10 +217,10 @@ function gateState(): WeeklyDigest['gates'] {
 }
 
 export async function getWeeklyDigest(
-  mode: 'current' | 'previous' = 'current',
+  mode: 'current' | 'previous' | { monday: string } = 'current',
   now = new Date(),
 ): Promise<WeeklyDigest> {
-  const win = digestWindow(mode, now)
+  const win = typeof mode === 'string' ? digestWindow(mode, now) : digestWeek(mode.monday, now)
 
   const [rules, execs, suggestions, budgetActions, actionCounts, proposals, graduation, coverageLatest, haltNotices, guardState, peakHourRows, failedWrites, deadLetters] = await Promise.all([
     prisma.automationRule.findMany({
