@@ -25,6 +25,8 @@ const { ACTION_HANDLERS } = (await import('../automation-rule.service.js')) as u
 const { runRankDefendOnce } = await import('../../jobs/ad-rank-defend.job.js')
 const { applyRebalance, BUDGET_POOL_CRON_ACTOR, rebalanceAndAudit } = await import('./budget-pool-rebalancer.service.js')
 const { runDaypartingOnce } = await import('../../jobs/ad-dayparting.job.js')
+const { runBudgetScheduleOnce } = await import('../../jobs/ad-budget-schedule.job.js')
+const { restoreBudgetScheduleBase } = await import('./ads-budget-schedule.service.js')
 const { finishGiveBacks } = await import('./ads-low-bid-watch.service.js')
 const { giveBackStopMemory } = await import('./bid-brain/stop-memory.js')
 const { writeOwnedPlacements, writeOwnedStrategies } = await import('./bid-brain/live-writer.js')
@@ -152,6 +154,29 @@ describe('a window with its own multiplier opens while a person\'s bid waits', (
     expect(atAmazon()).toMatchObject({ t1: inTheWindow, t2: 90 })
     at(1800); await look(null); at(2200); await drain(); at(2700); await look(null); at(3100); await drain()
     expect(atAmazon()).toMatchObject({ t1: after, t2: 60 }); expect((await bid('t1')).baseBidFromCents).toBeNull()
+  })
+})
+
+describe('the window of a budget schedule ends while a person\'s budget waits over the window\'s', () => {
+  const set = { c: { budget: 15, at: '2026-01-01T00:00:00Z', state: 'applied', windowKey: 'w1', baseCents: 1000, ownCents: 1500 } }
+  const theirs = async () => (await send('PATCH', '/campaigns/c', { dailyBudget: 21, ...WINDOW })).body.outboundQueueId as string
+  beforeEach(() => inside(async () => {
+    await db().budgetSchedule.deleteMany({}); await db().campaign.update({ where: { id: 'c' }, data: { dailyBudget: '15.00' } })
+    await db().budgetSchedule.create({ data: { id: 'bs', name: 'Test schedule', type: 'day-parting', kind: 'BUDGET', timezone: 'UTC', enabled: true, windows: [], campaigns: [{ id: 'c' }], lastApplied: set } as never })
+  }))
+  const look = () => inside(() => runBudgetScheduleOnce(new Date()))
+
+  it.each([['they stop it: the budget from before the window comes back', true, 10], ['it arrives: theirs stays', false, 21]] as const)('%s', async (_what, stops, after) => {
+    const id = await theirs(); at(5); await look()
+    expect(await budget('c')).toBe(21)
+    at(8); if (stops) await stop({ ids: [id] }); at(400); await drain(); await look(); at(1300); await drain(); await look()
+    expect(await budget('c')).toBe(after)
+  })
+  it.each([['they stop it: the budget from before the window comes back', true, 10], ['it arrives: theirs stays', false, 21]] as const)('the schedule is removed meanwhile, and %s', async (_what, stops, after) => {
+    const id = await theirs(); at(5)
+    expect(await inside(() => restoreBudgetScheduleBase({ id: 'bs', campaigns: [{ id: 'c' }], lastApplied: set }))).toMatchObject({ restored: 0, kept: 1 })
+    at(8); if (stops) await stop({ ids: [id] }); at(400); await drain(); at(800); await drain()
+    expect(await budget('c')).toBe(after)
   })
 })
 

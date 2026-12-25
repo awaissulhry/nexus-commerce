@@ -41,6 +41,8 @@ export const AD_SYNC_TYPES = [
   'AD_SUGGESTION_APPLY',
   // A price that moved while a person's bid waited: the bid follows it after that (waiting-acts.ts).
   'AD_PRICE_SCALE',
+  // A window's budget whose schedule is gone, under a person's budget that waited: given back when they stopped it.
+  'AD_BUDGET_BACK',
 ] as const
 export type AdSyncType = (typeof AD_SYNC_TYPES)[number]
 

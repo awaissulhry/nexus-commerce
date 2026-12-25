@@ -10,6 +10,8 @@
  *
  *   AD_PRICE_SCALE         no person's: a price moved while a person's bid of the keyword was on its way. A price moves once, so
  *                          nobody asks again; the bid follows it when the person's change has arrived, or was stopped.
+ *   AD_BUDGET_BACK         no person's either: a budget schedule was removed while a person's budget was on its way over its
+ *                          window's. When they stopped it, the budget from before the window comes back.
  *
  * Stopped in time (stop-writes.ts) nothing was done, so nothing goes back, and a question waits again.
  *
@@ -68,12 +70,25 @@ export async function queuePriceScale(adTargetIds: readonly string[], args: Pric
   }
 }
 
+/** The budget a window set, and the one from before it. */
+interface BudgetBackAct { ownCents: number; baseCents: number; changeSetId?: string }
+export async function queueBudgetBack(args: BudgetBackAct & { campaignId: string; actor: string; reason: string }): Promise<void> {
+  const { campaignId, actor, reason, ...act } = args
+  const c = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { externalCampaignId: true, marketplace: true } })
+  if (!c) return
+  await queueWaiting({
+    syncType: 'AD_BUDGET_BACK', entityType: 'CAMPAIGN', entityId: campaignId, externalId: c.externalCampaignId, marketplace: c.marketplace,
+    fieldChanges: [{ field: 'budgetBeforeWindow', oldValue: String(act.ownCents), newValue: String(act.baseCents) }], actor: actor as never, reason, applyImmediately: false, act: act satisfies BudgetBackAct,
+  })
+}
+
 type Row = { id: string; syncType: string; createdAt: Date; payload: unknown }
 
 /** The time is over: do it. Called by the ads worker for a row it has taken, so once. */
 export async function doWaitingAct(row: Row): Promise<ActEnd> {
   try {
     if (row.syncType === 'AD_PRICE_SCALE') return await followThePrice(row)
+    if (row.syncType === 'AD_BUDGET_BACK') return await budgetBack(row)
     if (row.syncType !== 'AD_PLACEMENT_UPDATE') return await sayYes(row)
     const end = await sendPlacements(row)
     if (end.status === 'SKIPPED' || end.status === 'FAILED') await askAgain(row, end.why)
@@ -119,6 +134,20 @@ async function followThePrice(row: Row): Promise<ActEnd> {
   })
   if (out?.ok) return { status: 'SUCCESS' }
   return out?.error === PERSONS_TURN ? { status: 'WAITS', why: out.error } : { status: 'SKIPPED', why: out?.error ?? 'refused' }
+}
+
+/** Only a campaign that is at the window's budget again. */
+async function budgetBack(row: Row): Promise<ActEnd> {
+  const p = row.payload as { entityId: string; actor: string; reason: string | null; act: BudgetBackAct }
+  if ((await personsChangeWaits(prisma, 'CAMPAIGN', p.entityId, ['dailyBudget'])).size) return { status: 'WAITS', why: 'a person\'s budget is still on its way' }
+  const { updateCampaignWithSync } = await import('./ads-mutation.service.js')
+  const out = await updateCampaignWithSync({
+    campaignId: p.entityId, patch: { dailyBudget: p.act.baseCents / 100 }, expected: { dailyBudget: p.act.ownCents / 100 }, actor: p.actor as never, reason: p.reason, applyImmediately: true,
+    ...(p.act.changeSetId ? { changeSetId: p.act.changeSetId } : {}),
+  })
+  if (out.ok) return { status: 'SUCCESS' }
+  if (out.changedSince) return { status: 'SUPERSEDED', why: 'the budget is not the window\'s any more' }
+  return out.error === PERSONS_TURN ? { status: 'WAITS', why: out.error } : { status: 'SKIPPED', why: out.error ?? 'refused' }
 }
 
 async function sayYes(row: Row): Promise<ActEnd> {

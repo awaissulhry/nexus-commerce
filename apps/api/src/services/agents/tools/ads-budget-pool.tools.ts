@@ -253,7 +253,7 @@ async function plan(a: Args, ctx: Pick<ToolContext, 'approvalId'>): Promise<Plan
     if (wrong.length) return refuse(`op rebalance-now takes no ${wrong.join(', ')}.`)
     const outcome = await computeRebalance({ poolId: a.poolId!, triggeredBy: 'preview', ignoreCoolDown: true })
     if (outcome.skipped) {
-      const why = { disabled: 'it is switched off (turn-up-automation switches it on)', no_allocations: 'it has no campaigns (op allocate adds them)', pool_not_found: 'it was not found', cooldown: 'it is cooling down' }[outcome.skipped]
+      const why = { disabled: 'it is switched off (turn-up-automation switches it on)', no_allocations: 'it has no campaigns (op allocate adds them)', pool_not_found: 'it was not found', cooldown: 'it is cooling down', persons_change: 'a person\'s change of one of its budgets is on its way' }[outcome.skipped]
       return refuse(`Not queued: the pool "${pool!.name}" would not rebalance now: ${why}.`)
     }
     const ids = outcome.proposed.map((x) => x.campaignId).filter((id): id is string => !!id)
