@@ -89,6 +89,10 @@ describe('the questions', () => {
     expect([faultOf(p, { s4: '12.5' }), faultOf(p, { s4: '250' })]).toEqual(['Type a whole number', 'The highest of this rule is 200%'])
     expect(opsOf([p], true, { s4: '10' })).toEqual([{ id: 's4', kind: 'apply', resultPlacementPct: 10 }])
   })
+  it('a place that an hourly plan sets gets no yes: the server passes it over', () => {
+    const planned = new Map<string, AskCampaign>([['c1', { ...camps.get('c1')!, planned: ['Top of search', 'Rest of search'] }]]), q = (lane: string) => askLines('placement', [{ ...ask('s4', 'c1'), ruleId: 'p1', proposedAction: { type: 'placement_apply', placement: lane }, current: { placementPct: 30 }, suggested: { placementPct: 21 } }], linesOf('placement', [place], {}), planned, now)[0]!.held
+    expect([q('PLACEMENT_TOP'), q('PLACEMENT_PRODUCT_PAGE')]).toEqual(['An hourly plan sets this place, every 15 minutes', null])
+  })
   it('a place without a known new % gets no yes', () => {
     const p = askLines('placement', [{ ...ask('s4', 'c1'), ruleId: 'p1', proposedAction: { type: 'placement_apply', placement: 'PLACEMENT_TOP' }, current: { placementPct: 30 }, suggested: {} }], linesOf('placement', [place], {}), camps, now)
     expect([p[0]!.held, countAsks(p, new Set(), {}).can]).toEqual(['The new % is not known. The next check of the rule asks again', []])

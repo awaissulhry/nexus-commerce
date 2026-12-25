@@ -18,7 +18,7 @@ export interface Suggestion {
   suggested?: { budgetEur?: number | null; placementPct?: number | null } | null
 }
 /** What the page knows about a campaign, for the words of a line. */
-export interface AskCampaign { name: string; market: string | null; currency: string | null; startCents?: number | null; /** Nexus may not write there. */ noWrite: { why: string } | null; locked: string | null; /** The Brain sets its places. */ brain?: boolean }
+export interface AskCampaign { name: string; market: string | null; currency: string | null; startCents?: number | null; /** Nexus may not write there. */ noWrite: { why: string } | null; locked: string | null; /** The Brain sets its places. */ brain?: boolean; /** The places an hourly plan sets: the server passes a yes over there. */ planned?: readonly string[] }
 export interface AskLine {
   id: string; rule: string; campaign: string; name: string; sub: string; why: string; age: string
   unit: '€' | '%'; currency: string | null
@@ -50,7 +50,7 @@ export function askLines(kind: MoneyKind, items: readonly Suggestion[], rules: r
       id: s.id, rule: s.ruleId, campaign: id, name: c?.name ?? s.source?.campaignName ?? s.entityName ?? 'A campaign', sub: place ?? (spend != null ? `${euro0(spend, c?.currency ?? 'EUR')} spent in ${m!.windowDays} days` : c?.market ?? s.marketplace ?? ''),
       why: `${facts.join(', ')}${m ? ` in ${m.windowDays} days` : ''}`, age: `Asked ${relativeWords(s.createdAt, now)}`, unit: budget ? '€' : '%', currency: c?.currency ?? 'EUR',
       now: budget ? cents(s.current?.dailyBudgetEur ?? said?.[0]) : s.current?.placementPct ?? said?.[0] ?? null, next,
-      held: rule.mode.set === 'OFF' ? 'Its rule is off' : c?.noWrite?.why ?? c?.locked ?? blind, brain: !!c?.brain && !budget, start: !budget || c?.startCents != null, low: line.draft.closed ? null : limit(line.draft.numbers.low, budget), high: line.draft.closed ? null : limit(line.draft.numbers.high, budget),
+      held: rule.mode.set === 'OFF' ? 'Its rule is off' : c?.noWrite?.why ?? c?.locked ?? (place && c?.planned?.includes(place) ? 'An hourly plan sets this place, every 15 minutes' : null) ?? blind, brain: !!c?.brain && !budget, start: !budget || c?.startCents != null, low: line.draft.closed ? null : limit(line.draft.numbers.low, budget), high: line.draft.closed ? null : limit(line.draft.numbers.high, budget),
     }]
   })
 }

@@ -38,12 +38,16 @@ export function Review({ send, atOnce, back, backLabel, onClose, onSent, ...pass
   }
   const first = useRef(save)
   useEffect(() => { if (atOnce) void first.current() }, [atOnce]) // `once`: never sent a second time
-  // A "Stop" that came too late takes nothing back: the same lines can still be taken back after it.
+  // After a "Stop" that came too late the same lines can still be taken back.
   const went = taken === 'late' ? wentFirst.current : Object.entries(results ?? {}).filter(([, r]) => r.ok).map(([id]) => id)
   const undo = async () => {
     setBusy(true); wentFirst.current = went
-    const r = await back!(went), all = { ...results, ...r }
-    setResults(all); setTaken(Object.values(r).some((x) => x.ok) || taken === 'late' ? 'yes' : Object.values(r).every((x) => x.verb === 'again') ? 'no' : 'late'); if (Object.values(r).every((x) => x.verb === 'again')) setResults(results); setBusy(false); onSent?.(all)
+    const r = await back!(went), said = Object.values(r)
+    // Not saved, or not known yet: nothing is decided, and the same button can be pressed again.
+    if (said.length && said.every((x) => x.verb === 'again')) { setResults({ ...results, ...Object.fromEntries(Object.entries(r).map(([id, x]) => [id, { ...x, ok: true }])) }); setBusy(false); return }
+    // Too late to stop: it did go, so the line stays one that went, with the reason in its words.
+    const late = taken === 'no' && backLabel === 'Stop' && said.every((x) => !x.ok), all = { ...results, ...(late ? Object.fromEntries(Object.entries(r).map(([id, x]) => [id, { ...x, ok: true }])) : r) }
+    setResults(all); setTaken(late ? 'late' : 'yes'); setBusy(false); onSent?.(all)
   }
   // A sum of seven figures takes a smaller letter where its box is narrow (a phone).
   const sums = (sent ?? pass).metrics?.map((m) => (typeof m.value === 'string' ? { ...m, value: <Fig>{m.value}</Fig> } : m))
