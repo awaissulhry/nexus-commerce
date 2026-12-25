@@ -11,7 +11,7 @@
  *
  * The Owner's words only: Off · Watch · Ask me · Auto; Brain; Rule; Better · Worse · Too early. Labels, numbers and chips.
  */
-import { CHANGE_STATE_TONE, CHANGE_STATE_WORD, type ChangeTone } from '../../bid/_shared/delivery'
+import type { ChangeTone } from '../../bid/_shared/delivery'
 import {
   MODE_WORD, heldStep, holdReason, holdWord, isBrain, modeRank, plural,
   type BidMode, type BidRuleRow, type Hold, type Part,
@@ -170,24 +170,24 @@ export function brainTermsLine(n: number, brainMode: BidMode | null, ofFirst: nu
 export const VERDICT_WORD: Readonly<Record<Verdict, string>> = { better: 'Better', worse: 'Worse', 'too-early': 'Too early' }
 export const VERDICT_TONE: Readonly<Record<Verdict, ChangeTone>> = { better: 'success', worse: 'danger', 'too-early': 'neutral' }
 
-/** What became of a harvest, in the page's one set of words (`bid/_shared/delivery.ts`), plus the two a harvest adds. */
+/** What became of a harvest, in the words of the page. */
 export function harvestStatusView(status: string): { word: string; tone: ChangeTone } {
   switch (status) {
-    case 'DONE': return { word: CHANGE_STATE_WORD.live, tone: CHANGE_STATE_TONE.live }
+    case 'DONE': return { word: 'Done', tone: 'success' }
     case 'WRITING':
-    case 'CAMPAIGN_BUILT': return { word: CHANGE_STATE_WORD.sent, tone: CHANGE_STATE_TONE.sent }
-    case 'HALF_DONE': return { word: 'Part live', tone: 'warning' }
-    case 'UNDO_PROPOSED': return { word: 'Undo waits', tone: 'warning' }
-    case 'UNDONE': return { word: CHANGE_STATE_WORD.undone, tone: CHANGE_STATE_TONE.undone }
+    case 'CAMPAIGN_BUILT': return { word: 'On its way', tone: 'info' }
+    case 'HALF_DONE': return { word: 'Part done', tone: 'warning' }
+    case 'UNDO_PROPOSED': return { word: 'Take back waits', tone: 'warning' }
+    case 'UNDONE': return { word: 'Taken back', tone: 'neutral' }
     case 'REFUSED':
-    case 'FAILED': return { word: CHANGE_STATE_WORD.failed, tone: CHANGE_STATE_TONE.failed }
+    case 'FAILED': return { word: 'Refused', tone: 'danger' }
     default: return { word: status ? status.charAt(0) + status.slice(1).toLowerCase().replace(/_/g, ' ') : '—', tone: 'neutral' }
   }
 }
 
 /**
  * Whether its keyword runs: the keyword's own state when the API sends it, else the undo's words ("its keyword is not
- * running"). A harvest that is placed but whose keyword no longer runs is never called Live (audit M3).
+ * running"). A harvest that is placed but whose keyword no longer runs is never called Done.
  */
 export function keywordRuns(r: Pick<HistoryRow, 'undo' | 'status'> & { keyword?: unknown }): boolean {
   const k = r.keyword as { state?: string | null } | null | undefined
@@ -197,7 +197,7 @@ export function keywordRuns(r: Pick<HistoryRow, 'undo' | 'status'> & { keyword?:
 
 /** What became of a harvest as History shows it: the delivery word, "Not running" for a placed one whose keyword stopped. */
 export function historyStateView(r: Pick<HistoryRow, 'undo' | 'status'> & { keyword?: unknown }): { word: string; tone: ChangeTone } {
-  if ((r.status === 'DONE' || r.status === 'HALF_DONE') && !keywordRuns(r)) return { word: 'Not running', tone: 'neutral' }
+  if ((r.status === 'DONE' || r.status === 'HALF_DONE') && !keywordRuns(r)) return { word: 'Does not run', tone: 'neutral' }
   return harvestStatusView(r.status)
 }
 

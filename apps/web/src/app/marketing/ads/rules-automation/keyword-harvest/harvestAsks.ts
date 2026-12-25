@@ -12,7 +12,8 @@ export const askerId = (r: Row): string => (r.c.waiting?.by.kind === 'RULE' ? r.
 export function askLines(rows: readonly Row[], held: string | null, now = Date.now()): AskLine[] {
   const by = new Map<string, Row[]>()
   for (const r of rows) if (r.c.waiting && r.group !== 'harvested') by.set(r.c.waiting.approvalId, [...(by.get(r.c.waiting.approvalId) ?? []), r])
-  return [...by].map(([id, mine]) => {
+  // The ones that can only get a no stand last.
+  return [...by].sort((a, b) => Number(a[1].some((r) => r.group === 'stale')) - Number(b[1].some((r) => r.group === 'stale'))).map(([id, mine]) => {
     const first = mine[0]!, c = first.c, to = goesTo(c), changes = sentencesOf(writesOf(mine)), stale = mine.find((r) => r.group === 'stale'), blocks = mine.reduce((n, r) => n + r.c.sources.filter((s) => s.action === 'negate').length + r.c.funnel.length, 0), camps = changes.filter((x) => x.startsWith('New campaign')).length
     return {
       id, target: first.id, group: askerId(first), ebay: false, name: mine.length > 1 ? `${nameOf(c)} and ${mine.length - 1} more` : nameOf(c), match: null,

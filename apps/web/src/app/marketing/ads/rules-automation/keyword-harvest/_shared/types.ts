@@ -111,7 +111,7 @@ export interface CandidateLastHarvest {
   /** The search before it had a keyword of its own (null: not kept). */
   before?: { days: number; clicks: number; orders: number; spendCents?: number; salesCents?: number; acosPct?: number | null } | null
   /** S7: why the check said Better / Worse (null: nothing to say). */
-  judge: { why: string | null } | null
+  judge: { why: string | null; after?: string | null } | null
 }
 
 /** S7 (polish contract): the harvested keyword's own numbers since it landed. */
@@ -389,6 +389,8 @@ export interface NumbersAnswer { windowDays: number; until: string; items: Recor
 // ── rules (the Bid page's BidRuleRow shape; the brain first as id 'brain') ──────────────────────────────────────────────
 
 export type HarvestRuleRow = BidRuleRow
+/** A product of the Brain in one market: its harvest mode (also Off), and its campaigns that are looked at. */
+export interface BrainProduct extends Ref { market: string; mode: BidRuleRow['mode']['set']; campaigns: number }
 export type HarvestRulesTotals = BidRulesTotals
 export interface HarvestRulesAnswer { market: string | null; rules: HarvestRuleRow[]; totals: HarvestRulesTotals }
 export interface RuleHistoryAnswer { id: string; name: string; days: number; harvests: HistoryRow[] }

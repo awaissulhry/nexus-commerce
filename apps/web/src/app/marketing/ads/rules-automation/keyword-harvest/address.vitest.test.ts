@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { modernAddress, ruleShowOf, showOf, sourceShowOf, termTabOf, viewOf } from './address'
+import { modernAddress, ruleShowOf, showOf, sourceShowOf, sourceTabOf, termTabOf, viewOf } from './address'
 
 describe('the address of Keyword harvest', () => {
   it('an address of the page before opens the same thing in the words of now', () => {
@@ -15,6 +15,7 @@ describe('the address of Keyword harvest', () => {
   })
   it('a word it does not know opens the first list', () => {
     expect([showOf('nonsense'), ruleShowOf('nonsense'), sourceShowOf('nonsense'), termTabOf('x'), viewOf('x')]).toEqual(['todo', '', '', 'overview', 'searches'])
+    expect([showOf(null), ruleShowOf(null), sourceShowOf(null), termTabOf(null), sourceTabOf(null)]).toEqual(['todo', '', '', 'overview', 'searches'])
     expect([ruleShowOf('ask'), ruleShowOf('held'), sourceShowOf('norule')]).toEqual(['ASK', 'held', 'without'])
   })
 })

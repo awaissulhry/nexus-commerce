@@ -28,7 +28,7 @@ export const ruleShowOf = (raw: string | null | undefined): RuleShow => { const 
 export const SOURCE_SHOWS = ['', 'with', 'without', 'sold', 'off'] as const
 export type SourceShow = (typeof SOURCE_SHOWS)[number]
 const SOURCE_WAS: Readonly<Record<string, SourceShow>> = { rule: 'with', norule: 'without', converting: 'sold', paused: 'off' }
-export const sourceShowOf = (raw: string | null | undefined): SourceShow => SOURCE_WAS[raw ?? ''] ?? ((SOURCE_SHOWS as readonly string[]).includes(raw ?? '') ? (raw as SourceShow) : '')
+export const sourceShowOf = (raw: string | null | undefined): SourceShow => SOURCE_WAS[raw ?? ''] ?? ((SOURCE_SHOWS as readonly string[]).includes(raw ?? '') ? ((raw ?? '') as SourceShow) : '')
 export const SOURCE_TABS = ['searches', 'rules', 'history'] as const
 export type SourceTab = (typeof SOURCE_TABS)[number]
 export const sourceTabOf = (raw: string | null | undefined): SourceTab => ((SOURCE_TABS as readonly string[]).includes(raw ?? '') ? (raw as SourceTab) : 'searches')

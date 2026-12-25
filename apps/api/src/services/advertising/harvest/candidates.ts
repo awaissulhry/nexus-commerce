@@ -90,7 +90,8 @@ export interface HarvestCandidateRow {
     keyword: { id: string | null; state: 'ENABLED' | 'PAUSED' | 'ARCHIVED' | null; bidCents: number | null }
     /** The search before it had a keyword of its own. */
     before: BeforeHarvest | null
-    judge: { why: string | null }
+    /** `after`: the day the check "did it help" is due at the earliest. */
+    judge: { why: string | null; after: string | null }
   }
   /** S7 — the keyword's own numbers since it landed (HARVESTED rows, and those somebody asks to take back; null otherwise). */
   sinceHarvest: SinceHarvest | null
@@ -281,7 +282,7 @@ export function candidateRow(c: Context, p: EngineProduct, term: string): Harves
         undo: c.undo.get(record.id) ?? { available: false, why: 'Nothing of it is left to put back.' },
         keyword: { id: record.keywordTargetId, state: keywordStateOf(keyword?.status), bidCents: keyword?.bidCents ?? null },
         before: beforeOf(record.evidence),
-        judge: { why: judgeWhy(record.judgement) },
+        judge: { why: judgeWhy(record.judgement), after: record.judgeAfter?.toISOString() ?? null },
       }
       : null,
     sinceHarvest: record && (state === 'HARVESTED' || record.status === 'UNDO_PROPOSED') ? c.since.get(record.id) ?? null : null,

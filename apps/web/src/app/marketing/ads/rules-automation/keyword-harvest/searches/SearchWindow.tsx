@@ -5,7 +5,7 @@
  * happened. Every number is read from the server; what it does not say stands as "Not known".
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Check, Sprout, Undo2, X } from 'lucide-react'
+import { Check, ChevronDown, Sprout, Undo2, X } from 'lucide-react'
 import { Banner, Card, EmptyState, KeyValue, Menu, MetricStrip, RecordLayout, Sparkline, SummaryTable, Timeline, type TimelineStep } from '@/design-system/components'
 import { DetailModal, type DetailNav } from '@/design-system/patterns'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
@@ -20,7 +20,7 @@ import type { HistoryRow } from '../_shared/types'
 import type { TermTab } from '../address'
 import { Go, HowTag, NewsLine, SearchMove } from './parts'
 import { StateCell, type Line, type Opens } from './SearchesList'
-import { asker, askedSaid, backHeld, barOf, cash, checksOf, goesBack, goesTo, harvestedAt, isPage, isPart, isWorse, makerOf, matchWord, mayskip, nameOf, pct, plural, repairOf, searches, sendHeld, SKIPS, stateOf, together, type Bar, type Row } from './searchModel'
+import { ACCOUNTS, asker, askedSaid, backHeld, barOf, cash, checksOf, goesBack, goesTo, harvestedAt, isPage, isPart, isWorse, judgedIn, makerOf, matchWord, mayskip, nameOf, pct, plural, repairOf, searches, sendHeld, SKIPS, stateOf, together, type Bar, type Row } from './searchModel'
 import type { Numbers } from './useNumbers'
 import type { SearchTasks } from './useSearchTasks'
 
@@ -49,7 +49,7 @@ export function SearchWindow(p: SearchWindowProps) {
 
   const c = r.c, isPast = r.group === 'harvested', n = p.numbers.of(r.id), bar = barOf(c, p.criteria), act = line.act, mine = together([r], p.all), isNew = !!goesTo(c)?.isNew, lock = held ?? r.block, record = past.id === r.id ? past.rows?.find((h) => h.harvestId === c.lastHarvest?.harvestId) ?? null : null
   const view: ViewProps = { ...p, r, bar, n, record, history: past.id === r.id ? past : { id: '', rows: null, error: null }, again: () => setRound((x) => x + 1) }
-  const skip = mayskip(c) && <Menu label="Skip…" triggerProps={{ className: 'nds-btn sm', 'aria-label': 'Skip this one for' }} items={SKIPS.map((s) => ({ id: String(s.days), label: s.label, ...(lock ? { disabled: true, description: lock } : {}), onSelect: () => void t.skip([r], s.days) }))} />
+  const skip = mayskip(c) && r.group !== 'read' && <Menu label={<>Skip <ChevronDown size={13} aria-hidden /></>} triggerProps={{ className: 'nds-btn sm', 'aria-label': 'Skip this one for' }} items={SKIPS.map((s) => ({ id: String(s.days), label: s.label, ...(lock ? { disabled: true, description: lock } : {}), onSelect: () => void t.skip([r], s.days) }))} />
   const fix = repairOf(c)
   const foot = act ? <><span className="ads-grow" /><Button variant="primary" onClick={p.onClose}>Done</Button></>
     : isPast ? <><span className="ads-sub ads-h-foot">Take back stops the keyword and opens its blocks. Nothing is deleted.</span><span className="ads-grow" />
@@ -59,6 +59,7 @@ export function SearchWindow(p: SearchWindowProps) {
       {isPart(c) && <Button variant="primary" heldReason={held} onClick={() => void t.harvest([r])}><Check size={14} aria-hidden /> Finish it</Button>}</>
       : <>{r.group === 'skipped' ? null : skip}{mine.length > 1 && <span className="ads-sub ads-h-foot">Your answer decides {searches(mine.length)}.</span>}<span className="ads-grow" />
         {r.group === 'skipped' ? <Button variant="primary" heldReason={lock} onClick={() => void t.unskip([r])}>Bring back</Button>
+          : r.group === 'read' ? <Button variant="primary" asChild><AdsLink href={ACCOUNTS}>Open {marketName(c.market)}…</AdsLink></Button>
           : r.group === 'stale' ? <Button variant="primary" heldReason={lock} onClick={() => void t.decide(mine, false)}><X size={14} aria-hidden /> No, take it away</Button>
             : fix ? <Button variant="primary" heldReason={lock} onClick={() => (fix.kind === 'source' ? opens.source(r) : opens.to([r], fix.kind === 'bid' ? 'bid' : 'pick'))}>{fix.label}</Button>
               : <Button heldReason={held ?? sendHeld(r)} onClick={() => opens.to([r], r.group === 'place' ? 'pick' : 'plan')}>Harvest to…</Button>}
@@ -79,9 +80,6 @@ export function SearchWindow(p: SearchWindowProps) {
 
 interface ViewProps extends SearchWindowProps { r: Row; bar: Bar; n: ReturnType<Numbers['of']>; record: HistoryRow | null; history: { rows: HistoryRow[] | null; error: string | null }; again: () => void }
 
-/** Known in: the day the check of a harvest is due. */
-const inDays = (iso: string | null | undefined): string | null => { if (!iso) return null; const d = Math.ceil((Date.parse(iso) - Date.now()) / 86_400_000); return d > 0 ? `in ${plural(d, 'day')}` : 'with the next check' }
-
 function Said({ r, record, onRule, ruleName }: ViewProps) {
   const { c } = r, h = c.lastHarvest, before = h?.before?.acosPct, now = c.sinceHarvest?.acosPct, from = `ACoS ${pct(before)} → ${pct(now)}`, days = c.metrics.windowDays, state = stateOf(r), by = c.waiting?.by, sprout = <Sprout size={18} aria-hidden />
   const both = typeof before === 'number' && typeof now === 'number'
@@ -91,13 +89,13 @@ function Said({ r, record, onRule, ruleName }: ViewProps) {
     if (h?.keyword && h.keyword.state !== 'ENABLED') return <Banner tone="info" title="Its keyword does not run now">{backHeld(c) ?? 'It was paused after the harvest.'}</Banner>
     if (isWorse(c)) return <Banner tone="danger" title={both ? `Worse: its ${from}` : 'Worse than before'}>Take it back, or lower its bid.</Banner>
     if (h?.verdict === 'better') return <Banner tone="success" title={both ? `It helped: its ${from}` : 'It helped'}>{c.sinceHarvest ? `${plural(c.sinceHarvest.orders, 'order')} in ${plural(c.sinceHarvest.days, 'day')} as a keyword of its own.` : 'It does better as a keyword of its own.'}</Banner>
-    const when = inDays(record?.judge.judgeAfter)
+    const when = judgedIn(h?.judge?.after ?? record?.judge.judgeAfter)
     return <Banner tone="info" title={c.sinceHarvest ? `Too early to say: ${plural(c.sinceHarvest.days, 'day')} of numbers` : 'Too early to say'}>Nexus compares when all late sales are in and there are enough clicks{when ? `: ${when} at the earliest` : ''}. With few clicks it takes up to 30 days.</Banner>
   }
   if (r.group === 'place') return <Banner tone="warning" title={`It sold ${plural(c.metrics.orders, 'time')}, but it has no place to go`}>{c.heldBy?.reason ?? 'No campaign can take it.'} Press “Harvest to…” and pick another place.</Banner>
   if (r.group === 'waiting') return <Banner tone="info" icon={sprout} title={`${by?.kind === 'RULE' ? `The rule “${by.name ?? ruleName(by.id ?? '') ?? 'A rule'}”` : asker(c)} ${asker(c) === 'You' ? 'ask' : 'asks'}: make it a keyword of its own?`}>It sold {plural(c.metrics.orders, 'time')} in {days} days at an ACoS of {pct(c.metrics.acosPct)}. {askedSaid(c)}.{goesTo(c)?.isNew && ' It needs a new campaign, so “Yes” first shows you its budget.'}{by?.kind === 'RULE' && by.id && <> <Button variant="link" size="xs" inline onClick={() => onRule(by.id!)}>Open the rule</Button></>}</Banner>
   if (r.group === 'skipped') return <Banner tone="info" title={c.skipped?.until ? `Skipped until ${dayWords(c.skipped.until)}` : 'Skipped for good'}>Nexus does not ask about it. “Bring back” puts it in the list again.</Banner>
-  if (r.group === 'read') return <Banner tone="info" title={r.block ?? 'Nexus may only read here'}>It sold {plural(c.metrics.orders, 'time')}, and it would be ready.</Banner>
+  if (r.group === 'read') return <Banner tone="info" title={state.why}>It sold {plural(c.metrics.orders, 'time')}, and it would be ready. Open the market in your Ads settings, then you can harvest it here.</Banner>
   if (r.group === 'stale') return <Banner tone="warning" title="This question is out of date">{state.why}. You can only say no now. Nexus asks again when it still fits.</Banner>
   if (r.group === 'notready') return <Banner tone="info" title={`Not ready: ${state.word.toLowerCase()}`}>{state.why}.</Banner>
   return <Banner tone="success" icon={sprout} title={`It sold ${plural(c.metrics.orders, 'time')} in ${days} days, and you do not bid on it yet`}>Its ACoS is {pct(c.metrics.acosPct)}. With a keyword of its own it gets its own bid{c.sources.length > 0 && `, and you stop paying for it in ${plural(c.sources.length, 'wide place')}`}.</Banner>
@@ -110,7 +108,7 @@ function Overview(p: ViewProps) {
       <Said {...p} />
       <MetricStrip size="sm" metrics={[{ label: 'Orders', value: m.orders, hint: `in ${m.windowDays} days${to}` }, { label: 'ACoS', value: pct(m.acosPct), hint: bar.acosPct != null ? `at most ${pct(bar.acosPct)}` : undefined }, { label: 'Spent', value: cash(c, m.spendCents), hint: `sold ${cash(c, m.salesCents)}` }, { label: 'Clicks', value: m.clicks.toLocaleString('en-GB'), hint: m.cpcCents == null ? undefined : `${cash(c, m.cpcCents)} each` }]} />
       {(r.group === 'waiting' || r.group === 'ready' || r.group === 'place') && c.sources.length > 0 && <Card header="What Yes does" headingLevel={3}><SearchMove c={c} numbers={n} /></Card>}
-      <Card header={past ? 'Why it was harvested' : checks.every((x) => x.good) ? 'Why Nexus says yes' : 'What is missing'} description={past ? undefined : r.group === 'read' ? 'The search is good. Only the right to change is missing.' : 'Every check must be good.'} headingLevel={3}>
+      <Card header={past ? 'Why it was harvested' : checks.every((x) => x.good) ? (r.group === 'stale' ? 'Its numbers now' : 'Why Nexus says yes') : 'What is missing'} description={past || r.group === 'stale' ? undefined : r.group === 'read' ? 'The search is good. Only the right to change is missing.' : 'Every check must be good.'} headingLevel={3}>
         <SummaryTable label="Checks" density="roomy" stackOnPhone columns={['Check', 'This search', 'Must be', 'Result']} widths={['34%', '22%', '26%', '18%']} align={[undefined, undefined, undefined, 'left']} rows={checks.map((x) => ({ id: x.what, cells: [x.what, <b key="h" className="ads-num">{x.has}</b>, x.must, <Tag key="r" tone={x.good ? 'positive' : 'warning'}>{x.good ? 'Good' : x.yours ? 'Needs you' : 'Not good'}</Tag>] }))} />
         <p className="ads-h-source">{bar.by === 'settings' ? <>“Must be” comes from <AdsLink className="ads-link" href={SETTINGS}>your Ads settings</AdsLink>.</> : '“Must be” comes from the test of Nexus: it asks for more proof where one sale can be luck, and it wants an ACoS under your target.'}{rule && <> The rule <Button variant="link" size="xs" inline onClick={() => p.onRule(rule.id ?? '')}>{rule.name ?? 'that asks'}</Button> can ask for more, never for less.</>}</p>
       </Card>
@@ -124,7 +122,7 @@ function About(p: ViewProps) {
     { label: 'Kind', value: isPage(c) ? 'A product page' : 'What a buyer typed' },
     { label: 'Product', value: <Go href={c.product.href}>{c.product.name}</Go> },
     ...(to ? [{ label: past ? 'It went to' : 'Goes to', value: <span className="ads-h-wrap">{to.portfolio && <><Go href={to.portfolio.href}>{to.portfolio.name}</Go> › </>}<Go href={to.campaignHref}>{to.campaign}</Go> › <Go href={to.groupHref}>{to.group}</Go></span>, hint: `${to.portfolio ? 'portfolio › ' : ''}campaign › ad group${to.isNew ? ', all new' : ''}` }] : []),
-    { label: past ? 'Bid now' : 'First bid', value: past ? (keyword === undefined ? 'Hidden' : keyword === null ? 'Not known' : cash(c, keyword)) : c.startBidCents === null ? 'None yet' : cash(c, c.startBidCents), hint: past ? undefined : why(c.bidWhy) },
+    { label: past ? 'Bid now' : 'First bid', value: past ? (keyword === undefined ? 'Hidden' : keyword === null ? 'Not known' : cash(c, keyword)) : c.startBidCents === null ? 'None yet' : cash(c, c.startBidCents), hint: past ? undefined : c.startBidCents === null && to?.isNew ? 'you see it before you say yes' : why(c.bidWhy) },
     { label: 'Who bids on it now', value: past ? 'Its own keyword' : `${plural(c.sources.length, 'wide place')}, no own bid` },
     { label: 'Shop', value: <span className="ads-row tight"><ChannelMark channel="amazon" size={15} />Amazon {marketName(c.market)}</span> },
     ...(mine.length > 1 ? [{ label: 'In this question', value: searches(mine.length), hint: 'One answer decides them all, with their blocks' }] : []),
@@ -154,7 +152,7 @@ function Where(p: ViewProps) {
       <p className="ads-sub">Buyers who typed it saw your ad in these places. The right column says {past ? 'if it is blocked there now' : 'what harvest does there'}.</p>
       {!c.sources.length ? <p className="ads-sub">No place showed it in the last days.</p> : <SummaryTable label="Where it runs" density="roomy" stackOnPhone columns={['Campaign', 'How', 'Orders', 'Spent', 'ACoS', past ? 'Result' : 'What harvest does here']} widths={['34%', '11%', '9%', '13%', '9%', '24%']} align={[undefined, undefined, 'right', 'right', 'right', 'left']} rows={[
         ...c.sources.map((s) => { const x = of.get(s.adGroup.id); return { id: s.adGroup.id, cells: [<span key="c" className="ads-two-line ads-h-long"><b><Go href={s.campaign.href}>{s.campaign.name}</Go></b><em>{s.adGroup.name}</em></span>, <HowTag key="h" role={s.role} />, dash(x, x?.orders), dash(x, cash(c, x?.spendCents)), dash(x, x && (x.orders ? pct(x.acosPct) : <span className="ads-muted">No sale</span>)), <span key="d">{does(s.adGroup.id, s.action, s.why)}</span>] } }),
-        { id: 'to', tone: 'total' as const, cells: [<b key="c" className="ads-h-wrap">{to?.campaign ?? 'No place yet'}</b>, <Tag key="m" tone="info">{matchWord(c)}</Tag>, past && c.sinceHarvest ? c.sinceHarvest.orders : '–', past && c.sinceHarvest ? cash(c, c.sinceHarvest.spendCents) : '–', past && c.sinceHarvest ? pct(c.sinceHarvest.acosPct) : '–', <b key="d">{!to ? 'Needs you' : past ? (c.lastHarvest?.keyword?.state === 'ENABLED' ? `Runs, ${cash(c, c.lastHarvest.keyword.bidCents)}` : 'Does not run now') : `Makes the keyword, ${cash(c, c.startBidCents)}`}</b>] }]} />}
+        { id: 'to', tone: 'total' as const, cells: [<b key="c" className="ads-h-wrap">{to?.campaign ?? 'No place yet'}</b>, <Tag key="m" tone="info">{matchWord(c)}</Tag>, past && c.sinceHarvest ? c.sinceHarvest.orders : '–', past && c.sinceHarvest ? cash(c, c.sinceHarvest.spendCents) : '–', past && c.sinceHarvest ? pct(c.sinceHarvest.acosPct) : '–', <b key="d">{!to ? 'Needs you' : past ? (c.lastHarvest?.keyword?.state === 'ENABLED' ? `Runs, ${cash(c, c.lastHarvest.keyword.bidCents)}` : 'Does not run now') : `Makes the keyword${c.startBidCents === null ? '' : `, ${cash(c, c.startBidCents)}`}`}</b>] }]} />}
       {rest.length > 0 && <Card header="Also kept out of" description="So that two campaigns of the same product never bid against each other" headingLevel={3}><SummaryTable label="Also blocked in" density="roomy" stackOnPhone columns={['Ad group', 'Block']} widths={['66%', '34%']} align={[undefined, 'left']} rows={rest.map((f) => ({ id: f.id, cells: [<Go key="g" href={f.href}>{f.name}</Go>, past ? (RESULT[f.result ?? '']?.word ?? 'Missing') : f.match === 'PHRASE' ? 'Phrase' : 'Exact'] }))} /></Card>}
       {!rest.length && !hand && <p className="ads-sub">A rule blocks it only where it was found. When you harvest by hand, Nexus also keeps it out of the wider campaigns of {c.product.name}.</p>}
       {past && p.history.error && <NotRead what="The result of each block" onRetry={p.again}>{p.history.error}</NotRead>}

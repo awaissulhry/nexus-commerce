@@ -5,7 +5,7 @@
  * the ones of the page before (`ads-harvest-terms`): each column keeps the name they know. A press on a row opens its window.
  */
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
-import { Check, Copy, Sprout, Undo2, X } from 'lucide-react'
+import { Check, ChevronDown, Copy, Sprout, Undo2, X } from 'lucide-react'
 import { Countdown, EmptyState, Menu, Sparkline, type MenuItemDef } from '@/design-system/components'
 import { GridViewsMenu, useGridState, type ColDef, type GridStateKey, type RowVerb } from '@/design-system/grid'
 import { useNarrow } from '@/design-system/components/useNarrow'
@@ -20,7 +20,7 @@ import { scopeDims } from '../../bid/_shared/scopeDims'
 import type { ScopeFilter } from '../../_shared/scopeFilter/useScopeFilter'
 import type { SkipDays } from '../_shared/types'
 import { Two, HowTag, ProductCell, Go } from './parts'
-import { barOf, asker, backHeld, cash, goesBack, goesTo, harvestedAt, isPage, isPart, makerOf, mayskip, nameOf, pct, plural, repairOf, searches, sendHeld, SHOW_WORD, SHOWS, SKIPS, stateOf, together, type Row, type Show } from './searchModel'
+import { barOf, asker, backHeld, cash, goesBack, goesTo, harvestedAt, isPage, isPart, judgedIn, makerOf, mayskip, nameOf, pct, placeWhy, plural, repairOf, searches, sendHeld, SHOW_WORD, SHOWS, SKIPS, stateOf, together, type Row, type Show } from './searchModel'
 import type { Numbers } from './useNumbers'
 import type { Act, SearchTasks } from './useSearchTasks'
 
@@ -30,6 +30,8 @@ export interface Opens {
   /** "Harvest to…": the place Nexus says, one you pick, or the bid first. */
   to: (rows: Row[], start?: 'plan' | 'pick' | 'bid') => void
   back: (rows: Row[]) => void; lower: (r: Row) => void; look: (rows: Row[]) => void; source: (r: Row) => void
+  /** The place where a market is opened for changes. */
+  accounts: () => void
 }
 type Cell = { data: Line }
 const KEEP: readonly GridStateKey[] = ['columnSizing', 'columnOrder', 'columnVisibility', 'sort']
@@ -42,10 +44,10 @@ export function StateCell({ l }: { l: Line }) {
   return <span title={s.why ?? undefined}><Tag tone={s.tone === 'info' ? 'info' : s.tone}>{s.word}</Tag></span>
 }
 /** The ACoS as a search and as a keyword, or why there is none. */
-const helpSaid = (r: Row): string => { const n = r.c.sinceHarvest, b = n?.acosPct; return typeof b === 'number' ? `${pct(r.c.lastHarvest?.before?.acosPct)} → ${pct(b)}` : n && n.days > 0 && b === null ? 'no sale yet' : 'no numbers yet' }
+const helpSaid = (r: Row): string => { const n = r.c.sinceHarvest, b = n?.acosPct; return typeof b === 'number' ? `${pct(r.c.lastHarvest?.before?.acosPct)} → ${pct(b)}` : n && n.days > 0 && b === null && r.c.lastHarvest?.verdict ? 'no sale yet' : judgedIn(r.c.lastHarvest?.judge?.after) ? `known ${judgedIn(r.c.lastHarvest?.judge?.after)}` : 'no numbers yet' }
 export function GoesCell({ r }: { r: Row }) {
   const to = goesTo(r.c)
-  if (!to) return <Two a={<span className="ads-muted">No place yet</span>} b={r.c.heldBy?.label} title={r.c.heldBy?.reason} />
+  if (!to) return <Two a={<span className="ads-muted">No place yet</span>} b={placeWhy(r.c)} title={r.c.heldBy?.reason} />
   const bid = r.c.startBidCents !== null && <span>{cash(r.c, r.c.startBidCents)}</span>
   // A campaign that is not there yet says so first: its name is long, and nobody knows it.
   return <span className="ads-h-goes"><b>{to.isNew ? <Tag tone="info">New campaign</Tag> : <Go href={to.groupHref}>{to.group}</Go>}{bid}</b><em><Go href={to.campaignHref}>{to.campaign}</Go></em></span>
@@ -82,7 +84,7 @@ export function SearchesList(p: SearchesListProps) {
     const { r, act } = l, c = r.c, name = nameOf(c), lock = held ?? (r.block && r.group !== 'harvested' ? r.block : null), off = () => lock
     const v = (label: string, onClick: () => void, no: () => string | null = off, long?: string): RowVerb<Line> => ({ label, ariaLabel: () => `${long ?? label.replace('…', '')}: ${name}`, onClick, disabled: no })
     if (act) return act.busy ? [] : l.way === 'stop' ? [v('Stop', () => void t.stop([act.stop!]), () => (t.stopping ? 'One moment…' : null))] : l.way === 'back' && t.news?.back ? [v('Take back', () => void t.undoSaid([act.row], { ...t.news!.back!, run: async () => { const out = await t.news!.back!.run(); return out } }))] : []
-    if (r.group === 'read') return []
+    if (r.group === 'read') return [v(`Open ${marketName(c.market)}…`, opens.accounts, () => null, `Open ${marketName(c.market)} for changes, for`)]
     if (r.group === 'stale') return [v('No, take it away', () => void t.decide(together([r], p.rows ?? []), false))]
     if (r.group === 'waiting') { const mine = together([r], p.rows ?? []), isNew = mine.some((x) => goesTo(x.c)?.isNew); return [v(isNew ? 'Yes…' : 'Yes', () => (isNew ? opens.look(mine) : void t.decide(mine, true)), off, 'Yes, harvest'), v('No', () => void t.decide(mine, false))] }
     if (r.group === 'ready') { const isNew = c.state === 'NEEDS_CAMPAIGN'; return [v(isNew ? 'Harvest…' : 'Harvest', () => (isNew ? opens.to([r]) : void t.harvest([r])))] }
@@ -97,7 +99,7 @@ export function SearchesList(p: SearchesListProps) {
     return [
       { id: 'o', label: 'Open', onSelect: () => opens.row(r.id) },
       ...(r.group === 'harvested' ? [{ id: 'l', label: 'Lower its bid…', ...shut(held ?? (r.c.lastHarvest?.keyword?.state === 'ENABLED' ? null : 'Its keyword does not run')), onSelect: () => opens.lower(r) }] : [{ id: 't', label: 'Harvest to…', ...shut(held ?? sendHeld(r)), onSelect: () => opens.to([r], r.group === 'place' ? 'pick' : 'plan') }]),
-      ...(mayskip(r.c) ? [{ id: 'h', heading: true as const, label: 'Skip for' }, ...SKIPS.map((s) => ({ id: `s${s.days}`, label: s.label, ...shut(no), onSelect: () => void t.skip([r], s.days) }))] : []),
+      ...(mayskip(r.c) && r.group !== 'read' ? [{ id: 'h', heading: true as const, label: 'Skip for' }, ...SKIPS.map((s) => ({ id: `s${s.days}`, label: s.label, ...shut(no), onSelect: () => void t.skip([r], s.days) }))] : []),
       { id: 'x', separator: true as const }, { id: 'c', label: isPage(r.c) ? 'Copy the number of the page' : 'Copy the search', onSelect: () => void navigator.clipboard?.writeText(r.c.term) },
     ]
   }
@@ -107,16 +109,16 @@ export function SearchesList(p: SearchesListProps) {
     const all = lines ?? [], num = (o: Partial<ColDef<Line>>): ColDef<Line> => ({ type: 'rightAligned', cellClass: 'nds-ag-cell', ...o }), m = (l?: Line) => l?.r.c.metrics
     const wide = (min: number, of: (l: Line) => Array<string | null>, more?: number) => fitWidth(all.flatMap(of), { min, more })
     return ([
-      { colId: 'term', headerName: 'Search', flex: 1, minWidth: 250, valueGetter: (x) => x.data && nameOf(x.data.r.c), cellRenderer: ({ data: l }: Cell) => { const c = l.r.c, first = c.sources[0]; return <span className="ads-h-q"><ChannelMark channel="amazon" size={16} /><span className="t" title={`${nameOf(c)}\nFound in ${c.sources.map((s) => s.campaign.name).join(', ') || 'no campaign that runs now'}`}><span className="n"><b>{nameOf(c)}</b>{!past && <HowTag role={first?.role} />}</span><em>{first ? `${first.campaign.name}${c.sources.length > 1 ? ` +${c.sources.length - 1}` : ''}` : 'Not found in the last days'}</em></span></span> } },
-      { colId: 'product', headerName: 'Product', width: 158, cellClass: 'nds-ag-cell', valueGetter: (x) => x.data?.r.c.product.name, cellRenderer: ({ data: l }: Cell) => <ProductCell name={l.r.c.product.name} market={l.r.c.market} src={l.src} /> },
+      { colId: 'term', headerName: 'Search', flex: 1, minWidth: past ? 230 : 280, valueGetter: (x) => x.data && nameOf(x.data.r.c), cellRenderer: ({ data: l }: Cell) => { const c = l.r.c, first = c.sources[0]; return <span className="ads-h-q"><ChannelMark channel="amazon" size={16} /><span className="t" title={`${nameOf(c)}\nFound in ${c.sources.map((s) => s.campaign.name).join(', ') || 'no campaign that runs now'}`}><span className="n"><b>{nameOf(c)}</b>{!past && <HowTag role={first?.role} />}</span><em>{first ? `${first.campaign.name}${c.sources.length > 1 ? ` +${c.sources.length - 1}` : ''}` : 'Not found in the last days'}</em></span></span> } },
+      { colId: 'product', headerName: 'Product', width: 132, cellClass: 'nds-ag-cell', valueGetter: (x) => x.data?.r.c.product.name, cellRenderer: ({ data: l }: Cell) => <ProductCell name={l.r.c.product.name} market={l.r.c.market} src={l.src} /> },
       ...(past ? [
-        { colId: 'at', headerName: 'Harvested', width: wide(140, (l) => [harvestedAt(l.r.c), `by ${makerOf(l.r.c, p.ruleName)}`]), cellClass: 'nds-ag-cell', valueGetter: (x) => x.data?.r.c.lastHarvest?.at, cellRenderer: ({ data: l }: Cell) => <Two a={harvestedAt(l.r.c)} b={`by ${makerOf(l.r.c, p.ruleName)}`} title={`by ${makerOf(l.r.c, p.ruleName)}`} /> },
+        { colId: 'at', headerName: 'Harvested', width: 146, cellClass: 'nds-ag-cell', valueGetter: (x) => x.data?.r.c.lastHarvest?.at, cellRenderer: ({ data: l }: Cell) => <Two a={harvestedAt(l.r.c)} b={`by ${makerOf(l.r.c, p.ruleName)}`} title={`by ${makerOf(l.r.c, p.ruleName)}`} /> },
         { colId: 'goesTo', headerName: 'Its keyword now', width: 204, cellClass: 'nds-ag-cell', valueGetter: (x) => x.data && goesTo(x.data.r.c)?.campaign, cellRenderer: ({ data: l }: Cell) => { const to = goesTo(l.r.c), k = l.r.c.lastHarvest?.keyword; return to ? <span className="ads-h-goes"><b><Go href={to.groupHref}>{to.group}</Go>{k?.bidCents != null && <span>{cash(l.r.c, k.bidCents)}</span>}</b><em><Go href={to.campaignHref}>{to.campaign}</Go></em></span> : <span className="ads-muted">–</span> } },
-        num({ colId: 'since', headerName: 'Orders', width: wide(104, (l) => [inDays(l.r)]), valueGetter: (x) => x.data?.r.c.sinceHarvest?.orders, cellRenderer: ({ data: l }: Cell) => { const s = l.r.c.sinceHarvest; return s?.days ? <Two right a={s.orders} b={inDays(l.r)} /> : <span className="ads-muted">–</span> } }),
+        num({ colId: 'since', headerName: 'Orders', width: wide(92, (l) => [inDays(l.r)]), valueGetter: (x) => x.data?.r.c.sinceHarvest?.orders, cellRenderer: ({ data: l }: Cell) => { const s = l.r.c.sinceHarvest; return s?.days ? <Two right a={s.orders} b={inDays(l.r)} /> : <span className="ads-muted">–</span> } }),
         { colId: 'helped', headerName: 'Did it help? ACoS', width: wide(150, (l) => [`${l.act?.words ?? stateOf(l.r).word} ${helpSaid(l.r)}`], 58), cellClass: 'nds-ag-cell', valueGetter: (x) => { const c = x.data?.r.c, a = c?.lastHarvest?.before?.acosPct, b = c?.sinceHarvest?.acosPct; return a != null && b != null ? b - a : null }, cellRenderer: ({ data: l }: Cell) => { const b = l.r.c.sinceHarvest?.acosPct; return l.act ? <StateCell l={l} /> : <span className="ads-h-help"><StateCell l={l} />{typeof b === 'number' ? <span>{pct(l.r.c.lastHarvest?.before?.acosPct)} → <b>{pct(b)}</b></span> : <span className="ads-muted">{helpSaid(l.r)}</span>}</span> } },
       ] satisfies ColDef<Line>[] : [
-        num({ colId: 'orders', headerName: 'Orders', width: wide(104, (l) => [`${m(l)!.clicks.toLocaleString('en-GB')} clicks`]), valueGetter: (x) => m(x.data)?.orders, cellRenderer: ({ data: l }: Cell) => <Two right a={m(l)!.orders} b={plural(m(l)!.clicks, 'click')} /> }),
-        num({ colId: 'acos', headerName: 'ACoS', width: wide(108, (l) => [`${cash(l.r.c, m(l)!.spendCents, true)} spent`]), valueGetter: (x) => m(x.data)?.acosPct, cellRenderer: ({ data: l }: Cell) => <Two right a={pct(m(l)!.acosPct)} b={`${cash(l.r.c, m(l)!.spendCents, true)} spent`} /> }),
+        num({ colId: 'orders', headerName: 'Orders', width: wide(98, (l) => [`${m(l)!.clicks.toLocaleString('en-GB')} clicks`]), valueGetter: (x) => m(x.data)?.orders, cellRenderer: ({ data: l }: Cell) => <Two right a={m(l)!.orders} b={plural(m(l)!.clicks, 'click')} /> }),
+        num({ colId: 'acos', headerName: 'ACoS', width: wide(100, (l) => [`${cash(l.r.c, m(l)!.spendCents, true)} spent`]), valueGetter: (x) => m(x.data)?.acosPct, cellRenderer: ({ data: l }: Cell) => <Two right a={pct(m(l)!.acosPct)} b={`${cash(l.r.c, m(l)!.spendCents, true)} spent`} /> }),
         { colId: 'weeks', headerName: 'Sales a week', width: 128, hide: why, sortable: false, cellClass: 'nds-ag-cell', cellRenderer: ({ data: l }: Cell) => (l.weeks ? <Sparkline values={[...l.weeks]} label={`Sales a week of ${nameOf(l.r.c)}, 8 weeks`} shape="line" domain={[0, null]} format={(v) => cash(l.r.c, v, true)} emptyLabel="No sale in 8 weeks" /> : p.numbers.failed ? <span className="ads-muted">Not read</span> : l.r.c.sources.length ? <Skeleton width={88} height={12} /> : <span className="ads-muted">–</span>) },
         { colId: 'goesTo', headerName: why ? 'Why not' : 'Goes to', width: why ? 320 : 232, cellClass: 'nds-ag-cell', valueGetter: (x) => x.data && (why ? stateOf(x.data.r).why : goesTo(x.data.r.c)?.campaign), cellRenderer: ({ data: l }: Cell) => { const s = stateOf(l.r); return why ? <span className="ads-h-why" title={s.why ?? undefined}>{s.why ?? s.word}</span> : <GoesCell r={l.r} /> } },
       ] satisfies ColDef<Line>[]),
@@ -158,7 +160,7 @@ export function SearchesList(p: SearchesListProps) {
       {yes.length > 0 && <Button size="sm" onClick={go(() => (yes.some((r) => goesTo(r.c)?.isNew) ? opens.look(yes) : t.decide(yes, true)))}><Check size={13} aria-hidden /> Yes to {yes.length}</Button>}
       {mine.length > 0 && <Button size="sm" onClick={go(() => t.decide(mine, false))}><X size={13} aria-hidden /> No to {mine.length}</Button>}
       {out.length > 0 && <Button size="sm" onClick={go(() => t.unskip(out))}>Bring back {out.length}</Button>}
-      {skip.length > 0 && <Menu label="Skip…" triggerProps={{ className: 'nds-btn sm', 'aria-label': `Skip ${searches(skip.length)} for` }} items={SKIPS.map((s: { days: SkipDays; label: string }) => ({ id: String(s.days), label: s.label, onSelect: go(() => t.skip(skip, s.days)) }))} />}
+      {skip.length > 0 && <Menu label={<>Skip <ChevronDown size={13} aria-hidden /></>} triggerProps={{ className: 'nds-btn sm', 'aria-label': `Skip ${searches(skip.length)} for` }} items={SKIPS.map((s: { days: SkipDays; label: string }) => ({ id: String(s.days), label: s.label, onSelect: go(() => t.skip(skip, s.days)) }))} />}
       {copy}
     </>
   }

@@ -6,7 +6,7 @@
  * column says what became of each line.
  */
 import { useCallback, useMemo, useState } from 'react'
-import { LockKeyhole } from 'lucide-react'
+import { ChevronDown, ChevronRight, LockKeyhole } from 'lucide-react'
 import { SummaryTable } from '@/design-system/components'
 import { Button, Checkbox, Input, Tag, Tooltip } from '@/design-system/primitives'
 import { AdsLink } from '../../_frame'
@@ -89,7 +89,7 @@ const Place = ({ p }: { p: { name: string; href: string | null } }) => (p.href ?
 /** Every change that one yes sends, opened on a press. */
 function Also({ tag, lines }: { tag: string; lines: readonly string[] }) {
   const [open, setOpen] = useState(false)
-  return <span className="ads-b-also"><Button size="xs" variant="link" inline aria-expanded={open} onClick={() => setOpen(!open)}>{tag}</Button>{open && <ul>{lines.map((x, i) => <li key={i}>{x}</li>)}</ul>}</span>
+  return <span className="ads-b-also"><Button size="xs" variant="link" inline aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />} {tag}</Button>{open && <ul>{lines.map((x, i) => <li key={i}>{x}</li>)}</ul>}</span>
 }
 
 export function AskTable({ label, lines, a }: { label: string; lines: readonly AskLine[]; a: Asks }) {

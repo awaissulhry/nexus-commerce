@@ -23,12 +23,12 @@ import { useRead } from '../../dayparting/_data/api'
 import type { StoredAnswer } from '../../_maker/draft'
 import { dayWords, relWords } from '../../bid/_shared/format'
 import { plainText, whenSaid } from '../../bid/_shared/plain'
-import { MODE_WORD, nextRunView, plural, type BidMode, type BidRuleRow, type Ref } from '../../bid/rules/bidRulesModel'
+import { MODE_WORD, nextRunView, plural, type BidMode, type BidRuleRow } from '../../bid/rules/bidRulesModel'
 import type { RuleTab } from '../address'
 import { harvestAsks } from '../harvestAsks'
-import type { HistoryRow, RuleHistoryAnswer, RulePreviewAnswer } from '../_shared/types'
+import type { BrainProduct, HistoryRow, RuleHistoryAnswer, RulePreviewAnswer } from '../_shared/types'
 import { Go } from '../searches/parts'
-import { cash, curOf, pct, searches, type Row } from '../searches/searchModel'
+import { cash, curOf, howWord, pct, type Row } from '../searches/searchModel'
 import { harvestPage } from './harvestPage'
 import { undoOneHarvest } from './harvestRulesApi'
 import { brainTermsLine, destinationWords, harvestUndoView, historyStateView, previewView, VERDICT_TONE, VERDICT_WORD, type BrainOwned } from './harvestRulesModel'
@@ -42,6 +42,8 @@ const ALWAYS = ['A search that needs a new campaign: a rule never makes a campai
 export interface HarvestRuleWindowProps {
   rule: BidRuleRow; tab: RuleTab; onTab: (t: RuleTab) => void; nav: DetailNav; market: string
   w: Waiting; tasks: RuleTasks; held: string | null; decideHeld: string | null; news?: ReactNode
+  /** Every market and every product of the rule is read: a question that is not here cannot be hidden by a filter. */
+  whole: boolean
   /** The searches it harvested, for "Did it help?". */
   rows: readonly Row[]
   onChanged: () => void; onClose: () => void; returnFocusTo?: () => HTMLElement | null
@@ -50,15 +52,16 @@ export interface HarvestRuleWindowProps {
 
 export function HarvestRuleWindow(p: HarvestRuleWindowProps) {
   const { rule: r, tab } = p, less = r.mode.acts !== r.mode.set, lines = useMemo(() => (p.w.lines ? p.w.lines.filter((l) => l.group === r.id) : null), [p.w.lines, r.id]), a = useAsks(lines, p.onChanged, harvestAsks)
+  const elsewhere = p.whole && lines ? Math.max(0, r.waiting - lines.length) : 0
   return (
     <RuleFrame {...p} page={harvestPage} onTab={(t) => { a.clear(); p.onTab(t as RuleTab) }}
       tabs={[{ id: 'what', label: 'What it does' }, { id: 'waiting', label: 'Waiting', count: (lines ? lines.length : r.waiting) || undefined }, { id: 'try', label: 'Try it' }, { id: 'history', label: 'History' }, { id: 'help', label: 'Did it help?' }]}
       what={(x) => whatOf(p, x)}
       foot={tab === 'waiting' && (lines?.length || a.decided) ? <AskFoot shown={lines ?? []} a={a} held={p.decideHeld} onClose={p.onClose} /> : undefined}
       body={<>
-        {tab === 'waiting' && <><AskBody label={`Questions of ${r.name}`} w={p.w} lines={lines ?? []} a={a} nothing={`Nothing waits. ${r.archived || r.mode.set === 'OFF' ? 'The rule is off.' : r.mode.set === 'AUTO' && !less ? 'This rule works alone.' : r.mode.acts === 'WATCH' ? 'This rule only watches: it asks nothing.' : r.nextRunAt ? `New questions come at the next check, ${whenSaid(r.nextRunAt, { inside: true })}.` : 'New questions come with its next check.'}`} />{(lines?.length ?? 0) > 0 && !a.decided && <p className="ads-h-source">A question goes away when the rule does not find it for 3 days.</p>}</>}
+        {tab === 'waiting' && <><AskBody label={`Questions of ${r.name}`} w={p.w} lines={lines ?? []} a={a} nothing={`Nothing waits. ${r.archived || r.mode.set === 'OFF' ? 'The rule is off.' : r.mode.set === 'AUTO' && !less ? 'This rule works alone.' : r.mode.acts === 'WATCH' ? 'This rule only watches: it asks nothing.' : r.nextRunAt ? `New questions come at the next check, ${whenSaid(r.nextRunAt, { inside: true })}.` : 'New questions come with its next check.'}`} />{(lines?.length ?? 0) > 0 && !a.decided && <p className="ads-h-source">A question goes away when the rule does not find it for 3 days.</p>}{elsewhere > 0 && !a.decided && <p className="ads-h-source">{plural(elsewhere, 'more question')} of this rule {elsewhere === 1 ? 'names' : 'name'} a search that Nexus cannot tie to one product. {elsewhere === 1 ? 'It stands' : 'They stand'} on the page <AdsLink className="ads-link" href="/marketing/ads/suggestions">Suggestions</AdsLink>.</p>}</>}
         {tab === 'try' && (r.archived ? <p className="ads-sub">Bring the rule back first.</p> : <Try rule={r} onBrain={p.onBrain} />)}
-        {tab === 'history' && <Past rule={r} market={p.market} held={p.decideHeld} tasks={p.tasks} />}
+        {tab === 'history' && <Past rule={r} market={p.market} held={p.decideHeld} tasks={p.tasks} rows={p.rows} />}
         {tab === 'help' && <Help rule={r} rows={p.rows} />}
       </>} />
   )
@@ -99,33 +102,35 @@ function Try({ rule: r, onBrain }: { rule: BidRuleRow; onBrain: () => void }) {
   )
 }
 
-const DAYS = [7, 30, 90], TICK = 15 * 60_000
+const DAYS = [7, 30, 90]
 /** Each check stands as one block, and goes back as a whole. */
-export function Past({ rule: r, market, held, tasks }: { rule: BidRuleRow; market: string; held: string | null; tasks: RuleTasks }) {
+export function Past({ rule: r, market, held, tasks, rows }: { rule: BidRuleRow; market: string; held: string | null; tasks: RuleTasks; /** The searches of the page: they know how a harvest was found, and its bid. */ rows: readonly Row[] }) {
   const [days, setDays] = useState(30), read = useRead<RuleHistoryAnswer>(`harvest/rules/${encodeURIComponent(r.id)}/history?days=${days}&limit=500${market !== 'all' ? `&market=${market}` : ''}`), list = read.data?.harvests ?? null
-  const checks = useMemo(() => { const by = new Map<number, HistoryRow[]>(); for (const h of list ?? []) { const t = Math.floor(Date.parse(h.at) / TICK); by.set(t, [...(by.get(t) ?? []), h]) } return [...by.values()].sort((a, b) => b[0]!.at.localeCompare(a[0]!.at)) }, [list])
-  const back = (hs: HistoryRow[]) => void tasks.askLook({
-    title: hs.length === 1 ? `Take back “${hs[0]!.term}”` : `Take back all ${hs.length} harvests of this check`, saveLabel: `Take back ${hs.length}`, verb: 'taken back', labels: { next: 'After' }, summary: 'Each block goes away, then each keyword is paused. Nothing is deleted. It goes to Amazon some seconds after you press.',
-    lines: hs.map((h) => ({ id: h.harvestId, where: h.destination?.campaign?.name ?? '–', what: h.term, now: 'Its own keyword', next: 'Stops (paused)', note: `${h.sources.length + h.funnel.length ? 'Its blocks open again' : ''}` })),
-    save: async (step) => { const out: Results = {}; for (const h of hs) { const x = await undoOneHarvest(h.harvestId); out[h.harvestId] = x.ok ? { ok: true, words: 'It goes back' } : { ok: false, words: x.words }; step() } return { results: out, words: `${plural(hs.length, 'harvest')} ${hs.length === 1 ? 'goes' : 'go'} back.` } },
+  const of = useMemo(() => new Map(rows.flatMap((x) => (x.c.lastHarvest ? [[x.c.lastHarvest.harvestId, x.c] as const] : []))), [rows])
+  const back = (h: HistoryRow) => void tasks.askLook({
+    title: `Take back “${h.term}”`, saveLabel: 'Take it back', verb: 'taken back', labels: { next: 'After' }, summary: 'Each block goes away, then the keyword is paused. Nothing is deleted. It goes to Amazon some seconds after you press.',
+    lines: [{ id: h.harvestId, where: h.destination?.campaign?.name ?? '–', what: h.term, now: 'Its own keyword', next: 'Stops (paused)', note: h.sources.length + h.funnel.length ? 'Its blocks open again' : '' }],
+    save: async (step) => { const x = await undoOneHarvest(h.harvestId), out: Results = { [h.harvestId]: x.ok ? { ok: true, words: 'It goes back' } : { ok: false, words: x.words } }; step(); return { results: out, words: `“${h.term}” goes back.` } },
   })
+  const line = (h: HistoryRow) => {
+    const s = historyStateView(h), u = harvestUndoView(h), v = h.judge.verdict, c = of.get(h.harvestId), a = c?.lastHarvest?.before, how = howWord(c?.sources[0]?.role), bid = c?.lastHarvest?.keyword?.bidCents, match = h.match === 'PHRASE' ? 'Phrase' : h.match === 'PRODUCT' ? 'Product target' : 'Exact'
+    return { id: h.harvestId, cells: [
+      <span key="w" title={whenSaid(h.at)}>{dayWords(h.at)}</span>, <b key="q" className="ads-h-wrap">{h.term}</b>, <span key="c">{how && `${how} → `}{match}{c && bid != null && ` ${cash(c, bid)}`}</span>,
+      <span key="t" className="ads-two-line ads-h-long"><b><Go href={h.destination?.adGroup?.href}>{h.destination?.adGroup?.name ?? '–'}</Go></b><em><Go href={h.destination?.campaign?.href}>{h.destination?.campaign?.name ?? ''}</Go></em></span>,
+      <span key="y" className="ads-two-line ads-h-long"><b className="ads-h-plain">{a ? `${plural(a.orders, 'order')}, ACoS ${pct(a.acosPct)}` : 'Not kept'}</b><em>Now: {(v ? VERDICT_WORD[v] : 'Too early').toLowerCase()}</em></span>,
+      <Tag key="s" tone={toneOf(s.tone)}>{s.word}</Tag>,
+      u.kind === 'undo' ? <Button key="b" size="sm" heldReason={held} onClick={() => back(h)}><Undo2 size={13} aria-hidden /> Take back</Button> : <span key="b" className="ads-small ads-muted">{u.reason}</span>] }
+  }
   return (
     <div className="ads-col ads-gap">
-      <div className="ads-row"><SegmentedControl size="sm" ariaLabel="Days" value={String(days)} onChange={(d) => setDays(Number(d))} options={DAYS.map((d) => ({ value: String(d), label: `${d} days` }))} />{list && <span className="ads-sub ads-grow"><b>{plural(list.length, 'harvest')}</b> in {plural(checks.length, 'check')}</span>}</div>
+      <div className="ads-row"><SegmentedControl size="sm" ariaLabel="Days" value={String(days)} onChange={(d) => setDays(Number(d))} options={DAYS.map((d) => ({ value: String(d), label: `${d} days` }))} />{list && <span className="ads-sub ads-grow">{plural(list.length, 'harvest')}</span>}</div>
       {read.error && <NotRead what="The history" onRetry={() => void read.again()}>{read.error}</NotRead>}
       {!list && !read.error && <Lines />}
       {list && !list.length && <p className="ads-sub">{r.mode.set === 'WATCH' ? 'It only watches, so it has harvested nothing. What it would do is in “Try it”.' : `Nothing harvested in ${days} days.`}</p>}
-      {checks.length > 0 && <div className="ads-b-runs">{checks.map((hs) => { const free = hs.filter((h) => harvestUndoView(h).kind === 'undo'), when = whenSaid(hs[0]!.at); return (
-        <section key={hs[0]!.harvestId} className="ads-b-run" data-open="true"><header><b title={relWords(hs[0]!.at)}>{when}</b><span className="w">Harvested {searches(hs.length)}</span>{free.length > 1 && <Button size="sm" heldReason={held} onClick={() => back(free)}><Undo2 size={13} aria-hidden /> Take back all {free.length}…</Button>}</header>
-          <div className="in"><SummaryTable label={`Harvests, ${when}`} density="roomy" stackOnPhone columns={['Search', 'Went to', 'Now', '']} widths={['30%', '32%', '20%', '18%']} align={[undefined, undefined, undefined, 'right']} rows={hs.map((h) => { const s = historyStateView(h), u = harvestUndoView(h), v = h.judge.verdict; return { id: h.harvestId, cells: [
-            <span key="q" className="ads-two-line ads-h-long"><b>{h.term}</b><em>{h.match === 'PHRASE' ? 'Phrase' : h.match === 'PRODUCT' ? 'Product target' : 'Exact'}, {h.product.name}</em></span>, <span key="t" className="ads-h-wrap"><Go href={h.destination?.campaign?.href}>{h.destination?.campaign?.name ?? '–'}</Go>{h.destination?.adGroup && <>, <Go href={h.destination.adGroup.href}>{h.destination.adGroup.name}</Go></>}</span>,
-            <span key="s" className="ads-row tight"><Tag tone={toneOf(s.tone)}>{NOW_WORD[s.word] ?? s.word}</Tag>{v && s.word !== 'Undone' && <Tag tone={toneOf(VERDICT_TONE[v])}>{VERDICT_WORD[v]}</Tag>}</span>,
-            u.kind === 'undo' ? <Button key="b" size="sm" heldReason={held} onClick={() => back([h])}><Undo2 size={13} aria-hidden /> Take back…</Button> : <span key="b" className="ads-small ads-muted">{u.reason}</span>] } })} /></div></section>) })}</div>}
+      {!!list?.length && <SummaryTable label="Harvests" density="roomy" stackOnPhone columns={['When', 'What', 'Change', 'Went to', 'Why', 'State', '']} widths={['8%', '17%', '15%', '20%', '16%', '10%', '14%']} align={[undefined, undefined, undefined, undefined, undefined, 'left', 'right']} rows={[...list].sort((a, b) => b.at.localeCompare(a.at)).map(line)} />}
     </div>
   )
 }
-/** What became of a harvest, in the words of this page. */
-const NOW_WORD: Record<string, string> = { 'Part live': 'Part done', 'Undo waits': 'Take back waits', Undone: 'Taken back', Live: 'Runs', 'Not running': 'Does not run' }
 const toneOf = (t: string) => (t === 'success' ? 'positive' as const : t === 'danger' || t === 'warning' || t === 'info' ? t : 'neutral' as const)
 
 /** Before = a search in a wide campaign; now = a keyword of its own. */
@@ -143,21 +148,20 @@ export function Help({ rule: r, rows }: { rule: BidRuleRow; rows: readonly Row[]
 
 /** The Brain on this page: it is set product by product in its own settings. */
 export function BrainWindow(p: Omit<HarvestRuleWindowProps, 'tab' | 'onTab' | 'saved' | 'onSavedSeen' | 'onBrain'> & { tab: string; onTab: (t: string) => void }) {
-  const { rule: r } = p, products = (r.scope as BidRuleRow['scope'] & { products?: Ref[] }).products ?? [], lines = useMemo(() => (p.w.lines ? p.w.lines.filter((l) => l.group === 'brain') : null), [p.w.lines]), a = useAsks(lines, p.onChanged, harvestAsks), note = harvestPage.note(r), tab = ['what', 'waiting', 'history', 'help'].includes(p.tab) ? p.tab : 'what'
+  const { rule: r } = p, products = (r.scope as BidRuleRow['scope'] & { looksAfter?: BrainProduct[] }).looksAfter ?? [], on = products.filter((x) => x.mode !== 'OFF').length, lines = useMemo(() => (p.w.lines ? p.w.lines.filter((l) => l.group === 'brain') : null), [p.w.lines]), a = useAsks(lines, p.onChanged, harvestAsks), note = harvestPage.note(r), tab = ['what', 'waiting', 'history', 'help'].includes(p.tab) ? p.tab : 'what'
   return (
     <DetailModal open onClose={p.onClose} returnFocusTo={p.returnFocusTo} title="Nexus Brain" subtitle={harvestPage.brainSays} nav={p.nav} activeTab={tab} onTabChange={(t) => { a.clear(); p.onTab(t) }}
-      meta={<><Tag tone={r.mode.acts === 'AUTO' ? 'positive' : 'info'}>{MODE_WORD[r.mode.set]}</Tag>{note?.less && <Tag tone="warning">{note.text}</Tag>}<Tag>{plural(products.length, 'product')}</Tag></>}
-      actions={<Button size="sm" asChild><AdsLink href={PRODUCT_SETTINGS}><ExternalLink size={13} aria-hidden /> The Brain’s product settings</AdsLink></Button>}
+      meta={<><Tag tone={r.mode.acts === 'AUTO' ? 'positive' : 'info'}>{MODE_WORD[r.mode.set]}</Tag>{note?.less && <Tag tone="warning">{note.text}</Tag>}<Tag>{plural(on, 'product')}</Tag><Tag>{plural(products.reduce((a, x) => a + x.campaigns, 0), 'campaign')}</Tag></>}
       tabs={[{ id: 'what', label: 'What it does' }, { id: 'waiting', label: 'Waiting', count: (lines ? lines.length : r.waiting) || undefined }, { id: 'history', label: 'History' }, { id: 'help', label: 'Did it help?' }]}
       footer={tab === 'waiting' && (lines?.length || a.decided) ? <AskFoot shown={lines ?? []} a={a} held={p.decideHeld} onClose={p.onClose} /> : undefined}>
       {p.news && <div className="ads-b-news">{p.news}</div>}
       {tab === 'what' && <div className="ads-col ads-gap">
         {note && <Banner tone={note.less ? 'warning' : 'info'} title={note.text}>{note.why}</Banner>}
         <div className="ads-b-plain"><h4>In plain words</h4><p>When a search of its products has <b>sold often enough for its size</b>, it {{ OFF: 'does nothing now', WATCH: 'writes down that it would make it an exact keyword', ASK: 'asks you to make it an exact keyword', AUTO: 'makes it an exact keyword' }[r.mode.acts]}{r.mode.acts === 'OFF' ? '' : ' and block it where it was found'}.</p><p className="ads-muted">You set it product by product. A rule leaves its products alone.</p></div>
-        <Card header="The products it looks after" headingLevel={3}>{products.length ? <SummaryTable label="Products of the Brain" density="roomy" stackOnPhone columns={['Product', 'Its harvest settings']} widths={['64%', '36%']} align={[undefined, 'left']} rows={products.map((x) => ({ id: x.id, cells: [<b key="p" className="ads-h-wrap"><Go href={x.href}>{x.name}</Go></b>, <AdsLink key="a" className="ads-link" href={PRODUCT_SETTINGS}>Change…</AdsLink>] }))} /> : <p className="ads-sub">It looks after no product here yet.</p>}</Card>
-        <Card header="Now" headingLevel={3}><KeyValue columns={3} dense labelCase="sentence" items={[{ label: 'Next check', value: r.nextRunAt ? relWords(r.nextRunAt) : '–', hint: r.nextRunAt ? whenSaid(r.nextRunAt) : 'It is off' }, { label: 'Last check', value: r.lastRunAt ? relWords(r.lastRunAt) : 'Never', hint: r.lastRunAt ? whenSaid(r.lastRunAt) : undefined }, { label: 'Keywords made, 7 days', value: harvestPage.changed(r).n }]} /></Card></div>}
+        <Card header="Now" headingLevel={3}><KeyValue columns={3} dense labelCase="sentence" items={[{ label: 'Next check', value: r.nextRunAt ? relWords(r.nextRunAt) : '–', hint: r.nextRunAt ? whenSaid(r.nextRunAt) : 'It is off' }, { label: 'Last check', value: r.lastRunAt ? relWords(r.lastRunAt) : 'Never', hint: r.lastRunAt ? whenSaid(r.lastRunAt) : undefined }, { label: 'Keywords made, 7 days', value: harvestPage.changed(r).n }]} /></Card>
+        <Card header="The products it looks after" headingLevel={3} headerAction={<Button size="sm" asChild><AdsLink href={PRODUCT_SETTINGS}><ExternalLink size={13} aria-hidden /> The Brain’s product settings</AdsLink></Button>}>{products.length ? <SummaryTable label="Products of the Brain" density="roomy" stackOnPhone columns={['Product', 'Campaigns', 'Harvest', '']} widths={['50%', '18%', '16%', '16%']} align={[undefined, 'right', 'left', 'right']} rows={products.map((x) => ({ id: `${x.id}${x.market}`, cells: [<span key="p" className="ads-two-line ads-h-long"><b><Go href={x.href}>{x.name}</Go></b><em>{marketName(x.market)}</em></span>, x.mode === 'OFF' ? '–' : x.campaigns, MODE_WORD[x.mode], <AdsLink key="a" className="ads-link" href={PRODUCT_SETTINGS}>Change…</AdsLink>] }))} /> : <p className="ads-sub">It looks after no product here yet.</p>}</Card></div>}
       {tab === 'waiting' && <AskBody label="Questions of the Brain" w={p.w} lines={lines ?? []} a={a} nothing="Nothing waits. The Brain asks when it is on “Ask me” for a product." />}
-      {tab === 'history' && <Past rule={r} market={p.market} held={p.decideHeld} tasks={p.tasks} />}
+      {tab === 'history' && <Past rule={r} market={p.market} held={p.decideHeld} tasks={p.tasks} rows={p.rows} />}
       {tab === 'help' && <Help rule={r} rows={p.rows} />}
     </DetailModal>
   )

@@ -6,6 +6,7 @@
  * "Part done" are parts of harvested.
  */
 import { currencyOf, dayWords, money, relWords } from '../../bid/_shared/format'
+import { marketName } from '../../../_where/whereModel'
 import { whenSaid } from '../../bid/_shared/plain'
 import type { CandidateState, CandidatesAnswer, HarvestCandidateRow, Ref, SkipDays } from '../_shared/types'
 
@@ -69,6 +70,8 @@ export function goesTo(c: Pick<HarvestCandidateRow, 'destination'>): Goes | null
   return { group: d.adGroup.name, campaign: d.campaign.name, groupHref: d.adGroup.href ?? null, campaignHref: d.campaign.href ?? null, portfolio: d.portfolio, isNew: false }
 }
 
+/** A market that is closed for changes; the server's own long reason stands in its tip. */
+export const onlyRead = (c: Pick<HarvestCandidateRow, 'market'>): string => `Nexus may only read Amazon ${marketName(c.market)}`
 export interface StateSaid { word: string; tone: 'neutral' | 'info' | 'positive' | 'warning' | 'danger'; why: string | null }
 /** The server's reasons are whole sentences for a person who knows the parts; here they stand short, with the sentence behind. */
 const HOLD: Readonly<Record<string, { word: string; why?: string }>> = {
@@ -84,9 +87,9 @@ export function stateOf(r: Row, now = Date.now()): StateSaid {
     if (c.lastHarvest?.keyword && c.lastHarvest.keyword.state !== 'ENABLED') return { word: c.lastHarvest.keyword.state === 'PAUSED' ? 'Paused' : 'Does not run', tone: 'neutral', why: 'Its keyword does not run any more' }
     return v === 'better' ? { word: 'Better', tone: 'positive', why: null } : v === 'worse' ? { word: 'Worse', tone: 'danger', why: null } : { word: 'Too early', tone: 'neutral', why: 'It takes some days of clicks before Nexus can say if it helped' }
   }
-  if (group === 'read') return { word: 'Only read', tone: 'neutral', why: r.block }
+  if (group === 'read') return { word: 'Only read', tone: 'neutral', why: onlyRead(c) }
   if (group === 'waiting') return { word: 'Waiting', tone: 'warning', why: askedSaid(c, now) }
-  if (group === 'stale') return { word: 'Out of date', tone: 'warning', why: c.waiting?.stale?.why ?? 'It can only be taken away now' }
+  if (group === 'stale') return { word: 'Out of date', tone: 'warning', why: (c.waiting?.stale?.why ?? 'It can only be taken away now').replace(/\.\s*$/, '') }
   if (group === 'ready') return { word: 'Ready', tone: 'positive', why: null }
   if (group === 'place') return { word: 'No place', tone: 'neutral', why: c.heldBy?.reason ?? 'It has no campaign that can take it' }
   if (group === 'skipped') return { word: c.skipped?.until ? `Skipped to ${dayWords(c.skipped.until)}` : 'Skipped for good', tone: 'neutral', why: null }
@@ -97,11 +100,18 @@ export function stateOf(r: Row, now = Date.now()): StateSaid {
   const h = c.heldBy ? HOLD[c.heldBy.kind] : null
   return { word: h?.word ?? c.heldBy?.label ?? 'Held', tone: 'neutral', why: h?.why ?? c.heldBy?.reason ?? null }
 }
+/** Why a search has no place, in few words; the server's whole sentence stands in its window. */
+export function placeWhy(c: Pick<HarvestCandidateRow, 'heldBy'>): string | null {
+  const l = c.heldBy?.label ?? '', many = (c.heldBy?.reason.match(/ — /g) ?? []).length > 1, kind = /^phrase/i.test(l) ? 'phrase' : 'exact'
+  return / group paused$/i.test(l) ? `Its ${kind} ${many ? 'campaigns are' : 'campaign is'} paused` : l === 'Pick a place' ? `Its ${kind} ${many ? 'campaigns' : 'campaign'} cannot take it` : l || null
+}
 /** Who asks: a rule by its name, the Brain, Claude, or you. */
 export const asker = (c: Pick<HarvestCandidateRow, 'waiting'>): string => { const by = c.waiting?.by; return by?.kind === 'BRAIN' ? 'The Brain' : by?.kind === 'CLAUDE' ? 'Claude' : by?.kind === 'RULE' ? by.name?.trim() || 'A rule' : 'You' }
 export const askedSaid = (c: Pick<HarvestCandidateRow, 'waiting'>, now = Date.now()): string => (c.waiting ? `Asked ${relWords(c.waiting.at, now)}${c.waiting.expiresAt ? `, ends ${relWords(c.waiting.expiresAt, now)}` : ''}` : '')
 /** Who made a keyword of it. */
 export const makerOf = (c: Pick<HarvestCandidateRow, 'lastHarvest'>, ruleName: (id: string) => string | null): string => { const by = c.lastHarvest?.by; return by?.kind === 'BRAIN' ? 'the Brain' : by?.kind === 'CLAUDE' ? 'Claude' : by?.kind === 'RULE' ? ruleName(by.id ?? '') ?? 'a rule' : 'you' }
+/** When Nexus can say if a harvest helped: "in 8 days", at the next check, or null when nobody knows. */
+export function judgedIn(iso: string | null | undefined, now = Date.now()): string | null { if (!iso) return null; const d = Math.ceil((Date.parse(iso) - now) / 86_400_000); return d > 0 ? `in ${plural(d, 'day')}` : 'with the next check' }
 export const harvestedAt = (c: Pick<HarvestCandidateRow, 'lastHarvest'>): string => whenSaid(c.lastHarvest?.at ?? null)
 
 // ── what it takes ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -125,7 +135,7 @@ export function checksOf(r: Row, bar: Bar): Check[] {
     ...(c.heldBy?.kind === 'source' ? [{ what: 'Harvest is on where it was found', has: 'No', must: 'yes', good: false, yours: true }] : []),
     ...(c.heldBy?.kind === 'bid' ? [{ what: 'A first bid', has: 'None', must: 'a price to start with', good: false, yours: true }] : []),
     ...(c.heldBy?.kind === 'cap' ? [{ what: 'Your limits', has: 'One says no', must: 'all say yes', good: false, yours: true }] : []),
-    ...(own || c.state === 'BELOW_BAR' || group === 'skipped' ? [] : [{ what: 'A place for it', has: past ? 'It has one' : group === 'place' || c.heldBy?.kind === 'destination' ? c.heldBy?.label ?? 'None' : to?.isNew ? 'New campaign' : 'Ready', must: kind, good: group !== 'place' && c.heldBy?.kind !== 'destination', yours: true }]),
+    ...(own || c.state === 'BELOW_BAR' || group === 'skipped' ? [] : [{ what: 'A place for it', has: past ? 'It has one' : to?.isNew ? 'New campaign' : group === 'place' || c.heldBy?.kind === 'destination' ? c.heldBy?.label ?? 'None' : 'Ready', must: kind, good: !!to?.isNew || (group !== 'place' && c.heldBy?.kind !== 'destination'), yours: true }]),
   ]
 }
 
@@ -136,11 +146,13 @@ export function repairOf(c: Pick<HarvestCandidateRow, 'state' | 'heldBy'>): { ki
   if (c.state !== 'HELD') return null
   return c.heldBy?.kind === 'source' ? { kind: 'source', label: 'Switch it on…' } : c.heldBy?.kind === 'bid' ? { kind: 'bid', label: 'Write a bid…' } : c.heldBy?.kind === 'cap' ? { kind: 'bid', label: 'Change the bid…' } : c.heldBy?.kind === 'destination' ? { kind: 'place', label: 'Pick a place…' } : null
 }
+/** Where a market is opened for changes. */
+export const ACCOUNTS = '/settings/advertising'
 const SKIPPABLE: readonly CandidateState[] = ['READY', 'NEEDS_DESTINATION', 'NEEDS_CAMPAIGN', 'HELD', 'BELOW_BAR', 'OWNED_BY_SIBLING']
 export const mayskip = (c: Pick<HarvestCandidateRow, 'state'>): boolean => SKIPPABLE.includes(c.state)
 /** May this search go to a place a person picks? null: yes. */
 export function sendHeld(r: Row): string | null {
-  if (r.block) return r.block
+  if (r.block) return onlyRead(r.c)
   if (r.group === 'ready' || r.group === 'place' || repairOf(r.c)?.kind === 'place' || repairOf(r.c)?.kind === 'bid') return null
   return r.group === 'waiting' ? 'It waits for your yes or no' : r.group === 'harvested' ? 'It has its own keyword already' : r.group === 'skipped' ? 'You skipped it: bring it back first' : stateOf(r).why ?? 'Not possible now'
 }

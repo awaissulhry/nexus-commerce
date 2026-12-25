@@ -25,9 +25,10 @@ describe('one search stands in one list', () => {
     expect(n).toEqual({ todo: 4, waiting: 1, ready: 2, place: 1, harvested: 3, worse: 1, stale: 1, notready: 2, part: 1, read: 0, skipped: 1 })
   })
   it('a market Nexus may only read: nothing there is ready, and what is harvested stays where it is', () => {
-    const no = 'Nexus may only read Amazon Spain'
+    const no = 'Writes are not enabled for the account of this market'
     expect([row({}, no).group, row(waits('a'), no).group, row(done(), no).group, row({ state: 'AT_HOME' }, no).group]).toEqual(['read', 'read', 'harvested', 'notready'])
-    expect([stateOf(row({}, no)).why, sendHeld(row({}, no))]).toEqual([no, no])
+    const es = row({ market: 'ES' }, no), says = 'Nexus may only read Amazon Spain'
+    expect([stateOf(es).why, sendHeld(es)]).toEqual([says, says])
   })
   it('a question about a harvest that goes back stands with the harvests, not with the searches that wait', () => {
     const r = row({ ...done({ status: 'UNDO_PROPOSED', verdict: 'worse' }), ...waits('u', { op: 'undo', by: { kind: 'BRAIN', id: null } }) })

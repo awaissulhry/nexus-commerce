@@ -56,25 +56,25 @@ describe('harvest rule words', () => {
 })
 
 describe('history: what became of a harvest', () => {
-  it('status words come from the one delivery set, plus Part live and Undo waits', () => {
-    expect(harvestStatusView('DONE')).toEqual({ word: 'Live', tone: 'success' })
-    expect(harvestStatusView('WRITING').word).toBe('Sent')
-    expect(harvestStatusView('HALF_DONE').word).toBe('Part live')
-    expect(harvestStatusView('UNDO_PROPOSED').word).toBe('Undo waits')
-    expect(harvestStatusView('UNDONE').word).toBe('Undone')
-    expect(harvestStatusView('REFUSED').word).toBe('Failed')
+  it('what became of a harvest, in the words of the page', () => {
+    expect(harvestStatusView('DONE')).toEqual({ word: 'Done', tone: 'success' })
+    expect(harvestStatusView('WRITING').word).toBe('On its way')
+    expect(harvestStatusView('HALF_DONE').word).toBe('Part done')
+    expect(harvestStatusView('UNDO_PROPOSED').word).toBe('Take back waits')
+    expect(harvestStatusView('UNDONE').word).toBe('Taken back')
+    expect(harvestStatusView('REFUSED').word).toBe('Refused')
   })
   it('blocks counts the source and funnel negatives that STAND (landed, not lifted)', () => {
     // The server's count wins (only standing blocks).
     expect(destinationWords(null)).toBe('—')
   })
-  it('never Live for a keyword that no longer runs; undo words as on Terms (re-audit M3)', () => {
+  it('never Done for a keyword that no longer runs; undo words as on Terms (re-audit M3)', () => {
     const stopped = hist({ undo: { available: false, why: 'Nothing of it is left to put back: its keyword is not running and its blocks are lifted.' } })
-    expect(historyStateView(stopped)).toEqual({ word: 'Not running', tone: 'neutral' })
+    expect(historyStateView(stopped)).toEqual({ word: 'Does not run', tone: 'neutral' })
     expect(harvestUndoView(stopped)).toEqual({ kind: 'cant', reason: 'It is taken back already' })
-    expect(historyStateView({ ...hist(), keyword: { state: 'PAUSED' } } as never).word).toBe('Not running')
-    expect(historyStateView({ ...hist(), keyword: { state: 'ENABLED' } } as never).word).toBe('Live')
-    expect(historyStateView(hist()).word).toBe('Live')
+    expect(historyStateView({ ...hist(), keyword: { state: 'PAUSED' } } as never).word).toBe('Does not run')
+    expect(historyStateView({ ...hist(), keyword: { state: 'ENABLED' } } as never).word).toBe('Done')
+    expect(historyStateView(hist()).word).toBe('Done')
   })
   it('Undo is offered, or says why not', () => {
     expect(harvestUndoView(hist())).toEqual({ kind: 'undo' })

@@ -41,7 +41,9 @@ const WEEK_DAYS = 7
 const OPEN = ['pending', 'scheduled', 'approved', 'executing']
 
 /** S11 — the brain row's scope also names the products it runs (`scope.products`). */
-export type HarvestRuleRow = BidRuleRow & { scope: BidRuleRow['scope'] & { products?: Ref[] } }
+/** `looksAfter`: each product of the Brain in each market, also the ones whose harvest is off, with its mode and its campaigns that are looked at. */
+export interface BrainProduct { id: string; name: string; href?: string | null; market: string; mode: BidRuleRow['mode']['set']; campaigns: number }
+export type HarvestRuleRow = BidRuleRow & { scope: BidRuleRow['scope'] & { products?: Ref[]; looksAfter?: BrainProduct[] } }
 
 /**
  * The rule's OWN numbers (they may only narrow the ONE bar, never loosen it): an engine rule's `minOrders` over its
@@ -323,7 +325,7 @@ async function brainMode(market: string | null, posture: AccountPosture) {
   }
   // The products it runs: enrolled, their harvest lever not OFF.
   const runs = perProduct.filter((e) => e.level !== 'OFF')
-  return { set, acts, heldBy: heldBy as Hold | null, also, runs }
+  return { set, acts, heldBy: heldBy as Hold | null, also, runs, all: perProduct }
 }
 
 /** S10 — "Daily · 07:25": the brain's daily harvest run in Rome time (the page's own clock), never UTC. Pure. */
@@ -346,17 +348,17 @@ async function brainRow(a: { market: string | null; now: Date; posture: AccountP
   // S11 — its scope is the products it runs and their SOURCE ad groups (the Sources view's own rows), never the places
   // it harvests into.
   const productIds = [...new Set(mode.runs.map((e) => e.productId))]
-  const sourceRows: Array<{ adGroup: Ref; campaign: Ref }> = []
+  const sourceRows: Array<{ adGroup: Ref; campaign: Ref }> = [], looks = new Map<string, Set<string>>()
   if (productIds.length) {
     const { harvestSources } = await import('./sources.js')
     for (const m of [...new Set(mode.runs.map((e) => e.marketplace))]) {
       const got = await harvestSources({ market: m }, { now: a.now })
-      if ('data' in got) for (const r of got.data.rows) if (r.product && productIds.includes(r.product.id)) sourceRows.push({ adGroup: r.adGroup, campaign: r.campaign })
+      if ('data' in got) for (const r of got.data.rows) if (r.product && productIds.includes(r.product.id)) { sourceRows.push({ adGroup: r.adGroup, campaign: r.campaign }); const k = `${m}|${r.product.id}`; looks.set(k, (looks.get(k) ?? new Set()).add(r.campaign.id)) }
     }
   }
   await a.book.load({ campaigns: [...campaignIds, ...sourceRows.map((r) => r.campaign.id)], adGroups: sourceRows.map((r) => r.adGroup.id) })
   // Re-audit — by the product's NAME, as everywhere else on the page (its SKU only when it has none).
-  const named = new Map((productIds.length ? await prisma.product.findMany({ where: { id: { in: productIds } }, select: { id: true, sku: true, name: true } }) : []).map((p) => [p.id, p.name || p.sku || p.id]))
+  const named = new Map((mode.all.length ? await prisma.product.findMany({ where: { id: { in: [...new Set(mode.all.map((e) => e.productId))] } }, select: { id: true, sku: true, name: true } }) : []).map((p) => [p.id, p.name || p.sku || p.id]))
   const written = records.filter((r) => r.status === 'DONE' || r.status === 'HALF_DONE')
   const waitingIds = records.filter((r) => ['PROPOSED', 'CAMPAIGN_PROPOSED', 'UNDO_PROPOSED'].includes(r.status) && r.approvalId).map((r) => r.approvalId!)
   const waiting = waitingIds.length ? await prisma.agentApproval.count({ where: { id: { in: waitingIds }, status: { in: OPEN } } }) : 0
@@ -366,7 +368,8 @@ async function brainRow(a: { market: string | null; now: Date; posture: AccountP
   return {
     id: BRAIN_ROW_ID, kind: 'brain', name: 'Brain', sentence: 'Harvests each product it runs', market: a.market,
     mode: { set, acts, heldBy, also, autoLocked: null },
-    scope: { ...a.book.refSet(sourceRows.map((r) => r.campaign.id), sourceRows.map((r) => r.adGroup.id)), all: false, product: null, products: productIds.map((id) => productRef(id, named.get(id) ?? id)) },
+    scope: { ...a.book.refSet(sourceRows.map((r) => r.campaign.id), sourceRows.map((r) => r.adGroup.id)), all: false, product: null, products: productIds.map((id) => productRef(id, named.get(id) ?? id)),
+      looksAfter: mode.all.map((e) => ({ ...productRef(e.productId, named.get(e.productId) ?? e.productId), market: e.marketplace, mode: MODE_OF_LEVEL[e.level as AutonomyLevel], campaigns: looks.get(`${e.marketplace}|${e.productId}`)?.size ?? 0 })).sort((x, y) => x.name.localeCompare(y.name) || x.market.localeCompare(y.market)) },
     changed7d: { ...changed, bids: 0, keywords: written.filter((r) => r.keywordTargetId).length },
     last7d: { runs: Math.min(WEEK_DAYS, records.length ? WEEK_DAYS : 0), asks: records.filter((r) => r.approvalId).length, applied: 0, written: written.length, brainInputs: 0, refused: records.filter((r) => r.status === 'REFUSED' || r.status === 'FAILED').length },
     waiting, lastRunAt: lastRun._max.checkedAt?.toISOString() ?? null, nextRunAt: set === 'OFF' ? null : next.toISOString(), firstRunAt: null, thenRunAt: null,
