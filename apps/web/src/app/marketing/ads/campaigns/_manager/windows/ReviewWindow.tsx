@@ -11,7 +11,7 @@ import type { WindowProps } from './Windows'
 
 const WHAT: Partial<Record<Step['kind'], string>> = { budget: 'Budget a day', acos: 'Target ACoS', bid: 'Bid', rate: 'Rate', rates: 'Rate limits', onoff: 'Runs', bids: 'Bid limits', limits: 'Budget limits', places: 'Places', type: 'Bidding type', may: 'Nexus may write', portfolio: 'Portfolio', algo: 'Bid goal', self: 'Bids by itself', name: 'Name', run: 'Runs' }
 export function ReviewWindow({ steps, testMode, onClose, onChanged }: WindowProps & { steps: Step[] }) {
-  const flow = useFlow(onChanged), done = flow.phase === 'done', past = steps.filter((s) => s.past)
+  const flow = useFlow(onChanged, testMode), done = flow.phase === 'done', past = steps.filter((s) => s.past)
   const shops = [...new Set(steps.filter((s) => s.to === 'shop').map((s) => (s.line.channel === 'EBAY' ? 'eBay' : 'Amazon')))]
   return (
     <>

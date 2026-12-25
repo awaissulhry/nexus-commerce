@@ -1,6 +1,8 @@
 /** "Add keywords", "Aim at products", "Block words", "Block products": what is picked, and how it is sent. Pure (`one.vitest.test.ts`). */
+import type { AdsManagerSearchLine } from '@nexus/shared/ads-manager'
 import type { AddResult } from '../../../_shared/adsWrite'
-import { money, readNumber } from '../../_manager/format'
+import { count, money, readNumber } from '../../_manager/format'
+import { MATCH_WORDS } from '../../_manager/levels'
 import { isProductNumber } from '../../_manager/small'
 
 export type WordsKind = 'keywords' | 'products' | 'block' | 'block-products'
@@ -53,6 +55,22 @@ export function requestOf(p: Picked, kind: WordsKind, into: Into): { path: strin
 export const ebayRequest = (list: readonly Picked[], kind: WordsKind, into: Into): { path: string; body: Record<string, unknown> } => blocks(kind)
   ? { path: `/api/ebay-ads/campaigns/${encodeURIComponent(into.campaignId)}/negatives`, body: { adGroupId: into.group!.id, negatives: list.map((p) => ({ text: p.word, matchType: MATCH[p.match] })) } }
   : { path: `/api/ebay-ads/campaigns/${encodeURIComponent(into.campaignId)}/keywords`, body: { adGroupId: into.group!.id, keywords: list.map((p) => ({ text: p.word, matchType: MATCH[p.match], bidCents: Math.round(readNumber(p.bid)! * 100) })) } }
+
+export interface Idea { word: string; why: string; bidCents: number | null }
+type Found = Pick<AdsManagerSearchLine, 'name' | 'currency' | 'via'> & { numbers: Pick<AdsManagerSearchLine['numbers'], 'clicks' | 'orders' | 'spendCents' | 'cpcCents'> }
+/** Searches as ideas. The same search in two ad groups is one idea, with its numbers together; one that sold in any of them is no idea for a block. */
+export function searchIdeas(lines: readonly Found[], kind: WordsKind): Idea[] {
+  const at = new Map<string, { l: Found; clicks: number; orders: number; spend: number | null }>()
+  for (const l of lines) {
+    if (isProductNumber(l.name) !== aimsAtProducts(kind)) continue
+    const word = aimsAtProducts(kind) ? l.name.toUpperCase() : l.name, was = at.get(word), n = l.numbers
+    at.set(word, { l: was?.l ?? l, clicks: (was?.clicks ?? 0) + (n.clicks ?? 0), orders: (was?.orders ?? 0) + (n.orders ?? 0), spend: n.spendCents == null ? was?.spend ?? null : (was?.spend ?? 0) + n.spendCents })
+  }
+  return [...at].filter(([, x]) => !blocks(kind) || !x.orders).map(([word, { l, clicks, orders, spend }]) => ({
+    word, bidCents: spend != null && clicks ? Math.round(spend / clicks) : l.numbers.cpcCents,
+    why: blocks(kind) ? `${count(clicks)} ${clicks === 1 ? 'click' : 'clicks'}, no sale${spend == null ? '' : `, ${money(spend, l.currency)}`}` : `${count(orders)} ${orders === 1 ? 'order' : 'orders'}${l.via !== 'other' ? `, came in by ${MATCH_WORDS[l.via] ?? l.via}` : ''}`,
+  }))
+}
 
 export interface Said { p: Picked; r: AddResult }
 /** "3 added at Amazon, 1 saved in Nexus only, 2 refused". */

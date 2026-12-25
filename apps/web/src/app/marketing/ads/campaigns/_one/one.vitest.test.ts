@@ -9,13 +9,13 @@ import type { Suggestion } from '../../suggestions/_shared/types'
 import { backFor, fits, fromTo, whatWords, whoWords } from './history'
 import { listingOf } from './listings'
 import { agoWords, oneTiles } from './numbers'
-import { bestWords, blocksOf, canGuard, nextStep, type Contest, type Term } from './pageone'
+import { bestWords, blocksOf, canGuard, guardWords, nextStep, type Contest, type Term } from './pageone'
 import { blockPlan, campaignNamePlan, lastDayPlan, lockPlan, posturePlan, rateLimitsPlan, rateWayPlan, resendStep } from './plans'
 import { groupSteps, stepsOf, wrongIn } from './settings'
 import { LEVEL_OF, PORTFOLIO_TABS, campaignTabs, fromOld, groupTabs, isId, tabOf } from './tabs'
 import { readWords } from './unread'
 import { driftWords, ebayAsk, ruleAsk } from './waiting'
-import { ebayRequest, kindsOf, matchesOf, plus, requestOf, saidWords, wordsIn, wrong, type Into } from './windows/words'
+import { ebayRequest, kindsOf, matchesOf, plus, requestOf, saidWords, searchIdeas, wordsIn, wrong, type Into } from './windows/words'
 
 const YES = { mayWrite: 'yes' as const, why: null }, READ = { mayWrite: 'read' as const, why: 'Writing is off for this market.' }
 const camp = (over: Partial<AdsManagerCampaignLine> = {}): AdsManagerCampaignLine => ({
@@ -240,4 +240,27 @@ describe('page one and shared words', () => {
 it('an ad of eBay as the listing its windows take', () => {
   const a = { key: 'ebay:a', id: 'a', shopItem: '256', market: 'UK', name: 'Boot', currency: 'GBP', priceCents: 9900, stock: 3, losesOverPct: 38, product: null, campaign: { id: 'e1', name: 'G' }, listing: { ratePct: 8, hidden: null, label: 'Main', aliasId: null }, numbers: { ...camp().numbers } } as unknown as AdsManagerAdLine
   expect(listingOf(a)).toMatchObject({ itemId: '256', marketplace: 'EBAY_GB', matched: false, losesOver: 38, runs: [{ id: 'e1', general: true, ratePct: 8 }] })
+})
+
+describe('ideas from searches', () => {
+  const found = (name: string, clicks: number, orders: number, spendCents: number | null, via = 'broad') => ({ name, currency: 'EUR', via: via as 'broad', numbers: { clicks, orders, spendCents, cpcCents: 10 } })
+  it('the same search in two ad groups is one idea, with its numbers together', () => {
+    expect(searchIdeas([found('b0aaaaaaaa', 4, 0, 303), found('B0AAAAAAAA', 1, 0, 76), found('red boots', 9, 0, 500)], 'block-products')).toEqual([{ word: 'B0AAAAAAAA', bidCents: 76, why: '5 clicks, no sale, €3.79' }])
+    expect(searchIdeas([found('red boots', 1, 0, null), found('b0aaaaaaaa', 4, 0, 303)], 'block')).toEqual([{ word: 'red boots', bidCents: 10, why: '1 click, no sale' }])
+  })
+  it('a search that sold in one ad group is no idea for a block, and is one for a keyword', () => {
+    const lines = [found('red boots', 9, 0, 450), found('red boots', 1, 1, 50)]
+    expect(searchIdeas(lines, 'block')).toEqual([])
+    expect(searchIdeas(lines, 'keywords')[0]).toMatchObject({ word: 'red boots', bidCents: 50 })
+  })
+})
+
+describe('what the guard of page one saw', () => {
+  const seen = (rest: string) => guardWords(`impression share 21.50% (the set's ASINs, Brand Analytics week of 2026-03-01, computed by Nexus)${rest}`)
+  it('says it in plain words', () => {
+    expect([seen(' below target 40%'), seen(' below target 40% but the family daily cap is spent'), seen(' below target but at the 90¢ ceiling'), seen(' holds target 20% — decaying to find the floor'), seen(': holding target at the floor bid'), seen(': already stepped on this week; the next share step waits for a newer Brand Analytics week')])
+      .toEqual(['Seen 21.5%, you want 40%', 'Seen 21.5%, you want 40%, but the money of the day is used', 'Seen 21.5%, and the highest bid is reached', 'Seen 21.5%: enough. It tries a lower bid', 'Seen 21.5%: enough, at the lowest bid', 'Seen 21.5%. One step a week: it waits for the next report'])
+    expect([guardWords('ACOS 88% over the family cap 30% (30 days)'), guardWords('Coverage engine: €64 in 30d with no sales'), guardWords('no target share set for this term'), guardWords('share unmeasured — no row'), guardWords(null), guardWords('something new')])
+      .toEqual(['ACoS 88%, over your 30%', '€64 in 30 days and no sale', 'You did not say how much you want', 'Amazon did not measure it this week', '–', 'something new'])
+  })
 })

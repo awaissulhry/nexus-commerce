@@ -33,7 +33,7 @@ export interface Flow {
   busy: boolean
 }
 
-export function useFlow(onChanged: (o: readonly Outcome[]) => void): Flow {
+export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The window knows it: a listing of eBay does not say it by itself. */ test = false): Flow {
   const [phase, setPhase] = useState<Phase>('look')
   const [asked, setAsked] = useState<Step[]>([])
   const [outcomes, setOutcomes] = useState<Outcome[]>([])
@@ -42,7 +42,7 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void): Flow {
   const run = async (steps: Step[], over: boolean, before: Outcome[]) => {
     setPhase('sending'); setDone(0)
     // In test mode nothing is on its way to a shop: it is saved here, and can be taken back.
-    const got = (await sendSteps(steps, { over, told: (o) => setDone((n) => n + o.length) })).map((o): Outcome => (o.state === 'on_its_way' && isTest(o.step.line) ? { ...o, state: 'saved' } : o))
+    const got = (await sendSteps(steps, { over, told: (o) => setDone((n) => n + o.length) })).map((o): Outcome => (o.state === 'on_its_way' && (test || isTest(o.step.line)) ? { ...o, state: 'saved' } : o))
     const all = [...before, ...got]
     setOutcomes(all); setPhase('done'); onChanged(all)
   }

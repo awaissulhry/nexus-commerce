@@ -11,7 +11,7 @@ import { campaignNamePlan, lastDayPlan, rateWayPlan, type RateWay } from './plan
 
 export type Pair = [string | null, string | null]
 /** Only what a person touched is in it. */
-export interface Form { name?: string; portfolio?: { id: string; name: string } | null; ends?: string | null; budget?: string; limits?: Pair; bids?: Pair; acos?: string | null; algo?: BidGoal; type?: BiddingType; places?: Partial<Record<Lane, number>>; way?: { by: 'fixed' | 'shop'; pct: string }; start?: string }
+export interface Form { name?: string; portfolio?: { id: string; name: string } | null; ends?: string | null; budget?: string; limits?: Pair; bids?: Pair; acos?: string | null; algo?: BidGoal | null; type?: BiddingType; places?: Partial<Record<Lane, number>>; way?: { by: 'fixed' | 'shop'; pct: string }; start?: string }
 export const euro = (cents: number | null | undefined): string | null => (cents == null ? null : (cents / 100).toFixed(2))
 export const CODE: Record<string, BiddingType> = { down_only: 'LEGACY_FOR_SALES', up_and_down: 'AUTO_FOR_SALES', fixed: 'MANUAL' }
 

@@ -102,7 +102,7 @@ export const kindWords = (l: Pick<AdsManagerCampaignLine, 'kind' | 'market'>) =>
 export const setterWords = (s: AdsManagerSetBy | null | undefined): string => (!s ? DASH : s.kind === 'engine' && s.name ? s.name : SETTER_WORDS[s.kind])
 const setterTitle = (s: AdsManagerSetBy): string => [s.name && `${SETTER_WORDS[s.kind]}: ${s.name}`, s.also.length > 0 && `Also set up to write it: ${s.also.map((a) => a.name ?? SETTER_WORDS[a.kind]).join(', ')}`].filter(Boolean).join('. ')
 const whoCell = (s: AdsManagerSetBy | null | undefined): Drawn => (!s ? muted(DASH) : tag(s.kind === 'nobody' ? 'warning' : s.kind === 'person' ? 'neutral' : 'info', setterWords(s), setterTitle(s) || undefined))
-const lowWords = (low: NonNullable<AdsManagerCampaignLine['low']>) => isGoingBack(low) ? 'The stop is over. The shop gets the old bids now, one after the other' : `Bids are held very low since ${whenWords(low.since)}, by ${low.by.name ?? SETTER_WORDS[low.by.kind]}. The normal bids come back`
+const lowWords = (low: NonNullable<AdsManagerCampaignLine['low']>) => isGoingBack(low) ? 'The stop is over. The shop gets the old bids now, one after the other' : `Bids are held very low since ${whenWords(low.since)}${low.by.kind === 'nobody' ? '' : `, by ${low.by.name ?? SETTER_WORDS[low.by.kind]}`}. The normal bids come back`
 const total = (r: Row): Drawn | undefined => (r.kind === 'total' && r.plain ? h('b', '', r.name) : r.kind === 'total' ? h('span', 'am-lv', mark(r.channel), h('b', '', r.name), h('span', 'am-small am-sub', count(r.lines))) : undefined)
 
 const runs = (o: { on: boolean; held: string | null; name: string; word?: string; act?: string }): Drawn => {

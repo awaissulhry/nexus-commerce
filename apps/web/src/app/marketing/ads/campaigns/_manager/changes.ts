@@ -41,7 +41,8 @@ export interface Asked {
   may?: { on: boolean; /** Give bids that are held low back before Nexus may not write any more. */ lowFirst: boolean }
   portfolio?: { id: string; name: string } | null
   self?: boolean
-  algo?: BidGoal
+  /** null: no goal. */
+  algo?: BidGoal | null
   /** Budget rules to put on (true) or take off (false); a rule not in it stays as it is. */
   rule?: Record<string, boolean>
 }
@@ -246,7 +247,7 @@ export function planOf(l: Line, k: Kind, asked: Asked, o: { budgetRules?: readon
       return step(asked.portfolio?.name ?? 'None', campaign(l, { portfolioId: asked.portfolio?.id ?? null }))
     }
     case 'self': return asked.self === undefined || asked.self === (s?.bidsByItself ?? false) ? same : step(asked.self ? 'On' : 'Off', automation(l, { bidAutomation: asked.self }), { back: automation(l, { bidAutomation: !asked.self }) })
-    case 'algo': return !asked.algo || asked.algo === s?.bidGoal ? same : step(GOAL_WORDS[asked.algo], automation(l, { bidAlgorithm: asked.algo }), s?.bidGoal ? { back: automation(l, { bidAlgorithm: s.bidGoal }) } : {})
+    case 'algo': return asked.algo === undefined || asked.algo === (s?.bidGoal ?? null) ? same : step(goalWords(asked.algo), automation(l, { bidAlgorithm: asked.algo }), { back: automation(l, { bidAlgorithm: s?.bidGoal ?? null }) })
     case 'rule': {
       const has = [...(o.budgetRules ?? [])], want = asked.rule ?? {}
       const next = [...new Set([...has.filter((id) => want[id] !== false), ...Object.keys(want).filter((id) => want[id])])]

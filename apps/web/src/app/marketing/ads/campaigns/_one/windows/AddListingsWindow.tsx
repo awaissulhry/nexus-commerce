@@ -21,7 +21,7 @@ const pickOf = (l: EbayListing): Pick_ => ({ id: l.itemId, name: l.title, imageU
 const MOST = 60
 
 export function AddListingsWindow({ line, onClose, onChanged }: { line: AdsManagerCampaignLine; onClose: () => void; onChanged: (o: readonly Outcome[]) => void }) {
-  const flow = useFlow(onChanged), general = line.kind === 'ebay_general', shopRate = line.settings?.rateBy === 'shop', marketplace = marketplaceOf(line.market)
+  const flow = useFlow(onChanged, isTest(line)), general = line.kind === 'ebay_general', shopRate = line.settings?.rateBy === 'shop', marketplace = marketplaceOf(line.market)
   const read = useRead<WireListings>(`/ebay-ads/products?${new URLSearchParams({ marketplace })}`), [q, setQ] = useState(''), [from, setFrom] = useState<'find' | 'type'>('find'), [typed, setTyped] = useState(''), [list, setList] = useState<Pick_[]>([]), [rate, setRate] = useState(line.settings?.ratePct ?? 8), [why, setWhy] = useState('')
   const all = useMemo(() => (read.data ? listingGroups(read.data, new Map()).flatMap((g) => g.listings).filter((l) => l.market === line.market) : null), [read.data, line.market])
   const found = useMemo(() => { const w = q.trim().toLowerCase(); return (all ?? []).filter((l) => !w || l.title.toLowerCase().includes(w) || l.itemId.includes(w)) }, [all, q])

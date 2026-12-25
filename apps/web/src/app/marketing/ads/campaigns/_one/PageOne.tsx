@@ -11,7 +11,7 @@ import { count, dayWords, money, percent, readNumber, whenCap } from '../_manage
 import { Card, Go, NotRead, Reading } from '../_manager/parts'
 import { getJson, noteChange, useRead } from '../_manager/read'
 import { post } from '../_manager/send'
-import { ENOUGH_VIEWS, bidWords, canGuard, nextStep, partOf, seenWords, type Cockpit, type CoverageSet, type LogRow, type Preview, type Term, type WeekRow } from './pageone'
+import { ENOUGH_VIEWS, bidWords, canGuard, guardWords, nextStep, partOf, seenWords, type Cockpit, type CoverageSet, type LogRow, type Preview, type Term, type WeekRow } from './pageone'
 
 const GUARD = { off: { word: 'Off', tone: 'neutral' as const }, observe: { word: 'Watch', tone: 'info' as const }, auto: { word: 'Auto', tone: 'positive' as const } }
 /** One write; null when it worked. */
@@ -64,7 +64,7 @@ export function PageOne({ head, cockpit, cockpitError, held, onCockpit }: { head
 function Doing({ now, currency }: { now: Preview; currency: string | null }) {
   return (
     <section className="am-doc" aria-label="What it would do now"><section><h4 className="am-h">What it would do now</h4><p className="am-sub">{count(now.termsEvaluated)} searches looked at: {now.ups} up, {now.downs} down, {now.holds} stay.{now.controlsSkipped > 0 && ` ${now.controlsSkipped} left alone.`} Nothing is sent.</p></section>
-      {now.decisions.length > 0 && <SummaryTable label="What it would do now" density="roomy" stackOnPhone columns={['Search', 'What', 'Bid', 'Why', 'Campaign']} widths={['23%', '9%', '16%', '26%', '26%']} align={[undefined, undefined, 'right', 'left', 'left']} rows={now.decisions.map((d, i) => ({ id: `${d.term}${i}`, cells: [<b key="b">{d.term}</b>, <Tag key="t" tone={d.action === 'hold' ? 'neutral' : 'info'}>{d.action === 'up' ? 'Up' : d.action === 'down' ? 'Down' : 'Stays'}</Tag>, <b key="n" className={d.action === 'hold' ? 'am-muted' : 'am-new'}>{bidWords(d, currency)}</b>, d.reason, <span key="c" className="am-sub">{d.campaignName}</span>] }))} />}
+      {now.decisions.length > 0 && <SummaryTable label="What it would do now" density="roomy" stackOnPhone columns={['Search', 'What', 'Bid', 'Why', 'Campaign']} widths={['23%', '9%', '16%', '26%', '26%']} align={[undefined, undefined, 'right', 'left', 'left']} rows={now.decisions.map((d, i) => ({ id: `${d.term}${i}`, cells: [<b key="b">{d.term}</b>, <Tag key="t" tone={d.action === 'hold' ? 'neutral' : 'info'}>{d.action === 'up' ? 'Up' : d.action === 'down' ? 'Down' : 'Stays'}</Tag>, <b key="n" className={d.action === 'hold' ? 'am-muted' : 'am-new'}>{bidWords(d, currency)}</b>, guardWords(d.reason), <span key="c" className="am-sub">{d.campaignName}</span>] }))} />}
     </section>
   )
 }
@@ -94,7 +94,7 @@ function Log({ campaigns, currency, on }: { campaigns: string[] | null; currency
   return (
     <Card title="What it did" sub="Only for this portfolio, the last 14 days.">
       {!read.data || !rows ? <Reading rows={3} label="what the guard did" /> : !rows.length ? <EmptyState title="It moved no bid yet" description={on ? 'It looks every morning. A line comes when a bid would really move.' : 'The guard is off, so it does not look here.'} />
-        : <SummaryTable label="What it did" density="roomy" stackOnPhone columns={['When', 'Search', 'What it saw', 'What it did', 'Campaign']} widths={['13%', '22%', '25%', '20%', '20%']} align={[undefined, undefined, 'left', 'left', 'left']} rows={rows.slice(0, 50).map((r, i) => ({ id: `${r.at}${i}`, cells: [whenCap(r.at), <b key="b">{r.term ?? '–'}</b>, r.reason ?? '–', `${r.kind === 'observed' ? 'Would ' : ''}${r.action === 'up' ? (r.kind === 'observed' ? 'raise' : 'Raised') : r.kind === 'observed' ? 'lower' : 'Lowered'} ${money(r.fromCents, currency)} → ${money(r.toCents, currency)}${r.kind === 'observed' ? ' (Watch)' : ''}`, <span key="c" className="am-sub">{r.campaignName}</span>] }))} />}
+        : <SummaryTable label="What it did" density="roomy" stackOnPhone columns={['When', 'Search', 'What it saw', 'What it did', 'Campaign']} widths={['13%', '22%', '25%', '20%', '20%']} align={[undefined, undefined, 'left', 'left', 'left']} rows={rows.slice(0, 50).map((r, i) => ({ id: `${r.at}${i}`, cells: [whenCap(r.at), <b key="b">{r.term ?? '–'}</b>, guardWords(r.reason), `${r.kind === 'observed' ? 'Would ' : ''}${r.action === 'up' ? (r.kind === 'observed' ? 'raise' : 'Raised') : r.kind === 'observed' ? 'lower' : 'Lowered'} ${money(r.fromCents, currency)} → ${money(r.toCents, currency)}${r.kind === 'observed' ? ' (Watch)' : ''}`, <span key="c" className="am-sub">{r.campaignName}</span>] }))} />}
       <p className="am-help"><Info size={14} aria-hidden /><span>“Leave alone” keeps a search out of it. So you see if the others grow by the guard, or by the season.</span></p>
     </Card>
   )

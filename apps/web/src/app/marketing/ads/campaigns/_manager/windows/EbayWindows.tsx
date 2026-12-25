@@ -37,7 +37,7 @@ export const promoteStep = (l: { key: string; id: string; name: string; channel:
 const removeSteps = (l: EbayListing): Step[] => l.runs.filter((r) => r.general).map((r): Step => ({ id: `out:${l.key}:${r.id}`, kind: 'run', line: lineOf(l), now: r.name, next: 'Out of the ads', to: 'shop', stops: true, many: `ebay:remove:${r.id}`, req: { method: 'POST', path: `${E}/campaigns/${encodeURIComponent(r.id)}/ads/remove`, body: { listingIds: [l.itemId] } } }))
 
 export function PromoteWindow({ listings, chosen, testMode, onClose, onChanged }: Pick<WindowProps, 'testMode' | 'onClose'> & { onChanged: Changed; listings?: string[]; chosen?: EbayListing[] }) {
-  const flow = useFlow(onChanged), list = chosen ?? [], markets = [...new Set(list.map((l) => l.market))], camps = useGeneral(markets.length === 1 ? markets[0]! : null)
+  const flow = useFlow(onChanged, testMode), list = chosen ?? [], markets = [...new Set(list.map((l) => l.market))], camps = useGeneral(markets.length === 1 ? markets[0]! : null)
   const [camp, setCamp] = useState(''), [rate, setRate] = useState(8), [why, setWhy] = useState(''), [pasted, setPasted] = useState((listings ?? []).join('\n'))
   useEffect(() => { if (!camp && camps.list?.[0]) setCamp(camps.list[0].id) }, [camps.list, camp])
   const c = camps.list?.find((x) => x.id === camp), numbers = pasted.split(/[\s,;]+/).filter((x) => /^\d{9,15}$/.test(x)), over = list.filter((l) => l.losesOver != null && rate > l.losesOver)
@@ -84,7 +84,7 @@ export function CostWindow({ l, onClose, onDone }: { l: EbayListing; onClose: ()
 
 /** Rates of the ticked listings in their General campaigns. */
 export function RateWindow({ list, testMode, onClose, onChanged }: { list: EbayListing[]; testMode: boolean; onClose: () => void; onChanged: Changed }) {
-  const flow = useFlow(onChanged), one = list.length === 1, [how, setHow] = useState<'earn' | 'set' | 'up' | 'down'>(one ? 'set' : 'up'), [text, setText] = useState(one ? String(generalRate(list[0]!) ?? 8) : '10'), [why, setWhy] = useState(''), n = readNumber(text)
+  const flow = useFlow(onChanged, testMode), one = list.length === 1, [how, setHow] = useState<'earn' | 'set' | 'up' | 'down'>(one ? 'set' : 'up'), [text, setText] = useState(one ? String(generalRate(list[0]!) ?? 8) : '10'), [why, setWhy] = useState(''), n = readNumber(text)
   // "Part of what it earns": 70% of the part of the price that is left before ads. A listing without a cost keeps its rate.
   const next = (l: EbayListing, was: number) => (n == null || (how === 'earn' && l.losesOver == null) ? was : Math.min(100, Math.max(2, Math.round((how === 'earn' ? (l.losesOver! * n) / 100 : how === 'set' ? n : was * (1 + (how === 'up' ? n : -n) / 100)) * 10) / 10)))
   const able = list.flatMap((l) => l.runs.filter((r) => r.general && r.ratePct != null).map((r) => ({ l, r, to: next(l, r.ratePct!) }))), over = able.filter(({ l, to }) => l.losesOver != null && to > l.losesOver), costless = how === 'earn' ? able.filter(({ l }) => l.losesOver == null).length : 0, many = new Set(able.map((x) => x.r.id)).size > 1
@@ -106,13 +106,13 @@ export function RateWindow({ list, testMode, onClose, onChanged }: { list: EbayL
 }
 
 export function TakeOutWindow({ list, testMode, onClose, onChanged }: { list: EbayListing[]; testMode: boolean; onClose: () => void; onChanged: Changed }) {
-  const flow = useFlow(onChanged), steps = list.flatMap(removeSteps), done = flow.phase === 'done'
+  const flow = useFlow(onChanged, testMode), steps = list.flatMap(removeSteps), done = flow.phase === 'done'
   return <Modal open onClose={onClose} size="lg" title={done ? outcomeWords(flow.outcomes) : `Take ${list.length === 1 ? `“${list[0]!.title}”` : `${list.length} listings`} out of the ads?`} subtitle={done ? undefined : 'They stay for sale on eBay, only the ad ends. You can promote them again at any time.'} footer={done ? <DoneFoot flow={flow} onClose={onClose} test={testMode} /> : <><GoesTo to={testMode ? 'Nexus' : 'eBay'} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={flow.phase === 'sending'} heldReason={steps.length ? null : 'They are in no General campaign'} onClick={() => flow.start(steps)}>Take {steps.length} out</Go></>}>{done ? <Results outcomes={flow.outcomes} noun="Listing" /> : <SummaryTable label="Listings" density="roomy" stackOnPhone columns={['Listing', 'Campaign']} rows={steps.map((s) => ({ id: s.id, cells: [<b key="n">{s.line.name}</b>, s.now] }))} />}</Modal>
 }
 
 /** One product in one market: which of its listings should get the ads? */
 export function WinsWindow({ g, testMode, onClose, onChanged }: { g: ListingGroup; testMode: boolean; onClose: () => void; onChanged: Changed }) {
-  const flow = useFlow(onChanged), [how, setHow] = useState<'all' | 'best' | 'pick'>(g.best ? 'best' : 'pick'), [on, setOn] = useState<string[]>(g.listings.filter((l) => l.runs.some((r) => r.general)).map((l) => l.key))
+  const flow = useFlow(onChanged, testMode), [how, setHow] = useState<'all' | 'best' | 'pick'>(g.best ? 'best' : 'pick'), [on, setOn] = useState<string[]>(g.listings.filter((l) => l.runs.some((r) => r.general)).map((l) => l.key))
   const home = useMemo(() => { const from = g.best ?? g.listings.find((l) => l.runs.some((r) => r.general)); const r = from?.runs.find((x) => x.general); return r && from ? { id: r.id, name: r.name, marketplace: from.marketplace, rate: r.ratePct ?? 8 } : null }, [g])
   const [rate, setRate] = useState(home?.rate ?? 8), want = new Set(how === 'all' ? g.listings.map((l) => l.key) : how === 'best' ? (g.best ? [g.best.key] : []) : on)
   const steps = g.listings.flatMap((l) => { const has = l.runs.some((r) => r.general); return want.has(l.key) && !has && home ? [promoteStep(lineOf(l), home, rate, '')] : !want.has(l.key) && has ? removeSteps(l) : [] })

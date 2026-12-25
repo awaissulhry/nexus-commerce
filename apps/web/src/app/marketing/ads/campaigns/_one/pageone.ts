@@ -51,6 +51,32 @@ export function bestWords(reason: string): string {
   return /highest bid/i.test(reason) ? 'Highest bid, nobody saw it yet' : reason
 }
 
+/** What the guard saw, in plain words; the server says it in its own (ads-coverage-engine.service.ts). */
+export function guardWords(reason: string | null | undefined): string {
+  const r = (reason ?? '').replace(/^Coverage engine: /, ''), at = (x: RegExp) => x.exec(r)
+  const pct = (v: string) => (v.startsWith('<') ? v : `${Number(Number.parseFloat(v).toFixed(1))}%`)
+  let m = at(/ACOS (\d+)% over the family cap ([\d.]+)%/)
+  if (m) return `ACoS ${m[1]}%, over your ${m[2]}%`
+  if (/^ACOS over cap/.test(r)) return 'ACoS is over your limit, and the bid is the lowest already'
+  if ((m = at(/^(\D?[\d.,]+) in 30d with no sales/))) return `${m[1]} in 30 days and no sale`
+  if (/^wasteful but/.test(r)) return 'It only costs, and the bid is the lowest already'
+  if (/^no target share/.test(r)) return 'You did not say how much you want'
+  if (/^share unmeasured/.test(r)) return 'Amazon did not measure it this week'
+  if ((m = at(/share ([<\d.]+%) vs target ([\d.]+)/))) return `Seen ${pct(m[1]!)}, you want ${m[2]}%`
+  const seen = at(/impression share (\S+)/)
+  if (!seen) return r || '–'
+  const now = `Seen ${pct(seen[1]!)}`, want = at(/target ([\d.]+)%/)?.[1]
+  if (/already stepped on this week/.test(r)) return `${now}. One step a week: it waits for the next report`
+  if (/daily cap is spent/.test(r)) return `${now}, you want ${want}%, but the money of the day is used`
+  if (/ceiling/.test(r)) return `${now}, and the highest bid is reached`
+  if (/below target/.test(r)) return `${now}, you want ${want}%`
+  if (/decaying/.test(r)) return `${now}: enough. It tries a lower bid`
+  return /holding target/.test(r) ? `${now}: enough, at the lowest bid` : now
+}
+
+/** "Lumenor | SP | Exact | IT" → "Exact | IT": inside one portfolio the first words are the same. */
+export const shortName = (name: string): string => name.split(' | ').slice(2).join(' | ') || name
+
 export interface Block { contest: Contest; campaign: Contender; path: string; body: Record<string, unknown> }
 /** The word stays in the best place and is blocked, exact, in all others. Amazon needs each campaign's own number. */
 export function blocksOf(contests: readonly Contest[], campaigns: ReadonlyMap<string, Pick<AdsManagerCampaignLine, 'shopId' | 'market'>>): { blocks: Block[]; out: Array<{ name: string; why: string }> } {

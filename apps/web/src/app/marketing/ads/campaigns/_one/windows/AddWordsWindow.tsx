@@ -17,10 +17,8 @@ import { MATCH_WORDS } from '../../_manager/levels'
 import { Go, GoesTo, NotRead, Reading } from '../../_manager/parts'
 import { getJson, noteChange } from '../../_manager/read'
 import { post, type Outcome } from '../../_manager/send'
-import { isProductNumber } from '../../_manager/small'
-import { aimsAtProducts, blocks, ebayRequest, kindsOf, lowestBid, matchesOf, plus, requestOf, same, saidWords, wordsIn, wrong, type Into, type Match, type Picked, type Said, type WordsKind } from './words'
+import { aimsAtProducts, blocks, ebayRequest, kindsOf, lowestBid, matchesOf, plus, requestOf, same, saidWords, searchIdeas, wordsIn, wrong, type Idea, type Into, type Match, type Picked, type Said, type WordsKind } from './words'
 
-interface Idea { word: string; why: string; bidCents: number | null }
 interface List { id: string; name: string; terms: number }
 const WORDS: Record<WordsKind, { title: string; sub: string; none: string }> = {
   keywords: { title: 'Add keywords', sub: 'Bid on these words.', none: 'No search of this campaign sold without a keyword in these days. Type your words, or take one of your lists.' },
@@ -49,7 +47,7 @@ function useIdeas(kind: WordsKind, line: AdsManagerCampaignLine, days: { from: s
     }
     // Amazon answers a product's page with its number: those are ideas for products, all others for words.
     searches(blocks(kind) ? { state: 'new', ...(ebay ? {} : { job: 'clicks_no_sale' }), sort: 'spend' } : { job: 'sold_no_keyword', sort: 'orders' })
-      .then((a) => done(a.lines.filter((l) => isProductNumber(l.name) === aimsAtProducts(kind) && (!blocks(kind) || !(l.numbers.orders ?? 0))).map((l) => ({ word: aimsAtProducts(kind) ? l.name.toUpperCase() : l.name, bidCents: l.numbers.cpcCents, why: blocks(kind) ? `${count(l.numbers.clicks)} clicks, no sale, ${money(l.numbers.spendCents, l.currency)}` : `${count(l.numbers.orders)} ${l.numbers.orders === 1 ? 'order' : 'orders'}${l.via !== 'other' ? `, came in by ${MATCH_WORDS[l.via] ?? l.via}` : ''}` }))))
+      .then((a) => done(searchIdeas(a.lines, kind)))
       .catch(failed)
     return () => { on = false }
   }, [kind, line.id, line.market, ebay, days?.from, days?.to]) // eslint-disable-line react-hooks/exhaustive-deps
