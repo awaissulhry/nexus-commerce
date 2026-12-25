@@ -1,6 +1,10 @@
 /* B-TH-299 — the Files view (T9): one record's files in a centred window. DS tokens only. */
 
 .fw-rtv { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+/* On a phone a button with a long line ("Share with …", "Mark as a document with prices") goes on below inside its own border, never over the edge. */
+@media (max-width: 760px) {
+  .fw-rtv .nds-btn:not(.icon, .link) { min-width: 0; max-width: 100%; height: auto; min-height: 28px; padding-block: var(--nds-space-4); white-space: normal; text-align: start; }
+}
 .fw-rtv-muted { color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); font-weight: 400; }
 .fw-rtv-held { margin: 0; display: flex; align-items: center; gap: var(--nds-space-6); padding: var(--nds-space-10) var(--nds-space-12); border: 1px dashed var(--nds-border-strong); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .fw-rtv-refused { margin: var(--nds-space-4) 0 0; padding-left: var(--nds-space-16); font-size: var(--nds-font-size-sm); }

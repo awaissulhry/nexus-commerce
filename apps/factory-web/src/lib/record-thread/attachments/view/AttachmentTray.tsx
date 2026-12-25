@@ -104,7 +104,7 @@ function PictureInBox({ file, onRemove, onRetry }: { file: DraftFile; onRemove: 
   const src = broken ? null : (file.preview ?? small ?? null)
   const failed = file.phase === 'failed'
   return (
-    <li className={`fw-rt-look${failed ? ' is-failed' : ''}`} title={failed ? t('tray.failed', { reason: t(file.problem?.key ?? 'failed.failed') }) : file.name}>
+    <li className={`fw-rt-look${src ? '' : ' is-named'}${failed ? ' is-failed' : ''}`} title={failed ? t('tray.failed', { reason: t(file.problem?.key ?? 'failed.failed') }) : file.name}>
       {src ? <img src={src} alt={file.name} onError={() => setBroken(true)} /> : <span className="fw-rt-look-none"><ImageIcon size={22} aria-hidden /><span>{file.name}</span></span>}
       {file.phase === 'uploading' ? <ProgressBar className="fw-rt-look-bar" ariaLabel={t('tray.uploadingOf', { name: file.name })} value={file.progress ?? null} indeterminate={file.progress === undefined} height={4} /> : null}
       {failed ? (
