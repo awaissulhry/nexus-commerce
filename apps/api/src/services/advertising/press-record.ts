@@ -34,7 +34,12 @@ export async function recordStopFirst(tx: Tx, id: string, by: string | null): Pr
 export function keepAlive(press: Press): () => void {
   const beat = setInterval(() => {
     prisma.adPress.updateMany({ where: { id: press.id, closedAt: null, stoppedAt: null }, data: { aliveAt: new Date() } })
-      .then(async ({ count }) => { if (!count) press.stopped ??= whoStopped(await prisma.adPress.findUnique({ where: { id: press.id }, select: { stoppedAt: true, closedAt: true } })) })
+      .then(async ({ count }) => {
+        if (count) return
+        const by = whoStopped(await prisma.adPress.findUnique({ where: { id: press.id }, select: { stoppedAt: true, closedAt: true } }))
+        // Once it is closing (`stopUntil`), its own close says who stopped it: the row is closed then, and that is no stop.
+        if (!press.stopUntil) press.stopped ??= by
+      })
       .catch((err: unknown) => logger.warn('[person-press] the press could not say that it is alive', { pressId: press.id, error: err instanceof Error ? err.message : String(err) }))
   }, BEAT_MS)
   beat.unref?.()

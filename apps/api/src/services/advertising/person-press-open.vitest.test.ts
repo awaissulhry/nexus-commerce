@@ -166,9 +166,10 @@ describe('a yes that is stopped before it is marked as answered stays a question
     let some = 0
     for (let round = 0; round < 12; round++) {
       await inside(async () => { await db().adsRuleSuggestion.updateMany({ data: { status: 'pending', decidedAt: null } }); await db().adTarget.updateMany({ where: { id: { startsWith: 'b' } }, data: { bidCents: 50 } }); await db().adMutation.deleteMany({}); await db().outboundSyncQueue.deleteMany({}) })
-      let id = ''; const pressed = inside(() => inPress(WINDOW, 'user:u-1', async () => { id = personsWindow()!.press.id; for (let k = 0; k < 5; k++) await applySuggestion(`m${k}`, {}, 'user:u-1', { stopWindow: 'person' }) }))
-      await new Promise((done) => { setTimeout(done, 20 + round * 25) }); const stopped = await inside(() => stopPress(id)); await pressed
-      expect(stopped.ok).toBe(true); some += stopped.count
+      let opened = (_id: string) => undefined as void; const open = new Promise<string>((done) => { opened = done })
+      const pressed = inside(() => inPress(WINDOW, 'user:u-1', async () => { opened(personsWindow()!.press.id); for (let k = 0; k < 5; k++) await applySuggestion(`m${k}`, {}, 'user:u-1', { stopWindow: 'person' }) }))
+      const id = await open; await new Promise((done) => { setTimeout(done, 20 + round * 25) }); const stopped = await inside(() => stopPress(id)); await pressed
+      expect(stopped).toMatchObject({ ok: true, error: null }); some += stopped.count
       expect([await rows('PENDING'), await inside(() => db().adsRuleSuggestion.count({ where: { status: 'applied' } }))]).toEqual([0, 0])
     }
     expect(some).toBeGreaterThan(0)
@@ -221,6 +222,18 @@ describe('the process ends in the middle of a press', () => {
     await reached; at(240); await drain(); go()
     const [one, two] = await pressed; expect(one).toMatchObject({ ok: true, stopUntil: null }); expect(two).toMatchObject({ ok: false, error: expect.stringMatching(/^not sent: .*so Nexus stopped it/) })
     expect(await nexus()).toMatchObject({ t1: [35, null], t2: [60, null] }); at(4_000); await drain(); expect(world.sent).toEqual([])
+  })
+  it('a sign of life that arrives while the press closes well: it was not stopped, and nobody says so', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: Date.now() })
+    let press!: ReturnType<typeof personsWindow> & object, late = () => undefined as void, there = () => undefined as void
+    const closed = new Promise<void>((done) => { late = done }), beat = new Promise<void>((done) => { there = done })
+    const pressed = await inside(() => inPress(WINDOW, 'user:u-1', async () => {
+      press = personsWindow()!; const one = await bid('t1', 90)
+      meanwhile('adPress.updateMany', 1, () => { there(); return closed }, true); vi.advanceTimersByTime(20_000); await beat
+      return one
+    }))
+    expect(pressed).toMatchObject({ ok: true, stopUntil: expect.any(String) })
+    late(); await new Promise((done) => { setTimeout(done, 400) }); expect(press.press.stopped).toBeUndefined()
   })
   it('money that was moved on by a newer change is not taken back: the sum stays, the change log and a notice say it', async () => {
     const budget = (campaignId: string, dailyBudget: number) => updateCampaignWithSync({ campaignId, patch: { dailyBudget }, actor: 'user:u-1', manual: true, ...WINDOW } as never)

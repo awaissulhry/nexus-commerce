@@ -46,7 +46,7 @@ export const world = {
   /** What was asked of the plain client while a transaction of the same work was open: that needs a second connection. */
   outsideTheTransaction: [] as string[],
   /** The nth next call of this database operation gets its answer only when `go` is over: what it read is old by then. */
-  slowRead: null as { of: string; nth: number; reached: () => void; go: Promise<unknown> } | null,
+  slowRead: null as { of: string; nth: number; reached: () => void; go: Promise<unknown>; before?: boolean } | null,
 }
 export const db = () => world.database!.client
 const inTransaction = new AsyncLocalStorage<true>()
@@ -78,8 +78,9 @@ export async function dbMock() {
           const slow = world.slowRead
           const last = !!slow && --slow.nth === 0
           if (last) world.slowRead = null
+          if (last && slow.before) { slow.reached(); await slow.go }
           const answer = await (Reflect.get(real(model) as object, p) as (a: unknown) => Promise<unknown>)(args)
-          if (last) { slow.reached(); await slow.go }
+          if (last && !slow.before) { slow.reached(); await slow.go }
           return answer
         }),
       })
@@ -173,11 +174,11 @@ export async function nexus() {
     } as { stop: string; by: string | null; g: [number, number | null]; [id: string]: unknown }
   })
 }
-/** The nth next call of this database operation ('adTarget.findMany') goes on only after `then` ran: something happens right there. */
-export function meanwhile(of: string, nth: number, then: () => Promise<unknown>): void {
+/** The nth next call of this database operation ('adTarget.findMany') has its answer only after `then` ran; `before`: it is done only then. */
+export function meanwhile(of: string, nth: number, then: () => Promise<unknown>, before = false): void {
   let go = () => undefined as void
   const gate = new Promise<void>((done) => { go = done })
-  world.slowRead = { of, nth, reached: () => { void then().finally(go) }, go: gate }
+  world.slowRead = { of, nth, reached: () => { void then().finally(go) }, go: gate, before }
 }
 export const atAmazon = () => ({ g: world.amazon.get('X-g'), t1: world.amazon.get('X-t1'), t2: world.amazon.get('X-t2') })
 
