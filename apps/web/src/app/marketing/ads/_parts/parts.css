@@ -23,6 +23,7 @@
 .ads-two > *, .ads-three > * { min-width: 0; }
 /* A number, a price, an hour or a range of hours stays in one line. */
 .ads-keep { white-space: nowrap; }
+.ads-steady { display: inline-block; font-variant-numeric: tabular-nums; text-align: left; }
 /* A long word (a name without a gap) breaks where the room ends. `AdsFrame` says it once for the page and its windows. */
 .ads-long-words { overflow-wrap: break-word; }
 .ads-any { min-width: 0; overflow-wrap: anywhere; }
