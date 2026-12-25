@@ -75,9 +75,13 @@ export function Suggestions() {
   const rawTab = q.get('tab') ?? 'all', tab = (ADS_TODAY_KINDS as readonly string[]).includes(rawTab) ? (rawTab as AdsTodayKind) : 'all', rawView = q.get('view') as View | null, view: View = VIEWS.some((v) => v.value === rawView) ? rawView! : 'waiting', lists = view === 'alone' ? 'waiting' : view
 
   // ── what there is, and what was said to it ──
-  const openId = q.get('open'), win = q.get('win'), s = useQuestions({ ready, view: lists, amazon, ebay, paused: !!openId || !!win }), { lines: all, told, parts, broken, reads } = s
-  const kindsRead = useRead<AdsTodayKinds>('/advertising/today/kinds'), rulesAgain = kindsRead.again, judgeRead = useRead<AdsTodayJudge>('/advertising/today/judge'), bar = useRead<AdsTopBar>('/advertising/top-bar')
-  const nothingYet = !ready || (s.reading.length > 0 && !parts.some((p) => p.data?.items.length)), allBroken = ready && broken.length > 0 && s.reading.length === 0 && !parts.some((p) => p.data)
+  const openId = q.get('open'), win = q.get('win'), bar = useRead<AdsTopBar>('/advertising/top-bar'), test = bar.data?.channels.amazon?.testMode === true, s = useQuestions({ ready, view: lists, amazon, ebay, test, paused: !!openId || !!win }), { lines: all, told, parts, broken, reads } = s
+  const kindsRead = useRead<AdsTodayKinds>('/advertising/today/kinds'), rulesAgain = kindsRead.again, judgeRead = useRead<AdsTodayJudge>('/advertising/today/judge')
+  // The five answers come at their own time, and the most money stands first: shown one by one, the rows would jump. So the list waits for all
+  // of them, but never longer than this; then it says what it still reads.
+  const [patient, setPatient] = useState(true)
+  useEffect(() => { if (!ready) return; setPatient(true); const t = window.setTimeout(() => setPatient(false), 5000); return () => window.clearTimeout(t) }, [ready, lists])
+  const nothingYet = !ready || (s.reading.length > 0 && (patient || !parts.some((p) => p.data?.items.length))), allBroken = ready && broken.length > 0 && s.reading.length === 0 && !parts.some((p) => p.data)
   const [off, setOff] = useState(NONE), [text, setText] = useState<Record<string, string>>({}), [result, setResult] = useState(false), [said, setSaid] = useState<{ tone: 'success' | 'danger'; title: string; more?: ReactNode } | null>(null), [doing, setDoing] = useState<string | null>(null), busy = !!s.busy || !!doing
   const place = `${tab}|${view}`, lastPlace = useRef(place), { settle } = s
   useEffect(() => { if (lastPlace.current !== place) { lastPlace.current = place; settle(); setSaid(null) } }, [place, settle])
@@ -98,7 +102,7 @@ export function Suggestions() {
   const open_ = useCallback((a: AdsTodayAsk) => !told.get(a.id)?.ok, [told]), waiting = useMemo(() => rows.filter(open_), [rows, open_]), picked = useMemo(() => waiting.filter((a) => !off.has(a.id) && a.from !== 'asked'), [waiting, off])
   const offNow = useMemo(() => new Set([...off, ...rows.filter((a) => !open_(a) || a.from === 'asked').map((a) => a.id)]), [off, rows, open_])
 
-  const [starting, setStarting] = useState(false), halted = facts.state?.halted === true, stopped = halted ? 'Everything is stopped: press Start first' : null, test = bar.data?.channels.amazon?.testMode === true
+  const [starting, setStarting] = useState(false), halted = facts.state?.halted === true, stopped = halted ? 'Everything is stopped: press Start first' : null
   const badOne = picked.find((a) => ownOf(a, text[a.id]).bad)
 
   // ── the answers ──

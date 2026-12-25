@@ -1,7 +1,7 @@
 /** The questions in words, their filters, their order, and what one yes sends. Made-up names and numbers. */
 import { describe, expect, it } from 'vitest'
 import type { AdsTodayAsk } from '@nexus/shared/ads-today'
-import { ALL, boxStart, chosen, fromOld, grouped, monthWords, noYesWords, once, ownOf, proofOf, volumeOf, whereWords, whyWords, yesDoes, yesWord } from './ask'
+import { ALL, alsoQuiet, boxStart, chosen, fromOld, grouped, monthWords, noYesWords, once, ownOf, proofOf, volumeOf, whereWords, whyWords, yesDoes, yesWord } from './ask'
 import { readPress, requestsOf } from './send'
 
 const ask = (p: Partial<AdsTodayAsk> = {}): AdsTodayAsk => ({
@@ -71,6 +71,15 @@ describe('the list', () => {
   })
 })
 
+describe('quiet', () => {
+  it('holds the whole keyword or campaign: the other questions about it go with it', () => {
+    const a = ask({ target: 't1' }), all = [a, ask({ ref: 'r2', target: 't1', does: 'pause' }), ask({ ref: 'r3', target: 't2' }), ask({ ref: 'b1', does: 'budget', kind: 'budget' }), ask({ ref: 'p1', does: 'place', kind: 'place' }), ask({ from: 'goal', ref: 'g1' }), ask({ from: 'goal', ref: 'g2' }), ask({ from: 'ebay', ref: 'e1', channel: 'ebay' })]
+    expect(alsoQuiet([a], all).map((x) => x.ref)).toEqual(['r2'])
+    expect(alsoQuiet([all[3]!], all).map((x) => x.ref)).toEqual(['p1'])
+    expect(alsoQuiet([all[5]!], all).map((x) => x.ref)).toEqual(['g2'])
+    expect(alsoQuiet([all[7]!], all)).toEqual([])
+  })
+})
 describe('a saved link of the page before', () => {
   const now = (q: string) => fromOld(new URLSearchParams(q)).toString()
   it('opens the same thing', () => {

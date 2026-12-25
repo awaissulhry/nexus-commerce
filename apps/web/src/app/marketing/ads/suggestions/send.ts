@@ -89,9 +89,11 @@ async function ebay(asks: readonly AdsTodayAsk[]): Promise<Map<string, Told>> {
 }
 
 /** One yes to all of these. `press`: made before, so that a Stop can be there while it is still being sent. */
-export async function sayYes(asks: readonly AdsTodayAsk[], own: (a: AdsTodayAsk) => number | null, press: Press = newPress()): Promise<Tell> {
+export async function sayYes(asks: readonly AdsTodayAsk[], own: (a: AdsTodayAsk) => number | null, press: Press = newPress(), test = false): Promise<Tell> {
   const can = asks.filter((a) => !noYesWords(a)), slow = can.filter((a) => a.channel === 'amazon'), quick = can.filter((a) => a.channel === 'ebay')
-  const first = slow.length ? await amazon(slow, own, press) : new Map<string, Told>()
+  const went = slow.length ? await amazon(slow, own, press) : new Map<string, Told>()
+  // In test mode nothing is on its way to a shop: it is saved here.
+  const first = test ? new Map([...went].map(([id, t]): [string, Told] => [id, t.ok ? { ...t, words: 'Saved' } : t])) : went
   return new Map([...first, ...(quick.length ? await ebay(quick) : [])])
 }
 
@@ -102,15 +104,15 @@ export async function answer(say: Say, asks: readonly AdsTodayAsk[], days: numbe
   const out = new Map<string, Told>()
   for (const part of parts(asks)) {
     try {
-      const { status, body } = await post({ method: 'POST', path: '/api/advertising/today/answers', body: { say, days, items: part.map((a) => ({ from: a.from, ref: say === 'wake' && a.quiet && a.from !== 'idea' && a.from !== 'ebay' ? wakes(a) : a.ref, label: nameWords(a).slice(0, 300) })) } }), results = (body as { results?: Line[] }).results
+      const { status, body } = await post({ method: 'POST', path: '/api/advertising/today/answers', body: { say, days, items: part.map((a) => ({ from: a.from, ref: say === 'wake' ? wakes(a) : a.ref, label: nameWords(a).slice(0, 300) })) } }), results = (body as { results?: Line[] }).results
       part.forEach((a, i) => { const r = results?.[i], why = results ? reasonOf(a, 200, r) : reasonOf(a, status, { ok: false, error: (body as Line).error }); out.set(a.id, why ? { ok: false, words: why } : { ok: true, words: SAID[say] }) })
     } catch { for (const a of part) out.set(a.id, { ok: false, words: NO_ANSWER }) }
   }
   noteChange()
   return out
 }
-/** What wakes it up: a goal is quiet for a campaign, a rule's question by its own id. */
-const wakes = (a: AdsTodayAsk): string => (a.from === 'goal' ? a.campaign?.id ?? a.ref : a.quiet!.id)
+/** What wakes it up: a goal is quiet for its whole campaign, every other question has its own id. */
+const wakes = (a: AdsTodayAsk): string => (a.from === 'goal' ? a.campaign?.id ?? a.ref : a.ref)
 
 /** Pause a keyword, or put it to the lowest bid: a press of its own, beside the answer to the question. Null when it worked. */
 export async function keyword(id: string, change: { status: 'PAUSED'; applyImmediately: true } | { bidCents: number }): Promise<string | null> {

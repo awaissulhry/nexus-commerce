@@ -165,6 +165,16 @@ function ebayProof(a: AdsTodayAsk): Proof[] {
   })
 }
 
+/**
+ * Quiet holds the whole keyword, or the whole campaign, for every rule (a goal: its campaign). So these questions go quiet, and wake
+ * up, together with the ones a person chose.
+ */
+export function alsoQuiet(asks: readonly AdsTodayAsk[], all: readonly AdsTodayAsk[]): AdsTodayAsk[] {
+  const key = (a: AdsTodayAsk): string | null => (a.from === 'rule' ? (a.target ? `t:${a.target}` : (a.does === 'budget' || a.does === 'place') && a.campaign ? `c:${a.campaign.id}` : null) : a.from === 'goal' && a.campaign ? `g:${a.campaign.id}` : null)
+  const mine = new Set(asks.map((a) => a.id)), held = new Set(asks.flatMap((a) => key(a) ?? []))
+  return all.filter((a) => !mine.has(a.id) && held.has(key(a) ?? ''))
+}
+
 // ── the list ────────────────────────────────────────────────────────────────────────────────────
 
 const low = (s: string | null | undefined) => (s ?? '').trim().toLowerCase()

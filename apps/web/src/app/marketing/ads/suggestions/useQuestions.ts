@@ -15,7 +15,7 @@ import type { Queued } from '../_parts/stopTime'
 import { emitAdsChange, useAdsSync } from '../rules-automation/_shared/adsBus'
 import { useCursorBaseline, useCursorPoll } from '../rules-automation/_shared/useCursorPoll'
 import { plainWords } from '../_shared/serverWords'
-import { once } from './ask'
+import { alsoQuiet, once } from './ask'
 import { answer, sayYes, type Say, type Told } from './send'
 
 export interface PlaceAsked { on: boolean; markets: string[] | null }
@@ -25,7 +25,7 @@ export interface Big { say: 'yes' | 'no' | 'quiet'; ids: string[] }
 export type Waits = Queued & { id: string }
 type Cursor = { pending: number; fp: string }
 
-export function useQuestions({ ready, view, amazon, ebay, paused }: { ready: boolean; view: AdsTodayView; amazon: PlaceAsked; ebay: PlaceAsked; /** A window is open: nothing is read under it. */ paused: boolean }) {
+export function useQuestions({ ready, view, amazon, ebay, test, paused }: { ready: boolean; /** Test mode: nothing goes to Amazon. */ test: boolean; view: AdsTodayView; amazon: PlaceAsked; ebay: PlaceAsked; /** A window is open: nothing is read under it. */ paused: boolean }) {
   const path = (from: AdsTodayFrom, on: boolean) => (ready && on ? `/advertising/today/questions?from=${from}&view=${view}` : null), strict = { strict: true }
   const rule = useRead<AdsTodayAsks>(path('rule', amazon.on), strict), goal = useRead<AdsTodayAsks>(path('goal', amazon.on && view !== 'old'), strict), idea = useRead<AdsTodayAsks>(path('idea', amazon.on && view !== 'old'), strict), fromEbay = useRead<AdsTodayAsks>(path('ebay', ebay.on), strict), asked = useRead<AdsTodayAsks>(path('asked', view === 'waiting'), strict)
   const reads = useMemo((): Record<AdsTodayFrom, Read<AdsTodayAsks>> => ({ rule, goal, idea, ebay: fromEbay, asked }), [rule, goal, idea, fromEbay, asked]), latest = useRef(reads); latest.current = reads
@@ -56,7 +56,7 @@ export function useQuestions({ ready, view, amazon, ebay, paused }: { ready: boo
   const behind = (asks: readonly AdsTodayAsk[], tell: ReadonlyMap<string, Told>) => asks.filter((a) => tell.get(a.id)?.ok).flatMap((a) => twins.get(a.id) ?? [])
   const yes = async (asks: readonly AdsTodayAsk[], own: (a: AdsTodayAsk) => number | null, many = false) => {
     setBusy('yes')
-    const tell = await sayYes(asks, own, newPress()), also = behind(asks, tell)
+    const tell = await sayYes(asks, own, newPress(), test), also = behind(asks, tell)
     put(asks, tell); if (many) setBig({ say: 'yes', ids: asks.map((a) => a.id) }); setBusy(null)
     if (also.length) void answer('done', also)
     mine()
@@ -65,7 +65,9 @@ export function useQuestions({ ready, view, amazon, ebay, paused }: { ready: boo
   const say = async (what: Exclude<Say, 'done'>, asks: readonly AdsTodayAsk[], days: number | null = null, many = false) => {
     setBusy(what)
     const tell = await answer(what, asks, days), also = what === 'no' || what === 'quiet' ? behind(asks, tell) : []
-    put(asks, tell); if (many && (what === 'no' || what === 'quiet')) setBig({ say: what, ids: asks.map((a) => a.id) }); setBusy(null)
+    // The other questions about the same keyword or campaign go quiet with it, and say so.
+    const same = what === 'quiet' ? alsoQuiet(asks.filter((a) => tell.get(a.id)?.ok), lines.filter((a) => !told.get(a.id)?.ok)) : []
+    put([...asks, ...same], new Map([...tell, ...same.map((a): [string, Told] => [a.id, { ok: true, words: 'Quiet' }])])); if (many && (what === 'no' || what === 'quiet')) setBig({ say: what, ids: asks.map((a) => a.id) }); setBusy(null)
     if (also.length) void answer(what, also, days)
     mine()
     return tell
@@ -74,9 +76,12 @@ export function useQuestions({ ready, view, amazon, ebay, paused }: { ready: boo
   /** A no or "quiet" is taken back: the question waits again. Null when it worked. */
   const undo = async (asks: readonly AdsTodayAsk[]): Promise<string | null> => {
     setBusy('again')
-    const tell = await answer('again', asks), also = behind(asks, tell), bad = [...tell.values()].find((t) => !t.ok)
+    const hushed = asks.filter((a) => told.get(a.id)?.words === 'Quiet'), said = asks.filter((a) => !hushed.includes(a)), woke = hushed.length ? await answer('wake', hushed) : new Map<string, Told>()
+    // A goal that is awake proposes again by itself; the question that stood here is put back too.
+    const goals = hushed.filter((a) => a.from === 'goal' && woke.get(a.id)?.ok); if (goals.length) await answer('again', goals)
+    const tell = new Map([...woke, ...(said.length ? await answer('again', said) : [])]), also = behind(asks, tell), bad = [...tell.values()].find((t) => !t.ok), same = alsoQuiet(hushed.filter((a) => tell.get(a.id)?.ok), lines)
     if (also.length) await answer('again', also)
-    forget(asks.filter((a) => tell.get(a.id)?.ok).map((a) => a.id)); setBig(null); setBusy(null); mine()
+    forget([...asks.filter((a) => tell.get(a.id)?.ok), ...same].map((a) => a.id)); setBig(null); setBusy(null); mine()
     return bad?.words ?? null
   }
   /** One Stop for a press. The questions wait again; an idea has no row that does so by itself, so it is told. */
