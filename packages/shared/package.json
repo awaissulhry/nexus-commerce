@@ -158,6 +158,10 @@
       "types": "./dist/ads-stop-window.d.ts",
       "default": "./dist/ads-stop-window.js"
     },
+    "./ads-top-bar": {
+      "types": "./dist/ads-top-bar.d.ts",
+      "default": "./dist/ads-top-bar.js"
+    },
     "./ads-manager": {
       "types": "./dist/ads-manager.d.ts",
       "default": "./dist/ads-manager.js"
