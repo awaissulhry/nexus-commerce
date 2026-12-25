@@ -6,6 +6,7 @@
  *   saved        it is written in Nexus, and that is where it ends
  *   waits        it goes past a limit the person set: nothing was written
  *   refused      the server or the shop said no, with its reason
+ *   not_sent     it goes past a limit of the person, and they said "Do not send it"
  *   nothing      the server did it and nothing moved (the bids were low already)
  *   failed       no answer: nobody knows, look again
  */
@@ -16,7 +17,7 @@ import { backSteps, jobsOf, type Job, type Req, type Step } from './changes'
 import { noteChange } from './read'
 import { stopAtOf } from './wait'
 
-export type Happened = 'on_its_way' | 'saved' | 'waits' | 'refused' | 'nothing' | 'failed' | 'stopped' | 'back' | 'tested'
+export type Happened = 'on_its_way' | 'saved' | 'waits' | 'refused' | 'not_sent' | 'nothing' | 'failed' | 'stopped' | 'back' | 'tested'
 export interface Outcome { step: Step; state: Happened; why?: string; /** The waiting row of the change. */ queueId?: string; /** Until when it can be stopped, by this browser's clock; none: it went at once. */ stopAt?: number; /** Its line in the change log: it can be taken back. */ logId?: string; limits?: string[] }
 /** The page's rows changed when one of these happened. */
 export const wrote = (o: Outcome): boolean => o.state === 'on_its_way' || o.state === 'saved' || o.state === 'back'

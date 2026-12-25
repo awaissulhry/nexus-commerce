@@ -167,7 +167,7 @@
   .am-phone .am-lv .am-name { min-width: 0; }
   .am-phone .nds-card, .am-phone li { min-width: 0; }
 }
-.am-low { display: inline-flex; align-items: center; gap: 3px; color: var(--nds-info-strong, var(--nds-primary)); font-weight: var(--nds-font-weight-semibold); font-size: var(--nds-font-size-xs-plus); white-space: nowrap; border-radius: var(--nds-radius-sm); }
+.am-low { display: inline-flex; align-items: center; gap: 3px; color: var(--nds-text-link); font-weight: var(--nds-font-weight-semibold); font-size: var(--nds-font-size-xs-plus); white-space: nowrap; border-radius: var(--nds-radius-sm); }
 .am-low svg { flex: none; }
 .am-low[data-tone='lock'] { color: var(--nds-text-2); font-weight: var(--nds-font-weight-normal); }
 .am-tagbtn { display: inline-flex; align-items: center; gap: var(--nds-space-5); border-radius: var(--nds-radius-sm); cursor: pointer; }

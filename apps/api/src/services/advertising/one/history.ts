@@ -108,7 +108,7 @@ const SNAPPED = new Set(['set_campaign_authority_pins', 'set_campaign_bid_bounds
 async function snapshotsOf(rows: ChangeRow[], hidden: boolean) {
   const ids = rows.filter((r) => r.id.startsWith('a:') && SNAPPED.has(r.field)).map((r) => r.id.slice(2))
   const logs = ids.length ? await prisma.advertisingActionLog.findMany({ where: { id: { in: ids } }, select: { id: true, actionType: true, payloadBefore: true, payloadAfter: true } }) : []
-  return new Map(logs.flatMap((l) => { const x = fromSnapshots(l.actionType, (l.payloadBefore ?? {}) as Snap, (l.payloadAfter ?? {}) as Snap, hidden); return x ? [[`a:${l.id}`, x] as const] : [] }))
+  return new Map<string, NonNullable<ReturnType<typeof fromSnapshots>>>(logs.flatMap((l) => { const x = fromSnapshots(l.actionType, (l.payloadBefore ?? {}) as Snap, (l.payloadAfter ?? {}) as Snap, hidden); return x ? [[`a:${l.id}`, x] as const] : [] }))
 }
 
 async function amazonHistory(q: HistoryQuery, at: OneAt | null, hidden: boolean): Promise<AdsOneHistory> {

@@ -62,11 +62,11 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The wind
       if (waits.length) { // the server asked, after the rest was sent
         const rest = outcomes.filter((o) => o.state !== 'waits')
         if (over) void run(waits.map((o) => o.step), true, rest)
-        else { setOutcomes([...rest, ...waits.map((o): Outcome => ({ ...o, state: 'refused', why: `Not sent. ${o.why}` }))]); setPhase('done') }
+        else { setOutcomes([...rest, ...waits.map((o): Outcome => ({ ...o, state: 'not_sent' }))]); setPhase('done') }
         return
       }
       const past = new Set(pastOf(asked).map((s) => s.id)), inside = asked.filter((s) => !past.has(s.id))
-      const left = asked.filter((s) => past.has(s.id)).map((step): Outcome => ({ step, state: 'refused', why: `Not sent. ${step.past}` }))
+      const left = asked.filter((s) => past.has(s.id)).map((step): Outcome => ({ step, state: 'not_sent', why: step.past }))
       if (over) void run(asked, true, [])
       else if (inside.length) void run(inside, false, left)
       else setPhase('look')
@@ -78,7 +78,7 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The wind
 }
 
 const WORDS: Record<Happened, { word: string; tone: 'positive' | 'neutral' | 'info' | 'warning' | 'danger' }> = {
-  on_its_way: { word: 'On its way', tone: 'positive' }, saved: { word: 'Saved', tone: 'positive' }, waits: { word: 'Waits for you', tone: 'warning' }, refused: { word: 'Refused', tone: 'danger' },
+  on_its_way: { word: 'On its way', tone: 'positive' }, saved: { word: 'Saved', tone: 'positive' }, waits: { word: 'Waits for you', tone: 'warning' }, refused: { word: 'Refused', tone: 'danger' }, not_sent: { word: 'Not sent', tone: 'neutral' },
   nothing: { word: 'Nothing moved', tone: 'neutral' }, failed: { word: 'No answer', tone: 'danger' }, tested: { word: 'Would change', tone: 'info' }, stopped: { word: 'Stopped', tone: 'neutral' }, back: { word: 'Taken back', tone: 'neutral' },
 }
 const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`
@@ -86,9 +86,9 @@ const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many
 export function outcomeWords(o: readonly Outcome[]): string {
   const at = (s: Happened) => o.filter((x) => x.state === s).length
   if (at('tested')) return `${at('tested')} would change, nothing was sent`
-  return [at('on_its_way') && n(at('on_its_way'), 'on its way', 'on their way'), at('saved') && `${at('saved')} saved`, at('back') && `${at('back')} taken back`, at('stopped') && `${at('stopped')} stopped`, at('waits') && n(at('waits'), 'waits for you', 'wait for you'), at('nothing') && n(at('nothing'), 'did not move', 'did not move'), at('refused') && `${at('refused')} refused`, at('failed') && `${at('failed')} without an answer`].filter(Boolean).join(', ') || 'Nothing to change'
+  return [at('on_its_way') && n(at('on_its_way'), 'on its way', 'on their way'), at('saved') && `${at('saved')} saved`, at('back') && `${at('back')} taken back`, at('stopped') && `${at('stopped')} stopped`, at('waits') && n(at('waits'), 'waits for you', 'wait for you'), at('nothing') && n(at('nothing'), 'did not move', 'did not move'), at('refused') && `${at('refused')} refused`, at('not_sent') && `${at('not_sent')} not sent`, at('failed') && `${at('failed')} without an answer`].filter(Boolean).join(', ') || 'Nothing to change'
 }
-export const goodOnly = (o: readonly Outcome[]): boolean => o.every((x) => wrote(x) || x.state === 'stopped' || x.state === 'nothing' || x.state === 'tested')
+export const goodOnly = (o: readonly Outcome[]): boolean => o.every((x) => wrote(x) || x.state === 'stopped' || x.state === 'nothing' || x.state === 'not_sent' || x.state === 'tested')
 
 /** After the click: how long it can still be stopped, or that it went. '' when nothing goes to a shop. Pure. */
 export function stopLine(outcomes: readonly Outcome[], now: number): string {
@@ -111,7 +111,7 @@ export function useStopClock(outcomes: readonly { stopAt?: number }[]): number {
 
 export function Results({ outcomes, noun = 'Line' }: { outcomes: readonly Outcome[]; noun?: string }) {
   // What went wrong stands first: it is what a person must read.
-  const order: Happened[] = ['failed', 'refused', 'waits', 'nothing', 'on_its_way', 'saved', 'tested', 'stopped', 'back']
+  const order: Happened[] = ['failed', 'refused', 'waits', 'not_sent', 'nothing', 'on_its_way', 'saved', 'tested', 'stopped', 'back']
   const sorted = [...outcomes].sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state))
   return (
     <>
