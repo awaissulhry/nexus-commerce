@@ -15,6 +15,12 @@
   gap: var(--nds-space-1);
 }
 
+/* In a list the line under the bar ends in "…"; the list says it whole under the pointer and on focus. */
+.ag-cell .fw-ncr-bar > .fw-q-hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .fw-ncr-h3 {
   margin: 0;
   font-size: var(--nds-font-size-md);

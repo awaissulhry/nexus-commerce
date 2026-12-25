@@ -103,12 +103,17 @@ p.fw-fin-hint[role='status'] {
 }
 
 .fw-fin-cell-sub {
+  max-width: 100%;
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-xs);
+  overflow-wrap: anywhere;
+}
+
+/* Only a row of a list has one height: there the line ends in dots. Everywhere else (a window, a table, a card on a phone) it breaks. */
+.ag-cell .fw-fin-cell-sub {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 100%;
 }
 
 .fw-fin-ellipsis {
@@ -468,4 +473,71 @@ fieldset.fw-fin-choices {
 
 .fw-fin-pdf {
   min-width: 0;
+}
+
+/* Invoices › the debit note's lines (B-W2b-417): one line per row on a wide dialog, stacked on a phone — layout only. */
+@media (min-width: 720px) {
+  .fw-fin-row.is-debit {
+    grid-template-columns: minmax(150px, 0.9fr) minmax(200px, 2fr) minmax(80px, 0.5fr) minmax(110px, 0.7fr);
+    align-items: start;
+  }
+}
+
+.fw-fin-row.is-debit > .fw-fin-row-end {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+/* Finance settings › Payment terms (B-W2a-80): an instalment row of the terms dialog — layout only, semantic tokens. */
+@media (min-width: 720px) {
+  .fw-fin-row.is-instalment {
+    grid-template-columns: minmax(90px, 0.8fr) minmax(220px, 2fr) minmax(90px, 0.8fr) minmax(130px, auto);
+    align-items: start;
+  }
+}
+
+/* ---- a text never leaves its place ---- */
+
+/* A label that holds a sentence takes the lines it needs. */
+.nds-tag.fw-fin-wraps,
+.nds-pill.fw-fin-wraps {
+  border-radius: var(--nds-radius-lg);
+  white-space: normal;
+}
+
+/* In a plain table, and on a phone, a line may break: nothing of it stands behind dots. */
+.nds-summary-table .fw-fin-ellipsis {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+@media (max-width: 719px) {
+  .fw-fin-ellipsis {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
+/* In a list a line ends in dots inside its cell, and says itself whole on hover (`title`). */
+.ag-cell .fw-fin-cell > .fw-fin-link,
+.ag-cell .fw-fin-cell > span:not([class]) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* On a phone a row of a list is a card: its labels take the lines they need. */
+.nds-cardlist-card .fw-fin-chips .nds-tag,
+.nds-cardlist-card .fw-fin-inline > .nds-pill {
+  border-radius: var(--nds-radius-lg);
+  white-space: normal;
+}
+
+/* A section with tables takes the whole row. */
+.fw-fin-card--wide {
+  grid-column: 1 / -1;
 }

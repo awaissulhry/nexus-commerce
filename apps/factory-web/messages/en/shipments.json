@@ -884,6 +884,8 @@
       "internal": "Something went wrong on our side."
     },
     "write": {
+      "credit": "The customer is over the credit limit. Ask Finance for a yes.",
+      "creditAsked": "The customer is over the credit limit. The yes is asked.",
       "ddtNotNeeded": "This shipment travels without a delivery note: put the delivery note back first (More actions › Put back the delivery note…).",
       "moved": "Someone changed this shipment meanwhile: it was read again, check and try again.",
       "state": "The shipment's state does not allow it now.",

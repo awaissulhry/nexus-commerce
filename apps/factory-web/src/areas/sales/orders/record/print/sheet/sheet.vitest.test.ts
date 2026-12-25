@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import type { DepartmentAnswer } from '../../../../../../lib/department/model'
 import type { PrintSheetAnswer, SheetCard } from '../api'
-import { A4, CARD_MM, CARDS_PER_SHEET, cardSheetsOf, codeBoxOf, codePlaceOf, frameOf, isPdf, printMarkOf, qrTextsOf, sheetPagesOf, sheetTitleOf, stepDepartmentOf } from './model'
+import { A4, CARD_MM, CARDS_PER_SHEET, cardSheetsOf, codeBoxOf, codePlaceOf, frameOf, isPdf, printMarkOf, qrTextsOf, sampleStepsOf, sheetPagesOf, sheetTitleOf, stepDepartmentOf } from './model'
+import { paperScaleOf } from './paper-scale'
 
 /**
  * owb-ss4 step 4.2 (design plan § 4.1, § 5f, § 5zj B; settles L6, L8) — the ONE print sheet, pure: the page list (the work order number
@@ -19,7 +22,7 @@ const card = (n: number, over: Partial<SheetCard> = {}): SheetCard => ({
   customerCode: 'C-ALPHA',
   dueDate: '2026-12-15',
   printNo: 1,
-  steps: [{ departmentNumber: 1, shortName: 'Pattern', name: 'Pattern making', nameUr: 'پیٹرن', tone: 'purple', icon: 'ruler' }],
+  steps: [{ departmentNumber: 1, shortName: 'Pattern', name: 'Pattern making', nameUr: 'پیٹرن', nameIt: null, tone: 'purple', icon: 'ruler' }],
   ...over,
 })
 
@@ -106,7 +109,37 @@ describe('the basket cards', () => {
     expect(first).toMatchObject({ code: 'BN-00001', basketNo: 'B-0401', customerCode: 'C-ALPHA', dueDate: '2026-12-15' })
     expect(Object.keys(first)).not.toContain('customerName')
     expect(stepDepartmentOf(card(1).steps[0]!)).toEqual({ no: 1, tone: 'purple', icon: 'ruler', name: 'Pattern making', shortName: 'Pattern', nameUr: 'پیٹرن' })
-    expect(stepDepartmentOf({ departmentNumber: 9, shortName: 'Pack', name: 'Packing', nameUr: null, tone: 'not-a-tone', icon: '' })).toEqual({ no: 9, tone: 'slate', icon: '', name: 'Packing', shortName: 'Pack' })
+    expect(stepDepartmentOf({ departmentNumber: 9, shortName: 'Pack', name: 'Packing', nameUr: null, nameIt: null, tone: 'not-a-tone', icon: '' })).toEqual({ no: 9, tone: 'slate', icon: '', name: 'Packing', shortName: 'Pack' })
+  })
+
+  it('a step under which Italian stands: the short Italian name of a department nobody renamed, else its own; Urdu goes first', () => {
+    const step = { departmentNumber: 5, shortName: 'Quality', name: 'Quality check', nameUr: null, nameIt: 'Controllo qualità', tone: 'purple', icon: 'shield-check' }
+    expect(stepDepartmentOf(step)).toMatchObject({ shortName: 'Quality', nameIt: 'Qualità' })
+    expect(stepDepartmentOf({ ...step, name: 'Final look' })).toMatchObject({ nameIt: 'Controllo qualità' })
+    expect(stepDepartmentOf({ ...step, nameUr: 'کوالٹی چیک' })).not.toHaveProperty('nameIt')
+    // The same word is printed once, also when only the short Italian name is the same.
+    expect(stepDepartmentOf({ ...step, departmentNumber: 7, shortName: 'Design', name: 'Product design', nameIt: 'Progettazione prodotto' })).not.toHaveProperty('nameIt')
+    expect(stepDepartmentOf({ ...step, shortName: 'Qualità' })).not.toHaveProperty('nameIt')
+  })
+
+  it('the sample in the window speaks as the paper will: only a language that is on where it is sewn, and never the language of this page', () => {
+    const rows: DepartmentAnswer[] = [
+      { id: 'a', number: 2, name: 'Cutting', shortName: 'Cut', nameI18n: { it: 'Taglio', ur: 'کٹنگ' }, tone: 'orange', icon: 'scissors' },
+      { id: 'b', number: 7, name: 'Product design', shortName: 'Design', nameI18n: { it: 'Progettazione prodotto' }, tone: 'indigo', icon: 'pencil' },
+    ]
+    const said = (languages: string[]) => sampleStepsOf([2, 7, 2, 99], rows, languages).map((step) => [step.shortName, step.nameUr ?? step.nameIt ?? null])
+    expect(said(['it', 'en', 'ur'])).toEqual([['Cut', 'کٹنگ'], ['Design', null]])
+    expect(said(['it', 'en'])).toEqual([['Cut', 'Taglio'], ['Design', null]])
+    expect(said(['en'])).toEqual([['Cut', null], ['Design', null]])
+    expect(said([])).toEqual([['Cut', null], ['Design', null]])
+  })
+
+  it('on a phone the whole sheet is drawn smaller, never a narrower sheet of the same words; on paper nothing is scaled', () => {
+    expect([paperScaleOf(358), paperScaleOf(288), paperScaleOf(793.8), paperScaleOf(1400), paperScaleOf(0)]).toEqual([0.451, 0.362, 1, 1, 1])
+    const css = readFileSync(new URL('./print-sheet.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/@media screen and \(max-width: 840px\) \{\s*\.fw-psheet-paper \{ max-width: none; zoom: var\(--fw-psheet-scale, 1\); \}/)
+    expect(css.slice(css.indexOf('@media print {\n  /* Nothing'))).not.toContain('zoom')
+    expect(css).not.toContain('aspect-ratio: 210 / 297')
   })
 
   it('owb-ss-f1d (fix list 2): a PDF picture is drawn from its first page; a picture, none, or an unknown type as it is', () => {

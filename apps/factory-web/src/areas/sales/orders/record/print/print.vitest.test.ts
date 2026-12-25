@@ -20,6 +20,7 @@ import {
   againFormOnlyOf,
   againPagesWith,
   measurementKey,
+  sameThingOnce,
 } from './model'
 import { goodToKnowOf, NO_ANSWERS, notStartingOf, startAsksOf, startBodyOf, startHeldOf, type StartAnswers } from './asks'
 import { regionOf } from './place/model'
@@ -45,6 +46,8 @@ const PREVIEW: PrintPreview = {
   needsMaterialReason: false,
   overrideCodes: [],
   drawing: null,
+  cameWith: { files: [], more: 0 },
+  drawingPages: false,
   baskets: { count: 13, lines: [{ salesOrderLineId: 'line-1', label: 'Race suit', baskets: 12 }, { salesOrderLineId: 'line-2', label: 'Gloves', baskets: 1 }] },
   pages: [
     { salesOrderLineId: 'line-1', label: 'Race suit', fileId: 'file-1', pageCount: 2, placed: true, contentType: 'application/pdf', measurement: { fileId: 'file-1m', contentType: 'image/png' } },
@@ -56,7 +59,7 @@ const PREVIEW: PrintPreview = {
   designWaits: false,
   designBefore: false,
   printedAgain: [],
-  card: { customerCode: 'C-ALPHA', dueDate: '2026-12-15' },
+  card: { customerCode: 'C-ALPHA', dueDate: '2026-12-15', floorLanguages: ['it', 'en'] },
 }
 const CREDIT = { code: 'CREDIT_HOLD', class: 'MONEY' as const, workOrderNumber: null, words: 'The customer is on credit hold.' } // owr-s2-f15dep: MONEY = the credit hold only
 const MATERIAL = { code: 'MATERIAL', class: 'WARN' as const, workOrderNumber: 'WO-2026-0042', words: 'Not enough leather in stock.' }
@@ -70,6 +73,12 @@ describe('Print and start the work: refused / warn / ready', () => {
     expect(startStateOf(refused)).toBe('refused')
     expect(problemGroupsOf(refused.problems)).toEqual({ mustFix: [CREDIT], warnings: [MATERIAL] })
     expect(may(refused)).toEqual({ key: 'held.refused', params: { count: 1 } })
+    // Two products nobody spoke about: one row for each, for each has its own answer. Two products with the same gap: one row. The window and its button say one number.
+    const notSaid = (name: string) => ({ ...CREDIT, code: 'PROTECTION_NOT_SAID', product: { id: name, code: name, name }, params: undefined, words: `Nobody said yet if ${name} protects the rider.`, said: { en: `Nobody said yet if ${name} protects the rider.`, it: `Nessuno ha ancora detto se ${name} protegge.` } }) as unknown as PrintPreview['problems'][number]
+    const sameGap = (name: string) => ({ ...CREDIT, code: 'CREDIT_HOLD', product: { id: name, code: name, name } }) as unknown as PrintPreview['problems'][number]
+    expect(sameThingOnce([notSaid('Hoodie'), notSaid('T-shirt')]).map((row) => row.about)).toEqual([['Hoodie'], ['T-shirt']])
+    expect(sameThingOnce([sameGap('Hoodie'), sameGap('T-shirt')]).map((row) => row.about)).toEqual([['Hoodie', 'T-shirt']])
+    expect(may({ ...refused, problems: [sameGap('Hoodie'), sameGap('T-shirt'), notSaid('Hoodie')] })).toEqual({ key: 'held.refused', params: { count: 2 } })
     expect(startAsksOf(refused)).toEqual([])
     expect(startBodyOf(refused, said({ MATERIAL: true }))).toEqual({ version: 7 })
   })

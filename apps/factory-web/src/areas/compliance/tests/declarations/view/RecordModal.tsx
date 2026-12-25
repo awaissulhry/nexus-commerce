@@ -150,14 +150,16 @@ function RequestTab({ detail, model, actions }: { detail: DeclarationDetail; mod
           <p>{detail.message}</p>
         </div>
       )}
-      <SummaryTable
-        label={t('record.materials')}
-        columns={[t('record.col.article'), t('record.col.material'), t('record.col.answer')]}
-        rows={detail.lineRows.map((line) => ({
-          id: line.id,
-          cells: [line.articleLabel, `${line.item.code} · ${line.item.name}`, <Pill key="a" tone={LINE_TONE(line)}>{t(lineAnswerKey(line))}</Pill>],
-        }))}
-      />
+      <div className="fw-lab-table">
+        <SummaryTable
+          label={t('record.materials')}
+          columns={[t('record.col.article'), t('record.col.material'), t('record.col.answer')]}
+          rows={detail.lineRows.map((line) => ({
+            id: line.id,
+            cells: [line.articleLabel, `${line.item.code} · ${line.item.name}`, <Pill key="a" tone={LINE_TONE(line)}>{t(lineAnswerKey(line))}</Pill>],
+          }))}
+        />
+      </div>
       <div className="fw-q-actions fw-mt-verbs">
         <Button size="sm" heldReason={said(t, askAgainHeld(detail, can, model.online))} onClick={() => actions?.onDialog?.({ kind: 'askAgain', id: detail.id, dueOn: '', reminderEveryDays: detail.reminderEveryDays === null ? '' : String(detail.reminderEveryDays), message: detail.message ?? '' })}>
           <RotateCcw size={14} aria-hidden /> {t('row.askAgain')}
@@ -240,19 +242,22 @@ function AnswerTab({ detail, record, model, actions }: { detail: DeclarationDeta
         )}
       </div>
       {record.lines === null ? (
-        <SummaryTable
-          label={t('answer.lines')}
-          columns={[t('record.col.article'), t('record.col.answer'), t('answer.col.substance'), t('answer.col.concentration')]}
-          rows={detail.lineRows.map((line) => ({
-            id: line.id,
-            cells: [
-              line.articleLabel,
-              <Pill key="a" tone={LINE_TONE(line)}>{t(lineAnswerKey(line))}</Pill>,
-              line.substance ? `${line.substance.name}${line.substance.casNumber ? ` (${line.substance.casNumber})` : ''}` : (line.substanceName ?? '—'),
-              line.concentration ? `${line.concentration}${line.concentrationUnit ? ` ${t(`unit.${line.concentrationUnit}`)}` : ''}` : '—',
-            ],
-          }))}
-        />
+        <div className="fw-lab-table">
+          <SummaryTable
+            stackOnPhone
+            label={t('answer.lines')}
+            columns={[t('record.col.article'), t('record.col.answer'), t('answer.col.substance'), t('answer.col.concentration')]}
+            rows={detail.lineRows.map((line) => ({
+              id: line.id,
+              cells: [
+                line.articleLabel,
+                <Pill key="a" tone={LINE_TONE(line)}>{t(lineAnswerKey(line))}</Pill>,
+                line.substance ? `${line.substance.name}${line.substance.casNumber ? ` (${line.substance.casNumber})` : ''}` : (line.substanceName ?? '—'),
+                line.concentration ? `${line.concentration}${line.concentrationUnit ? ` ${t(`unit.${line.concentrationUnit}`)}` : ''}` : '—',
+              ],
+            }))}
+          />
+        </div>
       ) : (
         <LinesEditor detail={detail} lines={record.lines} busy={model.busy} actions={actions} />
       )}

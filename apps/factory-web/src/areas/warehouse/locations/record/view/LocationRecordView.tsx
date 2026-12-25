@@ -108,10 +108,10 @@ function LocationRecord({ model, actions, printActions }: { model: LocationRecor
   if (model.record.status === 'loading')
     return waiting(
       <Skeleton width={260} height={22} />,
-      <div className="fw-st" aria-busy="true">
+      <div className="fw-stock" aria-busy="true">
         <Skeleton height={36} />
         <Skeleton height={28} />
-        <div className="fw-st-cards">
+        <div className="fw-stock-cards">
           <Skeleton height={220} />
           <Skeleton height={220} />
         </div>
@@ -121,14 +121,14 @@ function LocationRecord({ model, actions, printActions }: { model: LocationRecor
     const problem = model.record.status === 'error' ? model.record.problem : null
     return waiting(
       t('lc.col.place'),
-      <div className="fw-st">
+      <div className="fw-stock">
         <Card padded>
           <EmptyState
             icon={<MapPin size={22} aria-hidden />}
             title={problem ? stock(problem) : t('lc.record.notFound')}
             description={problem ? undefined : t('lc.record.notFoundBody')}
             action={
-              <span className="fw-st-actions">
+              <span className="fw-stock-actions">
                 {problem && actions?.onRetry && (
                   <Button size="sm" onClick={actions.onRetry}>
                     {stock('problem.retry')}
@@ -150,7 +150,7 @@ function LocationRecord({ model, actions, printActions }: { model: LocationRecor
   if (!location)
     return waiting(
       t('lc.col.place'),
-      <div className="fw-st">
+      <div className="fw-stock">
         <Card padded>
           <EmptyState icon={<MapPin size={22} aria-hidden />} title={t('lc.record.notFound')} description={t('lc.record.notFoundBody')} action={<Button size="sm" asChild><Link href={back}>{t('lc.record.back')}</Link></Button>} />
         </Card>
@@ -236,7 +236,7 @@ function LoadedRecord({ model, actions, printActions, site, location, dialog, se
         design: true,
       }}
     >
-    <div className="fw-st">
+    <div className="fw-stock">
       {tabs.length > 1 && <Tabs ariaLabel={t('lc.record.tabs')} tabs={tabs} active={tab} size="sm" overflow="scroll" />}
 
       {archived && <Banner tone="info" title={t('lc.record.archivedTitle')}>{t('lc.record.archivedBody')}</Banner>}
@@ -286,23 +286,23 @@ function LoadedRecord({ model, actions, printActions, site, location, dialog, se
       {model.can.stock && model.stock.value?.truncated && <Banner tone="warning" title={t('lc.stock.truncated')} /> /* gh-s4 (glitch hunt SK-6) */}
 
       {tab === 'overview' ? (
-        <div className="fw-st-cards">
+        <div className="fw-stock-cards">
           <PlaceCard key={`${location.id}-${location.version}`} model={model} actions={actions} location={location} parent={parent} editable={editable} parentHref={parent ? href(parent) : listHref} siteName={siteName} path={path} onMove={() => setDialog({ kind: 'move', locationId: location.id })} children={site.locations.filter((entry) => entry.parentId === location.id).length} />
           <Card padded>
             <div className="fw-lc-card">
               <h2 className="fw-lc-card-title">{t('lc.record.insideTitle')}</h2>
               {row.below === 0 ? (
-                <p className="fw-st-sub">{t('lc.record.nothingInside')}</p>
+                <p className="fw-stock-sub">{t('lc.record.nothingInside')}</p>
               ) : (
                 <ul className="fw-lc-children">
                   {site.locations
                     .filter((entry) => entry.parentId === location.id)
                     .map((entry) => (
                       <li key={entry.id}>
-                        <Link className={entry.status === 'ARCHIVED' ? 'fw-st-link fw-st-struck' : 'fw-st-link'} href={href(entry)}>
+                        <Link className={entry.status === 'ARCHIVED' ? 'fw-stock-link fw-stock-struck' : 'fw-stock-link'} href={href(entry)}>
                           {entry.code}
                         </Link>{' '}
-                        <span className="fw-st-sub">
+                        <span className="fw-stock-sub">
                           {entry.name} · {stock(`locationKind.${entry.kind}`)}
                           {entry.status === 'ARCHIVED' ? ` · ${stock('locationStatus.ARCHIVED')}` : ''}
                         </span>
@@ -315,16 +315,16 @@ function LoadedRecord({ model, actions, printActions, site, location, dialog, se
               )}
               <h2 className="fw-lc-card-title">{t('lc.record.hereTitle')}</h2>
               {row.stock === null ? (
-                <p className="fw-st-sub">{model.can.stock ? '—' : t('lc.stock.noAccess')}</p>
+                <p className="fw-stock-sub">{model.can.stock ? '—' : t('lc.stock.noAccess')}</p>
               ) : row.stock.lines === 0 ? (
-                <p className="fw-st-sub">{t('lc.stock.nothingHere')}</p>
+                <p className="fw-stock-sub">{t('lc.stock.nothingHere')}</p>
               ) : (
                 <KeyValue
                   dense
                   labelCase="sentence"
                   items={[
-                    { label: t('lc.record.quantity'), value: <Link className="fw-st-link fw-st-num" href={movesHref(model.prefix, { siteId: site.id, locationId: location.id })}>{unitTotals(row.stock.quantities, unit, locale)}</Link> },
-                    { label: t('lc.record.lines'), value: <Link className="fw-st-link" href={tabHref('stock')}>{t('lc.stock.lines', { count: row.stock.lines })}</Link> },
+                    { label: t('lc.record.quantity'), value: <Link className="fw-stock-link fw-stock-num" href={movesHref(model.prefix, { siteId: site.id, locationId: location.id })}>{unitTotals(row.stock.quantities, unit, locale)}</Link> },
+                    { label: t('lc.record.lines'), value: <Link className="fw-stock-link" href={tabHref('stock')}>{t('lc.stock.lines', { count: row.stock.lines })}</Link> },
                     ...(row.stock.hides > 0 ? [{ label: t('lc.record.hides'), value: String(row.stock.hides) }] : []),
                   ]}
                 />
@@ -334,7 +334,7 @@ function LoadedRecord({ model, actions, printActions, site, location, dialog, se
               <p className="fw-lc-note">{kindFacts(location.kind).map((key) => w(key)).join(' · ')}</p>
               <h2 className="fw-lc-card-title">{w('wd.loc.record.defaultsTitle')}</h2>
               {own.length === 0 ? (
-                <p className="fw-st-sub">{w('wd.loc.record.noDefaults')}</p>
+                <p className="fw-stock-sub">{w('wd.loc.record.noDefaults')}</p>
               ) : (
                 <ul className="fw-lc-children">
                   {own.map((entry) => (
@@ -343,7 +343,7 @@ function LoadedRecord({ model, actions, printActions, site, location, dialog, se
                 </ul>
               )}
               <h2 className="fw-lc-card-title">{t('lc.record.archiveTitle')}</h2>
-              <p className={heldArchive && !archived ? 'fw-lc-note fw-st-warning' : 'fw-lc-note'}>
+              <p className={heldArchive && !archived ? 'fw-lc-note fw-stock-warning' : 'fw-lc-note'}>
                 {archived ? t('lc.record.isArchived') : heldArchive && model.can.manage ? t('lc.record.archiveHeld', { reason: heldArchive }) : model.can.manage ? t('lc.record.archiveFree') : t('lc.held.noManage')}
               </p>
             </div>
@@ -432,7 +432,7 @@ function PlaceCard({ model, actions, location, parent, editable, parentHref, sit
 
   const fields: { label: string; value: ReactNode; hint?: ReactNode }[] = [
     { label: t('lc.field.code'), value: <span className="fw-lc-code">{location.code}</span>, hint: t('lc.record.codeFixed') },
-    { label: t('lc.field.parent'), value: parent ? <Link className="fw-st-link" href={parentHref}>{`${parent.code} · ${parent.name}`}</Link> : t('lc.new.top', { site: siteName }) },
+    { label: t('lc.field.parent'), value: parent ? <Link className="fw-stock-link" href={parentHref}>{`${parent.code} · ${parent.name}`}</Link> : t('lc.new.top', { site: siteName }) },
     { label: t('lc.record.where'), value: path }, // owr-b-22b (B3): the path that left the band
   ]
   return (
@@ -483,7 +483,7 @@ function PlaceCard({ model, actions, location, parent, editable, parentHref, sit
                 onSave={() => void save()}
               />
             ) : (
-              <p className="fw-st-sub" role="status">
+              <p className="fw-stock-sub" role="status">
                 {model.savedAt ? t('lc.save.saved', { time: formatTime(model.savedAt, { locale, timeZone: model.timeZone }) }) : t('lc.save.allSaved')}
               </p>
             )}
@@ -516,23 +516,23 @@ function StockTab({ model, actions, site, location }: { model: LocationRecordMod
   const columns = useMemo<ColDef<StockRow>[]>(() => {
     const MaterialCell = ({ data }: ICellRendererParams<StockRow>) =>
       data ? (
-        <span className="fw-st-cell">
-          <span className="fw-st-ellipsis">{`${data.item.code} · ${data.item.name}`}</span>
-          <span className="fw-st-sub">{data.colour ? `${data.colour.code} ${data.colour.name}` : '—'}</span>
+        <span className="fw-stock-cell">
+          <span className="fw-stock-ellipsis">{`${data.item.code} · ${data.item.name}`}</span>
+          <span className="fw-stock-sub">{data.colour ? `${data.colour.code} ${data.colour.name}` : '—'}</span>
         </span>
       ) : null
     const LotCell = ({ data }: ICellRendererParams<StockRow>) => {
       if (!data) return null
-      if (!data.lot && !data.hide) return <span className="fw-st-sub">{t('lc.stock.noLot')}</span>
+      if (!data.lot && !data.hide) return <span className="fw-stock-sub">{t('lc.stock.noLot')}</span>
       return (
-        <span className="fw-st-cell">
+        <span className="fw-stock-cell">
           {data.lot ? (
-            <Link className="fw-st-link" href={`${model.prefix}${recordAddress({ type: 'Lot', id: data.lot.id, label: data.lot.code }, OFFICE_PAGES)}`}>
+            <Link className="fw-stock-link" href={`${model.prefix}${recordAddress({ type: 'Lot', id: data.lot.id, label: data.lot.code }, OFFICE_PAGES)}`}>
               {data.lot.code}
             </Link>
           ) : null}
           {data.hide ? (
-            <Link className="fw-st-link fw-st-sub" href={`${model.prefix}${recordAddress({ type: 'Hide', id: data.hide.id, label: data.hide.code }, OFFICE_PAGES)}`}>
+            <Link className="fw-stock-link fw-stock-sub" href={`${model.prefix}${recordAddress({ type: 'Hide', id: data.hide.id, label: data.hide.code }, OFFICE_PAGES)}`}>
               {data.hide.code}
             </Link>
           ) : null}
@@ -541,23 +541,23 @@ function StockTab({ model, actions, site, location }: { model: LocationRecordMod
     }
     const PlaceCell = ({ data }: ICellRendererParams<StockRow>) =>
       data ? (
-        <Link className="fw-st-link" href={`${model.prefix}/warehouse/locations/${encodeURIComponent(data.location.id)}`}>
+        <Link className="fw-stock-link" href={`${model.prefix}/warehouse/locations/${encodeURIComponent(data.location.id)}`}>
           {data.location.code}
         </Link>
       ) : null
-    const QualityCell = ({ data }: ICellRendererParams<StockRow>) => (data?.lot ? <Pill tone={QUALITY_TONE[data.lot.qualityStatus]}>{stock(`quality.${data.lot.qualityStatus}`)}</Pill> : <span className="fw-st-sub">—</span>)
+    const QualityCell = ({ data }: ICellRendererParams<StockRow>) => (data?.lot ? <Pill tone={QUALITY_TONE[data.lot.qualityStatus]}>{stock(`quality.${data.lot.qualityStatus}`)}</Pill> : <span className="fw-stock-sub">—</span>)
     const OnHandCell = ({ data }: ICellRendererParams<StockRow>) =>
       data ? (
         <Link
-          className="fw-st-link fw-st-num"
+          className="fw-stock-link fw-stock-num"
           title={t('lc.stock.toMoves')}
           href={movesHref(model.prefix, { siteId: data.siteId, itemId: data.item.id, itemColourId: data.colour?.id, lotId: data.lot?.id, hideId: data.hide?.id, locationId: data.location.id, why: true })}
         >
           {`${quantity(data.onHand, locale)} ${unit(data.item.baseUom)}`}
         </Link>
       ) : null
-    const number = (pick: (row: StockRow) => string) => ({ data }: ICellRendererParams<StockRow>) => (data ? <span className="fw-st-num">{`${quantity(pick(data), locale)} ${unit(data.item.baseUom)}`}</span> : null)
-    const ValueCell = ({ data }: ICellRendererParams<StockRow>) => (data ? <span className="fw-st-num">{money(data.value ?? null, currencyOf(overview, data.item.id), locale)}</span> : null)
+    const number = (pick: (row: StockRow) => string) => ({ data }: ICellRendererParams<StockRow>) => (data ? <span className="fw-stock-num">{`${quantity(pick(data), locale)} ${unit(data.item.baseUom)}`}</span> : null)
+    const ValueCell = ({ data }: ICellRendererParams<StockRow>) => (data ? <span className="fw-stock-num">{money(data.value ?? null, currencyOf(overview, data.item.id), locale)}</span> : null)
     return [
       { colId: 'material', headerName: t('lc.stock.col.material'), minWidth: 220, flex: 1.8, cellRenderer: MaterialCell },
       { colId: 'lot', headerName: t('lc.stock.col.lot'), minWidth: 150, flex: 1, cellRenderer: LotCell },

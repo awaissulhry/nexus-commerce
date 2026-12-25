@@ -22,7 +22,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { useT } from '../../../../lib/i18n/provider'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
-import { pageTimeZone, SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 
 /**
@@ -175,7 +175,7 @@ function ReceiveContainer() {
   return (
     <>
       <ReceiveView
-        model={{ prefix, can, orders, draft, posting, problem, result, timeZone: pageTimeZone(), today: todayIn(SERVER_DAY_ZONE), held: held.model }}
+        model={{ prefix, can, orders, draft, posting, problem, result, timeZone: pageTimeZone(), today: todayIn(pageTimeZone()), held: held.model }}
         actions={{
           onPickOrder: (id) => router.push(`${prefix}/warehouse/receipts/new?order=${encodeURIComponent(id)}`),
           onChange: (next) => {

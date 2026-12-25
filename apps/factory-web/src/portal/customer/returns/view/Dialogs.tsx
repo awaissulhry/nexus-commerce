@@ -7,6 +7,7 @@ import { Button, Select, Spinner } from '@nexus/ui/primitives'
 import { ActionConfirm, FileDropzone, FileRow, Modal } from '../../../../lib/i18n/ds-parts'
 import { PHOTO_ACCEPT, PHOTO_MAX_BYTES, type PickedPhoto } from '../model'
 import { useReturnWords } from '../words'
+import '../returns.css'
 
 /**
  * SCR-187's pop-ups on a case (design portal.customer.returns pop:cancel-case, rec Request "Add photos or information

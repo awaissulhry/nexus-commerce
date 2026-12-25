@@ -160,6 +160,27 @@ describe('N18 — the screen mask\'s memory (screen-mask.ts createMaskLedger)', 
     expect(count.nodeValue).toBe('24 pieces')
   })
 
+  it('keeps the amount of a hint that another part of the page writes more around for a moment (whole-text), and hides an amount that comes with it', () => {
+    const ledger = createMaskLedger()
+    const cell = element()
+    const own = `Still ${formatMoney(300, 'EUR', 'en')} to pay`
+    cell.setAttribute('title', own)
+    ledger.attributes(cell as unknown as Element)
+    const dots = cell.getAttribute('title') as string
+    cell.setAttribute('title', `The whole name of the order\n${dots}`) // the pointer rests on a cut text
+    ledger.attributes(cell as unknown as Element)
+    expect(cell.getAttribute('title')).toBe(`The whole name of the order\n${dots}`)
+    cell.setAttribute('title', dots) // and leaves
+    ledger.attributes(cell as unknown as Element)
+    ledger.restore()
+    expect(cell.getAttribute('title')).toBe(own)
+    const again = createMaskLedger()
+    again.attributes(cell as unknown as Element)
+    cell.setAttribute('title', `${dots} of ${formatMoney(900, 'EUR', 'en')}`)
+    again.attributes(cell as unknown as Element)
+    expect(cell.getAttribute('title')).not.toContain('900')
+  })
+
   it('masks a title and an aria-label and puts them back; forgets what left the page', () => {
     const ledger = createMaskLedger()
     const cell = element()

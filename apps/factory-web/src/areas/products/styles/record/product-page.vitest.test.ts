@@ -384,7 +384,7 @@ describe('owr-s4-14b — the band as the design', () => {
     const css = source('./product.css')
     expect(css).toContain('.nds-tag.warning.fw-pd-things')
     expect(css).toContain('var(--nds-grid-tone-yellow-rule)')
-    expect(css).toMatch(/\.fw-st-title \.fw-st-title-name \{ font-weight: inherit;/)
+    expect(source('../styles.css')).toMatch(/\.fw-st-title \.fw-st-title-name \{ font-weight: inherit;/)
   })
   it('C3: open asks are a YELLOW count on Versions & changes with "A change is asked" — never the grey DS count; none, no mark', () => {
     const band = source('./view/StyleRecordView.tsx')

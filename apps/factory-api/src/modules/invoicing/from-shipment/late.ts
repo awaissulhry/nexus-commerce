@@ -1,7 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { ownWordKeys } from '@nexus/factory-domain/documents/look/papers'
 import { paperDdtsOf, PAPER_DDT_REF } from '@nexus/factory-domain/invoicing/fatturapa/build'
 import { draftDeadline } from '@nexus/factory-domain/invoicing/from-shipment/deadlines'
@@ -18,6 +17,7 @@ import { storedSourceOf } from '../terms'
 import { COLLECTIVE_CAUSALE } from './draft'
 import { lockInvoicing } from './locks'
 import { depositInvoicesOf, orderPrices, readDdts, type DdtRow } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * POST /invoicing/invoices/:invoiceId/normal-now (invoices.manage): the way out of a collective draft (TD24) whose 15th has passed. The law lets
@@ -41,7 +41,7 @@ export async function normalInvoiceNow(caller: CommandCaller, invoiceId: string,
     const ddts = [...(await readDdts(tx, { id: { in: ddtIds } }))].sort((a, b) => a.date.localeCompare(b.date) || a.number.localeCompare(b.number, undefined, { numeric: true }))
     const paper = paperDdtsOf(current.documentRefs)
     if (ddts.length === 0 && paper.length === 0) throw new NotFoundError('This draft names no delivery note.')
-    const deadline = draftDeadline('TD24', [...ddts, ...paper], businessDate(tools.now))
+    const deadline = draftDeadline('TD24', [...ddts, ...paper], await companyDay(tools.tx, invoice.companyId, tools.now))
     if (deadline?.state !== 'LATE') throw new ConflictError(`This collective invoice is still in time: it goes by ${deadline?.dueBy ?? 'its day'}.`)
 
     const kept = await keptOf(tools, current, lines, ddts)

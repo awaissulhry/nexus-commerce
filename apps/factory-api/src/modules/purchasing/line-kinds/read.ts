@@ -1,6 +1,5 @@
 import type { z } from 'zod'
 import { boughtInCheck } from '@nexus/factory-domain/compliance/certificates-depth/bought-in'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { ItemKind, ItemTracking } from '@nexus/factory-domain/product/materials/rules'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { certificateWords, endsBefore, isPpeLine } from '@nexus/factory-domain/purchasing/line-kinds/certificates'
@@ -14,6 +13,7 @@ import { serverClock } from '../../../core/time'
 import { dayOf, mayOn, officeContextOf, officeOrder, quantityText, readLines, readOrder, type Reader as OrderReader } from '../store'
 import type { lineKindsView } from './contract'
 import { certificateCheckOf, kindChecks, readKindFacts, variantOf, widthOfItem, type LineKindFacts, type VariantRow } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * GET /purchasing/orders/:purchaseOrderId/line-kinds (purchasing.view over the order; B-W2b-328): each line by its kind —
@@ -40,7 +40,7 @@ export async function lineKindsOf(db: OrderReader, context: RequestContext, orde
   const order = (await readOrder(db, orderId))!
   const lines = await readLines(db, order.id)
   const facts: LineKindFacts = await readKindFacts(db, order, lines)
-  const today = businessDate(now)
+  const today = await companyDay(db, order.companyId, now)
   const colourIds = [...new Set([...facts.variants.values()].flat().flatMap((row) => (row.itemColourId ? [row.itemColourId] : [])))]
   const colours = new Map(colourIds.length === 0 ? [] : (await db.itemColour.findMany({ where: { id: { in: colourIds } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
   const office = context.audience === 'office' ? context : null

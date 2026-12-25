@@ -136,7 +136,7 @@ describe('what is drawn', () => {
     const visit = `Today ${formatTime(ANNA.last!.at, { locale: 'en' })}`
     expect(page.split(visit).length - 1).toBe(BRANDS.flatMap((entry) => entry.people).filter((person) => person.last).length)
     expect(page).toContain('iPhone, Milan')
-    expect(page).toContain('fw-lg-acts is-brand')
+    expect(page).toContain('fw-cll-acts is-brand')
     expect(draw('list', 'it')).toContain('Con invito, nessun ingresso')
   })
   it('while the portal rules are missing the page and the window say so first, with the button that opens the window to write them', () => {

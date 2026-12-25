@@ -94,12 +94,12 @@ function Print({ model, actions }: { model: ReportsPrintModel; actions?: Reports
           {quality(model.problem)}
         </Banner>
       ) : !ready ? (
-        <p className="fw-cr-hint" role="status">
+        <p className="fw-crep-hint" role="status">
           <Spinner size={14} /> {t('common.loading')}
         </p>
       ) : (
         <>
-          <p className="fw-cr-print-note">{t('print.note', { today: day(model.today) })}</p>
+          <p className="fw-crep-print-note">{t('print.note', { today: day(model.today) })}</p>
           <PrintSection title={t('section.kpi')}>
             <SummaryTable
               label={t('section.kpi')}
@@ -190,7 +190,7 @@ function Print({ model, actions }: { model: ReportsPrintModel; actions?: Reports
                     ...(register!.all ? [{ id: 'all', cells: [t('register.all'), countText(register!.all.opened, locale), countText(register!.all.closed, locale), countText(register!.all.openAtEnd, locale), register!.all.medianDaysToClose === null ? '—' : t('register.days', { days: oneText(register!.all.medianDaysToClose, locale) })] }] : []),
                   ]}
                 />
-                <ul className="fw-cr-print-list">
+                <ul className="fw-crep-print-list">
                   {register!.notices ? <li>{t('register.notices', { sent: register!.notices.sent, drafts: register!.notices.drafts })}</li> : null}
                   {register!.recalls ? <li>{t('register.recalls', { active: register!.recalls.active, closed: register!.recalls.closed, out: countText(register!.recalls.unitsStillOut, locale) })}</li> : null}
                   {register!.requests ? (

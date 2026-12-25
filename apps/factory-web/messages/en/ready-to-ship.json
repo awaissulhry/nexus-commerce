@@ -8,7 +8,7 @@
     "picked_one": "{count} order ticked · {pieces} pieces",
     "picked_other": "{count} orders ticked · {pieces} pieces",
     "readOnly": "Your role reads this list; sales and the shipping person plan the shipments.",
-    "empty": "Nothing is ready to ship. It comes here when quality passes the last piece.",
+    "empty": "Nothing is ready to ship",
     "together": "These orders can go in one shipment.",
     "pieces_one": "{count} piece ready",
     "pieces_other": "{count} pieces ready",
@@ -21,7 +21,9 @@
     "selected_one": "{count} selected",
     "selected_other": "{count} selected",
     "clear": "Clear",
-    "nobody": "Ready, nobody asked"
+    "nobody": "Ready, nobody asked",
+    "emptyLine": "An order comes here when quality passes its last piece.",
+    "work": "See what is in work"
   },
   "act": {
     "makeShipment": "Create a shipment…",

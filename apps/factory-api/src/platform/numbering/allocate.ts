@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { BUSINESS_TIME_ZONE, businessDate, isBusinessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { isBusinessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { formatNumber, MAX_FISCAL_NUMBER_LENGTH, parsePattern, randomWidth, type Pattern } from '@nexus/factory-domain/numbering/format'
 import { isFloorDocumentKind, isNumberKind, isScanIdKind, isSeriesCode, kindLabel, MAX_NUMBER, scopeKeyFor, yearOfScope, type NumberKind } from '@nexus/factory-domain/numbering/kinds'
 import { isOverridableKind } from '@nexus/factory-domain/numbering/override'
@@ -9,6 +9,7 @@ import type { CommandTools } from '../../core/command'
 import { SYSTEM_ACTOR_ID } from '../../core/context'
 import { ApiError } from '../../core/errors'
 import { documentHas } from './override'
+import { companyDay } from '../../core/zones'
 
 /**
  * allocateNumber(): the next number of a series for a record, taken inside the issuing command's transaction (plan
@@ -58,7 +59,7 @@ export interface NumberedRecord {
   /** The model name of the record that gets the number (`Invoice`, `Ddt`). */
   readonly type: string
   readonly id: string
-  /** The document's business date, `YYYY-MM-DD` (Europe/Rome). Default: the command's day in Europe/Rome. */
+  /** The document's business date, `YYYY-MM-DD`. Default: the command's day at the company: its year counts the number. */
   readonly date?: BusinessDate
 }
 
@@ -109,7 +110,7 @@ export async function allocateNumber(tools: AllocationTools, series: SeriesRef, 
   }
   if (series.code !== undefined && !isSeriesCode(series.code)) throw new ValidationError('The series code is not valid.', [{ path: 'series', message: 'Expected 1 to 16 capitals, digits or hyphens.' }])
   if (!RECORD_TYPE.test(record.type) || !isUuid(record.id)) throw new ApiError('internal_error', 'allocateNumber() needs the record\'s model name and id.')
-  const date = record.date ?? businessDate(now, BUSINESS_TIME_ZONE)
+  const date = record.date ?? (await companyDay(tx, companyId, now))
   if (!isBusinessDate(date)) throw new ValidationError('The document date is not valid.', [{ path: 'date', message: 'Expected a calendar day written YYYY-MM-DD.' }])
   const tenantId = context.tenantId
   // The ledger's allocator: the user, the system actor, or the tablet (never the worker signed in on it).

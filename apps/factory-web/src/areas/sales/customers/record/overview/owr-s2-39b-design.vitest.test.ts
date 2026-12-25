@@ -124,7 +124,7 @@ describe('owr-s2-39b step 6 — the five design cards drawn, in both languages, 
       const html = draw(createElement(AsksDesignCard, { model: design() }), locale)
       expect(html.match(LEFT), locale).toBeNull()
       expect(html).toContain('href="/w/SEEDA/sales/orders/o-1?tab=changes"')
-      expect(html.match(/class="fw-cov-row"/g)).toHaveLength(3)
+      expect(html.match(/class="fw-covd-row"/g)).toHaveLength(3)
       if (locale === 'en') {
         expect(text(html)).toContain('Something waits on 3 orders.')
         expect(text(html)).not.toMatch(/\d+ things?\b/)

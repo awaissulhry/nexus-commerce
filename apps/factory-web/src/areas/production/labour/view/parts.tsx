@@ -50,7 +50,7 @@ export function DayPill({ state }: { state: LineDayState }) {
 export function AgeCell({ minutes }: { minutes: number }) {
   const t = useLabourT()
   const tone = ageTone(minutes)
-  return tone === 'neutral' ? <span className="fw-lb-num">{say(t, agePhrase(minutes))}</span> : <Tag tone={tone}>{say(t, agePhrase(minutes))}</Tag>
+  return tone === 'neutral' ? <span className="fw-labour-num">{say(t, agePhrase(minutes))}</span> : <Tag tone={tone}>{say(t, agePhrase(minutes))}</Tag>
 }
 
 const CLOCK_KINDS = ['IN', 'OUT', 'BREAK_OUT', 'BREAK_IN', 'VOID']
@@ -79,7 +79,7 @@ export function ChangeList({ changes, words, compact = false }: { changes: reado
   if (lines.length === 0) return null
   if (!compact) return <ChangeValue changes={lines} />
   return (
-    <span className="fw-lb-inline">
+    <span className="fw-labour-inline">
       <ChangeValue changes={lines.slice(0, 1)} compact />
       {lines.length > 1 && <Tag tone="neutral">{t('change.more', { count: lines.length - 1 })}</Tag>}
     </span>
@@ -102,7 +102,7 @@ export function LegalBand({ rows, canSettings, prefix }: { rows: readonly LegalR
   const locale = useLocale()
   const ds = useDsWords()
   return (
-    <section className="fw-lb-legal" aria-label={t('legal.label')}>
+    <section className="fw-labour-legal" aria-label={t('legal.label')}>
       {rows === null ? (
         <Skeleton height={36} />
       ) : (
@@ -117,7 +117,7 @@ export function LegalBand({ rows, canSettings, prefix }: { rows: readonly LegalR
             labels={ds.privacyNote}
             action={
               canSettings ? (
-                <Link className="fw-lb-link" href={`${prefix}/production/settings?site=${encodeURIComponent(row.siteId)}`}>
+                <Link className="fw-labour-link" href={`${prefix}/production/settings?site=${encodeURIComponent(row.siteId)}`}>
                   {t('legal.rules')}
                 </Link>
               ) : undefined

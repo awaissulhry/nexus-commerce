@@ -3,7 +3,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { dayOf } from '@nexus/factory-domain/files/expiry/rules'
 import { isCurrentVersion, nextVersionNo, seriesRootOf } from '@nexus/factory-domain/files/versions/rules'
 import { acceptProblems, documentStateOf, isSupplierDocumentCategory, refuseProblems, reuploadDueOf, type SupplierDocumentState } from '@nexus/factory-domain/purchasing/portal-profile/documents'
@@ -21,6 +21,8 @@ import { commandOn } from '../../../platform/portal/tasks/clock'
 import { closeOne, openTaskInCommand, TASK_COLUMNS } from '../../../platform/portal/tasks/store'
 import { ACTIONS, iso, LOOK_BACK_DAYS, partyUploads, recentUploads, uploadOfFile, type UploadRecord } from './store'
 import { refusedFileOf, SUPPLIER_DOCUMENT_SOURCE, supplierDocumentSourceKey } from './task-source'
+import { companyDay } from '../../../core/zones'
+import { groupToday } from '../../../core/today'
 
 /**
  * Our check of what suppliers send in the portal (B-W2b-189; SCM-096; design portal.supplier.documents "accepted in the
@@ -70,9 +72,9 @@ const stateOf = (upload: UploadRecord, file: { status: string; quarantineReason:
 /** GET /purchasing/supplier-documents. */
 export async function listSupplierDocuments(caller: CommandCaller, query: { readonly partyId?: string | undefined; readonly state?: 'WAITING' | 'ALL' | undefined }, now: Date) {
   const { actor } = viewer(caller)
-  const today = businessDate(now)
   if (query.partyId !== undefined && !isUuid(query.partyId)) throw new ValidationError('The supplier is not valid.', [{ path: 'querystring/partyId', message: 'A party id.' }])
   return caller.withClient(async (client) => {
+    const days = await groupToday(client, now)
     const uploads = (await recentUploads(client, new Date(now.getTime() - LOOK_BACK_DAYS * DAY_MS), query.partyId)).filter((upload) => can(actor, SUPPLIER_DOCUMENTS_REVIEW, { companyId: upload.companyId, partyId: upload.partyId }))
     const files = new Map(
       (uploads.length === 0 ? [] : await client.storedFile.findMany({ where: { id: { in: uploads.map((upload) => upload.fileId) } }, select: { id: true, status: true, quarantineReason: true, originalName: true, contentType: true, sizeBytes: true, version: true } })).map((row) => [row.id, row] as const),
@@ -87,7 +89,7 @@ export async function listSupplierDocuments(caller: CommandCaller, query: { read
     const rows = uploads
       .map((upload) => {
         const file = files.get(upload.fileId)
-        const state = stateOf(upload, file, today)
+        const state = stateOf(upload, file, days.of(upload.companyId))
         const old = upload.replacesFileId ? replaced.get(upload.replacesFileId) : undefined
         const party = parties.get(upload.partyId)
         return {
@@ -188,7 +190,7 @@ async function closeRefusedRequests(tools: CommandTools, upload: UploadRecord, c
 export async function acceptDocument(app: FastifyInstance, caller: CommandCaller, fileId: string, body: AcceptBody, now: Date, idempotencyKey?: string) {
   const { context, upload, file } = await decidable(caller, fileId)
   if (file.status !== 'AVAILABLE') throw new InvalidStateError(file.quarantineReason === 'scan_pending' ? 'The virus scan of this document has not finished: accept it once it has.' : 'This file could not be taken (it did not match what was sent, or the scan refused it): refuse it, saying why.')
-  const today = businessDate(now)
+  const today = await caller.withClient((client) => companyDay(client, upload.companyId, now))
   const problems = acceptProblems({ category: body.category, expiresOn: body.expiresOn }, today)
   if (problems.length > 0) throw new ValidationError('The acceptance is not valid.', problems)
   const replacesId = body.replacesFileId === undefined ? upload.replacesFileId : body.replacesFileId
@@ -300,7 +302,7 @@ export async function refuseDocument(app: FastifyInstance, caller: CommandCaller
   if (!isSupplierDocumentCategory(upload.category) || upload.companyId === null) throw new InvalidStateError('This upload is not a supplier document.')
   const reason = body.reason.trim()
   const companyId = upload.companyId
-  const today = businessDate(now)
+  const today = await caller.withClient((client) => companyDay(client, companyId, now))
   // On the app's clock, as the supplier's upload (portal) was: the decision is never before the upload in time.
   const { result } = await commandOn(
     app,

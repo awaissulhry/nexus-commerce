@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { calledAgainSince, hereSince, hurtNow, hurtStatus, isOldCall, lifeOf, pressRings, ringDue, ringsBeside, type Comer, type HurtCall } from './ring'
+import { nobodyComes } from './rules'
 
 const at = (minutes: number, seconds = 0) => new Date(Date.UTC(2026, 0, 5, 8, minutes, seconds))
 const call = (extra: Partial<HurtCall> = {}): HurtCall => ({ status: 'SENT', sentAt: at(0), createdAt: at(0), seenAt: null, pressedAgainAt: null, rungAt: null, ...extra })
@@ -89,6 +90,15 @@ describe('how it stands', () => {
     // A call of before the rows of who comes: its one taker took it back.
     expect(hurtStatus(call({ status: 'ON_THE_WAY', seenAt: at(1) }), [])).toBe('SEEN')
     expect(hurtStatus(call({ status: 'SOLVED' }), [comes(1)])).toBe('SOLVED')
+  })
+
+  it('nobody comes: sent, also when somebody marked it seen, and again when the only one who came takes it back; not while somebody comes, and not when it is over', () => {
+    const nobody = (over: Parameters<typeof call>[0], comers: readonly Comer[] = []) => nobodyComes({ status: hurtStatus(call(over), comers) })
+    const seen = { status: 'SEEN', seenAt: at(1) }
+    expect([nobody({}), nobody(seen)]).toEqual([true, true])
+    expect([nobody(seen, [comes(1)]), nobody(seen, [comes(1, 2)])]).toEqual([false, false])
+    expect(nobody({ status: 'ON_THE_WAY', seenAt: at(1) })).toBe(true)
+    expect([nobody({ status: 'SOLVED' }), nobody({ status: 'CANCELLED' }, [comes(1)])]).toEqual([false, false])
   })
 })
 

@@ -11,6 +11,7 @@ import type { Roster } from '../../api'
 import { datesOf, dayLong, draftsOf, paperCell, paperLines, rangeText, sheetRowsOf, type DayRange } from '../../model'
 import { ShiftMessages, useShiftWords } from '../../view/parts'
 import { usePrintedWhen } from '../../../../../lib/session/printed-when'
+import '../../../_shared/people.css'
 
 /** SCR-263-print — the roster on paper: one view model, nothing fetched. */
 export interface RosterPrintModel {

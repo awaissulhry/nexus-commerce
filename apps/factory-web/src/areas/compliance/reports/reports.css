@@ -4,16 +4,16 @@
  * design system's; this file only places them, with semantic tokens (no colours of its own). No page max-width (Owner rule
  * 2026-10-29): the page fills the shell's main area and every panel starts full width.
  */
-.fw-cr {
+.fw-crep {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-14);
   min-width: 0;
 }
 
-.fw-cr-band,
-.fw-cr-scope,
-.fw-cr-head {
+.fw-crep-band,
+.fw-crep-scope,
+.fw-crep-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -22,16 +22,16 @@
   min-width: 0;
 }
 
-.fw-cr-scope {
+.fw-crep-scope {
   justify-content: flex-start;
 }
 
-.fw-cr-head {
+.fw-crep-head {
   align-items: flex-start;
   margin-bottom: var(--nds-space-10);
 }
 
-.fw-cr-head-text {
+.fw-crep-head-text {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
@@ -39,9 +39,9 @@
   flex: 1 1 18rem;
 }
 
-.fw-cr-head-controls,
-.fw-cr-status,
-.fw-cr-actions {
+.fw-crep-head-controls,
+.fw-crep-status,
+.fw-crep-actions {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -49,14 +49,14 @@
   min-width: 0;
 }
 
-.fw-cr-h2 {
+.fw-crep-h2 {
   margin: 0;
   font-size: var(--nds-font-size-md);
   font-weight: 600;
 }
 
-.fw-cr-hint,
-.fw-cr-muted {
+.fw-crep-hint,
+.fw-crep-muted {
   margin: 0;
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-sm);
@@ -65,11 +65,11 @@
 }
 
 /* A code in a tile title stays whole: "(ANA-025)", never "(ANA-" / "025)" (owr-gh-s2-open-nolane V04-P17). */
-.fw-cr-keep {
+.fw-crep-keep {
   white-space: nowrap;
 }
 
-.fw-cr-panel {
+.fw-crep-panel {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-10);
@@ -77,40 +77,40 @@
   scroll-margin-top: var(--nds-space-16);
 }
 
-.fw-cr-sections {
+.fw-crep-sections {
   min-width: 0;
 }
 
-.fw-cr-shape {
+.fw-crep-shape {
   display: grid;
   gap: var(--nds-space-10);
   min-width: 0;
 }
 
-.fw-cr-shape-tiles {
+.fw-crep-shape-tiles {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
 }
 
-.fw-cr-shape-months {
+.fw-crep-shape-months {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
 }
 
-.fw-cr-tile-hint,
-.fw-cr-stack {
+.fw-crep-tile-hint,
+.fw-crep-stack {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
   min-width: 0;
 }
 
-.fw-cr-link {
+.fw-crep-link {
   color: var(--nds-primary);
   text-decoration: underline;
   overflow-wrap: anywhere;
 }
 
 /* The expiry calendar: twelve months side by side as the width allows, each with its chips. */
-.fw-cr-months {
+.fw-crep-months {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
   gap: var(--nds-space-10);
@@ -120,7 +120,7 @@
   min-width: 0;
 }
 
-.fw-cr-month {
+.fw-crep-month {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-6);
@@ -130,7 +130,7 @@
   min-width: 0;
 }
 
-.fw-cr-month-head {
+.fw-crep-month-head {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -138,12 +138,12 @@
   margin: 0;
 }
 
-.fw-cr-month-name {
+.fw-crep-month-name {
   font-weight: 600;
   text-transform: capitalize;
 }
 
-.fw-cr-chips {
+.fw-crep-chips {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-6);
@@ -153,14 +153,14 @@
   min-width: 0;
 }
 
-.fw-cr-chip-item {
+.fw-crep-chip-item {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-2);
   min-width: 0;
 }
 
-.fw-cr-chip {
+.fw-crep-chip {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -171,23 +171,23 @@
   border-radius: var(--nds-radius-sm);
 }
 
-.fw-cr-chip:focus-visible {
+.fw-crep-chip:focus-visible {
   outline: 2px solid var(--nds-primary);
 }
 
-.fw-cr-chip-text {
+.fw-crep-chip-text {
   display: inline-flex;
   flex-direction: column;
   min-width: 0;
 }
 
-.fw-cr-chip-label {
+.fw-crep-chip-label {
   color: var(--nds-primary);
   text-decoration: underline;
   overflow-wrap: anywhere;
 }
 
-.fw-cr-facts {
+.fw-crep-facts {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
@@ -196,29 +196,29 @@
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-cr-keymap {
+.fw-crep-keymap {
   display: grid;
   gap: var(--nds-space-6);
   margin: 0;
 }
 
-.fw-cr-keymap > div {
+.fw-crep-keymap > div {
   display: grid;
   grid-template-columns: 3rem 1fr;
   gap: var(--nds-space-8);
   align-items: center;
 }
 
-.fw-cr-keymap dd {
+.fw-crep-keymap dd {
   margin: 0;
 }
 
-.fw-cr-print-note {
+.fw-crep-print-note {
   margin: 0 0 var(--nds-space-8);
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-cr-print-list {
+.fw-crep-print-list {
   margin: 0;
   padding-left: var(--nds-space-16);
 }

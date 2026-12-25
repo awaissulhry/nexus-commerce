@@ -1,5 +1,5 @@
 /* The product parts lab (/design/ds-product-parts, B-W2b-207): cards that fill the main area (no page max-width). */
-.fw-dpl {
+.fw-dprodlab {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-16);
@@ -7,19 +7,19 @@
   min-width: 0;
 }
 
-.fw-dpl-card {
+.fw-dprodlab-card {
   min-width: 0;
 }
 
-.fw-dpl-stack,
-.fw-dpl-part {
+.fw-dprodlab-stack,
+.fw-dprodlab-part {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   min-width: 0;
 }
 
-.fw-dpl-zones {
+.fw-dprodlab-zones {
   display: grid;
   /* At most three maps side by side; one column on a phone. */
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
@@ -28,30 +28,30 @@
   min-width: 0;
 }
 
-.fw-dpl-grid-box {
+.fw-dprodlab-grid-box {
   min-width: 0;
 }
 
-.fw-dpl-row {
+.fw-dprodlab-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-8);
 }
 
-.fw-dpl-label {
+.fw-dprodlab-label {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-semibold);
 }
 
-.fw-dpl-note {
+.fw-dprodlab-note {
   margin: 0 0 var(--nds-space-12);
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-dpl-status {
+.fw-dprodlab-status {
   margin: 0;
   min-height: 1.2em;
   color: var(--nds-text);

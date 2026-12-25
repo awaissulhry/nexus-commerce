@@ -488,8 +488,13 @@
     "createdOn": "Created {date}",
     "draft": "Draft",
     "empty": {
-      "body": "Invoices are made from shipped goods: choose DDTs in \"Shipped, not invoiced\".",
-      "title": "No invoices yet"
+      "all": "No invoice yet",
+      "allLine": "An invoice is made from goods that left: To do shows them, one press makes it.",
+      "unpaid": "Nobody owes you anything",
+      "unpaidLine": "An invoice stands here from the day it is made until it is paid.",
+      "paid": "Nothing is paid yet",
+      "paidLine": "An invoice stands here when its money came in.",
+      "goods": "See what can leave"
     },
     "failed": "Couldn't load the invoices",
     "filesPending": "Files being made",

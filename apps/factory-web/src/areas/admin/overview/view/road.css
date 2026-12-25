@@ -1,0 +1,10 @@
+/* "Your first basket" (./RoadCard.tsx): five steps in one line, under each other where the place is narrow; and the one press of the next one. */
+.fw-road { display: grid; gap: var(--nds-space-12); min-width: 0; }
+.fw-road-steps { display: flex; flex-wrap: wrap; gap: var(--nds-space-8) var(--nds-space-20); margin: 0; padding: 0; list-style: none; }
+.fw-road-step { display: inline-flex; align-items: center; gap: var(--nds-space-8); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.fw-road-step.is-next { color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
+.fw-road-mark { display: inline-grid; flex: none; place-items: center; width: 1.375rem; height: 1.375rem; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-full); font-size: var(--nds-font-size-xs); font-variant-numeric: tabular-nums; }
+.fw-road-step.is-next .fw-road-mark { border-color: var(--nds-primary); color: var(--nds-primary); }
+.fw-road-step.is-done .fw-road-mark { border-color: var(--nds-success); color: var(--nds-success); }
+.fw-road-next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-12); min-width: 0; }
+.fw-road-words { flex: 1 1 16rem; min-width: 0; margin: 0; color: var(--nds-text); line-height: 1.45; overflow-wrap: anywhere; }

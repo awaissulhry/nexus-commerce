@@ -20,6 +20,7 @@ import type { SizeCurve } from '../api'
 import { curvesShown, movableCurves, scalesOf, type CurveStatusFilter } from '../model'
 import { CurveDialog, type CurveDialogActions, type CurveDialogModel } from './CurveDialog'
 import '../../../quotes/record/lines-depth/depth.css'
+import '../../../quotes/quotes.css'
 
 export interface CurvesModel {
   curves: { status: 'loading' } | { status: 'ready'; value: SizeCurve[] } | { status: 'error'; problem: string }
@@ -106,7 +107,7 @@ function Curves({ model, actions }: { model: CurvesModel; actions?: CurvesAction
         </Button>
       }
     >
-      <div className="fw-q-stack">
+      <div className="fw-quo-stack">
         {model.notice && (
           <Banner
             tone={model.notice.tone}
@@ -172,7 +173,7 @@ function Curves({ model, actions }: { model: CurvesModel; actions?: CurvesAction
             ) : undefined
           }
         />
-        <p className="fw-q-hint">{t('curve.how')}</p>
+        <p className="fw-quo-hint">{t('curve.how')}</p>
         {model.dialog && <CurveDialog model={model.dialog} actions={actions?.dialog} />}
       </div>
     </Section>

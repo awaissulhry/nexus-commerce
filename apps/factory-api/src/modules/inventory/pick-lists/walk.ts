@@ -1,6 +1,6 @@
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { qualityOf, type QualityState } from '@nexus/factory-domain/inventory/bin-moves/rules'
 import { quantityText, type Balance } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_ISSUE } from '@nexus/factory-domain/inventory/permissions'
@@ -18,6 +18,7 @@ import { readKits } from '../kits/store'
 import { heldByQualityHolds, placesWithoutLot } from '../../quality/holds/stock'
 import { workOrderBalances } from '../trace/wall' // FR-1g
 import { substitutionViews, SUBSTITUTION_COLUMNS } from '../substitutions/store'
+import { sitesToday } from '../../../core/today'
 
 /**
  * The pick list by bin (B-W2b-298; SCM-212; design floor.pick sec:need "W2b pick list (SCM-212): sorted by bin path,
@@ -68,15 +69,15 @@ interface Stop {
   readonly words: string | null
 }
 
-/** The places of the sites in walking order, with "blocked" as the database reads it today (Europe/Rome). */
+/** The places of the sites in walking order, with "blocked" as it is today at each site. */
 async function binsOf(db: Reader, siteIds: readonly string[]): Promise<Map<string, PlacedBin>> {
-  const today = businessDate(serverClock.now())
+  const days = await sitesToday(db, serverClock.now())
   const rows = await db.location.findMany({ where: { siteId: { in: [...siteIds] } }, select: { id: true, parentId: true, code: true, name: true, kind: true, labelCode: true, blockedAt: true, blockedUntil: true, siteId: true } })
   const out = new Map<string, PlacedBin>()
   for (const siteId of siteIds) {
     const places: BinPlace[] = rows
       .filter((row) => row.siteId === siteId)
-      .map((row) => ({ id: row.id, parentId: row.parentId, code: row.code, name: row.name, kind: row.kind, labelCode: row.labelCode, blocked: row.blockedAt !== null && (row.blockedUntil === null || row.blockedUntil.toISOString().slice(0, 10) >= today) }))
+      .map((row) => ({ id: row.id, parentId: row.parentId, code: row.code, name: row.name, kind: row.kind, labelCode: row.labelCode, blocked: row.blockedAt !== null && (row.blockedUntil === null || row.blockedUntil.toISOString().slice(0, 10) >= days.of(siteId)) }))
     for (const [id, placed] of binWalkOrder(places)) out.set(id, placed)
   }
   return out

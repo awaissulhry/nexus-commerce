@@ -319,21 +319,21 @@ export function FabricCutView({ model, onAction, onFrame, camera }: FabricCutVie
           <>
             <div className="fw-task-split">
               <div className="fw-floor-stack">
-                <p className="fw-fc-subject">
+                <p className="fw-fcut-subject">
                   <span className="fw-floor-inline-icon" aria-hidden="true">
                     <Layers />
                   </span>
                   <span className="fw-floor-card-code">{draft.code}</span>
                 </p>
-                <p className="fw-floor-muted fw-fc-subject-meta">{t('roll.subject', { ticket: card.ticket.number, seq: lay.lay.seq, of: lay.lay.of })}</p>
-                <div className="fw-fc-fields" role="group" aria-label={t('roll.fields')}>
+                <p className="fw-floor-muted fw-fcut-subject-meta">{t('roll.subject', { ticket: card.ticket.number, seq: lay.lay.seq, of: lay.lay.of })}</p>
+                <div className="fw-fcut-fields" role="group" aria-label={t('roll.fields')}>
                   {(['plies', 'splices', 'endLoss', 'endReturned'] as const).map((key) => {
                     const shown = key === 'plies' ? (draft.plies === null ? t('roll.asNeeded') : num(draft.plies)) : key === 'splices' ? num(draft.splices) : key === 'endLoss' ? (draft.endLoss === null ? '–' : `${num(draft.endLoss, 2)} ${t('unit.m')}`) : draft.endReturned === null ? t('roll.notMeasured') : `${num(draft.endReturned, 2)} ${t('unit.m')}`
                     return (
-                      <FloorButton key={key} size="lg" block className="fw-fc-field-btn" variant={field === key ? 'primary' : 'secondary'} aria-pressed={field === key} onClick={() => send({ type: 'rollField', field: key })}>
-                        <span className="fw-fc-field">
-                          <span className="fw-fc-field-label">{t(`roll.field.${key}`)}</span>
-                          <span className="fw-fc-field-value">{shown}</span>
+                      <FloorButton key={key} size="lg" block className="fw-fcut-field-btn" variant={field === key ? 'primary' : 'secondary'} aria-pressed={field === key} onClick={() => send({ type: 'rollField', field: key })}>
+                        <span className="fw-fcut-field">
+                          <span className="fw-fcut-field-label">{t(`roll.field.${key}`)}</span>
+                          <span className="fw-fcut-field-value">{shown}</span>
                         </span>
                       </FloorButton>
                     )
@@ -423,7 +423,7 @@ export function FabricCutView({ model, onAction, onFrame, camera }: FabricCutVie
         <>
           <LayHead card={card} step="check" t={t} />
           <p className="fw-floor-lead">{t('count.lead', { count: spread })}</p>
-          <div className="fw-fc-ends">
+          <div className="fw-fcut-ends">
             <QuantityPad label={t('count.left')} value={step.left} onChange={(value) => send({ type: 'countLeft', value })} min={1} max={9999} expected={spread} expectedLabel={(expected) => t('count.expected', { count: expected })} quickValues={[spread]} showPad={false} {...padWords(t)} />
             <QuantityPad label={t('count.right')} value={step.right} onChange={(value) => send({ type: 'countRight', value })} min={1} max={9999} expected={spread} expectedLabel={(expected) => t('count.expected', { count: expected })} quickValues={[spread]} showPad={false} {...padWords(t)} />
           </div>
@@ -471,7 +471,7 @@ export function FabricCutView({ model, onAction, onFrame, camera }: FabricCutVie
           <p className="fw-floor-lead">{t('stickers.lead')}</p>
           {run ? (
             <>
-              <p className="fw-fc-subject">
+              <p className="fw-fcut-subject">
                 <span className="fw-floor-inline-icon" aria-hidden="true">
                   <Sticker />
                 </span>
@@ -479,7 +479,7 @@ export function FabricCutView({ model, onAction, onFrame, camera }: FabricCutVie
               </p>
               {first ? <Label layout={stickerLayout(first, t('stickers.labelName'))} job={step.job} t={t} /> : null}
               {step.stickers && step.stickers.length > 1 ? (
-                <div className="fw-fc-sticker-strip" aria-label={t('stickers.more')}>
+                <div className="fw-fcut-sticker-strip" aria-label={t('stickers.more')}>
                   {step.stickers.slice(1, 4).map((lines, index) => (
                     <Label key={`${index}:${lines.join('|')}`} layout={stickerLayout(lines, t('stickers.labelName'))} job={null} t={t} />
                   ))}
@@ -555,27 +555,27 @@ export function FabricCutView({ model, onAction, onFrame, camera }: FabricCutVie
           <LayHead card={card} step="fabric" t={t} />
           <div className="fw-task-split">
             <div className="fw-floor-stack">
-              <dl className="fw-fc-sums fw-fc-sums-col" aria-label={t('fabric.figures')}>
-                <div className="fw-fc-sum">
+              <dl className="fw-fcut-sums fw-fcut-sums-col" aria-label={t('fabric.figures')}>
+                <div className="fw-fcut-sum">
                   <dt>{t('fabric.estimate')}</dt>
                   <dd>
-                    <span className="fw-fc-sum-big">{num(Number(used.estimated), 2)}</span>
-                    <span className="fw-fc-sum-of">{t('unit.m')}</span>
+                    <span className="fw-fcut-sum-big">{num(Number(used.estimated), 2)}</span>
+                    <span className="fw-fcut-sum-of">{t('unit.m')}</span>
                   </dd>
                 </div>
-                <div className="fw-fc-sum">
+                <div className="fw-fcut-sum">
                   <dt>{t('fabric.recorded')}</dt>
                   <dd>
-                    <span className="fw-fc-sum-big">{num(Number(used.recorded), 2)}</span>
-                    <span className="fw-fc-sum-of">{t('unit.m')}</span>
+                    <span className="fw-fcut-sum-big">{num(Number(used.recorded), 2)}</span>
+                    <span className="fw-fcut-sum-of">{t('unit.m')}</span>
                   </dd>
                 </div>
                 {used.confirmed !== null ? (
-                  <div className="fw-fc-sum" data-tone="success">
+                  <div className="fw-fcut-sum" data-tone="success">
                     <dt>{t('fabric.confirmed')}</dt>
                     <dd>
-                      <span className="fw-fc-sum-big">{num(Number(used.confirmed), 2)}</span>
-                      <span className="fw-fc-sum-of">{t('unit.m')}</span>
+                      <span className="fw-fcut-sum-big">{num(Number(used.confirmed), 2)}</span>
+                      <span className="fw-fcut-sum-of">{t('unit.m')}</span>
                     </dd>
                   </div>
                 ) : null}
@@ -696,9 +696,9 @@ export function FabricCutView({ model, onAction, onFrame, camera }: FabricCutVie
       const status = trolley?.status ?? (step.next === 'LOAD' ? 'LOADING' : null)
       const lineCode = trolley?.line.code ?? null
       const head = (
-        <header className="fw-fc-head" aria-labelledby="fw-fc-trolley">
-          <p className="fw-fc-head-line">
-            <span className="fw-fc-head-type">{t('trolley.type')}</span>
+        <header className="fw-fcut-head" aria-labelledby="fw-fc-trolley">
+          <p className="fw-fcut-head-line">
+            <span className="fw-fcut-head-type">{t('trolley.type')}</span>
             <span id="fw-fc-trolley" className="fw-floor-card-code">
               {step.code}
             </span>
@@ -753,8 +753,8 @@ export function FabricCutView({ model, onAction, onFrame, camera }: FabricCutVie
             </TaskLine>
           ))}
           {process && process.next ? (
-            <section className="fw-fc-process" aria-labelledby="fw-fc-process">
-              <h2 id="fw-fc-process" className="fw-floor-section-title">
+            <section className="fw-fcut-process" aria-labelledby="fw-fcut-process">
+              <h2 id="fw-fcut-process" className="fw-floor-section-title">
                 {t('process.title', { bundle: process.bundle.code })}
               </h2>
               <p className="fw-floor-muted">{process.toSewing ? process.toSewing[lang] : t('process.waits')}</p>
@@ -787,7 +787,7 @@ export function FabricCutView({ model, onAction, onFrame, camera }: FabricCutVie
 
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} actions={actions ? <FloorActionBar label={t('title')} actions={actions} /> : null}>
-      <div className="fw-floor-stack fw-fc" id="fw-fc-flash">
+      <div className="fw-floor-stack fw-fcut" id="fw-fc-flash">
         <DoneStrip done={model.done ?? null} t={t} />
         {body}
       </div>

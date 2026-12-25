@@ -94,7 +94,8 @@
     "bad": {
       "type": "Only a PDF, a JPG or a PNG is a design here.",
       "big": "This file is too big: 25 MB at most.",
-      "empty": "This file is empty."
+      "empty": "This file is empty.",
+      "password": "This PDF asks for a password: nobody could see or print it here. Save it without a password and put it in again."
     },
     "says": "{name} says:",
     "officeSays": "The office says:",
@@ -115,6 +116,7 @@
     "toPlace": "place the scan code",
     "placed": "the scan code is placed",
     "notOnPaper": "Ready · not on paper yet",
+    "pages": "Choose the pages…",
     "whichPage": "which page is which product?",
     "ready": "Ready",
     "place": "Place it…",

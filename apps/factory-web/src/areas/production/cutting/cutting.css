@@ -4,15 +4,15 @@
  * semantic tokens only (no colours of its own). No page max-width (Owner rule 2026-10-29): the page fills the shell's
  * main area; wide screens put the cards side by side.
  */
-.fw-ct {
+.fw-cutting {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-14);
   min-width: 0;
 }
 
-.fw-ct-head,
-.fw-ct-card-head {
+.fw-cutting-head,
+.fw-cutting-card-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -21,8 +21,8 @@
   min-width: 0;
 }
 
-.fw-ct-actions,
-.fw-ct-inline {
+.fw-cutting-actions,
+.fw-cutting-inline {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -30,7 +30,7 @@
   min-width: 0;
 }
 
-.fw-ct-status {
+.fw-cutting-status {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -39,27 +39,27 @@
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-ct-hint {
+.fw-cutting-hint {
   margin: 0;
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-sm);
   line-height: 1.45;
 }
 
-p.fw-ct-hint[role='status'] {
+p.fw-cutting-hint[role='status'] {
   display: flex;
   align-items: center;
   gap: var(--nds-space-6);
 }
 
-.fw-ct-h2 {
+.fw-cutting-h2 {
   margin: 0;
   font-size: var(--nds-font-size-md);
   font-weight: 600;
 }
 
 /* ---- list cells ---- */
-.fw-ct-cell {
+.fw-cutting-cell {
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -67,7 +67,7 @@ p.fw-ct-hint[role='status'] {
   line-height: 1.3;
 }
 
-.fw-ct-sub {
+.fw-cutting-sub {
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-xs);
   overflow: hidden;
@@ -75,61 +75,61 @@ p.fw-ct-hint[role='status'] {
   white-space: nowrap;
 }
 
-.fw-ct-ellipsis {
+.fw-cutting-ellipsis {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 /* owr-s5-gh-visual-2 (visual review V11-P07, V11-P08): a cell whose words wrap and grow the row instead of being cut where the
-   meaning is. The column is `autoHeight` (the grid's row height stays the least); `fw-ct-wrap` is a line that wraps (in place of
-   `fw-ct-ellipsis`) and every second line of a `fw-ct-grow` cell wraps too. */
-.fw-ct-cell.fw-ct-grow {
+   meaning is. The column is `autoHeight` (the grid's row height stays the least); `fw-cutting-wrap` is a line that wraps (in place of
+   `fw-cutting-ellipsis`) and every second line of a `fw-cutting-grow` cell wraps too. */
+.fw-cutting-cell.fw-cutting-grow {
   padding-block: var(--nds-space-4);
 }
 
-.fw-ct-wrap,
-.fw-ct-grow > .fw-ct-sub {
+.fw-cutting-wrap,
+.fw-cutting-grow > .fw-cutting-sub {
   white-space: normal;
   overflow-wrap: break-word;
 }
 
-.fw-ct-link {
+.fw-cutting-link {
   color: var(--nds-text-link);
   font-weight: 600;
   text-decoration: none;
 }
 
-.fw-ct-link:hover,
-.fw-ct-link:focus-visible {
+.fw-cutting-link:hover,
+.fw-cutting-link:focus-visible {
   text-decoration: underline;
 }
 
-.fw-ct-num {
+.fw-cutting-num {
   font-variant-numeric: tabular-nums;
 }
 
-.fw-ct-code {
+.fw-cutting-code {
   font-family: var(--nds-font-mono);
   font-size: var(--nds-font-size-sm);
 }
 
 /* ---- the record ---- */
-.fw-ct-body {
+.fw-cutting-body {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-14);
   min-width: 0;
 }
 
-.fw-ct-card {
+.fw-cutting-card {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-10);
   min-width: 0;
 }
 
-.fw-ct-list {
+.fw-cutting-list {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -138,7 +138,7 @@ p.fw-ct-hint[role='status'] {
   gap: var(--nds-space-6);
 }
 
-.fw-ct-list > li {
+.fw-cutting-list > li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -148,18 +148,18 @@ p.fw-ct-hint[role='status'] {
 }
 
 /* ---- dialogs ---- */
-.fw-ct-dialog {
+.fw-cutting-dialog {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   min-width: 0;
 }
 
-.fw-ct-dialog p {
+.fw-cutting-dialog p {
   margin: 0;
 }
 
-.fw-ct-choices {
+.fw-cutting-choices {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-6);
@@ -170,27 +170,27 @@ p.fw-ct-hint[role='status'] {
 }
 
 /* ---- B-W2b-129: cut orders (New cut order's fields, the record's sub-headings, the lay sheet) ---- */
-.fw-ct-h3 {
+.fw-cutting-h3 {
   margin: 0 0 var(--nds-space-6);
   font-size: var(--nds-font-size-sm);
   font-weight: 600;
 }
 
-.fw-ct-form {
+.fw-cutting-form {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
   gap: var(--nds-space-10) var(--nds-space-14);
   min-width: 0;
 }
 
-.fw-ct-sheet {
+.fw-cutting-sheet {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   min-width: 0;
 }
 
-.fw-ct-sheet-head {
+.fw-cutting-sheet-head {
   display: grid;
   grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
   gap: var(--nds-space-14);
@@ -198,7 +198,7 @@ p.fw-ct-hint[role='status'] {
   min-width: 0;
 }
 
-.fw-ct-sheet-ticket {
+.fw-cutting-sheet-ticket {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-6);
@@ -206,19 +206,25 @@ p.fw-ct-hint[role='status'] {
 }
 
 @media (max-width: 720px) {
-  .fw-ct-head {
+  .fw-cutting-head {
     align-items: flex-start;
   }
 
-  .fw-ct-sheet-head {
+  .fw-cutting-sheet-head {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
 /* B-W2b-129: Reconcile cut — a line's reason and its words, one under the other, inside its cell. */
-.fw-ct-reason {
+.fw-cutting-reason {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
   min-width: 0;
+}
+
+/* On a phone's card a long mark says its words on two lines, inside the card. */
+.fw-cutting-dialog .nds-cardlist-card .nds-tag:not(.is-truncated) {
+  max-width: 100%;
+  white-space: normal;
 }

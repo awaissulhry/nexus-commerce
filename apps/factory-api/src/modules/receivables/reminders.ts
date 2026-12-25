@@ -24,6 +24,7 @@ import { trustedFor } from '@nexus/factory-domain/receivables/notices/notices'
 import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import { remindedToday, reminderHoldsOf } from './stops/holds'
 import { letterPdf } from './pdf'
+import { onItsDay, type GroupToday } from '../../core/today'
 import {
   assertMay,
   COMPANY_REF,
@@ -49,7 +50,8 @@ import {
   senderOf,
   settingsFor,
   tenantIdOf,
-  today,
+  todayAt,
+  todays,
   type CustomerScope,
   type OpenInvoiceRow,
   type Reader,
@@ -135,7 +137,7 @@ async function viewContext(db: Reader, context: RequestContext, rows: readonly R
   const files = reminderIds.length === 0 ? [] : await db.storedFile.findMany({ where: { recordType: 'PaymentReminder', recordId: { in: reminderIds }, status: 'AVAILABLE' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, recordId: true } })
   const letters = new Map<string, string>()
   for (const file of files) if (!letters.has(file.recordId)) letters.set(file.recordId, file.id)
-  const holds = await reminderHoldsOf(db, invoiceIds, today())
+  const holds = await reminderHoldsOf(db, invoiceIds, await todays(db))
   const trusted = new Map((await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, reminderTrustedLevel: true } })).map((row) => [row.id, row.reminderTrustedLevel]))
   return { context, companies, parties, invoices, open, settings, people, unplaced, creditDrafts, contacts, emails, letters, holds, trusted }
 }
@@ -251,13 +253,13 @@ export const reminderWall = (actor: Actor): Prisma.PaymentReminderWhereInput => 
 const scopeOf = (context: OfficeContext): Prisma.PaymentReminderWhereInput => reminderWall(actorOf(context))
 
 /** N33: the filter bar, beside the wall. The counts take every field but the state: a count is of one state. */
-const barWhere = (asks: ReadonlyMap<string, Ask>): Prisma.PaymentReminderWhereInput =>
+const barWhere = (asks: ReadonlyMap<string, Ask>, today: GroupToday): Prisma.PaymentReminderWhereInput =>
   filterWhere<typeof REMINDER_FILTERS, Prisma.PaymentReminderWhereInput>(REMINDER_FILTERS, asks, {
     customer: ({ values }) => ({ partyId: { in: [...values] } }),
     level: ({ values }) => ({ level: { in: values.map(Number) } }),
     sentBy: ({ values }) => ({ action: { in: [...values] as ReminderAction[] } }),
     state: ({ values }) => ({ status: { in: [...values] as ReminderStatus[] } }),
-    due: (ask) => dayWhere<Prisma.PaymentReminderWhereInput>(ask, { today: today(), column: (range) => (range ? { oldestDueDate: range } : { id: { in: [] } }), open: { status: { in: ['PREPARED', 'APPROVED'] } } }),
+    due: (ask) => onItsDay(today, (day) => dayWhere<Prisma.PaymentReminderWhereInput>(ask, { today: day, column: (range) => (range ? { oldestDueDate: range } : { id: { in: [] } }), open: { status: { in: ['PREPARED', 'APPROVED'] } } })),
     amount: (ask) => ({ amountDue: numberRange(ask) }),
   })
 const besideState = (asks: ReadonlyMap<string, Ask>): ReadonlyMap<string, Ask> => new Map([...asks].filter(([key]) => key !== 'state'))
@@ -279,15 +281,16 @@ export async function listReminders(caller: CommandCaller, query: RemindersQuery
   const asks = asksOf(actorOf(context), REMINDER_FILTERS, query.f) // N33
   const filters: Prisma.PaymentReminderWhereInput = { AND: [scope, query.companyId ? { companyId: query.companyId } : {}, query.partyId ? { partyId: query.partyId } : {}, query.level ? { level: query.level } : {}] }
   return caller.withClient(async (db) => {
+    const today = await todays(db)
     const rows = await db.paymentReminder.findMany({
-      where: { AND: [filters, VIEW_STATUSES[query.view], barWhere(asks)] },
+      where: { AND: [filters, VIEW_STATUSES[query.view], barWhere(asks, today)] },
       orderBy: query.view === 'toApprove' ? [{ oldestDueDate: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }] : [{ createdAt: 'desc' }, { id: 'desc' }],
       take: query.limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
       select: REMINDER_COLUMNS,
     })
     const page = rows.slice(0, query.limit)
-    return { reminders: await reminderViews(db, context, page), counts: await countsIn(db, { AND: [filters, barWhere(besideState(asks))] }), nextCursor: rows.length > query.limit ? page.at(-1)!.id : null }
+    return { reminders: await reminderViews(db, context, page), counts: await countsIn(db, { AND: [filters, barWhere(besideState(asks), today)] }), nextCursor: rows.length > query.limit ? page.at(-1)!.id : null }
   })
 }
 
@@ -295,7 +298,7 @@ export async function listReminders(caller: CommandCaller, query: RemindersQuery
 export async function reminderCounts(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly f?: string | undefined }) {
   const context = officeContextOf(caller)
   const asks = besideState(asksOf(actorOf(context), REMINDER_FILTERS, query.f)) // N33
-  return caller.withClient((db) => countsIn(db, { AND: [scopeOf(context), query.companyId ? { companyId: query.companyId } : {}, barWhere(asks)] }))
+  return caller.withClient(async (db) => countsIn(db, { AND: [scopeOf(context), query.companyId ? { companyId: query.companyId } : {}, barWhere(asks, await todays(db))] }))
 }
 
 /** GET /receivables/reminders/:id (receivables.view). */
@@ -319,7 +322,7 @@ export async function prepareReminder(caller: CommandCaller, body: PrepareBody, 
   assertMay(context, RECEIVABLES_VIEW, RECEIVABLES_REMINDERS_MANAGE, scope)
   const { result } = await receivablesCommand(caller, { name: 'receivables.prepare', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
-    const day = today()
+    const day = await todayAt(tx, scope.companyId)
     // The ladder's pass first (stale reminders cancelled), under the customer's lock it takes.
     await ladderPassInCommand(tools, scope, { prepare: false, day })
     const settings = await settingsFor(tx, scope.companyId)
@@ -379,7 +382,7 @@ export async function editReminder(caller: CommandCaller, reminderId: string, bo
     const language = body.language ?? row.language
     if (body.language && body.language !== row.language && (body.subject === undefined || body.body === undefined)) {
       const settings = await settingsFor(tools.tx, row.companyId)
-      const claim = await claimOf(tools, row, settings, today())
+      const claim = await claimOf(tools, row, settings, await todayAt(tools.tx, row.companyId))
       if (claim.claimed !== row.amountDue) throw refused('CHANGED')
       const step = settings.ladder.find((entry) => entry.level === row.level)
       const planned: PlannedReminder = { level: row.level, action: row.action, template: step?.template ?? null, offsetDays: claim.offset, currency: row.currency, invoiceIds: row.invoiceIds, lines: claim.lines, amountDue: row.amountDue, interestAmount: row.interestAmount, oldestDueDate: day(row.oldestDueDate)!, ownText: step?.ownText ?? null }
@@ -430,10 +433,10 @@ async function sendInCommand(tools: CommandTools, row: ReminderRow, context: Off
   const { tx, now } = tools
   const settings = await settingsFor(tx, row.companyId)
   if (!mayLeave(settings.remindersEnabled, row.createdById !== null)) throw refused('SWITCHED_OFF', `${path}/SWITCHED_OFF`)
-  const claim = await claimOf(tools, row, settings, today())
+  const claim = await claimOf(tools, row, settings, await todayAt(tools.tx, row.companyId))
   if (claim.claimed !== row.amountDue) throw refused('CHANGED', `${path}/CHANGED`)
   // Whatever way it is sent (the list, the press that waited, the old page): a customer hears one of these a day. A call is only written down.
-  if (row.action !== 'CALL' && (await remindedToday(tx, row.invoiceIds, today())).size > 0) throw refused('SENT_TODAY', `${path}/SENT_TODAY`)
+  if (row.action !== 'CALL' && (await remindedToday(tx, row.invoiceIds, await todays(tx))).size > 0) throw refused('SENT_TODAY', `${path}/SENT_TODAY`)
   let outboundId: string | null = null
   let fileId: string | null = null
   if (row.action === 'EMAIL') {
@@ -459,7 +462,7 @@ async function approveInCommand(tools: CommandTools, row: ReminderRow, context: 
   assertPrepared(row)
   const settings = await settingsFor(tools.tx, row.companyId)
   if (input.send && !mayLeave(settings.remindersEnabled, row.createdById !== null)) throw refused('SWITCHED_OFF', `${path}/SWITCHED_OFF`)
-  const claim = await claimOf(tools, row, settings, today())
+  const claim = await claimOf(tools, row, settings, await todayAt(tools.tx, row.companyId))
   if (claim.claimed !== row.amountDue) throw refused('CHANGED', `${path}/CHANGED`)
   const subject = input.subject ?? row.subject
   const body = input.body ?? row.body
@@ -473,9 +476,9 @@ async function approveInCommand(tools: CommandTools, row: ReminderRow, context: 
 /** A LETTER's PDF, made and put before the command (the store is outside any transaction); checked read-only first. */
 async function letterFor(caller: CommandCaller, row: ReminderRow, text: { subject: string | null; body: string | null }): Promise<PreparedGeneratedFile | null> {
   if (row.action !== 'LETTER') return null
-  const settings = await caller.withClient((db) => settingsFor(db, row.companyId))
+  const { settings, today } = await caller.withClient(async (db) => ({ settings: await settingsFor(db, row.companyId), today: await todayAt(db, row.companyId) }))
   if (!mayLeave(settings.remindersEnabled, row.createdById !== null)) throw refused('SWITCHED_OFF')
-  return letterPdf(caller, row, text, settings, today())
+  return letterPdf(caller, row, text, settings, today)
 }
 
 /** POST /receivables/reminders/:id/approve (reminders.approve). */

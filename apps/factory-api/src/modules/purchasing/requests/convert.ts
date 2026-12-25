@@ -1,6 +1,5 @@
 import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PURCHASING_MANAGE, PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import { requestIdOf, type RequestKind, type RequestWarningCode } from '@nexus/factory-domain/purchasing/requests/requests'
@@ -16,6 +15,7 @@ import { askedWall, assertEveryPartyAt } from '../plan-wall' // gh-c WS-PU-10
 import { markConverted } from '../ask-to-buy/convert'
 import { askedRaws, buildRequests, planRaws, reorderRaws, type Built } from './build'
 import { safeAmount } from './queue'
+import { groupToday, type GroupToday } from '../../../core/today'
 
 /**
  * "Draft POs for n" (B-W2a-10; SCM-036; design purchasing.requests "Bulk: Draft POs (same modal as planning)", the
@@ -46,7 +46,7 @@ export interface ConvertInput {
 }
 
 /** The requests the body names, built, in its order; 404 for one the caller does not reach (its site). */
-export async function resolveRequests(db: Reader, actor: Actor, body: Pick<ConvertInput, 'requests'>, today: BusinessDate): Promise<Built[]> {
+export async function resolveRequests(db: Reader, actor: Actor, body: Pick<ConvertInput, 'requests'>, today: GroupToday): Promise<Built[]> {
   const ids = body.requests.map((request) => requestIdOf(request.kind, request.id))
   if (new Set(ids).size !== ids.length) throw new ValidationError('A request is listed twice.', [{ path: 'body/requests', message: 'Each request once.' }])
   const planIds = body.requests.filter((request) => request.kind === 'PLAN').map((request) => request.id)
@@ -78,7 +78,7 @@ export async function previewConversion(caller: CommandCaller, body: ConvertInpu
   const actor = actorOf(context)
   const withCost = seesCost(context)
   return caller.withClient(async (client) => {
-    const built = await resolveRequests(client, actor, body, businessDate(serverClock.now()))
+    const built = await resolveRequests(client, actor, body, await groupToday(client, serverClock.now()))
     // owr-ov-f2 (BLOCKS F1, F9): a hold this person may pass with a reason is a warning on its card's line, not held.
     const passable = (entry: Built): boolean => entry.hold !== null && passableHold(holdFactsOf(context, entry))
     const held = built.filter((entry) => entry.hold !== null && !passable(entry)).map((entry) => ({ requestId: entry.id, code: entry.hold!.code, message: entry.hold!.message }))
@@ -163,7 +163,7 @@ export async function convertRequests(caller: CommandCaller, body: ConvertInput,
   const { result } = await command(caller, { name: 'purchasing.convertRequests', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
     await lockRequests(tools, context.tenantId, body.requests)
-    const built = await resolveRequests(tx, actor, body, businessDate(tools.now))
+    const built = await resolveRequests(tx, actor, body, await groupToday(tx, tools.now))
     assertMayBuy(context, body.requests, built)
     // owr-ov-f2 (BLOCKS F1, F9): the holds passed with a reason (the hard ones refused as today first).
     const passed = await passDraftHolds(tools, context, built.map((entry, index) => ({ built: entry, path: `body/requests/${index}` })), body.override, [])

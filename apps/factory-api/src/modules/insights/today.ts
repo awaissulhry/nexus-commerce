@@ -8,6 +8,7 @@ import {
   matchesScope,
   pageOf,
   parseCursor,
+  rowKeyOf,
   sourcesFor,
   tileKindsFor,
   KIND_RULES,
@@ -24,6 +25,7 @@ import { actionsView, handledCount } from './actions'
 import { peopleNames, readActions, storedOf } from './actions-store'
 import type { SourceAnswer } from './sources/common'
 import { SOURCES } from './sources'
+import { severalOfOneCustomer } from './sources/quote-orders-waiting'
 import { scopeFilterOf, viewerOf } from './viewer'
 
 /**
@@ -119,7 +121,13 @@ export async function today(caller: CommandCaller, query: TodayQuery) {
   ).filter((item) => matchesScope(item, filter))
   const stored = await caller.withClient((db) => readActions(db, rows.map((item) => item.key)))
   // Resolved rows, and (W2a) rows snoozed now, are not on Today.
-  const mine = withActions(rows, new Map([...stored].map(([key, row]) => [key, storedOf(row)])), viewer.now).items
+  const actions = new Map([...stored].map(([key, row]) => [key, storedOf(row)] as const))
+  const open = withActions(rows, actions, viewer.now).items
+  // Several yeses of one customer whose orders wait are one row here; each stays a row of its own for who puts one away.
+  const openKeys = new Set(open.map((item) => item.key))
+  const candidates = answers.flatMap((answer) => answer.candidates)
+  const several = severalOfOneCustomer(candidates.filter((candidate) => openKeys.has(rowKeyOf(candidate))))
+  const mine = several.rows.length === 0 ? open : withActions(attentionFor(viewer, [...candidates.filter((candidate) => !several.gathered.has(rowKeyOf(candidate))), ...several.rows]).filter((item) => matchesScope(item, filter)), actions, viewer.now).items
   const tiles = tileKindsFor(viewer.actor).filter(wanted)
   const counts = countsOf(mine, tiles)
   const dueWord = (item: { due: { word: string | null } | null }) => item.due?.word ?? null

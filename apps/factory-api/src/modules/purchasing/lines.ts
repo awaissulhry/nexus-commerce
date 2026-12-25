@@ -15,9 +15,9 @@ import { assertScheduledEdit, removeDeliveriesOf, sameQuantity } from './po-dept
 // B-W2b-328 (SCM-076, SCM-077, SCM-186): a protector's line names its certificate by default; a line's rolls and variant hold
 // its quantity, unit and colour.
 import { assertKindEdit, certificateDefaultFor } from './line-kinds/hooks'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { OrderDetail } from './views'
 import { reopenAsked } from './ask-to-buy/convert'
+import { companyDay } from '../../core/zones'
 
 /**
  * The lines of a draft purchase order (B-W1-30; SCM-050, SCM-075; A2 SCR-059 "Lines"): what we buy, in which colour, how
@@ -116,7 +116,7 @@ export async function insertLine(tools: CommandTools, order: OrderRow, item: Ite
   const last = await tx.purchaseOrderLine.findFirst({ where: { purchaseOrderId: order.id }, orderBy: { seq: 'desc' }, select: { seq: true } })
   const id = newId()
   // B-W2b-328 (SCM-077): a PPE component's line names the certificate the incoming check would pick today.
-  const certificate = await certificateDefaultFor(tx, order, item.id, businessDate(tools.now))
+  const certificate = await certificateDefaultFor(tx, order, item.id, await companyDay(tx, order.companyId, tools.now))
   await tx.purchaseOrderLine.create({
     data: {
       id,

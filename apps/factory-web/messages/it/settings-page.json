@@ -8,7 +8,10 @@
     "notYet": "La fabbrica non è ancora pronta.",
     "count": "{done} punti su {total} sono fatti.",
     "show": "Mostra i punti",
-    "hide": "Nascondi i punti"
+    "hide": "Nascondi i punti",
+    "then": "Poi: che cos’altro serve a una fabbrica.",
+    "later_one": "È tutto fatto tranne {count} punto che hai messo in Più tardi.",
+    "later_other": "È tutto fatto tranne {count} punti che hai messo in Più tardi."
   },
   "state": {
     "ok": "a posto",

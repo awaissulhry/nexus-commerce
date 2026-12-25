@@ -219,7 +219,7 @@ describe('B-TH-064 golden flow TH-4: the customer sheet — a column for one cus
     }, 201)
     expect(ordered.order).toMatchObject({ status: 'CONFIRMED' })
     G.orderA = ordered.order
-    const style = await newStyle('TH4-BETA-01', 'Made-up Beta team jacket', P3())
+    const style = await newStyle('TH4-BETA-01', 'Made-up Beta team mug', P3())
     // B-CP-011 (the money wall): A's order above takes the customer's price list (Sales); B's typed price is the Owner's (Sales: 403).
     const theirsBody = {
       companyId: companyA(),

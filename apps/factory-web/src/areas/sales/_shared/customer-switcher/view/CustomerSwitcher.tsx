@@ -66,7 +66,7 @@ function Switcher({ state, party, partyName, query, searching, onQuery, onPick, 
   if (face.kind === 'hidden' && !extra?.length) return null
   if (face.kind === 'fixed')
     return (
-      <span className="fw-switcher-fixed" title={t('switcher.fixedHint')}>
+      <span className="fw-cswitcher-fixed" title={t('switcher.fixedHint')}>
         {t('switcher.fixed', { name: face.name })}
       </span>
     )
@@ -88,7 +88,7 @@ function Switcher({ state, party, partyName, query, searching, onQuery, onPick, 
         ...(after || line.archived
           ? {
               trailing: (
-                <span className="fw-switcher-n">
+                <span className="fw-cswitcher-n">
                   {after}
                   {line.archived && `${after ? ' · ' : ''}${t('switcher.archived')}`}
                 </span>
@@ -106,7 +106,7 @@ function Switcher({ state, party, partyName, query, searching, onQuery, onPick, 
       onOpenChange={setOpen}
       hoverDelay={0}
       trigger={
-        <span className="fw-switcher">
+        <span className="fw-cswitcher">
           {label}
           <ChevronDown size={13} aria-hidden />
         </span>
@@ -114,7 +114,7 @@ function Switcher({ state, party, partyName, query, searching, onQuery, onPick, 
       triggerClassName="nds-btn sm fw-switcher-btn"
       triggerLabel={`${label} — ${t(subject === 'list' ? 'switcher.triggerList' : 'switcher.trigger')}`}
       label={t('switcher.title')}
-      panelClassName="fw-switcher-panel"
+      panelClassName="fw-cswitcher-panel"
     >
       {({ close }) => (
         <AsyncListboxPanel

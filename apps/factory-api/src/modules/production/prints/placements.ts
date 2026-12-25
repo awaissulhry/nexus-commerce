@@ -64,7 +64,7 @@ export async function namesOf(db: Reader, userIds: readonly (string | null)[]): 
 }
 
 /** The order the caller may place codes on (production.print.start, or the designer on the order), else 404. */
-async function placingOrder(caller: CommandCaller, orderId: string) {
+export async function placingOrder(caller: CommandCaller, orderId: string) {
   const context = officeContextOf(caller)
   const order = isUuid(orderId) ? await caller.withClient((client) => client.salesOrder.findUnique({ where: { id: orderId }, select: { id: true, number: true, companyId: true, partyId: true } })) : null
   if (!order) throw new NotFoundError('Sales order not found.')

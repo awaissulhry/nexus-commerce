@@ -17,6 +17,7 @@ import { deliverLinkMail, queueLinkMail } from '../mail'
 import { dayOf, readLines, readOrder } from '../store'
 import { writeBuyerNote } from './handler'
 import { admitted } from '../../../platform/auth/token-gate'
+import { companyZone } from '../../../core/zones'
 
 /**
  * "Ask for a new link" on a dead confirm link (B-W1-31; the links frame's end state; the B-W1-49 pattern): the public
@@ -90,15 +91,15 @@ export async function renewConfirmLink(email: EmailRuntime, request: FastifyRequ
   const prepared = await system.withClient(async (client) => {
     const file = await client.storedFile.findFirst({ where: { recordType: 'PurchaseOrder', recordId: order!.id, kind: 'FISCAL_ARCHIVE', status: 'AVAILABLE' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, originalName: true, sizeBytes: true, storeAccountId: true, storageKey: true } })
     const latestNeed = (await readLines(client, order!.id)).map((line) => dayOf(line.needDate)!).sort().at(-1) ?? null
-    return { file, latestNeed }
+    return { file, latestNeed, zone: await companyZone(client, order!.companyId) }
   })
   if (!prepared.file) return 'NO_PDF'
   const pdf = await email.files().read(system, prepared.file.storeAccountId, prepared.file.storageKey, prepared.file.sizeBytes)
   if (!pdf) return 'NO_PDF'
   const language = supplierLanguageOf(contact!.language, found.party?.language ?? 'it')
-  const terms = confirmLinkTerms(businessDate(now), prepared.latestNeed, now)
+  const terms = confirmLinkTerms(businessDate(now, prepared.zone), prepared.latestNeed, now)
   const documentNumber = purchaseOrderDocumentNumber(order!.number, order!.revision)
-  const mail = purchaseOrderMail({ language, number: documentNumber, recipientName: contact!.name, linkUntil: businessDate(terms.expiresAt), message: null, resend: true })
+  const mail = purchaseOrderMail({ language, number: documentNumber, recipientName: contact!.name, linkUntil: businessDate(terms.expiresAt, prepared.zone), message: null, resend: true })
   const minted = mintConfirmLink(token.tenantId, order!.partyId)
   const to = link.email!
   const fileId = prepared.file.id
@@ -116,7 +117,7 @@ export async function renewConfirmLink(email: EmailRuntime, request: FastifyRequ
         if (live.some((row) => linkState(row, tools.now) === 'LIVE')) throw new InvalidStateError('The order has a live link already.')
         const made = await insertConfirmLink(tools, minted, current, { email: to, terms, actorId: SYSTEM_ACTOR_ID })
         const queued = await queueLinkMail(tools, { orderId: current.id, sender: SYSTEM_SENDER, to, cc: [], subject: mail.subject, storedText: mail.stored, attachments: [fileId], locale: language })
-        await writeBuyerNote(tools, current.id, `The supplier asked for a new link: the old one had expired before it was answered. A new one went to ${to} (valid until ${businessDate(made.expiresAt)}).`)
+        await writeBuyerNote(tools, current.id, `The supplier asked for a new link: the old one had expired before it was answered. A new one went to ${to} (valid until ${businessDate(made.expiresAt, prepared.zone)}).`)
         tools.audit({ action: 'purchasing.renewLink', recordType: 'PurchaseOrder', recordId: current.id, companyId: current.companyId, siteId: current.siteId, after: { linkId: made.linkId, renewalOf: link.id, linkExpiresAt: toUtcIso(made.expiresAt), outboundId: queued.outbound.id, to } })
         tools.emit({ type: 'purchase_order.link_sent', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { purchaseOrderId: current.id, number: current.number, linkId: made.linkId, revokedLinkIds: [], outboundId: queued.outbound.id } })
         return { outboundId: queued.outbound.id }

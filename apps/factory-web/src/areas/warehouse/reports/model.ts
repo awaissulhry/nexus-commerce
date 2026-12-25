@@ -5,7 +5,7 @@ import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import type { Uom } from '../../_shared/stock/api'
 import { csvOf, decimalValue, money, quantity, WAREHOUSE_PAGES } from '../../_shared/stock/model'
 import { AGE_BUCKETS, LEATHER_MEASURES, type AgeBucket, type Ageing, type AgeingArticle, type AgeingType, type BucketFigures, type Leather, type LeatherArticle, type LeatherFigures, type LeatherLot, type LeatherMeasure, type LeatherQuantities, type UnitQuantity } from './api'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /**
  * The pure rules of Warehouse › Reports (B-W2b-356, SCR-257 and its print view SCR-353): what this person may open (from the
@@ -56,7 +56,7 @@ export function reportsAddressText(address: ReportsAddress): string {
 export { dateOfDay, dayOfDate } from '../../../lib/i18n/picker-day'
 
 /** Today in Rome as YYYY-MM-DD (the API's "today": a period never ends after it). */
-export const romeToday = (now: Date = new Date()): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+export const romeToday = (now: Date = new Date()): string => new Intl.DateTimeFormat('en-CA', { timeZone: pageTimeZone(), year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 
 /** This month so far (the API's default: the monthly stock review). */
 export const thisMonth = (today: string): { from: string; to: string } => ({ from: `${today.slice(0, 7)}-01`, to: today })

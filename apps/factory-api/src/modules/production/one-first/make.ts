@@ -16,6 +16,7 @@ import { dropMaterialMemo } from '../dispatch/material-memo'
 import { makeBasketsInCommand, printAndStart, printChecksInCommand, type PrintAndStartInput } from '../print-start/start'
 import { basketsAtPrintBySite, customerAsksProblems, priceYesProblems, draftGroupsOf, goodsLinesOf, orderNow, type PrintLine, printOrder, printsOf, workOrdersOf } from '../print-start/store'
 import { untoldOf } from '../print-start/untold'
+import { lookAtDesigns } from '../print-start/page-counts'
 import { sheetsKeptBack } from '../print-start/kept-back'
 import { stopNames } from '../print-start/names'
 import { releaseInCommand, releaseRightsOf } from '../work-orders/release'
@@ -54,6 +55,7 @@ const wordsOf = (words: { readonly en: string; readonly it: string } | null) => 
 
 export async function makeOneFirst(caller: CommandCaller, orderId: string, body: OneFirstBody, idempotencyKey?: string) {
   const { order, context } = await printOrder(caller, orderId)
+  await lookAtDesigns(caller, [order.id])
   const { result } = await withCreditHolds(caller, idempotencyKey, () =>
     withGateRecords(caller, idempotencyKey, () =>
       command(caller, { name: 'production.makeOneFirst', idempotencyKey, input: { orderId, ...body }, record: { type: 'SalesOrder', id: order.id, expectedVersion: body.version } }, async (tools) => {

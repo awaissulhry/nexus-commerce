@@ -88,6 +88,26 @@ describe('owr-s2-a40a44 A44: only its draft work orders stop the cancel → it g
   })
 })
 
+describe('the Cancel window says before the press whether there is a way back', () => {
+  const row = { kind: 'LOWER_TO_ORDER' as const, workOrderId: 'wo-1', number: 'WO-00021', status: 'RELEASED', route: 'LOWER_RELEASED' as const, cells: [], extra: 0, held: null, reprint: false, appliesNow: true }
+  const said = (plan: readonly object[], locale: 'en' | 'it') => {
+    const value = order('READY')
+    const check = { ...CANCEL_CHECK, workOrders: { extra: [], needsOutcome: false, words: null, outcomes: [], plan } } as unknown as typeof CANCEL_CHECK
+    return textOf(render(createElement(CancelDialog, { order: value, model: { ...base('sales', value).record, cancelCheck: { value: check, problem: null } } }), locale))
+  }
+  it.each([
+    ['pieces come off a released work order in this press: none', [row], 'cancel.forGood', 'cancel.reversal'],
+    ['the change waits for production: until production makes it', [{ ...row, appliesNow: false }], 'cancel.reversal', 'cancel.forGood'],
+    ['only a draft work order: the order can still go on', [{ ...row, status: 'DRAFT' }], 'cancel.reversal', 'cancel.forGood'],
+    ['no work order', [], 'cancel.reversal', 'cancel.forGood'],
+  ] as const)('%s', (_words, plan, yes, no) => {
+    for (const locale of ['en', 'it'] as const) {
+      expect(said(plan, locale), locale).toContain(words(locale)(yes))
+      expect(said(plan, locale), locale).not.toContain(words(locale)(no))
+    }
+  })
+})
+
 describe('the Cancel window opened to answer the customer\'s ask', () => {
   it('says who asked, starts the reason with their words, asks for no number; what it changes and that there is no way back stay', () => {
     const value = order('READY')

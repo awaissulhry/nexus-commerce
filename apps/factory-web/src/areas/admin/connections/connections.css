@@ -104,3 +104,10 @@
   gap: var(--nds-space-2);
   min-width: 0;
 }
+
+/* On a phone there is no hover: a card says the whole of it. */
+.nds-cardlist-card .fw-adm-conn-error.fw-adm-conn-error {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

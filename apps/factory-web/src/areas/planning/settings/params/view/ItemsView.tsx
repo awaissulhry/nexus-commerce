@@ -154,16 +154,16 @@ function Items({ model, actions }: { model: ItemsModel; actions?: ItemsActions }
     const unitOf = (row: ItemRow) => t(`pp.uom.${row.item.baseUom}`)
     const ItemCell = ({ data }: ICellRendererParams<ItemRow>) =>
       data ? (
-        <span className="fw-pp-two">
-          <span className="fw-pp-code">{data.item.code}</span>
-          <span className="fw-pp-sub">{data.item.name}</span>
+        <span className="fw-pparam-two">
+          <span className="fw-pparam-code">{data.item.code}</span>
+          <span className="fw-pparam-sub">{data.item.name}</span>
         </span>
       ) : null
-    const ColourCell = ({ data }: ICellRendererParams<ItemRow>) => (data ? <span className={data.colour ? undefined : 'fw-pp-sub'}>{data.colour ? data.colour.name : t('pp.colour.every')}</span> : null)
+    const ColourCell = ({ data }: ICellRendererParams<ItemRow>) => (data ? <span className={data.colour ? undefined : 'fw-pparam-sub'}>{data.colour ? data.colour.name : t('pp.colour.every')}</span> : null)
     const Choice = ({ data, field, text, faint, open }: { data: ItemRow; field: CellField; text: string; faint?: boolean; open: () => void }) => (
-      <span className="fw-pp-cell">
+      <span className="fw-pparam-cell">
         <Button size="sm" variant="quiet" heldReason={can ? null : heldText} aria-label={t('pp.cell.change', { field: t(`pp.field.${field}`), item: rowName(data), value: text })} onClick={open}>
-          <span className={faint ? 'fw-pp-sub' : undefined}>{text}</span>
+          <span className={faint ? 'fw-pparam-sub' : undefined}>{text}</span>
         </Button>
         <SaveMark mark={mark(data.key, field)} />
       </span>
@@ -193,8 +193,8 @@ function Items({ model, actions }: { model: ItemsModel; actions?: ItemsActions }
         const fallback = value === null ? defaultWords(field, data.defaults) : null
         const text = value === null ? (fallback ? say(fallback) : '') : DAY_FIELDS.includes(field as never) ? t('pp.days', { count: Number(value) }) : `${qtyText(String(value), locale)} ${unitOf(data)}`
         return (
-          <span className="fw-pp-cell num">
-            <span className={value === null ? 'fw-pp-sub' : undefined}>{text || '—'}</span>
+          <span className="fw-pparam-cell num">
+            <span className={value === null ? 'fw-pparam-sub' : undefined}>{text || '—'}</span>
             <SaveMark mark={mark(data.key, field)} />
           </span>
         )
@@ -259,7 +259,7 @@ function Items({ model, actions }: { model: ItemsModel; actions?: ItemsActions }
   const close = () => setDialog(null)
 
   return (
-    <section className="fw-pp" aria-label={t('pp.items.title')}>
+    <section className="fw-pparam" aria-label={t('pp.items.title')}>
       <p className="fw-ps-hint">{t('pp.items.hint', { site: model.site.name })}</p>
       {model.changedElsewhere && <ElsewhereBanner onReload={actions?.onReload} />}
       <NoticeBanner notice={model.notice} onDismiss={actions?.onDismissNotice} />
@@ -390,7 +390,7 @@ export function MethodDialog({ dialog, row, actions, onClose }: { dialog: Extrac
         </>
       }
     >
-      <div className="fw-pp-dialog">
+      <div className="fw-pparam-dialog">
         <SegmentedControl
           ariaLabel={t('pp.field.method')}
           wrap
@@ -406,7 +406,7 @@ export function MethodDialog({ dialog, row, actions, onClose }: { dialog: Extrac
         />
         <p className="fw-ps-hint">{t(`pp.methodHint.${method}`)}</p>
         {reorder && (
-          <div className="fw-pp-pair">
+          <div className="fw-pparam-pair">
             <Field label={t(method === 'REORDER_POINT' ? 'pp.field.reorderPoint' : 'pp.field.minStock')} hint={t('pp.inUnit', { unit })} required>
               <Input inputMode="decimal" value={first} onChange={(event) => setFirst(event.target.value)} />
             </Field>
@@ -416,7 +416,7 @@ export function MethodDialog({ dialog, row, actions, onClose }: { dialog: Extrac
           </div>
         )}
         {plan?.kind === 'write' && plan.cleared.length > 0 && <Banner tone="info">{t('pp.methodDialog.clears', { fields: plan.cleared.map((field) => t(`pp.field.${field}`)).join(', ') })}</Banner>}
-        {problem && <p className="fw-pp-problem" role="alert">{say(problem)}</p>}
+        {problem && <p className="fw-pparam-problem" role="alert">{say(problem)}</p>}
       </div>
     </Modal>
   )
@@ -467,7 +467,7 @@ export function SourceDialog({ dialog, row, model, actions, onClose }: { dialog:
         </>
       }
     >
-      <div className="fw-pp-dialog">
+      <div className="fw-pparam-dialog">
         <SegmentedControl
           ariaLabel={t('pp.field.source')}
           wrap
@@ -482,7 +482,7 @@ export function SourceDialog({ dialog, row, model, actions, onClose }: { dialog:
         {source === 'BUY' &&
           (model.can.suppliers ? (
             <Field label={t('pp.field.supplierId')} hint={choices?.status === 'error' ? t('pp.sourceDialog.suppliersFailed') : t('pp.sourceDialog.suppliersHint')}>
-              <span className="fw-pp-row">
+              <span className="fw-pparam-row">
                 <Select value={supplierId ?? ''} onChange={(event) => setSupplierId(event.target.value || null)}>
                   <option value="">{t('pp.sourceDialog.noSupplier')}</option>
                   {suppliers.map((entry) => (
@@ -558,9 +558,9 @@ function BulkDialog({ dialog, rows, busy, onDraft, actions, onClose, onDone }: {
           </>
         }
       >
-        <div className="fw-pp-dialog">
+        <div className="fw-pparam-dialog">
           <p className="fw-ps-hint">{t('pp.bulk.counts', { write: counts.write, refused: counts.refused, same: counts.same })}</p>
-          <table className="fw-pp-review">
+          <table className="fw-pparam-review">
             <thead>
               <tr>
                 <th scope="col">{t('pp.col.item')}</th>
@@ -574,12 +574,12 @@ function BulkDialog({ dialog, rows, busy, onDraft, actions, onClose, onDone }: {
                   <th scope="row">{rowName(line.row)}</th>
                   <td>
                     {line.changes.map((change) => (
-                      <span key={change.field} className="fw-pp-change">
+                      <span key={change.field} className="fw-pparam-change">
                         {t(`pp.field.${change.field}`)}: {valueText(change.field, change.before)} → <b>{valueText(change.field, change.after)}</b>
                       </span>
                     ))}
                   </td>
-                  <td className={line.plan.kind === 'refused' ? 'fw-pp-problem' : 'fw-pp-sub'}>
+                  <td className={line.plan.kind === 'refused' ? 'fw-pparam-problem' : 'fw-pparam-sub'}>
                     {line.plan.kind === 'write' ? t('pp.bulk.willSave') : line.plan.kind === 'none' ? t('pp.bulk.same') : say(line.plan.words)}
                   </td>
                 </tr>
@@ -605,14 +605,14 @@ function BulkDialog({ dialog, rows, busy, onDraft, actions, onClose, onDone }: {
         </>
       }
     >
-      <div className="fw-pp-dialog">
+      <div className="fw-pparam-dialog">
         <p className="fw-ps-hint">{t('pp.bulk.hint')}</p>
-        <div className="fw-pp-bulk">
+        <div className="fw-pparam-bulk">
           {BULK_FIELDS.map((field) => {
             const on = field in draft.fields
             const error = on && 'field' in typed && typed.field === field ? say(typed.words) : undefined
             return (
-              <div key={field} className="fw-pp-bulk-row">
+              <div key={field} className="fw-pparam-bulk-row">
                 <Checkbox checked={on} onChange={(event) => setField(field, event.target.checked)} label={t(`pp.field.${field}`)} />
                 {on && (
                   <Field label={t('pp.bulk.newValue')} hint={t(DAY_FIELDS.includes(field as never) || field === 'delayDays' ? 'pp.bulk.daysHint' : field === 'scrapPct' || field === 'yieldPct' ? 'pp.bulk.pctHint' : 'pp.bulk.qtyHint')} error={error}>
@@ -622,7 +622,7 @@ function BulkDialog({ dialog, rows, busy, onDraft, actions, onClose, onDone }: {
               </div>
             )
           })}
-          <div className="fw-pp-bulk-row">
+          <div className="fw-pparam-bulk-row">
             <Field label={t('pp.field.method')} hint={t('pp.bulk.methodHint')}>
               <Select size="sm" value={draft.method ?? ''} onChange={(event) => onDraft({ ...dialog, draft: { ...draft, method: (event.target.value || null) as BulkDraft['method'] } })}>
                 <option value="">{t('pp.bulk.keepMethod')}</option>
@@ -665,9 +665,9 @@ function DefaultsDialog({ rows, busy, actions, onClose, onDone }: { rows: readon
         </>
       }
     >
-      <div className="fw-pp-dialog">
+      <div className="fw-pparam-dialog">
         <p>{t('pp.defaults.body')}</p>
-        <ul className="fw-pp-names">
+        <ul className="fw-pparam-names">
           {rows.map((row) => (
             <li key={row.key}>{rowName(row)}</li>
           ))}

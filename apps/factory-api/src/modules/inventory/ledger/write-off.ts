@@ -31,6 +31,8 @@ import { mayAt, officeContextOf, seesCost, siteFor, assertWholeWarehouse, assert
 import { completeKeys, LEDGER_SELECT, postMoves, type MoveDraft } from './post-moves'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { remnantsOnScrap } from '../remnants/lifecycle'
+import { areasOf } from '../locations-depth/areas'
+import { lockWhich, whichParts, type Which } from '../stock-now/which'
 
 /**
  * Write-off (B-W2a-11; SCM-193; design warehouse.moves › Write off, warehouse.hides › Scrap N hides): stock that is
@@ -60,6 +62,8 @@ export interface WriteOffLineInput {
   readonly quantity?: string | undefined
   readonly uom?: Uom | undefined
   readonly baseQuantity?: string | undefined
+  /** Finished garments that wait for Quality: which of them (../stock-now/which). */
+  readonly which?: readonly Which[] | null | undefined
 }
 
 export interface WriteOffInput {
@@ -101,6 +105,11 @@ export async function writeOff(caller: CommandCaller, body: WriteOffInput, idemp
     const hides = await readHides(tx, body.lines.flatMap((line) => (line.hideId && isUuid(line.hideId) ? [line.hideId] : [])))
     // A lot alone names its material.
     const lots = await readLots(tx, body.lines.flatMap((line) => (!line.hideId && !line.itemId && line.lotId && isUuid(line.lotId) ? [line.lotId] : [])))
+    // Finished garments: the lines may name them one by one.
+    const loose = body.lines.flatMap((line) => (!line.hideId && !line.lotId && line.itemId && isUuid(line.itemId) ? [line.itemId] : []))
+    const finished = new Set(loose.length > 0 ? (await tx.item.findMany({ where: { id: { in: loose }, kind: 'FINISHED' }, select: { id: true } })).map((item) => item.id) : [])
+    await lockWhich(tx, site.id, [...finished])
+    const named = new Set<string>()
     const drafts: MoveDraft[] = []
     const lineOf: number[] = []
     for (const [index, line] of body.lines.entries()) {
@@ -116,7 +125,7 @@ export async function writeOff(caller: CommandCaller, body: WriteOffInput, idemp
       } else {
         const itemId = line.itemId ?? (line.lotId ? lots.get(line.lotId)?.itemId : undefined)
         if (!itemId) throw new ValidationError('Name the material.', [{ path: prefixed(`lines/${index}/itemId`), message: 'Name the material, its lot, or a hide.' }])
-        drafts.push({
+        const draft: MoveDraft = {
           siteId: site.id,
           reason: 'SCRAP',
           itemId,
@@ -131,8 +140,17 @@ export async function writeOff(caller: CommandCaller, body: WriteOffInput, idemp
           // B-W2b-15: the code is the move's own column (usage counts read it); the note keeps it in front for the screens.
           reasonCode: reason.code,
           reference: body.reference ?? null,
-        })
-        lineOf.push(index)
+        }
+        // A finished garment that waits for Quality: which one it is, when several of its size lie there.
+        const waits = !line.lotId && finished.has(itemId) && (await areasOf(tx, [line.fromLocationId!])).get(line.fromLocationId!)?.finished !== true
+        const garments = waits ? await whichParts(tx, { siteId: site.id, itemId, locationId: line.fromLocationId! }, Number(line.baseQuantity ?? line.quantity), line.which, { asks: true, path: prefixed(`lines/${index}/which`) }) : null
+        for (const garment of garments ?? [null]) {
+          // Each line reads the stock as it was before the write-off: one garment stands in one line only.
+          if (garment?.ofMoveId && named.has(garment.ofMoveId)) throw new ValidationError('The same garment stands in two lines.', [{ path: prefixed(`lines/${index}/which`), message: 'Name each garment in one line only.' }])
+          if (garment?.ofMoveId) named.add(garment.ofMoveId)
+          drafts.push(garment ? { ...draft, quantity: String(garment.quantity), baseQuantity: undefined, ofMoveId: garment.ofMoveId, garmentSerial: garment.garmentSerial } : draft)
+          lineOf.push(index)
+        }
       }
     }
 

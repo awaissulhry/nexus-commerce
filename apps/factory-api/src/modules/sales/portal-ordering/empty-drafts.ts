@@ -4,13 +4,14 @@ import { officeStartedIds } from './requests'
 
 /**
  * A draft that the FACTORY started and that holds nothing yet: "New order" on a customer's page in the office makes one at once. It is no
- * order of the customer's: not in their list, not on their Home, in no count, and not in the number of drafts they may keep. It is theirs
- * to see as soon as it holds something they can read:
+ * order of the customer's: not in their list or among their chats, not on their Home, in no count, and not in the number of drafts they may
+ * keep. It is theirs to see as soon as it holds something they can read:
  *
  *   a line with a value (an empty row of the grid is none) · a subject, their PO, a note, a wanted day, a part named for later, a picture · a message they can read · a file they can read ·
  *   something asked of them on it
  *
- * Never a draft one of their own people started or saved (an empty one of theirs stays as it is), and never one that was sent before.
+ * Never a draft one of their own people started or saved (an empty one of theirs stays as it is), never one we made from a request of theirs
+ * (they asked for it, whatever stands in it now), and never one that was sent before.
  * Among `ids`, the customer's only. Read in the tenant's scope: the partner's own reads no office person and not what only we see on it.
  */
 export async function ourEmptyDrafts(db: FactoryClient, partyId: string, ids: readonly string[]): Promise<Set<string>> {
@@ -21,6 +22,7 @@ export async function ourEmptyDrafts(db: FactoryClient, partyId: string, ids: re
       partyId,
       status: 'DRAFT',
       customerSeq: null,
+      inquiryId: null,
       subject: null,
       customerRef: null,
       note: null,

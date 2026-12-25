@@ -20,6 +20,7 @@ import { TAX_COLUMNS, taxFieldsOf } from '../../parties/store'
 import type { Reader } from '../store'
 import { CLAIM_RECORD, claimInCommand, officeClaim, readLines, type ClaimRow } from './store'
 import { recipientRank } from '@nexus/factory-domain/purchasing/suppliers-depth/routing'
+import { companyDay, taxDay } from '../../../core/zones'
 
 /**
  * The claim letter to the supplier (B-W2b-14; SCM-135; Z1:08; design purchasing.claims rec "Supplier claim › Claim":
@@ -57,6 +58,7 @@ async function letterInputOf(db: Reader, claim: ClaimRow, company: CompanyLegal,
   const discrepancies = new Map((await db.receiptDiscrepancy.findMany({ where: { id: { in: lines.flatMap((line) => (line.discrepancyId ? [line.discrepancyId] : [])) } }, select: { id: true, seq: true } })).map((row) => [row.id, row.seq]))
   const { code, note } = claimReasonOf(claim)
   const reason = code ? await db.reasonCode.findFirst({ where: { list: CLAIM_REASON_LIST, code }, select: { labelIt: true, labelEn: true } }) : null
+  const today = await companyDay(db, claim.companyId, serverClock.now())
   const receipt = claim.goodsReceiptId ? await db.goodsReceipt.findUnique({ where: { id: claim.goodsReceiptId }, select: { number: true, supplierDdtNumber: true, supplierDdtDate: true } }) : null
   const order = claim.purchaseOrderId ? await db.purchaseOrder.findUnique({ where: { id: claim.purchaseOrderId }, select: { number: true } }) : null
   const party = await db.party.findUniqueOrThrow({ where: { id: claim.partyId }, select: { id: true, legalName: true } })
@@ -66,7 +68,7 @@ async function letterInputOf(db: Reader, claim: ClaimRow, company: CompanyLegal,
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })
   const address = addresses.find((row) => row.kinds.includes('REGISTERED')) ?? addresses.find((row) => row.isDefaultBillTo) ?? addresses[0] ?? null
-  const identity = identityAt((await db.partyTaxIdentity.findMany({ where: { partyId: party.id }, select: TAX_COLUMNS })).map(taxFieldsOf), businessDate(serverClock.now()))
+  const identity = identityAt((await db.partyTaxIdentity.findMany({ where: { partyId: party.id }, select: TAX_COLUMNS })).map(taxFieldsOf), taxDay(today, serverClock.now()))
   const ddts = await db.ddt.findMany({ where: { sourceType: CLAIM_RECORD, sourceId: claim.id, cancellations: { none: {} } }, select: { number: true }, orderBy: { id: 'asc' } })
   const photos = await db.storedFile.count({ where: { recordType: CLAIM_RECORD, recordId: claim.id, kind: 'PHOTO', status: 'AVAILABLE' } })
   const named = (names: unknown, fallback: string) => {
@@ -75,7 +77,7 @@ async function letterInputOf(db: Reader, claim: ClaimRow, company: CompanyLegal,
   }
   return {
     language,
-    date: businessDate(serverClock.now()),
+    date: today,
     company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
     supplier: { name: party.legalName, address: address ? addressLine(address, language) : null, vatNumber: identity?.vatNumber ?? null },
     number: claim.number,

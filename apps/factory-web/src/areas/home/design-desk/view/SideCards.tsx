@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { Check, Eye, Hourglass, Printer, ScanLine, Undo2 } from 'lucide-react'
+import { Check, Eye, Files, Hourglass, Printer, ScanLine, Undo2 } from 'lucide-react'
 import Link from 'next/link'
 import { Button } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
@@ -64,24 +64,30 @@ export function WayCard({ rows, words, busy, onTakeBack }: { rows: readonly Desk
 }
 
 /** "Yes, this week", then the scan codes still to place of the other confirmed orders. */
-export function YesCard({ done, codes, words, mayPlace, prints, onPlace, onPrint }: { done: NonNullable<DeskRead['done']>; codes: NonNullable<DeskRead['codes']>; words: SideWords; mayPlace: boolean; prints: boolean; onPlace: (orderId: string) => void; onPrint: (orderId: string) => void }) {
+export function YesCard({ done, codes, words, mayPlace, prints, onPlace, onPages, onPrint }: { done: NonNullable<DeskRead['done']>; codes: NonNullable<DeskRead['codes']>; words: SideWords; mayPlace: boolean; prints: boolean; onPlace: (orderId: string) => void; onPages: (orderId: string) => void; onPrint: (orderId: string) => void }) {
   const t = useT(NS)
-  const placeOf = (orderId: string, code: { readonly placed: number; readonly pages: number } | null, notOnPaper = false) => {
+  const placeOf = (orderId: string, code: { readonly placed: number; readonly pages: number } | null, notOnPaper = false, hasPages = false) => {
     const ready = !code || code.placed >= code.pages
     return (
       <>
-        {ready && notOnPaper ? (
+        {notOnPaper ? (
           <OfficeFlag tone="orange" icon={Printer}>
             {t('yes.notOnPaper')}
           </OfficeFlag>
-        ) : ready ? (
-          <OfficeFlag tone="emerald" icon={Check}>
-            {t('yes.ready')}
-          </OfficeFlag>
-        ) : mayPlace ? (
+        ) : null}
+        {(notOnPaper || hasPages) && mayPlace ? (
+          <Button size="sm" onClick={() => onPages(orderId)}>
+            <Files size={14} aria-hidden /> {t('yes.pages')}
+          </Button>
+        ) : null}
+        {!ready && mayPlace ? (
           <Button size="sm" onClick={() => onPlace(orderId)}>
             <ScanLine size={14} aria-hidden /> {t('yes.place')}
           </Button>
+        ) : ready && !notOnPaper ? (
+          <OfficeFlag tone="emerald" icon={Check}>
+            {t('yes.ready')}
+          </OfficeFlag>
         ) : null}
         {prints && code ? (
           <Button size="sm" onClick={() => onPrint(orderId)}>
@@ -101,8 +107,8 @@ export function YesCard({ done, codes, words, mayPlace, prints, onPlace, onPrint
           {done.length > 0 ? (
             <ul className="fw-desk-lines">
               {done.map((row) => (
-                <SideRow key={row.approvalId} picture={words.picture(row.orderId, row.number, row.record === 'ORDER' ? 'order' : 'portalOrder')} name={nameOf(row, t('asked.newOrder'))} href={words.hrefOf({ kind: row.record, id: row.orderId })} sub={[t('yes.on', { when: words.onDay(row.at) }), row.code ? left(row.code) : null, row.notOnPaper ? t('yes.whichPage') : null].filter(Boolean).join(' · ')}>
-                  {placeOf(row.orderId, row.code, row.notOnPaper === true)}
+                <SideRow key={row.approvalId} picture={words.picture(row.orderId, row.number, row.record === 'ORDER' ? 'order' : 'portalOrder')} name={nameOf(row, t('asked.newOrder'))} href={words.hrefOf({ kind: row.record, id: row.orderId })} sub={[t('yes.on', { when: words.onDay(row.at) }), row.code ? left(row.code) : null, row.notOnPaper && !mayPlace ? t('yes.whichPage') : null].filter(Boolean).join(' · ')}>
+                  {placeOf(row.orderId, row.code, row.notOnPaper === true, row.pages === true)}
                 </SideRow>
               ))}
             </ul>

@@ -2,7 +2,6 @@ import type { Prisma } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
 import { wordsOfColumns } from '@nexus/factory-domain/documents/look/accounts'
@@ -25,6 +24,7 @@ import { issuedInvoiceOf } from './invoice-files'
 import { numberPreview, seriesKindFor } from './issue'
 import { lineKeysOf, lookAtIssue, paperWordsOf } from './paper-facts'
 import { mayOn, officeContextOf, officeInvoice, readLines, type InvoiceRow } from './store'
+import { companyDay } from '../../core/zones'
 
 /**
  * An invoice and the look of its paper (Invoice.documentLookId, paperWords; platform/documents/looks):
@@ -74,7 +74,7 @@ export async function papersToShow(caller: CommandCaller, query: { readonly comp
 /** The invoice as its paper prints it, a draft as it would be issued today; null: it names no buyer yet. */
 async function paperOfInvoice(caller: CommandCaller, invoice: InvoiceRow, asked?: DocumentLanguage) {
   return caller.withClient(async (db) => {
-    const today = businessDate(serverClock.now())
+    const today = await companyDay(db, invoice.companyId, serverClock.now())
     let draftAs: { number: string; issueDate: string } | undefined
     if (invoice.status === 'DRAFT') {
       if (!(invoice.billTo as { address?: unknown } | null)?.address) return null

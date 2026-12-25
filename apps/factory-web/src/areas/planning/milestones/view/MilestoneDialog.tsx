@@ -11,6 +11,7 @@ import type { MilestonesActions, MilestonesModel } from '../view-model'
 // F-PR-09: "Decide for <customer>" and "Reverse" on the round the gate waits for (the page's CustomerOverrideProvider draws them).
 import { CustomerOverrideSlot } from '../../../_shared/customer-override/slot'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
+import '../milestones.css'
 
 /**
  * A milestone in a centred dialog (design planning.milestones sec:calendar "Click → popover with Mark done (date) and the gate

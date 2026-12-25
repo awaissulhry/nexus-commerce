@@ -88,13 +88,17 @@ const REQUEST = 'ApprovalTask'
 /** The second person's look at a price, beside the request's own row: a quote asked, approved, refused or taken back; a change of an order refused; its margin. */
 const PRICE_ACTS: ReadonlySet<string> = new Set(['quotes.askApproval', 'quotes.approve', 'quotes.reject', 'quotes.reopen', 'orders.changeTurnedDown', MARGIN_TARGET_ACTION])
 
+/** The note with which a quote's row was put away on Today, on the quote and on the row's own entry. */
+const PUT_AWAY = 'insights.resolveRow'
+const ofQuotePutAway = (row: MoneyRow): boolean => row.action === PUT_AWAY && (row.recordType === 'Quote' || (isObject(row.after) && typeof row.after.key === 'string' && row.after.key.startsWith('QUOTE_ORDER_WAITS:')))
+
 /** The rows as this person reads them. Rows of a payment they do not hear of are not among them (paymentsHeld). */
 export async function wallMoneyWords<R extends MoneyRow>(db: Reader, actor: Actor, rows: readonly R[], of: RecordReach | null = null): Promise<R[]> {
   const asked = rows.filter((row) => row.recordType === REQUEST && !readsWords(actor, row, of)).map((row) => row.recordId)
   const ofMoney = new Set(asked.length === 0 ? [] : (await db.approvalTask.findMany({ where: { id: { in: [...new Set(asked)] }, kind: { in: [...MONEY_REQUESTS] } }, select: { id: true } })).map((task) => task.id))
   return rows.map((row) => {
     const request = ofMoney.has(row.recordId) && row.recordType === REQUEST
-    const price = PRICE_ACTS.has(row.action)
+    const price = PRICE_ACTS.has(row.action) || ofQuotePutAway(row)
     const payment = tellsOfPayment(row.action) || PAYMENT_RECORDS.includes(row.recordType)
     if ((!request && !price && !payment && !reasonOfMoney(row)) || readsWords(actor, row, of)) return row
     const after = withoutPassedWords(row.after)

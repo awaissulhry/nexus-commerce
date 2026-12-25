@@ -6,6 +6,7 @@ import { floorCustomer } from '@nexus/factory-domain/production/floor-customer'
 import { pageCodesOf } from '@nexus/factory-domain/production/print-start/page-code'
 import { cardPrintNo, cardShipped, keepsKinds, pageKindOf, pagePrintNo } from '@nexus/factory-domain/production/print-start/prints'
 import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
+import { secondNameOf } from '@nexus/factory-domain/production/departments/card-names'
 import { routeOfLine } from '@nexus/factory-domain/product/routing/route-of-line'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
@@ -124,7 +125,7 @@ export async function printSheet(caller: CommandCaller, orderId: string, query: 
     // Cards: FIRST — every basket made at print; the current sheet — every ACTIVE one; AGAIN — the ones it names.
     const named = shown.kind === 'AGAIN' && asked ? new Set(shown.cards.map((card) => card.bundleId)) : null
     const chosen = baskets.filter((basket) => (named ? named.has(basket.id) : asked ? true : basket.status === 'ACTIVE'))
-    const steps = await stepsOfBaskets(db, order.companyId, chosen)
+    const steps = await stepsOfBaskets(db, order.companyId, chosen, await floorLanguagesOf(db, workOrders))
     const cellOf = new Map(workOrders.flatMap((workOrder) => workOrder.cells.map((cell) => [cell.id, { ...cell, workOrder }] as const)))
     // owr-s3-25 (26A): each card's picture — the product's front first, else the design of its line (not the order of the phone).
     const pictures = await cardPicturesOf(db, chosen.map((basket) => basket.workOrderSizeId))
@@ -174,12 +175,30 @@ function basketNoOf(code: string): string {
   return parts.length >= 3 ? `B-${parts[2]}` : code
 }
 
+interface CardStep {
+  readonly departmentNumber: number
+  readonly shortName: string
+  readonly name: string
+  readonly nameUr: string | null
+  readonly nameIt: string | null
+  readonly tone: string
+  readonly icon: string
+}
+
 /**
- * Each basket's route steps as the card prints them: the department's number, short name, names (Urdu too) and look. The basket's OWN route: a step
+ * The languages of the floor that sews each work order (its site's): a card goes to that floor, and prints no language nobody there reads.
+ */
+async function floorLanguagesOf(db: CommandTx, workOrders: readonly { readonly id: string; readonly siteId: string }[]): Promise<Map<string, readonly string[]>> {
+  const sites = new Map((await db.site.findMany({ where: { id: { in: [...new Set(workOrders.map((workOrder) => workOrder.siteId))] } }, select: { id: true, floorLocales: true } })).map((site) => [site.id, site.floorLocales]))
+  return new Map(workOrders.map((workOrder) => [workOrder.id, sites.get(workOrder.siteId) ?? []]))
+}
+
+/**
+ * Each basket's route steps as the card prints them: the department's number, short name, its name in the floor's second language and its look. The basket's OWN route: a step
  * it skips is not on its card, one it has more stands at its place (its order's own way, or a change on the floor before a print again).
  */
-async function stepsOfBaskets(db: CommandTx, companyId: string, baskets: readonly { readonly id: string; readonly workOrderId: string }[]) {
-  const out = new Map<string, { departmentNumber: number; shortName: string; name: string; nameUr: string | null; tone: string; icon: string }[]>()
+async function stepsOfBaskets(db: CommandTx, companyId: string, baskets: readonly { readonly id: string; readonly workOrderId: string }[], languages: ReadonlyMap<string, readonly string[]>) {
+  const out = new Map<string, CardStep[]>()
   if (baskets.length === 0) return out
   const departments = await db.department.findMany({ where: { OR: [{ companyId: null }, { companyId }] }, select: { id: true, number: true, name: true, shortName: true, nameI18n: true, tone: true, icon: true } })
   const byNumber = new Map(departments.map((department) => [department.number, department]))
@@ -199,14 +218,13 @@ async function stepsOfBaskets(db: CommandTx, companyId: string, baskets: readonl
       departments: departments.map((department) => ({ id: department.id, number: department.number })),
     })
     const seen = new Set<number>()
-    const steps: { departmentNumber: number; shortName: string; name: string; nameUr: string | null; tone: string; icon: string }[] = []
+    const steps: CardStep[] = []
     for (const step of route.steps) {
       if (step.departmentNo === null || seen.has(step.departmentNo)) continue
       seen.add(step.departmentNo)
       const department = byNumber.get(step.departmentNo)
       if (!department) continue
-      const names = department.nameI18n !== null && typeof department.nameI18n === 'object' ? (department.nameI18n as Record<string, unknown>) : {}
-      steps.push({ departmentNumber: department.number, shortName: department.shortName, name: department.name, nameUr: typeof names.ur === 'string' ? names.ur : null, tone: department.tone, icon: department.icon })
+      steps.push({ departmentNumber: department.number, shortName: department.shortName, name: department.name, ...secondNameOf(department, languages.get(basket.workOrderId) ?? []), tone: department.tone, icon: department.icon })
     }
     out.set(basket.id, steps)
   }

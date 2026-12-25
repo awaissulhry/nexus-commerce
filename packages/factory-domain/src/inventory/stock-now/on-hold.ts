@@ -1,9 +1,9 @@
 import { ZERO, type Decimal } from '../../tax/decimal'
 
 /**
- * Which returns the garments that lie on a hold place may be of. The ledger counts pieces, it does not know one from another: when two returns
- * brought the same garment and one piece left again, nobody can say from the ledger which one still lies there. So all that came since the place
- * was last empty of it are named, and `sure` says if it can only be them.
+ * Which returns the garments that lie on a hold place may be of. The ledger counts pieces: when two returns brought the same garment and one piece left
+ * again, it knows which one still lies there only when somebody said which one left. Else all that came since the place was last empty of it are
+ * named, and `sure` says if it can only be them.
  */
 export interface PlaceMove {
   readonly id: string
@@ -13,6 +13,8 @@ export interface PlaceMove {
   /** The line of the return that brought it. */
   readonly returnLineId: string | null
   readonly reversalOfId: string | null
+  /** The move that brought the piece among those that wait, when somebody said which garment it is. */
+  readonly ofMoveId?: string | null
 }
 
 export interface WhoBrought {
@@ -31,17 +33,31 @@ export function whoBrought(moves: readonly PlaceMove[], onHand: Decimal): WhoBro
   // A move and its way back are as if they never were.
   const ids = new Set(moves.map((move) => move.id))
   const undone = new Set(moves.flatMap((move) => (move.reversalOfId && ids.has(move.reversalOfId) ? [move.id, move.reversalOfId] : [])))
+  // One that left and was named: as if so many of it had never come.
+  const change = new Map(moves.map((move) => [move.id, move.change]))
+  for (const gone of [...moves].reverse()) {
+    if (!gone.ofMoveId || undone.has(gone.id) || !gone.change.lt(ZERO)) continue
+    for (const came of moves) {
+      const [out, in_] = [change.get(gone.id)!, change.get(came.id)!]
+      if (out.gte(ZERO)) break
+      if (undone.has(came.id) || !in_.gt(ZERO) || came.at > gone.at || (came.ofMoveId ?? came.id) !== gone.ofMoveId) continue
+      const both = in_.lt(out.negated()) ? in_ : out.negated()
+      change.set(came.id, in_.minus(both))
+      change.set(gone.id, out.plus(both))
+    }
+  }
   let left: Decimal = onHand
   let since: Date | null = null
   let sure = true
   const lines: string[] = []
   for (const move of moves) {
     if (left.lte(ZERO)) break
-    if (undone.has(move.id)) continue
-    left = left.minus(move.change)
+    const moved = change.get(move.id)!
+    if (undone.has(move.id) || moved.eq(ZERO)) continue
+    left = left.minus(moved)
     since = move.at
-    if (move.change.lt(ZERO) || move.returnLineId === null) sure = false
-    if (move.change.gt(ZERO) && move.returnLineId !== null && !lines.includes(move.returnLineId)) lines.unshift(move.returnLineId)
+    if (moved.lt(ZERO) || move.returnLineId === null) sure = false
+    if (moved.gt(ZERO) && move.returnLineId !== null && !lines.includes(move.returnLineId)) lines.unshift(move.returnLineId)
   }
   return { since, returnLineIds: lines, sure: sure && lines.length > 0 && left.lte(ZERO), more: left.gt(ZERO) }
 }

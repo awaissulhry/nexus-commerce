@@ -16,6 +16,7 @@ import { addHeld, changeHeld, contractOrder, contractProblem, scopeWords, type C
 import { SettingsCard } from '../../test-mode/settings-card'
 import '../../../shipments/queue/shared/depth.css'
 import '../../shipping-setup.css'
+import '../../../shipments/shipments.css'
 
 /**
  * SCR-659 — Carriers & shipping › Our own carrier contracts (B-W2b-412 on B-W2b-400; LOG-033; design warehouse.shipping sec

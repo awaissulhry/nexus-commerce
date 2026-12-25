@@ -72,6 +72,7 @@
   "list": {
     "intro": "Customer price lists by dated version: a quote takes its line prices from the list of its customer, and keeps the version it was priced with.",
     "new": "New price list",
+    "onePrice": "Type one price…",
     "table": "Price lists",
     "search": "Search code or name",
     "count_one": "{count} price list",
@@ -96,7 +97,7 @@
     "noMatch": "No rows match these filters",
     "empty": {
       "title": "No price lists yet",
-      "body": "Make the base list first: it prices every customer without a list of its own.",
+      "body": "Type the price of one product: it counts at once. Or make a whole price list.",
       "bodyView": "A person with the right to keep price lists makes them."
     },
     "tileUnknown": "Couldn't count",

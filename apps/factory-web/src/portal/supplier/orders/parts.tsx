@@ -8,6 +8,7 @@ import { usePortalFrame, usePortalLive } from '../../shell/frame'
 import { WithMessages } from '../../../record-panels/i18n'
 import { NS } from './model'
 import { useOrderWords } from './words'
+import './supplier-orders.css'
 
 /**
  * Small parts the supplier pages share (B-W2b-179): whether the page is offline (the browser's own state or the portal's

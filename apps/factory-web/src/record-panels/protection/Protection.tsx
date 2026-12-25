@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useOfficeSession } from '../../lib/session/context'
 import { WithMessages } from '../i18n'
-import { maySayProtection, SAY_PROTECTION_NS } from './model'
+import { maySayProtection, SAY_PROTECTION_NS, untickedAtFirst } from './model'
 import { useSayProtection } from './use-say-protection'
 import { ManyProtection, type AskedProduct } from './view/ManyProtection'
 import { ProtectionQuestion } from './view/ProtectionQuestion'
@@ -36,7 +36,7 @@ export function ProtectionWindow(props: { readonly products: readonly AskedProdu
 }
 
 function Many({ products, onSaid, onClose }: { readonly products: readonly AskedProduct[]; readonly onSaid: () => void; readonly onClose: () => void }) {
-  const [out, setOut] = useState<ReadonlySet<string>>(new Set())
+  const [out, setOut] = useState<ReadonlySet<string>>(() => untickedAtFirst(products))
   const { say, busy, problem } = useSayProtection(onSaid)
   const ticked = new Set(products.flatMap((product) => (out.has(product.id) ? [] : [product.id])))
   return (
@@ -44,6 +44,7 @@ function Many({ products, onSaid, onClose }: { readonly products: readonly Asked
       model={{ products, ticked, busy, problem }}
       actions={{
         onClose,
+        onTickAll: () => setOut(new Set()),
         onTick: (id, on) => setOut((now) => new Set(on ? [...now].filter((one) => one !== id) : [...now, id])),
         onSay: async (protects) => {
           if (await say([...ticked], protects)) onClose()

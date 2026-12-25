@@ -135,7 +135,7 @@ describe('the queue', () => {
       { status: 'SET_ASIDE', needDate: '2026-11-01', convertedOn: null },
       { status: 'WAITING_APPROVAL', needDate: '2026-11-02', convertedOn: null },
     ] as const
-    expect(requestTiles(rows, '2026-10-30')).toEqual({ open: 3, needWithin14Days: 2, waitingApproval: 1, convertedToday: 1 })
+    expect(requestTiles(rows, () => '2026-10-30')).toEqual({ open: 3, needWithin14Days: 2, waitingApproval: 1, convertedToday: 1 })
   })
 
   it('orders by need date, then order-by day, material and id', () => {

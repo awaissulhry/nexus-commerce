@@ -286,7 +286,7 @@ describe('step 7 — the design window shows the DESIGN SHEET: Front · Back, Me
     const view = src('./basket/design/view/DesignWindowView.tsx')
     expect(view).toContain('size="md" sheet className="fw-floor-dialog fw-fd-window"')
     // Pin moved (owr-s5-24 step 5, W-82 (3d), to the new truth): ONE plain "Close" with no icon, the floor's small height, in the foot.
-    expect(view).toContain('<FloorButton size="sm" variant="secondary" className="fw-fd-close" onClick={() => onAction({ type: \'close\' })}>')
+    expect(view).toContain('<FloorButton size="sm" variant="secondary" className="fw-bdesign-close" onClick={() => onAction({ type: \'close\' })}>')
     expect(view).toContain('footer={close}>')
   })
 })
@@ -341,8 +341,8 @@ describe('step 11 — the floor\'s chain lots: +12 over ↺ −12 on a PC, the m
   const css = src('./chains/chain-pictures.css')
 
   it('(2a) on a tablet or a PC the pair stands one over the other, one class above board.css\'s side-by-side pair (any load order)', () => {
-    expect(css).toContain('  .fw-fc-lot > .fw-fc-acts,\n  .fw-fc-lot[data-picture] > .fw-fc-acts {\n    grid-column: auto;\n    grid-template-columns: minmax(0, 1fr);')
-    expect(css).toContain('  .fw-fc-lot > .fw-fc-acts > .nds-floor-btn {\n    min-width: 5.75rem;')
+    expect(css).toContain('  .fw-fc .fw-fc-lot > .fw-fc-acts,\n  .fw-fc .fw-fc-lot[data-picture] > .fw-fc-acts {\n    grid-column: auto;\n    grid-template-columns: minmax(0, 1fr);')
+    expect(css).toContain('  .fw-fc .fw-fc-lot > .fw-fc-acts > .nds-floor-btn {\n    min-width: 5.75rem;')
   })
 
   it('(2b) a lot is named by its model ("Hoodie"); a server before it: the item label; every lot wears its picture or the shirt mark', () => {
@@ -418,7 +418,7 @@ describe('step 11b — the office chain names each lot by its model, with its pi
   const view = src('../areas/production/chains/view/ChainsView.tsx')
 
   it('the lot row, the cell\'s words and the count bar say the model\'s name; every lot draws the picture part', () => {
-    expect(view).toContain('<span className="fw-ch-model">{lotNameOf(lot)}</span>')
+    expect(view).toContain('<span className="fw-chains-model">{lotNameOf(lot)}</span>')
     expect(view).toContain('<OrderPic id={lot.workOrderSizeId} number={lotNameOf(lot)} picture={lot.picture ?? null} size="line" />')
     // owr-s5-f2 (pin moved; FLOOR finish audit row 5): the step's name in the reader's language (its own translation, else the routing's).
     expect(view).toContain("t('sel.name', { model: lotNameOf(selected.lot), size: selected.lot.size, step: stepName(selected.step) })")

@@ -93,3 +93,14 @@
   border: 0;
   min-width: 0;
 }
+
+/* A cell's small line keeps to its cell: one line, then "…"; the whole of it on hover. On a phone's card it takes the lines it needs. */
+.fw-tin-cell > .fw-tin-sub {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nds-cardlist-card .fw-tin-cell > .fw-tin-sub {
+  white-space: normal;
+}

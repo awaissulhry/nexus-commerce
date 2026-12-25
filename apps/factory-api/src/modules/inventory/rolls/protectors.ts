@@ -1,7 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { INVENTORY_PROTECTORS_RECORD } from '@nexus/factory-domain/inventory/rolls/permissions'
 import { certificateOf, coverageOf, recallWords, recordProblems, recordRefusal, recordWarnings, withdrawProblems } from '@nexus/factory-domain/inventory/rolls/protectors'
 import { QUALITY_LOTS_VIEW } from '@nexus/factory-domain/quality/lab/permissions'
@@ -17,6 +17,7 @@ import { mayPick } from '../issue/picking' // B-PR-10
 // FR-1c (the brand wall): the recall names only the work orders the reader reaches.
 import { actorOf } from '../../../core/context'
 import { lotWalled, workOrderReach } from '../trace/wall'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Protector lots per batch or garment (B-W2b-107; SCM-261; EN 1621-1, -2; Reg. (EU) 2016/425; design floor.operation "Trace
@@ -52,7 +53,7 @@ import { lotWalled, workOrderReach } from '../trace/wall'
  * lot of another customer's own material (Lot.ownerPartyId) is not found.
  */
 
-const today = (): BusinessDate => businessDate(serverClock.now())
+const todayAt = (db: Reader, companyId: string): Promise<BusinessDate> => companyDay(db, companyId, serverClock.now())
 const dayOf = (value: Date | null): BusinessDate | null => (value === null ? null : value.toISOString().slice(0, 10))
 
 const WORK_ORDER_SELECT = { id: true, companyId: true, siteId: true, partyId: true, number: true, batchNumber: true, status: true, style: { select: { code: true, name: true } } } as const satisfies Prisma.WorkOrderSelect
@@ -141,7 +142,7 @@ export async function batchProtectors(caller: CommandCaller, workOrderId: string
 }
 
 async function batchView(db: Reader, workOrder: WorkOrderRow, context: StockContext) {
-  const day = today()
+  const day = await todayAt(db, workOrder.companyId)
   const planned = await db.workOrderMaterial.findMany({ where: { workOrderId: workOrder.id }, select: { itemId: true } })
   const plannedIds = [...new Set(planned.map((line) => line.itemId))]
   const protectorItems = plannedIds.length ? await db.item.findMany({ where: { id: { in: plannedIds }, OR: [{ kind: 'PROTECTOR' }, { isPpeComponent: true }] }, select: { id: true, code: true, name: true, isPpeComponent: true } }) : []
@@ -247,7 +248,7 @@ export async function recordProtector(caller: CommandCaller, body: RecordBody, i
     })
     const row = await tx.garmentProtectorLot.findUniqueOrThrow({ where: { id }, select: ROW_SELECT })
     const certificates = await certificatesOf(tx, [lot!.id])
-    const view = rowView(row, certificates, today())
+    const view = rowView(row, certificates, await todayAt(tx, current.companyId))
     const warnings = recordWarnings({ lotCode: lot!.code, workOrderNumber: current.number, certificate: view.certificate.state, qualityStatus: lot!.qualityStatus, issuedToOrder: await everIssued(tx, current.id, lot!.id) })
     return { record: view, warnings }
   })
@@ -290,7 +291,7 @@ export async function withdrawProtector(caller: CommandCaller, rowId: string, bo
       payload: { rowId: current.id, workOrderId: current.workOrderId, garmentSerialId: current.garmentSerialId, lotId: current.lotId },
     })
     const updated = await tx.garmentProtectorLot.findUniqueOrThrow({ where: { id: current.id }, select: ROW_SELECT })
-    return { record: rowView(updated, await certificatesOf(tx, [current.lotId]), today()) }
+    return { record: rowView(updated, await certificatesOf(tx, [current.lotId]), await todayAt(tx, scope.companyId)) }
   })
   return result
 }
@@ -304,7 +305,7 @@ export async function protectorRecall(caller: CommandCaller, lotId: string) {
   // FR-1c: a lot of another customer's own material is as unknown as a wrong id.
   if (!lot || !mayAt(context, QUALITY_LOTS_VIEW, lot) || lotWalled(actorOf(context), QUALITY_LOTS_VIEW, lot)) throw new NotFoundError('Lot not found.')
   return caller.withClient(async (client) => {
-    const day = today()
+    const day = await todayAt(client, lot.companyId)
     const actor = actorOf(context)
     const reachOf = (order: WorkOrderRow) => workOrderReach(actor, QUALITY_LOTS_VIEW, order)
     const reached = (order: WorkOrderRow) => reachOf(order) === 'SEEN'

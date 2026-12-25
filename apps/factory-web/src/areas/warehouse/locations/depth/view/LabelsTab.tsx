@@ -12,6 +12,7 @@ import { normalizeLabelCode } from '@nexus/factory-domain/inventory/locations-de
 import type { PlaceLabel, PlaceView } from '../api'
 import { binLabelLayout, labelCodeOf, labelCodeProblem, labelRefusalOf, printStateOf, type Loaded } from '../model'
 import { DEPTH_WORDS } from './DepthDialogs'
+import '../../../stock/stock-pages.css'
 
 export interface LabelCodeActions {
   /** Gives the place its label code: a typed one, the suggested one (undefined), or none (null). */
@@ -141,7 +142,7 @@ export function LabelsTab({
               <Field label={t('wd.loc.label.codeField')} hint={t('wd.loc.label.codeHint')} error={changed && problem ? t(problem) : undefined}>
                 <Input value={typed} maxLength={64} autoComplete="off" spellCheck={false} onChange={(event) => setTyped(event.target.value.toUpperCase())} />
               </Field>
-              {place.labelCode && changed && <p className="fw-stk-hint fw-st-warning">{t('wd.loc.label.oldCode')}</p>}
+              {place.labelCode && changed && <p className="fw-stk-hint fw-stock-warning">{t('wd.loc.label.oldCode')}</p>}
               <div className="fw-wd-row">
                 <Button size="sm" variant="primary" type="submit" heldReason={busy ? t('wd.loc.busy') : !changed ? t('wd.loc.label.code.same') : problem ? t(problem) : null}>
                   {t('wd.loc.label.saveCode')}
@@ -158,12 +159,12 @@ export function LabelsTab({
           )}
           <h3 className="fw-wd-h4">{t('wd.loc.label.history')}</h3>
           {value.jobs.length === 0 ? (
-            <p className="fw-st-sub">{t('wd.loc.label.neverPrinted')}</p>
+            <p className="fw-stock-sub">{t('wd.loc.label.neverPrinted')}</p>
           ) : (
             <ul className="fw-wd-moves">
               {value.jobs.map((job) => (
                 <li key={job.jobId}>
-                  <span className="fw-st-num">{formatDateTime(job.at, where)}</span>
+                  <span className="fw-stock-num">{formatDateTime(job.at, where)}</span>
                   <span>{job.printerCode}</span>
                   <span>{t('wd.loc.label.copies', { count: job.copies })}</span>
                   <Pill tone={JOB_TONE[job.state]}>{t(`wd.loc.job.${job.state}`)}</Pill>

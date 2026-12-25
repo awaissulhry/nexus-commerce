@@ -1,7 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { addDays } from '@nexus/factory-domain/planning/buy'
 import { PORTAL_SHIP_NOTICES_VIEW } from '@nexus/factory-domain/purchasing/ship-notices/permissions'
 import { actorOf, requireContext } from '../../../core/context'
@@ -9,6 +8,8 @@ import { portalSessionOf } from '../../../platform/auth/portal/authenticator'
 import { systemCallerOf } from '../../../platform/files/files'
 import type { HomeSource } from '../../../platform/portal/home/sources/index'
 import { expectedLinesOf } from '../orders'
+import { portalDay } from '../../../platform/portal/clock'
+import { oneDay } from '../../../core/today'
 
 /**
  * The supplier Home's counts of deliveries (B-W2b-182; design portal.supplier.home "Deliveries to announce (confirmed lines
@@ -19,14 +20,14 @@ import { expectedLinesOf } from '../orders'
 export async function deliveryCounts(request: FastifyRequest, now: Date): Promise<{ readonly toAnnounce: number; readonly onTheWay: number } | null> {
   const session = portalSessionOf(request)
   if (!can(actorOf(requireContext(request)), PORTAL_SHIP_NOTICES_VIEW, { companyId: session.company.id, partyId: session.partyId })) return null
-  const today = businessDate(now)
+  const today = await portalDay(request, now)
   const onTheWay = await request.withClient((client) => client.shipNotice.count({ where: { companyId: session.company.id, status: 'SENT' } }))
   const announced = new Set(
     (await request.withClient((client) => client.shipNoticeLine.findMany({ where: { shipNotice: { companyId: session.company.id, status: { in: ['DRAFT', 'SENT'] } } }, select: { purchaseOrderLineId: true } }))).map((line) => line.purchaseOrderLineId),
   )
   // The open lines are read in the system scope for this party's confirmed orders (quantities only, as the orders' counts).
   const expected = await systemCallerOf(request)(session.tenantId).withClient((client) =>
-    expectedLinesOf(client as Prisma.TransactionClient, [{ partyId: session.partyId, companyId: session.company.id }, { status: { in: ['CONFIRMED', 'PARTLY_RECEIVED'] } }], today),
+    expectedLinesOf(client as Prisma.TransactionClient, [{ partyId: session.partyId, companyId: session.company.id }, { status: { in: ['CONFIRMED', 'PARTLY_RECEIVED'] } }], oneDay(today)),
   )
   const soon = addDays(today, 7)
   const toAnnounce = new Set(expected.lines.filter((line) => line.expectedDate <= soon && !announced.has(line.lineId)).map((line) => line.purchaseOrderId)).size

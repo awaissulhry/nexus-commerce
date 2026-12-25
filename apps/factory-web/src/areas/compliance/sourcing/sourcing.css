@@ -119,6 +119,13 @@
   }
 }
 
+/* A line of a cell never lies on the next cell: it ends in "…", and is whole on hover. */
+.fw-sc-cell > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .fw-sc-cell {
   display: flex;
   flex-direction: column;

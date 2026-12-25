@@ -13,6 +13,7 @@ import type { TaskDetail, Words } from '../api'
 import { DEPTH_NS, REVIEW_TABS, reviewTabOf, type InboxActions, type InboxViewModel, type ReviewTab } from '../model'
 import { heldOf, openIdOf, shownValue, type InboxRow } from '../inbox' // FR-6: the API's words for each value
 import { requestWords } from '../words/request-words'
+import { useReadFirst } from '../read-first'
 import { changeFieldWords } from '../change-words' // PR-28: a change's field in words, never its code
 
 const said = (words: Words | null | undefined, locale: string): string => (words ? (locale === 'it' ? words.it : words.en) : '')
@@ -53,13 +54,16 @@ export function TaskReview({ model, actions, thread, kindWords }: { model: Inbox
   const heldKey = current ? heldOf(current, state) : 'inbox.held.reading'
   const ownNames = detail && detail.deciders.length > 0 ? detail.deciders.slice(0, 2).map((person) => person.name).join(t('or')) : null
   const heldText = heldKey === 'inbox.held.own' && ownNames ? t('inbox.held.ownNames', { names: ownNames }) : heldKey ? t(heldKey) : null
-  const rejectHeld = heldText ?? (detail && !detail.reject.allowed ? t('inbox.held.notYours') : null)
+  // What stands in the list is not the request: it takes an answer once it is read, and has stood in the window for a moment.
+  const { waits, counts } = useReadFirst(detail ? detail.id : null)
+  const waitsText = heldText ?? (waits ? t('inbox.held.reading') : null)
+  const rejectHeld = waitsText ?? (detail && !detail.reject.allowed ? t('inbox.held.notYours') : null)
   const dialog = model.dialog
   const signs = task !== null && (task.signatureMeaning !== null || task.requireStepUp)
   const meaningWord = task?.signatureMeaning ? t(`meaning.${task.signatureMeaning}`) : null
 
   const approve = () => {
-    if (heldText || dialog) return
+    if (waitsText || dialog) return
     actions?.onComment?.(comment)
     actions?.onApprove?.()
   }
@@ -75,6 +79,7 @@ export function TaskReview({ model, actions, thread, kindWords }: { model: Inbox
       if (target && (target.closest('input, textarea, select, [contenteditable="true"]') || target.isContentEditable)) return
       // B-TH-270: the docked thread has its own keys (R reply, N note, J / K the messages): A / R are the window's only outside it.
       if (target?.closest('.fw-apv-window-thread')) return
+      if ((event.key === 'a' || event.key === 'r') && !counts(event)) return event.preventDefault()
       if (event.key === 'a') {
         event.preventDefault()
         approve()
@@ -240,7 +245,7 @@ export function TaskReview({ model, actions, thread, kindWords }: { model: Inbox
               <Button size="sm" variant="danger-outline" heldReason={rejectHeld} onClick={reject} aria-keyshortcuts="r">
                 <X size={14} aria-hidden /> {t('reject')} <Kbd>R</Kbd>
               </Button>
-              <Button size="sm" variant="primary" heldReason={heldText} onClick={approve} aria-keyshortcuts="a">
+              <Button size="sm" variant="primary" heldReason={waitsText} onClick={approve} aria-keyshortcuts="a">
                 <Check size={14} aria-hidden /> {meaningWord ? t('approveAs', { meaning: meaningWord }) : t('approve')} <Kbd>A</Kbd>
               </Button>
             </>

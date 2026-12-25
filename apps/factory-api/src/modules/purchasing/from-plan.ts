@@ -1,6 +1,5 @@
 import { ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PURCHASING_MANAGE, PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
@@ -21,6 +20,7 @@ import { PURCHASING_SUPPLIER_OVERRIDE } from '@nexus/factory-domain/purchasing/s
 import { passChecks } from '../../platform/overrides/overrides'
 // B-W2b-347: plan and request lines go on production orders only.
 import { assertTakesPlanLines, productionOrderWhere } from './sample-orders/store'
+import { groupToday } from '../../core/today'
 
 /**
  * "Draft PO" from What to buy & make (B-W1-30; design 02: the Requirements grid's one-click Draft PO, the band's "Draft POs
@@ -264,7 +264,7 @@ export async function draftFromPlan(caller: CommandCaller, body: DraftFromPlanIn
     }
     // The supplier: the caller's, else the plan line's (the material's default), else the queue's choice.
     const choices = new Map(body.lines.map((line) => [requestIdOf('PLAN', line.id), { supplierId: line.supplierId ?? rawOf.get(line.id)!.row.supplierId }]))
-    const built = new Map((await buildRequests(tx, raws, { today: businessDate(tools.now), choices, triggeredOnly: false })).map((entry) => [entry.refId, entry]))
+    const built = new Map((await buildRequests(tx, raws, { today: await groupToday(tx, tools.now), choices, triggeredOnly: false })).map((entry) => [entry.refId, entry]))
     const asked = body.lines.map((line, index) => {
       const request = built.get(line.id)!
       if (!request.supplier) {

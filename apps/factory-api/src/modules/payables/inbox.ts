@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, EVERY_PARTY_WORDS, reachesEveryParty, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PAYABLES_MANAGE, PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
 import type { SDI_INBOX_PROBLEMS, SDI_INBOX_STATUSES } from '@nexus/factory-domain/payables/rules'
 import { SDI_INBOX_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
@@ -87,12 +87,12 @@ async function viewOf(db: Reader, row: ItemRow) {
   return itemView(row, await peopleNames(db, [row.dismissedById]))
 }
 
-/** N33: the filter bar, beside the wall and the company. `received`: the day SDI handed it over (Europe/Rome). */
-const barWhere = (actor: Actor, term: string | undefined): Prisma.SdiInboxItemWhereInput =>
+/** N33: the filter bar, beside the wall and the company. `received`: the day SDI handed it over, in Italy: only a company in Italy gets invoices from it. */
+const barWhere = (actor: Actor, term: string | undefined, today: BusinessDate, zone: string): Prisma.SdiInboxItemWhereInput =>
   filterWhere<typeof SDI_INBOX_FILTERS, Prisma.SdiInboxItemWhereInput>(SDI_INBOX_FILTERS, asksOf(actor, SDI_INBOX_FILTERS, term), {
     state: ({ values }) => ({ status: { in: [...values] as (typeof SDI_INBOX_STATUSES)[number][] } }),
     reason: ({ values }) => ({ problem: { in: [...values] as (typeof SDI_INBOX_PROBLEMS)[number][] } }),
-    received: (ask) => dayWhere<Prisma.SdiInboxItemWhereInput>(ask, { today: businessDate(serverClock.now()), zone: BUSINESS_TIME_ZONE, column: (receivedAt) => (receivedAt ? { receivedAt } : { id: { in: [] } }) }),
+    received: (ask) => dayWhere<Prisma.SdiInboxItemWhereInput>(ask, { today, zone, column: (receivedAt) => (receivedAt ? { receivedAt } : { id: { in: [] } }) }),
   })
 
 export interface InboxQuery {
@@ -110,7 +110,7 @@ export async function listInbox(caller: CommandCaller, query: InboxQuery) {
   assertEveryPartyInbox(actorOf(context), query.companyId) // gh-c WS-PY-1
   const scope = scopeWhere(everyPartyOf(actorOf(context)), PAYABLES_VIEW, { company: 'companyId' }) as Prisma.SdiInboxItemWhereInput
   const base: Prisma.SdiInboxItemWhereInput = { AND: [scope, query.companyId ? { companyId: query.companyId } : {}] }
-  const bar = barWhere(actorOf(context), query.f) // N33
+  const bar = barWhere(actorOf(context), query.f, businessDate(serverClock.now()), BUSINESS_TIME_ZONE) // N33
   return caller.withClient(async (db) => {
     const rows = await db.sdiInboxItem.findMany({
       where: { AND: [base, bar, query.status ? { status: query.status } : {}, query.cursor ? { id: { lt: query.cursor } } : {}] },

@@ -4,22 +4,22 @@
  * centred on the tablet (the frame's own column).
  */
 
-.fw-in {
+.fw-inlinec {
   min-width: 0;
 }
 
 /* ── what was just recorded: words, then its ticks at the end of the line ───────────────────────────────────────────────── */
-.fw-in-done {
+.fw-inlinec-done {
   flex-wrap: wrap;
 }
-.fw-in-done-text {
+.fw-inlinec-done-text {
   flex: 1 1 16em;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 /* ── an end-of-line defect: what it is about, one line ─────────────────────────────────────────────────────────────────── */
-.fw-in-subject {
+.fw-inlinec-subject {
   margin: 0;
   font-size: var(--nds-density-font-body);
   font-weight: var(--nds-font-weight-semibold);
@@ -27,7 +27,7 @@
 }
 
 /* ── the roving light: buttons side by side, wrapping to full rows on a phone (a choice and a verdict: shared, tasks.css) ── */
-.fw-in-colours {
+.fw-inlinec-colours {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
   gap: var(--nds-density-target-gap, var(--nds-space-12));
@@ -35,15 +35,15 @@
 }
 
 /* ── a first piece signed: what is signed beside the PIN pad on a tablet, one column when narrow ───────────────────────── */
-.fw-in-sign,
-.fw-in-sign-pin {
+.fw-inlinec-sign,
+.fw-inlinec-sign-pin {
   display: flex;
   flex-direction: column;
   gap: var(--nds-density-gap);
   min-width: 0;
 }
 @media (min-width: 900px) {
-  .fw-in-sign {
+  .fw-inlinec-sign {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
     align-items: start;

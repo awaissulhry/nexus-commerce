@@ -115,7 +115,7 @@ describe("the designer's right on a product draft (owb-pd1 1.4)", () => {
   })
 
   it('makes a new product, but not its SKUs (403 SKUS_NOT_HERE)', async () => {
-    const body = { code: 'DSG-HOOD-01', name: 'Designer hoodie', productType: 'OTHER', sizeScaleId: scale, sizes: ['50', '52'], ppeCategory: 'NOT_PPE' }
+    const body = { code: 'DSG-HOOD-01', name: 'Designer mug', productType: 'OTHER', sizeScaleId: scale, sizes: ['50', '52'], ppeCategory: 'NOT_PPE' }
     const skus = await call('designer', 'POST', '/product/styles', { ...body, generateSkus: true })
     expect(skus.statusCode, skus.body).toBe(403)
     expect(refusalOf(skus.json())).toBe('SKUS_NOT_HERE')

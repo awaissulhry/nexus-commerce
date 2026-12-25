@@ -191,7 +191,7 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
     const NewMessagesCell = ({ data }: ICellRendererParams<QuoteListRow>) => (data ? <LastMessageCell unread={latest.current.model.unread?.[data.id]} href={`${recordHref(data)}?thread=new`} record={data.number} /> : null)
     const MarginCell = ({ data }: ICellRendererParams<QuoteListRow>) =>
       data ? (
-        <span className="fw-q-inline">
+        <span className="fw-quo-inline">
           {percent(data.marginPct, locale)}
           {data.marginFloorBreached ? <Tag tone="warning">{t('lines.belowFloor')}</Tag> : null}
         </span>
@@ -339,12 +339,12 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
       {!model.embedded && (
       <div className="fw-ql-head">
         <div className="fw-ql-head-text">
-          <p className="fw-q-hint">{t('list.intro')}</p>
+          <p className="fw-quo-hint">{t('list.intro')}</p>
           <span className="fw-ql-count" role="status">
             {model.asOf ? t('list.updated', { time: formatTime(model.asOf, { locale }) }) : t('list.notYet')}
           </span>
         </div>
-        <span className="fw-q-actions">
+        <span className="fw-quo-actions">
           {/* cq fx2 W-13 (plan §5.5): a button you may not use is hidden — no New quote without quotes.manage. */}
           {model.can.manage && (
             <Button size="sm" variant="primary" onClick={() => actions?.onNewQuote?.(true)} aria-keyshortcuts="c">
@@ -475,7 +475,7 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
         }
       />
       {/* F-CQ-102 (Q1-B8): without prices the money columns are left out (the words say why, never "margin" alone); without the margin, the margin. */}
-      {!host && (!model.grains.price ? <p className="fw-q-hint">{os('export.noteNoPrice')}</p> : !model.grains.margin && <p className="fw-q-hint">{t('list.noMarginNote')}</p>)}
+      {!host && (!model.grains.price ? <p className="fw-quo-hint">{os('export.noteNoPrice')}</p> : !model.grains.margin && <p className="fw-quo-hint">{t('list.noMarginNote')}</p>)}
 
       {model.newQuote && <NewQuoteDialog model={model.newQuote} actions={actions} />}
       {model.duplicate && <DuplicateDialog model={model.duplicate} canManage={model.can.manage} actions={actions} />}
@@ -517,12 +517,12 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
           }}
         />
       )}
-      {model.quoteDialog && <QuoteDialogs quote={model.quoteDialog.quote} model={model.quoteDialog.model} actions={actions?.quoteDialog} />}
+      {model.quoteDialog && <QuoteDialogs quote={model.quoteDialog.quote} model={model.quoteDialog.model} actions={actions?.quoteDialog} linesHref={`${model.prefix}/sales/quotes/${encodeURIComponent(model.quoteDialog.quote.id)}?tab=lines`} />}
       {/* F-CQ-304: the Orders sheet's ONE Reply-to-N window, given the quotes (their own conversations and words). */}
       {model.reply && <ReplyManyDialog model={model.reply} actions={actions?.reply} />}
       {dialog === 'help' && (
         <Modal open onClose={() => setDialog(null)} title={t('list.keysTitle')} size="sm">
-          <ul className="fw-q-list">
+          <ul className="fw-quo-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
                 <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
@@ -602,13 +602,13 @@ export function NewQuoteDialog({ model, actions }: { model: NewQuoteModel; actio
           </Button>
         }
       >
-        <div className="fw-q-dialog">
-          <p className="fw-q-hint" role="status">
+        <div className="fw-quo-dialog">
+          <p className="fw-quo-hint" role="status">
             {t('dup.doneBody', { number: done.number, source: chosenPast?.number ?? '', count: done.lines })}
           </p>
           {done.dropped.length > 0 && (
             <Banner tone="warning" title={t('dup.droppedTitle', { count: done.dropped.length })}>
-              <ul className="fw-q-list">
+              <ul className="fw-quo-list">
                 {done.dropped.map((item) => {
                   const words = droppedWords(item)
                   return <li key={`${item.seq}-${item.size ?? ''}`}>{t(words.key, words.params)}</li>
@@ -639,7 +639,7 @@ export function NewQuoteDialog({ model, actions }: { model: NewQuoteModel; actio
       }
     >
       <div
-        className="fw-q-dialog"
+        className="fw-quo-dialog"
         onKeyDown={(event) => {
           if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
             event.preventDefault()
@@ -675,8 +675,8 @@ export function NewQuoteDialog({ model, actions }: { model: NewQuoteModel; actio
             {model.searchProblem ? (
               <Banner tone="danger" title={t(model.searchProblem)} />
             ) : (
-              <fieldset className="fw-q-choices">
-                <legend className="fw-q-legend" aria-live="polite">
+              <fieldset className="fw-quo-choices">
+                <legend className="fw-quo-legend" aria-live="polite">
                   {model.results === null ? t('newQuote.searching') : model.results.length === 0 ? t('newQuote.none') : t('newQuote.found', { count: model.results.length })}
                 </legend>
                 {model.results === null && <Spinner size={14} />}
@@ -690,8 +690,8 @@ export function NewQuoteDialog({ model, actions }: { model: NewQuoteModel; actio
                     onChange={() => actions?.onNewPick?.(row.id)}
                     title={row.legalName}
                     description={
-                      <span className="fw-q-tags">
-                        <span className="fw-q-hint">{[row.tradeName, row.code, row.vatNumber, row.city].filter(Boolean).join(' · ')}</span>
+                      <span className="fw-quo-tags">
+                        <span className="fw-quo-hint">{[row.tradeName, row.code, row.vatNumber, row.city].filter(Boolean).join(' · ')}</span>
                         {row.status !== 'ACTIVE' && <Tag tone="danger">{t(`partyStatus.${row.status}`)}</Tag>}
                         {row.vies.state !== 'VALID' && row.taxMode === 'EU_B2B' && <Tag tone="warning">{t('newQuote.viesWarning')}</Tag>}
                       </span>
@@ -703,7 +703,7 @@ export function NewQuoteDialog({ model, actions }: { model: NewQuoteModel; actio
           </>
         ) : (
           <>
-            <div className="fw-q-chosen-head">
+            <div className="fw-quo-chosen-head">
               <strong>{party.legalName}</strong>
               <Button size="sm" variant="quiet" onClick={() => actions?.onNewPick?.(null)}>
                 {t('newQuote.change')}
@@ -719,7 +719,7 @@ export function NewQuoteDialog({ model, actions }: { model: NewQuoteModel; actio
               ]}
             />
             {blocked && <Banner tone="danger" title={blocked} />}
-            {noTax && <p className="fw-q-hint">{t('newQuote.noTax')}</p>}
+            {noTax && <p className="fw-quo-hint">{t('newQuote.noTax')}</p>}
             {party.warnings.length > 0 && <Banner tone="warning" title={t('newQuote.warnings', { count: party.warnings.length })} />}
             <Field label={t('newQuote.contact')} hint={t('newQuote.contactHint')}>
               {/* The customer list is gone once one is picked: the focus moves on to the contact, not to the page. */}
@@ -736,8 +736,8 @@ export function NewQuoteDialog({ model, actions }: { model: NewQuoteModel; actio
             <Field label={t('terms.customerRef')} hint={t('terms.customerRefHint')}>
               <Input value={model.customerRef} onChange={(event) => actions?.onNewField?.('customerRef', event.target.value)} maxLength={100} />
             </Field>
-            <fieldset className="fw-q-radios">
-              <legend className="fw-q-legend">{t('newQuote.startFrom')}</legend>
+            <fieldset className="fw-quo-radios">
+              <legend className="fw-quo-legend">{t('newQuote.startFrom')}</legend>
               {START_FROM.map((from) => (
                 <RadioCard key={from} name="fw-q-start-from" value={from} checked={startFrom === from && !newFrom?.active} selected={startFrom === from && !newFrom?.active} onChange={() => actions?.onStartFrom?.(from)} title={t(`newQuote.from.${from}`)} description={t(`newQuote.fromBody.${from}`)} />
               ))}
@@ -748,7 +748,7 @@ export function NewQuoteDialog({ model, actions }: { model: NewQuoteModel; actio
             {newFrom?.active && <NewFromBody model={newFrom} companyId={model.companyId} actions={actions} />}
           </>
         )}
-        <p className="fw-q-hint" role="status">
+        <p className="fw-quo-hint" role="status">
           {model.number === undefined ? t('newQuote.numberLoading') : model.number === null ? t('newQuote.numberUnknown') : t(drawnLater(model.number) ? 'newQuote.numberDrawn' : 'newQuote.number', { number: model.number })}
         </p>
         {model.problem && party && <Banner tone="danger" title={t(model.problem)} />}
@@ -786,8 +786,8 @@ function PastQuotes({ past, partyId, actions }: { past: NonNullable<NewQuoteMode
       {past.problem ? (
         <Banner tone="danger" title={t(past.problem)} />
       ) : (
-        <fieldset className="fw-q-choices">
-          <legend className="fw-q-legend" aria-live="polite">
+        <fieldset className="fw-quo-choices">
+          <legend className="fw-quo-legend" aria-live="polite">
             {past.results === null ? t('newQuote.searching') : past.results.length === 0 ? t('newQuote.pastNone') : t('newQuote.pastFound', { count: past.results.length })}
           </legend>
           {past.results === null && <Spinner size={14} />}
@@ -802,8 +802,8 @@ function PastQuotes({ past, partyId, actions }: { past: NonNullable<NewQuoteMode
               onChange={() => actions?.onPastPick?.(row.id)}
               title={`${row.number} · ${row.partyName}`}
               description={
-                <span className="fw-q-tags">
-                  <span className="fw-q-hint">{t('newQuote.pastLine', { revision: row.revision, lines: row.lineCount, units: row.units })}</span>
+                <span className="fw-quo-tags">
+                  <span className="fw-quo-hint">{t('newQuote.pastLine', { revision: row.revision, lines: row.lineCount, units: row.units })}</span>
                   <Tag tone={STATUS_TONE[row.status]}>{t(`status.${row.status}`)}</Tag>
                   {row.partyId !== partyId && <Tag tone="info">{t('newQuote.pastOther')}</Tag>}
                 </span>

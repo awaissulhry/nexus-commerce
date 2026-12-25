@@ -30,10 +30,10 @@ import {
 } from './model'
 import type { NewState, PageNotice, Read } from './view-model'
 import { SourcingPageView } from './view/SourcingPageView'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
-/** Today in the factory's zone (Europe/Rome), the guards' "today". */
-const todayInRome = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+/** The server's day: the company's. */
+const todayHere = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: pageTimeZone(), year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 
 /**
  * `/w/<company>/purchasing/sourcing` (SCR-222; B-W2b-347; design purchasing.sourcing): one read — the sample and development
@@ -52,7 +52,7 @@ export function SourcingPage() {
   const can = useMemo(() => sourcingCan(session.permissions), [session.permissions])
   const address = useMemo(() => addressOf(params), [params])
   const companyId = session.company?.id ?? null
-  const [today] = useState(todayInRome)
+  const [today] = useState(todayHere)
 
   const [orders, setOrders] = useState<Read<ListAnswer>>({ status: 'loading' })
   const [more, setMore] = useState<SampleRow[]>([])

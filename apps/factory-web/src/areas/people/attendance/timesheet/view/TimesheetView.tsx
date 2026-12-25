@@ -172,6 +172,7 @@ function Days({ value, t }: { value: TimesheetRecord; t: AttendanceWords }) {
   if (!value.figuresShown) {
     return (
       <SummaryTable
+        stackOnPhone
         label={t('timesheet.days')}
         columns={[t('col.date'), t('col.planned'), t('timesheet.presence'), t('col.anomaly'), t('col.status')]}
         align={['left', 'left', 'left', 'left', 'left']}
@@ -184,6 +185,7 @@ function Days({ value, t }: { value: TimesheetRecord; t: AttendanceWords }) {
   }
   return (
     <SummaryTable
+      stackOnPhone
       label={t('timesheet.days')}
       columns={[t('col.date'), t('col.planned'), t('timesheet.in'), t('timesheet.out'), t('figure.present'), t('figure.ordinary'), t('figure.absence'), t('figure.overtime'), t('col.status')]}
       align={['left', 'left', 'left', 'left', 'left', 'left', 'left', 'left', 'left']}

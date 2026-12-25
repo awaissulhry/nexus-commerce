@@ -62,9 +62,9 @@ export function AskManyReview({ model, actions }: { model: AskManyReviewModel; a
   const reason = model.reasons.find((entry) => entry.code === model.form.reasonCode) ?? null
   const wordsLabel = model.kind === 'HOLD' ? t('bulk.ask.field.why') : reason?.needsNote ? t('bulk.ask.field.noteNeeded') : t('bulk.ask.field.note')
   const lead = (
-    <div className="fw-pprod-bulk-lead">
+    <div className="fw-pproduction-bulk-lead">
       {model.problem ? <Banner tone="danger" title={model.problem} /> : null}
-      <p className="fw-pprod-sub">{model.lead}</p>
+      <p className="fw-pproduction-sub">{model.lead}</p>
       {model.kind === 'CANCEL' ? (
         <Field label={t('bulk.ask.field.reason')} required error={model.formProblem && !reason ? model.formProblem : undefined}>
           <Select value={model.form.reasonCode} disabled={saving} onChange={(event) => actions?.onReasonCode?.(event.target.value)}>

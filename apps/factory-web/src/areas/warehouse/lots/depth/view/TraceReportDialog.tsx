@@ -60,7 +60,7 @@ export function TraceReportDialog({ code, model, can, timeZone, actions }: { cod
       }
     >
       <form
-        className="fw-ld-dialog"
+        className="fw-lotdepth-dialog"
         onSubmit={(event) => {
           event.preventDefault()
           create()
@@ -97,7 +97,7 @@ export function TraceReportDialog({ code, model, can, timeZone, actions }: { cod
             <Field label={t('ld.report.direction')}>
               <SegmentedControl ariaLabel={t('ld.report.direction')} size="sm" value={draft.direction} onChange={(value) => set?.({ direction: value as TraceDirection })} options={DIRECTIONS.map((value) => ({ value, label: t(`ld.report.directions.${value}`) }))} />
             </Field>
-            <div className="fw-ld-form">
+            <div className="fw-lotdepth-form">
               <Field label={t('ld.report.audience')} required>
                 <Select value={draft.audience} onChange={(event) => set?.({ audience: event.target.value as TraceAudience })}>
                   {TRACE_REPORT_AUDIENCES.map((value) => (
@@ -180,13 +180,13 @@ export function ReportsCard({ model, timeZone, actions }: { model: LotDepthModel
             rows={reports.value.map((row, index) => ({
               id: `${row.at}-${index}`,
               cells: [
-                <span key="m" className="fw-st-cell">
+                <span key="m" className="fw-stock-cell">
                   <span>{formatDateTime(row.at, place)}</span>
-                  <span className="fw-st-sub">{row.madeBy?.name ?? t('ld.report.bySystem')}</span>
+                  <span className="fw-stock-sub">{row.madeBy?.name ?? t('ld.report.bySystem')}</span>
                 </span>,
-                <span key="f" className="fw-st-cell">
+                <span key="f" className="fw-stock-cell">
                   <span>{row.recipient}</span>
-                  <span className="fw-st-sub">{[t(`ld.report.audiences.${row.audience}`), row.reference].filter(Boolean).join(' · ')}</span>
+                  <span className="fw-stock-sub">{[t(`ld.report.audiences.${row.audience}`), row.reference].filter(Boolean).join(' · ')}</span>
                 </span>,
                 formatDate(day(row.requestedOn), place),
                 formatDate(day(row.asOf), place),

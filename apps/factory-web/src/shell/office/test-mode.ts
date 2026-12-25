@@ -38,11 +38,11 @@ export interface TestModeNotices {
 
 export const NO_TEST_MODES: TestModeNotices = Object.freeze({ carrierSites: [], eInvoicingCompanies: [], bannerHidden: false })
 
-/** The banner (null: nothing in test mode where the person works, or the local test server hides it — no band at all). */
-export function testModeBanner(input: { notices: TestModeNotices; rights: TestModeRights }): SystemBanner | null {
+/** The banner (null: nothing in test mode where the person works, or the local test server hides it — no band at all). `mailIsReal`: mails leave now. */
+export function testModeBanner(input: { notices: TestModeNotices; rights: TestModeRights; mailIsReal: boolean }): SystemBanner | null {
   if (input.notices.bannerHidden) return null
   const carrierSites = input.notices.carrierSites.map((site) => site.name)
   const eInvoicingCompanies = input.notices.eInvoicingCompanies.map((company) => company.name)
   if (carrierSites.length === 0 && eInvoicingCompanies.length === 0) return null
-  return { id: 'test-mode', kind: 'test-mode', carrierSites, eInvoicingCompanies, links: { carrier: input.rights.carrierPage, eInvoicing: input.rights.eInvoicingPage } }
+  return { id: 'test-mode', kind: 'test-mode', carrierSites, eInvoicingCompanies, mailIsReal: input.mailIsReal, links: { carrier: input.rights.carrierPage, eInvoicing: input.rights.eInvoicingPage } }
 }

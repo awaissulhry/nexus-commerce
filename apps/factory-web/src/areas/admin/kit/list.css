@@ -52,8 +52,7 @@
   line-height: 1.3;
 }
 
-.fw-adm-two > *,
-.fw-adm-ellipsis {
+.fw-adm-two > * {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -65,4 +64,21 @@
   align-items: center;
   gap: var(--nds-space-6);
   min-width: 0;
+}
+
+/* On a phone's card a tag with a sentence takes the lines it needs. */
+.nds-cardlist-card .fw-adm-inline .nds-tag {
+  white-space: normal;
+}
+
+.nds-cardlist-card .fw-adm-two > * {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.nds-cardlist-card .fw-adm-inline {
+  flex-wrap: wrap;
+}
+.nds-cardlist-card .fw-adm-inline > span:first-child {
+  flex: none;
 }

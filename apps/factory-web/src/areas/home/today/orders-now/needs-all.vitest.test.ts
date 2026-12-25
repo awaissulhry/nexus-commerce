@@ -4,10 +4,11 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { catalogueFor, createTranslator } from '../../../../lib/i18n/messages'
 import type { TodayAnswer, TodayItem } from '../model'
 import { needHref, ordersOf, plainAmount } from '../print-needs/model'
-import { mayReady } from './FactoryReady'
+import { basketThere, firstStepsOf, floorStill, mayReady, notBegun, printsNext, toReadyOf } from './FactoryReady'
 import { ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
 import { KIND_RULES } from '@nexus/factory-domain/insights/attention'
-import { productProtectionWords } from '@nexus/factory-domain/insights/words'
+import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
+import { productProtectionWords, quoteOrderWaitsWords } from '@nexus/factory-domain/insights/words'
 import { queueItem } from '../links'
 import { sentenceText } from '../words'
 import { needKeyOf } from './model'
@@ -52,7 +53,9 @@ describe('"Needs you" counts everything only this person can solve', () => {
 
   it('on a phone what waits for the reader stands before the factory, in the page itself: the Tab key and a reader\'s voice meet it first', () => {
     const page = readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')
-    expect(page).toContain('{narrow ? [needsYou, factoryNow, lastChanges] : [factoryNow, needsYou, lastChanges]}')
+    expect(page).toContain(': narrow ? [needsYou, factoryNow, lastChanges] : [factoryNow, needsYou, lastChanges]}')
+    // In a new factory its first step stands before the empty numbers, on every screen.
+    expect(page.indexOf('{anew ? needsYou : null}')).toBeLessThan(page.indexOf('<OfficeTiles'))
     // The look never says another order than the page.
     expect(readFileSync(new URL('./orders-now.css', import.meta.url), 'utf8')).not.toMatch(/(^|[\s;{])order:/)
   })
@@ -65,6 +68,17 @@ describe('"Needs you" counts everything only this person can solve', () => {
 
   it('whose turn it is with a return, a repair or a missing delivery note is a row of who does it, never only a number', () => {
     for (const kind of ['RETURN_TURN', 'REPAIR_TURN', 'NOTE_MISSING'] as const) expect(MINE, kind).toContain(KIND_RULES[kind].category)
+  })
+
+  it('a yes of a customer whose order waits: what it waits for, and the press that makes it; several: how many', () => {
+    expect(MINE).toContain(KIND_RULES.QUOTE_ORDER_WAITS.category)
+    const row = (reason: Parameters<typeof quoteOrderWaitsWords>[0]['reason'], count = 1) => ({ key: 'QUOTE_ORDER_WAITS:q-1', kind: 'QUOTE_ORDER_WAITS', words: quoteOrderWaitsWords({ customer: 'Seed Racing', number: 'QT-DEMO-2', count, reason }) }) as unknown as TodayItem
+    const said = (locale: 'en' | 'it', item: TodayItem) => [sentenceText(item, createTranslator(locale, catalogueFor(locale, 'home', 'office')), locale), createTranslator(locale, catalogueFor(locale, 'today', 'office'))(`orders.press.${pressOf(item)}`)]
+    expect(said('en', row('PO_NUMBER_REQUIRED'))).toEqual(['Seed Racing said yes to QT-DEMO-2: the order waits for their number.', 'Make the order…'])
+    expect(said('it', row('PO_NUMBER_REQUIRED'))).toEqual(['Seed Racing ha detto sì a QT-DEMO-2: l’ordine aspetta il loro numero.', 'Fai l’ordine…'])
+    expect(said('en', row('SEVERAL', 3))[0]).toBe('Seed Racing said yes to 3 quotes: their orders wait.')
+    expect(pressOf(row('SEVERAL', 3))).toBe('OPEN')
+    for (const reason of ['PO_NUMBER_REQUIRED', 'ACCOUNT_ON_HOLD', 'NO_SALES_ORDER_SERIES', 'NOT_MADE', 'SEVERAL'] as const) for (const locale of ['en', 'it'] as const) expect(said(locale, row(reason, 2)).join(' '), `${locale} ${reason}`).not.toMatch(/QUOTE_ORDER_WAITS|[{}€$]/)
   })
 
   it('products nobody spoke about: a row of who may answer, with their number and the door to the list where one press answers for many', () => {
@@ -112,6 +126,58 @@ describe('"Needs you" counts everything only this person can solve', () => {
     expect(mayReady(['companies.view'])).toBe(false)
   })
 
+  it('the first steps stay until something is made: a draft, a confirmed order or one that was taken back does not hide them', () => {
+    expect(notBegun([])).toBe(true)
+    const before = ['DRAFT', 'SENT', 'CONFIRMED', 'WITHDRAWN'] as const
+    expect(notBegun(before.map((life) => ({ life })))).toBe(true)
+    for (const life of ORDER_LIFE.filter((each) => !(before as readonly string[]).includes(each))) expect(notBegun([{ life: 'DRAFT' }, { life }]), life).toBe(false)
+    expect(readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')).toContain('notBegun(first.value.rows)')
+  })
+
+  it('a new factory always has a next step: the road to its first basket, then the floor until somebody can work there, then the rest', () => {
+    const lists = (order: string[], floor: Record<string, string>, road: unknown[] = []) => ({ road, order: order.map((state) => ({ id: 'product', state })), floor: Object.entries(floor).map(([id, state]) => ({ id, state, detail: { key: '' } })), aside: [], later: [] }) as never
+    expect(toReadyOf(lists(['done', 'open', 'blocked', 'off'], { letter: 'open', cartons: 'open', team: 'done' }))).toEqual({ order: 2, floor: 2, papersOnly: false, unread: false, next: null, road: [] })
+    // A printer that is not there stops nobody on the floor.
+    expect(toReadyOf(lists(['done'], { letter: 'done', workData: 'done', floorNames: 'done', device: 'done', people: 'done', printer: 'open' }))).toEqual({ order: 0, floor: 0, papersOnly: false, unread: false, next: null, road: [] })
+    // "Go on" leads to the very next page: of what the floor needs first, else of the list.
+    const withPage = (id: string) => ({ id, state: 'open', detail: { key: '' }, action: { label: 'open', href: `/w/A/${id}` } })
+    expect(toReadyOf({ road: [], order: [withPage('price')], floor: [withPage('printer'), withPage('device')], aside: [], later: [] } as never).next).toEqual({ id: 'device', href: '/w/A/device' })
+    expect(toReadyOf({ road: [], order: [withPage('price')], floor: [withPage('printer')], aside: [], later: [] } as never).next).toEqual({ id: 'price', href: '/w/A/price' })
+    // What could not be read is not done: never "all is ready".
+    expect(toReadyOf(lists(['done', 'failed', 'unknown'], {}))).toEqual({ order: 2, floor: 0, papersOnly: false, unread: true, next: null, road: [] })
+    expect(toReadyOf(lists([], { people: 'failed', device: 'unknown', team: 'open' })).floor).toBe(0)
+    // Where the floor names the station only the two papers count too: a basket can be moved, cutting, bundles and labels wait (the server says no).
+    const station = (device: string, papers = 'open') => ({ road: [], order: [], floor: [{ id: 'letter', state: papers }, { id: 'workData', state: papers }, { id: 'floorNames', state: 'done', detail: { key: 'detail.floorNames.station' } }, { id: 'device', state: device }], aside: [], later: [] }) as never
+    expect(toReadyOf(station('done'))).toMatchObject({ floor: 2, papersOnly: true })
+    expect(toReadyOf(station('open'))).toMatchObject({ floor: 3, papersOnly: false })
+    expect(toReadyOf(station('done', 'done'))).toMatchObject({ floor: 0, papersOnly: false })
+    // With names nobody works without them.
+    expect(toReadyOf(lists([], { letter: 'open', floorNames: 'done' }))).toMatchObject({ floor: 1, papersOnly: false })
+    // Put on Later they are missing all the same.
+    expect(toReadyOf({ road: [], order: [], floor: [{ id: 'floorNames', state: 'done', detail: { key: 'detail.floorNames.station' } }], aside: [{ id: 'letter', state: 'open' }, { id: 'mail', state: 'open' }], later: [] } as never)).toMatchObject({ floor: 1, papersOnly: true })
+    const print = { id: 'print', state: 'open', action: { label: 'print', href: '/w/A/sales/orders/o1' } }
+    const road = [{ id: 'site', state: 'done' }, print]
+    const steps = (order: number, floor: number, way: unknown[] = [], still = true) => firstStepsOf({ order, floor, papersOnly: false, unread: false, next: null, road: way as never }, still)
+    expect(steps(10, 8, toReadyOf(lists(['open'], {}, road)).road as never).map((step) => step.kind)).toEqual(['road'])
+    // A road that is walked is no road.
+    expect(toReadyOf(lists([], {}, [{ id: 'site', state: 'done' }])).road).toEqual([])
+    expect(steps(1, 8).map((step) => step.kind)).toEqual(['floor'])
+    expect(steps(3, 0).map((step) => step.kind)).toEqual(['ready'])
+    expect(steps(0, 0)).toEqual([])
+    expect(firstStepsOf(null, true)).toEqual([])
+    // A factory that works is asked nothing, though its newest orders all wait for their print.
+    expect(steps(3, 8, [], false)).toEqual([])
+    // A read that failed: one step all the same, and it says so.
+    expect(firstStepsOf(toReadyOf(lists(['failed', 'failed'], {})), false)).toEqual([{ kind: 'ready', count: 2, unread: true }])
+    expect([basketThere([{ baskets: [{ since: null }] }], []), basketThere([{ baskets: [] }], [{}]), basketThere([{ baskets: [] }], [])]).toEqual([true, true, false])
+    // The order whose print is the next step is not said twice.
+    expect([printsNext(steps(0, 0, road), 'o1'), printsNext(steps(0, 0, road), 'o2'), printsNext(steps(0, 0, [{ id: 'site', state: 'open' }, print]), 'o1')]).toEqual([true, false, false])
+    expect(floorStill([{ baskets: [{ since: null }] }, { baskets: [] }], [])).toBe(true)
+    expect(floorStill([{ baskets: [{ since: null }, { since: '2026-12-24T08:00:00.000Z' }] }], [])).toBe(false)
+    expect(floorStill([{ baskets: [] }], [])).toBe(false)
+    expect(floorStill([{ baskets: [{ since: null }] }], [{}])).toBe(false)
+  })
+
   it('never says that nothing waits while the bell has a new line; every word is there in both languages', () => {
     const page = readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')
     expect(page.indexOf('waiting === 0 && unread > 0')).toBeGreaterThan(-1)
@@ -122,7 +188,7 @@ describe('"Needs you" counts everything only this person can solve', () => {
       const t = createTranslator(locale, catalogueFor(locale, 'today', 'office'))
       for (const need of ['creditAgain', 'yesAgain', 'yesAgainOf', 'yesAgainOrBack', 'yesUnknown', 'measures', 'waitsMeasures', 'waitsMoreMeasures']) expect(t(`orders.need.${need}`, { who: 'Seed Anna' }), `${locale} ${need}`).not.toMatch(/orders\.need|\{/)
       for (const kind of ['CERTIFICATE', 'PRODUCT', 'MATERIAL']) for (const key of [`orders.lacks.${kind}`, `orders.lacks.press.${kind}`]) expect(t(key, { name: 'Seed suit', amount: '3 m' }), `${locale} ${key}`).not.toMatch(/^orders\.|\{/)
-      for (const key of ['orders.bell', 'orders.alerts', 'orders.ready.sub', 'orders.lacks.waits', 'orders.lacks.waitsMore']) for (const count of [1, 2]) expect(t(key, { count, orders: 'SEED-1' }), `${locale} ${key}`).not.toMatch(/^orders\.|\{/)
+      for (const key of ['orders.bell', 'orders.alerts', 'orders.first.ready.sub', 'orders.first.ready.unread', 'orders.first.floor.sub', 'orders.first.floor.papers', 'orders.lacks.waits', 'orders.lacks.waitsMore']) for (const count of [1, 2]) expect(t(key, { count, orders: 'SEED-1' }), `${locale} ${key}`).not.toMatch(/^orders\.|\{/)
     }
   })
 })

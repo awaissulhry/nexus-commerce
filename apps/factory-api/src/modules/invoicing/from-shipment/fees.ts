@@ -5,7 +5,6 @@ import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/over
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { fromMinorUnits, type MinorUnits } from '@nexus/factory-domain/core/money'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { chargeVat } from '@nexus/factory-domain/invoicing/charges/charges'
 import type { IssueProblem } from '@nexus/factory-domain/invoicing/checks'
 import { documentCurrencyProblem } from '@nexus/factory-domain/invoicing/language-currency/language-currency'
@@ -27,6 +26,7 @@ import { assertMay, invoiceDetail, officeContextOf, readInvoice, type InvoiceRow
 import { orderTermsSource } from '../terms'
 import { vatFor } from './draft'
 import { invoiceView } from '../contract'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Charges that are invoiced once (B-W2b-396; follow-ups VI1:01 – VI1:03 of B-W2b-309, -330, -284; Rule 1: three notes found
@@ -213,7 +213,7 @@ export async function invoiceOrderFees(caller: CommandCaller, orderId: string, i
   const { result } = await command(caller, { name: 'invoices.fromOrderFees', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
     const { tx } = tools
     await passChecks(tools, cancelled, body.override)
-    const profile = (await partyFacts(tx, order!.partyId, businessDate(tools.now), tools.now, order!.companyId))?.profile ?? null
+    const profile = (await partyFacts(tx, order!.partyId, await companyDay(tx, order!.companyId, tools.now), tools.now, order!.companyId))?.profile ?? null
     const fees = await feeLinesFor(tx, tools.context, [order!.id], vatFor(profile))
     if (fees.problems.length > 0) throw new ConflictError(words(fees.problems, "The order's fees cannot be invoiced now."))
     const vat = chargeVat(fees.lines.map((line) => line.core.vat), decidedVat(profile, 'GOODS', 'party/taxIdentity'))
@@ -281,7 +281,7 @@ export async function invoiceSampleRound(caller: CommandCaller, body: { sampleRo
     await lockKeys(tx, tools.context, SAMPLE_CHARGE_LOCK, [`${found.companyId}|${found.number}`])
     const holder = (await chargesBilledOf(tx, found.companyId, 'SAMPLES', [found.number]))[0]
     if (holder) throw new ConflictError(`The charge of sample round ${found.number} is on ${holder.draft ? 'a draft invoice' : `invoice ${holder.number}`} already: it is invoiced once.`)
-    const profile = (await partyFacts(tx, found.partyId!, businessDate(tools.now), tools.now, found.companyId))?.profile ?? null
+    const profile = (await partyFacts(tx, found.partyId!, await companyDay(tx, found.companyId, tools.now), tools.now, found.companyId))?.profile ?? null
     const vat = decidedVat(profile, 'GOODS', 'party/taxIdentity')
     if ('path' in vat) throw new ConflictError(vat.message)
     const id = newId()

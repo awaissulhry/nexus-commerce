@@ -5,6 +5,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { CR, said } from '../model'
 import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules'
+import '../../approvals.css'
 
 type Words = { readonly it: string; readonly en: string }
 

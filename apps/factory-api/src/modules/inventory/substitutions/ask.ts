@@ -5,7 +5,6 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { lawWords, lotLawOf, NOT_ON_THE_LINE, OTHER_COLOUR } from '@nexus/factory-domain/inventory/issue/overrides'
 import { INVENTORY_SUBSTITUTION_OVERRIDE } from '@nexus/factory-domain/inventory/overrides/permissions'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { baseQuantityOf } from '@nexus/factory-domain/inventory/ledger/units'
 import { INVENTORY_ISSUE } from '@nexus/factory-domain/inventory/permissions'
@@ -25,6 +24,7 @@ import { loadLine, ratioOf, standingOf } from './options'
 import { changed, readItemsOf, refuse, substitutionViews, SUBSTITUTION_COLUMNS, unitsOf } from './store'
 import { mayPick } from '../issue/picking' // B-PR-10
 import { otherCustomersLotIds } from '../trace/wall' // FR-1j: every cell's customer, as the database
+import { companyDay } from '../../../core/zones'
 
 /**
  * Ask for a substitute (B-W2b-298; MES-139; follow-up PK1:01: "alternateUse is called with the work order's facts; the use is a
@@ -133,7 +133,7 @@ async function askInCommand(tools: CommandTools, context: StockContext, body: As
   if (new Dec(base.baseQuantity).lte(ZERO)) throw new ValidationError('How much stands in: above 0.', [{ path: 'body/quantity', message: 'Above 0.' }])
 
   // 3. The rule, with the work order's facts.
-  const today = businessDate(now)
+  const today = await companyDay(tx, header.companyId, now)
   // owr-ov-f (F27, F21): another material outside its certificate never stands in for a PPE line or as a PPE part — an alternate
   // or not (the override's). Another lot of the line's own material is the same certified item as the line.
   const certificateRequired = kind === 'ALTERNATE' && ((alternate?.certificateCheck ?? false) || own.isPpeComponent || item.isPpeComponent)

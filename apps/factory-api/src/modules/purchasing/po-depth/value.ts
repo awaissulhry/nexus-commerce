@@ -2,9 +2,9 @@ import { ConflictError } from '@nexus/factory-domain/core/errors'
 import { companyValueOf, takesRate } from '@nexus/factory-domain/purchasing/po-depth/currency'
 import type { CommandTools } from '../../../core/command'
 // B-W2b-389 (CY1:01): the day's rate of the rates table.
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { rateWords } from '@nexus/factory-domain/money/currency/rates'
 import { dayRate } from '../../../platform/currency/service'
+import { companyDay } from '../../../core/zones'
 
 /**
  * B-W2b-296 (SCM-065): the value in the company's currency of a DRAFT order in another currency, at its rate at order:
@@ -37,7 +37,7 @@ export async function takeDayRate(tools: Pick<CommandTools, 'tx' | 'now' | 'audi
   if (!row || row.status !== 'DRAFT' || row.rateAtOrder !== null) return
   const company = await tools.tx.company.findUniqueOrThrow({ where: { id: row.companyId }, select: { currency: true } })
   if (!takesRate(row.currency, company.currency)) return
-  const rate = await dayRate(tools.tx, company.currency, row.currency, businessDate(tools.now))
+  const rate = await dayRate(tools.tx, company.currency, row.currency, await companyDay(tools.tx, row.companyId, tools.now))
   if (!rate) return
   await tools.tx.purchaseOrder.update({ where: { id: orderId }, data: { rateAtOrder: rate.rate, companyNetAmount: 0 }, select: { id: true } })
   tools.audit({ action: 'purchasing.rate', recordType: 'PurchaseOrder', recordId: orderId, companyId: row.companyId, siteId: row.siteId, before: { rateAtOrder: null }, after: { rateAtOrder: rate.rate, rate: rateWords(rate), rateDate: rate.rateDate, source: rate.source, taken: 'DAY_RATE' } })

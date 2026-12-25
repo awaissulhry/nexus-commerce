@@ -66,7 +66,7 @@ export function RefundsList({ model, actions, tools, keys, onHelp }: { model: Re
       if (data.kind === 'toRefund')
         return (
           <span className="fw-fin-cell">
-            <Link className="fw-fin-link" href={`${prefix}/finance/invoices/${data.note.creditNoteId}`}>
+            <Link className="fw-fin-link" title={d('refunds.creditNote', { number: data.note.number ?? '—' })} href={`${prefix}/finance/invoices/${data.note.creditNoteId}`}>
               {d('refunds.creditNote', { number: data.note.number ?? '—' })}
             </Link>
             <span className="fw-fin-cell-sub">{d('refunds.ofInvoice', { number: data.note.creditOfNumber ?? '—' })}</span>
@@ -77,15 +77,15 @@ export function RefundsList({ model, actions, tools, keys, onHelp }: { model: Re
       return (
         <span className="fw-fin-cell">
           {note ? (
-            <Link className="fw-fin-link" href={`${prefix}/finance/invoices/${note.id}`}>
+            <Link className="fw-fin-link" title={d(settles.key, settles.params)} href={`${prefix}/finance/invoices/${note.id}`}>
               {d(settles.key, settles.params)}
             </Link>
           ) : data.refund.payment ? (
-            <Link className="fw-fin-link" href={`${prefix}/finance/payments/${data.refund.payment.id}`}>
+            <Link className="fw-fin-link" title={d(settles.key, settles.params)} href={`${prefix}/finance/payments/${data.refund.payment.id}`}>
               {d(settles.key, settles.params)}
             </Link>
           ) : (
-            <span>{d(settles.key, settles.params)}</span>
+            <span title={d(settles.key, settles.params)}>{d(settles.key, settles.params)}</span>
           )}
           <span className="fw-fin-cell-sub">{d('refunds.recordedOn', { date: formatDate(data.refund.createdAt, { locale }) })}</span>
         </span>
@@ -107,9 +107,10 @@ export function RefundsList({ model, actions, tools, keys, onHelp }: { model: Re
       if (!data) return null
       if (data.kind === 'toRefund') return <span>{d('refunds.notRecorded')}</span>
       const refund = data.refund
+      const when = refund.status === 'PAID' ? d('refunds.paidOn', { date: day(refund.paidOn) }) : refund.dueDate ? d('refunds.dueOn', { date: day(refund.dueDate) }) : '—'
       return (
         <span className="fw-fin-cell">
-          <span>{refund.status === 'PAID' ? d('refunds.paidOn', { date: day(refund.paidOn) }) : refund.dueDate ? d('refunds.dueOn', { date: day(refund.dueDate) }) : '—'}</span>
+          <span title={when}>{when}</span>
           {refund.externalRef && <span className="fw-fin-cell-sub fw-fin-code">{refund.externalRef}</span>}
         </span>
       )
@@ -120,7 +121,7 @@ export function RefundsList({ model, actions, tools, keys, onHelp }: { model: Re
       return (
         <span className="fw-fin-cell">
           <Pill tone={REFUND_TONE[data.refund.status]}>{d(`refunds.state.${data.refund.status}`)}</Pill>
-          {(data.refund.cancelReason || data.refund.voidReason) && <span className="fw-fin-cell-sub">{data.refund.cancelReason ?? data.refund.voidReason}</span>}
+          {(data.refund.cancelReason || data.refund.voidReason) && <span className="fw-fin-cell-sub" title={data.refund.cancelReason ?? data.refund.voidReason ?? undefined}>{data.refund.cancelReason ?? data.refund.voidReason}</span>}
         </span>
       )
     }

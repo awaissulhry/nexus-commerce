@@ -18,7 +18,7 @@ const draw = (picked: string | null) => render(createElement(ItemPicks, { items:
 describe('Planning › Reorder rules › New rule — the found items are DS RadioCard rows in ONE radio group', () => {
   it('nothing picked: one row per item (the DS `row` RadioCard), native radios of one name, none checked, no Tab stop of their own', () => {
     const html = draw(null)
-    expect(html).toContain('<div class="fw-pp-picks" role="radiogroup" aria-label="Item">')
+    expect(html).toContain('<div class="fw-pparam-picks" role="radiogroup" aria-label="Item">')
     expect(html.match(/<label class="nds-radiocard row">/g)).toHaveLength(3)
     const radios = html.match(/<input type="radio"[^>]*>/g) ?? []
     expect(radios).toHaveLength(3)
@@ -30,7 +30,7 @@ describe('Planning › Reorder rules › New rule — the found items are DS Rad
     expect(html).not.toContain('role="radio"')
     expect(html).not.toContain('<button')
     // the code and the name, as the buttons said them
-    expect(html).toContain(`<span class="rc-title"><span class="fw-pp-code">${ITEMS[0]!.item.code}</span> ${ITEMS[0]!.item.name}</span>`)
+    expect(html).toContain(`<span class="rc-title"><span class="fw-pparam-code">${ITEMS[0]!.item.code}</span> ${ITEMS[0]!.item.name}</span>`)
   })
 
   it('one picked: its radio checked and its row the picked one (`on`)', () => {
@@ -51,6 +51,6 @@ describe('Planning › Reorder rules › New rule — the found items are DS Rad
     expect(view).toContain("<ItemPicks items={items.slice(0, 8)} picked={draft.itemId} label={t('pp.rule.item')} onPick={(itemId) => set({ itemId, colourId: null })} />")
     expect(view).not.toContain('role="radio"')
     const css = readFileSync(new URL('./params.css', import.meta.url), 'utf8')
-    expect(css).toMatch(/\.fw-pp-picks \{\s*display: flex;\s*flex-direction: column;/)
+    expect(css).toMatch(/\.fw-pparam-picks \{\s*display: flex;\s*flex-direction: column;/)
   })
 })

@@ -46,11 +46,11 @@ export function PricesTab({ list, model, actions }: { list: PriceListDetail; mod
   const columns = useMemo<ColDef<PriceEntry>[]>(() => {
     const StyleCell = ({ data }: ICellRendererParams<PriceEntry>) =>
       data ? (
-        <span className="fw-pl-cell">
-          <Link className="fw-pl-link" href={`${model.prefix}/products/styles/${encodeURIComponent(data.styleId)}`} tabIndex={-1}>
+        <span className="fw-plist-cell">
+          <Link className="fw-plist-link" href={`${model.prefix}/products/styles/${encodeURIComponent(data.styleId)}`} tabIndex={-1}>
             {data.style.code}
           </Link>
-          <span className="fw-pl-sub">{data.style.name}</span>
+          <span className="fw-plist-sub">{data.style.name}</span>
         </span>
       ) : null
     const ColourCell = ({ data }: ICellRendererParams<PriceEntry>) => (data ? <span>{data.colourway ? `${data.colourway.code} · ${data.colourway.name}` : t('prices.everyColour')}</span> : null)
@@ -58,13 +58,13 @@ export function PricesTab({ list, model, actions }: { list: PriceListDetail; mod
       if (!data) return null
       const { editable: canEdit, cells, currency, locale: here } = live.current
       const mark: CellState | undefined = cells[data.id]
-      if (!canEdit) return <span className="fw-pl-num">{unitPrice(data.unitPrice, currency, here)}</span>
+      if (!canEdit) return <span className="fw-plist-num">{unitPrice(data.unitPrice, currency, here)}</span>
       return (
-        <span className="fw-pl-price">
+        <span className="fw-plist-price">
           <Input
             key={`p-${data.id}-${data.unitPrice ?? ''}`}
             size="sm"
-            fieldClassName="fw-pl-price-input"
+            fieldClassName="fw-plist-price-input"
             inputMode="decimal"
             aria-label={t('prices.priceOf', { style: data.style.code, colour: data.colourway?.code ?? t('prices.everyColour') })}
             defaultValue={data.unitPrice ?? ''}
@@ -82,7 +82,7 @@ export function PricesTab({ list, model, actions }: { list: PriceListDetail; mod
             }}
           />
           {mark && (
-            <span className={`fw-pl-mark ${mark}`} role="status">
+            <span className={`fw-plist-mark ${mark}`} role="status">
               {t(`prices.cell.${mark}`)}
             </span>
           )}
@@ -91,7 +91,7 @@ export function PricesTab({ list, model, actions }: { list: PriceListDetail; mod
     }
     const MarginCell = ({ data }: ICellRendererParams<PriceEntry>) =>
       data ? (
-        <span className="fw-pl-inline">
+        <span className="fw-plist-inline">
           {percent(data.marginPct, live.current.locale)}
           {data.belowFloor ? <Tag tone="warning">{t('prices.belowFloor')}</Tag> : null}
         </span>
@@ -134,16 +134,16 @@ export function PricesTab({ list, model, actions }: { list: PriceListDetail; mod
   const bulkHeld = heldText ?? (model.busy ? t('held.busy') : null)
 
   return (
-    <div className="fw-pl-stack">
+    <div className="fw-plist-stack">
       <Card padded>
         {/* owr-b-22a (brief owr-b-22 B3): the list's own facts, out of the band — its kind, currency, company and the list it falls back to
             (the New price list window's labels). */}
         {/* gh-s1-visual (glitch hunt 12-07, V03-P26): ONE facts grid (the list's, then the shown version's), three columns on a wide page,
             under the version picker — before, two lists side by side at different heights read as a staircase. */}
-        <div className="fw-pl-tabhead">
-          <div className="fw-pl-tabhead-fields">
+        <div className="fw-plist-tabhead">
+          <div className="fw-plist-tabhead-fields">
             <Field label={t('prices.version')}>
-              <Select className="fw-pl-version-field" value={version?.id ?? ''} onChange={(event) => actions?.onVersion?.(event.target.value)} aria-label={t('prices.version')}>
+              <Select className="fw-plist-version-field" value={version?.id ?? ''} onChange={(event) => actions?.onVersion?.(event.target.value)} aria-label={t('prices.version')}>
                 {list.versions.map((item) => (
                   <option key={item.id} value={item.id}>
                     {t(item.status === 'DRAFT' ? 'prices.versionDraft' : 'prices.versionActive', { revision: item.revision })}
@@ -171,7 +171,7 @@ export function PricesTab({ list, model, actions }: { list: PriceListDetail; mod
               : []),
           ]}
         />
-        {version?.note && <p className="fw-pl-hint">{version.note}</p>}
+        {version?.note && <p className="fw-plist-hint">{version.note}</p>}
       </Card>
 
       {/* That the list is not theirs to change stands above the tabs already. */}
@@ -193,7 +193,7 @@ export function PricesTab({ list, model, actions }: { list: PriceListDetail; mod
         />
       )}
       {!model.can.price && <Banner tone="info" title={t('held.noPrice')} />}
-      {model.can.price && (!model.can.cost || !model.can.margin) && <p className="fw-pl-hint">{t(model.can.margin ? 'prices.grainNoteCost' : 'prices.grainNote')}</p>}
+      {model.can.price && (!model.can.cost || !model.can.margin) && <p className="fw-plist-hint">{t(model.can.margin ? 'prices.grainNoteCost' : 'prices.grainNote')}</p>}
 
       {model.prices.problem || (model.prices.loading && !answer) ? (
         <PartState problem={model.prices.problem} loading={model.prices.loading} label={t('tab.prices')} onRetry={actions?.onRetryPrices} />
@@ -266,7 +266,7 @@ export function PricesTab({ list, model, actions }: { list: PriceListDetail; mod
           focusRow={model.focusRow}
         />
       )}
-      {editable && entries.length > 0 && <p className="fw-pl-hint">{t('prices.autosave')}</p>}
+      {editable && entries.length > 0 && <p className="fw-plist-hint">{t('prices.autosave')}</p>}
     </div>
   )
 }

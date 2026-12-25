@@ -121,6 +121,15 @@ describe('owr-s3-fin2 row 24 (ship.js:139): the row\'s next step', () => {
     expect(rows.map(mayLeave)).toEqual([true, true, false, false, true])
   })
 
+  it('a row that waits for the credit limit alone has "It left": the press asks for the yes, or says who said no; the press for many leaves it out', () => {
+    const held = line({ status: 'PACKED', leftAt: null, held: true, waitsForCredit: true })
+    expect(textOf(rowOf(held))).toContain('On hold')
+    expect(buttons(rowOf(held))).toContain('It left')
+    expect(mayLeave(held)).toBe(false)
+    // Another hold, no paper yet, not packed: nothing to press, as before.
+    for (const over of [{ waitsForCredit: false }, { paper: 'MISSING' as const }, { status: 'DRAFT' as const }]) expect(buttons(rowOf({ ...held, ...over }))).not.toContain('It left')
+  })
+
   it('It left is one press with Undo; Mark delivered opens the shipment window at once, It arrived the leg\'s window', () => {
     const page = readFileSync(new URL('./ReadyToShipPage.tsx', import.meta.url), 'utf8')
     expect(page).toContain('onLeft: leaving.left,')

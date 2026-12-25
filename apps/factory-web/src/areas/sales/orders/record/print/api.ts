@@ -60,6 +60,12 @@ export const previewSchema = z.object({
       codeNumber: z.string().optional(),
       /** Of a piece without a design page: its product's picture, as its basket cards carry it; null: the design page is the card's picture too, or none. */
       picture: z.object({ fileId: z.string(), contentType: z.string() }).nullable().optional(),
+      /** What the product is called. */
+      name: z.string().optional(),
+      /** Its page: of the approved drawing, or a design of its own; `BEFORE`: something could have changed it since; null: no page. */
+      at: z.enum(['NOW', 'KEPT', 'BEFORE', 'OWN', 'OWN_BEFORE', 'WHICH']).nullable().optional(),
+      /** For whom the line is, for who may read it. */
+      who: z.string().nullable().optional(),
     }),
   ),
   /** The files the floor gets with this print, and why one stays in the office. */
@@ -68,6 +74,12 @@ export const previewSchema = z.object({
   /** owb-ss-lm2a: the design still waits for the customer's yes ("You can print now"). */
   /** The approved drawing of the whole order, when a product has no page of its own: one press prints it. */
   drawing: z.object({ files: z.array(z.object({ fileId: z.string(), /** null: this person may not open it. */ name: z.string().nullable(), contentType: z.string() })), printedAt: z.string().nullable() }).nullable().default(null),
+  /** The order has an approved drawing, and this window's door gives each product its page of it. */
+  drawingPages: z.boolean().default(false),
+  /** Drawings that came with the order and do not print; `more`: so many are not named. */
+  cameWith: z.object({ files: z.array(z.object({ name: z.string(), line: z.number().nullable() })), more: z.number() }).default({ files: [], more: 0 }),
+  /** What this read asks about the drawing and its pages: the press sends it back. */
+  drawingSeen: z.string().optional(),
   designWaits: z.boolean().default(false),
   designBefore: z.boolean().default(false),
   /** The teams the order was given to, the one in charge first; empty: none yet; absent: an older read says nothing. */
@@ -75,7 +87,7 @@ export const previewSchema = z.object({
   /** owb-ss-lm2b: Print again's "Printed again before": the last three prints again, newest first. */
   printedAgain: z.array(z.object({ at: z.string(), by: z.string().nullable(), reason: z.enum(['LOST', 'DAMAGED', 'SMALL_CHANGE', 'ONE_MORE_COPY']), note: z.string().nullable(), pages: z.number(), cards: z.number() })).default([]),
   /** owb-ss-lm2a: what the sample basket card prints: the customer's CODE, never the name; the due day. */
-  card: z.object({ customerCode: z.string(), dueDate: z.string().nullable() }).nullable().default(null),
+  card: z.object({ customerCode: z.string(), dueDate: z.string().nullable(), /** The languages of the floor that sews it. */ floorLanguages: z.array(z.string()).default([]) }).nullable().default(null),
   /** The team the order goes to at the press (it has none, and its site has only this one); null: nothing is given by itself. */
   onlyTeam: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
   /** Prepared work orders that make another order too: that one stays prepared. */
@@ -87,6 +99,45 @@ export type PrintPreview = z.infer<typeof previewSchema>
 export function printStartPreview(api: ApiClient, orderId: string, signal?: AbortSignal): Promise<PrintPreview> {
   return api.get(`/production/orders/${enc(orderId)}/print-start`, { schema: previewSchema, signal })
 }
+
+/** Which page of the approved drawing belongs to which product: the files, and each product with the page it has (`own`: a design put on it by hand). */
+const drawingPagesSchema = z.object({
+  /** The state these answers are about: the save sends it back. */
+  seen: z.string().default(''),
+  files: z.array(z.object({ fileId: z.string(), name: z.string(), contentType: z.string(), /** No page can be taken out of it. */ locked: z.boolean().default(false), /** When the customer said yes to it; null: a product's own design. */ yesAt: z.string().nullable().default(null), /** The products that can get a page of it. */ for: z.array(z.string()).default([]), /** A newer drawing has their yes for these. */ olderFor: z.array(z.string()).default([]), /** Its one page is filled in for these. */ fillFor: z.array(z.string()).default([]) })),
+  lines: z.array(
+    z.object({
+      salesOrderLineId: z.string(),
+      seq: z.number(),
+      label: z.string(),
+      name: z.string(),
+      /** For whom the line is; null: nobody said, or this person may not read it. */
+      who: z.string().nullable().default(null),
+      code: z.string().default(''),
+      own: z.boolean(),
+      /** Its own design has several pages: one of them prints, never none. */
+      which: z.boolean().default(false),
+      page: z.object({ fileId: z.string(), page: z.number() }).nullable(),
+      /** What it prints now; `before`: something could have changed it since. */
+      has: z.object({ fileId: z.string(), contentType: z.string(), before: z.boolean() }).nullable().default(null),
+      /** The last word of a person was that it has no page; `SAID`: and nothing changed since. */
+      none: z.enum(['SAID', 'BEFORE']).nullable().default(null),
+    }),
+  ),
+})
+export type DrawingPages = z.infer<typeof drawingPagesSchema>
+export const readDrawingPages = (api: ApiClient, orderId: string): Promise<DrawingPages> => api.get(`/production/orders/${enc(orderId)}/drawing-pages`, { schema: drawingPagesSchema })
+/** What a person said, product by product: a page, "it keeps the page it has", or "it has none". */
+export interface SaidPages {
+  readonly seen: string
+  readonly pages: readonly { readonly salesOrderLineId: string; readonly fileId: string; readonly page: number }[]
+  readonly keep: readonly string[]
+  readonly none: readonly string[]
+  /** For these the page of an older drawing is right, though a newer one has the customer's yes. */
+  readonly older: readonly string[]
+}
+export const saveDrawingPages = (api: ApiClient, orderId: string, said: SaidPages, idempotencyKey: string): Promise<DrawingPages> =>
+  api.request('PUT', `/production/orders/${enc(orderId)}/drawing-pages`, { body: said, schema: drawingPagesSchema, idempotencyKey })
 
 /** The approved drawing goes to the printer: the order's history keeps it, and no door of the print asks for it any more. */
 export const keepDrawingPrinted = (api: ApiClient, orderId: string, fileIds: readonly string[], idempotencyKey: string): Promise<{ readonly printedAt: string | null }> =>
@@ -139,6 +190,8 @@ export const readFirstPiece = async (api: ApiClient, orderId: string, signal?: A
 
 export interface StartBody {
   readonly version: number
+  /** The preview's `drawingSeen`: which products the person read about. */
+  readonly drawingSeen?: string
   /** Every stop the person goes past: `ticked` those with a tick, the others with the words. */
   readonly override?: { readonly reason: string; readonly codes: readonly string[]; readonly ticked?: readonly string[] }
   /** Not to the preview's `onlyTeam`: the order stays without a team. */
@@ -179,7 +232,7 @@ export function printAgain(api: ApiClient, orderId: string, body: AgainBody, ide
   return api.post(`/production/orders/${enc(orderId)}/prints`, { body, schema: againSchema, idempotencyKey })
 }
 
-export const sheetStepSchema = z.object({ departmentNumber: z.number(), shortName: z.string(), name: z.string(), nameUr: z.string().nullable(), tone: z.string(), icon: z.string() })
+export const sheetStepSchema = z.object({ departmentNumber: z.number(), shortName: z.string(), name: z.string(), nameUr: z.string().nullable(), nameIt: z.string().nullable().default(null), tone: z.string(), icon: z.string() })
 export const sheetPageSchema = z.object({
   /** owb-ss-f1d (fix list 1): a design page, or the line's measurement page (sent to a reader of measurements only). */
   kind: z.enum(['DESIGN', 'MEASUREMENTS']).optional(),

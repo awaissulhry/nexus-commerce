@@ -62,14 +62,14 @@ describe('owr-gh-s2-open-nolane — a code stays whole', () => {
       const label = at(words(lang, 'compliance-reports'), 'kpi.coverage')
       expect(label, lang).toContain('(ANA-025)')
       const html = render(keepCodeWhole(label), lang)
-      expect(html, lang).toContain('<span class="fw-cr-keep">(ANA-025)</span>')
+      expect(html, lang).toContain('<span class="fw-crep-keep">(ANA-025)</span>')
       expect(textOf(html), lang).toBe(label)
       // one span: the label stays one item of the tile's flex label row (the dot and the arrow beside it)
       expect(html.startsWith('<span>'), lang).toBe(true)
       expect(keepCodeWhole(at(words(lang, 'compliance-reports'), 'kpi.gaps'))).toBe(at(words(lang, 'compliance-reports'), 'kpi.gaps'))
     }
     expect(source('./reports/view/Panels.tsx')).toContain('label: keepCodeWhole(t(`kpi.${kpi}`)),')
-    expect(source('./reports/reports.css')).toMatch(/\.fw-cr-keep \{\n {2}white-space: nowrap;\n\}/)
+    expect(source('./reports/reports.css')).toMatch(/\.fw-crep-keep \{\n {2}white-space: nowrap;\n\}/)
   })
 
   it('V05-P11: the staff list keeps the code word of a floor name whole; the name still wraps at its spaces', () => {

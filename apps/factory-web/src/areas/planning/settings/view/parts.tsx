@@ -8,6 +8,7 @@ import { EditModeBar } from '../../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { SaveStatus } from '../model'
+import '../planning-settings.css'
 
 /**
  * The Planning settings page's own small parts, shared by its tabs (and by Admin › Company › Calendars): the save

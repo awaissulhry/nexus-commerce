@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { IdentityCell, type ColDef } from '@nexus/ui/grid'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime, formatTime } from '../../../../lib/i18n/format'
@@ -8,7 +9,7 @@ import type { Translate } from '../../../../lib/i18n/messages'
 import type { Device, Printer } from '../../shared/api'
 import { adminHref, STATUS_TONE } from '../../shared/model'
 import { cellOf as cell } from '../../shared/view/cells'
-import { batteryOf, deviceTileMatch, inUseSinceOf, isOutdated, networkKey, type SiteChoice } from '../model'
+import { batteryOf, deviceTileMatch, inUseSinceOf, isOutdated, networkKey, wantsStation, type SiteChoice } from '../model'
 
 /**
  * SCR-013 devices: name (the Device record's link), kind, mode (B-W2b-67), site, station, status ("In use" says someone is signed in,
@@ -46,7 +47,15 @@ export function deviceColumns(ctx: { t: Translate; locale: Locale; prefix: strin
     { colId: 'kind', headerName: t('org.col.kind'), valueGetter: ({ data }) => (data ? t(data.mode === 'PHONE' ? 'devices.kind.PHONE' : `devices.kind.${data.kind}`) : ''), minWidth: 95, flex: 0.5 },
     { colId: 'mode', headerName: t('devices.field.mode'), valueGetter: ({ data }) => (data ? t(`devices.deviceMode.${data.mode ?? 'STATION'}`) : ''), minWidth: 150, flex: 0.8 },
     { colId: 'site', headerName: t('devices.col.site'), valueGetter: ({ data }) => (data ? (site(data)?.name ?? '—') : ''), flex: 1, minWidth: 130 },
-    { colId: 'station', headerName: t('devices.col.station'), valueGetter: ({ data }) => (data ? station(data) : ''), flex: 1, minWidth: 140 },
+    {
+      colId: 'station',
+      headerName: t('devices.col.station'),
+      valueGetter: ({ data }) => (data ? station(data) : ''),
+      flex: 1,
+      minWidth: 140,
+      // Where the floor writes the station only, a tablet without one reports no work: one press to its record, where the station is chosen.
+      cellRenderer: cell<Device>((device) => (wantsStation(device, ctx.sites) ? <Link href={adminHref(ctx.prefix, `/devices/${device.id}`)}>{t('devices.chooseStation')}</Link> : station(device))),
+    },
     {
       colId: 'status',
       headerName: t('org.col.status'),

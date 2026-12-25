@@ -8,11 +8,11 @@ import { events as fileEvents } from '@nexus/factory-domain/files/events'
 import { events as importEvents } from '@nexus/factory-domain/imports/events'
 import type { NumberFormat } from '@nexus/factory-domain/imports/cells'
 import { mapHeaders } from '@nexus/factory-domain/imports/headers'
-import { keyOf, keyValues, markValues, splitRowIssues, unmarkValues, type ExistingRecord, type Importer, type RowIssue, type RowValues } from '@nexus/factory-domain/imports/importer'
+import { keyOf, keyValues, markValues, splitRowIssues, unmarkValues, type ExistingRecord, type Importer, type ImportNote, type RowIssue, type RowValues } from '@nexus/factory-domain/imports/importer'
 import { IMPORT_LIMITS, importMachine, type CsvEncoding } from '@nexus/factory-domain/imports/job'
 import { applyCheck, parseRow, planner } from '@nexus/factory-domain/imports/plan'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
-import { command, type CommandCaller, type CommandTx } from '../../core/command'
+import { command, COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTx } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { heldRoles } from '../auth/roles/access'
@@ -160,7 +160,7 @@ export class DryRunWriteError extends Error {
  * that has one after `work` wrote something. (The scoped client allows no SET statement, so the transaction cannot be
  * declared READ ONLY up front.)
  */
-async function readOnly<T>(caller: CommandCaller, work: (tx: CommandTx) => Promise<T>): Promise<T> {
+async function readOnly<T>(caller: CommandCaller, work: (tx: CommandTx) => Promise<T>, timeout = 5_000): Promise<T> {
   try {
     await caller.withClient((client) =>
       client.$transaction(async (tx) => {
@@ -168,7 +168,7 @@ async function readOnly<T>(caller: CommandCaller, work: (tx: CommandTx) => Promi
         const [state] = await tx.$queryRawUnsafe<{ xid: string | null }[]>('SELECT pg_current_xact_id_if_assigned()::text AS xid')
         if (state?.xid !== null && state?.xid !== undefined) throw new DryRunWriteError('The importer wrote to the database while reading for a dry run; the write was undone.')
         throw new RolledBack(value)
-      }),
+      }, { timeout }),
     )
   } catch (error) {
     if (error instanceof RolledBack) return error.value as T
@@ -212,12 +212,17 @@ export async function planImport(caller: CommandCaller, jobId: string, work: Imp
     const files = work.files ?? processFiles()
     const bytes = await files.storage.read(caller, job.file.storeAccountId, job.file.storageKey, IMPORT_LIMITS.maxBytes)
     if (!bytes) return await fail({ error: 'The sheet is not in the file store: upload it again in a new import.' })
-    const sheet = await readSheet(bytes, {
+    const read = await readSheet(bytes, {
       contentType: job.file.contentType,
       sheetName: job.sheetName,
       encoding: job.encoding as CsvEncoding | null,
       maxRows: importer.maxRows,
+      file: importer.file,
     })
+    // Another program's file becomes our sheet first, unless the person said which header is which.
+    const shaped = importer.file && Object.keys(job.mapping ?? {}).length === 0 ? importer.file.shape(read) : read
+    if ('issues' in shaped && shaped.issues && shaped.issues.length > 0) return await fail({ error: 'The sheet cannot be imported as it is: see the issues.', issues: shaped.issues })
+    const sheet = { ...read, headers: shaped.headers, rows: shaped.rows }
     const mapping = mapHeaders(importer.columns, sheet.headers, (job.mapping ?? {}) as Record<string, string | null>)
     const layout: Layout = {
       format: sheet.format,
@@ -228,6 +233,7 @@ export async function planImport(caller: CommandCaller, jobId: string, work: Imp
       headers: sheet.headers,
       columns: mapping.columns,
       ignored: mapping.ignored,
+      ...('notes' in shaped && shaped.notes ? { notes: shaped.notes } : {}),
     }
     const issues = [...mapping.issues, ...unheldGrainIssues(adapter, layout, job.grains)]
     const starter = adapter.authorize || adapter.check ? await starterOf(caller, job.createdById) : null
@@ -238,18 +244,23 @@ export async function planImport(caller: CommandCaller, jobId: string, work: Imp
     }
 
     const run = planner(importer)
+    const settled: ImportNote[] = []
     const context = { numberFormat: job.numberFormat as NumberFormat }
-    for (let start = 0, batch = 0; start < sheet.rows.length; start += IMPORT_LIMITS.planBatchSize, batch++) {
-      const parsed = sheet.rows.slice(start, start + IMPORT_LIMITS.planBatchSize).map((row) => parseRow(importer, mapping.columns, row, context))
+    // Rows that belong together are judged with all of the sheet; the plan is written in batches either way.
+    const judged = importer.groupOf ? Math.max(1, sheet.rows.length) : IMPORT_LIMITS.planBatchSize
+    for (let start = 0, batch = 0; start < sheet.rows.length; start += judged) {
+      const parsed = sheet.rows.slice(start, start + judged).map((row) => parseRow(importer, mapping.columns, row, context))
       const keys = [...new Set(parsed.flatMap((row) => (row.errors.length === 0 && row.key !== null ? [row.key] : [])))]
       const checkable = adapter.check ? parsed.filter((row) => row.errors.length === 0 && row.key !== null) : []
       const read =
         keys.length === 0 && checkable.length === 0
-          ? { records: [] as readonly ExistingRecord[], refusals: [] as RowIssue[][] }
+          ? { records: [] as readonly ExistingRecord[], refusals: [] as RowIssue[][], chosen: new Map<number, RowValues>() as ReadonlyMap<number, RowValues>, client: null as CommandTx | null }
           : await readOnly(caller, async (tx) => ({
               records: keys.length === 0 ? [] : await adapter.load(tx, keys.map((key) => keyValues(importer, key)), scope),
               refusals: await checkRows(adapter, tx, checkable.map((row) => ({ rowNumber: row.rowNumber, key: keyValues(importer, row.key!), values: row.values })), scope, starter),
-            }))
+              chosen: adapter.settle?.(tx, checkable.map((row) => ({ rowNumber: row.rowNumber, key: keyValues(importer, row.key!), values: row.values }))) ?? new Map<number, RowValues>(),
+              client: tx as CommandTx | null,
+            }), importer.groupOf ? WHOLE_SHEET_MS : undefined)
       // owr-b-67 (A7): a row the check only WARNS about is planned as usual and keeps its warnings; any other issue refuses it.
       const refused = new Map<(typeof checkable)[number], RowIssue[]>()
       const warned = new Map<number, RowIssue[]>()
@@ -258,32 +269,36 @@ export async function planImport(caller: CommandCaller, jobId: string, work: Imp
         if (splitRowIssues(issues).hard.length > 0) refused.set(row, issues)
         else if (issues.length > 0) warned.set(row.rowNumber, issues)
       })
-      const judged = parsed.map((row) => (refused.has(row) ? { ...row, errors: refused.get(row)! } : row))
-      const planned = run.plan(judged, existingByKey(importer, read.records))
+      const answered = parsed.map((row) => (refused.has(row) ? { ...row, errors: refused.get(row)! } : read.chosen.has(row.rowNumber) ? { ...row, values: read.chosen.get(row.rowNumber)! } : row))
+      const planned = run.plan(answered, existingByKey(importer, read.records))
+      if (read.client && adapter.notes) settled.push(...adapter.notes(read.client, planned.map((row, index) => ({ values: answered[index]!.values, refused: row.action === 'ERROR' }))))
       const warningsOf = (row: (typeof planned)[number]) => (row.action === 'CREATE' || row.action === 'UPDATE' ? warned.get(row.rowNumber) : undefined)
-      await command(caller, { name: 'imports.recordPlan', idempotencyKey: `plan.${jobId}.${batch}`, input: { jobId, batch }, causationId }, async ({ tx, audit, now }) => {
-        const current = await tx.importJob.findUnique({ where: { id: jobId }, select: { status: true } })
-        if (current?.status !== 'UPLOADED') throw new Settled()
-        await tx.importRow.createMany({
-          data: planned.map((row) => ({
-            id: newId(),
-            jobId,
-            rowNumber: row.rowNumber,
-            action: row.action,
-            key: row.key,
-            recordId: row.recordId,
-            ...(row.errors.length > 0 ? { errors: json(row.errors) } : {}),
-            ...(warningsOf(row) ? { warnings: json(warningsOf(row)), warningCodes: [...new Set(warningsOf(row)!.map((issue) => issue.code!))] } : {}),
-            ...(row.before ? { before: json(markValues(importer, row.before)) } : {}),
-            ...(row.after ? { after: json(markValues(importer, row.after)) } : {}),
-            createdAt: now,
-            updatedAt: now,
-          })),
-          skipDuplicates: true,
+      for (let at = 0; at < planned.length; at += IMPORT_LIMITS.planBatchSize, batch++) {
+        const part = planned.slice(at, at + IMPORT_LIMITS.planBatchSize)
+        await command(caller, { name: 'imports.recordPlan', idempotencyKey: `plan.${jobId}.${batch}`, input: { jobId, batch }, causationId }, async ({ tx, audit, now }) => {
+          const current = await tx.importJob.findUnique({ where: { id: jobId }, select: { status: true } })
+          if (current?.status !== 'UPLOADED') throw new Settled()
+          await tx.importRow.createMany({
+            data: part.map((row) => ({
+              id: newId(),
+              jobId,
+              rowNumber: row.rowNumber,
+              action: row.action,
+              key: row.key,
+              recordId: row.recordId,
+              ...(row.errors.length > 0 ? { errors: json(row.errors) } : {}),
+              ...(warningsOf(row) ? { warnings: json(warningsOf(row)), warningCodes: [...new Set(warningsOf(row)!.map((issue) => issue.code!))] } : {}),
+              ...(row.before ? { before: json(markValues(importer, row.before)) } : {}),
+              ...(row.after ? { after: json(markValues(importer, row.after)) } : {}),
+              createdAt: now,
+              updatedAt: now,
+            })),
+            skipDuplicates: true,
+          })
+          audit({ recordType: 'ImportJob', recordId: jobId, companyId: job.companyId, after: { planned: { firstRow: part[0]?.rowNumber ?? null, lastRow: part.at(-1)?.rowNumber ?? null, rows: part.length } } })
+          return { rows: part.length }
         })
-        audit({ recordType: 'ImportJob', recordId: jobId, companyId: job.companyId, after: { planned: { firstRow: planned[0]?.rowNumber ?? null, lastRow: planned.at(-1)?.rowNumber ?? null, rows: planned.length } } })
-        return { rows: planned.length }
-      })
+      }
     }
 
     await command(
@@ -295,7 +310,7 @@ export async function planImport(caller: CommandCaller, jobId: string, work: Imp
         const applyNow = job.mode === 'APPLY'
         if (applyNow) assertTransition(importMachine, 'PLANNED', 'APPLYING', { planned: true })
         const data = {
-          layout: json(layout),
+          layout: json(settled.length > 0 ? { ...layout, notes: [...(layout.notes ?? []), ...settled] } : layout),
           rowCount: counts.reduce((sum, entry) => sum + entry._count._all, 0),
           createCount: count('CREATE'),
           updateCount: count('UPDATE'),
@@ -349,15 +364,20 @@ export async function applyPlan(caller: CommandCaller, jobId: string, work: Impo
   const adapter = processImporters().get(job.importerKey)
   if (!adapter) return failJob(caller, jobId, { error: `The importer ${job.importerKey} is not available in this version of the factory.` }, causationId)
   const importer = adapter.importer
-  const scope: ImportScope = { companyId: job.companyId }
+  const scope: ImportScope = { companyId: job.companyId, applying: true }
   // The person who applies (the starter, for a job started in mode APPLY): the adapter's row check judges for them.
   const applier = adapter.check ? await starterOf(caller, job.applyRequestedById ?? job.createdById) : null
   // owr-b-67 (A7): the override kept on the job ("Import anyway…"); none: the warned rows are skipped.
   const override: OverrideInput | null = job.overrideCodes.length > 0 && job.overrideReason ? { codes: job.overrideCodes, reason: job.overrideReason } : null
-  let batch: { first: number; last: number } | null = null
+  let batch: Batch | null = null
 
   try {
-    for (;;) {
+    const whole = importer.groupOf ? await wholeGroups(caller, importer, jobId) : null
+    for (const rows of whole ?? []) {
+      batch = { first: rows[0]!, last: rows.at(-1)!, rows }
+      await applyBatch(caller, adapter, job.companyId, jobId, batch, scope, applier, override, causationId)
+    }
+    while (!whole) {
       const next = await caller.withClient((client) =>
         client.importRow.findMany({
           where: { jobId, action: { in: ['CREATE', 'UPDATE'] }, appliedAt: null },
@@ -392,25 +412,54 @@ export async function applyPlan(caller: CommandCaller, jobId: string, work: Impo
   }
 }
 
+/** The rows of one batch: from the first to the last, or just these (`rows`, in their order). */
+interface Batch {
+  readonly first: number
+  readonly last: number
+  readonly rows?: readonly number[]
+}
+
+/** The rows still to be written, in batches that cut no group (a group bigger than a batch is one of its own). */
+async function wholeGroups(caller: CommandCaller, importer: Importer, jobId: string): Promise<number[][]> {
+  const open = await caller.withClient((client) =>
+    client.importRow.findMany({ where: { jobId, action: { in: ['CREATE', 'UPDATE'] }, appliedAt: null }, select: { rowNumber: true, key: true, after: true }, orderBy: { rowNumber: 'asc' } }),
+  )
+  const groups = new Map<string, number[]>()
+  for (const row of open) {
+    const group = importer.groupOf!({ ...(row.key === null ? {} : keyValues(importer, row.key)), ...(unmarkValues(row.after) as RowValues) }) ?? `\u0000${row.rowNumber}`
+    groups.set(group, [...(groups.get(group) ?? []), row.rowNumber])
+  }
+  const batches: number[][] = []
+  for (const rows of groups.values()) {
+    const last = batches.at(-1)
+    if (last && last.length + rows.length <= importer.batchSize) last.push(...rows)
+    else batches.push([...rows])
+  }
+  return batches.map((rows) => rows.sort((a, b) => a - b))
+}
+
+/** A batch of whole groups can hold more rows than a usual one. */
+const WHOLE_SHEET_MS = 60_000
+
 /** imports.applyBatch: one transaction for the batch's rows (all or nothing). */
 async function applyBatch(
   caller: CommandCaller,
   adapter: ImportAdapter,
   companyId: string | null,
   jobId: string,
-  batch: { readonly first: number; readonly last: number },
+  batch: Batch,
   scope: ImportScope,
   applier: Actor | null,
   override: OverrideInput | null,
   causationId: string | undefined,
 ): Promise<void> {
   const importer = adapter.importer
-  await command(caller, { name: 'imports.applyBatch', input: { jobId, ...batch }, causationId, record: { type: 'ImportJob', id: jobId } }, async (tools) => {
+  await runCommand(caller, { name: 'imports.applyBatch', input: { jobId, ...batch }, causationId, record: { type: 'ImportJob', id: jobId } }, async (tools) => {
     const { tx, now } = tools
     const current = await tx.importJob.findUniqueOrThrow({ where: { id: jobId }, select: { status: true } })
     if (current.status !== 'APPLYING') throw new Settled()
     const rows = await tx.importRow.findMany({
-      where: { jobId, rowNumber: { gte: batch.first, lte: batch.last }, action: { in: ['CREATE', 'UPDATE'] }, appliedAt: null },
+      where: { jobId, rowNumber: batch.rows ? { in: [...batch.rows] } : { gte: batch.first, lte: batch.last }, action: { in: ['CREATE', 'UPDATE'] }, appliedAt: null },
       select: { id: true, rowNumber: true, action: true, key: true, recordId: true, before: true, after: true },
       orderBy: { rowNumber: 'asc' },
     })
@@ -471,7 +520,7 @@ async function applyBatch(
     await tx.importJob.update({ where: { id: jobId }, data: { appliedCount: { increment: applied }, skippedCount: { increment: skipped } }, select: { id: true } })
     tools.audit({ recordType: 'ImportJob', recordId: jobId, companyId, after: { batch: { firstRow: batch.first, lastRow: batch.last }, applied, skipped, ...(overriddenRows.length > 0 ? { overriddenRows } : {}) } })
     return { applied, skipped }
-  })
+  }, batch.rows ? { ...COMMAND_SETTINGS, timeoutMs: WHOLE_SHEET_MS } : COMMAND_SETTINGS)
 }
 
 /** The worker's import handlers: background.ts HANDLERS. */

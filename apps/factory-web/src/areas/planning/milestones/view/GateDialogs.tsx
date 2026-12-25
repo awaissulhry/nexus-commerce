@@ -13,6 +13,7 @@ import { dayText, draftHeld, everyOrder, gateName, heldOf, kindsLeft, reasonHeld
 import { GATE_PICKER_KINDS, roundsForGate } from '../model' // F-PR-19
 import type { MilestonesActions, MilestonesModel } from '../view-model'
 import { StartBeforeDialog } from './StartBeforeDialog'
+import '../milestones.css'
 
 /**
  * The page's dialogs: Add a gate / Change the gate (the order, the kind — one per kind and order, Other as many as needed and

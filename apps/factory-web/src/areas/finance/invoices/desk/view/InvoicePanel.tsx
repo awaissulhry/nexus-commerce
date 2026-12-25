@@ -8,7 +8,7 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { paperOnScreen, pictureSrcOf } from '../../../../admin/documents/looks/paper/on-screen'
 import { PaperView } from '../../../../admin/documents/looks/paper/view/PaperView'
-import { dayInstant, money, romeToday, type Phrase } from '../../../_shared/model'
+import { dayInstant, money, companyToday, type Phrase } from '../../../_shared/model'
 import type { Look, PaperFrame, PressProblem } from '../api'
 import { saidBefore, stopWords, termsMissing, type Before, type PanelModel } from '../model'
 import { GoesTo } from './GoesTo'
@@ -19,7 +19,7 @@ export function PaperBeside({ frame, paper, docType, label }: { readonly frame: 
   // A paper that cannot be drawn yet leaves its place empty; what is missing stands above it.
   const drawn = useMemo(() => {
     try {
-      const shown = paperOnScreen({ basics: frame.basics, design: frame.design, paper: docType === 'TD04' ? 'CREDIT_NOTE' : 'INVOICE', language: paper.language, document: paper.document, today: romeToday() })
+      const shown = paperOnScreen({ basics: frame.basics, design: frame.design, paper: docType === 'TD04' ? 'CREDIT_NOTE' : 'INVOICE', language: paper.language, document: paper.document, today: companyToday() })
       return shown.madeUp ? null : shown.arranged
     } catch {
       return null

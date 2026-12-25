@@ -76,7 +76,7 @@ describe('owr-s2-f3c: "Attach a mockup" — the picked file onto that line as it
     expect(hook).toContain('...(input.attachMockup && orderId')
     const page = read('../OrderRecord.tsx')
     // owr-buildc-f5f6s (row 21, pin moved): after it the order, its picture and its design pages read again (mockupOn).
-    expect(page).toContain("attachMockup: session.permissions.includes('files.upload') && session.permissions.includes('orders.manage') ? { onDone: () => mockupOn(), onFailed: () => setNotice({ tone: 'danger', words: { key: 'files.mockupFailed' } }) } : null,")
+    expect(page).toContain("attachMockup: session.permissions.includes('files.upload') && session.permissions.includes('orders.manage') ? { onDone: () => mockupOn(), onFailed: (password: boolean) => setNotice({ tone: 'danger', words: { key: password ? 'files.mockupPassword' : 'files.mockupFailed' } }) } : null,")
     expect(page).toContain('    void load()\n  }\n  const orderFiles = useOrderFiles(api, {')
   })
 

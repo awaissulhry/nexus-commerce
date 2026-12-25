@@ -299,7 +299,7 @@ function Page({ model, actions }: { model: ClaimsListModel; actions?: ClaimsList
       </section>
 
       {chips.length > 0 && (
-        <div className="fw-cl-chips" role="group" aria-label={t('chip.label')}>
+        <div className="fw-pclaim-chips" role="group" aria-label={t('chip.label')}>
           {chips.map((chip) => (
             <FilterChip key={chip.id} pressed onClick={() => actions?.onClearFilter?.(chip.id)} aria-label={t('chip.remove', { filter: chip.label })}>
               {chip.label} <X size={12} aria-hidden />

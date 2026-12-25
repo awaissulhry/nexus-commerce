@@ -1,5 +1,5 @@
 import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { amountText, receiptMail, type IntentMethod } from '@nexus/factory-domain/payments/online/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { sendEmail } from '../../../platform/email-out/outbound'
@@ -10,7 +10,7 @@ import { lockMoney } from '../locks'
 import { processPayments, type PaymentsRuntime } from './runtime'
 import { readIntent, targetFacts, targetOf, type IntentRow, type Reader } from './store'
 import { payInvoiceKey } from './task-source'
-import { companyZone, lastMomentOf } from '../../../core/zones'
+import { companyZone, lastMomentOf, companyDay } from '../../../core/zones'
 
 /**
  * What follows an online payment, in the worker (B-W2b-185), each in its own command so none of it can undo the payment:
@@ -113,7 +113,8 @@ export async function afterIntentFinished(caller: CommandCaller, intentId: strin
  * of every path a deposit is paid by (../deposit-invoice.ts, shared with an accepted bank line), the office's code making it.
  */
 async function depositInvoiceOf(caller: CommandCaller, intent: IntentRow, causationId: string): Promise<FinishedOutcome['depositInvoice']> {
-  return depositInvoiceAfterPayment(caller, { paymentId: intent.paymentId!, depositRequestId: intent.depositRequestId!, paidOn: businessDate(intent.finishedAt ?? new Date()), through: { kind: 'ONLINE', intentId: intent.id } }, causationId)
+  const paidOn = await caller.withClient((db) => companyDay(db, intent.companyId, intent.finishedAt ?? new Date()))
+  return depositInvoiceAfterPayment(caller, { paymentId: intent.paymentId!, depositRequestId: intent.depositRequestId!, paidOn, through: { kind: 'ONLINE', intentId: intent.id } }, causationId)
 }
 
 /** The receipt mail (see the file's comment). */

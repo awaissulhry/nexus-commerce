@@ -60,18 +60,18 @@ export async function askNewDesign(app: FastifyInstance, request: FastifyRequest
   if (body.pictureFileId !== undefined && picture === null) throw new ValidationError(NEW_DESIGN_PICTURE_WORDS.NOT_A_DRAFT_PICTURE[locale], [{ path: 'body/pictureFileId', message: NEW_DESIGN_PICTURE_WORDS.NOT_A_DRAFT_PICTURE[locale] }])
 
   // The factory's own type of the kind (its size scale), else the first size scale the company may use: a draft's sizes come later.
-  const { facts, said, typeId, scaleId } = await caller.withClient(async (client) => {
+  const { facts, said, kind, typeId, scaleId } = await caller.withClient(async (client) => {
     const fixed = body.kind !== undefined ? NEW_DESIGN_FACTS[body.kind] : null
     const type = await client.productTypeProfile.findFirst({
       where: fixed ? { status: 'ACTIVE', productType: fixed.productType, name: { equals: fixed.typeName, mode: 'insensitive' }, OR: [{ companyId: null }, { companyId }] } : { id: body.productTypeId!, status: 'ACTIVE', OR: [{ companyId: null }, { companyId }] },
-      select: { id: true, productType: true, defaultPpeCategory: true, defaultSizeScaleId: true },
+      select: { id: true, name: true, productType: true, defaultPpeCategory: true, defaultSizeScaleId: true },
       orderBy: { code: 'asc' },
     })
     if (!fixed && !type) throw new ValidationError(NEW_DESIGN_PICTURE_WORDS.KIND_NOT_FOUND[locale], [{ path: 'body/productTypeId', message: NEW_DESIGN_PICTURE_WORDS.KIND_NOT_FOUND[locale] }])
     const scale = type?.defaultSizeScaleId
       ? { id: type.defaultSizeScaleId }
       : await client.sizeScale.findFirst({ where: { status: 'ACTIVE', OR: [{ companyId: null }, { companyId }] }, select: { id: true }, orderBy: { code: 'asc' } })
-    return { facts: fixed ?? designFactsOfType(type!), said: saidProtection(fixed, type), typeId: type?.id ?? null, scaleId: scale?.id ?? null }
+    return { facts: fixed ?? designFactsOfType(type!), said: saidProtection(name, fixed, type), kind: type?.name ?? fixed!.typeName, typeId: type?.id ?? null, scaleId: scale?.id ?? null }
   })
   if (scaleId === null) throw new InvalidStateError(it ? 'La fabbrica non ha ancora una scala taglie: chiedi alla fabbrica.' : 'The factory has no size scale yet: ask the factory.')
 
@@ -98,7 +98,7 @@ export async function askNewDesign(app: FastifyInstance, request: FastifyRequest
         caller,
         { name: 'portal.product.newDesign', idempotencyKey: idempotencyKey === undefined ? undefined : attempt === 1 ? idempotencyKey : `${idempotencyKey}:${attempt}`, input: { partyId, personId: reader.session.userId, name, kind: body.kind ?? null, productTypeId: body.productTypeId ?? null, pictureFileId: body.pictureFileId ?? null } },
         async (tools) => {
-          const made = await makeStyleInCommand(tools, style, prepared, { ownCustomer: true }) // D1 = A: any customer's own design
+          const made = await makeStyleInCommand(tools, style, prepared, { ownCustomer: true, kind }) // D1 = A: any customer's own design
           await createRevisionInCommand(tools, made.id, { changeNote: 'Asked from the portal.' })
           tools.audit({ recordType: 'Style', recordId: made.id, companyId, after: { raisedFrom: 'PORTAL', partyId, personId: reader.session.userId, kind: body.kind ?? null, productTypeId: typeId } })
           return { styleId: made.id, code: made.code }

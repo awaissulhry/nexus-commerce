@@ -60,7 +60,7 @@ describe('the Draft / Sent page after a failed draft read', () => {
 
   it('the page uses it with its band read (the order PAGE read), and the view draws the with-sales face for it', () => {
     const page = src('./OfficeDraftPage.tsx')
-    expect(page).toContain('await draftLoadOf(error, () => readRequestBand(api, draftId))')
+    expect(page).toContain('setLoad(await draftLoadOf(error, () => readRequestBand(api, draftId)))')
     expect(page).not.toContain("kindOf(error) === 'not_found' ? 'missing' : 'error'")
     expect(src('./view/OfficeDraftView.tsx')).toContain("if (model.load === 'withSales') {")
   })

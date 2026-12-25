@@ -21,6 +21,7 @@ import { accountOf, keptPaperOf, type KeptPaper } from '../../invoicing/paper-ke
 import { openInvoices } from '../../receivables/store'
 import { companyBankDetails, transferReferencesOf } from '../../sales/deposits/deposits'
 import type { Reader } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Paying the factory by bank transfer, from the customer's side: where to pay each open paper, and "I paid it".
@@ -178,14 +179,14 @@ async function openOf(db: Reader | CommandTx, scope: { readonly companyId: strin
 /** POST /portal/payments/notices */
 export async function tellPaid(app: FastifyInstance, request: FastifyRequest, body: { readonly items: readonly PaidItem[]; readonly paidOn?: BusinessDate | undefined }, idempotencyKey?: string) {
   const { session, locale } = teller(request)
-  const today = businessDate(officeAuthOf(app).clock.now())
+  const system = systemCallerOf(request)(session.tenantId)
+  const today = await system.withClient((db) => companyDay(db, session.company.id, officeAuthOf(app).clock.now()))
   const paidOn = body.paidOn ?? today
   if (paidOn > today) throw new ValidationError(PAID_WORDS.FUTURE[locale], [{ path: 'body/paidOn', message: PAID_WORDS.FUTURE[locale] }])
   if (new Set(body.items.map(idOf)).size !== body.items.length) throw new ValidationError(PAID_WORDS.TWICE[locale], [{ path: 'body/items', message: PAID_WORDS.TWICE[locale] }])
   const scope = { companyId: session.company.id, partyId: session.partyId }
   // Who may not read what the organisation owes cannot find out by telling: an invoice is then as one that is not there.
   const readsInvoices = can(actorOf(requireContext(request)), PORTAL_PAYMENTS_VIEW, scope)
-  const system = systemCallerOf(request)(session.tenantId)
   const { result } = await commandOn(app, request, { name: 'portalPayments.tellPaid', idempotencyKey, input: { items: body.items, paidOn } }, async (tools) => {
     // Two people of one customer press at the same moment: one after the other, and the second reads the first's notice. Everything is
     // checked in here: the same press sent again answers from its receipt, before any of it.

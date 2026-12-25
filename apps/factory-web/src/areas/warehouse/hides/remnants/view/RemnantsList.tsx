@@ -57,44 +57,44 @@ function List({ model, actions, filter }: { model: RemnantsListModel; actions?: 
   const columns = useMemo<ColDef<RemnantRow>[]>(() => {
     const TagCell = ({ data }: ICellRendererParams<RemnantRow>) =>
       data ? (
-        <span className="fw-st-cell">
-          <button type="button" className="fw-st-link fw-wl-code fw-hd-linkish" onClick={() => actions?.onOpen?.(data.id)}>
+        <span className="fw-stock-cell">
+          <button type="button" className="fw-stock-link fw-wl-code fw-hd-linkish" onClick={() => actions?.onOpen?.(data.id)}>
             {data.code}
           </button>
-          <span className="fw-st-sub">{t(`rem.state.${data.state}`)}</span>
+          <span className="fw-stock-sub">{t(`rem.state.${data.state}`)}</span>
         </span>
       ) : null
     const HideCell = ({ data }: ICellRendererParams<RemnantRow>) =>
       data ? (
-        <span className="fw-st-cell">
-          <Link className="fw-st-link fw-wl-code" href={`${model.prefix}/warehouse/hides/${encodeURIComponent(data.hide.id)}`}>
+        <span className="fw-stock-cell">
+          <Link className="fw-stock-link fw-wl-code" href={`${model.prefix}/warehouse/hides/${encodeURIComponent(data.hide.id)}`}>
             {data.hide.code}
           </Link>
-          <Link className="fw-st-sub fw-st-link" href={`${model.prefix}/warehouse/lots/${encodeURIComponent(data.lot.id)}`}>
+          <Link className="fw-stock-sub fw-stock-link" href={`${model.prefix}/warehouse/lots/${encodeURIComponent(data.lot.id)}`}>
             {data.lot.code}
           </Link>
         </span>
       ) : null
     const ArticleCell = ({ data }: ICellRendererParams<RemnantRow>) =>
       data ? (
-        <span className="fw-st-cell">
-          <span className="fw-st-ellipsis">{`${data.item.code} · ${data.item.name}`}</span>
-          <span className="fw-st-sub">{data.colour ? `${data.colour.code} ${data.colour.name}` : '—'}</span>
+        <span className="fw-stock-cell">
+          <span className="fw-stock-ellipsis">{`${data.item.code} · ${data.item.name}`}</span>
+          <span className="fw-stock-sub">{data.colour ? `${data.colour.code} ${data.colour.name}` : '—'}</span>
         </span>
       ) : null
     const ShadeCell = ({ data }: ICellRendererParams<RemnantRow>) =>
       data ? (
-        <span className="fw-st-cell">
+        <span className="fw-stock-cell">
           <span>{data.shade ?? '—'}</span>
           {data.outOfShade && <Tag tone="warning">{t('rem.outOfShade')}</Tag>}
         </span>
       ) : null
-    const AreaCell = ({ data }: ICellRendererParams<RemnantRow>) => (data ? <span className="fw-st-num">{areaWords(data.area.quantity, data.area.uom, unit, locale)}</span> : null)
+    const AreaCell = ({ data }: ICellRendererParams<RemnantRow>) => (data ? <span className="fw-stock-num">{areaWords(data.area.quantity, data.area.uom, unit, locale)}</span> : null)
     const FromCell = ({ data }: ICellRendererParams<RemnantRow>) =>
       data ? (
-        <span className="fw-st-cell">
+        <span className="fw-stock-cell">
           <span>{data.move.workOrderNumber ?? t(`rem.reason.${data.move.reason === 'REMNANT' ? 'REMNANT' : 'OTHER'}`)}</span>
-          <span className="fw-st-sub">{formatDate(data.move.occurredAt, place)}</span>
+          <span className="fw-stock-sub">{formatDate(data.move.occurredAt, place)}</span>
         </span>
       ) : null
     return [
@@ -119,10 +119,10 @@ function List({ model, actions, filter }: { model: RemnantsListModel; actions?: 
   const piece = opened?.value?.remnant ?? null
 
   return (
-    <div className="fw-st">
+    <div className="fw-stock">
       <p className="fw-wl-text" role="status">
         <b>{totals.length > 0 ? totals.map((total) => t('dash.two', { hides: t('dash.pieces', { count: total.pieces }), area: areaWords(total.area, total.uom, unit, locale) })).join(' · ') : '—'}</b>
-        {model.minimum && <span className="fw-st-sub">{` · ${t(model.minimum.setting ? 'rem.minimum' : 'rem.minimumFixed', { area: areaWords(model.minimum.area, model.minimum.uom, unit, locale) })}`}</span>}
+        {model.minimum && <span className="fw-stock-sub">{` · ${t(model.minimum.setting ? 'rem.minimum' : 'rem.minimumFixed', { area: areaWords(model.minimum.area, model.minimum.uom, unit, locale) })}`}</span>}
       </p>
       <ListFrame<RemnantRow>
         listKey={null}
@@ -165,16 +165,16 @@ function List({ model, actions, filter }: { model: RemnantsListModel; actions?: 
               />
               {piece.note && <p className="fw-wl-text">{piece.note}</p>}
               <h3 className="fw-wl-h3">{t('rem.record.history')}</h3>
-              {opened.value.history.length === 0 && <p className="fw-st-sub">{t('rem.record.noHistory')}</p>}
+              {opened.value.history.length === 0 && <p className="fw-stock-sub">{t('rem.record.noHistory')}</p>}
               <ul className="fw-hd-move-list">
                 {opened.value.history.map((entry, index) => (
                   <li key={`${entry.at}-${index}`}>
-                    <span className="fw-st-num">{formatDateTime(entry.at, place)}</span>
+                    <span className="fw-stock-num">{formatDateTime(entry.at, place)}</span>
                     <span>{t(`rem.action.${entry.action}`)}</span>
-                    <span className="fw-st-sub">
+                    <span className="fw-stock-sub">
                       {entry.action === 'STATE' ? `${entry.from ? t(`rem.state.${entry.from}`) : '—'} → ${entry.to ? t(`rem.state.${entry.to}`) : '—'}` : entry.action === 'MOVED' ? `${entry.from ?? '—'} → ${entry.to ?? '—'}` : ''}
                     </span>
-                    <span className="fw-st-sub">{entry.by ?? t(entry.audience === 'FLOOR' ? 'rem.byFloor' : 'rem.bySystem')}</span>
+                    <span className="fw-stock-sub">{entry.by ?? t(entry.audience === 'FLOOR' ? 'rem.byFloor' : 'rem.bySystem')}</span>
                   </li>
                 ))}
               </ul>

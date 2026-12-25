@@ -26,7 +26,7 @@ import { addDays, DAYS_WITHOUT_TERMS } from '@nexus/factory-domain/receivables/l
 import { INVOICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { withAsk } from '@nexus/factory-domain/views/filters/spec'
 import { addressBar, termOfAddress, valuesIn, withoutField } from '../../../list-frame/filters/model'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 /**
  * The Finance screens' pure rules (SCR-080 invoices, SCR-081 the invoice record, SCR-082 payments, SCR-083 settings): what
@@ -94,10 +94,8 @@ export function abilitiesOf(permissions: readonly string[]): FinanceAbilities {
 
 // ---- dates and money ---------------------------------------------------------------------------------------------------------
 
-/** Today in Rome (the sites' default zone), as YYYY-MM-DD. */
-export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
-}
+/** Today at the company of the page (YYYY-MM-DD): the day its invoices, payments and reminders are dated and late by, as the server counts it. */
+export const companyToday = (now: Date = new Date()): string => pageDayOf(now)
 
 /** A business day (YYYY-MM-DD) as an instant at noon UTC, so it formats as the same day in Rome. */
 export const dayInstant = (day: string): string => `${day}T12:00:00Z`

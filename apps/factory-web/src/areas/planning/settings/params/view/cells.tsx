@@ -34,7 +34,7 @@ export function SaveMark({ mark }: { mark: Mark | undefined }) {
   if (mark.state === 'refused') {
     const reason = say(mark.problem)
     return (
-      <span className="fw-pp-refused" role="img" aria-label={reason} title={reason}>
+      <span className="fw-pparam-refused" role="img" aria-label={reason} title={reason}>
         !
       </span>
     )
@@ -60,7 +60,7 @@ export function NoticeBanner({ notice, onDismiss }: { notice: Notice | null | un
   return (
     <Banner tone={notice.tone} title={say(notice.words)} onDismiss={onDismiss}>
       {notice.refused && notice.refused.length > 0 ? (
-        <ul className="fw-pp-refusals">
+        <ul className="fw-pparam-refusals">
           {notice.refused.map((entry) => (
             <li key={entry.name}>
               <b>{entry.name}</b> — {say(entry.words)}
@@ -96,7 +96,7 @@ export function KeysDialog({ keys, selection, onClose }: { keys: readonly ListKe
   const tl = useT('lists')
   return (
     <Modal open onClose={onClose} title={t('pp.keys.title')} size="sm">
-      <dl className="fw-pp-keys">
+      <dl className="fw-pparam-keys">
         {listKeys(keys, selection).map((entry) => (
           <div key={entry.keys.join('+')}>
             <dt>

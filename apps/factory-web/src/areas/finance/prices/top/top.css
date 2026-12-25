@@ -20,3 +20,8 @@
   display: flex;
   justify-content: flex-end;
 }
+
+/* On a phone the three tabs scroll beside the info button, never under it. */
+.fw-prt > .nds-btn {
+  flex: none;
+}
