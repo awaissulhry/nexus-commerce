@@ -12,8 +12,8 @@ import './insight.css'
 export type Tone = 'info' | 'success' | 'warning' | 'danger' | 'neutral'
 export const IconTile = ({ children, tone = 'info' }: { children: ReactNode; tone?: Tone }) => <span className="ads-i-tile" data-tone={tone} aria-hidden>{children}</span>
 /** A bar with its number. `max`: the end of the scale. */
-export const ShareBar = ({ v, max, text, tone = 'cat-1' }: { v: number | null; max: number; text: ReactNode; tone?: 'cat-1' | 'bad' }) => (
-  <span className="ads-i-sharebar"><span className="tr" aria-hidden>{v !== null && <i style={{ width: `${Math.min(100, (v / max) * 100)}%`, background: `var(--nds-viz-${tone})` }} />}</span><b>{text}</b></span>
+export const ShareBar = ({ v, max, text, tone = 'cat-1', mark }: { v: number | null; max: number; text: ReactNode; tone?: 'cat-1' | 'bad'; /** A line over the bar at this value: the whole of it. */ mark?: number }) => (
+  <span className="ads-i-sharebar"><span className="tr" aria-hidden>{v !== null && <i style={{ width: `${Math.min(100, (v / max) * 100)}%`, background: `var(--nds-viz-${tone})` }} />}{mark !== undefined && <em style={{ left: `${Math.min(100, (mark / max) * 100)}%` }} />}</span><b>{text}</b></span>
 )
 /** Seen, clicked, in the cart, bought: our part at each step as four small columns. `say` names them for everybody. */
 export function MiniSteps({ parts, say }: { parts: ReadonlyArray<number | null>; say: string }) {

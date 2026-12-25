@@ -52,6 +52,8 @@ export interface BrandNode {
   depth: number
   weeks: number
   isRoot: boolean
+  /** Its own newest week. */
+  latest: { week: string; awareness: number | null; consideration: number | null; sales: number | null; brandCustomers: number | null }
 }
 
 export interface BrandMarketFreshness {
@@ -70,6 +72,8 @@ export interface BrandSeriesPoint {
   addToCarts: number | null
   viewedDetailPageOnly: number | null
   brandCustomersMedian: number | null
+  /** The part of these buyers who did not buy from the brand in 12 months, 0 to 1. */
+  newToBrandRate: number | null
 }
 
 export interface BrandMarketRatio {

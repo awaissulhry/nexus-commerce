@@ -20,16 +20,11 @@
  * leave a panel you hid after saving still hidden, which makes a view mean "some of what I was
  * looking at" — and no operator can tell which parts.
  *
- * ── The two tabs that are deliberately absent ────────────────────────────────
+ * ── What stands in the address ────────────────────────────────────────────────
  *
- * The LIBRARY: a saved library view is a saved report, which this page has had since RPT.5, with
- * versioning this does not attempt. Two mechanisms for one gesture is the inconsistency, not the
- * gap.
- *
- * The EXPLORER: it renders one grid with `customizable={false}` and stores nothing at all, so a
- * view of it would hold the tab and the market and imply it held more. The address bar already
- * carries both. If that grid ever gains a Customize dialog, giving it an `rpx-explorer-` key and
- * adding the prefix below is the whole change.
+ * The days, the places, the comparison and what a part shows live in the address, not in storage. A view keeps them as one
+ * entry of its own, `rpx-<tab>-address` (`addressKey`): so a view is everything a person sees, and needs no second shape.
+ * The list of reports is not here: a report is saved as a report, with its versions.
  */
 import { emitPrefsChanged } from '@/design-system/patterns/prefs-bus'
 
@@ -39,6 +34,8 @@ export const TAB_PREFIX: Record<string, string> = {
   'market-share': 'rpx-share-',
   business: 'rpx-business-',
   hourly: 'rpx-hourly-',
+  hours: 'rpx-hours-',
+  explorer: 'rpx-explorer-',
 }
 
 export function saveableTab(tab: string): boolean {
@@ -123,4 +120,24 @@ export function keysDiffer(a: Record<string, string>, b: Record<string, string>)
   const kb = Object.keys(b)
   if (ka.length !== kb.length) return true
   return ka.some((k) => a[k] !== b[k])
+}
+
+/** The entry of a view that holds the address of the page: its days, its places and what the part shows. */
+export const addressKey = (tab: string): string => `${TAB_PREFIX[tab] ?? 'rpx-'}address`
+const NOT_KEPT = ['tab', 'view', 'open', 'win']
+/** The address as a view keeps it. */
+export function keptAddress(p: URLSearchParams): string {
+  const out = new URLSearchParams(p)
+  for (const k of NOT_KEPT) out.delete(k)
+  out.sort()
+  return out.toString()
+}
+/** What a part is now: what it keeps in the browser, and its address. */
+export const viewNow = (tab: string, p: URLSearchParams): Record<string, string> => ({ ...captureKeys(tab), [addressKey(tab)]: keptAddress(p) })
+/** Where a view opens: its own address, and for one saved before there was any its one market. */
+export function viewAddress(v: { id: string; payload: { tab: string; market: string; keys: Record<string, string> } }, tab: string): string {
+  const out = new URLSearchParams(v.payload.keys[addressKey(v.payload.tab)] ?? (v.payload.market !== 'all' ? `chs=amazon&mks=${v.payload.market}` : ''))
+  if (tab !== 'business') out.set('tab', tab)
+  out.set('view', v.id)
+  return out.toString()
 }
