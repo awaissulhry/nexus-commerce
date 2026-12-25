@@ -14,7 +14,7 @@ import { money, readNumber, whenWords } from '../format'
 import { Go, GoesTo } from '../parts'
 import { getJson } from '../read'
 import { SMALL_WORDS, bidOf, bidPlan, modePlan, namePlan, nextBid, runPlan, type BidHow, type RunTo, type SmallLine } from '../small'
-import { Ask, DoneFoot, Leave, LeftOut, PastLimits, Results, outcomeWords, useFlow } from './flow'
+import { Ask, DoneFoot, Leave, LeftOut, OnTheWay, PastLimits, Results, outcomeWords, useFlow } from './flow'
 import type { WindowProps } from './Windows'
 import { plainWords } from '../../../_shared/serverWords'
 
@@ -79,7 +79,7 @@ export function BidsWindow({ lines, how: h0, onClose, onChanged }: WindowProps &
   return (
     <>
       <Modal className="am-win" open onClose={onClose} size="xl" title={done ? outcomeWords(flow.outcomes) : one ? `${words ? 'Bid of' : 'Start bid of'} “${nameOf(lines[0]!)}”` : words ? `Change bid of ${lines.length} keywords` : `Start bid of ${lines.length} ad groups`} subtitle={done ? undefined : `The normal bid of each one. ${goesSays(lines.map((line) => ({ to: 'shop', kind: 'bid', line })))}`}
-        footer={done ? <DoneFoot flow={flow} onClose={onClose} test={test} /> : <><GoesTo to={test ? 'Nexus' : shopOf(lines)} /><span className="am-grow" /><Leave flow={flow} onClose={onClose} /><Go variant="primary" busy={flow.phase === 'sending'} heldReason={how === 'idea' && !ideas.ideas ? 'Asking Amazon' : how !== 'idea' && !(n && n > 0) ? 'Type a number over 0 first' : tooLow ? tooLow : steps.length ? null : out.length ? 'Nothing here can be changed' : 'The bid is the same as now'} onClick={() => flow.start(steps)}>{one ? 'Save the bid' : `Save ${steps.length} bids`}</Go></>}>
+        footer={done ? <DoneFoot flow={flow} onClose={onClose} test={test} /> : <><GoesTo to={test ? 'Nexus' : shopOf(lines)} /><OnTheWay flow={flow} all={steps.length} /><span className="am-grow" /><Leave flow={flow} onClose={onClose} /><Go variant="primary" busy={flow.phase === 'sending'} heldReason={how === 'idea' && !ideas.ideas ? 'Asking Amazon' : how !== 'idea' && !(n && n > 0) ? 'Type a number over 0 first' : tooLow ? tooLow : steps.length ? null : out.length ? 'Nothing here can be changed' : 'The bid is the same as now'} onClick={() => flow.start(steps)}>{one ? 'Save the bid' : `Save ${steps.length} bids`}</Go></>}>
         {done ? <Results outcomes={flow.outcomes} noun={noun} /> : (
           <div className="am-col am-gap">
             <div className="am-setbox"><Field label="Change it"><SegmentedControl size="sm" ariaLabel="How" value={how} onChange={(v) => { setHow(v as How); if (v === 'set') setText(((bidOf(lines[0]!)?.bidCents ?? 50) / 100).toFixed(2)); else if (how === 'set') setText('10') }} options={[{ value: 'up', label: 'Up by %' }, { value: 'down', label: 'Down by %' }, { value: 'set', label: `Set to ${sign}` }, ...(words ? [{ value: 'idea', label: 'Amazon’s idea' }] : [])]} /></Field>{how !== 'idea' && <Field label={how === 'set' ? 'New bid' : 'How much'}><span className="am-w136"><Input data-autofocus size="sm" prefix={how === 'set' ? sign : undefined} suffix={how === 'set' ? undefined : '%'} inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} aria-label="How much" /></span></Field>}<span className="am-sub">Past your own limits you get a question first.</span></div>

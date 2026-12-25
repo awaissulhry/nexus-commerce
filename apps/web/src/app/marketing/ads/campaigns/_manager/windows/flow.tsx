@@ -174,7 +174,7 @@ export function Ask({ title, sub, flow, steps, out = [], yes, danger, noun, to, 
   return (
     <>
       <Modal className="am-win" open onClose={onClose} size={steps.length + out.length > 1 ? 'lg' : 'md'} title={done ? outcomeWords(flow.outcomes) : title} subtitle={done ? undefined : sub}
-        footer={done ? <DoneFoot flow={flow} onClose={onClose} test={test} /> : <><GoesWhere to={test ? 'Nexus' : to} /><span className="am-grow" /><Leave flow={flow} onClose={onClose} /><Go variant={danger ? 'danger' : 'primary'} busy={flow.phase === 'sending'} heldReason={held ?? (steps.length ? null : 'Nothing here can be changed')} onClick={() => flow.start(steps)}>{yes}</Go></>}>
+        footer={done ? <DoneFoot flow={flow} onClose={onClose} test={test} /> : <><GoesWhere to={test ? 'Nexus' : to} />{steps.length > 1 && <OnTheWay flow={flow} all={steps.length} />}<span className="am-grow" /><Leave flow={flow} onClose={onClose} /><Go variant={danger ? 'danger' : 'primary'} busy={flow.phase === 'sending'} heldReason={held ?? (steps.length ? null : 'Nothing here can be changed')} onClick={() => flow.start(steps)}>{yes}</Go></>}>
         <div className="am-col am-gap">
           {done ? <Results outcomes={flow.outcomes} noun={noun} /> : <>
             {children}
