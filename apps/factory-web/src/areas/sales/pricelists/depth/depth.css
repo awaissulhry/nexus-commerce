@@ -31,9 +31,21 @@
 .fw-pld-sub {
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-xs);
+  overflow-wrap: anywhere;
+}
+
+/* Dots only in a row of a list, which has one height; anywhere else the line breaks. */
+.ag-cell .fw-pld-sub {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* On a phone the product is the name of its card: all of it stands there. */
+.nds-cardlist-card .fw-pld-cell > strong {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .fw-pld-num {

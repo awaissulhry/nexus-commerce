@@ -169,6 +169,8 @@ function Declarations({ model, actions }: { model: DeclarationsModel; actions?: 
           <SummaryTable
             label={w('tableLabel')}
             density="roomy"
+            // The last column holds "Chiudi la dichiarazione" whole: with equal shares it ran out of the window.
+            widths={model.can.price ? ['13%', '13%', '6%', '11%', '12%', '11%', '13%', '21%'] : ['24%', '20%', '9%', '18%', '29%']}
             columns={[w('col.customer'), w('col.protocol'), w('col.year'), ...(model.can.price ? [w('col.declared'), w('col.used'), w('col.left')] : []), w('col.state'), w('col.actions')]}
             rows={rows.map((row) => {
               const percent = usedPercent(row)

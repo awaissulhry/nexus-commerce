@@ -78,6 +78,11 @@ p.fw-fco-muted[role='status'] {
 .fw-fco-cell-sub {
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-xs, var(--nds-font-size-sm));
+  overflow-wrap: anywhere;
+}
+
+/* Dots only in a row of a list, which has one height; anywhere else the line breaks. */
+.ag-cell .fw-fco-cell-sub {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

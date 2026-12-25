@@ -105,6 +105,11 @@ p.fw-frep-muted[role='status'] {
 .fw-frep-cell-sub {
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-xs, var(--nds-font-size-sm));
+  overflow-wrap: anywhere;
+}
+
+/* Dots only in a row of a list, which has one height; anywhere else the line breaks. */
+.ag-cell .fw-frep-cell-sub {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

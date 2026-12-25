@@ -307,6 +307,12 @@ a.fw-pty-name:focus-visible {
   gap: var(--nds-space-6) var(--nds-space-10);
 }
 
+/* An outcome can be a sentence ("Not done: …"): on a narrow window it takes the lines it needs, inside the window. */
+.fw-pty-results .nds-tag {
+  min-width: 0;
+  white-space: normal;
+}
+
 .fw-pty-bar {
   position: sticky;
   bottom: 0;
