@@ -235,11 +235,11 @@ export function whereWords(choice: WhereChoice, now: WhereNow, cards: readonly A
   return `${choice.channels ? listWords(channels.map((c) => channelName(c, cards))) : 'All channels'}, ${choice.markets ? listWords(choice.markets.map(marketName)) : 'all markets'}`
 }
 
-/** The closed bar on a phone: "Everything", "Amazon +1, all markets", "6 places". */
+/** The closed bar on a phone has room for two words, so it says only what was picked: "Everything", "Amazon +1", "Amazon, Italy", "6 places". */
 export function whereShort(choice: WhereChoice, now: WhereNow, cards: readonly AdsChannel[]): string {
   if (choice.places) return now.places.length === 1 ? now.places[0]!.name : `${now.places.length} places`
   if (!choice.channels && !choice.markets) return 'Everything'
-  return `${choice.channels ? shortList(choice.channels.map((c) => channelName(c, cards))) : 'All channels'}, ${choice.markets ? shortList(choice.markets.map(marketName)) : 'all markets'}`
+  return [choice.channels && shortList(choice.channels.map((c) => channelName(c, cards))), choice.markets && shortList(choice.markets.map(marketName))].filter(Boolean).join(', ')
 }
 
 // ── money ───────────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -202,7 +202,8 @@ export function WhereBar({ split, only }: WhereBarProps) {
         summaryShort={whereShort(everything ? { ...choice, channels: null } : choice, where, cards)}
         headEnd={!phone && show}
         presets={presets || undefined}
-        onReset={() => take({ channels: null, markets: null, places: null })}
+        // Closed on a phone, the line keeps its room for what is picked; "Clear" stands in the open bar.
+        onReset={phone && !open ? undefined : () => take({ channels: null, markets: null, places: null })}
         resetLabel="Clear"
         resetDisabled={everything}
         labels={{ toggleName: (isOpen) => `${isOpen ? 'Hide' : 'Show'} channels and markets` }}
@@ -231,7 +232,7 @@ export function WhereBar({ split, only }: WhereBarProps) {
           onChange={(marketsNow) => where.set({ markets: marketsNow })}
         />
         <FilterField label="Or mix single places" wide>
-          <Button block className={styles.places} heldReason={held} aria-haspopup="dialog" onClick={() => setWindow(true)}>
+          <Button block wrap className={styles.places} heldReason={held} aria-haspopup="dialog" onClick={() => setWindow(true)}>
             <span className={choice.places ? styles.placesOn : undefined}>{choice.places ? (where.places.length ? shortList(where.places.map((p) => p.name), 2) : 'None') : 'Like Amazon Italy with eBay Germany…'}</span>
             <Grid3x3 size={14} aria-hidden />
           </Button>
@@ -245,7 +246,7 @@ export function WhereBar({ split, only }: WhereBarProps) {
       )}
       {only && list.answer && live.length > 0 && !where.channels.some(here) && (
         <Banner tone="info" title={`${listWords(where.channels.map(name)) || 'This choice'} ${where.channels.length > 1 ? 'have' : 'has'} nothing on this page`}
-          action={<Button size="sm" onClick={() => where.set({ channels: [...only], markets: null })}>Show {listWords(only.map(name))}</Button>} />
+          action={<Button size="sm" wrap onClick={() => where.set({ channels: [...only], markets: null })}>Show {listWords(only.map(name))}</Button>} />
       )}
       {window_ && <PlacesWindow places={live} cards={cards} days={list.answer?.window.days ?? 30} value={where.places.map((p) => p.id)} onClose={() => setWindow(false)} onPick={(places) => { where.set({ places }); setWindow(false) }} />}
     </section>

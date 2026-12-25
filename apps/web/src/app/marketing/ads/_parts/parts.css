@@ -17,8 +17,35 @@
 .ads-two-line { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
 .ads-two-line b, .ads-two-line em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ads-two-line em { font-style: normal; font-weight: var(--nds-font-weight-regular, 400); font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
-.ads-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-14); align-items: start; }
-.ads-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-14); align-items: start; }
+/* Two, or three, beside each other while each has room for its words; else fewer, whatever the window is. */
+.ads-two, .ads-three { --least: 240px; --most: 2; display: grid; grid-template-columns: repeat(auto-fit, minmax(max(min(100%, var(--least)), calc((100% - (var(--most) - 1) * var(--nds-space-14)) / var(--most))), 1fr)); gap: var(--nds-space-14); align-items: start; }
+.ads-three { --least: 210px; --most: 3; }
+.ads-two > *, .ads-three > * { min-width: 0; }
+/* A number, a price, an hour or a range of hours stays in one line. */
+.ads-keep { white-space: nowrap; }
+/* A long word (a name without a gap) breaks where the room ends. `AdsFrame` says it once for the page and its windows. */
+.ads-long-words { overflow-wrap: break-word; }
+.ads-any { min-width: 0; overflow-wrap: anywhere; }
+/* The calendar: where two months have no room beside their button, it lies over the page and scrolls in itself. */
+.ads-dates { display: inline-flex; }
+@media (max-width: 760px) {
+  .ads-dates .nds-dp-pop { position: fixed; inset: auto var(--nds-space-8) calc(var(--nds-fab-reserve-block, 0px) + var(--nds-space-8)); max-height: calc(100dvh - var(--nds-topbar-h) - var(--nds-fab-reserve-block, 0px) - var(--nds-space-16)); overflow: auto; }
+  .ads-dates .nds-dp-cal { flex: 1; }
+  .ads-dates .nds-dp-months { justify-content: space-around; }
+}
+@media (max-width: 660px) {
+  .ads-dates .nds-dp-pop, .ads-dates .nds-dp-months { flex-direction: column; }
+  .ads-dates .nds-dp-presets { flex-flow: row wrap; border-right: 0; border-bottom: 1px solid var(--nds-border-subtle); }
+}
+/* A small table without room for its columns: one block for each row, as on a phone, wherever it stands. */
+.ads-table { container-type: inline-size; min-width: 0; }
+@container (max-width: 780px) {
+  .ads-table > table, .ads-table tbody, .ads-table tr { display: block; width: 100%; }
+  .ads-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .ads-table tr { padding: var(--nds-space-8) 0; border-bottom: 1px solid var(--nds-border-subtle); }
+  .ads-table > table.nds-summary-table td { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--nds-space-8); align-items: baseline; height: auto; padding: var(--nds-space-2) 0; border-bottom: 0; text-align: left; }
+  .ads-table td::before { content: attr(data-label); content: attr(data-label) / ''; color: var(--nds-text-2); font-weight: var(--nds-font-weight-medium); }
+}
 .ads-check { display: flex; align-items: flex-start; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); line-height: 1.4; }
 .ads-check svg { flex: none; margin-top: 2px; }
 .ads-check.ok svg { color: var(--nds-success); }
@@ -64,7 +91,13 @@
   .ads-maker .nds-builder-aside[data-more] { mask-image: linear-gradient(to top, transparent, black var(--nds-space-32)); }
 }
 
-/* ── the picker of campaigns ── */
+/* What is saved, in one line: a long name ends in "…", and the buttons beside it stay where they are. */
+.ads-said { display: flex; min-width: 0; white-space: pre; }
+.ads-said > b { flex: 0 1000 auto; min-width: 6em; max-width: max-content; overflow: hidden; text-overflow: ellipsis; }
+.ads-said > span { min-width: 0; white-space: pre-wrap; }
+
+/* ── the picker of campaigns: two halves while there is room for two, and each half asks how much IT has ── */
+.ads-pick-room, .ads-pick-l { container-type: inline-size; }
 .ads-pick { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); overflow: hidden; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); }
 .ads-pick-l { min-width: 0; border-right: 1px solid var(--nds-border); }
 .ads-pick-l > .nds-tabs { padding-inline: var(--nds-space-12); }
