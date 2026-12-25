@@ -182,6 +182,10 @@
       "types": "./dist/ads-one.d.ts",
       "default": "./dist/ads-one.js"
     },
+    "./ads-room": {
+      "types": "./dist/ads-room.d.ts",
+      "default": "./dist/ads-room.js"
+    },
     "./ads-today": {
       "types": "./dist/ads-today.d.ts",
       "default": "./dist/ads-today.js"
