@@ -10,9 +10,10 @@
  */
 import prisma from '../../db.js'
 import { resolveAtp, type ProductAtp } from '../atp.service.js'
+import { shipToOf } from '../orders/ship-to.js'
 import { reasonOf } from '../returns/desk/reasons.js'
 import { compareSizes, returnFitDirection, sizeKey } from '../reviews/review-fit.js'
-import type { SaleLine } from './definition.js'
+import { marketOf, type SaleLine } from './definition.js'
 import { addDays, dayOf, daysBetween, rangeOfDays } from './period.js'
 import { readProducts, sharedSku, type ProductInfo } from './products.js'
 import { readSales, readingContext, type Reading } from './sales.js'
@@ -129,6 +130,13 @@ export function scalesOf(rows: readonly SizeRow[]): SizeMap['scales'] {
   return scales.map((s) => ({ sizes: [...s.keys.values()].sort(compareSizes), groupIds: s.groupIds }))
 }
 
+/** The market of the order it belongs to, by the rule of the sales; without an order what the return itself says. */
+function marketOfReturn(back: { marketplace: string | null; order: { marketplace: string | null; shippingAddress: unknown; shippingAddressOverride: unknown } | null }): string {
+  if (!back.order) return marketOf(back.marketplace, null)
+  const country = shipToOf(back.order).countryCode
+  return marketOf(back.order.marketplace, country === 'GB' ? 'UK' : country)
+}
+
 /** Every product that can be sold (a size, or a product without sizes), with its last 90 days. */
 export async function readSizeMap(opts: { ctx?: Reading; filter?: { channels: readonly string[]; markets: readonly string[] }; now?: Date; /** Returns › Why they come back looks at 30 days or a year too. */ backDays?: number } = {}): Promise<SizeMap & { today: string; lines: SaleLine[]; products: Map<string, ProductInfo> }> {
   const ctx = opts.ctx ?? (await readingContext())
@@ -140,18 +148,20 @@ export async function readSizeMap(opts: { ctx?: Reading; filter?: { channels: re
     readSales(range, ctx, filter.channels),
     prisma.returnItem.findMany({
       where: { productId: { not: null }, return: { status: { not: 'REJECTED' }, OR: [{ requestedAt: { gte: range.from } }, { requestedAt: null, createdAt: { gte: range.from } }], ...(filter.channels.length ? { channel: { in: [...filter.channels] } } : {}) } },
-      select: { productId: true, quantity: true, return: { select: { channel: true, reason: true, reasonId: true, buyerComment: true } } },
+      select: { productId: true, quantity: true, return: { select: { channel: true, marketplace: true, reason: true, reasonId: true, buyerComment: true, order: { select: { marketplace: true, shippingAddress: true, shippingAddressOverride: true } } } } },
     }),
     prisma.returnSettings.findFirst({ select: { reasonWords: true } }),
   ])
   const lines = filter.markets.length ? all.filter((l) => filter.markets.includes(l.market)) : all
+  // Sold and sent back must be of the same market: else a small market gets the returns of all (266.7 % for the UK, 25 December 2026).
+  const backs = filter.markets.length ? items.filter((i) => filter.markets.includes(marketOfReturn(i.return))) : items
   const ids = [...new Set([...sellable.map((p) => p.id), ...lines.map((l) => l.productId).filter((id): id is string => !!id)])]
   const [products, atp] = await Promise.all([readProducts(ids), resolveAtp({ products: sellable })])
   const wanted = new Set(ids)
   const map = buildSizeMap({
     products: [...products.values()].filter((p) => wanted.has(p.id)), lines, atp, today,
     // One reading of the reasons for Insights, Reviews and Returns: what a person corrected counts here too.
-    backs: items.map((i) => { const why = reasonOf(i.return, (settings?.reasonWords ?? {}) as Record<string, string>); return { productId: i.productId!, pieces: i.quantity, why: why === 'small' ? 'too small' : why === 'large' ? 'too large' : null } }),
+    backs: backs.map((i) => { const why = reasonOf(i.return, (settings?.reasonWords ?? {}) as Record<string, string>); return { productId: i.productId!, pieces: i.quantity, why: why === 'small' ? 'too small' : why === 'large' ? 'too large' : null } }),
   })
   return { ...map, today, lines, products }
 }

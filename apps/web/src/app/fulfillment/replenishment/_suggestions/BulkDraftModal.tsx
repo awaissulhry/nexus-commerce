@@ -20,6 +20,7 @@ import { Banner, Modal, ProgressBar, SummaryTable, useToast } from '@/design-sys
 import { IdentityCell } from '@/design-system/grid'
 import { Button, Checkbox, Pill, Textarea } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
+import { fileUrl } from '@/lib/file-url'
 import { commandConflictMessage, sendCommand, useCommandKey } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
 import {
@@ -46,7 +47,7 @@ export interface BulkDraftModalProps {
   onConflict: (sentence: string) => void
 }
 
-const pdfUrl = (id: string) => `${getBackendUrl()}/api/fulfillment/purchase-orders/${encodeURIComponent(id)}/factory.pdf`
+const pdfUrl = (id: string) => fileUrl(`/api/fulfillment/purchase-orders/${encodeURIComponent(id)}/factory.pdf`)
 
 export function BulkDraftModal({ rows, fills, heldReason, windowHref, onClose, onDone, onConflict }: BulkDraftModalProps) {
   const [groups, setGroups] = useState<DraftGroup[]>(() => draftGroups(rows, fills))

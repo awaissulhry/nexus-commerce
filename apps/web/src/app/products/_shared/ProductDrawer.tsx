@@ -77,6 +77,8 @@ import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
 import { Modal, ModalFooter } from '@/components/ui/Modal'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { dayWords, whenWords } from '@/app/fulfillment/_lib/whenWords'
+import { typeName } from '@/lib/type-name'
 
 // U.1 — focusable-element selector for the drawer's a11y focus trap.
 // Standard set of natively-tabbable elements. We additionally filter
@@ -697,7 +699,7 @@ export default function ProductDrawer({
         {data && (
           <div className="flex items-center justify-between px-5 py-3 border-t border-default dark:border-slate-800 bg-slate-50 dark:bg-slate-800 gap-3">
             <span className="text-sm text-slate-500 dark:text-slate-400 truncate">
-              Updated {new Date(data.updatedAt).toLocaleString()}
+              Updated {whenWords(data.updatedAt)}
             </span>
             <div className="flex items-center gap-3 flex-shrink-0">
               {/* One product in all markets, with its papers and its print sheet. A new tab keeps this drawer and the list. */}
@@ -1127,7 +1129,7 @@ function ForecastCard({ productId }: { productId: string }) {
           </div>
           <div className="text-base font-medium tabular-nums text-slate-900">
             {projection.stockoutDate
-              ? new Date(projection.stockoutDate).toLocaleDateString()
+              ? dayWords(projection.stockoutDate)
               : '—'}
           </div>
         </div>
@@ -1216,7 +1218,7 @@ function DetailGrid({ product }: { product: ProductDetail }) {
 
   const fields: Array<{ label: string; value: React.ReactNode }> = [
     { label: t('products.drawer.detail.field.brand'), value: product.brand ?? <em className="text-tertiary">—</em> },
-    { label: t('products.drawer.detail.field.type'), value: product.productType ?? <em className="text-tertiary">—</em> },
+    { label: t('products.drawer.detail.field.type'), value: product.productType ? typeName(product.productType) : <em className="text-tertiary">—</em> },
     { label: t('products.drawer.detail.field.fulfillment'), value: product.fulfillmentMethod ?? <em className="text-tertiary">—</em> },
     {
       label: t('products.drawer.detail.field.weight'),
@@ -1647,7 +1649,7 @@ function ListingsTab({
                           open the dedicated /listings/<id> page. */}
                       <div className="text-xs text-slate-500 mt-1">
                         {l.lastSyncedAt
-                          ? t('products.drawer.listings.synced', { when: new Date(l.lastSyncedAt).toLocaleString() })
+                          ? t('products.drawer.listings.synced', { when: whenWords(l.lastSyncedAt) })
                           : t('products.drawer.listings.notSynced')}
                       </div>
                       {l.lastSyncError && l.lastSyncStatus === 'FAILED' && (
@@ -2003,7 +2005,7 @@ function WorkflowTab({ productId }: { productId: string }) {
               className={`inline-flex items-center px-1.5 py-0.5 text-xs rounded font-medium ${SLA_TONE[snap.sla.state]}`}
               title={
                 snap.sla.dueAt
-                  ? t('products.drawer.workflow.sla.due', { when: new Date(snap.sla.dueAt).toLocaleString() })
+                  ? t('products.drawer.workflow.sla.due', { when: whenWords(snap.sla.dueAt) })
                   : t('products.drawer.workflow.sla.none')
               }
             >
@@ -2076,7 +2078,7 @@ function WorkflowTab({ productId }: { productId: string }) {
                 className="border border-default dark:border-slate-800 rounded px-2 py-1.5 text-base text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900"
               >
                 <div className="text-xs text-slate-500 dark:text-slate-400 mb-0.5 tabular-nums">
-                  {new Date(c.createdAt).toLocaleString()}
+                  {whenWords(c.createdAt)}
                 </div>
                 {c.body}
               </div>
@@ -2124,7 +2126,7 @@ function WorkflowTab({ productId }: { productId: string }) {
                 className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300"
               >
                 <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums w-32 flex-shrink-0">
-                  {new Date(tr.createdAt).toLocaleString()}
+                  {whenWords(tr.createdAt)}
                 </span>
                 <span className="truncate">
                   {tr.fromStage ? (
@@ -2259,7 +2261,7 @@ function ActivityRow({ entry }: { entry: ActivityEntry }) {
           ) : null}
         </span>
         <time dateTime={entry.createdAt} className="font-mono">
-          {new Date(entry.createdAt).toLocaleString()}
+          {whenWords(entry.createdAt)}
         </time>
       </div>
       {diff.length > 0 && (
@@ -2558,7 +2560,7 @@ function ScheduleTab({ productId }: { productId: string }) {
                     : 'products.drawer.schedule.wasScheduledFor',
                 )}{' '}
                 <span className="text-slate-700 dark:text-slate-300 font-medium">
-                  {new Date(r.scheduledFor).toLocaleString()}
+                  {whenWords(r.scheduledFor)}
                 </span>
               </span>
               {r.appliedAt && (
@@ -2570,7 +2572,7 @@ function ScheduleTab({ productId }: { productId: string }) {
                         ? 'products.drawer.schedule.appliedAt'
                         : 'products.drawer.schedule.resolvedAt',
                     )}{' '}
-                    {new Date(r.appliedAt).toLocaleString()}
+                    {whenWords(r.appliedAt)}
                   </span>
                 </>
               )}
@@ -3781,7 +3783,7 @@ function DecisionsModal({
                   className="border-t border-subtle dark:border-slate-800"
                 >
                   <td className="px-2 py-1.5 text-xs tabular-nums text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                    {new Date(d.createdAt).toLocaleString()}
+                    {whenWords(d.createdAt)}
                   </td>
                   <td className="px-2 py-1.5 text-right tabular-nums">
                     €{Number(d.oldPrice).toFixed(2)} → €{Number(d.newPrice).toFixed(2)}
@@ -4636,7 +4638,7 @@ function TranslationRowCard({
               {row.sourceModel && <> · {row.sourceModel}</>}
               {row.reviewedAt && (
                 <>
-                  {t('products.drawer.translations.row.reviewedOn', { date: new Date(row.reviewedAt).toLocaleDateString() })}
+                  {t('products.drawer.translations.row.reviewedOn', { date: dayWords(row.reviewedAt) })}
                 </>
               )}
             </div>

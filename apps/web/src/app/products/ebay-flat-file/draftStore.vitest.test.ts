@@ -1,6 +1,6 @@
 /** FFP.1 — draft layer unit tests (pure merge + key building). */
 
-import { describe, it, expect, beforeEach } from 'vitest'
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest'
 import { draftKey, mergeDraftRows, writeDraft, readDraft, removeRowsFromDraft } from './draftStore'
 import type { BaseRow } from '@/components/flat-file/FlatFileGrid.types'
 
@@ -150,3 +150,33 @@ describe('removeRowsFromDraft — deletion purges draft twins', () => {
     expect(readDraft('k')?.rows).toHaveLength(1)
   })
 })
+
+describe('two businesses in one browser', () => {
+  const at = (business: string) => vi.stubGlobal('window', { location: { pathname: `/w/${business}/products/ebay-flat-file` }, localStorage: globalThis.localStorage })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('rows typed in one business never stand over the rows of the other', () => {
+    vi.stubGlobal('localStorage', memory())
+    at('business_a')
+    writeDraft(draftKey('IT'), [server({ _rowId: 'a1', sku: 'SAME-SKU', it_price: '99.00', _dirty: true })])
+    expect(readDraft(draftKey('IT'))?.rows).toHaveLength(1)
+    at('business_b')
+    expect(readDraft(draftKey('IT'))).toBeNull()
+    at('business_a')
+    expect(readDraft(draftKey('IT'))?.rows[0]).toMatchObject({ it_price: '99.00' })
+  })
+
+  it('a draft from before, without a business, is not restored by itself', () => {
+    const store = memory()
+    vi.stubGlobal('localStorage', store)
+    store.setItem('ff-ebay-draft-IT', JSON.stringify({ v: 1, savedAt: 1, rows: [server({ _rowId: 'x', sku: 'SAME-SKU', _dirty: true })] }))
+    at('business_a')
+    expect(readDraft(draftKey('IT'))).toBeNull()
+    expect(store.getItem('ff-ebay-draft-IT')).not.toBeNull()
+  })
+})
+
+function memory(): Storage {
+  const kept = new Map<string, string>()
+  return { get length() { return kept.size }, key: (i) => [...kept.keys()][i] ?? null, getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: (k) => void kept.delete(k), clear: () => kept.clear() }
+}

@@ -1,8 +1,8 @@
 /**
  * What an order cost us, part by part. Each part says where it comes from. All in euro, without VAT, on the day of the order.
  *
- *   goods     the cost frozen when the goods left (`StockMovement.cogsCents`): REAL. Else the present cost of the product:
- *             PRESENT, and said so. Else NOT_KNOWN: never 0. The profit of that line is then "Not known" too.
+ *   goods     the cost frozen when the goods left (`StockMovement.cogsCents`), whatever way they left (LEFT_REASONS): REAL. Else the
+ *             present cost of the product: PRESENT, and said so. Else NOT_KNOWN: never 0. The profit of that line is then "Not known" too.
  *   fees      the channel's own money record of the order: REAL. Else the share this business really paid in the last 90
  *             days (per channel, market and FBA), else the channel's list price: ESTIMATE.
  *   shipping  the label of the parcel: REAL (ESTIMATE when the label shop only quoted it). No label cost yet: the average
@@ -36,6 +36,12 @@ const LIST_FEES: Record<string, { share: number; perOrderCents: number }> = {
   AMAZON: { share: 0.15, perOrderCents: 0 }, EBAY: { share: 0.12, perOrderCents: 0 }, ETSY: { share: 0.065, perOrderCents: 0 },
   SHOPIFY: { share: 0.029, perOrderCents: 30 }, WOOCOMMERCE: { share: 0.029, perOrderCents: 30 }, MANUAL: { share: 0, perOrderCents: 0 },
 }
+/**
+ * The two ways a sold piece leaves the stock: at once (eBay), or out of the hold of its order when it is shipped (Shopify, Etsy,
+ * Amazon by us, an own order). One order can have both for one product: its cost is the sum. pool-demand.ts counts the same two.
+ */
+const LEFT_REASONS = ['ORDER_PLACED', 'RESERVATION_CONSUMED'] as const
+const LEFT = Prisma.raw(LEFT_REASONS.map((reason) => `'${reason}'`).join(', '))
 /** Below this many orders a measured share says too little. */
 const MIN_ORDERS = 5
 const DAY = 86_400_000
@@ -62,7 +68,7 @@ export async function readCostBook(span: Span, ctx: Reading, orderIds?: readonly
     prisma.$queryRaw<Array<{ orderId: string; productId: string; pieces: number; cents: number }>>`
       SELECT m."orderId", m."productId", SUM(-m.change)::int AS pieces, SUM(m."cogsCents")::float8 AS cents
         FROM "StockMovement" m JOIN "Order" o ON o.id = m."orderId"
-       WHERE m.reason = 'ORDER_PLACED' AND m.change < 0 AND m."cogsCents" > 0 AND ${these}
+       WHERE m.reason IN (${LEFT}) AND m.change < 0 AND m."cogsCents" > 0 AND ${these}
        GROUP BY 1, 2`,
     prisma.$queryRaw<Array<{ orderId: string; cents: number; currency: string }>>`
       SELECT f."orderId", ROUND(SUM(${FEES}) * 100)::float8 AS cents, MAX(f."currencyCode") AS currency
@@ -153,24 +159,25 @@ export interface GoodsBack { returnId: string; day: string; channel: string; mar
 
 /**
  * Pieces that went back into stock and can be sold again. Ours: graded and put back (the rule of Returns). Amazon's: it
- * says "SELLABLE" for the piece it took back.
+ * says "SELLABLE" for the piece it took back. `leftWith` = the order the piece left with, where its cost was kept: for the piece of
+ * a swap that is the order of its own parcel.
  */
-export async function readGoodsBack(span: Span, orderIds?: readonly string[]): Promise<Array<{ returnId: string; orderId: string | null; at: Date; channel: string; sku: string; productId: string; pieces: number }>> {
+export async function readGoodsBack(span: Span, orderIds?: readonly string[]): Promise<Array<{ returnId: string; orderId: string | null; leftWith: string | null; at: Date; channel: string; sku: string; productId: string; pieces: number }>> {
   const rows = await prisma.return.findMany({
     where: { ...(orderIds ? { orderId: { in: [...orderIds] } } : {}), OR: [{ isFbaReturn: false, restockedAt: { gte: span.from, lt: span.to } }, { isFbaReturn: true, channelDisposition: 'SELLABLE', receivedAt: { gte: span.from, lt: span.to } }] },
     select: { id: true, orderId: true, channel: true, isFbaReturn: true, restockedAt: true, receivedAt: true, items: { select: { sku: true, productId: true, quantity: true, conditionGrade: true, disposition: true } } },
   })
-  const swaps = await prisma.returnSwap.findMany({ where: { sentAt: { gte: span.from, lt: span.to }, ...(orderIds ? { return: { orderId: { in: [...orderIds] } } } : {}) }, select: { returnId: true, sentAt: true, toSku: true, toProductId: true, quantity: true, return: { select: { orderId: true, channel: true } } } })
+  const swaps = await prisma.returnSwap.findMany({ where: { sentAt: { gte: span.from, lt: span.to }, ...(orderIds ? { return: { orderId: { in: [...orderIds] } } } : {}) }, select: { returnId: true, sentAt: true, toSku: true, toProductId: true, quantity: true, newOrderId: true, return: { select: { orderId: true, channel: true } } } })
   return [
     ...rows.flatMap((r) => r.items.filter((i) => i.productId && (r.isFbaReturn || notForStock(i) === null))
-      .map((i) => ({ returnId: r.id, orderId: r.orderId, at: (r.isFbaReturn ? r.receivedAt : r.restockedAt)!, channel: r.channel, sku: i.sku, productId: i.productId!, pieces: i.quantity }))),
-    ...swaps.map((s) => ({ returnId: s.returnId, orderId: s.return.orderId, at: s.sentAt!, channel: s.return.channel, sku: s.toSku, productId: s.toProductId, pieces: -s.quantity })),
+      .map((i) => ({ returnId: r.id, orderId: r.orderId, leftWith: r.orderId, at: (r.isFbaReturn ? r.receivedAt : r.restockedAt)!, channel: r.channel, sku: i.sku, productId: i.productId!, pieces: i.quantity }))),
+    ...swaps.map((s) => ({ returnId: s.returnId, orderId: s.return.orderId, leftWith: s.newOrderId, at: s.sentAt!, channel: s.return.channel, sku: s.toSku, productId: s.toProductId, pieces: -s.quantity })),
   ]
 }
 
 /** The cost of one piece when these orders were sent, for goods that come back from older orders. */
 export async function frozenCostsOf(orderIds: readonly string[]): Promise<Map<string, number>> {
   if (!orderIds.length) return new Map()
-  const rows = await prisma.stockMovement.groupBy({ by: ['orderId', 'productId'], where: { orderId: { in: [...orderIds] }, reason: 'ORDER_PLACED', change: { lt: 0 }, cogsCents: { gt: 0 } }, _sum: { change: true, cogsCents: true } })
+  const rows = await prisma.stockMovement.groupBy({ by: ['orderId', 'productId'], where: { orderId: { in: [...orderIds] }, reason: { in: [...LEFT_REASONS] }, change: { lt: 0 }, cogsCents: { gt: 0 } }, _sum: { change: true, cogsCents: true } })
   return new Map(rows.map((r) => [`${r.orderId}|${r.productId}`, (r._sum.cogsCents ?? 0) / Math.max(1, -(r._sum.change ?? 0))]))
 }

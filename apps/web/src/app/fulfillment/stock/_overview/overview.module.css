@@ -243,6 +243,14 @@
   width: 64px;
 }
 
+/* Why Enter saved nothing: beside the field, over the next cells, never cut. */
+.countProblem {
+  color: var(--nds-danger);
+  font-size: var(--nds-font-size-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .seen {
   color: var(--nds-text-2);
   white-space: nowrap;

@@ -5,7 +5,11 @@
  *
  * The costs on top belong to the delivery (Inbound writes them too) and are split over its lines by value, pieces or weight.
  * A price in another currency needs the rate of the day: the delivery's own, else the stored one. Without a rate the real
- * cost is "not known": never 1:1.
+ * cost is "not known": never 1:1. The same for a line without a price that nobody marked "Free of charge": never 0.
+ *
+ * The costs on top are for the whole order: they are divided by every piece that is ordered and not closed short, also while a
+ * part is still on its way. (Until 2026-12-25 only by the pieces that were here: with 10 of 40 here, a piece got four times its
+ * part, and "Use the new cost" wrote that into the product.)
  *
  * "Use the new cost" gives it to the stock of this order (its cost layers: from then on a sold piece costs the real cost, and
  * the price floor reads the newest layer), to the product (Product.costPrice) and to Replenishment (lastLandedCostCents).
@@ -21,6 +25,7 @@ import { InboundEditError } from '../supply/inbound-edit.js'
 import { setInboundCosts } from '../supply/inbound-shipment.service.js'
 import { BuyingError } from './buying-error.js'
 import { dayIn } from './edit-draft.js'
+import { unpriced } from './line-price.js'
 import { familyRows } from './order-lines.js'
 import { earningsOf, type Earnings } from './one-sale.js'
 
@@ -28,10 +33,11 @@ export const SPLITS = ['value', 'pieces', 'weight'] as const
 export type CostSplit = (typeof SPLITS)[number]
 const EXTRAS = ['shipping', 'customs', 'duties', 'insurance'] as const
 type Extra = (typeof EXTRAS)[number]
+const EXTRA_WORD: Record<Extra, string> = { shipping: 'Shipping', customs: 'Customs', duties: 'Duty', insurance: 'Insurance' }
 const COLUMN = { shipping: 'shippingCostCents', customs: 'customsCostCents', duties: 'dutiesCostCents', insurance: 'insuranceCostCents' } as const
 
-export interface CostLine { productId: string | null; sku: string; pieces: number; unitCostCents: number; grams: number | null }
-export interface PieceCost { sku: string; productId: string | null; pieces: number; goods: number; extras: Record<Extra, number>; total: number }
+export interface CostLine { productId: string | null; sku: string; pieces: number; unitCostCents: number; grams: number | null; /** Of the pieces: how many are here. */ here?: number; free?: boolean }
+export interface PieceCost { sku: string; productId: string | null; pieces: number; here: number; free: boolean; goods: number; extras: Record<Extra, number>; total: number }
 
 /** Pure, in euro cents (not rounded). `perEuro`: how many units of the order's currency one euro buys. */
 export function pieceCosts(lines: readonly CostLine[], extrasEuroCents: Record<Extra, number>, perEuro: number, split: CostSplit): PieceCost[] {
@@ -44,18 +50,18 @@ export function pieceCosts(lines: readonly CostLine[], extrasEuroCents: Record<E
     const share = all > 0 && l.pieces > 0 ? by(l) / all / l.pieces : 0
     const extras = Object.fromEntries(EXTRAS.map((e) => [e, extrasEuroCents[e] * share])) as Record<Extra, number>
     const goods = l.unitCostCents / perEuro
-    return { sku: l.sku, productId: l.productId, pieces: l.pieces, goods, extras, total: goods + EXTRAS.reduce((sum, e) => sum + extras[e], 0) }
+    return { sku: l.sku, productId: l.productId, pieces: l.pieces, here: l.here ?? 0, free: l.free === true, goods, extras, total: goods + EXTRAS.reduce((sum, e) => sum + extras[e], 0) }
   })
 }
 
-const SHIPMENT = { id: true, reference: true, status: true, version: true, expectedAt: true, arrivedAt: true, trackingNumber: true, trackingUrl: true, carrierCode: true, currencyCode: true, exchangeRate: true, shippingCostCents: true, customsCostCents: true, dutiesCostCents: true, insuranceCostCents: true, createdAt: true, items: { select: { sku: true, productId: true, quantityExpected: true, quantityReceived: true, unitCostCents: true } } } satisfies Prisma.InboundShipmentSelect
+const SHIPMENT = { id: true, reference: true, status: true, version: true, expectedAt: true, arrivedAt: true, trackingNumber: true, trackingUrl: true, carrierCode: true, currencyCode: true, exchangeRate: true, exchangeRateOf: true, shippingCostCents: true, customsCostCents: true, dutiesCostCents: true, insuranceCostCents: true, createdAt: true, items: { select: { sku: true, productId: true, quantityExpected: true, quantityReceived: true, unitCostCents: true } } } satisfies Prisma.InboundShipmentSelect
 type Shipment = Prisma.InboundShipmentGetPayload<{ select: typeof SHIPMENT }>
 
-/** Units of a currency for one euro: from the delivery (it stores the other way round), else the stored rate. */
+/** Units of a currency for one euro: from the delivery (it stores the other way round), else the stored rate. `at`: the day of a stored one, also when it stands on the delivery (supply/goods-cost.ts put it there). */
 async function perEuroOf(shipments: readonly Shipment[], code: string): Promise<{ perEuro: number | null; source: 'delivery' | 'stored' | null; at: Date | null }> {
   if (code === 'EUR') return { perEuro: 1, source: null, at: null }
   const own = shipments.find((s) => (s.currencyCode ?? 'EUR').toUpperCase() === code && s.exchangeRate != null && Number(s.exchangeRate) > 0)
-  if (own) return { perEuro: Math.round((1 / Number(own.exchangeRate)) * 10_000) / 10_000, source: 'delivery', at: null }
+  if (own) return { perEuro: Math.round((1 / Number(own.exchangeRate)) * 10_000) / 10_000, source: 'delivery', at: own.exchangeRateOf }
   const stored = await storedFxRate(prisma as never, 'EUR', code)
   const row = stored ? await prisma.fxRate.findFirst({ where: { fromCurrency: 'EUR', toCurrency: code }, orderBy: { asOf: 'desc' }, select: { asOf: true } }) : null
   return { perEuro: stored, source: stored ? 'stored' : null, at: row?.asOf ?? null }
@@ -63,16 +69,16 @@ async function perEuroOf(shipments: readonly Shipment[], code: string): Promise<
 
 /** The tab "Arrivals and costs". `prior`: the cost each product has now. */
 export async function readOrderCosts(orderId: string) {
-  const po = await prisma.purchaseOrder.findUnique({ where: { id: orderId }, select: { id: true, currencyCode: true, supplierId: true, costSplit: true, costUsedAt: true, status: true, items: { orderBy: { lineOrder: 'asc' }, select: { productId: true, sku: true, quantityOrdered: true, quantityReceived: true, quantityCancelled: true, unitCostCents: true } }, inboundShipments: { where: { deletedAt: null, status: { not: 'CANCELLED' } }, orderBy: { createdAt: 'asc' }, select: SHIPMENT } } })
+  const po = await prisma.purchaseOrder.findUnique({ where: { id: orderId }, select: { id: true, currencyCode: true, supplierId: true, costSplit: true, costUsedAt: true, status: true, items: { orderBy: { lineOrder: 'asc' }, select: { productId: true, sku: true, quantityOrdered: true, quantityReceived: true, quantityCancelled: true, unitCostCents: true, freeOfCharge: true } }, inboundShipments: { where: { deletedAt: null, status: { not: 'CANCELLED' } }, orderBy: { createdAt: 'asc' }, select: SHIPMENT } } })
   if (!po) throw new BuyingError('NOT_FOUND', 'This order is not there any more.', 404)
   const code = po.currencyCode.toUpperCase()
   const rate = await perEuroOf(po.inboundShipments, code)
   const ids = [...new Set(po.items.flatMap((i) => (i.productId ? [i.productId] : [])))]
   const products = await prisma.product.findMany({ where: { id: { in: ids } }, select: { id: true, costPrice: true, weightValue: true, weightUnit: true } })
   const byId = new Map(products.map((p) => [p.id, p]))
-  const here = po.items.some((i) => i.quantityReceived > 0)
-  // What came counts; before anything came, what was ordered.
-  const lines: CostLine[] = po.items.map((i) => ({ productId: i.productId, sku: i.sku, unitCostCents: i.unitCostCents, pieces: here ? i.quantityReceived : Math.max(0, i.quantityOrdered - i.quantityCancelled), grams: gramsOf(byId.get(i.productId ?? '')) }))
+  // All is here (or closed short): what came counts. Until then every piece that comes carries its part.
+  const finished = po.status === 'RECEIVED' || (po.items.some((i) => i.quantityReceived > 0) && po.items.every((i) => i.quantityReceived >= i.quantityOrdered - i.quantityCancelled))
+  const lines: CostLine[] = po.items.map((i) => ({ productId: i.productId, sku: i.sku, unitCostCents: i.unitCostCents, free: i.freeOfCharge, here: i.quantityReceived, pieces: finished ? i.quantityReceived : Math.max(i.quantityReceived, i.quantityOrdered - i.quantityCancelled), grams: gramsOf(byId.get(i.productId ?? '')) }))
   const noWeight = lines.filter((l) => l.pieces > 0 && !l.grams).map((l) => l.sku)
   const split = ((SPLITS as readonly string[]).includes(po.costSplit ?? '') ? po.costSplit : 'value') as CostSplit
   // Each delivery in its own currency, turned into euro.
@@ -83,15 +89,18 @@ export async function readOrderCosts(orderId: string) {
     for (const e of EXTRAS) { const cents = s[COLUMN[e]] ?? 0; if (!cents) continue; if (own.perEuro) extras[e] += cents / own.perEuro; else missing.add(s.currencyCode ?? 'EUR') }
   }
   if (!rate.perEuro) missing.add(code)
-  const known = !missing.size && !(split === 'weight' && noWeight.length)
+  const noPrice = unpriced(po.items.map((i) => ({ sku: i.sku, quantityOrdered: i.quantityOrdered, unitCostCents: i.unitCostCents, freeOfCharge: i.freeOfCharge }))).map((l) => l.sku)
+  const known = !missing.size && !noPrice.length && !(split === 'weight' && noWeight.length)
   const pieces = lines.reduce((n, l) => n + l.pieces, 0)
   const layers = await layersOf(prisma, po.inboundShipments.map((s) => s.id))
+  const unsure = layers.filter((l) => l.unitsReceived > 0 && (l.costUnsure === 'NO_RATE' || l.costUnsure === 'NO_PRICE'))
   const costs = known && pieces > 0 ? pieceCosts(lines, extras, rate.perEuro!, split) : null
   const mean = (pick: (c: PieceCost) => number) => (costs ? Math.round(costs.reduce((sum, c) => sum + pick(c) * c.pieces, 0) / pieces) : null)
   const families = await familyRows(ids)
   const earnings = await earningsOf(ids)
   const changes = families.map((f) => {
-    const mine = (costs ?? []).filter((c) => f.sizes.some((s) => s.productId === c.productId))
+    // A piece that was free of charge says nothing about what the product costs.
+    const mine = (costs ?? []).filter((c) => !c.free && f.sizes.some((s) => s.productId === c.productId))
     const n = mine.reduce((sum, c) => sum + c.pieces, 0)
     const next = n > 0 ? Math.round(mine.reduce((sum, c) => sum + c.total * c.pieces, 0) / n) : null
     const olds = f.sizes.flatMap((s) => { const c = byId.get(s.productId)?.costPrice; return c == null ? [] : [Math.round(Number(c) * 100)] })
@@ -99,11 +108,13 @@ export async function readOrderCosts(orderId: string) {
     return { key: f.key, name: f.name, colour: f.colour, photoUrl: f.photoUrl, pieces: n, nowCents: now, newCents: next, differenceCents: now != null && next != null ? next - now : null, ...afterCost(f.sizes.map((s) => earnings.get(s.productId)).find(Boolean), now, next) }
   })
   return {
-    currency: code, split, noWeight, rate: { ...rate, missing: [...missing] }, extrasEuroCents: Object.fromEntries(EXTRAS.map((e) => [e, Math.round(extras[e])])) as Record<Extra, number>, pieces, counted: here ? ('received' as const) : ('ordered' as const),
+    currency: code, split, noWeight, noPrice, rate: { ...rate, missing: [...missing] }, extrasEuroCents: Object.fromEntries(EXTRAS.map((e) => [e, Math.round(extras[e])])) as Record<Extra, number>, pieces, piecesHere: lines.reduce((n, l) => n + (l.here ?? 0), 0), counted: finished ? ('received' as const) : ('ordered' as const),
     piece: costs ? { goods: mean((c) => c.goods)!, shipping: mean((c) => c.extras.shipping)!, customs: mean((c) => c.extras.customs)!, duties: mean((c) => c.extras.duties)!, insurance: mean((c) => c.extras.insurance)!, total: mean((c) => c.total)! } : null,
     changes, usedAt: po.costUsedAt,
-    /** Pieces of this order that are here and still count at the price alone: "Use the new cost" has work to do. */
-    piecesAtOldCost: EXTRAS.some((e) => extras[e] > 0) ? layers.filter((l) => l.freightCents == null).reduce((n, l) => n + l.unitsRemaining, 0) : 0,
+    /** Pieces of this order that are here and count at another cost than this one: "Use the new cost" has work to do. */
+    piecesAtOldCost: costs ? layers.filter((l) => { const c = costs.find((x) => x.productId === l.productId); return !!c && Math.abs(layerCents(l) - c.total) >= 1 }).reduce((n, l) => n + l.unitsRemaining, 0) : 0,
+    /** Pieces that came in while the rate or the price was not known: they count at the product's old cost until it is typed. */
+    piecesNotSure: unsure.reduce((n, l) => n + l.unitsReceived, 0), notSure: [...new Set(unsure.map((l) => l.costUnsure!))],
     arrivals: po.inboundShipments.map((s) => ({ id: s.id, reference: s.reference, status: s.status, version: s.version, expectedAt: s.expectedAt, arrivedAt: s.arrivedAt, carrier: s.carrierCode, tracking: s.trackingNumber, trackingUrl: s.trackingUrl, expected: s.items.reduce((n, i) => n + i.quantityExpected, 0), received: s.items.reduce((n, i) => n + i.quantityReceived, 0) })),
     pieceCosts: costs,
   }
@@ -112,13 +123,14 @@ export async function readOrderCosts(orderId: string) {
 async function layersOf(db: Pick<Prisma.TransactionClient, 'stockMovement' | 'stockCostLayer'>, shipmentIds: string[]) {
   if (!shipmentIds.length) return []
   const moves = await db.stockMovement.findMany({ where: { referenceType: 'InboundShipment', referenceId: { in: shipmentIds }, change: { gt: 0 } }, select: { id: true } })
-  return db.stockCostLayer.findMany({ where: { OR: [{ stockMovementId: { in: moves.map((m) => m.id) } }, { inboundShipmentId: { in: shipmentIds } }] }, select: { id: true, productId: true, unitsRemaining: true, freightCents: true } })
+  return db.stockCostLayer.findMany({ where: { OR: [{ stockMovementId: { in: moves.map((m) => m.id) } }, { inboundShipmentId: { in: shipmentIds } }] }, select: { id: true, productId: true, unitsReceived: true, unitsRemaining: true, unitCost: true, freightCents: true, dutyCents: true, insuranceCents: true, brokerCents: true, costUnsure: true } })
 }
+const layerCents = (l: { unitCost: unknown; freightCents: number | null; dutyCents: number | null; insuranceCents: number | null; brokerCents: number | null }) => Number(l.unitCost) * 100 + (l.freightCents ?? 0) + (l.dutyCents ?? 0) + (l.insuranceCents ?? 0) + (l.brokerCents ?? 0)
 const gramsOf = (p: { weightValue: unknown; weightUnit: string | null } | undefined) => (p?.weightValue == null ? null : normalizeWeightToGrams({ value: Number(p.weightValue), unit: p.weightUnit }))
 const afterCost = (e: Earnings | undefined, now: number | null, next: number | null) => ({ priceCents: e?.priceCents ?? null, profitNowCents: e && e.beforeCostCents != null && now != null ? e.beforeCostCents - now : null, profitNewCents: e && e.beforeCostCents != null && next != null ? e.beforeCostCents - next : null })
 
 export interface SaveCosts {
-  /** The delivery the costs belong to; left out when the order has one. */
+  /** The delivery the costs belong to. Left out: the amounts are those of the whole order; what the other deliveries carry stays there, and the newest one gets the rest. */
   shipmentId?: string
   /** In euro cents. null clears one. */
   shipping?: number | null
@@ -133,7 +145,7 @@ export interface SaveCosts {
 }
 
 export async function saveOrderCosts(orderId: string, input: SaveCosts, actor: string | null) {
-  const po = await prisma.purchaseOrder.findUnique({ where: { id: orderId }, select: { id: true, poNumber: true, currencyCode: true, deletedAt: true, inboundShipments: { where: { deletedAt: null, status: { not: 'CANCELLED' } }, orderBy: { createdAt: 'desc' }, select: { id: true, status: true, currencyCode: true, exchangeRate: true, shippingCostCents: true, customsCostCents: true, dutiesCostCents: true, insuranceCostCents: true } } } })
+  const po = await prisma.purchaseOrder.findUnique({ where: { id: orderId }, select: { id: true, poNumber: true, currencyCode: true, deletedAt: true, inboundShipments: { where: { deletedAt: null, status: { not: 'CANCELLED' } }, orderBy: { createdAt: 'desc' }, select: SHIPMENT } } })
   if (!po || po.deletedAt) throw new BuyingError('NOT_FOUND', 'This order is not there any more.', 404)
   if (input.split !== undefined && !SPLITS.includes(input.split)) throw new BuyingError('BAD_INPUT', 'Split by value, by pieces or by weight.', 400)
   for (const e of EXTRAS) { const v = input[e]; if (v != null && !(Number.isInteger(v) && v >= 0 && v <= 1_000_000_000)) throw new BuyingError('BAD_INPUT', 'A cost is not an amount.', 400) }
@@ -144,14 +156,38 @@ export async function saveOrderCosts(orderId: string, input: SaveCosts, actor: s
     const shipment = input.shipmentId ? po.inboundShipments.find((s) => s.id === input.shipmentId) : po.inboundShipments[0]
     if (!shipment) throw new BuyingError('NO_DELIVERY', `${po.poNumber} has no delivery yet. Send the order first: then its costs have a place.`)
     const theirs = (shipment.currencyCode ?? code).toUpperCase()
-    const perEuro = theirs === 'EUR' ? 1 : theirs === code && input.perEuro ? input.perEuro : shipment.exchangeRate != null && Number(shipment.exchangeRate) > 0 ? 1 / Number(shipment.exchangeRate) : await storedFxRate(prisma as never, 'EUR', theirs)
+    const typedRate = theirs === code && input.perEuro ? input.perEuro : null
+    const known = theirs === 'EUR' ? { perEuro: 1, at: null } : typedRate ? { perEuro: typedRate, at: null } : await perEuroOf([shipment], theirs)
+    // Which day a stored rate is of stays beside it; a typed rate has none.
+    const { perEuro, at: storedDay } = known
     if (!perEuro) throw new BuyingError('NO_RATE', `No rate is known for ${theirs}. Type the rate of the day first.`)
+    // The page shows the sum of all deliveries, and the person typed over that sum. (Until 2026-12-25 the newest delivery got all of
+    // it, and what stood on the others counted twice.)
+    const others = input.shipmentId ? [] : po.inboundShipments.filter((s) => s.id !== shipment.id)
+    const already = async (e: Extra) => {
+      let sum = 0
+      for (const s of others) {
+        const cents = s[COLUMN[e]] ?? 0
+        if (!cents) continue
+        const rate = (await perEuroOf([s], (s.currencyCode ?? 'EUR').toUpperCase())).perEuro
+        if (!rate) throw new BuyingError('NO_RATE', `Another delivery of this order has costs in ${s.currencyCode}, and no rate is known. Type its rate in Inbound first.`)
+        sum += cents / rate
+      }
+      return Math.round(sum)
+    }
+    const mine = new Map<Extra, number | null>()
+    for (const e of extras) {
+      const elsewhere = await already(e)
+      const rest = (input[e] ?? 0) - elsewhere
+      if (rest < 0) throw new BuyingError('OTHER_DELIVERIES', `${EXTRA_WORD[e]}: the other deliveries of this order already carry more than this. Type the sum of all deliveries, or change the other delivery in Inbound.`, 409, { cost: e, elsewhereCents: elsewhere })
+      mine.set(e, input[e] == null && !elsewhere ? null : rest)
+    }
     try {
       // Inbound keeps the costs in the currency of the delivery, with the rate beside them.
       await setInboundCosts(shipment.id, {
         ...(theirs !== 'EUR' ? { exchangeRate: Math.round((1 / perEuro) * 1_000_000) / 1_000_000 } : {}),
-        ...Object.fromEntries(extras.map((e) => [COLUMN[e], input[e] == null ? null : Math.round(input[e]! * perEuro)])),
-      }, { actor, source: 'page' })
+        ...Object.fromEntries(extras.map((e) => [COLUMN[e], mine.get(e) == null ? null : Math.round(mine.get(e)! * perEuro)])),
+      }, { actor, source: 'page', rateOf: storedDay })
     } catch (error) {
       if (error instanceof InboundEditError) throw new BuyingError(error.code, error.message)
       throw error
@@ -166,10 +202,10 @@ export async function saveOrderCosts(orderId: string, input: SaveCosts, actor: s
 /** Writes the real cost where Profit, Pricing and Replenishment read it. One history row for each product that changed. */
 async function useCosts(orderId: string, actor: string | null) {
   const costs = await readOrderCosts(orderId)
+  if (costs.noPrice.length) throw new BuyingError('NO_PRICE', `The real cost is not known: there is no price for ${costs.noPrice.slice(0, 5).join(', ')}. Type the price first.`)
   if (!costs.pieceCosts) throw new BuyingError(costs.rate.missing.length ? 'NO_RATE' : 'NO_WEIGHT', costs.rate.missing.length ? `The real cost is not known: there is no rate for ${costs.rate.missing.join(', ')}. Type the rate first.` : `The real cost is not known: these products have no weight: ${costs.noWeight.slice(0, 5).join(', ')}. Split by value instead.`)
   const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: orderId }, select: { poNumber: true, supplierId: true, currencyCode: true, items: { select: { productId: true, unitCostCents: true } }, inboundShipments: { where: { deletedAt: null, status: { not: 'CANCELLED' } }, select: { id: true } } } })
-  // A price of 0 is "not known": it would make a product look cheap.
-  const lines = costs.pieceCosts.filter((l): l is PieceCost & { productId: string } => !!l.productId && l.pieces > 0 && l.goods > 0)
+  const lines = costs.pieceCosts.filter((l): l is PieceCost & { productId: string } => !!l.productId && l.pieces > 0 && (l.free || l.goods > 0))
   const at = new Date()
   return prisma.$transaction(async (tx) => {
     const layers = await layersOf(tx, po.inboundShipments.map((s) => s.id))
@@ -179,11 +215,12 @@ async function useCosts(orderId: string, actor: string | null) {
       const cents = Math.round(l.total)
       const was = before.get(l.productId)
       const from = was == null ? null : Math.round(was * 100)
-      if (from !== cents) {
+      // Free of charge: its pieces in stock cost their transport only, and the product keeps the cost it has: the next ones are paid.
+      if (from !== cents && !l.free) {
         await tx.product.update({ where: { id: l.productId }, data: { costPrice: (cents / 100).toFixed(2) } })
         changed.push({ productId: l.productId, sku: l.sku, fromCents: from, toCents: cents })
       }
-      if (po.supplierId) {
+      if (po.supplierId && !l.free) {
         const offer = await tx.supplierProduct.findFirst({ where: { supplierId: po.supplierId, productId: l.productId }, select: { id: true, costCents: true } })
         const paid = po.items.find((i) => i.productId === l.productId)!.unitCostCents
         const landed = { lastLandedCostCents: cents, lastLandedCostUpdatedAt: at }
@@ -193,11 +230,11 @@ async function useCosts(orderId: string, actor: string | null) {
         else await tx.supplierProduct.create({ data: { supplierId: po.supplierId, productId: l.productId, costCents: paid, currencyCode: po.currencyCode, ...landed } })
       }
       // The open suggestion too: a new cost alone does not write it again (replenishment/landed-cost.ts reads it next time).
-      await tx.replenishmentRecommendation.updateMany({ where: { productId: l.productId, status: 'ACTIVE', preferredSupplierId: po.supplierId }, data: { landedCostPerUnitCents: cents } })
+      if (!l.free) await tx.replenishmentRecommendation.updateMany({ where: { productId: l.productId, status: 'ACTIVE', preferredSupplierId: po.supplierId }, data: { landedCostPerUnitCents: cents } })
       const mine = layers.filter((x) => x.productId === l.productId).map((x) => x.id)
       if (mine.length) {
         // The price too: without a rate at the door a layer was booked at the product's old cost, which has transport in it.
-        await tx.stockCostLayer.updateMany({ where: { id: { in: mine } }, data: { unitCost: (l.goods / 100).toFixed(4), freightCents: Math.round(l.extras.shipping), dutyCents: Math.round(l.extras.duties), brokerCents: Math.round(l.extras.customs), insuranceCents: Math.round(l.extras.insurance) } })
+        await tx.stockCostLayer.updateMany({ where: { id: { in: mine } }, data: { unitCost: (l.goods / 100).toFixed(4), costUnsure: null, freightCents: Math.round(l.extras.shipping), dutyCents: Math.round(l.extras.duties), brokerCents: Math.round(l.extras.customs), insuranceCents: Math.round(l.extras.insurance) } })
         await recomputeWacInTx(tx, l.productId)
       }
     }

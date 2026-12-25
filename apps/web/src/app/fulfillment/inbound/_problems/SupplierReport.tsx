@@ -8,7 +8,7 @@
  *   ┌ Supplier report · issued 14 Dec 2026 ────────────────┐   What goes in
  *   │ Dongguan Riders Gear Co.                             │   Every problem on this shipment, open and closed.
  *   │ PO-2026-0412 · Expected from PO-2026-0412            │   One PDF per shipment.
- *   │ Arrived 9 Dec at IT-MAIN: 56 of 60 units received.   │   Language  [English | Italiano (Coming later)]
+ *   │ Arrived 9 Dec at IT-MAIN: 56 of 60 units received.   │   Language  [Theirs | English | Italiano]
  *   │ Reason · SKU · What · Expected → found · Amount · St │   Send      [E-mail to supplier (Coming later)]
  *   │ To claim €127.50                                     │
  *   └──────────────────────────────────────────────────────┘                     Close · Download PDF
@@ -23,15 +23,17 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { dayWords } from '../../_lib/whenWords'
 import { readErrorOf } from '../_arrivals/arrivalsExtras'
 import { euros } from './problemsModel'
-import { EMAIL_LATER, ITALIAN_LATER, pdfFailedWords, reportOf, type ReportShipment } from './reportModel'
+import { EMAIL_LATER, pdfFailedWords, reportOf, type ReportShipment } from './reportModel'
 import s from './problems.module.css'
 
 const COLUMNS = ['Reason', 'SKU', 'What', 'Expected → found', 'Amount', 'Status'] as const
 const ALIGN = [undefined, undefined, undefined, undefined, 'right', undefined] as const
 const WIDTHS = ['12%', '20%', '22%', '16%', '12%', '18%'] as const
+/** "Theirs" is what the supplier is set to (Buying › Suppliers). */
 const LANGUAGES = [
+  { value: 'theirs', label: 'Theirs' },
   { value: 'en', label: 'English' },
-  { value: 'it', label: 'Italiano', disabled: true, title: ITALIAN_LATER },
+  { value: 'it', label: 'Italiano' },
 ]
 
 export function SupplierReport({ shipmentId, supplierName, onClose }: { shipmentId: string; supplierName?: string | null; onClose: () => void }) {
@@ -41,6 +43,7 @@ export function SupplierReport({ shipmentId, supplierName, onClose }: { shipment
   const [busy, setBusy] = useState(false)
   const [pdfFailed, setPdfFailed] = useState<string | null>(null)
   const [tries, setTries] = useState(0)
+  const [language, setLanguage] = useState('theirs')
 
   useEffect(() => {
     let live = true
@@ -62,7 +65,7 @@ export function SupplierReport({ shipmentId, supplierName, onClose }: { shipment
     setBusy(true)
     setPdfFailed(null)
     try {
-      const res = await fetch(`${getBackendUrl()}${report.pdfPath}`, { cache: 'no-store' })
+      const res = await fetch(`${getBackendUrl()}${report.pdfPath}${language === 'theirs' ? '' : `?language=${language}`}`, { cache: 'no-store' })
       if (!res.ok) { setPdfFailed(pdfFailedWords(res.status)); return }
       const url = URL.createObjectURL(await res.blob())
       const a = document.createElement('a')
@@ -77,7 +80,7 @@ export function SupplierReport({ shipmentId, supplierName, onClose }: { shipment
     } finally {
       setBusy(false)
     }
-  }, [report, busy])
+  }, [report, busy, language])
 
   const rows = report
     ? [
@@ -142,7 +145,7 @@ export function SupplierReport({ shipmentId, supplierName, onClose }: { shipment
           <p className={s.barHead}>What goes in</p>
           <p className={s.reportText}>Every problem on this shipment, open and closed. One PDF per shipment. Photos stay on the problems in Nexus: the PDF does not carry them yet.</p>
           <p className={s.barHead}>Language</p>
-          <SegmentedControl ariaLabel="Language of the report" size="sm" value="en" options={LANGUAGES} onChange={() => {}} />
+          <SegmentedControl ariaLabel="Language of the report" size="sm" value={language} options={LANGUAGES} onChange={setLanguage} />
           <p className={s.barHead}>Send</p>
           <Button size="sm" touch={narrow} heldReason={EMAIL_LATER}><Mail size={13} aria-hidden /> E-mail to supplier</Button>
         </div>

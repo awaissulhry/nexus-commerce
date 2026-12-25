@@ -8,7 +8,8 @@
  *   warehouse   the business's own default
  *   date        today + how long the supplier needs (making + way; the slowest line counts). `null` = "no date", on purpose
  *   currency    the supplier's
- *   price       the supplier's own price in that currency (draft-line-costs.service.ts), never the landed cost
+ *   price       the supplier's own price in that currency (draft-line-costs.service.ts), never the landed cost. Not known: 0, and
+ *               the draft cannot leave until a person types it (line-price.ts)
  *   names       the supplier's number and the names the factory uses, from the supplier's list
  *   number      PO-YYMMDD-XXXX, one shape
  *
@@ -34,6 +35,8 @@ export interface MakeOrderLine {
   quantity: number
   /** Left out: the supplier's price. */
   unitCostCents?: number | null
+  /** A person marked it "Free of charge": 0 on purpose. Never set by a robot. Without it a price of 0 is "not known" (line-price.ts). */
+  freeOfCharge?: boolean | null
   supplierSku?: string | null
   note?: string | null
   factoryName?: string | null
@@ -56,6 +59,7 @@ export interface MakeOrderInput {
   createKey?: string | null
   shipToAddress?: Record<string, unknown> | null
   language?: string | null
+  /** null: the supplier's own address. '': nobody, the person sends the link (send-order.ts, addressOf). */
   emailTo?: string | null
   paymentTerms?: string | null
   sendWhenApproved?: boolean
@@ -120,13 +124,14 @@ export async function fillLines(db: Db, supplierId: string | null, currency: str
     const product = found[lineOrder]
     const sku = product?.sku ?? line.sku?.trim()
     if (!sku) throw new BuyingError('LINE_PRODUCT', `Line ${lineOrder + 1}: this product is not there any more. Take the line out.`)
-    const quantity = Math.floor(Number(line.quantity))
-    if (!Number.isFinite(quantity) || quantity < 1) throw new BuyingError('LINE_QUANTITY', `${sku}: type how many pieces, 1 or more.`)
+    const quantity = Number(line.quantity)
+    if (!Number.isInteger(quantity) || quantity < 1) throw new BuyingError('LINE_QUANTITY', `${sku}: type how many pieces, a whole number, 1 or more.`)
     if (line.unitCostCents != null && !(Number.isInteger(line.unitCostCents) && line.unitCostCents >= 0)) throw new BuyingError('LINE_COST', `${sku}: the cost is not an amount.`)
     const offer = product ? offers.get(product.id) : undefined
     return {
       productId: product?.id ?? null, sku, lineOrder, quantityOrdered: quantity,
-      unitCostCents: line.unitCostCents ?? (product ? costs.costOf(product.id) : 0),
+      unitCostCents: line.freeOfCharge ? 0 : line.unitCostCents || (product ? costs.costOf(product.id) : 0),
+      freeOfCharge: line.freeOfCharge === true,
       supplierSku: line.supplierSku ?? offer?.supplierSku ?? null,
       note: line.note ?? null,
       factoryName: line.factoryName ?? offer?.factoryName ?? null,
@@ -159,7 +164,7 @@ async function write(tx: Prisma.TransactionClient, input: MakeOrderInput): Promi
     data: {
       poNumber: await freeNumber(tx), supplierId: supplier?.id ?? null, warehouseId, status: 'DRAFT', expectedDeliveryDate, currencyCode,
       totalCents: totalOf(rows), notes: input.notes?.trim() || null, createdBy: input.createdBy ?? null, createKey, source: input.source,
-      language: input.language ?? null, emailTo: input.emailTo?.trim() || null, paymentTerms: input.paymentTerms?.trim() || null,
+      language: input.language ?? null, emailTo: input.emailTo?.trim() ?? null, paymentTerms: input.paymentTerms?.trim() || null,
       sendWhenApproved: input.sendWhenApproved ?? null, poKind: input.poKind ?? 'STANDARD', developmentProjectId: input.developmentProjectId ?? null,
       ...(input.shipToAddress && typeof input.shipToAddress === 'object' ? { shipToAddress: input.shipToAddress as Prisma.InputJsonValue } : {}),
       items: { create: rows },

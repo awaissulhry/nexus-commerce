@@ -10,7 +10,7 @@ import { DayField } from '../_buying/DayField'
 import { pickFile } from '../_buying/pickFile'
 import { ORDERS_API, readPlan, request, wordsOf } from '../_buying/api'
 import { amount, HIDDEN, LANGUAGES, plural } from '../_buying/buyingWords'
-import { linesOfSheet } from '../_buying/orderModel'
+import { leftOut, linesOfSheet } from '../_buying/orderModel'
 import { readSheet, SHEET_TYPES } from '../_buying/sheetFile'
 import { piecesOf, putInto, rowPieces, totalOf, typeTotal } from '../_buying/sizeModel'
 import { SizeLegend, SizeTable } from '../_buying/SizeTable'
@@ -29,6 +29,7 @@ export function LinesTab({ w, edit, narrow, editable, onChanged }: { w: OrderWin
   const [more, setMore] = useState<PlanBlock['more'] | null>(null)
   const [places, setPlaces] = useState<Array<{ id: string; name: string }>>([])
   const [repeat, setRepeat] = useState('no')
+  const [list, setList] = useState<{ id: string; clock: boolean } | null>(null)
   const supplierId = w.supplier?.id
   const names = useSupplierNames({ enabled: draft && editable })
   useEffect(() => {
@@ -38,16 +39,17 @@ export function LinesTab({ w, edit, narrow, editable, onChanged }: { w: OrderWin
     return () => stop.abort()
   }, [editable, supplierId])
   const open = (more ?? []).filter((m) => !now.rows.some((r) => r.key === m.key))
-  const bring = async (ask: Parameters<typeof readPlan>[0]) => {
+  const bring = async (ask: Parameters<typeof readPlan>[0], notRead: string[] = []) => {
     try {
       const p = await readPlan(ask)
-      if (p.notFound.length) toast(`Not found: ${p.notFound.slice(0, 6).join(', ')}${p.notFound.length > 6 ? ` and ${p.notFound.length - 6} more` : ''}`, 'warning', { duration: 12_000 })
+      const missing = leftOut(p.notFound, notRead)
+      if (missing) toast(missing, 'warning', { duration: 12_000 })
       if (p.blocks[0]) edit.change({ rows: putInto(now.rows, p.blocks[0].rows) })
     } catch (e) { toast(wordsOf(e), 'danger') }
   }
   const file = async (f: File | null) => {
     if (!f || !supplierId) return
-    try { const { lines, problem } = linesOfSheet(await readSheet(f), typedCents); if (problem) toast(`${f.name}: ${problem}`, 'warning', { duration: 9000 }); else await bring({ forSupplier: { supplierId, lines } }) } catch (e) { toast(wordsOf(e), 'danger') }
+    try { const { lines, notRead, problem } = linesOfSheet(await readSheet(f), typedCents); if (problem) toast(`${f.name}: ${[problem, ...notRead.slice(0, 4)].join(' ')}`, 'warning', { duration: 9000 }); else await bring({ forSupplier: { supplierId, lines } }, notRead) } catch (e) { toast(wordsOf(e), 'danger') }
   }
   const total = totalOf(now.rows)
   const minimum = w.details.minOrderCents
@@ -63,15 +65,21 @@ export function LinesTab({ w, edit, narrow, editable, onChanged }: { w: OrderWin
     } catch (e) { toast(wordsOf(e), 'danger') }
     onChanged()
   }
+  const forget = async (id: string) => { await request('DELETE', `/api/fulfillment/po-templates/${id}`); setList(null); setRepeat('no'); onChanged() }
+  // One order, one list: another choice changes the list that was made here. (Each choice made a list of its own, and two clocks ordered twice.)
   const saveRepeat = async (choice: string) => {
     const every = EVERY.find(([id]) => id === choice)
-    if (!every) return
+    if (!every && !list) return
+    const before = repeat
     setRepeat(choice)
     try {
-      const list = await request<{ id: string; name: string; clock: boolean }>('POST', `${ORDERS_API}/${w.id}/repeat`, { every: every[2] })
-      toast(<span className={s.row}>{every[2] ? (list.clock ? `${every[1]}: Nexus makes a draft by itself.` : `${every[1]}, but the clock is switched off on the server. Press Order now in Repeat orders.`) : 'Saved in Repeat orders.'} <Button size="sm" onClick={() => void request('DELETE', `/api/fulfillment/po-templates/${list.id}`).then(() => { setRepeat('no'); onChanged() }).catch((e) => toast(wordsOf(e), 'danger'))}>Undo</Button></span>, 'success', { duration: 12_000 })
+      if (!every) { await forget(list!.id); toast('It does not repeat any more.', 'info'); return }
+      const now = list ?? await request<{ id: string; name: string; clock: boolean }>('POST', `${ORDERS_API}/${w.id}/repeat`, { every: every[2] })
+      if (list) await request('PUT', `${ORDERS_API}/repeat/${list.id}/every`, { every: every[2] })
+      setList(now)
+      toast(<span className={s.row}>{every[2] ? (now.clock ? `${every[1]}: Nexus makes a draft by itself.` : `${every[1]}, but the clock is switched off on the server. Press Order now in Repeat orders.`) : 'Saved in Repeat orders.'} <Button size="sm" onClick={() => void forget(now.id).catch((e) => toast(wordsOf(e), 'danger'))}>Undo</Button></span>, 'success', { duration: 12_000 })
       onChanged()
-    } catch (e) { setRepeat('no'); toast(wordsOf(e), 'danger') }
+    } catch (e) { setRepeat(before); toast(wordsOf(e), 'danger') }
   }
   return (
     <>
@@ -95,8 +103,8 @@ export function LinesTab({ w, edit, narrow, editable, onChanged }: { w: OrderWin
             <Field label="Warehouse">{editable && !w.details.shipToAddress ? <Select size="sm" touch={narrow} value={now.warehouseId ?? ''} onChange={(e) => edit.change({ warehouseId: e.target.value || null })}>{!now.warehouseId && <option value="">Pick one</option>}{(places.length ? places : w.warehouse ? [w.warehouse] : []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select> : <Input size="sm" touch={narrow} readOnly value={w.details.shipToAddress ? w.details.deliverTo?.lines.join(', ') ?? 'Another address' : w.warehouse?.name ?? 'Not set'} title={w.details.deliverTo?.lines.join('\n')} />}</Field>
             <Field label="We want it by"><DayField size="sm" ariaLabel="We want it by" disabled={!editable} value={now.date ?? ''} onChange={(date) => edit.change({ date: date || null })} /></Field>
             <Field label="Language of PDF"><Select size="sm" touch={narrow} disabled={!editable || !draft} title={draft ? undefined : 'Change it on the supplier: the next mail takes it'} value={now.language} onChange={(e) => edit.change({ language: e.target.value })}>{Object.entries(LANGUAGES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}</Select></Field>
-            <Field label="Tax"><Input size="sm" touch={narrow} readOnly title={w.details.tax ? 'It follows the country of the supplier' : w.supplier ? 'Set your VAT number in Settings › Company' : 'Pick a supplier first'} value={w.details.tax ? TAX_WORDS[w.details.tax.rule] : w.supplier ? 'Needs your VAT number' : 'Needs a supplier'} /></Field>
-            <Field label="Payment"><Input size="sm" touch={narrow} readOnly={!editable} value={now.paymentTerms === undefined ? HIDDEN : now.paymentTerms ?? ''} placeholder="Not known" onChange={(e) => edit.change({ paymentTerms: e.target.value })} /></Field>
+            <Field label="Tax"><Input size="sm" touch={narrow} readOnly title={w.details.tax ? 'It follows the country of the supplier' : !w.supplier ? 'Pick a supplier first' : w.unpricedLines ? 'A line has no price yet' : 'Set your VAT number in Settings › Company'} value={w.details.tax ? TAX_WORDS[w.details.tax.rule] : !w.supplier ? 'Needs a supplier' : w.unpricedLines ? 'Needs all prices' : 'Needs a VAT no.'} /></Field>
+            <div className={s.wide2}><Field label="Payment"><Input size="sm" touch={narrow} readOnly={!editable || now.paymentTerms === undefined} title={now.paymentTerms ?? undefined} value={now.paymentTerms === undefined ? HIDDEN : now.paymentTerms ?? ''} placeholder="Not known" onChange={(e) => edit.change({ paymentTerms: e.target.value })} /></Field></div>
             <Field label="Their reference"><TheirNumber w={w} narrow={narrow} readOnly={!editable && !w.group.startsWith('on')} /></Field>
             <Field label="Repeat this order"><Select size="sm" touch={narrow} value={repeat} onChange={(e) => void saveRepeat(e.target.value)}><option value="no">No</option>{EVERY.map(([id, words]) => <option key={id} value={id}>{words}</option>)}</Select></Field>
           </div>

@@ -51,6 +51,7 @@ import {
 import PresetsModal from './_components/PresetsModal'
 import CronField from './_components/CronField'
 import { LookWindow, undoRun, type RunAnswer } from './_components/LookWindow'
+import { dayWords } from '@/app/fulfillment/_lib/whenWords'
 
 interface Props {
   rules: RuleRow[]
@@ -406,7 +407,7 @@ function RuleRowCard({
           </span>
           {rule.lastExecutedAt && (
             <span>
-              {new Date(rule.lastExecutedAt).toLocaleDateString()}
+              {dayWords(rule.lastExecutedAt)}
             </span>
           )}
         </div>

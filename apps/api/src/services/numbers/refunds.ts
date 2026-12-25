@@ -12,6 +12,7 @@
  * A refund that is known without its amount is never 0: it is counted in `unknown`.
  */
 import prisma from '../../db.js'
+import { PIECE_SELECT, piecesOfMoney } from '../returns/rest-of-refund.js'
 import { share, type SaleLine } from './definition.js'
 import { dayOf } from './period.js'
 import { readOrders, type Reading, type Span } from './sales.js'
@@ -86,7 +87,7 @@ const perLine = (value: unknown, id: string): number | null => {
 
 /** `orderIds`: the refunds of these orders only (Orders). */
 export async function readRefunds(span: Span, ctx: Reading, channels: readonly string[] = [], orderIds?: readonly string[]): Promise<RefundReading> {
-  const itemSelect = { select: { id: true, sku: true, productId: true, orderItemId: true, quantity: true } } as const
+  const itemSelect = { select: PIECE_SELECT } as const
   // An order's records and refunds are read whole, also those outside the days: they are matched per order.
   const touched = orderIds ? orderIds.map((orderId) => ({ orderId })) : await prisma.$queryRaw<Array<{ orderId: string }>>`
     SELECT DISTINCT "orderId" FROM "FinancialTransaction" WHERE "transactionType" = 'Refund' AND "transactionDate" >= ${span.from} AND "transactionDate" < ${span.to}
@@ -106,7 +107,7 @@ export async function readRefunds(span: Span, ctx: Reading, channels: readonly s
        ORDER BY f."transactionDate", f.id` : Promise.resolve([]),
     prisma.refund.findMany({
       where: { channelStatus: 'POSTED', kind: 'CASH', OR: [{ return: { orderId: { in: ids } } }, ...(orderIds ? [] : [{ return: { orderId: null }, OR: [{ channelPostedAt: { gte: span.from, lt: span.to } }, { channelPostedAt: null, createdAt: { gte: span.from, lt: span.to } }] }])] },
-      select: { id: true, amountCents: true, currencyCode: true, perLineAmounts: true, channelPostedAt: true, confirmedAt: true, createdAt: true, reason: true, returnId: true, return: { select: { orderId: true, channel: true, reason: true, items: itemSelect } } },
+      select: { id: true, amountCents: true, currencyCode: true, perLineAmounts: true, channelPostedAt: true, confirmedAt: true, createdAt: true, reason: true, returnId: true, return: { select: { orderId: true, channel: true, reason: true, channelData: true, items: itemSelect } } },
     }),
     // Marked refunded, and no refund row and no record says how much was paid.
     prisma.return.findMany({
@@ -115,9 +116,11 @@ export async function readRefunds(span: Span, ctx: Reading, channels: readonly s
     }),
   ])
 
+  // The rest of a refund has no pieces of its own: it is for those of the return it belongs to (returns/rest-of-refund.ts).
+  const piecesFor = await piecesOfMoney(rows.map((f) => f.return))
   const paid: Paid[] = rows.map((f): Paid => ({
     id: f.id, orderId: f.return.orderId, returnId: f.returnId, at: f.channelPostedAt ?? f.confirmedAt ?? f.createdAt, cents: f.amountCents, withoutVat: false, shippingCents: 0, feeBackCents: null, currency: f.currencyCode, channel: f.return.channel,
-    reason: f.return.reason ?? f.reason, items: f.return.items.map((i) => ({ sku: i.sku, productId: i.productId, orderItemId: i.orderItemId, pieces: i.quantity, cents: perLine(f.perLineAmounts, i.id) })),
+    reason: f.return.reason ?? f.reason, items: piecesFor(f.return).map((i) => ({ sku: i.sku, productId: i.productId, orderItemId: i.orderItemId, pieces: i.quantity, cents: perLine(f.perLineAmounts, i.id) })),
   })).sort((a, b) => a.at.getTime() - b.at.getTime() || a.id.localeCompare(b.id))
   const { free, matched } = matchRecords(records, paid)
   for (const [refund, record] of matched) refund.feeBackCents = record.feeBackCents

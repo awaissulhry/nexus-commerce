@@ -6,7 +6,11 @@
  *   order    Nexus's id, or the marketplace's own order number.
  *   line     the order line named by id, else by SKU, else by barcode (EAN, GTIN, UPC) or another name of the product.
  *   no order the product by the one inbound match every channel writer uses, else by barcode or alias.
+ *
+ * One piece comes back once (25 December 2026): whoever WRITES a return with order lines calls `moreThanSold` in the same
+ * transaction. It locks the lines, so two people with the same piece at one moment stand in a row and the second counts the first.
  */
+import type { Prisma } from '@prisma/client'
 import { channelLabel } from '@nexus/shared/channel-label'
 import prisma from '../../db.js'
 import { matchInboundSku } from '../listings/channel-sku-inbound.js'
@@ -43,6 +47,30 @@ async function productsByCode(code: string): Promise<Array<{ id: string; sku: st
   return alias?.product ? [alias.product] : []
 }
 
+/** The pieces of an order line that are in a return already; a return we said no to counts nothing. */
+const inReturns = async (db: Pick<Prisma.TransactionClient, 'returnItem'>, orderItemId: string) =>
+  (await db.returnItem.aggregate({ where: { orderItemId, return: { status: { not: 'REJECTED' } } }, _sum: { quantity: true } }))._sum.quantity ?? 0
+function tooMany(line: { sku: string; quantity: number }, taken: number): Refusal {
+  const left = line.quantity - taken
+  return { code: 'TOO_MANY', error: `${line.sku}: the order has ${line.quantity}, and ${taken} ${taken === 1 ? 'is' : 'are'} in a return already. ${left > 0 ? `At most ${left} can come back.` : 'None is left.'} No return was made.` }
+}
+
+/**
+ * Counts again, under a lock on the lines of the order that holds until the transaction ends: the first line of which more would
+ * come back than was sold, or null. `lines` = what this transaction is about to write.
+ */
+export async function moreThanSold(tx: Prisma.TransactionClient, order: Pick<ReturnOrder, 'id' | 'items'>, lines: ReadonlyArray<Pick<ReturnLine, 'orderItemId' | 'quantity'>>): Promise<Refusal | null> {
+  // NO KEY: a channel that writes its own return of this order meanwhile only checks that the line is there, and need not wait.
+  await tx.$queryRaw`SELECT id FROM "OrderItem" WHERE "orderId" = ${order.id} ORDER BY id FOR NO KEY UPDATE`
+  for (const id of new Set(lines.map((l) => l.orderItemId))) {
+    const line = order.items.find((l) => l.id === id)
+    if (!line) continue
+    const taken = await inReturns(tx, line.id)
+    if (lines.filter((l) => l.orderItemId === id).reduce((n, l) => n + l.quantity, 0) > line.quantity - taken) return tooMany(line, taken)
+  }
+  return null
+}
+
 /** The lines of the return, each with its product; or why one cannot be made. */
 export async function resolveReturnLines(asked: AskedLine[], order: ReturnOrder | null, channel: string): Promise<{ lines: ReturnLine[] } | { refusal: Refusal }> {
   const lines: ReturnLine[] = []
@@ -65,10 +93,8 @@ export async function resolveReturnLines(asked: AskedLine[], order: ReturnOrder 
         product = line ? ids.find((p) => p.id === line!.productId) ?? null : null
       }
       if (!line) return no('ITEM_NOT_IN_ORDER', `${code || 'This item'} is not in order ${order.channelOrderId}. Its items: ${order.items.map((l) => l.sku).join(', ') || 'none'}.`)
-      const already = (await prisma.returnItem.aggregate({ where: { orderItemId: line.id, return: { status: { not: 'REJECTED' } } }, _sum: { quantity: true } }))._sum.quantity ?? 0
-      const here = lines.filter((made) => made.orderItemId === line!.id).reduce((n, made) => n + made.quantity, 0)
-      const left = line.quantity - already - here
-      if (item.quantity > left) return no('TOO_MANY', `${line.sku}: the order has ${line.quantity}, and ${already + here} ${already + here === 1 ? 'is' : 'are'} in a return already. ${left > 0 ? `At most ${left} can come back.` : 'None is left.'}`)
+      const taken = await inReturns(prisma, line.id) + lines.filter((made) => made.orderItemId === line!.id).reduce((n, made) => n + made.quantity, 0)
+      if (item.quantity > line.quantity - taken) return { refusal: tooMany(line, taken) }
       const productId = line.productId ?? product?.id ?? (await productOfSku(order.channel, order.channelConnectionId, order.marketplace, line.sku)).id
       if (!productId) return no('PRODUCT_NOT_FOUND', `${line.sku} of order ${order.channelOrderId} is not linked to a product in Nexus, so its stock could not come back. Link the order line first.`)
       lines.push({ orderItemId: line.id, productId, sku: line.sku, quantity: item.quantity })

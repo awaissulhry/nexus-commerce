@@ -7,8 +7,6 @@ import {
   Search,
   Package,
   FileText,
-  Settings as SettingsIcon,
-  Tag,
   Layers,
   Upload,
   Boxes,
@@ -51,6 +49,7 @@ import { pricingCommands } from '@/app/pricing/_lib/pricingRoutes'
 import { channelsCommands } from '@/app/channels/_lib/channelsRoutes'
 import { settingsCommands } from '@/app/settings/_lib/settingsRoutes'
 import { orderHref } from '@/app/fulfillment/outbound/_lib/orderParam'
+import type { StudioTabId } from '@/app/products/[id]/edit/_studio/types'
 import { navPagePermission } from '@/lib/auth/nav-permissions'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { useProfileScope } from '@/app/_shared/ProfileScope'
@@ -120,6 +119,12 @@ const goFromProduct = (to: (id: string) => string) => {
   if (id) window.location.assign(`${business}${to(id)}`)
 }
 
+/** A line that stands only in the studio of a product. `/products/<id>/edit` itself always leads there. */
+const inStudio = (id: string, label: string, icon: LucideIcon, tab: StudioTabId, keywords: string): Command => ({
+  id: `page-studio-${id}`, label, icon, group: 'On this page', contextPath: /^\/products\/[^/]+\/edit\/studio(\/|\?|$)/, keywords,
+  run: () => goFromProduct((product) => `/products/${product}/edit/studio?tab=${tab}`),
+})
+
 export const COMMANDS: Command[] = [
   // Navigation
   { id: 'goto-products', label: 'Go to Products', icon: Package, href: '/products', group: 'Navigation', chord: 'g p' },
@@ -134,7 +139,7 @@ export const COMMANDS: Command[] = [
   // PO.18 — deep navigation into the PO workspace lenses.
   { id: 'pos-create', label: 'New purchase order', icon: FileEdit, href: '/fulfillment/replenishment/purchase-orders?new=1', group: 'Replenishment', keywords: 'po create draft new ordine acquisto nuovo bozza' },
   { id: 'pos-late', label: 'Late POs', icon: Activity, href: '/fulfillment/replenishment/purchase-orders?view=late', group: 'Replenishment', keywords: 'po purchase order late overdue ritardo scaduto fornitore' },
-  { id: 'pos-awaiting-approval', label: 'POs that wait for a yes', icon: FileEdit, href: '/fulfillment/replenishment/purchase-orders?view=to-send', group: 'Replenishment', keywords: 'po approval review attesa approvazione' },
+  { id: 'pos-awaiting-approval', label: 'POs that wait for a yes', icon: FileEdit, href: '/fulfillment/replenishment/purchase-orders?view=to-send&state=waits_for_yes', group: 'Replenishment', keywords: 'po approval review attesa approvazione' },
   { id: 'pos-drafts', label: 'PO drafts', icon: FileEdit, href: '/fulfillment/replenishment/purchase-orders?view=to-send', group: 'Replenishment', keywords: 'po draft bozza' },
   { id: 'pos-received', label: 'Recently received POs', icon: Activity, href: '/fulfillment/replenishment/purchase-orders?view=received', group: 'Replenishment', keywords: 'po received ricevuto' },
   // Outbound v2 — one command per live Outbound page, from the area's route table (keeps g f, g k). Carriers, Warehouse
@@ -288,24 +293,6 @@ export const COMMANDS: Command[] = [
  * needs to listen for the matching event name.
  */
 export const PAGE_COMMANDS: Command[] = [
-  {
-    id: 'page-products-new',
-    label: 'New product',
-    icon: Plus,
-    run: () => window.dispatchEvent(new CustomEvent('nexus:products:new')),
-    group: 'On this page',
-    contextPath: /^\/products(\?|$)/,
-    keywords: 'create add',
-  },
-  {
-    id: 'page-products-toggle-filters',
-    label: 'Toggle filter panel',
-    icon: SettingsIcon,
-    run: () => window.dispatchEvent(new CustomEvent('nexus:products:toggle-filters')),
-    group: 'On this page',
-    contextPath: /^\/products(\?|$)/,
-    keywords: 'sidebar facets',
-  },
   // R1.3 — returns commands. Surface only when we're on the returns
   // workspace; the page listens for these events and handles them
   // locally (no router reach-around).
@@ -345,179 +332,15 @@ export const PAGE_COMMANDS: Command[] = [
     contextPath: /^\/fulfillment\/returns(\/|\?|$)/,
     keywords: 'filter pending awaiting transit',
   },
-  // W14.1 — jump-to-tab commands for /products/[id]/edit. Page listens
-  // for `nexus:products-edit:goto-tab` events and routes to the tab.
-  // Surfaced only when the operator is on the edit page itself; the
-  // 8 tabs share one event name with a `tab` detail so adding a new
-  // tab in a future wave needs zero CommandPalette changes.
-  {
-    id: 'page-products-edit-goto-master',
-    label: 'Jump to Master Data',
-    icon: FileText,
-    run: () =>
-      window.dispatchEvent(
-        new CustomEvent('nexus:products-edit:goto-tab', {
-          detail: { tab: 'master' },
-        }),
-      ),
-    group: 'On this page',
-    contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'identity sku name brand description bullets keywords',
-  },
-  {
-    id: 'page-products-edit-goto-pricing',
-    label: 'Jump to Pricing',
-    icon: Tag,
-    run: () =>
-      window.dispatchEvent(
-        new CustomEvent('nexus:products-edit:goto-tab', {
-          detail: { tab: 'pricing' },
-        }),
-      ),
-    group: 'On this page',
-    contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'price tier customer group scheduled change history',
-  },
-  {
-    id: 'page-products-edit-goto-inventory',
-    label: 'Jump to Inventory',
-    icon: Warehouse,
-    run: () =>
-      window.dispatchEvent(
-        new CustomEvent('nexus:products-edit:goto-tab', {
-          detail: { tab: 'inventory' },
-        }),
-      ),
-    group: 'On this page',
-    contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'stock atp reservation movement location',
-  },
-  {
-    /**
-     * LX.16 — the Locales tab is retired (design §8, Owner decision D6: once the studio's Languages
-     * view is on screen). The capability did not go away, so neither does the way to reach it: this
-     * command now opens the SAME product in the studio's Languages view instead of a tab that no
-     * longer exists. Removing the command outright would have left the operator on a page with no
-     * route to translations at all.
-     */
-    id: 'page-products-edit-goto-locales',
-    label: 'Jump to Languages (translations, in the studio)',
-    icon: Globe,
-    run: () => {
-      const id = location.pathname.split('/')[2]
-      if (id) location.assign(`/products/${id}/edit/studio?tab=information`)
-    },
-    group: 'On this page',
-    contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'translation language italian german french spanish lingue traduzioni akeneo locales',
-  },
-  {
-    id: 'page-products-edit-goto-workflow',
-    label: 'Jump to Workflow',
-    icon: ClipboardList,
-    run: () =>
-      window.dispatchEvent(
-        new CustomEvent('nexus:products-edit:goto-tab', {
-          detail: { tab: 'workflow' },
-        }),
-      ),
-    group: 'On this page',
-    contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'stage gate approval review draft published transition',
-  },
-  {
-    id: 'page-products-edit-goto-relations',
-    label: 'Jump to Relations',
-    icon: Boxes,
-    run: () =>
-      window.dispatchEvent(
-        new CustomEvent('nexus:products-edit:goto-tab', {
-          detail: { tab: 'relations' },
-        }),
-      ),
-    group: 'On this page',
-    contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'cross-sell upsell accessory recommended bundle related',
-  },
-  {
-    id: 'page-products-edit-goto-activity',
-    label: 'Jump to Activity (audit log)',
-    icon: History,
-    run: () =>
-      window.dispatchEvent(
-        new CustomEvent('nexus:products-edit:goto-tab', {
-          detail: { tab: 'activity' },
-        }),
-      ),
-    group: 'On this page',
-    contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'history audit log diff rollback before after',
-  },
-  {
-    id: 'page-products-edit-goto-variations',
-    label: 'Jump to Variations',
-    icon: Boxes,
-    run: () =>
-      window.dispatchEvent(
-        new CustomEvent('nexus:products-edit:goto-tab', {
-          detail: { tab: 'variations' },
-        }),
-      ),
-    group: 'On this page',
-    contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'variant child sku size color matrix',
-  },
-  // W14.2 — cross-surface routes. Same dispatch pattern as W14.1 jump-
-  // to-tab but carries a `route` detail. Page listener does the
-  // router.push with its own productId so this stays generic.
-  {
-    id: 'page-products-edit-open-markets',
-    label: 'Open this product in all markets',
-    icon: FileText,
-    run: () => goFromProduct((id) => `/listings?product=${id}`),
-    group: 'On this page',
-    contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'datasheet papers certificates ready markets',
-  },
-  {
-    id: 'page-products-edit-print-sheet',
-    label: 'Print the product sheet',
-    icon: FileText,
-    run: () => goFromProduct((id) => `/products?print=sheet&ids=${id}`),
-    group: 'On this page',
-    contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'print pdf spec sheet scheda tecnica datasheet',
-  },
-  {
-    id: 'page-products-edit-open-matrix',
-    label: 'Open variant matrix editor',
-    icon: Boxes,
-    run: () =>
-      window.dispatchEvent(
-        new CustomEvent('nexus:products-edit:goto-route', {
-          detail: { route: 'matrix' },
-        }),
-      ),
-    group: 'On this page',
-    contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'matrix variant grid size color bulk',
-  },
-  {
-    id: 'page-products-edit-open-images',
-    label: 'Open image manager',
-    icon: FileText,
-    run: () =>
-      window.dispatchEvent(
-        new CustomEvent('nexus:products-edit:goto-route', {
-          detail: { route: 'images' },
-        }),
-      ),
-    group: 'On this page',
-    contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'image photo media gallery upload immagini foto',
-  },
-  // CL.1 — bulk/spreadsheet route removed. MatrixTab covers
-  // price/qty bulk edits inline. Command-palette entry deleted.
+  // The parts of the product on screen: the studio's own tabs, its row in Listings and its sheet to print.
+  inStudio('information', 'Jump to Information', FileText, 'sheet', 'master identity sku name brand description bullets keywords translation language lingue traduzioni'),
+  inStudio('matrix', 'Jump to Matrix (prices and stock of every size)', Boxes, 'matrix', 'variant grid size color price pricing stock inventory bulk'),
+  inStudio('variants', 'Jump to Variants', Boxes, 'variants', 'variations child sku size color'),
+  inStudio('images', 'Jump to Media', FileText, 'images', 'image photo gallery upload immagini foto'),
+  inStudio('errors', 'Jump to Needs attention', ClipboardList, 'errors', 'problems errors missing red dot'),
+  inStudio('activity', 'Jump to Activity', History, 'activity', 'history audit log before after undo'),
+  { ...inStudio('markets', 'Open this product in all markets', FileText, 'sheet', 'datasheet papers certificates ready markets'), run: () => goFromProduct((id) => `/listings?product=${id}`) },
+  { ...inStudio('print', 'Print the product sheet', FileText, 'sheet', 'print pdf spec sheet scheda tecnica datasheet'), run: () => goFromProduct((id) => `/products?print=sheet&ids=${id}`) },
 ]
 
 /**

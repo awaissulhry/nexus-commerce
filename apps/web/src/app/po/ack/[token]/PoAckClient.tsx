@@ -12,10 +12,9 @@ import { CalendarDays, Check, CircleCheck, CircleX, Clock, Download, MapPin, Pac
 import { Banner, DateField, Field, useNarrow } from '@/design-system/components'
 import { PortalActionBar } from '@/design-system/patterns/PortalActionBar'
 import { Button, Input, SegmentedControl, Spinner, Textarea } from '@/design-system/primitives'
-import { centsWords } from '../../../fulfillment/_lib/money'
 import { PublicEnd, PublicLine, PublicSheet } from '../../_public/PublicOrder'
 import type { PublicOrderBody } from '../../_public/publicTypes'
-import { dayWords, LANGUAGES, localeOf, publicLang, reasonForBuyer, WORDS, type PublicLang, type WordKey } from '../../_public/publicWords'
+import { countWords, dayWords, LANGUAGES, localeOf, moneyWords, publicLang, reasonForBuyer, WORDS, type PublicLang, type WordKey } from '../../_public/publicWords'
 import { usePublicLink, type Answered } from '../../_public/usePublicLink'
 import s from '../../_public/publicOrder.module.css'
 
@@ -152,15 +151,15 @@ export default function PoAckClient({ token, lang: asked }: { token: string; lan
         </PublicEnd>
       )}
 
-      {!closed && (
+      {!closed && o.groups && (
         <>
           <dl className={s.facts}>
             <div><dt><CalendarDays size={14} aria-hidden /> {both('by')}</dt><dd>{o.expectedDeliveryDate ? dayWords(o.expectedDeliveryDate, lang) : t.notSet}</dd></div>
             <div><dt><MapPin size={14} aria-hidden /> {both('to')}</dt><dd>{place ? [place.city, place.country].filter(Boolean).join(', ') || place.lines[0] : t.notSet}{address.length > 0 && <span className={s.address}>{address.join(', ')}</span>}</dd></div>
             {o.payment && <div><dt>{both('pay')}</dt><dd>{o.payment}</dd></div>}
           </dl>
-          {(o.groups ?? []).map((g) => <PublicLine key={g.key} group={g} currency={o.currencyCode} words={t} />)}
-          <p className={s.total}><span>{t.total} · {(o.pieces ?? 0).toLocaleString('en-GB')} {t.pieces}</span><b>{centsWords(o.totalCents, o.currencyCode)}</b></p>
+          {o.groups.map((g) => <PublicLine key={g.key} group={g} currency={o.currencyCode} words={t} lang={lang} />)}
+          <p className={s.total}><span>{t.total} · {countWords(o.pieces ?? 0, lang)} {o.pieces === 1 ? t.piece : t.pieces}</span><b>{o.totalCents === null ? t.notKnown : moneyWords(o.totalCents, o.currencyCode, lang)}</b></p>
           {o.notes && <p className={s.note}><b>{t.note}:</b> {o.notes}</p>}
         </>
       )}

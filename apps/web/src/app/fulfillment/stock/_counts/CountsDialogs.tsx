@@ -12,7 +12,7 @@
 import { useState } from 'react'
 import { Field, Modal, useNarrow } from '@/design-system/components'
 import { Button, Input, Select } from '@/design-system/primitives'
-import { type ApplyPreview, movementNote, signed, unitsWords } from './countsModel'
+import { type ApplyPreview, movementNote, signed, sinceCountWords, unitsWords } from './countsModel'
 import s from './counts.module.css'
 
 export interface Warehouse { id: string; code: string; name?: string | null; skuCount?: number | null }
@@ -109,11 +109,11 @@ export function ApplyDialog({ preview, locationCode, atStartOf, onConfirm, onClo
         <Button data-autofocus touch={narrow} onClick={onClose}>Keep reviewing</Button>
         <Button variant="primary" touch={narrow} heldReason={busy ? 'Applying…' : k ? null : 'No counted line to apply.'} onClick={() => void go()}>{`Apply ${k} ${k === 1 ? 'line' : 'lines'}`}</Button>
       </>}>
-      <p className={s.confirmLine}>Each shelf becomes the number you counted.</p>
+      <p className={s.confirmLine}>{preview.lines.some((l) => l.movedSince !== 0) ? 'Each shelf becomes the number you counted, with what came and left since you counted.' : 'Each shelf becomes the number you counted.'}</p>
       <ul className={s.applyList} aria-label="What Apply books">
         {preview.lines.map((l) => (
           <li key={l.id} className={s.applyRow}>
-            <span className={s.applyWhat}>{l.sku} · {l.now} now → {l.counted}</span>
+            <span className={s.applyWhat}>{l.sku} · {l.now} now → {l.after}{l.movedSince !== 0 && <span className={s.applySince}>Counted {l.counted} · {sinceCountWords(l.movedSince)}</span>}</span>
             <span className={s.applyBar} aria-hidden><span className={l.books < 0 ? s.applyBarOut : s.applyBarIn} style={{ width: `${Math.max(2, (Math.abs(l.books) / max) * 100)}%` }} /></span>
             <span className={s.applyBooks}>{l.books === 0 ? '0 (nothing to book)' : signed(l.books)}</span>
           </li>

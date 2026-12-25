@@ -79,6 +79,8 @@ beforeAll(async () => {
     await order('FBA-1', 'boots-44', { channel: 'AMAZON', fulfillmentMethod: 'FBA', shipByDate: at(-5) })
     await order('GONE-1', 'boots-44', { status: 'SHIPPED', shipByDate: at(-5) })
     await order('BIN-1', 'boots-44', { deletedAt: NOW })
+    await order('WENT-1', 'boots-44', { status: 'CANCELLED', cancelledAt: at(-9), shopifyMetadata: { fulfillment_status: 'fulfilled', cancelled_at: null } })
+    await order('OFF-1', 'boots-44', { status: 'CANCELLED', cancelledAt: at(-9), shopifyMetadata: { fulfillment_status: 'fulfilled', cancelled_at: '2026-12-24T01:00:00Z' } })
   })
 }, 240_000)
 afterAll(async () => { await database?.close() })
@@ -89,7 +91,7 @@ describe('Needs you', () => {
     expect(view.notRead).toEqual([])
     expect(reasons(view)).toEqual({
       'SHORT-1': 'NO_STOCK', 'LATE-1': 'NO_STOCK', 'NOLINK-1': 'NO_PRODUCT', 'WROTE-1': 'BUYER_WROTE', 'SIZE-1': 'WANTS_SIZE', 'RISK-1': 'RISKY_BUYER', 'OLD-1': 'OLD_MARK', 'BLOCK-1': 'BLOCKED_BUYER', 'TAX-1': 'TAX_CODE', 'ADDRESS-1': 'ADDRESS', 'SWISS-1': 'CUSTOMS',
-      'CANCEL-1': 'BUYER_CANCELS', 'CANCEL-2': 'BUYER_CANCELS', 'UNSURE-1': 'CANCEL_NOT_SURE', 'HOLD-1': 'HELD_UNTIL',
+      'CANCEL-1': 'BUYER_CANCELS', 'CANCEL-2': 'BUYER_CANCELS', 'UNSURE-1': 'CANCEL_NOT_SURE', 'WENT-1': 'CANCELLED_BUT_SHIPPED', 'HOLD-1': 'HELD_UNTIL',
     })
     expect(view.rows[0].number, 'the latest order first').toBe('LATE-1')
     expect(view.count + view.others).toBe(view.rows.length)

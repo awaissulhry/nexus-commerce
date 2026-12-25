@@ -48,12 +48,14 @@ export interface ActivityDetail {
 }
 
 export interface KeyView { id: 'signIn' | 'short' | 'app'; name: string; what: string; endsAt: string | null; since: string | null; hasEnd: boolean; tone: 'good' | 'warn' | 'bad' }
+/** An Amazon market before it goes off or on: what is open there. `held` = why it cannot go off. */
+export interface MarketLook { market: string; name: string; on: boolean; live: number; openOrders: number; openReturns: number; held: string | null; offSince: string | null }
 export interface ConnectionView {
   keys: KeyView[]; checkedAt: string | null
   account: { name: string; nameThere: string | null; color: string | null; isMain: boolean; business: string | null; connectedAt: string; connectedBy: string | null; listings: number; region: string | null; managedBy: string; lastError: { at: string | null; words: string } | null }
   safety: { state: 'on' | 'stopped' | 'unknown'; words: string } | null
   rights: Array<{ words: string; has: boolean; scopes: string[] }>
-  markets: Array<{ market: string; name: string; live: number; wrong: number; sentAt: string | null; orderAt: string | null }>
+  markets: Array<{ market: string; name: string; live: number; wrong: number; sentAt: string | null; orderAt: string | null; /** Nexus reads this market; null = this channel has no switch for a market. */ on: boolean | null }>
   calls: { total: number; failed: number; slowMs: number | null; room: { left: number; of: number } | null; givenUp: number }
   messages: MessagesView
 }

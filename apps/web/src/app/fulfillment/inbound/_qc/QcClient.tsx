@@ -75,7 +75,7 @@ const SUBTITLE = 'Units held or failed at receiving wait here until someone pass
 const MANAGE = needsPermission('Manage inbound', 'decide units in Quality check')
 const CHECKING = 'Checking your access…'
 const SAVE_VIEWS = needsPermission('Edit products', 'save views')
-const CLAIM_LATER = comingLater('no bulk claim route yet: Scrap… with "Report to the supplier" files the Quality problem')
+const CLAIM_LATER = comingLater('one claim for many pieces. Today: Scrap… with "Report to the supplier" writes the quality problem down')
 const DENSITY_KEY = 'inbound.qc.density'
 const ROW_ID: NonNullable<NexusGridProps<QcRow>['getRowId']> = (p) => p.data.id
 const DECIDED_ID: NonNullable<NexusGridProps<DecidedItem>['getRowId']> = (p) => p.data.id

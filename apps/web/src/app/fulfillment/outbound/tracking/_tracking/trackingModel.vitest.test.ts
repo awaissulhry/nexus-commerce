@@ -390,7 +390,7 @@ describe('the upload detail (board O24bTrackingDetail)', () => {
     expect(etsy.error).toBeNull()
     expect(etsy.lastTry).toBe('No try yet')
     expect(etsy.sendingTo).toEqual({ label: 'Sending to Etsy', value: 'Dry run', tone: 'warning' })
-    expect(etsy.payloadNote).toBe('Nexus stores what it sent and what Etsy answered for each try, but no read serves it to this screen yet.')
+    expect(etsy.payloadNote).toBe('Nexus keeps what it sent and what Etsy answered for each try. You cannot see it here yet.')
 
     // A pending row's rate-limit note is not an error from the channel.
     const pending = uploadDetailView(upload({ status: 'PENDING', lastError: 'rate limited', lastErrorCode: 'RATE_LIMITED_LOCAL' }), mode, NOW)

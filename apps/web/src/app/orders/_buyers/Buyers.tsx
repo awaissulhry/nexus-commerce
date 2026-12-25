@@ -119,8 +119,8 @@ export function Buyers() {
     const all: Record<string, ColDef<BuyerRow>> = {
       name: { ...still, colId: 'name', headerName: 'Buyer', flex: 1.3, minWidth: 196, cellRenderer: cell((row) => <Name row={row} now={nowRef.current} />) },
       from: { ...still, colId: 'from', headerName: 'From', flex: 0.7, minWidth: 110, cellRenderer: cell((row) => <From row={row} />) },
-      orders: { ...still, ...numericColumn, colId: 'orders', headerName: 'Orders', width: 74, cellRenderer: cell((row) => row.orders) },
-      spent: { ...still, ...numericColumn, colId: 'spent', headerName: 'Bought for', width: 104, cellRenderer: cell((row) => euros(row.spentCents)) },
+      orders: { ...still, ...numericColumn, colId: 'orders', headerName: 'Orders', headerTooltip: 'Without cancelled and paid-back orders', width: 74, cellRenderer: cell((row) => row.orders) },
+      spent: { ...still, ...numericColumn, colId: 'spent', headerName: 'Bought for', width: 104, cellRenderer: cell((row) => <Spent row={row} />) },
       returns: { ...still, ...numericColumn, colId: 'returns', headerName: 'Sent back', width: 94, cellRenderer: cell((row) => <Back row={row} />) },
       last: { ...still, colId: 'last', headerName: 'Last order', width: 116, cellRenderer: cell((row) => (row.lastOrderAt ? boughtWords(row.lastOrderAt, nowRef.current) : muted('Not known'))) },
       sizes: { ...still, colId: 'sizes', headerName: 'Usual size', flex: 1, minWidth: 140, cellRenderer: cell((row) => (row.sizes ? <span className={b.cut} title={row.sizes}>{row.sizes}</span> : muted('Not known'))) },
@@ -222,7 +222,7 @@ export function Buyers() {
                 name: { role: 'title', draw: (row) => nameOf(row) },
                 state: { role: 'aside', draw: (row) => { const state = stateOf(row); return state ? <Pill size="sm" dot tone={state.tone}>{state.words}</Pill> : muted('OK') } },
                 from: { role: 'subtitle', draw: (row) => <span className={s.tags}>{row.channels.slice(0, 2).map((one) => <ChannelMark key={one.id} channel={one.id} market={one.id === row.newest?.channel ? row.market : null} />)} {[row.city ?? 'City not known', row.country && countryWords(row.country)].filter(Boolean).join(', ')}</span> },
-                orders: { role: 'field', draw: (row) => <span>{row.orders} · {euros(row.spentCents)} · {row.returns} sent back</span> },
+                orders: { role: 'field', draw: (row) => <span>{row.orders} · <Spent row={row} /> · {row.returns} sent back</span> },
                 last: { role: 'field', draw: (row) => <span>{row.lastOrderAt ? boughtWords(row.lastOrderAt, now) : 'Not known'}</span> },
                 act: { role: 'footer', draw: (row) => <span className={s.cardBtns}><Button touch variant={row.verb.id === 'write' ? 'secondary' : 'primary'} heldReason={row.verb.id === 'write' && !row.newest ? 'No order to write about' : null} onClick={() => press(row)}>{row.verb.label}</Button><Button touch onClick={() => open(row)}>Open</Button></span> },
               }}

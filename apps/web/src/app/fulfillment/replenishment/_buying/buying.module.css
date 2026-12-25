@@ -127,3 +127,4 @@
 }
 /* The band of a phone slides: the main button stands first, Import and Export come after it. */
 @media (max-width: 719px) { .importFirst { order: 1; } .tall { min-block-size: 44px; } }
+.costBox { display: inline-flex; inline-size: 110px; }

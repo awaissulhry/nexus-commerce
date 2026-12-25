@@ -139,7 +139,8 @@ export const ENTRIES: Entry[] = [
   // The value lists are field mapping: the same right as the push rules (/api/pim).
   RW(F.pimManage, F.pimManage, (m, p) => p.startsWith('/api/channel-desk/values') || p.startsWith('/api/channel-desk/sizes')),
   // The right to the logs shows what goes in and out, never a sign-in: its dates, its name at the channel and its history ask the right of the connections.
-  P(F.settingsIntegrationsManage, (_m, p) => p === '/api/channel-desk/accounts/:id/connection' || p === '/api/channel-desk/accounts/:id/log'),
+  // So does the switch of a market: it stops the reading of orders.
+  P(F.settingsIntegrationsManage, (_m, p) => p === '/api/channel-desk/accounts/:id/connection' || p === '/api/channel-desk/accounts/:id/log' || p === '/api/channel-desk/markets/:market'),
   RW(PG.syncLogs, F.syncManage, pfx('/api/channel-desk')),
   // The history of changes. An Undo is a change of the thing itself: its own right is checked in the service, with this one.
   P(F.auditView, pfx('/api/change-history')),

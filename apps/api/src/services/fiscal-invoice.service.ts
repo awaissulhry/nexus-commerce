@@ -25,9 +25,11 @@ import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { currentInvoiceIssuer } from './business-identity.service.js'
 import { publishEvent } from '../lib/events/publish.js'
-import { keptSums, noteWords, PAPER_ORDER_SELECT, PaperRefused, sumsForNumber, type PaperSums } from './fiscal-paper.js'
-import { invoiceVatOf, PLACE_SELECT } from './fiscal-place.js'
+import { keptSums, noteWords, PaperRefused, sumsForNumber, type PaperSums } from './fiscal-paper.js'
+import { invoiceVatOf } from './fiscal-place.js'
+import { INVOICE_ORDER_SELECT, whyNoInvoice } from './invoice-refusal.js'
 import { businessPlace } from './numbers/period.js'
+import { paperWords } from './orders/paper-buyer.js'
 import { paperRule } from './paper-rule.js'
 
 export interface FiscalInvoiceAssignment {
@@ -92,17 +94,18 @@ export async function assignInvoiceNumber(
 
     const order = await tx.order.findUnique({
       where: { id: orderId },
-      select: { id: true, ...PLACE_SELECT, ...PAPER_ORDER_SELECT },
+      select: INVOICE_ORDER_SELECT,
     })
     if (!order) {
       throw new Error(`Order ${orderId} not found`)
     }
-    // Nobody knows the VAT of this order: no number (it could never be given back).
-    const { why } = invoiceVatOf(order, home)
+    // What the paper needs is known, or no number: it could never be given back.
+    const why = whyNoInvoice(order, invoiceVatOf(order, home))
     if (why) throw new PaperRefused(`Order ${order.channelOrderId}: ${why} No number was taken.`)
     // What the buyer paid, kept with the number, once the business turned that on. Until then the invoice says the goods only,
     // as it always did, and the number keeps nothing.
     const sums = (await paperRule(tx)).on ? sumsForNumber(order) : null
+    const words = await paperWords(tx, order)
 
     // Counter upsert + atomic increment via raw SQL with RETURNING
     // — Prisma's upsert+update would race under concurrent
@@ -132,6 +135,7 @@ export async function assignInvoiceNumber(
         sequenceNumber,
         invoiceNumber,
         issuedAt,
+        words: words as unknown as Prisma.InputJsonValue,
         ...(sums ? { sums: sums as unknown as Prisma.InputJsonValue } : {}),
       },
     })

@@ -61,11 +61,26 @@ export async function noDiscount(wishes: readonly SaleWish[], notSaleId?: string
   return new Map(wishes.flatMap((w) => { const low = lowest.get(w.listingId) ?? null; return notLower(w.saleCents, low) ? [[w.listingId, low] as const] : [] }))
 }
 
+/**
+ * A price change is kept by product, channel and market. When the product stands there twice (a second eBay account, an extra
+ * listing), the note on the listing itself says whose change it was: both are written in one go. A change without such a note counts for all.
+ */
+interface OnListing { listingId: string; productId: string; channel: string; marketplace: string; at: Date; cents: number | null }
+const sameChange = (o: OnListing, e: { changedAt: Date; newPrice: unknown }) => o.cents === cents(e.newPrice) && Math.abs(o.at.getTime() - e.changedAt.getTime()) < 2_000
+async function changesOfTwins(places: readonly ListingPlace[], since: Date): Promise<OnListing[]> {
+  const rows = await prisma.$queryRaw<Array<{ listingId: string; productId: string; channel: string; marketplace: string; at: Date; price: string | null }>>`
+    SELECT l.id AS "listingId", l."productId", l.channel, l.marketplace, o."createdAt" AS at, o."newValue" AS price
+      FROM "ChannelListing" l JOIN "ChannelListingOverride" o ON o."channelListingId" = l.id AND o."fieldName" = 'price' AND o."createdAt" >= ${since}
+     WHERE l."productId" = ANY(${[...new Set(places.map((p) => p.productId))]}::text[])
+       AND EXISTS (SELECT 1 FROM "ChannelListing" t WHERE t."productId" = l."productId" AND t.channel = l.channel AND t.marketplace = l.marketplace AND t.id <> l.id)`
+  return rows.map(({ price, ...r }) => ({ ...r, cents: cents(price) }))
+}
+
 export interface PriceHistory { before: number | null; points: Array<PricePoint & { by: string | null; source: string; words: string }>; sales: Array<SaleSpan & { name: string | null; saleId: string | null }> }
 export async function priceHistory(places: readonly ListingPlace[], days: number): Promise<Map<string, PriceHistory>> {
   const since = new Date(Date.now() - days * 86_400_000)
   const ids = places.map((p) => p.listingId)
-  const [events, audits, lines, masters] = await Promise.all([
+  const [events, audits, lines, masters, elsewhere] = await Promise.all([
     prisma.priceChangeEvent.findMany({
       where: { productId: { in: [...new Set(places.map((p) => p.productId))] }, changedAt: { gte: since }, source: { notIn: ['PROMO_START', 'PROMO_END'] } }, orderBy: { changedAt: 'asc' },
       select: { productId: true, channel: true, marketplace: true, oldPrice: true, newPrice: true, changedAt: true, source: true, reason: true, actor: true },
@@ -73,10 +88,13 @@ export async function priceHistory(places: readonly ListingPlace[], days: number
     prisma.channelListingOverride.findMany({ where: { channelListingId: { in: ids }, fieldName: 'salePrice', createdAt: { gte: since } }, orderBy: { createdAt: 'asc' }, select: { channelListingId: true, newValue: true, createdAt: true, changedBy: true } }),
     prisma.priceSaleLine.findMany({ where: { channelListingId: { in: ids }, OR: [{ startedAt: { not: null } }, { state: 'PLANNED' }] }, select: { channelListingId: true, salePrice: true, startedAt: true, endedAt: true, way: true, sale: { select: { id: true, name: true, firstDay: true, lastDay: true } } } }),
     prisma.auditLog.findMany({ where: { entityType: 'Product', entityId: { in: [...new Set(places.map((p) => p.productId))] }, metadata: { path: ['field'], equals: 'basePrice' }, createdAt: { gte: since } }, orderBy: { createdAt: 'asc' }, select: { entityId: true, before: true, after: true, metadata: true, userId: true, createdAt: true } }),
+    changesOfTwins(places, since),
   ])
+  const notMine = (p: ListingPlace) => { const marks = elsewhere.filter((o) => o.productId === p.productId && o.channel === p.channel && o.marketplace === p.marketplace); return (e: { changedAt: Date; newPrice: unknown }) => marks.some((o) => o.listingId !== p.listingId && sameChange(o, e)) && !marks.some((o) => o.listingId === p.listingId && sameChange(o, e)) }
   const rules = masters.length ? new Map((await prisma.channelListing.findMany({ where: { id: { in: ids } }, select: { id: true, pricingRule: true, priceAdjustmentPercent: true } })).map((l) => [l.id, l])) : new Map()
   return new Map(places.map((p): [string, PriceHistory] => {
-    const own = events.filter((e) => e.productId === p.productId && e.channel === p.channel && e.marketplace === p.marketplace)
+    const other = notMine(p)
+    const own = events.filter((e) => e.productId === p.productId && e.channel === p.channel && e.marketplace === p.marketplace && !other(e))
     const zone = zoneOfMarket(p.marketplace)
     const spans: PriceHistory['sales'] = []
     // "80 2026-12-20→2026-12-24": a sale of the listing, until its last day or until the next change of it.

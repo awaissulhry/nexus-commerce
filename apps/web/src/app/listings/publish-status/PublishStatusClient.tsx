@@ -154,15 +154,14 @@ function GateHealth() {
       <Card>
         <div className="space-y-1.5">
           <div className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold">
-            Publish gate · env (live from this API instance)
+            May Nexus send to the channel?
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-sm">
             <EnvCell label="Amazon publish" enabled={status?.env.AMAZON_PUBLISH_ENABLED} mode={status?.env.AMAZON_PUBLISH_MODE} />
             <EnvCell label="eBay publish" enabled={status?.env.EBAY_PUBLISH_ENABLED} mode={status?.env.EBAY_PUBLISH_MODE} />
           </div>
           <div className="text-xs text-tertiary">
-            Defaults: gated + dry-run. Flip via Railway env vars
-            (NEXUS_ENABLE_&lt;CH&gt;_PUBLISH, &lt;CH&gt;_PUBLISH_MODE) — see PHASE_B_VERIFICATION.md.
+            This is set on the server. To change it, ask the person who runs Nexus.
           </div>
         </div>
       </Card>

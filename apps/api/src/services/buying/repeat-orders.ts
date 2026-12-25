@@ -10,6 +10,7 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { BuyingError } from './buying-error.js'
 import { announceOrder, makeOrder, type MakeOrderInput } from './make-order.js'
+import { shownTotal } from './line-price.js'
 import { familyRows } from './order-lines.js'
 
 const TEMPLATE = { items: { orderBy: [{ lineOrder: 'asc' }, { id: 'asc' }] } } satisfies Prisma.PoTemplateInclude
@@ -21,7 +22,7 @@ async function linesOf(db: Prisma.TransactionClient | typeof prisma, template: T
   const priced = new Set(template.supplierId && ids.length
     ? (await db.supplierProduct.findMany({ where: { supplierId: template.supplierId, productId: { in: ids }, costCents: { not: null }, currencyCode: template.currencyCode }, select: { productId: true } })).map((r) => r.productId) : [])
   return template.items.map((i) => ({
-    productId: i.productId, sku: i.sku, supplierSku: i.supplierSku, quantity: i.quantityOrdered, note: i.note,
+    productId: i.productId, sku: i.sku, supplierSku: i.supplierSku, quantity: i.quantityOrdered, note: i.note, freeOfCharge: i.freeOfCharge,
     unitCostCents: i.productId && priced.has(i.productId) ? null : i.unitCostCents,
   }))
 }
@@ -39,13 +40,29 @@ export async function orderFromList(templateId: string, options: { actor: string
   })
 }
 
-export function nextTurn(from: Date, cadence: string, interval: number): Date {
+/**
+ * The next day of a clock. By month it keeps the day of the month (`dayOfMonth`, the day the clock began on): the 31st is the last
+ * day of a shorter month and the 31st again after it. (31 January + 1 month was 3 March, and stayed the 3rd: February had no order.)
+ */
+export function nextTurn(from: Date, cadence: string, interval: number, dayOfMonth = from.getDate()): Date {
   const next = new Date(from)
   const n = Math.max(1, interval)
   if (cadence === 'DAILY') next.setDate(next.getDate() + n)
-  else if (cadence === 'MONTHLY') next.setMonth(next.getMonth() + n)
-  else if (cadence === 'QUARTERLY') next.setMonth(next.getMonth() + n * 3)
-  else next.setDate(next.getDate() + 7 * (cadence === 'WEEKLY' ? n : 1))
+  else if (cadence === 'MONTHLY' || cadence === 'QUARTERLY') {
+    next.setDate(1)
+    next.setMonth(next.getMonth() + n * (cadence === 'QUARTERLY' ? 3 : 1))
+    next.setDate(Math.min(dayOfMonth, new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate()))
+  } else next.setDate(next.getDate() + 7 * (cadence === 'WEEKLY' ? n : 1))
+  return next
+}
+/** The turn after this one, always after now: a clock that was off for months makes one order, not one for each month. */
+function turnAfter(turn: { cadence: string; cadenceInterval: number; startsAt: Date; nextRunAt: Date }, now: Date): Date {
+  if (turn.cadence !== 'MONTHLY' && turn.cadence !== 'QUARTERLY') return nextTurn(now, turn.cadence, turn.cadenceInterval)
+  // Its day is cut only when it stands on the last day of a month that has no such day; a day that a person picked since counts as it is.
+  const cut = nextTurn(turn.nextRunAt, 'DAILY', 1).getDate() === 1 && turn.startsAt.getDate() > turn.nextRunAt.getDate()
+  const dayOfMonth = (cut ? turn.startsAt : turn.nextRunAt).getDate()
+  let next = turn.nextRunAt
+  do next = nextTurn(next, turn.cadence, turn.cadenceInterval, dayOfMonth); while (next <= now)
   return next
 }
 
@@ -71,7 +88,7 @@ export async function listRepeats(deleted = false) {
       const s = l.schedules.find((x) => x.isActive) ?? l.schedules[0]
       const last = orders.find((o) => l.schedules.some((x) => x.lastGeneratedPoId === o.id))
       return {
-        id: l.id, name: l.name, supplier: l.supplier, currency: l.currencyCode, pieces: l.items.reduce((n, i) => n + i.quantityOrdered, 0), totalCents: l.items.reduce((n, i) => n + i.quantityOrdered * i.unitCostCents, 0),
+        id: l.id, name: l.name, supplier: l.supplier, currency: l.currencyCode, pieces: l.items.reduce((n, i) => n + i.quantityOrdered, 0), totalCents: shownTotal(l.items.reduce((n, i) => n + i.quantityOrdered * i.unitCostCents, 0), l.items),
         products: products.slice(0, 3).map((f) => ({ name: f.name, colour: f.colour, photoUrl: f.photoUrl })), productCount: products.length,
         schedule: s ? { id: s.id, cadence: s.cadence, interval: s.cadenceInterval, nextRunAt: s.nextRunAt, isActive: s.isActive, expectedLeadDays: s.expectedLeadDays } : null,
         last: last ? { id: last.id, number: last.poNumber, at: last.createdAt } : null,
@@ -86,7 +103,9 @@ const everyIn = (every: RepeatEvery | null | undefined) => {
   if (!CADENCES.has(every.cadence)) throw new BuyingError('BAD_INPUT', 'Pick how often: every week, month or quarter.', 400)
   const interval = Math.min(52, Math.max(1, Math.floor(Number(every.interval)) || 1))
   const typed = every.nextRunAt ? new Date(every.nextRunAt) : null
-  return { cadence: every.cadence, cadenceInterval: interval, nextRunAt: typed && !Number.isNaN(typed.getTime()) ? typed : nextTurn(new Date(), every.cadence, interval) }
+  const first = typed && !Number.isNaN(typed.getTime()) ? typed : null
+  const startsAt = first ?? new Date()
+  return { cadence: every.cadence, cadenceInterval: interval, startsAt, nextRunAt: first ?? nextTurn(startsAt, every.cadence, interval) }
 }
 
 /** "Repeat this order": the lines of an order become a list, with a clock when they said how often. One press. */
@@ -98,8 +117,8 @@ export async function repeatOrder(orderId: string, input: { name?: string; every
   const list = await prisma.poTemplate.create({
     data: {
       name: input.name?.trim().slice(0, 200) || `${po.supplier?.name ?? 'Order'}, as ${po.poNumber}`, supplierId: po.supplierId, warehouseId: po.warehouseId, currencyCode: po.currencyCode, notes: po.notes, createdBy: actor,
-      items: { create: po.items.map((i, lineOrder) => ({ productId: i.productId, sku: i.sku, supplierSku: i.supplierSku, quantityOrdered: i.quantityOrdered, unitCostCents: i.unitCostCents, note: i.note, lineOrder })) },
-      ...(every ? { schedules: { create: { ...every, startsAt: every.nextRunAt, createdBy: actor } } } : {}),
+      items: { create: po.items.map((i, lineOrder) => ({ productId: i.productId, sku: i.sku, supplierSku: i.supplierSku, quantityOrdered: i.quantityOrdered, unitCostCents: i.unitCostCents, freeOfCharge: i.freeOfCharge, note: i.note, lineOrder })) },
+      ...(every ? { schedules: { create: { ...every, createdBy: actor } } } : {}),
     },
   })
   return { id: list.id, name: list.name, clock: clockIsOn() }
@@ -114,7 +133,7 @@ export async function setRepeatEvery(listId: string, input: RepeatEvery | null, 
     await tx.poSchedule.updateMany({ where: { templateId: listId }, data: { isActive: false } })
     if (!every) return
     if (list.schedules[0]) await tx.poSchedule.update({ where: { id: list.schedules[0].id }, data: { ...every, isActive: true } })
-    else await tx.poSchedule.create({ data: { templateId: listId, ...every, startsAt: every.nextRunAt, createdBy: actor } })
+    else await tx.poSchedule.create({ data: { templateId: listId, ...every, createdBy: actor } })
   })
   return { ok: true }
 }
@@ -138,7 +157,7 @@ export async function runRepeatClock(now = new Date()): Promise<string> {
       if (!template || template.deletedAt) {
         await prisma.poSchedule.updateMany({ where: mine, data: { isActive: false, lastRunAt: now } }); failed++; continue
       }
-      const nextRunAt = nextTurn(now, turn.cadence, turn.cadenceInterval)
+      const nextRunAt = turnAfter(turn, now)
       if (!template.items.length) {
         await prisma.poSchedule.updateMany({ where: mine, data: { lastRunAt: now, nextRunAt } }); failed++; continue
       }

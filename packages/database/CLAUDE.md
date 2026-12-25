@@ -63,3 +63,5 @@ migration 19 with P3006 (`scripts/replay-migrations.mjs`). So there is no shadow
   refuses anything that is not loopback `nexus_development` or `*test*`.
 - To make a fresh local database: `DATABASE_URL=<loopback, empty> node packages/database/scripts/bootstrap-fresh-database.mjs`.
   It loads `prisma/baseline.sql`, marks every migration applied and installs the policies.
+- `prisma/live-locks.sql`: the rules that only the migrations make (partial unique keys, CHECK, triggers); every test database
+  loads it. After a migration with such a rule: `node packages/database/scripts/generate-live-locks.mjs <loopback server url>`.

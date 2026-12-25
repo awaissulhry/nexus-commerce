@@ -92,7 +92,8 @@ describe('Outbound T6 — GET /sidebar/counts operations.shipQueue', () => {
     await seed()
     app = Fastify()
     app.addHook('preHandler', (request, _reply, done) => {
-      (request as any).authUser = { id: 'test-user-1' }
+      // As the workspace hook leaves a request: the person, what they may do in this business, and the business.
+      Object.assign(request, { authUser: { id: 'test-user-1' }, __rbacResolved: { isOwner: true, permissions: new Set() } })
       withWorkspace(business, done)
     })
     const { default: fulfillmentRoutes } = await import('./fulfillment.routes.js')

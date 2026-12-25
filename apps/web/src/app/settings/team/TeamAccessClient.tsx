@@ -14,6 +14,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import MfaSetup from './MfaSetup'
 import { Listbox } from '@/design-system/components/Listbox'
+import { dayWords, whenWords } from '@/app/fulfillment/_lib/whenWords'
 import '@/design-system/styles/tokens.css'
 import '@/design-system/styles/components.css'
 
@@ -122,7 +123,7 @@ export default function TeamAccessClient() {
                     <td className="px-4 py-3"><div className="font-medium text-slate-900">{u.displayName || u.email}</div><div className="text-xs text-slate-500">{u.email}{u.mfaEnabled && <span className="ml-2 text-green-600">· 2FA</span>}</div></td>
                     <td className="px-4 py-3"><div className="flex flex-wrap gap-1">{u.roles.length ? u.roles.map((r) => <span key={r.key} className={`rounded border px-1.5 py-0.5 text-xs ${r.key === 'OWNER' ? badge('blue') : badge('slate')}`}>{r.name}</span>) : <span className="text-xs text-tertiary">No role</span>}</div></td>
                     <td className="px-4 py-3"><span className={`rounded border px-1.5 py-0.5 text-xs ${u.status === 'active' ? badge('green') : badge('amber')}`}>{u.status}</span></td>
-                    <td className="px-4 py-3 text-xs text-slate-500">{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleDateString() : '—'}</td>
+                    <td className="px-4 py-3 text-xs text-slate-500">{u.lastLoginAt ? dayWords(u.lastLoginAt) : '—'}</td>
                     <td className="px-4 py-3 text-right">
                       <UserActions user={u} roles={roles} onAssign={(rk) => act(`/api/team/users/${u.id}/roles`, 'POST', { roleKey: rk }, 'Role assigned')} onRemove={(rk) => act(`/api/team/users/${u.id}/roles/${rk}`, 'DELETE', undefined, 'Role removed')} onDeactivate={() => { if (confirm(`Deactivate ${u.email}? Their sessions end immediately.`)) act(`/api/team/users/${u.id}/deactivate`, 'POST', {}, 'User deactivated') }} onReactivate={() => act(`/api/team/users/${u.id}/reactivate`, 'POST', {}, 'User reactivated')} onSignout={() => act(`/api/team/users/${u.id}/force-signout`, 'POST', {}, 'Signed out everywhere')} onResetMfa={() => { if (confirm(`Reset 2FA for ${u.email}? They'll need to set it up again.`)) act(`/api/team/users/${u.id}/reset-mfa`, 'POST', {}, '2FA reset') }} />
                     </td>
@@ -166,7 +167,7 @@ export default function TeamAccessClient() {
               <tbody className="divide-y divide-slate-100">
                 {pendingInvites.length === 0 && <tr><td colSpan={4} className="px-4 py-8 text-center text-sm text-tertiary">No pending invitations.</td></tr>}
                 {pendingInvites.map((i) => (
-                  <tr key={i.id}><td className="px-4 py-3 text-slate-900">{i.email}</td><td className="px-4 py-3 text-slate-600">{i.role.name}</td><td className="px-4 py-3 text-xs text-slate-500">{new Date(i.expiresAt).toLocaleString()}</td><td className="px-4 py-3 text-right"><button onClick={() => { if (confirm(`Revoke the invitation for ${i.email}?`)) act(`/api/auth/invitations/${i.id}/revoke`, 'POST', {}, 'Invitation revoked') }} className="text-red-600 hover:underline">Revoke</button></td></tr>
+                  <tr key={i.id}><td className="px-4 py-3 text-slate-900">{i.email}</td><td className="px-4 py-3 text-slate-600">{i.role.name}</td><td className="px-4 py-3 text-xs text-slate-500">{whenWords(i.expiresAt)}</td><td className="px-4 py-3 text-right"><button onClick={() => { if (confirm(`Revoke the invitation for ${i.email}?`)) act(`/api/auth/invitations/${i.id}/revoke`, 'POST', {}, 'Invitation revoked') }} className="text-red-600 hover:underline">Revoke</button></td></tr>
                 ))}
               </tbody>
             </table>

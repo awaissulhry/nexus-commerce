@@ -11,7 +11,7 @@ import { GridDensityProvider } from '@/design-system/grid'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { streamsEnabled } from '@/lib/sync/dev-stream-gate'
-import { browserWorkspaceId } from '@/lib/workspaces/paths'
+import { keptTab } from '@/lib/workspaces/kept'
 import { AreaShell } from '../../fulfillment/_area/AreaShell'
 import type { Choices } from '../_lib/answers'
 import { get, tabPath } from '../_lib/api'
@@ -43,7 +43,7 @@ export function useInsights(): Shared {
   return shared
 }
 
-const KEY = () => `nexus:insights:choice:${browserWorkspaceId() ?? ''}`
+const KEPT = 'insights:choice'
 const ORDER_EVENTS = ['order.created', 'order.updated', 'order.cancelled', 'return.created']
 /** Many orders at once make one read. */
 const SETTLE = 4_000
@@ -81,13 +81,13 @@ function Provider({ children }: { children?: ReactNode }) {
 
   useEffect(() => {
     let had: Partial<Choice> = {}
-    try { had = JSON.parse(sessionStorage.getItem(KEY()) ?? '{}') as Partial<Choice> } catch { /* Nothing was kept. */ }
+    try { had = JSON.parse(keptTab.get(KEPT) ?? '{}') as Partial<Choice> } catch { /* Nothing was kept. */ }
     setChoice({ ...START, ...had, ...readChoice(new URLSearchParams(window.location.search)) })
     setReady(true)
   }, [])
   useEffect(() => {
     if (!ready) return
-    try { sessionStorage.setItem(KEY(), JSON.stringify(choice)) } catch { /* Then it is not kept. */ }
+    keptTab.set(KEPT, JSON.stringify(choice))
   }, [choice, ready])
 
   useEffect(() => {

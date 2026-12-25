@@ -63,12 +63,12 @@ export async function readBook(range: Range, filter: NumbersFilter, opts: { ctx?
   const [products, ordersOfBack, frozenOfBack] = await Promise.all([
     readProducts([...allLines, ...refundRead.lines, ...backRows, ...ads.byProduct].map((x) => x.productId).filter((id): id is string => !!id)),
     readOrders(backOrders, ctx),
-    frozenCostsOf(backOrders),
+    frozenCostsOf([...new Set(backRows.flatMap((b) => b.leftWith ?? []))]),
   ])
   const orderOf = new Map(ordersOfBack.map((l) => [l.orderId, l]))
   const back = backRows.map((b): GoodsBack => {
     const order = b.orderId ? orderOf.get(b.orderId) : undefined
-    const one = frozenOfBack.get(`${b.orderId}|${b.productId}`) ?? products.get(b.productId)?.costCents ?? null
+    const one = frozenOfBack.get(`${b.leftWith}|${b.productId}`) ?? products.get(b.productId)?.costCents ?? null
     return { returnId: b.returnId, day: dayOf(b.at, ctx.place.timeZone), channel: b.channel, market: order?.market ?? 'OTHER', country: order?.country ?? null, sku: b.sku, productId: b.productId, pieces: b.pieces, costEur: one === null ? null : Math.round(one * b.pieces) }
   })
 

@@ -668,7 +668,7 @@ export async function handleOrderUpdate(payload: ShopifyWebhookPayload, context?
  * ReturnId=payload.id). If found, ignore — Shopify retries on 5xx
  * and we don't want duplicate RMAs.
  */
-export async function handleRefundCreate(payload: ShopifyWebhookPayload): Promise<{ kind: 'created' | 'duplicate' | 'no_order' | 'no_lines'; returnId?: string }> {
+export async function handleRefundCreate(payload: ShopifyWebhookPayload): Promise<{ kind: 'created' | 'duplicate' | 'rest' | 'no_order' | 'no_lines'; returnId?: string }> {
   const refund = payload as any;
   const refundId = String(refund.id);
   const channelOrderId = refund.order_id != null ? String(refund.order_id) : null;
@@ -697,12 +697,13 @@ export async function handleRefundCreate(payload: ShopifyWebhookPayload): Promis
   //    create the Return with orderId=null so nothing is lost — a
   //    re-sync can attach it later via the channelReturnId pointer.
   let orderId: string | null = null;
+  let orderCurrency: string | null = null;
   if (channelOrderId) {
     const order = await (prisma as any).order.findFirst({
       where: { channel: 'SHOPIFY', channelOrderId },
       select: { id: true, currencyCode: true },
     });
-    if (order) orderId = order.id;
+    if (order) { orderId = order.id; orderCurrency = order.currencyCode ?? null; }
     else console.warn(`[ShopifyWebhooks] Refund ${refundId}: Shopify order ${channelOrderId} not found locally`);
   }
 
@@ -743,7 +744,25 @@ export async function handleRefundCreate(payload: ShopifyWebhookPayload): Promis
       orderItemId: null, // OrderItem mapping by line_item_id is a follow-up
     });
   }
+  // The rest of the money for a return that was paid in part: its own day and its own credit note, but no second return
+  // (services/returns/rest-of-refund.ts). Shopify names no line when a person pays only an amount.
+  const restOfReturn = async (): Promise<string | null> => {
+    const amountCents = refundedInAll(refund) ?? refundCents;
+    if (!orderId || amountCents <= 0) return null;
+    const { partlyPaidReturn, writeRestOfRefund } = await import('../services/returns/rest-of-refund.js');
+    const first = await partlyPaidReturn(orderId, itemCreates);
+    if (!first) return null;
+    const paidIn = (Array.isArray(refund.transactions) ? refund.transactions : []).map((t: any) => t?.currency).find((c: unknown) => typeof c === 'string');
+    const written = await writeRestOfRefund(first, { orderId, channel: 'SHOPIFY', channelRefundId: refundId, amountCents, currencyCode: currencyCode ?? paidIn ?? orderCurrency ?? 'EUR', at: refund.created_at ? new Date(refund.created_at) : new Date(), how: 'SHOPIFY', note: refund.note?.trim() || null });
+    if (written.made) {
+      const { afterMoneyMoved } = await import('../services/refunds/settle-refund.service.js');
+      await afterMoneyMoved({ warn: () => undefined, error: (...args: unknown[]) => logger.error('[ShopifyWebhooks] after the rest of a refund', { detail: String(args[1] ?? args[0]) }) }, { refundId: written.refundId!, returnId: written.id, orderId, channel: 'SHOPIFY', outcome: 'SKIPPED' }, first.rmaNumber, false);
+    }
+    return written.id;
+  };
   if (itemCreates.length === 0) {
+    const rest = await restOfReturn();
+    if (rest) return { kind: 'rest', returnId: rest };
     console.warn(`[ShopifyWebhooks] Refund ${refundId} has no mappable line items (shipping-only or gift card refund?) — skipping`);
     return { kind: 'no_lines' };
   }
@@ -757,6 +776,8 @@ export async function handleRefundCreate(payload: ShopifyWebhookPayload): Promis
     await recordChannelRefund(waiting, { how: 'SHOPIFY', at: refund.created_at ? new Date(refund.created_at) : new Date(), amountCents: refundedInAll(refund) ?? refundCents, currencyCode, channelRefundId: `gid://shopify/Refund/${refundId}` });
     return { kind: 'duplicate', returnId: waiting };
   }
+  const rest = await restOfReturn();
+  if (rest) return { kind: 'rest', returnId: rest };
 
   // 4) Compose the RMA. We mark it REFUNDED end-to-end because
   //    Shopify already issued the refund; the operator workflow

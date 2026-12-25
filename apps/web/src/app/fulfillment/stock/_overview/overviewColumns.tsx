@@ -126,7 +126,7 @@ const MenuCell = memo(function MenuCell({ data, context }: Cell) {
 })
 
 const ReorderHead = () => (
-  <span className={s.headLock} title="Kept here until Replenishment › Rules saves reorder points; then it moves there (RULING O4).">
+  <span className={s.headLock} title="When stock falls to this number, it is time to buy again.">
     Reorder at <Info size={11} aria-hidden />
   </span>
 )

@@ -12,7 +12,7 @@ import { Button, RadioCard } from '@/design-system/primitives'
 import { cancelReasons } from '../../fulfillment/outbound/_order/orderModalModel'
 import { useCancelInfo } from '../../fulfillment/outbound/_order/useCancelInfo'
 import { send } from '../_lib/api'
-import { cancelCost } from '../_lib/orderPanelModel'
+import { cancelCost, paidLabelWords, type PaidLabel } from '../_lib/orderPanelModel'
 import s from './cancelWindow.module.css'
 
 const BUYERS_OWN = { tone: 'info' as const, title: 'The buyer pressed Cancel. It does not count against the shop.', words: 'The size is free again when it is done.' }
@@ -32,7 +32,7 @@ export function CancelWindow({ order, buyerAsked, onClose, onDone }: { order: Pi
     setBusy(false)
     if (answer.error) setProblem(answer.status === 0 ? 'Nexus did not get an answer. Close this window and look at the order before you press again.' : answer.error)
     // 202: the channel has it and answers later; its words say so.
-    else onDone(answer.status === 202 ? (answer.data as { words?: string } | null)?.words ?? `${channel} has the cancel. Do not ship it.` : null)
+    else onDone(answer.status === 202 ? (answer.data as { words?: string } | null)?.words ?? `${channel} has the cancel. Do not ship it.` : paidLabelWords(order.number, (answer.data as { cleanup?: { labelsPaid?: PaidLabel[] } } | null)?.cleanup?.labelsPaid))
   }
   return (
     <Modal

@@ -1,11 +1,12 @@
 /**
- * Stock breach #13 — a cycle count is applied as counted − LIVE on hand, exactly once.
+ * Stock breach #13 — a cycle count is applied once, and never against the snapshot of its start.
  *
- * Before: reconcileItem moved the shelf by counted − the snapshot taken when the count was created. A sale between the
- * snapshot and the apply was booked twice (the sale, and again inside the variance); a second reconcile of the same
- * item could book again. Now the counted number is the truth at apply time: the movement is counted − on hand, read
- * under the product stock lock, and the item is claimed COUNTED → RECONCILED in the same transaction (a second apply
- * is refused, 409). The race (two applies at once) is in cycle-count-apply-once-postgres.vitest.test.ts.
+ * The counted number is the truth at the moment the line was COUNTED. What came or left between then and Apply has moved
+ * the shelf since, so Apply sets on hand to counted + those pieces, read under the product stock lock, and claims the item
+ * COUNTED → RECONCILED in the same transaction (a second apply is refused, 409). Before, Apply set on hand to the counted
+ * number itself: a sale between counting and Apply was given back, and the shop sold a piece it no longer had.
+ * Corrections of the books (another count, a channel's number) moved no piece and are left out.
+ * The race (two applies at once) is in cycle-count-apply-once-postgres.vitest.test.ts.
  *
  * Real SQL (PGlite with the production schema); the service and the route plugin are the real ones.
  */
@@ -59,6 +60,8 @@ describe('Stock breach #13 — a count applies counted − live, once', () => {
   })
   const record = (itemId: string, countedQuantity: number) => inside(() => cycleCount.recordCount({ itemId, countedQuantity }))
   const reconcile = (itemId: string) => inside(() => cycleCount.reconcileItem({ itemId }))
+  const move = (productId: string, change: number, reason: 'ORDER_PLACED' | 'SUPPLIER_DELIVERY' | 'WRITE_OFF' | 'INVENTORY_COUNT', notes?: string) =>
+    inside(() => movement.applyStockMovement({ productId, locationId: wh, change, reason, notes }))
   const state = (productId: string) => inside(async () => {
     const db = database.client
     const level = await db.stockLevel.findFirst({ where: { productId, locationId: wh } })
@@ -108,12 +111,100 @@ describe('Stock breach #13 — a count applies counted − live, once', () => {
     expect(await state(p.productId)).toEqual({ onHand: 9, totalStock: 9, counts: [] })
   })
 
-  it('a sale between the snapshot and the apply, and a real shortfall: only the shortfall is booked', async () => {
+  it('a sale after the line was counted stays sold: the shelf is counted − the sale, and the real shortfall is booked', async () => {
     const p = await seed(10)
     await record(p.itemId, 7)
-    await inside(() => movement.applyStockMovement({ productId: p.productId, locationId: wh, change: -1, reason: 'ORDER_PLACED' }))
+    await move(p.productId, -1, 'ORDER_PLACED')
     await reconcile(p.itemId)
-    expect(await state(p.productId)).toEqual({ onHand: 7, totalStock: 7, counts: [-2] })
+    // Old rule: 7 − 9 = −2 → 7: the piece that left after counting came back. Now 7 − 1 − 9 = −3 → 6.
+    expect(await state(p.productId)).toEqual({ onHand: 6, totalStock: 6, counts: [-3] })
+  })
+
+  it('counted right, then three leave: Apply books nothing and the three stay gone', async () => {
+    const p = await seed(10)
+    await record(p.itemId, 10)
+    await move(p.productId, -3, 'ORDER_PLACED')
+    const item = await reconcile(p.itemId)
+    expect(item.reconciledMovementId).toBeNull()
+    expect(await state(p.productId)).toEqual({ onHand: 7, totalStock: 7, counts: [] })
+  })
+
+  it('goods that come in after the line was counted are kept, one sale before it is not taken twice', async () => {
+    const p = await seed(10)
+    await move(p.productId, -1, 'ORDER_PLACED')
+    await record(p.itemId, 8)
+    await move(p.productId, 5, 'SUPPLIER_DELIVERY')
+    await reconcile(p.itemId)
+    expect(await state(p.productId)).toEqual({ onHand: 13, totalStock: 13, counts: [-1] })
+  })
+
+  it('a second count of the same product corrected the books, it moved no piece: the shortfall is booked once', async () => {
+    const p = await seed(12)
+    const other = await inside(async () => {
+      const count = await database.client.cycleCount.create({ data: { locationId: wh, status: 'IN_PROGRESS' } })
+      return database.client.cycleCountItem.create({ data: { cycleCountId: count.id, productId: p.productId, sku: 'SAME', expectedQuantity: 12, status: 'PENDING' } })
+    })
+    await record(p.itemId, 10)
+    await record(other.id, 10)
+    await reconcile(other.id)
+    await reconcile(p.itemId)
+    expect(await state(p.productId)).toEqual({ onHand: 10, totalStock: 10, counts: [-2] })
+  })
+
+  it('damage written off after counting and taken back again leaves the counted number', async () => {
+    const p = await seed(10)
+    await record(p.itemId, 10)
+    await move(p.productId, -2, 'WRITE_OFF')
+    // The page's Undo writes the number before back as a count, marked [UNDO].
+    await move(p.productId, 2, 'INVENTORY_COUNT', '[UNDO]')
+    await reconcile(p.itemId)
+    expect((await state(p.productId)).onHand).toBe(10)
+  })
+
+  it('more left than was counted: on hand stops at 0', async () => {
+    const p = await seed(10)
+    await record(p.itemId, 2)
+    await move(p.productId, -5, 'ORDER_PLACED')
+    await reconcile(p.itemId)
+    expect((await state(p.productId)).onHand).toBe(0)
+  })
+
+  it('counted again: only what moved after the last count is added', async () => {
+    const p = await seed(10)
+    await record(p.itemId, 10)
+    await move(p.productId, -3, 'ORDER_PLACED')
+    await record(p.itemId, 6)
+    await reconcile(p.itemId)
+    expect((await state(p.productId)).onHand).toBe(6)
+  })
+
+  it('the count read says per line what moved since it was counted, so the page shows what Apply books', async () => {
+    const p = await seed(10)
+    await record(p.itemId, 10)
+    await move(p.productId, -3, 'ORDER_PLACED')
+    const { readCycleCount } = await import('./stock/stock-read.service.js')
+    const read = await inside(() => readCycleCount(p.countId))
+    expect(read?.items[0]).toMatchObject({ onHandNow: 7, movedSinceCounted: -3 })
+  })
+
+  it('a count that waited on a phone without signal keeps the time it was typed', async () => {
+    const p = await seed(10)
+    await inside(() => database.client.cycleCount.update({ where: { id: p.countId }, data: { startedAt: new Date(Date.now() - 3_600_000) } }))
+    const typed = new Date(Date.now() - 600_000)
+    await move(p.productId, -3, 'ORDER_PLACED')
+    const url = `/api/fulfillment/cycle-counts/${p.countId}/items/${p.itemId}`
+    const sent = await app.inject({ method: 'PATCH', url, payload: { countedQuantity: 10, countedAt: typed.toISOString() } })
+    expect(sent.statusCode, sent.body).toBe(200)
+    expect(sent.json().item.countedAt).toBe(typed.toISOString())
+    await reconcile(p.itemId)
+    expect((await state(p.productId)).onHand).toBe(7)
+    // A time before the count began, or in the future, is not believed: the server's own clock counts.
+    const q = await seed(4)
+    await inside(() => database.client.cycleCount.update({ where: { id: q.countId }, data: { startedAt: new Date() } }))
+    for (const at of [new Date(Date.now() - 86_400_000), new Date(Date.now() + 86_400_000)]) {
+      const answer = await app.inject({ method: 'PATCH', url: `/api/fulfillment/cycle-counts/${q.countId}/items/${q.itemId}`, payload: { countedQuantity: 4, countedAt: at.toISOString() } })
+      expect(Math.abs(Date.parse(answer.json().item.countedAt) - Date.now())).toBeLessThan(60_000)
+    }
   })
 
   it('the count publishes inventory.stock_changed in the same transaction (through the one writer)', async () => {

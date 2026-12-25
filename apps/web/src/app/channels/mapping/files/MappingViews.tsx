@@ -7,8 +7,10 @@
  *   Values and sizes   (`values`)    how our words become the words of each market
  *   File mappings      (`files`)     which column of a channel's file goes into which field
  *   eBay look          (`look`)      the frame around the text on eBay, and the order of colours and sizes
+ *
+ * `?feed=1` opens the rules of the product file for Google and Meta over any part (before: a page of Marketing).
  */
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { History as HistoryIcon } from 'lucide-react'
 import { Tabs } from '@/design-system/components'
@@ -18,6 +20,7 @@ import { AreaPage } from '../../../fulfillment/_area/AreaShell'
 import { query, useRead } from '../../_lib/api'
 import { historyHref } from '../../_lib/channelsRoutes'
 import type { ValuesHead } from '../../_lib/types'
+import { FeedRules } from '../_feed/FeedRules'
 import { EbayLook } from '../_look/EbayLook'
 import { ValuesView } from '../_values/ValuesView'
 import { FileMappingsView } from './FileMappingsView'
@@ -29,6 +32,7 @@ export function MappingFrame({ actions, children }: { actions?: ReactNode; child
   const router = useRouter(), search = useSearchParams()
   const active = readMappingView(search.get('view'))
   const values = useRead<ValuesHead>('/channel-desk/values')
+  const [feed, setFeed] = useState(search.get('feed') === '1')
   return (
     <AreaPage title="Field mapping" kind="sheet" actions={actions ?? <Button asChild size="sm"><Link href={query(historyHref, { kind: 'channels' })}><HistoryIcon size={13} aria-hidden /> History</Link></Button>}>
       <div className={styles.frame} data-channels-area="">
@@ -36,9 +40,11 @@ export function MappingFrame({ actions, children }: { actions?: ReactNode; child
           <Tabs ariaLabel="Parts of field mapping" size="sm" overflow="scroll" active={active}
             tabs={[{ id: 'rules', label: 'Push rules' }, { id: 'values', label: 'Values and sizes', count: values.data?.missing || undefined }, { id: 'files', label: 'File mappings' }, { id: 'look', label: 'eBay look' }]}
             onChange={(id) => { if (id !== active) router.replace(mappingViewHref(search.toString(), id as MappingView), { scroll: false }) }} />
+          <Button size="sm" variant="quiet" onClick={() => setFeed(true)}>Rules for Google and Meta</Button>
         </div>
         {children}
       </div>
+      {feed && <FeedRules onClose={() => { setFeed(false); if (search.get('feed')) router.replace(mappingViewHref(search.toString(), active), { scroll: false }) }} />}
     </AreaPage>
   )
 }

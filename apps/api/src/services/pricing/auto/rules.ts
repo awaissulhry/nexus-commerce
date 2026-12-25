@@ -2,7 +2,7 @@
  * The rules of Auto-pricing. A rule looks at a price and may WISH for another one, with its reason. It never changes a
  * price: a person presses "Use this price" (the Owner's word of 24 December 2026).
  *
- * No wish ever goes under a floor (the typed one and the worked-out one alike) or over a ceiling, touches a price that is
+ * No wish ever goes under a floor (the typed one and the worked-out one alike: the higher counts) or over a ceiling, touches a price that is
  * in a sale, or crosses money. Pure: the facts come from the Prices read (`auto-run.ts`).
  */
 import { keepOf, lowestPriceFor, type PriceParts } from '@nexus/shared/price-keep'
@@ -38,6 +38,8 @@ export const isKind = (value: string): value is RuleKind => value in KINDS
 
 export interface RuleFacts {
   cell: PriceCell
+  /** What a price must leave: the smallest margin of the product, or 15 %. */
+  minMargin: number
   currency: string
   parts: PriceParts | null
   /** The last look at the sellers, not older than a day (Amazon only). */
@@ -65,13 +67,16 @@ export function inside(wish: number, cell: PriceCell, floorCents = cell.floorCen
   return price
 }
 
+/** Under this no rule wishes for a price: the floor of the price, or what covers all costs and the margin, whichever is higher. */
+const lowestFor = (f: Pick<RuleFacts, 'cell' | 'parts' | 'minMargin'>): number | null => Math.max(f.cell.floorCents ?? 0, (f.parts && lowestPriceFor(f.parts, f.minMargin)) ?? 0) || null
+
 export function wishOf(kind: RuleKind, params: RuleParams, f: RuleFacts): Wish | null {
   const { cell, currency } = f
   if (cell.off || cell.normalCents === null || cell.sale) return null
   const now = cell.normalCents
   const say = (value: number) => money(value, currency)
   const own = params.leaveAtLeast && f.parts ? lowestPriceFor(f.parts, params.leaveAtLeast) : null
-  const floor = Math.max(cell.floorCents ?? 0, own ?? 0) || null
+  const floor = Math.max(lowestFor(f) ?? 0, own ?? 0) || null
   const at = (wish: number) => inside(wish, cell, floor)
   const rested = f.answeredDaysAgo === null || f.answeredDaysAgo >= (params.everyDays ?? 0)
   switch (kind) {
@@ -158,7 +163,7 @@ export function oldWish(r: OldRule, f: RuleFacts, market: { boxCents: number | n
   if (cell.off || cell.normalCents === null || cell.sale) return null
   const eur = (value: number | null) => (value === null ? null : value / 100)
   const pick = pickPrice({ ...r, strategy: r.strategy as RepricingStrategyV2 }, { currentPrice: cell.normalCents / 100, buyBoxPrice: eur(market.boxCents), lowestCompPrice: eur(market.lowestCents), maxMarginWinPrice: eur(market.wonCents) }, now)
-  const price = pick.changed ? inside(Math.round(pick.price * 100), cell) : null
+  const price = pick.changed ? inside(Math.round(pick.price * 100), cell, lowestFor(f)) : null
   if (price === null) return null
   const seller = r.strategy.startsWith('beat_lowest') ? market.lowestCents : market.boxCents
   return {

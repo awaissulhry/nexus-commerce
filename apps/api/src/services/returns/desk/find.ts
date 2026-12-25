@@ -17,7 +17,7 @@ import { shipToOf } from '../../orders/ship-to.js'
 import { readProducts } from '../../numbers/products.js'
 import { channelLabel } from '../../pim/matrix-cells.js'
 import { amazonKeepsReturn, createReturn, generateRmaNumber, type ReturnWho } from '../return-actions.service.js'
-import { resolveReturnLines, findReturnOrder } from '../resolve-return-lines.js'
+import { findReturnOrder, moreThanSold, resolveReturnLines, type ReturnLine } from '../resolve-return-lines.js'
 import { goodsWhere, statusAfterGoods } from '../return-facts.js'
 import { no, NOT_HERE, type Answer } from './decide.js'
 import { buyerName, deskContext, readDesk, type DeskContext } from './facts.js'
@@ -197,12 +197,15 @@ export async function matchOrder(id: string, orderId: unknown, who: ReturnWho): 
     return { ok: true, body: { id: waiting.id, words: `The buyer asked for it: this is the parcel of ${waiting.rmaNumber}.` } }
   }
   // Its lines, where they are in the order. A piece that is not in it stays: somebody sent another thing.
-  const lines = new Map<string, { orderItemId: string | null; productId: string | null }>()
+  const lines = new Map<string, ReturnLine>()
   for (const item of ret.items) {
     const hit = await resolveReturnLines([{ productId: item.productId, sku: item.sku, quantity: item.quantity }], order, order.channel)
     if ('lines' in hit) lines.set(item.id, hit.lines[0])
   }
   await prisma.$transaction(async (tx) => {
+    // Two parcels tied to one order at the same moment: a piece that the other one took a moment ago is not counted twice.
+    const tied: ReturnLine[] = []
+    for (const [itemId, line] of [...lines]) if (await moreThanSold(tx, order, [...tied, line])) lines.delete(itemId); else tied.push(line)
     for (const [itemId, line] of lines) await tx.returnItem.update({ where: { id: itemId }, data: { orderItemId: line.orderItemId, ...(line.productId ? { productId: line.productId } : {}) } })
     const { count } = await tx.return.updateMany({ where: { id, orderId: null }, data: { orderId: order.id, channel: order.channel, marketplace: order.marketplace, authorizedAt: new Date(), ...(order.currencyCode ? { currencyCode: order.currencyCode } : {}), version: { increment: 1 } } })
     if (count) await tx.auditLog.create({ data: { userId: who.userId, ip: who.ip, entityType: 'Return', entityId: id, action: 'match-order', after: { orderId: order.id, number: order.channelOrderId } } })

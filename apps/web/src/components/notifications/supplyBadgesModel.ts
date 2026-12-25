@@ -4,15 +4,16 @@
  *
  * "How many SKUs need THAT page now. Red when an Out SKU is inside, amber otherwise."
  *
- * ONE read, the route lane F's Stock page already uses (GET /api/fulfillment/supply, supply-status.service.ts
- * listSupplyStatuses), one row only (`?pageSize=1`): the badges need the page totals, not the rows.
+ * ONE read of its own, GET /api/fulfillment/supply/badges (supply-status.service.ts supplyBadgeCounts): the server counts the
+ * level each SKU was last checked with. The list (`?pageSize=1`, until 25 December 2026) worked the whole shop out for these
+ * few numbers, each minute, in every open tab.
  *   countsByPage   at-risk SKUs (Out, Critical, Low) per page that acts: the badge number.
  *   outByPage      the Out SKUs among them per page: a page with one is red.
  */
 import type { SupplyPage } from '@nexus/shared/supply-status'
 import { SUPPLY_PATH } from '@/app/fulfillment/_area/supply/stockSupplyModel'
 
-export const SUPPLY_BADGES_URL = `${SUPPLY_PATH}?pageSize=1`
+export const SUPPLY_BADGES_URL = `${SUPPLY_PATH}/badges`
 
 export type SupplyBadgeTone = 'danger' | 'warning'
 

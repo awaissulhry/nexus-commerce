@@ -31,7 +31,7 @@ export interface SupplierTabProps {
 }
 
 const R = '/api/fulfillment/replenishment'
-const CLEAR_LATER = 'Coming later: clearing the preferred supplier needs a backend change (S14)'
+const CLEAR_LATER = 'Coming later: no preferred supplier at all. Today: press “Make preferred” on another one.'
 
 export function SupplierTab({ row, detail, narrow, productId, comparison, onChanged }: SupplierTabProps) {
   const [busy, setBusy] = useState<string | null>(null)
@@ -81,7 +81,7 @@ export function SupplierTab({ row, detail, narrow, productId, comparison, onChan
                   leadWords(c),
                   c.moq,
                   c.casePack ?? '—',
-                  <span key="t" title="Not in the supplier read yet">—</span>,
+                  <span key="t" title="Not shown here yet">—</span>,
                   c.isCurrentlyPreferred
                     ? <Button size="sm" touch={narrow} heldReason={CLEAR_LATER}>Clear</Button>
                     : <Button size="sm" touch={narrow} heldReason={busy ? 'Working…' : null} onClick={() => void makePreferred(c.supplierId)}>Make preferred</Button>,

@@ -17,6 +17,7 @@ import type { StepProps } from '../ListWizardClient'
 import { Modal, ModalFooter } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { DateField } from '@/design-system/components/DateField'
+import { dayWords } from '@/app/fulfillment/_lib/whenWords'
 import '@/design-system/styles/tokens.css'
 import '@/design-system/styles/components.css'
 
@@ -659,7 +660,7 @@ function ApplyFlow({
             <p className="text-md text-emerald-800">
               ✨ Approved on{' '}
               {app.approvedAt
-                ? new Date(app.approvedAt).toLocaleDateString()
+                ? dayWords(app.approvedAt)
                 : ''}{' '}
               — every future {app.brandName} listing on Amazon{' '}
               {marketplace} now skips this step automatically.
@@ -670,7 +671,7 @@ function ApplyFlow({
               <div>
                 Rejected
                 {app.rejectedAt
-                  ? ` on ${new Date(app.rejectedAt).toLocaleDateString()}`
+                  ? ` on ${dayWords(app.rejectedAt)}`
                   : ''}
                 .
               </div>

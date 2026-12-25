@@ -693,6 +693,7 @@ function MappingWorkspace() {
                 >
                   <NexusGrid<MappingRow>
                     {...SHEET_GRID_OPTIONS}
+                    suppressLastEmptyLineOnPaste
                     fill
                     rowData={rows}
                     columnDefs={columnDefs}

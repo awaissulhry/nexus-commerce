@@ -31,7 +31,7 @@ import { recordCronRun } from '../utils/cron-observability.js'
 import { schedulePendingOrders } from '../services/reviews/review-scheduler.service.js'
 import { readShopReviewPage, reviewLinkFor, type ShopReviewPage } from '../services/reviews/review-links.service.js'
 import { sendReviewRequestEmail } from '../services/reviews/review-request-email.service.js'
-import { requestTextLanguageFor, ruleTextFor } from '@nexus/shared/review-request-text'
+import { ruleTextFor } from '@nexus/shared/review-request-text'
 import {
   AMAZON_SOLICITATION_MAX_DAYS,
   AMAZON_SOLICITATION_MIN_DAYS,
@@ -41,7 +41,7 @@ import {
   outsideWindowUpdate,
 } from '../services/reviews/amazon-solicitations.service.js'
 import { sendSentimentCheckEmail } from '../services/reviews/sentiment-check-email.service.js'
-import { shipToCountryOf } from '../services/orders/ship-to.js'
+import { nameForBuyer } from '../services/messages/automation/compose.js'
 import { buyerLanguageOf } from '../services/outside/buyer-language.js'
 import { readReviewMailerState } from '../services/reviews/review-mailer-state.service.js'
 import { ANSWERED_CODE, ANSWERED_WORDS, EBAY_ASKS_CODE, EBAY_ASKS_WORDS, MAX_TRIES, RETRY_BACKOFF_HOURS } from '../services/reviews/review-queue-words.js'
@@ -227,7 +227,7 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
           items: {
             take: 1,
             select: {
-              product: { select: { name: true, productType: true } },
+              product: { select: { id: true, name: true, productType: true, parentId: true, parent: { select: { name: true } } } },
             },
           },
         },
@@ -320,7 +320,7 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
             const result = await sendSentimentCheckEmail({
               to: order.customerEmail,
               customerName: order.customerName,
-              productName: order.items[0]?.product?.name ?? null,
+              productName: await nameForBuyer(order.items[0]?.product, buyerLanguageOf(order)),
               baseUrl: `${baseUrl}/r/${sentimentCheck.token}`,
               channelOrderId: order.channelOrderId,
               // The same rule as the page behind its links (services/outside/buyer-language.ts).
@@ -515,16 +515,16 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
           continue
         }
         const firstProduct = order.items[0]?.product ?? null
-        // Italian for Italy, English for every other market. N3 — the asking rule's own text for that language when it
-        // has one that passes the check (side B of an A/B split asks with B's); else the standard text, as before.
-        const locale = requestTextLanguageFor(order.marketplace ?? shipToCountryOf(order))
+        // The language of the order, as the "How was it?" mail and the pages behind it. N3 — the asking rule's own text for that
+        // language when it has one that passes the check (side B of an A/B split asks with B's); else the standard text.
+        const locale = buyerLanguageOf(order)
         const result = await sendReviewRequestEmail({
           to: order.customerEmail,
           customerName: order.customerName,
           channelOrderId: order.channelOrderId,
           channel: order.channel,
           marketplace: order.marketplace,
-          productName: firstProduct?.name ?? null,
+          productName: await nameForBuyer(firstProduct, locale),
           productType: firstProduct?.productType ?? null,
           reviewUrl: await reviewLink(order.channel),
           locale,

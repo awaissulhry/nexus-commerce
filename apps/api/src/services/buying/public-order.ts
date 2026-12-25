@@ -7,6 +7,8 @@
  * The page never shows our stock, our sales or our selling prices. It always says what happened: a link stays readable after
  * the answer. (Until 2026-12-24 a "no" cleared the link, and the page said "link unavailable" after a good press.)
  *
+ * The link ends with the order (2026-12-25): cancelled or all here, the page says so and shows no line and no price any more.
+ *
  * Every answer is written under a lock on the order: it never moves an order backwards that goods already arrived for, and
  * an order that was cancelled or put in the bin takes no answer.
  */
@@ -18,6 +20,7 @@ import { buildFactoryPoPdf } from '../supply/factory-po-document.service.js'
 import { ensureExpectedShipment, retireExpectedShipments } from '../supply/inbound-shipment.service.js'
 import { BuyingError } from './buying-error.js'
 import { dayIn } from './edit-draft.js'
+import { assertPriced, shownPrice, shownTotal } from './line-price.js'
 import { groupLines } from './order-lines.js'
 import { countryWords, placeOf } from './order-place.js'
 import { languageOf, noteForSupplier, pdfLanguage } from './order-words.js'
@@ -45,6 +48,9 @@ const sameDay = (a: Date | null, b: Date | null) => a?.toISOString().slice(0, 10
 export const askedForNewDate = (po: { expectedDeliveryDate: Date | null; supplierConfirmedDeliveryDate: Date | null }) =>
   !!po.supplierConfirmedDeliveryDate && !!po.expectedDeliveryDate && po.supplierConfirmedDeliveryDate > po.expectedDeliveryDate && !sameDay(po.supplierConfirmedDeliveryDate, po.expectedDeliveryDate)
 
+/** Nothing of the order stands behind the link any more: a newer link went out, it is too old, the order was cancelled, or all is here. */
+const linkEnded = (po: Pick<Order, 'status'>, state: PublicState) => state === 'replaced' || state === 'expired' || state === 'cancelled' || (state === 'received' && po.status === 'RECEIVED')
+
 function stateOf(po: Order, current: boolean, now: Date): PublicState {
   if (po.status === 'CANCELLED' || po.deletedAt) return po.supplierDeclinedAt && !po.declineSettledAt && !po.deletedAt ? 'declined' : 'cancelled'
   if (!current || po.status === 'DRAFT' || po.status === 'REVIEW') return 'replaced'
@@ -60,7 +66,9 @@ function stateOf(po: Order, current: boolean, now: Date): PublicState {
  */
 const publicGroups = async (items: Order['items']) => (await groupLines(items, { forSupplier: true })).map((g) => ({
   key: g.key, name: g.name, colour: g.colour, sku: g.sku, photoUrl: g.photoUrl, pieces: g.pieces, eachCents: g.unitCostCents, sumCents: g.cents,
-  cells: g.cells.map((c) => ({ sku: c.sku, label: c.label, theirNumber: c.theirNumber, quantity: c.quantity, note: c.note, ...(g.unitCostCents == null ? { eachCents: c.unitCostCents } : {}) })),
+  /** All of it is free of charge: the page says it instead of 0.00. */
+  free: g.cells.every((c) => c.freeOfCharge),
+  cells: g.cells.map((c) => ({ sku: c.sku, label: c.label, theirNumber: c.theirNumber, quantity: c.quantity, note: c.note, ...(c.freeOfCharge ? { free: true } : {}), ...(g.unitCostCents == null ? { eachCents: c.unitCostCents } : {}) })),
 }))
 
 export async function readPublicOrder(token: string, now = new Date()) {
@@ -72,24 +80,24 @@ export async function readPublicOrder(token: string, now = new Date()) {
   const language = languageOf(po, po.supplier)
   const place = placeOf(po.shipToAddress, po.warehouse)
   // An old link says only that there is a newer one: its order may show numbers this mail never named.
-  const closed = state === 'replaced' || state === 'expired'
+  const closed = linkEnded(po, state)
   return {
     state, language,
     company: { name: brand?.companyName ?? null, logoUrl: brand?.logoUrl ?? null, email: brand?.contactEmail ?? null, phone: brand?.contactPhone ?? null },
     poNumber: po.poNumber,
     supplier: po.supplier ? { name: po.supplier.name } : null,
-    linkUntil: po.supplierAckExpiresAt, canAskNewLink: closed && !po.deletedAt && CAN_ANSWER.includes(po.status), linkAsked: !!po.supplierLinkAskedAt,
+    linkUntil: po.supplierAckExpiresAt, canAskNewLink: (state === 'replaced' || state === 'expired') && !po.deletedAt && CAN_ANSWER.includes(po.status), linkAsked: !!po.supplierLinkAskedAt,
     // Until the new page is live, the page that suppliers have open reads these too.
-    status: po.status, expired: closed, supplierAckExpiresAt: po.supplierAckExpiresAt,
+    status: po.status, expired: state === 'replaced' || state === 'expired', supplierAckExpiresAt: po.supplierAckExpiresAt,
     canAnswer: current && ['ask', 'changed', 'confirmed', 'new_date', 'declined'].includes(state),
     answeredAt: po.supplierDeclinedAt ?? po.supplierConfirmedAt, answeredBy: po.supplierAnsweredBy, declineReason: po.supplierDeclineReason, theirNumber: po.supplierReference,
     ...(closed ? { currencyCode: po.currencyCode, totalCents: 0, items: [], expectedDeliveryDate: null, supplierConfirmedAt: null, supplierConfirmedDeliveryDate: null, notes: null } : {
-      currencyCode: po.currencyCode, totalCents: po.totalCents, pieces: po.items.reduce((n, i) => n + i.quantityOrdered, 0),
+      currencyCode: po.currencyCode, totalCents: shownTotal(po.totalCents, po.items), pieces: po.items.reduce((n, i) => n + i.quantityOrdered, 0),
       expectedDeliveryDate: po.expectedDeliveryDate, supplierConfirmedDeliveryDate: po.supplierConfirmedDeliveryDate, supplierConfirmedAt: po.supplierConfirmedAt,
       deliverTo: place ? { city: place.city, country: countryWords(place.country, language === 'zh' ? 'zh-CN' : language), lines: place.lines.filter((l) => l !== countryWords(place.country)) } : null,
       payment: po.paymentTerms ?? po.supplier?.paymentTerms ?? null,
       notes: noteForSupplier(po.notes), groups: await publicGroups(po.items),
-      items: po.items.map((i) => ({ sku: i.sku, supplierSku: i.supplierSku, quantityOrdered: i.quantityOrdered, eachCents: i.unitCostCents, note: i.note })),
+      items: po.items.map((i) => ({ sku: i.sku, supplierSku: i.supplierSku, quantityOrdered: i.quantityOrdered, eachCents: shownPrice(i), note: i.note })),
       pdfHref: `/api/po/ack/${encodeURIComponent(token)}/order.pdf`,
     }),
   }
@@ -129,7 +137,7 @@ const keepAnswer = (tx: Tx, po: { id: string; supplierId: string | null }, body:
 
 /** "They said yes" or "They said no" on the phone: the same as their own press on the page. */
 export async function answerHeard(id: string, input: { yes?: unknown; date?: unknown; reason?: unknown }, userId: string | null) {
-  const { link } = await orderLink(id, userId)
+  const { link } = await orderLink(id, userId, { toAnswer: true })
   const token = link.slice(link.lastIndexOf('/') + 1)
   return input.yes === false ? declineOrder(token, { reason: input.reason }, { userId }) : confirmOrder(token, { confirmedDeliveryDate: input.date }, { userId })
 }
@@ -208,12 +216,13 @@ export async function askNewLink(token: string): Promise<{ ok: true; mailed: boo
   // One mail an hour at most: anybody with the old link can press the button.
   const recent = await prisma.supplierComm.findFirst({ where: { purchaseOrderId: po.id, channel: 'EMAIL', mailState: 'SENT', sentAt: { gt: new Date(Date.now() - 3_600_000) } }, select: { id: true } })
   if (recent) return { ok: true, mailed: true }
-  const mail = await mailOrder(po.id, { actor: null })
-  if (mail.state !== 'SENT') {
+  // An old order with a line without a price goes out by no door: then the wish stands on the order, and a person types the price.
+  const mail = await mailOrder(po.id, { actor: null }).catch((error) => { if (error instanceof BuyingError) return null; throw error })
+  if (mail?.state !== 'SENT') {
     await prisma.purchaseOrder.update({ where: { id: po.id }, data: { supplierLinkAskedAt: new Date() } })
     publishPoEvent({ type: 'po.updated', poId: po.id, reason: 'supplier-asks-link', ts: Date.now() })
   }
-  return { ok: true, mailed: mail.state === 'SENT' }
+  return { ok: true, mailed: mail?.state === 'SENT' }
 }
 
 /** The same PDF as in the mail, for the one order of a working link. */
@@ -221,11 +230,13 @@ export async function publicPdf(token: string) {
   const found = await findByLink(token)
   if (!found) throw GONE()
   const state = stateOf(found.po, found.current, new Date())
-  if (state === 'replaced' || state === 'expired') throw new BuyingError('LINK_ENDED', 'This link has ended. Ask for a new one.', 410)
+  if (linkEnded(found.po, state)) throw new BuyingError('LINK_ENDED', state === 'cancelled' ? 'The buyer cancelled this order.' : state === 'received' ? 'All goods of this order are here: it is closed.' : 'This link has ended. Ask for a new one.', 410)
   return (await buildFactoryPoPdf(found.po.id, { locale: pdfLanguage(languageOf(found.po, found.po.supplier)) })) ?? (() => { throw GONE() })()
 }
 
 // ── the approver ─────────────────────────────────────────────────────────────────────────────────────────────────────
+/** The order was changed after the mail (then it is asked anew), or the link was never one of ours. */
+const APPROVER_GONE = () => new BuyingError('LINK_UNKNOWN', 'This link does not count any more: the order was changed, or a newer mail was sent. Please open the newest mail.', 404)
 export type ApproverState = 'ask' | 'approved' | 'declined' | 'closed' | 'expired'
 const approverState = (po: { status: string; deletedAt: Date | null; approverAckExpiresAt: Date | null; approvedAt: Date | null; cancelledReason: string | null }): ApproverState => {
   if (po.deletedAt || po.status === 'CANCELLED') return 'closed'
@@ -236,24 +247,24 @@ const approverState = (po: { status: string; deletedAt: Date | null; approverAck
 
 export async function readApproverOrder(token: string) {
   const po = token ? await prisma.purchaseOrder.findFirst({ where: { approverAckToken: token }, include: READ }) : null
-  if (!po) throw new BuyingError('LINK_UNKNOWN', 'Invalid or revoked link', 404)
+  if (!po) throw APPROVER_GONE()
   const brand = await prisma.brandSettings.findFirst({ select: { companyName: true, logoUrl: true } })
   const place = placeOf(po.shipToAddress, po.warehouse)
   return {
     state: approverState(po), company: { name: brand?.companyName ?? null, logoUrl: brand?.logoUrl ?? null },
-    poNumber: po.poNumber, status: po.status, currencyCode: po.currencyCode, totalCents: po.totalCents, pieces: po.items.reduce((n, i) => n + i.quantityOrdered, 0),
+    poNumber: po.poNumber, status: po.status, currencyCode: po.currencyCode, totalCents: shownTotal(po.totalCents, po.items), pieces: po.items.reduce((n, i) => n + i.quantityOrdered, 0),
     expectedDeliveryDate: po.expectedDeliveryDate, notes: noteForSupplier(po.notes), goesOutAfter: po.sendWhenApproved === true,
     expired: approverState(po) === 'expired', approverAckExpiresAt: po.approverAckExpiresAt,
     supplier: po.supplier ? { name: po.supplier.name, email: po.supplier.email } : null, deliverTo: place ? { city: place.city, lines: place.lines } : null,
     groups: await publicGroups(po.items),
-    items: po.items.map((i) => ({ sku: i.sku, quantityOrdered: i.quantityOrdered, eachCents: i.unitCostCents, note: i.note })),
+    items: po.items.map((i) => ({ sku: i.sku, quantityOrdered: i.quantityOrdered, eachCents: shownPrice(i), note: i.note })),
   }
 }
 
 async function lockForApprover(tx: Tx, token: string) {
   const [row] = token ? await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "PurchaseOrder" WHERE "approverAckToken" = ${token} FOR UPDATE` : []
-  if (!row) throw new BuyingError('LINK_UNKNOWN', 'Invalid or revoked link', 404)
-  const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: row.id } })
+  if (!row) throw APPROVER_GONE()
+  const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: row.id }, include: { items: { select: { sku: true, quantityOrdered: true, unitCostCents: true, freeOfCharge: true } } } })
   const state = approverState(po)
   if (state === 'expired') throw new BuyingError('LINK_ENDED', 'Link has expired. Please ask the buyer to re-submit for review.', 410)
   if (state !== 'ask') throw new BuyingError('ANSWERED', po.deletedAt ? 'This order was deleted.' : `PO is currently ${po.status}; nothing to approve.`)
@@ -265,6 +276,7 @@ export async function approveByLink(token: string): Promise<{ ok: true; approved
   const at = new Date()
   const po = await prisma.$transaction(async (tx) => {
     const po = await lockForApprover(tx, token)
+    assertPriced(po.poNumber, po.items)
     await tx.purchaseOrder.update({ where: { id: po.id }, data: { status: 'APPROVED', approvedAt: at, approvedByUserId: 'approver-email', cancelledReason: null, version: { increment: 1 } } })
     return po
   })

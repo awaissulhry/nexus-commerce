@@ -11,6 +11,7 @@ let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_target, property) => Reflect.get(database.client, property) }) }))
 import type { OrderWindowData } from '@nexus/shared/orders'
 import { setManualReviewState } from '../customers/customer-update.service.js'
+import { saveOrderTaxData } from '../customers/tax-data.js'
 import { releaseOrders, snoozeOrders } from '../fulfillment/ship-queue-actions.service.js'
 import { orderHistory } from './order-history.js'
 import { orderWindow } from './order-window.js'
@@ -108,13 +109,27 @@ describe('the order window', () => {
     expect((await open('w-off')).steps.map((s) => s.id)).toEqual(['placed', 'cancelled'])
   })
   it('🔴 an eBay order: at home the VAT is known; to another country the window says why no invoice can be made, and lets a person set the VAT', async () => {
-    const [home, abroad] = [await order('w-ebay', { channel: 'EBAY', marketplace: 'EBAY-GLOBAL' }), await order('w-ebay-de', { channel: 'EBAY', marketplace: 'EBAY-GLOBAL', shippingAddress: { countryCode: 'DE' } })]
+    const [home, abroad] = [await order('w-ebay', { channel: 'EBAY', marketplace: 'EBAY-GLOBAL' }), await order('w-ebay-de', { channel: 'EBAY', marketplace: 'EBAY-GLOBAL', shippingAddress: { fullName: 'Marco Prova', countryCode: 'DE' } })]
     await inside(() => db().brandSettings.create({ data: { companyName: 'Prova', addressLines: ['Via Prova 1', '10100 Torino'], piva: 'IT11111111111' } }))
     expect((await open(home)).papers).toMatchObject({ invoiceHeld: null, lineVat: { usual: 22 } })
     expect((await open(abroad)).papers).toMatchObject({ invoiceHeld: expect.stringContaining('goes to Germany'), lineVat: { usual: null } })
     await inside(() => db().orderItem.updateMany({ where: { orderId: abroad }, data: { itVatRatePct: 22 } }))
     expect((await open(abroad)).papers.invoiceHeld).toBeNull()
     expect((await open('w-open')).papers.lineVat).toEqual({ usual: 22 })
+  })
+  it('🔴 nobody knows the name: the window says why and what is known, a person types it, and the invoice is free', async () => {
+    const id = await order('w-nameless', { channel: 'AMAZON', customerName: 'Amazon customer', customerEmail: '', shippingAddress: { City: 'Torino', PostalCode: '10100', CountryCode: 'IT' } })
+    const { papers, actions } = await open(id)
+    expect(papers.invoiceHeld).toContain('Press “Add buyer”')
+    expect(actions.invoice.held).toBe(papers.invoiceHeld)
+    expect(papers.buyer).toEqual({ start: { name: '', street: '', postalCode: '10100', city: 'Torino', country: 'IT' }, typed: false, missing: true, hint: 'Amazon does not give Nexus the name of the buyer. Ask the buyer.' })
+    expect((await open(id, { ...owner, can: (right) => right !== 'customers.view' })).papers.buyer, 'only who may see the buyers').toBeNull()
+    const typed = { name: 'Prova Due', street: 'Via Scritta 2', postalCode: '40000', city: 'Bologna', country: 'IT' }
+    await inside(() => saveOrderTaxData(id, { buyer: typed }, 'user-1'))
+    expect((await open(id)).papers).toMatchObject({ invoiceHeld: null, buyer: { start: typed, typed: true, missing: false, hint: null } })
+    const history = JSON.stringify(await inside(() => orderHistory(id, { chats: true })))
+    expect(history).toContain('The buyer on the invoice was typed')
+    expect(history).not.toMatch(/Prova Due|Via Scritta/)
   })
   it('🔴 "Change size": per line what is sent, the ways of this channel, and the Undo; the need goes when the size is right', async () => {
     process.env.NEXUS_ENABLE_CHANGE_SIZE = 'true'

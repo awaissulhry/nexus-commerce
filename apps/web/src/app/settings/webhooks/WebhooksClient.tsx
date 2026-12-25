@@ -104,6 +104,9 @@ export default function WebhooksClient({ initial, initialError }: Props) {
         />
       )}
 
+      {/* On top: nothing of ours is sent to these addresses by itself yet. */}
+      <DeliveryNote />
+
       {createOpen && (
         <CreateForm
           onCreated={async (created, secret) => {
@@ -135,7 +138,6 @@ export default function WebhooksClient({ initial, initialError }: Props) {
         </ul>
       )}
 
-      <DeliveryNote />
     </div>
   )
 }
@@ -210,9 +212,8 @@ function DeliveryNote() {
     <div className="flex items-start gap-2 p-3 rounded-md border border-default dark:border-slate-800 bg-slate-50 dark:bg-slate-950/40 text-xs text-slate-600 dark:text-slate-400">
       <Clock size={12} className="mt-0.5 shrink-0" />
       <span>
-        Subscription CRUD + test-payload are live. Real event-triggered delivery
-        wires into every emitter in a follow-up — until then, only the "Test"
-        button fires.
+        Not in use yet: Nexus sends nothing to these addresses by itself. Only
+        “Test” sends.
       </span>
     </div>
   )

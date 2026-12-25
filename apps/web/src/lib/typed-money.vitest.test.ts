@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { NOT_AN_AMOUNT, amountError, typedAmount, typedCents, typedRate } from './typed-money'
+import { NOT_AN_AMOUNT, amountError, typedAmount, typedCents, typedRate, typedWhole } from './typed-money'
 
 describe('money a person types', () => {
   it('reads a decimal comma as a decimal point, never as nothing', () => {
@@ -28,6 +28,11 @@ describe('money a person types', () => {
     expect(typedRate('0.9210')).toBe(0.921)
     expect(typedRate('')).toBeNull()
     for (const text of ['0', 'abc', '1.234,5']) expect(typedRate(text)).toBeUndefined()
+  })
+  it('pieces: a group of three is a thousand, a part of a piece is none', () => {
+    expect(['1200', '1.200', '1,200', '1 200', ' 7 ', '12,00', '1.234.567'].map(typedWhole)).toEqual([1200, 1200, 1200, 1200, 7, 12, 1_234_567])
+    expect(typedWhole('')).toBeNull()
+    for (const text of ['12,5', '1.2', '-3', 'abc', '1200.500', '99999999']) expect(typedWhole(text), text).toBeUndefined()
   })
   // A browser's number field gives "2590" for a typed "25,90" (Chromium, en-GB, en-US and it-IT).
   it.each([

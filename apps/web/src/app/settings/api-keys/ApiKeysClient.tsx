@@ -45,6 +45,7 @@ import {
   revokeApiKey,
   rotateApiKey,
 } from './actions'
+import { dayWords } from '@/app/fulfillment/_lib/whenWords'
 
 export interface ApiKeyRow {
   id: string
@@ -719,7 +720,7 @@ function formatRelative(iso: string): {
   const absDay = Math.floor(abs / 86_400_000)
   if (absDay >= 1) {
     return {
-      text: new Date(iso).toLocaleDateString(),
+      text: dayWords(iso),
       tone: delta < 0 ? 'danger' : 'ok',
     }
   }

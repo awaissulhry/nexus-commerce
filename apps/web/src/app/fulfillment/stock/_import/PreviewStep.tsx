@@ -35,7 +35,7 @@ import s from './import.module.css'
 
 const ROW_ID: NonNullable<NexusGridProps<PreviewRow>['getRowId']> = (p) => String(p.data._idx)
 const KIND_BAR: Record<RowKind, StageTone> = { change: 'good', unchanged: 'neutral', skipped: 'warn', error: 'bad' }
-const BRAND_HELD = comingLater('the preview answer carries no brand')
+const BRAND_HELD = comingLater('the brand is not shown here yet')
 const CARD_COLUMNS: ColDef<PreviewRow>[] = [
   { colId: 'product', headerName: 'Product', valueGetter: (p) => p.data?.productName ?? p.data?.raw ?? '' },
   { colId: 'row', headerName: 'Row' },

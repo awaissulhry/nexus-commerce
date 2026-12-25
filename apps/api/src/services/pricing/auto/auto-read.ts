@@ -59,13 +59,16 @@ const DAY = 86_400_000
 const dayWords = (d: Date) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/Rome' }).format(d)
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`
 
-export async function autoPage(money: boolean, now = new Date()): Promise<AutoPage> {
+/** What was done stands here for so long, until a person wants the older ones too. */
+const DONE_DAYS = 14
+
+export async function autoPage(money: boolean, now = new Date(), older = false): Promise<AutoPage> {
   await copyOldRules()
   const [table, mode, rules, waiting, done, asked, weekAgo] = await Promise.all([
     priceTable({ now }), engineMode('repricer', 'AUTO'),
     prisma.repricingRule.findMany({ where: { removedAt: null }, orderBy: [{ place: 'asc' }, { createdAt: 'asc' }] }),
     prisma.repricingDecision.findMany({ where: { state: 'WAITS' }, orderBy: { createdAt: 'asc' } }),
-    prisma.repricingDecision.findMany({ where: { state: { in: ['USED', 'NO'] }, decidedAt: { gte: new Date(now.getTime() - 14 * DAY) } }, orderBy: { decidedAt: 'desc' }, take: 2000 }),
+    prisma.repricingDecision.findMany({ where: { state: { in: ['USED', 'NO'] }, decidedAt: { gte: new Date(older ? 0 : now.getTime() - DONE_DAYS * DAY) } }, orderBy: { decidedAt: 'desc' }, take: 2000 }),
     prisma.buyBoxHistory.findFirst({ where: { channel: 'AMAZON' }, orderBy: { observedAt: 'desc' }, select: { observedAt: true } }),
     prisma.$queryRaw<Array<{ won: number; seen: number }>>`
       SELECT count(*) FILTER (WHERE ours)::int AS won, count(*)::int AS seen FROM (

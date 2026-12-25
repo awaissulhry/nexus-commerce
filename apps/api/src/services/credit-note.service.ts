@@ -25,7 +25,9 @@ import { currentInvoiceIssuer } from './business-identity.service.js'
 import { publishEvent } from '../lib/events/publish.js'
 import { orderedSkuOf } from './orders/change-size/changes.js'
 import { creditSums, keptSums, PAPER_ORDER_SELECT, paperOf, type PaperSums } from './fiscal-paper.js'
+import { keptWords, PAPER_BUYER_SELECT, paperWords } from './orders/paper-buyer.js'
 import { paperRule } from './paper-rule.js'
+import { PIECE_SELECT, piecesOfMoney } from './returns/rest-of-refund.js'
 
 export interface CreditNoteAssignment {
   creditNoteNumber: string
@@ -99,8 +101,9 @@ export async function assignCreditNoteNumber(
           select: {
             rmaNumber: true,
             orderId: true,
-            items: { select: { orderItemId: true, quantity: true } },
-            order: { select: PAPER_ORDER_SELECT },
+            channelData: true,
+            items: { select: PIECE_SELECT },
+            order: { select: { marketplace: true, ...PAPER_BUYER_SELECT, ...PAPER_ORDER_SELECT } },
           },
         },
       },
@@ -114,7 +117,7 @@ export async function assignCreditNoteNumber(
     const originalInvoice = refund.return?.orderId
       ? await tx.fiscalInvoice.findUnique({
           where: { orderId: refund.return.orderId },
-          select: { id: true, sums: true },
+          select: { id: true, sums: true, words: true },
         })
       : null
     // The lines of the invoice when they were kept: a credit note says the same lines as its invoice, whatever the business
@@ -122,10 +125,14 @@ export async function assignCreditNoteNumber(
     const order = refund.return?.order
     const paper = keptSums(originalInvoice?.sums) ?? (order && (await paperRule(tx)).on ? paperOf(order) : null)
     // Only the pieces that came back stand on it, by the SKU the buyer ordered. One without its order line: the whole order, as before.
-    const items = refund.return?.items ?? []
+    // The rest of a refund stands on it with the pieces of the return it belongs to (returns/rest-of-refund.ts).
+    const items = refund.return ? (await piecesOfMoney([refund.return], tx))(refund.return) : []
     const orderLines = items.every((i) => i.orderItemId) ? await tx.orderItem.findMany({ where: { id: { in: items.map((i) => i.orderItemId!) } }, select: { id: true, sku: true, orderedSku: true } }) : []
     const back = items.flatMap((i) => { const line = orderLines.find((l) => l.id === i.orderItemId); return line ? [{ name: orderedSkuOf(line), pieces: i.quantity }] : [] })
     const sums = paper?.lines.length ? creditSums(paper, refund.amountCents, back.length === items.length ? back : []) : null
+
+    // The buyer and the names of its invoice; of the order when the invoice is from before, or when there is none.
+    const words = keptWords(originalInvoice?.words) ?? (order ? await paperWords(tx, order) : null)
 
     const causale =
       opts.causale ??
@@ -160,6 +167,7 @@ export async function assignCreditNoteNumber(
         currencyCode: refund.currencyCode,
         causale,
         issuedAt,
+        ...(words ? { words: words as unknown as Prisma.InputJsonValue } : {}),
         ...(sums ? { sums: sums as unknown as Prisma.InputJsonValue } : {}),
       },
     })

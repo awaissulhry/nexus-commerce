@@ -20,6 +20,7 @@ import { ExpandButton, ExpandSlot } from '@/design-system/grid'
 import { sourceWords } from '../SourceCell'
 import { useProductCellActions } from './cellActions'
 import styles from './cells.module.css'
+import { typeName } from '@/lib/type-name'
 
 export interface ProductIdentityProps {
   row: ProductRow
@@ -73,7 +74,7 @@ export const ProductIdentity = memo(function ProductIdentity({ row, isChild, has
             </NextLink>
           )}
           {isChild && row.variant && <span className={styles.gives} title={row.name}>{row.name}</span>}
-          {!isChild && row.productType && <Tag title={row.productType}>{row.productType}</Tag>}
+          {!isChild && row.productType && <Tag title={typeName(row.productType)}>{typeName(row.productType)}</Tag>}
           {(sharing.following || sharing.shared) && <Tag tone="info">{sharing.following ?? sharing.shared}</Tag>}
         </div>
       </div>

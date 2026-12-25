@@ -28,7 +28,7 @@ import { removeFiles } from './file-store.js'
 import { refuse } from './refusal.js'
 import { readSettings } from './settings-store.js'
 import { NOTICE, threadFacts } from './thread-facts.js'
-import { buyerKeyOf, marketOf, purgeTimeOf, shownName, threadKeys, topicOf } from './thread-rules.js'
+import { buyerKeyOf, ebayBuyerOf, marketOf, purgeTimeOf, shownName, threadKeys, topicOf } from './thread-rules.js'
 
 type Tx = Prisma.TransactionClient
 type Thread = Prisma.BuyerThreadGetPayload<object>
@@ -72,10 +72,7 @@ const FACT_SELECT = { direction: true, status: true, via: true, body: true, body
 const ORDER_SELECT = { id: true, channel: true, marketplace: true, channelOrderId: true, customerId: true, customerName: true, customerEmail: true, channelConnectionId: true, ebayMetadata: true, shippingAddress: true, deliveredAt: true, shippedAt: true } as const
 type LinkOrder = Prisma.OrderGetPayload<{ select: typeof ORDER_SELECT }>
 
-export const ebayBuyerOf = (order: { ebayMetadata: unknown }): string | null => {
-  const name = ((order.ebayMetadata ?? {}) as { buyer?: { username?: unknown } }).buyer?.username
-  return typeof name === 'string' && name.trim() ? name.trim() : null
-}
+export { ebayBuyerOf }
 /** An e-mail address Nexus may write to: eBay's placeholder (".invalid") is none. */
 export const usableEmail = (email: string | null | undefined): string | null => {
   const value = (email ?? '').trim()

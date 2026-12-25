@@ -11,7 +11,7 @@
  *               Excel export (this product)
  *   Families    "N listing families share these child SKUs" — Open this family (new tab, `?family=`)
  *   Why         "Why 7 on Amazon EU · SKU": routed available − buffer = shows (EquationStrip)
- *   Scope       "Scoped to one family — every action below applies to this family's N listing(s) only" · Show all families
+ *   Scope       "One family only: everything below counts for the this family's N listing(s) only" · Show all families
  *   Grid        search (SKU or item id), Channel, Market, Mode, Lane, Family, Drift only, Clear (all in the URL); Columns,
  *               Export CSV; the bulk bar; 25 · 50 · 100 · 200 · 500 rows. FBA and Inactive rows cannot be ticked; a tick
  *               the filters hide is dropped (a hidden row is never acted on).
@@ -321,7 +321,7 @@ export function SyncProduct({ masterId }: { masterId: string }) {
     </section>
   )
   const scopeBanner = family && (
-    <Banner tone="info" title={`Scoped to one family — every action below applies to this family’s ${rows.length} listing(s) only`}
+    <Banner tone="info" title={`One family only: everything below counts for the ${rows.length === 1 ? 'one listing' : `${rows.length} listings`} of this family`}
       action={<Tip help={CONTROL_HELP.backToFamilies}><Link href={path} className="nds-cell-title-link">Show all families</Link></Tip>}>
       {family} · the URL keeps ?family= (shareable). The product’s other families are left alone.
     </Banner>

@@ -26,7 +26,7 @@ import type { SyncLocation } from './syncModel'
 import { numbersAgainWords } from '../sync-control/sync-control-shared'
 import s from './sync.module.css'
 
-export const WHY_LATER = comingLater('the policy write keeps no reason yet; History shows who and when')
+export const WHY_LATER = comingLater('a reason for the change. History shows who and when')
 
 export interface UsePolicyDialogOptions {
   notify: (msg: string) => void

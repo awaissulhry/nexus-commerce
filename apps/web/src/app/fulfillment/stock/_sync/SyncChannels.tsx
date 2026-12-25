@@ -25,8 +25,8 @@ import { ModeBar } from './syncColumns'
 import { type ChannelCard, type HeldBanner, type NumberTile } from './syncModel'
 import s from './sync.module.css'
 
-export const PUBLISH_LATER = comingLater('no read gives each channel’s publish mode (Live or Dry run) yet')
-export const LAST_PUSH_LATER = comingLater('no read gives each channel’s last stock push and its failures in the last 24 h yet')
+export const PUBLISH_LATER = comingLater('you cannot see here yet if a channel is live or only a dry run')
+export const LAST_PUSH_LATER = comingLater('you cannot see here yet when stock was last sent to each channel')
 
 export const HOW_CHOSEN =
   'How each listing’s number is chosen, first rule wins: FBA is never pushed; a held channel policy holds it; a held listing holds it; a pin sends the pinned number; Follow sends what is available in the warehouses that feed that channel and market, minus the buffer, never below 0. No warehouse feeds it: Uncounted, nothing is sent (never a made-up 0).'

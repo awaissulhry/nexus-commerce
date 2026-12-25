@@ -152,8 +152,8 @@ const shipmentContext = (locale: 'it' | 'en') => ({
   destinationCity: 'Testville', brandedTrackingUrl: 'https://web.example.test/track/TEST-TRACK-1', locale,
 })
 const moduloInput = {
-  rmaNumber: 'TEST-RMA-1', channelOrderId: 'TEST-ORDER-1001', customerName: 'Mario Rossi', customerEmail: 'buyer@example.test',
-  shippingAddress: { line1: 'Via Test 1', city: 'Testville' }, items: [{ sku: 'TEST-SKU-1', quantity: 1, productName: null }],
+  rmaNumber: 'TEST-RMA-1', channelOrderId: 'TEST-ORDER-1001',
+  buyer: { name: 'Mario Rossi', address: ['Via Test 1', 'Testville'], email: 'buyer@example.test' }, items: [{ sku: 'TEST-SKU-1', quantity: 1, productName: null }],
   orderDate: new Date('2026-04-01T10:00:00Z'), deliveredAt: new Date('2026-04-05T10:00:00Z'),
 }
 

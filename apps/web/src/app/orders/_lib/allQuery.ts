@@ -5,6 +5,12 @@
  * The addresses and the saved views of the older list keep working (`oldList`, `readView`): their words are turned into these.
  */
 import { ORDER_COLUMNS, ORDER_SORTS, ORDER_VIEWS, type OrderColumn, type OrderSort, type OrderView } from '@nexus/shared/orders'
+import { readBound } from '@/lib/typed-range'
+
+/** A bound of the total as the server reads it: "12,5" and "12.5" are one number, "1.200" is 1200 (lib/typed-range.ts). */
+const AMOUNTS: readonly string[] = ['totalFrom', 'totalTo']
+export const amountText = (n: number | null): string => (n === null ? '' : String(n))
+const filterText = (key: string, value: string | null): string => (value && AMOUNTS.includes(key) ? amountText(readBound(value)) : value ?? '')
 
 export interface AllState {
   view: OrderView
@@ -15,7 +21,7 @@ export interface AllState {
   /** The filters by the name the server knows; an empty text = off. */
   filters: Record<FilterKey, string>
 }
-export const FILTERS = ['channel', 'country', 'ships', 'tags', 'dateFrom', 'dateTo', 'totalFrom', 'totalTo', 'orderType', 'hasReturn', 'hasRefund', 'awaitingPrice', 'reviewEligible', 'marketplace', 'customerEmail'] as const
+export const FILTERS = ['channel', 'country', 'ships', 'tags', 'dateFrom', 'dateTo', 'totalFrom', 'totalTo', 'orderType', 'hasReturn', 'hasRefund', 'awaitingPrice', 'reviewEligible', 'reviewStatus', 'marketplace', 'customerEmail'] as const
 export type FilterKey = (typeof FILTERS)[number]
 export const PAGE_SIZES = [25, 50, 100, 200] as const
 const NO_FILTERS = Object.fromEntries(FILTERS.map((key) => [key, ''])) as Record<FilterKey, string>
@@ -33,7 +39,7 @@ export function readState(from: Params): AllState {
   const size = count(params.get('pageSize'), START.pageSize)
   return {
     view: oneOf(ORDER_VIEWS, params.get('view'), 'all'), search: params.get('search') ?? '', sort: oneOf(ORDER_SORTS, params.get('sort'), 'newest'), page: count(params.get('page'), 1),
-    pageSize: (PAGE_SIZES as readonly number[]).includes(size) ? size : START.pageSize, filters: Object.fromEntries(FILTERS.map((key) => [key, params.get(key) ?? ''])) as Record<FilterKey, string>,
+    pageSize: (PAGE_SIZES as readonly number[]).includes(size) ? size : START.pageSize, filters: Object.fromEntries(FILTERS.map((key) => [key, filterText(key, params.get(key))])) as Record<FilterKey, string>,
   }
 }
 /** What differs from a plain visit: a plain visit stays `/orders/all`. */
@@ -48,17 +54,33 @@ export function askOf(state: AllState, columns: readonly string[]): string {
   const money = ORDER_COLUMNS.some((one) => 'money' in one && one.money && columns.includes(one.id))
   return new URLSearchParams({ ...writeState(state), ...(money ? { money: '1' } : {}) }).toString()
 }
-/** The file: the rows of the screen, all pages, the columns of the screen. */
+/** What a file has besides the columns of the screen, always at its end: where it goes, how to reach the buyer, and its days. */
+const FILE_ONLY = ORDER_COLUMNS.flatMap((one) => ('file' in one ? [one.id] : []))
+/** The file: the rows of the screen, all pages, the columns of the screen, then those a page does not show. */
 export function fileOf(state: AllState, columns: readonly string[], ids: readonly string[] = []): string {
   const { page: _page, pageSize: _size, ...words } = writeState(state)
   const own = columns.flatMap((id) => (id === 'order' ? ['number', 'channel', 'boughtAt'] : [id])).filter((id) => ORDER_COLUMNS.some((one) => one.id === id))
-  return new URLSearchParams({ ...words, columns: [...new Set(own)].join(','), ...(ids.length ? { ids: ids.join(',') } : {}) }).toString()
+  return new URLSearchParams({ ...words, columns: [...new Set([...own, 'country', ...FILE_ONLY])].join(','), ...(ids.length ? { ids: ids.join(',') } : {}) }).toString()
 }
 export const filtersOn = (state: AllState): number => {
   const f = state.filters
-  return [f.channel, f.country, f.ships, f.tags, f.dateFrom || f.dateTo, f.totalFrom || f.totalTo, f.orderType, f.hasReturn, f.hasRefund, f.awaitingPrice, f.reviewEligible, f.marketplace, f.customerEmail].filter(Boolean).length
+  return [f.channel, f.country, f.ships, f.tags, f.dateFrom || f.dateTo, f.totalFrom || f.totalTo, f.orderType, f.hasReturn, f.hasRefund, f.awaitingPrice, f.reviewEligible, f.reviewStatus, f.marketplace, f.customerEmail].filter(Boolean).length
 }
 export const withoutFilters = (state: AllState): AllState => ({ ...state, search: '', page: 1, filters: NO_FILTERS })
+
+// ── Sorting by a press on the head ──────────────────────────────────
+
+/** What a head can sort by, the first press first. The server sorts all pages; a column that is not here has no order of its own there. */
+const HEADS: Record<string, ReadonlyArray<['asc' | 'desc', OrderSort]>> = {
+  order: [['desc', 'newest'], ['asc', 'oldest']], buyer: [['asc', 'buyer']], shipBy: [['asc', 'ship_by']], total: [['desc', 'total_high'], ['asc', 'total_low']],
+}
+export const headOrders = (column: string): Array<'asc' | 'desc'> => (HEADS[column] ?? []).map(([way]) => way)
+export const headSort = (column: string, sort: OrderSort): 'asc' | 'desc' | null => HEADS[column]?.find(([, id]) => id === sort)?.[0] ?? null
+/** The sort that the arrows of the grid mean; no arrow = the usual one. */
+export const sortOfHeads = (heads: ReadonlyArray<{ colId: string; sort?: 'asc' | 'desc' | null }>): OrderSort => {
+  for (const { colId, sort } of heads) { const found = HEADS[colId]?.find(([way]) => way === sort); if (found) return found[1] }
+  return 'newest'
+}
 
 // ── Columns ─────────────────────────────────────────────────────────
 

@@ -54,6 +54,11 @@ export function orderedBetween(from: unknown, to: unknown, timeZone: string): Pr
 
 /** `%`, `_` and `\` are signs in what a person types, never wildcards. */
 const like = (text: string) => ({ contains: likeEscaped(text), mode: 'insensitive' as const })
+/** The name on the parcel, under the keys that the channels and a person's correction use (ship-to.ts). */
+const onParcel = (text: string): Where[] => {
+  const has = (key: string) => ({ path: [key], string_contains: likeEscaped(text), mode: 'insensitive' as const })
+  return [...['fullName', 'name', 'Name'].map((key) => ({ shippingAddress: has(key) })), { shippingAddressOverride: has('name') }]
+}
 /** Every place an order can be found by; null = nothing is searched. */
 export function searchWhere(q: unknown): Where | null {
   const text = word(q).slice(0, 100)
@@ -63,8 +68,10 @@ export function searchWhere(q: unknown): Where | null {
   return {
     OR: [
       { channelOrderId: like(number) }, { customerName: like(text) }, { customerEmail: like(text) },
+      // eBay gives a nickname as the buyer, Shopify the one who paid: the name a person reads stands on the parcel.
+      ...onParcel(text),
       { shopifyMetadata: { path: ['name'], string_contains: text } },
-      { items: { some: { OR: [{ sku: like(text) }, { product: { name: like(text) } }] } } },
+      { items: { some: { OR: [{ sku: like(text) }, { orderedSku: like(text) }, { product: { name: like(text) } }] } } },
       { shipments: { some: { trackingNumber: like(text), deletedAt: null } } },
       { returns: { some: { OR: [{ rmaNumber: like(text) }, { returnTrackingNumber: like(text) }] } } },
     ],

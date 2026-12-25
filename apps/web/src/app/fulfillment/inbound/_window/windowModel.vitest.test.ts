@@ -235,6 +235,19 @@ describe('the Receipts table and Undo', () => {
     expect(undoOf(s, NOW)?.held).toBe('Only 1 of these units are still held: decide them in Quality check.')
   })
 
+  it('after one Undo the save before it can be undone too, until none is left', () => {
+    const s = po0412()
+    const first = rc('a1', 'l4', 5, 'PASS', '2026-12-14T09:00:00.000Z')
+    const second = rc('a2', 'l4', 5, 'PASS', '2026-12-14T09:10:00.000Z')
+    const back = (id: string, at: string) => ({ ...rc(`x-${id}`, 'l4', -5, 'PASS', at), idempotencyKey: `undo:${id}` })
+    const on = (quantityReceived: number, receipts: WindowReceipt[]) => { s.items = [{ ...s.items[0], id: 'l4', quantityExpected: 10, quantityReceived, receipts }]; return undoOf(s, NOW) }
+    expect(on(10, [first, second])?.receipt.id).toBe('a2')
+    const next = on(5, [first, second, back('a2', '2026-12-14T09:20:00.000Z')])
+    expect([next?.receipt.id, next?.held, next?.after]).toEqual(['a1', null, 0])
+    expect(undoBody(next!).items).toMatchObject([{ expectedReceived: 5, quantityReceived: 0, idempotencyKey: 'undo:a1' }])
+    expect(on(0, [first, second, back('a2', '2026-12-14T09:20:00.000Z'), back('a1', '2026-12-14T09:21:00.000Z')])).toBeNull()
+  })
+
   it('holds the undo of a correction and of a closed shipment', () => {
     const c = po0412()
     c.items[3].receipts = [rc('rx', 'l4', -6, 'PASS', '2026-12-14T09:44:00.000Z')]

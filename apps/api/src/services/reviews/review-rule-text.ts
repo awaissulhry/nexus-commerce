@@ -20,10 +20,10 @@ export class RuleTextError extends Error {
 export function emailTextForSave(raw: unknown): Prisma.InputJsonValue | typeof Prisma.DbNull | undefined {
   if (raw === undefined) return undefined
   if (raw === null) return Prisma.DbNull
-  if (typeof raw !== 'object' || Array.isArray(raw)) throw new RuleTextError('The e-mail text must be a subject and a text per language (it, en).')
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new RuleTextError('The e-mail text must be a subject and a text per language (it, de, fr, es, en).')
   for (const [lang, value] of Object.entries(raw as Record<string, unknown>)) {
     if (!(REQUEST_TEXT_LANGUAGES as readonly string[]).includes(lang)) {
-      throw new RuleTextError(`A rule has its own text only in Italian (it) and English (en) — the languages of the review e-mail, not “${lang}”.`)
+      throw new RuleTextError(`A rule has its own text only in Italian, German, French, Spanish and English, not in “${lang}”.`)
     }
     if (value == null) continue
     const v = value as { subject?: unknown; body?: unknown }

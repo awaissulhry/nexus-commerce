@@ -11,7 +11,7 @@ import { ORDER_COLUMNS, ORDER_SORTS, ORDER_VIEW_LABELS, ORDER_VIEWS, type AllOrd
 import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import type { Viewer } from '../../lib/auth/viewer.js'
-import { csvDocument } from '../../lib/csv.js'
+import { csvDocument, leftOut, textCell } from '../../lib/csv.js'
 import { AMAZON_SHIPS_WHERE } from '../fulfillment/amazon-fulfilled-order.js'
 import { BLOCKED, hiddenWhere, notHiddenWhere, SHIP_BY_MARGIN_HOURS } from '../fulfillment/order-wait.js'
 import { WAITING_FOR_STOCK } from '../fulfillment/part-shipment.service.js'
@@ -22,7 +22,7 @@ import { lineProducts } from '../supply/inbound-line-product.js'
 import { readFacts, type OrderFact } from './order-facts.js'
 import { ordersMoney } from './order-money.js'
 import { NO_INVOICE_WHERE, orderFilters, safeNum, csvParam } from './order-scope.js'
-import { orderRow, ROW_LINES } from './needs-you.js'
+import { linesOfOrder, orderRow, ROW_LINES } from './needs-you.js'
 import { shipToOf } from './ship-to.js'
 
 type Where = Prisma.OrderWhereInput
@@ -156,30 +156,42 @@ export async function orderChoices(): Promise<OrderChoices> {
 }
 
 const euro = (cents: number | null | undefined) => (cents === null || cents === undefined ? '' : (cents / 100).toFixed(2))
-const moment = (iso: string | null, timeZone: string) => (iso ? new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) : '')
+const moment = (at: string | Date | null | undefined, timeZone: string) => (at ? new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(at)) : '')
 type Cell = (row: AllOrdersRow, timeZone: string, order: OrderFact['order']) => string | string[]
+const NO_PHOTOS = new Map()
+/** All its lines: the row of the page carries only the first three. */
+const itemsWords = (order: OrderFact['order']) => linesOfOrder(order, NO_PHOTOS).map((l) => `${l.quantity} × ${l.name}${l.size ? ` ${l.size}` : ''} (${l.sku})`).join('; ')
 // A file is for work outside Nexus (a courier, the accountant): the whole name and where the parcel goes, not "Marco F.".
 const CELLS: Record<OrderColumn, Cell> = {
-  number: (r) => r.number, channel: (r) => r.channelName, buyer: (_r, _zone, order) => shipToOf(order).name ?? order.customerName, email: (_r, _zone, order) => order.customerEmail, city: (_r, _zone, order) => shipToOf(order).city ?? '', postcode: (_r, _zone, order) => shipToOf(order).postalCode ?? '', country: (r) => r.country ?? '', items: (r) => `${r.lines.map((l) => `${l.quantity} × ${l.name}${l.size ? ` ${l.size}` : ''} (${l.sku})`).join('; ')}${r.moreLines ? `; and ${r.moreLines} more` : ''}`,
-  state: (r) => r.stateWords, boughtAt: (r, zone) => moment(r.boughtAt, zone), shipBy: (r, zone) => moment(r.shipBy?.at ?? null, zone), total: (r) => [r.total.amount.toFixed(2), r.total.currency], ships: (r) => (r.ships === 'US' ? 'We ship' : 'Amazon ships'), tags: (r) => r.tags.map((t) => t.name).join(', '),
+  number: (r) => r.number, channel: (r) => r.channelName, market: (r) => r.market ?? '', buyer: (_r, _zone, order) => shipToOf(order).name ?? order.customerName, country: (r) => r.country ?? '', items: (_r, _zone, order) => itemsWords(order),
+  email: (_r, _zone, order) => order.customerEmail, city: (_r, _zone, order) => shipToOf(order).city ?? '', postcode: (_r, _zone, order) => shipToOf(order).postalCode ?? '',
+  state: (r) => r.stateWords, boughtAt: (r, zone) => moment(r.boughtAt, zone), shipBy: (r, zone) => moment(r.shipBy?.at, zone), paidAt: (_r, zone, order) => moment(order.paidAt, zone), shippedAt: (_r, zone, order) => moment(order.shippedAt, zone), deliveredAt: (_r, zone, order) => moment(order.deliveredAt, zone), cancelledAt: (_r, zone, order) => moment(order.cancelledAt, zone),
+  // Amazon holds the price of a new order back: nobody knows it yet, and 0.00 would be a price.
+  total: (r) => [r.channel === 'AMAZON' && r.total.amount === 0 ? '' : r.total.amount.toFixed(2), r.total.currency],
+  ships: (r) => (r.ships === 'US' ? 'We ship' : 'Amazon ships'), prime: (_r, _zone, order) => (order.isPrime ? 'yes' : ''), tags: (r) => r.tags.map((t) => t.name).join(', '),
   tracking: (r) => r.tracking?.number ?? '', invoice: (r) => r.invoice ?? '', account: (r) => r.account ?? '', warehouse: (r) => r.warehouse ?? '', fees: (r) => euro(r.money?.fees), vat: (r) => euro(r.money?.vat), profit: (r) => euro(r.money?.profit),
 }
 const isMoney = (id: OrderColumn) => ORDER_COLUMNS.some((c) => c.id === id && 'money' in c)
+const isPerson = (id: OrderColumn) => ORDER_COLUMNS.some((c) => c.id === id && 'person' in c)
 
-/** GET /api/orders/all/export.csv — the rows of the screen, all pages of them, with the columns of the screen (`columns`, or `ids` for the ticked ones). */
+/**
+ * GET /api/orders/all/export.csv — the rows of the screen, all pages of them, with the columns asked for (`columns`; `ids` = the
+ * ticked ones). A column stands where it was asked: what this person may not have of a buyer stays as an empty column.
+ */
 export async function exportAllOrders(viewer: Viewer, q: Query, now = new Date()): Promise<{ filename: string; body: string; rows: number; cut: boolean }> {
   const { timeZone } = await businessPlace()
   const ask = listQuestion(q, timeZone, now)
   const ticked = csvParam(q.ids)
   const wanted = csvParam(q.columns)
   const columns = (wanted?.length ? wanted.flatMap((id) => ORDER_COLUMNS.find((c) => c.id === id) ?? []) : [...ORDER_COLUMNS]).filter((c) => viewer.seesMoney || !isMoney(c.id))
+  const people = viewer.can('customers.export')
   const found = await prisma.order.findMany({ where: ticked?.length ? { AND: [ask.where, { id: { in: ticked } }] } : ask.where, orderBy: ask.orderBy, take: EXPORT_MAX + 1, select: { id: true } })
   const ids = found.slice(0, EXPORT_MAX).map((o) => o.id)
   const lines: string[][] = []
   for (let i = 0; i < ids.length; i += EXPORT_STEP) {
     const { rows, facts } = await rowsOf(ids.slice(i, i + EXPORT_STEP), viewer, { now, money: columns.some((c) => isMoney(c.id)) })
-    lines.push(...rows.map((row, at) => columns.flatMap((c) => CELLS[c.id](row, timeZone, facts[at].order))))
+    lines.push(...rows.map((row, at) => columns.flatMap((c) => (isPerson(c.id) && !people ? '' : CELLS[c.id](row, timeZone, facts[at].order))).map(textCell)))
   }
-  const headers = columns.flatMap((c) => (c.id === 'total' ? ['Total', 'Currency'] : isMoney(c.id) ? [`${c.label} (EUR)`] : [c.label]))
+  const headers = columns.flatMap((c) => (c.id === 'total' ? ['Total', 'Currency'] : isMoney(c.id) ? [`${c.label} (EUR)`] : isPerson(c.id) && !people ? [leftOut(c.label)] : [c.label]))
   return { filename: `orders-${dayOf(now, timeZone)}.csv`, body: csvDocument(headers, lines), rows: ids.length, cut: found.length > EXPORT_MAX }
 }

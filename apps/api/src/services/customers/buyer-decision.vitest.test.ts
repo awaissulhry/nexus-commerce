@@ -173,6 +173,12 @@ describe('tax data', () => {
     expect((await read(waits)).partitaIva).toBe('00743110157')
     expect([(await read(done)).partitaIva, (await read(off)).partitaIva]).toEqual([null, null])
   })
+  it('🔴 an old order never becomes a company order by itself; only the one the page names', async () => {
+    const [left, named, open] = [await order('old-co@example.test', { status: 'DELIVERED' }), await order('old-co@example.test', { status: 'DELIVERED' }), await order('old-co@example.test')]
+    const id = await buyerOf(open), tax = { partitaIva: '00743110157', codiceDestinatario: 'ABC1234', fiscalKind: 'B2B' }
+    expect(await inside(() => saveTaxData(id, tax, 'user-1', { orderId: named }))).toMatchObject({ body: { orders: 2 } })
+    expect([(await read(left)).partitaIva, (await read(named)).partitaIva, (await read(open)).partitaIva]).toEqual([null, '00743110157', '00743110157'])
+  })
   it('says what is wrong in the field, and stores nothing then', async () => {
     const id = await buyerOf(await order('bad@example.test'))
     expect(await save(id, { partitaIva: '00743110158' })).toMatchObject({ status: 400, body: { field: 'partitaIva' } })

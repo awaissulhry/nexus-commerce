@@ -9,6 +9,7 @@
  *   GET  /api/channel-desk/accounts/:id/different       the values that the last comparison found different on the channel
  *   GET  /api/channel-desk/accounts/:id/connection      keys (dates only), account, rights, markets, calls
  *   GET  /api/channel-desk/accounts/:id/log             what happened to the connection
+ *   GET  /api/channel-desk/markets/:market              an Amazon market before it goes off or on: what stops; POST { on } does it
  *   POST /api/channel-desk/problems/state               { accountId, key, to: open|muted|solved } → { was }
  *   POST /api/channel-desk/problems/fix/look | /fix     fill in a missing field for all of them
  *   GET  /api/channel-desk/activity                     ?kind&channel&account&state&hours&q&product&listing&problem&page&pageSize
@@ -20,8 +21,8 @@
  *   POST /api/channel-desk/values/:attribute           { edits } → { saved, before }; sending `before` back is the Undo
  *   GET  /api/channel-desk/sizes, POST /api/channel-desk/sizes { scale, edits }
  * Sending again, cancelling, reading a message again and running a job stay at their old addresses.
- * Rights: `permissions-manifest.ts` (pages.syncLogs reads, sync.manage presses, listings.edit fills in; a connection and its log ask
- * settings.integrations.manage, and without it no answer names the day on which a sign-in or a key ends).
+ * Rights: `permissions-manifest.ts` (pages.syncLogs reads, sync.manage presses, listings.edit fills in; a connection, its log and its
+ * markets ask settings.integrations.manage, and without it no answer names the day on which a sign-in or a key ends).
  */
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { FEATURES as F } from '@nexus/shared/permissions'
@@ -33,6 +34,7 @@ import { activityCsv } from '../services/channel-desk/activity-file.js'
 import { readDifferent } from '../services/channel-desk/different.js'
 import { connectionLog, readConnection } from '../services/channel-desk/connection.js'
 import { ProblemGone, rowsOfProblem, setProblemState, type FaultState } from '../services/channel-desk/faults.js'
+import { lookAtMarket, MarketRefused, switchMarket } from '../services/channel-desk/markets.js'
 import { fixLook, fixSave, problemOf, problemsOf } from '../services/channel-desk/problems.js'
 import { lookSendAgain, type SendAgainAsk } from '../services/channel-desk/send-again.js'
 import { proposeValues, readField, readSizes, readValues, saveSizes, saveValues, ValuesRefused, type SizeEdit, type ValueEdit } from '../services/channel-desk/values.js'
@@ -78,6 +80,17 @@ const channelDeskRoutes: FastifyPluginAsync = async (app) => {
     return found(reply, account ? await readDifferent(account) : null)
   })
   app.get(`${at}/accounts/:id/connection`, async (request, reply) => found(reply, await readConnection(idOf(request))))
+  const NO_MARKET = 'This market has no switch here.'
+  const marketOf = (request: FastifyRequest) => (request.params as { market: string }).market.toUpperCase()
+  app.get(`${at}/markets/:market`, async (request, reply) => found(reply, await lookAtMarket(marketOf(request)), NO_MARKET))
+  app.post(`${at}/markets/:market`, async (request, reply) => {
+    const { on } = (request.body ?? {}) as Record<string, unknown>
+    if (typeof on !== 'boolean') return reply.code(400).send({ error: 'Say if the market goes on or off.' })
+    try { return found(reply, await switchMarket(marketOf(request), on, sessionActor(request) ?? null), NO_MARKET) } catch (error) {
+      if (error instanceof MarketRefused) return reply.code(409).send({ error: error.message })
+      throw error
+    }
+  })
   app.get(`${at}/accounts/:id/log`, async (request) => ({ rows: await connectionLog(idOf(request), sessionActor(request) ?? null) }))
 
   app.post(`${at}/problems/state`, async (request, reply) => {

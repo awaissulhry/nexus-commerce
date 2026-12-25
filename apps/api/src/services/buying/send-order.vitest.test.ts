@@ -71,7 +71,7 @@ describe('one press', () => {
     expect(done).toMatchObject({ outcome: 'SENT', title: `Sent to orders${n}@factory.test`, pieces: 22, mail: { state: 'SENT', language: 'en', withPdf: true } })
     expect(mails()).toHaveLength(1)
     const [mail] = mails()
-    expect(mail.text).toContain(`Hello Marta, here is our order PO-S-${n}: 22 pieces, €440.00, to our warehouse in Testville before 14 February 2027.`)
+    expect(mail.text).toContain(`Hello Marta, here is our order PO-S-${n}: 22 pieces, €440.00, to our warehouse in Testville by 14 February 2027.`)
     expect(mail.text).toContain(done.mail!.link)
     expect(mail).toMatchObject({ replyTo: 'office@racing.test', attachments: [{ filename: 'order.pdf' }] })
     const po = await read(id)

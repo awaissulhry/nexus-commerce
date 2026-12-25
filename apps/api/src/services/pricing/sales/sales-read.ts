@@ -69,16 +69,17 @@ interface Part { spot: Spot | null; productId: string | null; sku: string; colum
 interface Draft extends Omit<SaleRow, 'products' | 'productCount' | 'sizes' | 'whereNames' | 'day' | 'days' | 'sold' | 'lowest' | 'state' | 'stock' | 'overlaps' | 'problems'> { parts: Part[]; /** A price change: its products, also when no market follows them. */ own?: PriceRow[]; createdAt: Date; code?: { code: SaleStateCode; words: string } }
 
 const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null)
+/** Ended sales stand here for so long, until a person wants the older ones too. */
 const ENDED_DAYS = 180
 
-export async function salesList(money: boolean, now = new Date()): Promise<SalesList> {
+export async function salesList(money: boolean, now = new Date(), older = false): Promise<SalesList> {
   await adoptMarkdowns()
-  const since = new Date(now.getTime() - ENDED_DAYS * 86_400_000)
+  const since = new Date(older ? 0 : now.getTime() - ENDED_DAYS * 86_400_000), most = older ? 3_000 : 300
   const [table, book, sales, volumes, changes, actions] = await Promise.all([
     priceTable({ now }), priceBook(now),
-    prisma.priceSale.findMany({ where: { OR: [{ endedAt: null }, { endedAt: { gte: since } }] }, include: { lines: true }, orderBy: { firstDay: 'desc' }, take: 300 }),
-    prisma.ebayVolumePromotion.findMany({ where: { OR: [{ status: { not: 'ENDED' } }, { updatedAt: { gte: since } }] }, orderBy: { createdAt: 'desc' }, take: 200 }),
-    prisma.scheduledProductChange.findMany({ where: { kind: 'PRICE', OR: [{ status: { in: ['PENDING', 'APPLYING', 'UNKNOWN', 'FAILED'] } }, { appliedAt: { gte: since } }], status: { not: 'CANCELLED' } }, orderBy: { scheduledFor: 'asc' }, take: 300 }),
+    prisma.priceSale.findMany({ where: { OR: [{ endedAt: null }, { endedAt: { gte: since } }] }, include: { lines: true }, orderBy: { firstDay: 'desc' }, take: most }),
+    prisma.ebayVolumePromotion.findMany({ where: { OR: [{ status: { not: 'ENDED' } }, { updatedAt: { gte: since } }] }, orderBy: { createdAt: 'desc' }, take: older ? most : 200 }),
+    prisma.scheduledProductChange.findMany({ where: { kind: 'PRICE', OR: [{ status: { in: ['PENDING', 'APPLYING', 'UNKNOWN', 'FAILED'] } }, { appliedAt: { gte: since } }], status: { not: 'CANCELLED' } }, orderBy: { scheduledFor: 'asc' }, take: most }),
     prisma.retailEventPriceAction.findMany({ where: { isActive: true, event: { isActive: true, endDate: { gte: new Date(`${dayOf(now, 'Europe/Rome')}T00:00:00Z`) } } }, include: { event: true }, take: 100 }),
   ])
   const today = dayOf(now, book.ctx.place.timeZone)
@@ -267,7 +268,8 @@ function finish(d: Draft, at: { table: PriceTable; today: string; soldLines: Map
   }
 }
 
-function stateOf(d: Draft, parts: readonly Part[], stock: SaleRow['stock'], under: boolean): SaleRow['state'] {
+/** The one word a sale has in the list: what needs a person first. Exported for its test. */
+export function stateOf(d: Pick<Draft, 'when' | 'kind' | 'createdAt'>, parts: ReadonlyArray<Pick<Part, 'state' | 'column' | 'words'>>, stock: SaleRow['stock'], under: boolean): SaleRow['state'] {
   const n = (state: string) => parts.filter((p) => p.state === state).length
   const live = new Set(parts.filter((p) => p.state === 'SENT' || p.state === 'ON').map((p) => p.column)).size
   const refused = n('REFUSED')
@@ -275,6 +277,10 @@ function stateOf(d: Draft, parts: readonly Part[], stock: SaleRow['stock'], unde
   if (d.when === 'ENDED') return { code: 'ENDED', words: refused === parts.length && parts.length ? 'Nothing was sent' : 'Every price is back' }
   if (parts.length && refused === parts.length) return { code: 'NOT_SENT', words: parts[0].words ?? 'The channel did not take it' }
   if (parts.length && parts.every((p) => wayOf(p.column.split(':')[0]) === 'BY_HAND')) return { code: 'BY_HAND', words: d.when === 'PLANNED' ? 'We remind you on the day' : 'Do it by hand today' }
+  // It runs, and prices of it still wait: the sending stopped in the middle, and the next run of the clock goes on with them.
+  const waiting = d.when === 'RUNNING' && d.kind === 'SALE' ? parts.filter((p) => p.state === 'PLANNED' && wayOf(p.column.split(':')[0]) !== 'BY_HAND').length : 0
+  if (waiting && !live) return { code: 'NOT_SENT', words: 'Not sent yet. Nexus tries again by itself' }
+  if (waiting) return { code: 'NOT_SENT', words: `Live on ${live}. ${waiting} ${waiting === 1 ? 'price is' : 'prices are'} not sent yet, Nexus tries again by itself` }
   if (stock && stock.needed > stock.here) return { code: 'STOCK_SHORT', words: `${stock.here} here, about ${stock.needed} needed` }
   if (d.when === 'PLANNED') return { code: 'PLANNED', words: stock ? `Stock is enough: ${stock.here}` : 'Waits for its day' }
   if (under) return { code: 'UNDER_FLOOR', words: d.kind !== 'SALE' ? 'Typed on the product' : `You said yes to this on ${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/Rome' }).format(d.createdAt)}` }

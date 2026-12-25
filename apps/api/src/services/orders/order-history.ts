@@ -13,6 +13,7 @@ import { triesOf } from '../order-cancellation/cancel-tries.js'
 import { NOTICE } from '../messages/thread-facts.js'
 import { channelLabel } from '../pim/matrix-cells.js'
 import { userNames } from '../supply/inbound-user-names.js'
+import { restOfId } from '../returns/rest-of-refund.js'
 import { changesOf, changeWords, type SizeChangeRow } from './change-size/changes.js'
 
 const EVENTS_MAX = 200
@@ -30,7 +31,7 @@ const ACTS: Record<string, { words: string; tone?: Tone } | null> = {
   'order.wait': { words: 'The parcel waits', tone: 'warning' }, 'order.wait.end': { words: 'The parcel waits no longer' }, 'order.block': { words: 'Stopped: the buyer is blocked', tone: 'danger' }, 'order.block.end': { words: 'Not stopped any more' },
   'order.change-size': null, hold: { words: 'Put on hold', tone: 'warning' }, release: { words: 'Released' }, 'print-label': { words: 'Label printed', tone: 'success' }, 'void-label': { words: 'Label cancelled' }, 'void-label-failed': { words: 'The carrier did not cancel the label', tone: 'danger' }, 'void-label-unknown': { words: 'Not sure the label was cancelled', tone: 'danger' }, 'void-checked': { words: 'Label checked at the carrier' },
   'label-bought-not-recorded': { words: 'A paid label was not written down', tone: 'danger' }, 'label-purchase-unknown': { words: 'Not sure a label was bought', tone: 'danger' }, 'label-purchase-started': null, 'label-purchase-cleared': null, 'label-purchase-reconciled': { words: 'The label was found at the carrier' },
-  'mark-shipped': { words: 'Marked shipped by hand' }, 'manual-cancel': { words: 'Cancelled by hand' }, 'invoice-assign': null, 'soft-delete': { words: 'Moved to the trash' }, restore: { words: 'Put back from the trash' }, join: { words: 'Two parcels joined into one' }, split: { words: 'Split into two parcels' }, 'ship-by-backfill': null, 'auto-cancel-from-order': null,
+  'order.invoice-buyer': { words: 'The buyer on the invoice was typed' }, 'order.tax-data': { words: 'Tax data was typed' }, 'mark-shipped': { words: 'Marked shipped by hand' }, 'manual-cancel': { words: 'Cancelled by hand' }, 'shipped-after-cancel': { words: 'A person saw that it shipped all the same' }, 'invoice-assign': null, 'soft-delete': { words: 'Moved to the trash' }, restore: { words: 'Put back from the trash' }, join: { words: 'Two parcels joined into one' }, split: { words: 'Split into two parcels' }, 'ship-by-backfill': null, 'auto-cancel-from-order': null,
 }
 /** Another size: what was asked at Shopify, and what came of it; the reason in the words of the person. */
 const changeEvents = (c: SizeChangeRow): Raw[] => [
@@ -46,7 +47,7 @@ export async function orderHistory(orderId: string, may: { chats: boolean }): Pr
       channel: true, purchaseDate: true, createdAt: true, paidAt: true, shippedAt: true, deliveredAt: true, deliveredAtSource: true, cancelledAt: true,
       shipments: { select: { id: true, trackingNumber: true, shippedAt: true, deliveredAt: true, trackingEvents: { orderBy: { occurredAt: 'desc' }, take: 20, select: { occurredAt: true, description: true, location: true, source: true } } } },
       fiscalInvoice: { select: { invoiceNumber: true, issuedAt: true } }, reviewRequests: { select: { status: true, sentAt: true, scheduledFor: true } },
-      returns: { select: { id: true, rmaNumber: true, createdAt: true, receivedAt: true, restockedAt: true, refunds: { select: { amountCents: true, currencyCode: true, channelStatus: true, channelPostedAt: true, createdAt: true } } } },
+      returns: { select: { id: true, rmaNumber: true, channelData: true, closedWhy: true, createdAt: true, receivedAt: true, restockedAt: true, refunds: { select: { amountCents: true, currencyCode: true, channelStatus: true, channelPostedAt: true, createdAt: true } } } },
       notes: { select: { createdAt: true, authorUserId: true } },
     },
   })
@@ -88,8 +89,9 @@ export async function orderHistory(orderId: string, may: { chats: boolean }): Pr
     }),
     ...(order.fiscalInvoice ? [{ at: order.fiscalInvoice.issuedAt, words: `Invoice ${order.fiscalInvoice.invoiceNumber} made` }] : []),
     ...order.returns.flatMap((r): Raw[] => [
-      { at: r.createdAt, words: 'Return asked', detail: r.rmaNumber, tone: 'warning' }, { at: r.receivedAt, words: 'The return arrived' }, { at: r.restockedAt, words: 'The goods are back in stock' },
-      ...r.refunds.map((f): Raw => { const said = REFUND_WORDS[f.channelStatus] ?? { words: (sum: string) => `${sum} to pay back`, tone: 'warning' as Tone }; return { at: f.channelPostedAt ?? f.createdAt, words: said.words(money(f.amountCents, f.currencyCode)), tone: said.tone } }),
+      // The rest of a refund is money, no second return (returns/rest-of-refund.ts).
+      ...(restOfId(r) ? [] : [{ at: r.createdAt, words: 'Return asked', detail: r.rmaNumber, tone: 'warning' as Tone }]), { at: r.receivedAt, words: 'The return arrived' }, { at: r.restockedAt, words: 'The goods are back in stock' },
+      ...r.refunds.map((f): Raw => { const said = REFUND_WORDS[f.channelStatus] ?? { words: (sum: string) => `${sum} to pay back`, tone: 'warning' as Tone }; return { at: f.channelPostedAt ?? f.createdAt, words: said.words(money(f.amountCents, f.currencyCode)), detail: restOfId(r) ? r.closedWhy : undefined, tone: said.tone } }),
     ]),
     ...order.reviewRequests.filter((r) => r.sentAt).map((r): Raw => ({ at: r.sentAt, words: 'Asked for a review' })), ...order.notes.map((n): Raw => ({ at: n.createdAt, words: 'Note written', who: n.authorUserId })),
   ]

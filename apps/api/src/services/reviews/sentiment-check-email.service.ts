@@ -15,6 +15,7 @@
 import { scopePublicToken } from '../../lib/workspace-public-links.js'
 import { sendEmail } from '../email/transport.js'
 import { requireBusinessIdentity, resolveBusinessIdentity, type BusinessIdentity } from '../business-identity.service.js'
+import { firstNameOf } from '../messages/automation/rule-text.js'
 import { isEmailSuppressed, unsubscribeTokenFor } from './email-suppression.service.js'
 
 export type SentimentEmailLocale = 'it' | 'de' | 'fr' | 'es' | 'en'
@@ -30,11 +31,7 @@ export interface SentimentEmailContext {
   locale?: SentimentEmailLocale
 }
 
-/**
- * Map an Amazon marketplace code (or eBay site) to a sentiment-email
- * locale. Unknown markets fall back to Italian (Xavia primary). Kept
- * narrow on purpose — only the markets Xavia actually sells in.
- */
+/** The language a REPLY to a review is written in, by market (review-reply.service.ts); a mail takes the order's (outside/buyer-language.ts). */
 export function resolveLocaleForMarketplace(
   marketplace: string | null | undefined,
 ): SentimentEmailLocale {
@@ -68,97 +65,91 @@ interface LocaleCopy {
 const COPY: Record<SentimentEmailLocale, LocaleCopy> = {
   it: {
     htmlLang: 'it',
-    subject: 'Come è andata? — Xavia',
-    greeting: (n) => (n ? `Ciao ${n},` : 'Ciao motociclista,'),
-    body: "Speriamo che {product} sia all'altezza delle aspettative. La tua opinione conta — ci aiuta a migliorare e aiuta altri motociclisti a scegliere bene.",
-    productFallback: 'la tua attrezzatura',
-    ctaPositive: '😊 Adoro',
+    subject: 'È tutto a posto? — Xavia',
+    greeting: (n) => (n ? `Buongiorno ${n},` : 'Buongiorno,'),
+    body: 'speriamo che {product} sia come se lo aspettava. La sua opinione conta: ci aiuta a migliorare e aiuta altri motociclisti a scegliere bene.',
+    productFallback: 'il suo acquisto',
+    ctaPositive: '😊 Va tutto bene',
     ctaNegative: '😕 Qualcosa non va',
     orderLabel: 'Ordine',
     enHint: {
       positive: "we're happy to hear it",
       negative: "we'll reply as soon as we can",
     },
-    footer: "Xavia — abbigliamento moto Made in Italy.\nQuesta è un'email automatica. Non rispondere — usa i pulsanti sopra.",
-    textPrompt: "Come è andata con {product}?",
+    footer: 'Xavia — abbigliamento moto.\nQuesta è un’e-mail automatica: non risponda, usi i pulsanti qui sopra.',
+    textPrompt: 'Va tutto bene con {product}?',
   },
   de: {
     htmlLang: 'de',
-    subject: 'Wie war es? — Xavia',
-    greeting: (n) => (n ? `Hallo ${n},` : 'Hallo Biker,'),
-    body: 'Wir hoffen, dass {product} Deinen Erwartungen entspricht. Deine Meinung zählt — sie hilft uns, besser zu werden, und anderen Bikern bei der Wahl.',
-    productFallback: 'Deine Ausrüstung',
-    ctaPositive: '😊 Top',
+    subject: 'Ist alles in Ordnung? — Xavia',
+    greeting: (n) => (n ? `Guten Tag ${n},` : 'Guten Tag,'),
+    body: 'wir hoffen, dass {product} Ihren Erwartungen entspricht. Ihre Meinung zählt: Sie hilft uns, besser zu werden, und anderen Motorradfahrern bei der Wahl.',
+    productFallback: 'Ihre Bestellung',
+    ctaPositive: '😊 Alles gut',
     ctaNegative: '😕 Etwas stimmt nicht',
     orderLabel: 'Bestellung',
     enHint: {
       positive: "we're happy to hear it",
       negative: "we'll reply as soon as we can",
     },
-    footer: 'Xavia — italienische Motorradausrüstung.\nDies ist eine automatisch versendete E-Mail. Bitte nicht antworten — nutze die Buttons oben.',
-    textPrompt: 'Wie war es mit {product}?',
+    footer: 'Xavia — Motorradbekleidung.\nDiese E-Mail wurde automatisch gesendet. Bitte antworten Sie nicht darauf, sondern nutzen Sie die Schaltflächen oben.',
+    textPrompt: 'Ist mit {product} alles in Ordnung?',
   },
   fr: {
     htmlLang: 'fr',
-    subject: 'Comment ça s\'est passé ? — Xavia',
-    greeting: (n) => (n ? `Salut ${n},` : 'Salut motard,'),
-    body: "Nous espérons que {product} est à la hauteur de tes attentes. Ton avis compte — il nous aide à nous améliorer et aide d'autres motards à bien choisir.",
-    productFallback: 'ton équipement',
-    ctaPositive: '😊 J\'adore',
+    subject: 'Est-ce que tout va bien ? — Xavia',
+    greeting: (n) => (n ? `Bonjour ${n},` : 'Bonjour,'),
+    body: 'Nous espérons que {product} répond à vos attentes. Votre avis compte : il nous aide à nous améliorer et aide d’autres motards à bien choisir.',
+    productFallback: 'votre commande',
+    ctaPositive: '😊 Tout va bien',
     ctaNegative: '😕 Un souci',
     orderLabel: 'Commande',
     enHint: {
       positive: "we're happy to hear it",
       negative: "we'll reply as soon as we can",
     },
-    footer: "Xavia — équipement moto italien.\nCeci est un e-mail automatique. Ne pas répondre — utilise les boutons ci-dessus.",
-    textPrompt: "Comment s'est passé {product} ?",
+    footer: 'Xavia — équipement moto.\nCet e-mail est automatique : merci de ne pas y répondre et d’utiliser les boutons ci-dessus.',
+    textPrompt: 'Est-ce que tout va bien avec {product} ?',
   },
   es: {
     htmlLang: 'es',
-    subject: '¿Qué tal fue? — Xavia',
-    greeting: (n) => (n ? `Hola ${n},` : 'Hola motero,'),
-    body: 'Esperamos que {product} esté a la altura. Tu opinión cuenta — nos ayuda a mejorar y ayuda a otros moteros a elegir bien.',
-    productFallback: 'tu equipamiento',
-    ctaPositive: '😊 Me encanta',
+    subject: '¿Está todo bien? — Xavia',
+    greeting: (n) => (n ? `Hola ${n}:` : 'Hola:'),
+    body: 'Esperamos que {product} sea lo que usted esperaba. Su opinión cuenta: nos ayuda a mejorar y ayuda a otros motoristas a elegir bien.',
+    productFallback: 'su pedido',
+    ctaPositive: '😊 Todo bien',
     ctaNegative: '😕 Algo va mal',
     orderLabel: 'Pedido',
     enHint: {
       positive: "we're happy to hear it",
       negative: "we'll reply as soon as we can",
     },
-    footer: 'Xavia — equipamiento moto italiano.\nEste es un correo automático. No respondas — usa los botones de arriba.',
-    textPrompt: '¿Qué tal con {product}?',
+    footer: 'Xavia — ropa de moto.\nEste correo es automático: no responda, use los botones de arriba.',
+    textPrompt: '¿Está todo bien con {product}?',
   },
   en: {
     htmlLang: 'en',
     subject: 'How was it? — Xavia',
-    greeting: (n) => (n ? `Hi ${n},` : 'Hi rider,'),
-    body: 'We hope {product} is everything you needed. Your opinion helps us improve and helps other riders choose well.',
-    productFallback: 'your gear',
-    ctaPositive: '😊 Love it',
+    greeting: (n) => (n ? `Hello ${n},` : 'Hello,'),
+    body: 'We hope {product} is what you expected. Your opinion helps us improve and helps other riders choose well.',
+    productFallback: 'your order',
+    ctaPositive: '😊 All is well',
     ctaNegative: '😕 Something\'s wrong',
     orderLabel: 'Order',
     enHint: {
       positive: "we're happy to hear it",
       negative: "we'll reply as soon as we can",
     },
-    footer: 'Xavia — Italian motorcycle gear.\nThis is an automated email. Don\'t reply — use the buttons above.',
+    footer: 'Xavia — motorcycle gear.\nThis is an automatic e-mail: please do not reply, use the buttons above.',
     textPrompt: 'How was {product}?',
   },
 }
 
-function firstNameOf(fullName: string | null): string | null {
-  if (!fullName) return null
-  const trimmed = fullName.trim().split(/\s+/)[0]
-  return trimmed || null
-}
-
 const UNSUBSCRIBE_LABEL: Record<SentimentEmailLocale, string> = {
-  it: 'Annulla iscrizione',
+  it: 'Annulli l’iscrizione',
   de: 'Abmelden',
   fr: 'Se désinscrire',
-  es: 'Cancelar suscripción',
+  es: 'Darse de baja',
   en: 'Unsubscribe',
 }
 
@@ -183,7 +174,7 @@ function buildHtml(ctx: SentimentEmailContext, identity: BusinessIdentity): stri
   const productStrong = ctx.productName
     ? `<strong>${escapeHtml(ctx.productName)}</strong>`
     : copy.productFallback
-  const productEn = ctx.productName ? `<strong>${escapeHtml(ctx.productName)}</strong>` : 'your gear'
+  const productEn = ctx.productName ? `<strong>${escapeHtml(ctx.productName)}</strong>` : 'your order'
   const greeting = copy.greeting(firstNameOf(ctx.customerName))
   const greetingEn = COPY.en.greeting(firstNameOf(ctx.customerName))
   const orderRef = ctx.channelOrderId

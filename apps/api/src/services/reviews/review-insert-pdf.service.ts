@@ -52,28 +52,28 @@ type Lang = 'it' | 'de' | 'fr' | 'es' | 'en'
 // All copy is honest-review only: no incentive, no "positive", no diversion.
 const COPY: Record<Lang, { headline: string; body: (brand: string) => string; cta: string }> = {
   it: {
-    headline: 'La tua opinione conta',
+    headline: 'La sua opinione conta',
     body: (b) =>
-      `Grazie per aver scelto ${b}. Se hai un momento, lascia una recensione onesta sul tuo acquisto: ci aiuti a migliorare e aiuti altri motociclisti a scegliere bene.`,
-    cta: 'Inquadra il QR per lasciare una recensione su Amazon',
+      `Grazie per aver scelto ${b}. Se ha un momento, lasci una recensione sincera sul suo acquisto: ci aiuta a migliorare e aiuta altri motociclisti a scegliere bene.`,
+    cta: 'Inquadri il codice QR per recensire su Amazon',
   },
   de: {
-    headline: 'Deine Meinung zählt',
+    headline: 'Ihre Meinung zählt',
     body: (b) =>
-      `Danke, dass du dich für ${b} entschieden hast. Wenn du einen Moment Zeit hast, hinterlasse eine ehrliche Bewertung zu deinem Kauf – du hilfst uns, besser zu werden, und anderen Bikern bei der Wahl.`,
-    cta: 'Scanne den QR-Code, um auf Amazon zu bewerten',
+      `Vielen Dank, dass Sie sich für ${b} entschieden haben. Wenn Sie einen Moment Zeit haben, schreiben Sie eine ehrliche Bewertung zu Ihrem Kauf: Sie helfen uns, besser zu werden, und anderen Motorradfahrern bei der Wahl.`,
+    cta: 'QR-Code scannen und auf Amazon bewerten',
   },
   fr: {
     headline: 'Votre avis compte',
     body: (b) =>
       `Merci d'avoir choisi ${b}. Si vous avez un instant, laissez un avis honnête sur votre achat : vous nous aidez à nous améliorer et aidez d'autres motards à bien choisir.`,
-    cta: 'Scannez le QR pour laisser un avis sur Amazon',
+    cta: 'Scannez le code QR pour laisser un avis sur Amazon',
   },
   es: {
-    headline: 'Tu opinión cuenta',
+    headline: 'Su opinión cuenta',
     body: (b) =>
-      `Gracias por elegir ${b}. Si tienes un momento, deja una reseña honesta sobre tu compra: nos ayudas a mejorar y ayudas a otros moteros a elegir bien.`,
-    cta: 'Escanea el QR para dejar una reseña en Amazon',
+      `Gracias por elegir ${b}. Si tiene un momento, deje una reseña sincera sobre su compra: nos ayuda a mejorar y ayuda a otros motoristas a elegir bien.`,
+    cta: 'Escanee el código QR para dejar una reseña en Amazon',
   },
   en: {
     headline: 'Your opinion counts',

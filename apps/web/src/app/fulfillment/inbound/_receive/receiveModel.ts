@@ -141,6 +141,8 @@ export interface ShipmentTotals {
   linesIn: number
   received: number
   expected: number
+  /** Pieces above what their line expects: they fill no other line. */
+  over: number
   passed: number
   held: number
   failed: number
@@ -150,11 +152,12 @@ export interface ShipmentTotals {
 }
 
 export function shipmentTotals(s: Pick<ReceiveShipment, 'items'>): ShipmentTotals {
-  const t: ShipmentTotals = { lines: 0, linesIn: 0, received: 0, expected: 0, passed: 0, held: 0, failed: 0, scrapped: 0, toGo: 0, linesToGo: 0 }
+  const t: ShipmentTotals = { lines: 0, linesIn: 0, received: 0, expected: 0, over: 0, passed: 0, held: 0, failed: 0, scrapped: 0, toGo: 0, linesToGo: 0 }
   for (const l of s.items) {
     t.lines += 1
     t.received += l.quantityReceived
     t.expected += l.quantityExpected
+    t.over += Math.max(0, l.quantityReceived - l.quantityExpected)
     t.passed += n(l.quantityPassed)
     t.held += n(l.quantityHeld)
     t.failed += n(l.quantityFailed)
@@ -167,9 +170,13 @@ export function shipmentTotals(s: Pick<ReceiveShipment, 'items'>): ShipmentTotal
   return t
 }
 
-/** "56 of 60 units · 5 on hold · 1 failed · 4 to go" (I21 progress words). */
+/** Of the pieces expected, how many are in: ten too many of one size do not fill the gap of another. */
+export const inOfExpected = (t: Pick<ShipmentTotals, 'received' | 'over'>): number => t.received - t.over
+
+/** "56 of 60 units · 5 on hold · 1 failed · 4 to go" (I21 progress words); pieces too many are named apart. */
 export function totalsWords(t: ShipmentTotals): string {
-  const parts = [`${t.received} of ${plural(t.expected, 'unit')}`]
+  const parts = [`${inOfExpected(t)} of ${plural(t.expected, 'unit')}`]
+  if (t.over) parts.push(`${t.over} too many`)
   if (t.held) parts.push(`${t.held} on hold`)
   if (t.failed) parts.push(`${t.failed} failed`)
   parts.push(t.toGo ? `${t.toGo} to go` : 'all in')
@@ -223,8 +230,11 @@ export interface DeskRow {
   name: string
   supplier: string | null
   here: boolean
+  /** Of the pieces expected, how many are in. */
   received: number
   expected: number
+  /** Pieces above what their line expects. */
+  over: number
   toGo: number
   held: number
   failed: number
@@ -274,7 +284,7 @@ export function deskRows(list: readonly ReceiveShipment[], now: number): { here:
       const here = (HERE_STATUSES as readonly string[]).includes(s.status)
       return {
         shipment: s, name: shipmentName(s), supplier: supplierName(s), here,
-        received: t.received, expected: t.expected, toGo: t.toGo, held: t.held, failed: t.failed, late, urgent: urgentSkusOf(s.urgentSkus),
+        received: inOfExpected(t), expected: t.expected, over: t.over, toGo: t.toGo, held: t.held, failed: t.failed, late, urgent: urgentSkusOf(s.urgentSkus),
         sub: deskSub(s, t, late, now),
         tone: !here ? 'neutral' : t.received > 0 ? 'warn' : 'info',
       }
@@ -680,9 +690,12 @@ export interface DoneLine { line: ReceiveLine; title: string; expected: number; 
 
 export interface DoneSummary {
   name: string
+  /** Of the pieces expected, how many are in. */
   received: number
   expected: number
   percent: number
+  /** "100 %", or "50 % · 10 too many". */
+  receivedWords: string
   intoStock: number
   stockWords: string
   qc: number
@@ -697,13 +710,15 @@ export interface DoneSummary {
 export function doneSummary(s: ReceiveShipment): DoneSummary {
   const t = shipmentTotals(s)
   const wh = s.warehouse?.code?.trim() || s.warehouse?.name?.trim()
+  const percent = t.expected > 0 ? Math.round((inOfExpected(t) / t.expected) * 100) : 0
   const qc = t.held + t.failed
   const qcParts = [t.held ? `${t.held} on hold` : '', t.failed ? `${t.failed} failed` : ''].filter(Boolean)
   return {
     name: shipmentName(s),
-    received: t.received,
+    received: inOfExpected(t),
     expected: t.expected,
-    percent: t.expected > 0 ? Math.round((t.received / t.expected) * 100) : 0,
+    percent,
+    receivedWords: `${percent} %${t.over ? ` · ${t.over} too many` : ''}`,
     intoStock: t.passed,
     stockWords: `+${t.passed}${wh ? ` at ${wh}` : ''}`,
     qc,

@@ -39,7 +39,7 @@ export function MessagesTab({ w, narrow, held, onChanged }: { w: OrderWindow; na
         title={w.supplier ? `Mail with ${who}` : 'Mail'} companyName="Us" empty={w.group === 'to-send' ? 'No mail yet. The order was not sent.' : 'No mail about this order yet.'}
         messages={w.messages.map((m) => ({ id: m.id, side: m.from === 'us' ? 'company' as const : 'partner' as const, channel: m.channel === 'PORTAL' ? 'portal' as const : m.channel === 'EMAIL' ? 'email' as const : 'app' as const, author: { name: m.from === 'us' ? m.by : who, mine: false }, body: m.body, at: m.at, atText: `${when(m.at)}${m.state && NOT_SENT[m.state] ? ` · ${NOT_SENT[m.state]}` : ''}` }))}
         labels={{ channels: { email: 'By e-mail', portal: 'On the order page', app: 'Told us, written here' } } as never}
-        composer={{ value: text, onChange: setText, onSend: send, busy, heldReason: !mayMail ? 'You need the right to write to suppliers.' : !w.supplier ? 'Pick a supplier first' : !to ? 'No e-mail address yet' : null, hint: to ? `Goes to ${to}. Their answer comes to your mailbox.` : undefined } as never}
+        composer={{ value: text, onChange: setText, onSend: send, busy, heldReason: !mayMail ? 'You need the right to write to suppliers.' : !w.supplier ? 'Pick a supplier first' : !to ? 'No e-mail address yet' : null, hint: to ? (w.mailOn ? `Goes to ${to}. Their answer comes to your mailbox.` : `Sending mail is switched off now: what you write stands here as not sent. Write to ${to} yourself.`) : undefined } as never}
       />
       <div className={s.col}>
         <Card header="Files" headerAction={<Tag>{w.files.length + 1}</Tag>}>

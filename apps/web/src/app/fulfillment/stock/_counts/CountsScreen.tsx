@@ -188,11 +188,11 @@ export function CountsScreen() {
   const [newOpen, setNewOpen] = useState(false)
   const [newRefusal, setNewRefusal] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const runAuto = useCallback(async (code: string | null) => {
+  const runAuto = useCallback(async (code: string | null, limit = 100) => {
     if (busy) return
     setBusy('auto')
     try {
-      const a = await autoSchedule(code)
+      const a = await autoSchedule(code, limit)
       if (!a.ok) { setRefusal(refusalWords('Auto-schedule', a)); return }
       setRefusal(null)
       const r = a.body?.result
@@ -446,7 +446,7 @@ export function CountsScreen() {
         {dueList.length > DUE_SHOWN && <Button size="sm" variant="quiet" onClick={() => setDueAll((v) => !v)} title={`${DUE_SHOWN} shown here: A first, then most overdue`}>{dueAll ? `Show ${DUE_SHOWN}` : `Show all ${dueList.length}`}</Button>}
         <Button size="sm" variant="primary" touch={phone} title="Makes one ABC count here from the due list; safe to press twice"
           heldReason={writeHeld ?? (busy === 'auto' ? 'Making the auto count…' : busy ? 'Another write is running…' : dueList.length ? null : 'Nothing is due here.')}
-          onClick={() => void runAuto(dueAt)}>
+          onClick={() => void runAuto(dueAt, dueList.length)}>
           <Play size={13} aria-hidden /> {`Start an auto count of these ${dueList.length}`}
         </Button>
       </span>

@@ -10,7 +10,7 @@ import { DayField } from '../_buying/DayField'
 import { ORDERS_API, readPlan, request, wordsOf } from '../_buying/api'
 import { amount, longDay, plural } from '../_buying/buyingWords'
 import { Thumbs } from '../_buying/cells'
-import { piecesOf } from '../_buying/sizeModel'
+import { costOf, piecesOf, unreadWords } from '../_buying/sizeModel'
 import { SizeTable } from '../_buying/SizeTable'
 import type { Cents, Photo, SizeRow } from '../_buying/types'
 import type { OrderAsk } from '../_buying/OrderDialog'
@@ -72,17 +72,19 @@ function EditRepeat({ list, clock, narrow, onClose, onDone, onRemove }: { list: 
   const [every, setEvery] = useState(String(on?.interval ?? 1))
   const [next, setNext] = useState(on?.nextRunAt.slice(0, 10) ?? '')
   const [rows, setRows] = useState<SizeRow[] | null>(null)
+  /** Lines without a product of ours: not in the table, and kept as they are. */
+  const [loose, setLoose] = useState<Array<{ productId: null; sku: string; quantityOrdered: number; unitCostCents?: number; freeOfCharge?: boolean }>>([])
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  useEffect(() => { void readPlan({ listId: list.id }).then((p) => setRows(p.blocks[0]?.rows ?? [])).catch((e) => setError(wordsOf(e))) }, [list.id])
+  useEffect(() => { void readPlan({ listId: list.id }).then((p) => { setRows(p.blocks[0]?.rows ?? []); setLoose((p.blocks[0]?.loose ?? []).map((l) => ({ productId: null, sku: l.sku, quantityOrdered: l.quantity, ...(l.unitCostCents === undefined ? {} : { unitCostCents: l.unitCostCents ?? 0, freeOfCharge: l.freeOfCharge === true }) }))) }).catch((e) => setError(wordsOf(e))) }, [list.id])
   const n = Math.floor(Number(every))
-  const held = busy ? 'Saving…' : !name.trim() ? 'Give the list a name' : unit !== 'none' && !(n >= 1 && n <= 52) ? 'Write a number from 1 to 52' : touched && rows && !piecesOf(rows) ? 'Type how many pieces first' : null
+  const held = busy ? 'Saving…' : !name.trim() ? 'Give the list a name' : unit !== 'none' && !(n >= 1 && n <= 52) ? 'Write a number from 1 to 52' : touched && rows && unreadWords(rows) ? unreadWords(rows) : touched && rows && !piecesOf(rows) && !loose.length ? 'Type how many pieces first' : null
   const save = async () => {
     setBusy(true); setError(null)
     try {
       await request('PATCH', `${LISTS}/${list.id}`, {
-        name: name.trim(), ...(touched && rows ? { items: rows.flatMap((r) => r.cells.filter((c) => c.quantity > 0).map((c) => ({ productId: c.productId, sku: c.sku, supplierSku: c.theirNumber ?? null, quantityOrdered: c.quantity, unitCostCents: (r.costPerSize ? c.unitCostCents : r.unitCostCents ?? c.unitCostCents) ?? 0, note: c.note ?? null }))) } : {}),
+        name: name.trim(), ...(touched && rows ? { items: rows.flatMap((r) => r.cells.filter((c) => c.quantity > 0).map((c) => ({ productId: c.productId, sku: c.sku, supplierSku: c.theirNumber ?? null, quantityOrdered: c.quantity, ...(costOf(r, c) === undefined ? {} : { unitCostCents: costOf(r, c) ?? 0, freeOfCharge: c.freeOfCharge === true }), note: c.note ?? null }))).concat(loose as never) } : {}),
       })
       const was = on ? `${on.cadence}|${on.interval}|${on.nextRunAt.slice(0, 10)}` : 'none'
       if (was !== (unit === 'none' ? 'none' : `${unit}|${n}|${next}`)) await request('PUT', `${ORDERS_API}/repeat/${list.id}/every`, { every: unit === 'none' ? null : { cadence: unit, interval: n, nextRunAt: next ? `${next}T06:00:00.000Z` : null } })

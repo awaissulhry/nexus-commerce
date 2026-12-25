@@ -107,7 +107,7 @@ function ThenCell({ data }: Cell<AsOfLocRow>) {
     </span>
   )
 }
-const ASOF_VALUE_LATER = 'Coming later: the € value on a past date is not worked out by the server yet.'
+const ASOF_VALUE_LATER = 'Coming later: the € value on a past day.'
 function AsOfValueCell({ data }: Cell<AsOfLocRow>) {
   return data ? <span className={s.muted} title={ASOF_VALUE_LATER}>—</span> : null
 }

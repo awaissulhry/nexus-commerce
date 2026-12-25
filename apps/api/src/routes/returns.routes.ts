@@ -20,6 +20,7 @@ import {
 } from '../services/returns/return-read.service.js'
 import { issueRefund, type RefundBody } from '../services/refunds/issue-refund.service.js'
 import { confirmRefundPaid, type ConfirmPaidBody } from '../services/refunds/settle-refund.service.js'
+import { REAL_RETURN, realReturnSql } from '../services/returns/rest-of-refund.js'
 import { sendReturnMail, type ReturnMailBody } from '../services/return-comms/send-return-mail.service.js'
 
 // Who does it, for the audit log and the refund: the signed-in person of the session, never a header a client can
@@ -46,14 +47,14 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
       // dailyTrend. The /fulfillment/returns/analytics page reads
       // the new fields; old consumers ignore them.
       const [last30, prior30, byChannelRows, byReasonRows, fbaCount, totalCount, ordersByChannel, topSkuRows, processingTimeAgg, dailyRows] = await Promise.all([
-        prisma.return.count({ where: { createdAt: { gte: since } } }),
+        prisma.return.count({ where: { createdAt: { gte: since }, ...REAL_RETURN } }),
         prisma.return.count({
-          where: { createdAt: { gte: priorSince, lt: since } },
+          where: { createdAt: { gte: priorSince, lt: since }, ...REAL_RETURN },
         }),
         prisma.return.groupBy({
           by: ['channel'],
           _count: { _all: true },
-          where: { createdAt: { gte: since } },
+          where: { createdAt: { gte: since }, ...REAL_RETURN },
         }),
         prisma.return.groupBy({
           by: ['reason'],
@@ -63,7 +64,7 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
           take: 5,
         }),
         prisma.return.count({ where: { isFbaReturn: true } }),
-        prisma.return.count(),
+        prisma.return.count({ where: REAL_RETURN }),
         // R7.1 — orders-per-channel for the rate-% denominator.
         prisma.order.groupBy({
           by: ['channel'],
@@ -86,8 +87,8 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
           SELECT
             AVG(EXTRACT(EPOCH FROM ("refundedAt" - "createdAt"))) * 1000 AS avg_ms,
             COUNT(*)::bigint AS n
-          FROM "Return"
-          WHERE "refundedAt" IS NOT NULL
+          FROM "Return" r
+          WHERE ${realReturnSql('r')} AND "refundedAt" IS NOT NULL
             AND "createdAt" >= ${since}
         `,
         // R7.1 — daily counts for the trend chart (last 30 days).
@@ -98,8 +99,8 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
         // next day for CET/CEST. Matches all other Order/Return surfaces.
         prisma.$queryRaw<Array<{ day: Date; count: bigint }>>`
           SELECT date_trunc('day', "createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Rome') AS day, COUNT(*)::bigint AS count
-          FROM "Return"
-          WHERE "createdAt" >= ${since}
+          FROM "Return" r
+          WHERE ${realReturnSql('r')} AND "createdAt" >= ${since}
           GROUP BY day
           ORDER BY day ASC
         `,
@@ -528,46 +529,13 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get('/fulfillment/returns/:id/modulo-recesso.pdf', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const ret = await prisma.return.findUnique({
-        where: { id },
-        include: {
-          items: true,
-          order: {
-            select: {
-              channelOrderId: true,
-              customerName: true,
-              customerEmail: true,
-              shippingAddress: true,
-              purchaseDate: true,
-              deliveredAt: true,
-            },
-          },
-        },
-      })
-      if (!ret) return reply.code(404).send({ error: 'Return not found' })
-
-      const { buildModuloRecessoPdf } = await import(
-        '../services/return-comms/modulo-recesso.service.js'
-      )
-      const pdf = await buildModuloRecessoPdf({
-        rmaNumber: ret.rmaNumber,
-        channelOrderId: ret.order?.channelOrderId ?? null,
-        customerName: ret.order?.customerName ?? null,
-        customerEmail: ret.order?.customerEmail ?? null,
-        shippingAddress: (ret.order?.shippingAddress ?? null) as Record<string, unknown> | null,
-        items: ret.items.map((it) => ({
-          sku: it.sku,
-          quantity: it.quantity,
-          productName: null,
-        })),
-        orderDate: ret.order?.purchaseDate ?? null,
-        deliveredAt: ret.order?.deliveredAt ?? null,
-      })
-      const filename = `modulo-recesso-${ret.rmaNumber ?? id.slice(-6)}.pdf`
+      const { withdrawalFormOf } = await import('../services/return-comms/withdrawal-form.js')
+      const form = await withdrawalFormOf(id)
+      if (!form) return reply.code(404).send({ error: 'Return not found' })
       return reply
         .header('Content-Type', 'application/pdf')
-        .header('Content-Disposition', `attachment; filename="${filename}"`)
-        .send(pdf)
+        .header('Content-Disposition', `attachment; filename="${form.filename}"`)
+        .send(form.pdf)
     } catch (error: any) {
       fastify.log.error({ err: error }, '[returns/:id/modulo-recesso] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })

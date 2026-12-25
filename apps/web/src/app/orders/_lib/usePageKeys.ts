@@ -7,9 +7,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { GridApi, NexusGridProps } from '@/design-system/grid'
 
-function useListKeys<T>(grid: RefObject<GridApi<T> | null>, search: RefObject<HTMLInputElement | null>, open: (row: T) => void): void {
+/** A key of one list only: what it does with the row in focus; true = it did something. */
+export type OwnKey<T> = (key: string, row: T | null) => boolean
+function useListKeys<T>(grid: RefObject<GridApi<T> | null>, search: RefObject<HTMLInputElement | null>, open: (row: T) => void, own?: OwnKey<T>): void {
   const doer = useRef(open)
-  useEffect(() => { doer.current = open })
+  const mine = useRef(own)
+  useEffect(() => { doer.current = open; mine.current = own })
   useEffect(() => {
     const move = (by: number) => {
       const api = grid.current
@@ -31,7 +34,7 @@ function useListKeys<T>(grid: RefObject<GridApi<T> | null>, search: RefObject<HT
       else if (event.key === 'k') move(-1)
       else if (event.key === 'Enter' && node?.data && !target?.closest('a, button')) doer.current(node.data)
       else if (event.key === 'x' && node) node.setSelected(!node.isSelected())
-      else return
+      else if (!mine.current?.(event.key, node?.data ?? null)) return
       event.preventDefault()
     }
     const find = () => { search.current?.focus(); search.current?.select() }
@@ -52,12 +55,12 @@ function shareRoom<T>(api: GridApi<T>): void {
  * What the three lists share: the ticked rows, a press on a row that opens it (not one on a button, a link or a tick), and the keys.
  * The handlers keep their identity: AG Grid builds its columns again for a new one.
  */
-export function useListGrid<T extends { id: string }>(search: RefObject<HTMLInputElement | null>, open: (row: T) => void) {
+export function useListGrid<T extends { id: string }>(search: RefObject<HTMLInputElement | null>, open: (row: T) => void, own?: OwnKey<T>) {
   const grid = useRef<GridApi<T> | null>(null)
   const [ticked, setTicked] = useState<string[]>([])
   const doer = useRef(open)
   useEffect(() => { doer.current = open })
-  useListKeys(grid, search, open)
+  useListKeys(grid, search, open, own)
   const clear = useCallback(() => { grid.current?.deselectAll(); setTicked([]) }, [])
   const on = useMemo<Pick<NexusGridProps<T>, 'onGridReady' | 'onSelectionChanged' | 'onRowClicked' | 'onColumnResized' | 'onFirstDataRendered'>>(() => ({
     onGridReady: (event) => { grid.current = event.api },

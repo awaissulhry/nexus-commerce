@@ -128,13 +128,17 @@ export interface OrderChoices {
   countries: Array<{ id: string; label: string; count: number }>
   tags: Array<{ id: string; label: string; colour: string | null; count: number }>
 }
-/** The columns of the list and of its file. `money` = only for a person who may see it; `file` = only in the file: the list shows less of a person. */
+/**
+ * The columns of the list and of its file. `money` = only for a person who may see it; `file` = only in the file, always at its
+ * end: the list shows less of a person. `person` = who the buyer is and where they live: only with the right to export buyers.
+ */
 export const ORDER_COLUMNS = [
   { id: 'number', label: 'Order' }, { id: 'channel', label: 'Channel' }, { id: 'buyer', label: 'Buyer' }, { id: 'country', label: 'Country' }, { id: 'items', label: 'Items' }, { id: 'state', label: 'State' }, { id: 'boughtAt', label: 'Ordered' }, { id: 'shipBy', label: 'Ship by' },
   { id: 'total', label: 'Total' }, { id: 'ships', label: 'Who ships' }, { id: 'tags', label: 'Tags' }, { id: 'tracking', label: 'Tracking' }, { id: 'invoice', label: 'Invoice' }, { id: 'account', label: 'Account' }, { id: 'warehouse', label: 'Warehouse' },
-  { id: 'email', label: 'E-mail', file: true }, { id: 'city', label: 'City', file: true }, { id: 'postcode', label: 'Postcode', file: true },
+  { id: 'market', label: 'Market', file: true }, { id: 'email', label: 'E-mail', file: true, person: true }, { id: 'city', label: 'City', file: true, person: true }, { id: 'postcode', label: 'Postcode', file: true, person: true },
+  { id: 'paidAt', label: 'Paid', file: true }, { id: 'shippedAt', label: 'Shipped', file: true }, { id: 'deliveredAt', label: 'Delivered', file: true }, { id: 'cancelledAt', label: 'Cancelled', file: true }, { id: 'prime', label: 'Prime', file: true },
   { id: 'fees', label: 'Fees', money: true }, { id: 'vat', label: 'VAT', money: true }, { id: 'profit', label: 'Profit', money: true },
-] as const satisfies ReadonlyArray<{ id: string; label: string; money?: boolean; file?: boolean }>
+] as const satisfies ReadonlyArray<{ id: string; label: string; money?: boolean; file?: boolean; person?: boolean }>
 export type OrderColumn = (typeof ORDER_COLUMNS)[number]['id']
 
 // ── The order window: one read for the whole app ────────────────────
@@ -186,8 +190,14 @@ export interface WindowPapers {
   invoiceHeld: string | null
   /** A person can set the Italian VAT rate of each line (an order of the Italian market, or of eBay); null = not here. */
   lineVat: { /** The rate of a line without one, in percent; null = nobody knows it. */ usual: number | null } | null
+  /** The electronic invoice can be made: a company with its VAT number, or a buyer outside Italy; and there is an invoice. */
+  xml: boolean
+  /** Who stands on the invoice, while it has no number; null = it has one, or this person may not see who the buyers are. */
+  buyer: { start: InvoiceBuyer; /** A person typed it. */ typed: boolean; /** Without it no invoice can be made. */ missing: boolean; /** Why nobody knows the name. */ hint: string | null } | null
   creditNotes: Array<{ number: string; at: string; amountCents: number; currency: string }>
 }
+/** `country`: two letters. An empty text = nobody knows it. */
+export interface InvoiceBuyer { name: string; street: string; postalCode: string; city: string; country: string }
 export interface WindowReturn { id: string; number: string | null; words: string; tone: Tone; at: string; reason: string | null; paidBackCents: number | null; currency: string; items: Array<{ sku: string; quantity: number }> }
 export interface WindowNote { id: string; text: string; pinned: boolean; by: string | null; at: string }
 /** One way to send another size. HERE = only Nexus knows it; SHOP = the order itself changes at Shopify. The first is the usual one. */
@@ -227,6 +237,8 @@ export interface OrderWindowData {
   needs: Need[]
   steps: WindowStep[]
   actions: WindowActions
+  /** It lies in the trash: no list and no ship queue shows it. */
+  inTrash: boolean
   buyer: WindowBuyer
   /** The chats about this order; null = this person may not read them. */
   chats: Array<{ id: string; words: string; tone: Tone; lastAt: string }> | null

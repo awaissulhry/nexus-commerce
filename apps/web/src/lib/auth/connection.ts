@@ -10,6 +10,11 @@
  * No React here, so that every step is a test.
  */
 export const RETRY_SECONDS = [3, 5, 10, 15, 30] as const
+/**
+ * A doubt waits this long before the server is asked. A page that is left breaks off its own open calls: that is no lost server,
+ * and a question of a dying page is never answered (seen in the sheet test: a call that stayed open for ever).
+ */
+export const DOUBT_MS = 400
 /** After a doubt that was none: how long the next doubts are not looked at. */
 const CALM_MS = 5_000
 
@@ -41,6 +46,8 @@ export function createConnection(deps: { probe: () => Promise<'answers' | 'none'
   let asking = false
   let calmUntil = 0
   let timer: ReturnType<typeof setTimeout> | null = null
+  let doubt: ReturnType<typeof setTimeout> | null = null
+  const noDoubt = () => { if (doubt) clearTimeout(doubt); doubt = null }
   const listeners = new Set<() => void>()
   const set = (next: ConnectionState) => { state = next; for (const listener of [...listeners]) listener() }
 
@@ -52,6 +59,7 @@ export function createConnection(deps: { probe: () => Promise<'answers' | 'none'
     set({ ...state, lost: { since: state.lost?.since ?? Date.now(), lastGood, trying: false, nextAt: Date.now() + seconds * 1000, offline: deps.offline() } })
   }
   const ask = async () => {
+    noDoubt()
     if (asking) return
     asking = true
     if (state.lost) set({ ...state, lost: { ...state.lost, trying: true } })
@@ -69,10 +77,11 @@ export function createConnection(deps: { probe: () => Promise<'answers' | 'none'
     state: () => state,
     subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } },
     note: (kind) => {
-      if (kind === 'good') { if (state.lost) void ask(); else lastGood = Date.now(); return }
-      if (!state.lost && Date.now() >= calmUntil) void ask()
+      // An answer to any call takes the doubt away: the server is there.
+      if (kind === 'good') { noDoubt(); if (state.lost) void ask(); else lastGood = Date.now(); return }
+      if (!state.lost && !doubt && Date.now() >= calmUntil) doubt = setTimeout(() => { void ask() }, DOUBT_MS)
     },
-    lose: () => { if (!state.lost) wait() },
+    lose: () => { noDoubt(); if (!state.lost) wait() },
     tryNow: () => { if (state.lost) void ask() },
   }
 }

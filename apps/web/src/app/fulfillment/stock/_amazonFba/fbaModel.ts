@@ -422,7 +422,7 @@ export function readLineWords(read: ReadState, o: { hasLevels: boolean; phone: b
   }
   if (read === 'off') {
     if (o.phone) return { head: 'The 15-min FBA read is off', tail: ' · numbers as last read' }
-    return { head: 'The 15-min FBA read is off.', tail: ` Server switch NEXUS_ENABLE_AMAZON_INVENTORY_CRON is off: the numbers stay as last read${o.lastAt ? ` (${o.lastAt})` : ''}. Reads only, never sends a quantity.` }
+    return { head: 'The 15-min FBA read is off.', tail: ` Reading from Amazon is switched off on the server, so the numbers stay as last read${o.lastAt ? ` (${o.lastAt})` : ''}. Reads only, never sends a quantity.` }
   }
   if (read === 'on') return { head: o.lead, tail: o.phone ? ' · every 15 min · read only' : ' · every 15 min · reads only, never sends a quantity' }
   return { head: o.lead, tail: o.phone ? ' · read only' : ' · reads only, never sends a quantity' }

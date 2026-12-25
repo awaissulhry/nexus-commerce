@@ -8,19 +8,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Download, RotateCw, Search, SlidersHorizontal } from 'lucide-react'
 import { ORDER_SORT_LABELS, ORDER_SORTS, ORDER_VIEW_LABELS, ORDER_VIEWS, type AllOrdersRow, type AllOrdersView, type OrderChoices, type OrderSort, type OrderView } from '@nexus/shared/orders'
 import { Banner, EmptyState, useNarrow, useToast } from '@/design-system/components'
-import { actionsColumn, GridCard, GridSearchSlot, GridSelectionActions, gridSelection, NexusGrid, numericColumn, type ColDef, type ICellRendererParams, type RowVerb } from '@/design-system/grid'
+import { actionsColumn, GridCard, GridSearchSlot, GridSelectionActions, gridSelection, NexusGrid, numericColumn, type ColDef, type GridApi, type ICellRendererParams, type RowVerb } from '@/design-system/grid'
 import { GridCardList } from '@/design-system/grid/card-list'
 import { FilterBar, GridToolbar, LiveNote, PREFERENCES_DEFAULTS, PreferencesModal, type FilterDimension } from '@/design-system/patterns'
 import { Button, FilterChip, Input } from '@/design-system/primitives'
-import { useSearchParams } from '@/lib/workspaces/navigation'
+import { readBound, useTypedRange } from '@/lib/typed-range'
+import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { AreaPage } from '../../fulfillment/_area/AreaShell'
 import { AreaGridFooter } from '../../fulfillment/_ui/AreaGridFooter'
 import { usePublishOrderList, type OrderList } from '../../fulfillment/outbound/_lib/orderList'
+import { orderHref } from '../../fulfillment/outbound/_lib/orderParam'
 import { useAnswer } from '../../insights/_lib/useAnswer'
 import { clockWords, countryWords, euros } from '../../insights/_lib/words'
 import { useNow } from '../../messages/_lib/useNow'
 import { ChannelMark } from '../../messages/_parts/ChannelMark'
-import { askOf, COLUMNS, fileOf, filtersOn, ORDER_VIEW_READER, readState, sameQuery, SHOWN, START, withoutFilters, writeState, type AllState, type FilterKey } from '../_lib/allQuery'
+import { amountText, askOf, COLUMNS, fileOf, filtersOn, headOrders, headSort, ORDER_VIEW_READER, readState, sameQuery, SHOWN, sortOfHeads, START, withoutFilters, writeState, type AllState, type FilterKey } from '../_lib/allQuery'
 import { saveOrdersFile } from '../_lib/file'
 import { useListGrid } from '../_lib/usePageKeys'
 import { useOwnViews } from '../_lib/useOwnViews'
@@ -39,7 +41,7 @@ import s from '../_parts/lists.module.css'
 
 type Cell = ICellRendererParams<AllOrdersRow>
 const still = { sortable: false, suppressHeaderMenuButton: true } as const
-const HINTS = [{ keyLabel: 'J K', label: 'next and previous order' }, { keyLabel: 'Enter', label: 'open the order' }, { keyLabel: 'X', label: 'tick the order' }, { keyLabel: '/', label: 'search' }]
+const HINTS = [{ keyLabel: 'J K', label: 'next and previous order' }, { keyLabel: 'Enter', label: 'open the order' }, { keyLabel: 'X', label: 'tick the order' }, { keyLabel: 'O', label: 'open it in Outbound' }, { keyLabel: `1–${ORDER_VIEWS.length}`, label: 'the views' }, { keyLabel: '/', label: 'search' }]
 const SHORT_SORT: Record<OrderSort, string> = { newest: 'Newest', oldest: 'Oldest', ship_by: 'Ship by', total_high: 'Total ↓', total_low: 'Total ↑', buyer: 'Buyer' }
 const yes = (label: string) => [{ value: 'true', label: `Only with ${label}` }, { value: 'false', label: `Only without ${label}` }]
 
@@ -59,6 +61,7 @@ export function AllOrders() {
   const now = useNow(30_000)
   const { toast } = useToast()
   const params = useSearchParams()
+  const router = useRouter()
   const at = useMemo(() => readState(params ?? new URLSearchParams()), [params])
   const here = useRef(at)
   useEffect(() => { here.current = at }, [at])
@@ -97,8 +100,17 @@ export function AllOrders() {
     return () => window.clearTimeout(timer)
   }, [typed, at.search, go])
 
+  // The total follows too, and is read as people write it: "12,5" is 12.50, "1.200" is 1200.
+  const totalRange = useTypedRange({ min: readBound(at.filters.totalFrom), max: readBound(at.filters.totalTo) }, ({ min, max }) => go({ filters: { totalFrom: amountText(min), totalTo: amountText(max) } }))
+
   // ── The grid ──
-  const list = useListGrid<AllOrdersRow>(box, useCallback((row: AllOrdersRow) => openOrder(row.id), []))
+  const list = useListGrid<AllOrdersRow>(box, useCallback((row: AllOrdersRow) => openOrder(row.id), []), (key, row) => {
+    const view = /^\d$/.test(key) ? ORDER_VIEWS[Number(key) - 1] : undefined
+    if (view) go({ view })
+    else if (key === 'o' && row) router.push(orderHref('/fulfillment/outbound', row.id))
+    else return false
+    return true
+  })
   const { ticked, setTicked, clear } = list
   useEffect(() => { clear(); setPhoneSize(50) }, [ask, clear])
   const acts = useOrderActs((order, tab, hint) => openOrder(order.id, tab, hint))
@@ -139,8 +151,10 @@ export function AllOrders() {
       vat: money('vat', 'VAT', (row) => row.money?.vat), fees: money('fees', 'Channel fees', (row) => row.money?.fees),
       tracking: words('tracking', 'Tracking number', 168, (row) => row.tracking?.number), invoice: words('invoice', 'Invoice', 116, (row) => row.invoice), country: words('country', 'Country', 116, (row) => row.country && countryWords(row.country)), account: words('account', 'Account', 150, (row) => row.account), warehouse: words('warehouse', 'Warehouse', 110, (row) => row.warehouse),
     }
+    // The server sorts, over all pages: the grid only shows the arrow and hears the press.
+    const sorted = (id: string): ColDef<AllOrdersRow> => (headOrders(id).length ? { ...all[id], sortable: true, comparator: () => 0, sortingOrder: [...headOrders(id), null], sort: headSort(id, at.sort) } : all[id])
     return [
-      ...columnsNow.filter((id) => !(inTrash && id === 'shipBy')).map((id) => all[id]),
+      ...columnsNow.filter((id) => !(inTrash && id === 'shipBy')).map(sorted),
       actionsColumn<AllOrdersRow>({ primary: (row): never => {
         if (!row) return [] as never
         if (inTrash) return [{ id: 'back', label: 'Put back', ariaLabel: () => `Put back ${row.number}`, onClick: () => void back(row) }] as never
@@ -149,7 +163,10 @@ export function AllOrders() {
         return (verb ? [{ id: verb.id, label: verb.label, disabled: () => verb.held ?? null, ariaLabel: () => `${verb.label}: ${row.number}`, onClick: () => void press(row, verb.id, about) } satisfies RowVerb<AllOrdersRow>] : []) as never
       } }),
     ]
-  }, [columnsNow, inTrash, press, back])
+  }, [columnsNow, inTrash, press, back, at.sort])
+  const onSortChanged = useCallback((event: { api: GridApi<AllOrdersRow>; source?: string }) => {
+    if (event.source === 'uiColumnSorted') go({ sort: sortOfHeads(event.api.getColumnState()) })
+  }, [go])
 
   // ── Filters ──
   const listOf = (key: FilterKey) => at.filters[key].split(',').filter(Boolean)
@@ -161,7 +178,7 @@ export function AllOrders() {
     pick('ships', 'Who ships', [{ value: 'US', label: 'We ship' }, { value: 'AMAZON', label: 'Amazon ships' }]), many('tags', 'Tag', choices.data?.tags),
   ]
   const more: FilterDimension[] = [
-    { key: 'day', label: 'Ordered', kind: 'dateRange', from: f.dateFrom, to: f.dateTo, onChange: (dateFrom, dateTo) => go({ filters: { dateFrom, dateTo } }) }, { key: 'total', label: 'Total', kind: 'range', unit: '€', min: f.totalFrom, max: f.totalTo, onChange: (totalFrom, totalTo) => go({ filters: { totalFrom, totalTo } }) },
+    { key: 'day', label: 'Ordered', kind: 'dateRange', from: f.dateFrom, to: f.dateTo, onChange: (dateFrom, dateTo) => go({ filters: { dateFrom, dateTo } }) }, { key: 'total', label: 'Total', kind: 'range', unit: '€', ...totalRange },
     pick('orderType', 'Kind', [{ value: 'PRIME', label: 'Prime' }, { value: 'BUSINESS', label: 'Business buyer' }]), pick('hasReturn', 'Return', yes('an open return')), pick('hasRefund', 'Refund', yes('a refund')),
     { key: 'awaitingPrice', label: 'Waiting for the price', kind: 'toggle', value: f.awaitingPrice === 'true', onChange: (on) => go({ filters: { awaitingPrice: on ? 'true' : '' } }) },
     { key: 'reviewEligible', label: 'Can be asked for a review', kind: 'toggle', value: f.reviewEligible === 'true', onChange: (on) => go({ filters: { reviewEligible: on ? 'true' : '' } }) },
@@ -184,7 +201,7 @@ export function AllOrders() {
     <div className={s.views} role="group" aria-label="Views">
       {ORDER_VIEWS.map((id: OrderView) => <FilterChip key={id} pressed={!current && at.view === id} count={counts.has(id) ? counts.get(id)!.toLocaleString('en-GB') : '…'} onClick={() => go({ view: id })}>{ORDER_VIEW_LABELS[id]}</FilterChip>)}
       {own.views.map((one) => <FilterChip key={one.id} pressed={current?.id === one.id} onClick={() => { const next = readState(new URLSearchParams(one.query)); if (one.columns) setPicked(one.columns); go(current?.id === one.id ? START : next) }}>{one.name}</FilterChip>)}
-      {inTrash ? <span className={`${s.push} ${s.live}`}>Orders stay here until you press “Delete for good”.</span>
+      {inTrash ? <span className={`${s.push} ${s.live}`}>An order stays here until you put it back. “Delete for good” takes only orders older than 7 years.</span>
         : !narrow && <SaveView own={own} query={writeState(at)} columns={columnsNow} current={current} onGone={() => go(START)} held={active || at.search || at.sort !== 'newest' ? null : 'Choose a filter, a search or a sort first'} />}
     </div>
   )
@@ -196,7 +213,7 @@ export function AllOrders() {
     />
   )
   // A filter of an old link that no control draws stays in sight, and one press takes it off.
-  const odd = (['customerEmail', 'marketplace'] as const).filter((key) => f[key]).map((key) => <FilterChip key={key} pressed aria-label={`Take the filter ${f[key]} off`} onClick={() => go({ filters: { [key]: '' } })}>{key === 'customerEmail' ? `Buyer: ${f[key]}` : `Market: ${f[key]}`} ×</FilterChip>)
+  const odd = (['customerEmail', 'marketplace', 'reviewStatus'] as const).filter((key) => f[key]).map((key) => <FilterChip key={key} pressed aria-label={`Take the filter ${f[key]} off`} onClick={() => go({ filters: { [key]: '' } })}>{`${{ customerEmail: 'Buyer', marketplace: 'Market', reviewStatus: 'Review request' }[key]}: ${key === 'reviewStatus' ? f[key].toLowerCase().replaceAll(',', ', ') : f[key]}`} ×</FilterChip>)
 
   let nothing: React.ReactNode = null
   if (!view) nothing = read.error ? <EmptyState title={read.noRight ? 'You cannot see orders' : 'The orders could not be read'} description={read.noRight ? 'Ask an owner for the right to see orders.' : read.error} action={read.noRight ? undefined : <Button variant="primary" onClick={read.again}><RotateCw size={14} aria-hidden />Try again</Button>} /> : null
@@ -244,7 +261,7 @@ export function AllOrders() {
           >
             {nothing ? <div className={s.state}>{nothing}</div> : (
               <NexusGrid<AllOrdersRow>
-                key={columnsNow.join()} fill rows="media" rowData={view ? rows : undefined} loading={!view || read.old} getRowId={ROW_ID} columnDefs={defs} rowSelection={SELECTION} suppressCellFocus={false}
+                key={columnsNow.join()} fill rows="media" rowData={view ? rows : undefined} loading={!view || read.old} getRowId={ROW_ID} columnDefs={defs} rowSelection={SELECTION} suppressCellFocus={false} onSortChanged={onSortChanged}
                 {...list.on}
               />
             )}

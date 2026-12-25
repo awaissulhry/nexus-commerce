@@ -30,7 +30,7 @@ export async function readNotes(range: Range, sizes: Pick<SizeMap, 'rows'>): Pro
   const [own, sales, last] = await Promise.all([
     prisma.insightsNote.findMany({ where: { deletedAt: null, day: { gte: asDate(range.firstDay), lte: asDate(range.lastDay) } }, orderBy: [{ day: 'asc' }, { createdAt: 'asc' }] }),
     salesStarted(range),
-    gone.length ? prisma.stockMovement.groupBy({ by: ['productId'], where: { productId: { in: gone.map((g) => g.id) }, reason: 'ORDER_PLACED', change: { lt: 0 } }, _max: { createdAt: true } }) : Promise.resolve([]),
+    gone.length ? prisma.stockMovement.groupBy({ by: ['productId'], where: { productId: { in: gone.map((g) => g.id) }, reason: { in: ['ORDER_PLACED', 'RESERVATION_CONSUMED'] }, change: { lt: 0 } }, _max: { createdAt: true } }) : Promise.resolve([]),
   ])
   const people = await prisma.userProfile.findMany({ where: { id: { in: [...new Set(own.map((n) => n.createdBy).filter((id): id is string => !!id))] } }, select: { id: true, displayName: true } })
   const nameOf = new Map(people.map((p) => [p.id, p.displayName]))

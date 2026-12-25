@@ -32,6 +32,7 @@ import { storedSize } from '../messages/size-card.js'
 import { colourOfVariant } from '../messages/size-stock.js'
 import { marketOf, shownName } from '../messages/thread-rules.js'
 import { businessPlace, dayOf } from '../numbers/period.js'
+import { cancelledButShipped } from '../order-cancellation/cancelled-but-shipped.js'
 import { comingOf } from '../numbers/sizes.js'
 import { channelLabel } from '../pim/matrix-cells.js'
 import { sizeKey, sizeOfVariant } from '../reviews/review-fit.js'
@@ -39,7 +40,7 @@ import { shipToCountryOf, shipToOf } from './ship-to.js'
 
 const PRODUCT = { id: true, sku: true, name: true, parentId: true, hsCode: true, categoryAttributes: true, variantAttributes: true, parent: { select: { name: true, hsCode: true } } } as const
 export const FACT_SELECT = {
-  id: true, channel: true, marketplace: true, channelOrderId: true, status: true, totalPrice: true, currencyCode: true, purchaseDate: true, createdAt: true, deliveredAt: true, shippedAt: true, cancelledAt: true, isPrime: true,
+  id: true, channel: true, marketplace: true, channelOrderId: true, status: true, totalPrice: true, currencyCode: true, purchaseDate: true, createdAt: true, paidAt: true, deliveredAt: true, shippedAt: true, cancelledAt: true, isPrime: true,
   fulfillmentMethod: true, customerId: true, customerName: true, customerEmail: true, shippingAddress: true, shippingAddressOverride: true, amazonMetadata: true, ebayMetadata: true, ...TAX_SELECT, ...WAIT_SELECT, shipSnoozedBy: true, shipSnoozeRunId: true,
   items: { orderBy: [{ createdAt: 'asc' as const }, { id: 'asc' as const }], select: { id: true, sku: true, orderedSku: true, quantity: true, price: true, productId: true, amazonMetadata: true, product: { select: PRODUCT } } },
   shipments: { where: { deletedAt: null, status: { not: 'CANCELLED' as const } }, orderBy: { createdAt: 'asc' as const }, select: { id: true, status: true, labelUrl: true, labelPrintedAt: true, sendcloudParcelId: true, labelAttemptId: true, heldReason: true, trackingNumber: true, trackingUrl: true, carrierCode: true, carrierShipmentId: true } },
@@ -51,6 +52,13 @@ export const FACT_SELECT = {
   tags: { select: { tag: { select: { id: true, name: true, color: true } } } },
 } satisfies Prisma.OrderSelect
 export type FactOrderRow = Prisma.OrderGetPayload<{ select: typeof FACT_SELECT }>
+
+/**
+ * eBay calls an order finished the moment its parcel left, and ebay-order-writer.ts keeps that as DELIVERED (messages and reviews
+ * read it there, so it stays). A page says "Delivered" only when somebody saw it: a day, a scan, or a person; until then "Shipped".
+ */
+export const statusSeen = (order: { channel: string; status: FactOrderRow['status']; deliveredAt: Date | null; shipments: ReadonlyArray<{ status: string }> }): FactOrderRow['status'] =>
+  (order.channel === 'EBAY' && order.status === 'DELIVERED' && !order.deliveredAt && !order.shipments.some((s) => s.status === 'DELIVERED') ? 'SHIPPED' : order.status)
 
 const LEFT_PARCEL = ['SHIPPED', 'IN_TRANSIT', 'DELIVERED', 'RETURNED']
 const LEFT_ORDER = ['SHIPPED', 'DELIVERED', 'RETURNED', 'REFUNDED']
@@ -122,6 +130,8 @@ export async function readFacts(where: Prisma.OrderWhereInput, options: FactsOpt
   const rejected = [...new Set(orders.flatMap((o) => { const buyer = o.customer?.joinedInto ?? o.customer; return buyer?.manualReviewState === 'REJECTED' ? [buyer.id] : [] }))]
   const blocks = rejected.length ? await blockedBy(rejected) : new Map<string, { words: string }>()
 
+  const wentAnyway = await cancelledButShipped(orders)
+
   const facts = new Map<string, OrderFact>()
   for (const order of orders) {
     const buyer = order.customer?.joinedInto ?? order.customer
@@ -158,8 +168,9 @@ export async function readFacts(where: Prisma.OrderWhereInput, options: FactsOpt
     facts.set(order.id, {
       order,
       facts: {
-        channel: order.channel, channelName: channelLabel(order.channel), buyer: shortBuyer(order.customerName) ?? shortBuyer(thread?.buyerName) ?? 'The buyer', ships: amazonShipsOrder(order) ? 'AMAZON' : 'US', status: order.status, shipBy: order.shipByDate, left, closed: CLOSED_ORDER.includes(order.status),
+        channel: order.channel, channelName: channelLabel(order.channel), buyer: shortBuyer(order.customerName) ?? shortBuyer(thread?.buyerName) ?? 'The buyer', ships: amazonShipsOrder(order) ? 'AMAZON' : 'US', status: statusSeen(order), shipBy: order.shipByDate, left, closed: CLOSED_ORDER.includes(order.status),
         change: changeOf(order) && { state: changeOf(order)!.state },
+        cancelledButShipped: wentAnyway.has(order.id),
         cancel: cancel && { state: cancel.state, since: order.channelCancels[0]?.askedAt ?? null },
         wait: wait && { kind: wait.kind, until: wait.until, reason: wait.reason, since: (order.shipSnoozeRunId && asked.find((m) => m.runId === order.shipSnoozeRunId)?.sentAt) || null },
         block: block && { words: block.reason }, oldMark: !block && !!buyer && buyer.manualReviewState === 'REJECTED' && !blocks.has(buyer.id),

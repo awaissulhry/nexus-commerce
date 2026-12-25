@@ -10,16 +10,18 @@
  * Conditions and actions are picked from lists. A condition on a field the list does not know is kept as it is
  * (its key shows); an action's extra keys (tag, message, percentDiscount) survive an edit that keeps its kind.
  */
+import { matrixNumberText, matrixNumberTextAmbiguous } from '@/design-system/grid/renderers/matrixCells'
+import { amountError, typedAmount, typedCents, typedWhole } from '@/lib/typed-money'
 import { euros, whenWords } from '../_plan/planWords'
 
 // ── Coming later (RULINGS L6: drawn, held, with the reason) ─────────────────────────────────────────────────────────
 
 /** Test against one suggestion's facts: the test route takes a context, but nothing builds one suggestion's facts yet. */
-export const TEST_LATER = 'Coming later: testing against one suggestion needs Nexus to build that suggestion\'s facts (supplier on-time, history, trend) on the server.'
+export const TEST_LATER = 'Coming later: test a rule on one suggestion.'
 /** The business-wide level Off / Propose / Auto: today the level is set per rule, on the central Automations page or by Claude. */
-export const LEVEL_LATER = 'Coming later: the level for all replenishment rules needs its own server setting. Today each rule has its own level.'
+export const LEVEL_LATER = 'Coming later: one level for all rules. Today each rule has its own level.'
 /** Start again after an Emergency stop: the stop switches every rule off; there is no stored "stopped" state to lift. */
-export const RESTART_LATER = 'Coming later: Nexus does not keep a "stopped" state yet. Switch each rule on again in the list.'
+export const RESTART_LATER = 'Coming later: start all again at once. Switch each rule on again in the list.'
 
 // ── The read ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -115,12 +117,12 @@ export const OPS: ReadonlyArray<{ value: string; label: string; sign: string }> 
 
 const opOf = (op: string) => OPS.find(o => o.value === op)
 
-/** A stored value as the person reads and types it (money in whole euros, a rate in %). */
+/** A stored value as the person reads and types it (money in euros, a rate in %). */
 export function valueText(field: string, value: unknown): string {
   const kind = fieldOf(field)?.kind
   if (value == null) return ''
   if (Array.isArray(value)) return value.map(String).join(', ')
-  if (kind === 'money' && typeof value === 'number') return String(Math.round(value / 100))
+  if (kind === 'money' && typeof value === 'number') return value % 100 === 0 ? String(value / 100) : (value / 100).toFixed(2)
   if (kind === 'percent' && typeof value === 'number') return String(Math.round(value * 1000) / 10)
   if (typeof value === 'boolean') return value ? 'yes' : 'no'
   return String(value)
@@ -297,6 +299,16 @@ export function formOf(rule: AutoRule): RuleForm {
 
 const WHOLE = /^\d+$/
 
+/** A typed number of a condition: "12,5" is 12.5, "1.200" reads two ways and is asked. undefined = not one clear number. */
+function typedNumber(kind: string | undefined, text: string): number | undefined {
+  if (kind === 'money') return typedCents(text) ?? undefined
+  if (kind === 'percent') { const v = typedAmount(text); return v == null ? undefined : Math.round(v * 100) / 10_000 }
+  return matrixNumberText(text)
+}
+const isNumberKind = (kind: string | undefined) => kind === 'money' || kind === 'number' || kind === 'percent'
+/** The values of a condition as typed: a list splits at commas, any other test is one value. */
+const piecesOf = (op: string, raw: string) => (op === 'in' ? raw.split(',').map(s => s.trim()).filter(Boolean) : [raw.trim()])
+
 export type RuleFormErrors = Partial<Record<'name' | 'trigger' | 'maxPerDay' | 'maxEuros' | 'conditions', string>>
 
 /** The form's words for what is wrong, per field. Empty object = it can be saved. */
@@ -308,21 +320,24 @@ export function ruleErrors(f: RuleForm): RuleFormErrors {
   const per = f.maxPerDay.trim()
   if (!per) e.maxPerDay = 'Say how many runs a day at most.'
   else if (!WHOLE.test(per) || Number(per) < 1 || Number(per) > 1000) e.maxPerDay = 'A whole number from 1 to 1,000.'
-  const eur = f.maxEuros.trim().replace(/[,\s]/g, '')
-  if (eur && !WHOLE.test(eur)) e.maxEuros = 'Whole euros, like 10000.'
-  else if (!eur && ACTION_KINDS.find(k => k.value === f.action)?.draftsPo) e.maxEuros = 'A rule that drafts a PO needs a most € a run.'
+  const eur = typedWhole(f.maxEuros)
+  if (eur === undefined) e.maxEuros = 'Whole euros, like 10000.'
+  else if (eur === null && ACTION_KINDS.find(k => k.value === f.action)?.draftsPo) e.maxEuros = 'A rule that drafts a PO needs a most € a run.'
   const bad = f.conditions.findIndex(c => {
     const kind = fieldOf(c.field)?.kind
     if (!c.field || !opOf(c.op)) return true
     if (c.op === 'exists') return false
     const v = c.value.trim()
     if (!v) return true
+    if (isNumberKind(kind) && piecesOf(c.op, v).some(p => typedNumber(kind, p) === undefined)) return true
     if (c.op === 'in') return false
-    if ((kind === 'money' || kind === 'number' || kind === 'percent') && !Number.isFinite(Number(v.replace(/,/g, '')))) return true
     if (kind === 'bool' && !['yes', 'no', 'true', 'false'].includes(v.toLowerCase())) return true
     return false
   })
-  if (bad >= 0) e.conditions = `Condition ${bad + 1}: pick a fact, a test and a value${fieldOf(f.conditions[bad]!.field)?.kind === 'bool' ? ' (yes or no)' : ''}.`
+  const unclear = bad >= 0 && isNumberKind(fieldOf(f.conditions[bad]!.field)?.kind)
+    ? piecesOf(f.conditions[bad]!.op, f.conditions[bad]!.value).map(p => (matrixNumberTextAmbiguous(p) ? amountError(p) : undefined)).find(Boolean) : undefined
+  if (unclear) e.conditions = `Condition ${bad + 1}: ${unclear}`
+  else if (bad >= 0) e.conditions = `Condition ${bad + 1}: pick a fact, a test and a value${fieldOf(f.conditions[bad]!.field)?.kind === 'bool' ? ' (yes or no)' : ''}.`
   return e
 }
 
@@ -330,14 +345,12 @@ function typedValue(field: string, op: string, raw: string): unknown {
   const kind = fieldOf(field)?.kind
   const one = (s: string): unknown => {
     const v = s.trim()
-    if (kind === 'money') return Math.round(Number(v.replace(/,/g, '')) * 100)
-    if (kind === 'percent') return Number(v.replace(/,/g, '')) / 100
-    if (kind === 'number') return Number(v.replace(/,/g, ''))
+    if (isNumberKind(kind)) return typedNumber(kind, v)
     if (kind === 'bool') return ['yes', 'true'].includes(v.toLowerCase())
     if (kind === 'list') return v.toUpperCase()
     return v
   }
-  if (op === 'in') return raw.split(',').map(s => s.trim()).filter(Boolean).map(one)
+  if (op === 'in') return piecesOf(op, raw).map(one)
   return one(raw)
 }
 
@@ -354,7 +367,7 @@ export function ruleBody(f: RuleForm, original?: AutoRule) {
   const keptNotify = before.find(a => a.type === 'notify')
   const actions: RuleAction[] = [main, ...(f.notify ? [keptNotify ?? { type: 'notify', target: 'operator', message: `Rule: ${f.name.trim()}` }] : [])]
   const conditions = f.conditions.map(c => (c.op === 'exists' ? { field: c.field, op: c.op } : { field: c.field, op: c.op, value: typedValue(c.field, c.op, c.value) }))
-  const eur = f.maxEuros.trim().replace(/[,\s]/g, '')
+  const eur = typedWhole(f.maxEuros)
   return {
     name: f.name.trim(),
     description: f.description.trim() || null,
@@ -363,7 +376,7 @@ export function ruleBody(f: RuleForm, original?: AutoRule) {
     actions,
     dryRun: f.dryRun,
     maxExecutionsPerDay: Number(f.maxPerDay.trim()),
-    maxValueCentsEur: eur ? Number(eur) * 100 : null,
+    maxValueCentsEur: eur ? eur * 100 : null,
   }
 }
 

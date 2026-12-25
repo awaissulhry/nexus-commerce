@@ -34,6 +34,7 @@ import { orderListScope } from '../../orders/order-scope.js'
 import { maskBuyer } from '../../orders/buyer-mask.js'
 import { isAmazonFulfilledOrder, MCF_NOT_SHIPPING_STATUSES } from '../../fulfillment/amazon-fulfilled-order.js'
 import type { AgentTool, ToolResult } from '../tool-types.js'
+import { REAL_RETURN } from '../../returns/rest-of-refund.js'
 
 /** Every order status Nexus holds (schema OrderStatus). */
 export const ORDER_STATUSES = [
@@ -152,7 +153,7 @@ const orderSearch: AgentTool = {
               select: {
                 items: true,
                 shipments: true,
-                returns: true,
+                returns: { where: REAL_RETURN },
                 mcfShipments: { where: { status: { notIn: [...MCF_NOT_SHIPPING_STATUSES] } } },
               },
             },

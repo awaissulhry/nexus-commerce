@@ -452,7 +452,7 @@ export class ListingContentService {
     // someone forgot to set GEMINI_API_KEY / ANTHROPIC_API_KEY.
     if (isAiKillSwitchOn()) {
       throw new Error(
-        'AI is temporarily disabled (NEXUS_AI_KILL_SWITCH is on). Contact an admin to re-enable.',
+        'AI is switched off for now. Ask the person who runs Nexus to switch it on.',
       )
     }
     const provider = await getProviderForFeature('listing-content', params.provider)
@@ -696,7 +696,7 @@ export class ListingContentService {
   ): Promise<SuggestChannelsResult> {
     if (isAiKillSwitchOn()) {
       throw new Error(
-        'AI is temporarily disabled (NEXUS_AI_KILL_SWITCH is on). Contact an admin to re-enable.',
+        'AI is switched off for now. Ask the person who runs Nexus to switch it on.',
       )
     }
     const provider = await getProviderForFeature('listing-content', params.provider)
@@ -764,7 +764,7 @@ export class ListingContentService {
   ): Promise<SuggestQualityScoreResult> {
     if (isAiKillSwitchOn()) {
       throw new Error(
-        'AI is temporarily disabled (NEXUS_AI_KILL_SWITCH is on). Contact an admin to re-enable.',
+        'AI is switched off for now. Ask the person who runs Nexus to switch it on.',
       )
     }
     const provider = await getProviderForFeature('listing-content', params.provider)
@@ -976,7 +976,7 @@ Rules:
   ): Promise<SuggestPricingResult> {
     if (isAiKillSwitchOn()) {
       throw new Error(
-        'AI is temporarily disabled (NEXUS_AI_KILL_SWITCH is on). Contact an admin to re-enable.',
+        'AI is switched off for now. Ask the person who runs Nexus to switch it on.',
       )
     }
     const provider = await getProviderForFeature('listing-content', params.provider)
@@ -1194,7 +1194,7 @@ Return one entry per channel. Prices as numbers (not strings). Skip compareAtPri
   ): Promise<SuggestVariationThemeResult> {
     if (isAiKillSwitchOn()) {
       throw new Error(
-        'AI is temporarily disabled (NEXUS_AI_KILL_SWITCH is on). Contact an admin to re-enable.',
+        'AI is switched off for now. Ask the person who runs Nexus to switch it on.',
       )
     }
     const provider = await getProviderForFeature('listing-content', params.provider)

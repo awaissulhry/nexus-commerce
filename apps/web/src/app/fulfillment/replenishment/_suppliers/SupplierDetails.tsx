@@ -5,9 +5,11 @@ import { useState } from 'react'
 import { MessageCircle, Plus, Trash2, UserRound } from 'lucide-react'
 import { Card, Field, Modal, useActionConfirm, useToast } from '@/design-system/components'
 import { Button, Input, Pill, Select, Textarea } from '@/design-system/primitives'
+import { NOT_WHOLE, typedWhole } from '@/lib/typed-money'
 import { SUPPLIERS_API, request, wordsOf } from '../_buying/api'
 import { LANGUAGES } from '../_buying/buyingWords'
 import { EMAIL } from '../_buying/orderModel'
+import { deleteSupplierQuestion } from '../_buying/questions'
 import { forgetSupplierNames } from '../_buying/useSupplierNames'
 import { COUNTRIES, countryName, CURRENCIES } from './countries'
 import { SavedInput } from './SupplierProducts'
@@ -25,7 +27,7 @@ export function SupplierDetails({ w, narrow, held, onChanged, onGone }: { w: Sup
   const save = (body: Record<string, unknown>) => void run(() => request('PATCH', `${SUPPLIERS_API}/${x.id}`, body), 'Saved')
   const field = (label: string, key: string, value: string | null, extra: { type?: string; placeholder?: string } = {}) => <Field label={label}><SavedInput narrow={narrow} readOnly={!!held} type={extra.type} placeholder={extra.placeholder ?? 'Not known'} maxLength={300} value={value ?? ''} onSave={(text) => save({ [key]: text.trim() || null })} /></Field>
   const remove = async () => {
-    if (!(await ask({ level: 'confirm', reach: 'local-destructive', title: `Delete ${x.name}?`, confirmLabel: 'Delete supplier', consequences: ['Their products, people, messages and follow-ups go too. This cannot be undone.', 'With orders a supplier cannot be deleted: set the state to Paused.'] }))) return
+    if (!(await ask(deleteSupplierQuestion(x.name)))) return
     try { await request('DELETE', `${SUPPLIERS_API}/${x.id}`); forgetSupplierNames(); toast(`${x.name} is deleted`, 'info'); onGone() } catch (e) { toast(wordsOf(e), 'danger', { duration: 9000 }) }
   }
   return (
@@ -44,7 +46,7 @@ export function SupplierDetails({ w, narrow, held, onChanged, onGone }: { w: Sup
           <div className={s.wide2}>{field('Street', 'addressLine1', x.addressLine1)}</div>
           {field('Post code', 'postalCode', x.postalCode)}{field('City', 'city', x.city)}
           {field('Contact person', 'contactName', x.contactName)}
-          <Field label="Pieces a day" hint="What they can make"><SavedInput narrow={narrow} readOnly={!!held} placeholder="Not known" value={x.productionUnitsPerDay == null ? '' : String(x.productionUnitsPerDay)} onSave={(text) => save({ productionUnitsPerDay: text.replace(/\D/g, '') || null })} /></Field>
+          <Field label="Pieces a day" hint="What they can make"><SavedInput narrow={narrow} readOnly={!!held} placeholder="Not known" value={x.productionUnitsPerDay == null ? '' : String(x.productionUnitsPerDay)} onSave={(text) => { const n = typedWhole(text); if (n === undefined) toast(NOT_WHOLE, 'danger'); else save({ productionUnitsPerDay: n || null }) }} /></Field>
           <div className={s.full}><Notes value={x.notes ?? ''} readOnly={!!held} onSave={(notes) => save({ notes: notes.trim() || null })} /></div>
           <div className={s.full}><Button size="sm" variant="danger-outline" touch={narrow} heldReason={held ?? (w.orderCount ? `They have ${w.orderCount} orders: set the state to Paused` : null)} onClick={() => void remove()}><Trash2 size={13} aria-hidden /> Delete supplier</Button></div>
         </div>

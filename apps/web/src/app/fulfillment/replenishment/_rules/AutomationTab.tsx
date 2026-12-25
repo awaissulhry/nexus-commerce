@@ -292,10 +292,10 @@ export function AutomationTab({ ctx, read, list }: AutomationTabProps) {
       {cron.data?.enabledFlag === false && (
         <Banner
           tone="warning"
-          title="The rule checker is not scheduled in production"
+          title="The check every 15 minutes is switched off"
           action={healthLive ? <Button size="sm" touch={ctx.narrow} asChild><Link href="/fulfillment/replenishment/health">Open Health</Link></Button> : undefined}
         >
-          The every-15-minutes check is switched off on the server (NEXUS_ENABLE_AUTOMATION_RULE_CRON). Rules run only when you press Run now. An admin switches it on in the server settings, not here.
+          Rules run only when you press Run now. It is switched on on the server, not here: ask the person who runs Nexus.
         </Banner>
       )}
 

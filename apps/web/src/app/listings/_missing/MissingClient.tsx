@@ -34,6 +34,7 @@ import { ProductMarkets, startKeys } from './ProductMarkets'
 import { inJob, shown, studioAt, type GapRow, type Job, type MissingPage, type MissId } from './model'
 import s from '../../products/_tabs/lists.module.css'
 import l from './listings.module.css'
+import { keptLong } from '@/lib/workspaces/kept'
 
 const still = { sortable: false, suppressHeaderMenuButton: true } as const
 const cell = (C: (p: { row: GapRow }) => ReactNode) => ({ data }: ICellRendererParams<GapRow>) => (data ? <C row={data} /> : null)
@@ -44,7 +45,7 @@ const KEYS = [{ keyLabel: 'Enter', label: 'open what the cell holds' }, { keyLab
 function Missing({ lock }: { lock: ReadinessLock | null }) {
   const narrow = useNarrow(), router = useRouter(), say = useSay(), params = useSearchParams(), { status, has } = useAuth()
   const held = status === 'loading' ? 'Checking your access…' : has('products.edit') ? null : 'You do not have the right to change products. Ask an owner.'
-  const [spot, setSpot] = useState<string | null>(() => { const asked = params?.get('place')?.toUpperCase(); if (asked) return asked; const market = params?.get('marketplace')?.toUpperCase(); if (market) return `${lock?.channel ?? params?.get('channel')?.toUpperCase() ?? 'EBAY'}:${market}`; if (lock?.marketplace) return `${lock.channel}:${lock.marketplace}`; try { const last = window.localStorage.getItem(LAST); return !lock || last?.startsWith(`${lock.channel}:`) ? last : null } catch { return null } })
+  const [spot, setSpot] = useState<string | null>(() => { const asked = params?.get('place')?.toUpperCase(); if (asked) return asked; const market = params?.get('marketplace')?.toUpperCase(); if (market) return `${lock?.channel ?? params?.get('channel')?.toUpperCase() ?? 'EBAY'}:${market}`; if (lock?.marketplace) return `${lock.channel}:${lock.marketplace}`; const last = keptLong.get(LAST, LAST); return !lock || last?.startsWith(`${lock.channel}:`) ? last : null })
   const [page, setPage] = useState<MissingPage | null>(null), [problem, setProblem] = useState<string | null>(null), [readAt, setReadAt] = useState<number | null>(null), [reading, setReading] = useState(false)
   const [job, setJob] = useState<Job | null>(null), [q, setQ] = useState(''), [never, setNever] = useState(false), [picked, setPicked] = useState<string[]>([])
   const [ready, setReady] = useState<GapRow | null>(null), [markets, setMarkets] = useState<string | null>(null), [publishing, setPublishing] = useState<{ ids: string[]; families: number; keys: string[] } | null>(null)
@@ -67,7 +68,7 @@ function Missing({ lock }: { lock: ReadinessLock | null }) {
   useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current) }, [])
   const chips = useMemo(() => page?.spots.filter((x) => !lock || x.channel === lock.channel) ?? [], [page, lock]), w = page?.spots.find((x) => x.key === page.spot) ?? null, name = w ? placeWord(w.channel, w.market) : '…', channel = w ? CHANNEL_NAME[w.channel] ?? w.channel : '…'
   useEffect(() => { const first = page?.spots.find((x) => x.n && (!lock?.marketplace || x.market === lock.marketplace)); if (first) setTabCounts({ missing: first.n }, scopeKey(lock)) }, [page, lock])
-  const choose = (key: string) => { setSpot(key); setJob(null); setNever(false); grid.current?.deselectAll(); try { window.localStorage.setItem(LAST, key) } catch { /* a private window keeps nothing */ } }
+  const choose = (key: string) => { setSpot(key); setJob(null); setNever(false); grid.current?.deselectAll(); keptLong.set(LAST, key) }
 
   const all = useMemo(() => page?.rows ?? [], [page]), rows = useMemo(() => shown(all, job, q), [all, job, q]), most = Math.max(1, ...all.map((r) => r.sold))
   const money = useCallback((cents: number) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: w?.currency ?? 'EUR' }).format(cents / 100), [w])

@@ -6,7 +6,7 @@ import { Download, ExternalLink, Radio, Star, Trash2, Undo2 } from 'lucide-react
 import type { OrderWindowData, WindowEvent } from '@nexus/shared/orders'
 import { Banner, Card, Disclosure, EmptyState, KeyValue, Timeline, useNarrow } from '@/design-system/components'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
-import { getBackendUrl } from '@/lib/backend-url'
+import { fileUrl } from '@/lib/file-url'
 import { commandKeyFor } from '@/lib/command-key'
 import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
@@ -14,11 +14,10 @@ import { orderOutboundHref } from '../../fulfillment/_area/links'
 import { uploadRows } from '../../fulfillment/outbound/_order/windowModel'
 import { get, send } from '../../messages/_lib/api'
 import { boughtWords } from '../_lib/words'
-import * as act from './acts'
 import { deliveryFacts, ebayMessages, feedbackView, reviewCard, reviewHeld, routingView, shipByImpact } from './detail/orderDetail'
 import { useDetail } from './useDetail'
 import type { OrderActs } from './useOrderActs'
-import { changedOrder, ORDER_CHANGED } from './useOrder'
+import { ORDER_CHANGED } from './useOrder'
 import type { Shipping } from './useShipping'
 import s from './orderWindow.module.css'
 
@@ -44,7 +43,7 @@ export function HistoryPart({ order, acts, shipping }: { order: OrderWindowData;
   const note = more && ebayMessages(more)?.note
   const uploads = shipping.data ? uploadRows(shipping.data, now.getTime(), row.channelName) : []
   const outbound = more && orderOutboundHref({ id: row.id, no: row.number }, more.outboundStage)
-  const inTrash = !!more?.deletedAt
+  const inTrash = order.inTrash
 
   const askReview = async () => {
     setBusy(true)
@@ -54,15 +53,6 @@ export function HistoryPart({ order, acts, shipping }: { order: OrderWindowData;
     else acts.offer(answer.data.words ?? 'The buyer is asked for a review.')
     detail.again()
   }
-  const trash = async (away: boolean) => {
-    setBusy(true)
-    const answer = await (away ? act.toTrash([row.id]) : act.fromTrash([row.id]))
-    setBusy(false)
-    if (answer.error !== null) { acts.fail(answer.error); return }
-    acts.offer(away ? 'In the trash. It stays there until somebody deletes it for good.' : 'It is back in every list.', async () => { const back = await (away ? act.fromTrash([row.id]) : act.toTrash([row.id])); changedOrder(row.id); return back.error })
-    changedOrder(row.id)
-  }
-
   return (
     <div className={s.grid}>
       <div className={s.col}>
@@ -102,10 +92,10 @@ export function HistoryPart({ order, acts, shipping }: { order: OrderWindowData;
           <div className={s.row}>
             {outbound && <Button size={size} touch={narrow} asChild><Link href={outbound}><ExternalLink size={13} aria-hidden />Open in Outbound</Link></Button>}
             <Button size={size} touch={narrow} asChild><Link href={`/channels/activity?kind=call&hours=720&orderId=${encodeURIComponent(row.id)}`}><Radio size={13} aria-hidden />Calls to {row.channelName}</Link></Button>
-            <Button size={size} touch={narrow} asChild><a href={`${getBackendUrl()}/api/orders/${encodeURIComponent(row.id)}/export.json`} target="_blank" rel="noopener noreferrer"><Download size={13} aria-hidden />All data as a file</a></Button>
+            <Button size={size} touch={narrow} asChild><a href={fileUrl(`/api/orders/${encodeURIComponent(row.id)}/export.json`)} target="_blank" rel="noopener noreferrer"><Download size={13} aria-hidden />All data as a file</a></Button>
             {inTrash
-              ? <Button size={size} touch={narrow} heldReason={working} onClick={() => void trash(false)}><Undo2 size={13} aria-hidden />Put back</Button>
-              : <Button size={size} touch={narrow} heldReason={working ?? (more ? null : 'The order is read…')} onClick={() => void trash(true)}><Trash2 size={13} aria-hidden />Move to trash</Button>}
+              ? <Button size={size} touch={narrow} heldReason={working ?? (acts.busy ? 'One moment…' : null)} onClick={() => acts.run('put_back', row)}><Undo2 size={13} aria-hidden />Put back</Button>
+              : <Button size={size} touch={narrow} heldReason={working ?? (acts.busy ? 'One moment…' : null)} onClick={() => acts.run('trash', row)}><Trash2 size={13} aria-hidden />Move to trash</Button>}
           </div>
         </Card>
       </div>

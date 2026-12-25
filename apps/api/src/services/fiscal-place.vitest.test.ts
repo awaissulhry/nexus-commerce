@@ -28,7 +28,7 @@ import { setLineVat } from './orders/line-vat.js'
 
 const { order, refund, htmlOf, xmlOf, creditOf, invoicesOf } = paperShop(() => database.client)
 const ebay = (country: string | null, items: Parameters<typeof order>[2] = [{ quantity: 1, price: '122.00' }], more: object = {}) =>
-  order('EBAY', '122.00', items, { ...NOT_MARKED, marketplace: 'EBAY-GLOBAL', shippingAddress: country ? { addressLine1: 'Test Street 1', city: 'Testville', postalCode: '10000', countryCode: country } : {}, ...more })
+  order('EBAY', '122.00', items, { ...NOT_MARKED, marketplace: 'EBAY-GLOBAL', shippingAddress: country ? { fullName: 'Test Buyer', addressLine1: 'Test Street 1', city: 'Testville', postalCode: '10000', countryCode: country } : {}, ...more })
 
 beforeAll(async () => {
   for (const [key, value] of Object.entries(TEST_ISSUER)) vi.stubEnv(`NEXUS_ISSUER_${key}`, value)
@@ -73,9 +73,9 @@ describe('looking takes no number', () => {
       .toEqual(['routes/orders.routes.ts', 'routes/returns.routes.ts', 'services/agents/tools/fiscal.tools.ts', 'services/refunds/settle-refund.service.ts'])
   })
   it('an order of a foreign Amazon market: the draft of before, now with BOZZA on it', async () => {
-    // Its sums are not touched: 0 %, and above €77.47 the stamp of €2.
+    // Its sums are not touched: 0 %. No stamp duty: nobody chose a reason (invoice-refusal.vitest.test.ts).
     const { id } = await order('AMAZON', '119.00', [{ quantity: 1, price: '119.00' }], { ...NOT_MARKED, marketplace: 'DE' })
-    expect(await htmlOf(id)).toMatchObject({ title: 'BOZZA', total: 121, lines: [{ vat: '0%', all: 119 }] })
+    expect(await htmlOf(id)).toMatchObject({ title: 'BOZZA', total: 119, lines: [{ vat: '0%', all: 119 }] })
   })
 })
 
@@ -161,7 +161,7 @@ describe('the VAT of a line, set by a person', () => {
   })
   it('🔴 with an invoice the rate stands; the reason can still be said until the electronic invoice is sent', async () => {
     const o = await order('MANUAL', '100.00', [{ quantity: 1, price: '100.00', itVatRatePct: '0' }])
-    await inside(() => assignInvoiceNumber(o.id))
+    await numberFromBefore(o.id)
     expect(await set(o, { rate: 22 })).toMatchObject({ ok: false, status: 409, error: expect.stringContaining('never changes') })
     expect(await set(o, { rate: 0, nature: 'N3.1' })).toMatchObject({ ok: true })
     expect(words((await xmlOf(o.id)).xml, 'Natura')).toEqual(['N3.1', 'N3.1'])
@@ -170,11 +170,18 @@ describe('the VAT of a line, set by a person', () => {
   })
 })
 
+/** A new number needs the reason first (invoice-refusal.ts); one from before can lack it. */
+let before = 900
+function numberFromBefore(orderId: string) {
+  before += 1
+  return inside(() => (database.client as any).fiscalInvoice.create({ data: { orderId, fiscalYear: 2026, sequenceNumber: before, invoiceNumber: `00${before}/2026`, issuedAt: new Date('2026-12-24T18:00:00Z') } }))
+}
+
 describe('a line with 0 % VAT', () => {
   const zero = (nature?: string) => order('MANUAL', '222.00', [{ quantity: 1, price: '100.00', itVatRatePct: '0', ...(nature ? { itVatNature: nature } : {}) }, { quantity: 1, price: '122.00' }])
   it('🔴 without its reason there is no XML', async () => {
     const { id } = await zero()
-    await inside(() => assignInvoiceNumber(id))
+    await numberFromBefore(id)
     await expect(xmlOf(id)).rejects.toThrow('0 % VAT')
   })
   it('🔴 with its reason the XML holds it on the line and in the sums, at the place the tax office asks for', async () => {
@@ -183,7 +190,7 @@ describe('a line with 0 % VAT', () => {
     const { xml } = await xmlOf(id)
     expect(words(xml, 'Natura')).toEqual(['N3.1', 'N3.1'])
     expect(xml).toMatch(/<AliquotaIVA>0\.00<\/AliquotaIVA>\s*<Natura>N3\.1<\/Natura>\s*<\/DettaglioLinee>/)
-    expect(xml).toMatch(/<AliquotaIVA>0\.00<\/AliquotaIVA>\s*<Natura>N3\.1<\/Natura>\s*<ImponibileImporto>100\.00<\/ImponibileImporto>\s*<Imposta>0\.00<\/Imposta>\s*<EsigibilitaIVA>I<\/EsigibilitaIVA>\s*<RiferimentoNormativo>Non imponibile - esportazioni<\/RiferimentoNormativo>/)
+    expect(xml).toMatch(/<AliquotaIVA>0\.00<\/AliquotaIVA>\s*<Natura>N3\.1<\/Natura>\s*<ImponibileImporto>100\.00<\/ImponibileImporto>\s*<Imposta>0\.00<\/Imposta>\s*<EsigibilitaIVA>I<\/EsigibilitaIVA>\s*<RiferimentoNormativo>Non imponibile - esportazioni \(art\. 8 DPR 633\/72\)<\/RiferimentoNormativo>/)
     const back = (await refund(id, 5000)).id
     await inside(() => assignCreditNoteNumber(back))
     const note = await creditOf(back)

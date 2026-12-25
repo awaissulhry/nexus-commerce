@@ -164,7 +164,7 @@ describe('what stands in the chat', () => {
     await post(token, 'negative', { reason: 'SIZE', wish: 'SIZE', language: 'de', pressId: '1' })
     const [chat] = await chats(orderId)
     expect(chat).toMatchObject({ state: 'TO_ANSWER', unread: 1, topic: 'SIZE', channel: 'SHOPIFY', buyerName: 'Marta Prova' })
-    expect(chat.messages[0]).toMatchObject({ direction: 'IN', route: 'EMAIL', body: 'Falsche Größe. Was hilft: Andere Größe.', bodyEn: 'Wrong size. What would help: Another size.' })
+    expect(chat.messages[0]).toMatchObject({ direction: 'IN', route: 'EMAIL', body: 'Falsche Größe. Wunsch: Andere Größe.', bodyEn: 'Wrong size. What would help: Another size.' })
   })
   it('photos: cleaned, in the private store, opened by the team; without a store the page offers none', async () => {
     const sharp = (await import('sharp')).default

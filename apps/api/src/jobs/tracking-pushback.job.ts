@@ -22,6 +22,8 @@
  * then) that are older than 7 days go to DEAD_LETTER with a reason instead
  * of being sent now; the younger ones are retried.
  *
+ * A cancelled order's upload is never sent: it goes to DEAD_LETTER with the reason.
+ *
  * Cadence: every 2 minutes. Tight enough that a SHIPPED webhook
  * triggers a confirmation push within 2 minutes (close to "real
  * time" for marketplace SLAs), loose enough that the cron isn't a
@@ -162,6 +164,8 @@ export function shopifyParcelLines(
 /** How long an Etsy upload waiting for the order's last parcel sleeps before it looks again. */
 const ETSY_WAIT_MS = 30 * 60_000
 export const ETSY_WAITING_CODE = 'WAITING_FOR_LAST_PARCEL'
+/** The upload of an order that was cancelled before it went out: never sent. */
+export const ORDER_CANCELLED_CODE = 'ORDER_CANCELLED'
 
 type EtsyTurn = { send: boolean; outcome?: Outcome }
 /** A parcel in one of these has left (ship-shipment.service.ts LEFT_STATUSES). */
@@ -273,6 +277,7 @@ async function processOne(rowId: string): Promise<'SUCCESS' | 'FAILED' | 'DEAD_L
       channel: true,
       attemptCount: true,
       maxAttempts: true,
+      shipment: { select: { order: { select: { status: true } } } },
     },
   })
   if (!row) return 'SKIPPED'
@@ -281,7 +286,10 @@ async function processOne(rowId: string): Promise<'SUCCESS' | 'FAILED' | 'DEAD_L
     let outcome: Outcome
     let etsyTurn: EtsyTurn | null = null
 
-    if (row.channel === 'AMAZON') {
+    if (row.shipment?.order?.status === 'CANCELLED') {
+      // The order is over: "it shipped" would open it again at the channel, or be refused for ever. A person sees the reason.
+      outcome = { success: false, error: 'The order is cancelled, so its tracking was not sent.', code: ORDER_CANCELLED_CODE, dead: true }
+    } else if (row.channel === 'AMAZON') {
       let input: Awaited<ReturnType<typeof amazonBuild>> = null
       let built: Outcome | null = null
       try { input = await amazonBuild(row.shipmentId) } catch (e: any) { built = failureFrom(e) }

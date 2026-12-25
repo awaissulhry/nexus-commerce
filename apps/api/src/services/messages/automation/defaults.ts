@@ -17,11 +17,11 @@ export const DEFAULT_TEXTS: Record<RuleKind, SavedTexts> = {
     en: 'Hello {first name}, we have your order: {product}, {colour}, size {size}. {size help} Is this the right size? If yes, you do not need to do anything: we ship it. If you want another size, please write to us before {answer until}.',
   }),
   ADDRESS_CHECK: saved({
-    it: 'Buongiorno {first name}, nel suo indirizzo per l’ordine {order number} manca {missing part}. Può scriverlo qui entro {answer until}? Così il corriere trova la strada giusta.',
-    de: 'Guten Tag {first name}, in Ihrer Adresse zur Bestellung {order number} fehlt {missing part}. Können Sie uns das bitte bis {answer until} schreiben? Dann findet der Fahrer den Weg.',
-    fr: 'Bonjour {first name}, dans votre adresse pour la commande {order number}, il manque {missing part}. Pouvez-vous nous l’écrire avant {answer until} ? Ainsi, le livreur trouvera le bon chemin.',
-    es: 'Hola {first name}, en su dirección para el pedido {order number} falta {missing part}. ¿Puede escribirlo aquí antes del {answer until}? Así el repartidor encuentra el camino.',
-    en: 'Hello {first name}, in your address for the order {order number} {missing part} is missing. Can you write it here before {answer until}? Then the driver finds the right door.',
+    it: 'Buongiorno {first name}, nel suo indirizzo per l’ordine {order number} manca {missing part}. Può scriverlo qui entro {answer until}? Così il corriere trova l’indirizzo.',
+    de: 'Guten Tag {first name}, in Ihrer Adresse zur Bestellung {order number} fehlt {missing part}. Können Sie uns das bitte bis {answer until} schreiben? Dann findet der Fahrer die Adresse.',
+    fr: 'Bonjour {first name}, dans votre adresse pour la commande {order number}, il manque {missing part}. Pouvez-vous nous l’écrire avant {answer until} ? Ainsi, le livreur trouvera l’adresse.',
+    es: 'Hola {first name}, en su dirección para el pedido {order number} falta {missing part}. ¿Puede escribirlo aquí antes del {answer until}? Así el repartidor encuentra la dirección.',
+    en: 'Hello {first name}, in your address for the order {order number} {missing part} is missing. Can you write it here before {answer until}? Then the driver finds the address.',
   }),
   ORDER_RECEIVED: saved({
     it: 'Buongiorno {first name}, grazie per il suo ordine {order number}: {product}. Lo prepariamo adesso e lo spediamo presto. Ha una domanda? Ci scriva qui.',

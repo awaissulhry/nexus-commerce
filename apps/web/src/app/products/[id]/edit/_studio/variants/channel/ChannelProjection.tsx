@@ -306,6 +306,7 @@ function Projection({ source, productId }: { source: ProjectionSource; productId
         <NexusGrid<ProjectionRow>
           fill
           {...SHEET_GRID_OPTIONS}
+          suppressLastEmptyLineOnPaste
           rows="media-line"
           /* 🔴 §2's 30px column-group strip, from the engine's own token.
              Without it AG falls back to `headerHeight` and the strip renders at 28 — measured here

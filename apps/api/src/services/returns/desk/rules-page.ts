@@ -5,6 +5,9 @@
  *
  * LOCKS: what the channel or the law decides, in one sentence, never a value a person can change. "Yes", "label", "money" and "note"
  * by itself start OFF. Every save answers with `undo`: the body that puts the old value back.
+ *
+ * SWITCHED OFF: the database keeps ONE row for a whole channel, on or off (ReturnPolicy_scope_uniq). One that was switched off on
+ * the old page is named here with its values, its column shows the start rules that count, and it changes only after it is on again.
  */
 import type { Prisma } from '@prisma/client'
 import { canOf, GRADES, OUR_FAULT, PLACES, REASON_IDS, REASONS, RULE_COLUMNS, RULE_LINES, SWAP_LEAVES, TEXT_KINDS, TEXT_LANGUAGES, type ReasonId, type ReturnRules, type ReturnTextKind, type RuleCell, type RuleColumn, type RuleLine, type RuleText, type TryAnswer } from '@nexus/shared/returns'
@@ -32,14 +35,15 @@ const HAND = 'by hand'
 const LOCKS: Record<RuleLine, Partial<Record<RuleColumn, string>>> = {
   days: { AMAZON: '30, clothing', AMAZON_SHIPS: '30, clothing' }, whoPays: { AMAZON: 'Amazon says', AMAZON_SHIPS: 'Amazon' },
   ourFault: { AMAZON: 'We pay', AMAZON_SHIPS: 'Amazon', EBAY: 'We pay', SHOPIFY: 'We pay', ETSY: 'We pay' },
-  autoYes: { AMAZON: 'Amazon does it', AMAZON_SHIPS: 'Amazon', ETSY: HAND }, autoLabel: { AMAZON: 'Amazon does it', AMAZON_SHIPS: 'Amazon', EBAY: 'on eBay', ETSY: 'copy and send' },
-  keepIt: { AMAZON: 'in Seller Central', AMAZON_SHIPS: 'in Seller Central', EBAY: 'offer it on eBay', ETSY: HAND }, payAfter: { AMAZON: 'in Seller Central', AMAZON_SHIPS: 'Amazon', ETSY: 'on Etsy' },
+  autoYes: { AMAZON: 'Amazon does it', AMAZON_SHIPS: 'Amazon', ETSY: HAND }, lookFirst: { AMAZON: 'Amazon does it', AMAZON_SHIPS: 'Amazon', ETSY: HAND }, autoLabel: { AMAZON: 'Amazon does it', AMAZON_SHIPS: 'Amazon', EBAY: 'on eBay', ETSY: 'copy and send' },
+  keepIt: { AMAZON: 'in Seller Central', AMAZON_SHIPS: 'in Seller Central', EBAY: 'offer it on eBay', ETSY: HAND }, payAfter: { AMAZON: 'in Seller Central', AMAZON_SHIPS: 'Amazon', ETSY: 'on Etsy' }, moneyBack: { AMAZON_SHIPS: 'Amazon' },
   fee: { AMAZON: 'not allowed', AMAZON_SHIPS: 'Amazon', EBAY: 'not allowed' }, note: { AMAZON: 'not allowed', AMAZON_SHIPS: 'not allowed', ETSY: 'copy only' },
   swapFree: { AMAZON: 'Amazon has no swap', AMAZON_SHIPS: 'Amazon has no swap' }, swapLeaves: { AMAZON: 'Amazon has no swap', AMAZON_SHIPS: 'Amazon has no swap' },
 }
 const option = (value: string | number, label: string) => ({ value, label })
 const CHOICES: Partial<Record<RuleLine, Array<{ value: string | number; label: string }>>> = {
   days: [14, 30, 45, 60, 90, 100].map((n) => option(n, `${n} days`)), whoPays: [option('BUYER', 'The buyer'), option('US', 'We pay')], keepIt: [option(0, 'never'), ...[500, 1000, 1500, 2000, 2500].map((c) => option(c, `up to €${c / 100}`))],
+  lookFirst: [option(0, 'never'), ...[5000, 10_000, 15_000, 20_000, 30_000, 50_000].map((c) => option(c, `from €${c / 100}`))], moneyBack: [3, 5, 7, 10, LAW_DAYS].map((n) => option(n, `${n} days`)),
   payAfter: [option('ASK', 'Ask me'), option('SELF', 'By itself')], fee: [0, 5, 10, 15, 20].map((n) => option(n, `${n} %`)), swapFree: [option(1, 'We pay'), option(0, 'The buyer')], swapLeaves: Object.entries(SWAP_LEAVES).map(([id, words]) => option(id, words)),
 }
 /** The field of `ReturnPolicy` behind a line, and how a value of the page becomes one; undefined = not a value of this line. */
@@ -48,6 +52,9 @@ const FIELD: Record<Exclude<RuleLine, 'ourFault'>, { field: string; read: (rule:
   whoPays: { field: 'whoPaysBack', read: (r) => r.whoPaysBack, write: (v) => (v === 'US' || v === 'BUYER' ? v : undefined) },
   autoYes: { field: 'autoYes', read: (r) => r.autoYes, write: (v) => (typeof v === 'boolean' ? v : undefined) }, autoLabel: { field: 'autoLabel', read: (r) => r.autoLabel, write: (v) => (typeof v === 'boolean' ? v : undefined) },
   keepIt: { field: 'keepItMaxCents', read: (r) => r.keepItMaxCents, write: (v) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 10_000 ? v : undefined) },
+  // "Never" is an empty column: a limit of 0 would stop every return.
+  lookFirst: { field: 'highValueThresholdCents', read: (r) => r.highValueCents ?? 0, write: (v) => (v === 0 ? null : Number.isInteger(v) && (v as number) > 0 && (v as number) <= 10_000_000 ? v : undefined) },
+  moneyBack: { field: 'refundDeadlineDays', read: (r) => r.refundDays, write: (v) => (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= LAW_DAYS ? v : undefined) },
   payAfter: { field: 'payAfterCheck', read: (r) => r.payAfterCheck, write: (v) => (v === 'ASK' || v === 'SELF' ? v : undefined) }, fee: { field: 'restockingFeePct', read: (r) => r.feePercent, write: (v) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 50 ? v : undefined) },
   note: { field: 'noteOnArrival', read: (r) => r.noteOnArrival, write: (v) => (typeof v === 'boolean' ? v : undefined) },
   swapFree: { field: 'swapFree', read: (r) => (r.swapFree ? 1 : 0), write: (v) => (v === true || v === 1 ? true : v === false || v === 0 ? false : undefined) }, swapLeaves: { field: 'swapLeaves', read: (r) => r.swapLeaves, write: (v) => (typeof v === 'string' && v in SWAP_LEAVES ? v : undefined) },
@@ -61,14 +68,16 @@ function heldCell(line: RuleLine, column: RuleColumn): string | undefined {
   if (line === 'autoLabel') return returnLabelsHeld() ?? (labelsAreReal() ? undefined : 'Only test labels are made here.')
   return undefined
 }
+const OFF_WORDS = 'Your rules here are switched off.'
+const policyWords = (p: { windowDays: number; restockingFeePct: unknown }) => `${p.windowDays} days${Number(p.restockingFeePct) ? ` · ${Number(p.restockingFeePct)} % fee` : ''}`
 function cellOf(line: RuleLine, column: RuleColumn, book: RuleBook): RuleCell {
   const lock = LOCKS[line][column]
   if (lock || line === 'ourFault') return { lock: lock ?? 'We pay' }
   const value = FIELD[line].read(book.base(CHANNEL_OF[column]))
   const choices = CHOICES[line]
-  const held = heldCell(line, column)
+  const held = book.off.some((p) => p.channel === CHANNEL_OF[column]) ? OFF_WORDS : heldCell(line, column)
   // A value of before that is in no list stays, and can be seen.
-  return { value, ...(choices ? { choices: choices.some((c) => c.value === value) ? choices : [option(value as number, line === 'days' ? `${value} days` : line === 'fee' ? `${value} %` : `up to ${cash({ cents: Number(value), currency: 'EUR' })}`), ...choices] } : {}), ...(held ? { held } : {}) }
+  return { value, ...(choices ? { choices: choices.some((c) => c.value === value) ? choices : [option(value as number, line === 'days' || line === 'moneyBack' ? `${value} days` : line === 'fee' ? `${value} %` : `${line === 'lookFirst' ? 'from' : 'up to'} ${cash({ cents: Number(value), currency: 'EUR' })}`), ...choices] } : {}), ...(held ? { held } : {}) }
 }
 
 /** The usual words of the channels, only to read (seen in the channels' lists on 24 December 2026; not all of them). */
@@ -120,10 +129,11 @@ export async function rulesView(viewer: Viewer, now = new Date()): Promise<Retur
   const labels = returnLabelsHeld()
   return {
     readAt: now.toISOString(), version: book.version, lines: LINES.map((id) => ({ id, name: RULE_LINES[id].name, says: RULE_LINES[id].says, cells: Object.fromEntries(COLUMNS.map((c) => [c, cellOf(id, c, book)])) as Record<RuleColumn, RuleCell> })),
+    off: book.off.flatMap((p) => { const column = COLUMNS.find((c) => c === p.channel && LINES.some((line) => line !== 'ourFault' && !LOCKS[line][c])); return column ? [{ id: `old:${p.id}`, column, name: canOf(p.channel).page, says: policyWords(p) }] : [] }),
     exceptions: [
       ...book.exceptions.map(viewOf),
       // Rows of the old page Policies with a market or a type: they still count, and can be seen and switched off.
-      ...book.old.map((p) => ({ id: `old:${p.id}`, name: [canOf(p.channel).page, p.marketplace, p.productType].filter(Boolean).join(' '), on: p.isActive, says: `${p.windowDays} days${p.restockingFeePct ? ` · ${Number(p.restockingFeePct)} % fee` : ''} · from the old page Policies`, channels: [p.channel], countries: p.marketplace ? [p.marketplace] : [], productTypes: p.productType ? [p.productType] : [], boughtFrom: null, boughtTo: null, companies: false, windowDays: p.windowDays, backUntil: null, askFirst: false, feePercent: p.restockingFeePct === null ? null : Number(p.restockingFeePct), notTaken: false })),
+      ...book.old.map((p) => ({ id: `old:${p.id}`, name: [canOf(p.channel).page, p.marketplace, p.productType].filter(Boolean).join(' '), on: p.isActive, says: `${policyWords(p)} · from the old page Policies`, channels: [p.channel], countries: p.marketplace ? [p.marketplace] : [], productTypes: p.productType ? [p.productType] : [], boughtFrom: null, boughtTo: null, companies: false, windowDays: p.windowDays, backUntil: null, askFirst: false, feePercent: p.restockingFeePct === null ? null : Number(p.restockingFeePct), notTaken: false })),
     ],
     grades: book.grades, reasons: REASON_IDS.filter((id) => id !== 'none' || pieces.get('none')).map((id) => ({ id, name: REASONS[id], amazon: USUAL[id][0], ebay: USUAL[id][1], shopify: USUAL[id][2], pieces: pieces.get(id) ?? 0 })), words: [...words.values()].sort((a, b) => Number(!!a.reason) - Number(!!b.reason) || b.pieces - a.pieces).slice(0, 60),
     addresses: (await addressList(settings?.addresses)).map((a) => ({ ...a, countryName: a.country === '*' ? 'All others' : countryName(a.country === 'GB' ? 'UK' : a.country), says: a.lines.join(', ') })),
@@ -155,22 +165,26 @@ export async function saveCell(body: { column?: string; line?: string; value?: u
   if (lock || line === 'ourFault') return no('LOCKED', `${RULE_LINES[line].name}: the channel or the law decides this (${lock ?? 'we pay'}).`)
   const { field, write } = FIELD[line]
   const value = body.value === null ? null : write(body.value)
-  if (value === undefined) return no('BAD_VALUE', line === 'days' ? 'Give a number of days from 14 (the law) to 365.' : 'This value does not fit this rule.', 400)
+  if (value === undefined) return no('BAD_VALUE', line === 'days' ? 'Give a number of days from 14 (the law) to 365.' : line === 'moneyBack' ? 'Give a number of days from 1 to 14 (the law).' : 'This value does not fit this rule.', 400)
   const turnsOn = (line === 'autoYes' || line === 'autoLabel') && value === true
   const held = turnsOn ? heldCell(line, column) : undefined
   if (held) return no('HELD', held)
   const channel = CHANNEL_OF[column]
   // Days and fee have a start of their own in the table: 14 days, no fee.
-  const stored = value === null && field === 'windowDays' ? LAW_DAYS : value
-  const old = await prisma.$transaction(async (tx) => {
+  const stored = value === null && (field === 'windowDays' || field === 'refundDeadlineDays') ? LAW_DAYS : value
+  const saved = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`return-rules:${channel}`}))`
-    const row = await tx.returnPolicy.findFirst({ where: { channel, marketplace: null, productType: null, isActive: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }) ?? await tx.returnPolicy.create({ data: { channel, windowDays: LAW_DAYS } })
+    const found = await tx.returnPolicy.findFirst({ where: { channel, marketplace: null, productType: null }, orderBy: [{ isActive: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }] })
+    // Its other values would begin to count with it: a person says yes to that, not this change.
+    if (found && !found.isActive) return no('SWITCHED_OFF', `Your rules for ${canOf(channel).page} are switched off (${policyWords(found)}). Switch it on first, then change it.`)
+    const row = found ?? await tx.returnPolicy.create({ data: { channel, windowDays: LAW_DAYS } })
     const before = (row as unknown as Record<string, unknown>)[field]
     await tx.returnPolicy.update({ where: { id: row.id }, data: { [field]: stored } })
     await audit(tx, who, row.id, 'rule', { channel, line, value: before === null || before === undefined ? null : typeof before === 'object' ? Number(before) : before }, { channel, line, value: stored })
-    return before === null || before === undefined ? null : typeof before === 'object' ? Number(before) : before
+    const old = before === null || before === undefined ? null : typeof before === 'object' ? Number(before) : before
+    return { ok: true, body: { undo: { column, line, value: field === 'swapFree' && typeof old === 'boolean' ? (old ? 1 : 0) : old } } } as Answer
   })
-  return { ok: true, body: { undo: { column, line, value: field === 'swapFree' && typeof old === 'boolean' ? (old ? 1 : 0) : old } } }
+  return saved
 }
 
 /** POST and PUT /rules/exceptions. */
@@ -178,8 +192,13 @@ export async function saveException(id: string | null, body: Record<string, unkn
   if (id?.startsWith('old:')) {
     // An old row can only be switched on and off: its values live in the table of the channels now.
     if (typeof body.on !== 'boolean') return no('OLD_ROW', 'This row comes from the old page Policies. Switch it off, and make an exception.')
-    const { count } = await prisma.returnPolicy.updateMany({ where: { id: id.slice(4) }, data: { isActive: body.on } })
-    return count ? { ok: true, body: { id, undo: { on: !body.on } } } : no('NOT_FOUND', 'This exception is not here.', 404)
+    const on = body.on
+    return prisma.$transaction(async (tx) => {
+      const { count } = await tx.returnPolicy.updateMany({ where: { id: id.slice(4) }, data: { isActive: on } })
+      if (!count) return no('NOT_FOUND', 'This exception is not here.', 404)
+      await audit(tx, who, id.slice(4), 'old-rule', { on: !on }, { on })
+      return { ok: true, body: { id, undo: { on: !on } } } as Answer
+    })
   }
   const old = id ? await prisma.returnException.findFirst({ where: { id } }) : null
   if (id && !old) return no('NOT_FOUND', 'This exception is not here.', 404)

@@ -9,9 +9,10 @@ import { financialFilterHookWith } from '../lib/auth/field-filter.js'
 import { sessionActor } from '../lib/auth/request-permission.js'
 import { BuyingError } from '../services/buying/buying-error.js'
 import { BUYING_MONEY } from '../services/buying/buying-money.js'
-import { buying, mayApproveOrders, maySeeSupplierMoney, pressKey } from '../services/buying/buying-routes.js'
+import { buying, mayApproveOrders, mayCopyLink, maySeeSupplierMoney, pressKey } from '../services/buying/buying-routes.js'
 import { acceptNewDate, cancelOrder, changeSentOrder, reopenDeclined, type ChangeHead, type ChangeLine } from '../services/buying/change-order.js'
 import { mailIn, setTheirNumber } from '../services/buying/edit-draft.js'
+import { readOldPrices, sayOldPrices } from '../services/buying/old-prices.js'
 import { readOrderCosts, saveInvoice, saveOrderCosts, type SaveCosts, type SaveInvoice } from '../services/buying/order-costs.js'
 import { addInvoiceFile, INVOICE_MAX_BYTES, openOrderFile, removeInvoiceFile } from '../services/buying/order-files.js'
 import { listOrders, type ListQuery } from '../services/buying/order-list.js'
@@ -20,7 +21,7 @@ import { readOrderWindow } from '../services/buying/order-window.js'
 import { markLooked, robotPrices } from '../services/buying/price-check.js'
 import { answerHeard } from '../services/buying/public-order.js'
 import { listRepeats, repeatOrder, restoreRepeat, setRepeatEvery, type RepeatEvery } from '../services/buying/repeat-orders.js'
-import { markAsSent, orderLink, remindApprover, sendAgain, sendMany } from '../services/buying/send-order.js'
+import { orderLink, remindApprover, sendAgain, sendMany, toldByHand } from '../services/buying/send-order.js'
 import { makeMainContact, readSupplierWindow } from '../services/buying/supplier-window.js'
 import { listSupplierBoard, readSupplierProducts, savePriceList, saveSupplierCosts, type CostRow, type PriceListNote } from '../services/buying/supplier-board.js'
 import { fileHeaders } from '../services/messages/sources/open-file.js'
@@ -56,7 +57,7 @@ const buyingRoutes: FastifyPluginAsync = async (fastify) => {
   }))
 
   // ── one order
-  fastify.get(`${ORDERS}/:id/window`, async (request, reply) => buying(reply, async () => readOrderWindow(idOf(request), { mayApprove: await mayApproveOrders(request) })))
+  fastify.get(`${ORDERS}/:id/window`, async (request, reply) => buying(reply, async () => readOrderWindow(idOf(request), { mayApprove: await mayApproveOrders(request), mayLink: await mayCopyLink(request) })))
   fastify.post(`${ORDERS}/:id/send-again`, async (request, reply) => buying(reply, () => {
     const { emailTo } = body<{ emailTo: string | null }>(request)
     return sendAgain(idOf(request), { actor: actor(request), ...(emailTo !== undefined ? { emailTo: mailIn(emailTo) } : {}) })
@@ -70,9 +71,12 @@ const buyingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post(`${ORDERS}/:id/heard`, async (request, reply) => buying(reply, () => answerHeard(idOf(request), body<{ yes: boolean; date: string; reason: string }>(request), actor(request))))
   fastify.put(`${ORDERS}/:id/their-number`, async (request, reply) => buying(reply, () => setTheirNumber(idOf(request), body<{ number: string | null }>(request).number)))
   fastify.post(`${ORDERS}/:id/remind`, async (request, reply) => buying(reply, () => remindApprover(idOf(request))))
-  fastify.post(`${ORDERS}/:id/link`, async (request, reply) => buying(reply, () => orderLink(idOf(request), actor(request))))
+  fastify.post(`${ORDERS}/:id/link`, async (request, reply) => buying(reply, async () => {
+    if (!(await mayCopyLink(request))) throw new BuyingError('NO_RIGHT', 'The supplier\'s link shows every price and answers for the supplier. Only a person who may see what you pay can copy it. Press "Send again", or ask them.', 403)
+    return orderLink(idOf(request), actor(request))
+  }))
   fastify.post(`${ORDERS}/:id/sent-by-hand`, async (request, reply) => buying(reply, async () => {
-    if (!(await markAsSent(idOf(request), actor(request)))) throw new BuyingError('NOT_READY', 'Only an approved order that did not leave yet is marked as sent.')
+    if (!(await toldByHand(idOf(request), actor(request)))) throw new BuyingError('NOT_READY', 'Only an approved order that did not leave yet, or a change they do not know yet, is marked as sent.')
     return { ok: true }
   }))
   fastify.post(`${ORDERS}/:id/change`, async (request, reply) => buying(reply, async () => {
@@ -105,6 +109,12 @@ const buyingRoutes: FastifyPluginAsync = async (fastify) => {
   // ── suppliers
   fastify.get(`${SUPPLIERS}/board`, async (request, reply) => buying(reply, async () => listSupplierBoard((request.query ?? {}) as Record<string, string>, { mayMoney: await maySeeSupplierMoney(request) })))
   fastify.get(`${SUPPLIERS}/:id/products-and-costs`, async (request, reply) => buying(reply, () => readSupplierProducts(idOf(request))))
+  // Prices from before: stored as euro at a supplier who sells in another currency. One press says what they are.
+  fastify.get(`${SUPPLIERS}/:id/old-prices`, async (request, reply) => buying(reply, () => readOldPrices(idOf(request))))
+  fastify.post(`${SUPPLIERS}/:id/old-prices`, async (request, reply) => buying(reply, async () => {
+    if (!(await maySeeSupplierMoney(request))) throw new BuyingError('NO_RIGHT', 'Only a person who may see what you pay can say what these prices are.', 403)
+    return sayOldPrices(idOf(request), body<{ is: string; count: number }>(request), actor(request))
+  }))
   fastify.get(`${SUPPLIERS}/:id/window`, async (request, reply) => buying(reply, () => readSupplierWindow(idOf(request))))
   fastify.post(`${SUPPLIERS}/:id/contacts/:contactId/main`, async (request, reply) => buying(reply, () => makeMainContact(idOf(request), (request.params as { contactId: string }).contactId)))
   fastify.put(`${SUPPLIERS}/:id/price-list`, async (request, reply) => buying(reply, () => savePriceList(idOf(request), body<{ file: Partial<PriceListNote>; askFirst: boolean }>(request))))

@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Field, Modal, useNarrow } from '@/design-system/components'
 import { Button, Input, Select } from '@/design-system/primitives'
+import { typedWhole } from '@/lib/typed-money'
 import { SUPPLIERS_API, request, wordsOf } from '../_buying/api'
 import { LANGUAGES } from '../_buying/buyingWords'
 import { EMAIL } from '../_buying/orderModel'
@@ -19,12 +20,12 @@ export function NewSupplier({ onClose, onDone }: { onClose: () => void; onDone: 
   const [error, setError] = useState<string | null>(null)
   const set = (next: Partial<typeof f>) => setF((x) => ({ ...x, ...next }))
   const mail = f.email.trim()
-  const held = busy ? 'Saving…' : !f.name.trim() ? 'Write the name first' : mail && !EMAIL.test(mail) ? 'Write a whole e-mail address' : null
+  const held = busy ? 'Saving…' : !f.name.trim() ? 'Write the name first' : mail && !EMAIL.test(mail) ? 'Write a whole e-mail address' : typedWhole(f.productionTimeDays) === undefined ? 'Days are whole numbers, like 45' : null
   const save = async () => {
     if (held) return
     setBusy(true); setError(null)
     try {
-      const days = Math.max(0, Math.floor(Number(f.productionTimeDays)) || 0)
+      const days = Math.min(999, typedWhole(f.productionTimeDays) ?? 0)
       const made = await request<{ id: string }>('POST', SUPPLIERS_API, { name: f.name.trim(), email: mail || null, contactName: f.contactName.trim() || null, country: f.country, defaultCurrency: f.defaultCurrency, language: f.language || null, productionTimeDays: days || null, leadTimeDays: days || 14 })
       forgetSupplierNames(); onDone(made.id)
     } catch (e) { setError(wordsOf(e)); setBusy(false) }
@@ -39,7 +40,7 @@ export function NewSupplier({ onClose, onDone }: { onClose: () => void; onDone: 
         <Field label="Country"><Select touch={narrow} value={f.country} onChange={(e) => set({ country: e.target.value })}>{COUNTRIES.map((c) => <option key={c} value={c}>{countryName(c)}</option>)}</Select></Field>
         <Field label="Currency"><Select touch={narrow} value={f.defaultCurrency} onChange={(e) => set({ defaultCurrency: e.target.value })}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</Select></Field>
         <Field label="Language"><Select touch={narrow} value={f.language} onChange={(e) => set({ language: e.target.value })}><option value="">By country</option>{Object.entries(LANGUAGES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}</Select></Field>
-        <Field label="Days to make"><Input touch={narrow} inputMode="numeric" suffix="days" value={f.productionTimeDays} onChange={(e) => set({ productionTimeDays: e.target.value.replace(/\D/g, '').slice(0, 3) })} /></Field>
+        <Field label="Days to make"><Input touch={narrow} inputMode="numeric" suffix="days" value={f.productionTimeDays} onChange={(e) => set({ productionTimeDays: e.target.value })} aria-invalid={typedWhole(f.productionTimeDays) === undefined || undefined} /></Field>
       </div>
     </Modal>
   )

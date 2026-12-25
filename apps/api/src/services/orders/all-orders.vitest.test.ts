@@ -14,6 +14,8 @@ import { readBook, NO_FILTER, total } from '../numbers/numbers.js'
 import { rangeOfDays } from '../numbers/period.js'
 import { allOrders, exportAllOrders, orderChoices } from './all-orders.js'
 import { ordersMoney } from './order-money.js'
+import { orderDetail } from './order-read.service.js'
+import { orderWindow } from './order-window.js'
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
@@ -85,6 +87,18 @@ describe('the views', () => {
     expect([...(await states('hold'))].sort()).toEqual(['CANCEL_ASKED', 'ON_HOLD'])
     expect([...(await states('shipped'))].sort()).toEqual(['DELIVERED', 'SHIPPED'])
   })
+  it('🔴 eBay says "finished" when the parcel left: that is Shipped, until a day, a scan or a person says delivered', async () => {
+    await inside(async () => {
+      await order('ebay-left', { channel: 'EBAY', status: 'DELIVERED', shippedAt: at(-10) })
+      await order('ebay-day', { channel: 'EBAY', status: 'DELIVERED', shippedAt: at(-10), deliveredAt: at(-2) })
+      await order('ebay-scan', { channel: 'EBAY', status: 'DELIVERED', shippedAt: at(-10) }); await parcel('ebay-scan', { status: 'DELIVERED' })
+    })
+    try {
+      const states = Object.fromEntries((await list({ view: 'shipped', pageSize: 200 })).rows.map((r) => [r.number, r.state]))
+      expect(states).toMatchObject({ 'ebay-left': 'SHIPPED', 'ebay-day': 'DELIVERED', 'ebay-scan': 'DELIVERED' })
+      expect((await inside(() => orderWindow('ebay-left', owner)))!.steps.map((s) => [s.id, s.state])).toEqual([['placed', 'done'], ['shipped', 'done'], ['delivered', 'current']])
+    } finally { await inside(() => db().order.deleteMany({ where: { id: { in: ['ebay-left', 'ebay-day', 'ebay-scan'] } } })) }
+  }, 60_000)
   it('🔴 the count of a view is the number of its rows, under the same filters', async () => {
     for (const q of [{}, { channel: 'SHOPIFY' }, { country: 'IT' }, { search: 'glove' }, { dateFrom: '2026-12-22' }]) {
       const { views } = await list(q)
@@ -93,10 +107,51 @@ describe('the views', () => {
   }, 60_000)
 })
 
+describe('the amount of a line', () => {
+  it('🔴 is the whole line once: eBay already gives the price of all its pieces, the others the price of one', async () => {
+    const line = (quantity: number, price: string) => ({ sku: 'glove', productId: 'glove', quantity, price })
+    await inside(async () => {
+      await order('ebay-two', { channel: 'EBAY', totalPrice: '252', items: { create: [line(2, '244')] } })
+      await order('ebay-many', { channel: 'EBAY', totalPrice: '120', items: { create: [line(2, '30'), line(2, '30'), line(2, '30'), line(2, '30')] } })
+      await order('shop-two', { totalPrice: '244', items: { create: [line(2, '122')] } })
+    })
+    try {
+      const amounts = Object.fromEntries((await list({ pageSize: 200 })).rows.map((r) => [r.number, r.lines.map((l) => l.amount)]))
+      // A row shows three lines of the four; what they are worth is read from all four.
+      expect(amounts).toMatchObject({ 'ebay-two': [244], 'shop-two': [244], ship: [122], 'ebay-many': [30, 30, 30] })
+      expect((await inside(() => orderWindow('ebay-two', owner)))!.lines.map((l) => l.amount)).toEqual([244])
+    } finally { await inside(() => db().order.deleteMany({ where: { id: { in: ['ebay-two', 'ebay-many', 'shop-two'] } } })) }
+  }, 60_000)
+})
+
+describe('the name of a line', () => {
+  it('🔴 is the name of the family on every page of the window, with colour and size; the size itself keeps an old one', async () => {
+    await inside(async () => {
+      await db().product.create({ data: { id: 'fam', sku: 'fam', name: 'New name', basePrice: '1', isParent: true } })
+      await db().product.create({ data: { id: 'fam-m', sku: 'fam-m', name: 'Old name', basePrice: '1', parentId: 'fam', variantAttributes: { Size: 'M' } } })
+      await order('named', { items: { create: [{ sku: 'fam-m', productId: 'fam-m', quantity: 1, price: '122' }] } })
+    })
+    try {
+      expect((await inside(() => orderDetail('named')))!.items[0].product).toMatchObject({ sku: 'fam-m', name: 'New name · M' })
+      expect((await inside(() => orderDetail('named')))!.items[0].product).not.toHaveProperty('parent')
+      expect((await inside(() => orderWindow('named', owner)))!.lines[0]).toMatchObject({ name: 'New name', size: 'M' })
+    } finally { await inside(async () => { await db().order.deleteMany({ where: { id: 'named' } }); await db().product.deleteMany({ where: { id: { in: ['fam', 'fam-m'] } } }) }) }
+  }, 60_000)
+})
+
 describe('finding', () => {
   it('by number, tracking, return number and product', async () => {
     expect([await numbers({ search: 'gone-h' }), await numbers({ search: 'track-77' }), await numbers({ search: 'RMA-5' }), await numbers({ search: 'senza costo' })]).toEqual([['gone-here'], ['gone'], ['back'], ['unknown-cost']])
   })
+  it('🔴 by the name on the parcel (eBay gives a nickname as the buyer), also the one a person corrected, and by the size that was ordered', async () => {
+    await inside(async () => {
+      await order('nick', { channel: 'EBAY', customerName: 'nick_77', shippingAddress: { fullName: 'Elio Parcello', countryCode: 'IT' }, items: { create: [{ sku: 'glove', orderedSku: 'glove-small', productId: 'glove', quantity: 1, price: '122' }] } })
+      await order('typed', { customerName: 'x', shippingAddressOverride: { name: 'Etta Corretta', line1: 'Via 2', city: 'Torino', countryCode: 'IT' } })
+    })
+    try {
+      expect([await numbers({ search: 'elio parc' }), await numbers({ search: 'corretta' }), await numbers({ search: 'GLOVE-small' }), await numbers({ search: 'Via Prova' })]).toEqual([['nick'], ['typed'], ['nick'], []])
+    } finally { await inside(() => db().order.deleteMany({ where: { id: { in: ['nick', 'typed'] } } })) }
+  }, 60_000)
   it('by country in any spelling, who ships, tag and total', async () => {
     const tag = (await inside(orderChoices)).tags[0]
     expect([await numbers({ country: 'DE' }), await numbers({ country: 'UK' }), await numbers({ ships: 'AMAZON' }), await numbers({ tags: tag.id }), await numbers({ totalFrom: '55', totalTo: '70' })]).toEqual([['done'], ['off'], ['fba'], ['done'], ['back']])
@@ -156,6 +211,18 @@ describe('the file', () => {
     expect(lines((await file({ columns: 'number,total,state', view: 'cancelled' })).body)).toEqual(['Order,Total,Currency,State', 'off,122.00,EUR,Cancelled'])
     expect(lines((await file({ columns: 'number', ids: 'done,off' })).body).slice(1).sort()).toEqual(['done', 'off'])
     expect(lines((await file({ columns: 'buyer,email,city', ids: 'ship' })).body)[1], 'the whole name in the file').toBe('Marco Prova,ship@example.test,Torino')
+  })
+  it('🔴 has where it goes, how to reach the buyer and its days; without the right to export buyers these three stand empty and say why', async () => {
+    const asked = { columns: 'number,market,email,city,postcode,country,paidAt,shippedAt,deliveredAt,cancelledAt,prime', ids: 'f-all' }
+    await inside(() => order('f-all', { channel: 'AMAZON', marketplace: 'IT', totalPrice: '0', isPrime: true, status: 'DELIVERED', customerEmail: 'f@example.test', customerName: '=HYPERLINK("x")', shippingAddress: { name: '=HYPERLINK("x")', city: 'Torino', postalCode: '10100', countryCode: 'IT' }, paidAt: new Date('2026-12-01T09:00:00Z'), shippedAt: new Date('2026-12-02T09:00:00Z'), deliveredAt: new Date('2026-12-03T09:00:00Z'), items: { create: [1, 2, 3, 4, 5].map((n) => ({ sku: `piece-${n}`, quantity: 1, price: '1' })) } }))
+    try {
+      expect(lines((await file(asked)).body)).toEqual(['Order,Market,E-mail,City,Postcode,Country,Paid,Shipped,Delivered,Cancelled,Prime', 'f-all,IT,f@example.test,Torino,10100,IT,2026-12-01 10:00,2026-12-02 10:00,2026-12-03 10:00,,yes'])
+      const noPeople = { can: (right: string) => right !== 'customers.export', seesMoney: true, userId: 'user-3' }
+      const why = 'left out: it needs the right to export buyers'
+      expect(lines((await file(asked, noPeople)).body)).toEqual([`Order,Market,E-mail (${why}),City (${why}),Postcode (${why}),Country,Paid,Shipped,Delivered,Cancelled,Prime`, 'f-all,IT,,,,IT,2026-12-01 10:00,2026-12-02 10:00,2026-12-03 10:00,,yes'])
+      const [, row] = lines((await file({ columns: 'items,buyer,total', ids: 'f-all' })).body)
+      expect(row, 'every piece, a name that is no formula, and no price that Amazon did not give yet').toBe(`1 × piece-1 (piece-1); 1 × piece-2 (piece-2); 1 × piece-3 (piece-3); 1 × piece-4 (piece-4); 1 × piece-5 (piece-5),"'=HYPERLINK(""x"")",,EUR`)
+    } finally { await inside(() => db().order.deleteMany({ where: { id: 'f-all' } })) }
   })
   it('🔴 no money column for a person who may not see it, also when they ask for it', async () => {
     expect(lines((await file({ columns: 'number,profit,vat' }, helper)).body)[0]).toBe('Order')

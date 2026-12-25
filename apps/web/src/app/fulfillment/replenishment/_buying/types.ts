@@ -8,8 +8,8 @@ export type Language = 'en' | 'it' | 'zh'
 export type OrderState = 'draft' | 'waits_for_yes' | 'not_sent' | 'sent' | 'confirmed' | 'new_date' | 'declined' | 'on_the_way' | 'partly_received' | 'received' | 'cancelled'
 export type OrderGroup = 'to-send' | 'with-supplier' | 'on-the-way' | 'received' | 'cancelled'
 export type OrderView = 'to-send' | 'with-supplier' | 'late' | 'on-the-way' | 'received' | 'all' | 'trash'
-export type MailWord = 'ready' | 'over_limit' | 'no_supplier' | 'no_address' | 'no_date' | 'off' | 'failed' | 'going' | 'sent' | 'opened' | 'not_opened' | 'by_hand'
-export type NextKind = 'pick_supplier' | 'add_email' | 'send' | 'send_again' | 'by_hand' | 'message' | 'accept_date' | 'change' | 'receive' | 'invoice' | 'check_invoice' | 'order_again' | 'restore'
+export type MailWord = 'ready' | 'no_price' | 'no_mail' | 'change_not_told' | 'change_failed' | 'over_limit' | 'no_supplier' | 'no_address' | 'no_date' | 'off' | 'failed' | 'going' | 'sent' | 'opened' | 'not_opened' | 'by_hand'
+export type NextKind = 'pick_supplier' | 'add_price' | 'add_email' | 'send' | 'send_again' | 'by_hand' | 'message' | 'accept_date' | 'change' | 'receive' | 'invoice' | 'check_invoice' | 'order_again' | 'restore'
 export interface Photo { name: string; colour: string | null; photoUrl: string | null }
 
 export interface OrderRow {
@@ -24,6 +24,10 @@ export interface OrderRow {
   sentBackReason: string | null
   products: Photo[]; productCount: number; pieces: number; received: number; closedShort: number
   totalCents?: Cents; currency: string; euroCents?: Cents
+  /** Lines with pieces and without a price. Stands there for people who may not see a price. */
+  unpricedLines: number
+  /** Pieces that are here and count at an estimate, because the rate or the price was not known. */
+  costNotSure: number
   made: { at: string; source: string | null; by: string | null }
   deleted: { at: string; by: string | null } | null
 }
@@ -34,6 +38,7 @@ export interface Board {
   numbers: {
     open: CurrencySum[]; onTheWay: { orders: number; pieces: number; next: string | null }; late: { orders: number; longestDays: number; longest: { id: string; number: string } | null }
     receivedThisMonth: { orders: number; byCurrency: CurrencySum[]; lastMonth: number }; invoices: { missing: number; differ: number }
+    openNotPriced: number; costNotSure: { orders: number; pieces: number }
   }
   rates: Rate[]; readAt: string
 }
@@ -42,16 +47,24 @@ export interface Rate { currency: string; perEuro: number | null }
 /** One size of a product, with what sold, what is here and what is on the way. */
 export interface SizeCell {
   itemId?: string | null; productId: string | null; sku: string; label: string; quantity: number; unitCostCents?: Cents
+  /** A person marked it: it costs 0 on purpose. */
+  freeOfCharge?: boolean
+  /** The server knows no price for it; stands there for people who may not see prices. */
+  noPrice?: boolean
+  /** What stands in the field while it is typed, or while it cannot be read (typedWhole, typedCents). */
+  typed?: string; costTyped?: string
   suggested?: boolean; minimum?: number | null; casePack?: number | null; theirNumber?: string | null; note?: string | null
   received?: number; closedShort?: number
   sold?: number; here?: number; own?: number; fba?: number; toFba?: number; way?: number; nextArrival?: string | null
 }
-export interface SizeRow { key: string; name: string; colour: string | null; sku: string; photoUrl: string | null; unitCostCents?: Cents; costPerSize?: boolean; lastCostCents?: Cents; lastCostAt?: string | null; cells: SizeCell[] }
+export interface SizeRow { key: string; name: string; colour: string | null; sku: string; photoUrl: string | null; unitCostCents?: Cents; costPerSize?: boolean; lastCostCents?: Cents; lastCostAt?: string | null; /** As in a cell: the text in "Pieces" and in "Cost each". */ totalTyped?: string; costTyped?: string; cells: SizeCell[] }
 export interface PlanBlock {
   key: string; order: { id: string; number: string; version: number; status: string } | null
   supplier: { id: string; name: string; country: string | null; contact: string | null; active: boolean; minOrderCents?: Cents; days: number }
   currency: string; warehouseId: string | null; date: string | null; emailTo: string | null; language: Language; paymentTerms?: string | null; notes: string | null
-  shipToAddress: unknown; loose: Array<{ sku: string; name: string; quantity: number; unitCostCents?: Cents }>
+  shipToAddress: unknown; loose: Array<{ sku: string; name: string; quantity: number; unitCostCents?: Cents; freeOfCharge?: boolean; noPrice?: boolean; costTyped?: string }>
+  /** Prices that stand in euro at a supplier who sells in another currency: nobody said yet what they are. */
+  oldPrices?: number
   rows: SizeRow[]; waiting: Array<{ orderId: string; number: string; pieces: number }>; suggestions: string[]; more: Array<{ key: string; name: string; colour: string | null; productIds: string[] }>
 }
 export interface Plan {
@@ -65,7 +78,7 @@ export interface FileLine { sku: string; quantity: number; unitCostCents?: numbe
 
 export interface MailResult {
   state: 'WAITING' | 'SENT' | 'FAILED' | 'OFF' | 'NO_ADDRESS'; reason: string | null; reasonWords: string | null; already: boolean; to: string | null
-  language: Language; text: string; english: string | null; fullText?: string; fullEnglish?: string | null; link: string; linkUntil: string; at: string | null; withPdf: boolean
+  language: Language; text: string; english: string | null; fullText?: string; fullEnglish?: string | null; /** Not there for who may not see the money: the link shows every price. */ link?: string; linkUntil: string; at: string | null; withPdf: boolean
 }
 export interface SendResult {
   key?: string; orderId: string | null; number: string | null; version?: number | null; supplier: { id: string; name: string } | null; pieces: number; totalCents?: Cents; currency: string
@@ -74,7 +87,9 @@ export interface SendResult {
 
 export interface OrderCosts {
   currency: string; split: 'value' | 'pieces' | 'weight'; noWeight: string[]; rate: { perEuro: number | null; source: 'delivery' | 'stored' | null; at: string | null; missing: string[] }
-  extrasEuroCents?: { shipping: number; customs: number; duties: number; insurance: number }; pieces: number; counted: 'ordered' | 'received'
+  extrasEuroCents?: { shipping: number; customs: number; duties: number; insurance: number }; pieces: number; counted: 'ordered' | 'received'; piecesHere: number
+  /** Lines without a price: the real cost is not known. */
+  noPrice: string[]; piecesNotSure: number; notSure: string[]
   piece?: { goods: number; shipping: number; customs: number; duties: number; insurance: number; total: number } | null
   changes: Array<{ key: string; name: string; colour: string | null; photoUrl: string | null; pieces: number; nowCents?: Cents; newCents?: Cents; differenceCents?: Cents; priceCents: number | null; profitNowCents?: Cents; profitNewCents?: Cents }>
   usedAt: string | null; piecesAtOldCost: number
@@ -89,8 +104,9 @@ export interface OrderWindow extends OrderRow {
     tax: { rule: 'VAT' | 'REVERSE_CHARGE' | 'IMPORT'; ivaRateBp: number; totalNetCents?: Cents; ivaCents?: Cents; totalGrossCents?: Cents } | null
   }
   supplierCard: { id: string; name: string; country: string | null; contact: string | null; phone: string | null; whatsapp: string | null; active: boolean } | null
-  yes: { needed: boolean; reason: 'ALWAYS' | 'LIMIT' | 'NO_RATE' | null; limitCents?: Cents; euroCents?: Cents; mayApprove: boolean; askedPerson: string | null; sendsAfter: boolean }
-  link: { href: string; until: string } | null; newLinkAsked: string | null; mailOn: boolean; pdfHref: string
+  /** `approveCents`: the total of this order, for the person who gives the second yes. */
+  yes: { approveCents?: Cents; needed: boolean; reason: 'ALWAYS' | 'LIMIT' | 'NO_RATE' | 'NO_PRICE' | null; limitCents?: Cents; euroCents?: Cents; mayApprove: boolean; askedPerson: string | null; sendsAfter: boolean }
+  link: { href: string; until: string } | null; /** Until when their link works; the link itself is only for who may send it. */ linkUntil: string | null; newLinkAsked: string | null; mailOn: boolean; pdfHref: string
   costs: OrderCosts
   invoiceForm: {
     state: 'missing' | 'matches' | 'differs' | 'checked'; expectedCents?: Cents; differenceCents?: Cents; number: string | null; cents?: Cents; date: string | null; dueAt: string | null; note: string | null

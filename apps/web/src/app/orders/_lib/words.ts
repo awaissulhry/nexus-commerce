@@ -30,7 +30,22 @@ export function dueOf(row: Pick<OrderRow, 'shipBy'>, now: Date): Due | null {
   return { words: words.charAt(0).toUpperCase() + words.slice(1), tone: row.shipBy.tone, late: ms < 0, left: ms > 0 && ms < 2 * DAY ? `${leftWords(ms)} left` : null }
 }
 
-export const totalWords = (row: Pick<OrderRow, 'total'>) => moneyWords(row.total.amount, row.total.currency)
+const STILL_OURS: readonly string[] = ['NOT_PAID', 'PENDING', 'TO_SHIP', 'NO_STOCK', 'WAITS_SIZE', 'WAITS_ADDRESS', 'ON_HOLD', 'CANCEL_ASKED', 'LABEL_READY', 'PART_LEFT']
+/** A parcel of it still has to leave from here: in the trash no ship queue shows it any more, so the page asks first. */
+export const mustShip = (row: Partial<Pick<OrderRow, 'ships' | 'state'>>): boolean => row.ships === 'US' && !!row.state && STILL_OURS.includes(row.state)
+
+export interface Kept { channelOrderId: string; until: string; reason: string }
+/** The orders "Delete for good" left where they are, and why; null = all of them went. */
+export function keptWords(kept: readonly Kept[] | undefined): string | null {
+  if (!kept?.length) return null
+  if (kept.length === 1) return `Order ${kept[0].channelOrderId} stays. ${kept[0].reason}`
+  const first = kept.map((one) => one.until).sort()[0]
+  return `${kept.length} orders stay: orders must stay at least 7 years. The first can go on ${new Intl.DateTimeFormat('en-GB', { timeZone: SHOP_ZONE, day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(first))}.`
+}
+
+/** What the buyer paid. Amazon holds the price of a new order back, and no order is worth nothing there: 0 = nobody knows it yet. */
+export const totalWords = (row: Pick<OrderRow, 'total'> & Partial<Pick<OrderRow, 'channel' | 'state'>>) =>
+  row.total.amount === 0 && (row.channel === 'AMAZON' || row.state === 'NOT_PAID') ? (row.state === 'CANCELLED' ? 'No price' : 'No price yet') : moneyWords(row.total.amount, row.total.currency)
 
 /** "€41.60"; "Not known" with why; null = nobody asked, or this person may not see it. */
 export function profitOf(money: OrderMoney | null | undefined): { words: string; why: string | null; minus: boolean } | null {

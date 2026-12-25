@@ -42,7 +42,7 @@ export interface HistoryRow {
 
 const GROUP_OF: Record<string, HistoryGroup> = {
   status: 'status', 'soft-delete': 'status', restore: 'status', 'late-flag': 'status',
-  details: 'edits', 'expected-qty': 'edits', costs: 'edits', compliance: 'edits', 'cost-estimated': 'edits',
+  details: 'edits', 'expected-qty': 'edits', costs: 'edits', compliance: 'edits', 'cost-estimated': 'edits', 'cost-set': 'edits',
 }
 
 const SOURCE_WORDS: Record<string, string> = {
@@ -143,6 +143,11 @@ function auditRow(h: WindowHistoryRow, s: WindowShipment, now: number): HistoryR
     case 'cost-estimated': {
       const units = typeof after.units === 'number' ? after.units : null
       return { ...base, kind: 'edit', title: `Cost estimated for ${units ?? '?'} × ${str(after.sku) ?? 'a line'}`, sub: h.reason?.trim() || 'No rate to EUR: product cost price used' }
+    }
+    // The estimate of before is right now (services/supply/goods-cost.ts).
+    case 'cost-set': {
+      const units = typeof after.units === 'number' ? after.units : null
+      return { ...base, kind: 'edit', title: `Cost set right for ${units ?? '?'} × ${str(after.sku) ?? 'a line'}`, sub: 'The rate or the price came after the goods' }
     }
     default:
       return null

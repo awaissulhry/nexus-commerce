@@ -16,12 +16,12 @@ import { ORDERS_API, SUPPLIERS_API, request, wordsOf } from './api'
 import { shortDay } from './buyingWords'
 import { useOrderWindow, type OrderAsk } from './OrderDialog'
 import { EMAIL } from './orderModel'
-import { OrderResult } from './OrderResult'
+import { afterMail, OrderResult } from './OrderResult'
 import type { MailResult, NextKind, OrderRow, SendResult } from './types'
 import { forgetSupplierNames, useSupplierNames } from './useSupplierNames'
 import s from './buying.module.css'
 
-export type ActionOrder = Pick<OrderRow, 'id' | 'number' | 'version' | 'state' | 'next' | 'supplier' | 'answer'>
+export type ActionOrder = Pick<OrderRow, 'id' | 'number' | 'version' | 'state' | 'next' | 'supplier' | 'answer' | 'pieces' | 'totalCents' | 'currency'>
 export const NO_CREATE = 'You need the right to make purchase orders. Ask an owner of this business.'
 export const NO_APPROVE = 'It waits for a second yes. You do not have the right to give it.'
 
@@ -77,6 +77,7 @@ export function useOrderActions({ onChanged, onOpen }: { onChanged: () => void; 
     switch (step) {
       case 'pick_supplier': setSupplierFor([o]); return
       case 'add_email': setEmailFor(o); return
+      case 'add_price': onOpen(o.id, 'lines'); return
       case 'send': order.open({ ask: { orderIds: [o.id] }, source: 'HAND' }); return
       case 'order_again': order.open({ ask: { orderIds: [o.id], again: true }, source: 'REPEAT', title: `Order ${o.number} again` }); return
       case 'message': onOpen(o.id, 'messages'); return
@@ -141,7 +142,12 @@ function AddEmail({ order: o, onClose, onResults }: { order: ActionOrder; onClos
     try {
       if (keep && o.supplier) await request('PATCH', `${SUPPLIERS_API}/${o.supplier.id}`, { email: email.trim() }).then(forgetSupplierNames)
       else if (o.state !== 'not_sent') await request('PATCH', `${ORDERS_API}/${o.id}`, { emailTo: email.trim(), version: o.version })
-      if (o.state === 'not_sent' && !keep) await request('POST', `${ORDERS_API}/${o.id}/send-again`, { emailTo: email.trim() })
+      if (o.state === 'not_sent' && !keep) {
+        // This mail IS the send. (A second call to learn the result mailed the supplier twice when the first answer was lost.)
+        const mail = await request<MailResult>('POST', `${ORDERS_API}/${o.id}/send-again`, { emailTo: email.trim() })
+        onResults([afterMail({ orderId: o.id, number: o.number, supplier: o.supplier ? { id: o.supplier.id, name: o.supplier.name } : null, pieces: o.pieces, totalCents: o.totalCents, currency: o.currency, outcome: 'NOT_SENT', title: 'Not sent: the mail failed', words: '', code: null, asked: null, mail }, mail)])
+        return
+      }
       onResults((await request<{ results: SendResult[] }>('POST', `${ORDERS_API}/send`, { ids: [o.id] })).results)
     } catch (e) { setError(wordsOf(e)); setBusy(false) }
   }

@@ -2,6 +2,7 @@
 
 /** Buying — every read and every press of the pages. A refusal is thrown with the server's own sentence. */
 import { getBackendUrl } from '@/lib/backend-url'
+import { fileUrl } from '@/lib/file-url'
 import { commandConflict, IDEMPOTENCY_KEY_HEADER, type CommandKey } from '@/lib/command-key'
 import { answerWords } from '../../_lib/readErrorWords'
 import type { Plan, PlanAsk, SendResult } from './types'
@@ -52,5 +53,5 @@ export async function placeOrders(key: CommandKey, input: unknown): Promise<Send
   }
 }
 /** A file of the server in a new tab: the PDF, a paper. */
-export const fileUrl = (href: string) => (href.startsWith('/api/') ? `${getBackendUrl()}${href}` : href)
+export { fileUrl }
 export const openFile = (href: string) => { window.open(fileUrl(href), '_blank', 'noopener') }

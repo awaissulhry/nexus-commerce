@@ -6,11 +6,12 @@
  */
 import { useCallback, useState } from 'react'
 import { Mail, Phone, Save, ShoppingCart } from 'lucide-react'
-import { Banner, useToast } from '@/design-system/components'
+import { Banner, useActionConfirm, useToast } from '@/design-system/components'
 import { DetailModal, LiveNote } from '@/design-system/patterns'
 import { Button, Tag } from '@/design-system/primitives'
 import { SUPPLIERS_API, request, wordsOf } from '../_buying/api'
 import { daysFromToday, plural, relativeDay } from '../_buying/buyingWords'
+import { leaveQuestion } from '../_buying/questions'
 import type { SupplierRow } from '../_buying/types'
 import { useWindowRead } from '../_window/useWindowRead'
 import { followTone, SupplierState } from './supplierColumns'
@@ -21,7 +22,7 @@ import { SupplierMessages } from './SupplierMessages'
 import { SupplierOrders } from './SupplierOrders'
 import { ProductsTab } from './SupplierProducts'
 import { SupplierScore } from './SupplierScore'
-import { changedRows, toCostRows, type CostEdits } from './supplierProductModel'
+import { changedRows, toCostRows, unreadEdit, type CostEdits } from './supplierProductModel'
 import type { SupplierProducts, SupplierWindowRead } from './supplierTypes'
 import s from '../_buying/buying.module.css'
 
@@ -41,8 +42,12 @@ export function SupplierWindow({ id, row, ids, tab, narrow, held, mayOrder, onTa
   const w = read.data
   const list = products.data
   const changed = list ? changedRows(list.rows, edits) : []
+  const unread = list ? unreadEdit(list.rows, edits) : null
+  const { ask: confirm, element: confirmWindow } = useActionConfirm()
+  /** Typed costs belong to this supplier: they never go to the next one, and never away without a word. */
+  const leave = async (go: () => void) => { if ((!changed.length && !unread) || await confirm(leaveQuestion(`${changed.length ? `${plural(changed.length, 'product')} of ${w?.supplier.name ?? 'this supplier'} ${changed.length === 1 ? 'has' : 'have'} numbers that are not saved` : unread}. Press Save to keep them.`))) go() }
   const save = async () => {
-    if (!list || !changed.length) return
+    if (!list || !changed.length || unread) return
     setSaving(true)
     try {
       const { undo } = await request<{ undo: unknown[] }>('PUT', `${SUPPLIERS_API}/${id}/products-and-costs`, { rows: toCostRows(list.rows, edits) })
@@ -59,8 +64,8 @@ export function SupplierWindow({ id, row, ids, tab, narrow, held, mayOrder, onTa
   const state = row?.state ?? (x.isActive ? 'active' : 'paused')
   const costsOnly = changed.every((c) => c.fields.every((f) => f === 'cost'))
   return (
-    <DetailModal
-      open onClose={onClose} fixedHeight title={x.name}
+    <><DetailModal
+      open onClose={() => void leave(onClose)} fixedHeight title={x.name}
       subtitle={[x.country, `with us since ${month(x.since)}`, x.contactName ? `${x.contactName} is the contact` : 'no contact person yet'].filter(Boolean).join(' · ')}
       meta={(
         <>
@@ -70,7 +75,7 @@ export function SupplierWindow({ id, row, ids, tab, narrow, held, mayOrder, onTa
           {follow && <Tag tone={followTone(follow.dueDate) === 'bad' ? 'danger' : daysFromToday(follow.dueDate) === 0 ? 'warning' : undefined}>{relativeDay(follow.dueDate)}: {follow.words}</Tag>}
         </>
       )}
-      nav={{ ids, current: id, onGo, noun: 'supplier' }}
+      nav={{ ids, current: id, onGo: (to) => void leave(() => onGo(to)), noun: 'supplier' }}
       tabs={[
         { id: 'products', label: 'Products and costs', count: list?.rows.length ?? null }, { id: 'details', label: 'Details and people', count: w.contacts.length }, { id: 'messages', label: 'Messages', count: w.messages.length },
         { id: 'follow', label: 'Follow-ups', count: w.followUps.filter((f) => f.status === 'OPEN').length }, { id: 'orders', label: 'Orders', count: w.orderCount }, { id: 'score', label: 'Score' },
@@ -82,7 +87,7 @@ export function SupplierWindow({ id, row, ids, tab, narrow, held, mayOrder, onTa
           <Button touch={narrow} onClick={() => onTab('messages')}><Mail size={14} aria-hidden /> Message</Button>
           {phone ? <Button touch={narrow} asChild><a href={`tel:${phone.replace(/[^\d+]/g, '')}`}><Phone size={14} aria-hidden /> Call</a></Button> : <Button touch={narrow} heldReason="No phone number yet"><Phone size={14} aria-hidden /> Call</Button>}
           <span className={s.grow} />
-          {changed.length > 0 && <><Button touch={narrow} onClick={() => setEdits({})}>Undo changes</Button><Button variant="primary" touch={narrow} heldReason={held ?? (saving ? 'Saving…' : null)} onClick={() => void save()}><Save size={14} aria-hidden /> {saving ? 'Saving…' : costsOnly ? `Save ${plural(changed.length, 'new cost')}` : `Save ${plural(changed.length, 'product')}`}</Button></>}
+          {(changed.length > 0 || unread) && <><Button touch={narrow} onClick={() => setEdits({})}>Undo changes</Button><Button variant="primary" touch={narrow} heldReason={held ?? (saving ? 'Saving…' : unread ?? (changed.length ? null : 'Nothing was changed'))} onClick={() => void save()}><Save size={14} aria-hidden /> {saving ? 'Saving…' : costsOnly ? `Save ${plural(changed.length, 'new cost')}` : `Save ${plural(changed.length, 'product')}`}</Button></>}
           <Button variant={changed.length ? 'secondary' : 'primary'} touch={narrow} heldReason={mayOrder ?? (x.isActive ? null : 'This supplier is paused')} onClick={() => onOrder(id)}><ShoppingCart size={14} aria-hidden /> Order from them</Button>
         </div>
       )}
@@ -97,5 +102,6 @@ export function SupplierWindow({ id, row, ids, tab, narrow, held, mayOrder, onTa
         {tab === 'score' && <SupplierScore id={id} w={w} row={row} narrow={narrow} onPo={onPo} onChanged={reload} />}
       </div>
     </DetailModal>
+    {confirmWindow}</>
   )
 }

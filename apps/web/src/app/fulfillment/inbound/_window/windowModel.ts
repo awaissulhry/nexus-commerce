@@ -510,9 +510,18 @@ const UNDO_ORDER: Record<QcBucket, number> = { good: 0, held: 1, failed: 2, corr
 /** `rcv-1:hold` → `rcv-1`: the save a receipt belongs to; null without a key of a split save. */
 const saveOf = (r: WindowReceipt): string | null => /^(.+):(?:pass|hold|fail)$/.exec(r.idempotencyKey ?? '')?.[1] ?? null
 
-/** "Undo last receipt…": the newest save (one receipt, or its good, held and failed parts), booked back as a lower total through the same receive route (409-safe). */
+/** `undo:r7` → `r7`: the receipt this correction took back; null for any other row. */
+const takesBack = (r: WindowReceipt): string | null => /^undo:(.+)$/.exec(r.idempotencyKey ?? '')?.[1] ?? null
+
+/**
+ * "Undo last receipt…": the newest save that still stands (one receipt, or its good, held and failed parts), booked back as a
+ * lower total through the same receive route (409-safe). A save already taken back and its correction are passed over, so
+ * two wrong saves can both be undone, the newest first.
+ */
 export function undoOf(s: WindowShipment, now: number = Date.now()): UndoView | null {
-  const all = sortedReceipts(s)
+  const rows = sortedReceipts(s)
+  const undone = new Set(rows.map((x) => takesBack(x.r)).filter((id): id is string => id !== null && rows.some((x) => x.r.id === id)))
+  const all = rows.filter((x) => !undone.has(x.r.id) && !undone.has(takesBack(x.r) ?? ''))
   const last = all[0]
   if (!last) return null
   const { r, line } = last

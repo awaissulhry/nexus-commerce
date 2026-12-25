@@ -49,8 +49,10 @@ import { arrivingBar } from '../services/supply/inbound-arriving-bar.js'
 import { inboundStrip, stripLateWhere } from '../services/supply/inbound-strip.js'
 import { ensureExpectedShipment, receiveLineFor, retireExpectedShipments, SENT_PO_STATUSES, listInboundShipments, readInboundShipment, setInboundCosts, setInboundCompliance, type InboundCostsInput, type InboundComplianceInput } from '../services/supply/inbound-shipment.service.js'
 import { lateUrgentCount } from '../services/supply/inbound-urgent.js'
-import { withoutPoSecrets } from '../services/supply/po-secrets.js'
+import { withoutMailedLinks, withoutPoSecrets } from '../services/supply/po-secrets.js'
 import { BuyingError } from '../services/buying/buying-error.js'
+import { financialFilterHookWith } from '../lib/auth/field-filter.js'
+import { BUYING_MONEY, OLDER_MONEY_PATHS } from '../services/buying/buying-money.js'
 import { buying, mayApproveOrders, maySeeSupplierMoney, pressKey } from '../services/buying/buying-routes.js'
 import { listedIds } from '../services/buying/order-list.js'
 import { changeCandidate, listProjects, packCompany, sampleCost, sampleIsAsked, statusChange } from '../services/buying/new-products.js'
@@ -60,7 +62,7 @@ import { makeOrder } from '../services/buying/make-order.js'
 import { approveByLink, askNewLink, confirmOrder, declineByLink, declineOrder, markOpened, publicPdf, readApproverOrder, readPublicOrder } from '../services/buying/public-order.js'
 import { orderFromList } from '../services/buying/repeat-orders.js'
 import { readPoSpend } from '../services/supply/po-spend.js'
-import { sanitizeSupplierProductInput, supplierFields, unwirePrimarySupplier, wirePrimarySupplier } from '../services/supply/supplier.service.js'
+import { inTheirMoney, sanitizeSupplierProductInput, supplierFields, unwirePrimarySupplier, wirePrimarySupplier } from '../services/supply/supplier.service.js'
 import { createPurchaseOrder, type CreatePurchaseOrderInput } from '../services/supply/purchase-order.service.js'
 import {
   scheduleAutoCount,
@@ -272,6 +274,7 @@ import {
   listCarriers as listInboundCarriers,
   validateTrackingFormat,
 } from '../services/carriers.service.js'
+import { languageOf, pdfLanguage } from '../services/buying/order-words.js'
 import { renderInboundDiscrepancyPdf } from '../services/inbound-discrepancy-pdf.service.js'
 import { isSharedStockAddress, OWN_WAREHOUSES, SHARED_ADDRESS_REFUSED } from '../services/stock-pool/shared-warehouses.js'
 import { computeReplenishmentSuggestions, isCanonicalSuggestionParams } from '../services/replenishment/suggestions.service.js'
@@ -388,6 +391,9 @@ const CARRIER_PREFERENCE_KEYS = ['includeInRateShop', 'autoTierEnabled', 'requir
 const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // A PO's acknowledgement link tokens are secrets: no fulfillment answer carries them (services/supply/po-secrets.ts).
   fastify.addHook('preSerialization', async (_request, _reply, payload) => withoutPoSecrets(payload))
+  // Money of orders and suppliers under names the shared list does not know (services/buying/buying-money.ts).
+  const withoutBuyingMoney = financialFilterHookWith(BUYING_MONEY)
+  fastify.addHook('preSerialization', async (request, reply, payload) => (OLDER_MONEY_PATHS.test(request.url) ? withoutBuyingMoney(request, reply, payload) : payload))
 
   // ═══════════════════════════════════════════════════════════════════
   // OVERVIEW — dashboard tiles for /fulfillment index page
@@ -2055,7 +2061,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     } catch (error: any) {
       const msg = error?.message ?? String(error)
       const status =
-        msg.includes('intra-EU') || msg.includes('Destination country missing')
+        msg.includes('intra-EU') || msg.includes('Destination country missing') || msg.includes('name of the buyer')
           ? 400
           : msg.includes('not found')
             ? 404
@@ -3339,23 +3345,19 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get('/fulfillment/inbound/:id/discrepancies/report.pdf', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
+      const asked = (request.query as { language?: string }).language
       const shipment = await prisma.inboundShipment.findUnique({
         where: { id },
         include: {
           items: { select: { id: true, sku: true, productId: true } },
           discrepancies: { orderBy: { reportedAt: 'asc' } },
-          purchaseOrder: { include: { supplier: { select: { name: true } } } },
+          purchaseOrder: { include: { supplier: { select: { name: true, language: true, country: true } } } },
         },
       })
       if (!shipment) return reply.code(404).send({ error: 'Inbound shipment not found' })
 
-      // Pull line-level discrepancies separately so we can resolve
-      // SKU + product name per row.
-      const lineDiscs = await prisma.inboundDiscrepancy.findMany({
-        where: { inboundShipmentItemId: { in: shipment.items.map((i) => i.id) } },
-        orderBy: { reportedAt: 'asc' },
-      })
-      const allDiscs = [...shipment.discrepancies, ...lineDiscs].sort((a, b) => a.reportedAt.getTime() - b.reportedAt.getTime())
+      // Every problem names its delivery, also one of a single line: they were read a second time here, and the report claimed them twice.
+      const allDiscs = shipment.discrepancies
 
       const itemById = new Map(shipment.items.map((i) => [i.id, i]))
       const productIds = Array.from(new Set(shipment.items.map((i) => i.productId).filter((x): x is string => !!x)))
@@ -3368,18 +3370,13 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const productNameById = new Map(products.map((p) => [p.id, p.name]))
 
       const brandSettings = await prisma.brandSettings.findFirst().catch(() => null)
-      const brand = {
-        name: brandSettings?.brandName ?? 'Nexus Commerce',
-        addressLines: [
-          brandSettings?.addressLine1,
-          [brandSettings?.postalCode, brandSettings?.city].filter(Boolean).join(' '),
-          brandSettings?.country,
-        ].filter((s): s is string => !!s && s.trim().length > 0),
-        logoUrl: brandSettings?.logoUrl ?? null,
-      }
+      // The business that claims, never our own name.
+      const brand = { name: brandSettings?.companyName ?? '', addressLines: brandSettings?.addressLines ?? [], logoUrl: brandSettings?.logoUrl ?? null }
 
       const pdf = await renderInboundDiscrepancyPdf({
         brand,
+        // The person may choose; else the language of the supplier.
+        language: asked === 'en' || asked === 'it' ? asked : pdfLanguage(languageOf(shipment.purchaseOrder, shipment.purchaseOrder?.supplier ?? null)),
         shipment: {
           id: shipment.id,
           reference: shipment.reference,
@@ -4784,17 +4781,20 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       if (!project) return reply.code(404).send({ error: 'Project not found' })
       const supplierId = body.supplierId ?? project.candidates[0]?.supplierId
       if (!supplierId) return reply.code(400).send({ error: 'No supplier: select a candidate or pass supplierId' })
-      const qty = Math.max(1, Math.floor(Number(body.quantity)) || 1)
+      const qty = body.quantity == null ? 1 : Number(body.quantity)
+      if (!Number.isInteger(qty) || qty < 1) return reply.code(400).send({ error: 'Pieces are whole numbers, 1 or more.' })
       // The price the factory gave; 0 ("free sample") only when a person types it. Not known: the order starts without one and says so.
-      const known = await sampleCost(id, supplierId, body.unitCostEur != null && Number.isFinite(Number(body.unitCostEur)) ? Math.round(Number(body.unitCostEur) * 100) : null)
+      const typed = body.unitCostEur != null && Number.isFinite(Number(body.unitCostEur)) ? Math.round(Number(body.unitCostEur) * 100) : null
+      if (typed != null && typed < 0) return reply.code(400).send({ error: 'A price cannot be below 0.' })
+      const known = await sampleCost(id, supplierId, typed)
       const unitCostCents = known ?? 0
       const { order: po } = await makeOrder({
         source: 'SAMPLE', poKind: 'SAMPLE', developmentProjectId: id, supplierId, createdBy: sessionActor(request) ?? null, createKey: pressKey(request, 'sample'),
         notes: `Sample for development project ${project.code} — ${project.name}`,
-        lines: [{ sku: project.code, quantity: qty, unitCostCents, factoryName: project.name, factorySize: body.factorySize?.trim() || null, note: 'Development sample' }],
+        lines: [{ sku: project.code, quantity: qty, unitCostCents, freeOfCharge: typed === 0, factoryName: project.name, factorySize: body.factorySize?.trim() || null, note: 'Development sample' }],
       })
       await sampleIsAsked(id, supplierId)
-      return reply.send({ ...po, needsPrice: known === null })
+      return reply.send({ ...po, needsPrice: !known && typed !== 0 })
     } catch (error: any) {
       if (error instanceof BuyingError) return reply.code(error.status).send({ error: error.message, code: error.code })
       return reply.code(500).send({ error: error?.message ?? String(error) })
@@ -4885,11 +4885,15 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const selected = project.candidates[0]
       if (selected) {
         const productId = product.id
+        // The quote is in euro, the supplier's list in their currency. Without a rate no price is written: never 42.50 dollars for 42.50 euro.
+        const offer = await sampleCost(id, selected.supplierId, null)
+        const currencyCode = ((await prisma.supplier.findUnique({ where: { id: selected.supplierId }, select: { defaultCurrency: true } }))?.defaultCurrency ?? 'EUR').toUpperCase()
+        const price = offer ? { costCents: offer, currencyCode } : {}
         await prisma.$transaction(async (tx) => {
           await tx.supplierProduct.upsert({
             where: { supplierId_productId: workspaceKey({ supplierId: selected.supplierId, productId }) },
-            update: { costCents: selected.quotedCostCents ?? undefined, factoryName: project.name },
-            create: { supplierId: selected.supplierId, productId, costCents: selected.quotedCostCents ?? null, factoryName: project.name, isPrimary: true },
+            update: { ...price, factoryName: project.name },
+            create: { supplierId: selected.supplierId, productId, ...price, currencyCode, factoryName: project.name, isPrimary: true },
           })
           await wirePrimarySupplier(tx, productId, selected.supplierId)
         })
@@ -5036,7 +5040,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           where: { supplierId_productId: workspaceKey({ supplierId, productId: productId! }) },
           // A cost is in the supplier's own currency when nobody says another (it was stored as euro before).
           create: { supplierId, productId: productId!, ...(supplier.defaultCurrency ? { currencyCode: supplier.defaultCurrency.toUpperCase() } : {}), ...sanitized.data },
-          update: sanitized.data,
+          update: inTheirMoney(sanitized.data, supplier),
         })
         if (row.isPrimary) await wirePrimarySupplier(tx, productId!, supplierId)
         return row
@@ -5062,9 +5066,10 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         if ('error' in sanitized) return reply.code(400).send({ error: sanitized.error })
 
         const result = await prisma.$transaction(async (tx) => {
+          const supplier = await tx.supplier.findUnique({ where: { id: supplierId }, select: { defaultCurrency: true } })
           const row = await tx.supplierProduct.update({
             where: { supplierId_productId: workspaceKey({ supplierId, productId }) },
-            data: sanitized.data,
+            data: inTheirMoney(sanitized.data, supplier),
           })
           if (row.isPrimary) await wirePrimarySupplier(tx, productId, supplierId)
           else if (sanitized.data.isPrimary === false) await unwirePrimarySupplier(tx, productId, supplierId)
@@ -5176,7 +5181,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
             const sp = await tx.supplierProduct.upsert({
               where: { supplierId_productId: workspaceKey({ supplierId: supplierId!, productId }) },
               create: { supplierId: supplierId!, productId, ...(supplierById.get(supplierId!)?.defaultCurrency ? { currencyCode: supplierById.get(supplierId!)!.defaultCurrency!.toUpperCase() } : {}), ...sanitized.data },
-              update: sanitized.data,
+              update: inTheirMoney(sanitized.data, supplierById.get(supplierId!)),
             })
             if (sp.isPrimary) await wirePrimarySupplier(tx, productId, supplierId!)
           })
@@ -5252,8 +5257,9 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           ts: Date.now(),
         })
       }
-      return r
+      return withoutMailedLinks(r)
     } catch (err: any) {
+      if (err instanceof BuyingError) return reply.code(err.status).send({ error: err.message, code: err.code, ...err.more })
       const msg = err?.message ?? String(err)
       if (/not found/i.test(msg)) return reply.code(404).send({ error: msg })
       if (/not allowed/i.test(msg)) return reply.code(409).send({ error: msg })
@@ -6025,7 +6031,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           ? (localeQuery as 'en' | 'it' | 'zh')
           : null
 
-      const pdf = await buildFactoryPoPdf(id, { locale: explicitLocale })
+      const pdf = await buildFactoryPoPdf(id, { locale: explicitLocale, withMoney: await maySeeSupplierMoney(request) })
       if (!pdf) return reply.code(404).send({ error: 'PO not found' })
 
       reply
@@ -6561,6 +6567,7 @@ Return ONLY valid JSON, no prose:
           supplierSku?: string | null
           quantityOrdered: number
           unitCostCents?: number
+          freeOfCharge?: boolean
           note?: string | null
         }>
       }
@@ -6592,6 +6599,7 @@ Return ONLY valid JSON, no prose:
                 supplierSku: it.supplierSku,
                 quantityOrdered: it.quantityOrdered,
                 unitCostCents: it.unitCostCents,
+                freeOfCharge: it.freeOfCharge,
                 note: it.note,
               }))
       }
@@ -6615,6 +6623,7 @@ Return ONLY valid JSON, no prose:
               supplierSku: it.supplierSku ?? null,
               quantityOrdered: Math.max(1, Math.floor(it.quantityOrdered)),
               unitCostCents: Math.max(0, Math.floor(it.unitCostCents ?? 0)),
+              freeOfCharge: it.freeOfCharge === true && !it.unitCostCents,
               note: it.note ?? null,
               lineOrder: idx,
             })),
@@ -6645,6 +6654,7 @@ Return ONLY valid JSON, no prose:
           supplierSku?: string | null
           quantityOrdered: number
           unitCostCents?: number
+          freeOfCharge?: boolean
           note?: string | null
         }>
       }
@@ -6663,6 +6673,8 @@ Return ONLY valid JSON, no prose:
 
       const updated = await prisma.$transaction(async (tx) => {
         if (Array.isArray(body.items)) {
+          // A line sent without a price (from a person who may not see it) keeps the one it has.
+          const old = new Map((await tx.poTemplateItem.findMany({ where: { templateId: id }, select: { sku: true, unitCostCents: true, freeOfCharge: true } })).map((i) => [i.sku, i]))
           await tx.poTemplateItem.deleteMany({ where: { templateId: id } })
           await tx.poTemplateItem.createMany({
             data: body.items.map((it, idx) => ({
@@ -6671,7 +6683,8 @@ Return ONLY valid JSON, no prose:
               sku: it.sku,
               supplierSku: it.supplierSku ?? null,
               quantityOrdered: Math.max(1, Math.floor(it.quantityOrdered)),
-              unitCostCents: Math.max(0, Math.floor(it.unitCostCents ?? 0)),
+              unitCostCents: Math.max(0, Math.floor(it.unitCostCents ?? old.get(it.sku)?.unitCostCents ?? 0)),
+              freeOfCharge: it.unitCostCents ? false : it.freeOfCharge ?? old.get(it.sku)?.freeOfCharge ?? false,
               note: it.note ?? null,
               lineOrder: idx,
             })),
@@ -7028,10 +7041,14 @@ Return ONLY valid JSON, no prose:
     supplierName: string | null
     supplierId: string | null
     warehouseCode: string | null
+    /** A day as "2027-03-15", or null. Only that way is read: "03/04/2027" is two days, and the page asks which one. */
     expectedDeliveryDate: string | null
-    currencyCode: string
+    /** The file's, else the supplier's own. null: neither is known. */
+    currencyCode: string | null
     lines: ImportLine[]
     groupErrors: string[]
+    /** Why no order can be made of it. */
+    blocked?: string
   }
 
   async function parseImportCsv(text: string): Promise<{
@@ -7049,13 +7066,9 @@ Return ONLY valid JSON, no prose:
       )
     }
 
-    const supplierByName = new Map<string, { id: string }>()
-    {
-      const suppliers = await prisma.supplier.findMany({
-        select: { id: true, name: true },
-      })
-      for (const s of suppliers) supplierByName.set(s.name.toLowerCase(), { id: s.id })
-    }
+    const suppliers = await prisma.supplier.findMany({ select: { id: true, name: true, defaultCurrency: true } })
+    const supplierByName = new Map(suppliers.map((s) => [s.name.toLowerCase(), s]))
+    const supplierById = new Map(suppliers.map((s) => [s.id, s]))
 
     const warehouseByCode = new Map<string, { id: string }>()
     {
@@ -7077,7 +7090,9 @@ Return ONLY valid JSON, no prose:
       }
       lastKey = groupKey
 
-      const qty = parseInt(String(r['quantityOrdered'] ?? '0'), 10)
+      // Whole pieces only: parseInt made 1 of "1.200" and 12 of "12,5".
+      const qtyText = String(r['quantityOrdered'] ?? '').trim()
+      const qty = /^\d{1,9}$/.test(qtyText) ? Number(qtyText) : NaN
       const sku = String((r['sku'] ?? '') as any).trim()
       const unitCostCents = Math.max(0, Math.round(Number(r['unitCostCents'] ?? 0)))
       const line: ImportLine = {
@@ -7098,8 +7113,9 @@ Return ONLY valid JSON, no prose:
           null
         const warehouseCode = String((r['warehouseCode'] ?? '') as any).trim() || null
         const expectedRaw = String((r['expectedDeliveryDate'] ?? '') as any).trim() || null
-        const currencyCode =
-          String((r['currencyCode'] ?? '') as any).trim().toUpperCase() || 'EUR'
+        const currencyText = String((r['currencyCode'] ?? '') as any).trim().toUpperCase()
+        const isDay = !!expectedRaw && dayExists(expectedRaw)
+        const currencyCode = currencyText || (supplierId ? (supplierById.get(supplierId)?.defaultCurrency ?? 'EUR').toUpperCase() : null)
 
         const groupErrors: string[] = []
         if (supplierName && !supplierId) {
@@ -7108,7 +7124,8 @@ Return ONLY valid JSON, no prose:
         if (warehouseCode && !warehouseByCode.has(warehouseCode.toLowerCase())) {
           groupErrors.push(`Unknown warehouse code "${warehouseCode}"; default will be used.`)
         }
-        if (expectedRaw && isNaN(new Date(expectedRaw).getTime())) {
+        if (currencyText && !/^[A-Z]{3}$/.test(currencyText)) groupErrors.push(`Unknown currency "${currencyText}".`)
+        if (expectedRaw && !isDay) {
           groupErrors.push(`Invalid expectedDeliveryDate "${expectedRaw}"; ignored.`)
         }
 
@@ -7117,15 +7134,18 @@ Return ONLY valid JSON, no prose:
           supplierName,
           supplierId,
           warehouseCode,
-          expectedDeliveryDate: expectedRaw,
+          expectedDeliveryDate: isDay ? expectedRaw : null,
           currencyCode,
           lines: [],
           groupErrors,
+          ...(currencyText && !/^[A-Z]{3}$/.test(currencyText) ? { blocked: `The currency "${currencyText}" is not known. Write EUR or USD.` } : {}),
         })
       }
       groupsByKey.get(groupKey)!.lines.push(line)
       if (line.error) rejectedRows++
     }
+    // A price without a currency, and no supplier who tells it: never euro by itself.
+    for (const g of groupsByKey.values()) if (!g.currencyCode && g.lines.some((l) => l.unitCostCents > 0)) g.blocked = 'Write the currency or the supplier: nobody can say what these prices are in.'
     return { groups: Array.from(groupsByKey.values()), totalRows, rejectedRows }
   }
 
@@ -7163,6 +7183,7 @@ Return ONLY valid JSON, no prose:
       const created: Array<{ id: string; poNumber: string }> = []
       const failed: Array<{ groupKey: string; error: string }> = []
       for (const g of groups) {
+        if (g.blocked) { failed.push({ groupKey: g.groupKey, error: g.blocked }); continue }
         const validLines = g.lines.filter((l) => !l.error)
         if (validLines.length === 0) {
           failed.push({ groupKey: g.groupKey, error: 'no valid lines' })
@@ -7174,9 +7195,9 @@ Return ONLY valid JSON, no prose:
             : null) ?? defaultWarehouse?.id
         try {
           const { order: po } = await makeOrder({
-            source: 'IMPORT', supplierId: g.supplierId, warehouseId, currencyCode: g.currencyCode, createdBy: sessionActor(request) ?? null,
+            source: 'IMPORT', supplierId: g.supplierId, warehouseId, currencyCode: g.currencyCode ?? undefined, createdBy: sessionActor(request) ?? null,
             // The preview says "ignored" for a day it cannot read: then the supplier's own time counts.
-            expectedDeliveryDate: g.expectedDeliveryDate && !isNaN(new Date(g.expectedDeliveryDate).getTime()) ? new Date(g.expectedDeliveryDate) : undefined,
+            expectedDeliveryDate: g.expectedDeliveryDate ? new Date(g.expectedDeliveryDate) : undefined,
             remark: `Imported from CSV (group: ${g.groupKey})`, createKey: pressKey(request, `import:${g.groupKey}`),
             // A cost the file leaves out (0) is not a price of 0: the supplier's price stands there then.
             lines: validLines.map((l) => ({ sku: l.sku, supplierSku: l.supplierSku, quantity: l.quantityOrdered, unitCostCents: l.unitCostCents || null, note: l.lineNote })),
@@ -8813,7 +8834,7 @@ Return ONLY valid JSON, no prose:
             stockUnits: product.totalStock,
             abcClass: product.abcClass,
           } as object,
-          href: `/pricing/${product.id}`,
+          href: `/pricing?search=${encodeURIComponent(product.sku)}`,
         },
         select: { id: true },
       })
@@ -12234,7 +12255,6 @@ Return ONLY valid JSON, no prose:
         poNumber: string
         fromStatus: string
         toStatus: string
-        ackUrl?: string
       }> = []
       const skipped: Array<{ poId: string; reason: string }> = []
       const failed: Array<{ poId: string; error: string }> = []
@@ -12266,11 +12286,10 @@ Return ONLY valid JSON, no prose:
             poNumber: r.poNumber,
             fromStatus: r.fromStatus,
             toStatus: r.toStatus,
-            ackUrl: r.supplierEmail?.ackUrl,
           })
         } catch (err: any) {
           const msg = err?.message ?? String(err)
-          if (/not allowed/i.test(msg) || /transition.*not allowed/i.test(msg)) {
+          if (err instanceof BuyingError || /not allowed/i.test(msg)) {
             skipped.push({ poId: id, reason: msg })
           } else {
             failed.push({ poId: id, error: msg })

@@ -13,6 +13,7 @@ import { saveFirstNotice } from '../saveFirst'
 import { sheetTransferApi } from './sheetTransferApi'
 import { acceptedFilesSentence, applyLabel, cellValue, changeCells, doneView, formatLabel, IMPORT_ACCEPT, IMPORT_FAILED, IMPORT_MAX_BYTES, isBusy, isFinished, openFamilyActions, STATUS_LABELS, summaryLine, whereInFile, type ImportStep } from './importModel'
 import styles from './sheetTransfer.module.css'
+import { keptTab } from '@/lib/workspaces/kept'
 
 const POLL_MS = 700
 type Filter = 'all' | 'problems'
@@ -21,7 +22,7 @@ const TONES: Record<SheetImportChange['status'], 'neutral' | 'info' | 'success' 
 /** A check or save still running when the page reloads is picked up again; a finished one never is. */
 const runningKey = (productId: string) => `psie:running-import:${productId}`
 const remember = (productId: string, jobId: string | null) => {
-  try { if (jobId) sessionStorage.setItem(runningKey(productId), jobId); else sessionStorage.removeItem(runningKey(productId)) } catch { /* storage unavailable: nothing to resume */ }
+  if (jobId) keptTab.set(runningKey(productId), jobId); else keptTab.drop(runningKey(productId))
 }
 
 /* 2026-10-01 (edit ≤ 60 renders) — only the OPEN dialog reads the sheet's save state. The dialog stays mounted while
@@ -108,7 +109,7 @@ export function ImportDialog({ open, onClose, productId, market, onApplied }: { 
   // Picked up after a reload: a check or save that was still running when the page went away.
   useEffect(() => {
     let jobId: string | null = null
-    try { jobId = sessionStorage.getItem(runningKey(productId)) } catch { /* no storage */ }
+    jobId = keptTab.get(runningKey(productId))
     if (!jobId) return
     sheetTransferApi.status(jobId).then(found => { if (isBusy(found)) setStatus(current => current ?? found); else remember(productId, null) }, () => remember(productId, null))
   }, [productId])

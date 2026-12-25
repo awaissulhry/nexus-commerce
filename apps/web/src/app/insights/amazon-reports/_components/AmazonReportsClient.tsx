@@ -22,6 +22,7 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
+import { dayWords } from '@/app/fulfillment/_lib/whenWords'
 
 interface FeedRow {
   reportType: string
@@ -59,7 +60,7 @@ function ago(iso: string | null): string {
   const h = Math.round(m / 60)
   if (h < 24) return `${h}h ago`
   const d = Math.round(h / 24)
-  return d < 30 ? `${d}d ago` : new Date(iso).toLocaleDateString()
+  return d < 30 ? `${d}d ago` : dayWords(iso)
 }
 
 function StatusBadge({ status }: { status: string }) {

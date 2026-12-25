@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
+import { keptLong } from '@/lib/workspaces/kept'
 
 export interface RecentItem {
   id: string
@@ -15,7 +16,7 @@ const MAX_ITEMS = 5
 function readStorage(): RecentItem[] {
   if (typeof window === 'undefined') return []
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
+    const raw = keptLong.get(STORAGE_KEY)
     if (!raw) return []
     const parsed = JSON.parse(raw)
     return Array.isArray(parsed) ? parsed : []
@@ -27,7 +28,7 @@ function readStorage(): RecentItem[] {
 function writeStorage(items: RecentItem[]) {
   if (typeof window === 'undefined') return
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items))
+    keptLong.set(STORAGE_KEY, JSON.stringify(items))
     // Notify same-tab listeners (the storage event only fires cross-tab).
     window.dispatchEvent(new CustomEvent('nexus:recent-changed'))
   } catch {

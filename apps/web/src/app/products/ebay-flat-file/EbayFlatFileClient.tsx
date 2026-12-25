@@ -6,6 +6,9 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getBackendUrl } from '@/lib/backend-url'
+import { keptLong } from '@/lib/workspaces/kept'
+import { OldDrafts } from '@/components/flat-file/OldDrafts'
+import { oldEbayDraft, type OldDraft } from '@/components/flat-file/oldDrafts'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 import { useToast } from '@/components/ui/Toast'
 import { Button } from '@/components/ui/Button'
@@ -70,10 +73,14 @@ import { useFlatFileCore } from '@/components/flat-file/useFlatFileCore'
 import { ColumnGroupModal } from '@/components/flat-file/ColumnGroupModal'
 import { EBAY_FILTER_DEFAULT, type EbayFilterDims } from '../_shared/flat-file-filter.types'
 import { isSharedDuplicateAllowed, truthyFlag } from './validateRows.shared'
-import { draftKey, readDraft, writeDraft, clearDraft, mergeDraftRows, removeRowsFromDraft } from './draftStore'
+import { draftKey, readDraft, writeDraft, clearDraft, mergeDraftRows, removeRowsFromDraft, SYSTEM_KEYS } from './draftStore'
 import { diffSavedRowsAgainstServer } from './saveVerify.pure'
 import { computePendingSyncSummary, type PendingSyncSummary } from '@/components/flat-file/pendingSync.pure'
 import { useOrderEventsRefresh } from '@/hooks/use-order-events-refresh'
+
+/** What the server says of a row; an old draft never says it. */
+const SERVER_COLUMNS: ReadonlySet<string> = new Set(SYSTEM_KEYS)
+
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -1031,6 +1038,10 @@ export default function EbayFlatFileClient({ initialRows, initialMarketplace, fa
   // per market switch) by onReload; explicit Discard / Reload-from-server
   // skip the merge so they stay destructive-by-intent.
   const [draftNotice, setDraftNotice] = useState<{ count: number } | null>(null)
+  // Unsaved rows from before the business stood in their name: offered with words, never restored by themselves.
+  const [oldDraft, setOldDraft] = useState<OldDraft | null>(null)
+  const readOldDraft = useCallback(() => setOldDraft(oldEbayDraft(marketplace, familyId)), [marketplace, familyId])
+  useEffect(readOldDraft, [readOldDraft])
   const pendingDraftRestoreRef = useRef(true)
   const draftNoticeShownRef = useRef(false)
   const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -1251,6 +1262,8 @@ export default function EbayFlatFileClient({ initialRows, initialMarketplace, fa
     try { observed = JSON.parse(ghostAspectSig) as string[] } catch { observed = [] }
     return unionThemeOptions(variantAxisNames, observed)
   }, [variantAxisNames, ghostAspectSig])
+
+  const oldDraftLabel = (id: string): string => { for (const group of columnGroups) { const column = group.columns.find((c) => c.id === id); if (column) return column.label } return id }
 
   // Inject policy IDs as enum options into the Policies column group,
   // and (FF-EN.2) narrow the Condition column to the category's allowed set.
@@ -2944,7 +2957,7 @@ export default function EbayFlatFileClient({ initialRows, initialMarketplace, fa
       window.history.replaceState(null, '', `?${params.toString()}`)
     } catch { /* non-fatal — fall back to state-only switch */ }
     // FFP.4 — market memory: deep links without ?marketplace adopt this.
-    try { localStorage.setItem('ff-ebay-last-market', up) } catch {}
+    keptLong.set('ff-ebay-last-market', up)
     setMarketplace(up)
     // Market-specific: default Publish / Quick-update to the market you're now on
     // (the panel still lets you add other markets before pushing).
@@ -2957,7 +2970,7 @@ export default function EbayFlatFileClient({ initialRows, initialMarketplace, fa
     try {
       const params = new URLSearchParams(window.location.search)
       if (params.has('marketplace')) return
-      const last = localStorage.getItem('ff-ebay-last-market')?.toUpperCase()
+      const last = keptLong.get('ff-ebay-last-market', 'ff-ebay-last-market')?.toUpperCase()
       if (last && (EBAY_MARKETPLACES as readonly string[]).includes(last) && last !== marketplace) {
         handleMarketSwitch(last)
       }
@@ -3064,9 +3077,13 @@ export default function EbayFlatFileClient({ initialRows, initialMarketplace, fa
   const renderFeedBanner = () => {
     const hasCue = scope === 'listed' && !familyId
     const failedCategories = Object.keys(categorySchemaErrors)
-    if (!draftNotice && !hasCue && failedCategories.length === 0 && staleSchemaCategories.length === 0) return null
+    if (!draftNotice && !oldDraft && !hasCue && failedCategories.length === 0 && staleSchemaCategories.length === 0) return null
     return (
       <>
+        {oldDraft && (
+          <OldDrafts key={marketplace} draft={oldDraft} skuId="sku" skip={SERVER_COLUMNS} sheet={() => latestRowsRef.current} label={(id) => oldDraftLabel(id)}
+            onPut={(next) => { latestPushHistoryRef.current?.(latestRowsRef.current); latestSetRowsRef.current?.(next) }} onChanged={readOldDraft} />
+        )}
         {draftNotice && (
           <Banner tone="warning" onDismiss={() => setDraftNotice(null)}>
             Restored {draftNotice.count} unsaved edit{draftNotice.count === 1 ? '' : 's'} from your last

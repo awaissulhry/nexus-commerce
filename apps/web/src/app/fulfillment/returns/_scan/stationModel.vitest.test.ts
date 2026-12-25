@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FindAnswer, GradeEffect, ReturnPiece, ReturnRow, StationView } from '@nexus/shared/returns'
-import { BURST_MS, checkBody, doneWords, enterMayDo, goodsLine, joinUnit, missing, NO_RUN, NOTHING_GIVEN, oneGrade, paysNow, pieceOf, placesFor, readKey, readNext, readScan, splitUnit, unitsOf, type Given, type KeyRun } from './stationModel'
+import { BURST_MS, checkBody, doneWords, enterMayDo, goodsLine, joinUnit, missing, NO_RUN, noPhotoYet, NOTHING_GIVEN, oneGrade, paysNow, pieceOf, placesFor, readKey, readNext, readScan, splitUnit, unitsOf, type Given, type KeyRun } from './stationModel'
 
 const eur = (cents: number) => ({ cents, currency: 'EUR' })
 const piece = (id: string, over: Partial<ReturnPiece> = {}): ReturnPiece => ({ id, productId: `p-${id}`, name: 'Test Jacket', size: 'M', colour: 'Black', sku: `TEST-${id}`, ean: '4000000000017', image: null, quantity: 1, paid: eur(10_000), grade: null, place: null, odd: null, note: null, photos: [], ...over })
@@ -110,5 +110,17 @@ describe('Done', () => {
     expect([placesFor('GOOD').includes('SELLABLE'), placesFor('DAMAGED').includes('SELLABLE'), placesFor('UNUSABLE').includes('SELLABLE')]).toEqual([true, false, false])
     expect(goodsLine(view(), given({ grade: 'NEW', place: 'QUARANTINE' }), true)?.words).toBe('Goes to set aside, decide later')
     expect(goodsLine(view(), given({ grade: 'NEW', place: 'REFURBISH' }), true)?.words).toBe('goods REFURBISH')
+  })
+})
+
+describe('a worn piece without a photo', () => {
+  const needs = { grades: [effect('NEW', 'SELLABLE', 0, 10_000), { ...effect('DAMAGED', 'REFURBISH', 50, 5_000), photoNeeded: true }] }
+  const units = splitUnit(unitsOf([piece('a', { quantity: 2 })]), 'a')
+  const [first, second] = units.map((u) => u.key)
+  it('🔴 it is asked for when one of the pieces is worn, and not when a photo is there or nothing is worn', () => {
+    expect(noPhotoYet(units, { [first]: given({ grade: 'NEW' }), [second]: given({ grade: 'DAMAGED' }) }, needs, { a: [] })).toBe(true)
+    expect(noPhotoYet(units, { [first]: given({ grade: 'NEW' }), [second]: given({ grade: 'DAMAGED' }) }, needs, { a: ['https://photo.example.test/1.jpg'] })).toBe(false)
+    expect(noPhotoYet(units, { [first]: given({ grade: 'NEW' }), [second]: given({ grade: 'NEW' }) }, needs, {})).toBe(false)
+    expect(noPhotoYet(units, { [first]: given({ odd: 'NOTHING' }) }, needs, {})).toBe(false)
   })
 })

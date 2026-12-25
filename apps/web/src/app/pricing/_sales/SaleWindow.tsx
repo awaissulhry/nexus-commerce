@@ -19,6 +19,7 @@ import { formProblem, groupLines, groupWords, seenLines, type SaleForm } from '.
 import { ProductChips } from './ProductChips'
 import { joinProducts, pickedOf, ProductPicker, type PickedProduct } from './ProductPicker'
 import s from './sale.module.css'
+import { keptLong } from '@/lib/workspaces/kept'
 
 export type { PickedProduct } from './ProductPicker'
 export interface SaleStart {
@@ -37,7 +38,7 @@ export interface SaleStart {
   hint?: string
 }
 const WHERE_KEY = 'nexus-sale-where'
-const lastWhere = (): string[] => { try { return (JSON.parse(window.localStorage.getItem(WHERE_KEY) ?? '[]') as unknown[]).filter((x): x is string => typeof x === 'string') } catch { return [] } }
+const lastWhere = (): string[] => { try { return (JSON.parse(keptLong.get(WHERE_KEY, WHERE_KEY) ?? '[]') as unknown[]).filter((x): x is string => typeof x === 'string') } catch { return [] } }
 
 export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart; onClose: () => void; onSent: () => void; /** The switch "Lower price · Buy more · Price on a day". */ kinds?: ReactNode }) {
   const narrow = useNarrow(), offer = useOffer(), problem = useProblem()
@@ -133,7 +134,7 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
     if (answer.data === null) { setError(answer.error); return }
     const made = answer.data
     if (!made.saleId) { setError(made.question ?? made.refused[0]?.words ?? 'No price could be sent. Look at the lines at the right.'); return }
-    try { window.localStorage.setItem(WHERE_KEY, JSON.stringify(where)) } catch { /* A private window: the next sale starts with every place. */ }
+    keptLong.set(WHERE_KEY, JSON.stringify(where))
     const begins = body.firstDay <= today() ? 'runs' : 'is planned'
     if (start.saleId) offer(`“${body.name}” is changed.`)
     else offer(`“${body.name}” ${begins}: ${many(made.count, 'price')} in ${many(markets, 'market')}, from ${shortDay(body.firstDay)} to ${shortDay(body.lastDay)}.`, async () => {

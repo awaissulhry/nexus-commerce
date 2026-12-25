@@ -22,7 +22,7 @@ import { auditLogService } from '../audit-log.service.js'
 import { AMAZON_FULFILLED_CODE, amazonFulfilledRefusal, isAmazonFulfilledOrder } from '../fulfillment/amazon-fulfilled-order.js'
 import { AnswerReply, RouteAnswer, answered, type RouteLog } from '../../lib/route-answer.js'
 import { goodsOf, notForStock, SELLABLE_GRADES, statusAfterGoods } from './return-facts.js'
-import { findReturnOrder, productOfReturnItem, resolveReturnLines } from './resolve-return-lines.js'
+import { findReturnOrder, moreThanSold, productOfReturnItem, resolveReturnLines, type Refusal } from './resolve-return-lines.js'
 
 /** Who made the change, for the AuditLog (the route: the signed-in person and the IP; a tool: its user). */
 export interface ReturnWho {
@@ -102,33 +102,41 @@ export async function createReturn(
       return reply.code(400).send({ error: 'Give the Amazon order number. Without it Nexus cannot know who shipped the goods, and they could not go back into stock. No return was made.', code: 'ORDER_REQUIRED' })
     }
     const resolved = await resolveReturnLines(items, order, channel)
-    if ('refusal' in resolved) {
+    const refused = async (refusal: Refusal) => {
       // The same press sent twice at once: the first one's return is why nothing is left to return.
       const twin = idemKey ? await prisma.return.findUnique({ where: { workspace_idempotencyKey: workspaceKey({ idempotencyKey: idemKey }) }, include: { items: true } }) : null
-      return twin ? reply.header('Idempotent-Replay', 'race').send(twin) : reply.code(400).send(resolved.refusal)
+      return twin ? reply.header('Idempotent-Replay', 'race').send(twin) : reply.code(400).send(refusal)
     }
+    if ('refusal' in resolved) return refused(resolved.refusal)
 
-    const ret = await prisma.return.create({
-      data: {
-        orderId: order?.id ?? null,
-        channel,
-        marketplace: order?.marketplace ?? body.marketplace ?? null,
-        rmaNumber: generateRmaNumber(),
-        status: 'REQUESTED',
-        reason: body.reason ?? null,
-        // Amazon handles the return of an order it ships: never a job of ours.
-        isFbaReturn: !!body.isFbaReturn || (channel === 'AMAZON' && /^(FBA|AFN)$/i.test(order?.fulfillmentMethod?.trim() ?? '')),
-        requestedAt,
-        // RX.6b — warranty/defect returns start a diagnosis track.
-        returnType: body.returnType ?? 'STANDARD',
-        warrantyStatus: body.returnType === 'WARRANTY' || body.returnType === 'DEFECT' ? 'PENDING_DIAGNOSIS' : null,
-        defectReportedAt: body.returnType === 'WARRANTY' || body.returnType === 'DEFECT' ? new Date() : null,
-        idempotencyKey: idemKey,
-        ...(order?.currencyCode ? { currencyCode: order.currencyCode } : {}),
-        items: { create: resolved.lines },
-      },
-      include: { items: true },
-    })
+    const made = await prisma.$transaction(async (tx) => {
+      // Two people with the same piece at one moment: the lines are locked and counted again where the return is written.
+      const refusal = order ? await moreThanSold(tx, order, resolved.lines) : null
+      if (refusal) return { refusal }
+      return { ret: await tx.return.create({
+        data: {
+          orderId: order?.id ?? null,
+          channel,
+          marketplace: order?.marketplace ?? body.marketplace ?? null,
+          rmaNumber: generateRmaNumber(),
+          status: 'REQUESTED',
+          reason: body.reason ?? null,
+          // Amazon handles the return of an order it ships: never a job of ours.
+          isFbaReturn: !!body.isFbaReturn || (channel === 'AMAZON' && /^(FBA|AFN)$/i.test(order?.fulfillmentMethod?.trim() ?? '')),
+          requestedAt,
+          // RX.6b — warranty/defect returns start a diagnosis track.
+          returnType: body.returnType ?? 'STANDARD',
+          warrantyStatus: body.returnType === 'WARRANTY' || body.returnType === 'DEFECT' ? 'PENDING_DIAGNOSIS' : null,
+          defectReportedAt: body.returnType === 'WARRANTY' || body.returnType === 'DEFECT' ? new Date() : null,
+          idempotencyKey: idemKey,
+          ...(order?.currencyCode ? { currencyCode: order.currencyCode } : {}),
+          items: { create: resolved.lines },
+        },
+        include: { items: true },
+      }) }
+    }, { maxWait: 10_000, timeout: 30_000 })
+    if ('refusal' in made) return refused(made.refusal!)
+    const { ret } = made
 
     void auditLogService.write({
       ...who,

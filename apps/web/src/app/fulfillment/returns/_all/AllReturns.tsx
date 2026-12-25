@@ -1,9 +1,9 @@
 'use client'
 
 /**
- * Returns › All returns: the full list of the last 90 days and everything that is open, every channel, Amazon's own ones too (with a lock,
- * never in our work). Views are chips with their counts; a row opens the one return window, J and K walk the list. What is on the
- * screen stands in the address, and Export writes exactly these rows.
+ * Returns › All returns: the last 90 days and everything that is open, all days after one press (a search always looks at all), of
+ * every channel, Amazon's own ones too (with a lock, never in our work). Views are chips with their counts; a row opens the one
+ * return window, J and K walk the list. What is on the screen stands in the address, and Export writes exactly these rows.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Download, Plus, RotateCw, Search, SlidersHorizontal } from 'lucide-react'
@@ -26,7 +26,7 @@ import { sameQuery } from '../../../orders/_lib/allQuery'
 import { SaveView } from '../../../orders/_parts/SaveView'
 import { DESK, saveReturnsFile } from '../_lib/api'
 import { writeAddress } from '../_lib/address'
-import { askOf, COLUMNS, fileOf, filtersOn, GRADE_CHOICES, readState, RETURN_VIEW_READER, SHOWN, START, withoutFilters, writeState, type AllState, type FilterKey } from '../_lib/allQuery'
+import { askOf, COLUMNS, daysWords, fileOf, filtersOn, GRADE_CHOICES, readState, RETURN_VIEW_READER, SHOWN, START, withoutFilters, writeState, type AllState, type FilterKey } from '../_lib/allQuery'
 import { returnAddress } from '../_lib/returnsRoutes'
 import { useTold } from '../_lib/useTold'
 import { cash, eur, plural } from '../_lib/words'
@@ -120,7 +120,7 @@ export function AllReturns() {
   const choices = view?.choices
   const named = (rows_: ReadonlyArray<{ id: string; name: string }> | undefined) => rows_?.map((one) => ({ value: one.id, label: one.name })) ?? null
   const dims: FilterDimension[] = [many('channel', 'Channel', named(choices?.channels)), many('country', 'Country', named(choices?.countries)), many('reason', 'Why', named(choices?.reasons)), many('grade', 'Grade', GRADE_CHOICES)]
-  const more: FilterDimension[] = [{ key: 'ships', label: 'Who ships', kind: 'select', options: [{ value: 'US', label: 'We shipped it' }, { value: 'AMAZON', label: 'Amazon ships' }], value: at.filters.ships, placeholder: 'Any', onChange: (next) => go({ filters: { ships: next } }) }]
+  const more: FilterDimension[] = [{ key: 'asked', label: 'Asked', kind: 'dateRange', from: at.filters.dateFrom, to: at.filters.dateTo, onChange: (dateFrom, dateTo) => go({ filters: { dateFrom, dateTo } }) }, { key: 'ships', label: 'Who ships', kind: 'select', options: [{ value: 'US', label: 'We shipped it' }, { value: 'AMAZON', label: 'Amazon ships' }], value: at.filters.ships, placeholder: 'Any', onChange: (next) => go({ filters: { ships: next } }) }]
   const active = filtersOn(at)
   const [custom, setCustom] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -138,13 +138,15 @@ export function AllReturns() {
   useEffect(() => { const go_ = () => { if (!saver.current.exportHeld) void saver.current.save() }; window.addEventListener('nexus:returns:export', go_); return () => window.removeEventListener('nexus:returns:export', go_) }, [])
   const bulk = useBulk({ rows: rows.filter((row) => ticked.includes(row.id)), narrow, clear, onExport: () => void save(ticked), saving })
 
+  const period = daysWords(view, at)
+  const periodPress = period.press && <> · <Button size={narrow ? 'md' : 'sm'} touch={narrow} variant="link" inline={!narrow} onClick={() => go({ filters: { days: period.press!.days } })}>{period.press.label}</Button></>
   const counts = new Map(view?.views.map((one) => [one.id, one.count]))
   const chips = (
     <div className={s.views} role="group" aria-label="Views">
       {(Object.keys(RETURN_VIEWS) as ReturnView[]).map((id) => <FilterChip key={id} pressed={!current && at.view === id} count={counts.has(id) ? counts.get(id)!.toLocaleString('en-GB') : '…'} onClick={() => go({ view: id })}>{RETURN_VIEWS[id]}</FilterChip>)}
       {own.views.map((one) => <FilterChip key={one.id} pressed={current?.id === one.id} onClick={() => { const next = readState(new URLSearchParams(one.query)); if (one.columns) setPicked(one.columns); go(current?.id === one.id ? START : next) }}>{one.name}</FilterChip>)}
       {!narrow && <SaveView own={own} query={writeState(at)} columns={columnsNow} current={current} onGone={() => go(START)} held={active || at.search || at.sort !== 'newest' ? null : 'Choose a filter, a search or a sort first'} />}
-      {view && !narrow && <span className={`${s.push} ${s.live}`}>Last {view.days} days · {plural(view.pieces, 'piece')}</span>}
+      {view && !narrow && <span className={`${s.push} ${s.live}`}>{period.words} · {plural(view.pieces, 'piece')}{periodPress}</span>}
     </div>
   )
   const search = <Input ref={box} size={narrow ? 'md' : 'sm'} type="search" leadingIcon={<Search size={14} aria-hidden />} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Order, product, SKU, EAN" aria-label="Search all returns" />
@@ -159,6 +161,7 @@ export function AllReturns() {
 
   let nothing: React.ReactNode = null
   if (!view) nothing = read.error ? <EmptyState title={read.noRight ? 'You cannot see returns' : 'The returns could not be read'} description={read.noRight ? 'Ask an owner for the right to see returns.' : read.error} action={read.noRight ? undefined : <Button variant="primary" onClick={read.again}><RotateCw size={14} aria-hidden />Try again</Button>} /> : null
+  else if (view.total === 0 && view.older > 0) nothing = <EmptyState title={`Nothing in the last ${view.days} days`} description={`${plural(view.older, 'return')} ${view.older === 1 ? 'is' : 'are'} older.`} action={<Button variant="primary" onClick={() => go({ filters: { days: 'all' } })}>Show all days</Button>} />
   else if (view.total === 0) nothing = active || at.search
     ? <EmptyState title="No return matches" description={at.search ? `No return has “${at.search}”${active ? ' with these filters' : ''}.` : 'Take a filter off.'} action={<Button onClick={() => { setTyped(''); go(withoutFilters(at)) }}>Clear</Button>} />
     : <EmptyState title={at.view === 'all' ? 'No return yet' : 'Nothing here'} description={at.view === 'all' ? 'The first return of a channel comes by itself. A buyer asked in another way? Make one by hand.' : 'No return stands in this view now.'} action={at.view === 'all' ? <Button onClick={() => acts.make()}>Make a return</Button> : <Button onClick={() => go({ view: 'all' })}>See all returns</Button>} />
@@ -186,7 +189,7 @@ export function AllReturns() {
                 goods: { role: 'field', draw: (row) => <span>{[row.goods.words, row.goods.sub].filter(Boolean).join(' · ')}</span> }, money: { role: 'field', draw: (row) => <span>{[row.money.words, row.money.sub].filter(Boolean).join(' · ')}</span> },
                 act: { role: 'footer', draw: (row) => <span className={s.cardBtns}>{row.verb && <Button touch heldReason={row.verb.held ?? null} onClick={() => press(row)}>{verbLabel(row)}</Button>}<Button touch onClick={() => openReturn(row.id)}>Open</Button></span> },
               }}
-              count={view ? <><b>{view.total.toLocaleString('en-GB')}</b> {view.total === 1 ? 'return' : 'returns'}</> : undefined} meta={<span className={s.live}>Last {view?.days ?? 90} days</span>} search={search} touch
+              count={view ? <><b>{view.total.toLocaleString('en-GB')}</b> {view.total === 1 ? 'return' : 'returns'}</> : undefined} meta={<span className={s.live}>{period.words}{periodPress}</span>} search={search} touch
               selection={{ selected: ticked, onChange: (ids) => setTicked([...ids]), actions: bulk }}
               more={view && rows.length < view.total && phoneSize < 200 ? { label: 'Show 50 more', onMore: () => setPhoneSize((n) => n + 50), held: read.reading ? 'Reading…' : null } : null}
             />

@@ -27,6 +27,7 @@
  *   deleteShipments(ids ≤ 200)  POST /api/fulfillment/shipments/bulk-hard-delete         (409 SHIPMENT_LABELLED for a label)
  */
 import { getBackendUrl } from '@/lib/backend-url'
+import { fileUrl } from '@/lib/file-url'
 import { IDEMPOTENCY_KEY_HEADER, commandKeyFor, sendCommand, type CommandConflict } from '@/lib/command-key'
 import { moneyMoved, type BulkRate, type Refusal, type ShipListAnswer, type ShipRow } from './shipmentsModel'
 import { readUnrecorded } from './unrecordedStore'
@@ -122,7 +123,7 @@ export const holdShipments = (ids: readonly string[], reason: string) =>
 export const trashShipments = (ids: readonly string[]) =>
   call<{ changed: number; skipped: number; shipments?: unknown[] } & Refusal>('/fulfillment/shipments/bulk-soft-delete', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ ids }) })
 
-export const packSlipsHref = (orderIds: readonly string[]) => api(`/orders/bulk-packing-slips.html?ids=${orderIds.map(encodeURIComponent).join(',')}`)
+export const packSlipsHref = (orderIds: readonly string[]) => fileUrl(`/api/orders/bulk-packing-slips.html?ids=${orderIds.map(encodeURIComponent).join(',')}`)
 
 export const markShipped = (id: string) =>
   call<Refusal & { status?: string }>(`/fulfillment/shipments/${encodeURIComponent(id)}/mark-shipped`, { method: 'POST', headers: JSON_HEADERS, body: '{}' })

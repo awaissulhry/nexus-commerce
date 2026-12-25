@@ -708,7 +708,8 @@ export const tickNode = (d: DisplayRow): TickNode => ({ id: d.id, leaves: d.kind
 export interface KpisAnswer {
   recommendationsAwaitingReview?: { count: number; totalCents: number }
   stockoutRisk7d?: { count: number }
-  workingCapital?: { totalCents: number }
+  /** Pieces here now (own and Amazon) at landed cost in euro; `withoutCost`: products here with no cost in euro, not in the sum. */
+  workingCapital?: { totalCents: number; withoutCost?: number }
   forecastAccuracy?: { avgPercentError: number | null; withinBandRate: number | null; sampleCount: number }
 }
 
@@ -740,7 +741,7 @@ export function tiles(o: {
       id: 'value', label: 'Value to order', value: value == null ? '—' : euros(value),
       hint: rows ? `${rows.length} SKUs${noCost ? ` · ${noCost} without a cost` : ''}` : '—',
     },
-    { id: 'capital', label: 'Working capital', value: o.kpis?.workingCapital ? euros(o.kpis.workingCapital.totalCents) : '—', hint: 'Stock at landed cost' },
+    { id: 'capital', label: 'Working capital', value: o.kpis?.workingCapital ? euros(o.kpis.workingCapital.totalCents) : '—', hint: `Here now, own and Amazon${o.kpis?.workingCapital?.withoutCost ? ` · ${o.kpis.workingCapital.withoutCost} without a cost in €` : ''}` },
     { id: 'error', label: 'Forecast error · 30 d', value: o.kpis ? err : '—', hint: o.kpis ? band : '—' },
     {
       id: 'lost', label: 'Lost sales · 30 d', value: o.stockouts ? euros(o.stockouts.totalLostRevenueCents) : '—',

@@ -79,7 +79,7 @@ const HAS_LINES = (r: TransferRow) => r.transfer.lines.length > 0
 const LINES_WORDS = (r: TransferRow) => `${r.transfer.lines.length} ${r.transfer.lines.length === 1 ? 'product' : 'products'}`
 const NUMBER_OF = (r: TransferRow) => r.number
 const READ_WORDS = 'The transfers read did not answer. Check the connection, then try again.'
-const UNDO_LATER = comingLater('the API cannot take a receipt back; close short or move the units back instead')
+const UNDO_LATER = comingLater('Undo for a receipt. Today: close it short, or move the pieces back')
 const REPLENISH_RULES = '/fulfillment/replenishment/rules'
 
 interface InsightsAnswer { allocationGaps?: ApiGap[] }

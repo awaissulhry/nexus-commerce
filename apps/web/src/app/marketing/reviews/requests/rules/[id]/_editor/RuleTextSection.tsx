@@ -28,12 +28,6 @@ import {
 import { languageIssues, withStandardWords, withText, withTextMode, type RuleForm } from './ruleForm'
 import s from './editor.module.css'
 
-/**
- * The standard text as the standard e-mail shows it: its body has no unsubscribe line — buyers unsubscribe from their
- * mail app (the one-click List-Unsubscribe header every review e-mail carries). A rule's own text keeps the link.
- */
-const standardBody = (lang: RequestTextLanguage) => STANDARD_REQUEST_TEXT[lang].body.split('\n\n').filter((p) => !p.includes('{unsubscribe_link}')).join('\n\n')
-
 /** One field's problems in one sentence each, with the words that matched. */
 const issueWords = (issues: RequestTextIssue[]) => (issues.length
   ? issues.map((i) => `${i.words}${i.match && !i.words.includes(i.match) ? ` (“${i.match}”)` : ''}`).join(' ')
@@ -56,8 +50,8 @@ export function RuleTextSection({ form, update, channel, onPreview }: RuleTextSe
   return (
     <div className={s.fields}>
       <p className={s.hint}>
-        {channel} buyers get our review e-mail: Italian for buyers in Italy, English for every other market. Each language
-        sends the standard text until you give this rule its own and save — until then no buyer’s e-mail changes.
+        {channel} buyers get our review email in the language of their market. Every language sends the standard text until you
+        write your own here and save.
       </p>
       {REQUEST_TEXT_LANGUAGES.map((lang) => <LanguageBlock key={lang} lang={lang} form={form} update={update} />)}
       <div className={s.row}>
@@ -104,8 +98,7 @@ function LanguageBlock({ lang, form, update }: { lang: RequestTextLanguage; form
       {!own ? (
         <div className={s.standardText} aria-label={`The standard ${name} text`}>
           <p className={s.textLine}><strong>Subject</strong> {STANDARD_REQUEST_TEXT[lang].subject}</p>
-          <p className={s.textBody}>{standardBody(lang)}</p>
-          <p className={s.hint}>Buyers unsubscribe from their mail app’s own button. A text of this rule’s own also carries the link {'{unsubscribe_link}'}.</p>
+          <p className={s.textBody}>{STANDARD_REQUEST_TEXT[lang].body}</p>
         </div>
       ) : (
         <>

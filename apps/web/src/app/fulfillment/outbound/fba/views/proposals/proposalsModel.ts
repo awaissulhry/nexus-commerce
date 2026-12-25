@@ -287,7 +287,7 @@ export const COPY = {
   cancelEdits: 'Cancel edits',
   resetOurs: 'Reset to ours',
   newDraftInstead: 'Make a new draft instead',
-  newDraftHeld: 'Not built yet: Approve always adds to the open draft for this From → To (Owner default, spec §E3).',
+  newDraftHeld: 'Not built yet: Approve always adds to the open draft for this From → To.',
   snooze: 'Skip and snooze these SKUs 7 days',
   snoozeHeld: 'Not built yet: the run has no snooze. Skip with a reason; tomorrow\'s run proposes again unless a rule changes.',
   skipReasons: ['Enough at Amazon', 'Stock needed for our own shop', 'Product is ending', 'Wrong data'] as const,

@@ -788,7 +788,7 @@ function ShipQueue() {
     { key: 'x', label: 'Tick the row', run: () => { const r = focusedRow(); const node = r ? liveApi()?.getRowNode(r.id) : null; node?.setSelected(!node.isSelected()) } },
     { key: 'Enter', label: 'Open the order', run: () => { const r = focusedRow(); if (r) openOrder(r.id) } },
     // A key starts at most one run, like the buttons (the runner refuses a second while one is open).
-    { key: 'c', label: 'Create shipment(s)', run: () => void runner.run(async () => doCreate(await targetOrders(BULK_VERB_WORDS.create))), disabled: !actions.create ? 'Not on this tab' : !canManage ? MANAGE : checking ? CHECKING : running ? WORKING : buyingLabel ? BUYING : false },
+    { key: 'c', label: 'Create shipments', run: () => void runner.run(async () => doCreate(await targetOrders(BULK_VERB_WORDS.create))), disabled: !actions.create ? 'Not on this tab' : !canManage ? MANAGE : checking ? CHECKING : running ? WORKING : buyingLabel ? BUYING : false },
     { key: 'z', label: 'Snooze 1 hour', run: () => void runner.run(async () => doVerb('snooze', await targetOrders(BULK_VERB_WORDS.snooze), '1h')), disabled: !actions.snooze ? 'Not on this tab' : !canManage ? MANAGE : checking ? CHECKING : running ? WORKING : false },
     ...TAB_DEFS.map((t) => ({ key: t.key, label: t.label, run: () => setState((q) => ({ ...q, tab: t.id, page: 1 })) })),
     { key: 'Escape', label: 'Clear the ticks', run: clearSelection },

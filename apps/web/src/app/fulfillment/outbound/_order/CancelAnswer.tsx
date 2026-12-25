@@ -22,3 +22,18 @@ export function CancelAnswer({ number, channel, open, busy, onClose, onAnswer }:
     </Modal>
   )
 }
+
+/** Cancelled in Nexus, but the channel says it shipped: a person looks there, and one answer ends it (cancelled-but-shipped.ts). */
+export function ShippedAnswer({ number, channel, busy, onClose, onShipped }: { number: string; channel: string; busy: boolean; onClose: () => void; onShipped: () => void }) {
+  return (
+    <Modal open onClose={() => { if (!busy) onClose() }} size="md" title={`Did order ${number} ship?`} subtitle={`Nexus cancelled it, but ${channel} says that it shipped. Look at the order on ${channel} first.`}
+      footer={<>
+        <Button data-autofocus heldReason={busy ? 'Working…' : null} onClick={onClose}>I look first</Button>
+        <Button variant="primary" heldReason={busy ? 'Working…' : null} onClick={onShipped}>Yes, it shipped</Button>
+      </>}>
+      <Banner tone="info" title="What happens then">
+        The order is shipped in Nexus too, and its sale counts again. Pieces that came back into stock at the cancel stay in stock until you count them. If it did not ship, correct it on {channel}: Nexus reads it again by itself.
+      </Banner>
+    </Modal>
+  )
+}

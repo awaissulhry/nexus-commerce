@@ -12,8 +12,9 @@ export const weekdayWords = (day: string, lang: Lang): string => new Intl.DateTi
 export const dayOf = (at: string | number | Date, timeZone: string): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at))
 /** "11:42" */
 export const clockWords = (at: string, lang: Lang, timeZone: string): string => new Intl.DateTimeFormat(LOCALE[lang], { timeZone, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(at))
-/** "mar 5 gen 14:20" */
+/** "mar 5 gen 14:20"; German keeps its points: "Di., 5. Jan., 14:20". */
 export function stampWords(at: string, lang: Lang, timeZone: string): string {
+  if (lang === 'de') return new Intl.DateTimeFormat(LOCALE.de, { timeZone, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(at))
   const parts = new Intl.DateTimeFormat(LOCALE[lang], { timeZone, weekday: 'short', day: 'numeric', month: 'short' }).formatToParts(new Date(at))
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? ''
   return `${part('weekday').replace(/\.$/, '')} ${part('day')} ${part('month')} ${clockWords(at, lang, timeZone)}`

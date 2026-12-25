@@ -10,6 +10,7 @@
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { colourOfVariant } from '../messages/size-stock.js'
+import { priceMissing, shownPrice } from './line-price.js'
 import { compareSizes, sizeKey, sizeOfVariant } from '../reviews/review-fit.js'
 
 const SELECT = { id: true, sku: true, name: true, parentId: true, isParent: true, categoryAttributes: true, variantAttributes: true, deletedAt: true } satisfies Prisma.ProductSelect
@@ -80,13 +81,13 @@ async function photosOf(rows: readonly Row[], parentIds: readonly string[]): Pro
 }
 
 export interface OrderLineIn {
-  id: string; productId: string | null; sku: string; supplierSku: string | null; quantityOrdered: number; quantityReceived?: number; quantityCancelled?: number; unitCostCents: number
+  id: string; productId: string | null; sku: string; supplierSku: string | null; quantityOrdered: number; quantityReceived?: number; quantityCancelled?: number; unitCostCents: number; freeOfCharge?: boolean
   note: string | null; factoryName: string | null; factorySize: string | null
 }
-export interface OrderLineCell { itemId: string; productId: string | null; sku: string; size: string | null; label: string; theirNumber: string | null; quantity: number; received: number; closedShort: number; unitCostCents: number; note: string | null }
+export interface OrderLineCell { itemId: string; productId: string | null; sku: string; size: string | null; label: string; theirNumber: string | null; quantity: number; received: number; closedShort: number; /** null: not known. 0 only with `freeOfCharge`. */ unitCostCents: number | null; freeOfCharge: boolean; /** With pieces and without a price: the order cannot leave. Stays for people who may not see the price. */ noPrice: boolean; note: string | null }
 export interface OrderLineGroup {
   key: string; name: string; colour: string | null; sku: string; photoUrl: string | null
-  cells: OrderLineCell[]; pieces: number; received: number; cents: number
+  cells: OrderLineCell[]; pieces: number; received: number; /** null: a price is not known. */ cents: number | null
   /** One price for all sizes, else null: then each size has its own. */
   unitCostCents: number | null
 }
@@ -100,17 +101,17 @@ export async function groupLines(items: readonly OrderLineIn[], options: { forSu
     const found = item.productId ? place.get(item.productId) : undefined
     const key = found?.row.key ?? `line:${item.sku}`
     const theirs = options.forSupplier ? item.factoryName?.trim() : null
-    const group = groups.get(key) ?? { key, name: theirs || found?.row.name || item.factoryName?.trim() || item.sku, colour: found?.row.colour ?? null, sku: found?.row.sku ?? item.sku, photoUrl: found?.row.photoUrl ?? null, cells: [], pieces: 0, received: 0, cents: 0, unitCostCents: item.unitCostCents, at: new Map() }
+    const group = groups.get(key) ?? { key, name: theirs || found?.row.name || item.factoryName?.trim() || item.sku, colour: found?.row.colour ?? null, sku: found?.row.sku ?? item.sku, photoUrl: found?.row.photoUrl ?? null, cells: [], pieces: 0, received: 0, cents: 0, unitCostCents: shownPrice(item), at: new Map() }
     const label = (options.forSupplier && item.factorySize?.trim()) || found?.size.label || 'Pieces'
     group.cells.push({
       itemId: item.id, productId: item.productId, sku: item.sku, size: found?.size.size ?? null, label, theirNumber: item.supplierSku, quantity: item.quantityOrdered,
-      received: item.quantityReceived ?? 0, closedShort: item.quantityCancelled ?? 0, unitCostCents: item.unitCostCents, note: item.note,
+      received: item.quantityReceived ?? 0, closedShort: item.quantityCancelled ?? 0, unitCostCents: shownPrice(item), freeOfCharge: item.freeOfCharge === true, noPrice: priceMissing(item), note: item.note,
     })
     group.at.set(item.id, found?.at ?? 0)
     group.pieces += item.quantityOrdered
     group.received += item.quantityReceived ?? 0
-    group.cents += item.quantityOrdered * item.unitCostCents
-    if (group.unitCostCents !== item.unitCostCents) group.unitCostCents = null
+    group.cents = group.cents === null || priceMissing(item) ? null : group.cents + item.quantityOrdered * item.unitCostCents
+    if (group.unitCostCents !== shownPrice(item)) group.unitCostCents = null
     groups.set(key, group)
   }
   return [...groups.values()].map(({ at, ...group }) => ({ ...group, cells: group.cells.sort((a, b) => at.get(a.itemId)! - at.get(b.itemId)!) }))

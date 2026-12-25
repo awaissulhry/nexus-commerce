@@ -56,6 +56,7 @@ export function Overview({ data, acts, onTab }: { data: ReturnWindow; acts: Retu
             {!data.acts.pay.held && row.step === 'pay' && <Button size="sm" touch={narrow} onClick={() => acts.ask('pay', row)}>Change the amount</Button>}
             {row.money.code === 'closed' ? <Reopen data={data} /> : !data.acts.close.held && <Button size="sm" variant="quiet" touch={narrow} onClick={() => acts.ask('close', row)}>{data.acts.close.label}</Button>}
           </div>
+          {data.money.more && <p className={`${s.note} ${s.foot}`}>{data.money.more.words}{data.money.more.page && <> <a href={data.money.more.page.url} target="_blank" rel="noopener noreferrer">{data.money.more.page.words}</a></>}</p>}
           {data.money.note && <p className={`${s.note} ${s.foot}`}>{data.money.note}</p>}
         </Card>
         {data.swap && <SwapCard data={data} />}
@@ -159,7 +160,8 @@ function SwapCard({ data }: { data: ReturnWindow }) {
       <p className={s.quote}>{swap.words}</p>
       <div className={s.btns}>
         {swap.order && <Button size="sm" asChild><Link href={`/orders/all?order=${encodeURIComponent(swap.order.id)}`}>Order {swap.order.number}</Link></Button>}
-        {swap.state === 'KEPT' && <Button size="sm" heldReason={busy ? WAIT : swap.canStop} onClick={() => void stop()}>Stop the swap</Button>}
+        {/* Kept: always. Sent: only when its parcel was cancelled, else the server says which order to cancel first. */}
+        {(swap.state === 'KEPT' || (swap.state === 'SENT' && swap.canStop === null)) && <Button size="sm" heldReason={busy ? WAIT : swap.canStop} onClick={() => void stop()}>Stop the swap</Button>}
       </div>
     </Card>
   )

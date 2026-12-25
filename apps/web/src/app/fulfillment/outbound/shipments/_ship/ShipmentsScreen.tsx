@@ -95,7 +95,7 @@ const SHIP_PATH = outboundHref('shipments')
 const SHIP_VIEW_KEYS: GridStateKey[] = ['columnOrder', 'columnSizing']
 const SEARCH_DEBOUNCE_MS = 300
 const POLL_MS = 60_000
-const PDF_LATER = comingLater('one merged PDF needs a new endpoint. Today each label opens in its own tab')
+const PDF_LATER = comingLater('one PDF for all. Today each label opens in its own tab')
 const CHANNELS = [{ value: 'AMAZON', label: 'Amazon' }, { value: 'EBAY', label: 'eBay' }, { value: 'SHOPIFY', label: 'Shopify' }]
 /** The date each tab sorts by (the API's TAB_DATE), as the Sort chip's options say it (the chip itself: "Newest ↓", R-V3). */
 const SORT_DATE_WORD: Record<ShipTab, string> = {

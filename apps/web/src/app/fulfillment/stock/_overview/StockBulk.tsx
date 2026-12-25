@@ -35,7 +35,7 @@ import {
   adjustSummary, chosenShelves, costOf, defaultQuantities, expandTicked, fixableIds, mergeResults, moveBody, moveCheck, moveLines, moveOutcome,
   overWords, parseAmount, parseWriteOff, pauseProductIds, plural, reasonLabel, reorderLines, reorderOutcome, reserveBody, reserveLines,
   reserveOutcome, resultCounts, resultLine, resultTitle, retryIds, signedUnits, tickedWords, toastWords, transferBody,
-  transferOutcome, transferSource, undoBody, undoOutcome, undoable,
+  transferOutcome, transferSource, pausedRows, undoBody, undoOutcome, undoable,
   type AdjustBody, type AdjustLine, type AdjustMode, type BulkTarget, type MoveLine, type ReserveReason, type ResultRow, type WriteOffFacts,
 } from './bulkModel'
 import { UNDO_MS } from './countModel'
@@ -223,24 +223,6 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
     written()
   }, [show, written])
 
-  // ── Pause selling (the old bulk bar): one write for the press ──
-  const runPause = useCallback(async (productIds: string[]) => {
-    setRunning(`Pausing ${plural(productIds.length, 'product')}…`)
-    const answer = await send(`stock-bulk-pause:${newRun()}`, 'POST', BULK_PATHS.pause, { productIds })
-    setRunning(null)
-    setDialog(null)
-    const b = (answer.body ?? {}) as Partial<PauseResult> & { ok?: boolean; error?: string }
-    if (answer.status >= 200 && answer.status < 300 && b.ok !== false && Array.isArray(b.failed)) {
-      const outcome = pauseOutcomeOf(b as PauseResult)
-      toast(outcome.message.replace(/^[✓✗] /, ''), outcome.tone === 'error' ? 'danger' : 'success', { duration: 12_000 })
-    } else if (answer.status === 0 || answer.status >= 500) {
-      toast('Pause did not answer: some stock may have changed. The numbers are read again.', 'danger', { duration: 12_000 })
-    } else {
-      toast(`Nothing was paused: ${b.error ?? `HTTP ${answer.status}`}`, 'danger', { duration: 12_000 })
-    }
-    written()
-  }, [toast, written])
-
   // ── Result: Retry, per-row fixes, Undo ──
   const undoSource = useRef<ResultRow[]>([])
   const retry = useCallback(async () => {
@@ -338,6 +320,34 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
     })
     written()
   }, [show, written])
+
+  // ── Pause selling (the old bulk bar): one write for the press, Undo in its answer ──
+  const runPause = useCallback(async (productIds: string[]) => {
+    setRunning(`Pausing ${plural(productIds.length, 'product')}…`)
+    const answer = await send(`stock-bulk-pause:${newRun()}`, 'POST', BULK_PATHS.pause, { productIds })
+    setRunning(null)
+    setDialog(null)
+    const b = (answer.body ?? {}) as Partial<PauseResult> & { ok?: boolean; error?: string }
+    if (answer.status >= 200 && answer.status < 300 && b.ok !== false && Array.isArray(b.failed)) {
+      const outcome = pauseOutcomeOf(b as PauseResult)
+      const words = outcome.message.replace(/^[✓✗] /, '')
+      const back = pausedRows(b.levels)
+      toast(
+        back.length === 0 ? words : (
+          <span className={s.headerEnd}>
+            {words}
+            <Button size="sm" variant="quiet" onClick={() => void undo({ kind: 'adjust', title: '', subtitle: '', rows: back, at: Date.now() })}>Undo</Button>
+          </span>
+        ),
+        outcome.tone === 'error' ? 'danger' : 'success', { duration: back.length === 0 ? 12_000 : UNDO_MS },
+      )
+    } else if (answer.status === 0 || answer.status >= 500) {
+      toast('Pause did not answer: some stock may have changed. The numbers are read again.', 'danger', { duration: 12_000 })
+    } else {
+      toast(`Nothing was paused: ${b.error ?? `HTTP ${answer.status}`}`, 'danger', { duration: 12_000 })
+    }
+    written()
+  }, [toast, undo, written])
 
   const closeResult = useCallback(() => {
     setResultOpen(false)
@@ -752,7 +762,7 @@ function ReserveDialog({ targets, phone, running, onClose, onRun }: DialogBase &
         <Field label="Order number (for an order)">
           <Input size={phone ? 'md' : 'sm'} touch={phone} value={orderId} onChange={(e) => setOrderId(e.target.value)} placeholder="e.g. 402-8812345-1102231" />
         </Field>
-        <Field label="Note" hint={comingLater('a reservation keeps no note yet (the server stores the reason only)')}>
+        <Field label="Note" hint={comingLater('a note with the reservation. Today only the reason is kept')}>
           <Input size={phone ? 'md' : 'sm'} touch={phone} disabled value="" placeholder="Coming later" />
         </Field>
         <p className={s.bulkNote}>Reserved units stay on the shelf but the channels stop selling them. Release them from Reserved or the product window.</p>
@@ -825,7 +835,7 @@ function PauseDialog({ productIds, phone, running, onClose, onRun }: DialogBase 
           Own-warehouse stock of these products (a family: every size) drops to its reserved count, so nothing is left to
           sell; listings that follow stock then show 0. Reserved units stay. Amazon FBA units are never changed.
         </p>
-        <p className={s.bulkNote}>To sell again, count the stock back (Adjust or the count in the row).</p>
+        <p className={s.bulkNote}>To sell again, press Undo in the answer. After that, count the stock back (Adjust or the count in the row).</p>
       </div>
     </Modal>
   )
@@ -913,7 +923,6 @@ function ResultDialog({ open, result, phone, running, held, productHref, onClose
           }))}
         />
         {isUndo && <p className={s.bulkNote}>Undo puts a row back only while it still shows the number you left. The movement log keeps both changes.</p>}
-        {result.kind === 'reorder' && <p className={s.bulkNote}>Reorder point moves to Replenishment › Rules later (RULING O4).</p>}
       </div>
     </Modal>
   )

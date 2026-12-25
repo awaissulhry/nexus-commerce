@@ -10,6 +10,7 @@ import prisma from '../../db.js'
 import type { SaleLine } from './definition.js'
 import { addMonths, addDays, type Range } from './period.js'
 import type { Book } from './numbers.js'
+import { keptWords } from '../orders/paper-buyer.js'
 import { shipToOf } from '../orders/ship-to.js'
 import type { Reading } from './sales.js'
 import { areaName, countryName, vatPercentOn } from './vat.js'
@@ -192,7 +193,7 @@ const stateOf = (status: string | null) => (status ? INVOICE_STATE[status] ?? st
 export async function taxPapers(range: Range, readOrders: (ids: string[]) => Promise<SaleLine[]>) {
   const within = { gte: range.from, lt: range.to }
   const [invoices, notes] = await Promise.all([
-    prisma.fiscalInvoice.findMany({ where: { issuedAt: within, order: { fiscalKind: 'B2B' } }, orderBy: { issuedAt: 'desc' }, select: { id: true, invoiceNumber: true, issuedAt: true, sdiStatus: true, orderId: true, order: { select: { customerName: true, shippingAddress: true, shippingAddressOverride: true, partitaIva: true } } } }),
+    prisma.fiscalInvoice.findMany({ where: { issuedAt: within, order: { fiscalKind: 'B2B' } }, orderBy: { issuedAt: 'desc' }, select: { id: true, invoiceNumber: true, issuedAt: true, sdiStatus: true, orderId: true, words: true, order: { select: { customerName: true, shippingAddress: true, partitaIva: true } } } }),
     prisma.creditNote.findMany({ where: { issuedAt: within }, orderBy: { issuedAt: 'desc' }, select: { id: true, creditNoteNumber: true, issuedAt: true, sdiStatus: true, amountCents: true, currencyCode: true, causale: true, refund: { select: { reason: true, return: { select: { reason: true, orderId: true, order: { select: { channelOrderId: true } } } } } } } }),
   ])
   const lines = new Map<string, SaleLine[]>()
@@ -200,7 +201,7 @@ export async function taxPapers(range: Range, readOrders: (ids: string[]) => Pro
   const sum = (id: string, of: (l: SaleLine) => number | null) => (lines.get(id) ?? []).reduce((s, l) => s + (of(l) ?? 0), 0)
   return {
     invoices: invoices.map((i) => ({
-      id: i.id, number: i.invoiceNumber, day: i.issuedAt.toISOString().slice(0, 10), orderId: i.orderId, company: shipToOf(i.order).company ?? i.order.customerName, country: lines.get(i.orderId)?.[0]?.country ?? null, vatId: i.order.partitaIva,
+      id: i.id, number: i.invoiceNumber, day: i.issuedAt.toISOString().slice(0, 10), orderId: i.orderId, company: keptWords(i.words)?.buyer.name ?? shipToOf({ shippingAddress: i.order.shippingAddress }).company ?? i.order.customerName, country: lines.get(i.orderId)?.[0]?.country ?? null, vatId: i.order.partitaIva,
       net: sum(i.orderId, (l) => l.netCents), vat: sum(i.orderId, (l) => (l.paidCents === null ? null : l.paidCents - l.netCents!)), currency: lines.get(i.orderId)?.[0]?.currency ?? 'EUR', state: stateOf(i.sdiStatus),
     })),
     creditNotes: notes.map((n) => {

@@ -66,7 +66,8 @@ export async function sizedJacket(database: Database, stock: Record<string, numb
 export async function returnsApp(options: { desk?: boolean } = {}): Promise<{ app: FastifyInstance; get: (url: string) => Promise<{ status: number; body: any; text: string }>; send: (method: 'POST' | 'PATCH' | 'DELETE' | 'PUT', url: string, payload?: unknown, headers?: Record<string, string>) => Promise<{ status: number; body: any }> }> {
   const app = Fastify()
   app.addHook('preHandler', (request, _reply, done) => {
-    ;(request as { authUser?: { id: string } }).authUser = { id: PERSON.id }
+    // As the workspace hook leaves a request: the person, what they may do in this business, and the business.
+    Object.assign(request, { authUser: { id: PERSON.id }, __rbacResolved: { isOwner: true, permissions: new Set() } })
     withWorkspace(business, done)
   })
   if (options.desk) (await import('../lib/command-idempotency.js')).registerCommandIdempotency(app)

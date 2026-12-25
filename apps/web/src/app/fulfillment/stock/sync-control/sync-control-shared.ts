@@ -152,7 +152,7 @@ export function actionCounts(d: { unchanged?: number; skippedFba?: number; skipp
     `, unchanged ${d.unchanged ?? 0}, FBA skipped ${d.skippedFba ?? 0}`,
     d.skippedInactive ? `, ${d.skippedInactive} Inactive left alone (change those in the product sheet's Status column)` : '',
     d.notCounted ? `, ${d.notCounted} with no warehouse that feeds them (number kept, nothing sent)` : '',
-    d.euExpanded ? `, incl. ${d.euExpanded} sibling EU row(s)` : '',
+    d.euExpanded ? `, with ${d.euExpanded} ${d.euExpanded === 1 ? 'row' : 'rows'} of the other EU markets` : '',
     d.scopedOut ? `, ${d.scopedOut} outside filters untouched` : '',
     d.recascadeQueued ? `, ${numbersAgainWords(d.recascadeQueued)}` : '',
   ].join('')

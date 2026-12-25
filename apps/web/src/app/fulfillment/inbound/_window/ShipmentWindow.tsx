@@ -36,6 +36,7 @@ import { DetailModal } from '@/design-system/patterns'
 import { Button, Pill, Skeleton, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
+import { fileUrl } from '@/lib/file-url'
 import { emitInvalidation, useInvalidationChannel, type InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useInboundEvents } from '@/lib/sync/use-inbound-events'
 import Link from '@/lib/workspaces/Link'
@@ -401,7 +402,7 @@ export function ShipmentWindow({ shipmentId, line: linePart, tab: tabParam, onGo
     <>{head.tags.map((t) => (t.dot ? <Pill key={t.word} tone={t.tone} dot size="sm">{t.word}</Pill> : <Tag key={t.word} tone={t.tone}>{t.word}</Tag>))}</>
   ) : null
 
-  const reportHref = api(`/fulfillment/inbound/${encodeURIComponent(shipmentId)}/discrepancies/report.pdf`)
+  const reportHref = fileUrl(`/api/fulfillment/inbound/${encodeURIComponent(shipmentId)}/discrepancies/report.pdf`)
   const menuItems: MenuItemDef[] = [
     { id: 'report', label: 'Discrepancy report (PDF)', description: 'Every problem with SKU, quantity and cost', href: reportHref, target: '_blank' },
     { id: 'print', label: 'Print receiving sheet', onSelect: print, disabled: !data },

@@ -24,6 +24,7 @@ import {
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/Button'
 import { getBackendUrl } from '@/lib/backend-url'
+import { keptLong } from '@/lib/workspaces/kept'
 import { SPREADSHEET_ACCEPT, isExcelBinaryFile } from '@/components/flat-file/import-accept'
 import { Listbox } from '@/design-system/components/Listbox'
 
@@ -135,9 +136,9 @@ interface ImportPreset { name: string; headers: string[]; mapping: Record<string
 const PRESETS_KEY = 'ff-import-presets'
 const headerKey = (h: string[]) => [...h].map((s) => s.toLowerCase().trim()).sort().join('|')
 function loadPresets(): ImportPreset[] {
-  try { const v = JSON.parse(localStorage.getItem(PRESETS_KEY) ?? '[]'); return Array.isArray(v) ? v : [] } catch { return [] }
+  try { const v = JSON.parse(keptLong.get(PRESETS_KEY, PRESETS_KEY) ?? '[]'); return Array.isArray(v) ? v : [] } catch { return [] }
 }
-function persistPresets(p: ImportPreset[]) { try { localStorage.setItem(PRESETS_KEY, JSON.stringify(p)) } catch { /* quota */ } }
+function persistPresets(p: ImportPreset[]) { keptLong.set(PRESETS_KEY, JSON.stringify(p)) }
 
 const SOURCE_BADGE: Record<MappingSource, { label: string; cls: string }> = {
   'template-path': { label: 'template', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' },

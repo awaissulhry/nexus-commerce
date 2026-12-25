@@ -260,17 +260,12 @@ export default function AiUsageClient({
           <ShieldAlert className="w-5 h-5 text-rose-600 dark:text-rose-400 flex-shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">
             <div className="text-md font-semibold text-rose-900 dark:text-rose-100">
-              AI is disabled — kill switch is on
+              AI is switched off
             </div>
             <div className="text-base text-rose-800 dark:text-rose-200 mt-0.5">
-              Every server-side AI call is being refused.{' '}
-              <span className="font-mono text-sm">
-                NEXUS_AI_KILL_SWITCH
-              </span>{' '}
-              is set to a truthy value in the runtime environment. Unset it
-              (or set to{' '}
-              <span className="font-mono text-sm">0</span>) on the API host
-              to re-enable. Existing telemetry continues to render.
+              No AI question leaves Nexus now. It is switched off on the
+              server: ask the person who runs Nexus to switch it on. The
+              numbers below stay.
             </div>
           </div>
         </div>
@@ -561,7 +556,6 @@ function BudgetPostureCard({ posture }: { posture: BudgetPosture }) {
           spent={posture.current.perDay}
           limit={limits.perDayUSD}
           calls={posture.current.perDayCalls}
-          envName="NEXUS_AI_PER_DAY_USD_MAX"
           warned={posture.hitWarn === 'per_day'}
         />
         <BudgetHorizonCard
@@ -569,32 +563,28 @@ function BudgetPostureCard({ posture }: { posture: BudgetPosture }) {
           spent={posture.current.perMonth}
           limit={limits.perMonthUSD}
           calls={posture.current.perMonthCalls}
-          envName="NEXUS_AI_PER_MONTH_USD_MAX"
           warned={posture.hitWarn === 'per_month'}
         />
       </div>
       <div className="text-sm text-slate-500 dark:text-slate-400 px-1">
-        Per-call cap{' '}
+        Limit for one question:{' '}
         {limits.perCallUSD > 0 ? (
           <span className="font-mono text-slate-700 dark:text-slate-300">
             {fmtUSD(limits.perCallUSD)}
           </span>
         ) : (
-          <span className="italic">disabled</span>
+          <span className="italic">no limit</span>
         )}{' '}
         ·{' '}
-        Per-wizard cap{' '}
+        for one new listing:{' '}
         {limits.perWizardUSD > 0 ? (
           <span className="font-mono text-slate-700 dark:text-slate-300">
             {fmtUSD(limits.perWizardUSD)}
           </span>
         ) : (
-          <span className="italic">disabled</span>
+          <span className="italic">no limit</span>
         )}
-        . Override via{' '}
-        <span className="font-mono">NEXUS_AI_PER_CALL_USD_MAX</span> /{' '}
-        <span className="font-mono">NEXUS_AI_PER_WIZARD_USD_MAX</span>;
-        set to 0 to disable.
+        . These limits are set on the server.
       </div>
     </section>
   )
@@ -605,14 +595,12 @@ function BudgetHorizonCard({
   spent,
   limit,
   calls,
-  envName,
   warned,
 }: {
   label: string
   spent: number
   limit: number
   calls: number
-  envName: string
   warned: boolean
 }) {
   const disabled = limit <= 0
@@ -648,7 +636,7 @@ function BudgetHorizonCard({
   return (
     <div
       className={cn('border rounded-md p-3', tone.border, tone.bg)}
-      title={`${envName}=${disabled ? '0 (disabled)' : fmtUSD(limit)}`}
+      title="This limit is set on the server."
     >
       <div className="flex items-start justify-between gap-2">
         <div>
@@ -768,9 +756,7 @@ function TopWizardsCard({ topWizards }: { topWizards: TopWizards }) {
         </span>{' '}
         of manual publishing avoided · operator hourly{' '}
         <span className="font-mono">{fmtUSD(rates.hourlyUSD)}/hr</span>.
-        Counts only SUBMITTED / LIVE wizards. Override via{' '}
-        <span className="font-mono">NEXUS_OPERATOR_HOURLY_USD</span> +{' '}
-        <span className="font-mono">NEXUS_PUBLISH_MINUTES_PER_CHANNEL</span>.
+        Only listings that were sent count.
       </div>
     </section>
   )

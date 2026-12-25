@@ -7,12 +7,11 @@ import { Banner, Card, Field, FileDropzone, Listbox, Modal, Thumbnail, useToast 
 import { NextStepHero } from '@/design-system/components/NextStepHero'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, Checkbox, Input, Pill, Select, Tag, Textarea } from '@/design-system/primitives'
-import { NOT_AN_AMOUNT, amountError, typedCents } from '@/lib/typed-money'
+import { NOT_AN_AMOUNT, amountError, typedCents, typedWhole } from '@/lib/typed-money'
 import Link from '@/lib/workspaces/Link'
 import { DayField } from '../_buying/DayField'
 import { openFile, PROJECTS_API, request, wordsOf } from '../_buying/api'
 import { amount, LANGUAGES, plural } from '../_buying/buyingWords'
-import { CostField } from '../_buying/SizeTable'
 import { EMAIL } from '../_buying/orderModel'
 import { useSupplierNames } from '../_buying/useSupplierNames'
 import { useWindowRead } from '../_window/useWindowRead'
@@ -240,20 +239,21 @@ function Sample({ p, url, name, narrow, onClose, onDone }: { p: Project; url: st
   const chosen = p.candidates.find((c) => c.isSelected)!
   const [n, setN] = useState('1')
   const [size, setSize] = useState('')
-  const [cents, setCents] = useState<number | null>(chosen.quotedCostCents ?? null)
+  const [cost, setCost] = useState(chosen.quotedCostCents == null ? '' : (chosen.quotedCostCents / 100).toFixed(2))
+  const cents = typedCents(cost); const pieces = typedWhole(n)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const go = async () => {
     setBusy(true); setError(null)
-    try { onDone((await request<{ id: string }>('POST', `${url}/sample-po`, { quantity: Math.max(1, Number(n) || 1), factorySize: size, ...(cents == null ? {} : { unitCostEur: cents / 100 }) })).id) } catch (e) { setError(wordsOf(e)); setBusy(false) }
+    try { onDone((await request<{ id: string }>('POST', `${url}/sample-po`, { quantity: pieces, factorySize: size, ...(cents == null ? {} : { unitCostEur: cents / 100 }) })).id) } catch (e) { setError(wordsOf(e)); setBusy(false) }
   }
   return (
     <Modal open onClose={onClose} size="sm" busy={busy} title="Order a sample" subtitle={`A draft to ${name}. You see it before it goes out.`}
-      footer={<div className={s.foot}><span className={s.grow} /><Button touch={narrow} onClick={onClose}>Cancel</Button><Button variant="primary" touch={narrow} heldReason={busy ? 'One moment' : null} onClick={() => void go()}><Plus size={14} aria-hidden /> {busy ? 'Making…' : 'Make the draft'}</Button></div>}>
+      footer={<div className={s.foot}><span className={s.grow} /><Button touch={narrow} onClick={onClose}>Cancel</Button><Button variant="primary" touch={narrow} heldReason={busy ? 'One moment' : !pieces ? 'Type how many pieces first' : cents === undefined ? amountError(cost) : null} onClick={() => void go()}><Plus size={14} aria-hidden /> {busy ? 'Making…' : 'Make the draft'}</Button></div>}>
       <div className={s.fields3}>
-        <Field label="Pieces" error={error ?? undefined}><Input inputMode="numeric" touch={narrow} value={n} onChange={(e) => setN(e.target.value.replace(/\D/g, '').slice(0, 4))} /></Field>
+        <Field label="Pieces" error={error ?? undefined}><Input inputMode="numeric" touch={narrow} value={n} aria-invalid={pieces === undefined || undefined} onChange={(e) => setN(e.target.value)} /></Field>
         <Field label="Size"><Input touch={narrow} placeholder="M" maxLength={40} value={size} onChange={(e) => setSize(e.target.value)} /></Field>
-        <Field label="Cost each" hint="In euro. 0 = free">{chosen.quotedCostCents === undefined ? <Input readOnly value="Hidden" /> : <CostField cents={cents} narrow={narrow} placeholder="Not known" label="Cost of one sample in euro" prefix="€" onCents={setCents} />}</Field>
+        <Field label="Cost each" hint="In euro. 0 = free of charge" error={amountError(cost)}>{chosen.quotedCostCents === undefined ? <Input readOnly value="Hidden" /> : <Input touch={narrow} inputMode="decimal" prefix="€" aria-label="Cost of one sample in euro" placeholder={chosen.quotedCostCents == null ? 'Not known' : `${(chosen.quotedCostCents / 100).toFixed(2)}, their price`} value={cost} onChange={(e) => setCost(e.target.value)} />}</Field>
       </div>
     </Modal>
   )

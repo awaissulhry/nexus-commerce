@@ -10,6 +10,7 @@ import { BuyingError } from './buying-error.js'
 import type { ChangeHead, ChangeLine } from './change-order.js'
 import { fileHref, invoiceFileHeld } from './order-files.js'
 import { readOrderCosts } from './order-costs.js'
+import { shownTotal } from './line-price.js'
 import { familyRows, groupLines } from './order-lines.js'
 import { allOrders, ratesFor, rowsOf } from './order-list.js'
 import { countryWords, placeOf, taxOf } from './order-place.js'
@@ -29,7 +30,7 @@ export function lineChanges(c: Pick<Change, 'before' | 'after'>) {
   })
 }
 
-export async function readOrderWindow(id: string, options: { mayApprove: boolean; now?: Date }) {
+export async function readOrderWindow(id: string, options: { mayApprove: boolean; /** May make orders AND see what we pay: only they get the supplier's link. */ mayLink?: boolean; now?: Date }) {
   const now = options.now ?? new Date()
   const [[entry], po] = await Promise.all([
     allOrders(now, { id }),
@@ -46,7 +47,7 @@ export async function readOrderWindow(id: string, options: { mayApprove: boolean
   const ids = po.items.flatMap((i) => (i.productId ? [i.productId] : []))
   const editable = ['to-send', 'with-supplier'].includes(facts.group) && facts.state !== 'declined' && !po.deletedAt
   const [groups, families, rates, yes, costs, names, brand, approver, received, past] = await Promise.all([
-    groupLines(po.items), editable ? familyRows(ids, { whole: true }) : [], ratesFor([po.currencyCode]), readYesCheck(prisma as never, po), readOrderCosts(id),
+    groupLines(po.items), editable ? familyRows(ids, { whole: true }) : [], ratesFor([po.currencyCode]), readYesCheck(prisma as never, { totalCents: shownTotal(po.totalCents, po.items), currencyCode: po.currencyCode }), readOrderCosts(id),
     userNames([po.createdBy, po.reviewedByUserId, po.approvedByUserId, po.submittedByUserId, po.invoiceCheckedBy, ...po.mails.map((m) => m.byUserId), ...po.attachments.map((a) => a.uploadedBy), ...po.revisions.map((r) => r.createdBy), ...po.comments.map((c) => c.userId)]),
     prisma.brandSettings.findFirst({ select: { piva: true } }), readApprover(),
     prisma.poEventLog.findMany({ where: { poId: id, type: 'po.received' }, orderBy: { createdAt: 'asc' }, take: 200, select: { createdAt: true } }),
@@ -56,7 +57,7 @@ export async function readOrderWindow(id: string, options: { mayApprove: boolean
   const numbers = await sizeFacts(sized, { without: id, now })
   const [row] = await rowsOf([entry], rates)
   const who = (userId: string | null) => (userId ? names.get(userId) ?? null : null)
-  const linkWorks = !!po.supplierAckToken && !!po.supplierAckExpiresAt && po.supplierAckExpiresAt > now && !['DRAFT', 'REVIEW', 'CANCELLED'].includes(po.status)
+  const linkWorks = !!po.supplierAckToken && !!po.supplierAckExpiresAt && po.supplierAckExpiresAt > now && !['DRAFT', 'REVIEW', 'CANCELLED', 'RECEIVED'].includes(po.status)
   const invoiceFile = po.attachments.find((a) => a.id === po.invoiceFileId)
   return {
     ...row, editable,
@@ -65,7 +66,7 @@ export async function readOrderWindow(id: string, options: { mayApprove: boolean
       const family = families.find((f) => f.key === g.key)
       const last = past.find((p) => g.cells.some((c) => c.productId === p.productId))
       // The sizes of this colour that are not in the order yet stand there with 0, so they can be typed.
-      const others = (family?.sizes ?? []).filter((s) => !g.cells.some((c) => c.productId === s.productId)).map((s) => ({ itemId: null, productId: s.productId, sku: s.sku, size: s.size, label: s.label, theirNumber: null, quantity: 0, received: 0, closedShort: 0, unitCostCents: g.unitCostCents, note: null }))
+      const others = (family?.sizes ?? []).filter((s) => !g.cells.some((c) => c.productId === s.productId)).map((s) => ({ itemId: null, productId: s.productId, sku: s.sku, size: s.size, label: s.label, theirNumber: null, quantity: 0, received: 0, closedShort: 0, unitCostCents: g.unitCostCents || null, freeOfCharge: false, noPrice: false, note: null }))
       const place = new Map<string, number>((family?.sizes ?? []).map((s, at): [string, number] => [s.productId, at]))
       const at = (c: { productId: string | null }) => place.get(c.productId ?? '') ?? 99
       return {
@@ -74,18 +75,21 @@ export async function readOrderWindow(id: string, options: { mayApprove: boolean
       }
     }),
     details: {
-      warehouseId: po.warehouseId, date: po.expectedDeliveryDate?.toISOString().slice(0, 10) ?? null, language: languageOf(po, po.supplier), languages: LANGUAGE_NAMES, emailTo: addressOf(po), paymentTerms: po.paymentTerms ?? po.supplier?.paymentTerms ?? null,
+      warehouseId: po.warehouseId, date: po.expectedDeliveryDate?.toISOString().slice(0, 10) ?? null, language: languageOf(po, po.supplier), languages: LANGUAGE_NAMES, /** '': a person chose "no mail" for this order; null: no address is known. */ emailTo: po.emailTo === '' ? '' : addressOf(po), paymentTerms: po.paymentTerms ?? po.supplier?.paymentTerms ?? null,
       notes: noteForSupplier(po.notes), theirNumber: po.supplierReference, shipToAddress: po.shipToAddress, deliverTo: placeOf(po.shipToAddress, po.warehouse), minOrderCents: po.supplier?.defaultCurrency?.toUpperCase() === po.currencyCode ? po.supplier.minOrderCents : null,
-      tax: brand?.piva ? taxOf(po.totalCents, po.supplier?.country) : null,
+      tax: brand?.piva && !entry.pieces.unpricedLines ? taxOf(po.totalCents, po.supplier?.country) : null,
     },
     supplierCard: po.supplier ? { id: po.supplier.id, name: po.supplier.name, country: countryWords(po.supplier.country), contact: po.supplier.contactName, phone: po.supplier.phone ?? po.supplier.contacts.find((c) => c.phone)?.phone ?? null, whatsapp: po.supplier.contacts.find((c) => c.whatsapp)?.whatsapp ?? null, active: po.supplier.isActive } : null,
-    yes: { needed: yes.needsYes, reason: yes.reason, limitCents: yes.limitCents, euroCents: yes.euroCents, mayApprove: options.mayApprove, askedPerson: approver?.name ?? null, sendsAfter: po.sendWhenApproved === true },
-    link: linkWorks ? { href: linkOf(po.supplierAckToken!), until: po.supplierAckExpiresAt } : null, newLinkAsked: po.supplierLinkAskedAt, mailOn: supplierMailOn(),
+    yes: { needed: yes.needsYes, reason: yes.reason, limitCents: yes.limitCents, euroCents: yes.euroCents, mayApprove: options.mayApprove, askedPerson: approver?.name ?? null, sendsAfter: po.sendWhenApproved === true,
+      /** Who gives the second yes sees the total of this one order, also without the money right (the lead, 25 December 2026). */
+      ...(options.mayApprove && po.status === 'REVIEW' ? { approveCents: shownTotal(po.totalCents, po.items) } : {}) },
+    /** The link itself reads every price and answers in the supplier's name: only for people who may do both. Others see until when it works. */
+    link: linkWorks && options.mayLink ? { href: linkOf(po.supplierAckToken!), until: po.supplierAckExpiresAt } : null, linkUntil: linkWorks ? po.supplierAckExpiresAt : null, newLinkAsked: po.supplierLinkAskedAt, mailOn: supplierMailOn(),
     pdfHref: `/api/fulfillment/purchase-orders/${id}/factory.pdf`,
     // ── Arrivals and costs
     costs,
     invoiceForm: {
-      ...invoiceOf({ ...po, closedShortCents: entry.pieces.closedShortCents, supplierCountry: po.supplier?.country ?? null }), number: po.invoiceNumber, cents: po.invoiceCents, date: po.invoiceDate?.toISOString().slice(0, 10) ?? null, dueAt: po.invoiceDueAt?.toISOString().slice(0, 10) ?? null, note: po.invoiceNote, savedAt: po.invoiceSavedAt, checkedAt: po.invoiceCheckedAt, checkedBy: who(po.invoiceCheckedBy),
+      ...invoiceOf({ ...po, unpricedLines: entry.pieces.unpricedLines, closedShortCents: entry.pieces.closedShortCents, supplierCountry: po.supplier?.country ?? null }), number: po.invoiceNumber, cents: po.invoiceCents, date: po.invoiceDate?.toISOString().slice(0, 10) ?? null, dueAt: po.invoiceDueAt?.toISOString().slice(0, 10) ?? null, note: po.invoiceNote, savedAt: po.invoiceSavedAt, checkedAt: po.invoiceCheckedAt, checkedBy: who(po.invoiceCheckedBy),
       file: invoiceFile ? { id: invoiceFile.id, name: invoiceFile.filename, bytes: invoiceFile.sizeBytes, at: invoiceFile.uploadedAt, by: who(invoiceFile.uploadedBy), href: fileHref(invoiceFile) } : null, fileHeld: invoiceFileHeld(),
     },
     // ── Messages and files

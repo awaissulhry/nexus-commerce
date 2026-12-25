@@ -7,6 +7,7 @@
  */
 import { useEffect, useRef } from 'react'
 import { OLD_VIEWS_DONE_KEY, OLD_VIEWS_SURFACE, oldViewsToConvert, type ConvertedView, type ListedView } from './oldViews'
+import { keptLong } from '@/lib/workspaces/kept'
 
 interface ArrivalsViews {
   loaded: boolean
@@ -15,10 +16,11 @@ interface ArrivalsViews {
 }
 
 function isDone(): boolean {
-  try { return window.localStorage.getItem(OLD_VIEWS_DONE_KEY) === '1' } catch { return false }
+  // Without the older mark, which did not say for which business: a view that stands here already is skipped by its name.
+  return keptLong.get(OLD_VIEWS_DONE_KEY) === '1'
 }
 function markDone() {
-  try { window.localStorage.setItem(OLD_VIEWS_DONE_KEY, '1') } catch { /* private mode: the name check keeps it from copying twice */ }
+  keptLong.set(OLD_VIEWS_DONE_KEY, '1')
 }
 
 export function useOldViewsOnce(baseUrl: string, enabled: boolean, arrivals: ArrivalsViews) {

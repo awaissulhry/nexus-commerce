@@ -12,7 +12,7 @@ import { orderOnChannel } from '@nexus/shared/channel-links'
 import { Banner, Modal, useToast } from '@/design-system/components'
 import { Button, RadioCard } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
-import { CancelAnswer } from '../../fulfillment/outbound/_order/CancelAnswer'
+import { CancelAnswer, ShippedAnswer } from '../../fulfillment/outbound/_order/CancelAnswer'
 import { ShipToModal } from '../../fulfillment/outbound/_shipto/ShipToModal'
 import { formFromShipTo, type ShipTo } from '../../fulfillment/outbound/_shipto/shipToModel'
 import { UndoWords } from '../../insights/_parts/UndoWords'
@@ -28,15 +28,16 @@ import { SizeWindow } from './SizeWindow'
 import { TagWindow } from './TagWindow'
 import { TaxWindow } from './TaxWindow'
 import { changedOrder, knownOrder, readOrder } from './useOrder'
+import { mustShip } from '../_lib/words'
 import s from './windows.module.css'
 
-export type ActOrder = Pick<OrderRow, 'id' | 'number' | 'channel' | 'channelName' | 'market' | 'buyer' | 'shipBy'> & Partial<Pick<OrderRow, 'tags'>>
+export type ActOrder = Pick<OrderRow, 'id' | 'number' | 'channel' | 'channelName' | 'market' | 'buyer' | 'shipBy'> & Partial<Pick<OrderRow, 'tags' | 'need' | 'ships' | 'state'>>
 type Ask =
-  | { kind: 'cancel'; buyerAsked: boolean } | { kind: 'answer' } | { kind: 'hold'; noParcel: boolean } | { kind: 'tag' }
+  | { kind: 'cancel'; buyerAsked: boolean } | { kind: 'answer'; shipped: boolean } | { kind: 'hold'; noParcel: boolean } | { kind: 'tag' }
   | { kind: 'address'; shipTo: ShipTo | null } | { kind: 'tax' | 'size' | 'block'; data: OrderWindowData; size?: string | null } | { kind: 'return' } | { kind: 'payback'; returnId: string }
-  | { kind: 'mcf' } | { kind: 'part' } | { kind: 'anyway' }
+  | { kind: 'mcf' } | { kind: 'part' } | { kind: 'anyway' } | { kind: 'trash' }
 /** Presses the window has beside the ones of the reasons. */
-export type ActId = VerbId | 'hold' | 'return' | 'refund' | 'tag' | 'size_any'
+export type ActId = VerbId | 'hold' | 'return' | 'refund' | 'tag' | 'size_any' | 'trash' | 'put_back'
 
 export interface OrderActs {
   /** `about` = the size, the SKU, the product a button names. */
@@ -106,6 +107,8 @@ export function useOrderActs(open: (order: ActOrder, tab: OrderTab, hint?: Order
     await step(order, () => act.decide(id, decision), done, data.buyer.decision?.id === 'OLD_MARK' ? undefined : () => act.decide(id, before))
   }, [reading, fail, step])
 
+  const moveAway = useCallback((order: ActOrder) => step(order, async () => (await act.toTrash([order.id])).error, 'In the trash. It is in no list and in no ship queue now.', async () => (await act.fromTrash([order.id])).error), [step])
+
   const run = useCallback((id: ActId, order: ActOrder, about?: string | null) => {
     if (busy) return
     const with_ = async (make: (data: OrderWindowData) => Ask) => { const data = await reading(order); if (data) setAsk({ order, ask: make(data) }) }
@@ -125,7 +128,7 @@ export function useOrderActs(open: (order: ActOrder, tab: OrderTab, hint?: Order
       case 'mcf': setAsk({ order, ask: { kind: 'mcf' } }); return
       case 'ship_part': setAsk({ order, ask: { kind: 'part' } }); return
       case 'cancel': case 'confirm_cancel': setAsk({ order, ask: { kind: 'cancel', buyerAsked: id === 'confirm_cancel' } }); return
-      case 'answer_cancel': setAsk({ order, ask: { kind: 'answer' } }); return
+      case 'answer_cancel': setAsk({ order, ask: { kind: 'answer', shipped: order.need?.kind === 'CANCELLED_BUT_SHIPPED' } }); return
       case 'look_change': void (async () => {
         setBusy(order.id)
         const answer = await act.lookAtChange(order.id)
@@ -148,6 +151,8 @@ export function useOrderActs(open: (order: ActOrder, tab: OrderTab, hint?: Order
       case 'link_product': router.push(`/products?search=${encodeURIComponent(about ?? '')}`); return
       case 'open_product': router.push(about ? `/products/${encodeURIComponent(about)}` : '/products'); return
       case 'tag': setAsk({ order, ask: { kind: 'tag' } }); return
+      case 'trash': if (mustShip(order)) setAsk({ order, ask: { kind: 'trash' } }); else void moveAway(order); return
+      case 'put_back': void step(order, async () => (await act.fromTrash([order.id])).error, 'It is back in every list.', async () => (await act.toTrash([order.id])).error); return
       case 'return': setAsk({ order, ask: { kind: 'return' } }); return
       case 'refund': void (async () => {
         const data = await reading(order)
@@ -157,7 +162,7 @@ export function useOrderActs(open: (order: ActOrder, tab: OrderTab, hint?: Order
         setAsk({ order, ask: back ? { kind: 'payback', returnId: back.id } : { kind: 'return' } })
       })()
     }
-  }, [busy, open, reading, step, decide, fail, toast, router])
+  }, [busy, open, reading, step, moveAway, decide, fail, toast, router])
 
   const press = useCallback((verb: Verb, order: ActOrder) => { if (!verb.held) run(verb.id, order, verb.about) }, [run])
   const close = () => setAsk(null)
@@ -176,7 +181,17 @@ export function useOrderActs(open: (order: ActOrder, tab: OrderTab, hint?: Order
           changedOrder(order.id)
         }} />
       ); break
-      case 'answer': windows = <CancelAnswer number={order.number} channel={order.channelName} open busy={working} onClose={close} onAnswer={(cancelled) => void step(order, () => act.answerCancel(order.id, cancelled), cancelled ? 'The order is cancelled. The stock is back.' : 'The order stands. It can ship.')} />; break
+      case 'answer': windows = now.shipped ? (
+        <ShippedAnswer number={order.number} channel={order.channelName} busy={working} onClose={close} onShipped={() => void (async () => {
+          setBusy(order.id)
+          const answer = await act.sayItShipped(order.id)
+          setBusy(null)
+          const back = answer.data?.back ?? 0
+          if (answer.error) fail(answer.error)
+          else { setAsk(null); toast(back > 0 ? `The order is shipped now. ${back} ${back === 1 ? 'piece' : 'pieces'} came back into stock at the cancel: count ${back === 1 ? 'it' : 'them'}.` : 'The order is shipped now.', back > 0 ? 'warning' : 'success', { duration: 12_000 }) }
+          changedOrder(order.id)
+        })()} />
+      ) : <CancelAnswer number={order.number} channel={order.channelName} open busy={working} onClose={close} onAnswer={(cancelled) => void step(order, () => act.answerCancel(order.id, cancelled), cancelled ? 'The order is cancelled. The stock is back.' : 'The order stands. It can ship.')} />; break
       case 'hold': windows = (
         <HoldWindow number={order.number} who={who} shipBy={order.shipBy?.at ?? null} noParcel={now.noParcel} busy={working} onClose={close} onHold={({ reason, until, note }) => void (async () => {
           const held = await step(order, () => act.hold([order.id], reason, until), until ? 'On hold. It ends by itself before the ship-by time.' : 'On hold until you release it.', () => act.release([order.id]))
@@ -192,9 +207,9 @@ export function useOrderActs(open: (order: ActOrder, tab: OrderTab, hint?: Order
           onUnsure={() => { setAsk(null); toast('Nexus is not sure the address was saved. Open it again and look.', 'warning', { duration: 7_000 }); changedOrder(order.id) }} />
       ); break
       case 'tax': windows = (
-        <TaxWindow path={`/orders/${encodeURIComponent(order.id)}/tax`} who={now.data.buyer.name} start={now.data.buyer.tax} onClose={close} onSaved={(orders) => {
+        <TaxWindow path={`/orders/${encodeURIComponent(order.id)}/tax`} who={now.data.buyer.name} start={{ ...now.data.buyer.tax, fiscalKind: now.data.buyer.company ? 'B2B' : 'B2C' }} buyer={now.data.papers.buyer} onClose={close} onSaved={() => {
           setAsk(null)
-          offer(orders > 1 ? `Saved. ${orders} orders without an invoice took it over.` : 'Saved. The invoice can be made now.')
+          offer('Saved. The invoice will say it.')
           changedOrder(order.id)
         }} />
       ); break
@@ -208,6 +223,7 @@ export function useOrderActs(open: (order: ActOrder, tab: OrderTab, hint?: Order
       ); break
       case 'block': windows = <AskOnce title={`Block ${now.data.buyer.name ?? 'this buyer'}?`} list={['Their open orders get no label until somebody presses “Ship anyway”', 'New orders of theirs wait on hold too', 'Your name and the day stand beside it. You can take it back']} yes="Block the buyer" tone="danger" busy={working} onClose={close} onYes={() => void decide(order, 'BLOCKED')} />; break
       case 'anyway': windows = <AskOnce title="Ship it although the buyer is blocked?" sub={`${order.number}${who ? ` · ${who}` : ''}`} list={['Only this order can ship', 'The buyer stays blocked: their next order waits again']} yes="Ship anyway" busy={working} onClose={close} onYes={() => void step(order, () => act.release([order.id], true), 'This order can ship. The buyer stays blocked.')} />; break
+      case 'trash': windows = <AskOnce title={`Move order ${order.number} to the trash?`} list={['It must still ship: in the trash no ship queue shows it', 'You can put it back any time']} yes="Move to trash" tone="danger" busy={working} onClose={close} onYes={() => void moveAway(order)} />; break
       case 'part': windows = <AskOnce title="Ship what is here now?" sub={`${order.number}${who ? ` · ${who}` : ''}`} list={['One parcel leaves with what is here', 'The rest waits on hold for the stock, in a second parcel']} yes="Ship what we have" busy={working} onClose={close} onYes={() => void (async () => { if (await step(order, () => act.shipPart(order.id), 'Two parcels: the first can leave now.')) open(order, 'parcels') })()} />; break
       case 'mcf': windows = (
         <AskOnce title="Let Amazon ship it?" sub={`${order.number}${who ? ` · ${who}` : ''}`} yes="Let Amazon ship" busy={working} onClose={close} onYes={() => void step(order, () => act.letAmazonShip(order.id, speed), 'Amazon has it. The tracking comes by itself.')}>

@@ -26,37 +26,23 @@ import { requireCompanyIdentity } from '../business-identity.service.js'
 export interface ModuloRecessoInput {
   rmaNumber: string | null
   channelOrderId: string | null
-  customerName: string | null
-  customerEmail: string | null
-  shippingAddress: Record<string, unknown> | null
+  /** Who bought (orders/paper-buyer.ts). What nobody knows is a line to fill in by hand. */
+  buyer: { name: string | null; address: string[]; email: string | null }
   items: Array<{ sku: string; quantity: number; productName?: string | null }>
   orderDate: Date | null
+  /** The day of the dates below is the day of the business. */
+  timeZone?: string
   /** When the customer received the goods (drives the 14-day window). */
   deliveredAt: Date | null
 }
 
-const FOOTER_TEXT_IT =
-  'Modulo di recesso ai sensi dell’art. 49 del D.Lgs. 21/2014. ' +
-  'Il diritto di recesso può essere esercitato entro 14 giorni dalla ' +
-  'consegna senza fornire alcuna motivazione.'
+/** The words of the model form: Annex I, part B, of Directive 2011/83/EU, and of the Italian consumer code. */
+const FOOTER_TEXT_IT = '(*) Cancellare la dicitura inutile. Modulo di recesso tipo ai sensi dell’art. 49, comma 1, lett. h), del D.Lgs. 206/2005 (Codice del consumo).'
+const FOOTER_TEXT_EN = '(*) Delete as appropriate.'
 
-const FOOTER_TEXT_EN =
-  'Withdrawal form per Art. 49 D.Lgs. 21/2014 (EU Directive 2011/83/EU). ' +
-  'The right of withdrawal may be exercised within 14 days of receipt of the goods, ' +
-  'without giving any reason.'
-
-function formatAddress(addr: Record<string, unknown> | null): string {
-  if (!addr) return '—'
-  const a = addr as any
-  const parts = [
-    a.AddressLine1 ?? a.addressLine1 ?? a.street,
-    a.AddressLine2 ?? a.addressLine2,
-    [a.PostalCode ?? a.postalCode, a.City ?? a.city].filter(Boolean).join(' '),
-    a.StateOrRegion ?? a.stateOrProvince ?? a.state,
-    a.CountryCode ?? a.countryCode ?? a.country,
-  ].filter(Boolean)
-  return parts.join(', ')
-}
+/** The page: A4 with these edges. The two lines of the law stand on the last 40 points above the lower edge. */
+const LEFT = 56, WIDTH = 484, RIGHT = LEFT + WIDTH, FOOT = 742
+const BY_HAND = '_'.repeat(34)
 
 /**
  * Generate the Modulo as a PDF buffer. Returns once the document
@@ -72,7 +58,7 @@ export async function buildModuloRecessoPdf(input: ModuloRecessoInput): Promise<
     try {
       const doc = new PDFDocument({
         size: 'A4',
-        margin: 56,
+        margins: { top: 48, left: LEFT, right: LEFT, bottom: 48 },
         info: {
           Title: `Modulo di Recesso ${input.rmaNumber ?? input.channelOrderId ?? ''}`.trim(),
           Author: company.name,
@@ -89,11 +75,11 @@ export async function buildModuloRecessoPdf(input: ModuloRecessoInput): Promise<
       doc
         .fontSize(20)
         .fillColor('#0f172a')
-        .text('Modulo di Recesso', { align: 'center' })
+        .text('Modulo di recesso tipo', { align: 'center' })
         .moveDown(0.2)
         .fontSize(11)
         .fillColor('#475569')
-        .text('Withdrawal Form', { align: 'center' })
+        .text('Model withdrawal form', { align: 'center' })
         .moveDown(0.5)
 
       // Recipient block: the business the return belongs to (O3, business-identity.service).
@@ -108,10 +94,10 @@ export async function buildModuloRecessoPdf(input: ModuloRecessoInput): Promise<
 
       // Order context
       const orderDateStr = input.orderDate
-        ? input.orderDate.toLocaleDateString('it-IT', { year: 'numeric', month: 'long', day: 'numeric' })
+        ? input.orderDate.toLocaleDateString('it-IT', { year: 'numeric', month: 'long', day: 'numeric', timeZone: input.timeZone })
         : '—'
       const deliveredStr = input.deliveredAt
-        ? input.deliveredAt.toLocaleDateString('it-IT', { year: 'numeric', month: 'long', day: 'numeric' })
+        ? input.deliveredAt.toLocaleDateString('it-IT', { year: 'numeric', month: 'long', day: 'numeric', timeZone: input.timeZone })
         : '—'
       doc
         .fontSize(10)
@@ -121,8 +107,8 @@ export async function buildModuloRecessoPdf(input: ModuloRecessoInput): Promise<
         .fontSize(11)
         .text(`Numero RMA: ${input.rmaNumber ?? '—'}`)
         .text(`ID ordine canale / Channel order id: ${input.channelOrderId ?? '—'}`)
-        .text(`Data ordine / Order date: ${orderDateStr}`)
-        .text(`Data ricezione / Date received: ${deliveredStr}`)
+        .text(`Ordinato il (*) / Ordered on (*): ${orderDateStr}`)
+        .text(`Ricevuto il (*) / Received on (*): ${deliveredStr}`)
         .moveDown(0.8)
 
       // Withdrawal statement (legal text)
@@ -130,14 +116,14 @@ export async function buildModuloRecessoPdf(input: ModuloRecessoInput): Promise<
         .fontSize(11)
         .fillColor('#0f172a')
         .text(
-          'Con la presente io / noi sottoscritti notifichiamo il recesso dal nostro contratto di vendita dei seguenti beni:',
+          'Con la presente io/noi (*) notifico/notifichiamo (*) il recesso dal mio/nostro (*) contratto di vendita dei seguenti beni (*):',
           { align: 'left' },
         )
         .moveDown(0.2)
         .fontSize(10)
         .fillColor('#64748b')
         .text(
-          'I hereby give notice that I/we withdraw from my/our contract of sale of the following goods:',
+          'I/We (*) hereby give notice that I/We (*) withdraw from my/our (*) contract of sale of the following goods (*):',
           { align: 'left' },
         )
         .moveDown(0.6)
@@ -146,49 +132,52 @@ export async function buildModuloRecessoPdf(input: ModuloRecessoInput): Promise<
       doc.fontSize(11).fillColor('#0f172a')
       const tableTop = doc.y
       doc.font('Helvetica-Bold')
-      doc.text('SKU', 56, tableTop, { width: 130 })
-      doc.text('Articolo / Item', 200, tableTop, { width: 240 })
-      doc.text('Qtà / Qty', 460, tableTop, { width: 60, align: 'right' })
+      doc.text('SKU', LEFT, tableTop, { width: 130 })
+      doc.text('Articolo / Item', 200, tableTop, { width: 250 })
+      doc.text('Qtà / Qty', 460, tableTop, { width: 80, align: 'right' })
       doc.font('Helvetica')
-      doc.moveTo(56, tableTop + 18).lineTo(540, tableTop + 18).strokeColor('#e2e8f0').stroke()
+      doc.moveTo(LEFT, tableTop + 18).lineTo(RIGHT, tableTop + 18).strokeColor('#e2e8f0').stroke()
       let y = tableTop + 24
       for (const it of input.items) {
+        const name = it.productName ?? it.sku
         doc.fontSize(10).fillColor('#0f172a')
-        doc.text(it.sku, 56, y, { width: 130 })
-        doc.text(it.productName ?? it.sku, 200, y, { width: 240 })
-        doc.text(String(it.quantity), 460, y, { width: 60, align: 'right' })
-        y += 18
+        // A long title takes the lines it needs; the next piece starts under it.
+        const height = Math.max(doc.heightOfString(it.sku, { width: 130 }), doc.heightOfString(name, { width: 250 }))
+        if (y + height > FOOT - 185) { doc.addPage(); y = 48 }
+        doc.text(it.sku, LEFT, y, { width: 130 })
+        doc.text(name, 200, y, { width: 250 })
+        doc.text(String(it.quantity), 460, y, { width: 80, align: 'right' })
+        y += height + 5
       }
-      doc.moveDown(2)
-      doc.y = Math.max(doc.y, y + 16)
 
-      // Customer block
+      // Customer block: over the whole width, one line for each part of the address.
       doc
         .fontSize(10)
         .fillColor('#0f172a')
-        .text('Consumatore / Consumer:', { continued: false })
+        .text('Consumatore / Consumer:', LEFT, y + 14, { width: WIDTH })
         .moveDown(0.2)
         .fontSize(11)
-        .text(`Nome / Name: ${input.customerName ?? '—'}`)
-        .text(`Email: ${input.customerEmail ?? '—'}`)
-        .text(`Indirizzo / Address: ${formatAddress(input.shippingAddress)}`)
-        .moveDown(1.2)
+        .text(`Nome del/dei consumatore/i / Name of consumer(s): ${input.buyer.name ?? BY_HAND}`, { width: WIDTH })
+      const [first, ...others] = input.buyer.address
+      doc.text(`Indirizzo / Address of consumer(s): ${first ?? BY_HAND}`, { width: WIDTH })
+      for (const line of others) doc.text(line, { width: WIDTH })
+      if (input.buyer.email) doc.text(`Email: ${input.buyer.email}`, { width: WIDTH })
 
       // Signature line
-      const sigY = doc.y
-      doc.moveTo(56, sigY + 24).lineTo(290, sigY + 24).strokeColor('#94a3b8').stroke()
-      doc.moveTo(310, sigY + 24).lineTo(540, sigY + 24).strokeColor('#94a3b8').stroke()
+      const sigY = Math.max(doc.y + 14, y + 90)
+      doc.moveTo(LEFT, sigY + 24).lineTo(290, sigY + 24).strokeColor('#94a3b8').stroke()
+      doc.moveTo(310, sigY + 24).lineTo(RIGHT, sigY + 24).strokeColor('#94a3b8').stroke()
       doc.fontSize(9).fillColor('#64748b')
-      doc.text('Firma del consumatore / Consumer signature', 56, sigY + 28, { width: 234 })
-      doc.text('Data / Date', 310, sigY + 28, { width: 234 })
+      doc.text('Firma del/dei consumatore/i (solo se il presente modulo è notificato in versione cartacea) / Signature of consumer(s) (only if this form is notified on paper)', LEFT, sigY + 28, { width: 234 })
+      doc.text('Data / Date', 310, sigY + 28, { width: 230 })
 
       // Footer (legal disclaimer)
       doc
         .fontSize(8)
         .fillColor('#94a3b8')
-        .text(FOOTER_TEXT_IT, 56, 760, { width: 484, align: 'center' })
+        .text(FOOTER_TEXT_IT, LEFT, FOOT, { width: WIDTH, align: 'center' })
         .moveDown(0.2)
-        .text(FOOTER_TEXT_EN, 56, undefined, { width: 484, align: 'center' })
+        .text(FOOTER_TEXT_EN, LEFT, undefined, { width: WIDTH, align: 'center' })
 
       doc.end()
     } catch (err) {

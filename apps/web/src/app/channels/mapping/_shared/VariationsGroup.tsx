@@ -36,6 +36,8 @@ import { ChevronDown, ChevronRight, Plus } from 'lucide-react'
 import { Button, MappingChip, Radio, Tag } from '@/design-system/primitives'
 import { Banner, Drawer, Listbox, OrderedList } from '@/design-system/components'
 
+import Link from '@/lib/workspaces/Link'
+import { mappingViewHref } from '../files/urls'
 import styles from '../mapping.module.css'
 import type {
   ListingSplitMode, VariationRuleSimulation, VariationRuleView,
@@ -167,19 +169,17 @@ export function VariationsGroup({ channel, market, category, fixtureKey }: Props
           {readError && (
             <Banner
               tone={readError.status === 404 ? 'warning' : 'danger'}
-              title={readError.status === 404 ? 'The variation rule route is not served yet' : 'The variation rule could not load'}
+              title="These rules could not be read"
             >
-              {readError.status === 404
-                ? `GET /api/pim/channel-mapping/${channel}/${market}/variations answered 404. The rule block (VX §11.1 / design §3.7) is VT.1’s to serve; until it does, this group has nothing measured to show and shows nothing. Add ?variationsFixture=canvas to this page’s URL to see the designed group against the canvas.`
-                : readError.message}
+              {readError.status === 404 ? `Nexus has no rules for variations in ${market} yet.` : `${readError.message} Open the page again to try once more.`}
             </Banner>
           )}
           {loading && !view && <span className={styles.contextSub}>Loading the variation rule…</span>}
           {/* R-VT-2 (a): stored keys the server did not recognise, named. Before R-VT-2 an unknown key
               cost the marketplace its entire rule set silently; the rule now is that it is visible. */}
           {view && (view.mappingWarnings?.length ?? 0) > 0 && (
-            <Banner tone="warning" title="This marketplace's stored mapping carries keys the reader does not recognise">
-              {view.mappingWarnings!.join(' · ')}
+            <Banner tone="warning" title="Some saved rules of this market are from an older version">
+              They still count. Nexus could not read {view.mappingWarnings!.length === 1 ? 'one entry' : `${view.mappingWarnings!.length} entries`}: look at the rules below before you save.
             </Banner>
           )}
 
@@ -197,7 +197,7 @@ export function VariationsGroup({ channel, market, category, fixtureKey }: Props
                   <span className={styles.varHint} title={derivationSentence(view)!}>{derivationSentence(view)}</span>
                 )}
                 {view.source !== 'rule' && (
-                  <Button variant="quiet" size="sm" disabled title={view.writeBlockedReason ?? 'A category rule is written by saving this group. The PUT route is VT.1’s.'}>
+                  <Button variant="quiet" size="sm" disabled title={view.writeBlockedReason ?? 'You cannot make a rule for a category here yet. Save this group: it counts for the whole market.'}>
                     <Plus size={13} />{writeRuleLabel(view)}
                   </Button>
                 )}
@@ -321,9 +321,9 @@ export function VariationsGroup({ channel, market, category, fixtureKey }: Props
                   )
                 })}
                 <Button variant="quiet" size="sm" asChild>
-                  <a href={`/channels/mapping/value-maps?channel=${encodeURIComponent(channel)}&market=${encodeURIComponent(market)}`}>
+                  <Link href={mappingViewHref(new URLSearchParams({ channel, market }).toString(), 'values')}>
                     {VARIATIONS_COPY.openValueMaps}
-                  </a>
+                  </Link>
                 </Button>
               </Row>
 
@@ -342,7 +342,7 @@ export function VariationsGroup({ channel, market, category, fixtureKey }: Props
                   disabled={view.previewSkus.length === 0}
                   onChange={() => undefined}
                 />
-                <Button size="sm" disabled title="The preview dock is VX §8 / VT.4’s — nothing on this page composes a payload.">
+                <Button size="sm" disabled title="You cannot look at it from here yet. Open the product, then Variations.">
                   {VARIATIONS_COPY.previewPayload}
                 </Button>
                 <span className={styles.varHint} title={VARIATIONS_COPY.previewHint}>{VARIATIONS_COPY.previewHint}</span>

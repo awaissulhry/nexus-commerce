@@ -41,6 +41,7 @@ beforeAll(async () => {
     await order('t-back', { status: 'DELIVERED', purchaseDate: at(-24 * 20), shippedAt: at(-24 * 18) })
     await db().buyerThread.create({ data: { channel: 'SHOPIFY', threadKey: 'order:t-wrote', orderId: 't-wrote', buyerName: 'Marco Prova', state: 'TO_ANSWER', topic: 'DELIVERY', answerSince: at(-2), answerBy: at(20), clockKind: 'GOAL', lastInAt: at(-2), lastWords: 'segreto' } })
     await db().return.create({ data: { orderId: 't-back', channel: 'SHOPIFY', status: 'REQUESTED' } })
+    await db().purchaseOrder.create({ data: { id: 'po-late', poNumber: 'PO-LATE', status: 'SUBMITTED', submittedAt: at(-24 * 30), expectedDeliveryDate: at(-24 * 6), items: { create: [{ sku: 'glove', productId: 'glove', quantityOrdered: 4, unitCostCents: 100 }] } } })
     await db().channelConnection.create({ data: { id: 'shop', channelType: 'SHOPIFY', displayName: 'prova-shop', isActive: true, authStatus: 'needs_reauth' } })
     await db().channelConnection.create({ data: { id: 'bay', channelType: 'EBAY', displayName: 'prova-bay', isActive: true, authStatus: 'connected', lastSyncAt: at(-0.1) } })
   })
@@ -67,6 +68,10 @@ describe('the list of work', () => {
     expect(view.lines.filter((l) => l.state === 'OPEN').every((l) => l.count! > 0)).toBe(true)
     expect(view.allGood).toEqual(expect.arrayContaining(['reviews', 'approvals', 'tracking numbers']))
     expect(view.lines.find((l) => l.id === 'signins')).toMatchObject({ count: 1, tone: 'danger', examples: [{ words: 'Shopify', detail: 'prova-shop' }], button: { label: 'Sign in again' } })
+  })
+  it('🔴 a late purchase order opens its own window, not the list', async () => {
+    const late = (await inside(() => today(owner))).lines.find((l) => l.examples.some((e) => e.words.startsWith('PO-LATE')))
+    expect(late!.examples[0]).toMatchObject({ words: 'PO-LATE is 6 days late', href: '/fulfillment/replenishment/purchase-orders?view=all&po=po-late' })
   })
   it('🔴 a part that breaks says "Not read", never 0, and the others are there', async () => {
     broken.reviews = true

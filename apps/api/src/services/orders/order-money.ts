@@ -26,8 +26,8 @@ export async function ordersMoney(ids: readonly string[], now = new Date()): Pro
   if (!ids.length) return new Map()
   const ctx = await readingContext()
   const ever = { from: new Date(0), to: new Date(now.getTime() + 60_000) }
-  const [lines, refunds, costs, backRows, frozen] = await Promise.all([readOrders(ids, ctx), readRefunds(ever, ctx, [], ids), readCostBook(ever, ctx, ids), readGoodsBack(ever, ids), frozenCostsOf(ids)])
-  const products = await readProducts([...lines, ...refunds.lines, ...backRows].flatMap((x) => x.productId ?? []))
+  const [lines, refunds, costs, backRows] = await Promise.all([readOrders(ids, ctx), readRefunds(ever, ctx, [], ids), readCostBook(ever, ctx, ids), readGoodsBack(ever, ids)])
+  const [products, frozen] = await Promise.all([readProducts([...lines, ...refunds.lines, ...backRows].flatMap((x) => x.productId ?? [])), frozenCostsOf([...new Set(backRows.flatMap((b) => b.leftWith ?? []))])])
   const [linesOf, refundsOf, backOf] = [groupBy(lines, (l) => l.orderId), groupBy(refunds.lines, (r) => r.orderId), groupBy(backRows, (b) => b.orderId)]
   const today = dayOf(now, ctx.place.timeZone)
   const range = rangeOfDays(today, today, ctx.place.timeZone)
@@ -37,7 +37,7 @@ export async function ordersMoney(ids: readonly string[], now = new Date()): Pro
     const lineCosts: LineCosts[] = orderCosts(own, own[0].market, costs, products, ctx.perEuro)
     const book: Book = {
       range, lines: own, costs: lineCosts, refunds: refundsOf.get(orderId) ?? [], unknownRefunds: [], ads: NO_ADS as Book['ads'], products, withCosts: true,
-      back: (backOf.get(orderId) ?? []).map((b) => { const one = frozen.get(`${orderId}|${b.productId}`) ?? products.get(b.productId)?.costCents ?? null; return { returnId: b.returnId, day: today, channel: b.channel, market: own[0].market, country: own[0].country, sku: b.sku, productId: b.productId, pieces: b.pieces, costEur: one === null ? null : Math.round(one * b.pieces) } }),
+      back: (backOf.get(orderId) ?? []).map((b) => { const one = frozen.get(`${b.leftWith}|${b.productId}`) ?? products.get(b.productId)?.costCents ?? null; return { returnId: b.returnId, day: today, channel: b.channel, market: own[0].market, country: own[0].country, sku: b.sku, productId: b.productId, pieces: b.pieces, costEur: one === null ? null : Math.round(one * b.pieces) } }),
     }
     out.set(orderId, moneyOf(own, book, refunds.unknown.some((u) => u.orderId === orderId)))
   }

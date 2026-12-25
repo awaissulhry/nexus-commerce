@@ -21,6 +21,7 @@ import {
 } from '@/components/insights'
 import { cn } from '@/lib/utils'
 import { getBackendUrl } from '@/lib/backend-url'
+import { fileUrl } from '@/lib/file-url'
 
 interface RfmSegment {
   key: string
@@ -170,7 +171,7 @@ export default function CustomersClient() {
     const qs = buildQuery(filterState)
     qs.set('format', 'csv')
     window.open(
-      `${getBackendUrl()}/api/insights/customers?${qs.toString()}`,
+      fileUrl(`/api/insights/customers?${qs.toString()}`),
       '_blank',
     )
   }

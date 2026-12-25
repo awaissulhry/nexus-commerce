@@ -34,7 +34,7 @@ export default function PoApproveClient({ token }: { token: string }) {
     return (
       <PublicSheet company={null}>
         {link.fail
-          ? <PublicEnd icon={<Unlink size={40} className={s.warn} aria-hidden />} title={link.fail === 'unknown' ? 'This link does not work any more' : 'The order did not load'} words={link.fail === 'unknown' ? 'Open Purchase orders in Nexus, or ask the person who sent you the mail.' : 'Check your internet and try again.'}>
+          ? <PublicEnd icon={<Unlink size={40} className={s.warn} aria-hidden />} title={link.fail === 'unknown' ? 'This link does not work any more' : 'The order did not load'} words={link.fail === 'unknown' ? 'The order was changed, or a newer mail was sent. Open the newest mail, or Purchase orders in Nexus.' : 'Check your internet and try again.'}>
               {link.fail === 'load' && <Button size="lg" touch onClick={() => void link.load()}><RotateCw size={16} aria-hidden /> Try again</Button>}
             </PublicEnd>
           : <div className={s.reading}><Spinner /></div>}
@@ -47,8 +47,8 @@ export default function PoApproveClient({ token }: { token: string }) {
     setFailed(!a.ok && a.code === 'FAILED')
     if (a.ok) { setSaysNo(false); setSent(sentWords(a.body)) }
   }
-  const total = centsWords(o.totalCents, o.currencyCode)
-  const yes = <Button variant="primary" size="lg" touch className={narrow ? s.barYes : s.big} heldReason={link.busy ? 'Working…' : null} onClick={() => void press('approve')}>{link.busy === 'approve' ? <Spinner size={16} /> : <Check size={16} aria-hidden />} Yes, order it · {total}</Button>
+  const total = o.totalCents === null ? 'total not known' : centsWords(o.totalCents, o.currencyCode)
+  const yes = <Button variant="primary" size="lg" touch className={narrow ? s.barYes : s.big} heldReason={link.busy ? 'Working…' : o.totalCents === null ? 'A line has no price yet. Ask the person who made the order.' : null} onClick={() => void press('approve')}>{link.busy === 'approve' ? <Spinner size={16} /> : <Check size={16} aria-hidden />} Yes, order it · {total}</Button>
   const no = <Button size={narrow ? undefined : 'lg'} touch onClick={() => setSaysNo(true)}><X size={16} aria-hidden /> No</Button>
   const place = o.deliverTo
   return (
@@ -74,8 +74,8 @@ export default function PoApproveClient({ token }: { token: string }) {
         <div><dt><CalendarDays size={14} aria-hidden /> We need it by</dt><dd>{o.expectedDeliveryDate ? dayWords(o.expectedDeliveryDate, 'en') : 'Not set'}</dd></div>
         <div><dt><MapPin size={14} aria-hidden /> Send it to</dt><dd>{place?.city ?? place?.lines[0] ?? 'Not set'}{place?.city && place.lines.length > 0 && <span className={s.address}>{place.lines.join(', ')}</span>}</dd></div>
       </dl>
-      {o.groups.map((g) => <PublicLine key={g.key} group={g} currency={o.currencyCode} words={{ ...WORDS.en, yourNumber: 'Their number' }} />)}
-      <p className={s.total}><span>Total · {o.pieces.toLocaleString('en-GB')} pieces</span><b>{total}</b></p>
+      {o.groups.map((g) => <PublicLine key={g.key} group={g} currency={o.currencyCode} words={{ ...WORDS.en, yourNumber: 'Their number' }} lang="en" />)}
+      <p className={s.total}><span>Total · {o.pieces.toLocaleString('en-GB')} {o.pieces === 1 ? 'piece' : 'pieces'}</span><b>{total}</b></p>
       {o.notes && <p className={s.note}><b>Note to the supplier:</b> {o.notes}</p>}
       {o.state === 'ask' && !saysNo && (narrow ? <PortalActionBar aboveBottomBar={false} className={s.bar} label="Your answer" secondary={<>{no}{yes}</>} /> : <div className={s.actions}>{yes}{no}</div>)}
     </PublicSheet>

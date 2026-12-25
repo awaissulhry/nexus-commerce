@@ -6,7 +6,7 @@
  *   fee       what Amazon says for this very product (`referralFeePercent`, `estimatedFbaFee`), else the share this business
  *             really paid in 90 days, else the list price of the channel
  *   shipping  the usual label to that country; nothing for a parcel that Amazon sends: it is in the fee
- *   returns   of 100 € sold in the last 90 days (without VAT), how much went back to buyers
+ *   returns   of 100 € sold in the last 90 days (without VAT), how much went back to buyers; 3 % while there are few orders
  */
 import type { PriceParts } from '@nexus/shared/price-keep'
 import { WorkspaceCache } from '../../../lib/workspace-cache.js'
@@ -22,7 +22,7 @@ export interface PriceBook {
   today: string
   costs: Pick<CostBook, 'feeShare' | 'usualLabel'>
   returnsShare: number
-  /** Orders behind the share of returns; below 20 it says too little and counts as 0. */
+  /** Orders behind the share of returns; below 20 it says too little, and 3 % is taken. */
   returnsKnown: boolean
   /** Pieces sold in the last 30 days, with today. */
   sold: ReadonlyMap<string, number>
@@ -30,6 +30,8 @@ export interface PriceBook {
 
 const KEEP_MS = 10 * 60_000
 const MIN_ORDERS = 20
+/** Too few orders to know: a new shop gets something back too, so a price is not worked out as if nothing ever did. */
+export const USUAL_RETURNS = 0.03
 const books = new WorkspaceCache<'book', { at: number; book: Promise<PriceBook> }>(1)
 
 export function priceBook(now = new Date(), fresh = false): Promise<PriceBook> {
@@ -58,7 +60,7 @@ async function readPriceBook(now: Date): Promise<PriceBook> {
   }
   const back = refunds.lines.reduce((s, r) => s + (r.netEur ?? 0), 0)
   const returnsKnown = orders.size >= MIN_ORDERS && sales > 0
-  return { ctx, today, costs, returnsShare: returnsKnown ? Math.min(0.5, Math.round((back / sales) * 1000) / 1000) : 0, returnsKnown, sold }
+  return { ctx, today, costs, returnsShare: returnsKnown ? Math.min(0.5, Math.round((back / sales) * 1000) / 1000) : USUAL_RETURNS, returnsKnown, sold }
 }
 
 export interface PartsInput {

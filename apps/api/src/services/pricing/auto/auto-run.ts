@@ -103,7 +103,7 @@ export function wishesOf(rule: RuleLike, table: PriceTable, seen: Seen, home: st
     const amazon = s.column.channel === 'AMAZON' ? undefined : [`AMAZON:${s.column.market}`, `AMAZON:${home}`].map((key) => [table.columns.find((c) => c.key === key), s.size.cells[key]] as const).find(([c, cell]) => c && cell && !cell.off && cell.normalCents !== null && c.currency === s.column.currency)?.[1]
     const stock = seen.stock.get(s.size.productId)
     const facts: RuleFacts = {
-      cell: s.cell, currency: s.column.currency, parts: s.cell.parts === null ? null : table.parts[s.cell.parts], box: box && s.column.channel === 'AMAZON' ? { ours: box.ours, lowestCents: box.lowestCents } : null, amazonCents: amazon?.normalCents ?? null,
+      cell: s.cell, minMargin: s.size.minMargin, currency: s.column.currency, parts: s.cell.parts === null ? null : table.parts[s.cell.parts], box: box && s.column.channel === 'AMAZON' ? { ours: box.ours, lowestCents: box.lowestCents } : null, amazonCents: amazon?.normalCents ?? null,
       stock: stock?.here ?? 0, stockDays: stock && s.size.sold > 0 ? Math.round(stock.here / (s.size.sold / 30)) : null, arrivesInDays: stock?.arrivesInDays ?? null, answeredDaysAgo: seen.answered.get(`${rule.id}|${s.cell.listingId}`) ?? null,
     }
     const amazonBox = s.column.channel === 'AMAZON' ? box : undefined

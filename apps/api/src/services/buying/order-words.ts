@@ -19,7 +19,7 @@ export const pdfLanguage = (language: OrderLanguage): 'en' | 'it' => (language =
 
 export function moneyWords(cents: number, currency: string, language: OrderLanguage = 'en'): string {
   try {
-    return new Intl.NumberFormat(LOCALES[language], { style: 'currency', currency, currencyDisplay: 'narrowSymbol' }).format(cents / 100)
+    return new Intl.NumberFormat(LOCALES[language], { style: 'currency', currency, currencyDisplay: 'narrowSymbol', useGrouping: true }).format(cents / 100)
   } catch {
     return `${(cents / 100).toFixed(2)} ${currency}`
   }
@@ -66,8 +66,8 @@ const WORDS: Record<OrderLanguage, Words> = {
   en: {
     subject: { ORDER: (f) => `Purchase order ${f.number} from ${f.company}`, CHANGE: (f) => `Changed: purchase order ${f.number} from ${f.company}`, CANCEL: (f) => `Cancelled: purchase order ${f.number} from ${f.company}` },
     text: {
-      ORDER: (f, day, money) => `${hello('Hello', f)}, here is our order ${f.number}: ${f.pieces} pieces${money ? `, ${money}` : ''}${f.city ? `, to our warehouse in ${f.city}` : ''}${day ? ` before ${day}` : ''}. Please open the link and press Confirm, or tell us another date. You do not need a login.`,
-      CHANGE: (f, day, money) => `${hello('Hello', f)}, we changed our order ${f.number}. It is now: ${f.pieces} pieces${money ? `, ${money}` : ''}${f.city ? `, to our warehouse in ${f.city}` : ''}${day ? ` before ${day}` : ''}. The older link does not work any more. Please open this link and press Confirm, or tell us another date.`,
+      ORDER: (f, day, money) => `${hello('Hello', f)}, here is our order ${f.number}: ${f.pieces} ${f.pieces === 1 ? 'piece' : 'pieces'}${money ? `, ${money}` : ''}${f.city ? `, to our warehouse in ${f.city}` : ''}${day ? ` by ${day}` : ''}. Please open the link and press Confirm, or tell us another date. You do not need a login.`,
+      CHANGE: (f, day, money) => `${hello('Hello', f)}, we changed our order ${f.number}. It is now: ${f.pieces} ${f.pieces === 1 ? 'piece' : 'pieces'}${money ? `, ${money}` : ''}${f.city ? `, to our warehouse in ${f.city}` : ''}${day ? ` by ${day}` : ''}. The older link does not work any more. Please open this link and press Confirm, or tell us another date.`,
       CANCEL: (f) => `${hello('Hello', f)}, we cancel our order ${f.number}. Please do not make or send these goods.${f.reason ? ` Reason: ${f.reason}` : ''}`,
     },
     noteHead: 'Note', pdf: 'The order is attached as a PDF.', noPdf: 'All lines stand on the page behind the link.',
@@ -76,8 +76,8 @@ const WORDS: Record<OrderLanguage, Words> = {
   it: {
     subject: { ORDER: (f) => `Ordine di acquisto ${f.number} di ${f.company}`, CHANGE: (f) => `Modificato: ordine di acquisto ${f.number} di ${f.company}`, CANCEL: (f) => `Annullato: ordine di acquisto ${f.number} di ${f.company}` },
     text: {
-      ORDER: (f, day, money) => `${hello('Buongiorno', f)}, ecco il nostro ordine ${f.number}: ${f.pieces} pezzi${money ? `, ${money}` : ''}${f.city ? `, consegna a ${f.city}` : ''}${day ? ` entro il ${day}` : ''}. Aprite il link e premete Conferma, oppure indicate un’altra data. Non serve un login.`,
-      CHANGE: (f, day, money) => `${hello('Buongiorno', f)}, abbiamo modificato il nostro ordine ${f.number}. Ora è: ${f.pieces} pezzi${money ? `, ${money}` : ''}${f.city ? `, consegna a ${f.city}` : ''}${day ? ` entro il ${day}` : ''}. Il link precedente non funziona più. Aprite questo link e premete Conferma, oppure indicate un’altra data.`,
+      ORDER: (f, day, money) => `${hello('Buongiorno', f)}, ecco il nostro ordine ${f.number}: ${f.pieces} ${f.pieces === 1 ? 'pezzo' : 'pezzi'}${money ? `, ${money}` : ''}${f.city ? `, consegna a ${f.city}` : ''}${day ? ` entro il ${day}` : ''}. Aprite il link e premete Conferma, oppure indicate un’altra data. Non serve un login.`,
+      CHANGE: (f, day, money) => `${hello('Buongiorno', f)}, abbiamo modificato il nostro ordine ${f.number}. Ora è: ${f.pieces} ${f.pieces === 1 ? 'pezzo' : 'pezzi'}${money ? `, ${money}` : ''}${f.city ? `, consegna a ${f.city}` : ''}${day ? ` entro il ${day}` : ''}. Il link precedente non funziona più. Aprite questo link e premete Conferma, oppure indicate un’altra data.`,
       CANCEL: (f) => `${hello('Buongiorno', f)}, annulliamo il nostro ordine ${f.number}. Vi preghiamo di non produrre e non spedire questa merce.${f.reason ? ` Motivo: ${f.reason}` : ''}`,
     },
     noteHead: 'Nota', pdf: 'L’ordine è allegato in PDF.', noPdf: 'Tutte le righe sono sulla pagina del link.',
@@ -86,8 +86,8 @@ const WORDS: Record<OrderLanguage, Words> = {
   zh: {
     subject: { ORDER: (f) => `${f.company} 采购订单 ${f.number}`, CHANGE: (f) => `已更改：${f.company} 采购订单 ${f.number}`, CANCEL: (f) => `已取消：${f.company} 采购订单 ${f.number}` },
     text: {
-      ORDER: (f, day, money) => `${f.contact ? `${f.contact}，` : ''}您好，这是我们的订单 ${f.number}：${f.pieces} 件${money ? `，${money}` : ''}${f.city ? `，送至我们在 ${f.city} 的仓库` : ''}${day ? `，请在 ${day} 之前交货` : ''}。请打开链接并点击“确认”，或告诉我们其他日期。无需登录。`,
-      CHANGE: (f, day, money) => `${f.contact ? `${f.contact}，` : ''}您好，我们更改了订单 ${f.number}。现在为：${f.pieces} 件${money ? `，${money}` : ''}${f.city ? `，送至我们在 ${f.city} 的仓库` : ''}${day ? `，请在 ${day} 之前交货` : ''}。旧链接已失效。请打开此链接并点击“确认”，或告诉我们其他日期。`,
+      ORDER: (f, day, money) => `${f.contact ? `${f.contact}，` : ''}您好，这是我们的订单 ${f.number}：${f.pieces} 件${money ? `，${money}` : ''}${f.city ? `，送至我们在 ${f.city} 的仓库` : ''}${day ? `，请在 ${day} 或之前交货` : ''}。请打开链接并点击“确认”，或告诉我们其他日期。无需登录。`,
+      CHANGE: (f, day, money) => `${f.contact ? `${f.contact}，` : ''}您好，我们更改了订单 ${f.number}。现在为：${f.pieces} 件${money ? `，${money}` : ''}${f.city ? `，送至我们在 ${f.city} 的仓库` : ''}${day ? `，请在 ${day} 或之前交货` : ''}。旧链接已失效。请打开此链接并点击“确认”，或告诉我们其他日期。`,
       CANCEL: (f) => `${f.contact ? `${f.contact}，` : ''}您好，我们取消订单 ${f.number}。请不要生产或发送这些货物。${f.reason ? `原因：${f.reason}` : ''}`,
     },
     noteHead: '备注', pdf: '订单 PDF（英文）见附件。', noPdf: '所有明细都在链接页面上。',
@@ -95,9 +95,11 @@ const WORDS: Record<OrderLanguage, Words> = {
   },
 }
 
+/** A total of 0: only an order of which every line is free of charge goes out with it (line-price.ts). */
+const FREE: Record<OrderLanguage, string> = { en: 'free of charge', it: 'gratuito', zh: '免费' }
 /** The one text of the mail, without the link. `withMoney: false`: the same words without the total, for a page or a time line that people without the money right read too. */
 export function mailText(f: MailFacts, language: OrderLanguage, withMoney = true): string {
-  return WORDS[language].text[f.kind](f, f.by ? dayWords(f.by, language) : null, withMoney ? moneyWords(f.totalCents, f.currency, language) : '')
+  return WORDS[language].text[f.kind](f, f.by ? dayWords(f.by, language) : null, withMoney ? (f.totalCents ? moneyWords(f.totalCents, f.currency, language) : FREE[language]) : '')
 }
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
 

@@ -36,6 +36,15 @@ export interface Skipped { orderId?: string; reason: string; detail?: string }
 export const noParcel = (skipped: readonly Skipped[] | undefined): boolean => !!skipped?.some((skip) => skip.reason === 'NO_SHIPMENT')
 export const skippedWords = (skipped: readonly Skipped[] | undefined, fallback: string): string => skipped?.find((skip) => skip.detail)?.detail ?? fallback
 
+/** The labels a cancel could not void: they stay paid. The server names them (order-cancellation/index.ts `labelsPaid`). */
+export interface PaidLabel { carrier: string; tracking: string | null; costCents: number | null; why: string }
+/** The words after a cancel; null = every label is void, nothing more to say. */
+export function paidLabelWords(number: string, labels: readonly PaidLabel[] | null | undefined): string | null {
+  if (!labels?.length) return null
+  const names = labels.map((l) => [l.carrier, l.tracking, l.costCents === null ? null : `€${(l.costCents / 100).toFixed(2)}`].filter(Boolean).join(' '))
+  return `Order ${number} is cancelled, but ${names.length === 1 ? 'a label is' : `${names.length} labels are`} still paid: ${names.join(', ')}. Do not use ${names.length === 1 ? 'it' : 'them'}. Cancel ${names.length === 1 ? 'it' : 'them'} at the carrier.`
+}
+
 /** What a cancel from here costs, said before the press. */
 export function cancelCost(channel: string): { tone: 'warning' | 'info'; title: string; words: string } {
   if (channel === 'AMAZON') return { tone: 'warning', title: 'A cancel from here counts against the shop.', words: 'Better: ask the buyer to press “Cancel items” in “Your Orders”. Their own cancel does not count.' }

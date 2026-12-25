@@ -44,9 +44,16 @@ describe('sizeSteps', () => {
     expect([sizeSteps({ ...base, kind: 'QUESTION' }).steps, sizeSteps({ ...base, kind: 'UNCLEAR' }).steps]).toEqual([[], []])
   })
 
-  it('Amazon ships it, or it has left: only the free return', () => {
+  it('Amazon ships it, or it has left: only the return, and who pays the way back only when a rule says it', () => {
     expect(sizeSteps({ ...base, ships: 'AMAZON' }).steps.map((s) => s.id)).toEqual(['return'])
-    expect(sizeSteps({ ...base, channel: 'EBAY', shipped: true }).steps.map((s) => s.id)).toEqual(['return'])
+    const back = (wayBack?: SizeStepsInput['wayBack'], channel = 'EBAY') => sizeSteps({ ...base, channel, shipped: true, wayBack }).steps[0]
+    expect(back({ pays: 'BUYER', days: 14 })).toMatchObject({ id: 'return', title: 'Offer a return', what: 'They send M back and order L. They pay the way back.', held: null })
+    expect(back({ pays: 'BUYER', days: 14 }).warn).toBeUndefined()
+    expect(back({ pays: 'US', days: 30 }).what).toBe('They send M back and order L. We pay the way back.')
+    // Nobody knows it: the page says so, because the text does not.
+    expect(back()).toMatchObject({ what: 'They send M back and order L.', warn: expect.stringContaining('Nexus does not know who pays') })
+    expect(back({ pays: null, days: null }, 'AMAZON').warn).toContain('Amazon decides who pays')
+    expect(back({ pays: 'BUYER', days: 14, notTaken: true }).held).toContain('not taken back')
   })
 
   it('"Send it anyway": grey while the switch is off; then it swaps the piece and warns that the order keeps its size', () => {

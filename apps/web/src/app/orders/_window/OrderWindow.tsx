@@ -15,6 +15,7 @@ import { Banner, useNarrow } from '@/design-system/components'
 import { NextStepHero } from '@/design-system/components/NextStepHero'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
+import { useAuth } from '@/lib/auth/AuthProvider'
 import { useToastOverWindow } from '@/lib/toast-over-window'
 import Link from '@/lib/workspaces/Link'
 import { moneyWords } from '../../fulfillment/_lib/money'
@@ -72,6 +73,7 @@ export function OrderWindow(props: OrderWindowProps) {
   const [tab, setTab] = useQuick<OrderTab>(props.tab, props.onTab)
   const { onClose } = props
   const narrow = useNarrow()
+  const { has } = useAuth()
   const list = useOrderList()
   const { data: order, error, status, refresh } = useOrder(id)
   const known = orderListRow(list, id)
@@ -132,7 +134,9 @@ export function OrderWindow(props: OrderWindowProps) {
   } else {
     lead = (
       <div className={s.lead}>
-        {tab !== 'messages' && (need ? (
+        {tab !== 'messages' && (order.inTrash ? (
+          <NextStepHero tone="warning" icon="alert" title="This order is in the trash" description="No list and no ship queue shows it." action={<Button variant="primary" touch={narrow} heldReason={has('orders.edit') ? working : 'You do not have the right for this. Ask the owner.'} onClick={() => acts.run('put_back', order.row)}>Put back</Button>} />
+        ) : need ? (
           <NextStepHero tone={need.tone === 'success' ? 'neutral' : need.tone} title={need.title} description={needWords(order.needs)}
             action={need.verbs.length ? <span className={s.heroBtns}>{need.verbs.map((verb, i) => <Button key={verb.id} variant={i === 0 ? 'primary' : 'secondary'} touch={narrow} heldReason={verb.held ?? working} onClick={() => acts.press(verb, order.row)}>{verb.label}</Button>)}</span> : undefined} />
         ) : <ShipHero order={order} shipping={shipping} narrow={narrow} />)}

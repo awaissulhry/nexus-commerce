@@ -15,6 +15,7 @@
 
 import { useEffect } from 'react'
 import { getBackendUrl } from '@/lib/backend-url'
+import { keptTab } from '@/lib/workspaces/kept'
 
 export type MarketingEventType =
   | 'campaign.mutated'
@@ -62,7 +63,7 @@ export function useMarketingEvents(
     const lastEventKey = 'nexus.marketing.events.lastTs.v1'
     const initialSince = (() => {
       try {
-        const raw = sessionStorage.getItem(lastEventKey)
+        const raw = keptTab.get(lastEventKey)
         return raw ? Number(raw) : 0
       } catch {
         return 0
@@ -71,7 +72,7 @@ export function useMarketingEvents(
 
     const rememberTs = (ts: number) => {
       try {
-        sessionStorage.setItem(lastEventKey, String(ts))
+        keptTab.set(lastEventKey, String(ts))
       } catch {
         // sessionStorage unavailable (private mode) — replay just won't work
       }

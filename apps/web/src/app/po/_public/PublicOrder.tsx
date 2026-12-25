@@ -4,8 +4,8 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { Thumbnail, useNarrow } from '@/design-system/components'
 import { OutsideSheet } from '../../_outside/OutsideFrame'
-import { centsWords } from '../../fulfillment/_lib/money'
 import type { PublicCompany, PublicGroup } from './publicTypes'
+import { countWords, moneyWords, type PublicLang } from './publicWords'
 import s from './publicOrder.module.css'
 
 /** The common frame of the pages outside (`app/_outside`), with the buying company on top. */
@@ -13,7 +13,7 @@ export function PublicSheet({ company, aside, lang, children }: { company: Publi
   return <OutsideSheet who={company} aside={aside} lang={lang}>{children}</OutsideSheet>
 }
 
-export interface LineWords { pieces: string; each: string; total: string; yourNumber: string; andSize: string }
+export interface LineWords { pieces: string; piece: string; each: string; total: string; yourNumber: string; andSize: string; free: string; notKnown: string }
 
 /** Their numbers in one line: the same for every size, or "S2-AB-" and then the size. Null: they differ, so each size shows its own. */
 export function numberWords(cells: ReadonlyArray<{ label: string; theirNumber: string | null }>, sku: string, andSize: string): string | null | undefined {
@@ -25,15 +25,15 @@ export function numberWords(cells: ReadonlyArray<{ label: string; theirNumber: s
 }
 
 /** One product colour: its sizes with their pieces, then "390 pieces × $14.20 each". */
-export function PublicLine({ group, currency, words }: { group: PublicGroup; currency: string; words: LineWords }) {
+export function PublicLine({ group, currency, words, lang }: { group: PublicGroup; currency: string; words: LineWords; lang: PublicLang }) {
   const narrow = useNarrow()
   const cells = group.cells.filter((c) => c.quantity > 0)
-  const perSize = group.eachCents == null && cells.some((c) => c.eachCents != null)
+  const perSize = group.eachCents == null && cells.some((c) => c.eachCents != null || c.free)
   const number = numberWords(cells, group.sku, words.andSize)
   const notes = cells.filter((c) => c.note)
   // Every size must be seen: on a phone more than seven columns go on in a second table under the first.
   const columns = [
-    ...cells.map((c) => ({ id: c.sku, label: c.label, quantity: c.quantity, each: c.eachCents == null ? '—' : centsWords(c.eachCents, currency), number: c.theirNumber ?? '—', all: undefined as string | undefined })),
+    ...cells.map((c) => ({ id: c.sku, label: c.label, quantity: c.quantity, each: c.free ? words.free : c.eachCents == null ? words.notKnown : moneyWords(c.eachCents, currency, lang), number: c.theirNumber ?? '—', all: undefined as string | undefined })),
     { id: 'all', label: words.total, quantity: group.pieces, each: words.each, number: words.yourNumber, all: s.all },
   ]
   const most = narrow ? 7 : 16
@@ -52,14 +52,14 @@ export function PublicLine({ group, currency, words }: { group: PublicGroup; cur
       {parts.map((part, i) => (
         <div key={part[0].id} role="table" aria-label={parts.length > 1 ? `${group.name}, ${i + 1} / ${parts.length}` : group.name} className={s.sizes} style={{ '--cols': cols } as CSSProperties}>
           <div role="row" className={s.head}>{part.map((c) => <span role="columnheader" key={c.id}>{c.label}</span>)}</div>
-          <div role="row" className={s.counts}>{part.map((c) => <span role="cell" key={c.id} className={c.all}>{c.quantity.toLocaleString('en-GB')}</span>)}</div>
+          <div role="row" className={s.counts}>{part.map((c) => <span role="cell" key={c.id} className={c.all}>{countWords(c.quantity, lang)}</span>)}</div>
           {perSize && <div role="row" className={s.small}>{part.map((c) => <span role="cell" key={c.id} className={c.all}>{c.each}</span>)}</div>}
           {number === null && <div role="row" className={s.small}>{part.map((c) => <span role="cell" key={c.id} className={c.all ?? s.mono}>{c.number}</span>)}</div>}
         </div>
       ))}
       <p className={s.price}>
-        <span>{group.pieces.toLocaleString('en-GB')} {words.pieces}{group.eachCents != null && <> × {centsWords(group.eachCents, currency)} {words.each}</>}</span>
-        {group.sumCents != null && <b>{centsWords(group.sumCents, currency)}</b>}
+        <span>{countWords(group.pieces, lang)} {group.pieces === 1 ? words.piece : words.pieces}{group.eachCents != null && !group.free && <> × {moneyWords(group.eachCents, currency, lang)} {words.each}</>}</span>
+        <b>{group.free ? words.free : group.sumCents == null ? words.notKnown : moneyWords(group.sumCents, currency, lang)}</b>
       </p>
       {notes.length > 0 && <p className={s.lineNote}>{notes.map((c) => <span key={c.sku}><b>{c.label}:</b> {c.note}</span>)}</p>}
     </section>

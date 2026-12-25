@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseReceiveParams, receiveHref } from '../_lib/inboundParams'
 import {
-  NO_ANSWER, NO_SPLIT, afterSaveWords, applyOverChoice, deskOrderWords, deskRows, dockUnits, doneSummary, fillAllBody, keysBooked, lastReceiptValues,
+  NO_ANSWER, NO_SPLIT, afterSaveWords, applyOverChoice, deskOrderWords, deskRows, dockUnits, doneSummary, inOfExpected, fillAllBody, keysBooked, lastReceiptValues,
   lineForCode, lineTags, lineTitle, movedDetail, movedTitle, movementOf, newTapKey, overChoices, overReceipt, overShipmentBody, partKeys,
   qcLeader, receiveAnswer, receiveBody, releaseBody, releaseWords, saveHeld, saveLine, saveWords, scrapBody, shipmentTotals, splitForCount, splitSum,
   totalsWords, unitCostWords,
@@ -246,6 +246,20 @@ describe('the desk, urgent first (X07)', () => {
     expect(rows.here[0].urgent).toEqual(out)
     expect(deskOrderWords(rows)).toBe('Urgent first, then oldest expected')
     expect(deskOrderWords(deskRows(list.map((s) => ({ ...s, urgentSkus: null })), now))).toBe('Oldest expected first')
+  })
+})
+
+describe('too many of one size, none of another', () => {
+  const mixed = () => ship({ items: [
+    line({ id: 'D', quantityExpected: 10, quantityReceived: 20, quantityPassed: 20, quantityHeld: 0, quantityFailed: 0 }),
+    line({ id: 'E', quantityExpected: 10, quantityReceived: 0, quantityPassed: 0, quantityHeld: 0, quantityFailed: 0 }),
+  ] })
+  it('the bar and the words say 10 of 20 are in, 10 too many and 10 still to go', () => {
+    const t = shipmentTotals(mixed())
+    expect([t.received, t.over, t.toGo, inOfExpected(t)]).toEqual([20, 10, 10, 10])
+    expect(totalsWords(t)).toBe('10 of 20 units · 10 too many · 10 to go')
+    const d = doneSummary(mixed())
+    expect([d.received, d.expected, d.receivedWords, d.intoStock, d.toGoWords]).toEqual([10, 20, '50 % · 10 too many', 20, '1 line'])
   })
 })
 

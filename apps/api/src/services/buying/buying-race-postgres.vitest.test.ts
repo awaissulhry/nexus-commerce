@@ -70,4 +70,43 @@ describe.skipIf(!concurrentDatabaseUrl())(`Buying at the same moment (needs ${CO
       } else expect(after.status).toBe('SUBMITTED')
     }
   }, 60_000)
+
+  it('a late rate, by four servers at once: the pieces get their cost once, with one line of history', async () => {
+    const { ensureDeliveryRate, settleLayerCosts } = await import('../supply/goods-cost.js')
+    const db = database.client
+    const made = await inside(async () => {
+      const place = await db.stockLocation.create({ data: { code: 'RACE', name: 'Race place', type: 'WAREHOUSE' } as never })
+      const product = await db.product.create({ data: { sku: 'RACE-YEN', name: 'Test race goods', basePrice: 10, costPrice: 5 } as never })
+      const shipment = await db.inboundShipment.create({ data: { type: 'SUPPLIER', status: 'RECEIVED', reference: 'race-yen', currencyCode: 'JPY', items: { create: [{ sku: 'RACE-YEN', productId: product.id, quantityExpected: 6, quantityReceived: 6, unitCostCents: 100_000 }] } } as never, include: { items: true } })
+      const move = await db.stockMovement.create({ data: { productId: product.id, change: 6, balanceAfter: 6, reason: 'INBOUND_RECEIVED', referenceType: 'InboundShipment', referenceId: shipment.id, locationId: place.id } as never })
+      await db.inboundReceipt.create({ data: { inboundShipmentItemId: (shipment as unknown as { items: Array<{ id: string }> }).items[0].id, quantity: 6, stockMovementId: move.id } })
+      await db.stockCostLayer.create({ data: { productId: product.id, locationId: place.id, unitCost: '5.0000', unitsReceived: 6, unitsRemaining: 6, receivedAt: new Date(), stockMovementId: move.id, costUnsure: 'NO_RATE' } as never })
+      await db.fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'JPY', rate: 160, asOf: new Date(new Date().toISOString().slice(0, 10)) } })
+      return { product: product.id, shipment: shipment.id }
+    })
+    const got = await many(4, (i) => (i % 2 ? ensureDeliveryRate(made.shipment).then(() => settleLayerCosts()) : settleLayerCosts()))
+    expect(got.reduce((n, g) => n + g.layers, 0)).toBe(1)
+    await inside(async () => {
+      const layer = await db.stockCostLayer.findFirstOrThrow({ where: { productId: made.product } })
+      expect([Number(layer.unitCost), layer.costUnsure]).toEqual([6.25, null])
+      expect(await db.auditLog.count({ where: { entityId: made.shipment, action: 'cost-set' } })).toBe(1)
+      expect(await db.auditLog.count({ where: { entityId: made.shipment, action: 'costs' } })).toBe(1)
+      expect((await db.product.findUniqueOrThrow({ where: { id: made.product } })).weightedAvgCostCents).toBe(625)
+    })
+  }, 60_000)
+
+  it('"They were dollars" pressed by two people at once: said once, and nothing is turned twice', async () => {
+    const { sayOldPrices } = await import('./old-prices.js')
+    const db = database.client
+    const id = await inside(async () => {
+      const supplier = await db.supplier.create({ data: { name: 'Race dollar factory', defaultCurrency: 'USD' } as never })
+      const product = await db.product.create({ data: { sku: 'RACE-USD', name: 'Test race dollar', basePrice: 10 } as never })
+      await db.supplierProduct.create({ data: { supplierId: supplier.id, productId: product.id, costCents: 4000, currencyCode: 'EUR' } as never })
+      await db.fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'USD', rate: 1.25, asOf: new Date(new Date().toISOString().slice(0, 10)) } })
+      return supplier.id
+    })
+    const said = await Promise.allSettled([1, 2, 3].map(() => inside(() => sayOldPrices(id, { is: 'euro', count: 1 }, null))))
+    expect(said.filter((s) => s.status === 'fulfilled')).toHaveLength(1)
+    expect(await inside(() => db.supplierProduct.findFirstOrThrow({ where: { supplierId: id } }))).toMatchObject({ costCents: 5000, currencyCode: 'USD' })
+  }, 60_000)
 })

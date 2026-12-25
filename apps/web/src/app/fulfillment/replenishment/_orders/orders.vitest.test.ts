@@ -54,7 +54,7 @@ describe('the window of one order', () => {
   it('says what is so now, for every next step', () => {
     const title = (over: Record<string, unknown>) => heroOf(win(over), NOW).title
     expect(title({})).toBe('Ready to send')
-    expect(title({ rows: [{ ...win({}).rows[0], cells: [{ productId: 'p', sku: 'T-M', label: 'M', quantity: 40, unitCostCents: 0 }] }] })).toBe('A price is missing')
+    expect(title({ next: 'add_price', rows: [{ ...win({}).rows[0], cells: [{ productId: 'p', sku: 'T-M', label: 'M', quantity: 40, unitCostCents: 0 }] }] })).toBe('A price is missing')
     expect(title({ state: 'waits_for_yes' })).toBe('Your yes is missing')
     expect(title({ state: 'waits_for_yes', yes: { reason: 'LIMIT', limitCents: 800_000, mayApprove: false, askedPerson: 'Test person' } })).toBe('Waits for Test person')
     expect(title({ next: 'send_again', mail: { word: 'failed' } })).toBe('The mail did not arrive')

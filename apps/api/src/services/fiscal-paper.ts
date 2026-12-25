@@ -48,13 +48,13 @@ export interface PaperSums {
 export interface PaperOrder extends MoneyOrder {
   channelOrderId?: string
   currencyCode?: string | null
-  items: ReadonlyArray<MoneyItem & { sku: string; orderedSku: string | null; itVatRatePct?: unknown }>
+  items: ReadonlyArray<MoneyItem & { sku: string; orderedSku: string | null; itVatRatePct?: unknown; itVatNature?: string | null }>
 }
 
 /** What a query must select for a paper; the lines in the order they came. */
 export const PAPER_ORDER_SELECT = {
   channelOrderId: true, currencyCode: true, ...MONEY_ORDER_SELECT,
-  items: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { sku: true, orderedSku: true, itVatRatePct: true, ...MONEY_ITEM_SELECT } },
+  items: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { sku: true, orderedSku: true, productId: true, orderedProductId: true, itVatRatePct: true, itVatNature: true, ...MONEY_ITEM_SELECT } },
 } satisfies Prisma.OrderSelect
 
 /** A paper cannot be made: the words say why, and what to do. */
@@ -192,8 +192,27 @@ export function drawUnkeptPaper(order: Pick<PaperOrder, 'channel' | 'items'>, is
   return { lines, byRate, net: sum((l) => l.net), vat: sum((l) => l.vat), gross: sum((l) => l.net) + sum((l) => l.vat), discount: 0 }
 }
 
-/** €2 stamp duty when more than €77.47 of an invoice is without VAT (DPR 642/72). */
-export const bolloOf = (paper: Drawn): number => ((paper.byRate.get(0)?.net ?? 0) > 77.47 ? 2 : 0)
+/** Stamp duty (DPR 642/72): 2 euro on an invoice with more than 77.47 euro without VAT. */
+const STAMP = 2, STAMP_ABOVE = 77.47
+/** Of a number from before (it keeps no `words`): on every sum without VAT, whatever the reason, and on top of the total. */
+export const bolloOf = (paper: Drawn): number => ((paper.byRate.get(0)?.net ?? 0) > STAMP_ABOVE ? STAMP : 0)
+
+type FreeItem = Pick<PaperOrder['items'][number], 'sku' | 'orderedSku' | 'itVatRatePct' | 'itVatNature'>
+const withoutVat = <T extends { itVatRatePct?: unknown }>(items: readonly T[]) => items.filter((i) => vatOfItem(i) === 0)
+/**
+ * Of a new number and of a draft: only for the reasons that owe it (`stamp` in @nexus/shared/vat-reasons), never while nobody
+ * chose a reason. The buyer never paid it, so it is named on the paper and does not raise the total.
+ */
+export function stampOf(paper: Drawn, items: readonly FreeItem[]): number {
+  const free = withoutVat(items)
+  const owes = (name: string) => !!vatReason((free.find((i) => orderedSkuOf(i) === name) ?? free[0])?.itVatNature)?.stamp
+  return paper.lines.reduce((sum, l) => sum + (l.vatPercent === 0 && free.length && owes(l.name) ? l.net : 0), 0) > STAMP_ABOVE ? STAMP : 0
+}
+/** The reasons of the lines without VAT, for the printed page; `open`: a line has none yet. */
+export function reasonsOf(items: readonly FreeItem[]): { reasons: VatReason[]; open: boolean } {
+  const all = [...new Set(withoutVat(items).map((i) => vatReason(i.itVatNature)))]
+  return { reasons: all.filter((r): r is VatReason => !!r), open: all.includes(null) }
+}
 /** The price of one piece in the XML: two to eight decimals, so that price × pieces gives the line's sum. */
 export const pieceDecimals = (n: number): string => n.toFixed(8).replace(/0{1,6}$/, '')
 

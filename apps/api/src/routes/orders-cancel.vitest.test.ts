@@ -166,6 +166,55 @@ describe('07 O1 — operator cancel: compare-and-swap, PARTIALLY_SHIPPED, Amazon
     expect(channel.asked).toEqual([])
   })
 
+  // One parcel that left does not move the order (the channel does, later), so the order still said "PROCESSING": the cancel
+  // went through, the parcel became CANCELLED and vanished, and the sale was lost.
+  const parcel = (orderId: string, data: Record<string, unknown>) => inside(() => database.client.shipment.create({ data: { orderId, carrierCode: 'MANUAL', ...data } as never }))
+  const parcelStatus = (id: string) => inside(async () => (await database.client.shipment.findUniqueOrThrow({ where: { id }, select: { status: true } })).status)
+  it.each(['SHIPPED', 'IN_TRANSIT', 'DELIVERED', 'RETURNED'])('🔴 a parcel that is %s stops the cancel although the order says "to ship"', async (status) => {
+    const id = await order({ channel: 'SHOPIFY' })
+    const { id: left } = await parcel(id, { status })
+    const response = await cancel(id)
+    expect(response.statusCode, response.body).toBe(409)
+    expect(response.json()).toMatchObject({ code: 'ORDER_TOO_FAR', error: expect.stringContaining('has left') })
+    expect([await statusOf(id), await parcelStatus(left), channel.asked]).toEqual([{ status: 'PROCESSING', cancelledAt: null }, status, []])
+  })
+  it('🔴 the parcel leaves between the read and the write: nothing is cancelled', async () => {
+    const id = await order({})
+    const { id: shipment } = await parcel(id, { status: 'LABEL_PRINTED' })
+    race.afterFirstOrderRead = async () => { await inside(() => database.client.shipment.update({ where: { id: shipment }, data: { status: 'SHIPPED', shippedAt: new Date() } })) }
+    const response = await cancel(id)
+    expect([response.statusCode, response.json().code]).toEqual([409, 'ORDER_TOO_FAR'])
+    expect([(await statusOf(id))?.status, await parcelStatus(shipment)]).toEqual(['PROCESSING', 'SHIPPED'])
+  })
+  it('a label that is being bought makes the cancel wait; a parcel that is only packed or was cancelled does not', async () => {
+    const buying = await order({})
+    await parcel(buying, { status: 'PACKED', labelAttemptId: 'try-1', labelAttemptAt: new Date() })
+    expect((await cancel(buying)).json().code).toBe('LABEL_BUYING')
+    const packed = await order({})
+    await parcel(packed, { status: 'CANCELLED', labelAttemptId: 'try-0' })
+    const { id: open } = await parcel(packed, { status: 'PACKED' })
+    expect((await cancel(packed)).statusCode).toBe(200)
+    expect([(await statusOf(packed))?.status, await parcelStatus(open)]).toEqual(['CANCELLED', 'CANCELLED'])
+  })
+
+  it('🔴 cancelled in Nexus, and the channel says it shipped: a person says so once, and the sale counts again', async () => {
+    const { cancelledButShipped } = await import('../services/order-cancellation/cancelled-but-shipped.js')
+    const answer = (id: string, cancelled: boolean) => app.inject({ method: 'POST', url: `/api/orders/${id}/cancel/answer`, payload: { cancelled } })
+    const off = { status: 'CANCELLED', cancelledAt: new Date(), channel: 'AMAZON', fulfillmentMethod: 'FBM' }
+    const went = await order({ ...off, amazonMetadata: { OrderStatus: 'Shipped' } })
+    const over = await order({ ...off, amazonMetadata: { OrderStatus: 'Canceled' } })
+    const ebay = await order({ ...off, channel: 'EBAY', status: 'DELIVERED', ebayMetadata: { orderStatus: 'COMPLETED', fulfillmentStatus: 'FULFILLED', cancelState: 'NONE_REQUESTED' } })
+    const ebayOver = await order({ ...off, channel: 'EBAY', ebayMetadata: { orderStatus: 'CANCELLED', fulfillmentStatus: 'FULFILLED', cancelState: 'CANCELED' } })
+    const fba = await order({ ...off, fulfillmentMethod: 'FBA', amazonMetadata: { OrderStatus: 'Shipped' } })
+    const rows = await inside(() => database.client.order.findMany({ where: { id: { in: [went, over, ebay, ebayOver, fba] } }, select: { id: true, cancelledAt: true } }))
+    expect([...(await inside(() => cancelledButShipped(rows)))].sort()).toEqual([went, ebay].sort())
+    expect((await answer(went, false)).json()).toMatchObject({ ok: true, shipped: true, back: 0 })
+    expect((await answer(ebay, false)).json()).toMatchObject({ ok: true, shipped: true })
+    expect([await statusOf(went), await statusOf(ebay)]).toEqual([{ status: 'SHIPPED', cancelledAt: null }, { status: 'DELIVERED', cancelledAt: null }])
+    expect((await answer(went, false)).json().code, 'a second press').toBe('NOT_OPEN')
+    expect([(await answer(over, false)).json().code, (await statusOf(over))?.status]).toEqual(['NOT_OPEN', 'CANCELLED'])
+  })
+
   it('refuses an eBay order sent to Amazon Multi-Channel Fulfilment (a live MCF request) and changes nothing', async () => {
     const id = await order({ channel: 'EBAY', fulfillmentMethod: 'MFN' })
     await inside(() => database.client.mCFShipment.create({ data: { orderId: id, amazonFulfillmentOrderId: `TEST-MCF-CANCEL-${seq}`, status: 'PROCESSING' } }))

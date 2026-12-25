@@ -56,7 +56,7 @@ import { qcHref as qcPage } from '../_qc/qcModel'
 import { getCandidates, findShipments, getShipment, postPhoto, postProblem, postReceive, postRelease, postScrap, type CallAnswer } from './receiveApi'
 import {
   DESK_LIST_QUERY, HERE_STATUSES, NO_SPLIT, ON_THE_WAY_STATUSES,
-  afterSaveWords, applyOverChoice, candidatesOf, daysLate, deskOrderWords, deskRows, dockUnits, doneSummary, fillAllBody, keysBooked,
+  afterSaveWords, applyOverChoice, candidatesOf, daysLate, deskOrderWords, deskRows, dockUnits, doneSummary, inOfExpected, fillAllBody, keysBooked,
   lastReceiptValues, lineForCode, lineTitle, movedDetail, movedTitle, movementOf, newTapKey, overReceipt, overShipmentBody,
   qcLeader, receiveAnswer, receiveBody, refusedRow, releaseBody, releaseWords, saveHeld, saveLine, saveWords, scrapBody, sessionRow, shipmentName,
   shipmentTotals, splitForCount, supplierName, toGo, totalsWords, unitCostWords,
@@ -1137,7 +1137,8 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
             {!narrow && (
             <div className={s.saveBar}>
               <span className={s.saveLine} role="status">
-                {conflict ? `Not saved · line moved from ${conflict.was} to ${conflict.now}` : saveLine(open.split, open.lotBin.bin, after?.over ?? 0)}
+                {/* A number that is not clear is said here too: the line under the field can lie behind this bar. */}
+                {conflict ? `Not saved · line moved from ${conflict.was} to ${conflict.now}` : open.odd != null ? <b>{countProblem(open.odd)}</b> : saveLine(open.split, open.lotBin.bin, after?.over ?? 0)}
               </span>
               <Button touch size="lg" onClick={damaged} heldReason={held ?? notReceivable}><ShieldAlert size={16} aria-hidden /> Damaged</Button>
               <Button touch size="lg" variant="primary" onClick={() => void save()} heldReason={saveHeldWords}><Check size={16} aria-hidden /> {saveWords(open.split)}</Button>
@@ -1163,9 +1164,9 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
           <StageBar
             variant="meter"
             label={`${name} received`}
-            max={Math.max(totals.expected, totals.received, 1)}
+            max={Math.max(totals.expected, 1)}
             segments={[
-              { id: 'good', label: 'good', value: Math.max(0, totals.received - totals.held - totals.failed - totals.scrapped), tone: 'good' },
+              { id: 'good', label: 'good', value: Math.max(0, inOfExpected(totals) - totals.held - totals.failed - totals.scrapped), tone: 'good' },
               { id: 'hold', label: 'on hold', value: totals.held, tone: 'warn' },
               { id: 'fail', label: 'failed', value: totals.failed, tone: 'bad' },
             ]}
@@ -1356,9 +1357,9 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
             <StageBar
               variant="meter"
               label={`${name} received`}
-              max={Math.max(totals.expected, totals.received, 1)}
+              max={Math.max(totals.expected, 1)}
               segments={[
-                { id: 'good', label: 'good', value: Math.max(0, totals.received - totals.held - totals.failed - totals.scrapped), tone: 'good' },
+                { id: 'good', label: 'good', value: Math.max(0, inOfExpected(totals) - totals.held - totals.failed - totals.scrapped), tone: 'good' },
                 { id: 'hold', label: 'on hold', value: totals.held, tone: 'warn' },
                 { id: 'fail', label: 'failed', value: totals.failed, tone: 'bad' },
               ]}
@@ -1451,7 +1452,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
           open
           size="sm"
           title="Why scrap?"
-          subtitle={`${open?.split.scrap ?? 0} unit(s) are received as failed, then written off with this reason. The supplier claim gets it too.`}
+          subtitle={`${open?.split.scrap === 1 ? '1 piece is' : `${open?.split.scrap ?? 0} pieces are`} received as failed, then written off with this reason. The supplier claim gets it too.`}
           onClose={() => { setScrapAsk(null); nextAfterSave.current = null; focusScan() }}
           footer={(
             <>

@@ -40,7 +40,9 @@ import { getInvoiceForOrder } from './fiscal-invoice.service.js'
 import { getCreditNoteForRefund } from './credit-note.service.js'
 import { logger } from '../utils/logger.js'
 import { requireFatturaPaIssuer } from './business-identity.service.js'
-import { bolloOf, drawPaper, drawUnkeptPaper, PaperRefused, pieceDecimals, reasonWithoutVat, type Drawn } from './fiscal-paper.js'
+import { bolloOf, drawPaper, drawUnkeptPaper, PaperRefused, pieceDecimals, reasonWithoutVat, stampOf, type Drawn } from './fiscal-paper.js'
+import { keptWords, latin, listWords, partsMissing, vatIdOf, type PaperBuyer, type PaperWords } from './orders/paper-buyer.js'
+import { printedBuyer, type PrintedOrder } from './orders/printed-buyer.js'
 
 const ENABLED = process.env.NEXUS_ENABLE_SDI_DISPATCH === 'true'
 
@@ -95,6 +97,63 @@ function vatBare(vat: string): string {
   return vat.replace(/^IT/i, '')
 }
 
+/** Letters and lengths as the file allows them. */
+const inFile = (words: string, most: number): string => (latin(words) ?? '').slice(0, most).trim()
+
+/** The buyer's block. What nobody knows is said in words, never filled in. */
+function buyerBlock(buyer: PaperBuyer): { name: string; address: string } {
+  const missing = partsMissing(buyer)
+  if (missing.length) throw new PaperRefused(`The ${listWords(missing)} of the buyer ${missing.length > 1 ? 'are' : 'is'} not on this paper, and the tax office takes no electronic invoice without. Your accountant makes this one.`)
+  if ([buyer.name, buyer.street, buyer.city].some((words) => latin(words!) === null)) throw new PaperRefused('The tax office takes only Latin letters, and this buyer is written in other ones. Your accountant makes this one.')
+  // Outside Italy the postcode is five zeros, and the real one stands with the street (rule of the tax office).
+  const italy = buyer.country === 'IT'
+  return {
+    name: inFile(buyer.name!, 80),
+    address: [
+      `<Indirizzo>${escapeXml(inFile(italy ? buyer.street! : `${buyer.postalCode} ${buyer.street}`, 60))}</Indirizzo>`, `<CAP>${escapeXml(italy ? buyer.postalCode : '00000')}</CAP>`, `<Comune>${escapeXml(inFile(buyer.city!, 60))}</Comune>`,
+      ...(buyer.province ? [`<Provincia>${escapeXml(buyer.province)}</Provincia>`] : []), `<Nazione>${escapeXml(buyer.country)}</Nazione>`,
+    ].join('\n        '),
+  }
+}
+
+interface XmlOrder { fiscalKind: string | null; partitaIva: string | null; codiceDestinatario: string | null; pecEmail: string | null }
+const sdiCode = (code: string | null): string | null => (code?.length === 7 ? code : null)
+/**
+ * Whose tax number, and where the file goes. Italy: the seven signs of the company, else zeros and its PEC. Another country: the
+ * letters of the VAT number are the country, a private buyer has seven zeros, and the file goes to XXXXXXX (rule of the format).
+ */
+function buyerTax(order: XmlOrder, buyer: PaperBuyer): { country: string; code: string; sdi: string; pec: string | null } {
+  const { country, code } = order.partitaIva ? vatIdOf(order.partitaIva, buyer.country) : { country: buyer.country!, code: '0000000' }
+  const typed = sdiCode(order.codiceDestinatario), own = typed === '0000000' ? null : typed
+  return { country, code, sdi: own ?? (country === 'IT' ? '0000000' : 'XXXXXXX'), pec: country === 'IT' && !own ? order.pecEmail : null }
+}
+/** The same for a number from before: every buyer as an Italian one, as its file always said it. */
+const buyerTaxAsPrinted = (order: XmlOrder): ReturnType<typeof buyerTax> => ({ country: 'IT', code: vatBare(order.partitaIva!), sdi: sdiCode(order.codiceDestinatario) ?? '0000000', pec: order.pecEmail })
+/** Whom an electronic invoice is made for: a company with its VAT number, or a private buyer in another country. */
+function requireXmlBuyer(order: XmlOrder, words: PaperWords | null): void {
+  if (order.fiscalKind !== 'B2B' && words?.buyer.country && words.buyer.country !== 'IT') return
+  if (order.fiscalKind !== 'B2B') throw new PaperRefused('This buyer is a private person in Italy. Nexus makes the electronic invoice only for companies and for buyers in another country.')
+  if (!order.partitaIva) throw new PaperRefused('This company has no VAT number (partita IVA). Open the order and press “Add tax data”: the tax code alone is not enough for a company.')
+}
+
+/** The same for a number from before: as its file always said it, with "N/A" for what was not found. */
+function buyerBlockAsPrinted(order: PrintedOrder, issuedAt: Date): { name: string; address: string } {
+  const was = printedBuyer(order, issuedAt)
+  return {
+    name: was.name,
+    address: [
+      `<Indirizzo>${escapeXml(was.street || 'N/A')}</Indirizzo>`, `<CAP>${escapeXml(was.postalCode || '00000')}</CAP>`, `<Comune>${escapeXml(was.city || 'N/A')}</Comune>`,
+      `<Provincia>${escapeXml(was.province ?? 'XX')}</Provincia>`, `<Nazione>${escapeXml(was.countryCode ?? 'IT')}</Nazione>`,
+    ].join('\n        '),
+  }
+}
+
+/** "Giacca da moto (SKU)"; the SKU alone for a number from before, and for the shipping. */
+const lineWords = (name: string, words: PaperWords | null): string => {
+  const title = words?.titles[name]
+  return title ? inFile(`${latin(title) ?? title.replace(/[^\x20-\x7e\xa0-\xff]/g, '').trim()} (${name})`, 1000) : name
+}
+
 export interface FatturaPaResult {
   xml: string
   filename: string
@@ -112,24 +171,16 @@ export async function generateFatturaPaXml(orderId: string): Promise<FatturaPaRe
   const ISSUER = requireFatturaPaIssuer()
   const order = await prisma.order.findUnique({
     where: { id: orderId },
-    include: { items: true },
+    include: { items: true, fiscalInvoice: { select: { words: true } } },
   })
   if (!order) throw new Error(`Order ${orderId} not found`)
-
-  if (order.fiscalKind !== 'B2B') {
-    throw new Error(
-      `Order ${orderId} is not B2B (fiscalKind=${order.fiscalKind ?? 'NULL'}); FatturaPA dispatch is required only for B2B sales. B2C uses corrispettivi (telematic receipts), B2G uses FPA (different schema).`,
-    )
-  }
-  if (!order.partitaIva) {
-    throw new Error(
-      'This company has no VAT number (partita IVA). Open the order and press “Add tax code”: the tax code alone is not enough for a company.',
-    )
-  }
 
   // The electronic invoice carries the number of the invoice; it never takes one itself.
   const inv = await getInvoiceForOrder(orderId)
   if (!inv) throw new PaperRefused('This order has no invoice yet. Make the invoice first: then it has a number, and the electronic invoice can carry it.')
+  // Who buys and what each line is called, kept with the number; a number from before says it as it always did.
+  const words = keptWords(order.fiscalInvoice?.words)
+  requireXmlBuyer(order, words)
   requireEuro(inv.sums?.currency)
   // Why a line has 0 % VAT: without it the tax office refuses the file.
   const noVat = reasonWithoutVat(order.items, inv.sums)
@@ -141,30 +192,19 @@ export async function generateFatturaPaXml(orderId: string): Promise<FatturaPaRe
   const progressive = inv.sequenceNumber.toString(36).toUpperCase().padStart(5, '0').slice(-5)
   const filename = `${ISSUER.countryCode}${vatBare(ISSUER.vatNumber)}_${progressive}.xml`
 
-  const ship = (order.shippingAddress ?? {}) as any
-  const shipLine1 = ship.line1 ?? ship.AddressLine1 ?? ship.address1 ?? ship.street ?? ''
-  const shipCity = ship.city ?? ship.City ?? ''
-  const shipPostal = ship.postalCode ?? ship.PostalCode ?? ship.postal_code ?? ''
-  const shipProvince = ship.state ?? ship.stateOrProvince ?? ship.StateOrRegion ?? 'XX'
-  const shipCountry = ship.countryCode ?? ship.CountryCode ?? ship.country_code ?? 'IT'
+  const buyer = words ? buyerBlock(words.buyer) : buyerBlockAsPrinted(order, inv.issuedAt)
 
   // The amounts: kept with the number; without kept sums the goods only, by the rule of its moment (fiscal-paper.ts).
   const paper = inv.sums ? drawPaper(inv.sums) : drawUnkeptPaper(order, inv.issuedAt)
   const { lines, rates, total } = xmlAmounts(paper, !!inv.sums)
 
-  // FU.4 — bollo virtuale (€2). Italian fiscal law: VAT-exempt
-  // portion >€77.47 triggers €2 stamp duty paid via virtual bollo.
-  // Surfaces in FatturaPA as DatiBollo block under
-  // DatiGeneraliDocumento.
-  const bolloAmount = bolloOf(paper)
+  // Stamp duty: the block DatiBollo. The buyer never paid it, so it does not raise the total; on a number from before it did.
+  const bolloAmount = words ? stampOf(paper, order.items) : bolloOf(paper)
   const bolloApplies = bolloAmount > 0
-  const grandTotal = total + bolloAmount
+  const grandTotal = words ? total : total + bolloAmount
+  const tax = words ? buyerTax(order, words.buyer) : buyerTaxAsPrinted(order)
 
   const issuedAt = inv.issuedAt
-  const codDest =
-    order.codiceDestinatario && order.codiceDestinatario.length === 7
-      ? order.codiceDestinatario
-      : '0000000' // SDI default for "deliver to PEC fallback"
 
   // FatturaPA v1.2.2 (FPR12 = privati [B2B]).
   // Element ordering matters; do NOT reorder.
@@ -178,8 +218,8 @@ export async function generateFatturaPaXml(orderId: string): Promise<FatturaPaRe
       </IdTrasmittente>
       <ProgressivoInvio>${escapeXml(progressive)}</ProgressivoInvio>
       <FormatoTrasmissione>FPR12</FormatoTrasmissione>
-      <CodiceDestinatario>${escapeXml(codDest)}</CodiceDestinatario>
-${order.pecEmail ? `      <PECDestinatario>${escapeXml(order.pecEmail)}</PECDestinatario>\n` : ''}    </DatiTrasmissione>
+      <CodiceDestinatario>${escapeXml(tax.sdi)}</CodiceDestinatario>
+${tax.pec ? `      <PECDestinatario>${escapeXml(tax.pec)}</PECDestinatario>\n` : ''}    </DatiTrasmissione>
     <CedentePrestatore>
       <DatiAnagrafici>
         <IdFiscaleIVA>
@@ -203,19 +243,15 @@ ${order.pecEmail ? `      <PECDestinatario>${escapeXml(order.pecEmail)}</PECDest
     <CessionarioCommittente>
       <DatiAnagrafici>
         <IdFiscaleIVA>
-          <IdPaese>IT</IdPaese>
-          <IdCodice>${escapeXml(vatBare(order.partitaIva))}</IdCodice>
+          <IdPaese>${escapeXml(tax.country)}</IdPaese>
+          <IdCodice>${escapeXml(tax.code)}</IdCodice>
         </IdFiscaleIVA>
 ${order.codiceFiscale ? `        <CodiceFiscale>${escapeXml(order.codiceFiscale)}</CodiceFiscale>\n` : ''}        <Anagrafica>
-          <Denominazione>${escapeXml(order.customerName)}</Denominazione>
+          <Denominazione>${escapeXml(buyer.name)}</Denominazione>
         </Anagrafica>
       </DatiAnagrafici>
       <Sede>
-        <Indirizzo>${escapeXml(shipLine1 || 'N/A')}</Indirizzo>
-        <CAP>${escapeXml(shipPostal || '00000')}</CAP>
-        <Comune>${escapeXml(shipCity || 'N/A')}</Comune>
-        <Provincia>${escapeXml(shipProvince)}</Provincia>
-        <Nazione>${escapeXml(shipCountry)}</Nazione>
+        ${buyer.address}
       </Sede>
     </CessionarioCommittente>
   </FatturaElettronicaHeader>
@@ -237,7 +273,7 @@ ${lines
   .map(
     (l) => `      <DettaglioLinee>
         <NumeroLinea>${l.i}</NumeroLinea>
-        <Descrizione>${escapeXml(l.name)}</Descrizione>
+        <Descrizione>${escapeXml(lineWords(l.name, words))}</Descrizione>
         <Quantita>${fmtDecimal(l.qty)}</Quantita>
         <PrezzoUnitario>${l.unit}</PrezzoUnitario>
 ${l.discount ? `        <ScontoMaggiorazione>
@@ -364,6 +400,7 @@ export async function generateCreditNoteXml(
   const refund = await prisma.refund.findUnique({
     where: { id: refundId },
     include: {
+      creditNote: { select: { words: true } },
       return: {
         include: {
           order: { include: { items: true } },
@@ -375,16 +412,8 @@ export async function generateCreditNoteXml(
   const order = refund.return?.order
   if (!order) throw new Error(`Refund ${refundId} has no underlying order`)
 
-  if (order.fiscalKind !== 'B2B') {
-    throw new Error(
-      `Order ${order.id} is not B2B (fiscalKind=${order.fiscalKind ?? 'NULL'}); FatturaPA TD04 dispatch applies only to B2B sales. B2C uses corrispettivi void on the cassa fiscale.`,
-    )
-  }
-  if (!order.partitaIva) {
-    throw new Error(
-      `Order ${order.id} missing partitaIva — required for B2B FatturaPA credit note.`,
-    )
-  }
+  const words = keptWords(refund.creditNote?.words)
+  requireXmlBuyer(order, words)
 
   // Lookup the original invoice — TD04 MUST reference it via
   // DatiFattureCollegate. Without an invoice there is nothing to
@@ -414,12 +443,7 @@ export async function generateCreditNoteXml(
       .slice(-4)
   const filename = `${ISSUER.countryCode}${vatBare(ISSUER.vatNumber)}_${progressive}.xml`
 
-  const ship = (order.shippingAddress ?? {}) as any
-  const shipLine1 = ship.line1 ?? ship.AddressLine1 ?? ship.address1 ?? ship.street ?? ''
-  const shipCity = ship.city ?? ship.City ?? ''
-  const shipPostal = ship.postalCode ?? ship.PostalCode ?? ship.postal_code ?? ''
-  const shipProvince = ship.state ?? ship.stateOrProvince ?? ship.StateOrRegion ?? 'XX'
-  const shipCountry = ship.countryCode ?? ship.CountryCode ?? ship.country_code ?? 'IT'
+  const buyer = words ? buyerBlock(words.buyer) : buyerBlockAsPrinted(order, cn.issuedAt)
 
   // The credit note is the refunded amount, shared over the lines as they were paid; kept with its number. Without kept sums:
   // the refund's part of the full price of each line, by the rule of its moment.
@@ -432,10 +456,7 @@ export async function generateCreditNoteXml(
   // operator clarity). SDI expects the bare year-scoped sequence.
   const sdiNumero = `${cn.sequenceNumber.toString().padStart(5, '0')}/${cn.fiscalYear}`
 
-  const codDest =
-    order.codiceDestinatario && order.codiceDestinatario.length === 7
-      ? order.codiceDestinatario
-      : '0000000'
+  const tax = words ? buyerTax(order, words.buyer) : buyerTaxAsPrinted(order)
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <p:FatturaElettronica versione="FPR12" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" xmlns:p="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
@@ -447,8 +468,8 @@ export async function generateCreditNoteXml(
       </IdTrasmittente>
       <ProgressivoInvio>${escapeXml(progressive)}</ProgressivoInvio>
       <FormatoTrasmissione>FPR12</FormatoTrasmissione>
-      <CodiceDestinatario>${escapeXml(codDest)}</CodiceDestinatario>
-${order.pecEmail ? `      <PECDestinatario>${escapeXml(order.pecEmail)}</PECDestinatario>\n` : ''}    </DatiTrasmissione>
+      <CodiceDestinatario>${escapeXml(tax.sdi)}</CodiceDestinatario>
+${tax.pec ? `      <PECDestinatario>${escapeXml(tax.pec)}</PECDestinatario>\n` : ''}    </DatiTrasmissione>
     <CedentePrestatore>
       <DatiAnagrafici>
         <IdFiscaleIVA>
@@ -472,19 +493,15 @@ ${order.pecEmail ? `      <PECDestinatario>${escapeXml(order.pecEmail)}</PECDest
     <CessionarioCommittente>
       <DatiAnagrafici>
         <IdFiscaleIVA>
-          <IdPaese>IT</IdPaese>
-          <IdCodice>${escapeXml(vatBare(order.partitaIva))}</IdCodice>
+          <IdPaese>${escapeXml(tax.country)}</IdPaese>
+          <IdCodice>${escapeXml(tax.code)}</IdCodice>
         </IdFiscaleIVA>
 ${order.codiceFiscale ? `        <CodiceFiscale>${escapeXml(order.codiceFiscale)}</CodiceFiscale>\n` : ''}        <Anagrafica>
-          <Denominazione>${escapeXml(order.customerName)}</Denominazione>
+          <Denominazione>${escapeXml(buyer.name)}</Denominazione>
         </Anagrafica>
       </DatiAnagrafici>
       <Sede>
-        <Indirizzo>${escapeXml(shipLine1 || 'N/A')}</Indirizzo>
-        <CAP>${escapeXml(shipPostal || '00000')}</CAP>
-        <Comune>${escapeXml(shipCity || 'N/A')}</Comune>
-        <Provincia>${escapeXml(shipProvince)}</Provincia>
-        <Nazione>${escapeXml(shipCountry)}</Nazione>
+        ${buyer.address}
       </Sede>
     </CessionarioCommittente>
   </FatturaElettronicaHeader>
@@ -507,7 +524,7 @@ ${lines
   .map(
     (l) => `      <DettaglioLinee>
         <NumeroLinea>${l.i}</NumeroLinea>
-        <Descrizione>${escapeXml(l.name)}</Descrizione>
+        <Descrizione>${escapeXml(lineWords(l.name, words))}</Descrizione>
         <Quantita>${fmtDecimal(l.qty)}</Quantita>
         <PrezzoUnitario>${l.unit}</PrezzoUnitario>
         <PrezzoTotale>${fmtDecimal(l.net)}</PrezzoTotale>

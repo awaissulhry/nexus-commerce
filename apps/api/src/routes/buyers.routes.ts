@@ -28,9 +28,9 @@ const gone = { error: 'This buyer is not here.', code: 'NOT_FOUND' }
 
 const buyersRoutes: FastifyPluginAsync = async (app) => {
   viewRoutes(app, '/buyers/views', 'buyers')
-  app.get('/buyers', async (request, reply) => reading(reply, 'the buyers', () => buyersList(request.query as Record<string, unknown>)))
+  app.get('/buyers', async (request, reply) => reading(reply, 'the buyers', async () => buyersList(request.query as Record<string, unknown>, await viewerOf(request))))
   app.get('/buyers/export.csv', async (request, reply) => reading(reply, 'the file', async () => {
-    const file = await exportBuyers(request.query as Record<string, unknown>)
+    const file = await exportBuyers(request.query as Record<string, unknown>, await viewerOf(request))
     return reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="${file.filename}"`).send(file.body)
   }))
   app.get<Id>('/buyers/:id', async (request, reply) => reading(reply, 'this buyer', async () => (await buyerDetail(request.params.id, await viewerOf(request))) ?? reply.code(404).send(gone)))
@@ -44,7 +44,9 @@ const buyersRoutes: FastifyPluginAsync = async (app) => {
     return buyerDetail(request.params.id, viewer)
   })
   app.put<Id>('/buyers/:id/tax', async (request, reply) => {
-    const answer = await saveTaxData(request.params.id, (request.body ?? {}) as Record<string, unknown>, requestUserId(request))
+    // `orderId`: the order whose invoice waits, as the page shows it; it takes the data also when it has left.
+    const { orderId, ...tax } = (request.body ?? {}) as Record<string, unknown>
+    const answer = await saveTaxData(request.params.id, tax, requestUserId(request), { orderId: typeof orderId === 'string' ? orderId : null })
     return reply.code(answer.status).send(answer.body)
   })
   app.post('/buyers/join', async (request, reply) => {

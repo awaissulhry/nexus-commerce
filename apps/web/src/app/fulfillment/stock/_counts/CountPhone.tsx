@@ -15,7 +15,7 @@ import { CameraScan, OfflineBanner, QuantityPad, SizeButtons } from '@/design-sy
 import { IdentityCell, SkuTag } from '@/design-system/grid'
 import { Button, Input } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
-import { clock, familyOf, findLine, parseCounted, signed, sizeLabel } from './countsModel'
+import { clock, familyOf, findLine, parseCounted, signed, sinceCountWords, sizeLabel } from './countsModel'
 import type { SessionRow } from './sessionColumns'
 import s from './counts.module.css'
 
@@ -94,7 +94,7 @@ export function CountPhone(p: CountPhoneProps) {
                 <IdentityCell image={r.thumbnailUrl} title={<Link href={p.productHref(r.sku)} scroll={false} className="nds-cell-title-link">{r.title}</Link>} sub={<SkuTag>{r.sku}</SkuTag>} />
                 {r.books != null && r.canApply ? <b className={r.books < 0 ? s.out : r.books > 0 ? s.in : s.num}>{signed(r.books)}</b> : <span className={s.sub}>{r.statusWords}</span>}
               </div>
-              <span className={s.sub}>on hand now {r.now ?? '—'} · counted {r.counted ?? '—'}</span>
+              <span className={s.sub}>on hand now {r.now ?? '—'} · counted {r.counted ?? '—'}{r.canApply && r.movedSince !== 0 ? ` · ${sinceCountWords(r.movedSince)}` : ''}</span>
             </li>
           ))}
         </ul>

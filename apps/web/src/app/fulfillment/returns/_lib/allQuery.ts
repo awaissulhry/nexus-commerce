@@ -3,11 +3,12 @@
  * new tab and a copied address then show the same rows, and the file has exactly them. The words of the older list ("status", "queue",
  * "q", "tab") are turned into these, for kept links and saved views. Pure: Node tests import it.
  */
-import { GRADES, RETURN_SORTS, RETURN_VIEWS, type ReturnSort, type ReturnView } from '@nexus/shared/returns'
+import { GRADES, RETURN_LIST_DAYS, RETURN_LIST_MAX, RETURN_SORTS, RETURN_VIEWS, type ReturnSort, type ReturnView } from '@nexus/shared/returns'
 import type { ViewReader } from '../../../orders/_lib/allQuery'
 
-export const FILTERS = ['channel', 'country', 'reason', 'grade', 'ships', 'product'] as const
+export const FILTERS = ['channel', 'country', 'reason', 'grade', 'ships', 'dateFrom', 'dateTo', 'product', 'days'] as const
 export type FilterKey = (typeof FILTERS)[number]
+/** `days`: '' = the usual days (the server says how many), 'all' = of all time. It widens the list, so it does not count as a filter. */
 export interface AllState { view: ReturnView; search: string; sort: ReturnSort; page: number; pageSize: number; filters: Record<FilterKey, string> }
 export const PAGE_SIZES = [25, 50, 100, 200] as const
 const NO_FILTERS = Object.fromEntries(FILTERS.map((key) => [key, ''])) as Record<FilterKey, string>
@@ -39,8 +40,15 @@ export function fileOf(state: AllState, ids: readonly string[] = []): string {
   const { page: _page, pageSize: _size, ...words } = writeState(state)
   return new URLSearchParams(words).toString()
 }
-export const filtersOn = (state: AllState): number => FILTERS.filter((key) => state.filters[key]).length
-export const withoutFilters = (state: AllState): AllState => ({ ...state, search: '', page: 1, filters: NO_FILTERS })
+export const filtersOn = (state: AllState): number => FILTERS.filter((key) => key !== 'days' && key !== 'dateTo' && state.filters[key]).length + (state.filters.dateTo && !state.filters.dateFrom ? 1 : 0)
+/** Which days the list holds, in words, and the press that changes it. A search and days of one's own have no press: they already look everywhere. */
+export function daysWords(view: { days: number | null; older: number; cut: boolean } | null, state: AllState): { words: string; press: { label: string; days: string } | null } {
+  if (!view) return { words: '', press: null }
+  if (view.days !== null) return { words: `Last ${view.days} days`, press: view.older > 0 ? { label: `Show all, ${view.older.toLocaleString('en-GB')} older`, days: 'all' } : null }
+  const own = state.filters.dateFrom || state.filters.dateTo
+  return { words: view.cut ? `The newest ${RETURN_LIST_MAX.toLocaleString('en-GB')}: take fewer days for the rest` : own ? 'The days you chose' : 'All days', press: state.filters.days === 'all' && !own && !state.search ? { label: `Only the last ${RETURN_LIST_DAYS} days`, days: '' } : null }
+}
+export const withoutFilters = (state: AllState): AllState => ({ ...state, search: '', page: 1, filters: { ...NO_FILTERS, days: state.filters.days } })
 
 // ── Columns ─────────────────────────────────────────────────────────
 

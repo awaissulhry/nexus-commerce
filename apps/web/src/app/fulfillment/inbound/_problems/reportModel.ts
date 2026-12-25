@@ -221,6 +221,5 @@ export function scorecardSuppliers(open: readonly ProblemRow[], others: readonly
   return [...map.values()].sort((a, b) => b.open - a.open || a.name.localeCompare(b.name))
 }
 
-export const FILL_RATE_LATER = 'Coming later: fill rate (units received ÷ units ordered) is not worked out by the server yet.'
+export const FILL_RATE_LATER = 'Coming later: fill rate (units received ÷ units ordered).'
 export const EMAIL_LATER = 'Coming later: Nexus does not send e-mail to suppliers yet. Download the PDF and send it from your own mail.'
-export const ITALIAN_LATER = 'Coming later: the server writes the report in English only.'

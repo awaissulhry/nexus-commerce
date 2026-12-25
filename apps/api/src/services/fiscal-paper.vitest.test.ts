@@ -29,8 +29,8 @@ type Line = { sku?: string; quantity: number; price: string; itVatRatePct?: stri
 let n = 0
 const order = (channel: string, totalPrice: string, items: Line[], more: object = {}) => inside(() => db().order.create({
   data: {
-    channel, marketplace: 'IT', channelOrderId: `TEST-${++n}`, status: 'SHIPPED', totalPrice, currencyCode: 'EUR', customerName: 'Test Company', customerEmail: 'test@example.test', fiscalKind: 'B2B', partitaIva: 'IT01234567890',
-    shippingAddress: { line1: 'Test Street 1', city: 'Testville', postalCode: '10000', countryCode: 'IT' }, purchaseDate: new Date('2026-12-10T10:00:00Z'),
+    channel, marketplace: 'IT', channelOrderId: `TEST-${++n}`, status: 'SHIPPED', totalPrice, currencyCode: 'EUR', customerName: 'Test Company', customerEmail: 'test@example.test', fiscalKind: 'B2B', partitaIva: 'IT01234567890', codiceDestinatario: '0000000',
+    shippingAddress: { fullName: 'Test Company', line1: 'Test Street 1', city: 'Testville', postalCode: '10000', countryCode: 'IT' }, purchaseDate: new Date('2026-12-10T10:00:00Z'),
     items: { create: items.map((l, i) => ({ sku: `TEST-SKU-${i + 1}`, externalLineItemId: `${n}-${i + 1}`, createdAt: new Date(Date.UTC(2026, 11, 10, 10, 0, i)), ...l })) }, ...more,
   }, include: { items: true },
 })) as Promise<{ id: string; items: Array<{ id: string }> }>

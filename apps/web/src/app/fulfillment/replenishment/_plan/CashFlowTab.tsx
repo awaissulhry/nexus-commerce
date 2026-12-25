@@ -45,7 +45,7 @@ import { poHref } from '../_orders/ordersParams'
 import s from './plan.module.css'
 
 const INVALIDATES: InvalidationType[] = ['po.created', 'po.updated', 'po.transitioned', 'po.deleted', 'po.received', 'inbound.received']
-const OPEN_TO_BUY = 'Coming later: open-to-buy, a spend budget per month (Owner item K).'
+const OPEN_TO_BUY = 'Coming later: open-to-buy, a spend budget per month.'
 const PAGE_SIZE = 50
 const LIMIT_LABELS = {
   verdicts: { pass: 'Above the floor', fail: 'Below the floor', belowDetection: '', inconclusive: '', notMeasured: 'Not set', noLimit: 'No floor' },

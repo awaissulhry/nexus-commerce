@@ -24,6 +24,8 @@
 import prisma from '../db.js'
 import type { PurchaseOrderStatus } from '@prisma/client'
 import { readYesCheck } from './buying/approval-limit.js'
+import { BuyingError } from './buying/buying-error.js'
+import { assertPriced, shownTotal } from './buying/line-price.js'
 
 export type WorkflowTransition =
   | 'submit-for-review'
@@ -119,7 +121,7 @@ export async function transitionPo(args: {
     where: { id: args.poId },
     // PO.7 — read totalCents alongside status so the value-based
     // approval ladder can decide whether to auto-advance.
-    select: { id: true, poNumber: true, status: true, totalCents: true, currencyCode: true, deletedAt: true },
+    select: { id: true, poNumber: true, status: true, version: true, totalCents: true, currencyCode: true, deletedAt: true, items: { select: { sku: true, quantityOrdered: true, unitCostCents: true, freeOfCharge: true } } },
   })
   if (!po) throw new Error(`PO not found: ${args.poId}`)
   // An order in the bin goes nowhere (2026-12-24): it was sent to the supplier while nobody could see it any more.
@@ -143,8 +145,12 @@ export async function transitionPo(args: {
     }
   }
 
+  // Forward only with a price on every line (buying/line-price.ts): this is the door of the old pages, the robots and Claude.
+  const forward = args.transition === 'submit-for-review' || args.transition === 'approve' || args.transition === 'send'
+  if (forward) assertPriced(po.poNumber, po.items)
+
   // PO.7 — value-based ladder: "always ask" OR a total above the limit stops at REVIEW. The limit is in euro.
-  const { needsYes: requireApproval } = await readYesCheck(prisma as never, po)
+  const { needsYes: requireApproval } = await readYesCheck(prisma as never, { totalCents: shownTotal(po.totalCents, po.items), currencyCode: po.currencyCode })
 
   const result = nextStatus({
     current: po.status,
@@ -189,7 +195,8 @@ export async function transitionPo(args: {
   const { ensureExpectedShipment, retireExpectedShipments } = await import('./supply/inbound-shipment.service.js')
   const { claimed, expected, retired } = await prisma.$transaction(async (tx) => {
     const claimed = await tx.purchaseOrder.updateMany({
-      where: { id: po.id, status: po.status },
+      // The version too on the way forward: the limit and the prices were read above, and lines saved meanwhile are other lines.
+      where: { id: po.id, status: po.status, ...(forward ? { version: po.version } : {}) },
       data: { ...data, version: { increment: 1 } },
     })
     if (claimed.count === 0) return { claimed, expected: null, retired: [] as string[] }
@@ -203,6 +210,7 @@ export async function transitionPo(args: {
     if (now && targetByTransition[args.transition].includes(now.status)) {
       return { poId: po.id, poNumber: po.poNumber, fromStatus: now.status, toStatus: now.status, autoAdvanced: [] }
     }
+    if (now?.status === po.status) throw new BuyingError('CHANGED', `${po.poNumber} was changed at the same moment. Look at it again, then press once more.`)
     throw new Error(`Transition '${args.transition}' not allowed: the PO moved on to ${now?.status ?? 'another status'} meanwhile`)
   }
   const updated = await prisma.purchaseOrder.findUniqueOrThrow({

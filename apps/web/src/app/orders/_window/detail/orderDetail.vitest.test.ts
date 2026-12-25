@@ -2,7 +2,7 @@
  * Outbound v2 (U18) — the order page's words (board O35OrderDetail, order D 402-6630112-7781045 of FIXTURES.json).
  */
 import { describe, expect, it } from 'vitest'
-import { financialsView, invoiceView, itemsView, noReasonHeld, REASON_OPTIONS, vatOptions, reviewHeld, routingView, type DetailOrder, deliveryFacts, ebayMessages, feeRows, feedbackView, paymentMethod, reviewCard, shipByImpact, shopifyPromotions } from './orderDetail'
+import { financialsView, itemsView, noReasonHeld, REASON_OPTIONS, vatOptions, reviewHeld, routingView, type DetailOrder, deliveryFacts, ebayMessages, feeRows, feedbackView, paymentMethod, reviewCard, shipByImpact, shopifyPromotions } from './orderDetail'
 import { clockWords } from '../../../fulfillment/_lib/whenWords'
 
 const NOW = Date.parse('2026-12-09T09:30:00Z')
@@ -80,17 +80,7 @@ describe('routing decision', () => {
   })
 })
 
-describe('invoice and financials', () => {
-  it('Italy B2B: Not issued, tax ids, FatturaPA; issued with SDI status; B2C holds Send to SDI with its reason', () => {
-    const v = invoiceView(order())
-    expect(v).toMatchObject({ title: 'Invoice · Fiscal Italia', issued: false, taxIds: 'P.IVA IT00000000000 · SDI 0000000', format: 'FatturaPA (B2B)', sdiHeld: null })
-    expect(v.tag.word).toBe('Not issued')
-    expect(invoiceView(order({ fiscalInvoice: { invoiceNumber: 'FT-2026-01184', issuedAt: '2026-12-09T09:00:00Z', sdiStatus: 'PENDING' } })).tag)
-      .toEqual({ tone: 'success', word: 'Issued FT-2026-01184 · SDI pending' })
-    expect(invoiceView(order({ fiscalKind: 'B2C' })).sdiHeld).toBe('Only a B2B invoice (FatturaPA) goes to SDI')
-    expect(invoiceView(order({ marketplace: 'DE' })).title).toBe('Invoice')
-  })
-
+describe('financials', () => {
   it('items · VAT in it · total · VAT in the total; no invented shipping; gross, fees, payout and transactions once settled', () => {
     const v = financialsView(order({ totalPrice: 104.9 }), { rollup: { gross: 104.9, fees: 14.84, net: 90.06 }, transactions: [
       { id: 'tx1', transactionType: 'Order', transactionDate: '2026-12-10T00:00:00Z', amount: 104.9 },
@@ -124,13 +114,6 @@ describe('invoice and financials', () => {
     const de = itemsView(order({ marketplace: 'DE' }))
     expect(de.subtotal).toBeNull()
     expect(de.lines[0].vatWords).toBeNull()
-  })
-
-  it('invoice: open link always (pro forma outside Italy); empty tax ids say what a B2B invoice needs', () => {
-    expect(invoiceView(order({ marketplace: 'DE' }))).toMatchObject({ open: 'Open pro forma', tag: { word: 'Pro forma' } })
-    expect(invoiceView(order()).open).toBe('Open draft invoice')
-    expect(invoiceView(order({ fiscalInvoice: { invoiceNumber: 'FT-1', issuedAt: '2026-12-09T09:00:00Z' } })).open).toBe('Open invoice')
-    expect(invoiceView(order({ partitaIva: null, codiceDestinatario: null })).taxHint).toMatch(/^A B2B invoice needs/)
   })
 })
 

@@ -400,6 +400,7 @@ export function InventoryGrid({ model, density, hiddenKinds, pending, pendingCas
         // A refused cell's reason and the Cases words are tooltips: shown at the sheet's pace, not AG's 2 s.
         tooltipShowDelay={300}
         cellSelection={cellSelection}
+        suppressLastEmptyLineOnPaste
         rowSelection={rowSelection}
         selectionColumnDef={selectionColumnDef}
         onSelectionChanged={onSel}

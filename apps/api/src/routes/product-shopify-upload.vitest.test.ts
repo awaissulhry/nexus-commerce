@@ -27,6 +27,7 @@ vi.mock('../services/images/image-hash.service.js', () => ({
 vi.mock('../services/product-event.service.js', () => ({ productEventService: { emit: f.emit } }))
 import routes from './product-images-crud.routes'
 import assetsRoutes from './assets.routes'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 
 const image = { id: 'image-1', productId: 'product-1', url: 'https://cdn.shopify.com/files/front.jpg', sourceAssetId: 'asset-1', publicId: null, type: 'ALT' }
 const app = Fastify()
@@ -38,6 +39,8 @@ beforeEach(async () => {
   f.configured.mockReturnValue(false); f.emit.mockResolvedValue(undefined)
 })
 beforeAll(async () => {
+  // Every request has its business, as the workspace hook gives it: the news about a new photo goes to that business only.
+  app.addHook('preHandler', (_request, _reply, done) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, done))
   await app.register(multipart)
   await app.register(routes, { prefix: '/api' })
   await app.register(assetsRoutes, { prefix: '/api' })

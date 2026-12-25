@@ -36,6 +36,7 @@ import { GridToolbar } from '@/design-system/patterns'
 import { Button, Input, SegmentedControl, Select, Skeleton, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
+import { fileUrl } from '@/lib/file-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
@@ -442,7 +443,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
   }, [waitUntil, load])
 
   const printSlip = useCallback(() => {
-    window.open(api(`/fulfillment/shipments/${encodeURIComponent(shipmentId)}/pack-slip.html`), '_blank', 'noopener')
+    window.open(fileUrl(`/api/fulfillment/shipments/${encodeURIComponent(shipmentId)}/pack-slip.html`), '_blank', 'noopener')
   }, [shipmentId])
 
   // ── Keys (the ONE key hint sits in the lines' footer) ──

@@ -4,7 +4,7 @@
  *
  *   Amazon, we ship   nobody can change the size of an order. A cancel the BUYER presses does not count against us; one we
  *                     do because of a chat does. So the best step is a text that asks them to cancel and order again.
- *   Amazon ships      nothing can be held or changed: a free return, and a new order.
+ *   Amazon ships      nothing can be held or changed: a return, and a new order. Who pays the way back is said only when a rule says it.
  *   eBay              cancel with the reason "buyer asked to cancel" (never "out of stock": that is a defect) and a link.
  *                     While Nexus may not cancel on eBay, the buyer asks for the cancel there: also no defect.
  *   Shopify           the only place where the order itself can change: Nexus does it, while its switch is on.
@@ -58,7 +58,11 @@ export interface SizeStepsInput {
   canSwap?: boolean
   /** May Nexus cancel on eBay now (its switch on the server)? */
   canCancel?: boolean
+  /** What Returns › Rules says for this order. Left out, or `pays` null: nobody knows, so no text promises anything. */
+  wayBack?: WayBack
 }
+/** Who pays the way back when a size does not fit; the days to send it back; `notTaken` = an exception says so. */
+export interface WayBack { pays: 'US' | 'BUYER' | null; days: number | null; notTaken?: boolean }
 export interface SizeSteps { why: string; effect: string; steps: SizeStep[] }
 
 export function sizeSteps(input: SizeStepsInput): SizeSteps {
@@ -77,8 +81,11 @@ export function sizeSteps(input: SizeStepsInput): SizeSteps {
     send: `Send and ship ${wanted}`, action: 'CHANGE_SIZE',
     after: [`${wanted} is kept for this order, ${ordered} is free again.`, `Pick list and label say ${wanted}. The order on ${input.channel === 'AMAZON' ? 'Amazon' : input.channel === 'EBAY' ? 'eBay' : 'the channel'} still says ${ordered}.`, `${buyer} gets the reply.`],
   }
-  const freeReturn: SizeStep = {
-    id: 'return', title: 'Offer a free return', what: `They send ${ordered} back and order ${wanted}.`, best: true, held: null, send: 'Send', action: null,
+  const pays = input.wayBack?.pays ?? null
+  const sendBack: SizeStep = {
+    id: 'return', title: 'Offer a return', what: `They send ${ordered} back and order ${wanted}.${pays === 'US' ? ' We pay the way back.' : pays === 'BUYER' ? ' They pay the way back.' : ''}`, best: true,
+    ...(pays ? {} : { warn: input.channel === 'AMAZON' ? 'Amazon decides who pays the way back. The text does not say it.' : 'Nexus does not know who pays the way back. The text does not say it.' }),
+    held: input.wayBack?.notTaken ? 'An exception in Returns › Rules says: not taken back. Write the answer yourself.' : null, send: 'Send', action: null,
     after: [`The reply goes to ${buyer}.`, `${buyer} opens the return and orders size ${wanted}.`],
   }
   if (input.kind === 'QUESTION') return { why: 'They ask first. All sizes with centimetres and stock are beside the chat.', effect: '', steps: [] }
@@ -90,8 +97,8 @@ export function sizeSteps(input: SizeStepsInput): SizeSteps {
       steps: [{ ...keep, best: true, title: waiting ? `Size ${ordered} is right: release the parcel` : `Say thank you: size ${ordered} ships`, ...(waiting ? {} : { send: 'Send', action: null, after: [`The reply goes to ${buyer}.`] }) }],
     }
   }
-  if (input.ships === 'AMAZON') return { why: 'Amazon ships this order: nobody can hold or change it.', effect: 'A return of an order Amazon ships costs no score.', steps: [freeReturn] }
-  if (input.shipped) return { why: 'The parcel has left: the size cannot change any more.', effect: 'A return has no effect on the cancel rate.', steps: [freeReturn] }
+  if (input.ships === 'AMAZON') return { why: 'Amazon ships this order: nobody can hold or change it.', effect: 'A return of an order Amazon ships costs no score.', steps: [sendBack] }
+  if (input.shipped) return { why: 'The parcel has left: the size cannot change any more.', effect: 'A return has no effect on the cancel rate.', steps: [sendBack] }
 
   const ask: SizeStep = {
     id: 'ask', best: true, title: `Say that ${wanted} is not here, and ask`, what: `They choose: ship ${ordered}, or cancel.`, held: null, send: input.channel === 'ETSY' ? 'Copy and open Etsy' : 'Send', action: null,

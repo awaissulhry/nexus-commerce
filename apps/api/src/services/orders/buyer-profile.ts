@@ -9,6 +9,7 @@
 import prisma from '../../db.js'
 import { LTV_EXCLUDE_STATUSES } from '../customer-cache.service.js'
 import { convertCentsToEur } from '../fx-rate.service.js'
+import { REAL_RETURN } from '../returns/rest-of-refund.js'
 
 const SHOWN = 50
 
@@ -21,7 +22,7 @@ export async function buyerProfile(email: string, excludeOrderId?: string) {
     }),
     prisma.order.findMany({ where: { ...where, status: { notIn: [...LTV_EXCLUDE_STATUSES] as never } }, select: { totalPrice: true, currencyCode: true, purchaseDate: true, createdAt: true } }),
     prisma.order.groupBy({ by: ['channel'], where, _count: true }),
-    prisma.return.count({ where: { order: where } }),
+    prisma.return.count({ where: { order: where, ...REAL_RETURN } }),
     prisma.order.count({ where: { ...where, status: { in: ['REFUNDED', 'RETURNED'] } } }),
     prisma.order.count({ where }),
     prisma.order.aggregate({ where, _min: { purchaseDate: true, createdAt: true }, _max: { purchaseDate: true, createdAt: true } }),

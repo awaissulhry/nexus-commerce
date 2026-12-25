@@ -1,0 +1,258 @@
+/**
+ * What the Stock pages say is what happened.
+ *
+ *   1  a hold with an end that a person typed ends by itself; a hold nobody gave an end stays, damaged goods always stay
+ *   2  the ledger keeps the person who changed the number, moved, held or released it, not the name of a screen
+ *   3  "Due for a count" gives the best sellers first when more are due than it shows, and says how many are due;
+ *      an ignored line stays due
+ *   4  a busy database answers 503 with plain words, never with the inside text of the program
+ *   5  the tiles count no deleted product; the capital tile adds only pieces that are here, at a cost in euro
+ *   6  Apply of a number a channel reported books once, and not at all when the stock moved after the report
+ *   7  Pause selling answers what each shelf held, so one press brings it back
+ *
+ * Real SQL (PGlite with the production schema); the real route plugins in a Fastify app.
+ */
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import Fastify, { type FastifyInstance } from 'fastify'
+import { randomUUID } from 'node:crypto'
+import { Prisma } from '@prisma/client'
+import { formulaDatabase } from '../../test-support/formula-database.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
+
+let database: Awaited<ReturnType<typeof formulaDatabase>>
+/** Set: every transaction fails as it does when the pool has no free connection. */
+const busy = { on: false }
+vi.mock('../../db.js', async () => {
+  const { contextualDatabase } = await import('../../lib/database-context.js')
+  let wrapped: object | null = null
+  return {
+    default: new Proxy({}, {
+      get: (_target, property) => {
+        if (busy.on && property === '$transaction') {
+          return async () => {
+            throw new Prisma.PrismaClientKnownRequestError('Transaction API error: Unable to start a transaction in the given time.', { code: 'P2028', clientVersion: 'test' })
+          }
+        }
+        return Reflect.get((wrapped ??= contextualDatabase(database.client as never)), property)
+      },
+    }),
+  }
+})
+vi.mock('../../lib/queue.js', () => {
+  const queue = { add: vi.fn(async () => ({})), addBulk: vi.fn(async () => []), getJob: vi.fn(async () => null), getJobCounts: vi.fn(async () => ({})) }
+  return {
+    addJobSafely: vi.fn(async () => ({ enqueued: false, skipped: true })),
+    outboundSyncQueue: queue, channelSyncQueue: queue, readCacheQueue: queue, searchIndexQueue: queue, bulkJobQueue: queue, adsSyncQueue: queue,
+    queueEvents: { on: vi.fn() }, channelSyncQueueEvents: { on: vi.fn() },
+    getQueueStats: vi.fn(async () => ({})), initializeQueue: vi.fn(async () => true), closeQueue: vi.fn(async () => {}),
+    getRedisRuntimeStatus: () => ({ configured: false, status: 'disabled' }),
+    resolveRedisTarget: vi.fn(), resetEnqueueCircuitForTests: vi.fn(),
+    redis: { connection: null },
+  }
+})
+vi.mock('../product-read-cache.service.js', () => ({ productReadCacheService: { refresh: vi.fn(async () => undefined), refreshMany: vi.fn(async () => undefined), refreshInTransaction: vi.fn(async () => undefined) } }))
+vi.mock('../supply/supply-change.service.js', async (importOriginal) => ({ ...(await importOriginal<object>()), recheckSupply: vi.fn() }))
+
+const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: 'u-anna', membershipId: null, roleKeys: ['OWNER'] }
+const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
+const db = () => database.client
+const PERSON = 'u-anna'
+const HOUR = 3_600_000
+
+type Json = any
+const loc = { main: '', second: '', shop: '' }
+let app: FastifyInstance
+
+async function call(method: 'GET' | 'POST' | 'PATCH', url: string, payload?: unknown): Promise<{ status: number; body: Json }> {
+  const response = await app.inject({ method, url: `/api${url}`, payload: payload as never })
+  return { status: response.statusCode, body: response.json() }
+}
+async function aProduct(onHand: number, data: Record<string, unknown> = {}) {
+  return inside(async () => {
+    const product = await db().product.create({ data: { sku: `TEST-TRUTH-${randomUUID().slice(0, 8)}`, name: 'Test glove', basePrice: '10.00', totalStock: onHand, ...data } as never })
+    await db().stockLevel.create({ data: { productId: product.id, locationId: loc.main, quantity: onHand, reserved: 0, available: onHand } })
+    return product
+  })
+}
+const level = (productId: string, locationId = loc.main) => inside(async () => db().stockLevel.findFirstOrThrow({ where: { productId, locationId }, select: { quantity: true, reserved: true, available: true } }))
+const actorsOf = (productId: string) => inside(async () => [...new Set((await db().stockMovement.findMany({ where: { productId }, select: { actor: true } })).map((m) => m.actor))])
+
+beforeAll(async () => {
+  database = await formulaDatabase()
+  await inside(async () => {
+    const make = async (code: string, isDefault: boolean) => (await db().warehouse.create({ data: { code, name: code, isDefault } as never })).id
+    loc.main = (await db().stockLocation.create({ data: { type: 'WAREHOUSE', code: 'IT-MAIN', name: 'Main', warehouseId: await make('IT-MAIN', true) } })).id
+    loc.second = (await db().stockLocation.create({ data: { type: 'WAREHOUSE', code: 'TEST-TRUTH-2', name: 'Second', warehouseId: await make('TEST-TRUTH-2', false) } })).id
+    loc.shop = (await db().stockLocation.create({ data: { type: 'SHOPIFY_LOCATION', code: 'TEST-TRUTH-SHOP', name: 'Shop' } })).id
+  })
+  app = Fastify()
+  app.addHook('preHandler', (request, _reply, done) => { (request as { authUser?: { id: string } }).authUser = { id: PERSON }; withWorkspace(business, done) })
+  await app.register((await import('../../routes/stock.routes.js')).default, { prefix: '/api' })
+  await app.register((await import('../../routes/fulfillment.routes.js')).default, { prefix: '/api' })
+  await app.ready()
+}, 240_000)
+
+afterAll(async () => {
+  await app?.close()
+  await database?.close()
+})
+
+describe('1 — a hold ends when the person said', () => {
+  const hold = (productId: string, reason: string, from: Date, until: Date) => inside(async () => {
+    const { reserveStockInTx } = await import('../stock-level.service.js')
+    const made = await db().$transaction((tx: Prisma.TransactionClient) => reserveStockInTx(tx, { productId, locationId: loc.main, quantity: 2, reason: reason as never, actor: 'test' }))
+    await db().stockReservation.update({ where: { id: made.id }, data: { createdAt: from, expiresAt: until } })
+    return made.id
+  })
+  it('a hold by hand and one for a promotion go back on sale at their end; the others stay', async () => {
+    const p = await aProduct(20)
+    const now = Date.now()
+    const typed = await hold(p.id, 'MANUAL_HOLD', new Date(now - 50 * HOUR), new Date(now - 2 * HOUR))
+    const promotion = await hold(p.id, 'PROMOTION', new Date(now - 6 * HOUR), new Date(now - HOUR))
+    // Until 24 December every hold by hand got 24 hours that nobody asked for; one without an end has a year.
+    const old = await hold(p.id, 'MANUAL_HOLD', new Date('2026-12-01T10:00:00Z'), new Date('2026-12-02T10:00:00.250Z'))
+    const endless = await hold(p.id, 'MANUAL_HOLD', new Date(now - 366 * 24 * HOUR), new Date(now - 24 * HOUR))
+    const damaged = await hold(p.id, 'DAMAGED', new Date(now - 50 * HOUR), new Date(now - 2 * HOUR))
+    const { sweepExpiredReservations } = await import('../stock-level.service.js')
+    expect(await inside(() => sweepExpiredReservations())).toBe(2)
+    const open = await inside(() => db().stockReservation.findMany({ where: { stockLevel: { productId: p.id }, releasedAt: null }, select: { id: true } }))
+    expect(open.map((h: { id: string }) => h.id).sort()).toEqual([old, endless, damaged].sort())
+    expect(open.map((h: { id: string }) => h.id)).not.toContain(typed)
+    expect(open.map((h: { id: string }) => h.id)).not.toContain(promotion)
+    expect(await level(p.id)).toEqual({ quantity: 20, reserved: 6, available: 14 })
+  })
+})
+
+describe('2 — the ledger names the person', () => {
+  it('set a number, change it, move, hold, release, pause', async () => {
+    const p = await aProduct(10)
+    const ok = async (answer: Promise<{ status: number; body: Json }>) => { const r = await answer; expect(r.status, JSON.stringify(r.body)).toBe(200); return r.body }
+    await ok(call('POST', '/stock/adjust-location', { productId: p.id, locationId: loc.main, value: 12 }))
+    await ok(call('POST', '/stock/adjust-locations', { reason: 'INVENTORY_COUNT', changes: [{ productId: p.id, locationId: loc.main, value: 14 }] }))
+    await ok(call('POST', '/stock/transfer', { productId: p.id, fromLocationId: loc.main, toLocationId: loc.second, quantity: 2 }))
+    const held = await ok(call('POST', '/stock/reserve', { productId: p.id, locationId: loc.main, quantity: 1, reason: 'MANUAL_HOLD' }))
+    await ok(call('POST', `/stock/release/${held.reservation.id}`))
+    await ok(call('POST', `/fulfillment/stock/${p.id}/adjust`, { change: 1 }))
+    const row = await inside(() => db().stockLevel.findFirstOrThrow({ where: { productId: p.id, locationId: loc.main } }))
+    await ok(call('PATCH', `/stock/${row.id}`, { change: -1 }))
+    await ok(call('POST', '/stock/pause', { productIds: [p.id] }))
+    expect(await actorsOf(p.id)).toEqual([PERSON])
+  })
+
+  it('a count keeps who started, counted, applied and completed it', async () => {
+    const p = await aProduct(5)
+    const count = await inside(() => db().cycleCount.create({ data: { locationId: loc.main, items: { create: [{ productId: p.id, sku: p.sku, expectedQuantity: 5 }] } } as never, include: { items: true } }))
+    const url = `/fulfillment/cycle-counts/${count.id}`
+    const item = (count as Json).items[0].id
+    for (const [method, path, body] of [['POST', '/start', {}], ['PATCH', `/items/${item}`, { countedQuantity: 4 }], ['POST', `/items/${item}/reconcile`, {}], ['POST', '/complete', {}]] as const) {
+      const r = await call(method, `${url}${path}`, body)
+      expect(r.status, JSON.stringify(r.body)).toBe(200)
+    }
+    const done: Json = await inside(() => db().cycleCount.findUniqueOrThrow({ where: { id: count.id }, include: { items: true } }))
+    expect([done.startedByUserId, done.completedByUserId, done.items[0].countedByUserId, done.items[0].reconciledByUserId]).toEqual([PERSON, PERSON, PERSON, PERSON])
+    expect(await actorsOf(p.id)).toEqual([PERSON])
+  })
+})
+
+describe('3 — due for a count', () => {
+  it('best sellers first also when more are due than are shown; an ignored line stays due', async () => {
+    const { findDueForCount } = await import('../cycle-count-scheduler.service.js')
+    const place = await inside(async () => (await db().stockLocation.create({ data: { type: 'WAREHOUSE', code: 'TEST-TRUTH-DUE', name: 'Due' } })).id)
+    const make = async (abcClass: string | null) => {
+      const p = await aProduct(1, { abcClass })
+      await inside(() => db().stockLevel.create({ data: { productId: p.id, locationId: place, quantity: 1, reserved: 0, available: 1 } }))
+      return p
+    }
+    for (let i = 0; i < 4; i++) await make('D')
+    const best = await make('A')
+    const due = await inside(() => findDueForCount({ locationId: place, limit: 2 }))
+    expect(due).toHaveLength(2)
+    expect(due[0].productId).toBe(best.id)
+    const page = await call('GET', '/fulfillment/cycle-counts/due?locationCode=TEST-TRUTH-DUE&limit=2')
+    expect(page.status, JSON.stringify(page.body)).toBe(200)
+    expect([page.body.due.length, page.body.count]).toEqual([2, 5])
+
+    // Ignored in a completed count: nobody counted it.
+    await inside(() => db().cycleCount.create({ data: {
+      locationId: place, status: 'COMPLETED', completedAt: new Date(),
+      items: { create: [{ productId: best.id, sku: best.sku, expectedQuantity: 1, status: 'IGNORED', reconciledAt: new Date() }] },
+    } as never }))
+    expect((await inside(() => findDueForCount({ locationId: place, limit: 10 }))).map((d) => d.productId)).toContain(best.id)
+  })
+})
+
+describe('4 — a busy database', () => {
+  it.each([
+    ['POST', '/stock/adjust-location', (id: string) => ({ productId: id, locationId: loc.main, value: 3 })],
+    ['POST', '/stock/transfer', (id: string) => ({ productId: id, fromLocationId: loc.main, toLocationId: loc.second, quantity: 1 })],
+    ['POST', '/stock/reserve', (id: string) => ({ productId: id, locationId: loc.main, quantity: 1, reason: 'MANUAL_HOLD' })],
+  ] as const)('%s %s says so in plain words and saves nothing', async (method, url, body) => {
+    const p = await aProduct(4)
+    busy.on = true
+    const r = await call(method, url, body(p.id)).finally(() => { busy.on = false })
+    expect(r).toEqual({ status: 503, body: { error: 'Nexus was too busy. Nothing was saved. Try again.', code: 'BUSY' } })
+    expect(await level(p.id)).toEqual({ quantity: 4, reserved: 0, available: 4 })
+  })
+})
+
+describe('5 — tiles', () => {
+  it('a deleted product is in no tile', async () => {
+    const { readStockKpis } = await import('./stock-kpis.service.js')
+    const before: Json = await inside(() => readStockKpis())
+    await aProduct(0, { deletedAt: new Date() })
+    expect(await inside(() => readStockKpis())).toEqual(before)
+  })
+
+  it('working capital: only what is here, only a cost in euro, and how many have none', async () => {
+    const capital = async () => (await call('GET', '/fulfillment/replenishment/command-center/kpis')).body.workingCapital
+    const base: Json = { velocity: 1, velocitySource: 'TRAILING_VELOCITY', leadTimeDays: 7, leadTimeSource: 'FALLBACK', safetyDays: 7, reorderPoint: 0, reorderQuantity: 0, urgency: 'LOW', needsReorder: false, status: 'ACTIVE' }
+    const add = async (data: Json) => { const p = await aProduct(0); await inside(() => db().replenishmentRecommendation.create({ data: { ...base, productId: p.id, sku: p.sku, ...data } as never })) }
+    await add({ totalAvailable: 10, inboundWithinLeadTime: 5, effectiveStock: 15, unitCostCents: 200, landedCostPerUnitCents: 250 })
+    await add({ totalAvailable: 4, inboundWithinLeadTime: 0, effectiveStock: 4, unitCostCents: 100 })
+    await add({ totalAvailable: 7, inboundWithinLeadTime: 0, effectiveStock: 7, unitCostCents: 900, unitCostCurrency: 'CNY' })
+    await add({ totalAvailable: 0, inboundWithinLeadTime: 3, effectiveStock: 3 })
+    expect(await capital()).toEqual({ totalCents: 10 * 250 + 4 * 100, withoutCost: 1 })
+  })
+})
+
+describe('6 — a number a channel reported', () => {
+  const report = async (onHand: number, says: number) => {
+    const p = await aProduct(0)
+    await inside(() => db().stockLevel.create({ data: { productId: p.id, locationId: loc.shop, quantity: onHand, reserved: 0, available: onHand } }))
+    const { recordChannelStockEvent } = await import('../channel-stock-event.service.js')
+    const e = await inside(() => recordChannelStockEvent({ channel: 'SHOPIFY', channelEventId: randomUUID(), productId: p.id, channelReportedQty: says, locationId: loc.shop }))
+    expect(e.status).toBe('REVIEW_NEEDED')
+    return { productId: p.id, id: e.id }
+  }
+  it('is applied once; the second press changes nothing', async () => {
+    const e = await report(20, 15)
+    expect((await call('POST', `/stock/channel-events/${e.id}/apply`)).status).toBe(200)
+    expect((await call('POST', `/stock/channel-events/${e.id}/apply`)).body).toMatchObject({ alreadyResolved: true })
+    expect((await level(e.productId, loc.shop)).quantity).toBe(15)
+    expect(await actorsOf(e.productId)).toEqual([PERSON])
+  })
+  it('is refused when the stock moved after the report: the difference is not true any more', async () => {
+    const e = await report(20, 15)
+    const { applyStockMovement } = await import('../stock-movement.service.js')
+    await inside(() => applyStockMovement({ productId: e.productId, locationId: loc.shop, change: -5, reason: 'CHANNEL_STOCK_RECONCILIATION', actor: 'test' }))
+    const r = await call('POST', `/stock/channel-events/${e.id}/apply`)
+    expect(r.status).toBe(409)
+    expect(r.body.code).toBe('STOCK_MOVED')
+    expect((await level(e.productId, loc.shop)).quantity).toBe(15)
+    expect((await inside(() => db().channelStockEvent.findUniqueOrThrow({ where: { id: e.id } }))).status).toBe('REVIEW_NEEDED')
+  })
+})
+
+describe('7 — Pause selling', () => {
+  it('answers the number before and after of each shelf, and the page writes the number before back', async () => {
+    const p = await aProduct(9)
+    await call('POST', '/stock/reserve', { productId: p.id, locationId: loc.main, quantity: 2, reason: 'MANUAL_HOLD' })
+    const paused = await call('POST', '/stock/pause', { productIds: [p.id] })
+    expect(paused.body).toMatchObject({ paused: 1, units: 7, levels: [{ productId: p.id, locationId: loc.main, sku: p.sku, before: 9, after: 2 }] })
+    expect(await level(p.id)).toEqual({ quantity: 2, reserved: 2, available: 0 })
+    const [l] = paused.body.levels
+    const back = await call('POST', '/stock/adjust-locations', { reason: 'INVENTORY_COUNT', notes: '[UNDO]', changes: [{ productId: l.productId, locationId: l.locationId, value: l.before, expected: l.after }] })
+    expect(back.body.ok).toBe(true)
+    expect(await level(p.id)).toEqual({ quantity: 9, reserved: 2, available: 7 })
+  })
+})

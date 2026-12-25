@@ -98,7 +98,8 @@ export function SalesPage() {
   const params = useSearchParams()
   const { narrow, ready, tick, refresh, live, heldEdit, setCounts } = usePricingArea()
   const offer = useOffer(), problem = useProblem(), question = useQuestion(narrow)
-  const read = useAnswer<SalesAnswer>(ready ? at('/sales') : null, tick)
+  const [older, setOlder] = useState(false)
+  const read = useAnswer<SalesAnswer>(ready ? at('/sales', older ? { older: '1' } : {}) : null, tick)
   const { data } = read
   const [view, setView] = useState<SaleWhen | 'ALL'>('ALL')
   const [search, setSearch] = useState('')
@@ -191,6 +192,7 @@ export function SalesPage() {
   const chips = (
     <span className={s.views} role="group" aria-label="Which sales">
       {([['ALL', 'All', all.length], ...WHENS.map((w) => [w.id, w.title, count(w.id)] as const)] as const).map(([id, label, n]) => <FilterChip key={id} size="md" pressed={view === id} count={data ? n : undefined} onClick={() => setView(id)}>{label}</FilterChip>)}
+      {data && (view === 'ENDED' || view === 'ALL') && <Button size="sm" touch={narrow} variant="link" inline={!narrow} heldReason={read.reading ? 'Reading…' : null} title={older ? undefined : 'Sales that ended more than 180 days ago'} onClick={() => setOlder(!older)}>{older ? 'Without the old ones' : 'Show older sales'}</Button>}
     </span>
   )
   const actions = (

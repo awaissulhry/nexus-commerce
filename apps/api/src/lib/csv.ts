@@ -27,6 +27,18 @@ export function csvCell(v: unknown): string {
   return s
 }
 
+/**
+ * A text that a person outside wrote (a name, a title): Excel runs a cell that begins with "=", "+", "-" or "@" as a formula, so
+ * it gets a "'" in front. A number stays a number, also a negative one.
+ */
+export function textCell(value: string | null | undefined): string {
+  if (!value) return ''
+  return /^[=+\-@\t\r]/.test(value) && !/^[+-]?\d[\d.,]*$/.test(value) ? `'${value}` : value
+}
+
+/** The head of a column that is empty for this person, and why: the person who opens the file may be another one. */
+export const leftOut = (label: string) => `${label} (left out: it needs the right to export buyers)`
+
 export function csvRow(cells: unknown[]): string {
   return cells.map(csvCell).join(',')
 }

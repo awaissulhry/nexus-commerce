@@ -316,6 +316,7 @@ import prisma from "./db.js";
 import { registerCommandIdempotency } from './lib/command-idempotency.js';
 import { endEventStreamsOnClose } from './lib/sse.js';
 import { installStockPoolRefusalReplies } from './lib/stock-pool-refusal.js';
+import { installServerBusyReplies } from './lib/server-busy.js';
 import { markProcessReady } from './lib/runtime-status/process-snapshot.js';
 import { startRuntimeStatusPublisher } from './services/runtime-status/publisher.service.js';
 
@@ -616,6 +617,8 @@ app.addHook('preSerialization', financialFilterHook);
 // Shared stock by SKU (Owner D1, 2026-10-01): a rename or delete of a product that shares stock is refused by the
 // database; reply 409 with its sentence ("… Disconnect it first …"). Every other error goes on to the default handler.
 installStockPoolRefusalReplies(app);
+// No free connection, or a transaction that waited too long: one sentence for people, in every answer.
+installServerBusyReplies(app);
 // Before the routes: open event streams end when shutdown starts (lib/sse.ts).
 endEventStreamsOnClose(app);
 // After the workspace and RBAC hooks (a replay is served only to callers they

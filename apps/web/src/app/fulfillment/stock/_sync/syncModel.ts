@@ -288,13 +288,14 @@ export function actionTargets(rows: readonly Row[], action: string): ActionTarge
   }
 }
 
+const many = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
 /** The confirm's sentence for a Listings-view action (the old words). */
 export function listingConfirmWords(action: string, t: ActionTargets): { title: string; description: string } {
   return {
-    title: `${actionLabel(action)} — ${t.listingCount + t.sharedCount} row(s)`,
+    title: `${actionLabel(action)} — ${many(t.listingCount + t.sharedCount, 'row')}`,
     description:
-      `${t.listingCount - t.amazonManaged} listing row(s)${t.sharedCount ? ` + ${t.sharedCount} shared variant(s)` : ''}` +
-      (t.fbaSkipped ? ` · ${t.fbaSkipped} FBA row(s) skipped (Amazon-managed)` : '') +
+      `${many(t.listingCount - t.amazonManaged, 'listing')}${t.sharedCount ? ` + ${many(t.sharedCount, 'shared variant')}` : ''}` +
+      (t.fbaSkipped ? ` · ${many(t.fbaSkipped, 'FBA row')} skipped (Amazon-managed)` : '') +
       (action === 'ZERO_PIN' ? ' · pushes quantity 0 NOW and pins there (undo with Set Follow)' : '') +
       (action === 'PAUSE' ? ' · freezes current quantities; nothing pushes until Release stock sync' : ''),
   }
@@ -313,7 +314,7 @@ export function productConfirmWords(action: string, products: number, f: Pick<Sy
     description:
       `Applies to every non-FBA listing across ${tickNoun(products, variants)}` +
       (scopeBits.length ? ` matching your filters (${scopeBits.join(', ')}) — other markets/listings stay untouched.` : ` (all channels + markets).`) +
-      ` FBA stays Amazon-managed${amazonRows > 0 && NUMBER_ACTIONS.includes(action) ? ` (${amazonRows} row(s) skipped)` : ''}, and an Inactive listing (selling paused) gets no quantity.` +
+      ` FBA stays Amazon-managed${amazonRows > 0 && NUMBER_ACTIONS.includes(action) ? ` (${many(amazonRows, 'row')} skipped)` : ''}, and an Inactive listing (selling paused) gets no quantity.` +
       (action === 'ZERO_PIN' ? ' · pushes quantity 0 NOW and pins there.' : '') +
       (action === 'PAUSE' ? ' · freezes current quantities; nothing pushes until Release stock sync.' : ''),
   }

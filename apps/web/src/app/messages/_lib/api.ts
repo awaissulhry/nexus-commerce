@@ -5,7 +5,6 @@
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, sendCommand, type CommandKey } from '@/lib/command-key'
-import { browserWorkspaceId } from '@/lib/workspaces/paths'
 
 export interface Failure { data: null; error: string; code: string | null; status: number; body: Record<string, unknown> | null }
 export type Answer<T> = { data: T; error: null; code: null; status: number; body: null } | Failure
@@ -87,15 +86,8 @@ export async function upload<T>(path: string, file: File): Promise<Answer<T>> {
     return nothing
   }
 }
-/**
- * The address of a photo or a file for `<img>` and links. They send no headers, so the business stands in the address: a
- * person with two businesses would get "Select a business profile" instead of the photo.
- */
-export function fileUrl(href: string): string {
-  if (!href.startsWith('/api')) return href
-  const business = browserWorkspaceId()
-  return `${getBackendUrl()}${href}${business ? `${href.includes('?') ? '&' : '?'}workspaceId=${encodeURIComponent(business)}` : ''}`
-}
+/** Photos and files of a chat: they carry the business in the address. */
+export { fileUrl } from '@/lib/file-url'
 
 export const messagesPath = (path: string, query: Record<string, string | null | undefined> = {}): string => {
   const params = new URLSearchParams()

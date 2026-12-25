@@ -24,7 +24,9 @@ import {
   type SupplyRowIdentity, type SupplyStatus, type SupplyWhich,
 } from '@nexus/shared/supply-status'
 import type { FbaSendSettings } from '@nexus/shared/fba-send-qty'
+import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
+import { WorkspaceCache } from '../../lib/workspace-cache.js'
 import { sendUnderRule } from '../fba-automation/rule-shape.js'
 import { computeFbaSendQty, FbaSendQtyError, FBA_SEND_QTY_MAX_ROWS, readFbaSync, type FbaSendQtyRow, type FbaSyncStatus } from '../replenishment/fba-send-qty.service.js'
 import { heldDismissals, type DismissalHold } from '../replenishment-recommendation.service.js'
@@ -120,9 +122,10 @@ export async function readSupplyStatuses(
   today.setUTCHours(0, 0, 0, 0)
   const warnings: SupplyWarning[] = []
 
-  const { suggestions, pooledHere } = await deps.computeReplenishmentSuggestions({ ...CANONICAL_SUGGESTION_PARAMS })
   const wanted = opts.productIds ? new Set(opts.productIds) : null
   const parents = opts.parentIds ? new Set(opts.parentIds) : null
+  // Some SKUs asked: only they are worked out (it was every SKU of the business each time, also for the one of a window).
+  const { suggestions, pooledHere } = await deps.computeReplenishmentSuggestions({ ...CANONICAL_SUGGESTION_PARAMS }, wanted || parents ? { productIds: opts.productIds, parentIds: opts.parentIds } : null)
   const rows = wanted || parents
     ? suggestions.filter((s) => wanted?.has(s.productId) || (s.parentId != null && parents?.has(s.parentId)))
     : suggestions
@@ -282,6 +285,57 @@ export async function readSupplyStatuses(
     parent: s.parentId ? { id: s.parentId, sku: s.parentSku ?? null, name: s.parentName ?? null, thumbnailUrl: s.parentThumbnailUrl ?? null } : null,
   }]))
   return { statuses, pooled: pooledHere?.ids ?? new Set(), parentOf, identityOf, fbaRead, fbaFailed, warnings, generatedAt: now.toISOString() }
+}
+
+/* ── the numbers in the menu (GET /fulfillment/supply/badges) ───────────────────────────────────── */
+
+export interface SupplyBadgeCounts {
+  /** At-risk SKUs (Out, Critical, Low) per page of their next step, and the Out ones among them: the list's own two counts. */
+  countsByPage: Record<SupplyPage, number>
+  outByPage: Record<SupplyPage, number>
+}
+/** So many SKUs without a stored level are worked out one by one; more (a business before its first night) = the whole read. */
+const UNSEEN_MAX = 200
+/** ... which is then kept this long, for every tab of the business. */
+const WHOLE_KEPT_MS = 5 * 60_000
+const wholeKept = new WorkspaceCache<'counts', { until: number; read: Promise<SupplyBadgeCounts> }>(1)
+
+async function wholeCounts(): Promise<SupplyBadgeCounts> {
+  const kept = wholeKept.get('counts')
+  if (kept && kept.until > Date.now()) return kept.read
+  const mine = { until: Date.now() + WHOLE_KEPT_MS, read: listSupplyStatuses({ pageSize: 1 }).then(({ countsByPage, outByPage }) => ({ countsByPage, outByPage })) }
+  wholeKept.set('counts', mine)
+  mine.read.catch(() => { if (wholeKept.get('counts') === mine) wholeKept.delete('counts') })
+  return mine.read
+}
+
+/**
+ * The menu asks this each minute in every open tab, so it does not work the shop out: it counts `SupplyStatusLast`, the level and
+ * page every SKU was last checked with (supply-change.service.ts: some seconds after each stock, inbound and Amazon change, and
+ * all of them each night). Worked out for themselves are only the SKUs nobody checked yet and those with a dismissed suggestion,
+ * which may wait on no page. What changes without a check (a reorder setting, a day that passes) shows after the night.
+ */
+export async function supplyBadgeCounts(now = new Date()): Promise<SupplyBadgeCounts> {
+  const judged = { isParent: false, deletedAt: null, status: { not: 'INACTIVE' }, stockPoolLinks: { none: { status: 'active' } } } satisfies Prisma.ProductWhereInput
+  const [unseen, rows] = await Promise.all([
+    prisma.product.findMany({ where: { ...judged, supplyStatusLast: { none: {} } }, select: { id: true }, take: UNSEEN_MAX + 1 }),
+    prisma.supplyStatusLast.findMany({ where: { level: { in: SUPPLY_LEVELS.filter(isAtRisk) }, nextPage: { not: null }, product: judged }, select: { productId: true, level: true, nextPage: true } }),
+  ])
+  if (unseen.length > UNSEEN_MAX) return wholeCounts()
+  const dismissed = await heldDismissals(rows.map((r) => ({ productId: r.productId, urgency: 'LOW' as const })), now)
+  const ask = [...unseen.map((p) => p.id), ...dismissed.keys()]
+  const fresh = ask.length ? (await readSupplyStatuses({ productIds: ask, now })).statuses : []
+
+  const none = () => Object.fromEntries(SUPPLY_PAGES.map((p) => [p, 0])) as Record<SupplyPage, number>
+  const countsByPage = none(), outByPage = none()
+  const add = (page: string, level: string) => {
+    if (!(page in countsByPage)) return
+    countsByPage[page as SupplyPage] += 1
+    if (level === 'OUT') outByPage[page as SupplyPage] += 1
+  }
+  for (const r of rows) if (!dismissed.has(r.productId)) add(r.nextPage!, r.level)
+  for (const s of fresh) if (isAtRisk(s.level) && s.next.page && !s.next.dismissedUntil) add(s.next.page, s.level)
+  return { countsByPage, outByPage }
 }
 
 /* ── the list (GET /fulfillment/supply) ───────────────────────────────────────────────────────── */

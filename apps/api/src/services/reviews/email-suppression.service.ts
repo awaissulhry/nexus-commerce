@@ -25,9 +25,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  */
 
 import type { Prisma } from '@prisma/client'
-import { requestTextLanguageFor } from '@nexus/shared/review-request-text'
 import prisma from '../../db.js'
-import { shipToCountryOf } from '../orders/ship-to.js'
 import { buyerLanguageOf } from '../outside/buyer-language.js'
 
 export type SuppressionSource =
@@ -157,7 +155,7 @@ export async function languageOfLastMail(email: string, channel: string | null):
     return sent ? buyerLanguageOf(sent.order) : null
   }
   const sent = await prisma.reviewRequest.findFirst({ where: { order, sentAt: { not: null } }, orderBy: { sentAt: 'desc' }, select })
-  return sent ? requestTextLanguageFor(sent.order.marketplace ?? shipToCountryOf(sent.order)) : null
+  return sent ? buyerLanguageOf(sent.order) : null
 }
 
 /**

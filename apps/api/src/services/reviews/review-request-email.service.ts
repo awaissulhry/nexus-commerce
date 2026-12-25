@@ -1,33 +1,23 @@
 /**
- * SR.4 — Post-purchase review request email templates.
+ * SR.4 — our review e-mail after a purchase, in the five languages of our texts for buyers. Polite in each.
  *
- * Italian for Italy, English for every other market (the only two texts there are). productType-aware: the copy
- * names the qualities a buyer can judge for what was bought.
+ * Only for orders of our own shop. Amazon asks its buyers itself (Solicitations API, D.7): an e-mail of ours to them breaks its rules.
+ * eBay buyers get none from Nexus (Owner, 2026-10-27): eBay asks them for feedback itself.
  *
- * Only used for Shopify orders. Amazon customers are reached via the Amazon Solicitations API (D.7) — sending our
- * own email to Amazon buyers violates their messaging policy. eBay buyers get no e-mail from Nexus (Owner,
- * 2026-10-27): eBay's rules restrict contacting buyers outside eBay, and eBay asks them for feedback itself.
+ * Neutral by rule (Owner, 2026-10-27; CHANNEL-FACTS 5a, 5b, 6): every buyer is asked the same way for an honest review. The text never
+ * asks for a positive one and never sends an unhappy buyer to us "before" a review; the support address in the footer is about the order.
  *
- * Neutral by rule (Owner, 2026-10-27; CHANNEL-FACTS 5a, 5b, 6): every buyer is asked the same way for an honest
- * review. The text never asks for a positive review and never sends an unhappy buyer to us "before" a review; the
- * support address in the footer is about the order, not about the review.
+ * The words are the rule's own subject and text for that language, when it has one that passes the check; else the standard text
+ * (@nexus/shared/review-request-text). Both stand in the same frame: the mark of the business, the review button only when there is a
+ * review page (never a dead `#` link), the link that stops these mails, and why the buyer got it.
  *
- * The review button appears only when there is a review page for the order (the business's own shop); without one the
- * e-mail has no button and no link — never a dead `#` link.
- *
- * sendReviewRequestEmail() sends; renderReviewRequestEmail() is the same e-mail for the Preview (no send). Sending is
- * switched off on a server that does not send e-mail (the transport answers a dry run).
- *
- * Reviews N3 (2026-10-27) — a rule's own text. When the rule that asks has its own subject and text for the buyer's
- * language (`ruleText`, checked by @nexus/shared/review-request-text), the e-mail carries those words in the same frame
- * (the business's mark, the review button where `{review_button}` stands, the unsubscribe link where `{unsubscribe_link}`
- * stands, the same footer about the order). Without one — every rule until a person writes and saves one — the
- * standard e-mail below goes out exactly as before.
+ * renderReviewRequestEmail() is the same e-mail for the Preview (no send). On a server that does not send e-mail the transport answers
+ * a dry run.
  */
-
-import { checkRequestText, fillRequestText, requestTextSegments, type RequestText } from '@nexus/shared/review-request-text'
+import { checkRequestText, fillRequestText, requestTextSegments, STANDARD_REQUEST_TEXT, type RequestText, type RequestTextLanguage } from '@nexus/shared/review-request-text'
 import { sendEmail } from '../email/transport.js'
 import { resolveBusinessIdentity, type BusinessIdentity } from '../business-identity.service.js'
+import { firstNameOf } from '../messages/automation/rule-text.js'
 
 export interface ReviewEmailContext {
   to: string
@@ -35,212 +25,62 @@ export interface ReviewEmailContext {
   channelOrderId: string | null
   channel: string
   marketplace: string | null
-  /** Product that most benefits from a review (first item in order). */
+  /** The product bought (the first of the order), already in the buyer's language when the shop has its name there. */
   productName: string | null
   productType: string | null
   /** Where the buyer leaves the review (review-links.service.ts): the business's own shop; null = no button. */
   reviewUrl: string | null
-  locale?: 'it' | 'en'
-  /**
-   * N3 — the asking rule's own subject and text for this language (null/absent = the standard e-mail). Used only when
-   * it passes the check; the sender reads it with `ruleTextFor`.
-   */
+  locale?: RequestTextLanguage
+  /** N3 — the asking rule's own subject and text for this language (null/absent = the standard text); the sender reads it with `ruleTextFor`. */
   ruleText?: RequestText | null
-  /** N3 — where `{unsubscribe_link}` points (the sender's one-click link); none in a preview. */
+  /** Where the link that stops these mails leads; none in a preview. */
   unsubscribeUrl?: string | null
 }
 
-// ── productType → review-angle copy ───────────────────────────────────────
+// ── What a buyer can judge ────────────────────────────────────────────────
 
-function productAngle(productType: string | null): {
-  itAngle: string
-  enAngle: string
-} {
-  const t = (productType ?? '').toLowerCase()
-  if (t.includes('casco')) {
-    return {
-      itAngle: 'la protezione e la comodità del casco',
-      enAngle: 'the protection and comfort of the helmet',
-    }
-  }
-  if (t.includes('giacca') || t.includes('giubbotto')) {
-    return {
-      itAngle: 'la vestibilità e la protezione della giacca',
-      enAngle: 'the fit and protection of the jacket',
-    }
-  }
-  if (t.includes('guant')) {
-    return {
-      itAngle: 'la sensibilità al manubrio e la protezione dei guanti',
-      enAngle: 'the grip feel and protection of the gloves',
-    }
-  }
-  if (t.includes('stival') || t.includes('scarpe')) {
-    return {
-      itAngle: 'il comfort e la protezione degli stivali',
-      enAngle: 'the comfort and protection of the boots',
-    }
-  }
-  if (t.includes('pantalon')) {
-    return {
-      itAngle: 'la vestibilità e la protezione dei pantaloni',
-      enAngle: 'the fit and protection of the trousers',
-    }
-  }
-  if (t.includes('combinat')) {
-    return {
-      itAngle: 'la comodità e la protezione della tuta',
-      enAngle: 'the comfort and protection of the suit',
-    }
-  }
-  return {
-    itAngle: 'la qualità e la comodità del prodotto',
-    enAngle: 'the quality and comfort of the product',
-  }
+type ByLanguage = Record<RequestTextLanguage, string>
+/** The type of a product as our catalogue writes it, Italian or English. "Outerwear" is no jacket: it says nothing. */
+const ASPECTS: ReadonlyArray<{ of: RegExp | null; words: ByLanguage }> = [
+  { of: /casco|helmet/, words: { it: 'la protezione e la comodità del casco', de: 'den Schutz und den Komfort des Helms', fr: 'la protection et le confort du casque', es: 'la protección y la comodidad del casco', en: 'the protection and comfort of the helmet' } },
+  { of: /giacca|giubbotto|jacket/, words: { it: 'la vestibilità e la protezione della giacca', de: 'die Passform und den Schutz der Jacke', fr: 'la coupe et la protection du blouson', es: 'el ajuste y la protección de la chaqueta', en: 'the fit and protection of the jacket' } },
+  { of: /guant|glove/, words: { it: 'la sensibilità al manubrio e la protezione dei guanti', de: 'das Gefühl am Lenker und den Schutz der Handschuhe', fr: 'le toucher au guidon et la protection des gants', es: 'el tacto en el manillar y la protección de los guantes', en: 'the grip feel and protection of the gloves' } },
+  { of: /stival|scarpe|boot/, words: { it: 'la comodità e la protezione degli stivali', de: 'den Komfort und den Schutz der Stiefel', fr: 'le confort et la protection des bottes', es: 'la comodidad y la protección de las botas', en: 'the comfort and protection of the boots' } },
+  { of: /pantalon|trouser|pants/, words: { it: 'la vestibilità e la protezione dei pantaloni', de: 'die Passform und den Schutz der Hose', fr: 'la coupe et la protection du pantalon', es: 'el ajuste y la protección del pantalón', en: 'the fit and protection of the trousers' } },
+  { of: /combinat|\bsuit/, words: { it: 'la comodità e la protezione della tuta', de: 'den Komfort und den Schutz der Kombi', fr: 'le confort et la protection de la combinaison', es: 'la comodidad y la protección del mono', en: 'the comfort and protection of the suit' } },
+  { of: null, words: { it: 'la qualità e la comodità del prodotto', de: 'die Qualität und den Komfort des Artikels', fr: 'la qualité et le confort de l’article', es: 'la calidad y la comodidad del producto', en: 'the quality and comfort of the product' } },
+]
+const aspectsOf = (productType: string | null, language: RequestTextLanguage): string => {
+  const type = (productType ?? '').toLowerCase()
+  return ASPECTS.find((a) => !a.of || a.of.test(type))!.words[language]
 }
 
-// ── HTML template ─────────────────────────────────────────────────────────
+// ── The frame ─────────────────────────────────────────────────────────────
+
+const FRAME: Record<RequestTextLanguage, { tagline: string; product: string; button: string; stop: string; why: (brand: string, order: string | null) => string; ask: string }> = {
+  it: { tagline: 'Abbigliamento da moto', product: 'il suo acquisto', button: 'Lasci una recensione', stop: 'Annulli l’iscrizione', why: (b, o) => `Ha ricevuto questa e-mail perché ha acquistato da ${b}${o ? ` (ordine ${o})` : ''}.`, ask: 'Per domande sul suo ordine scriva a' },
+  de: { tagline: 'Motorradbekleidung', product: 'Ihre Bestellung', button: 'Bewertung schreiben', stop: 'Abmelden', why: (b, o) => `Sie erhalten diese E-Mail, weil Sie bei ${b} eingekauft haben${o ? ` (Bestellung ${o})` : ''}.`, ask: 'Fragen zu Ihrer Bestellung? Schreiben Sie an' },
+  fr: { tagline: 'Équipement moto', product: 'votre commande', button: 'Laisser un avis', stop: 'Se désinscrire', why: (b, o) => `Vous recevez cet e-mail parce que vous avez acheté chez ${b}${o ? ` (commande ${o})` : ''}.`, ask: 'Une question sur votre commande ? Écrivez à' },
+  es: { tagline: 'Ropa de moto', product: 'su pedido', button: 'Escribir una reseña', stop: 'Darse de baja', why: (b, o) => `Recibe este correo porque ha comprado en ${b}${o ? ` (pedido ${o})` : ''}.`, ask: '¿Alguna pregunta sobre su pedido? Escriba a' },
+  // The English lines already say "your".
+  en: { tagline: 'Motorcycle gear', product: 'purchase', button: 'Leave a review', stop: 'Unsubscribe', why: (b, o) => `You received this e-mail because you bought from ${b}${o ? ` (order ${o})` : ''}.`, ask: 'Questions about your order? Write to' },
+}
 
 const escapeHtml = (value: string) =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
-/**
- * O3 — rendered as `identity`, the business the order belongs to (Xavia keeps its tagline and Italian support address).
- * The button and the text's link appear only when `reviewUrl` is set.
- */
-function renderHtml(ctx: ReviewEmailContext, identity: BusinessIdentity): { subject: string; html: string; text: string } {
-  const it = (ctx.locale ?? 'it') === 'it'
-  const brandName = identity.brandName
-  const brand = escapeHtml(identity.brandName)
-  const mark = escapeHtml(identity.brandMark)
-  const support = escapeHtml(identity.supportEmail)
-  const supportIt = identity.xavia ? 'assistenza@xavia.it' : support
-  const tagline = (line: string) => (identity.xavia ? `<span style="color:#9b8ea8;font-size:12px;display:block;margin-top:4px">${line}</span>` : '')
-  // N3 — the rule's own words in the same frame, only when they pass the check (a stored text that does not is never sent).
-  if (ctx.ruleText && checkRequestText(ctx.ruleText).length === 0) {
-    return renderRuleText(ctx, ctx.ruleText, identity, { support, supportIt, tagline: tagline(it ? 'Abbigliamento da moto' : 'Motorcycle Gear') })
-  }
-  const { itAngle, enAngle } = productAngle(ctx.productType)
-  const angle = it ? itAngle : enAngle
-  const firstName = escapeHtml(ctx.customerName?.split(' ')[0]?.trim() || (it ? 'motociclista' : 'rider'))
-  // Without a product name: "il tuo acquisto" / "purchase" (the English lines already say "your").
-  const productText = ctx.productName ?? (it ? 'il tuo acquisto' : 'purchase')
-  const productRef = escapeHtml(productText)
-  const reviewHref = ctx.reviewUrl ? escapeHtml(ctx.reviewUrl) : null
-  const orderRef = ctx.channelOrderId ? escapeHtml(ctx.channelOrderId) : null
-  const button = (label: string) => (reviewHref
-    ? `
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-    <tr><td align="center" style="padding-bottom:24px">
-      <a href="${reviewHref}" style="display:inline-block;background:#e63946;color:#ffffff;font-size:15px;font-weight:bold;padding:14px 32px;border-radius:6px;text-decoration:none">
-        ${label}
-      </a>
-    </td></tr>
-    </table>`
-    : '')
-  const shell = (lang: string, subject: string, taglineLine: string, body: string) => `<!DOCTYPE html>
-<html lang="${lang}">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${escapeHtml(subject)}</title>
-</head>
-<body style="margin:0;padding:0;background:#f5f5f5;font-family:Arial,sans-serif">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-<tr><td align="center" style="padding:32px 16px">
-<table role="presentation" width="600" style="max-width:600px;background:#ffffff;border-radius:8px;overflow:hidden">
-  <tr><td style="background:#1a1a2e;padding:24px 32px;text-align:center">
-    <span style="color:#ffffff;font-size:22px;font-weight:bold;letter-spacing:2px">${mark}</span>
-    ${tagline(taglineLine)}
-  </td></tr>
-  <tr><td style="padding:32px">${body}
-  </td></tr>
-</table>
-</td></tr>
-</table>
-</body></html>`
-
-  if (it) {
-    const subject = `Come ti trovi con ${productText}? Lascia una recensione sincera`
-    const html = shell('it', subject, 'Abbigliamento da moto', `
-    <p style="color:#333;font-size:16px;line-height:1.6;margin:0 0 16px">Ciao ${firstName},</p>
-    <p style="color:#333;font-size:16px;line-height:1.6;margin:0 0 16px">
-      Grazie per il tuo acquisto! Speriamo tu abbia avuto il tempo di provare <strong>${productRef}</strong>.
-    </p>
-    <p style="color:#333;font-size:16px;line-height:1.6;margin:0 0 24px">
-      Se ti va, condividi la tua opinione sincera lasciando una recensione (per esempio su questi aspetti: ${angle}).
-      La tua esperienza aiuta altri motociclisti a scegliere.
-    </p>${button('Lascia una recensione →')}
-    <p style="color:#999;font-size:12px;line-height:1.5;margin:24px 0 0;border-top:1px solid #eee;padding-top:16px">
-      Hai ricevuto questa email perché hai acquistato da ${brand}${orderRef ? ` (ordine ${orderRef})` : ''}.
-      Per domande sul tuo ordine scrivi a <a href="mailto:${supportIt}" style="color:#e63946">${supportIt}</a>.
-    </p>`)
-    const text = [
-      `Ciao ${ctx.customerName?.split(' ')[0]?.trim() || 'motociclista'},`,
-      '',
-      `Grazie per il tuo acquisto! Speriamo tu abbia avuto il tempo di provare ${productText}.`,
-      '',
-      `Se ti va, condividi la tua opinione sincera lasciando una recensione (per esempio su questi aspetti: ${angle}).`,
-      ...(ctx.reviewUrl ? ['', `Lascia una recensione: ${ctx.reviewUrl}`] : []),
-      '',
-      `— Il team ${brandName}`,
-    ].join('\n')
-    return { subject, html, text }
-  }
-
-  // English for every other market
-  const subject = `How is your ${productText}? Share your honest review`
-  const html = shell('en', subject, 'Motorcycle Gear', `
-    <p style="color:#333;font-size:16px;line-height:1.6;margin:0 0 16px">Hi ${firstName},</p>
-    <p style="color:#333;font-size:16px;line-height:1.6;margin:0 0 16px">
-      Thank you for your purchase! We hope you've had the chance to try your <strong>${productRef}</strong>.
-    </p>
-    <p style="color:#333;font-size:16px;line-height:1.6;margin:0 0 24px">
-      Feel free to share your honest feedback by leaving a review (for example about ${angle}).
-      Your experience helps other riders choose.
-    </p>${button('Leave a review →')}
-    <p style="color:#999;font-size:12px;line-height:1.5;margin:24px 0 0;border-top:1px solid #eee;padding-top:16px">
-      You received this email because you purchased from ${brand}${orderRef ? ` (order ${orderRef})` : ''}.
-      Questions about your order? Write to <a href="mailto:${support}" style="color:#e63946">${support}</a>.
-    </p>`)
-  const text = [
-    `Hi ${ctx.customerName?.split(' ')[0]?.trim() || 'rider'},`,
-    '',
-    `Thank you for your purchase! We hope you've had the chance to try your ${productText}.`,
-    '',
-    `Feel free to share your honest feedback by leaving a review (for example about ${angle}).`,
-    ...(ctx.reviewUrl ? ['', `Leave a review: ${ctx.reviewUrl}`] : []),
-    '',
-    `— The ${brandName} Team`,
-  ].join('\n')
-  return { subject, html, text }
-}
-
-/**
- * N3 — the e-mail with a rule's own subject and text: the standard e-mail's frame and footer, the rule's words in it.
- * `{first_name}`, `{product}` and `{aspects}` are filled as the standard e-mail fills them; `{review_button}` is the
- * button (nothing without a review page — never a dead link); `{unsubscribe_link}` is the one-click link.
- */
-function renderRuleText(
-  ctx: ReviewEmailContext,
-  own: RequestText,
-  identity: BusinessIdentity,
-  frame: { support: string; supportIt: string; tagline: string },
-): { subject: string; html: string; text: string } {
-  const it = (ctx.locale ?? 'it') === 'it'
-  const { itAngle, enAngle } = productAngle(ctx.productType)
-  const values = {
-    firstName: ctx.customerName?.split(' ')[0]?.trim() || (it ? 'motociclista' : 'rider'),
-    product: ctx.productName ?? (it ? 'il tuo acquisto' : 'purchase'),
-    aspects: it ? itAngle : enAngle,
-  }
+/** O3 — as `identity`, the business the order belongs to (the first business keeps its tagline and its Italian support address). Pure: no send, no database. */
+export function renderReviewRequestEmail(ctx: ReviewEmailContext, identity: BusinessIdentity): { subject: string; html: string; text: string } {
+  const language = ctx.locale ?? 'it'
+  const w = FRAME[language]
+  // A stored text that does not pass the check is never sent.
+  const own = ctx.ruleText && checkRequestText(ctx.ruleText).length === 0 ? ctx.ruleText : STANDARD_REQUEST_TEXT[language]
+  const values = { firstName: firstNameOf(ctx.customerName), product: ctx.productName ?? w.product, aspects: aspectsOf(ctx.productType, language) }
   const subject = fillRequestText(own.subject, values).replace(/\s+/g, ' ').trim()
-  const brand = escapeHtml(identity.brandName)
-  const mark = escapeHtml(identity.brandMark)
-  const { support, supportIt } = frame
+  const support = identity.xavia && language === 'it' ? 'assistenza@xavia.it' : identity.supportEmail
+  const why = w.why(identity.brandName, ctx.channelOrderId)
   const reviewHref = ctx.reviewUrl ? escapeHtml(ctx.reviewUrl) : null
-  const unsubHref = ctx.unsubscribeUrl ? escapeHtml(ctx.unsubscribeUrl) : null
-  const orderRef = ctx.channelOrderId ? escapeHtml(ctx.channelOrderId) : null
-  const buttonLabel = it ? 'Lascia una recensione →' : 'Leave a review →'
-  const unsubLabel = it ? 'Annulla l’iscrizione' : 'Unsubscribe'
+  const stopHref = ctx.unsubscribeUrl ? escapeHtml(ctx.unsubscribeUrl) : null
   // Escaped, then the buyer's and the catalogue's words filled in escaped, line breaks kept.
   const words = (t: string) => escapeHtml(fillRequestText(t, values)).replace(/\n/g, '<br>')
   const segments = requestTextSegments(own.body)
@@ -251,7 +91,7 @@ function renderRuleText(
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
     <tr><td align="center" style="padding:8px 0 24px">
       <a href="${reviewHref}" style="display:inline-block;background:#e63946;color:#ffffff;font-size:15px;font-weight:bold;padding:14px 32px;border-radius:6px;text-decoration:none">
-        ${buttonLabel}
+        ${w.button} →
       </a>
     </td></tr>
     </table>`
@@ -259,20 +99,15 @@ function renderRuleText(
     }
     const inner = seg.pieces.map((p) => (p.kind === 'text'
       ? words(p.text)
-      : unsubHref ? `<a href="${unsubHref}" style="color:#999">${unsubLabel}</a>` : `<span style="text-decoration:underline">${unsubLabel}</span>`)).join('')
+      : stopHref ? `<a href="${stopHref}" style="color:#666">${w.stop}</a>` : `<span style="text-decoration:underline">${w.stop}</span>`)).join('')
     return seg.footer
       ? `
-    <p style="color:#999;font-size:12px;line-height:1.5;margin:0 0 8px">${inner}</p>`
+    <p style="color:#666;font-size:12px;line-height:1.5;margin:0 0 8px">${inner}</p>`
       : `
     <p style="color:#333;font-size:16px;line-height:1.6;margin:0 0 16px">${inner}</p>`
   }).join('')
-  const footer = it
-    ? `Hai ricevuto questa email perché hai acquistato da ${brand}${orderRef ? ` (ordine ${orderRef})` : ''}.
-      Per domande sul tuo ordine scrivi a <a href="mailto:${supportIt}" style="color:#e63946">${supportIt}</a>.`
-    : `You received this email because you purchased from ${brand}${orderRef ? ` (order ${orderRef})` : ''}.
-      Questions about your order? Write to <a href="mailto:${support}" style="color:#e63946">${support}</a>.`
   const html = `<!DOCTYPE html>
-<html lang="${it ? 'it' : 'en'}">
+<html lang="${language}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(subject)}</title>
 </head>
@@ -281,12 +116,13 @@ function renderRuleText(
 <tr><td align="center" style="padding:32px 16px">
 <table role="presentation" width="600" style="max-width:600px;background:#ffffff;border-radius:8px;overflow:hidden">
   <tr><td style="background:#1a1a2e;padding:24px 32px;text-align:center">
-    <span style="color:#ffffff;font-size:22px;font-weight:bold;letter-spacing:2px">${mark}</span>
-    ${frame.tagline}
+    <span style="color:#ffffff;font-size:22px;font-weight:bold;letter-spacing:2px">${escapeHtml(identity.brandMark)}</span>
+    ${identity.xavia ? `<span style="color:#9b8ea8;font-size:12px;display:block;margin-top:4px">${w.tagline}</span>` : ''}
   </td></tr>
   <tr><td style="padding:32px">${body}
-    <p style="color:#999;font-size:12px;line-height:1.5;margin:24px 0 0;border-top:1px solid #eee;padding-top:16px">
-      ${footer}
+    <p style="color:#666;font-size:12px;line-height:1.5;margin:24px 0 0;border-top:1px solid #eee;padding-top:16px">
+      ${escapeHtml(why)}
+      ${w.ask} <a href="mailto:${escapeHtml(support)}" style="color:#c62828">${escapeHtml(support)}</a>.
     </p>
   </td></tr>
 </table>
@@ -294,22 +130,11 @@ function renderRuleText(
 </table>
 </body></html>`
   const text = segments.flatMap((seg) => {
-    if (seg.kind === 'button') return ctx.reviewUrl ? [`${it ? 'Lascia una recensione' : 'Leave a review'}: ${ctx.reviewUrl}`] : []
-    const line = seg.pieces.map((p) => (p.kind === 'text' ? fillRequestText(p.text, values) : ctx.unsubscribeUrl ? `${unsubLabel}: ${ctx.unsubscribeUrl}` : unsubLabel)).join('').trim()
+    if (seg.kind === 'button') return ctx.reviewUrl ? [`${w.button}: ${ctx.reviewUrl}`] : []
+    const line = seg.pieces.map((p) => (p.kind === 'text' ? fillRequestText(p.text, values) : ctx.unsubscribeUrl ? `${w.stop}: ${ctx.unsubscribeUrl}` : w.stop)).join('').trim()
     return line ? [line] : []
   }).join('\n\n')
-  const footerText = it
-    ? `Hai ricevuto questa email perché hai acquistato da ${identity.brandName}${ctx.channelOrderId ? ` (ordine ${ctx.channelOrderId})` : ''}.`
-    : `You received this email because you purchased from ${identity.brandName}${ctx.channelOrderId ? ` (order ${ctx.channelOrderId})` : ''}.`
-  return { subject, html, text: `${text}\n\n${footerText}` }
-}
-
-/**
- * Reviews area PR C — the review request e-mail exactly as `sendReviewRequestEmail` sends it, for the Requests page's
- * "Preview email" (pure: no send, no database).
- */
-export function renderReviewRequestEmail(ctx: ReviewEmailContext, identity: BusinessIdentity): { subject: string; html: string; text: string } {
-  return renderHtml(ctx, identity)
+  return { subject, html, text: `${text}\n\n${why} ${w.ask} ${support}.` }
 }
 
 export async function sendReviewRequestEmail(ctx: ReviewEmailContext): Promise<{
@@ -330,7 +155,7 @@ export async function sendReviewRequestEmail(ctx: ReviewEmailContext): Promise<{
   const identity = found.identity
   const webBase = (process.env.NEXUS_WEB_URL ?? 'https://nexus-commerce-web.up.railway.app').replace(/\/$/, '')
   const unsubUrl = `${webBase}/api/email/unsubscribe?token=${unsubscribeTokenFor(ctx.to)}&channel=review-request&lang=${ctx.locale ?? 'it'}`
-  const rendered = renderHtml({ ...ctx, unsubscribeUrl: unsubUrl }, identity)
+  const rendered = renderReviewRequestEmail({ ...ctx, unsubscribeUrl: unsubUrl }, identity)
   const result = await sendEmail({
     to: ctx.to,
     subject: rendered.subject,

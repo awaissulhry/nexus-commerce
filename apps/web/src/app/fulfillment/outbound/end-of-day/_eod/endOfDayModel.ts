@@ -455,7 +455,7 @@ export const closedTitle = (shippedToday: number | null) => (shippedToday == nul
 
 // ── Step 3: handover list ───────────────────────────────────────────────────────────────────────────────────────────
 
-export const HANDOVER_HELD = comingLater('a manifest per carrier needs a new endpoint')
+export const HANDOVER_HELD = comingLater('one handover list for each carrier')
 
 // ── Words ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 

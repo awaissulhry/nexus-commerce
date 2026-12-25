@@ -15,6 +15,7 @@ import { lineProducts, productOf } from '../supply/inbound-line-product.js'
 import { colourOfVariant, sizeStock } from './size-stock.js'
 import { ebayBuyerOf, orderCandidates } from './thread-store.js'
 import { marketOf } from './thread-rules.js'
+import { REAL_RETURN } from '../returns/rest-of-refund.js'
 
 export const PANEL_ORDER_SELECT = {
   id: true, channel: true, marketplace: true, channelOrderId: true, status: true, totalPrice: true, currencyCode: true, purchaseDate: true, createdAt: true, shippedAt: true, deliveredAt: true, deliveredAtSource: true, cancelledAt: true,
@@ -65,15 +66,16 @@ export function actionsOf(order: PanelOrder, now: Date): OrderView['actions'] {
     : order.shipByDate.getTime() - now.getTime() <= SHIP_BY_MARGIN_HOURS * HOUR ? held('It must ship within 2 hours: there is no time left to wait.') : null
   const closed = order.status === 'CANCELLED' ? held('This order is cancelled.') : left ? held('The parcel has left.') : null
   const label = live.some((s) => s.labelPrintedAt || s.labelUrl)
-  const later = held('When the parcel has left.')
+  // An FBA return goes to Amazon's warehouse and Amazon pays the buyer: a return made here could never be checked or paid.
+  const later = order.channel === 'AMAZON' && amazon ? held('Amazon ships this order, takes it back and pays its buyer itself.') : left ? free : held('When the parcel has left.')
   return {
     hold: closed ?? asked ?? blocked ?? (amazon ? held('Amazon ships this order: nobody can hold it.') : waits ? held('The parcel waits already.') : noTime ?? free),
     release: closed ?? asked ?? blocked ?? (canRelease ? free : badLabel ? held('A paid label is not written down. Settle it in Shipping first.') : forStock ? held('The parcel waits for stock.') : held('The parcel does not wait.')),
     cancel: closed ?? asked ?? (amazon ? held('Amazon ships this order. Only the buyer can cancel it.') : order.channel === 'ETSY' ? held('Etsy lets nobody cancel from outside. Do it on Etsy.') : free),
     address: closed ?? asked ?? (order.channel === 'AMAZON' ? held('Amazon keeps the address of the order. A missing house number can go on the label.') : order.channel === 'ETSY' ? held('Etsy lets nobody change the address from outside. Do it on Etsy.') : amazon ? held('Amazon ships this order.') : label ? held('A label is bought already. Void it first.') : free),
     tracking: live.some((s) => s.trackingNumber) ? free : held('There is no tracking number yet.'),
-    refund: left ? free : later,
-    return: left ? free : later,
+    refund: later,
+    return: later,
   }
 }
 
@@ -129,7 +131,7 @@ async function earlierOf(thread: PanelThread, order: PanelOrder | null): Promise
   const [orders, count, returns, chats] = await Promise.all([
     same.length ? prisma.order.findMany({ where, orderBy: [{ purchaseDate: 'desc' }, { id: 'desc' }], take: EARLIER_MAX, select: { id: true, status: true, totalPrice: true, currencyCode: true, purchaseDate: true, createdAt: true, items: { take: 1, select: { sku: true, product: { select: { name: true, parent: { select: { name: true } }, variantAttributes: true, categoryAttributes: true } } } } } }) : [],
     same.length ? prisma.order.count({ where }) : 0,
-    same.length ? prisma.return.count({ where: { order: { deletedAt: null, OR: same } } }) : 0,
+    same.length ? prisma.return.count({ where: { order: { deletedAt: null, OR: same }, ...REAL_RETURN } }) : 0,
     thread.buyerKey ? prisma.buyerThread.findMany({ where: { buyerKey: thread.buyerKey, id: { not: thread.id }, deletedAt: null, kind: 'BUYER' }, orderBy: { lastAt: 'desc' }, take: EARLIER_MAX, select: { id: true, lastWords: true, lastAt: true, state: true } }) : [],
   ])
   const earlier: EarlierView[] = [

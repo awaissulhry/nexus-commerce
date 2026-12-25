@@ -65,6 +65,10 @@ describe('what stands on the days', () => {
     expect(one('jacket')).toMatchObject({ kind: 'price', from: day(7), title: 'jacket: €100.00 → €110.00', lock: null })
     expect(one('Late: PO-LATE')).toMatchObject({ kind: 'arrive', tone: 'late', from: day(-6), detail: expect.stringContaining('6 days late'), lock: expect.stringContaining('supplier') })
     expect(one('PO-NEXT')).toMatchObject({ from: day(12), tone: null })
+    // The buttons open the thing itself: the window of the order and of the supplier.
+    const [next, supplier] = [(await prisma.purchaseOrder.findFirstOrThrow({ where: { poNumber: 'PO-NEXT' } })).id, (await prisma.supplier.findFirstOrThrow()).id]
+    expect(one('PO-NEXT')!.owner!.href).toBe(`/fulfillment/replenishment/purchase-orders?view=all&po=${next}`)
+    expect(one('Ask for the price list')!.owner!.href).toBe(`/fulfillment/replenishment/suppliers?view=all&id=${supplier}`)
     expect(one('The fair')).toMatchObject({ kind: 'event', from: day(6), until: day(8), lock: null })
     expect(one('Ask for the price list')).toMatchObject({ kind: 'reminder', facts: [['Supplier', 'Prova Tessuti']] })
     expect(one('An old deal')).toMatchObject({ kind: 'note', facts: [['Was', 'Deal']] })

@@ -662,7 +662,7 @@ export interface ShapeView {
   createHeld: string | undefined
 }
 
-export const BUY_LABELS_LATER = 'Coming later: one label purchase and one PDF for a whole batch is new backend (size M). Today: Shipments › Label to buy → Buy labels.'
+export const BUY_LABELS_LATER = 'Coming later: buy all labels of a batch at once, in one PDF. Today: Shipments › Label to buy → Buy labels.'
 
 export function shapeView(
   groups: ShapeGroups,

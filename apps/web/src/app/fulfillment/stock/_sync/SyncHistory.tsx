@@ -24,11 +24,11 @@ import { HISTORY_FIELDS, actorWords, historyEmptyWords, scopeWords, targetWords,
 import { HISTORY_PAGE_SIZES, HISTORY_SCOPES, type HistoryScope, type SyncParams } from './syncParams'
 import s from './sync.module.css'
 
-export const CHART_LATER = comingLater('the audit read gives no count per day and no date filter yet')
-export const ACTOR_LATER = comingLater('the audit read filters by scope and field only')
-export const WHEN_LATER = comingLater('the audit read has no date filter yet')
-export const SEARCH_LATER = comingLater('the audit read has no search yet')
-export const CSV_LATER = comingLater('History has no export yet')
+export const CHART_LATER = comingLater('the changes of each day as a chart')
+export const ACTOR_LATER = comingLater('you cannot filter by person yet')
+export const WHEN_LATER = comingLater('you cannot filter by day yet')
+export const SEARCH_LATER = comingLater('you cannot search here yet')
+export const CSV_LATER = comingLater('you cannot download this list yet')
 const KEY_HINTS: KeyHint[] = [{ keyLabel: 'r', label: 'Refresh' }]
 const STORAGE_KEY = 'stock.syncControl.history.columns'
 const ROW_KEY = (r: AuditRow) => r.id

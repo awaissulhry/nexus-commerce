@@ -63,7 +63,9 @@ const viewSql = (view: ThreadView, now: Date): Prisma.Sql => {
     case 'deleted': return Prisma.sql`t."deletedAt" IS NOT NULL`
   }
 }
-const SOURCE = Prisma.sql`(SELECT th.*, EXISTS (SELECT 1 FROM "BuyerMessage" m WHERE m."threadId" = th.id AND m.status = 'DRAFT' AND m."deletedAt" IS NULL) AS "hasDraft" FROM "BuyerThread" th) t`
+// The chats with a draft are read ONCE (IN over one list). As an EXISTS per chat the drafts were read again for every chat: with
+// 110,000 chats the counts never came, and with them the menu.
+const SOURCE = Prisma.sql`(SELECT th.*, th.id IN (SELECT m."threadId" FROM "BuyerMessage" m WHERE m.status = 'DRAFT' AND m."deletedAt" IS NULL AND m."threadId" IS NOT NULL) AS "hasDraft" FROM "BuyerThread" th) t`
 
 function filterSql(query: Pick<ThreadQuery, 'channel' | 'market' | 'owner'>): Prisma.Sql {
   const parts = [Prisma.sql`TRUE`]

@@ -67,8 +67,8 @@ const NEVER = () => false
 const LINES_WORDS = (r: MovementRow) => (r.others < LINES_MAX ? otherLinesWords(r.others) : `first ${LINES_MAX - 1} of ${otherLinesWords(r.others)}`)
 const LINES_OF = (r: MovementRow) => (r.reference && r.reference !== '—' ? r.reference : r.title)
 const READ_WORDS = 'The movements read did not answer. Check the connection, then try again.'
-const CHART_LATER = comingLater('the 14-day in and out chart needs the daily totals, which the server does not send yet; the list below is complete')
-const BY_LATER = comingLater('the list cannot filter by person yet')
+const CHART_LATER = comingLater('the chart of the last 14 days. The list below is complete')
+const BY_LATER = comingLater('you cannot filter by person yet')
 const PRODUCT_HELD = 'Open Movements from a product (its window or the Overview row menu), or search by SKU.'
 
 export interface StockLocationLite { id: string; code: string; name: string; type: string; isActive?: boolean }

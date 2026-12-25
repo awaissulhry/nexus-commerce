@@ -244,6 +244,73 @@ describe('suppliers', () => {
     expect(await costs()).toEqual([[4000, 10], [4000, 10]])
     expect((await call('PUT', `/suppliers/${ids.usd}/products-and-costs`, { rows: [{ productIds: row.productIds, costCents: -1 }, ] })).status).toBe(400)
   })
+  describe('🔴 Undo gives back what stood there, not a part of it', () => {
+    /** A product of its own: nothing of it is left for the other tests. */
+    const alone = async (sku: string, work: (product: string) => Promise<void>) => {
+      const { id } = await inside(() => db().product.create({ data: { sku, name: sku, basePrice: 122 } as never }))
+      try { await work(id) } finally { await inside(async () => { await db().supplierProduct.deleteMany({ where: { productId: id } }); await db().replenishmentRule.deleteMany({ where: { productId: id } }); await db().product.delete({ where: { id } }) }) }
+    }
+    const save = (supplier: string, rows: unknown) => good('PUT', `/suppliers/${supplier}/products-and-costs`, { rows })
+    const main = (productId: string) => inside(async () => [(await db().supplierProduct.findMany({ where: { productId, isPrimary: true } })).map((o) => o.supplierId), (await db().replenishmentRule.findFirst({ where: { productId } }))?.preferredSupplierId ?? null])
+    const offers = (productId: string, star: string | null) => inside(async () => {
+      for (const supplierId of [ids.eur, ids.usd]) await db().supplierProduct.create({ data: { supplierId, productId, costCents: 1000, isPrimary: supplierId === star } as never })
+      if (star) await db().replenishmentRule.create({ data: { productId, preferredSupplierId: star } as never })
+    })
+    it('"is bought here from now on": the factory of before has the star and gets the orders again; the Undo of the Undo too', () => alone('TJ-STAR', async (product) => {
+      await offers(product, ids.eur)
+      const pressed = await save(ids.usd, [{ productIds: [product], isPrimary: true }])
+      expect(await main(product)).toEqual([[ids.usd], ids.usd])
+      const undone = await save(ids.usd, pressed.undo)
+      expect(await main(product)).toEqual([[ids.eur], ids.eur])
+      await save(ids.usd, undone.undo)
+      expect(await main(product)).toEqual([[ids.usd], ids.usd])
+    }))
+    it('nobody had the star before: nobody has it after; a factory that somebody chose meanwhile stays', () => alone('TJ-NOBODY', async (product) => {
+      await offers(product, null)
+      const first = await save(ids.usd, [{ productIds: [product], isPrimary: true }])
+      await save(ids.usd, first.undo)
+      expect(await main(product)).toEqual([[], null])
+      const second = await save(ids.usd, [{ productIds: [product], isPrimary: true }])
+      await save(ids.eur, [{ productIds: [product], isPrimary: true }])
+      await save(ids.usd, second.undo)
+      expect(await main(product)).toEqual([[ids.eur], ids.eur])
+    }))
+    it('an old cost in euro at a factory that sells in dollars comes back in euro', () => alone('TJ-MONEY', async (product) => {
+      await inside(() => db().supplierProduct.create({ data: { supplierId: ids.usd, productId: product, costCents: 2000, currencyCode: 'EUR' } }))
+      const cost = () => inside(async () => { const o = await db().supplierProduct.findFirstOrThrow({ where: { productId: product } }); return [o.costCents, o.currencyCode] })
+      const saved = await save(ids.usd, [{ productIds: [product], costCents: 2500 }])
+      expect(await cost()).toEqual([2500, 'USD'])
+      await save(ids.usd, saved.undo)
+      expect(await cost()).toEqual([2000, 'EUR'])
+    }))
+  })
+})
+
+describe('repeat orders', () => {
+  it('🔴 every month on the 31st: the last day of a shorter month, then the 31st again; a clock that was off makes one order', async () => {
+    const { runRepeatClock, nextTurn } = await import('./repeat-orders.js')
+    const day = (d: Date) => d.toISOString().slice(0, 10)
+    const first = new Date('2027-01-31T08:00:00Z')
+    const turns = (cadence: string, n: number) => { const seen: string[] = []; let at = first; for (let i = 0; i < n; i++) { at = nextTurn(at, cadence, 1, 31); seen.push(day(at)) } return seen }
+    expect(turns('MONTHLY', 4)).toEqual(['2027-02-28', '2027-03-31', '2027-04-30', '2027-05-31'])
+    expect(turns('QUARTERLY', 2)).toEqual(['2027-04-30', '2027-07-31'])
+    const { list, turn } = await inside(async () => {
+      const list = await db().poTemplate.create({ data: { name: 'Month end', supplierId: ids.eur, items: { create: [{ productId: ids.glove, sku: 'TG', quantityOrdered: 3, unitCostCents: 100 }] } } as never })
+      return { list, turn: await db().poSchedule.create({ data: { templateId: list.id, cadence: 'MONTHLY', startsAt: first, nextRunAt: first } }) }
+    })
+    const next = () => inside(async () => day((await db().poSchedule.findUniqueOrThrow({ where: { id: turn.id } })).nextRunAt))
+    await inside(() => runRepeatClock(new Date('2027-02-02T08:00:00Z')))
+    expect(await next()).toBe('2027-02-28')
+    await inside(() => runRepeatClock(new Date('2027-06-10T08:00:00Z')))
+    expect(await next()).toBe('2027-06-30')
+    // A day that a person picked since counts as it is.
+    await inside(() => db().poSchedule.update({ where: { id: turn.id }, data: { nextRunAt: new Date('2027-07-20T08:00:00Z') } }))
+    await inside(() => runRepeatClock(new Date('2027-07-20T09:00:00Z')))
+    expect(await next()).toBe('2027-08-20')
+    const made = await inside(() => db().purchaseOrder.findMany({ where: { source: 'SCHEDULE' }, select: { id: true } }))
+    expect(made).toHaveLength(3)
+    await inside(async () => { await db().poSchedule.delete({ where: { id: turn.id } }); await db().purchaseOrder.deleteMany({ where: { id: { in: made.map((m) => m.id) } } }); await db().poTemplate.delete({ where: { id: list.id } }) })
+  })
 })
 
 describe('money', () => {

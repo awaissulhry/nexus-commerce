@@ -90,6 +90,9 @@ export function missing(given: Given | undefined, grades: readonly GradeEffect[]
   if (!given.odd && placeFor(given, grades) === 'SCRAP' && !given.why.trim()) return 'Write why it is thrown away.'
   return null
 }
+/** A worn piece without a photo: the proof for a claim is missing. The page asks once; it is no must. */
+export const noPhotoYet = (units: readonly Unit[], given: Readonly<Record<string, Given>>, view: Pick<StationView, 'grades'>, photos: Readonly<Record<string, readonly string[]>>): boolean =>
+  units.some((u) => { const g = given[u.key]; return !!g && !g.odd && !!view.grades.find((one) => one.grade === g.grade)?.photoNeeded && !photos[u.itemId]?.length })
 /** One grade for all of them, and nothing wrong in the box: the amount on the button is the amount for this return. */
 export function oneGrade(given: ReadonlyArray<Given | undefined>): GradeId | null {
   const first = given[0]?.grade ?? null

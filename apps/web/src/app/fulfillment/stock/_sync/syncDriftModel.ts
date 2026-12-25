@@ -55,7 +55,7 @@ export const isOpenEvent = (e: Pick<ChannelEvent, 'status'>): boolean => e.statu
 export const PART_WORDS: Record<DriftPart, string> = { channel: 'Channel reports', pool: 'Pool drift', upload: 'Your upload vs pool' }
 
 /** Owner ruling O8: a channel report's Apply stays held — drawn, never wired. */
-export const APPLY_HELD = 'Held: no channel number changes Nexus stock from here (Owner ruling). Count the stock in Stock, or Ignore this with a reason.'
+export const APPLY_HELD = 'Held: a channel never changes your stock. Count the stock in Stock, or ignore this with a reason.'
 
 /** Why Apply could not run anyway (the server's refusals, in the board's short words); null = only the hold. */
 export function refusalWords(e: Pick<ChannelEvent, 'channel' | 'productId'>): string | null {

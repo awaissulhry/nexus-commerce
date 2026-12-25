@@ -88,3 +88,5 @@
 @media (max-width: 760px) {
   .ruleForm { grid-template-columns: minmax(0, 1fr); }
 }
+.boxes { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nds-space-12); }
+.boxes > :not(:first-child) { width: 100%; }

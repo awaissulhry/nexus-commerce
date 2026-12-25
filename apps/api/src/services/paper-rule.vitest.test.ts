@@ -50,9 +50,8 @@ function live(channel: string, lines: TestLine[], paidBack?: number) {
   const bases = new Map<number, number>()
   lines.forEach((l, i) => bases.set(VAT(l), (bases.get(VAT(l)) ?? 0) + net[i]))
   const vat = [...bases].map(([rate, base]) => (base * rate) / 100)
-  const bollo = paidBack === undefined && (bases.get(0) ?? 0) > 77.47 ? 2 : 0
   return {
-    total: two(net.reduce((a, b) => a + b, 0) + vat.reduce((a, b) => a + b, 0) + bollo), net: [...bases.values()].map(two), vat: vat.map(two),
+    total: two(net.reduce((a, b) => a + b, 0) + vat.reduce((a, b) => a + b, 0)), net: [...bases.values()].map(two), vat: vat.map(two),
     lines: net.map(two), each: lines.map((l, i) => two(net[i] / l.quantity)), pieces: lines.map((l) => l.quantity),
   }
 }
@@ -70,7 +69,8 @@ const CASES: Case[] = [
   ['shop, two rates with shipping', 'SHOPIFY', '236.00', [{ quantity: 1, price: '122.00' }, { quantity: 1, price: '110.00', itVatRatePct: '10' }], shop('4.00')],
   ['shop, shared discount and shipping', 'SHOPIFY', '217.76', [{ quantity: 3, price: '33.33' }, { quantity: 7, price: '19.99', itVatRatePct: '10' }], shop('7.77')],
   ['Etsy, three rates', 'ETSY', '150.00', [{ quantity: 2, price: '17.45' }, { quantity: 3, price: '21.10', itVatRatePct: '4' }, { quantity: 1, price: '60.00', itVatRatePct: '10' }]],
-  ['typed in, without VAT, over the limit of the stamp', 'MANUAL', '333.00', [{ quantity: 2, price: '100.00', itVatRatePct: '0', itVatNature: 'N3.1' }, { quantity: 1, price: '122.00' }]],
+  // Since 25 December 2026 the stamp duty is not in the total any more (invoice-refusal.vitest.test.ts).
+  ['typed in, a line without VAT', 'MANUAL', '333.00', [{ quantity: 2, price: '100.00', itVatRatePct: '0', itVatNature: 'N3.1' }, { quantity: 1, price: '122.00' }]],
 ]
 
 describe('while nobody turned it on', () => {
@@ -101,9 +101,9 @@ describe('while nobody turned it on', () => {
     expect(await creditOf((await refund(id, back)).id)).toMatchObject(live(channel, lines, back / 100))
   })
 
-  it('an order without a total, or paid in pounds, gets its paper as before', async () => {
+  it('an order without a total takes no number; one paid in pounds gets its paper as before', async () => {
     const free = await order('EBAY', '0.00', [{ quantity: 2, price: '100.00' }])
-    expect((await htmlOf(free.id)).total).toBe(100)
+    await expect(make(free.id)).rejects.toThrow('sent no total')
     const pounds = await order('EBAY', '108.00', [{ quantity: 2, price: '100.00' }], { currencyCode: 'GBP' })
     expect((await htmlOf(pounds.id)).html).toContain('100,00\u00a0€')
     expect((await xmlOf(pounds.id)).total).toBe(100)

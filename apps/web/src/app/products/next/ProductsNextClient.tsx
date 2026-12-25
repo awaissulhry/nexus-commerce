@@ -117,6 +117,7 @@ import type { PreferencesColumnSpec } from '@/design-system/patterns/Preferences
 import { buildProductsLayout, openingLayout, readProductsLayout, withoutProductSelection } from './productsLayout'
 import { gridGeometry } from '@/design-system/tokens/grid'
 import { DEFAULT_DENSITY, SHEET_ROW, type DensityMode } from './density'
+import { typeName } from '@/lib/type-name'
 
 // ─────────────────────────────────────────────────────────────────
 // Constants
@@ -782,7 +783,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
         key === 'status' ? STATUS_OPTS
         : key === 'channels' ? CHANNEL_OPTS
         : key === 'brand' ? facetOptions.brands.map((b) => ({ value: b, label: b }))
-        : key === 'productType' ? facetOptions.types.map((t) => ({ value: t, label: t }))
+        : key === 'productType' ? facetOptions.types.map((t) => ({ value: t, label: typeName(t) }))
         : key === 'tags' ? allTags.map((t) => ({ value: t.name, label: t.name }))
         : key === 'source' ? SOURCE_OPTS
         : []
@@ -1372,7 +1373,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
       setValuesOf('source').length > 0 && { group: 'sells', key: 'source', label: 'Source', kind: 'multiselect', options: SOURCE_OPTS, ...column('source') },
       // Build shape v2 (P11): the product's status in Nexus only — a listing's selling state is set in the Publish window.
       { group: 'product', key: 'status', label: 'Status', kind: 'multiselect', options: STATUS_OPTS, ...column('status') },
-      offered(facetOptions.types, setValuesOf('productType')) && { group: 'product', key: 'productTypes', label: 'Type', kind: 'multiselect', options: words(facetOptions.types), searchable: true, ...column('productType') },
+      offered(facetOptions.types, setValuesOf('productType')) && { group: 'product', key: 'productTypes', label: 'Type', kind: 'multiselect', options: facetOptions.types.map((value) => ({ value, label: typeName(value) })), searchable: true, ...column('productType') },
       offered(facetOptions.brands, setValuesOf('brand')) && { group: 'product', key: 'brands', label: 'Brand', kind: 'multiselect', options: words(facetOptions.brands), searchable: true, ...column('brand') },
       offered(facetOptions.families, filters.families) && { group: 'product', key: 'families', label: 'Family', kind: 'multiselect', options: facetOptions.families.map(([value, label]) => ({ value, label })), searchable: true, ...page('families') },
       // Sourced from every tag that EXISTS, not from the tags found on loaded rows.

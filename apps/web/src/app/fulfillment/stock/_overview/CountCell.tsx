@@ -5,15 +5,17 @@
  *
  *   view     ✎ 9                       a button: click, Enter or Space opens the editor
  *   edit     9 → [ 7 ] (−2) [Recount ▾]   Enter saves · Esc puts 9 back · leaving the cell saves
+ *            9 → [ 12,5 ] Write a whole number, like 12.   in red beside the field: a hint above it hides under the head
  *   saved    7  Saved                    the number shows at once; the page toasts "… set to 7 (−2, Recount) · Undo"
  *
  * A refusal rolls the number back to the server's (the page shows the 409 banner or the refusal's own words). No pencil
  * without the Adjust stock permission (S14 "View only"), on a family (sizes are counted), or where the product has no own
  * shelf; the cell's title says why. FBA is never in this cell: Amazon's number has its own locked column.
  */
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Pencil } from 'lucide-react'
 import { Button, Input, Select, Tag, Tooltip } from '@/design-system/primitives'
+import { countProblem } from '@/lib/typed-count'
 import { COUNT_REASONS, DEFAULT_COUNT_REASON, deltaWords, parseCount, type CountAnswer } from './countModel'
 import type { OverviewRow } from './overviewModel'
 import s from './overview.module.css'
@@ -36,6 +38,7 @@ export function CountCell({ row, ctx, touch }: { row: OverviewRow; ctx: CountCel
   const pencil = useRef<HTMLButtonElement | null>(null)
   const box = useRef<HTMLSpanElement | null>(null)
   const committing = useRef(false)
+  const problemId = useId()
   // True only while the editor is open: Esc clears it first, so the blur that follows the editor's unmount saves nothing.
   const editing = useRef(false)
 
@@ -106,7 +109,7 @@ export function CountCell({ row, ctx, touch }: { row: OverviewRow; ctx: CountCel
       >
         <span className={s.seen}>{n(mode.seen)} →</span>
         {/* The DS tooltip also tells the grid to unclip this cell, so the editor can spill over its neighbours. */}
-        <Tooltip label={bad ? 'A whole number of 0 or more' : `Enter saves · Esc puts ${mode.seen} back`}>
+        <Tooltip label={`Enter saves · Esc puts ${mode.seen} back`}>
           <Input
             autoFocus
             size="xs"
@@ -116,12 +119,14 @@ export function CountCell({ row, ctx, touch }: { row: OverviewRow; ctx: CountCel
             fieldClassName={s.countInput}
             aria-label={`New on hand for ${row.sku} at ${row.locationCode ?? ''}: was ${mode.seen}`}
             aria-invalid={bad || undefined}
+            aria-describedby={bad ? problemId : undefined}
             value={draft}
             onFocus={(e) => e.currentTarget.select()}
             onChange={(e) => { setDraft(e.target.value); setBad(false) }}
           />
         </Tooltip>
-        {delta && <span className={delta.startsWith('(−') ? s.minus : s.plus}>{delta}</span>}
+        {bad && <span id={problemId} role="alert" className={s.countProblem}>{countProblem(draft)}</span>}
+        {!bad && delta && <span className={delta.startsWith('(−') ? s.minus : s.plus}>{delta}</span>}
         <Select size="xs" touch={touch} aria-label="Reason" value={reason} onChange={(e) => setReason(e.target.value)}>
           {(['Count', 'Write-off', 'Adjustment'] as const).map((g) => (
             <optgroup key={g} label={g}>

@@ -20,7 +20,7 @@ import { saleWhen, todayIn } from '../sale-days.js'
 import { cents, normalPrice, type Why } from './price-now.js'
 import { partsOf, priceBook, type PartsHow, type PriceBook } from './price-book.js'
 
-export const NEEDS = ['LOST', 'UNDER', 'LOW', 'WRONG', 'NO_COST', 'SALE_ENDED', 'REFUSED'] as const
+export const NEEDS = ['LOST', 'UNDER', 'LOW', 'WRONG', 'NO_COST', 'SALE_ENDED', 'SALE_HIGH', 'REFUSED'] as const
 export type Need = (typeof NEEDS)[number]
 export const CHANNEL_NAMES: Record<string, string> = { AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy', WOOCOMMERCE: 'WooCommerce' }
 const CHANNELS = Object.keys(CHANNEL_NAMES)
@@ -54,11 +54,15 @@ export interface PriceCell {
   parts: number | null
   floorCents: number | null
   /**
-   * TYPED: the floor of the product. MARGIN: worked out with the smallest margin a person gave the product. Both are walls.
-   * COSTS: worked out with 15 %, nobody said it: Nexus asks once and then does as told.
+   * TYPED: the floor of the product. MARGIN: worked out with the smallest margin a person gave the product. Both are walls, and
+   * the higher one counts. COSTS: nobody said a floor; worked out with 15 %: Nexus asks once and then does as told. A price that
+   * loses money is asked about whatever the floor says (`losesMoney`).
+   * A floor and a ceiling typed in euro hold in a market with other money too, with the rate of the day.
    */
   floorHow: 'TYPED' | 'MARGIN' | 'COSTS' | null
   ceilingCents: number | null
+  /** A floor or a ceiling is typed, and there is no rate for the money of this market: it cannot be looked at. */
+  noRate?: true
   buyBox?: 'WON' | 'LOST'
   /** Lost: the price of the other seller, and ours that should win it back (null = the price is not the reason). */
   sellerCents?: number
@@ -145,7 +149,7 @@ export async function readPriceTable(now = new Date(), opts: { book?: PriceBook;
        WHERE d.state = 'USED' AND d."channelListingId" IS NOT NULL ORDER BY d."channelListingId", d."decidedAt" DESC`,
     prisma.priceSaleLine.findMany({
       where: { state: { in: ['PLANNED', 'SENT', 'ON', 'NOT_BACK'] }, channelListingId: { not: null } },
-      select: { channelListingId: true, state: true, way: true, salePrice: true, wasPrice: true, sale: { select: { id: true, name: true, firstDay: true, lastDay: true } } },
+      select: { channelListingId: true, state: true, way: true, salePrice: true, wasPrice: true, markdownId: true, channelListing: { select: { externalListingId: true } }, sale: { select: { id: true, name: true, firstDay: true, lastDay: true } } },
     }),
   ])
   const productIds = [...new Set(listings.map((l) => l.productId))]
@@ -161,6 +165,7 @@ export async function readPriceTable(now = new Date(), opts: { book?: PriceBook;
   const wrongOf = new Map(wrong.map((w) => [wrongKey(w), w]))
   const salesOf = new Map<string, typeof sales>()
   for (const line of sales) salesOf.set(line.channelListingId!, [...(salesOf.get(line.channelListingId!) ?? []), line])
+  const along = await ebayAlong(sales)
   const master = masterCurrency()
 
   const { columns, columnOf } = columnsOf(listings, markets, accounts, book.ctx.home)
@@ -205,13 +210,13 @@ export async function readPriceTable(now = new Date(), opts: { book?: PriceBook;
     }
     const fba = l.channel === 'AMAZON' && l.method === 'FBA'
     const worked = partsOf(book, { channel: l.channel, marketplace: l.marketplace, currency: column.currency, fba, costCents: size.costCents, referralPercent: l.channel === 'AMAZON' ? l.referral : null, fbaFeeCents: cents(l.fbaFee) })
+    // Only a listing that sells in the money of the master price can follow it.
     const typed = column.currency === master
-    const lowest = worked ? lowestPriceFor(worked.parts, size.minMargin) : null
-    const floorCents = typed && size.floorCents !== null ? size.floorCents : lowest
+    const limits = limitsOf(size, worked?.parts ?? null, typed ? 1 : perMaster(book, master, column.currency))
     const cell: PriceCell = {
       listingId: l.id, v: l.version, priceCents: normal.priceCents, why: normal.why, normalCents: normal.priceCents, whyNormal: normal.why, follows: l.followMasterPrice !== false, ...(normal.percent ? { percent: normal.percent } : {}),
       keepCents: null, margin: null, parts: worked ? partsIn({ ...worked.parts, how: worked.how }) : null,
-      floorCents, floorHow: floorCents === null ? null : typed && size.floorCents !== null ? 'TYPED' : size.marginTyped ? 'MARGIN' : 'COSTS', ceilingCents: typed ? size.ceilingCents : null,
+      ...limits,
       ...offOf(l),
     }
     if (!cell.follows && typed) {
@@ -221,7 +226,7 @@ export async function readPriceTable(now = new Date(), opts: { book?: PriceBook;
     const needs: Need[] = []
 
     // ── the sale ──
-    const lines = salesOf.get(l.id) ?? []
+    const lines = salesOf.get(l.id) ?? (l.channel === 'EBAY' && l.externalListingId && normal.priceCents !== null ? along(l.externalListingId, normal.priceCents) : [])
     const day = today(l.marketplace)
     const dayText = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null)
     const running = lines.find((s) => s.state === 'ON' || (s.state === 'SENT' && dayText(s.sale.firstDay)! <= day && (s.sale.lastDay === null || day <= dayText(s.sale.lastDay)!)))
@@ -239,13 +244,16 @@ export async function readPriceTable(now = new Date(), opts: { book?: PriceBook;
     if (own === 'PLANNED') cell.next = { priceCents: cents(l.salePrice)!, from: l.saleStart!, until: l.saleEnd, name: planned?.sale.name ?? null }
     else if (planned) cell.next = { priceCents: cents(planned.salePrice)!, from: dayText(planned.sale.firstDay)!, until: dayText(planned.sale.lastDay), name: planned.sale.name }
     if (lines.some((s) => s.state === 'NOT_BACK')) needs.push('SALE_ENDED')
+    // The master price fell under a sale that runs or waits: a buyer pays more in the "sale". Nexus says it; a person decides.
+    const onOffer = cell.sale ?? cell.next
+    if (!cell.off && onOffer && cell.normalCents !== null && onOffer.priceCents >= cell.normalCents) needs.push('SALE_HIGH')
 
     // ── what it leaves ──
     const keep = worked && cell.priceCents !== null ? keepOf(cell.priceCents, worked.parts) : null
     if (keep) { cell.keepCents = keep.keepCents; cell.margin = keep.margin }
     const live = !cell.off
     if (live && cell.priceCents !== null) {
-      if (floorCents !== null && cell.priceCents < floorCents) needs.push('UNDER')
+      if ((cell.floorCents !== null && cell.priceCents < cell.floorCents) || losesMoney(keep)) needs.push('UNDER')
       else if (keep && keep.margin < LOW_MARGIN) needs.push('LOW')
     }
 
@@ -279,6 +287,37 @@ export async function readPriceTable(now = new Date(), opts: { book?: PriceBook;
 
   const rows = rowsOf([...sizes.values()].filter((s) => Object.keys(s.cells).length), products)
   return { master, columns, parts, rows, counts: countsOf(rows), types: [...new Set(rows.map((r) => r.type).filter((t): t is string => !!t))].sort(), at: now.toISOString(), returnsKnown: book.returnsKnown }
+}
+
+type SaleLine = { state: string; way: string; salePrice: unknown; wasPrice: unknown; markdownId: string | null; channelListing: { externalListingId: string | null } | null; sale: { id: string; name: string; firstDay: Date; lastDay: Date | null } }
+/** eBay discounts a listing as a whole: a size that is not in the sale gets the discount of its listing all the same, and buyers pay that price. */
+async function ebayAlong(sales: readonly SaleLine[]) {
+  const open = sales.filter((s) => s.way === 'EBAY' && s.markdownId && s.channelListing?.externalListingId && s.state !== 'NOT_BACK')
+  const cuts = open.length ? new Map((await prisma.ebayMarkdown.findMany({ where: { id: { in: [...new Set(open.map((s) => s.markdownId!))] } }, select: { id: true, discountType: true, discountValue: true } })).map((m) => [m.id, m])) : new Map()
+  // One line for each discount of a listing; its price is worked out from the price of the size that goes along.
+  const byItem = new Map<string, Map<string, SaleLine>>()
+  for (const s of open) { const item = s.channelListing!.externalListingId!; byItem.set(item, (byItem.get(item) ?? new Map()).set(s.markdownId!, s)) }
+  return (item: string, priceCents: number): SaleLine[] => [...(byItem.get(item)?.values() ?? [])].flatMap((s) => {
+    const cut = cuts.get(s.markdownId!)
+    const saleCents = cut?.discountType === 'PERCENTAGE' ? Math.round(priceCents * (1 - Number(cut.discountValue) / 100)) : priceCents - (cents(s.wasPrice)! - cents(s.salePrice)!)
+    return cut && saleCents > 0 ? [{ ...s, salePrice: saleCents / 100, wasPrice: priceCents / 100 }] : []
+  })
+}
+/** Less than nothing is left of the price: that is asked about once, also when a floor was typed that is lower than the costs. */
+export const losesMoney = (keep: { keepCents: number } | null | undefined): boolean => !!keep && keep.keepCents < 0
+/** How much of the market's money one euro (the money of the master price) is today; null = no rate. */
+function perMaster(book: PriceBook, master: string, currency: string): number | null {
+  const [to, from] = [book.ctx.perEuro(currency, book.today), book.ctx.perEuro(master, book.today)]
+  return to && from ? to / from : null
+}
+/** The floor and the ceiling of one price: what a person typed, in the money of the market, and what the costs ask for. */
+export function limitsOf(size: Pick<PriceSize, 'floorCents' | 'ceilingCents' | 'minMargin' | 'marginTyped'>, parts: PriceParts | null, rate: number | null): Pick<PriceCell, 'floorCents' | 'floorHow' | 'ceilingCents' | 'noRate'> {
+  const typed = size.floorCents === null || rate === null ? null : Math.ceil(size.floorCents * rate - 1e-6)
+  const ceilingCents = size.ceilingCents === null || rate === null ? null : Math.floor(size.ceilingCents * rate + 1e-6)
+  const worked = parts ? lowestPriceFor(parts, size.minMargin) : null
+  const margin = size.marginTyped ? worked : null
+  const [floorCents, floorHow] = typed !== null && (margin === null || typed >= margin) ? [typed, 'TYPED' as const] : margin !== null ? [margin, 'MARGIN' as const] : worked !== null ? [worked, 'COSTS' as const] : [null, null]
+  return { floorCents, floorHow, ceilingCents, ...(rate === null && (size.floorCents !== null || size.ceilingCents !== null) ? { noRate: true as const } : {}) }
 }
 
 const positive = (value: number | null) => (value !== null && value > 0 ? value : null)

@@ -173,7 +173,7 @@ export function Decline({ row, onClose }: AskProps) {
         <PiecesBox row={row} />
         <Banner tone="info" title="14 days are a right">A private buyer may send back within 14 days without a reason. Broken or wrong goods must be taken back.</Banner>
         <div className={s.btns} role="group" aria-label="Reasons to start from">{REASONS.map((words) => <FilterChip key={words} pressed={reason === words} onClick={() => setReason(words)}>{words}</FilterChip>)}</div>
-        <Field label="Why, in your words"><Textarea value={reason} rows={2} maxLength={500} data-autofocus onChange={(e) => setReason(e.target.value)} /></Field>
+        <Field label="Why" hint={REASONS.includes(reason.trim()) ? 'The buyer reads this in their own language.' : 'Your own words go out as you write them: write in the buyer’s language.'}><Textarea value={reason} rows={2} maxLength={500} data-autofocus onChange={(e) => setReason(e.target.value)} /></Field>
         <Checkbox checked={note} onChange={() => setNote(!note)} label="Send the text “We cannot take it” with it, where the channel allows it" />
       </div>
     </AskWindow>

@@ -11,6 +11,7 @@ import { isCircuitChannel, readCircuitBreakers } from '../runtime-status/circuit
 import { appKeyOf, readDesk } from './accounts.js'
 import { plainName } from './activity.js'
 import { channelName } from './cause.js'
+import { marketSwitches } from './markets.js'
 import { messagesIn, type MessagesView } from './messages-in.js'
 import { namesOf, whoOf, type Who } from './people.js'
 
@@ -27,7 +28,7 @@ export interface KeyView {
   tone: 'good' | 'warn' | 'bad'
 }
 export interface RightView { words: string; has: boolean; /** The channel's own names of it. */ scopes: string[] }
-export interface MarketView { market: string; name: string; live: number; /** Listings with a fault; the Listings page shows them. */ wrong: number; sentAt: string | null; orderAt: string | null }
+export interface MarketView { market: string; name: string; live: number; /** Listings with a fault; the Listings page shows them. */ wrong: number; sentAt: string | null; orderAt: string | null; /** Nexus reads this market; null = this channel has no switch for a market. */ on: boolean | null }
 export interface ConnectionView {
   keys: KeyView[]
   checkedAt: string | null
@@ -68,7 +69,7 @@ export async function readConnection(id: string, now = new Date()): Promise<Conn
   const account = view.accounts.find((a) => a.id === id), row = rows.find((r) => r.id === id)
   if (!account || !row) return null
   const mine = account.isMain ? { OR: [{ channelConnectionId: id }, { channelConnectionId: null }] } : { channelConnectionId: id }
-  const [connection, secrets, grant, calls, circuits, listings, wrong, sent, orders, messages, slow, givenUp] = await Promise.all([
+  const [connection, secrets, grant, calls, circuits, listings, wrong, sent, orders, messages, slow, givenUp, switches] = await Promise.all([
     prisma.channelConnection.findUniqueOrThrow({ where: { id }, select: { createdAt: true, lastRefreshAt: true, displayName: true, externalAccountId: true, grantedScopes: true, workspace: { select: { name: true } } } }),
     listAppSecrets(now.getTime()),
     prisma.connectionEvent.findFirst({ where: { connectionId: id, type: { in: ['grant', 'reconsent', 'adopt'] } }, orderBy: { createdAt: 'desc' }, select: { createdAt: true, actorUserId: true } }),
@@ -81,6 +82,7 @@ export async function readConnection(id: string, now = new Date()): Promise<Conn
     messagesIn(account, now),
     prisma.$queryRaw<Array<{ ms: number | null }>>`SELECT percentile_cont(0.95) WITHIN GROUP (ORDER BY a."latencyMs")::float8 AS ms FROM "OutboundApiCallLog" a WHERE a."connectionId" = ${id} AND a."createdAt" >= ${new Date(now.getTime() - DAY)} AND a."statusCode" IS NOT NULL`,
     prisma.outboundSyncQueue.count({ where: { channelConnectionId: id, isDead: true } }),
+    marketSwitches(account.channel),
   ])
   const names = await namesOf([grant?.actorUserId])
   const secret = secrets.find((s) => s.environment === 'production' && s.channelKey === appKeyOf(account.channel))
@@ -94,7 +96,7 @@ export async function readConnection(id: string, now = new Date()): Promise<Conn
   const spec = tryGetChannelSpec(channelKeyOf(account.channel))
   const drift = spec ? scopeDriftOf(spec, connection.grantedScopes) : []
   const circuit = circuits && isCircuitChannel(account.channel) ? circuits[account.channel] : null
-  const markets = [...new Set([...listings.map((l) => l.marketplace), ...orders.map((o) => o.marketplace).filter((m): m is string => !!m && m.length === 2)])].sort((a, b) => (listings.find((l) => l.marketplace === b)?._count._all ?? 0) - (listings.find((l) => l.marketplace === a)?._count._all ?? 0))
+  const markets = [...new Set([...listings.map((l) => l.marketplace), ...orders.map((o) => o.marketplace).filter((m): m is string => !!m && m.length === 2), ...switches.keys()])].sort((a, b) => (listings.find((l) => l.marketplace === b)?._count._all ?? 0) - (listings.find((l) => l.marketplace === a)?._count._all ?? 0))
   const room = calls?.rateHeadroom
   return {
     keys, checkedAt: row.lastHeartbeatAt,
@@ -104,7 +106,7 @@ export async function readConnection(id: string, now = new Date()): Promise<Conn
     },
     safety: circuit ? (circuit.state === 'open' ? { state: 'stopped', words: 'Stopped after many errors' } : circuit.state === 'closed' ? { state: 'on', words: 'On, sending' } : { state: 'unknown', words: 'Not known' }) : null,
     rights: rightsOf(account.channel, spec?.auth.requiredScopes ?? [], drift),
-    markets: markets.map((m) => { const o = orders.find((x) => x.marketplace === m)?._max; return { market: m, name: placeName(account.channel, m), live: listings.find((l) => l.marketplace === m)?._count._all ?? 0, wrong: wrong.find((l) => l.marketplace === m)?._count._all ?? 0, sentAt: sent.find((s) => s.market === m)?.at?.toISOString() ?? null, orderAt: (o?.purchaseDate ?? o?.createdAt)?.toISOString() ?? null } }),
+    markets: markets.map((m) => { const o = orders.find((x) => x.marketplace === m)?._max; return { market: m, name: placeName(account.channel, m), live: listings.find((l) => l.marketplace === m)?._count._all ?? 0, wrong: wrong.find((l) => l.marketplace === m)?._count._all ?? 0, sentAt: sent.find((s) => s.market === m)?.at?.toISOString() ?? null, orderAt: (o?.purchaseDate ?? o?.createdAt)?.toISOString() ?? null, on: switches.get(m) ?? null } }),
     calls: {
       total: calls?.summary.total ?? 0, failed: calls?.summary.failed ?? 0, slowMs: slow[0]?.ms ?? null,
       room: room && room.remaining !== null && room.limit !== null ? { left: room.remaining, of: room.limit } : null, givenUp,

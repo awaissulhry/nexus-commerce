@@ -124,7 +124,7 @@ const MirrorCell = memo(function MirrorCell({ data, context }: Cell<ShopifyRow>)
   )
 })
 const LastLookedCell = memo(function LastLookedCell() {
-  return <span className={s.muted} title={comingLater('the server does not keep when Shopify was last read per location')}>Last looked · Coming later</span>
+  return <span className={s.muted} title={comingLater('when Shopify was last read for each location')}>Last looked · Coming later</span>
 })
 
 export const SHOPIFY_COLUMNS: ColDef<ShopifyRow>[] = [

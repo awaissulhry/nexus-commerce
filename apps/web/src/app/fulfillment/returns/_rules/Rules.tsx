@@ -74,7 +74,7 @@ export function Rules() {
       return <span className={s.switch} title={why ?? undefined}><Toggle size="sm" checked={on} disabled={!!why} onChange={(next) => set(next, next ? 'on' : 'off')} aria-label={why ? `${name}. ${why}` : name} /><span className={s.cut}>{on ? 'Yes' : 'No'}</span>{why && !on && one.held && <span className={s.why}>{one.held}</span>}</span>
     }
     const choice = one.choices.find((c) => c.value === value)
-    return <Listbox size={size} width="100%" value={String(value)} disabled={!!held} onChange={(v) => { const next = one.choices!.find((c) => String(c.value) === String(v)); if (next && next.value !== value) set(next.value, next.label) }} options={(choice ? one.choices : [{ value, label: String(value) }, ...one.choices] as typeof one.choices).map((c) => ({ value: String(c.value), label: line.id === 'swapLeaves' ? LEAVES[String(c.value)] ?? c.label : c.label }))} ariaLabel={name} searchable={false} />
+    return <Listbox size={size} width="100%" value={String(value)} disabled={!!(held ?? one.held)} onChange={(v) => { const next = one.choices!.find((c) => String(c.value) === String(v)); if (next && next.value !== value) set(next.value, next.label) }} options={(choice ? one.choices : [{ value, label: String(value) }, ...one.choices] as typeof one.choices).map((c) => ({ value: String(c.value), label: line.id === 'swapLeaves' ? LEAVES[String(c.value)] ?? c.label : c.label }))} ariaLabel={one.held ? `${name}. ${one.held}` : name} searchable={false} />
   }
   const flip = async (one: ReturnExceptionView, on: boolean) => { await save(`exc-${one.id}`, on, `exceptions/${encodeURIComponent(one.id)}`, { on }, `${one.name}: ${on ? 'on' : 'off'}.`) }
   const used = new Map(rules.addresses.map((one) => [one.country, one]))
@@ -88,6 +88,7 @@ export function Rules() {
           {read.error && <Banner tone="warning" title={`Could not refresh. Last read ${read.at ? clock(new Date(read.at)) : 'at the start'}`} action={<Button size="sm" onClick={read.again}>Try again</Button>}>{read.error}</Banner>}
           {held && <Banner tone="info" title="You can look, not change">{NO_RIGHT}</Banner>}
           <Box title="For each channel" sub={<span className={s.theirs}><Lock size={12} aria-hidden /> the channel or the law decides · the rest is yours, saved at once with Undo</span>} flush>
+            {(rules.off ?? []).map((one) => <Banner key={one.id} tone="info" title={`Your rules for ${one.name} are switched off`} action={<Button size="sm" heldReason={held} onClick={() => void save(`off-${one.id}`, true, `exceptions/${encodeURIComponent(one.id)}`, { on: true }, `Your rules for ${one.name} count again.`)}>Switch them on</Button>}>They say: {one.says}. Now the rules Nexus starts with count.</Banner>)}
             <div className={s.matrix} role="table" aria-label="Rules for each channel">
               <div role="row" className={s.tr}><span className={s.hd} role="columnheader"><span className="nds-vh">Rule</span></span>{COLUMN_IDS.map((id) => <span className={s.hd} role="columnheader" key={id}>{RULE_COLUMNS[id]}</span>)}</div>
               {rules.lines.map((line) => <div role="row" className={s.tr} key={line.id}><span className={s.rule} role="rowheader">{line.name}<small>{line.says}</small></span>{COLUMN_IDS.map((id) => <span key={id} role="cell" data-ch={RULE_COLUMNS[id]}>{cell(id, line, line.cells[id])}</span>)}</div>)}
@@ -97,7 +98,7 @@ export function Rules() {
           <div className={s.two}>
             <Box title="Exceptions" sub="they win over the table" action={<Button size="xs" touch={narrow} heldReason={held} onClick={() => setAsked({ kind: 'exception', one: null })}><Plus size={12} aria-hidden /> Add</Button>} flush>
               {rules.exceptions.length === 0 && <p className={s.none}>No exception. The table counts for every buyer.</p>}
-              {rules.exceptions.map((one) => { const on = valueOf(`exc-${one.id}`, one.on); return <div className={`${s.line} ${s.exc}`} key={one.id}><Toggle size="sm" checked={on} disabled={!!held} onChange={(next) => void flip(one, next)} aria-label={one.name} /><span><span className={s.nm}>{one.name}</span><span className={s.sub}>{one.says}</span></span>{one.id.startsWith('old:') ? <Tag tone="neutral">from Policies</Tag> : <Button size="xs" touch={narrow} heldReason={held} onClick={() => setAsked({ kind: 'exception', one })}>Edit</Button>}</div> })}
+              {rules.exceptions.map((one) => { const on = valueOf(`exc-${one.id}`, one.on); return <div className={`${s.line} ${s.exc}`} key={one.id}><Toggle size="sm" checked={on} disabled={!!held} onChange={(next) => void flip(one, next)} aria-label={one.name} /><span><span className={s.nm}>{one.name}</span><span className={s.sub}>{one.says}</span>{one.warn && <span className={s.why}>{one.warn}</span>}</span>{one.id.startsWith('old:') ? <Tag tone="neutral">from Policies</Tag> : <Button size="xs" touch={narrow} heldReason={held} onClick={() => setAsked({ kind: 'exception', one })}>Edit</Button>}</div> })}
             </Box>
             <Box title="Grades" sub="what the scan station does with each" flush>
               {GRADES.map((grade) => {

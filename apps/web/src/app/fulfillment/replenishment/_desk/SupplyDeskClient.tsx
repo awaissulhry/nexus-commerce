@@ -68,8 +68,8 @@ export const DESK_PATH = `${REPL_ROOT}/supply-desk`
 const TITLE = 'Supply desk'
 const SUBTITLE = 'Every SKU at risk, own and at Amazon, and the page that takes the next step'
 const HELD = {
-  actsIn: comingLater('the supply list does not filter by the page that acts yet; the cards above show the counts'),
-  brand: comingLater('the supply list does not filter by brand yet'),
+  actsIn: comingLater('you cannot filter by page yet. The cards above show the counts'),
+  brand: comingLater('you cannot filter by brand yet'),
 }
 const rowIdOf = (d: DeskRow) => d.id
 const isFamily = (d: DeskRow) => d.kind === 'family'

@@ -52,3 +52,17 @@ export function amountError(text: string, otherwise: string = NOT_AN_AMOUNT): st
   const two = twoWays(text)
   return two ? `${text.trim()} can be ${two.whole} or ${two.decimal}. Type ${two.whole} or ${two.typeDecimal}.` : otherwise
 }
+
+export const NOT_WHOLE = 'Pieces are whole numbers. Write it like 1200 or 1.200.'
+
+/**
+ * Pieces: "1200", "1.200", "1,200" and "1 200" are the same. Nobody orders a part of a piece, so a group of three digits is always
+ * a thousand and reads one way only (money asks there). `null` for an empty field; `undefined` when it is no whole number ("12,5").
+ */
+export function typedWhole(text: string): number | null | undefined {
+  const t = text.trim()
+  if (t === '') return null
+  const digits = /^\d{1,3}([.,'\u2019\s]\d{3})+$/.test(t) ? t.replace(/\D/g, '') : /^\d+([.,]0{1,2})?$/.test(t) ? t.replace(/[.,]0+$/, '') : null
+  const value = digits === null ? NaN : Number(digits)
+  return value <= 9_999_999 ? value : undefined
+}

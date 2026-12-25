@@ -129,11 +129,10 @@ describe('issue-fiscal-document (07 O14)', () => {
     // An eBay order to another country: nobody knows its VAT.
     const abroad = await order(LEGACY_WORKSPACE_ID, { channel: 'EBAY', marketplace: 'EBAY-GLOBAL', shippingAddress: { countryCode: 'DE' } })
     expect((await dryRun({ orderIds: [good, abroad] })).error).toContain('goes to Germany')
-    // Without a total: once the business counts what the buyer paid (services/paper-rule.ts); before that it does not matter.
-    expect((await dryRun({ orderIds: [good, lost] })).ok).toBe(true)
-    const counts = (from: Date | null) => database.client.workspace.update({ where: { id: LEGACY_WORKSPACE_ID }, data: { takingsRuleFrom: from } })
-    await counts(new Date('2026-12-25T00:00:00Z'))
-    try { expect((await dryRun({ orderIds: [good, lost] })).error).toContain('the channel sent no total') } finally { await counts(null) }
+    // Without a total, without a name: the same reasons as on the page (services/invoice-refusal.ts).
+    expect((await dryRun({ orderIds: [good, lost] })).error).toMatch(/paid nothing|sent no total/)
+    const nameless = await order(LEGACY_WORKSPACE_ID, { channel: 'AMAZON', customerName: 'Amazon customer' })
+    expect((await dryRun({ orderIds: [good, nameless] })).error).toContain('does not give Nexus the name')
     expect(await count()).toBe(before)
   })
   it('always waits for a person in Nexus; cannot be undone', () => {

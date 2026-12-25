@@ -57,8 +57,8 @@ import {
   requestTextLanguageFor,
   ruleTextFor,
   type RequestText,
-  type RequestTextLanguage,
 } from '@nexus/shared/review-request-text'
+import { isMessageLanguage, type MessageLanguage } from '@nexus/shared/message-language'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const ACTIVE_RETURN_STATUSES = ['REQUESTED', 'AUTHORIZED', 'IN_TRANSIT', 'RECEIVED', 'INSPECTING']
@@ -1018,14 +1018,12 @@ export async function exportReviewRules(idsRaw?: unknown) {
 // ── E-mail preview and test ─────────────────────────────────────────────────────────────────────────────────────
 
 export type ReviewEmailKind = 'request' | 'check'
-const CHECK_LOCALES = ['it', 'de', 'fr', 'es', 'en'] as const
-type CheckLocale = (typeof CHECK_LOCALES)[number]
 
 export interface EmailPick {
   kind: ReviewEmailKind
   channel: 'AMAZON' | 'EBAY' | 'SHOPIFY'
   market: string | null
-  locale: string
+  locale: MessageLanguage
   ruleId: string | null
   /**
    * N3 — the review request's own subject and text for this language: the rule editor's unsaved text (`draft: true`,
@@ -1038,14 +1036,14 @@ export interface EmailPick {
 }
 
 /** The rule editor's unsaved text for the language shown (null = the standard text); refused in words. */
-function draftText(raw: Record<string, unknown>, locale: string): RequestText | null {
+function draftText(raw: Record<string, unknown>, locale: MessageLanguage): RequestText | null {
   const t = raw.text
   if (t == null) return null
   if (typeof t !== 'object' || typeof (t as { subject?: unknown }).subject !== 'string' || typeof (t as { body?: unknown }).body !== 'string') {
     throw new QueueInputError('The text to preview needs a subject and a text.')
   }
   const text = cleanRequestText(t as RequestText)
-  if (isStandardRequestText(locale as RequestTextLanguage, text)) return null
+  if (isStandardRequestText(locale, text)) return null
   const issue = checkRequestText(text)[0]
   if (issue) throw new QueueInputError(`${issue.where === 'subject' ? 'The subject' : 'The text'} cannot be shown: ${issue.words}`)
   return text
@@ -1069,16 +1067,13 @@ export async function resolveEmailPick(raw: Record<string, unknown>): Promise<Em
   if (!['AMAZON', 'EBAY', 'SHOPIFY'].includes(channel)) throw new QueueInputError('Pick Amazon, eBay or Shopify.')
   // eBay buyers get no e-mail from Nexus (Owner, 2026-10-27): nothing to preview or test.
   if (channel === 'EBAY') throw new QueueInputError(EBAY_RULE_WORDS)
-  const { resolveLocaleForMarketplace } = await import('./sentiment-check-email.service.js')
   const askedLocale = text(raw.locale).toLowerCase()
-  const locale = kind === 'request'
-    ? (askedLocale === 'it' || askedLocale === 'en' ? askedLocale : requestTextLanguageFor(market))
-    : ((CHECK_LOCALES as readonly string[]).includes(askedLocale) ? askedLocale : resolveLocaleForMarketplace(market))
+  const locale = isMessageLanguage(askedLocale) ? askedLocale : requestTextLanguageFor(market)
   // N3 — the review request's text: our e-mail only (Amazon sends its own; the "How was it?" check has no own text).
   let ruleText: RequestText | null = null
   let textWords: string | null = null
   if (kind === 'request' && channel !== 'AMAZON') {
-    const lang = locale as RequestTextLanguage
+    const lang = locale
     const draft = raw.draft === true || raw.draft === 'true'
     ruleText = draft ? draftText(raw, lang) : ruleTextFor(savedText, lang)
     const language = REQUEST_TEXT_LANGUAGE_NAMES[lang]
@@ -1090,14 +1085,15 @@ export async function resolveEmailPick(raw: Record<string, unknown>): Promise<Em
 }
 
 /** A real product of a recent order on that channel / market, so the preview reads as a buyer would see it. */
-async function sampleProduct(channel: string, market: string | null): Promise<{ name: string | null; productType: string | null }> {
+async function sampleProduct({ channel, market, locale }: Pick<EmailPick, 'channel' | 'market' | 'locale'>): Promise<{ name: string | null; productType: string | null }> {
   const order = await prisma.order.findFirst({
     where: { channel: channel as any, ...(market ? { marketplace: market } : {}), items: { some: { productId: { not: null } } } },
     orderBy: { createdAt: 'desc' },
-    select: { items: { where: { productId: { not: null } }, take: 1, select: { product: { select: { name: true, productType: true } } } } },
+    select: { items: { where: { productId: { not: null } }, take: 1, select: { product: { select: { id: true, name: true, productType: true, parentId: true, parent: { select: { name: true } } } } } } },
   })
   const product = order?.items[0]?.product
-  return { name: product?.name ?? null, productType: product?.productType ?? null }
+  const { nameForBuyer } = await import('../messages/automation/compose.js')
+  return { name: await nameForBuyer(product, locale), productType: product?.productType ?? null }
 }
 
 const webBase = () => (process.env.NEXUS_WEB_URL ?? 'https://nexus-commerce-web.up.railway.app').replace(/\/$/, '')
@@ -1117,16 +1113,16 @@ export async function reviewEmailPreview(raw: Record<string, unknown>) {
   if (found.ok === false) throw new QueueInputError(found.reason)
   const identity = found.identity
   const { defaultFrom } = await import('../email/transport.js')
-  const product = await sampleProduct(pick.channel, pick.market)
+  const product = await sampleProduct(pick)
   const sampleTo = 'buyer@example.com'
   const link = pick.kind === 'request' ? await previewLink(pick) : null
-  const render = async (locale: string) => {
+  const render = async (locale: MessageLanguage) => {
     if (pick.kind === 'request') {
       const { renderReviewRequestEmail } = await import('./review-request-email.service.js')
       return renderReviewRequestEmail({
         to: sampleTo, customerName: null, channelOrderId: 'PREVIEW', channel: pick.channel, marketplace: pick.market,
         productName: product.name, productType: product.productType, reviewUrl: link,
-        locale: locale as 'it' | 'en',
+        locale,
         // N3 — the rule's own words for the language shown.
         ruleText: locale === pick.locale ? pick.ruleText : null,
       }, identity)
@@ -1134,7 +1130,7 @@ export async function reviewEmailPreview(raw: Record<string, unknown>) {
     const { renderSentimentCheckEmail } = await import('./sentiment-check-email.service.js')
     return renderSentimentCheckEmail({
       to: sampleTo, customerName: null, productName: product.name, baseUrl: `${webBase()}/r/${scopePublicToken('__test__')}`,
-      channelOrderId: 'PREVIEW', locale: locale as CheckLocale,
+      channelOrderId: 'PREVIEW', locale,
     }, identity)
   }
   const shown = await render(pick.locale)
@@ -1167,21 +1163,21 @@ export async function sendReviewEmailTest(raw: Record<string, unknown>, to: stri
   const address = text(to)
   if (!address) throw new QueueInputError('Your account has no email address to send the test to.')
   const pick = await resolveEmailPick(raw)
-  const product = await sampleProduct(pick.channel, pick.market)
+  const product = await sampleProduct(pick)
   let sent: { ok: boolean; dryRun: boolean; error?: string; suppressed?: boolean }
   if (pick.kind === 'request') {
     const { sendReviewRequestEmail } = await import('./review-request-email.service.js')
     sent = await sendReviewRequestEmail({
       to: address, customerName: null, channelOrderId: 'TEST', channel: pick.channel, marketplace: pick.market,
       productName: product.name, productType: product.productType, reviewUrl: await previewLink(pick),
-      locale: pick.locale as 'it' | 'en',
+      locale: pick.locale,
       ruleText: pick.ruleText,
     })
   } else {
     const { sendSentimentCheckEmail } = await import('./sentiment-check-email.service.js')
     sent = await sendSentimentCheckEmail({
       to: address, customerName: null, productName: product.name, baseUrl: `${webBase()}/r/${scopePublicToken('__test__')}`,
-      channelOrderId: 'TEST', locale: pick.locale as CheckLocale,
+      channelOrderId: 'TEST', locale: pick.locale,
     })
   }
   return { sentTo: address, ok: sent.ok, dryRun: sent.dryRun, words: testEmailWords(sent, address) }

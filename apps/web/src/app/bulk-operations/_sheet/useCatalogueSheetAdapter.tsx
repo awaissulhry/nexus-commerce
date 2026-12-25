@@ -23,6 +23,7 @@ import { Banner, useToast, type MenuItemDef } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import { exportGridCsv } from '@/design-system/grid/export/exportGrid'
 import { useHeaderPaste } from '@/design-system/grid/sheet/headerPaste'
+import { withoutClipboardEnd } from '@/app/_shared/paste/withoutClipboardEnd'
 import { productSheetRowKey, filterProductSheetRows } from '@/design-system/grid/sheet/sheetRows'
 import { carryShownCell } from '@/design-system/grid/sheet/sheetStamps'
 import { inheritedCell, stateBefore, takeEditPrior } from '@/design-system/grid/sheet/sheetUndo'
@@ -332,6 +333,7 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
   useEffect(() => { if (sheetColumns.landed) readShownColumns() }, [sheetColumns.landed, readShownColumns])
 
   const headerPaste = useHeaderPaste<StudioRow>(schemaColumns.map((c) => ({ colId: c.key, headerName: c.label, formerNames: c.formerNames })), (message, tone) => toast(message, tone))
+  const pasteBlock = useMemo(() => withoutClipboardEnd(headerPaste.processDataFromClipboard), [headerPaste.processDataFromClipboard])
   const defaultColDef = useMemo<ColDef<StudioRow>>(() => ({ sortable: true, resizable: true, ...headerPaste.defaultColDef }), [headerPaste.defaultColDef])
 
   /* The cell's own verbs first (Reset to inherited, Cell details), then the clipboard. No family verbs here. */
@@ -483,7 +485,8 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
       onCellValueChanged,
       // One operation (fill, paste, range delete, undo) = one undo step and one save.
       ...undo.gridProps,
-      processDataFromClipboard: headerPaste.processDataFromClipboard,
+      processDataFromClipboard: pasteBlock,
+      suppressLastEmptyLineOnPaste: true,
       loading: firstLoad,
       columnDialog,
       initialState: sheetColumns.initialState,

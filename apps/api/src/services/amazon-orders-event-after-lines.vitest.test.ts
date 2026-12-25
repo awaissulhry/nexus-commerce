@@ -16,6 +16,7 @@ vi.mock('../db.js', () => {
   const order = { findUnique: m.findUnique, upsert: m.upsert, updateMany: vi.fn(async () => ({ count: 1 })) }
   const tx = { order, $queryRaw: async () => [{ workspaceId: 'ws-test' }], $executeRaw: async () => 0 }
   return { default: {
+    marketplace: { findMany: async () => [{ marketplaceId: 'MKT-ON' }] },
     order, orderItem: { upsert: m.itemUpsert }, stockReservation: { count: async () => 0 },
     $transaction: async (work: (t: typeof tx) => Promise<unknown>) => work(tx),
   } }
@@ -101,5 +102,16 @@ describe('a failure on the way never loses the event', () => {
     const summary = await sync()
     expect(summary.ordersFailed).toBe(1)
     expect(m.steps).toEqual(['line L1', 'line L2', 'order.created'])
+  })
+})
+
+describe('which markets are read', () => {
+  it('🔴 a reading that names no market (a notice of Amazon) means the markets that are switched on; a named one stays', async () => {
+    await sync()
+    expect(m.fetchOrders).toHaveBeenLastCalledWith(expect.objectContaining({ marketplaceIds: ['MKT-ON'] }))
+    await amazonOrdersService.syncNewOrders(new Date('2026-12-22T00:00:00Z'), { marketplaceIds: ['MKT-A'] })
+    expect(m.fetchOrders).toHaveBeenLastCalledWith(expect.objectContaining({ marketplaceIds: ['MKT-A'] }))
+    await amazonOrdersService.syncNewOrders(new Date('2026-12-22T00:00:00Z'), { marketplaceId: 'MKT-B' })
+    expect(m.fetchOrders.mock.lastCall![0]).not.toHaveProperty('marketplaceIds', ['MKT-ON'])
   })
 })

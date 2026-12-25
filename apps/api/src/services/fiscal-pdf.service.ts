@@ -42,12 +42,18 @@
  *     present; B2C orders may omit
  */
 
+import { channelLabel } from '@nexus/shared/channel-label'
 import prisma from '../db.js'
 import { getInvoiceForOrder } from './fiscal-invoice.service.js'
 import { logger } from '../utils/logger.js'
+import { keptWords, paperWords } from './orders/paper-buyer.js'
+import { pieceNames } from './orders/piece-names.js'
+import { printedBuyer } from './orders/printed-buyer.js'
 import { shipToOf } from './orders/ship-to.js'
-import { bolloOf, DEFAULT_VAT, drawPaper, drawUnkeptPaper, paperOf } from './fiscal-paper.js'
+import { bolloOf, DEFAULT_VAT, drawPaper, drawUnkeptPaper, paperOf, reasonsOf, stampOf } from './fiscal-paper.js'
 import { invoiceVat } from './fiscal-place.js'
+import { foreignVat } from './customers/tax-data.js'
+import { ebayBuyerOf, shownName } from './messages/thread-rules.js'
 import { paperRule } from './paper-rule.js'
 import { requireCompanyIdentity, requireInvoiceIdentity } from './business-identity.service.js'
 
@@ -109,8 +115,10 @@ const PRINT_CSS = `
 export async function invoiceHtml(orderId: string): Promise<string> {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
+    omit: { invoiceBuyer: false },
     include: {
       items: true,
+      fiscalInvoice: { select: { words: true } },
     },
   })
   if (!order) throw new Error(`Order ${orderId} not found`)
@@ -140,20 +148,24 @@ export async function invoiceHtml(orderId: string): Promise<string> {
   const lines = paper.lines
   const vatByRate = paper.byRate
 
-  // FU.4 — bollo virtuale (€2 stamp duty). Italian law: when the
-  // VAT-exempt portion of an invoice exceeds €77.47, the issuer
-  // owes a €2 stamp duty paid via virtual bollo. Common for
-  // cross-border B2B (non-EU exports), intra-EU reverse charge,
-  // and Article-10 exempt sales.
-  const bolloAmount = vatKnown ? bolloOf(paper) : 0
+  // Who buys and what each line is called: kept with the number; a number from before says it as it always did.
+  const words = made ? keptWords(order.fiscalInvoice?.words) : await paperWords(prisma, order)
+  const was = words ? null : printedBuyer(order, made!.issuedAt)
+
+  // Stamp duty (bollo) and why a line has no VAT (fiscal-paper.ts). A number from before had the 2 € on top of every sum without
+  // VAT, and no reason: it stays so. The buyer never paid it, so on a new one it is named and the total is what they paid.
+  const bolloAmount = was && vatKnown ? bolloOf(paper) : 0
   const bolloApplies = bolloAmount > 0
   const grandTotal = paper.gross + bolloAmount
-
-  const ship = (order.shippingAddress ?? {}) as any
-  const shipLine1 = ship.line1 ?? ship.AddressLine1 ?? ship.address1 ?? ship.street ?? ''
-  const shipCity = ship.city ?? ship.City ?? ''
-  const shipPostal = ship.postalCode ?? ship.PostalCode ?? ship.postal_code ?? ''
-  const shipCountry = ship.countryCode ?? ship.CountryCode ?? ship.country_code ?? ship.country ?? ''
+  const why0: ReturnType<typeof reasonsOf> = was || kind === 'DRAFT' ? { reasons: [], open: false } : reasonsOf(order.items)
+  const notes = [
+    ...why0.reasons.map((reason) => `IVA 0%: ${reason.paper}.`), ...(why0.open ? ['IVA 0%: nessuno ha ancora scelto il motivo.'] : []),
+    ...(!was && vatKnown && stampOf(paper, order.items) ? [`Imposta di bollo di ${moneyIn('EUR')(stampOf(paper, order.items))} assolta in modo virtuale (DPR 642/72). Non è addebitata al cliente.`] : []),
+  ]
+  const buyer = was ?? words!.buyer
+  const town = was
+    ? `${escapeHtml(was.postalCode)} ${escapeHtml(was.city)} (${escapeHtml(was.country)})`
+    : [buyer.postalCode, buyer.city, buyer.country && `(${buyer.country})`].filter(Boolean).map(escapeHtml).join(' ')
 
   return `<!doctype html><html lang="it"><head><meta charset="utf-8">
 <title>${escapeHtml(invoiceLabel)} — ${escapeHtml(order.channelOrderId)}</title>
@@ -170,14 +182,14 @@ ${draft ? '<p><strong>Questa è una bozza, non è una fattura. Non ha ancora un 
   </div>
   <div>
     <h2>Cliente</h2>
-    <div><strong>${escapeHtml(order.customerName)}</strong></div>
-    <div>${escapeHtml(shipLine1)}</div>
-    <div>${escapeHtml(shipPostal)} ${escapeHtml(shipCity)} (${escapeHtml(shipCountry)})</div>
+    <div><strong>${escapeHtml(buyer.name ?? 'Nome del cliente non noto')}</strong></div>
+    <div>${escapeHtml(buyer.street)}</div>
+    <div>${town}</div>
     ${order.codiceFiscale ? `<div>C.F.: ${escapeHtml(order.codiceFiscale)}</div>` : ''}
-    ${order.partitaIva ? `<div>P. IVA: ${escapeHtml(order.partitaIva)}</div>` : ''}
+    ${order.partitaIva ? `<div>${!was && foreignVat(order.partitaIva) ? 'Partita IVA / VAT' : 'P. IVA'}: ${escapeHtml(order.partitaIva)}</div>` : ''}
     ${order.codiceDestinatario ? `<div>Codice destinatario: ${escapeHtml(order.codiceDestinatario)}</div>` : ''}
     ${order.pecEmail ? `<div>PEC: ${escapeHtml(order.pecEmail)}</div>` : ''}
-    <div>${escapeHtml(order.customerEmail)}</div>
+    <div>${escapeHtml(buyer.email)}</div>
   </div>
 </div>
 
@@ -201,7 +213,7 @@ ${draft ? '<p><strong>Questa è una bozza, non è una fattura. Non ha ancora un 
         (l) => `
       <tr>
         <td>${escapeHtml(l.name)}</td>
-        <td>${escapeHtml(l.name)}${l.discount > 0 ? `<br><small>Sconto: −${money(l.discount)}</small>` : ''}</td>
+        <td>${escapeHtml(words?.titles[l.name] ?? l.name)}${l.discount > 0 ? `<br><small>Sconto: −${money(l.discount)}</small>` : ''}</td>
         <td class="num">${l.pieces}</td>
         <td class="num">${money(l.eachGross)}</td>
         <td class="num">${vatKnown ? `${l.vatPercent}%` : '—'}</td>
@@ -237,6 +249,7 @@ ${vatKnown ? `<h2>Riepilogo IVA</h2>
       .join('')}
   </tbody>
 </table>` : `<p>IVA non calcolata: il Paese o l'aliquota di questo ordine non sono noti.</p>`}
+${notes.map((note) => `<p>${escapeHtml(note)}</p>`).join('\n')}
 
 <table class="totals" style="width: 320px; margin-left: auto;">
   ${paper.discount > 0 ? `<tr><td>Sconto già detratto</td><td class="num">${money(paper.discount)}</td></tr>\n  ` : ''}${vatKnown ? `<tr><td>Imponibile</td><td class="num">${money(paper.net)}</td></tr>
@@ -247,7 +260,7 @@ ${vatKnown ? `<h2>Riepilogo IVA</h2>
 
 <p style="margin-top: 24px; font-size: 10px; color: #6b7280;">
   Documento generato il ${escapeHtml(issuedAtItalian)} ·
-  Ordine ${escapeHtml(order.channel)} ${escapeHtml(order.channelOrderId)}
+  Ordine ${escapeHtml(was ? order.channel : channelLabel(order.channel))} ${escapeHtml(order.channelOrderId)}
   ${invoiceNumber ? `· Fattura ${escapeHtml(invoiceNumber)}` : ''}
 </p>
 
@@ -268,20 +281,18 @@ export async function packingSlipHtml(orderId: string): Promise<string> {
   // O3 — the sender is the business the order belongs to; refused when it has no identity.
   const sender = await requireCompanyIdentity(['name', 'address'], 'the packing slip')
 
-  // The ship-to the parcel goes to (the Nexus override, else the channel address). The invoice above keeps the
-  // channel address: fiscal values are "as of the order".
-  const shipTo = shipToOf(order)
-  const ship = (order.shippingAddress ?? {}) as any
-  const shipName = (shipTo.edited ? shipTo.name : ship.name ?? ship.Name ?? shipTo.name) ?? ''
-  const shipLine1 = shipTo.line1 ?? ''
-  const shipCity = shipTo.city ?? ''
-  const shipPostal = shipTo.postalCode ?? ''
-  const shipCountry = shipTo.countryCode ?? ship.country ?? ''
+  // The address the parcel goes to (the Nexus override, else the channel address). The invoice above keeps the channel's
+  // address: fiscal values are "as of the order". A nickname or a stand-in of the channel is no name.
+  const shipTo = shipToOf({ ...order, customerName: order.channel === 'EBAY' ? null : order.customerName })
+  const shipName = shipTo.name === ebayBuyerOf(order) ? null : shownName(shipTo.name)
+  const town = [shipTo.postalCode, shipTo.city, shipTo.countryCode && `(${shipTo.countryCode})`].filter(Boolean).join(' ')
+  const to = [shipName ? shipTo.company : null, shipTo.line1, shipTo.line2, town].filter((line): line is string => !!line)
+  const pieces = await pieceNames(prisma, order.items.map((it) => it.productId), 'it')
 
   return `<!doctype html><html lang="it"><head><meta charset="utf-8">
-<title>Packing slip — ${escapeHtml(order.channelOrderId)}</title>
+<title>Distinta di spedizione — ${escapeHtml(order.channelOrderId)}</title>
 <style>${PRINT_CSS}</style></head><body>
-<h1>Documento di trasporto / Packing slip</h1>
+<h1>Distinta di spedizione / Packing slip</h1>
 <div class="meta">
   <div>
     <h2>Mittente · From</h2>
@@ -290,19 +301,18 @@ export async function packingSlipHtml(orderId: string): Promise<string> {
   </div>
   <div>
     <h2>Destinatario · Ship to</h2>
-    <div><strong>${escapeHtml(shipName)}</strong></div>
-    <div>${escapeHtml(shipLine1)}</div>
-    <div>${escapeHtml(shipPostal)} ${escapeHtml(shipCity)} (${escapeHtml(shipCountry)})</div>
+    <div><strong>${escapeHtml(shipName ?? shipTo.company ?? '')}</strong></div>
+    ${to.map((line) => `<div>${escapeHtml(line)}</div>`).join('\n    ')}
   </div>
 </div>
 
-<h2>Articoli · Items</h2>
+<h2>Contenuto · Contents</h2>
 <table>
   <thead>
     <tr>
       <th>SKU</th>
-      <th>Descrizione · Description</th>
-      <th class="num">Qtà · Qty</th>
+      <th>Articolo · Item</th>
+      <th class="num">Pezzi · Pieces</th>
     </tr>
   </thead>
   <tbody>
@@ -311,7 +321,7 @@ export async function packingSlipHtml(orderId: string): Promise<string> {
         (it) => `
       <tr>
         <td>${escapeHtml(it.sku)}</td>
-        <td>${escapeHtml(it.sku)}${it.orderedSku ? `<br><small>Ordinato · Ordered: ${escapeHtml(it.orderedSku)}</small>` : ''}</td>
+        <td>${escapeHtml(pieces.get(it.productId ?? '')?.any ?? it.sku)}${it.orderedSku ? `<br><small>Ordinato · Ordered: ${escapeHtml(it.orderedSku)}</small>` : ''}</td>
         <td class="num">${it.quantity}</td>
       </tr>`,
       )
@@ -320,8 +330,8 @@ export async function packingSlipHtml(orderId: string): Promise<string> {
 </table>
 
 <p style="margin-top: 24px; font-size: 10px; color: #6b7280;">
-  Ordine ${escapeHtml(order.channel)} ${escapeHtml(order.channelOrderId)} ·
-  Generato il ${escapeHtml(fmtItDate(new Date()))}
+  Ordine · Order ${escapeHtml(channelLabel(order.channel))} ${escapeHtml(order.channelOrderId)} ·
+  Data · Date ${escapeHtml(fmtItDate(new Date()))}
 </p>
 
 </body></html>`

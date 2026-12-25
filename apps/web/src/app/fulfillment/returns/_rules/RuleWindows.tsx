@@ -61,7 +61,7 @@ export function ExceptionWindow({ one, types, onClose, onSaved }: Frame & { one:
         <div className={s.three}>
           <Field label="Days to send back" hint="14 at least"><Input value={form.windowDays} inputMode="numeric" placeholder="As the table" onChange={(e) => set({ windowDays: e.target.value.replace(/\D/g, '') })} /></Field>
           <Field label="Back until"><DateField value={form.backUntil} onChange={(backUntil) => set({ backUntil })} clearable /></Field>
-          <Field label="Fee in percent" hint="After the 14 days"><Input value={form.feePercent} inputMode="numeric" placeholder="As the table" onChange={(e) => set({ feePercent: e.target.value.replace(/\D/g, '') })} /></Field>
+          <Field label="Fee in percent" hint="After the 14 days. Never on eBay"><Input value={form.feePercent} inputMode="numeric" placeholder="As the table" onChange={(e) => set({ feePercent: e.target.value.replace(/\D/g, '') })} /></Field>
         </div>
         <Checkbox checked={form.askFirst} onChange={() => set({ askFirst: !form.askFirst })} label="Never say yes by itself: a person looks first" />
         <Checkbox checked={form.notTaken} onChange={() => set({ notTaken: !form.notTaken })} label="Not taken back. Ask a lawyer first: a private buyer has rights" />

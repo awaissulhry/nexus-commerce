@@ -13,6 +13,9 @@
  *
  * The write in Nexus is a compare-and-swap on the order's status (a channel sync or a second cancel in between wins, and
  * nothing runs), then the cascade (void parcels, restore stock). It runs in the caller's business.
+ *
+ * A parcel that has left stops every cancel, whoever asks, also while the order still says "to ship" (`parcelStop`): asked before
+ * the channel is, and again under the lock that the ship step takes, so of "it left" and "cancel it" one comes first.
  */
 
 import { EBAY_REASON_NEEDED, mapReasonToEbay } from './ebay-cancel-reason.js'
@@ -20,7 +23,9 @@ import prisma from '../../db.js'
 import { amazonFulfilledRefusal } from '../fulfillment/amazon-fulfilled-order.js'
 import { AnswerReply, answered, type RouteAnswer, type RouteLog } from '../../lib/route-answer.js'
 import { cancelAtChannel, cancelIsOn, cancelSwitchOf, isCancelChannel, type ChannelCancelResult } from './channel-cancel.js'
-import { CLOSED_FOR_CANCEL, closeTry, noteTry, openTry, triesOf, type CancelTry } from './cancel-tries.js'
+import { lockOrderAndParcels } from '../fulfillment/order-lock.js'
+import { takeAsShipped } from './cancelled-but-shipped.js'
+import { CLOSED_FOR_CANCEL, closeTry, LIVE_PARCELS, noteTry, openTry, PARCEL_STOP_WORDS, parcelStop, triesOf, type CancelTry, type ParcelStop } from './cancel-tries.js'
 
 const CHANNEL_WORDS: Record<string, string> = { AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy', WOOCOMMERCE: 'WooCommerce' }
 export const channelWords = (channel: string): string => CHANNEL_WORDS[channel] ?? channel
@@ -66,18 +71,25 @@ export async function cancelInfo(id: string): Promise<(CancelInfo & { tries: Can
   return order && { ...cancelInfoOf(String(order.channel)), tries: tries.map(tryView) }
 }
 
-export type CancelledHere = { ok: true; order: unknown; cleanup: Awaited<ReturnType<typeof import('./index.js').handleOrderCancelled>> } | { ok: false; status: string | null }
+export type CancelledHere = { ok: true; order: unknown; cleanup: Awaited<ReturnType<typeof import('./index.js').handleOrderCancelled>> } | { ok: false; status: string | null; /** A parcel stops it: nothing was written. */ stop?: ParcelStop }
 
 /**
  * The order becomes cancelled in Nexus: compare-and-swap on the status that was read, then the cascade (parcels voided, goods
  * back), then a line in the history. With `channelAck.ok` the channel has cancelled it already: when its own news was faster
- * and the order is cancelled here, that is what was asked.
+ * and the order is cancelled here, that is what was asked. A parcel that left stops it all the same: the order stays, and the
+ * caller says so. A label that is being bought does not, once the channel has cancelled.
  */
 export async function cancelHere(id: string, from: string, more: { reason: string; channel: string; channelAck: ChannelCancelResult | null; actor: string | null }): Promise<CancelledHere> {
-  const swapped = await prisma.order.updateMany({ where: { id, status: from as never }, data: { status: 'CANCELLED', cancelledAt: new Date() } })
-  if (swapped.count !== 1) {
+  const byChannel = !!more.channelAck?.ok && !more.channelAck.dryRun
+  const swapped = await prisma.$transaction(async (tx) => {
+    await lockOrderAndParcels(tx, id)
+    const stop = parcelStop(await tx.shipment.findMany({ where: { ...LIVE_PARCELS.where, orderId: id }, select: LIVE_PARCELS.select }))
+    if (stop === 'LEFT' || (stop && !byChannel)) return stop
+    return (await tx.order.updateMany({ where: { id, status: from as never }, data: { status: 'CANCELLED', cancelledAt: new Date() } })).count === 1
+  })
+  if (swapped !== true) {
     const now = await prisma.order.findUnique({ where: { id }, select: { status: true } })
-    if (!(more.channelAck?.ok && !more.channelAck.dryRun && now?.status === 'CANCELLED')) return { ok: false, status: now?.status ?? null }
+    if (!(byChannel && now?.status === 'CANCELLED')) return { ok: false, status: now?.status ?? null, ...(swapped ? { stop: swapped } : {}) }
   }
   const order = await prisma.order.findUnique({ where: { id } })
   // Cascade: void shipments + restore stock + audit + SSE. Safe to run twice.
@@ -99,7 +111,7 @@ export async function cancelOrder(id: string, reasonText: string | undefined, _l
 
   const existing = await prisma.order.findUnique({
     where: { id },
-    select: { id: true, status: true, channel: true, channelOrderId: true, marketplace: true, fulfillmentMethod: true },
+    select: { id: true, status: true, channel: true, channelOrderId: true, marketplace: true, fulfillmentMethod: true, shipments: LIVE_PARCELS },
   })
   if (!existing) return reply.status(404).send({ error: 'Order not found' })
   if (existing.status === 'CANCELLED') {
@@ -123,6 +135,9 @@ export async function cancelOrder(id: string, reasonText: string | undefined, _l
       code: 'ORDER_TOO_FAR',
     })
   }
+  // One parcel that left does not move the order itself: the channel does, later. Until then only the parcel knows.
+  const stop = parcelStop(existing.shipments)
+  if (stop) return reply.status(409).send({ error: PARCEL_STOP_WORDS[stop], code: stop === 'LEFT' ? 'ORDER_TOO_FAR' : 'LABEL_BUYING' })
   // 07 O10 — an order Amazon ships (FBA, or a live Multi-Channel Fulfilment request; fail closed) is Amazon's to
   // cancel: Nexus would restore stock Amazon holds and call a cancel Amazon does not take for it.
   const amazonShips = await amazonFulfilledRefusal(prisma, existing)
@@ -163,6 +178,7 @@ export async function cancelOrder(id: string, reasonText: string | undefined, _l
   const told = !!channelAck && !channelAck.dryRun
 
   const done = await cancelHere(id, existing.status, { reason, channel, channelAck, actor })
+  if (done.ok === false && done.stop) return reply.status(409).send({ error: told ? `${channelWords(channel)} has cancelled the order, but its parcel has left. Stop the parcel at the carrier, or wait until it comes back.` : PARCEL_STOP_WORDS[done.stop], code: done.stop === 'LEFT' ? 'ORDER_TOO_FAR' : 'LABEL_BUYING', ...(told ? { channelAck } : {}) })
   if (done.ok === false) return reply.status(409).send({ error: told ? `${channelWords(channel)} has cancelled the order, but it changed in Nexus at the same moment. Load it again and look.` : CHANGED, code: 'ORDER_CHANGED', ...(told ? { channelAck } : {}) })
 
   return {
@@ -180,6 +196,7 @@ export async function cancelOrder(id: string, reasonText: string | undefined, _l
 /**
  * POST /api/orders/:id/cancel/answer — "not sure" ends with what a person saw on the channel. Yes: the order is cancelled
  * there, so Nexus cancels it too. No: it is not, so the try is over, the parcel may go, and the order may be cancelled again.
+ * With no try open, "no" is about an order cancelled here that the channel calls shipped: it becomes shipped (cancelled-but-shipped.ts).
  */
 export async function answerNotSure(id: string, cancelled: unknown, actor: string | null): Promise<RouteAnswer> {
   const reply = new AnswerReply()
@@ -187,6 +204,10 @@ export async function answerNotSure(id: string, cancelled: unknown, actor: strin
     if (typeof cancelled !== 'boolean') return reply.status(400).send({ error: 'Say what the channel shows: is the order cancelled there? Yes or no.', code: 'BAD_INPUT' })
     const [order, open] = await Promise.all([prisma.order.findUnique({ where: { id }, select: { status: true, channel: true, channelOrderId: true } }), openTry(id)])
     if (!order) return reply.status(404).send({ error: 'Order not found' })
+    if (!open && !cancelled) {
+      const taken = await takeAsShipped(id, actor)
+      if (taken) return { ok: true, cancelled: false, shipped: true, back: taken.back }
+    }
     if (!open) return reply.status(409).send({ error: 'No cancel of this order is open any more. Load it again.', code: 'NOT_OPEN' })
     if (open.state !== 'NOT_SURE') return reply.status(409).send({ error: `${channelWords(open.channel)} has the cancel, and Nexus still reads its answer. Wait for it.`, code: 'STILL_ASKED' })
     const name = channelWords(open.channel)
@@ -200,6 +221,10 @@ export async function answerNotSure(id: string, cancelled: unknown, actor: strin
       return reply.status(409).send({ error: `This order is ${order.status} in Nexus: a parcel has left. It stays as it is. Stop the parcel, or wait for the return.`, code: 'ORDER_TOO_FAR' })
     }
     const done = await cancelHere(id, order.status, { reason: open.reason, channel: open.channel, channelAck: ack, actor })
+    if (done.ok === false && done.stop) {
+      await closeTry(id)
+      return reply.status(409).send({ error: 'A parcel of this order has left. The order stays as it is. Stop the parcel, or wait for the return.', code: 'ORDER_TOO_FAR' })
+    }
     return done.ok === true ? { ok: true, cancelled: true, cleanup: done.cleanup } : reply.status(409).send({ error: 'The order changed at the same moment. Load it again and look.', code: 'ORDER_CHANGED' })
   })())
 }

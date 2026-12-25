@@ -56,6 +56,7 @@ export const STATE_TONE: Record<OrderState, Tone> = {
   draft: 'neutral', waits_for_yes: 'warning', not_sent: 'danger', sent: 'info', confirmed: 'success', new_date: 'warning', declined: 'danger', on_the_way: 'info', partly_received: 'warning', received: 'success', cancelled: 'neutral',
 }
 const MAIL: Record<MailWord, { words: string; tone: 'ok' | 'muted' | 'warning' | 'danger' }> = {
+  no_price: { words: 'A price is missing', tone: 'warning' }, no_mail: { words: 'No mail: you send the link', tone: 'warning' }, change_not_told: { words: 'They do not know the change', tone: 'warning' }, change_failed: { words: 'The mail with the change failed', tone: 'danger' },
   ready: { words: 'Ready to send', tone: 'muted' }, over_limit: { words: 'Waits for a yes', tone: 'warning' }, no_supplier: { words: 'No supplier yet', tone: 'warning' }, no_address: { words: 'No e-mail address', tone: 'danger' },
   no_date: { words: 'No date yet', tone: 'warning' }, off: { words: 'Not mailed: sending is off', tone: 'warning' }, failed: { words: 'Mail came back', tone: 'danger' }, going: { words: 'Going out now', tone: 'muted' },
   sent: { words: 'Sent by mail', tone: 'muted' }, opened: { words: 'Opened', tone: 'ok' }, not_opened: { words: 'Not opened', tone: 'warning' }, by_hand: { words: 'Sent by hand', tone: 'muted' },
@@ -65,7 +66,7 @@ export function mailLines(o: Pick<OrderRow, 'group' | 'mail' | 'sentAt' | 'delet
   if (o.deleted) return { first: 'Not sent', second: `Deleted ${relativeDay(o.deleted.at, now).toLowerCase()}${o.deleted.by ? ` by ${o.deleted.by}` : ''}`, tone: 'muted' }
   if (o.state === 'cancelled' && !o.sentAt) return { first: 'Not sent', second: 'Cancelled before', tone: 'muted' }
   const m = MAIL[o.mail.word]
-  const first = o.sentAt ? shortDay(o.sentAt, now) : o.mail.word === 'failed' && o.mail.at ? `Tried ${shortDay(o.mail.at, now)}` : 'Not sent'
+  const first = o.sentAt ? shortDay(o.sentAt, now) : (o.mail.word === 'failed' || o.mail.word === 'change_failed') && o.mail.at ? `Tried ${shortDay(o.mail.at, now)}` : 'Not sent'
   const second = o.mail.word === 'opened' && o.mail.at ? `Opened ${shortDay(o.mail.at, now)}` : o.mail.word === 'not_opened' ? `Not opened · ${plural(o.mail.days ?? 0, 'day')}` : m.words
   return { first, second, tone: m.tone }
 }
@@ -95,7 +96,7 @@ export function invoiceWords(i: NonNullable<OrderRow['invoice']>, currency: stri
 /** THE button of a row, and whether it is the main kind (blue). */
 export function nextButton(o: Pick<OrderRow, 'next' | 'answer'>): { label: string; main: boolean } {
   const words: Record<NextKind, [string, boolean]> = {
-    pick_supplier: ['Pick a supplier', true], add_email: ['Add e-mail', true], send: ['Approve and send', true], send_again: ['Send again', true], by_hand: ['Copy link', true], message: ['Message', false],
+    pick_supplier: ['Pick a supplier', true], add_price: ['Type the price', true], add_email: ['Add e-mail', true], send: ['Approve and send', true], send_again: ['Send again', true], by_hand: ['Copy link', true], message: ['Message', false],
     accept_date: [`Accept ${shortDay(o.answer.date)}`, true], change: ['Change order', true], receive: ['Receive', true], invoice: ['Record invoice', false], check_invoice: ['Check invoice', false], order_again: ['Order again', false], restore: ['Restore', true],
   }
   const [label, main] = words[o.next]

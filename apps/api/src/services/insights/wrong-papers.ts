@@ -111,9 +111,11 @@ function judge(paper: Paper, on: Sums, { goods, paid }: { goods: Sums; paid: Sum
 const orderOf = (o: { id: string; channelOrderId: string; channel: string }) => ({ id: o.id, number: o.channelOrderId, channel: o.channel })
 
 async function invoices(timeZone: string, rule: PaperRule): Promise<Found[]> {
-  const rows = await prisma.fiscalInvoice.findMany({ where: { sums: { equals: Prisma.DbNull } }, orderBy: [{ issuedAt: 'asc' }, { sequenceNumber: 'asc' }], select: { invoiceNumber: true, issuedAt: true, order: { select: SOLD } } })
-  const withBollo = (paper: Drawn) => ({ gross: paper.gross + bolloOf(paper), vat: paper.vat })
+  const rows = await prisma.fiscalInvoice.findMany({ where: { sums: { equals: Prisma.DbNull } }, orderBy: [{ issuedAt: 'asc' }, { sequenceNumber: 'asc' }], select: { id: true, invoiceNumber: true, issuedAt: true, order: { select: SOLD } } })
+  // Only on a number from before the stamp duty stands in the total (fiscal-paper.ts).
+  const before = new Set((await prisma.fiscalInvoice.findMany({ where: { sums: { equals: Prisma.DbNull }, words: { equals: Prisma.DbNull } }, select: { id: true } })).map((i) => i.id))
   return rows.map(({ order, ...inv }) => {
+    const withBollo = (paper: Drawn) => ({ gross: paper.gross + (before.has(inv.id) ? bolloOf(paper) : 0), vat: paper.vat })
     const paid = paperOf(order)
     return judge(
       { kind: 'INVOICE', number: inv.invoiceNumber, day: dayOf(inv.issuedAt, timeZone), order: orderOf(order), currency: order.currencyCode ?? 'EUR', saleDay: order.channel === 'EBAY' ? dayOf(order.purchaseDate ?? order.createdAt, timeZone) : null },

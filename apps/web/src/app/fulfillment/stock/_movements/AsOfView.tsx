@@ -44,7 +44,7 @@ const PLACES_WORDS = (r: AsOfRow) => `${r.places.length} ${r.places.length === 1
 const NAME_OF = (r: AsOfRow) => r.title
 
 const SUBTITLE = 'What we had on a past date, worked from the ledger'
-const BACKEND_LATER = 'the € value, the export and the whole-business check as of a date are not worked out by the server yet'
+const BACKEND_LATER = 'the € value, the file and the check of the whole business for a past day'
 /** The most products read (10 pages of 500). */
 const READ_CAP = 5000
 

@@ -16,14 +16,16 @@ import prisma from '../../db.js'
 import { publishInboundEvent } from '../inbound-events.service.js'
 import { publishPoEvent } from '../po-events.service.js'
 import { ensureExpectedShipment, retireExpectedShipments, type EnsuredExpected } from '../supply/inbound-shipment.service.js'
+import { settleQuietly } from '../supply/goods-cost.js'
 import { readYesCheck } from './approval-limit.js'
 import { BuyingError } from './buying-error.js'
 import { dayIn, keepFactoryNaming, withCosts } from './edit-draft.js'
+import { assertPriced } from './line-price.js'
 import { mailOrder, type MailResult } from './send-order.js'
 import { askedForNewDate } from './public-order.js'
 
 type Tx = Prisma.TransactionClient
-export interface ChangeLine { productId: string | null; supplierSku: string | null; sku: string; quantityOrdered: number; unitCostCents: number; note: string | null }
+export interface ChangeLine { productId: string | null; supplierSku: string | null; sku: string; quantityOrdered: number; unitCostCents: number; freeOfCharge?: boolean; note: string | null }
 /** The part of the head a supplier reads. */
 export interface ChangeHead { expectedDeliveryDate?: string | null; warehouseId?: string | null; notes?: string | null; paymentTerms?: string | null }
 interface Snapshot { before: ChangeLine[]; after: ChangeLine[]; beforeTotalCents: number; afterTotalCents: number; editVersion?: number; headBefore?: ChangeHead; headAfter?: ChangeHead }
@@ -31,31 +33,37 @@ interface Snapshot { before: ChangeLine[]; after: ChangeLine[]; beforeTotalCents
 const HAS_IT = ['SUBMITTED', 'ACKNOWLEDGED', 'CONFIRMED', 'PARTIAL']
 /** A change prepared while the last pieces came in (or were closed short) is still written down. */
 const MAY_CHANGE = [...HAS_IT, 'RECEIVED']
+/** Nothing more comes with these: their price is history. */
+const CLOSED_DELIVERY = ['CANCELLED', 'CLOSED', 'RECONCILED', 'RECEIVED']
 const totalOf = (lines: readonly ChangeLine[]) => lines.reduce((sum, l) => sum + Math.max(0, l.unitCostCents) * Math.max(0, l.quantityOrdered), 0)
-export const snapshotOf = (items: readonly ChangeLine[]): ChangeLine[] => items.map(({ productId, supplierSku, sku, quantityOrdered, unitCostCents, note }) => ({ productId, supplierSku, sku, quantityOrdered, unitCostCents, note }))
+export const snapshotOf = (items: readonly ChangeLine[]): ChangeLine[] => items.map(({ productId, supplierSku, sku, quantityOrdered, unitCostCents, freeOfCharge, note }) => ({ productId, supplierSku, sku, quantityOrdered, unitCostCents, ...(freeOfCharge ? { freeOfCharge } : {}), note }))
 
 /**
  * The new lines take the place of the old. What belongs to a line stays with its SKU: the factory's names, the pieces that
- * arrived (and their deliveries), the pieces that were closed short.
+ * arrived (and their deliveries), the pieces that were closed short. A new price goes to the open deliveries of the line: goods
+ * come into stock at the price of their delivery line, and until 2026-12-25 that one kept the old price of the order. A price
+ * somebody typed in Inbound (it differs from the old one) stays. Pieces that are in stock already get the new price with "Use
+ * the new cost" (order-costs.ts says how many wait).
  */
 async function replaceLines(tx: Tx, id: string, after: readonly ChangeLine[]) {
   const stored = await tx.purchaseOrderItem.findMany({ where: { purchaseOrderId: id }, orderBy: [{ lineOrder: 'asc' }, { id: 'asc' }], select: { sku: true, factoryName: true, factorySize: true, factorySpec: true, quantityCancelled: true } })
   const naming = keepFactoryNaming(after, stored)
-  const linked = await tx.inboundShipmentItem.findMany({ where: { purchaseOrderItem: { purchaseOrderId: id } }, select: { id: true, quantityReceived: true, purchaseOrderItem: { select: { sku: true } } } })
+  const linked = await tx.inboundShipmentItem.findMany({ where: { purchaseOrderItem: { purchaseOrderId: id } }, select: { id: true, quantityReceived: true, unitCostCents: true, inboundShipment: { select: { status: true, deletedAt: true } }, purchaseOrderItem: { select: { sku: true, unitCostCents: true } } } })
   const closedShort = new Map<string, number>()
   for (const s of stored) if (s.quantityCancelled > 0) closedShort.set(s.sku, (closedShort.get(s.sku) ?? 0) + s.quantityCancelled)
   await tx.purchaseOrderItem.deleteMany({ where: { purchaseOrderId: id } })
   await tx.purchaseOrderItem.createMany({
-    data: after.map((it, lineOrder) => ({ purchaseOrderId: id, productId: it.productId ?? null, sku: it.sku, supplierSku: it.supplierSku ?? null, quantityOrdered: it.quantityOrdered, unitCostCents: it.unitCostCents, note: it.note ?? null, lineOrder, ...naming[lineOrder] })),
+    data: after.map((it, lineOrder) => ({ purchaseOrderId: id, productId: it.productId ?? null, sku: it.sku, supplierSku: it.supplierSku ?? null, quantityOrdered: it.quantityOrdered, unitCostCents: it.unitCostCents, freeOfCharge: it.freeOfCharge === true, note: it.note ?? null, lineOrder, ...naming[lineOrder] })),
   })
-  const fresh = await tx.purchaseOrderItem.findMany({ where: { purchaseOrderId: id }, orderBy: { lineOrder: 'asc' }, select: { id: true, sku: true, quantityOrdered: true } })
+  const fresh = await tx.purchaseOrderItem.findMany({ where: { purchaseOrderId: id }, orderBy: { lineOrder: 'asc' }, select: { id: true, sku: true, quantityOrdered: true, unitCostCents: true } })
   const firstOf = new Map<string, (typeof fresh)[number]>()
   for (const line of fresh) if (!firstOf.has(line.sku)) firstOf.set(line.sku, line)
   const received = new Map<string, number>()
   for (const l of linked) {
     const to = l.purchaseOrderItem ? firstOf.get(l.purchaseOrderItem.sku) : undefined
     if (!to) continue
-    await tx.inboundShipmentItem.update({ where: { id: l.id }, data: { purchaseOrderItemId: to.id } })
+    const follows = !CLOSED_DELIVERY.includes(l.inboundShipment.status) && !l.inboundShipment.deletedAt && l.unitCostCents === l.purchaseOrderItem!.unitCostCents
+    await tx.inboundShipmentItem.update({ where: { id: l.id }, data: { purchaseOrderItemId: to.id, ...(follows ? { unitCostCents: to.unitCostCents } : {}) } })
     received.set(to.id, (received.get(to.id) ?? 0) + l.quantityReceived)
   }
   for (const [sku, line] of firstOf) {
@@ -75,6 +83,7 @@ async function apply(tx: Tx, id: string, revision: { id: string; status: string;
   if (marked.count === 0) throw new Error('REVISION_CHANGED')
   await tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${id} FOR UPDATE`
   const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { id }, select: { poNumber: true, status: true, deletedAt: true } })
+  assertPriced(po.poNumber, after)
   if (po.deletedAt || !MAY_CHANGE.includes(po.status)) throw new BuyingError('NOT_SENT', `${po.poNumber} is ${po.deletedAt ? 'in the bin' : po.status.toLowerCase()}: only an order the supplier has is changed this way.`)
   await replaceLines(tx, id, after)
   const head = snapshot.headAfter ?? {}
@@ -83,6 +92,8 @@ async function apply(tx: Tx, id: string, revision: { id: string; status: string;
     where: { id },
     data: {
       totalCents: totalOf(after), version: { increment: 1 }, status, supplierConfirmedAt: null, supplierConfirmedDeliveryDate: null, acknowledgedAt: null,
+      // The old link ends with the change itself, not with the mail about it.
+      supplierAckToken: null, supplierAckExpiresAt: null, supplierOpenedAt: null, supplierLinkAskedAt: null,
       ...(head.expectedDeliveryDate !== undefined ? { expectedDeliveryDate: dayIn(head.expectedDeliveryDate) } : {}),
       ...(head.warehouseId !== undefined ? { warehouseId: head.warehouseId } : {}), ...(head.notes !== undefined ? { notes: head.notes } : {}), ...(head.paymentTerms !== undefined ? { paymentTerms: head.paymentTerms } : {}),
     },
@@ -106,6 +117,8 @@ const inboundMoved = (ensured: EnsuredExpected) => {
 /** The mail after the change is saved: a mail that fails never takes the change back, and the state says that they do not know. */
 async function tellSupplier(id: string, revisionId: string, actor: string | null, reason: string | null): Promise<MailResult | null> {
   publishPoEvent({ type: 'po.updated', poId: id, reason: 'revision-applied', ts: Date.now() })
+  // Pieces that came in while a line had no price get their cost now that it has one.
+  await settleQuietly({ shipmentIds: (await prisma.inboundShipment.findMany({ where: { purchaseOrderId: id }, select: { id: true } })).map((s) => s.id) }, { actor, source: 'order-changed' })
   const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id }, select: { supplierId: true } })
   if (!po.supplierId) return null
   const mail = await mailOrder(id, { kind: 'CHANGE', actor, newLink: true, reason })
@@ -131,7 +144,7 @@ export async function applyRevision(id: string, revisionId: string, options: { a
 }
 
 export async function changeSentOrder(id: string, input: { version: number; items: Array<Omit<ChangeLine, 'unitCostCents'> & { unitCostCents?: number | null }>; head?: ChangeHead; reason?: string | null }, options: { actor: string | null; mayApprove: boolean }) {
-  const old = await prisma.purchaseOrder.findUnique({ where: { id }, select: { supplierId: true, currencyCode: true, items: { select: { sku: true, unitCostCents: true } } } })
+  const old = await prisma.purchaseOrder.findUnique({ where: { id }, select: { supplierId: true, currencyCode: true, items: { select: { sku: true, unitCostCents: true, freeOfCharge: true } } } })
   if (!old) throw new BuyingError('NOT_FOUND', 'This order is not there any more.', 404)
   const priced = await withCosts(prisma as unknown as Tx, old, input.items, old.items)
   const after = snapshotOf(priced.map((l) => ({ ...l, productId: l.productId ?? null, supplierSku: l.supplierSku ?? null, note: l.note ?? null }))).filter((l) => l.quantityOrdered > 0)

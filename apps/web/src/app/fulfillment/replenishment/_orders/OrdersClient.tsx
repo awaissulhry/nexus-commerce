@@ -32,6 +32,7 @@ import { ReadError } from '../../_ui/ReadError'
 import { RefreshFailedBanner } from '../../_ui/AreaStates'
 import { ORDERS_API, fileUrl, openFile, request, wordsOf } from '../_buying/api'
 import { amount, longDay, nextButton, openBoxes, plural, sideBySide } from '../_buying/buyingWords'
+import { deleteOrdersQuestion } from '../_buying/questions'
 import { AnswerCell, DueCell, MailCell, StatePill } from '../_buying/cells'
 import type { Board, OrderRow } from '../_buying/types'
 import { NO_CREATE, useOrderActions } from '../_buying/useOrderActions'
@@ -40,7 +41,7 @@ import { ReplFrame } from '../_shell/ReplShell'
 import { ImportOrders } from './ImportOrders'
 import { useOldViewsOnce } from './oldViews'
 import { CARD_COLUMNS, COLUMN_SPECS, DEFAULT_COLUMNS, orderColumns, type OrderVerbs } from './orderColumns'
-import { boardUrl, clearFilters, EMPTY, filterCount, MAIL_CHOICES, ordersQuery, parseOrders, PO_PAGE, windowOf, withPo, type OrdersState, type OrdersView, type PoTab } from './ordersParams'
+import { boardUrl, clearFilters, EMPTY, filterCount, MAIL_CHOICES, ordersQuery, parseOrders, PO_PAGE, STATE_CHOICES, windowOf, withPo, type OrdersState, type OrdersView, type PoTab } from './ordersParams'
 import { PoWindow } from './PoWindow'
 import { PriceCheck } from './PriceCheck'
 import { RepeatOrders } from './RepeatOrders'
@@ -120,15 +121,15 @@ function Orders() {
     clearTicks(); refresh()
   }
   const deleteForGood = useCallback(async (orders: OrderRow[]) => {
-    const yes = await confirm({ level: 'confirm', reach: 'local-destructive', title: `Delete ${orders.length === 1 ? orders[0].number : `${orders.length} orders`} for good?`, confirmLabel: 'Delete for good', consequences: ['The order, its files and its messages are gone. This cannot be undone.'] })
+    const yes = await confirm(deleteOrdersQuestion(orders.map((o) => o.number)))
     if (!yes) return
     try { await request('POST', `${ORDERS_API}/bulk-hard-delete`, { ids: orders.map((o) => o.id) }); toast('Deleted for good', 'success') } catch (e) { toast(wordsOf(e), 'danger', { duration: 8000 }) }
     setTicked([]); refresh()
   }, [confirm, toast, refresh])
   const merge = async (orders: OrderRow[]) => {
     try {
-      const done = await request<{ id?: string; poNumber?: string; number?: string }>('POST', `${ORDERS_API}/bulk-merge`, { ids: orders.map((o) => o.id) })
-      toast(`${plural(orders.length, 'draft')} are one order now${done.poNumber ?? done.number ? `: ${done.poNumber ?? done.number}` : ''}`, 'success')
+      const done = await request<{ newPoId: string; newPoNumber: string }>('POST', `${ORDERS_API}/bulk-merge`, { ids: orders.map((o) => o.id) })
+      toast(`${plural(orders.length, 'draft')} are one order now: ${done.newPoNumber}`, 'success')
     } catch (e) { toast(wordsOf(e), 'danger', { duration: 8000 }) }
     clearTicks(); refresh()
   }
@@ -155,11 +156,12 @@ function Orders() {
     { key: 'supplier', label: 'Supplier', kind: 'multiselect', allLabel: 'All suppliers', options: suppliers ?? [], value: state.suppliers, onChange: (v) => set({ suppliers: v.length === suppliers?.length ? [] : v }), heldReason: suppliers ? null : 'Reading suppliers' },
     { key: 'place', label: 'Warehouse', kind: 'listbox', placeholder: 'All', options: [{ value: '', label: 'All warehouses' }, ...places], value: state.warehouse, onChange: (v) => set({ warehouse: v }) },
     { key: 'currency', label: 'Currency', kind: 'listbox', placeholder: 'All', options: [{ value: '', label: 'All currencies' }, ...currencies.map((c) => ({ value: c, label: c }))], value: state.currency, onChange: (v) => set({ currency: v }) },
+    { key: 'state', label: 'State', kind: 'multiselect', allLabel: 'All states', options: STATE_CHOICES, value: state.states, onChange: (v) => set({ states: v.length === STATE_CHOICES.length ? [] : v as OrdersState['states'] }) },
     { key: 'mail', label: 'Mail', kind: 'listbox', placeholder: 'All', options: [...MAIL_CHOICES], value: state.mail, onChange: (v) => set({ mail: v as OrdersState['mail'] }) },
   ]
   const moreDimensions: FilterDimension[] = [
     { key: 'due', label: 'Due', kind: 'dateRange', from: state.dueFrom, to: state.dueTo, onChange: (dueFrom, dueTo) => set({ dueFrom, dueTo }) },
-    { key: 'value', label: 'Total', kind: 'range', ...totalRange },
+    { key: 'value', label: 'Total in euro', kind: 'range', ...totalRange },
   ]
   const active = filterCount(state)
   const clear = () => { setQ(''); setState(clearFilters) }
@@ -297,6 +299,11 @@ function Orders() {
           <Tabs ariaLabel="Views of the purchase orders" overflow="scroll" touch={narrow} active={state.view} onChange={(id) => set({ view: id as OrdersView })} tabs={VIEW_WORDS.map(([id, label]) => ({ id, label, count: counts?.[id] ?? null }))} />
           {read.refreshFailed && <RefreshFailedBanner thing="the purchase orders" error={read.error} at={read.updatedAt} onRetry={refresh} reading={read.loading} />}
           {authed && <PriceCheck onOpen={open} held={held} />}
+          {!!n?.costNotSure.orders && (
+            <Banner tone="warning" title={`${plural(n.costNotSure.pieces, 'piece')} came in, and their cost is not sure`} action={<Button size="sm" touch={narrow} onClick={() => setState((x) => (x.cost ? { ...x, cost: '', page: 1 } : { ...clearFilters(x), view: 'all', cost: 'not_sure', page: 1 }))}>{state.cost ? 'Show all orders' : `Show ${plural(n.costNotSure.orders, 'order')}`}</Button>}>
+              No rate or no price was known when they came. Open the order, tab "Arrivals and costs", and put it in. Then Nexus sets their cost right.
+            </Banner>
+          )}
           {state.view === 'trash' && !!counts?.trash && <Banner tone="info" title="Deleted drafts">Restore puts one back in To send. Delete for good cannot be undone.</Banner>}
         </div>
         {list}

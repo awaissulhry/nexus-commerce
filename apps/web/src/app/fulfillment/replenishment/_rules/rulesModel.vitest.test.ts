@@ -72,6 +72,30 @@ describe('automation rules', () => {
     ])
   })
 
+  it('a decimal comma stays one: "12,50" is 12.50 euro, "12,5" is 12.5; a number that reads two ways is asked', () => {
+    const typed = (field: string, value: string, op = 'lte') => {
+      const f = { ...emptyRuleForm(), name: 'x', conditions: [{ field, op, value }] }
+      return ruleErrors(f).conditions ?? (ruleBody(f).conditions[0] as { value: unknown }).value
+    }
+    expect(typed('recommendation.totalCents', '12,50')).toBe(1250)
+    expect(typed('recommendation.totalCents', '1.234,56')).toBe(123456)
+    expect(typed('recommendation.totalCents', '1.200')).toBe('Condition 1: 1.200 can be 1200 or 1,2. Type 1200 or 1,2.')
+    expect(typed('supplier.onTimeRate', '92,5')).toBe(0.925)
+    expect(typed('product.daysOfStockLeft', '12,5')).toBe(12.5)
+    expect(typed('product.velocityTrend', '-3')).toBe(-3)
+    expect(typed('product.daysOfStockLeft', '3, 5', 'in')).toEqual([3, 5])
+    expect(typed('product.daysOfStockLeft', '3, soon', 'in')).toBe('Condition 1: pick a fact, a test and a value.')
+    // What is stored comes back as it was typed, cents too.
+    const kept = rule({ conditions: [{ field: 'recommendation.totalCents', op: 'lte', value: 1250 }] })
+    expect(formOf(kept).conditions[0].value).toBe('12.50')
+    expect(ruleBody(formOf(kept), kept).conditions).toEqual([{ field: 'recommendation.totalCents', op: 'lte', value: 1250 }])
+  })
+
+  it('most € a run: whole euros, "10.000" is ten thousand, "12,5" is refused (it was 125)', () => {
+    const most = (maxEuros: string) => { const f = { ...emptyRuleForm(), name: 'x', maxEuros }; return ruleErrors(f).maxEuros ?? ruleBody(f).maxValueCentsEur }
+    expect([most('10000'), most('10.000'), most('10,000'), most('12,5'), most('abc')]).toEqual([1_000_000, 1_000_000, 1_000_000, 'Whole euros, like 10000.', 'Whole euros, like 10000.'])
+  })
+
   it('validation words', () => {
     expect(ruleErrors({ ...emptyRuleForm(), name: '' }).name).toBe('Give the rule a name.')
     expect(ruleErrors({ ...emptyRuleForm(), name: 'x', maxPerDay: '0' }).maxPerDay).toBe('A whole number from 1 to 1,000.')

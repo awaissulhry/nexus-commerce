@@ -58,7 +58,7 @@ import s from './sync.module.css'
 
 const INVALIDATE: InvalidationType[] = ['stock.adjusted', 'listing.updated', 'product.updated']
 const KEY_HINTS: KeyHint[] = [{ keyLabel: '/', label: 'Search' }, { keyLabel: 'e', label: 'Expand all' }, { keyLabel: 'r', label: 'Refresh' }, { keyLabel: 'Esc', label: 'Clear the ticks' }]
-const HEAL_LATER = comingLater('the heal job\'s server switch and its queued / skipped counts are not read by any route yet')
+const HEAL_LATER = comingLater('not shown here yet')
 const ITEM_KEY = (i: TowerItem) => i.key
 const HAS_VARIANTS = (i: TowerItem) => i.kids.length > 0
 const VARIANTS_OF = (i: TowerItem) => i.kids
@@ -418,9 +418,9 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
     <section className={s.card} aria-label="Push heal">
       <h2 className={s.cardTitle}>Push heal (every 10 min)</h2>
       <ol className={s.points}>
-        <li><span className={s.pointNo}>1</span>One fresh push per dead, stuck or stale quantity row.</li>
-        <li><span className={s.pointNo}>2</span>Refused by the channel: once per 24 h. Retryable: at most 3 per 24 h, ≥ 1 h apart.</li>
-        <li><span className={s.pointNo}>3</span>Never sends where the cascade would not: held, policy, FBA, Uncounted, draft, account off.</li>
+        <li><span className={s.pointNo}>1</span>A quantity that failed, waits too long or is old is sent again once.</li>
+        <li><span className={s.pointNo}>2</span>Refused by the channel: tried again once in 24 h. No answer: at most 3 times in 24 h, 1 h apart.</li>
+        <li><span className={s.pointNo}>3</span>Not sent for listings that are held, off by a rule, at Amazon FBA, not counted, a draft, or on an account that is off.</li>
       </ol>
       <p className={s.cardFoot}>
         Last run: {heal?.lastRunAt ? `${whenWords(heal.lastRunAt)}${heal.lastStatus ? ` (${heal.lastStatus.toLowerCase()})` : ''}` : diag.error ? 'only an admin can read it' : '—'}.{' '}

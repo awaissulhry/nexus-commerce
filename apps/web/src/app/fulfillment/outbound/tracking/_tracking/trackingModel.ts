@@ -912,7 +912,7 @@ export function uploadDetailView(r: UploadRow, mode: Record<string, string> | nu
       qty: `× ${it.quantity}`,
       image: it.thumbnailUrl,
     })),
-    payloadNote: `Nexus stores what it sent and what ${name} answered for each try, but no read serves it to this screen yet.`,
+    payloadNote: `Nexus keeps what it sent and what ${name} answered for each try. You cannot see it here yet.`,
   }
 }
 

@@ -37,8 +37,8 @@ import {
 } from './valuationModel'
 import s from './valuation.module.css'
 
-const BACKEND_LATER = comingLater('the server does not work out the € value or the export as of a date yet')
-const EXPORT_LATER = comingLater('the server has no year-end export yet')
+const BACKEND_LATER = comingLater('the € value and the file for a past day')
+const EXPORT_LATER = comingLater('the year-end file')
 const YE_COLUMNS = ['Warehouse', 'Units', 'Value at cost']
 const YE_ALIGN = [undefined, 'right', 'right'] as const
 const SAVED_BY_WORDS = 'The server does not keep who saved a snapshot yet.'
@@ -251,7 +251,8 @@ function LayersSection({ state, setState, phone, writeHeld, levels, keyHints }: 
       onPageSize={(size) => setState((q) => ({ ...q, pageSize: size, lpage: 1, page: 1 }))} hints={phone ? null : keyHints} />
   )
   let body
-  if (!product) body = <div className={s.emptyCentre}><GridNoRowsOverlay title={state.sku ? `${state.sku} has no own stock level` : 'Pick a product'} message="Its cost layers show here: every receipt, what is left of it and at what cost." /></div>
+  if (!product && state.sku && !levels) body = <GridLoadingOverlay rows={4} />
+  else if (!product) body = <div className={s.emptyCentre}><GridNoRowsOverlay title={state.sku ? `${state.sku} has no own stock level` : 'Pick a product'} message="Its cost layers show here: every receipt, what is left of it and at what cost." /></div>
   else if (error) body = <div className={s.emptyCentre}><ReadError thing="the cost layers" error={error} shown={false} onRetry={retry} reading={reading} /></div>
   else if (!rows) body = <GridLoadingOverlay rows={4} />
   else if (rows.length === 0) body = <div className={s.emptyCentre}><GridNoRowsOverlay title="No cost layers yet" message="A layer is made when stock is received with a cost." /></div>

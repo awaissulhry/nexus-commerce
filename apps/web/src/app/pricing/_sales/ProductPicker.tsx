@@ -39,8 +39,10 @@ export function ProductPicker({ data, error, taken, touch, only, title = 'Add pr
 }) {
   const [search, setSearch] = useState('')
   const [type, setType] = useState('')
+  const [brand, setBrand] = useState('')
+  const brands = useMemo(() => [...new Set((data?.rows ?? []).flatMap((r) => r.brand ?? []))].sort(), [data])
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
-  const rows = useMemo(() => (data ? rowsOf(data, { search, channels: only ? [only] : [], types: type ? [type] : [], why: [], need: null }).map((r) => r.row).filter((r) => !taken.has(r.key)) : []), [data, search, type, taken, only])
+  const rows = useMemo(() => (data ? rowsOf(data, { search, channels: only ? [only] : [], types: type ? [type] : [], why: [], need: null }).map((r) => r.row).filter((r) => !taken.has(r.key) && (!brand || r.brand === brand)) : []), [data, search, type, brand, taken, only])
   const press = (key: string) => setPicked((was) => { const next = new Set(was); if (next.has(key)) next.delete(key); else next.add(key); return next })
   const [list, setList] = useState<ReturnType<typeof findSkus> | null>(null)
   const paste = (e: ClipboardEvent) => {
@@ -63,6 +65,7 @@ export function ProductPicker({ data, error, taken, touch, only, title = 'Add pr
         <div className={s.pickerTop}>
           <Input type="search" size={size} touch={touch} data-autofocus fieldClassName={s.pickerSearch} aria-label="Search a product or SKU" placeholder="Product or SKU, or paste a list" leadingIcon={<Search size={14} aria-hidden />} value={search} onPaste={paste} onChange={(e) => setSearch(e.target.value)} />
           <Listbox size={size ?? 'md'} ariaLabel="Type" value={type} onChange={setType} emptyLabel="All types" options={(data?.types ?? []).map((t) => ({ value: t, label: t }))} width={150} />
+          {brands.length > 1 && <Listbox size={size ?? 'md'} ariaLabel="Brand" value={brand} onChange={setBrand} emptyLabel="All brands" options={brands.map((one) => ({ value: one, label: one }))} width={150} />}
         </div>
         {list && <Banner tone={list.missing.length ? 'warning' : 'success'} title={`${list.found.length} of ${list.found.length + list.missing.length} SKUs found`} onDismiss={() => setList(null)}>{list.missing.length ? `Not here: ${list.missing.slice(0, 8).join(', ')}${list.missing.length > 8 ? ` and ${list.missing.length - 8} more` : ''}` : 'Press “Add” to take them.'}</Banner>}
         <GridDensityProvider value="compact"><div className={s.pickerList}>

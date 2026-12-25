@@ -38,6 +38,21 @@ export type CancelTry = Prisma.ChannelCancelGetPayload<{ select: typeof TRY_SELE
 export const CLOSED_FOR_CANCEL: readonly string[] = ['CANCELLED', 'PARTIALLY_SHIPPED', 'SHIPPED', 'DELIVERED', 'RETURNED', 'REFUNDED']
 const LEFT: readonly string[] = ['SHIPPED', 'IN_TRANSIT', 'DELIVERED', 'RETURNED']
 
+/**
+ * What stops a cancel although the order still says "to ship": one parcel that left keeps the order on PROCESSING until the
+ * channel reports it (ship-shipment.service.ts), so the parcels themselves are asked. null = nothing.
+ */
+export type ParcelStop = 'LEFT' | 'LABEL_BUYING'
+export function parcelStop(shipments: ReadonlyArray<{ status: string; labelAttemptId: string | null }>): ParcelStop | null {
+  if (shipments.some((s) => LEFT.includes(s.status))) return 'LEFT'
+  return shipments.some((s) => s.labelAttemptId) ? 'LABEL_BUYING' : null
+}
+export const PARCEL_STOP_WORDS: Record<ParcelStop, string> = {
+  LEFT: 'A parcel of this order has left, so it cannot be cancelled any more. Stop the parcel at the carrier, or make a return when it comes back. Nothing was cancelled.',
+  LABEL_BUYING: 'A label is being bought for this order right now. Wait a moment, then try again. Nothing was cancelled.',
+}
+export const LIVE_PARCELS = { where: { deletedAt: null, status: { not: 'CANCELLED' } }, select: { status: true, labelAttemptId: true } } satisfies Prisma.Order$shipmentsArgs
+
 export type Claim = { kind: 'MINE'; id: string } | { kind: 'OPEN'; open: CancelTry } | { kind: 'NO'; words: string }
 
 export const openTry = (orderId: string): Promise<CancelTry | null> => prisma.channelCancel.findUnique({ where: { workspace_openOrderId: workspaceKey({ openOrderId: orderId }) }, select: TRY_SELECT })
@@ -51,11 +66,12 @@ export async function claimTry(input: { orderId: string; channel: CancelChannel;
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${input.orderId} FOR NO KEY UPDATE`
     const open = await tx.channelCancel.findUnique({ where: { workspace_openOrderId: workspaceKey({ openOrderId: input.orderId }) }, select: TRY_SELECT })
     if (open) return { kind: 'OPEN', open }
-    const order = await tx.order.findUnique({ where: { id: input.orderId }, select: { status: true, changeOpen: true, shipments: { where: { deletedAt: null, status: { not: 'CANCELLED' } }, select: { status: true, labelAttemptId: true } } } })
+    const order = await tx.order.findUnique({ where: { id: input.orderId }, select: { status: true, changeOpen: true, shipments: LIVE_PARCELS } })
     if (!order || CLOSED_FOR_CANCEL.includes(order.status)) return { kind: 'NO', words: 'The order changed in the meantime. Load it again and look' }
     if (order.changeOpen) return { kind: 'NO', words: 'Shopify is being asked for another size in this order. Look at that first' }
-    if (order.shipments.some((s) => LEFT.includes(s.status))) return { kind: 'NO', words: 'A parcel of this order has left' }
-    if (order.shipments.some((s) => s.labelAttemptId)) return { kind: 'NO', words: 'A label is being bought for this order right now. Wait a moment, then try again' }
+    const stop = parcelStop(order.shipments)
+    if (stop === 'LEFT') return { kind: 'NO', words: 'A parcel of this order has left' }
+    if (stop) return { kind: 'NO', words: 'A label is being bought for this order right now. Wait a moment, then try again' }
     const { id } = await tx.channelCancel.create({ data: { orderId: input.orderId, openOrderId: input.orderId, channel: input.channel, reason: input.reason.slice(0, 300), channelReason: input.channelReason, askedBy: input.actor }, select: { id: true } })
     await tx.order.update({ where: { id: input.orderId }, data: { cancelOpen: 'ASKED' } })
     return { kind: 'MINE', id }

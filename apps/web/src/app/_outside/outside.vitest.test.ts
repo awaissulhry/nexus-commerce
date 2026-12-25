@@ -38,6 +38,10 @@ describe('words', () => {
       for (const key of WISHES) expect(line, `${lang} ${key}`).toContain(`${key}: '${BUYER[lang].unhappy.wishes[key]}'`)
     }
   })
+  it('🔴 a buyer is spoken to politely in every language, as in our mails and chats', () => {
+    const friendly = { it: /\b(?:tu|tuo|tua|tuoi|ti|puoi|vuoi|scrivici)\b/i, de: /\b(?:du|dein\w*|dir|dich)\b/i, fr: /\b(?:tu|ton|ta|tes|toi|te)\b/i, es: /\b(?:tú|tu|tus|te|puedes|quieres)\b/i }
+    for (const [lang, words] of Object.entries(friendly)) for (const [key, text] of flat(BUYER[lang as keyof typeof friendly])) expect(text, `${lang} ${key}`).not.toMatch(words)
+  })
   it('fills a place once, and never writes over what it does not know', () => {
     expect(fill('{a} and {b}', { a: 'one' })).toBe('one and {b}')
   })
@@ -60,6 +64,7 @@ describe('days', () => {
     expect(BUYER_LANGS.map((lang) => dayWords('2027-01-08', lang))).toEqual(['Friday 8 January', 'venerdì 8 gennaio', 'Freitag, 8. Januar', 'vendredi 8 janvier', 'viernes, 8 de enero'])
     expect(stampWords('2027-01-05T13:20:00Z', 'it', 'Europe/Rome')).toBe('mar 5 gen 14:20')
     expect(stampWords('2027-01-05T13:20:00Z', 'en', 'Europe/London')).toBe('Tue 5 Jan 13:20')
+    expect(stampWords('2027-01-05T13:20:00Z', 'de', 'Europe/Berlin')).toBe('Di., 5. Jan., 14:20')
     expect(clockWords('2027-01-05T23:05:00Z', 'de', 'Europe/Berlin')).toBe('00:05')
     expect(dayOf('2027-01-08T23:30:00Z', 'Europe/Rome')).toBe('2027-01-09')
     expect(daysBetween('2027-02-28', '2027-03-01')).toBe(1)
@@ -79,7 +84,7 @@ describe('what the parcel page says', () => {
   it('🔴 late: the carrier\'s new day, or plainly that there is none yet', () => {
     expect(says({ state: 'late', newDay: '2027-01-11' })).toBe('It comes later | New day: Monday 11 January, not Friday')
     expect(says({ state: 'late', newDay: '2027-01-20' })).toBe('It comes later | New day: Wednesday 20 January, not Friday 8 January')
-    expect(says({ state: 'late' })).toBe('It comes later | It should be here since Friday 8 January. The carrier has not said a new day yet.')
+    expect(says({ state: 'late' })).toBe('It comes later | It should have been here on Friday 8 January. The carrier has not said a new day yet.')
   })
   it('here, with the time only when it is known', () => {
     expect(says({ state: 'here', deliveredAt: '2027-01-08T10:42:00Z' })).toBe('It is here | Delivered on Friday 8 January at 11:42')

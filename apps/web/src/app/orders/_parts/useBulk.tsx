@@ -10,7 +10,7 @@ import type { OrderRow } from '@nexus/shared/orders'
 import { ConfirmPhraseField, Modal } from '@/design-system/components'
 import { SelectionLabel } from '@/design-system/grid'
 import { Button } from '@/design-system/primitives'
-import { plural } from '../_lib/words'
+import { keptWords, mustShip, plural } from '../_lib/words'
 import * as act from '../_window/acts'
 import { HoldWindow } from '../_window/HoldWindow'
 import { LabelsWindow, type LabelOrder } from '../_window/LabelsWindow'
@@ -20,7 +20,7 @@ import { useOrders } from '../_shell/OrdersShell'
 import { PURGE_HELD, PURGE_PERMISSION } from '../../fulfillment/_lib/heldWords'
 import { useTold } from './useTold'
 
-type Asked = 'labels' | 'hold' | 'tag' | 'shipped' | 'invoices' | 'delete' | null
+type Asked = 'labels' | 'hold' | 'tag' | 'shipped' | 'invoices' | 'trash' | 'delete' | null
 export interface BulkInput {
   ids: readonly string[]
   /** The rows on the screen, for the names and the clocks. */
@@ -52,7 +52,7 @@ export function useBulk({ ids, rows, kind = 'needs', narrow, clear, onExport }: 
     if (count < all) fail(`${plural(all - count, 'order')} not: ${not.slice(0, 3).join(' ') || 'nothing had to change.'}`)
   }
   const release = () => run(async () => told(await act.releaseMany(ids), 'released', ids.length))
-  const trash = () => run(async () => { const list = [...ids]; const answer = await act.toTrash(list); if (answer.error !== null) fail(answer.error); else done(`${plural(list.length, 'order')} in the trash.`, async () => (await act.fromTrash(list)).error) })
+  const trash = (list: string[]) => run(async () => { const answer = await act.toTrash(list); if (answer.error !== null) fail(answer.error); else done(`${plural(list.length, 'order')} in the trash.`, async () => (await act.fromTrash(list)).error) })
   const back = () => run(async () => { const list = [...ids]; const answer = await act.fromTrash(list); if (answer.error !== null) fail(answer.error); else done(`${plural(list.length, 'order')} back in All orders.`, async () => (await act.toTrash(list)).error) })
   const reviews = () => run(async () => { const answer = await act.askReviews(ids); if (answer.error !== null) fail(answer.error); else done(answer.data.words ?? 'The buyers are asked where the channel allows it.') })
 
@@ -68,7 +68,7 @@ export function useBulk({ ids, rows, kind = 'needs', narrow, clear, onExport }: 
       : (
         <>
           {print}{button(Truck, 'Mark shipped', () => ask('shipped'), { right: 'orders.edit' })}{hold}{tag}{button(FileText, 'Make invoices', () => ask('invoices'), { right: 'orders.edit' })}{button(Star, 'Ask for a review', () => void reviews(), has('reviews.manage') ? {} : { right: 'orders.edit' })}
-          {onExport && button(Download, 'Export', onExport, { right: 'orders.export' })}{button(Trash2, 'Move to trash', () => void trash(), { right: 'orders.edit' })}
+          {onExport && button(Download, 'Export', onExport, { right: 'orders.export' })}{button(Trash2, 'Move to trash', () => { if (chosen.length < ids.length || chosen.some(mustShip)) ask('trash'); else void trash([...ids]) }, { right: 'orders.edit' })}
         </>
       )
 
@@ -109,8 +109,11 @@ export function useBulk({ ids, rows, kind = 'needs', narrow, clear, onExport }: 
         done([newlyIssued && `${plural(newlyIssued, 'invoice')} made`, alreadyIssued && `${alreadyIssued} had one`].filter(Boolean).join(', ') || 'No invoice was made.')
         if (errors.length) fail(`${plural(errors.length, 'order')} without: ${[...new Set(errors.map((one) => one.error))].slice(0, 3).join(' ')}`)
       }))
+    } else if (asked.what === 'trash') {
+      const open = rows.filter((row) => list.includes(row.id) && mustShip(row)).length
+      window_ = once(`Move ${plural(n, 'order')} to the trash?`, `${open === n ? (n === 1 ? 'It must still ship.' : 'All of them must still ship.') : open ? `${plural(open, 'order')} of them must still ship.` : 'Some of them can still have to ship.'} In the trash no ship queue shows an order. You can put it back any time.`, 'Move to trash', () => void trash(list), true)
     } else if (asked.what === 'delete') {
-      window_ = once(`Delete ${plural(n, 'order')} for good?`, 'Nobody can bring them back. Nothing goes to the channels: they keep their own copy.', 'Delete for good', () => { if (phrase === PHRASE) void run(async () => { const answer = await act.deleteForGood(list); if (answer.error !== null) fail(answer.error); else done(`${plural(answer.data.purged ?? list.length, 'order')} deleted for good.`) }) }, true, phrase === PHRASE ? null : `Type ${PHRASE} first`,
+      window_ = once(`Delete ${plural(n, 'order')} for good?`, 'Nobody can bring them back. An order younger than 7 years stays. Nothing goes to the channels: they keep their own copy.', 'Delete for good', () => { if (phrase === PHRASE) void run(async () => { const answer = await act.deleteForGood(list); if (answer.error !== null) { fail(answer.error); return }; const stays = keptWords(answer.data.kept); if (answer.data.purged) done(`${plural(answer.data.purged, 'order')} deleted for good.`); if (stays) fail(stays); else if (!answer.data.purged) fail('Nothing was deleted: these orders are not in the trash any more.') }) }, true, phrase === PHRASE ? null : `Type ${PHRASE} first`,
         <ConfirmPhraseField phrase={PHRASE} value={phrase} onChange={setPhrase} autoFocus />)
     }
   }

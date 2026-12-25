@@ -32,7 +32,7 @@ export function Pay(props: AskProps) {
   const question = useQuestion<PayQuestion>(JSON.stringify(choice), () => press<PayQuestion>(deskOf(row.id, '/pay-question'), choice))
   const { data } = question
   if (!data) return <AskWindow title={`Pay ${firstName(row)} back`} about={<AboutLine row={row} />} size="xl" busy={false} onClose={onClose}><Reading error={question.error} again={question.again} /></AskWindow>
-  return data.where === 'THERE' ? <PayThere {...props} data={data} /> : <PayHere {...props} data={data} reading={question.reading} failed={question.error} choice={choice} setChoice={setChoice} again={question.again} />
+  return data.where === 'THERE' ? <PayThere {...props} data={data} reading={question.reading} choice={choice} setChoice={setChoice} /> : <PayHere {...props} data={data} reading={question.reading} failed={question.error} choice={choice} setChoice={setChoice} again={question.again} />
 }
 
 function PayHere({ row, onClose, onNext, data, reading, failed, choice, setChoice, again }: AskProps & { data: PayQuestion; reading: boolean; failed: string | null; choice: Choice; setChoice: (next: Choice) => void; again: () => void }) {
@@ -90,16 +90,8 @@ function PayHere({ row, onClose, onNext, data, reading, failed, choice, setChoic
           {data.warn && <Banner tone="warning" title="Look first">{data.warn}</Banner>}
           <div className={s.box}>
             {data.pieces.map((piece) => <AmountLine key={piece.itemId} piece={piece} currency={data.currency} text={typed[piece.itemId]} onText={(text) => setTyped({ ...typed, [piece.itemId]: text })} />)}
-            <div className={s.line}>
-              <span className={s.grow}><span className={s.name}>Take off for wear</span><span className={s.sub}>{data.offWords}</span></span>
-              <SegmentedControl size="sm" touch={narrow} ariaLabel="Take off for wear" value={String(data.offPercent)} onChange={(v) => { setTyped({}); change({ offPercent: Number(v), pieces: undefined }) }} options={data.offChoices.filter((v) => v <= 50 || v === data.offPercent).map((v) => ({ value: String(v), label: v === 0 ? 'Nothing' : `${v} %` }))} />
-            </div>
-            {(data.firstShipping.cents ?? 0) > 0 && (
-              <div className={s.line}>
-                <span className={s.grow}><Checkbox checked={data.firstShipping.on} onChange={() => change({ firstShipping: !data.firstShipping.on })} label={<span><span className={s.name}>With the first shipping</span><span className={s.sub}>{data.firstShipping.words}</span></span>} /></span>
-                <span className={s.money}>{money(data.firstShipping.cents)}</span>
-              </div>
-            )}
+            <WearLine data={data} narrow={narrow} onPick={(offPercent) => { setTyped({}); change({ offPercent, pieces: undefined }) }} />
+            <ShippingLine data={data} onPick={(firstShipping) => change({ firstShipping })} />
             {(data.wayBack.cents ?? 0) > 0 && (
               <div className={s.line}>
                 <span className={s.grow}><span className={s.name}>The way back, {money(data.wayBack.cents)}</span><span className={s.sub}>{data.wayBack.words}</span></span>
@@ -123,12 +115,35 @@ function PayHere({ row, onClose, onNext, data, reading, failed, choice, setChoic
   )
 }
 
+/** What is taken off for wear: one percent for all pieces, or each piece by its own grade when the grades are not the same. */
+function WearLine({ data, narrow, onPick }: { data: PayQuestion; narrow: boolean; onPick: (offPercent: number | undefined) => void }) {
+  const differ = new Set(data.pieces.map((p) => p.grade)).size > 1
+  const percents = data.offChoices.filter((v) => v <= 50 || v === data.offPercent).map((v) => ({ value: String(v), label: v === 0 ? 'Nothing' : `${v} %` }))
+  return (
+    <div className={s.line}>
+      <span className={s.grow}><span className={s.name}>Take off for wear</span><span className={s.sub}>{data.offPercent === null ? `Each piece by its own grade. ${data.offWords}` : data.offWords}</span></span>
+      <SegmentedControl size="sm" touch={narrow} wrap={narrow} ariaLabel="Take off for wear" value={data.offPercent === null ? 'grade' : String(data.offPercent)} onChange={(v) => onPick(v === 'grade' ? undefined : Number(v))} options={differ ? [{ value: 'grade', label: 'By grade' }, ...percents] : percents} />
+    </div>
+  )
+}
+/** The first shipping: known, or a sum without a name that a person decides on. It is never ticked by itself then. */
+function ShippingLine({ data, onPick }: { data: PayQuestion; onPick: (on: boolean) => void }) {
+  const { cents, on, sure, words } = data.firstShipping
+  if (!cents) return null
+  return (
+    <div className={s.line}>
+      <span className={s.grow}><Checkbox checked={on} onChange={() => onPick(!on)} label={<span><span className={s.name}>{sure ? 'With the first shipping' : 'It was the shipping: give it back too'}</span><span className={s.sub}>{words}</span></span>} /></span>
+      <span className={s.money}>{centsWords(cents, data.currency)}</span>
+    </div>
+  )
+}
+
 function AmountLine({ piece, currency, text, onText }: { piece: PayPiece; currency: string; text: string | undefined; onText: (text: string) => void }) {
   const wrong = text === undefined ? undefined : amountError(text)
   return (
     <div className={s.line}>
       <Thumbnail src={piece.image} alt="" size="lg" /><SizeTile size={piece.size} />
-      <span className={s.grow}><span className={s.name} title={piece.name}>{piece.name.split(',')[0]}{piece.quantity > 1 ? ` × ${piece.quantity}` : ''}</span><span className={s.sub} role={wrong ? 'alert' : undefined}>{wrong ?? [piece.grade ? `checked: ${gradeName(piece.grade)?.toLowerCase()}` : 'not checked', piece.paid ? `paid ${centsWords(piece.paid.cents, currency)}` : 'price not known'].join(' · ')}</span></span>
+      <span className={s.grow}><span className={s.name} title={piece.name}>{piece.name.split(',')[0]}{piece.quantity > 1 ? ` × ${piece.quantity}` : ''}</span><span className={s.sub} role={wrong ? 'alert' : undefined}>{wrong ?? [piece.grade ? `checked: ${gradeName(piece.grade)?.toLowerCase()}` : 'not checked', piece.paid ? `paid ${centsWords(piece.paid.cents, currency)}` : 'price not known', ...(piece.offPercent ? [`${piece.offPercent} % off`] : [])].join(' · ')}</span></span>
       <span className={s.amount}><Input size="sm" value={text ?? (piece.to.cents / 100).toFixed(2)} inputMode="decimal" style={{ minInlineSize: 0, textAlign: 'right' }} prefix={moneySign(currency)} aria-label={`Amount for ${piece.name}`} aria-invalid={wrong ? true : undefined} onChange={(e) => onText(e.target.value)} /></span>
     </div>
   )
@@ -167,8 +182,9 @@ function PaidOutside({ row, data, busy, run, onBack, onClose }: { row: AskProps[
 }
 
 /** Amazon and Etsy: copy, open the right page, "I have paid it". A wrong item in the box is told in the same way, and nothing is paid. */
-function PayThere({ row, onClose, data }: AskProps & { data: PayQuestion }) {
+function PayThere({ row, onClose, data, reading, choice, setChoice }: AskProps & { data: PayQuestion; reading: boolean; choice: Choice; setChoice: (next: Choice) => void }) {
   const told = useTold()
+  const narrow = useNarrow()
   const key = useCommandKey()
   const { busy, run } = usePress()
   const [opened, setOpened] = useState(false)
@@ -178,32 +194,40 @@ function PayThere({ row, onClose, data }: AskProps & { data: PayQuestion }) {
   const portal = page?.words.replace(/^Open (on |in )?/, '') ?? row.channelName
   const odd = row.goods.code === 'odd'
   const amount = centsWords(data.now, data.currency)
+  // What Nexus works out stands there; a person who paid another sum types it.
+  const [typed, setTyped] = useState<string | null>(null)
+  const sum = typed ?? (data.now / 100).toFixed(2)
+  const wrong = amountError(sum)
+  const cents = typedCents(sum) ?? null
+  const paid = centsWords(cents ?? 0, data.currency)
   const photos = there?.photos.length ? there.photos : photosOf(row)
   const copy = async () => { if (there && await copyWords(there.copy)) told.done('Copied.'); else told.fail('Your browser did not copy it. Mark the text and copy it by hand.') }
   const say = () => run(async () => {
     setProblem(null)
-    const answer = odd ? await press(deskOf(row.id, '/close'), { why: `${row.channelName} was told: ${row.goods.words.toLowerCase()}` }) : await press(deskOf(row.id, '/paid'), { cents: data.now, ...(data.offPercent ? { offPercent: data.offPercent } : {}) }, key)
+    const answer = odd ? await press(deskOf(row.id, '/close'), { why: `${row.channelName} was told: ${row.goods.words.toLowerCase()}` }) : await press(deskOf(row.id, '/paid'), { cents, firstShipping: data.firstShipping.on, offPercent: choice.offPercent ?? (data.offPercent || undefined) }, key)
     if (answer.error) { setProblem(answer.error); return }
     changedReturn(row.id, row.order?.id)
-    told.done(odd ? `Noted. If ${row.channelName} pays the buyer all the same, a claim is made ready.` : `Noted: you paid ${amount}. Nexus looks in the money list of ${row.channelName}.`)
+    told.done(odd ? `Noted. If ${row.channelName} pays the buyer all the same, a claim is made ready.` : `Noted: you paid ${paid}. Nexus looks in the money list of ${row.channelName}.`)
     onClose()
   })
-  const held = busy ? WAIT : data.held ?? (page && !opened ? `Open ${portal} first (step 2).` : !odd && data.now <= 0 ? 'There is nothing to pay.' : null)
+  const held = busy ? WAIT : data.held ?? (page && !opened ? `Open ${portal} first (step 2).` : odd ? null : wrong ?? (reading ? 'Working the amount out…' : !cents ? 'Type how much you paid.' : null))
   return (
     <AskWindow
       title={odd ? `Tell ${row.channelName}: ${row.goods.words.toLowerCase()}` : data.title} about={<AboutLine row={row} words={[row.order && `order ${row.order.number}`, row.buyer].filter(Boolean).join(' · ')} />} busy={busy} onClose={onClose}
       foot={<FootWords>{row.channelName} lets no tool do this. So it is three clicks.</FootWords>}
-      main={<Button variant="primary" heldReason={held} onClick={() => void say()}><Check size={14} aria-hidden /> {busy ? 'Noting it…' : odd ? `I have told ${row.channelName}` : `I have paid ${amount}`}</Button>}
+      main={<Button variant="primary" heldReason={held} onClick={() => void say()}><Check size={14} aria-hidden /> {busy ? 'Noting it…' : odd ? `I have told ${row.channelName}` : `I have paid ${paid}`}</Button>}
     >
       <div className={s.ask}>
         {problem && <Banner tone="danger" title="It was not noted">{problem}</Banner>}
         {data.warn && <Banner tone="warning" title="Look first">{data.warn}</Banner>}
         <PiecesBox row={row} />
+        {!odd && <div className={s.box}><WearLine data={data} narrow={narrow} onPick={(offPercent) => { setTyped(null); setChoice({ ...choice, offPercent }) }} /><ShippingLine data={data} onPick={(firstShipping) => { setTyped(null); setChoice({ ...choice, firstShipping }) }} /></div>}
         <ol className={s.steps}>
           <Step n={1} title="Copy the facts" sub={odd ? `Nothing back · “${row.goods.words.toLowerCase()}”` : [amount, data.offPercent ? `${data.offPercent} % off` : null, there?.language && `the reason in ${there.language}`].filter(Boolean).join(' · ')} action={there ? <Button size="sm" onClick={() => void copy()}><Copy size={13} aria-hidden /> Copy</Button> : undefined} />
           <Step n={2} title={`Open this return in ${portal}`} sub={page ? 'the right page of the right country' : 'Nexus has no address for this page'} action={page ? <Button size="sm" variant={opened ? 'secondary' : 'primary'} asChild><a href={page.url} target="_blank" rel="noopener noreferrer" onClick={() => setOpened(true)}><ExternalLink size={13} aria-hidden /> Open {portal}</a></Button> : undefined} />
           <Step n={3} title={odd ? 'Add the photos there, pay nothing' : 'Pay there, then come back'} sub={odd ? `then press “I have told ${row.channelName}”` : 'then press “I have paid it”'} />
         </ol>
+        {!odd && <Field label="How much did you pay?" hint={data.paid === null ? undefined : `The order was ${centsWords(data.paid, data.currency)}`} error={wrong}><Input value={sum} inputMode="decimal" prefix={moneySign(data.currency)} onChange={(e) => setTyped(e.target.value)} /></Field>}
         {(photos.length > 0 || there?.photoNeeded) && (
           <div>
             <h3 className={s.h}>{odd ? 'The photos of what was in the box' : there?.photoNeeded ?? 'The photos of the check'}</h3>

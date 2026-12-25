@@ -5,15 +5,16 @@
  * what is here (own stock and Amazon FBA, only read), what is on the way. A total typed in "Pieces" is split by what sold.
  * A size that is empty within 30 days after this order is coloured.
  * Keys: arrows move between the fields, Enter goes one row down.
+ * What cannot be read stays in its field, red: it is never saved as another number (sizeModel › unreadWords).
  */
 import { useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { ChevronDown, ChevronUp, Split, X } from 'lucide-react'
 import { Thumbnail } from '@/design-system/components'
 import { GridDensityProvider } from '@/design-system/grid'
 import { Button, Input } from '@/design-system/primitives'
-import { amountError, typedCents } from '@/lib/typed-money'
+import { amountError, NOT_WHOLE, typedCents, typedWhole } from '@/lib/typed-money'
 import { amount, HIDDEN_WHY } from './buyingWords'
-import { costOf, isShort, isUnderMinimum, roundUp, rowDays, rowPieces, rowTotal, sizeGroups, sizesUnderMinimum, typeCost, typeQuantity, typeSizeCost, typeTotal } from './sizeModel'
+import { awayFromLast, costOf, isFree, isShort, isUnderMinimum, needsPrice, roundUp, rowDays, rowNeedsPrice, rowPieces, rowTotal, setFree, settleRow, sizeGroups, sizesUnderMinimum, typeCostText, typeQuantityText, typeSizeCostText, typeTotalText } from './sizeModel'
 import type { SizeRow } from './types'
 import s from './sizeTable.module.css'
 
@@ -27,7 +28,8 @@ export interface SizeTableProps {
   came?: boolean
   onChange?: (rows: SizeRow[]) => void
 }
-const digits = (text: string) => Math.min(999_999, Number(text.replace(/\D/g, '')) || 0)
+/** A field whose text Nexus cannot read as pieces. */
+const notWhole = (text: string | undefined) => text !== undefined && typedWhole(text) === undefined
 const nameOf = (r: SizeRow) => [r.name, r.colour].filter(Boolean).join(' ')
 
 export function SizeTable({ rows, currency, label, readOnly, narrow, came, onChange }: SizeTableProps) {
@@ -59,7 +61,7 @@ export function SizeTable({ rows, currency, label, readOnly, narrow, came, onCha
                 {!readOnly && <span role="columnheader" className={s.vh}>Remove</span>}
               </div>
               {group.rows.map(({ row, at }) => {
-                const n = rowPieces(row); const days = rowDays(row); const total = rowTotal(row); const expanded = open.has(row.key)
+                const n = rowPieces(row); const days = rowDays(row); const total = rowTotal(row); const expanded = open.has(row.key); const away = awayFromLast(row.unitCostCents, row.lastCostCents)
                 return (
                   <div key={row.key} role="presentation" className={s.pair}>
                     <div role="row" className={s.row}>
@@ -75,9 +77,9 @@ export function SizeTable({ rows, currency, label, readOnly, narrow, came, onCha
                           <span className={s.size} aria-hidden>{c.label}</span>
                           {readOnly ? <b className={s.fixed}>{c.quantity || '–'}</b> : (
                             <Input
-                              size="sm" inputMode="numeric" touch={narrow} value={String(c.quantity)} data-cell={`${at}:${i}`} className={s.input}
+                              size="sm" inputMode="numeric" touch={narrow} value={c.typed ?? String(c.quantity)} data-cell={`${at}:${i}`} className={s.input} aria-invalid={notWhole(c.typed) || undefined} title={notWhole(c.typed) ? NOT_WHOLE : undefined}
                               aria-label={`${nameOf(row)}, ${c.label}, pieces. Sold ${c.sold ?? 0} in 30 days, ${c.here ?? 0} in stock, ${c.way ?? 0} on the way`}
-                              onFocus={(e) => e.currentTarget.select()} onKeyDown={(e) => onKey(e, at, i)} onChange={(e) => set(at, typeQuantity(row, i, digits(e.target.value)))}
+                              onFocus={(e) => e.currentTarget.select()} onKeyDown={(e) => onKey(e, at, i)} onChange={(e) => set(at, typeQuantityText(row, i, e.target.value))} onBlur={() => c.typed !== undefined && set(at, settleRow(row))}
                             />
                           )}
                           {came ? <span className={s.stat}>{c.quantity ? <>came <b data-bad={(c.received ?? 0) < c.quantity - (c.closedShort ?? 0) || undefined}>{c.received ?? 0}</b></> : ' '}</span> : (
@@ -94,19 +96,19 @@ export function SizeTable({ rows, currency, label, readOnly, narrow, came, onCha
                         <span className={s.size} aria-hidden>Pieces</span>
                         {readOnly ? <b className={s.fixed}>{n}</b> : (
                           <Input
-                            size="sm" inputMode="numeric" touch={narrow} value={String(n)} data-cell={`${at}:${row.cells.length}`} className={s.input}
+                            size="sm" inputMode="numeric" touch={narrow} value={row.totalTyped ?? String(n)} data-cell={`${at}:${row.cells.length}`} className={s.input} aria-invalid={notWhole(row.totalTyped) || undefined} title={notWhole(row.totalTyped) ? NOT_WHOLE : undefined}
                             aria-label={`${nameOf(row)}, all sizes together. Type a total to split it by past sales`}
-                            onFocus={(e) => e.currentTarget.select()} onKeyDown={(e) => onKey(e, at, row.cells.length)} onChange={(e) => set(at, typeTotal(row, digits(e.target.value)))}
+                            onFocus={(e) => e.currentTarget.select()} onKeyDown={(e) => onKey(e, at, row.cells.length)} onChange={(e) => set(at, typeTotalText(row, e.target.value))} onBlur={() => row.totalTyped !== undefined && set(at, settleRow(row))}
                           />
                         )}
                         <span className={s.stat}>{came ? <>came <b>{row.cells.reduce((sum, c) => sum + (c.received ?? 0), 0)}</b></> : days == null ? 'no sales yet' : <>lasts <b>{days > 365 ? '> 1 year' : `${days} d`}</b></>}</span>
                       </span>
                       <span role="cell" className={s.cell}>
                         <span className={s.size} aria-hidden>Cost each</span>
-                        {row.unitCostCents === undefined && !row.costPerSize ? <span className={s.fixed} title={HIDDEN_WHY}>Hidden</span> : readOnly ? <span className={s.fixed}>{row.costPerSize ? 'by size' : amount(row.unitCostCents, currency)}</span> : (
-                          <CostField cents={row.costPerSize ? null : row.unitCostCents ?? null} placeholder={row.costPerSize ? 'by size' : 'Not known'} narrow={narrow} label={`${nameOf(row)}, cost each in ${currency}`} onCents={(c) => set(at, typeCost(row, c))} />
+                        {row.unitCostCents === undefined && !row.costPerSize ? <span className={s.fixed} title={HIDDEN_WHY}>{isFree(row) ? 'Free' : 'Hidden'}</span> : isFree(row) ? <span className={s.fixed}>Free</span> : readOnly ? <span className={s.fixed}>{row.costPerSize ? 'by size' : amount(row.unitCostCents || null, currency)}</span> : (
+                          <CostField cents={row.costPerSize ? null : row.unitCostCents ?? null} text={row.costTyped} placeholder={row.costPerSize ? 'by size' : 'Not known'} narrow={narrow} label={`${nameOf(row)}, cost each in ${currency}`} onText={(t) => set(at, typeCostText(row, t))} onLeave={() => set(at, settleRow(row))} />
                         )}
-                        <span className={s.stat}>{row.lastCostCents === undefined ? ' ' : row.lastCostCents === null ? 'first order' : row.lastCostCents === row.unitCostCents ? 'same as last' : `last ${amount(row.lastCostCents, currency)}`}</span>
+                        <span className={`${s.stat} ${s.wrap}`}>{!readOnly && isFree(row) ? <Button variant="link" inline className={s.free} aria-label={`${nameOf(row)} is free of charge. Type a price instead`} onClick={() => set(at, setFree(row, false))}>type a price</Button> : !readOnly && rowNeedsPrice(row) && (row.unitCostCents !== undefined || row.costPerSize) ? <Button variant="link" inline className={s.free} aria-label={`${nameOf(row)} is free of charge`} title="It costs nothing on purpose. The PDF and their page say so." onClick={() => set(at, setFree(row, true))}>Free of charge</Button> : row.lastCostCents === undefined ? ' ' : row.lastCostCents === null ? 'first order' : row.lastCostCents === row.unitCostCents ? 'same as last' : <>last {amount(row.lastCostCents, currency)}{away != null && <b data-low={away > 0 || undefined} title={`${Math.abs(away)} % ${away > 0 ? 'more' : 'less'} than the last order`}> {away > 0 ? '+' : '−'}{Math.abs(away)} %</b>}</>}</span>
                       </span>
                       <span role="cell" className={`${s.cell} ${s.sum}`}><span className={s.size} aria-hidden>Total</span><b className={s.fixed}>{amount(total, currency)}</b>
                         {!readOnly && row.cells.length > 0 && (
@@ -124,7 +126,9 @@ export function SizeTable({ rows, currency, label, readOnly, narrow, came, onCha
                         {row.cells.map((c, i) => (
                           <span role="cell" key={c.productId ?? c.sku} className={s.eachSize}>
                             <b title={c.sku}>{c.label}</b>
-                            {costOf(row, c) === undefined ? <span className={s.sub}>Hidden</span> : <CostField cents={costOf(row, c) ?? null} placeholder="Price" narrow={narrow} label={`${nameOf(row)}, ${c.label}, cost in ${currency}`} onCents={(cents) => set(at, typeSizeCost(row, i, cents))} />}
+                            {c.freeOfCharge ? <span className={s.sub}>Free <Button variant="link" inline className={s.free} aria-label={`${nameOf(row)}, ${c.label} is free of charge. Type a price instead`} onClick={() => set(at, setFree(row, false, i))}>type a price</Button></span>
+                              : costOf(row, c) === undefined ? <span className={s.sub}>Hidden</span> : <CostField cents={costOf(row, c) ?? null} text={c.costTyped} placeholder="Price" narrow={narrow} label={`${nameOf(row)}, ${c.label}, cost in ${currency}`} onText={(t) => set(at, typeSizeCostText(row, i, t))} onLeave={() => set(at, settleRow(row))} />}
+                            {needsPrice(row, c) && costOf(row, c) !== undefined && <Button variant="link" inline className={s.free} aria-label={`${nameOf(row)}, ${c.label} is free of charge`} onClick={() => set(at, setFree(row, true, i))}>Free of charge</Button>}
                             <Input size="sm" touch={narrow} placeholder="Note" maxLength={300} aria-label={`Note on ${nameOf(row)}, ${c.label}`} value={c.note ?? ''} onChange={(e) => set(at, { ...row, cells: row.cells.map((x, k) => (k === i ? { ...x, note: e.target.value } : x)) })} />
                           </span>
                         ))}
@@ -158,15 +162,13 @@ export function SizeTable({ rows, currency, label, readOnly, narrow, came, onCha
   )
 }
 
-/** A price a person types: the text stays as typed until they leave the field; "4,50" is "4.50". */
-export function CostField({ cents, onCents, label, narrow, placeholder, prefix }: { cents: number | null; onCents: (cents: number) => void; label: string; narrow?: boolean; placeholder?: string; prefix?: string }) {
-  const [text, setText] = useState<string | null>(null)
-  const wrong = text !== null && typedCents(text) === undefined
+/** A price a person types: the text stays as typed until they leave the field; "4,50" is "4.50". A text that is no price stays, red: the owner of the field keeps it (`text`), so that nothing is saved while it stands there. */
+export function CostField({ cents, text, onText, onLeave, label, narrow, placeholder, prefix }: { cents: number | null; text: string | undefined; onText: (text: string) => void; onLeave: () => void; label: string; narrow?: boolean; placeholder?: string; prefix?: string }) {
+  const wrong = text !== undefined && typedCents(text) === undefined
   return (
     <Input
       size="sm" inputMode="decimal" touch={narrow} className={s.input} prefix={prefix} aria-label={label} placeholder={placeholder} aria-invalid={wrong || undefined} title={wrong ? amountError(text!) : undefined}
-      value={text ?? (cents == null ? '' : (cents / 100).toFixed(2))} onFocus={(e) => e.currentTarget.select()}
-      onChange={(e) => { setText(e.target.value); const typed = typedCents(e.target.value); if (typeof typed === 'number') onCents(typed) }} onBlur={() => setText(null)}
+      value={text ?? (cents == null ? '' : (cents / 100).toFixed(2))} onFocus={(e) => e.currentTarget.select()} onChange={(e) => onText(e.target.value)} onBlur={() => { if (text !== undefined) onLeave() }}
     />
   )
 }

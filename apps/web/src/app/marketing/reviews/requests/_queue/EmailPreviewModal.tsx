@@ -13,7 +13,7 @@
  * (checked by the API as a save is; nothing is sent), and "Send a test to me" sends those words to you.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { RuleEmailText } from '@nexus/shared/review-request-text'
+import { REQUEST_TEXT_LANGUAGES, REQUEST_TEXT_LANGUAGE_NAMES, requestTextLanguageFor, type RequestTextLanguage, type RuleEmailText } from '@nexus/shared/review-request-text'
 import { Mail, Play } from 'lucide-react'
 import { Banner, Field, KeyValue, Listbox, Modal, SummaryTable, useActionConfirm, useToast } from '@/design-system/components'
 import { Button, SegmentedControl, Skeleton } from '@/design-system/primitives'
@@ -34,10 +34,8 @@ const KIND_OPTIONS = [
   { value: 'request', label: 'Review request' },
   { value: 'check', label: '“How was it?” check' },
 ]
-const LANGUAGES: Record<Kind, { value: string; label: string }[]> = {
-  request: [{ value: 'it', label: 'Italian' }, { value: 'en', label: 'English' }],
-  check: [{ value: 'it', label: 'Italian' }, { value: 'de', label: 'German' }, { value: 'fr', label: 'French' }, { value: 'es', label: 'Spanish' }, { value: 'en', label: 'English' }],
-}
+/** Both emails go out in the same five languages. */
+const LANGUAGES = REQUEST_TEXT_LANGUAGES.map((value) => ({ value, label: REQUEST_TEXT_LANGUAGE_NAMES[value] }))
 const MARKETS = ['IT', 'DE', 'FR', 'ES', 'UK']
 const NO_RULE_EBAY = 'channel:EBAY'
 const NO_RULE_SHOPIFY = 'channel:SHOPIFY'
@@ -79,7 +77,7 @@ export function EmailPreviewModal({ onClose, canManage, sending, draft }: EmailP
   const [pickRule, setPickRule] = useState<string>(draft ? DRAFT_RULE : NO_RULE_SHOPIFY)
   const [market, setMarket] = useState('IT')
   const [kind, setKind] = useState<Kind>('request')
-  const [locale, setLocale] = useState('it')
+  const [locale, setLocale] = useState<RequestTextLanguage>('it')
   const [preview, setPreview] = useState<{ key: string; data: Preview | null; error: string | null } | null>(null)
   const [dry, setDry] = useState<{ rows: QueueRow[]; total: number; error: string | null } | null>(null)
   const [busy, setBusy] = useState<'test' | 'dry' | null>(null)
@@ -103,16 +101,14 @@ export function EmailPreviewModal({ onClose, canManage, sending, draft }: EmailP
   const channel = draft ? 'SHOPIFY' : rule ? rule.scope : pickRule === NO_RULE_EBAY ? 'EBAY' : 'SHOPIFY'
   /** Nexus e-mails no eBay buyer: nothing to preview, test or dry-run for eBay. */
   const ebay = channel === 'EBAY'
-  const languages = LANGUAGES[kind]
-  const lang = languages.some((l) => l.value === locale) ? locale : languages[0].value
   // The editor's unsaved words for the language shown (null = the standard text), as a stable key.
-  const draftText = draft && kind === 'request' ? draft.text?.[lang as 'it' | 'en'] ?? null : null
+  const draftText = draft && kind === 'request' ? draft.text?.[locale] ?? null : null
   const draftKey = draft ? JSON.stringify(draftText) : ''
-  const key = `${kind}|${draft ? `draft:${draft.ruleId ?? 'new'}` : rule?.id ?? channel}|${market}|${lang}|${draftKey}`
+  const key = `${kind}|${draft ? `draft:${draft.ruleId ?? 'new'}` : rule?.id ?? channel}|${market}|${locale}|${draftKey}`
   /** What the API needs to show or test this e-mail. */
   const pickBody = useMemo(() => (draft
-    ? { kind, ruleId: draft.ruleId, channel: 'SHOPIFY', market, locale: lang, ...(kind === 'request' ? { draft: true, text: draftKey ? JSON.parse(draftKey) : null } : {}) }
-    : { kind, ruleId: rule?.id ?? null, channel: rule ? null : channel, market, locale: lang }), [draft, kind, rule, channel, market, lang, draftKey])
+    ? { kind, ruleId: draft.ruleId, channel: 'SHOPIFY', market, locale, ...(kind === 'request' ? { draft: true, text: draftKey ? JSON.parse(draftKey) : null } : {}) }
+    : { kind, ruleId: rule?.id ?? null, channel: rule ? null : channel, market, locale }), [draft, kind, rule, channel, market, locale, draftKey])
   const asked = useRef(0)
 
   const load = useCallback(async () => {
@@ -199,10 +195,10 @@ export function EmailPreviewModal({ onClose, canManage, sending, draft }: EmailP
             {rules ? <Listbox options={ruleOptions} value={pickRule} onChange={setPickRule} ariaLabel="Rule" /> : <Skeleton height={32} />}
           </Field>
           <Field label="Market">
-            <Listbox options={MARKETS.map((m) => ({ value: m, label: marketName(m) }))} value={market} onChange={setMarket} ariaLabel="Market" />
+            <Listbox options={MARKETS.map((m) => ({ value: m, label: marketName(m) }))} value={market} onChange={(m) => { setMarket(m); setLocale(requestTextLanguageFor(m)) }} ariaLabel="Market" />
           </Field>
-          <Field label="Language" hint={kind === 'check' ? 'Italian, German, French or Spanish for those markets, English for the UK and Ireland, Italian for any other.' : 'Italian for Italy, English for every other market.'}>
-            <Listbox options={languages} value={lang} onChange={setLocale} ariaLabel="Language" />
+          <Field label="Language" hint="Each buyer gets the language of their market. English where we have none.">
+            <Listbox options={LANGUAGES} value={locale} onChange={(l) => setLocale(l as RequestTextLanguage)} ariaLabel="Language" />
           </Field>
           <Field label="Email">
             <SegmentedControl size="sm" ariaLabel="Which email" options={KIND_OPTIONS} value={kind} onChange={(v) => setKind(v as Kind)} />
@@ -236,7 +232,7 @@ export function EmailPreviewModal({ onClose, canManage, sending, draft }: EmailP
             {/* The server's own note (a Shopify e-mail with no review button: the business has no shop). */}
             {p.note && p.channel !== 'AMAZON' && <Banner tone="info" title="No review button">{p.note}</Banner>}
             <iframe className={s.emailFrame} sandbox="" srcDoc={p.html} title="The email as the buyer sees it" />
-            {lang !== 'en' && p.englishSubject && (
+            {locale !== 'en' && p.englishSubject && (
               <p className={s.muted}>In English: {p.englishSubject} — {p.englishSummary}</p>
             )}
           </div>

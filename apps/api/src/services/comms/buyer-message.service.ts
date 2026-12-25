@@ -31,6 +31,7 @@ import { AMAZON_QUESTION_KIND, amazonKindFor, amazonMessagingMode, ebayMessaging
 import { amazonMarketplaceIdFor } from '../reviews/amazon-solicitations.service.js'
 import { checkMessage } from '@nexus/shared/message-check'
 import { languageOfPlace, MESSAGE_LANGUAGES, type MessageLanguage } from '@nexus/shared/message-language'
+import { firstNameOf } from '../messages/automation/rule-text.js'
 import { ensureThreadForOrder, recount } from '../messages/thread-store.js'
 import { finishSend } from '../messages/send-outcome.js'
 import { threadChanged } from '../message-events.service.js'
@@ -48,26 +49,26 @@ export const BUYER_MESSAGE_SUPPRESSION_CHANNEL = 'agent-customer-message'
 export const MESSAGE_TEMPLATES: Record<string, { label: string } & Record<MessageLanguage, string>> = {
   'shipping-update': {
     label: 'Your order is on its way soon',
-    it: 'Il tuo ordine {orderNumber} è in preparazione e partirà a breve. Ti scriveremo appena lo affidiamo al corriere.',
+    it: 'Il suo ordine {orderNumber} è in preparazione e partirà a breve. Le scriveremo appena lo affidiamo al corriere.',
     en: 'Your order {orderNumber} is being prepared and will leave shortly. We will write as soon as it is with the carrier.',
-    de: 'Ihre Bestellung {orderNumber} wird vorbereitet und geht in Kürze raus. Wir schreiben Ihnen, sobald das Paket beim Versanddienst ist.',
+    de: 'Ihre Bestellung {orderNumber} wird vorbereitet und in Kürze versendet. Wir schreiben Ihnen, sobald das Paket beim Paketdienst ist.',
     fr: 'Votre commande {orderNumber} est en préparation et partira bientôt. Nous vous écrirons dès que le colis sera chez le transporteur.',
     es: 'Su pedido {orderNumber} se está preparando y saldrá en breve. Le escribiremos en cuanto lo tenga el transportista.',
   },
   'delay-apology': {
     label: 'Sorry, a short delay',
-    it: 'Ci scusiamo: il tuo ordine {orderNumber} partirà con qualche giorno di ritardo. Grazie per la pazienza.',
+    it: 'Ci scusiamo: il suo ordine {orderNumber} partirà con qualche giorno di ritardo. Grazie per la pazienza.',
     en: 'We are sorry: your order {orderNumber} will leave a few days later than planned. Thank you for your patience.',
-    de: 'Es tut uns leid: Ihre Bestellung {orderNumber} geht einige Tage später raus als geplant. Vielen Dank für Ihre Geduld.',
+    de: 'Es tut uns leid: Ihre Bestellung {orderNumber} wird einige Tage später versendet als geplant. Vielen Dank für Ihre Geduld.',
     fr: 'Nous sommes désolés : votre commande {orderNumber} partira avec quelques jours de retard. Merci de votre patience.',
     es: 'Lo sentimos: su pedido {orderNumber} saldrá unos días más tarde de lo previsto. Gracias por su paciencia.',
   },
   'address-check': {
     label: 'Please confirm your address',
-    it: 'Per spedire il tuo ordine {orderNumber} ci serve una conferma dell\'indirizzo di consegna. Puoi rispondere a {this}?',
+    it: 'Per spedire il suo ordine {orderNumber} ci serve una conferma dell’indirizzo di consegna. Può rispondere a {this}?',
     en: 'To ship your order {orderNumber} we need you to confirm the delivery address. Could you reply to {this}?',
     de: 'Um Ihre Bestellung {orderNumber} zu versenden, brauchen wir eine Bestätigung der Lieferadresse. Können Sie auf {this} antworten?',
-    fr: 'Pour expédier votre commande {orderNumber}, nous avons besoin que vous confirmiez l\'adresse de livraison. Pouvez-vous répondre à {this} ?',
+    fr: 'Pour expédier votre commande {orderNumber}, nous avons besoin que vous confirmiez l’adresse de livraison. Pouvez-vous répondre à {this} ?',
     es: 'Para enviar su pedido {orderNumber} necesitamos que confirme la dirección de entrega. ¿Puede responder a {this}?',
   },
 }
@@ -76,7 +77,7 @@ const THIS: Record<MessageLanguage, [mail: string, message: string]> = {
   it: ['questa email', 'questo messaggio'], en: ['this e-mail', 'this message'], de: ['diese E-Mail', 'diese Nachricht'], fr: ['cet e-mail', 'ce message'], es: ['este correo', 'este mensaje'],
 }
 const SUBJECT: Record<MessageLanguage, (brand: string) => string> = {
-  it: (brand) => `Un messaggio sul tuo ordine ${brand}`, en: (brand) => `A message about your ${brand} order`, de: (brand) => `Eine Nachricht zu Ihrer Bestellung bei ${brand}`,
+  it: (brand) => `Un messaggio sul suo ordine ${brand}`, en: (brand) => `A message about your ${brand} order`, de: (brand) => `Eine Nachricht zu Ihrer Bestellung bei ${brand}`,
   fr: (brand) => `Un message sur votre commande ${brand}`, es: (brand) => `Un mensaje sobre su pedido en ${brand}`,
 }
 export const MESSAGE_TEMPLATE_IDS = Object.keys(MESSAGE_TEMPLATES) as [string, ...string[]]
@@ -218,26 +219,27 @@ async function ebaySiteOf(order: { marketplace: string | null; shippingAddress: 
   return siteIdForMarket('IT')
 }
 
-const MAIL_WORDS: Record<MessageLanguage, { greet: (name: string) => string; nobody: string; footer: string }> = {
-  it: { greet: (name) => `Ciao ${name},`, nobody: 'cliente', footer: 'Per dubbi, scrivi a' },
-  en: { greet: (name) => `Hi ${name},`, nobody: 'there', footer: 'Questions? Write to' },
-  de: { greet: (name) => `Hallo ${name},`, nobody: 'und guten Tag', footer: 'Fragen? Schreiben Sie an' },
-  fr: { greet: (name) => `Bonjour ${name},`, nobody: 'à vous', footer: 'Des questions ? Écrivez à' },
-  es: { greet: (name) => `Hola ${name},`, nobody: 'cliente', footer: '¿Dudas? Escriba a' },
+/** `name` comes with its space in front, or empty: nobody is greeted as "customer". */
+const MAIL_WORDS: Record<MessageLanguage, { greet: (name: string) => string; footer: string }> = {
+  it: { greet: (name) => `Buongiorno${name},`, footer: 'Per domande scriva a' },
+  en: { greet: (name) => `Hello${name},`, footer: 'Questions? Write to' },
+  de: { greet: (name) => `Guten Tag${name},`, footer: 'Fragen? Schreiben Sie an' },
+  fr: { greet: (name) => `Bonjour${name},`, footer: 'Des questions ? Écrivez à' },
+  es: { greet: (name) => `Hola${name}:`, footer: '¿Dudas? Escriba a' },
 }
-/** The e-mail itself, as the business. The Italian free message keeps exactly the text it had since O3. */
+/** The e-mail itself, as the business. */
 function renderEmail(plan: MessagePlan): { html: string; text: string } {
   const words = MAIL_WORDS[plan.language]
-  const name = plan.internal.customerName || words.nobody
+  const first = firstNameOf(plan.internal.customerName)
   const brand = escapeHtml(plan.internal.identity.brandName)
   const support = escapeHtml(plan.internal.identity.supportEmail)
-  const greet = words.greet(name)
+  const greet = words.greet(first && ` ${first}`)
   const footer = `${words.footer} <a href="mailto:${support}" style="color:#2563eb;">${support}</a>.`
-  const html = `<!doctype html><html><body style="margin:0;padding:0;background:#f8fafc;">
+  const html = `<!doctype html><html lang="${plan.language}"><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;"><tr><td align="center">
 <table cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;"><tr><td>
 <div style="font-size:22px;font-weight:700;margin-bottom:24px;">${brand}</div>
-<p style="font-size:16px;margin:0 0 12px 0;">${greet}</p>
+<p style="font-size:16px;margin:0 0 12px 0;">${escapeHtml(greet)}</p>
 <p style="font-size:16px;margin:0 0 20px 0;white-space:pre-wrap;">${escapeHtml(plan.body)}</p>
 <p style="font-size:11px;color:#94a3b8;margin-top:24px;">${footer}</p>
 </td></tr></table></td></tr></table></body></html>`

@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 vi.mock('../db.js', () => ({ default: {} }))
 vi.mock('../services/supply/supply-status.service.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../services/supply/supply-status.service.js')>()
-  return { ...real, listSupplyStatuses: vi.fn(), getSupplyStatus: vi.fn() }
+  return { ...real, listSupplyStatuses: vi.fn(), getSupplyStatus: vi.fn(), supplyBadgeCounts: vi.fn() }
 })
 vi.mock('../services/supply/supply-story.service.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../services/supply/supply-story.service.js')>()
@@ -17,7 +17,7 @@ vi.mock('../services/supply/supply-story.service.js', async (importOriginal) => 
 })
 
 import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
-import { SupplyStatusError, getSupplyStatus, listSupplyStatuses } from '../services/supply/supply-status.service.js'
+import { SupplyStatusError, getSupplyStatus, listSupplyStatuses, supplyBadgeCounts } from '../services/supply/supply-status.service.js'
 import { getSupplyStory } from '../services/supply/supply-story.service.js'
 
 let app: FastifyInstance
@@ -141,10 +141,22 @@ describe('GET /api/fulfillment/supply/:productId/story', () => {
   })
 })
 
+describe('GET /api/fulfillment/supply/badges', () => {
+  it('answers the menu numbers without the list, and is not taken for a product called "badges"', async () => {
+    const counts = { countsByPage: { replenishment: 4, inbound: 0, stock: 1, outbound: 2 }, outByPage: { replenishment: 1, inbound: 0, stock: 0, outbound: 0 } }
+    vi.mocked(supplyBadgeCounts).mockResolvedValueOnce(counts)
+    const r = await app.inject({ method: 'GET', url: '/api/fulfillment/supply/badges' })
+    expect(r.statusCode).toBe(200)
+    expect(r.json()).toEqual(counts)
+    expect(vi.mocked(listSupplyStatuses)).not.toHaveBeenCalled()
+    expect(vi.mocked(getSupplyStatus)).not.toHaveBeenCalled()
+  })
+})
+
 describe('kill switch and permissions', () => {
   it('NEXUS_DISABLE_SUPPLY_STATUS=1 → 503 SUPPLY_STATUS_OFF on every route, nothing read', async () => {
     process.env.NEXUS_DISABLE_SUPPLY_STATUS = '1'
-    for (const url of ['/api/fulfillment/supply', '/api/fulfillment/supply?idsOnly=1', '/api/fulfillment/supply?parentIds=a', '/api/fulfillment/supply/p1', '/api/fulfillment/supply/p1/story']) {
+    for (const url of ['/api/fulfillment/supply', '/api/fulfillment/supply?idsOnly=1', '/api/fulfillment/supply?parentIds=a', '/api/fulfillment/supply/badges', '/api/fulfillment/supply/p1', '/api/fulfillment/supply/p1/story']) {
       const r = await app.inject({ method: 'GET', url })
       expect(r.statusCode, url).toBe(503)
       expect(r.json()).toMatchObject({ code: 'SUPPLY_STATUS_OFF', error: expect.stringContaining('switched off') })
@@ -154,8 +166,8 @@ describe('kill switch and permissions', () => {
     expect(vi.mocked(getSupplyStory)).not.toHaveBeenCalled()
   })
 
-  it('the three paths need replenishment.view (the replenishment read), not the /api/fulfillment fallback', () => {
-    for (const p of ['/api/fulfillment/supply', '/api/fulfillment/supply/:productId', '/api/fulfillment/supply/:productId/story']) {
+  it('the four paths need replenishment.view (the replenishment read), not the /api/fulfillment fallback', () => {
+    for (const p of ['/api/fulfillment/supply', '/api/fulfillment/supply/badges', '/api/fulfillment/supply/:productId', '/api/fulfillment/supply/:productId/story']) {
       expect(permissionForRoute('GET', p), p).toBe('replenishment.view')
     }
   })

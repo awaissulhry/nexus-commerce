@@ -53,7 +53,25 @@ export interface ReplenishmentSuggestionParams {
   marketplaceFilter: string | null
 }
 
-export async function computeReplenishmentSuggestions(params: ReplenishmentSuggestionParams) {
+/** Only these products, and the sizes of these families, instead of every product of the business. */
+export interface SuggestionScope { productIds?: readonly string[] | null; parentIds?: readonly string[] | null }
+
+/** The ids asked for, and with them the products whose sales they gave or took as a substitute (a suggestion needs both). */
+async function scopeOf(only: SuggestionScope): Promise<{ ids: Set<string>; read: string[] }> {
+  const parents = [...new Set(only.parentIds ?? [])]
+  const sizes = parents.length ? await prisma.product.findMany({ where: { parentId: { in: parents } }, select: { id: true } }) : []
+  const ids = new Set([...(only.productIds ?? []), ...sizes.map((p) => p.id)])
+  const links = await loadSubstitutionLinks([...ids])
+  return { ids, read: [...new Set([...ids, ...links.affectedPrimaryIds, ...links.affectedSubstituteIds])] }
+}
+
+/**
+ * With `only`, the suggestions of those products alone, each the same as in the whole read
+ * (suggestions-scope.vitest.test.ts), but for the freight share: a container is filled with everything a supplier sends, so a
+ * part has no `containerFill`, no `freightCostPerUnitCents`, and a landed cost without that freight. A part is never stored: its
+ * `recommendationInputs` are empty.
+ */
+export async function computeReplenishmentSuggestions(params: ReplenishmentSuggestionParams, only: SuggestionScope | null = null) {
   const { window, recBasis, upliftPct, channelFilter, marketplaceFilter } = params
   const since = new Date(Date.now() - window * 24 * 60 * 60 * 1000)
   since.setUTCHours(0, 0, 0, 0)
@@ -68,8 +86,9 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
   const pooledHere = await pooledProductIds(prisma)
   // ISR v2 RP-1d (B7) — every product, read in pages of PRODUCT_PAGE_SIZE. The old single read stopped at 1,000
   // products, so a bigger catalogue silently lost its suggestions past the first thousand.
+  const scope = only ? await scopeOf(only) : null
   const products = await readAllPages((cursor) => prisma.product.findMany({
-    where: { isParent: false, status: { not: 'INACTIVE' }, deletedAt: null, stockPoolLinks: { none: { status: 'active' } } },
+    where: { isParent: false, status: { not: 'INACTIVE' }, deletedAt: null, stockPoolLinks: { none: { status: 'active' } }, ...(scope ? { id: { in: scope.read } } : {}) },
     orderBy: { id: 'asc' },
     take: PRODUCT_PAGE_SIZE,
     ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
@@ -448,7 +467,7 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
     forecastsBySku.set(f.sku, arr)
   }
 
-  const suggestions = products.map((p) => {
+  const suggestions = (scope ? products.filter((p) => scope.ids.has(p.id)) : products).map((p) => {
     const rule = rulesByProduct.get(p.id)
     const atp = atpByProduct.get(p.id)
     const unitsSold = soldBySku.get(p.sku) ?? 0
@@ -918,7 +937,7 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
   })
   // The real cost counts for everybody; a supplier with a container plan gets the freight share below.
   for (const s of suggestions) (s as any).landedCostPerUnitCents = landedCostOf(s, null)
-  const shippingProfiles = await loadShippingProfilesForSuppliers(supplierIds)
+  const shippingProfiles: Awaited<ReturnType<typeof loadShippingProfilesForSuppliers>> = scope ? new Map() : await loadShippingProfilesForSuppliers(supplierIds)
   const containerFillBySupplier = new Map<
     string,
     ReturnType<typeof optimizeContainerFill>
@@ -1037,7 +1056,7 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
   // actually changed vs the current ACTIVE row). Failure to
   // persist must not block the page render — service logs +
   // returns prev id when individual writes fail.
-  const recommendationInputs: RecommendationInput[] = suggestions.map((s) => ({
+  const recommendationInputs: RecommendationInput[] = scope ? [] : suggestions.map((s) => ({
     productId: s.productId,
     sku: s.sku,
     velocity: s.velocity,

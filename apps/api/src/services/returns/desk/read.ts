@@ -1,17 +1,20 @@
 /**
  * Returns — the lists. "To do" reads every return that is not finished once; its number, its strip, its chips and its rows are counted
  * from the same rows, so a number can never open another list. The tab, the menu (`sidebar/counts`) and Today use `returnTabs()`.
- * "All returns" pages over 90 days; what a filter leaves is counted under the same filter. READ ONLY.
+ * "All returns" shows 90 days until a person wants all, and a search looks at every day; what a filter leaves is counted under the
+ * same filter. READ ONLY.
  */
 import type { Prisma } from '@prisma/client'
-import { REASON_IDS, REASONS, RETURN_SORTS, RETURN_VIEWS, STEPS, TODO_STEPS, type AllReturns, type ReturnRow, type ReturnSort, type ReturnsToDo, type ReturnTabs, type ReturnView, type StepId } from '@nexus/shared/returns'
+import { REASON_IDS, REASONS, RETURN_LIST_DAYS, RETURN_LIST_MAX, RETURN_SORTS, RETURN_VIEWS, STEPS, TODO_STEPS, type AllReturns, type ReturnRow, type ReturnSort, type ReturnsToDo, type ReturnTabs, type ReturnView, type StepId } from '@nexus/shared/returns'
 import prisma from '../../../db.js'
 import type { Viewer } from '../../../lib/auth/viewer.js'
-import { csvDocument } from '../../../lib/csv.js'
+import { csvDocument, leftOut, textCell } from '../../../lib/csv.js'
 import { likeEscaped } from '../../../lib/like-pattern.js'
 import { logger } from '../../../utils/logger.js'
+import { addDays, businessPlace, dayOf, startOf } from '../../numbers/period.js'
 import { countryName } from '../../numbers/vat.js'
 import { channelLabel } from '../../pim/matrix-cells.js'
+import { REAL_RETURN } from '../rest-of-refund.js'
 import { goodsWhere, MONEY_JOB, moneyWhere } from '../return-facts.js'
 import { claimCounts } from './claims-count.js'
 import { returnCosts } from './costs.js'
@@ -118,11 +121,8 @@ export function forViewer(row: ReturnRow, viewer: Viewer): ReturnRow {
 
 // ── All returns ─────────────────────────────────────────────────────
 
-const DAYS = 90
 const PAGE = 50
 const PAGE_MAX = 200
-/** So many returns of 90 days are read at once; a file that is cut says so. */
-const READ_MAX = 5_000
 const HIGH_CENTS = 15_000
 type Query = Record<string, unknown>
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
@@ -155,10 +155,17 @@ async function productSearch(value: string): Promise<Prisma.ReturnWhereInput | n
 }
 
 const SORTS: Record<ReturnSort, Prisma.ReturnOrderByWithRelationInput[]> = { newest: [{ createdAt: 'desc' }], oldest: [{ createdAt: 'asc' }], clock: [], cost: [], paid: [] }
-/** The filters in words of the database; what only steps.ts can say (open, high, reason) is filtered on the rows. */
-async function wideWhere(q: Query, now: Date): Promise<Prisma.ReturnWhereInput> {
-  const from = new Date(now.getTime() - DAYS * DAY)
-  const all: Prisma.ReturnWhereInput[] = [{ OR: [{ requestedAt: { gte: from } }, { requestedAt: null, createdAt: { gte: from } }, openWhere(now)] }]
+const DAY_WORD = /^\d{4}-\d{2}-\d{2}$/
+/** Asked on these days: the day the buyer asked, else the day Nexus heard of it. */
+const askedOn = (at: Prisma.DateTimeFilter): Prisma.ReturnWhereInput => ({ OR: [{ requestedAt: at }, { requestedAt: null, createdAt: at }] })
+/**
+ * The filters in words of the database; what only steps.ts can say (open, high, reason) is filtered on the rows. `days` = the
+ * condition of the usual 90 days; null when the person looks at all time, at days of their own, or for something: a search that
+ * leaves out the older ones says "No return has it" about a return that is there.
+ */
+async function wideWhere(q: Query, now: Date): Promise<{ where: Prisma.ReturnWhereInput; days: Prisma.ReturnWhereInput | null }> {
+  // The rest of a refund that was paid later is kept as a row of its own, but it is no return.
+  const all: Prisma.ReturnWhereInput[] = [REAL_RETURN]
   const search = text(q.search)
   if (search) { const byProduct = await productSearch(search); all.push({ OR: [searchReturns(search), ...(byProduct ? [byProduct] : [])] }) }
   const channels = list(q.channel).map((c) => c.toUpperCase())
@@ -168,8 +175,15 @@ async function wideWhere(q: Query, now: Date): Promise<Prisma.ReturnWhereInput> 
   if (products.length) all.push({ items: { some: { productId: { in: products } } } })
   const grades = list(q.grade)
   if (grades.length) all.push({ items: { some: { conditionGrade: { in: grades as never } } } })
-  if (list(q.ids).length) all.push({ id: { in: list(q.ids) } })
-  return { AND: all }
+  const ids = list(q.ids)
+  if (ids.length) all.push({ id: { in: ids } })
+  const [from, to] = [text(q.dateFrom), text(q.dateTo)].map((day) => (DAY_WORD.test(day) ? day : null))
+  if (from || to) {
+    const { timeZone } = await businessPlace()
+    all.push(askedOn({ ...(from ? { gte: startOf(from, timeZone) } : {}), ...(to ? { lt: startOf(addDays(to, 1), timeZone) } : {}) }))
+  }
+  const everywhere = !!search || !!products.length || !!ids.length || !!from || !!to || q.days === 'all'
+  return { where: { AND: all }, days: everywhere ? null : { OR: [askedOn({ gte: new Date(now.getTime() - RETURN_LIST_DAYS * DAY) }), openWhere(now)] } }
 }
 const VIEW: Record<ReturnView, (d: Desk) => boolean> = {
   all: () => true, open: (d) => isToDo(d.step) || d.step === 'way', paid: (d) => d.facts.money === 'paid', swapped: (d) => d.facts.money === 'swapped' || d.ret.refunds.some((r) => r.kind === 'EXCHANGE' && r.channelStatus === 'POSTED'), amazon: (d) => d.row.ships === 'AMAZON',
@@ -177,11 +191,13 @@ const VIEW: Record<ReturnView, (d: Desk) => boolean> = {
 }
 const pick = <T extends string>(all: Record<T, unknown>, value: unknown, other: NoInfer<T>): T => (typeof value === 'string' && value in all ? value as T : other)
 
-interface Found { desks: Desk[]; view: ReturnView; views: AllReturns['views']; everything: Desk[]; context: DeskContext; costs: Map<string, { total: number | null }> | null }
-/** 90 days of returns under one question. Read whole: a shop has some thousands, and its counts then always fit its rows. */
+interface Found { desks: Desk[]; view: ReturnView; views: AllReturns['views']; everything: Desk[]; context: DeskContext; costs: Map<string, { total: number | null }> | null; days: number | null; older: number; cut: boolean }
+/** The returns under one question. Read whole: a shop has some thousands, and its counts then always fit its rows. */
 async function find(viewer: Viewer, q: Query, now: Date): Promise<Found> {
   const context = await deskContext(now)
-  const { desks: read } = await readDesk(await wideWhere(q, now), { context, take: READ_MAX })
+  const { where, days } = await wideWhere(q, now)
+  const [{ desks: found }, inAll] = await Promise.all([readDesk(days ? { AND: [where, days] } : where, { context, take: RETURN_LIST_MAX + 1 }), days ? prisma.return.count({ where }) : null])
+  const [read, cut] = [found.slice(0, RETURN_LIST_MAX), found.length > RETURN_LIST_MAX]
   const [countries, reasons] = [list(q.country).map((c) => (c.toUpperCase() === 'GB' ? 'UK' : c.toUpperCase())), list(q.reason)]
   const everything = read.filter((d) => (!countries.length || countries.includes(d.row.country ?? '')) && (!reasons.length || reasons.includes(d.reason)))
   const view = pick<ReturnView>(RETURN_VIEWS, q.view, 'all')
@@ -198,7 +214,7 @@ async function find(viewer: Viewer, q: Query, now: Date): Promise<Found> {
     }
   }
   desks.sort((a, b) => by(a, b) || b.row.id.localeCompare(a.row.id))
-  return { desks, view, everything, context, costs, views: (Object.keys(RETURN_VIEWS) as ReturnView[]).map((id) => ({ id, label: RETURN_VIEWS[id], count: everything.filter(VIEW[id]).length })) }
+  return { desks, view, everything, context, costs, days: days ? RETURN_LIST_DAYS : null, older: inAll === null || cut ? 0 : Math.max(0, inAll - read.length), cut, views: (Object.keys(RETURN_VIEWS) as ReturnView[]).map((id) => ({ id, label: RETURN_VIEWS[id], count: everything.filter(VIEW[id]).length })) }
 }
 
 /** GET /api/returns/desk/all */
@@ -210,25 +226,36 @@ export async function allReturns(viewer: Viewer, q: Query, now = new Date()): Pr
   const [costs, tabs] = await Promise.all([viewer.seesMoney ? found.costs ?? returnCosts(shown, found.context) : null, returnTabs(now)])
   const [channels, countries] = [new Set(found.everything.map((d) => d.row.channel)), new Set(found.everything.flatMap((d) => d.row.country ?? []))]
   return {
-    readAt: now.toISOString(), rows: shown.map((d) => ({ ...forViewer(d.row, viewer), ...(costs ? { costEur: costs.get(d.row.id)?.total ?? null } : {}) })), total: found.desks.length, page, pageSize, views: found.views, days: DAYS, pieces: found.everything.reduce((n, d) => n + d.row.count, 0),
+    readAt: now.toISOString(), rows: shown.map((d) => ({ ...forViewer(d.row, viewer), ...(costs ? { costEur: costs.get(d.row.id)?.total ?? null } : {}) })), total: found.desks.length, page, pageSize, views: found.views, days: found.days, older: found.older, cut: found.cut, pieces: found.everything.reduce((n, d) => n + d.row.count, 0),
     choices: { channels: [...channels].sort().map((id) => ({ id, name: channelLabel(id) })), countries: [...countries].sort().map((id) => ({ id, name: countryName(id) })), reasons: REASON_IDS.map((id) => ({ id, name: REASONS[id] })) }, seesMoney: viewer.seesMoney, tabs,
   }
 }
 
-/** Words a buyer typed must never run as a formula in a table program. */
-const plain = (value: string | null | undefined) => (value && /^[=+\-@\t]/.test(value) ? `'${value}` : value ?? '')
 const amount = (m: { cents: number } | null) => (m ? (m.cents / 100).toFixed(2) : '')
-/** The rows of the screen as a file: the same question, all pages, the same order. */
+/** What only the file needs, behind the columns of the page: how to reach the buyer, the carrier, our notes and the days. */
+async function fileFacts(ids: readonly string[]) {
+  const [rows, notes] = await Promise.all([
+    prisma.return.findMany({ where: { id: { in: [...ids] } }, select: { id: true, notes: true, order: { select: { customerEmail: true } } } }),
+    prisma.returnNote.findMany({ where: { returnId: { in: [...ids] }, deletedAt: null }, orderBy: { createdAt: 'asc' }, select: { returnId: true, body: true } }),
+  ])
+  const own = new Map<string, string[]>()
+  for (const n of notes) own.set(n.returnId, [...(own.get(n.returnId) ?? []), n.body])
+  return new Map(rows.map((r) => [r.id, { email: r.order?.customerEmail ?? '', notes: [r.notes, ...(own.get(r.id) ?? [])].filter(Boolean).join(' | ') }]))
+}
+/** The rows of the screen as a file: the same question, all pages, the same order. New columns go to the end: a kept table finds the old ones where they were. */
 export async function exportReturns(viewer: Viewer, q: Query, now = new Date()): Promise<{ body: string; rows: number; cut: boolean; filename: string }> {
-  const { desks, everything, context, costs: read } = await find(viewer, q, now)
-  const costs = viewer.seesMoney ? read ?? await returnCosts(desks, context) : null
-  const personal = viewer.can('customers.export')
-  const head = ['Return', 'Asked', 'Channel', 'Market', 'Order', 'Buyer', 'Country', 'Ships', 'Product', 'Size', 'Colour', 'SKU', 'Pieces', 'Why', 'Buyer says', 'Step', 'Goods', 'Grade', 'Place', 'Money', 'Currency', 'Paid', 'Paid back', 'To pay', 'Clock ends', 'Tracking', 'Closed because', ...(costs ? ['Costs us (EUR)'] : [])]
+  const { desks, context, costs: read, cut } = await find(viewer, q, now)
+  const [costs, more, { timeZone }] = await Promise.all([viewer.seesMoney ? read ?? returnCosts(desks, context) : null, fileFacts(desks.map((d) => d.row.id)), businessPlace()])
+  const people = viewer.can('customers.export')
+  const day = (at: Date | null) => (at ? dayOf(at, timeZone) : '')
+  const head = ['Return', 'Asked', 'Channel', 'Market', 'Order', people ? 'Buyer' : leftOut('Buyer'), 'Country', 'Ships', 'Product', 'Size', 'Colour', 'SKU', 'Pieces', 'Why', 'Buyer says', 'Step', 'Goods', 'Grade', 'Place', 'Money', 'Currency', 'Paid', 'Paid back', 'To pay', 'Clock ends', 'Tracking', 'Closed because', ...(costs ? ['Costs us (EUR)'] : []),
+    people ? 'E-mail' : leftOut('E-mail'), 'Carrier', 'Notes', 'Refund status', 'Received', 'Checked', 'Paid back on', 'In stock on']
   const rows = desks.flatMap((d) => d.row.pieces.map((p, i) => {
-    const r = d.row
+    const [r, { ret }, own] = [d.row, d, more.get(d.row.id)]
     // The money of a return stands once, on its first line: a sum over the column is right.
     const once = <T,>(v: T) => (i === 0 ? v : '')
-    return [r.number, r.askedAt.slice(0, 10), r.channelName, r.market ?? '', r.order?.number ?? '', personal ? plain(r.buyer) : '', r.country ?? '', r.ships === 'AMAZON' ? 'Amazon' : 'We', p.name, p.size ?? '', p.colour ?? '', p.sku, p.quantity, r.reason.words, plain(r.says?.own), STEPS[r.step].name, r.goods.words, p.grade ?? '', p.place ?? '', r.money.words, r.paid?.currency ?? r.back?.currency ?? '', once(amount(r.paid)), once(amount(r.back)), once(amount(r.toPay)), once(r.clock?.at ?? ''), d.ret.returnTrackingNumber ?? '', plain(d.ret.closedWhy), ...(costs ? [once(costs.get(r.id)?.total != null ? (costs.get(r.id)!.total! / 100).toFixed(2) : '')] : [])]
+    return [r.number, r.askedAt.slice(0, 10), r.channelName, r.market ?? '', r.order?.number ?? '', people ? textCell(r.buyer) : '', r.country ?? '', r.ships === 'AMAZON' ? 'Amazon' : 'We', textCell(p.name), textCell(p.size), textCell(p.colour), textCell(p.sku), p.quantity, r.reason.words, textCell(r.says?.own), STEPS[r.step].name, r.goods.words, p.grade ?? '', p.place ?? '', r.money.words, r.paid?.currency ?? r.back?.currency ?? '', once(amount(r.paid)), once(amount(r.back)), once(amount(r.toPay)), once(r.clock?.at ?? ''), textCell(ret.returnTrackingNumber), textCell(ret.closedWhy), ...(costs ? [once(costs.get(r.id)?.total != null ? (costs.get(r.id)!.total! / 100).toFixed(2) : '')] : []),
+      people ? textCell(own?.email) : '', textCell(ret.returnLabelCarrier), textCell(own?.notes), ret.refundStatus, day(ret.receivedAt), day(ret.inspectedAt), day(ret.refundedAt), day(ret.restockedAt)]
   }))
-  return { body: csvDocument(head, rows), rows: desks.length, cut: everything.length >= READ_MAX, filename: `returns-${now.toISOString().slice(0, 10)}.csv` }
+  return { body: csvDocument(head, rows), rows: desks.length, cut, filename: `returns-${now.toISOString().slice(0, 10)}.csv` }
 }

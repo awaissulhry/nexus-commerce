@@ -24,7 +24,7 @@ const CONTENT_MOVES = [
   // Photos are published from a product's Images page. (`/marketing/automation` stays: its three AI text actions have no new page yet.)
   { source: '/marketing/content/publish', destination: CONTENT },
   // These two never were content: attribute mapping, and the file for Google.
-  { source: '/marketing/content/mapping', destination: '/channels/mapping' },
+  { source: '/marketing/content/mapping', destination: '/channels/mapping?feed=1' },
   { source: '/marketing/content/feeds', destination: '/marketing/ads/google' },
 ]
 const contentRedirects = () => CONTENT_MOVES.map(move => ({ ...move, permanent: true }))

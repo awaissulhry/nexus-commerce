@@ -33,11 +33,13 @@ import {
   AlertTriangle,
 } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
+import { fileUrl } from '@/lib/file-url'
 import { cn } from '@/lib/utils'
 import { Card as DesignCard } from '@/design-system/components/Card'
 import { Field } from '@/design-system/components/Field'
 import { Button as DesignButton } from '@/design-system/primitives/Button'
 import { Input as DesignInput } from '@/design-system/primitives/Input'
+import { dayWords, whenWords } from '@/app/fulfillment/_lib/whenWords'
 
 export interface ExportRow {
   id: string
@@ -331,7 +333,7 @@ function ExportRowItem({ row }: { row: ExportRow }) {
           {row.status}
         </span>
         <span className="text-xs text-slate-500 dark:text-slate-400">
-          {new Date(row.createdAt).toLocaleString()}
+          {whenWords(row.createdAt)}
         </span>
         {row.bytes != null && (
           <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
@@ -346,7 +348,7 @@ function ExportRowItem({ row }: { row: ExportRow }) {
       </div>
       {row.status === 'COMPLETED' && row.downloadUrl && !expired ? (
         <a
-          href={`${getBackendUrl()}${row.downloadUrl}`}
+          href={fileUrl(row.downloadUrl)}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1 h-7 px-2 rounded text-xs border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -558,7 +560,7 @@ function ConsentCard({
                     {versionMismatch && <AlertTriangle size={11} />}
                     Last: {accepted ? 'accepted' : 'opted-out'} (
                     <span className="font-mono">{state.version}</span>) on{' '}
-                    {new Date(state.at).toLocaleDateString()}
+                    {dayWords(state.at)}
                   </div>
                 )}
               </div>
@@ -635,7 +637,7 @@ function DeleteAccountCard({ onError }: { onError: (msg: string) => void }) {
   return (
     <Card
       title="Delete account"
-      description="Phase H ships a dry-run only — see what would be deleted. The destructive action lands when multi-user auth ships in Phase I."
+      description="You can look at what would be deleted. Nexus cannot delete it from here yet."
       icon={<ShieldAlert size={14} />}
     >
       <div className="space-y-3">
@@ -647,7 +649,7 @@ function DeleteAccountCard({ onError }: { onError: (msg: string) => void }) {
         >
           {busy && <Loader2 size={13} className="animate-spin" />}
           <Trash2 size={13} />
-          Run delete dry-run
+          Show what would be deleted
         </button>
 
         {preview && (

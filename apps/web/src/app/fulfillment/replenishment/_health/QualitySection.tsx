@@ -25,6 +25,7 @@ import {
   type AccuracyAnswer, type BiasAnswer, type BiasSide, type BiasSku, type ModelRow, type ModelsAnswer, type SeasonalityAnswer,
 } from './healthModel'
 import s from './health.module.css'
+import { typeName } from '@/lib/type-name'
 
 const PIN_HELD = 'Coming later: Nexus pins one SKU at a time; a pin per kind of SKU needs its own read.'
 const TEST_HELD = 'Coming later: Nexus has no list of the models a test can use yet.'
@@ -177,7 +178,7 @@ export function QualitySection(p: QualitySectionProps) {
           description="The month shape the forecast uses, per product type."
           headerAction={types.length > 0 ? (
             <Select size="sm" aria-label="Product type" value={pickedType ?? ''} onChange={e => setType(e.target.value)}>
-              {types.map(t => <option key={t.productType} value={t.productType}>{t.productType}</option>)}
+              {types.map(t => <option key={t.productType} value={t.productType}>{typeName(t.productType)}</option>)}
             </Select>
           ) : undefined}
         >

@@ -321,6 +321,32 @@ describe.skipIf(!serverUrl)('order cancellation gives back exactly what the orde
     expect([await level(a.id), await level(b.id)]).toMatchObject([{ quantity: 8 }, { quantity: 8 }])
   })
 
+  it('🔴 "it left" and "cancel it" at the same moment, twenty times: always exactly one, and never goods back for a parcel that left', async () => {
+    const { cancelOrder } = await import('./cancel-order.service.js')
+    const { shipShipment } = await import('../fulfillment/ship-shipment.service.js')
+    const quiet = { warn: () => undefined, error: () => undefined } as never
+    const seen = { left: 0, cancelled: 0 }
+    for (let round = 0; round < 20; round++) {
+      const a = await product('LEAVES', 5)
+      const orderId = await channelOrder('SHOPIFY', [{ productId: a.id, quantity: 1 }], 'PROCESSING')
+      const shipment = await inW(() => database.client.shipment.create({ data: { orderId, carrierCode: 'MANUAL', status: 'LABEL_PRINTED', trackingNumber: `T-${orderId.slice(0, 8)}` } as never }))
+      const ship = () => inW(() => shipShipment({ id: shipment.id, source: 'outbound' }))
+      const stop = () => inW(() => cancelOrder(orderId, 'Cancelled by operator', quiet))
+      // Each side gets the head start in turn.
+      const [shipped, answer] = round % 2 ? await Promise.all([ship(), stop()]) : (await Promise.all([stop(), ship()])).reverse() as [Awaited<ReturnType<typeof ship>>, Awaited<ReturnType<typeof stop>>]
+      const [order] = await q(`SELECT status::text AS status FROM "Order" WHERE id=$1`, [orderId])
+      const [parcel] = await q(`SELECT status::text AS status FROM "Shipment" WHERE id=$1`, [shipment.id])
+      if (shipped.outcome === 'shipped') {
+        expect([answer.status, order.status, parcel.status, (answer.body as { code?: string }).code]).toEqual([409, 'PROCESSING', 'SHIPPED', 'ORDER_TOO_FAR'])
+        seen.left++
+      } else {
+        expect([answer.status, order.status, parcel.status]).toEqual([200, 'CANCELLED', 'CANCELLED'])
+        seen.cancelled++
+      }
+    }
+    expect(seen.left + seen.cancelled).toBe(20)
+  }, 120_000)
+
   it('a cancellation that failed part-way is completed by the next eBay read of the cancelled order, without repeating what came back', async () => {
     const a = await product('RERUN-A', 5), b = await product('RERUN-B', 5)
     const order = await ingest(ebayOrder('E3-RERUN', [{ sku: a.sku, quantity: 1 }, { sku: b.sku, quantity: 2 }]))

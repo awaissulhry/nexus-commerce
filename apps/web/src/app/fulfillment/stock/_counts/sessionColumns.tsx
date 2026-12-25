@@ -3,8 +3,8 @@
 /**
  * ISR v2 ST-8 — the count session's columns (board S07a): tick · Product (→ the product window; a recalled lot in red) ·
  * At start HH:MM (the snapshot) · On hand now (+ "1 fewer since 08:40") · Counted (the field: Enter saves and goes to the
- * next line, leaving it saves, Esc puts the number back; "saving…" / "not saved" under it) · Apply books (counted − on
- * hand now) · Status ("−1 booked 09:31 · movement" when applied, the reason when ignored) · Apply / Ignore….
+ * next line, leaving it saves, Esc puts the number back; "saving…" / "not saved" under it) · Apply books (counted, with
+ * what came and left since, against on hand now: "3 left since you counted") · Status ("−1 booked 09:31 · movement" when applied, the reason when ignored) · Apply / Ignore….
  */
 import { memo, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { IdentityCell, SkuTag, numericColumn, rendererOwnsKeyboard, type ColDef, type ICellRendererParams } from '@/design-system/grid'
@@ -70,9 +70,10 @@ const CountedCell = memo(function CountedCell({ data, context }: Cell) {
   if (!data.editable || ctx.held) {
     return <span className={s.num} title={data.editable ? ctx.held ?? undefined : undefined}>{data.counted == null ? '—' : data.counted}</span>
   }
-  const commit = () => { if (text.trim() !== '' && text !== (data.counted == null ? '' : String(data.counted))) ctx.onRecord(data, text) }
+  // Enter on the same number is a new count when something moved since the first: the shelf was looked at again.
+  const commit = (again = false) => { if (text.trim() !== '' && (text !== (data.counted == null ? '' : String(data.counted)) || (again && data.movedSince !== 0))) ctx.onRecord(data, text) }
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') { e.preventDefault(); commit(); focusNext(data.id) }
+    if (e.key === 'Enter') { e.preventDefault(); commit(true); focusNext(data.id) }
     else if (e.key === 'Escape') { e.preventDefault(); setText(shown); box.current?.blur() }
   }
   return (
@@ -87,7 +88,7 @@ const CountedCell = memo(function CountedCell({ data, context }: Cell) {
         value={text}
         placeholder="—"
         onChange={(e) => setText(e.target.value)}
-        onBlur={commit}
+        onBlur={() => commit()}
         onKeyDown={onKeyDown}
         onClick={(e) => e.stopPropagation()}
       />

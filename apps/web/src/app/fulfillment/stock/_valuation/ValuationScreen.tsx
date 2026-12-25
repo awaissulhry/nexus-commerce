@@ -330,7 +330,7 @@ export function ValuationScreen() {
           <h2 id="valuation-channels" className={s.cardTitle}>Sales by channel</h2>
           {channels
             ? <BarList label={`Sales by channel, ${state.days} days`} format={(v) => moneyWords(v, 'EUR', { decimals: 'whole' })}
-                items={channels.map((c, i) => ({ id: c.id, tone: catTone(i), label: c.label, sub: `${unitsWords(c.units)} · ${c.orders.toLocaleString('en-GB')} orders`, value: c.revenueCents / 100, valueText: moneyWords(c.revenueCents / 100, 'EUR', { decimals: 'whole' }) }))} />
+                items={channels.map((c, i) => ({ id: c.id, tone: catTone(i), label: c.label, sub: `${unitsWords(c.units)} · ${c.orders.toLocaleString('en-GB')} ${c.orders === 1 ? 'order' : 'orders'}`, value: c.revenueCents / 100, valueText: moneyWords(c.revenueCents / 100, 'EUR', { decimals: 'whole' }) }))} />
             : <p className={s.muted}>{turnover.readFailed ? 'Not read.' : 'Reading…'}</p>}
           <p className={s.note}>
             EOQ and reorder points moved to <Link className={s.link} href={replHref('rules')}>Replenishment › Rules</Link>; ABC classes to <Link className={s.link} href={replHref('suggestions')}>Replenishment › Suggestions</Link>.

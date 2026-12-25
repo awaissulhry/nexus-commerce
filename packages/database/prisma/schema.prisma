@@ -6586,6 +6586,10 @@ model Order {
   fiscalKind         String? // 'B2B' | 'B2C' | NULL = unknown
   pecEmail           String? // SDI fallback delivery
   codiceDestinatario String? // 7-char SDI routing code
+  /// The buyer on the invoice, typed by a person when the channel gave no name or address (Amazon never does):
+  /// { name, street, postalCode, city, country }. Null = the channel's own address counts (services/orders/paper-buyer.ts).
+  /// Personal data: left out of every answer that does not ask for it by name (packages/database/workspace-router.ts).
+  invoiceBuyer       Json?
 
   // D.1: Phase 28 — real customer-side timestamps. createdAt is the row
   // insert time (ingestion); these track the order's own lifecycle.
@@ -6919,6 +6923,9 @@ model FiscalInvoice {
   /// drawn from it, whatever happens to the order. Null = numbered while the business counted the goods only: drawn by the
   /// rule of its moment.
   sums Json?
+  /// Who buys and what each line is called, kept with the number (services/orders/paper-buyer.ts). Null = numbered before.
+  /// Personal data: as Order.invoiceBuyer.
+  words Json?
 
   @@unique([workspaceId, issuer, fiscalYear, sequenceNumber], name: "issuer_fiscalYear_sequenceNumber", map: "FiscalInvoice_issuer_fiscalYear_sequenceNumber_key")
   @@index([invoiceNumber])
@@ -6986,6 +6993,8 @@ model CreditNote {
 
   /// What this credit note says, line by line; null = drawn by the rule of its moment (as FiscalInvoice.sums).
   sums Json?
+  /// Who buys and what each line is called (as FiscalInvoice.words).
+  words Json?
 
   sdiTransmissionId String?
   sdiStatus         String? // 'PENDING' | 'SENT' | 'ACCEPTED' | 'REJECTED' | 'NOT_APPLICABLE'
@@ -11434,6 +11443,9 @@ model StockCostLayer {
   inboundShipmentId     String?
   stockMovementId       String?
   notes                 String?
+  /// The cost of these pieces is an estimate, and why: NO_RATE (no exchange rate was known), NO_PRICE (the order had no price),
+  /// NO_COST (pieces came back or were counted up, and nobody knows their cost). Null = the cost is right.
+  costUnsure            String?
   // L.1 — link a cost layer to its source lot when a receive captured
   // both. Lets the rimanenze report break down value by lot for recall
   // / compliance audits.
@@ -12674,6 +12686,9 @@ model PurchaseOrderItem {
   /// quantityOrdered − quantityReceived − quantityCancelled; Replenishment's on-order count subtracts it.
   quantityCancelled Int     @default(0)
   unitCostCents     Int     @default(0)
+  /// A person marked this line "Free of charge": its price is 0 on purpose. Without the mark a price of 0 means "not known",
+  /// and the order does not leave (services/buying/line-price.ts).
+  freeOfCharge      Boolean @default(false)
 
   // PO.1 — per-line operator note (lot code requested, defect spec,
   // colour-match reference). Surfaces in the PO.6 edit-in-place row
@@ -12858,6 +12873,8 @@ model PoTemplateItem {
   sku             String
   quantityOrdered Int
   unitCostCents   Int     @default(0)
+  /// As PurchaseOrderItem.freeOfCharge: goes along to each order the list makes.
+  freeOfCharge    Boolean @default(false)
   note            String?
   lineOrder       Int     @default(0)
 
@@ -12953,6 +12970,8 @@ model InboundShipment {
   // create-time to base EUR; landed-cost math (Commit 11) uses it.
   currencyCode String   @default("EUR")
   exchangeRate Decimal? @db.Decimal(12, 6)
+  /// The day of the stored rate that was taken for exchangeRate when the goods came in; null = a person typed the rate.
+  exchangeRateOf DateTime?
 
   // ── H.1: Shipping / customs / duties / insurance ────────────────────
   // Cents in `currencyCode`. Captured at create or update; flow into

@@ -37,6 +37,10 @@ describe('"How was it?" e-mail', () => {
       }
     }
   })
+  it('🔴 polite in every language, and nothing about where a product is made that nobody checked', () => {
+    const friendly: Record<SentimentEmailLocale, RegExp> = { it: /\b(?:tuo|tua|ti|puoi|ciao)\b/i, de: /\b(?:du|dein\w*|dir|dich)\b/i, fr: /\b(?:tu|ton|tes|toi)\b/i, es: /\b(?:tú|tus|tu|puedes)\b/i, en: /\0/ }
+    for (const locale of LOCALES) for (const text of [render(locale).html, render(locale).text]) { expect(text, locale).not.toMatch(friendly[locale]); expect(text).not.toMatch(/made in italy|undefined|\{/i) }
+  })
   it('🔴 a review is not promised or offered to the happy buyer alone: the mail speaks of none, both pages show the same link', () => {
     for (const locale of LOCALES) expect(render(locale).html).not.toMatch(/review invitation|public review/i)
   })

@@ -30,9 +30,10 @@ export interface BuyerRow {
   channels: Array<{ id: string; label: string; count: number }>
   /** The newest order: "Write" opens its chat. */
   newest: { id: string; number: string; channel: string } | null
+  /** Without cancelled and paid-back ones, as everywhere (`buyerOrders` of an order). */
   orders: number
-  /** Euro cents, over the orders we were paid for. */
-  spentCents: number
+  /** Euro cents, over the orders we were paid for. Absent = this person may not see money. */
+  spentCents?: number
   returns: number
   firstOrderAt: string | null
   lastOrderAt: string | null

@@ -127,6 +127,17 @@ describe('T9 — tracking pushback job', () => {
     expect(await logOf(second)).toMatchObject({ status: 'PENDING', attemptCount: 0 })
   })
 
+  it('🔴 the tracking of a cancelled order never goes out: it stands with the reason, and nothing is asked', async () => {
+    const waiting = await row('AMAZON'), other = await row('EBAY')
+    await inside(async () => {
+      const { orderId } = await database.client.shipment.findFirstOrThrow({ where: { trackingMessageLogs: { some: { id: waiting } } }, select: { orderId: true } })
+      await database.client.order.update({ where: { id: orderId! }, data: { status: 'CANCELLED' } })
+    })
+    await sweep()
+    expect(mocks.amazon).toEqual([])
+    expect(await logOf(waiting)).toMatchObject({ status: 'DEAD_LETTER', nextAttemptAt: null, lastErrorCode: 'ORDER_CANCELLED', lastError: 'The order is cancelled, so its tracking was not sent.' })
+    expect(await logOf(other), 'the others go').toMatchObject({ status: 'SUCCESS' })
+  })
   it('a channel failure still counts an attempt and lands FAILED with a backoff', async () => {
     mocks.ebayThrow = Object.assign(new Error('eBay said no'), { code: '32100' })
     const id = await row('EBAY')

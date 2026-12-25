@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { Banner, Field, Modal } from '@/design-system/components'
 import { Button, Input, Textarea } from '@/design-system/primitives'
 import { useCommandKey } from '@/lib/command-key'
+import { keptLong } from '@/lib/workspaces/kept'
 import { browserWorkspaceId } from '@/lib/workspaces/paths'
 import type { TaxAnswer } from '../_lib/answers'
 import { send, tabPath } from '../_lib/api'
@@ -13,7 +14,7 @@ import { useOffer } from '../_shell/InsightsShell'
 import f from '../_parts/insights.module.css'
 import s from './tax.module.css'
 
-const KEY = () => `nexus:insights:accountant:${browserWorkspaceId() ?? ''}`
+const KEPT = 'insights:accountant'
 const DAY = (day: string) => day.split('-').reverse().join('/')
 
 export function SendWindow({ a, query, words, onClose, onZip }: { a: TaxAnswer; query: Record<string, string>; words: string; onClose: () => void; onZip: () => void }) {
@@ -23,7 +24,7 @@ export function SendWindow({ a, query, words, onClose, onZip }: { a: TaxAnswer; 
   const [message, setMessage] = useState(`Buongiorno,\nin allegato i dati IVA dal ${DAY(a.period.firstDay)} al ${DAY(a.period.lastDay)}.\nGrazie`)
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  useEffect(() => { try { setTo(localStorage.getItem(KEY()) ?? '') } catch { /* Typed again then. */ } }, [])
+  useEffect(() => setTo(keptLong.get(KEPT, `nexus:insights:accountant:${browserWorkspaceId() ?? ''}`) ?? ''), [])
   const missing = a.papers.filter((p) => !p.ready && p.file).length
   const held = !a.mail.on ? 'Mail to the accountant is switched off here' : busy ? 'Sending…' : !/^\S+@\S+\.\S+$/.test(to.trim()) ? 'Write the e-mail address first' : !message.trim() ? 'Write a message first' : null
   const go = async () => {
@@ -33,7 +34,7 @@ export function SendWindow({ a, query, words, onClose, onZip }: { a: TaxAnswer; 
     setBusy(false)
     if (answer.error !== null) { setProblem(answer.error); return }
     if (!answer.data.sent) { setProblem(answer.data.why ?? 'The mail was not sent.'); return }
-    try { localStorage.setItem(KEY(), to.trim()) } catch { /* Not kept. */ }
+    keptLong.set(KEPT, to.trim())
     onClose()
     offer(`Sent to ${to.trim()}.`)
   }

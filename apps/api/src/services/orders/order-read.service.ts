@@ -25,6 +25,10 @@ import { pendingOrdersWhere } from '../fulfillment/shipment-read.service.js'
 import { businessPlace } from '../numbers/period.js'
 import { OPEN_RETURN, orderListScope, PAID_BACK_WHERE } from './order-scope.js'
 import { linePrices } from './line-money.js'
+import { withVariant } from './piece-names.js'
+import { variationBag } from '../pim/shared-variation-values.js'
+import { variantLabel } from '../supply/inbound-line-product.js'
+import { REAL_RETURN } from '../returns/rest-of-refund.js'
 
 /** One page of the order list, exactly as GET /api/orders answers it. */
 export async function listOrders(q: any) {
@@ -65,7 +69,7 @@ export async function listOrders(q: any) {
         },
         tags: { include: { tag: { select: { id: true, name: true, color: true } } } },
         reviewRequests: { select: { id: true, channel: true, status: true, sentAt: true, scheduledFor: true, providerResponseCode: true, nextRetryAt: true, attemptCount: true } },
-        _count: { select: { items: true, shipments: true, returns: true, financialTransactions: true } },
+        _count: { select: { items: true, shipments: true, returns: { where: REAL_RETURN }, financialTransactions: true } },
         // Outbound v2 (O33): the row's fulfilment tag and the Outbound page its "Open in Outbound" goes to.
         ...OUTBOUND_STAGE_SELECT,
       },
@@ -190,6 +194,12 @@ export async function listOrders(q: any) {
   }
 }
 
+/** The product of a line for the page. Its name is the family's, with colour and size, as the first page of the window says it: a size keeps the name it was made with. */
+function pageProduct<T extends { name: string; basePrice: unknown; images: Array<{ url: string }>; variantAttributes: unknown; categoryAttributes: unknown; parent: { name: string } | null }>(full: T) {
+  const { parent, variantAttributes, categoryAttributes, ...product } = full
+  return { ...product, name: withVariant(parent?.name ?? full.name, variantLabel(variationBag({ variantAttributes, categoryAttributes }))), basePrice: Number(full.basePrice), thumbnailUrl: full.images?.[0]?.url ?? null }
+}
+
 /** GET /api/orders/:id — the order with its relations and the buyer's last 10 other orders; null when not found. */
 export async function orderDetail(id: string) {
   const now = new Date()
@@ -201,7 +211,7 @@ export async function orderDetail(id: string) {
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         include: {
           // ov2 B8 — the order detail shows the ASIN under the SKU (as the old page did).
-          product: { select: { id: true, sku: true, name: true, basePrice: true, amazonAsin: true, images: { select: { url: true }, take: 1 } } },
+          product: { select: { id: true, sku: true, name: true, basePrice: true, amazonAsin: true, images: { select: { url: true }, take: 1 }, variantAttributes: true, categoryAttributes: true, parent: { select: { name: true } } } },
         },
       },
       financialTransactions: { orderBy: { transactionDate: 'desc' } },
@@ -242,9 +252,7 @@ export async function orderDetail(id: string) {
       ...it,
       // `price` is one piece and `lineTotal` the whole line, on every channel (orders/line-money.ts).
       ...prices[i],
-      product: it.product
-        ? { ...it.product, basePrice: Number(it.product.basePrice), thumbnailUrl: it.product.images?.[0]?.url ?? null }
-        : null,
+      product: it.product ? pageProduct(it.product) : null,
     })),
     financialTransactions: order.financialTransactions.map((tx) => ({
       ...tx,

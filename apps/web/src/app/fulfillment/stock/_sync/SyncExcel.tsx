@@ -218,7 +218,7 @@ export function SyncExcel({ state, rows, productName, notify, onApplied, history
                   {result.failed.slice(0, 3).map((f) => `${f.key}: ${f.error}`).join(' · ')}{result.failed.length > 3 ? ` · +${result.failed.length - 3} more` : ''}. Re-run applies only what is still different (applied rows are no-ops).
                 </Banner>
               ) : (
-                <Banner tone="success" title={`Import applied: ${result.applied} change(s)${result.recascadeQueued ? `, ${numbersAgainWords(result.recascadeQueued)}` : ''}`} />
+                <Banner tone="success" title={`Import applied: ${result.applied} ${result.applied === 1 ? 'change' : 'changes'}${result.recascadeQueued ? `, ${numbersAgainWords(result.recascadeQueued)}` : ''}`} />
               )}
               <span className={s.resultBar} aria-hidden>
                 {resultParts(result).map((p) => <span key={p.key} className={s[`res_${p.key}`]} style={{ flexGrow: p.value }} />)}

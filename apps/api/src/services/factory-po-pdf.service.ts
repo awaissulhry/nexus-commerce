@@ -86,6 +86,10 @@ export interface FactoryPoVariantLine {
   notes?: string | null
   /** PD.1 — per-line factory size (e.g. the factory's own size code). */
   factorySize?: string | null
+  /** The supplier's own number of this line. */
+  theirNumber?: string | null
+  /** A person marked it so: it costs 0 on purpose. */
+  freeOfCharge?: boolean
 }
 
 export interface FactoryPoProductGroup {
@@ -169,6 +173,15 @@ type PoLabelKey =
   | 'payment'
   | 'draft'
   | 'codiceFiscaleLabel'
+  | 'theirNumber'
+  | 'factorySize'
+  | 'free'
+  | 'total'
+  | 'noImage'
+  | 'brand'
+  | 'pieces'
+  | 'signature'
+  | 'date'
 const PO_LABELS: Record<'en' | 'it' | 'zh', Record<PoLabelKey, string>> = {
   en: {
     title: 'PURCHASE ORDER',
@@ -177,20 +190,29 @@ const PO_LABELS: Record<'en' | 'it' | 'zh', Record<PoLabelKey, string>> = {
     orderDate: 'Order date',
     expectedDelivery: 'Expected delivery',
     status: 'Status',
-    totalUnits: 'Total units',
+    totalUnits: 'Pieces in all',
     notes: 'Notes',
     imponibile: 'Net (excl. VAT)',
     iva: 'VAT',
     totale: 'Total (incl. VAT)',
     reverseCharge: 'Reverse charge',
     reverseChargeNote:
-      'Reverse charge — supplier accounts for VAT under Art. 17(6) of DPR 633/72. No VAT charged on this invoice.',
+      'Reverse charge: the customer accounts for the VAT.',
     importVat: 'Import: 0%',
     deliverTo: 'Deliver to',
     payment: 'Payment',
     draft: 'Draft: not an order yet',
     pivaLabel: 'VAT no.',
     codiceFiscaleLabel: 'Tax ID',
+    theirNumber: 'Your no.',
+    factorySize: 'Factory size',
+    free: 'Free of charge',
+    total: 'Total',
+    noImage: 'no image',
+    brand: 'Brand',
+    pieces: 'Pieces',
+    signature: 'Signature',
+    date: 'Date',
   },
   it: {
     title: "Ordine d'acquisto",
@@ -199,20 +221,29 @@ const PO_LABELS: Record<'en' | 'it' | 'zh', Record<PoLabelKey, string>> = {
     orderDate: 'Data ordine',
     expectedDelivery: 'Consegna prevista',
     status: 'Stato',
-    totalUnits: 'Unità totali',
+    totalUnits: 'Pezzi in totale',
     notes: 'Note',
     imponibile: 'Imponibile',
     iva: 'IVA',
     totale: 'Totale',
     reverseCharge: 'Inversione contabile',
     reverseChargeNote:
-      "Inversione contabile — art. 17 c. 6 DPR 633/72. L'IVA è assolta dal committente in regime di reverse charge.",
+      'Inversione contabile: l’IVA è a carico del cliente.',
     importVat: 'Importazione: 0%',
     deliverTo: 'Consegna a',
     payment: 'Pagamento',
     draft: 'Bozza: non è ancora un ordine',
     pivaLabel: 'P.IVA',
     codiceFiscaleLabel: 'C.F.',
+    theirNumber: 'Vostro codice',
+    factorySize: 'Vostra taglia',
+    free: 'Gratuito',
+    total: 'Totale',
+    noImage: 'nessuna foto',
+    brand: 'Marca',
+    pieces: 'Pezzi',
+    signature: 'Firma',
+    date: 'Data',
   },
   zh: {
     title: '采购订单',
@@ -228,18 +259,30 @@ const PO_LABELS: Record<'en' | 'it' | 'zh', Record<PoLabelKey, string>> = {
     totale: '含税总额',
     reverseCharge: '反向征税',
     reverseChargeNote:
-      'Reverse charge — VAT accounted by buyer under EU Art. 17(6) of DPR 633/72.',
+      '反向征税：增值税由买方申报。',
     importVat: '进口：0%',
     deliverTo: '送货地址',
     payment: '付款',
     draft: '草稿',
     pivaLabel: 'VAT no.',
     codiceFiscaleLabel: 'Tax ID',
+    theirNumber: '贵方编号',
+    factorySize: '工厂尺码',
+    free: '免费',
+    total: '合计',
+    noImage: '无图片',
+    brand: '品牌',
+    pieces: '件数',
+    signature: '签字',
+    date: '日期',
   },
 }
 function poLabel(input: FactoryPoInput, key: PoLabelKey): string {
   return PO_LABELS[input.locale ?? 'en'][key]
 }
+/** Which law stands behind a VAT of 0 is the accountant's word: the note says who pays the VAT, and no article (25 December 2026). */
+const LOCALE = { en: 'en-GB', it: 'it-IT', zh: 'zh-CN' } as const
+const poDay = (at: Date, input: FactoryPoInput) => new Intl.DateTimeFormat(LOCALE[input.locale ?? 'en'], { day: 'numeric', month: input.locale === 'it' ? 'long' : 'short', year: 'numeric', timeZone: 'UTC' }).format(at)
 
 const PAGE_MARGIN = 50
 const LINE_GAP = 4
@@ -260,7 +303,7 @@ export async function renderFactoryPoPdf(input: FactoryPoInput): Promise<Buffer>
       right: PAGE_MARGIN,
     },
     info: {
-      Title: `Factory PO ${input.poNumber}`,
+      Title: `${poLabel(input, 'title')} ${input.poNumber}`,
       Creator: 'Nexus Commerce',
       Producer: 'Nexus Commerce',
     },
@@ -297,7 +340,7 @@ export async function renderFactoryPoPdf(input: FactoryPoInput): Promise<Buffer>
   // ── Items ───────────────────────────────────────────────────────
   doc.moveDown(1)
   for (const group of input.groups) {
-    renderProductGroup(doc, group, productImages.get(group.productId) ?? null)
+    renderProductGroup(doc, group, productImages.get(group.productId) ?? null, input)
     doc.moveDown(0.5)
   }
 
@@ -355,7 +398,7 @@ export async function renderFactoryPoPdf(input: FactoryPoInput): Promise<Buffer>
     .fontSize(10)
     .fillColor(TEXT_GREY)
     .font('Helvetica')
-    .text('Signature: ___________________________     Date: __________')
+    .text(`${poLabel(input, 'signature')}: ___________________________     ${poLabel(input, 'date')}: __________`)
 
   doc.end()
   return finished
@@ -392,7 +435,7 @@ async function renderLetterhead(
   const textX = PAGE_MARGIN + logoWidth + 20
   const textWidth = pageWidth - logoWidth - 20
   doc.fontSize(14).font('Helvetica-Bold').fillColor(HEADER_DARK).text(
-    brand.companyName ?? 'Your Company',
+    brand.companyName ?? '',
     textX,
     startY,
     { width: textWidth, align: 'right' },
@@ -433,12 +476,13 @@ async function renderLetterhead(
  * charge banner). Caller already computed the cents; we just render.
  * ─────────────────────────────────────────────────────────────────── */
 
-function formatFiscalMoney(cents: number, code: string): string {
+function formatFiscalMoney(cents: number, code: string, locale: FactoryPoInput['locale']): string {
   try {
-    return new Intl.NumberFormat('en-US', {
+    return new Intl.NumberFormat(LOCALE[locale ?? 'en'], {
       style: 'currency',
       currency: code,
       maximumFractionDigits: 2,
+      useGrouping: true,
     }).format(cents / 100)
   } catch {
     return `${(cents / 100).toFixed(2)} ${code}`
@@ -475,17 +519,17 @@ function renderFiscalBlock(doc: PDFKit.PDFDocument, input: FactoryPoInput): void
     doc.moveDown(0.2)
   }
 
-  writeRow(`${poLabel(input, 'imponibile')}:`, formatFiscalMoney(net, ccy))
+  writeRow(`${poLabel(input, 'imponibile')}:`, formatFiscalMoney(net, ccy, input.locale))
 
   if (input.importOrder) {
     writeRow(poLabel(input, 'importVat'), '—')
   } else if (reverseCharge) {
     writeRow(`${poLabel(input, 'iva')} (${poLabel(input, 'reverseCharge')}):`, '—')
   } else {
-    writeRow(`${poLabel(input, 'iva')} ${(rateBp / 100).toFixed(0)}%:`, formatFiscalMoney(iva, ccy))
+    writeRow(`${poLabel(input, 'iva')} ${(rateBp / 100).toFixed(0)}%:`, formatFiscalMoney(iva, ccy, input.locale))
   }
 
-  writeRow(`${poLabel(input, 'totale')}:`, formatFiscalMoney(gross, ccy), true)
+  writeRow(`${poLabel(input, 'totale')}:`, formatFiscalMoney(gross, ccy, input.locale), true)
 
   doc.moveDown(0.3)
 
@@ -572,7 +616,7 @@ function renderPoMeta(doc: PDFKit.PDFDocument, input: FactoryPoInput): void {
     .text(poLabel(input, 'orderDate'), dateX, lineY, { width: colWidth })
     .font('Helvetica')
     .fillColor(TEXT_GREY)
-    .text(input.createdAt.toISOString().slice(0, 10), dateX, doc.y, {
+    .text(poDay(input.createdAt, input), dateX, doc.y, {
       width: colWidth,
     })
 
@@ -584,7 +628,7 @@ function renderPoMeta(doc: PDFKit.PDFDocument, input: FactoryPoInput): void {
       .text(poLabel(input, 'expectedDelivery'), dateX, doc.y, { width: colWidth })
       .font('Helvetica')
       .fillColor(TEXT_GREY)
-      .text(input.expectedDeliveryDate.toISOString().slice(0, 10), dateX, doc.y, {
+      .text(poDay(input.expectedDeliveryDate, input), dateX, doc.y, {
         width: colWidth,
       })
   }
@@ -609,6 +653,7 @@ function renderProductGroup(
   doc: PDFKit.PDFDocument,
   group: FactoryPoProductGroup,
   imageBuffer: Buffer | null,
+  input: FactoryPoInput,
 ): void {
   const startY = doc.y
   const pageWidth = doc.page.width - PAGE_MARGIN * 2
@@ -632,7 +677,7 @@ function renderProductGroup(
       .stroke()
       .fontSize(8)
       .fillColor(TEXT_GREY)
-      .text('no image', PAGE_MARGIN, startY + THUMB_SIZE / 2 - 4, {
+      .text(poLabel(input, 'noImage'), PAGE_MARGIN, startY + THUMB_SIZE / 2 - 4, {
         width: THUMB_SIZE,
         align: 'center',
       })
@@ -666,8 +711,7 @@ function renderProductGroup(
 
   doc.fontSize(9).font('Helvetica').fillColor(TEXT_GREY)
   const meta: string[] = []
-  if (group.brand) meta.push(`Brand: ${group.brand}`)
-  if (group.productType) meta.push(`Type: ${group.productType}`)
+  if (group.brand) meta.push(`${poLabel(input, 'brand')}: ${group.brand}`)
   if (meta.length > 0) {
     doc.text(meta.join(' · '), textX, doc.y, { width: textWidth })
   }
@@ -677,17 +721,17 @@ function renderProductGroup(
   // Single line — render flat row
   if (group.lines.length === 1) {
     const line = group.lines[0]
-    const attrs = formatVariationAttrs(line.variationAttributes)
-    const factorySizePart = line.factorySize ? `    Factory size ${line.factorySize}` : ''
+    const attrs = formatVariationAttrs(line.variationAttributes, input.locale)
     doc
       .fontSize(10)
       .fillColor(HEADER_DARK)
-      .text(`SKU ${line.sku}    Qty ${line.quantity}${attrs ? `    ${attrs}` : ''}${factorySizePart}`, textX, doc.y, { width: textWidth })
-    if (line.notes) {
+      .text(`SKU ${line.sku}    ${poLabel(input, 'pieces')} ${line.quantity}${attrs ? `    ${attrs}` : ''}`, textX, doc.y, { width: textWidth })
+    const more = lineDetails(line, input)
+    if (more) {
       doc
         .fontSize(9)
         .fillColor(TEXT_GREY)
-        .text(line.notes, textX, doc.y, { width: textWidth })
+        .text(more, textX, doc.y, { width: textWidth })
     }
     doc.y = Math.max(doc.y, startY + THUMB_SIZE + 4)
     return
@@ -696,19 +740,39 @@ function renderProductGroup(
   // Multi-line: try to render Size × Color matrix; fall back to a list.
   const matrix = buildSizeColorMatrix(group.lines)
   if (matrix) {
-    renderMatrix(doc, matrix, textX, doc.y, textWidth)
+    renderMatrix(doc, matrix, textX, doc.y, textWidth, input)
+    // What belongs to one size has no place in the matrix: it stands under it, one line for each size that has something.
+    const more = group.lines.flatMap((line) => { const details = lineDetails(line, input); const a = line.variationAttributes ?? {}; return details ? [`${[a.Size, a.Color].filter(Boolean).join(' ') || line.sku}: ${details}`] : [] })
+    if (more.length) {
+      doc.y += 4
+      doc.fontSize(9).font('Helvetica').fillColor(TEXT_GREY)
+      for (const text of more) doc.text(text, textX, doc.y, { width: textWidth })
+    }
   } else {
-    renderFlatLines(doc, group.lines, textX, doc.y, textWidth)
+    renderFlatLines(doc, group.lines, textX, doc.y, textWidth, input)
   }
   doc.y = Math.max(doc.y, startY + THUMB_SIZE + 4)
 }
 
+/** What stands on one line only: their number, their size, our note, "Free of charge". */
+function lineDetails(line: FactoryPoVariantLine, input: FactoryPoInput): string {
+  return [
+    line.theirNumber ? `${poLabel(input, 'theirNumber')} ${line.theirNumber}` : null,
+    line.factorySize ? `${poLabel(input, 'factorySize')} ${line.factorySize}` : null,
+    line.freeOfCharge ? poLabel(input, 'free') : null,
+    line.notes?.trim() || null,
+  ].filter(Boolean).join(' · ')
+}
+
+/** The axes as our catalogue names them, in the words of the paper; another axis keeps its own name. */
+const AXIS: Record<string, Record<'en' | 'it' | 'zh', string>> = { size: { en: 'Size', it: 'Taglia', zh: '尺码' }, color: { en: 'Colour', it: 'Colore', zh: '颜色' } }
 function formatVariationAttrs(
-  attrs?: Record<string, string> | null,
+  attrs: Record<string, string> | null | undefined,
+  locale: FactoryPoInput['locale'],
 ): string | null {
   if (!attrs || Object.keys(attrs).length === 0) return null
   return Object.entries(attrs)
-    .map(([k, v]) => `${k}: ${v}`)
+    .map(([k, v]) => `${AXIS[k.toLowerCase()]?.[locale ?? 'en'] ?? k}: ${v}`)
     .join(' · ')
 }
 
@@ -762,6 +826,7 @@ function renderMatrix(
   x: number,
   y: number,
   width: number,
+  input: FactoryPoInput,
 ): void {
   const rowH = 18
   const labelColW = 60
@@ -810,7 +875,7 @@ function renderMatrix(
     .lineTo(cx, cursorY + rowH)
     .stroke()
     .restore()
-  doc.text('Total', cx, cursorY + 4, { width: totalColW, align: 'center' })
+  doc.text(poLabel(input, 'total'), cx, cursorY + 4, { width: totalColW, align: 'center' })
 
   cursorY += rowH
 
@@ -872,7 +937,7 @@ function renderMatrix(
     .fillAndStroke('#f1f5f9', RULE_GREY)
     .restore()
   doc.fontSize(9).font('Helvetica-Bold').fillColor(HEADER_DARK)
-  doc.text('Total', x + 4, cursorY + 4, { width: labelColW - 8 })
+  doc.text(poLabel(input, 'total'), x + 4, cursorY + 4, { width: labelColW - 8 })
   cx = x + labelColW
   for (const color of matrix.colors) {
     let colSum = 0
@@ -902,13 +967,15 @@ function renderFlatLines(
   x: number,
   y: number,
   width: number,
+  input: FactoryPoInput,
 ): void {
   doc.fontSize(9).font('Helvetica').fillColor(HEADER_DARK)
   doc.y = y
   for (const line of lines) {
-    const attrs = formatVariationAttrs(line.variationAttributes)
+    const attrs = formatVariationAttrs(line.variationAttributes, input.locale)
+    const more = lineDetails(line, input)
     doc.text(
-      `${line.sku}    Qty ${line.quantity}${attrs ? `    ${attrs}` : ''}`,
+      `${line.sku}    ${poLabel(input, 'pieces')} ${line.quantity}${attrs ? `    ${attrs}` : ''}${more ? `    ${more}` : ''}`,
       x,
       doc.y,
       { width },

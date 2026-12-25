@@ -80,7 +80,7 @@ export function BuyerWindow({ buyerId, ids, listName, offset, total, tags, away,
       <DetailModal
         open onClose={onClose}
         title={buyer ? <span className={w.title}>{buyer.name ?? buyer.email}</span> : error ? 'Buyer' : <Skeleton width={200} height={18} />}
-        subtitle={buyer ? [[buyer.city, buyer.country && countryWords(buyer.country)].filter(Boolean).join(', ') || 'Place not known', plural(buyer.orders, 'order'), `bought for ${euros(buyer.spentCents)}`].join(' · ') : null}
+        subtitle={buyer ? [[buyer.city, buyer.country && countryWords(buyer.country)].filter(Boolean).join(', ') || 'Place not known', plural(buyer.orders, 'order'), buyer.spentCents !== undefined && `bought for ${euros(buyer.spentCents)}`].filter(Boolean).join(' · ') : null}
         meta={buyer && <>{buyer.channels.map((one) => <ChannelMark key={one.id} channel={one.id} market={one.id === buyer.newest?.channel ? buyer.market : null} />)}{buyer.company && <Tag tone="neutral">Company</Tag>}{buyer.tags.map((tag) => <Tag key={tag} tone="info">{tag}</Tag>)}</>}
         actions={buyer && <><Button size="sm" touch={narrow} heldReason={buyer.newest ? null : 'This buyer has no order to write about'} onClick={write}><MessageSquare size={13} aria-hidden /> Write</Button><Button size="sm" touch={narrow} heldReason={held} onClick={() => setTagging(true)}><TagIcon size={13} aria-hidden /> Tag</Button></>}
         nav={{ ids, current: buyerId, onGo, noun: 'buyer', listLabel: listName, offset, total: total ?? undefined }}
@@ -237,7 +237,7 @@ function TaxCard({ buyer, held, narrow }: { buyer: BuyerDetail; held: string | n
   const save = async (invoice: boolean) => {
     if (busy) return
     setBusy(true); setProblem(null)
-    const answer = await act.saveTax(`/buyers/${encodeURIComponent(buyer.id)}/tax`, form)
+    const answer = await act.saveTax(`/buyers/${encodeURIComponent(buyer.id)}/tax`, { ...form, ...(order ? { orderId: order.id } : {}) })
     if (!answer.data) { setBusy(false); setProblem({ words: answer.error, field: typeof answer.body?.field === 'string' ? answer.body.field : null }); return }
     let words = answer.data.orders ? `Tax data saved. ${plural(answer.data.orders, 'order')} without an invoice ${answer.data.orders === 1 ? 'uses' : 'use'} it.` : 'Tax data saved.'
     if (invoice && order) {
@@ -251,7 +251,7 @@ function TaxCard({ buyer, held, narrow }: { buyer: BuyerDetail; held: string | n
   }
   const wait = held ?? (busy ? 'Saving…' : null)
   return (
-    <Card header="Tax data for the invoice" description="From this moment every invoice of this buyer uses it." headingLevel={3}>
+    <Card header="Tax data for the invoice" description="For their next orders, and for the ones that have not left yet. Older orders stay as they are." headingLevel={3}>
       <TaxFields form={form} onForm={setForm} problem={problem} onEnter={() => { if (!wait && changed) void save(false) }} />
       <div className={w.kvBtns}>
         {withInvoice && <Button size={narrow ? 'md' : 'sm'} touch={narrow} variant="primary" heldReason={wait ?? (complete ? null : 'Fill in the red fields first')} onClick={() => void save(true)}>Save and make the invoice</Button>}

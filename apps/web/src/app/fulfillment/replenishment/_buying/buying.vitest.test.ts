@@ -93,7 +93,8 @@ describe('the Order window', () => {
     expect(needsYes(block(), limit, [])).toBe(false)
     expect(needsYes(block({ rows: [row([cell('M', { quantity: 900 })])] }), limit, [])).toBe(true)
     expect(needsYes(block({ currency: 'CNY' }), limit, [])).toBe(true)
-    expect(needsYes(block({ rows: [row([cell('M', { quantity: 900 })])] }), { ...limit, mayApprove: true }, [])).toBe(false)
+    // Who may approve waits too: the server asks for a second look, whoever pressed.
+    expect(needsYes(block({ rows: [row([cell('M', { quantity: 900 })])] }), { ...limit, mayApprove: true }, [])).toBe(true)
   })
   it('why the button is grey', () => {
     expect(whyNot([], 'send')).toBe('Pick a supplier and a product first')
@@ -110,7 +111,7 @@ describe('the Order window', () => {
   })
   it('lines from a file: heads in any language, a title above, "1.200" pieces, a comma price', () => {
     const sheet = readCsv('Price list 2027;;\nCodice;Quantità;Prezzo\nT-S;1.200;"12,50"\nT-M;0;9\n;4;\nT-L;3;\n')
-    expect(linesOfSheet(sheet, typedCents)).toEqual({ problem: null, lines: [{ sku: 'T-S', quantity: 1200, unitCostCents: 1250 }, { sku: 'T-L', quantity: 3 }] })
+    expect(linesOfSheet(sheet, typedCents)).toEqual({ problem: null, notRead: [], lines: [{ sku: 'T-S', quantity: 1200, unitCostCents: 1250 }, { sku: 'T-L', quantity: 3 }] })
     expect(linesOfSheet(readCsv('a,b\n1,2'), typedCents).problem).toMatch(/SKU/)
     expect(readCsv('a,b\r\n"x, ""y""",2\r\n')).toEqual([['a', 'b'], ['x, "y"', '2']])
   })

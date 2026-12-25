@@ -19,7 +19,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 import { z } from 'zod'
 import { FEATURES as F, FIELDS } from '@nexus/shared/permissions'
 import prisma from '../../../db.js'
-import { sanitizeSupplierProductInput, supplierFields, wirePrimarySupplier } from '../../supply/supplier.service.js'
+import { inTheirMoney, sanitizeSupplierProductInput, supplierFields, wirePrimarySupplier } from '../../supply/supplier.service.js'
 import { createPurchaseOrder } from '../../supply/purchase-order.service.js'
 import { draftLineCosts } from '../../supply/draft-line-costs.service.js'
 import { nextStatus, transitionPo, type WorkflowTransition } from '../../po-workflow.service.js'
@@ -120,13 +120,16 @@ async function planSupplier(args: Record<string, unknown>): Promise<SupplierPlan
     : new Map<string, SupplyRow>()
   const rows: SupplierPlan['rows'] = []
   const problems: string[] = []
+  // A price without a currency is in the supplier's own money, never euro by itself.
+  const theirs = String(fields.defaultCurrency ?? current?.defaultCurrency ?? 'EUR').toUpperCase()
   for (const supply of supplies) {
     const sanitized = sanitizeSupplierProductInput(supply)
     if ('error' in sanitized) { problems.push(`${skuOf.get(supply.productId)}: ${sanitized.error}`); continue }
     const before = existing.get(supply.productId) ?? null
-    const after = { ...(before ?? rowOf({ moq: 1, isPrimary: false, currencyCode: 'EUR' })!), ...sanitized.data } as SupplyRow
+    const data = (before?.currencyCode ?? 'EUR') === theirs ? sanitized.data : inTheirMoney(sanitized.data, { defaultCurrency: theirs })
+    const after = { ...(before ?? rowOf({ moq: 1, isPrimary: false, currencyCode: theirs })!), ...data } as SupplyRow
     if (before && JSON.stringify(rowOf(after as never)) === JSON.stringify(before)) continue
-    rows.push({ productId: supply.productId, sku: skuOf.get(supply.productId)!, before, after: rowOf(after as never), data: sanitized.data })
+    rows.push({ productId: supply.productId, sku: skuOf.get(supply.productId)!, before, after: rowOf(after as never), data })
   }
   for (const productId of removals) {
     const before = existing.get(productId)

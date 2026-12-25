@@ -1,6 +1,6 @@
 /** The connection to the server: when it is lost, how it comes back by itself, and that one slow page never raises the alarm. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createConnection, RETRY_SECONDS } from './connection'
+import { createConnection, DOUBT_MS, RETRY_SECONDS } from './connection'
 
 type Probe = 'answers' | 'none'
 function make(probes: Probe[]) {
@@ -12,7 +12,7 @@ function make(probes: Probe[]) {
 }
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-24T18:00:00Z')) })
 afterEach(() => { vi.useRealTimers() })
-const settle = () => vi.advanceTimersByTimeAsync(0)
+const settle = () => vi.advanceTimersByTimeAsync(DOUBT_MS)
 
 describe('the connection', () => {
   it('🔴 one call without an answer is only a doubt: when the server answers the question after it, nobody hears of it', async () => {
@@ -21,6 +21,21 @@ describe('the connection', () => {
     await settle()
     expect(probe).toHaveBeenCalledTimes(1)
     expect(connection.state().lost).toBeNull()
+  })
+  it('🔴 a page that is left breaks off its calls: nobody is asked in its last moment', async () => {
+    const { connection, probe } = make(['answers'])
+    connection.note('doubt')
+    await vi.advanceTimersByTimeAsync(DOUBT_MS - 1)
+    expect(probe).not.toHaveBeenCalled()
+  })
+  it('another call that is answered takes the doubt away: no question at all', async () => {
+    const { connection, probe } = make([])
+    connection.note('doubt'); connection.note('good')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(probe).not.toHaveBeenCalled()
+    connection.note('doubt')
+    await settle()
+    expect(probe).toHaveBeenCalledTimes(1)
   })
   it('🔴 lost: says since when the page is old, counts down, asks again by itself, and is back without a press', async () => {
     const { connection, backs } = make(['none', 'none', 'answers'])

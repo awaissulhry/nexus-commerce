@@ -18,6 +18,7 @@ import { clock, many, momentWords, money, pct, shortTitle } from '../_lib/words'
 import { useOffer, useProblem } from '../_shell/messages'
 import { usePricingArea } from '../_shell/PricingShell'
 import { useQuestion } from '../_shell/useQuestion'
+import { BuyBoxWindow } from './BuyBoxWindow'
 import { RuleWindow } from './RuleWindow'
 import s from './auto.module.css'
 
@@ -30,7 +31,9 @@ export function AutoPage() {
   const params = useSearchParams()
   const { narrow, ready, tick, refresh, heldEdit, heldRules, setCounts } = usePricingArea()
   const offer = useOffer(), problem = useProblem(), question = useQuestion(narrow)
-  const read = useAnswer<AutoAnswer>(ready ? at('/auto') : null, tick)
+  const [older, setOlder] = useState(false)
+  const [boxes, setBoxes] = useState(false)
+  const read = useAnswer<AutoAnswer>(ready ? at('/auto', older ? { older: '1' } : {}) : null, tick)
   const { data } = read
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set())
   const [switched, setSwitched] = useState<Readonly<Record<string, boolean>>>({})
@@ -131,6 +134,7 @@ export function AutoPage() {
             <div><dt>Last look</dt><dd>{data.lastLook ? clock(data.lastLook) : 'Not yet'}</dd></div>
             <div><dt>Buy Box won, 7 days ago</dt><dd>{share(data.buyBox.weekAgo)}</dd></div>
             <div title={data.buyBox.askedAt ? `Amazon was asked ${momentWords(data.buyBox.askedAt)}` : undefined}><dt>Buy Box won now</dt><dd>{share(data.buyBox.now)}</dd></div>
+            <div><dt>Where, and against whom</dt><dd><Button size={size} touch={narrow} variant="link" inline={!narrow} onClick={() => setBoxes(true)}>Buy Box by market</Button></dd></div>
           </dl>
         </section>
 
@@ -173,7 +177,7 @@ export function AutoPage() {
             )}
           </section>
           <section className={s.block} aria-label="What was done">
-            <header><h2>What was done <span>last 14 days</span></h2></header>
+            <header><h2>What was done <span>{older ? 'all days' : 'last 14 days'}</span></h2><Button size={size} touch={narrow} variant="link" inline={!narrow} heldReason={read.reading ? 'Reading…' : null} onClick={() => setOlder(!older)}>{older ? 'Only 14 days' : 'Show older'}</Button></header>
             {data.done.length === 0 ? <p className={s.empty}>Nothing yet. What you say yes to stands here, with what came of it.</p> : (
               <ul className={s.done}>
                 {data.done.map((d) => {
@@ -192,6 +196,7 @@ export function AutoPage() {
         </div>
       </div>
       {rule && <RuleWindow rule={rule === 'NEW' ? null : rule} data={data} touch={narrow} onClose={() => setRule(null)} onSaved={refresh} />}
+      {boxes && <BuyBoxWindow touch={narrow} onClose={() => setBoxes(false)} />}
       {question.window}
     </AreaPage>
   )

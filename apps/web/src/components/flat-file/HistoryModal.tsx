@@ -27,6 +27,7 @@ import { Pill } from '@/design-system/primitives/Pill'
 
 import { cn } from '@/lib/utils'
 import { getBackendUrl } from '@/lib/backend-url'
+import { keptLong, longStore } from '@/lib/workspaces/kept'
 import { useOrderEventsRefresh } from '@/hooks/use-order-events-refresh'
 import {
   GROUP_BADGE_CLASS,
@@ -1002,10 +1003,13 @@ function VersionsTab({
   currentRows: unknown[]
   onRestoreVersion?: (rows: unknown[]) => void
 }) {
-  const [versions, setVersions] = useState<VersionRecord[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem(versionHistoryKey(marketplace, productType)) ?? '[]')
-    } catch { return [] }
+  // The versions of this business, then those from before 25 December 2026: the business did not stand in their name.
+  const [versions, setVersions] = useState<Array<VersionRecord & { old?: boolean }>>(() => {
+    const read = (raw: string | null | undefined): VersionRecord[] => { try { const list: unknown = JSON.parse(raw ?? '[]'); return Array.isArray(list) ? list : [] } catch { return [] } }
+    const name = versionHistoryKey(marketplace, productType)
+    let before: string | null = null
+    try { before = longStore()?.getItem(name) ?? null } catch { /* a closed store has none */ }
+    return [...read(keptLong.get(name)), ...read(before).map((one) => ({ ...one, old: true }))]
   })
 
   function diff(v: VersionRecord): string {
@@ -1020,9 +1024,15 @@ function VersionsTab({
     return parts.join(' · ')
   }
 
+  const strangers = (v: VersionRecord): number => {
+    const here = new Set((currentRows as Array<Record<string, unknown>>).map((r) => String(r.item_sku ?? '')))
+    return (v.rows as Array<Record<string, unknown>>).filter((r) => !here.has(String(r.item_sku ?? ''))).length
+  }
+
   function clearAll() {
     if (!confirm('Delete all saved versions? This cannot be undone.')) return
-    try { localStorage.removeItem(versionHistoryKey(marketplace, productType)) } catch {}
+    keptLong.drop(versionHistoryKey(marketplace, productType))
+    try { longStore()?.removeItem(versionHistoryKey(marketplace, productType)) } catch { /* a closed store has none */ }
     setVersions([])
   }
 
@@ -1052,7 +1062,8 @@ function VersionsTab({
           <div key={v.id} className="px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 flex items-center gap-3">
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
-                {i === 0 && (
+                {v.old && <span className="text-[10px] text-amber-700 dark:text-amber-300">business not known</span>}
+                {i === 0 && !v.old && (
                   <span className="text-[10px] bg-violet-100 dark:bg-violet-900/40 text-violet-600 dark:text-violet-300 px-1.5 py-0.5 rounded font-medium">latest</span>
                 )}
                 <span className="text-xs font-medium text-slate-700 dark:text-slate-300 truncate">{v.label}</span>
@@ -1067,7 +1078,10 @@ function VersionsTab({
               <button
                 type="button"
                 onClick={() => {
-                  if (!confirm(`Restore to "${v.label}"? Current rows will be replaced (you can undo).`)) return
+                  const words = v.old
+                    ? `Nexus does not know of which business "${v.label}" is. ${strangers(v)} of its ${v.rowCount} rows have a SKU that is not in this sheet. Replace the rows of this sheet with it? You can undo.`
+                    : `Restore to "${v.label}"? Current rows will be replaced (you can undo).`
+                  if (!confirm(words)) return
                   onRestoreVersion(v.rows)
                 }}
                 className="text-xs h-6 px-2 inline-flex items-center border border-default dark:border-slate-700 rounded hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 flex-shrink-0"

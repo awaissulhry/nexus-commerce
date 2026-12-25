@@ -13,12 +13,13 @@
  */
 import { money } from '../money-words.js'
 import { randomUUID } from 'node:crypto'
-import { FLOOR_MARGIN, keepOf } from '@nexus/shared/price-keep'
+import { FLOOR_MARGIN, keepOf, lowestPriceFor } from '@nexus/shared/price-keep'
 import prisma from '../../../db.js'
 import { auditLogService } from '../../audit-log.service.js'
+import { logger } from '../../../utils/logger.js'
 import type { PriceChangeSourceLiteral } from '../../price-history.service.js'
 import { writeChannelPrices, type PriceWriteOutcome, type PriceWriteTarget } from '../../pim/channel-price-write.service.js'
-import { forgetPrices, readPriceTable, type PriceCell, type PriceColumn, type PriceSize, type PriceTable } from './prices-read.js'
+import { forgetPrices, losesMoney, readPriceTable, type PriceCell, type PriceColumn, type PriceSize, type PriceTable } from './prices-read.js'
 import { dayWords } from '../days-words.js'
 
 export interface PriceAsk {
@@ -56,12 +57,16 @@ export interface PriceCheck {
   plain?: string
   /** A price that would do. */
   useCents?: number
-  /** Allowed, but only after a yes: under the worked-out floor. The question in one sentence. */
+  /** Allowed, but only after a yes: under the worked-out floor, or at a loss. The question in one sentence. */
   ask?: string
+  /** `ask` is about a floor or a ceiling that could not be looked at: there is no rate for the money of the market. */
+  noRate?: true
 }
 
 export { money } from '../money-words.js'
 
+/** What the price column holds: 99,999,999.99. */
+const HIGHEST = 9_999_999_999
 interface Place { size: PriceSize; cell: PriceCell; column: PriceColumn; name: string }
 function placesOf(table: PriceTable): Map<string, Place> {
   const column = new Map(table.columns.map((c) => [c.key, c]))
@@ -101,6 +106,7 @@ function check(ask: PriceAsk, place: Place | undefined, table: PriceTable): Pric
     if (currency !== table.master) return no('CURRENCY', `${placeName(column)} sells in ${currency} and the master price is in ${table.master}. It needs a price of its own.`)
     if (nextCents === null) return no('NO_MASTER', 'This product has no master price.')
   } else if (!Number.isInteger(nextCents) || nextCents! <= 0) return no('ZERO', 'A price must be above 0.')
+  else if (nextCents! > HIGHEST) return no('CEILING', `The highest price Nexus can hold is ${say(HIGHEST)}.`, undefined)
   if (nextCents === cell.normalCents && !toMaster && !shopSaleRuns(place) && !(ask.own && cell.follows)) return { ...line, same: true }
   const inTheWay = saleInTheWay(place, nextCents!)
   if (inTheWay) return no('SALE', inTheWay)
@@ -110,6 +116,13 @@ function check(ask: PriceAsk, place: Place | undefined, table: PriceTable): Pric
     if (cell.floorHow === 'MARGIN') return no('FLOOR', `${left}This product must leave ${size.minMargin} %: the lowest price here is ${say(cell.floorCents)}.`, cell.floorCents, 'It is under the lowest price of this product.')
     line.useCents = cell.floorCents
     line.ask = lowWords(after!, currency)
+  } else if (losesMoney(after)) {
+    // A floor was typed that is lower than the costs. It is a wall, and no yes to a loss.
+    line.useCents = lowestPriceFor(parts!, 0) ?? undefined
+    line.ask = lowWords(after!, currency)
+  } else if (cell.noRate) {
+    line.ask = noRateWords(size, nextCents!, currency, table.master)
+    line.noRate = true
   }
   if (cell.ceilingCents !== null && nextCents! > cell.ceilingCents) return no('CEILING', `It is over the ceiling of this product, ${say(cell.ceilingCents)}.`, cell.ceilingCents)
   return line
@@ -118,6 +131,12 @@ function check(ask: PriceAsk, place: Place | undefined, table: PriceTable): Pric
 /** "You keep €2.10 (4 %). Under 15 %. Send it?" */
 export function lowWords(keep: { keepCents: number; margin: number }, currency: string): string {
   return keep.keepCents < 0 ? `You lose ${money(-keep.keepCents, currency)} for each piece. Send it?` : `You keep ${money(keep.keepCents, currency)} (${keep.margin} %). Under ${FLOOR_MARGIN} %. Send it?`
+}
+
+/** "Nexus knows no rate for GBP today, so it cannot look at the floor of this product, €50.00. Send £20.00?" */
+export function noRateWords(size: Pick<PriceSize, 'floorCents' | 'ceilingCents'>, cents: number, currency: string, master: string): string {
+  const [what, value] = size.floorCents !== null ? ['floor', size.floorCents] : ['ceiling', size.ceilingCents!]
+  return `Nexus knows no rate for ${currency} today, so it cannot look at the ${what} of this product, ${money(value, master)}. Send ${money(cents, currency)}?`
 }
 
 /** What these prices would do. Nothing is saved. */
@@ -186,7 +205,7 @@ export async function changePrices(asks: readonly PriceAsk[], opts: SaveOptions)
   const low = under.map(({ line }) => line)
   const go = under.length ? all.filter(({ line }) => !line.ask) : all
   // One price, or nothing but such prices: the question itself. Among others they are left out and named.
-  if (low.length && !go.length) return none({ same, refused, low, question: { kind: 'LOW', words: low.length === 1 ? low[0].ask! : `${low.length} prices leave less than ${FLOOR_MARGIN} %. Send them?` } })
+  if (low.length && !go.length) return none({ same, refused, low, question: { kind: 'LOW', words: low.length === 1 || low.every((l) => l.ask === low[0].ask) ? low[0].ask! : low.every((l) => l.noRate) ? `Nexus knows no rate for ${low[0].currency} today, so it cannot look at the floor of ${low.length} prices. Send them?` : `${low.length} prices leave less than ${FLOOR_MARGIN} %. Send them?` } })
   if (!go.length) return none({ same, refused })
   if (!said.has('COMMA')) {
     // 4990 for 49.90: a number three times as high, or a third, is asked about once.
@@ -194,15 +213,13 @@ export async function changePrices(asks: readonly PriceAsk[], opts: SaveOptions)
     if (odd) return none({ same, refused, low, question: { kind: 'COMMA', words: `${money(odd.line.nowCents!, odd.line.currency)} → ${money(odd.line.nextCents!, odd.line.currency)} for ${odd.line.sku}. Is the comma in the right place?` } })
   }
   if (go.length > MANY && !said.has('MANY')) return none({ same, refused, low, question: { kind: 'MANY', words: `This changes ${go.length} prices.` } })
-  const written = await writeChannelPrices({
-    targets: go.map(({ ask, line }): PriceWriteTarget => {
-      const { cell } = places.get(ask.listingId)!
-      const own = cell.follows || cell.normalCents === null ? null : cell.normalCents / 100
-      return { listingId: ask.listingId, price: ask.priceCents === null ? null : line.nextCents! / 100, expectedVersion: cell.v, expectedPrice: own }
-    }),
-    actor: opts.by ?? 'pricing', source: opts.source ?? 'MANUAL_OVERRIDE', reason: opts.what ?? 'Pricing',
+  const targets = go.map(({ ask, line }): PriceWriteTarget => {
+    const { cell } = places.get(ask.listingId)!
+    const own = cell.follows || cell.normalCents === null ? null : cell.normalCents / 100
+    return { listingId: ask.listingId, price: ask.priceCents === null ? null : line.nextCents! / 100, expectedVersion: cell.v, expectedPrice: own }
   })
-  const { applied, held } = settle(written.results, go.map(({ line }) => line), refused)
+  const results = await writeInParts(targets, { actor: opts.by ?? 'pricing', source: opts.source ?? 'MANUAL_OVERRIDE', reason: opts.what ?? 'Pricing' })
+  const { applied, held } = settle(results, go.map(({ line }) => line), refused)
   forgetPrices()
   if (!applied.size) return none({ same, refused, low })
   const record = go.filter(({ line }) => applied.has(line.listingId)).map(({ ask, line }): ChangeLine => {
@@ -215,6 +232,39 @@ export async function changePrices(asks: readonly PriceAsk[], opts: SaveOptions)
     ...(said.size ? { saidYesTo: [...said], under: go.filter(({ line }) => line.ask && applied.has(line.listingId)).map(({ line }) => ({ sku: line.sku, where: line.where, words: line.ask })) } : {}),
   })
   return { answer: { saved: applied.size, same, refused, low, changeId, leavesAt: new Date(now.getTime() + 30_000).toISOString(), held }, changed: record.map((l) => l.listingId) }
+}
+
+const PART = 100
+/**
+ * The door writes each price by itself. When one breaks (the database says no), the ones before it are saved and on their way, so
+ * they are written down for Undo like every change, and the broken one is named. A part that breaks is asked again price by price: one that
+ * was saved already is the same price now, and the door writes nothing twice. When the first price of all breaks, nothing was saved.
+ */
+async function writeInParts(targets: readonly PriceWriteTarget[], by: Omit<Parameters<typeof writeChannelPrices>[0], 'targets'>): Promise<PriceWriteOutcome[]> {
+  const out: PriceWriteOutcome[] = []
+  const broken = (t: PriceWriteTarget, error: unknown): PriceWriteOutcome => {
+    logger.error('pricing: one price could not be written', { listingId: t.listingId, error: error instanceof Error ? error.message : String(error) })
+    return { listingId: t.listingId, productId: null, channel: null, marketplace: null, outcome: 'refused', reason: 'This price could not be saved. Try it again on its own.', version: 0, guarded: true, queueId: null }
+  }
+  for (let from = 0; from < targets.length; from += PART) {
+    const part = targets.slice(from, from + PART)
+    try { out.push(...(await writeChannelPrices({ ...by, targets: part })).results) } catch (error) {
+      if (targets.length === 1) throw error
+      for (const t of part) {
+        try {
+          const [r] = (await writeChannelPrices({ ...by, targets: [t] })).results
+          // Saved a moment ago, before the part broke: the version moved and the price is the wanted one.
+          out.push(r.outcome === 'conflict' && (await holdsNow(t)) ? { ...r, outcome: 'applied', reason: undefined } : r)
+        } catch (one) { out.push(broken(t, one)) }
+      }
+    }
+  }
+  return out
+}
+async function holdsNow(t: PriceWriteTarget): Promise<boolean> {
+  const l = await prisma.channelListing.findUnique({ where: { id: t.listingId }, select: { price: true, priceOverride: true, followMasterPrice: true } })
+  if (!l) return false
+  return t.price === null ? l.followMasterPrice : !l.followMasterPrice && Number(l.priceOverride ?? l.price) === t.price
 }
 
 /** The door's answers beside our lines: what it refused joins the refused ones, in its words. */

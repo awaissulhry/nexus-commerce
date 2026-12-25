@@ -21,6 +21,7 @@ import Link from '@/lib/workspaces/Link'
 import { workspaceFromPath } from '@/lib/workspaces/paths'
 import { SIGN_IN_PATH, signInStateOf, signInWords, type SignInState } from './signInModel'
 import s from './signInBar.module.css'
+import { keptTab } from '@/lib/workspaces/kept'
 
 const POLL_MS = 60_000
 const TIMEOUT_MS = 15_000
@@ -63,8 +64,8 @@ export function SignInBar({ overShell = false }: { overShell?: boolean }) {
   // A message of the browser too, once for each ending, when somebody chose it (Settings › My account). It comes also in quiet hours.
   const title = words?.title ?? null, effect = words?.effect ?? ''
   useEffect(() => {
-    if (!title || sessionStorage.getItem('nexus.signInTold') === title) return
-    if (fireBrowserNotification('signInEnded', title, { body: effect })) sessionStorage.setItem('nexus.signInTold', title)
+    if (!title || keptTab.get('nexus.signInTold') === title) return
+    if (fireBrowserNotification('signInEnded', title, { body: effect })) keptTab.set('nexus.signInTold', title)
   }, [title, effect])
   const ref = useRef<HTMLDivElement>(null)
 

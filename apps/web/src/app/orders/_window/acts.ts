@@ -3,8 +3,9 @@
  * Messages and Today press the same ones. A refusal is always the server's own sentence; nothing here decides.
  */
 import type { BuyerDecision } from '@nexus/shared/buyers'
-import type { OrderChoices } from '@nexus/shared/orders'
+import type { InvoiceBuyer, OrderChoices } from '@nexus/shared/orders'
 import { commandKeyFor } from '@/lib/command-key'
+import type { Kept } from '../_lib/words'
 import { get, send, type Answer } from '../../messages/_lib/api'
 
 const QUEUE = '/fulfillment/outbound/orders'
@@ -39,6 +40,8 @@ export const createParcel = async (id: string): Promise<Problem> => {
 }
 
 export const answerCancel = async (id: string, cancelled: boolean): Promise<Problem> => (await send('POST', `/orders/${at(id)}/cancel/answer`, { cancelled })).error
+/** Cancelled in Nexus, but the channel says it shipped: a person saw it there. `back` = the pieces that came back into stock at the cancel. */
+export const sayItShipped = (id: string) => send<{ back?: number }>('POST', `/orders/${at(id)}/cancel/answer`, { cancelled: false })
 export const lookAtChange = (id: string) => send<{ state: string; words: string }>('POST', `/orders/${at(id)}/change-size/look`)
 export interface SizePress { lineId: string; toProductId: string; fromProductId: string | null; way: string | null; tookOut?: boolean }
 export interface SizeAnswer { state: 'DONE' | 'NOT_SURE'; changeId: string; words: string }
@@ -48,7 +51,7 @@ export const undoSize = (id: string, changeId: string, tookOut?: boolean) => sen
 
 export const decide = async (buyerId: string, decision: BuyerDecision | null): Promise<Problem> => (await send('PUT', `/buyers/${at(buyerId)}/decision`, { decision })).error
 export interface TaxForm { fiscalKind: 'B2B' | 'B2C'; partitaIva: string; codiceFiscale: string; codiceDestinatario: string; pecEmail: string }
-export const saveTax = (path: string, tax: TaxForm) => send<{ orders: number }>('PUT', path, tax)
+export const saveTax = (path: string, tax: Partial<TaxForm> & { buyer?: InvoiceBuyer; orderId?: string }) => send<{ orders: number }>('PUT', path, tax)
 
 export interface Invoiced { newlyIssued: number; alreadyIssued: number; failed: number; errors: Array<{ orderId: string; error: string }> }
 export const makeInvoices = (ids: readonly string[]) => send<Invoiced>('POST', '/orders/bulk-issue-invoices', { orderIds: ids }, { key: commandKeyFor(`orders:Issue invoices:${[...ids].sort().join(',')}`) })
@@ -56,7 +59,7 @@ export const askReviews = (ids: readonly string[]) => send<{ sent?: number; held
 export const markShipped = (ids: readonly string[]) => send<{ updated: number; refused: Array<{ orderId: string; reason: string }> }>('POST', '/orders/bulk-mark-shipped', { orderIds: ids })
 export const toTrash = (ids: readonly string[]) => send('POST', '/orders/bulk-soft-delete', { ids }, { key: commandKeyFor(`orders:Move to Trash:${[...ids].sort().join(',')}`) })
 export const fromTrash = (ids: readonly string[]) => send('POST', '/orders/bulk-restore', { ids }, { key: commandKeyFor(`orders:Restore:${[...ids].sort().join(',')}`) })
-export const deleteForGood = (ids: readonly string[]) => send<{ purged?: number; deleted?: number }>('POST', '/orders/bulk-hard-delete', { ids })
+export const deleteForGood = (ids: readonly string[]) => send<{ purged?: number; kept?: Kept[] }>('POST', '/orders/bulk-hard-delete', { ids })
 export interface Tagged { tag: { id: string; name: string; colour: string | null } | null; orders: string[] }
 export const tagOrders = (ids: readonly string[], name: string, on: boolean) => send<Tagged>('POST', '/orders/bulk-tag', { orderIds: ids, name, on })
 /** The tags orders have now, the most used first. */

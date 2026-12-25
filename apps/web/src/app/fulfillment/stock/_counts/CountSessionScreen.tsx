@@ -95,7 +95,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
   const [updatedAt, setUpdatedAt] = useState<number | null>(null)
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set())
-  const [failed, setFailed] = useState<Record<string, { value: string; words: string }>>({})
+  const [failed, setFailed] = useState<Record<string, { value: string; words: string; at: number }>>({})
   const [queue, setQueue] = useState<Array<{ id: string; sku: string; value: string }>>([])
   const [reading, setReading] = useState(false)
   const saveRef = useRef<{ countId: string; save: CountSave } | null>(null)
@@ -172,7 +172,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
 
   // ── Offline: counts wait on this page, in order, and go when the signal is back ──
   const [online, setOnline] = useState(true)
-  const [waiting, setWaiting] = useState<Array<{ row: SessionRow; raw: string }>>([])
+  const [waiting, setWaiting] = useState<Array<{ row: SessionRow; raw: string; at: number }>>([])
   useEffect(() => {
     setOnline(navigator.onLine)
     const on = () => setOnline(true)
@@ -185,25 +185,25 @@ export function CountSessionScreen({ countId }: { countId: string }) {
   // ── Writes: one line, one at a time; one press = one keyed write ──
   const [refusal, setRefusal] = useState<string | null>(null)
   const [last, setLast] = useState<{ sku: string; at: number } | null>(null)
-  const record = useCallback(async (row: SessionRow, raw: string) => {
+  const record = useCallback(async (row: SessionRow, raw: string, at: number = Date.now()) => {
     const text = raw.trim()
     if (text === '') return
     const v = parseCounted(text)
-    if (v == null) { setFailed((f) => ({ ...f, [row.id]: { value: text, words: 'Type a whole number, 0 or more.' } })); return }
+    if (v == null) { setFailed((f) => ({ ...f, [row.id]: { value: text, words: 'Type a whole number, 0 or more.', at } })); return }
     if (save.held(row.id) === text) return
     setDrafts((d) => ({ ...d, [row.id]: text }))
-    if (!navigator.onLine) { setWaiting((w) => [...w.filter((x) => x.row.id !== row.id), { row, raw: text }]); return }
+    if (!navigator.onLine) { setWaiting((w) => [...w.filter((x) => x.row.id !== row.id), { row, raw: text, at }]); return }
     setQueue((q) => [...q, { id: row.id, sku: row.sku, value: text }])
     try {
       await save.write(async () => {
-        const a = await recordCount(countId, row.id, v)
+        const a = await recordCount(countId, row.id, v, at)
         if (!a.ok) throw new Refused(a)
       }, { itemId: row.id, draft: text })
       setFailed((f) => { const n = { ...f }; delete n[row.id]; return n })
       setLast({ sku: row.sku, at: Date.now() })
     } catch (e) {
       const r = e instanceof Refused ? e.r : { ok: false, status: 0, code: null, error: null }
-      setFailed((f) => ({ ...f, [row.id]: { value: text, words: r.status === 0 ? 'no answer' : r.error ?? `HTTP ${r.status}` } }))
+      setFailed((f) => ({ ...f, [row.id]: { value: text, words: r.status === 0 ? 'no answer' : r.error ?? `HTTP ${r.status}`, at } }))
     } finally {
       setQueue((q) => { const i = q.findIndex((x) => x.id === row.id && x.value === text); return i < 0 ? q : [...q.slice(0, i), ...q.slice(i + 1)] })
     }
@@ -212,7 +212,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
     if (!online || waiting.length === 0) return
     const list = waiting
     setWaiting([])
-    void (async () => { for (const w of list) await record(w.row, w.raw) })()
+    void (async () => { for (const w of list) await record(w.row, w.raw, w.at) })()
   }, [online, waiting, record])
 
   const runApply = useCallback(async (list: SessionRow[]) => {
@@ -233,7 +233,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
     liveApi()?.deselectAll()
     setTicked([])
     if (refused.length) setRefusal(refused.length === 1 ? refused[0] : `${list.length - refused.length} of ${list.length} applied · ${refused.join(' · ')}`)
-    else { setRefusal(null); toast(list.length === 1 ? `${list[0].sku} applied: the shelf is ${list[0].counted}` : `${list.length} lines applied · net about ${signed(net)} (the server booked against live stock)`, 'success') }
+    else { setRefusal(null); toast(list.length === 1 ? `${list[0].sku} applied: the shelf is ${list[0].after}` : `${list.length} lines applied · net about ${signed(net)} (the server booked against live stock)`, 'success') }
     void (serverSide ? save.refresh() : readSide())
   }, [save, countId, toast, readSide, serverSide]) // eslint-disable-line react-hooks/exhaustive-deps
   const runIgnore = useCallback(async (list: SessionRow[], why: string | null) => {
@@ -421,7 +421,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
         return (
           <span key={id} className={s.saveLineFailed}>
             {row?.sku ?? 'A line'} not saved ({f.words}) · your {f.value} is kept
-            {row && row.editable && parseCounted(f.value) != null && <Button size="sm" heldReason={writeHeld} onClick={() => void record(row, f.value)}><RotateCcw size={13} aria-hidden /> Try again</Button>}
+            {row && row.editable && parseCounted(f.value) != null && <Button size="sm" heldReason={writeHeld} onClick={() => void record(row, f.value, f.at)}><RotateCcw size={13} aria-hidden /> Try again</Button>}
           </span>
         )
       })}
@@ -515,11 +515,11 @@ export function CountSessionScreen({ countId }: { countId: string }) {
             segments={LINE_FILTERS.map((f) => ({ id: f, label: LINE_STATUS[f].words, value: f === 'PENDING' ? mix.open : f === 'COUNTED' ? mix.counted : f === 'RECONCILED' ? mix.applied : mix.ignored, tone: FILTER_TONE[f] }))}
           />
           {status === 'IN_PROGRESS' && (
-            <Banner tone="info" icon={<Info size={16} aria-hidden />} title="Apply sets the shelf to the number you counted, against live stock">
-              Nexus books counted − on hand at the moment you apply (one locked step), so a sale or receipt since {clock(snapshotAt)} is never booked twice. A line applies once: a second apply, here or on a phone, is refused and books nothing.
+            <Banner tone="info" icon={<Info size={16} aria-hidden />} title="Apply sets the shelf to the number you counted">
+              What came or left after you counted a line stays as it is: count 10, sell 3, apply, and the shelf is 7. Apply a line soon after you count it. A line applies once: a second apply, here or on a phone, is refused and books nothing.
             </Banner>
           )}
-          {status === 'DRAFT' && <Banner tone="info" title="This count has not started">Start it at the shelf. The expected numbers were noted at {clock(snapshotAt)}; Apply later books against live stock.</Banner>}
+          {status === 'DRAFT' && <Banner tone="info" title="This count has not started">Start it at the shelf. The expected numbers were noted at {clock(snapshotAt)}; what comes or leaves after that is not lost.</Banner>}
           {saveLine}
           {status === 'IN_PROGRESS' && (
             <div className={s.scanCard}>

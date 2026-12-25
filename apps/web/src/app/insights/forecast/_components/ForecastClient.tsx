@@ -21,6 +21,7 @@ import {
 } from '@/components/insights'
 import { cn } from '@/lib/utils'
 import { getBackendUrl } from '@/lib/backend-url'
+import { fileUrl } from '@/lib/file-url'
 
 interface ForecastTrendPoint {
   date: string
@@ -144,7 +145,7 @@ export default function ForecastClient() {
     const qs = buildQuery(filterState)
     qs.set('format', 'csv')
     window.open(
-      `${getBackendUrl()}/api/insights/forecast?${qs.toString()}`,
+      fileUrl(`/api/insights/forecast?${qs.toString()}`),
       '_blank',
     )
   }

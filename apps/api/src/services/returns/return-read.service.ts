@@ -14,6 +14,7 @@ import { getRefundChannelAdapterStatus } from '../refunds/refund-publisher.servi
 import { listDueReturns, summarizeRefundDeadlines } from '../return-policies/deadline-tracker.service.js'
 import { checkReturnWindow, refundDeadlineOf, returnPolicyReader } from '../return-policies/resolver.service.js'
 import { userNames } from '../supply/inbound-user-names.js'
+import { REAL_RETURN } from './rest-of-refund.js'
 import { GOODS, goodsOf, goodsWhere, labelIsTest, MONEY, MONEY_JOB, moneyOf, moneyWhere, notForStock, type Goods, type Money } from './return-facts.js'
 
 export interface ReturnsQuery {
@@ -69,6 +70,7 @@ export async function returnsWhere(q: ReturnsQuery): Promise<Prisma.ReturnWhereI
   if (q.refundStatus) all.push({ refundStatus: q.refundStatus })
   if ((GOODS as readonly string[]).includes(q.goods ?? '')) all.push(goodsWhere(q.goods as Goods))
   if ((MONEY as readonly string[]).includes(q.money ?? '')) all.push(moneyWhere(q.money as Money))
+  all.push(REAL_RETURN)
   const search = typeof q.q === 'string' ? q.q.trim() : ''
   if (search) {
     all.push({

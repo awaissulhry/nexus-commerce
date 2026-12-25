@@ -15,6 +15,7 @@ import prisma from '../../db.js'
 import { pendingOrdersWhere } from '../fulfillment/shipment-read.service.js'
 import { generateCorrispettiviDaily } from '../corrispettivi.service.js'
 import { listDueReturns } from '../return-policies/deadline-tracker.service.js'
+import { REAL_RETURN } from '../returns/rest-of-refund.js'
 
 export const REPORT_KINDS = ['orders', 'sync-health', 'shipping', 'returns', 'refund-deadlines', 'review-requests', 'corrispettivi'] as const
 export type ReportKind = (typeof REPORT_KINDS)[number]
@@ -98,7 +99,7 @@ async function shippingReport(days: number) {
 
 async function returnsReport(days: number) {
   const since = new Date(Date.now() - days * DAY)
-  const where = { createdAt: { gte: since } }
+  const where = { createdAt: { gte: since }, ...REAL_RETURN }
   const [total, byStatus, byRefundStatus, byReason, orders, fba] = await Promise.all([
     prisma.return.count({ where }),
     prisma.return.groupBy({ by: ['status'], where, _count: { _all: true } }),

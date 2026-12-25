@@ -3,6 +3,7 @@
  * address opens the same chat, and an order page opens its chat with `?order=<orderId>`. Pure.
  */
 import { THREAD_SORTS, THREAD_VIEWS, type ThreadSort, type ThreadView } from '@nexus/shared/messages'
+import { keptTab } from '@/lib/workspaces/kept'
 
 export type Step = 'list' | 'chat' | 'order'
 export interface ChatsAddress {
@@ -62,13 +63,11 @@ export function listQuery(at: Pick<ChatsAddress, 'view' | 'sort' | 'q' | 'place'
 const START = 'nexus:messages:start:'
 /** The words the box starts with stay in this tab, never in the address. */
 export function leaveStart(orderId: string, text: string): void {
-  try { if (text.trim()) window.sessionStorage.setItem(START + orderId, text) } catch { /* The box then starts empty. */ }
+  if (text.trim()) keptTab.set(START + orderId, text)
 }
 export function takeStart(orderId: string): string {
-  try {
-    const text = window.sessionStorage.getItem(START + orderId) ?? ''
-    window.sessionStorage.removeItem(START + orderId)
-    return text
-  } catch { return '' }
+  const text = keptTab.get(START + orderId) ?? ''
+  keptTab.drop(START + orderId)
+  return text
 }
 export const chatOfOrderHref = (orderId: string): string => `/messages?order=${encodeURIComponent(orderId)}`

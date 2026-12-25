@@ -265,7 +265,9 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
     ? variantWords(bundle.product.variantWords, bundle.product.sku, ident?.parentId ?? (read.state === 'ok' ? read.parentId : null)) : null
   const title: ReactNode = bundle ? titleOf(bundle.product.name, variant) : row?.title ?? (read.state === 'reading' ? <Skeleton width={260} height={18} /> : sku)
   const subtitle: ReactNode = bundle
-    ? subtitleOf(ident?.amazonAsin && !bundle.product.amazonAsin ? { ...bundle, product: { ...bundle.product, amazonAsin: ident.amazonAsin } } : bundle, mainBin) : sku
+    ? subtitleOf(ident?.amazonAsin && !bundle.product.amazonAsin ? { ...bundle, product: { ...bundle.product, amazonAsin: ident.amazonAsin } } : bundle, mainBin)
+    // A link may carry the product's inside number; it is no SKU, so the head does not show it.
+    : /^c[a-z0-9]{24}$/.test(sku) ? 'Reading the product…' : sku
   const tags = bundle ? tagsOf(bundle) : []
   const meta: ReactNode = bundle ? (
     <>

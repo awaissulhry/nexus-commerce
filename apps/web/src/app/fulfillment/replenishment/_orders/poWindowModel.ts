@@ -1,5 +1,7 @@
 /** Purchase orders — the head of an order's window in words: what is so now and why, and the six steps. Pure. */
 import type { MilestoneStep } from '@/design-system/components/MilestoneTracker'
+import { linesOf } from '../_buying/orderModel'
+import { noPriceWords, unreadWords } from '../_buying/sizeModel'
 import { amount, daysFromToday, isoDay, longDay, plural, shortDay, signed, type Tone } from '../_buying/buyingWords'
 import type { OrderWindow, SizeRow } from '../_buying/types'
 
@@ -7,32 +9,35 @@ const person = (w: OrderWindow) => w.supplierCard?.contact ?? w.supplier?.name ?
 const near = (at: string | null | undefined, now: Date) => { if (!at) return null; const d = daysFromToday(at, now); return d === 0 ? 'today' : d === -1 ? 'yesterday' : shortDay(at, now) }
 
 export function heroOf(w: OrderWindow, now = new Date()): { tone: Tone; title: string; why: string } {
-  const goes = w.details.emailTo ? `goes to ${w.details.emailTo}` : 'goes nowhere yet: there is no e-mail address'
+  const goes = !w.mailOn && w.details.emailTo ? 'is not mailed: sending is switched off. You get a link to copy' : w.details.emailTo ? `goes to ${w.details.emailTo}` : w.details.emailTo === '' ? 'is not mailed: the e-mail field is empty. You get a link to copy' : 'goes nowhere yet: there is no e-mail address'
   const minimum = w.details.minOrderCents
   if (w.deleted) return { tone: 'neutral', title: 'In the trash', why: 'Restore it to work on it again.' }
   switch (w.next) {
     case 'pick_supplier': return { tone: 'warning', title: 'Who makes this?', why: 'Pick a supplier. The lines take their prices.' }
+    case 'add_price': return { tone: 'warning', title: 'A price is missing', why: `${noPriceWords(w.rows) ?? 'A line has no price'}. The order stays here until every line has one.` }
     case 'restore': return { tone: 'neutral', title: 'In the trash', why: 'Restore it to work on it again.' }
     case 'send': {
       if (w.state === 'waits_for_yes') {
         const why = w.yes.reason === 'LIMIT' && w.yes.limitCents != null ? `It is over the ${amount(w.yes.limitCents, 'EUR', 'auto')} limit.` : w.yes.reason === 'NO_RATE' ? `There is no rate for ${w.currency}, so nobody can say that it is under the limit.` : w.yes.reason === 'ALWAYS' ? 'Every order needs a second yes.' : 'It was sent for a second yes.'
-        return w.yes.mayApprove ? { tone: 'warning', title: 'Your yes is missing', why: `${w.made.by ? `${w.made.by} made this order. ` : ''}${why} After your yes it ${goes}.` }
+        // Who says yes must know to how much, also without the right to see money.
+        const sum = w.totalCents === undefined && w.yes.approveCents != null ? `It is ${amount(w.yes.approveCents, w.currency)}. ` : ''
+        return w.yes.mayApprove ? { tone: 'warning', title: 'Your yes is missing', why: `${w.made.by ? `${w.made.by} made this order. ` : ''}${sum}${why} After your yes it ${goes}.` }
           : { tone: 'warning', title: `Waits for ${w.yes.askedPerson ?? 'a second yes'}`, why: `${why} After their yes it ${goes}.` }
       }
       if (w.sentBackReason) return { tone: 'warning', title: 'The approver said no', why: `"${w.sentBackReason}" Change the order and send it again.` }
       if (!w.pieces) return { tone: 'info', title: 'No pieces yet', why: 'Type how many of each size.' }
-      const free = w.kind === 'SAMPLE' ? undefined : w.rows.find((r) => r.cells.some((c) => c.quantity > 0 && c.unitCostCents === 0))
-      if (free) return { tone: 'warning', title: 'A price is missing', why: `${[free.name, free.colour].filter(Boolean).join(' ')} has no price yet. Type it in "Cost each".` }
       if (!w.details.date) return { tone: 'warning', title: 'When do you want it?', why: 'Set "We want it by" first.' }
       if (minimum != null && w.totalCents != null && w.totalCents < minimum) return { tone: 'info', title: 'Ready to send', why: `It is ${amount(minimum - w.totalCents, w.currency)} under the minimum of this supplier. It ${goes}.` }
       return { tone: 'info', title: 'Ready to send', why: `${minimum != null && w.totalCents != null ? 'The minimum is reached. ' : ''}It ${goes}.${w.yes.needed && !w.yes.mayApprove ? ` ${w.yes.askedPerson ?? 'A second person'} must say yes first.` : ''}` }
     }
     case 'send_again':
       if (w.newLinkAsked) return { tone: 'warning', title: `${person(w)} asked for a new link`, why: `The old link ended. They asked ${near(w.newLinkAsked, now)}. Send the order again.` }
+      if (w.mail.word === 'change_failed') return { tone: 'danger', title: 'They do not know the change', why: `The mail with the change did not arrive. ${w.mail.reason ?? 'It came back.'} Send again, or copy the link.` }
       return w.mail.word === 'failed' ? { tone: 'danger', title: 'The mail did not arrive', why: `${w.mail.reason ?? 'It came back.'} Send again, or use another address.` }
         : { tone: 'warning', title: `${person(w)} did not open the order`, why: `It was sent ${plural(w.mail.days ?? 0, 'day')} ago. Send it again, or copy the link for WhatsApp.` }
     case 'add_email': return { tone: 'danger', title: 'This supplier has no e-mail address', why: 'Add one to send the order, or copy the link and send it yourself.' }
-    case 'by_hand': return { tone: 'warning', title: 'Approved, but not mailed', why: 'Sending mail is switched off. Copy the link and send it by phone or WhatsApp.' }
+    case 'by_hand': return w.mail.word === 'change_not_told' ? { tone: 'warning', title: 'They do not know the change', why: `${w.mailOn ? 'No mail went out.' : 'Sending mail is switched off.'} Copy the new link and send it, then press "I sent it".` }
+      : { tone: 'warning', title: 'Approved, but not mailed', why: `${w.mail.word === 'no_mail' ? 'The e-mail field was left empty.' : 'Sending mail is switched off.'} Copy the link and send it by phone or WhatsApp, then press "I sent it".` }
     case 'message':
       if (w.answer.word === 'yes') return { tone: 'success', title: `${person(w)} said yes ${near(w.answer.at, now)}`, why: `They promise ${longDay(w.due.date, now)}. Nothing to do now.` }
       if (w.state === 'confirmed' && w.answer.word === 'none') return { tone: 'success', title: 'Confirmed', why: 'A person here set it by hand. Nothing to do now.' }
@@ -50,7 +55,7 @@ export function heroOf(w: OrderWindow, now = new Date()): { tone: Tone; title: s
     case 'invoice': return { tone: 'info', title: 'All pieces are here. The invoice is missing', why: 'Type number and amount, or drop the PDF.' }
     case 'check_invoice': {
       const { differenceCents: d, expectedCents, cents } = w.invoiceForm
-      return { tone: 'warning', title: d == null ? 'The invoice differs from the order' : `The invoice is ${amount(Math.abs(d), w.currency)} ${d > 0 ? 'more' : 'less'} than the order`, why: `Order ${amount(expectedCents, w.currency)}, invoice ${amount(cents, w.currency)}. Say it is right, or ask ${person(w)}.` }
+      return { tone: 'warning', title: d == null ? 'The invoice differs from the order' : `The invoice is ${amount(Math.abs(d), w.currency)} ${d > 0 ? 'more' : 'less'} than the order`, why: expectedCents === null ? `The order has a line without a price, so nobody can compare. The invoice says ${amount(cents, w.currency)}. Say it is right, or ask ${person(w)}.` : `Order ${amount(expectedCents, w.currency)}, invoice ${amount(cents, w.currency)}. Say it is right, or ask ${person(w)}.` }
     }
     default: return w.state === 'cancelled' ? { tone: 'neutral', title: 'Cancelled', why: 'Order again makes a new one with the same lines.' } : { tone: 'success', title: 'Finished', why: 'All is here and the invoice is right.' }
   }
@@ -116,13 +121,13 @@ export function historyWords(w: OrderWindow, h: OrderWindow['history'][number]):
 /** What stands in the fields of the window. */
 export interface OrderDraft { rows: SizeRow[]; warehouseId: string | null; date: string | null; language: string; paymentTerms: string | null | undefined; notes: string | null }
 export const draftOf = (w: OrderWindow): OrderDraft => ({ rows: w.rows, warehouseId: w.details.warehouseId, date: w.details.date ? isoDay(new Date(w.details.date)) : null, language: w.details.language, paymentTerms: w.details.paymentTerms, notes: w.details.notes })
-const shape = (d: OrderDraft) => JSON.stringify([d.rows.flatMap((r) => r.cells.filter((c) => c.quantity > 0).map((c) => [c.productId ?? c.sku, c.quantity, r.costPerSize ? c.unitCostCents : r.unitCostCents ?? c.unitCostCents, c.note ?? null])), d.warehouseId, d.date, d.language, d.paymentTerms ?? null, d.notes?.trim() || null])
+const shape = (d: OrderDraft) => JSON.stringify([linesOf(d.rows).map((l) => [l.productId ?? l.sku, l.quantity, l.unitCostCents ?? null, l.freeOfCharge === true, l.note ?? null]), unreadWords(d.rows), d.warehouseId, d.date, d.language, d.paymentTerms ?? null, d.notes?.trim() || null])
 export const isChanged = (a: OrderDraft, b: OrderDraft) => shape(a) !== shape(b)
 /** The body of "Save and tell the supplier": every line, and only the head fields that changed. */
 export function changeBody(w: OrderWindow, before: OrderDraft, d: OrderDraft, reason: string) {
   return {
     version: w.version, reason,
-    items: d.rows.flatMap((r) => r.cells.filter((c) => c.quantity > 0).map((c) => { const cost = r.costPerSize ? c.unitCostCents : r.unitCostCents ?? c.unitCostCents; return { sku: c.sku, productId: c.productId, quantityOrdered: c.quantity, ...(cost == null ? {} : { unitCostCents: cost }), note: c.note ?? null } })),
+    items: linesOf(d.rows).map(({ quantity, note, ...l }) => ({ ...l, quantityOrdered: quantity, note: note ?? null })),
     head: { ...(d.date !== before.date ? { expectedDeliveryDate: d.date } : {}), ...(d.warehouseId !== before.warehouseId ? { warehouseId: d.warehouseId } : {}), ...((d.notes?.trim() || null) !== (before.notes?.trim() || null) ? { notes: d.notes?.trim() || null } : {}), ...((d.paymentTerms ?? null) !== (before.paymentTerms ?? null) ? { paymentTerms: d.paymentTerms ?? null } : {}) },
   }
 }

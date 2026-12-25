@@ -76,6 +76,13 @@ function typedNumber(value: unknown): number {
   return Number(text)
 }
 
+/**
+ * A price is in the supplier's own money when nobody says another. For a row that exists too: it kept the "EUR" of an old price
+ * under a new price in dollars (2026-12-25).
+ */
+export const inTheirMoney = <T extends Record<string, any>>(data: T, supplier: { defaultCurrency: string | null } | null | undefined): T =>
+  data.costCents == null || data.currencyCode !== undefined || !supplier?.defaultCurrency ? data : { ...data, currencyCode: supplier.defaultCurrency.toUpperCase() }
+
 // Whitelist + validate a SupplierProduct payload. Accepts cost as either
 // costCents (int) or costEur (human-friendly decimal). Returns the
 // sanitized partial or an { error } string.
@@ -97,8 +104,9 @@ export function sanitizeSupplierProductInput(
       data.costCents = c
     }
   }
-  if (body.currencyCode !== undefined) {
-    const cc = String(body.currencyCode || 'EUR').trim().toUpperCase()
+  // An empty cell says nothing: it was euro by itself, also in the list of a supplier who sells in dollars.
+  if (String(body.currencyCode ?? '').trim()) {
+    const cc = String(body.currencyCode).trim().toUpperCase()
     if (!/^[A-Z]{3}$/.test(cc)) return { error: 'currencyCode must be a 3-letter ISO code' }
     data.currencyCode = cc
   }

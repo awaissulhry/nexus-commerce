@@ -11,8 +11,14 @@ export const localeOf = (lang: PublicLang) => LOCALE[lang]
 /** An order's day has no hour: "14 Feb 2027" is the 14th for everybody. */
 export const dayWords = (at: string, lang: PublicLang, year = true) => new Intl.DateTimeFormat(LOCALE[lang], { timeZone: 'UTC', day: 'numeric', month: lang === 'zh' ? 'long' : 'short', ...(year ? { year: 'numeric' as const } : {}) }).format(new Date(at))
 
+/** "1.200" and "4.068,00 €" for an Italian supplier: there "1,200" is one and a bit. */
+export const countWords = (n: number, lang: PublicLang) => new Intl.NumberFormat(LOCALE[lang], { useGrouping: true }).format(n)
+export function moneyWords(cents: number, currency: string, lang: PublicLang): string {
+  try { return new Intl.NumberFormat(LOCALE[lang], { style: 'currency', currency, currencyDisplay: 'narrowSymbol', useGrouping: true }).format(cents / 100) } catch { return `${countWords(cents / 100, lang)} ${currency}` }
+}
+
 const EN = {
-  hello: 'Purchase order for you', by: 'We need it by', to: 'Send it to', pay: 'Payment', pieces: 'pieces', each: 'each', total: 'Total', note: 'Note', pdf: 'PDF', yourNumber: 'Your number', andSize: '+ size', notSet: 'Not set',
+  hello: 'Purchase order for you', by: 'We need it by', to: 'Send it to', pay: 'Payment', pieces: 'pieces', piece: 'piece', each: 'each', total: 'Total', note: 'Note', pdf: 'PDF', yourNumber: 'Your number', andSize: '+ size', notSet: 'Not set', free: 'Free of charge', notKnown: 'Not known',
   yes: 'Confirm', other: 'Other date', no: 'Decline', back: 'Back', askDate: 'When can you deliver?', sendDate: 'Confirm with this date', pickDate: 'Pick a day first', ref: 'Your order number (if you have one)',
   why: 'Why not?', weekdays: ['S', 'M', 'T', 'W', 'T', 'F', 'S'], lastMonth: 'Previous month', nextMonth: 'Next month',
   reasons: ['Material is sold out', 'Not enough time', 'Price is not right', 'Other reason'], sendNo: 'Send: we decline',
@@ -34,7 +40,7 @@ export type WordKey = Exclude<keyof PublicWords, 'reasons' | 'weekdays'>
 export const WORDS: Record<PublicLang, PublicWords> = {
   en: EN,
   it: {
-    hello: 'Un ordine per voi', by: 'Ci serve entro', to: 'Consegna a', pay: 'Pagamento', pieces: 'pezzi', each: 'al pezzo', total: 'Totale', note: 'Nota', pdf: 'PDF', yourNumber: 'Vostro codice', andSize: '+ taglia', notSet: 'Non indicato',
+    hello: 'Un ordine per voi', by: 'Ci serve entro', to: 'Consegna a', pay: 'Pagamento', pieces: 'pezzi', piece: 'pezzo', each: 'al pezzo', total: 'Totale', note: 'Nota', pdf: 'PDF', yourNumber: 'Vostro codice', andSize: '+ taglia', notSet: 'Non indicato', free: 'Gratuito', notKnown: 'Non noto',
     yes: 'Conferma', other: 'Altra data', no: 'Rifiuta', back: 'Indietro', askDate: 'Quando potete consegnare?', sendDate: 'Conferma con questa data', pickDate: 'Prima scegliete un giorno', ref: 'Il vostro numero d’ordine (se c’è)',
     why: 'Perché no?', weekdays: ['D', 'L', 'M', 'M', 'G', 'V', 'S'], lastMonth: 'Mese prima', nextMonth: 'Mese dopo',
     reasons: ['Materiale esaurito', 'Troppo poco tempo', 'Il prezzo non è giusto', 'Altro motivo'], sendNo: 'Invia: rifiutiamo',
@@ -51,7 +57,7 @@ export const WORDS: Record<PublicLang, PublicWords> = {
     notSaved: 'La risposta non è arrivata. Premete di nuovo.', moving: 'La merce di questo ordine è già in viaggio. Scrivete al cliente.', questions: 'Domande?', buyer: 'Il cliente',
   },
   zh: {
-    hello: '给您的采购订单', by: '交货日期', to: '送货地址', pay: '付款', pieces: '件', each: '每件', total: '合计', note: '备注', pdf: 'PDF', yourNumber: '您的货号', andSize: '+ 尺码', notSet: '未注明',
+    hello: '给您的采购订单', by: '交货日期', to: '送货地址', pay: '付款', pieces: '件', piece: '件', each: '每件', total: '合计', note: '备注', pdf: 'PDF', yourNumber: '您的货号', andSize: '+ 尺码', notSet: '未注明', free: '免费', notKnown: '未知',
     yes: '确认', other: '其他日期', no: '拒绝', back: '返回', askDate: '您什么时候可以交货？', sendDate: '按此日期确认', pickDate: '请先选择日期', ref: '您的订单号（如有）',
     why: '为什么拒绝？', weekdays: ['日', '一', '二', '三', '四', '五', '六'], lastMonth: '上个月', nextMonth: '下个月',
     reasons: ['材料缺货', '时间不够', '价格不对', '其他原因'], sendNo: '发送：我们拒绝',

@@ -32,6 +32,12 @@ export async function mayApproveOrders(request: FastifyRequest): Promise<boolean
   try { await assertRequestPermission(request, 'po.approve'); return true } catch { return false }
 }
 
+/** The supplier's link reads every price and answers in the supplier's name: for people who may make orders AND see that money. */
+export async function mayCopyLink(request: FastifyRequest): Promise<boolean> {
+  try { await assertRequestPermission(request, 'po.create') } catch { return false }
+  return maySeeSupplierMoney(request)
+}
+
 /** May this person see what we pay suppliers? Asked where the ORDER of rows or a filter would tell it. */
 export async function maySeeSupplierMoney(request: FastifyRequest): Promise<boolean> {
   // The same two rights as the field filter: "all money" opens this part too.

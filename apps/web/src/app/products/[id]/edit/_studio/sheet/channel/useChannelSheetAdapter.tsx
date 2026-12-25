@@ -40,6 +40,7 @@ import { mediaGridTransfer } from '../../media/mediaGridTransfer';
 import { mediaListingName, useProductMediaEditor, withProductMediaColumn } from '../../media/productMediaColumn';
 import { withSheetGroups } from '../sheetGroups';
 import { useHeaderPaste } from '@/design-system/grid/sheet/headerPaste';
+import { withoutClipboardEnd } from '@/app/_shared/paste/withoutClipboardEnd';
 import { isSlotListKey } from '@/design-system/grid/editors/slotList';
 import { acknowledgePendingEdits, expandSlotListKeys, queuePendingEdit, revertPendingEdit, slotListKeyOfSlot, slotListRefusal, withSlotListColumns } from '../slotListColumns';
 import { CellSaveTracker, IdentityBand, ProvenanceMark, SheetWriter, bandColSpan, landOnCell, type ColDef, type ICellRendererParams, type FormulaCandidate, type FormulaWiring } from '@/design-system/grid';
@@ -864,7 +865,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     const headerPaste = useHeaderPaste<ChannelSheetRow>(gridColumns.map(column => ({ colId: column.key, headerName: column.label })), (message, tone) => toast(message, tone));
     // Add rows — a paste on an empty row's SKU fills the empty rows; any other paste is the header-aware one.
     // Amazon Business (step 5 Part 4): a paste that reaches the B2B pair says it is set on the Matrix (`businessColumns.ts`).
-    const pasteIntoNewRows = useMemo(() => withBusinessPaste(newRowsPaste(newRows.store, headerPaste.processDataFromClipboard), sayBusinessReadOnly), [newRows.store, headerPaste.processDataFromClipboard, sayBusinessReadOnly]);
+    const pasteIntoNewRows = useMemo(() => withoutClipboardEnd(withBusinessPaste(newRowsPaste(newRows.store, headerPaste.processDataFromClipboard), sayBusinessReadOnly)), [newRows.store, headerPaste.processDataFromClipboard, sayBusinessReadOnly]);
     // The Matrix tab. An edit still on its way is saved first, or the studio says what holds the page (`placeChange.ts`).
     const openMatrix = () => languageScope.setTab('matrix');
     const onBusinessKey = (event: { event?: Event | null; column?: unknown; data?: ChannelSheetRow }): boolean => {
@@ -1313,6 +1314,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
             noRowsOverlayComponentParams: emptyState,
             ...shopifyClipboard,
             processDataFromClipboard: pasteIntoNewRows,
+            suppressLastEmptyLineOnPaste: true,
             defaultColDef: headerPaste.defaultColDef,
             rowData: gridRows,
             columnDefs: allColumnDefs,

@@ -111,14 +111,14 @@ export function ShipmentTile({ row, href, picked, onOpen }: { row: DeskRow; href
       </span>
       <span className={s.tileUnits}>
         <span className={s.big}>{row.received}</span>
-        <span className={s.muted}>of {row.expected} units</span>
+        <span className={s.muted}>of {row.expected} units{row.over > 0 ? ` · ${row.over} too many` : ''}</span>
       </span>
       <span className={s.tileBar}>
         <StageBar
           variant="meter"
           size="sm"
           label={`${row.name} received`}
-          max={Math.max(row.expected, row.received, 1)}
+          max={Math.max(row.expected, 1)}
           segments={[{ id: 'in', label: 'received', value: row.received, tone: 'good' }]}
           words={<span className="nds-vh">{row.received} of {row.expected} received</span>}
           wordsText={`${row.received} of ${row.expected} received`}
@@ -316,7 +316,7 @@ export function DoneSummaryModal({ summary, onClose, qcHref, onKeepOpen, onClose
     >
       <div className={s.dialog}>
         <div className={s.facts}>
-          <Fact label="Received" value={`${summary.received} of ${summary.expected}`} sub={`${summary.percent} %`} />
+          <Fact label="Received" value={`${summary.received} of ${summary.expected}`} sub={summary.receivedWords} />
           <Fact label="Into stock" value={summary.intoStock} sub={summary.stockWords} />
           <Fact label="In Quality check" value={summary.qc} sub={summary.qcWords} />
           <Fact label="Still to come" value={summary.toGo} sub={summary.toGoWords} />

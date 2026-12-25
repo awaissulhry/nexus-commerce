@@ -27,6 +27,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 import prisma from '../db.js'
 import type { Prisma } from '@prisma/client'
 import { afterStockMovementCommit, applyStockMovementInTx, InsufficientStockError, recascadeProduct, type StockMovementTxResult } from './stock-movement.service.js'
+import { recheckSupply } from './supply/supply-change.service.js'
 import { lockProductStock } from './stock-lock.js'
 import { pooledNow, PoolHoldError, PooledProductError } from './stock-pool/pool-guard.js'
 import { consumePoolHolds, releasePoolHolds, reportPoolOrderRefusal } from './stock-pool/order-routing.js'
@@ -259,6 +260,8 @@ export function recascadeHeldProducts(
 ): void {
   const products = [...new Set(productIds)].filter(Boolean).sort()
   if (products.length > 0) void recascadeEach(products, opts)
+  // A hold takes pieces out of what can be sold: the SKU can be Out or Low by it, or fine again.
+  recheckSupply(products, 'movement')
 }
 
 async function recascadeEach(products: string[], opts: { reason?: 'ORDER_PLACED' | 'MANUAL_ADJUSTMENT'; referenceId?: string; actor?: string }) {

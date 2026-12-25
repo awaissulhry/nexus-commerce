@@ -62,15 +62,15 @@ export const TODO_STEPS: readonly StepId[] = ['answer', 'check', 'pay', 'look']
 // ── What each channel lets a tool do ────────────────────────────────
 
 /** true = Nexus can do it there. A sentence = it cannot, and the next best way. */
-export interface ChannelCan { page: string; yes: true | string; label: true | string; here: true | string; pay: true | string; swap: true | string; write: true | string; /** The most that may be taken off, in percent. */ offMax: number; offWords: string }
+export interface ChannelCan { page: string; yes: true | string; label: true | string; here: true | string; pay: true | string; swap: true | string; write: true | string; /** The most that may be taken off, in percent. */ offMax: number; offWords: string; /** A fee on the money back, after the 14 days of the law. A sentence = this channel allows none, so none is ever taken, whatever a rule says. */ fee: true | string }
 const BY_MESSAGE = 'Send it in the chat.'
 export const RETURN_CAN: Record<string, ChannelCan> = {
-  AMAZON: { page: 'Seller Central', yes: 'Amazon lets no tool do this. Do it in Seller Central.', label: 'Amazon sends its own label.', here: 'Amazon has no “it is here”. We note it here only.', pay: 'Amazon lets no tool pay. Pay it in Seller Central, then press “I have paid it”.', swap: 'Amazon has no swap. Take the return, and the buyer orders the new size.', write: 'Amazon allows no note for this.', offMax: 100, offWords: 'Amazon takes a lower amount only with the grade and a photo.' },
-  EBAY: { page: 'eBay', yes: true, label: 'eBay takes a label only on its own page. Add it there.', here: true, pay: true, swap: true, write: true, offMax: 50, offWords: 'eBay allows up to 50 %, when our seller level is good.' },
-  SHOPIFY: { page: 'Shopify', yes: true, label: true, here: 'Shopify has no “it is here”. We note it here only.', pay: true, swap: true, write: true, offMax: 100, offWords: 'Only for use that goes further than trying it on.' },
-  ETSY: { page: 'Etsy', yes: 'Etsy lets no tool do this. Do it on Etsy.', label: `Etsy takes no label from us. ${BY_MESSAGE}`, here: 'Etsy has no “it is here”. We note it here only.', pay: 'Etsy lets no tool pay. Pay it on Etsy, then press “I have paid it”.', swap: true, write: 'Etsy lets no tool write. Copy the text.', offMax: 100, offWords: 'Only for use that goes further than trying it on.' },
+  AMAZON: { page: 'Seller Central', yes: 'Amazon lets no tool do this. Do it in Seller Central.', label: 'Amazon sends its own label.', here: 'Amazon has no “it is here”. We note it here only.', pay: 'Amazon lets no tool pay. Pay it in Seller Central, then press “I have paid it”.', swap: 'Amazon has no swap. Take the return, and the buyer orders the new size.', write: 'Amazon allows no note for this.', offMax: 100, offWords: 'Amazon takes a lower amount only with the grade and a photo.', fee: 'Amazon allows no fee.' },
+  EBAY: { page: 'eBay', yes: true, label: 'eBay takes a label only on its own page. Add it there.', here: true, pay: true, swap: true, write: true, offMax: 50, offWords: 'eBay allows up to 50 %, when our seller level is good.', fee: 'eBay allows no fee.' },
+  SHOPIFY: { page: 'Shopify', yes: true, label: true, here: 'Shopify has no “it is here”. We note it here only.', pay: true, swap: true, write: true, offMax: 100, offWords: 'Only for use that goes further than trying it on.', fee: true },
+  ETSY: { page: 'Etsy', yes: 'Etsy lets no tool do this. Do it on Etsy.', label: `Etsy takes no label from us. ${BY_MESSAGE}`, here: 'Etsy has no “it is here”. We note it here only.', pay: 'Etsy lets no tool pay. Pay it on Etsy, then press “I have paid it”.', swap: true, write: 'Etsy lets no tool write. Copy the text.', offMax: 100, offWords: 'Only for use that goes further than trying it on.', fee: true },
 }
-const OTHER: ChannelCan = { page: 'the shop', yes: 'Nexus cannot do this there. Do it in the shop.', label: `Send the label yourself. ${BY_MESSAGE}`, here: 'We note it here only.', pay: 'Nexus cannot pay there. Pay it in the shop, then press “I have paid it”.', swap: true, write: 'Copy the text.', offMax: 100, offWords: 'Only for use that goes further than trying it on.' }
+const OTHER: ChannelCan = { page: 'the shop', yes: 'Nexus cannot do this there. Do it in the shop.', label: `Send the label yourself. ${BY_MESSAGE}`, here: 'We note it here only.', pay: 'Nexus cannot pay there. Pay it in the shop, then press “I have paid it”.', swap: true, write: 'Copy the text.', offMax: 100, offWords: 'Only for use that goes further than trying it on.', fee: true }
 export const canOf = (channel: string): ChannelCan => RETURN_CAN[channel.toUpperCase()] ?? OTHER
 
 // ── A return in a list ──────────────────────────────────────────────
@@ -176,6 +176,10 @@ export const RETURN_VIEWS = { all: 'All', open: 'Open', paid: 'Paid back', swapp
 export type ReturnView = keyof typeof RETURN_VIEWS
 export const RETURN_SORTS = { newest: 'Newest', oldest: 'Oldest', clock: 'Clock', cost: 'Costs us most', paid: 'Highest price' } as const
 export type ReturnSort = keyof typeof RETURN_SORTS
+/** "All returns" shows the returns of so many days until a person wants all. */
+export const RETURN_LIST_DAYS = 90
+/** So many are read at once, the newest. */
+export const RETURN_LIST_MAX = 10_000
 export interface AllReturns {
   readAt: string
   rows: ReturnRow[]
@@ -183,7 +187,12 @@ export interface AllReturns {
   page: number
   pageSize: number
   views: Array<{ id: ReturnView; label: string; count: number }>
-  days: number
+  /** The list holds the returns of so many days and all that are open; null = of all time (a search always looks everywhere). */
+  days: number | null
+  /** Returns that the days leave out. */
+  older: number
+  /** More returns than one answer holds: the newest stand here. */
+  cut: boolean
   pieces: number
   choices: { channels: Array<{ id: string; name: string }>; countries: Array<{ id: string; name: string }>; reasons: Array<{ id: ReasonId; name: string }> }
   seesMoney: boolean
@@ -194,7 +203,7 @@ export interface AllReturns {
 
 /** One line of "What happens": a sign, bold words, a line under them. */
 export interface Happens { icon: 'stock' | 'no_stock' | 'shelf' | 'money' | 'card' | 'mail' | 'paper' | 'safe' | 'truck' | 'label' | 'clock' | 'claim' | 'open'; words: string; sub: string }
-export interface PayPiece { itemId: string; name: string; size: string | null; image: string | null; quantity: number; grade: GradeId | null; paid: Money | null; to: Money }
+export interface PayPiece { itemId: string; name: string; size: string | null; image: string | null; quantity: number; grade: GradeId | null; paid: Money | null; /** What is taken off this piece for wear. */ offPercent: number; to: Money }
 export type PayHow = 'CARD' | 'STORE_CREDIT' | 'BANK'
 export interface PayQuestion {
   returnId: string
@@ -210,11 +219,12 @@ export interface PayQuestion {
   /** The goods are not here, or not checked: said, not forbidden. */
   warn: string | null
   pieces: PayPiece[]
-  offPercent: number
+  /** One percent for all pieces; null = the grades are not the same, and each piece has its own. */
+  offPercent: number | null
   offChoices: number[]
   offWords: string
-  /** The first shipping. `cents` null = the channel did not say. */
-  firstShipping: { cents: number | null; on: boolean; words: string }
+  /** The first shipping. `cents` null = the channel did not say. `sure` false = the whole order comes back and this sum was paid without a name: a person says if it is the shipping. */
+  firstShipping: { cents: number | null; on: boolean; sure: boolean; words: string }
   wayBack: { cents: number | null; by: 'US' | 'BUYER'; words: string }
   /** A fee after the 14 days, from Rules. */
   feeCents: number
@@ -327,6 +337,8 @@ export interface ReturnWindow {
   money: {
     lines: Array<{ words: string; amount: string }>
     total: { words: string; amount: string } | null
+    /** Paid once, and not all of it: what is left, and the page where a person pays it. */
+    more: { words: string; page: { url: string; words: string } | null } | null
     note: string
     /** Every payment and try, newest first. */
     history: Array<{ id: string; at: string; words: string; sub: string | null; tone: Tone; creditNote: string | null; canNumber: boolean }>
@@ -432,14 +444,14 @@ export const RULE_COLUMNS = { AMAZON: 'Amazon, we ship', AMAZON_SHIPS: 'Amazon s
 export type RuleColumn = keyof typeof RULE_COLUMNS
 export const RULE_LINES = {
   days: { name: 'Days to send back', says: 'the law: 14 at least' }, whoPays: { name: 'Who pays the way back', says: 'size or changed mind' }, ourFault: { name: 'Broken or wrong item', says: 'who pays the way back' },
-  autoYes: { name: 'Say yes by itself', says: 'inside the days, not broken' }, autoLabel: { name: 'Label by itself', says: 'with the yes' }, keepIt: { name: 'Cheap goods: keep it', says: 'money back, no parcel' },
-  payAfter: { name: 'Pay after the check', says: 'new or like new' }, fee: { name: 'Fee on the money back', says: 'only after the 14 days' }, note: { name: 'Note “it is here”', says: 'sent through Messages' },
+  autoYes: { name: 'Say yes by itself', says: 'inside the days, not broken' }, lookFirst: { name: 'Dear goods: ask me first', says: 'no yes by itself from this price' }, autoLabel: { name: 'Label by itself', says: 'with the yes' }, keepIt: { name: 'Cheap goods: keep it', says: 'money back, no parcel' },
+  payAfter: { name: 'Pay after the check', says: 'new or like new' }, moneyBack: { name: 'Money back within', says: 'the clock, from the day they ask' }, fee: { name: 'Fee on the money back', says: 'only after the 14 days' }, note: { name: 'Note “it is here”', says: 'sent through Messages' },
   swapFree: { name: 'Swap the size', says: 'who pays the way back' }, swapLeaves: { name: 'The new size leaves', says: 'when they swap' },
 } as const
 export type RuleLine = keyof typeof RULE_LINES
 /** `lock` = the channel or the law decides, and says what. Else `value` is ours, and `choices` what it may be. */
 export type RuleCell = { lock: string } | { value: string | number | boolean; choices?: Array<{ value: string | number; label: string }>; held?: string }
-export interface ReturnExceptionView { id: string; name: string; on: boolean; says: string; channels: string[]; countries: string[]; productTypes: string[]; boughtFrom: string | null; boughtTo: string | null; companies: boolean; windowDays: number | null; backUntil: string | null; askFirst: boolean; feePercent: number | null; notTaken: boolean }
+export interface ReturnExceptionView { id: string; name: string; on: boolean; says: string; channels: string[]; countries: string[]; productTypes: string[]; boughtFrom: string | null; boughtTo: string | null; companies: boolean; windowDays: number | null; backUntil: string | null; askFirst: boolean; feePercent: number | null; notTaken: boolean; /** Something in it does not count, and why: a fee where the channel allows none. */ warn: string | null }
 export interface GradeRule { grade: GradeId; place: PlaceId; offPercent: number }
 /** `country` = where the buyer is ("*" = every other country). The label for the way back leads here. */
 export interface ReturnAddressInput { country: string; name: string; address: string; address2?: string | null; postalCode: string; city: string; toCountry: string }
@@ -451,6 +463,8 @@ export interface ReturnRules {
   readAt: string
   version: number
   lines: Array<{ id: RuleLine; name: string; says: string; cells: Record<RuleColumn, RuleCell> }>
+  /** The rules of a whole channel that a person switched off on the old page Policies: the start rules count, and this one can go on again. */
+  off: Array<{ id: string; column: RuleColumn; name: string; says: string }>
   exceptions: ReturnExceptionView[]
   grades: GradeRule[]
   reasons: Array<{ id: ReasonId; name: string; amazon: string; ebay: string; shopify: string; pieces: number }>

@@ -2,12 +2,11 @@
 
 /** The connection of one account: the sign-in and its keys with their ends, name and colour, what Nexus may do, the markets, the calls. */
 import { useState } from 'react'
-import { Check, CircleAlert, Clock, KeyRound, Lock, Pencil, RefreshCw, RotateCcw, Share2, Star, TriangleAlert, Unplug } from 'lucide-react'
+import { Check, CircleAlert, Clock, KeyRound, Pencil, RefreshCw, RotateCcw, Share2, Star, TriangleAlert, Unplug } from 'lucide-react'
 import { StageBar } from '@/design-system/charts/stage-bar'
-import { Banner, Disclosure, KeyValue, SummaryTable } from '@/design-system/components'
-import { Button, Checkbox, ColorSwatchPicker, Input, Pill, Skeleton, Tag } from '@/design-system/primitives'
+import { Banner, Disclosure, KeyValue } from '@/design-system/components'
+import { Button, ColorSwatchPicker, Input, Pill, Skeleton, Tag } from '@/design-system/primitives'
 import { useProfileScope } from '@/app/_shared/ProfileScope'
-import { listingsMarketHref } from '@/app/listings/_readiness/readinessScope'
 import { AppSecretsCard } from '@/app/settings/channels/AppSecretsCard'
 import { AssignAccountProfileDialog } from '@/app/settings/channels/AssignAccountProfileDialog'
 import { useAccounts } from '@/app/settings/channels/channels-data'
@@ -22,6 +21,7 @@ import { get, send, useRead } from '../_lib/api'
 import type { ConnectionView, DeskAccount, KeyView } from '../_lib/types'
 import { accountTitle, agoWords, clock, count, dateWords, dayWords, leftWords, momentWords } from '../_lib/words'
 import { DisconnectWindow } from './DisconnectWindow'
+import { MarketsCard } from './MarketsCard'
 import { MessagesCard } from './MessagesCard'
 import s from './connection.module.css'
 
@@ -139,16 +139,7 @@ export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onCh
         <p className={s.note}>You add a right by signing in again.</p>
       </section>
 
-      {!ads && <section className={`${s.card} ${s.wide}`} aria-label="Markets">
-        <header><h3>Markets</h3><span className={s.muted}>Times are the last good ones</span></header>
-        {c.markets.length === 0 ? <p className={s.quiet}>No live listing and no order on this account yet.</p> : (
-          <SummaryTable label="Markets" density="compact" columns={['Market', 'Live listings', 'With a fault', 'Stock and prices sent', 'Last order in', 'Use this market']} rows={c.markets.map((m) => ({ id: m.market, cells: [
-            <Link key="m" className={s.more} href={listingsMarketHref(account.channel, m.market)}>{m.name}</Link>, count(m.live), m.wrong ? <Link key="w" className={s.more} href={listingsMarketHref(account.channel, m.market)}>{count(m.wrong)}</Link> : '0', m.sentAt ? agoWords(new Date(m.sentAt), now) : 'Not known', m.orderAt ? `${dayWords(new Date(m.orderAt), now)} ${clock(new Date(m.orderAt))}` : 'Not known',
-            <span key="u" className={s.locked}><Checkbox checked disabled readOnly aria-label={`Use ${m.name}`} /> <Lock size={12} aria-hidden /></span>,
-          ] }))} />
-        )}
-        <p className={s.note}><Tag>Not in use yet</Tag> The ticks change nothing today, so they are locked. All markets of the account are read.</p>
-      </section>}
+      {!ads && <MarketsCard account={account} markets={c.markets} held={held} onChanged={changed} onDone={onDone} />}
       {ads && <section className={`${s.card} ${s.wide}`} aria-label="Ads">
         <header><h3>Ads</h3></header>
         <p className={s.quiet}>What Nexus reads and changes in this account stands in Advertising, with the switches for live changes.</p>

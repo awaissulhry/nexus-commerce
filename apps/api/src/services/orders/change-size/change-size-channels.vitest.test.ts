@@ -151,7 +151,7 @@ describe('🔴 what a channel reads from us goes by its own line, never by the n
     await change(order, '43')
     const invoice = await inside(() => invoiceHtml(order.id))
     expect([invoice.includes('BOOTS-42'), invoice.includes('BOOTS-43')]).toEqual([true, false])
-    expect(await inside(() => packingSlipHtml(order.id))).toMatch(/BOOTS-43<br><small>Ordinato · Ordered: BOOTS-42/)
+    expect(await inside(() => packingSlipHtml(order.id))).toMatch(/<td>BOOTS-43<\/td>\s*<td>[^<]+<br><small>Ordinato · Ordered: BOOTS-42/)
     const parcel = await ship(await orderOf('7001'))
     const customs = await inside(() => customsDeclarationHtml(parcel.id))
     const paper = typeof customs === 'string' ? customs : customs.html

@@ -17,12 +17,12 @@ const HOUR = 3_600_000
 export const LAST_DAY_MS = 24 * HOUR
 
 export type NeedKind =
-  | 'CANCEL_NOT_SURE' | 'CHANGE_NOT_SURE' | 'BUYER_CANCELS' | 'WANTS_SIZE' | 'BLOCKED_BUYER' | 'RISKY_BUYER' | 'OLD_MARK' | 'NO_STOCK' | 'NO_PRODUCT' | 'LABEL_PROBLEM' | 'NOT_SENT' | 'BUYER_WROTE' | 'ON_HOLD'
+  | 'CANCELLED_BUT_SHIPPED' | 'CANCEL_NOT_SURE' | 'CHANGE_NOT_SURE' | 'BUYER_CANCELS' | 'WANTS_SIZE' | 'BLOCKED_BUYER' | 'RISKY_BUYER' | 'OLD_MARK' | 'NO_STOCK' | 'NO_PRODUCT' | 'LABEL_PROBLEM' | 'NOT_SENT' | 'BUYER_WROTE' | 'ON_HOLD'
   | 'ADDRESS' | 'CUSTOMS' | 'TAX_CODE' | 'TWO_SIZES' | 'SIZE_ASKED' | 'ADDRESS_ASKED' | 'CANCEL_ASKED' | 'HELD_UNTIL' | 'PUT_ASIDE'
 
 /** The chips of Needs you, in their order. Several kinds can share a chip. */
 export const NEED_CHIPS: ReadonlyArray<{ id: string; label: string; kinds: readonly NeedKind[] }> = [
-  { id: 'stock', label: 'No stock', kinds: ['NO_STOCK', 'NO_PRODUCT'] }, { id: 'wrote', label: 'Buyer wrote', kinds: ['BUYER_WROTE', 'NOT_SENT'] }, { id: 'size', label: 'Another size', kinds: ['WANTS_SIZE', 'CHANGE_NOT_SURE'] }, { id: 'cancel', label: 'Cancel', kinds: ['BUYER_CANCELS', 'CANCEL_NOT_SURE', 'CANCEL_ASKED'] },
+  { id: 'stock', label: 'No stock', kinds: ['NO_STOCK', 'NO_PRODUCT'] }, { id: 'wrote', label: 'Buyer wrote', kinds: ['BUYER_WROTE', 'NOT_SENT'] }, { id: 'size', label: 'Another size', kinds: ['WANTS_SIZE', 'CHANGE_NOT_SURE'] }, { id: 'cancel', label: 'Cancel', kinds: ['BUYER_CANCELS', 'CANCELLED_BUT_SHIPPED', 'CANCEL_NOT_SURE', 'CANCEL_ASKED'] },
   { id: 'two', label: 'Two sizes', kinds: ['TWO_SIZES'] }, { id: 'asked', label: 'No answer yet', kinds: ['SIZE_ASKED', 'ADDRESS_ASKED'] }, { id: 'risk', label: 'Risky buyer', kinds: ['RISKY_BUYER', 'BLOCKED_BUYER', 'OLD_MARK'] }, { id: 'hold', label: 'On hold', kinds: ['ON_HOLD', 'HELD_UNTIL', 'PUT_ASIDE'] },
   { id: 'tax', label: 'Tax code', kinds: ['TAX_CODE'] }, { id: 'address', label: 'Address', kinds: ['ADDRESS'] }, { id: 'label', label: 'Label', kinds: ['LABEL_PROBLEM', 'CUSTOMS'] },
 ]
@@ -75,6 +75,8 @@ export interface NeedFacts {
   left: boolean
   closed: boolean
   cancel: { state: 'ASKED' | 'NOT_SURE'; since: Date | null } | null
+  /** Cancelled in Nexus, but the channel says that it shipped (cancelled-but-shipped.ts). */
+  cancelledButShipped?: boolean
   /** Another size was asked for at the shop, and nobody knows yet if the order says it now. */
   change: { state: 'ASKED' | 'NOT_SURE' } | null
   /** The parcel waits (order-wait.ts). */
@@ -118,10 +120,15 @@ const TOPIC_TITLES: Record<string, string> = {
 
 /** Every reason this order waits, the most important first. Empty = nothing stops it. */
 export function needsOf(f: NeedFacts, now: Date, timeZone = 'Europe/Rome'): Need[] {
-  if (f.closed) return []
+  if (f.closed && !f.cancelledButShipped) return []
   const out: Need[] = []
   const add = (kind: NeedKind, need: Omit<Need, 'kind' | 'chip' | 'turn' | 'by'> & { turn?: Need['turn']; by?: Date | null }) =>
     out.push({ kind, chip: chipOf(kind), turn: need.turn ?? 'YOU', tone: need.tone, title: need.title, short: need.short, verbs: need.verbs, by: (need.by === undefined ? f.shipBy : need.by)?.toISOString() ?? null })
+  // It is over in Nexus and not in the world: this alone is said, whatever else the order lacks.
+  if (f.cancelledButShipped) {
+    add('CANCELLED_BUT_SHIPPED', { tone: 'danger', title: `Cancelled in Nexus, but ${f.channelName} says it shipped`, short: `Look at the order on ${f.channelName}, then say what you saw`, verbs: [{ id: 'answer_cancel', label: 'Say what you saw' }, { id: 'look_channel', label: `Open on ${f.channelName}` }] })
+    return out
+  }
   const write: Verb = f.chat?.copyOnly || f.channel === 'ETSY' ? { id: 'open_messages', label: 'Write' } : { id: 'write', label: 'Write' }
   const label: Verb[] = f.stock?.short.length || f.hasLabel || f.wait || f.hold || f.block || f.cancel || f.change ? [] : [{ id: 'label', label: 'Print label' }]
   const lastDay = (until: Date) => until.getTime() - now.getTime() <= LAST_DAY_MS

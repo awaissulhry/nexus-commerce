@@ -4,7 +4,7 @@
  * delivery-based) and its first try stays inside day 4–30; "Shipped by" is Amazon's FBA / FBM. Pure; tested in
  * ruleForm.vitest.test.ts.
  *
- * N3 — the rule's own e-mail text: per language (Italian, English) the standard text or this rule's own subject and
+ * N3 — the rule's own e-mail text: per language (the five our e-mails go out in) the standard text or this rule's own subject and
  * text. Only a Shopify rule shows it (Amazon sends its own e-mail, eBay none). A language left on the standard text, or
  * own text equal to it, sends nothing of its own, so no buyer's e-mail changes until a person writes and saves a text.
  * The live check is @nexus/shared/review-request-text — the same one the API refuses a save with.
@@ -88,6 +88,9 @@ export interface RuleForm {
 /** Every language on the standard text (an own text starts from it). */
 export const STANDARD_FORM_TEXT: FormEmailText = {
   it: { mode: 'standard', ...STANDARD_REQUEST_TEXT.it },
+  de: { mode: 'standard', ...STANDARD_REQUEST_TEXT.de },
+  fr: { mode: 'standard', ...STANDARD_REQUEST_TEXT.fr },
+  es: { mode: 'standard', ...STANDARD_REQUEST_TEXT.es },
   en: { mode: 'standard', ...STANDARD_REQUEST_TEXT.en },
 }
 

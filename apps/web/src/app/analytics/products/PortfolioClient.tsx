@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation'
 import { useRouter, usePathname } from '@/lib/workspaces/navigation'
 import { AlertTriangle, Download } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
+import { fileUrl } from '@/lib/file-url'
 
 interface PortfolioRow {
   id: string
@@ -98,7 +99,7 @@ export function PortfolioClient({
     router.push(`${pathname}?${params.toString()}`)
   }
 
-  const exportUrl = `${getBackendUrl()}/api/analytics/portfolio?format=csv&limit=500`
+  const exportUrl = fileUrl('/api/analytics/portfolio?format=csv&limit=500')
 
   return (
     <div className="space-y-6">

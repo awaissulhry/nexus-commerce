@@ -66,7 +66,7 @@ import s from './insights.module.css'
 const PATH = stockHref('insights')
 const SUBTITLE = 'What ran out, what does not move, what was written off.'
 const READ_WORDS = 'The server did not answer. Nothing was changed.'
-const MARKED_HELD = comingLater('a mark is a note in Nexus notifications; no list reads the marks back yet')
+const MARKED_HELD = comingLater('a list of what you marked. Today a mark is a note in your notifications')
 const VALUE_HELD = 'Coming later: needs the cost per write-off kept on the movement. Units are exact today.'
 const BRAND_HELD = 'By brand: Coming later — the stockout read carries no brand.'
 const OUT_ID: NonNullable<NexusGridProps<StockoutRow>['getRowId']> = (p) => p.data.id

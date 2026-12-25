@@ -16,12 +16,22 @@ import { formulaDatabase } from '../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
+/** How many times the read behind the status rule fails. */
+const busy = { reads: 0 }
 vi.mock('../../db.js', async () => {
   const { contextualDatabase } = await import('../../lib/database-context.js')
   let wrapped: object | null = null
   return {
     default: new Proxy({}, {
-      get: (_target, property) => Reflect.get((wrapped ??= contextualDatabase(database.client as never)), property),
+      get: (_target, property) => {
+        const real = Reflect.get((wrapped ??= contextualDatabase(database.client as never)), property)
+        if (property !== 'inboundShipment' || busy.reads === 0) return real
+        // The read of the status rule (it alone asks for the problems) finds no free connection.
+        return new Proxy(real, { get: (target, name) => name !== 'findUnique' ? Reflect.get(target, name) : async (args: { include?: { discrepancies?: unknown } }) => {
+          if (args.include?.discrepancies && busy.reads > 0) { busy.reads -= 1; throw new Error('Unable to start a transaction in the given time.') }
+          return target.findUnique(args)
+        } })
+      },
     }),
   }
 })
@@ -188,6 +198,56 @@ describe('inbound A1 — the PO line count follows every receipt', () => {
     expect((await receive(a.id, a.itemId, 6)).status).toBe(200)
     expect(await poLine()).toBe(10)
     expect(await poStatus()).toBe('RECEIVED')
+  })
+})
+
+describe('too many of one size and none of another', () => {
+  it('the order stays partly received: the missing size is still to come', async () => {
+    const po = await inside(() => database.client.purchaseOrder.create({
+      data: { poNumber: 'TEST-PO-GUARD-MIX', status: 'ACKNOWLEDGED', items: { create: [{ sku: 'TEST-MIX-S', quantityOrdered: 10 }, { sku: 'TEST-MIX-M', quantityOrdered: 10 }] } } as never,
+      include: { items: true },
+    }))
+    const of = (sku: string) => po.items.find((i: { sku: string }) => i.sku === sku)!.id
+    const small = await shipment({ purchaseOrderId: po.id }, { purchaseOrderItemId: of('TEST-MIX-S') })
+    const medium = await shipment({ purchaseOrderId: po.id }, { purchaseOrderItemId: of('TEST-MIX-M') })
+    const status = () => inside(async () => (await database.client.purchaseOrder.findUniqueOrThrow({ where: { id: po.id } })).status)
+    expect((await receive(small.id, small.itemId, 20)).status).toBe(200)
+    expect(await status()).toBe('PARTIAL')
+    expect((await receive(medium.id, medium.itemId, 10)).status).toBe(200)
+    expect(await status()).toBe('RECEIVED')
+  })
+})
+
+describe('the pieces are booked, then the server is busy', () => {
+  const statusOf = (id: string) => inside(async () => (await database.client.inboundShipment.findUniqueOrThrow({ where: { id } })).status)
+  it('the status is tried again: the answer is yes and the shipment moves on', async () => {
+    const s = await shipment()
+    busy.reads = 1
+    expect((await receive(s.id, s.itemId, 10)).status).toBe(200)
+    expect(await statusOf(s.id)).toBe('RECEIVED')
+  })
+  it('it stays busy: the answer is still yes, for the pieces are in stock; the next look at the shipment puts the status right', async () => {
+    const s = await shipment()
+    busy.reads = 5
+    const r = await receive(s.id, s.itemId, 10).finally(() => { busy.reads = 0 })
+    expect(r.status, JSON.stringify(r.body)).toBe(200)
+    expect(await stock(s.productId)).toBe(10)
+    expect((await receive(s.id, s.itemId, 10)).status).toBe(200)
+    expect(await statusOf(s.id)).toBe('RECEIVED')
+    expect(await stock(s.productId)).toBe(10)
+  })
+})
+
+describe('expected set to what came', () => {
+  it('the shipment is received: nothing more is to come', async () => {
+    const s = await shipment()
+    expect((await receive(s.id, s.itemId, 6)).status).toBe(200)
+    const { updateExpectedQuantity } = await import('./inbound-edit.js')
+    const before = await inside(() => database.client.inboundShipment.findUniqueOrThrow({ where: { id: s.id } }))
+    expect(before.status).toBe('PARTIALLY_RECEIVED')
+    const done = await inside(() => updateExpectedQuantity({ shipmentId: s.id, itemId: s.itemId, expectedVersion: before.version, quantityExpected: 6 }))
+    const after = await inside(() => database.client.inboundShipment.findUniqueOrThrow({ where: { id: s.id } }))
+    expect([after.status, after.version]).toEqual(['RECEIVED', done.version])
   })
 })
 

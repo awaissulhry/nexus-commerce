@@ -38,6 +38,9 @@
 .pieces, .sum { background: var(--nds-grid-totals-bg); }
 .more { position: relative; align-self: flex-end; font-size: var(--nds-font-size-xs); }
 @media (hover: hover) { .more:not(:focus-visible, [aria-expanded='true']) { opacity: 0; } .row:hover .more { opacity: 1; } }
+.wrap { white-space: normal; }
+.free { position: relative; font-size: var(--nds-font-size-xs); white-space: normal; text-align: right; }
+.eachSize > .free { grid-column: 2 / -1; justify-self: start; }
 .blank { background: var(--nds-surface-sunken); }
 .off { display: flex; align-items: center; justify-content: center; }
 .row > .off { padding: 0; }
@@ -58,4 +61,4 @@
 .phone .row > .off { grid-column: 1 / -1; justify-content: flex-end; border-inline-start: 0; }
 .phone .size { display: block; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); }
 .phone .each { grid-template-columns: minmax(0, 1fr); }
-.phone .more::after { content: ''; position: absolute; inset: -12px -10px; }
+.phone .more::after, .phone .free::after { content: ''; position: absolute; inset: -12px -10px; }

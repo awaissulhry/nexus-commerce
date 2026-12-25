@@ -1238,17 +1238,15 @@ function ScheduleForLaterButton({ wizardId }: { wizardId: string }) {
             </button>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            The cron picks PENDING rows once a minute and fires the
-            same publish flow as Submit. Cancel a pending schedule
-            below before it fires.
+            Nexus looks once a minute and sends it then, just like Submit.
+            You can cancel it below before it goes out.
           </p>
           {cronEnabled === false && (
             <div className="text-sm text-amber-700 dark:text-amber-300 inline-flex items-start gap-1 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded px-2 py-1">
               <AlertCircle className="w-3 h-3 mt-0.5 flex-shrink-0" />
               <span>
-                Heads up — scheduled-publish cron is disabled on this
-                deploy. Rows will queue but won&apos;t fire until an
-                operator sets <code>NEXUS_ENABLE_SCHEDULED_WIZARD_PUBLISH=1</code>.
+                Planned sending is switched off on the server. The plan is
+                kept, but nothing goes out until it is switched on.
               </span>
             </div>
           )}

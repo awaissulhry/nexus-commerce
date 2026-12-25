@@ -5,15 +5,16 @@ import type { SizeCell, SizeRow } from '../../numbers/sizes.js'
 
 vi.mock('../../../db.js', () => ({ default: {} }))
 const { reasonOf, isKnownWord, reasonKey } = await import('./reasons.js')
-const { workOut, offOf, wayBackBy } = await import('./amount.js')
-const { channelRule, daysOfRequest, exceptionFits, feeOf, gradeRules, whyNotByItself, START } = await import('./rules.js')
+const { workOut, offByGrade, offOf, wayBackBy } = await import('./amount.js')
+const { recordCents } = await import('../../refunds/refundable.js')
+const { channelRule, daysOfRequest, exceptionFits, feeAllowed, feeOf, gradeRules, whyNotByItself, START } = await import('./rules.js')
 const steps = await import('./steps.js')
 const { readParts } = await import('./check.js')
 const { findingsOf } = await import('./why.js')
-const { secondsEach } = await import('./today.js')
+const { checkedWords, secondsEach } = await import('./today.js')
 const { splitStreet } = await import('../return-label.service.js')
 const { returnClocks } = await import('../return-clock.js')
-const { exceptionWords } = await import('./rules-page.js')
+const { exceptionWords, feeWarn } = await import('./rules-page.js')
 const { creditSums } = await import('../../fiscal-paper.js')
 
 describe('one list of reasons for all channels', () => {
@@ -42,6 +43,24 @@ describe('how much goes back', () => {
     expect(workOut({ ...base, pieces: [{ itemId: 'a', paidCents: null }] }).cents).toBeNull()
     expect(workOut({ ...base, pieces: [{ itemId: 'a', paidCents: null, typedCents: 5000 }], firstShipping: { cents: 0, on: false } }).cents).toBe(5000)
   })
+  it('🔴 two grades: each piece loses its own percent; one grade: one percent, that a person can change', () => {
+    const [fine, worn, odd] = [{ gradePercent: 0, odd: false }, { gradePercent: 50, odd: false }, { gradePercent: null, odd: true }]
+    expect(offByGrade('mind', [fine, worn])).toEqual({ all: null, each: [0, 50] })
+    expect(offByGrade('mind', [worn, worn])).toEqual({ all: 50, each: null })
+    expect(offByGrade('broken', [fine, worn])).toEqual({ all: 0, each: null })
+    expect(offByGrade('mind', [worn, odd]).all ?? 50).toBe(50)
+    expect(workOut({ ...base, pieces: [{ itemId: 'a', paidCents: 10000, offPercent: 0 }, { itemId: 'b', paidCents: 10000, offPercent: 50 }], firstShipping: { cents: 0, on: false } })).toMatchObject({ cents: 15000, offCents: 5000 })
+  })
+  it('🔴 what went back already comes off at the end, and never below 0', () => {
+    expect(workOut({ ...base, paidThereCents: 4000 }).cents).toBe(24490)
+    expect(workOut({ ...base, paidThereCents: 30000 }).cents).toBe(0)
+  })
+  it('🔴 a record of Amazon: the price, its VAT and the shipping; an old one takes the VAT of the sale', () => {
+    const sale = { transactionType: 'Order', amount: '122', amazonMetadata: { principal: 100, tax: 22 } }
+    expect(recordCents({ transactionType: 'Refund', amount: '-81.97', amazonMetadata: { tax: 18.03, shipping: 6.9 } }, [sale])).toBe(10690)
+    expect(recordCents({ transactionType: 'Refund', amount: '-50', amazonMetadata: { isRefund: true } }, [sale])).toBe(6100)
+    expect(recordCents({ transactionType: 'Refund', amount: '-50', amazonMetadata: null }, [])).toBe(5000)
+  })
   it('🔴 goods that were not right: nothing off, and we pay the way back', () => {
     expect([offOf('broken', 50), offOf('small', 20)]).toEqual([0, 20])
     expect([wayBackBy('wrong', 'BUYER'), wayBackBy('small', 'BUYER'), wayBackBy('small', 'BUYER', 'US')]).toEqual(['US', 'BUYER', 'US'])
@@ -62,6 +81,13 @@ describe('the rules Nexus starts with', () => {
     expect(late).toEqual({ day: 19, inLaw: false, inTime: false })
     expect(daysOfRequest({ deliveredAt, askedAt: new Date('2027-01-31T12:00:00Z'), rule: { windowDays: 14, backUntil: new Date('2027-01-31T00:00:00Z') } })!.inTime).toBe(true)
     expect([feeOf(rule, late, false), feeOf(rule, { day: 3, inLaw: true, inTime: true }, false), feeOf(rule, { day: 3, inLaw: true, inTime: true }, true), feeOf(rule, null, false)]).toEqual([10, 0, 10, 0])
+  })
+  it('🔴 no fee where the channel allows none, whatever a row says, and the row says so', () => {
+    const row = { windowDays: 30, restockingFeePct: 15 } as never
+    expect(['EBAY', 'AMAZON', 'SHOPIFY', 'ETSY'].map((c) => [feeAllowed(c), channelRule(c, row).feePercent])).toEqual([[false, 0], [false, 0], [true, 15], [true, 15]])
+    expect(feeWarn(15, [])).toBe('The fee is not taken on eBay: no fee is allowed there.')
+    expect(feeWarn(15, ['EBAY', 'SHOPIFY'])).toContain('not taken on eBay')
+    expect([feeWarn(15, ['SHOPIFY']), feeWarn(0, []), feeWarn(null, ['EBAY'])]).toEqual([null, null, null])
   })
   it('exceptions: channel, country, type, day bought and companies must all fit', () => {
     const e = { isActive: true, channels: ['EBAY'], countries: ['DE'], productTypes: [], boughtFrom: new Date('2026-11-01T00:00:00Z'), boughtTo: new Date('2026-12-25T00:00:00Z'), companies: false }
@@ -185,6 +211,10 @@ describe('small things', () => {
     const at = (s: number) => ({ by: 'a', at: new Date(now.getTime() + s * 1000) })
     expect(secondsEach([at(0), at(20), at(45), at(75), at(5000)])).toBe(25)
     expect(secondsEach([at(0), at(20)])).toBeNull()
+  })
+  it('🔴 "Done today" names every grade of a return', () => {
+    const [fine, bad] = [{ conditionGrade: 'NEW', disposition: 'SELLABLE', oddKind: null, quantity: 1 }, { conditionGrade: 'UNUSABLE', disposition: 'SCRAP', oddKind: null, quantity: 2 }]
+    expect([checkedWords([fine]), checkedWords([fine, fine]), checkedWords([fine, bad])]).toEqual(['New, Stock', 'New, Stock', '1 New, Stock · 2 Not usable, Throw away'])
   })
   it('street and house number of the sender', () => {
     expect(splitStreet('Via Roma 12/B')).toEqual(['Via Roma', '12/B'])

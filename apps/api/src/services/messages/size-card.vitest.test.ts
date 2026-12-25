@@ -122,9 +122,15 @@ describe('what each channel allows', () => {
     vi.unstubAllEnvs()
   })
 
-  it('the parcel has left: only the free return', async () => {
+  it('🔴 the parcel has left: only the return, and it says about the cost what Returns › Rules says', async () => {
     const { threadId } = await chat('SHOPIFY', 'Meglio la L.', { status: 'SHIPPED' })
-    expect((await card(threadId))!.steps.map((step) => step.id)).toEqual(['return'])
+    // Nobody wrote a rule: the start rule of the page Rules (the buyer pays, 14 days).
+    expect((await card(threadId))!.steps).toEqual([expect.objectContaining({ id: 'return', reply: { text: expect.stringMatching(/entro 14 giorni dalla consegna\. Le spese di restituzione sono a suo carico\./), textEn: expect.stringMatching(/You pay the cost of the return/) } })])
+    const rule = await inside(() => db().returnPolicy.create({ data: { channel: 'SHOPIFY', windowDays: 30, whoPaysBack: 'US' } }))
+    expect((await best(threadId)).reply!.text).toMatch(/entro 30 giorni dalla consegna\. Il reso per lei è gratuito\./)
+    await inside(() => db().returnPolicy.delete({ where: { id: rule.id } }))
+    const amazon = await chat('AMAZON', 'Meglio la L.', { status: 'SHIPPED' })
+    expect(await best(amazon.threadId)).toMatchObject({ warn: expect.stringContaining('Amazon decides'), reply: { text: expect.not.stringMatching(/gratuit|carico|giorni/) } })
   })
 
   it('a size that is not here is said before anybody writes', async () => {

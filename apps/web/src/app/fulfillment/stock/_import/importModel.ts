@@ -378,6 +378,7 @@ export function droppedCsv(dropped: readonly DroppedRow[]): string {
 
 // ── Saved mappings (localStorage, 20 kept, last used first) ──────────────────────────────────────────────────────────
 
+/** The names within the business (`lib/workspaces/kept.ts` puts the business in front): a file of one business never comes back in the next one. */
 export const MAPPING_STORE_KEY = 'nexus.stockImport.mappings'
 export const WIZARD_SESSION_KEY = 'nexus.stockImport.session'
 export const MAPPINGS_KEPT = 20

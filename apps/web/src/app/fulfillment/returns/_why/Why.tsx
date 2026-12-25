@@ -118,7 +118,7 @@ export function Why() {
 
 function Find({ one, touch }: { one: Finding; touch: boolean }) {
   const most = Math.max(...one.bars.map((bar) => bar.percent), 1)
-  const [first, ...rest] = one.words.split(/(?<=\d+ of \d+)/)
+  const [first, ...rest] = one.words.split(/(?<=\d+ of \d+)(?!\d)/)
   return (
     <article className={s.find}>
       <div className={s.findTop}><Thumbnail src={one.image} alt="" size="lg" /><div className={s.grow}><h3>{one.title}</h3><span className={s.sub} title={one.name}>{[shortTitle(one.name), one.colour?.toLowerCase()].filter(Boolean).join(', ')}</span></div></div>

@@ -6,15 +6,16 @@ import { ChevronDown, ChevronUp, Plus, Search, Trash2, Upload } from 'lucide-rea
 import { Banner, Card, EmptyState, Field, FileDropzone, FileRow, Modal, Sparkline, Thumbnail, useToast } from '@/design-system/components'
 import { GridDensityProvider } from '@/design-system/grid'
 import { Button, Input, Pill, Tag, Toggle } from '@/design-system/primitives'
-import { amountError, typedCents } from '@/lib/typed-money'
+import { amountError, NOT_WHOLE, typedCents, typedWhole } from '@/lib/typed-money'
 import { pickFile } from '../_buying/pickFile'
 import { SUPPLIERS_API, request, wordsOf } from '../_buying/api'
 import { amount, HIDDEN_WHY, plural, shortDay, signed } from '../_buying/buyingWords'
 import { readSheet, SHEET_MAX, SHEET_TYPES } from '../_buying/sheetFile'
 import { CostField } from '../_buying/SizeTable'
 import type { WindowRead } from '../_window/useWindowRead'
-import { compareList, rowsOfSheet, type PriceListRow } from './priceList'
-import { effectOf, findRows, sameOf, typeInto, valueOf, type CostEdits, type SizeEdit } from './supplierProductModel'
+import { compareList, readyRows, rowsOfSheet, type PriceListRow } from './priceList'
+import { OldPrices } from './OldPrices'
+import { effectOf, findRows, isUnread, sameOf, settle, textOf, typeInto, typeText, valueOf, type CostEdits, type NumberField, type SizeEdit } from './supplierProductModel'
 import type { SupplierProductRow, SupplierProducts, SupplierSize } from './supplierTypes'
 import s from '../_buying/buying.module.css'
 import w from './supplierWindow.module.css'
@@ -29,11 +30,12 @@ export function ProductsTab({ id, read, edits, onEdits, narrow, held, onChanged 
   const [adding, setAdding] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
   const [unknown, setUnknown] = useState<PriceListRow[]>([])
+  const [notRead, setNotRead] = useState<string[]>([])
   const p = read.data
   if (!p) return read.error ? <EmptyState title="Could not read their products" description={read.error} action={<Button onClick={read.reload}>Try again</Button>} /> : <div className={s.reading} role="status">Reading their products…</div>
   const x = p.supplier
   const list = findRows(p.rows, q)
-  const set = (sizes: readonly SupplierSize[], next: SizeEdit) => onEdits(typeInto(edits, sizes, next))
+  const type: Typing = { set: (sizes, next) => onEdits(typeInto(edits, sizes, next)), text: (sizes, field, text) => onEdits(typeText(edits, sizes, field, text)), leave: (sizes) => onEdits(settle(edits, sizes)) }
   const press = async (work: () => Promise<unknown>, words: string) => { try { await work(); toast(words, 'success') } catch (e) { toast(wordsOf(e), 'danger') } onChanged() }
   const makeMain = async (r: SupplierProductRow) => {
     try {
@@ -50,9 +52,9 @@ export function ProductsTab({ id, read, edits, onEdits, narrow, held, onChanged 
     try {
       const rows = rowsOfSheet(await readSheet(f))
       if (!rows.length) throw new Error('The file needs a head with "SKU" (or "Supplier SKU") and "Cost".')
-      const match = compareList(rows, p.rows, typedCents)
+      const match = compareList(rows, p.rows, typedCents, x.currency)
       await request('PUT', `${SUPPLIERS_API}/${id}/price-list`, { file: { name: f.name, bytes: f.size, found: match.found, lines: match.lines, different: match.changes.length } })
-      setUnknown(match.unknown)
+      setUnknown(match.unknown); setNotRead(match.notRead)
       if (!match.changes.length) toast(`${f.name}: ${plural(match.found, 'product')} found, no cost is different.`, 'success')
       else if (askFirst) {
         let next: CostEdits = edits
@@ -66,8 +68,11 @@ export function ProductsTab({ id, read, edits, onEdits, narrow, held, onChanged 
     } catch (e) { toast(wordsOf(e), 'danger', { duration: 9000 }) }
   }
   const addUnknown = async () => {
+    const ready = readyRows(unknown, typedCents)
+    if (ready.notRead.length) setNotRead(ready.notRead)
+    if (!ready.rows.length) { setUnknown([]); return }
     try {
-      const done = await request<{ summary: { created: number; updated: number; failed: number } }>('POST', `${SUPPLIERS_API}/bulk-import`, { rows: unknown.map(({ supplierName: _name, ...r }) => ({ ...r, supplierId: id })), defaultSupplierId: id })
+      const done = await request<{ summary: { created: number; updated: number; failed: number } }>('POST', `${SUPPLIERS_API}/bulk-import`, { rows: ready.rows.map(({ supplierName: _name, ...r }) => ({ ...r, supplierId: id })), defaultSupplierId: id })
       toast(`${plural(done.summary.created, 'product')} added${done.summary.failed ? `. ${done.summary.failed} lines name no product of yours` : ''}`, done.summary.created ? 'success' : 'warning'); setUnknown([])
     } catch (e) { toast(wordsOf(e), 'danger') }
     onChanged()
@@ -77,6 +82,7 @@ export function ProductsTab({ id, read, edits, onEdits, narrow, held, onChanged 
   const note = x.priceList?.file
   return (
     <>
+      <OldPrices id={id} currency={x.currency} rows={p.rows} narrow={narrow} held={held} onChanged={onChanged} />
       {p.rows.length === 0 ? <Banner tone="info" title="Nothing from this supplier yet" action={<span className={s.row}>{addButton}{listButton}</span>}>Add a product, or read their price list from a file.</Banner> : (
         <>
           <div className={s.tools}>
@@ -86,13 +92,14 @@ export function ProductsTab({ id, read, edits, onEdits, narrow, held, onChanged 
           <GridDensityProvider value="cozy">
             <div role="table" aria-label={`Products of ${x.name}`} className={w.table}>
               <div role="row" className={`${w.row} ${w.head}`}>{HEADS.map((h, i) => <span role="columnheader" key={h} className={NUM.has(i) ? w.num : undefined}>{h}</span>)}</div>
-              {list.map((r) => <Row key={r.key} r={r} p={p} edits={edits} narrow={narrow} held={held} open={open === r.key} onOpen={() => setOpen((o) => (o === r.key ? null : r.key))} onType={set} onMain={() => void makeMain(r)} onRemove={() => void press(async () => { for (const productId of r.productIds) await request('DELETE', `${SUPPLIERS_API}/${id}/products/${productId}`) }, `${nameOf(r)} is not bought here any more`)} />)}
+              {list.map((r) => <Row key={r.key} r={r} p={p} edits={edits} narrow={narrow} held={held} open={open === r.key} onOpen={() => setOpen((o) => (o === r.key ? null : r.key))} type={type} onMain={() => void makeMain(r)} onRemove={() => void press(async () => { for (const productId of r.productIds) await request('DELETE', `${SUPPLIERS_API}/${id}/products/${productId}`) }, `${nameOf(r)} is not bought here any more`)} />)}
               {list.length === 0 && <div className={s.stateBox}><span className={s.muted}>No product fits "{q}".</span></div>}
             </div>
           </GridDensityProvider>
         </>
       )}
       {unknown.length > 0 && <Banner tone="info" title={`${plural(unknown.length, 'line')} of the list ${unknown.length === 1 ? 'is' : 'are'} not among their products`} action={<Button size="sm" touch={narrow} heldReason={held} onClick={() => void addUnknown()}>Add them</Button>} onDismiss={() => setUnknown([])}>{unknown.slice(0, 6).map((u) => u.sku || u.supplierSku).join(', ')}{unknown.length > 6 ? ` and ${unknown.length - 6} more` : ''}.</Banner>}
+      {notRead.length > 0 && <Banner tone="warning" title={`${plural(notRead.length, 'price')} of the list ${notRead.length === 1 ? 'was' : 'were'} not taken`} onDismiss={() => setNotRead([])}>{notRead.slice(0, 6).join(' · ')}{notRead.length > 6 ? ` and ${notRead.length - 6} more` : ''}. The old ones stay.</Banner>}
       <div className={s.half}>
         <Card header="Price list from them" headerAction={note ? <Tag>{note.found} of {plural(p.rows.length, 'product')} found</Tag> : <Tag>None yet</Tag>}>
           <div className={s.col}>
@@ -107,7 +114,12 @@ export function ProductsTab({ id, read, edits, onEdits, narrow, held, onChanged 
   )
 }
 
-function Row({ r, p, edits, narrow, held, open, onOpen, onType, onMain, onRemove }: { r: SupplierProductRow; p: SupplierProducts; edits: CostEdits; narrow: boolean; held: string | null; open: boolean; onOpen: () => void; onType: (sizes: readonly SupplierSize[], next: SizeEdit) => void; onMain: () => void; onRemove: () => void }) {
+/** What the fields of the table do with what is typed. */
+interface Typing { set: (sizes: readonly SupplierSize[], next: SizeEdit) => void; text: (sizes: readonly SupplierSize[], field: NumberField, text: string) => void; leave: (sizes: readonly SupplierSize[]) => void }
+/** The same text in all sizes: it was typed in the row. */
+const rowText = (r: SupplierProductRow, edits: CostEdits, field: NumberField) => { const all = r.each.map((e) => textOf(e, edits, field)); return all.length && all.every((t) => t === all[0]) ? all[0] : undefined }
+
+function Row({ r, p, edits, narrow, held, open, onOpen, type, onMain, onRemove }: { r: SupplierProductRow; p: SupplierProducts; edits: CostEdits; narrow: boolean; held: string | null; open: boolean; onOpen: () => void; type: Typing; onMain: () => void; onRemove: () => void }) {
   const currency = r.costIn ?? p.supplier.currency
   const e = effectOf(r, edits, p.perEuro)
   const cost = sameOf(r, edits, 'costCents')
@@ -118,9 +130,9 @@ function Row({ r, p, edits, narrow, held, open, onOpen, onType, onMain, onRemove
     <>
       <div role="row" className={w.row}>
         <span role="rowheader" className={w.who}><Thumbnail src={r.photoUrl} alt="" hoverPreview={false} /><span className={s.stack}><b title={r.name}>{r.name}</b><span className={`${s.sub} ${s.mark}`}>{r.colour && <>{r.colour} · </>}<Button variant="link" inline className={`${w.each} ${s.tap}`} aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} names, prices and days of each size of ${nameOf(r)}`} onClick={onOpen}>{r.sizes ? `${r.sizes.first} to ${r.sizes.last}` : r.sku}{open ? <ChevronUp size={11} aria-hidden /> : <ChevronDown size={11} aria-hidden />}</Button></span></span></span>
-        <span role="cell" data-label="Their number"><Input size="sm" touch={narrow} readOnly={!!held} aria-label={`Their number for ${nameOf(r)}`} placeholder={r.each.some((x) => x.supplierSku) ? 'by size' : 'Not known'} value={(sameOf(r, edits, 'supplierSku') as string | null) ?? ''} onChange={(ev) => onType(r.each, { supplierSku: ev.target.value })} /></span>
+        <span role="cell" data-label="Their number"><Input size="sm" touch={narrow} readOnly={!!held} aria-label={`Their number for ${nameOf(r)}`} placeholder={r.each.some((x) => x.supplierSku) ? 'by size' : 'Not known'} value={(sameOf(r, edits, 'supplierSku') as string | null) ?? ''} onChange={(ev) => type.set(r.each, { supplierSku: ev.target.value })} /></span>
         <span role="cell" data-label="Cost each" className={w.num}>
-          {r.costCents === undefined && !r.costPerSize ? <span title={HIDDEN_WHY}>Hidden</span> : held ? <b>{cost == null ? (r.costPerSize ? 'by size' : 'Not known') : amount(cost, currency)}</b> : <CostField cents={cost ?? null} narrow={narrow} placeholder={r.costPerSize ? 'by size' : 'Not known'} label={`Cost of ${nameOf(r)} in ${currency}`} onCents={(costCents) => onType(r.each, { costCents })} />}
+          {r.costCents === undefined && !r.costPerSize ? <span title={HIDDEN_WHY}>Hidden</span> : held ? <b>{cost == null ? (r.costPerSize ? 'by size' : 'Not known') : amount(cost, currency)}</b> : <CostField cents={cost ?? null} text={rowText(r, edits, 'costCents')} narrow={narrow} placeholder={r.costPerSize ? 'by size' : 'Not known'} label={`Cost of ${nameOf(r)} in ${currency}`} onText={(t) => type.text(r.each, 'costCents', t)} onLeave={() => type.leave(r.each)} />}
           <span className={`${s.sub} ${diff > 0 ? s.bad : diff < 0 ? s.good : ''}`}>{diff ? `${signed(diff, currency)} · not saved` : r.costSince ? `since ${shortDay(r.costSince)}` : ''}</span>
         </span>
         <span role="cell" data-label="Last 4 orders">{past.length > 1 ? <><Sparkline values={past} label={`Cost of ${nameOf(r)}, last ${past.length} orders`} shape="step" width={96} height={24} format={(v) => amount(v, currency)} /><span className={s.sub}>{first === last ? 'no change' : `${amount(first, currency)} → ${amount(last, currency)}`}</span></> : <span className={s.sub}>{past.length ? `once, ${amount(first, currency)}` : 'no order yet'}</span>}</span>
@@ -131,23 +143,22 @@ function Row({ r, p, edits, narrow, held, open, onOpen, onType, onMain, onRemove
         <span role="cell" data-label="Days" className={w.num}>{r.days}<span className={s.sub}>until here</span></span>
         <span role="cell" data-label="Buy here">{r.main ? <Pill tone="success" size="sm" dot>Main</Pill> : <Button size="sm" touch={narrow} heldReason={held} onClick={onMain}>Make main</Button>}</span>
       </div>
-      {open && <Sizes r={r} currency={currency} edits={edits} narrow={narrow} held={held} onType={onType} onRemove={onRemove} />}
+      {open && <Sizes r={r} currency={currency} edits={edits} narrow={narrow} held={held} type={type} onRemove={onRemove} />}
     </>
   )
 }
 
-const whole = (text: string) => { const n = text.replace(/\D/g, '').slice(0, 6); return n === '' ? null : Number(n) }
 /** Every size apart: what the factory calls it, its price, minimum, carton, and its own days. */
-function Sizes({ r, currency, edits, narrow, held, onType, onRemove }: { r: SupplierProductRow; currency: string; edits: CostEdits; narrow: boolean; held: string | null; onType: (sizes: readonly SupplierSize[], next: SizeEdit) => void; onRemove: () => void }) {
-  const text = (e: SupplierSize, field: 'supplierSku' | 'factoryName' | 'factorySize', label: string) => <Input size="sm" touch={narrow} readOnly={!!held} aria-label={`${label}, ${e.label}`} value={valueOf(e, edits, field) ?? ''} onChange={(ev) => onType([e], { [field]: ev.target.value })} />
-  const number = (e: SupplierSize, field: 'moq' | 'casePack' | 'leadTimeDaysOverride' | 'productionTimeDaysOverride' | 'productionUnitsPerDayOverride' | 'shippingTimeDaysOverride', label: string) => <Input size="sm" touch={narrow} inputMode="numeric" readOnly={!!held} aria-label={`${label}, ${e.label}`} placeholder={field === 'moq' ? '1' : '–'} value={valueOf(e, edits, field) ?? ''} onChange={(ev) => { const n = whole(ev.target.value); onType([e], { [field]: field === 'moq' ? n ?? 1 : n }) }} />
+function Sizes({ r, currency, edits, narrow, held, type, onRemove }: { r: SupplierProductRow; currency: string; edits: CostEdits; narrow: boolean; held: string | null; type: Typing; onRemove: () => void }) {
+  const text = (e: SupplierSize, field: 'supplierSku' | 'factoryName' | 'factorySize', label: string) => <Input size="sm" touch={narrow} readOnly={!!held} aria-label={`${label}, ${e.label}`} value={valueOf(e, edits, field) ?? ''} onChange={(ev) => type.set([e], { [field]: ev.target.value })} />
+  const number = (e: SupplierSize, field: Exclude<NumberField, 'costCents'>, label: string) => { const typed = textOf(e, edits, field); const bad = isUnread(field, typed); return <Input size="sm" touch={narrow} inputMode="numeric" readOnly={!!held} aria-label={`${label}, ${e.label}`} aria-invalid={bad || undefined} title={bad ? NOT_WHOLE : undefined} placeholder={field === 'moq' ? '1' : '–'} value={typed ?? valueOf(e, edits, field) ?? ''} onChange={(ev) => type.text([e], field, ev.target.value)} onBlur={() => { if (typed !== undefined) type.leave([e]) }} /> }
   return (
     <div className={w.sizes} role="group" aria-label={`Each size of ${nameOf(r)}`}>
       <div className={`${w.size} ${w.head}`} aria-hidden>{['Size', 'Their number', 'Their name', 'Their size', `Cost (${currency})`, 'Minimum', 'Carton', 'Days in all', 'Days to make', 'Pieces a day', 'Days on the way'].map((h) => <span key={h}>{h}</span>)}</div>
       {r.each.map((e) => (
         <div key={e.productId} className={w.size}>
           <b title={e.sku}>{e.label}</b>{text(e, 'supplierSku', 'Their number')}{text(e, 'factoryName', 'Their name')}{text(e, 'factorySize', 'Their size')}
-          {e.costCents === undefined ? <span className={s.muted}>Hidden</span> : <CostField cents={(valueOf(e, edits, 'costCents') as number | null) ?? null} narrow={narrow} placeholder="–" label={`Cost, ${e.label}`} onCents={(costCents) => { if (!held) onType([e], { costCents }) }} />}
+          {e.costCents === undefined ? <span className={s.muted}>Hidden</span> : held ? <span>{amount(valueOf(e, edits, 'costCents'), currency)}</span> : <CostField cents={(valueOf(e, edits, 'costCents') as number | null) ?? null} text={textOf(e, edits, 'costCents')} narrow={narrow} placeholder="–" label={`Cost, ${e.label}`} onText={(t) => type.text([e], 'costCents', t)} onLeave={() => type.leave([e])} />}
           {number(e, 'moq', 'Minimum')}{number(e, 'casePack', 'Carton')}{number(e, 'leadTimeDaysOverride', 'Days in all')}{number(e, 'productionTimeDaysOverride', 'Days to make')}{number(e, 'productionUnitsPerDayOverride', 'Pieces a day')}{number(e, 'shippingTimeDaysOverride', 'Days on the way')}
         </div>
       ))}
@@ -160,13 +171,14 @@ function Terms({ p, id, narrow, held, onChanged }: { p: SupplierProducts; id: st
   const { toast } = useToast()
   const x = p.supplier
   const save = async (body: Record<string, unknown>) => { try { await request('PATCH', `${SUPPLIERS_API}/${id}`, body); toast('Saved', 'success') } catch (e) { toast(wordsOf(e), 'danger') } onChanged() }
-  const days = (text: string) => { const n = whole(text); return n == null ? null : Math.min(n, 999) }
+  /** Whole days; a text that is none says so and changes nothing ("12,5" was 125 days). */
+  const days = (text: string, then: (n: number | null) => void) => { const n = typedWhole(text); if (n === undefined) toast('Days are whole numbers, like 45.', 'danger'); else then(n === null ? null : Math.min(n, 999)) }
   return (
     <Card header="Minimum and payment">
       <div className={s.fields3}>
         <Field label="Minimum order"><SavedInput narrow={narrow} readOnly={!!held || x.minOrderCents === undefined} suffix={x.currency} placeholder={x.minOrderCents === undefined ? 'Hidden' : 'Not known'} value={x.minOrderCents == null ? '' : String(x.minOrderCents / 100)} onSave={(text) => { const c = typedCents(text); if (c === undefined) { toast(amountError(text, 'This is not an amount. Write it like 1500 or 1500.50.')!, 'danger'); return } void save({ minOrderCents: c }) }} /></Field>
-        <Field label="Days to make"><SavedInput narrow={narrow} readOnly={!!held} suffix="days" value={String(x.days)} onSave={(text) => { const n = days(text); if (n != null) void save({ productionTimeDays: n, ...(x.daysOnTheWay == null ? { leadTimeDays: n } : {}) }) }} /></Field>
-        <Field label="Days on the way"><SavedInput narrow={narrow} readOnly={!!held} suffix="days" placeholder="Not known" value={x.daysOnTheWay == null ? '' : String(x.daysOnTheWay)} onSave={(text) => void save({ shippingTimeDays: days(text) })} /></Field>
+        <Field label="Days to make"><SavedInput narrow={narrow} readOnly={!!held} suffix="days" value={String(x.days)} onSave={(text) => days(text, (n) => { if (n != null) void save({ productionTimeDays: n, ...(x.daysOnTheWay == null ? { leadTimeDays: n } : {}) }) })} /></Field>
+        <Field label="Days on the way"><SavedInput narrow={narrow} readOnly={!!held} suffix="days" placeholder="Not known" value={x.daysOnTheWay == null ? '' : String(x.daysOnTheWay)} onSave={(text) => days(text, (n) => void save({ shippingTimeDays: n }))} /></Field>
         <div className={s.full}><Field label="Payment"><SavedInput narrow={narrow} readOnly={!!held || x.paymentTerms === undefined} placeholder={x.paymentTerms === undefined ? 'Hidden' : 'Not known'} value={x.paymentTerms ?? ''} onSave={(text) => void save({ paymentTerms: text.trim() || null })} /></Field></div>
       </div>
     </Card>

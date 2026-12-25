@@ -3139,6 +3139,7 @@ CREATE TABLE "Order" (
     "fiscalKind" TEXT,
     "pecEmail" TEXT,
     "codiceDestinatario" TEXT,
+    "invoiceBuyer" JSONB,
     "purchaseDate" TIMESTAMP(3),
     "paidAt" TIMESTAMP(3),
     "shippedAt" TIMESTAMP(3),
@@ -3282,6 +3283,7 @@ CREATE TABLE "FiscalInvoice" (
     "sdiStatus" TEXT,
     "issuedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "sums" JSONB,
+    "words" JSONB,
 
     CONSTRAINT "FiscalInvoice_pkey" PRIMARY KEY ("id")
 );
@@ -3311,6 +3313,7 @@ CREATE TABLE "CreditNote" (
     "currencyCode" TEXT NOT NULL DEFAULT 'EUR',
     "causale" TEXT,
     "sums" JSONB,
+    "words" JSONB,
     "sdiTransmissionId" TEXT,
     "sdiStatus" TEXT,
     "issuedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -5278,6 +5281,7 @@ CREATE TABLE "StockCostLayer" (
     "inboundShipmentId" TEXT,
     "stockMovementId" TEXT,
     "notes" TEXT,
+    "costUnsure" TEXT,
     "lotId" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -5919,6 +5923,7 @@ CREATE TABLE "PurchaseOrderItem" (
     "quantityReceived" INTEGER NOT NULL DEFAULT 0,
     "quantityCancelled" INTEGER NOT NULL DEFAULT 0,
     "unitCostCents" INTEGER NOT NULL DEFAULT 0,
+    "freeOfCharge" BOOLEAN NOT NULL DEFAULT false,
     "note" TEXT,
     "lineOrder" INTEGER NOT NULL DEFAULT 0,
     "factoryName" TEXT,
@@ -6019,6 +6024,7 @@ CREATE TABLE "PoTemplateItem" (
     "sku" TEXT NOT NULL,
     "quantityOrdered" INTEGER NOT NULL,
     "unitCostCents" INTEGER NOT NULL DEFAULT 0,
+    "freeOfCharge" BOOLEAN NOT NULL DEFAULT false,
     "note" TEXT,
     "lineOrder" INTEGER NOT NULL DEFAULT 0,
 
@@ -6069,6 +6075,7 @@ CREATE TABLE "InboundShipment" (
     "trackingUrl" TEXT,
     "currencyCode" TEXT NOT NULL DEFAULT 'EUR',
     "exchangeRate" DECIMAL(12,6),
+    "exchangeRateOf" TIMESTAMP(3),
     "shippingCostCents" INTEGER,
     "customsCostCents" INTEGER,
     "dutiesCostCents" INTEGER,

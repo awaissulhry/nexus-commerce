@@ -41,6 +41,11 @@ describe('the one home of what an order line is worth', () => {
       expect({ line, seen: found(line).length }).toEqual({ line, seen: 1 })
     for (const line of ['// price * quantity', 'it.lineTotal', 'price * 1.22', 'quantity * weight', 'prices[i]']) expect({ line, seen: found(line).length }).toEqual({ line, seen: 0 })
   })
+  it('🔴 the helper of the pages (price of ONE piece × pieces) is never used on a row of the database', () => {
+    const files = execFileSync('git', ['grep', '-l', '--untracked', 'lineTotalOf', '--', 'apps/api/src'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter((f) => f && !/\.test\.ts$/.test(f))
+    // The reader of Amazon's new orders has a function of its own with this name.
+    expect(files.filter((f) => /import \{[^}]*\blineTotalOf\b[^}]*\} from '@nexus\/shared/.test(readFileSync(join(ROOT, f), 'utf8')))).toEqual([])
+  })
   it('🔴 nobody else multiplies', () => {
     const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'apps/api/src', 'apps/web/src', 'packages/shared'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 })
       .split('\n').filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$|\/__tests__\/|\/dist\/|\/app\/proto\//.test(f) && !HOME.includes(f))

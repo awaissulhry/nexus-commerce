@@ -38,7 +38,7 @@ export function GradeSide(props: GradeSideProps) {
             <div className={s.after}>
               <div><span className={s.lbl}>It goes to</span><Listbox value={place ?? undefined} onChange={(v) => { onChange({ place: v as PlaceId }); onFocus() }} options={placesFor(given.grade).map((id) => ({ value: id, label: PLACES.find((p) => p.id === id)!.name }))} ariaLabel="It goes to" searchable={false} width="100%" /></div>
               <div>
-                <span className={s.lbl}>{needed ? 'Photo, needed' : 'Photo'} <span className={s.sub}>· {needed ? 'the proof for a claim' : 'if you want'}</span></span>
+                <span className={s.lbl}>{needed ? 'Photo, better with one' : 'Photo'} <span className={s.sub}>· {needed ? 'the proof for a claim' : 'if you want'}</span></span>
                 <Photos urls={photos} label="Photo from the check" add={taker} />
               </div>
             </div>

@@ -81,7 +81,7 @@ describe('X02 desktop', () => {
   it('Coming later, drawn and held with the reason: the chart and the Ads chip', () => {
     expect(out).toContain('nds-daybars')
     expect(t).toContain('Own warehouses At Amazon Forecast Out of stock')
-    expect(t).toContain('Coming later: units per day (own + Amazon) are not read by the server yet.')
+    expect(t).toContain('Coming later: the pieces of each day (own + Amazon).')
     expect(out).toMatch(/<button[^>]*aria-disabled="true"[^>]*aria-description="Coming later: ads changes are not in the supply story yet\."/)
     expect(out).not.toMatch(/<button[^>]*\sdisabled=""/)
   })

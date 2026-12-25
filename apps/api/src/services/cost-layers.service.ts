@@ -63,6 +63,8 @@ export interface ReceiveLayerArgs {
   inboundShipmentId?: string
   stockMovementId?: string
   notes?: string
+  /** The cost is an estimate, and why: NO_RATE, NO_PRICE (supply/goods-cost.ts), NO_COST (Stock). Left out: it is right. */
+  costUnsure?: string
   /** Override receivedAt for backfill / replay. Defaults to now. */
   receivedAt?: Date
 }
@@ -114,6 +116,7 @@ export async function receiveLayerInTx(tx: Tx, args: ReceiveLayerArgs): Promise<
       inboundShipmentId: inboundShipmentId ?? null,
       stockMovementId: stockMovementId ?? null,
       notes: notes ?? null,
+      costUnsure: args.costUnsure ?? null,
       ...(receivedAt ? { receivedAt } : {}),
     },
     select: { id: true },
@@ -199,15 +202,19 @@ export async function consumeLayersInTx(tx: Tx, args: ConsumeArgs): Promise<Cons
 
   const product = await tx.product.findUnique({
     where: { id: productId },
-    select: { costingMethod: true, weightedAvgCostCents: true },
+    select: { costingMethod: true, weightedAvgCostCents: true, costPrice: true },
   })
   if (!product) throw new Error(`consumeLayers: product not found (${productId})`)
   const method = (product.costingMethod ?? 'WAC') as CostingMethod
+  // Nothing was ever received: the piece keeps the cost a person typed, as it is at this moment. An average of 0 is a real one
+  // (free of charge). No cost at all stays 0 here, and the profit reads that as "not known" (numbers/costs.ts).
+  const typedCents = Math.round(Number(product.costPrice ?? 0) * 100)
+  const average = product.weightedAvgCostCents ?? (typedCents > 0 ? typedCents : null)
 
   // WAC: COGS = wac × units. Still deplete layers oldest-first so
   // unitsRemaining reports stay accurate.
   if (method === 'WAC') {
-    const wac = product.weightedAvgCostCents ?? 0
+    const wac = average ?? 0
     const layers = await tx.stockCostLayer.findMany({
       where: { productId, unitsRemaining: { gt: 0 } },
       orderBy: { receivedAt: 'asc' },
@@ -253,8 +260,8 @@ export async function consumeLayersInTx(tx: Tx, args: ConsumeArgs): Promise<Cons
     remaining -= take
   }
   // Negative-stock fallback: gap consumed at WAC.
-  if (remaining > 0 && product.weightedAvgCostCents != null) {
-    cogsCents += remaining * product.weightedAvgCostCents
+  if (remaining > 0 && average != null) {
+    cogsCents += remaining * average
   }
   const newWac = await computeWacInTx(tx, productId)
   await tx.product.update({

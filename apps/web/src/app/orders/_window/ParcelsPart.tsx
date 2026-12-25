@@ -9,7 +9,7 @@ import { PackageOpen, Printer } from 'lucide-react'
 import type { OrderWindowData } from '@nexus/shared/orders'
 import { Banner, Card, Disclosure, EmptyState, KeyValue, useNarrow } from '@/design-system/components'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
-import { getBackendUrl } from '@/lib/backend-url'
+import { fileUrl } from '@/lib/file-url'
 import { CustomsTab } from '../../fulfillment/outbound/_order/CustomsTab'
 import { liveParcels } from '../../fulfillment/outbound/_order/orderModalModel'
 import { ParcelsTab, type ParcelOrder } from '../../fulfillment/outbound/_order/ParcelsTab'
@@ -69,7 +69,7 @@ export function ParcelsPart({ order, shipping, wantsLabel }: { order: OrderWindo
       {flash && <Banner tone={flash.tone} title={flash.title} onDismiss={() => shipping.setFlash(null)} action={flash.reload ? <Button size="sm" onClick={() => { shipping.setFlash(null); shipping.again() }}>Load the order again</Button> : undefined}>{flash.desc}</Banner>}
       <ParcelsTab order={data as unknown as ParcelOrder} channel={row.channelName} ctl={shipping.parcels} run={shipping.run} busy={busy} onCreate={create} createHeld={null} window={data} />
       <div className={s.row}>
-        {parcels.length > 0 && <Button size={narrow ? 'md' : 'sm'} touch={narrow} asChild><a href={`${getBackendUrl()}/api/fulfillment/shipments/${encodeURIComponent(parcels[0].id)}/pack-slip.html`} target="_blank" rel="noopener noreferrer"><Printer size={13} aria-hidden />Packing slip</a></Button>}
+        {parcels.length > 0 && <Button size={narrow ? 'md' : 'sm'} touch={narrow} asChild><a href={fileUrl(`/api/fulfillment/shipments/${encodeURIComponent(parcels[0].id)}/pack-slip.html`)} target="_blank" rel="noopener noreferrer"><Printer size={13} aria-hidden />Packing slip</a></Button>}
       </div>
       {parcels.length > 0 && (flags.customs ? customs : <Disclosure summary={<>Customs{country ? ` · to ${country}` : ''}</>}>{customs}</Disclosure>)}
     </div>

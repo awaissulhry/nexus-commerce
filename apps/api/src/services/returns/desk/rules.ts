@@ -66,6 +66,8 @@ export interface RuleBook {
   exceptions: ReturnException[]
   /** Rows of the old page Policies with a market or a type. */
   old: ReturnPolicy[]
+  /** The row of a whole channel that a person switched off on the old page: the start rules count in its place. */
+  off: ReturnPolicy[]
   version: number
 }
 
@@ -86,10 +88,11 @@ export async function ruleBook(): Promise<RuleBook> {
   const bases = new Map<string, ReturnPolicy>()
   for (const p of policies) if (isBase(p) && p.isActive && !bases.has(p.channel)) bases.set(p.channel, p)
   const old = policies.filter((p) => !isBase(p))
+  const off = policies.filter((p) => isBase(p) && !bases.has(p.channel))
   const base = (channel: string) => channelRule(channel.toUpperCase(), bases.get(channel.toUpperCase()))
   const grades = gradeRules(settings?.grades)
   return {
-    base, grades, exceptions, old, version: settings?.version ?? 0,
+    base, grades, exceptions, old, off, version: settings?.version ?? 0,
     grade: (id) => { const rule = grades.find((g) => g.grade === id)!; return { place: rule.place, offPercent: rule.offPercent } },
     reasonWords: bag(settings?.reasonWords) as Record<string, string>, texts: bag(settings?.texts) as Record<string, Record<string, string>>, addresses: Array.isArray(settings?.addresses) ? settings.addresses : [],
     for(facts) {

@@ -13,7 +13,7 @@ export const readMappingView = (value: string | null | undefined): MappingView =
 export function mappingViewHref(currentQuery: string, view: MappingView): string {
   const next = new URLSearchParams(currentQuery)
   next.delete('view')
-  for (const key of ['set', 'part', 'rule']) next.delete(key)
+  for (const key of ['set', 'part', 'rule', 'feed']) next.delete(key)
   // `field` is a channel's field in the push rules and one of our attributes in Values.
   if (view !== 'rules') { next.set('view', view); next.delete('field') }
   const query = next.toString()

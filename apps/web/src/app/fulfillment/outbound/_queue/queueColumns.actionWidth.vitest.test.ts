@@ -84,7 +84,7 @@ describe('the sheet ? keys (lead RULING R3)', () => {
   it('writes the tab keys once as "1–4 Tabs", letters lower-case, drops held keys, ends with Shift+click', () => {
     const hints = queueKeyHints([
       // As the DS hook (shortcutKeyLabel) prints them: letters upper-case, Escape as "Esc".
-      { keyLabel: '/', label: 'Search' }, { keyLabel: 'J', label: 'Next row' }, { keyLabel: 'C', label: 'Create shipment(s)', disabled: 'Not on this tab' },
+      { keyLabel: '/', label: 'Search' }, { keyLabel: 'J', label: 'Next row' }, { keyLabel: 'C', label: 'Create shipments', disabled: 'Not on this tab' },
       { keyLabel: '1', label: 'Ready to ship' }, { keyLabel: '2', label: 'Waiting for stock' }, { keyLabel: '3', label: 'On hold' }, { keyLabel: '4', label: 'Snoozed' },
       { keyLabel: 'Esc', label: 'Clear the ticks' },
     ])

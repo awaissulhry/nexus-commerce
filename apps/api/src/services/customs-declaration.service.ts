@@ -28,7 +28,9 @@ import { parcelLines } from './fulfillment/parcel-lines.js'
 import { requireCompanyIdentity } from './business-identity.service.js'
 import { logger } from '../utils/logger.js'
 import { shipToOf } from './orders/ship-to.js'
+import { ebayBuyerOf, ownEmail, shownName } from './messages/thread-rules.js'
 import { worthOfPieces } from './orders/line-money.js'
+import { pieceNames } from './orders/piece-names.js'
 
 // EU customs union — duplicates the inline set in
 // fulfillment.routes.ts /shipments/:id/customs-preflight. Kept local
@@ -86,7 +88,8 @@ export interface CustomsDeclarationResult {
   html: string
   formType: 'CN22' | 'CN23'
   totalValueEur: number
-  totalWeightGrams: number
+  /** null = nobody knows it. */
+  totalWeightGrams: number | null
   destinationCountry: string
 }
 
@@ -112,6 +115,8 @@ export async function customsDeclarationHtml(
                   countryOfOrigin: true,
                   weightValue: true,
                   weightUnit: true,
+                  productType: true,
+                  parent: { select: { productType: true } },
                 },
               },
             },
@@ -140,21 +145,13 @@ export async function customsDeclarationHtml(
     )
   }
 
-  // Aggregate weight: prefer operator-declared shipment.weightGrams,
-  // fall back to summed master weights, fall back to 1500g (matches
-  // outbound print-label baseline).
-  let weightGrams = shipment.weightGrams ?? 0
-  if (!weightGrams) {
-    let summed = 0
-    for (const it of parcelItems) {
-      const v = it.product?.weightValue
-      const u = (it.product?.weightUnit ?? '').toLowerCase()
-      if (v != null && UNIT_TO_GRAMS[u]) {
-        summed += Number(v) * UNIT_TO_GRAMS[u] * it.quantity
-      }
-    }
-    weightGrams = summed > 0 ? Math.round(summed) : 1500
-  }
+  // The weight somebody knows: of the parcel (typed or weighed), else of its pieces when every one has a weight. Never a guess:
+  // the paper then says "not known", with a line to write it by hand.
+  const pieceGrams = parcelItems.map((it) => {
+    const grams = Number(it.product?.weightValue ?? 0) * (UNIT_TO_GRAMS[(it.product?.weightUnit ?? '').toLowerCase()] ?? 0) * it.quantity
+    return grams > 0 ? Math.round(grams) : null
+  })
+  const weightGrams = shipment.weightGrams || (pieceGrams.length && pieceGrams.every((g) => g !== null) ? pieceGrams.reduce<number>((sum, g) => sum + g!, 0) : null)
 
   // What the buyer paid for the pieces in this parcel (orders/line-money.ts): the value the customs office asks for.
   const worth = worthOfPieces(shipment.order, parcelItems)
@@ -162,34 +159,35 @@ export async function customsDeclarationHtml(
 
   const isLargeForm =
     totalValueEur >= CN22_VALUE_LIMIT_EUR ||
-    weightGrams > CN22_WEIGHT_LIMIT_GRAMS
+    (weightGrams ?? 0) > CN22_WEIGHT_LIMIT_GRAMS
   const formType: 'CN22' | 'CN23' = isLargeForm ? 'CN23' : 'CN22'
 
   // Default to COMMERCIAL — Xavia sells gear, not gifts. Operator
   // can pass category=RETURNED_GOODS for a returns-related shipment.
   const category: CustomsCategory = opts.category ?? 'COMMERCIAL'
 
-  const lines = parcelItems.map((it, i) => {
-    const v = it.product?.weightValue
-    const u = (it.product?.weightUnit ?? '').toLowerCase()
-    const lineWeight =
-      v != null && UNIT_TO_GRAMS[u]
-        ? Number(v) * UNIT_TO_GRAMS[u] * it.quantity
-        : null
-    return {
-      sku: it.product?.sku ?? it.sku,
-      description: it.product?.sku ?? it.sku,
-      quantity: it.quantity,
-      hsCode: it.product?.hsCode ?? null,
-      originCountry: it.product?.countryOfOrigin ?? null,
-      unitValueEur: worth[i].each,
-      lineValueEur: worth[i].all,
-      lineWeightGrams: lineWeight != null ? Math.round(lineWeight) : null,
-    }
-  })
+  // The customs office reads English and French: the kind of goods, and the product's English title when somebody wrote one.
+  const names = await pieceNames(prisma, parcelItems.map((it) => it.productId), 'en')
+  const lines = parcelItems.map((it, i) => ({
+    sku: it.product?.sku ?? it.sku,
+    kind: goodsWords(it.product?.productType ?? it.product?.parent?.productType),
+    title: names.get(it.productId ?? '')?.name ?? null,
+    own: names.get(it.productId ?? '')?.any ?? null,
+    quantity: it.quantity,
+    hsCode: it.product?.hsCode ?? null,
+    originCountry: it.product?.countryOfOrigin ?? null,
+    unitValueEur: worth[i].each,
+    lineValueEur: worth[i].all,
+    lineWeightGrams: pieceGrams[i],
+  }))
+
+  // The person the parcel goes to: a nickname or a stand-in of the channel is no name, and a made-up mail address is none.
+  const order = shipment.order
+  const name = shipToOf({ ...order, customerName: order.channel === 'EBAY' ? null : shownName(order.customerName) }).name
+  if (!name || name === ebayBuyerOf(order)) throw new Error('The name of the buyer is missing. Open the order, press “Change address”, and type who gets the parcel.')
 
   const recipient = {
-    name: shipTo.name || 'Customer',
+    name,
     address1: shipTo.line1 ?? '',
     address2: shipTo.line2 ?? '',
     city: shipTo.city ?? '',
@@ -197,7 +195,7 @@ export async function customsDeclarationHtml(
     postalCode: shipTo.postalCode ?? '',
     country: destCountry,
     phone: shipTo.phone ?? '',
-    email: shipment.order.customerEmail || '',
+    email: ownEmail(order.customerEmail) ?? '',
   }
 
   const html = renderHtml({
@@ -248,7 +246,11 @@ interface RenderInput {
   }
   lines: Array<{
     sku: string
-    description: string
+    /** What it is, in English and French; null = the type of the product does not say it. */
+    kind: string | null
+    /** The English title, and the name the piece has in Nexus. */
+    title: string | null
+    own: string | null
     quantity: number
     hsCode: string | null
     originCountry: string | null
@@ -257,12 +259,20 @@ interface RenderInput {
     lineWeightGrams: number | null
   }>
   totalValueEur: number
-  weightGrams: number
+  weightGrams: number | null
   currency: string
   shipmentId: string
   trackingNumber: string | null
   issuedAt: Date
 }
+
+/** The kind of goods by the type of the product, in the two languages of the form. A wide type gets wide words, never a guess. */
+const GOODS: ReadonlyArray<[RegExp, string]> = [
+  [/\b(jacket|coat|giacca)/, 'Motorcycle jacket / Blouson de moto'], [/\b(pants?|trousers|pantalon)/, 'Motorcycle trousers / Pantalon de moto'], [/\b(gloves?|guant)/, 'Motorcycle gloves / Gants de moto'],
+  [/\b(boots?|stival)/, 'Motorcycle boots / Bottes de moto'], [/\brain ?(wear|suit)/, 'Rain suit for motorcyclists / Combinaison de pluie pour motocycliste'], [/\bsuits?\b/, 'Motorcycle suit / Combinaison de moto'],
+  [/\b(protect|body armou?r)/, 'Body protector for motorcyclists / Protection pour motocycliste'], [/\bhelmets?\b/, 'Motorcycle helmet / Casque de moto'], [/\bouterwear/, 'Motorcycle clothing / Vêtement de moto'],
+]
+export const goodsWords = (type: string | null | undefined): string | null => { const key = (type ?? '').replace(/_/g, ' ').toLowerCase(); return GOODS.find(([is]) => is.test(key))?.[1] ?? null }
 
 const CATEGORY_LABEL: Record<CustomsCategory, { en: string; fr: string }> = {
   GIFT: { en: 'Gift', fr: 'Cadeau' },
@@ -272,6 +282,9 @@ const CATEGORY_LABEL: Record<CustomsCategory, { en: string; fr: string }> = {
   RETURNED_GOODS: { en: 'Returned goods', fr: 'Retour de marchandises' },
   OTHER: { en: 'Other', fr: 'Autre' },
 }
+
+/** A line to write on. */
+const BY_HAND = '<span style="display:inline-block;min-width:140px;border-bottom:1px solid #333">&nbsp;</span>'
 
 function fmtDate(d: Date): string {
   return d.toISOString().slice(0, 10)
@@ -284,7 +297,7 @@ function renderHtml(args: RenderInput): string {
     .map(
       (l) => `
     <tr>
-      <td>${escapeHtml(l.description)}</td>
+      <td>${l.kind || l.title ? [l.kind, l.title].filter(Boolean).map(escapeHtml).join('<br>') : `${BY_HAND}<br><small>Nexus has no English name for it. Write what kind of goods it is, for example “Motorcycle jacket”.${l.own ? ` In Nexus: ${escapeHtml(l.own)}` : ''}</small>`}<br><small>${escapeHtml(l.sku)}</small></td>
       <td class="num">${l.quantity}</td>
       <td>${escapeHtml(l.hsCode ?? '—')}</td>
       <td>${escapeHtml(l.originCountry ?? '—')}</td>
@@ -372,7 +385,7 @@ ${lineRows}
   <div class="totals">
     <div class="panel">
       <h3>Total weight / Poids total</h3>
-      <strong>${weightGrams} g (${(weightGrams / 1000).toFixed(2)} kg)</strong>
+      ${weightGrams === null ? `Not known / Inconnu. Weigh it: ${BY_HAND} g` : `<strong>${weightGrams} g (${(weightGrams / 1000).toFixed(2)} kg)</strong>`}
     </div>
     <div class="panel">
       <h3>Total value / Valeur totale</h3>

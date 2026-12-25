@@ -13,6 +13,7 @@ import prisma from '../../../db.js'
 import { logger } from '../../../utils/logger.js'
 import { amazonFulfilledRefusal } from '../../fulfillment/amazon-fulfilled-order.js'
 import { cancelOrder, channelCancelMode } from '../../order-cancellation/cancel-order.service.js'
+import { LIVE_PARCELS, PARCEL_STOP_WORDS, parcelStop } from '../../order-cancellation/cancel-tries.js'
 import { staleRefusal } from './stale-preview.js'
 import { ownActiveAccounts, SYNC_NOW_CHANNELS, syncNowWindow, syncOrdersNow } from '../../orders/order-sync-now.service.js'
 import { isOwnConnection } from '../../connection-resolver.service.js'
@@ -40,13 +41,15 @@ async function previewCancel(a: CancelArgs): Promise<ToolResult> {
     select: {
       id: true, channel: true, channelOrderId: true, marketplace: true, status: true, fulfillmentMethod: true, totalPrice: true, currencyCode: true,
       items: { select: { quantity: true } },
-      shipments: { where: { status: { not: 'CANCELLED' } }, select: { status: true, sendcloudParcelId: true } },
+      shipments: { where: LIVE_PARCELS.where, select: { ...LIVE_PARCELS.select, sendcloudParcelId: true } },
     },
   })
   if (!order) return { ok: false, error: 'Order not found' }
   const which = `Order ${order.channelOrderId}`
   if (order.status === 'CANCELLED') return { ok: false, error: `${which} is already cancelled. Nothing was queued.` }
   if (TOO_FAR.includes(order.status)) return { ok: false, error: `${which} is ${order.status}: it is not cancelled (a shipped order is returned instead). Nothing was queued.` }
+  const stop = parcelStop(order.shipments)
+  if (stop) return { ok: false, error: `${which}: ${PARCEL_STOP_WORDS[stop].replace('Nothing was cancelled', 'Nothing was queued')}` }
   if (await amazonFulfilledRefusal(prisma, order)) return { ok: false, error: `${which}: Amazon ships it (FBA or Multi-Channel Fulfilment); cancel it in Seller Central or on its MCF request. Nothing was queued.` }
   if (order.channel === 'EBAY') {
     if (!mapReasonToEbay(a.reason)) return { ok: false, error: `${which}: ${EBAY_REASON_NEEDED}` }

@@ -22,6 +22,7 @@ import {
   type ApplyProgress, type FileRow, type ImportJob, type ImportMode, type ImportTarget, type ParsedFileResult,
   type PreviewRow, type ResolvedRow, type WizardStep,
 } from './importModel'
+import { keptLong, keptTab } from '@/lib/workspaces/kept'
 
 const store = () => (typeof window === 'undefined' ? null : window.localStorage)
 
@@ -121,7 +122,7 @@ export function useImportWizard(defaultLocation: string | null): ImportWizard {
     if (restored.current) return
     restored.current = true
     try {
-      const raw = sessionStorage.getItem(WIZARD_SESSION_KEY)
+      const raw = keptTab.get(WIZARD_SESSION_KEY)
       if (!raw) return
       const s = JSON.parse(raw) as Partial<Snapshot>
       if (s.applyJobId) {
@@ -143,7 +144,7 @@ export function useImportWizard(defaultLocation: string | null): ImportWizard {
   const applyJobId = step === 'APPLY' && progress && !TERMINAL.has(progress.status) ? progress.jobId : null
   useEffect(() => {
     if (applyJobId) {
-      try { sessionStorage.setItem(WIZARD_SESSION_KEY, JSON.stringify({ applyJobId })) } catch { /* storage full */ }
+      keptTab.set(WIZARD_SESSION_KEY, JSON.stringify({ applyJobId }))
       return
     }
     if (step === 'UPLOAD' || step === 'APPLY' || !parsedFile) return
@@ -151,12 +152,12 @@ export function useImportWizard(defaultLocation: string | null): ImportWizard {
       try {
         const snap: Snapshot = { step: step === 'PREVIEW' ? 'RESOLVE' : step, parsedFile, colMap, mode, target, locationCode, pinOverride, resolvedRows: resolved }
         const text = JSON.stringify(snap)
-        if (text.length < 3_500_000) sessionStorage.setItem(WIZARD_SESSION_KEY, text)
+        if (text.length < 3_500_000) keptTab.set(WIZARD_SESSION_KEY, text)
       } catch { /* quota: skip */ }
     }, 800)
     return () => clearTimeout(t)
   }, [step, parsedFile, colMap, mode, target, locationCode, pinOverride, resolved, applyJobId])
-  const forgetSession = () => { try { sessionStorage.removeItem(WIZARD_SESSION_KEY) } catch { /* unavailable */ } }
+  const forgetSession = () => keptTab.drop(WIZARD_SESSION_KEY)
 
   // ── Upload ──
   const takeFile = useCallback(async (file: File) => {

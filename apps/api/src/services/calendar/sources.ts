@@ -17,7 +17,7 @@ const years = (ask: Pick<Ask, 'from' | 'until'>) => { const [a, b] = [Number(ask
 /** The moments of the days asked for. */
 const moments = (ask: Ask) => ({ gte: startOf(ask.from, ask.timeZone), lt: startOf(addDays(ask.until, 1), ask.timeZone) })
 const PUBLIC = 'A public date. It cannot move'
-const ORDER = (id: string, number: string) => ({ label: `Open ${number}`, href: `/fulfillment/replenishment/purchase-orders?order=${id}` })
+const ORDER = (id: string, number: string) => ({ label: `Open ${number}`, href: `/fulfillment/replenishment/purchase-orders?view=all&po=${id}` })
 
 /** Purchase orders: what comes, what is late, what came. The same read as the Purchase orders page. */
 async function arrivals(ask: Ask): Promise<Entry[]> {
@@ -170,7 +170,7 @@ async function ownEntries(ask: Ask): Promise<Entry[]> {
 }
 async function supplierReminders(ask: Ask): Promise<Entry[]> {
   const rows = await prisma.supplierFollowUp.findMany({ where: { dueDate: moments(ask), OR: [{ status: 'OPEN' }, { completedAt: { gte: moments(ask).gte } }] }, select: { id: true, title: true, nextAction: true, dueDate: true, status: true, supplier: { select: { id: true, name: true } } }, take: 300 })
-  return rows.map((f) => { const from = dayOf(f.dueDate, ask.timeZone); return entry({ id: `followup:${f.id}`, kind: 'reminder', from, text: f.title, title: f.title, detail: f.nextAction ?? '', tone: f.status === 'OPEN' && from < ask.today ? 'late' : null, owner: { label: 'Open the supplier', href: `/fulfillment/replenishment/suppliers/${f.supplier.id}` }, facts: [['Supplier', f.supplier.name], ...(f.status === 'DONE' ? [['State', 'Done'] as [string, string]] : [])] }) })
+  return rows.map((f) => { const from = dayOf(f.dueDate, ask.timeZone); return entry({ id: `followup:${f.id}`, kind: 'reminder', from, text: f.title, title: f.title, detail: f.nextAction ?? '', tone: f.status === 'OPEN' && from < ask.today ? 'late' : null, owner: { label: 'Open the supplier', href: `/fulfillment/replenishment/suppliers?view=all&id=${f.supplier.id}` }, facts: [['Supplier', f.supplier.name], ...(f.status === 'DONE' ? [['State', 'Done'] as [string, string]] : [])] }) })
 }
 /** Keys that end on a day: without them nothing goes to the channel. */
 async function keys(ask: Ask): Promise<Entry[]> {

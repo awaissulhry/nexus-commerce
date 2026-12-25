@@ -9,13 +9,14 @@ import { Download, FileText, Printer, Send } from 'lucide-react'
 import type { OrderWindowData } from '@nexus/shared/orders'
 import { Banner, Card, KeyValue, Modal, useNarrow } from '@/design-system/components'
 import { Button, Select, Tag } from '@/design-system/primitives'
-import { getBackendUrl } from '@/lib/backend-url'
+import { useAuth } from '@/lib/auth/AuthProvider'
+import { fileUrl } from '@/lib/file-url'
 import { commandKeyFor, forgetCommandKeys } from '@/lib/command-key'
 import { centsWords } from '../../fulfillment/_lib/money'
 import { send } from '../../messages/_lib/api'
 import { dateWords } from '../../messages/_lib/timeWords'
 import * as act from './acts'
-import { financialsView, invoiceView, itemsView, noReasonHeld, REASON_OPTIONS, shopifyPromotions, vatOptions } from './detail/orderDetail'
+import { financialsView, itemsView, noReasonHeld, REASON_OPTIONS, shopifyPromotions, vatOptions } from './detail/orderDetail'
 import { MoneyCard } from './MoneyCard'
 import { useDetail } from './useDetail'
 import type { OrderActs } from './useOrderActs'
@@ -29,11 +30,12 @@ const Paper = ({ name, words, children }: { name: ReactNode; words: ReactNode; c
 export function MoneyPart({ order, acts, askAtOnce }: { order: OrderWindowData; acts: OrderActs; /** The person pressed "Invoice" with nothing in its way. */ askAtOnce?: boolean }) {
   const { row, papers } = order
   const narrow = useNarrow()
+  const { has } = useAuth()
   const detail = useDetail(row.id)
   const [ask, setAsk] = useState(!!askAtOnce && !papers.invoice && !papers.invoiceHeld)
   const [busy, setBusy] = useState(false)
   const size = narrow ? 'md' as const : 'sm' as const
-  const api = (path: string) => `${getBackendUrl()}/api/orders/${encodeURIComponent(row.id)}/${path}`
+  const api = (path: string) => fileUrl(`/api/orders/${encodeURIComponent(row.id)}/${path}`)
   const italy = row.market === 'IT' || detail.order?.marketplace === 'IT'
   const working = busy ? 'One moment…' : null
 
@@ -42,7 +44,7 @@ export function MoneyPart({ order, acts, askAtOnce }: { order: OrderWindowData; 
     const answer = await act.makeInvoices([row.id])
     setBusy(false); setAsk(false)
     if (answer.error !== null) acts.fail(answer.error)
-    else if (answer.data.newlyIssued) acts.offer(row.channel === 'AMAZON' ? 'The invoice is made. Amazon gets it on the next run.' : 'The invoice is made.')
+    else if (answer.data.newlyIssued) acts.offer(row.channel === 'AMAZON' ? 'The invoice is made. Nexus does not send it to Amazon: upload it there yourself.' : 'The invoice is made.')
     else if (answer.data.alreadyIssued) acts.offer('There was an invoice already. Nothing new was numbered.')
     else acts.fail(answer.data.errors[0]?.error ?? 'No invoice was made.')
     changedOrder(row.id)
@@ -64,7 +66,6 @@ export function MoneyPart({ order, acts, askAtOnce }: { order: OrderWindowData; 
     else { forgetCommandKeys(`order-item-vat:${row.id}:${itemId}:`); acts.offer(nature ? 'The reason is saved.' : rate === null ? usualVat === null ? 'This line has no VAT rate now.' : `VAT ${usualVat} % on this line.` : `VAT ${rate} % on this line.`) }
     changedOrder(row.id)
   }
-  const invoice = detail.order ? invoiceView(detail.order) : null
   const company = order.buyer.company
   const missing = order.buyer.tax.missing
   const usualVat = papers.lineVat?.usual ?? null
@@ -87,12 +88,17 @@ export function MoneyPart({ order, acts, askAtOnce }: { order: OrderWindowData; 
                 <Button size={size} touch={narrow} heldReason={order.actions.invoice.held ?? working} onClick={() => setAsk(true)}>Make now</Button>
               </>}
           </Paper>
-          {company && papers.invoice && italy && (
-            <Paper name="Italian tax office" words={invoice?.sdiHeld ?? xmlHeld ?? 'The electronic invoice (FatturaPA)'}>
+          {papers.buyer && (
+            <Paper name="Buyer on the invoice" words={papers.buyer.hint ?? [papers.buyer.start.name, papers.buyer.start.street, [papers.buyer.start.postalCode, papers.buyer.start.city, papers.buyer.start.country].filter(Boolean).join(' ')].filter(Boolean).join(', ')}>
+              <Button size={size} touch={narrow} heldReason={has('customers.edit') ? null : 'You may not change who the buyers are. Ask the owner.'} onClick={() => acts.run('tax', row)}>{papers.buyer.missing ? 'Add buyer' : 'Change'}</Button>
+            </Paper>
+          )}
+          {papers.xml && (
+            <Paper name="Italian tax office" words={xmlHeld ?? 'The electronic invoice (FatturaPA)'}>
               {xmlHeld
                 ? <Button size={size} touch={narrow} variant="link" inline={!narrow} heldReason={xmlHeld}><Download size={13} aria-hidden />XML</Button>
                 : <Button size={size} touch={narrow} variant="link" inline={!narrow} asChild><a href={api('fattura-pa.xml')} download><Download size={13} aria-hidden />XML</a></Button>}
-              <Button size={size} touch={narrow} heldReason={invoice?.sdiHeld ?? xmlHeld ?? working} onClick={() => void toTaxOffice()}><Send size={13} aria-hidden />Send</Button>
+              <Button size={size} touch={narrow} heldReason={xmlHeld ?? working} onClick={() => void toTaxOffice()}><Send size={13} aria-hidden />Send</Button>
             </Paper>
           )}
           <Paper name="Packing slip" words="Goes into the parcel. Without prices"><Button size={size} touch={narrow} asChild><a href={api('packing-slip.html')} target="_blank" rel="noopener noreferrer"><Printer size={13} aria-hidden />Print</a></Button></Paper>

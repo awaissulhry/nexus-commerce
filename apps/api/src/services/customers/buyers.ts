@@ -26,8 +26,10 @@ import { channelLabel } from '../pim/matrix-cells.js'
 import { sizeOfVariant } from '../reviews/review-fit.js'
 import { lineProducts } from '../supply/inbound-line-product.js'
 import { userNames } from '../supply/inbound-user-names.js'
+import { LTV_EXCLUDE_STATUSES } from '../customer-cache.service.js'
 import { blockedBy, buyerIds, rootBuyerId } from './buyer-decision.js'
 import { taxMissing, TAX_SELECT } from './tax-data.js'
+import { realReturnSql } from '../returns/rest-of-refund.js'
 
 type Where = Prisma.CustomerWhereInput
 type Query = Record<string, unknown>
@@ -52,7 +54,7 @@ async function readMarks(): Promise<Marks> {
     prisma.customer.findMany({ where: { joinedIntoId: null, manualReviewState: 'REJECTED' }, select: { id: true } }),
     prisma.$queryRaw<Array<{ id: string }>>`
       SELECT COALESCE(c."joinedIntoId", c.id) AS id FROM "Return" r JOIN "Order" o ON o.id = r."orderId" JOIN "Customer" c ON c.id = o."customerId"
-       WHERE o.channel::text <> 'AMAZON' AND o."deletedAt" IS NULL GROUP BY 1 HAVING count(*) >= ${RETURNS_A_LOT}`,
+       WHERE o.channel::text <> 'AMAZON' AND o."deletedAt" IS NULL AND ${realReturnSql('r')} GROUP BY 1 HAVING count(*) >= ${RETURNS_A_LOT}`,
   ])
   const words = await blockedBy(rejected.map((c) => c.id))
   return { blocked: rejected.filter((c) => words.has(c.id)).map((c) => c.id), oldMarks: rejected.filter((c) => !words.has(c.id)).map((c) => c.id), words, returnsALot: back.map((b) => b.id) }
@@ -116,16 +118,16 @@ function byHead<T>(rows: readonly T[], idOf: (row: T) => string | null, headOf: 
 }
 
 /** The rows of these buyers (heads of their groups), in this order. */
-async function rowsOf(ids: readonly string[], marks: Marks): Promise<BuyerRow[]> {
+async function rowsOf(ids: readonly string[], marks: Marks, viewer: Pick<Viewer, 'seesMoney'>): Promise<BuyerRow[]> {
   if (!ids.length) return []
   const people = await prisma.customer.findMany({ where: { OR: [{ id: { in: [...ids] } }, { joinedIntoId: { in: [...ids] } }] }, select: ROW_SELECT })
   const headOf = new Map(people.map((p) => [p.id, p.joinedIntoId ?? p.id]))
   const all = [...headOf.keys()]
   const place = await businessPlace()
   const [channels, last, returns, sizes, risks, taxable, company] = await Promise.all([
-    prisma.order.groupBy({ by: ['customerId', 'channel'], where: { customerId: { in: all }, ...NOT_AMAZON }, _count: true }),
+    prisma.order.groupBy({ by: ['customerId', 'channel', 'status'], where: { customerId: { in: all }, ...NOT_AMAZON }, _count: true }),
     prisma.order.findMany({ where: { customerId: { in: all }, ...NOT_AMAZON }, orderBy: [{ customerId: 'asc' }, { purchaseDate: { sort: 'desc', nulls: 'last' } }], distinct: ['customerId'], select: { id: true, channel: true, channelOrderId: true, marketplace: true, customerId: true, shippingAddress: true, shippingAddressOverride: true, purchaseDate: true } }),
-    prisma.$queryRaw<Array<{ customerId: string; n: number }>>`SELECT o."customerId", count(*)::int AS n FROM "Return" r JOIN "Order" o ON o.id = r."orderId" WHERE o."customerId" = ANY(${all}::text[]) AND o.channel::text <> 'AMAZON' GROUP BY 1`,
+    prisma.$queryRaw<Array<{ customerId: string; n: number }>>`SELECT o."customerId", count(*)::int AS n FROM "Return" r JOIN "Order" o ON o.id = r."orderId" WHERE o."customerId" = ANY(${all}::text[]) AND o.channel::text <> 'AMAZON' AND ${realReturnSql('r')} GROUP BY 1`,
     prisma.orderItem.findMany({ where: { order: { customerId: { in: all }, ...NOT_AMAZON, status: { not: 'CANCELLED' } }, productId: { not: null } }, take: 5_000, orderBy: { createdAt: 'desc' }, select: { quantity: true, order: { select: { customerId: true } }, product: { select: { variantAttributes: true, categoryAttributes: true, productType: true, parent: { select: { productType: true } } } } } }),
     prisma.orderRiskScore.findMany({ where: { flag: 'HIGH', order: { customerId: { in: all } } }, orderBy: { computedAt: 'desc' }, take: 1_000, select: { reasons: true, order: { select: { customerId: true } } } }),
     place.country === 'IT' ? prisma.customer.findMany({ where: { AND: [{ id: { in: [...ids] } }, TAX] }, select: { id: true } }) : [], prisma.customer.findMany({ where: { AND: [{ id: { in: [...ids] } }, COMPANY] }, select: { id: true } }),
@@ -138,7 +140,8 @@ async function rowsOf(ids: readonly string[], marks: Marks): Promise<BuyerRow[]>
     const head = group.find((p) => p.id === id)
     if (!head) return []
     const byChannel = new Map<string, number>()
-    for (const c of channelsOf(id)) byChannel.set(c.channel, (byChannel.get(c.channel) ?? 0) + c._count)
+    // The same orders as the sum, the sort and the row of an order (customer-cache.service.ts): a cancelled or paid-back one is none.
+    for (const c of channelsOf(id)) byChannel.set(c.channel, (byChannel.get(c.channel) ?? 0) + (LTV_EXCLUDE_STATUSES.includes(c.status) ? 0 : c._count))
     const newest = lastOf(id).sort((a, b) => (b.purchaseDate?.getTime() ?? 0) - (a.purchaseDate?.getTime() ?? 0))[0]
     const [bySize, byKind] = [new Map<string, number>(), new Map<string, number>()]
     for (const item of sizesOf(id)) {
@@ -154,7 +157,7 @@ async function rowsOf(ids: readonly string[], marks: Marks): Promise<BuyerRow[]>
     const [firsts, lasts] = [group.flatMap((p) => p.firstOrderAt?.getTime() ?? []), group.flatMap((p) => p.lastOrderAt?.getTime() ?? [])]
     return [{
       id, name: shownName(head.name) ?? (newest ? shownName(shipToOf(newest).name) : null), email: head.email, city: newest ? shipToOf(newest).city : null, country: newest ? shipToOf(newest).countryCode : null, market: newest ? marketOf(newest.marketplace) : null, newest: newest ? { id: newest.id, number: newest.channelOrderId, channel: newest.channel } : null, channels: [...byChannel].map(([channel, count]) => ({ id: channel, label: channelLabel(channel), count })).sort((a, b) => b.count - a.count),
-      orders: [...byChannel.values()].reduce((s, n) => s + n, 0), spentCents: group.reduce((s, p) => s + Number(p.totalSpentCents), 0), returns: returnsOf(id).reduce((s, r) => s + r.n, 0),
+      orders: [...byChannel.values()].reduce((s, n) => s + n, 0), ...(viewer.seesMoney ? { spentCents: group.reduce((s, p) => s + Number(p.totalSpentCents), 0) } : {}), returns: returnsOf(id).reduce((s, r) => s + r.n, 0),
       firstOrderAt: firsts.length ? new Date(Math.min(...firsts)).toISOString() : null, lastOrderAt: lasts.length ? new Date(Math.max(...lasts)).toISOString() : null, usualSize: most(bySize)[0] ?? null, sizes: most(byKind).slice(0, 2).join(' · ') || null, tags: [...new Set(group.flatMap((p) => p.tags))],
       company: company.some((c) => c.id === id), taxMissing: missing, taxOrder: waiting ? { id: waiting.id, number: waiting.channelOrderId, total: { amount: Number(waiting.totalPrice), currency: waiting.currencyCode ?? 'EUR' } } : null, decision, why: decision?.id === 'CHECK' ? risksOf(id)[0]?.reasons ?? [] : [], joined: group.length - 1,
       verb: missing.length ? { id: 'tax', label: 'Add tax data' } : decision?.id === 'CHECK' || decision?.id === 'OLD_MARK' ? { id: 'decide', label: 'Decide' } : { id: 'write', label: 'Write' },
@@ -164,34 +167,37 @@ async function rowsOf(ids: readonly string[], marks: Marks): Promise<BuyerRow[]>
 
 const pick = <T extends string>(list: readonly T[], value: unknown, other: T): T => list.find((x) => x === value) ?? other
 
+/** The order of the list. What a person may not see is no order either: it would say who bought the most. */
+const sortOf = (q: Query, viewer: Pick<Viewer, 'seesMoney'>): BuyerSort => { const sort = pick(BUYER_SORTS, q.sort, 'work'); return sort === 'spent' && !viewer.seesMoney ? 'work' : sort }
+
 /** GET /api/buyers */
-export async function buyersList(q: Query, now = new Date()): Promise<BuyersView> {
+export async function buyersList(q: Query, viewer: Pick<Viewer, 'seesMoney'>, now = new Date()): Promise<BuyersView> {
   const marks = await readMarks()
   const all = filters(q)
   const view = pick(BUYER_VIEWS, q.view, 'all')
   const pageSize = Math.min(200, Math.max(1, Math.floor(safeNum(q.pageSize, PAGE_SIZE) ?? PAGE_SIZE)))
   const page = Math.max(1, Math.floor(safeNum(q.page, 1) ?? 1))
   const [ids, onAmazon, ...counts] = await Promise.all([
-    pageIds({ AND: [...all, viewWhere(view, marks)] }, pick(BUYER_SORTS, q.sort, 'work'), marks, (page - 1) * pageSize, pageSize), prisma.customer.count({ where: { orders: { some: { channel: 'AMAZON' }, none: { channel: { not: 'AMAZON' } } } } }),
+    pageIds({ AND: [...all, viewWhere(view, marks)] }, sortOf(q, viewer), marks, (page - 1) * pageSize, pageSize), prisma.customer.count({ where: { orders: { some: { channel: 'AMAZON' }, none: { channel: { not: 'AMAZON' } } } } }),
     ...BUYER_VIEWS.map((v) => prisma.customer.count({ where: { AND: [...all, viewWhere(v, marks)] } })),
   ])
-  return { readAt: now.toISOString(), rows: await rowsOf(ids, marks), total: counts[BUYER_VIEWS.indexOf(view)], page, pageSize, views: BUYER_VIEWS.map((id, i) => ({ id, label: BUYER_VIEW_LABELS[id], count: counts[i] })), onAmazon }
+  return { readAt: now.toISOString(), rows: await rowsOf(ids, marks, viewer), total: counts[BUYER_VIEWS.indexOf(view)], page, pageSize, views: BUYER_VIEWS.map((id, i) => ({ id, label: BUYER_VIEW_LABELS[id], count: counts[i] })), onAmazon }
 }
 
 /** GET /api/buyers/export.csv — the rows of the screen, all pages, in their order. */
-export async function exportBuyers(q: Query, now = new Date()): Promise<{ filename: string; body: string }> {
+export async function exportBuyers(q: Query, viewer: Pick<Viewer, 'seesMoney'>, now = new Date()): Promise<{ filename: string; body: string }> {
   const marks = await readMarks()
   const ticked = csvParam(q.ids)
   const where: Where = { AND: [...filters(q), viewWhere(pick(BUYER_VIEWS, q.view, 'all'), marks), ...(ticked?.length ? [{ id: { in: ticked } }] : [])] }
-  const ids = await pageIds(where, pick(BUYER_SORTS, q.sort, 'work'), marks, 0, EXPORT_MAX)
+  const ids = await pageIds(where, sortOf(q, viewer), marks, 0, EXPORT_MAX)
   const rows: BuyerRow[] = []
-  for (let i = 0; i < ids.length; i += 500) rows.push(...await rowsOf(ids.slice(i, i + 500), marks))
+  for (let i = 0; i < ids.length; i += 500) rows.push(...await rowsOf(ids.slice(i, i + 500), marks, viewer))
   const { timeZone } = await businessPlace()
   const day = (iso: string | null) => (iso ? dayOf(new Date(iso), timeZone) : '')
   return {
     filename: `buyers-${dayOf(now, timeZone)}.csv`,
-    body: csvDocument(['Buyer', 'E-mail', 'City', 'Country', 'Channels', 'Orders', 'Bought for (EUR)', 'Sent back', 'First order', 'Last order', 'Usual size', 'Tags', 'State', 'Company'],
-      rows.map((r) => [r.name ?? '', r.email, r.city ?? '', r.country ?? '', r.channels.map((c) => c.label).join(', '), String(r.orders), (r.spentCents / 100).toFixed(2), String(r.returns), day(r.firstOrderAt), day(r.lastOrderAt), r.usualSize ?? '', r.tags.join(', '), r.decision?.words ?? '', r.company ? 'yes' : ''])),
+    body: csvDocument(['Buyer', 'E-mail', 'City', 'Country', 'Channels', 'Orders', viewer.seesMoney ? 'Bought for (EUR)' : 'Bought for (EUR) (left out: it needs the right to see money)', 'Sent back', 'First order', 'Last order', 'Usual size', 'Tags', 'State', 'Company'],
+      rows.map((r) => [r.name ?? '', r.email, r.city ?? '', r.country ?? '', r.channels.map((c) => c.label).join(', '), String(r.orders), r.spentCents === undefined ? '' : (r.spentCents / 100).toFixed(2), String(r.returns), day(r.firstOrderAt), day(r.lastOrderAt), r.usualSize ?? '', r.tags.join(', '), r.decision?.words ?? '', r.company ? 'yes' : ''])),
   }
 }
 
@@ -203,7 +209,7 @@ export async function buyerDetail(id: string, viewer: Viewer, now = new Date()):
   if (!head) return null
   const [ids, marks] = await Promise.all([buyerIds(head.id), readMarks()])
   const [[row], group, orders, notes, chats, others] = await Promise.all([
-    rowsOf([head.id], marks), prisma.customer.findMany({ where: { joinedIntoId: head.id }, orderBy: { joinedAt: 'desc' }, select: { id: true, name: true, email: true, joinedAt: true, joinedBy: true } }),
+    rowsOf([head.id], marks, viewer), prisma.customer.findMany({ where: { joinedIntoId: head.id }, orderBy: { joinedAt: 'desc' }, select: { id: true, name: true, email: true, joinedAt: true, joinedBy: true } }),
     prisma.order.findMany({ where: { customerId: { in: ids }, ...NOT_AMAZON }, orderBy: [{ purchaseDate: { sort: 'desc', nulls: 'last' } }], take: 200, select: { id: true, purchaseDate: true, createdAt: true, customerName: true, shippingAddress: true, shippingAddressOverride: true } }),
     prisma.customerNote.findMany({ where: { customerId: { in: ids } }, orderBy: [{ pinned: 'desc' }, { createdAt: 'desc' }], take: 100, select: { id: true, body: true, pinned: true, authorUserId: true, createdAt: true } }),
     viewer.can('messages.view') ? prisma.buyerThread.findMany({ where: { deletedAt: null, kind: 'BUYER', OR: [{ customerId: { in: ids } }, { order: { customerId: { in: ids }, ...NOT_AMAZON } }] }, orderBy: { lastAt: 'desc' }, take: 20, select: { id: true, channel: true, state: true, hasFailed: true, lastAt: true, language: true } }) : null,

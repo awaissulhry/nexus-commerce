@@ -630,7 +630,10 @@ export class AmazonOrdersService {
       // CX A0 — resolve the account once and read through it, so the account stamped on
       // each order is the one its data came from.
       const account = await amazonAccount()
-      const orders = await amazonService.fetchOrders({ ...fetchOpts, accountId: account.id })
+      // A caller that names no market (an order notice of Amazon, a message read again) means the markets that are switched on:
+      // else a market that a person switched off would still come in by its notices.
+      const markets = fetchOpts.marketplaceId || fetchOpts.marketplaceIds?.length ? {} : { marketplaceIds: await getActiveMarketplaceIdsFromDb() }
+      const orders = await amazonService.fetchOrders({ ...fetchOpts, ...markets, accountId: account.id })
       summary.ordersFetched = orders.length
 
       for (const raw of orders) {

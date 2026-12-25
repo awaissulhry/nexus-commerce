@@ -72,10 +72,12 @@ export function fillText(text: string, values: Partial<PartValues>): { text: str
 /** The parts a text uses, as they stand in it. */
 export const partsOf = (text: string): string[] => [...new Set([...text.matchAll(/\{([a-z][a-z ]{1,30})\}/gi)].map((match) => match[1].toLowerCase()))]
 
-/** "Lucía" of "LUCÍA ROMERO"; empty for a nickname, a firm or nothing: better no name than a wrong one. */
+/** A word in front of the name is no name: "Guten Tag Herr," is worse than "Guten Tag,". */
+const TITLES = new Set('herr frau hr fr familie fam signor signora signorina sig sigra famiglia dott dottor dottoressa dottssa ing avv geom rag monsieur madame mademoiselle mme mlle famille mr mrs ms miss mister dr prof professor señor señora señorita senor senora sr sra srta don doña familia firma ditta'.split(' '))
+/** "Lucía" of "LUCÍA ROMERO"; empty for a nickname, a title, a firm or nothing: better no name than a wrong one. */
 export function firstNameOf(name: string | null | undefined): string {
   const [first = '', ...rest] = (name ?? '').trim().split(/\s+/)
-  if (!rest.length || !/^\p{L}[\p{L}'’-]{1,19}$/u.test(first)) return ''
+  if (!rest.length || !/^\p{L}[\p{L}'’-]{1,19}$/u.test(first) || TITLES.has(first.toLowerCase())) return ''
   if (/\b(?:s\.?r\.?l|s\.?p\.?a|gmbh|ltd|inc|sarl|s\.?a\.?s|s\.?l|e\.?k|kg|ag|snc|sas|company|shop|store|moto)\b\.?/iu.test(rest.join(' '))) return ''
   return first === first.toUpperCase() || first === first.toLowerCase() ? first.toLowerCase().replace(/(^|[-'’])\p{L}/gu, (letter) => letter.toUpperCase()) : first
 }

@@ -7,6 +7,7 @@
  */
 import { useEffect, useRef } from 'react'
 import { parseOrders, type OrdersState } from './ordersParams'
+import { keptLong } from '@/lib/workspaces/kept'
 
 export interface ListedView { name: string; filters?: unknown; isDefault?: boolean; owned?: boolean; legacyShared?: boolean }
 export interface ConvertedView { name: string; isDefault: boolean; payload: { v: 1; gridState: Record<string, never>; page: Omit<OrdersState, 'page'> } }
@@ -37,7 +38,7 @@ export function useOldViewsOnce(baseUrl: string, enabled: boolean, views: Views)
   const now = useRef(views); now.current = views
   useEffect(() => {
     if (!enabled || !views.loaded || started.current) return
-    try { if (window.localStorage.getItem(DONE_KEY) === '1') return } catch { /* private window: the name check keeps it from copying twice */ }
+    if (keptLong.get(DONE_KEY) === '1') return
     started.current = true
     void (async () => {
       try {
@@ -45,7 +46,7 @@ export function useOldViewsOnce(baseUrl: string, enabled: boolean, views: Views)
         const body = res.ok ? await res.json() as { items?: ListedView[] } : null
         if (!Array.isArray(body?.items)) return
         for (const view of oldViewsToConvert(body.items, now.current.views)) await now.current.saveRecord(view.name, { isDefault: view.isDefault, payload: view.payload })
-        try { window.localStorage.setItem(DONE_KEY, '1') } catch { /* private window */ }
+        keptLong.set(DONE_KEY, '1')
       } catch { /* not done: the next visit tries again */ }
     })()
   }, [baseUrl, enabled, views.loaded])

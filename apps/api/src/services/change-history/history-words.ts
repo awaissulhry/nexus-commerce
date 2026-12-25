@@ -53,6 +53,17 @@ export function valueWords(value: unknown): string | null {
   return 'changed'
 }
 
+/** Fields that hold a state or a kind in capitals. A SKU, a code or a name in capitals is never one of them. */
+const STATE_FIELD = /(?:status|state|kind|type|mode|reason|scope|role|method|condition|severity|outcome|decision)$/i
+const STATES: Record<string, string> = {
+  RESTOCKED: 'Back on the shelf', RECEIVED: 'Arrived', REFUNDED: 'Paid back', REQUESTED: 'Asked for', SUBMITTED: 'Sent', PROCESSING: 'To ship', PENDING: 'Waits', IN_TRANSIT: 'On the way', RECEIVING: 'Being unpacked', AWAITING_REVIEW: 'Waits for a yes', REVIEW: 'Waits for a yes',
+  CLOSED: 'Closed', AUTHORIZED: 'Approved', DENIED: 'Said no', DECLINED: 'Said no', REJECTED: 'Said no', SCRAPPED: 'Thrown away', NOT_REQUIRED: 'Not needed', FBA: 'Amazon ships (FBA)', FBM: 'We ship (FBM)',
+}
+/** A stored state as a person says it: "RESTOCKED" is "Back on the shelf", an unknown one loses its capitals ("PARTIALLY_RECEIVED": "Partially received"). */
+const fieldWords = (field: string, value: unknown): string | null => (typeof value === 'string' && STATE_FIELD.test(field) && /^[A-Z]{2,}(?:_[A-Z]+)*$/.test(value)
+  ? STATES[value] ?? value.charAt(0) + value.slice(1).toLowerCase().replaceAll('_', ' ')
+  : valueWords(value))
+
 export interface HistoryChange { label: string; from: string | null; to: string | null; currency: string | null; /** The value before was not kept. */ unknownBefore?: true }
 /** What an audit row changed: one line for each field, the hidden ones left out. */
 export function changesOf(row: { action: string; before: unknown; after: unknown }, seesMoney: boolean): { changes: HistoryChange[]; hidden: number } {
@@ -61,7 +72,7 @@ export function changesOf(row: { action: string; before: unknown; after: unknown
   if (typeof after.field === 'string' && 'value' in after) {
     if (SECRET_FIELD.test(after.field) || (!seesMoney && MONEY_FIELD.test(after.field))) return { changes: [], hidden: 1 }
     const known = 'value' in before
-    return { changes: [{ label: fieldName(after.field), from: known ? valueWords(before.value) : null, to: valueWords(after.value), currency: null, ...(known ? {} : { unknownBefore: true as const }) }], hidden: 0 }
+    return { changes: [{ label: fieldName(after.field), from: known ? fieldWords(after.field, before.value) : null, to: fieldWords(after.field, after.value), currency: null, ...(known ? {} : { unknownBefore: true as const }) }], hidden: 0 }
   }
   // An order that waits reads as one line: since when it waits, or that it goes on.
   if (row.action === 'order.wait' || row.action === 'order.wait.end') {
@@ -73,7 +84,7 @@ export function changesOf(row: { action: string; before: unknown; after: unknown
   const shown = keys.filter((k) => !SECRET_FIELD.test(k) && (seesMoney || !MONEY_FIELD.test(k)))
   // An amount kept in cents reads as money: "Cost: €9.80", never "Cost cents: 980".
   const cents = (k: string, v: unknown) => (typeof v === 'number' ? (v / 100).toFixed(2) : valueWords(v))
-  return { changes: shown.map((k) => (/Cents$/.test(k) ? { label: fieldName(k.replace(/Cents$/, '')), from: cents(k, before[k]), to: cents(k, after[k]), currency: 'EUR' } : { label: fieldName(k), from: valueWords(before[k]), to: valueWords(after[k]), currency: null })), hidden: keys.length - shown.length }
+  return { changes: shown.map((k) => (/Cents$/.test(k) ? { label: fieldName(k.replace(/Cents$/, '')), from: cents(k, before[k]), to: cents(k, after[k]), currency: 'EUR' } : { label: fieldName(k), from: fieldWords(k, before[k]), to: fieldWords(k, after[k]), currency: null })), hidden: keys.length - shown.length }
 }
 
 const ACTIONS: Record<string, string> = {

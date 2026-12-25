@@ -27,8 +27,20 @@ export function buyerKeyOf(workspaceId: string, channel: string, nameOrAddress: 
 /** A name the page may show: a channel's stand-in ("Amazon customer") or an e-mail address is none. */
 export function shownName(name: string | null | undefined): string | null {
   const value = (name ?? '').trim()
-  if (!value || value.includes('@') || /^(amazon customer|ebay buyer|unknown|guest)$/i.test(value)) return null
+  if (!value || value.includes('@') || /^(amazon customer|ebay buyer|etsy buyer|shopify customer|unknown|guest)$/i.test(value)) return null
   return value
+}
+
+/** The nickname eBay names the buyer by. */
+export const ebayBuyerOf = (order: { ebayMetadata: unknown }): string | null => {
+  const name = ((order.ebayMetadata ?? {}) as { buyer?: { username?: unknown } }).buyer?.username
+  return typeof name === 'string' && name.trim() ? name.trim() : null
+}
+
+/** The buyer's own mail address: none that Nexus made up (".invalid") or that a channel lends for the chat (Amazon, eBay). */
+export function ownEmail(email: string | null | undefined): string | null {
+  const value = (email ?? '').trim()
+  return value && !/@([\w-]+\.)*(marketplace\.amazon|members\.ebay)\.|\.invalid$/i.test(value) ? value : null
 }
 
 /** The first words of a message for the list: one line, at most 160 signs. */

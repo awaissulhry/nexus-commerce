@@ -2,7 +2,7 @@
  * The words of the order window's tabs "Money and papers" and "History", from `GET /api/orders/:id` and its /financials (and the
  * routing rules, for names). Pure: Node tests import it; the tabs only draw what it returns.
  *
- *   itemsView · invoiceView · financialsView   the lines with VAT, the invoice, what the channel paid out
+ *   itemsView · financialsView                 the lines with VAT, what the channel paid out
  *   routingView(o, names)                      why this warehouse ships it: names, never a raw id
  *   deliveryFacts · shipByImpact               the two dates, and what a late parcel costs on Amazon
  *   reviewCard · reviewHeld · feedbackView     asking for a review; ebayMessages, shopifyPromotions
@@ -200,30 +200,6 @@ export function routingView(o: DetailOrder, names: RoutingNames) {
     decided: `${d.createdAt ? whenWords(d.createdAt) : 'Time not stored'} · shipment created`,
     scores,
     more: n > 1 ? `The latest of ${n} decisions` : null,
-  }
-}
-
-export function invoiceView(o: DetailOrder) {
-  const it = o.marketplace === 'IT'
-  const fi = o.fiscalInvoice ?? null
-  const b2b = o.fiscalKind === 'B2B'
-  const ids = [
-    o.partitaIva && `P.IVA ${o.partitaIva}`, o.codiceDestinatario && `SDI ${o.codiceDestinatario}`,
-    o.pecEmail && `PEC ${o.pecEmail}`, o.codiceFiscale && `CF ${o.codiceFiscale}`,
-  ].filter(Boolean).join(' · ')
-  const sdi = fi?.sdiStatus ? ` · SDI ${fi.sdiStatus.toLowerCase().replace(/_/g, ' ')}` : ''
-  return {
-    title: it ? 'Invoice · Fiscal Italia' : 'Invoice',
-    tag: fi ? { tone: 'success' as Tone, word: `Issued ${fi.invoiceNumber}${sdi}` }
-      : it ? { tone: 'warning' as Tone, word: 'Not issued' } : { tone: 'neutral' as Tone, word: 'Pro forma' },
-    issued: !!fi,
-    italy: it,
-    /** invoice.html serves every order: the fiscal invoice once issued, else a pro forma (the old page's link). */
-    open: fi ? 'Open invoice' : it ? 'Open draft invoice' : 'Open pro forma',
-    taxIds: ids || 'None on the order',
-    taxHint: ids ? null : b2b ? 'A B2B invoice needs the Partita IVA and the SDI code or a PEC.' : 'A B2C receipt usually needs only a Codice Fiscale.',
-    format: b2b ? 'FatturaPA (B2B)' : 'Ricevuta (B2C)',
-    sdiHeld: b2b ? null : 'Only a B2B invoice (FatturaPA) goes to SDI',
   }
 }
 

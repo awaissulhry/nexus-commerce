@@ -8,13 +8,14 @@
  *   countTiles                          In progress · Drafts · Due for a count · Completed · 30 d (+ net booked)
  *   bookedByCount / bookedByLine        the ledger's INVENTORY_COUNT movements per count / per product of one count
  *   dueRows                             the due list: every N days by ABC class, last counted, days overdue
- *   lineRow                             one line: at start, on hand NOW, counted, what Apply books (counted − now)
+ *   lineRow                             one line: at start, on hand NOW, counted, what moved since, what Apply books
  *   applyPreview                        what an Apply of the ticked lines books, from live stock
  *   familyOf / familySizes              the phone's size family (lines whose SKU differs only in its last part)
  *   refusalWords                        a refused write in the server's words + what was NOT done
  *
- * Apply books counted − on hand NOW (the server reads it under the stock lock): the snapshot "at start" is kept for the
- * report and never decides what moves (ST-1 §6.3: the old "Match" and its toast used the snapshot).
+ * Apply sets on hand to counted + what came or left since the line was counted, and books the difference to on hand NOW (the
+ * server reads both under the stock lock). The snapshot "at start" is kept for the report and never decides what moves
+ * (ST-1 §6.3: the old "Match" and its toast used the snapshot).
  */
 
 export type CountStatus = 'DRAFT' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
@@ -60,6 +61,8 @@ export interface ApiLine {
   lots?: ApiLot[]
   /** SK-4a: on hand NOW at the count's location (the line's stock level; 0 with none). Absent from an older API. */
   onHandNow?: number
+  /** The pieces that came (+) or left (−) here since the line was counted; Apply keeps them. Absent from an older API. */
+  movedSinceCounted?: number
   /** SK-4a: what the applied line booked (its movement); null = nothing booked. Absent from an older API. */
   booked?: { change: number; at: string; movementId: string } | null
   thumbnailUrl?: string | null
@@ -427,7 +430,11 @@ export interface LineRow {
   /** now − at start: sales, receipts, moves since the snapshot; null = not read. */
   drift: number | null
   counted: number | null
-  /** What Apply books now: counted − on hand now; null = nothing counted or not read. */
+  /** The pieces that came (+) or left (−) since the line was counted: they stay as they are. */
+  movedSince: number
+  /** On hand after Apply: counted + moved since, never under 0; null = nothing counted. */
+  after: number | null
+  /** What Apply books now: after − on hand now; null = nothing counted or not read. */
   books: number | null
   /** What an applied line booked (the ledger), and when. */
   booked: LineBooking | null
@@ -449,6 +456,8 @@ export function lineRow(l: ApiLine, countStatusNow: string, live: ReadonlyMap<st
     : live ? live.get(l.productId) ?? { quantity: 0 } : null
   const nowQty = lvl ? lvl.quantity : null
   const running = countStatusNow === 'IN_PROGRESS'
+  const movedSince = l.status === 'COUNTED' ? l.movedSinceCounted ?? 0 : 0
+  const after = l.countedQuantity == null ? null : Math.max(0, l.countedQuantity + movedSince)
   return {
     id: l.id,
     productId: l.productId,
@@ -462,7 +471,9 @@ export function lineRow(l: ApiLine, countStatusNow: string, live: ReadonlyMap<st
     now: nowQty,
     drift: nowQty == null ? null : nowQty - l.expectedQuantity,
     counted: l.countedQuantity,
-    books: l.countedQuantity == null || nowQty == null ? null : l.countedQuantity - nowQty,
+    movedSince,
+    after,
+    books: after == null || nowQty == null ? null : after - nowQty,
     booked: l.status !== 'RECONCILED' ? null : l.booked !== undefined ? l.booked : booked?.get(l.productId) ?? null,
     recalledLots: (l.lots ?? []).filter((x) => x.recalled).map((x) => x.lotNumber),
     ignoredWhy: l.status === 'IGNORED' ? l.notes : null,
@@ -497,13 +508,20 @@ export function driftWords(drift: number | null, at: string): string | null {
   return `${n(Math.abs(drift))} ${drift < 0 ? 'fewer' : 'more'} since ${clock(at)}`
 }
 
-/** The line under "Apply books" when the snapshot would have said something else ("start said −1; 1 fewer since"). */
+/** "3 left since you counted" / "2 came since you counted"; null when nothing moved. */
+export function sinceCountWords(moved: number): string | null {
+  return moved === 0 ? null : `${n(Math.abs(moved))} ${moved < 0 ? 'left' : 'came'} since you counted`
+}
+
+/** The line under "Apply books": what moved since the line was counted, else what the snapshot would have said ("start said −1; 1 fewer since"). */
 export function booksNote(r: LineRow, at: string): string | null {
-  if (r.books == null || !r.drift || r.counted == null) return null
+  if (r.books == null || r.counted == null) return null
+  if (r.movedSince) return sinceCountWords(r.movedSince)
+  if (!r.drift) return null
   return `start said ${signed(r.counted - r.atStart)}; ${driftWords(r.drift, at)}`
 }
 
-export interface ApplyLine { id: string; sku: string; now: number; counted: number; books: number }
+export interface ApplyLine { id: string; sku: string; now: number; counted: number; movedSince: number; after: number; books: number }
 export interface ApplyPreview { lines: ApplyLine[]; net: number; differ: number; match: number; notReady: number }
 
 /** What Apply of these rows books, from live stock (the server books the same against its own locked read). */
@@ -511,8 +529,8 @@ export function applyPreview(rows: readonly LineRow[]): ApplyPreview {
   const lines: ApplyLine[] = []
   let notReady = 0
   for (const r of rows) {
-    if (!r.canApply || r.counted == null || r.now == null || r.books == null) { notReady++; continue }
-    lines.push({ id: r.id, sku: r.sku, now: r.now, counted: r.counted, books: r.books })
+    if (!r.canApply || r.counted == null || r.now == null || r.books == null || r.after == null) { notReady++; continue }
+    lines.push({ id: r.id, sku: r.sku, now: r.now, counted: r.counted, movedSince: r.movedSince, after: r.after, books: r.books })
   }
   const differ = lines.filter((l) => l.books !== 0).length
   return { lines, net: lines.reduce((t, l) => t + l.books, 0), differ, match: lines.length - differ, notReady }
@@ -520,7 +538,7 @@ export function applyPreview(rows: readonly LineRow[]): ApplyPreview {
 
 /** The movement note the server writes (its words, for the confirm). */
 export function movementNote(l: ApplyLine, atStart: number): string {
-  return `counted=${l.counted} on hand=${l.now} (snapshot=${atStart})`
+  return `counted=${l.counted}${l.movedSince ? ` moved since=${signed(l.movedSince)}` : ''} on hand=${l.now} (snapshot=${atStart})`
 }
 
 export const LINE_FILTERS = ['PENDING', 'COUNTED', 'RECONCILED', 'IGNORED'] as const

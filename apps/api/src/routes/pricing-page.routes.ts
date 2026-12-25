@@ -42,6 +42,8 @@ function linesOf(body: unknown): PriceAsk[] {
     }
   })
 }
+/** `?older=1`: also what is longer ago than the days a page usually shows. */
+const wantsOlder = (request: FastifyRequest) => (request.query as { older?: unknown } | null)?.older === '1'
 /** The questions the person said yes to. */
 const yesOf = (body: unknown): Yes[] => {
   const yes = (body as { yes?: unknown } | null)?.yes
@@ -124,7 +126,7 @@ export default async function pricingPageRoutes(app: FastifyInstance) {
   // ── Sales and offers ──
   const NO_SALE = 'This sale is not there any more.'
   const sold = (request: FastifyRequest, a: SaleAnswer) => (seesMoney(request) ? a : plainSale(a))
-  app.get('/pricing/sales', (request, reply) => answer(request, reply, () => salesList(seesMoney(request))))
+  app.get('/pricing/sales', (request, reply) => answer(request, reply, () => salesList(seesMoney(request), new Date(), wantsOlder(request))))
   app.post('/pricing/sales/check', (request, reply) => answer(request, reply, async () => { const id = (request.body as { saleId?: unknown } | null)?.saleId; const plan = await checkSale(saleOf(request.body), new Date(), typeof id === 'string' ? id : undefined); return seesMoney(request) ? plan : plainPlan(plan) }))
   app.post('/pricing/sales', (request, reply) => answer(request, reply, async () => sold(request, await makeSale(saleOf(request.body), { by: who(request), lowToo: lowToo(request.body) }))))
   app.post('/pricing/sales/leftovers/end', (request, reply) => answer(request, reply, () => endLeftovers(ids(request.body, 'ids'), who(request))))
@@ -152,7 +154,7 @@ export default async function pricingPageRoutes(app: FastifyInstance) {
   app.post('/pricing/planned/undo-end', (request, reply) => answer(request, reply, () => putBackPlanned(ids(request.body, 'ids'))))
 
   // ── Auto-pricing: it only suggests ──
-  app.get('/pricing/auto', (request, reply) => answer(request, reply, () => autoPage(seesMoney(request))))
+  app.get('/pricing/auto', (request, reply) => answer(request, reply, () => autoPage(seesMoney(request), new Date(), wantsOlder(request))))
   app.post('/pricing/auto/suggestions/use', (request, reply) => answer(request, reply, async () => {
     const used = await useSuggestions(ids(request.body, 'ids'), { by: who(request), yes: yesOf(request.body) })
     return seesMoney(request) ? used : plainAnswer(used)

@@ -29,16 +29,16 @@ import { DoesSide, PhoneBar } from './DoesSide'
 import { GradeSide } from './GradeSide'
 import { ItemSide } from './ItemSide'
 import { LastOne, Next, Ready, type LastDone } from './Ready'
-import { checkBody, doneWords, enterMayDo, missing, NOTHING_GIVEN, paysNow, pieceOf, readScan, splitUnit, joinUnit, unitsOf, type Given, type PayChoice, type Unit } from './stationModel'
+import { checkBody, doneWords, enterMayDo, missing, noPhotoYet, NOTHING_GIVEN, paysNow, pieceOf, readScan, splitUnit, joinUnit, unitsOf, type Given, type PayChoice, type Unit } from './stationModel'
 import { UnknownParcel } from './UnknownParcel'
 import { useStationKeys } from './useStationKeys'
 import s from './scan.module.css'
 
 const SOUND = 'nexus:returns:station-sound'
 const KEYS = ['id'] as const
-interface Table { view: StationView; units: Unit[]; at: number; given: Record<string, Given>; pay: PayChoice; note: boolean; photos: Record<string, string[]>; /** Its bar code was read: it is the right item. */ seen: boolean }
+interface Table { view: StationView; units: Unit[]; at: number; given: Record<string, Given>; pay: PayChoice; note: boolean; photos: Record<string, string[]>; /** Its bar code was read: it is the right item. */ seen: boolean; /** It was asked for a photo once: the next Done goes on without one. */ asked: boolean }
 const tableOf = (view: StationView): Table => ({
-  view, units: unitsOf(view.row.pieces), at: 0, given: {}, note: view.note.picked, seen: false,
+  view, units: unitsOf(view.row.pieces), at: 0, given: {}, note: view.note.picked, seen: false, asked: false,
   // "Yes, pay it" stands ready only where Rules says "by itself"; the page of a channel is offered, it moves no money.
   pay: view.pay.mode === 'THERE' ? 'yes' : view.pay.picked ? 'yes' : null, photos: Object.fromEntries(view.row.pieces.map((p) => [p.id, p.photos])),
 })
@@ -123,6 +123,7 @@ export function ScanStation() {
     if (more) { setTable({ ...table, at: table.at + 1, seen: false }); say('success'); focus(); return }
     const open = table.units.findIndex((u) => missing(table.given[u.key], table.view.grades))
     if (open >= 0) { setTable({ ...table, at: open }); loud('One piece has no grade yet', 'Pick a grade for it.'); return }
+    if (!table.asked && noPhotoYet(table.units, table.given, table.view, table.photos)) { setTable({ ...table, asked: true }); loud('No photo yet', 'A photo is the proof for a claim. Take one, or press Done once more to go on without it.'); return }
     if (byKey && !enterMayDo(table.view, list, table.pay)) { confirmFeedback('warning', { target: field.current, muted: !sound }); setProblem({ title: 'Enter does not pay', words: 'Press the blue button yourself: money that left cannot be taken back. Or pick “Later”.' }); return }
     const { view } = table
     const row = view.row

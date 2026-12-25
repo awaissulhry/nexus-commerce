@@ -274,6 +274,8 @@ export type StockMovementInput = {
    * still applies). Unset: only the receive reasons make a layer, at Product.costPrice, as before.
    */
   receiveLayerUnitCostCents?: number
+  /** The cost of these pieces is not sure (supply/goods-cost.ts): the layer keeps why, so that it is found and set right later. */
+  receiveLayerUnsure?: string
   /**
    * P0/B4 — caller's outer transaction. When set, the stock write,
    * StockLevel ledger update, totalStock recompute, ChannelListing
@@ -656,6 +658,7 @@ export async function applyStockMovementInTx(
         locationId: resolvedLocationId,
         unitsReceived: change,
         unitCostCents,
+        costUnsure: input.receiveLayerUnsure,
         stockMovementId: movement.id,
         notes: `auto-layer: ${reason}`,
       })
@@ -768,7 +771,13 @@ export async function applyStockMovement(input: StockMovementInput) {
   // caller is responsible for adding sync jobs after their own
   // commit completes (otherwise we'd post jobs for a transaction
   // that may roll back). Same shape MasterPriceService uses.
-  if (input.tx) return (await applyStockMovementInTx(input.tx, input)).movement
+  if (input.tx) {
+    const { movement } = await applyStockMovementInTx(input.tx, input)
+    // No afterStockMovementCommit follows here. The recheck only collects the id and reads some seconds later, outside this
+    // transaction (as fba_plan does); without it the SKU kept its old supply level until the night.
+    recheckSupply([input.productId], 'movement')
+    return movement
+  }
   const transactionResult = await prisma.$transaction((tx) => applyStockMovementInTx(tx, input))
   await afterStockMovementCommit(input, transactionResult)
   return transactionResult.movement

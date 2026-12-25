@@ -30,6 +30,10 @@ async function nameIn(lineId: string | null, own: string, language: MessageLangu
   const row = lineId ? await prisma.productTranslation.findFirst({ where: { productId: lineId, language }, select: { name: true } }) : null
   return shortName(row?.name?.trim() || own)
 }
+/** The product of an order line as a mail names it: the whole product, not "… Nero M", short and in the buyer's language. */
+export async function nameForBuyer(product: { id: string; name: string; parentId: string | null; parent: { name: string } | null } | null | undefined, language: MessageLanguage): Promise<string | null> {
+  return product ? nameIn(product.parentId ?? product.id, product.parent?.name ?? product.name, language) : null
+}
 
 async function bodySizes(productId: string | null): Promise<BodySizeMeasures | null> {
   const view = productId ? await sizeStock({ productId }) : null

@@ -25,6 +25,7 @@ import { addOrderNote, deleteOrderNote, listOrderNotes, markOrderDelivered, upda
 import { answerNotSure, cancelInfo, cancelOrder } from '../services/order-cancellation/cancel-order.service.js'
 import { setShipToOverride } from '../services/orders/ship-to-edit.service.js'
 import { setLineVat } from '../services/orders/line-vat.js'
+import { moneyOnly } from '../lib/auth/sees-money.js'
 import { mustStaySentence, orderKeepDays, splitByKeep } from '../services/orders/order-retention.js'
 
 const ALL_CHANNELS = ['AMAZON', 'EBAY', 'SHOPIFY', 'WOOCOMMERCE', 'ETSY', 'MANUAL'] as const
@@ -156,7 +157,7 @@ export async function ordersRoutes(app: FastifyInstance) {
   })
 
   // ── GET /api/orders/:id/financials — gross/fees/net rollup ───────
-  app.get('/api/orders/:id/financials', async (request, reply) => {
+  app.get('/api/orders/:id/financials', { preHandler: moneyOnly }, async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
       return await orderFinancials(id)
