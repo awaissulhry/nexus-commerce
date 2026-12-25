@@ -143,6 +143,15 @@ const chips = (m: any) => ({ ...m, heldBy: chip(m.heldBy), also: m.also.map(chip
 const LOCKED_WHY = 'Not on the live-change list, bids held by hand, or the account takes no changes'
 
 describe('GET /api/advertising/bid-rules', () => {
+  it('what waits is counted for the markets asked, one or several; a question that names no market always counts', async () => {
+    const german = await inA(() => db().adsRuleSuggestion.create({ data: { ruleId: ids.r1, entityType: 'AD_TARGET', entityId: 't-off', marketplace: 'DE', proposedAction: { type: 'bid_apply' }, proposedKey: 'bid_apply:set:61', status: 'pending' } }))
+    const waits = async (q: string) => (await get(`/api/advertising/bid-rules${q}`)).json().totals.waiting
+    try {
+      // (The rule works in Italy only, so Germany alone does not list it at all.)
+      expect([await waits('?market=IT'), await waits('?market=DE'), await waits('?markets=IT,FR'), await waits('?markets=FR,DE'), await waits('')]).toEqual([1, 0, 1, 2, 2])
+    } finally { await inA(() => db().adsRuleSuggestion.delete({ where: { id: german.id } })) }
+  }, 60_000)
+
   it('the brain first, then the bid rules of the market; other markets counted, budget rules never listed', async () => {
     const res = await get('/api/advertising/bid-rules?market=IT')
     expect(res.statusCode, res.body).toBe(200)
@@ -168,6 +177,9 @@ describe('GET /api/advertising/bid-rules', () => {
   it('a rule on Ask: its sentence, scope, 7-day changes and numbers, and its effect', async () => {
     const r1 = row((await get('/api/advertising/bid-rules?market=IT')).json(), ids.r1)
     expect(r1.sentence).toBe('If clicks ≥ 1 over 14 d → bid €0.60')
+    // The same in plain words, its place in the order, who made it, and how far it is from Auto.
+    expect(r1.words).toMatchObject({ line: '1 click in 14 days: set the bid to €0.60', days: 14, blocks: [{ then: 'set the bid to €0.60' }] })
+    expect(r1).toMatchObject({ priority: 100, madeAt: expect.any(String), autoWay: { days: [expect.any(Number), 14], checks: [expect.any(Number), 10], finds: [expect.any(Number), 1] } })
     expect(r1.market).toBe('IT')
     // Ask as set; the Manual belt keeps it there; c-off is locked; Auto is allowed (the gate is open).
     expect(r1.mode).toEqual({ set: 'ASK', acts: 'ASK', heldBy: null, also: [{ kind: 'allowlist', label: '1 campaign locked', reason: `${LOCKED_WHY}: Italy not allowlisted.` }], autoLocked: null })
@@ -244,7 +256,7 @@ describe('GET /api/advertising/bid-rules', () => {
   it('the brain row: shadow, what it decided for, its run', async () => {
     const brain = row((await get('/api/advertising/bid-rules?market=IT')).json(), 'brain')
     expect(brain.mode).toMatchObject({ set: 'WATCH' })
-    expect(brain).toMatchObject({ sentence: 'Bids to the ACoS goal', schedule: 'Every 6 h', nextRunAt: expect.any(String), firstRunAt: null, thenRunAt: null })
+    expect(brain).toMatchObject({ sentence: 'Bids to the ACoS goal', schedule: 'Every 6 h', nextRunAt: expect.any(String), firstRunAt: null, thenRunAt: null, words: null, priority: null, autoWay: null })
     expect(brain.scope.campaigns.map((c: { id: string }) => c.id)).toEqual(['c-it'])
     expect(brain.last7d).toMatchObject({ runs: 1, asks: 0 })
     expect(brain.archived).toBe(false)
@@ -376,8 +388,9 @@ describe('POST /api/advertising/bid-rules/preview', () => {
   })
 
   it('raise_bids_for_rank_defense counts its keywords; pause_target and enable_target say the state', async () => {
-    // Every enabled keyword of c-it, counted by the handler without a list.
-    expect(await simulate([{ type: 'raise_bids_for_rank_defense', percent: 20 }])).toMatchObject({ wouldChange: 3, unsampled: 3, sample: [] })
+    // Every enabled keyword of c-it, counted by the handler without a list — but not t-sup: a stop holds it at 2¢, and the
+    // rule raises no bid from there (it looks again when the bids are back).
+    expect(await simulate([{ type: 'raise_bids_for_rank_defense', percent: 20 }])).toMatchObject({ wouldChange: 2, unsampled: 2, sample: [] })
     expect(await simulate([{ type: 'pause_target' }])).toMatchObject({ wouldChange: 1, sample: [{ target: { id: 't-it' }, field: 'state', from: 'ENABLED', to: 'PAUSED', held: null }] })
     expect(await simulate([{ type: 'enable_target' }])).toMatchObject({ wouldChange: 0, brainInputs: 0, locked: 0, refused: 0, sample: [] })
     // The builder's Pause THEN runs pause_target's own handler, not bid_apply's.

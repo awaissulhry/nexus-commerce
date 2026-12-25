@@ -53,6 +53,7 @@ import {
   updateProductAdWithSync,
   bulkUpdateAdTargetBids,
   cancelPendingMutation,
+  tooLateToStop,
   type AdsActor,
 } from '../services/advertising/ads-mutation.service.js'
 import { drainAdsSyncOnce } from '../workers/ads-sync.worker.js'
@@ -101,6 +102,7 @@ import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { internalTokenMatches } from '../lib/auth/internal-token.js'
 import { BID_MEMORY_SELECT, isHeldLow, isStopped, normalBidCents, normalDefaultBidCents } from '../services/advertising/normal-bid.js'
+import { stopWindowOf } from '../services/advertising/stop-window.js'
 import { keptValues } from '../services/advertising/hourly-plans/values.js'
 
 /**
@@ -829,7 +831,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
           : '🔴 The source cut landed and the compensation ALSO failed — the pair is half-transferred. Restore the source by hand.',
       }
     }
-    return { ok: true, moved: cents, from: { id: from.id, name: from.name, nowCents: fromCents - cents }, to: { id: to.id, name: to.name, nowCents: toCents + cents }, note: 'Both writes are enqueued through the gate; the change log is the delivery record.' }
+    return { ok: true, moved: cents, from: { id: from.id, name: from.name, nowCents: fromCents - cents, outboundQueueId: cut.outboundQueueId, stopUntil: cut.stopUntil ?? null }, to: { id: to.id, name: to.name, nowCents: toCents + cents, outboundQueueId: raise.outboundQueueId, stopUntil: raise.stopUntil ?? null }, note: 'Both writes are enqueued through the gate; the change log is the delivery record.' }
   })
 
   // ── CBN.2h.6: Bid Automation + Target ACoS (Ad Manager Bulk Actions) ────
@@ -2238,6 +2240,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     for (const a of ads) { const c = a.adGroup?.campaign; if (c?.id) campaigns.set(c.id, c) }
     const actor = actorFromHeaders(request.headers as Record<string, unknown>)
     let ok = 0, failed = 0
+    /** The queued writes, each with until when it can be stopped. */
+    const queued: Array<{ campaignId: string; outboundQueueId: string; stopUntil: string | null }> = []
     for (const c of campaigns.values()) {
       const patch: Parameters<typeof updateCampaignWithSync>[0]['patch'] = {}
       if (action === 'pause') patch.status = 'PAUSED'
@@ -2246,10 +2250,11 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         const cur = parseFloat(String(c.dailyBudget ?? '0')) || 0
         patch.dailyBudget = Math.max(1, Math.round(cur * (1 + (b.value ?? 0) / 100) * 100) / 100)
       }
-      const r = await updateCampaignWithSync({ campaignId: c.id, patch, actor, reason: `by-product bulk ${action}`, applyImmediately: false }).catch(() => ({ ok: false }))
-      if ((r as { ok?: boolean }).ok === false) failed++; else ok++
+      const r = await updateCampaignWithSync({ campaignId: c.id, patch, actor, reason: `by-product bulk ${action}`, applyImmediately: false }).catch(() => null)
+      if (!r?.ok) failed++; else ok++
+      if (r?.outboundQueueId) queued.push({ campaignId: c.id, outboundQueueId: r.outboundQueueId, stopUntil: r.stopUntil ?? null })
     }
-    return { ok: true, campaignsAffected: campaigns.size, succeeded: ok, failed }
+    return { ok: true, campaignsAffected: campaigns.size, succeeded: ok, failed, queued }
   })
 
   //   STALE_CAMPAIGN  — ENABLED campaigns with 0 impressions in windowDays
@@ -4652,7 +4657,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/advertising/bulk/import/:id/apply', async (request, reply) => {
     const { id } = request.params as { id: string }
     const b = (request.body ?? {}) as {
-      planToken?: string; applyImmediately?: boolean; strict?: boolean; conflicts?: 'skip' | 'mine'
+      planToken?: string; applyImmediately?: boolean; stopWindow?: string; strict?: boolean; conflicts?: 'skip' | 'mine'
       // AX-ZD.6 — explicit override for a run that trips the blast-radius gate.
       acknowledgeBlastRadius?: boolean
       // 3A — the review step's "Send anyway for these rows": the rows he confirmed, and only those rows run.
@@ -4749,6 +4754,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         // Default is NOT live: the row is queued through the gate. Going live is an
         // explicit, per-request decision, and the gate can still refuse it.
         applyImmediately: b.applyImmediately === true,
+        ...stopWindowOf(b.stopWindow), // the person's 20 seconds, for each row from when it is queued
         strict: b.strict === true,
         conflicts: b.conflicts === 'mine' ? 'mine' : 'skip',
         ...(Array.isArray(b.confirmOwnLimitsRows) ? { confirmOwnLimitsRows: b.confirmOwnLimitsRows.filter((n) => Number.isInteger(n)) } : {}),
@@ -5572,7 +5578,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       where: { id },
       data: { status: 'dismissed', decidedAt: new Date(), decidedBy: 'operator:paused', appliedResult: { pausedTarget: target.id, previousStatus: target.status } },
     })
-    return { ok: true }
+    return { ok: true, outboundQueueId: res.outboundQueueId, ...(res.outboundQueueId ? { stopUntil: res.stopUntil ?? null } : {}) }
   })
 
   /**
@@ -6817,7 +6823,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // CP.1 + P1.1 — Control Plane scenario commit: apply a batch of staged changes
   // through the gated + audited path, dispatched by entity type. ?dryRun=1 validates.
   fastify.post('/advertising/budget-manager/scenario/commit', async (request, reply) => {
-    const b = request.body as { month?: string; dryRun?: boolean; /** 3A — "Send anyway" for the changes past his own limits. */ confirmOwnLimits?: boolean; changes?: Array<{ entityType?: 'campaign' | 'adgroup' | 'target'; entityId?: string; campaignId?: string; marketplace?: string; kind: string; budgetCents?: number; minCents?: number | null; maxCents?: number | null; bidCents?: number; status?: 'ENABLED' | 'PAUSED' | 'ARCHIVED'; biddingStrategy?: 'LEGACY_FOR_SALES' | 'AUTO_FOR_SALES' | 'MANUAL'; targetAcos?: number; placements?: { tos?: number | null; pdp?: number | null; ros?: number | null } }> }
+    const b = request.body as { month?: string; dryRun?: boolean; /** 'person': each change waits 20 seconds, so it can be stopped (stop-window.ts); a stop goes at once. */ stopWindow?: string; /** 3A — "Send anyway" for the changes past his own limits. */ confirmOwnLimits?: boolean; changes?: Array<{ entityType?: 'campaign' | 'adgroup' | 'target'; entityId?: string; campaignId?: string; marketplace?: string; kind: string; budgetCents?: number; minCents?: number | null; maxCents?: number | null; bidCents?: number; status?: 'ENABLED' | 'PAUSED' | 'ARCHIVED'; biddingStrategy?: 'LEGACY_FOR_SALES' | 'AUTO_FOR_SALES' | 'MANUAL'; targetAcos?: number; placements?: { tos?: number | null; pdp?: number | null; ros?: number | null } }> }
     if (!Array.isArray(b?.changes) || b.changes.length === 0) { reply.status(400); return { error: 'changes[] required' } }
     const q = request.query as Record<string, string | undefined>
     const dryRun = !!b.dryRun || q.dryRun === '1'
@@ -6832,7 +6838,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     // 3A — asked now (a refusal is answered at once), and a change past his own limits waits for his "Send anyway".
     const askGate = true
     const confirmOwnLimits = b.confirmOwnLimits === true
-    const results: Array<{ entityId: string; kind: string; ok: boolean; error?: string; detail?: string; needsConfirmation?: unknown }> = []
+    const own = { actor, manual, ...stopWindowOf(b.stopWindow) }
+    const results: Array<{ entityId: string; kind: string; ok: boolean; error?: string; detail?: string; needsConfirmation?: unknown; /** The queued write, and until when it can be stopped (null: it went at once). */ outboundQueueId?: string; stopUntil?: string | null }> = []
     for (const c of b.changes) {
       const id = c?.entityId || c?.campaignId
       if (!id || !c?.kind) { results.push({ entityId: id ?? '?', kind: c?.kind ?? '?', ok: false, error: 'invalid change' }); continue }
@@ -6845,12 +6852,12 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         continue
       }
       try {
-        let ok = false; let error: string | undefined; let detail: string | undefined; let needs: unknown
+        let ok = false; let error: string | undefined; let detail: string | undefined; let needs: unknown; let sent: { outboundQueueId: string | null; stopUntil?: string | null } | undefined
         switch (c.kind) {
           case 'budget': {
             if (c.budgetCents == null) { error = 'budgetCents required'; break }
-            const r = await updateCampaignWithSync({ campaignId: id, patch: { dailyBudget: Math.max(100, c.budgetCents) / 100 }, actor, manual, askGate, confirmOwnLimits, reason: `control plane: daily budget → €${(c.budgetCents / 100).toFixed(2)}` })
-            ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); detail = r.outboundQueueId ?? undefined; needs = r.needsConfirmation; break
+            const r = await updateCampaignWithSync({ campaignId: id, patch: { dailyBudget: Math.max(100, c.budgetCents) / 100 }, ...own, askGate, confirmOwnLimits, reason: `control plane: daily budget → €${(c.budgetCents / 100).toFixed(2)}` })
+            sent = r; ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); detail = r.outboundQueueId ?? undefined; needs = r.needsConfirmation; break
           }
           case 'limit': {
             if (!c.marketplace) { error = 'marketplace required'; break }
@@ -6868,17 +6875,17 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
             break
           }
           case 'restore': { const n = await restoreCampaignBids(id, { actor, manual, reason: 'control plane: restore prior bids' }); ok = true; detail = `${n} entities restored`; break }
-          case 'campaignStatus': { if (!c.status) { error = 'status required'; break } const r = await updateCampaignWithSync({ campaignId: id, patch: { status: c.status }, actor, manual, reason: `control plane: status → ${c.status}` }); ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); break }
-          case 'adgroupBid': { if (c.bidCents == null) { error = 'bidCents required'; break } const r = await updateAdGroupWithSync({ adGroupId: id, patch: { defaultBidCents: Math.max(2, Math.round(c.bidCents)) }, actor, manual, askGate, confirmOwnLimits, reason: `control plane: ad-group bid → €${(c.bidCents / 100).toFixed(2)}` }); ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); detail = r.outboundQueueId ?? undefined; needs = r.needsConfirmation; break }
-          case 'adgroupStatus': { if (!c.status) { error = 'status required'; break } const r = await updateAdGroupWithSync({ adGroupId: id, patch: { status: c.status }, actor, manual, reason: `control plane: ad-group status → ${c.status}` }); ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); break }
-          case 'targetBid': { if (c.bidCents == null) { error = 'bidCents required'; break } const r = await updateAdTargetWithSync({ adTargetId: id, patch: { bidCents: Math.max(2, Math.round(c.bidCents)) }, actor, manual, askGate, confirmOwnLimits, reason: `control plane: target bid → €${(c.bidCents / 100).toFixed(2)}` }); ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); detail = r.outboundQueueId ?? undefined; needs = r.needsConfirmation; break }
-          case 'targetStatus': { if (!c.status) { error = 'status required'; break } const r = await updateAdTargetWithSync({ adTargetId: id, patch: { status: c.status }, actor, manual, reason: `control plane: target status → ${c.status}` }); ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); break }
-          case 'biddingStrategy': { if (!c.biddingStrategy) { error = 'biddingStrategy required'; break } const r = await updateCampaignWithSync({ campaignId: id, patch: { biddingStrategy: c.biddingStrategy }, actor, manual, reason: `control plane: bidding strategy → ${c.biddingStrategy}` }); ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); break }
+          case 'campaignStatus': { if (!c.status) { error = 'status required'; break } const r = await updateCampaignWithSync({ campaignId: id, patch: { status: c.status }, ...own, reason: `control plane: status → ${c.status}` }); sent = r; ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); break }
+          case 'adgroupBid': { if (c.bidCents == null) { error = 'bidCents required'; break } const r = await updateAdGroupWithSync({ adGroupId: id, patch: { defaultBidCents: Math.max(2, Math.round(c.bidCents)) }, ...own, askGate, confirmOwnLimits, reason: `control plane: ad-group bid → €${(c.bidCents / 100).toFixed(2)}` }); sent = r; ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); detail = r.outboundQueueId ?? undefined; needs = r.needsConfirmation; break }
+          case 'adgroupStatus': { if (!c.status) { error = 'status required'; break } const r = await updateAdGroupWithSync({ adGroupId: id, patch: { status: c.status }, ...own, reason: `control plane: ad-group status → ${c.status}` }); sent = r; ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); break }
+          case 'targetBid': { if (c.bidCents == null) { error = 'bidCents required'; break } const r = await updateAdTargetWithSync({ adTargetId: id, patch: { bidCents: Math.max(2, Math.round(c.bidCents)) }, ...own, askGate, confirmOwnLimits, reason: `control plane: target bid → €${(c.bidCents / 100).toFixed(2)}` }); sent = r; ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); detail = r.outboundQueueId ?? undefined; needs = r.needsConfirmation; break }
+          case 'targetStatus': { if (!c.status) { error = 'status required'; break } const r = await updateAdTargetWithSync({ adTargetId: id, patch: { status: c.status }, ...own, reason: `control plane: target status → ${c.status}` }); sent = r; ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); break }
+          case 'biddingStrategy': { if (!c.biddingStrategy) { error = 'biddingStrategy required'; break } const r = await updateCampaignWithSync({ campaignId: id, patch: { biddingStrategy: c.biddingStrategy }, ...own, reason: `control plane: bidding strategy → ${c.biddingStrategy}` }); sent = r; ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); break }
           case 'targetAcos': { if (c.targetAcos == null) { error = 'targetAcos required'; break } const camp = await prisma.campaign.findUnique({ where: { id }, select: { dynamicBidding: true } }); const db = { ...((camp?.dynamicBidding as Record<string, unknown>) ?? {}), targetAcos: c.targetAcos }; await prisma.campaign.update({ where: { id }, data: { dynamicBidding: db as never } }); ok = true; detail = `targetAcos ${Math.round(c.targetAcos * 100)}%`; break }
           case 'placement': { if (!c.placements) { error = 'placements required'; break } const { updatePlacementBidding } = await import('../services/advertising/ads-create.service.js'); const adj: Array<{ placement: string; percentage: number }> = []; if (c.placements.tos != null) adj.push({ placement: 'PLACEMENT_TOP', percentage: c.placements.tos }); if (c.placements.pdp != null) adj.push({ placement: 'PLACEMENT_PRODUCT_PAGE', percentage: c.placements.pdp }); if (c.placements.ros != null) adj.push({ placement: 'PLACEMENT_REST_OF_SEARCH', percentage: c.placements.ros }); const r = await updatePlacementBidding({ campaignId: id, adjustments: adj, actor, manual }); ok = !!r.ok; break }
           default: error = 'unknown kind'
         }
-        results.push({ entityId: id, kind: c.kind, ok, error, detail, ...(needs ? { needsConfirmation: needs } : {}) })
+        results.push({ entityId: id, kind: c.kind, ok, error, detail, ...(needs ? { needsConfirmation: needs } : {}), ...(sent?.outboundQueueId ? { outboundQueueId: sent.outboundQueueId, stopUntil: sent.stopUntil ?? null } : {}) })
       } catch (e) { results.push({ entityId: id, kind: c.kind, ok: false, error: (e as Error)?.message }) }
     }
     const applied = results.filter((r) => r.ok).length
@@ -9058,6 +9065,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       endDate?: string | null
       reason?: string
       applyImmediately?: boolean
+      /** 'person': wait 20 seconds, so it can be stopped (stop-window.ts); the answer says `stopUntil`. */
+      stopWindow?: string
       /** 3A — "Send anyway" past his own limits. */
       confirmOwnLimits?: boolean
       /** Editing correctness (group 3) — the budget the screen worked `dailyBudget` out from (updateCampaignWithSync). */
@@ -9079,6 +9088,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       actor: actorFromHeaders(request.headers as Record<string, unknown>),
       reason: body.reason ?? null,
       applyImmediately: body.applyImmediately ?? false,
+      ...stopWindowOf(body.stopWindow), // the person's 20 seconds to stop it
       manual: true, // 1e — a person's own edit from a screen (isPersonEdit)
       askGate: true, // CM-10 — a refusal is answered now, not put back in silence later
       confirmOwnLimits: body.confirmOwnLimits === true, // 3A
@@ -9150,6 +9160,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       status?: 'ENABLED' | 'PAUSED' | 'ARCHIVED'
       reason?: string
       applyImmediately?: boolean
+      /** 'person': wait 20 seconds, so it can be stopped (stop-window.ts); the answer says `stopUntil`. */
+      stopWindow?: string
       /** 3A — "Send anyway" past his own limits. */
       confirmOwnLimits?: boolean
     }
@@ -9171,6 +9183,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       actor: actorFromHeaders(request.headers as Record<string, unknown>),
       reason: body.reason ?? null,
       applyImmediately: body.applyImmediately ?? false,
+      ...stopWindowOf(body.stopWindow), // the person's 20 seconds to stop it
       manual: true, // 1e — a person's own edit from a screen (isPersonEdit)
       askGate: true, // CM-10
       confirmOwnLimits: body.confirmOwnLimits === true, // 3A
@@ -9196,6 +9209,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       status?: 'ENABLED' | 'PAUSED' | 'ARCHIVED'
       reason?: string
       applyImmediately?: boolean
+      /** 'person': wait 20 seconds, so it can be stopped (stop-window.ts); the answer says `stopUntil`. */
+      stopWindow?: string
       /** 3A — "Send anyway" past his own limits (his CPC ceiling included). */
       confirmOwnLimits?: boolean
       /**
@@ -9229,6 +9244,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       actor: personActor(request),
       reason: body.reason ?? null,
       applyImmediately: body.applyImmediately ?? false,
+      ...stopWindowOf(body.stopWindow), // the person's 20 seconds to stop it
       manual: true, // 1e — a person's own edit from a screen (isPersonEdit)
       askGate: true, // CM-10
       confirmOwnLimits: body.confirmOwnLimits === true, // 3A
@@ -9257,6 +9273,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       entries: Array<{ adTargetId: string; bidCents: number }>
       reason?: string
       applyImmediately?: boolean
+      /** 'person': wait 20 seconds, so it can be stopped (stop-window.ts); the answer says `stopUntil`. */
+      stopWindow?: string
     }
     if (!Array.isArray(body?.entries) || body.entries.length === 0) {
       reply.code(400)
@@ -9284,6 +9302,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       actor,
       reason: body.reason ?? null,
       applyImmediately: body.applyImmediately ?? false,
+      ...stopWindowOf(body.stopWindow), // the person's 20 seconds to stop it
       manual: true, // 1e — a person's own edit from a screen (isPersonEdit)
       askGate: true, // 3A — a row past his own limits is answered now, with the limits
       confirmOwnLimits,
@@ -9300,7 +9319,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // AF.5 — product ad enable/pause toggle.
   fastify.patch('/advertising/product-ads/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
-    const body = request.body as { status?: 'ENABLED' | 'PAUSED' | 'ARCHIVED'; reason?: string; applyImmediately?: boolean }
+    const body = request.body as { status?: 'ENABLED' | 'PAUSED' | 'ARCHIVED'; reason?: string; applyImmediately?: boolean; stopWindow?: string }
     if (!body.status) { reply.code(400); return { ok: false, error: 'status_required' } }
     const result = await updateProductAdWithSync({
       productAdId: id,
@@ -9308,6 +9327,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       actor: actorFromHeaders(request.headers as Record<string, unknown>),
       reason: body.reason ?? null,
       applyImmediately: body.applyImmediately ?? false,
+      ...stopWindowOf(body.stopWindow), // the person's 20 seconds to stop it
       manual: true, // 1e — a person's own edit from a screen (isPersonEdit)
       askGate: true, // CM-10
     })
@@ -9320,6 +9340,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const result = await cancelPendingMutation(outboundQueueId)
     if (!result.ok) {
       reply.code(result.error === 'not_found' ? 404 : 409)
+      return { ...result, ...(await tooLateToStop(outboundQueueId)) }
     }
     return result
   })

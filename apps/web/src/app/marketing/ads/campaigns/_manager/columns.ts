@@ -230,7 +230,7 @@ export function campaignColumns(set: SetId | 'own', own: readonly string[] | nul
   const list = ids.map((id): ColumnIn => {
     const f = COLUMN.get(id)!, l = look[id]!
     const head = onlyEbay ? ({ budget: 'Rate or budget', used: 'Budget used yesterday', spend: 'Ad fees' } as Record<string, string>)[id] ?? f.label : f.label
-    return { ...l, id, head, width: id === 'budget' && onlyEbay ? 156 : id === 'used' && onlyEbay ? 170 : id === 'spend' && onlyEbay ? 104 : f.width, sort: f.sort, hint: f.hint, hide: false, ...(id === 'name' ? (wide ? { pin: 'left' as const, width: 290 } : { flex: true, width: 250 }) : {}) }
+    return { ...l, id, head, width: id === 'name' ? (wide ? 290 : 250) : id === 'budget' && onlyEbay ? 156 : id === 'used' && onlyEbay ? 170 : id === 'spend' && onlyEbay ? 104 : f.width, sort: f.sort, hint: f.hint, hide: false, ...(id === 'name' ? (wide ? { pin: 'left' as const } : { flex: true }) : {}) }
   })
   const cols = build([...list, menuCol], o.phone, o.sort)
   if (!wide || o.phone) return cols

@@ -222,7 +222,7 @@ export function RuleMaker({ kind, stored, copy, market = '', pick }: RuleMakerPr
   const message = gone.length || hold
     ? <span className="ads-missing ads-r-miss"><AlertTriangle size={15} aria-hidden /> {readOnly ? 'You may look at this rule, not change it' : gone.length ? `Still missing: ${gone.join(' and ')}` : hold}</span>
     : savedAs ? <><Check size={14} aria-hidden className="ads-r-ok" /> Template “{savedAs}” saved</>
-    : <><b>{d.name.trim()}</b> · {closed ? (closed.only ? `one ${closed.only}` : marketSaid ? `all of ${marketSaid}` : 'all markets') : count} · {offNow ? 'saved, still off' : MODE_SAYS[d.mode]}</>
+    : <span className="ads-said"><b>{d.name.trim()}</b><span><i aria-hidden>·</i>{closed ? (closed.only ? `one ${closed.only}` : marketSaid ? `all of ${marketSaid}` : 'all markets') : count} · {offNow ? 'saved, still off' : MODE_SAYS[d.mode]}</span></span>
 
   const who = (
     <Card id="rule-places" step={1} done={!gone.length && !out.length} title={k.groups ? 'Name and ad groups' : 'Name and campaigns'} sub={k.groups ? 'Where Nexus looks for searches.' : k.thing === 'campaign' ? 'The rule checks each of these campaigns.' : `The rule checks every ${k.thing} of these campaigns.`}>
@@ -240,7 +240,7 @@ export function RuleMaker({ kind, stored, copy, market = '', pick }: RuleMakerPr
             note={[marketSaid && `${marketSaid} only`, kind === 'placement' && 'Sponsored Products only'].filter(Boolean).join(' · ') || 'All markets, all kinds of ads'} />
           {d.campaigns.length > 0 && <div className="ads-row"><span className="ads-grow" /><Button size="sm" onClick={() => { setPicking(false); focusSoon('change-campaigns') }}><Check size={13} aria-hidden /> Done, {plural(d.campaigns.length, 'campaign')}</Button></div>}
         </>
-        : <div className="ads-picked-line"><Check size={15} aria-hidden /><b>{plural(d.campaigns.length, 'campaign')} added</b>{d.campaigns.slice(0, 2).map((c) => <Tag key={c.id}>{c.name}</Tag>)}{d.campaigns.length > 2 && <Tag>+{d.campaigns.length - 2} more</Tag>}<span className="ads-grow" />{!readOnly && <Button size="sm" id="change-campaigns" onClick={() => { setPicking(true); focusSoon('rule-places', 'input[type="search"]') }}>Change campaigns</Button>}</div>}
+        : <div className="ads-picked-line"><Check size={15} aria-hidden /><b>{plural(d.campaigns.length, 'campaign')} added</b>{d.campaigns.slice(0, 2).map((c) => <Tag key={c.id} truncate title={c.name}>{c.name}</Tag>)}{d.campaigns.length > 2 && <Tag>+{d.campaigns.length - 2} more</Tag>}<span className="ads-grow" />{!readOnly && <Button size="sm" id="change-campaigns" onClick={() => { setPicking(true); focusSoon('rule-places', 'input[type="search"]') }}>Change campaigns</Button>}</div>}
     </Card>
   )
   const theRule = (

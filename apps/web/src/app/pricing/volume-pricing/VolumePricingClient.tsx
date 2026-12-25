@@ -43,6 +43,8 @@ import { ToastProvider, useToast } from '@/design-system/components/Toast'
 import { DateField } from '@/design-system/components/DateField'
 import { Button } from '@/design-system/primitives/Button'
 import { Input } from '@/design-system/primitives/Input'
+import { typedAmount } from '@/lib/typed-money'
+import { ruleProblem } from '../typedNumbers'
 import { Textarea } from '@/design-system/primitives/Textarea'
 import { SegmentedControl } from '@/design-system/primitives/SegmentedControl'
 import { Tag, type TagTone } from '@/design-system/primitives/Tag'
@@ -531,7 +533,7 @@ function PromotionEditor({ promotion, onClose, onSaved, onPushed }: EditorProps)
     () =>
       percents.map((p, i) => ({
         minQty: tierQtyForIndex(i),
-        percentOff: Number(p) || 0,
+        percentOff: typedAmount(p) || 0,
       })),
     [percents],
   )
@@ -539,7 +541,7 @@ function PromotionEditor({ promotion, onClose, onSaved, onPushed }: EditorProps)
   const addTier = () => {
     if (percents.length >= 3) return
     // seed strictly-increasing so the ladder stays valid by default
-    const last = Number(percents[percents.length - 1]) || 0
+    const last = typedAmount(percents[percents.length - 1]) || 0
     setPercents((p) => [...p, String(last + 5)])
   }
   const removeTier = (idx: number) => {
@@ -590,8 +592,8 @@ function PromotionEditor({ promotion, onClose, onSaved, onPushed }: EditorProps)
 
   // Debounced /preview whenever tiers / base price / cost change.
   useEffect(() => {
-    const bp = Number(basePrice)
-    if (!(bp > 0) || tiers.length === 0) {
+    const bp = typedAmount(basePrice)
+    if (!bp || tiers.length === 0) {
       setPreview(null)
       return
     }
@@ -599,7 +601,7 @@ function PromotionEditor({ promotion, onClose, onSaved, onPushed }: EditorProps)
     previewTimer.current = window.setTimeout(async () => {
       setPreviewing(true)
       try {
-        const costNum = cost.trim() === '' ? null : Number(cost)
+        const costNum = typedAmount(cost) ?? null
         const res = await fetch(api('/ebay/volume-promotions/preview'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -623,7 +625,7 @@ function PromotionEditor({ promotion, onClose, onSaved, onPushed }: EditorProps)
     }
   }, [tiers, basePrice, cost])
 
-  const floor = Number(floorMargin)
+  const floor = typedAmount(floorMargin) || 0
   const hasFloor = floorMargin.trim() !== '' && floor > 0
 
   // ── SKU selection ────────────────────────────────────────────────────────────
@@ -655,6 +657,9 @@ function PromotionEditor({ promotion, onClose, onSaved, onPushed }: EditorProps)
   }, [skuMode, manualSkus, resolved])
 
   const resolveSkus = useCallback(async () => {
+    // A limit that is no number is said: left out in silence it would match every SKU.
+    const wrong = ruleProblem([ruleMinMargin, ruleMaxPrice])
+    if (wrong) { toast(wrong, 'danger'); return }
     setResolving(true)
     setResolved(null)
     try {
@@ -665,8 +670,8 @@ function PromotionEditor({ promotion, onClose, onSaved, onPushed }: EditorProps)
           marketplace,
           categoryId: ruleCategory.trim() || undefined,
           brand: ruleBrand.trim() || undefined,
-          minMarginPercent: ruleMinMargin.trim() ? Number(ruleMinMargin) : undefined,
-          maxPrice: ruleMaxPrice.trim() ? Number(ruleMaxPrice) : undefined,
+          minMarginPercent: typedAmount(ruleMinMargin) ?? undefined,
+          maxPrice: typedAmount(ruleMaxPrice) ?? undefined,
         }),
       })
       if (!res.ok) {
@@ -688,7 +693,8 @@ function PromotionEditor({ promotion, onClose, onSaved, onPushed }: EditorProps)
   const [saving, setSaving] = useState(false)
 
   const valid = preview?.validation ?? null
-  const tiersOk = !valid || valid.ok
+  // A percent that cannot be read is not 0 %: it holds Save, and its field is marked.
+  const tiersOk = (!valid || valid.ok) && !ruleProblem(percents)
   const canSave = name.trim().length > 0 && tiers.length > 0 && tiersOk
 
   const buildBody = () => ({
@@ -877,12 +883,11 @@ function PromotionEditor({ promotion, onClose, onSaved, onPushed }: EditorProps)
                 </div>
                 <div style={{ width: 140 }}>
                   <Input
-                    type="number"
+                    type="text"
                     inputMode="decimal"
-                    min={0}
-                    max={99}
-                    step={1}
                     value={p}
+                    aria-invalid={!!ruleProblem([p]) || undefined}
+                    title={ruleProblem([p])}
                     onChange={(e) => setPercent(i, e.target.value)}
                     suffix="%"
                     aria-label={`Buy ${tierQtyForIndex(i)} discount percent`}
@@ -946,10 +951,8 @@ function PromotionEditor({ promotion, onClose, onSaved, onPushed }: EditorProps)
             <div>
               {label('Sample base price')}
               <Input
-                type="number"
+                type="text"
                 inputMode="decimal"
-                min={0}
-                step="0.01"
                 value={basePrice}
                 onChange={(e) => setBasePrice(e.target.value)}
                 prefix="€"
@@ -959,10 +962,8 @@ function PromotionEditor({ promotion, onClose, onSaved, onPushed }: EditorProps)
             <div>
               {label('Unit cost (optional)')}
               <Input
-                type="number"
+                type="text"
                 inputMode="decimal"
-                min={0}
-                step="0.01"
                 value={cost}
                 onChange={(e) => setCost(e.target.value)}
                 prefix="€"
@@ -973,11 +974,8 @@ function PromotionEditor({ promotion, onClose, onSaved, onPushed }: EditorProps)
             <div>
               {label('Floor margin (guard)')}
               <Input
-                type="number"
+                type="text"
                 inputMode="decimal"
-                min={0}
-                max={99}
-                step={1}
                 value={floorMargin}
                 onChange={(e) => setFloorMargin(e.target.value)}
                 suffix="%"
@@ -1043,10 +1041,8 @@ function PromotionEditor({ promotion, onClose, onSaved, onPushed }: EditorProps)
                 <div>
                   {label('Min margin %')}
                   <Input
-                    type="number"
+                    type="text"
                     inputMode="decimal"
-                    min={0}
-                    max={99}
                     value={ruleMinMargin}
                     onChange={(e) => setRuleMinMargin(e.target.value)}
                     suffix="%"
@@ -1057,10 +1053,8 @@ function PromotionEditor({ promotion, onClose, onSaved, onPushed }: EditorProps)
                 <div>
                   {label('Max price')}
                   <Input
-                    type="number"
+                    type="text"
                     inputMode="decimal"
-                    min={0}
-                    step="0.01"
                     value={ruleMaxPrice}
                     onChange={(e) => setRuleMaxPrice(e.target.value)}
                     prefix="€"

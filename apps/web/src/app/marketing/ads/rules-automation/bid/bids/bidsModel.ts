@@ -42,9 +42,15 @@ export interface BidRow {
   /** The campaign's currency ("EUR", "GBP"); older answers had none — then the market's. */
   currency?: string | null
   bidNow?: number
-  /** While a stop holds the bid low (a night hour, the stock or budget stop, a person's): the bid it is normally and comes
-   *  back to. Null: the bid now is the normal one. Hidden with the other money keys. */
+  /** The bid it is normally, when the bid now is another one: a stop holds it low (`heldLow`), or an hour's plan has it higher
+   *  or lower. Null: the bid now is the normal one. Hidden with the other money keys. */
   bidNormal?: number | null
+  /** A stop holds it low now (a night hour, the stock or budget stop, a person's). Older answers had no word for it. */
+  heldLow?: boolean
+  /** The stop is over and the old bid is on its way back. */
+  goingBack?: boolean
+  /** A bid you set now waits for the end of the stop. */
+  bidWaits?: boolean
   nightFloor: boolean
   maxCpc?: number
   brainAim?: number | null
@@ -258,6 +264,11 @@ const MATCH_WORD: Record<string, string> = {
   PRODUCT_CATEGORY: 'Category',
   SEARCH_RELATED_TO_YOUR_BRAND: 'Brand',
   SEARCH_RELATED_TO_YOUR_LANDING_PAGES: 'Landing pages',
+  // The same four groups of an automatic campaign, as Amazon's older lists name them.
+  QUERY_HIGH_REL_MATCHES: 'Close',
+  QUERY_BROAD_REL_MATCHES: 'Loose',
+  ASIN_SUBSTITUTE_RELATED: 'Substitutes',
+  ASIN_ACCESSORY_RELATED: 'Complements',
 }
 
 /** Amazon's match type in one word; an unknown one in plain case; none is a dash. */
@@ -270,6 +281,9 @@ export function matchWord(match: string | null | undefined): string {
   const words = m.replace(/[_-]+/g, ' ').toLowerCase().trim()
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
+
+/** A keyword's own words; a group of an automatic campaign has none, only Amazon's code for it: "Close match". */
+export const keywordSaid = (text: string): string => { const known = /^[A-Z]+(_[A-Z]+)+$/.test(text) ? MATCH_WORD[text] : undefined; return known === 'Close' || known === 'Loose' ? `${known} match` : known ?? text }
 
 // ── Filter and search ────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -377,7 +391,9 @@ export function normalBid(row: Pick<BidRow, 'bidNow' | 'bidNormal'>): number | n
   return typeof cents === 'number' && Number.isFinite(cents) ? cents : null
 }
 /** A stop holds the bid low now: a change of it is sent when the bids come back. */
-export const isLowNow = (row: Pick<BidRow, 'bidNormal'>): boolean => typeof row.bidNormal === 'number'
+export const isLowNow = (row: Pick<BidRow, 'bidNormal' | 'heldLow'>): boolean => row.heldLow ?? typeof row.bidNormal === 'number'
+/** Would a bid that a person sets now wait? Not when the stop is over, and not where the Brain holds it low itself. */
+export const waitsNow = (row: Pick<BidRow, 'bidNormal' | 'heldLow' | 'goingBack' | 'bidWaits'>): boolean => row.bidWaits ?? (isLowNow(row) && !row.goingBack)
 
 /**
  * The bid the night floor gives back in the morning: the spark's last reading is the bid now with the floor left out
@@ -462,6 +478,18 @@ export interface BidGridRow extends BidRow {
   writeBlock?: string | null
 }
 
+/** Why a helper may or may not set a bid, as the server says it, in the words of this page ("engine" is a helper here). Pure. */
+export function plainWhy(why: string | null | undefined): string | null {
+  const w = why?.trim()
+  if (!w) return null
+  return w
+    .replace(/^Live bid writes are off for this campaign: .*$/, 'Nexus may not change this campaign, so no helper sets its bids')
+    .replace(/^No engine runs this campaign$/, 'No helper runs this campaign').replace(/^An engine sets it/, 'The goal keeper sets it')
+    .replace(/^You set this bid, not the brain$/, 'You set this bid, no helper').replace(/^You hold this bid \(Manual\)$/, 'You keep this bid for yourself').replace(/^You hold /, 'You keep ')
+    .replace(/^Every bid of this campaign is locked \(pinned bids\)$/, 'All bids of this campaign are locked')
+    .replace(/^Paused: .*$/, 'This keyword is off, so the Brain leaves its bid').replace(/ \(kill switch\)$/, '').replace(/\bthe (bid )?brain\b/gi, (m) => (m[0] === 'T' ? 'The Brain' : 'the Brain'))
+}
+
 export function gridRowOf(row: BidRow, viewMarket: string | null | undefined): BidGridRow {
   return {
     ...row,
@@ -473,15 +501,17 @@ export function gridRowOf(row: BidRow, viewMarket: string | null | undefined): B
     ownerWhy: opensWhy(row.owner),
     others: otherWriters(row.owner).map((w) => writerLinkOf(w, viewMarket, row.campaign.id)),
     autoOn: row.auto === 'AUTO',
+    autoWhy: plainWhy(row.autoWhy),
   }
 }
 
 /** The bids view's read: the scope as query words (an empty market or 'all' = every market); `lists` = the page's filter
  *  bar (`portfolioIds`, `campaignIds`, `adGroupIds`, `productIds`). */
-export function bidsQuery(scope: { market?: string | null; productId?: string | null; campaignId?: string | null; adGroupId?: string | null; lists?: ScopeApi | null }): string {
+export function bidsQuery(scope: { market?: string | null; markets?: readonly string[] | null; productId?: string | null; campaignId?: string | null; adGroupId?: string | null; lists?: ScopeApi | null }): string {
   const qs = new URLSearchParams()
   const market = marketParam(scope.market)
   if (market) qs.set('market', market)
+  else if (scope.markets?.length) qs.set('markets', scope.markets.join(','))
   if (scope.productId) qs.set('productId', scope.productId)
   if (scope.campaignId) qs.set('campaignId', scope.campaignId)
   if (scope.adGroupId) qs.set('adGroupId', scope.adGroupId)

@@ -62,6 +62,11 @@ export interface WaitingAsk {
   what: string
   now: string
   next: string
+  /** The two bids as numbers, for a number of one's own; null when it is no bid, or hidden. */
+  nowCents: number | null
+  nextCents: number | null
+  /** The market its money is in. */
+  market: string | null
   /** The ask's own numbers in a few words ("30 orders · ACoS 5 %", "120 clicks · 0 orders"), and their window. */
   reason: string
   /** "2 d ago": when it was first asked ("ago", as every time on the page, audit R19); when it expires if no run asks it
@@ -92,10 +97,14 @@ const STATE_OF: Readonly<Record<string, string>> = { pause_target: 'Paused', ena
 export function askChange(s: WaitingSuggestion, market: string | null): { what: string; now: string; next: string } {
   const type = s.proposedAction?.type ?? ''
   if (STATE_OF[type]) return { what: 'State', now: s.current?.entityStatus === 'PAUSED' ? 'Paused' : 'On', next: STATE_OF[type] }
+  const { nowCents, nextCents } = askCents(s)
+  return { what: 'Bid', now: marketMoney(nowCents, market), next: marketMoney(nextCents, market) }
+}
+/** The two bids of an ask as numbers; null for a state, and where they are hidden. */
+export function askCents(s: WaitingSuggestion): { nowCents: number | null; nextCents: number | null } {
+  if (STATE_OF[s.proposedAction?.type ?? '']) return { nowCents: null, nextCents: null }
   const card = parseCents(s.proposedAction?.wouldChange)
-  const now = s.current?.bidCents ?? card?.from ?? null
-  const next = s.suggested?.bidCents ?? card?.to ?? null
-  return { what: 'Bid', now: marketMoney(now, market), next: marketMoney(next, market) }
+  return { nowCents: s.current?.bidCents ?? card?.from ?? null, nextCents: s.suggested?.bidCents ?? card?.to ?? null }
 }
 
 /** The ask's numbers in a few words: orders and ACoS when it sold, clicks and no orders when it did not. */
@@ -180,6 +189,8 @@ export function askOf(s: WaitingSuggestion, c: AskContext): WaitingAsk {
     campaign,
     adGroup,
     ...change,
+    ...askCents(s),
+    market: s.marketplace ?? c.market,
     reason: askReason(s.metrics),
     age: relWords(s.createdAt, c.now),
     expires: !Number.isFinite(seen) ? null : seen + c.expiryMs <= c.now ? 'now' : relWords(new Date(seen + c.expiryMs).toISOString(), c.now),

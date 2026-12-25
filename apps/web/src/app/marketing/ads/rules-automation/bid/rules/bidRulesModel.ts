@@ -37,11 +37,22 @@ export interface Effect {
   after: EffectSide
 }
 
+/** One check: "ACoS" "over" "35%"; a block: its checks and what it does ("lower the bid by 15%"). */
+export interface RuleWords { line: string; days: number | null; blocks: Array<{ when: Array<{ name: string; how: string; value: string; short: string }>; then: string }> }
+
 export interface BidRuleRow {
   id: string
   kind: 'rule' | 'brain'
   name: string
   sentence: string
+  /** The same in plain words, with every block (the server's `ruleWords`); null on the brain and on an older answer. */
+  words?: RuleWords | null
+  /** Which rule goes first when two want the same bid: the lower number, then the older one. */
+  priority?: number | null
+  madeAt?: string | null
+  madeBy?: string | null
+  /** What it has and what it needs before Auto opens; null when it is there, archived, or not a rule. */
+  autoWay?: { days: [number, number]; checks: [number, number]; finds: [number, number] } | null
   market: string | null
   mode: BidRuleMode
   /** `counts`: how many there are in all (the lists stop at 100): the chip says the count, never the list's length. */
@@ -107,6 +118,8 @@ export const holdWord = (label: string): string => label.replace(/\bshadow\b/gi,
 
 /** A hold's hover line: the server's reason, else its label (an older answer carries no reason). */
 export const holdReason = (h: Hold): string => (h.reason?.trim() ? h.reason.trim() : holdWord(h.label))
+/** The same on this page, where the Brain has a name. */
+export const reasonSaid = (h: Hold): string => holdReason(h).replace(/\bthe (?:bid )?brain\b/gi, (m) => (m[0] === 'T' ? 'The Brain' : 'the Brain'))
 
 /** Every hold on a row, the first one first (what makes it act lower, or turns its writes into brain inputs). */
 export function holdsOf(mode: BidRuleMode): Hold[] {
@@ -191,7 +204,6 @@ export function brainIdleHere(row: BidRuleRow, market: string): boolean {
 // ── tiles, search ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 export type RulesTile = 'on' | 'changed' | 'waiting'
-export const isRulesTile = (v: unknown): v is RulesTile => v === 'on' || v === 'changed' || v === 'waiting'
 
 export function rowMatchesTile(row: BidRuleRow, tile: RulesTile | null): boolean {
   if (!tile) return true

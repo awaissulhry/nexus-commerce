@@ -27,7 +27,7 @@ import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ConflictBanner } from '../../_ui/AreaStates'
 import {
   KIND_WORDS, ROW_KINDS, columnFor, errorsCsv, errorsFirst, filterPreview, kindCounts, modeWords, pageOf,
-  previewCsv, rowTag, targetWords, type PreviewRow, type RowKind,
+  previewCsv, rowError, rowTag, targetWords, type PreviewRow, type RowKind,
 } from './importModel'
 import { BufferView, ChannelLines, FollowView, FromTo, PREVIEW_COLUMNS, PREVIEW_DEFAULT_COLDEF, QtyField, type PreviewGridContext } from './previewColumns'
 import type { ImportWizard } from './useImportWizard'
@@ -64,7 +64,7 @@ export function PreviewStep({ w, phone, held, locationName, productHref, liveNot
   const errors = counts.error
   const filtered = useMemo(() => filterPreview(phone ? errorsFirst(w.rows, w.target) : w.rows, w.target, q, kind), [w.rows, w.target, q, kind, phone])
   const shown = useMemo(() => pageOf(filtered, page, pageSize), [filtered, page, pageSize])
-  const sendable = w.rows.filter((r) => r.productId && !r.error && !r._qtyEmpty).length
+  const sendable = w.rows.filter((r) => r.productId && !rowError(r)).length
   const applyLabel = counts.change > 0 ? `Apply ${counts.change.toLocaleString('en-GB')} ${counts.change === 1 ? 'change' : 'changes'}` : `Apply ${sendable} ${sendable === 1 ? 'row' : 'rows'}`
   const applyHeld = held
     ?? (w.recalculating ? 'Recalculating: Apply waits until it is done' : null)
@@ -157,7 +157,7 @@ export function PreviewStep({ w, phone, held, locationName, productHref, liveNot
             {w.target !== 'CHANNEL' && <><dt>Warehouse</dt><dd><FromTo from={r.currentWarehouseQty} to={r._qtyEmpty ? '?' : r.wouldBeWarehouseQty} /></dd></>}
             {w.target !== 'WAREHOUSE' && <><dt>Channel</dt><dd><ChannelLines row={r} target={w.target} /></dd></>}
             {(r.follow || r.buffer !== undefined) && <><dt>Follow · Buffer</dt><dd><FollowView raw={r.follow} /> · <BufferView value={r.buffer} /></dd></>}
-            {(r.error || r._qtyEmpty) && w.target === 'WAREHOUSE' && <><dt>Why</dt><dd><ChannelLines row={r} target={w.target} /></dd></>}
+            {rowError(r) && w.target === 'WAREHOUSE' && <><dt>Why</dt><dd><ChannelLines row={r} target={w.target} /></dd></>}
           </dl>
         ),
       },

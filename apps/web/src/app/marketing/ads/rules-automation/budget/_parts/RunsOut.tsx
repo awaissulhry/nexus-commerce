@@ -7,7 +7,7 @@ import { Banner } from '@/design-system/components'
 import { Button, Checkbox } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { Card } from '../../../_parts/Card'
-import { WAITS, waitSaid, wayBack } from '../../../_parts/money/back'
+import { WAITS_SHORT, waitSaid, wayBack } from '../../../_parts/money/back'
 import { Name } from '../../../_parts/money/Fit'
 import { acosOf, budgetFault, clock, euro, many, oneCurrency, pct } from '../../../_parts/money/format'
 import { DayTrack, EditNum, resultsOf, type Line } from '../../../_parts/money/parts'
@@ -78,7 +78,7 @@ export function SetBudgets({ title, save, rows, reason, onClose, onChanged }: { 
   }
   return (
     <Review key={over ? 'over' : 'first'} title={over ? `${many(now.length, 'budget')} over your own limits` : title(now.length)} saveLabel={over ? `Send ${now.length === 1 ? 'it' : 'them'} all the same` : save(now.length)}
-      summary={`${WAITS}, so you can stop it. Then you can take it back for 7 days, in the change log.`} backLabel="Stop" metrics={currency ? [{ label: 'Together now', value: `${euro(sum((r) => r.c.budgetCents ?? 0), currency)} a day` }, { label: 'After', value: `${euro(sum((r) => r.next), currency)} a day` }] : undefined}
+      summary={`${WAITS_SHORT}, so you can stop it. Then you can take it back for 7 days, in the change log.`} backLabel="Stop" metrics={currency ? [{ label: 'Together now', value: `${euro(sum((r) => r.c.budgetCents ?? 0), currency)} a day` }, { label: 'After', value: `${euro(sum((r) => r.next), currency)} a day` }] : undefined}
       changes={now.map((r) => ({ id: r.c.id, where: r.c.name, what: 'Budget a day', now: euro(r.c.budgetCents, r.c.currency), next: euro(r.next, r.c.currency), note: over ? over.find((l) => l.id === r.c.id)?.asks?.join('; ') : r.note, raise: !!over }))} ackLabel={over ? 'I understand: these go over the limits I set.' : undefined}
       doneActions={asking.length ? <Button onClick={() => { setOver(asking); setLast([]) }}>Look at {many(asking.length, 'budget')} over your limits…</Button> : undefined}
       send={send} back={Object.keys(ways).length ? () => wayBack(ways, 'the budget', 'ads.schedule.changed') : null} onSent={() => onChanged()} onClose={onClose} />

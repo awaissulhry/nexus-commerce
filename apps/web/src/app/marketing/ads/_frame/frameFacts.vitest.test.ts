@@ -26,7 +26,7 @@ describe('is Nexus working', () => {
     expect(sinceWords('x', NOW)).toBe('')
   })
   it('the server\'s own switch is not one a person can start', () => {
-    expect(stateWords(state({ effectivelyStopped: true }))).toMatchObject({ head: 'Stopped by the server', stopped: false })
+    expect(stateWords(state({ effectivelyStopped: true }))).toMatchObject({ head: 'Stopped', more: 'by the server', stopped: false })
   })
   it('not read: not known, or nothing; never "on"', () => {
     expect(stateWords(state({ degraded: true }))?.head).toBe('Not known')

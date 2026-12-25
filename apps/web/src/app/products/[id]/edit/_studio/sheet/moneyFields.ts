@@ -1,11 +1,14 @@
+import type { ColDef } from '@/design-system/grid'
+import { amountError, typedAmount } from '@/lib/typed-money'
+
 /**
  * A sheet NUMBER that is money (Owner 1A, 2026-10-13: "99.75" sat next to "105" in Base price, so the digits of a
  * right-aligned column did not line up). The field list carries no money flag, so the key decides: a number whose key
  * names a price — the master's `basePrice` / `costPrice` / `minPrice` / `maxPrice`, a channel's `list_price`,
  * `purchasable_offer__our_price`, `…__value_with_tax`, Shopify's `compare_at_price` — draws two decimals.
  *
- * Display only. The cell's value, its editor, copy, paste and export keep the stored number, so "105.00" never has to be
- * parsed back. A stored value with more decimals keeps them (99.999 stays 99.999): the screen never hides precision.
+ * The cell's value, its editor, copy and export keep the stored number, so "105.00" never has to be parsed back; a pasted text is
+ * read by `readMoney`. A stored value with more decimals keeps them (99.999 stays 99.999): the screen never hides precision.
  */
 const MONEY_KEY = /(^|_)(price|value_with_tax)(_|$)|Price$/
 
@@ -22,4 +25,23 @@ export function moneyText(value: unknown): string | null {
   const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : Number.NaN
   if (!Number.isFinite(n)) return null
   return new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: Math.max(2, decimalsOf(n)) }).format(n)
+}
+
+/**
+ * What a text means as money, before the cell takes it. "1,234.50" and "€ 105,00" (what another cell or a spreadsheet copies) are
+ * numbers; "1.200" stays a text, because it is 1200 or 1.2 and a price a thousand times off is never a guess. Everything else goes
+ * on as it was: the cell's own reader and the server judge it.
+ */
+export function readMoney(raw: unknown): unknown {
+  return typeof raw === 'string' ? typedAmount(raw) ?? raw : raw
+}
+
+/** Why a money cell does not take this text; null when it may. The sheet's setter refuses it and the page says these words. */
+export function moneyRefusal(col: { key: string; kind: string }, raw: unknown): string | null {
+  return typeof raw === 'string' && isMoneyColumn(col) ? amountError(raw, '') || null : null
+}
+
+/** A pasted text reaches the setter unread: AG would run the plain number reader first, and that one makes 1.2 of "1.200". */
+export function moneyColumnDef<T>(col: { key: string; kind: string }): Partial<ColDef<T>> {
+  return isMoneyColumn(col) ? { valueParser: (p) => readMoney(p.newValue) } : {}
 }

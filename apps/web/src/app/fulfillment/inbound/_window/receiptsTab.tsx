@@ -4,7 +4,7 @@
  * ISR v2 IN-5 — the window's Receipts tab (board I13): every receipt, newest first — product, when, who, +qty, QC
  * bucket, lot, bin, the stock movement (good units only; held and failed units have none until they are released) and
  * the note. "Undo last receipt…" books the newest receipt back as a lower total through the same receive route
- * (409-safe, keyed: `windowModel.undoBody`); a receipt split into good + held is held ("coming later"). A lot opens the
+ * (409-safe, keyed: `windowModel.undoBody`); a receipt split into good + held goes back in one press. A lot opens the
  * recall lookup (GET /fulfillment/inbound/lots/:lot) with a link to Stock › Lots.
  */
 import { useEffect, useState } from 'react'
@@ -130,8 +130,11 @@ function ReceiptCard({ row, last, onLot }: { row: ReceiptRow; last: boolean; onL
 // ── Undo last receipt ──
 
 export function UndoDialog({ undo, busy, onKeep, onUndo }: { undo: UndoView; busy: boolean; onKeep: () => void; onUndo: () => void }) {
-  const r = undo.receipt
-  const good = (r.qcStatus ?? 'PASS').toUpperCase() === 'PASS'
+  const units = undo.line.quantityReceived - undo.after
+  const inStock = undo.parts.filter((p) => !['HOLD', 'FAIL'].includes((p.qcStatus ?? 'PASS').toUpperCase()))
+  const good = inStock.reduce((n, p) => n + p.quantity, 0)
+  const bin = inStock[0]?.binCode
+  const count = (n: number) => `${n} unit${n === 1 ? '' : 's'}`
   return (
     <Modal open onClose={onKeep} size="md" title="Undo the last receipt?" subtitle={undo.words}
       footer={<>
@@ -140,16 +143,15 @@ export function UndoDialog({ undo, busy, onKeep, onUndo }: { undo: UndoView; bus
       </>}>
       <div className={s.stack}>
         <p className={s.para}>
-          Books a correction on the line {undo.line.product?.title ? `${undo.line.product.title} · ` : ''}{undo.line.sku}: {r.quantity} unit{r.quantity === 1 ? '' : 's'} back,
+          Books a correction on the line {undo.line.product?.title ? `${undo.line.product.title} · ` : ''}{undo.line.sku}: {count(units)} back,
           its received total goes from {undo.line.quantityReceived} to {undo.after}.
           {good
-            ? ` The ${r.quantity} units leave stock${r.binCode ? ` at ${r.binCode}` : ''} (a new movement; the first one stays in the log).`
+            ? ` ${count(good)} ${good === 1 ? 'leaves' : 'leave'} stock${bin ? ` at ${bin}` : ''} (a new movement; the first one stays in the log).${good < units ? ` ${count(units - good)} on hold or failed ${units - good === 1 ? 'was' : 'were'} never in stock.` : ''}`
             : ' They were never in stock, so no stock moves.'}
         </p>
         <p className={s.para}>After undo: <b>{undo.after}</b> of {undo.line.quantityExpected} received.</p>
         <p className={s.note}>
-          Refused if the units are no longer on the shelf, or if the line changed meanwhile. A receipt that was split into good +
-          held cannot be undone here yet.
+          If the units are no longer on the shelf, or the line changed meanwhile, nothing happens and you see why.
         </p>
       </div>
     </Modal>

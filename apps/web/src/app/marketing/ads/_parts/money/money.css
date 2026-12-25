@@ -173,7 +173,7 @@
 .ads-m-name { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ads-two-line > .nds-tooltip, .ads-two-line > b > .nds-tooltip, .ads-mr-mode > .nds-tooltip { display: block; min-width: 0; max-width: 100%; }
 @media (min-width: 761px) {
-  .ads-m-table > table { table-layout: auto; }
+  .ads-m-table table { table-layout: auto; }
   .ads-m-table td[data-align='right'] { overflow-wrap: normal; }
   .ads-m-table .ads-m-name { contain: inline-size; }
 }
@@ -184,7 +184,6 @@
 }
 /* A tag that says a whole sentence (what the shop answered) is read to its end. */
 .nds-review .nds-tag { max-width: 100%; height: auto; border-radius: var(--nds-radius-md); white-space: normal; overflow-wrap: anywhere; text-align: left; }
-@media (min-width: 761px) { .ads-m-dates { grid-template-columns: repeat(auto-fit, minmax(216px, 1fr)); } }
 /* A window whose content changes under the hand keeps its head where it is: it grows and shrinks at its foot. */
 @media (min-width: 761px) {
   .nds-modal.ads-m-top { align-self: flex-start; margin-top: calc(9vh - 20px); }
@@ -193,10 +192,8 @@
 }
 .ads-m-say { padding-block: var(--nds-space-5); }
 .ads-m-say em { white-space: normal; }
-.ads-m-cell { min-width: var(--least); }
 .ads-m-table .ads-two-line :is(b, em) { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 760px) {
-  .ads-m-cell { min-width: 0; }
   .nds-cardlist-field .ads-m-num2 :is(b, em) { overflow: visible; white-space: normal; }
 }
 .ads-m-swap { display: inline-grid; justify-items: center; }

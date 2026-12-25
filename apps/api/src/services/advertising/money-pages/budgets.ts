@@ -204,15 +204,12 @@ export async function lines<T extends { id: string }>(items: readonly T[], one: 
   return out
 }
 
-/** The short wait of a person's change (it can be stopped). A write path that does not know the word keeps its normal wait. */
-const PERSON_WAIT = { stopWindow: 'person' } as object
 /** Many daily budgets, each as a person's own edit: `updateCampaignWithSync` with the gate asked first, as PATCH /campaigns/:id. */
 export async function setBudgets(items: ReadonlyArray<{ id: string; budget: number; saw: number }>, o: { actor: AdsActor; reason: string; confirmOwnLimits: boolean }): Promise<Line[]> {
   const { updateCampaignWithSync } = await import('../ads-mutation.service.js')
   return lines(items, async (c) => {
-    const r = await updateCampaignWithSync({ campaignId: c.id, patch: { dailyBudget: c.budget }, actor: o.actor, reason: o.reason, applyImmediately: false, manual: true, askGate: true, confirmOwnLimits: o.confirmOwnLimits, expected: { dailyBudget: c.saw }, ...PERSON_WAIT })
-    const until = (r as { stopUntil?: string | null }).stopUntil
-    if (r.ok) return { id: c.id, ok: true, actionLogId: r.actionLogId, queueId: r.outboundQueueId, ...(until ? { stopUntil: until } : {}), ...(r.error === 'no_changes' ? { same: true as const } : {}) }
+    const r = await updateCampaignWithSync({ campaignId: c.id, patch: { dailyBudget: c.budget }, actor: o.actor, reason: o.reason, applyImmediately: false, manual: true, askGate: true, confirmOwnLimits: o.confirmOwnLimits, expected: { dailyBudget: c.saw }, stopWindow: 'person' })
+    if (r.ok) return { id: c.id, ok: true, actionLogId: r.actionLogId, queueId: r.outboundQueueId, ...(r.stopUntil ? { stopUntil: r.stopUntil } : {}), ...(r.error === 'no_changes' ? { same: true as const } : {}) }
     return { id: c.id, ok: false, error: r.error ?? 'Nexus did not take it.', ...(r.needsConfirmation ? { asks: r.needsConfirmation.limits.map((l) => l.reason) } : {}), ...(r.changedSince ? { changedSince: true as const } : {}) }
   })
 }

@@ -43,6 +43,7 @@ import { DateField } from '../../components'
 import { Input } from '../../primitives'
 import { isSaleEditorValue, type SaleEditorValue } from '../renderers/matrixCells'
 import { editorBox, roomToRightOf } from './editorBox'
+import { salePriceEntry } from './salePriceEntry'
 
 export interface SaleCellEditorParams extends ICellEditorParams {
   /** AG 36's reactive contract — the ONLY way an editor's value reaches the grid. */
@@ -61,6 +62,8 @@ export const SaleCellEditor = forwardRef<unknown, SaleCellEditorParams>(function
   const initial: SaleEditorValue = isSaleEditorValue(value) ? { value: value.value, start: value.start, end: value.end } : EMPTY
   const [draft, setDraft] = useState<SaleEditorValue>(initial)
   const [text, setText] = useState(() => (initial.value == null ? '' : String(initial.value)))
+  /* The price from before the typing: the grid hands back each reported draft as `value`, so it is read once. */
+  const [before] = useState(initial.value)
   const touched = useRef(false)
   const root = useRef<HTMLDivElement>(null)
 
@@ -84,10 +87,10 @@ export const SaleCellEditor = forwardRef<unknown, SaleCellEditorParams>(function
 
   const onPrice = (s: string) => {
     setText(s)
-    const t = s.trim().replace(',', '.')
-    const n = t === '' ? null : Number(t)
-    report({ ...draft, value: n === null || !Number.isFinite(n) ? null : n })
+    report({ ...draft, value: salePriceEntry(s, before).value })
   }
+
+  const { problem } = salePriceEntry(text, before)
 
   const cellRect = (props as { eGridCell?: HTMLElement }).eGridCell?.getBoundingClientRect()
   const box = editorBox({
@@ -103,7 +106,9 @@ export const SaleCellEditor = forwardRef<unknown, SaleCellEditorParams>(function
     <div ref={root} className="nds-matrix-sale-editor" style={{ width: box.width }} role="group" aria-label="Sale price and window">
       <label className="nds-matrix-sale-field">
         <span>Sale price{currency ? ` (${currency})` : ''}</span>
-        <Input size="xs" type="number" inputMode="decimal" min={0} step="0.01" value={text} onChange={(e) => onPrice(e.target.value)} aria-label="Sale price" />
+        {/* Text with a decimal keypad, as MeasureEditor: a browser's number field drops a decimal comma it does not expect,
+            so "139,90" was saved as 13990. */}
+        <Input size="xs" inputMode="decimal" value={text} onChange={(e) => onPrice(e.target.value)} aria-label="Sale price" aria-invalid={problem !== null} />
       </label>
       <label className="nds-matrix-sale-field">
         <span>Starts</span>
@@ -113,7 +118,9 @@ export const SaleCellEditor = forwardRef<unknown, SaleCellEditorParams>(function
         <span>Ends</span>
         <DateField value={draft.end ?? ''} onChange={(iso) => report({ ...draft, end: iso || null })} ariaLabel="Sale ends" format="yyyy-mm-dd" min={draft.start ?? undefined} />
       </label>
-      <p className="nds-matrix-sale-hint">Enter applies · Esc discards</p>
+      {problem
+        ? <p className="nds-matrix-sale-hint" role="alert" style={{ color: 'var(--nds-danger-text)' }}>{problem} {before === null ? 'No sale is saved.' : `The price stays ${before}.`}</p>
+        : <p className="nds-matrix-sale-hint">Enter applies · Esc discards</p>}
     </div>
   )
 })

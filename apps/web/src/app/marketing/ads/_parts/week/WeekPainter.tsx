@@ -127,7 +127,7 @@ function WeekGrid<L extends PaintLevel>({ week, rest, levels, words, brush, onCh
   if (at) {
     const [d, h] = at, k = week[d]![h]!, l = words.of(k || rest), price = words.cost(l), bar = bars?.at(d, h)
     tip = (
-      <div className="ads-week-tip" style={{ ...colour(l), '--c': h, '--r': d } as CSSProperties} data-side={h > 15 ? 'left' : 'right'}>
+      <div className="ads-week-tip" role="tooltip" style={{ ...colour(l), '--c': h, '--r': d } as CSSProperties} data-side={h > 15 ? 'left' : 'right'}>
         <b>{DAYS_LONG[d]} {hh(h)}–{hh((h + 1) % 24)}</b>
         <span className="lv"><i />{l.name}{k ? '' : ' · not painted'}</span>
         <span>{words.says(l)}</span>

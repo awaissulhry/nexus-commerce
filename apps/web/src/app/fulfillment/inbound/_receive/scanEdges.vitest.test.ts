@@ -7,7 +7,7 @@ import type { ReceiveLine, ReceiveShipment, ScanCandidate, SessionRow } from './
 import {
   barcodeNoMatchWords, cartonAdd, caseStep, matchWords, cartonApply, cartonBody, cartonDamaged, cartonOverNext, cartonRow, cartonUnits, catalogueWords,
   elsewhereWords, looksLikeBarcode, newCarton, noMatchWords, pickRows, pickTitle, sessionUndo, undoneRow, wrongItemBody, wrongItemHeld,
-  UNDO_CARTON_LATER, UNDO_SPLIT_LATER,
+  UNDO_CARTON_LATER, UNDO_SCRAPPED,
 } from './scanEdges'
 
 const NOW = Date.parse('2026-12-14T10:00:00Z')
@@ -145,10 +145,20 @@ describe('I46 undo the last save of this session', () => {
     expect(done).toMatchObject({ id: 'undo:R1', units: -2 })
   })
 
-  it('held: someone received after it, a carton, a split save', () => {
+  it('a save split into good and on hold goes back in one press', () => {
+    const split = { ...row, units: 3, results: [{ tone: 'good' as const, words: 'Good 2' }, { tone: 'warn' as const, words: 'Hold 1' }] }
+    const s = ship({ items: [line({ quantityReceived: 7, quantityHeld: 1, receipts: [receipt('R1', 'T1:pass'), { ...receipt('R2', 'T1:hold', 1, 'HOLD'), receivedAt: '2026-12-14T09:59:01Z' }] as unknown as ReceiveLine['receipts'] })] })
+    const u = sessionUndo(split, s, NOW)
+    expect(u?.held).toBeNull()
+    expect(u?.shipment).toMatchObject({ before: 7, after: 4 })
+    expect(u?.body.items).toMatchObject([{ expectedReceived: 7, quantityReceived: 5, qcStatus: 'PASS' }, { expectedReceived: 5, quantityReceived: 4, qcStatus: 'HOLD' }])
+    expect(undoneRow(split, u!, NOW + 1)).toMatchObject({ units: -3 })
+  })
+
+  it('held: someone received after it, a carton, a scrapped unit', () => {
     expect(sessionUndo(row, withReceipts([receipt('R2', 'OTHER:pass')]), NOW)?.held).toMatch(/not this save/)
     expect(sessionUndo({ ...row, carton: true }, withReceipts([receipt('R1', 'T1:L:pass')]), NOW)?.held).toBe(UNDO_CARTON_LATER)
-    expect(sessionUndo({ ...row, results: [{ tone: 'good', words: 'Good 1' }, { tone: 'warn', words: 'Hold 1' }] }, withReceipts([receipt('R1', 'T1:pass')]), NOW)?.held).toBe(UNDO_SPLIT_LATER)
+    expect(sessionUndo({ ...row, results: [{ tone: 'good', words: 'Good 1' }, { tone: 'bad', words: 'Scrap 1' }] }, withReceipts([receipt('R1', 'T1:pass')]), NOW)?.held).toBe(UNDO_SCRAPPED)
     expect(sessionUndo(row, withReceipts([]), NOW)).toBeNull()
   })
 })

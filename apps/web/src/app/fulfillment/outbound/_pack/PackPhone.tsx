@@ -11,7 +11,7 @@ import type { ReactNode } from 'react'
 import { Field, Thumbnail } from '@/design-system/components'
 import { FloorActionBar, FloorFrame, FloorHeader, FloorList, FloorListRow, ScanInput } from '@/design-system/floor'
 import { Input } from '@/design-system/primitives'
-import { productWords, ringView, type PackItem, type ScanCounts, type ScanExtras } from './packModel'
+import { measureError, productWords, ringView, type PackItem, type ScanCounts, type ScanExtras } from './packModel'
 import { LineCells, ScanHero, SoundSwitch, WeightGauge, type LastScan } from './PackStationParts'
 import s from './pack.module.css'
 
@@ -106,8 +106,8 @@ export function PackPhone(p: PackPhoneProps) {
           {lines}
           {!p.ended && (
             <>
-              <Field label="Weight" htmlFor="pack-phone-weight">
-                <Input id="pack-phone-weight" touch type="number" inputMode="decimal" min={1} value={p.weight} onChange={(e) => p.onWeight(e.target.value)} suffix="g" />
+              <Field label="Weight" htmlFor="pack-phone-weight" error={measureError(p.weight)}>
+                <Input id="pack-phone-weight" touch inputMode="decimal" value={p.weight} onChange={(e) => p.onWeight(e.target.value)} suffix="g" />
               </Field>
               <WeightGauge expectedGrams={p.expectedGrams} typed={p.weight} parcelRef={p.parcelRef} />
               <p className={s.mutedLine}>{p.labelLine}</p>

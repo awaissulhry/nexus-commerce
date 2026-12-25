@@ -1,7 +1,7 @@
 /** The way back of a change a person just sent: stopped while it waits, sent back after that, once for each write. */
 import { describe, expect, it, vi } from 'vitest'
 import { WAIT_MINUTES } from '../../campaigns/_manager/changes'
-import { waitSaid, WAITS, wayBack } from './back'
+import { PERSON_SECONDS, waitSaid, WAITS, WAITS_SHORT, wayBack } from './back'
 
 vi.mock('../../rules-automation/_shared/adsBus', () => ({ emitAdsChange: vi.fn() }))
 const yes = <T,>(body: T) => ({ ok: true, status: 200, body, error: '' }), no = (error: string) => ({ ok: false, status: 409, body: { error }, error })
@@ -9,7 +9,7 @@ const server = (f: (method: string, path: string) => unknown) => vi.fn(async (me
 
 describe('how long there is to stop it', () => {
   it('stands in one place, and the answer of the server is believed first', () => {
-    expect([waitSaid(), WAITS]).toEqual([`${WAIT_MINUTES} minutes`, `It waits ${WAIT_MINUTES} minutes before it goes to Amazon`])
+    expect([waitSaid(), WAITS, WAITS_SHORT]).toEqual([`${WAIT_MINUTES} minutes`, `It waits ${WAIT_MINUTES} minutes before it goes to Amazon`, `It waits ${PERSON_SECONDS} seconds before it goes to Amazon`])
     expect(waitSaid([{}, { stopUntil: '2026-01-01T00:00:20Z' }, { stopUntil: '2026-01-01T00:00:40Z' }], Date.parse('2026-01-01T00:00:00Z'))).toBe('20 seconds')
   })
 })

@@ -14,8 +14,9 @@ export function waitSaid(lines: ReadonlyArray<Pick<Line, 'stopUntil'>> = [], now
   const until = lines.flatMap((l) => (l.stopUntil ? [Date.parse(l.stopUntil)] : [])).filter(Number.isFinite), s = until.length ? Math.max(0, Math.round((Math.min(...until) - now) / 1000)) : WAIT_MINUTES * 60
   return s < 90 ? `${s} seconds` : `${Math.round(s / 60)} minutes`
 }
-/** Before the click: how a budget goes. */
-export const WAITS = `It waits ${waitSaid()} before it goes to Amazon`
+/** Before the click: how a budget typed here goes (the server's short wait of a person's change), and how one that Nexus gives back goes. */
+export const PERSON_SECONDS = 20
+export const WAITS_SHORT = `It waits ${PERSON_SECONDS} seconds before it goes to Amazon`, WAITS = `It waits ${waitSaid()} before it goes to Amazon`
 
 type Way = Pick<Line, 'queueId' | 'actionLogId'>
 export async function wayBack(ways: Readonly<Record<string, Way | undefined>>, what: string, event: Parameters<typeof emitAdsChange>[0], send: typeof call = call): Promise<Results> {
