@@ -65,6 +65,7 @@ export function TakeBackWindow({ orderId, number, onClose, onDone }: { readonly 
       else if (act.kind === 'CANCEL' || act.kind === 'CLOSE') await takeEndBack(api, orderId, act.kind === 'CANCEL' ? 'cancel' : 'close', why, key)
       else if (act.kind === 'PROMISE') await changePromise(api, orderId, { version: read.version, promiseDate: act.from!, reason: words || f('tb.promiseReason') }, key)
       else await setPriority(api, orderId, { version: read.version, priorityLevel: act.from as 'NORMAL', ...(act.from === 'URGENT' ? { urgentReason: f('tb.priorityReason') } : {}) }, key)
+      if (act.kind !== 'PROMISE' && act.kind !== 'PRIORITY') endMessage(act.kind, orderId)
       onClose()
       onDone()
       toast(f(`tb.done.${act.kind}`, { number }), 'success')

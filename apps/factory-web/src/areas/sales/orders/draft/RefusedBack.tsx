@@ -15,6 +15,7 @@ import { useUndoWords } from '../../../../lib/undo/words'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { useFlowWords } from '../record/flow-words'
 import { refusalText } from '../record/take-back/model'
+import { endMessage } from '../record/take-back/standing'
 import { readRefusalBack, takeRefusalBack, type RefusalBack } from './look-api'
 
 const REASON_MIN = 3
@@ -50,6 +51,7 @@ export function RefusedBack({ requestId, version, number, reason, onDone }: { re
     setProblem(null)
     try {
       await takeRefusalBack(api, requestId, body, key.current.key)
+      endMessage('REFUSE', requestId)
       setAsking(false)
       onDone()
       toast(f('tb.done.REFUSE', { number }), 'success')
