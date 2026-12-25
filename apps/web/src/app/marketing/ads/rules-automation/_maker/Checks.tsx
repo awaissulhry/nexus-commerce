@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { ArrowUp, Copy, Lock, Plus, Trash2, X } from 'lucide-react'
 import { Listbox } from '@/design-system/components'
 import { Button, Input, Select, Tag, ToolbarButton } from '@/design-system/primitives'
+import { roomFor } from '../../_parts/fieldRoom'
 import { Fixed, Line, focusSoon } from './bits'
 import { newKey, needsValue, windowDays, type Check, type Part, type RuleDraft } from './draft'
 import { KINDS, OPS, PLACES, actOf, inSign, loose, metricOf } from './kinds'
@@ -76,7 +77,7 @@ export function Checks({ d, sign, onParts, onDays, held, then, readOnly }: Check
                           <Listbox className="ads-r-full" size="sm" width="var(--ads-r-check)" ariaLabel="What to check" disabled={readOnly} value={c.metric} onChange={(v) => check(i, n, { metric: v })}
                             options={[...k.metrics, ...(known ? [] : [m])].map((x) => ({ value: x.metric, label: x.label, note: held.get(x.metric) ?? (x.hint ? inSign(x.hint, sign) : undefined), heldReason: held.get(x.metric) }))} />
                           <Select size="sm" aria-label="How to compare" value={c.op} disabled={readOnly} onChange={(e) => check(i, n, { op: e.target.value })}>{OPS.map((o) => <option key={o.op} value={o.op}>{o.label}</option>)}</Select>
-                          <span className="ads-val"><Input size="sm" inputMode="decimal" aria-label={`${m.label}: the number`} aria-invalid={!!wrong.checks[n]} value={c.value} disabled={readOnly} onChange={(e) => check(i, n, { value: e.target.value })} prefix={m.unit === 'eur' ? sign : undefined} suffix={m.unit === 'pct' ? '%' : undefined} /></span>
+                          <span className="ads-val" style={roomFor(c.value)}><Input size="sm" inputMode="decimal" aria-label={`${m.label}: the number`} aria-invalid={!!wrong.checks[n]} value={c.value} disabled={readOnly} onChange={(e) => check(i, n, { value: e.target.value })} prefix={m.unit === 'eur' ? sign : undefined} suffix={m.unit === 'pct' ? '%' : undefined} /></span>
                           {p.checks.length > 1 && !readOnly && <ToolbarButton size="sm" icon={<X size={14} />} label="Remove this check" onClick={() => { put(i, { checks: p.checks.filter((_, j) => j !== n) }); focusSoon(`add-check-${p.key}`) }} />}
                           {soft != null && c.op.startsWith('g') && c.value.trim() !== '' && loose(c.value) + (c.op === 'gt' ? 1 : 0) < soft && <Tag>Nexus still asks for {m.unit === 'eur' ? `${sign}${soft}` : soft}</Tag>}
                         </div>
@@ -104,7 +105,7 @@ export function Checks({ d, sign, onParts, onDays, held, then, readOnly }: Check
                     {places && <Select size="sm" aria-label="Which place" value={p.place} disabled={readOnly} onChange={(e) => put(i, { place: e.target.value })}>{PLACES.slice(1).map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select>}
                     <Listbox className="ads-r-full" size="sm" width={k.moves === 'bid' ? 'var(--ads-r-act-wide)' : 'var(--ads-r-act)'} ariaLabel="What to do" disabled={readOnly} value={p.op} onChange={(op) => put(i, { op, ...(actOf(k, op).unit === act.unit ? {} : { value: '' }) })}
                       options={k.acts.map((a) => ({ value: a.op, label: inSign(a.label, sign), ...(a.planned ? { note: a.planned, heldReason: a.planned } : {}) }))} />
-                    {needsValue(d, p) && <span className="ads-val"><Input size="sm" inputMode="decimal" aria-label="How much" aria-invalid={!!wrong.act} value={p.value} disabled={readOnly} onChange={(e) => put(i, { value: e.target.value })} prefix={act.unit === 'eur' ? sign : undefined} suffix={act.unit === 'pct' ? '%' : undefined} /></span>}
+                    {needsValue(d, p) && <span className="ads-val" style={roomFor(p.value)}><Input size="sm" inputMode="decimal" aria-label="How much" aria-invalid={!!wrong.act} value={p.value} disabled={readOnly} onChange={(e) => put(i, { value: e.target.value })} prefix={act.unit === 'eur' ? sign : undefined} suffix={act.unit === 'pct' ? '%' : undefined} /></span>}
                   </div>
                   {wrong.act ? <Line tone="bad">{wrong.act}</Line> : act.unit !== 'none' && !p.value.trim() ? null : <Line>{act.note(p.value, sign)}</Line>}
                 </div>

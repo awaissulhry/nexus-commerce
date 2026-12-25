@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { Button, Checkbox, Input, NumberStepper, Select, Tag, Tooltip } from '@/design-system/primitives'
+import { roomFor } from '../../../_parts/fieldRoom'
 import { readAmount } from '../../../_shared/budgetInput'
 import { bidIn, editHeld, LIMITS, LOWEST_CENTS, ownWords, PLACES, priceWords, ticked, without, type Base, type Level, type LevelEdit, type LevelRow, type Own, type PriceKit, type Reach } from '../_model/levels'
 import { weekWords, type Week } from '../_model/week'
@@ -24,7 +25,7 @@ export function MoneyInput({ cents, onCents, symbol, label, min = LOWEST_CENTS, 
     return v == null || Math.round(v * 100) < min ? undefined : Math.round(v * 100)
   }
   return (
-    <span className="ads-val">
+    <span className="ads-val" style={roomFor(text)}>
       <Input size="sm" prefix={symbol || undefined} inputMode="decimal" aria-label={label} value={text} placeholder={empty} aria-invalid={wrong || undefined} title={wrong ? `At least ${symbol}${(min / 100).toFixed(2)}` : undefined} disabled={!!held}
         onChange={(e) => { setText(e.target.value); const v = read(e.target.value); setWrong(v === undefined); if (v !== undefined) onCents(v) }}
         onBlur={() => { if (wrong) { setText(shown); setWrong(false) } }} />

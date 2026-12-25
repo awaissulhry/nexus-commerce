@@ -6,10 +6,8 @@
 /* In a table, a card and a sentence there is room to go on in the next line; a row of a grid has one line. */
 :is(td, .nds-cardlist-card, .ads-lpanel) .ads-lv .nm { white-space: normal; overflow-wrap: anywhere; }
 .ads-lv i { flex: none; width: 10px; height: 10px; border-radius: var(--nds-radius-xs); background: var(--lv); }
-.ads-val { display: inline-flex; width: 96px; }
+.ads-val { display: inline-flex; width: var(--room, 96px); }
 .ads-val > * { width: 100%; min-width: 0; }
-/* A number that is longer than its field makes the field longer, so it can be read whole. */
-@supports (field-sizing: content) { .ads-val { width: fit-content; min-width: 96px; max-width: 200px; } .ads-val input { field-sizing: content; } }
 
 /* ── when do my ads sell: 7 days by 24 hours ── */
 .ads-hmap-wrap { overflow-x: auto; }
@@ -147,7 +145,7 @@
 @container ads-level (max-width: 895px) { .ads-lset { grid-template-columns: repeat(3, minmax(0, 1fr)); } .ads-lset .wide { grid-column: span 2; } }
 @container ads-level (max-width: 460px) {
   .ads-lset { grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-8); } .ads-lset .wide { grid-column: auto; }
-  .ads-lset .c:not(.wide) { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(36px, auto); align-items: center; } .ads-lset .c:not(.wide) em { grid-column: 1 / -1; }
+  .ads-lset .c:not(.wide) { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(40px, auto); align-items: center; } .ads-lset .c:not(.wide) em { grid-column: 1 / -1; }
 }
 @media (max-width: 760px) {
   .ads-levels { display: flex; overflow-x: auto; margin-inline: calc(var(--nds-space-14) * -1); padding: 2px var(--nds-space-14) var(--nds-space-6); }

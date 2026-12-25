@@ -5,6 +5,7 @@ import { CalendarClock, Clock } from 'lucide-react'
 import { Field, Listbox } from '@/design-system/components'
 import { Input, Select } from '@/design-system/primitives'
 import { EVERY_TICK, frequencyReadsTime } from '../_shared/ruleBuilderValues'
+import { roomFor } from '../../_parts/fieldRoom'
 import { Fixed, Line } from './bits'
 import type { BidMode, Numbers, Rhythm, RuleDraft } from './draft'
 import { KINDS, loose } from './kinds'
@@ -45,7 +46,7 @@ export function Limits({ d, sign, bad, onNumber, onBidMode, topBidCents, pauses,
         <Field label="Bid of the new keyword" hint={bidHint} error={plus || own ? bad.bidValue : undefined} htmlFor="new-keyword-bid">
           <span className="ads-r-num2">
             <Listbox id="new-keyword-bid" width="100%" disabled={readOnly} value={d.bidMode} onChange={(m) => onBidMode(m as BidMode)} options={BID_WORDS} />
-            {(plus || own) && <span className="ads-val"><Input inputMode="decimal" aria-label={plus ? 'Percent over the click price' : 'The fixed bid'} aria-invalid={!!bad.bidValue} prefix={own ? sign : undefined} suffix={plus ? '%' : undefined} value={n.bidValue} disabled={readOnly} onChange={(e) => onNumber('bidValue', e.target.value)} /></span>}
+            {(plus || own) && <span className="ads-val" style={roomFor(n.bidValue)}><Input inputMode="decimal" aria-label={plus ? 'Percent over the click price' : 'The fixed bid'} aria-invalid={!!bad.bidValue} prefix={own ? sign : undefined} suffix={plus ? '%' : undefined} value={n.bidValue} disabled={readOnly} onChange={(e) => onNumber('bidValue', e.target.value)} /></span>}
           </span>
         </Field>
       )}
