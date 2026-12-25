@@ -8,7 +8,6 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 import { CONCURRENT_PG_ENV, concurrentDatabase, concurrentDatabaseUrl } from '../../test-support/concurrent-database.js'
 import { withWorkspace } from '../../lib/workspace-context.js'
 
@@ -41,9 +40,6 @@ describe.skipIf(!serverUrl)(`supply alerts on real PostgreSQL (needs ${CONCURREN
     process.env.NEXUS_WORKSPACES_ENABLED = '1'
     database = await concurrentDatabase({ maxConnections: 4 })
     svc = await import('./supply-alert-settings.service.js')
-    // The test database is built from schema.prisma, which has no CHECKs: add the migration's own CHECK lines.
-    const migration = readFileSync(new URL('../../../../../packages/database/prisma/migrations/20261214e_supply_alerts/migration.sql', import.meta.url), 'utf8')
-    for (const line of migration.split('\n').filter((l) => /^ALTER TABLE "SupplyAlert\w+" ADD CONSTRAINT "\w+_check" CHECK/.test(l))) await q(line)
     await q('INSERT INTO "Workspace" (id,name,"createdByUserId","creationKey","updatedAt") VALUES ($1,\'Other business fixture\',\'test\',$1,now())', [OTHER_WS])
     productId = randomUUID()
     await q(`INSERT INTO "Product" (id, "workspaceId", sku, name, "basePrice", "totalStock", "updatedAt") VALUES ($1,$2,'SAS-1','SAS-1',10,0,now())`, [productId, WS])

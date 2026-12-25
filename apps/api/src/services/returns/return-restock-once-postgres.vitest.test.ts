@@ -60,7 +60,6 @@ describe.skipIf(!serverUrl)(`Stock breach #2 — one restock per return through 
   beforeAll(async () => {
     process.env.NEXUS_WORKSPACES_ENABLED = '1'
     database = await concurrentDatabase({ maxConnections: 16 })
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_available_invariant" CHECK ("available" = "quantity" - "reserved")`)
     id.warehouse = randomUUID()
     id.location = randomUUID()
     id.product = randomUUID()

@@ -44,7 +44,6 @@ describe.skipIf(!concurrentDatabaseUrl())(`Returns, at the same moment (needs ${
   beforeAll(async () => {
     process.env.NEXUS_WORKSPACES_ENABLED = '1'
     database = await concurrentDatabase({ maxConnections: 16 })
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_available_invariant" CHECK ("available" = "quantity" - "reserved" AND "available" >= 0)`)
     await q(`INSERT INTO "Warehouse" (id, "workspaceId", code, name, "isDefault", "updatedAt") VALUES ('race-wh',$1,'IT-MAIN','Test main',true,now())`, [WS])
     await q(`INSERT INTO "StockLocation" (id, "workspaceId", type, code, name, "warehouseId", "updatedAt") VALUES ('race-loc',$1,'WAREHOUSE','IT-MAIN','Test main','race-wh',now())`, [WS])
     await q(`INSERT INTO "Product" (id, "workspaceId", sku, name, "basePrice", "isParent", "updatedAt") VALUES ('race-jacket',$1,'RACE','Test jacket',100,true,now())`, [WS])

@@ -138,8 +138,6 @@ describe.skipIf(!serverUrl)('transactional eBay order writer on real PostgreSQL'
   beforeAll(async () => {
     process.env.NEXUS_WORKSPACES_ENABLED = '1'
     database = await concurrentDatabase({ maxConnections: 24 })
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_available_invariant" CHECK ("available" = "quantity" - "reserved")`)
-    await q(`CREATE UNIQUE INDEX "StockLevel_loc_prod_novar_unique" ON "StockLevel" ("workspaceId", "locationId", "productId") WHERE "variationId" IS NULL`)
     const role = randomUUID()
     ownerRole = role
     await q(`INSERT INTO "Role" (id, key, name, "isSystem", "updatedAt") VALUES ($1,'OWNER','Owner',true,now())`, [role])

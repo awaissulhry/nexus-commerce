@@ -120,7 +120,6 @@ describe.skipIf(!concurrentDatabaseUrl())(`K3 — every hold change re-pushes it
   beforeAll(async () => {
     process.env.NEXUS_WORKSPACES_ENABLED = '1'
     database = await concurrentDatabase({ maxConnections: 12 })
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_available_invariant" CHECK ("available" = "quantity" - "reserved")`)
     mainId = randomUUID()
     await q(`INSERT INTO "StockLocation" (id,"workspaceId",type,code,name,"updatedAt") VALUES ($1,$2,'WAREHOUSE','IT-MAIN','Main',now())`, [mainId, WS])
     levels = await import('../stock-level.service.js')

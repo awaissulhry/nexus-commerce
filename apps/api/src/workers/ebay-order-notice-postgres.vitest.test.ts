@@ -92,7 +92,6 @@ describe.skipIf(!concurrentDatabaseUrl())('run a stored eBay order notice now (w
     vi.stubGlobal('fetch', fetchMock)
     database = await concurrentDatabase({ maxConnections: 12 })
     await import('../services/cx/connectors/ebay/spec.js')
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_available_invariant" CHECK ("available" = "quantity" - "reserved")`)
     const warehouse = randomUUID()
     await q(`INSERT INTO "Warehouse" (id, "workspaceId", code, name, country, "isDefault", "updatedAt") VALUES ($1,$2,'W-MAIN','Main','IT',true,now())`, [warehouse, OWNER])
     locationId = randomUUID()

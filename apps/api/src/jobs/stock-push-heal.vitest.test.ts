@@ -86,7 +86,6 @@ describe('stock push heal — a failed quantity push is queued again', () => {
     process.env.NEXUS_WORKSPACES_ENABLED = '1'
     delete process.env.NEXUS_STOCK_PUSH_HEAL
     heal = await import('./stock-push-heal.job.js')
-    await sql(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_available_invariant" CHECK ("available" = "quantity" - "reserved")`)
     for (const [ws, name] of [[A, 'Lender A'], [B, 'Borrower B']]) {
       await sql(`INSERT INTO "Workspace" (id, name, status, "createdByUserId", "creationKey", "updatedAt") VALUES ($1,$2,'active','heal',$1,CURRENT_TIMESTAMP)`, [ws, name])
     }

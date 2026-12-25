@@ -177,8 +177,6 @@ describe.skipIf(!serverUrl)(`Etsy receipt ingest — writer, webhook, poller (ne
     process.env.NEXUS_WORKSPACES_ENABLED = '1'
     process.env.NEXUS_ENABLE_ETSY_ORDER_INGEST = '1'
     database = await concurrentDatabase({ maxConnections: 30 })
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_available_invariant" CHECK ("available" = "quantity" - "reserved")`)
-    await q(`CREATE UNIQUE INDEX "StockLevel_loc_prod_novar_unique" ON "StockLevel" ("workspaceId", "locationId", "productId") WHERE "variationId" IS NULL`)
     const role = randomUUID(), membership = randomUUID()
     await q(`INSERT INTO "Role" (id, key, name, "isSystem", "updatedAt") VALUES ($1,'OWNER','Owner',true,now())`, [role])
     await q(`INSERT INTO "UserProfile" (id, email, status, "updatedAt") VALUES ($1,'owner@example.test','active',now())`, [owner])

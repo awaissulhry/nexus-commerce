@@ -29,6 +29,9 @@ export const inShop = <T>(work: () => Promise<T>): Promise<T> => withWorkspace({
 /** A moment of October 2026 in Italy (summer time until the 25th). */
 export const oct = (day: number, hour = 12) => new Date(Date.UTC(2026, 9, day, hour - (day < 25 ? 2 : 1)))
 
+/** Where the goods of the test shop lie. */
+export const SHOP_PLACE = 'test-shop-place'
+
 export async function numbersShop(database: Awaited<ReturnType<typeof formulaDatabase>>) {
   const db = database.client as any
   await inShop(async () => {
@@ -60,7 +63,9 @@ export async function numbersShop(database: Awaited<ReturnType<typeof formulaDat
       db.financialTransaction.create({ data: { id, orderId, transactionType, transactionDate: at, amount, grossRevenue: amount, netRevenue: amount, currencyCode: EURO, status: 'Completed', ...more } })
     await money('A1-sale', 'A1', 'Order', oct(6), '122.00', { grossRevenue: '100.00', amazonFee: '15.00', amazonMetadata: { principal: 100, tax: 22, shippingCharge: 0 } })
     await money('A1-back', 'A1', 'Refund', oct(20), '-100.00', { amazonMetadata: { isRefund: true } })
-    await db.stockMovement.create({ data: { productId: 'alfa', change: -1, balanceAfter: 9, reason: 'ORDER_PLACED', referenceType: 'Order', referenceId: 'A1', orderId: 'A1', cogsCents: 3800, createdAt: oct(5, 11) } })
+    // Live refuses a step of the stock without a place (StockMovement_locationId_required).
+    await db.stockLocation.create({ data: { id: SHOP_PLACE, code: 'TEST-SHOP', name: 'Test shop', type: 'WAREHOUSE' } })
+    await db.stockMovement.create({ data: { productId: 'alfa', locationId: SHOP_PLACE, change: -1, balanceAfter: 9, reason: 'ORDER_PLACED', referenceType: 'Order', referenceId: 'A1', orderId: 'A1', cogsCents: 3800, createdAt: oct(5, 11) } })
 
     const back = (id: string, orderId: string, channel: string, channelStatus: string, amountCents: number, at: Date) =>
       db.return.create({

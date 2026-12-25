@@ -213,12 +213,6 @@ describe.skipIf(!concurrentDatabaseUrl())('one stock model across channels (real
     database = await concurrentDatabase({ maxConnections: 24 })
     role = randomUUID()
     await q(`INSERT INTO "Role" (id,key,name,"isSystem","updatedAt") VALUES ($1,'OWNER','Owner',true,now())`, [role])
-    // Deployed databases carry these; schema.prisma cannot express them.
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_available_invariant" CHECK (available=quantity-reserved)`)
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_quantity_nonneg" CHECK ("quantity" >= 0)`)
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_reserved_nonneg" CHECK ("reserved" >= 0)`)
-    await q(`ALTER TABLE "StockReservation" ADD CONSTRAINT "StockReservation_quantity_positive" CHECK ("quantity" > 0)`)
-    await q(`CREATE UNIQUE INDEX "StockLevel_loc_prod_novar_unique" ON "StockLevel" ("workspaceId","locationId","productId") WHERE "variationId" IS NULL`)
     const { AmazonOrdersService } = await import('./amazon-orders.service.js')
     amazon = new AmazonOrdersService() as unknown as typeof amazon
     reconciler = await import('./reservation-reconcile.js')

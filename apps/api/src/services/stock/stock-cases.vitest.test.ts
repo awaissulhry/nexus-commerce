@@ -95,9 +95,6 @@ describe('Step 3 cases — the case keeper on every stock path', () => {
   beforeAll(async () => {
     database = await formulaDatabase()
     process.env.NEXUS_WORKSPACES_ENABLED = '1'
-    // Deployed databases carry these; schema.prisma cannot express them.
-    await sql(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_available_invariant" CHECK ("available" = "quantity" - "reserved")`)
-    await sql(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_quantity_nonneg" CHECK ("quantity" >= 0)`)
     for (const [ws, name] of [[A, 'Business A'], [B, 'Business B']]) {
       await sql(`INSERT INTO "Workspace" (id, name, status, "createdByUserId", "creationKey", "updatedAt") VALUES ($1,$2,'active','cases',$1,CURRENT_TIMESTAMP)`, [ws, name])
     }

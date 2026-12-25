@@ -99,11 +99,6 @@ describe.skipIf(!concurrentDatabaseUrl())(`"Sells from": a sale takes stock from
   beforeAll(async () => {
     process.env.NEXUS_WORKSPACES_ENABLED = '1'
     database = await concurrentDatabase({ maxConnections: 24 })
-    // Deployed databases carry these; schema.prisma cannot express them.
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_available_invariant" CHECK ("available" = "quantity" - "reserved")`)
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_quantity_nonneg" CHECK ("quantity" >= 0)`)
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_reserved_nonneg" CHECK ("reserved" >= 0)`)
-    await q(`CREATE UNIQUE INDEX "StockLevel_loc_prod_novar_unique" ON "StockLevel" ("workspaceId","locationId","productId") WHERE "variationId" IS NULL`)
     const mainWarehouse = randomUUID(), tplWarehouse = randomUUID()
     await q(`INSERT INTO "Warehouse" (id,"workspaceId",code,name,country,"isDefault","updatedAt") VALUES ($1,$3,'IT-MAIN','Main','IT',true,now()), ($2,$3,'MI-3PL','Milan 3PL','IT',false,now())`,
       [mainWarehouse, tplWarehouse, WS])

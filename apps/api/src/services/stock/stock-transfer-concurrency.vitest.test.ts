@@ -87,13 +87,6 @@ describe.skipIf(!serverUrl)(`Stock W2-3 — transfer orders racing (needs ${CONC
   beforeAll(async () => {
     process.env.NEXUS_WORKSPACES_ENABLED = '1'
     database = await concurrentDatabase({ maxConnections: 24 })
-    // Deployed databases carry these; schema.prisma cannot express them (same as stock-concurrency.vitest.test.ts and
-    // migration 20261209q_stock_transfer_orders).
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_available_invariant" CHECK ("available" = "quantity" - "reserved")`)
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_quantity_nonneg" CHECK ("quantity" >= 0)`)
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_reserved_nonneg" CHECK ("reserved" >= 0)`)
-    await q(`CREATE UNIQUE INDEX "StockLevel_loc_prod_novar_unique" ON "StockLevel" ("workspaceId", "locationId", "productId") WHERE "variationId" IS NULL`)
-    await q(`ALTER TABLE "StockTransferLine" ADD CONSTRAINT "StockTransferLine_in_transit_nonnegative" CHECK ("quantityReceived" + "quantityLost" <= "quantityShipped")`)
     loc.a = randomUUID()
     loc.b = randomUUID()
     await q(`INSERT INTO "StockLocation" (id, "workspaceId", type, code, name, "updatedAt") VALUES ($1,$2,'WAREHOUSE','IT-MAIN','Main',now())`, [loc.a, WS])

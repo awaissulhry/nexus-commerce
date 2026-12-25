@@ -116,8 +116,6 @@ describe.skipIf(!concurrentDatabaseUrl())('eBay mixed own and pool stock on real
     database = await concurrentDatabase({ maxConnections: 24 })
     role = randomUUID()
     await q(`INSERT INTO "Role" (id,key,name,"isSystem","updatedAt") VALUES ($1,'OWNER','Owner',true,now())`, [role])
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_available_invariant" CHECK (available=quantity-reserved)`)
-    await q(`CREATE UNIQUE INDEX "StockLevel_loc_prod_novar_unique" ON "StockLevel" ("workspaceId","locationId","productId") WHERE "variationId" IS NULL`)
   }, 180_000)
   afterAll(async () => {
     if (flag === undefined) delete process.env.NEXUS_WORKSPACES_ENABLED

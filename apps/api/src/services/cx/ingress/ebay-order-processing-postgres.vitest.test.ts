@@ -90,7 +90,6 @@ describe.skipIf(!concurrentDatabaseUrl())('stored eBay ORDER_CONFIRMATION execut
     vi.stubGlobal('fetch', fetchMock)
     database = await concurrentDatabase({ maxConnections: 12 })
     await import('../connectors/ebay/spec.js')
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_available_invariant" CHECK ("available" = "quantity" - "reserved")`)
     await q('INSERT INTO "UserProfile" (id,email,"displayName",status,"updatedAt") VALUES (\'order-owner\',\'order-owner@test.local\',\'Order Owner\',\'active\',now())')
     await q('INSERT INTO "Role" (id,key,name,permissions,"updatedAt") VALUES (\'order-role\',\'OWNER\',\'Owner\',ARRAY[]::text[],now()) ON CONFLICT (key) DO NOTHING')
     const role = (await q('SELECT id FROM "Role" WHERE key=\'OWNER\''))[0].id

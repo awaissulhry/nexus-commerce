@@ -81,7 +81,6 @@ describe.skipIf(!serverUrl)('order cancellation gives back exactly what the orde
   beforeAll(async () => {
     process.env.NEXUS_WORKSPACES_ENABLED = '1'
     database = await concurrentDatabase({ maxConnections: 16 })
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_available_invariant" CHECK ("available" = "quantity" - "reserved")`)
     const warehouse = randomUUID()
     await q(`INSERT INTO "Warehouse" (id, "workspaceId", code, name, country, "isDefault", "updatedAt") VALUES ($1,$2,'IT-MAIN','Main','IT',true,now())`, [warehouse, W])
     locationId = randomUUID()

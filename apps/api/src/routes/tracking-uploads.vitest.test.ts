@@ -16,7 +16,6 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import Fastify, { type FastifyInstance } from 'fastify'
-import { readdirSync, readFileSync } from 'node:fs'
 import { formulaDatabase } from '../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 
@@ -53,12 +52,6 @@ const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
 const USER = 'test-user-tracking'
 let signedIn: string | null = USER
 const DAY = 86_400_000
-/** The partial unique index from the T10b migration (Prisma's schema cannot carry it, so the test database lacks it). */
-function oneActiveIndexSql() {
-  const migrations = new URL('../../../../packages/database/prisma/migrations/', import.meta.url)
-  const sql = readFileSync(new URL(`${readdirSync(migrations).find((d) => d.endsWith('_tracking_one_active'))}/migration.sql`, migrations), 'utf8')
-  return sql.slice(sql.indexOf('CREATE UNIQUE INDEX'))
-}
 
 async function order(key: string, data: Record<string, unknown> = {}) {
   await database.client.order.create({
@@ -100,7 +93,6 @@ describe('Outbound T10 — Tracking to channels API', () => {
 
   beforeAll(async () => {
     database = await formulaDatabase()
-    await database.db.exec(oneActiveIndexSql())
     await inside(async () => {
       // Upload rows, one per status.
       for (const [key, status, channelName, extra] of [

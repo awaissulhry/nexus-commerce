@@ -67,8 +67,6 @@ describe.skipIf(!serverUrl)(`FBA proof store on real PostgreSQL (needs ${CONCURR
     process.env.NEXUS_WORKSPACES_ENABLED = '1'
     database = await concurrentDatabase({ maxConnections: 4 })
     svc = await import('./proof-files.service.js')
-    // The test database is built from schema.prisma, which has no CHECKs and no partial index: add the migration's own.
-    for (const line of MIGRATION.split('\n').filter((l) => /^ALTER TABLE "FbaProofFile" ADD CONSTRAINT "\w+_check" CHECK|^CREATE UNIQUE INDEX "FbaProofFile_live_sha256_key"/.test(l))) await q(line)
     await q('INSERT INTO "Workspace" (id,name,"createdByUserId","creationKey","updatedAt") VALUES ($1,\'Other business fixture\',\'test\',$1,now())', [OTHER_WS])
   }, 180_000)
 

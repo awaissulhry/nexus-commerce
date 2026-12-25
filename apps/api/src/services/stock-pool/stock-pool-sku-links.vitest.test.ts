@@ -80,11 +80,6 @@ describe('Shared stock by SKU — connect, refuse, keep the SKU, wake', () => {
     doors = await import('./pool-doors.js')
     links = await import('./pool-links.service.js')
 
-    // Deployed databases carry these; schema.prisma cannot express them (stock-concurrency.vitest.test.ts).
-    await sql(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_available_invariant" CHECK ("available" = "quantity" - "reserved")`)
-    await sql(`ALTER TABLE "StockReservation" ADD CONSTRAINT "StockReservation_quantity_positive" CHECK ("quantity" > 0)`)
-    await sql(`CREATE UNIQUE INDEX "StockLevel_loc_prod_novar_unique" ON "StockLevel" ("workspaceId", "locationId", "productId") WHERE "variationId" IS NULL`)
-
     const ownerRole = randomUUID(), viewerRole = randomUUID()
     await sql(`INSERT INTO "Role" (id, key, name, "isSystem", "updatedAt") VALUES ($1,'OWNER','Owner',true,CURRENT_TIMESTAMP)`, [ownerRole])
     await sql(`INSERT INTO "Role" (id, key, name, "isSystem", permissions, "updatedAt") VALUES ($1,'VIEWER','Viewer',true,ARRAY['products.view'],CURRENT_TIMESTAMP)`, [viewerRole])
