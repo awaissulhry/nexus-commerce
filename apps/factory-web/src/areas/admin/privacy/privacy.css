@@ -399,3 +399,8 @@
     overflow-wrap: anywhere;
   }
 }
+
+/* Who a notice is for: whole at every width (a tablet has no hover either). */
+.fw-priv-cell .fw-priv-sub.fw-priv-whole {
+  white-space: normal;
+}

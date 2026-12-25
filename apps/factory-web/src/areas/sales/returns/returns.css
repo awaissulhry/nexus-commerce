@@ -310,3 +310,13 @@ a.fw-rr-policy {
     display: none;
   }
 }
+
+/* A decision's fields keep to their columns. */
+.fw-rr-decision .nds-field {
+  width: 100%;
+  min-width: 0;
+}
+.fw-rr-decision input {
+  width: 100%;
+  min-width: 0;
+}
