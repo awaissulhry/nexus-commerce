@@ -17,7 +17,7 @@ export function ReviewWindow({ steps, own, testMode, onClose, onChanged }: Windo
   const shops = [...new Set(steps.filter((s) => s.to === 'shop').map((s) => (s.line.channel === 'EBAY' ? 'eBay' : 'Amazon')))]
   return (
     <>
-      <Modal open onClose={onClose} size="xl" title={done ? outcomeWords(flow.outcomes) : `${own ? 'Look and save' : 'Review'} ${steps.length} ${words}`}
+      <Modal className="am-win" open onClose={onClose} size="xl" title={done ? outcomeWords(flow.outcomes) : `${own ? 'Look and save' : 'Review'} ${steps.length} ${words}`}
         subtitle={done ? undefined : testMode ? 'Test mode: everything stays in Nexus.' : shops.length ? `Goes to ${shops.join(' and ')} when you press ${own ? 'Save' : 'Send'}. ${goesSays(steps)}` : 'It stays in Nexus.'}
         footer={done ? <DoneFoot flow={flow} onClose={onClose} test={testMode} /> : <><GoesTo to={testMode || !shops.length ? 'Nexus' : shops.join(' and ')} /><span className="am-grow" />{flow.phase === 'sending' && <span className="am-sub" role="status">{flow.done} of {steps.length} sent</span>}<Button onClick={onClose}>Go on changing</Button><Go variant="primary" busy={flow.phase === 'sending'} onClick={() => flow.start(steps)}>{shops.length && !testMode && !own ? `Send ${steps.length} to ${shops.join(' and ')}` : `Save ${steps.length}`}</Go></>}>
         {done ? <Results outcomes={flow.outcomes} noun="Where" /> : (

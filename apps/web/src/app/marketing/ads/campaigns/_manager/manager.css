@@ -378,7 +378,7 @@
 .am-col .nds-summary-table td { overflow-wrap: anywhere; }
 .am-col .nds-summary-table .am-two b, .am-col .nds-summary-table .am-two em { white-space: normal; }
 /* A window can be about a thing with a long name. */
-.ads-long-words .nds-modal-hl > * { overflow-wrap: anywhere; }
+.am-win .nds-modal-hl > * { overflow-wrap: anywhere; }
 .am-rn em.am-subwords { display: flex; align-items: center; gap: var(--nds-space-4); overflow: visible; }
 .am-subwords > :not(.am-dots) { flex: none; }
 @media (min-width: 761px) {
@@ -404,15 +404,10 @@
 .am-w240[tabindex] > * { pointer-events: none; }
 /* The button of the dates has room for the longest dates. */
 .am-dates .nds-dp > .nds-btn { min-width: 250px; }
-/* A long name in a list to pick from goes on in the next line. These lists and windows stand outside of the page: `.ads-long-words` is
-   on the body of the ads pages only, so no other page changes when this file stays loaded. */
-.ads-long-words .nds-listbox-pop > [role='option'] { white-space: normal; overflow-wrap: anywhere; }
-/* The filters on a phone: a long name takes the lines it needs, and the count beside "Filters" has its room. */
-.ads-long-words .nds-modal.detail .nds-btn.touch { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+/* On a phone the count beside "Filters" has its room. */
 .am-phone .nds-cardlist-bar > .nds-btn:nth-last-child(2) { min-width: 122px; font-variant-numeric: tabular-nums; }
-/* A list that gets short takes the scroll bar of the page away: its room stays, so nothing moves to the side.
-   The same in a window. */
-.ads-long-words :is(.h10-main, .nds-modal-b) { scrollbar-gutter: stable; }
+/* A list in a window that gets short takes the scroll bar of the window away: its room stays, so nothing moves to the side. */
+.am-win .nds-modal-b { scrollbar-gutter: stable; }
 .am-check b { min-width: 0; overflow-wrap: anywhere; }
 /* What the graph says at the finger stays in its card: a long name goes on in the next line. */
 .am-graph .nds-chart-tt { max-width: min(280px, 58vw); }

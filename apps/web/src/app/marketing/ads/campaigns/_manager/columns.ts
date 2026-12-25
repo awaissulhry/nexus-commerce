@@ -150,7 +150,7 @@ export function campaignName(l: AdsManagerCampaignLine, w: CellWorld, o: { insid
 }
 
 /** The page of a portfolio has the rules beside its list: the same columns, a little narrower; on a small screen the bid limits step out first (they stand in "Columns"). Columns that a person chose all stay. */
-const STEPS_OUT: Record<string, number> = { bids: 1, who: 2 }
+const STEPS_OUT: Record<string, number> = { bids: 1, who: 2, may: 3 }
 const BESIDE_RULES: Record<string, number> = { name: 236, on: 98, budget: 112, spend: 86, sales: 90, acos: 86, who: 116, bids: 122, may: 130 }
 /** The columns of the campaign list as the person chose them. */
 export function campaignColumns(set: SetId | 'own', own: readonly string[] | null, onlyEbay: boolean, world: World, o: { phone: boolean; sort: { sort: AdsManagerSort; dir: 'asc' | 'desc' } }): Col[] {

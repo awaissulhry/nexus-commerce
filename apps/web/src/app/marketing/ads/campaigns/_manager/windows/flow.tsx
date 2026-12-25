@@ -146,7 +146,7 @@ export function PastLimits({ flow }: { flow: Flow }) {
   if (flow.phase !== 'ask') return null
   const { past, others } = flow, one = past.length === 1
   return (
-    <Modal open onClose={() => flow.answer(false)} size="sm" title="This goes past your own limits" subtitle={others > 0 ? `${others === 1 ? '1 other change goes' : `${others} other changes go`} in any case. ${one ? 'This one waits' : 'These wait'} for you.` : undefined}
+    <Modal className="am-win" open onClose={() => flow.answer(false)} size="sm" title="This goes past your own limits" subtitle={others > 0 ? `${others === 1 ? '1 other change goes' : `${others} other changes go`} in any case. ${one ? 'This one waits' : 'These wait'} for you.` : undefined}
       footer={<><span className="am-grow" /><Button onClick={() => flow.answer(false)}>Do not send {one ? 'it' : 'them'}</Button><Button variant="primary" onClick={() => flow.answer(true)}>Send anyway</Button></>}>
       <div className="am-col am-gap">
         <ul className="am-past">{past.slice(0, 12).map((p) => <li key={p.id}><TriangleAlert size={15} aria-hidden /><span>{p.says}</span></li>)}{past.length > 12 && <li><span>and {past.length - 12} more</span></li>}</ul>
@@ -161,7 +161,7 @@ export function Ask({ title, sub, flow, steps, out = [], yes, danger, noun, to, 
   const done = flow.phase === 'done'
   return (
     <>
-      <Modal open onClose={onClose} size={steps.length + out.length > 1 ? 'lg' : 'md'} title={done ? outcomeWords(flow.outcomes) : title} subtitle={done ? undefined : sub}
+      <Modal className="am-win" open onClose={onClose} size={steps.length + out.length > 1 ? 'lg' : 'md'} title={done ? outcomeWords(flow.outcomes) : title} subtitle={done ? undefined : sub}
         footer={done ? <DoneFoot flow={flow} onClose={onClose} test={test} /> : <><GoesWhere to={test ? 'Nexus' : to} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant={danger ? 'danger' : 'primary'} busy={flow.phase === 'sending'} heldReason={held ?? (steps.length ? null : 'Nothing here can be changed')} onClick={() => flow.start(steps)}>{yes}</Go></>}>
         <div className="am-col am-gap">
           {done ? <Results outcomes={flow.outcomes} noun={noun} /> : <>

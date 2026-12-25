@@ -62,9 +62,9 @@ export interface ChangeProps { ids?: string[]; products?: string[]; what: string
 export function ChangeWindow(p: ChangeProps) {
   const read = useCampaigns(p.ids, p.products, p.query)
   if (!read.lines) {
-    return <Modal open onClose={p.onClose} size="xxl" title={p.ids?.length === 1 ? 'Change a campaign' : 'Change campaigns'} footer={<><span className="am-grow" /><Button onClick={p.onClose}>Close</Button></>}>{read.error ? <NotRead what="The campaigns" why={read.error} again={read.again} /> : <Reading rows={6} label="the campaigns" />}</Modal>
+    return <Modal className="am-win" open onClose={p.onClose} size="xxl" title={p.ids?.length === 1 ? 'Change a campaign' : 'Change campaigns'} footer={<><span className="am-grow" /><Button onClick={p.onClose}>Close</Button></>}>{read.error ? <NotRead what="The campaigns" why={read.error} again={read.again} /> : <Reading rows={6} label="the campaigns" />}</Modal>
   }
-  if (!read.lines.length) return <Modal open onClose={p.onClose} size="md" title="No campaign to change" footer={<><span className="am-grow" /><Button variant="primary" onClick={p.onClose}>Close</Button></>}><p>They are archived or ended, so nothing of them can be changed.</p></Modal>
+  if (!read.lines.length) return <Modal className="am-win" open onClose={p.onClose} size="md" title="No campaign to change" footer={<><span className="am-grow" /><Button variant="primary" onClick={p.onClose}>Close</Button></>}><p>They are archived or ended, so nothing of them can be changed.</p></Modal>
   return <Change {...p} lines={read.lines} />
 }
 
@@ -129,7 +129,7 @@ function Change({ lines, what: asked0, start, onClose, onChanged }: ChangeProps 
 
   return (
     <>
-      <Modal open onClose={onClose} size="xxl" title={done ? outcomeWords(flow.outcomes) : one ? first.name : `Change ${count(lines.length)} campaigns`} subtitle={done ? undefined : <span className="am-sub3">{`You see every change before it is saved. ${wait} ${danger ? 'It cannot come back.' : back}`}</span>}
+      <Modal className="am-win" open onClose={onClose} size="xxl" title={done ? outcomeWords(flow.outcomes) : one ? first.name : `Change ${count(lines.length)} campaigns`} subtitle={done ? undefined : <span className="am-sub3">{`You see every change before it is saved. ${wait} ${danger ? 'It cannot come back.' : back}`}</span>}
         footer={done ? <DoneFoot flow={flow} onClose={onClose} test={test} />
           : <><GoesTo to={toShop && !test ? shop : 'Nexus'} />{what !== 'agent' && <Checkbox checked={trial} onChange={(e) => setTrial(e.target.checked)} label="Only test it" />}{more > 0 && <span className="am-sub">Up to <b>{money(more, cur)}</b> more a day</span>}{flow.phase === 'sending' && <span className="am-sub" role="status">{flow.done} of {steps.length} sent</span>}<span className="am-grow am-newline" /><Button onClick={onClose}>Cancel</Button>
             <Go room={eb ? 'End for ever' : 'Archive for ever'} data-none={what === 'agent' || undefined} variant={danger ? 'danger' : 'primary'} busy={flow.phase === 'sending'} heldReason={bad ?? (out.length === lines.length ? 'Nothing here can be changed from Nexus' : moved ? null : 'This is how it is now: nothing to save')} onClick={() => (trial ? flow.trial(steps) : flow.start(steps))}>{trial ? `Test ${moved}` : yes}</Go></>}>

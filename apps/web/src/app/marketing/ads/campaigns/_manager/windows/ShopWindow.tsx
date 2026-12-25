@@ -35,7 +35,7 @@ export function ShopWindow({ line, onClose, onOpen }: WindowProps & { line: AdsM
   const fix: Partial<Record<typeof word, [string, () => void]>> = { budget_used_up: ['Raise the budget…', () => change('budget')], paused: ['Start it…', () => change('onoff')], ...(portfolio ? { portfolio_cap: ['Open the portfolio', () => router.push(`/marketing/ads/portfolios/${portfolio.id}`)] } : {}), no_stock: ['Open the campaign', () => router.push(eb ? `/marketing/ads/ebay/campaigns/${l.id}` : `/marketing/ads/campaigns/${l.id}`)], not_complete: ['Open the campaign', () => router.push(`/marketing/ads/campaigns/${l.id}`)] }
   const words = (Object.keys(SHOP_SAYS) as Array<keyof typeof SHOP_SAYS>).filter((k) => !SHOP_SAYS[k].only || SHOP_SAYS[k].only === channel)
   return (
-    <Modal open onClose={onClose} size="lg" title={l.name} subtitle={`What ${shop} does with it now`}
+    <Modal className="am-win" open onClose={onClose} size="lg" title={l.name} subtitle={`What ${shop} does with it now`}
       footer={<><Button onClick={() => { onClose(); router.push(eb ? `/marketing/ads/ebay/campaigns/${l.id}` : `/marketing/ads/campaigns/${l.id}`) }}>Open the campaign</Button><span className="am-grow" /><Button variant="primary" onClick={onClose}>Close</Button></>}>
       <div className="am-col am-gap">
         <Banner tone={ok ? 'success' : shopTone(word) === 'danger' ? 'danger' : shopTone(word) === 'neutral' ? 'info' : 'warning'} title={ok ? `${shop} shows the ads` : `Not shown: ${SHOP_WORDS[word].charAt(0).toLowerCase()}${SHOP_WORDS[word].slice(1)}`} action={fix[word] && <Button size="sm" onClick={fix[word]![1]}>{fix[word]![0]}</Button>}>

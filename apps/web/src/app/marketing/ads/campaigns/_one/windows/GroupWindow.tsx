@@ -29,7 +29,7 @@ export function GroupWindow({ line, onClose, onChanged }: { line: AdsManagerCamp
     if (ok) onChanged([{ step: { id: 'group', kind: 'name', line, now: '', next: '', to: 'shop', req: { method: 'POST', path: '', body: {} } }, state: 'saved' }])
   }
   return (
-    <Modal open onClose={onClose} size="md" title="New ad group" subtitle={auto ? 'A group of products in this campaign. Amazon finds the searches.' : 'A group of keywords and products in this campaign.'}
+    <Modal className="am-win" open onClose={onClose} size="md" title="New ad group" subtitle={auto ? 'A group of products in this campaign. Amazon finds the searches.' : 'A group of keywords and products in this campaign.'}
       footer={said?.ok ? <><KeepFocus /><span className="am-check ok"><CheckCircle2 size={15} aria-hidden /><span><b>“{name.trim()}” is there.</b> {said.words || (test ? 'Test mode: nothing went to the shop.' : `Now give it ${auto ? 'products' : 'products and keywords'}.`)}</span></span><span className="am-grow" /><Button variant="primary" onClick={onClose}>Done</Button></>
         : <><GoesTo to={test ? 'Nexus' : shop} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={busy} heldReason={!name.trim() ? 'Give it a name first' : low ? `The lowest bid is ${money(lowestBid(ebay), line.currency)}` : null} onClick={() => void go()}>Make the ad group</Go></>}>
       <div className="am-col am-gap">{said && !said.ok && <Banner tone="danger" title="It was not made">{said.words}</Banner>}

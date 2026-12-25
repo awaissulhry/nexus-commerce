@@ -56,7 +56,7 @@ export function CapWindow({ line: p, testMode, answer, onClose, onChanged }: Win
     setBusy(false); setDone(out); if (out.ok) onChanged([pretend(name)])
   }
   return (
-    <Modal open onClose={onClose} size="md" title={p ? p.name : 'New portfolio'} subtitle={p ? `${count(p.campaigns.all)} campaigns${p.market ? ` in ${adsMarketName(p.market)}` : ''}` : 'A folder for campaigns, with one cap for all of them.'}
+    <Modal className="am-win" open onClose={onClose} size="md" title={p ? p.name : 'New portfolio'} subtitle={p ? `${count(p.campaigns.all)} campaigns${p.market ? ` in ${adsMarketName(p.market)}` : ''}` : 'A folder for campaigns, with one cap for all of them.'}
       footer={done?.ok ? <Good done={done} onClose={onClose} /> : <><GoesTo to={testMode ? 'Nexus' : 'Amazon'} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={busy} heldReason={held} onClick={() => void save()}>{p ? 'Save' : 'Make the portfolio'}</Go></>}>
       <div className="am-col am-gap">
         <Said done={done} />
@@ -78,7 +78,7 @@ export function RenameWindow({ line: p, testMode, onClose, onChanged }: WindowPr
   const [name, setName] = useState(p.name), [busy, setBusy] = useState(false), [done, setDone] = useState<Done | null>(null)
   const save = async (to: string) => { setBusy(true); const out = await write('PATCH', `/${encodeURIComponent(p.id)}`, { name: to }, testMode); setBusy(false); setDone(out); if (out.ok) onChanged([pretend(to)]) }
   return (
-    <Modal open onClose={onClose} size="sm" title={`A new name for ${p.name}`} subtitle="Amazon gets the new name. Its campaigns stay in it."
+    <Modal className="am-win" open onClose={onClose} size="sm" title={`A new name for ${p.name}`} subtitle="Amazon gets the new name. Its campaigns stay in it."
       footer={done?.ok ? <><KeepFocus /><span className="am-check ok"><CheckCircle2 size={15} aria-hidden /><b>{done.words}</b></span><span className="am-grow" />{name.trim() !== p.name && <Go busy={busy} onClick={() => { setName(p.name); void save(p.name) }}><Undo2 size={14} aria-hidden /> Take back</Go>}<Button variant="primary" onClick={onClose}>Done</Button></> : <><GoesTo to={testMode ? 'Nexus' : 'Amazon'} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={busy} heldReason={!name.trim() ? 'Type a name first' : name.trim() === p.name ? 'The name is the same as now' : null} onClick={() => void save(name.trim())}>Save the name</Go></>}>
       <div className="am-col am-gap"><Said done={done} /><Field label="Name"><Input data-autofocus value={name} onChange={(e) => setName(e.target.value)} /></Field></div>
     </Modal>
@@ -97,7 +97,7 @@ export function ArchiveWindow({ lines, testMode, onClose, onChanged }: WindowPro
     if (bad.length < out.length) onChanged([pretend(lines[0]!.name)])
   }
   return (
-    <Modal open onClose={onClose} size="md" title={one ? `Archive ${lines[0]!.name}?` : `Archive ${lines.length} portfolios?`} subtitle={`${one ? 'The folder goes' : 'The folders go'} away. The campaigns stay.`}
+    <Modal className="am-win" open onClose={onClose} size="md" title={one ? `Archive ${lines[0]!.name}?` : `Archive ${lines.length} portfolios?`} subtitle={`${one ? 'The folder goes' : 'The folders go'} away. The campaigns stay.`}
       footer={done?.ok ? <Good done={done} onClose={onClose} /> : <><GoesTo to={testMode ? 'Nexus' : 'Amazon'} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="danger" busy={busy} onClick={() => void go()}>Archive {one ? 'it' : lines.length}</Go></>}>
       <div className="am-col am-gap"><Said done={done} /><ul className="am-list-dots"><li>The <b>{count(n)} campaigns</b> go on. They have no portfolio then.</li><li>The cap ends: nothing stops them together any more.</li><li>A rule that works only on {one ? 'this portfolio' : 'these portfolios'} stops.</li></ul><Banner tone="warning" title="Perhaps it cannot come back">Amazon does not promise that an archived portfolio can be opened again.</Banner></div>
     </Modal>
@@ -118,7 +118,7 @@ export function SyncWindow({ onClose, onChanged }: WindowProps) {
     }).catch(() => { if (on) setSaid({ ok: false, words: 'No answer from Nexus.' }) })
     return () => { on = false }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  return <Modal open onClose={onClose} size="sm" title={said ? (said.ok ? 'Read from Amazon' : 'The portfolios could not be read') : 'Reading the portfolios from Amazon…'} footer={<><span className="am-grow" /><Button variant="primary" onClick={onClose}>{said ? 'Done' : 'Go on in the list'}</Button></>}><p role="status">{said?.words ?? 'This can take a minute. You can go on: the list shows them when they are in.'}</p></Modal>
+  return <Modal className="am-win" open onClose={onClose} size="sm" title={said ? (said.ok ? 'Read from Amazon' : 'The portfolios could not be read') : 'Reading the portfolios from Amazon…'} footer={<><span className="am-grow" /><Button variant="primary" onClick={onClose}>{said ? 'Done' : 'Go on in the list'}</Button></>}><p role="status">{said?.words ?? 'This can take a minute. You can go on: the list shows them when they are in.'}</p></Modal>
 }
 
 type Where = 'all' | 'market' | 'portfolio' | 'product' | 'campaign'
@@ -138,7 +138,7 @@ export function WhereWindow({ ruleId, portfolio, campaign, onClose }: { ruleId?:
   const old = rule ? placeOf(rule) : null, same = !!old && JSON.stringify(old) === JSON.stringify(place), words = kind === 'all' ? 'the whole account' : label ?? '…'
   const go = async (to: Place, back: boolean) => { setBusy(true); const why = await setPlace(id, to); setBusy(false); if (why) { setError(why); return } setError(null); if (back) onClose(); else setDone({ was: old }) }
   return (
-    <Modal open onClose={onClose} size="md" title={here ? `Put a rule on ${here.name}` : `Where does “${rule?.name ?? 'the rule'}” work?`} subtitle={done ? undefined : rule ? `Now: ${placeWords(rule)}. A rule works in one place.` : 'A rule works in one place.'}
+    <Modal className="am-win" open onClose={onClose} size="md" title={here ? `Put a rule on ${here.name}` : `Where does “${rule?.name ?? 'the rule'}” work?`} subtitle={done ? undefined : rule ? `Now: ${placeWords(rule)}. A rule works in one place.` : 'A rule works in one place.'}
       footer={done ? <><KeepFocus /><span className="am-check ok"><CheckCircle2 size={15} aria-hidden /><b>It works on {words} now.</b></span><span className="am-grow" />{done.was && <Go busy={busy} onClick={() => void go(done.was!, true)}><Undo2 size={14} aria-hidden /> Take back</Go>}<Button variant="primary" onClick={onClose}>Done</Button></>
         : <><GoesTo to="Nexus" /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={busy} heldReason={!rule ? 'Pick a rule first' : picked ? 'This rule names its campaigns itself: change them in the rule' : kind !== 'all' && !value ? 'Pick where first' : same ? 'This is its place already' : null} onClick={() => void go(place, false)}>Change its place</Go></>}>
       <div className="am-col am-gap">
