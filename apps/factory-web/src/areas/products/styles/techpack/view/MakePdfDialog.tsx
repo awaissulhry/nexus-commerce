@@ -56,7 +56,7 @@ export function MakePdfDialog({ model, can, online, actions }: { model: MakeDial
       onClose={() => actions?.onClose?.()}
       size="md"
       title={
-        <span className="fw-tf-wtitle">
+        <span className="fw-tpface-wtitle">
           <span className="fw-sec-tile fw-sec-tone-blue" aria-hidden="true">
             <FileText />
           </span>
@@ -83,25 +83,25 @@ export function MakePdfBody({ model, actions }: { model: MakeDialogModel; action
   const t = useT(NS)
   const { draft } = model
   return (
-      <div className="fw-tf-win fw-tf-pdfwin">
-        <div className="fw-tf-field">
-          <span className="fw-tf-lab" id="fw-tf-pdf-reader">
+      <div className="fw-tpface-win fw-tf-pdfwin">
+        <div className="fw-tpface-field">
+          <span className="fw-tpface-lab" id="fw-tf-pdf-reader">
             {t('techpack.reader.label')}
           </span>
-          <span className="fw-tf-pills" role="group" aria-labelledby="fw-tf-pdf-reader">
+          <span className="fw-tpface-pills" role="group" aria-labelledby="fw-tf-pdf-reader">
             {READERS.map((reader) => (
               <FilterChip key={reader} pressed={draft.audience === reader} onClick={() => actions?.onDraft?.({ audience: reader })}>
                 {t(`techpack.reader.${reader}`)}
               </FilterChip>
             ))}
           </span>
-          <small className="fw-tf-small">{t(`techpack.cut.${draft.audience}`)}</small>
+          <small className="fw-tpface-small">{t(`techpack.cut.${draft.audience}`)}</small>
         </div>
-        <div className="fw-tf-field">
-          <span className="fw-tf-lab" id="fw-tf-pdf-lang">
+        <div className="fw-tpface-field">
+          <span className="fw-tpface-lab" id="fw-tf-pdf-lang">
             {t('techpack.face.pdf.language')}
           </span>
-          <span className="fw-tf-pills" role="group" aria-labelledby="fw-tf-pdf-lang">
+          <span className="fw-tpface-pills" role="group" aria-labelledby="fw-tf-pdf-lang">
             {LANGUAGES.map((language) => (
               <FilterChip key={language} pressed={draft.language === language} onClick={() => actions?.onDraft?.({ language })}>
                 {t(`techpack.language.${language}`)}
@@ -111,25 +111,25 @@ export function MakePdfBody({ model, actions }: { model: MakeDialogModel; action
               {t('techpack.face.pdf.urdu')}
             </FilterChip>
           </span>
-          <small className="fw-tf-small">
+          <small className="fw-tpface-small">
             {t('techpack.face.pdf.urduNote')}
             {draft.language === 'it' ? t('techpack.face.pdf.italianNote') : ''}
           </small>
         </div>
-        <div className="fw-tf-field">
-          <span className="fw-tf-lab">
+        <div className="fw-tpface-field">
+          <span className="fw-tpface-lab">
             {t('techpack.face.pdf.parts')} <span className="fw-sec-n">{t('techpack.face.pdf.partsCount', { count: draft.sections.length, total: TECH_PACK_SECTIONS.length })}</span>
           </span>
-          <div className="fw-tf-ticks">
+          <div className="fw-tpface-ticks">
             {TECH_PACK_SECTIONS.map((section, index) => {
               const on = draft.sections.includes(section)
               const loses = draft.audience === 'INTERNAL' ? null : (READER_LOSES[section]?.[draft.audience] ?? null)
               return (
-                <button key={section} type="button" className="fw-tf-tick" aria-pressed={on} onClick={() => actions?.onDraft?.({ sections: withSection(draft.sections, section, !on) })}>
-                  <span className="fw-tf-box" aria-hidden="true">
+                <button key={section} type="button" className="fw-tpface-tick" aria-pressed={on} onClick={() => actions?.onDraft?.({ sections: withSection(draft.sections, section, !on) })}>
+                  <span className="fw-tpface-box" aria-hidden="true">
                     {on ? <Check size={12} /> : null}
                   </span>
-                  <span className="fw-tf-tick-t">
+                  <span className="fw-tpface-tick-t">
                     <b>{t('techpack.face.part.title', { n: index + 1, title: t(`techpack.face.part.${section}`) })}</b>
                     {loses ? <small>{t(loses)}</small> : null}
                   </span>

@@ -780,13 +780,13 @@ describe('F-OO-211: Custom fields beside Order facts (order page only); none →
       expect(cards[0], locale).toContain(locale === 'en' ? 'Order facts' : "Dati dell'ordine")
       expect(cards[1], locale).toContain(locale === 'en' ? 'Custom fields' : 'Campi personalizzati')
       expect(cards[1], locale).toContain(locale === 'en' ? 'Not filled: Box type (required), Fair date' : 'Non compilati: Tipo di scatola (obbligatorio), Data della fiera')
-      expect(html.split('fw-cf-card').length - 1, locale).toBe(1)
+      expect(html.split('fw-cfield-card').length - 1, locale).toBe(1)
     }
   })
 
   it('without fields (none applies, or the reader may not see them): Order facts alone in its pair, spanning the row (the overview case)', () => {
     const html = draw('overview')
-    expect(html).not.toContain('fw-cf-card')
+    expect(html).not.toContain('fw-cfield-card')
     const { cards } = lastPair(html)
     expect(cards).toHaveLength(1)
     expect(cards[0]).toContain('Order facts')
@@ -1096,8 +1096,8 @@ describe('F-OO-204: request rows — the age, the words of §5.2, Open… on our
   const rowOf = (html: string, words: string): string => {
     const at = html.indexOf(words)
     if (at < 0) throw new Error(`not drawn: ${words}`)
-    const ends = ['class="fw-oc-row"', 'class="fw-oc-grp"', 'id="still-to-do"'].map((mark) => html.indexOf(mark, at)).filter((index) => index > -1)
-    return html.slice(html.lastIndexOf('class="fw-oc-row"', at), ends.length > 0 ? Math.min(...ends) : undefined)
+    const ends = ['class="fw-oc-crow"', 'class="fw-oc-grp"', 'id="still-to-do"'].map((mark) => html.indexOf(mark, at)).filter((index) => index > -1)
+    return html.slice(html.lastIndexOf('class="fw-oc-crow"', at), ends.length > 0 ? Math.min(...ends) : undefined)
   }
 
   // F-OC-102: rewritten — the Changes tab's Waiting: on us the change (Answer…), the agreed counter-offer, the problem (a counted pointer

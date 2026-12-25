@@ -50,14 +50,14 @@ export function RecutTicketDialog({ model, actions }: { model: ScrapModel; actio
           </>
         }
       >
-        <div className="fw-sc-dialog">
+        <div className="fw-scrap-dialog">
           {recut.refusal ? <Banner tone="danger" title={recut.refusal} /> : model.problem ? <Banner tone="danger" title={say(t, model.problem)} /> : null}
           {recut.readProblem ? (
             <Banner tone="danger" title={t('recut.readFailed')}>
               {t(recut.readProblem)}
             </Banner>
           ) : null}
-          {!options && !recut.readProblem ? <p className="fw-sc-hint">{t('held.loading')}</p> : null}
+          {!options && !recut.readProblem ? <p className="fw-scrap-hint">{t('held.loading')}</p> : null}
           {options ? (
             <>
               {options.refusal ? <Banner tone="warning" title={options.refusal.message} /> : null}
@@ -71,8 +71,8 @@ export function RecutTicketDialog({ model, actions }: { model: ScrapModel; actio
                   { label: t('recut.sets'), value: request ? String(request.quantity) : '—' },
                 ]}
               />
-              <fieldset className="fw-sc-choices">
-                <legend className="fw-sc-h3">{t('recut.from')}</legend>
+              <fieldset className="fw-scrap-choices">
+                <legend className="fw-scrap-h3">{t('recut.from')}</legend>
                 {recutChoices(options).map((choice) => (
                   <RadioCard
                     key={choice.id}
@@ -84,7 +84,7 @@ export function RecutTicketDialog({ model, actions }: { model: ScrapModel; actio
                     onChange={() => actions?.onRecutSource?.(choice.id)}
                     title={
                       choice.lot ? (
-                        <span className="fw-sc-inline">
+                        <span className="fw-scrap-inline">
                           {choice.lot.code}
                           {choice.kind === 'other' ? <Tag tone="warning">{t('recut.other')}</Tag> : null}
                         </span>

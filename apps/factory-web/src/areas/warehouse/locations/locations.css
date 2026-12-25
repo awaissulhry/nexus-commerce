@@ -2,7 +2,7 @@
  * Warehouse › Settings › Locations (SCR-065) LAYOUT: the tree's name cell, the switches beside the toolbar, the
  * record's band and cards, the dialogs' forms and the save bar. The controls are the design system's; semantic tokens
  * only. No page max-width (Owner rule 2026-10-29): the page fills the shell's main area, cards side by side on wide
- * screens (`.fw-st-cards`).
+ * screens (`.fw-stock-cards`).
  */
 .fw-lc-place {
   display: flex;

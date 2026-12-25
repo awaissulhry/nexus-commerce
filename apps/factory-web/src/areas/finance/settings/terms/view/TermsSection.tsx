@@ -13,7 +13,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { decimal, type Phrase } from '../../../_shared/model'
 import { DialogFrame } from '../../../_shared/parts'
 import { INSTALMENT_EVENTS, type PaymentTerms } from '../api'
-import '../terms.css'
+import '../../../_shared/finance.css'
 import { SkipMonthsField } from '../../terms-skip/view/SkipMonthsField'
 import { archiveHeld, draftOf, emptyTerms, hasProblems, METHOD_CHOICES, previewOf, shareTotal, TERMS_ROWS, termsName, termsProblems, termsWords, type TermsAbilities, type TermsDraft, type TermsRows } from '../model'
 

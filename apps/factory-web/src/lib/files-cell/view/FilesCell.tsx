@@ -28,15 +28,15 @@ export function FilesCell({ files, total, onOpen, mayAdd, label }: { readonly fi
       ))}
       {(count === 0 && mayAdd) || (count > 0 && shown.length === 0) ? <Paperclip size={14} aria-hidden /> : null}
       {words ? (
-        <span className={count === 0 ? 'fw-fc-add' : 'fw-fc-count'} aria-hidden={count > 0 || undefined}>
+        <span className={count === 0 ? 'fw-filecell-add' : 'fw-filecell-count'} aria-hidden={count > 0 || undefined}>
           {count === 0 ? words : count}
         </span>
       ) : null}
     </>
   )
-  if (!onOpen) return <span className="fw-fc" aria-label={words || undefined}>{body}</span>
+  if (!onOpen) return <span className="fw-filecell" aria-label={words || undefined}>{body}</span>
   return (
-    <button type="button" className="fw-fc is-open" onClick={onOpen} aria-label={t('cell.open', { label, words: words || t('cell.none') })} tabIndex={-1}>
+    <button type="button" className="fw-filecell is-open" onClick={onOpen} aria-label={t('cell.open', { label, words: words || t('cell.none') })} tabIndex={-1}>
       {body}
     </button>
   )

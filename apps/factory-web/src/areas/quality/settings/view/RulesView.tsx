@@ -192,15 +192,15 @@ function RulesPage({ model, actions }: { model: RulesModel; actions?: RulesActio
       )}
       {model.live === 'offline' && <Banner tone="warning" title={t('held.offline')} />}
       <PageOnly>
-      {model.address.scope === 'company' && rules && <p className="fw-qr-hint">{t('scope.companyHint')}</p>}
-      {model.address.scope === 'all' && rules && <p className="fw-qr-hint">{t('scope.allHint')}</p>}
+      {model.address.scope === 'company' && rules && <p className="fw-qrule-hint">{t('scope.companyHint')}</p>}
+      {model.address.scope === 'all' && rules && <p className="fw-qrule-hint">{t('scope.allHint')}</p>}
       </PageOnly>
 
-      <div className="fw-qr-grid">
+      <div className="fw-qrule-grid">
         <RuleCard id="duties">
           <DutiesCard model={model} actions={actions} count={dutiesCount} shortcut={dutiesCount > 0} />
         </RuleCard>
-        <div className="fw-qr-side">
+        <div className="fw-qrule-side">
           <RuleCard id="results">
             <ResultsCard model={model} actions={actions} count={resultsCount} shortcut={dutiesCount === 0 && resultsCount > 0} />
           </RuleCard>
@@ -257,13 +257,13 @@ function CardFailed({ problem, onRetry }: { problem: string; onRetry?: () => voi
 function Changed({ at }: { at: string | null }) {
   const t = useT('quality-rules')
   const locale = useLocale()
-  return <p className="fw-qr-changed">{at ? t('card.changedAt', { time: formatTime(at, { locale }) }) : t('card.neverChanged')}</p>
+  return <p className="fw-qrule-changed">{at ? t('card.changedAt', { time: formatTime(at, { locale }) }) : t('card.neverChanged')}</p>
 }
 
 /** Where a value in force comes from, in words. */
 function Source({ source }: { source: 'COMPANY' | 'TENANT' | 'DEFAULT' }) {
   const t = useT('quality-rules')
-  return <span className="fw-qr-source">{t(`source.${source}`)}</span>
+  return <span className="fw-qrule-source">{t(`source.${source}`)}</span>
 }
 
 function DutiesCard({ model, actions, count, shortcut }: { model: RulesModel; actions?: RulesActions; count: number; shortcut: boolean }) {
@@ -297,10 +297,10 @@ function DutiesCard({ model, actions, count, shortcut }: { model: RulesModel; ac
       )
     }
     return (
-      <div className="fw-qr-stack">
-        {!rules.mayChange && <p className="fw-qr-held">{t(rules.companyId === null ? 'held.noRightAll' : 'held.noRight')}</p>}
-        <fieldset className="fw-qr-choices" disabled={disabled}>
-          <legend className="fw-qr-question">{t('duties.release.question')}</legend>
+      <div className="fw-qrule-stack">
+        {!rules.mayChange && <p className="fw-qrule-held">{t(rules.companyId === null ? 'held.noRightAll' : 'held.noRight')}</p>}
+        <fieldset className="fw-qrule-choices" disabled={disabled}>
+          <legend className="fw-qrule-question">{t('duties.release.question')}</legend>
           <RadioCard name="qr-release" checked={draft.releaseFourEyes === 'WHEN_REQUIRED'} selected={draft.releaseFourEyes === 'WHEN_REQUIRED'} onChange={() => set({ ...draft, releaseFourEyes: 'WHEN_REQUIRED' })} title={t('duties.release.alone')} description={t('duties.release.aloneHint')} />
           <RadioCard name="qr-release" checked={draft.releaseFourEyes === 'ALWAYS'} selected={draft.releaseFourEyes === 'ALWAYS'} onChange={() => set({ ...draft, releaseFourEyes: 'ALWAYS' })} title={t('duties.release.always')} description={t('duties.release.alwaysHint')} />
           {isCompany ? (
@@ -313,25 +313,25 @@ function DutiesCard({ model, actions, count, shortcut }: { model: RulesModel; ac
               description={inherited ? t('duties.followNow', { rule: t(`duties.rule.${inherited.releaseFourEyes.rule}`) }) : undefined}
             />
           ) : (
-            draft.releaseFourEyes === null && <p className="fw-qr-hint">{t('duties.release.default')}</p>
+            draft.releaseFourEyes === null && <p className="fw-qrule-hint">{t('duties.release.default')}</p>
           )}
         </fieldset>
-        <div className="fw-qr-inforce">
+        <div className="fw-qrule-inforce">
           <Pill tone={preview.releaseFourEyes.rule === 'ALWAYS' ? 'info' : 'neutral'}>{t(`duties.rule.${preview.releaseFourEyes.rule}`)}</Pill>
           <Source source={preview.releaseFourEyes.source} />
         </div>
 
-        <fieldset className="fw-qr-choices" disabled={disabled}>
-          <legend className="fw-qr-question">{t('duties.conditions.question')}</legend>
-          <div className="fw-qr-ticks">{(['OVERRIDE', 'CUSTOMER'] as const).map(conditionTick)}</div>
-          <p className="fw-qr-hint">{t('duties.conditions.oneRecord')}</p>
-          <div className="fw-qr-customers" aria-label={t('duties.customers.label')}>
-            <span className="fw-qr-sub">{t('duties.customers.label')}</span>
-            {own.length === 0 && theirs.length === 0 && draft.customers.length === 0 ? <span className="fw-qr-sub">{t('duties.customers.none')}</span> : null}
+        <fieldset className="fw-qrule-choices" disabled={disabled}>
+          <legend className="fw-qrule-question">{t('duties.conditions.question')}</legend>
+          <div className="fw-qrule-ticks">{(['OVERRIDE', 'CUSTOMER'] as const).map(conditionTick)}</div>
+          <p className="fw-qrule-hint">{t('duties.conditions.oneRecord')}</p>
+          <div className="fw-qrule-customers" aria-label={t('duties.customers.label')}>
+            <span className="fw-qrule-sub">{t('duties.customers.label')}</span>
+            {own.length === 0 && theirs.length === 0 && draft.customers.length === 0 ? <span className="fw-qrule-sub">{t('duties.customers.none')}</span> : null}
             {draft.customers.map((id) => {
               const known = rules.duties.customers.find((customer) => customer.id === id) ?? model.customers?.value?.map((customer) => ({ id: customer.id, code: customer.code, name: customer.tradeName ?? customer.legalName })).find((customer) => customer.id === id)
               return (
-                <span key={id} className="fw-qr-chip">
+                <span key={id} className="fw-qrule-chip">
                   {known ? `${known.code} · ${known.name}` : id.slice(0, 8)}
                   <Button size="sm" variant="quiet" aria-label={t('duties.customers.remove', { name: known?.name ?? id })} heldReason={held ? t(held) : null} onClick={() => set({ ...draft, customers: draft.customers.filter((entry) => entry !== id) })}>
                     <X size={12} aria-hidden />
@@ -340,7 +340,7 @@ function DutiesCard({ model, actions, count, shortcut }: { model: RulesModel; ac
               )
             })}
             {theirs.map((customer) => (
-              <span key={`all-${customer.id}`} className="fw-qr-chip is-inherited" title={t('duties.customers.fromAll')}>
+              <span key={`all-${customer.id}`} className="fw-qrule-chip is-inherited" title={t('duties.customers.fromAll')}>
                 <Lock size={11} aria-hidden /> {customer.code} · {customer.name}
               </span>
             ))}
@@ -348,8 +348,8 @@ function DutiesCard({ model, actions, count, shortcut }: { model: RulesModel; ac
           <CustomerAdder model={model} actions={actions} draft={draft} held={held} />
         </fieldset>
 
-        <fieldset className="fw-qr-choices" disabled={disabled}>
-          <legend className="fw-qr-question">{t('duties.hold.question')}</legend>
+        <fieldset className="fw-qrule-choices" disabled={disabled}>
+          <legend className="fw-qrule-question">{t('duties.hold.question')}</legend>
           <RadioCard name="qr-hold" checked={draft.placerMayRelease === false} selected={draft.placerMayRelease === false} onChange={() => set({ ...draft, placerMayRelease: false })} title={t('duties.hold.someoneElse')} description={t('duties.hold.someoneElseHint')} />
           <RadioCard name="qr-hold" checked={draft.placerMayRelease === true} selected={draft.placerMayRelease === true} onChange={() => set({ ...draft, placerMayRelease: true })} title={t('duties.hold.placer')} description={t('duties.hold.placerHint')} />
           {isCompany && (
@@ -363,13 +363,13 @@ function DutiesCard({ model, actions, count, shortcut }: { model: RulesModel; ac
             />
           )}
         </fieldset>
-        <div className="fw-qr-inforce">
+        <div className="fw-qrule-inforce">
           <Pill tone={preview.placerMayRelease.value ? 'warning' : 'neutral'}>{t(preview.placerMayRelease.value ? 'duties.hold.placerShort' : 'duties.hold.someoneElseShort')}</Pill>
           <Source source={preview.placerMayRelease.source} />
         </div>
         {count > 0 && loosens.length > 0 && (
           <Banner tone="warning" title={t('duties.loosens', { count: loosens.length })}>
-            <ul className="fw-qr-lines">
+            <ul className="fw-qrule-lines">
               {loosens.map((code) => (
                 <li key={code}>{t(`loosen.code.${code}`, { count: removedCustomers(rules, draft) })}</li>
               ))}
@@ -392,7 +392,7 @@ function DutiesCard({ model, actions, count, shortcut }: { model: RulesModel; ac
     )
   }
   return (
-    <Card header={t('duties.title')} description={t('duties.description')} headingLevel={2} className="fw-qr-card">
+    <Card header={t('duties.title')} description={t('duties.description')} headingLevel={2} className="fw-qrule-card">
       {body()}
     </Card>
   )
@@ -402,7 +402,7 @@ function DutiesCard({ model, actions, count, shortcut }: { model: RulesModel; ac
 function CustomerAdder({ model, actions, draft, held }: { model: RulesModel; actions?: RulesActions; draft: DutiesDraft; held: string | null }) {
   const t = useT('quality-rules')
   if (held) return null
-  if (!model.canPickCustomers) return <p className="fw-qr-hint">{t('duties.customers.noPicker')}</p>
+  if (!model.canPickCustomers) return <p className="fw-qrule-hint">{t('duties.customers.noPicker')}</p>
   if (!model.customers) {
     return (
       <Button size="sm" variant="secondary" onClick={() => actions?.onPickCustomers?.()}>
@@ -410,7 +410,7 @@ function CustomerAdder({ model, actions, draft, held }: { model: RulesModel; act
       </Button>
     )
   }
-  if (model.customers.problem) return <p className="fw-qr-held">{t(model.customers.problem)}</p>
+  if (model.customers.problem) return <p className="fw-qrule-held">{t(model.customers.problem)}</p>
   const options = (model.customers.value ?? []).filter((customer) => !draft.customers.includes(customer.id))
   return (
     <Field label={t('duties.customers.add')}>
@@ -443,9 +443,9 @@ function ResultsCard({ model, actions, count, shortcut }: { model: RulesModel; a
     const set = (next: ResultsDraft) => actions?.onResults?.(next)
     const inherited = tenant?.results.inForce
     return (
-      <div className="fw-qr-stack">
-        <fieldset className="fw-qr-choices" disabled={disabled}>
-          <legend className="fw-qr-question">{t('results.stop.question')}</legend>
+      <div className="fw-qrule-stack">
+        <fieldset className="fw-qrule-choices" disabled={disabled}>
+          <legend className="fw-qrule-question">{t('results.stop.question')}</legend>
           <RadioCard name="qr-stop" checked={draft.stopAtRejectNumber === false} selected={draft.stopAtRejectNumber === false} onChange={() => set({ ...draft, stopAtRejectNumber: false })} title={t('results.stop.finish')} description={t('results.stop.finishHint')} />
           <RadioCard name="qr-stop" checked={draft.stopAtRejectNumber === true} selected={draft.stopAtRejectNumber === true} onChange={() => set({ ...draft, stopAtRejectNumber: true })} title={t('results.stop.stop')} description={t('results.stop.stopHint')} />
           {isCompany && (
@@ -459,11 +459,11 @@ function ResultsCard({ model, actions, count, shortcut }: { model: RulesModel; a
             />
           )}
         </fieldset>
-        <p className="fw-qr-hint">
+        <p className="fw-qrule-hint">
           {t('results.stop.planWins')} <Source source={preview.stopAtRejectNumber.source} />
         </p>
         <Field label={t('results.undo.label')} hint={t('results.undo.hint', { min: rules.results.limits.benchUndoMin, max: rules.results.limits.benchUndoMax })} error={problem ? t(problem) : undefined}>
-          <div className="fw-qr-row">
+          <div className="fw-qrule-row">
             <NumberStepper
               size="sm"
               value={draft.benchUndoSeconds ?? preview.benchUndoSeconds.value}
@@ -488,7 +488,7 @@ function ResultsCard({ model, actions, count, shortcut }: { model: RulesModel; a
             {!(isCompany && draft.benchUndoSeconds === null && preview.benchUndoSeconds.source === 'TENANT') && <Source source={preview.benchUndoSeconds.source} />}
           </div>
         </Field>
-        <div className="fw-qr-locked">
+        <div className="fw-qrule-locked">
           <Lock size={13} aria-hidden />
           <span>{wordsIn(OVERRIDE_REASON_WORDS, locale)}</span>
           <Pill tone="neutral">{t('card.locked')}</Pill>
@@ -501,7 +501,7 @@ function ResultsCard({ model, actions, count, shortcut }: { model: RulesModel; a
     )
   }
   return (
-    <Card header={t('results.title')} description={t('results.description')} headingLevel={2} className="fw-qr-card">
+    <Card header={t('results.title')} description={t('results.description')} headingLevel={2} className="fw-qrule-card">
       {body()}
     </Card>
   )
@@ -521,13 +521,13 @@ function SignersCard({ model }: { model: RulesModel }) {
     if (model.rules.problem) return null
     if (!rules) return <Skeleton height={240} />
     return (
-      <div className="fw-qr-stack">
-        <ul className="fw-qr-signing">
+      <div className="fw-qrule-stack">
+        <ul className="fw-qrule-signing">
           {SIGNING_RULES.filter((rule) => rule.kind !== 'SETTING').map((rule) => (
             <li key={rule.id}>
-              <span className="fw-qr-signing-text">{wordsIn(rule.words, locale)}</span>
+              <span className="fw-qrule-signing-text">{wordsIn(rule.words, locale)}</span>
               {rule.kind === 'LOCKED' && rule.law ? (
-                <span className="fw-qr-row">
+                <span className="fw-qrule-row">
                   <Pill tone="neutral">{t('card.locked')}</Pill>
                   <LawRef law={AMENDMENT_LAW.name} plain={wordsIn(AMENDMENT_LAW.plain, locale)} labels={ds.lawRef} />
                 </span>
@@ -538,37 +538,37 @@ function SignersCard({ model }: { model: RulesModel }) {
           ))}
         </ul>
         <div>
-          <h3 className="fw-qr-question">{t('monitoring.title')}</h3>
+          <h3 className="fw-qrule-question">{t('monitoring.title')}</h3>
           {rules.monitoring.length === 0 ? (
-            <p className="fw-qr-hint">{t('monitoring.none')}</p>
+            <p className="fw-qrule-hint">{t('monitoring.none')}</p>
           ) : (
-            <ul className="fw-qr-sites">
+            <ul className="fw-qrule-sites">
               {rules.monitoring.map((site) => (
                 <li key={site.siteId}>
                   <span>
                     {site.code} · {site.name}
                   </span>
-                  <span className="fw-qr-sub">{t(`monitoring.${site.scanSubject}`)}</span>
+                  <span className="fw-qrule-sub">{t(`monitoring.${site.scanSubject}`)}</span>
                 </li>
               ))}
             </ul>
           )}
-          <p className="fw-qr-hint">
+          <p className="fw-qrule-hint">
             {t('monitoring.where')} <Link href={`${model.prefix}/production/settings`}>{t('monitoring.link')}</Link>
           </p>
         </div>
         <div>
-          <h3 className="fw-qr-question">{t('separations.title')}</h3>
-          <ul className="fw-qr-separations">
+          <h3 className="fw-qrule-question">{t('separations.title')}</h3>
+          <ul className="fw-qrule-separations">
             {SEPARATIONS.map((separation) => {
               const state = rules.separations.find((entry) => entry.id === separation.id)
               return (
                 <li key={separation.id} className={state && !state.kept ? 'is-broken' : undefined}>
                   {state && !state.kept ? <ShieldAlert size={14} aria-hidden /> : <Check size={14} aria-hidden />}
                   <span>
-                    <span className="fw-qr-sub">{t(`separations.who.${separation.who}`)}</span> {wordsIn(separation.words, locale)}
+                    <span className="fw-qrule-sub">{t(`separations.who.${separation.who}`)}</span> {wordsIn(separation.words, locale)}
                     {state && !state.kept && (
-                      <span className="fw-qr-broken">
+                      <span className="fw-qrule-broken">
                         {t('separations.broken', { roles: state.roles.map((role) => role.name).join(', ') })}
                       </span>
                     )}
@@ -577,13 +577,13 @@ function SignersCard({ model }: { model: RulesModel }) {
               )
             })}
           </ul>
-          <p className="fw-qr-hint">{t('separations.how')}</p>
+          <p className="fw-qrule-hint">{t('separations.how')}</p>
         </div>
       </div>
     )
   }
   return (
-    <Card header={t('signers.title')} description={t('signers.description')} headingLevel={2} className="fw-qr-card">
+    <Card header={t('signers.title')} description={t('signers.description')} headingLevel={2} className="fw-qrule-card">
       {body()}
     </Card>
   )

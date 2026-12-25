@@ -97,7 +97,7 @@ function Page({ model, actions }: { model: DeclarationsPageModel; actions?: Decl
 
   if (!can.view) {
     return (
-      <div className="fw-dc">
+      <div className="fw-decl">
         <NoAccess />
       </div>
     )
@@ -125,10 +125,10 @@ function Page({ model, actions }: { model: DeclarationsPageModel; actions?: Decl
   })
 
   return (
-    <div className="fw-dc">
-      <div className="fw-dc-band" role="group" aria-label={t('band.label')}>
-        <span className="fw-dc-status">{model.readAt ? <Freshness asOf={model.readAt} live={model.live} /> : <span className="fw-dc-muted">{t('band.reading')}</span>}</span>
-        <span className="fw-dc-actions">
+    <div className="fw-decl">
+      <div className="fw-decl-band" role="group" aria-label={t('band.label')}>
+        <span className="fw-decl-status">{model.readAt ? <Freshness asOf={model.readAt} live={model.live} /> : <span className="fw-decl-muted">{t('band.reading')}</span>}</span>
+        <span className="fw-decl-actions">
           <Button size="sm" variant="secondary" aria-keyshortcuts="l" onClick={() => actions?.onAddress?.({ check: true })}>
             <Languages size={14} aria-hidden /> {t('band.check')}
           </Button>
@@ -171,7 +171,7 @@ function Page({ model, actions }: { model: DeclarationsPageModel; actions?: Decl
           }
         >
           {model.notice.refused && model.notice.refused.length > 0 ? (
-            <ul className="fw-dc-list">
+            <ul className="fw-decl-list">
               {model.notice.refused.map((entry, index) => (
                 <li key={`${entry.label}-${index}`}>{t('bulk.refusedRow', { label: entry.label, why: t(entry.key) })}</li>
               ))}
@@ -182,8 +182,8 @@ function Page({ model, actions }: { model: DeclarationsPageModel; actions?: Decl
 
       <GateBanner prefix={model.prefix} />
 
-      <section className="fw-dc-section" aria-labelledby="fw-dc-tiles">
-        <h2 id="fw-dc-tiles" className="fw-dc-vh">
+      <section className="fw-decl-section" aria-labelledby="fw-dc-tiles">
+        <h2 id="fw-dc-tiles" className="fw-decl-vh">
           {t('tile.title')}
         </h2>
         <MetricStrip metrics={metrics} minTileWidth={190} />
@@ -202,11 +202,11 @@ function Page({ model, actions }: { model: DeclarationsPageModel; actions?: Decl
         )}
       </section>
 
-      <section ref={coverageRef} className="fw-dc-section fw-dc-anchor" aria-labelledby="fw-dc-coverage">
+      <section ref={coverageRef} className="fw-decl-section fw-decl-anchor" aria-labelledby="fw-dc-coverage">
         <CoverageSection model={model} actions={actions} onHelp={() => setKeysOpen(true)} />
       </section>
 
-      <section ref={gridRef} className="fw-dc-section fw-dc-anchor" aria-labelledby="fw-dc-grid">
+      <section ref={gridRef} className="fw-decl-section fw-decl-anchor" aria-labelledby="fw-dc-grid">
         <GridSection model={model} actions={actions} onHelp={() => setKeysOpen(true)} />
       </section>
 
@@ -225,7 +225,7 @@ function Page({ model, actions }: { model: DeclarationsPageModel; actions?: Decl
 export function Missing({ row }: { readonly row: CoverageRow }) {
   const t = useWords()
   const { languages, whole } = missingOf(row)
-  if (!whole && languages.length === 0) return <span className="fw-dc-muted">{t('coverage.none')}</span>
+  if (!whole && languages.length === 0) return <span className="fw-decl-muted">{t('coverage.none')}</span>
   return (
     <>
       {whole ? <Tag tone="danger">{t('coverage.whole')}</Tag> : null}
@@ -251,11 +251,11 @@ function CoverageSection({ model, actions, onHelp }: { model: DeclarationsPageMo
     if (!coverage) return []
     const StyleCell = ({ data }: ICellRendererParams<CoverageRow>) =>
       data ? (
-        <span className="fw-dc-cell">
-          <Link className="fw-dc-code" href={`${model.prefix}/products/styles/${encodeURIComponent(data.style.id)}?tab=compliance`}>
+        <span className="fw-decl-cell">
+          <Link className="fw-decl-code" href={`${model.prefix}/products/styles/${encodeURIComponent(data.style.id)}?tab=compliance`}>
             {data.style.code}
           </Link>
-          <span className="fw-dc-muted">{data.style.revision === null ? data.style.name : t('coverage.styleRev', { name: data.style.name, revision: data.style.revision })}</span>
+          <span className="fw-decl-muted">{data.style.revision === null ? data.style.name : t('coverage.styleRev', { name: data.style.name, revision: data.style.revision })}</span>
         </span>
       ) : null
     const cellColumn = (tag: string): ColDef<CoverageRow> => ({
@@ -274,13 +274,13 @@ function CoverageSection({ model, actions, onHelp }: { model: DeclarationsPageMo
         const label = t('coverage.cellLabel', { style: data.style.code, kind: t(`kindShort.${data.kind}`), language: language(tag), state: t(`cell.${cell.state}`) })
         if (action.kind === 'open')
           return (
-            <Link className="fw-dc-celllink" href={recordHref(model.prefix, action.documentId)} aria-label={label}>
+            <Link className="fw-decl-celllink" href={recordHref(model.prefix, action.documentId)} aria-label={label}>
               <CellPill state={cell.state} revision={cell.revision} />
             </Link>
           )
         if (action.kind === 'none') return <CellPill state={cell.state} revision={cell.revision} />
         return (
-          <span className="fw-dc-cellrow">
+          <span className="fw-decl-cellrow">
             <CellPill state={cell.state} revision={cell.revision} />
             <Button size="sm" variant="quiet" aria-label={t('coverage.addLabel', { language: language(tag), style: data.style.code })} title={t('coverage.addLabel', { language: language(tag), style: data.style.code })} heldReason={model.online ? null : t('held.offline')} onClick={() => actions?.onCell?.(data, tag)}>
               <Plus size={13} aria-hidden />
@@ -331,7 +331,7 @@ function CoverageSection({ model, actions, onHelp }: { model: DeclarationsPageMo
   return (
     <>
       {head}
-      <p className="fw-dc-muted">{t('coverage.legend')}</p>
+      <p className="fw-decl-muted">{t('coverage.legend')}</p>
       <ListFrame<CoverageRow>
         label={t('coverage.title')}
         listKey={null}
@@ -397,36 +397,36 @@ function GridSection({ model, actions, onHelp }: { model: DeclarationsPageModel;
     const publicAddress = (styleId: string) => `${typeof window === 'undefined' ? '' : window.location.origin}/doc/${publicDocCodeOf(styleId)}`
     const StyleCell = ({ data }: ICellRendererParams<TreeRow>) =>
       data ? (
-        <span className={data.firstOfStyle ? 'fw-dc-cell' : 'fw-dc-cell fw-dc-tree'}>
-          <span className={data.firstOfStyle ? 'fw-dc-code' : 'fw-dc-muted'}>{data.style.code}</span>
-          {data.firstOfStyle && <span className="fw-dc-muted">{data.style.name}</span>}
+        <span className={data.firstOfStyle ? 'fw-decl-cell' : 'fw-decl-cell fw-decl-tree'}>
+          <span className={data.firstOfStyle ? 'fw-decl-code' : 'fw-decl-muted'}>{data.style.code}</span>
+          {data.firstOfStyle && <span className="fw-decl-muted">{data.style.name}</span>}
         </span>
       ) : null
     const NumberCell = ({ data }: ICellRendererParams<TreeRow>) =>
       data ? (
-        <span className="fw-dc-cell">
-          <Link className="fw-dc-link" href={recordHref(model.prefix, data.id)}>
+        <span className="fw-decl-cell">
+          <Link className="fw-decl-link" href={recordHref(model.prefix, data.id)}>
             {data.number ?? t('grid.noNumber')}
           </Link>
-          <span className="fw-dc-muted">{data.translationOfId ? t('grid.translation') : t('grid.original')}</span>
+          <span className="fw-decl-muted">{data.translationOfId ? t('grid.translation') : t('grid.original')}</span>
         </span>
       ) : null
     const OriginCell = ({ data }: ICellRendererParams<TreeRow>) =>
       data ? (
-        <span className="fw-dc-cell">
+        <span className="fw-decl-cell">
           <span>{t(`origin.${data.origin}`)}</span>
-          {data.draftUntilChecked && <span className="fw-dc-muted">{t('grid.draftUntilChecked')}</span>}
+          {data.draftUntilChecked && <span className="fw-decl-muted">{t('grid.draftUntilChecked')}</span>}
         </span>
       ) : null
     const TranslationCell = ({ data }: ICellRendererParams<TreeRow>) =>
       data ? (
         data.translationStatus ? (
-          <span className="fw-dc-cell">
+          <span className="fw-decl-cell">
             <span>{t(`translation.${data.translationStatus}`)}</span>
-            {data.translationCheckedBy ? <span className="fw-dc-muted">{t('grid.checkedBy', { name: data.translationCheckedBy.name })}</span> : data.pointsToType.length > 0 ? <span className="fw-dc-muted">{t('grid.toType', { count: data.pointsToType.length })}</span> : null}
+            {data.translationCheckedBy ? <span className="fw-decl-muted">{t('grid.checkedBy', { name: data.translationCheckedBy.name })}</span> : data.pointsToType.length > 0 ? <span className="fw-decl-muted">{t('grid.toType', { count: data.pointsToType.length })}</span> : null}
           </span>
         ) : (
-          <span className="fw-dc-muted">—</span>
+          <span className="fw-decl-muted">—</span>
         )
       ) : null
     const rowMenu = (data: TreeRow) => {
@@ -551,7 +551,7 @@ function GridSection({ model, actions, onHelp }: { model: DeclarationsPageModel;
         cards={{ fields: { number: { role: 'title' }, style: { role: 'subtitle' }, status: { role: 'aside' } } }}
       />
       {model.readAt && (
-        <p className="fw-dc-muted">
+        <p className="fw-decl-muted">
           <UpdatedAsOf at={model.readAt} />
         </p>
       )}

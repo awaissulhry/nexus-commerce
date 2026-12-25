@@ -69,11 +69,7 @@ p.fw-scj-muted[role='status'] {
 }
 
 @media print {
-  .fw-topbar,
-  .h10-rail,
-  .fw-office-subheader,
-  .nds-bottombar,
-  .fw-system-banner,
+  .fw-office-page:has(.fw-scj-button) > .fw-office-subheader,
   .fw-scj-button {
     display: none !important;
   }

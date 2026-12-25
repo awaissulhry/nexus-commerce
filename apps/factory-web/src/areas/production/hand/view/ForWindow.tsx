@@ -62,11 +62,11 @@ export function ForWindow({ model, actions }: { readonly model: ForWindowModel; 
     >
       {model.problem ? <Banner tone="danger" title={model.problem} /> : null}
       {act === 'done' && pieces > 1 ? (
-        <div className="fw-hd-field" role="group" aria-labelledby={`${id}-pieces`}>
-          <span id={`${id}-pieces`} className="fw-hd-h">
+        <div className="fw-handw-field" role="group" aria-labelledby={`${id}-pieces`}>
+          <span id={`${id}-pieces`} className="fw-handw-h">
             {t('for.pieces')}
           </span>
-          <span className="fw-hd-stepper">
+          <span className="fw-handw-stepper">
             <Button size="sm" aria-label={t('for.less')} heldReason={good <= 1 ? t('for.piecesOf', { good, pieces }) : null} onClick={() => actions.onPieces(-1)}>
               <Minus size={14} aria-hidden />
             </Button>
@@ -77,14 +77,14 @@ export function ForWindow({ model, actions }: { readonly model: ForWindowModel; 
           </span>
         </div>
       ) : null}
-      <div className="fw-hd-field" role="group" aria-labelledby={`${id}-why`}>
-        <span id={`${id}-why`} className="fw-hd-h">
+      <div className="fw-handw-field" role="group" aria-labelledby={`${id}-why`}>
+        <span id={`${id}-why`} className="fw-handw-h">
           {t(act === 'done' ? 'for.whyDone' : 'for.whyStart', { name })}
         </span>
-        <div className="fw-hd-four">
+        <div className="fw-handw-four">
           {HAND_REASONS.map((reason) => (
             <Button key={reason.key} variant={model.reason === reason.key ? 'tonal' : 'secondary'} aria-pressed={model.reason === reason.key} onClick={() => actions.onReason(reason.key)}>
-              <span className="fw-hd-i" aria-hidden>
+              <span className="fw-handw-i" aria-hidden>
                 {HAND_REASON_ICON[reason.key]}
               </span>
               {t(`for.reason.${reason.key}`)}
@@ -97,7 +97,7 @@ export function ForWindow({ model, actions }: { readonly model: ForWindowModel; 
           <Textarea id={`${id}-note`} rows={2} maxLength={HAND_NOTE.max} value={model.note} autoFocus onChange={(event) => actions.onNote(event.target.value)} />
         </Field>
       ) : null}
-      <p className="fw-hd-marked">
+      <p className="fw-handw-marked">
         <ShieldCheck size={16} aria-hidden /> {to('for.marked')}
       </p>
     </WindowShell>

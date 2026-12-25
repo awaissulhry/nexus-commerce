@@ -953,10 +953,10 @@
   .fw-floor-large .fw-ld-row .fw-rpic {
     --fw-rpic-size: 34px;
   }
-  .fw-floor-large .fw-bkc {
+  .fw-floor-large .fw-ld .fw-bkc {
     gap: var(--nds-space-8);
   }
-  .fw-floor-large .fw-bkc .fw-bkc-pic .fw-rpic {
+  .fw-floor-large .fw-ld .fw-bkc .fw-bkc-pic .fw-rpic {
     --fw-rpic-size: 48px;
   }
   /* The piece's name in a row is read whole: it takes a second line. */

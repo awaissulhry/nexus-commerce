@@ -140,8 +140,8 @@ describe('owr-gh-s2-nl-compliance — drawn', () => {
     const value = signed.model.read.value
     const two = { ...signed, model: { ...signed.model, read: { ...signed.model.read, value: { ...value, row: { ...value.row, standards: ['EN 17092-3:2020', 'EN 1621-1:2012'] } } } } }
     const { html } = draw(declarationScreen, two)
-    expect(html).toContain('<span class="fw-dc-keep">EN 17092-3:2020</span>, <span class="fw-dc-keep">EN 1621-1:2012</span>')
-    expect(source('./declarations/declarations.css')).toMatch(/\.fw-dc-keep \{\n {2}white-space: nowrap;\n\}/)
+    expect(html).toContain('<span class="fw-decl-keep">EN 17092-3:2020</span>, <span class="fw-decl-keep">EN 1621-1:2012</span>')
+    expect(source('./declarations/declarations.css')).toMatch(/\.fw-decl-keep \{\n {2}white-space: nowrap;\n\}/)
   })
 
   it('a label\'s band names its own kind: "Fibre & care" on a fibre-and-care label, "PPE garment label" on a PPE one (en, it)', () => {

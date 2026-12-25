@@ -73,22 +73,22 @@ export function ExportsList({ model, actions }: { model: ListsModel; actions?: L
   const columns = useMemo((): ColDef<ExportFileRow>[] => {
     const Standing = ({ data }: ICellRendererParams<ExportFileRow>) =>
       data ? (
-        <span className="fw-pacc-line">
+        <span className="fw-gacc-line">
           {data.amendedBy ? <Pill tone="warning">{t('standing.amendedBy', { number: data.amendedBy })}</Pill> : <Pill tone="success">{t('standing.final')}</Pill>}
-          {data.amends ? <span className="fw-pacc-sub">{t('standing.amends', { number: data.amends })}</span> : null}
+          {data.amends ? <span className="fw-gacc-sub">{t('standing.amends', { number: data.amends })}</span> : null}
         </span>
       ) : null
     const FileCell = ({ data }: ICellRendererParams<ExportFileRow>) =>
       data ? (
-        <span className="fw-pacc-two">
-          <span className="fw-pacc-ellipsis fw-pacc-mono" title={data.name}>
+        <span className="fw-gacc-two">
+          <span className="fw-gacc-ellipsis fw-gacc-mono" title={data.name}>
             {data.name}
           </span>
-          <span className="fw-pacc-sub">{t('row.fileFacts', { format: data.format, size: sizeWords(data.sizeBytes, locale), rows: data.rowCount })}</span>
+          <span className="fw-gacc-sub">{t('row.fileFacts', { format: data.format, size: sizeWords(data.sizeBytes, locale), rows: data.rowCount })}</span>
         </span>
       ) : null
     return [
-      { colId: 'number', headerName: t('col.export'), flex: 0.8, minWidth: 140, sortable: false, valueGetter: ({ data }) => data?.number ?? '', cellClass: 'fw-pacc-mono' },
+      { colId: 'number', headerName: t('col.export'), flex: 0.8, minWidth: 140, sortable: false, valueGetter: ({ data }) => data?.number ?? '', cellClass: 'fw-gacc-mono' },
       { colId: 'journal', headerName: t('col.journal'), flex: 1, minWidth: 170, sortable: false, valueGetter: ({ data }) => (data ? t(`package.${data.journal}`) : '') },
       { colId: 'period', headerName: t('col.period'), flex: 0.7, minWidth: 130, sortable: false, valueGetter: ({ data }) => (data ? periodWords(data.month, locale) : '') },
       { colId: 'created', headerName: t('col.created'), flex: 0.6, minWidth: 116, sortable: false, valueGetter: ({ data }) => (data ? dayWords(data.exportedAt, locale) : '') },
@@ -99,7 +99,7 @@ export function ExportsList({ model, actions }: { model: ListsModel; actions?: L
           id: 'download',
           label: (
             <>
-              <Download size={14} aria-hidden /> <span className="fw-pacc-btnword">{t('row.download')}</span>
+              <Download size={14} aria-hidden /> <span className="fw-gacc-btnword">{t('row.download')}</span>
             </>
           ),
           onClick: (data) => latest.current.actions?.onDownload?.(data.id, data.name),
@@ -113,12 +113,12 @@ export function ExportsList({ model, actions }: { model: ListsModel; actions?: L
   const chosen = model.selected.exports
   const state: ReactNode = model.state === 'error' ? failed(t, actions?.onRetry) : rows && rows.length === 0 ? <EmptyState icon={<FileText size={24} aria-hidden />} title={t('exports.empty')} description={t('exports.emptyBody')} /> : undefined
   return (
-    <section className="fw-pacc-section" aria-labelledby="fw-pacc-exports">
-      <div className="fw-pacc-head">
-        <h2 id="fw-pacc-exports" className="fw-pacc-h2">
+    <section className="fw-gacc-section" aria-labelledby="fw-pacc-exports">
+      <div className="fw-gacc-head">
+        <h2 id="fw-pacc-exports" className="fw-gacc-h2">
           {t('exports.title')}
         </h2>
-        <p className="fw-pacc-sub">{t('exports.hint')}</p>
+        <p className="fw-gacc-sub">{t('exports.hint')}</p>
       </div>
       <ListFrame<ExportFileRow>
         label={t('exports.title')}
@@ -150,14 +150,14 @@ export function InvoicesList({ model, actions }: { model: ListsModel; actions?: 
   const columns = useMemo((): ColDef<InvoiceRow>[] => {
     const Kind = ({ data }: ICellRendererParams<InvoiceRow>) =>
       data ? (
-        <span className="fw-pacc-two">
+        <span className="fw-gacc-two">
           <span>{t(`kind.${data.kind}`)}</span>
-          <span className="fw-pacc-sub">{t(`side.${data.side}`)}</span>
+          <span className="fw-gacc-sub">{t(`side.${data.side}`)}</span>
         </span>
       ) : null
     const State = ({ data }: ICellRendererParams<InvoiceRow>) => (data ? <Pill tone={stateTone(data.state)}>{t(`state.${data.state}`)}</Pill> : null)
     return [
-      { colId: 'number', headerName: t('col.number'), flex: 0.8, minWidth: 150, sortable: false, valueGetter: ({ data }) => data?.number ?? '', cellClass: 'fw-pacc-mono' },
+      { colId: 'number', headerName: t('col.number'), flex: 0.8, minWidth: 150, sortable: false, valueGetter: ({ data }) => data?.number ?? '', cellClass: 'fw-gacc-mono' },
       { colId: 'date', headerName: t('col.date'), flex: 0.6, minWidth: 116, sortable: false, valueGetter: ({ data }) => (data ? dayWords(data.date, locale) : '') },
       { colId: 'party', headerName: t('col.party'), flex: 1.4, minWidth: 200, sortable: false, valueGetter: ({ data }) => data?.party ?? '' },
       { colId: 'kind', headerName: t('col.kind'), flex: 0.9, minWidth: 160, sortable: false, cellRenderer: Kind, valueGetter: ({ data }) => (data ? `${t(`kind.${data.kind}`)} · ${t(`side.${data.side}`)}` : '') },
@@ -197,12 +197,12 @@ export function InvoicesList({ model, actions }: { model: ListsModel; actions?: 
   // N33 F4: under a filter, no row is the frame's own "No rows with these filters" with Clear.
   const state: ReactNode = model.state === 'error' ? failed(t, actions?.onRetry) : rows && rows.length === 0 && !model.filter?.term ? <EmptyState icon={<FileCode2 size={24} aria-hidden />} title={t('einvoices.empty')} description={t('einvoices.emptyBody')} /> : undefined
   return (
-    <section className="fw-pacc-section" aria-labelledby="fw-pacc-einvoices">
-      <div className="fw-pacc-head">
-        <h2 id="fw-pacc-einvoices" className="fw-pacc-h2">
+    <section className="fw-gacc-section" aria-labelledby="fw-pacc-einvoices">
+      <div className="fw-gacc-head">
+        <h2 id="fw-pacc-einvoices" className="fw-gacc-h2">
           {t('einvoices.title')}
         </h2>
-        <p className="fw-pacc-sub">{t('einvoices.hint')}</p>
+        <p className="fw-gacc-sub">{t('einvoices.hint')}</p>
       </div>
       <ListFrame<InvoiceRow>
         label={t('einvoices.title')}
@@ -247,17 +247,17 @@ export function RegistersList({ model, actions }: { model: ListsModel; actions?:
     const Standing = ({ data }: ICellRendererParams<RegisterRow>) => (data ? data.current ? <Pill tone="success">{t('registers.current')}</Pill> : <Pill tone="neutral">{t('registers.replacedBy', { number: data.replacedBy ?? '' })}</Pill> : null)
     const FileCell = ({ data }: ICellRendererParams<RegisterRow>) =>
       data ? (
-        <span className="fw-pacc-two">
-          <span className="fw-pacc-ellipsis fw-pacc-mono" title={data.name}>
+        <span className="fw-gacc-two">
+          <span className="fw-gacc-ellipsis fw-gacc-mono" title={data.name}>
             {data.name}
           </span>
-          <span className="fw-pacc-sub">{t('row.fileSize', { format: data.format, size: sizeWords(data.sizeBytes, locale) })}</span>
+          <span className="fw-gacc-sub">{t('row.fileSize', { format: data.format, size: sizeWords(data.sizeBytes, locale) })}</span>
         </span>
       ) : null
     return [
       { colId: 'register', headerName: t('col.register'), flex: 1.1, minWidth: 190, sortable: false, valueGetter: ({ data }) => (data ? t(`package.${data.register}`) : '') },
       { colId: 'period', headerName: t('col.period'), flex: 0.7, minWidth: 130, sortable: false, valueGetter: ({ data }) => (data ? periodWords(data.month, locale) : '') },
-      { colId: 'number', headerName: t('col.export'), flex: 0.7, minWidth: 140, sortable: false, valueGetter: ({ data }) => data?.number ?? '', cellClass: 'fw-pacc-mono' },
+      { colId: 'number', headerName: t('col.export'), flex: 0.7, minWidth: 140, sortable: false, valueGetter: ({ data }) => data?.number ?? '', cellClass: 'fw-gacc-mono' },
       { colId: 'standing', headerName: t('col.standing'), flex: 0.9, minWidth: 180, sortable: false, cellRenderer: Standing, valueGetter: ({ data }) => (data ? (data.current ? t('registers.current') : t('registers.replacedBy', { number: data.replacedBy ?? '' })) : '') },
       { colId: 'file', headerName: t('col.file'), flex: 1.4, minWidth: 220, sortable: false, cellRenderer: FileCell, valueGetter: ({ data }) => data?.name ?? '' },
       actionsColumn<RegisterRow>({
@@ -265,7 +265,7 @@ export function RegistersList({ model, actions }: { model: ListsModel; actions?:
           id: 'download',
           label: (
             <>
-              <Download size={14} aria-hidden /> <span className="fw-pacc-btnword">{t('row.download')}</span>
+              <Download size={14} aria-hidden /> <span className="fw-gacc-btnword">{t('row.download')}</span>
             </>
           ),
           onClick: (data) => latest.current.actions?.onDownload?.(data.id, data.name),
@@ -279,12 +279,12 @@ export function RegistersList({ model, actions }: { model: ListsModel; actions?:
   const chosen = model.selected.registers
   const state: ReactNode = model.state === 'error' ? failed(t, actions?.onRetry) : rows && rows.length === 0 ? <EmptyState icon={<FileText size={24} aria-hidden />} title={t('registers.empty')} description={t('registers.emptyBody')} /> : undefined
   return (
-    <section className="fw-pacc-section" aria-labelledby="fw-pacc-registers">
-      <div className="fw-pacc-head">
-        <h2 id="fw-pacc-registers" className="fw-pacc-h2">
+    <section className="fw-gacc-section" aria-labelledby="fw-pacc-registers">
+      <div className="fw-gacc-head">
+        <h2 id="fw-pacc-registers" className="fw-gacc-h2">
           {t('registers.title')}
         </h2>
-        <p className="fw-pacc-sub">{t('registers.hint')}</p>
+        <p className="fw-gacc-sub">{t('registers.hint')}</p>
       </div>
       <ListFrame<RegisterRow>
         label={t('registers.title')}

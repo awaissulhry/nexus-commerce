@@ -60,14 +60,14 @@ describe('1.7 — the claim link\'s choice cards: the radio, the icon and the ti
   it('the icon stays in the title (the look kept: radio, icon, words, the description under them) in a ONE-line box', () => {
     for (const locale of LOCALES) {
       const html = draw(claimScreen, 'start', locale)
-      const cards = html.match(/<label class="nds-radiocard[^"]*"><input type="radio"[^>]*\/?><span class="rc-body"><span class="rc-title"><span class="fw-cl-choice"><span class="fw-cl-choice-icon"><svg/g) ?? []
+      const cards = html.match(/<label class="nds-radiocard[^"]*"><input type="radio"[^>]*\/?><span class="rc-body"><span class="rc-title"><span class="fw-claimlink-choice"><span class="fw-claimlink-choice-icon"><svg/g) ?? []
       expect(cards.length, locale).toBeGreaterThanOrEqual(2)
-      expect(cards.length, locale).toBe((html.match(/name="fw-cl-type"/g) ?? []).length)
+      expect(cards.length, locale).toBe((html.match(/name="fw-prodcall-type"/g) ?? []).length)
     }
-    expect(rule(css, '.fw-cl-choice')).toMatch(/display: flex;\s*align-items: flex-start;/)
-    expect(rule(css, '.fw-cl-choice-icon')).toMatch(/display: inline-flex;\s*flex: none;\s*align-items: center;\s*height: 1lh;/)
-    expect(rule(css, '.fw-cl-choice-icon > svg')).toContain('flex: none;')
-    expect(css).not.toMatch(/\.fw-cl-choice \{\s*display: inline-flex;/)
+    expect(rule(css, '.fw-claimlink-choice')).toMatch(/display: flex;\s*align-items: flex-start;/)
+    expect(rule(css, '.fw-claimlink-choice-icon')).toMatch(/display: inline-flex;\s*flex: none;\s*align-items: center;\s*height: 1lh;/)
+    expect(rule(css, '.fw-claimlink-choice-icon > svg')).toContain('flex: none;')
+    expect(css).not.toMatch(/\.fw-claimlink-choice \{\s*display: inline-flex;/)
   })
   it('the DS centres the radio on 1lh of the title\'s size, the line the icon\'s box now keeps', () => {
     const ds = bare(readUi('styles/primitives.css'))
@@ -122,7 +122,7 @@ describe('2.5 + 3.3 — the office code page and My profile on a phone: 44 px bo
       for (const locale of LOCALES) {
         const html = draw(meScreen, id, locale)
         // (the design draws the office shell around the page: the area starts at the page's root)
-        const area = html.indexOf('<div class="fw-me nds-phone-touch">')
+        const area = html.indexOf('<div class="fw-omine nds-phone-touch">')
         expect(area, `${id} ${locale}`).toBeGreaterThan(-1)
         const page = html.slice(area)
         for (const part of ['type="password"', 'class="nds-code-cell"']) expect(html.indexOf(part) === -1 || html.indexOf(part) > area, `${id} ${locale} ${part}`).toBe(true)

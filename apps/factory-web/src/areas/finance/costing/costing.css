@@ -208,11 +208,7 @@ p.fw-fco-muted[role='status'] {
 }
 
 @media print {
-  .fw-topbar,
-  .h10-rail,
-  .fw-office-subheader,
-  .nds-bottombar,
-  .fw-system-banner,
+  .fw-office-page:has(.fw-fco-print-button) > .fw-office-subheader,
   .fw-fco-print-button {
     display: none !important;
   }

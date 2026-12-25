@@ -137,8 +137,8 @@ export function TemplateDialog({ model, actions }: { model: TemplateDialogModel;
         <div className="fw-q-stack">
           {readOnly && <Banner tone="info" title={t(model.archived ? 'tpl.held.archived' : 'tpl.readOnly')} />}
           {model.mode === 'new' && (
-            <fieldset className="fw-q-radios">
-              <legend className="fw-q-legend">{t('tpl.startFrom')}</legend>
+            <fieldset className="fw-quo-radios">
+              <legend className="fw-quo-legend">{t('tpl.startFrom')}</legend>
               {(['empty', 'quote'] as const).map((start) => (
                 <RadioCard key={start} name="fw-qd-tpl-start" value={start} checked={model.start === start} selected={model.start === start} onChange={() => actions?.onStart?.(start)} title={t(`tpl.start.${start}`)} description={t(`tpl.startBody.${start}`)} />
               ))}
@@ -150,7 +150,7 @@ export function TemplateDialog({ model, actions }: { model: TemplateDialogModel;
                 <Input type="search" autoComplete="off" value={model.fromQuote.query} onChange={(event) => actions?.onFromQuoteSearch?.(event.target.value)} />
               </Field>
               <fieldset className="fw-q-choices">
-                <legend className="fw-q-legend" aria-live="polite">
+                <legend className="fw-quo-legend" aria-live="polite">
                   {model.fromQuote.results === null ? t('tpl.fromQuote.type') : model.fromQuote.results.length === 0 ? t('tpl.fromQuote.none') : t('tpl.fromQuote.found', { count: model.fromQuote.results.length })}
                 </legend>
                 {(model.fromQuote.results ?? []).map((row) => (
@@ -164,7 +164,7 @@ export function TemplateDialog({ model, actions }: { model: TemplateDialogModel;
             </div>
           ) : (
             <>
-              <div className="fw-q-fields">
+              <div className="fw-quo-fields">
                 <Field label={t('tpl.name')}>
                   <Input value={draft.name} maxLength={120} disabled={readOnly} onChange={(event) => set({ name: event.target.value })} />
                 </Field>
@@ -191,7 +191,7 @@ export function TemplateDialog({ model, actions }: { model: TemplateDialogModel;
                   <Input inputMode="numeric" value={draft.validityDays} disabled={readOnly} onChange={(event) => set({ validityDays: event.target.value })} />
                 </Field>
                 <Field label={t('tpl.firmOffer')}>
-                  <span className="fw-q-inline">
+                  <span className="fw-quo-inline">
                     <Toggle checked={draft.firmOffer} disabled={readOnly} onChange={(next: boolean) => set({ firmOffer: next })} aria-label={t('tpl.firmOffer')} />
                     {sales(draft.firmOffer ? 'terms.firmOn' : 'terms.firmOff')}
                   </span>
@@ -203,7 +203,7 @@ export function TemplateDialog({ model, actions }: { model: TemplateDialogModel;
                   </Select>
                 </Field>
                 <Field label={t('tpl.deposit')} hint={t('tpl.depositHint')}>
-                  <span className="fw-q-inline">
+                  <span className="fw-quo-inline">
                     <Input inputMode="decimal" value={draft.depositPct} disabled={readOnly} onChange={(event) => set({ depositPct: event.target.value })} />
                     <Select value={draft.depositKind} disabled={readOnly} aria-label={sales('terms.depositKind')} onChange={(event) => set({ depositKind: event.target.value === 'CAPARRA' ? 'CAPARRA' : 'ACCONTO' })}>
                       <option value="ACCONTO">{sales('depositKind.ACCONTO')}</option>
@@ -235,7 +235,7 @@ export function TemplateDialog({ model, actions }: { model: TemplateDialogModel;
                 </Field>
               </div>
 
-              <h3 className="fw-q-h3">{t('tpl.lines')}</h3>
+              <h3 className="fw-quo-h3">{t('tpl.lines')}</h3>
               {draft.lines.length === 0 ? (
                 <p className="fw-q-hint">{t('tpl.noLines')}</p>
               ) : (
@@ -257,7 +257,7 @@ export function TemplateDialog({ model, actions }: { model: TemplateDialogModel;
                       readOnly ? (
                         '—'
                       ) : (
-                        <span key="a" className="fw-q-inline">
+                        <span key="a" className="fw-quo-inline">
                           <Button size="sm" variant="quiet" heldReason={index === 0 ? t('tpl.held.first') : null} onClick={() => moveLine(index, -1)} aria-label={t('tpl.up', { n: index + 1 })}>
                             <ArrowUp size={14} aria-hidden />
                           </Button>
@@ -276,7 +276,7 @@ export function TemplateDialog({ model, actions }: { model: TemplateDialogModel;
               {!readOnly && (
                 <div className="fw-qd-delivery">
                   <strong>{t('tpl.addLine')}</strong>
-                  <div className="fw-q-fields">
+                  <div className="fw-quo-fields">
                     <Field label={t('tpl.style')} hint={t('tpl.styleHint')}>
                       <Input type="search" autoComplete="off" value={composer.query} onChange={(event) => actions?.onComposerSearch?.(event.target.value)} />
                     </Field>

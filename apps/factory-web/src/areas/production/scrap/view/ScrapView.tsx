@@ -166,7 +166,7 @@ function Page({ model, actions }: { model: ScrapModel; actions?: ScrapActions })
 
   if (!model.can.view) {
     return (
-      <div className="fw-sc">
+      <div className="fw-scrap">
         <Card padded>
           <EmptyState icon={<ShieldOff size={24} aria-hidden />} title={t('page.noAccess.title')} description={t('page.noAccess.body', { right: rightRef('production.scrap.view') })} />
         </Card>
@@ -182,14 +182,14 @@ function Page({ model, actions }: { model: ScrapModel; actions?: ScrapActions })
   ]
 
   return (
-    <div className="fw-sc">
-      <div className="fw-sc-head">
-        <span className="fw-sc-status" role="status">
+    <div className="fw-scrap">
+      <div className="fw-scrap-head">
+        <span className="fw-scrap-status" role="status">
           {model.asOf ? t('common.updated', { time: formatTime(model.asOf, place) }) : t('common.notYet')}
           {' · '}
           {t(`live.${model.live}`)}
         </span>
-        <span className="fw-sc-actions">
+        <span className="fw-scrap-actions">
           <Button size="sm" aria-pressed={model.chartOpen} onClick={() => actions?.onChart?.(!model.chartOpen)}>
             <BarChart3 size={14} aria-hidden /> {t('page.pareto')}
           </Button>
@@ -239,7 +239,7 @@ function Page({ model, actions }: { model: ScrapModel; actions?: ScrapActions })
       {model.recut && <RecutTicketDialog model={model} actions={actions} />}
       {help && (
         <Modal open onClose={() => setHelp(false)} title={t('common.shortcuts')} size="sm">
-          <ul className="fw-sc-list">
+          <ul className="fw-scrap-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
                 <span>
@@ -265,9 +265,9 @@ function ParetoCard({ model, actions, rows }: { model: ScrapModel; actions?: Scr
   const bars = pareto(rows, model.address.by, locale)
   const label = (key: string, text: string) => (key === '' ? t('pareto.other') : text)
   return (
-    <Card padded className="fw-sc-card">
-      <div className="fw-sc-card-head">
-        <h2 className="fw-sc-h2">{t('pareto.title')}</h2>
+    <Card padded className="fw-scrap-card">
+      <div className="fw-scrap-card-head">
+        <h2 className="fw-scrap-h2">{t('pareto.title')}</h2>
         <SegmentedControl
           size="sm"
           ariaLabel={t('pareto.dimension')}
@@ -277,9 +277,9 @@ function ParetoCard({ model, actions, rows }: { model: ScrapModel; actions?: Scr
         />
       </div>
       {bars.length === 0 ? (
-        <p className="fw-sc-hint">{t('pareto.none')}</p>
+        <p className="fw-scrap-hint">{t('pareto.none')}</p>
       ) : (
-        <div className="fw-sc-pareto">
+        <div className="fw-scrap-pareto">
           <PerformanceGraph
             data={bars.map((bar) => ({ group: label(bar.key, bar.label), pieces: bar.pieces, cumulative: bar.cumulative }))}
             xKey="group"
@@ -287,19 +287,19 @@ function ParetoCard({ model, actions, rows }: { model: ScrapModel; actions?: Scr
             right={{ key: 'cumulative', label: t('pareto.cumulative'), color: 'var(--nds-info)', axis: 'right', domain: [0, 100], format: (value) => `${value} %`, axisLabel: t('pareto.cumulative') }}
             height={220}
           />
-          <ul className="fw-sc-bars" aria-label={t('pareto.filter')}>
+          <ul className="fw-scrap-bars" aria-label={t('pareto.filter')}>
             {bars.map((bar) => (
               <li key={bar.key || 'other'}>
                 <Button size="sm" variant={model.address.group === bar.key ? 'primary' : 'quiet'} aria-pressed={model.address.group === bar.key} heldReason={bar.key === '' ? t('pareto.otherHeld') : null} onClick={() => actions?.onAddress?.({ group: model.address.group === bar.key ? null : bar.key })}>
-                  <span className="fw-sc-bar-label">{label(bar.key, bar.label)}</span>
-                  <span className="fw-sc-num">{t('pareto.barValue', { pieces: bar.pieces, cumulative: bar.cumulative })}</span>
+                  <span className="fw-scrap-bar-label">{label(bar.key, bar.label)}</span>
+                  <span className="fw-scrap-num">{t('pareto.barValue', { pieces: bar.pieces, cumulative: bar.cumulative })}</span>
                 </Button>
               </li>
             ))}
           </ul>
         </div>
       )}
-      <p className="fw-sc-hint">{t('pareto.hint')}</p>
+      <p className="fw-scrap-hint">{t('pareto.hint')}</p>
     </Card>
   )
 }
@@ -346,48 +346,48 @@ function ScrapList({
   const columns = useMemo<ColDef<ScrapRow>[]>(() => {
     const WhenCell = ({ data }: ICellRendererParams<ScrapRow>) =>
       data ? (
-        <span className="fw-sc-cell">
-          <span className="fw-sc-num">{formatDate(data.at, place)}</span>
-          <span className="fw-sc-sub">{formatTime(data.at, place)}</span>
+        <span className="fw-scrap-cell">
+          <span className="fw-scrap-num">{formatDate(data.at, place)}</span>
+          <span className="fw-scrap-sub">{formatTime(data.at, place)}</span>
         </span>
       ) : null
     const BundleCell = ({ data }: ICellRendererParams<ScrapRow>) =>
       data ? (
-        <span className="fw-sc-cell fw-sc-grow">
-          <span className="fw-sc-wrap">{data.bundle?.code ?? '—'}</span>
-          <span className="fw-sc-sub">{t('list.sizePart', { size: `${data.cell.colourwayCode} ${data.cell.size}`, part: data.part ?? t('list.whole') })}</span>
+        <span className="fw-scrap-cell fw-scrap-grow">
+          <span className="fw-scrap-wrap">{data.bundle?.code ?? '—'}</span>
+          <span className="fw-scrap-sub">{t('list.sizePart', { size: `${data.cell.colourwayCode} ${data.cell.size}`, part: data.part ?? t('list.whole') })}</span>
         </span>
       ) : null
     const WorkOrderCell = ({ data }: ICellRendererParams<ScrapRow>) =>
       data ? (
-        <span className="fw-sc-cell">
+        <span className="fw-scrap-cell">
           {model.can.workOrders ? (
-            <Link className="fw-sc-link" href={`${model.prefix}/production/work-orders/${data.workOrder.id}`}>
+            <Link className="fw-scrap-link" href={`${model.prefix}/production/work-orders/${data.workOrder.id}`}>
               {data.workOrder.number}
             </Link>
           ) : (
             <span>{data.workOrder.number}</span>
           )}
-          <span className="fw-sc-sub">{data.workOrder.style?.code ?? ''}</span>
+          <span className="fw-scrap-sub">{data.workOrder.style?.code ?? ''}</span>
         </span>
       ) : null
     const KindCell = ({ data }: ICellRendererParams<ScrapRow>) =>
       data ? (
-        <span className="fw-sc-cell">
+        <span className="fw-scrap-cell">
           <span>
             <Pill tone={KIND_TONE[data.kind]}>{t(`kind.${data.kind}`)}</Pill>
           </span>
-          {data.kind === 'REWORK' && data.status && <span className="fw-sc-sub">{t(`rework.${data.status}`)}</span>}
-          {data.kind === 'SECOND' && data.downgrade?.withdrawn && <span className="fw-sc-sub">{t('second.withdrawn')}</span>}
+          {data.kind === 'REWORK' && data.status && <span className="fw-scrap-sub">{t(`rework.${data.status}`)}</span>}
+          {data.kind === 'SECOND' && data.downgrade?.withdrawn && <span className="fw-scrap-sub">{t('second.withdrawn')}</span>}
         </span>
       ) : null
-    const ReasonCell = ({ data }: ICellRendererParams<ScrapRow>) => (data ? <span className="fw-sc-wrap" title={data.reasonCode}>{reasonWord(data, locale)}</span> : null)
+    const ReasonCell = ({ data }: ICellRendererParams<ScrapRow>) => (data ? <span className="fw-scrap-wrap" title={data.reasonCode}>{reasonWord(data, locale)}</span> : null)
     const ReplacementCell = ({ data }: ICellRendererParams<ScrapRow>) =>
       data ? (
         data.replacements.length === 0 ? (
-          <span className="fw-sc-hint">—</span>
+          <span className="fw-scrap-hint">—</span>
         ) : (
-          <span className="fw-sc-inline">
+          <span className="fw-scrap-inline">
             {data.replacements.map((replacement) => (
               <Tag key={replacement.id} tone={REPLACEMENT_TONE[replacement.status] ?? 'neutral'}>
                 {t('replacement.chip', { kind: t(`replacement.kind.${replacement.kind}`), quantity: replacement.quantity, status: t(`replacement.status.${replacement.status}`) })}
@@ -401,7 +401,7 @@ function ScrapList({
       const reduce = data.replacements.find((replacement) => replacement.kind === 'REDUCE')
       // A report over the site's limit: its yes or no (a lower quantity is asked only after the yes).
       if (!reduce && data.approval) return <Pill tone={APPROVAL_TONE[data.approval.state]}>{t(`overLimit.state.${data.approval.state}`)}</Pill>
-      return reduce ? <Pill tone={REPLACEMENT_TONE[reduce.status] ?? 'neutral'}>{t(`approval.${reduce.status}`)}</Pill> : <span className="fw-sc-hint">—</span>
+      return reduce ? <Pill tone={REPLACEMENT_TONE[reduce.status] ?? 'neutral'}>{t(`approval.${reduce.status}`)}</Pill> : <span className="fw-scrap-hint">—</span>
     }
     return [
       // owr-s5-gh-visual-2 (V11-P21): at 1440 the Pieces header shrank to "P…" and others were cut ("Bundle, siz…", "Lot / hide and…"),
@@ -490,7 +490,7 @@ function ScrapList({
           />
         }
         tools={
-          <span className="fw-sc-inline">
+          <span className="fw-scrap-inline">
             <Select size="sm" aria-label={t('list.viewLabel')} value={model.address.view} onChange={(event) => actions?.onAddress?.(viewAddress(model.address, event.target.value as SavedView))}>
               {SCRAP_VIEWS.map((view) => (
                 <option key={view} value={view}>
@@ -533,11 +533,11 @@ function ScrapList({
         focusRow={model.focusRow}
       />
       {model.slow && items === null && !model.rows.problem && (
-        <p className="fw-sc-hint" role="status">
+        <p className="fw-scrap-hint" role="status">
           {t('list.loadingSlow')}
         </p>
       )}
-      <p className="fw-sc-hint">{t('list.hint', { period: t(`period.${periodApplies(model.address) ? model.address.period : 'all'}`) })}</p>
+      <p className="fw-scrap-hint">{t('list.hint', { period: t(`period.${periodApplies(model.address) ? model.address.period : 'all'}`) })}</p>
     </>
   )
 }

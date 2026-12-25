@@ -101,7 +101,7 @@ export function CostStepsCard({ model, actions }: { model: CostStepsModel; actio
     <Card header={header} description={t('steps.intro', { revision: view.revision.revision, colourway: view.colourway.code })}>
       <div className="fw-st-stack">
         {!model.grains.cost && <Banner tone="info" icon={<Lock size={16} aria-hidden />} title={t('steps.noGrain')} />}
-        <div className="fw-st-cellpick fw-cs-tools">
+        <div className="fw-st-cellpick fw-csheet-tools">
           <label className="fw-st-scope">
             <span className="fw-st-hint">{t('steps.size')}</span>
             <Select size="sm" value={size} aria-label={t('steps.size')} onChange={(event) => actions?.onSize?.(event.target.value)}>
@@ -113,7 +113,7 @@ export function CostStepsCard({ model, actions }: { model: CostStepsModel; actio
             </Select>
           </label>
           <form
-            className="fw-cs-carton"
+            className="fw-csheet-carton"
             onSubmit={(event) => {
               event.preventDefault()
               if (pieces.trim() === '') actions?.onCartonPieces?.(null)

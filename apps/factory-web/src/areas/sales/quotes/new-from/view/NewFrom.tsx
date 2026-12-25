@@ -65,7 +65,7 @@ function TemplateStart({ model, companyId, actions }: { model: NewFromModel; com
   const template = pick.template?.status === 'ready' ? pick.template.value : null
   const open = template ? openLines(template) : []
   return (
-    <div className="fw-q-stack">
+    <div className="fw-quo-stack">
       <Field label={t('from.templateSearch')} hint={t('from.templateHint')}>
         <Input
           value={query}
@@ -80,8 +80,8 @@ function TemplateStart({ model, companyId, actions }: { model: NewFromModel; com
       {pick.problem ? (
         <Banner tone="danger" title={sales(pick.problem)} />
       ) : (
-        <fieldset className="fw-q-choices">
-          <legend className="fw-q-legend" aria-live="polite">
+        <fieldset className="fw-quo-choices">
+          <legend className="fw-quo-legend" aria-live="polite">
             {pick.results === null ? t('common.loading') : pick.results.length === 0 ? t('from.noTemplates') : t('from.templatesFound', { count: pick.results.length })}
           </legend>
           {pick.results === null && <Spinner size={14} />}
@@ -96,10 +96,10 @@ function TemplateStart({ model, companyId, actions }: { model: NewFromModel; com
               onChange={() => actions?.onTemplatePick?.(row.id)}
               title={row.name}
               description={
-                <span className="fw-q-tags">
-                  <span className="fw-q-hint">{t('from.templateLine', { lines: row.lineCount, used: row.used })}</span>
+                <span className="fw-quo-tags">
+                  <span className="fw-quo-hint">{t('from.templateLine', { lines: row.lineCount, used: row.used })}</span>
                   <Tag tone={row.companyId === null ? 'info' : 'neutral'}>{row.company ? row.company.code : t('tpl.everyCompany')}</Tag>
-                  {row.sections.length > 0 && <span className="fw-q-hint">{row.sections.join(' · ')}</span>}
+                  {row.sections.length > 0 && <span className="fw-quo-hint">{row.sections.join(' · ')}</span>}
                 </span>
               }
             />
@@ -107,15 +107,15 @@ function TemplateStart({ model, companyId, actions }: { model: NewFromModel; com
         </fieldset>
       )}
       {pick.template?.status === 'loading' && (
-        <p className="fw-q-hint" role="status">
+        <p className="fw-quo-hint" role="status">
           <Spinner size={14} /> {t('common.loading')}
         </p>
       )}
       {pick.template?.status === 'error' && <Banner tone="danger" title={sales(pick.template.problem)} />}
-      {template && open.length === 0 && <p className="fw-q-hint">{t('from.allSet', { count: template.lines.length })}</p>}
+      {template && open.length === 0 && <p className="fw-quo-hint">{t('from.allSet', { count: template.lines.length })}</p>}
       {template && open.length > 0 && (
-        <div className="fw-q-stack">
-          <p className="fw-q-hint">{t('from.openLines', { count: open.length })}</p>
+        <div className="fw-quo-stack">
+          <p className="fw-quo-hint">{t('from.openLines', { count: open.length })}</p>
           {open.map((line) => {
             const chosen = pick.picks[line.id] ?? { colourwayId: '', sizes: {}, skip: false }
             const style = pick.styles[line.styleId]
@@ -147,7 +147,7 @@ function TemplateStart({ model, companyId, actions }: { model: NewFromModel; com
                         )}
                       </Field>
                     )}
-                    {line.sizes === null && madeIn !== null && madeIn.length === 0 && <p className="fw-q-hint">{t('from.noneOfferedYet')}</p>}
+                    {line.sizes === null && madeIn !== null && madeIn.length === 0 && <p className="fw-quo-hint">{t('from.noneOfferedYet')}</p>}
                     {line.sizes === null && (
                       <div className="fw-qd-delivery-sizes" role="group" aria-label={t('from.piecesOf', { line: line.seq })}>
                         {offered.map((size) => (
@@ -162,7 +162,7 @@ function TemplateStart({ model, companyId, actions }: { model: NewFromModel; com
               </div>
             )
           })}
-          <p className="fw-q-hint">{t('from.unfilled')}</p>
+          <p className="fw-quo-hint">{t('from.unfilled')}</p>
         </div>
       )}
     </div>
@@ -173,12 +173,12 @@ function InquiryStart({ model, actions }: { model: NewFromModel; actions?: NewFr
   const { t, sales } = useDepthWords()
   const locale = useLocale()
   const pick = model.inquiry
-  if (!model.inquiries.view) return <p className="fw-q-hint">{t('from.held.noInquiries')}</p>
+  if (!model.inquiries.view) return <p className="fw-quo-hint">{t('from.held.noInquiries')}</p>
   if (!pick) return null
   if (pick.problem) return <Banner tone="danger" title={sales(pick.problem)} />
   return (
-    <fieldset className="fw-q-choices">
-      <legend className="fw-q-legend" aria-live="polite">
+    <fieldset className="fw-quo-choices">
+      <legend className="fw-quo-legend" aria-live="polite">
         {pick.results === null ? t('common.loading') : pick.results.length === 0 ? t('from.noInquiries') : t('from.inquiriesFound', { count: pick.results.length })}
       </legend>
       {pick.results === null && <Spinner size={14} />}
@@ -193,10 +193,10 @@ function InquiryStart({ model, actions }: { model: NewFromModel; actions?: NewFr
           onChange={() => actions?.onInquiryPick?.(row.id)}
           title={`${row.number} · ${row.summary || row.products.join(', ') || '—'}`}
           description={
-            <span className="fw-q-tags">
-              <span className="fw-q-hint">{t('from.inquiryLine', { pieces: row.pieces, received: formatDate(row.receivedAt, { locale }) })}</span>
+            <span className="fw-quo-tags">
+              <span className="fw-quo-hint">{t('from.inquiryLine', { pieces: row.pieces, received: formatDate(row.receivedAt, { locale }) })}</span>
               {row.wantedDate && <Tag tone="info">{t('from.wanted', { date: formatDate(`${row.wantedDate}T12:00:00Z`, { locale }) })}</Tag>}
-              {row.products.length > 0 && <span className="fw-q-hint">{row.products.join(' · ')}</span>}
+              {row.products.length > 0 && <span className="fw-quo-hint">{row.products.join(' · ')}</span>}
             </span>
           }
         />
@@ -228,12 +228,12 @@ function Done({ done, onOpen, onClose }: { done: StartDone; onOpen?: (quoteId: s
         </Button>
       }
     >
-      <div className="fw-q-dialog">
-        <p className="fw-q-hint" role="status">
+      <div className="fw-quo-dialog">
+        <p className="fw-quo-hint" role="status">
           {done.lines === null ? t('from.doneBodyInquiry', { number: done.number, from: done.from }) : t('from.doneBody', { number: done.number, from: done.from, count: done.lines })}
         </p>
         <Banner tone="warning" title={t('from.leftTitle', { count: done.leftOut.length })}>
-          <ul className="fw-q-list">
+          <ul className="fw-quo-list">
             {done.leftOut.map((entry, index) => (
               <li key={`${entry.seq}-${entry.size ?? ''}-${index}`}>{say(leftOutWords(entry))}</li>
             ))}

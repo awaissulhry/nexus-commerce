@@ -24,7 +24,7 @@ export function TrackingLinkCardView({ model, actions }: { model: TrackingLinkCa
   return (
     <WithMessages namespaces={['shipment-tracking-link']}>
       {/* The whole row of the tab's card grid: its table needs the width. */}
-      <div className="fw-stl-row">
+      <div className="fw-tracklink-row">
         <CardBody model={model} actions={actions} />
       </div>
     </WithMessages>
@@ -38,10 +38,10 @@ function CardBody({ model, actions }: { model: TrackingLinkCardModel; actions?: 
   if (model.state === 'loading' || (model.state === 'ready' && !read)) {
     return (
       <Card header={t('title')} headingLevel={2}>
-        <div className="fw-stl" aria-busy="true">
+        <div className="fw-tracklink" aria-busy="true">
           <Skeleton width="60%" height={16} />
           <Skeleton height={44} />
-          <p className="fw-stl-hint" role="status">
+          <p className="fw-tracklink-hint" role="status">
             {t('loading')}
           </p>
         </div>
@@ -64,7 +64,7 @@ function CardBody({ model, actions }: { model: TrackingLinkCardModel; actions?: 
   return (
     <Card
       header={
-        <span className="fw-stl-head">
+        <span className="fw-tracklink-head">
           <MapPinned size={16} aria-hidden /> {t('title')}
         </span>
       }
@@ -76,14 +76,14 @@ function CardBody({ model, actions }: { model: TrackingLinkCardModel; actions?: 
         </Button>
       }
     >
-      <div className="fw-stl">
+      <div className="fw-tracklink">
         {read.recipients.length > 0 ? (
-          <p className="fw-stl-hint">{t('to', { names: read.recipients.map((contact) => `${contact.name} (${contact.email})`).join(', ') })}</p>
+          <p className="fw-tracklink-hint">{t('to', { names: read.recipients.map((contact) => `${contact.name} (${contact.email})`).join(', ') })}</p>
         ) : (
-          <p className="fw-stl-hint">{t('noRecipients')}</p>
+          <p className="fw-tracklink-hint">{t('noRecipients')}</p>
         )}
         <MailNowLine hand="link" />
-        <div className="fw-stl-actions">
+        <div className="fw-tracklink-actions">
           <Button size="sm" variant="secondary" heldReason={makeHeld ? t(makeHeld) : null} onClick={() => actions?.onCopy?.()}>
             <Link2 size={14} aria-hidden /> {t('copyLink')}
           </Button>
@@ -92,7 +92,7 @@ function CardBody({ model, actions }: { model: TrackingLinkCardModel; actions?: 
           </Button>
         </div>
         {model.other.open ? (
-          <form className="fw-stl-other" onSubmit={submitOther} noValidate>
+          <form className="fw-tracklink-other" onSubmit={submitOther} noValidate>
             <Field label={t('other.label')} hint={t('other.hint')} error={model.other.problem ? t(`other.problem.${model.other.problem}`) : null}>
               <Input type="email" value={model.other.email} autoComplete="off" onChange={(event) => actions?.onOtherEmail?.(event.target.value)} />
             </Field>
@@ -104,15 +104,15 @@ function CardBody({ model, actions }: { model: TrackingLinkCardModel; actions?: 
           </form>
         ) : null}
         {model.passOn ? (
-          <div className="fw-stl-passon" role="status">
-            <span className="fw-stl-hint">{model.passOn.copied ? t('passOn.copied') : t('passOn.ready')}</span>
-            <code className="fw-stl-url">{model.passOn.url}</code>
+          <div className="fw-tracklink-passon" role="status">
+            <span className="fw-tracklink-hint">{model.passOn.copied ? t('passOn.copied') : t('passOn.ready')}</span>
+            <code className="fw-tracklink-url">{model.passOn.url}</code>
             <div>
               <Button size="sm" variant="quiet" onClick={() => actions?.onCopyAgain?.()}>
                 <Copy size={13} aria-hidden /> {t('passOn.copy')}
               </Button>
             </div>
-            <span className="fw-stl-hint">{t('passOn.once')}</span>
+            <span className="fw-tracklink-hint">{t('passOn.once')}</span>
           </div>
         ) : null}
         <div role="status" aria-live="polite">
@@ -121,7 +121,7 @@ function CardBody({ model, actions }: { model: TrackingLinkCardModel; actions?: 
           {model.outcome?.kind === 'failed' ? <Banner tone="danger" title={t(`outcome.failed.${model.outcome.why}`)} /> : null}
         </div>
         {read.links.length === 0 ? (
-          <p className="fw-stl-hint">{read.held ? t(`held.${read.held}`) : t('none')}</p>
+          <p className="fw-tracklink-hint">{read.held ? t(`held.${read.held}`) : t('none')}</p>
         ) : (
           <SummaryTable
             label={t('title')}
@@ -131,9 +131,9 @@ function CardBody({ model, actions }: { model: TrackingLinkCardModel; actions?: 
               return {
                 id: link.id,
                 cells: [
-                  <span key="to" className="fw-stl-cell">
-                    <span className="fw-stl-ellipsis">{link.email ?? t('passOnRow')}</span>
-                    <span className="fw-stl-sub">{t(`via.${link.via ?? 'OFFICE'}`, { date: formatDate(link.createdAt, { locale }) })}</span>
+                  <span key="to" className="fw-tracklink-cell">
+                    <span className="fw-tracklink-ellipsis">{link.email ?? t('passOnRow')}</span>
+                    <span className="fw-tracklink-sub">{t(`via.${link.via ?? 'OFFICE'}`, { date: formatDate(link.createdAt, { locale }) })}</span>
                   </span>,
                   <Pill key="state" tone={LINK_TONE[link.state]}>
                     {t(`state.${link.state}`)}
@@ -150,8 +150,8 @@ function CardBody({ model, actions }: { model: TrackingLinkCardModel; actions?: 
             stackOnPhone
           />
         )}
-        {read.searches.count > 0 ? <p className="fw-stl-hint">{t('searches', { count: read.searches.count, when: read.searches.lastAt ? formatDateTime(read.searches.lastAt, { locale }) : '—' })}</p> : null}
-        <p className="fw-stl-hint">{t('auto')}</p>
+        {read.searches.count > 0 ? <p className="fw-tracklink-hint">{t('searches', { count: read.searches.count, when: read.searches.lastAt ? formatDateTime(read.searches.lastAt, { locale }) : '—' })}</p> : null}
+        <p className="fw-tracklink-hint">{t('auto')}</p>
       </div>
     </Card>
   )

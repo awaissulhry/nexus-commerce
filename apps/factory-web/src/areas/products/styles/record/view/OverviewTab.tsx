@@ -489,16 +489,16 @@ function MadeSection({ style, model }: { style: StyleView; model: StyleRecordVie
       {route.length === 0 ? (
         <Quiet>{t('overview.made.none')}</Quiet>
       ) : (
-        <ol className="fw-md-route" aria-label={t('overview.made.title')}>
+        <ol className="fw-made-route" aria-label={t('overview.made.title')}>
           {route.map((dept, index) => (
             <Fragment key={`${index}:${dept.no}`}>
-              <li className={`fw-md-tile ${departmentToneClass(dept.tone)}`}>
-                <span className="fw-md-tile-face">
+              <li className={`fw-made-tile ${departmentToneClass(dept.tone)}`}>
+                <span className="fw-made-tile-face">
                   <DepartmentFace dept={dept} name={dept.shortName} />
                 </span>
               </li>
               {index < route.length - 1 && (
-                <li className="fw-md-then" aria-hidden="true">
+                <li className="fw-made-then" aria-hidden="true">
                   <ChevronRight size={14} />
                 </li>
               )}
@@ -508,7 +508,7 @@ function MadeSection({ style, model }: { style: StyleView; model: StyleRecordVie
       )}
       {model.can.bomView && lines.length > 0 && (
         <>
-          <table className="fw-md-table">
+          <table className="fw-made-table">
             <thead>
               <tr>
                 <th scope="col">{t('overview.made.material')}</th>

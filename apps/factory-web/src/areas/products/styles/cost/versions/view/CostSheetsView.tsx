@@ -41,11 +41,11 @@ export const COST_SHEETS_NAMESPACES = [CS_NS, 'products'] as const
 export function CostSheetsView({ model, actions }: { model: CostSheetsModel; actions?: CostSheetsActions }) {
   return (
     <WithMessages namespaces={[...COST_SHEETS_NAMESPACES]}>
-      <div className="fw-st-stack-lg fw-cs">
+      <div className="fw-st-stack-lg fw-csheet">
         {model.steps && <CostStepsCard model={model.steps} actions={actions?.steps} />}
         {model.versions && <VersionsCard model={model.versions} actions={actions?.versions} />}
         {(model.goal || model.bySize) && (
-          <div className="fw-cs-pair">
+          <div className="fw-csheet-pair">
             {model.goal && <TargetPriceCard key={model.goal.sheet?.id ?? 'none'} model={model.goal} actions={actions?.goal} />}
             {model.bySize && <BySizeCard model={model.bySize} actions={actions?.bySize} />}
           </div>

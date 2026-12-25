@@ -142,17 +142,17 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
     const NameCell = ({ data }: ICellRendererParams<PlaceRow>) =>
       data ? (
         <span className="fw-lc-place" style={{ paddingInlineStart: `calc(var(--nds-space-16) * ${data.location.depth})` }}>
-          <Link className="fw-st-link fw-st-wrap" href={recordHref(data.location)}>
+          <Link className="fw-stock-link fw-stock-wrap" href={recordHref(data.location)}>
             {data.location.name}
           </Link>
           {data.above.length > 0 ? (
-            <EntityPath className="fw-st-sub" label={t('lc.col.above')} items={data.above.map((entry) => ({ id: entry.id, name: entry.code }))} />
+            <EntityPath className="fw-stock-sub" label={t('lc.col.above')} items={data.above.map((entry) => ({ id: entry.id, name: entry.code }))} />
           ) : (
-            <span className="fw-st-sub">{t('lc.top')}</span>
+            <span className="fw-stock-sub">{t('lc.top')}</span>
           )}
         </span>
       ) : null
-    const CodeCell = ({ data }: ICellRendererParams<PlaceRow>) => (data ? <span className={data.location.status === 'ARCHIVED' ? 'fw-lc-code fw-st-struck' : 'fw-lc-code'}>{data.location.code}</span> : null)
+    const CodeCell = ({ data }: ICellRendererParams<PlaceRow>) => (data ? <span className={data.location.status === 'ARCHIVED' ? 'fw-lc-code fw-stock-struck' : 'fw-lc-code'}>{data.location.code}</span> : null)
     // B-W2b-327 (design lc-tree "Status (Active / Blocked W2b / Archived)"): a block that holds says its reason, its day or its count.
     const StatusCell = ({ data }: ICellRendererParams<PlaceRow>) => {
       if (!data) return null
@@ -160,14 +160,14 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
       const status = placeStatus(place)
       const block = status === 'BLOCKED' ? place.block! : null
       return (
-        <span className="fw-st-cell">
+        <span className="fw-stock-cell">
           <span>
             <Pill tone={STATUS_TONE[status]}>{w(`wd.loc.status.${status}`)}</Pill>
           </span>
           {block && (
-            <span className="fw-st-sub" title={block.note ?? undefined}>
+            <span className="fw-stock-sub" title={block.note ?? undefined}>
               {block.countNumber ? (
-                <Link className="fw-st-link" href={countHref(model.prefix, block.countNumber)}>
+                <Link className="fw-stock-link" href={countHref(model.prefix, block.countNumber)}>
                   {w('wd.loc.status.byCount', { number: block.countNumber })}
                 </Link>
               ) : block.until ? (
@@ -184,10 +184,10 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
     const DefaultCell = ({ data }: ICellRendererParams<PlaceRow>) => {
       if (!data) return null
       const own = defaultsOf(data.location.id, model.defaults)
-      if (own.length === 0) return <span className="fw-st-sub">—</span>
+      if (own.length === 0) return <span className="fw-stock-sub">—</span>
       const words = own.map((entry) => (entry.itemKind ? w('wd.loc.purposeFor', { purpose: w(`wd.loc.purpose.${entry.purpose}`), kind: w(`wd.loc.itemKind.${entry.itemKind}`) }) : w(`wd.loc.purpose.${entry.purpose}`))).join(' · ')
       return (
-        <span className="fw-st-ellipsis" title={words}>
+        <span className="fw-stock-ellipsis" title={words}>
           {words}
         </span>
       )
@@ -198,22 +198,22 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
       const place = data.location as PlaceView
       const refusal = labelRefusalOf(place)
       if (place.labelCode) return <span className="fw-lc-code">{place.labelCode}</span>
-      return <span className="fw-st-sub">{refusal && place.status === 'ACTIVE' ? w('wd.loc.label.noneKind') : w('wd.loc.label.none')}</span>
+      return <span className="fw-stock-sub">{refusal && place.status === 'ACTIVE' ? w('wd.loc.label.noneKind') : w('wd.loc.label.none')}</span>
     }
     const StockCell = ({ data }: ICellRendererParams<PlaceRow>) => {
       if (!data?.stock) return null
-      if (data.stock.lines === 0) return <span className="fw-st-sub">{t('lc.stock.empty')}</span>
+      if (data.stock.lines === 0) return <span className="fw-stock-sub">{t('lc.stock.empty')}</span>
       const href = movesHref(model.prefix, { siteId: data.location.siteId, locationId: data.location.id })
       return (
-        <span className="fw-st-cell">
-          <Link className="fw-st-link fw-st-num" href={href} title={t('lc.stock.toMoves')}>
+        <span className="fw-stock-cell">
+          <Link className="fw-stock-link fw-stock-num" href={href} title={t('lc.stock.toMoves')}>
             {unitTotals(data.stock.quantities, unit, locale)}
           </Link>
-          <span className="fw-st-sub">{data.stock.hides > 0 ? t('lc.stock.linesHides', { lines: t('lc.stock.lines', { count: data.stock.lines }), hides: stock('hides', { count: data.stock.hides }) }) : t('lc.stock.lines', { count: data.stock.lines })}</span>
+          <span className="fw-stock-sub">{data.stock.hides > 0 ? t('lc.stock.linesHides', { lines: t('lc.stock.lines', { count: data.stock.lines }), hides: stock('hides', { count: data.stock.hides }) }) : t('lc.stock.lines', { count: data.stock.lines })}</span>
         </span>
       )
     }
-    const InsideCell = ({ data }: ICellRendererParams<PlaceRow>) => (data ? <span className="fw-st-num">{data.inside > 0 ? t('lc.inside', { count: data.inside }) : '—'}</span> : null)
+    const InsideCell = ({ data }: ICellRendererParams<PlaceRow>) => (data ? <span className="fw-stock-num">{data.inside > 0 ? t('lc.inside', { count: data.inside }) : '—'}</span> : null)
     return [
       // owr-gh-s2-s4v-warehouse (V12-P06): a long place name ("Seed workshop P2 (our stock th…") and kind ("Quarantine sh…", "Magazzino di
       // riserva") wrap and the row grows to them (AG autoHeight; the row height stays the floor). Place gives 20 (it wraps now) and Code
@@ -301,7 +301,7 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
         description={model.can.manage ? t('lc.empty.body') : t('lc.empty.bodyView')}
         action={
           model.can.manage ? (
-            <span className="fw-st-actions">
+            <span className="fw-stock-actions">
               <Button size="sm" variant="primary" onClick={() => setDialog({ kind: 'new', parentId: null })}>
                 <Plus size={13} aria-hidden /> {t('lc.new.button')}
               </Button>
@@ -351,15 +351,15 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
   const active = all.filter((row) => row.location.status === 'ACTIVE').length
 
   return (
-    <div className="fw-st">
-      <div className="fw-st-head">
-        <span className="fw-st-sub" role="status">
+    <div className="fw-stock">
+      <div className="fw-stock-head">
+        <span className="fw-stock-sub" role="status">
           {model.asOf ? stock('live.updated', { time: formatTime(model.asOf, place) }) : '—'}
           {' · '}
           {stock(`live.${model.live}`)}
           {!model.can.stock ? ` · ${t('lc.stock.noAccess')}` : ''}
         </span>
-        <span className="fw-st-actions">
+        <span className="fw-stock-actions">
           {sites.length > 1 && (
             <Select size="sm" aria-label={stock('common.site')} value={model.site?.id ?? ''} onChange={(event) => actions?.onSite?.(event.target.value)}>
               {sites.map((entry) => (

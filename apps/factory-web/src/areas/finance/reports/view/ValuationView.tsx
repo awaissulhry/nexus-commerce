@@ -127,30 +127,30 @@ function Valuation({ model, actions }: { model: ValuationModel; actions?: Valuat
       if (data.workOrder) {
         const number = data.workOrder.number
         return (
-          <span className="fw-frv-cell">
+          <span className="fw-frep-cell">
             {model.can.workOrders ? (
-              <Link className="fw-frv-link" href={workOrderHref(model.prefix, data.workOrder.id)}>
+              <Link className="fw-frep-link" href={workOrderHref(model.prefix, data.workOrder.id)}>
                 {t('row.wip', { number })}
               </Link>
             ) : (
               <span>{t('row.wip', { number })}</span>
             )}
-            <span className="fw-frv-cell-sub">{data.workOrder.done ? t('row.wipDone') : t('row.wipOpen')}</span>
+            <span className="fw-frep-cell-sub">{data.workOrder.done ? t('row.wipDone') : t('row.wipOpen')}</span>
           </span>
         )
       }
       return (
-        <span className="fw-frv-cell">
-          <span className="fw-frv-ellipsis">{data.item ? `${data.item.code} · ${data.item.name}` : '—'}</span>
-          <span className="fw-frv-cell-sub">{data.colour ? `${data.colour.code} · ${data.colour.name}` : t('row.noColour')}</span>
+        <span className="fw-frep-cell">
+          <span className="fw-frep-ellipsis">{data.item ? `${data.item.code} · ${data.item.name}` : '—'}</span>
+          <span className="fw-frep-cell-sub">{data.colour ? `${data.colour.code} · ${data.colour.name}` : t('row.noColour')}</span>
         </span>
       )
     }
     const LotCell = ({ data }: ICellRendererParams<ValuationRow>) => {
       if (!data) return null
-      if (!data.lot) return <span className="fw-frv-muted">{data.workOrder ? '—' : t('row.noLot')}</span>
+      if (!data.lot) return <span className="fw-frep-muted">{data.workOrder ? '—' : t('row.noLot')}</span>
       return model.can.lots ? (
-        <Link className="fw-frv-link" href={lotHref(model.prefix, data.lot.id)} aria-label={t('row.lotLink', { code: data.lot.code })}>
+        <Link className="fw-frep-link" href={lotHref(model.prefix, data.lot.id)} aria-label={t('row.lotLink', { code: data.lot.code })}>
           {data.lot.code}
         </Link>
       ) : (
@@ -160,30 +160,30 @@ function Valuation({ model, actions }: { model: ValuationModel; actions?: Valuat
     const SiteCell = ({ data }: ICellRendererParams<ValuationRow>) => (data ? <span>{data.site.code}</span> : null)
     const QuantityCell = ({ data }: ICellRendererParams<ValuationRow>) => {
       if (!data) return null
-      if (data.quantity === null) return <span className="fw-frv-muted">—</span>
+      if (data.quantity === null) return <span className="fw-frep-muted">—</span>
       const area = data.areaM2 && data.uom !== 'M2' ? t('row.area', { area: decimalText(data.areaM2, locale, 2) }) : null
       const hides = data.hides > 0 ? t('row.hides', { count: data.hides }) : null
       return (
-        <span className="fw-frv-cell">
-          <span className="fw-frv-num">{`${decimalText(data.quantity, locale)} ${data.uom ?? ''}`.trim()}</span>
-          {(area || hides) && <span className="fw-frv-cell-sub">{[area, hides].filter(Boolean).join(' · ')}</span>}
+        <span className="fw-frep-cell">
+          <span className="fw-frep-num">{`${decimalText(data.quantity, locale)} ${data.uom ?? ''}`.trim()}</span>
+          {(area || hides) && <span className="fw-frep-cell-sub">{[area, hides].filter(Boolean).join(' · ')}</span>}
         </span>
       )
     }
-    const UnitCostCell = ({ data }: ICellRendererParams<ValuationRow>) => (data ? <span className="fw-frv-num">{data.workOrder ? '—' : unitCostText(data.unitCost ?? null, data.currency, locale)}</span> : null)
+    const UnitCostCell = ({ data }: ICellRendererParams<ValuationRow>) => (data ? <span className="fw-frep-num">{data.workOrder ? '—' : unitCostText(data.unitCost ?? null, data.currency, locale)}</span> : null)
     const BasisCell = ({ data }: ICellRendererParams<ValuationRow>) => {
       if (!data) return null
       const basis = basisPhrase(data)
       const words = data.methods.length > 0 ? data.methods.map((method) => t(`basis.method.${method}`)).join(' · ') : t(basis.key, basis.params)
       return (
-        <span className="fw-frv-cell">
+        <span className="fw-frep-cell">
           {/* owr-gh-s2-nl-finance (V03-P18): the chip and the words stay on ONE line (they wrapped to three lines in a two-line row and
               touched the next row); the words end in "…" with the whole sentence as the title. */}
-          <span className="fw-frv-line">
+          <span className="fw-frep-line">
             {data.valued !== 'FULL' && !data.workOrder && <Pill tone={data.valued === 'NONE' ? 'danger' : 'warning'}>{t(`valued.${data.valued}`)}</Pill>}
-            <span className="fw-frv-ellipsis" title={words}>{words}</span>
+            <span className="fw-frep-ellipsis" title={words}>{words}</span>
           </span>
-          <span className="fw-frv-cell-sub">{data.dependsOnMethod ? t('row.dependsOnMethod') : t('row.sameUnderMethod')}</span>
+          <span className="fw-frep-cell-sub">{data.dependsOnMethod ? t('row.dependsOnMethod') : t('row.sameUnderMethod')}</span>
         </span>
       )
     }
@@ -208,7 +208,7 @@ function Valuation({ model, actions }: { model: ValuationModel; actions?: Valuat
 
   if (!model.can.view) {
     return (
-      <div className="fw-frv">
+      <div className="fw-frep">
         <EmptyState title={t('noAccess.title')} description={t('noAccess.body')} />
       </div>
     )
@@ -260,11 +260,11 @@ function Valuation({ model, actions }: { model: ValuationModel; actions?: Valuat
   const notes = valuation ? reportNotes(valuation, model.can) : []
 
   return (
-    <div className="fw-frv">
-      <div className="fw-frv-band" role="group" aria-label={t('band.label')}>
-        <span className="fw-frv-inline">
-          <span className="fw-frv-muted">{t('band.asAt')}</span>
-          <span className="fw-frv-date">
+    <div className="fw-frep">
+      <div className="fw-frep-band" role="group" aria-label={t('band.label')}>
+        <span className="fw-frep-inline">
+          <span className="fw-frep-muted">{t('band.asAt')}</span>
+          <span className="fw-frep-date">
             <DateField value={asOfDay ?? model.today} max={model.today} locale={locale === 'it' ? 'it-IT' : 'en-GB'} ariaLabel={t('band.asAtLabel')} onChange={(value) => value && actions?.onAsOf?.(value === model.today ? null : value)} />
           </span>
           {asOfDay && (
@@ -272,7 +272,7 @@ function Valuation({ model, actions }: { model: ValuationModel; actions?: Valuat
               {t('band.today')}
             </Button>
           )}
-          {model.readAt !== null ? <span className="fw-frv-muted">{t('band.readAt', { time: formatTime(model.readAt, { locale }) })}</span> : <span className="fw-frv-muted">{t('band.reading')}</span>}
+          {model.readAt !== null ? <span className="fw-frep-muted">{t('band.readAt', { time: formatTime(model.readAt, { locale }) })}</span> : <span className="fw-frep-muted">{t('band.reading')}</span>}
           <Tag tone={model.live === 'live' ? 'success' : model.live === 'offline' ? 'warning' : 'neutral'}>{t(`live.${model.live}`)}</Tag>
         </span>
         <Menu
@@ -286,23 +286,23 @@ function Valuation({ model, actions }: { model: ValuationModel; actions?: Valuat
         />
       </div>
 
-      <div className="fw-frv-scope" role="group" aria-label={t('scope.label')}>
+      <div className="fw-frep-scope" role="group" aria-label={t('scope.label')}>
         <Checkbox checked={model.address.group} onChange={(event) => actions?.onGroup?.(event.target.checked)} label={t('scope.group')} />
-        <span className="fw-frv-muted">{t('scope.privacy')}</span>
+        <span className="fw-frep-muted">{t('scope.privacy')}</span>
       </div>
 
-      <div className="fw-frv-top">
-        <Card padded className="fw-frv-card">
-          <h2 className="fw-frv-h2">{t('method.title')}</h2>
-          {method ? <p className="fw-frv-muted">{t(method.key)}</p> : <p className="fw-frv-muted">{t('band.reading')}</p>}
-          <p className="fw-frv-muted">{t('method.ledger')}</p>
+      <div className="fw-frep-top">
+        <Card padded className="fw-frep-card">
+          <h2 className="fw-frep-h2">{t('method.title')}</h2>
+          {method ? <p className="fw-frep-muted">{t(method.key)}</p> : <p className="fw-frep-muted">{t('band.reading')}</p>}
+          <p className="fw-frep-muted">{t('method.ledger')}</p>
           <Banner tone="warning" title={t('method.accountant')} />
-          {!model.can.cost && <p className="fw-frv-muted">{t('method.noCost')}</p>}
+          {!model.can.cost && <p className="fw-frep-muted">{t('method.noCost')}</p>}
         </Card>
-        <Card padded className="fw-frv-card">
-          <div className="fw-frv-card-head">
-            <h2 className="fw-frv-h2">{t('totals.title')}</h2>
-            <span className="fw-frv-muted">{t('totals.asAt', { day: dayText(valuation?.asOfDay ?? asOfDay ?? model.today) })}</span>
+        <Card padded className="fw-frep-card">
+          <div className="fw-frep-card-head">
+            <h2 className="fw-frep-h2">{t('totals.title')}</h2>
+            <span className="fw-frep-muted">{t('totals.asAt', { day: dayText(valuation?.asOfDay ?? asOfDay ?? model.today) })}</span>
           </div>
           {valuation ? (
             <>
@@ -326,7 +326,7 @@ function Valuation({ model, actions }: { model: ValuationModel; actions?: Valuat
                 ]}
               />
               {notes.length > 0 && (
-                <ul className="fw-frv-notes">
+                <ul className="fw-frep-notes">
                   {notes.map((note) => (
                     <li key={note.key}>{t(note.key, { ...note.params, residue: moneyText(valuation.residue ?? null, valuation.currency, locale) })}</li>
                   ))}
@@ -334,9 +334,9 @@ function Valuation({ model, actions }: { model: ValuationModel; actions?: Valuat
               )}
             </>
           ) : model.valuation.problem ? (
-            <p className="fw-frv-muted">{t('totals.failed')}</p>
+            <p className="fw-frep-muted">{t('totals.failed')}</p>
           ) : (
-            <p className="fw-frv-muted" role="status">
+            <p className="fw-frep-muted" role="status">
               {t('common.loading')}
             </p>
           )}
@@ -344,7 +344,7 @@ function Valuation({ model, actions }: { model: ValuationModel; actions?: Valuat
       </div>
 
       {model.valuation.slow && !valuation && !model.valuation.problem && (
-        <p className="fw-frv-muted" role="status">
+        <p className="fw-frep-muted" role="status">
           {t('list.slow')}
         </p>
       )}
@@ -378,7 +378,7 @@ function Valuation({ model, actions }: { model: ValuationModel; actions?: Valuat
 
       {help && (
         <Modal open onClose={() => setHelp(false)} title={t('keys.title')} size="sm">
-          <ul className="fw-frv-notes">
+          <ul className="fw-frep-notes">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={`${entry.keys.join('+')}-${entry.does}`}>
                 <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
@@ -399,13 +399,13 @@ function ValueCell({ data }: ICellRendererParams<ValuationRow>) {
   if (!data) return null
   const text = moneyText(data.value ?? null, data.currency ?? context.currency ?? null, locale)
   const key = layerKeyOf(data, context.asOfDay, context.can)
-  if (!key) return <span className="fw-frv-num">{text}</span>
+  if (!key) return <span className="fw-frep-num">{text}</span>
   const id = rowId(data)
   const open = context.howValued?.key === id
   const label = data.lot ? t('how.openLot', { code: data.lot.code }) : t('how.openItem', { code: data.item?.code ?? '' })
   return (
     <DetailPopover
-      trigger={<span className="fw-frv-value-trigger">{text}</span>}
+      trigger={<span className="fw-frep-value-trigger">{text}</span>}
       triggerLabel={`${text} · ${label}`}
       label={t('how.title')}
       hoverDelay={0}

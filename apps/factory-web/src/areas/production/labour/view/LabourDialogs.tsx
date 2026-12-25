@@ -61,8 +61,8 @@ function RejectDialog({ model, dialog, actions }: { model: LabourModel; dialog: 
         </>
       }
     >
-      <div className="fw-lb-form">
-        <p className="fw-lb-text">{t(`reject.body.${dialog.target.kind}`)}</p>
+      <div className="fw-labour-form">
+        <p className="fw-labour-text">{t(`reject.body.${dialog.target.kind}`)}</p>
         {dialog.problem && <Banner tone="danger" title={say(t, dialog.problem)} />}
         <Field label={t('reject.reason')} required hint={t('reject.reasonHint')}>
           <Textarea rows={3} value={dialog.reason} limit={reasonLimits(dialog.target.kind).max} disabled={model.busy} onChange={(event) => actions?.onDialog?.({ ...dialog, reason: event.target.value, problem: null })} />
@@ -98,7 +98,7 @@ function AnswerDialog({ model, dialog, actions }: { model: LabourModel; dialog: 
         </>
       }
     >
-      <div className="fw-lb-form">
+      <div className="fw-labour-form">
         {dialog.problem && <Banner tone="danger" title={say(t, dialog.problem)} />}
         <Field label={t('answer.outcome')}>
           <SegmentedControl size="sm" ariaLabel={t('answer.outcome')} value={dialog.draft.outcome} onChange={(value) => set({ outcome: value as DisputeOutcome })} options={DISPUTE_OUTCOMES.map((outcome) => ({ value: outcome, label: t(`answer.outcomes.${outcome}`) }))} />
@@ -106,10 +106,10 @@ function AnswerDialog({ model, dialog, actions }: { model: LabourModel; dialog: 
         <Field label={t('answer.words')} required hint={t('answer.wordsHint')}>
           <Textarea rows={3} value={dialog.draft.answer} limit={LABOUR_LIMITS.answer} disabled={model.busy} onChange={(event) => set({ answer: event.target.value })} />
         </Field>
-        {upheld && dispute && !onBlock && <p className="fw-lb-hint">{t('answer.reportHint')}</p>}
+        {upheld && dispute && !onBlock && <p className="fw-labour-hint">{t('answer.reportHint')}</p>}
         {upheld && onBlock && (
-          <div className="fw-lb-form">
-            <p className="fw-lb-hint">{t('answer.blockHint')}</p>
+          <div className="fw-labour-form">
+            <p className="fw-labour-hint">{t('answer.blockHint')}</p>
             <Field label={t('detail.code')}>
               <Select value={dialog.draft.fix.codeId} disabled={model.busy || !model.codes} onChange={(event) => fix({ codeId: event.target.value })}>
                 <option value="">{t('answer.sameCode', { code: codeWords(dispute?.record?.code ?? null, model.codes, locale) ?? '—' })}</option>
@@ -155,17 +155,17 @@ function CloseDialog({ model, dialog, actions }: { model: LabourModel; dialog: E
         </>
       }
     >
-      <div className="fw-lb-form">
+      <div className="fw-labour-form">
         {one ? (
-          <p className="fw-lb-text">{t('close.day', { line: one.lineName || one.lineCode, day: dayText(one.workDate, locale, model.timeZone) })}</p>
+          <p className="fw-labour-text">{t('close.day', { line: one.lineName || one.lineCode, day: dayText(one.workDate, locale, model.timeZone) })}</p>
         ) : (
-          <ul className="fw-lb-list">
+          <ul className="fw-labour-list">
             {dialog.days.map((day) => (
               <li key={`${day.lineId}:${day.workDate}`}>{t('close.dayLine', { line: day.lineCode, day: dayText(day.workDate, locale, model.timeZone) })}</li>
             ))}
           </ul>
         )}
-        <p className="fw-lb-text">{t('close.body')}</p>
+        <p className="fw-labour-text">{t('close.body')}</p>
         {dialog.problem && <Banner tone="danger" title={say(t, dialog.problem)} />}
         <Field label={t('close.note')} hint={t('close.noteHint')}>
           <Textarea rows={2} value={dialog.note} limit={LABOUR_LIMITS.note} disabled={model.busy} onChange={(event) => actions?.onDialog?.({ ...dialog, note: event.target.value, problem: null })} />
@@ -194,8 +194,8 @@ function ReopenDialog({ model, dialog, actions }: { model: LabourModel; dialog: 
         </>
       }
     >
-      <div className="fw-lb-form">
-        <p className="fw-lb-text">{t('reopen.body', { day: dayText(dialog.day.workDate, locale, model.timeZone) })}</p>
+      <div className="fw-labour-form">
+        <p className="fw-labour-text">{t('reopen.body', { day: dayText(dialog.day.workDate, locale, model.timeZone) })}</p>
         {dialog.problem && <Banner tone="danger" title={say(t, dialog.problem)} />}
         <Field label={t('reopen.reason')} required hint={t('reopen.reasonHint')}>
           <Textarea rows={3} value={dialog.reason} limit={LABOUR_LIMITS.reason} disabled={model.busy} onChange={(event) => actions?.onDialog?.({ ...dialog, reason: event.target.value, problem: null })} />
@@ -224,8 +224,8 @@ function FindDialog({ model, dialog, actions }: { model: LabourModel; dialog: Ex
         </>
       }
     >
-      <div className="fw-lb-form">
-        <p className="fw-lb-text">{t('find.body')}</p>
+      <div className="fw-labour-form">
+        <p className="fw-labour-text">{t('find.body')}</p>
         <Field label={t('find.name')}>
           <Input type="search" leadingIcon={<Search size={13} aria-hidden />} value={dialog.query} onChange={(event) => actions?.onFind?.(event.target.value)} />
         </Field>
@@ -233,9 +233,9 @@ function FindDialog({ model, dialog, actions }: { model: LabourModel; dialog: Ex
         {hits?.status === 'error' && <Banner tone="danger" title={t(hits.problem)} />}
         {hits?.status === 'ready' &&
           (hits.value.length === 0 ? (
-            <p className="fw-lb-hint">{t('find.none')}</p>
+            <p className="fw-labour-hint">{t('find.none')}</p>
           ) : (
-            <ul className="fw-lb-hits">
+            <ul className="fw-labour-hits">
               {hits.value.map((person) => (
                 <li key={person.id}>
                   <Button size="sm" variant={dialog.person?.id === person.id ? 'tonal' : 'quiet'} aria-pressed={dialog.person?.id === person.id} onClick={() => actions?.onDialog?.({ ...dialog, person })}>
@@ -293,8 +293,8 @@ function SheetDialog({ model, dialog, actions }: { model: LabourModel; dialog: E
         )
       }
     >
-      <div className="fw-lb-form">
-        <p className="fw-lb-text">{name ? t('sheet.who', { name, day }) : t('sheet.whoHidden', { day })}</p>
+      <div className="fw-labour-form">
+        <p className="fw-labour-text">{name ? t('sheet.who', { name, day }) : t('sheet.whoHidden', { day })}</p>
         <PrivacyNote level="individual" variant="panel" text={t('sheet.level')} whoMore={t('sheet.logged')} labels={ds.privacyNote} />
         {dialog.problem && <Banner tone="danger" title={say(t, dialog.problem)} />}
         {dialog.access.status === 'loading' && <Skeleton height={64} />}
@@ -343,9 +343,9 @@ function SheetDialog({ model, dialog, actions }: { model: LabourModel; dialog: E
               />
             )}
             {sheet.sheet.exceptions.length > 0 && (
-              <section className="fw-lb-section" aria-label={t('sheet.exceptions')}>
-                <h3 className="fw-lb-h3">{t('sheet.exceptions')}</h3>
-                <ul className="fw-lb-list">
+              <section className="fw-labour-section" aria-label={t('sheet.exceptions')}>
+                <h3 className="fw-labour-h3">{t('sheet.exceptions')}</h3>
+                <ul className="fw-labour-list">
                   {sheet.sheet.exceptions.map((entry) => (
                     <li key={entry.kind}>{t(`exception.${entry.kind}`, { count: entry.count })}</li>
                   ))}
@@ -364,12 +364,12 @@ function SheetDialog({ model, dialog, actions }: { model: LabourModel; dialog: E
               />
             )}
             {sheet.edits.length > 0 && (
-              <section className="fw-lb-section" aria-label={t('sheet.edits')}>
-                <h3 className="fw-lb-h3">{t('sheet.edits')}</h3>
+              <section className="fw-labour-section" aria-label={t('sheet.edits')}>
+                <h3 className="fw-labour-h3">{t('sheet.edits')}</h3>
                 {sheet.edits.map((edit) => (
-                  <div key={edit.id} className="fw-lb-edit">
+                  <div key={edit.id} className="fw-labour-edit">
                     <ChangeList changes={edit.changes} words={words} />
-                    <span className="fw-lb-sub">
+                    <span className="fw-labour-sub">
                       {formatDateTime(edit.at, place)} · {edit.reason}
                     </span>
                   </div>
@@ -393,7 +393,7 @@ function KeysDialog({ onClose }: { onClose: () => void }) {
   ]
   return (
     <Modal open onClose={onClose} title={t('keys.title')} size="sm">
-      <dl className="fw-lb-keys">
+      <dl className="fw-labour-keys">
         {listKeys(own, true).map((entry) => (
           <div key={entry.keys.join('+')}>
             <dt>

@@ -501,7 +501,7 @@ function MeasureLine({ toMeasure, base, bundleId, leftOut }: { readonly toMeasur
   const tb = useT(BASKET_NS)
   const fw = useFloorWords(BASKET_NS)
   return (
-    <div className="fw-bk-needs fw-ms-card" data-tone={toMeasure.paper ? 'info' : 'warning'} role="note">
+    <div className="fw-bk-needs fw-bmeas-card" data-tone={toMeasure.paper ? 'info' : 'warning'} role="note">
       <Ruler aria-hidden="true" />
       <div className="fw-bk-needs-text">
         <span className="fw-bk-needs-title">{fw(toMeasure.paper ? 'measure.paper' : 'measure.noPaper')}</span>

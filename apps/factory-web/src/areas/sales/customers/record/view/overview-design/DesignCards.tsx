@@ -74,8 +74,8 @@ const orderPath = (prefix: string, id: string, tab: 'changes' | 'overview') => `
 function More({ summary, children }: { summary: string; children: ReactNode }) {
   if (children === null || children === undefined || children === false) return null
   return (
-    <Disclosure className="fw-cov-more" summary={summary}>
-      <div className="fw-cov-moreb">{children}</div>
+    <Disclosure className="fw-covd-more" summary={summary}>
+      <div className="fw-covd-moreb">{children}</div>
     </Disclosure>
   )
 }
@@ -97,21 +97,21 @@ export function AsksDesignCard({ model, more }: { model: DesignCardsModel; more?
   return (
     <OverviewCard icon={<ArrowLeftRight aria-hidden />} tone={tone} title={t('orders:overview.requests.title')} count={null} answer={answer}>
       {asks.rows.length > 0 ? (
-        <ul className="fw-cov-rows" aria-label={t('orders:overview.requests.title')}>
+        <ul className="fw-covd-rows" aria-label={t('orders:overview.requests.title')}>
           {asks.rows.map((row) => {
             const parts = sidesOf(row).map((side) => t(`customers.overview.design.asks.side.${side}`, { customer }))
             return (
               <li key={row.orderId}>
-                <Link className="fw-cov-row" href={orderPath(prefix, row.orderId, 'changes')}>
+                <Link className="fw-covd-row" href={orderPath(prefix, row.orderId, 'changes')}>
                   <RecordPicture source="order" recordId={row.orderId} number={row.number} size="cell" read={pictures} />
-                  <span className="fw-cov-grow">
+                  <span className="fw-covd-grow">
                     <span>
                       <b>{row.number}</b>
                     </span>
                     <small>{parts.join(' · ')}</small>
                   </span>
                   {row.mine ? <span className={`fw-oc-flag ${departmentToneClass('blue')}`}>{t('order-record-flow:lm.draft.yourTurn')}</span> : null}
-                  <ChevronRight size={15} aria-hidden className="fw-cov-go" />
+                  <ChevronRight size={15} aria-hidden className="fw-covd-go" />
                 </Link>
               </li>
             )
@@ -146,11 +146,11 @@ export function PeopleDesignCard({ model, more }: { model: DesignCardsModel; mor
       {faces === null ? (
         <Skeleton height={44} />
       ) : faces.length > 0 ? (
-        <ul className="fw-cov-ppl" aria-label={t('customers.overview.people.title')}>
+        <ul className="fw-covd-ppl" aria-label={t('customers.overview.people.title')}>
           {faces.map((face) => (
-            <li key={face.key} className="fw-cov-face">
+            <li key={face.key} className="fw-covd-face">
               <PeoplePicture source={{ name: face.name }} size="md" nameBeside />
-              <span className="fw-cov-face-words">
+              <span className="fw-covd-face-words">
                 <b>{face.name}</b>
                 <small>{subOf(face)}</small>
               </span>
@@ -171,12 +171,12 @@ export function DatesDesignCard({ model, more }: { model: DesignCardsModel; more
   return (
     <OverviewCard icon={<Calendar aria-hidden />} tone={late ? 'red' : 'emerald'} title={t('customers.overview.dates.title')} count={rows && rows.length > 0 ? rows.length : null} answer={rows === null ? t('customers.overview.design.dates.reading') : rows.length === 0 ? t('customers.overview.design.dates.none') : undefined}>
       {rows && rows.length > 0 ? (
-        <ul className="fw-cov-rows" aria-label={t('customers.overview.dates.title')}>
+        <ul className="fw-covd-rows" aria-label={t('customers.overview.dates.title')}>
           {rows.map((row) => (
             <li key={row.id}>
-              <Link className="fw-cov-row" href={orderPath(model.prefix, row.id, 'overview')}>
+              <Link className="fw-covd-row" href={orderPath(model.prefix, row.id, 'overview')}>
                 <RecordPicture source="order" recordId={row.id} number={row.number} picture={row.order.picture} styleCount={row.order.styleCount} size="cell" read={model.pictures} />
-                <span className="fw-cov-grow">
+                <span className="fw-covd-grow">
                   <span>
                     <b>{formatDate(`${row.promise}T12:00:00Z`, { locale })}</b> · {row.number}
                   </span>
@@ -197,7 +197,7 @@ export function DatesDesignCard({ model, more }: { model: DesignCardsModel; more
                     {t('orders-sheet:office.chip.late')}
                   </span>
                 ) : null}
-                <ChevronRight size={15} aria-hidden className="fw-cov-go" />
+                <ChevronRight size={15} aria-hidden className="fw-covd-go" />
               </Link>
             </li>
           ))}
@@ -214,13 +214,13 @@ export function LinkedDesignCard({ model, more }: { model: DesignCardsModel; mor
   const { agreed, onChat, orders, workHref } = model.linked
   return (
     <OverviewCard icon={<Link2 aria-hidden />} tone="violet" title={t('customers.overview.linked.title')}>
-      <ul className="fw-cov-rows" aria-label={t('customers.overview.linked.title')}>
+      <ul className="fw-covd-rows" aria-label={t('customers.overview.linked.title')}>
         {agreed ? (
           <li>
-            <Link className="fw-cov-row" href={agreed.href}>
-              <Tag size={15} aria-hidden className="fw-cov-ic" />
-              <span className="fw-cov-grow">{t('order-record-flow:linked.agreed', { year: agreed.year })}</span>
-              <ChevronRight size={15} aria-hidden className="fw-cov-go" />
+            <Link className="fw-covd-row" href={agreed.href}>
+              <Tag size={15} aria-hidden className="fw-covd-ic" />
+              <span className="fw-covd-grow">{t('order-record-flow:linked.agreed', { year: agreed.year })}</span>
+              <ChevronRight size={15} aria-hidden className="fw-covd-go" />
             </Link>
           </li>
         ) : null}
@@ -228,24 +228,24 @@ export function LinkedDesignCard({ model, more }: { model: DesignCardsModel; mor
           <li>
             <button
               type="button"
-              className="fw-cov-row"
+              className="fw-covd-row"
               onClick={() => {
                 onChat()
                 frame?.showThread?.()
               }}
             >
-              <MessageSquare size={15} aria-hidden className="fw-cov-ic" />
-              <span className="fw-cov-grow">{t('customers.overview.design.linked.chat')}</span>
-              <ChevronRight size={15} aria-hidden className="fw-cov-go" />
+              <MessageSquare size={15} aria-hidden className="fw-covd-ic" />
+              <span className="fw-covd-grow">{t('customers.overview.design.linked.chat')}</span>
+              <ChevronRight size={15} aria-hidden className="fw-covd-go" />
             </button>
           </li>
         ) : null}
         {orders !== null ? (
           <li>
-            <Link className="fw-cov-row" href={workHref}>
-              <ShoppingBag size={15} aria-hidden className="fw-cov-ic" />
-              <span className="fw-cov-grow">{t('customers.overview.design.linked.orders', { count: orders })}</span>
-              <ChevronRight size={15} aria-hidden className="fw-cov-go" />
+            <Link className="fw-covd-row" href={workHref}>
+              <ShoppingBag size={15} aria-hidden className="fw-covd-ic" />
+              <span className="fw-covd-grow">{t('customers.overview.design.linked.orders', { count: orders })}</span>
+              <ChevronRight size={15} aria-hidden className="fw-covd-go" />
             </Link>
           </li>
         ) : null}
@@ -260,10 +260,10 @@ export function FactsDesignCard({ model, more }: { model: DesignCardsModel; more
   const { code, country, since, incoterm } = model.facts
   return (
     <OverviewCard icon={<FileText aria-hidden />} tone="slate" title={t('customers.overview.facts.title')}>
-      <dl className="fw-cov-kv">
+      <dl className="fw-covd-kv">
         <div>
           <dt>{t('field.code')}</dt>
-          <dd className="fw-cov-mono">{code}</dd>
+          <dd className="fw-covd-mono">{code}</dd>
         </div>
         <div>
           <dt>{t('field.country')}</dt>

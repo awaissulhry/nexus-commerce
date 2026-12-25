@@ -86,34 +86,34 @@ function Dialog({ model, actions }: { model: HoldDialogModel; actions?: HoldActi
         </>
       }
     >
-      <div className="fw-dy-form">
+      <div className="fw-sdaily-form">
         {model.problem && <Banner tone="danger" title={say(model.problem)} />}
         {model.preview.problem && <Banner tone="danger" title={t('hold.previewFailed')} />}
         {model.reasons.problem && <Banner tone="danger" title={t('hold.reasonsFailed')} />}
-        <p className="fw-dy-hint">{t('hold.intro')}</p>
+        <p className="fw-sdaily-hint">{t('hold.intro')}</p>
         <Field label={t('hold.subjects')}>
-          <ul className="fw-dy-list">
+          <ul className="fw-sdaily-list">
             {model.subjects.map((subject) => {
               const seen = preview?.subjects.find((entry) => entry.id === subject.id)
               const problem = seen ? subjectProblemKey(seen) : null
               return (
                 <li key={subject.id}>
-                  <span className="fw-dy-code">{subject.code}</span>
-                  <span className="fw-st-num">{subject.hides > 0 ? t('hold.reachHides', { count: subject.hides, area: unitTotals(subject.stock, unitWord, locale) }) : unitTotals(subject.stock, unitWord, locale)}</span>
-                  <span className="fw-dy-out">{!preview ? '' : problem ? t(problem) : t('hold.subjectOk')}</span>
+                  <span className="fw-sdaily-code">{subject.code}</span>
+                  <span className="fw-stock-num">{subject.hides > 0 ? t('hold.reachHides', { count: subject.hides, area: unitTotals(subject.stock, unitWord, locale) }) : unitTotals(subject.stock, unitWord, locale)}</span>
+                  <span className="fw-sdaily-out">{!preview ? '' : problem ? t(problem) : t('hold.subjectOk')}</span>
                 </li>
               )
             })}
           </ul>
         </Field>
-        {model.leftOut > 0 && <p className="fw-dy-hint">{t('hold.leftOut', { count: model.leftOut })}</p>}
+        {model.leftOut > 0 && <p className="fw-sdaily-hint">{t('hold.leftOut', { count: model.leftOut })}</p>}
         {!preview && !model.preview.problem && (
-          <p className="fw-dy-row fw-dy-hint" role="status">
+          <p className="fw-sdaily-row fw-sdaily-hint" role="status">
             <Spinner size={12} /> {t('hold.preview')}
           </p>
         )}
-        <p className="fw-dy-strong">{t('hold.reach', { stock: reach })}</p>
-        <p className="fw-dy-hint" role="status">
+        <p className="fw-sdaily-strong">{t('hold.reach', { stock: reach })}</p>
+        <p className="fw-sdaily-hint" role="status">
           {model.reservedBy.value === null
             ? model.reservedBy.problem
               ? ''
@@ -151,9 +151,9 @@ function Dialog({ model, actions }: { model: HoldDialogModel; actions?: HoldActi
             )}
           </>
         ) : preview ? (
-          <p className="fw-dy-hint">{t('hold.quarantineNone')}</p>
+          <p className="fw-sdaily-hint">{t('hold.quarantineNone')}</p>
         ) : null}
-        <p className="fw-dy-hint">{t('hold.reversal')}</p>
+        <p className="fw-sdaily-hint">{t('hold.reversal')}</p>
       </div>
     </Modal>
   )

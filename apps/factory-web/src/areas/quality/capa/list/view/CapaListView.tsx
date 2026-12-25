@@ -273,7 +273,7 @@ function CapaList({ model, actions }: { model: CapaListModel; actions?: CapaList
   )
 
   return (
-    <div className="fw-q fw-capa">
+    <div className="fw-q fw-capture">
       <PageHead
         intro={t('list.intro')}
         status={<Freshness asOf={model.asOf} live={model.live} />}

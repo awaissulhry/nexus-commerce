@@ -83,7 +83,7 @@ export function HistoryView({ model, actions }: { readonly model: HistoryModel; 
   const hidden = hiddenSites(rows ?? [], model.sites)
 
   return (
-    <div className="fw-wh">
+    <div className="fw-whist">
       <PageBand title={t('head.title')} line={t('head.line')} />
       <ProductionTabs active="history" />
       {model.cut ? <Banner tone="warning" title={t('list.cut')} /> : null}
@@ -95,7 +95,7 @@ export function HistoryView({ model, actions }: { readonly model: HistoryModel; 
         count={rows ? t(model.more ? 'list.countMore' : 'list.count', { count: rows.length }) : '—'}
         filter={bar}
         search={<Input size="sm" type="search" leadingIcon={<Search size={13} aria-hidden />} aria-label={t('list.search')} placeholder={t('list.search')} {...search.field} />}
-        tools={<span className="fw-wh-since">{t('list.since')}</span>}
+        tools={<span className="fw-whist-since">{t('list.since')}</span>}
         selection={{ selected, onChange: setSelected, actions: null, exportSelected: true }}
         updates={model.updates > 0 ? { count: model.updates, onShow: () => actions?.onShowUpdates() } : null}
         more={model.more && rows?.length ? { label: t('list.more'), onMore: () => actions?.onMore() } : null}
@@ -154,7 +154,7 @@ function useColumns(departments: readonly Department[], short: ShortNames): ColD
       text('to', (row) => personWords(row.to, locale, short), 72, 0.4, { tooltipValueGetter: (params) => whole(params.data?.to) }),
       text('from', (row) => personWords(row.from, locale, short), 84, 0.4, { tooltipValueGetter: (params) => whole(params.data?.from) }),
       text('by', (row) => byWords(row, t, locale, short), 108, 0.6, { tooltipValueGetter: (params) => whole(params.data?.by) }),
-      text('note', (row) => noteWords(row, t, reasonT, { locale }), 154, 1.6, { cellClass: 'fw-wh-note', valueFormatter: (params) => (params.value as string) ?? '', tooltipValueGetter: (params) => (params.value as string) || null }),
+      text('note', (row) => noteWords(row, t, reasonT, { locale }), 154, 1.6, { cellClass: 'fw-whist-note', valueFormatter: (params) => (params.value as string) ?? '', tooltipValueGetter: (params) => (params.value as string) || null }),
     ]
   }, [t, reasonT, locale, departments, short])
 }
@@ -163,16 +163,16 @@ function useColumns(departments: readonly Department[], short: ShortNames): ColD
 function Act({ row }: { readonly row: HistoryRow }) {
   const locale = useLocale()
   return (
-    <span className="fw-wh-act">
-      <span className={`fw-wh-dot is-${ACT_TONE[row.act]}`} aria-hidden />
-      <span className="fw-wh-act-t">{actWords(locale, row.act)}</span>
+    <span className="fw-whist-act">
+      <span className={`fw-whist-dot is-${ACT_TONE[row.act]}`} aria-hidden />
+      <span className="fw-whist-act-t">{actWords(locale, row.act)}</span>
     </span>
   )
 }
 
 function Basket({ row }: { readonly row: HistoryRow }) {
   const locale = useLocale()
-  return <span className={row.basket ? 'fw-wh-code' : 'fw-wh-grey'}>{basketWords(row, locale)}</span>
+  return <span className={row.basket ? 'fw-whist-code' : 'fw-whist-grey'}>{basketWords(row, locale)}</span>
 }
 
 function departmentText(row: HistoryRow, locale: string, all: string): string {
@@ -188,13 +188,13 @@ function Where({ row, departments }: { readonly row: HistoryRow; readonly depart
   const look = departments.find((one) => one.id === departmentOf(row).department?.id)
   if (look && !isTeamAct(row)) return <DeptChip dept={look} />
   const words = departmentText(row, locale, t('list.all'))
-  return words ? <span className="fw-wh-grey">{words}</span> : null
+  return words ? <span className="fw-whist-grey">{words}</span> : null
 }
 
 /** A card's second line: the basket, its order, the department. */
 function CardPlace({ row, departments }: { readonly row: HistoryRow; readonly departments: readonly Department[] }) {
   return (
-    <span className="fw-wh-place">
+    <span className="fw-whist-place">
       <Basket row={row} />
       {row.order?.number ? <span>{row.order.number}</span> : null}
       {isTeamAct(row) ? null : <Where row={row} departments={departments} />}
@@ -211,7 +211,7 @@ function CardPeople({ row, short }: { readonly row: HistoryRow; readonly short: 
   const named = (side: 'to' | 'from') => (row[side] ? <span>{t(`card.${side}`)} <b>{personWords(row[side], locale, short)}</b></span> : null)
   const team = isTeamAct(row) && row.team?.name ? <b>{row.team.name}</b> : null
   return (
-    <span className="fw-wh-people">
+    <span className="fw-whist-people">
       {row.to || row.from || team ? (
         <span>
           {named('to')}
