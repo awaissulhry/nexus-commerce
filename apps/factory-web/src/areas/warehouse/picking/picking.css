@@ -210,11 +210,7 @@ div.fw-pk-sheet-place {
 }
 
 @media print {
-  .fw-topbar,
-  .h10-rail,
-  .fw-office-subheader,
-  .nds-bottombar,
-  .fw-system-banner,
+  .fw-office-page:has(.fw-pk-print-button) > .fw-office-subheader,
   .fw-pk-print-button {
     display: none !important;
   }

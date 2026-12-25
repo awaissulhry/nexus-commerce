@@ -131,7 +131,7 @@
   overflow: visible;
 }
 
-.nds-ag-wrap .ag-header-cell.is-compact .ag-header-cell-text {
+.nds-ag-wrap .ag-header-cell.fw-rs-head-compact .ag-header-cell-text {
   font-size: var(--nds-font-size-xs);
 }
 
@@ -186,7 +186,7 @@
 
 /* The month: a letter in a narrow column. */
 .nds-ag-wrap .ag-cell.fw-rs-day.is-compact,
-.nds-ag-wrap .ag-header-cell.is-compact {
+.nds-ag-wrap .ag-header-cell.fw-rs-head-compact {
   padding-inline: var(--nds-space-4);
 }
 
@@ -358,11 +358,7 @@
   }
 }
 @media print {
-  .fw-topbar,
-  .h10-rail,
-  .fw-office-subheader,
-  .nds-bottombar,
-  .fw-system-banner,
+  .fw-office-page:has(.fw-rs-print-button) > .fw-office-subheader,
   .fw-rs-print-button {
     display: none !important;
   }

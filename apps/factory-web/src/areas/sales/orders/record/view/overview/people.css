@@ -3,14 +3,6 @@
    lib/record-overview/record-overview.css; Linked records' identical rules merged into it). Here only the supervisor's own
    doors: SupervisorFact's row face draws them itself. Layout only, tokens only. */
 
-@container fw-so-ov-card (max-width: 479px) {
-  /* F-OO-132: the supervisor's doors (SupervisorFact's row face) wrap under the words as every row's doors do. */
-  .fw-so-ov-list > .fw-so-ov-row > .fw-psv-doors {
-    grid-column: 1 / -1;
-    justify-self: end;
-  }
-}
-
 /* owr-s2-44 (item 4c, look round 9 S2-41; prototype rec.js:104 People `sec({ acts: Add people + Give the graphics to the designer, info })`):
    in a narrow card (the kit wraps the marked head at 520 px) the head keeps "People n" and its ⓘ on ONE row, and the doors take the row under
    it, the whole card's width: each door wraps inside the card, never past its edge (look round 9: "Give the graphics to the designer" ran to

@@ -341,8 +341,8 @@ describe('step 11 — the floor\'s chain lots: +12 over ↺ −12 on a PC, the m
   const css = src('./chains/chain-pictures.css')
 
   it('(2a) on a tablet or a PC the pair stands one over the other, one class above board.css\'s side-by-side pair (any load order)', () => {
-    expect(css).toContain('  .fw-fc-lot > .fw-fc-acts,\n  .fw-fc-lot[data-picture] > .fw-fc-acts {\n    grid-column: auto;\n    grid-template-columns: minmax(0, 1fr);')
-    expect(css).toContain('  .fw-fc-lot > .fw-fc-acts > .nds-floor-btn {\n    min-width: 5.75rem;')
+    expect(css).toContain('  .fw-fc .fw-fc-lot > .fw-fc-acts,\n  .fw-fc .fw-fc-lot[data-picture] > .fw-fc-acts {\n    grid-column: auto;\n    grid-template-columns: minmax(0, 1fr);')
+    expect(css).toContain('  .fw-fc .fw-fc-lot > .fw-fc-acts > .nds-floor-btn {\n    min-width: 5.75rem;')
   })
 
   it('(2b) a lot is named by its model ("Hoodie"); a server before it: the item label; every lot wears its picture or the shirt mark', () => {

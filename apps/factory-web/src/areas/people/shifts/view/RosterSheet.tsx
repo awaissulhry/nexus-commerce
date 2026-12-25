@@ -227,7 +227,7 @@ export function RosterSheet({ model, actions, days, onHelp, onCells }: { model: 
       return {
         colId: date,
         headerName: compact ? `${weekday.charAt(0).toUpperCase()} ${Number(date.slice(8, 10))}` : `${weekday} ${dayShort(date, locale)}`,
-        headerClass: [closed ? 'fw-rs-head-closed' : '', date === model.today ? 'fw-rs-head-today' : '', compact ? 'is-compact' : ''].filter(Boolean).join(' '),
+        headerClass: [closed ? 'fw-rs-head-closed' : '', date === model.today ? 'fw-rs-head-today' : '', compact ? 'fw-rs-head-compact' : ''].filter(Boolean).join(' '),
         headerTooltip: [`${weekday} ${dayShort(date, locale)}`, day?.name ?? (closed ? t(`day.${day?.reason ?? 'WEEK'}`) : null)].filter(Boolean).join(' · '),
         minWidth: compact ? 36 : 112,
         flex: 1,

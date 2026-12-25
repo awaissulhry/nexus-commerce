@@ -180,9 +180,6 @@
   cursor: pointer;
 }
 
-.fw-bn-table tr[data-chosen] > * {
-  background: var(--nds-primary-soft);
-}
 
 .fw-sn-split[data-open] {
   display: grid;
@@ -305,7 +302,6 @@
 }
 
 /* On a phone the chosen thing stands alone, under its way back to the list. */
-.fw-bn-bar[hidden],
 .fw-sn-main[hidden] {
   display: none;
 }

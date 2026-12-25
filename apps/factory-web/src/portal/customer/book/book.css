@@ -271,7 +271,7 @@ a.fw-book-tk:focus-visible {
 
 .fw-book-hint,
 .fw-book-muted,
-.is-muted {
+[class*='fw-book-'].is-muted {
   color: var(--nds-text-2);
 }
 .fw-book-hint,
@@ -279,7 +279,7 @@ a.fw-book-tk:focus-visible {
   font-size: var(--nds-font-size-sm);
 }
 .fw-book-small.is-strong,
-.is-strong {
+.fw-book-in.is-strong {
   font-weight: var(--nds-font-weight-bold);
 }
 .fw-book-text {
