@@ -22,6 +22,9 @@
 .ads-two-line { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
 .ads-two-line b, .ads-two-line em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ads-two-line em { font-style: normal; font-weight: var(--nds-font-weight-regular, 400); font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
+/* A tag that holds a name in a table: a long name goes on in the next line, it does not leave its column. */
+.stack-phone td .nds-tooltip { min-width: 0; max-width: 100%; }
+.stack-phone td .nds-tooltip .nds-tag { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; }
 /* A table that stands as cards on a phone: a name there may take a second line, and a tag is as wide as its word. */
 @media (max-width: 760px) {
   .stack-phone .ads-two-line :is(b, em) { white-space: normal; overflow-wrap: anywhere; }
