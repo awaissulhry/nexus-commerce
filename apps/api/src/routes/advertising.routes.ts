@@ -21,6 +21,8 @@ import { workspaceKey, workspaceContext } from '@nexus/database/workspace-contex
  */
 
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
+import { rightsOf } from './advertising-manager.routes.js'
+import { changeWithoutMoney, questionWithoutMoney, withoutAmounts } from '../services/advertising/one/history.js'
 import prisma from '../db.js'
 import { Prisma } from '@prisma/client'
 import { logger } from '../utils/logger.js'
@@ -1061,6 +1063,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       orderBy: { createdAt: 'desc' },
       take: 500,
     })
+    // Without the right to see ad spend: that something waits and what it changes, not from what to what.
+    const seesMoney = rightsOf(request).adSpend, said = (text: string | null) => (seesMoney || text == null ? text : withoutAmounts(text))
+    const shown = <T extends { field: string; oldValue?: string | null; newValue: string | null }>(list: T[] | undefined): T[] => (seesMoney ? list ?? [] : (list ?? []).map((c) => { const { reason: _none, ...plain } = changeWithoutMoney({ ...c, oldValue: c.oldValue ?? null, reason: null }); return plain as unknown as T }))
     const endpointFor = (entityType: string): string =>
       entityType === 'CAMPAIGN' ? 'PUT /sp/campaigns'
         : entityType === 'AD_GROUP' ? 'PUT /sp/adGroups'
@@ -1076,13 +1081,13 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
           entityType: p.entityType ?? null,
           entityId: p.entityId,
           externalId: p.externalId ?? r.externalListingId ?? null,
-          fieldChanges: p.fieldChanges ?? [],
+          fieldChanges: shown(p.fieldChanges),
           holdUntil: r.holdUntil,
           graceExpired: r.holdUntil ? r.holdUntil <= new Date() : true,
           requestPreview: {
             endpoint: endpointFor(p.entityType ?? ''),
             externalId: p.externalId ?? r.externalListingId ?? null,
-            changes: Object.fromEntries((p.fieldChanges ?? []).map((c) => [c.field, c.newValue])),
+            changes: Object.fromEntries(shown(p.fieldChanges).map((c) => [c.field, c.newValue])),
           },
         }
       })
@@ -1112,7 +1117,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       field: 'bid', intendedValueCents: probeBid,
     })
     const gateInfo = gate.allowed === false
-      ? { allowed: false as const, reason: gate.reason, deniedAt: gate.deniedAt }
+      ? { allowed: false as const, reason: said(gate.reason), deniedAt: gate.deniedAt }
       : { allowed: true as const, mode: gate.mode }
     const guards = (campaign.dynamicBidding ?? {}) as { maxBidChangePct?: number; maxWritesPerDay?: number; cpcCeiling?: { enabled?: boolean; multiple?: number } }
 
@@ -1134,8 +1139,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
           syncType: r.syncType,
           status: r.syncStatus,
           errorCode: r.errorCode ?? null,
-          errorMessage: r.errorMessage ?? null,
-          changes: Object.fromEntries((p.fieldChanges ?? []).map((c) => [c.field, c.newValue])),
+          errorMessage: said(r.errorMessage ?? null),
+          changes: Object.fromEntries(shown(p.fieldChanges).map((c) => [c.field, c.newValue])),
           at: r.syncedAt ?? r.updatedAt,
         }
       })
@@ -1657,7 +1662,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       undoable: r.entityType === 'AD_TARGET' && r.field === 'bid' && r.oldValue != null && now - new Date(r.changedAt).getTime() < dayMs,
     }))
     reply.header('Cache-Control', 'private, max-age=10')
-    return { campaignId: id, entries }
+    return { campaignId: id, entries: rightsOf(request).adSpend ? entries : entries.map(changeWithoutMoney) }
   })
 
   // ── GET /advertising/fba-storage-age/:productId ─────────────────────
@@ -5504,7 +5509,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     // `appliedResult.ok` alone is "enqueued", never "landed at Amazon".
     const { attachDeliveryData } = await import('../services/advertising/ads-suggestions.service.js')
     const items = status === 'applied' ? await attachDeliveryData(filtered) : filtered
-    return { items, count: items.length, total, families }
+    return { items: rightsOf(request).adSpend ? items : items.map(questionWithoutMoney), count: items.length, total, families }
   })
 
   /**
@@ -6592,7 +6597,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     reply.header('Cache-Control', 'private, max-age=10')
     const parseDate = (s?: string) => { if (!s) return undefined; const d = new Date(s); return Number.isNaN(d.getTime()) ? undefined : d }
     const { listChanges } = await import('../services/advertising/ads-changes.service.js')
-    return listChanges({
+    const found = await listChanges({
       groupId: q.groupId,
       from: parseDate(q.from), to: parseDate(q.to),
       source: q.source as never, originKind: q.originKind as never, originId: q.originId,
@@ -6600,6 +6605,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       field: q.field, deliveryState: q.deliveryState,
       limit: q.limit ? Number(q.limit) : undefined,
     })
+    // Bids and budgets stand here under names no filter of money knows (oldValue, newValue, reason).
+    return rightsOf(request).adSpend ? found : { ...found, items: found.items.map(changeWithoutMoney) }
   })
 
   /**
@@ -6617,7 +6624,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const q = request.query as Record<string, string | undefined>
     const parseDate = (v?: string) => { if (!v) return undefined; const d = new Date(v); return Number.isNaN(d.getTime()) ? undefined : d }
     const { listChanges } = await import('../services/advertising/ads-changes.service.js')
-    const { items, from, to } = await listChanges({
+    const { items: all, from, to } = await listChanges({
       groupId: q.groupId,
       from: parseDate(q.from), to: parseDate(q.to),
       source: q.source as never, originKind: q.originKind as never, originId: q.originId,
@@ -6625,6 +6632,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       field: q.field, deliveryState: q.deliveryState,
       limit: 10_000,
     })
+    const items = rightsOf(request).adSpend ? all : all.map(changeWithoutMoney)
 
     // Uses the shared csv helpers (lib/csv.ts) rather than hand-rolled escaping: a reason string
     // routinely contains commas ("blend: Top 100\u2192115, Rest 0\u21920") and Amazon errors contain
@@ -7331,7 +7339,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       // The count of buckets whose ACoS could NOT be computed — so the caller can say so out loud
       // rather than quietly plotting a zero, which is the defect BSP-P1 exists to remove.
       bucketsWithoutSales: series.filter((s) => s.acos == null).length,
-      series,
+      series: rightsOf(request).adSpend ? series : series.map((s) => ({ ...s, spend: null, sales: null, acos: null })),
     }
   })
 
@@ -7838,6 +7846,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
    * spender" off it would quietly hide the campaigns that have been running longest.
    */
   fastify.get('/advertising/rank-schedule-groups/coverage', async (request, reply) => {
+    const seesMoney = rightsOf(request).adSpend
     const q = request.query as { days?: string; marketplace?: string; limit?: string }
     const days = Math.max(1, Math.min(90, Number(q.days ?? 30) || 30))
     const limit = Math.max(1, Math.min(200, Number(q.limit ?? 50) || 50))
@@ -7918,8 +7927,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       spTotal: census.total - others.length,
       windowDays: days,
       marketplace: market,
-      uncoveredSpendCents: items.reduce((n, i) => n + i.spendCents, 0),
-      notForHourlyPlansSpendCents: others.reduce((n, c) => n + micros(spendById.get(c.id)?.cost ?? 0n), 0),
+      uncoveredSpendCents: seesMoney ? items.reduce((n, i) => n + i.spendCents, 0) : null,
+      notForHourlyPlansSpendCents: seesMoney ? others.reduce((n, c) => n + micros(spendById.get(c.id)?.cost ?? 0n), 0) : null,
       // Truncation is disclosed rather than silent: a "top 50" list that looks complete is how a
       // long tail of small spenders stays invisible.
       truncated: Math.max(0, items.length - limit),
@@ -9422,7 +9431,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         since: sinceDate && !Number.isNaN(sinceDate.getTime()) ? sinceDate : undefined,
       })
       reply.header('Cache-Control', 'private, max-age=30')
-      return { series, entities: Object.keys(series).length, requested: ids.length }
+      // A bid that a person may not see is no point of a curve; when it moved, and whether it arrived, stays.
+      const shown = rightsOf(request).adSpend ? series : Object.fromEntries(Object.entries(series).map(([k, list]) => [k, list.map((p) => ({ ...p, from: null, to: null }))]))
+      return { series: shown, entities: Object.keys(series).length, requested: ids.length }
     }
 
     const where: Record<string, unknown> = {}
@@ -9445,7 +9456,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       take: limit,
     })
     reply.header('Cache-Control', 'private, max-age=30')
-    return { items, count: items.length }
+    return { items: rightsOf(request).adSpend ? items : items.map(changeWithoutMoney), count: items.length }
   })
 
   // ── AD.2: True ROAS by campaign ────────────────────────────────────

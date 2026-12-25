@@ -26,7 +26,7 @@ import { readCampaignLock, readWhatIf } from './bidsApi'
 import { autoHeld, isLowNow, matchWord, normalBid, plainWhy, planHref, waitsNow } from './bidsModel'
 import { isEbayRow } from './ebayKeywords'
 import { draftOf, goalChanges, goalHeld, goalText, parseGoal, type GoalDraft } from './goalModel'
-import { historyLines, NIGHT_FLOOR_MAX_CENTS, whoHref, type FeedRow, type HistoryLine } from './historyModel'
+import { historyLines, NIGHT_FLOOR_MAX_CENTS, pastWords, whoHref, type FeedRow, type HistoryLine } from './historyModel'
 import { BidSaid, WhoSets, type KeywordRow } from './keywordCells'
 import { mayWords, noSwitchWhy, SETTER, setterName } from './keywordLines'
 import { suggestedWords } from './suggestedModel'
@@ -160,7 +160,7 @@ function Past({ row: r, version, tasks, market }: KeywordWindowProps & { row: Ke
   const folded = historyLines(items), shown = night ? historyLines(items, { raw: true }).lines : folded.lines, held = canEdit ? r.writeBlock ?? null : 'Needs the permission to change campaigns', isNight = (l: HistoryLine) => night && l.who.kind !== 'person' && (l.to <= NIGHT_FLOOR_MAX_CENTS || (l.from !== null && l.from <= NIGHT_FLOOR_MAX_CENTS))
   return (
     <div className="ads-col ads-gap">
-      <div className="ads-row"><span className="ads-sub ads-grow">{shown.length ? `${shown.length} ${shown.length === 1 ? 'change' : 'changes'} in 30 days` : 'No change in 30 days.'}</span>{folded.foldedSteps > 0 && <Checkbox checked={night} onChange={(e) => setNight(e.target.checked)} label={`Show the night steps (${folded.foldedSteps})`} />}</div>
+      <div className="ads-row"><span className="ads-sub ads-grow">{pastWords(items, shown.length)}</span>{folded.foldedSteps > 0 && <Checkbox checked={night} onChange={(e) => setNight(e.target.checked)} label={`Show the night steps (${folded.foldedSteps})`} />}</div>
       {shown.length ? <SummaryTable label="History" density="roomy" stackOnPhone columns={['When', 'Who', 'Bid', 'Why', '']} widths={['17%', '17%', '20%', '24%', '22%']} align={[undefined, undefined, undefined, undefined, 'right']} rows={shown.map((l) => {
         const href = whoHref(l.who, market), s = l.state ? changeStateView({ delivery: { live: 'APPLIED', sent: 'IN_FLIGHT', waiting: 'PENDING', failed: 'FAILED', cancelled: 'CANCELLED', replaced: 'SUPERSEDED', undone: null }[l.state], undoBlocked: l.state === 'undone' ? 'Already undone.' : null }) : null, why = isNight(l) ? (l.to <= NIGHT_FLOOR_MAX_CENTS ? 'The low hours of the plan begin' : 'The low hours are over: your own bid is back') : whyOf.get(l.id) || (l.who.kind === 'person' ? 'Set by hand' : l.who.name)
         return { id: l.id, tone: isNight(l) ? 'muted' as const : undefined, cells: [

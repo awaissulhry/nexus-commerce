@@ -38,7 +38,8 @@ import { payLess, placeDays, placesBoard, setPlaces } from '../services/advertis
 import { listMoneyRules, moneyRuleDays, setMoneyRuleArchived } from '../services/advertising/money-pages/rules.js'
 import { MONEY_PAGES_KEYS } from '../services/advertising/money-pages/shared.js'
 
-const MONEY = Object.fromEntries(MONEY_PAGES_KEYS.map((k) => [k, FIELDS.financialsAdspendView]))
+/** `limitAcosPct`: up to which ACoS its products earn, so what a sale leaves. */
+const MONEY = { ...Object.fromEntries(MONEY_PAGES_KEYS.map((k) => [k, FIELDS.financialsAdspendView])), limitAcosPct: FIELDS.financialsMarginsView }
 const ID = z.string().trim().min(1).max(64)
 const KIND = z.enum(['budget', 'placement'])
 const DAYS = (d: number, max = 90) => z.object({ days: z.coerce.number().int().min(7).max(max).default(d) })

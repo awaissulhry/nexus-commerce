@@ -9,7 +9,7 @@ import { emitAdsChange } from '../../rules-automation/_shared/adsBus'
 import { call, useRead } from '../../rules-automation/dayparting/_data/api'
 import { whenSaid } from '../../rules-automation/dayparting/_model/clock'
 import { NotRead, ReadingLines } from '../states'
-import { checksOf, moneyChanges, STATE_SAID, type ChangeRow, type MoneyChange } from './changes'
+import { moveSaid, checksOf, moneyChanges, STATE_SAID, type ChangeRow, type MoneyChange } from './changes'
 import { many } from './format'
 import { WhoTag } from './parts'
 import { Review, type Results } from './Review'
@@ -28,7 +28,7 @@ export function Changes({ ask, days, currencyOf, held, empty, why = true, places
   const from = useMemo(() => new Date(Math.floor(Date.now() / 60_000) * 60_000 - n * DAY).toISOString(), [n])
   const read = useRead<{ items: ChangeRow[] }>(`changes?${ask}&from=${encodeURIComponent(from)}&limit=${MOST}`, { keep: false })
   const list = useMemo(() => (read.data ? moneyChanges(read.data.items, currencyOf).filter((c) => !!c.place === places) : null), [read.data, currencyOf, places]), checks = useMemo(() => checksOf(list ?? []), [list])
-  const shown = all ? checks : checks.slice(0, 12), change = (c: MoneyChange) => `${c.place ? `${c.place} ` : ''}${c.from} → ${c.to}`
+  const shown = all ? checks : checks.slice(0, 12), change = (c: MoneyChange) => `${c.place ? `${c.place} ` : ''}${c.place && c.none ? 'changed' : moveSaid(c)}`
   const button = (cs: MoneyChange[], words: string) => <Button size="sm" heldReason={held} onClick={() => setBack(cs)}><Undo2 size={13} aria-hidden /> {words}</Button>
   return (
     <div className="ads-col ads-gap">
@@ -40,7 +40,7 @@ export function Changes({ ask, days, currencyOf, held, empty, why = true, places
             return [
               ...(together ? [{ id: k.id, tone: 'muted' as const, cells: [<b key="w">{whenSaid(k.at)}</b>, <b key="n">{many(k.changes.length, 'change')} {one ? 'at once' : 'in one check'}</b>, '', ...(one ? [''] : []), ...(why || one ? [''] : []), '', open.length > 1 ? <span key="b">{button(open, `Take back all ${open.length}…`)}</span> : ''] }] : []),
               ...k.changes.map((c) => ({ id: c.id, cells: [
-                together ? '' : whenSaid(c.at), one ? <b key="p">{c.place ?? 'Budget a day'}</b> : c.campaignId ? <AdsLink key="n" className="ads-link" href={`/marketing/ads/campaigns/${c.campaignId}`}>{c.name}</AdsLink> : c.name, <span key="c">{one ? `${c.from} → ${c.to}` : change(c)}</span>, ...(one ? [<WhoTag key="o" who={c.who} title={c.by} />] : []), ...(why || one ? [<span key="y" className="ads-m-wrapall" title={c.why}>{c.why.length > 90 ? `${c.why.slice(0, 88)}…` : c.why || '–'}</span>] : []),
+                together ? '' : whenSaid(c.at), one ? <b key="p">{c.place ?? 'Budget a day'}</b> : c.campaignId ? <AdsLink key="n" className="ads-link" href={`/marketing/ads/campaigns/${c.campaignId}`}>{c.name}</AdsLink> : c.name, <span key="c">{one ? moveSaid(c) : change(c)}</span>, ...(one ? [<WhoTag key="o" who={c.who} title={c.by} />] : []), ...(why || one ? [<span key="y" className="ads-m-wrapall" title={c.why}>{c.why.length > 90 ? `${c.why.slice(0, 88)}…` : c.why || '–'}</span>] : []),
                 c.state ? <span key="s" title={c.error ?? undefined}><Tag tone={STATE_SAID[c.state].tone}>{STATE_SAID[c.state].word}</Tag></span> : <span key="s" className="ads-muted" title="No answer of Amazon is written down for it">Not known</span>,
                 c.back ? button([c], 'Take back…') : <span key="u" className="ads-small ads-muted">{c.blocked}</span>,
               ] })),
