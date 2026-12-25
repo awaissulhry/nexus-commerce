@@ -57,7 +57,7 @@ function What({ kind, l, hold, mode, onMode, readOnly, campaigns }: { kind: Mone
   const r = l.rule, w = r.last7d, budget = kind === 'budget', off = r.archived || r.mode.set === 'OFF', noStart = budget ? r.campaignIds.filter((id) => { const c = campaigns.get(id); return c && c.startCents == null }).length : 0
   const [all, setAll] = useState(false), names = r.campaignIds.map((id) => ({ id, name: campaigns.get(id)?.name })).filter((c): c is { id: string; name: string } => !!c.name).sort((a, b) => a.name.localeCompare(b.name)), first = all ? names : names.slice(0, 12)
   return (
-    <div className="ads-col ads-gap">
+    <div className="ads-col ads-gap ads-m-step">
       {hold && <Banner tone={hold.less ? 'warning' : 'info'} icon={<ShieldAlert size={18} aria-hidden />} title={hold.title}>{hold.why}</Banner>}
       <div className="ads-live"><section><h4>In plain words</h4><RuleWords d={{ ...l.draft, mode }} sign={l.sign} /><p className="say ads-muted">{limitsSay(l)}{budget ? ' The % counts from the start value of the campaign, so it does not add up.' : r.planned ? ` In ${many(r.planned, 'campaign')} an hourly plan sets the places: there the rule leaves them alone.` : ''}{noStart > 0 && ` ${many(noStart, 'campaign')} of these ${noStart === 1 ? 'has' : 'have'} no start value: there it counts from the budget of now, and adds up day after day.`}</p></section></div>
       {!budget && !r.archived && r.planned > 0 && r.mode.set !== 'AUTO' && <Banner tone="warning" icon={<ShieldCheck size={18} aria-hidden />} title="Auto is closed for this rule">In {r.planned} of its {many(r.campaignIds.length, 'campaign')} an hourly plan sets these places. Take {r.planned === 1 ? 'it' : `these ${r.planned}`} out of the rule, then Auto can open.</Banner>}

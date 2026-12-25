@@ -31,7 +31,7 @@ export function MoneyPainter({ owns, currency, ...p }: Omit<PainterProps<MoneyLe
   return <Painter {...p} rest="" end={end} words={useWords({ levels: p.levels, owns, currency })} />
 }
 export function MoneyPalette({ owns, currency, ...p }: MoneyKit & { brush: string; onBrush: (key: string) => void; week: Week }) {
-  return <Palette {...p} words={useWords({ levels: p.levels, owns, currency })} />
+  return <div className="ads-m-levels"><Palette {...p} words={useWords({ levels: p.levels, owns, currency })} /></div>
 }
 export function MoneyList({ owns, currency, ...p }: MoneyKit & { week: Week; brush: string; onWeek?: (w: Week) => void }) {
   return <List {...p} words={useWords({ levels: p.levels, owns, currency })} />

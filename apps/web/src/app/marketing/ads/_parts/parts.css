@@ -134,16 +134,19 @@
 .ads-pick-row .mt { color: var(--nds-text-3); font-size: var(--nds-font-size-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ads-pick-row .added, .ads-pick-group .all { display: inline-flex; align-items: center; gap: 3px; color: var(--nds-text-3); font-size: var(--nds-font-size-sm); font-style: normal; }
 .ads-pick-row .do { display: inline-flex; flex: none; align-items: center; gap: var(--nds-space-6); }
+/* "Add" and "Added" take the same room: the name beside them keeps its lines. */
+.ads-pick-l .ads-pick-row .do { justify-content: flex-end; min-width: 66px; }
 .ads-pick-group .gh { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-7) var(--nds-space-12); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-sm-plus); }
 .ads-pick-group .gh > b { min-width: 0; overflow-wrap: anywhere; }
 .ads-pick-group .gh > :not(b, span) { flex: none; }
-.ads-pick-group .gh span { flex: 1 0 auto; color: var(--nds-text-3); font-size: var(--nds-font-size-sm); }
+.ads-pick-group .gh span { flex: 1 1 76px; min-width: 0; color: var(--nds-text-3); font-size: var(--nds-font-size-sm); }
 .ads-pick-fill { display: grid; place-items: center; height: 100%; min-height: 180px; padding: var(--nds-space-16); }
-.ads-pick-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); padding: var(--nds-space-8) var(--nds-space-12); border-top: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); color: var(--nds-text-3); }
+.ads-pick-foot { font-variant-numeric: tabular-nums; display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); padding: var(--nds-space-8) var(--nds-space-12); border-top: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); color: var(--nds-text-3); }
 .ads-pick-foot .per { display: inline-flex; flex: none; align-items: center; gap: var(--nds-space-6); margin-left: auto; white-space: nowrap; }
 .ads-pick-foot .per > * { min-width: 58px; }
 @container (max-width: 470px) {
-  .ads-pick-tools, .ads-pick-foot { flex-wrap: wrap; }
+  .ads-pick-tools, .ads-pick-foot, .ads-pick-group .gh { flex-wrap: wrap; }
+  .ads-pick-group .gh > b { flex: 1 0 100%; }
   .ads-pick-tools > :first-child { flex-basis: 100%; }
   .ads-pick-foot > :first-child { flex: 1 0 100%; }
   .ads-pick-foot .per { margin-left: 0; }

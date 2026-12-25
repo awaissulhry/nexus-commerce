@@ -117,7 +117,8 @@
 
 /* ── how it runs ── */
 .ads-modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--nds-space-10); }
-.ads-open { display: block; margin-top: var(--nds-space-8); }
+.ads-open { display: block; max-width: 100%; margin-top: var(--nds-space-8); }
+.ads-open > * { max-width: 100%; }
 
 /* ── the live column ── */
 .ads-live .say.ads-muted { color: var(--nds-text-3); }

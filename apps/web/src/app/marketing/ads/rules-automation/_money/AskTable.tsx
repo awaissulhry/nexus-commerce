@@ -47,6 +47,8 @@ export type Asks = ReturnType<typeof useAsks>
 
 export function AskTable({ label, lines, a }: { label: string; lines: readonly AskLine[]; a: Asks }) {
   const done = a.decided, open = lines.filter((l) => !l.held), all = open.length > 0 && open.every((l) => !a.no.has(l.id))
+  // All boxes are as wide as the longest number, so they stand under each other.
+  const longest = Math.max(0, ...lines.map((l) => valueText(l, {}).length))
   return (<>
     {!done && lines.length > 1 && <div className="ads-row"><Checkbox checked={all} ref={(el) => { if (el) el.indeterminate = !all && open.some((l) => !a.no.has(l.id)) }} onChange={(e) => a.flip(lines.map((l) => l.id), e.target.checked)} label={all ? `All ${lines.length} picked` : `Pick all ${lines.length}`} /></div>}
     <Table label={label} density="roomy" stackOnPhone columns={['Pick', 'Campaign', 'Why', 'Now', 'New', done ? 'What happened' : 'What it means']} widths={['52px', '29%', '25%', '10%', '14%', '19%']} align={[undefined, undefined, undefined, 'right', 'right', undefined]}
@@ -57,7 +59,7 @@ export function AskTable({ label, lines, a }: { label: string; lines: readonly A
           <span key="n" className="ads-two-line"><b><Name full={l.name} href={`/marketing/ads/campaigns/${l.campaign}`} /></b><em>{l.sub}</em></span>,
           <span key="w" className="ads-mr-why">{l.held ? <b>{l.held}</b> : l.why}{l.brain && <Tag tone="info">Brain decides</Tag>}<em>{l.held ? l.why : l.age}</em></span>,
           shownValue(l, l.now),
-          l.next != null && !l.held && !done ? <span key="x" className="ads-mr-new" style={{ '--w': `${Math.max(valueText(l, a.typed).length, valueText(l, {}).length) + 1}ch` } as CSSProperties}><Input size="sm" inputMode="decimal" prefix={l.unit === '€' ? signOf(l.currency) : undefined} suffix={l.unit === '%' ? '%' : undefined} value={valueText(l, a.typed)} aria-invalid={!!bad || undefined} onChange={(e) => { if (e.target.value.length <= MOST_LETTERS) a.write(l.id, e.target.value) }} aria-label={`New for ${l.name}, you may change it${bad ? `. ${bad}` : ''}`} />{own && !bad && <em>Nexus: {shownValue(l, l.next)}</em>}</span>
+          l.next != null && !l.held && !done ? <span key="x" className="ads-mr-new" style={{ '--w': `${Math.max(valueText(l, a.typed).length, longest) + 1}ch` } as CSSProperties}><Input size="sm" inputMode="decimal" prefix={l.unit === '€' ? signOf(l.currency) : undefined} suffix={l.unit === '%' ? '%' : undefined} value={valueText(l, a.typed)} aria-invalid={!!bad || undefined} onChange={(e) => { if (e.target.value.length <= MOST_LETTERS) a.write(l.id, e.target.value) }} aria-label={`New for ${l.name}, you may change it${bad ? `. ${bad}` : ''}`} />{own && !bad && <em>Nexus: {shownValue(l, l.next)}</em>}</span>
             : <b key="x">{shownValue(l, done?.yes ? valueOf(l, a.typed) : l.next)}</b>,
           done ? r ? <Said key="r" tone={r.ok ? (done.yes ? 'positive' : 'neutral') : 'danger'}>{r.words}</Said> : <span key="r" className="ads-muted">Still waits</span> : <span key="e" className={bad ? 'ads-m-bad' : l.held ? 'ads-muted' : undefined}>{bad ?? meansOf(l, a.typed)}</span>,
         ] }
