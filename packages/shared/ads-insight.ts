@@ -160,3 +160,28 @@ export interface AdsClashesAnswer {
   totals: Array<{ market: string; currency: string; clashes: number; clear: number; campaigns: number; twoPortfolios: number; spentCents?: number; secondCents?: number }>
   leftUnread: boolean
 }
+
+// ── by hour ────────────────────────────────────────────────────────────
+
+export interface AdsHour { hour: number; views: number; clicks: number; orders: number; spendCents?: number; salesCents?: number }
+/** One hour of one weekday (0 = Monday), over the days that Amazon sent it. `days` 0: nothing came, which is not a zero. */
+export interface AdsHourCell extends AdsHour { weekday: number; days: number }
+/** Amazon's numbers of each hour, in Rome time. */
+export interface AdsHoursAnswer {
+  market: string
+  currency: string
+  /** Today in Rome, and the last hour of it that came in; null: nothing yet. */
+  today: string
+  throughHour: number | null
+  now: AdsHour[]
+  /** The same weekday, one to four weeks ago: the newest first. */
+  before: Array<{ day: string; hours: AdsHour[]; /** Until the same hour as today, the last one only as far as it is over. */ soFar: Omit<AdsHour, 'hour'>; whole: Omit<AdsHour, 'hour'> }>
+  soFar: Omit<AdsHour, 'hour'>
+  heatDays: number
+  heat: AdsHourCell[]
+  campaigns: Array<{ id: string; name: string; views: number; clicks: number; orders: number; spendCents?: number; salesCents?: number; acosPct?: number | null; budgetCents?: number | null }>
+  /** Every market that ever sent hours: today's views and clicks, and how many of today's hours came. */
+  markets: Array<{ market: string; views: number; clicks: number; hours: number; lastDay: string | null; /** No campaign is on there: nothing comes, and that is right. */ idle: boolean }>
+  /** The hour in Rome at which Amazon's day of a budget begins: 1 in winter, 2 in summer. */
+  budgetDayBegins: number
+}
