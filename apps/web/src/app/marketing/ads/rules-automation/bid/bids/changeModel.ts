@@ -66,7 +66,7 @@ export function sentLine(results: ReadonlyArray<{ ok: boolean; verb?: string }>,
   const way = left ? ` ${wayBackSays(queued, left, now)}` : ''
   if (undone === 'back') return { tone, line: bad ? 'Not all of them are taken back: the lines say why.' : `Taken back. The old ${back === 1 ? 'bid is' : 'bids are'} on ${back === 1 ? 'its' : 'their'} way, or ${back === 1 ? 'comes' : 'come'} back when the stop ends.` }
   if (undone === 'stopped') return { tone, line: `${[stopped ? `${stopped} stopped: nothing was sent` : '', back ? `${back} taken back` : '', sent ? `${sent} too late to stop` : '', bad ? `${bad} not sent` : ''].filter(Boolean).join(', ')}.${way}` }
-  if (known !== undefined) return { tone, line: `Nexus got it, and nothing was sent twice. ${known === sent ? `${known === 1 ? 'It waits' : `All ${known} wait`} to go.` : `${known} of ${sent} ${known === 1 ? 'waits' : 'wait'} to go: the list shows which.`}${way}` }
+  if (known !== undefined) return { tone, line: `Nexus got it, and nothing was sent twice. ${!known ? 'Nothing of it waits: the list shows what changed.' : known === sent ? `${known === 1 ? 'It waits' : `All ${known} wait`} to go.` : `${known} of ${sent} ${known === 1 ? 'waits' : 'wait'} to go: the list shows which.`}${way}` }
   const wait = Math.min(kept, sent), go = sent - wait
   return { tone, line: `${[go ? `${go} on ${go === 1 ? 'its' : 'their'} way` : '', wait ? `${wait} ${wait === 1 ? 'waits' : 'wait'} for the end of the stop` : '', bad ? `${bad} not sent` : ''].filter(Boolean).join(', ')}.${way}` }
 }

@@ -64,11 +64,11 @@ const ICON = { set: Equal, raiseBy: ArrowUp, lowerBy: ArrowDown, raisePct: Arrow
 const isDown = (h: ChangeHow) => h === 'lowerBy' || h === 'lowerPct', isMoney = (h: ChangeHow) => h === 'set' || h === 'raiseBy' || h === 'lowerBy'
 
 /** A bid that went, and what it takes to stop it or to put the old one back. */
-interface Went { known?: number; id: string; log: string | null; queue?: Queued; kept?: boolean; brain?: boolean; ebay?: AdjustLine }
+interface Went { id: string; log: string | null; queue?: Queued; kept?: boolean; brain?: boolean; ebay?: AdjustLine }
 
 function ChangeBids({ rows: r0, how, ideaOf, onChanged, onClose }: { rows: BidGridRow[]; how?: ChangeHow; ideaOf: (r: BidGridRow) => SuggestedCell; onChanged: () => Promise<void>; onClose: () => void }) {
   const [rows, setRows] = useState(r0), [d, setD] = useState<ChangeDraft>(() => startDraft(r0, how)), [state, setState] = useState<ReviewState>(r0.length === 1 && !isEbayRow(r0[0]!) ? { phase: 'reading' } : { phase: 'ready' })
-  const [went, setWent] = useState<Went[]>([]), [undoing, setUndoing] = useState(false), [undone, setUndone] = useState<'stopped' | 'back' | null>(null)
+  const [went, setWent] = useState<Went[]>([]), [known, setKnown] = useState<number | undefined>(undefined), [undoing, setUndoing] = useState(false), [undone, setUndone] = useState<'stopped' | 'back' | null>(null)
   const plan = useMemo(() => changePlan(rows, d, ideaOf), [rows, d, ideaOf]), one = rows.length === 1 ? rows[0]! : null
   // One keyword: its bid is read again first; somebody may have changed it a moment ago.
   const readAgain = useCallback(async () => {
@@ -96,8 +96,9 @@ function ChangeBids({ rows: r0, how, ideaOf, onChanged, onClose }: { rows: BidGr
       results[s.targetId] = { ok: s.ok, words: `${sentSaid(s, of.get(s.targetId)!.row.currency)}${no}`, verb: 'sent' }
     }
     if (ebay.length) for (const [id, r] of Object.entries(await sendEbayBids(ebay.map((l) => ({ row: l.row, bidCents: l.next! }))))) results[id] = { ...r, verb: 'sent' }
+    setKnown(sent.find((s) => s.known !== undefined)?.known)
     setWent([
-      ...sent.filter((s) => s.ok).map((s): Went => ({ id: s.targetId, log: s.actionLogId, queue: s.queue, known: s.known, kept: s.kept, brain: stopped.includes(s.targetId) && held[s.targetId]?.ok })),
+      ...sent.filter((s) => s.ok && (s.known === undefined || s.queue)).map((s): Went => ({ id: s.targetId, log: s.actionLogId, queue: s.queue, kept: s.kept, brain: stopped.includes(s.targetId) && held[s.targetId]?.ok })),
       ...ebay.filter((l) => results[l.row.targetId]?.ok).map((l): Went => ({ id: l.row.targetId, log: null, ebay: l })),
     ])
     setState({ phase: 'done', results }); await onChanged()
@@ -131,7 +132,7 @@ function ChangeBids({ rows: r0, how, ideaOf, onChanged, onClose }: { rows: BidGr
   const done = state.phase === 'done' ? state.results : null, currencies = currenciesOf(rows), mixed = currencies.length > 1, mark = currencies.map(currencySymbol).join('/') || '€', locked = state.phase === 'saving' || !!done, set = (n: Partial<ChangeDraft>) => { if (!locked) setD({ ...d, ...n }) }
   const Icon = ICON[d.how], value = one ? normalBid(one) : null, sameCamp = new Set(rows.map((r) => r.campaign.id)).size === 1, noMoney = mixed && isMoney(d.how), brain = brainSaid(plan.send), hows = rows.every(isEbayRow) ? HOWS.filter((h) => h.value !== 'idea') : HOWS
   const queued = useMemo(() => went.flatMap((w) => w.queue ?? []), [went]), clock = useStopClock(queued), canStop = queued.some((q) => q.stopAt > clock), canBack = went.some((w) => w.log || (w.ebay && w.ebay.now !== null))
-  const doneLine = done ? sentLine(Object.values(done), { kept: went.filter((w) => w.kept).length, undone, left: went.length, queued, now: clock, known: went.find((w) => w.known !== undefined)?.known }) : undefined
+  const doneLine = done ? sentLine(Object.values(done), { kept: went.filter((w) => w.kept).length, undone, left: went.length, queued, now: clock, known }) : undefined
   return (
     <ReviewChangesModal open onClose={onClose} onDone={onClose} size="xl" state={state} title={one ? `Change the bid of “${one.text}”` : `Change ${rows.length} bids`} doneVerb="sent" labels={{ undo: canStop ? 'Stop' : 'Take back', undoing: canStop ? 'Stopping…' : 'Taking back…', note: 'Good to know', what: 'What' }}
       doneLine={doneLine}
