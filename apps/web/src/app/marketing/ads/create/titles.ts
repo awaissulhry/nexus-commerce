@@ -1,4 +1,4 @@
 /** The addresses of the makers under `/marketing/ads/create/`, with the title of the tab of the browser. Read on the server too. */
-export const TITLES = { quick: 'Quick', guided: 'Guided', single: 'Single campaign' } as const
+export const TITLES = { 'super-wizard': 'SP Super Wizard', quick: 'Quick', guided: 'Guided', single: 'Single campaign' } as const
 export type MakerPath = keyof typeof TITLES
 export const isMakerPath = (v: string): v is MakerPath => Object.prototype.hasOwnProperty.call(TITLES, v)

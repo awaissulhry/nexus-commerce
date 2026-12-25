@@ -25,7 +25,7 @@ export interface Plan {
   ownName?: true
   /** '' = it follows the name of its campaign. */
   groupName: string
-  /** "Broad", "Exact", "Broad & Phrase & Exact", "Auto", "PAT": the words the request takes. */
+  /** "Broad", "Exact", "Broad & Phrase & Exact" (each word in all three), "Auto", "PAT": the words the request takes. */
   match: string
   /** Which words belong here: "Brand", "Category", or a name of the person's own. */
   theme: string
@@ -184,7 +184,7 @@ export function launchBody(i: LaunchInput) {
     campaigns: i.plans.map((p) => ({
       id: p.id, name: p.name.trim(), adGroupName: p.groupName.trim() || `${p.name.trim()} Ad Group`, kind: p.kind, matchType: p.match, ...(p.theme !== '-' ? { theme: p.theme } : {}),
       bidEur: amount(p.bid), budgetEur: amount(p.budget),
-      keywords: p.kind === 'keyword' ? p.words.map((w) => ({ text: w.text, matchType: w.match, bidEur: amount(w.bid) ?? undefined })) : [],
+      keywords: p.kind === 'keyword' ? p.words.map((w) => ({ text: w.text, ...(p.match.includes('&') ? {} : { matchType: w.match }), bidEur: amount(w.bid) ?? undefined })) : [],
       productTargets: p.kind === 'pat' ? p.products.map(productRef) : [],
       autoGroups: p.kind === 'auto' ? p.auto.map((g) => ({ key: g.key, enabled: g.on, bidEur: autoBid(g, p.bid) })) : undefined,
       negKeywords: p.blocks.map((b) => ({ text: b.text, matchType: b.match })),

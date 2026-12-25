@@ -6,6 +6,7 @@ import type { ComponentType } from 'react'
 import type { MakerPath } from './titles'
 
 const PAGES: Readonly<Record<MakerPath, ComponentType>> = {
+  'super-wizard': dynamic(() => import('./super-wizard/SuperWizard').then((m) => m.SuperWizard)),
   quick: dynamic(() => import('./quick/QuickMaker').then((m) => m.QuickMaker)),
   guided: dynamic(() => import('./guided/GuidedMaker').then((m) => m.GuidedMaker)),
   single: dynamic(() => import('./single/SingleMaker').then((m) => m.SingleMaker)),
