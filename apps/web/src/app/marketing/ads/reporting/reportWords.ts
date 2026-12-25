@@ -33,12 +33,17 @@ export const STATE_SAYS: Readonly<Record<StateWord, { tone: StateTone; says: str
   'Not asked yet': { tone: 'neutral', says: 'Nexus does not ask Amazon for it yet.' }, 'Reading…': { tone: 'neutral', says: '' },
 }
 const WORD: Readonly<Record<ReportState, StateWord>> = { ready: 'Ready', sparse: 'Partly there', idle: 'Nothing runs', blocked: 'Blocked', 'not-ingested': 'Not asked yet', unknown: 'Reading…' }
-export interface ReportRow { id: string; entry: ReportEntry; said: Said; word: StateWord; why: string; first: string | null; last: string | null; rows: number | null; /** Lag of the last day. */ lag: number | null; /** Nexus can make it: it opens as a list, as a file and by mail. */ makes: boolean; href: string | null }
+export interface ReportRow { id: string; entry: ReportEntry; said: Said; word: StateWord; why: string; first: string | null; last: string | null; rows: number | null; /** Lag of the last day. */ lag: number | null; /** "Italy yesterday, Germany 7 days ago", when the markets differ. */ byMarket: string | null; /** Nexus can make it: it opens as a list, as a file and by mail. */ makes: boolean; href: string | null }
 export function reportRows(coverage: ReportingCoverage | null): ReportRow[] {
   return REPORT_CATALOGUE.map((entry): ReportRow => {
     const d = deriveState(entry, coverage), said = reportSaid(entry.id), jobs = entry.id === 'pipeline', c = entry.coverageKey && coverage && entry.ingested !== false ? coverage.reports[entry.coverageKey] : undefined, makes = RUNNABLE_REPORT_IDS.includes(entry.id) && d.state !== 'not-ingested' && d.state !== 'blocked'
-    return { id: entry.id, entry, said, word: WORD[d.state], why: whyOf(entry, d, coverage), first: c?.firstDay ?? null, last: c?.lastDay ?? null, lag: c?.lagDays ?? null, rows: jobs ? coverage?.pipeline.reportJobs.reduce((n, j) => n + j.jobs, 0) ?? null : c?.rows ?? null, makes, href: said.opens?.href ?? (makes ? `/marketing/ads/reporting/${entry.id}` : null) }
+    return { id: entry.id, entry, said, word: WORD[d.state], why: whyOf(entry, d, coverage), first: c?.firstDay ?? null, last: c?.lastDay ?? null, lag: c?.lagDays ?? null, byMarket: marketsSaid(c?.byMarket ?? []), rows: jobs ? coverage?.pipeline.reportJobs.reduce((n, j) => n + j.jobs, 0) ?? null : c?.rows ?? null, makes, href: said.opens?.href ?? (makes ? `/marketing/ads/reporting/${entry.id}` : null) }
   })
+}
+const agoSaid = (lag: number | null) => (lag === null ? 'nothing' : lag <= 0 ? 'today' : lag === 1 ? 'yesterday' : `${lag} days ago`)
+/** Each market by its own last day; null when they are all the same: one late market must not hide behind the newest one. */
+export function marketsSaid(list: ReadonlyArray<{ marketplace: string; lagDays: number | null }>): string | null {
+  return new Set(list.map((m) => m.lagDays)).size > 1 ? [...list].sort((a, b) => (b.lagDays ?? 999) - (a.lagDays ?? 999)).map((m) => `${adsMarketName(m.marketplace)} ${agoSaid(m.lagDays)}`).join(', ') : null
 }
 function whyOf(entry: ReportEntry, d: ReturnType<typeof deriveState>, coverage: ReportingCoverage | null): string {
   if (!coverage) return ''

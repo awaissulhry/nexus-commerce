@@ -19,7 +19,7 @@ import { count, dayWords, money, percent } from '../campaigns/_manager/format'
 import { useRead, type Read } from '../campaigns/_manager/read'
 import { changePct } from './address'
 import { Blocks } from './Blocks'
-import { delta, Graph } from './Business'
+import { delta, Graph } from './Graph'
 import { bestAndWorst, clock, DAY_NAME, DAYS, daysMap, hourRows, lastWeekday, mapOf, metricOf, todayOf, type HourMetric } from './hourWords'
 
 const BLOCKS: readonly SectionSpec[] = [

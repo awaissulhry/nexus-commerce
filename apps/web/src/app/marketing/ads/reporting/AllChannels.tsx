@@ -17,7 +17,7 @@ import { count, money, percent } from '../campaigns/_manager/format'
 import { graphRows, metricsOf, perUnit, tilesOf } from '../campaigns/_manager/overview'
 import { useRead, useSteadyQuery, useSummary } from '../campaigns/_manager/read'
 import { COMPARES, lengthOf, yearBefore, type Compare, type Days } from './address'
-import { delta, Graph } from './Business'
+import { delta, Graph } from './Graph'
 import { changesOf, notCompared } from './businessSums'
 import { useCampaigns } from './useCampaigns'
 

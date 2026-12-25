@@ -9,13 +9,13 @@ import { Button } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { AdsLink, AdsPage, marketName, useWhere } from '../_frame'
 import { Card } from '../_parts/Card'
-import { Dates } from '../_parts/Dates'
 import { ReadingLines } from '../_parts/states'
 import { whereAsked } from '../_parts/whereAsked'
 import { useAddress } from '../_today/useAddress'
 import { count, money, percent } from '../campaigns/_manager/format'
+import { HeadDates } from '../campaigns/_manager/HeadDates'
 import { usePlacesIn, useRead, useSteadyQuery, useSummary } from '../campaigns/_manager/read'
-import { COMPARES, compareOf, daysOf, daysWords, fromOld, lengthOf, TAB_NAME, TAB_SAYS, TABS, tabOf, yearBefore, type Days } from './address'
+import { COMPARES, compareOf, daysOf, fromOld, lengthOf, TAB_NAME, TAB_SAYS, TABS, tabOf, yearBefore, type Days } from './address'
 import { Brand } from './Brand'
 import { Business } from './Business'
 import { Explorer } from './Explorer'
@@ -26,6 +26,7 @@ import { useCampaigns } from './useCampaigns'
 import { ViewMenu } from './ViewMenu'
 import { applyKeys, storedKeys, viewAddress } from './views'
 import type { ReportingView } from './views-api'
+import '../campaigns/_manager/manager.css'
 import '../_insight/insight.css'
 
 const before = (d: Days): Days => { const n = lengthOf(d) * 86_400_000, to = (s: string) => new Date(Date.parse(`${s}T00:00:00Z`) - n).toISOString().slice(0, 10); return { from: to(d.from), to: to(d.to) } }
@@ -46,10 +47,10 @@ export function Reporting({ reports }: { /** How many reports there are. */ repo
     const next = new URLSearchParams(viewAddress(v, tabOf(v.payload.tab))), was = new URLSearchParams(window.location.search)
     put({ ...Object.fromEntries([...was.keys()].map((k) => [k, null])), ...Object.fromEntries(next) }, true); setStamp((x) => x + 1)
   }, [put, router])
-  const go = (id: string) => put({ tab: id === 'business' ? null : id, view: null, line: null, line2: null }, true)
+  const go = (id: string) => { bare.current = false; put({ tab: id === 'business' ? null : id, view: null, line: null, line2: null }, true) }
   const moves = tab === 'business' || tab === 'brand' || tab === 'hours'
   return (
-    <AdsPage where title="Reporting" subtitle={TAB_SAYS[tab]} actions={tab === 'business' || tab === 'explorer' ? <Dates value={days} onChange={(d) => put(daysWords({ from: d.from, to: d.to }))} /> : undefined}>
+    <AdsPage where title="Reporting" subtitle={TAB_SAYS[tab]} actions={tab === 'business' || tab === 'explorer' ? <HeadDates days={q.get('from') ? days : null} onDays={(d) => put(d ?? { from: null, to: null })} /> : undefined}>
       <Tabs size="lg" ariaLabel="Parts of Reporting" tabs={TABS.map((id) => ({ id, label: TAB_NAME[id], ...(id === 'reports' ? { count: reports } : {}) }))} active={tab} onChange={go} />
       {tab !== 'reports' && <div className="ads-i-bar">
         <ViewMenu tab={tab} q={q} activeId={q.get('view')} bare={bare.current} onOpen={open} onActive={(id) => put({ view: id })} />

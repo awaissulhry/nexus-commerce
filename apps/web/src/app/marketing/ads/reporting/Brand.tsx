@@ -15,7 +15,7 @@ import type { AddressChange } from '../_today/useAddress'
 import { count, dayWords, percent } from '../campaigns/_manager/format'
 import { Blocks } from './Blocks'
 import { bandVerdict, bandWords, farOf, labelOf, lineKey, LINES, nodeWords, points, saysOf, timesOf, valueOf, weekBefore, weeksOfBrand, type BrandDay, type LineKey } from './brandWords'
-import { Graph, TwoLines } from './Business'
+import { Graph, TwoLines } from './Graph'
 import { fetchBrandStrategy, type BrandBenchmark, type BrandStrategy } from './strategy-api'
 
 const BLOCKS: readonly SectionSpec[] = [
@@ -89,9 +89,9 @@ function NewAndOld({ weeks, last, week }: { weeks: readonly BrandDay[]; last: Br
   const now = weeks.at(-1), any = weeks.some((w) => w.isNew !== null)
   return (
     <Card title="New buyers and old customers" sub="Buyers of the whole brand each week. Amazon does not say this for a product, or for product ads.">
-      {!any ? <EmptyState size="sm" title="Amazon did not send it" description="It says the part of new buyers only in weeks with enough of them." /> : <>
+      {!any ? <EmptyState title="Amazon did not send it" description="It says the part of new buyers only in weeks with enough of them." /> : <>
         {now && now.isNew !== null && <div className="ads-row"><span className="ads-i-big">{count(now.isNew)} new</span><span className="ads-sub">{last?.value != null ? `${percent(last.value * 100, 0)} of ` : 'of '}{count(now.buyers)} buyers{week ? `, week of ${week}` : ''}. The other {count(now.old)} bought from you before.</span></div>}
-        <Graph data={weeks as unknown as Array<Record<string, string | number | null>>} xKey="day" height={218} left={{ key: 'old', label: 'Old customers', color: 'var(--nds-viz-seq-2)', axis: 'left', shape: 'bar', format: count, stack: [{ key: 'isNew', label: 'New buyers', color: 'var(--nds-viz-cat-1)' }, { key: 'old', label: 'Old customers', color: 'var(--nds-viz-seq-2)' }] }} right={{ key: 'buyers', label: 'All buyers', color: 'var(--nds-viz-cat-2)', axis: 'left', format: count }} />
+        <Graph data={weeks as unknown as Array<Record<string, unknown>>} xKey="day" height={218} left={{ key: 'old', label: 'Old customers', color: 'var(--nds-viz-seq-2)', axis: 'left', shape: 'bar', format: count, stack: [{ key: 'isNew', label: 'New buyers', color: 'var(--nds-viz-cat-1)' }, { key: 'old', label: 'Old customers', color: 'var(--nds-viz-seq-2)' }] }} right={{ key: 'buyers', label: 'All buyers', color: 'var(--nds-viz-cat-2)', axis: 'left', format: count }} />
         {last?.median != null && <p className="ads-small ads-sub">The middle brand has {percent(last.median * 100, 0)} new buyers.</p>}</>}
     </Card>
   )
@@ -101,7 +101,7 @@ function OverTime({ weeks, q, put }: { weeks: readonly BrandDay[]; q: URLSearchP
   const side = (k: LineKey, axis: 'left' | 'right', n: 1 | 2) => ({ key: k, label: LINES[k].label, color: `var(--nds-viz-cat-${n})`, axis, format: count, ...(pt(k) ? { domain: [0, 100] as [number, number], ticks: [0, 25, 50, 75, 100] } : {}) })
   return (
     <Card title="Over time" sub={weeks.length ? `${weeks.length} weeks, ${weeks[0]!.day} to ${weeks.at(-1)!.day}. One point is one week.` : 'No week yet'} right={<TwoLines l={a} r={b} put={put} options={Object.entries(LINES).map(([value, l]) => ({ value, label: l.label }))} />}>
-      <Graph key={a + b} data={weeks as unknown as Array<Record<string, string | number | null>>} xKey="day" height={236} left={side(a, 'left', 1)} right={side(b, same ? 'left' : 'right', 2)} />
+      <Graph key={a + b} data={weeks as unknown as Array<Record<string, unknown>>} xKey="day" height={236} left={side(a, 'left', 1)} right={side(b, same ? 'left' : 'right', 2)} />
       {(pt(a) || pt(b)) && <p className="ads-small ads-sub">Known, Liked and Bought are points from 0 to 100, not percent.</p>}
     </Card>
   )

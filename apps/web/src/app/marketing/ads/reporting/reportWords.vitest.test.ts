@@ -11,6 +11,7 @@ describe('why a report has what it has', () => {
   it('a late market is named; nothing that runs is no mistake; a missing cost blocks', () => {
     const c = coverage({ 'search-term': day(10, 1), placement: day(0, 0), 'ebay-economics': day(12, 0) })
     expect([row(c, 'search-term').word, row(c, 'search-term').why]).toEqual(['Partly there', 'Germany is 7 days behind'])
+    expect(row(c, 'search-term').byMarket).toBe('Germany 7 days ago, Italy yesterday')
     expect([row(coverage({ placement: day(0, 0) }, 0), 'placement').word, row(coverage({ placement: day(0, 0) }, 0), 'placement').why]).toEqual(['Nothing runs', 'All 2 campaigns are paused'])
     expect([row(c, 'ebay-economics').word, row(c, 'ebay-economics').why, row(c, 'ebay-economics').href]).toEqual(['Blocked', '12 listings have no product cost', null])
     expect([row(c, 'ad-group').word, row(c, 'ad-group').rows]).toEqual(['Not asked yet', null])
