@@ -110,7 +110,7 @@ function List(p: SearchesListProps & { kind: ReturnType<typeof kindOf>; land: bo
       { id: 'o', label: 'Open', onSelect: () => opens.row(r.id) },
       ...(r.group === 'harvested' ? [{ id: 'l', label: 'Lower its bid…', ...shut(no ?? (r.c.lastHarvest?.keyword?.state === 'ENABLED' ? null : 'Its keyword does not run')), onSelect: () => opens.lower(r) }] : [{ id: 't', label: 'Harvest to…', ...shut(held ?? sendHeld(r)), onSelect: () => opens.to([r], r.group === 'place' ? 'pick' : 'plan') }]),
       ...(mayskip(r.c) && r.group !== 'read' ? [{ id: 'h', heading: true as const, label: 'Skip for' }, ...SKIPS.map((s) => ({ id: `s${s.days}`, label: s.label, ...shut(no), onSelect: () => void t.skip([r], s.days) }))] : []),
-      { id: 'x', separator: true as const }, { id: 'c', label: isPage(r.c) ? 'Copy the number of the page' : 'Copy the search', onSelect: () => void navigator.clipboard?.writeText(r.c.term) },
+      { id: 'x', separator: true as const }, { id: 'c', label: isPage(r.c) ? 'Copy the number of the page' : 'Copy the search', onSelect: () => void t.copy([r.c.term]) },
     ]
   }
 
@@ -170,7 +170,7 @@ function List(p: SearchesListProps & { kind: ReturnType<typeof kindOf>; land: bo
 
   const dims = scopeDims(p.filter), ready = (p.rows ?? []).filter((r) => r.group === 'ready' && !t.acts[r.id]), n = p.counts
   const bulk = (ls: Line[], clear: () => void) => {
-    const rows = ls.filter((l) => !l.act).map((l) => l.r), copy = <Button size="sm" onClick={() => void navigator.clipboard?.writeText(ls.map((l) => l.r.c.term).join('\n'))}><Copy size={13} aria-hidden /> Copy words</Button>, go = (f: () => unknown) => () => { clear(); f() }
+    const rows = ls.filter((l) => !l.act).map((l) => l.r), copy = <Button size="sm" onClick={() => void t.copy(ls.map((l) => l.r.c.term))}><Copy size={13} aria-hidden /> Copy words</Button>, go = (f: () => unknown) => () => { clear(); f() }
     if (held) return copy
     if (past) { const back = rows.filter((r) => !r.block && !backHeld(r.c)); return <><Button size="sm" heldReason={back.length ? null : 'They are taken back already'} onClick={go(() => opens.back(back))}><Undo2 size={13} aria-hidden /> Take back {back.length || ''}…</Button>{copy}</> }
     const mine = together(rows.filter((r) => r.group === 'waiting' || r.group === 'stale'), p.rows ?? []), yes = mine.filter((r) => r.group === 'waiting'), send = rows.filter((r) => !sendHeld(r)), skip = rows.filter((r) => mayskip(r.c) && !r.block), out = rows.filter((r) => r.group === 'skipped')

@@ -40,7 +40,7 @@ export function OrderWindow({ rules, clashes, error, again, start, held, onKeywo
   }
   const side = (s: Side, market: string | null) => {
     const c = currencyOf(market), step = s.from != null && s.to != null ? `${money(s.from, c)} → ${money(s.to, c)}, ` : ''
-    return <span className="ads-two-line"><b title={writerName(s.by)}>{s.by.kind === 'NONE' ? 'Not known' : writerName(s.by)}</b><em title={whenSaid(s.at)}>{s.by.kind === 'PLAN' ? `${OWNER_WORD.PLAN}, ` : ''}{step}{relWords(s.at)}</em></span>
+    return <span className="ads-two-line ads-wraps"><b title={writerName(s.by)}>{s.by.kind === 'NONE' ? 'Not known' : writerName(s.by)}</b><em title={whenSaid(s.at)}>{s.by.kind === 'PLAN' ? `${OWNER_WORD.PLAN}, ` : ''}{step}{relWords(s.at)}</em></span>
   }
   return (
     <Modal open onClose={() => { if (!busy) onClose() }} size="xl" title="Two want the same bid" subtitle="Two helpers changed the same keyword within 24 hours. Between rules, the upper one in your list goes first."

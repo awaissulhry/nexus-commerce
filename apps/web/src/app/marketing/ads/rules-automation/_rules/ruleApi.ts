@@ -293,7 +293,10 @@ export async function saveEbayMode(id: string, next: BidMode): Promise<Outcome> 
   try { return { ok: true, body: await ebay(`/automation/rules/${encodeURIComponent(ebayIdOf(id))}`, ebayModeBody(next)) } } catch (e) { return { ok: false, words: (e as Error).message } }
 }
 export async function decideEbay(ids: readonly string[], yes: boolean): Promise<Array<{ id: string; ok: boolean; detail: string }>> {
-  try { return (await ebay<{ results: Array<{ id: string; ok: boolean; detail: string }> }>('/automation/proposals/decide', { ids, decision: yes ? 'approve' : 'reject' })).results } catch (e) { return ids.map((id) => ({ id, ok: false, detail: (e as Error).message })) }
+  try {
+    const said = (await ebay<{ results?: Array<{ id: string; ok: boolean; detail: string }> } | null>('/automation/proposals/decide', { ids, decision: yes ? 'approve' : 'reject' }))?.results ?? []
+    return ids.map((id) => said.find((r) => r.id === id) ?? { id, ok: false, detail: 'No answer for this one' })
+  } catch (e) { return ids.map((id) => ({ id, ok: false, detail: (e as Error).message })) }
 }
 /** Puts one change of an approved eBay question back (the server's own way back). */
 export async function takeBackEbay(id: string): Promise<{ ok: boolean; detail: string }> {

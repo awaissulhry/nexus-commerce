@@ -53,6 +53,13 @@ export function useSearchTasks({ after, onLook }: {
   const put = (rows: readonly Row[], of: (r: Row) => Act | null) => setActs((a) => { const n = { ...a }; for (const r of rows) { const x = of(r); if (x) n[r.id] = x; else delete n[r.id] } return n })
   const changed = useCallback(async () => { emitAdsChange('ads.suggestion.changed'); await latest.current() }, [])
   const clear = useCallback(() => { setActs({}); setNews(null) }, [])
+  /** Copies searches, one on a line, and says it; the browser may refuse it. */
+  const copy = useCallback(async (terms: readonly string[]) => {
+    const ok = await (navigator.clipboard?.writeText(terms.join('\n')) ?? Promise.reject(new Error('none'))).then(() => true, () => false)
+const said: News = { tone: ok ? 'success' : 'warning', words: ok ? `${terms.length === 1 ? `“${terms[0]}” is` : `${terms.length} searches are`} copied.` : 'Not copied.', no: ok ? [] : ['Your browser does not allow it here.'], queued: [] }
+    // A line with a "Stop" that still works is never taken away.
+    setNews((n) => (n?.queued.some((q) => q.stopAt > Date.now()) ? n : said))
+  }, [])
 
   /** The answer of a request, in the rows and in the line above them. */
   const tell = useCallback(async (kind: Kind, rows: readonly Row[], out: Answer, more: { word?: string; back?: News['back'] } = {}) => {
@@ -122,6 +129,6 @@ export function useSearchTasks({ after, onLook }: {
   const can = (news?.queued ?? []).filter((q) => q.stopAt > now), went = Object.keys(acts).length
   /** "You can stop them for 14 seconds." */
   const time = can.length ? stopSays(new Set(can.flatMap((q) => q.rows)).size, secondsLeft(Math.max(...can.map((q) => q.stopAt)), now), new Set((news?.queued ?? []).flatMap((q) => q.rows)).size) : null
-  return useMemo(() => ({ acts, news, time, now, can, busy, stopping, node, clear, harvest, decide, keep, goBack, skip, unskip, stop, tell, run, undoSaid, dropNews: () => setNews(null), went, SKIPS }), [acts, news, time, now, busy, stopping, code]) // eslint-disable-line react-hooks/exhaustive-deps
+  return useMemo(() => ({ acts, news, time, now, can, busy, stopping, node, clear, copy, harvest, decide, keep, goBack, skip, unskip, stop, tell, run, undoSaid, dropNews: () => setNews(null), went, SKIPS }), [acts, news, time, now, busy, stopping, code]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 export type SearchTasks = ReturnType<typeof useSearchTasks>
