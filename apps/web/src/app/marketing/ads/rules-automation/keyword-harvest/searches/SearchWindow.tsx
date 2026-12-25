@@ -69,7 +69,7 @@ export function SearchWindow(p: SearchWindowProps) {
         {r.group === 'ready' && <Button variant="primary" heldReason={lock} onClick={() => (isNew ? opens.to([r]) : void t.harvest([r]))}><Sprout size={14} aria-hidden /> {isNew ? 'Harvest…' : 'Harvest'}</Button>}</>
   return (
     <DetailModal open fixedHeight onClose={p.onClose} returnFocusTo={p.returnFocusTo} title={<Wraps>{nameOf(c)}</Wraps>} subtitle={c.sources[0] ? <Wraps>{`Found in ${c.sources[0].campaign.name}${c.sources.length > 1 ? ` and ${plural(c.sources.length - 1, 'other place')}` : ''}`}</Wraps> : undefined} nav={p.nav} activeTab={p.tab} onTabChange={(x) => p.onTab(x as TermTab)}
-      meta={<><StateCell l={line} /><Tag className="ads-wraps">{c.product.name}</Tag><Tag>Amazon {marketName(c.market)}</Tag></>}
+      meta={/* The state stands last: a press changes its words, and nothing beside it moves. */<><Tag className="ads-wraps">{c.product.name}</Tag><Tag>Amazon {marketName(c.market)}</Tag><StateCell l={line} /></>}
       tabs={[{ id: 'overview', label: 'Overview' }, { id: 'where', label: 'Where it runs', count: c.sources.length || undefined }, { id: 'help', label: 'Did it help?' }, { id: 'history', label: 'History' }]} footer={foot}>
       <NewsLine t={t} />
       {p.tab === 'overview' && <RecordLayout main={<Overview {...view} />} aside={<About {...view} />} asideLabel="About this search" />}

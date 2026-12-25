@@ -18,7 +18,9 @@
 .ads-b-chg { display: inline-flex; align-items: center; gap: 1px; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); white-space: nowrap; }
 .ads-b-chg[data-good='true'] { color: var(--nds-success-strong, var(--nds-success)); }
 .ads-b-chg[data-good='false'] { color: var(--nds-danger-strong, var(--nds-danger)); }
-.ads-b-mode { display: flex; flex-direction: column; width: 100%; line-height: 1.3; }
+.ads-b-mode { display: flex; flex-direction: column; width: 100%; min-width: 0; line-height: 1.3; }
+.ads-b-mode > * { min-width: 0; max-width: 100%; }
+.ads-b-mode em > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* In a narrow cell the design system draws a dot for "Not saved" and hides its tag; the list's own tag style (grid.css) shows it again, over the next column. */
 @container (max-width: 180px) { .nds-ag-nexus .ag-cell .nds-cell-mode-draft > .nds-tag { display: none; } }
 .ads-b-mode[data-card='true'] { display: inline-flex; width: auto; align-items: flex-start; }

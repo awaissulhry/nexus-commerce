@@ -30,6 +30,17 @@
 /* The answer of a shop to a change can be a long sentence: it goes over more lines, and the names beside it keep their room. */
 .ads-long-words .nds-review-table .nds-tag { white-space: normal; overflow-wrap: anywhere; border-radius: var(--nds-radius-lg); text-align: left; }
 .ads-long-words .nds-review-table > .nds-summary-table :is(th, td):first-child { min-width: 132px; }
+.ads-long-words .nds-fbar-sheet-chips .nds-ms-count { flex: none; white-space: nowrap; overflow-wrap: normal; }
+/* "Save 1" becomes "Saving…": the button is as wide as the longer one, so Cancel stays where it is. */
+.ads-long-words .nds-modal.lg > .nds-modal-f .nds-btn.primary { min-width: 116px; }
+/* The window of one thing on a phone: ▲ 2 of 68 ▼ and × stand in the first line, the name under them. A long name pushed
+   the × to the left of the next line, and both jumped with every step to a longer name. */
+@media (max-width: 760px) {
+  .ads-long-words .nds-modal.detail .nds-modal-h { position: relative; }
+  .ads-long-words .nds-modal.detail .nds-modal-x { position: absolute; top: 0; right: var(--nds-space-8); margin: 0; }
+  .ads-long-words .nds-modal.detail .nds-modal-h .t { flex: 1 1 100%; padding-right: 44px; }
+  .ads-long-words .nds-modal.detail .nds-detail-nav { order: -1; flex: 1 1 100%; margin: 0 44px var(--nds-space-6) calc(-1 * var(--nds-space-12)); }
+}
 .ads-long-words .nds-fbar-sheet-chips > * { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .ads-any { min-width: 0; overflow-wrap: anywhere; }
 /* The calendar: where two months have no room beside their button, it lies over the page and scrolls in itself. */
