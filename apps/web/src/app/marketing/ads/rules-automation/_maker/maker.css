@@ -121,7 +121,7 @@
 .ads-try { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .ads-try li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--nds-space-8); padding: var(--nds-space-7) 0; font-size: var(--nds-font-size-sm-plus); }
 .ads-try li + li { border-top: 1px solid var(--nds-border-subtle); }
-.ads-try .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--nds-font-weight-medium); }
+.ads-try .nm { overflow-wrap: anywhere; font-weight: var(--nds-font-weight-medium); }
 .ads-try .ch { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ads-try .ch span { color: var(--nds-text-3); }
 .ads-try .why { grid-column: 1 / -1; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }

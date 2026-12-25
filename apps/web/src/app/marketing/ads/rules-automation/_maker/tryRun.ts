@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { RuleTryAnswer } from '@nexus/shared/ads-rule-maker'
 import { getBackendUrl } from '@/lib/backend-url'
+import { keywordWords } from '../../campaigns/_manager/levels'
 
 export type TryState =
   | { state: 'none' }
@@ -43,7 +44,8 @@ export function tryRunner(ask: Ask, show: (s: TryState) => void, wait = 450): Tr
 const post: Ask = async (body, signal) => {
   const res = await fetch(`${getBackendUrl()}/api/advertising/rule-maker/try`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal })
   const answer = (await res.json().catch(() => null)) as RuleTryAnswer | { ok: false; error?: string; metrics?: string[] } | null
-  if (res.ok && answer?.ok) return { state: 'ready', answer }
+  // Amazon's four aims of an automatic campaign come as codes: a person reads them in words, here as in the Ad Manager.
+  if (res.ok && answer?.ok) return { state: 'ready', answer: { ...answer, rows: answer.rows.map((r) => ({ ...r, name: keywordWords(r.name) })) } }
   if (res.status === 400 && answer && !answer.ok) return { state: 'refused', error: answer.error ?? '', metrics: answer.metrics ?? [] }
   return { state: 'notRead' }
 }
