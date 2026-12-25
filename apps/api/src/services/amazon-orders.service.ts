@@ -650,8 +650,7 @@ export class AmazonOrdersService {
             error: err instanceof Error ? err.message : String(err),
           })
           // The next run starts at the newest order that is stored, so this one would be behind it for ever: it is written down
-          // and asked for again by its number (orders/not-taken/). When even that cannot be written, the run stops here: then no
-          // newer order is stored, and the next run reads this one again.
+          // and asked for again by its number (orders/not-taken/). When even that cannot be written, the run ends here as failed.
           await noteNotTaken({ channel: 'AMAZON', connectionId: account.id, channelOrderId: raw.AmazonOrderId ?? null, reason: reasonOf(err) })
         }
       }

@@ -45,8 +45,8 @@
   },
   "reservationFiles": {
     "apps/api/src/services/stock-level.service.ts": {
-      "writes": 5,
-      "why": "The one owner of order holds (stock model R2): reserveStockInTx creates, releaseReservationInTx and consumeReservationInTx settle, and takeFromHoldInTx splits a hold at what shipped (a partial fulfilment: the shipped part is consumed, a continuing hold keeps the rest). Every channel writer, the reconcile, E3 and the stock page go through these."
+      "writes": 6,
+      "why": "The one owner of order holds (stock model R2): reserveStockInTx creates, releaseReservationInTx and consumeReservationInTx settle, and takeFromHoldInTx splits a hold at what shipped (a partial fulfilment: the shipped part is consumed, a continuing hold keeps the rest). settleOwedWithoutMovementInTx creates a hold that is already settled, under lockProductStock, for an order whose pieces a person counted: the order owes nothing, and no stock moves. Every channel writer, the reconcile, E3 and the stock page go through these."
     }
   },
   "reservationSqlFunctions": {

@@ -688,7 +688,8 @@ export function WorkersClient() {
     },
     {
       key: 'autonomy',
-      width: 178,
+      // The four levels stand whole: the last one, AUTO, was cut away (25 December 2026).
+      width: 244,
       label: 'What it may do',
       sortable: true,
       sortValue: (r) => LEVEL_ORDER[r.charter.autonomyLevel] ?? 0,
@@ -781,7 +782,7 @@ export function WorkersClient() {
     },
     {
       key: 'findings',
-      width: 96,
+      width: 136,
       label: <Term k="finding">Open findings</Term>,
       align: 'right',
       sortable: true,

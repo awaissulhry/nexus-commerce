@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react'
 import { PackageCheck, Search } from 'lucide-react'
 import type { FindAnswer } from '@nexus/shared/returns'
-import { Banner, EmptyState, Thumbnail } from '@/design-system/components'
+import { EmptyState, Thumbnail } from '@/design-system/components'
 import { Button, Input } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { ChannelMark } from '../../../messages/_parts/ChannelMark'
@@ -14,7 +14,7 @@ import { useTold } from '../_lib/useTold'
 import { buyerOf } from '../_lib/words'
 import { FootWords, partStyles as s, PiecesBox, Reading } from '../_parts/parts'
 import { changedReturn, useReturn } from '../_window/useReturn'
-import { AboutLine, AskWindow, usePress, useQuestion, WAIT, type AskProps } from './ask'
+import { AboutLine, AskWindow, Problem, usePress, useQuestion, WAIT, type AskProps } from './ask'
 
 export function FindParcel({ row, onClose, onNext }: AskProps) {
   const router = useRouter()
@@ -50,7 +50,7 @@ export function OrderChoices({ returnId, onPicked, touch }: { returnId: string; 
   })
   return (
     <div className={s.ask}>
-      {problem && <Banner tone="danger" title="The order was not noted">{problem}</Banner>}
+      {problem && <Problem title="The order was not noted">{problem}</Problem>}
       <Input type="search" value={typed} leadingIcon={<Search size={14} aria-hidden />} placeholder="Name, city, order or tracking" aria-label="Search an order" onChange={(e) => setTyped(e.target.value)} />
       {!data ? <Reading error={error} again={again} /> : data.orders.length === 0 ? <EmptyState title={asked ? 'No order fits' : 'Which order is it?'} description={asked ? `Nothing with “${asked}” in the last 180 days.` : 'Type a name, a city or a number.'} /> : (
         <div className={s.box}>

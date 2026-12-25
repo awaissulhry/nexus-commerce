@@ -13,6 +13,7 @@
  * items so every number on screen comes from one sum (`runningBalances`). Without cash on hand there is no balance:
  * the bars and the money out still show (R11b "Type your cash on hand").
  */
+import { isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { csvLines, dayWords, euros, plural, weekWords } from './planWords'
 
 export const HORIZONS = [4, 8, 13, 26] as const
@@ -62,6 +63,9 @@ export const parseHorizon = (raw: string | null | undefined): Horizon => {
 export function isProjection(x: unknown): x is CashProjection {
   return !!x && typeof x === 'object' && Array.isArray((x as CashProjection).buckets)
 }
+
+/** The server kept the sums back: this whole tab is what we pay and what is left. */
+export const cashHidden = (p: CashProjection | null): boolean => !!p?.buckets.length && isHidden((p.buckets[0] as { netCents?: number }).netCents)
 
 /** Running balance after each week: cash on hand + Σ(in − out). Null cash → null for every week (no balance line). */
 export function runningBalances(cashOnHandCents: number | null, nets: readonly number[]): Array<number | null> {

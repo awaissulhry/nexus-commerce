@@ -10,6 +10,7 @@
  * by the server against what Meta offers and queues the first read; a refusal (409) is said in words and never names
  * another business. The words and every decision are in `./meta-selection.ts`.
  */
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Banner, Field, Listbox, Modal } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
@@ -103,7 +104,7 @@ export function MetaAccountsDialog({ connectionId, current, onClose, onSaved }: 
       <Button onClick={close} disabled={busy}>Cancel</Button>
       <Button variant="primary" type="submit" form={formId} aria-busy={busy || undefined}
         heldReason={busy ? null : loading && !choices ? 'Nexus is still asking Meta which assets this system user can see.' : metaSaveHeldReason(draft, choices)}>
-        {busy ? 'Saving…' : 'Save and start reading'}
+        <SteadyWords now={busy ? 'Saving…' : 'Save and start reading'} all={['Saving…', 'Save and start reading']} />
       </Button>
     </>}>
     <form id={formId} className="nds-account-profile-form" onSubmit={submit} aria-busy={busy}>

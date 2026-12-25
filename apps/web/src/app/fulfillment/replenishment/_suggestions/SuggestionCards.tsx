@@ -56,7 +56,7 @@ function cardFields(v: RowVerbs) {
     product: {
       role: 'subtitle' as const,
       draw: (d: DisplayRow): ReactNode => d.kind === 'family'
-        ? d.family.dismissed ? `${d.family.sku ? `${d.family.sku} · ` : ''}${d.family.dismissed} of ${d.family.variations} sizes dismissed` : `${d.family.sku ? `${d.family.sku} · ` : ''}${d.family.needing} of ${d.family.variations} sizes need stock · order ${d.family.orderQty} · ${euros(d.family.valueCents)}${d.family.supplierName ? ` · ${d.family.supplierName}` : ''}`
+        ? d.family.dismissed ? `${d.family.sku ? `${d.family.sku} · ` : ''}${d.family.dismissed} of ${d.family.variations} sizes dismissed` : `${d.family.sku ? `${d.family.sku} · ` : ''}${d.family.needing} of ${d.family.variations} sizes need stock · order ${d.family.orderQty}${Number.isNaN(d.family.valueCents) ? ' · cost hidden' : ` · ${euros(d.family.valueCents)}`}${d.family.supplierName ? ` · ${d.family.supplierName}` : ''}`
         : <span className={s.cellStack}><SkuTag>{d.row.sku}</SkuTag><OrderBy days={d.row.orderByInDays} words={orderByWords(d.row)} /></span>,
     },
     cover: { role: 'field' as const, draw: (d: DisplayRow) => sku(d, r => `${coverWords(r)} · ${round1(r.velocity)} a day`) },

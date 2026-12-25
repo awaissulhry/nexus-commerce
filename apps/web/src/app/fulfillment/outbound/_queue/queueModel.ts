@@ -84,6 +84,8 @@ export interface QueueCounts {
   unknown: number
   byChannel: Record<string, number>
   tabs: Record<ShipQueueTab, number>
+  /** On hold only: held rests of part shipments whose stock is here now. */
+  restHere?: number
 }
 
 export interface QueueAnswer {
@@ -104,6 +106,7 @@ export function shipQueueApiQuery(state: ShipQueueParams): string {
   if (state.channel.length) p.set('channel', state.channel.join(','))
   if (state.market.length) p.set('marketplace', state.market.join(','))
   if (state.q) p.set('search', state.q)
+  if (state.here && state.tab === 'held') p.set('here', '1')
   p.set('sort', state.sort)
   p.set('page', String(state.page))
   p.set('pageSize', String(state.pageSize))
@@ -550,6 +553,10 @@ export function holdKindOf(reason: string | null | undefined): HoldKind {
   if (r.includes('stock')) return 'Stock'
   return 'Manual'
 }
+
+/** The rest of a part shipment ("Waiting for stock", api part-shipment.service.ts), and its stock is here now (06-21): release it. */
+export const restIsHere = (row: Pick<QueueOrder, 'hold' | 'stockState'>): boolean => row.hold?.reason === 'Waiting for stock' && row.stockState === 'READY'
+export const REST_HERE = { word: 'Stock is here', line: 'The stock for the rest is here now: release it' } as const
 
 /** How many short lines a Stock cell draws (then "+n"; the full list rides in the cell's title). */
 export const STOCK_LINES_SHOWN = 2

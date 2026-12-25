@@ -49,6 +49,7 @@ import { READINESS_DESTINATION_SORTS, READINESS_EXPORT_MAX_ROWS, type ReadinessD
 import type { GridFilterModel } from '@nexus/shared/products-grid'
 
 import { PageRowsSelectionHeader } from '@/app/_shared/page-selection/PageRowsSelectionHeader'
+import { withLetters } from '@/lib/list-letters'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { WORKSPACES_ENABLED, browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
@@ -1226,7 +1227,7 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
             </>
           )}
           footer={(
-            <GridSheetFooter count={footCount} hints={KEY_HINTS} touch={phone}
+            <GridSheetFooter count={footCount} hints={withLetters(KEY_HINTS)} touch={phone}
               pager={problemsShown ? null : { page: pager.page, pageCount: pager.pageCount, pageSize: query.pageSize, pageSizes: READINESS_PAGE_SIZES, onPage, onPageSize }} />
           )}
         >

@@ -2,13 +2,11 @@
  * Buying — the routes of the Purchase orders and Suppliers pages. The older routes of a purchase order stay in
  * fulfillment.routes.ts. Rights: the paths stand under /fulfillment/purchase-orders (po.view, po.create) and
  * /fulfillment/suppliers (suppliers.view, suppliers.manage) in permissions-manifest.ts. Money leaves the answer of everybody
- * without its right (services/buying/buying-money.ts), refusals too.
+ * without its right (services/buying/buying-money.ts, read by the filter of all answers: lib/auth/answer-money.ts), refusals too.
  */
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
-import { financialFilterHookWith } from '../lib/auth/field-filter.js'
 import { sessionActor } from '../lib/auth/request-permission.js'
 import { BuyingError } from '../services/buying/buying-error.js'
-import { BUYING_MONEY } from '../services/buying/buying-money.js'
 import { buying, mayApproveOrders, mayCopyLink, maySeeSupplierMoney, pressKey } from '../services/buying/buying-routes.js'
 import { acceptNewDate, cancelOrder, changeSentOrder, reopenDeclined, type ChangeHead, type ChangeLine } from '../services/buying/change-order.js'
 import { mailIn, setTheirNumber } from '../services/buying/edit-draft.js'
@@ -34,8 +32,6 @@ const actor = (request: FastifyRequest) => sessionActor(request) ?? null
 const texts = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && !!v).slice(0, 2000) : [])
 
 const buyingRoutes: FastifyPluginAsync = async (fastify) => {
-  fastify.addHook('preSerialization', financialFilterHookWith(BUYING_MONEY))
-
   // ── the list, the Order window, one press for many
   fastify.get(`${ORDERS}/board`, async (request, reply) => buying(reply, async () => listOrders((request.query ?? {}) as ListQuery, { mayMoney: await maySeeSupplierMoney(request) })))
   fastify.get(`${ORDERS}/price-check`, async (_request, reply) => buying(reply, () => robotPrices()))

@@ -8,7 +8,7 @@ export interface CompanyValues {
   vat: string; taxCode: string; sdi: string; pec: string; vatScheme: string; oldTaxNumber: string
   signature: string; orderText: string; sender: string
   approval: 'never' | 'over' | 'always'; approvalCents: number | null; approver: string
-  market: string; /** The time zone that a person chose; '' = the time of the country. */ timeZone: string
+  market: string; /** How the shop calls "pay on delivery", with commas. */ payOnDelivery: string; /** The time zone that a person chose; '' = the time of the country. */ timeZone: string
 }
 export type CompanyField = keyof CompanyValues
 export interface CompanyView {

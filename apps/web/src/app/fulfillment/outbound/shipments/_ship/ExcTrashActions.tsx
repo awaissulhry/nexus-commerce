@@ -4,7 +4,7 @@
  * Outbound › Shipments — a row's Action on Exceptions and Trash (boards O20Exceptions, O21Trash), for the sheet's Action
  * cell (a phone card has its own button: ShipmentCards):
  *
- *   Exceptions  [Mark shipped | Retry tracking | Track]  or, for a returned parcel, [Open order]   [⋯]
+ *   Exceptions  [Mark shipped | Retry tracking | Track | Void label…]  or, for a returned parcel, [Open order]   [⋯]
  *               ⋯  Void label… (label printed) · Retry tracking (a failed upload) · Release (held: "Only for held
  *                  parcels (Ship queue, On hold tab)" unless the parcel is on hold) · Contact customer… · Open the order ·
  *                  — · Open the return (opens Returns in Nexus), for a returned parcel
@@ -35,6 +35,8 @@ export function excMenuItems(row: ShipRow, ctx: ShipGridContext): MenuItemDef[] 
     (why ? { disabled: true, description: why } : { onSelect })
   const items: MenuItemDef[] = []
   if (canVoid(row)) items.push({ id: 'void', label: 'Void label…', tone: 'danger', ...write(() => ctx.voidOne(row)) })
+  if (row.exceptionReason === 'LABEL_STILL_PAID') items.push({ id: 'settled', label: 'It is void at the carrier…', ...write(() => ctx.labelSettled(row)) })
+  if (row.exceptionReason === 'LABEL_OUTDATED') items.push({ id: 'right', label: 'The label is right', ...write(() => ctx.labelRight(row)) })
   if (canRetry(row)) items.push({ id: 'retry', label: 'Retry tracking', ...write(() => ctx.retry(row)) })
   items.push(canRelease(row)
     ? { id: 'release', label: EXC_WORDS.release, ...write(() => ctx.release(row)) }
@@ -69,7 +71,7 @@ export function ExcTrashActions({ row, ctx }: { row: ShipRow; ctx: ShipGridConte
           size="sm"
           variant="primary"
           heldReason={kind === 'track' ? main.held : held ?? main.held}
-          onClick={() => (kind === 'nopickup' ? ctx.ship(row) : kind === 'upload' ? ctx.retry(row) : ctx.openTracking(row))}
+          onClick={() => (kind === 'labelpaid' || kind === 'address' ? ctx.voidOne(row) : kind === 'nopickup' ? ctx.ship(row) : kind === 'upload' ? ctx.retry(row) : ctx.openTracking(row))}
         >
           {main.label}
         </Button>

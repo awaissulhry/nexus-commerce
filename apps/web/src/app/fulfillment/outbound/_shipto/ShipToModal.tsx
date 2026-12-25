@@ -12,6 +12,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { unknownOutcome } from '../_order/refusals'
 import { missingRequired, type ShipToForm } from './shipToModel'
 import styles from './shipTo.module.css'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 
 const FIELDS: Array<{ key: keyof ShipToForm; label: string; required?: boolean; hint?: string; autoComplete: string }> = [
   { key: 'name', label: 'Recipient name', required: true, autoComplete: 'name' },
@@ -75,7 +76,7 @@ export function ShipToModal({ orderId, initial, onClose, onSaved, onUnsure }: {
     <Modal open onClose={() => { if (!busy) onClose() }} size="md" title="Edit ship-to address"
       subtitle="Labels, rates and the packing slip use this address. The channel's order and the invoice keep the original."
       busy={busy}
-      footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form={formId} disabled={busy}>{busy ? 'Saving…' : 'Save address'}</Button></>}>
+      footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form={formId} disabled={busy}><SteadyWords now={busy ? 'Saving…' : 'Save address'} all={['Save address', 'Saving…']} /></Button></>}>
       <form id={formId} className={styles.form} onSubmit={submit} aria-busy={busy}>
         {error && <Banner tone="danger">{error}</Banner>}
         {FIELDS.map((f) => (

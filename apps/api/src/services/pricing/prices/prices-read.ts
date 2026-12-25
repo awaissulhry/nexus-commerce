@@ -14,6 +14,7 @@ import { masterCurrency } from '../../fx-rate.service.js'
 import { countryName } from '../../numbers/vat.js'
 import { readProducts, sharedSku, type ProductInfo } from '../../numbers/products.js'
 import { HELD_PRICE_CODES, listingMarketCurrency } from '../../pim/follower-price.js'
+import { limitsToday, limitWords, rateOn } from '../../pim/floor-today.js'
 import { PRICE_REPLACED_CODE } from '../../pim/newest-price.js'
 import { saleWindowColumnsExist } from '../../pim/sale-window.js'
 import { compareSizes } from '../../reviews/review-fit.js'
@@ -55,13 +56,17 @@ export interface PriceCell {
   parts: number | null
   floorCents: number | null
   /**
-   * TYPED: the floor of the product. MARGIN: worked out with the smallest margin a person gave the product. Both are walls, and
-   * the higher one counts. COSTS: nobody said a floor; worked out with 15 %: Nexus asks once and then does as told. A price that
+   * TYPED: the floor of the product. MARGIN: worked out with the smallest margin a person gave the product. Both are walls (but see
+   * `limitsAsk`), and the higher one counts. COSTS: nobody said a floor; worked out with 15 %: Nexus asks once and then does as told. A price that
    * loses money is asked about whatever the floor says (`losesMoney`).
-   * A floor and a ceiling typed in euro hold in a market with other money too, with the rate of the day.
+   * A floor and a ceiling typed in euro count in a market with other money too, with the rate of the day.
    */
   floorHow: 'TYPED' | 'MARGIN' | 'COSTS' | null
   ceilingCents: number | null
+  /** The typed floor and ceiling of this cell are in other money: a question, not a wall, because the rate moves (`pim/floor-today.ts`). */
+  limitsAsk?: true
+  /** With `limitsAsk`, when a typed floor counts: the smallest margin of the product, worked out in this money. That one stays a wall. */
+  marginCents?: number
   /** A floor or a ceiling is typed, and there is no rate for the money of this market: it cannot be looked at. */
   noRate?: true
   buyBox?: 'WON' | 'LOST'
@@ -214,7 +219,7 @@ export async function readPriceTable(now = new Date(), opts: { book?: PriceBook;
     const worked = partsOf(book, { channel: l.channel, marketplace: l.marketplace, currency: column.currency, fba, costCents: size.costCents, referralPercent: l.channel === 'AMAZON' ? l.referral : null, fbaFeeCents: cents(l.fbaFee) })
     // Only a listing that sells in the money of the master price can follow it.
     const typed = column.currency === master
-    const limits = limitsOf(size, worked?.parts ?? null, typed ? 1 : perMaster(book, master, column.currency))
+    const limits = limitsOf(size, worked?.parts ?? null, typed ? 1 : perMaster(book, master, column.currency), !typed)
     const cell: PriceCell = {
       listingId: l.id, v: l.version, priceCents: normal.priceCents, why: normal.why, normalCents: normal.priceCents, whyNormal: normal.why, follows: l.followMasterPrice !== false, ...(normal.percent ? { percent: normal.percent } : {}),
       keepCents: null, margin: null, parts: worked ? partsIn({ ...worked.parts, how: worked.how }) : null,
@@ -308,18 +313,21 @@ async function ebayAlong(sales: readonly SaleLine[]) {
 /** Less than nothing is left of the price: that is asked about once, also when a floor was typed that is lower than the costs. */
 export const losesMoney = (keep: { keepCents: number } | null | undefined): boolean => !!keep && keep.keepCents < 0
 /** How much of the market's money one euro (the money of the master price) is today; null = no rate. */
-function perMaster(book: PriceBook, master: string, currency: string): number | null {
-  const [to, from] = [book.ctx.perEuro(currency, book.today), book.ctx.perEuro(master, book.today)]
-  return to && from ? to / from : null
-}
-/** The floor and the ceiling of one price: what a person typed, in the money of the market, and what the costs ask for. */
-export function limitsOf(size: Pick<PriceSize, 'floorCents' | 'ceilingCents' | 'minMargin' | 'marginTyped'>, parts: PriceParts | null, rate: number | null): Pick<PriceCell, 'floorCents' | 'floorHow' | 'ceilingCents' | 'noRate'> {
-  const typed = size.floorCents === null || rate === null ? null : Math.ceil(size.floorCents * rate - 1e-6)
-  const ceilingCents = size.ceilingCents === null || rate === null ? null : Math.floor(size.ceilingCents * rate + 1e-6)
+const perMaster = (book: PriceBook, master: string, currency: string): number | null => rateOn(book.ctx.perEuro, master, currency, book.today)
+/** The floor that nobody goes under with a yes; null = there is none (the worked-out floor and a floor in other money only ask). */
+export const wallOf = (cell: Pick<PriceCell, 'floorCents' | 'floorHow' | 'limitsAsk' | 'marginCents'>): number | null =>
+  cell.floorHow === null || cell.floorHow === 'COSTS' ? null : cell.floorHow === 'TYPED' && cell.limitsAsk ? cell.marginCents ?? null : cell.floorCents
+/** What the typed floor and ceiling of a cell in other money say about a price; null = nothing. */
+export const typedLimitWords = (cents: number, size: Pick<PriceSize, 'floorCents' | 'ceilingCents'>, cell: PriceCell, currency: string, master: string): string | null =>
+  (cell.limitsAsk ? limitWords(cents, size, { floorCents: cell.floorHow === 'TYPED' ? cell.floorCents : null, ceilingCents: cell.ceilingCents }, currency, master) : null)
+/** The floor and the ceiling of one price: what a person typed, in the money of the market, and what the costs ask for. `other`: the market has other money than the master price. */
+export function limitsOf(size: Pick<PriceSize, 'floorCents' | 'ceilingCents' | 'minMargin' | 'marginTyped'>, parts: PriceParts | null, rate: number | null, other = false): Pick<PriceCell, 'floorCents' | 'floorHow' | 'ceilingCents' | 'noRate' | 'limitsAsk' | 'marginCents'> {
+  const { floorCents: typed, ceilingCents } = rate === null ? { floorCents: null, ceilingCents: null } : limitsToday(size, rate)
   const worked = parts ? lowestPriceFor(parts, size.minMargin) : null
   const margin = size.marginTyped ? worked : null
   const [floorCents, floorHow] = typed !== null && (margin === null || typed >= margin) ? [typed, 'TYPED' as const] : margin !== null ? [margin, 'MARGIN' as const] : worked !== null ? [worked, 'COSTS' as const] : [null, null]
-  return { floorCents, floorHow, ceilingCents, ...(rate === null && (size.floorCents !== null || size.ceilingCents !== null) ? { noRate: true as const } : {}) }
+  const asks = other && (floorHow === 'TYPED' || ceilingCents !== null)
+  return { floorCents, floorHow, ceilingCents, ...(asks ? { limitsAsk: true as const, ...(floorHow === 'TYPED' && margin !== null ? { marginCents: margin } : {}) } : {}), ...(rate === null && (size.floorCents !== null || size.ceilingCents !== null) ? { noRate: true as const } : {}) }
 }
 
 const positive = (value: number | null) => (value !== null && value > 0 ? value : null)

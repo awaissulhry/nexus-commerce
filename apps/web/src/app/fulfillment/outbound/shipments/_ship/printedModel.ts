@@ -3,7 +3,7 @@
  * O19cInTransit, O19dDelivered). Pure: Node tests import it.
  *
  *   Label printed  row: Mark shipped · Reprint (icon); no row menu (board O19 draws none)
- *                  ticked: Mark n shipped (asks, ≤ 200) · Reprint (n tabs) · Print all as one PDF (Coming later) ·
+ *                  ticked: Mark n shipped (asks, ≤ 200) · Print n labels again (one PDF) ·
  *                  Void labels (asks, ≤ 50) · Hold and Move to trash held: "Void the label first"
  *   In transit     row: Mark delivered, Coming later (the board's reason: no parcel-level delivered route)
  *   Delivered      row: Open (the order)
@@ -306,14 +306,14 @@ export function reprintWords(asked: number, opened: number, failed: number): Ste
   if (opened === asked) {
     return asked === 1
       ? { tone: 'success', title: 'Label opened', desc: 'It opens in a new tab to print. No new label is bought.' }
-      : { tone: 'success', title: `${opened} labels opened`, desc: 'One tab each. One merged PDF is coming later.' }
+      : { tone: 'success', title: `${opened} labels opened`, desc: 'All in one PDF. No new label is bought.' }
   }
   const blocked = asked - opened - failed
   return {
     tone: 'warning',
     title: `${opened} of ${asked} ${labels(asked)} opened`,
     desc: [
-      blocked > 0 ? `The browser blocked ${blocked} ${blocked === 1 ? 'tab' : 'tabs'}: allow pop-ups for Nexus and press Reprint again.` : null,
+      blocked > 0 ? 'The browser blocked the new tab: allow pop-ups for Nexus and press Reprint again.' : null,
       failed > 0 ? `${failed} ${failed === 1 ? 'label' : 'labels'} could not be read: open ${failed === 1 ? 'its order' : 'their orders'}.` : null,
       'No new label is bought.',
     ].filter(Boolean).join(' '),

@@ -19,6 +19,7 @@ import {
   type FbaPlanDifference, type FbaPlannedBox, type FbaWeightSource,
 } from '@nexus/shared/fba-packing'
 
+import { amountError, typedAmount } from '@/lib/typed-money'
 import { timeOrDay } from './sendFrameModel'
 
 /* ── the read (GET …/boxes, FbaPackingView) ───────────────────────────────────────────────────── */
@@ -214,12 +215,8 @@ export function closeForm(box: PackedBox): CloseForm {
   }
 }
 
-const parse = (raw: string): number | null => {
-  const t = raw.trim().replace(',', '.')
-  if (!t) return null
-  const n = Number(t)
-  return Number.isFinite(n) ? n : NaN
-}
+/** null for an empty field; NaN when it is no number, or one that reads two ways ("1.200"). */
+const parse = (raw: string): number | null => { const n = typedAmount(raw); return n === undefined ? NaN : n }
 
 export interface CloseCheck {
   errors: Partial<Record<keyof CloseForm, string>>
@@ -236,11 +233,11 @@ export function closeCheck(box: PackedBox, form: CloseForm, opts: { close?: bool
   const sides = (['lengthCm', 'widthCm', 'heightCm'] as const).map((k) => {
     const v = parse(form[k])
     if (v === null) errors[k] = 'Type the size'
-    else if (Number.isNaN(v) || v <= 0 || v > 999) errors[k] = 'A number above 0, at most 999'
+    else if (Number.isNaN(v) || v <= 0 || v > 999) errors[k] = amountError(form[k], 'A number above 0, at most 999') ?? 'A number above 0, at most 999'
     return v
   })
   const kg = parse(form.weightKg)
-  if (kg !== null && (Number.isNaN(kg) || kg <= 0 || kg > 1500)) errors.weightKg = 'A number above 0, at most 1,500'
+  if (kg !== null && (Number.isNaN(kg) || kg <= 0 || kg > 1500)) errors.weightKg = amountError(form.weightKg, 'A number above 0, at most 1,500') ?? 'A number above 0, at most 1,500'
   const okKg = kg !== null && !errors.weightKg ? Math.round(kg * 100) / 100 : null
   const [l, w, h] = sides.map((v) => (typeof v === 'number' && !Number.isNaN(v) ? Math.round(v * 10) / 10 : null))
   const limit = boxLimitProblems({ boxNumber: box.boxNumber, lengthCm: l, widthCm: w, heightCm: h, weightKg: okKg, units: box.units })[0]?.words ?? null

@@ -20,12 +20,13 @@ import { packShipment, splitShipment } from '../services/fulfillment/parcel-chan
 import { ShipQueueTooLargeError } from '../services/fulfillment/ship-readiness.js'
 import { isTrackingChannel, trackingCarrierOptions } from '@nexus/shared/tracking-carriers'
 import { voidUnconfirmedIds } from '../services/fulfillment/void-unconfirmed.js'
-import { bulkCreateShipments, confirmVoidChecked, createShipmentForOrder, holdShipment, markShipmentShipped, printShipmentLabel, releaseShipment, setManualTrackingNumber, setShipmentService, voidShipmentLabel } from '../services/fulfillment/shipment.service.js'
+import { bulkCreateShipments, confirmLabelAddress, confirmVoidChecked, createShipmentForOrder, holdShipment, holdsUnrecordedLabel, markShipmentShipped, printShipmentLabel, releaseShipment, setManualTrackingNumber, setShipmentService, voidShipmentLabel } from '../services/fulfillment/shipment.service.js'
 import { cancelPickup, listPickups, normalisePhone, normaliseProvinceCode, schedulePickup, type CancelPickupBody, type PickupBody } from '../services/fulfillment/pickup.service.js'
-import { BINNABLE_WHERE, binRefusalReason, canTransition, moveShipment, type BinRefusalReason } from '../services/fulfillment/shipment-state.js'
+import { BEFORE_LABEL_WHERE, BINNABLE_WHERE, binRefusalReason, canTransition, moveShipment, releaseHeld, type BinRefusalReason } from '../services/fulfillment/shipment-state.js'
 import { shipShipments } from '../services/fulfillment/ship-shipment.service.js'
 import { isEstimatedCostSource } from '../services/fulfillment/shipment-cost.js'
 import { parcelLines } from '../services/fulfillment/parcel-lines.js'
+import { CUSTOMS_PRODUCT, customsGaps, customsPieces } from '../services/fulfillment/customs-goods.js'
 import {
   resolveWarehouseForOrder,
   previewRouting,
@@ -51,8 +52,6 @@ import { ensureExpectedShipment, receiveLineFor, retireExpectedShipments, SENT_P
 import { lateUrgentCount } from '../services/supply/inbound-urgent.js'
 import { withoutMailedLinks, withoutPoSecrets } from '../services/supply/po-secrets.js'
 import { BuyingError } from '../services/buying/buying-error.js'
-import { financialFilterHookWith } from '../lib/auth/field-filter.js'
-import { BUYING_MONEY, OLDER_MONEY_PATHS } from '../services/buying/buying-money.js'
 import { buying, mayApproveOrders, maySeeSupplierMoney, pressKey } from '../services/buying/buying-routes.js'
 import { listedIds } from '../services/buying/order-list.js'
 import { changeCandidate, listProjects, packCompany, sampleCost, sampleIsAsked, statusChange } from '../services/buying/new-products.js'
@@ -393,9 +392,6 @@ const CARRIER_PREFERENCE_KEYS = ['includeInRateShop', 'autoTierEnabled', 'requir
 const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // A PO's acknowledgement link tokens are secrets: no fulfillment answer carries them (services/supply/po-secrets.ts).
   fastify.addHook('preSerialization', async (_request, _reply, payload) => withoutPoSecrets(payload))
-  // Money of orders and suppliers under names the shared list does not know (services/buying/buying-money.ts).
-  const withoutBuyingMoney = financialFilterHookWith(BUYING_MONEY)
-  fastify.addHook('preSerialization', async (request, reply, payload) => (OLDER_MONEY_PATHS.test(request.url) ? withoutBuyingMoney(request, reply, payload) : payload))
 
   // ═══════════════════════════════════════════════════════════════════
   // OVERVIEW — dashboard tiles for /fulfillment index page
@@ -1049,137 +1045,33 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // ── O.37: pack slip print ──────────────────────────────────────────
-  // GET /api/fulfillment/shipments/:id/pack-slip.html — server-rendered
-  // printable HTML pack slip. Operator opens in a new tab + Cmd+P.
-  // Contains: Xavia branding, order #, ship-to, line items with
-  // quantities + SKUs, weight + dimensions, carrier/service, barcode-
-  // friendly tracking. Designed to print on standard A4 with the line
-  // items as a table the picker uses to verify before sealing the box.
+  // GET /api/fulfillment/shipments/:id/pack-slip.html — the paper that goes into the box: the same one as "Print pack slips"
+  // makes for many orders, with what is in this parcel. The sender on it is the business itself.
   fastify.get('/fulfillment/shipments/:id/pack-slip.html', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const { packingSlipHtml, safeRender } = await import('../services/fiscal-pdf.service.js')
+    const html = await safeRender(async () => {
+      const parcel = await prisma.shipment.findUnique({ where: { id }, select: { orderId: true } })
+      if (!parcel?.orderId) throw new Error('This parcel is not there any more, or it has no order.')
+      return packingSlipHtml(parcel.orderId, id)
+    }, 'packing-slip')
+    return reply.header('Content-Type', 'text/html; charset=utf-8').header('Cache-Control', 'no-store').send(html)
+  })
+
+  // GET /api/fulfillment/shipments/labels.pdf?ids=a,b — the labels that were bought, one parcel or many, as one PDF to print.
+  // Nothing is bought (services/fulfillment/label-file.service.ts).
+  fastify.get('/fulfillment/shipments/labels.pdf', async (request, reply) => {
+    const page = (status: number, words: string) => reply.code(status).header('Content-Type', 'text/html; charset=utf-8').header('Cache-Control', 'no-store').send(`<!doctype html><html lang="en"><body style="font-family:sans-serif;padding:24px"><h1>The label could not be opened</h1><p>${words}</p></body></html>`)
     try {
-      const { id } = request.params as { id: string }
-      const shipment = await prisma.shipment.findUnique({
-        where: { id },
-        include: {
-          items: true,
-          warehouse: { select: { code: true, name: true } },
-          order: {
-            select: {
-              channelOrderId: true,
-              channel: true,
-              customerName: true,
-              shippingAddress: true,
-              shippingAddressOverride: true,
-              currencyCode: true,
-            },
-          },
-        },
-      })
-      if (!shipment) return reply.code(404).send({ error: 'Shipment not found' })
-
-      const shipTo = shipToOf(shipment.order ?? {})
-      const escape = (s: string) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-      })[c]!)
-
-      const html = `<!doctype html>
-<html lang="it">
-<head>
-<meta charset="utf-8" />
-<title>Pack slip · ${escape(shipment.order?.channelOrderId ?? shipment.id)}</title>
-<style>
-  @page { size: A4; margin: 12mm; }
-  * { box-sizing: border-box; }
-  body { font-family: Inter, -apple-system, sans-serif; color: #0f172a; padding: 0; margin: 0; }
-  .header { display: flex; justify-content: space-between; align-items: start; border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 18px; }
-  .brand { font-size: 28px; font-weight: 700; }
-  .meta { text-align: right; font-size: 12px; color: #475569; }
-  .meta .order-id { font-size: 14px; color: #0f172a; font-weight: 600; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
-  .block h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #64748b; margin: 0 0 4px 0; }
-  .block p { margin: 0; line-height: 1.4; font-size: 13px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 12px; }
-  th { text-align: left; background: #f1f5f9; padding: 8px; border-bottom: 1px solid #cbd5e1; font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #475569; }
-  td { padding: 10px 8px; border-bottom: 1px solid #e2e8f0; }
-  td.qty, th.qty { text-align: center; width: 80px; }
-  td.sku { font-family: ui-monospace, monospace; font-size: 12px; }
-  td.check { width: 40px; }
-  .check-box { width: 14px; height: 14px; border: 1.5px solid #94a3b8; display: inline-block; vertical-align: middle; }
-  .footer { margin-top: 32px; padding-top: 12px; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; font-size: 11px; color: #64748b; }
-  .tracking { font-family: ui-monospace, monospace; font-weight: 600; color: #0f172a; }
-  @media print {
-    body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-  }
-</style>
-</head>
-<body>
-  <div class="header">
-    <div>
-      <div class="brand">Xavia</div>
-      <div style="font-size:11px;color:#64748b;margin-top:4px;">Pack slip · ${escape(shipment.order?.channel ?? '')}</div>
-    </div>
-    <div class="meta">
-      <div class="order-id">#${escape(shipment.order?.channelOrderId ?? shipment.id.slice(0, 8))}</div>
-      <div>Shipment ${escape(shipment.id.slice(0, 12))}</div>
-      ${shipment.warehouse ? `<div>${escape(shipment.warehouse.code)}</div>` : ''}
-      <div>${new Date().toLocaleDateString('it-IT')}</div>
-    </div>
-  </div>
-
-  <div class="grid">
-    <div class="block">
-      <h3>Ship to</h3>
-      <p><strong>${escape(shipTo.name ?? 'Customer')}</strong></p>
-      <p>${escape(shipTo.line1 ?? '')}</p>
-      ${shipTo.line2 ? `<p>${escape(shipTo.line2)}</p>` : ''}
-      <p>${escape(shipTo.postalCode ?? '')} ${escape(shipTo.city ?? '')}</p>
-      <p>${escape(shipTo.state ?? '')} ${escape(shipTo.countryCode ?? '')}</p>
-    </div>
-    <div class="block">
-      <h3>Shipment</h3>
-      <p>Carrier: <strong>${escape(shipment.carrierCode)}</strong></p>
-      ${shipment.serviceName ? `<p>Service: ${escape(shipment.serviceName)}</p>` : ''}
-      ${shipment.weightGrams ? `<p>Weight: ${(shipment.weightGrams / 1000).toFixed(2)} kg</p>` : ''}
-      ${shipment.lengthCm && shipment.widthCm && shipment.heightCm ? `<p>Box: ${shipment.lengthCm} × ${shipment.widthCm} × ${shipment.heightCm} cm</p>` : ''}
-      ${shipment.trackingNumber ? `<p>Tracking: <span class="tracking">${escape(shipment.trackingNumber)}</span></p>` : ''}
-    </div>
-  </div>
-
-  <table>
-    <thead>
-      <tr>
-        <th class="check">✓</th>
-        <th>Item</th>
-        <th class="sku">SKU</th>
-        <th class="qty">Qty</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${shipment.items.map((it) => `
-        <tr>
-          <td class="check"><span class="check-box"></span></td>
-          <td>${escape(it.sku)}</td>
-          <td class="sku">${escape(it.sku)}</td>
-          <td class="qty">${it.quantity}</td>
-        </tr>
-      `).join('')}
-    </tbody>
-  </table>
-
-  <div class="footer">
-    <div>Total ${shipment.items.reduce((n, i) => n + i.quantity, 0)} unit(s) · ${shipment.items.length} SKU(s)</div>
-    <div>Picker initials: ____________</div>
-  </div>
-</body>
-</html>`
-
-      reply
-        .header('Content-Type', 'text/html; charset=utf-8')
-        .header('Cache-Control', 'no-store')
-        .send(html)
+      const { ids } = request.query as { ids?: unknown }
+      const { labelPaper } = await import('../services/fulfillment/label-file.service.js')
+      const paper = await labelPaper(typeof ids === 'string' ? ids.split(',') : [])
+      if (!paper.ok) return page(paper.status ?? 500, paper.words ?? 'Try again.')
+      if (!paper.pdf) return reply.header('Cache-Control', 'no-store').redirect(paper.href!, 302)
+      return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', 'inline; filename="labels.pdf"').header('Cache-Control', 'private, no-store').send(paper.pdf)
     } catch (error: any) {
-      fastify.log.error({ err: error }, '[shipments/:id/pack-slip] failed')
-      return reply.code(500).send({ error: error?.message ?? String(error) })
+      fastify.log.error({ err: error }, '[shipments/labels.pdf] failed')
+      return page(500, 'Something went wrong in Nexus. Try again.')
     }
   })
 
@@ -1189,7 +1081,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/fulfillment/shipments/:id/release', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const answer = await releaseShipment(id, fastify.log)
+      const answer = await releaseShipment(id, fastify.log, { labelSettled: (request.body as { labelSettled?: unknown } | null)?.labelSettled === true })
       return reply.code(answer.status).send(answer.body)
     } catch (error: any) {
       fastify.log.error({ err: error }, '[shipments/:id/release] failed')
@@ -1360,12 +1252,14 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
 
       const before = await prisma.shipment.findMany({
         where: { id: { in: ids }, status: 'ON_HOLD' as any },
-        select: { id: true, heldReason: true },
+        select: { id: true, heldReason: true, labelUrl: true, sendcloudParcelId: true, carrierShipmentId: true },
       })
-      // Outbound T1 — each row moves ON_HOLD → DRAFT only if it is still on hold.
+      // Outbound T1 — each row moves ON_HOLD → DRAFT only if it is still on hold. One with a paid label that is not in Nexus stays:
+      // a person settles it first, alone (06-14).
       const eligibleIds: string[] = []
       for (const s of before) {
-        const moved = await moveShipment({ id: s.id, from: 'ON_HOLD', to: 'DRAFT', data: { heldAt: null, heldReason: null, version: { increment: 1 } } })
+        if (holdsUnrecordedLabel(s.heldReason)) continue
+        const moved = await releaseHeld(s)
         if (moved.ok) eligibleIds.push(s.id)
       }
       if (eligibleIds.length === 0) {
@@ -1898,17 +1792,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
               items: {
                 orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
                 include: {
-                  product: {
-                    select: {
-                      sku: true,
-                      hsCode: true,
-                      countryOfOrigin: true,
-                      // O.71: weight master so we can compute expected
-                      // grams and flag scale errors / mispacked items.
-                      weightValue: true,
-                      weightUnit: true,
-                    },
-                  },
+                  // O.71: with the weight master, so we can compute expected grams and flag scale errors / mispacked items.
+                  product: { select: CUSTOMS_PRODUCT },
                 },
               },
             },
@@ -1931,6 +1816,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const isInternational = !isIntraEU
 
       const worth = worthOfPieces(shipment.order, parcelItems)
+      const goods = await customsPieces(parcelItems)
       const lines = parcelItems.map((it, i) => ({
         sku: it.sku,
         productSku: it.product?.sku ?? null,
@@ -1940,21 +1826,15 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         quantity: it.quantity,
         unitPrice: worth[i].each,
         totalValue: worth[i].all,
-        hsCode: it.product?.hsCode ?? null,
-        originCountry: it.product?.countryOfOrigin ?? null,
+        hsCode: goods[i].hsCode,
+        originCountry: goods[i].originCountry,
       }))
 
       const issues: Array<{ sku: string; severity: 'error' | 'warning'; code: string; message: string }> = []
       if (isInternational) {
+        // The same three things the label asks for (customs-goods.ts): number, weight, English words.
+        issues.push(...customsGaps(goods).map((gap) => ({ ...gap, severity: 'error' as const })))
         for (const l of lines) {
-          if (!l.hsCode) {
-            issues.push({
-              sku: l.sku,
-              severity: 'error',
-              code: 'HS_CODE_MISSING',
-              message: `${l.sku} has no HS code — carrier will reject international shipment`,
-            })
-          }
           if (!l.originCountry) {
             issues.push({
               sku: l.sku,
@@ -2063,15 +1943,11 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         )
         .send(result.html)
     } catch (error: any) {
-      const msg = error?.message ?? String(error)
-      const status =
-        msg.includes('intra-EU') || msg.includes('Destination country missing') || msg.includes('name of the buyer')
-          ? 400
-          : msg.includes('not found')
-            ? 404
-            : 500
-      fastify.log.error({ err: error }, '[customs-declaration] failed')
-      return reply.code(status).send({ error: msg })
+      // It opens in a tab of its own: the reason stands there as a page a person can read (06-23).
+      const { customsFormProblem } = await import('../services/customs-declaration.service.js')
+      const { status, html } = customsFormProblem(error)
+      if (status === 500) fastify.log.error({ err: error }, '[customs-declaration] failed')
+      return reply.code(status).header('Content-Type', 'text/html; charset=utf-8').header('Cache-Control', 'no-store').send(html)
     }
   })
 
@@ -2116,7 +1992,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // Body { ids: string[] } (1–50). Answer { results: [{ id, priceEur, carrier, serviceName, serviceCode, source, matched } | { id, error }] }.
   fastify.post('/fulfillment/shipments/bulk-rates', async (request, reply) => {
     try {
-      const answer = await shipmentRatesBulk((request.body as { ids?: unknown } | undefined)?.ids, (detail, message) => fastify.log.warn(detail, message))
+      const answer = await shipmentRatesBulk((request.body as { ids?: unknown } | undefined)?.ids, (detail, message) => fastify.log.warn(detail, message), (request.body as { weightGrams?: unknown } | undefined)?.weightGrams)
       if (answer.status !== 200) return reply.code(answer.status).send(answer.body)
       return answer.body
     } catch (error: any) {
@@ -2181,6 +2057,18 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     } catch (error: any) {
       fastify.log.error({ err: error }, '[shipments/:id/void-label] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  })
+
+  // The buyer changed the address at the shop after the label was printed, and a person says the label is right: { found: 'right' }.
+  fastify.post('/fulfillment/shipments/:id/label-right', async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string }
+      const answer = await confirmLabelAddress(id, { found: (request.body as { found?: unknown } | null)?.found, userId: request.authUser?.id ?? null })
+      return reply.code(answer.status).send(answer.body)
+    } catch (error: any) {
+      fastify.log.error({ err: error }, '[shipments/:id/label-right] failed')
+      return reply.code(500).send({ error: 'It could not be saved. Try again.' })
     }
   })
 
@@ -3016,6 +2904,19 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
+  // The way back: "Undo" of a picked mark, while the parcel is not packed and no label is bought or being bought.
+  fastify.post<{ Params: { id: string } }>('/fulfillment/pick-list/:id/not-picked', async (request, reply) => {
+    requestUserId(request)
+    try {
+      const moved = await moveShipment({ id: request.params.id, from: 'PICKED', to: 'READY_TO_PICK', where: { ...BEFORE_LABEL_WHERE, deletedAt: null }, data: { pickedAt: null, pickedBy: null, version: { increment: 1 } } })
+      if (!moved.ok) return reply.code(409).send({ success: false, ...moved.refusal, error: 'It is packed already, or its label is there. It stays picked.' })
+      return reply.send({ success: true, shipment: moved.row })
+    } catch (err) {
+      fastify.log.error({ err }, '[pick-list/:id/not-picked] failed')
+      return reply.code(500).send({ success: false, error: 'It could not be taken back. Try again.' })
+    }
+  })
+
   // ═══════════════════════════════════════════════════════════════════
   // INBOUND SHIPMENTS
   // ═══════════════════════════════════════════════════════════════════
@@ -3409,7 +3310,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         currencyCode: shipment.currencyCode ?? 'EUR',
       })
 
-      reply
+      return reply
         .header('Content-Type', 'application/pdf')
         .header('Content-Disposition', `attachment; filename="discrepancy-report-${shipment.reference ?? shipment.id}.pdf"`)
         .send(pdf)

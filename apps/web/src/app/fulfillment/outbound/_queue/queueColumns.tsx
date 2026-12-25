@@ -32,7 +32,7 @@ import { OrderTags, TipTag } from '../_ui/OrderTags'
 import { RateChip } from '../_ui/RateChip'
 import { PART_SHIP_LABEL } from './PartShipButton'
 import {
-  CREATE_FIRST, CREATE_FIRST_TIP, HOLDS_LINK_TITLE, NEEDS_CARRIER, NO_SENDCLOUD, STOCK_LINES_SHOWN, createWords, holdKindOf,
+  CREATE_FIRST, CREATE_FIRST_TIP, HOLDS_LINK_TITLE, NEEDS_CARRIER, NO_SENDCLOUD, REST_HERE, STOCK_LINES_SHOWN, createWords, holdKindOf, restIsHere,
   holdsLinkShown, itemsWords, queueLines, rateCellOf, shipByHasBar, shipByPlainWords, shipToCountryOfRow, stockWords,
   type BulkRate, type QueueOrder,
 } from './queueModel'
@@ -131,11 +131,13 @@ export function StockMark({ row }: { row: QueueOrder }) {
       ) : (
         <ShortLine line={first} title={stockWords(row).detail} />
       )}
-      {row.hold && (
+      {row.hold && (restIsHere(row) ? (
+        <Tooltip label={REST_HERE.line}><Pill tone="success" dot tabIndex={0} aria-label={REST_HERE.line}>{REST_HERE.word}</Pill></Tooltip>
+      ) : (
         <Tooltip label={row.hold.reason ?? 'Held, no reason given'}>
           <Pill tone="warning" dot tabIndex={0} aria-label={`On hold: ${row.hold.reason ?? 'no reason given'}`}>{holdKindOf(row.hold.reason)}</Pill>
         </Tooltip>
-      )}
+      ))}
     </>
   )
 }
@@ -241,6 +243,7 @@ export function rowActionsOf(row: Pick<QueueOrder, 'hold' | 'snoozedUntil' | 'st
 
 /** The Stock line under the tag (column and card): "Held: <reason>", "Snoozed until …", else the stock words' detail. */
 export function stockDetailOf(row: Pick<QueueOrder, 'hold' | 'snoozedUntil' | 'stockState' | 'shortLines' | 'shortUnits' | 'wait'>): string {
+  if (restIsHere(row)) return REST_HERE.line
   if (row.hold) return `Held: ${row.hold.reason ?? 'no reason given'}`
   if (row.wait) return standsLine({ until: NO_END.has(row.wait.kind) ? null : row.snoozedUntil, reason: row.wait.reason })
   if (row.snoozedUntil) return `Snoozed until ${whenInSentence(row.snoozedUntil)}`

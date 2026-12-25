@@ -27,7 +27,8 @@ describe('product cache eligibility against PostgreSQL', () => {
   it('searches product truth so GTIN matches cannot disappear through a cache without GTIN', async () => {
     const scope = await resolveProductsScope({ search: '1234567890' })
     expect(scope.useCache).toBe(false)
-    expect(scope.where.OR).toContainEqual({ gtin: { contains: '1234567890' } })
+    // Every word of the search asks every field, the bar code too (`size-search.ts`).
+    expect(scope.where.OR[0].AND[0].OR).toContainEqual({ gtin: { contains: '1234567890' } })
   })
   it('applies the missing-photo tile to both the source relation and cached flag', async () => {
     const scope = await resolveProductsScope({ photos: 'none' })

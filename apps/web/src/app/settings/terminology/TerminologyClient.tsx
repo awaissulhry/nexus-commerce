@@ -1,514 +1,98 @@
 'use client'
 
-import { useCallback, useState } from 'react'
-import {
-  AlertCircle,
-  Loader2,
-  Pencil,
-  Plus,
-  Trash2,
-  X,
-} from 'lucide-react'
-import { Button } from '@/components/ui/Button'
-import { useConfirm } from '@/components/ui/ConfirmProvider'
-import { getBackendUrl } from '@/lib/backend-url'
-import { cn } from '@/lib/utils'
-import { Listbox } from '@/design-system/components/Listbox'
-import '@/design-system/styles/tokens.css'
-import '@/design-system/styles/components.css'
+/**
+ * Settings › Catalog set-up › Word list: the words AI says and never says in titles, bullets and descriptions, for one language, for one
+ * brand or for all. Content › Brand kit shows the same words of ONE brand; only here stand the words of all brands together.
+ * New build of 25 December 2026; every action of the page before is here, and new: "never say" words can be changed, search, the
+ * languages as a filter, Undo after Delete, and the repair of words that were saved under a language that does not exist.
+ */
+import { useEffect, useMemo, useState } from 'react'
+import { BookOpenText, Plus, Trash2 } from 'lucide-react'
+import { Banner, EmptyState, Field, Listbox, Modal, SuggestField } from '@/design-system/components'
+import { Button, FilterChip, Input, SegmentedControl, Tag } from '@/design-system/primitives'
+import { PlainList, type PlainColumn } from '../../_shared/plain-list/PlainList'
+import { finds } from '../../_shared/plain-list/plainList'
+import { get, send, useRead } from '../../channels/_lib/api'
+import { plural } from '../../channels/_lib/words'
+import { useUndo } from '../../marketing/content/_parts/useUndo'
+import { partStyles as p } from '../_parts/Lines'
+import { backOf, bodyOf, formOf, kindOf, LANGUAGE_CHOICES, languageName, languageOf, languagesOf, mainWord, MARKET_CHOICES, marketName, NEW_WORD, rightLanguage, whyHeld, wordsShown, type Kind, type WordForm, type WordRow } from './wordsModel'
 
-export interface TerminologyItem {
-  id: string
-  brand: string | null
-  marketplace: string
-  language: string
-  preferred: string
-  avoid: string[]
-  context: string | null
-  createdAt: string
-  updatedAt: string
+const PATH = '/terminology'
+
+export default function TerminologyClient() {
+  const list = useRead<{ items: WordRow[] }>(PATH), { done, failed } = useUndo(false)
+  const [search, setSearch] = useState(''), [language, setLanguage] = useState<string | null>(null), [edit, setEdit] = useState<{ row: WordRow | null } | null>(null), [fixing, setFixing] = useState(false)
+  const all = list.data?.items ?? null, rows = useMemo(() => all && wordsShown(all, { search, language }), [all, search, language])
+  const lost = (all ?? []).filter((row) => rightLanguage(row) !== null)
+  const columns = useMemo<PlainColumn<WordRow>[]>(() => [
+    { id: 'say', head: 'We say', grow: 1.2, min: 160, by: (w) => (kindOf(w) === 'USE' ? w.preferred : w.preferred || null), phone: 'title', draw: (w) => <><b>{w.preferred || <span className={p.quiet}>No other word</span>}</b>{w.english && <span className={p.sub}> {kindOf(w) === 'USE' ? w.english : ''}</span>}</> },
+    { id: 'not', head: 'We never say', grow: 1.4, min: 170, by: (w) => w.avoid[0] ?? null, phone: 'field', draw: (w) => (w.avoid.length ? <span title={w.avoid.join(', ')}>{w.avoid.join(', ')}</span> : <span className={p.quiet}>—</span>) },
+    { id: 'language', head: 'Language', width: 150, first: 'asc', by: (w) => languageName(w.language), phone: 'aside', draw: (w) => (rightLanguage(w) ? <Tag tone="warning">Not used: {languageName(w.language)}</Tag> : languageName(w.language)) },
+    { id: 'market', head: 'Market', width: 140, by: (w) => marketName(w.marketplace), draw: (w) => marketName(w.marketplace) },
+    { id: 'brand', head: 'Brand', width: 150, by: (w) => w.brand, draw: (w) => w.brand ?? <span className={p.quiet}>All brands</span> },
+    { id: 'why', head: 'When, or why', grow: 1, min: 150, by: (w) => w.context, draw: (w) => (w.context ? <span title={w.context}>{w.context}</span> : <span className={p.quiet}>—</span>) },
+  ], [])
+  const fix = async () => {
+    setFixing(true)
+    const answers = await Promise.all(lost.map((row) => send('PATCH', `${PATH}/${row.id}`, { language: rightLanguage(row) })))
+    setFixing(false); void list.reload()
+    const no = answers.find((one) => one.error !== null)
+    if (no) failed(no.error!); else done(`${plural(lost.length, 'word')} repaired. AI uses ${lost.length === 1 ? 'it' : 'them'} from the next text on.`)
+  }
+  const drop = async (row: WordRow) => {
+    setEdit(null)
+    const { error } = await send('DELETE', `${PATH}/${row.id}`)
+    void list.reload()
+    if (error) { failed(error); return }
+    done(`“${mainWord(row)}” is deleted.`, async () => { const back = await send('POST', PATH, backOf(row)); void list.reload(); return back.error })
+  }
+  const add = <Button size="sm" variant="primary" onClick={() => setEdit({ row: null })}><Plus size={13} aria-hidden /> New word</Button>
+  const empty = list.error && !all ? <EmptyState title="The words could not be read" description={list.error} action={<Button size="sm" onClick={() => void list.reload()}>Try again</Button>} />
+    : all?.length === 0 ? <EmptyState icon={<BookOpenText size={20} aria-hidden />} title="No word yet" description="AI writes “Giubbotto” and you say “Giacca”? Put it here once, and AI says it your way." action={add} />
+      : <EmptyState title="No word found" action={<Button size="sm" onClick={() => { setSearch(''); setLanguage(null) }}>Show all words</Button>} />
+  return (
+    <div id="set-words" className={p.stack}>
+      {lost.length > 0 && <Banner tone="warning" title={`${plural(lost.length, 'word')} under a language that does not exist`} action={<Button size="sm" heldReason={fixing ? 'One moment…' : null} onClick={() => void fix()}>Repair</Button>}>AI looks for the words of one language, so it never finds {lost.length === 1 ? 'this one' : 'these'}. “Repair” gives {lost.length === 1 ? 'it' : 'each'} the language of its market.</Banner>}
+      {list.error && all && <Banner tone="warning" title="Could not read again" action={<Button size="sm" onClick={() => void list.reload()}>Try again</Button>}>{list.error} You see what was read before.</Banner>}
+      <PlainList label="Word list" noun={['word', 'words']} rows={list.error && !all ? [] : rows} of={all?.length} rowId={(w) => w.id} columns={columns} oneLine onOpen={(row) => setEdit({ row })} opens="change the word" empty={empty}
+        search={<Input type="search" size="sm" aria-label="Find a word" placeholder="Find a word" value={search} onChange={(e) => setSearch(e.target.value)} />}
+        chips={all && languagesOf(all).length > 1 ? <>{languagesOf(all).map((one) => <FilterChip key={one.language} pressed={language === one.language} count={one.count} onClick={() => setLanguage(language === one.language ? null : one.language)}>{languageName(one.language)}</FilterChip>)}</> : undefined}
+        tools={add} />
+      <WordWindow open={edit} words={all ?? []} onClose={() => setEdit(null)} onDrop={(row) => void drop(row)} onSaved={(words) => { setEdit(null); void list.reload(); done(words) }} />
+    </div>
+  )
 }
 
-interface Props {
-  initial: TerminologyItem[]
-  initialError: string | null
-}
-
-interface DraftItem {
-  id?: string
-  brand: string
-  marketplace: string
-  language: string
-  preferred: string
-  avoidText: string
-  context: string
-}
-
-const EMPTY_DRAFT: DraftItem = {
-  brand: '',
-  marketplace: 'IT',
-  language: 'it',
-  preferred: '',
-  avoidText: '',
-  context: '',
-}
-
-const MARKETPLACES = ['IT', 'DE', 'FR', 'ES', 'UK', 'US', 'NL', 'SE', 'PL', 'CA', 'MX']
-
-export default function TerminologyClient({ initial, initialError }: Props) {
-  const askConfirm = useConfirm()
-  const [items, setItems] = useState(initial)
-  const [error, setError] = useState<string | null>(initialError)
-  const [busyId, setBusyId] = useState<string | null>(null)
-  const [editor, setEditor] = useState<DraftItem | null>(null)
-
-  const refetch = useCallback(async () => {
-    try {
-      const res = await fetch(`${getBackendUrl()}/api/terminology`, {
-        cache: 'no-store',
-      })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data = (await res.json()) as { items?: TerminologyItem[] }
-      setItems(data.items ?? [])
-      setError(null)
-    } catch (err: any) {
-      setError(err?.message ?? String(err))
-    }
-  }, [])
-
-  const openAdd = () => setEditor({ ...EMPTY_DRAFT })
-  const openEdit = (it: TerminologyItem) =>
-    setEditor({
-      id: it.id,
-      brand: it.brand ?? '',
-      marketplace: it.marketplace,
-      language: it.language,
-      preferred: it.preferred,
-      avoidText: it.avoid.join(', '),
-      context: it.context ?? '',
-    })
-
+function WordWindow({ open, words, onClose, onDrop, onSaved }: { open: { row: WordRow | null } | null; words: readonly WordRow[]; onClose: () => void; onDrop: (row: WordRow) => void; onSaved: (words: string) => void }) {
+  const [f, setF] = useState<WordForm>(NEW_WORD), [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null), [brands, setBrands] = useState<string[]>([])
+  const row = open?.row ?? null, held = busy ? 'Saving…' : whyHeld(f), use = f.kind === 'USE', set = (more: Partial<WordForm>) => setF((old) => ({ ...old, ...more }))
+  useEffect(() => { if (open) { setF(open.row ? formOf(open.row) : NEW_WORD); setProblem(null) } }, [open])
+  // The brands of the products; a person without the right for Content gets the brands of the words.
+  useEffect(() => { if (open && !brands.length) void get<{ brands: Array<{ brand: string }> }>('/brand-kits/_meta/brands').then(({ data }) => setBrands([...new Set([...(data?.brands ?? []).map((one) => one.brand), ...words.flatMap((one) => one.brand ?? [])])])) }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  const fits = f.brand.trim() && !brands.includes(f.brand.trim()) ? brands.filter((one) => finds(f.brand, one)).slice(0, 6) : []
   const save = async () => {
-    if (!editor) return
-    const preferred = editor.preferred.trim()
-    if (!preferred) {
-      setError('Preferred term is required')
-      return
-    }
-    const body = {
-      brand: editor.brand.trim() || null,
-      marketplace: editor.marketplace,
-      language: editor.language,
-      preferred,
-      avoid: editor.avoidText
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean),
-      context: editor.context.trim() || null,
-    }
-    const url = editor.id
-      ? `${getBackendUrl()}/api/terminology/${editor.id}`
-      : `${getBackendUrl()}/api/terminology`
-    const method = editor.id ? 'PATCH' : 'POST'
-    setBusyId(editor.id ?? '__new__')
-    try {
-      const res = await fetch(url, {
-        method,
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-      })
-      if (!res.ok) {
-        const j = await res.json().catch(() => ({}))
-        throw new Error(j.error ?? `HTTP ${res.status}`)
-      }
-      setEditor(null)
-      await refetch()
-    } catch (err: any) {
-      setError(err?.message ?? String(err))
-    } finally {
-      setBusyId(null)
-    }
+    if (held) return
+    setBusy(true); setProblem(null)
+    const { error } = row ? await send('PATCH', `${PATH}/${row.id}`, bodyOf(f)) : await send('POST', PATH, bodyOf(f))
+    setBusy(false)
+    if (error) setProblem(error); else onSaved(`“${f.word.trim()}” is saved. AI uses it from the next text on.`)
   }
-
-  const del = async (it: TerminologyItem) => {
-    if (!(await askConfirm({ title: `Delete "${it.preferred}" preference?`, description: `For ${it.brand ?? 'all brands'} / ${it.marketplace}.`, confirmLabel: 'Delete', tone: 'danger' }))) return
-    setBusyId(it.id)
-    try {
-      const res = await fetch(
-        `${getBackendUrl()}/api/terminology/${it.id}`,
-        { method: 'DELETE' },
-      )
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      await refetch()
-    } catch (err: any) {
-      setError(err?.message ?? String(err))
-    } finally {
-      setBusyId(null)
-    }
-  }
-
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <p className="text-base text-tertiary">
-          {items.length.toLocaleString()} preference
-          {items.length === 1 ? '' : 's'}
-        </p>
-        <Button variant="primary" size="sm" onClick={openAdd}>
-          <Plus className="w-3.5 h-3.5 mr-1" />
-          Add preference
-        </Button>
+    <Modal open={open !== null} onClose={onClose} size="md" busy={busy} title={row ? 'Change the word' : 'New word'}
+      footer={<>{row && <Button onClick={() => onDrop(row)}><Trash2 size={13} aria-hidden /> Delete</Button>}<span className="grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={held} onClick={() => void save()}>Save</Button></>}>
+      <div className={p.pair}>
+        {problem && <div className={p.wide}><Banner tone="danger" title="Not saved">{problem}</Banner></div>}
+        <div className={p.wide}><SegmentedControl ariaLabel="What kind of word" options={[{ value: 'USE', label: 'Say this word' }, { value: 'AVOID', label: 'Never say this word' }]} value={f.kind} onChange={(kind) => set({ kind: kind as Kind })} /></div>
+        <div className={p.wide}><Field label={use ? 'We say' : 'We never say'} hint={use ? undefined : 'More words with a comma'}><Input data-autofocus lang={f.language} value={f.word} maxLength={200} placeholder={use ? 'Giacca' : 'indistruttibile'} onChange={(e) => set({ word: e.target.value })} /></Field></div>
+        <div className={p.wide}>{use ? <Field label="And not" hint="Words AI writes that are wrong for you, with a comma between"><Input lang={f.language} value={f.not} placeholder="Giubbotto, Bomber" onChange={(e) => set({ not: e.target.value })} /></Field>
+          : <Field label="Say this in its place" hint="Empty: AI finds another way to say it"><Input lang={f.language} value={f.instead} onChange={(e) => set({ instead: e.target.value })} /></Field>}</div>
+        <Field label="Market"><Listbox ariaLabel="Market" width="100%" value={f.market} onChange={(market) => set({ market, language: languageOf(market) })} options={MARKET_CHOICES} /></Field>
+        <Field label="Language" hint="It counts for every text in this language"><Listbox ariaLabel="Language" width="100%" value={f.language} onChange={(language) => set({ language })} options={LANGUAGE_CHOICES} /></Field>
+        <Field label="Brand" hint="Empty: all brands"><SuggestField ariaLabel="Brand" value={f.brand} onChange={(brand) => set({ brand })} items={fits.map((one) => ({ id: one, name: one, onSelect: () => set({ brand: one }) }))} /></Field>
+        <Field label="In English"><Input value={f.english} maxLength={120} placeholder="Jacket" onChange={(e) => set({ english: e.target.value })} /></Field>
+        <div className={p.wide}><Field label={use ? 'When' : 'Why'} hint={use ? 'Empty: always. For example: motorcycle jacket' : 'For example: nobody can prove it'}><Input value={f.why} maxLength={200} onChange={(e) => set({ why: e.target.value })} /></Field></div>
       </div>
-
-      {error && (
-        <div className="px-3 py-2 rounded-md bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-base text-red-900 dark:text-red-100 flex items-start gap-2">
-          <AlertCircle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
-          <div className="flex-1">{error}</div>
-          <button
-            type="button"
-            onClick={() => setError(null)}
-            className="text-red-700 dark:text-red-300 hover:text-red-900"
-            aria-label="Dismiss"
-          >
-            <X className="w-3 h-3" />
-          </button>
-        </div>
-      )}
-
-      {items.length === 0 ? (
-        <div className="border border-default rounded-lg bg-card px-6 py-12 text-center">
-          <p className="text-lg text-secondary mb-2">
-            No terminology preferences configured yet.
-          </p>
-          <p className="text-base text-tertiary mb-4">
-            Add a preference to steer AI-generated titles, bullets, and
-            descriptions toward (or away from) specific words.
-          </p>
-          <Button variant="primary" size="sm" onClick={openAdd}>
-            <Plus className="w-3.5 h-3.5 mr-1" />
-            Add your first preference
-          </Button>
-        </div>
-      ) : (
-        <div className="border border-default rounded-lg bg-card overflow-hidden">
-          <table className="w-full text-md">
-            <thead className="bg-sunken border-b border-default">
-              <tr>
-                <Th>Brand</Th>
-                <Th>Market</Th>
-                <Th>Lang</Th>
-                <Th>Preferred</Th>
-                <Th>Avoid</Th>
-                <Th>Context</Th>
-                <Th className="w-[80px]"></Th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((it) => (
-                <tr
-                  key={it.id}
-                  className="border-b border-subtle last:border-b-0"
-                >
-                  <Td>
-                    {it.brand ? (
-                      it.brand
-                    ) : (
-                      <span className="italic text-tertiary">All brands</span>
-                    )}
-                  </Td>
-                  <Td>{it.marketplace}</Td>
-                  <Td>{it.language}</Td>
-                  <Td className="font-medium text-primary">{it.preferred}</Td>
-                  <Td>
-                    {it.avoid.length === 0 ? (
-                      <span className="text-tertiary">—</span>
-                    ) : (
-                      <span className="text-secondary">
-                        {it.avoid.join(', ')}
-                      </span>
-                    )}
-                  </Td>
-                  <Td className="text-secondary">
-                    {it.context ?? <span className="text-tertiary">—</span>}
-                  </Td>
-                  <Td className="text-right">
-                    <div className="inline-flex items-center gap-1">
-                      <IconButton
-                        title="Edit"
-                        onClick={() => openEdit(it)}
-                        disabled={busyId === it.id}
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </IconButton>
-                      <IconButton
-                        title="Delete"
-                        onClick={() => del(it)}
-                        disabled={busyId === it.id}
-                        danger
-                      >
-                        {busyId === it.id ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <Trash2 className="w-3.5 h-3.5" />
-                        )}
-                      </IconButton>
-                    </div>
-                  </Td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {editor && (
-        <Modal
-          editor={editor}
-          setEditor={setEditor}
-          onSave={save}
-          saving={busyId === '__new__' || (!!editor.id && busyId === editor.id)}
-        />
-      )}
-    </div>
+    </Modal>
   )
 }
-
-function Th({
-  children,
-  className,
-}: {
-  children?: React.ReactNode
-  className?: string
-}) {
-  return (
-    <th
-      className={cn(
-        'text-left px-3 py-2 text-sm font-semibold uppercase tracking-wide text-tertiary',
-        className,
-      )}
-    >
-      {children}
-    </th>
-  )
-}
-
-function Td({
-  children,
-  className,
-}: {
-  children?: React.ReactNode
-  className?: string
-}) {
-  return <td className={cn('px-3 py-2 align-middle', className)}>{children}</td>
-}
-
-function IconButton({
-  children,
-  onClick,
-  disabled,
-  title,
-  danger,
-}: {
-  children: React.ReactNode
-  onClick: () => void
-  disabled?: boolean
-  title?: string
-  danger?: boolean
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      title={title}
-      className={cn(
-        'inline-flex items-center justify-center w-7 h-7 rounded border text-tertiary',
-        danger
-          ? 'border-default hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-red-700 hover:border-red-200'
-          : 'border-default hover:bg-sunken hover:text-primary',
-        disabled && 'opacity-50 cursor-default',
-      )}
-    >
-      {children}
-    </button>
-  )
-}
-
-function Modal({
-  editor,
-  setEditor,
-  onSave,
-  saving,
-}: {
-  editor: DraftItem
-  setEditor: (next: DraftItem | null) => void
-  onSave: () => void
-  saving: boolean
-}) {
-  return (
-    <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/30 backdrop-blur-sm"
-      onClick={() => !saving && setEditor(null)}
-      role="dialog"
-      aria-modal="true"
-    >
-      <div
-        className="bg-card rounded-lg shadow-xl border border-default w-[480px] max-w-[92vw] p-5"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between mb-3">
-          <h3 className="text-lg font-semibold text-primary">
-            {editor.id ? 'Edit preference' : 'Add preference'}
-          </h3>
-          <button
-            type="button"
-            onClick={() => !saving && setEditor(null)}
-            className="text-tertiary hover:text-primary"
-            aria-label="Close"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="space-y-3">
-          <Field
-            label="Brand"
-            help='Leave empty for "applies to all brands in the marketplace".'
-          >
-            <input
-              type="text"
-              value={editor.brand}
-              onChange={(e) =>
-                setEditor({ ...editor, brand: e.target.value })
-              }
-              className={inputCls}
-              placeholder="e.g. Xavia Racing"
-            />
-          </Field>
-
-          <div className="grid grid-cols-2 gap-3">
-            {/* Not <Field> — its wrapping <label> must not contain the
-                Listbox popover's option buttons. Same markup, div wrapper. */}
-            <div className="block">
-              <div className="text-sm font-semibold uppercase tracking-wide text-tertiary mb-1">
-                Marketplace
-              </div>
-              <Listbox
-                value={editor.marketplace}
-                onChange={(v) =>
-                  setEditor({
-                    ...editor,
-                    marketplace: v,
-                    // Cheap heuristic — most marketplaces map 1:1 to a
-                    // language code. User can override the language box.
-                    language: v.toLowerCase(),
-                  })
-                }
-                options={MARKETPLACES.map((m) => ({ value: m, label: m }))}
-                ariaLabel="Marketplace"
-                className="w-full"
-              />
-            </div>
-            <Field label="Language">
-              <input
-                type="text"
-                value={editor.language}
-                onChange={(e) =>
-                  setEditor({ ...editor, language: e.target.value })
-                }
-                className={inputCls}
-                placeholder="it / de / fr / en / …"
-              />
-            </Field>
-          </div>
-
-          <Field label="Preferred term *" help="The word the AI should use.">
-            <input
-              type="text"
-              value={editor.preferred}
-              onChange={(e) =>
-                setEditor({ ...editor, preferred: e.target.value })
-              }
-              className={inputCls}
-              placeholder="Giacca"
-              autoFocus
-            />
-          </Field>
-
-          <Field
-            label="Avoid"
-            help="Comma-separated. Words the AI keeps producing that are wrong."
-          >
-            <input
-              type="text"
-              value={editor.avoidText}
-              onChange={(e) =>
-                setEditor({ ...editor, avoidText: e.target.value })
-              }
-              className={inputCls}
-              placeholder="Giubbotto, Bomber"
-            />
-          </Field>
-
-          <Field
-            label="Context"
-            help="Optional — when this preference applies (e.g. 'motorcycle jacket', 'summer mesh')."
-          >
-            <input
-              type="text"
-              value={editor.context}
-              onChange={(e) =>
-                setEditor({ ...editor, context: e.target.value })
-              }
-              className={inputCls}
-              placeholder="motorcycle jacket"
-            />
-          </Field>
-        </div>
-
-        <div className="flex items-center justify-end gap-2 mt-5">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => !saving && setEditor(null)}
-            disabled={saving}
-          >
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={onSave}
-            disabled={saving || !editor.preferred.trim()}
-          >
-            {saving && <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />}
-            Save
-          </Button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function Field({
-  label,
-  help,
-  children,
-}: {
-  label: string
-  help?: string
-  children: React.ReactNode
-}) {
-  return (
-    <label className="block">
-      <div className="text-sm font-semibold uppercase tracking-wide text-tertiary mb-1">
-        {label}
-      </div>
-      {children}
-      {help && <div className="text-sm text-tertiary mt-1">{help}</div>}
-    </label>
-  )
-}
-
-const inputCls =
-  'w-full h-8 px-2 text-md border border-default rounded-md bg-card focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500'

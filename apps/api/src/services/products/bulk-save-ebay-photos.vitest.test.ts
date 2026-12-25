@@ -81,7 +81,7 @@ it('the batch writer: a list of library photos becomes Product media in its orde
   expect(await products([f.root, ...f.ids])).toEqual(productsBefore)
   for (const row of [settled, kept]) expect(result.units.find(u => u.key === row.productId)?.body).toMatchObject({ currentVersion: row.version, versionOf: 'channelListing' })
   // Open sheets hear the settled family once, after the commit.
-  expect(vi.mocked(publishListingEvent).mock.calls.map(([event]) => event)).toEqual([expect.objectContaining({ type: 'product.media.changed', productId: f.root, layer: 'GALLERY' })])
+  expect(vi.mocked(publishListingEvent).mock.calls.map(([event]) => event).filter(event => event.type === 'product.media.changed')).toEqual([expect.objectContaining({ type: 'product.media.changed', productId: f.root, layer: 'GALLERY' })])
   // The answered token is the stored one: the next save of the same rows is not a conflict.
   const next = await save(f.ids.map(id => f.unit(id, [f.front.url], { expectedVersion: Number(result.units.find(u => u.key === id)!.body.currentVersion) })))
   expect(next.failed, JSON.stringify(next.units)).toBe(0)

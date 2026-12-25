@@ -60,7 +60,7 @@ import { PROBLEM_COLUMN_SPECS, PROBLEM_DEFAULT_COLUMNS, problemColumns, type Pro
 import {
   CSV_COLUMNS, PAGE_MOVE_WORDS, answerOf, bulkBody, bulkWords, clearProblemFilters, emptyWords, euros, foreignShipments, hasProblemFilters,
   mergeOpen, moveHeld, movable, parseProblemsParams, problemRow, problemsApiQueries, reasonBars, reopenBody, rowLine, selectionWords,
-  serializeProblemsParams, stakeOf, supplierBars, tabOf, tabTotalOf, tilesOf, arrivedProblems,
+  serializeProblemsParams, stakeOf, stakeSaid, supplierBars, tabOf, tabTotalOf, tilesOf, arrivedProblems,
   type PageMove, type ProblemKpis, type ProblemRow, type ProblemSort, type ProblemsAnswer, type ProblemsParams, type ProblemStatusPick,
 } from './problemsModel'
 import s from './problems.module.css'
@@ -480,7 +480,7 @@ function Problems() {
   }))
   const reasonList = (
     <div>
-      <p className={s.barHead}>{narrow ? 'By reason' : 'Open problems by reason'} <span>{openRows ? `${openRows.length} open · ${euros(openStake!.cents)} at stake` : 'Reading…'}</span></p>
+      <p className={s.barHead}>{narrow ? 'By reason' : 'Open problems by reason'} <span>{openRows ? `${openRows.length} open · ${stakeSaid(openStake!.cents, 'at stake')}` : 'Reading…'}</span></p>
       <BarList label="Open problems by reason" format={(n) => String(n)} items={byReason} onPick={(id) => setState((q) => ({ ...q, status: 'open', reason: q.reason === id ? '' : id, page: 1 }))} active={state.reason || null} />
     </div>
   )

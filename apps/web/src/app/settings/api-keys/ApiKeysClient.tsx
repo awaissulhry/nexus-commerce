@@ -1,739 +1,126 @@
 'use client'
 
 /**
- * Settings rebuild — Phase G.4
- *
- * /settings/api-keys — denser, scope-aware key manager.
- *
- *   • Create row at the top: label + scope chip-picker + IP
- *     allowlist + expiry preset. Submit → yellow "save this once"
- *     panel surfaces the raw key.
- *   • List below: one row per key with scope chips, IP allowlist,
- *     expiry countdown, last-used relative time, rotation lineage,
- *     status pill, and inline Rotate / Revoke / Delete buttons.
- *
- * Rotation flow: pick a grace window (default 24h) → server issues
- * a new key with the same scopes/IP/expiry → both old + new
- * validate until the grace ends → after grace, old key returns
- * 'rotated' from the verifier.
+ * Settings › Developer › API keys: keys with which a program of yours opens Nexus. Each key opens only what is ticked, can be bound to
+ * addresses, and can have an end. "Replace" makes a new key and lets the old one work on for a while, so nothing stops meanwhile.
+ * New build of 25 December 2026; every action of the page before is here, and new: how long the old key works on (it was always a day).
  */
+import { useState } from 'react'
+import { KeyRound, Plus, Power, RefreshCw, Trash2 } from 'lucide-react'
+import { Banner, EmptyState, Field, Listbox, Modal, SummaryTable } from '@/design-system/components'
+import { Button, Checkbox, Input, Pill, Tag, Textarea } from '@/design-system/primitives'
+import { useUndo } from '../../marketing/content/_parts/useUndo'
+import { plural } from '../../channels/_lib/words'
+import { useRouter } from '@/lib/workspaces/navigation'
+import { WORKSPACES_ENABLED } from '@/lib/workspaces/paths'
+import { SettingsPage } from '../_shell/SettingsShell'
+import { Line, Lines, partStyles as p } from '../_parts/Lines'
+import { AskWindow, OnceWindow, type Ask, type Once } from '../_parts/windows'
+import { deleteApiKey, generateApiKey, revokeApiKey, rotateApiKey } from './actions'
+import { addressesOf, AREAS, badAddresses, canChange, code, ENDS, endsSoon, EVERYTHING, GRACE, lifeWords, rightsWords, stateOf, toggled, whyHeld, type ApiKeyRow } from './keysModel'
 
-import { Button } from '@/design-system/primitives'
-import { useMemo, useState, useTransition } from 'react'
-import { useConfirm } from '@/components/ui/ConfirmProvider'
-import {
-  AlertCircle,
-  Check,
-  Copy,
-  Globe,
-  KeyRound,
-  Loader2,
-  Plus,
-  RefreshCw,
-  Shield,
-  Trash2,
-  X,
-  XCircle,
-} from 'lucide-react'
-import { cn } from '@/lib/utils'
-import { CANONICAL_SCOPES, type ScopeDef } from '@/lib/api-key-scopes'
-import { Listbox } from '@/design-system/components/Listbox'
-import '@/design-system/styles/tokens.css'
-import '@/design-system/styles/components.css'
-import {
-  deleteApiKey,
-  generateApiKey,
-  revokeApiKey,
-  rotateApiKey,
-} from './actions'
-import { dayWords } from '@/app/fulfillment/_lib/whenWords'
+const FAILED = 'Nexus could not do this. Try again.'
+const KEPT = 'Nexus keeps only a print of it and can never show it again. Paste it into your program now.'
+const NEW = { name: '', ends: '90', scopes: [] as string[], addresses: '' }
 
-export interface ApiKeyRow {
-  id: string
-  label: string
-  keyPrefix: string
-  createdAt: string
-  lastUsed: string | null
-  revokedAt: string | null
-  scopes: string[]
-  ipAllowlist: string[]
-  expiresAt: string | null
-  rotatedAt: string | null
-  rotatedToId: string | null
-  rotationGraceUntil: string | null
-}
-
-const EXPIRY_PRESETS = [
-  { value: null as number | null, label: 'Never' },
-  { value: 30, label: '30 days' },
-  { value: 90, label: '90 days' },
-  { value: 180, label: '6 months' },
-  { value: 365, label: '1 year' },
-] as const
-
-interface Props {
-  apiKeys: ApiKeyRow[]
-}
-
-export default function ApiKeysClient({ apiKeys }: Props) {
-  const [showCreate, setShowCreate] = useState(false)
-  const [newKey, setNewKey] = useState<{ rawKey: string; label: string } | null>(
-    null,
-  )
-  const [topError, setTopError] = useState<string | null>(null)
-
-  // Group scopes for the create form. Same order as the registry.
-  const groupedScopes = useMemo<Record<string, ScopeDef[]>>(() => {
-    const out: Record<string, ScopeDef[]> = {}
-    for (const s of CANONICAL_SCOPES) {
-      out[s.group] ??= []
-      out[s.group].push(s)
-    }
-    return out
-  }, [])
-
-  return (
-    <div className="space-y-6">
-      <Header
-        showCreate={showCreate}
-        onToggle={() => setShowCreate((s) => !s)}
-        keyCount={apiKeys.length}
-      />
-
-      {topError && (
-        <div className="flex items-start gap-2 p-3 rounded-md border border-rose-200 bg-rose-50 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
-          <AlertCircle size={14} className="mt-0.5 shrink-0" />
-          <span>{topError}</span>
-        </div>
-      )}
-
-      {newKey && (
-        <SecretPanel
-          label={newKey.label}
-          secret={newKey.rawKey}
-          onDone={() => setNewKey(null)}
-        />
-      )}
-
-      {showCreate && (
-        <CreateForm
-          grouped={groupedScopes}
-          onCreated={(rawKey, label) => {
-            setNewKey({ rawKey, label })
-            setShowCreate(false)
-          }}
-          onError={setTopError}
-          onCancel={() => setShowCreate(false)}
-        />
-      )}
-
-      {apiKeys.length === 0 ? (
-        <EmptyState onCreate={() => setShowCreate(true)} />
-      ) : (
-        <ul className="space-y-3">
-          {apiKeys.map((k) => (
-            <KeyRow
-              key={k.id}
-              row={k}
-              onError={setTopError}
-              onRotated={(rawKey, label) => setNewKey({ rawKey, label })}
-            />
-          ))}
-        </ul>
-      )}
-    </div>
-  )
-}
-
-function Header({
-  showCreate,
-  onToggle,
-  keyCount,
-}: {
-  showCreate: boolean
-  onToggle: () => void
-  keyCount: number
-}) {
-  return (
-    <div className="flex items-start justify-between gap-3">
-      <div className="flex items-start gap-3">
-        <div className="shrink-0 w-9 h-9 rounded-md bg-sunken flex items-center justify-center text-secondary">
-          <KeyRound size={16} />
-        </div>
-        <div>
-          <h2 className="text-base font-semibold text-primary">
-            API keys
-          </h2>
-          <p className="text-sm text-tertiary mt-0.5 max-w-2xl">
-            Personal access tokens for the Nexus API. Each key has its own
-            scopes, optional IP allowlist, and optional expiry. Rotate keys on
-            a schedule; revoke immediately if a key leaks.
-          </p>
-        </div>
-      </div>
-      <div className="flex items-center gap-2 shrink-0">
-        <span className="text-xs text-tertiary tabular-nums">
-          {keyCount} key{keyCount === 1 ? '' : 's'}
-        </span>
-        <button
-          type="button"
-          onClick={onToggle}
-          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-md border border-default bg-card text-sm text-secondary hover:bg-sunken"
-        >
-          {showCreate ? <X size={13} /> : <Plus size={13} />}
-          {showCreate ? 'Cancel' : 'New key'}
-        </button>
-      </div>
-    </div>
-  )
-}
-
-function EmptyState({ onCreate }: { onCreate: () => void }) {
-  return (
-    <div className="rounded-lg border border-dashed border-default bg-sunken p-10 text-center">
-      <KeyRound
-        size={28}
-        className="mx-auto text-tertiary mb-3"
-      />
-      <p className="text-sm font-medium text-secondary">
-        No API keys yet
-      </p>
-      <p className="text-xs text-tertiary mt-1 max-w-md mx-auto">
-        Create one to call the Nexus API from scripts, integrations, or external
-        dashboards. Scope each key narrowly — admin keys should rotate
-        frequently.
-      </p>
-      <Button
-        onClick={onCreate} size="sm" variant="primary"
-      >
-        <Plus size={13} />
-        Create API key
-      </Button>
-    </div>
-  )
-}
-
-// ─── Create form ─────────────────────────────────────────────────
-
-function CreateForm({
-  grouped,
-  onCreated,
-  onError,
-  onCancel,
-}: {
-  grouped: Record<string, ScopeDef[]>
-  onCreated: (rawKey: string, label: string) => void
-  onError: (msg: string) => void
-  onCancel: () => void
-}) {
-  const [label, setLabel] = useState('')
-  const [scopes, setScopes] = useState<string[]>([])
-  const [ipAllowlist, setIpAllowlist] = useState<string>('')
-  const [expiresInDays, setExpiresInDays] = useState<number | null>(90)
-  const [, startTransition] = useTransition()
-  const [busy, setBusy] = useState(false)
-
-  const toggleScope = (s: string) =>
-    setScopes((curr) =>
-      curr.includes(s) ? curr.filter((x) => x !== s) : [...curr, s],
-    )
-
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault()
-    setBusy(true)
-    startTransition(async () => {
-      const res = await generateApiKey({
-        label,
-        scopes,
-        ipAllowlist: ipAllowlist
-          .split(/[,\n]/)
-          .map((s) => s.trim())
-          .filter(Boolean),
-        expiresInDays,
-      })
-      setBusy(false)
-      if (!res.success) {
-        onError(res.error ?? 'Failed to create API key.')
-        return
-      }
-      onCreated(res.rawKey, label)
-    })
+export default function ApiKeysClient({ keys }: { /** Null: they could not be read. */ keys: ApiKeyRow[] | null }) {
+  const router = useRouter(), { done } = useUndo(false), now = new Date()
+  const [making, setMaking] = useState(false), [replacing, setReplacing] = useState<ApiKeyRow | null>(null), [ask, setAsk] = useState<Ask | null>(null), [once, setOnce] = useState<Once | null>(null)
+  const made = (name: string, secret: string) => { setMaking(false); setReplacing(null); setOnce({ title: `The key “${name}”`, words: KEPT, secret }); router.refresh() }
+  const act = (run: () => Promise<{ success: boolean }>, words: string) => async () => {
+    try { if (!(await run()).success) return FAILED } catch { return FAILED }
+    done(words); router.refresh()
+    return null
   }
-
+  const off = (key: ApiKeyRow) => setAsk({ title: `Switch off “${key.label}”?`, verb: 'Switch off', words: 'The program that uses it is refused at once. This key cannot be switched on again: it needs a new one.', run: act(() => revokeApiKey(key.id), `“${key.label}” is switched off.`) })
+  const remove = (key: ApiKeyRow) => setAsk({
+    title: `Delete “${key.label}”?`, verb: 'Delete', words: `${stateOf(key, now).works ? 'The key works now: the program that uses it is refused at once. ' : ''}The line goes away for good. Change history keeps that the key was there.`,
+    run: act(() => deleteApiKey(key.id), `“${key.label}” is deleted.`),
+  })
   return (
-    <form
-      onSubmit={submit}
-      className="bg-card border border-default rounded-lg p-5 space-y-5"
-    >
-      <h3 className="text-sm font-semibold text-primary">
-        New API key
-      </h3>
-
-      <div className="grid grid-cols-1 sm:grid-cols-[2fr_1fr] gap-4">
-        <div>
-          <label
-            htmlFor="key-label"
-            className="block text-sm font-medium text-secondary mb-1"
-          >
-            Label
-          </label>
-          <input
-            id="key-label"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            placeholder="Slack bot · production"
-            maxLength={80}
-            required
-            className="w-full px-3 py-2 text-sm border border-default rounded-md bg-card text-primary focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-secondary mb-1">
-            Expires
-          </label>
-          <Listbox
-            value={expiresInDays === null ? '' : String(expiresInDays)}
-            onChange={(v) => setExpiresInDays(v === '' ? null : Number(v))}
-            options={EXPIRY_PRESETS.map((p) => ({
-              value: p.value === null ? '' : String(p.value),
-              label: p.label,
-            }))}
-            ariaLabel="Expires"
-            className="w-full"
-          />
-        </div>
+    <SettingsPage title="Developer" subtitle="Keys and messages for your own programs." actions={<Button size="sm" variant="primary" onClick={() => setMaking(true)}><Plus size={13} aria-hidden /> New key</Button>}>
+      <div id="set-keys">
+        {keys === null ? <Banner tone="danger" title="The keys could not be read" action={<Button size="sm" onClick={() => router.refresh()}>Try again</Button>}>The keys still work. Nexus only cannot show them now.</Banner>
+          : keys.length === 0 ? <EmptyState icon={<KeyRound size={20} aria-hidden />} title="No key yet" description="A program of yours needs a key to read or change something in Nexus." action={<Button size="sm" variant="primary" onClick={() => setMaking(true)}>New key</Button>} />
+            : <Lines label="API keys">{keys.map((key) => {
+              const state = stateOf(key, now), next = key.rotatedToId ? keys.find((one) => one.id === key.rotatedToId) : undefined
+              return (
+                <Line key={key.id} quiet={!state.works} name={key.label} state={<Pill size="sm" dot tone={state.tone}>{state.label}</Pill>}
+                  sub={<><span className={p.mono}>{key.keyPrefix}</span>{next && <> · the new one is <span className={p.mono}>{next.keyPrefix}</span></>}</>}
+                  facts={<>
+                    {rightsWords(key.scopes, WORKSPACES_ENABLED).map((right) => <Tag key={right} tone={right === 'Everything' || !key.scopes.length ? 'warning' : 'neutral'}>{right}</Tag>)}
+                    <span className={endsSoon(key, now) || state.id === 'soon' ? p.warn : undefined}>{lifeWords(key, now).join(' · ')}</span>
+                    {key.ipAllowlist.length > 0 && <span title={key.ipAllowlist.join('\n')}>only from {key.ipAllowlist.length <= 2 ? <span className={p.mono}>{key.ipAllowlist.join(', ')}</span> : plural(key.ipAllowlist.length, 'address', 'addresses')}</span>}
+                  </>}>
+                  {state.id === 'works' && <Button size="sm" onClick={() => setReplacing(key)}><RefreshCw size={13} aria-hidden /> Replace…</Button>}
+                  {!key.revokedAt && <Button size="sm" onClick={() => off(key)}><Power size={13} aria-hidden /> Switch off…</Button>}
+                  <Button size="sm" variant="quiet" className="icon" aria-label={`Delete ${key.label}`} title="Delete" onClick={() => remove(key)}><Trash2 size={13} aria-hidden /></Button>
+                </Line>
+              )
+            })}</Lines>}
       </div>
-
-      <div>
-        <div className="flex items-baseline justify-between mb-1.5">
-          <label className="text-sm font-medium text-secondary">
-            Scopes
-          </label>
-          {scopes.length === 0 && (
-            <span className="text-xs text-amber-700 dark:text-amber-400 inline-flex items-center gap-1">
-              <AlertCircle size={11} /> Choose at least one right
-            </span>
-          )}
-        </div>
-        <div className="space-y-3">
-          {Object.entries(grouped).map(([group, list]) => (
-            <div key={group}>
-              <div className="text-xs uppercase tracking-wide font-semibold text-tertiary mb-1.5">
-                {group}
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {list.map((s) => {
-                  const on = scopes.includes(s.value)
-                  return (
-                    <button
-                      key={s.value}
-                      type="button"
-                      onClick={() => toggleScope(s.value)}
-                      title={s.description}
-                      className={cn(
-                        'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-xs border transition-colors',
-                        on
-                          ? 'bg-blue-600 text-white border-blue-600 dark:bg-blue-500 dark:border-blue-500'
-                          : 'bg-card text-secondary border-default hover:border-slate-400',
-                      )}
-                    >
-                      {on && <Check size={11} />}
-                      <span className="font-mono">{s.value}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div>
-        <label
-          htmlFor="key-ip"
-          className="block text-sm font-medium text-secondary mb-1"
-        >
-          IP allowlist <span className="text-tertiary font-normal">(optional)</span>
-        </label>
-        <textarea
-          id="key-ip"
-          rows={3}
-          value={ipAllowlist}
-          onChange={(e) => setIpAllowlist(e.target.value)}
-          placeholder={'203.0.113.5\n198.51.100.0/24\n2001:db8::/32'}
-          className="w-full px-3 py-2 text-sm border border-default rounded-md bg-card text-primary focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono"
-        />
-        <p className="text-xs text-tertiary mt-1">
-          One IP or CIDR per line. Empty = any IP.
-        </p>
-      </div>
-
-      <div className="flex justify-end gap-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={busy}
-          className="h-9 px-3 rounded-md border border-default text-sm text-secondary hover:bg-sunken"
-        >
-          Cancel
-        </button>
-        <Button
-          type="submit"
-          disabled={busy || label.trim().length === 0 || scopes.length === 0} size="sm" variant="primary"
-        >
-          {busy && <Loader2 size={13} className="animate-spin" />}
-          Create key
-        </Button>
-      </div>
-    </form>
+      <NewKey open={making} onClose={() => setMaking(false)} onMade={made} />
+      <ReplaceKey row={replacing} onClose={() => setReplacing(null)} onMade={made} />
+      <AskWindow ask={ask} onClose={() => setAsk(null)} />
+      <OnceWindow once={once} onClose={() => setOnce(null)} />
+    </SettingsPage>
   )
 }
 
-// ─── Secret panel (shown once after create or rotate) ───────────
-
-function SecretPanel({
-  label,
-  secret,
-  onDone,
-}: {
-  label: string
-  secret: string
-  onDone: () => void
-}) {
-  const [copied, setCopied] = useState(false)
-  return (
-    <div className="rounded-md border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 p-4 space-y-3">
-      <div className="flex items-start gap-2">
-        <AlertCircle
-          size={14}
-          className="mt-0.5 text-amber-700 dark:text-amber-400 shrink-0"
-        />
-        <div>
-          <h4 className="text-sm font-semibold text-amber-900 dark:text-amber-200">
-            Copy your new API key for <span className="font-mono">{label}</span>
-          </h4>
-          <p className="text-xs text-amber-800 dark:text-amber-300 mt-0.5">
-            We never show this again — it's hashed at rest. Paste it into your
-            integration now.
-          </p>
-        </div>
-      </div>
-      <div className="flex items-center gap-2">
-        <code className="flex-1 px-2 py-1.5 rounded bg-card border border-amber-200 dark:border-amber-900 font-mono text-xs select-all break-all text-primary">
-          {secret}
-        </code>
-        <button
-          type="button"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(secret)
-              setCopied(true)
-              setTimeout(() => setCopied(false), 1500)
-            } catch {
-              /* ignore — old browsers */
-            }
-          }}
-          className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded text-xs border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 bg-card hover:bg-amber-100"
-        >
-          {copied ? <Check size={11} /> : <Copy size={11} />}
-          {copied ? 'Copied' : 'Copy'}
-        </button>
-        <button
-          type="button"
-          onClick={onDone}
-          className="inline-flex items-center gap-1 h-7 px-3 rounded text-xs font-medium bg-amber-700 text-white hover:bg-amber-800"
-        >
-          I've saved it
-        </button>
-      </div>
-    </div>
-  )
-}
-
-// ─── Per-key row ─────────────────────────────────────────────────
-
-function KeyRow({
-  row,
-  onError,
-  onRotated,
-}: {
-  row: ApiKeyRow
-  onError: (msg: string) => void
-  onRotated: (rawKey: string, label: string) => void
-}) {
-  const askConfirm = useConfirm()
-  const [busy, setBusy] = useState<'rotate' | 'revoke' | 'delete' | null>(null)
-
-  const status = useMemo(() => deriveStatus(row), [row])
-
-  const rotate = async () => {
-    const proceed = await askConfirm({
-      title: `Rotate "${row.label}"?`,
-      description:
-        'A new key replaces this one. The old key keeps working for 24 hours so integrations can roll the new key.',
-      confirmLabel: 'Rotate',
-    })
-    if (!proceed) return
-    setBusy('rotate')
+function NewKey({ open, onClose, onMade }: { open: boolean; onClose: () => void; onMade: (name: string, secret: string) => void }) {
+  const [f, setF] = useState(NEW), [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null)
+  const set = (more: Partial<typeof NEW>) => setF((old) => ({ ...old, ...more })), all = f.scopes.includes(EVERYTHING), held = busy ? 'One moment…' : whyHeld(f)
+  const close = () => { setF(NEW); setProblem(null); onClose() }
+  const save = async () => {
+    if (held) return
+    setBusy(true); setProblem(null)
     try {
-      const res = await rotateApiKey({ keyId: row.id, graceHours: 24 })
-      if (!res.success) {
-        onError(res.error ?? 'Rotation failed.')
-        return
-      }
-      onRotated(res.rawKey, row.label + ' (rotated)')
-    } finally {
-      setBusy(null)
-    }
+      const answer = await generateApiKey({ label: f.name.trim(), scopes: f.scopes, ipAllowlist: addressesOf(f.addresses), expiresInDays: f.ends ? Number(f.ends) : null })
+      if (answer.success) { setF(NEW); onMade(f.name.trim(), answer.rawKey) } else setProblem(answer.error)
+    } catch { setProblem(FAILED) }
+    setBusy(false)
   }
-
-  const revoke = async () => {
-    const proceed = await askConfirm({
-      title: `Revoke "${row.label}"?`,
-      description: 'The key 401s immediately. This cannot be undone.',
-      confirmLabel: 'Revoke',
-      tone: 'danger',
-    })
-    if (!proceed) return
-    setBusy('revoke')
-    try {
-      await revokeApiKey(row.id)
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  const remove = async () => {
-    const proceed = await askConfirm({
-      title: `Delete "${row.label}"?`,
-      description: 'Removes the key row entirely. Audit log entry is kept.',
-      confirmLabel: 'Delete',
-      tone: 'danger',
-    })
-    if (!proceed) return
-    setBusy('delete')
-    try {
-      await deleteApiKey(row.id)
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  const expiry = row.expiresAt ? formatRelative(row.expiresAt) : null
-  const lastUsed = row.lastUsed ? formatRelative(row.lastUsed) : null
-  const inGrace =
-    row.rotatedAt &&
-    row.rotationGraceUntil &&
-    new Date(row.rotationGraceUntil).getTime() > Date.now()
-
+  const box = (area: string, label: string, change: boolean) => <Checkbox aria-label={`${label}: ${change ? 'change' : 'read'}`} checked={all || f.scopes.includes(code(area, change))} disabled={all} onChange={() => set({ scopes: toggled(f.scopes, area, change) })} />
+  const bad = badAddresses(f.addresses)
   return (
-    <li
-      className={cn(
-        'bg-card border border-default rounded-lg p-4',
-        (row.revokedAt || (row.rotatedAt && !inGrace)) && 'opacity-60',
-      )}
-    >
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h4 className="text-sm font-semibold text-primary truncate">
-              {row.label}
-            </h4>
-            <StatusPill status={status} />
-          </div>
-          <div className="text-xs text-tertiary mt-0.5">
-            <code className="font-mono">{row.keyPrefix}</code> · created{' '}
-            {formatRelative(row.createdAt).text}
-            {lastUsed && (
-              <>
-                {' '}
-                · last used{' '}
-                <span className={lastUsed.tone === 'danger' ? 'text-rose-600 dark:text-rose-400' : ''}>
-                  {lastUsed.text}
-                </span>
-              </>
-            )}
-          </div>
-          {row.scopes.length > 0 ? (
-            <div className="mt-2 flex flex-wrap gap-1">
-              {row.scopes.map((s) => (
-                <span
-                  key={s}
-                  className="inline-flex items-center h-5 px-1.5 rounded text-[10px] font-mono bg-sunken text-secondary"
-                >
-                  {s}
-                </span>
-              ))}
-            </div>
-          ) : (
-            <div className="mt-2 inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400">
-              <Shield size={11} /> Legacy key — full access (no scopes)
-            </div>
-          )}
-          {row.ipAllowlist.length > 0 && (
-            <div className="mt-1.5 text-xs text-tertiary flex items-start gap-1.5">
-              <Globe size={11} className="mt-0.5 shrink-0" />
-              <span className="font-mono">{row.ipAllowlist.join(' · ')}</span>
-            </div>
-          )}
-          {expiry && (
-            <div
-              className={cn(
-                'mt-1 text-xs',
-                expiry.tone === 'danger'
-                  ? 'text-rose-600 dark:text-rose-400'
-                  : expiry.tone === 'warn'
-                    ? 'text-amber-700 dark:text-amber-400'
-                    : 'text-tertiary',
-              )}
-            >
-              Expires {expiry.text}
-            </div>
-          )}
-          {inGrace && row.rotationGraceUntil && (
-            <div className="mt-1 text-xs text-amber-700 dark:text-amber-400">
-              In rotation grace — old key stops working{' '}
-              {formatRelative(row.rotationGraceUntil).text}.
-            </div>
-          )}
+    <Modal open={open} onClose={close} size="md" busy={busy} title="New key" footer={<><Button onClick={close}>Cancel</Button><Button variant="primary" heldReason={held} onClick={() => void save()}>Make the key</Button></>}>
+      <div className={p.stack}>
+        {problem && <Banner tone="danger" title="No key was made">{problem}</Banner>}
+        <div className={p.pair}>
+          <Field label="Name" hint="So that you know later which program uses it"><Input autoFocus value={f.name} maxLength={80} placeholder="Warehouse screen" onChange={(e) => set({ name: e.target.value })} /></Field>
+          <Field label="It ends"><Listbox ariaLabel="It ends" width="100%" value={f.ends} onChange={(ends) => set({ ends })} options={ENDS.map((one) => ({ ...one }))} /></Field>
         </div>
-        <div className="flex items-center gap-1 shrink-0">
-          {!row.revokedAt && !row.rotatedAt && (
-            <button
-              type="button"
-              onClick={rotate}
-              disabled={busy !== null}
-              className="inline-flex items-center gap-1 h-7 px-2 rounded text-xs border border-default text-secondary hover:bg-sunken disabled:opacity-50"
-              title="Issue a new key with the same scopes; old key valid for 24h grace"
-            >
-              {busy === 'rotate' ? (
-                <Loader2 size={11} className="animate-spin" />
-              ) : (
-                <RefreshCw size={11} />
-              )}
-              Rotate
-            </button>
-          )}
-          {!row.revokedAt && (
-            <button
-              type="button"
-              onClick={revoke}
-              disabled={busy !== null}
-              className="inline-flex items-center gap-1 h-7 px-2 rounded text-xs border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-50"
-            >
-              {busy === 'revoke' ? (
-                <Loader2 size={11} className="animate-spin" />
-              ) : (
-                <XCircle size={11} />
-              )}
-              Revoke
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={remove}
-            disabled={busy !== null}
-            className="inline-flex items-center gap-1 h-7 px-2 rounded text-xs border border-default text-tertiary hover:bg-sunken disabled:opacity-50"
-          >
-            {busy === 'delete' ? (
-              <Loader2 size={11} className="animate-spin" />
-            ) : (
-              <Trash2 size={11} />
-            )}
-          </button>
-        </div>
+        <SummaryTable label="What the key opens" density="roomy" columns={['It opens', 'Read', 'Change']} align={['left', 'left', 'left']} widths={[undefined, '76px', '76px']} rows={[
+          ...AREAS.map(({ id, label, words }) => ({ id, cells: [<>{label} <span className={p.sub}>{words}</span></>, box(id, label, false), canChange(id) ? box(id, label, true) : null] })),
+          { id: EVERYTHING, tone: 'muted' as const, cells: [<>Everything <span className={p.sub}>Also settings, messages, prices and advertising. Only for a program you trust fully.</span></>, <Checkbox key="all" tone="warning" aria-label="Everything" checked={all} onChange={(e) => set({ scopes: e.target.checked ? [EVERYTHING] : [] })} />, null] },
+        ]} />
+        <Field label="Only from these addresses" hint="Empty: from everywhere. One for each line, for example 203.0.113.5 or 198.51.100.0/24." error={bad.length ? `This is no address: ${bad.join(', ')}` : undefined}>
+          <Textarea rows={2} value={f.addresses} onChange={(e) => set({ addresses: e.target.value })} />
+        </Field>
       </div>
-    </li>
+    </Modal>
   )
 }
 
-// ─── helpers ─────────────────────────────────────────────────────
-
-type Status = 'active' | 'expired' | 'revoked' | 'rotated' | 'grace'
-
-function deriveStatus(row: ApiKeyRow): Status {
-  if (row.revokedAt) return 'revoked'
-  if (row.expiresAt && new Date(row.expiresAt).getTime() <= Date.now()) {
-    return 'expired'
+function ReplaceKey({ row, onClose, onMade }: { row: ApiKeyRow | null; onClose: () => void; onMade: (name: string, secret: string) => void }) {
+  const [grace, setGrace] = useState('24'), [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null)
+  const close = () => { setProblem(null); setGrace('24'); onClose() }
+  const go = async () => {
+    if (!row || busy) return
+    setBusy(true); setProblem(null)
+    try {
+      const answer = await rotateApiKey({ keyId: row.id, graceHours: Number(grace) })
+      if (answer.success) { setGrace('24'); onMade(row.label, answer.rawKey) } else setProblem(answer.error)
+    } catch { setProblem(FAILED) }
+    setBusy(false)
   }
-  if (row.rotatedAt) {
-    if (
-      row.rotationGraceUntil &&
-      new Date(row.rotationGraceUntil).getTime() > Date.now()
-    ) {
-      return 'grace'
-    }
-    return 'rotated'
-  }
-  return 'active'
-}
-
-const STATUS_PILL: Record<Status, { label: string; cls: string }> = {
-  active: {
-    label: 'Active',
-    cls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
-  },
-  grace: {
-    label: 'Rotating',
-    cls: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
-  },
-  rotated: {
-    label: 'Rotated',
-    cls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400',
-  },
-  expired: {
-    label: 'Expired',
-    cls: 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300',
-  },
-  revoked: {
-    label: 'Revoked',
-    cls: 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300',
-  },
-}
-
-function StatusPill({ status }: { status: Status }) {
-  const s = STATUS_PILL[status]
   return (
-    <span
-      className={cn(
-        'inline-flex items-center h-5 px-1.5 rounded text-[10px] font-semibold uppercase tracking-wide',
-        s.cls,
-      )}
-    >
-      {s.label}
-    </span>
+    <Modal open={row !== null} onClose={close} size="sm" busy={busy} title={row ? `Replace “${row.label}”` : ''} footer={<><Button onClick={close}>Cancel</Button><Button variant="primary" heldReason={busy ? 'One moment…' : null} onClick={() => void go()}>Make the new key</Button></>}>
+      <div className={p.stack}>
+        {problem && <Banner tone="danger" title="Nothing was changed">{problem}</Banner>}
+        <p className={p.note}>You get a new key that opens the same, from the same addresses, with the same end. Put it into your program while the old key still works.</p>
+        <Field label="The old key works"><Listbox ariaLabel="The old key works" width="100%" value={grace} onChange={setGrace} options={GRACE.map((one) => ({ ...one }))} /></Field>
+      </div>
+    </Modal>
   )
-}
-
-function formatRelative(iso: string): {
-  text: string
-  tone: 'ok' | 'warn' | 'danger'
-} {
-  const target = new Date(iso).getTime()
-  const now = Date.now()
-  const delta = target - now
-  const abs = Math.abs(delta)
-  const absMin = Math.floor(abs / 60_000)
-  const absHr = Math.floor(abs / 3_600_000)
-  const absDay = Math.floor(abs / 86_400_000)
-  if (absDay >= 1) {
-    return {
-      text: dayWords(iso),
-      tone: delta < 0 ? 'danger' : 'ok',
-    }
-  }
-  let text: string
-  if (delta >= 0) {
-    if (absMin < 1) text = 'in < 1m'
-    else if (absHr < 1) text = `in ${absMin}m`
-    else text = `in ${absHr}h ${absMin % 60}m`
-  } else {
-    if (absMin < 1) text = 'just now'
-    else if (absHr < 1) text = `${absMin}m ago`
-    else text = `${absHr}h ${absMin % 60}m ago`
-  }
-  let tone: 'ok' | 'warn' | 'danger' = 'ok'
-  if (delta < 0) tone = 'danger'
-  else if (absHr < 1) tone = 'warn'
-  return { text, tone }
 }

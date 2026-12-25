@@ -287,7 +287,7 @@ function Tile({ read, row, tile, cell, tabbed, small, far, narrow, carry, onOpen
         {tile.language && <span className={s.lang} data-other={!tile.exact || undefined} title={tile.exact ? undefined : 'No version in the language of this place yet'}>{tile.language.toUpperCase()}</span>}
         {!mine && <span className={s.linked} aria-hidden><Link2 size={11} /></span>}
         {isNew && <span className={s.newMark}>New</span>}
-        {(warn || !tile.slot) && <span className={s.warn}>{tile.slot ? warn : tile.why ?? 'No slot left'}</span>}
+        {(warn || !tile.slot) && <span className={s.warn}>{tile.slot ? warn : tile.why ?? 'No slot'}</span>}
       </span>
     </Press>
     {canMove && <span className={s.tileX}><Press block={false} tabIndex={-1} aria-label={`Take ${label} out of slot ${tile.slot ?? ''} of ${row.label}`} onClick={() => onRemove(row, tile)}><span className={s.round}><X size={12} aria-hidden /></span></Press></span>}

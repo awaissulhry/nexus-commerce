@@ -190,7 +190,7 @@ export function shipApiQuery(state: ShipParams): string {
 
 // ── The API's rows ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-export type ExceptionReason = 'EXCEPTION' | 'DELIVERY_ATTEMPTED' | 'RETURNED_TO_SENDER' | 'RETURNED' | 'UPLOAD_FAILED' | 'NO_PICKUP_48H' | 'NO_SCAN_72H'
+export type ExceptionReason = 'LABEL_STILL_PAID' | 'LABEL_OUTDATED' | 'EXCEPTION' | 'DELIVERY_ATTEMPTED' | 'RETURNED_TO_SENDER' | 'RETURNED' | 'UPLOAD_FAILED' | 'NO_PICKUP_48H' | 'NO_SCAN_72H'
 
 /** A shipment as GET /fulfillment/shipments?tab= answers it (the fields the screen reads). */
 export interface ShipRow {
@@ -228,6 +228,8 @@ export interface ShipRow {
   wait?: StandsStill
   /** The channel says: not paid yet, or paid at the door. */
   payment?: OrderPayment
+  /** Why it stands on hold; on a cancelled parcel: why its label is still paid. */
+  heldReason?: string | null
   warehouse?: { code: string; name: string } | null
   items: Array<{ sku: string; quantity: number; title?: string | null; variant?: string | null; thumbnailUrl?: string | null }>
   order?: {
@@ -350,6 +352,11 @@ export function exceptionWords(row: ShipRow, now: Date): { text: string; tone: T
       return { text: 'Returned to sender', tone: 'danger', sub: row.lastTrackingAt ? `Carrier sent it back ${dayWords(row.lastTrackingAt, { now })}` : 'Carrier sent it back' }
     case 'RETURNED':
       return { text: 'Returned', tone: 'danger', sub: 'The parcel came back' }
+    case 'LABEL_STILL_PAID':
+      // "Cancelled, the label is still paid: <why>." (the API writes it): the sentence after the colon.
+      return { text: 'Do not send it: the order is cancelled', tone: 'danger', sub: (row.heldReason ?? '').split(': ').slice(1).join(': ') || 'Its label is still paid' }
+    case 'LABEL_OUTDATED':
+      return { text: 'Do not send it: the buyer has a new address', tone: 'danger', sub: 'The label has the old one. Void it, then buy a new one' }
     case 'UPLOAD_FAILED':
       return { text: 'Tracking upload failed', tone: 'danger', sub: row.trackingUpload?.lastError || row.trackingPushError || 'The channel refused it' }
     case 'EXCEPTION':

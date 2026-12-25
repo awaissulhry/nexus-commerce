@@ -41,7 +41,8 @@ describe('🔴 the photos of a place where the family is not listed yet', () => 
   it('eBay: the shared photos, in the language of the place, and nothing is written', () => scoped(async () => {
     const read = await mediaLayoutFor({ productId: id.size, channel: 'EBAY', marketplace: 'DE', accountId: id.EBAY })
     expect((read!.layout as unknown as { gallery: string[] }).gallery).toEqual([id.photo])
-    expect([errors(read), read!.destination.languages, read!.destination.listed]).toEqual([[], ['de'], 0])
+    // The two checks are about this small family, not about the place: its size has no word in the dictionary and no photo of its own.
+    expect([errors(read), read!.destination.languages, read!.destination.listed]).toEqual([['value-unmapped', 'value-without-photos'], ['de'], 0])
     expect(await prisma.channelListing.count()).toBe(0)
   }))
   it('Amazon: each size has its main photo', () => scoped(async () => {

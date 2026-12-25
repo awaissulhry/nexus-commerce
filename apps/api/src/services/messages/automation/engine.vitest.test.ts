@@ -254,14 +254,15 @@ describe('one buyer, two orders on one day', () => {
     expect(await run(third)).toMatchObject({ state: 'SKIPPED', reason: 'ASKED_ALREADY', messages: [] })
     expect(await waits(third, at(1.2))).toBeNull()
   })
-  it('one of them is cancelled: the words go on without it; the first one is cancelled: the other is asked by itself', async () => {
+  it('the second one is cancelled: the words go on without it', async () => {
     const one = await both()
     await inside(() => db().order.update({ where: { id: one.b }, data: { status: 'CANCELLED' } }))
     await tick(at(0.4))
     const [message] = await drafts()
     expect([message.body.includes(ABOUT), message.body.includes('#1002')]).toEqual([false, false])
     expect(await run(one.b)).toMatchObject({ state: 'SKIPPED', reason: 'CLOSED' })
-    await inside(async () => { await db().messageRuleRun.deleteMany({}); await db().buyerMessage.deleteMany({}); await db().buyerThread.deleteMany({}); await db().order.deleteMany({}) })
+  })
+  it('the first one is cancelled: the other is asked by itself', async () => {
     const two = await both()
     await inside(() => db().order.update({ where: { id: two.a }, data: { status: 'CANCELLED' } }))
     await tick(at(0.4))

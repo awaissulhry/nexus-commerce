@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { CommandKey } from '@/lib/command-key'
 import { Banner, Listbox, Modal, MultiSelect } from '@/design-system/components'
 import { Button, Checkbox, Input, Skeleton } from '@/design-system/primitives'
+import { Hidden } from '../../_shared/hidden/Hidden'
 import type { AutoAnswer, RuleField, RuleParams, RulePreview, RuleRow } from '../_lib/answers'
 import { at, send } from '../_lib/api'
 import { many, money, shortTitle, toType, typedCents, typedNumber } from '../_lib/words'
@@ -116,7 +117,7 @@ export function RuleWindow({ rule, data, touch, onClose, onSaved }: { rule: Rule
             <>
               <div className={s.field}>
                 <span>What it does</span>
-                {info ? <Listbox size={size ?? 'md'} width="100%" ariaLabel="What it does" searchable={false} value={kind} onChange={pickKind} options={data.kinds.map((k) => ({ value: k.kind, label: k.name }))} /> : <b>{rule!.words}</b>}
+                {info ? <Listbox size={size ?? 'md'} width="100%" ariaLabel="What it does" searchable={false} value={kind} onChange={pickKind} options={data.kinds.map((k) => ({ value: k.kind, label: k.name, ...(k.held ? { disabled: true, title: k.held, trailing: <Hidden why={k.held} /> } : {}) }))} /> : <b>{rule!.words}</b>}
                 {info && <small>{info.never.charAt(0).toUpperCase() + info.never.slice(1)}.</small>}
               </div>
               {!!info?.fields.length && <div className={s.numbers}>{info.fields.map((f) => <label key={f.key} className={s.field}><span>{f.label}</span><Input size={size} touch={touch} inputMode="decimal" prefix={f.unit === 'money' ? '€' : undefined} suffix={f.unit === 'percent' ? '%' : f.unit === 'days' ? 'days' : undefined} value={texts[f.key] ?? ''} onChange={(e) => setTexts((t) => ({ ...t, [f.key]: e.target.value }))} /></label>)}</div>}

@@ -382,6 +382,20 @@ describe.skipIf(!serverUrl)('order cancellation gives back exactly what the orde
     expect([await statusNow(orderId), await level(a.id)], 'still shipped, and nobody takes them again').toMatchObject(['SHIPPED', { quantity: 5, reserved: 0 }])
   })
 
+  it('🔴 two people answer at once, one with the tick and one without, ten times: one of them wins, and the pieces leave once or never', async () => {
+    const { takeAsShipped } = await went()
+    for (let round = 0; round < 10; round++) {
+      const { a, orderId } = await wentAnyway(5, 2)
+      const [ticked, plain] = await Promise.all([inW(() => takeAsShipped(orderId, ownerId, true)), inW(() => takeAsShipped(orderId, ownerId))])
+      expect([ticked, plain].filter(Boolean), 'one answer counts').toHaveLength(1)
+      const left = ticked ? 2 : 0
+      expect(ticked ?? plain).toEqual({ part: false, took: left, look: 0 })
+      await owedPass()
+      expect([await statusNow(orderId), await level(a.id)]).toMatchObject(['SHIPPED', { quantity: 5 - left, reserved: 0 }])
+      expect((await orderMovements(orderId)).map((m) => m.change)).toEqual(ticked ? [-2] : [])
+    }
+  }, 60_000)
+
   it('🔴 without the tick nothing moves, now or later: not by the hourly pass, and not out of the next delivery', async () => {
     const { takeAsShipped, wentView } = await went()
     const here = await wentAnyway(5, 2), empty = await wentAnyway(2, 2)

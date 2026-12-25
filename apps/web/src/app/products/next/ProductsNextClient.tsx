@@ -100,7 +100,7 @@ import tabsBand from '../_tabs/band.module.css'
 import { UnfinishedClient } from '../_unfinished/UnfinishedClient'
 import { DensityControl, NumberChips, type NumberChip } from './_shell/SheetControls'
 import { FiltersButton, FiltersRow, useFilterBar } from '@/app/_shared/filter-bar'
-import { BAR_CODE_HINT, BAR_CODE_OPTS, CHANNEL_DIFFERS_HINT, CHANNEL_DIFFERS_OPTS, PRODUCT_FILTER_GROUPS, type ProductFilter } from './_shell/filterGroups'
+import { BAR_CODE_HINT, BAR_CODE_OPTS, CHANNEL_DIFFERS_HINT, CHANNEL_DIFFERS_OPTS, PRODUCT_FILTER_GROUPS, STOCK_HINT, type ProductFilter } from './_shell/filterGroups'
 import { openPrintSheets } from '../_print/printSheets'
 import { ProductsPublishDialog } from '../_publication/dialog/ProductsPublishDialog'
 import { GridViewsMenu } from './GridViewsMenu'
@@ -1384,7 +1384,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
          option labelled with a count nobody measured is worse than one with none. A word of the link that is no value stands here too. */
       { group: 'product', key: 'variationMapping', label: VARIATION_MAPPING_TITLE, kind: 'multiselect', wide: true, value: variationMappingRequest, onChange: setVariationMappingFilter,
         options: VARIATION_MAPPING_VALUES.map((value) => ({ value, label: VARIATION_MAPPING_LABELS[value] })) },
-      { group: 'stock', key: 'stock', label: 'Stock', kind: 'multiselect', hint: 'Your own free pieces, as the coloured number says it. Low: up to the limit of the product. A product that is only at Amazon counts its pieces there.', options: [{ value: 'in', label: 'In stock' }, { value: 'low', label: 'Low stock' }, { value: 'out', label: 'Out of stock' }], ...page('stock') },
+      { group: 'stock', key: 'stock', label: 'Stock', kind: 'multiselect', hint: STOCK_HINT, options: [{ value: 'in', label: 'In stock' }, { value: 'low', label: 'Low stock' }, { value: 'out', label: 'Out of stock' }], ...page('stock') },
       { group: 'stock', key: 'stockUnits', label: 'Units', kind: 'range', ...unitsRange },
       { group: 'stock', key: 'price', label: 'Price', kind: 'range', unit: '€', ...priceRange },
     ]

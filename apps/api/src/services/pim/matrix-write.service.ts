@@ -79,6 +79,7 @@ import { canonical } from './import-diff.service.js'
 import { setFulfillmentMethod, type FulfilmentWrite } from './fulfillment-method.service.js'
 import { convertAmazonFulfilment, loadConversionPlan, type ConversionOrigin } from './fulfilment-conversion.service.js'
 import { writeChannelPrices } from './channel-price-write.service.js'
+import { limitsSayToday } from './floor-today.js'
 import { writeBusinessPrices } from './business-price-write.service.js'
 import type { BusinessPriceSetting } from '@nexus/shared/business-price'
 import { getMatrixRead } from './matrix.service.js'
@@ -428,9 +429,9 @@ async function applyCellAt(read: MatrixRead, w: MatrixWriteCell, ctx: DoorContex
            runs row after row on one read; a quantity write in between would otherwise turn a price nobody touched
            into a conflict. A clamped number is not the stored override, so it is never a basis for a retry. */
         const seen = p.clamped ? undefined : p.source === 'override' ? p.value : p.source === 'master' ? null : undefined
-        const r = await writeChannelPrices({ targets: [{ listingId: cells.listingId, price: rounded, expectedVersion: cells.version, ...(seen !== undefined ? { expectedPrice: seen } : {}) }], actor: ctx.actor, source: 'MANUAL_OVERRIDE', reason: 'matrix' })
+        const r = await writeChannelPrices({ targets: [{ listingId: cells.listingId, price: rounded, expectedVersion: cells.version, ...(seen !== undefined ? { expectedPrice: seen } : {}) }], actor: ctx.actor, source: 'MANUAL_OVERRIDE', reason: 'matrix', ...(w.yes ? { yes: ['LOW'] as const } : {}) })
         const mine = r.results[0]!
-        return mine.outcome === 'applied' ? applied(mine.version, moved(r.results)) : { ...base, outcome: mine.outcome, reason: mine.reason, version: mine.version }
+        return mine.outcome === 'applied' ? applied(mine.version, moved(r.results)) : { ...base, outcome: mine.outcome, reason: mine.reason, ...(mine.ask ? { ask: mine.ask } : {}), version: mine.version }
       }
       /* The Tiers column writes through the same door: its value is the WHOLE setting too (the engine keeps the price
          part as the cell has it), so each column keeps its own round-trip mark. */
@@ -454,9 +455,9 @@ async function applyCellAt(read: MatrixRead, w: MatrixWriteCell, ctx: DoorContex
         const v = (w.value ?? null) as { value?: number | null; start?: string | null; end?: string | null } | null
         const next = { value: v?.value ?? null, start: v?.start ?? null, end: v?.end ?? null }
         if (sale.value === next.value && sale.start === next.start && sale.end === next.end) return noop()
-        const r = await writeChannelPrices({ targets: [{ listingId: cells.listingId, sale: next, expectedVersion: cells.version }], actor: ctx.actor, source: 'MANUAL_OVERRIDE', reason: 'matrix' })
+        const r = await writeChannelPrices({ targets: [{ listingId: cells.listingId, sale: next, expectedVersion: cells.version }], actor: ctx.actor, source: 'MANUAL_OVERRIDE', reason: 'matrix', ...(w.yes ? { yes: ['LOW'] as const } : {}) })
         const mine = r.results[0]!
-        return mine.outcome === 'applied' ? applied(mine.version, moved(r.results)) : { ...base, outcome: mine.outcome, reason: mine.reason, version: mine.version }
+        return mine.outcome === 'applied' ? applied(mine.version, moved(r.results)) : { ...base, outcome: mine.outcome, reason: mine.reason, ...(mine.ask ? { ask: mine.ask } : {}), version: mine.version }
       }
     }
   } catch (err) {
@@ -770,24 +771,29 @@ async function amazonFulfilmentFacts(read: MatrixRead, req: MatrixVerbRequest & 
 
 /**
  * The product's own floor and ceiling for the price verbs, read once per run: the preview then skips a line the price door
- * would refuse, with the door's reason (master currency only, `boundsApply`).
+ * would refuse, with the door's reason (in the master currency), and names the lines it would ask about (`floor-today.ts`).
  */
-async function priceRefusals(read: MatrixRead, req: MatrixVerbRequest & { preview?: VerbPreview }): Promise<PreviewContext['priceRefusal']> {
-  if (!['set-price', 'adjust-prices', 'copy-prices'].includes(req.params.verb)) return undefined
+async function priceLimits(read: MatrixRead, req: MatrixVerbRequest & { preview?: VerbPreview }): Promise<Pick<PreviewContext, 'priceRefusal' | 'priceAsk'>> {
+  if (!['set-price', 'adjust-prices', 'copy-prices'].includes(req.params.verb)) return {}
   const ids = [...new Set([...req.targets, ...(req.preview?.changes ?? [])].map((t) => t.rowId))]
   const products = await prisma.product.findMany({ where: { id: { in: ids } }, select: { id: true, minPrice: true, maxPrice: true } })
   const bounds = new Map(products.map((p) => [p.id, priceBoundsOf(p)]))
   const currencyOf = new Map(read.coordinates.map((c) => [c.key, c.currency]))
   const master = masterCurrency()
-  return (rowId, key, price) => {
-    const own = bounds.get(rowId)
-    return own && boundsApply(currencyOf.get(key) ?? null, master) ? masterPriceBoundsReason(price, own) : null
+  const typed = [...bounds.values()].some((b) => b.minPrice !== null || b.maxPrice !== null)
+  const say = typed && read.coordinates.some((c) => c.currency && !boundsApply(c.currency, master)) ? await limitsSayToday() : null
+  return {
+    priceRefusal: (rowId, key, price) => {
+      const own = bounds.get(rowId)
+      return own && boundsApply(currencyOf.get(key) ?? null, master) ? masterPriceBoundsReason(price, own) : null
+    },
+    ...(say ? { priceAsk: (rowId: string, key: CoordinateKey, price: number) => { const own = bounds.get(rowId); return own ? say(price, own, currencyOf.get(key) ?? null) : null } } : {}),
   }
 }
 
 export async function runMatrixVerb(ctx: DoorContext, req: MatrixVerbRequest & { preview?: VerbPreview }): Promise<VerbPreview | VerbCommitResult> {
   const read = await doorRead(ctx)
-  const pctx: PreviewContext = { can: ctx.can, simulated: false, ebayZeroAllowed: await ebayZeroAllowed(read, req), amazonFulfilment: await amazonFulfilmentFacts(read, req), priceRefusal: await priceRefusals(read, req) }
+  const pctx: PreviewContext = { can: ctx.can, simulated: false, ebayZeroAllowed: await ebayZeroAllowed(read, req), amazonFulfilment: await amazonFulfilmentFacts(read, req), ...await priceLimits(read, req) }
   if (!req.commit) return previewVerb(read, { ...req, commit: false }, pctx)
   const verb = req.params.verb
   /* The page commits with `params: { verb }` + the preview it showed; a caller with full params gets a fresh preview. */
@@ -819,7 +825,7 @@ export async function runMatrixVerb(ctx: DoorContext, req: MatrixVerbRequest & {
     const at = cells?.version ?? 0
     const outcome = ch.cell === 'syncState' || STATE_VERBS.has(verb)
       ? await applySyncState(read, ch, verb, ctx)
-      : await applyCell(read, { rowId: ch.rowId, coordinateKey: ch.coordinateKey, cell: ch.cell as MatrixDoorKind, value: ch.to, expectedVersion: at }, verb === 'set-fulfilment' ? { ...ctx, conversion: 'matrix-verb' } : ctx)
+      : await applyCell(read, { rowId: ch.rowId, coordinateKey: ch.coordinateKey, cell: ch.cell as MatrixDoorKind, value: ch.to, expectedVersion: at, ...(req.preview ? { yes: true as const } : {}) /* the preview said it, Apply is the yes */ }, verb === 'set-fulfilment' ? { ...ctx, conversion: 'matrix-verb' } : ctx)
     if (outcome.outcome === 'applied' && cells) cells.version = outcome.version
     results.push(checkedAt(outcome, at))
   }
@@ -1020,7 +1026,7 @@ export async function revertMatrixOperation(ctx: DoorContext, operationId: strin
         const at = hit.cells.version
         const outcome = w.kind === 'state'
           ? await applySyncState(read, { rowId: b.rowId, sku: hit.row.sku, coordinateKey: b.coordinateKey, cell: 'syncState', from: null, to: null, fromLabel: '', toLabel: '' }, w.verb, ctx)
-          : await applyCell(read, { rowId: b.rowId, coordinateKey: b.coordinateKey, cell: w.cell, value: w.value, expectedVersion: at }, ctx)
+          : await applyCell(read, { rowId: b.rowId, coordinateKey: b.coordinateKey, cell: w.cell, value: w.value, expectedVersion: at, yes: true /* an Undo is never stopped by a question */ }, ctx)
         if (outcome.outcome === 'applied') hit.cells.version = outcome.version
         results.push(checkedAt(outcome, at))
       }

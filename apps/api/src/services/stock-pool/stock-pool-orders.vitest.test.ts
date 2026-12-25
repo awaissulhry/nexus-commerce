@@ -156,6 +156,14 @@ describe.skipIf(!serverUrl)(`Shared stock step 4 — orders through the doors (n
       q(`INSERT INTO "StockLevel" (id, "workspaceId", "locationId", "productId", quantity, reserved, available, "lastUpdatedAt") VALUES ($1,$2,$3,$4,$5,0,$5,now())`, [randomUUID(), workspaceId, locationId, productId, quantity])
     await stock(A, id.aMain, id.jacket, 10)
     await stock(A, id.aOutlet, id.jacket, 4)
+    // What stands beside A's number: two deliveries of 7 at 20 and 7 at 30 euro, and the lent shelf's 10 pieces in one bin.
+    for (const [day, euro] of [[1, 20], [2, 30]]) {
+      await q(`INSERT INTO "StockCostLayer" (id, "workspaceId", "productId", "locationId", "receivedAt", "unitCost", "unitsReceived", "unitsRemaining") VALUES ($1,$2,$3,$4,make_timestamp(2026,1,$5::int,0,0,0),$6::int,7,7)`, [randomUUID(), A, id.jacket, id.aMain, day, euro])
+    }
+    await q(`UPDATE "Product" SET "costingMethod" = 'FIFO' WHERE id = $1`, [id.jacket])
+    const bin = randomUUID()
+    await q(`INSERT INTO "StockBin" (id, "workspaceId", "locationId", code, "updatedAt") VALUES ($1,$2,$3,'A-01',now())`, [bin, A, id.aMain])
+    await q(`INSERT INTO "StockBinQuantity" (id, "workspaceId", "binId", "stockLevelId", quantity, "lastUpdatedAt") SELECT $1,$2,$3,id,10,now() FROM "StockLevel" WHERE "productId" = $4 AND "locationId" = $5`, [randomUUID(), A, bin, id.jacket, id.aMain])
     await stock(B, id.bMain, id.bJacket, 3)
     await stock(B, id.bMain, id.bCap, 6)
     await stock(B, id.bFba, id.bJacket, 5)
@@ -417,6 +425,28 @@ describe.skipIf(!serverUrl)(`Shared stock step 4 — orders through the doors (n
       expect(row.quantity, `level ${row.productId}@${row.locationId}`).toBe(start[`${row.productId}|${row.locationId}`] + row.moved)
       expect(row.reserved, `reserved ${row.productId}@${row.locationId}`).toBe(row.open)
     }
+  })
+
+  it('12a. the lender\'s cost layers follow what the borrower sold, cancelled and took back; no bin holds more than its shelf', async () => {
+    await drain()
+    const [now] = await q<{ shelves: number; layers: number; bins: number; lent: number }>(`SELECT
+      (SELECT SUM(quantity) FROM "StockLevel" WHERE "productId" = $1)::int AS shelves,
+      (SELECT SUM("unitsRemaining") FROM "StockCostLayer" WHERE "productId" = $1)::int AS layers,
+      (SELECT SUM(b.quantity) FROM "StockBinQuantity" b JOIN "StockLevel" l ON l.id = b."stockLevelId" WHERE l."productId" = $1)::int AS bins,
+      (SELECT quantity FROM "StockLevel" WHERE "productId" = $1 AND "locationId" = $2)::int AS lent`, [id.jacket, id.aMain])
+    expect(now.layers, 'pieces in the layers').toBe(now.shelves)
+    expect(now.bins, 'pieces in the bin').toBeLessThanOrEqual(now.lent)
+    // The money adds up: 350 euro at the start, less what the sold pieces cost, plus what the pieces that came back cost.
+    const [euro] = await q<{ layers: number; sold: number; back: number; backUnits: number; lowest: number; highest: number }>(`SELECT
+      (SELECT SUM("unitsRemaining" * "unitCost") FROM "StockCostLayer" WHERE "productId" = $1)::float AS layers,
+      (SELECT SUM("cogsCents") / 100.0 FROM "StockMovement" WHERE "productId" = $1 AND change < 0)::float AS sold,
+      SUM("unitsReceived" * "unitCost")::float AS back, SUM("unitsReceived")::int AS "backUnits", MIN("unitCost")::float AS lowest, MAX("unitCost")::float AS highest
+      FROM "StockCostLayer" WHERE "productId" = $1 AND notes LIKE 'No receipt: %'`, [id.jacket])
+    expect(euro.backUnits, 'pieces that came back').toBeGreaterThan(0)
+    expect(euro.layers).toBeCloseTo(350 - euro.sold + euro.back, 1)
+    // Never at 0, never above what A once paid.
+    expect(euro.lowest).toBeGreaterThanOrEqual(20)
+    expect(euro.highest).toBeLessThanOrEqual(30)
   })
 
   it('12b. the stock page, the stock drawer and the product list show the pool beside B\'s own numbers, never added to them', async () => {

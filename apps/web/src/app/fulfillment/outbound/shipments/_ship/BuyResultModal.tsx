@@ -7,10 +7,10 @@
  *   Bought (success) · Failed (danger, nothing bought: the only rows Retry sends) · Not sure (warning, no known outcome:
  *   the row waits for the next read) · Bought, not recorded (warning, money moved: open the order)
  *
- * Footer as O19b: Retry failed (n) · € (secondary; it asks again at the prices on screen now), Print all as one PDF
- * (Coming later), Open n labels (primary). Built from DS parts (Modal, Tag, Button) and the DS confirm-list classes.
+ * Footer as O19b: Retry failed (n) · € (secondary; it asks again at the prices on screen now), Open n labels (primary: all of
+ * them in one PDF). Built from DS parts (Modal, Tag, Button) and the DS confirm-list classes.
  */
-import { Printer, RotateCcw } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
 import { Modal } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
 
@@ -26,11 +26,10 @@ export interface BuyResultModalProps {
   onClose: () => void
   words: BuyResultWords
   retry: { label: string; heldReason: string | null; onRetry: () => void } | null
-  pdfHeld: string
   onOpenLabels: (() => void) | null
 }
 
-export function BuyResultModal({ open, onClose, words, retry, pdfHeld, onOpenLabels }: BuyResultModalProps) {
+export function BuyResultModal({ open, onClose, words, retry, onOpenLabels }: BuyResultModalProps) {
   const footer = (
     <>
       {retry && (
@@ -38,7 +37,6 @@ export function BuyResultModal({ open, onClose, words, retry, pdfHeld, onOpenLab
           <RotateCcw size={14} aria-hidden /> {retry.label}
         </Button>
       )}
-      <Button heldReason={pdfHeld}><Printer size={14} aria-hidden /> Print all as one PDF <Tag tone="neutral">Coming later</Tag></Button>
       {onOpenLabels && words.openLabel && <Button variant="primary" onClick={onOpenLabels}>{words.openLabel}</Button>}
       {!onOpenLabels && <Button variant="primary" onClick={onClose}>Close</Button>}
     </>
@@ -52,7 +50,7 @@ export function BuyResultModal({ open, onClose, words, retry, pdfHeld, onOpenLab
           </li>
         ))}
       </ul>
-      <div className="nds-grid-confirm-aside spaced">Labels bought here are in Label printed. Each opens in its own tab to print.</div>
+      <div className="nds-grid-confirm-aside spaced">Labels bought here are in Label printed. They open as one PDF, a label per page.</div>
     </Modal>
   )
 }

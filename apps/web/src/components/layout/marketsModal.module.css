@@ -1,0 +1,9 @@
+.region { margin-block-start: var(--nds-space-12); }
+.region h3 { margin: 0 0 var(--nds-space-4); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); }
+.region ul { margin: 0; padding: 0; list-style: none; }
+.row { display: flex; align-items: center; gap: var(--nds-space-10); min-block-size: 32px; padding-inline: var(--nds-space-8); border-radius: var(--nds-radius-md); color: var(--nds-text); text-decoration: none; font-variant-numeric: tabular-nums; }
+.row:hover { background: var(--nds-surface-hover); }
+.code { flex: none; inline-size: 28px; font-family: var(--nds-font-mono); font-weight: var(--nds-font-weight-semibold); }
+.name { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.none { color: var(--nds-text-muted); }
+@media (pointer: coarse) { .row { min-block-size: 44px; } }

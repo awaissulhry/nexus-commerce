@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react'
 import { CheckCircle2, CircleAlert } from 'lucide-react'
 import { gradeName, type Money, type ReturnRow } from '@nexus/shared/returns'
-import { Banner, Field, Thumbnail } from '@/design-system/components'
+import { Field, Thumbnail } from '@/design-system/components'
 import { Button, Checkbox, Input } from '@/design-system/primitives'
 import { useCommandKey } from '@/lib/command-key'
 import { DESK, deskOf, press, read } from '../_lib/api'
@@ -12,7 +12,8 @@ import { useTold } from '../_lib/useTold'
 import { buyerOf, cash, pieceName, plural } from '../_lib/words'
 import { FootWords, partStyles as s, Reading, SizeTile } from '../_parts/parts'
 import { changedReturn } from '../_window/useReturn'
-import { AskWindow, usePress, useQuestion, WAIT } from './ask'
+import { SteadyWords } from '../../../_shared/steady-words/SteadyWords'
+import { AskWindow, Problem, usePress, useQuestion, WAIT } from './ask'
 
 export type ManyAct = 'approve' | 'decline' | 'here' | 'pay'
 interface Lines { can: number; lines: Array<{ id: string; buyer: string | null; held: string | null; says?: string | null; amount: Money | null }>; max: number }
@@ -62,10 +63,10 @@ export function Many({ act, rows, onClose, onDone }: { act: ManyAct; rows: reado
   return (
     <AskWindow
       title={results ? 'What happened' : say.title(picked.length, sum)} about={say.sub} busy={busy} onClose={results ? onDone : onClose} no={results ? 'Close' : 'Not now'} foot={results ? <FootWords>{byId.size - [...byId.values()].filter((one) => one.ok).length} did not go through</FootWords> : <FootWords warn={say.warn}>{say.foot}</FootWords>}
-      main={results ? null : <Button variant={act === 'decline' ? 'danger' : 'primary'} heldReason={busy ? WAIT : reading ? 'Reading…' : !picked.length ? 'None of them can do this now.' : act === 'decline' && !reason.trim() ? 'Write why first: the buyers read it.' : picked.length > data.max ? `${data.max} at once at most.` : null} onClick={() => void go()}>{busy ? 'Doing it…' : say.yes(picked.length, sum)}</Button>}
+      main={results ? null : <Button variant={act === 'decline' ? 'danger' : 'primary'} heldReason={busy ? WAIT : reading ? 'Reading…' : !picked.length ? 'None of them can do this now.' : act === 'decline' && !reason.trim() ? 'Write why first: the buyers read it.' : picked.length > data.max ? `${data.max} at once at most.` : null} onClick={() => void go()}><SteadyWords now={busy ? 'Doing it…' : say.yes(picked.length, sum)} all={[say.yes(picked.length, sum), 'Doing it…']} /></Button>}
     >
       <div className={s.ask}>
-        {problem && <Banner tone="danger" title="It did not go through">{problem}</Banner>}
+        {problem && <Problem title="It did not go through">{problem}</Problem>}
         {act === 'decline' && !results && <Field label="Why" hint="Every buyer reads these words as you write them. For a reason in their own language, say no one by one."><Input value={reason} data-autofocus maxLength={500} onChange={(e) => setReason(e.target.value)} /></Field>}
         <div className={s.box}>
           {rows.map((row) => {

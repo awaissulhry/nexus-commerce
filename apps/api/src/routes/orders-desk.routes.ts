@@ -9,6 +9,7 @@
  *   GET /api/orders/:id/window                    everything the order window shows when it opens (services/orders/order-window.ts)
  *   GET /api/orders/:id/history                   what happened, newest first
  *   POST /api/orders/:id/change-size              another size is sent: { lineId, toProductId, fromProductId?, way?, reason?, tookOut? }
+ *   POST /api/orders/not-taken/:id/{again,by-hand}   an order that a channel sent and Nexus could not take in
  *   POST /api/orders/:id/change-size/:changeId/undo   the size before it, until there is a label
  *   POST /api/orders/:id/change-size/look         "Look again": what Shopify did, when its answer was not clear
  *   PUT /api/orders/:id/tax                      the tax data of a company, from its order (customers.edit)
@@ -26,6 +27,8 @@ import { saveOrderTaxData } from '../services/customers/tax-data.js'
 import { allOrders, exportAllOrders, orderChoices } from '../services/orders/all-orders.js'
 import { changeSize, lookAtChange, undoChange, type ChangeAnswer } from '../services/orders/change-size/change-size.service.js'
 import { needsYou } from '../services/orders/needs-you.js'
+import { askAgain } from '../services/orders/not-taken/again.js'
+import { doneByHand } from '../services/orders/not-taken/store.js'
 import { orderHistory } from '../services/orders/order-history.js'
 import { tagOrders } from '../services/orders/order-update.service.js'
 import { orderWindow } from '../services/orders/order-window.js'
@@ -91,6 +94,22 @@ const ordersDeskRoutes: FastifyPluginAsync = async (app) => {
     try { return await tagOrders(ids, name, body.on !== false) } catch (error) {
       logger.error('orders: a tag could not be changed', { error: error instanceof Error ? error.message : String(error) })
       return reply.code(500).send({ error: 'Nexus could not change the tag. Try again.', code: 'NOT_CHANGED' })
+    }
+  })
+
+  // An order that a channel sent and Nexus could not take in (services/orders/not-taken/): "Try again", and "I did it by hand".
+  const closed = { error: 'This order does not wait any more: it is in, or somebody did it by hand.', code: 'CLOSED' }
+  app.post<{ Params: { id: string } }>('/orders/not-taken/:id/again', async (request, reply) => {
+    try { return (await askAgain(request.params.id)) ?? reply.code(409).send(closed) } catch (error) {
+      logger.error('orders: an order could not be asked for again', { error: error instanceof Error ? error.message : String(error) })
+      return reply.code(500).send({ error: 'Nexus could not try again. Wait a moment, then press once more.', code: 'NOT_TRIED' })
+    }
+  })
+  app.post<{ Params: { id: string } }>('/orders/not-taken/:id/by-hand', async (request, reply) => {
+    try { return (await doneByHand(request.params.id, requestUserId(request))) ? { ok: true } : reply.code(409).send(closed) } catch (error) {
+      if ((error as { statusCode?: number }).statusCode) throw error
+      logger.error('orders: an order done by hand could not be written down', { error: error instanceof Error ? error.message : String(error) })
+      return reply.code(500).send({ error: 'Nexus could not write it down. Press once more.', code: 'NOT_CHANGED' })
     }
   })
 

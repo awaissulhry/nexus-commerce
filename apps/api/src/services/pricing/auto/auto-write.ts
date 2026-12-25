@@ -13,7 +13,7 @@ import { forgetPrices } from '../prices/prices-read.js'
 import { goneNow } from './suggestions.js'
 import { isKind, KINDS, paramsOf, type RuleKind, type RuleParams } from './rules.js'
 
-export class AutoAskError extends Error { constructor(message: string, readonly status: 400 | 404 = 400) { super(message) } }
+export class AutoAskError extends Error { constructor(message: string, readonly status: 400 | 403 | 404 = 400) { super(message) } }
 
 // ── suggestions ──
 export interface UseAnswer extends PriceAnswer { /** Suggestions that were answered before, or whose reason is gone. */ gone: number }
@@ -104,6 +104,9 @@ export async function makeRule(ask: RuleAsk, by: string | null): Promise<{ id: s
   await audit(by, 'create_rule', rule.id, null, facts(rule))
   return { id: rule.id }
 }
+
+/** What a stored rule does; null when it is gone. */
+export const kindOfRule = async (id: string): Promise<string | null> => (await prisma.repricingRule.findUnique({ where: { id }, select: { strategy: true } }))?.strategy ?? null
 
 export async function changeRule(id: string, ask: RuleAsk, by: string | null, now = new Date()): Promise<{ id: string }> {
   const before = await prisma.repricingRule.findUnique({ where: { id } })

@@ -10,7 +10,7 @@ import type { NeedsYouView, OrderLine, OrderRow, ShipByView, TopBar } from '@nex
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import type { Viewer } from '../../lib/auth/viewer.js'
-import { AMAZON_SHIPS_WHERE } from '../fulfillment/amazon-fulfilled-order.js'
+import { AMAZON_SHIPS_WHERE, MCF_DONE_STATUSES } from '../fulfillment/amazon-fulfilled-order.js'
 import { toShipWhere } from '../fulfillment/shipment-read.service.js'
 import { urgencyWindows } from '../fulfillment/ship-by-urgency.js'
 import { colourOfVariant } from '../messages/size-stock.js'
@@ -22,6 +22,7 @@ import { lineProducts, productOf, type LineProduct } from '../supply/inbound-lin
 import { CHANGE_SIZE_OFF, changeSizeIsOn } from './change-size/changes.js'
 import { valuesOf } from './line-money.js'
 import { amazonShipsOrder, channelWords, hasLeftOrder, readFacts, shortBuyer, type FactOrderRow, type FactsAnswer, type OrderFact } from './order-facts.js'
+import { openNotTaken } from './not-taken/store.js'
 import { ordersMoney } from './order-money.js'
 import { shipToCountryOf, shipToOf } from './ship-to.js'
 
@@ -31,8 +32,10 @@ export const ROW_LINES = 3
 
 /** Every order that can wait for somebody: open, ours to ship, not in the bin. */
 export const OPEN_OURS: Prisma.OrderWhereInput = { deletedAt: null, status: { in: ['PENDING', 'PROCESSING', 'ON_HOLD', 'PARTIALLY_SHIPPED'] }, NOT: AMAZON_SHIPS_WHERE }
+/** Cancelled, and Amazon still sends it for us (Multi-Channel): a person cancels it there. */
+const STILL_AT_AMAZON: Prisma.OrderWhereInput = { deletedAt: null, status: { in: ['CANCELLED', 'REFUNDED'] }, mcfShipments: { some: { status: { notIn: [...MCF_DONE_STATUSES] } } } }
 /** And the few that are cancelled in Nexus while their channel says that they shipped. */
-const CAN_WAIT: Prisma.OrderWhereInput = { OR: [OPEN_OURS, MAYBE_SHIPPED] }
+const CAN_WAIT: Prisma.OrderWhereInput = { OR: [OPEN_OURS, MAYBE_SHIPPED, STILL_AT_AMAZON] }
 
 const MCF_OFF = 'Amazon ships for us only when this is switched on. It is off now.'
 /** The buttons as this person sees them: grey with the reason when they may not, or when it is switched off. */
@@ -90,16 +93,17 @@ export async function topBar(read: Pick<FactsAnswer, 'readyIds' | 'facts'>, now:
 /** The number beside "Orders" in the menu: the orders that wait for a person, exactly as Needs you and Today count them. */
 export async function needsYouCount(now = new Date(), viewer?: Pick<Viewer, 'can'>): Promise<number> {
   // A person who may not read the chats does not see on the page that a buyer wrote: then the menu does not count it either.
-  const read = await readFacts(CAN_WAIT, { now, chats: viewer?.can('messages.view') ?? true })
+  const [read, notTaken] = await Promise.all([readFacts(CAN_WAIT, { now, chats: viewer?.can('messages.view') ?? true }), openNotTaken()])
   const chips = [...read.facts.values()].flatMap(({ facts }) => { const need = needsOf(facts, now, read.timeZone)[0]; return need?.turn === 'YOU' ? [need.chip] : [] })
-  return chips.filter((chip) => chip !== WENT_CHIP).length + (chips.includes(WENT_CHIP) ? 1 : 0)
+  return notTaken.length + chips.filter((chip) => chip !== WENT_CHIP).length + (chips.includes(WENT_CHIP) ? 1 : 0)
 }
 
 /** `first` = also the first few orders that can get a label. `chip` = one chip's reasons only; the counts stay those of the whole page. `money` = the profit of each row, for a person who may see it. */
 export async function needsYou(viewer: Viewer, query: { chip?: string | null; channel?: string | null; money?: boolean; first?: number } = {}, now = new Date()): Promise<NeedsYouView> {
   const channels = (query.channel ?? '').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean)
   // All open orders, whatever the channel: they share one stock, and the bar above the list is the whole shop's.
-  const read = await readFacts(CAN_WAIT, { now, chats: viewer.can('messages.view') })
+  const [read, away] = await Promise.all([readFacts(CAN_WAIT, { now, chats: viewer.can('messages.view') }), openNotTaken()])
+  const notTaken = away.filter((row) => !channels.length || channels.includes(row.channel))
   const found = [...read.facts.values()].filter((fact) => !channels.length || channels.includes(fact.order.channel)).flatMap((fact) => { const needs = needsOf(fact.facts, now, read.timeZone); return needs.length ? [{ fact, needs }] : [] })
     .sort((a, b) => (a.needs[0].turn === b.needs[0].turn ? byUrgency(a.needs[0], b.needs[0]) : a.needs[0].turn === 'YOU' ? -1 : 1) || a.fact.order.id.localeCompare(b.fact.order.id))
   // One group at the end, the oldest cancel last: it is one thing to do, however many there are.
@@ -114,7 +118,7 @@ export async function needsYou(viewer: Viewer, query: { chip?: string | null; ch
     lineProducts([...page, ...ready.map((fact) => ({ fact }))].flatMap(({ fact }) => fact.order.items.slice(0, ROW_LINES).map((i) => i.productId))), topBar(read, now), query.money && viewer.seesMoney ? ordersMoney(page.map(({ fact }) => fact.order.id), now) : null,
   ])
   return {
-    readAt: now.toISOString(), count: mine.length + (went.length ? 1 : 0), went: went.length, others: rest.length - mine.length,
+    readAt: now.toISOString(), count: notTaken.length + mine.length + (went.length ? 1 : 0), notTaken, went: went.length, others: rest.length - mine.length,
     chips: NEED_CHIPS.map((chip) => ({ id: chip.id, label: chip.label, count: all.filter((row) => row.needs[0].chip === chip.id).length })).filter((chip) => chip.count > 0),
     rows: page.map(({ fact, needs }) => ({ ...orderRow(fact, needs, photos, { now, timeZone: read.timeZone, viewer }), ...(money ? { money: money.get(fact.order.id) ?? null } : {}) })), more: shown.length - page.length, top, ...(query.first ? { first: ready.map((fact) => orderRow(fact, [], photos, { now, timeZone: read.timeZone, viewer })) } : {}), notRead: read.notRead,
   }

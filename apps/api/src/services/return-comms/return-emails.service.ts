@@ -166,7 +166,7 @@ export function renderReturnEmail(
 <html><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
   <tr><td align="center">
-    <table cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
+    <table cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
       <tr><td>
         <div style="font-size:22px;font-weight:700;color:#0f172a;margin-bottom:24px;">${brand}</div>
         <p style="font-size:16px;margin:0 0 12px 0;">${escapeHtml(greet)}</p>

@@ -103,6 +103,14 @@ function buildWhere(conditions: SegmentCondition[]): Record<string, unknown> {
   return clauses.length > 0 ? { AND: clauses } : {}
 }
 
+/**
+ * The rules that cannot be used. `buildWhere` leaves such a rule out, and then the group holds MORE buyers than it says, up to every one
+ * of them (18, 25 December 2026: "tag is not" and "tag is set" were offered and never worked). So they are refused before they are saved.
+ */
+export function unusableConditions(conditions: readonly SegmentCondition[]): SegmentCondition[] {
+  return conditions.filter((cond) => conditionToWhere(cond) === null)
+}
+
 // ── Public API ─────────────────────────────────────────────────────────────
 
 export async function evaluateSegment(

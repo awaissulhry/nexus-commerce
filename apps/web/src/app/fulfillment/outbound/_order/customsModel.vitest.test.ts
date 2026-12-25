@@ -41,6 +41,11 @@ describe('customsView: banner', () => {
     expect(v.printHeld).toBe(PRINT_HELD_BLOCKED)
     expect(v.sub).toBe("IT to GB, outside the EU · values in GBP, the order's currency")
   })
+  it('a piece without a weight or English words: the label waits, the form can be printed (06-8)', () => {
+    const v = customsView(pre({ issues: [{ sku: 'GALE-JKT-BLK-L', severity: 'error', code: 'WEIGHT_MISSING', message: 'GALE-JKT-BLK-L has no weight of its own' }] }), { items })
+    expect(v.banner).toEqual({ tone: 'warning', title: 'Customs asks for more before a label can be bought', desc: 'GALE-JKT-BLK-L has no weight of its own.', productHref: '/products/p1' })
+    expect(v.printHeld).toBeNull()
+  })
   it('two lines missing → plural, the first missing line\'s product', () => {
     const p = pre({ issues: [
       { sku: 'GALE-JKT-BLK-L', severity: 'error', code: 'HS_CODE_MISSING', message: '' },

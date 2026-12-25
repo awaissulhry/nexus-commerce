@@ -1,0 +1,6 @@
+/* The orders that Nexus could not read: long words wrap inside the card, and the buttons go under the words. */
+.list { display: flex; flex-direction: column; align-items: stretch; gap: var(--nds-space-8); min-width: 0; }
+.more { align-self: flex-start; }
+.words, .wait { display: block; min-width: 0; overflow-wrap: anywhere; }
+.wait { margin-block-start: var(--nds-space-2); color: var(--nds-text-2); }
+.btns { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); margin-block-start: var(--nds-space-8); }

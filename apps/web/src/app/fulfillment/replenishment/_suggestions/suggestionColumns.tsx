@@ -22,7 +22,7 @@ import Link from '@/lib/workspaces/Link'
 import { RowIdentity } from '../../_ui/table/RowIdentity'
 import type { ChildRowsControl } from '../../_ui/table/useChildRows'
 import {
-  coverWords, draftHoldWords, euros, foreignWords, moneyOrDash, noSupplier, openDraftOf, orderByDay, orderByWords, orderStepOf,
+  costHidden, coverWords, draftHoldWords, euros, foreignWords, moneyOrDash, noSupplier, openDraftOf, orderByDay, orderByWords, orderStepOf,
   qtyReason, raiseWords, round1, rowValueCents, speedWords, supplierWords, whyEventNote, whyLines,
   type DisplayRow, type Family, type OrderStep, type SuggestionRow,
 } from './suggestionsModel'
@@ -203,7 +203,7 @@ function SuggestedCell({ data, verbs }: Cell) {
   if (!data || !v) return null
   if (data.kind === 'family') {
     const f = data.family
-    return <Stack num main={<span className={s.strong}>{f.orderQty}</span>} sub={`${euros(f.valueCents)}${f.noCost ? ` + ${f.noCost} no cost` : ''} · sum to order`} />
+    return <Stack num main={<span className={s.strong}>{f.orderQty}</span>} sub={Number.isNaN(f.valueCents) ? 'cost hidden · sum to order' : `${euros(f.valueCents)}${f.noCost ? ` + ${f.noCost} no cost` : ''} · sum to order`} />
   }
   const r = data.row
   const held = draftHoldWords(r)
@@ -213,7 +213,7 @@ function SuggestedCell({ data, verbs }: Cell) {
     <Stack
       num
       main={<span className={s.qtyLine}><span className={s.strong}>{r.reorderQuantity}</span><WhyButton r={r} href={v.windowHref(r.sku, 'overview')} /></span>}
-      sub={held ?? (value == null ? `no cost · ${qtyReason(r)}` : `${moneyOrDash(value)} landed${foreign ? ` ${foreign}` : ''} · ${qtyReason(r)}`)}
+      sub={held ?? (value == null ? `${costHidden(r) ? 'cost hidden' : 'no cost'} · ${qtyReason(r)}` : `${moneyOrDash(value)} landed${foreign ? ` ${foreign}` : ''} · ${qtyReason(r)}`)}
     />
   )
 }

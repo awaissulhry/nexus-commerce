@@ -13,7 +13,7 @@ import { useTold } from '../_lib/useTold'
 import { moment } from '../_lib/words'
 import type { ReturnActs } from '../_asks/useReturnActs'
 import { usePress, WAIT } from '../_asks/ask'
-import { SumList } from './Overview'
+import { MoreToPay, SumList } from './Overview'
 import { changedReturn } from './useReturn'
 import s from './returnWindow.module.css'
 
@@ -33,7 +33,7 @@ export function MoneyPart({ data, acts }: { data: ReturnWindow; acts: ReturnActs
       <div className={s.col}>
         <Card header="Papers" headingLevel={3} padded={false}>
           <div className={s.paper}><span><span className={s.name}>Return paper with bar code</span><span className={s.sub}>For the parcel. The scan station reads it</span><span className={s.barcode}><Code128 value={papers.barcode} label={`Bar code ${papers.barcode}`} /></span></span><Button size={size} touch={narrow} onClick={() => printPapers([row])}><Printer size={13} aria-hidden />Print</Button></div>
-          <div className={s.paper}><span><span className={s.name}>Withdrawal form</span><span className={s.sub}>In Italian and English</span></span><Button size={size} touch={narrow} heldReason={busy ? WAIT : papers.withdrawalForm ? null : 'There is no order for it yet.'} onClick={() => void file(() => withdrawalForm(row.id, row.number))}><FileDown size={13} aria-hidden />Save the PDF</Button></div>
+          <div className={s.paper}><span><span className={s.name}>Withdrawal form</span><span className={s.sub}>In Italian and English</span></span><Button size={size} touch={narrow} heldReason={busy ? WAIT : papers.withdrawalHeld} onClick={() => void file(() => withdrawalForm(row.id, row.number))}><FileDown size={13} aria-hidden />Save the PDF</Button></div>
           <div className={s.paper}><span><span className={s.name}>Credit note{withNote ? ` ${withNote.creditNote}` : ''}</span><span className={s.sub}>{withNote ? 'Only the pieces that came back are in it' : papers.creditNoteNeeded ?? 'Nexus gives it a number when the money is paid'}</span></span>
             {withNote ? <Button size={size} touch={narrow} heldReason={busy ? WAIT : null} onClick={() => void file(() => creditNoteXml(withNote.id))}><FileDown size={13} aria-hidden />Save the XML</Button>
               : <Button size={size} touch={narrow} heldReason={busy ? WAIT : papers.creditNoteNeeded ?? (paid.find((one) => one.canNumber) ? null : 'First pay the money back.')} onClick={() => { const one = paid.find((x) => x.canNumber); if (one) void number(one.id) }}>Give a number</Button>}
@@ -45,7 +45,7 @@ export function MoneyPart({ data, acts }: { data: ReturnWindow; acts: ReturnActs
         </Card>
         <Guarantee data={data} />
       </div>
-      <div className={s.col}><Card header="The money" headingLevel={3}><SumList data={data} />{money.note && <p className={`${s.note} ${s.foot}`}>{money.note}</p>}</Card></div>
+      <div className={s.col}><Card header="The money" headingLevel={3}><SumList data={data} /><MoreToPay data={data} />{money.note && <p className={`${s.note} ${s.foot}`}>{money.note}</p>}</Card></div>
     </div>
   )
 }

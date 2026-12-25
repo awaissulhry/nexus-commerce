@@ -106,7 +106,7 @@ describe('🔴 "ready" is only what Publish would take', () => {
     await judged('oak', [])
     expect((await row()).miss).toEqual([])
     // On the photo plan, with nothing in it yet: eBay has no search photo.
-    await prisma.productMediaPlan.create({ data: { productId: 'oak', layer: 'SHARED', channel: '', marketplace: '', channelConnectionId: '', aliasKey: '', plan: {}, revision: 1 } as never })
+    await prisma.productMediaPlan.create({ data: { productId: 'oak', layer: 'SHARED', channel: '', marketplace: '', channelConnectionId: '', aliasKey: '', plan: { version: 1, sets: {} }, revision: 1 } as never })
     expect((await row()).miss).toEqual([{ id: 'photo', label: 'A photo for all colours' }])
     expect(((await call('GET', '/missing/oak?place=EBAY:IT')).body as ReadyView).checks.find((c) => c.id === 'photo')).toMatchObject({ ok: false, words: expect.stringContaining('search photo') })
   })

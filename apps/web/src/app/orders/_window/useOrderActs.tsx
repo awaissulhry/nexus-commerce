@@ -127,6 +127,7 @@ export function useOrderActs(open: (order: ActOrder, tab: OrderTab, hint?: Order
       case 'ship_anyway': setAsk({ order, ask: { kind: 'anyway' } }); return
       case 'mcf': setAsk({ order, ask: { kind: 'mcf' } }); return
       case 'ship_part': setAsk({ order, ask: { kind: 'part' } }); return
+      case 'cancel_amazon': if (about) void step(order, () => act.cancelAtAmazon(about), 'Amazon cancelled it. No parcel leaves.'); return
       case 'cancel': case 'confirm_cancel': setAsk({ order, ask: { kind: 'cancel', buyerAsked: id === 'confirm_cancel' } }); return
       case 'answer_cancel': {
         if (order.need?.kind !== 'CANCELLED_BUT_SHIPPED') { setAsk({ order, ask: { kind: 'answer' } }); return }

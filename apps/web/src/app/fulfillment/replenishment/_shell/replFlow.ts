@@ -10,12 +10,14 @@
  * one read of the states (M9: the strip and the list said different numbers).
  */
 import type { StageSegment } from '@/design-system/charts/stage-bar'
+import { HIDDEN_WORD, isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { areaStripEnd, isWhole as whole, splitAddress, type StripEndOf } from '../../_area/strip/stripModel'
 import { REPL_ROOT, type ReplCounts } from '../_lib/replRoutes'
 
 export const REPL_FLOW_PATH = '/api/fulfillment/replenishment/flow'
 
-interface Money { count: number; eurCents: number; foreignCount: number; notSent?: number; notOpened?: number }
+/** `eurCents` is not there for a person who may not see what we pay. */
+interface Money { count: number; eurCents?: number; foreignCount: number; notSent?: number; notOpened?: number }
 
 /** The fields of GET /fulfillment/replenishment/flow the web reads. */
 export interface ReplFlowBody {
@@ -34,7 +36,7 @@ export type ReplNodeId = 'toDecide' | 'drafts' | 'sent' | 'onTheWay' | 'received
 
 const money = (m: unknown): m is Money => {
   const x = m as Money | null
-  return !!x && whole(x.count) && Number.isInteger(x.eurCents) && whole(x.foreignCount)
+  return !!x && whole(x.count) && (isHidden(x.eurCents) || Number.isInteger(x.eurCents)) && whole(x.foreignCount)
 }
 
 /** The body when it has every field the strip draws; else null (a broken answer is a failed read, never zeros). */
@@ -55,7 +57,9 @@ export function countsFromFlow(f: ReplFlowBody | null): ReplCounts {
 }
 
 /** "€18,240" — full euros, never "€18.2k" (R01: the live format showed €100k–€999k 10× too big). */
-export function euros(cents: number): string {
+export function euros(cents: number | undefined): string {
+  // Kept back by the server, or a sum of something that was: "Hidden", never €NaN.
+  if (cents === undefined || Number.isNaN(cents)) return HIDDEN_WORD
   return `€${Math.round(cents / 100).toLocaleString('en-GB')}`
 }
 

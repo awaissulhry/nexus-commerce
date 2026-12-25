@@ -17,6 +17,7 @@
 
 .two { display: flex; flex-direction: column; justify-content: center; min-width: 0; line-height: 17px; }
 .two > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.two:focus-visible { outline: 2px solid rgb(var(--nds-focus-rgb)); outline-offset: 1px; border-radius: var(--nds-radius-xs); }
 .strong { font-weight: var(--nds-font-weight-bold); color: var(--nds-text); }
 .sub { font-size: var(--nds-font-size-sm); line-height: 16px; color: var(--nds-text-muted); }
 .marks { display: flex; gap: var(--nds-space-5); }
@@ -48,12 +49,12 @@
 .group li { display: flex; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-7) var(--nds-space-14); border-bottom: 1px solid var(--nds-border-subtle); }
 .group li:last-child { border-bottom: 0; }
 .logWords { flex: 1; min-width: 0; }
-.logLine { display: flex; align-items: center; gap: var(--nds-space-6); font-size: var(--nds-font-size-base); line-height: 18px; color: var(--nds-text); white-space: nowrap; }
-.logLine b, .who { overflow: hidden; text-overflow: ellipsis; }
+.logLine { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--nds-space-6); font-size: var(--nds-font-size-base); line-height: 18px; color: var(--nds-text); white-space: nowrap; }
+.logLine b, .who { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .who { font-weight: var(--nds-font-weight-bold); color: var(--nds-text); text-decoration: none; }
 .who:hover { text-decoration: underline; }
 .who:focus-visible { outline: 2px solid rgb(var(--nds-focus-rgb)); outline-offset: 1px; border-radius: var(--nds-radius-xs); }
-.at { overflow: hidden; text-overflow: ellipsis; font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }
+.at { font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }
 .logSub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--nds-font-size-sm); line-height: 17px; color: var(--nds-text-2); }
 .quiet { margin: 0; padding: var(--nds-space-10) var(--nds-space-14); font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-muted); }
 .all { padding: var(--nds-space-6) var(--nds-space-8); border-top: 1px solid var(--nds-border-subtle); }
@@ -70,14 +71,13 @@
 .cardBar .h { flex: 1 0 100%; }
 .ask { display: grid; gap: var(--nds-space-8); margin: 0; padding-left: var(--nds-space-16); color: var(--nds-text-2); font-size: var(--nds-font-size-base); list-style: disc; }
 
-@media (max-width: 1340px) { .state { flex-wrap: wrap; } }
+@media (max-width: 1360px) { .state { flex-wrap: wrap; } .halves { grid-template-columns: minmax(0, 1fr) 380px; } }
 @media (max-width: 1100px) { .halves { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 719px) {
   .stateWords { flex: 1 0 calc(100% - 52px); margin: 0; }
   .numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-10); flex: 1 0 100%; }
   .group li { flex-wrap: wrap; }
   .logWords { flex: 1 0 100%; }
-  .logLine { flex-wrap: wrap; }
 }
 /* A phone: everything a finger presses is 44 px tall. */
 @media (max-width: 719px) {

@@ -273,5 +273,38 @@ describe('the price floor reads real deliveries only', () => {
     await receive(only, 5)
     await receive(only, 0, { expectedReceived: 5 })
     expect(await inside(() => latestLandedCost(db() as never, none.id))).toBeNull()
+  }, 60_000)
+})
+
+describe('an import that is taken back', () => {
+  const importFile = (product: Json, quantity: number, unitCost?: number) => inside(async () => {
+    const { applyImport } = await import('../stock-import.service.js')
+    const result = await applyImport({
+      locationCode: 'IT-MAIN', mode: 'ADJUST', target: 'WAREHOUSE',
+      rows: [{ raw: product.sku, quantity, productId: product.id, productName: 'Test boot', resolvedSku: product.sku, tier: 'EXACT', candidates: [], currentWarehouseQty: null, wouldBeWarehouseQty: null,
+        currentChannelQty: null, wouldBeChannelQty: null, channelListings: [], warnings: [], error: null, ...(unitCost === undefined ? {} : { unitCost }) }],
+    })
+    expect(result.failed, JSON.stringify(result)).toBe(0)
+    return result.jobId
+  })
+  const back = (jobId: string) => inside(async () => (await import('../stock-import.service.js')).revertImport(jobId))
+  const layersOf = (productId: string) => inside(async () => ((await db().stockCostLayer.findMany({ where: { productId }, orderBy: { receivedAt: 'asc' } })) as Json[]).map((l) => [l.unitsReceived, l.unitsRemaining, Number(l.unitCost)]))
+
+  it('a file typed with a wrong cost: its own layer goes, the older delivery keeps its pieces and its price', async () => {
+    const p = await aProduct()
+    await receive(await arrival(p, 10, 10), 10)
+    const job = await importFile(p, 5, 90)
+    expect(await layersOf(p.id)).toEqual([[10, 10, 10], [5, 5, 90]])
+    await back(job)
+    expect(await layersOf(p.id)).toEqual([[10, 10, 10], [0, 0, 90]])
+    expect(await beside(p.id)).toMatchObject({ onHand: 10, layers: 10, euro: 100 })
+  })
+
+  it('a file that took pieces away by mistake: they come back at what they cost', async () => {
+    const p = await aProduct()
+    await receive(await arrival(p, 10, 10), 10)
+    await receive(await arrival(p, 10, 30), 10)
+    await back(await importFile(p, -4))
+    expect(await beside(p.id)).toMatchObject({ onHand: 20, layers: 20, euro: 400 })
   })
 })

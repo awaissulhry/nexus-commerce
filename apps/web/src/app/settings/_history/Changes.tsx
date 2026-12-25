@@ -24,6 +24,12 @@ const CHANNELS: Record<string, string> = { AMAZON: 'Amazon', EBAY: 'eBay', SHOPI
 const LOADING = { label: 'Reading the changes' }, ROW_ID = (p: { data: HistoryRow }) => p.data.id
 type C = ICellRendererParams<HistoryRow>
 
+/** The first change in one line, cut with dots; the rest is counted, and the pointer shows all of it. */
+function Before({ changes }: { changes: HistoryRow['changes'] }) {
+  const lines = changes.map((c) => ({ ...changeLine(c), ...(c.unknownBefore ? { from: 'not kept' } : {}) }))
+  return <span className={s.before} title={lines.map((l) => `${l.label}: ${l.from ?? 'nothing'} → ${l.to ?? 'nothing'}`).join('\n')}><ChangeValue compact changes={lines.slice(0, 1)} more={lines.length - 1 || undefined} /></span>
+}
+
 export function Changes({ only }: { only: HistoryKind | null }) {
   const narrow = useNarrow(), sheet = useSheetQuery()
   const { done, failed } = useUndo()
@@ -40,8 +46,8 @@ export function Changes({ only }: { only: HistoryKind | null }) {
   const cols = useMemo<ColDef<HistoryRow>[]>(() => [
     { colId: 'thing', headerName: 'What', flex: 1.2, minWidth: 220, sortable: false, cellRenderer: ({ data }: C) => data && <Thing {...data} /> },
     { colId: 'change', headerName: 'Before and after', flex: 1.1, minWidth: 200, sortable: false, cellRenderer: ({ data }: C) => data && (data.changes.length === 0 ? <span className={s.no}>{data.hidden ? 'You may not see this value' : 'Nothing to show'}</span> : data.changes[0].from === null && data.changes[0].to === null ? data.changes[0].label
-      : <ChangeValue changes={data.changes.slice(0, 1).map((c) => ({ ...changeLine(c), ...(c.unknownBefore ? { from: 'not kept' } : {}) }))} more={data.changes.length - 1 || undefined} />) },
-    { colId: 'who', headerName: 'Who', flex: 0.8, minWidth: 160, sortable: false, cellRenderer: ({ data }: C) => { if (!data) return null; const Icon = BY[data.who.kind]; return <span className={s.who} title={data.who.name}><Icon size={14} aria-hidden /> {data.who.name}</span> } },
+      : <Before changes={data.changes} />) },
+    { colId: 'who', headerName: 'Who', flex: 0.8, minWidth: 160, sortable: false, cellRenderer: ({ data }: C) => { if (!data) return null; const Icon = BY[data.who.kind]; return <span className={s.who} title={data.who.name}><Icon size={14} aria-hidden /> <span>{data.who.name}</span></span> } },
     { colId: 'when', headerName: 'When', width: 104, sortable: false, cellRenderer: ({ data }: C) => { if (!data) return null; const at = new Date(data.at); return <span className={s.two}><span>{clock(at)}</span><small>{dayWords(at, new Date())}</small></span> } },
     { colId: 'undo', headerName: 'Undo', width: 232, sortable: false, cellRenderer: ({ data }: C) => {
       if (!data) return null

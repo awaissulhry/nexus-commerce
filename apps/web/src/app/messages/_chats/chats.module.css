@@ -1,15 +1,19 @@
 .page { display: flex; flex: 1; flex-direction: column; height: 100%; min-height: 0; }
 
-.chatHead { position: relative; z-index: 4; display: flex; align-items: center; gap: var(--nds-space-8); flex: none; min-height: 48px; padding: var(--nds-space-6) var(--nds-space-16); border-bottom: 1px solid var(--nds-border-subtle); background: var(--nds-surface); }
+.chatHead { container: chat-head / inline-size; position: relative; z-index: 4; display: flex; align-items: center; gap: var(--nds-space-8); flex: none; min-height: 48px; padding: var(--nds-space-6) var(--nds-space-16); border-bottom: 1px solid var(--nds-border-subtle); background: var(--nds-surface); }
 .who { min-width: 0; }
 .whoTop { display: flex; align-items: center; gap: var(--nds-space-8); min-height: 20px; }
 .buyer { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); line-height: 20px; color: var(--nds-text); }
 .whoSub { display: flex; align-items: center; gap: var(--nds-space-10); min-height: 16px; overflow: hidden; font-size: var(--nds-font-size-sm); font-variant-numeric: tabular-nums; line-height: 16px; color: var(--nds-text-muted); white-space: nowrap; }
 .whoSub > span { flex: none; }
+/* The language gives way first; the clock is never cut. */
+.whoSub > .language { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .whoSub > .place { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .answerBy[data-tone='danger'] { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-bold); }
 .answerBy[data-tone='warning'] { color: var(--nds-warning-text); font-weight: var(--nds-font-weight-bold); }
 .grow { flex: 1; }
+/* A narrow column: the clock of the country goes into the hint of the language, the button says it shorter. */
+@container chat-head (max-width: 640px) { .whoSub > .place, .longer { display: none; } }
 
 /* A 28 px button with a finger's 44 px around it. */
 .hit { display: inline-flex; }

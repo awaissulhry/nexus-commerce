@@ -79,7 +79,7 @@ test.describe('Pack home @outbound', () => {
     await expect(page.locator('.ag-header-cell-text')).toHaveText(['Order', 'Waiting', 'Items', 'Units', 'Batch', 'Label (shipping rule)', ''])
     // Visual pass (board O15a): the waiting row (Pack flow + the oldest wait), and the scan box's placeholder.
     await expect(page.getByRole('navigation', { name: 'Pack flow' })).toBeVisible()
-    await expect(scanBox(page)).toHaveAttribute('placeholder', 'Order no., batch, SKU or tracking')
+    await expect(scanBox(page)).toHaveAttribute('placeholder', 'Order, batch or SKU')
     const grid = page.getByRole('grid')
     await expect(grid.getByText('Next', { exact: true })).toHaveCount(1)
     await expect(grid.getByText('Poste Italiane Crono · €5.92')).toHaveCount(1)

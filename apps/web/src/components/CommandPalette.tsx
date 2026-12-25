@@ -51,6 +51,7 @@ import { pricingCommands } from '@/app/pricing/_lib/pricingRoutes'
 import { channelsCommands } from '@/app/channels/_lib/channelsRoutes'
 import { settingsCommands } from '@/app/settings/_lib/settingsRoutes'
 import { orderHref } from '@/app/fulfillment/outbound/_lib/orderParam'
+import { CHANNEL_LABEL, channelWords } from '@/app/fulfillment/outbound/_lib/outboundWords'
 import type { StudioTabId } from '@/app/products/[id]/edit/_studio/types'
 import { navPagePermission } from '@/lib/auth/nav-permissions'
 import { useAuth } from '@/lib/auth/AuthProvider'
@@ -61,6 +62,8 @@ type AppRouter = ReturnType<typeof useRouterType>
 export interface Command {
   id: string
   label: string
+  /** Which one it is, small beside the label and never cut: "Amazon IT", "ships today". Eight listings of one product read the same without it. */
+  note?: string
   icon: LucideIcon
   /** Comma-separated extra keywords for fuzzy matching, e.g. for
    *  "Refresh page" we want "reload" / "fetch" to also match. */
@@ -88,6 +91,9 @@ export function commandAllowed(cmd: Command, has: (permission: string) => boolea
   return (!cmd.permission || has(cmd.permission)) && (page === null || has(page))
 }
 
+/** A listing that is on sale says nothing more; the others say what they are. */
+const LISTING_STATE: Record<string, string | undefined> = { DRAFT: 'draft', INACTIVE: 'not on sale', ENDED: 'ended', ERROR: 'has an error' }
+
 /** A pending order the palette's order search found (GET /api/fulfillment/outbound/pending-orders?search=). */
 export type PendingOrderHit = {
   id: string
@@ -103,14 +109,13 @@ export type PendingOrderHit = {
 
 /** Outbound v2: an order number found by the palette opens the Ship queue with that order's popup (?order=<id>). */
 export function pendingOrderCommand(o: PendingOrderHit): Command {
-  const channelTag = `${o.channel}${o.marketplace ? `:${o.marketplace}` : ''}`
-  const urgencyHint = o.urgency === 'OVERDUE' ? ' · OVERDUE' : o.urgency === 'TODAY' ? ' · ships today' : ''
+  const due = o.urgency === 'OVERDUE' ? 'late' : o.urgency === 'TODAY' ? 'ships today' : null
   return {
     id: `pending-${o.id}`,
     label: `${o.channelOrderId} · ${o.customerName}`,
     icon: Package,
     group: 'Pending orders',
-    keywords: `${channelTag}${urgencyHint}`,
+    note: [channelWords(o.channel, o.marketplace), due].filter(Boolean).join(' · '),
     href: orderHref('/fulfillment/outbound', o.id),
   }
 }
@@ -661,16 +666,15 @@ export default function CommandPalette() {
   const remoteListingCommands = useMemo<Command[]>(
     () =>
       remoteListings.map((l) => {
-        const priceLabel =
-          l.price != null
-            ? ` · ${l.currency ?? ''}${l.price.toFixed(2)}`.trim().replace(/^· $/, '')
-            : ''
+        // eBay's site is known on a listing, though not on an order (outboundWords.marketWord).
+        const market = /GLOBAL/i.test(l.marketplace ?? '') ? '' : ` ${l.marketplace ?? ''}`
+        const state = LISTING_STATE[l.listingStatus]
         return {
           id: `listing-${l.id}`,
           label: `${l.product.sku} — ${l.product.name}`,
           icon: Boxes,
           group: 'Listings' as const,
-          keywords: `${l.channel} ${l.marketplace} ${l.listingStatus}${priceLabel}`,
+          note: [`${CHANNEL_LABEL[l.channel] ?? l.channel}${market}`.trim(), state].filter(Boolean).join(' · '),
           // Each hit is one listing (one channel and market): it opens
           // that listing's window on the Listings page.
           href: listingWindowHref(l.id),
@@ -690,9 +694,6 @@ export default function CommandPalette() {
         const tracking = s.trackingNumber ? ` · ${s.trackingNumber}` : ''
         const customer = s.order?.customerName ? ` · ${s.order.customerName}` : ''
         const channelOrder = s.order?.channelOrderId ?? s.id.slice(0, 6)
-        const channelTag = s.order
-          ? ` · ${s.order.channel}${s.order.marketplace ? `:${s.order.marketplace}` : ''}`
-          : ''
         // Order-attached shipments → Shipments with the order popup on that parcel. Order-less
         // manual shipments fall back to the Shipments page pre-
         // filtered to the tracking number (O.63 wires the param).
@@ -706,7 +707,7 @@ export default function CommandPalette() {
           label: `${channelOrder}${customer}${tracking}`,
           icon: Truck,
           group: 'Shipments' as const,
-          keywords: `${s.status} ${s.carrierCode}${channelTag}`,
+          note: s.order ? channelWords(s.order.channel, s.order.marketplace) : undefined,
           href,
         } as Command
       }),
@@ -823,6 +824,7 @@ export default function CommandPalette() {
                     >
                       <Icon className={styles.rowIcon} aria-hidden />
                       <span className={styles.rowLabel}>{cmd.label}</span>
+                      {cmd.note && <span className={styles.rowNote}>{cmd.note}</span>}
                       {cmd.chord && <Kbd>{cmd.chord}</Kbd>}
                     </button>
                   )

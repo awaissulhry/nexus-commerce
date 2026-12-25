@@ -38,7 +38,7 @@ function ctx(over: Partial<Ctx> = {}): { ref: RefObject<Ctx> } {
   const c: Ctx = {
     tab: 'label_to_buy', now: new Date(2026, 11, 9, 12, 0), rates: { s1: { state: 'read', rate: RATE } }, blocked: {},
     tracked: new Set(), heldReason: null, running: false, orderLink: (id) => `/fulfillment/outbound/shipments?order=${id}`, buy: () => {}, track: () => {},
-    ship: () => {}, ownCourier: () => {}, reprint: () => {}, voidOne: () => {}, openOrder: () => {},
+    ship: () => {}, ownCourier: () => {}, reprint: () => {}, voidOne: () => {}, labelSettled: () => {}, labelRight: () => {}, openOrder: () => {},
     retry: () => {}, release: () => {}, contact: () => {}, openTracking: () => {}, restore: () => {},
     ...over,
   }
@@ -126,11 +126,11 @@ describe('Label cost cell', () => {
 })
 
 describe('Where it is cell (stage line)', () => {
-  it('Label to buy, packed 3 h ago: two done dots, "Label" current with "3 h", no step count', () => {
+  it('Label to buy, packed 3 h ago: two done dots, "Packed, no label" for "3 h", no step count', () => {
     const packed = { ...ROW, status: 'PACKED', packedAt: new Date(2026, 11, 9, 9, 0).toISOString() }
     const out = cell('StageCell', { tab: 'label_to_buy', rates: {} }, packed)
     expect(out).toContain('data-layout="compact"')
-    expect(out).toContain('<span class="nds-milestones-now-label">Label</span>')
+    expect(out).toContain('<span class="nds-milestones-now-label">Packed, no label</span>')
     expect(out).toContain('3 h')
     expect(out).not.toContain('nds-milestones-now-of')
     expect(out).toContain('aria-label="Where it is"')

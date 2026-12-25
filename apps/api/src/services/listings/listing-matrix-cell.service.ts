@@ -120,6 +120,8 @@ export async function writeListingCellThroughMatrix(input: {
   listingId: string
   expectedVersion?: number
   write: ListingMatrixCell
+  /** The questions of the price door the person said yes to. */
+  yes?: readonly 'LOW'[]
   actor: string
   can: (permission: string) => boolean
 }): Promise<ListingMatrixCellResult> {
@@ -163,10 +165,10 @@ export async function writeListingCellThroughMatrix(input: {
   const target: PriceWriteTarget = input.expectedVersion != null
     ? { listingId: listing.id, sale: input.write.value, expectedVersion: input.expectedVersion }
     : { listingId: listing.id, sale: input.write.value, unguardedReason: 'listing-patch-unversioned' }
-  const written = await writeChannelPrices({ targets: [target], actor: input.actor, source: 'MANUAL_OVERRIDE', reason: 'Listing edit' })
+  const written = await writeChannelPrices({ targets: [target], actor: input.actor, source: 'MANUAL_OVERRIDE', reason: 'Listing edit', ...(input.yes ? { yes: input.yes } : {}) })
   const outcome = written.results[0]
   if (!outcome) throw new ListingPricingError(500, 'The price write returned no outcome for this listing.')
   if (outcome.outcome === 'conflict') throw conflict(outcome.version)
-  if (outcome.outcome === 'refused') throw new ListingPricingError(400, outcome.reason ?? 'The sale was not changed.', { code: 'PRICE_REFUSED' })
+  if (outcome.outcome === 'refused') throw new ListingPricingError(400, outcome.reason ?? 'The sale was not changed.', { code: 'PRICE_REFUSED', ...(outcome.ask ? { ask: outcome.ask } : {}) })
   return { id: listing.id, version: outcome.version, outcome: outcome.outcome === 'applied' ? 'applied' : 'noop' }
 }

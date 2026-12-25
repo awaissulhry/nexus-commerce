@@ -1,0 +1,30 @@
+/* The pages of Settings that hold a list of things: one row for each thing, dense, the buttons always in sight. */
+.list { display: flex; flex-direction: column; margin: 0; padding: 0; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); list-style: none; }
+.line { display: grid; grid-template-columns: minmax(200px, 1.2fr) minmax(0, 2fr) auto; align-items: center; gap: var(--nds-space-4) var(--nds-space-16); min-block-size: 48px; padding: var(--nds-space-6) var(--nds-space-12); }
+.line + .line { border-block-start: 1px solid var(--nds-border-subtle); }
+.line:hover { background: var(--nds-surface-hover); }
+.line[data-open] { background: var(--nds-primary-soft); }
+.quiet { color: var(--nds-text-muted); }
+.name { display: flex; flex-direction: column; min-inline-size: 0; }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); font-weight: var(--nds-font-weight-semibold); overflow-wrap: anywhere; }
+.sub { color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
+.facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-8); min-inline-size: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.facts > * { overflow-wrap: anywhere; }
+.verbs { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--nds-space-6); }
+.mono { font-family: var(--nds-font-mono); }
+.bad { color: var(--nds-danger-strong); }
+.warn { color: var(--nds-warning-strong); }
+.above { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); margin-block-end: var(--nds-space-10); }
+.above > :last-child:not(:first-child) { margin-inline-start: auto; }
+.count { color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
+.stack { display: flex; flex-direction: column; gap: var(--nds-space-12); }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-12); }
+.wide { grid-column: 1 / -1; }
+.note { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.secret { display: flex; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-8) var(--nds-space-10); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); }
+.secret code { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; font-family: var(--nds-font-mono); user-select: all; }
+@media (max-width: 760px) {
+  .line { grid-template-columns: minmax(0, 1fr); padding: var(--nds-space-10) var(--nds-space-12); }
+  .verbs { justify-content: flex-start; }
+  .pair { grid-template-columns: minmax(0, 1fr); }
+}

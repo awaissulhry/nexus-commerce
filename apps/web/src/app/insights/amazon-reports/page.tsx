@@ -1,16 +1,8 @@
 import { Suspense } from 'react'
-import AmazonReportsClient from './_components/AmazonReportsClient'
+import { AmazonReports } from './AmazonReports'
 
-export const dynamic = 'force-dynamic'
+export const metadata = { title: 'Amazon reports · Insights · Nexus' }
 
-export default function InsightsAmazonReportsPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="p-6 text-tertiary">Reading…</div>
-      }
-    >
-      <AmazonReportsClient />
-    </Suspense>
-  )
+export default function AmazonReportsPage() {
+  return <Suspense><AmazonReports /></Suspense>
 }

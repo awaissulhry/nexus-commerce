@@ -70,6 +70,23 @@ describe('cancel', () => {
     expect([await statusOf(waits), await statusOf(going), await statusOf(sent)]).toEqual(['CANCELLED', 'IN_PROGRESS', 'SUCCESS'])
   })
 
+  it('🔴 13-21 — the way back: the change waits again; one that got a newer one stays cancelled, and one that a newer price replaced too', async () => {
+    const waits = await row('PENDING')
+    await post('/api/outbound-queue/bulk-cancel', { ids: [waits] })
+    expect((await post('/api/outbound-queue/bulk-uncancel', { ids: [waits] })).body).toMatchObject({ ok: true, count: 1, stays: 0 })
+    expect(await statusOf(waits)).toBe('PENDING')
+    // Cancelled, then a newer price is saved: the older one stays away.
+    await post('/api/outbound-queue/bulk-cancel', { ids: [waits] })
+    const newer = await row('PENDING', { payload: { price: 25 } })
+    expect((await post('/api/outbound-queue/bulk-uncancel', { ids: [waits] })).body).toMatchObject({ count: 0, stays: 1 })
+    expect(await statusOf(waits)).toBe('CANCELLED')
+    await scoped(() => prisma.outboundSyncQueue.delete({ where: { id: newer } }))
+    expect((await post('/api/outbound-queue/bulk-uncancel', { ids: [waits] })).body).toMatchObject({ count: 1 })
+    // A second press, or an id that was never cancelled, brings nothing back.
+    expect((await post('/api/outbound-queue/bulk-uncancel', { ids: [waits] })).body).toMatchObject({ count: 0, stays: 1 })
+    expect((await post('/api/outbound-queue/bulk-uncancel', {})).status).toBe(400)
+  })
+
   it('one row: a change that already went out answers in words', async () => {
     const sent = await row('SUCCESS')
     const { status, body } = await post(`/api/outbound-queue/${sent}/cancel`)

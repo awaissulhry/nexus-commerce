@@ -26,7 +26,8 @@ export function Editor({ kind, id, ai, first, onClose, onOpen, onTranslate, onCh
   const open = useDoc(kind, id), { doc, draft, change, pictures } = open, narrow = useNarrow(), { done, failed, say } = useUndo(false)
   const [kinds, setKinds] = useState<Kinds | null>(null), [on, setOn] = useState<number | null>(null), [device, setDevice] = useState<'desk' | 'phone'>(narrow ? 'phone' : 'desk'), [english, setEnglish] = useState(true), [lines, setLines] = useState<Record<string, string>>({}), [show, setShow] = useState<Open>(first ? { what: first } : null), [part, setPart] = useState<'page' | 'modules' | 'checks'>('page'), [lifted, setLifted] = useState('')
   const latest = useRef<DocView['modules']>([]), stage = useRef<HTMLDivElement>(null), page = useRef<HTMLDivElement>(null), story = kind === 'story', touched = useRef(false)
-  useEffect(() => { void get<Kinds>(`${open.base}/kinds`).then(a => { if (a.data) setKinds(a.data) }) }, [open.base])
+  const [noKinds, setNoKinds] = useState<string | null>(null), readKinds = useCallback(() => { setNoKinds(null); void get<Kinds>(`${open.base}/kinds`).then(a => { if (a.data) setKinds(a.data); else setNoKinds(a.error ?? 'No answer from Nexus.') }) }, [open.base])
+  useEffect(readKinds, [readKinds])
   const kindOf = useCallback((type: string): Kind | undefined => kinds?.kinds.find(k => k.type === type), [kinds]), modules = draft?.modules ?? [], checks = doc?.checks ?? [], bad = checks.filter(c => c.tone === 'bad')
   latest.current = modules
 
@@ -115,7 +116,8 @@ export function Editor({ kind, id, ai, first, onClose, onOpen, onTranslate, onCh
     <Modal open onClose={() => void close()} size={narrow ? 'detail' : 'full'} className={s.window} initialFocus="dialog" title={doc ? `${draft?.name || doc.name} · ${word}` : word} subtitle={subtitle} headerActions={narrow ? undefined : actions} footer={narrow && doc ? <div className={s.phoneFoot}>{actions}</div> : undefined}
       subheader={narrow && doc ? <SegmentedControl size="sm" touch ariaLabel="Part" value={part} onChange={v => setPart(v as typeof part)} options={[{ value: 'page', label: 'Page' }, { value: 'modules', label: `Modules ${modules.length}` }, { value: 'checks', label: bad.length ? `Repair ${bad.length}` : 'Checks' }]} /> : undefined}>
       {open.error && <div className={s.bannerLine}><Banner tone="danger" title={open.clash ? 'Not saved.' : doc ? 'The change is not saved.' : 'The document could not be read.'} action={<Button size="sm" onClick={() => void (open.clash || !doc ? open.load() : open.flush())}>{open.clash ? 'Load the newest' : 'Try again'}</Button>}>{open.error}</Banner></div>}
-      {!doc || !draft || !kinds ? !open.error && <div className={s.editorWait} aria-busy="true"><Skeleton height={420} radius={10} /><Skeleton height={420} radius={10} /><Skeleton height={420} radius={10} /></div> : <div className={s.editor}>
+      {noKinds && !open.error && <div className={s.bannerLine}><Banner tone="danger" title="The modules could not be read." action={<Button size="sm" onClick={readKinds}>Try again</Button>}>{noKinds}</Banner></div>}
+      {!doc || !draft || !kinds ? !open.error && !noKinds && <div className={s.editorWait} aria-busy="true"><Skeleton height={420} radius={10} /><Skeleton height={420} radius={10} /><Skeleton height={420} radius={10} /></div> : <div className={s.editor}>
         {left}
         <div className={s.stage} ref={stage} data-part={part === 'page' || undefined}>
           <div className={s.stageBar}><SegmentedControl size="sm" ariaLabel="Screen" value={device} onChange={v => setDevice(v as typeof device)} options={[{ value: 'desk', label: 'Computer' }, { value: 'phone', label: 'Phone' }]} />{!narrow && <span>Click a text or a picture to change it.</span>}<span className={s.grow} />

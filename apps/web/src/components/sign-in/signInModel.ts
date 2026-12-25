@@ -60,6 +60,10 @@ export function endedWhen(iso: string, at: Date): string {
   return `on ${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() === now.getFullYear() ? '' : ` ${d.getFullYear()}`} at ${time}`
 }
 
+/** The name of an account in the bar: never longer than this. The whole name stands on the page that the button opens. */
+const NAME_MOST = 32
+const shortName = (name: string): string => (name.length > NAME_MOST ? `${name.slice(0, NAME_MOST - 1).trimEnd()}…` : name)
+
 const orList = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`)
 
 export interface SignInWords {
@@ -79,11 +83,11 @@ export function signInWords(state: SignInState | null, now: Date): SignInWords |
   const [first] = ended
   // One eBay account of two: its name, and only its orders. "eBay sign-in ended" would say that all of eBay stopped.
   const several = (e: EndedSignIn) => e.othersWork || ended.filter((o) => o.channel === e.channel).length > 1
-  const nameOf = (e: EndedSignIn) => (several(e) && e.accountName ? `${e.channelName} (${e.accountName})` : e.channelName)
+  const nameOf = (e: EndedSignIn) => (several(e) && e.accountName ? `${e.channelName} (${shortName(e.accountName)})` : e.channelName)
   const waiting = ended.reduce((sum, e) => sum + e.waiting, 0)
   const title = ended.length === 1
     ? `${nameOf(first)} sign-in ended ${endedWhen(first.endedAt, now)}`.trim() + '.'
-    : `${ended.length} sign-ins ended: ${ended.map(nameOf).join(', ')}.`
+    : `${ended.length} sign-ins ended: ${ended.slice(0, 3).map(nameOf).join(', ')}${ended.length > 3 ? ` and ${ended.length - 3} more` : ''}.`
   const effect = `${waiting === 0 ? '' : waiting === 1 ? '1 change waits. ' : `${waiting.toLocaleString('en-GB')} changes wait. `}${ended.some((e) => !e.othersWork) ? 'New orders' : 'Its new orders'} do not come in.`
   const mine = ended.filter((e) => !e.ownedElsewhere)
   if (mine.length === 0) return { title, effect, who: 'The business that owns the account can sign in again.', action: null }

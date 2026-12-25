@@ -18,6 +18,7 @@
  * to one profile at a time (BP.S3).
  */
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Banner, Field, Modal } from '@/design-system/components'
 import { Button, Select } from '@/design-system/primitives'
@@ -106,7 +107,7 @@ export function ShareAccountDialog({ account, source, onClose, onSaved }: {
         disabled={busy || !destination}
         onClick={() => { if (destination) void send(base, { destinationWorkspaceId: destination.id, mode }) }}
       >
-        {busy ? 'Sharing…' : 'Share account'}
+        <SteadyWords now={busy ? 'Sharing…' : 'Share account'} all={['Sharing…', 'Share account']} />
       </Button>
     </>}
   >

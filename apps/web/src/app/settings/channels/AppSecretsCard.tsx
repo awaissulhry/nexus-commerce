@@ -17,6 +17,7 @@
  * sign every Ads account out), and takes a new secret after Reset Secret in Amazon's developer console. No redirect URI.
  */
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useCallback, useEffect, useState } from 'react'
 import { Banner, Card, DateField, EmptyState, Field } from '@/design-system/components'
 import { Button, Input, Pill, Skeleton } from '@/design-system/primitives'
@@ -156,7 +157,7 @@ function AppSecretItem({ row, onSaved }: { row: AppSecretRow; onSaved: () => Pro
           </Field>
         </div>
         <Button variant="secondary" size="sm" aria-disabled={busy || !dirty || undefined} onClick={() => { if (!busy && dirty) void save() }}>
-          {busy ? 'Saving…' : 'Save date'}
+          <SteadyWords now={busy ? 'Saving…' : 'Save date'} all={['Saving…', 'Save date']} />
         </Button>
       </div>
       {result && (
@@ -274,7 +275,7 @@ function AppCredentialsItem({ row, onSaved }: { row: AppCredentialsRow; onSaved:
           </Button>
         )}
         <Button type="submit" variant="primary" size="sm" aria-disabled={busy || undefined}>
-          {busy ? 'Saving…' : 'Save'}
+          <SteadyWords now={busy ? 'Saving…' : 'Save'} all={['Saving…', 'Save']} />
         </Button>
       </div>
       {!ads && row.redirectUriProblem && (

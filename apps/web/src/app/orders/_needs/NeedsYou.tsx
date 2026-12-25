@@ -34,6 +34,7 @@ import { openOrder } from '../_window/orderDoor'
 import { orderAddress } from '../_window/orderTabs'
 import { LabelsWindow, type LabelOrder } from '../_window/LabelsWindow'
 import { useOrderActs } from '../_window/useOrderActs'
+import { NotTaken } from './NotTaken'
 import s from '../_parts/lists.module.css'
 
 const still = { sortable: false, suppressHeaderMenuButton: true } as const
@@ -103,7 +104,9 @@ export function NeedsYou() {
   const bulk = useBulk({ ids: ticked, rows: all, clear, narrow })
   const searchBox = <Input ref={box} size={narrow ? 'md' : 'sm'} type="search" leadingIcon={<Search size={14} aria-hidden />} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Order, buyer or SKU" aria-label="Search the orders that wait" />
   const wentCount = view?.went ?? 0
-  const plain = view ? view.count - (wentCount ? 1 : 0) : 0
+  // Orders that are not in Nexus at all: no row of the list, each one a card above it.
+  const notTaken = view?.notTaken ?? []
+  const plain = view ? view.count - notTaken.length - (wentCount ? 1 : 0) : 0
   const total = view ? plain + view.others : 0
   const chips = view && (total > 0 || !!chip) && (
     <div className={s.chips} role="group" aria-label="Show one reason">
@@ -116,7 +119,7 @@ export function NeedsYou() {
 
   let nothing: React.ReactNode = null
   if (!view) nothing = needs.error ? <EmptyState title={needs.noRight ? 'You cannot see orders' : 'The orders could not be read'} description={needs.noRight ? 'Ask an owner for the right to see orders.' : needs.error} action={needs.noRight ? undefined : <Button variant="primary" onClick={needs.again}><RotateCw size={14} aria-hidden />Try again</Button>} /> : null
-  else if (total === 0 && !chip && !typed.trim()) nothing = <EmptyState title={wentCount ? 'No other order waits for you' : 'No order waits for you'} description={view.top.today ? `${plural(view.top.today, 'order')} to ship today ${view.top.today === 1 ? 'stands' : 'stand'} in Outbound.` : 'Nothing to do here. A new order that gets stuck comes by itself.'} action={<Button asChild><Link href={view.top.today ? outboundHref('shipQueue') : ordersHref('all')}>{view.top.today ? 'Open the ship queue' : 'See all orders'}</Link></Button>} />
+  else if (total === 0 && !chip && !typed.trim()) nothing = <EmptyState title={wentCount || notTaken.length ? 'No other order waits for you' : 'No order waits for you'} description={view.top.today ? `${plural(view.top.today, 'order')} to ship today ${view.top.today === 1 ? 'stands' : 'stand'} in Outbound.` : 'Nothing to do here. A new order that gets stuck comes by itself.'} action={<Button asChild><Link href={view.top.today ? outboundHref('shipQueue') : ordersHref('all')}>{view.top.today ? 'Open the ship queue' : 'See all orders'}</Link></Button>} />
   else if (rows.length === 0) nothing = <EmptyState title="No order matches" description={typed ? `Nothing with “${typed}” waits. All orders can have it.` : 'Nothing waits for this reason now.'} action={<Button onClick={() => { setTyped(''); setChip(null) }}>Show all that wait</Button>} />
 
   return (
@@ -126,6 +129,7 @@ export function NeedsYou() {
           {view ? <ShipBar view={view} narrow={narrow} onPrint={() => setLabels(view.top.canGo!.orders.map((one) => ({ id: one.id, number: one.number, who: one.buyer })))} held={has('outbound.manage') ? null : 'You do not have the right to print labels. Ask the owner.'} /> : authed && !needs.error ? <Skeleton height={46} radius={12} /> : null}
           {needs.error && view && <Banner tone="warning" title={`Not read since ${needs.at ? clockWords(needs.at) : 'the start'}`} action={<Button size="sm" onClick={needs.again}>Read again</Button>}>{needs.error}</Banner>}
           {view?.notRead.map((part) => <Banner key={part} tone="warning" title="A part could not be read">{NOT_READ[part] ?? `${part} could not be read.`}</Banner>)}
+          {!chip && !typed.trim() && <NotTaken rows={notTaken} now={now} narrow={narrow} held={has('orders.edit') ? null : 'You do not have the right for this. Ask the owner.'} onChanged={refresh} />}
           {wentCount > 0 && chip !== WENT_CHIP && (
             <Banner tone="warning" title={`Cancelled here, shipped on the channel: ${wentCount}`} action={<Button size={narrow ? 'md' : 'sm'} touch={narrow} onClick={() => setChip(WENT_CHIP)}>Show {wentCount === 1 ? 'it' : 'them'}</Button>}>
               Look at each order on its channel, then say what you saw. The newest stands first.

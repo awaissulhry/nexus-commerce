@@ -77,7 +77,9 @@
 .card[data-main] { border-color: var(--nds-primary); }
 .card header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-4) var(--nds-space-8); min-height: 24px; font-size: var(--nds-font-size-base); }
 .card header b { display: inline-flex; align-items: center; gap: var(--nds-space-4); min-width: 0; overflow-wrap: anywhere; }
-.cardRow { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); }
+.cardRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-6) var(--nds-space-8); }
+.cardRow > .small { flex: 1 1 140px; }
+.cardRow > :not(.small) { flex: none; }
 .pair { display: grid; gap: var(--nds-space-4); }
 .pair > b { font-size: var(--nds-font-size-sm); font-weight: 600; }
 .strip { display: grid; grid-template-columns: 54px minmax(0, 1fr); align-items: center; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-3); }

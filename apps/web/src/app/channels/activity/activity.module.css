@@ -39,6 +39,8 @@
 .jobs { display: flex; flex-direction: column; }
 .job { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--nds-space-10); min-block-size: 44px; padding-block: var(--nds-space-4); border-block-start: 1px solid var(--nds-border-subtle); }
 .job:first-child { border-block-start: 0; }
+.jobAsk { display: flex; flex-wrap: wrap; grid-column: 1 / -1; align-items: center; justify-content: flex-end; gap: var(--nds-space-6); }
+.jobAsk > span { flex: 1 1 220px; color: var(--nds-text-2); }
 .event { display: flex; align-items: center; gap: var(--nds-space-6); }
 .empty { color: var(--nds-text-2); }
 .link { color: var(--nds-text-link); font-weight: var(--nds-font-weight-semibold); text-decoration: none; }

@@ -27,8 +27,9 @@ import {
   createLabel, draftAnswerFrom, draftGroups, draftRequest, draftTotals, fillWords, groupValueCents, madeWords, mailtoHref, moqRaise, moqRaiseWords,
   openDraftWords, orders, poMail, resultRows, skippedWords, totalsWords, type DraftAnswer, type DraftGroup,
 } from './bulkModel'
+import { Hidden } from '../../../_shared/hidden/Hidden'
 import { PackStepper } from '../_lib/PackStepper'
-import { euros, rowValueCents, type ContainerFill, type SuggestionRow } from './suggestionsModel'
+import { costHidden, euros, rowValueCents, type ContainerFill, type SuggestionRow } from './suggestionsModel'
 import { PO_PAGE, poHref } from '../_orders/ordersParams'
 import { SUPPLIERS_PAGE } from '../_suppliers/suppliersParams'
 import s from './suggestions.module.css'
@@ -184,7 +185,7 @@ function GroupCard({ g, gi, edit, setLine, windowHref }: {
         <div className={s.groupHead}><b>Not drafted · {g.lines.length}</b></div>
         {g.lines.map(l => (
           <div key={l.row.productId} className={s.groupActions}>
-            <span>{l.row.sku} has no supplier{rowValueCents(l.row) == null ? ' and no cost' : ''}.</span>
+            <span>{l.row.sku} has no supplier{rowValueCents(l.row) == null && !costHidden(l.row) ? ' and no cost' : ''}.</span>
             <Link href={windowHref(l.row.sku, 'supplier')} scroll={false} className="nds-cell-title-link">Pick a supplier</Link>
           </div>
         ))}
@@ -250,7 +251,7 @@ function GroupCard({ g, gi, edit, setLine, windowHref }: {
                 decrementLabel={`Fewer ${l.row.sku}`} incrementLabel={`More ${l.row.sku}`} />,
               <span key="moq" className={cls}>{l.row.moq ? `MOQ ${l.row.moq}${l.qty >= l.row.moq ? ' ✓' : ' · below'}` : '—'}</span>,
               <span key="case" className={cls}>{l.row.casePack && l.row.casePack > 1 ? `case ${l.row.casePack}` : '—'}</span>,
-              <span key="value" className={cls}>{dim ? '—' : value == null ? 'no cost' : euros(value)}</span>,
+              <span key="value" className={cls}>{dim ? '—' : costHidden(l.row) ? <Hidden /> : value == null ? 'no cost' : euros(value)}</span>,
             ],
           }
         })}

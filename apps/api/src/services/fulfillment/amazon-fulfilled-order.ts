@@ -14,6 +14,8 @@ import type { Prisma } from '@prisma/client'
 const MERCHANT_FULFILLED = new Set(['FBM', 'MFN', 'MERCHANT', 'MERCHANTFULFILLED'])
 /** MCF statuses in which Amazon will not ship the order (amazon-mcf.service.ts CANCELLED_STATUSES). */
 export const MCF_NOT_SHIPPING_STATUSES = ['CANCELLED', 'INVALID', 'UNFULFILLABLE'] as const
+/** The MCF statuses that end a shipment (the list's `active` filter is everything else). */
+export const MCF_DONE_STATUSES = ['COMPLETE', 'COMPLETE_PARTIALLED', 'CANCELLED', 'UNFULFILLABLE', 'INVALID'] as const
 
 export function isAmazonFulfilledOrder(
   order: { channel: string; fulfillmentMethod: string | null | undefined },

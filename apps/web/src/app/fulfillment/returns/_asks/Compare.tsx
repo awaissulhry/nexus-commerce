@@ -13,7 +13,7 @@ import { useTold } from '../_lib/useTold'
 import { cash, firstName } from '../_lib/words'
 import { FootWords, partStyles as s, PiecesBox, Reading } from '../_parts/parts'
 import { changedReturn } from '../_window/useReturn'
-import { AboutLine, AskWindow, usePress, useQuestion, WAIT, type AskProps } from './ask'
+import { AboutLine, AskWindow, Problem, usePress, useQuestion, WAIT, type AskProps } from './ask'
 
 const TONE = { PAID: 'success', NOT_PAID: 'danger', TOO_SOON: 'warning', NOT_READ: 'warning' } as const
 export function Compare({ row, onClose }: AskProps) {
@@ -38,7 +38,7 @@ export function Compare({ row, onClose }: AskProps) {
       main={<><Button heldReason={busy ? WAIT : data.again.held} onClick={() => void act('again')}>{data.again.label}</Button><Button variant="primary" heldReason={busy ? WAIT : data.close.held} onClick={() => void act('close')}><Check size={14} aria-hidden /> {data.close.label}</Button></>}
     >
       <div className={s.ask}>
-        {problem && <Banner tone="danger" title="Nothing was changed">{problem}</Banner>}
+        {problem && <Problem title="Nothing was changed">{problem}</Problem>}
         <PiecesBox row={row} />
         <div className={s.two}>
           <div className={s.side} data-tone="danger"><span className={s.name}>Nexus</span>{data.ours.map((line) => <span key={line.words} className={s.sub}>{line.words}</span>)}</div>

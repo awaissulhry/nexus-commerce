@@ -343,8 +343,8 @@ export async function buildMediaSeed(productId: string) {
       if (!best.changes.length && !best.stops.length) break
     }
     if (best.plan && best.plan !== held?.plan) {
-      const layer: SeedLayer = { address: { layer: 'LISTING', channel: d.channel, marketplace: d.marketplace, accountId: d.accountId, aliasKey: d.alias?.id ?? '' }, plan: best.plan, source: 'its photos of today',
-        label: d.alias?.label ?? `${CHANNEL_NAME[d.channel]}${d.marketplace === 'GLOBAL' ? '' : ` ${d.marketplace}`}` }
+      const layer: SeedLayer = { address: { layer: 'LISTING', channel: d.channel, marketplace: d.marketplace, accountId: d.accountId, aliasKey: d.alias?.id ?? '' }, plan: best.plan, source: held?.source ?? 'its photos of today',
+        label: held?.label ?? d.alias?.label ?? `${CHANNEL_NAME[d.channel]}${d.marketplace === 'GLOBAL' ? '' : ` ${d.marketplace}`}` }
       if (held) layers[layers.indexOf(held)] = layer; else layers.push(layer)
     }
     const notes = unique(places.flatMap(p => p.note ? [p.note] : []))

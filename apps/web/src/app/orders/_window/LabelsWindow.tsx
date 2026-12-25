@@ -13,6 +13,7 @@ import { Button, Checkbox, Skeleton, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { moneyWords } from '../../fulfillment/_lib/money'
 import { outboundHref } from '../../fulfillment/outbound/_lib/outboundRoutes'
+import { labelHref, openPaper } from '../../fulfillment/outbound/_lib/openPaper'
 import { buyLabel, readRates } from '../../fulfillment/outbound/shipments/_ship/shipmentsApi'
 import { buyAnswer, buyBody, carrierText, chunks, type BulkRate } from '../../fulfillment/outbound/shipments/_ship/shipmentsModel'
 import { readUnrecorded, writeUnrecorded } from '../../fulfillment/outbound/shipments/_ship/unrecordedStore'
@@ -81,7 +82,7 @@ export function LabelsWindow({ orders, onClose }: { orders: readonly LabelOrder[
       const got = await buyLabel(line.parcel!, buyBody(line.rate!))
       const answer = buyAnswer(got.status, got.body, line.number)
       if (answer.kind === 'notRecorded') writeUnrecorded({ ...readUnrecorded(), [line.parcel!]: { ref: line.number, orderId: line.id, key: got.key, body: got.sent } })
-      setLines((all) => all!.map((one) => (one.id !== line.id ? one : answer.kind === 'bought' ? { ...one, state: 'BOUGHT', url: answer.labelUrl ?? null }
+      setLines((all) => all!.map((one) => (one.id !== line.id ? one : answer.kind === 'bought' ? { ...one, state: 'BOUGHT', url: answer.labelUrl ? labelHref(line.parcel!) : null }
         : { ...one, state: answer.kind === 'refused' ? 'NOT_BOUGHT' : 'NOT_SURE', why: answer.reason })))
     }
     setPhase('done')
@@ -101,7 +102,9 @@ export function LabelsWindow({ orders, onClose }: { orders: readonly LabelOrder[
   }
   const bought = (lines ?? []).filter((line) => line.state === 'BOUGHT')
   const cannot = (lines ?? []).filter((line) => line.state === 'NO').length
-  const openAll = () => { for (const line of bought) if (line.url) window.open(line.url, '_blank', 'noopener') }
+  /** One PDF with a label per page: fifty labels are one tab and one print. */
+  const [blocked, setBlocked] = useState(false)
+  const openAll = () => setBlocked(!openPaper(labelHref(bought.filter((line) => line.url).map((line) => line.parcel!))))
 
   const title = phase === 'done' ? `${plural(bought.length, 'label')} bought` : phase === 'reading' ? `Labels for ${plural(orders.length, 'order')}` : buyable.length ? `Print ${plural(buyable.length, 'label')} for ${moneyWords(total)}?` : 'No label can be bought now'
   return (
@@ -128,6 +131,7 @@ export function LabelsWindow({ orders, onClose }: { orders: readonly LabelOrder[
             ))}
           </ul>
         )}
+        {blocked && <Banner tone="warning" title="The labels did not open">The browser blocked the new tab. Allow pop-ups for Nexus, or open each label in the list.</Banner>}
         {phase === 'done' && lines?.some((line) => line.state === 'NOT_SURE') && <Banner tone="warning" title="Of some labels nobody knows if they were bought">Look at the parcel in the order before you buy again. Nexus never buys the same one twice by itself.</Banner>}
       </div>
     </Modal>

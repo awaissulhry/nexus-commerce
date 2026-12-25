@@ -13,7 +13,7 @@ describe('stageSteps', () => {
     expect(shape(stageSteps(row({ status: 'DRAFT' }), NOW))).toBe('DCTTTT')
     const packed = stageSteps(row({ status: 'PACKED', packedAt: at(3) }), NOW)
     expect(shape(packed)).toBe('DDCTTT')
-    expect(packed[2]).toMatchObject({ label: 'Label', since: '3 h' })
+    expect(packed[2]).toMatchObject({ id: 'Label', label: 'Packed, no label', since: '3 h' })
     expect(shape(stageSteps(row({ status: 'LABEL_PRINTED', labelPrintedAt: at(2) }), NOW))).toBe('DDDCTT')
     expect(shape(stageSteps(row({ status: 'SHIPPED', shippedAt: at(1) }), NOW))).toBe('DDDDCT')
     expect(shape(stageSteps(row({ status: 'IN_TRANSIT', shippedAt: at(30), lastTrackingAt: at(20) }), NOW))).toBe('DDDDDC')
@@ -23,6 +23,10 @@ describe('stageSteps', () => {
     expect(stageSteps(row({ status: 'LABEL_PRINTED', labelPrintedAt: at(48) }), NOW)[3].late).toBeFalsy()
     expect(stageSteps(row({ status: 'SHIPPED', shippedAt: at(76) }), NOW)[4].late).toBe('Late 3 d')
     expect(stageSteps(row({ status: 'SHIPPED', shippedAt: at(70) }), NOW)[4].late).toBeFalsy()
+  })
+  it('says where the parcel is now, never the next step (06-18)', () => {
+    const now = (status: string) => stageSteps(row({ status }), NOW).find((s) => s.current)?.label
+    expect(['DRAFT', 'READY_TO_PICK', 'PICKED', 'PACKED', 'LABEL_PRINTED', 'SHIPPED', 'IN_TRANSIT'].map(now)).toEqual(['To pick', 'To pick', 'To pack', 'Packed, no label', 'Label printed', 'Shipped', 'On the way'])
   })
   it('returned: the Delivered step is late with "Returned to sender"', () => {
     const s = stageSteps(row({ status: 'RETURNED', lastTrackingAt: at(5) }), NOW)
@@ -35,7 +39,7 @@ describe('stageSteps', () => {
     expect(stageWords(s)).toBe('Delivered · 2 d')
   })
   it('the phone line: "Step 3 of 6 · label 3 h"', () => {
-    expect(stageWords(stageSteps(row({ status: 'PACKED', packedAt: at(3) }), NOW))).toBe('Step 3 of 6 · label 3 h')
+    expect(stageWords(stageSteps(row({ status: 'PACKED', packedAt: at(3) }), NOW))).toBe('Step 3 of 6 · packed, no label 3 h')
   })
 })
 

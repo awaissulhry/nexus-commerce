@@ -680,6 +680,17 @@ interface PlannedMovement {
   unitCostCents?: number
 }
 
+/** The movements an import booked for these products, newest first: what a revert takes back (stock/stock-follow.ts). */
+async function bookedByImport(tx: Prisma.TransactionClient, jobId: string, productIds: string[]): Promise<Map<string, { movementIds: string[] }>> {
+  const out = new Map<string, { movementIds: string[] }>()
+  const rows = await tx.stockMovement.findMany({
+    where: { referenceType: 'BulkImport', referenceId: jobId, productId: { in: productIds } },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, productId: true },
+  })
+  for (const row of rows) out.set(row.productId, { movementIds: [...(out.get(row.productId)?.movementIds ?? []), row.id] })
+  return out
+}
+
 /** An explicit CHANNEL/BOTH quantity row (source STOCK_IMPORT). Cascade rows are the writer's own. */
 interface PlannedQueueRow {
   id: string
@@ -713,6 +724,8 @@ interface ProductPlan {
 
 export interface ApplyImportOptions {
   rows: PreviewRow[]
+  /** The import these rows take back: its own cost layers go, and what it took away comes back at its old cost. */
+  takesBackJob?: string
   locationCode: string
   mode: ImportMode
   target: ImportTarget
@@ -819,7 +832,7 @@ export async function beginApplyImport(
 
   const run = async (): Promise<ApplyResult> => {
     try {
-      return await executeApplyImport({ rows, mode, target, pinOverride, jobId, location, onProgress, shouldAbort, checkPreviewBase })
+      return await executeApplyImport({ rows, mode, target, pinOverride, jobId, location, onProgress, shouldAbort, checkPreviewBase, takesBackJob: opts.takesBackJob })
     } catch (err) {
       // Unexpected crash — finalize honestly so the job can never stick in
       // APPLYING (boot sweep + progress-poll heal are the backstops).
@@ -852,8 +865,9 @@ async function executeApplyImport(args: {
   onProgress?: (p: ApplyProgress) => void | Promise<void>
   shouldAbort?: () => boolean
   checkPreviewBase?: boolean
+  takesBackJob?: string
 }): Promise<ApplyResult> {
-  const { rows, mode, target, pinOverride, jobId, location, onProgress, shouldAbort, checkPreviewBase = false } = args
+  const { rows, mode, target, pinOverride, jobId, location, onProgress, shouldAbort, checkPreviewBase = false, takesBackJob } = args
 
   // ── Row slots (original order — results are emitted in file order) ──────────
   const slots: RowSlot[] = rows.map((row) => {
@@ -1157,6 +1171,7 @@ async function executeApplyImport(args: {
     // 1. Breach #16 — every warehouse quantity through the one stock writer, one movement per row, in file order:
     //    level (and sealed cases), audit row, Product.totalStock, cost layer for a receive with a unit cost, the
     //    cascade to the listings (and the shared-SKU fan-out) and inventory.stock_changed — all in this transaction.
+    const booked = takesBackJob ? await bookedByImport(tx, takesBackJob, chunk.map((p) => p.productId)) : null
     for (const plan of chunk) {
       plan.movementResults = []
       for (const m of plan.movements) {
@@ -1170,6 +1185,7 @@ async function executeApplyImport(args: {
           notes: m.notes,
           actor: 'bulk-import',
           ...(m.unitCostCents !== undefined ? { receiveLayerUnitCostCents: m.unitCostCents } : {}),
+          ...(booked?.has(plan.productId) ? { takesBack: booked.get(plan.productId) } : {}),
         }))
       }
     }
@@ -1772,6 +1788,7 @@ export async function revertImport(jobId: string, actor?: string | null): Promis
         target: 'WAREHOUSE',
         filename: revertName,
         actor,
+        takesBackJob: jobId,
       })
       revertJobId = res.jobId
       warehouse = { products: rows.length, succeeded: res.succeeded, failed: res.failed }

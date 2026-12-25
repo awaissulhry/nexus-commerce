@@ -1,5 +1,6 @@
 'use client'
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useEffect, useRef, useState } from 'react'
 import { Card } from '@/design-system/components/Card'
 import { Banner } from '@/design-system/components/Banner'
@@ -113,7 +114,7 @@ function RecoveryList({ account, workspaceId, workspaceName, onAssigned }: Pick<
     </div>
     <Modal open={!!pending} onClose={() => { if (!busyRef.current) setPending(null) }} title="Assign this eBay notice?"
       subtitle={`${account.label} · connection ending ${account.id.slice(-6)}${workspaceName ? ` · ${workspaceName}` : ''}`}
-      footer={<><Button disabled={busy} onClick={() => setPending(null)}>Cancel</Button><Button variant="primary" disabled={busy} onClick={() => void assign()}>{busy ? 'Assigning…' : 'Assign notice'}</Button></>}>
+      footer={<><Button disabled={busy} onClick={() => setPending(null)}>Cancel</Button><Button variant="primary" disabled={busy} onClick={() => void assign()}><SteadyWords now={busy ? 'Assigning…' : 'Assign notice'} all={['Assigning…', 'Assign notice']} /></Button></>}>
       <p>This keeps the original delivery history and assigns the verified notice to this exact account. When eBay processing is enabled, the notice may change the account’s authorization status.</p>
       {pending && <p className="mt-3 break-all text-sm">Reference: {pending.externalId}</p>}
     </Modal>

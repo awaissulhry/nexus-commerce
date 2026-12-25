@@ -23,9 +23,11 @@
  * that don't speak the sender's language.
  */
 
+import { channelLabel } from '@nexus/shared/channel-label'
 import prisma from '../db.js'
+import { paperCss } from './paper-css.js'
 import { parcelLines } from './fulfillment/parcel-lines.js'
-import { requireCompanyIdentity } from './business-identity.service.js'
+import { MissingBusinessIdentityError, requireCompanyIdentity } from './business-identity.service.js'
 import { logger } from '../utils/logger.js'
 import { shipToOf } from './orders/ship-to.js'
 import { ebayBuyerOf, ownEmail, shownName } from './messages/thread-rules.js'
@@ -93,6 +95,18 @@ export interface CustomsDeclarationResult {
   destinationCountry: string
 }
 
+/** A reason a person can do something about: it stands on the page in words. */
+export class CustomsFormError extends Error {
+  constructor(message: string, readonly status = 400) { super(message); this.name = 'CustomsFormError' }
+}
+/** The page in the place of a form that cannot be printed. Anything we did not expect says so, without the technical words. */
+export function customsFormProblem(error: unknown): { status: number; html: string } {
+  const known = error instanceof CustomsFormError || error instanceof MissingBusinessIdentityError
+  const status = error instanceof CustomsFormError ? error.status : known ? 409 : 500
+  const words = known ? (error as Error).message : 'Something went wrong in Nexus. Try again in a minute.'
+  return { status, html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>No customs form</title></head><body style="font-family:sans-serif;padding:24px;max-width:60ch"><h1>The customs form could not be made</h1><p>${escapeHtml(words)}</p><p>Then close this page and press “Print customs form” again.</p></body></html>` }
+}
+
 /**
  * Generate a CN22/CN23 declaration HTML for a shipment. Throws when
  * the destination is intra-EU (no declaration needed).
@@ -116,7 +130,7 @@ export async function customsDeclarationHtml(
                   weightValue: true,
                   weightUnit: true,
                   productType: true,
-                  parent: { select: { productType: true } },
+                  parent: { select: { productType: true, hsCode: true, countryOfOrigin: true } },
                 },
               },
             },
@@ -127,8 +141,8 @@ export async function customsDeclarationHtml(
       items: { select: { orderItemId: true, quantity: true } },
     },
   })
-  if (!shipment) throw new Error(`Shipment ${shipmentId} not found`)
-  if (!shipment.order) throw new Error(`Shipment ${shipmentId} has no order`)
+  if (!shipment) throw new CustomsFormError('This parcel is not there any more.', 404)
+  if (!shipment.order) throw new CustomsFormError('This parcel has no order, so nobody knows its goods.')
   // Part shipments — the declaration is for THIS parcel's lines (the whole order for a whole parcel).
   const parcelItems = parcelLines(shipment.order.items, shipment.items).lines
   const legal = await requireCompanyIdentity(['name', 'address', 'vat'], 'the customs declaration')
@@ -137,12 +151,10 @@ export async function customsDeclarationHtml(
   const shipTo = shipToOf(shipment.order)
   const destCountry = shipTo.countryCode ?? ''
   if (!destCountry) {
-    throw new Error('Destination country missing on shipping address')
+    throw new CustomsFormError('The address has no country. Open the order, press “Change address”, and choose one.')
   }
   if (EU_COUNTRIES.has(destCountry)) {
-    throw new Error(
-      `Destination ${destCountry} is intra-EU — no customs declaration required.`,
-    )
+    throw new CustomsFormError(`This parcel goes to ${destCountry} and stays inside the EU: it needs no customs form.`)
   }
 
   // The weight somebody knows: of the parcel (typed or weighed), else of its pieces when every one has a weight. Never a guess:
@@ -157,8 +169,11 @@ export async function customsDeclarationHtml(
   const worth = worthOfPieces(shipment.order, parcelItems)
   const totalValueEur = worth.reduce((sum, w) => sum + w.all, 0)
 
+  // The limit is in euros, and an order can be in pounds or francs. Nobody knows the rate: the long form, which is always right.
+  const { euroCentsOf } = await import('./buying/approval-limit.js')
+  const euros = await euroCentsOf(prisma, Math.round(totalValueEur * 100), shipment.order.currencyCode)
   const isLargeForm =
-    totalValueEur >= CN22_VALUE_LIMIT_EUR ||
+    euros === null || euros >= CN22_VALUE_LIMIT_EUR * 100 ||
     (weightGrams ?? 0) > CN22_WEIGHT_LIMIT_GRAMS
   const formType: 'CN22' | 'CN23' = isLargeForm ? 'CN23' : 'CN22'
 
@@ -174,8 +189,8 @@ export async function customsDeclarationHtml(
     title: names.get(it.productId ?? '')?.name ?? null,
     own: names.get(it.productId ?? '')?.any ?? null,
     quantity: it.quantity,
-    hsCode: it.product?.hsCode ?? null,
-    originCountry: it.product?.countryOfOrigin ?? null,
+    hsCode: it.product?.hsCode ?? it.product?.parent?.hsCode ?? null,
+    originCountry: it.product?.countryOfOrigin ?? it.product?.parent?.countryOfOrigin ?? null,
     unitValueEur: worth[i].each,
     lineValueEur: worth[i].all,
     lineWeightGrams: pieceGrams[i],
@@ -184,7 +199,7 @@ export async function customsDeclarationHtml(
   // The person the parcel goes to: a nickname or a stand-in of the channel is no name, and a made-up mail address is none.
   const order = shipment.order
   const name = shipToOf({ ...order, customerName: order.channel === 'EBAY' ? null : shownName(order.customerName) }).name
-  if (!name || name === ebayBuyerOf(order)) throw new Error('The name of the buyer is missing. Open the order, press “Change address”, and type who gets the parcel.')
+  if (!name || name === ebayBuyerOf(order)) throw new CustomsFormError('The name of the buyer is missing. Open the order, press “Change address”, and type who gets the parcel.')
 
   const recipient = {
     name,
@@ -207,7 +222,7 @@ export async function customsDeclarationHtml(
     totalValueEur,
     weightGrams,
     currency: shipment.order.currencyCode ?? 'EUR',
-    shipmentId: shipment.id,
+    order: [channelLabel(order.channel), order.channelOrderId].filter(Boolean).join(' '),
     trackingNumber: shipment.trackingNumber,
     issuedAt: new Date(),
   })
@@ -261,7 +276,8 @@ interface RenderInput {
   totalValueEur: number
   weightGrams: number | null
   currency: string
-  shipmentId: string
+  /** "eBay 12-34567-89012": what a customs officer can ask the sender about; our own id says nothing to them. */
+  order: string
   trackingNumber: string | null
   issuedAt: Date
 }
@@ -291,18 +307,19 @@ function fmtDate(d: Date): string {
 }
 
 function renderHtml(args: RenderInput): string {
-  const { formType, category, issuer, recipient, lines, totalValueEur, weightGrams, currency, shipmentId, trackingNumber, issuedAt } = args
+  const { formType, category, issuer, recipient, lines, totalValueEur, weightGrams, currency, order, trackingNumber, issuedAt } = args
+  const amount = (n: number) => `${new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)} ${escapeHtml(currency)}`
   const cat = CATEGORY_LABEL[category]
   const lineRows = lines
     .map(
       (l) => `
     <tr>
-      <td>${l.kind || l.title ? [l.kind, l.title].filter(Boolean).map(escapeHtml).join('<br>') : `${BY_HAND}<br><small>Nexus has no English name for it. Write what kind of goods it is, for example “Motorcycle jacket”.${l.own ? ` In Nexus: ${escapeHtml(l.own)}` : ''}</small>`}<br><small>${escapeHtml(l.sku)}</small></td>
+      <td class="any">${l.kind || l.title ? [l.kind, l.title].filter(Boolean).map(escapeHtml).join('<br>') : `${BY_HAND}<br><small>Nexus has no English name for it. Write what kind of goods it is, for example “Motorcycle jacket”.${l.own ? ` In Nexus: ${escapeHtml(l.own)}` : ''}</small>`}<br><small>${escapeHtml(l.sku)}</small></td>
       <td class="num">${l.quantity}</td>
-      <td>${escapeHtml(l.hsCode ?? '—')}</td>
+      <td class="one">${escapeHtml(l.hsCode ?? '—')}</td>
       <td>${escapeHtml(l.originCountry ?? '—')}</td>
       <td class="num">${l.lineWeightGrams != null ? `${l.lineWeightGrams} g` : '—'}</td>
-      <td class="num">${l.lineValueEur.toFixed(2)} ${escapeHtml(currency)}</td>
+      <td class="num">${amount(l.lineValueEur)}</td>
     </tr>`,
     )
     .join('\n')
@@ -311,36 +328,33 @@ function renderHtml(args: RenderInput): string {
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>${formType} customs declaration · ${escapeHtml(shipmentId)}</title>
+<title>${formType} customs declaration · ${escapeHtml(order)}</title>
 <style>
-  * { box-sizing: border-box; }
   body { font-family: -apple-system, BlinkMacSystemFont, 'Helvetica', sans-serif; font-size: 11px; color: #111; margin: 18px; }
   h1 { font-size: 18px; margin: 0 0 4px; letter-spacing: 0.5px; }
   h1 .sub { font-size: 11px; color: #666; font-weight: normal; }
   .meta { color: #666; font-size: 10px; margin-bottom: 12px; }
-  .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  .panels { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-bottom: 10px; overflow-wrap: anywhere; }
   .panel { border: 1px solid #999; padding: 8px; }
   .panel h3 { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; margin: 0 0 4px; color: #666; }
   .panel .line { line-height: 1.4; }
   .category { border: 1px solid #999; padding: 6px 8px; margin-bottom: 10px; }
   .category strong { display: inline-block; min-width: 90px; }
-  table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+  table { margin-bottom: 10px; }
   th, td { border: 1px solid #999; padding: 4px 6px; text-align: left; vertical-align: top; }
   th { background: #f5f5f5; text-transform: uppercase; font-size: 9px; letter-spacing: 0.5px; }
-  td.num, th.num { text-align: right; }
-  .totals { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .totals { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
   .totals .panel strong { font-size: 14px; display: block; margin-top: 2px; }
   .declaration { border: 1px solid #999; padding: 10px; margin-top: 12px; font-size: 10px; line-height: 1.5; }
   .signature { margin-top: 20px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; align-items: end; }
   .signature .field { border-top: 1px solid #333; padding-top: 4px; font-size: 9px; text-transform: uppercase; letter-spacing: 0.5px; color: #666; }
   .footnote { margin-top: 18px; font-size: 9px; color: #999; }
-  @media print { body { margin: 0; padding: 12mm; } }
-</style>
+${paperCss(`${formType} · ${order}`)}</style>
 </head>
 <body>
   <h1>${formType} <span class="sub">— Customs declaration / Déclaration en douane</span></h1>
   <div class="meta">
-    Shipment: ${escapeHtml(shipmentId)}${trackingNumber ? ` · Tracking: ${escapeHtml(trackingNumber)}` : ''} · Date: ${escapeHtml(fmtDate(issuedAt))}
+    Order: ${escapeHtml(order)}${trackingNumber ? ` · Tracking: ${escapeHtml(trackingNumber)}` : ''} · Date: ${escapeHtml(fmtDate(issuedAt))}
   </div>
 
   <div class="panels">
@@ -382,25 +396,25 @@ ${lineRows}
     </tbody>
   </table>
 
-  <div class="totals">
+  <div class="totals keep">
     <div class="panel">
       <h3>Total weight / Poids total</h3>
       ${weightGrams === null ? `Not known / Inconnu. Weigh it: ${BY_HAND} g` : `<strong>${weightGrams} g (${(weightGrams / 1000).toFixed(2)} kg)</strong>`}
     </div>
     <div class="panel">
       <h3>Total value / Valeur totale</h3>
-      <strong>${totalValueEur.toFixed(2)} ${escapeHtml(currency)}</strong>
+      <strong>${amount(totalValueEur)}</strong>
     </div>
   </div>
 
-  <div class="declaration">
+  <div class="declaration keep">
     <strong>Declaration / Déclaration:</strong>
     I, the undersigned, whose name and address are given on the item, certify that the particulars given in this declaration are correct and that this item does not contain any dangerous article or articles prohibited by legislation or by postal or customs regulations.<br />
     <br />
     Je, soussigné, dont le nom et l'adresse figurent sur l'envoi, certifie que les renseignements donnés dans cette déclaration sont exacts et que cet envoi ne contient aucun objet dangereux ou interdit par la législation ou par la réglementation postale ou douanière.
   </div>
 
-  <div class="signature">
+  <div class="signature keep">
     <div class="field">Date</div>
     <div class="field">Signature</div>
     <div class="field">Place / Lieu</div>

@@ -66,6 +66,12 @@ describe('one form over two tables', () => {
     expect([asksFirst([100, 250_001, null], 'over', 250_000), asksFirst([100, null], 'never', null), asksFirst([100, null], 'always', null)]).toEqual([2, 0, 2])
     expect(await save({ approval: 'never' })).toMatchObject({ ok: true, view: { values: { approval: 'never', approvalCents: null } } })
   }))
+  it('how the shop calls "pay on delivery": commas become a list, a name stands once, and Undo has the old list', () => inShop(async () => {
+    expect(await save({ payOnDelivery: ' Contrassegno, Nachnahme,, contrassegno ' })).toMatchObject({ ok: true, view: { values: { payOnDelivery: 'Contrassegno, Nachnahme' } } })
+    expect((await prisma.accountSettings.findFirst())!.payOnDeliveryNames).toEqual(['Contrassegno', 'Nachnahme'])
+    expect(await save({ payOnDelivery: 'x'.repeat(61) })).toMatchObject({ ok: false, fields: { payOnDelivery: expect.any(String) } })
+    expect(await save({ payOnDelivery: '' })).toMatchObject({ ok: true, view: { values: { payOnDelivery: '' } } })
+  }))
   it('a test order is a PDF', () => inShop(async () => { expect((await testOrderPdf()).subarray(0, 4).toString()).toBe('%PDF') }))
 })
 

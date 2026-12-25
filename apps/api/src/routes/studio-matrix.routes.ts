@@ -76,6 +76,7 @@ function parseCells(body: unknown): { cells: MatrixWriteCell[]; accountId: strin
       rowId: c.rowId, coordinateKey: c.coordinateKey, cell: c.cell as MatrixWriteCell['cell'], value: c.value, expectedVersion: c.expectedVersion,
       ...(isId(c.expectedListingId) ? { expectedListingId: c.expectedListingId } : {}),
       ...(stamped ? { expected: c.expected as MatrixWriteCell['expected'] } : {}),
+      ...(c.yes === true ? { yes: true as const } : {}),
     })
   }
   return { cells, accountId: isId(b?.accountId) ? b.accountId : null }

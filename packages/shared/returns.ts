@@ -344,7 +344,7 @@ export interface ReturnWindow {
     history: Array<{ id: string; at: string; words: string; sub: string | null; tone: Tone; creditNote: string | null; canNumber: boolean }>
   }
   label: { carrier: string | null; tracking: string | null; url: string | null; test: boolean; paidBy: 'US' | 'BUYER' | null; costEur: number | null; sentAt: string | null; lastScanAt: string | null } | null
-  papers: { barcode: string; withdrawalForm: boolean; creditNoteNeeded: string | null }
+  papers: { barcode: string; /** Why there is no withdrawal form; null = it can be saved. */ withdrawalHeld: string | null; creditNoteNeeded: string | null }
   guarantee: { type: 'STANDARD' | 'WARRANTY' | 'DEFECT'; status: string | null; result: string | null; makerNumber: string | null }
   swap: { id: string; state: string; words: string; order: { id: string; number: string } | null; canStop: string | null } | null
   told: Array<{ id: string; kind: string; words: string; tone: Tone; at: string; undoUntil: string | null }>
@@ -380,6 +380,8 @@ export interface ClaimRow {
   order: { id: string | null; number: string } | null
   returnId: string | null
   amount: Money | null
+  /** There is a sum, and this person may not see it: it is what the goods cost us. */
+  amountHidden?: boolean
   /** "Last day Mon 11 Jan", "From Wed 20 Jan", "Sent Tue 29 Dec". */
   when: string
   whenSub: string
@@ -392,6 +394,8 @@ export interface ClaimsView {
   counts: Record<ClaimState, number>
   /** Euro cents. */
   sums: { endsIn7Days: number; toAsk: number; sent: number; came90Days: number }
+  /** The sums leave out claims whose sum this person may not see. */
+  sumsHidden?: boolean
   rows: ClaimRow[]
   tabs: ReturnTabs
 }

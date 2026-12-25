@@ -115,7 +115,7 @@ export function renderReviewRequestEmail(ctx: ReviewEmailContext, identity: Busi
 <body style="margin:0;padding:0;background:#f5f5f5;font-family:Arial,sans-serif">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
 <tr><td align="center" style="padding:32px 16px">
-<table role="presentation" width="600" style="max-width:600px;background:#ffffff;border-radius:8px;overflow:hidden">
+<table role="presentation" width="600" style="width:100%;max-width:600px;overflow-wrap:anywhere;word-break:break-word;background:#ffffff;border-radius:8px;overflow:hidden">
   <tr><td style="background:#1a1a2e;padding:24px 32px;text-align:center">
     <span style="color:#ffffff;font-size:22px;font-weight:bold;letter-spacing:2px">${escapeHtml(identity.brandMark)}</span>
     ${identity.xavia ? `<span style="color:#9b8ea8;font-size:12px;display:block;margin-top:4px">${w.tagline}</span>` : ''}

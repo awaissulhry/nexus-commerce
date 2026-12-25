@@ -36,22 +36,25 @@ export function liveReadUrl(target: LiveReadTarget): string {
 
 /** One side of the comparison. A long text scrolls in its cell; its code comes on a press, for both sides at once. */
 function Side({ row, side, code, onCode }: { row: LiveContentRow; side: 'live' | 'nexus'; code: boolean; onCode?: () => void }) {
-  if (!row.code) return <span className={styles.wrap}>{row[side] ?? '—'}</span>
+  const note = side === 'live' && row.note && <span className={styles.was}>{row.note}</span>
+  if (!row.code) return note ? <span className={styles.cell}><span className={styles.wrap}>{row[side] ?? '—'}</span>{note}</span> : <span className={styles.wrap}>{row[side] ?? '—'}</span>
   const value = code ? row.code[side] : row[side], name = `${row.label}, ${side === 'live' ? 'on the channel' : 'in Nexus'}${code ? ', the code' : ''}`
   return <span className={styles.cell}>
     <span className={styles.text} data-code={code || undefined} role="region" aria-label={name} tabIndex={0}>{value ?? '—'}</span>
-    {side === 'live' && row.note && <span className={styles.was}>{row.note}</span>}
+    {note}
     {onCode && <Button variant="quiet" inline size="sm" className={styles.codeButton} aria-pressed={code} onClick={onCode}>{code ? 'Show the words' : 'Show the code'}</Button>}
   </span>
 }
 
-export function LiveReadDrawer({ open, onClose, target, links, nexusVariants, nexusContent, labels, takeOver, held = null, onUndo }: {
+export function LiveReadDrawer({ open, onClose, target, links, nexusVariants, nexusContent, language, labels, takeOver, held = null, onUndo }: {
   open: boolean
   onClose: () => void
   target: LiveReadTarget
   links: AxisLink[]
   nexusVariants: NexusVariant[]
   nexusContent: Record<string, unknown>
+  /** The language of the sheet's plain columns. */
+  language?: string | null
   /** The sheet's column names by key, for the fields both sides hold. */
   labels?: Readonly<Record<string, string>>
   /** Writes cells into the sheet; answers the columns it could not write. Absent: this sheet cannot take over. */
@@ -76,10 +79,10 @@ export function LiveReadDrawer({ open, onClose, target, links, nexusVariants, ne
 
   const ready = load.status === 'ready' ? load.read : null
   const variants = useMemo(() => ready ? variationRows(ready, links, nexusVariants) : [], [ready, links, nexusVariants])
-  const content = useMemo(() => ready ? contentRows(ready, nexusContent, labels) : [], [ready, nexusContent, labels])
+  const content = useMemo(() => ready ? contentRows(ready, nexusContent, labels, language) : [], [ready, nexusContent, labels, language])
   const axes = ready?.variations?.axes ?? []
   /** What each different field would write; a field that writes nothing has no tick. */
-  const takes = useMemo(() => new Map(ready && takeOver ? content.flatMap(row => { const cells = row.state === 'differs' ? takeCells(ready, row.field, nexusContent) : []; return cells.length ? [[row.field, cells] as const] : [] }) : []), [ready, takeOver, content, nexusContent])
+  const takes = useMemo(() => new Map(ready && takeOver ? content.flatMap(row => { const cells = row.state === 'differs' ? takeCells(ready, row.field, nexusContent, language) : []; return cells.length ? [[row.field, cells] as const] : [] }) : []), [ready, takeOver, content, nexusContent, language])
   const chosen = [...takes].filter(([field]) => picked.has(field)), count = chosen.length
   const take = () => {
     if (!takeOver) return

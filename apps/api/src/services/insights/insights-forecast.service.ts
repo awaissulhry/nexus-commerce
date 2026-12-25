@@ -113,6 +113,17 @@ function bucketAccuracy(
   }
 }
 
+const SIGNALS = ['holiday', 'weather', 'retail', 'season'] as const
+/**
+ * What moved the forecast of a day: a factor that is not 1. Every row holds all factors (and `combined` and `notes`), so until
+ * 25 December 2026 each product showed all six of them, also when nothing was counted in.
+ */
+export function activeSignals(signals: unknown): string[] {
+  if (!signals || typeof signals !== 'object') return []
+  const factors = signals as Record<string, unknown>
+  return SIGNALS.filter((key) => typeof factors[key] === 'number' && Math.abs((factors[key] as number) - 1) >= 0.005)
+}
+
 export async function computeForecastReport(
   filters: InsightsFilters,
 ): Promise<ForecastReport> {
@@ -187,11 +198,7 @@ export async function computeForecastReport(
     }
     if (ageDays < 60) slot.f60 += units
     slot.f90 += units
-    if (row.signals && typeof row.signals === 'object') {
-      for (const k of Object.keys(row.signals as Record<string, unknown>)) {
-        slot.signals.add(k)
-      }
-    }
+    for (const signal of activeSignals(row.signals)) slot.signals.add(signal)
     skuMap.set(row.sku, slot)
 
     const dk = dayKey(row.horizonDay)

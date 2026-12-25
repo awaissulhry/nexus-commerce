@@ -76,7 +76,7 @@ describe('the slot board', () => {
   })
   it('a photo with words of another country has no slot here, and says for whom it is (03-5)', () => {
     const own = testRead({ SHARED: { common: ids('care', 'only-fr'), values: { 'color:black': ids('b1') } } }, [{ ...read.library[0], id: 'only-fr', label: 'only-fr', languageTag: 'fr' }]), row = board(own, { key: EBAY, market: null }).common
-    expect(row.tiles.map(t => [t.shown, t.slot, t.why])).toEqual([['care', 'MAIN', undefined], ['only-fr', null, 'Only for FR']])
+    expect(row.tiles.map(t => [t.shown, t.slot, t.why])).toEqual([['care', 'MAIN', undefined], ['only-fr', null, 'Only FR']])
   })
   it('says what the product has', () => expect(familyWords(read)).toBe('6 variants · 2 colours · 3 sizes'))
 })

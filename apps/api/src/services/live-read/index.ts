@@ -65,12 +65,12 @@ async function readNow(productId: string, scope: LiveReadScope): Promise<ServerL
     if (unclear) return notReadable(destination, unclear.sentence)
     const marketplaceId = await configuredAmazonMarketplaceId(scope.marketplace)
     if (!marketplaceId) return notReadable(destination, `No Amazon marketplace is configured for ${scope.marketplace}.`)
-    const [language] = await marketLanguages('AMAZON', scope.marketplace)
+    const languages = await marketLanguages('AMAZON', scope.marketplace)
     const sellerId = await getAmazonSellerId(d.accountId)
     const client = new AmazonSpApiClient({ id: d.accountId, region: await getAmazonRegion(d.accountId) })
     // The seller SKU: the listing's own (S7, `reportedSkuOf` above), else the product SKU.
     return readAmazonListing({ ...destination, expectedSkus: children.map(skuOf), parentSku: skuOf(parent), marketplaceId,
-      languageTag: language ? languageTag(language, scope.marketplace) : '' }, {
+      languageTags: languages.map(language => languageTag(language, scope.marketplace)) }, {
       async listing(sku): Promise<AmazonListingRead> {
         return listingsItemRead(await client.getListingsItem({ sellerId, sku, marketplaceId, includedData: ['summaries', 'attributes', 'offers', 'fulfillmentAvailability'] }))
       },

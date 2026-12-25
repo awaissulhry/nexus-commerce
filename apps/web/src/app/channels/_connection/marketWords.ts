@@ -2,6 +2,14 @@
 import type { MarketLook } from '../_lib/types'
 import { dateWords, plural } from '../_lib/words'
 
+/** Since when the orders are read too. More than 30 days back Nexus does not go: then a person looks for the rest. */
+export const sinceWords = (look: Pick<MarketLook, 'readsSince'>) => `Orders since ${dateWords(new Date(look.readsSince!))}`
+function timeBetween(look: MarketLook): string {
+  const too = `${sinceWords(look)} are read too, with the next reading.`
+  if (!look.offSince) return `${too} Nexus does not know since when this market is off, so it goes 30 days back.`
+  return look.offSince < look.readsSince! ? `${too} It is off since ${dateWords(new Date(look.offSince))}: look for the older ones in Seller Central.` : too
+}
+
 export interface MarketStops { warning: { title: string; text: string } | null; lines: Array<[string, string]> }
 export function marketStops(look: MarketLook): MarketStops {
   const { name, live, openOrders, openReturns } = look
@@ -9,7 +17,9 @@ export function marketStops(look: MarketLook): MarketStops {
     warning: null,
     lines: [
       ['Orders, returns, money', 'Nexus reads them again, about every 15 minutes.'],
-      ['Orders of the time between', `${look.offSince ? `It is off since ${dateWords(new Date(look.offSince))}. ` : ''}An older order comes in when something changes in it at Amazon, for example when it is sent. Look for the others in Seller Central.`],
+      ['Orders of the time between', timeBetween(look)],
+      ['Your stock', 'Each of these orders that you ship yourself takes its pieces from your stock, also when you sent it already. Did you count since then? Then count again.'],
+      ['Buyers', 'Nobody gets a review request that comes too late.'],
       ['Products', 'The market stands again in the lists where you fill in, check and publish products.'],
     ],
   }

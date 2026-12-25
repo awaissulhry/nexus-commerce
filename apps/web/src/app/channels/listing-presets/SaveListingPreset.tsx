@@ -1,5 +1,6 @@
 'use client'
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useState } from 'react'
 import Link from '@/lib/workspaces/Link'
 import { Banner, Drawer, Field } from '@/design-system/components'
@@ -34,7 +35,7 @@ export function SaveListingPreset({ wizardId }: { wizardId: string }) {
     <Button variant="link" onClick={() => { setSaved(false); setOpen(true) }}>Save as listing preset</Button>
     {saved && <Banner tone="success" action={<Button asChild variant="link"><Link href="/channels/listing-presets">Open preset library</Link></Button>}>Listing preset saved. No listings were changed or published.</Banner>}
     <Drawer open={open} title="Save listing preset" onClose={close}
-      footer={<><Button disabled={busy} onClick={close}>Cancel</Button><Button variant="primary" disabled={busy || !name.trim()} onClick={() => void save()}>{busy ? 'Saving…' : 'Save preset'}</Button></>}>
+      footer={<><Button disabled={busy} onClick={close}>Cancel</Button><Button variant="primary" disabled={busy || !name.trim()} onClick={() => void save()}><SteadyWords now={busy ? 'Saving…' : 'Save preset'} all={['Saving…', 'Save preset']} /></Button></>}>
       <div style={{ display: 'grid', gap: 'var(--nds-space-12)' }}>
         <Banner tone="info">Saves the current wizard's destinations, SKU strategy and variation-theme defaults. Product facts, identifiers, images, prices, inventory and selected variants stay with this product. Applying the preset is a separate, one-time action.</Banner>
         {error && <Banner tone="danger">{error}</Banner>}

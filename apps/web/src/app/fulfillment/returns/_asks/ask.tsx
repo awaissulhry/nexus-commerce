@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ReturnRow } from '@nexus/shared/returns'
-import { Modal } from '@/design-system/components'
+import { Banner, Modal } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import { useToastOverWindow } from '@/lib/toast-over-window'
 import { ChannelMark } from '../../../messages/_parts/ChannelMark'
@@ -36,6 +36,13 @@ export function AskWindow({ title, about, size = 'lg', busy, foot, main, no = 'N
       footer={<><span className="grow" role="status">{slow ? 'This takes longer than usual. Do not press again: the answer comes.' : foot}</span>{no && <Button data-autofocus heldReason={busy ? 'Wait for the answer first' : null} onClick={onClose}>{no}</Button>}{main}</>}
     >{children}</Modal>
   )
+}
+
+/** What went wrong with the press, at the top of the question: it comes into sight, however far down a person had scrolled. */
+export function Problem({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => { box.current?.scrollIntoView({ block: 'nearest' }) }, [])
+  return <div ref={box}><Banner tone="danger" title={title} action={action}>{children}</Banner></div>
 }
 
 export interface Question<T> { data: T | null; error: string | null; reading: boolean; again: () => void }

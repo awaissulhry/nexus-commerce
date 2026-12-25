@@ -126,7 +126,7 @@ export async function outboundPipeline(now: Date = new Date()): Promise<Outbound
     prisma.shipment.findMany({
       where: shipmentTabWhere('exceptions', now),
       select: {
-        status: true, deletedAt: true, lastTrackingCode: true, lastTrackingAt: true, trackingPushError: true,
+        status: true, heldReason: true, deletedAt: true, lastTrackingCode: true, lastTrackingAt: true, trackingPushError: true,
         labelPrintedAt: true, shippedAt: true, createdAt: true, carrierCode: true,
       },
       take: OVERVIEW_ROW_CAP + 1,
@@ -220,6 +220,25 @@ export interface OutboundToday {
   byHourCapped: boolean
   /** Labels printed today per carrier and service, most first. */
   labels: Array<{ carrierCode: string; serviceName: string | null; count: number }>
+  /** "Close the day" was pressed (End of day): when, and by whom. null = the day is open. */
+  closed: { at: string; by: string | null } | null
+}
+
+/** One line in the history for each closed day; it stands there after a reload and for the next person (06-19). */
+const CLOSED_DAY = { entityType: 'OutboundDay', action: 'day-closed' } as const
+async function closedDay(day: string): Promise<OutboundToday['closed']> {
+  const row = await prisma.auditLog.findFirst({ where: { ...CLOSED_DAY, entityId: day }, orderBy: { createdAt: 'asc' }, select: { createdAt: true, userId: true } })
+  if (!row) return null
+  const person = row.userId ? await prisma.userProfile.findUnique({ where: { id: row.userId }, select: { displayName: true, email: true } }) : null
+  return { at: row.createdAt.toISOString(), by: person ? person.displayName?.trim() || person.email : null }
+}
+/** POST /fulfillment/outbound/today/close. A second press changes nothing. It closes nothing else: parcels can still leave. */
+export async function closeOutboundDay(userId: string, now: Date = new Date()): Promise<OutboundToday['closed']> {
+  const day = romeDayKey(now)
+  const before = await closedDay(day)
+  if (before) return before
+  await prisma.auditLog.create({ data: { ...CLOSED_DAY, entityId: day, userId } })
+  return closedDay(day)
 }
 
 export async function outboundToday(now: Date = new Date()): Promise<OutboundToday> {
@@ -246,7 +265,7 @@ export async function outboundToday(now: Date = new Date()): Promise<OutboundTod
   }
   const openWhere = { OR: [dueWhere.labelled, dueWhere.inProgress, dueWhere.noParcel] }
 
-  const [picked, packed, labelled, shippedRows, dueShipped, dueLabelled, dueInProgress, dueNoParcel, overdueOpen, openShipBy, doneShipBy, labelRows] = await Promise.all([
+  const [picked, packed, labelled, shippedRows, dueShipped, dueLabelled, dueInProgress, dueNoParcel, overdueOpen, openShipBy, doneShipBy, labelRows, closed] = await Promise.all([
     prisma.shipment.count({ where: { ...live, pickedAt: today } }),
     prisma.shipment.count({ where: { ...live, packedAt: today } }),
     prisma.shipment.count({ where: { ...live, labelPrintedAt: today } }),
@@ -260,6 +279,7 @@ export async function outboundToday(now: Date = new Date()): Promise<OutboundTod
     prisma.order.findMany({ where: openWhere, select: { shipByDate: true }, take: OVERVIEW_ROW_CAP + 1 }),
     prisma.order.findMany({ where: dueWhere.shipped, select: { shipByDate: true }, take: OVERVIEW_ROW_CAP + 1 }),
     prisma.shipment.groupBy({ by: ['carrierCode', 'serviceName'], where: { ...live, labelPrintedAt: today }, _count: { _all: true } }),
+    closedDay(romeDayKey(now)),
   ])
 
   const shippedLate = shippedRows.filter((s) => s.shippedAt && s.order?.shipByDate && s.order.shipByDate.getTime() < s.shippedAt.getTime()).length
@@ -287,5 +307,6 @@ export async function outboundToday(now: Date = new Date()): Promise<OutboundTod
     labels: labelRows
       .map((r) => ({ carrierCode: String(r.carrierCode), serviceName: r.serviceName ?? null, count: r._count._all }))
       .sort((a, b) => b.count - a.count || a.carrierCode.localeCompare(b.carrierCode)),
+    closed,
   }
 }

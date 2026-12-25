@@ -1,14 +1,8 @@
-/**
- * Phase S4 — Settings › Team & Access console.
- * Thin server shell; the client component drives everything (users, roles,
- * invitations) against the /api/team + /api/auth/invitations endpoints.
- */
-import { SettingsPage } from '../_shell/SettingsShell'
-import TeamAccessClient from './TeamAccessClient'
-import WorkspaceTeamClient from './WorkspaceTeamClient'
+import TeamPage from './TeamPage'
 
-export const dynamic = 'force-dynamic'
+export const metadata = { title: 'Team and access · Settings · Nexus' }
 
+/** Everything is read in the browser: the session cookie lives on the API's address. */
 export default function SettingsTeamPage() {
-  return <SettingsPage title="Team and access" subtitle="Who works here, and what each person may see and change.">{process.env.NEXT_PUBLIC_WORKSPACES_ENABLED === '1' ? <WorkspaceTeamClient /> : <TeamAccessClient />}</SettingsPage>
+  return <TeamPage />
 }

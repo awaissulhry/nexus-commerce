@@ -26,7 +26,7 @@ import { consumeLayersInTx, layerCents, LAYER_COST, recomputeWacInTx } from '../
 
 type Tx = Prisma.TransactionClient
 
-/** A receipt that is taken back: the movements that booked it (newest first), and the lot and bin its pieces went into. */
+/** A receipt, or an import, that is taken back: the movements that booked it (newest first), and the lot and bin its pieces went into. */
 export interface TakesBack {
   movementIds: readonly string[]
   lots?: ReadonlyArray<{ lotNumber: string; units: number }>
@@ -70,6 +70,8 @@ export interface Followed {
   referenceId?: string
   orderId?: string
   notes?: string
+  /** Shared stock: the order of the business that borrows, when the movement is its. */
+  consumerOrderRef?: string | null
 }
 
 export interface LayerPieces { id: string; stockMovementId: string | null; unitsReceived: number; unitsRemaining: number }
@@ -118,10 +120,14 @@ export async function takeBackLayersInTx(tx: Tx, productId: string, units: numbe
 }
 
 /** The movement whose pieces come back, when it is known: what they cost when they left, and from which lot. */
-async function whereItLeft(tx: Tx, m: Followed): Promise<{ unitCents: number | null; lotId: string | null }> {
+async function whereItLeft(tx: Tx, m: Followed, takesBack?: TakesBack): Promise<{ unitCents: number | null; lotId: string | null }> {
   const select = { change: true, cogsCents: true, lotId: true } as const
   let left: Array<{ change: number; cogsCents: number | null; lotId: string | null }> = []
-  if ((m.referenceType === 'Undo' || m.referenceType === 'StockMovement') && m.referenceId) {
+  if (takesBack) {
+    left = await tx.stockMovement.findMany({ where: { id: { in: [...takesBack.movementIds] }, productId: m.productId }, select })
+  } else if (m.consumerOrderRef) {
+    left = await tx.stockMovement.findMany({ where: { consumerOrderRef: m.consumerOrderRef, productId: m.productId, change: { lt: 0 }, reason: { in: [...LEFT_WITH_ORDER] } }, select })
+  } else if ((m.referenceType === 'Undo' || m.referenceType === 'StockMovement') && m.referenceId) {
     left = await tx.stockMovement.findMany({ where: { id: m.referenceId, productId: m.productId }, select })
   } else if (m.notes === '[UNDO]') {
     // The page's Undo writes the number before back; it names no step, so it is the newest one of the same size here.
@@ -164,7 +170,7 @@ export async function layersDownInTx(tx: Tx, m: Followed, takesBack?: TakesBack)
   const step = layerStepOf(m.reason, m.change)
   if (step === 'none') return null
   const undone = m.referenceType === 'Undo' && m.referenceId ? m.referenceId : null
-  if (step === 'take-back' || undone) {
+  if (step === 'take-back' || undone || takesBack) {
     let ids = takesBack?.movementIds ?? (undone ? [undone] : [])
     if (!takesBack && !undone && m.referenceType === 'Return' && m.referenceId) {
       const booked = await tx.stockMovement.findMany({
@@ -180,9 +186,9 @@ export async function layersDownInTx(tx: Tx, m: Followed, takesBack?: TakesBack)
 }
 
 /** For a movement up that is no receipt: what its layer costs, and the lot its pieces left. Null when it makes no layer. */
-export async function layerUpInTx(tx: Tx, m: Followed): Promise<{ unitCostCents: number; unsure: string | null; lotId: string | null } | null> {
+export async function layerUpInTx(tx: Tx, m: Followed, takesBack?: TakesBack): Promise<{ unitCostCents: number; unsure: string | null; lotId: string | null } | null> {
   if (layerStepOf(m.reason, m.change) !== 'give-back') return null
-  const from = await whereItLeft(tx, m)
+  const from = await whereItLeft(tx, m, takesBack)
   if (from.unitCents !== null) return { unitCostCents: from.unitCents, unsure: null, lotId: from.lotId }
   const cost = await costWithoutReceipt(tx, m.productId)
   return { unitCostCents: cost.cents, unsure: cost.unsure, lotId: from.lotId }

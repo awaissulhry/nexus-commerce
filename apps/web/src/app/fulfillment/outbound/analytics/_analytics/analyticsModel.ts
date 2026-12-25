@@ -9,6 +9,7 @@
  *   cost insight  the server's cost check (`insights[]`, kind 'cost') in the board's words, with the carriers' own averages
  *   tables        Label cost by source (with the coverage) · Carriers · On time by channel / by market · Packed by
  */
+import { HIDDEN_WHY, HIDDEN_WORD, isHidden, shownOr } from '../../../../_shared/hidden/hiddenMoney'
 import { centsWords } from '../../../_lib/money'
 
 export const ANALYTICS_API = '/api/fulfillment/outbound/analytics'
@@ -219,6 +220,10 @@ export function previousTotals(a: AnalyticsAnswer): PreviousTotals | null {
   return { days: p.days, shipped: p.shipped, late: p.late, onTime: p.onTime, costCents: p.totalCostCents, costCount: p.costCount, medianHours: p.medianTimeToShipHours }
 }
 
+/** What labels cost is kept back for a person without the right: then no number, no share and no "no cost". */
+export const labelCostsHidden = (a: Pick<AnalyticsAnswer, 'totals'>): boolean => isHidden(a.totals.totalCostCents as number | undefined)
+const labelCost = (cents: number | null | undefined): string => shownOr(cents, (c) => centsWords(c))
+
 const SAME = { value: 'same as before', tone: 'neutral' as const }
 const signed = (n: number, words: string) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${words}`
 /** A change in words with its tone: `upIsGood` says which way is good news. */
@@ -290,12 +295,12 @@ export function tilesFor(a: AnalyticsAnswer, prev: PreviousTotals | null = null)
     },
     {
       label: 'Average label cost',
-      value: centsWords(a.totals.avgCostCents),
-      hint: a.totals.avgCostCents == null ? 'No shipment carries a cost' : '',
+      value: labelCost(a.totals.avgCostCents),
+      hint: labelCostsHidden(a) ? HIDDEN_WHY : a.totals.avgCostCents == null ? 'No shipment carries a cost' : '',
       hot: false,
-      estimated: a.cost.estimated,
+      estimated: a.cost.estimated && !labelCostsHidden(a),
       delta: d.cost,
-      trend: { values: days.map((p) => (p.costCount ? (p.costCents ?? 0) / p.costCount : null)), label: 'Average label cost per day', format: (n) => centsWords(Math.round(n)) },
+      trend: { values: days.map((p) => (labelCostsHidden(a) ? null : p.costCount ? (p.costCents ?? 0) / p.costCount : null)), label: 'Average label cost per day', format: (n) => centsWords(Math.round(n)) },
     },
     {
       label: 'Shipments with a cost',
@@ -416,7 +421,7 @@ export function carrierBars(a: AnalyticsAnswer, phone = false): SlaBar[] {
     id: c.carrierCode,
     label: carrierWords(c.carrierCode),
     sub: c.costCount > 0
-      ? `${centsWords(c.avgCostCents)}${phone ? ' each' : ` per shipment · ${centsWords(c.totalCostCents)}`}${c.estimated ? ' · estimated' : ''}`
+      ? labelCostsHidden(a) ? 'cost hidden' : `${centsWords(c.avgCostCents)}${phone ? ' each' : ` per shipment · ${centsWords(c.totalCostCents)}`}${c.estimated ? ' · estimated' : ''}`
       : 'No cost stored',
     value: c.count,
     valueText: slaText(c.count, c.lateCount),
@@ -447,7 +452,7 @@ export interface CostBar { id: string; label: string; sub: string; value: number
 export function costBars(a: AnalyticsAnswer, phone = false): CostBar[] {
   return costView(a).rows.map((r) => {
     const raw = a.cost.bySource.find((x) => x.source === r.id)!
-    return { id: r.id, label: r.word, sub: `${r.countWords}${phone ? '' : ` · ${r.share}`}${r.estimated ? ' · estimated' : ''}`, value: raw.totalCostCents, tone: r.estimated ? 'warning' : 'cat-1' }
+    return { id: r.id, label: r.word, sub: `${r.countWords}${phone ? '' : ` · ${r.share}`}${r.estimated ? ' · estimated' : ''}`, value: labelCostsHidden(a) ? raw.count : raw.totalCostCents, tone: r.estimated ? 'warning' : 'cat-1' }
   })
 }
 
@@ -589,15 +594,16 @@ export function costView(a: AnalyticsAnswer): CostView {
   const total = a.totals.totalCostCents
   const est = a.cost.estimatedCostCents
   const { withCost, total: shipped } = a.cost.coverage
-  const rows = busiestFirst(a.cost.bySource, (s) => s.totalCostCents, (s) => s.source).map((s) => ({
+  const hidden = labelCostsHidden(a)
+  const rows = busiestFirst(a.cost.bySource, (s) => (hidden ? s.count : s.totalCostCents), (s) => s.source).map((s) => ({
     id: s.source,
     ...sourceWords(s.source),
     estimated: s.estimated,
     count: n(s.count),
     countWords: countNoun(s.count, 'shipment'),
-    cost: centsWords(s.totalCostCents),
-    share: percentWords(s.totalCostCents, total),
-    bar: shareBar(s.totalCostCents, total),
+    cost: labelCost(s.totalCostCents),
+    share: hidden ? HIDDEN_WORD : percentWords(s.totalCostCents, total),
+    bar: hidden ? null : shareBar(s.totalCostCents, total),
   }))
   const none = Math.max(0, shipped - withCost)
   // Per carrier: its shipments with no stored cost (the server counts every shipment under one carrier).
@@ -606,7 +612,7 @@ export function costView(a: AnalyticsAnswer): CostView {
     .map((c) => `${carrierWords(c.carrierCode)} ${n(c.count - c.costCount)}`)
   return {
     rows,
-    sub: `${centsWords(total)} in all · ${centsWords(est)} estimated`,
+    sub: hidden ? 'What labels cost is hidden for you' : `${centsWords(total)} in all · ${centsWords(est)} estimated`,
     coverage: shipped > 0
       ? `${n(withCost)} of ${countNoun(shipped, 'shipped shipment')} ${withCost === 1 ? 'carries' : 'carry'} a cost (${percentWords(withCost, shipped)})`
       : 'Nothing shipped in this window',
@@ -637,8 +643,8 @@ export function carrierRows(a: AnalyticsAnswer): CarrierRow[] {
     name: carrierWords(c.carrierCode),
     estimated: c.estimated,
     count: n(c.count),
-    avg: c.costCount > 0 ? centsWords(c.avgCostCents) : '—',
-    total: c.costCount > 0 ? centsWords(c.totalCostCents) : 'No cost stored',
+    avg: c.costCount > 0 ? labelCost(c.avgCostCents) : '—',
+    total: c.costCount > 0 ? labelCost(c.totalCostCents) : 'No cost stored',
     late: rateWords(c.lateRate),
     hot: lateHot(c.lateRate),
   }))

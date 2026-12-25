@@ -30,10 +30,12 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 // ── Exceptions ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The board's row kinds: what the problem's own button does. */
-export type ExcKind = 'nopickup' | 'upload' | 'returned' | 'track'
+export type ExcKind = 'nopickup' | 'upload' | 'returned' | 'labelpaid' | 'address' | 'track'
 
 export function excKind(row: ShipRow): ExcKind {
   if (row.status === 'RETURNED' || row.exceptionReason === 'RETURNED' || row.exceptionReason === 'RETURNED_TO_SENDER') return 'returned'
+  if (row.exceptionReason === 'LABEL_STILL_PAID') return 'labelpaid'
+  if (row.exceptionReason === 'LABEL_OUTDATED') return 'address'
   if (row.exceptionReason === 'NO_PICKUP_48H') return 'nopickup'
   if (row.exceptionReason === 'UPLOAD_FAILED') return 'upload'
   return 'track'
@@ -42,8 +44,8 @@ export function excKind(row: ShipRow): ExcKind {
 /** The upload statuses a retry takes (apps/api tracking-upload-read RETRYABLE_STATUSES). */
 const RETRYABLE = ['FAILED', 'DEAD_LETTER']
 
-/** Void label…: only a printed label (board canVoid). */
-export const canVoid = (row: ShipRow) => row.status === 'LABEL_PRINTED'
+/** Void label…: a printed label (board canVoid), and the paid label of a cancelled order. */
+export const canVoid = (row: ShipRow) => row.status === 'LABEL_PRINTED' || row.exceptionReason === 'LABEL_STILL_PAID'
 /** Retry tracking: only where the newest tracking upload failed or stopped (board canRetry: To channel "Failed"). */
 export const canRetry = (row: ShipRow) => !!row.trackingUpload?.id && RETRYABLE.includes(row.trackingUpload.status)
 /**
@@ -78,6 +80,7 @@ export const EXC_WORDS = {
   releaseUnsure: 'Not sure it was released: it waits for the next read',
   retryNone: 'No ticked parcel has a failed tracking upload',
   voidNone: 'No ticked parcel has a printed label',
+  shipNone: 'No ticked parcel waits for its pickup',
   bulkMax: `Up to ${BULK_MAX} at a time: untick some`,
 } as const
 
@@ -85,6 +88,8 @@ export const EXC_WORDS = {
 export function excMain(row: ShipRow, now: number = Date.now()): { label: string; held: string | null } | null {
   switch (excKind(row)) {
     case 'returned': return null
+    case 'labelpaid':
+    case 'address': return { label: 'Void label…', held: null }
     case 'nopickup': return { label: 'Mark shipped', held: null }
     case 'upload':
       if (canRetry(row)) return { label: 'Retry tracking', held: null }
@@ -108,9 +113,13 @@ export function trackWords(row: ShipRow, opened: boolean): StepBanner {
 export function excBulk(ticked: readonly ShipRow[], blocked: Readonly<Record<string, string>>, running: boolean, held: string | null) {
   const retry = ticked.filter(canRetry)
   const voids = ticked.filter(canVoid)
+  const ship = ticked.filter((row) => row.status === 'LABEL_PRINTED' && excKind(row) === 'nopickup')
   return {
     retry,
     void: voids,
+    /** Printed, no pickup after 48 h: the carrier took them and nobody said so (06-19). */
+    ship,
+    shipHeld: ship.length === 0 ? EXC_WORDS.shipNone : held ?? printedBulkHeld(ship, blocked, running).ship,
     retryHeld: retry.length === 0 ? EXC_WORDS.retryNone : held ?? printedBulkHeld(retry, blocked, running).ship,
     voidHeld: voids.length === 0 ? EXC_WORDS.voidNone : held ?? printedBulkHeld(voids, blocked, running).void,
   }
@@ -195,6 +204,8 @@ export function contactDraft(row: ShipRow): string {
     case 'returned': return row.status === 'RETURNED'
       ? `Hello, ${parcel} came back to us. We are checking it now. ${back}`
       : `Hello, ${parcel} is on its way back to us: the carrier could not deliver it. We are checking it now. ${back}`
+    case 'labelpaid': return `Hello, your order ${ref(row)} is cancelled, so we do not send the parcel.`
+    case 'address': return `Hello, we saw your new address for order ${ref(row)}. We print a new label now, so ${what ? 'it' : 'the parcel'} goes to the new address.`
     case 'track': return `Hello, ${parcel} is delayed with the carrier. We are checking it now and will write again within one working day. Sorry for the wait.`
   }
 }

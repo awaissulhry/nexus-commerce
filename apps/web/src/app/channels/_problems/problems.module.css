@@ -18,13 +18,13 @@
 .groupWords { flex: 1; min-inline-size: 0; }
 .groupWords h3 { margin: 0; font-size: var(--nds-font-size-base-plus); font-weight: var(--nds-font-weight-bold); }
 .groupWords p { margin: 1px 0 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
-.row { display: grid; grid-template-columns: 32px minmax(0, 1.1fr) 62px minmax(0, 1.2fr); align-items: center; gap: var(--nds-space-10); min-block-size: 40px; padding: var(--nds-space-3) var(--nds-space-12); border-block-start: 1px solid var(--nds-border-subtle); }
+.row { display: grid; grid-template-columns: 32px minmax(0, 1.1fr) 92px minmax(0, 1.2fr); align-items: center; gap: var(--nds-space-10); min-block-size: 40px; padding: var(--nds-space-3) var(--nds-space-12); border-block-start: 1px solid var(--nds-border-subtle); }
 .rowName { display: flex; flex-direction: column; min-inline-size: 0; }
 .rowName > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.market { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); white-space: nowrap; }
+.market { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .change { display: flex; flex-direction: column; min-inline-size: 0; }
 .change > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.groupFoot { display: flex; align-items: center; gap: var(--nds-space-8); min-block-size: 34px; padding: var(--nds-space-3) var(--nds-space-8) var(--nds-space-3) var(--nds-space-12); border-block-start: 1px solid var(--nds-border-subtle); background: var(--nds-surface-sunken); }
+.groupFoot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); min-block-size: 34px; padding: var(--nds-space-3) var(--nds-space-8) var(--nds-space-3) var(--nds-space-12); border-block-start: 1px solid var(--nds-border-subtle); background: var(--nds-surface-sunken); }
 .more { display: inline-flex; flex: none; align-items: center; gap: var(--nds-space-3); }
 .mini { inline-size: 22px; block-size: 26px; border-radius: var(--nds-radius-xs); background: var(--nds-surface); object-fit: cover; }
 .groupWords p.words { overflow: hidden; color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
@@ -36,6 +36,7 @@
 .card { padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
 .cardHead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--nds-space-8); margin-block-end: var(--nds-space-6); font-size: var(--nds-font-size-sm); }
 .cardHead h3 { margin: 0; font-size: var(--nds-font-size-base-plus); font-weight: var(--nds-font-weight-bold); }
+.note > svg { flex: none; }
 .note { display: flex; align-items: center; gap: var(--nds-space-4); margin: var(--nds-space-6) 0 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .note[data-tone='danger'] { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }
 .changeRow { position: relative; display: flex; flex-direction: column; gap: 1px; padding: var(--nds-space-6) 0; border-block-start: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); }
@@ -52,7 +53,7 @@
 .endedWords p { margin: var(--nds-space-6) 0 var(--nds-space-12); }
 .endedDo { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nds-space-8); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .waits { display: flex; flex-direction: column; margin: 0; border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
-.waits > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: var(--nds-space-8); padding: var(--nds-space-6) var(--nds-space-12); }
+.waits > div { display: grid; grid-template-columns: minmax(64px, 104px) minmax(0, 1fr); gap: var(--nds-space-8); padding: var(--nds-space-6) var(--nds-space-12); }
 .waits > div + div { border-block-start: 1px solid var(--nds-border-subtle); }
 .waits dt { font-weight: var(--nds-font-weight-semibold); }
 .waits dd { display: flex; flex-direction: column; margin: 0; }

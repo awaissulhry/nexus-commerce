@@ -18,7 +18,8 @@ import { useTold } from '../_lib/useTold'
 import { buyerOf, cash, moneySign } from '../_lib/words'
 import { FootWords, partStyles as s, PiecesBox, Reading, Step, WhatHappens } from '../_parts/parts'
 import { changedReturn } from '../_window/useReturn'
-import { AboutLine, AskWindow, usePress, useQuestion, WAIT, type AskProps } from './ask'
+import { SteadyWords } from '../../../_shared/steady-words/SteadyWords'
+import { AboutLine, AskWindow, Problem, usePress, useQuestion, WAIT, type AskProps } from './ask'
 
 interface Said { stepId: string | null; told: boolean; words: string | null; page: { url: string; words: string } | null }
 const undoSaid = (id: string, stepId: string | null) => async () => (await press(deskOf(id, '/decision/undo'), { stepId })).error
@@ -61,11 +62,11 @@ function ApproveHere({ row, onClose, data }: AskProps & { data: ApproveQuestion 
   return (
     <AskWindow
       title={`Say yes to ${buyerOf(row)}?`} about={about(row)} size="xl" busy={busy} onClose={onClose} foot={<FootWords>Goes out after 10 seconds, with Undo</FootWords>}
-      main={<Button variant="primary" heldReason={held} onClick={() => void yes()}><Send size={14} aria-hidden /> {busy ? 'Saying it…' : way === 'keep' ? 'Let them keep it' : label ? 'Approve and send the label' : 'Approve'}</Button>}
+      main={<Button variant="primary" heldReason={held} onClick={() => void yes()}><Send size={14} aria-hidden /> <SteadyWords now={busy ? 'Saying it…' : way === 'keep' ? 'Let them keep it' : label ? 'Approve and send the label' : 'Approve'} all={['Approve', 'Let them keep it', 'Saying it…', ...(data.label.held ? [] : ['Approve and send the label'])]} /></Button>}
     >
       <div className={s.askTwo}>
         <div className={s.ask}>
-          {problem && <Banner tone="danger" title="It was not approved">{problem}</Banner>}
+          {problem && <Problem title="It was not approved">{problem}</Problem>}
           {data.why && <Banner tone="info" title="Why it waits for you">{data.why}</Banner>}
           <PiecesBox row={row} />
           <RadioCard name="yes-way" checked={way === 'back'} selected={way === 'back'} onChange={() => setWay('back')} title="Take it back" description={`Way back${cost}. ${data.wayBack.words} Money after the check.`} />
@@ -101,7 +102,7 @@ function SayIt({ row, said, what, onClose }: { row: AskProps['row']; said: Said;
     <AskWindow title={`Now say ${what} on ${portal}`} about={about(row)} size="md" busy={busy} onClose={onClose} no="Later" foot={<FootWords>It stays in the return until you did.</FootWords>}
       main={<Button variant="primary" heldReason={busy ? WAIT : null} onClick={() => void done()}><Check size={14} aria-hidden /> I have done it</Button>}>
       <div className={s.ask}>
-        {problem && <Banner tone="danger" title="It was not noted">{problem}</Banner>}
+        {problem && <Problem title="It was not noted">{problem}</Problem>}
         <p className={s.note}>Nexus wrote it down. {said.words}</p>
         {said.page && <span><Button asChild><a href={said.page.url} target="_blank" rel="noopener noreferrer"><ExternalLink size={13} aria-hidden /> Open {portal}</a></Button></span>}
       </div>
@@ -131,9 +132,9 @@ function AnswerThere({ row, onClose, page, why }: AskProps & { page: { url: stri
   const held = busy ? WAIT : page && !opened ? `Open ${portal} first (step 1).` : what === 'no' && !reason.trim() ? 'Write why you said no.' : null
   return (
     <AskWindow title={`Answer ${buyerOf(row)} in ${portal}`} about={about(row)} busy={busy} onClose={onClose} foot={<FootWords>{why ?? `${row.channelName} lets no tool do this.`}</FootWords>}
-      main={<Button variant="primary" heldReason={held} onClick={() => void say()}><Check size={14} aria-hidden /> {what === 'yes' ? 'I have said yes' : 'I have said no'}</Button>}>
+      main={<Button variant="primary" heldReason={held} onClick={() => void say()}><Check size={14} aria-hidden /> <SteadyWords now={what === 'yes' ? 'I have said yes' : 'I have said no'} all={['I have said yes', 'I have said no']} /></Button>}>
       <div className={s.ask}>
-        {problem && <Banner tone="danger" title="It was not noted">{problem}</Banner>}
+        {problem && <Problem title="It was not noted">{problem}</Problem>}
         <PiecesBox row={row} />
         <ol className={s.steps}>
           <Step n={1} title={`Open this return in ${portal}`} sub="the right page of the right country" action={page ? <Button size="sm" variant={opened ? 'secondary' : 'primary'} asChild><a href={page.url} target="_blank" rel="noopener noreferrer" onClick={() => setOpened(true)}><ExternalLink size={13} aria-hidden /> Open {portal}</a></Button> : undefined} />
@@ -167,9 +168,9 @@ export function Decline({ row, onClose }: AskProps) {
   if (said) return <SayIt row={row} said={said} what="no" onClose={onClose} />
   return (
     <AskWindow title={`Say no to ${buyerOf(row)}?`} about={about(row)} size="md" busy={busy} onClose={onClose} foot={<FootWords>Goes out after 10 seconds, with Undo</FootWords>}
-      main={<Button variant="danger" heldReason={busy ? WAIT : reason.trim() ? null : 'Write why first: the buyer reads it.'} onClick={() => void no()}><XCircle size={14} aria-hidden /> {busy ? 'Saying it…' : 'Say no'}</Button>}>
+      main={<Button variant="danger" heldReason={busy ? WAIT : reason.trim() ? null : 'Write why first: the buyer reads it.'} onClick={() => void no()}><XCircle size={14} aria-hidden /> <SteadyWords now={busy ? 'Saying it…' : 'Say no'} all={['Say no', 'Saying it…']} /></Button>}>
       <div className={s.ask}>
-        {problem && <Banner tone="danger" title="It was not declined">{problem}</Banner>}
+        {problem && <Problem title="It was not declined">{problem}</Problem>}
         <PiecesBox row={row} />
         <Banner tone="info" title="14 days are a right">A private buyer may send back within 14 days without a reason. Broken or wrong goods must be taken back.</Banner>
         <div className={s.btns} role="group" aria-label="Reasons to start from">{REASONS.map((words) => <FilterChip key={words} pressed={reason === words} onClick={() => setReason(words)}>{words}</FilterChip>)}</div>

@@ -11,10 +11,12 @@ import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { listingsOfAccount } from './different.js'
 import { workspaceIdForQuery } from '../../lib/workspace-context.js'
+import { logger } from '../../utils/logger.js'
 import { listAccountRows, type AccountRow } from '../accounts/account-rows.service.js'
 import { listAppSecrets } from '../cx/app-secret-expiry.js'
 import { listChannelSpecs } from '../cx/catalog.js'
 import { SIGN_IN_ENDED_STATES, signInState } from '../cx/sign-in-ended.service.js'
+import { notTakenByAccount } from '../orders/not-taken/store.js'
 import { channelName } from './cause.js'
 import { kindOfSync, readFaults, SHOPS, type FaultGroup } from './faults.js'
 
@@ -39,6 +41,8 @@ export interface DeskAccount {
   word: string
   tone: Tone
   problems: number
+  /** Orders of it that Nexus could not take in (Orders › Needs you); counted in `problems`. null = that could not be read. */
+  ordersNotTaken: number | null
   /** Another business owns it: its sign-in and its name are changed there. */
   ownedElsewhere: boolean
 }
@@ -67,6 +71,10 @@ function stateOf(account: AccountRow, problems: number, ending: Ending | null): 
   if (account.authStatus !== 'connected') return { state: 'NOT_CHECKED', word: 'Not checked yet', tone: 'neutral' }
   return { state: 'OK', word: 'OK', tone: 'success' }
 }
+
+/** Nobody could read if an order of it is missing: then it is not called OK. */
+const notKnown = (state: Pick<DeskAccount, 'state' | 'word' | 'tone'>, ordersNotTaken: number | null): Pick<DeskAccount, 'state' | 'word' | 'tone'> =>
+  ordersNotTaken === null && state.state === 'OK' ? { state: 'NOT_CHECKED', word: 'Not checked', tone: 'neutral' } : state
 
 export interface DeskView {
   accounts: DeskAccount[]
@@ -103,14 +111,18 @@ function subOf(account: AccountRow, used: { listings: number; markets: string[] 
 }
 
 export async function readDesk(now = new Date()): Promise<{ view: DeskView; rows: AccountRow[]; faults: FaultGroup[] }> {
-  const [{ accounts: rows }, faults, secrets, here] = await Promise.all([listAccountRows({ includeDisconnected: false }), readFaults({ now }), listAppSecrets(now.getTime()), Promise.resolve(workspaceIdForQuery())])
+  const [{ accounts: rows }, faults, secrets, away, here] = await Promise.all([
+    listAccountRows({ includeDisconnected: false }), readFaults({ now }), listAppSecrets(now.getTime()),
+    notTakenByAccount().catch((error: unknown) => { logger.error('channel-desk: the orders that were not taken in could not be read', { error: error instanceof Error ? error.name : 'unknown' }); return null }), Promise.resolve(workspaceIdForQuery()),
+  ])
   const [used, owners] = await Promise.all([listingsByAccount(rows), prisma.channelConnection.findMany({ where: { id: { in: rows.map((r) => r.id) } }, select: { id: true, workspaceId: true } })])
   const openOf = (id: string) => faults.filter((f) => f.accountId === id && f.state === 'open').length
   const accounts = rows.map((a): DeskAccount => {
-    const problems = openOf(a.id)
+    const ordersNotTaken = away && (away.get(a.id) ?? 0)
+    const problems = openOf(a.id) + (ordersNotTaken ?? 0)
     return {
       id: a.id, channel: a.channel, channelName: channelName(a.channel), name: a.labelIsPlaceholder ? '' : a.label, kind: isAds(a.channel) ? 'ads' : 'shop', isMain: a.isPrimary, color: a.accountColor,
-      sub: subOf(a, used.get(a.id)), ...stateOf(a, problems, nextEnding(a, secrets, now)), problems, ownedElsewhere: owners.some((o) => o.id === a.id && o.workspaceId !== here),
+      sub: subOf(a, used.get(a.id)), ...notKnown(stateOf(a, problems, nextEnding(a, secrets, now)), ordersNotTaken), problems, ordersNotTaken, ownedElsewhere: owners.some((o) => o.id === a.id && o.workspaceId !== here),
     }
   })
   const has = new Set(rows.map((r) => r.channel as string))
@@ -184,7 +196,7 @@ export async function readAccount(id: string, now = new Date()): Promise<Account
       : { id: 'signIn', label: 'Sign-in', value: 'Not known', at: null, sub: 'not checked yet', tone: 'plain' },
     { id: 'sent', label: 'Last good send', value: sent ? '' : 'Not known', at: sent?.syncedAt?.toISOString() ?? null, sub: sent ? `${{ price: 'price', stock: 'stock', other: 'texts and data' }[kindOfSync(sent.syncType)]}, ${place(sent.channelListing?.marketplace)}` : 'nothing arrived yet', tone: stopped ? 'bad' : 'plain' },
     { id: 'waiting', label: 'Waiting to go', value: String(total), at: null, sub: total ? `oldest ${durationWords(age)}` : 'nothing waits', tone: stopped && total > 0 ? 'bad' : 'plain' },
-    { id: 'order', label: 'Last order in', value: orderAt ? '' : 'Not known', at: orderAt?.toISOString() ?? null, sub: order ? place(order.marketplace) : 'no order yet', tone: 'plain' },
+    { id: 'order', label: 'Last order in', value: orderAt ? '' : 'Not known', at: orderAt?.toISOString() ?? null, sub: account.ordersNotTaken ? `${many(account.ordersNotTaken, 'order')} could not be read` : order ? place(order.marketplace) : 'no order yet', tone: account.ordersNotTaken ? 'bad' : 'plain' },
     { id: 'different', label: `Not the same on ${name}`, value: String(all.size), at: null, sub: parts.length ? parts.slice(0, 2).join(', ') : compared ? 'compared' : 'as far as Nexus knows', tone: all.size > 0 ? 'bad' : 'plain' },
     { id: 'calls', label: 'Calls, 24 hours', value: calls.toLocaleString('en-GB'), at: null, sub: calls === 0 ? 'no call' : `${failedCalls.toLocaleString('en-GB')} failed`, tone: 'plain' },
   ]

@@ -43,6 +43,8 @@ const FOOTER_TEXT_EN = '(*) Delete as appropriate.'
 /** The page: A4 with these edges. The two lines of the law stand on the last 40 points above the lower edge. */
 const LEFT = 56, WIDTH = 484, RIGHT = LEFT + WIDTH, FOOT = 742
 const BY_HAND = '_'.repeat(34)
+/** What stands under the last piece: the buyer, the signature. */
+const LAST = 200
 
 /**
  * Generate the Modulo as a PDF buffer. Returns once the document
@@ -128,27 +130,27 @@ export async function buildModuloRecessoPdf(input: ModuloRecessoInput): Promise<
         )
         .moveDown(0.6)
 
-      // Item table
-      doc.fontSize(11).fillColor('#0f172a')
-      const tableTop = doc.y
-      doc.font('Helvetica-Bold')
-      doc.text('SKU', LEFT, tableTop, { width: 130 })
-      doc.text('Articolo / Item', 200, tableTop, { width: 250 })
-      doc.text('Qtà / Qty', 460, tableTop, { width: 80, align: 'right' })
-      doc.font('Helvetica')
-      doc.moveTo(LEFT, tableTop + 18).lineTo(RIGHT, tableTop + 18).strokeColor('#e2e8f0').stroke()
-      let y = tableTop + 24
-      for (const it of input.items) {
+      // Item table; its heads stand on every page.
+      const heads = (top: number): number => {
+        doc.fontSize(11).fillColor('#0f172a').font('Helvetica-Bold')
+        doc.text('SKU', LEFT, top, { width: 130 })
+        doc.text('Articolo / Item', 200, top, { width: 250 })
+        doc.text('Qtà / Qty', 460, top, { width: 80, align: 'right' })
+        doc.font('Helvetica').moveTo(LEFT, top + 18).lineTo(RIGHT, top + 18).strokeColor('#e2e8f0').stroke()
+        return top + 24
+      }
+      let y = heads(doc.y)
+      input.items.forEach((it, i) => {
         const name = it.productName ?? it.sku
         doc.fontSize(10).fillColor('#0f172a')
-        // A long title takes the lines it needs; the next piece starts under it.
+        // A long title takes the lines it needs; the next piece starts under it. The last one leaves room for the buyer and the signature.
         const height = Math.max(doc.heightOfString(it.sku, { width: 130 }), doc.heightOfString(name, { width: 250 }))
-        if (y + height > FOOT - 185) { doc.addPage(); y = 48 }
+        if (y + height > (i === input.items.length - 1 ? FOOT - LAST : FOOT)) { doc.addPage(); y = heads(48); doc.fontSize(10).fillColor('#0f172a') }
         doc.text(it.sku, LEFT, y, { width: 130 })
         doc.text(name, 200, y, { width: 250 })
-        doc.text(String(it.quantity), 460, y, { width: 80, align: 'right' })
+        doc.text(String(it.quantity), 460, y, { width: 80, align: 'right', lineBreak: false })
         y += height + 5
-      }
+      })
 
       // Customer block: over the whole width, one line for each part of the address.
       doc

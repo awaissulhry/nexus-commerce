@@ -18,7 +18,7 @@ import { logger } from '../../utils/logger.js'
 import { resolveAtp } from '../atp.service.js'
 import { blockedBy } from '../customers/buyer-decision.js'
 import { TAX_SELECT, taxMissing } from '../customers/tax-data.js'
-import { isAmazonFulfilledOrder, MCF_NOT_SHIPPING_STATUSES } from '../fulfillment/amazon-fulfilled-order.js'
+import { isAmazonFulfilledOrder, MCF_DONE_STATUSES, MCF_NOT_SHIPPING_STATUSES } from '../fulfillment/amazon-fulfilled-order.js'
 import { blockOf, cancelOf, changeOf, hasPrintedLabel, hiddenUntil, WAIT_SELECT, waitOf } from '../fulfillment/order-wait.js'
 import { planPartShipment, WAITING_FOR_STOCK } from '../fulfillment/part-shipment.service.js'
 import { isBusinessOrder } from '../fulfillment/row-display.js'
@@ -38,6 +38,7 @@ import { comingOf } from '../numbers/sizes.js'
 import { channelLabel } from '../pim/matrix-cells.js'
 import { sizeKey, sizeOfVariant } from '../reviews/review-fit.js'
 import { shipToCountryOf, shipToOf } from './ship-to.js'
+import { isAddressMoved } from './address-moved.js'
 
 const PRODUCT = { id: true, sku: true, name: true, parentId: true, hsCode: true, categoryAttributes: true, variantAttributes: true, parent: { select: { name: true, hsCode: true } } } as const
 export const FACT_SELECT = {
@@ -45,7 +46,7 @@ export const FACT_SELECT = {
   fulfillmentMethod: true, customerId: true, customerName: true, customerEmail: true, shippingAddress: true, shippingAddressOverride: true, amazonMetadata: true, ebayMetadata: true, ...TAX_SELECT, ...WAIT_SELECT, shipSnoozedBy: true, shipSnoozeRunId: true,
   items: { orderBy: [{ createdAt: 'asc' as const }, { id: 'asc' as const }], select: { id: true, sku: true, orderedSku: true, quantity: true, price: true, productId: true, amazonMetadata: true, product: { select: PRODUCT } } },
   shipments: { where: { deletedAt: null, status: { not: 'CANCELLED' as const } }, orderBy: { createdAt: 'asc' as const }, select: { id: true, status: true, labelUrl: true, labelPrintedAt: true, sendcloudParcelId: true, labelAttemptId: true, heldReason: true, trackingNumber: true, trackingUrl: true, carrierCode: true, carrierShipmentId: true } },
-  mcfShipments: { where: { status: { notIn: [...MCF_NOT_SHIPPING_STATUSES] } }, select: { id: true } },
+  mcfShipments: { where: { status: { notIn: [...MCF_NOT_SHIPPING_STATUSES] } }, select: { id: true, status: true } },
   channelCancels: { where: { openOrderId: { not: null } }, take: 1, select: { askedAt: true } },
   riskScore: { select: { flag: true, reasons: true } }, fiscalInvoice: { select: { invoiceNumber: true } },
   customer: { select: { id: true, manualReviewState: true, totalOrders: true, ...TAX_SELECT, joinedInto: { select: { id: true, manualReviewState: true, totalOrders: true } } } },
@@ -177,12 +178,13 @@ export async function readFacts(where: Prisma.OrderWhereInput, options: FactsOpt
         channel: order.channel, channelName: channelWords(order.channel), buyer: shortBuyer(order.customerName) ?? shortBuyer(thread?.buyerName) ?? 'The buyer', ships: amazonShipsOrder(order) ? 'AMAZON' : 'US', status: statusSeen(order), payment, shipBy: order.shipByDate, left, closed: CLOSED_ORDER.includes(order.status),
         change: changeOf(order) && { state: changeOf(order)!.state },
         cancelledButShipped: wentAnyway.has(order.id),
+        amazonStillShips: ['CANCELLED', 'REFUNDED'].includes(order.status) ? order.mcfShipments.find((m) => !(MCF_DONE_STATUSES as readonly string[]).includes(m.status))?.id ?? null : null,
         cancel: cancel && { state: cancel.state, since: order.channelCancels[0]?.askedAt ?? null },
         wait: wait && { kind: wait.kind, until: wait.until, reason: wait.reason, since: (order.shipSnoozeRunId && asked.find((m) => m.runId === order.shipSnoozeRunId)?.sentAt) || null },
         block: block && { words: block.reason }, oldMark: !block && !!buyer && buyer.manualReviewState === 'REJECTED' && !blocks.has(buyer.id),
         putAsideUntil: wait ? null : hidden,
         hold: parcel && { reason: parcel.heldReason, kind: parcel.heldReason === WAITING_FOR_STOCK ? 'STOCK' : holdsUnrecordedLabel(parcel.heldReason) ? 'LABEL' : 'PERSON' },
-        voidOpen: order.shipments.some((s) => unsure?.has(s.id)), hasLabel: labelled,
+        voidOpen: order.shipments.some((s) => unsure?.has(s.id)), hasLabel: labelled, addressMoved: order.shipments.some(isAddressMoved),
         stock: ready && { short, part: !!plan && plan.now.length > 0 && plan.rest.length > 0, mcf: order.channel !== 'AMAZON' && short.length > 0 && !order.shipments.length && order.items.every((i) => (atAmazon(i.productId) ?? 0) >= i.quantity) },
         sizes: { ordered: [...new Set(lines.map((l) => l.size))], two: [...families.values()].some((sizes) => sizes.size > 1) },
         chat: thread && {

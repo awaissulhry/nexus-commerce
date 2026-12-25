@@ -358,7 +358,7 @@ describe('MCP.5 — tokens', () => {
     expect(await verifyAccessToken(tokens.access_token)).not.toBeNull()
     await database.client.workspaceMembership.update({
       where: { workspaceId_userId: { workspaceId: LEGACY_WORKSPACE_ID, userId } },
-      data: { status: 'removed' },
+      data: { status: 'revoked' },
     })
     try {
       expect(await verifyAccessToken(tokens.access_token)).toBeNull()

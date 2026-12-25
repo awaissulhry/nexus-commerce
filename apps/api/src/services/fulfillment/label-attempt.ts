@@ -25,6 +25,7 @@
 import { randomUUID } from 'node:crypto'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
+import { sayStillPaid } from './label-still-paid.js'
 import { trackingCarrierFrom } from './tracking-carrier.js'
 import { waitRefusal, WAIT_SELECT, type OrderWaitsBody } from './order-wait.js'
 import { PRINTABLE_STATUSES, printLabelRefusal, shipmentStateRefusal } from './shipment-state.js'
@@ -83,7 +84,8 @@ async function tryClaim(id: string, attemptId: string, expectedVersion?: number)
         id, status: { in: [...PRINTABLE_STATUSES] as never }, labelUrl: null, sendcloudParcelId: null, labelAttemptId: null,
         ...(expectedVersion === undefined ? {} : { version: expectedVersion }),
       },
-      data: { labelAttemptId: attemptId, labelAttemptAt: new Date() },
+      // A note of an earlier label (address-moved.ts) is over: this one is bought with the address of now.
+      data: { labelAttemptId: attemptId, labelAttemptAt: new Date(), heldReason: null },
     })
     return count === 1
   })
@@ -172,6 +174,10 @@ export async function recordLabel(id: string, attemptId: string, data: Record<st
     ok = kept.count === 1
   }
   const row = await prisma.shipment.findUnique({ where: { id } })
+  // The channel cancelled the order while the carrier made this label: nobody will send it, so a person has to give it back.
+  if (ok && moved.count !== 1 && row?.status === 'CANCELLED' && row.orderId) {
+    await sayStillPaid(row.orderId, [{ shipmentId: id, carrier: String(row.carrierCode), tracking: row.trackingNumber, costCents: row.costCents, why: 'The order was cancelled while its label was being bought.' }])
+  }
   return { ok, moved: moved.count === 1, row }
 }
 

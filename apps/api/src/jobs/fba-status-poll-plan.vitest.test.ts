@@ -145,8 +145,8 @@ describe('runFbaStatusPoll with Send-to-FBA plans', () => {
 
   it('🔴 a word nobody knows: the shipment keeps its state, Amazon\'s own word is kept beside it, and it is told', async () => {
     amazon.statuses = { ...amazon.statuses, FBA15LOOSE01: 'FROZEN' }
-    const before = await shipmentStatus(ids.loose)
-    expect(before).toBe('IN_TRANSIT')
+    const before = 'IN_TRANSIT' as const
+    await inside(() => db().fBAShipment.update({ where: { id: ids.loose }, data: { status: before } }))
     expect(await inside(() => runFbaStatusPoll())).toMatchObject({ errors: 0 })
     expect(await inside(() => db().fBAShipment.findUniqueOrThrow({ where: { id: ids.loose }, select: { status: true, amazonStatus: true } }))).toEqual({ status: before, amazonStatus: 'FROZEN' })
     expect(await inside(() => db().cronRun.findMany({ where: { jobName: 'unknown-channel-word' }, select: { errorMessage: true } }))).toEqual([{ errorMessage: expect.stringMatching(/“FROZEN”.*FBA15LOOSE01/) }])

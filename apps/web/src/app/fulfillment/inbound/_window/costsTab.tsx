@@ -9,11 +9,12 @@
  * the fresh numbers.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Info } from 'lucide-react'
-import { Banner, Card, Field, useNarrow } from '@/design-system/components'
+import { Info, Lock } from 'lucide-react'
+import { Banner, Card, EmptyState, Field, useNarrow } from '@/design-system/components'
 import { Waterfall } from '@/design-system/charts/waterfall'
 import { GridDensityProvider } from '@/design-system/lib/density'
 import { Input, SegmentedControl, Select } from '@/design-system/primitives'
+import { HIDDEN_WHY, isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { centsWords } from '../../_lib/money'
 import { Product } from './linesTab'
 import {
@@ -93,6 +94,8 @@ export interface CostsTabProps {
 export function CostsTab({ shipment, state, held }: CostsTabProps) {
   const narrow = useNarrow()
   const { draft: d, set } = state
+  // Nothing to type over: a field that looks empty would say "no cost".
+  const hidden = shipment.items.some((l) => isHidden(l.unitCostCents))
   const [mode, setMode] = useState<SplitMode>('value')
   const out = costsBody(d, state.base)
   const errorOf = (field: string) => (out.ok ? undefined : out.errors.find((e) => e.field === field)?.error)
@@ -100,6 +103,8 @@ export function CostsTab({ shipment, state, held }: CostsTabProps) {
   const steps = landedSteps(d, shipment)
   const split = splitOf(d, shipment)
   const readOnly = !!held
+
+  if (hidden) return <EmptyState icon={<Lock size={20} aria-hidden />} title="Costs are hidden" description={HIDDEN_WHY} />
 
   const left = (
     <div className={s.stack}>

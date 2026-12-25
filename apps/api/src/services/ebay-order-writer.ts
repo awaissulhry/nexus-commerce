@@ -38,6 +38,7 @@ import { shouldPreserveShippedStatus, shouldPreserveTerminalStatus } from './ord
 import { noteNotTaken, reasonOf } from './orders/not-taken/store.js'
 import { tellUnknownWord } from './channel-word.js'
 import { ebaySellerIdentity } from './cx/ebay-identity.js'
+import { noteAddressMoved } from './orders/address-moved.js'
 import { raiseChannelAlertInTx } from './cx/channel-alerts.service.js'
 import { StockLocationUnresolved } from './default-stock-location.js'
 import { PooledProductError } from './stock-pool/pool-guard.js'
@@ -661,7 +662,7 @@ export async function writeEbayOrderInTx(tx: Tx, input: { order: NormalizedEbayO
   // which FOR UPDATE would block for no benefit. Any other writer of this row still waits here.
   await tx.$queryRaw`SELECT id FROM "Order" WHERE "workspaceId"=${workspaceId} AND channel='EBAY' AND "channelOrderId"=${order.orderId} FOR NO KEY UPDATE`
   const existing = await tx.order.findFirst({ where: { workspaceId, channel: 'EBAY', channelOrderId: order.orderId },
-    select: { id: true, status: true, shippedAt: true, channelConnectionId: true, purchaseDate: true, totalPrice: true, shipByDate: true, shipBySource: true, items: { select: { id: true, externalLineItemId: true, productId: true, sku: true, quantity: true, ebayMetadata: true } } } })
+    select: { id: true, status: true, shippedAt: true, channelConnectionId: true, purchaseDate: true, totalPrice: true, shipByDate: true, shipBySource: true, shippingAddress: true, items: { select: { id: true, externalLineItemId: true, productId: true, sku: true, quantity: true, ebayMetadata: true } } } })
 
   const link = ebayOrderConnectionLink(existing?.channelConnectionId, connectionId)
   const relation = link.conflict ? await ebaySellerRelation(tx, workspaceId, existing!.channelConnectionId!, connectionId) : 'same'
@@ -716,6 +717,8 @@ export async function writeEbayOrderInTx(tx: Tx, input: { order: NormalizedEbayO
   const dbOrder = existing
     ? await tx.order.update({ where: { id: existing.id }, data: { ...data, ...link.data } })
     : await tx.order.create({ data: { ...data, ...link.data } })
+  // The buyer changed the address after the label was printed: the parcel and the owners hear it (orders/address-moved.ts).
+  if (existing) await noteAddressMoved(tx, { id: dbOrder.id, channel: 'EBAY', channelOrderId: order.orderId, workspaceId }, existing.shippingAddress, order.shippingAddress)
   if (relation === 'unknown') {
     // MAP.2's behaviour, kept: update the order, never move its store link — and tell the owners once.
     logger.warn('ebay-orders: order is linked to an account row without a seller identity — updated, link kept', { orderId: order.orderId, linkedConnectionId: existing!.channelConnectionId, importingConnectionId: connectionId })

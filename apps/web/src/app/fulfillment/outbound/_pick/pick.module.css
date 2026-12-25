@@ -162,7 +162,7 @@
 }
 
 /* Visual pass (P1 §3.2, board O11 .oc-prog / .oc-walk): the progress ring and its words, then the walk strip, one row
-   that wraps at 1440; on a phone the walk scrolls sideways and its bin pills are 44 px tall (touch). */
+   that wraps at 1440; on a phone the bins slide sideways and their pills are 44 px tall (touch). */
 .prog {
   display: flex;
   flex-wrap: wrap;
@@ -246,19 +246,25 @@
 }
 
 @media (max-width: 760px) {
+  /* Only the bins slide: the words ("0 of 1 bin ticked") stand under them, whole. */
   .walk {
     flex: 1 1 100%;
+  }
+
+  .walk ol {
+    flex: 1 1 0;
     flex-wrap: nowrap;
+    min-width: 0;
     padding-bottom: 2px;
     overflow-x: auto;
   }
 
-  .walk ol {
-    flex-wrap: nowrap;
+  .walk li {
+    flex: none;
   }
 
-  .walk > * {
-    flex: none;
+  .walkWords {
+    flex: 1 1 100%;
   }
 
   .walk :global(.nds-pill) {

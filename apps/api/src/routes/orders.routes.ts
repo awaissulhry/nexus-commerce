@@ -25,6 +25,7 @@ import { addOrderNote, deleteOrderNote, listOrderNotes, markOrderDelivered, upda
 import { answerNotSure, cancelInfo, cancelOrder, undoTakenPieces } from '../services/order-cancellation/cancel-order.service.js'
 import { setShipToOverride } from '../services/orders/ship-to-edit.service.js'
 import { setLineVat } from '../services/orders/line-vat.js'
+import { moneyFilteredFor } from '../lib/auth/field-filter.js'
 import { moneyOnly } from '../lib/auth/sees-money.js'
 import { mustStaySentence, orderKeepDays, splitByKeep } from '../services/orders/order-retention.js'
 
@@ -498,7 +499,8 @@ export async function ordersRoutes(app: FastifyInstance) {
         'Content-Disposition',
         `attachment; filename="order-${order.channelOrderId.replace(/[^a-zA-Z0-9_-]/g, '_')}.json"`,
       )
-      return reply.send(JSON.stringify(order, null, 2))
+      // Finished text goes past the filter of the answers: it is asked here (fees of the channel, what a label cost).
+      return reply.send(JSON.stringify(moneyFilteredFor(request, order), null, 2))
     } catch (error: any) {
       logger.error('[ORDERS API] export.json failed', { message: error.message })
       return reply.status(500).send({ error: error.message })
@@ -518,9 +520,10 @@ export async function ordersRoutes(app: FastifyInstance) {
       const ids = idsRaw.split(',').map((s: string) => s.trim()).filter(Boolean).slice(0, 200)
       if (ids.length === 0) {
         reply.header('Content-Type', 'text/html; charset=utf-8')
-        return reply.send('<html><body><h1>No orders selected</h1></body></html>')
+        return reply.send('<html><body style="font-family:sans-serif;padding:24px"><h1>No order is chosen</h1><p>Tick the orders in the list first.</p></body></html>')
       }
-      const { packingSlipHtml, safeRender } = await import('../services/fiscal-pdf.service.js')
+      const { packingSlipHtml, PAPER_LOOK, safeRender } = await import('../services/fiscal-pdf.service.js')
+      const { paperCss } = await import('../services/paper-css.js')
       const slips: string[] = []
       for (const id of ids) {
         const html = await safeRender(() => packingSlipHtml(id), 'packing-slip')
@@ -540,10 +543,11 @@ export async function ordersRoutes(app: FastifyInstance) {
   <meta charset="utf-8" />
   <title>Packing Slips — ${ids.length} order${ids.length === 1 ? '' : 's'}</title>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif; margin: 0; }
-    .packing-slip-page { page-break-after: always; padding: 16mm; }
-    .packing-slip-page:last-child { page-break-after: auto; }
-    @media print { .no-print { display: none !important; } }
+    ${PAPER_LOOK}${paperCss()}
+    body { margin: 0; }
+    .packing-slip-page { break-after: page; padding: 16mm; }
+    .packing-slip-page:last-child { break-after: auto; }
+    @media print { .no-print { display: none !important; } .packing-slip-page { padding: 0; } }
   </style>
 </head>
 <body>
@@ -560,7 +564,7 @@ export async function ordersRoutes(app: FastifyInstance) {
     } catch (error: any) {
       logger.error('[ORDERS API] bulk-packing-slips failed', { message: error.message })
       reply.header('Content-Type', 'text/html; charset=utf-8')
-      return reply.status(500).send(`<html><body><h1>Bulk packing slip render failed</h1><pre>${error.message}</pre></body></html>`)
+      return reply.status(500).send('<html><body style="font-family:sans-serif;padding:24px"><h1>The packing slips could not be made</h1><p>Something went wrong in Nexus. Try again in a minute.</p></body></html>')
     }
   })
 

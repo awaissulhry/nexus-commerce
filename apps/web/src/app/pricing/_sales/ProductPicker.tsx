@@ -8,12 +8,25 @@ import { GridDensityProvider } from '@/design-system/grid'
 import { Button, Input, Skeleton } from '@/design-system/primitives'
 import type { PriceRow, PricesAnswer } from '../_lib/answers'
 import { rowsOf } from '../_lib/model'
-import { many, shortTitle } from '../_lib/words'
+import { many, money, pct, shortTitle } from '../_lib/words'
 import s from './sale.module.css'
 
 export interface PickedProduct { id: string; name: string; colour: string | null; size: string | null; photo: string | null; sizes: number }
 export const pickedOf = (row: PriceRow): PickedProduct => ({ id: row.key, name: shortTitle(row.name), colour: row.colour, size: null, photo: row.photo, sizes: row.sizes.length })
 const FIRST = 60
+export type PickSort = '' | 'PRICE' | 'MARGIN'
+/** The price before a sale (the dearest size) and what is kept of it (the size that keeps least). null = not known. */
+export const priceOf = (row: PriceRow): number | null => { const known = row.sizes.flatMap((z) => z.masterCents ?? []); return known.length ? Math.max(...known) : null }
+export function marginOf(row: PriceRow, columns: ReadonlySet<string> | null): number | null {
+  const known = row.sizes.flatMap((z) => Object.entries(z.cells).flatMap(([key, c]) => (columns && !columns.has(key) ? [] : c.margin ?? [])))
+  return known.length ? Math.min(...known) : null
+}
+/** The highest first; what nobody knows stands last; the same number: the best seller first, as the list came. */
+export function sortPicks(rows: readonly PriceRow[], by: PickSort, columns: ReadonlySet<string> | null): PriceRow[] {
+  if (!by) return [...rows]
+  const value = new Map(rows.map((r) => [r.key, (by === 'PRICE' ? priceOf(r) : marginOf(r, columns)) ?? -Infinity]))
+  return [...rows].sort((a, b) => (value.get(a.key) === value.get(b.key) ? 0 : value.get(b.key)! - value.get(a.key)!))
+}
 /** Products that are added to the ones that are there: a whole product takes the place of its sizes. */
 export function joinProducts(was: readonly PickedProduct[], more: readonly PickedProduct[], rows: readonly PriceRow[]): PickedProduct[] {
   const all = [...new Map([...was, ...more].map((p) => [p.id, p])).values()]
@@ -43,8 +56,18 @@ export function ProductPicker({ data, error, taken, touch, only, title = 'Add pr
   const [type, setType] = useState('')
   const [brand, setBrand] = useState('')
   const brands = useMemo(() => [...new Set((data?.rows ?? []).flatMap((r) => r.brand ?? []))].sort(), [data])
+  const [sort, setSort] = useState<PickSort>('')
+  const columns = useMemo(() => (only ? new Set((data?.columns ?? []).filter((c) => c.channel === only).map((c) => c.key)) : null), [data, only])
+  // A person who may not see costs gets no margins: then the list cannot be sorted by them.
+  const margins = useMemo(() => (data?.rows ?? []).some((r) => marginOf(r, columns) !== null), [data, columns])
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
-  const rows = useMemo(() => (data ? rowsOf(data, { search, channels: only ? [only] : [], types: type ? [type] : [], why: [], need: null }).map((r) => r.row).filter((r) => !taken.has(r.key) && (!brand || r.brand === brand)) : []), [data, search, type, brand, taken, only])
+  const rows = useMemo(() => (data ? sortPicks(rowsOf(data, { search, channels: only ? [only] : [], types: type ? [type] : [], why: [], need: null }).map((r) => r.row).filter((r) => !taken.has(r.key) && (!brand || r.brand === brand)), sort, columns) : []), [data, search, type, brand, taken, only, sort, columns])
+  /** In place of the number of sizes, so that the line stays as short as it was. */
+  const about = (r: PriceRow): string => {
+    if (!sort) return many(r.sizes.length, 'size')
+    const n = sort === 'PRICE' ? priceOf(r) : marginOf(r, columns)
+    return n === null ? (sort === 'PRICE' ? 'No price' : 'No cost') : sort === 'PRICE' ? money(n, data!.master) : `Keeps ${pct(n)}`
+  }
   const press = (key: string) => setPicked((was) => { const next = new Set(was); if (next.has(key)) next.delete(key); else next.add(key); return next })
   const [list, setList] = useState<ReturnType<typeof findSkus> | null>(null)
   const paste = (e: ClipboardEvent) => {
@@ -68,6 +91,7 @@ export function ProductPicker({ data, error, taken, touch, only, title = 'Add pr
           <Input type="search" size={size} touch={touch} data-autofocus fieldClassName={s.pickerSearch} aria-label="Search a product or SKU" placeholder="Product or SKU, or paste a list" leadingIcon={<Search size={14} aria-hidden />} value={search} onPaste={paste} onChange={(e) => setSearch(e.target.value)} />
           <Listbox size={size ?? 'md'} ariaLabel="Type" value={type} onChange={setType} emptyLabel="All types" options={(data?.types ?? []).map((t) => ({ value: t, label: t }))} width={150} />
           {brands.length > 1 && <Listbox size={size ?? 'md'} ariaLabel="Brand" value={brand} onChange={setBrand} emptyLabel="All brands" options={brands.map((one) => ({ value: one, label: one }))} width={150} />}
+          <Listbox size={size ?? 'md'} ariaLabel="Order of the list" value={sort} onChange={(v) => setSort(v as PickSort)} options={[{ value: '', label: 'Best sellers first' }, { value: 'PRICE', label: 'Highest price first' }, ...(margins ? [{ value: 'MARGIN', label: 'Highest margin first' }] : [])]} width={176} />
         </div>
         {list && <Banner tone={list.missing.length ? 'warning' : 'success'} title={`${list.found.length} of ${list.found.length + list.missing.length} SKUs found`} onDismiss={() => setList(null)}>{list.missing.length ? `Not here: ${list.missing.slice(0, 8).join(', ')}${list.missing.length > 8 ? ` and ${list.missing.length - 8} more` : ''}` : 'Press “Add” to take them.'}</Banner>}
         <GridDensityProvider value="compact"><div className={s.pickerList}>
@@ -75,7 +99,7 @@ export function ProductPicker({ data, error, taken, touch, only, title = 'Add pr
             : rows.length === 0 ? <EmptyState title="Nothing fits" description="Try another word." />
               : rows.slice(0, FIRST).map((r) => (
                 <PressableRow key={r.key} active={picked.has(r.key)} onClick={() => press(r.key)} leading={<Thumbnail src={r.photo} alt="" />} label={`${shortTitle(r.name)}${r.colour ? `, ${r.colour}` : ''}`}>
-                  <span className={s.pickerSub}>{many(r.sizes.length, 'size')} · {r.sold} sold in 30 d{picked.has(r.key) && <Check size={16} aria-hidden />}</span>
+                  <span className={s.pickerSub}>{about(r)} · {r.sold} sold in 30 d{picked.has(r.key) && <Check size={16} aria-hidden />}</span>
                 </PressableRow>
               ))}
           {rows.length > FIRST && <p className={s.muted}>And {rows.length - FIRST} more. Type a word to find them, or tick all.</p>}

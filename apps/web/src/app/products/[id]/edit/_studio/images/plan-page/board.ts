@@ -85,10 +85,11 @@ const LIMIT: Record<MediaChannel, { common: number; value: number }> = {
   SHOPIFY: { common: MEDIA_LIMITS.SHOPIFY.storefrontGallery, value: MEDIA_LIMITS.SHOPIFY.storefrontGallery }, ETSY: { common: MEDIA_LIMITS.ETSY.images, value: MEDIA_LIMITS.ETSY.images },
 }
 
-const NO_SLOT = 'No slot left'
-const onlyFor = (language: string) => `Only for ${language.toUpperCase()}`
+/** The words lie on a small picture (58 px on a small screen): two short ones. The check below the board says the whole sentence. */
+const NO_SLOT = 'No slot'
+const onlyFor = (language: string) => `Only ${language.toUpperCase()}`
 /** Amazon, eBay and Etsy take photos in these slots; a video there is not sent, so it has no slot name. */
-const notTaken = (channel: MediaChannel | null, photo: Pick<MediaAsset, 'mediaType'> | undefined) => channel && channel !== 'SHOPIFY' && (photo?.mediaType ?? 'IMAGE') !== 'IMAGE' ? 'A video does not go here' : undefined
+const notTaken = (channel: MediaChannel | null, photo: Pick<MediaAsset, 'mediaType'> | undefined) => channel && channel !== 'SHOPIFY' && (photo?.mediaType ?? 'IMAGE') !== 'IMAGE' ? 'No video' : undefined
 
 /** Who owns a row that is not Shared, in a few letters. */
 function markOf(read: MediaRead, row: Pick<SetRow, 'source'>, d: MediaDestinationRow | null, market: string | null): string | null {

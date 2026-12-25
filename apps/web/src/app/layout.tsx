@@ -86,6 +86,7 @@ import { ProfileScopeProvider } from "@/app/_shared/ProfileScope";
 import { ProfileNavigationGuard } from '@/app/_shared/ProfileNavigationGuard';
 import { PageGuard } from "@/lib/auth/PageGuard";
 import CopilotMount from "@/components/CopilotMount";
+import { CutWords } from "./_shared/cut-words/CutWords";
 import { getServerLocale, getServerT } from "@/lib/i18n/server";
 import { requireWebPage } from '@/lib/workspaces/server';
 
@@ -165,6 +166,8 @@ export default async function RootLayout({
                 surfaces); excludes public customer pages. One mount, no
                 per-page edits. */}
             <CopilotMount />
+            {/* Every text that is cut with "…" tells all of it, on hover and by keyboard. One mount, no per-page edits. */}
+            <CutWords />
           </ConfirmProvider>
         </ToastProvider>
         </ProfileScopeProvider>

@@ -41,9 +41,11 @@ import { mergeShipBy, shopifyShipBy } from "../services/fulfillment/ship-by.js";
 import { tellUnknownWord } from "../services/channel-word.js";
 import { matchInboundSku, shopifyVariantListingStore } from "../services/listings/channel-sku-inbound.js";
 import { shopifyOrderIngressGate, type ShopifyOrderEventType, type ShopifyOrderGate } from "../services/shopify/order-ingest-switch.js";
+import { addressMoved, noteAddressMoved } from "../services/orders/address-moved.js";
 import { lineBySku, linesNow, shopLineChanges, swappedLines, writeReadLine } from "../services/orders/change-size/changes.js";
 import { ownShopifyRefund, refundedInAll } from "../services/refunds/own-shopify-refund.js";
 import { tellOrdersNotRead } from "../services/shopify/order-reading.js";
+import { noteNotTaken, reasonOf, settleShopifyMessage, type Reason } from "../services/orders/not-taken/store.js";
 import { noteWrongSignature, signedByShopItself } from "../services/shopify/message-secret.js";
 import { captureBuyerConsentQuietly, handleEmailConsentWebhook, purgeShopifyMarketingConsent, redactShopifyMarketingConsent } from "../services/shopify/marketing-consent.service.js";
 
@@ -506,7 +508,7 @@ export async function handleOrderUpdate(payload: ShopifyWebhookPayload, context?
           channelOrderId: shopifyOrderId,
         }),
       },
-      select: { id: true, status: true, shopifyMetadata: true, purchaseDate: true, shipByDate: true, shipBySource: true },
+      select: { id: true, status: true, shopifyMetadata: true, purchaseDate: true, shipByDate: true, shipBySource: true, shippingAddress: true },
     });
     if (!dbOrder) {
       // Webhook arrived before order/create finished or was missed.
@@ -538,7 +540,7 @@ export async function handleOrderUpdate(payload: ShopifyWebhookPayload, context?
     // T13 — the business-day rule, kept fresh on every update; never over a CHANNEL date.
     const shipBy = mergeShipBy(dbOrder, shopifyShipBy(dbOrder.purchaseDate ?? (order.created_at ? new Date(order.created_at) : null)));
 
-    await prisma.order.update({
+    const write = (db: Pick<typeof prisma, 'order'>) => db.order.update({
       where: { id: dbOrder.id },
       data: {
         status: newStatus,
@@ -556,6 +558,13 @@ export async function handleOrderUpdate(payload: ShopifyWebhookPayload, context?
         shopifyMetadata: withRecordedFulfilments(dbOrder.shopifyMetadata, order) as object,
       },
     });
+    // Another address at the shop: written together with the note on a parcel whose label has the old one (address-moved.ts).
+    if (order.shipping_address && addressMoved(dbOrder.shippingAddress, order.shipping_address)) {
+      await prisma.$transaction(async (tx) => {
+        await write(tx as unknown as typeof prisma);
+        await noteAddressMoved(tx as never, { id: dbOrder.id, channel: 'SHOPIFY', channelOrderId: order.name ?? shopifyOrderId }, dbOrder.shippingAddress, order.shipping_address);
+      });
+    } else await write(prisma);
 
     // Partly fulfilled: the fulfilled units are taken, the rest stays held (idempotent per fulfilment).
     if (newStatus === 'PARTIALLY_SHIPPED') {
@@ -933,14 +942,50 @@ export async function handleFulfillmentCreate(payload: ShopifyWebhookPayload): P
  * has no start date or the order was created before it (services/shopify/order-ingest-switch.ts). An order created at or
  * after the start date goes to the writer unchanged.
  */
-type ShopifyOrderWriter = (payload: ShopifyWebhookPayload, context?: { connectionId?: string | null }) => Promise<unknown>;
+type ShopifyOrderContext = { connectionId?: string | null; eventId?: string };
+type ShopifyOrderWriter = (payload: ShopifyWebhookPayload, context?: ShopifyOrderContext) => Promise<unknown>;
+
+async function noteShopifyOrder(eventType: ShopifyOrderEventType, payload: ShopifyWebhookPayload, context: ShopifyOrderContext | undefined, reason: Reason): Promise<void> {
+  const body = payload as { id?: unknown; order_id?: unknown; name?: unknown };
+  const ofOrder = eventType === 'order/create' || eventType === 'order/update';
+  const number = ofOrder ? body?.id : body?.order_id;
+  const name = ofOrder && typeof body?.name === 'string' && /^#?[\w-]{1,20}$/.test(body.name) ? ` In the shop it is order ${body.name}.` : '';
+  const about = eventType === 'refunds/create' ? 'Money that went back could not be written. ' : eventType === 'fulfillment/create' ? 'A parcel that left could not be written. ' : '';
+  try {
+    await noteNotTaken({
+      channel: 'SHOPIFY', connectionId: context?.connectionId ?? null, channelOrderId: number == null ? null : String(number), eventId: context?.eventId ?? null,
+      reason: { ...reason, code: ofOrder ? reason.code : `${eventType}:${reason.code}`, words: `${about}${reason.words}${name}` },
+    });
+  } catch (error) {
+    // The stored message is still there and is tried again.
+    logger.error('[ShopifyWebhooks] an order that could not be written could not be written down either', { eventType, error: error instanceof Error ? error.name : 'unknown' });
+  }
+}
+
+async function writeOrNote(eventType: ShopifyOrderEventType, payload: ShopifyWebhookPayload, context: ShopifyOrderContext | undefined, write: ShopifyOrderWriter): Promise<unknown> {
+  let result: unknown;
+  try {
+    result = await write(payload, context);
+  } catch (error) {
+    if (!(error instanceof InboundDeferred)) await noteShopifyOrder(eventType, payload, context, reasonOf(error));
+    throw error;
+  }
+  const body = payload as { id?: unknown; order_id?: unknown };
+  const wholeOrder = eventType === 'order/create' || eventType === 'order/update';
+  await settleShopifyMessage({ channelOrderId: String((wholeOrder ? body?.id : body?.order_id) ?? ''), eventId: context?.eventId ?? null, wholeOrder })
+    .catch((error: unknown) => logger.warn('[ShopifyWebhooks] a row of an order that is in could not be closed yet', { eventType, error: error instanceof Error ? error.name : 'unknown' }));
+  return result;
+}
 
 function fromStartDate(eventType: ShopifyOrderEventType, write: ShopifyOrderWriter) {
-  return async (payload: ShopifyWebhookPayload, context?: { connectionId?: string | null }): Promise<unknown> => {
+  return async (payload: ShopifyWebhookPayload, context?: ShopifyOrderContext): Promise<unknown> => {
     const verdict = await shopifyOrderIngressGate(eventType, payload, context?.connectionId);
-    if (verdict.admit) return write(payload, context);
+    // Shopify sends an order only once, and no second reader asks for it: what cannot be written is written down with its message
+    // (services/orders/not-taken/), beside the few tries of the inbound ledger.
+    if (verdict.admit) return writeOrNote(eventType, payload, context, write);
     const gate = verdict as Extract<ShopifyOrderGate, { admit: false }>; // the api tsconfig is not strict: no narrowing
     const body = payload as { id?: unknown; order_id?: unknown };
+    if (gate.code === 'no_created_at') await noteShopifyOrder(eventType, payload, context, { code: 'NO_DATE', words: 'Shopify sent it without its day, so Nexus cannot know if it was bought after order import began.' });
     // The shop is connected and nobody said from which day its orders are read: Channels says it, once a day.
     if (gate.code === 'not_started' && context?.connectionId) await tellOrdersNotRead(context.connectionId);
     logger.info(`[ShopifyWebhooks] ${eventType} acknowledged, nothing written: ${gate.sentence}`, {
@@ -1150,7 +1195,7 @@ export async function shopifyWebhookRoutes(app: FastifyInstance) {
    * credential path makes for a message no business owns — and its claimed shop is
    * kept as text in the reason rather than trusted as a routing key.
    */
-  type ShopifyTopicHandler = (payload: ShopifyWebhookPayload, context?: { connectionId: string | null }) => Promise<unknown>;
+  type ShopifyTopicHandler = (payload: ShopifyWebhookPayload, context?: { connectionId: string | null; eventId?: string }) => Promise<unknown>;
 
   function receiveShopify(path: string, eventType: string, handle: ShopifyTopicHandler, options: { lifecycle?: boolean } = {}) {
     app.post(path, async (request, reply) => {
@@ -1286,7 +1331,7 @@ export async function shopifyWebhookRoutes(app: FastifyInstance) {
         try {
           // P2.6 — the handler is told WHICH account this webhook routed to, so a
           // revoke never has to work it out for itself.
-          const result = await runWithInboundClaim(claim, stored => handle(stored.payload as ShopifyWebhookPayload, { connectionId: stored.connectionId }));
+          const result = await runWithInboundClaim(claim, stored => handle(stored.payload as ShopifyWebhookPayload, { connectionId: stored.connectionId, eventId: stored.id }));
           const extra = result && typeof result === "object" ? (result as Record<string, unknown>) : {};
           return reply.send({ success: true, ...extra });
         } catch (error) {

@@ -7,6 +7,7 @@
  * stays reachable and says why (check-silent-disabled).
  */
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useState } from 'react'
 import Link from '@/lib/workspaces/Link'
 import { Card, Banner, Listbox } from '@/design-system/components'
@@ -35,15 +36,15 @@ function lifetimeLine(c: CatalogueChannel, connections: AdsConnection[] = []): s
   if (noExpiry) {
     return (
       connections[0].tokenExpiryNote ??
-      'This sign-in has no expiry date. Reconnecting would start a 365-day clock.'
+      'It has no last day. A new sign-in would last 365 days.'
     )
   }
-  if (c.connectMode === 'self_authorization') return 'Amazon does not report an expiry for this private authorization.'
-  if (c.connectMode === 'token_entry') return 'Nexus renews a 60-day token before it expires; a token that does not expire needs nothing.'
-  if (c.rotatesRefreshToken) return 'Sign-in renews itself on every refresh.'
+  if (c.connectMode === 'self_authorization') return 'Amazon does not say when it ends.'
+  if (c.connectMode === 'token_entry') return 'Nexus renews a key of 60 days before it ends. A key without a last day needs nothing.'
+  if (c.rotatesRefreshToken) return 'It renews itself.'
   if (c.refreshTokenLifetimeSec) {
     const months = Math.round(c.refreshTokenLifetimeSec / (30 * 86_400))
-    return `Sign-in lasts about ${months} months, then you reconnect.`
+    return `About ${months} months, then you sign in again.`
   }
   return null
 }
@@ -71,8 +72,8 @@ export function ConnectTab({ catalogue, catalogueError, accounts, ads, connectin
 
   if (catalogueError) {
     return (
-      <Banner tone="danger" title="The connector catalogue could not be loaded">
-        {catalogueError}. The Connect buttons need it — reload the page or check the API.
+      <Banner tone="danger" title="The list of channels could not be read">
+        {catalogueError}. Read the page again.
       </Banner>
     )
   }
@@ -113,6 +114,9 @@ export function ConnectTab({ catalogue, catalogueError, accounts, ads, connectin
           const held = !c.available || (isSelfAuthorizedAmazon && !envAccount)
           const busy = connecting === c.key
           const names = have.map((a) => a.label).join(', ')
+          const verb = metaTarget ? 'Replace credentials'
+            : envAccount ? isSelfAuthorizedAmazon ? 'Take over the Amazon key' : 'Sign in with Amazon Seller Central'
+              : have.length > 0 && !held ? `Connect another ${c.displayName} account` : `Connect ${c.displayName}`
           return (
             <Card
               key={c.key}
@@ -120,10 +124,10 @@ export function ConnectTab({ catalogue, catalogueError, accounts, ads, connectin
               description={
                 envAccount
                   ? isSelfAuthorizedAmazon
-                    ? 'An existing private Seller Central authorization is ready to be verified and moved into Nexus’s encrypted account store.'
-                    : 'An Amazon account still uses environment credentials. Sign in with Seller Central to replace them with a revocable account grant.'
+                    ? 'Your private app at Amazon is ready. Take it over here, then Nexus keeps the key safe.'
+                    : 'An Amazon account still uses an old key. Sign in at Seller Central once, then the old key is not needed any more.'
                   : isSelfAuthorizedAmazon && have.length > 0
-                    ? 'This private Seller Central application is authorized for the connected company account.'
+                    ? 'Your private app at Amazon works for the connected account.'
                   : have.length > 0
                   ? (
                     <>
@@ -150,39 +154,34 @@ export function ConnectTab({ catalogue, catalogueError, accounts, ads, connectin
               }
             >
               <dl className="nds-connect-facts">
+                {/* The window says it above for all the others: the channel opens its own window. */}
+                {(isSelfAuthorizedAmazon || byToken) && <div>
+                  <dt>How</dt>
+                  <dd>{isSelfAuthorizedAmazon ? 'With your own private app at Amazon' : 'With your own app at Meta and its key'}</dd>
+                </div>}
                 <div>
-                  <dt>Signs in with</dt>
-                  <dd>{isSelfAuthorizedAmazon ? 'Private app authorization' : byToken ? 'Your own Meta app and a system-user token' : c.authMode.replace(/_/g, ' ')}</dd>
-                </div>
-                <div>
-                  <dt>Permissions</dt>
+                  <dt>What it may do</dt>
                   <dd>
                     {c.permissionModel === 'application_roles' ? (
-                      'Every role approved for this app by Amazon'
+                      'What Amazon allowed for this app'
                     ) : byToken ? (
-                      `${c.requiredScopes.join(', ')} required, ticked in Meta when the token is generated`
+                      `You tick in Meta, when you make the key: ${c.requiredScopes.join(', ')}`
                     ) : c.requiredScopes.length > 0 ? (
                       <>
-                        {c.requiredScopes.length} requested
-                        {c.reviewGatedScopes.length > 0 ? c.key === 'SHOPIFY' ? ` + up to ${c.reviewGatedScopes.length} approval-only` : ` · ${c.reviewGatedScopes.length} need channel review` : ''}
+                        Nexus asks for {c.requiredScopes.length} rights
+                        {c.reviewGatedScopes.length > 0 ? c.key === 'SHOPIFY' ? `, and for ${c.reviewGatedScopes.length} more that Shopify must allow first` : `. ${c.reviewGatedScopes.length} of them the channel must allow first` : ''}
                       </>
                     ) : (
                       // SP-API grants roles at app registration, not OAuth scopes:
                       // "0 requested" read as a defect rather than as "not scope-based".
-                      'Set by the app’s roles at the channel, not by scopes'
+                      'What the channel allowed for this app'
                     )}
                   </dd>
                 </div>
                 {lifetimeLine(c, adsItems) && (
                   <div>
-                    <dt>Renewal</dt>
+                    <dt>How long</dt>
                     <dd>{lifetimeLine(c, adsItems)}</dd>
-                  </div>
-                )}
-                {c.apiVersion && (
-                  <div>
-                    <dt>API version</dt>
-                    <dd>{c.apiVersion}</dd>
                   </div>
                 )}
               </dl>
@@ -250,17 +249,7 @@ export function ConnectTab({ catalogue, catalogueError, accounts, ads, connectin
                     })
                   }}
                 >
-                  {busy
-                    ? 'Opening sign-in…'
-                    : metaTarget
-                      ? 'Replace credentials'
-                    : envAccount
-                      ? isSelfAuthorizedAmazon
-                        ? 'Import Seller Central authorization'
-                        : 'Sign in with Amazon Seller Central'
-                    : have.length > 0 && !held
-                      ? `Connect another ${c.displayName} account`
-                      : `Connect ${c.displayName}`}
+                  <SteadyWords now={busy ? 'Opening sign-in…' : verb} all={['Opening sign-in…', verb]} />
                 </Button>
                 {googleToChoose && onChooseGoogle && (
                   <Button variant="secondary" size="sm" onClick={() => onChooseGoogle(googleToChoose)}>Choose accounts</Button>
@@ -277,7 +266,7 @@ export function ConnectTab({ catalogue, catalogueError, accounts, ads, connectin
               {held && reasonShown === c.key && (
                 <p id={`held-${c.key}`} className="nds-connect-reason" role="status">
                   {isSelfAuthorizedAmazon
-                    ? 'Amazon registered this as a private app for personal use. Additional seller accounts must be self-authorized in the Solution Provider Portal.'
+                    ? 'This is your own private app at Amazon. Another seller account must be allowed in the Solution Provider Portal of Amazon.'
                     : 'This channel cannot be connected yet.'}
                 </p>
               )}

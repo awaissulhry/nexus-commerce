@@ -138,3 +138,6 @@
   min-width: 0;
   width: 100%;
 }
+
+/* A name that opens nothing (a deleted product, a warehouse line): cut with three dots, as a link is. */
+.plainTitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

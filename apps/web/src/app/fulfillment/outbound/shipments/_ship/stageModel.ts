@@ -2,7 +2,8 @@
  * Outbound › Shipments, visual pass (P1 §3.5; boards O18–O21) — the pure words and parts of a row. No React.
  *
  *   stageSteps    the row's stage line (MilestoneTracker `compact`): Created · Packed · Label · Shipped · First scan ·
- *                 Delivered. The current step has how long it waits ("3 h"); a stalled one is late with its age (no
+ *                 Delivered. The dot after the last done one carries the words: where the parcel is NOW ("To pick", "Packed",
+ *                 "Label printed", "On the way"), never the name of the next step, and for how long ("3 h"); a stalled one is late with its age (no
  *                 pickup past 48 h since the label, no scan past 72 h since shipped), the same limits as the tab.
  *   problemView   the Exceptions Problem cell: a reason Pill and, for the two timed reasons, the age bar (full at 72 h).
  *   uploadPill    To channel: a dot Pill (Sent / Pending / Failed / On ship), the word in its name.
@@ -23,7 +24,11 @@ const STEPS = ['Created', 'Packed', 'Label', 'Shipped', 'First scan', 'Delivered
 
 /** How many steps a status has reached (index of the last one done). */
 const REACHED: Readonly<Record<string, number>> = {
-  DRAFT: 0, READY_TO_PICK: 0, PICKED: 0, ON_HOLD: 0, PACKED: 1, LABEL_PRINTED: 2, SHIPPED: 3, IN_TRANSIT: 4, RETURNED: 4, DELIVERED: 5,
+  DRAFT: 0, READY_TO_PICK: 0, PICKED: 0, ON_HOLD: 0, PACKED: 1, LABEL_PRINTED: 2, SHIPPED: 3, IN_TRANSIT: 4, RETURNED: 4, DELIVERED: 5, CANCELLED: 2,
+}
+/** Where a parcel is, in the words of the strip above the list. */
+const NOW_WORDS: Readonly<Record<string, string>> = {
+  DRAFT: 'To pick', READY_TO_PICK: 'To pick', PICKED: 'To pack', ON_HOLD: 'On hold', PACKED: 'Packed, no label', LABEL_PRINTED: 'Label printed', SHIPPED: 'Shipped', IN_TRANSIT: 'On the way', RETURNED: 'Returned', CANCELLED: 'Cancelled',
 }
 
 const hoursBetween = (from: string | null | undefined, now: Date): number | null =>
@@ -63,7 +68,8 @@ export function stageSteps(row: ShipRow, now: Date): MilestoneStep[] {
   }
   return STEPS.map((label, i) => ({
     id: label,
-    label,
+    // A state that Nexus does not know (api sendcloud-status.ts): it moves, and the timeline has the carrier's own words.
+    label: i !== cur ? label : row.status === 'SHIPPED' && row.lastTrackingCode === 'MOVED_UNKNOWN' ? 'It moves' : NOW_WORDS[row.status] ?? label,
     state: allDone || i < cur ? 'done' : 'todo',
     current: i === cur || undefined,
     since: i === cur || (allDone && i === STEPS.length - 1) ? since : undefined,
@@ -90,6 +96,8 @@ const PROBLEM: Readonly<Record<ExceptionReason, { text: string; tone: PillTone }
   DELIVERY_ATTEMPTED: { text: 'Delivery attempted', tone: 'warning' },
   RETURNED_TO_SENDER: { text: 'Returned to sender', tone: 'danger' },
   RETURNED: { text: 'Returned', tone: 'danger' },
+  LABEL_STILL_PAID: { text: 'Cancelled, label paid', tone: 'danger' },
+  LABEL_OUTDATED: { text: 'New address', tone: 'danger' },
   UPLOAD_FAILED: { text: 'Upload failed', tone: 'danger' },
   EXCEPTION: { text: 'Carrier exception', tone: 'danger' },
 }
@@ -142,6 +150,8 @@ export const SHIP_REASONS = [
   { id: 'upload', label: 'Upload failed', tone: 'bad', api: ['UPLOAD_FAILED'] },
   { id: 'returned', label: 'Returned', tone: 'neutral', api: ['RETURNED', 'RETURNED_TO_SENDER'] },
   { id: 'attempted', label: 'Attempted', tone: 'seq-3', api: ['DELIVERY_ATTEMPTED'] },
+  { id: 'label_paid', label: 'Cancelled, label paid', tone: 'bad', api: ['LABEL_STILL_PAID'] },
+  { id: 'address', label: 'New address after the label', tone: 'warn', api: ['LABEL_OUTDATED'] },
   { id: 'carrier', label: 'Carrier exception', tone: 'seq-2', api: ['EXCEPTION'] },
 ] as const satisfies ReadonlyArray<{ id: string; label: string; tone: string; api: readonly ExceptionReason[] }>
 
@@ -157,8 +167,8 @@ export function reasonApi(id: ShipReason): string {
 /** The reason bar's parts from the pipeline read; null when the read has no split (an older API, or past its row cap). */
 export function reasonSegments(byReason: Partial<Record<string, number>> | null | undefined) {
   if (!byReason) return null
-  // The board's five parts; a carrier exception shows only when there is one (Σ of the parts = the tab, always).
-  return SHIP_REASONS.filter((r) => r.id !== 'carrier' || r.api.some((k) => (byReason[k] ?? 0) > 0)).map((r) => ({
+  // The board's five parts; a carrier exception, a label of a cancelled order and a new address show only when there is one (Σ of the parts = the tab, always).
+  return SHIP_REASONS.filter((r) => !['carrier', 'label_paid', 'address'].includes(r.id) || r.api.some((k) => (byReason[k] ?? 0) > 0)).map((r) => ({
     id: r.id,
     label: r.label,
     tone: r.tone,

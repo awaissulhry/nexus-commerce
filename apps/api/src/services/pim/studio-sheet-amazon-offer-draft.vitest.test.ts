@@ -174,3 +174,27 @@ describe('the product sheet — an Amazon offer price', () => {
     expect(await queued(ids.live)).toBe(0)
   }))
 })
+
+describe('🔴 a price in pounds under a floor typed in euro (50 euro, £40.00 today): the sheet asks once, and nothing is saved before the yes', () => {
+  it.each([['OD-UK-LIVE', true], ['OD-UK-NEW', false]] as const)('%s', (sku, live) => scoped(async () => {
+    if (live) {
+      await prisma.marketplace.create({ data: { channel: 'AMAZON', code: 'UK', name: 'United Kingdom', currency: 'GBP', region: 'UK', language: 'en', languages: ['en'], marketplaceId: 'A1F83G8C2ARO7P' } as never })
+      await prisma.categorySchema.create({ data: { channel: 'AMAZON', marketplace: 'UK', productType: 'OUTERWEAR', schemaVersion: 'fixture', schemaDefinition: AMAZON_DEFINITION as never, expiresAt: new Date('2099-01-01') } })
+      await prisma.fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'GBP', rate: 0.8, asOf: new Date('2026-12-01') } })
+    }
+    const { id } = await prisma.product.create({ data: { sku, name: sku, basePrice: 100, minPrice: 50, productType: 'OUTERWEAR' } as never })
+    const listing = (await prisma.channelListing.create({ data: { channel: 'AMAZON', marketplace: 'UK', channelMarket: 'AMAZON_UK', region: 'UK', channelConnectionId: account, productId: id, price: 90, priceOverride: 90, followMasterPrice: false,
+      listingStatus: live ? 'ACTIVE' : 'DRAFT', isPublished: live, externalListingId: live ? 'B0UK' : null } as never })).id
+    const now = () => prisma.channelListing.findUniqueOrThrow({ where: { id: listing } }), before = await now()
+    const save = async (value: number, yes?: ['LOW']) => applyProductBulkEdits({ changes: [{ id, field: `attr_${PRICE}`, value, target: 'channel', intent: 'set' }], expectedVersion: (await now()).version,
+      marketplaceContexts: [{ channel: 'AMAZON', marketplace: 'UK', locale: 'en', aliasKey: '' }], ...(yes ? { yes } : {}) } as never,
+    { formulaCascade: false, contentPerRow: true, userId: 'sheet@test', logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } } as never).then(() => 'saved', (e) => (e instanceof ProductBulkError ? { status: e.statusCode, ...e.details } : Promise.reject(e)))
+    expect(await save(39)).toMatchObject({ status: 400, code: 'PRICE_ASK', ask: '£39.00 is under your floor of €50.00, that is £40.00 today. Write it all the same?', error: expect.stringContaining('Nothing was changed.') })
+    expect(await now()).toEqual(before)
+    expect(await save(39, ['LOW'])).toBe('saved')
+    const after = await now(), kept = readAmazonOfferDraft(after.platformAttributes)?.leaves.our_price?.value ?? null
+    expect([Number(after.price), kept]).toEqual(live ? [90, { pin: 39 }] : [39, null])
+    // Over the floor nobody is asked.
+    expect(await save(41)).toBe('saved')
+  }))
+})

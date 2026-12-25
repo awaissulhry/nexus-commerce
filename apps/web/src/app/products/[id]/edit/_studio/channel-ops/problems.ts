@@ -82,7 +82,7 @@ function causeOf(m: Missing): Cause {
   if (m.kind === 'category-unset' || (m.requiredEmpty && m.field === 'categoryId')) return { id: 'category', fix: 'sheet', title: () => 'No category is chosen',
     text: () => 'Choose one in Categories. The rules of the channel come with it.' }
   if (m.kind === 'rules-missing' || NO_RULES.test(m.reason)) return { id: 'rules', fix: 'sheet', title: () => 'The channel’s rules are not known',
-    text: () => 'Nexus cannot check these places until it has the rules. Open the place and choose Download rules.' }
+    text: () => 'Nexus cannot check these places until it has the rules. Open the place and press the Load button at the top.' }
   if (TOO_LONG.test(m.reason)) return { id: `long:${m.field}`, fix: 'sheet', title: () => `${label} is too long`, text: s => `The most is ${list(s.limits)}.` }
   if (m.requiredEmpty || EMPTY.test(m.reason)) return { id: `${EMPTY_CAUSE}${m.field}`, fix: 'sheet', title: () => `${label} is empty`, text: () => 'The channel needs it.' }
   // A refused value (wrong check digit, a choice the channel does not know) keeps its own sentence: it says what is wrong.

@@ -59,6 +59,10 @@ export interface ShipGridContext {
   ship: (row: ShipRow) => void
   reprint: (row: ShipRow) => void
   voidOne: (row: ShipRow) => void
+  /** A cancelled order: a person saw at the carrier that its label is void. */
+  labelSettled: (row: ShipRow) => void
+  /** The buyer has a new address at the shop: a person says that the label is right all the same. */
+  labelRight: (row: ShipRow) => void
   openOrder: (orderId: string) => void
   /** Exceptions and Trash: the row's steps (useExcTrashSteps). */
   retry: (row: ShipRow) => void

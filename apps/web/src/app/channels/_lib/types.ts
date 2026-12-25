@@ -3,6 +3,8 @@ export type Tone = 'success' | 'danger' | 'warning' | 'neutral'
 export interface DeskAccount {
   id: string; channel: string; channelName: string; name: string; kind: 'shop' | 'ads'; isMain: boolean; color: string | null; sub: string
   state: 'SIGN_IN_ENDED' | 'PROBLEMS' | 'WEAK' | 'ENDS_SOON' | 'OK' | 'NOT_CHECKED' | 'NOT_CONNECTED'; word: string; tone: Tone; problems: number; ownedElsewhere: boolean
+  /** Orders of it that Nexus could not take in; they stand in Orders › Needs you. null = not known now. */
+  ordersNotTaken?: number | null
 }
 export interface May { send: boolean; fix: boolean; connect: boolean; manage: boolean; jobs: boolean; history: boolean; raw: boolean }
 export interface DeskView { accounts: DeskAccount[]; toConnect: Array<{ channel: string; channelName: string }>; toSolve: number; readAt: string; may: May }
@@ -49,7 +51,7 @@ export interface ActivityDetail {
 
 export interface KeyView { id: 'signIn' | 'short' | 'app'; name: string; what: string; endsAt: string | null; since: string | null; hasEnd: boolean; tone: 'good' | 'warn' | 'bad' }
 /** An Amazon market before it goes off or on: what is open there. `held` = why it cannot go off. */
-export interface MarketLook { market: string; name: string; on: boolean; live: number; openOrders: number; openReturns: number; held: string | null; offSince: string | null }
+export interface MarketLook { market: string; name: string; on: boolean; live: number; openOrders: number; openReturns: number; held: string | null; offSince: string | null; /** It goes on: its orders since then are read too. */ readsSince: string | null }
 export interface ConnectionView {
   keys: KeyView[]; checkedAt: string | null
   account: { name: string; nameThere: string | null; color: string | null; isMain: boolean; business: string | null; connectedAt: string; connectedBy: string | null; listings: number; region: string | null; managedBy: string; lastError: { at: string | null; words: string } | null }

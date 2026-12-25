@@ -24,6 +24,10 @@ export interface PriceCell {
   ceilingCents: number | null
   /** The floor of the product cannot be looked at here: no rate for the money of this market today. */
   noRate?: true
+  /** The typed floor and ceiling are in other money than this market: they move with the rate, so they are a question here and no wall. */
+  limitsAsk?: true
+  /** With `limitsAsk`, when a typed floor counts: the smallest margin of the product, worked out in this money. That one stays a wall. */
+  marginCents?: number
   buyBox?: 'WON' | 'LOST'
   sellerCents?: number
   winCents?: number | null
@@ -75,6 +79,8 @@ export interface PriceCheck {
   ask?: string
   /** `ask` is about a floor that nobody could look at: no rate for this money today. */
   noRate?: true
+  /** `ask` is about the typed floor or ceiling with the rate of today. */
+  limitsAsk?: true
 }
 export type Yes = 'MANY' | 'COMMA' | 'LOW'
 export interface PriceSaved {
@@ -170,6 +176,7 @@ export interface PlanLine {
   useCents?: number
   ask?: string
   noRate?: true
+  limitsAsk?: true
 }
 export interface PlanAnswer {
   lines: PlanLine[]
@@ -186,10 +193,12 @@ export interface EndAnswer { ended: boolean; undoId?: string | null; failed: Arr
 // ── Auto-pricing ──
 export interface RuleParams { amountCents?: number; percent?: number; days?: number; everyDays?: number }
 export interface RuleField { key: keyof RuleParams; label: string; unit: 'money' | 'percent' | 'days'; from: number; to: number; start: number }
-export interface RuleKind { kind: string; name: string; never: string; channels: string[]; fields: RuleField[] }
+export interface RuleKind { kind: string; name: string; never: string; channels: string[]; fields: RuleField[]; /** Why this person cannot use this kind. */ held?: string }
 export interface RuleRow {
   id: string; kind: string | null; name: string; words: string; never: string; on: boolean; params: RuleParams; markets: string[]; types: string[]; productIds: string[]
   whereNames: string[]; forWhat: string; prices: number; sizes: number; waits: number; state: string; lastLook: string | null
+  /** The rule works with the cost and this person may not see money: they switch it, another person changes it. */
+  costHidden?: true
 }
 export interface WaitingRow {
   ids: string[]; name: string; colour: string | null; photo: string | null; sizes: string[]; column: string; where: string; currency: string

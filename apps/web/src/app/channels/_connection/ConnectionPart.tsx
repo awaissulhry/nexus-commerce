@@ -139,7 +139,7 @@ export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onCh
         ]} />
       </section>
 
-      <section className={s.card} aria-label="Rights">
+      <section className={`${s.card} ${s.rightsCard}`} aria-label="Rights">
         <header><h3>What Nexus may do</h3>{c.rights.length > 0 && <span className={s.muted}>{has} of {c.rights.length}</span>}</header>
         {c.rights.length === 0 ? <p className={s.quiet}>{account.channelName} gives rights to the app of Nexus, not to each sign-in. Nexus cannot list them here.</p> : (
           <ul className={s.rights}>

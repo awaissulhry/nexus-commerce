@@ -28,6 +28,8 @@ export interface CompanyValues {
   signature: string; orderText: string; sender: string
   approval: ApprovalMode; approvalCents: number | null; approver: string
   market: string
+  /** How the shop calls "pay on delivery", with commas (services/orders/unpaid.ts knows the usual names). */
+  payOnDelivery: string
   /** The time zone that a person chose; '' = the time of the country, which then goes with the country. */
   timeZone: string
 }
@@ -89,7 +91,7 @@ function valuesOf(account: Account | null, brand: Brand): CompanyValues {
     vat: s(brand.piva), taxCode: s(brand.codiceFiscale), sdi: s(brand.sdiCode), pec: s(brand.pecEmail), vatScheme: s(brand.vatScheme), oldTaxNumber: s(brand.taxId),
     signature: s(brand.signatureBlockText), orderText: s(brand.defaultPoNotes), sender: s(brand.factoryEmailFrom),
     approval: brand.requireApprovalForPo ? 'always' : brand.poApprovalThresholdCents === null ? 'never' : 'over', approvalCents: brand.poApprovalThresholdCents, approver: s(brand.poApprovalApproverEmail),
-    market: s(account?.primaryMarketplace), timeZone: account && clockOf(account).how === 'CHOSEN' && account.timezone !== timeOf(account.country) ? account.timezone : '',
+    market: s(account?.primaryMarketplace), payOnDelivery: (account?.payOnDeliveryNames ?? []).join(', '), timeZone: account && clockOf(account).how === 'CHOSEN' && account.timezone !== timeOf(account.country) ? account.timezone : '',
   }
 }
 
@@ -121,10 +123,12 @@ const BRAND_FIELD: Partial<Record<CompanyField, keyof BrandSettingsInput>> = {
   signature: 'signatureBlockText', orderText: 'defaultPoNotes', sender: 'factoryEmailFrom', approver: 'poApprovalApproverEmail',
 }
 const ADDRESS: readonly CompanyField[] = ['street', 'street2', 'postcode', 'city', 'province', 'country']
-const FIELDS = new Set<string>([...Object.keys(ACCOUNT_FIELD), ...Object.keys(BRAND_FIELD), 'approval', 'approvalCents', 'timeZone'])
+const FIELDS = new Set<string>([...Object.keys(ACCOUNT_FIELD), ...Object.keys(BRAND_FIELD), 'approval', 'approvalCents', 'timeZone', 'payOnDelivery'])
 const FASTER = { ok: false as const, status: 409 as const, error: 'Somebody else changed the company in between. Reload the page, then change it again.' }
+/** "Contrassegno, Nachnahme" as a list: each name once, whatever its capitals. */
+const namesOf = (text: string): string[] => text.split(/[,;\n]/).map((n) => n.trim()).filter((n, i, all) => n && all.findIndex((x) => x.toLowerCase() === n.toLowerCase()) === i)
 /** What a row holds that was never there: the first save can go back to it. */
-const BORN = { businessName: '', addressLine1: '', addressLine2: '', city: '', state: '', postalCode: '', country: 'US', timezone: BORN_ZONE, timezoneSince: null, primaryMarketplace: null }
+const BORN = { businessName: '', addressLine1: '', addressLine2: '', city: '', state: '', postalCode: '', country: 'US', timezone: BORN_ZONE, timezoneSince: null, primaryMarketplace: null, payOnDeliveryNames: [] as string[] }
 export type SaveCompany = { ok: true; view: CompanyView } | { ok: false; status: 400 | 409; error: string; fields?: Partial<Record<CompanyField, string>> }
 
 export async function saveCompany(input: Record<string, unknown>, version: string, seesMoney: boolean): Promise<SaveCompany> {
@@ -136,7 +140,7 @@ export async function saveCompany(input: Record<string, unknown>, version: strin
   for (const [key, raw] of Object.entries(input)) {
     if (!FIELDS.has(key)) continue
     const field = key as CompanyField
-    const value = field === 'approvalCents' ? (raw === null || raw === '' ? null : Math.round(Number(raw))) : String(raw ?? '').trim()
+    const value = field === 'approvalCents' ? (raw === null || raw === '' ? null : Math.round(Number(raw))) : field === 'payOnDelivery' ? namesOf(String(raw ?? '')).join(', ') : String(raw ?? '').trim()
     if (now[field] === value) continue
     ;(next as unknown as Record<string, unknown>)[field] = value
     changed.add(field)
@@ -146,6 +150,7 @@ export async function saveCompany(input: Record<string, unknown>, version: strin
   for (const f of ADDRESS) if (changed.has(f) && next[f] !== null && String(next[f]).length > 200) fields[f] = 'At most 200 letters.'
   if (!BUSINESS_COUNTRIES.includes(next.country)) fields.country = 'Choose a country.'
   if (next.market && !BUSINESS_COUNTRIES.includes(next.market)) fields.market = 'Choose a market.'
+  if (changed.has('payOnDelivery') && (namesOf(next.payOnDelivery).length > 10 || namesOf(next.payOnDelivery).some((n) => n.length > 60))) fields.payOnDelivery = 'At most 10 names, each at most 60 letters.'
   if (next.timeZone && !isZone(next.timeZone)) fields.timeZone = 'Choose a time zone.'
   if (next.timeZone === timeOf(next.country)) next.timeZone = ''
   if (!['never', 'over', 'always'].includes(next.approval)) fields.approval = 'Choose one of the three.'
@@ -164,6 +169,7 @@ export async function saveCompany(input: Record<string, unknown>, version: strin
 
   const accountData: Record<string, unknown> = {}
   for (const [field, column] of Object.entries(ACCOUNT_FIELD)) if (changed.has(field as CompanyField)) accountData[column] = field === 'market' ? next.market || null : next[field as CompanyField]
+  if (changed.has('payOnDelivery')) accountData.payOnDeliveryNames = namesOf(next.payOnDelivery)
   // The country that the form shows is the country that is saved, also when nobody touched it: a new row is born with "US".
   if (Object.keys(accountData).length > 0 && next.country !== account?.country) accountData.country = next.country
   // The time zone goes with it. New York is also what a row is born with, so a person who says "United States" says New York.

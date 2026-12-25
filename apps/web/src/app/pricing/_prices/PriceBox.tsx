@@ -15,15 +15,18 @@ export function NewPriceWords({ list, view, cents, column, armed, onUse, onSend,
   /** The typed text is no price: why. */
   problem?: string | null; list: ReturnType<typeof listingsOf>; view: NewPrice; cents: number | null; column: PriceColumn; armed: boolean; touch?: boolean; onUse: (cents: number) => void; onSend: () => void
 }) {
+  const { master } = usePrices()
   const say = (v: number | null) => (v === null ? 'Not known' : money(v, column.currency))
   const sale = list.find((l) => l.cell.why === 'SALE')?.cell.sale
   const size = touch ? undefined : 'sm' as const
   if (view.state === 'WALL' || view.state === 'OVER' || view.state === 'LOW') {
     const loss = view.keepNew !== null && view.keepNew < 0, held = list.find((l) => l.cell.noRate)?.size
+    // The limit as it was typed, of the size whose limit counts.
+    const own = view.limit && list.find((l) => (view.limit === 'FLOOR' ? l.cell.floorCents : l.cell.ceilingCents) === (view.limit === 'FLOOR' ? view.floorCents : view.ceilingCents))?.size, typed = own ? (view.limit === 'FLOOR' ? own.floorCents : own.ceilingCents) : null
     return (
       <>
-        <p className={s.popBad}>{view.state === 'OVER' ? 'Over the ceiling. Not saved.' : view.state === 'WALL' ? 'Under the floor. Not saved.' : view.noRate ? `No rate for ${column.currency} today.` : loss ? 'You lose money with this price.' : 'Under the floor.'}</p>
-        <p>{view.state === 'OVER' ? <>The highest price here is <b>{say(view.useCents)}</b>.</> : view.noRate ? `Nexus cannot look at the ${held?.floorCents === null ? 'ceiling' : 'floor'} of this product here. Look at the price yourself.` : loss && view.useCents === null ? <>{say(cents)} loses {say(-view.keepNew!)} for each piece. No price on this market covers the costs.</> : <>{say(cents)} leaves {view.marginNew === null ? 'a margin that is not known' : `${pct(view.marginNew)} (${say(view.keepNew)})`}. {view.state === 'LOW' && loss && view.useCents !== view.floorCents ? 'All costs are covered from' : 'The lowest price here is'} <b>{say(view.useCents)}</b>.</>}</p>
+        <p className={s.popBad}>{view.state === 'OVER' ? 'Over the ceiling. Not saved.' : view.state === 'WALL' ? 'Under the floor. Not saved.' : view.noRate ? `No rate for ${column.currency} today.` : loss ? 'You lose money with this price.' : view.limit === 'CEILING' ? 'Over the ceiling.' : 'Under the floor.'}</p>
+        <p>{view.limit && typed !== null ? <>{view.marginNew === null ? '' : `${say(cents)} leaves ${pct(view.marginNew)} (${say(view.keepNew)}). `}Your {view.limit === 'FLOOR' ? 'floor' : 'ceiling'} is {money(typed, master)}, that is <b>{say(view.useCents)}</b> today.</> : view.state === 'OVER' ? <>The highest price here is <b>{say(view.useCents)}</b>.</> : view.noRate ? `Nexus cannot look at the ${held?.floorCents === null ? 'ceiling' : 'floor'} of this product here. Look at the price yourself.` : loss && view.useCents === null ? <>{say(cents)} loses {say(-view.keepNew!)} for each piece. No price on this market covers the costs.</> : <>{say(cents)} leaves {view.marginNew === null ? 'a margin that is not known' : `${pct(view.marginNew)} (${say(view.keepNew)})`}. {view.state === 'LOW' && loss && view.useCents !== view.floorCents ? 'All costs are covered from' : 'The lowest price here is'} <b>{say(view.useCents)}</b>.</>}</p>
         {view.unknown > 0 && <p className={s.popFoot}>{many(view.unknown, 'size has', 'sizes have')} no cost: not in this sum.</p>}
         <span className={s.popButtons}>
           {view.useCents !== null && <Button size={size} touch={touch} variant={view.state === 'LOW' ? 'primary' : undefined} onClick={() => onUse(view.useCents!)}>Use {say(view.useCents)}</Button>}

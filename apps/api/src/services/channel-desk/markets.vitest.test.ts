@@ -14,10 +14,10 @@ vi.mock('../../lib/queue.js', async () => (await import('../../test-support/fake
 
 import prisma from '../../db.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
-import { getActiveMarketplaceIdsFromDb } from '../amazon-orders.service.js'
+import { amazonOrdersService, getActiveMarketplaceIdsFromDb } from '../amazon-orders.service.js'
 import { activityCsv } from './activity-file.js'
 import { readConnection } from './connection.js'
-import { lookAtMarket, switchMarket } from './markets.js'
+import { gapOf, lookAtMarket, readTheTimeBetween, switchMarket } from './markets.js'
 
 const scoped = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
 let amazon = ''
@@ -62,6 +62,69 @@ describe('one market off and on', () => {
     await expect(switchMarket('IT', false, null)).rejects.toThrow('One market has to stay on')
     expect(await getActiveMarketplaceIdsFromDb()).toEqual(['MKT-IT'])
     await switchMarket('DE', true, null)
+  }))
+})
+
+describe('the orders of the time between', () => {
+  const DAY = 86_400_000
+  const asked: Array<{ since: number; markets?: string[] }> = []
+  let answer: { ordersFetched: number; errors: Array<{ orderId: string; error: string }> } = { ordersFetched: 0, errors: [] }
+  let meanwhile: (() => Promise<unknown>) | null = null
+  const history = async (code: string, on: boolean, daysAgo: number) => {
+    const { id } = await prisma.marketplace.findFirstOrThrow({ where: { channel: 'AMAZON', code } })
+    await prisma.marketplace.update({ where: { id }, data: { isActive: on } })
+    await prisma.auditLog.create({ data: { entityType: 'Marketplace', entityId: id, action: 'update', createdAt: new Date(Date.now() - daysAgo * DAY), metadata: { on } } })
+  }
+  beforeAll(async () => {
+    vi.spyOn(amazonOrdersService, 'syncNewOrders').mockImplementation(async (since, options) => { asked.push({ since: Math.round((Date.now() - since.getTime()) / DAY), markets: options?.marketplaceIds }); await meanwhile?.(); return answer as never })
+    // The tests above switched Germany: that is read first, so that only the new steps count.
+    await scoped(() => readTheTimeBetween())
+    asked.length = 0
+  })
+
+  it('🔴 a market that was never off is not read again; one that goes on again is read once, since the day it went off', () => scoped(async () => {
+    expect(await readTheTimeBetween()).toEqual([])
+    await history('SE', false, 5)
+    expect((await lookAtMarket('SE'))!.readsSince).toBe((await lookAtMarket('SE'))!.offSince)
+    expect(await readTheTimeBetween(), 'still off: nothing').toEqual([])
+    await switchMarket('SE', true, 'person-1')
+    answer = { ordersFetched: 7, errors: [] }
+    expect(await readTheTimeBetween()).toMatchObject([{ market: 'SE', orders: 7 }])
+    expect(await readTheTimeBetween(), 'the second reading').toEqual([])
+    expect(asked).toEqual([{ since: 5, markets: ['MKT-SE'] }])
+  }))
+  it('🔴 off and on twice before anybody read it: since the first day; a reading ends only what was before it began', () => {
+    const day = (n: number) => new Date(Date.UTC(2026, 10, n))
+    const step = (n: number, on: boolean) => ({ action: 'update', createdAt: day(n), metadata: { on } })
+    const read = (began: number, ended: number) => ({ action: 'orders-read', createdAt: day(ended), metadata: { readTo: day(began).toISOString() } })
+    expect(gapOf([step(1, false), step(2, true), step(5, false), step(6, true)])).toEqual({ offSince: day(1), owed: true })
+    expect(gapOf([step(1, false), step(2, true), read(3, 3)])).toEqual({ offSince: null, owed: false })
+    expect(gapOf([step(1, false), step(2, true), step(4, false), read(3, 5), step(6, true)])).toEqual({ offSince: day(4), owed: true })
+    expect(gapOf([]), 'nothing written: not owed').toEqual({ offSince: null, owed: false })
+  })
+  it('🔴 Amazon gives no answer: it is tried again', () => scoped(async () => {
+    asked.length = 0
+    await history('SE', false, 0); await history('SE', true, 0)
+    answer = { ordersFetched: 0, errors: [{ orderId: 'FETCH', error: 'Service unavailable' }] }
+    expect(await readTheTimeBetween()).toEqual([])
+    answer = { ordersFetched: 1, errors: [] }
+    expect(await readTheTimeBetween()).toHaveLength(1)
+    expect(asked).toHaveLength(2)
+  }))
+  it('🔴 a market that goes off while it is read has a new time between; nobody knows since when: 30 days back, never more', () => scoped(async () => {
+    await switchMarket('SE', false, null); await switchMarket('SE', true, null)
+    const start = new Date(Date.now() + 1)
+    await new Promise((done) => setTimeout(done, 5))
+    meanwhile = async () => { meanwhile = null; await switchMarket('SE', false, null) }
+    expect(await readTheTimeBetween(start)).toHaveLength(1)
+    expect((await lookAtMarket('SE'))!.offSince, 'off again, and that is not forgotten').toEqual(expect.any(String))
+
+    const { id } = await prisma.marketplace.create({ data: { channel: 'AMAZON', code: 'PL', name: 'Amazon PL', marketplaceId: 'MKT-PL', currency: 'EUR', region: 'EU', language: 'pl', languages: ['pl'], isActive: false } as never })
+    const unknown = (await lookAtMarket('PL'))!
+    expect([unknown.offSince, Math.round((Date.now() - Date.parse(unknown.readsSince!)) / DAY)]).toEqual([null, 30])
+    await prisma.auditLog.create({ data: { entityType: 'Marketplace', entityId: id, action: 'update', createdAt: new Date(Date.now() - 80 * DAY), metadata: { on: false } } })
+    const long = (await lookAtMarket('PL'))!
+    expect([long.offSince! < long.readsSince!, Math.round((Date.now() - Date.parse(long.readsSince!)) / DAY)]).toEqual([true, 30])
   }))
 })
 

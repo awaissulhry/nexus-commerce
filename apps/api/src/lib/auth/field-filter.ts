@@ -2,68 +2,45 @@
  * Phase S2 (RBAC engine) — the one field-level financial filter.
  *
  * Runs as a `preSerialization` hook so it sees the raw response OBJECT
- * before Fastify serializes it: restricted money fields are deleted for
+ * before Fastify serializes it: restricted money fields are left out for
  * callers who lack the matching `financials.*` permission, so they never
  * reach the wire (master prompt §3.3). Because it recurses, it also strips
  * money smuggled inside JSON blobs (AuditLog.before/after, amazonMetadata,
  * PO snapshots) — the bypass channels S0 flagged.
  *
+ * It works on a COPY (25 December 2026): deleting inside the answer itself
+ * changed what a cache keeps for the next person, and threw on a frozen table
+ * (the A+ editor stayed grey for everybody without the money right).
+ *
+ * What is money: RESTRICTED_FIELDS (financial-fields.ts, by name) and
+ * answer-money.ts (a general name at one address, a field named in a value).
+ *
  * Gated to enforce mode: in shadow it is a no-op, so deploying it can't
  * strip fields from the still-unauthenticated app. SSE payloads bypass
- * serialization; export writers bypass the hook — both must call
- * filterFinancialPayload() directly (integration points, S2 follow-up).
+ * serialization; export writers and finished text (JSON.stringify, CSV, PDF)
+ * bypass the hook — they must call moneyFilteredFor() themselves.
  */
 
 import type { FastifyRequest } from 'fastify'
+import { moneyAt, valueIsMoney } from './answer-money.js'
 import { RESTRICTED_FIELDS } from './financial-fields.js'
 import type { ResolvedPermissions } from './rbac.js'
 import { FIELDS } from '@nexus/shared/permissions'
 
-const MAX_DEPTH = 12
+/** Deeper than any answer. What is deeper was not looked at, so it is not handed out. */
+const MAX_DEPTH = 100
 
-function walk(value: unknown, perms: Set<string>, depth: number): unknown {
-  if (value == null || depth > MAX_DEPTH) return value
-  if (Array.isArray(value)) {
-    for (let i = 0; i < value.length; i++) value[i] = walk(value[i], perms, depth + 1)
-    return value
-  }
-  if (typeof value === 'object') {
-    const obj = value as Record<string, unknown>
-    for (const key of Object.keys(obj)) {
-      const gate = RESTRICTED_FIELDS[key]
-      if (gate && !perms.has(gate)) {
-        delete obj[key]
-        continue
-      }
-      obj[key] = walk(obj[key], perms, depth + 1)
-    }
-    return obj
-  }
-  return value
+/** Leave out the restricted financial fields the caller can't see. Owners and `financials.view` holders see everything. */
+export function filterFinancialPayload(payload: unknown, resolved: ResolvedPermissions, address?: string): unknown {
+  return financialPayloadCopy(payload, resolved, address === undefined ? undefined : moneyAt(address))
 }
 
 /**
- * Strip restricted financial fields the caller can't see. Mutates + returns
- * the payload. Owners and `financials.view` holders see everything.
- */
-export function filterFinancialPayload(
-  payload: unknown,
-  resolved: ResolvedPermissions,
-): unknown {
-  if (resolved.isOwner) return payload
-  if (resolved.permissions.has(FIELDS.financialsView)) return payload // implies all grains
-  if (payload == null || typeof payload !== 'object') return payload
-  return walk(payload, resolved.permissions, 0)
-}
-
-/**
- * The same strip as {@link filterFinancialPayload}, on a copy. The approval gate needs it: it stores the
- * raw preview (each reader is filtered when the row is read) and hands the caller a filtered one.
+ * The strip, on a copy: the payload itself is never changed. The approval gate stores the raw preview (each reader is
+ * filtered when the row is read) and hands the caller a filtered one.
  *
- * Only plain objects and arrays are copied. Decimal, Date and other class instances are returned as they
- * are, so a copy serializes exactly like the original. `extra` names tool-specific money keys that the
- * shared registry does not (an agent tool's `revenue`). Below MAX_DEPTH nothing is returned: a value this
- * filter could not inspect is not handed out.
+ * Decimal, Date and everything else that writes itself (toJSON) is returned as it is, so a copy serializes exactly like the
+ * original. `extra` names money keys that the shared registry does not (an agent tool's `revenue`, a general name of one address).
  */
 export function financialPayloadCopy<T>(
   payload: T,
@@ -85,9 +62,10 @@ function copyWalk(
   if (value == null || typeof value !== 'object') return value
   if (depth > MAX_DEPTH) return undefined
   if (Array.isArray(value)) return value.map((item) => copyWalk(item, perms, extra, depth + 1))
-  const proto = Object.getPrototypeOf(value)
-  if (proto !== Object.prototype && proto !== null) return value
+  if (typeof (value as { toJSON?: unknown }).toJSON === 'function' || ArrayBuffer.isView(value)) return value
   const out: Record<string, unknown> = {}
+  const named = valueIsMoney(value as Record<string, unknown>, extra)
+  const kept = named && !perms.has(named.right) ? named.holds : null
   for (const [key, item] of Object.entries(value)) {
     // Own keys only: a payload key named `constructor` must not match Object.prototype.
     const gate = own(RESTRICTED_FIELDS, key)
@@ -95,7 +73,7 @@ function copyWalk(
       : extra && own(extra, key)
         ? extra[key]
         : undefined
-    if (gate && !perms.has(gate)) continue
+    if ((gate && !perms.has(gate)) || kept?.(key)) continue
     out[key] = copyWalk(item, perms, extra, depth + 1)
   }
   return out
@@ -107,7 +85,8 @@ const filtering = () => process.env.NEXUS_RBAC_MODE === 'enforce' || process.env
 
 /**
  * The same strip for one route plugin whose answers carry money under a key the shared registry does not name
- * (`extra`: key → the permission that reveals it). Registered on the plugin, it runs after the global hook.
+ * (`extra`: key → the permission that reveals it). For the ads areas, which keep their own lists; every other area stands in
+ * answer-money.ts. Registered on the plugin, it runs after the global hook.
  */
 export function financialFilterHookWith(extra: Readonly<Record<string, string>>) {
   return async (req: FastifyRequest, _reply: unknown, payload: unknown): Promise<unknown> =>
@@ -120,9 +99,13 @@ export async function financialFilterHook(
   _reply: unknown,
   payload: unknown,
 ): Promise<unknown> {
-  if (process.env.NEXUS_RBAC_MODE !== 'enforce' && process.env.NEXUS_WORKSPACES_ENABLED !== '1') return payload
+  return moneyFilteredFor(req, payload)
+}
+
+/** What the hook does, for an answer that becomes finished text (a file) before the hook could see it. */
+export function moneyFilteredFor(req: FastifyRequest, payload: unknown): unknown {
+  if (!filtering()) return payload
   // Reuse the perms the RBAC gate already resolved this request; absent
   // (no session / PUBLIC route) → no financial perms → strip everything.
-  const resolved = req.__rbacResolved ?? NO_PERMS
-  return filterFinancialPayload(payload, resolved)
+  return filterFinancialPayload(payload, req.__rbacResolved ?? NO_PERMS, req.routeOptions?.url ?? req.url)
 }

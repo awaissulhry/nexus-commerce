@@ -1,5 +1,6 @@
 'use client'
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Banner, Drawer, Field, Listbox, OrderedList, ProgressBar } from '@/design-system/components'
@@ -85,7 +86,7 @@ export function OrderRules() {
         { key: 'actions', label: '', render: r => <><Button size="sm" onClick={() => { setReview(null); setDraft(structuredClone(r)) }}>Change</Button><Button size="sm" onClick={() => void preview(r.id, null)}>Review removal</Button></> },
       ]} />}
     </div>
-    <Drawer open={!!draft || !!review} onClose={close} width={760} title={discard ? 'Discard presentation-rule draft?' : review ? 'Review affected listings' : 'Presentation rule'} footer={!discard && draft && <Button variant="primary" disabled={busy || !draft.name.trim()} onClick={() => void preview(draft.id, draft)}>{busy ? 'Preparing review…' : 'Review affected listings'}</Button>}>
+    <Drawer open={!!draft || !!review} onClose={close} width={760} title={discard ? 'Discard presentation-rule draft?' : review ? 'Review affected listings' : 'Presentation rule'} footer={!discard && draft && <Button variant="primary" disabled={busy || !draft.name.trim()} onClick={() => void preview(draft.id, draft)}><SteadyWords now={busy ? 'Preparing review…' : 'Review affected listings'} all={['Preparing review…', 'Review affected listings']} /></Button>}>
       <div style={{ display: 'grid', gap: 'var(--nds-space-12)', padding: 'var(--nds-space-16)', minWidth: 0 }}>
         {discard ? <>
           <Banner tone="warning">Your draft has not been saved or activated.</Banner>

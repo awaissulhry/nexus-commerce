@@ -1,919 +1,187 @@
 'use client'
 
 /**
- * W2.10 — Attribute admin (groups + attributes + options).
- *
- * Two-column master-detail. Left rail: AttributeGroup list with
- * counts + "New group" CTA. Right pane: attributes filtered to the
- * selected group, with type chips + counts (options / family
- * attachments). Click an attribute → side drawer with options
- * editor (only for select / multiselect).
- *
- * Splitting groups vs attributes vs options into separate pages
- * would be Akeneo's structure, but Salesforce/Airtable density
- * (per the user's feedback_visibility_over_minimalism memory) is
- * one-glance overview. This page packs all three into one screen
- * the operator can scan.
- *
- * What's NOT here yet:
- *   - Validation JSON editor (per-type forms with min/max/pattern
- *     for text/number, etc.) — basic create only stores type +
- *     code + label; W2.10b adds the editor.
- *   - Reference-entity picker for type=reference attributes —
- *     tables for those land in W2.x.
- *   - Inline edit on attribute label/sortOrder — uses a row
- *     "Edit" button → modal for now.
+ * Settings › Catalog set-up › Attributes: the fields a product can have, in groups, with their choices.
+ * One window for an attribute (name, group, choices, archive, delete) in place of three; a press on a line opens it.
+ * New build of 25 December 2026; every action of the page before is here, and new: change a name, a group or a choice, archive and bring
+ * back, who uses it, search, and the ones that nothing uses.
  */
+import { useEffect, useMemo, useState } from 'react'
+import { Archive, ListTree, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Banner, EmptyState, Field, Listbox, Modal } from '@/design-system/components'
+import { Button, Checkbox, FilterChip, Input, Skeleton, Tag, Textarea } from '@/design-system/primitives'
+import { SteadyWords } from '../../../_shared/steady-words/SteadyWords'
+import { PlainList, type PlainColumn } from '../../../_shared/plain-list/PlainList'
+import { send, useRead } from '../../../channels/_lib/api'
+import { plural } from '../../../channels/_lib/words'
+import { useUndo } from '../../../marketing/content/_parts/useUndo'
+import { partStyles as p } from '../../_parts/Lines'
+import { AskWindow, type Ask } from '../../_parts/windows'
+import { codeFrom, codeProblem, hasChoices, KINDS, kindWords, refusalWords } from '../catalogWords'
+import { attributesShown, changeBody, codeOf, countOf, createBody, formOf, marksOf, newForm, NO_FILTER, perLanguageHeld, usageWords, whyHeld, type AttributeForm, type AttributeRow, type ChoiceRow, type GroupRow, type Show, type UsageRow } from './attributesModel'
+import c from './attributes.module.css'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import {
-  AlertCircle,
-  Plus,
-  Tag,
-  Trash2,
-  X,
-} from 'lucide-react'
-import { Button } from '@/components/ui/Button'
-import { IconButton } from '@/components/ui/IconButton'
-import { Modal, ModalFooter } from '@/components/ui/Modal'
-import { useConfirm } from '@/components/ui/ConfirmProvider'
-import { useToast } from '@/components/ui/Toast'
-import { useTranslations } from '@/lib/i18n/use-translations'
-import { getBackendUrl } from '@/lib/backend-url'
-import { cn } from '@/lib/utils'
-import { Listbox } from '@/design-system/components/Listbox'
-import '@/design-system/styles/tokens.css'
-import '@/design-system/styles/components.css'
+type Open = { what: 'attribute'; row: AttributeRow | null } | { what: 'group'; row: GroupRow | null }
 
-export interface AttributeGroupRow {
-  id: string
-  code: string
-  label: string
-  description: string | null
-  sortOrder: number
-  _count?: { attributes: number }
-}
+export default function AttributesClient() {
+  const groups = useRead<{ groups: GroupRow[] }>('/attribute-groups'), list = useRead<{ attributes: AttributeRow[] }>('/attributes'), used = useRead<{ attributes: UsageRow[] }>('/attributes/usage')
+  const { done, failed } = useUndo(false)
+  const [show, setShow] = useState<Show>(NO_FILTER), [open, setOpen] = useState<Open | null>(null), [ask, setAsk] = useState<Ask | null>(null)
+  const all = list.data?.attributes ?? null, own = groups.data?.groups ?? null
+  const usage = useMemo(() => (used.data ? new Map(used.data.attributes.map((one) => [one.code, one])) : null), [used.data])
+  const rows = useMemo(() => all && attributesShown(all, show, usage), [all, show, usage])
+  const reload = () => { void groups.reload(); void list.reload(); void used.reload() }
+  const columns = useMemo<PlainColumn<AttributeRow>[]>(() => [
+    { id: 'name', head: 'Attribute', grow: 1.4, min: 200, first: 'asc', by: (a) => a.label, phone: 'title', draw: (a) => <span className={p.name}><b className={c.cut} title={a.description ?? undefined}>{a.label}</b><span className={`${p.sub} ${p.mono} ${c.cut}`}>{a.code}</span></span> },
+    { id: 'kind', head: 'Kind', grow: 1, min: 170, by: (a) => kindWords(a.type), draw: (a) => <span className={p.name}><span>{kindWords(a.type)}</span>{marksOf(a).length > 0 && <span className={`${p.sub} ${c.cut}`}>{marksOf(a).join(', ')}</span>}</span> },
+    { id: 'group', head: 'Group', grow: 1, min: 140, by: (a) => a.group?.label ?? null, draw: (a) => a.group?.label ?? '—' },
+    { id: 'choices', head: 'Choices', width: 96, number: true, by: (a) => (hasChoices(a.type) ? a._count?.options ?? 0 : null), draw: (a) => (hasChoices(a.type) ? a._count?.options || <span className={p.warn}>none</span> : <span className={p.quiet}>—</span>) },
+    { id: 'families', head: 'Families', width: 96, number: true, help: 'How many families ask for it', by: (a) => a._count?.familyAttributes ?? 0, draw: (a) => a._count?.familyAttributes ?? 0 },
+    { id: 'channels', head: 'Used by', grow: 1, min: 140, help: 'The channels you sell on that take this attribute', by: (a) => usageWords(a, usage).words, draw: (a) => { const said = usageWords(a, usage); return a.archivedAt ? <Tag tone="neutral">Archived</Tag> : <span className={said.quiet ? p.quiet : undefined}>{said.words}</span> } },
+  ], [usage])
+  const only = (what: 'archived' | 'unused') => setShow((old) => ({ ...old, only: old.only === what ? null : what }))
+  const chosen = own?.find((one) => one.id === show.group) ?? null, archived = all ? countOf(all, { only: 'archived' }, usage) : 0, unused = all ? countOf(all, { only: 'unused' }, usage) : 0
+  const problem = list.error ?? groups.error
+  const add = <Button size="sm" variant="primary" heldReason={own?.length === 0 ? 'Make a group first.' : null} onClick={() => setOpen({ what: 'attribute', row: null })}><Plus size={13} aria-hidden /> New attribute</Button>
+  const empty = problem && !all ? <EmptyState title="The attributes could not be read" description={problem} action={<Button size="sm" onClick={reload}>Try again</Button>} />
+    : own?.length === 0 ? <EmptyState icon={<ListTree size={20} aria-hidden />} title="No group yet" description="Attributes stand in groups, for example “Safety” or “Size and fit”. Make the first group, then its attributes." action={<Button size="sm" variant="primary" onClick={() => setOpen({ what: 'group', row: null })}>New group</Button>} />
+      : all?.length === 0 ? <EmptyState icon={<ListTree size={20} aria-hidden />} title="No attribute yet" action={add} />
+        : <EmptyState title="No attribute found" action={<Button size="sm" onClick={() => setShow(NO_FILTER)}>Show all attributes</Button>} />
+  const say = (words: string) => { setOpen(null); reload(); done(words) }
 
-export interface AttributeRow {
-  id: string
-  code: string
-  label: string
-  description: string | null
-  groupId: string
-  type: string
-  validation: unknown
-  defaultValue: unknown
-  localizable: boolean
-  scope: string
-  sortOrder: number
-  group?: { id: string; code: string; label: string }
-  _count?: { options: number; familyAttributes: number }
-}
-
-interface AttributeOption {
-  id: string
-  code: string
-  label: string
-  metadata: unknown
-  sortOrder: number
-}
-
-interface Props {
-  initialGroups: AttributeGroupRow[]
-  initialAttributes: AttributeRow[]
-  initialError: string | null
-}
-
-const CODE_PATTERN = /^[a-z][a-z0-9_]{0,63}$/
-
-const ATTRIBUTE_TYPES = [
-  { value: 'text', label: 'Text (single-line)' },
-  { value: 'textarea', label: 'Text (multi-line)' },
-  { value: 'number', label: 'Number' },
-  { value: 'boolean', label: 'Boolean' },
-  { value: 'select', label: 'Select (single)' },
-  { value: 'multiselect', label: 'Select (multi)' },
-  { value: 'date', label: 'Date' },
-  { value: 'reference', label: 'Reference entity' },
-  { value: 'asset', label: 'Asset (image/file)' },
-] as const
-
-const TYPE_TONE: Record<string, string> = {
-  text: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
-  textarea: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
-  number: 'bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300',
-  boolean: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
-  select: 'bg-purple-100 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300',
-  multiselect: 'bg-purple-100 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300',
-  date: 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
-  reference: 'bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300',
-  asset: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300',
-}
-
-export default function AttributesClient({
-  initialGroups,
-  initialAttributes,
-  initialError,
-}: Props) {
-  const [groups, setGroups] = useState<AttributeGroupRow[]>(initialGroups)
-  const [attributes, setAttributes] =
-    useState<AttributeRow[]>(initialAttributes)
-  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(
-    initialGroups[0]?.id ?? null,
-  )
-  const [error, setError] = useState<string | null>(initialError)
-  const [creatingGroup, setCreatingGroup] = useState(false)
-  const [creatingAttr, setCreatingAttr] = useState(false)
-  const [openOptionsAttr, setOpenOptionsAttr] = useState<AttributeRow | null>(
-    null,
-  )
-  const confirm = useConfirm()
-  const { toast } = useToast()
-  const { t } = useTranslations()
-
-  const refresh = useCallback(async () => {
-    try {
-      const [g, a] = await Promise.all([
-        fetch(`${getBackendUrl()}/api/attribute-groups`, { cache: 'no-store' }),
-        fetch(`${getBackendUrl()}/api/attributes`, { cache: 'no-store' }),
-      ])
-      if (g.ok) setGroups(((await g.json()).groups ?? []) as AttributeGroupRow[])
-      if (a.ok)
-        setAttributes(((await a.json()).attributes ?? []) as AttributeRow[])
-      setError(null)
-    } catch (e: any) {
-      setError(e?.message ?? String(e))
-    }
-  }, [])
-
-  const filteredAttrs = useMemo(() => {
-    if (!selectedGroupId) return attributes
-    return attributes.filter((a) => a.groupId === selectedGroupId)
-  }, [attributes, selectedGroupId])
-
-  const onDeleteGroup = useCallback(
-    async (g: AttributeGroupRow) => {
-      const ok = await confirm({
-        title: `Delete group "${g.label}"?`,
-        description:
-          (g._count?.attributes ?? 0) > 0
-            ? `This group has ${g._count?.attributes} attribute${g._count?.attributes === 1 ? '' : 's'} attached. The DB will refuse the delete (RESTRICT) — move or delete those first.`
-            : 'No attributes attached. Safe to delete.',
-        confirmLabel: 'Delete',
-        tone: 'danger',
-      })
-      if (!ok) return
-      try {
-        const res = await fetch(
-          `${getBackendUrl()}/api/attribute-groups/${g.id}`,
-          { method: 'DELETE' },
-        )
-        if (!res.ok) {
-          const body = await res.json().catch(() => ({}))
-          throw new Error(body.error ?? `HTTP ${res.status}`)
-        }
-        toast.success(t('pim.toasts.deleted.group', { label: g.label }))
-        if (selectedGroupId === g.id) setSelectedGroupId(null)
-        refresh()
-      } catch (e: any) {
-        toast.error(t('pim.toasts.failed.delete', { msg: e?.message ?? String(e) }))
-      }
-    },
-    [confirm, refresh, toast, t, selectedGroupId],
-  )
-
-  const onDeleteAttr = useCallback(
-    async (a: AttributeRow) => {
-      const ok = await confirm({
-        title: `Delete attribute "${a.label}"?`,
-        description: [
-          (a._count?.options ?? 0) > 0
-            ? `${a._count?.options} option${a._count?.options === 1 ? '' : 's'} will be deleted (CASCADE).`
-            : null,
-          (a._count?.familyAttributes ?? 0) > 0
-            ? `${a._count?.familyAttributes} family attachment${a._count?.familyAttributes === 1 ? '' : 's'} will be removed.`
-            : null,
-          'Stored values on Products will be orphaned (not auto-deleted).',
-        ]
-          .filter(Boolean)
-          .join(' '),
-        confirmLabel: 'Delete',
-        tone: 'danger',
-      })
-      if (!ok) return
-      try {
-        const res = await fetch(`${getBackendUrl()}/api/attributes/${a.id}`, {
-          method: 'DELETE',
-        })
-        if (!res.ok) {
-          const body = await res.json().catch(() => ({}))
-          throw new Error(body.error ?? `HTTP ${res.status}`)
-        }
-        toast.success(t('pim.toasts.deleted.attribute', { label: a.label }))
-        refresh()
-      } catch (e: any) {
-        toast.error(t('pim.toasts.failed.delete', { msg: e?.message ?? String(e) }))
-      }
-    },
-    [confirm, refresh, toast, t],
-  )
+  const dropGroup = (group: GroupRow) => { setOpen(null); setAsk({
+    title: `Delete the group “${group.label}”?`, verb: 'Delete', words: 'It is empty, so no attribute changes.',
+    run: async () => { const { error } = await send('DELETE', `/attribute-groups/${group.id}`); if (error) return refusalWords(error); setShow(NO_FILTER); say(`The group “${group.label}” is deleted.`); return null },
+  }) }
+  const archive = async (row: AttributeRow) => {
+    setOpen(null)
+    const turn = (to: 'archive' | 'restore') => send('POST', `/attributes/${row.id}/${to}`)
+    const { error } = await turn(row.archivedAt ? 'restore' : 'archive')
+    reload()
+    if (error) failed(refusalWords(error))
+    else done(row.archivedAt ? `“${row.label}” is back.` : `“${row.label}” is archived. Its values stay.`, async () => { const back = await turn(row.archivedAt ? 'archive' : 'restore'); reload(); return back.error && refusalWords(back.error) })
+  }
+  const drop = (row: AttributeRow) => { setOpen(null); setAsk({
+    title: `Delete “${row.label}”?`, verb: 'Delete', words: 'Only an attribute that no product and no family uses can go for good. If something uses it, nothing happens and Nexus tells you: then archive it, and its values stay.',
+    run: async () => { const { error } = await send('DELETE', `/attributes/${row.id}`); if (error) return refusalWords(error); say(`“${row.label}” is deleted.`); return null },
+  }) }
 
   return (
-    <div className="space-y-4">
-      {error && (
-        <div className="border border-rose-200 bg-rose-50 dark:border-rose-800 dark:bg-rose-950/40 rounded-md px-3 py-2 text-base text-rose-700 dark:text-rose-300 inline-flex items-start gap-1.5">
-          <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-4">
-        {/* Groups rail */}
-        <div className="border border-default rounded-lg overflow-hidden bg-card">
-          <div className="px-3 py-2 border-b border-default flex items-center justify-between">
-            <div className="text-sm font-semibold text-secondary">
-              {t('pim.attributes.groupsRail.title', { count: groups.length })}
-            </div>
-            <IconButton
-              aria-label={t('pim.attributes.groupsRail.newGroup')}
-              size="sm"
-              tone="info"
-              onClick={() => setCreatingGroup(true)}
-            >
-              <Plus className="w-3 h-3" />
-            </IconButton>
-          </div>
-          {groups.length === 0 ? (
-            <div className="px-3 py-6 text-sm text-tertiary text-center">
-              {t('pim.attributes.groupsRail.empty')}
-            </div>
-          ) : (
-            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-              <li>
-                <button
-                  type="button"
-                  onClick={() => setSelectedGroupId(null)}
-                  className={cn(
-                    'phone-tap w-full text-left px-3 py-2 text-base hover:bg-sunken inline-flex items-center justify-between',
-                    selectedGroupId === null &&
-                      'bg-blue-50 dark:bg-blue-950/40',
-                  )}
-                >
-                  <span className="text-secondary italic">
-                    {t('pim.attributes.groupsRail.allAttributes')}
-                  </span>
-                  <span className="text-xs tabular-nums text-tertiary">
-                    {attributes.length}
-                  </span>
-                </button>
-              </li>
-              {groups.map((g) => (
-                <li
-                  key={g.id}
-                  className={cn(
-                    'flex items-center',
-                    selectedGroupId === g.id && 'bg-blue-50 dark:bg-blue-950/40',
-                  )}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setSelectedGroupId(g.id)}
-                    className="flex-1 text-left px-3 py-2 hover:bg-sunken min-w-0"
-                  >
-                    <div className="text-base text-primary truncate">
-                      {g.label}
-                    </div>
-                    <div className="text-xs text-tertiary font-mono">
-                      {g.code} ·{' '}
-                      {t(
-                        g._count?.attributes === 1
-                          ? 'pim.attributes.groupsRail.attrCount.one'
-                          : 'pim.attributes.groupsRail.attrCount.other',
-                        { count: g._count?.attributes ?? 0 },
-                      )}
-                    </div>
-                  </button>
-                  <IconButton
-                    aria-label={t('pim.attributes.groupsRail.deleteAria', { label: g.label })}
-                    size="sm"
-                    tone="danger"
-                    onClick={() => onDeleteGroup(g)}
-                    className="mr-1"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                  </IconButton>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        {/* Attributes table */}
-        <div className="border border-default rounded-lg overflow-hidden bg-card">
-          <div className="px-3 py-2 border-b border-default flex items-center justify-between">
-            <div className="text-sm font-semibold text-secondary">
-              {selectedGroupId === null
-                ? t('pim.attributes.attrs.titleAll', { count: attributes.length })
-                : t('pim.attributes.attrs.titleGroup', {
-                    group: groups.find((g) => g.id === selectedGroupId)?.label ?? '',
-                    count: filteredAttrs.length,
-                  })}
-            </div>
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<Plus className="w-3 h-3" />}
-              onClick={() => setCreatingAttr(true)}
-              disabled={groups.length === 0}
-              title={
-                groups.length === 0
-                  ? t('pim.attributes.attrs.newDisabled')
-                  : t('pim.attributes.attrs.newEnabled')
-              }
-            >
-              {t('pim.attributes.attrs.new')}
-            </Button>
-          </div>
-          {filteredAttrs.length === 0 ? (
-            <div className="p-12 text-center">
-              <Tag className="w-8 h-8 mx-auto text-tertiary mb-2" />
-              <div className="text-md text-secondary">
-                {groups.length === 0
-                  ? t('pim.attributes.attrs.empty.noGroups')
-                  : t('pim.attributes.attrs.empty.noAttrs')}
-              </div>
-            </div>
-          ) : (
-            <table className="w-full text-base">
-              <thead className="bg-sunken border-b border-default">
-                <tr className="text-left">
-                  <th className="px-3 py-2 text-sm font-semibold text-secondary">{t('pim.attributes.attrs.col.code')}</th>
-                  <th className="px-3 py-2 text-sm font-semibold text-secondary">{t('pim.attributes.attrs.col.label')}</th>
-                  <th className="px-3 py-2 text-sm font-semibold text-secondary">{t('pim.attributes.attrs.col.type')}</th>
-                  {selectedGroupId === null && (
-                    <th className="px-3 py-2 text-sm font-semibold text-secondary">{t('pim.attributes.attrs.col.group')}</th>
-                  )}
-                  <th className="px-3 py-2 text-sm font-semibold text-secondary text-right">{t('pim.attributes.attrs.col.options')}</th>
-                  <th className="px-3 py-2 text-sm font-semibold text-secondary text-right">{t('pim.attributes.attrs.col.usedBy')}</th>
-                  <th className="px-3 py-2 w-8" aria-label="Actions" />
-                </tr>
-              </thead>
-              <tbody>
-                {filteredAttrs.map((a) => (
-                  <tr
-                    key={a.id}
-                    className="border-t border-subtle hover:bg-sunken"
-                  >
-                    <td className="px-3 py-2 font-mono text-sm text-secondary">
-                      {a.code}
-                    </td>
-                    <td className="px-3 py-2 text-primary">
-                      {a.label}
-                      {(a.localizable || a.scope === 'per_variant') && (
-                        <div className="text-xs text-tertiary mt-0.5 inline-flex items-center gap-2">
-                          {a.localizable && <span>· localizable</span>}
-                          {a.scope === 'per_variant' && (
-                            <span>· per-variant</span>
-                          )}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-3 py-2">
-                      <span
-                        className={cn(
-                          'inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium',
-                          TYPE_TONE[a.type] ?? TYPE_TONE.text,
-                        )}
-                      >
-                        {a.type}
-                      </span>
-                    </td>
-                    {selectedGroupId === null && (
-                      <td className="px-3 py-2 text-secondary text-sm">
-                        {a.group?.label ?? '—'}
-                      </td>
-                    )}
-                    <td className="px-3 py-2 text-right tabular-nums">
-                      {a.type === 'select' || a.type === 'multiselect' ? (
-                        <button
-                          type="button"
-                          onClick={() => setOpenOptionsAttr(a)}
-                          className="text-blue-700 dark:text-blue-300 hover:underline"
-                        >
-                          {a._count?.options ?? 0}
-                        </button>
-                      ) : (
-                        <span className="text-tertiary">
-                          —
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums text-secondary">
-                      {a._count?.familyAttributes ?? 0}
-                    </td>
-                    <td className="px-1 py-2">
-                      <IconButton
-                        aria-label={`Delete attribute ${a.label}`}
-                        size="sm"
-                        tone="danger"
-                        onClick={() => onDeleteAttr(a)}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </IconButton>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
+    <div id="set-attributes" className={p.stack}>
+      {problem && all && <Banner tone="warning" title="Could not read again" action={<Button size="sm" onClick={reload}>Try again</Button>}>{problem} You see what was read before.</Banner>}
+      <div className={p.facts} role="group" aria-label="Group">
+        <FilterChip pressed={show.group === null} count={all ? countOf(all, { only: show.only }, usage) : '…'} onClick={() => setShow((old) => ({ ...old, group: null }))}>All groups</FilterChip>
+        {own?.map((one) => <FilterChip key={one.id} pressed={show.group === one.id} count={all ? countOf(all, { group: one.id, only: show.only }, usage) : '…'} title={one.description ?? undefined} onClick={() => setShow((old) => ({ ...old, group: one.id }))}>{one.label}</FilterChip>)}
+        {chosen && <Button size="sm" variant="quiet" onClick={() => setOpen({ what: 'group', row: chosen })}><Pencil size={13} aria-hidden /> Change “{chosen.label}”…</Button>}
+        <Button size="sm" variant="quiet" onClick={() => setOpen({ what: 'group', row: null })}><Plus size={13} aria-hidden /> New group</Button>
       </div>
-
-      {creatingGroup && (
-        <CreateGroupModal
-          onClose={() => setCreatingGroup(false)}
-          onCreated={() => {
-            setCreatingGroup(false)
-            refresh()
-          }}
-        />
-      )}
-      {creatingAttr && (
-        <CreateAttributeModal
-          groups={groups}
-          defaultGroupId={selectedGroupId ?? groups[0]?.id ?? ''}
-          onClose={() => setCreatingAttr(false)}
-          onCreated={() => {
-            setCreatingAttr(false)
-            refresh()
-          }}
-        />
-      )}
-      {openOptionsAttr && (
-        <OptionsModal
-          attribute={openOptionsAttr}
-          onClose={() => setOpenOptionsAttr(null)}
-          onChanged={() => refresh()}
-        />
-      )}
+      <PlainList label="Attributes" noun={['attribute', 'attributes']} rows={problem && !all ? [] : own?.length === 0 ? [] : rows} of={all ? countOf(all, { only: show.only }, usage) : undefined} rowId={(a) => a.id} columns={columns} onOpen={(row) => setOpen({ what: 'attribute', row })} opens="open the attribute" empty={empty}
+        search={<Input type="search" size="sm" aria-label="Find an attribute" placeholder="Find an attribute" value={show.search} onChange={(e) => setShow((old) => ({ ...old, search: e.target.value }))} />}
+        chips={<>{(unused > 0 || show.only === 'unused') && <FilterChip pressed={show.only === 'unused'} count={unused} title="No family asks for it, and no channel you sell on takes it" onClick={() => only('unused')}>Not used</FilterChip>}{(archived > 0 || show.only === 'archived') && <FilterChip pressed={show.only === 'archived'} count={archived} onClick={() => only('archived')}>Archived</FilterChip>}</>}
+        tools={add} />
+      <AttributeWindow open={open?.what === 'attribute' ? open : null} groups={own ?? []} first={show.group ?? own?.[0]?.id ?? ''} usage={usage} onClose={() => { setOpen(null) }} onSaved={say} onMade={(row) => { reload(); setOpen({ what: 'attribute', row }) }} onChoices={() => void list.reload()} onArchive={(row) => void archive(row)} onDrop={drop} />
+      <GroupWindow open={open?.what === 'group' ? open : null} onClose={() => setOpen(null)} onSaved={say} onDrop={dropGroup} />
+      <AskWindow ask={ask} onClose={() => setAsk(null)} />
     </div>
   )
 }
 
-// ── Create group modal ───────────────────────────────────────────
-
-function CreateGroupModal({
-  onClose,
-  onCreated,
-}: {
-  onClose: () => void
-  onCreated: () => void
-}) {
-  const [code, setCode] = useState('')
-  const [label, setLabel] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-  const [err, setErr] = useState<string | null>(null)
-  const { toast } = useToast()
-  const { t } = useTranslations()
-
-  const codeValid = !code || CODE_PATTERN.test(code)
-  const canSubmit = CODE_PATTERN.test(code) && label.trim().length > 0
-
-  const submit = async () => {
-    setErr(null)
-    setSubmitting(true)
-    try {
-      const res = await fetch(`${getBackendUrl()}/api/attribute-groups`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, label: label.trim() }),
-      })
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        throw new Error(body.error ?? `HTTP ${res.status}`)
-      }
-      toast.success(t('pim.toasts.created.group', { label }))
-      onCreated()
-    } catch (e: any) {
-      setErr(e?.message ?? String(e))
-    } finally {
-      setSubmitting(false)
-    }
+function GroupWindow({ open, onClose, onSaved, onDrop }: { open: { row: GroupRow | null } | null; onClose: () => void; onSaved: (words: string) => void; onDrop: (row: GroupRow) => void }) {
+  const [label, setLabel] = useState(''), [words, setWords] = useState(''), [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null)
+  const row = open?.row ?? null, code = codeFrom(label), held = busy ? 'Saving…' : !label.trim() ? 'Give it a name first.' : !row && !code ? 'The name needs a letter.' : null, inside = row?._count?.attributes ?? 0
+  useEffect(() => { if (open) { setLabel(open.row?.label ?? ''); setWords(open.row?.description ?? ''); setProblem(null) } }, [open])
+  const save = async () => {
+    if (held) return
+    setBusy(true); setProblem(null)
+    const body = { label: label.trim(), description: words.trim() || null }, { error } = row ? await send('PATCH', `/attribute-groups/${row.id}`, body) : await send('POST', '/attribute-groups', { ...body, code })
+    setBusy(false)
+    if (error) setProblem(refusalWords(error)); else onSaved(`The group “${label.trim()}” is saved.`)
   }
-
   return (
-    <Modal
-      open={true}
-      onClose={onClose}
-      dismissOnBackdrop={!submitting}
-      dismissOnEscape={!submitting}
-      size="md"
-      title="New attribute group"
-    >
-      <div className="p-5 space-y-4">
-        <div className="space-y-1">
-          <label className="text-sm uppercase tracking-wider font-semibold text-tertiary block">
-            Code <span className="text-rose-500">*</span>
-          </label>
-          <input
-            type="text"
-            value={code}
-            onChange={(e) => setCode(e.target.value.toLowerCase())}
-            placeholder="sizing"
-            autoFocus
-            className={`w-full h-9 px-2 text-base font-mono border rounded ${codeValid ? 'border-default' : 'border-rose-300 dark:border-rose-700'} bg-card text-primary`}
-          />
-        </div>
-        <div className="space-y-1">
-          <label className="text-sm uppercase tracking-wider font-semibold text-tertiary block">
-            Label <span className="text-rose-500">*</span>
-          </label>
-          <input
-            type="text"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            placeholder="Sizing & Fit"
-            className="w-full h-9 px-2 text-base border border-default rounded bg-card text-primary"
-          />
-        </div>
-        {err && (
-          <div className="border border-rose-200 bg-rose-50 dark:border-rose-800 dark:bg-rose-950/40 rounded px-3 py-2 text-base text-rose-700 dark:text-rose-300">
-            {err}
-          </div>
-        )}
+    <Modal open={open !== null} onClose={onClose} size="sm" busy={busy} title={row ? 'Change the group' : 'New group'}
+      footer={<>{row && <Button heldReason={inside ? `${plural(inside, 'attribute')} in it. Move ${inside === 1 ? 'it' : 'them'} into another group first.` : null} onClick={() => onDrop(row)}><Trash2 size={13} aria-hidden /> Delete</Button>}<span className="grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={held} onClick={() => void save()}>Save</Button></>}>
+      <div className={p.stack}>
+        {problem && <Banner tone="danger" title="Not saved">{problem}</Banner>}
+        <Field label="Name" hint={row ? `Code: ${row.code}` : code ? `Code: ${code}. It never changes.` : undefined}><Input data-autofocus value={label} maxLength={80} placeholder="Size and fit" onChange={(e) => setLabel(e.target.value)} /></Field>
+        <Field label="What belongs in it"><Input value={words} maxLength={200} onChange={(e) => setWords(e.target.value)} /></Field>
       </div>
-      <ModalFooter>
-        <Button variant="secondary" onClick={onClose} disabled={submitting}>
-          Cancel
-        </Button>
-        <Button
-          variant="primary"
-          onClick={submit}
-          disabled={!canSubmit}
-          loading={submitting}
-        >
-          Create
-        </Button>
-      </ModalFooter>
     </Modal>
   )
 }
 
-// ── Create attribute modal ───────────────────────────────────────
-
-function CreateAttributeModal({
-  groups,
-  defaultGroupId,
-  onClose,
-  onCreated,
-}: {
-  groups: AttributeGroupRow[]
-  defaultGroupId: string
-  onClose: () => void
-  onCreated: () => void
+function AttributeWindow({ open, groups, first, usage, onClose, onSaved, onMade, onChoices, onArchive, onDrop }: {
+  open: { row: AttributeRow | null } | null; groups: readonly GroupRow[]; first: string; usage: ReadonlyMap<string, UsageRow> | null; onClose: () => void; onSaved: (words: string) => void
+  /** A new "choice" attribute: the window stays open for its choices. */ onMade: (row: AttributeRow) => void; onChoices: () => void; onArchive: (row: AttributeRow) => void; onDrop: (row: AttributeRow) => void
 }) {
-  const [code, setCode] = useState('')
-  const [label, setLabel] = useState('')
-  const [groupId, setGroupId] = useState(defaultGroupId)
-  const [type, setType] = useState<string>('text')
-  const [scope, setScope] = useState<string>('global')
-  const [localizable, setLocalizable] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
-  const [err, setErr] = useState<string | null>(null)
-  const { toast } = useToast()
-  const { t } = useTranslations()
-
-  const codeValid = !code || CODE_PATTERN.test(code)
-  const canSubmit =
-    CODE_PATTERN.test(code) && label.trim().length > 0 && !!groupId
-
-  const submit = async () => {
-    setErr(null)
-    setSubmitting(true)
-    try {
-      const res = await fetch(`${getBackendUrl()}/api/attributes`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          code,
-          label: label.trim(),
-          groupId,
-          type,
-          scope,
-          localizable,
-        }),
-      })
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        throw new Error(body.error ?? `HTTP ${res.status}`)
-      }
-      toast.success(t('pim.toasts.created.attribute', { label }))
-      onCreated()
-    } catch (e: any) {
-      setErr(e?.message ?? String(e))
-    } finally {
-      setSubmitting(false)
-    }
+  const [f, setF] = useState<AttributeForm>(newForm(first)), [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null)
+  const row = open?.row ?? null, set = (more: Partial<AttributeForm>) => setF((old) => ({ ...old, ...more })), code = codeOf(f), language = perLanguageHeld(f.type), choices = hasChoices(f.type)
+  const same = row !== null && JSON.stringify(changeBody(f)) === JSON.stringify(changeBody(formOf(row))), held = busy ? 'Saving…' : whyHeld(f) ?? (same ? 'Nothing is changed yet.' : null)
+  useEffect(() => { if (open) { setF(open.row ? formOf(open.row) : newForm(first)); setProblem(null) } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  const save = async () => {
+    if (held) return
+    setBusy(true); setProblem(null)
+    const answer = row ? await send<{ attribute: AttributeRow }>('PATCH', `/attributes/${row.id}`, changeBody(f)) : await send<{ attribute: AttributeRow }>('POST', '/attributes', createBody(f))
+    setBusy(false)
+    if (answer.error !== null) setProblem(refusalWords(answer.error))
+    else if (!row && choices) onMade(answer.data.attribute); else onSaved(`“${f.label.trim()}” is saved.`)
   }
-
   return (
-    <Modal
-      open={true}
-      onClose={onClose}
-      dismissOnBackdrop={!submitting}
-      dismissOnEscape={!submitting}
-      size="lg"
-      title="New attribute"
-      description="Validation rules + reference-entity binding land in W2.10b. For now this creates the basic typed field."
-    >
-      <div className="p-5 space-y-4">
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <label className="text-sm uppercase tracking-wider font-semibold text-tertiary block">
-              Code <span className="text-rose-500">*</span>
-            </label>
-            <input
-              type="text"
-              value={code}
-              onChange={(e) => setCode(e.target.value.toLowerCase())}
-              placeholder="ce_certification"
-              autoFocus
-              className={`w-full h-9 px-2 text-base font-mono border rounded ${codeValid ? 'border-default' : 'border-rose-300 dark:border-rose-700'} bg-card text-primary`}
-            />
-          </div>
-          <div className="space-y-1">
-            <label className="text-sm uppercase tracking-wider font-semibold text-tertiary block">
-              Group <span className="text-rose-500">*</span>
-            </label>
-            <Listbox
-              value={groupId}
-              onChange={setGroupId}
-              options={groups.map((g) => ({ value: g.id, label: g.label }))}
-              ariaLabel="Group"
-              className="w-full"
-            />
-          </div>
-        </div>
-        <div className="space-y-1">
-          <label className="text-sm uppercase tracking-wider font-semibold text-tertiary block">
-            Label <span className="text-rose-500">*</span>
-          </label>
-          <input
-            type="text"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            placeholder="CE Certification"
-            className="w-full h-9 px-2 text-base border border-default rounded bg-card text-primary"
-          />
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <label className="text-sm uppercase tracking-wider font-semibold text-tertiary block">
-              Type
-            </label>
-            <Listbox
-              value={type}
-              onChange={setType}
-              options={ATTRIBUTE_TYPES.map((t) => ({
-                value: t.value,
-                label: t.label,
-              }))}
-              ariaLabel="Type"
-              className="w-full"
-            />
-          </div>
-          <div className="space-y-1">
-            <label className="text-sm uppercase tracking-wider font-semibold text-tertiary block">
-              Scope
-            </label>
-            <Listbox
-              value={scope}
-              onChange={setScope}
-              options={[
-                { value: 'global', label: 'Global (one value per product)' },
-                { value: 'per_variant', label: 'Per variant' },
-              ]}
-              ariaLabel="Scope"
-              className="w-full"
-            />
-          </div>
-        </div>
-        <div>
-          <label className="inline-flex items-center gap-2 text-base text-secondary">
-            <input
-              type="checkbox"
-              checked={localizable}
-              onChange={(e) => setLocalizable(e.target.checked)}
-            />
-            Localizable (per-locale value via ProductTranslation)
-          </label>
-        </div>
-        {err && (
-          <div className="border border-rose-200 bg-rose-50 dark:border-rose-800 dark:bg-rose-950/40 rounded px-3 py-2 text-base text-rose-700 dark:text-rose-300">
-            {err}
-          </div>
-        )}
+    <Modal open={open !== null} onClose={onClose} size="lg" busy={busy} title={row ? row.label : 'New attribute'} subtitle={row ? `${kindWords(row.type)} · ${row.code} · used by ${usageWords(row, usage).words}` : undefined}
+      footer={<>{row && <><Button onClick={() => onArchive(row)}><Archive size={13} aria-hidden /> {row.archivedAt ? 'Bring back' : 'Archive'}</Button><Button heldReason={row._count?.familyAttributes ? `${plural(row._count.familyAttributes, 'family', 'families')} asks for it. Archive it instead.` : null} onClick={() => onDrop(row)}><Trash2 size={13} aria-hidden /> Delete…</Button></>}
+        <span className="grow" /><Button onClick={onClose}><SteadyWords now={row && same ? 'Close' : 'Cancel'} all={['Close', 'Cancel']} /></Button><Button variant="primary" heldReason={held} onClick={() => void save()}>{row ? 'Save' : choices ? 'Next: its choices' : 'Make it'}</Button></>}>
+      <div className={p.pair}>
+        {problem && <div className={p.wide}><Banner tone="danger" title="Not saved">{problem}</Banner></div>}
+        <Field label="Name"><Input data-autofocus value={f.label} maxLength={120} placeholder="CE certification" onChange={(e) => set({ label: e.target.value })} /></Field>
+        <Field label="Group"><Listbox ariaLabel="Group" width="100%" searchable={groups.length > 10} value={f.groupId} onChange={(groupId) => set({ groupId })} options={groups.map((one) => ({ value: one.id, label: one.label }))} /></Field>
+        {!row && <><Field label="Kind" hint="It never changes: products keep their values in it"><Listbox ariaLabel="Kind" width="100%" value={f.type} onChange={(type) => set({ type })} options={KINDS.map((one) => ({ ...one }))} /></Field>
+          <Field label="Code" hint="Files and channels use it. It never changes." error={codeProblem(code)}><Input className={p.mono} value={code} maxLength={64} onChange={(e) => set({ code: e.target.value.toLowerCase(), ownCode: true })} /></Field></>}
+        <div className={p.wide}><Field label="What it is for"><Textarea rows={2} value={f.description} maxLength={400} onChange={(e) => set({ description: e.target.value })} /></Field></div>
+        <Checkbox checked={f.perSize} onChange={(e) => set({ perSize: e.target.checked })} label="Each size or colour has its own value" />
+        <span title={language ?? undefined}><Checkbox checked={f.perLanguage && !language} disabled={language !== null} onChange={(e) => set({ perLanguage: e.target.checked })} label={language ? 'Each language has its own words (a choice has them already)' : 'Each language has its own words'} /></span>
       </div>
-      <ModalFooter>
-        <Button variant="secondary" onClick={onClose} disabled={submitting}>
-          Cancel
-        </Button>
-        <Button
-          variant="primary"
-          onClick={submit}
-          disabled={!canSubmit}
-          loading={submitting}
-        >
-          Create
-        </Button>
-      </ModalFooter>
+      {row && (choices || (row._count?.options ?? 0) > 0) && <Choices row={row} onChanged={onChoices} />}
     </Modal>
   )
 }
 
-// ── Options modal (select / multiselect attributes only) ─────────
-
-function OptionsModal({
-  attribute,
-  onClose,
-  onChanged,
-}: {
-  attribute: AttributeRow
-  onClose: () => void
-  onChanged: () => void
-}) {
-  const [options, setOptions] = useState<AttributeOption[] | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [newCode, setNewCode] = useState('')
-  const [newLabel, setNewLabel] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-  const [err, setErr] = useState<string | null>(null)
-  const { toast } = useToast()
-  const { t } = useTranslations()
-
-  const refresh = useCallback(async () => {
-    setLoading(true)
-    try {
-      const res = await fetch(
-        `${getBackendUrl()}/api/attributes/${attribute.id}`,
-        { cache: 'no-store' },
-      )
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data = await res.json()
-      setOptions(data.attribute?.options ?? [])
-      setErr(null)
-    } catch (e: any) {
-      setErr(e?.message ?? String(e))
-    } finally {
-      setLoading(false)
-    }
-  }, [attribute.id])
-
-  // Load options when modal mounts.
-  useEffect(() => {
-    refresh()
-  }, [refresh])
-
-  const codeValid = !newCode || CODE_PATTERN.test(newCode)
-
-  const addOption = async () => {
-    if (!CODE_PATTERN.test(newCode) || !newLabel.trim()) return
-    setSubmitting(true)
-    setErr(null)
-    try {
-      const res = await fetch(
-        `${getBackendUrl()}/api/attributes/${attribute.id}/options`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code: newCode, label: newLabel.trim() }),
-        },
-      )
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        throw new Error(body.error ?? `HTTP ${res.status}`)
-      }
-      setNewCode('')
-      setNewLabel('')
-      refresh()
-      onChanged()
-    } catch (e: any) {
-      setErr(e?.message ?? String(e))
-    } finally {
-      setSubmitting(false)
-    }
+/** The choices of one attribute: each saves by itself, so nothing here waits for "Save". */
+function Choices({ row, onChanged }: { row: AttributeRow; onChanged: () => void }) {
+  const read = useRead<{ attribute: { options: ChoiceRow[] } }>(`/attributes/${row.id}`), { done, failed } = useUndo(false)
+  const [name, setName] = useState(''), [busy, setBusy] = useState(false), list = read.data?.attribute.options ?? null, code = codeFrom(name)
+  const again = () => { void read.reload(); onChanged() }
+  const add = async () => {
+    if (!code || busy) return
+    setBusy(true)
+    const { error } = await send('POST', `/attributes/${row.id}/options`, { code, label: name.trim(), sortOrder: list?.length ?? 0 })
+    setBusy(false)
+    if (error) failed(refusalWords(error)); else { setName(''); again() }
   }
-
-  const removeOption = async (id: string) => {
-    try {
-      const res = await fetch(
-        `${getBackendUrl()}/api/attribute-options/${id}`,
-        { method: 'DELETE' },
-      )
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        throw new Error(body.error ?? `HTTP ${res.status}`)
-      }
-      refresh()
-      onChanged()
-    } catch (e: any) {
-      toast.error(t('pim.toasts.failed.delete', { msg: e?.message ?? String(e) }))
-    }
+  const rename = async (one: ChoiceRow, label: string) => {
+    if (!label.trim() || label.trim() === one.label) return
+    const { error } = await send('PATCH', `/attribute-options/${one.id}`, { label: label.trim() })
+    if (error) failed(refusalWords(error)); else done(`“${one.label}” is now “${label.trim()}”.`, async () => { const back = await send('PATCH', `/attribute-options/${one.id}`, { label: one.label }); again(); return back.error })
+    again()
   }
-
+  const drop = async (one: ChoiceRow, place: number) => {
+    const { error } = await send('DELETE', `/attribute-options/${one.id}`)
+    again()
+    if (error) failed(refusalWords(error)); else done(`“${one.label}” is taken out. Products that have it keep the code “${one.code}”.`, async () => { const back = await send('POST', `/attributes/${row.id}/options`, { code: one.code, label: one.label, sortOrder: place }); again(); return back.error && refusalWords(back.error) })
+  }
   return (
-    <Modal
-      open={true}
-      onClose={onClose}
-      size="lg"
-      title={`Options · ${attribute.label}`}
-      description={`Choices presented to operators when filling this ${attribute.type} attribute.`}
-    >
-      <div className="p-5 space-y-3">
-        {loading ? (
-          <div className="text-base text-tertiary">
-            Loading options…
-          </div>
-        ) : options && options.length > 0 ? (
-          <ul className="border border-default rounded divide-y divide-slate-100 dark:divide-slate-800">
-            {options.map((o) => (
-              <li
-                key={o.id}
-                className="px-3 py-2 flex items-center justify-between gap-3"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="text-base text-primary">
-                    {o.label}
-                  </div>
-                  <div className="text-xs text-tertiary font-mono">
-                    {o.code}
-                  </div>
-                </div>
-                <IconButton
-                  aria-label={`Remove option ${o.label}`}
-                  size="sm"
-                  tone="danger"
-                  onClick={() => removeOption(o.id)}
-                >
-                  <X className="w-3.5 h-3.5" />
-                </IconButton>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div className="text-base text-tertiary italic">
-            No options yet. Add the first one below.
-          </div>
-        )}
-
-        <div className="border border-default rounded p-3 space-y-2">
-          <div className="text-sm uppercase tracking-wider font-semibold text-tertiary">
-            New option
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <input
-              type="text"
-              value={newCode}
-              onChange={(e) => setNewCode(e.target.value.toLowerCase())}
-              placeholder="code (e.g. red)"
-              className={`w-full h-8 px-2 text-base font-mono border rounded ${codeValid ? 'border-default' : 'border-rose-300 dark:border-rose-700'} bg-card text-primary`}
-            />
-            <input
-              type="text"
-              value={newLabel}
-              onChange={(e) => setNewLabel(e.target.value)}
-              placeholder="label (e.g. Red)"
-              className="w-full h-8 px-2 text-base border border-default rounded bg-card text-primary"
-            />
-          </div>
-          <div className="flex justify-end">
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<Plus className="w-3 h-3" />}
-              onClick={addOption}
-              disabled={
-                submitting ||
-                !CODE_PATTERN.test(newCode) ||
-                !newLabel.trim()
-              }
-              loading={submitting}
-            >
-              Add option
-            </Button>
-          </div>
-        </div>
-        {err && (
-          <div className="border border-rose-200 bg-rose-50 dark:border-rose-800 dark:bg-rose-950/40 rounded px-3 py-2 text-base text-rose-700 dark:text-rose-300">
-            {err}
-          </div>
-        )}
-      </div>
-      <ModalFooter>
-        <Button variant="secondary" onClick={onClose}>
-          Done
-        </Button>
-      </ModalFooter>
-    </Modal>
+    <section className={c.choices} aria-label="Choices">
+      <h3>Choices <small className={p.count}>{list ? list.length : '…'}</small></h3>
+      {read.error && <Banner tone="danger" title="The choices could not be read" action={<Button size="sm" onClick={() => void read.reload()}>Try again</Button>}>{read.error}</Banner>}
+      {!list && !read.error && <Skeleton height={80} />}
+      {list?.length === 0 && <p className={p.note}>No choice yet. Without one, nobody can fill this attribute.</p>}
+      <ul>{list?.map((one, place) => (
+        <li key={`${one.id}:${one.label}`}>
+          <Input size="sm" aria-label={`Name of the choice ${one.code}`} defaultValue={one.label} maxLength={120} onBlur={(e) => void rename(one, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+          <span className={`${p.sub} ${p.mono}`}>{one.code}</span>
+          <Button size="sm" variant="quiet" className="icon" aria-label={`Take out ${one.label}`} title="Take out" onClick={() => void drop(one, place)}><Trash2 size={13} aria-hidden /></Button>
+        </li>
+      ))}</ul>
+      <div className={c.add}><Input size="sm" aria-label="New choice" placeholder="New choice, for example Red" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void add() } }} />
+        <Button size="sm" heldReason={busy ? 'Saving…' : code ? null : 'Write the choice first.'} onClick={() => void add()}><Plus size={13} aria-hidden /> Add</Button></div>
+    </section>
   )
 }

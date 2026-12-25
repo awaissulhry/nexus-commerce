@@ -15,7 +15,7 @@ import { placeName } from '../_lib/model'
 import { addDays, amountProblem, lessWords, longDay, many, money, pct, shortDay, signOf, today, toType, typedCents, typedNumber } from '../_lib/words'
 import { usePriceRows } from '../_prices/usePriceRows'
 import { useOffer, useProblem } from '../_shell/messages'
-import { formProblem, groupLines, groupWords, seenLines, type SaleForm } from './plan'
+import { formProblem, groupLines, groupWords, lowWords, seenLines, type SaleForm } from './plan'
 import { ProductChips } from './ProductChips'
 import { joinProducts, pickedOf, ProductPicker, type PickedProduct } from './ProductPicker'
 import s from './sale.module.css'
@@ -237,7 +237,7 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
                 {goUnder.length > 0 && <Button size={size} touch={narrow} onClick={() => use(goUnder)}>{under.size === 1 ? `Use ${money(goUnder[0].useCents!, goUnder[0].currency)}` : 'Go just under it'}</Button>}
               </div>
             )}
-            {lowToo && low.length > 0 && <div className={s.notice} data-tone="warning"><span><b>{many(low.length, 'price')}</b> {loss.length === low.length ? (low.length === 1 ? 'loses money' : 'lose money') : blind.length === low.length ? (low.length === 1 ? 'has a floor nobody could look at' : 'have a floor nobody could look at') : `${low.length === 1 ? 'leaves' : 'leave'} less than 15 %${loss.length ? `, ${loss.length} of them lose money,` : ''}`} and {low.length === 1 ? 'goes' : 'go'} too.</span><Button size={size} touch={narrow} onClick={() => setLowToo(false)}>Leave out</Button></div>}
+            {lowToo && low.length > 0 && <div className={s.notice} data-tone="warning"><span><b>{many(low.length, 'price')}</b> {lowWords(low)} and {low.length === 1 ? 'goes' : 'go'} too.</span><Button size={size} touch={narrow} onClick={() => setLowToo(false)}>Leave out</Button></div>}
             {other.length > 0 && (
               <div className={s.notice} data-tone="warning">
                 <span><b>{many(seenLines(other), 'line is', 'lines are')} in another sale.</b> That sale stays.</span>

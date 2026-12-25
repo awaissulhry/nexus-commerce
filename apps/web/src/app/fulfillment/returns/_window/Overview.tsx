@@ -56,7 +56,7 @@ export function Overview({ data, acts, onTab }: { data: ReturnWindow; acts: Retu
             {!data.acts.pay.held && row.step === 'pay' && <Button size="sm" touch={narrow} onClick={() => acts.ask('pay', row)}>Change the amount</Button>}
             {row.money.code === 'closed' ? <Reopen data={data} /> : !data.acts.close.held && <Button size="sm" variant="quiet" touch={narrow} onClick={() => acts.ask('close', row)}>{data.acts.close.label}</Button>}
           </div>
-          {data.money.more && <p className={`${s.note} ${s.foot}`}>{data.money.more.words}{data.money.more.page && <> <a href={data.money.more.page.url} target="_blank" rel="noopener noreferrer">{data.money.more.page.words}</a></>}</p>}
+          <MoreToPay data={data} />
           {data.money.note && <p className={`${s.note} ${s.foot}`}>{data.money.note}</p>}
         </Card>
         {data.swap && <SwapCard data={data} />}
@@ -64,6 +64,12 @@ export function Overview({ data, acts, onTab }: { data: ReturnWindow; acts: Retu
       </div>
     </div>
   )
+}
+
+/** Paid once, and not all of it: what is left, and the page where a person pays it. */
+export function MoreToPay({ data }: { data: ReturnWindow }) {
+  const { more } = data.money
+  return more && <p className={`${s.note} ${s.foot}`}>{more.words}{more.page && <> <a href={more.page.url} target="_blank" rel="noopener noreferrer">{more.page.words}</a></>}</p>
 }
 
 export function SumList({ data }: { data: ReturnWindow }) {

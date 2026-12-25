@@ -30,6 +30,8 @@ beforeAll(async () => {
     if (perms) (request as unknown as { __rbacResolved: unknown }).__rbacResolved = { isOwner: false, permissions: perms }
     done()
   })
+  // The one filter of all answers, as index.ts adds it.
+  app.addHook('preSerialization', (await import('../lib/auth/field-filter.js')).financialFilterHook)
   await app.register((await import('./supply.routes.js')).default, { prefix: '/api' })
   await app.ready()
 })

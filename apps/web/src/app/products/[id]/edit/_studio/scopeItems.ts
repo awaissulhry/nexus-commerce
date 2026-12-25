@@ -51,6 +51,15 @@ export function ownLanguageVerdict(value: ScopeReadiness, sold: readonly string[
   return value.languages?.find(entry => entry.language === sold[0])
 }
 
+/**
+ * Publish sends every language of a place together, and one text that cannot go out holds them all back. So a place is never
+ * green while another of its languages is blocked: that language gives the answer. `undefined`: no other language blocks.
+ */
+export function blockingLanguage(value: Pick<ScopeReadiness, 'languages'>, shown: string | null, state: ScopeReadiness['state'], sold: readonly string[] = []) {
+  if (state !== 'ready' && state !== 'warn') return undefined
+  return value.languages?.find(entry => entry.language !== shown && entry.state === 'blocked' && entry.verdict && (!sold.length || sold.includes(entry.language)))
+}
+
 /** The rows a dot is about, in the language it was read in: what "Show the row" opens. */
 export type ShowRows = (scope: string, show: NonNullable<ReadinessVerdict['show']>, language: string | null) => void
 
@@ -133,6 +142,12 @@ export function scopeItems(i: ScopeItemsInput): ScopeBarItem[] {
       const own = id === MASTER_SCOPE ? undefined : ownLanguageVerdict(value, participation?.languages ?? [], locale)
       const shownIn = own ? `Shown in ${languageLabel(own.language)}: ${languageLabel(locale ?? '')} is not sold on ${place}.` : null
       const verdict = own ? own.verdict : value.verdict
+      const holds = id === MASTER_SCOPE ? undefined : blockingLanguage(value, own?.language ?? locale, own?.state ?? value.state, participation?.languages)
+      if (verdict && holds?.verdict) {
+        const { show } = holds.verdict, name = languageLabel(holds.language)
+        return verdictReadiness({ ...holds.verdict, summary: `${name}: ${holds.verdict.summary}` }, 'blocked', { onShow: show && i.onShow ? () => i.onShow!(id, show, holds.language) : undefined,
+          before: [`Publish sends all languages of ${place} together, and ${name} cannot go out.`], after: others(holds.language) })
+      }
       if (verdict) {
         const { show } = verdict, language = own?.language ?? locale
         // A market with a second language says that answer too: Publish sends every language of the market.

@@ -122,7 +122,9 @@
   white-space: nowrap;
 }
 
+/* A SKU without a blank breaks; nothing runs out of the panel. */
 .title {
+  overflow-wrap: anywhere;
   margin-block-start: 4px;
   font-size: var(--nds-font-size-sm-plus);
   color: var(--nds-text-2);
@@ -138,13 +140,19 @@
   overflow-wrap: anywhere;
 }
 
+/* The arrow stands before the first word, also when the step has two lines. */
 .next {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 4px;
+  overflow-wrap: anywhere;
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text);
+}
+
+/* The arrow keeps the middle of the first line. */
+.next > svg {
+  margin-block-start: 3px;
 }
 
 .page {
@@ -154,6 +162,11 @@
 .snoozed {
   font-size: var(--nds-font-size-xs-plus);
   color: var(--nds-text-2);
+}
+
+/* The words wrap; the link beside them stays on one line. */
+.foot > :last-child {
+  flex: none;
 }
 
 .foot {

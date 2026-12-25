@@ -208,7 +208,8 @@ export async function concurrentDatabase(options: { maxConnections?: number; tim
     if (identity[0]?.login !== runtimeLogin || identity[0]?.role !== 'nexus_workspace_runtime') {
       throw new Error('Concurrent fixture application client is not using the restricted login and runtime role')
     }
-    return { client, pool, name, close }
+    // `runtimeUrl`: for a test that starts the whole app, whose own pool reads DATABASE_URL when it is imported.
+    return { client, pool, name, close, runtimeUrl: runtimeTarget.toString() }
   } catch (error) {
     try { await close() } catch (cleanupError) { throw Object.assign(new Error('Disposable database setup and cleanup failed'), { errors: [error, cleanupError] }) }
     throw error

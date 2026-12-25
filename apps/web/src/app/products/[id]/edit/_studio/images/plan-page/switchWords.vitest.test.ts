@@ -10,7 +10,7 @@ describe('places that would get other photos', () => {
     expect(rows('EBAY', { changes: [change()] })[0]).toMatchObject({ place: 'Place · photos of the listing', before: ['a'], after: ['b'], text: [] })
   })
   it('says once what would stop a publish, also when no photo differs', () => {
-    expect(rows('EBAY', { stops: ['front is 300 px.'] })).toEqual([{ id: 'k', place: 'Place', before: [], after: [], text: ['eBay would stop the next publish: front is 300 px.'] }])
+    expect(rows('EBAY', { stops: ['front is 300 px.'] })).toEqual([{ id: 'k', place: 'Place', before: [], after: [], text: ['eBay would stop the next publish: front is 300 px.'], same: true }])
     expect(rows('SHOPIFY', { notes: ['A list cannot be read.'], changes: [change(), change({ who: 'Giallo', whole: false })] }).map(r => r.text)).toEqual([['A list cannot be read.'], []])
   })
 })

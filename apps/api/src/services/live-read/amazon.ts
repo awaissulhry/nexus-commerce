@@ -3,7 +3,8 @@
  * (Listings Items API, one read per SKU), in the shared LiveRead shape. Read only.
  *
  * Content comes from the parent SKU, keyed by the publish review's field ids: `<root>:["<marketplaceId>","<language>"]`
- * for the four content roots, the attribute root name for every other attribute. Axes are the variation_theme's own
+ * for the four content roots, one for each language of the market (a language that has no text there is `absent`), the attribute
+ * root name for every other attribute. Axes are the variation_theme's own
  * segments; each child's value is read from the attribute the cached schema binds that segment to — never guessed.
  * Amazon keeps no value order, so `order` is first-seen. The Listings API cannot list children it was not asked about,
  * so Amazon-only variants are not discovered here (no `extra` rows). Stock is the merchant quantity Amazon reports;
@@ -17,7 +18,8 @@ import { publicationDigest } from '../pim/studio-publication-plan.js'
 import type { ServerLiveRead } from './types.js'
 
 type Json = Record<string, any>
-export type AmazonDestination = LiveReadDestination & { parentSku: string; marketplaceId: string; languageTag: string }
+/** `languageTags`: every language of the market, the market's first one first. A text without a tag is in the first one. */
+export type AmazonDestination = LiveReadDestination & { parentSku: string; marketplaceId: string; languageTags: readonly string[] }
 export type AmazonListingRead = { status: 'found'; raw: Json } | { status: 'absent' } | { status: 'error'; reason: string }
 export interface AmazonReads {
   listing(sku: string): Promise<AmazonListingRead>
@@ -64,7 +66,7 @@ async function pool<T, R>(items: T[], size: number, work: (item: T) => Promise<R
 }
 
 export async function readAmazonListing(destination: AmazonDestination, reads: AmazonReads, now = () => new Date()): Promise<ServerLiveRead<AmazonRaw>> {
-  const { expectedSkus, parentSku, marketplaceId, languageTag, ...where } = destination
+  const { expectedSkus, parentSku, marketplaceId, languageTags, ...where } = destination
   const skus = [...new Set([parentSku, ...expectedSkus])]
   const answers = await pool(skus, 5, sku => reads.listing(sku).catch((error): AmazonListingRead => ({ status: 'error', reason: error instanceof Error ? error.message : String(error) })))
   const listings: Record<string, AmazonListingRead> = Object.fromEntries(skus.map((sku, i) => [sku, answers[i]]))
@@ -75,14 +77,16 @@ export async function readAmazonListing(destination: AmazonDestination, reads: A
     const reason = parent.status === 'error' ? parent.reason : 'The parent seller SKU is not listed on Amazon in this marketplace.'
     errors.push({ scope: 'item', reason })
     return { ...base, revision: null, variations: null, errors,
-      content: parent.status === 'error' ? Object.fromEntries(CONTENT_ROOTS.map(root => [amazonContentField(root, marketplaceId, languageTag), unread(reason)])) : {} }
+      content: parent.status === 'error' ? Object.fromEntries(CONTENT_ROOTS.flatMap(root => languageTags.map(tag => [amazonContentField(root, marketplaceId, tag), unread(reason)]))) : {} }
   }
   const attributes: Json = parent.raw.attributes ?? {}
   const content: Record<string, LiveValue> = {}
   for (const [root, entries] of Object.entries(attributes)) {
     if ((CONTENT_ROOTS as readonly string[]).includes(root)) {
-      const mine = inMarket(entries, marketplaceId).filter(e => !e.language_tag || e.language_tag === languageTag)
-      content[amazonContentField(root, marketplaceId, languageTag)] = value(mine.map(e => e.value).filter(v => v != null))
+      for (const [i, tag] of languageTags.entries()) {
+        const mine = inMarket(entries, marketplaceId).filter(e => e.language_tag ? e.language_tag === tag : i === 0)
+        content[amazonContentField(root, marketplaceId, tag)] = value(mine.map(e => e.value).filter(v => v != null))
+      }
     } else content[root] = value(inMarket(entries, marketplaceId))
   }
 

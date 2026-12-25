@@ -910,7 +910,10 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
         salePrice?: number | string | null
         salePriceStart?: string | null
         salePriceEnd?: string | null
+        /** The question of the price door (`ask` in the refusal) that the person said yes to. */
+        yes?: unknown
       }
+      const yes = Array.isArray(body.yes) && body.yes.includes('LOW') ? { yes: ['LOW'] as const } : {}
 
       if (Object.prototype.hasOwnProperty.call(body, 'isPublished')) return reply.code(409).send({
         code: 'CHANNEL_WORKFLOW_REQUIRED', error: 'Use the listing channel workflow to publish or withdraw listings. A local status flag cannot confirm a marketplace change.',
@@ -922,7 +925,7 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
       const hasQuantity = Object.prototype.hasOwnProperty.call(body, 'quantity')
       const hasSale = ['salePrice', 'salePriceStart', 'salePriceEnd'].some((k) => Object.prototype.hasOwnProperty.call(body, k))
       if (hasQuantity || hasSale) {
-        const others = Object.keys(body).filter((k) => !MATRIX_KEYS.includes(k) && k !== 'expectedVersion')
+        const others = Object.keys(body).filter((k) => !MATRIX_KEYS.includes(k) && k !== 'expectedVersion' && k !== 'yes')
         if (others.length || (hasQuantity && hasSale)) {
           return reply.code(400).send({ error: 'Save the quantity or the sale on its own, then save the other changes.' })
         }
@@ -941,7 +944,7 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
         let written: Awaited<ReturnType<typeof writeListingCellThroughMatrix>>
         try {
           written = await writeListingCellThroughMatrix({
-            listingId: id, write, actor: bulkActorOf(request) ?? 'listing-edit', can: permissionCheckerFor(request),
+            listingId: id, write, actor: bulkActorOf(request) ?? 'listing-edit', can: permissionCheckerFor(request), ...yes,
             ...(body.expectedVersion != null ? { expectedVersion: Number(body.expectedVersion) } : {}),
           })
         } catch (err) {
@@ -1014,7 +1017,7 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
             id,
             actor: bulkActorOf(request) ?? 'listing-edit',
             ...(body.expectedVersion != null ? { expectedVersion: Number(body.expectedVersion) } : {}),
-            ...(pricing ? { pricing } : {}),
+            ...(pricing ? { pricing, ...yes } : {}),
             columns: data,
             mergePlatformAttributes: mergePlatformAttrs,
             can: permissionCheckerFor(request),

@@ -50,9 +50,13 @@ function warningOf(go: readonly PriceCheck[], money: (cents: number) => string):
   // 4990 for 49.90: three times as high, or a third.
   const odd = go.find((c) => c.nowCents && c.nextCents && (c.nextCents >= c.nowCents * 3 || c.nextCents * 3 <= c.nowCents))
   if (odd) return `${money(odd.nowCents!)} → ${money(odd.nextCents!)} for ${odd.sku}. Is the comma in the right place?`
+  const one = go.length === 1
+  // A floor or a ceiling typed in other money asks: one price says its own question, many are counted.
+  const limits = go.filter((c) => c.limitsAsk)
+  if (limits.length) return one ? (limits[0].ask ?? '').replace(' Write it all the same?', '') : `${limits.length} of them ${limits.length === 1 ? 'is' : 'are'} under your floor or over your ceiling, worked out with the rate of today.`
   const small = go.filter((c) => c.ask)
   if (small.length === 0) return null
-  const all = small.length === go.length, one = go.length === 1
+  const all = small.length === go.length
   const least = small.reduce((a, b) => ((b.marginNext ?? Infinity) < (a.marginNext ?? Infinity) ? b : a))
   // Without the right to see money nobody reads what a price leaves, only that it is too little.
   if (least.marginNext === null || least.keepNext === null) return all ? `${one ? 'It does' : 'They do'} not cover all costs and 15 %.` : `${small.length} of them ${small.length === 1 ? 'does' : 'do'} not cover all costs and 15 %.`

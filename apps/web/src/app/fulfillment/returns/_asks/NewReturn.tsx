@@ -15,7 +15,8 @@ import { DESK, press, read } from '../_lib/api'
 import { useTold } from '../_lib/useTold'
 import { FootWords, partStyles as s, Reading, SizeTile } from '../_parts/parts'
 import { changedReturn } from '../_window/useReturn'
-import { AskWindow, usePress, useQuestion, WAIT } from './ask'
+import { SteadyWords } from '../../../_shared/steady-words/SteadyWords'
+import { AskWindow, Problem, usePress, useQuestion, WAIT } from './ask'
 
 interface Hit { id: string; number: string; channel: string; buyer: string | null; words: string; image: string | null; held: string | null }
 /** A number first (order, tracking of the parcel we sent); a name or a city after it. */
@@ -85,10 +86,10 @@ function Lines({ orderId, onBack, onClose, onMade }: { orderId: string; onBack: 
     <AskWindow
       title="Make a return" about={<><ChannelMark channel={order.row.channel} market={order.row.market} /> {[order.row.number, order.row.buyer].filter(Boolean).join(' · ')}</>} busy={busy} onClose={onClose} no="Cancel"
       foot={<FootWords>{picked.length && sum !== null ? `${moneyWords(sum, order.row.total.currency)} to pay after the check` : 'Nothing goes to the buyer'}</FootWords>}
-      main={<>{back}<Button variant="primary" heldReason={busy ? WAIT : order.actions.return.held ?? (picked.length ? null : 'Tick what comes back.')} onClick={() => void make()}>{busy ? 'Making it…' : here ? 'Make it and check the goods' : 'Make the return'}</Button></>}
+      main={<>{back}<Button variant="primary" heldReason={busy ? WAIT : order.actions.return.held ?? (picked.length ? null : 'Tick what comes back.')} onClick={() => void make()}><SteadyWords now={busy ? 'Making it…' : here ? 'Make it and check the goods' : 'Make the return'} all={['Make the return', 'Make it and check the goods', 'Making it…']} /></Button></>}
     >
       <div className={s.ask}>
-        {problem && <Banner tone="danger" title="No return was made">{problem}</Banner>}
+        {problem && <Problem title="No return was made">{problem}</Problem>}
         {order.actions.return.held && <Banner tone="warning" title="Not possible now">{order.actions.return.held}</Banner>}
         <div className={s.box}>
           {order.lines.map((line) => (

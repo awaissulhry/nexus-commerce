@@ -114,9 +114,9 @@ export function ActivityClient() {
     return error ?? (data!.count === 0 ? 'A newer change stands in its place.' : data!.stays ? { said: `${plural(data!.stays, 'change')} got a newer one and stay cancelled.` } : null)
   }, [reload])
   const [runAsk, setRunAsk] = useState<ActivityRow | null>(null)
-  const act = useCallback(async (r: ActivityRow, said_ = false) => {
+  const act = useCallback(async (r: ActivityRow, yes = false) => {
     if (r.act === 'again') { setAsk({ ids: [r.id] }); return }
-    if (r.act === 'run' && !said_ && jobEffect(r.job ?? '')) { setRunAsk(r); return }
+    if (r.act === 'run' && !yes && jobEffect(r.job ?? '')) { setRunAsk(r); return }
     setRunAsk(null)
     const [path, said] = r.act === 'cancel' ? [`/outbound-queue/${seg(r.id)}/cancel`, `Cancelled. ${r.place} keeps the value it has.`]
       : r.act === 'read' ? [`/sync-logs/webhooks/${seg(r.id)}/${r.state === 'bad' ? 'retry' : 'replay'}`, 'Nexus reads the message again.'] : [`/sync-logs/cron/${seg(r.job ?? '')}/trigger`, `“${r.title}” starts now.`]
@@ -200,11 +200,11 @@ export function ActivityClient() {
                 {head.data ? <Chart head={head.data} /> : <Skeleton height={104} />}
               </div>
               <MetricStrip size="sm" minTileWidth={118} metrics={[
-                { label: 'Waiting to go', value: f ? count(f.waiting) : '…', hint: f?.oldestAt ? `oldest ${agoWords(new Date(f.oldestAt), now).replace(' ago', '')}` : 'nothing waits', onClick: () => pick('push', 'wait', { hours: 720 }), active: isNow({ kind: 'push', state: 'wait' }) },
+                { label: 'Waiting to go', value: f ? count(f.waiting) : '…', hint: f?.oldestAt ? `oldest ${agoWords(new Date(f.oldestAt), now).replace(' ago', '')}` : f ? 'nothing waits' : 'reading', onClick: () => pick('push', 'wait', { hours: 720 }), active: isNow({ kind: 'push', state: 'wait' }) },
                 { label: 'Failed', value: f ? count(f.failed) : '…', hint: 'can go again', onClick: () => pick('push', 'failed'), active: isNow({ kind: 'push', state: 'failed' }) },
                 { label: 'Refused', value: f ? count(f.refused) : '…', hint: 'the channel said no', onClick: () => pick('push', 'refused'), active: isNow({ kind: 'push', state: 'refused' }) },
-                { label: 'Slow calls', value: !f ? '…' : f.slowMs === null ? 'Not known' : `${(f.slowMs / 1000).toFixed(1)} s`, hint: f?.slowMs === null ? 'no call in 24 hours' : '5 of 100 are slower' },
-                { label: 'Nearest limit', value: !f ? '…' : f.limit ? `${f.limit.percent} %` : 'Not known', hint: f?.limit?.words ?? 'no channel said it' },
+                { label: 'Slow calls', value: !f ? '…' : f.slowMs === null ? 'Not known' : `${(f.slowMs / 1000).toFixed(1)} s`, hint: !f ? 'reading' : f.slowMs === null ? 'no call in 24 hours' : '5 of 100 are slower' },
+                { label: 'Nearest limit', value: !f ? '…' : f.limit ? `${f.limit.percent} %` : 'Not known', hint: f ? f.limit?.words ?? 'no channel said it' : 'reading' },
               ]} />
             </div>
           )}
@@ -261,6 +261,10 @@ export function ActivityClient() {
         </div>
       </GridDensityProvider>
       <SendAgainWindow ask={ask} onClose={() => setAsk(null)} onDone={(w) => { done(w); grid.current?.deselectAll(); reload() }} onFailed={failed} />
+      <Modal open={!!runAsk} onClose={() => setRunAsk(null)} size="sm" title={`Run “${runAsk?.title ?? ''}” now?`}
+        footer={<><Button onClick={() => setRunAsk(null)}>Not now</Button><Button variant="primary" onClick={() => void act(runAsk!, true)}>Run it now</Button></>}>
+        <p>{jobEffect(runAsk?.job ?? '')} Nexus does this by itself at its time.</p>
+      </Modal>
       <JobsWindow open={jobs} may={may.jobs} onClose={() => { setJobs(false); reload() }} onDone={done} onFailed={failed} />
       <SaveSearch open={saving} params={paramsOf({ ...view, page: 1 })} onClose={() => setSaving(false)} onDone={(w) => { done(w); void saved.reload() }} />
     </AreaPage>

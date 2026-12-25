@@ -9,7 +9,7 @@ import {
   deleteHeld, excBulk, excKind, excMain, hasLabel, isReturned, releaseAnswer, retryAnswer, trackWords, trashAnswer, trashBulkHeld,
 } from './exceptionsModel'
 import { PRINTED_HELD, VOID_UNSURE } from './printedModel'
-import type { ShipRow } from './shipmentsModel'
+import { exceptionWords, type ShipRow } from './shipmentsModel'
 
 const row = (over: Partial<ShipRow> = {}): ShipRow => ({
   id: 's1', orderId: 'o1', status: 'SHIPPED', carrierCode: 'SENDCLOUD', serviceName: 'GLS Business Parcel 0-2 kg', trackingNumber: 'GLS1',
@@ -71,6 +71,8 @@ describe('Exceptions ticked: Retry tracking (n) · Void labels (n)', () => {
     const b = excBulk([failed('a'), failed('b'), printed('c'), row({ id: 'd' })], {}, false, null)
     expect(b.retry.map((r) => r.id)).toEqual(['a', 'b'])
     expect(b.void.map((r) => r.id)).toEqual(['c'])
+    // Printed and never picked up: many can be marked shipped at once (06-19).
+    expect([b.ship.map((r) => r.id), b.shipHeld]).toEqual([['c'], null])
     expect(b.retryHeld).toBeNull()
     expect(b.voidHeld).toBeNull()
   })
@@ -210,5 +212,19 @@ describe('Trash (O21)', () => {
     expect(trashAnswer('delete', [binned()], 409, { code: 'SHIPMENT_LABELLED', shipments: [{ id: 's9', reason: 'LABELLED' }] })).toMatchObject({ banner: { action: { kind: 'show', ids: ['s9'] } } })
     expect(trashAnswer('delete', [binned()], 400, { error: 'ids[] required' })).toMatchObject({ kind: 'refused', banner: { title: 'ids[] required', desc: 'Nothing was changed.' } })
     expect(trashAnswer('delete', [binned()], null, null).kind).toBe('unsure')
+  })
+})
+
+describe('a label that nobody may send (06-5, 06-6)', () => {
+  const paid = row({ id: 'p', status: 'CANCELLED', exceptionReason: 'LABEL_STILL_PAID', heldReason: 'Cancelled, the label is still paid: Sendcloud refused to take it back: it is with the driver.' })
+  const moved = row({ id: 'm', status: 'LABEL_PRINTED', exceptionReason: 'LABEL_OUTDATED', heldReason: 'New address after the label: …' })
+  it('the main button voids the label; "Mark shipped" never takes these', () => {
+    for (const r of [paid, moved]) expect([excMain(r), canVoid(r)]).toEqual([{ label: 'Void label…', held: null }, true])
+    expect(excBulk([paid, moved], {}, false, null).ship).toEqual([])
+    expect(excBulk([paid, moved], {}, false, null).void.map((r) => r.id)).toEqual(['p', 'm'])
+  })
+  it('the row says not to send it, and why the label is paid', () => {
+    expect(exceptionWords(paid, new Date())).toMatchObject({ text: 'Do not send it: the order is cancelled', tone: 'danger', sub: 'Sendcloud refused to take it back: it is with the driver.' })
+    expect(exceptionWords(moved, new Date()).text).toBe('Do not send it: the buyer has a new address')
   })
 })

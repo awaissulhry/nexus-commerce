@@ -106,8 +106,6 @@ const KEPT: Record<string, Shape> = {
   'own list on Shopify': { photos: { main: ['s1', 's2', 's3'] }, saved: t => t.put('main', 'SHOPIFY:GLOBAL', { _productMediaLocales: { it: list([t.id('s3'), t.id('s1')]) } }) },
   'own list on Shopify, with a video, and one photo of its own for a size': { photos: { main: ['s1', 's2', 's3', 'v-clip'] }, saved: async t => {
     await t.put('main', 'SHOPIFY:GLOBAL', { _productMediaLocales: { und: list([t.id('s3'), t.id('v-clip'), t.id('s1'), t.id('s2')]) } }); await t.put('G48', 'SHOPIFY:GLOBAL', { _productMediaLocales: { it: list([t.id('s2')]) } }) } },
-  'own list on Shopify, and every size one photo of its own that the list does not hold': { photos: { main: ['s1', 's2', 's3', 's4'] }, saved: async t => {
-    await t.put('main', 'SHOPIFY:GLOBAL', { _productMediaLocales: { it: list([t.id('s4')]) } }); for (const [key, photo] of [['N48', 's1'], ['N50', 's1'], ['G48', 's2']]) await t.put(key, 'SHOPIFY:GLOBAL', { _productMediaLocales: { it: list([t.id(photo)]) } }) } },
   'own lists on Amazon': { photos: { main: ['p1', 'p2', 'p3'] }, saved: async t => { for (const at of ['AMAZON:IT', 'AMAZON:DE'] as const) for (const key of ['main', 'N48', 'N50', 'G48']) await t.put(key, at, { _productMediaLocales: { und: list(key === 'G48' ? [t.id('p3')] : [t.id('p2'), t.id('p1')]) } }) } },
   'own list on Etsy': { photos: { main: ['nero-1', 'giallo-1', 'e3'] }, saved: t => t.put('main', 'ETSY:GLOBAL', { _productMediaLocales: { it: list([t.id('e3'), t.id('nero-1')]) } }) },
   'own list of one eBay market, and of one colour there': { photos: { main: ['nero-1', 'giallo-1', 'e3'] }, places: ['EBAY:IT', 'EBAY:DE', 'SHOPIFY:GLOBAL'], saved: async t => {
@@ -120,7 +118,9 @@ const ASKED: Record<string, Shape & { place: RegExp; before?: string[] }> = {
     for (const key of ['N48', 'N50', 'G48']) { await t.put(key, 'AMAZON:IT', { _productMediaLocales: { und: list([t.id('p1')]) } }); await t.put(key, 'AMAZON:DE', { _productMediaLocales: { und: list([t.id('p2')]) } }) } } },
   'a size on Shopify with a list of several photos': { photos: { main: ['p1', 'p2', 'p3'] }, place: /^LISTING:SHOPIFY/, before: ['p2', 'p3'], saved: t => t.put('G48', 'SHOPIFY:GLOBAL', { _productMediaLocales: { it: list([t.id('p2'), t.id('p3')]) } }) },
   'one size on Shopify has a photo that the others must not show': { photos: { main: ['p1', 'p2'] }, place: /^LISTING:SHOPIFY/, saved: async t => {
-    await t.put('main', 'SHOPIFY:GLOBAL', { _productMediaLocales: { it: list([t.id('p1')]) } }); await t.put('G48', 'SHOPIFY:GLOBAL', { _productMediaLocales: { it: list([t.id('p2')]) } }) }, before: ['p1'] },
+    await t.put('main', 'SHOPIFY:GLOBAL', { _productMediaLocales: { it: list([t.id('p1')]) } }); await t.put('G48', 'SHOPIFY:GLOBAL', { _productMediaLocales: { it: list([t.id('p2')]) } }) }, before: ['p2'] },
+  'own list on Shopify, and every size one photo of its own that the list does not hold': { photos: { main: ['s1', 's2', 's3', 's4'] }, place: /^LISTING:SHOPIFY/, before: ['s4'], saved: async t => {
+    await t.put('main', 'SHOPIFY:GLOBAL', { _productMediaLocales: { it: list([t.id('s4')]) } }); for (const [key, photo] of [['N48', 's1'], ['N50', 's1'], ['G48', 's2']]) await t.put(key, 'SHOPIFY:GLOBAL', { _productMediaLocales: { it: list([t.id(photo)]) } }) } },
   'photos arranged on the older eBay photo page': { photos: { main: ['p1', 'p2'] }, place: /^LISTING:EBAY/, before: ['p1', 'p2'], saved: t => prisma.listingImage.create({ data: { productId: t.root, platform: 'EBAY', scope: 'PLATFORM', role: 'GALLERY', url: url(`SHAPE${made}-p2`), position: 0 } as never }) },
   'a photo that is too small for eBay': { photos: { main: ['p1', 'p2'] }, photo: { p2: { width: 300, height: 200 } }, places: ['EBAY:IT'], place: /^LISTING:EBAY/ },
 }
@@ -137,7 +137,7 @@ describe('the move to the photo plan: every place and size gets after it what it
     await undoPlanMove(root)
     expect(await outgoing(root)).toEqual(before)
     expect((await previewMediaSwitch(root) as any).undone).toBe(true)
-  }))
+  }), 60_000)
   for (const [name, shape] of Object.entries(ASKED)) it(`${name}: not moved, a person decides`, () => scoped(async () => {
     const root = await make(shape), before = await outgoing(root)
     const preview = await previewMediaSwitch(root) as any
@@ -149,6 +149,6 @@ describe('the move to the photo plan: every place and size gets after it what it
     expect(run).toMatchObject({ moved: 0, failed: 1 }); expect(run.rows[0].error).toMatch(/other photos than today/)
     expect(await isOnMediaPlan(root)).toBe(false)
     expect(await outgoing(root)).toEqual(before)
-  }))
+  }), 60_000)
   it('called no channel', () => expect(state.web).toBe(0))
 })

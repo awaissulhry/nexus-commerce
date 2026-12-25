@@ -179,7 +179,7 @@ export function withLimits(rows: FamilyRow[], typed: Readonly<Record<string, Typ
   const floorIn = (key: string, c: PriceCell, floor: number): PriceCell => {
     const here = limitIn(column.get(key), floor, 'floor')
     // The smallest margin of the product stays a wall: the higher of the two counts.
-    return here === null || (c.floorHow === 'MARGIN' && c.floorCents !== null && c.floorCents > here) ? c : { ...c, floorCents: here, floorHow: 'TYPED' as const }
+    return here === null || (c.floorHow === 'MARGIN' && c.floorCents !== null && c.floorCents > here) ? c : { ...c, floorCents: here, floorHow: 'TYPED' as const, ...(column.get(key)?.rate === undefined ? {} : { limitsAsk: true as const }) }
   }
   return rows.map((family) => {
     if (!family.sizes.some((z) => typed[z.productId])) return family
@@ -219,6 +219,8 @@ export interface NewPrice {
   unknown: number
   /** Asked once because nobody can look at the floor: no rate for this money today. */
   noRate: boolean
+  /** Asked once because of the floor or the ceiling that was typed in other money: with the rate of today the price is on the wrong side of it. */
+  limit: 'FLOOR' | 'CEILING' | null
 }
 /** The lowest of what is known; null = nothing is known. */
 const least = (values: Array<number | null>) => { const known = values.filter((v): v is number => v !== null); return known.length ? Math.min(...known) : null }
@@ -226,25 +228,30 @@ const least = (values: Array<number | null>) => { const known = values.filter((v
 export function newPrice(cells: readonly PriceCell[], cents: number | null, parts: readonly PartsRow[]): NewPrice {
   const of = (c: PriceCell, price: number | null) => (price === null || c.parts === null ? null : keepOf(price, parts[c.parts]))
   const now = cells.map((c) => of(c, c.priceCents)), next = cells.map((c) => of(c, cents))
-  const walls = cells.flatMap((c) => (c.floorCents !== null && c.floorHow !== 'COSTS' ? [c.floorCents] : []))
+  // A floor typed in other money moves with the rate: there it asks. The smallest margin is worked out in the money of the market: a wall.
+  const asks = (c: PriceCell) => c.limitsAsk && c.floorHow === 'TYPED'
+  const walls = cells.flatMap((c) => (asks(c) ? c.marginCents ?? [] : c.floorCents !== null && c.floorHow !== 'COSTS' ? [c.floorCents] : []))
+  const moving = cells.flatMap((c) => (c.floorCents !== null && asks(c) ? [c.floorCents] : [])), typed = moving.length ? Math.max(...moving) : null
   const wall = walls.length ? Math.max(...walls) : null
   const costs = cells.flatMap((c) => (c.floorCents !== null && c.floorHow === 'COSTS' ? [c.floorCents] : []))
   const soft = costs.length ? Math.max(...costs) : null
   const ceilings = cells.flatMap((c) => (c.ceilingCents === null ? [] : [c.ceilingCents]))
   const ceiling = ceilings.length ? Math.min(...ceilings) : null
+  const roof = cells.some((c) => c.ceilingCents !== null && c.ceilingCents === ceiling && !c.limitsAsk)
   const lost = cells.filter((c) => c.buyBox === 'LOST')
   const win = lost.flatMap((c) => (c.winCents ? [c.winCents] : []))
   // A price under all costs is asked about once, also over a typed floor; so is one whose floor nobody can look at.
   const loss = next.some((k) => k !== null && k.keepCents < 0), under = soft !== null && cents !== null && cents < soft
-  const noRate = !loss && !under && cents !== null && cells.some((c) => c.noRate)
-  const state = cents === null ? 'EMPTY' : cells.every((c) => c.normalCents === cents) ? 'SAME' : wall !== null && cents < wall ? 'WALL' : ceiling !== null && cents > ceiling ? 'OVER' : under || loss || noRate ? 'LOW' : 'OK'
-  const even = state === 'LOW' && loss && !under ? cells.flatMap((c) => (c.parts === null ? [] : lowestPriceFor(parts[c.parts], 0) ?? [])) : []
+  const limit = cents === null ? null : typed !== null && cents < typed ? 'FLOOR' as const : ceiling !== null && !roof && cents > ceiling ? 'CEILING' as const : null
+  const noRate = !loss && !under && !limit && cents !== null && cells.some((c) => c.noRate)
+  const state = cents === null ? 'EMPTY' : cells.every((c) => c.normalCents === cents) ? 'SAME' : wall !== null && cents < wall ? 'WALL' : ceiling !== null && roof && cents > ceiling ? 'OVER' : under || loss || limit || noRate ? 'LOW' : 'OK'
+  const even = state === 'LOW' && loss && !under && !limit ? cells.flatMap((c) => (c.parts === null ? [] : lowestPriceFor(parts[c.parts], 0) ?? [])) : []
   const unknown = cells.filter((c) => c.parts === null || parts[c.parts].costCents === null).length
   return {
-    state, ceilingCents: ceiling, floorCents: wall === null ? soft : soft === null ? wall : Math.max(wall, soft),
+    state, ceilingCents: ceiling, floorCents: wall === null && soft === null && typed === null ? null : Math.max(wall ?? 0, soft ?? 0, typed ?? 0),
     keepNow: least(now.map((k) => k?.keepCents ?? null)), keepNew: least(next.map((k) => k?.keepCents ?? null)),
     marginNow: least(now.map((k) => k?.margin ?? null)), marginNew: least(next.map((k) => k?.margin ?? null)),
-    useCents: state === 'WALL' ? wall : state === 'OVER' ? ceiling : state === 'LOW' ? (under ? soft : even.length ? Math.max(...even) : null) : null, noRate: state === 'LOW' && noRate, unknown: unknown === cells.length ? 0 : unknown,
+    useCents: state === 'WALL' ? wall : state === 'OVER' ? ceiling : state === 'LOW' ? (limit === 'FLOOR' ? Math.max(typed!, under ? soft! : 0) : limit === 'CEILING' ? ceiling : under ? soft : even.length ? Math.max(...even) : null) : null, noRate: state === 'LOW' && noRate, limit: state === 'LOW' ? limit : null, unknown: unknown === cells.length ? 0 : unknown,
     box: lost.length ? 'LOST' : cells.some((c) => c.buyBox === 'WON') ? 'WON' : null,
     boxNew: cents === null ? null : lost.length ? (win.length === lost.length && cents <= Math.min(...win) ? 'SHOULD_WIN' : 'STILL_LOST') : cells.some((c) => c.buyBox === 'WON') ? 'WON' : null,
   }

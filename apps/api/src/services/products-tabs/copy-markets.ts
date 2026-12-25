@@ -62,9 +62,9 @@ export function allowedWord(value: string, options: readonly string[], labels: R
 
 export type CopyState = 'NEW' | 'REPLACES' | 'SAME' | 'KEEPS' | 'WORD' | 'LANGUAGE' | 'LOCKED' | 'NONE'
 export interface CopyItem { key: string; /** Another word than the ones of the list is fine. */ open: boolean; spot: string; fact: string; label: string; productIds: string[]; sizes: number; whole: boolean; was: string; value: string; from: string; state: CopyState; note: string | null; options: Array<{ value: string; label: string }> | null; long: boolean; max: number | null }
-export interface CopyPlace { spot: string; name: string; language: string; languageName: string; first: boolean; listed: boolean }
-export interface CopyPlan { product: { id: string; name: string }; from: { spot: string; name: string; language: string }; places: CopyPlace[]; facts: Array<{ key: string; label: string; text: boolean; value: string }>; items: CopyItem[]; aiProblem: string | null }
-export interface CopyAsk { from: string; to: string[]; facts?: string[]; onlyEmpty: boolean; productIds?: string[] }
+export interface CopyPlace { spot: string; name: string; /** The shop's own name there. */ account: string; language: string; languageName: string; first: boolean; listed: boolean }
+export interface CopyPlan { product: { id: string; name: string }; from: { spot: string; name: string; account: string; language: string }; places: CopyPlace[]; facts: Array<{ key: string; label: string; text: boolean; value: string }>; items: CopyItem[]; aiProblem: string | null }
+export interface CopyAsk { from: string; /** The account of the sheet the person stands on; without it the first account. */ account?: string; to: string[]; facts?: string[]; onlyEmpty: boolean; productIds?: string[] }
 
 const sheetAt = (root: string, spot: Spot) => getStudioSheet({ productId: root, scope: 'channel' as never, market: spot.market, channel: spot.channel, accountId: spot.accountId, locale: spot.languages[0] })
 /** The main listing only: a second listing of the same place has its own window. */
@@ -72,12 +72,16 @@ const mainRows = (sheet: Sheet, only: ReadonlySet<string> | null) => sheet.rows.
 const ownText = (c: Column) => !!(c as { localizable?: boolean }).localizable || (c as { storage?: string }).storage === 'localizedContent'
 
 export async function copyPlan(id: string, want: CopyAsk): Promise<CopyPlan> {
-  const [spots, units] = await Promise.all([readSpots(), readUnits({ ids: [id] })]), all = spots.filter((s) => COPYABLE.includes(s.channel)), from = all.find((s) => s.key === want.from), unit = units[0]
+  const [spots, units] = await Promise.all([readSpots(true), readUnits({ ids: [id] })]), every = spots.filter((s) => COPYABLE.includes(s.channel)), here = every.filter((s) => `${s.channel}:${s.market}` === want.from), from = want.account ? here.find((s) => s.accountId === want.account) : here.find((s) => s.main), unit = units[0]
   if (!unit) throw new CopyError('This product is not here any more.', 404)
+  if (!from && here.length) throw new CopyError('This account is not connected any more.')
   if (!from) throw new CopyError('Copying works between Amazon and eBay.', 400)
-  const root = unit.kind === 'family' ? unit.id : id, listed = new Set([...unit.listings, ...unit.sizes.flatMap((s) => s.listings)].filter((l) => l.status !== 'DRAFT').map((l) => `${l.channel}:${l.market}`))
+  const root = unit.kind === 'family' ? unit.id : id, listings = [...unit.listings, ...unit.sizes.flatMap((s) => s.listings)].filter((l) => l.status !== 'DRAFT')
+  const listedAt = (s: Spot) => listings.some((l) => l.channel === s.channel && l.market === s.market && (l.accountId ? l.accountId === s.accountId : s.main))
+  // Another account of a channel is a place to copy to when the person stands on it, or when the product is on sale there.
+  const all = every.filter((s) => s.main || s.accountId === from.accountId || listedAt(s))
   // For eBay the first choice is "from Amazon" of the same country, and the same language comes before another one.
-  const places = all.filter((s) => s.key !== from.key).map((s): CopyPlace => ({ spot: s.key, name: s.name, language: s.languages[0], languageName: languageName(s.languages[0]), first: s.languages[0] === from.languages[0], listed: listed.has(s.key) })).sort((a, b) => Number(b.first) - Number(a.first) || a.name.localeCompare(b.name))
+  const places = all.filter((s) => s.key !== from.key).map((s): CopyPlace => ({ spot: s.key, name: s.name, account: s.account, language: s.languages[0], languageName: languageName(s.languages[0]), first: s.languages[0] === from.languages[0], listed: listedAt(s) })).sort((a, b) => Number(b.first) - Number(a.first) || a.name.localeCompare(b.name) || a.account.localeCompare(b.account))
   const only = want.productIds?.length ? new Set(want.productIds) : null, source = await sheetAt(root, from), columns = source.columns.filter((c) => canCopy(c as never)), rows = mainRows(source, only)
   const filled = columns.flatMap((c) => { const cell = rows.map((r) => r.values[c.key]).find((v) => shown(v?.value)); return cell ? [{ c, value: shown(cell.value) }] : [] })
   const facts = filled.map(({ c, value }) => ({ key: c.key, label: c.label, text: ownText(c), value: value.length > 90 ? `${value.slice(0, 89)}…` : value }))
@@ -102,7 +106,7 @@ export async function copyPlan(id: string, want: CopyAsk): Promise<CopyPlan> {
       items.push(...groups.values())
     }
   }
-  return { product: { id: unit.id, name: unit.name.trim() }, from: { spot: from.key, name: from.name, language: languageName(from.languages[0]) }, places, facts, items, aiProblem: await contentAiProblem('listing-content') }
+  return { product: { id: unit.id, name: unit.name.trim() }, from: { spot: from.key, name: from.name, account: from.account, language: languageName(from.languages[0]) }, places, facts, items, aiProblem: await contentAiProblem('listing-content') }
 }
 function itemOf(c: Column, column: Column | null, cell: Cell | undefined, value: string, from: Spot, to: Spot, onlyEmpty: boolean, noCategory: boolean): Omit<CopyItem, 'key' | 'productIds' | 'sizes' | 'whole'> {
   const was = shown(cell?.value), options = column && (column as { options?: string[] }).options?.length ? (column as { options: string[] }).options : null, labels = (column as { optionLabels?: Record<string, string> } | null)?.optionLabels, max = (column as { maxLength?: number } | null)?.maxLength ?? null
@@ -121,7 +125,7 @@ function itemOf(c: Column, column: Column | null, cell: Cell | undefined, value:
 export interface WordAsk { key: string; label: string; value: string; spot: string; options: Array<{ value: string; label: string }> | null; max: number | null }
 /** The AI proposes the word of the list that means the same, or the short text in the other language. A person looks at each. */
 export async function proposeWords(productId: string, list: readonly WordAsk[]): Promise<Record<string, string>> {
-  const spots = await readSpots(), asks = list.slice(0, 60).filter((x) => x.value && x.value.length <= 300)
+  const spots = await readSpots(true), asks = list.slice(0, 60).filter((x) => x.value && x.value.length <= 300)
   if (!asks.length) return {}
   const lines = asks.map((x, i) => { const to = spots.find((s) => s.key === x.spot); return `${i + 1}. ${x.label}: "${x.value}" → ${x.options ? `one word of this list, exactly as written: ${JSON.stringify(x.options.slice(0, 150).map((o) => o.label))}` : `the same in ${languageName(to?.languages[0] ?? 'en')}${x.max ? `, at most ${x.max} letters` : ''}`}` })
   const prompt = `You carry product facts of a shop from one marketplace to another. For each line give the value for the other marketplace.\nRules: never add a fact. Pick from a list only when a word truly means the same; else answer null. Keep numbers, units and brand names.\n${DATA}\n${block({ lines })}\nAnswer as JSON: {"answers":{"1":"value or null"}}`
@@ -145,7 +149,7 @@ async function save(place: CopyUndo['places'][number], changes: ReadonlyArray<{ 
 /** Saves what a person looked at. A value that changed there meanwhile stops its place, and nothing of that place is saved. */
 export async function copyDo(id: string, writes: readonly CopyWrite[], actor: Who): Promise<{ saved: number; undo: CopyUndo; problems: Array<{ spot: string; words: string }> }> {
   if (!writes.length || writes.length > 2_000 || writes.some((w) => !w.value.trim() || !w.productIds.length)) throw new CopyError('Tick at least one value.', 400)
-  const [spots, units] = await Promise.all([readSpots(), readUnits({ ids: [id] })]), unit = units[0]
+  const [spots, units] = await Promise.all([readSpots(true), readUnits({ ids: [id] })]), unit = units[0]
   if (!unit) throw new CopyError('This product is not here any more.', 404)
   const root = unit.kind === 'family' ? unit.id : id, family = new Set([unit.id, ...unit.sizes.map((s) => s.id)]), undo: CopyUndo = { places: [], root }, problems: Array<{ spot: string; words: string }> = []
   let saved = 0
@@ -179,12 +183,12 @@ export async function copyDo(id: string, writes: readonly CopyWrite[], actor: Wh
     }
   }
   forgetTexts()
-  if (saved) await prisma.auditLog.create({ data: { entityType: 'Product', entityId: root, action: 'update', userId: actor.id, ip: actor.ip ?? null, before: {}, after: { places: undo.places.map((p) => `${p.channel}:${p.market}`), values: saved } as never, metadata: { reason: 'copy-markets' } } })
+  if (saved) await prisma.auditLog.create({ data: { entityType: 'Product', entityId: root, action: 'update', userId: actor.id, ip: actor.ip ?? null, before: {}, after: { places: undo.places.map((p) => `${p.channel}:${p.market}`), values: saved } as never, metadata: { reason: 'copy-markets', accounts: undo.places.map((p) => p.accountId) } } })
   return { saved, undo, problems }
 }
 export async function copyUndo(undo: CopyUndo, actor: Who): Promise<void> {
   if (!Array.isArray(undo?.places) || typeof undo.root !== 'string' || undo.places.some((p) => !Array.isArray(p.before) || p.before.length > 5_000 || !COPYABLE.includes(p.channel))) throw new CopyError('This cannot be taken back.', 400)
-  const spots = await readSpots()
+  const spots = await readSpots(true)
   const plain = (t: string) => t.replace(/\s+/g, ' ').trim()
   let kept = 0
   for (const place of undo.places) await rebuildOnce(undo.root, { channel: place.channel, market: place.market, accountId: place.accountId }, async () => {

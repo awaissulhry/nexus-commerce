@@ -188,6 +188,11 @@ export async function findClaims(now = new Date()): Promise<{ looked: number; ne
 const INCLUDE = { return: { select: { id: true, rmaNumber: true, returnTrackingNumber: true, returnLabelCarrier: true, channelData: true, receivedAt: true, inspectedAt: true, checkedBy: true, lastScanAt: true, inTransitAt: true, items: { select: { conditionGrade: true, notes: true, photoUrls: true, oddKind: true } } } } } satisfies Prisma.ReturnClaimInclude
 type ClaimRowRead = Prisma.ReturnClaimGetPayload<{ include: typeof INCLUDE }>
 
+/** Amazon pays what the goods cost us: the sum of such a claim IS our cost. Only a person who may see money reads it (25 December 2026). */
+const isOurCost = (c: { kind: string }) => c.kind === 'AMAZON_STOCK'
+/** The claim as this person may read it: without the right to see money no sum that tells our cost, nowhere. */
+export const forEyes = <C extends { kind: string; amountCents: number | null; resultCents: number | null }>(c: C, seesMoney: boolean): C => (seesMoney || !isOurCost(c) ? c : { ...c, amountCents: null, resultCents: null })
+
 function whenOf(c: ClaimRowRead, state: ClaimState, now: Date, timeZone: string): Pick<ClaimRow, 'when' | 'whenSub' | 'tone'> {
   const left = (at: Date) => daysBetween(dayOf(now, timeZone), dayOf(at, timeZone))
   const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`
@@ -199,26 +204,27 @@ function whenOf(c: ClaimRowRead, state: ClaimState, now: Date, timeZone: string)
     }
     case 'early': return c.opensAt && c.opensAt > now ? { when: `From ${dayWords(c.opensAt, timeZone)}`, whenSub: `day ${c.takenAt ? -left(c.takenAt) : '–'} of ${STOCK_FROM}`, tone: 'neutral' } : { when: 'Waits', whenSub: 'Amazon did not pay yet', tone: 'neutral' }
     case 'sent': { const n = -left(c.sentAt!); return { when: `Sent ${dayWords(c.sentAt!, timeZone)}`, whenSub: n >= 7 ? `${days(n)}, no answer` : n <= 0 ? 'today' : days(n), tone: n >= 7 ? 'warning' : 'neutral' } }
-    case 'paid': return { when: `Came ${c.resultAt ? dayWords(c.resultAt, timeZone) : ''}`.trim(), whenSub: c.result === 'PART' && c.resultCents !== null && c.amountCents !== null ? `${cash({ cents: c.resultCents, currency: c.currencyCode })} of ${cash({ cents: c.amountCents, currency: c.currencyCode })}` : 'all of it', tone: 'neutral' }
+    case 'paid': return { when: `Came ${c.resultAt ? dayWords(c.resultAt, timeZone) : ''}`.trim(), whenSub: c.result !== 'PART' ? 'all of it' : c.resultCents !== null && c.amountCents !== null ? `${cash({ cents: c.resultCents, currency: c.currencyCode })} of ${cash({ cents: c.amountCents, currency: c.currencyCode })}` : 'only a part', tone: 'neutral' }
     case 'no': return { when: `No${c.resultAt ? ` on ${dayWords(c.resultAt, timeZone)}` : ''}`, whenSub: c.resultWhy ?? 'no reason noted', tone: 'neutral' }
   }
 }
 const whoOf = (c: ClaimRowRead) => (c.kind === 'CARRIER' ? c.carrier ?? 'The carrier' : `${channelLabel(c.channel)}${c.marketplace ? ` ${c.marketplace}` : ''}`)
 
-async function rowsOf(claims: readonly ClaimRowRead[], now: Date, timeZone: string): Promise<ClaimRow[]> {
+async function rowsOf(all: readonly ClaimRowRead[], now: Date, timeZone: string, seesMoney: boolean): Promise<ClaimRow[]> {
+  const claims = all.map((c) => forEyes(c, seesMoney))
   const [products, orders] = await Promise.all([readProducts(claims.flatMap((c) => c.productId ?? [])), prisma.order.findMany({ where: { id: { in: claims.flatMap((c) => c.orderId ?? []) } }, select: { id: true, channelOrderId: true } })])
-  return claims.flatMap((c): ClaimRow[] => {
+  return claims.flatMap((c, i): ClaimRow[] => {
     const state = claimState(c, now)
     if (!state) return []
     const product = c.productId ? products.get(c.productId) : undefined
     const order = orders.find((o) => o.id === c.orderId)
     const amount: Money | null = (state === 'paid' ? c.resultCents ?? c.amountCents : c.amountCents) === null ? null : { cents: (state === 'paid' ? c.resultCents ?? c.amountCents : c.amountCents)!, currency: c.currencyCode }
-    return [{ id: c.id, kind: c.kind as ClaimKind, state, title: claimTitle(c.cause), who: whoOf(c), channel: c.channel, market: c.marketplace, product: product ? { name: product.name, size: product.size, colour: product.colour, image: product.photo, sku: c.sku } : c.sku ? { name: c.sku, size: null, colour: null, image: null, sku: c.sku } : null, quantity: c.quantity, order: order ? { id: order.id, number: order.channelOrderId } : null, returnId: c.returnId, amount, lastDay: c.lastDay?.toISOString() ?? null, ...whenOf(c, state, now, timeZone) }]
+    return [{ id: c.id, kind: c.kind as ClaimKind, state, title: claimTitle(c.cause), who: whoOf(c), channel: c.channel, market: c.marketplace, product: product ? { name: product.name, size: product.size, colour: product.colour, image: product.photo, sku: c.sku } : c.sku ? { name: c.sku, size: null, colour: null, image: null, sku: c.sku } : null, quantity: c.quantity, order: order ? { id: order.id, number: order.channelOrderId } : null, returnId: c.returnId, amount, ...(c === all[i] || (all[i].amountCents === null && all[i].resultCents === null) ? {} : { amountHidden: true }), lastDay: c.lastDay?.toISOString() ?? null, ...whenOf(c, state, now, timeZone) }]
   })
 }
 
 /** GET /api/returns/desk/claims */
-export async function claimsView(q: { state?: string }, now = new Date()): Promise<Omit<ClaimsView, 'tabs'>> {
+export async function claimsView(q: { state?: string }, viewer: Pick<Viewer, 'seesMoney'>, now = new Date()): Promise<Omit<ClaimsView, 'tabs'>> {
   const context = await deskContext(now)
   const { timeZone } = context.ctx.place
   const state: ClaimState = q.state && q.state in CLAIM_STATES ? q.state as ClaimState : 'send'
@@ -228,18 +234,19 @@ export async function claimsView(q: { state?: string }, now = new Date()): Promi
   ])
   const today = dayOf(now, timeZone)
   const eur = (cents: number | null, currency: string) => { const rate = context.ctx.perEuro(currency, today); return cents === null || !rate ? 0 : Math.round(cents / rate) }
-  const sum = (wanted: ClaimState, test: (c: (typeof money)[number]) => boolean = () => true) => money.filter((c) => claimState(c, now) === wanted && test(c)).reduce((n, c) => n + eur(wanted === 'paid' ? c.resultCents ?? c.amountCents : c.amountCents, c.currencyCode), 0)
-  return { readAt: now.toISOString(), state, counts, sums: { endsIn7Days: sum('send', (c) => !!c.lastDay && c.lastDay < after(now, 7)), toAsk: sum('send'), sent: sum('sent'), came90Days: sum('paid') }, rows: await rowsOf(claims, now, timeZone) }
+  const sum = (wanted: ClaimState, test: (c: (typeof money)[number]) => boolean = () => true) => money.filter((c) => (viewer.seesMoney || !isOurCost(c)) && claimState(c, now) === wanted && test(c)).reduce((n, c) => n + eur(wanted === 'paid' ? c.resultCents ?? c.amountCents : c.amountCents, c.currencyCode), 0)
+  return { readAt: now.toISOString(), state, counts, sums: { endsIn7Days: sum('send', (c) => !!c.lastDay && c.lastDay < after(now, 7)), toAsk: sum('send'), sent: sum('sent'), came90Days: sum('paid') }, sumsHidden: !viewer.seesMoney && money.some(isOurCost), rows: await rowsOf(claims, now, timeZone, viewer.seesMoney) }
 }
 
 const LANGUAGES: readonly string[] = ['it', 'de', 'fr', 'es', 'en']
 /** GET /api/returns/desk/claims/:id */
 export async function claimDetail(id: string, viewer: Viewer, now = new Date()): Promise<ClaimDetail | null> {
-  const claim = await prisma.returnClaim.findFirst({ where: { id }, include: INCLUDE })
-  if (!claim) return null
+  const stored = await prisma.returnClaim.findFirst({ where: { id }, include: INCLUDE })
+  if (!stored) return null
+  const claim = forEyes(stored, viewer.seesMoney)
   const { ctx } = await deskContext(now)
   const { timeZone } = ctx.place
-  const [row] = await rowsOf([claim], now, timeZone)
+  const [row] = await rowsOf([stored], now, timeZone, viewer.seesMoney)
   const back = claim.return
   const [order, names] = await Promise.all([
     claim.orderId ? prisma.order.findFirst({ where: { id: claim.orderId }, select: { channelOrderId: true, marketplace: true, channel: true, deliveredAt: true, shipments: { where: { status: { not: 'CANCELLED' }, deletedAt: null }, take: 1, orderBy: { createdAt: 'desc' }, select: { trackingCarrier: true, carrierCode: true, trackingNumber: true, deliveredAt: true } } } }) : null,
@@ -274,7 +281,7 @@ export async function claimDetail(id: string, viewer: Viewer, now = new Date()):
   const page = claim.kind === 'SAFET' ? { words: 'Open Seller Central', url: `${sellerCentral(claim.marketplace)}/safet-claims` } : claim.kind === 'AMAZON_STOCK' ? { words: 'Open Seller Central', url: `${sellerCentral(claim.marketplace)}/cu/case-dashboard` } : claim.kind === 'EBAY_REPORT' && order ? orderOnChannel({ channel: 'EBAY', marketplace: claim.marketplace, number: order.channelOrderId }) : null
   const at = row?.amount ? cash(row.amount) : null
   return {
-    row: row ?? { ...(await rowsOf([{ ...claim, result: null, sentAt: null, lastDay: null, opensAt: null, takenAt: claim.takenAt ?? now }], now, timeZone))[0] },
+    row: row ?? { ...(await rowsOf([{ ...stored, result: null, sentAt: null, lastDay: null, opensAt: null, takenAt: claim.takenAt ?? now }], now, timeZone, viewer.seesMoney))[0] },
     most: claim.kind === 'SAFET' ? `${at ?? 'What Amazon took'} at most, Amazon decides.` : claim.kind === 'AMAZON_STOCK' ? 'Amazon pays what the goods cost us, not the price.' : claim.kind === 'EBAY_REPORT' ? 'The label, €7.30 at most.' : 'The carrier pays by its contract.',
     rule: CLAIM_KINDS[claim.kind as ClaimKind].rule, proof, text: { own: say(language), en: say('en'), language: languageName(language) }, page,
     sent: claim.sentAt ? { at: claim.sentAt.toISOString(), by: (claim.sentBy && names.get(claim.sentBy)) || null, caseNumber: claim.caseNumber } : null,

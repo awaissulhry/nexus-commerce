@@ -143,7 +143,7 @@ const returnsDeskRoutes: FastifyPluginAsync = async (app) => {
   app.post(`${D}/:id/claim`, async (request, reply) => writing(reply, 'the claim', async (): Promise<Answer> => { const made = await makeClaim(idOf(request), bodyOf(request), who(request).userId); return made.ok === false ? made : { ok: true, body: { id: made.id } } }))
 
   // ── Claims ────────────────────────────────────────────────────────
-  app.get(`${D}/claims`, async (request, reply) => reading(reply, 'the claims', async () => { const [view, tabs] = await Promise.all([claimsView(request.query as Q), returnTabs()]); return { ...view, tabs } }))
+  app.get(`${D}/claims`, async (request, reply) => reading(reply, 'the claims', async () => { const [view, tabs] = await Promise.all([claimsView(request.query as Q, await viewerOf(request)), returnTabs()]); return { ...view, tabs } }))
   app.post(`${D}/claims/look`, async (_request, reply) => writing(reply, 'to look for claims', async () => ({ ok: true, body: { ...(await findClaims()) } })))
   app.get(`${D}/claims/:id`, async (request, reply) => reading(reply, 'this claim', async () => claimDetail(idOf(request), await viewerOf(request))))
   app.post(`${D}/claims/:id`, async (request, reply) => writing(reply, 'the claim', async (): Promise<Answer> => { const a = await answerClaim(idOf(request), bodyOf(request), who(request).userId); return a.ok === false ? a : { ok: true, body: { id: idOf(request), undo: a.undo.before } } }))

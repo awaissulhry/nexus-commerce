@@ -24,6 +24,10 @@ import { shipToCountryOf } from '../orders/ship-to.js'
 import { doesNotWaitWhere, hiddenUntil, hasPrintedLabel, hiddenWhere, notHiddenWhere, standsStill, WAIT_SELECT, type WaitRow } from './order-wait.js'
 import { loadShipReadiness, type ShipReadiness } from './ship-readiness.js'
 import { notPaidIds, openPayments } from '../orders/unpaid.js'
+import { isStillPaid, notStillPaidWhere, stillPaidWhere } from './label-still-paid.js'
+import { CUSTOMS_PRODUCT, customsGaps, customsPieces, customsWords, leavesTheEu } from './customs-goods.js'
+import { parcelWeightGrams } from './parcel-weight.js'
+import { addressMovedWhere, addressNotMovedWhere, isAddressMoved } from '../orders/address-moved.js'
 import { parcelLines } from './parcel-lines.js'
 import { ORDER_FLAG_SELECT, productWeightGrams, rowDisplay, withoutOrderMetadata } from './row-display.js'
 import { linePrices } from '../orders/line-money.js'
@@ -288,14 +292,17 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
     unpaid: { AND: [notHiddenWhere(now), { id: { in: unpaidIds } }] },
     snoozed: hiddenWhere(now),
   }
-  const where = tab === 'held' ? heldFiltered : { AND: [filtered.where, tabClause[tab]] }
+  // The rest of a part shipment ("Ship what we have") whose stock is here now: said on its row, and a filter of the On hold tab.
+  const restHereWhere = { id: { in: [...readiness].filter(([, r]) => r.stockState === 'READY').map(([id]) => id) }, shipments: { some: { status: 'ON_HOLD' as any, heldReason: 'Waiting for stock', deletedAt: null } } }
+  const where = tab === 'held' ? (q.here === '1' ? { AND: [heldFiltered, restHereWhere] } : heldFiltered) : { AND: [filtered.where, tabClause[tab]] }
   const countBase = tab === 'held' ? heldBase : { AND: [queueBase, tabClause[tab]] }
 
   let orderBy: any = [{ shipByDate: 'asc' }, { purchaseDate: 'asc' }]
   if (sort === 'value-desc') orderBy = [{ totalPrice: 'desc' }, { shipByDate: 'asc' }]
   else if (sort === 'age-desc') orderBy = [{ purchaseDate: 'asc' }, { shipByDate: 'asc' }]
 
-  const [total, items, ready, waiting, unpaid, held, snoozed, overdue, today, tomorrow, thisWeek, later, unknown, byChannelRows] = await Promise.all([
+  const [restHere, total, items, ready, waiting, unpaid, held, snoozed, overdue, today, tomorrow, thisWeek, later, unknown, byChannelRows] = await Promise.all([
+    tab === 'held' ? prisma.order.count({ where: { AND: [heldFiltered, restHereWhere] } }) : 0,
     prisma.order.count({ where }),
     prisma.order.findMany({
       where,
@@ -396,7 +403,7 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
     page,
     pageSize,
     totalPages: Math.max(1, Math.ceil(total / pageSize)),
-    counts: { overdue, today, tomorrow, thisWeek, later, unknown, byChannel, tabs: { ready, waiting, unpaid, held, snoozed } },
+    counts: { overdue, today, tomorrow, thisWeek, later, unknown, byChannel, tabs: { ready, waiting, unpaid, held, snoozed }, ...(tab === 'held' ? { restHere } : {}) },
   }
 }
 
@@ -437,7 +444,7 @@ export function parseShipmentsTab(value: unknown): ShipmentTab | null {
  *   in_transit     SHIPPED, IN_TRANSIT, and not an exception (no failed upload, no exception scan, not 72 h unscanned)
  *   delivered      DELIVERED
  *   exceptions     the last scan is EXCEPTION / DELIVERY_ATTEMPTED / RETURNED_TO_SENDER and the shipment is neither
- *                  DELIVERED nor CANCELLED; or RETURNED; or the tracking upload to the channel failed
+ *                  DELIVERED nor CANCELLED; or RETURNED; or cancelled with a label that is still paid; or printed before the buyer changed the address; or the tracking upload to the channel failed
  *                  (trackingPushError, not CANCELLED); or LABEL_PRINTED with no pickup 48 h after the label; or a
  *                  Sendcloud shipment SHIPPED with no carrier scan for 72 h (only Sendcloud sends scans)
  *   bin            deletedAt set
@@ -458,6 +465,7 @@ export function shipmentTabWhere(tab: ShipmentTab, now: Date): any {
         AND: [
           { OR: [{ lastTrackingCode: null }, { lastTrackingCode: { notIn: [...EXCEPTION_TRACKING_CODES] } }] },
           { OR: [{ labelPrintedAt: { gte: labelCutoff } }, { labelPrintedAt: null, createdAt: { gte: labelCutoff } }] },
+          addressNotMovedWhere,
         ],
       }
     }
@@ -493,6 +501,8 @@ export function shipmentTabWhere(tab: ShipmentTab, now: Date): any {
         OR: [
           { lastTrackingCode: { in: [...EXCEPTION_TRACKING_CODES] }, status: { notIn: ['DELIVERED', 'CANCELLED'] } },
           { status: 'RETURNED' },
+          stillPaidWhere,
+          addressMovedWhere,
           { trackingPushError: { not: null }, status: { not: 'CANCELLED' } },
           {
             status: 'LABEL_PRINTED',
@@ -511,10 +521,11 @@ export function shipmentTabWhere(tab: ShipmentTab, now: Date): any {
 
 /** Why a shipment is on the Exceptions tab (Outbound v2, the Shipments screen's reason column). */
 export type ExceptionReason =
-  | 'EXCEPTION' | 'DELIVERY_ATTEMPTED' | 'RETURNED_TO_SENDER' | 'RETURNED' | 'UPLOAD_FAILED' | 'NO_PICKUP_48H' | 'NO_SCAN_72H'
+  | 'EXCEPTION' | 'DELIVERY_ATTEMPTED' | 'RETURNED_TO_SENDER' | 'RETURNED' | 'LABEL_STILL_PAID' | 'LABEL_OUTDATED' | 'UPLOAD_FAILED' | 'NO_PICKUP_48H' | 'NO_SCAN_72H'
 
 export interface ExceptionReasonRow {
   status: string
+  heldReason?: string | null
   deletedAt?: Date | null
   lastTrackingCode?: string | null
   lastTrackingAt?: Date | null
@@ -537,6 +548,10 @@ export function exceptionReasonOf(row: ExceptionReasonRow, now: Date): Exception
     return code as ExceptionReason
   }
   if (row.status === 'RETURNED') return 'RETURNED'
+  // Its order is cancelled and nobody took the label back (label-still-paid.ts).
+  if (isStillPaid(row)) return 'LABEL_STILL_PAID'
+  // The buyer changed the address at the shop after the label was printed (orders/address-moved.ts).
+  if (isAddressMoved(row)) return 'LABEL_OUTDATED'
   if (row.trackingPushError != null && row.status !== 'CANCELLED') return 'UPLOAD_FAILED'
   if (row.status === 'LABEL_PRINTED' && (row.labelPrintedAt ? before(row.labelPrintedAt, LABEL_NO_PICKUP_HOURS) : before(row.createdAt, LABEL_NO_PICKUP_HOURS))) {
     return 'NO_PICKUP_48H'
@@ -564,7 +579,7 @@ export function parseShipmentStages(value: unknown): ShipmentStage[] {
 
 /** Every exception reason, in `exceptionReasonOf`'s order. */
 export const EXCEPTION_REASONS: readonly ExceptionReason[] = [
-  'EXCEPTION', 'DELIVERY_ATTEMPTED', 'RETURNED_TO_SENDER', 'RETURNED', 'UPLOAD_FAILED', 'NO_PICKUP_48H', 'NO_SCAN_72H',
+  'EXCEPTION', 'DELIVERY_ATTEMPTED', 'RETURNED_TO_SENDER', 'RETURNED', 'LABEL_STILL_PAID', 'LABEL_OUTDATED', 'UPLOAD_FAILED', 'NO_PICKUP_48H', 'NO_SCAN_72H',
 ]
 
 /** `reason` from the query: a comma list of ExceptionReason, any case, `-` or `_`; unknown words dropped. */
@@ -576,7 +591,7 @@ export function parseExceptionReasons(value: unknown): ExceptionReason[] {
 
 /**
  * The `where` of the shipments whose `exceptionReasonOf` is exactly `reason`: that rule's own test AND "not" every rule
- * before it (the function's order: scan code › RETURNED › upload failed › no pickup 48 h › no scan 72 h), so a row
+ * before it (the function's order: scan code › RETURNED › label still paid › new address after the label › upload failed › no pickup 48 h › no scan 72 h), so a row
  * matches one reason only and Σ over the reasons = the Exceptions tab. Live rows only.
  * The "not" clauses are written out NULL-safe: a plain NOT over `lastTrackingCode IN (…)` is NULL for a row with no
  * scan, and SQL would drop that row.
@@ -595,6 +610,8 @@ export function exceptionReasonWhere(reason: ExceptionReason, now: Date): any {
       isNot: { OR: [{ lastTrackingCode: null }, { lastTrackingCode: { notIn: codes } }, { status: { in: ['DELIVERED', 'CANCELLED'] } }] },
     },
     { reasons: ['RETURNED'], is: { status: 'RETURNED' }, isNot: { status: { not: 'RETURNED' } } },
+    { reasons: ['LABEL_STILL_PAID'], is: stillPaidWhere, isNot: notStillPaidWhere },
+    { reasons: ['LABEL_OUTDATED'], is: addressMovedWhere, isNot: addressNotMovedWhere },
     {
       reasons: ['UPLOAD_FAILED'],
       is: { trackingPushError: { not: null }, status: { not: 'CANCELLED' } },
@@ -806,7 +823,7 @@ export async function shipmentRates(id: string, warn: (detail: Record<string, un
 
 /**
  * Outbound v2 — what a bulk rate read shares between its parcels: the carriers' rate-shop preferences (one read) and
- * Sendcloud's methods per weight | country (one carrier read for parcels of the same weight going to the same country).
+ * Sendcloud's methods per weight | country | warehouse (one carrier read for parcels of the same weight going to the same country).
  */
 export interface RatesMemo {
   prefs?: ReturnType<typeof readCarrierPrefs>
@@ -816,10 +833,11 @@ const readCarrierPrefs = () => prisma.carrier.findMany({ select: { code: true, p
 export const newRatesMemo = (): RatesMemo => ({ sendcloud: new Map() })
 
 type SendcloudModule = typeof import('../sendcloud/index.js')
-function sendcloudMethods(sendcloud: SendcloudModule, weightKg: number, country: string, memo?: RatesMemo) {
-  const read = async () => sendcloud.listShippingMethods(await sendcloud.resolveCredentials(), { weightKg, toCountry: country })
+/** On the account of the warehouse, as the label is bought. */
+function sendcloudMethods(sendcloud: SendcloudModule, weightKg: number, country: string, warehouseId: string | null, memo?: RatesMemo) {
+  const read = async () => sendcloud.listShippingMethods(await sendcloud.resolveCredentials(warehouseId), { weightKg, toCountry: country })
   if (!memo) return read()
-  const key = `${weightKg}|${country}`
+  const key = `${weightKg}|${country}|${warehouseId ?? ''}`
   let methods = memo.sendcloud.get(key)
   if (!methods) {
     methods = read()
@@ -852,10 +870,12 @@ export function chosenServiceRate<R extends { source: string; carrier: string; s
   return null
 }
 
-/** The rate shop for one shipment, and the service already chosen on it (the bulk read matches it). */
-async function loadShipmentRates(id: string, warn: (detail: Record<string, unknown>, message: string) => void, memo?: RatesMemo): Promise<{
+/** The rate shop for one shipment, and the service already chosen on it (the bulk read matches it). `typed`: grams on the scale that are not saved yet. */
+async function loadShipmentRates(id: string, warn: (detail: Record<string, unknown>, message: string) => void, memo?: RatesMemo, typed?: number): Promise<{
   answer: ShipmentRatesAnswer
   chosen: ChosenService
+  /** Why Sendcloud sells no label for it yet: customs asks for more (customs-goods.ts). */
+  customs?: string
 }> {
   const shipment = await prisma.shipment.findUnique({
     where: { id },
@@ -867,7 +887,7 @@ async function loadShipmentRates(id: string, warn: (detail: Record<string, unkno
           shippingAddressOverride: true,
           channel: true,
           channelOrderId: true,
-          items: { select: { id: true, quantity: true, amazonMetadata: true } },
+          items: { select: { id: true, sku: true, productId: true, quantity: true, amazonMetadata: true, product: { select: CUSTOMS_PRODUCT } } },
         },
       },
       items: { select: { orderItemId: true, quantity: true } },
@@ -881,7 +901,9 @@ async function loadShipmentRates(id: string, warn: (detail: Record<string, unkno
   if (!shipment.order) return { answer: { status: 400 as const, body: { error: 'Shipment has no order' } }, chosen }
 
   const country = shipToCountryOf(shipment.order) ?? 'IT'
-  const weightKg = (shipment.weightGrams ?? 1500) / 1000
+  // The weight the label is bought with (parcel-weight.ts): another one would ask for a price that is not sold.
+  const lines = parcelLines(shipment.order.items, shipment.items).lines
+  const weightGrams = parcelWeightGrams(typed ?? shipment.weightGrams, lines), weightKg = weightGrams / 1000
 
   const sendcloud = await import('../sendcloud/index.js')
   const rates: Array<{
@@ -922,7 +944,7 @@ async function loadShipmentRates(id: string, warn: (detail: Record<string, unkno
 
   if (includeSendcloud) {
     try {
-      const methods = await sendcloudMethods(sendcloud, weightKg, country, memo)
+      const methods = await sendcloudMethods(sendcloud, weightKg, country, shipment.warehouseId, memo)
       for (const m of methods) {
         rates.push({
           source: 'SENDCLOUD',
@@ -952,7 +974,7 @@ async function loadShipmentRates(id: string, warn: (detail: Record<string, unkno
       try {
         const buyShipping = await import('../amazon-pushback/buy-shipping.js')
         // Part shipments — the parcel's own lines (the whole order for a whole parcel).
-        const itemList = parcelLines(shipment.order.items, shipment.items).lines.map((it) => {
+        const itemList = lines.map((it) => {
           const meta = it.amazonMetadata as any
           return {
             orderItemId: meta?.OrderItemId ?? meta?.orderItemId ?? it.id,
@@ -970,7 +992,7 @@ async function loadShipmentRates(id: string, warn: (detail: Record<string, unkno
             postalCode: wh.postalCode,
             countryCode: wh.country,
           },
-          weightGrams: shipment.weightGrams ?? Math.round(weightKg * 1000),
+          weightGrams,
         })
         for (const s of services) {
           rates.push({
@@ -991,7 +1013,8 @@ async function loadShipmentRates(id: string, warn: (detail: Record<string, unkno
   }
 
   rates.sort((a, b) => a.priceEur - b.priceEur)
-  return { answer: { status: 200 as const, body: { rates, weightKg, destinationCountry: country } }, chosen }
+  const gaps = leavesTheEu(country) ? customsGaps(await customsPieces(lines)) : []
+  return { answer: { status: 200 as const, body: { rates, weightKg, destinationCountry: country } }, chosen, ...(gaps.length ? { customs: customsWords(country, gaps) } : {}) }
 }
 
 /** The most parcels one bulk rate read takes. */
@@ -1009,11 +1032,13 @@ export type ShipmentRatesBulkAnswer = { status: 400; body: { error: string } } |
  * (`'CHEAPEST'`), or `{ error }` in the rate shop's own words. 1–50 ids (repeats count once), 4 parcels at a time;
  * parcels of the same weight to the same country share one Sendcloud read. READ ONLY: nothing is bought.
  */
-export async function shipmentRatesBulk(ids: unknown, warn: (detail: Record<string, unknown>, message: string) => void): Promise<ShipmentRatesBulkAnswer> {
+export async function shipmentRatesBulk(ids: unknown, warn: (detail: Record<string, unknown>, message: string) => void, typedGrams?: unknown): Promise<ShipmentRatesBulkAnswer> {
   const list = Array.isArray(ids) ? Array.from(new Set(ids.filter((x): x is string => typeof x === 'string' && x.trim() !== ''))) : []
   if (list.length === 0 || list.length > BULK_RATES_MAX) {
     return { status: 400, body: { error: `Send between 1 and ${BULK_RATES_MAX} shipment ids.` } }
   }
+  // One parcel on the scale: the price for the weight that stands there, before it is saved.
+  const typed = list.length === 1 && typeof typedGrams === 'number' && Number.isInteger(typedGrams) && typedGrams > 0 && typedGrams <= 1_000_000 ? typedGrams : undefined
   const memo = newRatesMemo()
   const [payments, parcels] = await Promise.all([openPayments(), prisma.shipment.findMany({ where: { id: { in: list } }, select: { id: true, orderId: true } })])
   const notPaid = new Set(parcels.filter((p) => p.orderId && payments.get(p.orderId) === 'NOT_PAID').map((p) => p.id))
@@ -1024,11 +1049,12 @@ export async function shipmentRatesBulk(ids: unknown, warn: (detail: Record<stri
       const index = next++
       const id = list[index]
       try {
-        const { answer, chosen } = await loadShipmentRates(id, warn, memo)
+        const { answer, chosen, customs } = await loadShipmentRates(id, warn, memo, typed)
         if (answer.status !== 200) { results[index] = { id, error: answer.body.error }; continue }
         const rates = answer.body.rates
         const service = chosenServiceRate(rates, chosen)
         const rate = service ?? rates[0]
+        if (rate?.source === 'SENDCLOUD' && customs) { results[index] = { id, error: customs }; continue }
         results[index] = rate
           ? { id, priceEur: rate.priceEur, carrier: rate.carrier, serviceName: rate.serviceName, serviceCode: rate.serviceCode, source: rate.source, matched: service ? 'SERVICE' : 'CHEAPEST', ...(notPaid.has(id) ? { notPaid: true as const } : {}) }
           : { id, error: 'No carrier offers a rate for this parcel.' }

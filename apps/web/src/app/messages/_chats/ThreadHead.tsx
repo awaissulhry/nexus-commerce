@@ -50,6 +50,7 @@ export function snoozeItems(now: Date, snoozedUntil: string | null, held: string
 export function ThreadHead({ known, thread, open, now, redBeforeHours, me, team, held, narrow, onBack, onShowOrder, onAssign, onSnooze, snoozeOpen, onSnoozeOpen, copyButton, children }: ThreadHeadProps) {
   const who = thread ?? known
   const clock = thread ? headClock(thread, now, redBeforeHours) : null
+  const there = thread?.place ? `${clockAt(now, thread.place.timeZone)} in ${thread.place.words}` : null
   const assigned = thread?.assignedTo ?? null
   const people = [
     ...(me ? [{ value: me.id, label: 'For: you' }] : []),
@@ -66,8 +67,8 @@ export function ThreadHead({ known, thread, open, now, redBeforeHours, me, team,
         <div className={s.whoSub}>
           {thread ? (
             <>
-              <span>{languageLine(thread)}</span>
-              {!narrow && thread.place && <span className={s.place}>{clockAt(now, thread.place.timeZone)} in {thread.place.words}</span>}
+              <span className={s.language} title={[languageLine(thread), there].filter(Boolean).join(' · ')}>{languageLine(thread)}</span>
+              {!narrow && there && <span className={s.place}>{there}</span>}
               {clock && <span className={s.answerBy} data-tone={clock.tone}>{clock.words}</span>}
             </>
           ) : <Skeleton width={180} height={11} />}

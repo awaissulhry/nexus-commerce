@@ -19,8 +19,10 @@ import { auditLogService } from '../../audit-log.service.js'
 import { endMarkdownOnEbay, pushMarkdownToEbay } from '../../ebay-markdown.service.js'
 import { writeChannelPrices, type PriceWriteOutcome, type PriceWriteTarget } from '../../pim/channel-price-write.service.js'
 import { storedCompareAt } from '../../pim/compare-at-price.js'
+import { WRITE_IT } from '../../pim/floor-today.js'
 import { readSaleWindows } from '../../pim/sale-window.js'
 import { lowestBefore, noDiscount, notLowerWords } from '../prices/lowest-price.js'
+import { askMany } from '../prices/price-change.js'
 import { cents } from '../prices/price-now.js'
 import { forgetPrices, priceTable, readPriceTable } from '../prices/prices-read.js'
 import { dayWords } from '../days-words.js'
@@ -53,7 +55,7 @@ async function save(ask: SaleAsk, plan: SalePlan, opts: { by: string | null; low
   const low = opts.lowToo ? [] : plan.lines.filter((l) => l.ok && l.ask)
   const go = plan.lines.filter((l) => l.ok && (opts.lowToo || !l.ask))
   const left = plan.lines.filter((l) => !l.ok)
-  if (!go.length) return { saleId: saleId ?? null, count: 0, left, low, refused: [], ...(low.length ? { question: low.length === 1 ? `${low[0].ask} Send it?` : `${low.length} prices leave less than 15 %. Send them?` } : {}) }
+  if (!go.length) return { saleId: saleId ?? null, count: 0, left, low, refused: [], ...(low.length ? { question: askSale(low) } : {}) }
   const facts = { name: ask.name.trim().slice(0, 120), how: ask.how, value: ask.how === 'PERCENT' ? ask.value : ask.value / 100, currency: ask.how === 'PERCENT' ? null : ask.currency!.toUpperCase(), endsIn90: !!ask.endsIn90, firstDay: date(ask.firstDay), lastDay: date(ask.lastDay) }
   const lines = go.map((l) => ({
     channelListingId: l.listingId, productId: l.productId, sku: l.sku, channel: l.column.split(':')[0], marketplace: l.column.split(':')[1], currency: l.currency, way: l.way,
@@ -69,6 +71,8 @@ async function save(ask: SaleAsk, plan: SalePlan, opts: { by: string | null; low
   return { saleId: sale.id, count: go.length - refused.length, left, low, refused }
 }
 
+/** The question about the low prices of a sale. `sees`: this person may read what a price leaves. */
+export const askSale = (low: readonly SalePlanLine[], sees = true): string => (low.length === 1 ? `${sees ? low[0].ask : low[0].plain ?? low[0].ask} ${low[0].limitsAsk ? WRITE_IT : 'Send it?'}` : askMany(low, sees))
 const actorOf = (saleId: string) => `sale:${saleId}`
 const answersOf = (results: readonly PriceWriteOutcome[]) => new Map(results.map((r) => [r.listingId, r]))
 const landed = (r: PriceWriteOutcome | undefined) => r?.outcome === 'applied' || r?.outcome === 'noop'

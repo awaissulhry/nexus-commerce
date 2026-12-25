@@ -363,7 +363,7 @@ describe('the wait (visual pass, board O15a)', () => {
   })
 
   it('the board words', () => {
-    expect(SCAN_PLACEHOLDER).toBe('Order no., batch, SKU or tracking')
+    expect(SCAN_PLACEHOLDER).toBe('Order, batch or SKU')
     expect(NEXT_TO_PACK_WORDS).toBe('Next to pack, oldest first')
   })
 })

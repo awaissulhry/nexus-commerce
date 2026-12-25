@@ -54,6 +54,8 @@ export interface SheetVerdictInput {
   /** eBay: the category's fields and the listing's axes (null: a single listing). */
   fields: readonly ListingLevelField[]
   axes: Set<string> | null
+  /** The family's own variation axes, as the product stores them. */
+  familyAxes?: readonly unknown[]
   live: (productId: string) => boolean
   /** What Publish says about this row's text in the sheet's language. */
   textOf: (productId: string, variationText: boolean) => RowTextProblem[]
@@ -67,7 +69,7 @@ export function applyPublishVerdict(input: SheetVerdictInput): void {
   // The rows this listing sends — for a listing that does not exist yet, every row of the family: what is still to fill.
   const included = input.rows.filter(row => standings.included.has(row.id)).map(row => ({ productId: row.id, sku: row.sku, isParent: row.id === familyId }))
   const axes = included.length > 1 && included.some(row => row.isParent) ? input.axes : null
-  const judge = publishCellJudge({ channel, familyId, rows: included, fields: input.fields, axes,
+  const judge = publishCellJudge({ channel, familyId, rows: included, fields: input.fields, axes, familyAxes: input.familyAxes,
     valueOf: (productId, field) => input.cellsOf(productId)?.[field]?.value, live: input.live })
 
   for (const row of input.rows) {

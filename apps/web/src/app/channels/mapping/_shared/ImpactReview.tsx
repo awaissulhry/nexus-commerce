@@ -1,5 +1,6 @@
 'use client'
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useEffect, useState } from 'react'
 import Link from '@/lib/workspaces/Link'
 import { productWorkspaceHref } from '@/app/_shared/product-workspace-href'
@@ -84,7 +85,7 @@ export function ImpactReview({ jobId, onApplied }: { jobId: string; onApplied?: 
       ]} />
       {impact.pages > 1 && <Pagination page={page + 1} pageCount={impact.pages} onPage={p => setPage(p - 1)} />}
       {impact.state === 'MAPPING_APPLIED' ? <Banner tone="success" title={impact.categoryChange ? 'Category assignment activated' : 'Rule activated'}>Matching products use this rule on their next resolution. No listings were published.</Banner>
-        : <Button variant="primary" disabled={busy || !!impact.presentationChange?.rule?.order || impact.state !== 'MAPPING_REVIEW' || impact.counts.introducedInvalid > 0} onClick={() => void activate()}>{busy ? 'Activating…' : impact.categoryChange ? 'Activate category assignment' : 'Activate standing rule'}</Button>}
+        : <Button variant="primary" disabled={busy || !!impact.presentationChange?.rule?.order || impact.state !== 'MAPPING_REVIEW' || impact.counts.introducedInvalid > 0} onClick={() => void activate()}><SteadyWords now={busy ? 'Activating…' : impact.categoryChange ? 'Activate category assignment' : 'Activate standing rule'} all={['Activating…', impact.categoryChange ? 'Activate category assignment' : 'Activate standing rule']} /></Button>}
       {impact.presentationChange?.rule?.themeId && !impact.presentationChange.rule.order && impact.state === 'MAPPING_REVIEW' && <>
         <p>Apply once customizes the existing changed listings in this review. Current overrides are preserved; future matching listings keep their existing defaults. Stored shared-data corrections belong in Information.</p>
         <Button disabled={busy} onClick={() => {

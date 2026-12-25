@@ -19,7 +19,7 @@
  *   States      skeleton (O18b), "Shipments did not load" + Try again, empty per tab, "No shipments match" + Clear filters
  *
  *   Label printed (PR 2, O19)  row: Mark shipped, Reprint; ticked: Mark n shipped
- *               (asks), Reprint (n tabs), Print all as one PDF (Coming later), Void labels (asks), Hold and Move to trash
+ *               (asks), Print n labels again (one PDF), Void labels (asks), Hold and Move to trash
  *               held ("Void the label first"); a bulk step that did not all go through shows its result (O19b's frame)
  *   In transit  Mark delivered, Coming later (O19c) · Delivered: Open (O19d)
  *
@@ -48,7 +48,7 @@ import {
   type GridApi, type GridReadyEvent, type GridShortcut, type GridStateKey, type NexusGridProps,
 } from '@/design-system/grid'
 import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
-import { Button, Input, Tag } from '@/design-system/primitives'
+import { Button, Input } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { aloneKeys, useScanGuard } from '../../_lib/useScanGuard'
@@ -79,8 +79,9 @@ import { ShipmentCards } from './ShipmentCards'
 import { cardsShown, phoneBulkTabs } from './phoneModel'
 import { isShipReason, reasonSegments, reasonSummary } from './stageModel'
 import { SHIP_DEFAULT_COLDEF, shipColumns, type ShipGridContext } from './shipmentColumns'
+import { labelHref, openPaper } from '../../_lib/openPaper'
 import {
-  buyLabel, holdShipments, packSlipsHref, readRates, readShipments, readWarehouses, toOwnCourier, trashShipments, voidChecked, type WarehouseRow,
+  buyLabel, holdShipments, labelIsRight, packSlipsHref, readRates, readShipments, readWarehouses, toOwnCourier, trashShipments, voidChecked, type WarehouseRow,
 } from './shipmentsApi'
 import {
   HOLD_WORDS, KEY_HINTS, NOT_RECORDED, RELOAD_FIRST, SHIP_TABS, TRASH_WORDS, blockedRows, boughtNotice, bulkBuyWords, freedBy, retryPlan, stepHeldReason, buyAnswer, buyBody, buyHeldReason, buyLeftOutWords, buyLine,
@@ -97,7 +98,6 @@ const SHIP_PATH = outboundHref('shipments')
 const SHIP_VIEW_KEYS: GridStateKey[] = ['columnOrder', 'columnSizing']
 const SEARCH_DEBOUNCE_MS = 300
 const POLL_MS = 60_000
-const PDF_LATER = comingLater('one PDF for all. Today each label opens in its own tab')
 const CHANNELS = [{ value: 'AMAZON', label: 'Amazon' }, { value: 'EBAY', label: 'eBay' }, { value: 'SHOPIFY', label: 'Shopify' }]
 /** The date each tab sorts by (the API's TAB_DATE), as the Sort chip's options say it (the chip itself: "Newest ↓", R-V3). */
 const SORT_DATE_WORD: Record<ShipTab, string> = {
@@ -394,7 +394,7 @@ export default function ShipmentsScreen() {
     if (a.kind === 'notRecorded') addUnrecorded({ [row.id]: { ref, orderId: row.orderId ?? null, key: r.key, body: r.sent } })
     setBusy((b) => mark(b, [row.id], false))
     if (a.kind === 'bought') {
-      const opened = a.labelUrl ? !!window.open(a.labelUrl, '_blank', 'noopener') : false
+      const opened = a.labelUrl ? openPaper(labelHref(row.id)) : false
       setNotice({ tone: 'success', ...boughtNotice(ref, a.paidEur, rate.rate, opened) })
       emitInvalidation({ type: 'shipment.updated', meta: { count: 1 } })
     } else if (a.kind === 'refused') {
@@ -452,22 +452,20 @@ export default function ShipmentsScreen() {
   const result = useMemo(() => (outcomes ? bulkBuyWords(outcomes) : null), [outcomes])
   const retry = useMemo(() => (outcomes ? retryPlan(outcomes, rates, Object.fromEntries(rows.map((r) => [r.id, lineWords(r)]))) : null), [outcomes, rates, rows])
   const openLabels = useCallback(() => {
-    const urls = (outcomes ?? []).filter((o) => o.kind === 'bought' && o.labelUrl).map((o) => o.labelUrl as string)
-    const opened = urls.filter((url) => !!window.open(url, '_blank', 'noopener')).length
-    const bought = (outcomes ?? []).filter((o) => o.kind === 'bought').length
+    const bought = (outcomes ?? []).filter((o) => o.kind === 'bought').map((o) => o.id)
+    if (bought.length === 0) return
+    const opened = openPaper(labelHref(bought))
     setOutcomes(null)
-    setNotice({
-      tone: opened === bought ? 'success' : 'warning',
-      title: `${opened} ${labelsWord(opened)} opened`,
-      desc: opened === bought ? 'Each in its own tab. They are in Label printed.' : `${bought - opened} did not open here: open them from Label printed.`,
-    })
+    setNotice(opened
+      ? { tone: 'success', title: `${bought.length} ${labelsWord(bought.length)} opened`, desc: 'All in one PDF, a label per page. They are in Label printed.' }
+      : { tone: 'warning', title: 'The labels did not open', desc: 'The browser blocked the new tab: allow pop-ups for Nexus. The labels are bought: open them from Label printed.' })
   }, [outcomes])
 
   // ── Pack slips, Hold, Move to trash (the ticked rows) ──
   const slips = useCallback(() => {
     const orderIds = [...new Set(tickedRows.map((r) => r.orderId).filter((x): x is string => !!x))]
     if (orderIds.length === 0) return
-    const opened = !!window.open(packSlipsHref(orderIds), '_blank', 'noopener')
+    const opened = openPaper(packSlipsHref(orderIds))
     setNotice(opened
       ? { tone: 'success', title: `${orderIds.length} pack ${orderIds.length === 1 ? 'slip' : 'slips'} opened`, desc: 'In one tab, a slip per page, ready to print.' }
       : { tone: 'warning', title: 'The pack slips did not open', desc: 'The browser blocked the new tab: allow pop-ups for Nexus and try again.' })
@@ -530,12 +528,23 @@ export default function ShipmentsScreen() {
     void load()
   }, [load])
 
+  /** "The label is right": the buyer has a new address at the shop, a person looked, and the line goes away. */
+  const labelRight = useCallback(async (row: ShipRow) => {
+    if (blockedRef.current[row.id] || running.current) return
+    setBusy((b) => mark(b, [row.id], true))
+    setConflict(null)
+    const r = await labelIsRight(row.id)
+    setBusy((b) => mark(b, [row.id], false))
+    if (!r.ok) setConflict(refusalOf(r.status, r.body, [row]))
+    void load()
+  }, [load])
+
   // ── The grid's context (what cells read now) ──
   const ctxRef = useRef<ShipGridContext>(null as unknown as ShipGridContext)
   ctxRef.current = {
     tab: state.tab, now: new Date(), rates, blocked, tracked, heldReason: held, running: runningNow, orderLink,
     buy: (row) => { void buyOne(row) }, track: (row) => setTrackRow(row), ownCourier: (row) => { void ownCourier(row) },
-    ship: (row) => { void steps.shipOne(row) }, reprint: (row) => { void steps.reprint([row]) }, voidOne: (row) => steps.askVoid([row]),
+    ship: (row) => { void steps.shipOne(row) }, reprint: (row) => { void steps.reprint([row]) }, voidOne: (row) => steps.askVoid([row]), labelSettled: (row) => setCheckAsk({ row, found: 'voided' }), labelRight: (row) => { void labelRight(row) },
     openOrder: (orderId) => router.push(orderLink(orderId), { scroll: false }),
     retry: (row) => exc.retry([row]), release: exc.release, contact: exc.contact, openTracking: exc.track, restore: (row) => exc.restore([row]),
   }
@@ -700,7 +709,7 @@ export default function ShipmentsScreen() {
         size="sm"
         type="search"
         aria-label="Search tracking, order number, customer or SKU"
-        placeholder="Tracking, order, customer or SKU"
+        placeholder="Order, tracking or SKU"
         leadingIcon={<Search size={13} aria-hidden />}
         value={searchDraft}
         onChange={(e) => setSearchDraft(e.target.value)}
@@ -742,10 +751,7 @@ export default function ShipmentsScreen() {
             <Truck size={13} aria-hidden /> <SelectionLabel>{`Mark ${n} shipped`}</SelectionLabel>
           </Button>
           <Button size="sm" heldReason={held ?? printedHeld.reprint} onClick={() => void steps.reprint(tickedRows)}>
-            <Printer size={13} aria-hidden /> <SelectionLabel>{`Reprint (${n} ${n === 1 ? 'tab' : 'tabs'})`}</SelectionLabel>
-          </Button>
-          <Button size="sm" heldReason={PDF_LATER}>
-            <Printer size={13} aria-hidden /> <SelectionLabel>Print all as one PDF <Tag tone="neutral">Coming later</Tag></SelectionLabel>
+            <Printer size={13} aria-hidden /> <SelectionLabel>{`Print ${n} ${labelsWord(n)} again`}</SelectionLabel>
           </Button>
           <Button size="sm" variant="danger-outline" heldReason={held ?? printedHeld.void} onClick={() => steps.askVoid(tickedRows)}>
             <Ban size={13} aria-hidden /> <SelectionLabel>Void labels</SelectionLabel>
@@ -760,6 +766,9 @@ export default function ShipmentsScreen() {
       )}
       {onExcTab && (
         <>
+          <Button size="sm" heldReason={excTicked.shipHeld} onClick={() => steps.askShip(excTicked.ship)}>
+            <Truck size={13} aria-hidden /> <SelectionLabel>{`Mark ${excTicked.ship.length} shipped`}</SelectionLabel>
+          </Button>
           <Button size="sm" heldReason={excTicked.retryHeld} onClick={() => exc.retry(excTicked.retry, true)}>
             <RotateCcw size={13} aria-hidden /> <SelectionLabel>{`Retry tracking (${excTicked.retry.length})`}</SelectionLabel>
           </Button>
@@ -795,6 +804,9 @@ export default function ShipmentsScreen() {
     </Button>
   ) : onExcTab ? (
     <>
+      <Button heldReason={excTicked.shipHeld} onClick={() => steps.askShip(excTicked.ship)}>
+        <Truck size={13} aria-hidden /> {`Mark ${excTicked.ship.length} shipped`}
+      </Button>
       <Button heldReason={excTicked.retryHeld} onClick={() => exc.retry(excTicked.retry, true)}>
         <RotateCcw size={13} aria-hidden /> {`Retry tracking (${excTicked.retry.length})`}
       </Button>
@@ -894,7 +906,7 @@ export default function ShipmentsScreen() {
           type="search"
           fieldClassName={s.touch}
           aria-label="Search tracking, order number, customer or SKU"
-          placeholder="Search or scan"
+          placeholder="Search"
           leadingIcon={<Search size={15} aria-hidden />}
           value={searchDraft}
           onChange={(e) => setSearchDraft(e.target.value)}
@@ -1012,7 +1024,6 @@ export default function ShipmentsScreen() {
             // Retry asks again with the prices on screen now (a changed price is never bought unseen).
             onRetry: () => { const items = retry.items; setOutcomes(null); setBuyAsk(items) },
           } : null}
-          pdfHeld={PDF_LATER}
           onOpenLabels={result.openLabel ? openLabels : null}
         />
       )}
@@ -1058,7 +1069,9 @@ export default function ShipmentsScreen() {
         open={!!checkAsk}
         verb="Confirm" count={1} noun="label"
         title={checkAsk?.found === 'voided' ? 'The label was voided at the carrier?' : 'The label was not voided at the carrier?'}
-        subtitle={checkAsk?.found === 'voided'
+        subtitle={checkAsk?.row.exceptionReason === 'LABEL_STILL_PAID'
+          ? 'Its order is cancelled. The parcel stays cancelled and leaves this list. The carrier is not asked again.'
+          : checkAsk?.found === 'voided'
           ? 'Nexus records the void: the parcel goes back to Label to buy. The carrier is not asked again.'
           : 'The label stands: Mark shipped, Reprint and Void label work again.'}
         lines={checkAsk ? [voidLine(checkAsk.row)] : []}

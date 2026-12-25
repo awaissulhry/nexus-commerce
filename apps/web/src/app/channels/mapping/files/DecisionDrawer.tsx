@@ -11,6 +11,7 @@
  * An ACTIVE or RETIRED version, and the SKU / product-type / action columns, are read-only here — the
  * drawer says why and, for a frozen version, offers the one way to change it (a new version).
  */
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useEffect, useId, useState } from 'react'
 import type { MappingFieldRow, MappingSetDetail } from '@nexus/shared/channel-mapping'
 import { Button, Input, RadioCard, Textarea } from '@/design-system/primitives'
@@ -97,7 +98,7 @@ export function DecisionDrawer({ set, row, targets, onNeedTargets, onClose, onMa
   const footer = editable ? (
     <>
       <Button onClick={onClose}>Cancel</Button>
-      <Button variant="primary" disabled={!body || saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Save decision'}</Button>
+      <Button variant="primary" disabled={!body || saving} onClick={() => void save()}><SteadyWords now={saving ? 'Saving…' : 'Save decision'} all={['Saving…', 'Save decision']} /></Button>
     </>
   ) : (
     <Button onClick={onClose}>Close</Button>

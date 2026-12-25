@@ -7,7 +7,7 @@
  *            shell's flow strip (the old tiles live there now).
  *   Close    Close the day (visual pass, board O34): the three steps (MilestoneTracker) and "Day closed", held until every
  *            printed parcel shipped and every carrier with parcels has a pickup; under them the today bar (GET /today).
- *            Pressed: the EndState "Day closed · n shipped today" (this visit; nothing is stored).
+ *            Pressed: the EndState "Day closed · n shipped today", with who closed it and when (kept: one line in the history).
  *   Pickups  PickupsCard: one lane per carrier, 08:00–20:00, the next pickup with a Countdown, Book / Cancel; Amazon
  *            Buy Shipping's lane: Mark picked up (R-V12, Nexus only; it counts toward Day closed).
  *   Carriers one card per carrier with parcels: the parcels as icons, Mark n shipped (that carrier's parcels, the same
@@ -56,7 +56,8 @@ import { SHIP_CELLS, type ShipGridContext } from '../../shipments/_ship/shipment
 import { bulkMarkShipped } from '../../shipments/_ship/shipmentsApi'
 import { shipRowView, type ShipListAnswer, type ShipRow } from '../../shipments/_ship/shipmentsModel'
 import { bulkShipOutcomes, shipTrackingLine, stepResultWords, type StepOutcome } from '../../shipments/_ship/printedModel'
-import { readPickups, readPrinted, readToday, readWarehouses, type PickupsByCarrier, type Read } from './endOfDayApi'
+import { whenInSentence } from '../../../_lib/whenWords'
+import { closeDay, readPickups, readPrinted, readToday, readWarehouses, type PickupsByCarrier, type Read } from './endOfDayApi'
 import {
   BOOK_ONLY_SENDCLOUD, CLOSED_BODY, HANDOVER_HELD, KEYS_WORDS, NOTHING_PRINTED, NOTHING_TODAY, PAGE_TITLE, PHONE_ROWS, POLL_MS, STEP_WORDS,
   byCarrier, carrierCards, closeView, closedTitle, daySubtitle, lanes as lanesOf, parcelWords, phoneMoreWords, printedView, shipAsides,
@@ -194,7 +195,7 @@ export default function EndOfDayScreen() {
   const ctxRef = useRef<ShipGridContext>(null as unknown as ShipGridContext)
   ctxRef.current = {
     tab: 'label_printed', now, rates: {}, blocked: {}, tracked: new Set(), heldReason: null, running, orderLink,
-    buy: noop, track: noop, ship: noop, reprint: noop, voidOne: noop, openOrder: noop, retry: noop, release: noop, contact: noop, openTracking: noop, restore: noop,
+    buy: noop, track: noop, ship: noop, reprint: noop, voidOne: noop, ownCourier: noop, labelSettled: noop, labelRight: noop, openOrder: noop, retry: noop, release: noop, contact: noop, openTracking: noop, restore: noop,
   }
   const context = useMemo(() => ({ ref: ctxRef }), [])
   const apiRef = useRef<GridApi<ShipRow> | null>(null)
@@ -256,8 +257,19 @@ export default function EndOfDayScreen() {
   const subtitle = daySubtitle(now, warehouses)
   // Close the day: step 1 from the printed count, step 2 from the lanes of the carriers with parcels.
   const close = closeView(now, answer ? (total ?? rows.length) : null, pickups?.data && canCarriers ? laneViews.filter((l) => l.parcels > 0).map((l) => ({ name: l.name, booked: !!l.pickup })) : null)
-  const [closed, setClosed] = useState(false)
-  const isClosed = closed && !close.held
+  // Closed today, here or on another computer: it stays so after a reload. A parcel printed later opens it again.
+  const [closed, setClosed] = useState<TodayAnswer['closed']>(null)
+  const closedNow = closed ?? page?.today.data?.closed ?? null
+  const isClosed = !!closedNow && !close.held
+  const [closing, setClosing] = useState(false)
+  const [closeFailed, setCloseFailed] = useState(false)
+  const pressClose = useCallback(async () => {
+    setClosing(true)
+    const answer = await closeDay()
+    setClosing(false)
+    setCloseFailed(!answer)
+    if (answer) setClosed(answer)
+  }, [])
   const today = page?.today.data ? todayBar(page.today.data) : null
   const todayStatus = !page ? 'loading' : today ? 'ready' : 'failed'
   // R9: every control 44 px on a phone (board O34EndOfDayPhone draws 28 px; the KIT wins).
@@ -404,7 +416,7 @@ export default function EndOfDayScreen() {
           <EndState
             tone="success"
             title={closedTitle(page?.today.data?.done.shipped ?? null)}
-            body={CLOSED_BODY}
+            body={`${CLOSED_BODY}${closedNow ? ` Closed ${whenInSentence(closedNow.at, { now })}${closedNow.by ? ` by ${closedNow.by}` : ''}.` : ''}`}
             actions={[{ label: 'See In transit', onClick: () => router.push(IN_TRANSIT_TAB) }]}
           />
         ) : (
@@ -412,7 +424,7 @@ export default function EndOfDayScreen() {
             header={close.title}
             headingLevel={2}
             headerAction={(
-              <Button size="sm" variant="primary" className={touch} onClick={() => setClosed(true)} heldReason={close.held}>
+              <Button size="sm" variant="primary" className={touch} onClick={() => void pressClose()} heldReason={close.held ?? (closing ? 'Closing…' : null)}>
                 <Check size={13} aria-hidden /> Close the day
               </Button>
             )}
@@ -438,6 +450,7 @@ export default function EndOfDayScreen() {
             </div>
           </Card>
         )}
+        {closeFailed && <Banner tone="warning" title="The day could not be closed" onDismiss={() => setCloseFailed(false)}>Nexus did not answer. Nothing is lost: press “Close the day” again.</Banner>}
         {refreshError}
         {cutNote}
         {doneBanner}

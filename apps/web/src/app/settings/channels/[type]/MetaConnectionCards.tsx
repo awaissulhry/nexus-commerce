@@ -20,6 +20,7 @@
  * business's e-mail; each upload is a change a person approves — or, with "Claude's changes need no approval" on, it runs
  * about 20 s after Claude asks. Only a person with settings.security.manage may turn it on or off.
  */
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useCallback, useEffect, useState } from 'react'
 import { AsOf, Banner, Card, KeyValue, type KeyValueItem } from '@/design-system/components'
 import { Button, Pill, Skeleton, Toggle } from '@/design-system/primitives'
@@ -247,7 +248,7 @@ export function MetaConnectionCards({ connectionId, reloadSignal, onChanged }: {
         description="The system-user token as Nexus last checked it with Meta. The token itself is never shown."
         headerAction={<>
           <Button size="sm" onClick={() => { void checkNow() }} aria-busy={checking || undefined} heldReason={checking ? 'Nexus is asking Meta about the token.' : null}>
-            {checking ? 'Checking…' : 'Check token now'}
+            <SteadyWords now={checking ? 'Checking…' : 'Check token now'} all={['Checking…', 'Check token now']} />
           </Button>
           <Button size="sm" variant={connection.state === 'sign_in_needed' || connection.state === 'token_problem' ? 'primary' : 'secondary'} onClick={() => setEntering(true)}>
             Replace credentials

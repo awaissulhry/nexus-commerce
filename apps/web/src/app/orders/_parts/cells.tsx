@@ -14,7 +14,7 @@ import s from './cells.module.css'
 export const StatePill = ({ row }: { row: Pick<OrderRow, 'stateWords' | 'stateTone'> }) => <Pill tone={row.stateTone} dot size="sm">{row.stateWords}</Pill>
 
 const GLYPH: Record<NeedKind, LucideIcon> = {
-  NO_STOCK: PackageX, NO_PRODUCT: Unlink, BUYER_WROTE: MessageSquare, NOT_SENT: MailWarning, WANTS_SIZE: Ruler, TWO_SIZES: Ruler, SIZE_ASKED: Ruler, CHANGE_NOT_SURE: Ruler, BUYER_CANCELS: XCircle, CANCEL_NOT_SURE: XCircle, CANCEL_ASKED: XCircle, CANCELLED_BUT_SHIPPED: AlertTriangle,
+  AMAZON_STILL_SHIPS: PackageX, NO_STOCK: PackageX, NO_PRODUCT: Unlink, BUYER_WROTE: MessageSquare, NOT_SENT: MailWarning, WANTS_SIZE: Ruler, TWO_SIZES: Ruler, SIZE_ASKED: Ruler, CHANGE_NOT_SURE: Ruler, BUYER_CANCELS: XCircle, CANCEL_NOT_SURE: XCircle, CANCEL_ASKED: XCircle, CANCELLED_BUT_SHIPPED: AlertTriangle,
   RISKY_BUYER: ShieldAlert, BLOCKED_BUYER: ShieldAlert, OLD_MARK: ShieldAlert, ON_HOLD: PauseCircle, HELD_UNTIL: PauseCircle, PUT_ASIDE: PauseCircle, TAX_CODE: FileText, ADDRESS: MapPin, ADDRESS_ASKED: MapPin, LABEL_PROBLEM: TagIcon, CUSTOMS: AlertTriangle,
 }
 /** The sign of a reason. A buyer who wrote is blue until its clock is red: it is a question, not a fault. */

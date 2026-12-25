@@ -336,10 +336,10 @@ function BellPanel() {
       const groups = dayGroups(bellItems(shown), now)
       return (
         <>
-          {/* A red alert of a channel stands first and under every chip: nothing is sent or read before somebody acts. */}
+          {/* What stands still until somebody acts stands first: a channel that is signed out, a question that wants a yes or no. */}
           {alerts.length > 0 && (
-            <section className={entryStyles.group} aria-label="Channels">
-              <h3 className={entryStyles.groupHead}>Channels</h3>
+            <section className={entryStyles.group} aria-label="Waits for you">
+              <h3 className={entryStyles.groupHead}>Waits for you</h3>
               <ul className={entryStyles.entries}>{alerts.map(otherRow)}</ul>
             </section>
           )}

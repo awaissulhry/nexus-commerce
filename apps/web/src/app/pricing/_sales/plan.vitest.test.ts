@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PlanLine, PriceRow } from '../_lib/answers'
 import { findSkus, joinProducts, pickedOf } from './ProductPicker'
-import { formProblem, groupLines, seenLines, type SaleForm } from './plan'
+import { formProblem, groupLines, lowWords, seenLines, type SaleForm } from './plan'
 
 const line = (size: string, over: Partial<PlanLine> = {}): PlanLine => ({ listingId: size, productId: size, sku: size, name: 'Track Boots', colour: 'Nero', size, column: 'AMAZON:FR', way: 'AMAZON', currency: 'EUR', nowCents: 10990, saleCents: 8790, keepCents: 1533, margin: 21, oldCents: 10990, shownPercent: 20, ok: true, ...over })
 
@@ -12,6 +12,14 @@ describe('the lines of a sale', () => {
   })
   it('🔴 the same product left out in two markets is two lines', () => {
     expect(seenLines([line('42'), line('43'), line('42', { column: 'AMAZON:IT' }), line('44', { ok: false, words: 'x' })])).toBe(3)
+  })
+  it('🔴 what goes although Nexus asks says why: a loss, 15 %, the floor in other money, no rate', () => {
+    const low = (keepCents: number | null, over: Partial<PlanLine> = {}) => line('42', { ask: 'x', keepCents, ...over })
+    expect(lowWords([low(-100)])).toBe('loses money')
+    expect(lowWords([low(100), low(-100)])).toBe('leave less than 15 %, 1 of them loses money,')
+    expect(lowWords([low(900, { limitsAsk: true })])).toBe('is under your floor with the rate of today')
+    expect(lowWords([low(900, { noRate: true }), low(900, { noRate: true })])).toBe('have a floor nobody could look at')
+    expect(lowWords([low(900, { limitsAsk: true }), low(100)])).toBe('are under a floor')
   })
   it('the button says what is missing', () => {
     const form: SaleForm = { name: '', how: 'PERCENT', amount: '20', endsIn90: true, firstDay: '2027-01-08', lastDay: '2027-02-02', where: ['AMAZON:FR'], own: {} }

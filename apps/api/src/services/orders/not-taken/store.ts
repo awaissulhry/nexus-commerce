@@ -11,7 +11,8 @@
  * Nexus asks the channel again by itself while a row is open: again.ts. A reader that fails as a whole (an ended sign-in, no
  * answer) is another thing: Channels says that.
  *
- * A write that failed because the database was busy is written down and tried again, but nobody is told before the second time.
+ * A write that failed because the database was busy is written down and tried again, but nobody is told before it has waited half an
+ * hour: until then it stands in no list.
  */
 import { orderOnChannel } from '@nexus/shared/channel-links'
 import type { NotTakenRow } from '@nexus/shared/orders'
@@ -27,6 +28,8 @@ export interface Reason { code: string; words: string; /** Nothing is wrong with
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
+/** An order that only met a busy database, or a channel without an answer, is told when it has waited this long. */
+const QUIET = 30 * MINUTE
 /** The pause before Nexus asks again: as long as the order has been waiting, from 2 minutes up to a day. */
 export const pauseAfter = (firstAt: Date, now: Date): Date => new Date(now.getTime() + Math.min(DAY, Math.max(2 * MINUTE, now.getTime() - firstAt.getTime())))
 
@@ -76,8 +79,8 @@ export async function noteNotTaken(input: NotTakenInput, now = new Date()): Prom
       // It was in, and a later change cannot be read: open again, as a new one. What a person did by hand stays theirs.
       if (again.count === 0) await tx.orderNotTaken.updateMany({ where: { ...key, settledHow: 'CAME_IN' }, data: { ...fresh, settledAt: null, settledHow: null, settledBy: null, toldAt: null } })
     }
-    const row = await tx.orderNotTaken.findFirst({ where: { ...key, settledAt: null }, select: { id: true, times: true, toldAt: true, firstAt: true, partly: true } })
-    if (!row || row.toldAt || (input.reason.busy && row.times < 2)) return
+    const row = await tx.orderNotTaken.findFirst({ where: { ...key, settledAt: null }, select: { id: true, toldAt: true, firstAt: true, partly: true } })
+    if (!row || row.toldAt || (input.reason.busy && now.getTime() - row.firstAt.getTime() < QUIET)) return
     // Of two readers at the same moment one gets the row: one notice.
     if ((await tx.orderNotTaken.updateMany({ where: { id: row.id, toldAt: null }, data: { toldAt: now } })).count !== 1) return
     await raiseChannelAlertInTx(tx, {
@@ -100,6 +103,15 @@ export async function openNumbers(channel: ShopChannel): Promise<Set<string>> {
 /** The order is in, as the channel has it now. Nothing waits for it: nothing is written. */
 export async function settleNotTaken(channel: ShopChannel, channelOrderId: string, now = new Date()): Promise<boolean> {
   return (await prisma.orderNotTaken.updateMany({ where: { channel, channelOrderId, settledAt: null }, data: { settledAt: now, settledHow: 'CAME_IN', nextTryAt: null } })).count > 0
+}
+/**
+ * A message of Shopify was written: the row of that same message closes, and with a message that carries the whole order also the
+ * row of an earlier one. A refund or a parcel that could not be written stays open until its own message is in.
+ */
+export async function settleShopifyMessage(input: { channelOrderId: string; eventId: string | null; wholeOrder: boolean }, now = new Date()): Promise<void> {
+  const ways: Prisma.OrderNotTakenWhereInput[] = [...(input.eventId ? [{ eventId: input.eventId }] : []), ...(input.wholeOrder ? [{ NOT: [{ code: { startsWith: 'refunds/' } }, { code: { startsWith: 'fulfillment/' } }] }] : [])]
+  if (!input.channelOrderId || !ways.length) return
+  await prisma.orderNotTaken.updateMany({ where: { channel: 'SHOPIFY', channelOrderId: input.channelOrderId, settledAt: null, OR: ways }, data: { settledAt: now, settledHow: 'CAME_IN', nextTryAt: null } })
 }
 /** Orders that came in by another way (a second reader, an import): their rows close. A change that could not be read stays open. */
 export async function settleArrived(now = new Date()): Promise<number> {
@@ -127,6 +139,12 @@ export async function doneByHand(id: string, actor: string | null, now = new Dat
 }
 
 const SHOWN = { id: true, channel: true, connectionId: true, channelOrderId: true, words: true, partly: true, firstAt: true, times: true, nextTryAt: true, connection: { select: { displayName: true } } } satisfies Prisma.OrderNotTakenSelect
+/** How many wait per account (Channels): an account with one never says that all is well. */
+export async function notTakenByAccount(): Promise<Map<string, number>> {
+  const out = new Map<string, number>()
+  for (const row of await openNotTaken({ connectionId: { not: null } })) out.set(row.connectionId!, (out.get(row.connectionId!) ?? 0) + 1)
+  return out
+}
 /** The orders that wait for a person: told, not in yet, the oldest first. */
 export async function openNotTaken(where: Prisma.OrderNotTakenWhereInput = {}): Promise<NotTakenRow[]> {
   const rows = await prisma.orderNotTaken.findMany({ where: { AND: [{ settledAt: null, toldAt: { not: null } }, where] }, select: SHOWN, orderBy: [{ firstAt: 'asc' }, { id: 'asc' }], take: 200 })

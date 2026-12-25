@@ -215,7 +215,7 @@ const propertyIdOf = (target: string | null) => {
 }
 /** What Publish says of a variation Etsy has no property for: it refuses the listing. The studio's readiness says the same words. */
 export const etsyAxisUnchosen = (axis: { label?: string; channelName?: string | null }): string =>
-  `${axis.label || axis.channelName}: choose an Etsy variation property for it in Variations.`
+  `${axis.label || axis.channelName}: choose an Etsy variation property for it in Variants.`
 /** The taxonomy spec labels a variation-only property "Size (100)"; Etsy's name for it is "Size". */
 const propertyName = (label: string, id: number) => label.replace(new RegExp(` \\(${id}\\)$`), '').trim() || label
 
@@ -483,7 +483,7 @@ export function etsyInventory(input: EtsyBuildInput, problems: EtsyProblems): { 
     }
   }
   if (!properties.length && rows.length > 1 && input.axes.length === 0)
-    problems.add(`This family has ${rows.length} variations but no Etsy variation property. Set one in Variations.`, { field: 'variationTheme' })
+    problems.add(`This family has ${rows.length} variations but no Etsy variation property. Set one in Variants.`, { field: 'variationTheme' })
   const cap = PRODUCT_CAP[properties.length]
   if (cap !== undefined && rows.length > cap) problems.add(`Etsy takes at most ${cap} variations here; this listing has ${rows.length}.`, { field: 'variationTheme' })
   // The processing profile: the row's own, else the main row's (`readiness_state_id`, "Processing profile").

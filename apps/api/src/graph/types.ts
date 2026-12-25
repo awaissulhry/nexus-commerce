@@ -8,11 +8,14 @@ import type { GraphLoaders } from './loaders.js'
 declare module 'mercurius' {
   interface MercuriusContext {
     loaders: GraphLoaders
+    seesCosts: boolean
   }
 }
 
 export interface GraphContext {
   loaders: GraphLoaders
+  /** The person who asks may see what things cost us. */
+  seesCosts: boolean
 }
 
 /** A ProductReadCache row as the root resolvers hand it to field resolvers. */

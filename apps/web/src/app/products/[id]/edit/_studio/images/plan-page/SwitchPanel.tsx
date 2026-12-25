@@ -80,8 +80,8 @@ export function SwitchPanel({ productId, onSwitched }: { productId: string; onSw
   const toDecide = decideRows(preview.decide, (key, market) => { const d = placeOf(key); return d ? nameOf(d, market) : key }, key => placeOf(key)?.channel ?? 'EBAY')
   const decideColumns: Array<Column<DecideRow>> = [
     { key: 'place', label: 'Place', render: row => <span className={styles.destination}><span>{row.place}</span>{row.text.map(line => <span key={line} className={styles.muted}>{line}</span>)}</span> },
-    { key: 'before', label: 'Today', render: row => strip(`Photos of today, ${row.place}`, row.before) },
-    { key: 'after', label: 'After the start', render: row => strip(`Photos after the start, ${row.place}`, row.after) },
+    { key: 'before', label: 'Today', render: row => row.same ? <span className={styles.muted}>The same photos</span> : strip(`Photos of today, ${row.place}`, row.before) },
+    { key: 'after', label: 'After the start', render: row => row.same ? <span className={styles.muted}>The same photos</span> : strip(`Photos after the start, ${row.place}`, row.after) },
   ]
   const columns: Array<Column<PreviewDestination>> = [
     { key: 'destination', label: 'Place', render: d => nameOf(d) },
@@ -102,8 +102,8 @@ export function SwitchPanel({ productId, onSwitched }: { productId: string; onSw
     </Banner>
     {preview.undone && <Banner tone="info" title="A person put this product back">It keeps its older photo lists until you press Start.</Banner>}
     {toDecide.length > 0 && <>
-      <Banner tone="warning" title={preview.decide.length === 1 ? '1 place would not keep its photos of today' : `${preview.decide.length} places would not keep their photos of today`}>
-        Look at them here. Press Start when the new photos are right. If not, leave this page: every place then goes on as today.
+      <Banner tone="warning" title={`Look at ${preview.decide.length === 1 ? '1 place' : `${preview.decide.length} places`} before you start`}>
+        This is what buyers get today and after the start. Press Start when it is right. If not, leave this page: every place then goes on as today.
       </Banner>
       <DataGrid ariaLabel="Places that would get other photos" columns={decideColumns} rows={toDecide} rowKey={row => row.id} />
     </>}

@@ -68,9 +68,9 @@ export const productResolvers = {
     cacheRefreshedAt: (p: ProductSource) => p.cacheRefreshedAt.toISOString(),
 
     // Not in the projection — a query that does not select it pays nothing.
-    // The value is then stripped for unauthorised callers by the same
-    // preSerialization filter that guards every REST response.
+    // Without the right it is not read at all: the filter of the answers looks
+    // at the name in the answer, and here the caller picks that name.
     costPrice: (p: ProductSource, _args: unknown, ctx: GraphContext) =>
-      ctx.loaders.costPriceByProduct.load(p.id),
+      ctx.seesCosts ? ctx.loaders.costPriceByProduct.load(p.id) : null,
   },
 }

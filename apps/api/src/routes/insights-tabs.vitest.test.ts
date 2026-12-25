@@ -221,8 +221,8 @@ describe('small things that were wrong', () => {
       expect(p.counts).toMatchObject({ all: 1, loss: 0, noCost: 0 })
       const csv = (await app.inject({ method: 'GET', url: `/api/insights/tabs/export?tab=sales&${MAY}&by=product` })).body
       expect(csv).toContain('no exchange rate for CHF')
-      // October has a rate for each money: nothing changes there.
-      expect((await get(`/overview?${OCTOBER}&fresh=1`)).markets.every((m: any) => m.noRate === null)).toBe(true)
+      // October: only the order in crowns has no rate; pounds and euros keep their sums.
+      expect((await get(`/overview?${OCTOBER}&fresh=1`)).markets.filter((m: any) => m.noRate).map((m: any) => [m.market, m.noRate])).toEqual([['SE', 'SEK']])
     } finally { await inShop(() => (database.client as any).order.delete({ where: { id: 'CH1' } })) }
   })
   it('🔴 "today" against a year ago says that the day total of then is not compared', async () => {

@@ -4,7 +4,7 @@ import { readAmazonListing, type AmazonListingRead } from './amazon.js'
 
 const MP = 'MKT-IT'
 const destination = { productId: 'family', channel: 'AMAZON' as const, marketplace: 'IT', accountId: 'account', aliasKey: '',
-  expectedSkus: ['FAM-M', 'FAM-L', 'FAM-XL'], parentSku: 'FAM', marketplaceId: MP, languageTag: 'it_IT' }
+  expectedSkus: ['FAM-M', 'FAM-L', 'FAM-XL'], parentSku: 'FAM', marketplaceId: MP, languageTags: ['it_IT'] }
 const parent = { summaries: [{ marketplaceId: MP, productType: 'COAT' }], attributes: {
   item_name: [{ value: 'Giacca', language_tag: 'it_IT', marketplace_id: MP }, { value: 'Jacket', language_tag: 'en_GB', marketplace_id: MP }],
   bullet_point: [{ value: 'Calda', language_tag: 'it_IT', marketplace_id: MP }, { value: 'Leggera', language_tag: 'it_IT', marketplace_id: MP }],
@@ -22,6 +22,16 @@ const found = (raw: object): AmazonListingRead => ({ status: 'found', raw })
 const now = () => new Date('2026-09-26T21:00:00Z')
 
 describe('readAmazonListing', () => {
+  it('🔴 a market with two languages: each text under its own language, and a language without a text says so', async () => {
+    const text = (value: string, language_tag?: string) => ({ value, marketplace_id: MP, ...(language_tag ? { language_tag } : {}) })
+    const raw = { ...parent, attributes: { ...parent.attributes, item_name: [text('Jas', 'nl_BE'), text('Veste', 'fr_BE')], bullet_point: [text('Warm', 'nl_BE')], product_description: [text('Zonder taal')] } }
+    const read = await readAmazonListing({ ...destination, languageTags: ['nl_BE', 'fr_BE'] }, reads({ FAM: found(raw) }), now)
+    expect(read.content).toMatchObject({
+      'item_name:["MKT-IT","nl_BE"]': { state: 'value', value: ['Jas'] }, 'item_name:["MKT-IT","fr_BE"]': { state: 'value', value: ['Veste'] },
+      'bullet_point:["MKT-IT","nl_BE"]': { state: 'value', value: ['Warm'] }, 'bullet_point:["MKT-IT","fr_BE"]': { state: 'absent' },
+      'product_description:["MKT-IT","nl_BE"]': { state: 'value', value: ['Zonder taal'] }, 'product_description:["MKT-IT","fr_BE"]': { state: 'absent' },
+    })
+  })
   it('parent content by review field ids; child values through the schema binding; price; merchant stock', async () => {
     const read = await readAmazonListing(destination, reads({ FAM: found(parent), 'FAM-M': found(child('m', 4)), 'FAM-L': found(child('l')) }), now)
     expect(read.content).toEqual({

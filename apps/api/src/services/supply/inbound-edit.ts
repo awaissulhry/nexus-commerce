@@ -141,11 +141,11 @@ export async function updateExpectedQuantity(args: {
         },
       })
     }
-    return { shipmentId: args.shipmentId, itemId: line.id, version: args.expectedVersion + 1, quantityExpected: qty }
+    return { answer: { shipmentId: args.shipmentId, itemId: line.id, version: args.expectedVersion + 1, quantityExpected: qty }, lowered: qty < line.quantityExpected }
   })
   // Expected lowered to what came: nothing more is to come, so the shipment is received. The version moves with the status.
-  await afterBooking('shipment status', args.shipmentId, () => maybeAutoTransition(args.shipmentId))
-  const now = await prisma.inboundShipment.findUnique({ where: { id: args.shipmentId }, select: { version: true } })
+  if (done.lowered) await afterBooking('shipment status', args.shipmentId, () => maybeAutoTransition(args.shipmentId))
+  const now = done.lowered ? await prisma.inboundShipment.findUnique({ where: { id: args.shipmentId }, select: { version: true } }) : null
   publishInboundEvent({ type: 'inbound.updated', shipmentId: args.shipmentId, reason: 'details', ts: Date.now() })
-  return { ...done, version: now?.version ?? done.version }
+  return { ...done.answer, version: now?.version ?? done.answer.version }
 }

@@ -31,6 +31,7 @@ import { Button, Input, Pill, Select, Spinner, Tag } from '@/design-system/primi
 import { AsOf, Banner, EmptyState, Field, KeyValue, Modal, SummaryTable, useActionConfirm, useToast, type KeyValueItem } from '@/design-system/components'
 import { SELLING_STATE_TONE, SELLING_STATE_WORD, SellingStatePill, SkuTag } from '@/design-system/grid'
 import { drawerSave, readDrawerListing, RELOAD_FIRST, sendDrawerPatch } from '../drawer-save'
+import { askLimits } from '@/app/_shared/limits-ask/askLimits'
 import { priceDriftView } from '../listing-price-view'
 import { listingCall } from './listingCall'
 import {
@@ -441,7 +442,10 @@ export function PriceTab({ channel, destination, focus, onFocus, onChanged }: Pr
     const seen: { refusal: string | null } = { refusal: null }
     const sent = await sendDrawerPatch(save, id, () => (shown.current?.id === id ? shown.current.version : undefined), body, async (withVersion) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const answer = await listingCall<any>(`listings/${encodeURIComponent(id)}`, { method: 'PATCH', body: withVersion })
+      const press = (more = {}) => listingCall<any>(`listings/${encodeURIComponent(id)}`, { method: 'PATCH', body: { ...withVersion, ...more } })
+      let answer = await press()
+      // A price under a floor in other money: nothing was saved, and Nexus asks once.
+      if (answer.status === 400 && typeof answer.json?.ask === 'string' && await askLimits(answer.json.ask)) answer = await press({ yes: ['LOW'] })
       seen.refusal = refusalText(answer.status, answer.json)
       return answer
     })

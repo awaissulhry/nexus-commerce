@@ -46,6 +46,7 @@ import { usePageKeys } from '@/lib/page-keys'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { orderHref } from '../_lib/orderParam'
 import { notPaidAsk } from '../_lib/notPaid'
+import { emptyTab, labelHref } from '../_lib/openPaper'
 import { useScanGuard } from '../_lib/useScanGuard'
 import { keyHintWords } from '../../_lib/keyHintWords'
 import { outboundHref } from '../_lib/outboundRoutes'
@@ -141,13 +142,28 @@ function Station({ shipmentId }: { shipmentId: string }) {
   const [rateAt, setRateAt] = useState<Date | null>(null)
   const [form, setForm] = useState<PackForm>({ weight: '', length: '', width: '', height: '' })
 
+  // The price is for the weight on the scale (06-12): the label is bought with it, so a price for another weight is not sold.
+  const scale = useRef<number | undefined>(undefined)
+  const askedRate = useRef(0)
   const readRate = useCallback(async () => {
+    const mine = ++askedRate.current
     setRate((r) => r ?? { state: 'reading' })
-    const r = await readJson<{ results?: BulkRate[]; error?: unknown }>('/fulfillment/shipments/bulk-rates', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ ids: [shipmentId] }) })
+    const r = await readJson<{ results?: BulkRate[]; error?: unknown }>('/fulfillment/shipments/bulk-rates', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ ids: [shipmentId], ...(scale.current ? { weightGrams: scale.current } : {}) }) })
+    if (mine !== askedRate.current) return // a newer weight was asked meanwhile
     const read = r.ok ? ratesFrom([shipmentId], r.body)[shipmentId] : ratesFailed([shipmentId], r.status == null ? 'No answer from Nexus.' : readFailWords(r.status, r.body, 'the rate'))[shipmentId]
     setRate(read)
     setRateAt(new Date())
   }, [shipmentId])
+
+  // Another weight on the scale: the price goes away at once, and the new one is asked when the packer stops typing.
+  const typedGrams = packBody(form, []).weightGrams
+  useEffect(() => {
+    if (scale.current === typedGrams) return
+    scale.current = typedGrams
+    setRate({ state: 'reading' })
+    const wait = window.setTimeout(() => void readRate(), 500)
+    return () => window.clearTimeout(wait)
+  }, [typedGrams, readRate])
 
   // The parcel on the screen, for a read that comes back later: the ticks were made on its lines.
   const shown = useRef<PackShipment | null>(null)
@@ -335,9 +351,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
 
   /** Opened inside the press (a tab opened after the answer is blocked); the label's address follows. */
   const openTab = () => {
-    const tab = window.open('', '_blank')
-    if (tab) tab.opener = null
-    return tab
+    return emptyTab()
   }
 
   /** The keyed buy at the rate on screen; its answer becomes the end. The parcel is packed already. */
@@ -346,7 +360,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
     const r = await buyLabel(shipmentId, buyBody(rate.rate))
     const a = buyAnswer(r.status, r.body, ref)
     if (a.kind === 'bought') {
-      if (a.labelUrl && tab) tab.location.href = a.labelUrl
+      if (a.labelUrl && tab) tab.location.href = labelHref(shipmentId)
       else tab?.close()
       setStay(false)
       setEnd({ kind: 'bought', service: rate.rate.serviceName, via: viaWords(rate.rate), paid: a.paidEur != null ? moneyWords(a.paidEur, 'EUR') : null, tracking: a.tracking, labelUrl: a.labelUrl })
@@ -405,7 +419,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
       tab?.close()
       toast(r.ok ? REPRINT_WORDS.noLabel : r.status == null ? 'No answer from Nexus: press Reprint label again.' : refusalWords(r.status, r.body, 'reprint the label'), 'danger')
     } else if (tab) {
-      tab.location.href = url
+      tab.location.href = labelHref(shipmentId)
       toast(REPRINT_WORDS.opened, 'success')
     } else {
       toast(REPRINT_WORDS.blocked, 'warning')
@@ -482,6 +496,8 @@ function Station({ shipmentId }: { shipmentId: string }) {
     try {
       const res = await readJson<ShipmentRefusalBody & { skipped?: Array<{ detail?: string }> }>('/fulfillment/outbound/orders/release', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ orderIds: [orderId], ...(shipAnyway ? { shipAnyway: true } : {}) }) })
       if (!res.ok) { setResult({ tone: 'danger', title: 'Not released', desc: res.status == null ? 'No answer from Nexus: reload to see whether it waits.' : refusalWords(res.status, res.body, 'release it') }); return }
+      const stays = res.body?.skipped?.[0]
+      if (stays) { setResult({ tone: 'warning', title: 'Not released', desc: stays.detail ?? 'It does not wait any more. Read the parcel again.' }); await load(false); return }
       setResult(null)
       toast(`${ref} released: you can print its label.`, 'success')
       emitInvalidation({ type: 'shipment.updated', id: shipmentId })

@@ -52,6 +52,7 @@ import { printedBuyer } from './orders/printed-buyer.js'
 import { shipToOf } from './orders/ship-to.js'
 import { bolloOf, DEFAULT_VAT, drawnInvoice, drawPaper, drawUnkeptPaper, paperOf, reasonsOf, stampOf } from './fiscal-paper.js'
 import { invoiceVat } from './fiscal-place.js'
+import { paperCss } from './paper-css.js'
 import { foreignVat } from './customers/tax-data.js'
 import { ebayBuyerOf, shownName } from './messages/thread-rules.js'
 import { paperRule } from './paper-rule.js'
@@ -71,8 +72,9 @@ function escapeHtml(s: unknown): string {
     .replace(/'/g, '&#39;')
 }
 
+/** "1.249,50 €": with the point also in a sum of four digits, where Italian leaves it out by itself. */
 function moneyIn(currency: string): (n: number) => string {
-  const format = new Intl.NumberFormat('it-IT', { style: 'currency', currency })
+  const format = new Intl.NumberFormat('it-IT', { style: 'currency', currency, useGrouping: 'always' })
   return (n) => format.format(n)
 }
 
@@ -88,26 +90,24 @@ function fmtItDate(d: Date | string | null): string {
   })
 }
 
-const PRINT_CSS = `
+/** The look of the invoice and of the packing slips; what keeps them whole on A4 is paper-css.ts, which stands behind it. */
+export const PAPER_LOOK = `
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
          color: #1f2937; margin: 24px; font-size: 12px; }
   h1 { font-size: 18px; margin: 0 0 4px; }
   h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em;
        color: #6b7280; margin: 16px 0 4px; }
-  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-  th, td { padding: 6px 8px; text-align: left; border-bottom: 1px solid #e5e7eb;
+  table { margin-top: 8px; }
+  th, td { padding: 6px; text-align: left; border-bottom: 1px solid #e5e7eb;
            vertical-align: top; }
+  .lines td { font-size: 11px; }
   th { background: #f9fafb; font-size: 11px; text-transform: uppercase;
        letter-spacing: 0.05em; color: #4b5563; }
-  .num { text-align: right; font-variant-numeric: tabular-nums; }
   .totals { margin-top: 12px; }
-  .totals td { border: none; padding: 2px 8px; }
+  .totals td { border: none; padding: 2px 6px; }
   .totals .grand { font-size: 14px; font-weight: 600; border-top: 2px solid #1f2937;
                    padding-top: 6px; }
-  .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 12px; }
-  .badge { display: inline-block; padding: 1px 6px; border-radius: 3px;
-           background: #fef3c7; color: #92400e; font-size: 10px; }
-  @media print { body { margin: 16px; } }
+  .meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; margin-top: 12px; overflow-wrap: anywhere; }
 `
 
 /**
@@ -164,6 +164,8 @@ export async function invoiceHtml(orderId: string): Promise<string> {
     ...why0.reasons.map((reason) => `IVA 0%: ${reason.paper}.`), ...(why0.open ? ['IVA 0%: nessuno ha ancora scelto il motivo.'] : []),
     ...(!was && vatKnown && stampOf(paper, order.items) ? [`Imposta di bollo di ${moneyIn('EUR')(stampOf(paper, order.items))} assolta in modo virtuale (DPR 642/72). Non è addebitata al cliente.`] : []),
   ]
+  // A new paper says that the price of a piece holds the VAT; one from before keeps its words.
+  const withVat = !was && (!vatKnown || lines.some((l) => l.vatPercent > 0))
   const buyer = was ?? words!.buyer
   const town = was
     ? `${escapeHtml(was.postalCode)} ${escapeHtml(was.city)} (${escapeHtml(was.country)})`
@@ -171,7 +173,7 @@ export async function invoiceHtml(orderId: string): Promise<string> {
 
   return `<!doctype html><html lang="it"><head><meta charset="utf-8">
 <title>${escapeHtml(invoiceLabel)} — ${escapeHtml(order.channelOrderId)}</title>
-<style>${PRINT_CSS}</style></head><body>
+<style>${PAPER_LOOK}${paperCss(`${invoiceLabel} · ${order.channelOrderId}`)}</style></head><body>
 <h1>${escapeHtml(invoiceLabel)}</h1>
 ${draft ? '<p><strong>Questa è una bozza, non è una fattura. Non ha ancora un numero.</strong></p>\n' : ''}<div class="meta">
   <div>
@@ -196,13 +198,13 @@ ${draft ? '<p><strong>Questa è una bozza, non è una fattura. Non ha ancora un 
 </div>
 
 <h2>Dettaglio</h2>
-<table>
+<table class="lines">
   <thead>
     <tr>
-      <th>SKU</th>
+      <th style="width: 15%">SKU</th>
       <th>Descrizione</th>
       <th class="num">Qtà</th>
-      <th class="num">Prezzo unit.</th>
+      <th class="num">Prezzo unit.${withVat ? ' IVA inclusa' : ''}</th>
       <th class="num">IVA %</th>
       <th class="num">Imponibile</th>
       <th class="num">IVA</th>
@@ -214,8 +216,8 @@ ${draft ? '<p><strong>Questa è una bozza, non è una fattura. Non ha ancora un 
       .map(
         (l) => `
       <tr>
-        <td>${escapeHtml(l.name)}</td>
-        <td>${escapeHtml(words?.titles[l.name] ?? l.name)}${l.discount > 0 ? `<br><small>Sconto: −${money(l.discount)}</small>` : ''}</td>
+        <td class="any">${escapeHtml(l.name)}</td>
+        <td class="any words">${escapeHtml(words?.titles[l.name] ?? l.name)}${l.discount > 0 ? `<br><small class="one">Sconto: −${money(l.discount)}</small>` : ''}</td>
         <td class="num">${l.pieces}</td>
         <td class="num">${money(l.eachGross)}</td>
         <td class="num">${vatKnown ? `${l.vatPercent}%` : '—'}</td>
@@ -229,7 +231,7 @@ ${draft ? '<p><strong>Questa è una bozza, non è una fattura. Non ha ancora un 
 </table>
 
 ${vatKnown ? `<h2>Riepilogo IVA</h2>
-<table>
+<table class="keep">
   <thead>
     <tr>
       <th class="num">Aliquota</th>
@@ -253,7 +255,7 @@ ${vatKnown ? `<h2>Riepilogo IVA</h2>
 </table>` : `<p>IVA non calcolata: il Paese o l'aliquota di questo ordine non sono noti.</p>`}
 ${notes.map((note) => `<p>${escapeHtml(note)}</p>`).join('\n')}
 
-<table class="totals" style="width: 320px; margin-left: auto;">
+<table class="totals keep" style="width: auto; min-width: 320px; margin-left: auto;">
   ${paper.discount > 0 ? `<tr><td>Sconto già detratto</td><td class="num">${money(paper.discount)}</td></tr>\n  ` : ''}${vatKnown ? `<tr><td>Imponibile</td><td class="num">${money(paper.net)}</td></tr>
   <tr><td>IVA totale</td><td class="num">${money(paper.vat)}</td></tr>` : ''}
   ${bolloApplies ? `<tr><td>Imposta di bollo<br><span style="font-size:10px;color:#6b7280">Esente IVA &gt; €77,47 — DPR 642/72</span></td><td class="num">${money(bolloAmount)}</td></tr>` : ''}
@@ -274,7 +276,8 @@ ${notes.map((note) => `<p>${escapeHtml(note)}</p>`).join('\n')}
  * (Italian + English) since warehouse staff aren't always
  * fluent in Italian.
  */
-export async function packingSlipHtml(orderId: string): Promise<string> {
+/** `parcelId`: the slip of one parcel holds only what is in that parcel. */
+export async function packingSlipHtml(orderId: string, parcelId?: string): Promise<string> {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
     include: { items: true },
@@ -289,11 +292,13 @@ export async function packingSlipHtml(orderId: string): Promise<string> {
   const shipName = shipTo.name === ebayBuyerOf(order) ? null : shownName(shipTo.name)
   const town = [shipTo.postalCode, shipTo.city, shipTo.countryCode && `(${shipTo.countryCode})`].filter(Boolean).join(' ')
   const to = [shipName ? shipTo.company : null, shipTo.line1, shipTo.line2, town].filter((line): line is string => !!line)
-  const pieces = await pieceNames(prisma, order.items.map((it) => it.productId), 'it')
+  const inside = parcelId ? await prisma.shipmentItem.findMany({ where: { shipmentId: parcelId }, orderBy: { id: 'asc' }, select: { sku: true, quantity: true, productId: true, orderItemId: true } }) : null
+  const lines = inside ? inside.map((it) => ({ ...it, orderedSku: order.items.find((line) => line.id === it.orderItemId)?.orderedSku ?? null })) : order.items
+  const pieces = await pieceNames(prisma, lines.map((it) => it.productId), 'it')
 
   return `<!doctype html><html lang="it"><head><meta charset="utf-8">
 <title>Distinta di spedizione — ${escapeHtml(order.channelOrderId)}</title>
-<style>${PRINT_CSS}</style></head><body>
+<style>${PAPER_LOOK}${paperCss(`Distinta di spedizione · ${order.channelOrderId}`)}</style></head><body>
 <h1>Distinta di spedizione / Packing slip</h1>
 <div class="meta">
   <div>
@@ -318,12 +323,12 @@ export async function packingSlipHtml(orderId: string): Promise<string> {
     </tr>
   </thead>
   <tbody>
-    ${order.items
+    ${lines
       .map(
         (it) => `
       <tr>
-        <td>${escapeHtml(it.sku)}</td>
-        <td>${escapeHtml(pieces.get(it.productId ?? '')?.any ?? it.sku)}${it.orderedSku ? `<br><small>Ordinato · Ordered: ${escapeHtml(it.orderedSku)}</small>` : ''}</td>
+        <td class="any">${escapeHtml(it.sku)}</td>
+        <td class="any words">${escapeHtml(pieces.get(it.productId ?? '')?.any ?? it.sku)}${it.orderedSku ? `<br><small>Ordinato · Ordered: ${escapeHtml(it.orderedSku)}</small>` : ''}</td>
         <td class="num">${it.quantity}</td>
       </tr>`,
       )

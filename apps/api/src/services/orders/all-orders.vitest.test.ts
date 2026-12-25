@@ -76,7 +76,7 @@ describe('the views', () => {
     const view = async (id: OrderView) => (await numbers({ view: id })).sort()
     expect(Object.fromEntries(await Promise.all(ORDER_VIEWS.map(async (id) => [id, await view(id)] as const)))).toEqual({
       all: ['asked', 'back', 'blocked', 'done', 'fba', 'gone', 'gone-here', 'held', 'label', 'off', 'parcel-held', 'ship', 'size', 'size-over', 'unknown-cost'],
-      to_ship: ['label', 'ship', 'size-over'], size: ['size'], hold: ['asked', 'blocked', 'held', 'parcel-held'], shipped: ['back', 'done', 'gone', 'gone-here', 'unknown-cost'],
+      to_ship: ['label', 'ship', 'size-over'], not_paid: [], size: ['size'], hold: ['asked', 'blocked', 'held', 'parcel-held'], shipped: ['back', 'done', 'gone', 'gone-here', 'unknown-cost'],
       returned: ['back'], no_invoice: ['back', 'done', 'fba', 'gone', 'gone-here', 'label', 'parcel-held', 'ship', 'size', 'size-over', 'held', 'blocked', 'asked', 'unknown-cost'].sort(), cancelled: ['off'], trash: ['bin'],
     })
   })

@@ -25,7 +25,7 @@ import {
   trackingUrlFor,
 } from '@nexus/shared/tracking-carriers'
 import { AnswerReply, answered, RouteAnswer, type RouteLog } from '../../lib/route-answer.js'
-import { BEFORE_LABEL_WHERE, UNLABELLED_STATUSES, moveShipment, printLabelRefusal, shipmentStateRefusal } from './shipment-state.js'
+import { BEFORE_LABEL_WHERE, UNLABELLED_STATUSES, moveShipment, releaseHeld, printLabelRefusal, shipmentStateRefusal } from './shipment-state.js'
 import { LEFT_STATUSES, shipShipment, type ShipSource } from './ship-shipment.service.js'
 import { enqueueTrackingUpload } from './tracking-upload.service.js'
 import { VOID_CHECKED_ACTION, VOID_UNKNOWN_ACTION, isVoidUnconfirmed, labelStamp, voidUnconfirmedRefusal } from './void-unconfirmed.js'
@@ -47,7 +47,10 @@ import { publishEvent } from '../../lib/events/publish.js'
 import { worthOfPieces } from '../orders/line-money.js'
 import { paymentOf, payOnDeliveryNames } from '../orders/unpaid.js'
 import { lockWhoShips } from './order-lock.js'
+import { CUSTOMS_PRODUCT, customsGaps, customsPieces, customsWords, leavesTheEu } from './customs-goods.js'
+import { parcelWeightGrams } from './parcel-weight.js'
 import { isStillPaid, stillPaidWhere } from './label-still-paid.js'
+import { addressMovedWhere } from '../orders/address-moved.js'
 
 // ── Outbound K4 (G5) — one way to create a shipment ─────────────────────────────────────────────────────────────
 //
@@ -255,17 +258,10 @@ export async function printShipmentLabel(id: string, log: RouteLog, body?: unkno
         items: { select: { orderItemId: true, quantity: true } },
         order: {
           include: {
+            fiscalInvoice: { select: { invoiceNumber: true } },
             items: {
               include: {
-                product: {
-                  select: {
-                    sku: true,
-                    hsCode: true,
-                    countryOfOrigin: true,
-                    weightValue: true,
-                    weightUnit: true,
-                  },
-                },
+                product: { select: CUSTOMS_PRODUCT },
               },
             },
           },
@@ -337,20 +333,8 @@ export async function printShipmentLabel(id: string, log: RouteLog, body?: unkno
       email: order.customerEmail || undefined,
     }
 
-    // Weight: prefer operator-entered shipment.weightGrams (from the
-    // pack station — O.13), else aggregate from product weights, else
-    // default 1.5 kg as a reasonable motorcycle-gear baseline.
-    let weightKg: number
-    if (shipment.weightGrams && shipment.weightGrams > 0) {
-      weightKg = shipment.weightGrams / 1000
-    } else {
-      const summed = parcelItemsOfOrder.reduce((acc, it) => {
-        const w = it.product?.weightValue ? Number(it.product.weightValue) : 0
-        const factor = it.product?.weightUnit === 'g' ? 0.001 : 1 // assume kg otherwise
-        return acc + w * factor * it.quantity
-      }, 0)
-      weightKg = summed > 0 ? summed : 1.5
-    }
+    // One rule for the weight, the same as in the price list (parcel-weight.ts).
+    const weightKg = parcelWeightGrams(shipment.weightGrams, parcelItemsOfOrder) / 1000
 
     // CR.4 — branch on carrierCode (read above). Default fall-through is SENDCLOUD
     // for backward compat with the O.8 contract.
@@ -635,13 +619,18 @@ export async function printShipmentLabel(id: string, log: RouteLog, body?: unkno
     // country-of-origin live on Product (per schema comment 1746).
     // The value of one piece is what the buyer paid for it (orders/line-money.ts).
     const worth = worthOfPieces(order, parcelItemsOfOrder)
+    // Outside the EU nothing is guessed: a piece without words, weight or customs number stops the purchase (customs-goods.ts).
+    const abroad = leavesTheEu(addr.country)
+    const goods = await customsPieces(parcelItemsOfOrder)
+    const gaps = abroad ? customsGaps(goods) : []
+    if (gaps.length > 0) return reply.code(409).send({ error: customsWords(addr.country, gaps), code: 'CUSTOMS_DATA', gaps })
     const parcelItems = parcelItemsOfOrder.map((it, i) => ({
-      description: it.product?.sku ?? it.sku,
+      description: goods[i].words ?? it.product?.sku ?? it.sku,
       quantity: it.quantity,
-      weight: '0.100', // per-line weight rarely matters for our use
+      weight: ((goods[i].grams ?? 100) / 1000).toFixed(3), // inside the EU nobody reads it
       value: worth[i].each.toFixed(2),
-      hs_code: it.product?.hsCode ?? undefined,
-      origin_country: it.product?.countryOfOrigin ?? undefined,
+      hs_code: goods[i].hsCode ?? undefined,
+      origin_country: goods[i].originCountry ?? undefined,
       sku: it.sku,
     }))
 
@@ -694,6 +683,8 @@ export async function printShipmentLabel(id: string, log: RouteLog, body?: unkno
       shipment: pickedMethodId != null ? { id: pickedMethodId } : serviceId ? { id: serviceId } : undefined,
       sender_address: senderId,
       parcel_items: parcelItems.length > 0 ? parcelItems : undefined,
+      // Outside the EU: a sale of goods, and the number of its paper (the invoice, else the order).
+      ...(abroad ? { customs_shipment_type: 2, customs_invoice_nr: order.fiscalInvoice?.invoiceNumber ?? order.channelOrderId } : {}),
       // T11 — the attempt id: Sendcloud keeps external_reference unique, so this attempt makes one parcel at most, and
       // the reconcile job finds it by this id after a lost answer.
       external_reference: attemptId,
@@ -829,6 +820,9 @@ export function unrecordedLabelReason(label: UnrecordedLabel): string {
 /** Is this held for a paid label that is not recorded (unrecordedLabelReason)? Claude never releases it: a second label could be bought. */
 export const holdsUnrecordedLabel = (heldReason: string | null | undefined): boolean => !!heldReason?.startsWith('Label bought at the carrier but not recorded')
 
+/** Release of such a parcel, without a person's word that the paid label is settled. */
+export const PAID_LABEL_FIRST = 'A label was paid for this parcel, and it is not in Nexus. Void it at the carrier, then release the parcel under Ship queue › On hold: Nexus asks you there.'
+
 /** The 409's `error` (web and Claude's tool read only code + error): the paid label and whether the shipment is held. */
 export function unrecordedLabelError(label: UnrecordedLabel, held: boolean, whyNotHeld?: string): string {
   const bought = `A label was bought at the carrier (${unrecordedLabelWords(label)}) but not recorded.`
@@ -917,7 +911,7 @@ async function handleUnrecordedLabel(id: string, label: UnrecordedLabel, log: Ro
 }
 
 /** POST /fulfillment/shipments/:id/release — ON_HOLD back to DRAFT. */
-export async function releaseShipment(id: string, log: RouteLog): Promise<RouteAnswer> {
+export async function releaseShipment(id: string, log: RouteLog, options: { labelSettled?: boolean } = {}): Promise<RouteAnswer> {
   const reply = new AnswerReply()
   return answered(await (async () => {
     const shipment = await prisma.shipment.findUnique({ where: { id } })
@@ -925,11 +919,12 @@ export async function releaseShipment(id: string, log: RouteLog): Promise<RouteA
     if (shipment.status !== ('ON_HOLD' as any)) {
       return reply.code(400).send({ error: `Shipment is not on hold (status: ${shipment.status})` })
     }
-    const moved = await moveShipment({ id, from: shipment.status, to: 'DRAFT', data: { heldAt: null, heldReason: null, version: { increment: 1 } } })
+    if (holdsUnrecordedLabel(shipment.heldReason) && !options.labelSettled) return reply.code(409).send({ error: PAID_LABEL_FIRST, code: 'PAID_LABEL' })
+    const moved = await releaseHeld(shipment)
     if (!moved.ok) return reply.code(409).send(moved.refusal)
     const updated = moved.row
     const { publishOutboundEvent } = await import('../outbound-events.service.js')
-    publishOutboundEvent({ type: 'shipment.updated', shipmentId: id, status: 'DRAFT', ts: Date.now() })
+    publishOutboundEvent({ type: 'shipment.updated', shipmentId: id, status: updated?.status ?? 'DRAFT', ts: Date.now() })
     // O.39: audit log — fail-open per the service contract.
     const { auditLogService } = await import('../audit-log.service.js')
     void auditLogService.write({
@@ -1027,6 +1022,14 @@ export async function setShipmentService(id: string, body: { carrierCode?: strin
   })())
 }
 
+/** The fields of a label, emptied: T3 — the voided label's cost goes with it. */
+const LABEL_GONE = {
+  sendcloudParcelId: null, carrierShipmentId: null, trackingNumber: null, trackingUrl: null, trackingCarrier: null, labelUrl: null, labelPrintedAt: null,
+  serviceCode: null, serviceName: null, costCents: null, costSource: null, labelAttemptId: null, labelAttemptAt: null,
+  // What was said about this label (label-still-paid.ts, orders/address-moved.ts) is over with it.
+  heldReason: null,
+} as const
+
 /** What the carrier did with the label. `refused`: it said no. `unknown`: no clear answer, the label may be gone. */
 export type LabelTakenBack =
   | { outcome: 'voided' }
@@ -1072,10 +1075,10 @@ export async function takeLabelBack(shipment: { warehouseId: string | null; carr
 }
 
 /** A cancelled parcel whose label is settled now (voided here, or a person saw at the carrier that it is): it leaves Exceptions. */
-async function settleStillPaid(shipment: { id: string; sendcloudParcelId: string | null; carrierShipmentId: string | null }, by: { userId: string; labelBefore: Record<string, unknown>; note: string; bulk?: boolean }): Promise<any> {
+async function settleStillPaid(shipment: { id: string; sendcloudParcelId: string | null; carrierShipmentId: string | null }, by: { userId: string | null; labelBefore: Record<string, unknown>; note: string; bulk?: boolean }): Promise<any> {
   await prisma.shipment.updateMany({
     where: { id: shipment.id, ...stillPaidWhere, sendcloudParcelId: shipment.sendcloudParcelId, carrierShipmentId: shipment.carrierShipmentId },
-    data: { ...LABEL_GONE, heldReason: null, version: { increment: 1 } },
+    data: { ...LABEL_GONE, version: { increment: 1 } },
   })
   const { auditLogService } = await import('../audit-log.service.js')
   void auditLogService.write({ entityType: 'Shipment', entityId: shipment.id, action: 'void-label', userId: by.userId, before: by.labelBefore, after: { status: 'CANCELLED' }, metadata: { cancelledOrder: true, found: by.note, ...(by.bulk ? { bulk: true } : {}) } })
@@ -1236,23 +1239,7 @@ async function recordLabelVoided(input: {
     from: shipment.status,
     to,
     where: { sendcloudParcelId: shipment.sendcloudParcelId, carrierShipmentId: shipment.carrierShipmentId },
-    data: {
-      sendcloudParcelId: null,
-      carrierShipmentId: null,
-      trackingNumber: null,
-      trackingUrl: null,
-      trackingCarrier: null,
-      labelUrl: null,
-      labelPrintedAt: null,
-      serviceCode: null,
-      serviceName: null,
-      // T3 — the voided label's cost goes with it.
-      costCents: null,
-      costSource: null,
-      labelAttemptId: null,
-      labelAttemptAt: null,
-      version: { increment: 1 },
-    },
+    data: { ...LABEL_GONE, version: { increment: 1 } },
   })
   if (!moved.ok) {
     log.warn({ shipmentId: id, carrier, refusal: moved.refusal }, '[void-label] label voided at the carrier but the shipment moved meanwhile')
@@ -1277,6 +1264,18 @@ async function recordLabelVoided(input: {
   })
 
   return { ok: true, row: updated }
+}
+
+/** POST /fulfillment/shipments/:id/label-right — the shop has a new address, and a person looked: the label is right all the same. */
+export async function confirmLabelAddress(id: string, input: { found?: unknown; userId: string | null }): Promise<RouteAnswer> {
+  if (input.found !== 'right') return new RouteAnswer(400, { error: 'Say what you found: "right".', code: 'BAD_REQUEST' })
+  const { count } = await prisma.shipment.updateMany({ where: { id, deletedAt: null, ...addressMovedWhere }, data: { heldReason: null, version: { increment: 1 } } })
+  if (count !== 1) return new RouteAnswer(409, { error: 'This parcel does not wait for a look at its address any more. Reload the page.', code: 'NO_NEW_ADDRESS' })
+  const { auditLogService } = await import('../audit-log.service.js')
+  void auditLogService.write({ entityType: 'Shipment', entityId: id, action: 'label-address-right', userId: input.userId })
+  const { publishOutboundEvent } = await import('../outbound-events.service.js')
+  publishOutboundEvent({ type: 'shipment.updated', shipmentId: id, status: 'LABEL_PRINTED', ts: Date.now() })
+  return new RouteAnswer(200, { ok: true })
 }
 
 /**

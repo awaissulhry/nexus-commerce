@@ -17,12 +17,12 @@ const HOUR = 3_600_000
 export const LAST_DAY_MS = 24 * HOUR
 
 export type NeedKind =
-  | 'CANCELLED_BUT_SHIPPED' | 'CANCEL_NOT_SURE' | 'CHANGE_NOT_SURE' | 'BUYER_CANCELS' | 'WANTS_SIZE' | 'BLOCKED_BUYER' | 'RISKY_BUYER' | 'OLD_MARK' | 'NO_STOCK' | 'NO_PRODUCT' | 'LABEL_PROBLEM' | 'NOT_SENT' | 'BUYER_WROTE' | 'ON_HOLD'
+  | 'AMAZON_STILL_SHIPS' | 'CANCELLED_BUT_SHIPPED' | 'CANCEL_NOT_SURE' | 'CHANGE_NOT_SURE' | 'BUYER_CANCELS' | 'WANTS_SIZE' | 'BLOCKED_BUYER' | 'RISKY_BUYER' | 'OLD_MARK' | 'NO_STOCK' | 'NO_PRODUCT' | 'LABEL_PROBLEM' | 'NOT_SENT' | 'BUYER_WROTE' | 'ON_HOLD'
   | 'ADDRESS' | 'CUSTOMS' | 'TAX_CODE' | 'TWO_SIZES' | 'SIZE_ASKED' | 'ADDRESS_ASKED' | 'CANCEL_ASKED' | 'HELD_UNTIL' | 'PUT_ASIDE'
 
 /** The chips of Needs you, in their order. Several kinds can share a chip. */
 export const NEED_CHIPS: ReadonlyArray<{ id: string; label: string; kinds: readonly NeedKind[] }> = [
-  { id: 'stock', label: 'No stock', kinds: ['NO_STOCK', 'NO_PRODUCT'] }, { id: 'wrote', label: 'Buyer wrote', kinds: ['BUYER_WROTE', 'NOT_SENT'] }, { id: 'size', label: 'Another size', kinds: ['WANTS_SIZE', 'CHANGE_NOT_SURE'] }, { id: 'cancel', label: 'Cancel', kinds: ['BUYER_CANCELS', 'CANCEL_NOT_SURE', 'CANCEL_ASKED'] },
+  { id: 'stock', label: 'No stock', kinds: ['NO_STOCK', 'NO_PRODUCT'] }, { id: 'wrote', label: 'Buyer wrote', kinds: ['BUYER_WROTE', 'NOT_SENT'] }, { id: 'size', label: 'Another size', kinds: ['WANTS_SIZE', 'CHANGE_NOT_SURE'] }, { id: 'cancel', label: 'Cancel', kinds: ['AMAZON_STILL_SHIPS', 'BUYER_CANCELS', 'CANCEL_NOT_SURE', 'CANCEL_ASKED'] },
   { id: 'two', label: 'Two sizes', kinds: ['TWO_SIZES'] }, { id: 'asked', label: 'No answer yet', kinds: ['SIZE_ASKED', 'ADDRESS_ASKED'] }, { id: 'risk', label: 'Risky buyer', kinds: ['RISKY_BUYER', 'BLOCKED_BUYER', 'OLD_MARK'] }, { id: 'hold', label: 'On hold', kinds: ['ON_HOLD', 'HELD_UNTIL', 'PUT_ASIDE'] },
   { id: 'tax', label: 'Tax code', kinds: ['TAX_CODE'] }, { id: 'address', label: 'Address', kinds: ['ADDRESS'] }, { id: 'label', label: 'Label', kinds: ['LABEL_PROBLEM', 'CUSTOMS'] },
   { id: 'went', label: 'Cancelled here, shipped on the channel', kinds: ['CANCELLED_BUT_SHIPPED'] },
@@ -33,11 +33,11 @@ export const chipOf = (kind: NeedKind): string => NEED_CHIPS.find((chip) => chip
 
 /** What a button does. The page carries it out; the words come from here. */
 export type VerbId =
-  | 'label' | 'mcf' | 'ship_part' | 'release' | 'wake' | 'reply' | 'copy_reply' | 'write' | 'ask_address' | 'change_size' | 'keep_size' | 'confirm_cancel' | 'cancel' | 'look_channel' | 'answer_cancel' | 'look_change'
+  | 'label' | 'mcf' | 'ship_part' | 'release' | 'wake' | 'reply' | 'copy_reply' | 'write' | 'ask_address' | 'change_size' | 'keep_size' | 'confirm_cancel' | 'cancel' | 'cancel_amazon' | 'look_channel' | 'answer_cancel' | 'look_change'
   | 'buyer_safe' | 'ship_anyway' | 'block_buyer' | 'clear_mark' | 'tax' | 'address' | 'link_product' | 'open_product' | 'check_void' | 'open_parcels' | 'open_messages'
 /** The right a button needs (permissions.ts). The API refuses again; this is for the grey button and its reason. */
 export const VERB_RIGHT: Partial<Record<VerbId, string>> = {
-  label: 'outbound.manage', mcf: 'outbound.manage', ship_part: 'outbound.manage', release: 'outbound.manage', wake: 'outbound.manage', reply: 'messages.send', write: 'messages.send', ask_address: 'messages.send', change_size: 'orders.edit', look_change: 'orders.edit', keep_size: 'messages.send',
+  label: 'outbound.manage', mcf: 'outbound.manage', cancel_amazon: 'outbound.manage', ship_part: 'outbound.manage', release: 'outbound.manage', wake: 'outbound.manage', reply: 'messages.send', write: 'messages.send', ask_address: 'messages.send', change_size: 'orders.edit', look_change: 'orders.edit', keep_size: 'messages.send',
   confirm_cancel: 'orders.cancel', cancel: 'orders.cancel', answer_cancel: 'orders.cancel', buyer_safe: 'customers.edit', ship_anyway: 'outbound.manage', block_buyer: 'customers.edit', clear_mark: 'customers.edit', tax: 'customers.edit', address: 'orders.edit', check_void: 'outbound.manage',
 }
 export interface Verb {
@@ -82,6 +82,8 @@ export interface NeedFacts {
   cancel: { state: 'ASKED' | 'NOT_SURE'; since: Date | null } | null
   /** Cancelled in Nexus, but the channel says that it shipped (cancelled-but-shipped.ts). */
   cancelledButShipped?: boolean
+  /** The order is cancelled, and Amazon still sends it for us (Multi-Channel): the id of that order at Amazon in Nexus. */
+  amazonStillShips?: string | null
   /** Another size was asked for at the shop, and nobody knows yet if the order says it now. */
   change: { state: 'ASKED' | 'NOT_SURE' } | null
   /** The parcel waits (order-wait.ts). */
@@ -95,6 +97,8 @@ export interface NeedFacts {
   hold: { reason: string | null; kind: 'PERSON' | 'STOCK' | 'LABEL' } | null
   voidOpen: boolean
   hasLabel: boolean
+  /** The buyer changed the address at the shop after the label was printed (api services/orders/address-moved.ts). */
+  addressMoved?: boolean
   stock: { short: ShortFact[]; /** Something of it can leave now. */ part: boolean; /** Amazon has all of it and may send it for us. */ mcf: boolean } | null
   sizes: { ordered: string[]; /** Two sizes of one product. */ two: boolean }
   chat: { failed: boolean; toAnswer: boolean; topic: string | null; wants: { size: string | null; here: number | null } | null; clock: { by: Date; tone: Tone; words: string } | null; /** Nexus can answer here (Etsy: only copy). */ copyOnly: boolean } | null
@@ -125,10 +129,15 @@ const TOPIC_TITLES: Record<string, string> = {
 
 /** Every reason this order waits, the most important first. Empty = nothing stops it. */
 export function needsOf(f: NeedFacts, now: Date, timeZone = 'Europe/Rome'): Need[] {
-  if (f.closed && !f.cancelledButShipped) return []
+  if (f.closed && !f.cancelledButShipped && !f.amazonStillShips) return []
   const out: Need[] = []
   const add = (kind: NeedKind, need: Omit<Need, 'kind' | 'chip' | 'turn' | 'by'> & { turn?: Need['turn']; by?: Date | null }) =>
     out.push({ kind, chip: chipOf(kind), turn: need.turn ?? 'YOU', tone: need.tone, title: need.title, short: need.short, verbs: need.verbs, by: (need.by === undefined ? f.shipBy : need.by)?.toISOString() ?? null })
+  // Amazon packs a cancelled order in this moment. Nexus never stops Amazon by itself: one button, pressed by a person.
+  if (f.closed && f.amazonStillShips) {
+    add('AMAZON_STILL_SHIPS', { tone: 'danger', by: null, title: 'Cancelled, and Amazon still sends it', short: 'You let Amazon ship this order. Cancel it there before the parcel leaves', verbs: [{ id: 'cancel_amazon', label: 'Cancel it at Amazon', about: f.amazonStillShips }] })
+    return out
+  }
   // It is over in Nexus and not in the world: this alone is said, whatever else the order lacks.
   if (f.cancelledButShipped) {
     add('CANCELLED_BUT_SHIPPED', { tone: 'warning', by: null, title: `Cancelled in Nexus, but ${f.channelName} says it shipped`, short: `Look at the order on ${f.channelName}, then say what you saw`, verbs: [{ id: 'answer_cancel', label: 'Say what you saw' }, { id: 'look_channel', label: `Open on ${f.channelName}` }] })
@@ -184,6 +193,7 @@ export function needsOf(f: NeedFacts, now: Date, timeZone = 'Europe/Rome'): Need
       add('NO_PRODUCT', { tone: 'warning', title: `Nexus does not know ${unlinked.sku}`, short: 'No product is linked to it, so nobody knows its stock', verbs: [{ id: 'link_product', label: 'Link the product', about: unlinked.sku }] })
     }
     if (f.voidOpen) add('LABEL_PROBLEM', { tone: 'danger', title: 'Not sure the old label was cancelled', short: 'Check it at the carrier before you print a new one', verbs: [{ id: 'check_void', label: 'Check the label' }] })
+    else if (f.addressMoved) add('LABEL_PROBLEM', { tone: 'danger', title: 'The buyer has a new address, the label has the old one', short: 'Do not send it: void the label, then buy a new one', verbs: [{ id: 'open_parcels', label: 'Open the parcel' }] })
     else if (f.hold?.kind === 'LABEL') add('LABEL_PROBLEM', { tone: 'danger', title: 'A paid label is not written down', short: bare(f.hold.reason ?? 'Settle it before you buy another one'), verbs: [{ id: 'open_parcels', label: 'Settle it' }] })
   }
 

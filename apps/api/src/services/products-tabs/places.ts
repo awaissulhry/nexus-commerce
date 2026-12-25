@@ -1,5 +1,6 @@
 /** The places where this business sells: a connected account and a market that is on. A place with three languages is three columns of texts. */
 import prisma from '../../db.js'
+import { connectionLabel } from '../connection-label.js'
 import { languageName } from '../content/content-ai.js'
 import { marketLanguages } from '../pim/market-languages.js'
 
@@ -20,25 +21,27 @@ export const LIMITS: Record<string, Partial<Record<TextKind, { max: number; unit
 }
 export const kindsOf = (channel: string): TextKind[] => TEXT_KINDS.filter((k) => LIMITS[channel]?.[k])
 
-export interface Spot { key: string; channel: string; market: string; name: string; currency: string; accountId: string; languages: string[] }
+/** `account` is the shop's own name there. `main`: the first account of the channel, the only one that most pages look at. */
+export interface Spot { key: string; channel: string; market: string; name: string; currency: string; accountId: string; account: string; main: boolean; languages: string[] }
 export interface Place extends Omit<Spot, 'languages'> { /** `AMAZON:IT:it` */ language: string; languageName: string; kinds: TextKind[] }
 
 const ORDER = ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY']
 const HOME = ['IT', 'DE', 'FR', 'ES', 'UK']
 const rank = (list: readonly string[], value: string) => { const i = list.indexOf(value); return i < 0 ? list.length : i }
 
-export async function readSpots(): Promise<Spot[]> {
+/** One place for each market, on the first account of its channel; with `everyAccount` also one for each other account (`EBAY:IT@<account>`). */
+export async function readSpots(everyAccount = false): Promise<Spot[]> {
   const [markets, accounts] = await Promise.all([
     prisma.marketplace.findMany({ where: { isActive: true, channel: { in: ORDER } }, select: { channel: true, code: true, name: true, currency: true, languages: true, language: true, isParticipating: true } }),
-    prisma.channelConnection.findMany({ where: { isActive: true }, select: { id: true, channelType: true, isPrimary: true }, orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }] }),
+    prisma.channelConnection.findMany({ where: { isActive: true }, select: { id: true, channelType: true, isPrimary: true, accountLabel: true, displayName: true, ebayStoreName: true, ebaySignInName: true, externalAccountId: true }, orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }] }),
   ])
   return markets.flatMap((m): Spot[] => {
-    const account = accounts.find((a) => a.channelType === m.channel)
+    const mine = accounts.filter((a) => a.channelType === m.channel)
     // Amazon says itself in which countries this account may sell.
-    if (!account || (m.channel === 'AMAZON' && !m.isParticipating)) return []
+    if (!mine.length || (m.channel === 'AMAZON' && !m.isParticipating)) return []
     let languages: string[]
     try { languages = marketLanguages(m.channel, m.code, [m]) } catch { return [] }
-    return [{ key: `${m.channel}:${m.code}`, channel: m.channel, market: m.code, name: m.name, currency: m.currency, accountId: account.id, languages }]
-  }).sort((a, b) => rank(ORDER, a.channel) - rank(ORDER, b.channel) || rank(HOME, a.market) - rank(HOME, b.market) || a.market.localeCompare(b.market))
+    return (everyAccount ? mine : mine.slice(0, 1)).map((account, i) => ({ key: `${m.channel}:${m.code}${i ? `@${account.id}` : ''}`, channel: m.channel, market: m.code, name: m.name, currency: m.currency, accountId: account.id, account: connectionLabel(account).label, main: i === 0, languages }))
+  }).sort((a, b) => rank(ORDER, a.channel) - rank(ORDER, b.channel) || rank(HOME, a.market) - rank(HOME, b.market) || a.market.localeCompare(b.market) || Number(b.main) - Number(a.main))
 }
 export const placesOf = (spots: readonly Spot[]): Place[] => spots.flatMap(({ languages, ...s }) => languages.map((language) => ({ ...s, key: `${s.key}:${language}`, language, languageName: languageName(language), kinds: kindsOf(s.channel) })))

@@ -34,6 +34,8 @@ const CHANNELS_MOVES = [
   { source: '/channels/ebay/description-themes', destination: `${MAPPING}?view=look` },
   { source: '/channels/ebay/variation-order-rules', destination: `${MAPPING}?view=look&part=order` },
   // Two logs and the recycle bin are one page.
+  // A link to the log of one product keeps the product, and all its days.
+  { source: '/audit-log', has: [{ type: 'query', key: 'entityType', value: 'Product' }, { type: 'query', key: 'entityId', value: '(?<thing>.+)' }], destination: `${HISTORY}?product=:thing&days=all` },
   { source: '/audit-log', destination: HISTORY },
   { source: '/settings/audit', destination: `${HISTORY}?tab=settings` },
   { source: '/admin/recycle-bin', destination: `${HISTORY}?tab=deleted` },

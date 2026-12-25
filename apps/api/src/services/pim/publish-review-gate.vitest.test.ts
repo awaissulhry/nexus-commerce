@@ -16,12 +16,12 @@ const db = vi.hoisted(() => ({
   product: { findFirst: vi.fn() },
   channelListing: { findUnique: vi.fn(), findFirst: vi.fn() },
   productTranslation: { findMany: vi.fn() },
-  marketplace: { findFirst: vi.fn() },
+  marketplace: { findFirst: vi.fn(), findUnique: vi.fn() },
 }))
 vi.mock('../../db.js', () => ({ default: db }))
 vi.mock('@nexus/database', () => ({ default: db, PrismaClient: class {} }))
 
-import { assertListingContentReviewed, requireReviewedContent, ContentReviewRequired } from './publish-review-gate.js'
+import { assertListingContentReviewed, requireReviewedContent, rowTextProblems, ContentReviewRequired } from './publish-review-gate.js'
 
 const draftRow = { language: 'de', name: 'Deutscher KI-Titel', description: 'KI', source: 'ai', reviewedAt: null }
 const reviewedRow = { ...draftRow, reviewedAt: new Date('2026-09-12T00:00:00Z') }
@@ -81,6 +81,28 @@ describe('the one verdict', () => {
     db.product.findFirst.mockResolvedValue(product([reviewedRow]))
     await expect(assertListingContentReviewed({ productId: 'product', channel: 'EBAY', marketplace: 'EBAY_DE' })).resolves.toBeUndefined()
     expect(db.marketplace.findFirst.mock.calls[0][0].where).toMatchObject({ channel: 'EBAY', code: 'DE' })
+  })
+})
+
+describe('only a text that the channel takes can hold it back', () => {
+  const aiBullets = { language: 'de', name: null, description: null, bulletPoints: ['KI'], keywords: ['KI'], source: 'ai', reviewedAt: null }
+  const fields = (channel: string, cells?: Array<{ sourceDependencies?: string[] }>) => rowTextProblems({ channel, marketplace: 'DE', languages: ['de'], product: product([aiBullets]) as never, ...(cells ? { cells } : {}) })
+    .filter(problem => problem.severity === 'error').map(problem => problem.field)
+  it('🔴 unchecked bullet points and search words block Amazon, not eBay or Shopify, which never get them', () => {
+    expect([fields('AMAZON'), fields('ETSY'), fields('EBAY'), fields('SHOPIFY')]).toEqual([['bulletPoints', 'keywords'], ['keywords'], [], []])
+  })
+  it('🔴 a field that is filled from the bullet points takes them along, so they block there too', () => {
+    expect(fields('SHOPIFY', [{ sourceDependencies: ['brand'] }, { sourceDependencies: ['bulletPoints'] }])).toEqual(['bulletPoints'])
+  })
+  it('a door asks the mapping of the place; when it cannot be read, every text is judged', async () => {
+    db.product.findFirst.mockResolvedValue(product([aiBullets]))
+    const door = () => assertListingContentReviewed({ productId: 'product', channel: 'EBAY', marketplace: 'DE' }).then(() => 'goes', (error: Error) => error.message)
+    db.marketplace.findUnique.mockResolvedValue({ schemaMapping: {} })
+    expect(await door()).toBe('goes')
+    db.marketplace.findUnique.mockResolvedValue({ schemaMapping: { version: 1, fields: { eigenschaften: { source: 'bulletPoints', transforms: [] } } } })
+    expect(await door()).toContain('bullet points')
+    db.marketplace.findUnique.mockRejectedValue(new Error('no answer'))
+    expect(await door()).toContain('bullet points')
   })
 })
 

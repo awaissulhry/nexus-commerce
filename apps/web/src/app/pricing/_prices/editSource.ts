@@ -79,13 +79,14 @@ export function editSource({ rows, columns, parts, master, today, refresh }: { r
     if (answer.data === null) throw new Error(answer.error)
     const checks = new Map(answer.data.lines.map((l) => [l.listingId, l]))
     const asked = answer.data.lines.filter((l) => l.ok && l.ask), blind = asked.filter((l) => l.noRate)
-    const loss = asked.filter((l) => l.keepNext !== null && l.keepNext < 0).length, low = asked.length - blind.length - loss
+    const loss = asked.filter((l) => l.keepNext !== null && l.keepNext < 0).length, past = asked.filter((l) => l.limitsAsk && !(l.keepNext !== null && l.keepNext < 0)).length, low = asked.length - blind.length - loss - past
     // The comma in the wrong place: "159" typed as "1590".
     const far = answer.data.lines.filter((l) => l.ok && l.nowCents && l.nextCents && (l.nextCents >= l.nowCents * 3 || l.nextCents * 3 <= l.nowCents)).length
     const notices: BulkPreview['notices'] = [
       ...(far ? [{ tone: 'warning' as const, text: `${many(far, 'price')} would be three times as high or as low. Is the comma in the right place?` }] : []),
       ...(loss ? [{ tone: 'warning' as const, text: `You lose money with ${many(loss, 'price')}. Apply sends ${loss === 1 ? 'it' : 'them'} too.` }] : []),
       ...(low ? [{ tone: 'warning' as const, text: `${many(low, 'price leaves', 'prices leave')} less than 15 %. Apply sends ${low === 1 ? 'it' : 'them'} too.` }] : []),
+      ...(past ? [{ tone: 'warning' as const, text: `${many(past, 'price stands', 'prices stand')} under your floor or over your ceiling with the rate of today. Apply sends ${past === 1 ? 'it' : 'them'} too.` }] : []),
       ...(blind.length ? [{ tone: 'warning' as const, text: `No rate for ${[...new Set(blind.map((l) => l.currency))].join(', ')} today: nobody looked at the floor of ${many(blind.length, 'price')}. Apply sends ${blind.length === 1 ? 'it' : 'them'} too.` }] : []),
     ]
     return done(places.map((p) => ofCheck(lineOf(p), checks.get(p.cell.listingId))), asks.filter((a) => { const c = checks.get(a.listingId); return c?.ok && !c.same }), notices)

@@ -29,6 +29,7 @@ import { Drawer } from '@/design-system/components/Drawer'
 import { Tabs } from '@/design-system/components/Tabs'
 import { Pill } from '@/design-system/primitives/Pill'
 import { Spinner } from '@/design-system/primitives/Spinner'
+import { TooltipPortalProvider } from '@/design-system/primitives/Tooltip'
 import { useDrawerConfirm } from './DrawerConfirm'
 import { RecordActions } from './RecordActions'
 import { RecordPane } from './panes/RecordPane'
@@ -563,7 +564,8 @@ export function RecordDrawer<R extends SheetRow = SheetRow>({
           <Tabs ariaLabel="Record panes" size="sm" tabs={tabs} active={tab} onChange={(id) => setTab(id as TabId)} />
         </div>
 
-        <div className={styles.pane}>
+        {/* The pane scrolls: a hint kept inside it (hidden, at the right edge) made it 7 px too wide, with a scroll bar at the foot. */}
+        <TooltipPortalProvider><div className={styles.pane}>
           {loading && !row && (
             <div className={`${styles.note} ${styles.noteInfo}`}>
               <Spinner size={14} />
@@ -659,7 +661,7 @@ export function RecordDrawer<R extends SheetRow = SheetRow>({
               }
             />
           )}
-        </div>
+        </div></TooltipPortalProvider>
       </div>
     </Drawer>
   )

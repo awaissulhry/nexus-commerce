@@ -10,8 +10,10 @@
 .two small { color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); }
 .link { color: var(--nds-text-link); font-weight: var(--nds-font-weight-semibold); text-decoration: none; }
 .link:hover { text-decoration: underline; }
-.who { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-inline-size: 0; }
+.who { max-inline-size: 100%; display: inline-flex; align-items: center; gap: var(--nds-space-6); min-inline-size: 0; }
 .who svg { flex: none; color: var(--nds-text-muted); }
+.who > span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.before { display: flex; min-inline-size: 0; }
 .no { color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
 .lock { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-inline-size: 0; }
 .lock > svg { flex: none; color: var(--nds-text-muted); }

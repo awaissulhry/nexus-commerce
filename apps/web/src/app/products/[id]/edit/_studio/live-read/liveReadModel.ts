@@ -4,8 +4,10 @@
  * Pure. A live read (`@nexus/shared/live-read`, the same shape the publish review uses) beside what the Information sheet holds
  * for the same destination. Nothing here is stored and nothing is sent: a live read never changes what Publish sends.
  * A value that could not be read says so; it is never shown as a blank that looks like "no change".
+ * A text belongs to its language: it is compared with, and taken into, the sheet's text in that language and no other.
  */
 import type { LiveRead, LiveReadError, LiveValue } from '@nexus/shared/live-read'
+import { languageLabel } from '../scopes'
 import { buyerWords, isCode, isWholePage, plainWords } from './buyerWords'
 
 export function formatLiveValue(value: LiveValue): string {
@@ -101,6 +103,31 @@ function parseField(field: string): { root: string; language: string | null; asp
   return { root: field, language: null, aspect: false }
 }
 
+const languageOf = (tag: unknown): string | null => (typeof tag === 'string' && tag.trim() ? tag.toLowerCase().split(/[-_]/, 1)[0] : null)
+
+/** One live value and the language it is in; null: a value without a language. `field` is the live read's own id, also for one of two languages. */
+interface Spoken { id: string; field: string; language: string | null; value: LiveValue }
+/** Every live value by itself: an attribute that Amazon holds in two languages is two values. */
+function spoken(live: LiveRead): Spoken[] {
+  return Object.keys(live.content).sort().flatMap((field): Spoken[] => {
+    const value = live.content[field], language = languageOf(parseField(field).language)
+    const parts = value.state === 'value' && Array.isArray(value.value) ? value.value as unknown[] : []
+    const tagOf = (part: unknown) => (part && typeof part === 'object' ? languageOf((part as Record<string, unknown>).language_tag) : null)
+    const languages = language ? [] : [...new Set(parts.map(tagOf).filter((tag): tag is string => !!tag))]
+    if (languages.length < 2) return [{ id: field, field, language: language ?? languages[0] ?? null, value }]
+    return languages.map(tag => ({ id: `${field}@${tag}`, field, language: tag, value: { state: 'value', value: parts.filter(part => (tagOf(part) ?? tag) === tag) } }))
+  })
+}
+
+/** The sheet's values in one language, and the column each one stands in: `name@fr` where the sheet shows several languages, else `name`. */
+interface SheetIn { values: Record<string, unknown>; columnOf: (key: string) => string }
+function sheetIn(language: string | null, nexus: Record<string, unknown>, sheetLanguage: string | null | undefined): SheetIn {
+  const own = new Map<string, string>()
+  if (language) for (const key of Object.keys(nexus)) { const at = key.lastIndexOf('@'); if (at > 0 && languageOf(key.slice(at + 1)) === language) own.set(key.slice(0, at), key) }
+  const plain = !language || !sheetLanguage || languageOf(sheetLanguage) === language ? nexus : {}
+  return { values: { ...plain, ...Object.fromEntries([...own].map(([key, column]) => [key, nexus[column]])) }, columnOf: key => own.get(key) ?? key }
+}
+
 /** A field's name: the sheet's own column name when the sheet has the field, else the channel's name as words. */
 function fieldLabel(field: string, nexus: Record<string, unknown>, labels: Readonly<Record<string, string>>): string {
   const { root, aspect } = parseField(field)
@@ -166,17 +193,22 @@ function sameValue(field: string, live: unknown, mine: unknown, etsy: boolean): 
 const shown = (field: string, value: unknown) => field === 'pictures' && Array.isArray(value) ? `${value.length} ${value.length === 1 ? 'picture' : 'pictures'}` : text(value)
 
 /** Every live content field, compared with the sheet's value for it. */
-export function contentRows(live: LiveRead, nexus: Record<string, unknown>, labels: Readonly<Record<string, string>> = {}): LiveContentRow[] {
+export function contentRows(live: LiveRead, nexus: Record<string, unknown>, labels: Readonly<Record<string, string>> = {}, sheetLanguage?: string | null): LiveContentRow[] {
   const etsy = live.source === 'etsy-listing'
   // The list above the table names the reason once; every row repeating it hid the table.
   const said = new Set(live.errors.map(error => error.reason))
-  return Object.keys(live.content).sort().map(field => {
-    const value = live.content[field]
-    const mine = sheetValue(field, nexus, etsy)
+  const all = spoken(live), many = new Set(all.map(s => s.language).filter(Boolean)).size > 1
+  // The names of the sheet's fields, in whatever language it shows them.
+  const anyLanguage = <V,>(record: Readonly<Record<string, V>>) => Object.fromEntries(Object.entries(record).map(([key, v]) => [key.replace(/@[^@]*$/, ''), v])), fields = anyLanguage(nexus), names = anyLanguage(labels)
+  return all.map(({ id, field, language, value }) => {
+    const mine = sheetValue(field, sheetIn(language, nexus, sheetLanguage).values, etsy), name = language ? languageLabel(language) : ''
+    // The sheet has this field, only not in the language of this text.
+    const elsewhere = mine === undefined && !!language && sheetValue(field, fields, etsy) !== undefined
     const state: LiveContentRow['state'] = value.state === 'unread' ? 'unread' : value.state === 'absent' ? 'absent'
       : mine === undefined || (etsy && ETSY_NOT_COMPARED.has(field)) ? 'not-compared' : sameValue(field, value.value, mine, etsy) ? 'same' : 'differs'
-    const theirs = value.state === 'value' ? shown(field, value.value) : value.state === 'unread' && said.has(value.reason) ? 'Not read' : formatLiveValue(value), ours = mine === undefined ? null : shown(field, mine)
-    const row: LiveContentRow = { field, label: fieldLabel(field, nexus, labels), live: theirs, nexus: ours, state }
+    const theirs = value.state === 'value' ? shown(field, value.value) : value.state === 'absent' && many && name ? `Nothing in ${name} on the channel` : value.state === 'unread' && said.has(value.reason) ? 'Not read' : formatLiveValue(value), ours = mine === undefined ? null : shown(field, mine)
+    const row: LiveContentRow = { field: id, label: `${fieldLabel(field, fields, names)}${name && (many || elsewhere) ? ` · ${name}` : ''}`, live: theirs, nexus: ours, state,
+      ...(elsewhere && value.state === 'value' ? { note: `This text is in ${name}. The sheet does not show ${name} now.` } : {}) }
     if (!isCode(theirs) && !isCode(ours)) return row
     return { ...row, live: isCode(theirs) ? buyerWords(theirs) : theirs, nexus: ours !== null && isCode(ours) ? buyerWords(ours) : ours, code: { live: value.state === 'value' ? theirs : null, nexus: ours },
       ...(value.state === 'value' && isWholePage(theirs) ? { note: IN_A_THEME } : {}) }
@@ -206,9 +238,14 @@ function plainValue(value: unknown): string | number | boolean | string[] | unde
  * Empty: this field cannot be taken over here — photos go through Images, a number with a unit has two columns, and the sheet has
  * no column for it. Prices, stock and the variations are never taken over here: they have pages of their own.
  */
-export function takeCells(live: LiveRead, field: string, nexus: Record<string, unknown>): TakeCell[] {
-  const value = live.content[field], etsy = live.source === 'etsy-listing'
-  if (value?.state !== 'value' || field === 'pictures' || (etsy && ETSY_NOT_COMPARED.has(field))) return []
+export function takeCells(live: LiveRead, id: string, sheet: Record<string, unknown>, sheetLanguage?: string | null): TakeCell[] {
+  const one = spoken(live).find(s => s.id === id), etsy = live.source === 'etsy-listing'
+  if (!one) return []
+  const { field, value } = one, { values: nexus, columnOf } = sheetIn(one.language, sheet, sheetLanguage)
+  return cellsOf(field, value, nexus, etsy).map(cell => ({ ...cell, colId: columnOf(cell.colId) }))
+}
+function cellsOf(field: string, value: LiveValue, nexus: Record<string, unknown>, etsy: boolean): TakeCell[] {
+  if (value.state !== 'value' || field === 'pictures' || (etsy && ETSY_NOT_COMPARED.has(field))) return []
   const plain = plainValue(value.value), root = parseField(field).root, key = sheetKey(field, nexus, etsy)
   if (plain === undefined || key === 'imageUrls') return []
   // A whole page is the theme around the text: in the sheet it would get the theme a second time at the next Publish.

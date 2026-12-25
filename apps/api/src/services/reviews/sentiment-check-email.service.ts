@@ -194,7 +194,7 @@ function buildHtml(ctx: SentimentEmailContext, identity: BusinessIdentity): stri
 <body style="margin:0;padding:0;background:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1a1a1a;">
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f5f5f5;">
     <tr><td align="center" style="padding:24px 12px;">
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:100%;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.05);">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.05);">
 
         <tr><td style="padding:32px 32px 8px;text-align:center;border-bottom:3px solid #c62828;">
           <h1 style="margin:0;font-size:22px;font-weight:800;letter-spacing:0.05em;color:#c62828;">${escapeHtml(identity.brandMark)}</h1>
@@ -214,14 +214,14 @@ function buildHtml(ctx: SentimentEmailContext, identity: BusinessIdentity): stri
           <table role="presentation" cellpadding="0" cellspacing="0" border="0">
             <tr>
               <td style="padding:8px;">
-                <a href="${positiveUrl}" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="${positiveUrl}" style="display:block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   ${escapeHtml(copy.ctaPositive)}
                 </a>
               </td>
             </tr>
             <tr>
               <td style="padding:8px;">
-                <a href="${negativeUrl}" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="${negativeUrl}" style="display:block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   ${escapeHtml(copy.ctaNegative)}
                 </a>
               </td>

@@ -70,10 +70,21 @@ it('a sale that is not below the price is refused; a new higher price beside it 
   expect(Number(await stored(listing.id))).toBe(52)
 }))
 
-it('a good sale is stored and queued; the floor and ceiling do not speak for a market in another currency', () => scoped(async () => {
+it('a good sale is stored and queued; in another currency the floor asks with the rate of the day, and only for a new sale price', () => scoped(async () => {
   const good = await seed()
   expect((await put(good, 45)).outcome).toBe('applied')
   expect(await queued(good.id)).toBe(1)
   const pounds = await seed('UK')
-  expect((await put(pounds, 30)).outcome).toBe('applied')
+  await prisma.fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'GBP', rate: 0.8, asOf: new Date('2026-12-01') } })
+  // 40 EUR is 32.00 GBP today.
+  expect(await put(pounds, 30)).toMatchObject({ outcome: 'refused', ask: '£30.00 is under your floor of €40.00, that is £32.00 today. Write it all the same?' })
+  expect(await stored(pounds.id)).toBeNull()
+  const say = async (value: number, end: string, yes?: ['LOW']) => (await writeChannelPrices({ targets: [{ listingId: pounds.id, sale: { value, start: '2026-11-01', end }, unguardedReason: 'listing-patch-unversioned' }], actor: 'test', source: 'MANUAL_OVERRIDE', ...(yes ? { yes } : {}) })).results[0].outcome
+  expect(await say(30, '2026-11-30', ['LOW'])).toBe('applied')
+  // A sale of Pricing had its yes when somebody pressed "Send": on its first day the clock puts it in, and on its last day takes it back, without asking.
+  const other = await seed('UK'), clock = (target: Record<string, unknown>) => writeChannelPrices({ targets: [{ listingId: other.id, unguardedReason: 'price-sale', ...target } as never], actor: 'sale:1', source: 'PROMO_START' }).then((r) => r.results[0].outcome)
+  expect([await clock({ sale: { value: 30, start: '2026-11-01', end: '2026-11-30' } }), await clock({ price: 28 }), await clock({ price: 27 })]).toEqual(['applied', 'applied', 'applied'])
+  // The same sale with another last day was answered already. No sale at all is never a question.
+  expect(await say(30, '2026-12-05')).toBe('applied')
+  expect((await writeChannelPrices({ targets: [{ listingId: pounds.id, sale: { value: null, start: null, end: null }, unguardedReason: 'listing-patch-unversioned' }], actor: 'test', source: 'MANUAL_OVERRIDE' })).results[0].outcome).toBe('applied')
 }))

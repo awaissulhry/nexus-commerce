@@ -1,0 +1,6 @@
+.page { display: flex; flex-direction: column; gap: var(--nds-space-10); min-inline-size: 0; }
+.above { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.count { margin-inline-end: auto; color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
+.cell { display: block; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.number { display: block; font-variant-numeric: tabular-nums; text-align: end; }
+.none { padding: var(--nds-space-24) 0; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }

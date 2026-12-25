@@ -288,10 +288,16 @@ describe('🔴 a promotion\'s sale: one currency, the product\'s own floor/ceili
     expect(skipped.length).toBeGreaterThanOrEqual(3)
   }))
 
-  it('🔴 FIXED_PRICE 15 for market UK is GBP: the Amazon UK listing gets £15 — never compared with the product\'s EUR ceiling of 10; eBay UK has no listing sale and is skipped', () => scoped(async () => {
-    const l = await seedMarkets('promo-fx-uk', [{ channel: 'AMAZON', marketplace: 'UK' }, { channel: 'EBAY', marketplace: 'UK' }, { channel: 'AMAZON', marketplace: 'IT' }], { maxPrice: 10 })
+  it('🔴 FIXED_PRICE 15 for market UK is GBP: the Amazon UK listing gets £15; the product\'s EUR ceiling counts with the rate of the day; eBay UK has no listing sale and is skipped', () => scoped(async () => {
+    const l = await seedMarkets('promo-fx-uk', [{ channel: 'AMAZON', marketplace: 'UK' }, { channel: 'EBAY', marketplace: 'UK' }, { channel: 'AMAZON', marketplace: 'IT' }], { maxPrice: 20 })
+    await prisma.fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'GBP', rate: 0.8, asOf: new Date('2026-12-01') } })
+    const over = await seedMarkets('promo-fx-over', [{ channel: 'AMAZON', marketplace: 'UK' }], { maxPrice: 18 })
     await promotionAt('promo-fx-uk', { action: 'FIXED_PRICE', value: 15, channel: null, marketplace: 'UK' })
+    await promotionAt('promo-fx-over', { action: 'FIXED_PRICE', value: 15, channel: null, marketplace: 'UK' })
     const { skipped } = await tick()
+    // 20 EUR is 16.00 GBP, 18 EUR is 14.40 GBP: the calendar cannot be asked, so the second one is left out by name.
+    await untouched(over['AMAZON:UK'].id)
+    expect(skipped.find((x) => x.listingId === over['AMAZON:UK'].id)?.reason).toContain('£15.00 is over your ceiling of €18.00, that is £14.40 today. Nothing was changed.')
     expect(Number((await listingRow(l['AMAZON:UK'].id)).salePrice)).toBe(15)
     expect(await pending(l['AMAZON:UK'].id)).toHaveLength(1)
     await untouched(l['EBAY:UK'].id)

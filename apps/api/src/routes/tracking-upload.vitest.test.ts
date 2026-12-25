@@ -184,9 +184,9 @@ describe('07 O9 — tracking uploads', () => {
     }
   })
 
-  it('the tracking number is refused for a shipment that is not MANUAL or has left', async () => {
+  it('the tracking number is refused for a shipment that is not MANUAL, or whose message to the channel is on its way', async () => {
     expect((await call('PATCH', `/fulfillment/shipments/${ids.webhook}/tracking`, { trackingNumber: 'X1' })).statusCode).toBe(400)
-    expect((await call('PATCH', `/fulfillment/shipments/${ids.manual}/tracking`, { trackingNumber: 'X1' })).statusCode).toBe(400)
+    expect((await call('PATCH', `/fulfillment/shipments/${ids.manual}/tracking`, { trackingNumber: 'X1' })).json()).toMatchObject({ code: 'TRACKING_ALREADY_QUEUED' })
     expect((await call('PATCH', `/fulfillment/shipments/${ids.noTracking}/tracking`, { trackingNumber: '' })).statusCode).toBe(400)
     expect((await call('PATCH', '/fulfillment/shipments/test-shipment-none/tracking', { trackingNumber: 'X1' })).statusCode).toBe(404)
   })

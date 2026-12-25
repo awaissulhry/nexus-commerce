@@ -10,12 +10,13 @@
 .key { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--nds-space-4) var(--nds-space-10); padding: var(--nds-space-8) 0; border-block-start: 1px solid var(--nds-border-subtle); }
 .key > :nth-child(3) { grid-column: 1 / -1; justify-self: start; }
 .keyEnd { display: flex; flex-direction: column; gap: var(--nds-space-2); min-inline-size: 0; }
+.keyEnd > :global(.nds-pill) { align-self: flex-start; }
 .note { display: flex; align-items: center; gap: var(--nds-space-5); margin: auto 0 0; padding-block-start: var(--nds-space-8); }
 .note :global(.nds-tag) { flex: none; }
 .note svg { flex: none; }
 .line { display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; gap: var(--nds-space-8); min-block-size: 34px; }
 .lab { color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
-.val { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--nds-space-2); }
+.val { min-inline-size: 0; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--nds-space-2); }
 .rights { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .rights li { display: flex; align-items: center; gap: var(--nds-space-8); min-block-size: 30px; border-block-start: 1px solid var(--nds-border-subtle); }
 .rights li span { flex: 1; }
@@ -26,6 +27,11 @@
 .lost > svg { flex: none; color: var(--nds-warning-text); }
 .lost > span { flex: 1 1 220px; min-inline-size: 0; }
 .end { flex-direction: row; grid-column: 1 / -1; align-items: center; justify-content: space-between; gap: var(--nds-space-16); }
+/* Beside the list of channels three cards are too narrow for whole words on a small screen: two, and the rights take the next line. */
+@media (min-width: 761px) and (max-width: 1420px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rightsCard { grid-column: 1 / -1; }
+}
 @media (max-width: 760px) {
   .grid { grid-template-columns: minmax(0, 1fr); }
   .wide { grid-column: auto; }

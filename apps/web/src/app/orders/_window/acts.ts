@@ -34,6 +34,14 @@ export async function release(ids: readonly string[], shipAnyway = false): Promi
 export const wake = async (ids: readonly string[]): Promise<Problem> => moved(await send<Moved>('POST', `${QUEUE}/wake`, { orderIds: ids }), 'woken')
 export const shipPart = async (id: string): Promise<Problem> => (await send('POST', `${QUEUE}/${at(id)}/ship-what-we-have`, {})).error
 export const letAmazonShip = async (id: string, speed: string): Promise<Problem> => (await send('POST', '/stock/mcf/create', { orderId: id, shippingSpeed: speed })).error
+/** The order is cancelled, and Amazon still sends it. `shipment` = its row on Multi-Channel. Amazon answers now: done, or too late. */
+export const cancelAtAmazon = async (shipment: string): Promise<Problem> => {
+  const answer = await send('POST', `/stock/mcf/${at(shipment)}/cancel`, { reason: 'The order was cancelled on its channel' })
+  if (answer.error === null) return null
+  if (answer.code === 'AMAZON_REFUSED') return 'Too late: Amazon says that the parcel is on its way out. When it comes back, make a return for it.'
+  if (answer.code === 'HANDBACK_FAILED') return 'Amazon cancelled it. Its pieces could not be given back in Nexus: look at them under Outbound › Multi-Channel.'
+  return `It is not cancelled at Amazon. ${answer.error}`
+}
 export const createParcel = async (id: string): Promise<Problem> => {
   const answer = await send<{ created?: number; errors?: Array<{ reason: string }> }>('POST', '/fulfillment/shipments/bulk-create', { orderIds: [id] })
   return answer.error ?? (answer.data?.created ? null : answer.data?.errors?.[0]?.reason ?? 'No parcel was made.')
@@ -46,6 +54,9 @@ export const readWent = (id: string) => get<{ went: Went | null }>(`/orders/${at
 /** A person saw it there. `took` left the stock now; `look` = pieces nobody but a person can count. */
 export const sayItShipped = (id: string, takePieces: boolean) => send<{ part: boolean; took: number; look: number }>('POST', `/orders/${at(id)}/cancel/answer`, { cancelled: false, takePieces }, { key: commandKeyFor(`it-shipped:${id}`) })
 export const putPiecesBack = async (id: string): Promise<Problem> => (await send('POST', `/orders/${at(id)}/cancel/answer/undo`, undefined, { key: commandKeyFor(`it-shipped-undo:${id}`) })).error
+/** An order that a channel sent and Nexus could not take in: ask the channel once more, now; or a person did it by hand. */
+export const againNotTaken = (id: string) => send<{ state: 'IN' | 'STILL' | 'NO_ANSWER' | 'CANNOT'; words: string }>('POST', `/orders/not-taken/${at(id)}/again`)
+export const byHandNotTaken = async (id: string): Promise<Problem> => (await send('POST', `/orders/not-taken/${at(id)}/by-hand`)).error
 export const lookAtChange = (id: string) => send<{ state: string; words: string }>('POST', `/orders/${at(id)}/change-size/look`)
 export interface SizePress { lineId: string; toProductId: string; fromProductId: string | null; way: string | null; tookOut?: boolean }
 export interface SizeAnswer { state: 'DONE' | 'NOT_SURE'; changeId: string; words: string }

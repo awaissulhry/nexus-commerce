@@ -610,7 +610,7 @@ export async function applyStockMovementInTx(
     if (stockLevelId) await binsDownInTx(tx, stockLevelId, newQuantity, input.takesBack?.bins)
     if (!lotId) await lotsDownInTx(tx, followed, newTotalStock, input.takesBack?.lots)
   }
-  const comesBack = ownShelf && change > 0 && input.receiveLayerUnitCostCents === undefined ? await layerUpInTx(tx, followed) : null
+  const comesBack = ownShelf && change > 0 && input.receiveLayerUnitCostCents === undefined ? await layerUpInTx(tx, followed, input.takesBack) : null
   const backLotId = comesBack?.lotId && (await backIntoLotInTx(tx, comesBack.lotId, change)) ? comesBack.lotId : null
 
   // T.5 part 1 — stop writing the legacy warehouseId column on new

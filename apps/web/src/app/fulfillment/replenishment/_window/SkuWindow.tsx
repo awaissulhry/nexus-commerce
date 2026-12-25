@@ -33,6 +33,8 @@ import { DetailModal, LiveNote } from '@/design-system/patterns'
 import { Button, Input, Select, Skeleton, Tag } from '@/design-system/primitives'
 import { SupplyLevelPill } from '@/design-system/viz/supply'
 import { usePathname, useRouter, useSearchParams } from '@/lib/workspaces/navigation'
+import { Hidden } from '../../../_shared/hidden/Hidden'
+import { isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { SupplyStory } from '../../_area/supply/SupplyStory'
 import { useSupplyStatus } from '../../_area/supply/useSupplyStatus'
@@ -305,7 +307,7 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
   const noEuro = totalCents == null ? noEuroWhy(chosen?.currencyCode ?? detail?.recommendation?.unitCostCurrency) : null
   const money = (
     <span className={styles.small}>{caseWords}
-      {noEuro
+      {row && isHidden(row.unitCostCents) ? <Hidden /> : noEuro
         ? <b className={styles.strong} title={noEuro}>—<span className="nds-vh"> {noEuro}</span></b>
         : <b className={styles.strong}>{euros(totalCents)}</b>}
     </span>

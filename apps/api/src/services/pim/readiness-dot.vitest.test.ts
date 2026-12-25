@@ -171,6 +171,7 @@ describe('the dot and Publish give one answer', () => {
     { name: 'eBay · Brand only on a variant (eBay takes the first one)', at: EBAY, seed: { brand: null, specifics: row => row === 'b' ? { Marca: 'Prova' } : row ? {} : { Marca: '' } }, expect: 'ready' },
     { name: 'eBay · a size that is no axis, empty on one variant (eBay takes the first one)', at: EBAY, seed: { specifics: row => row === 'c' ? { Taglia: '' } : {} }, expect: 'ready' },
     { name: 'eBay · a size that is an axis, empty on one variant', at: EBAY, seed: { sizes: { a: 'M', b: 'L', c: '' } }, expect: 'blocked' },
+    { name: 'eBay · a size that is an axis, filled on every variant: the main row is not asked', at: EBAY, seed: { sizes: { a: 'M', b: 'L', c: 'S' } }, expect: 'ready' },
     { name: 'eBay · a value not on eBay\'s list', at: EBAY, seed: { specifics: row => row ? {} : { Stagione: 'Mai' } }, expect: 'warn' },
     { name: 'eBay · a variant\'s own off-list value, which eBay never gets', at: EBAY, seed: { specifics: row => row === 'a' ? { Stagione: 'Mai' } : {} }, expect: 'ready' },
     { name: 'eBay · Condition empty on a new listing', at: EBAY, seed: {}, expect: 'blocked' },
@@ -198,6 +199,23 @@ describe('the dot and Publish give one answer', () => {
     expect(shown.state === 'blocked').toBe(both.publish.length > 0)
     if (both.warned && !both.publish.length) expect(shown.state).toBe('warn')
     expect(shown.state).toBe(want)
+  }), 60_000)
+})
+
+describe('Amazon asks for an axis in every row of the category', () => {
+  it('🔴 the family\'s row, where the sheet locks it, is never asked; a variation without it is', () => scoped(async () => {
+    const coat = await prisma.categorySchema.findFirstOrThrow({ where: { channel: 'AMAZON', marketplace: 'IT', productType: 'COAT' } }) as unknown as { schemaDefinition: { required: string[] } }
+    await prisma.categorySchema.create({ data: { channel: 'AMAZON', marketplace: 'IT', productType: 'VEST', schemaVersion: 'dot', expiresAt: new Date('2099-01-01'), schemaDefinition: { ...coat.schemaDefinition, required: ['item_name', 'fabric_type', 'color'] } } as never })
+    const { id, productId } = await family({ amazon: row => ({ fabric_type: 'Cotton', ...(row && row !== 'c' ? { color: 'Nero' } : {}) }), listing: {} }, { channel: 'AMAZON', market: 'IT' })
+    const vest = async () => { await prisma.channelListing.updateMany({ where: { product: { OR: [{ id }, { parentId: id }] } }, data: { platformAttributes: { productType: 'VEST' } } }); await reconcileFamilyReadiness(id) }
+    await prisma.product.update({ where: { id: productId('c') }, data: { categoryAttributes: {} } as never })
+    await vest()
+    const one = await blockers(id, 'AMAZON', 'IT', 'it')
+    expect([one.publish, one.dot]).toEqual([[`${productId('c')}:color`], [`${productId('c')}:color`]])
+    const sheet = await getStudioSheet({ productId: id, scope: 'channel', channel: 'AMAZON', market: 'IT', locale: 'it', accountId: ACCOUNT.AMAZON })
+    const main = sheet.rows.find(row => row.id === id)!.values.color as { writeBlockedReason?: string | null; mapped?: { requiredByRule?: boolean } | null }
+    expect(main.writeBlockedReason).toContain('Set on each variant')
+    expect(main.mapped?.requiredByRule ?? false).toBe(false)
   }), 60_000)
 })
 

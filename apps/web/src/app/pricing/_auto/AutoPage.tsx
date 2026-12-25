@@ -170,7 +170,7 @@ export function AutoPage() {
                     <Toggle checked={onNow(r)} disabled={!!heldRules} title={heldRules ?? undefined} onChange={() => void toggle(r, !onNow(r))} aria-label={`${onNow(r) ? 'Switch off' : 'Switch on'}: ${r.words}`} />
                     <span className={s.rule}><span title={r.name}><b>{r.words}</b>{r.never && `, ${r.never}`}</span><small>{r.whereNames.join(', ')} · {r.forWhat} · {many(r.sizes, 'size')}</small></span>
                     <span className={s.result}>{onNow(r) ? (r.on ? r.state : 'Looks soon') : 'Off'}</span>
-                    <Button size={size} touch={narrow} variant="ghost" heldReason={heldRules} aria-label={`Edit: ${r.words}`} onClick={() => setRule(r)}>Edit</Button>
+                    <Button size={size} touch={narrow} variant="ghost" heldReason={heldRules ?? (r.costHidden ? 'This rule works with what the goods cost us. Only a person who may see money can change it.' : null)} aria-label={`Edit: ${r.words}`} onClick={() => setRule(r)}>Edit</Button>
                   </li>
                 ))}
               </ul>

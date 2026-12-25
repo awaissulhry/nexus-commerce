@@ -19,12 +19,13 @@ import { useTold } from '../_lib/useTold'
 import { firstName, moneySign, photosOf } from '../_lib/words'
 import { FootWords, partStyles as s, Photos, PiecesBox, Reading, SizeTile, Step, WhatHappens } from '../_parts/parts'
 import { changedReturn } from '../_window/useReturn'
-import { AboutLine, AskWindow, usePress, useQuestion, WAIT, type AskProps } from './ask'
+import { SteadyWords } from '../../../_shared/steady-words/SteadyWords'
+import { AboutLine, AskWindow, Problem, usePress, useQuestion, WAIT, type AskProps } from './ask'
 import { savePhotos } from './savePhotos'
 
 interface Choice { offPercent?: number; pieces?: Array<{ itemId: string; cents: number }>; firstShipping?: boolean; wayBack?: 'US' | 'BUYER'; how?: PayHow }
 interface PaidAnswer { channelOutcome?: string; channelMessage?: string }
-interface Problem { title: string; words: string; compare?: boolean }
+interface Wrong { title: string; words: string; compare?: boolean }
 
 export function Pay(props: AskProps) {
   const { row, onClose } = props
@@ -41,7 +42,7 @@ function PayHere({ row, onClose, onNext, data, reading, failed, choice, setChoic
   const key = useCommandKey()
   const { busy, run } = usePress()
   const [outside, setOutside] = useState(false)
-  const [problem, setProblem] = useState<Problem | null>(null)
+  const [problem, setProblem] = useState<Wrong | null>(null)
   const [typed, setTyped] = useState<Record<string, string>>({})
   const money = (cents: number | null) => (cents === null ? 'Not known' : centsWords(cents, data.currency))
   const amount = money(data.now)
@@ -75,16 +76,17 @@ function PayHere({ row, onClose, onNext, data, reading, failed, choice, setChoic
   })
 
   if (outside) return <PaidOutside row={row} data={data} busy={busy} run={run} onBack={() => setOutside(false)} onClose={onClose} />
+  const label = data.test ? `Test: pay ${amount} back` : choice.how === 'STORE_CREDIT' ? `Note ${amount} store credit` : choice.how === 'BANK' ? `Note ${amount} as paid by bank` : `Pay ${amount} back`
   const held = busy ? WAIT : data.held ?? wrong ?? (reading || waits ? 'Working the amount out…' : problem?.compare ? 'Compare first: the money may be paid.' : data.now <= 0 ? 'There is nothing to pay.' : null)
   return (
     <AskWindow
       title={data.title} about={<AboutLine row={row} />} size="xl" busy={busy} onClose={onClose}
       foot={<FootWords warn>{data.test ?? 'Money that left cannot be taken back.'}</FootWords>}
-      main={<Button variant="primary" heldReason={held} onClick={() => void pay()}>{busy ? 'Paying…' : data.test ? `Test: pay ${amount} back` : choice.how === 'STORE_CREDIT' ? `Note ${amount} store credit` : choice.how === 'BANK' ? `Note ${amount} as paid by bank` : `Pay ${amount} back`}</Button>}
+      main={<Button variant="primary" heldReason={held} onClick={() => void pay()}><SteadyWords now={busy ? 'Paying…' : label} all={[label, 'Paying…']} /></Button>}
     >
       <div className={s.askTwo}>
         <div className={s.ask}>
-          {problem && <Banner tone="danger" title={problem.title} action={problem.compare ? <Button size="sm" onClick={() => onNext('compare')}>Compare with {row.channelName}</Button> : undefined}>{problem.words}</Banner>}
+          {problem && <Problem title={problem.title} action={problem.compare ? <Button size="sm" onClick={() => onNext('compare')}>Compare with {row.channelName}</Button> : undefined}>{problem.words}</Problem>}
           {!problem && data.failed && <Banner tone="danger" title="The last try failed">{row.channelName}: “{data.failed}”. Nothing was paid. Pay another way.</Banner>}
           {failed && <Banner tone="danger" title="The amount could not be read" action={<Button size="sm" onClick={again}>Try again</Button>}>{failed}</Banner>}
           {data.warn && <Banner tone="warning" title="Look first">{data.warn}</Banner>}
@@ -170,7 +172,7 @@ function PaidOutside({ row, data, busy, run, onBack, onClose }: { row: AskProps[
     <AskWindow title="It was paid somewhere else" about={<AboutLine row={row} />} size="md" busy={busy} onClose={onClose} no={null} foot={<FootWords>Nexus only writes it down. Nothing is sent.</FootWords>}
       main={<><Button heldReason={busy ? WAIT : null} onClick={onBack}>Back</Button><Button variant="primary" heldReason={busy ? WAIT : amountError(sum) ?? (cents ? null : 'Type the sum')} onClick={() => void save()}><Check size={14} aria-hidden /> Note it as paid</Button></>}>
       <div className={s.ask}>
-        {problem && <Banner tone="danger" title="It was not noted">{problem}</Banner>}
+        {problem && <Problem title="It was not noted">{problem}</Problem>}
         <div className={s.three}>
           <Field label="How much" error={amountError(sum)}><Input value={sum} data-autofocus inputMode="decimal" prefix={moneySign(data.currency)} onChange={(e) => setSum(e.target.value)} /></Field>
           <Field label="Which day" hint="Empty = today"><DateField value={day} onChange={setDay} clearable /></Field>
@@ -210,15 +212,16 @@ function PayThere({ row, onClose, data, reading, choice, setChoice }: AskProps &
     told.done(odd ? `Noted. If ${row.channelName} pays the buyer all the same, a claim is made ready.` : `Noted: you paid ${paid}. Nexus looks in the money list of ${row.channelName}.`)
     onClose()
   })
+  const done = odd ? `I have told ${row.channelName}` : `I have paid ${paid}`
   const held = busy ? WAIT : data.held ?? (page && !opened ? `Open ${portal} first (step 2).` : odd ? null : wrong ?? (reading ? 'Working the amount out…' : !cents ? 'Type how much you paid.' : null))
   return (
     <AskWindow
       title={odd ? `Tell ${row.channelName}: ${row.goods.words.toLowerCase()}` : data.title} about={<AboutLine row={row} words={[row.order && `order ${row.order.number}`, row.buyer].filter(Boolean).join(' · ')} />} busy={busy} onClose={onClose}
       foot={<FootWords>{row.channelName} lets no tool do this. So it is three clicks.</FootWords>}
-      main={<Button variant="primary" heldReason={held} onClick={() => void say()}><Check size={14} aria-hidden /> {busy ? 'Noting it…' : odd ? `I have told ${row.channelName}` : `I have paid ${paid}`}</Button>}
+      main={<Button variant="primary" heldReason={held} onClick={() => void say()}><Check size={14} aria-hidden /> <SteadyWords now={busy ? 'Noting it…' : done} all={[done, 'Noting it…']} /></Button>}
     >
       <div className={s.ask}>
-        {problem && <Banner tone="danger" title="It was not noted">{problem}</Banner>}
+        {problem && <Problem title="It was not noted">{problem}</Problem>}
         {data.warn && <Banner tone="warning" title="Look first">{data.warn}</Banner>}
         <PiecesBox row={row} />
         {!odd && <div className={s.box}><WearLine data={data} narrow={narrow} onPick={(offPercent) => { setTyped(null); setChoice({ ...choice, offPercent }) }} /><ShippingLine data={data} onPick={(firstShipping) => { setTyped(null); setChoice({ ...choice, firstShipping }) }} /></div>}

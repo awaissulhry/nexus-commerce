@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children?: unknown }) => createElement('a', { href }, children as never) }))
 vi.mock('@/lib/workspaces/Link', () => ({ default: ({ href, children }: { href: string; children?: unknown }) => createElement('a', { href }, children as never) }))
 
-const { ACTION_WIDTH, STOCK_WIDTH, actionWidthFor, actionWidthToSet, rateWidthToSet, stockWidthToSet } = await import('./queueColumns')
-const { holdKindOf, queueKeyHints, shipByHasBar, shipByPlainWords } = await import('./queueModel')
+const { ACTION_WIDTH, STOCK_WIDTH, actionWidthFor, actionWidthToSet, rateWidthToSet, stockDetailOf, stockWidthToSet } = await import('./queueColumns')
+const { REST_HERE, holdKindOf, restIsHere, queueKeyHints, shipByHasBar, shipByPlainWords } = await import('./queueModel')
 
 describe('Action column width per tab (boards O02 / O03, measured at 1440)', () => {
   it('is 150 on one-button tabs, 94 on On hold (Release alone, board O02b), 292 on Waiting, 206 on Snoozed and 352 on Snoozed with a short row', () => {
@@ -65,6 +65,10 @@ describe('visual pass cell words (P1 §3.1)', () => {
   it('names the hold kind on its Pill', () => {
     expect(holdKindOf('Auto-held by rule "Orders over €500"')).toBe('Rule')
     expect(holdKindOf('Address could not be checked')).toBe('Address')
+    // The rest of a part shipment, and its stock came (06-21).
+    const rest = { hold: { reason: 'Waiting for stock' }, stockState: 'READY', shortLines: [], shortUnits: 0 } as never
+    expect([restIsHere(rest), stockDetailOf(rest)]).toEqual([true, REST_HERE.line])
+    expect(restIsHere({ hold: { reason: 'Waiting for stock' }, stockState: 'SHORT' } as never)).toBe(false)
     expect(holdKindOf('Waiting for stock')).toBe('Stock')
     expect(holdKindOf('Customer asked to wait')).toBe('Manual')
     expect(holdKindOf(null)).toBe('Manual')
@@ -81,13 +85,13 @@ describe('visual pass cell words (P1 §3.1)', () => {
 })
 
 describe('the sheet ? keys (lead RULING R3)', () => {
-  it('writes the tab keys once as "1–4 Tabs", letters lower-case, drops held keys, ends with Shift+click', () => {
+  it('writes the tab keys once as "1–5 Tabs", letters lower-case, drops held keys, ends with Shift+click', () => {
     const hints = queueKeyHints([
       // As the DS hook (shortcutKeyLabel) prints them: letters upper-case, Escape as "Esc".
       { keyLabel: '/', label: 'Search' }, { keyLabel: 'J', label: 'Next row' }, { keyLabel: 'C', label: 'Create shipments', disabled: 'Not on this tab' },
       { keyLabel: '1', label: 'Ready to ship' }, { keyLabel: '2', label: 'Waiting for stock' }, { keyLabel: '3', label: 'On hold' }, { keyLabel: '4', label: 'Snoozed' },
       { keyLabel: 'Esc', label: 'Clear the ticks' },
     ])
-    expect(hints.map((h) => `${h.keyLabel} ${h.label}`)).toEqual(['/ Search', 'j Next row', '1–4 Tabs', 'Esc Clear the ticks', 'Shift+click ticks a range'])
+    expect(hints.map((h) => `${h.keyLabel} ${h.label}`)).toEqual(['/ Search', 'j Next row', '1–5 Tabs', 'Esc Clear the ticks', 'Shift+click ticks a range'])
   })
 })

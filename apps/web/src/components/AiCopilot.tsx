@@ -13,7 +13,7 @@
  * to tailor the drawer's copy to that page's task (ACP.7).
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Sparkles, Send, X, Loader2, Wrench, ShieldCheck } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -241,6 +241,8 @@ export default function AiCopilot({
                   }
                 }}
                 rows={2}
+                // Grows with the words, so that no line is cut in half; from seven lines on it scrolls.
+                style={{ fieldSizing: 'content', maxHeight: 168 } as CSSProperties}
                 placeholder={placeholder}
                 disabled={loading}
                 className="flex-1 resize-none text-base border border-default dark:border-slate-700 rounded-md px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 disabled:opacity-50"

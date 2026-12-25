@@ -9,7 +9,7 @@ import type { ChannelSheetRow } from '../sheet/channel/types'
 import { LiveReadDrawer, type LiveReadTarget } from './LiveReadDrawer'
 import type { AxisLink, NexusVariant, TakeCell } from './liveReadModel'
 
-export function useLiveRead(input: Omit<LiveReadTarget, 'accountId' | 'aliasKey'> & { accountId: string | null | undefined; aliasKey: string | null; rows: readonly ChannelSheetRow[]; columns?: ReadonlyArray<{ key: string; label: string }>
+export function useLiveRead(input: Omit<LiveReadTarget, 'accountId' | 'aliasKey'> & { accountId: string | null | undefined; aliasKey: string | null; rows: readonly ChannelSheetRow[]; /** The language of the sheet's plain columns; a column in another one is named `name@fr`. */ language?: string | null; columns?: ReadonlyArray<{ key: string; label: string }>
   /** Writes cells of one row as one save and one step of Undo, through the sheet's own cell edit. Answers the columns it could not write. */
   takeOver?: (rowId: string, cells: readonly TakeCell[]) => string[]
   /** Why this person cannot change the sheet; null = they can. */
@@ -34,7 +34,7 @@ export function useLiveRead(input: Omit<LiveReadTarget, 'accountId' | 'aliasKey'
     menuItem: { id: 'read-live', label: 'Read live…', disabled: !target,
       description: target ? 'See what this listing shows on the channel now, and take over what is right. Nothing is sent.' : 'Choose an account to read the live listing.',
       onSelect: () => setOpen(true) },
-    element: target && open ? <LiveReadDrawer open={open} onClose={() => setOpen(false)} target={target} links={links} nexusVariants={nexusVariants} nexusContent={nexusContent} labels={labels}
+    element: target && open ? <LiveReadDrawer open={open} onClose={() => setOpen(false)} target={target} links={links} nexusVariants={nexusVariants} nexusContent={nexusContent} language={input.language} labels={labels}
       takeOver={parent && input.takeOver ? cells => input.takeOver!(parent.rowId, cells) : undefined} held={input.held ?? null} onUndo={input.onUndo} /> : null,
   }
 }

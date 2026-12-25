@@ -33,6 +33,8 @@ export interface RuleRow {
   /** "4 suggestions wait" · "Nothing to do today" · "Off since 14 Nov" · "Not looked yet" */
   state: string
   lastLook: string | null
+  /** The rule works with the cost, and this person may not see money: its numbers are kept back, and only another person changes it. */
+  costHidden?: true
 }
 export type Outcome = 'BOX_BACK' | 'BOX_KEPT' | 'BOX_LOST' | 'UNDER_FLOOR' | 'CHANGED_SINCE' | 'TAKEN_BACK' | 'SAID_NO' | 'NONE'
 export interface DoneRow { ids: string[]; listingIds: string[]; name: string; sizes: string[]; column: string; where: string; currency: string; at: string; oldCents: number; newCents: number; outcome: Outcome; words: string; changeId: string | null; canUndo: boolean }
@@ -48,13 +50,24 @@ export interface AutoPage {
   rules: RuleRow[]
   rulesOn: number
   done: DoneRow[]
-  kinds: Array<{ kind: RuleKind; name: string; never: string; channels: string[]; fields: (typeof KINDS)[RuleKind]['fields'] }>
+  kinds: Array<{ kind: RuleKind; name: string; never: string; channels: string[]; fields: (typeof KINDS)[RuleKind]['fields']; /** Why this person cannot use this kind. */ held?: string }>
   places: Array<{ key: string; name: string; channel: string }>
   types: string[]
   money: boolean
 }
 
 export const placeName = (c: PriceColumn) => [c.channelName, c.market === 'GLOBAL' ? '' : c.name, c.account ? `(${c.account})` : ''].filter(Boolean).join(' ')
+/**
+ * These two rules work with what the goods cost us. The new price and the share of the rule together give the cost away, so a person
+ * without the right to see money reads neither the share nor the reason, and cannot try such a rule out (25 December 2026).
+ */
+const COST_RULES: Readonly<Record<string, { words: string; reason: string }>> = {
+  keep_margin: { words: 'Leave at least a share of the price', reason: 'Less is left than the rule wants' },
+  cost_plus: { words: 'The cost and a share on top', reason: 'The cost and the share of the rule' },
+}
+export const isCostRule = (kind: unknown): boolean => typeof kind === 'string' && Object.hasOwn(COST_RULES, kind)
+export const COST_RULE_WHY = 'This rule works with what the goods cost us. Only a person who may see money can use it.'
+
 const DAY = 86_400_000
 const dayWords = (d: Date) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/Rome' }).format(d)
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`
@@ -91,10 +104,10 @@ export async function autoPage(money: boolean, now = new Date(), older = false):
   return {
     state: mode.mode === 'OFF' ? 'OFF' : 'SUGGESTS', everyMinutes: 5, lastLook: looked?.toISOString() ?? null,
     buyBox: { now: share(won, seen), weekAgo: share(weekAgo[0]?.won ?? 0, weekAgo[0]?.seen ?? 0), seen, askedAt: asked?.observedAt.toISOString() ?? null },
-    waiting: waitingRows(waiting, spotOf, nameOf, table, money), lostWithoutRule: { prices: lost.length, where: [...new Set(lost.map((s) => placeName(s.column)))] },
-    rules: rules.map((r) => ruleRow(r, scopes.get(r.id)!, waits.get(r.id) ?? 0, table)), rulesOn: rules.filter((r) => r.enabled).length,
+    waiting: waitingRows(waiting, spotOf, nameOf, table, money, new Map(rules.map((r) => [r.id, r.strategy]))), lostWithoutRule: { prices: lost.length, where: [...new Set(lost.map((s) => placeName(s.column)))] },
+    rules: rules.map((r) => ruleRow(r, scopes.get(r.id)!, waits.get(r.id) ?? 0, table, money)), rulesOn: rules.filter((r) => r.enabled).length,
     done: await doneRows(done, spotOf),
-    kinds: Object.values(KINDS).filter((k) => !k.hidden).map(({ kind, name, never, channels, fields }) => ({ kind, name, never, channels, fields })),
+    kinds: Object.values(KINDS).filter((k) => !k.hidden).map(({ kind, name, never, channels, fields }) => ({ kind, name, never, channels, fields, ...(money || !isCostRule(kind) ? {} : { held: COST_RULE_WHY }) })),
     places: table.columns.map((c) => ({ key: c.key, name: placeName(c), channel: c.channel })), types: table.types, money,
   }
 }
@@ -109,20 +122,21 @@ export async function waitingCount(): Promise<number> {
 
 type Decision = Awaited<ReturnType<typeof prisma.repricingDecision.findMany>>[number]
 /** Sizes with the same old price, new price and reason in one place are one line. */
-function waitingRows(rows: readonly Decision[], spotOf: ReadonlyMap<string, Spot>, nameOf: ReadonlyMap<string, string>, table: PriceTable, money: boolean): WaitingRow[] {
+function waitingRows(rows: readonly Decision[], spotOf: ReadonlyMap<string, Spot>, nameOf: ReadonlyMap<string, string>, table: PriceTable, money: boolean, kindOf: ReadonlyMap<string, string> = new Map()): WaitingRow[] {
   const lines = new Map<string, WaitingRow>()
   for (const d of rows) {
     const s = spotOf.get(d.waitsFor ?? '')
     // Ended, paused or gone since the last look: the next look takes the suggestion away.
     if (!s || s.cell.off) continue
     const [oldCents, newCents] = [cents(d.oldPrice)!, cents(d.newPrice)!]
+    const plain = money ? undefined : COST_RULES[kindOf.get(d.ruleId) ?? '']?.reason
     const key = [s.row.key, s.key, oldCents, newCents, d.reason, d.ruleId].join('|')
     const known = lines.get(key)
     if (known) { known.ids.push(d.id); known.sizes.push(s.size.size ?? s.size.sku); continue }
     const parts = s.cell.parts === null ? null : table.parts[s.cell.parts]
     const [before, after] = money && parts ? [keepOf(oldCents, parts), keepOf(newCents, parts)] : [null, null]
     lines.set(key, {
-      ids: [d.id], name: s.row.name, colour: s.row.colour, photo: s.row.photo, sizes: [s.size.size ?? s.size.sku], column: s.key, where: placeName(s.column), currency: s.column.currency, oldCents, newCents, reason: d.reason, rule: nameOf.get(d.ruleId) ?? '',
+      ids: [d.id], name: s.row.name, colour: s.row.colour, photo: s.row.photo, sizes: [s.size.size ?? s.size.sku], column: s.key, where: placeName(s.column), currency: s.column.currency, oldCents, newCents, reason: plain ?? d.reason, rule: nameOf.get(d.ruleId) ?? '',
       keepOld: before?.keepCents ?? null, keepNew: after?.keepCents ?? null, marginOld: before?.margin ?? null, marginNew: after?.margin ?? null, floorCents: money || s.cell.floorHow === 'TYPED' ? s.cell.floorCents : null, ceilingCents: s.cell.ceilingCents, since: d.createdAt.toISOString(),
     })
   }
@@ -130,7 +144,8 @@ function waitingRows(rows: readonly Decision[], spotOf: ReadonlyMap<string, Spot
   return [...lines.values()]
 }
 
-export function ruleRow(r: RepricingRule, scope: readonly Spot[], waits: number, table: PriceTable): RuleRow {
+export function ruleRow(r: RepricingRule, scope: readonly Spot[], waits: number, table: PriceTable, money = true): RuleRow {
+  const costHidden = !money && isCostRule(r.strategy)
   const kind = isWide(r) && isKind(r.strategy) ? r.strategy : null
   const params = (r.params ?? {}) as RuleParams
   const columns = new Map(table.columns.map((c) => [c.key, c]))
@@ -140,13 +155,13 @@ export function ruleRow(r: RepricingRule, scope: readonly Spot[], waits: number,
   const first = scope[0]?.row.name
   const last = r.lastLook as { prices?: number } | null
   return {
-    id: r.id, kind, name: r.name ?? (kind ? KINDS[kind].name : 'Rule of before'), words: kind ? KINDS[kind].words(params) : oldWords(oldRuleOf(r), scope[0]?.column.currency ?? 'EUR'), never: kind ? KINDS[kind].never : 'never under the floor, never over the ceiling', on: r.enabled,
-    params: { amountCents: params.amountCents, percent: params.percent, days: params.days, everyDays: params.everyDays, leaveAtLeast: params.leaveAtLeast }, markets: r.markets, types: r.productTypes, productIds: r.productIds,
+    id: r.id, kind, name: r.name ?? (kind ? KINDS[kind].name : 'Rule of before'), words: costHidden ? COST_RULES[r.strategy].words : kind ? KINDS[kind].words(params) : oldWords(oldRuleOf(r), scope[0]?.column.currency ?? 'EUR'), never: kind ? KINDS[kind].never : 'never under the floor, never over the ceiling', on: r.enabled,
+    params: costHidden ? {} : { amountCents: params.amountCents, percent: params.percent, days: params.days, everyDays: params.everyDays, leaveAtLeast: params.leaveAtLeast }, markets: r.markets, types: r.productTypes, productIds: r.productIds,
     whereNames: keys.length ? keys.flatMap((k) => (columns.has(k) ? [placeName(columns.get(k)!)] : [])) : [everywhere],
     forWhat: r.productId ? first ?? 'A product that is gone' : families.size ? (families.size <= 2 ? [...families.values()].join(', ') : `${families.size} products`) : r.productTypes.length ? r.productTypes.join(', ') : 'All products',
     prices: scope.length, sizes: new Set(scope.map((s) => s.size.productId)).size, waits,
     state: !r.enabled ? `Off since ${dayWords(r.updatedAt)}` : waits ? `${many(waits, 'suggestion waits', 'suggestions wait')}` : !r.lastEvaluatedAt || !last ? 'Not looked yet' : 'Nothing to do now',
-    lastLook: r.lastEvaluatedAt?.toISOString() ?? null,
+    lastLook: r.lastEvaluatedAt?.toISOString() ?? null, ...(costHidden ? { costHidden: true as const } : {}),
   }
 }
 

@@ -106,7 +106,19 @@ describe('typing', () => {
     const UK = 'AMAZON:UK', rows: PriceRow[] = [{ key: 'a', familyId: 'a', name: 'a', colour: null, sku: 'a', photo: null, type: null, brand: null, sold: 0, sizes: [size('S', { [IT]: cell({ floorHow: 'MARGIN', floorCents: 9000 }), [UK]: cell({ floorHow: 'COSTS', floorCents: 100 }) })] }]
     const shown = rowsOf({ rows, columns: [] }, { search: '', channels: [], types: [], why: [], need: null })
     const [row] = withLimits(shown, { 'p-S': { floor: 5000, at: 0 } }, [{ key: IT }, { key: UK, rate: 0.8 }] as never)
-    expect([row.sizes[0].cells[IT].floorCents, row.sizes[0].cells[UK]]).toMatchObject([9000, { floorCents: 4000, floorHow: 'TYPED' }])
+    expect([row.sizes[0].cells[IT].floorCents, row.sizes[0].cells[UK]]).toMatchObject([9000, { floorCents: 4000, floorHow: 'TYPED', limitsAsk: true }])
+  })
+  it('🔴 a floor or a ceiling typed in other money is one question, not a wall; the smallest margin stays a wall', () => {
+    const uk = cell({ limitsAsk: true, floorHow: 'TYPED', floorCents: 12000, ceilingCents: 20000 })
+    expect(newPrice([uk], 11900, parts)).toMatchObject({ state: 'LOW', limit: 'FLOOR', useCents: 12000, floorCents: 12000 })
+    expect(newPrice([uk], 20100, parts)).toMatchObject({ state: 'LOW', limit: 'CEILING', useCents: 20000 })
+    expect(newPrice([uk], 16000, parts)).toMatchObject({ state: 'OK', limit: null })
+    // A typed floor over a typed smallest margin: a question down to the margin, a wall under it.
+    expect([11900, 9900].map((cents) => newPrice([{ ...uk, marginCents: 10000 }], cents, parts))).toMatchObject([{ state: 'LOW', limit: 'FLOOR' }, { state: 'WALL', useCents: 10000 }])
+    // Under the costs too: still one question, with the floor as the price to use.
+    expect(newPrice([uk], 6000, parts)).toMatchObject({ state: 'LOW', limit: 'FLOOR', useCents: 12000 })
+    expect(newPrice([cell({ limitsAsk: true, floorHow: 'MARGIN', floorCents: 12000 })], 11900, parts)).toMatchObject({ state: 'WALL', limit: null })
+    expect(newPrice([cell({ floorHow: 'TYPED', floorCents: 12000, ceilingCents: 20000 })], 20100, parts)).toMatchObject({ state: 'OVER', limit: null })
   })
   it('an edit shows only in its row and ends when the server says the same', () => {
     const rows: PriceRow[] = ['a', 'b'].map((key) => ({ key, familyId: key, name: key, colour: null, sku: key, photo: null, type: null, brand: null, sold: 0, sizes: [size('S', { [IT]: cell({ listingId: key }) })] }))

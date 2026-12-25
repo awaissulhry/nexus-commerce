@@ -203,7 +203,8 @@ export async function rotateApiKey(input: {
   const replacement = await prisma.$transaction(async (tx: any) => {
     const r = await tx.apiKey.create({
       data: {
-        label: source.label + ' (rotated)',
+        // The name stays: the old key says itself that it was replaced ("X (rotated) (rotated)" until 25 December 2026).
+        label: source.label.replace(/( \(rotated\))+$/, ''),
         keyHash,
         keyPrefix,
         scopes: source.scopes ?? [],

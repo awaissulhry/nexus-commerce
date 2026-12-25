@@ -6,6 +6,8 @@
  *                                                                                  and the end of the order's wait
  *     … { shipAnyway: true }                                                      — also of a blocked buyer; a plain release
  *                                                                                  of many orders never ships to one
+ *     … { labelSettled: true }                                                    — a person says that the paid label which is
+ *                                                                                  not in Nexus is void (skipped as PAID_LABEL else)
  *   snoozeOrders(ids, until, actor)    POST /fulfillment/outbound/orders/snooze   — "hide until": out of the queue
  *     … { hold: true, reason, until? }                                            — the parcel WAITS (order-wait.ts)
  *   wakeOrders(ids, actor)             POST /fulfillment/outbound/orders/wake     — ends either
@@ -17,12 +19,12 @@
  */
 import prisma from '../../db.js'
 import { blockOf, BLOCKED_WAY_OUT, doesNotWaitWhere, endOrderWait, hiddenUntil, NO_WAIT, openAtChannel, setOrderWait, unblockOrder, waitOf, waitTime, WAIT_SELECT } from './order-wait.js'
-import { canTransition, moveShipment } from './shipment-state.js'
+import { canTransition, moveShipment, releaseHeld } from './shipment-state.js'
 
 export const SHIP_QUEUE_ACTION_MAX = 200
 export const SNOOZE_MAX_DAYS = 30
 
-export type SkipReason = 'NOT_FOUND' | 'NO_SHIPMENT' | 'ALREADY_HELD' | 'NOT_HELD' | 'REFUSED' | 'NOT_OPEN' | 'NOT_SNOOZED' | 'WAITS' | 'BLOCKED'
+export type SkipReason = 'NOT_FOUND' | 'NO_SHIPMENT' | 'ALREADY_HELD' | 'NOT_HELD' | 'REFUSED' | 'NOT_OPEN' | 'NOT_SNOOZED' | 'WAITS' | 'BLOCKED' | 'PAID_LABEL'
 export interface Skipped { orderId: string; reason: SkipReason; detail?: string }
 
 type Answer<T> = { status: 200; body: T } | { status: 400; body: { error: string } }
@@ -59,7 +61,7 @@ async function liveShipmentsByOrder(orderIds: string[]) {
     prisma.order.findMany({ where: { id: { in: orderIds } }, select: { id: true } }),
     prisma.shipment.findMany({
       where: { orderId: { in: orderIds }, status: { not: 'CANCELLED' as any }, deletedAt: null },
-      select: { id: true, orderId: true, status: true, heldReason: true },
+      select: { id: true, orderId: true, status: true, heldReason: true, labelUrl: true, sendcloudParcelId: true, carrierShipmentId: true },
     }),
   ])
   const found = new Set(orders.map((o) => o.id))
@@ -119,12 +121,16 @@ export async function releaseOrders(body: unknown, actor: string, options: MoveO
   const moved: Parameters<typeof sideEffects>[0] = []
   let releasedOrders = 0
   const shipAnyway = (body as { shipAnyway?: unknown }).shipAnyway === true && !options.expect
+  const labelSettled = (body as { labelSettled?: unknown }).labelSettled === true
+  const { holdsUnrecordedLabel, PAID_LABEL_FIRST } = await import('./shipment.service.js')
   const rows = await prisma.order.findMany({ where: { id: { in: ids } }, select: { id: true, ...WAIT_SELECT } })
   const blocks = new Map(rows.flatMap((o) => { const block = blockOf(o); return block ? [[o.id, block] as const] : [] }))
   for (const orderId of ids) {
     if (!found.has(orderId)) { skipped.push({ orderId, reason: 'NOT_FOUND' }); continue }
     const block = blocks.get(orderId)
     if (block && !shipAnyway) { skipped.push({ orderId, reason: 'BLOCKED', detail: `${block.reason}. ${BLOCKED_WAY_OUT}` }); continue }
+    // A label was paid and is not in Nexus: the next press would buy a second one (06-14).
+    if (!labelSettled && (byOrder.get(orderId) ?? []).some((s) => s.status === 'ON_HOLD' && (!options.expect || options.expect.has(s.id)) && holdsUnrecordedLabel(s.heldReason))) { skipped.push({ orderId, reason: 'PAID_LABEL', detail: PAID_LABEL_FIRST }); continue }
     const unblocked = !!block && await prisma.$transaction((tx) => unblockOrder(tx, { orderId, actor, why: 'ship anyway' }))
     const list = byOrder.get(orderId) ?? []
     // Claude's release names shipments it read (`expect`): it ends no wait it did not show.
@@ -139,10 +145,11 @@ export async function releaseOrders(body: unknown, actor: string, options: MoveO
     let movedHere = 0
     let refusal: string | undefined
     for (const s of onHold) {
-      const r = await moveShipment({ id: s.id, from: 'ON_HOLD', to: 'DRAFT', data: { heldAt: null, heldReason: null, version: { increment: 1 } } })
+      const r = await releaseHeld(s)
       if (r.ok) {
         movedHere++
-        moved.push({ shipmentId: s.id, orderId, action: 'release', status: 'DRAFT', before: { status: 'ON_HOLD', heldReason: s.heldReason }, after: { status: 'DRAFT' } })
+        const status = String(r.row?.status ?? 'DRAFT')
+        moved.push({ shipmentId: s.id, orderId, action: 'release', status, before: { status: 'ON_HOLD', heldReason: s.heldReason }, after: { status } })
       } else refusal ??= r.refusal.error
     }
     if (movedHere > 0) releasedOrders++

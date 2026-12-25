@@ -447,6 +447,7 @@ export async function schedulePendingOrders(): Promise<ScheduleResult> {
       marketplace: true,
       deliveredAt: true,
       shippedAt: true,
+      createdAt: true,
       purchaseDate: true,
       customerEmail: true,
       totalPrice: true,
@@ -555,6 +556,8 @@ export async function schedulePendingOrders(): Promise<ScheduleResult> {
           continue
         }
       }
+      // Read long after it was bought (a market that was off, a new account): the day to ask was over before Nexus knew the order.
+      if (order.createdAt > scheduledFor) { result.skipped += 1; continue }
 
       // PR J — the holdout of a test: recorded as not asked on purpose, with the day its group in place would have
       // asked (the window its reviews are looked for in). No request, no "How was it?" e-mail.

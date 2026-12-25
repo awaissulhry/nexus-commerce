@@ -36,6 +36,7 @@ vi.mock('../../lib/queue.js', () => {
 })
 const dispatch = vi.hoisted(() => ({ posts: [] as Array<{ path: string; payload: any }> }))
 vi.mock('../ebay-marketing-dispatch.service.js', () => ({
+  endsNow: (now: Date) => new Date(now.getTime() + 60_000),
   readEbayPromotionPushControls: vi.fn(async () => []),
   postEbayMarketing: vi.fn(async (path: string, payload: unknown) => {
     dispatch.posts.push({ path, payload })

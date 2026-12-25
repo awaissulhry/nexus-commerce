@@ -100,7 +100,9 @@ export async function today(viewer: Viewer, now = new Date()): Promise<TodayView
       const view = (await orders)!
       const mine = view.rows.filter(forToday)
       const euros = mine.every((r) => r.total.currency === 'EUR') ? mine.reduce((sum, r) => sum + r.total.amount, 0) : 0
-      return { count: view.count, tag: euros ? `€${euros.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} waits` : null, tone: mine.map((r) => r.need!.tone).sort((a, b) => RANK[a] - RANK[b])[0] ?? (view.went ? 'warning' : 'neutral'), words: view.chips.slice(0, 3).map((c) => `${c.label} ${c.count}`).join(' · '), examples: mine.slice(0, 2).map((r) => ({ words: r.need!.title, detail: `${r.channelName} ${r.number}`, tone: r.need!.tone, href: `/orders?order=${r.id}`, at: r.need!.by })), button: { label: `Open the ${many(view.count, 'order')}`, href: '/orders' } }
+      // Orders that a channel sent and Nexus could not take in: they stand first, red (orders/not-taken/).
+      const away = view.notTaken
+      return { count: view.count, tag: euros ? `€${euros.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} waits` : null, tone: away.length ? 'danger' : mine.map((r) => r.need!.tone).sort((a, b) => RANK[a] - RANK[b])[0] ?? (view.went ? 'warning' : 'neutral'), words: [away.length ? `Not read by Nexus ${away.length}` : null, ...view.chips.slice(0, 3).map((c) => `${c.label} ${c.count}`)].filter(Boolean).join(' · '), examples: [...away.map((r): TodayExample => ({ words: r.title, detail: r.why, tone: 'danger', href: '/orders', at: null })), ...mine.map((r): TodayExample => ({ words: r.need!.title, detail: `${r.channelName} ${r.number}`, tone: r.need!.tone, href: `/orders?order=${r.id}`, at: r.need!.by }))].slice(0, 2), button: { label: `Open the ${many(view.count, 'order')}`, href: '/orders' } }
     },
     async messages() {
       const { counts, rows } = await listThreads({ view: 'answer', sort: 'urgent' }, now)

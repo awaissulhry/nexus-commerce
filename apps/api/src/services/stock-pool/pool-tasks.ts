@@ -7,7 +7,8 @@ import { listenUrlFrom, startWakeListener } from '../../lib/pg-wake-listener.js'
 import { publishEvent } from '../../lib/events/publish.js'
 import { lockProductStock } from '../stock-lock.js'
 import { keepCasesInTx } from '../stock/stock-cases.service.js'
-import { consumeLayersInTx } from '../cost-layers.service.js'
+import { consumeLayersInTx, receiveLayerInTx } from '../cost-layers.service.js'
+import { binsDownInTx, layerUpInTx, lotsDownInTx, noReceiptNote } from '../stock/stock-follow.js'
 import { recascadeProduct } from '../stock-movement.service.js'
 import { handleMovementStockoutTransition } from '../stockout-detector.service.js'
 import { productReadCacheService } from '../product-read-cache.service.js'
@@ -24,7 +25,7 @@ import { evaluateOversellRisk } from '../inventory-oversell-watchdog.service.js'
  *
  *   settle    — a door wrote a movement in this (lender) business for a borrower. Finish what this
  *               business's own writers do inside applyStockMovementInTx: cost of goods for units that
- *               left, the inventory.* event, then (after commit) the stockout check and the read cache.
+ *               left, a cost layer for units that came back, lots and bins, the inventory.* event, then (after commit) the stockout check and the read cache.
  *   recascade — re-work one of this business's products' listings from its ledger (loadSyncLedgers:
  *               own stock or the pool). Pool changes use the instant lane: every second a listing
  *               shows a number the pool no longer has is an oversell window.
@@ -61,6 +62,7 @@ interface ClaimedTask {
   movementId: string | null
   reason: string
   attempts: number
+  createdAt: Date
 }
 
 export interface StockPoolRun {
@@ -83,7 +85,9 @@ export async function processStockPoolTasks(): Promise<StockPoolRun> {
       ORDER BY "createdAt", id
       LIMIT ${CLAIM_BATCH}
       FOR UPDATE SKIP LOCKED)
-    RETURNING id, kind, "productId", "movementId", reason, attempts`)
+    RETURNING id, kind, "productId", "movementId", reason, attempts, "createdAt"`)
+  // In the order they were made: a unit that came back takes the cost its sale was settled at.
+  tasks.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
   run.claimed = tasks.length
   if (tasks.length === 0) return run
 
@@ -166,6 +170,7 @@ interface PoolMovementRow {
   reason: string
   reservationId: string | null
   poolSettledAt: Date | null
+  consumerOrderRef: string | null
 }
 
 /**
@@ -179,7 +184,7 @@ export async function settlePoolMovement(movementId: string): Promise<void> {
     if (!head) return null // the movement is not this business's, or it is gone: nothing to finish
     await lockProductStock(tx, [head.productId])
     const [m] = await tx.$queryRaw<PoolMovementRow[]>(Prisma.sql`
-      SELECT id, "productId", "locationId", change, "quantityBefore", "balanceAfter", reason::text AS reason, "reservationId", "poolSettledAt"
+      SELECT id, "productId", "locationId", change, "quantityBefore", "balanceAfter", reason::text AS reason, "reservationId", "poolSettledAt", "consumerOrderRef"
       FROM "StockMovement" WHERE id = ${movementId} FOR UPDATE`)
     if (!m || m.poolSettledAt) return null
 
@@ -200,6 +205,22 @@ export async function settlePoolMovement(movementId: string): Promise<void> {
       } catch (error) {
         logger.warn('[stock-pool] cost-layer consume failed (continuing without COGS)', { movementId, error: messageOf(error) })
       }
+    }
+
+    // Units that came back (a cancelled sale, a return): a layer at the cost they left with, as the writer makes one.
+    if (m.change > 0 && m.locationId) {
+      const back = await layerUpInTx(tx, { productId: m.productId, locationId: m.locationId, change: m.change, reason: m.reason, consumerOrderRef: m.consumerOrderRef })
+      if (back) {
+        await receiveLayerInTx(tx, {
+          productId: m.productId, locationId: m.locationId, unitsReceived: m.change, unitCostCents: back.unitCostCents,
+          costUnsure: back.unsure ?? undefined, stockMovementId: m.id, notes: noReceiptNote(m.reason),
+        })
+      }
+    }
+    // Lots and bins follow today's shelf: what was received between the door and this settle lies there too.
+    if (m.change < 0 && level) {
+      await binsDownInTx(tx, level.id, level.quantity)
+      await lotsDownInTx(tx, { productId: m.productId, reason: m.reason }, product?.totalStock ?? 0)
     }
 
     // Step 3 cases — a borrower's sale took units from this lent level: loose units first, then a sealed case opens

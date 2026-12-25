@@ -15,6 +15,7 @@
  *                                     row someone moved meanwhile is skipped and named (N8). Single rows reuse the window's
  *                                     `statusBody` (PATCH, 409 STATUS_CHANGED).
  */
+import { HIDDEN_WHY, HIDDEN_WORD, isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { centsWords } from '../../_lib/money'
 import { dayWords, whenWords } from '../../_lib/whenWords'
 import { actorWords } from '../_window/windowModel'
@@ -187,7 +188,9 @@ const moneyShip = (p: ProblemItem, rates: Rates) => ({
 
 /** Euro cents at stake (always positive); null = no amount, or a foreign amount with no rate yet. */
 export function euroCentsOf(p: ProblemItem, rates: Rates): number | null {
-  return p.costImpactCents == null ? null : toEuroCents(Math.abs(p.costImpactCents), moneyShip(p, rates))
+  // NaN: the server kept it back. Every sum with it is NaN too, and the words say "hidden".
+  if (isHidden(p.costImpactCents)) return NaN
+  return p.costImpactCents === null ? null : toEuroCents(Math.abs(p.costImpactCents), moneyShip(p, rates))
 }
 
 // ── One row ──
@@ -263,7 +266,7 @@ export function problemRow(p: ProblemItem, rates: Rates, now: number = Date.now(
     shipmentName: shipmentNameOf(p),
     poNumber: p.purchaseOrder?.poNumber ?? null,
     supplier: p.supplier?.name ?? null,
-    money: p.costImpactCents == null ? null : moneyPair(p.costImpactCents, moneyShip(p, rates)),
+    money: isHidden(p.costImpactCents) ? { main: HIDDEN_WORD, original: null } : p.costImpactCents === null ? null : moneyPair(p.costImpactCents, moneyShip(p, rates)),
     euroCents: euroCentsOf(p, rates),
     pill: statusPill(p.status),
     since: p.status === 'REPORTED' ? `${age} d open` : sinceAt ? `since ${dayWords(sinceAt, { ...WHEN, now }).replace(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) /, '')}` : '',
@@ -283,7 +286,9 @@ export function stakeOf(rows: ReadonlyArray<Pick<ProblemRow, 'euroCents'>>): { c
   return { cents, unpriced }
 }
 
-export const euros = (cents: number) => centsWords(cents, 'EUR')
+export const euros = (cents: number) => (Number.isNaN(cents) ? HIDDEN_WORD : centsWords(cents, 'EUR'))
+/** "€909.40 at stake", or that the sum is hidden. */
+export const stakeSaid = (cents: number, after: string) => (Number.isNaN(cents) ? 'value hidden' : `${euros(cents)} ${after}`)
 
 // ── Tiles and bars ──
 
@@ -311,7 +316,8 @@ export function tilesOf(args: {
   const reading = 'Reading…'
   const openN = counts ? counts.open + counts.ack : null
   const stake = kpis?.atStake ?? null
-  const stakeWords = stake ? (stake.length === 0 ? euros(0) : stake.map((m) => centsWords(m.cents, m.currencyCode)).join(' + ')) : null
+  const stakeHidden = !!kpis && isHidden(kpis.atStake)
+  const stakeWords = stakeHidden ? HIDDEN_WORD : stake ? (stake.length === 0 ? euros(0) : stake.map((m) => centsWords(m.cents, m.currencyCode)).join(' + ')) : null
   const oldest = open && open.length ? [...open].sort((a, b) => Date.parse(a.item.reportedAt) - Date.parse(b.item.reportedAt))[0] : null
   const dispStake = disputed ? stakeOf(disputed) : null
   const dispSuppliers = disputed ? Array.from(new Set(disputed.map((r) => r.supplier).filter(Boolean))) : []
@@ -322,7 +328,7 @@ export function tilesOf(args: {
     { id: 'open', label: 'Open', status: 'open', value: openN == null ? '—' : String(openN), hint: counts ? `${counts.open} new · ${counts.ack} acknowledged` : reading },
     {
       id: 'stake', label: 'At stake', status: 'open', value: stakeWords ?? '—',
-      hint: kpis ? (kpis.unpricedProblems ? `${kpis.unpricedProblems} open without an amount` : 'every open problem has an amount') : reading,
+      hint: stakeHidden ? HIDDEN_WHY : kpis ? (kpis.unpricedProblems ? `${kpis.unpricedProblems} open without an amount` : 'every open problem has an amount') : reading,
     },
     {
       id: 'oldest', label: 'Oldest open', status: 'open', value: kpis?.oldestOpenDays == null ? (kpis ? 'None' : '—') : `${kpis.oldestOpenDays} d`,
@@ -334,7 +340,7 @@ export function tilesOf(args: {
     },
     {
       id: 'closed', label: 'Closed · 30 d', status: 'closed', value: recent ? String(recent.length) : '—',
-      hint: recent ? `${euros(credited!.cents)} credited · ${waived} waived` : reading,
+      hint: recent ? `${stakeSaid(credited!.cents, 'credited')} · ${waived} waived` : reading,
     },
   ]
 }
@@ -449,7 +455,7 @@ export function bulkWords(answer: unknown, to: PageMove, names: ReadonlyMap<stri
 /** What a selection is worth: "2 of 6 · €909.40". */
 export function selectionWords(picked: readonly ProblemRow[], total: number | null): string {
   const st = stakeOf(picked)
-  return `${picked.length} of ${total ?? picked.length} · ${euros(st.cents)}`
+  return `${picked.length} of ${total ?? picked.length} · ${Number.isNaN(st.cents) ? 'value hidden' : euros(st.cents)}`
 }
 
 /** The row's name in a dialog or a skipped list: "PO-2026-0412 · Short · Packing list says 8 · €85.00". */
@@ -496,7 +502,7 @@ export const CSV_COLUMNS = [
   { key: 'shipment', header: 'Shipment', value: (r: ProblemRow) => r.shipmentName },
   { key: 'po', header: 'PO', value: (r: ProblemRow) => r.poNumber ?? '' },
   { key: 'supplier', header: 'Supplier', value: (r: ProblemRow) => r.supplier ?? '' },
-  { key: 'eur', header: 'At stake (EUR)', value: (r: ProblemRow) => (r.euroCents == null ? '' : (r.euroCents / 100).toFixed(2)) },
+  { key: 'eur', header: 'At stake (EUR)', value: (r: ProblemRow) => (r.euroCents == null ? '' : Number.isNaN(r.euroCents) ? HIDDEN_WORD : (r.euroCents / 100).toFixed(2)) },
   { key: 'status', header: 'Status', value: (r: ProblemRow) => r.pill.word },
   { key: 'reported', header: 'Reported', value: (r: ProblemRow) => r.item.reportedAt },
   { key: 'note', header: 'Resolution note', value: (r: ProblemRow) => r.note ?? '' },

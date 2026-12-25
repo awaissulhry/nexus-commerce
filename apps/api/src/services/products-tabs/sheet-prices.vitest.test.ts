@@ -42,6 +42,35 @@ describe('a family whose sizes cost different money', () => {
     for (const p of pages) for (const m of p.marks) expect(m.y >= 0 && m.y + ('h' in m ? m.h : 0) <= p.h + 0.01).toBe(true)
   })
 })
+describe('nothing leaves its place', () => {
+  const long = 'Giacca da moto Donaudampfschifffahrtsgesellschaft Storm Touring Impermeabile con Protezioni Omologate CE Livello 2'
+  const loaded = (prices: number): SheetProduct => ({
+    ...product({ Nero: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [i === 11 ? '46/48 lang' : `T${i}`, 12_345_678 + Math.min(i, prices) * 100])), 'Nero/Antracite/Giallo fluo': Object.fromEntries(Array.from({ length: 12 }, (_, i) => [i === 11 ? '46/48 lang' : `T${i}`, 12_345_678 + Math.min(i, prices) * 100])) }, 12_345_678),
+    name: same(long), lead: same(`${long}. ${long}.`), bullets: { it: Array(6).fill(long), en: Array(6).fill(long), de: Array(6).fill(long), fr: Array(6).fill(long), es: Array(6).fill(long) }, url: 'https://x.example', boxes: Array.from({ length: 4 }, () => ({ head: same('Protezione certificata'), sub: same('EN 17092-3') })),
+  })
+  it('🔴 eleven other prices, a long name and six points: nothing runs over the boxes, the code, the foot or the edge', () => {
+    for (const who of ['PUBLIC', 'SHOPS'] as const) for (const prices of [3, 11]) for (const lang of ['it', 'fr'] as const) {
+      const pages = sheetPages([loaded(prices)], { ...ASK, kind: 'SHEET', who, lang }, { name: 'Testa', mail: 'a@b.example', logo: null }, measure, qr, new Date('2026-12-25T10:00:00Z'))
+      const said = pages.flatMap((p) => p.marks.flatMap((m) => (m.k === 'text' ? [m.t] : [])))
+      for (let i = 1; i <= Math.min(prices, 10); i++) expect(said.some((t) => t.includes(`T${i} `)), `T${i}`).toBe(true)
+      for (const page of pages) {
+        const texts = page.marks.flatMap((m) => (m.k === 'text' ? [m] : [])), foot = Math.max(...texts.map((m) => m.y)), code = page.marks.find((m) => m.k === 'qr')
+        for (const m of page.marks) if (m.k === 'box' || m.k === 'photo' || m.k === 'bars') expect(m.y + m.h).toBeLessThanOrEqual(foot)
+        expect(texts.filter((m) => m.y > foot - 8 && m.y < foot - 0.01).map((m) => m.t)).toEqual([])
+        // Two lines of the same column never closer than their letters are high.
+        for (const [i, a] of texts.entries()) for (const b of texts.slice(i + 1)) if (Math.abs(a.x - b.x) < 1 && !a.a && !b.a) expect(Math.abs(a.y - b.y), `${a.t} / ${b.t}`).toBeGreaterThan(Math.min(a.z, b.z) * 0.9)
+        if (code && code.k === 'qr') for (const m of page.marks) if (m.k === 'box' && m.w < 400) expect(m.y + m.h <= code.y || m.x + m.w <= code.x).toBe(true)
+      }
+    }
+  })
+  it('🔴 on the inside list a long size never lies on the pieces beside it', () => {
+    const p = loaded(0); for (const c of p.colours) for (const z of c.sizes) z.here = 12_345
+    const pages = sheetPages([p], { ...ASK, who: 'INSIDE' }, { name: 'Testa', mail: null, logo: null }, measure, qr, new Date('2026-12-25T10:00:00Z'))
+    const texts = pages.flatMap((page) => page.marks.flatMap((m) => (m.k === 'text' ? [m] : []))), sizes = texts.filter((m) => m.t.startsWith('46/48'))
+    expect(sizes.length).toBeGreaterThan(0)
+    for (const m of sizes) { const beside = texts.filter((o) => o.t === '12345' && Math.abs(o.y - m.y) < 0.5 && o.x > m.x).sort((a, b) => a.x - b.x)[0]; expect(m.t).toBe('46/48 lang'); expect(m.x + measure(m.t, m.z, true)).toBeLessThan(beside.x - measure('12345', beside.z, false)) }
+  })
+})
 describe('the price of the family', () => {
   it('🔴 it is a price that a size really has: the one of the main product, else the most frequent, the lower of two', () => {
     expect(familyPrice(16_990, [16_990, 17_990])).toBe(16_990)

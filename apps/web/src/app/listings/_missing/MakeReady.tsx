@@ -91,6 +91,7 @@ export function MakeReady({ id, spot, name, held, onClose, onChanged, onPublish 
                 <div>
                   {view.category!.current && !view.facts.length ? null : options.map((o) => <RadioCard key={o.id} name="cat" title={o.name} description={[o.path.split(/\s*[›>]\s*/).slice(0, -1).join(' › '), o.of ? `${o.like} of ${o.of} like this one ${o.like === 1 ? 'is' : 'are'} here` : ''].filter(Boolean).join(' · ') || undefined} checked={(cat?.id ?? view.category!.current?.id) === o.id} selected={(cat?.id ?? view.category!.current?.id) === o.id} onChange={() => setCat(o)} />)}
                   {!options.length && <span className={s.quiet}>No product like this one is on {view.place} yet, so Nexus has no suggestion.</span>}
+                  {view.channel === 'AMAZON' && <p className={s.note}>A product has one kind on Amazon. What you choose here counts for this product on ALL Amazon markets, not only on {view.place}.</p>}
                   {seek === null ? <Button variant="link" size="sm" onClick={() => setSeek('')}>Look for {options.length ? 'another' : 'a'} category</Button> : (
                     <div className={s.seek}>
                       <Input size={size} touch={narrow} autoFocus type="search" leadingIcon={<Search size={13} aria-hidden />} aria-label="Look for a category" placeholder={view.channel === 'EBAY' && view.market === 'DE' ? 'Motorradhose…' : 'What is it?'} value={seek} onChange={(e) => setSeek(e.target.value)} />

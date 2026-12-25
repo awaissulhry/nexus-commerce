@@ -108,14 +108,22 @@
 .nds-topbar-search-compact { display: none; }
 @media (max-width: 719px) {
   .nds-topbar-context { display: none; }
-  .nds-topbar-search { flex: 1; min-width: 0; padding-inline: var(--nds-space-8); }
+  /* The five controls keep their 44 px; the name of the business takes what is left. Measured at 390 px: the search button had 24 px
+     and lay half under the business switch. The line between the controls and the house before the name go. */
+  .nds-topbar-search { flex: 1 0 44px; justify-content: flex-end; padding-inline: 0; }
+  .nds-topbar-utility > .nds-tdivider { display: none; }
+  .nds-topbar .nds-topbar-utility { flex: 0 1 auto; min-width: 0; }
+  .nds-topbar .nds-topbar-utility > .nds-menu-wrap { flex: 0 1 auto; min-width: 0; }
+  .nds-topbar .nds-topbar-utility > .nds-menu-wrap > .nds-btn { max-width: 100%; padding-inline: var(--nds-space-10); }
+  .nds-topbar .nds-topbar-utility > .nds-menu-wrap > .nds-btn > svg { flex: none; }
+  .nds-topbar .nds-topbar-utility > .nds-menu-wrap > .nds-btn > svg:first-child { display: none; }
   .nds-topbar-search > .nds-searchtrigger { display: none; }
   .nds-topbar-search-compact { display: flex; }
   .nds-topbar .nds-topbar-utility { gap: var(--nds-space-4); padding-inline: var(--nds-space-8); }
   /* The business name in the profile switcher. This rule named `.nds-topbar-profile-name`, a class no element carries
      (the name is ProfileSwitcher's CSS-module `.name`, `min(22vw, 14rem)`), so it never applied (2026-10-26). It now
      names the switcher trigger's one text span: the Menu's button, the only menu in the utility region. */
-  .nds-topbar .nds-topbar-utility > .nds-menu-wrap > .nds-btn > span { max-inline-size: var(--nds-space-48); }
+  .nds-topbar .nds-topbar-utility > .nds-menu-wrap > .nds-btn > span { min-inline-size: 0; max-inline-size: 9rem; }
   /* R11 (Outbound v2, 2026-12-11): every top-bar control is a 44 px touch target on a phone (search, business, theme,
      bell were 28–31 px). The bar is 55 px tall, so nothing grows; the five fit 390 px with room. */
   .nds-topbar .nds-tbtn,

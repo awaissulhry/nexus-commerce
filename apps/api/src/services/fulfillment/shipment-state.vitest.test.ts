@@ -109,7 +109,7 @@ describe('moveShipment — the conditional write', () => {
   it('B1 — a move to ON_HOLD or CANCELLED takes the shipment out of its pick batch; other moves leave it there', async () => {
     const { client, updateMany } = fakeClient(1)
     await moveShipment({ id: 'test-shp-4', from: 'DRAFT', to: 'ON_HOLD', data: { heldReason: 'test' }, client })
-    expect(updateMany).toHaveBeenLastCalledWith({ where: { id: 'test-shp-4', status: 'DRAFT' }, data: { heldReason: 'test', pickBatchId: null, status: 'ON_HOLD' } })
+    expect(updateMany).toHaveBeenLastCalledWith({ where: { id: 'test-shp-4', status: 'DRAFT', labelAttemptId: null }, data: { heldReason: 'test', pickBatchId: null, status: 'ON_HOLD' } })
     await moveShipment({ id: 'test-shp-4', from: 'READY_TO_PICK', to: 'CANCELLED', client })
     expect(updateMany).toHaveBeenLastCalledWith({ where: { id: 'test-shp-4', status: 'READY_TO_PICK' }, data: { pickBatchId: null, status: 'CANCELLED' } })
     await moveShipment({ id: 'test-shp-4', from: 'PICKED', to: 'PACKED', client })

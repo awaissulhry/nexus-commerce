@@ -287,7 +287,7 @@ describe('product family actions against the production Prisma schema', () => {
     await expect(createAlias({ productId: 'child', channel: 'EBAY', marketplace: 'IT', accountId: 'account' })).rejects.toMatchObject({ statusCode: 404 })
     expect(await prisma.productListingAlias.count()).toBe(0)
   })
-  it('🔴 a lost race starts again from the top, up to four times; then the person is told to reload', async () => {
+  it('🔴 a lost race starts again from the top, up to seven times; then the person is told to reload', async () => {
     const lost = (code: string, meta?: object) => Object.assign(new Error('serialization'), { code, meta })
     let runs = 0
     const twice = relationshipTransaction(async tx => {
@@ -303,7 +303,7 @@ describe('product family actions against the production Prisma schema', () => {
     expect([await twice, runs, (await row('standalone')).version]).toEqual([3, 3, 4])
     runs = 0
     await expect(relationshipTransaction(async () => { runs++; throw lost('P2034') })).rejects.toMatchObject({ statusCode: 409, message: expect.stringContaining('Reload') })
-    expect(runs).toBe(4)
+    expect(runs).toBe(7)
   })
   it('🔴 what a person really changed is never done again: a rule that says no says it once', async () => {
     let runs = 0

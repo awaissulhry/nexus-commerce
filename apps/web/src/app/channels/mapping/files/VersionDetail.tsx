@@ -10,6 +10,7 @@
  * Only a DRAFT changes. An ACTIVE or RETIRED version is read-only; "New version from this" is the way
  * to change one (the server refuses an edit to it with 409, and that sentence is shown as it is).
  */
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Download, Search } from 'lucide-react'
 import {
@@ -303,16 +304,16 @@ export function VersionDetail({ setId, sets, stores = [], onSelect, onListChange
 
         <div className={styles.actions}>
           <Button size="sm" variant="primary" disabled={busy != null} onClick={() => void makeVersion()}>
-            {busy === 'version' ? 'Making a new version…' : 'New version from this'}
+            <SteadyWords now={busy === 'version' ? 'Making a new version…' : 'New version from this'} all={['Making a new version…', 'New version from this']} />
           </Button>
           {(set.status === 'DRAFT' || set.status === 'RETIRED') && (
             <Button size="sm" variant="success" disabled={busy != null || blocker != null} aria-describedby={blocker ? `${set.id}-blocker` : undefined} onClick={() => void activate()}>
-              {busy === 'checkActivate' ? 'Checking…' : busy === 'activate' ? 'Activating…' : 'Activate'}
+              <SteadyWords now={busy === 'checkActivate' ? 'Checking…' : busy === 'activate' ? 'Activating…' : 'Activate'} all={['Checking…', 'Activating…', 'Activate']} />
             </Button>
           )}
           {(set.status === 'ACTIVE' || set.status === 'DRAFT') && (
             <Button size="sm" variant="danger-outline" disabled={busy != null} onClick={() => void retire()}>
-              {busy === 'checkRetire' ? 'Checking…' : busy === 'retire' ? 'Retiring…' : 'Retire'}
+              <SteadyWords now={busy === 'checkRetire' ? 'Checking…' : busy === 'retire' ? 'Retiring…' : 'Retire'} all={['Checking…', 'Retiring…', 'Retire']} />
             </Button>
           )}
           <Button size="sm" disabled={busy != null || cannotExport != null} aria-describedby={cannotExport ? `${set.id}-export` : undefined} onClick={() => setExporting(true)}>

@@ -432,7 +432,7 @@ async function planSale(args: Record<string, unknown>, ctx: ToolContext) {
   // A sale price is money in one currency too (ending a sale is not).
   const gate = to.value == null ? null : moneyCurrencyGate(read.coordinates, args.targets as MatrixVerbTarget[], currencyArg(args), 'A sale price')
   if (gate && 'error' in gate) return { error: gate.error }
-  const cells: Array<{ rowId: string; sku: string; coordinateKey: string; from: SaleValue; to: SaleValue; version: number; listingId: string }> = []
+  const cells: Array<{ rowId: string; sku: string; coordinateKey: string; from: SaleValue; to: SaleValue; note?: string; version: number; listingId: string }> = []
   const refused: Array<{ sku: string; coordinateKey: string; reason: string }> = []
   for (const t of args.targets as MatrixVerbTarget[]) {
     const row = read.rows.find((r) => r.id === t.rowId)
@@ -448,7 +448,14 @@ async function planSale(args: Record<string, unknown>, ctx: ToolContext) {
   // Said before a person is asked: a sale that is not lower than the 30 days before it is no discount, and the door refuses it.
   const high = await noDiscount(cells.flatMap((c) => (to.value !== null && to.start && (c.from.value !== to.value || c.from.start !== to.start) ? [{ listingId: c.listingId, saleCents: Math.round(to.value * 100), firstDay: to.start }] : [])))
   for (const c of cells) if (high.has(c.listingId)) refused.push({ sku: c.sku, coordinateKey: c.coordinateKey, reason: `This is no discount by the EU rule: ${notLowerPart(high.get(c.listingId)!, read.coordinates.find((x) => x.key === c.coordinateKey)?.currency ?? '')}` })
-  return { family, cells: cells.filter((c) => !high.has(c.listingId)), refused }
+  const good = cells.filter((c) => !high.has(c.listingId))
+  // A sale under a floor typed in other money is a question: the preview says it, and the approval is the yes.
+  if (to.value !== null && good.length) {
+    const typed = new Map((await prisma.product.findMany({ where: { id: { in: good.map((c) => c.rowId) }, OR: [{ minPrice: { not: null } }, { maxPrice: { not: null } }] }, select: { id: true, minPrice: true, maxPrice: true } })).map((p) => [p.id, priceBoundsOf(p)]))
+    const say = typed.size ? await limitsSayToday() : null
+    if (say) for (const c of good) { const own = typed.get(c.rowId), note = own && c.from.value !== to.value ? say(to.value, own, read.coordinates.find((x) => x.key === c.coordinateKey)?.currency ?? null) : null; if (note) c.note = note }
+  }
+  return { family, cells: good, refused }
 }
 
 /**
@@ -474,7 +481,7 @@ async function priceVerbFacts(familyId: string, changes: readonly VerbChange[], 
   return listingPlanFacts(await listingPriceFacts(ids), sets, { keep: (key) => key.endsWith(':sale'), context: false })
 }
 
-type SaleCell = { rowId: string; sku: string; coordinateKey: string; from: SaleValue; to: SaleValue; version?: number }
+type SaleCell = { rowId: string; sku: string; coordinateKey: string; from: SaleValue; to: SaleValue; note?: string; version?: number }
 type SalePreview = { verb?: unknown; changes?: SaleCell[]; basisOn?: unknown; planFacts?: PlanFacts }
 const sameSale = (a: Partial<SaleValue> | undefined, b: Partial<SaleValue> | undefined) =>
   (a?.value ?? null) === (b?.value ?? null) && (a?.start ?? null) === (b?.start ?? null) && (a?.end ?? null) === (b?.end ?? null)
@@ -739,7 +746,7 @@ const setListingPrice: AgentTool = {
     if ('error' in cells) return { ok: false, error: cells.error ?? 'Nothing changed.' }
     const { writeMatrixCells } = await matrixWrite()
     // Each cell at its version: one that moved in between is a conflict, never overwritten.
-    const out = await writeMatrixCells(doorFor(family.id, ctx), cells.writes.map(({ change: c, version }) => ({ rowId: c.rowId, coordinateKey: c.coordinateKey, cell: 'salePrice' as const, value: c.to, expectedVersion: version })))
+    const out = await writeMatrixCells(doorFor(family.id, ctx), cells.writes.map(({ change: c, version }) => ({ rowId: c.rowId, coordinateKey: c.coordinateKey, cell: 'salePrice' as const, value: c.to, expectedVersion: version, ...(c.note ? { yes: true as const } : {}) })))
     const applied = out.results.filter((r) => r.outcome === 'applied')
     const refused = out.results.filter((r) => r.outcome !== 'applied' && r.outcome !== 'noop')
     if (!applied.length) return { ok: false, error: `Nothing changed: ${refused.slice(0, 10).map((r) => `${r.coordinateKey}: ${r.reason ?? r.outcome}`).join(' · ')}` }

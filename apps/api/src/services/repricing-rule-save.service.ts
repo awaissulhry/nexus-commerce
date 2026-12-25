@@ -102,7 +102,7 @@ async function boundsCheck(draft: PriceRuleConfig, bounds: PriceBounds): Promise
   let currency: string
   try { currency = await marketCurrency(draft.channel, draft.marketplace) } catch (e) { return { refusal: (e as Error).message, note: '', applied: false } }
   const master = masterCurrency()
-  if (!boundsApply(currency, master)) return { refusal: null, note: `${draft.channel} ${draft.marketplace} prices in ${currency}; the product's floor and ceiling are in ${master}, so they are not compared (never converted).`, applied: false }
+  if (!boundsApply(currency, master)) return { refusal: null, note: `${draft.channel} ${draft.marketplace} prices in ${currency}; the product's floor and ceiling are in ${master}. A price of this rule that is under that floor or over that ceiling, with the rate of the day, is not written.`, applied: false }
   const { minPrice, maxPrice } = bounds
   if (minPrice != null && maxPrice != null && minPrice > maxPrice) return { refusal: `the product's pricing floor (${minPrice.toFixed(2)}) is above its ceiling (${maxPrice.toFixed(2)}): fix the two on the product first`, note: '', applied: true }
   if (minPrice != null && draft.minPrice < minPrice) return { refusal: `its minimum ${draft.minPrice.toFixed(2)} is below the product's pricing floor of ${minPrice.toFixed(2)}: refused, never clamped`, note: '', applied: true }

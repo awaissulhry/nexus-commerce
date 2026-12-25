@@ -53,7 +53,7 @@ export function MyAccount({ me }: { me: Me | null }) {
         <SetCard title="Profile" used="Your name stands on each change you make">
           <Photo me={me} name={name} onSaved={(photo) => { void saveProfile(all({ avatarUrl: photo })).then(() => { router.refresh(); done(photo ? 'Your photo is saved.' : 'Your photo is gone.', async () => { await saveProfile(all({ avatarUrl: me.photo })); router.refresh(); return null }) }) }} onFailed={failed} />
           <div id="set-my-name"><Field label="Your name"><Input value={name} maxLength={80} autoComplete="name" onChange={(e) => setName(e.target.value)} fieldClassName={s.wide} /></Field></div>
-          <div id="set-my-mail"><Field label="Your e-mail" hint="You sign in with it. Only the owner of the business can change it"><Input value={me.email} readOnly fieldClassName={s.wide} /></Field></div>
+          <div id="set-my-mail"><Field label="Your e-mail" hint="You sign in with it. Nexus cannot change it yet"><Input value={me.email} readOnly fieldClassName={s.wide} /></Field></div>
           <NotInUse id="my-phone" label="Phone" value={me.phone || 'None'} />
           <NotInUse id="my-language" label="Language and date" value={[me.language, me.dateFormat, me.timezone].filter(Boolean).join(', ') || 'English'} />
           <NotInUse id="my-hours" label="Working hours" value={me.workFrom && me.workTo ? `${me.workFrom} to ${me.workTo}` : 'None'} />

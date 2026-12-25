@@ -30,6 +30,9 @@ type Cell = ICellRendererParams<CheckRow>
 const ROW_ID = (p: { data: CheckRow }) => p.data.id
 const SELECTION = gridSelection<CheckRow>({ selectAll: 'filtered' }) as NexusGridProps<CheckRow>['rowSelection']
 const UNDO_MS = 60_000
+/** More rows than this scroll inside the list, so that the year-end value below stays near; the phone shows this many. */
+const ROWS_OPEN = 10
+const LIST_HEIGHT = 460
 const n = (v: number) => v.toLocaleString('en-GB')
 
 const ProductCell = memo(function ProductCell({ data }: Cell) {
@@ -107,17 +110,19 @@ export function LayerCheckSection({ phone, writeHeld, onChanged }: { phone: bool
   else if (phone) {
     body = (
       <ul className={s.plainList} aria-label="Products whose cost layers differ">
-        {rows.map((r) => (
+        {rows.slice(0, ROWS_OPEN).map((r) => (
           <li key={r.id}>
             <span><b>{r.name}</b> · {r.sku}</span>
             <span className={s.listNums}>Nexus {n(nexusSays(r))} · layers {n(r.layers)} · <Tag tone="warning">{differenceWords(r)}</Tag></span>
           </li>
         ))}
+        {all && all.length > ROWS_OPEN && <li className={s.muted}>And {n(all.length - ROWS_OPEN)} more. Put them right on a computer.</li>}
       </ul>
     )
   } else {
+    const long = rows.length > ROWS_OPEN
     body = (
-      <NexusGrid<CheckRow> domLayout="autoHeight" rows="two-line" density="compact" rowData={rows} getRowId={ROW_ID} columnDefs={COLUMNS} defaultColDef={COLDEF}
+      <NexusGrid<CheckRow> key={long ? 'long' : 'short'} domLayout={long ? 'normal' : 'autoHeight'} height={LIST_HEIGHT} rows="two-line" density="compact" rowData={rows} getRowId={ROW_ID} columnDefs={COLUMNS} defaultColDef={COLDEF}
         rowSelection={writeHeld ? undefined : SELECTION} onSelectionChanged={onSelectionChanged} suppressCellFocus={false} />
     )
   }

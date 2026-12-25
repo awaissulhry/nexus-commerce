@@ -31,7 +31,12 @@ export function CompanyForm() {
   const set = <K extends CompanyField>(key: K, value: CompanyValues[K]) => { setDraft((d) => d && { ...d, [key]: value }); setWrong((w) => (w[key] ? { ...w, [key]: undefined } : w)) }
   const save = useCallback(async () => {
     if (!view || !draft) return
-    const { data, error: no, body } = await send<CompanyView>('PATCH', '/settings/company', { version: view.version, values: Object.fromEntries(changed.map((k) => [k, draft[k]])) })
+    const { data, error: no, body, status } = await send<CompanyView>('PATCH', '/settings/company', { version: view.version, values: Object.fromEntries(changed.map((k) => [k, draft[k]])) })
+    if (status === 409) {
+      // Somebody was faster: their values come in, and what this person typed stays on top of them.
+      const fresh = await get<CompanyView>('/settings/company')
+      if (fresh.data) { setView(fresh.data); setDraft({ ...fresh.data.values, ...Object.fromEntries(changed.map((k) => [k, draft[k]])) } as CompanyValues); throw new Error('Somebody else saved the company in between. What you typed still stands here. Look at it, then save again.') }
+    }
     if (!data) { setWrong((body as { fields?: typeof wrong } | null)?.fields ?? {}); throw new Error(no) }
     const before = view.values, keys = changed
     take(data)
@@ -99,6 +104,7 @@ export function CompanyForm() {
         </SetCard>
         <SetCard title="Defaults">
           <div id="set-market"><Field label="Main market" hint="New products start here" error={wrong.market}><Listbox ariaLabel="Main market" width="100%" value={draft.market} onChange={(v) => set('market', v)} options={[{ value: '', label: 'None' }, ...(MARKETS.includes(draft.market) || !draft.market ? MARKETS : [draft.market, ...MARKETS]).map((x) => ({ value: x, label: countryLabel(x) }))]} /></Field></div>
+          {text('payOnDelivery', 'Pay on delivery is called', 'The name in your shop, for example Contrassegno. Several: put a comma between them. Nexus then does not call such an order “Not paid yet”.')}
           <div id="set-timezone" className={c.approval}>
             <Field label="Time zone" hint={clockWords(view.clock)} error={wrong.timeZone}><Listbox ariaLabel="Time zone" width="100%" searchable value={draft.timeZone} onChange={(v) => set('timeZone', v)} options={zones} /></Field>
             {moves && <Banner tone="warning" title={moves.title}>{moves.text}</Banner>}

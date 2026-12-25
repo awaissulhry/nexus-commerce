@@ -94,6 +94,8 @@
 /* The bar's button is the page's one big button: 48 px, as on the other pages. */
 .onlyPhone { display: contents; --nds-density-control-h-primary: var(--nds-space-48); }
 .onlyWide { display: none; }
+/* What did not work, in the bar above its button. */
+.barProblem { display: block; padding: var(--nds-space-6) var(--nds-space-10); border-radius: var(--nds-radius-lg); background: var(--nds-danger-soft); color: var(--nds-danger-text); font-size: var(--nds-font-size-base); }
 
 /* Choose a business: one press on the row opens it. */
 .business { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-4); padding-inline-end: var(--nds-space-8); }

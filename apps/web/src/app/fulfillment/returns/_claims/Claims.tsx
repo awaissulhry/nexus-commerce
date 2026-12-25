@@ -11,6 +11,8 @@ import { Banner, EmptyState, Field, Modal, Thumbnail, useNarrow } from '@/design
 import { LiveNote } from '@/design-system/patterns'
 import { Button, FilterChip, Input, Skeleton, Tag } from '@/design-system/primitives'
 import { amountError, typedCents } from '@/lib/typed-money'
+import { Hidden } from '../../../_shared/hidden/Hidden'
+import { SteadyWords } from '../../../_shared/steady-words/SteadyWords'
 import { AreaPage } from '../../_area/AreaShell'
 import { useAnswer } from '../../../insights/_lib/useAnswer'
 import { clock } from '../../../channels/_lib/words'
@@ -32,6 +34,9 @@ import s from './claims.module.css'
 const KEYS = ['state', 'id', 'for'] as const
 const path = (id: string, what = '') => `${DESK}/claims/${encodeURIComponent(id)}${what}`
 const productWords = (row: ClaimRow) => (row.product ? [row.product.name.split(',')[0], row.product.size].filter(Boolean).join(' ') : 'No product')
+
+/** The sum of a claim. A claim against Amazon for our own goods is worth what they cost us: not for everybody. */
+const Sum = ({ row }: { row: ClaimRow }) => (row.amountHidden ? <Hidden /> : <b>{cash(row.amount)}</b>)
 
 export function Claims() {
   const { authed, live, tick, refresh, has, now } = useReturns()
@@ -61,13 +66,13 @@ export function Claims() {
   }, [rows, id, go])
   const look = () => run(async () => { const answer = await press<{ found?: number; made?: number }>(`${DESK}/claims/look`); if (answer.error) { told.fail(answer.error); return } changedReturn(null); told.done('Nexus looked in your returns, the money lists and the tracking.') })
 
-  const lookButton = <Button size={narrow ? 'md' : 'sm'} touch={narrow} heldReason={busy ? 'Looking…' : has('returns.process') ? null : 'You do not have the right for this. Ask the owner.'} onClick={() => void look()}><Search size={13} aria-hidden /> {busy ? 'Looking…' : 'Look for claims'}</Button>
+  const lookButton = <Button size={narrow ? 'md' : 'sm'} touch={narrow} heldReason={busy ? 'Looking…' : has('returns.process') ? null : 'You do not have the right for this. Ask the owner.'} onClick={() => void look()}><Search size={13} aria-hidden /> <SteadyWords now={busy ? 'Looking…' : 'Look for claims'} all={['Look for claims', 'Looking…']} /></Button>
   return (
     <AreaPage title="Claims" actions={<>{lookButton}<LiveNote updatedAt={read.at} live={live} pollSeconds={60} failed={!!read.error && !!view} reading={read.reading} onRefresh={refresh} /></>}>
       <div className={s.page} data-returns-grow="">
         <div className={s.top}>
           <div className={s.chips} role="group" aria-label="Views">{(Object.keys(CLAIM_STATES) as ClaimState[]).map((one) => <FilterChip key={one} pressed={state === one} count={view ? view.counts[one] : '…'} onClick={() => go({ state: one === 'send' ? null : one, id: null })}>{CLAIM_STATES[one]}</FilterChip>)}</div>
-          {view && <span className={s.sums}><span data-tone={view.sums.endsIn7Days > 0 ? 'danger' : undefined}><b>{eur(view.sums.endsIn7Days)}</b> ends in 7 days</span><span><b>{eur(view.sums.toAsk)}</b> to ask for</span><span><b>{eur(view.sums.sent)}</b> sent</span><span><b>{eur(view.sums.came90Days)}</b> came in 90 days</span></span>}
+          {view && <span className={s.sums}><span data-tone={view.sums.endsIn7Days > 0 ? 'danger' : undefined}><b>{eur(view.sums.endsIn7Days)}</b> ends in 7 days</span><span><b>{eur(view.sums.toAsk)}</b> to ask for</span><span><b>{eur(view.sums.sent)}</b> sent</span><span><b>{eur(view.sums.came90Days)}</b> came in 90 days</span>{view.sumsHidden && <span>and claims with a sum that is <Hidden /></span>}</span>}
         </div>
         {read.error && view && <Banner tone="warning" title={`Could not refresh. Last read ${read.at ? clock(new Date(read.at)) : 'at the start'}`} action={<Button size="sm" onClick={read.again}>Try again</Button>}>{read.error}</Banner>}
         {view && at.for && !at.id && !wanted && <Banner tone="info" title="No claim is ready for this return" action={<Button size="sm" onClick={() => openReturn(at.for)}>Open the return</Button>}>Nexus looks every night. In the return you can press “Make a claim” now.</Banner>}
@@ -82,7 +87,7 @@ export function Claims() {
                     <Button variant="quiet" className={s.row} aria-current={row.id === id ? 'true' : undefined} onClick={() => pick(row.id)}>
                       <Thumbnail src={row.product?.image ?? null} alt="" size="lg" hoverPreview={false} />
                       <span className={s.words}><span className={s.cut}>{row.title}</span><span className={s.sub}>{row.kind === 'CARRIER' ? <Tag tone="neutral">{row.who}</Tag> : <ChannelMark channel={row.channel} market={row.market} />}<span className={s.cut}>{CLAIM_KINDS[row.kind].short} · {productWords(row)}</span></span></span>
-                      <span className={s.end}><b>{cash(row.amount)}</b><Due row={row} /></span>
+                      <span className={s.end}><Sum row={row} /><Due row={row} /></span>
                     </Button>
                   </li>
                 ))}
@@ -125,7 +130,7 @@ function One({ claim, touch, now, canWork, onGone }: { claim: ClaimDetail; touch
       <div className={s.head}>
         <Thumbnail src={row.product?.image ?? null} alt="" size="lg" />
         <div className={s.words}><h2>{row.title}</h2><span className={s.sub}><span className={s.cut}>{[CLAIM_KINDS[row.kind].name, [productWords(row), row.product?.colour].filter(Boolean).join(', '), row.order && `order ${row.order.number}`].filter(Boolean).join(' · ')}</span></span></div>
-        <span className={s.end}><b>{cash(row.amount)}</b><Due row={row} long /></span>
+        <span className={s.end}><Sum row={row} /><Due row={row} long /></span>
       </div>
       <div className={s.body}>
         <div className={s.step}>
@@ -143,7 +148,7 @@ function One({ claim, touch, now, canWork, onGone }: { claim: ClaimDetail; touch
           <h3 className={s.h}>{over ? claim.result?.words ?? 'It is over' : sent ? 'Did the money come?' : row.state === 'early' ? 'It is too early to send it' : 'Tell Nexus that you sent it'}</h3>
           <div className={s.send}>
             {over ? <>{claim.result && <span className={s.sub}>{moment(claim.result.at, now)}</span>}{acts.again === null && <Button size={size} touch={touch} heldReason={held(null)} onClick={() => void say({ act: 'again' }, 'It stands in “To send” again.')}>Ask once more</Button>}</>
-              : sent ? <><Button size={size} touch={touch} variant="primary" heldReason={held(acts.result)} onClick={() => void say({ act: 'paid' }, `${cash(row.amount)} came.`)}>Yes, it came</Button><Button size={size} touch={touch} heldReason={held(acts.result)} onClick={() => setPart('')}>Only a part</Button><Button size={size} touch={touch} heldReason={held(acts.result)} onClick={() => void say({ act: 'no' }, 'Noted: they said no.')}>They said no</Button>{claim.sent && <span className={s.sub}>Sent {moment(claim.sent.at, now)}{claim.sent.by ? ` by ${claim.sent.by}` : ''}{claim.sent.caseNumber ? ` · case ${claim.sent.caseNumber}` : ''}</span>}</>
+              : sent ? <><Button size={size} touch={touch} variant="primary" heldReason={held(acts.result)} onClick={() => void say({ act: 'paid' }, `${row.amountHidden ? 'The whole sum' : cash(row.amount)} came.`)}>Yes, it came</Button><Button size={size} touch={touch} heldReason={held(acts.result)} onClick={() => setPart('')}>Only a part</Button><Button size={size} touch={touch} heldReason={held(acts.result)} onClick={() => void say({ act: 'no' }, 'Noted: they said no.')}>They said no</Button>{claim.sent && <span className={s.sub}>Sent {moment(claim.sent.at, now)}{claim.sent.by ? ` by ${claim.sent.by}` : ''}{claim.sent.caseNumber ? ` · case ${claim.sent.caseNumber}` : ''}</span>}</>
                 : <><Button size={size} touch={touch} heldReason={held(acts.sent)} onClick={() => void say({ act: 'sent', caseNumber: number.trim() || null }, `${row.title}: noted as sent.`)}><Check size={13} aria-hidden /> I have sent it</Button><span className={s.case}><Input size={size} value={number} maxLength={80} onChange={(e) => setNumber(e.target.value)} placeholder="Case number, if you have one" aria-label="Case number" /></span><span className={s.sub}>{row.kind === 'CARRIER' || row.kind === 'EBAY_REPORT' ? 'Come back here when the money came' : 'We look in the money list of Amazon every day'}</span></>}
           </div>
         </div>
@@ -157,7 +162,7 @@ function One({ claim, touch, now, canWork, onGone }: { claim: ClaimDetail; touch
         </span>
       </div>
       {part !== null && (
-        <Modal open onClose={() => setPart(null)} size="sm" sheet title="How much came?" subtitle={`You asked for ${cash(row.amount)}`} footer={<><Button onClick={() => setPart(null)}>Not now</Button><Button variant="primary" heldReason={held(amountError(part) ?? (typedCents(part) ? null : 'Type the sum'))} onClick={() => void say({ act: 'part', cents: typedCents(part) }, `${moneySign(row.amount?.currency ?? 'EUR')}${part} came.`)}>Note it</Button></>}>
+        <Modal open onClose={() => setPart(null)} size="sm" sheet title="How much came?" subtitle={row.amountHidden ? 'The sum you asked for is hidden for you' : `You asked for ${cash(row.amount)}`} footer={<><Button onClick={() => setPart(null)}>Not now</Button><Button variant="primary" heldReason={held(amountError(part) ?? (typedCents(part) ? null : 'Type the sum'))} onClick={() => void say({ act: 'part', cents: typedCents(part) }, `${moneySign(row.amount?.currency ?? 'EUR')}${part} came.`)}>Note it</Button></>}>
           <Field label="Sum" error={amountError(part)}><Input value={part} data-autofocus inputMode="decimal" prefix={moneySign(row.amount?.currency ?? 'EUR')} onChange={(e) => setPart(e.target.value)} /></Field>
         </Modal>
       )}

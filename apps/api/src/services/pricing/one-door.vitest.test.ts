@@ -159,8 +159,12 @@ describe('the old flat files', () => {
     expect(await problems('12.50')).toEqual([{ sku: 'DR-FILE', error: expect.stringContaining('12.50 is below its pricing floor of 15.00') }])
     expect(await problems('2590')).toEqual([{ sku: 'DR-FILE', error: expect.stringContaining('above its pricing ceiling of 40.00') }])
     expect(await problems('0')).toEqual([{ sku: 'DR-FILE', error: expect.stringContaining('a price must be above 0') }])
-    // £12.50 is not under a floor of 15 €.
+    // A floor of 15 € is £12.00 today: £12.50 goes, £11.50 stays out, and a file cannot be asked. A price the listing has already is only carried along.
+    await prisma.fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'GBP', rate: 0.8, asOf: new Date('2026-12-01') } })
     expect(await problems('12.50', 'UK')).toEqual([])
+    expect(await problems('11.50', 'UK')).toEqual([{ sku: 'DR-FILE', error: 'DR-FILE was left out: £11.50 is under your floor of €15.00, that is £12.00 today. A file cannot be asked: set this price in Pricing, there Nexus asks you.' }])
+    await listing('dr-file', 'UK', { price: 11.5, priceOverride: 11.5, followMasterPrice: false })
+    expect(await problems('11.50', 'UK')).toEqual([])
   }))
   it('🔴 the Amazon file: a row with such a price does not go into the file', () => scoped(async () => {
     const { rowsToSend } = await import('../amazon/flat-file-sheet-texts.js')

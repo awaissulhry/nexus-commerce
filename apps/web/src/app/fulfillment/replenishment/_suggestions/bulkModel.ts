@@ -11,7 +11,7 @@
  *   dismissReason              the dismiss dialog's reason list + words → the route's free-text reason
  */
 import {
-  euros, joinDraftOf, orderAsk, orderStepOf, rowValueCents, supplierDrafts, supplierWords,
+  costHidden, euros, joinDraftOf, orderAsk, orderStepOf, rowValueCents, supplierDrafts, supplierWords,
   type ContainerFill, type OpenPoRef, type OrderRaise, type SuggestionRow,
 } from './suggestionsModel'
 
@@ -145,13 +145,13 @@ export function draftTotals(groups: readonly DraftGroup[]): DraftTotals {
     raises += lines.filter(l => l.raise).length
     if (g.kind === 'supplier' && lines.some(l => !l.raise)) pos++
     if (g.kind === 'make') workOrders += lines.length
-    for (const l of lines) { const v = rowValueCents(l.row, l.qty); if (v == null) noCost++; else cents += v }
+    for (const l of lines) { const v = rowValueCents(l.row, l.qty); if (costHidden(l.row)) cents = NaN; else if (v == null) noCost++; else cents += v }
   }
   return { pos, raises, workOrders, skus, leftOut, cents, noCost }
 }
 
 export function groupValueCents(g: DraftGroup): number {
-  return sending(g).reduce((s, l) => s + (rowValueCents(l.row, l.qty) ?? 0), 0)
+  return sending(g).reduce((s, l) => s + (costHidden(l.row) ? NaN : rowValueCents(l.row, l.qty) ?? 0), 0)
 }
 
 const linesOf = (n: number) => `${n} ${n === 1 ? 'line' : 'lines'}`
@@ -172,7 +172,8 @@ export function totalsWords(t: DraftTotals): string {
   if (t.workOrders) parts.push(`${t.workOrders} work ${t.workOrders === 1 ? 'order' : 'orders'}`)
   parts.push(`${t.skus} ${t.skus === 1 ? 'SKU' : 'SKUs'}`)
   if (t.leftOut) parts.push(`${t.leftOut} left out`)
-  parts.push(euros(t.cents) + (t.noCost ? ` + ${t.noCost} without a cost` : ''))
+  // A sum that this person may not see is NaN all along: `euros` says "Hidden".
+  parts.push((Number.isNaN(t.cents) ? 'cost hidden' : euros(t.cents)) + (t.noCost ? ` + ${t.noCost} without a cost` : ''))
   return parts.join(' · ')
 }
 
@@ -282,7 +283,7 @@ export function resultRows(answer: DraftAnswer, groups: readonly DraftGroup[]): 
   const raisedWords = (list: NonNullable<DraftAnswer['raised']>) =>
     `raised: ${list.map(r => `${lines.find(l => l.row.productId === r.productId)?.row.sku ?? r.productId} ${r.from} → ${r.to}`).join(', ')}`
   /** Each PO's own value: the lines this press put on it. */
-  const valueOf = (poId: string) => poLines(answer, groups, poId).reduce((n, l) => n + (rowValueCents(l.row, l.qty) ?? 0), 0)
+  const valueOf = (poId: string) => poLines(answer, groups, poId).reduce((n, l) => n + (costHidden(l.row) ? NaN : rowValueCents(l.row, l.qty) ?? 0), 0)
   for (const po of answer.createdPos) {
     const up = raisedOn(po.id)
     const g = groups.find(x => x.supplierId === po.supplierId)
@@ -307,7 +308,7 @@ export function resultRows(answer: DraftAnswer, groups: readonly DraftGroup[]): 
     rows.push({
       kind: 'wo', id: wo.id, ref: `WO-${wo.id.slice(-4).toUpperCase()}`, forWhom: 'Our workshop',
       detail: `${line?.row.sku ?? wo.productId} · ${wo.quantity} units`,
-      valueCents: line ? rowValueCents(line.row, wo.quantity) : null, email: null, added: false, raisedOnly: false,
+      valueCents: line ? (costHidden(line.row) ? NaN : rowValueCents(line.row, wo.quantity)) : null, email: null, added: false, raisedOnly: false,
     })
   }
   return rows

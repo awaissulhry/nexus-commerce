@@ -118,6 +118,9 @@ export async function fetchEbayOrderById(connectionId: string, orderId: string, 
   })
 }
 
+/** The most orders eBay gives in one answer. */
+const PAGE = 200
+
 interface SyncResult {
   syncId: string
   status: 'SUCCESS' | 'PARTIAL' | 'FAILED'
@@ -153,6 +156,29 @@ export class EbayOrdersService {
     }
   }
 
+  /** One page of orders of one account. */
+  private async fetchEbayOrdersPage(accessToken: string, connectionId: string | null, query: string): Promise<EbayOrder[]> {
+    // L.3.3 — wrap in recordApiCall so every cron tick writes an
+    // OutboundApiCallLog row (latency, status, error bucket). The
+    // SP-API library handles this automatically via instrumentSellingPartner;
+    // eBay uses raw fetch so each callsite needs explicit wrapping.
+    const data = await recordApiCall<{ orders?: EbayOrder[] }>(
+      { channel: 'EBAY', operation: 'getOrders', endpoint: '/sell/fulfillment/v1/order', method: 'GET', triggeredBy: 'cron' },
+      async () => {
+        const response = await ebaySend(connectionId, `https://api.ebay.com/sell/fulfillment/v1/order?${query}`, {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        })
+        if (!response.ok) {
+          const errorBody = await response.text().catch(() => '')
+          throw Object.assign(new Error(`eBay API error ${response.status}: ${errorBody.slice(0, 500)}`), { statusCode: response.status, body: errorBody })
+        }
+        return (await response.json()) as { orders?: EbayOrder[] }
+      },
+    )
+    return data.orders ?? []
+  }
+
   /**
    * Fetch recent eBay orders from the Fulfillment API. Default 7-day
    * window matches the Amazon orders cron — keeps the total volume
@@ -172,43 +198,18 @@ export class EbayOrdersService {
 
       // Every page of these days: until 25 December 2026 only the first 200 orders were read.
       const collected: EbayOrder[] = []
-      for (let offset = 0; ; offset += 200) {
-      const url = `https://api.ebay.com/sell/fulfillment/v1/order?filter=creationdate:[${fromDate}]&limit=200${offset ? `&offset=${offset}` : ''}`
-      // L.3.3 — wrap in recordApiCall so every cron tick writes an
-      // OutboundApiCallLog row (latency, status, error bucket). The
-      // SP-API library handles this automatically via instrumentSellingPartner;
-      // eBay uses raw fetch so each callsite needs explicit wrapping.
-      const data = await recordApiCall<{ orders?: EbayOrder[] }>(
-        {
-          channel: 'EBAY',
-          operation: 'getOrders',
-          endpoint: '/sell/fulfillment/v1/order',
-          method: 'GET',
-          triggeredBy: 'cron',
-        },
-        async () => {
-          const response = await ebaySend(connectionId, url, {
-            method: 'GET',
-            headers: {
-              Authorization: `Bearer ${accessToken}`,
-              'Content-Type': 'application/json',
-            },
-          })
-          if (!response.ok) {
-            const errorBody = await response.text().catch(() => '')
-            const err = new Error(
-              `eBay API error ${response.status}: ${errorBody.slice(0, 500)}`,
-            ) as Error & { statusCode: number; body: string }
-            err.statusCode = response.status
-            err.body = errorBody
-            throw err
-          }
-          return (await response.json()) as { orders?: EbayOrder[] }
-        },
-      )
-      const page = data.orders ?? []
-      collected.push(...page)
-      if (page.length < 200) return collected
+      for (let offset = 0; ; offset += PAGE) {
+        let page: EbayOrder[]
+        try {
+          page = await this.fetchEbayOrdersPage(accessToken, connectionId, `filter=creationdate:[${fromDate}]&limit=${PAGE}${offset ? `&offset=${offset}` : ''}`)
+        } catch (error) {
+          if (!collected.length) throw error
+          // The orders that were read are written; the next run, in 5 minutes, reads all pages again.
+          logger.error('A later page of eBay orders could not be read', { offset, error: error instanceof Error ? error.message : String(error) })
+          return collected
+        }
+        collected.push(...page)
+        if (page.length < PAGE) return collected
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)

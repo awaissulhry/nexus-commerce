@@ -140,6 +140,13 @@
   white-space: normal;
 }
 .subLineWrap > * { white-space: nowrap; }
+/* Longer than the card itself (a SKU of 40 letters): it breaks into the next line. Cut, its size was gone ("…-BLACK-YELLOW-FL"). */
+.subLineWrap > .keep {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 
 /* A phone card's item title: two lines, then "…" (the whole title in its tip), never one cut line (audit r2). */
 .cardTitle {

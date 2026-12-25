@@ -12,6 +12,8 @@ import { ExternalLink, Plus, Trash2 } from 'lucide-react'
 import Link from '@/lib/workspaces/Link'
 import { Banner, SummaryTable } from '@/design-system/components'
 import { Button, Input, Tag } from '@/design-system/primitives'
+import { Hidden } from '../../../_shared/hidden/Hidden'
+import { isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { ReadError } from '../../_ui/ReadError'
 import { answerWords } from '../../_lib/readErrorWords'
 import { foreignWords, leadWords, noEuroWhy, perDay, shareFraction, unitEuros, type WindowRow } from './skuWindowModel'
@@ -72,11 +74,11 @@ export function SupplierTab({ row, detail, narrow, productId, comparison, onChan
                     {sub && <span className="nds-summary-sub">{sub}</span>}
                   </>,
                   <>
-                    {euro == null
+                    {isHidden(c.unitCostCentsEur) ? <Hidden /> : euro == null
                       ? <span className={styles.strong} title={noEuroWhy(rec?.unitCostCurrency ?? c.currencyCode)}>—</span>
                       : <span className={styles.strong}>{unitEuros(euro)}</span>}
                     {foreign && <span className="nds-summary-sub">{foreign}</span>}
-                    {euro == null && <span className="nds-summary-sub">{noEuroWhy(rec?.unitCostCurrency ?? c.currencyCode).replace('No € cost: ', '')}</span>}
+                    {euro == null && !isHidden(c.unitCostCentsEur) && <span className="nds-summary-sub">{noEuroWhy(rec?.unitCostCurrency ?? c.currencyCode).replace('No € cost: ', '')}</span>}
                   </>,
                   leadWords(c),
                   c.moq,

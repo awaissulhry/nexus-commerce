@@ -1,0 +1,4 @@
+/* All words in one cell: the longest one makes the width. */
+.steady { display: inline-grid; justify-items: center; }
+.steady > * { grid-area: 1 / 1; }
+.room { visibility: hidden; }

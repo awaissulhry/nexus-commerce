@@ -13,7 +13,8 @@ export class ProductRelationshipError extends Error {
   constructor(message: string, readonly statusCode = 409) { super(message) }
 }
 
-const TRIES = 4
+/** Five persons at the same moment needed more than four (family-moves-race-postgres test). */
+const TRIES = 7
 
 /**
  * All membership reads and writes share one serializable snapshot, including alias creation.
@@ -31,7 +32,7 @@ export async function relationshipTransaction<T>(run: (tx: Prisma.TransactionCli
       if (!transactionMustRestart(error)) throw error
       if (attempt === TRIES) throw new ProductRelationshipError('This family changed during the operation. Reload it and review the action again.')
       // A moment, not the same one for two writers that lost to each other.
-      await new Promise((resolve) => setTimeout(resolve, (20 + Math.random() * 60) * attempt))
+      await new Promise((resolve) => setTimeout(resolve, 20 + Math.random() * 100 * attempt))
     }
   }
 }

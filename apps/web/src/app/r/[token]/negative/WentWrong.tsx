@@ -95,9 +95,12 @@ export function WentWrong({ lang: first, seller, token, page }: { lang: Lang; se
         </div>
       )}
       {review && <p className={s.quiet}>{u.review} <a href={review} target="_blank" rel="noopener noreferrer">{u.reviewButton}</a></p>}
-      {problem && <Banner tone="danger">{problem}</Banner>}
+      {problem && <div className={s.onlyWide}><Banner tone="danger">{problem}</Banner></div>}
       <div className={s.onlyWide}><Button variant="primary" size="lg" touch className={s.big} heldReason={held} onClick={() => void send()}>{busy ? <Spinner size={16} /> : <Send size={16} aria-hidden />} {busy ? u.sending : u.send}</Button></div>
-      <div className={s.onlyPhone}><PortalActionBar aboveBottomBar={false} label={u.send} labels={{ busy: u.sending }} action={{ label: u.send, icon: <Send size={16} aria-hidden />, busy, heldReason: reason ? null : u.pick, onClick: () => void send() }} /></div>
+      <div className={s.onlyPhone}>
+        {/* The words stand in the bar: below it nobody saw that the answer did not arrive. */}
+        <PortalActionBar aboveBottomBar={false} note={problem && <span role="alert" className={s.barProblem}>{problem}</span>} label={u.send} labels={{ busy: u.sending }} action={{ label: u.send, icon: <Send size={16} aria-hidden />, busy, heldReason: reason ? null : u.pick, onClick: () => void send() }} />
+      </div>
     </OutsideFrame>
   )
 }

@@ -16,7 +16,7 @@ vi.mock('../../product-event.service.js', () => ({ productEventService: { emit: 
 
 import prisma from '../../../db.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
-import { checkPrices, savePrices, sendAgain, undoPrices } from './price-change.js'
+import { askMany, checkPrices, savePrices, sendAgain, undoPrices } from './price-change.js'
 
 const scoped = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
 let account = ''
@@ -61,7 +61,8 @@ describe('the check', () => {
     const no = async (listingId: string, priceCents: number | null, currency?: string) => (await checkPrices([{ listingId, priceCents, currency }]))[0].no
     expect([await no(it_, 12100), await no(it_, 0), await no(it_, 99.5), await no(uk, 9500, 'EUR'), await no(uk, null), await no('nothing', 100)]).toEqual(['CEILING', 'ZERO', 'ZERO', 'CURRENCY', 'CURRENCY', 'GONE'])
     // The ceiling of 120 € is 96 £ with the rate of the day (0.8).
-    expect([await no(uk, 9600), await no(uk, 9700)]).toEqual([undefined, 'CEILING'])
+    expect([await no(uk, 9600), await no(uk, 9700)]).toEqual([undefined, undefined])
+    expect((await checkPrices([{ listingId: uk, priceCents: 9700 }]))[0]).toMatchObject({ ok: true, limitsAsk: true, useCents: 9600, ask: '£97.00 is over your ceiling of €120.00, that is £96.00 today. Write it all the same?' })
   }))
 })
 
@@ -81,15 +82,49 @@ describe('🔴 the floor a person typed is a wall, and no yes to a loss', () => 
     expect(line).toMatchObject({ ok: false, no: 'FLOOR', words: expect.stringContaining('This product must leave 40 %') })
     expect(line.floorCents!).toBeGreaterThan(8000)
   }))
-  it('a floor in euro holds in pounds, with the rate of the day; without a rate it asks', () => scoped(async () => {
+  it('a floor in euro asks once in pounds, with the rate of the day; without a rate it asks too', () => scoped(async () => {
     await product('pc-pounds', { minPrice: 50, costPrice: 5 })
     const uk = await listing('pc-pounds', 'UK', own(90))
-    expect((await checkPrices([{ listingId: uk, priceCents: 3900 }]))[0]).toMatchObject({ ok: false, no: 'FLOOR', floorCents: 4000, useCents: 4000 })
+    const words = '£39.00 is under your floor of €50.00, that is £40.00 today. Write it all the same?'
+    expect((await checkPrices([{ listingId: uk, priceCents: 3900 }]))[0]).toMatchObject({ ok: true, limitsAsk: true, floorCents: 4000, useCents: 4000, ask: words, plain: words })
+    expect(await savePrices([{ listingId: uk, priceCents: 3900 }], who)).toMatchObject({ saved: 0, question: { kind: 'LOW', words } })
+    expect(await waiting(uk)).toEqual([])
+    // One yes is enough: the door does not ask a second time. Undo puts 90 back, and back again under the floor without a question.
+    const saved = await savePrices([{ listingId: uk, priceCents: 3900 }], { ...who, yes: ['LOW'] })
+    expect([saved.saved, await now(uk)]).toEqual([1, { price: 39, follow: false }])
+    const later = await savePrices([{ listingId: uk, priceCents: 9000 }], who)
+    expect(await undoPrices(later.changeId!, 'user-1')).toMatchObject({ back: 1, left: [] })
+    expect(await now(uk)).toEqual({ price: 39, follow: false })
     expect((await checkPrices([{ listingId: uk, priceCents: 4100 }]))[0]).toMatchObject({ ok: true })
     await prisma.marketplace.create({ data: { channel: 'AMAZON', code: 'SE', name: 'SE', currency: 'SEK', vatRate: 25, region: 'EU', language: 'en', languages: ['en'] } })
     const se = await listing('pc-pounds', 'SE', own(900))
     expect(await savePrices([{ listingId: se, priceCents: 50000 }], who)).toMatchObject({ saved: 0, question: { kind: 'LOW', words: 'Nexus knows no rate for SEK today, so it cannot look at the floor of this product, €50.00. Send 500.00 SEK?' } })
   }))
+})
+
+describe('a typed floor in other money, beside the other reasons', () => {
+  it('the smallest margin of the product stays a wall under it; what is lost stands first, and is left out of `plain`', () => scoped(async () => {
+    await product('pc-p-margin', { minPrice: 80, minMargin: 20, costPrice: 30 })
+    const uk = await listing('pc-p-margin', 'UK', own(90))
+    const at = async (priceCents: number) => (await checkPrices([{ listingId: uk, priceCents }]))[0]
+    const wall = await at(3000)
+    expect(wall).toMatchObject({ ok: false, no: 'FLOOR', words: expect.stringContaining('This product must leave 20 %') })
+    // The wall itself, and everything up to the typed floor (80 € is £64.00), is asked.
+    expect(await at(wall.useCents!)).toMatchObject({ ok: true, limitsAsk: true, useCents: 6400 })
+    expect((await at(6400)).ask).toBeUndefined()
+    await product('pc-p-loss', { minPrice: 80, costPrice: 60 })
+    const loss = (await checkPrices([{ listingId: await listing('pc-p-loss', 'UK', own(90)), priceCents: 5000 }]))[0]
+    expect(loss.ask).toMatch(/^You lose £\d+\.\d\d for each piece\. £50\.00 is under your floor of €80\.00, that is £64\.00 today\. Write it all the same\?$/)
+    expect(loss.plain).toBe('£50.00 is under your floor of €80.00, that is £64.00 today. Write it all the same?')
+  }))
+  it('many prices: one question that names both reasons, also for a person who may not see money', () => {
+    const line = (over: object) => ({ currency: 'GBP', ask: 'x', ...over }), limit = line({ limitsAsk: true, plain: 'p' })
+    expect([askMany([limit, limit]), askMany([limit, line({}), line({})]), askMany([limit, line({})], false), askMany([line({}), line({})]), askMany([line({ noRate: true }), line({ noRate: true })])]).toEqual([
+      '2 prices are under your floor or over your ceiling, worked out with the rate of today. Write them all the same?',
+      '2 prices leave less than 15 %. 1 price is under your floor or over your ceiling, worked out with the rate of today. Write them all the same?',
+      '1 price does not cover all costs and 15 %. 1 price is under your floor or over your ceiling, worked out with the rate of today. Write them all the same?',
+      '2 prices leave less than 15 %. Send them?', 'Nexus knows no rate for GBP today, so it cannot look at the floor of 2 prices. Send them?'])
+  })
 })
 
 describe('save and Undo', () => {

@@ -17,7 +17,7 @@ import { isHeldPriceRow } from '../services/pim/follower-price.js'
 // MCP full control P3 — the list read and the row shape live in sync-activity.service.ts (retry and cancel answer
 // with the same row shape).
 import { formatOutboundQueueRow as formatRow, listOutboundQueue } from '../services/sync-logs/sync-activity.service.js'
-import { cancelQueueRows, cannotCancelWords } from '../services/sync-logs/queue-cancel.service.js'
+import { bringBackCancelled, cancelQueueRows, cannotCancelWords } from '../services/sync-logs/queue-cancel.service.js'
 import { sessionActor } from '../lib/auth/request-permission.js'
 import { overtakenRows, planQueueRetry, retryQueueRows, type QueueRetryFilter } from '../services/sync-logs/queue-retry.service.js'
 
@@ -182,5 +182,13 @@ export default async function outboundQueueRoutes(fastify: FastifyInstance) {
     if (named.length === 0 && !oneChannel) return reply.code(400).send({ error: 'Say which waiting changes to cancel.' })
     const answer = await cancelQueueRows(named.length > 0 ? { ids: named } : { channel: oneChannel! }, sessionActor(request) ?? null)
     return reply.send({ ok: true, ...answer })
+  })
+
+  // ── POST /api/outbound-queue/bulk-uncancel ───────────────────────────────
+  // The Undo of a cancel, for the rows of that press.
+  fastify.post<{ Body: { ids?: unknown } }>('/api/outbound-queue/bulk-uncancel', async (request, reply) => {
+    const ids = Array.isArray(request.body?.ids) ? request.body.ids.filter((id): id is string => typeof id === 'string' && id !== '') : []
+    if (ids.length === 0) return reply.code(400).send({ error: 'Say which changes to bring back.' })
+    return reply.send({ ok: true, ...await bringBackCancelled(ids, sessionActor(request) ?? null) })
   })
 }

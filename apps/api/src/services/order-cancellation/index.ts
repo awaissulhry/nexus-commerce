@@ -7,12 +7,10 @@
  * customer expecting a refund + the operator unaware. This service
  * runs the cleanup chain:
  *
- *   1. Find active (non-CANCELLED, non-DELIVERED) shipments for the
- *      order.
+ *   1. Find the order's shipments that are still here (not CANCELLED, not DELIVERED, not on their way).
  *   2. For each:
- *      - If it has a Sendcloud parcel id, void via the Sendcloud API
- *        (best-effort — Sendcloud refuses post-pickup, which is fine;
- *        we record the failure but proceed).
+ *      - Give its label back to the carrier that sold it (Sendcloud, Amazon Buy Shipping). A label nobody takes back
+ *        stays paid: it is in `labelsPaid`, on the parcel, under Shipments › Exceptions and in the bell (label-still-paid.ts).
  *      - Transition Shipment.status to CANCELLED + cancelledAt = now.
  *      - Append AuditLog row.
  *      - Publish 'shipment.deleted' SSE event so open browsers
@@ -22,14 +20,16 @@
  * second time. Safe to call from ingest cron paths that re-process
  * the same order.
  *
- * Skips DELIVERED + already-CANCELLED shipments. If a shipment is
- * already SHIPPED / IN_TRANSIT, we still cancel-on-our-side (so the
- * UI reflects reality) but we DON'T attempt to void at Sendcloud
- * since the carrier has it.
+ * Skips DELIVERED + already-CANCELLED shipments. One that is SHIPPED / IN_TRANSIT keeps its state and its number: the cancel
+ * does not bring it back, and the owners are told that it left (noticeCancelledAfterShipment). An order that Amazon sends for
+ * us (Multi-Channel) is told too: Nexus does not stop Amazon by itself.
  */
 
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
+import { logger } from '../../utils/logger.js'
+import { MCF_DONE_STATUSES } from '../fulfillment/amazon-fulfilled-order.js'
+import { hasCarrierLabel, sayStillPaid, type PaidLabel } from '../fulfillment/label-still-paid.js'
 // R2 — the stock writes of a cancellation (holds released, units given back) live in the stock service.
 import {
   afterOrderHoldsCommit, giveBackOrderTakes, ownRestorePending, planOwnRestore, settleOrderHoldsInTx,
@@ -49,6 +49,8 @@ export interface CancellationCleanupResult {
   reservationsReleased: number
   /** R4 — (part of) the order had shipped: nothing that shipped was given back, and the owners were told. */
   shippedBeforeCancel: boolean
+  /** Labels nobody took back: still paid, and the parcel is still here. A parcel that has left is not in it. */
+  labelsPaid: PaidLabel[]
   errors: Array<{ shipmentId?: string; itemId?: string; error: string }>
 }
 
@@ -315,6 +317,23 @@ export async function settleCancelledOrderHolds(orderId: string, args: { actor?:
 
 const POST_PICKUP_STATUSES = ['SHIPPED', 'IN_TRANSIT'] as const
 
+/** The channel cancelled an order that Amazon sends for us (Multi-Channel Fulfilment): Nexus does not stop Amazon by itself, a person must. */
+async function tellAmazonStillShips(orderId: string): Promise<void> {
+  try {
+    const open = await prisma.mCFShipment.findFirst({ where: { orderId, status: { notIn: [...MCF_DONE_STATUSES] } }, select: { id: true, displayableOrderId: true } })
+    if (!open) return
+    const { raiseChannelAlertInTx } = await import('../cx/channel-alerts.service.js')
+    await raiseChannelAlertInTx(prisma, {
+      kind: 'order-cancelled-amazon-ships', severity: 'danger',
+      title: `Order ${open.displayableOrderId ?? ''} is cancelled, and Amazon still sends it`.replace('  ', ' '),
+      body: 'You let Amazon ship this order (Multi-Channel Fulfilment). Its channel cancelled it, and Amazon does not know. Open Needs you and press “Cancel it at Amazon”, before the parcel leaves.',
+      entityType: 'Order', entityId: orderId, href: '/orders', meta: { mcfShipmentId: open.id },
+    }, { actorUserId: null, occurrenceId: `cancelled-amazon-ships:${open.id}` })
+  } catch (error) {
+    logger.error('[order-cancellation] a Multi-Channel order that is cancelled could not be told', { orderId, error: error instanceof Error ? error.message : String(error) })
+  }
+}
+
 export async function handleOrderCancelled(
   orderId: string,
 ): Promise<CancellationCleanupResult> {
@@ -327,22 +346,18 @@ export async function handleOrderCancelled(
     itemsRestocked: 0,
     reservationsReleased: 0,
     shippedBeforeCancel: false,
+    labelsPaid: [],
     errors: [],
   }
 
   // A cancel that was still open at the channel is answered by this (cancel-tries.ts).
   try { await (await import('./cancel-tries.js')).closeTry(orderId) } catch (err) { result.errors.push({ itemId: 'cancel-try', error: `Open cancel: ${err instanceof Error ? err.message : String(err)}` }) }
 
-  const shipments = await prisma.shipment.findMany({
-    where: { orderId },
-    select: {
-      id: true,
-      status: true,
-      sendcloudParcelId: true,
-      trackingNumber: true,
-      heldReason: true,
-    },
-  })
+  const parcel = {
+    id: true, status: true, carrierCode: true, warehouseId: true, sendcloudParcelId: true, carrierShipmentId: true, labelUrl: true, trackingNumber: true, costCents: true,
+    order: { select: { channel: true, channelOrderId: true } },
+  } as const
+  const shipments = await prisma.shipment.findMany({ where: { orderId }, select: parcel })
   result.shipmentsScanned = shipments.length
 
   // Defer the heavy imports so callers that pass in non-cancelled
@@ -351,12 +366,12 @@ export async function handleOrderCancelled(
     { publishOutboundEvent },
     { publishOrderEvent },
     { auditLogService },
-    sendcloud,
+    { takeLabelBack },
   ] = await Promise.all([
     import('../outbound-events.service.js'),
     import('../order-events.service.js'),
     import('../audit-log.service.js'),
-    import('../sendcloud/index.js'),
+    import('../fulfillment/shipment.service.js'),
   ])
 
   // O.6: emit the order-level cancellation event up front. The
@@ -440,78 +455,60 @@ export async function handleOrderCancelled(
     }
   }
 
+  await tellAmazonStillShips(orderId)
   if (shipments.length === 0) return result
 
-  for (const s of shipments) {
-    if (TERMINAL_STATUSES.includes(s.status as any)) continue
+  for (const { id } of shipments) {
+    /** The label this run asked the carrier about, and what came of it: never asked twice. */
+    let asked: string | null = null
+    let paid: PaidLabel | null = null
+    // The parcel can move while the carrier answers (its label comes back, it leaves): then it is looked at again.
+    for (let look = 0; look < 3; look++) {
+      const s = await prisma.shipment.findUnique({ where: { id }, select: parcel })
+      if (!s || TERMINAL_STATUSES.includes(s.status as any)) break
+      // It has left. The cancel does not bring it back: the parcel keeps its state and its number, and the owners were told above.
+      if (POST_PICKUP_STATUSES.includes(s.status as any)) break
 
-    // Try to void at Sendcloud only when the parcel exists AND the
-    // carrier hasn't picked it up yet. Post-pickup voids waste an API
-    // call + Sendcloud rejects them anyway.
-    const shouldAttemptVoid =
-      s.sendcloudParcelId !== null
-      && !POST_PICKUP_STATUSES.includes(s.status as any)
-
-    if (shouldAttemptVoid && s.sendcloudParcelId) {
-      try {
-        const creds = await sendcloud.resolveCredentials()
-        const voidRes = await sendcloud.voidParcel(creds, Number(s.sendcloudParcelId))
-        if (voidRes.ok) result.parcelsVoided++
+      // The label goes back to the carrier that sold it, on the account that bought it. What it does not take back is still paid.
+      const label = s.sendcloudParcelId ?? s.carrierShipmentId ?? s.labelUrl
+      if (hasCarrierLabel(s) && s.carrierCode !== 'MANUAL' && label !== asked) {
+        asked = label
+        const taken = await takeLabelBack(s).catch((err: unknown) => ({ outcome: 'unknown' as const, reason: err instanceof Error ? err.message : String(err) }))
+        if (taken.outcome === 'voided') { result.parcelsVoided++; paid = null }
         else {
           result.parcelsVoidFailed++
-          result.errors.push({
-            shipmentId: s.id,
-            error: `Sendcloud void: ${(voidRes as { ok: false; reason: string }).reason}`,
-          })
+          const carrier = s.carrierCode === 'AMAZON_BUY_SHIPPING' ? 'Amazon Buy Shipping' : 'Sendcloud'
+          const why = taken.outcome === 'refused' ? `${carrier} refused to take it back: ${taken.reason}` : taken.outcome === 'unknown' ? `${carrier} did not answer, so nobody knows if the label is void: ${taken.reason}` : taken.reason
+          paid = { shipmentId: s.id, carrier: String(s.carrierCode), tracking: s.trackingNumber, costCents: s.costCents, why }
+          result.errors.push({ shipmentId: s.id, error: why })
         }
-      } catch (err: any) {
-        result.parcelsVoidFailed++
-        result.errors.push({
-          shipmentId: s.id,
-          error: err?.message ?? String(err),
-        })
       }
-    }
 
-    // Transition our side regardless — the order IS cancelled per
-    // the channel; the shipment row should reflect that even when
-    // Sendcloud refuses the void (operator can manually intervene
-    // via the existing void-label endpoint if needed).
-    try {
-      await prisma.shipment.update({
-        where: { id: s.id },
-        data: {
-          status: 'CANCELLED',
-          cancelledAt: new Date(),
-          version: { increment: 1 },
+      // Transition our side regardless — the order IS cancelled per the channel, and its parcel must not leave. A label that is
+      // still paid is written on it below, so it stands under Exceptions and can be voided there.
+      try {
+        const { count } = await prisma.shipment.updateMany({
+          where: { id: s.id, status: s.status, sendcloudParcelId: s.sendcloudParcelId, carrierShipmentId: s.carrierShipmentId },
           // Outbound B1 — a cancelled shipment leaves its pick batch (as moveShipment does).
-          pickBatchId: null,
-        },
-      })
-      result.shipmentsCancelled++
-
-      void auditLogService.write({
-        entityType: 'Shipment',
-        entityId: s.id,
-        action: 'auto-cancel-from-order',
-        before: { status: s.status, sendcloudParcelId: s.sendcloudParcelId },
-        after: { status: 'CANCELLED' },
-        metadata: { reason: 'Order cancelled by channel', orderId },
-      })
-
-      publishOutboundEvent({
-        type: 'shipment.deleted',
-        shipmentId: s.id,
-        ts: Date.now(),
-      })
-    } catch (err: any) {
-      result.errors.push({
-        shipmentId: s.id,
-        error: err?.message ?? String(err),
-      })
+          data: { status: 'CANCELLED', cancelledAt: new Date(), version: { increment: 1 }, pickBatchId: null },
+        })
+        if (count === 0) continue
+        result.shipmentsCancelled++
+        if (paid) result.labelsPaid.push(paid)
+        void auditLogService.write({
+          entityType: 'Shipment', entityId: s.id, action: 'auto-cancel-from-order',
+          before: { status: s.status, sendcloudParcelId: s.sendcloudParcelId }, after: { status: 'CANCELLED' },
+          metadata: { reason: 'Order cancelled by channel', orderId, ...(paid ? { labelStillPaid: paid.why } : {}) },
+        })
+        publishOutboundEvent({ type: 'shipment.deleted', shipmentId: s.id, ts: Date.now() })
+      } catch (err: any) {
+        result.errors.push({ shipmentId: s.id, error: err?.message ?? String(err) })
+      }
+      break
     }
   }
 
+  await sayStillPaid(orderId, result.labelsPaid)
   return result
 }
 

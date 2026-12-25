@@ -2254,8 +2254,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // S.23 settings UI.
   fastify.get('/stock/shopify-locations', async (_request, reply) => {
     try {
-      const list = await shopifyLocations.listShopifyLocationsWithStock()
-      return { locations: list }
+      const [list, discoverHeld] = await Promise.all([shopifyLocations.listShopifyLocationsWithStock(), shopifyLocations.discoveryHeld()])
+      return { locations: list, discoverHeld }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[stock/shopify-locations] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })

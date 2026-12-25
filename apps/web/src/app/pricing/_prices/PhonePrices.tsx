@@ -91,7 +91,7 @@ function PriceSheet({ row, column, first, onClose }: { row: FamilyRow; column: P
   const problem = amountProblem(text)
   const pick = (z: PriceSize | null, price?: number) => { setSize(z); setText(price === undefined ? now(z) : toType(price)) }
   const save = (yes?: ['LOW']) => { if (cents !== null) { onClose(); api.save(target, column.key, cents, yes) } }
-  const held = api.heldEdit ?? (view.state === 'EMPTY' ? problem ?? 'Type a price' : view.state === 'SAME' ? 'It is this price already' : view.state === 'WALL' ? 'Under the floor' : view.state === 'OVER' ? 'Over the ceiling' : view.state === 'LOW' ? (view.noRate ? 'Choose above' : 'Choose above: the lowest price, or send it all the same') : null)
+  const held = api.heldEdit ?? (view.state === 'EMPTY' ? problem ?? 'Type a price' : view.state === 'SAME' ? 'It is this price already' : view.state === 'WALL' ? 'Under the floor' : view.state === 'OVER' ? 'Over the ceiling' : view.state === 'LOW' ? (view.noRate || view.limit === 'CEILING' ? 'Choose above' : 'Choose above: the lowest price, or send it all the same') : null)
   return (
     <Modal open onClose={onClose} title={placeName(column)} subtitle={`${shortTitle(row.row.name)}${row.row.colour ? `, ${row.row.colour}` : ''}`} size="sm" sheet footer={(
       <><Button touch onClick={() => { onClose(); api.why(target, column.key) }}>Why this price?</Button><span className="grow" /><Button touch variant="primary" heldReason={held} onClick={() => save()}>Save and send</Button></>

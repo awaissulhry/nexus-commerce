@@ -132,7 +132,8 @@ describe('number fields are text: what the browser cannot read is never an empty
   it('"12,50" is 12.50 (1250 cents); "1.2.3", "abc", "1,234.5" are refused with words', () => {
     expect(numOf('12,50')).toBe(12.5)
     expect(numOf('  ')).toBeUndefined()
-    for (const bad of ['1.2.3', 'abc', '1,234.5', '12 50', '1e3']) expect(numOf(bad)).toBeNaN()
+    // "1.000" was kept as 1 euro, and a rule "hold orders from 1.000" then held every order (06-22).
+    for (const bad of ['1.2.3', 'abc', '1,234.5', '12 50', '1e3', '1.000', '2,500']) expect(numOf(bad)).toBeNaN()
     const base = { ...toForm(null), name: 'x' }
     expect(fromForm({ ...base, totMax: '12,50' }).conditions).toEqual({ orderTotalCentsMax: 1250 })
     expect(formErrors({ ...base, totMax: '12,50' })).toEqual({})

@@ -359,7 +359,7 @@ export function Conversation(props: ConversationProps) {
 
   const copyButton = (
     <Button variant="tonal" data-copy-chat="" aria-expanded={!!panel} aria-keyshortcuts="C" heldReason={!detail ? 'The chat is read…' : detail.copy.messages.length === 0 ? 'There is no message to copy yet.' : null} onClick={copyChat}>
-      <Sparkles size={15} aria-hidden />{ticked.length ? `Copy ${ticked.length} ${ticked.length === 1 ? 'message' : 'messages'}` : narrow ? 'Copy chat' : 'Copy chat for AI'}
+      <Sparkles size={15} aria-hidden />{ticked.length ? `Copy ${ticked.length} ${ticked.length === 1 ? 'message' : 'messages'}` : <>Copy chat{!narrow && <span className={s.longer}> for AI</span>}</>}
     </Button>
   )
   const copyPanel = panel && detail && composer && (

@@ -1,12 +1,8 @@
 import { Suspense } from 'react'
-import ForecastClient from './_components/ForecastClient'
+import { Forecast } from './Forecast'
 
-export const dynamic = 'force-dynamic'
+export const metadata = { title: 'Forecast · Insights · Nexus' }
 
 export default function InsightsForecastPage() {
-  return (
-    <Suspense fallback={<div className="p-6 text-tertiary">Reading…</div>}>
-      <ForecastClient />
-    </Suspense>
-  )
+  return <Suspense><Forecast /></Suspense>
 }

@@ -8,7 +8,7 @@
  * Not recorded: a write to an id that does not exist. Those answer a 500 whose body is Prisma's message, and that
  * message quotes the calling source line, which a move changes by definition.
  */
-import { afterAll, beforeAll, describe, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { FastifyInstance } from 'fastify'
 
 const state = vi.hoisted(() => ({ db: null as any }))

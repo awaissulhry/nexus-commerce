@@ -7,7 +7,7 @@
  */
 
 /** The owner-only note a member who may see the team, but not change it, reads above the team. */
-export const OWNER_ONLY_TEAM_NOTE = 'You can see this team. Only an owner of this business profile can invite members, change their access or edit roles.'
+export const OWNER_ONLY_TEAM_NOTE = 'You can see this team. Only an owner of this business can invite people, change what they may do, or change roles.'
 
 /**
  * Whether the page offers the owner-only changes. An answer without `canManage` comes from an API that served the

@@ -120,7 +120,7 @@ export function problemColumns(verbs: RefObject<ProblemVerbs>, notes: boolean): 
     { colId: 'reason', headerName: 'Reason', valueGetter: (p) => p.data?.reason ?? '', cellRenderer: ReasonCell, minWidth: 170, width: 172 },
     { colId: 'happened', headerName: 'What happened', valueGetter: (p) => p.data?.happened ?? '', cellRenderer: HappenedCell, minWidth: 200, width: 240, flex: 1 },
     { colId: 'shipment', headerName: 'Shipment · supplier', valueGetter: (p) => p.data?.shipmentName ?? '', cellRenderer: live(ShipmentCell, verbs, 'ProblemShipmentCell'), minWidth: 200, width: 220 },
-    { colId: 'stake', headerName: 'At stake', valueGetter: (p) => p.data?.euroCents ?? null, cellRenderer: StakeCell, minWidth: 100, width: 110, type: 'rightAligned' },
+    { colId: 'stake', headerName: 'At stake', valueGetter: (p) => (Number.isNaN(p.data?.euroCents) ? null : p.data?.euroCents ?? null), cellRenderer: StakeCell, minWidth: 100, width: 110, type: 'rightAligned' },
     { colId: 'status', headerName: 'Status · reported', valueGetter: (p) => p.data?.pill.word ?? '', cellRenderer: StatusCell, minWidth: 220, width: 230 },
     ...(notes ? [{ colId: 'note', headerName: 'Resolution note', valueGetter: (p: { data?: ProblemRow }) => p.data?.note ?? '', cellRenderer: NoteCell, minWidth: 180, width: 220, flex: 1 } as ColDef<ProblemRow>] : []),
   ]

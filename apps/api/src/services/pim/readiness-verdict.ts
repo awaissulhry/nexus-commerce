@@ -135,6 +135,20 @@ export function scopeVerdict(rows: readonly VerdictRow[], coordinate: Pick<Readi
   return { summary: 'Ready', headline: total === 1 ? 'This product can go out.' : `All ${total} products can go out.`, details: out, ...none }
 }
 
+/**
+ * A family that is on sale on several accounts of one channel, and nobody chose one: the worst account is the dot, and every
+ * account says its own answer. The rows to open belong to one account, so the card opens none.
+ */
+export function accountsVerdict(place: string, accounts: ReadonlyArray<{ name: string; verdict: ReadinessVerdict }>, worst: number): ReadinessVerdict {
+  const { name, verdict } = accounts[worst]
+  if (accounts.length === 1) return { ...verdict, summary: `${name}: ${verdict.summary}`, details: [...verdict.details, 'Choose an account at the top to work on it.'], show: null }
+  const same = accounts.every(account => account.verdict.summary === verdict.summary)
+  return { summary: same ? `${verdict.summary} on ${accounts.length} accounts` : `${name}: ${verdict.summary}`,
+    headline: `On sale on ${accounts.length} accounts of ${place}.`,
+    details: [...accounts.map(account => `${account.name}: ${sentence(account.verdict.summary)}`), 'Choose an account at the top to work on it.'],
+    items: verdict.items, more: verdict.more, show: null }
+}
+
 /** Nothing here can block: nothing is listed yet (with what is still to fill), the listing is ended, or there is no place at all. */
 function absentVerdict(rows: readonly VerdictRow[], place: string | null): Pick<ReadinessVerdict, 'summary' | 'headline' | 'details'> {
   if (!place) return { summary: 'Not set up', headline: 'The shared product is not set up.', details: notes(rows) }

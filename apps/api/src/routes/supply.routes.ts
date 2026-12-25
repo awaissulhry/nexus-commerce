@@ -17,8 +17,6 @@
  * supply-story.service.ts do the work.
  */
 import type { FastifyInstance, FastifyReply } from 'fastify'
-import { FIELDS } from '@nexus/shared/permissions'
-import { financialFilterHookWith } from '../lib/auth/field-filter.js'
 import {
   SUPPLY_DISABLED_WORDS, SupplyStatusError, getSupplyStatus, listSupplyStatuses, supplyBadgeCounts, supplyStatusDisabled, type SupplyListQuery,
 } from '../services/supply/supply-status.service.js'
@@ -31,8 +29,6 @@ function sendError(reply: FastifyReply, err: unknown, log: { error: (o: object, 
 }
 
 export default async function supplyRoutes(fastify: FastifyInstance) {
-  // The story's money key is not in the shared registry: strip it here without the cost right.
-  fastify.addHook('preSerialization', financialFilterHookWith({ amountCents: FIELDS.financialsCostsView }))
   fastify.addHook('onRequest', async (_request, reply) => {
     if (supplyStatusDisabled()) return reply.code(503).send({ error: SUPPLY_DISABLED_WORDS, code: 'SUPPLY_STATUS_OFF' })
   })

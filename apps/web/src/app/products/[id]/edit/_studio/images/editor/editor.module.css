@@ -134,3 +134,10 @@
   font-size: var(--nds-font-size-xs);
   line-height: 1.45;
 }
+
+/* Phone: the photo on top, the tools under it; the window scrolls. */
+@media (max-width: 760px) {
+  .layout { flex-direction: column; overflow-y: auto; }
+  .stage { flex: 0 0 46vh; }
+  .pane { width: auto; overflow: visible; border-left: 0; border-top: 1px solid var(--nds-border); }
+}

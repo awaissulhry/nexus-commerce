@@ -40,6 +40,10 @@ describe('the red bar', () => {
       title: '2 sign-ins ended: eBay, Etsy.', effect: '1,300 changes wait. New orders do not come in.', action: { label: 'Open Channels', href: '/channels' },
     })
     expect(signInWords(state([ended(), ended({ accountId: 'a2', accountName: 'Outlet' })]), NOW)?.title).toBe('2 sign-ins ended: eBay (Main shop), eBay (Outlet).')
+    // A long name is short in the bar, and a long list says how many more: on a phone the bar took a third of the page.
+    const long = signInWords(state([ended({ accountName: 'Motorradbekleidung und Zubehör Süddeutschland', othersWork: true })]), NOW)!.title
+    expect(long).toBe('eBay (Motorradbekleidung und Zubehör…) sign-in ended today at 08:20.')
+    expect(signInWords(state(['a', 'b', 'c', 'd', 'e'].map((id) => ended({ accountId: id, accountName: id }))), NOW)?.title).toBe('5 sign-ins ended: eBay (a), eBay (b), eBay (c) and 2 more.')
   })
   it('the day in words', () => {
     expect(endedWhen(at(2026, 12, 23, 23, 5).toISOString(), NOW)).toBe('yesterday at 23:05')

@@ -7,12 +7,14 @@ import { orderOnChannel, sellerCentral } from '@nexus/shared/channel-links'
 import prisma from '../../../db.js'
 import type { Viewer } from '../../../lib/auth/viewer.js'
 import { logger } from '../../../utils/logger.js'
+import { withdrawalHeld } from '../../return-comms/withdrawal-form.js'
 import { userNames } from '../../supply/inbound-user-names.js'
 import { labelIsTest } from '../return-facts.js'
 import { restOf as restPaidOf, restOfId, type RestPaid } from '../rest-of-refund.js'
 import { channelLabel } from '../../pim/matrix-cells.js'
 import { stepWords } from './channel-steps.js'
 import { checkHeld } from './check.js'
+import { forEyes } from './claims.js'
 import { claimState } from './claims-count.js'
 import { claimTitle } from './claim-texts.js'
 import { returnCosts } from './costs.js'
@@ -173,12 +175,12 @@ export async function returnWindow(id: string, viewer: Viewer): Promise<ReturnWi
       }),
     },
     label: ret.returnLabelUrl || ret.returnTrackingNumber || ret.returnLabelCarrier ? { carrier: carrierOf(ret), tracking: test ? null : ret.returnTrackingNumber, url: ret.returnLabelUrl, test, paidBy: ret.labelPaidBy as 'US' | 'BUYER' | null, costEur: test ? null : ret.labelCostCents, sentAt: ret.returnLabelEmailedAt?.toISOString() ?? null, lastScanAt: ret.lastScanAt?.toISOString() ?? null } : null,
-    papers: { barcode: row.number, withdrawalForm: !!row.order, creditNoteNeeded: invoice ? null : creditNote ? `The credit note number ${creditNote} is taken. There is no invoice for this order, so its electronic file cannot be made.` : 'There is no invoice for this order. A payment takes a credit note number all the same.' },
+    papers: { barcode: row.number, withdrawalHeld: withdrawalHeld(ret.order), creditNoteNeeded: invoice ? null : creditNote ? `The credit note number ${creditNote} is taken. There is no invoice for this order, so its electronic file cannot be made.` : 'There is no invoice for this order. A payment takes a credit note number all the same.' },
     guarantee: { type: (ret.returnType === 'WARRANTY' || ret.returnType === 'DEFECT' ? ret.returnType : 'STANDARD'), status: ret.warrantyStatus, result: ret.warrantyResolution, makerNumber: ret.manufacturerRef },
     swap: swapNow ? { id: swapNow.id, state: swapNow.state, words: swapNow.state === 'SENT' ? `Size ${swapNow.toSize ?? swapNow.toSku} is in Outbound since ${swapNow.sentAt ? dayWords(swapNow.sentAt, timeZone) : 'now'}.` : `One ${swapNow.toSize ?? swapNow.toSku} is kept${ret.receivedAt || ret.inspectedAt ? `: ${swapNow.fromSize ?? 'the old one'} is here` : ret.inTransitAt ? `: ${swapNow.fromSize ?? 'the old one'} is on its way` : ` until ${dayWords(swapNow.keptUntil, timeZone)}`}.`, order: swapOrder ? { id: swapOrder.id, number: swapOrder.channelOrderId } : null, canStop: !viewer.can('returns.process') ? RIGHT : swapNow.state === 'KEPT' || !swapOrder || swapOrder.status === 'CANCELLED' ? null : `Its parcel is in Outbound. Cancel the order ${swapOrder.channelOrderId} first.` } : swap && swap.state === 'OVER' ? { id: swap.id, state: 'OVER', words: swap.sentAt ? `The ${swap.toSize ?? swap.toSku} came back too. The swap is over.` : `The swap to ${swap.toSize ?? swap.toSku} is over: the old one was not posted in time.`, order: null, canStop: 'It is over already.' } : null,
     told: steps.map((s) => { const said = stepWords(s, row.channelName); return { id: s.id, kind: s.kind, words: said.words, tone: said.tone, at: (s.doneAt ?? s.createdAt).toISOString(), undoUntil: s.state === 'WAITS' && s.sendAfter && s.sendAfter.getTime() > now ? s.sendAfter.toISOString() : null } }),
     buyer: { orders, returns, threadId: thread?.id ?? null, messages: thread?._count.messages ?? null },
-    claims: (claims ?? []).flatMap((c) => { const state = claimState(c, context.now); return state ? [{ id: c.id, words: `${claimTitle(c.cause)}${c.amountCents === null ? '' : ` · ${cash({ cents: c.amountCents, currency: c.currencyCode })}`}`, tone: (state === 'paid' ? 'success' : state === 'no' ? 'neutral' : state === 'send' ? 'warning' : 'info') as Tone }] : [] }),
+    claims: (claims ?? []).map((c) => forEyes(c, viewer.seesMoney)).flatMap((c) => { const state = claimState(c, context.now); return state ? [{ id: c.id, words: `${claimTitle(c.cause)}${c.amountCents === null ? '' : ` · ${cash({ cents: c.amountCents, currency: c.currencyCode })}`}`, tone: (state === 'paid' ? 'success' : state === 'no' ? 'neutral' : state === 'send' ? 'warning' : 'info') as Tone }] : [] }),
     notes: notes.map((n) => ({ id: n.id, by: nameOf(n.authorUserId), at: n.createdAt.toISOString(), text: n.body })), ...(costs ? { cost: costs.get(id) ?? null } : viewer.seesMoney ? { cost: null } : {}), notRead: [...new Set(notRead)],
   }
 }

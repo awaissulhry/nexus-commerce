@@ -10,6 +10,7 @@
  * The pure half (the call and the sentences) is ./shopifyShadowReport.ts.
  */
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useCallback, useState } from 'react'
 import { Banner, Card, KeyValue, MetricStrip, SummaryTable, type KeyValueItem } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
@@ -50,7 +51,7 @@ export function ShopifyShadowReportCard({ accountId }: { accountId: string }) {
       description={`Read-only. Reads this shop's orders from the last ${WINDOW_DAYS} days and shows counts only, with no buyer data. Nothing is written to Shopify or to Nexus orders, stock or listings.`}
       headerAction={
         <Button size="sm" onClick={onRead} aria-disabled={busy} aria-busy={busy}>
-          {busy ? 'Reading orders…' : result?.kind === 'ok' ? 'Read again' : 'Read orders'}
+          <SteadyWords now={busy ? 'Reading orders…' : result?.kind === 'ok' ? 'Read again' : 'Read orders'} all={['Reading orders…', 'Read again', 'Read orders']} />
         </Button>
       }
     >

@@ -28,6 +28,27 @@ export interface PublishContentInput {
 }
 
 export const PUBLISH_CONTENT_FIELDS = ['title', 'description', 'bulletPoints', 'keywords'] as const
+/** The texts a channel has a place for. eBay and Shopify take no bullet points and no search words; the tags of Etsy are the search words. */
+const CHANNEL_TEXTS: Readonly<Record<string, readonly string[]>> = { EBAY: ['title', 'description'], SHOPIFY: ['title', 'description'], ETSY: ['title', 'description', 'keywords'] }
+/**
+ * The texts that leave with a publish of this channel: its own, and one that a mapped field takes its value from (a Shopify
+ * metafield filled from the bullet points). Only these can hold it back: nobody can review a text that the sheet does not show.
+ */
+function publishTextFields(channel: string, cells: Iterable<{ sourceDependencies?: readonly string[] }> = []): readonly string[] {
+  const own = CHANNEL_TEXTS[channel]
+  if (!own) return PUBLISH_CONTENT_FIELDS
+  const drawn = new Set([...cells].flatMap(cell => cell.sourceDependencies ?? []))
+  return PUBLISH_CONTENT_FIELDS.filter(field => own.includes(field) || drawn.has(field))
+}
+/** The same for a door that does not hold the mapped cells: a text the destination's mapping names is judged. Not read: every text is. */
+async function doorTextFields(channel: string, marketplace: string): Promise<readonly string[]> {
+  if (!CHANNEL_TEXTS[channel]) return PUBLISH_CONTENT_FIELDS
+  try {
+    const { getMappingForMarketplace } = await import('./schema-mapping.service.js')
+    const mapping = JSON.stringify(await getMappingForMarketplace(channel, marketplace))
+    return publishTextFields(channel, [{ sourceDependencies: PUBLISH_CONTENT_FIELDS.filter(field => mapping.includes(field)) }])
+  } catch { return PUBLISH_CONTENT_FIELDS }
+}
 export type PublishContentRow = { language: string; fields: Record<string, ResolvedContent> }
 export type PublishContentIssue = { language: string; field: string; severity: 'ERROR' | 'WARNING'; message: string }
 
@@ -102,12 +123,14 @@ export interface RowTextProblem { field: string; severity: 'error' | 'warning'; 
  * What Publish says about ONE row's text on one destination — one rule, for Publish (`studio-publication-plan.ts`) and for
  * the readiness dot (`studio-sheet-verdict.ts`): an AI draft nobody reviewed blocks (D7), a text with no translation is
  * left out of the send (a warning), and a listing's own text in the primary language on a foreign market warns (A-32).
+ * `cells`: the row's mapped fields; only a text that leaves with the row is judged (`publishTextFields`).
  * `variationText`: an eBay variation listing sends ONE title and description, the main row's, so a variation's are not judged.
  */
-export function rowTextProblems(input: PublishContentInput & { languages: readonly string[]; variationText?: boolean }): RowTextProblem[] {
-  const skip = (field: string | undefined) => !!input.variationText && ['title', 'description'].includes(field ?? '')
+export function rowTextProblems(input: PublishContentInput & { languages: readonly string[]; cells?: Iterable<{ sourceDependencies?: readonly string[] }>; variationText?: boolean }): RowTextProblem[] {
+  const fields = input.fields ?? publishTextFields(input.channel ?? 'AMAZON', input.cells)
+  const skip = (field: string) => !fields.includes(field) || (!!input.variationText && ['title', 'description'].includes(field))
   const out: RowTextProblem[] = []
-  for (const issue of publishContentIssues(publishContentRows(input, input.languages))) {
+  for (const issue of publishContentIssues(publishContentRows({ ...input, fields }, input.languages))) {
     if (issue.severity === 'ERROR' && !requireReviewedContent()) continue
     if (skip(issue.field)) continue
     out.push({ field: issue.field, severity: issue.severity === 'ERROR' ? 'error' : 'warning', message: issue.message, language: issue.language })
@@ -174,6 +197,6 @@ export async function assertListingContentReviewed(input: {
     return
   }
   const content = await resolvePublishContent({ product: product as any, parent: product.parent as any, listing,
-    marketplace, channel: input.channel, fields: input.fields })
+    marketplace, channel: input.channel, fields: input.fields ?? await doorTextFields(input.channel, marketplace) })
   assertContentReviewed(content)
 }

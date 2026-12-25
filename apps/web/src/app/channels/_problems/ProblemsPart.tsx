@@ -9,6 +9,7 @@ import { ChangeValue } from '@/design-system/grid'
 import { Button, FilterChip, Pill, Skeleton } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { Picture } from '../../marketing/content/_parts/Press'
+import { ordersHref } from '../../orders/_lib/ordersRoutes'
 import { query, send, useRead } from '../_lib/api'
 import { channelsHref } from '../_lib/channelsRoutes'
 import type { AccountDetail, ActivityPage, FaultState, ProblemProduct, ProblemsView, ProblemView, SignInCard } from '../_lib/types'
@@ -145,6 +146,7 @@ export function ProblemsPart({ detail, may, onSignIn, onChanged, onDone, onFaile
   }
   const name = account.channelName
   const ended = account.state === 'SIGN_IN_ENDED'
+  const away = account.ordersNotTaken ?? 0
   return (
     <div className={s.cols}>
       <div className={s.main}>
@@ -157,6 +159,11 @@ export function ProblemsPart({ detail, may, onSignIn, onChanged, onDone, onFaile
           <Link className={s.link} href={query(channelsHref('activity'), { account: account.id })}>All raw logs</Link>
         </div>
         {read.error && <Banner tone="danger" title={`${name} could not be read`} action={<Button size="sm" onClick={() => void read.reload()}>Try again</Button>}>{read.at ? `Last good read ${clock(new Date(read.at))}. ` : ''}{read.error}</Banner>}
+        {away > 0 && view === 'open' && (
+          <Banner tone="danger" title={away === 1 ? `Nexus could not read 1 order of ${name}` : `Nexus could not read ${away} orders of ${name}`} action={<Button asChild variant="primary" size="sm"><Link href={ordersHref('needsYou')}>Open Orders</Link></Button>}>
+            {away === 1 ? 'It stands in Orders, Needs you, with its reason. This leaves when the order is in.' : 'They stand in Orders, Needs you, each with its reason. This leaves when the orders are in.'}
+          </Banner>
+        )}
         {read.loading && !read.error && <><Skeleton height={150} /><Skeleton height={150} /></>}
         {read.data?.groups.map((g) => (
           <Group
@@ -168,7 +175,7 @@ export function ProblemsPart({ detail, may, onSignIn, onChanged, onDone, onFaile
         ))}
         {read.data && read.data.groups.length === 0 && (
           <div className={s.empty}><EmptyState
-            icon={<CircleCheck size={20} aria-hidden />} title={view === 'open' ? (ended ? 'No other problem' : `${name} is all right`) : 'Nothing here'}
+            icon={<CircleCheck size={20} aria-hidden />} title={view === 'open' ? (ended || away ? 'No other problem' : `${name} is all right`) : 'Nothing here'}
             description={view === 'open' ? <>No product is stopped and nothing was refused.<br />{detail.lastGoodAt ? `Last good send ${agoWords(new Date(detail.lastGoodAt), new Date())}.` : 'Nothing was sent yet.'} {detail.checkedAt ? `Sign-in checked ${agoWords(new Date(detail.checkedAt), new Date())}.` : 'The sign-in was not checked yet.'}</> : undefined} /></div>
         )}
         {view === 'open' && (read.data?.groups.length ?? 2) < 2 && <LastRows accountId={account.id} name={name} />}

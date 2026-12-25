@@ -529,8 +529,9 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get('/fulfillment/returns/:id/modulo-recesso.pdf', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const { withdrawalFormOf } = await import('../services/return-comms/withdrawal-form.js')
-      const form = await withdrawalFormOf(id)
+      const { withdrawalFormOf, WithdrawalFormRefused } = await import('../services/return-comms/withdrawal-form.js')
+      const form = await withdrawalFormOf(id).catch((error: unknown) => { if (error instanceof WithdrawalFormRefused) return error; throw error })
+      if (form instanceof WithdrawalFormRefused) return reply.code(409).send({ error: form.message })
       if (!form) return reply.code(404).send({ error: 'Return not found' })
       return reply
         .header('Content-Type', 'application/pdf')

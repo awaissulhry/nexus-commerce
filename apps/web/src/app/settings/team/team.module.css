@@ -1,0 +1,8 @@
+.part { display: flex; flex-direction: column; gap: var(--nds-space-8); }
+.part > header { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); }
+.part h3, .head { margin: 0; font-size: var(--nds-font-size-base-plus); font-weight: var(--nds-font-weight-semibold); }
+.ticks { display: flex; flex-direction: column; gap: var(--nds-space-8); }
+.rights { columns: 3 220px; column-gap: var(--nds-space-20); }
+.rights section { display: flex; flex-direction: column; gap: var(--nds-space-5); margin-block-end: var(--nds-space-14); break-inside: avoid; }
+.rights header { display: flex; align-items: baseline; gap: var(--nds-space-6); padding-block-end: var(--nds-space-3); border-block-end: 1px solid var(--nds-border-subtle); }
+.rights header > :last-child:not(span) { margin-inline-start: auto; }

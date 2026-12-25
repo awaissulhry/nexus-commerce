@@ -1,64 +1,25 @@
 'use client'
 
 /**
- * SCT.1 — one wrapper for every tooltipped control on the Sync Control
- * surfaces.
- *
- * `Tooltip` clones its child to inject a ref plus mouse/focus handlers, so the
- * child MUST be a real DOM node: DS function components (Button, Listbox,
- * MultiSelect, SegmentedControl, Pill) drop the injected props and the tooltip
- * silently never fires. `Tip` supplies that DOM node.
- *
- * Every action button on this page moves live marketplace quantity, so the help
- * text is deliberately long — it says what is written, what is NOT touched, and
- * how to undo it. See ACTION_HELP / CONTROL_HELP in sync-control-shared.ts.
+ * One wrapper for every hint of Stock sync. It gives the control a real box of its own, because a design system button does not take the
+ * hover and focus of a hint by itself. The help is long on purpose: it says what is written, what is not touched, and how to undo it
+ * (ACTION_HELP and CONTROL_HELP in sync-control-shared.ts). The cursor never changes (the Owner, 20 August 2026).
  */
-
 import type { CSSProperties, ReactNode } from 'react'
-import { Tooltip } from '@/components/ui/Tooltip'
+import { Tooltip } from '@/design-system/primitives'
 
-export function Tip({
-  help,
-  children,
-  width,
-  style,
-  placement,
-}: {
+export function Tip({ help, children, width, style }: {
   help: ReactNode
   children: ReactNode
-  /** Fixed width for wrapped Listbox/MultiSelect (they need a sized parent). */
+  /** For a list box, which needs a sized parent. */
   width?: number
   style?: CSSProperties
-  placement?: 'top' | 'bottom' | 'left' | 'right'
 }) {
   if (!help) return <>{children}</>
-  return (
-    <Tooltip content={help} placement={placement}>
-      <span className="inline-flex" style={{ width, ...style }}>
-        {children}
-      </span>
-    </Tooltip>
-  )
+  return <Tooltip portal label={help}><span style={{ display: 'inline-flex', maxWidth: '100%', width, ...style }}>{children}</span></Tooltip>
 }
 
-/** Tooltip wrapper for labels/headers/chips rather than clickable controls. The cursor is
- *  NEVER changed by default — the operator ruled the question-mark cursor out everywhere
- *  (2026-08-20); the tooltip alone carries the explanation. */
-export function TipText({
-  help,
-  children,
-  cursor = 'inherit',
-}: {
-  help: ReactNode
-  children: ReactNode
-  cursor?: CSSProperties['cursor']
-}) {
-  if (!help) return <>{children}</>
-  return (
-    <Tooltip content={help}>
-      <span className="inline-flex" style={{ cursor }}>
-        {children}
-      </span>
-    </Tooltip>
-  )
+/** The same for a label, a heading or a chip. */
+export function TipText({ help, children }: { help: ReactNode; children: ReactNode }) {
+  return <Tip help={help}>{children}</Tip>
 }

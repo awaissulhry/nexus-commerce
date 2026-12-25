@@ -251,7 +251,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     // Read live (Owner, 2026-09-26) — one ⋯ item and its drawer; everything else lives in _studio/live-read.
     // "Take over" writes like typing does: the grid's own cell edit, one save and one step of Undo (built below, read when pressed).
     const takeOverRef = useRef<(rowId: string, cells: readonly TakeCell[]) => string[]>(() => []), undoLastRef = useRef<() => void>(() => { }), { has: mayEdit } = useAuth();
-    const liveRead = useLiveRead({ productId, channel, channelLabel: placeName, marketplace, accountId, aliasKey: selectedAlias, rows, columns: data?.columns,
+    const liveRead = useLiveRead({ productId, channel, channelLabel: placeName, marketplace, accountId, aliasKey: selectedAlias, rows, language: data?.scope.locale ?? locale, columns: data?.columns,
         takeOver: (rowId, cells) => takeOverRef.current(rowId, cells), held: mayEdit('products.edit') ? null : 'You do not have the right to change products. Ask an owner.', onUndo: () => undoLastRef.current() });
     const channelRefusal = (key: string, row: ChannelSheetRow): string | null => {
         if (key === IDENTITY_SKU_COLUMN)
@@ -1234,7 +1234,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
                 ...(offerDrafts.mark ? [offerDrafts.mark] : []),
             ],
         },
-        toolbarExtra: <>    {copyRows && <CopyMarkets target={{ productId, from: `${channel}:${marketplace}`, productIds: copyRows }} held={auth.has('products.edit') ? null : 'You do not have the right to change products. Ask an owner.'} onClose={() => setCopyRows(null)} onSaved={refreshReadiness}/>}{liveRead.element}{pendingMasterWrite && (() => {
+        toolbarExtra: <>    {copyRows && <CopyMarkets target={{ productId, from: `${channel}:${marketplace}`, account: data?.scope.connectionId ?? accountId, productIds: copyRows }} held={auth.has('products.edit') ? null : 'You do not have the right to change products. Ask an owner.'} onClose={() => setCopyRows(null)} onSaved={refreshReadiness}/>}{liveRead.element}{pendingMasterWrite && (() => {
                 const pm = pendingMasterWrite;
                 const choices = pm.row.values[pm.colId]?.contentAcknowledgement;
                 /* P1 (report 2 I-7) — ONE answer for the whole paste or fill: every queued edit takes it, each with its own

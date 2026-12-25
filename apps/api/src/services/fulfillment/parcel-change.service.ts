@@ -10,11 +10,13 @@
  */
 import prisma from '../../db.js'
 import { createOrderShipmentInTx } from './shipment.service.js'
-import { BEFORE_LABEL_WHERE, moveShipment, shipmentStateRefusal, ShipmentStateError, UNLABELLED_STATUSES } from './shipment-state.js'
+import { BEFORE_LABEL_WHERE, LABEL_BEING_BOUGHT, moveShipment, shipmentStateRefusal, ShipmentStateError, UNLABELLED_STATUSES } from './shipment-state.js'
 
 export type ParcelAnswer = { status: number; body: any }
 
 const positive = (value: unknown): value is number => typeof value === 'number' && value > 0
+
+const beingBought = (status: string): ParcelAnswer => ({ status: 409, body: shipmentStateRefusal(status, status, LABEL_BEING_BOUGHT) })
 
 /** The packer ticked the goods of an older parcel (another size, a line moved out): read it again, scan again. */
 export const PARCEL_CHANGED = 'PARCEL_CHANGED'
@@ -42,10 +44,12 @@ export async function packShipment(
   if (!allowed.includes(shipment.status)) {
     return { status: 400, body: { error: `Cannot pack a shipment in status ${shipment.status}. Void the label first if you need to repack.` } }
   }
+  // The carrier makes a label for the old weight and size in this moment.
+  if (shipment.labelAttemptId) return beingBought(shipment.status)
   const data: Record<string, unknown> = { packedAt: shipment.packedAt ?? new Date(), packedBy, version: { increment: 1 } }
   for (const key of ['weightGrams', 'lengthCm', 'widthCm', 'heightCm'] as const) if (positive(body[key])) data[key] = body[key]
   if (body.notes != null) data.notes = body.notes
-  const moved = await moveShipment({ id, from: shipment.status, to: 'PACKED', data, where: { ...options.where, ...(seen !== null ? { version: seen } : {}) } })
+  const moved = await moveShipment({ id, from: shipment.status, to: 'PACKED', data, where: { ...options.where, labelAttemptId: null, ...(seen !== null ? { version: seen } : {}) } })
   if (!moved.ok) return seen !== null ? parcelChanged : { status: 409, body: moved.refusal }
   return { status: 200, body: moved.row }
 }
@@ -66,6 +70,8 @@ export async function splitShipment(
   if (!(UNLABELLED_STATUSES as readonly string[]).includes(shipment.status) || shipment.labelUrl || shipment.sendcloudParcelId) {
     return { status: 409, body: shipmentStateRefusal(shipment.status, shipment.status, `Cannot split a shipment in status ${shipment.status}.`) }
   }
+  // The label is bought for all of the pieces (06-13).
+  if (shipment.labelAttemptId) return beingBought(shipment.status)
   if (!shipment.orderId) return { status: 400, body: { error: 'Shipment has no order; cannot split.' } }
 
   // Validate the requested splits and decide what to move vs decrement.
@@ -107,7 +113,7 @@ export async function splitShipment(
       }
       // Bump source version since its items changed — only if no writer moved it (e.g. a label was bought meanwhile).
       const bumped = await tx.shipment.updateMany({
-        where: { ...(options.where ?? {}), id: shipment.id, status: shipment.status, labelUrl: null, sendcloudParcelId: null },
+        where: { ...(options.where ?? {}), id: shipment.id, status: shipment.status, ...BEFORE_LABEL_WHERE },
         data: { version: { increment: 1 } },
       })
       if (bumped.count !== 1) throw new ShipmentStateError(shipment.status, shipment.status, 'The shipment changed while splitting it; reload and try again.')

@@ -241,3 +241,35 @@ describe('take over', () => {
     expect(['pictures', 'weight', 'title', 'colour', 'bullet_point'].map((field) => takeCells(live, field, nexus))).toEqual([[], [], [], [], []])
   })
 })
+
+describe('a market with two languages (Amazon Belgium)', () => {
+  const text = (value: string) => ({ state: 'value' as const, value: [value] })
+  const live = read({ source: 'amazon-listings-item', content: { 'item_name:["M","nl_BE"]': text('Regenjas'), 'item_name:["M","fr_BE"]': text('Veste de pluie'), 'product_description:["M","nl_BE"]': text('Droog'), 'product_description:["M","fr_BE"]': { state: 'absent' } } })
+  const names = { name: 'Title', description: 'Description' }
+  it('🔴 the French sheet takes the French text; the Dutch one is named, not compared, and has nothing to take', () => {
+    const sheet = { name: 'Veste', description: 'Sec' }, rows = contentRows(live, sheet, names, 'fr')
+    expect(rows.map(r => [r.label, r.live, r.nexus, r.state])).toEqual([
+      ['Title · French', 'Veste de pluie', 'Veste', 'differs'],
+      ['Title · Dutch', 'Regenjas', null, 'not-compared'],
+      ['Description · French', 'Nothing in French on the channel', 'Sec', 'absent'],
+      ['Description · Dutch', 'Droog', null, 'not-compared'],
+    ])
+    expect(rows[1].note).toBe('This text is in Dutch. The sheet does not show Dutch now.')
+    expect(rows.map(r => takeCells(live, r.field, sheet, 'fr'))).toEqual([[{ colId: 'name', value: 'Veste de pluie' }], [], [], []])
+  })
+  it('🔴 a sheet that shows both languages takes each text into its own column', () => {
+    const sheet = { 'name@nl': 'Jas', 'name@fr': 'Veste' }, rows = contentRows(live, sheet, { 'name@nl': 'Title', 'name@fr': 'Title' }, 'nl').filter(r => r.label.startsWith('Title'))
+    expect(rows.map(r => [r.label, r.nexus, r.state])).toEqual([['Title · French', 'Veste', 'differs'], ['Title · Dutch', 'Jas', 'differs']])
+    expect(rows.flatMap(r => takeCells(live, r.field, sheet, 'nl'))).toEqual([{ colId: 'name@fr', value: 'Veste de pluie' }, { colId: 'name@nl', value: 'Regenjas' }])
+  })
+  it('🔴 a fact that Amazon holds in two languages is two rows, and only the one of the sheet can be taken', () => {
+    const fact = read({ source: 'amazon-listings-item', content: { style: { state: 'value', value: [{ value: 'Klassiek', language_tag: 'nl_BE' }, { value: 'Classique', language_tag: 'fr_BE' }] } } })
+    const rows = contentRows(fact, { style: 'Sport' }, { style: 'Style' }, 'fr')
+    expect(rows.map(r => [r.label, r.live, r.state])).toEqual([['Style · Dutch', 'Klassiek', 'not-compared'], ['Style · French', 'Classique', 'differs']])
+    expect(rows.map(r => takeCells(fact, r.field, { style: 'Sport' }, 'fr'))).toEqual([[], [{ colId: 'style', value: 'Classique' }]])
+  })
+  it('a market with one language reads as before, without the name of the language', () => {
+    const italian = read({ source: 'amazon-listings-item', content: { 'item_name:["M","it_IT"]': text('Giacca') } })
+    expect(contentRows(italian, { name: 'Giacca nuova' }, names, 'it').map(r => [r.label, r.state, r.note])).toEqual([['Title', 'differs', undefined]])
+  })
+})

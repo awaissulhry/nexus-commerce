@@ -88,6 +88,8 @@ export interface ProductBulkInput {
     expected?: import('@nexus/shared/sheet-stamp').SheetCellStamp
     column?: string
   }>
+  /** The questions of the price door the person said yes to (`ask` in the refusal). */
+  yes?: ReadonlyArray<'LOW'>
   /** Field stamps — the listing the page read on this row (channel scope); a stamped retry needs the same listing. */
   expectedListingId?: string | null
   marketplaceContext?: {
@@ -2219,6 +2221,7 @@ export async function applyProductBulkEdits(input: ProductBulkInput, context: Pr
 
   // Both mapped wire fields and schema-declared price columns use the same door. This is
   // still inside the bulk editor's outer transaction: a later failure rolls the price back too.
+  const yes = Array.isArray(input.yes) && input.yes.includes('LOW') ? { yes: ['LOW'] as const } : {}
   const priceEdits = validated.filter(isPriceChange)
   if (priceEdits.length) {
     if (expectedVersion === undefined) throw new ProductBulkError(400, { error: 'Price edits require the listing expectedVersion.' })
@@ -2237,12 +2240,13 @@ export async function applyProductBulkEdits(input: ProductBulkInput, context: Pr
       if (!listing) throw new ProductBulkError(400, { error: `This listing alias has no ${channelLabel(d.channel)} listing on ${d.marketplace} for this product. An edit never creates an alias listing, so its price cannot be set here.` })
       return { listingId: listing.id, price: d.change.reset ? null : Number(d.change.value), expectedVersion: priceWrittenIds.get(listing.id) ?? expectedVersion }
     })
-    const prices = await writeChannelPrices({ targets, actor: context.userId ?? 'system', source: 'MANUAL_OVERRIDE', reason: 'Product sheet' })
+    const prices = await writeChannelPrices({ targets, actor: context.userId ?? 'system', source: 'MANUAL_OVERRIDE', reason: 'Product sheet', ...yes })
     for (const outcome of prices.results) {
       if (outcome.outcome === 'conflict') throw new ProductBulkError(409, {
         code: 'VERSION_CONFLICT', error: outcome.reason, expectedVersion: originalExpectedVersion, currentVersion: outcome.version, versionOf: 'channelListing',
       })
-      if (outcome.outcome === 'refused') throw new ProductBulkError(400, { error: outcome.reason })
+      // Several listings of one save can ask: one question with all of them. Nothing of the save is written before the yes.
+      if (outcome.outcome === 'refused') throw new ProductBulkError(400, { error: outcome.reason, ...(outcome.ask ? { code: 'PRICE_ASK', ask: prices.results.flatMap((r) => r.ask ?? []).join('\n') } : {}) })
       if (outcome.outcome === 'applied') priceWrittenIds.set(outcome.listingId, outcome.version)
     }
     if (!currentFormulaWrite(context.formulaWriteToken)?.operations) for (const change of priceEdits) {
@@ -2348,12 +2352,12 @@ export async function applyProductBulkEdits(input: ProductBulkInput, context: Pr
     if (expectedVersion === undefined) throw new ProductBulkError(400, { error: OFFER_VERSION_REQUIRED })
     const offers = await writeSheetOfferChanges({ changes: offerEdits.map(v => ({ productId: v.id, field: v.field, value: v.value, reset: v.reset })),
       contexts: effectiveContexts.filter(ctx => ctx.channel === 'AMAZON').map(ctx => ({ marketplace: ctx.marketplace, channelConnectionId: connFor.get('AMAZON') ?? null, aliasKey: ctx.aliasKey ?? '' })),
-      expectedVersion, versionOf: id => priceWrittenIds.get(id), actor: context.userId ?? 'system', permissions: context.can ?? (() => true) })
+      expectedVersion, versionOf: id => priceWrittenIds.get(id), actor: context.userId ?? 'system', permissions: context.can ?? (() => true), ...yes })
     for (const outcome of offers.results) {
       if (outcome.outcome === 'conflict') throw new ProductBulkError(409, {
         code: 'VERSION_CONFLICT', error: outcome.reason, expectedVersion: originalExpectedVersion, currentVersion: outcome.version, versionOf: 'channelListing',
       })
-      if (outcome.outcome === 'refused') throw new ProductBulkError(400, { error: outcome.reason })
+      if (outcome.outcome === 'refused') throw new ProductBulkError(400, { error: outcome.reason, ...(outcome.ask ? { code: 'PRICE_ASK', ask: [...new Set(offers.results.flatMap((r) => r.ask ?? []))].join('\n') } : {}) })
       if (outcome.outcome === 'applied') priceWrittenIds.set(outcome.listingId, outcome.version)
     }
     if (!currentFormulaWrite(context.formulaWriteToken)?.operations) for (const change of offerEdits) {
@@ -3487,7 +3491,11 @@ export async function applyProductBulkEdits(input: ProductBulkInput, context: Pr
     // from a master one). Approved 2026-09-01 as PES.5 §8 decision 2; the
     // endpoint's request/response contract is unchanged.
     const auditActor = context.userId ?? currentFormulaWrite(context.formulaWriteToken)?.userId ?? null
-    await writeBulkEditReceipts([{ operationId: bulkOp.id, changes: validated }], {
+    // 2026-12-25 — a change that was refused (a price of 0, a stock below the reserved pieces) did not happen: the history does
+    // not say so. The operation row above keeps it with its reason. With several places the refusal can be about one of them.
+    const refused = new Set(errors.map(e => `${e.id}\u0000${e.field}`))
+    const happened = validated.filter(v => !refused.has(`${v.id}\u0000${v.field}`) || (v.target === 'channel' && effectiveContexts.length > 1))
+    await writeBulkEditReceipts([{ operationId: bulkOp.id, changes: happened }], {
       userId: auditActor, ip: context.ip, capturePrevious, priorById, contexts: effectiveContexts, accounts: connFor,
     })
 

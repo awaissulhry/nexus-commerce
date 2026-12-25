@@ -93,6 +93,8 @@ interface InsightsHeaderProps {
   onExport?: () => void
   exportLabel?: string
   rightExtra?: ReactNode
+  /** The page has no period: a forecast always begins today. */
+  noPeriod?: boolean
 }
 
 export function InsightsHeader({
@@ -106,6 +108,7 @@ export function InsightsHeader({
   onExport,
   exportLabel = 'Export',
   rightExtra,
+  noPeriod = false,
 }: InsightsHeaderProps) {
   const router = useRouter()
   const pathname = usePathname()
@@ -127,8 +130,8 @@ export function InsightsHeader({
         {description && <p>{description}</p>}
       </div>
       <div className={s.actions}>
-        <SegmentedControl size="sm" wrap ariaLabel="Period" options={WINDOWS} value={filterState.window} onChange={(window) => update({ window: window as WindowKey })} />
-        {filterState.window === 'custom' && (
+        {!noPeriod && <SegmentedControl size="sm" wrap ariaLabel="Period" options={WINDOWS} value={filterState.window} onChange={(window) => update({ window: window as WindowKey })} />}
+        {!noPeriod && filterState.window === 'custom' && (
           <span className={s.days}>
             <DateField size="sm" ariaLabel="From" value={filterState.from ?? ''} max={filterState.to ?? undefined} onChange={(from) => update({ from: from || null })} />
             <DateField size="sm" ariaLabel="To" value={filterState.to ?? ''} min={filterState.from ?? undefined} onChange={(to) => update({ to: to || null })} />

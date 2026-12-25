@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   MARK_ALL_TITLE, PICK_LIMIT, allShipments, isTruncated, itemWords, lineForWords, lineKey, markAllHeldReason,
-  markAllWord, markHeldReason, markResultWords, markWord, nextLine, openBatchCount,
+  markAllAsk, markAllWord, markHeldReason, markResultWords, markWord, nextLine, openBatchCount,
   parsePickParams, phoneRowWords, phoneTitle, pickApiQuery, pickLines, pickTabs, readErrorWords, scanTick, searchLines,
   serializePickParams, shipmentsToMark, showsWarehouse, stockWords, tickedWords, totalsWords, visibleWarehouses, warehouseChoices,
   lineStamp, liveTicks, ticksToKeep,
@@ -265,6 +265,10 @@ describe('ticks across a read (a tick never vouches for a shipment nobody picked
     const stamps = new Map([['a', lineStamp(line('a', 1, [['s1', 1]]))]])
     const after = [line('a', 2, [['s1', 1], ['s9', 1]])]
     expect(liveTicks(stamps, after).has('a')).toBe(false)
+  })
+
+  it('"Mark all" asks when rows are not ticked, and says how many (06-24)', () => {
+    expect(markAllAsk(8, 27)).toMatchObject({ title: 'Mark all 8 shipments picked?', consequences: [expect.stringContaining('27 rows are not ticked')] })
   })
 
   it('after Mark picked keeps only the rows of refused shipments', () => {

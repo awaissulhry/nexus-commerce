@@ -630,7 +630,7 @@ export interface ReadinessProblemsPage {
  *
  *   "en content is missing; showing it fallback."                    → "The English text is missing. The Italian one shows instead."
  *   "Title is required by Master — en content is missing; …"         → the same sentence: the row names the field
- *   "Color on eBay · DE binds to no attribute of this product type." → "No eBay · DE field is chosen for Color. Choose one in Variations."
+ *   "Color on eBay · DE binds to no attribute of this product type." → "No eBay · DE field is chosen for Color. Choose one in Variants."
  *   anything else (a channel's own message, "Required and empty")    → as it is
  */
 const FALLBACK = /(?:^|— )([a-z]{2}(?:-[A-Za-z]{2,4})?) content is missing; showing ([a-z]{2}(?:-[A-Za-z]{2,4})?)? ?fallback\.?$/
@@ -653,7 +653,7 @@ export function plainMessage(message: string): string {
   message = message.replace(/\b(Etsy|Shopify) · GLOBAL\b/g, '$1')
   if (message.startsWith(NO_TYPE)) return 'No product type yet. Choose one first: then Nexus can check the rest.'
   const homeless = NO_FIELD.exec(message)
-  if (homeless) return `No ${homeless[2] ? `${homeless[2]} field` : 'field of the channel'} is chosen for ${homeless[1]}. Choose one in Variations.`
+  if (homeless) return `No ${homeless[2] ? `${homeless[2]} field` : 'field of the channel'} is chosen for ${homeless[1]}. Choose one in Variants.`
   const hit = FALLBACK.exec(message)
   if (!hit) return message.replace(/\bbulletPoints\b/g, 'bullet points')
     .replace(/^[a-z][a-z_]*(?= cannot be edited on an existing )/, (field) => `${field[0].toUpperCase()}${field.slice(1).replace(/_/g, ' ')}`)

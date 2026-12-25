@@ -29,7 +29,17 @@ export function ChannelMarks({ channels }: { channels: readonly ChannelState[] }
     </span>
   )
 }
-export const ChannelsCell = ({ rule }: { rule: RuleView }) => { const cells = ruleCells(rule); return <span className={s.two}><ChannelMarks channels={cells.channels} /><span className={s.sub}>{cells.channelNote}</span></span> }
+/** `short`: a narrow grid says it in words; every reason stands in the hint. */
+export function ChannelsCell({ rule, short }: { rule: RuleView; short?: boolean }) {
+  const cells = ruleCells(rule)
+  if (short) {
+    const named = (state: ChannelState['state']) => cells.channels.filter((c) => c.state === state).map((c) => c.name).join(', ')
+    const not = [named('no') && `not ${named('no')}`, named('off') && `off: ${named('off')}`].filter(Boolean).join(' · ')
+    const why = [cells.channelNote, ...cells.channels.flatMap((c) => (c.why ? [`${c.name}: ${c.why}`] : []))].join('. ').replace(/\.\. /g, '. ')
+    return <Tooltip label={why} portal><span className={s.two} tabIndex={0}><span>{named('yes') || 'No channel'}</span><span className={s.sub}>{not || cells.channelNote}</span></span></Tooltip>
+  }
+  return <span className={s.two}><ChannelMarks channels={cells.channels} /><span className={s.sub}>{cells.channelNote}</span></span>
+}
 
 export function ResultCell({ rule }: { rule: RuleView }) {
   const { result, returns } = ruleCells(rule)

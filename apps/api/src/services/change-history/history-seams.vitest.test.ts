@@ -50,7 +50,7 @@ beforeEach(() => { state.rights = new Set(['audit.view', 'products.view', 'produ
 
 describe('what the history says about the other pages', () => {
   it('🔴 a price that a sale wrote has no Undo: the sale price would stay for ever', async () => {
-    await scoped(() => prisma.priceChangeEvent.create({ data: { productId: size, sku: 'HS-FAM-M', channel: 'SHOPIFY', marketplace: 'GLOBAL', oldPrice: 122, newPrice: 97.6, currency: 'EUR', source: 'MANUAL_OVERRIDE', actor: 'sale:test-sale', changedAt: ago(30) } }))
+    await scoped(() => prisma.priceChangeEvent.create({ data: { productId: size, sku: 'HS-FAM-M', channel: 'SHOPIFY', marketplace: 'GLOBAL', oldPrice: 122, newPrice: 97.6, currency: 'EUR', source: 'MANUAL_OVERRIDE', reason: 'A sale of the test', actor: 'sale:test-sale', changedAt: ago(30) } }))
     const [row] = await rows('prices')
     expect(row.undo).toMatchObject({ can: false, words: 'End the sale in Pricing' })
     const pressed = await call('POST', `/change-history/${row.id}/undo`, { yes: true })
@@ -74,7 +74,7 @@ describe('what the history says about the other pages', () => {
     expect((await call('PATCH', '/products/costs', { updates: [{ productId: size, costPrice: 54.8 }, { productId: 'nobody', costPrice: 1 }] })).body).toEqual({ updated: 1, skipped: 1 })
     const cost = async () => (await rows('prices')).find((r) => r.changes[0]?.label === 'Cost')
     const row = await cost()
-    expect(row).toMatchObject({ kind: 'prices', who: { name: 'Alex' }, changes: [{ label: 'Cost', from: '40', to: '54.8' }], undo: { can: true, asks: true } })
+    expect(row).toMatchObject({ kind: 'prices', who: { name: 'You' }, changes: [{ label: 'Cost', from: '40', to: '54.8' }], undo: { can: true, asks: true } })
     // The same cost again changes nothing, so it is no change.
     await call('PATCH', '/products/costs', { updates: [{ productId: size, costPrice: 54.8 }] })
     expect((await rows('prices')).filter((r) => r.changes[0]?.label === 'Cost')).toHaveLength(1)

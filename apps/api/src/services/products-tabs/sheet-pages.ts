@@ -29,9 +29,9 @@ const INK = '#1c2530', SOFT = '#5b6573', RULE = '#dfe4ea', WASH = '#f3f5f8', ACC
 const T = {
   it: { SHOPS: 'Listino per i negozi', INSIDE: 'Listino interno', PUBLIC: 'I nostri prodotti', until: 'valido fino al', net: 'per il negozio, senza IVA', rrp: 'consigliato al pubblico', vat: 'IVA inclusa', cost: 'costo', here: 'pezzi qui', page: 'Pagina', of: 'di', size: 'Taglia', sizes: 'Taglie', colour: 'Colore', code: 'Codice', bar: 'Codice a barre', min: 'Ordine minimo', way: 'Consegna', only: 'SOLO PER NOI', products: ['prodotto', 'prodotti'], sizeCount: ['taglia', 'taglie'], none: 'manca', unknown: 'non noto', onPage: 'pagina', see: 'Vedi online', one: 'unica' },
   en: { SHOPS: 'Price list for shops', INSIDE: 'Inside price list', PUBLIC: 'Our products', until: 'good until', net: 'for the shop, without VAT', rrp: 'price for buyers', vat: 'with VAT', cost: 'cost', here: 'pieces here', page: 'Page', of: 'of', size: 'Size', sizes: 'Sizes', colour: 'Colour', code: 'SKU', bar: 'Bar code', min: 'Smallest order', way: 'Delivery', only: 'ONLY FOR US', products: ['product', 'products'], sizeCount: ['size', 'sizes'], none: 'missing', unknown: 'not known', onPage: 'page', see: 'See it online', one: 'one size' },
-  de: { SHOPS: 'Preisliste für Händler', INSIDE: 'Interne Preisliste', PUBLIC: 'Unsere Produkte', until: 'gültig bis', net: 'für den Händler, ohne MwSt.', rrp: 'empfohlener Verkaufspreis', vat: 'inkl. MwSt.', cost: 'Einkaufspreis', here: 'Stück hier', page: 'Seite', of: 'von', size: 'Größe', sizes: 'Größen', colour: 'Farbe', code: 'Artikelnr.', bar: 'Strichcode', min: 'Mindestbestellung', way: 'Lieferung', only: 'NUR FÜR UNS', products: ['Produkt', 'Produkte'], sizeCount: ['Größe', 'Größen'], none: 'fehlt', unknown: 'nicht bekannt', onPage: 'Seite', see: 'Online ansehen', one: 'Einheitsgröße' },
+  de: { SHOPS: 'Preisliste für Händler', INSIDE: 'Interne Preisliste', PUBLIC: 'Unsere Produkte', until: 'gültig bis', net: 'Händlerpreis, netto', rrp: 'UVP', vat: 'inkl. MwSt.', cost: 'Einkaufspreis', here: 'Stück hier', page: 'Seite', of: 'von', size: 'Größe', sizes: 'Größen', colour: 'Farbe', code: 'Artikelnr.', bar: 'Strichcode', min: 'Mindestbestellung', way: 'Lieferung', only: 'NUR FÜR UNS', products: ['Produkt', 'Produkte'], sizeCount: ['Größe', 'Größen'], none: 'fehlt', unknown: 'nicht bekannt', onPage: 'Seite', see: 'Online ansehen', one: 'Einheitsgröße' },
   fr: { SHOPS: 'Tarif pour les magasins', INSIDE: 'Tarif interne', PUBLIC: 'Nos produits', until: 'valable jusqu’au', net: 'pour le magasin, hors TVA', rrp: 'prix public conseillé', vat: 'TVA comprise', cost: 'coût', here: 'pièces ici', page: 'Page', of: 'sur', size: 'Taille', sizes: 'Tailles', colour: 'Couleur', code: 'Réf.', bar: 'Code-barres', min: 'Commande minimum', way: 'Livraison', only: 'POUR NOUS SEULEMENT', products: ['produit', 'produits'], sizeCount: ['taille', 'tailles'], none: 'manque', unknown: 'inconnu', onPage: 'page', see: 'Voir en ligne', one: 'taille unique' },
-  es: { SHOPS: 'Lista de precios para tiendas', INSIDE: 'Lista de precios interna', PUBLIC: 'Nuestros productos', until: 'válida hasta el', net: 'para la tienda, sin IVA', rrp: 'precio recomendado al público', vat: 'IVA incluido', cost: 'coste', here: 'piezas aquí', page: 'Página', of: 'de', size: 'Talla', sizes: 'Tallas', colour: 'Color', code: 'Ref.', bar: 'Código de barras', min: 'Pedido mínimo', way: 'Entrega', only: 'SOLO PARA NOSOTROS', products: ['producto', 'productos'], sizeCount: ['talla', 'tallas'], none: 'falta', unknown: 'no se conoce', onPage: 'página', see: 'Ver en línea', one: 'talla única' },
+  es: { SHOPS: 'Lista de precios para tiendas', INSIDE: 'Lista de precios interna', PUBLIC: 'Nuestros productos', until: 'válida hasta el', net: 'para la tienda, sin IVA', rrp: 'PVP recomendado', vat: 'IVA incluido', cost: 'coste', here: 'piezas aquí', page: 'Página', of: 'de', size: 'Talla', sizes: 'Tallas', colour: 'Color', code: 'Ref.', bar: 'Código de barras', min: 'Pedido mínimo', way: 'Entrega', only: 'SOLO PARA NOSOTROS', products: ['producto', 'productos'], sizeCount: ['talla', 'tallas'], none: 'falta', unknown: 'no se conoce', onPage: 'página', see: 'Ver en línea', one: 'talla única' },
 } as const
 const LOCALE: Record<SheetLang, string> = { it: 'it-IT', en: 'en-IE', de: 'de-DE', fr: 'fr-FR', es: 'es-ES' }
 /** The language of the title, the file and the mail: "both" is Italian with English behind it. */
@@ -76,6 +76,8 @@ export function sheetPages(products: readonly SheetProduct[], ask: SheetAsk, hou
     return lines.map((l, i) => (measure(l, z, b) > w || (!all && i === lines.length - 1) ? short(all ? l : `${l}…`, w, z, b) : l))
   }
   const short = (t: string, w: number, z: number, b = false) => { if (measure(t, z, b) <= w) return t; let s = t.replace(/…$/, ''); while (s && measure(`${s}…`, z, b) > w) s = s.slice(0, -1); return `${s.trimEnd()}…` }
+  /** Smaller letters before a cut one: "14 de febrero de…" would lose the year of the price list. */
+  const fitting = (t: string, w: number, z: number, least: number) => Math.max(least, Math.min(z, (z * w) / Math.max(1, measure(t, z, true))))
   const say = (m: Mark[], x: number, y: number, t: string, z: number, c = INK, more: { b?: boolean; a?: 'end' | 'middle' } = {}) => { m.push({ k: 'text', x, y, t, z, c, ...(more.b ? { b: 1 as const } : {}), ...(more.a ? { a: more.a } : {}) }) }
   const photo = (m: Mark[], x: number, y: number, w: number, src: string | null, r: number, ground = WASH) => { m.push({ k: 'box', x, y, w, h: w, r, fill: ground }); if (src) m.push({ k: 'photo', x, y, w, h: w, r, src }) }
   const page = (lang: SheetLang, label: string, wash = 0): Mark[] => {
@@ -126,7 +128,7 @@ export function sheetPages(products: readonly SheetProduct[], ask: SheetAsk, hou
     for (const c of p.colours) {
       if (ask.codes) {
         if (c.name) lines.push({ h: 2.3 * u, keep: true, draw: (m, x, y) => say(m, x, y + 1.6 * u, colourName(c, lang), 1.6 * u, INK, { b: true }) })
-        for (let i = 0; i < c.sizes.length; i += per) { const row = c.sizes.slice(i, i + per); lines.push({ h: 6.6 * u, draw: (m, x, y, iw) => { const cw = (iw - (per - 1) * QUIET * u) / per; row.forEach((z, k) => { const cx = x + k * (cw + QUIET * u); say(m, cx, y + 1.6 * u, short(z.size || t.one, cw, 1.6 * u, true), 1.6 * u, INK, { b: true }); if (ask.who === 'INSIDE') say(m, cx + cw, y + 1.6 * u, String(z.here), 1.6 * u, SOFT, { a: 'end' }); code(m, cx, y + 2.1 * u, cw, 2.4 * u, z, 1.3 * u, lang, false) }) } }) }
+        for (let i = 0; i < c.sizes.length; i += per) { const row = c.sizes.slice(i, i + per); lines.push({ h: 6.6 * u, draw: (m, x, y, iw) => { const cw = (iw - (per - 1) * QUIET * u) / per; row.forEach((z, k) => { const cx = x + k * (cw + QUIET * u); const wide = ask.who === 'INSIDE' ? cw - measure(String(z.here), 1.6 * u, false) - 0.8 * u : cw, zs = fitting(z.size || t.one, wide, 1.6 * u, 1 * u); say(m, cx, y + 1.6 * u, short(z.size || t.one, wide, zs, true), zs, INK, { b: true }); if (ask.who === 'INSIDE') say(m, cx + cw, y + 1.6 * u, String(z.here), 1.6 * u, SOFT, { a: 'end' }); code(m, cx, y + 2.1 * u, cw, 2.4 * u, z, 1.3 * u, lang, false) }) } }) }
       } else for (const l of wrap(`${colourName(c, lang) ? `${colourName(c, lang)}: ` : ''}${c.sizes.map((z) => z.size || t.one).join(' · ')}`, inW, 1.7 * u)) lines.push({ h: 2.4 * u, draw: (m, x, y) => say(m, x, y + 1.7 * u, l, 1.7 * u, SOFT) })
     }
     return { top, lines, again: { h: 3 * u, draw: (m, x, y, iw) => say(m, x, y + 1.9 * u, short(`${p.name[lang]} · ${p.sku}`, iw, 1.8 * u, true), 1.8 * u, INK, { b: true }) } }
@@ -140,7 +142,7 @@ export function sheetPages(products: readonly SheetProduct[], ask: SheetAsk, hou
     y += 5 * u; say(m, X, y, `${seasonOf(now, lang)} · ${count(products.length, t.products)}, ${count(sizes, t.sizeCount)}`, 2.9 * u, SOFT)
     // Only what somebody typed: Nexus does not know the smallest order or the days of delivery.
     const facts = [ask.until ? [dayIn(ask.until, lang), t.until] : null, ask.minOrder.trim() ? [ask.minOrder.trim(), t.min] : null, ask.delivery.trim() ? [ask.delivery.trim(), t.way] : null].filter((f): f is string[] => !!f)
-    if (facts.length) { y += 6 * u; m.push({ k: 'box', x: X, y, w: IN, h: 10.6 * u, r: 1.4 * u, fill: WASH }); const cw = (IN - 4.8 * u) / 3; facts.forEach(([a, b], i) => { say(m, X + 2.4 * u + i * cw, y + 4.6 * u, short(a, cw - 2 * u, 2.4 * u, true), 2.4 * u, INK, { b: true }); say(m, X + 2.4 * u + i * cw, y + 7.8 * u, b, 1.9 * u, SOFT) }) }
+    if (facts.length) { y += 6 * u; m.push({ k: 'box', x: X, y, w: IN, h: 10.6 * u, r: 1.4 * u, fill: WASH }); const cw = (IN - 4.8 * u) / 3; facts.forEach(([a, b], i) => { const z = fitting(a, cw - 2 * u, 2.4 * u, 1.6 * u); say(m, X + 2.4 * u + i * cw, y + 4.6 * u, short(a, cw - 2 * u, z, true), z, INK, { b: true }); say(m, X + 2.4 * u + i * cw, y + 7.8 * u, b, 1.9 * u, SOFT) }) }
     // The cards. Only one that is higher than a whole page (about 80 sizes) goes on in a second card, with its name again.
     const full = FOOT - 2.4 * u - (TOP + 2.4 * u), high = (ls: Line[]) => ls.reduce((n, l) => n + l.h, 0) + 2 * PAD, cards: Array<{ narrow: Line[]; wide: Line[]; h: number; wideH: number }> = []
     for (const p of products) {
@@ -167,12 +169,26 @@ export function sheetPages(products: readonly SheetProduct[], ask: SheetAsk, hou
     y += 1.2 * u
     if (p.lead[lang]) { for (const l of wrap(p.lead[lang], tw, 2 * u, false, 5)) { say(m, tx, y + 2 * u, l, 2 * u); y += 2.7 * u } y += 0.8 * u }
     for (const b of p.bullets[lang]) { const ls = wrap(b, tw - 2.2 * u, 2 * u, false, 2); m.push({ k: 'box', x: tx, y: y + 1 * u, w: 0.9 * u, h: 0.9 * u, r: 0.45 * u, fill: ACCENT }); for (const l of ls) { say(m, tx + 2.2 * u, y + 2 * u, l, 2 * u); y += 2.7 * u } y += 0.7 * u }
-    if (ask.price) { const v = price(p, lang), bw = measure(v.big, 3.6 * u, true), note = [v.bigWords, ask.who === 'SHOPS' ? `${v.smallWords} ${v.small}` : ''].filter(Boolean).join(' · '), ls = wrap(note, tw - bw - 1.4 * u, 1.8 * u, false, 3); y += 1.4 * u; say(m, tx, y + 3.2 * u, v.big, 3.6 * u, INK, { b: true }); ls.forEach((l, i) => say(m, tx + bw + 1.2 * u, y + 3.2 * u + i * 2.4 * u, l, 1.8 * u, SOFT)); y += 3.8 * u + Math.max(0, ls.length - 1) * 2.4 * u; for (const l of beside(p, lang, tw, 1.9 * u)) { say(m, tx, y + 1.9 * u, l.left, 1.9 * u, INK, { b: true }); if (l.right) say(m, R, y + 1.9 * u, l.right, 1.9 * u, INK, { b: true, a: 'end' }); y += 2.5 * u } }
+    if (ask.price) { const v = price(p, lang), bw = measure(v.big, 3.6 * u, true), note = [v.bigWords, ask.who === 'SHOPS' ? `${v.smallWords} ${v.small}` : ''].filter(Boolean).join(' · '), ls = wrap(note, tw - bw - 1.4 * u, 1.8 * u, false, 3); y += 1.4 * u; say(m, tx, y + 3.2 * u, v.big, 3.6 * u, INK, { b: true }); ls.forEach((l, i) => say(m, tx + bw + 1.2 * u, y + 3.2 * u + i * 2.4 * u, l, 1.8 * u, SOFT)); y += 3.8 * u + Math.max(0, ls.length - 1) * 2.4 * u; }
+    // Up to three other prices stand under the price; more of them take the whole width, in columns.
+    const other = ask.price ? beside(p, lang, tw, 1.9 * u) : [], few = other.length <= 3
+    const prices = (lines: typeof other, x: number, w: number, n: number) => { const cw = (w - (n - 1) * 2.4 * u) / n; lines.forEach((l, i) => { const cx = x + (i % n) * (cw + 2.4 * u), at = y + 1.9 * u + Math.floor(i / n) * 2.5 * u; say(m, cx, at, l.left, 1.9 * u, INK, { b: true }); if (l.right) say(m, cx + cw, at, l.right, 1.9 * u, INK, { b: true, a: 'end' }) }); y += Math.ceil(lines.length / n) * 2.5 * u }
+    if (few) prices(other, tx, tw, 1)
     y = Math.max(y, start + pw) + 3 * u
-    if (ask.papers && p.boxes.length) { const bw = (IN - 3 * 1.4 * u) / 4; p.boxes.forEach((b, i) => { const x = X + i * (bw + 1.4 * u); m.push({ k: 'box', x, y, w: bw, h: 7.2 * u, r: 1 * u, fill: WASH }); say(m, x + 1.5 * u, y + 3.3 * u, short(b.head[lang], bw - 3 * u, 2.1 * u, true), 2.1 * u, INK, { b: true }); say(m, x + 1.5 * u, y + 5.7 * u, short(b.sub[lang], bw - 3 * u, 1.6 * u), 1.6 * u, SOFT) }); y += 9.8 * u }
+    const bottom = FOOT - 3.4 * u, more = ask.price && !few ? beside(p, lang, IN, 1.9 * u) : []
     // On the sheet for everybody: a code that opens the page of the product.
     const qr = ask.who === 'PUBLIC' && p.url ? qrOf(p.url) : null, qrH = qr ? 13 * u : 0
-    const named = p.colours.some((c) => c.name), cols = [[t.size, 0.13], ...(named ? [[t.colour, 0.17]] : []), [t.code, ask.codes ? 0.32 : 0.45], ...(ask.who === 'INSIDE' ? [[t.here, 0.12]] : [])] as Array<[string, number]>, codeX = R - 25 * u, rowH = ask.codes ? 7.3 * u : 3.7 * u, bottom = FOOT - 3.4 * u
+    /** The next page, with the name again. */
+    const turn = () => { m = page(lang, p.name[lang]); y = TOP + 2.6 * u; say(m, X, y + 2.4 * u, short(`${p.name[lang]} · ${p.sku}`, IN, 2.6 * u, true), 2.6 * u, INK, { b: true }); y += 5 * u }
+    /** Nothing runs over the code, the foot or the edge: what does not fit starts on the next page. */
+    const need = (h: number) => { if (y + h > bottom - (pages.length - from === 1 ? qrH : 0)) turn() }
+    if (more.length) {
+      const widest = Math.max(...more.map((l) => measure(l.left, 1.9 * u, true) + (l.right ? measure(l.right, 1.9 * u, true) + 2 * u : 0))), n = Math.max(1, Math.min(4, Math.floor((IN + 2.4 * u) / (widest + 2.4 * u))))
+      for (let i = 0; i < more.length;) { need(2.5 * u); const room = Math.max(1, Math.floor((bottom - (pages.length - from === 1 ? qrH : 0) - y) / (2.5 * u))) * n; prices(more.slice(i, i + room), X, IN, n); i += room }
+      y += 2 * u
+    }
+    if (ask.papers && p.boxes.length) { need(9.8 * u); const bw = (IN - 3 * 1.4 * u) / 4; p.boxes.forEach((b, i) => { const x = X + i * (bw + 1.4 * u); m.push({ k: 'box', x, y, w: bw, h: 7.2 * u, r: 1 * u, fill: WASH }); say(m, x + 1.5 * u, y + 3.3 * u, short(b.head[lang], bw - 3 * u, 2.1 * u, true), 2.1 * u, INK, { b: true }); say(m, x + 1.5 * u, y + 5.7 * u, short(b.sub[lang], bw - 3 * u, 1.6 * u), 1.6 * u, SOFT) }); y += 9.8 * u }
+    const named = p.colours.some((c) => c.name), cols = [[t.size, 0.13], ...(named ? [[t.colour, 0.17]] : []), [t.code, ask.codes ? 0.32 : 0.45], ...(ask.who === 'INSIDE' ? [[t.here, 0.12]] : [])] as Array<[string, number]>, codeX = R - 25 * u, rowH = ask.codes ? 7.3 * u : 3.7 * u
     const head = () => { let x = X + 0.8 * u; for (const [label, share] of cols) { say(m, x, y + 1.9 * u, label, 1.7 * u, INK, { b: true }); x += IN * share } if (ask.codes) say(m, codeX, y + 1.9 * u, t.bar, 1.7 * u, INK, { b: true }); y += 2.8 * u; m.push({ k: 'box', x: X, y, w: IN, h: 0.25 * u, fill: INK }); y += 0.25 * u }
     const line = (c: SheetProduct['colours'][number], z: SheetSize) => {
       const mid = y + (ask.codes ? 3.9 : 2.5) * u; let x = X + 0.8 * u
@@ -180,7 +196,7 @@ export function sheetPages(products: readonly SheetProduct[], ask: SheetAsk, hou
       if (ask.codes) code(m, codeX, y + 0.8 * u, 24.2 * u, 3.6 * u, z, 1.35 * u, lang, true)
       y += rowH; m.push({ k: 'box', x: X, y: y - 0.7, w: IN, h: 0.7, fill: RULE })
     }
-    head()
+    need(3.05 * u + rowH + 2.4 * u); head()
     let left = p.colours.filter((c) => c.sizes.length)
     while (left.length) {
       const [c, ...rest] = left, room = Math.floor((bottom - (rest.length ? 2.4 * u : 0) - (pages.length - from === 1 ? qrH : 0) - y) / rowH)
@@ -191,7 +207,7 @@ export function sheetPages(products: readonly SheetProduct[], ask: SheetAsk, hou
       if (left.length && !(fits && left[0].sizes.length <= Math.floor((bottom - (left.length > 1 ? 2.4 * u : 0) - (pages.length - from === 1 ? qrH : 0) - y) / rowH))) {
         const next = [...new Set(left.map((x) => colourName(x, lang)).filter(Boolean))].join(', ')
         say(m, X, y + 2.6 * u, short(`${next || t.sizes}: ${t.onPage} ${pages.length - from + 1}`, IN, 1.5 * u), 1.5 * u, SOFT)
-        m = page(lang, p.name[lang]); y = TOP + 2.6 * u; say(m, X, y + 2.4 * u, short(`${p.name[lang]} · ${p.sku}`, IN, 2.6 * u, true), 2.6 * u, INK, { b: true }); y += 5 * u; head()
+        turn(); head()
       }
     }
     if (qr) { const first = pages[from].marks, qy = FOOT - 12 * u; first.push({ k: 'qr', x: R - 10 * u, y: qy, w: 10 * u, n: qr.n, bits: qr.bits }); say(first, R - 11.4 * u, qy + 5.6 * u, t.see, 1.8 * u, SOFT, { a: 'end' }) }

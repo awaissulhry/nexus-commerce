@@ -37,7 +37,7 @@ const EN = {
   },
   unhappy: {
     title: 'We are sorry. What went wrong?', sub: 'Your answer goes to a person of {shop}, not to a machine.', words: 'Tell us more (you do not have to)', want: 'What would help you?',
-    reasons: { SIZE: 'Wrong size', LATE: 'Came late', BROKEN: 'Broken', PHOTO: 'Not like the photo', WRONG_ITEM: 'Wrong item', OTHER: 'Something else' }, wishes: { SIZE: 'Another size', MONEY: 'Money back', ANSWER: 'An answer', NOTHING: 'Nothing, only tell you' },
+    reasons: { SIZE: 'Wrong size', LATE: 'Came late', BROKEN: 'Broken', PHOTO: 'Not like the photo', WRONG_ITEM: 'Wrong item', OTHER: 'Something else' }, wishes: { SIZE: 'Another size', MONEY: 'Money back', ANSWER: 'An answer', NOTHING: 'Nothing more' },
     photo: 'Add a photo', photoOff: 'Take this photo away', photoMax: '{n} photos at most', photoBig: 'This photo is too big (10 MB at most).', photoKind: 'This file is not a photo.', send: 'Send', sending: 'Sending…', pick: 'Press first what went wrong',
     review: 'You can also write a public review:', reviewButton: 'Write a review', failed: 'It did not arrive. Your words stay here: press again.', done: 'Thank you. We have your answer.', doneS: 'We write to you as soon as we can, at the address of your order.', doneNothing: 'You do not need to do anything more.', more: 'Tell us one more thing',
   },
@@ -72,7 +72,7 @@ export const BUYER: Record<Lang, BuyerWords> = {
     },
     unhappy: {
       title: 'Ci dispiace. Cosa è andato storto?', sub: 'La sua risposta la legge una persona, non una macchina ({shop}).', words: 'Ci racconti di più (se vuole)', want: 'Che cosa desidera?',
-      reasons: { SIZE: 'Taglia sbagliata', LATE: 'Arrivato tardi', BROKEN: 'Rotto', PHOTO: 'Diverso dalla foto', WRONG_ITEM: 'Articolo sbagliato', OTHER: 'Altro' }, wishes: { SIZE: 'Un’altra taglia', MONEY: 'Il rimborso', ANSWER: 'Una risposta', NOTHING: 'Niente, volevo solo dirlo' },
+      reasons: { SIZE: 'Taglia sbagliata', LATE: 'Arrivato tardi', BROKEN: 'Rotto', PHOTO: 'Diverso dalla foto', WRONG_ITEM: 'Articolo sbagliato', OTHER: 'Altro' }, wishes: { SIZE: 'Un’altra taglia', MONEY: 'Il rimborso', ANSWER: 'Una risposta', NOTHING: 'Nient’altro' },
       photo: 'Aggiunga una foto', photoOff: 'Tolga questa foto', photoMax: 'Al massimo {n} foto', photoBig: 'Questa foto è troppo grande (al massimo 10 MB).', photoKind: 'Questo file non è una foto.', send: 'Invia', sending: 'Invio…', pick: 'Prima scelga cosa è andato storto',
       review: 'Può anche scrivere una recensione pubblica:', reviewButton: 'Scriva una recensione', failed: 'Non è arrivata. Le sue parole restano qui: prema ancora una volta.', done: 'Grazie. Abbiamo ricevuto la sua risposta.', doneS: 'Le scriviamo appena possibile, all’indirizzo del suo ordine.', doneNothing: 'Non deve fare altro.', more: 'Ci dica ancora una cosa',
     },
@@ -103,7 +103,7 @@ export const BUYER: Record<Lang, BuyerWords> = {
     },
     unhappy: {
       title: 'Das tut uns leid. Was stimmt nicht?', sub: 'Ihre Antwort liest ein Mensch, keine Maschine ({shop}).', words: 'Erzählen Sie uns mehr (wenn Sie möchten)', want: 'Was wünschen Sie sich?',
-      reasons: { SIZE: 'Falsche Größe', LATE: 'Kam zu spät', BROKEN: 'Kaputt', PHOTO: 'Nicht wie auf dem Foto', WRONG_ITEM: 'Falscher Artikel', OTHER: 'Etwas anderes' }, wishes: { SIZE: 'Andere Größe', MONEY: 'Geld zurück', ANSWER: 'Eine Antwort', NOTHING: 'Nichts, nur Bescheid sagen' },
+      reasons: { SIZE: 'Falsche Größe', LATE: 'Kam zu spät', BROKEN: 'Kaputt', PHOTO: 'Nicht wie auf dem Foto', WRONG_ITEM: 'Falscher Artikel', OTHER: 'Etwas anderes' }, wishes: { SIZE: 'Andere Größe', MONEY: 'Geld zurück', ANSWER: 'Eine Antwort', NOTHING: 'Nichts weiter' },
       photo: 'Foto hinzufügen', photoOff: 'Dieses Foto entfernen', photoMax: 'Höchstens {n} Fotos', photoBig: 'Dieses Foto ist zu groß (höchstens 10 MB).', photoKind: 'Diese Datei ist kein Foto.', send: 'Senden', sending: 'Wird gesendet…', pick: 'Wählen Sie zuerst, was nicht stimmt',
       review: 'Sie können auch öffentlich bewerten:', reviewButton: 'Bewertung schreiben', failed: 'Das kam nicht an. Ihre Worte bleiben hier: Bitte senden Sie noch einmal.', done: 'Danke. Wir haben Ihre Antwort.', doneS: 'Wir schreiben Ihnen so bald wie möglich an die Adresse Ihrer Bestellung.', doneNothing: 'Sie müssen nichts mehr tun.', more: 'Noch etwas mitteilen',
     },
@@ -134,7 +134,7 @@ export const BUYER: Record<Lang, BuyerWords> = {
     },
     unhappy: {
       title: 'Nous sommes désolés. Qu’est-ce qui ne va pas ?', sub: 'Votre réponse est lue par une personne, pas par une machine ({shop}).', words: 'Dites-nous en plus (si vous voulez)', want: 'Que souhaitez-vous ?',
-      reasons: { SIZE: 'Mauvaise taille', LATE: 'Arrivé en retard', BROKEN: 'Cassé', PHOTO: 'Pas comme sur la photo', WRONG_ITEM: 'Mauvais article', OTHER: 'Autre chose' }, wishes: { SIZE: 'Une autre taille', MONEY: 'Un remboursement', ANSWER: 'Une réponse', NOTHING: 'Rien, je voulais juste le dire' },
+      reasons: { SIZE: 'Mauvaise taille', LATE: 'Arrivé en retard', BROKEN: 'Cassé', PHOTO: 'Pas comme sur la photo', WRONG_ITEM: 'Mauvais article', OTHER: 'Autre chose' }, wishes: { SIZE: 'Une autre taille', MONEY: 'Un remboursement', ANSWER: 'Une réponse', NOTHING: 'Rien de plus' },
       photo: 'Ajouter une photo', photoOff: 'Retirer cette photo', photoMax: '{n} photos au maximum', photoBig: 'Cette photo est trop lourde (10 Mo au maximum).', photoKind: 'Ce fichier n’est pas une photo.', send: 'Envoyer', sending: 'Envoi…', pick: 'Choisissez d’abord ce qui ne va pas',
       review: 'Vous pouvez aussi écrire un avis public :', reviewButton: 'Écrire un avis', failed: 'Votre message n’est pas arrivé. Vos mots restent ici : merci de réessayer.', done: 'Merci. Nous avons bien reçu votre réponse.', doneS: 'Nous vous écrivons dès que possible, à l’adresse de votre commande.', doneNothing: 'Vous n’avez rien d’autre à faire.', more: 'Nous dire encore une chose',
     },
@@ -165,7 +165,7 @@ export const BUYER: Record<Lang, BuyerWords> = {
     },
     unhappy: {
       title: 'Lo sentimos. ¿Qué ha ido mal?', sub: 'Su respuesta la lee una persona, no una máquina ({shop}).', words: 'Cuéntenos más (si quiere)', want: '¿Qué desea?',
-      reasons: { SIZE: 'Talla equivocada', LATE: 'Llegó tarde', BROKEN: 'Roto', PHOTO: 'No es como en la foto', WRONG_ITEM: 'Artículo equivocado', OTHER: 'Otra cosa' }, wishes: { SIZE: 'Otra talla', MONEY: 'El reembolso', ANSWER: 'Una respuesta', NOTHING: 'Nada, solo quería decirlo' },
+      reasons: { SIZE: 'Talla equivocada', LATE: 'Llegó tarde', BROKEN: 'Roto', PHOTO: 'No es como en la foto', WRONG_ITEM: 'Artículo equivocado', OTHER: 'Otra cosa' }, wishes: { SIZE: 'Otra talla', MONEY: 'El reembolso', ANSWER: 'Una respuesta', NOTHING: 'Nada más' },
       photo: 'Añadir una foto', photoOff: 'Quitar esta foto', photoMax: '{n} fotos como máximo', photoBig: 'Esta foto es demasiado grande (10 MB como máximo).', photoKind: 'Este archivo no es una foto.', send: 'Enviar', sending: 'Enviando…', pick: 'Elija primero qué ha ido mal',
       review: 'También puede escribir una reseña pública:', reviewButton: 'Escribir una reseña', failed: 'No ha llegado. Sus palabras se quedan aquí: pulse otra vez.', done: 'Gracias. Hemos recibido su respuesta.', doneS: 'Le escribiremos en cuanto podamos, a la dirección de su pedido.', doneNothing: 'No tiene que hacer nada más.', more: 'Decirnos otra cosa',
     },

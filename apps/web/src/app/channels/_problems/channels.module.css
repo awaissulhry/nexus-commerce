@@ -23,7 +23,8 @@
 .listFoot { display: flex; align-items: center; gap: var(--nds-space-6); margin: 0; padding: var(--nds-space-10) var(--nds-space-12); color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); }
 
 /* ── Right: the open channel ── */
-.open { display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; min-inline-size: 0; background: var(--nds-surface); }
+/* A shop name or a word of the channel without a space breaks, it never runs out of its box. */
+.open { display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; min-inline-size: 0; background: var(--nds-surface); overflow-wrap: anywhere; }
 .head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-8); }
 .title { margin: 0; font-size: var(--nds-font-size-lg); font-weight: var(--nds-font-weight-bold); }
 .grow { flex: 1; }

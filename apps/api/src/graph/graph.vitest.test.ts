@@ -159,6 +159,16 @@ describe('field security', () => {
     await app.close()
   })
 
+  it('🔴 another name for the field gives nothing either, and the cost is not read', async () => {
+    productFindMany.mockResolvedValue([{ id: 'p1', costPrice: 42.5 }])
+    const app = await build({ enforce: true, owner: false })
+    const res = await query(app, `{ product(sku:"SUIT-48") { sku other: costPrice } }`)
+    expect(res.json().data.product).toEqual({ sku: 'SUIT-48', other: null })
+    expect(res.body).not.toContain('42.5')
+    expect(productFindMany).not.toHaveBeenCalled()
+    await app.close()
+  })
+
   it('DELIVERS costPrice to an authorised caller — it discriminates', async () => {
     // Stripping unconditionally would pass the test above while making the
     // field useless to everyone.

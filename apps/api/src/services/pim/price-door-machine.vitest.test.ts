@@ -134,8 +134,13 @@ describe('🔴 machine mode: a Match Amazon price set through the door, with the
     expect(await footprint(l)).toEqual(before)
   }))
 
-  it('a GBP market above that EUR ceiling: applied — a GBP price is never compared with EUR bounds', () => scoped(async () => {
-    const l = await seed('TEST-MA-GBP', { marketplace: 'UK', product: { maxPrice: 15 } })
+  it('🔴 a GBP market: the EUR ceiling counts with the rate of the day; a machine cannot be asked, so the price is not written and the reason says why', () => scoped(async () => {
+    await prisma.fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'GBP', rate: 0.8, asOf: new Date('2026-12-01') } })
+    const l = await seed('TEST-MA-GBP', { marketplace: 'UK', product: { maxPrice: 24 } })
+    const before = await footprint(l)
+    // 24 EUR is 19.20 GBP today: 19.50 is over it, 18.50 is not (the bare number 24 would let both go).
+    expect((await machine(l.id, 19.5)).results[0]).toMatchObject({ outcome: 'refused', reason: 'TEST-MA-GBP on AMAZON UK: £19.50 is over your ceiling of €24.00, that is £19.20 today. Nothing was changed.' })
+    expect(await footprint(l)).toEqual(before)
     const r = await machine(l.id, 18.5)
     expect(r.results[0]).toMatchObject({ outcome: 'applied', sentPrice: 18.5 })
     expect(Number((await listing(l.id)).price)).toBe(18.5)

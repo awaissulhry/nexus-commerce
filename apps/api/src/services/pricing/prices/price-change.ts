@@ -5,8 +5,9 @@
  *
  * What is checked before the door, because only Pricing knows it: the floor worked out from the costs, a running sale, a
  * number that looks like a lost comma, and what the person saw. The floor a person gave (typed, or as the smallest margin
- * of the product) is a wall. The one Nexus works out by itself (all costs and 15 %) only asks: old goods must go out too. The door checks its own again (0, the typed floor and
- * ceiling, the money of the market, a paused listing).
+ * of the product) is a wall; typed in euro it asks once in a market with other money, because the rate moves (`pim/floor-today.ts`).
+ * The one Nexus works out by itself (all costs and 15 %) only asks: old goods must go out too. The door checks its own again (0, the
+ * typed floor and ceiling, the money of the market, a paused listing).
  *
  * "Set price" for many listings (Listings, `listings/listing-bulk-price.service.ts`) comes here too, in parts that share one
  * `changeId`, so it has the same walls, the same record and the same Undo.
@@ -18,7 +19,8 @@ import prisma from '../../../db.js'
 import type { PriceChangeSourceLiteral } from '../../price-history.service.js'
 import { writeChannelPrices, type PriceWriteOutcome, type PriceWriteTarget } from '../../pim/channel-price-write.service.js'
 import { keepRecord, writeEachPrice } from '../../pim/price-write-each.js'
-import { forgetPrices, losesMoney, readPriceTable, type PriceCell, type PriceColumn, type PriceSize, type PriceTable } from './prices-read.js'
+import { noRateSays, WRITE_IT } from '../../pim/floor-today.js'
+import { forgetPrices, losesMoney, readPriceTable, typedLimitWords, wallOf, type PriceCell, type PriceColumn, type PriceSize, type PriceTable } from './prices-read.js'
 import { dayWords } from '../days-words.js'
 
 export interface PriceAsk {
@@ -52,7 +54,7 @@ export interface PriceCheck {
   same?: true
   no?: No
   words?: string
-  /** The refusal without what the price leaves: for a person without the right to see money, and for a log that many read. */
+  /** The refusal, or the question, without what the price leaves: for a person without the right to see money, and for a log that many read. */
   plain?: string
   /** A price that would do. */
   useCents?: number
@@ -60,6 +62,8 @@ export interface PriceCheck {
   ask?: string
   /** `ask` is about a floor or a ceiling that could not be looked at: there is no rate for the money of the market. */
   noRate?: true
+  /** `ask` is about a floor or a ceiling typed in other money, worked out with the rate of today. */
+  limitsAsk?: true
   /** The database did not take it: nothing is wrong with the price, the same press can be tried again. */
   broken?: true
   /** A sale of Nexus holds this price: the way to it. */
@@ -115,10 +119,11 @@ function check(ask: PriceAsk, place: Place | undefined, table: PriceTable): Pric
   if (inTheWay) return { ...no('SALE', inTheWay), ...(cell.sale?.saleId ? { saleId: cell.sale.saleId } : {}) }
   if (cell.floorCents !== null && nextCents! < cell.floorCents) {
     const left = !after ? '' : after.keepCents < 0 ? `You lose ${say(-after.keepCents)} for each piece. ` : `${say(nextCents!)} leaves ${after.margin} % (${say(after.keepCents)}). `
-    if (cell.floorHow === 'TYPED') return no('FLOOR', `${left}It is under the floor of this product, ${say(cell.floorCents)}.`, cell.floorCents, `${say(nextCents!)} is under the floor of this product, ${say(cell.floorCents)}.`)
-    if (cell.floorHow === 'MARGIN') return no('FLOOR', `${left}This product must leave ${size.minMargin} %: the lowest price here is ${say(cell.floorCents)}.`, cell.floorCents, 'It is under the lowest price of this product.')
+    const wall = wallOf(cell)
+    if (cell.floorHow === 'TYPED' && !cell.limitsAsk) return no('FLOOR', `${left}It is under the floor of this product, ${say(cell.floorCents)}.`, cell.floorCents, `${say(nextCents!)} is under the floor of this product, ${say(cell.floorCents)}.`)
+    if (wall !== null && nextCents! < wall) return no('FLOOR', `${left}This product must leave ${size.minMargin} %: the lowest price here is ${say(wall)}.`, wall, 'It is under the lowest price of this product.')
     line.useCents = cell.floorCents
-    line.ask = lowWords(after!, currency)
+    if (cell.floorHow === 'COSTS') line.ask = lowWords(after!, currency)
   } else if (losesMoney(after)) {
     // A floor was typed that is lower than the costs. It is a wall, and no yes to a loss.
     line.useCents = lowestPriceFor(parts!, 0) ?? undefined
@@ -127,7 +132,16 @@ function check(ask: PriceAsk, place: Place | undefined, table: PriceTable): Pric
     line.ask = noRateWords(size, nextCents!, currency, table.master)
     line.noRate = true
   }
-  if (cell.ceilingCents !== null && nextCents! > cell.ceilingCents) return no('CEILING', `It is over the ceiling of this product, ${say(cell.ceilingCents)}.`, cell.ceilingCents)
+  if (cell.ceilingCents !== null && nextCents! > cell.ceilingCents && !cell.limitsAsk) return no('CEILING', `It is over the ceiling of this product, ${say(cell.ceilingCents)}.`, cell.ceilingCents)
+  const typed = typedLimitWords(nextCents!, size, cell, currency, table.master)
+  if (typed) {
+    // One question with both reasons in it: what is lost first, then the limit.
+    const poor = losesMoney(after) ? `You lose ${say(-after!.keepCents)} for each piece. ` : line.ask ? `${say(nextCents!)} leaves less than ${FLOOR_MARGIN} %. ` : ''
+    line.useCents = nextCents! < (cell.floorCents ?? 0) ? cell.floorCents! : line.useCents ?? cell.ceilingCents!
+    line.plain = `${typed} ${WRITE_IT}`
+    line.ask = `${poor}${line.plain}`
+    line.limitsAsk = true
+  }
   return line
 }
 
@@ -138,9 +152,17 @@ export function lowWords(keep: { keepCents: number; margin: number }, currency: 
 
 /** "Nexus knows no rate for GBP today, so it cannot look at the floor of this product, €50.00. Send £20.00?" */
 export function noRateWords(size: Pick<PriceSize, 'floorCents' | 'ceilingCents'>, cents: number, currency: string, master: string): string {
-  const [what, value] = size.floorCents !== null ? ['floor', size.floorCents] : ['ceiling', size.ceilingCents!]
-  return `Nexus knows no rate for ${currency} today, so it cannot look at the ${what} of this product, ${money(value, master)}. Send ${money(cents, currency)}?`
+  return `${noRateSays(size, currency, master)} Send ${money(cents, currency)}?`
 }
+type Asking = Pick<PriceCheck, 'ask' | 'plain' | 'noRate' | 'limitsAsk' | 'currency'>
+/** One question for several prices that ask. `sees`: this person may read what a price leaves. */
+export function askMany(low: readonly Asking[], sees = true): string {
+  if (low.every((l) => l.noRate)) return `Nexus knows no rate for ${low[0].currency} today, so it cannot look at the floor of ${low.length} prices. Send them?`
+  const limits = low.filter((l) => l.limitsAsk).length, rest = low.length - limits
+  const poor = `${rest} ${rest === 1 ? 'price' : 'prices'} ${sees ? `${rest === 1 ? 'leaves' : 'leave'} less than ${FLOOR_MARGIN} %` : `${rest === 1 ? 'does' : 'do'} not cover all costs and ${FLOOR_MARGIN} %`}`
+  return limits ? `${rest ? `${poor}. ` : ''}${limits} ${limits === 1 ? 'price is' : 'prices are'} under your floor or over your ceiling, worked out with the rate of today. Write them all the same?` : `${poor}. Send them?`
+}
+const askWords = (low: readonly Asking[]) => (low.length === 1 || low.every((l) => l.ask === low[0].ask) ? low[0].ask! : askMany(low))
 
 /** What these prices would do. Nothing is saved. */
 export async function checkPrices(asks: readonly PriceAsk[], now = new Date()): Promise<PriceCheck[]> {
@@ -208,7 +230,7 @@ export async function changePrices(asks: readonly PriceAsk[], opts: SaveOptions)
   const low = under.map(({ line }) => line)
   const go = under.length ? all.filter(({ line }) => !line.ask) : all
   // One price, or nothing but such prices: the question itself. Among others they are left out and named.
-  if (low.length && !go.length) return none({ same, refused, low, question: { kind: 'LOW', words: low.length === 1 || low.every((l) => l.ask === low[0].ask) ? low[0].ask! : low.every((l) => l.noRate) ? `Nexus knows no rate for ${low[0].currency} today, so it cannot look at the floor of ${low.length} prices. Send them?` : `${low.length} prices leave less than ${FLOOR_MARGIN} %. Send them?` } })
+  if (low.length && !go.length) return none({ same, refused, low, question: { kind: 'LOW', words: askWords(low) } })
   if (!go.length) return none({ same, refused })
   if (!said.has('COMMA')) {
     // 4990 for 49.90: a number three times as high, or a third, is asked about once.
@@ -225,7 +247,7 @@ export async function changePrices(asks: readonly PriceAsk[], opts: SaveOptions)
   const changeId = opts.changeId ?? randomUUID()
   const record: ChangeLine[] = [], held: PriceAnswer['held'] = []
   // Each price is its own unit, and each part is written down before the next one begins: what is saved can always be taken back.
-  await writeEachPrice(targets, { actor: opts.by ?? 'pricing', source: opts.source ?? 'MANUAL_OVERRIDE', reason: opts.what ?? 'Pricing' }, async (results) => {
+  await writeEachPrice(targets, { actor: opts.by ?? 'pricing', source: opts.source ?? 'MANUAL_OVERRIDE', reason: opts.what ?? 'Pricing', ...(said.has('LOW') ? { yes: ['LOW'] as const } : {}) }, async (results) => {
     const part = settle(results, lineOf, refused)
     if (!part.applied.length) return
     held.push(...part.held)
@@ -331,7 +353,7 @@ export async function undoPrices(changeId: string, by: string | null, now = new 
   const { goes: back, left } = plan
   if (!back.length && !left.length) return { back: 0, left: [], already: true, leavesAt: null }
   const skip = (l: ChangeLine, words: string) => { left.push({ listingId: l.listingId, sku: l.sku, where: l.where, words }) }
-  const at = { actor: by ?? 'pricing', source: 'MANUAL_OVERRIDE' as const, reason: 'Undo', nameBroken: true as const }
+  const at = { actor: by ?? 'pricing', source: 'MANUAL_OVERRIDE' as const, reason: 'Undo', nameBroken: true as const, yes: ['LOW'] as const /* an old price goes back, also under a floor of today in other money */ }
   const lineOf = new Map(back.map((l) => [l.listingId, l]))
   let count = 0
   // The version we looked at: somebody who is faster than the write wins, and is named.

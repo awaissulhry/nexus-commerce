@@ -18,6 +18,7 @@ import { usePageKeys } from '@/lib/page-keys'
 import { AreaPage } from '../../_area/AreaShell'
 import { useAnswer } from '../../../insights/_lib/useAnswer'
 import { clock } from '../../../channels/_lib/words'
+import { SteadyWords } from '../../../_shared/steady-words/SteadyWords'
 import { ChannelMark } from '../../../messages/_parts/ChannelMark'
 import { useListGrid } from '../../../orders/_lib/usePageKeys'
 import { DESK, saveReturnsFile } from '../_lib/api'
@@ -79,6 +80,7 @@ export function ToDo() {
     />
   )
   const soon = view?.monday
+  const showThem = `Show ${soon?.count === 1 ? 'it' : `the ${soon?.count}`}`
   const size = narrow ? 'md' as const : 'sm' as const
   const risk = !view ? <Skeleton height={63} radius={10} /> : (
     <div className={s.risk} data-tone={soon!.count > 0 ? 'danger' : undefined}>
@@ -87,7 +89,7 @@ export function ToDo() {
         <b>{soon!.loseEur > 0 ? `${eur(soon!.loseEur)} can be lost` : soon!.count > 0 ? `${plural(soon!.count, 'clock')} ${soon!.count === 1 ? 'ends' : 'end'} before Monday` : 'No clock ends before Monday'}</b>
         <small>{soon!.count === 0 ? 'Nothing is lost if you wait until then' : soon!.loseEur > 0 ? `${plural(soon!.count, 'clock')} ${soon!.count === 1 ? 'ends' : 'end'} before Monday` : 'What can be lost is not known'}</small>
       </span>
-      {soon!.count > 0 && <Button size={size} touch={narrow} active={at.chip === 'monday' && !step} aria-pressed={at.chip === 'monday' && !step} onClick={() => { clear(); go(at.chip === 'monday' && !step ? { chip: null } : { step: null, chip: 'monday' }) }}>{at.chip === 'monday' && !step ? 'Show all' : `Show ${soon!.count === 1 ? 'it' : `the ${soon!.count}`}`}</Button>}
+      {soon!.count > 0 && <Button size={size} touch={narrow} active={at.chip === 'monday' && !step} aria-pressed={at.chip === 'monday' && !step} onClick={() => { clear(); go(at.chip === 'monday' && !step ? { chip: null } : { step: null, chip: 'monday' }) }}><SteadyWords now={at.chip === 'monday' && !step ? 'Show all' : showThem} all={['Show all', showThem]} /></Button>}
     </div>
   )
   const search = <Input ref={box} size={size} type="search" leadingIcon={<Search size={14} aria-hidden />} value={typed} onChange={(e) => { setTyped(e.target.value); go({ search: e.target.value.trim() || null }) }} placeholder="Order, buyer or product" aria-label="Search the open returns" />

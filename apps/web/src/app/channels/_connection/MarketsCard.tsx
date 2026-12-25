@@ -13,7 +13,7 @@ import Link from '@/lib/workspaces/Link'
 import { get, send } from '../_lib/api'
 import type { ConnectionView, DeskAccount, MarketLook } from '../_lib/types'
 import { agoWords, clock, count, dayWords } from '../_lib/words'
-import { marketStops } from './marketWords'
+import { marketStops, sinceWords } from './marketWords'
 import s from './connection.module.css'
 
 type Done = (words: string, back?: () => Promise<string | null>) => void
@@ -35,7 +35,7 @@ function MarketWindow({ market, onClose, onChanged, onDone }: { market: string; 
     setBusy(false)
     if (no) { setError(no); return }
     onChanged(); onClose()
-    onDone(to ? `${look!.name} is on. Its new orders come in with the next reading, in about 15 minutes.` : `${look!.name} is off. Its orders, returns and money are not read.`, async () => { const back = await flip(market, !to); onChanged(); return back })
+    onDone(to ? `${look!.name} is on. ${sinceWords(look!)} come in with the next reading, in about 15 minutes.` : `${look!.name} is off. Its orders, returns and money are not read.`, async () => { const back = await flip(market, !to); onChanged(); return back })
   }
   const words = look && marketStops(look)
   return (

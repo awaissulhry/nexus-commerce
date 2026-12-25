@@ -98,7 +98,7 @@ export function pricingTarget(
 function refusalOf(outcome: PriceWriteOutcome | undefined): ListingPricingError | null {
   if (!outcome) return new ListingPricingError(500, 'The price write returned no outcome for this listing.')
   if (outcome.outcome === 'conflict') return new ListingPricingError(409, 'Version conflict — another tab edited this listing. Refresh and retry.', { currentVersion: outcome.version })
-  if (outcome.outcome === 'refused') return new ListingPricingError(outcome.reason === 'No listing with this id' ? 404 : 400, outcome.reason ?? 'The price was not changed.', { code: 'PRICE_REFUSED', ...(outcome.saleId ? { saleId: outcome.saleId } : {}) })
+  if (outcome.outcome === 'refused') return new ListingPricingError(outcome.reason === 'No listing with this id' ? 404 : 400, outcome.reason ?? 'The price was not changed.', { code: 'PRICE_REFUSED', ...(outcome.saleId ? { saleId: outcome.saleId } : {}), ...(outcome.ask ? { ask: outcome.ask } : {}) })
   return null
 }
 
@@ -121,6 +121,8 @@ export async function patchListing(input: {
   actor: string
   expectedVersion?: number
   pricing?: ListingPricingEdit
+  /** The questions of the price door the person said yes to. */
+  yes?: readonly 'LOW'[]
   /** The other columns, already validated by the route. */
   columns: Prisma.ChannelListingUpdateManyMutationInput
   /** Keys shallow-merged into `platformAttributes`. */
@@ -142,7 +144,7 @@ export async function patchListing(input: {
     let queueId: string | null = null
     if (input.pricing) {
       const guard = input.expectedVersion != null ? { expectedVersion: input.expectedVersion } : { unguardedReason: 'listing-patch-unversioned' as const }
-      const written = await writeChannelPrices({ targets: [pricingTarget(input.id, input.pricing, guard)], actor: input.actor, source: 'MANUAL_OVERRIDE', reason: 'Listing edit' })
+      const written = await writeChannelPrices({ targets: [pricingTarget(input.id, input.pricing, guard)], actor: input.actor, source: 'MANUAL_OVERRIDE', reason: 'Listing edit', ...(input.yes ? { yes: input.yes } : {}) })
       const outcome = written.results[0]
       const refusal = refusalOf(outcome)
       if (refusal) throw refusal
@@ -300,7 +302,7 @@ export async function restoreBulkFollowFlags(input: { listingId: string; before:
     if (due.includes('followMasterPrice')) {
       const target: PriceWriteTarget = before.followMasterPrice === false && own?.price !== undefined
         ? { listingId, price: own.price, unguardedReason: 'listings-bulk-action' } : { listingId, follow: before.followMasterPrice === true, unguardedReason: 'listings-bulk-action' }
-      const written = await writeChannelPrices({ targets: [target], actor, source: 'BULK_OVERRIDE', reason: 'Listings bulk undo' })
+      const written = await writeChannelPrices({ targets: [target], actor, source: 'BULK_OVERRIDE', reason: 'Listings bulk undo', yes: ['LOW'] /* an Undo is never stopped by a question */ })
       const refusal = refusalOf(written.results[0])
       if (refusal) throw refusal
       notSent = written.results[0].notSent

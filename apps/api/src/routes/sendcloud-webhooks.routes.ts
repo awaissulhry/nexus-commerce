@@ -15,7 +15,8 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  *      one row of the inbound ledger there. The same message twice is one row
  *      and counts once, for each business.
  *   2. Resolves the parcel → Shipment via sendcloudParcelId.
- *   3. Maps the carrier code → our normalized TrackingEvent.code.
+ *   3. Reads what the state means (services/fulfillment/sendcloud-status.ts):
+ *      Sendcloud's words first, then the numbers we have.
  *   4. Inserts a TrackingEvent row (idempotent on duplicate deliveries
  *      via a fingerprint check).
  *   5. Advances Shipment.status when the event is terminal
@@ -46,42 +47,13 @@ import { enqueueTrackingUpload } from '../services/fulfillment/tracking-upload.s
 import { resolveTrackingCarrierKey, trackingCarrierByKey } from '@nexus/shared/tracking-carriers'
 import { canTransition, moveShipment } from '../services/fulfillment/shipment-state.js'
 import { shipShipment } from '../services/fulfillment/ship-shipment.service.js'
+import { meaningOf, MOVED_UNKNOWN, withWords, type ParcelState } from '../services/fulfillment/sendcloud-status.js'
 
 /** "brt" is "BRT" for a buyer: the carrier's own name, without our notes in brackets. */
 const carrierNameFor = (code: string): string => trackingCarrierByKey(resolveTrackingCarrierKey(code))?.label.replace(/ \(.*\)$/, '') ?? code
 
 /** K5 — the statuses that say a parcel left; the first scan into one of them is the shipment's "shipped". */
 const LEFT_BY_SCAN: readonly string[] = ['SHIPPED', 'IN_TRANSIT', 'DELIVERED']
-
-// ── Sendcloud parcel-status code → our normalized TrackingEvent code ──
-// Subset; full list at https://api.sendcloud.dev. Anything not in the
-// map falls through to 'INFO' so we still record the event without
-// forcing a transition.
-const PARCEL_STATUS_MAP: Record<number, {
-  trackingCode: string
-  shipmentStatus?: 'SHIPPED' | 'IN_TRANSIT' | 'DELIVERED' | 'CANCELLED' | 'RETURNED'
-}> = {
-  // "Ready to send" — label printed, carrier hasn't picked up yet.
-  1: { trackingCode: 'ANNOUNCED' },
-  // Picked up by carrier (depot scan).
-  3: { trackingCode: 'PICKED_UP', shipmentStatus: 'SHIPPED' },
-  // In transit through the network.
-  4: { trackingCode: 'IN_TRANSIT', shipmentStatus: 'IN_TRANSIT' },
-  // Out for delivery (last-mile vehicle).
-  5: { trackingCode: 'OUT_FOR_DELIVERY', shipmentStatus: 'IN_TRANSIT' },
-  // Delivered.
-  11: { trackingCode: 'DELIVERED', shipmentStatus: 'DELIVERED' },
-  // Awaiting customer pickup at a service point.
-  13: { trackingCode: 'INFO' },
-  // Delivery attempt failed.
-  15: { trackingCode: 'DELIVERY_ATTEMPTED' },
-  // Returned to sender.
-  62: { trackingCode: 'RETURNED_TO_SENDER', shipmentStatus: 'RETURNED' },
-  // Exception (damaged, lost, address issue).
-  80: { trackingCode: 'EXCEPTION' },
-  // Cancelled.
-  999: { trackingCode: 'CANCELLED', shipmentStatus: 'CANCELLED' },
-}
 
 export async function sendcloudWebhookRoutes(app: FastifyInstance) {
   // CX.0 (S9): Sendcloud signs the bytes it sent — capture the raw JSON body
@@ -139,12 +111,10 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
 type Log = Record<'info' | 'warn' | 'error', (context: object, words: string) => void>
 const ours: Log = { info: (context, words) => logger.info(words, context), warn: (context, words) => logger.warn(words, context), error: (context, words) => logger.error(words, context) }
 
-/** True when Sendcloud names a state that is not in the list above; it is told once a day (services/channel-word.ts). */
-async function tellUnknownParcelWord(parcel: { id?: unknown; status?: { id?: number; message?: string } | null }): Promise<boolean> {
-  const id = parcel.status?.id
-  if (id == null || PARCEL_STATUS_MAP[id]) return false
-  await tellUnknownWord({ channel: 'Sendcloud', about: 'the state of a parcel', word: `${id} ${parcel.status?.message ?? ''}`, example: `parcel ${String(parcel.id)}` })
-  return true
+/** A state that nobody has a word for (services/fulfillment/sendcloud-status.ts) is told once a day (services/channel-word.ts). */
+async function tellUnknownParcelWord(parcel: { id?: unknown }, state: ParcelState | null): Promise<void> {
+  if (state?.id == null) return
+  await tellUnknownWord({ channel: 'Sendcloud', about: 'the state of a parcel', word: `${state.id} ${state.message ?? ''}`, example: `parcel ${String(parcel.id)}` })
 }
 
 /** One message of a parcel, inside its business: the receiver above and a later try both come here, with what the ledger keeps. */
@@ -179,8 +149,9 @@ export async function handleSendcloudMessage(payload: unknown, _context?: unknow
         },
       })
       if (ret) {
-        const mapped = PARCEL_STATUS_MAP[parcel.status?.id ?? 0] ?? { trackingCode: 'INFO' }
-        await tellUnknownParcelWord(parcel)
+        const state = await withWords(parcel.status, null)
+        const mapped = meaningOf(state)
+        if (!mapped.known) await tellUnknownParcelWord(parcel, state)
         // Every scan is kept (`lastScanAt`): ten days without one, and the parcel may be lost.
         // "Delivered" says that the parcel is here, not that somebody saw it: the clocks of the channel run from that day, and
         // the page asks for it after 48 hours (`arrivalFrom` CARRIER, services/returns/desk/steps.ts). The check stays a person's.
@@ -244,9 +215,12 @@ export async function handleSendcloudMessage(payload: unknown, _context?: unknow
     }
 
     const statusId = parcel.status?.id ?? 0
-    const mapped = PARCEL_STATUS_MAP[statusId] ?? { trackingCode: 'INFO' }
-    const description = parcel.status?.message ?? mapped.trackingCode
-    const unknown = await tellUnknownParcelWord(parcel)
+    const state = await withWords(parcel.status, shipment.warehouseId)
+    const mapped = meaningOf(state)
+    const words = state?.message || `Sendcloud state ${statusId}`
+    const description = mapped.trackingCode === MOVED_UNKNOWN ? `It moves (unknown word: ${words})` : state?.message || (mapped.known ? mapped.trackingCode : words)
+    const unknown = !mapped.known && state?.id != null
+    if (unknown) await tellUnknownParcelWord(parcel, state)
 
     // Idempotency: dedupe on (shipmentId, code, occurredAt). Sendcloud
     // occasionally re-delivers the same status; we don't want duplicate
@@ -291,8 +265,9 @@ export async function handleSendcloudMessage(payload: unknown, _context?: unknow
     // an older scan replayed out of order never overwrites a newer one.
     await prisma.shipment.updateMany({
       where: { id: shipment.id, OR: [{ lastTrackingAt: null }, { lastTrackingAt: { lte: occurredAt } }] },
-      // A state that Nexus does not know is a scan all the same, but it never takes a problem off the Exceptions tab.
-      data: { ...(unknown ? {} : { lastTrackingCode: mapped.trackingCode }), lastTrackingAt: occurredAt },
+      // A state that Nexus does not know is a scan all the same, but it never takes a problem off the Exceptions tab. The first
+      // one that says "it left" is kept: the buyer's mail waits for a word that we know (below).
+      data: { ...(!unknown ? { lastTrackingCode: mapped.trackingCode } : mapped.trackingCode === MOVED_UNKNOWN && [null, 'ANNOUNCED', 'INFO'].includes(shipment.lastTrackingCode) ? { lastTrackingCode: MOVED_UNKNOWN } : {}), lastTrackingAt: occurredAt },
     })
 
     // T8 (N2) — the real carrier (Sendcloud's carrier.code → a tracking-carrier key) for the channel's tracking upload,
@@ -321,6 +296,7 @@ export async function handleSendcloudMessage(payload: unknown, _context?: unknow
       const newStatus = mapped.shipmentStatus
       // The shipment's status after this scan: the new one when the state table moved it, else unchanged.
       let statusNow: string = shipment.status
+      let stepped = false
       if (canTransition(shipment.status, newStatus)) {
         const updateData: any = {
           version: { increment: 1 },
@@ -388,57 +364,61 @@ export async function handleSendcloudMessage(payload: unknown, _context?: unknow
           }
         }
 
-        // O.30: customer email on terminal transitions for direct
-        // channels (Shopify, Woo). Marketplace channels (Amazon, eBay)
-        // skip — those marketplaces send their own. Fire-and-forget
-        // (non-blocking).
-        if (shipment.order && (newStatus === 'SHIPPED' || newStatus === 'DELIVERED')) {
-          const isDirect = ['SHOPIFY', 'WOOCOMMERCE'].includes(shipment.order.channel as string)
-          if (isDirect) {
-            void (async () => {
-              try {
-                const { sendShipmentEmail } = await import('../services/email/index.js')
-                // Need full order for email — re-fetch with the
-                // customer fields. Cheap; webhook is rare.
-                const fullOrder = await prisma.order.findUnique({
-                  where: { id: shipment.order!.id },
-                  select: {
-                    customerEmail: true,
-                    customerName: true,
-                    channelOrderId: true,
-                    latestDeliveryDate: true,
-                    marketplace: true,
-                    shippingAddress: true,
-                    shippingAddressOverride: true,
-                  },
-                })
-                if (!fullOrder?.customerEmail) return
-                const { shipToOf } = await import('../services/orders/ship-to.js')
-                const destCity = shipToOf(fullOrder).city
-                const language = buyerLanguageOf(fullOrder)
-                const trackingNumber = parcel.tracking_number ?? shipment.trackingNumber
-                await sendShipmentEmail(newStatus === 'SHIPPED' ? 'shipped' : 'delivered', {
-                  to: fullOrder.customerEmail,
-                  customerName: fullOrder.customerName ?? '',
-                  orderId: shipment.order!.id,
-                  orderChannelId: await readNumberForBuyer({ id: shipment.order!.id, channel: String(shipment.order!.channel), channelOrderId: fullOrder.channelOrderId }),
-                  trackingNumber,
-                  trackingUrl: parcel.tracking_url ?? shipment.trackingUrl,
-                  carrier: carrierNameFor(parcel.carrier?.code ?? shipment.carrierCode),
-                  estimatedDelivery: fullOrder.latestDeliveryDate
-                    ? fullOrder.latestDeliveryDate.toISOString()
-                    : null,
-                  destinationCity: destCity,
-                  // Our own page: the business, the buyer's language, and the proof that shows the goods. It finds the parcel by
-                  // the number the shipment holds.
-                  brandedTrackingUrl: parcelPageUrl(shipment.trackingNumber ?? trackingNumber, language),
-                  locale: language,
-                })
-              } catch (err) {
-                log.warn({ err }, '[sendcloud-webhook] customer email failed (non-fatal)')
-              }
-            })()
-          }
+        stepped = true
+      }
+
+      // O.30: customer email on terminal transitions for direct
+      // channels (Shopify, Woo). Marketplace channels (Amazon, eBay)
+      // skip — those marketplaces send their own. Fire-and-forget
+      // (non-blocking).
+      // By a word that nobody knows the parcel left without a mail to the buyer: the first word we know sends it.
+      const heardLate = shipment.lastTrackingCode === MOVED_UNKNOWN && (newStatus === 'SHIPPED' || newStatus === 'IN_TRANSIT')
+      if (shipment.order && mapped.known && ((stepped && (newStatus === 'SHIPPED' || newStatus === 'DELIVERED')) || heardLate)) {
+        const isDirect = ['SHOPIFY', 'WOOCOMMERCE'].includes(shipment.order.channel as string)
+        if (isDirect) {
+          void (async () => {
+            try {
+              const { sendShipmentEmail } = await import('../services/email/index.js')
+              // Need full order for email — re-fetch with the
+              // customer fields. Cheap; webhook is rare.
+              const fullOrder = await prisma.order.findUnique({
+                where: { id: shipment.order!.id },
+                select: {
+                  customerEmail: true,
+                  customerName: true,
+                  channelOrderId: true,
+                  latestDeliveryDate: true,
+                  marketplace: true,
+                  shippingAddress: true,
+                  shippingAddressOverride: true,
+                },
+              })
+              if (!fullOrder?.customerEmail) return
+              const { shipToOf } = await import('../services/orders/ship-to.js')
+              const destCity = shipToOf(fullOrder).city
+              const language = buyerLanguageOf(fullOrder)
+              const trackingNumber = parcel.tracking_number ?? shipment.trackingNumber
+              await sendShipmentEmail(newStatus === 'DELIVERED' ? 'delivered' : 'shipped', {
+                to: fullOrder.customerEmail,
+                customerName: fullOrder.customerName ?? '',
+                orderId: shipment.order!.id,
+                orderChannelId: await readNumberForBuyer({ id: shipment.order!.id, channel: String(shipment.order!.channel), channelOrderId: fullOrder.channelOrderId }),
+                trackingNumber,
+                trackingUrl: parcel.tracking_url ?? shipment.trackingUrl,
+                carrier: carrierNameFor(parcel.carrier?.code ?? shipment.carrierCode),
+                estimatedDelivery: fullOrder.latestDeliveryDate
+                  ? fullOrder.latestDeliveryDate.toISOString()
+                  : null,
+                destinationCity: destCity,
+                // Our own page: the business, the buyer's language, and the proof that shows the goods. It finds the parcel by
+                // the number the shipment holds.
+                brandedTrackingUrl: parcelPageUrl(shipment.trackingNumber ?? trackingNumber, language),
+                locale: language,
+              })
+            } catch (err) {
+              log.warn({ err }, '[sendcloud-webhook] customer email failed (non-fatal)')
+            }
+          })()
         }
       }
 

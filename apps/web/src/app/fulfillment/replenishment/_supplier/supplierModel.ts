@@ -13,7 +13,7 @@
 import { SUPPLY_LEVELS, supplySeverity, type SupplyLevel } from '@nexus/shared/supply-status'
 import { waitsForOrder } from '../_lib/dismissed'
 import { lineStart, orders, type DraftLine } from '../_suggestions/bulkModel'
-import { joinDraftOf, rowValueCents, type ContainerFill, type OpenPoRef, type SuggestionRow } from '../_suggestions/suggestionsModel'
+import { costHidden, joinDraftOf, rowValueCents, type ContainerFill, type OpenPoRef, type SuggestionRow } from '../_suggestions/suggestionsModel'
 import { ladderCounts, levelOf, type LevelCounts } from '../_suggestions/supplyModel'
 
 // ── The reads ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -128,7 +128,8 @@ function lineTotals(supplierId: string | null, lines: SupplierLine[]) {
   for (const l of go) {
     units += l.qty
     const v = rowValueCents(l.row, l.qty)
-    if (v == null) noCost++
+    if (costHidden(l.row)) valueCents = NaN
+    else if (v == null) noCost++
     else valueCents += v
   }
   const first = go.filter(l => l.row.orderByInDays != null).sort((a, b) => (a.row.orderByInDays ?? 0) - (b.row.orderByInDays ?? 0))[0]?.row

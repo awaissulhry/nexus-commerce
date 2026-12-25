@@ -77,7 +77,7 @@ type Cell = ICellRendererParams<AsOfRow, unknown, { href: (sku: string) => strin
 function ProductCell({ data, context }: Cell) {
   if (!data) return null
   // A warehouse line names the warehouse; only a product opens the window.
-  const title = data.sku === '—' || data.id !== data.productId ? <span>{data.title}</span> : <Link href={context.href(data.sku)} className="nds-cell-title-link" scroll={false}>{data.title}</Link>
+  const title = data.sku === '—' || data.id !== data.productId ? <span className={s.plainTitle} title={data.title}>{data.title}</span> : <Link href={context.href(data.sku)} className="nds-cell-title-link" scroll={false}>{data.title}</Link>
   return <RowIdentity tree={context.tree} row={data} image={data.image} title={title} sku={data.sku} />
 }
 

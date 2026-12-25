@@ -326,7 +326,7 @@ export function customsHold(c: CustomsPreflight | null): string | null {
   const missing = c.lines.find((l) => !l.hsCode)
   const first = c.issues.find((i) => i.severity === 'error')
   if (missing) return `Customs: ${missing.sku} has no HS code. Add it to the product, or Mark packed only.`
-  return first ? `Customs: ${first.message}. Mark packed only still works.` : 'Customs: the customs check is not ready. Mark packed only still works.'
+  return first ? `Customs: ${first.message.replace(/[.\s]+$/, '')}. Mark packed only still works.` : 'Customs: the customs check is not ready. Mark packed only still works.'
 }
 
 /**

@@ -34,7 +34,7 @@ export const PACK_SUBTITLE = 'Scan anything on the parcel: it opens, you pack, t
 export const SCAN_LABEL_DESKTOP = 'Scan the order no., batch, tracking or a SKU'
 export const SCAN_HINT_DESKTOP = 'Order no., batch and SKU match the picked parcels below; tracking is looked up in Shipments.'
 /** Visual pass (P1 §3.3, board O15aPackHome): the hint moved into an InfoTip; the field says what it takes. */
-export const SCAN_PLACEHOLDER = 'Order no., batch, SKU or tracking'
+export const SCAN_PLACEHOLDER = 'Order, batch or SKU'
 export const NEXT_TO_PACK_WORDS = 'Next to pack, oldest first'
 export const SCAN_LABEL_PHONE = 'Scan the order no., batch or a SKU'
 export const SCAN_HINT_PHONE = 'Matches the picked parcels below; tracking is looked up in Shipments'

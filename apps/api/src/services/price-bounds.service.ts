@@ -37,12 +37,15 @@ export interface PriceBounds {
 }
 
 /**
- * 🔴 Refuse, don't convert (2026-10-01). `Product.minPrice` / `maxPrice` are numbers in the MASTER currency
- * (NEXUS_MASTER_CURRENCY, EUR), like the master price itself. A price in another currency — a GBP, SEK or PLN
- * market — is never compared with them: 120 GBP is not "above a ceiling of 100" EUR, and 80 SEK is not "below a
- * floor of 85" EUR. Nor is it converted to be compared: an exchange rate is not a fact the operator set. So the
- * floor and ceiling speak only to a price in the master currency; a market with no configured currency is not the
- * master currency either (its send is refused on that ground, by `marketCurrency`, not here).
+ * `Product.minPrice` / `maxPrice` are numbers in the MASTER currency (NEXUS_MASTER_CURRENCY, EUR), like the master price itself: they
+ * are a wall for a price in that currency only. A price in another currency is never compared with the bare numbers: 120 GBP is not
+ * "above a ceiling of 100" EUR, and 80 SEK is not "below a floor of 85" EUR.
+ *
+ * 25 December 2026 — until then such a price was held to nothing, because an exchange rate is no fact that a person set. But a person who
+ * types a floor of 50 euro does not want to sell for 20 pounds. Now the floor is worked out with the rate of the day where a price is
+ * TYPED or MADE (`pim/floor-today.ts`: Pricing and the price door), and there it is a question, not a wall, because the rate moves.
+ * Here, at the send, it still says nothing: the price that is sent had its question and its yes when it was written, and a rate that
+ * moved since must not stop it.
  */
 export function boundsApply(currency: string | null | undefined, master: string): boolean {
   return !!currency && currency.trim().toUpperCase() === master.trim().toUpperCase()

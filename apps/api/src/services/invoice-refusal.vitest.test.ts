@@ -93,6 +93,19 @@ describe('stamp duty of 2 euro', () => {
   })
 })
 
+describe('how the sums stand on the page', () => {
+  it('🔴 "1.249,50 €" has its point, and the price of a piece says that it holds the VAT; a number from before keeps its words', async () => {
+    const { id } = await order('SHOPIFY', '1249.50', [{ quantity: 1, price: '1249.50' }])
+    const now = (await htmlOf(id)).html
+    expect(now).toContain('1.249,50\u00a0€')
+    expect(now).toContain('Prezzo unit. IVA inclusa')
+    const free0 = await order('SHOPIFY', '200.00', free('N3.2'))
+    expect((await htmlOf(free0.id)).html).not.toContain('IVA inclusa')
+    await inside(() => db().fiscalInvoice.create({ data: { orderId: id, fiscalYear: 2026, sequenceNumber: 990, invoiceNumber: '00990/2026', issuedAt: new Date('2026-12-20T10:00:00Z') } }))
+    expect((await htmlOf(id)).html).not.toContain('IVA inclusa')
+  })
+})
+
 describe('why there is no VAT', () => {
   it('🔴 the printed invoice says the reason with its law', async () => {
     const { id } = await order('SHOPIFY', '200.00', free('N3.2'))

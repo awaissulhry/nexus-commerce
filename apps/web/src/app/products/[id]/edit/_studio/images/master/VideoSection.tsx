@@ -107,8 +107,7 @@ export function VideoSection({ productId, videos, onVideosChange, write, onError
 
       {videos.length === 0 ? (
         <p className={styles.hint}>
-          No video on this product. Channels show one where you give them one — Amazon in A+, eBay
-          and Shopify in the gallery.
+          No video on this product yet. Shopify and Etsy show it in the gallery.
         </p>
       ) : (
         <div className={styles.gallery}>

@@ -35,6 +35,7 @@ import {
 } from './parcelsModel'
 import { NOT_PAID_QUESTION } from '@nexus/shared/orders'
 import { NOT_PAID_CODE, paidOrNot } from '../_lib/notPaid'
+import { labelHref } from '../_lib/openPaper'
 import { CHOOSE_CARRIER, lastCarrier, rememberCarrier, startCarrier } from '../_lib/lastCarrier'
 import { refusalBanner, unknownOutcome, type RefusalBanner, type RefusalBody } from './refusals'
 import styles from './orderModal.module.css'
@@ -467,7 +468,7 @@ export function ParcelsTab({ order, channel, ctl, run, busy, onCreate, createHel
                     )}
                     <div className={`${styles.row} ${styles.actions}`}>
                       {v.labelUrl && !v.printHeld
-                        ? <Button size="sm" asChild><a href={v.labelUrl} target="_blank" rel="noopener noreferrer" title="Opens the stored label PDF"><Printer size={14} aria-hidden /> Print label</a></Button>
+                        ? <Button size="sm" asChild><a href={labelHref(p.id)} target="_blank" rel="noopener noreferrer" title="Opens the stored label PDF"><Printer size={14} aria-hidden /> Print label</a></Button>
                         : <Button size="sm" heldReason={v.printHeld}><Printer size={14} aria-hidden /> Print label</Button>}
                       {v.canVoid && <Button size="sm" variant="danger-outline" heldReason={voidUnconfirmed(p) ? VOID_UNCONFIRMED_WORDS : ctl.heldFor(p.id)} onClick={() => setConfirm({ kind: 'void', id: p.id })}>Void label…</Button>}
                       {v.voidInSellerCentral && <Button size="sm" heldReason="Bought before Nexus kept Amazon's shipment id: void it in Seller Central, Manage Orders">Void in Seller Central</Button>}

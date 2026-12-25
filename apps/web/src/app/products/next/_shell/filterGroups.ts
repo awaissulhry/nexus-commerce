@@ -18,6 +18,8 @@ export type ProductFilter = BarFilter<ProductFilterGroup>
 export const BAR_CODE_OPTS: Array<{ value: (typeof BAR_CODE_VALUES)[number]; label: string }> = [
   { value: 'has', label: 'Has one' }, { value: 'part', label: 'Not every size' }, { value: 'none', label: 'None yet' },
 ]
+/** The rule itself: `countedStock` in `@nexus/shared/products-grid`. */
+export const STOCK_HINT = 'Your own free pieces, as the coloured number says it. Low: up to the limit of the product. A product that is only at Amazon counts its pieces there.'
 export const BAR_CODE_HINT = 'GTIN, EAN or UPC. A product with sizes has one when every size has one.'
 export const CHANNEL_DIFFERS_OPTS: Array<{ value: (typeof CHANNEL_DIFFERS_VALUES)[number]; label: string }> = [
   { value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }, { value: 'unknown', label: 'Not compared yet' },

@@ -79,6 +79,8 @@ beforeAll(async () => {
     (request as Json).authUser = { id: 'u-test' }; (request as Json).__rbacResolved = { isOwner: false, permissions }
     withWorkspace(BUSINESS, done)
   })
+  // The one filter of all answers, as index.ts adds it.
+  app.addHook('preSerialization', (await import('../../lib/auth/field-filter.js')).financialFilterHook)
   await app.register((await import('../../routes/fulfillment.routes.js')).default, { prefix: '/api' })
   await app.register((await import('../../routes/buying.routes.js')).default, { prefix: '/api' })
   await app.ready()

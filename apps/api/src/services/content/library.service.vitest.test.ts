@@ -115,13 +115,13 @@ describe('new files, products, doubles, bin', () => {
     const make = async (sku: string) => scoped(async () => { const product = await prisma.product.create({ data: { sku, name: `Gloves ${sku}`, basePrice: 5 } }), photos: string[] = []
       for (const [i, name] of ['one', 'two', 'three'].entries()) photos.push((await prisma.productImage.create({ data: { productId: product.id, url: `https://cdn.example/${sku}-${name}.jpg`, type: i ? 'ALT' : 'MAIN', sortOrder: i, width: 1600, height: 1600 } })).id); return { id: product.id, photos } })
     const row = (rootId: string) => scoped(async () => (await sheetMediaPlan(rootId))!.row(rootId, null, 'it').items.map(i => i.id))
-    const chart = await scoped(async () => storeFile({ buffer: await picture(211), fileName: 'chart.jpg' }))
+    const chart = await scoped(async () => storeFile({ buffer: await picture(211), name: 'chart.jpg' }))
     const gloves = await make('GLV'); await scoped(() => addToProduct([chart.id], gloves.id, true, null))
     const shown = await row(gloves.id); expect(shown.slice(0, 3)).toEqual(gloves.photos); expect(shown).toHaveLength(4)
     // Not shown: its rows stay as they were, on the plan.
     const quiet = await make('GLW'); await scoped(() => addToProduct([chart.id], quiet.id, false, null)); expect(await row(quiet.id)).toEqual(quiet.photos)
     // Replace everywhere: the new photo takes the place of the old one.
-    const swap = await make('GLX'), other = await scoped(async () => storeFile({ buffer: await picture(17), fileName: 'other.jpg' }))
+    const swap = await make('GLX'), other = await scoped(async () => storeFile({ buffer: await picture(17), name: 'other.jpg' }))
     expect((await scoped(() => replaceFile(pi(swap.photos[0]), other.id, null))).products).toBe(1)
     const after = await row(swap.id); expect(after.slice(1)).toEqual(swap.photos.slice(1)); expect(after[0]).not.toBe(swap.photos[0])
     // Where a person must decide first (photos of the older eBay page), nothing is changed.

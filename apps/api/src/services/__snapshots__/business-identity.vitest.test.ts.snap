@@ -7,7 +7,7 @@ exports[`O3 — Xavia: every buyer-facing output is byte-identical to before > r
 <html><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
   <tr><td align="center">
-    <table cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
+    <table cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
       <tr><td>
         <div style="font-size:22px;font-weight:700;color:#0f172a;margin-bottom:24px;">Xavia</div>
         <p style="font-size:16px;margin:0 0 12px 0;">Buongiorno Mario,</p>
@@ -35,7 +35,7 @@ RMA: TEST-RMA-1
 <html><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
   <tr><td align="center">
-    <table cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
+    <table cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
       <tr><td>
         <div style="font-size:22px;font-weight:700;color:#0f172a;margin-bottom:24px;">Xavia</div>
         <p style="font-size:16px;margin:0 0 12px 0;">Buongiorno Mario,</p>
@@ -63,7 +63,7 @@ RMA: TEST-RMA-1
 <html><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
   <tr><td align="center">
-    <table cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
+    <table cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
       <tr><td>
         <div style="font-size:22px;font-weight:700;color:#0f172a;margin-bottom:24px;">Xavia</div>
         <p style="font-size:16px;margin:0 0 12px 0;">Buongiorno Mario,</p>
@@ -91,7 +91,7 @@ RMA: TEST-RMA-1
 <html><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
   <tr><td align="center">
-    <table cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
+    <table cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
       <tr><td>
         <div style="font-size:22px;font-weight:700;color:#0f172a;margin-bottom:24px;">Xavia</div>
         <p style="font-size:16px;margin:0 0 12px 0;">Buongiorno Mario,</p>
@@ -119,7 +119,7 @@ RMA: TEST-RMA-1
 <html><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
   <tr><td align="center">
-    <table cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
+    <table cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
       <tr><td>
         <div style="font-size:22px;font-weight:700;color:#0f172a;margin-bottom:24px;">Xavia</div>
         <p style="font-size:16px;margin:0 0 12px 0;">Buongiorno Mario,</p>
@@ -147,7 +147,7 @@ RMA: TEST-RMA-1
 <html><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
   <tr><td align="center">
-    <table cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
+    <table cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
       <tr><td>
         <div style="font-size:22px;font-weight:700;color:#0f172a;margin-bottom:24px;">Xavia</div>
         <p style="font-size:16px;margin:0 0 12px 0;">Hello Mario,</p>
@@ -175,7 +175,7 @@ RMA: TEST-RMA-1
 <html><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
   <tr><td align="center">
-    <table cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
+    <table cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
       <tr><td>
         <div style="font-size:22px;font-weight:700;color:#0f172a;margin-bottom:24px;">Xavia</div>
         <p style="font-size:16px;margin:0 0 12px 0;">Hello Mario,</p>
@@ -203,7 +203,7 @@ RMA: TEST-RMA-1
 <html><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
   <tr><td align="center">
-    <table cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
+    <table cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
       <tr><td>
         <div style="font-size:22px;font-weight:700;color:#0f172a;margin-bottom:24px;">Xavia</div>
         <p style="font-size:16px;margin:0 0 12px 0;">Hello Mario,</p>
@@ -231,7 +231,7 @@ RMA: TEST-RMA-1
 <html><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
   <tr><td align="center">
-    <table cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
+    <table cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
       <tr><td>
         <div style="font-size:22px;font-weight:700;color:#0f172a;margin-bottom:24px;">Xavia</div>
         <p style="font-size:16px;margin:0 0 12px 0;">Hello Mario,</p>
@@ -259,7 +259,7 @@ RMA: TEST-RMA-1
 <html><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
   <tr><td align="center">
-    <table cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
+    <table cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
       <tr><td>
         <div style="font-size:22px;font-weight:700;color:#0f172a;margin-bottom:24px;">Xavia</div>
         <p style="font-size:16px;margin:0 0 12px 0;">Hello Mario,</p>
@@ -300,7 +300,7 @@ exports[`O3 — Xavia: every buyer-facing output is byte-identical to before > r
 <body style="margin:0;padding:0;background:#f5f5f5;font-family:Arial,sans-serif">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
 <tr><td align="center" style="padding:32px 16px">
-<table role="presentation" width="600" style="max-width:600px;background:#ffffff;border-radius:8px;overflow:hidden">
+<table role="presentation" width="600" style="width:100%;max-width:600px;overflow-wrap:anywhere;word-break:break-word;background:#ffffff;border-radius:8px;overflow:hidden">
   <tr><td style="background:#1a1a2e;padding:24px 32px;text-align:center">
     <span style="color:#ffffff;font-size:22px;font-weight:bold;letter-spacing:2px">XAVIA</span>
     <span style="color:#9b8ea8;font-size:12px;display:block;margin-top:4px">Abbigliamento da moto</span>
@@ -354,7 +354,7 @@ Ha ricevuto questa e-mail perché ha acquistato da Xavia (ordine TEST-ORDER-1001
 <body style="margin:0;padding:0;background:#f5f5f5;font-family:Arial,sans-serif">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
 <tr><td align="center" style="padding:32px 16px">
-<table role="presentation" width="600" style="max-width:600px;background:#ffffff;border-radius:8px;overflow:hidden">
+<table role="presentation" width="600" style="width:100%;max-width:600px;overflow-wrap:anywhere;word-break:break-word;background:#ffffff;border-radius:8px;overflow:hidden">
   <tr><td style="background:#1a1a2e;padding:24px 32px;text-align:center">
     <span style="color:#ffffff;font-size:22px;font-weight:bold;letter-spacing:2px">XAVIA</span>
     <span style="color:#9b8ea8;font-size:12px;display:block;margin-top:4px">Motorcycle gear</span>
@@ -403,7 +403,7 @@ exports[`O3 — Xavia: every buyer-facing output is byte-identical to before > s
   {
     "html": "<!doctype html><html lang="it"><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;"><tr><td align="center">
-<table cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;"><tr><td>
+<table cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;"><tr><td>
 <div style="font-size:22px;font-weight:700;margin-bottom:24px;">Xavia</div>
 <p style="font-size:16px;margin:0 0 12px 0;">Buongiorno Mario,</p>
 <p style="font-size:16px;margin:0 0 20px 0;white-space:pre-wrap;">Your parcel ships today.</p>
@@ -438,7 +438,7 @@ exports[`O3 — Xavia: every buyer-facing output is byte-identical to before > s
 <body style="margin:0;padding:0;background:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1a1a1a;">
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f5f5f5;">
     <tr><td align="center" style="padding:24px 12px;">
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:100%;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.05);">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.05);">
 
         <tr><td style="padding:32px 32px 8px;text-align:center;border-bottom:3px solid #c62828;">
           <h1 style="margin:0;font-size:22px;font-weight:800;letter-spacing:0.05em;color:#c62828;">XAVIA</h1>
@@ -458,14 +458,14 @@ exports[`O3 — Xavia: every buyer-facing output is byte-identical to before > s
           <table role="presentation" cellpadding="0" cellspacing="0" border="0">
             <tr>
               <td style="padding:8px;">
-                <a href="https://web.example.test/r/TEST/positive?lang=it" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="https://web.example.test/r/TEST/positive?lang=it" style="display:block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   😊 Va tutto bene
                 </a>
               </td>
             </tr>
             <tr>
               <td style="padding:8px;">
-                <a href="https://web.example.test/r/TEST/negative?lang=it" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="https://web.example.test/r/TEST/negative?lang=it" style="display:block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   😕 Qualcosa non va
                 </a>
               </td>
@@ -531,7 +531,7 @@ Annulli l’iscrizione: https://nexus-commerce-web.up.railway.app/api/email/unsu
 <body style="margin:0;padding:0;background:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1a1a1a;">
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f5f5f5;">
     <tr><td align="center" style="padding:24px 12px;">
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:100%;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.05);">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.05);">
 
         <tr><td style="padding:32px 32px 8px;text-align:center;border-bottom:3px solid #c62828;">
           <h1 style="margin:0;font-size:22px;font-weight:800;letter-spacing:0.05em;color:#c62828;">XAVIA</h1>
@@ -551,14 +551,14 @@ Annulli l’iscrizione: https://nexus-commerce-web.up.railway.app/api/email/unsu
           <table role="presentation" cellpadding="0" cellspacing="0" border="0">
             <tr>
               <td style="padding:8px;">
-                <a href="https://web.example.test/r/TEST/positive?lang=de" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="https://web.example.test/r/TEST/positive?lang=de" style="display:block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   😊 Alles gut
                 </a>
               </td>
             </tr>
             <tr>
               <td style="padding:8px;">
-                <a href="https://web.example.test/r/TEST/negative?lang=de" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="https://web.example.test/r/TEST/negative?lang=de" style="display:block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   😕 Etwas stimmt nicht
                 </a>
               </td>
@@ -624,7 +624,7 @@ Abmelden: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=
 <body style="margin:0;padding:0;background:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1a1a1a;">
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f5f5f5;">
     <tr><td align="center" style="padding:24px 12px;">
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:100%;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.05);">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.05);">
 
         <tr><td style="padding:32px 32px 8px;text-align:center;border-bottom:3px solid #c62828;">
           <h1 style="margin:0;font-size:22px;font-weight:800;letter-spacing:0.05em;color:#c62828;">XAVIA</h1>
@@ -644,14 +644,14 @@ Abmelden: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=
           <table role="presentation" cellpadding="0" cellspacing="0" border="0">
             <tr>
               <td style="padding:8px;">
-                <a href="https://web.example.test/r/TEST/positive?lang=fr" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="https://web.example.test/r/TEST/positive?lang=fr" style="display:block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   😊 Tout va bien
                 </a>
               </td>
             </tr>
             <tr>
               <td style="padding:8px;">
-                <a href="https://web.example.test/r/TEST/negative?lang=fr" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="https://web.example.test/r/TEST/negative?lang=fr" style="display:block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   😕 Un souci
                 </a>
               </td>
@@ -717,7 +717,7 @@ Se désinscrire: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe
 <body style="margin:0;padding:0;background:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1a1a1a;">
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f5f5f5;">
     <tr><td align="center" style="padding:24px 12px;">
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:100%;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.05);">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.05);">
 
         <tr><td style="padding:32px 32px 8px;text-align:center;border-bottom:3px solid #c62828;">
           <h1 style="margin:0;font-size:22px;font-weight:800;letter-spacing:0.05em;color:#c62828;">XAVIA</h1>
@@ -737,14 +737,14 @@ Se désinscrire: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe
           <table role="presentation" cellpadding="0" cellspacing="0" border="0">
             <tr>
               <td style="padding:8px;">
-                <a href="https://web.example.test/r/TEST/positive?lang=es" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="https://web.example.test/r/TEST/positive?lang=es" style="display:block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   😊 Todo bien
                 </a>
               </td>
             </tr>
             <tr>
               <td style="padding:8px;">
-                <a href="https://web.example.test/r/TEST/negative?lang=es" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="https://web.example.test/r/TEST/negative?lang=es" style="display:block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   😕 Algo va mal
                 </a>
               </td>
@@ -810,7 +810,7 @@ Darse de baja: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?t
 <body style="margin:0;padding:0;background:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1a1a1a;">
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f5f5f5;">
     <tr><td align="center" style="padding:24px 12px;">
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:100%;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.05);">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.05);">
 
         <tr><td style="padding:32px 32px 8px;text-align:center;border-bottom:3px solid #c62828;">
           <h1 style="margin:0;font-size:22px;font-weight:800;letter-spacing:0.05em;color:#c62828;">XAVIA</h1>
@@ -830,14 +830,14 @@ Darse de baja: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?t
           <table role="presentation" cellpadding="0" cellspacing="0" border="0">
             <tr>
               <td style="padding:8px;">
-                <a href="https://web.example.test/r/TEST/positive?lang=en" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="https://web.example.test/r/TEST/positive?lang=en" style="display:block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   😊 All is well
                 </a>
               </td>
             </tr>
             <tr>
               <td style="padding:8px;">
-                <a href="https://web.example.test/r/TEST/negative?lang=en" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="https://web.example.test/r/TEST/negative?lang=en" style="display:block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   😕 Something&#39;s wrong
                 </a>
               </td>
@@ -889,7 +889,7 @@ exports[`O3 — Xavia: every buyer-facing output is byte-identical to before > s
 <body style="margin:0;padding:0;background:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1a1a1a;">
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f5f5f5;">
     <tr><td align="center" style="padding:24px 12px;">
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:100%;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.05);">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.05);">
 
         <tr><td style="padding:32px 32px 8px;text-align:center;border-bottom:3px solid #c62828;">
           <h1 style="margin:0;font-size:22px;font-weight:800;letter-spacing:0.05em;color:#c62828;">XAVIA</h1>
@@ -909,14 +909,14 @@ exports[`O3 — Xavia: every buyer-facing output is byte-identical to before > s
           <table role="presentation" cellpadding="0" cellspacing="0" border="0">
             <tr>
               <td style="padding:8px;">
-                <a href="https://nexus-commerce-web.up.railway.app/r/__test__/positive?lang=it" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="https://nexus-commerce-web.up.railway.app/r/__test__/positive?lang=it" style="display:block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   😊 Va tutto bene
                 </a>
               </td>
             </tr>
             <tr>
               <td style="padding:8px;">
-                <a href="https://nexus-commerce-web.up.railway.app/r/__test__/negative?lang=it" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="https://nexus-commerce-web.up.railway.app/r/__test__/negative?lang=it" style="display:block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   😕 Qualcosa non va
                 </a>
               </td>
@@ -956,7 +956,7 @@ exports[`O3 — Xavia: every buyer-facing output is byte-identical to before > s
 <html lang="it"><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
   <tr><td align="center">
-    <table cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
+    <table cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
       <tr><td>
         <div style="font-size:22px;font-weight:700;color:#0f172a;margin-bottom:24px;">Xavia</div>
         <p style="font-size:16px;margin:0 0 12px 0;">Buongiorno Mario,</p>
@@ -987,7 +987,7 @@ https://web.example.test/track/TEST-TRACK-1
 <html lang="it"><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
   <tr><td align="center">
-    <table cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
+    <table cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
       <tr><td>
         <div style="font-size:22px;font-weight:700;color:#0f172a;margin-bottom:24px;">Xavia</div>
         <p style="font-size:16px;margin:0 0 12px 0;">Buongiorno Mario,</p>
@@ -1018,7 +1018,7 @@ https://web.example.test/track/TEST-TRACK-1
 <html lang="it"><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
   <tr><td align="center">
-    <table cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
+    <table cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
       <tr><td>
         <div style="font-size:22px;font-weight:700;color:#0f172a;margin-bottom:24px;">Xavia</div>
         <p style="font-size:16px;margin:0 0 12px 0;">Buongiorno Mario,</p>
@@ -1049,7 +1049,7 @@ https://web.example.test/track/TEST-TRACK-1
 <html lang="en"><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
   <tr><td align="center">
-    <table cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
+    <table cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
       <tr><td>
         <div style="font-size:22px;font-weight:700;color:#0f172a;margin-bottom:24px;">Xavia</div>
         <p style="font-size:16px;margin:0 0 12px 0;">Hello Mario,</p>
@@ -1080,7 +1080,7 @@ https://web.example.test/track/TEST-TRACK-1
 <html lang="en"><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
   <tr><td align="center">
-    <table cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
+    <table cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
       <tr><td>
         <div style="font-size:22px;font-weight:700;color:#0f172a;margin-bottom:24px;">Xavia</div>
         <p style="font-size:16px;margin:0 0 12px 0;">Hello Mario,</p>
@@ -1111,7 +1111,7 @@ https://web.example.test/track/TEST-TRACK-1
 <html lang="en"><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
   <tr><td align="center">
-    <table cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
+    <table cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
       <tr><td>
         <div style="font-size:22px;font-weight:700;color:#0f172a;margin-bottom:24px;">Xavia</div>
         <p style="font-size:16px;margin:0 0 12px 0;">Hello Mario,</p>

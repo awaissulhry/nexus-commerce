@@ -1,5 +1,6 @@
 'use client'
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useId, useState } from 'react'
 import { Banner, Field, Listbox, Modal } from '@/design-system/components'
 import { Button, Input } from '@/design-system/primitives'
@@ -55,7 +56,7 @@ export function ConnectAccountDialog({ channel, options, accountLabel, busy, err
 
   return <><Modal open onClose={close} title={`${reconnecting ? 'Reconnect' : 'Connect'} ${channel.displayName}`}
     subtitle={reconnecting ? accountLabel : WORKSPACES_ENABLED ? 'Choose the business profile for this account.' : shopify ? 'Enter the store you want to authorize.' : undefined} size="md" readable
-    footer={<><Button disabled={busy} onClick={close}>Cancel</Button><Button variant="primary" type="submit" form={formId} disabled={busy || !ready}>{busy ? 'Opening sign-in…' : `Continue to ${channel.displayName}`}</Button></>}>
+    footer={<><Button disabled={busy} onClick={close}>Cancel</Button><Button variant="primary" type="submit" form={formId} disabled={busy || !ready}><SteadyWords now={busy ? 'Opening sign-in…' : `Continue to ${channel.displayName}`} all={['Opening sign-in…', `Continue to ${channel.displayName}`]} /></Button></>}>
     <form id={formId} className="nds-account-profile-form" onSubmit={event => { event.preventDefault(); startConnection() }}>
       {setup.checking && <p role="status">Checking {channel.displayName} connection setup…</p>}
       {setup.error && <Banner tone="warning" title={`${channel.displayName} connection needs setup`} action={<Button onClick={setup.retry}>Check again</Button>}>{setup.error}</Banner>}

@@ -1787,10 +1787,11 @@ async function studioFamiliesRead(input: StudioFamiliesInput, unknownProductId?:
                   legacySource: m.legacySource,
                   appliedTransforms: m.appliedTransforms,
                   warnings: immutableDraftWarning && cellEditable ? [...m.warnings, immutableDraftWarning] : m.warnings,
-                  errors: m.errors,
+                  errors: blockedByAxis ? m.errors.filter((_, i) => m.findings?.[i]?.rule !== 'required') : m.errors,
                   mappingErrors: m.mappingErrors,
                   autoCorrected: m.autoCorrected,
-                  requiredByRule: m.required && (!col.slot || col.slot.index <= (channelFacts?.cardinality?.min ?? 1)),
+                  // An axis the family's row cannot hold is asked on each variation, never here.
+                  requiredByRule: m.required && !blockedByAxis && (!col.slot || col.slot.index <= (channelFacts?.cardinality?.min ?? 1)),
                   overLimit: m.overLimit,
                 }
               : null,
@@ -2273,11 +2274,13 @@ async function studioFamiliesRead(input: StudioFamiliesInput, unknownProductId?:
       applyPublishVerdict({ channel: coordinate.channel, place: coordinate.label, familyId: rootId, rows: aliasRows, standings, isFamily: root.isParent === true || family.length > 1,
         cellsOf: (productId) => mappedByRow[`${productId}:${aliasKey}`], columnOf: (field) => columnByField.get(field), textColumnOf, specificColumnOf, fields,
         axes: coordinate.channel === 'EBAY' ? ebayAxisIdentities(names.length ? names : (root.variationAxes ?? [])) : null,
+        familyAxes: Array.isArray(root.variationAxes) ? root.variationAxes : [],
         live: (productId) => !!rowOf(productId)?.externalListingId,
         textOf: (productId, variationText) => {
           const product = family.find((p) => p.id === productId)
           return !product || !languages.length ? [] : rowTextProblems({ product: product as never, parent: productId === rootId ? null : root as never, listing: rowOf(productId),
-            channel: coordinate.channel, marketplace: coordinate.marketplace, languages, variationText }).filter((problem) => problem.language === null || problem.language === locale)
+            channel: coordinate.channel, marketplace: coordinate.marketplace, languages, variationText,
+            cells: Object.values(mappedByRow[`${productId}:${aliasKey}`] ?? {}) }).filter((problem) => problem.language === null || problem.language === locale)
         },
         storedSpecifics: (included, axes) => ebayStoredSpecificIssues({ parentId: rootId, rows: included, listings: own,
           fields: fields.filter((field) => mappedByRow[`${rootId}:${aliasKey}`]?.[field.key]), axes }) })

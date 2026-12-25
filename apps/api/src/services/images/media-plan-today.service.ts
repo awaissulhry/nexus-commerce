@@ -107,9 +107,12 @@ function ebayToday(input: TodayInput, d: Destination): PlaceToday {
     }
     return place(gallery, Object.fromEntries(variants.map(v => { const own = axis ? byValue.get(v.values[axis.code]) : undefined; return [v.productId, own?.length ? own : gallery] })))
   }
-  const list = rowPhotos(input, rootId, main?.platformAttributes, locale)
-  const gallery = list ?? []
-  let unread = list === null
+  const own = rowPhotos(input, rootId, main?.platformAttributes, locale)
+  // A list that cannot be read, or that holds only videos, is no list for eBay: Publish refuses it today, and the page shows
+  // the Shared photos for it. An empty list that a person saved stays empty.
+  let unread = own === null
+  const onlyVideos = own?.length === 0 && (ownList(input, main?.platformAttributes, locale)?.length ?? 0) > 0
+  const gallery = own && !onlyVideos ? own : rowPhotos(input, rootId, {}, locale) ?? []
   const shown = new Map(variants.map((v): [string, string[]] => {
     const row = rows.find(l => l.productId === v.productId)
     try {
@@ -235,11 +238,12 @@ async function shopifyToday(input: TodayInput, d: Destination): Promise<PlaceTod
     const shown = (draft: typeof read.draft): Shown => {
       const pictures = (ids: string[]) => unique(ids.map(input.pictureOf)), of = read.variants.map(v => [v.id, resolveShopifyContent(draft, v)] as const)
       const family = resolveShopifyContent(draft, null)
-      return { gallery: pictures([...family.assetIds, ...of.flatMap(([, r]) => r.assetIds)]), rows: Object.fromEntries(of.filter(([id]) => id !== rootId).map(([id, r]) => [id, pictures(r.assetIds)])),
+      // The product's own gallery and each size's: Shopify gets the first, then what only a size holds.
+      return { gallery: pictures(family.assetIds), rows: Object.fromEntries(of.filter(([id]) => id !== rootId).map(([id, r]) => [id, pictures(r.assetIds)])),
         marks: Object.fromEntries(of.filter(([id]) => id !== rootId).map(([id, r]) => [id, r.featuredId ? input.pictureOf(r.featuredId) : null])) }
     }
     const files = input.files.map(f => ({ ...f, alt: null }))
-    return [{ market: null, today: shown(read.draft), base: unique(resolveShopifyContent(read.draft, null).assetIds.map(input.pictureOf)), stoppedByErrors: true, after: layout => {
+    return [{ market: null, today: shown(read.draft), stoppedByErrors: true, after: layout => {
       // The plan's own errors are named apart (`stoppedByErrors`); an address that is still to be added is a file too.
       const l = { ...(layout as ShopifyMediaLayout), checks: [] }, known = new Set(files.map(f => f.id))
       const added = [...l.media, ...Object.values(l.variantImages)].filter((id): id is string => !!id && !known.has(id)).map(id => ({ id, productId: rootId, url: 'https://added', mediaType: 'IMAGE', alt: null }))

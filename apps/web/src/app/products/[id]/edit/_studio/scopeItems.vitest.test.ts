@@ -253,6 +253,20 @@ describe('the dot says how many, why and where, with one action', () => {
         languages: [{ language: 'fr', pct: 100, state: 'ready' }, { language: 'nl', pct: 80, state: 'warn', verdict: { summary: 'Will publish with 1 warning', headline: '', details: [], items: [], more: 0, show: null } }] }]) })
     expect(title(i, 'AMAZON')).toBe('This product can go out. Dutch: Will publish with 1 warning.')
   })
+  it('🔴 a place is not green while another of its languages is blocked: that language gives the answer and its rows', () => {
+    const shown: unknown[] = []
+    const show = { aliasId: null, rows: [{ productId: 'p1', fields: ['title'] }] }
+    const at = (nl: string) => input({ marketplaces: xavia, market: 'BE', scope: 'AMAZON', locale: 'fr', onShow: (...args) => shown.push(args), readiness: ready([
+      { id: 'AMAZON', pct: 100, state: 'ready', verdict: { summary: 'Ready', headline: 'All 13 products can go out.', details: [], items: [], more: 0, show: null },
+        languages: [{ language: 'fr', pct: 100, state: 'ready' }, { language: nl, pct: 80, state: 'blocked', verdict: { summary: 'All 13 products blocked', headline: 'None of the 13 products can go out.', details: [], items: [], more: 0, show } }] }]) })
+    const dot = item(at('nl'), 'AMAZON')?.readiness
+    expect(dot).toMatchObject({ state: 'blocked', summary: 'Dutch: All 13 products blocked' })
+    expect(title(at('nl'), 'AMAZON')).toContain('Publish sends all languages of Amazon · BE together, and Dutch cannot go out.')
+    if (dot && dot !== 'loading') dot.detail!.action!.onSelect()
+    expect(shown).toEqual([['AMAZON', show, 'nl']])
+    // A language that the market does not sell (any more) holds nothing back.
+    expect(item(at('de'), 'AMAZON')?.readiness).toMatchObject({ state: 'ready', summary: 'Ready' })
+  })
   it('fault 10: a check that could not run again never keeps the old colour; it says since when, and tries again', () => {
     let retried = 0
     const at = new Date(2026, 11, 24, 14, 5).getTime()

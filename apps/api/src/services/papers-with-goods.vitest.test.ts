@@ -17,7 +17,7 @@ import { inside, NOT_MARKED, paperShop, TEST_ISSUER } from '../test-support/pape
 import { customsDeclarationHtml, goodsWords } from './customs-declaration.service.js'
 import { packingSlipHtml } from './fiscal-pdf.service.js'
 import { withVariant } from './orders/piece-names.js'
-import { withdrawalFormOf } from './return-comms/withdrawal-form.js'
+import { withdrawalFormOf, withdrawalHeld } from './return-comms/withdrawal-form.js'
 
 const db = () => database.client as any
 const { order } = paperShop(db)
@@ -68,6 +68,16 @@ describe('the withdrawal form', () => {
     expect(text).toContain('Name of consumer(s): ____')
     expect(text).not.toContain('Amazon customer')
   })
+  it('🔴 a company gets none, and the words say why', async () => {
+    const { id } = await withLine('EBAY', { ...EBAY, fiscalKind: 'B2B', partitaIva: 'IT01234567890' })
+    await expect(form(id)).rejects.toThrow('for private buyers only')
+    expect([withdrawalHeld(null), withdrawalHeld({ fiscalKind: null, partitaIva: null })]).toEqual(['There is no order for it yet.', null])
+  })
+  it('🔴 thirty-five pieces: the heads of the table stand on every page, and nothing stands under the foot', async () => {
+    const { pages, text } = await form((await withLine('EBAY', EBAY)).id, 35)
+    expect(pages).toBeGreaterThan(1)
+    expect(text.split('Articolo / Item')).toHaveLength(pages + 1)
+  })
   it('🔴 twelve pieces with long names stay on one page', async () => {
     expect((await form((await withLine('EBAY', EBAY)).id, 12)).pages).toBe(1)
   })
@@ -103,6 +113,11 @@ describe('the customs paper', () => {
     expect(html).not.toContain('1500 g')
     expect(html).toContain('Nexus has no English name for it')
     expect([goodsWords('OUTERWEAR'), goodsWords('PROTECTIVE_GEAR'), goodsWords('RAIN_SUIT'), goodsWords('E2E_THING')]).toEqual(['Motorcycle clothing / Vêtement de moto', 'Body protector for motorcyclists / Protection pour motocycliste', 'Rain suit for motorcyclists / Combinaison de pluie pour motocycliste', null])
+  })
+  it('🔴 it names the order and its channel, never our own id', async () => {
+    const { html } = await customs('glove')
+    expect(html).toMatch(/Order: eBay TEST-\d+/)
+    expect(html).not.toContain('Shipment:')
   })
   it('a weighed parcel says its weight', async () => {
     expect((await customs('glove', { weightGrams: 640 })).totalWeightGrams).toBe(640)

@@ -148,6 +148,15 @@ export async function voidParcel(
   return { ok: true, status: body?.status?.message ?? 'Cancelled' }
 }
 
+/** Sendcloud's own list of the states a parcel can have: the number and its words (services/fulfillment/sendcloud-status.ts). */
+export async function listParcelStatuses(creds: SendcloudCredentials): Promise<Array<{ id: number; message: string }>> {
+  if (!isReal()) return []
+  const res = await fetch(`${baseUrl()}/parcels/statuses`, { headers: { Authorization: authHeader(creds) }, signal: AbortSignal.timeout(10_000) })
+  if (!res.ok) throw new SendcloudError(`HTTP ${res.status}`, res.status, 'STATUSES')
+  const body: unknown = await res.json()
+  return (Array.isArray(body) ? body : []).filter((s): s is { id: number; message: string } => typeof s?.id === 'number' && typeof s?.message === 'string')
+}
+
 /**
  * Re-fetch a parcel — used by the webhook handler (O.7) to confirm
  * tracking state, and by manual "refresh" actions.

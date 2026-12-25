@@ -1,12 +1,14 @@
 import type { ReadinessIndex } from '@prisma/client'
+import { placeName } from '@nexus/shared/listing-readiness'
 import prisma from '../../db.js'
+import { connectionLabel } from '../connection-label.js'
 import { readFamilyAccountId } from './family-account.js'
 import { familyReadinessSettled } from './readiness-after-response.js'
 import { resolveWorkspaceDestination } from './workspace-destination.js'
 import { coordinatesFor } from './sheet-columns.service.js'
 import { normalizeLanguage } from './content-language.js'
 import { PRIMARY_CONTENT_LOCALE } from './content-locale.js'
-import { countedRows, scopeVerdict } from './readiness-verdict.js'
+import { accountsVerdict, countedRows, scopeVerdict } from './readiness-verdict.js'
 import { readinessLanguages, readinessCoordinateKey, staleRules, worstState, type ScopeState, type ProductReadiness, type ReadinessCoordinate, type ReadinessMatrixEntry, type MissingReadinessField, type OptionalEmptyField, type ScopeReadiness } from './readiness-model.js'
 export { readinessFromSheet } from './readiness-model.js'
 export type { ScopeReadiness, ScopeState, ProductReadiness, ReadinessMatrixEntry } from './readiness-model.js'
@@ -145,13 +147,34 @@ export async function getProductReadiness(input: { productId: string; market: st
     const summary = summarizeReadinessIndex(candidates, { channel: coordinate.channel, market: coordinate.marketplace, accountId, aliasId }, locale, coordinate.label)
     if (unavailable) { summary.pct = null; summary.state = 'absent'; summary.note = unavailable }
     summary.verdict = verdictOf(unavailable ? [] : candidates, summary, summary.state, locale)
-    if (unavailable) summary.verdict.details = [unavailable]
+    if (unavailable) {
+      const several = await accountsAnswer(rows.filter(r => r.channel === coordinate.channel && r.market === coordinate.marketplace && r.language === locale), coordinate, verdictOf)
+      if (several) { summary.state = several.state; summary.verdict = several.verdict; summary.note = several.verdict.headline; if (several.pendingSince) summary.pendingSince = several.pendingSince }
+      else summary.verdict = { ...summary.verdict, summary: 'No account chosen', headline: unavailable, details: [] }
+    }
     summary.languages = languageSummaries(rows.filter(r => r.channel === coordinate.channel && r.market === coordinate.marketplace && r.accountId === accountId && (aliasId === null || r.aliasId === aliasId)), summary, coordinate.label)
     if (onlyCoordinate) { delete (summary as Partial<typeof summary>).missing; delete (summary as Partial<typeof summary>).optionalMissing }
     scopes.push(summary)
   }
   await verdictPictures(scopes)
   return { market, locale, scopes, matrix, computedAt: rows.length ? new Date(Math.min(...rows.map(r => r.computedAt.getTime()))).toISOString() : new Date().toISOString() }
+}
+
+/** The answer for a family whose rows stand on two or more accounts of this channel; null: there is nothing to say per account. */
+async function accountsAnswer<Row extends ReadinessIndex>(rows: Row[], c: { channel: string; marketplace: string; label: string }, verdictOf: (own: Row[], c: ReadinessCoordinate, state: ScopeState, language: string) => NonNullable<ScopeReadiness['verdict']>) {
+  const ids = [...new Set(rows.flatMap(r => r.accountId ?? []))]
+  if (ids.length < 2) return null
+  const names = new Map((await prisma.channelConnection.findMany({ where: { id: { in: ids } }, select: { id: true, channelType: true, accountLabel: true, displayName: true, ebayStoreName: true, ebaySignInName: true, externalAccountId: true } }))
+    .map(account => [account.id, connectionLabel(account).label]))
+  const all = ids.map(accountId => {
+    const own = rows.filter(r => r.accountId === accountId), at = { channel: c.channel, market: c.marketplace, accountId, aliasId: null }
+    const one = summarizeReadinessIndex(own, at, own[0].language, c.label)
+    return { name: names.get(accountId) ?? c.channel, state: one.state, pendingSince: one.pendingSince, verdict: verdictOf(own, at, one.state, own[0].language) }
+  }).sort((a, b) => a.name.localeCompare(b.name))
+  // An account where nothing is on sale says nothing while another one sells.
+  const selling = all.filter(account => account.state !== 'absent' && account.state !== 'notComputed'), accounts = selling.length ? selling : all
+  const state = worstState(accounts.map(account => account.state)), worst = accounts.findIndex(account => account.state === state)
+  return { state, pendingSince: accounts.map(account => account.pendingSince).filter((at): at is string => !!at).sort()[0], verdict: accountsVerdict(placeName(c.channel, c.marketplace), accounts, Math.max(0, worst)) }
 }
 
 /** The pictures of the products the verdicts name: one read, a handful of ids. A missing picture is null, never an error. */

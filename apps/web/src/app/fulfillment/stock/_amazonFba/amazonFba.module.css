@@ -220,6 +220,11 @@
 @media (max-width: 1100px) {
   .band { grid-template-columns: minmax(0, 1fr); }
 }
+/* Phone: the product and its number in one line, SKU and centre under them. */
+@media (max-width: 760px) {
+  .panRow { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; }
+  .panRow > :nth-child(2) { grid-row: 2; grid-column: 1 / -1; overflow-wrap: anywhere; }
+}
 /* Chips after the SKU: never cut; the SKU gives way (the DS lets a bare chip shrink with it). */
 .chips { display: inline-flex; gap: 4px; }
 .variant { color: var(--nds-text-2); white-space: nowrap; }

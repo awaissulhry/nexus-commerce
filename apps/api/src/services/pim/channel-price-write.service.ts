@@ -53,6 +53,7 @@ import { priceChangeData, type PriceChangeSourceLiteral } from '../price-history
 import { fireOutboundJobs } from '../outbound-enqueue.js'
 import { readSaleWindows, saleWindowColumnsExist, validateSaleWindow, writeSaleWindow, type SaleWindow } from './sale-window.js'
 import { decimalToNumber } from './sheet-rows.service.js'
+import { limitsSayToday, WRITE_IT } from './floor-today.js'
 import { CHANNEL_FIELD_MAP, channelOverrideKeys } from './channel-field-map.js'
 import { activeDatabaseTransaction, afterDatabaseCommit } from '../../lib/database-context.js'
 import { storedCompareAt, withCompareAt } from './compare-at-price.js'
@@ -255,6 +256,8 @@ export interface PriceWriteOutcome {
   notSent?: string
   /** Refused because a sale of Nexus holds this price: the sale, so that the page can lead there. */
   saleId?: string
+  /** Not written, but it may be: the question in one sentence. The same request with `yes: ['LOW']` writes it. Who cannot ask reads `reason`. */
+  ask?: string
   /** Refused because the database said no in the middle: nothing was changed on this listing, and the same change can be tried again. */
   broken?: true
 }
@@ -313,6 +316,11 @@ export async function writeChannelPrices(input: {
   recordOnly?: PriceWriteRecordOnlyReason
   /** Run inside the caller's open transaction (every read and write), instead of one transaction per listing. */
   tx?: Prisma.TransactionClient
+  /**
+   * The questions a person said yes to. LOW: a typed price or sale that is under the floor of the product, or over its ceiling, in a
+   * market with other money (`floor-today.ts`). A file, a rule or a job never says yes: there the price is not written.
+   */
+  yes?: readonly 'LOW'[]
   /** One price alone that breaks is named (`broken`) like one of many, and not thrown: for a caller that writes something down for it. */
   nameBroken?: true
 }): Promise<PriceWriteResult> {
@@ -367,6 +375,12 @@ export async function writeChannelPrices(input: {
   // 04-2 — a Shopify listing in a running sale of Nexus holds the sale price as its price: another price ends the sale for the buyers.
   const inShopSale = await runningShopSales(db, input.recordOnly ? [] : input.targets.flatMap((t) =>
     byId.get(t.listingId)?.channel === 'SHOPIFY' && (t.price !== undefined || t.follow === true) && !SALE_LOOKED_AT.has(t.unguardedReason ?? '') ? [t.listingId] : []))
+
+  // Read only when a new price or sale goes to a product with a typed floor or ceiling, in a market with other money.
+  const limitsSay = !input.recordOnly && input.targets.some((t) => {
+    const l = byId.get(t.listingId), currency = l && listingMarketCurrency(l, currencyRows)
+    return !!currency && !boundsApply(currency, master) && (l.product?.minPrice != null || l.product?.maxPrice != null) && (typeof t.price === 'number' || t.machinePrice !== undefined || t.sale?.value != null)
+  }) ? await limitsSayToday() : null
 
   // A press over many listings: each listing is its own unit. One that breaks changes nothing on itself, is named, and the others go
   // on. Inside a caller's transaction there is only one unit, and one price alone still throws: its caller knows that nothing was saved.
@@ -433,7 +447,8 @@ export async function writeChannelPrices(input: {
       const zero = nextPrice != null && !input.recordOnly ? zeroPriceReason(nextPrice) : null
       if (zero) { refuse(`${who} was not pinned: ${zero}. Nothing was changed.`); continue targets }
       // Product.minPrice / maxPrice are master-currency numbers: only a price in the master currency is held to them
-      // (`boundsApply` — refuse, don't convert). A GBP price is never compared with a EUR ceiling.
+      // (`boundsApply`). A GBP price is never compared with the bare number of a EUR ceiling.
+      // In another currency they ask, with the rate of today: `floor-today.ts`, below.
       const boundsSpeak = boundsApply(listingMarketCurrency(l, currencyRows), master)
       const currentSale: { value: number | null } & SaleWindow = { value: decimalToNumber(l.salePrice), ...(windows.get(l.id) ?? { start: null, end: null }) }
       const nextSale = t.sale === undefined ? undefined : { value: t.sale.value == null ? null : round2(Number(t.sale.value)), start: t.sale.value == null ? null : t.sale.start, end: t.sale.value == null ? null : t.sale.end }
@@ -650,6 +665,14 @@ export async function writeChannelPrices(input: {
         })
         if (outside) { refuse(`${who}: ${outside} Nothing was changed.`); continue targets }
       }
+      // In other money than the master's the typed floor and ceiling are a question, not a wall. It comes last: nothing else stands in the
+      // way. Only for a price or a sale that is new here: a resend, an Undo and a sale of Pricing were answered when they were typed.
+      const asks = limitsSay && !publishAccepted && !SALE_LOOKED_AT.has(t.unguardedReason ?? '')
+        ? [priceChanges && nextPrice !== currentPrice ? nextPrice! : machine ? follower!.next : null, saleChanges && nextSale!.value !== currentSale.value ? nextSale!.value : null].flatMap((price) => (price === null ? [] : limitsSay!(price, priceBoundsOf(l.product ?? {}), listingMarketCurrency(l, currencyRows)) ?? [])) : []
+      if (asks.length && !input.yes?.includes('LOW')) {
+        push({ ...base, outcome: 'refused', reason: `${who}: ${asks.join(' ')} Nothing was changed.`, ask: `${asks.join(' ')} ${WRITE_IT}`, version: l.version })
+        continue targets
+      }
       const sentences: string[] = []
       if (priceChanges) sentences.push(`price ${money(currentPrice, currency)} → ${money(nextPrice!, currency)}`)
       if (ruleChanges) {
@@ -667,6 +690,7 @@ export async function writeChannelPrices(input: {
       const offerWord = (v: unknown) => (typeof v === 'number' ? money(v, currency) : v == null ? '—' : String(v))
       for (const w of offerWrites) sentences.push(`${OFFER_WORDS[w.leaf]} ${offerWord(w.previous)} → ${offerWord(w.value)}`)
       if (publishAccepted) sentences.push('accepted by Amazon (Publish)')
+      if (asks.length) sentences.push(`with a yes to: ${asks.join(' ')}`)
       if (notSent) sentences.push(`not sent: ${notSent}`)
       const reason = [input.reason, sentences.join(' · ')].filter(Boolean).join(': ')
       // Round 5 — a change held while the listing is paused is an unsent change too: never silently overtaken.

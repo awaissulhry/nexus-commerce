@@ -5,6 +5,7 @@
  * product `.csv`) for chosen products, through an ACTIVE mapping version. The server re-checks everything; its refusal is shown
  * word for word, and a refusal that an uploaded template answers offers the upload right here.
  */
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useState } from 'react'
 import type { MappingSetSummary } from '@nexus/shared/channel-mapping'
 import { Button, Textarea, Toggle } from '@/design-system/primitives'
@@ -56,7 +57,7 @@ export function ExportDrawer({ set, onClose, onTemplateUploaded }: {
       footer={<>
         <Button onClick={onClose}>Close</Button>
         <Button variant="primary" disabled={busy || skus.length === 0} onClick={() => void run()}>
-          {busy ? 'Writing the file…' : `Export ${extension}`}
+          <SteadyWords now={busy ? 'Writing the file…' : `Export ${extension}`} all={['Writing the file…', `Export ${extension}`]} />
         </Button>
       </>}>
       <div className={styles.drawerBody}>

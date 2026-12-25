@@ -40,6 +40,7 @@ import {
   type VerbPreview,
 } from './contract'
 import { fetchMatrix, MatrixWriteRefused, MatrixWriteUncertain, patchMatrix, type MatrixSource } from './source'
+import { askAgain } from './askAgain'
 import { afterLiveWrite } from './refusals'
 import { rebaseOnOwnMoves, recordOwnMoves, recordServerMoves, type OwnMoves } from './stamps'
 import { matrixFromColId } from './sellsFrom'
@@ -349,8 +350,15 @@ export function useMatrix(opts: UseMatrixOptions): MatrixState {
     live.begin()
     let covered: number | null = null
     try {
-      const result = await patchMatrix(productId, cells, { accountId })
-      recordOwnMoves(moves.current, cells, result.results)
+      const first = await patchMatrix(productId, cells, { accountId })
+      recordOwnMoves(moves.current, cells, first.results)
+      /* A price under a floor in other money: the door asks, the person answers here, and a yes sends those cells once more. */
+      const result = await askAgain(cells, first.results, async (words) => (await import('@/app/_shared/limits-ask/askLimits')).askLimits(words), async (again) => {
+        const now = again.map((c) => rebaseOnOwnMoves(c, moves.current, current))
+        const second = await patchMatrix(productId, now, { accountId })
+        recordOwnMoves(moves.current, now, second.results)
+        return second.results
+      })
       const after = afterLiveWrite(result.results)
       if (after === 'reread') {
         const seqAtReread = live.state.seq
@@ -365,13 +373,13 @@ export function useMatrix(opts: UseMatrixOptions): MatrixState {
       }
       const changed = changedListings(result.results, current)
       for (const c of changed) liveVersions.current.set(c.listingId, Math.max(liveVersions.current.get(c.listingId) ?? -1, c.version))
-      mark(result.results, quiet)
+      mark(result.results, quiet || result.left)
       if (changed.length) {
         /* The other windows of this browser move at once, server stream or not; this tab already holds these versions. */
         const fields = [...new Set(result.results.filter((o) => o.outcome === 'applied').flatMap((o) => FIELDS_OF[o.cell] ?? []))]
         emitInvalidation({ type: 'listing.values_changed', id: current.productId, fields, meta: { source: 'local', productId: current.productId, listings: changed, fields } })
       }
-      return result.results
+      return [...result.results]
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e)
       const refused = cells.map((c) => ({ rowId: c.rowId, coordinateKey: c.coordinateKey, cell: c.cell, outcome: 'refused' as const, reason, version: c.expectedVersion }))

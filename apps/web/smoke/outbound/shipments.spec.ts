@@ -296,7 +296,7 @@ test.describe('Shipments @outbound', () => {
       await ask.getByRole('button', { name: /^Buy 1 label/ }).click()
       const result = page.getByRole('dialog', { name: /1 of 1 label bought · €6\.20 spent/ })
       await expect(result).toBeVisible()
-      await expect(result.getByRole('button', { name: 'Print all as one PDF' })).toHaveAttribute('aria-disabled', 'true')
+      await expect(result.getByRole('button', { name: 'Open 1 label' })).toBeVisible()
       expect(calls).toHaveLength(1)
     })
   })
@@ -323,7 +323,7 @@ test.describe('Shipments @outbound', () => {
     }
     /** The label files: a loopback stub (HTML, so headless Chromium shows it instead of downloading a PDF). */
     async function fakeLabelFiles(page: Page) {
-      await page.context().route('**/ov2-labels/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>label stub</title>' }))
+      await page.context().route('**/fulfillment/shipments/labels.pdf**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>label stub</title>' }))
     }
     interface Call { key: string | undefined; path: string }
     async function fakeVoid(page: Page, answer: (n: number) => { status: number; json: unknown }) {
@@ -336,7 +336,7 @@ test.describe('Shipments @outbound', () => {
       return calls
     }
 
-    test('the row: Mark shipped, Reprint, no ⋯ (board O19); ticked: Mark 1 shipped, Reprint, PDF Coming later, Void, Hold and Trash held', async ({ page }) => {
+    test('the row: Mark shipped, Reprint, no ⋯ (board O19); ticked: Mark 1 shipped, Print 1 label again, Void, Hold and Trash held', async ({ page }) => {
       const ref = await labelPrinted(page)
       expect(await heads(page)).toEqual(['Order', 'Items', 'Where it is', 'Carrier · tracking', 'Label cost', 'Action'])
       const action = await actionOf(page, ref)
@@ -345,8 +345,7 @@ test.describe('Shipments @outbound', () => {
       await expect(action.getByRole('button', { name: `More actions for ${ref}` })).toHaveCount(0)
       await rowOf(page, ref).first().getByRole('checkbox').first().click()
       await expect(page.getByRole('button', { name: 'Mark 1 shipped' })).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Reprint (1 tab)' })).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Print all as one PDF' })).toHaveAttribute('aria-disabled', 'true')
+      await expect(page.getByRole('button', { name: 'Print 1 label again' })).toBeVisible()
       await expect(page.getByRole('button', { name: 'Hold' })).toHaveAttribute('aria-description', 'A parcel with a label cannot be held. Void the label first.')
       await expect(page.getByRole('button', { name: 'Move to trash' })).toHaveAttribute('aria-description', 'A parcel with a label never goes to the trash. Void the label first.')
     })
@@ -362,7 +361,7 @@ test.describe('Shipments @outbound', () => {
       const popup = page.waitForEvent('popup')
       await (await actionOf(page, ref)).getByRole('button', { name: `Reprint the label for ${ref}` }).click()
       const tabPage = await popup
-      await expect.poll(() => tabPage.url()).toContain('/ov2-labels/reprint.pdf')
+      await expect.poll(() => tabPage.url()).toContain('/fulfillment/shipments/labels.pdf?ids=')
       await expect(page.getByText(`Label opened for ${ref}`)).toBeVisible()
       await expect(page.getByText('It opens in a new tab to print. No new label is bought.')).toBeVisible()
       expect(reprints).toHaveLength(1)
@@ -994,7 +993,7 @@ test.describe('Shipments @outbound', () => {
           // Fix batch V (F9, lead): the pinned phone header is the title and one actions row; the subtitle is not drawn.
           await expect(page.getByText('Parcels from our own warehouses, from label to delivery', { exact: true })).toBeHidden()
           await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0)
-          await expect(page.getByRole('searchbox', { name: 'Search tracking, order number, customer or SKU' })).toHaveAttribute('placeholder', 'Search or scan')
+          await expect(page.getByRole('searchbox', { name: 'Search tracking, order number, customer or SKU' })).toHaveAttribute('placeholder', 'Search')
           await expect(page.getByRole('button', { name: /^Filters/ })).toBeVisible()
           await expect(page.getByRole('button', { name: 'Select', exact: true })).toBeVisible()
           await expect(page.locator('.nds-cardlist-count')).toHaveText('2 shipments')

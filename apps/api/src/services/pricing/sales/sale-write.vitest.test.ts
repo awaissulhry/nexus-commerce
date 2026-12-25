@@ -46,6 +46,7 @@ beforeAll(async () => {
   resetSaleWindowColumnCache()
   await scoped(async () => {
     for (const [channel, code, currency] of [['AMAZON', 'IT', 'EUR'], ['AMAZON', 'UK', 'GBP'], ['EBAY', 'IT', 'EUR'], ['SHOPIFY', 'GLOBAL', 'EUR'], ['ETSY', 'GLOBAL', 'EUR']]) await prisma.marketplace.create({ data: { channel, code, name: code, currency, vatRate: 22, region: 'EU', language: 'en', languages: ['en'] } })
+    await prisma.fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'GBP', rate: 0.8, asOf: new Date('2026-12-01') } })
     for (const channel of ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY']) accounts[channel] = (await prisma.channelConnection.create({ data: { channelType: channel, accountLabel: channel, isActive: true, isPrimary: true } })).id
   })
 }, 180_000)
@@ -97,6 +98,20 @@ describe('look first', () => {
     expect(plan).toMatchObject({ count: 4, low: 2, left: 3 })
     expect(plan.columns.find((c) => c.key === 'ETSY:GLOBAL')).toMatchObject({ way: 'BY_HAND', words: expect.stringContaining('by hand') })
     expect(await prisma.priceSale.count()).toBe(0)
+  }))
+  it('🔴 a floor typed in euro asks once in pounds, with the rate of the day; after the yes the sale goes out, moves and ends without another question', () => scoped(async () => {
+    await product('sl-uk', { minPrice: 80, costPrice: 5 })
+    const id = await listing('sl-uk', 'AMAZON', { marketplace: 'UK', region: 'UK', channelMarket: 'AMAZON_UK', price: 90, followMasterPrice: false, priceOverride: 90 })
+    const wish = ask(['sl-uk'], ['AMAZON:UK'], { value: 40 }), words = '£54.00 is under your floor of €80.00, that is £64.00 today.'
+    expect((await look(wish)).lines[0]).toMatchObject({ ok: true, limitsAsk: true, useCents: 6400, ask: words, plain: words })
+    expect(await makeSale(wish, who)).toMatchObject({ saleId: null, count: 0, question: `${words} Write it all the same?` })
+    expect(await waiting(id)).toEqual([])
+    const made = await makeSale(wish, { ...who, lowToo: true })
+    expect(made).toMatchObject({ count: 1, refused: [] })
+    expect(await waiting(id)).toEqual([expect.objectContaining({ price: 90, salePrice: 54 })])
+    expect(await moveSale(made.saleId!, { firstDay: day(0), lastDay: day(6) }, who)).toMatchObject({ count: 1, refused: [] })
+    expect(await endSale(made.saleId!, 'user-1')).toMatchObject({ ended: true, failed: [] })
+    expect((await now(id)).sale).toBeNull()
   }))
   it('🔴 eBay is switched off here: said before, not after', () => scoped(async () => {
     vi.stubEnv('NEXUS_EBAY_MARKDOWN_LIVE', '')
@@ -312,7 +327,8 @@ describe('🔴 "End now" that Amazon refuses', () => {
 describe('change a sale', () => {
   it('🔴 other days change no price: a typed one stays, and a line that was left out stays out', () => scoped(async () => {
     await product('sl-days'); await listing('sl-days', 'AMAZON')
-    await product('sl-days-b', { costPrice: 52 }); const b = await listing('sl-days-b', 'AMAZON', { followMasterPrice: false, price: 110, priceOverride: 110 }); await listing('sl-days-b', 'SHOPIFY')
+    // 95.20 on Amazon leaves 15.9 %, 75.00 on Shopify 13.3 %: only Shopify asks, and stays out.
+    await product('sl-days-b', { costPrice: 49 }); const b = await listing('sl-days-b', 'AMAZON', { followMasterPrice: false, price: 110, priceOverride: 110 }); await listing('sl-days-b', 'SHOPIFY')
     const a = ask(['sl-days', 'sl-days-b'], ['AMAZON:IT', 'SHOPIFY:GLOBAL'], { value: 25, firstDay: day(3), lastDay: day(6), own: { [b]: 9520 } })
     const made = await makeSale(a, who), prices = async () => (await prisma.priceSaleLine.findMany({ where: { saleId: made.saleId! }, orderBy: { sku: 'asc' } })).map((l) => `${l.sku} ${l.channel} ${Number(l.salePrice)}`)
     expect(made).toMatchObject({ count: 2, low: [{ sku: 'SL-DAYS-B', column: 'SHOPIFY:GLOBAL' }] })

@@ -30,6 +30,8 @@ import { pickupRows, type Pickup, type PickupRow } from '../../carriers/_carrier
 /** The newest Label printed parcels, one read: the API's page cap, which is also bulk-mark-shipped's cap. */
 export const PRINTED_PAGE_SIZE = SHIP_MAX
 export const PRINTED_QUERY = `tab=label_printed&pageSize=${PRINTED_PAGE_SIZE}`
+/** A label of Friday, looked at on Monday: Shipments lists it under Exceptions (no pickup after 48 h). It is still here, so it counts here (06-19). */
+export const OLD_PRINTED_QUERY = `tab=exceptions&reason=NO_PICKUP_48H&pageSize=${PRINTED_PAGE_SIZE}`
 export const POLL_MS = 60_000
 
 // ── Day words ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -255,6 +257,8 @@ export const BOOK_ONLY_SENDCLOUD = 'Sendcloud is not connected: a pickup is book
 export interface TodayAnswer {
   day: string
   done: { shipped: number }
+  /** "Close the day" was pressed today, here or on another computer. */
+  closed?: { at: string; by: string | null } | null
   due: { total: number; shipped: number; labelled: number; inProgress: number; noParcel: number; overdueOpen: number }
 }
 

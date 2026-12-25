@@ -47,7 +47,7 @@ import { InsufficientStockError } from './stock-movement.service.js'
 import { raiseChannelAlertInTx } from './cx/channel-alerts.service.js'
 import { shipToOf } from './orders/ship-to.js'
 import { NO_WAIT, WAIT_SELECT, waitRefusal } from './fulfillment/order-wait.js'
-import { MCF_NOT_SHIPPING_STATUSES } from './fulfillment/amazon-fulfilled-order.js'
+import { MCF_DONE_STATUSES, MCF_NOT_SHIPPING_STATUSES } from './fulfillment/amazon-fulfilled-order.js'
 import { lockWhoShips } from './fulfillment/order-lock.js'
 import { GatewayRefusal } from './gateway/gateway.js'
 import { PAYMENT_SELECT, paymentOf, payOnDeliveryNames } from './orders/unpaid.js'
@@ -618,8 +618,7 @@ export async function cancelMCFShipment(
   return { id: shipment.id, status: 'CANCELLED' }
 }
 
-/** The MCF statuses that end a shipment (the list's `active` filter is everything else). */
-export const MCF_DONE_STATUSES = ['COMPLETE', 'COMPLETE_PARTIALLED', 'CANCELLED', 'UNFULFILLABLE', 'INVALID'] as const
+export { MCF_DONE_STATUSES }
 /** Of the ended ones, those where Amazon did not fulfil it. */
 export const MCF_PROBLEM_STATUSES = ['UNFULFILLABLE', 'INVALID'] as const
 

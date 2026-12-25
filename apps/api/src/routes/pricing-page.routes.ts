@@ -6,9 +6,9 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { sessionActor } from '../lib/auth/request-permission.js'
 import { seesMoney } from '../lib/auth/sees-money.js'
-import { autoPage, waitingCount, wouldWish } from '../services/pricing/auto/auto-read.js'
-import { AutoAskError, changeRule, draftRule, makeRule, noUndone, orderRules, putRuleBack, removeRule, sayNo, setAuto, useSuggestions, type RuleAsk } from '../services/pricing/auto/auto-write.js'
-import { checkPrices, savePrices, sendAgain, undoPrices, QUESTIONS, type PriceAnswer, type PriceAsk, type PriceCheck, type Yes } from '../services/pricing/prices/price-change.js'
+import { autoPage, COST_RULE_WHY, isCostRule, waitingCount, wouldWish } from '../services/pricing/auto/auto-read.js'
+import { AutoAskError, changeRule, draftRule, kindOfRule, makeRule, noUndone, orderRules, putRuleBack, removeRule, sayNo, setAuto, useSuggestions, type RuleAsk } from '../services/pricing/auto/auto-write.js'
+import { askMany, checkPrices, savePrices, sendAgain, undoPrices, QUESTIONS, type PriceAnswer, type PriceAsk, type PriceCheck, type Yes } from '../services/pricing/prices/price-change.js'
 import { whyThisPrice } from '../services/pricing/prices/price-why.js'
 import { pageOf, priceTable } from '../services/pricing/prices/prices-read.js'
 import { pricesFile } from '../services/pricing/prices/prices-file.js'
@@ -17,7 +17,7 @@ import { endOther, undoOther } from '../services/pricing/sales/sale-other.js'
 import { endLeftovers } from '../services/pricing/sales/leftovers.js'
 import { changePlanned, dropPlanned, planPrices, putBackPlanned, type PlannedLine } from '../services/pricing/sales/planned-prices.js'
 import { salesList } from '../services/pricing/sales/sales-read.js'
-import { changeSale, checkSale, endSale, makeSale, putBack, undoEnd, type SaleAnswer } from '../services/pricing/sales/sale-write.js'
+import { askSale, changeSale, checkSale, endSale, makeSale, putBack, undoEnd, type SaleAnswer } from '../services/pricing/sales/sale-write.js'
 
 const who = (request: FastifyRequest) => sessionActor(request) ?? null
 /** What a person asked for in a way that cannot be answered: 400 with the sentence. */
@@ -59,11 +59,11 @@ const ids = (body: unknown, name = 'listingIds'): string[] => {
 const UNDER = 'This price does not cover all costs and 15 %.'
 /** Who may not see costs reads that a price is too low, never what it leaves. */
 const plainLine = <T extends Partial<PriceCheck> | SalePlanLine>(l: T): T => ({
-  ...l, ...('keepNow' in l ? { keepNow: null, keepNext: null, marginNow: null, marginNext: null } : { keepCents: null, margin: null }), ...(l.ask && !l.noRate ? { ask: UNDER, useCents: undefined } : {}), ...(l.no === 'FLOOR' ? { words: ('plain' in l && l.plain) || 'It is under the lowest price of this product.', useCents: undefined } : {}),
+  ...l, ...('keepNow' in l ? { keepNow: null, keepNext: null, marginNow: null, marginNext: null } : { keepCents: null, margin: null }), ...(!l.ask || l.noRate ? {} : l.limitsAsk ? { ask: l.plain ?? l.ask } : { ask: UNDER, useCents: undefined }), ...(l.no === 'FLOOR' ? { words: ('plain' in l && l.plain) || 'It is under the lowest price of this product.', useCents: undefined } : {}),
 })
-const plainQuestion = (count: number) => `${count === 1 ? UNDER : `${count} prices do not cover all costs and 15 %.`} Send ${count === 1 ? 'it' : 'them'}?`
-const plainAnswer = <T extends PriceAnswer>(a: T): T => ({ ...a, refused: a.refused.map(plainLine), low: a.low.map(plainLine), ...(a.question?.kind === 'LOW' && !a.low.every((l) => l.noRate) ? { question: { ...a.question, words: plainQuestion(a.low.length) } } : {}) })
-const plainSale = (a: SaleAnswer): SaleAnswer => ({ ...a, left: a.left.map(plainLine), low: a.low.map(plainLine), ...(a.question ? { question: plainQuestion(a.low.length) } : {}) })
+const plainQuestion = (low: readonly PriceCheck[]) => (low.length > 1 ? askMany(low, false) : low[0].ask === UNDER ? `${UNDER} Send it?` : low[0].ask!)
+const plainAnswer = <T extends PriceAnswer>(a: T): T => ({ ...a, refused: a.refused.map(plainLine), low: a.low.map(plainLine), ...(a.question?.kind === 'LOW' ? { question: { ...a.question, words: plainQuestion(a.low.map(plainLine)) } } : {}) })
+const plainSale = (a: SaleAnswer): SaleAnswer => ({ ...a, left: a.left.map(plainLine), low: a.low.map(plainLine), ...(a.question ? { question: askSale(a.low.map(plainLine), false) } : {}) })
 const plainPlan = (p: SalePlan): SalePlan => ({ ...p, lowest: null, lines: p.lines.map(plainLine) })
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
@@ -167,10 +167,17 @@ export default async function pricingPageRoutes(app: FastifyInstance) {
     if (state !== 'OFF' && state !== 'SUGGESTS') throw new PricingAskError('Say OFF or SUGGESTS.')
     return setAuto(state, who(request))
   }))
-  app.post('/pricing/auto/rules/check', (request, reply) => answer(request, reply, () => wouldWish(draftRule(ruleOf(request.body)))))
-  app.post('/pricing/auto/rules', (request, reply) => answer(request, reply, () => makeRule(ruleOf(request.body), who(request))))
+  // A rule that works with the cost: its share and its price together tell the cost, so only a person who may see money tries, makes or changes one.
+  const mayUse = (request: FastifyRequest, ...kinds: unknown[]) => { if (!seesMoney(request) && kinds.some(isCostRule)) throw new AutoAskError(COST_RULE_WHY, 403) }
+  app.post('/pricing/auto/rules/check', (request, reply) => answer(request, reply, async () => { const ask = ruleOf(request.body); mayUse(request, ask.kind); return wouldWish(draftRule(ask)) }))
+  app.post('/pricing/auto/rules', (request, reply) => answer(request, reply, async () => { const ask = ruleOf(request.body); mayUse(request, ask.kind); return makeRule(ask, who(request)) }))
   app.post('/pricing/auto/rules/order', (request, reply) => answer(request, reply, () => orderRules(ids(request.body, 'ids'), who(request))))
-  app.patch<{ Params: { id: string } }>('/pricing/auto/rules/:id', (request, reply) => answer(request, reply, () => changeRule(request.params.id, ruleOf(request.body), who(request))))
+  app.patch<{ Params: { id: string } }>('/pricing/auto/rules/:id', (request, reply) => answer(request, reply, async () => {
+    const ask = ruleOf(request.body)
+    // Its switch and its name stay for everybody who may set prices.
+    if (ask.kind !== undefined || ask.params !== undefined) mayUse(request, ask.kind, await kindOfRule(request.params.id))
+    return changeRule(request.params.id, ask, who(request))
+  }))
   app.post<{ Params: { id: string } }>('/pricing/auto/rules/:id/remove', (request, reply) => answer(request, reply, () => removeRule(request.params.id, who(request))))
   app.post<{ Params: { id: string } }>('/pricing/auto/rules/:id/put-back', (request, reply) => answer(request, reply, () => putRuleBack(request.params.id, who(request))))
 }

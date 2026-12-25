@@ -100,6 +100,8 @@ export const CHANNEL_ALERT_KINDS = [
   'order-cancelled-label-paid',
   'order-cancelled-amazon-ships',
   'order-address-after-label',
+  // 2026-12-25: the stock for the second parcel of "Ship what we have" is here (fulfillment/rest-arrived.ts). One per parcel.
+  'order-rest-in-stock',
   'channel-order-partly-shipped',
   'channel-order-stock-unlinked',
   // R5 (2026-09-26): an eBay order recorded although parts of it could not be read.

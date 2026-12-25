@@ -89,7 +89,7 @@ describe('🔴 every reader: an eBay line of 2 pieces for €100 is worth €100
   })
   it('the customs form', async () => {
     vi.stubEnv('NEXUS_ISSUER_NAME', 'Test Issuer'); vi.stubEnv('NEXUS_ISSUER_ADDRESS', 'Test Road 1'); vi.stubEnv('NEXUS_ISSUER_CITY', 'Testville'); vi.stubEnv('NEXUS_ISSUER_POSTAL', '10000'); vi.stubEnv('NEXUS_ISSUER_COUNTRY', 'IT'); vi.stubEnv('NEXUS_ISSUER_VAT', 'IT11111111111'); vi.stubEnv('NEXUS_ISSUER_CF', '11111111111')
-    const abroad = await order('EBAY', '100.00', [{ quantity: 2, price: '100.00' }], { shippingAddress: { countryCode: 'CH', city: 'Testville', line1: 'Test Street 1', postalCode: '1000' } })
+    const abroad = await order('EBAY', '100.00', [{ quantity: 2, price: '100.00' }], { shippingAddress: { fullName: 'Test Buyer', countryCode: 'CH', city: 'Testville', line1: 'Test Street 1', postalCode: '1000' } })
     const parcel = await inside(() => (database.client as any).shipment.create({ data: { orderId: abroad.id, status: 'DRAFT', carrierCode: 'SENDCLOUD', weightGrams: 900 } })) as { id: string }
     const form = await inside(() => customsDeclarationHtml(parcel.id))
     expect(form.html).toContain('100.00')

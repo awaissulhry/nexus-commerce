@@ -98,7 +98,7 @@ describe('readLiveListing', () => {
   it('Amazon uses the configured marketplace, language and the single active offer SKU as the seller SKU', async () => {
     s.listings = [row('family'), row('m', { offers: [{ sku: 'SELLER-M', isActive: true }] })]
     await readLiveListing('family', { channel: 'AMAZON', marketplace: 'IT', accountId: 'account' })
-    expect(s.amazon).toHaveBeenCalledWith(expect.objectContaining({ marketplaceId: 'MKT-IT', languageTag: 'it_IT', parentSku: 'FAM', expectedSkus: ['SELLER-M'] }), expect.anything())
+    expect(s.amazon).toHaveBeenCalledWith(expect.objectContaining({ marketplaceId: 'MKT-IT', languageTags: ['it_IT'], parentSku: 'FAM', expectedSkus: ['SELLER-M'] }), expect.anything())
   })
 
   it('S7 parity: listings without their own SKU are read under their product SKUs, as before', async () => {

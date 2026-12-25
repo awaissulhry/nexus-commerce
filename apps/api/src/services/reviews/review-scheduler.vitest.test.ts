@@ -130,6 +130,17 @@ describe('schedulePendingOrders (B10)', () => {
     expect(Math.round((now - where.OR[0].sentAt.gte.getTime()) / DAY)).toBe(90)
   })
 
+  it('🔴 an order that Nexus read after its day to ask gets no request (17-1: the orders of a market that was off)', async () => {
+    db.reviewRule.findMany.mockResolvedValue([])
+    db.order.findMany.mockResolvedValue([
+      order('late', { deliveredAt: new Date(now - 22 * DAY), createdAt: new Date(now) }),
+      order('in-time', { deliveredAt: new Date(now - 22 * DAY), createdAt: new Date(now - 25 * DAY) }),
+      order('fresh', { createdAt: new Date(now) }),
+    ])
+    expect(await schedulePendingOrders()).toMatchObject({ examined: 3, scheduled: 2, skipped: 1 })
+    expect(db.reviewRequest.create.mock.calls.map(([arg]) => arg.data.orderId)).toEqual(['in-time', 'fresh'])
+  })
+
   it('an order no active rule covers keeps the default timing (no rule on the request)', async () => {
     db.reviewRule.findMany.mockResolvedValue([rule('ebay', { scope: 'EBAY', exclusions: ['is_cancelled'] })])
     db.order.findMany.mockResolvedValue([order('o1', { status: 'CANCELLED' })])

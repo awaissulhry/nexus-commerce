@@ -13,7 +13,8 @@ import { buyerOf, cash, firstName, pieceTitle, quoted, saysOf } from '../_lib/wo
 import { FootWords, partStyles as s, PieceLine, Reading, WhatHappens } from '../_parts/parts'
 import { SizePick } from '../_parts/SizePick'
 import { changedReturn } from '../_window/useReturn'
-import { AboutLine, AskWindow, usePress, useQuestion, WAIT, type AskProps } from './ask'
+import { SteadyWords } from '../../../_shared/steady-words/SteadyWords'
+import { AboutLine, AskWindow, Problem, usePress, useQuestion, WAIT, type AskProps } from './ask'
 
 export function Swap({ row, onClose }: AskProps) {
   const told = useTold()
@@ -41,11 +42,11 @@ export function Swap({ row, onClose }: AskProps) {
   return (
     <AskWindow
       title={to ? `Swap ${from} for ${to}?` : `Swap ${from} for which size?`} about={about} size="xl" busy={busy} onClose={onClose} foot={<FootWords>{offer ? 'eBay has no swap: agree it with the buyer in the chat first.' : data.price}</FootWords>}
-      main={<Button variant="primary" heldReason={busy ? WAIT : data.held ?? (reading ? 'Reading the sizes…' : to ? null : 'Pick the new size.')} onClick={() => void swap()}><Repeat2 size={14} aria-hidden /> {busy ? 'Keeping it…' : to ? `Swap to ${to}` : 'Swap'}</Button>}
+      main={<Button variant="primary" heldReason={busy ? WAIT : data.held ?? (reading ? 'Reading the sizes…' : to ? null : 'Pick the new size.')} onClick={() => void swap()}><Repeat2 size={14} aria-hidden /> <SteadyWords now={busy ? 'Keeping it…' : to ? `Swap to ${to}` : 'Swap'} all={['Swap', `Swap to ${to ?? ''}`, 'Keeping it…']} /></Button>}
     >
       <div className={s.askTwo}>
         <div className={s.ask}>
-          {(problem || error) && <Banner tone="danger" title={problem ? 'The size was not swapped' : 'The sizes could not be read'} action={problem ? undefined : <Button size="sm" onClick={again}>Try again</Button>}>{problem ?? error}</Banner>}
+          {(problem || error) && <Problem title={problem ? 'The size was not swapped' : 'The sizes could not be read'} action={problem ? undefined : <Button size="sm" onClick={again}>Try again</Button>}>{problem ?? error}</Problem>}
           {row.pieces.length > 1 && <Field label="Which one"><SegmentedControl ariaLabel="Which one" wrap touch={narrow} value={data.piece.id} onChange={(itemId) => setAsk({ itemId, leaves: ask.leaves })} options={row.pieces.map((p) => ({ value: p.id, label: [pieceTitle(p), p.size].filter(Boolean).join(' ') }))} /></Field>}
           <div className={s.box}>
             <PieceLine piece={data.piece} sub={row.reason.words} right={<span className={s.money}>{cash(data.piece.paid)}</span>} />

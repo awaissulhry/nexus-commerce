@@ -8,6 +8,7 @@ import { logger } from '../../utils/logger.js'
 import { languageName } from '../content/content-ai.js'
 import { ebayPolicyKnownMissing } from '../ebay-account-defaults.js'
 import { masterCurrency } from '../fx-rate.service.js'
+import { PRIMARY_CONTENT_LOCALE } from '../pim/content-locale.js'
 import { ensureDraftListingsInTransaction } from '../pim/draft-listing.service.js'
 import type { Actor } from '../pim/family-moves.service.js'
 import { channelCategoryField } from '../pim/mapping/category-mapping.service.js'
@@ -133,8 +134,6 @@ export async function readReady(id: string, spotKey: string): Promise<ReadyView>
   }
 }
 
-/** The content of a product is written in this language. */
-const HOME = 'it'
 /**
  * What goes into a box before a person looks: "New" for a thing that nobody wore; a word of the market's own list that is the same;
  * a name or a number. A word of another language never: it stands beside the empty box, with "Translate".
@@ -142,9 +141,9 @@ const HOME = 'it'
 export function factValue(ask: { key: string; options: AskedFact['options']; labels?: Record<string, string>; said: string; language: string }): Pick<AskedFact, 'value' | 'from' | 'other'> {
   if (ask.key === 'conditionId') return { value: ask.options?.[0]?.value ?? '', from: null }
   if (!ask.said) return { value: '', from: null }
-  const word = ask.options ? allowedWord(ask.said, ask.options.map((o) => o.value), ask.labels) : ask.language === HOME || wordless(ask.said) || NAME.test(ask.key) ? ask.said : null
+  const word = ask.options ? allowedWord(ask.said, ask.options.map((o) => o.value), ask.labels) : ask.language === PRIMARY_CONTENT_LOCALE || wordless(ask.said) || NAME.test(ask.key) ? ask.said : null
   if (word) return { value: word, from: 'the product' }
-  return ask.language === HOME ? { value: '', from: null } : { value: '', from: null, other: { words: ask.said, language: languageName(HOME) } }
+  return ask.language === PRIMARY_CONTENT_LOCALE ? { value: '', from: null } : { value: '', from: null, other: { words: ask.said, language: languageName(PRIMARY_CONTENT_LOCALE) } }
 }
 
 /** One value that was changed. `wrote`: what this saving put there — Undo touches it only while it still stands. `fact`: the column of the sheet. */

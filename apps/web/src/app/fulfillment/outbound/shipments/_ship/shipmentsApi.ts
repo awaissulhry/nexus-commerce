@@ -11,6 +11,7 @@
  *   readCustoms(id)             GET  /api/fulfillment/shipments/:id/customs-preflight
  *   saveTracking(id, body)      PATCH /api/fulfillment/shipments/:id/tracking
  *   toOwnCourier(id)           PATCH /api/fulfillment/shipments/:id/service {carrierCode: 'MANUAL'}
+ *   labelIsRight(id)            POST /api/fulfillment/shipments/:id/label-right {found: 'right'}
  *   holdShipments(ids, reason)  POST /api/fulfillment/shipments/bulk-hold
  *   trashShipments(ids)         POST /api/fulfillment/shipments/bulk-soft-delete
  *   markShipped(id)             POST /api/fulfillment/shipments/:id/mark-shipped           (not keyed: a second press is
@@ -121,6 +122,10 @@ export const saveTracking = (id: string, body: { trackingNumber: string; carrier
 /** "I use my own courier": no label is bought; the number is typed by hand. */
 export const toOwnCourier = (id: string) =>
   call<Refusal>(`/fulfillment/shipments/${encodeURIComponent(id)}/service`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ carrierCode: 'MANUAL' }) })
+
+/** The buyer has a new address at the shop, and the label is right all the same. */
+export const labelIsRight = (id: string) =>
+  call<Refusal>(`/fulfillment/shipments/${encodeURIComponent(id)}/label-right`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ found: 'right' }) })
 
 export const holdShipments = (ids: readonly string[], reason: string) =>
   call<{ held: number; skipped: number } & Refusal>('/fulfillment/shipments/bulk-hold', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ shipmentIds: ids, reason }) })

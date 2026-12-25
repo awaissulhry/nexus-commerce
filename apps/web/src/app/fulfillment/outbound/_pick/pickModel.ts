@@ -500,6 +500,16 @@ export function markResultWords(
   return { words: parts.join(' · ') || 'Nothing was marked.', tone, banner: null }
 }
 
+/** "Mark all n picked" while rows are not ticked: one press at the thumb marked every parcel, and nobody asked (06-24). */
+export function markAllAsk(shipments: number, notTicked: number) {
+  return {
+    level: 'confirm' as const,
+    title: `Mark all ${shipmentWord(shipments)} picked?`,
+    consequences: [`${notTicked} ${notTicked === 1 ? 'row is' : 'rows are'} not ticked. Say yes only when every piece is in the basket: Pack then says that they are ready.`],
+    confirmLabel: 'Yes, all are picked',
+  }
+}
+
 // ── Keys (the ONE hint, left of the pager) ───────────────────────────────────────────────────────────────────────
 
 /** The extra hints after the keys (board O11). */

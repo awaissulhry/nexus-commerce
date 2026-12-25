@@ -16,6 +16,7 @@
  *   conflictWords / refusalWords / loadStateOf   I19: 409 words, refused codes in words, 404 / 403 / failed
  *   receivingSheetHtml        "Print receiving sheet" (client side, no backend)
  */
+import { HIDDEN_WORD, isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { dayWords, clockWords, whenWords } from '../../_lib/whenWords'
 import { moneyWords } from '../../_lib/money'
 import type { MilestoneStep } from '@/design-system/components/MilestoneTracker'
@@ -394,7 +395,8 @@ export interface CostView {
 
 /** The unit cost: lines are costed in the shipment currency; EUR at the shipment rate (B: "€42.50 ($46.15)"). */
 export function costOf(l: Pick<WindowLine, 'unitCostCents'>, s: Pick<WindowShipment, 'currencyCode' | 'exchangeRate'>): CostView {
-  if (l.unitCostCents == null) return { main: 'No cost', original: null, note: null }
+  if (isHidden(l.unitCostCents)) return { main: HIDDEN_WORD, original: null, note: null }
+  if (l.unitCostCents === null) return { main: 'No cost', original: null, note: null }
   const cur = (s.currencyCode || 'EUR').toUpperCase()
   const own = moneyWords(l.unitCostCents / 100, cur)
   if (cur === 'EUR') return { main: own, original: null, note: null }

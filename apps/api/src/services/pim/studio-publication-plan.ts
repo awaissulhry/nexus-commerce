@@ -122,7 +122,7 @@ export async function readPublicationFacts(productId: string, scope: StudioPubli
     const result = await resolveBatch({ channel: scope.channel, marketplace: scope.marketplace, channelConnectionId: scope.accountId,
       aliasKey: destination.aliasKey ?? '', productIds: included.map(p => p.id), locale, includeCatalogue: true, includeCatalogues: true })
     // One judge for Publish and for the dot (`publish-cell-verdict.ts`): which rows are judged for a field, and how hard.
-    const judge = publishCellJudge({ channel: scope.channel, familyId: parent.id, rows: familyRows, axes: ebayAxes,
+    const judge = publishCellJudge({ channel: scope.channel, familyId: parent.id, rows: familyRows, axes: ebayAxes, familyAxes: Array.isArray(parent.variationAxes) ? parent.variationAxes : [],
       fields: ebayAxes ? ebayFields(result.catalogue?.fields) : [],
       valueOf: (productId, field) => result.products.find(p => p.productId === productId)?.cells[field]?.value,
       live: productId => listings.some(listing => listing.productId === productId && listing.externalListingId) })
@@ -147,7 +147,8 @@ export async function readPublicationFacts(productId: string, scope: StudioPubli
     const listing = listings.find(l => l.productId === product.id)
     // One rule for Publish and for the dot (`rowTextProblems`): AI drafts to review, missing translations, a foreign own text.
     for (const problem of rowTextProblems({ product: product as any, parent: product.id === parent.id ? null : parent as any, listing,
-      channel: scope.channel, marketplace: scope.marketplace, languages, variationText: !!ebayAxes && product.id !== parent.id }))
+      channel: scope.channel, marketplace: scope.marketplace, languages,
+      cells: resolved.flatMap(r => Object.values(r.products.find(p => p.productId === product.id)?.cells ?? {})), variationText: !!ebayAxes && product.id !== parent.id }))
       issues.push({ productId: product.id, sku: product.sku, field: problem.field, message: problem.message, severity: problem.severity })
   }
   const alias = destination.aliasKey ? await prisma.productListingAlias.findUnique({ where: { id: destination.aliasKey }, select: { label: true } }) : null
