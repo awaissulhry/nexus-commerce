@@ -8,7 +8,7 @@ import { waitsNow, normalBid, type BidGridRow } from './bidsModel'
 import { isEbayRow } from './ebayKeywords'
 import { LOW_NOW } from './adjustModel'
 import { limitWords } from '../../../_shared/limitWords'
-import { STOPPED_WORDS } from '../../../_parts/press'
+import { saysStopped } from '../../../_parts/press'
 import { waitWords, wayBackSays, type Queued } from '../../../_parts/stopTime'
 import { applyPlan, skipWords, type SentBid, type SuggestedCell } from './suggestedModel'
 
@@ -46,7 +46,7 @@ export const brainSaid = (send: readonly AdjustLine[]): string | null => { const
 
 /** What became of one bid, in the words of the result line: it goes, it waits, it went smaller, it did not go and why. */
 export function sentSaid(s: Pick<SentBid, 'ok' | 'words' | 'queued' | 'kept' | 'stepped' | 'known'>, currency: string): string {
-  if (s.known !== undefined || s.words === STOPPED_WORDS) return s.words
+  if (s.known !== undefined || saysStopped(s.words)) return s.words
   if (s.ok) {
     const less = s.stepped ? `. ${money(s.stepped.bidCents, currency)}, not ${money(s.stepped.wantedCents, currency)}: the largest change of one step` : ''
     return `${s.kept ? 'It waits, and comes when the stop ends' : s.queued ? 'On its way' : 'Saved in Nexus, nothing to send'}${less}`
