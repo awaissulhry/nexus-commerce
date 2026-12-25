@@ -100,7 +100,7 @@
 @media (max-width: 760px) {
   .am-minis { grid-template-columns: 1fr; }
 }
-.am-chw { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: var(--nds-space-20); min-height: 420px; }
+.am-chw { display: grid; grid-template-columns: 228px minmax(0, 1fr); gap: var(--nds-space-20); min-height: 420px; }
 .am-chw .what { display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--nds-border-subtle); padding-right: var(--nds-space-12); }
 .am-chw .what .am-what { justify-content: flex-start; line-height: 1.4; border-color: transparent; background: transparent; white-space: normal; display: flex; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-8) var(--nds-space-10); border-radius: var(--nds-radius-md); font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-normal); color: var(--nds-text); text-align: left; }
 .am-chw .what .am-what svg { color: var(--nds-text-3); flex: none; }
@@ -108,7 +108,8 @@
 .am-chw .what .am-what[aria-selected='true'] { background: var(--nds-primary-soft); color: var(--nds-primary); font-weight: var(--nds-font-weight-semibold); }
 .am-chw .what .am-what[aria-selected='true'] svg { color: var(--nds-primary); }
 .am-chw .how { display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; }
-.am-chw .set { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--nds-space-12); padding: var(--nds-space-12) var(--nds-space-14); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); }
+.am-chw .set > :not(.nds-field-w) { align-self: flex-end; }
+.am-chw .set { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--nds-space-12); padding: var(--nds-space-12) var(--nds-space-14); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); }
 .am-w136 { display: inline-flex; width: 136px; }
 .am-w136 > * { width: 100%; min-width: 0; }
 @media (max-width: 760px) {
@@ -342,7 +343,7 @@
 .am-figure { font-size: min(1em, calc(100cqi / var(--am-w, 1))); white-space: nowrap; }
 .am-go { position: relative; }
 .am-go-in { display: inline-flex; align-items: center; gap: inherit; min-width: 0; }
-.am-go[aria-busy='true'] > .am-go-in { opacity: 0; }
+.am-go[aria-busy='true'] .am-go-in { opacity: 0; }
 .am-go-room { display: inline-grid; column-gap: inherit; justify-items: center; }
 .am-go-room[data-room]::after { content: attr(data-room); visibility: hidden; height: 0; overflow: hidden; white-space: nowrap; }
 .am-go[data-none] { visibility: hidden; }
@@ -399,3 +400,6 @@
 .am-dates .nds-dp > .nds-btn { min-width: 250px; }
 /* A long name in a list to pick from goes on in the next line. */
 .nds-listbox-pop > [role='option'] { white-space: normal; overflow-wrap: anywhere; }
+/* The filters on a phone: a long name takes the lines it needs, and the count beside "Filters" has its room. */
+.nds-modal.detail .nds-btn.touch { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.am-phone .nds-cardlist-bar > .nds-btn { min-width: 112px; font-variant-numeric: tabular-nums; }
