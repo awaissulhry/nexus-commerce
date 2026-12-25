@@ -123,12 +123,12 @@ export function PaymentsGrid(props: PaymentsGridProps) {
       width: PAY_WIDTHS[id],
       minWidth: 70,
       cellRenderer: renderer,
-      cellClass: ['sold', 'received', 'remaining'].includes(id) ? 'fw-bk-cell is-num' : 'fw-bk-cell',
-      headerClass: ['sold', 'received', 'remaining'].includes(id) ? 'fw-bk-head-num' : undefined,
+      cellClass: ['sold', 'received', 'remaining'].includes(id) ? 'fw-book-cell is-num' : 'fw-book-cell',
+      headerClass: ['sold', 'received', 'remaining'].includes(id) ? 'fw-book-head-num' : undefined,
       ...extra,
     })
     const bands: Array<ColGroupDef<PayRow>> = [
-      { groupId: 'customer-band', headerName: t('pay.group.customer'), headerClass: groupToneClasses('slate'), children: [col('identity', PayIdentityCell, { pinned: 'left', lockPinned: true, minWidth: 200, cellClass: 'fw-bk-cell is-id' })] },
+      { groupId: 'customer-band', headerName: t('pay.group.customer'), headerClass: groupToneClasses('slate'), children: [col('identity', PayIdentityCell, { pinned: 'left', lockPinned: true, minWidth: 200, cellClass: 'fw-book-cell is-id' })] },
       { groupId: 'orders-band', headerName: t('pay.group.orders'), headerClass: groupToneClasses('orange'), children: [col('order', OrderCell, { colSpan: (params) => (params.data?.kind === 'N' || params.data?.kind === 'E' ? 7 : 1) })] },
       {
         groupId: 'money-band',
@@ -154,7 +154,7 @@ export function PaymentsGrid(props: PaymentsGridProps) {
   )
   const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, headerComponent: LoadedRowsSelectionHeader, pinned: 'left' as const }), [])
   const getRowId = useCallback((params: { data: PayRow }) => params.data.key, [])
-  const getRowClass = useCallback((params: { data?: PayRow }) => (params.data ? `fw-bk-row is-${params.data.kind.toLowerCase()}` : undefined), [])
+  const getRowClass = useCallback((params: { data?: PayRow }) => (params.data ? `fw-book-row is-${params.data.kind.toLowerCase()}` : undefined), [])
   const onGridReady = useCallback((event: GridReadyEvent<PayRow>) => {
     apiRef.current = event.api
   }, [])
@@ -178,12 +178,12 @@ export function PaymentsGrid(props: PaymentsGridProps) {
   const keys = useMemo(() => [{ keys: ['↑', '↓', '←', '→'], does: t('keys.cells') }, { keys: ['↵'], does: t('keys.edit') }, { keys: ['⇧', 'click'], does: t('keys.pick') }], [t])
 
   return (
-    <div ref={ref} className="fw-bk-room">
+    <div ref={ref} className="fw-book-room">
       <GridCard
-        className="fw-bk-card"
+        className="fw-book-card"
         toolbar={
-          <GridToolbar wrap count={<span className="fw-bk-count">{t('pay.bar')}</span>} right={phone ? null : <LockLine>{t('pay.lock')}</LockLine>}>
-            <span className="fw-bk-chips" role="group" aria-label={t('pay.filters')}>
+          <GridToolbar wrap count={<span className="fw-book-count">{t('pay.bar')}</span>} right={phone ? null : <LockLine>{t('pay.lock')}</LockLine>}>
+            <span className="fw-book-chips" role="group" aria-label={t('pay.filters')}>
               {(['ALL', ...PAY_STATES] as const).map((state) => (
                 <FilterChip key={state} pressed={props.filter === state} count={props.counts[state]} onClick={() => props.onFilter(state)}>
                   {t(`state.${state}`)}
@@ -195,7 +195,7 @@ export function PaymentsGrid(props: PaymentsGridProps) {
         }
         footer={
           <GridFooterStrip>
-            <span className="fw-bk-footcount">{t('grid.count', { count: props.all })}</span>
+            <span className="fw-book-footcount">{t('grid.count', { count: props.all })}</span>
             <GridFooterSpacer />
             <LockLine>{t('pay.foot')}</LockLine>
             <ListKeysInfo keys={keys} />
@@ -214,7 +214,7 @@ export function PaymentsGrid(props: PaymentsGridProps) {
             density="cozy"
             rowHeight={46}
             domLayout="autoHeight"
-            className="fw-bk-grid"
+            className="fw-book-grid"
             suppressCellFocus={false}
             rowData={rows}
             columnDefs={columnDefs}
@@ -237,7 +237,7 @@ export function PaymentsGrid(props: PaymentsGridProps) {
 
 // ---- the cells ---------------------------------------------------------------------------------------------------------------
 
-const Dash = () => <span className="fw-bk-muted">—</span>
+const Dash = () => <span className="fw-book-muted">—</span>
 
 const PayIdentityCell = memo(function PayIdentityCell(params: Params) {
   const row = params.data
@@ -246,15 +246,15 @@ const PayIdentityCell = memo(function PayIdentityCell(params: Params) {
   const { t } = ctx
   if (row.kind === 'T')
     return (
-      <span className="fw-bk-id is-total">
+      <span className="fw-book-id is-total">
         <BarChart3 size={14} aria-hidden />
         <b>{t('pay.totals')}</b>
       </span>
     )
   if (row.kind === 'N')
     return (
-      <span className="fw-bk-id is-child">
-        <span className="fw-bk-rb is-new" aria-hidden>
+      <span className="fw-book-id is-child">
+        <span className="fw-book-rb is-new" aria-hidden>
           <Plus size={12} />
         </span>
         <LinkSelect customer={row.customer} context={ctx} />
@@ -264,12 +264,12 @@ const PayIdentityCell = memo(function PayIdentityCell(params: Params) {
     const order = row.link.order
     const number = orderWords(t, order)
     return (
-      <span className="fw-bk-id is-child">
-        <span className="fw-bk-rb is-c" aria-hidden>
+      <span className="fw-book-id is-child">
+        <span className="fw-book-rb is-c" aria-hidden>
           C
         </span>
         <RecordPicture source={order.recordType === 'SalesOrder' ? 'customerOrder' : 'customerRequest'} recordId={order.recordId} number={number} size="log" read={ctx.pictures} />
-        <Link className="fw-bk-door" href={orderHref(ctx.prefix, order)}>
+        <Link className="fw-book-door" href={orderHref(ctx.prefix, order)}>
           {number}
         </Link>
       </span>
@@ -278,12 +278,12 @@ const PayIdentityCell = memo(function PayIdentityCell(params: Params) {
   const customer = row.customer
   const shut = ctx.shut.has(customer.id)
   return (
-    <span className="fw-bk-id">
-      <button type="button" className="fw-bk-chev" onClick={() => ctx.onToggle(customer.id)} aria-label={shut ? t('pay.show') : t('pay.hide')} aria-expanded={!shut}>
+    <span className="fw-book-id">
+      <button type="button" className="fw-book-chev" onClick={() => ctx.onToggle(customer.id)} aria-label={shut ? t('pay.show') : t('pay.hide')} aria-expanded={!shut}>
         {shut ? <ChevronRight size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />}
       </button>
       <CustomerPicture customer={customer} px={28} />
-      <Link className="fw-bk-door is-strong fw-bk-ell" href={customerHref(ctx.prefix, customer.id, 'money')}>
+      <Link className="fw-book-door is-strong fw-book-ell" href={customerHref(ctx.prefix, customer.id, 'money')}>
         {customer.name}
       </Link>
     </span>
@@ -295,14 +295,14 @@ const OrderCell = memo(function OrderCell(params: Params) {
   const ctx = params.context
   if (!row || !ctx) return null
   const { t } = ctx
-  if (row.kind === 'E') return <span className="fw-bk-hint">{t('grid.empty')}</span>
-  if (row.kind === 'P') return <span className="fw-bk-small is-muted">{t('grid.orders', { count: row.customer.orders.length })}</span>
+  if (row.kind === 'E') return <span className="fw-book-hint">{t('grid.empty')}</span>
+  if (row.kind === 'P') return <span className="fw-book-small is-muted">{t('grid.orders', { count: row.customer.orders.length })}</span>
   if (row.kind !== 'C') return null
   const order = row.link.order
   return (
-    <span className="fw-bk-paysub">
+    <span className="fw-book-paysub">
       {order.subject ? (
-        <span className="fw-bk-ell" title={order.subject}>
+        <span className="fw-book-ell" title={order.subject}>
           {order.subject}
         </span>
       ) : null}
@@ -323,8 +323,8 @@ const SoldCell = memo(function SoldCell(params: Params) {
   const label = t('pay.sellForLabel', { order: orderWords(t, link.order) })
   if (!ctx.mayManage) return link.saleAmount == null ? <Dash /> : <span>{ctx.money(link.saleAmount)}</span>
   return (
-    <span className="fw-bk-pin2">
-      <BookInput value={minorToTyped(link.saleAmount)} label={label} placeholder={t('pay.sellForPh')} prefix="€" inputMode="decimal" maxLength={24} className="fw-bk-num fw-money-input" cellKey={`${link.id}|sale`} onCommit={(typed) => ctx.onSale(row.customer, link, typed)} />
+    <span className="fw-book-pin2">
+      <BookInput value={minorToTyped(link.saleAmount)} label={label} placeholder={t('pay.sellForPh')} prefix="€" inputMode="decimal" maxLength={24} className="fw-book-num fw-money-input" cellKey={`${link.id}|sale`} onCommit={(typed) => ctx.onSale(row.customer, link, typed)} />
     </span>
   )
 })
@@ -337,10 +337,10 @@ const ReceivedCell = memo(function ReceivedCell(params: Params) {
   if (row.kind === 'T') return <b>{ctx.money(ctx.totals.received)}</b>
   if (row.kind === 'P') return row.customer.money && row.customer.money.received > 0 ? <span>{ctx.money(row.customer.money.received)}</span> : <Dash />
   if (row.kind !== 'C') return null
-  if (row.link.saleAmount == null) return <span className="fw-bk-small is-muted">{t('pay.sellForHint')}</span>
+  if (row.link.saleAmount == null) return <span className="fw-book-small is-muted">{t('pay.sellForHint')}</span>
   if (row.link.deliverTo)
     return (
-      <span className="fw-bk-small is-muted fw-bk-icoline">
+      <span className="fw-book-small is-muted fw-book-icoline">
         <Truck size={13} aria-hidden />
         {t('pay.direct', { name: row.customer.name })}
       </span>
@@ -353,27 +353,27 @@ const RemainingCell = memo(function RemainingCell(params: Params) {
   const ctx = params.context
   if (!row || !ctx) return null
   const { t } = ctx
-  if (row.kind === 'T') return <b className="fw-bk-owe">{ctx.money(ctx.totals.owed)}</b>
+  if (row.kind === 'T') return <b className="fw-book-owe">{ctx.money(ctx.totals.owed)}</b>
   if (row.kind !== 'P') return null
   const money = row.customer.money
   if (!money || (money.sold === 0 && money.received === 0)) return <Dash />
   if (money.over > 0)
     return (
-      <span className="fw-bk-over" title={t('pay.tooMuchTip', { amount: ctx.money(money.over) })}>
+      <span className="fw-book-over" title={t('pay.tooMuchTip', { amount: ctx.money(money.over) })}>
         {t('pay.tooMuch', { amount: ctx.money(money.over) })}
       </span>
     )
-  return <b className={money.open > 0 ? 'fw-bk-owe' : undefined}>{ctx.money(Math.max(0, money.open))}</b>
+  return <b className={money.open > 0 ? 'fw-book-owe' : undefined}>{ctx.money(Math.max(0, money.open))}</b>
 })
 
 const PaidCell = memo(function PaidCell(params: Params) {
   const row = params.data
   const ctx = params.context
   if (!row || !ctx) return null
-  if (row.kind === 'T') return ctx.totals.over > 0 ? <span className="fw-bk-small fw-bk-over">{ctx.t('pay.overTotal', { amount: ctx.money(ctx.totals.over) })}</span> : null
+  if (row.kind === 'T') return ctx.totals.over > 0 ? <span className="fw-book-small fw-book-over">{ctx.t('pay.overTotal', { amount: ctx.money(ctx.totals.over) })}</span> : null
   if (row.kind !== 'P') return null
   return (
-    <span className="fw-bk-paid">
+    <span className="fw-book-paid">
       <PayFlag money={row.customer.money} />
       <PayBar money={row.customer.money} />
     </span>
@@ -385,7 +385,7 @@ const LastCell = memo(function LastCell(params: Params) {
   const ctx = params.context
   if (!row || !ctx || row.kind !== 'P') return null
   const last = lastPayment(row.customer.payments)
-  return last ? <span className="fw-bk-small">{`${ctx.day(last.paidOn, true)} · ${ctx.money(last.amount)}`}</span> : <Dash />
+  return last ? <span className="fw-book-small">{`${ctx.day(last.paidOn, true)} · ${ctx.money(last.amount)}`}</span> : <Dash />
 })
 
 const DoCell = memo(function DoCell(params: Params) {

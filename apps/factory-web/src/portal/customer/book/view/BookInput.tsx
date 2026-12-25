@@ -61,8 +61,8 @@ export function BookInput({ value, onCommit, label, size = 'xs', cellKey, prefix
       prefix={prefix}
       affix={prefix ? 'outside' : undefined}
       data-bk-cell={cellKey}
-      className={['fw-bk-in', strong ? 'is-strong' : '', className ?? ''].filter(Boolean).join(' ')}
-      fieldClassName="fw-bk-infield"
+      className={['fw-book-in', strong ? 'is-strong' : '', className ?? ''].filter(Boolean).join(' ')}
+      fieldClassName="fw-book-infield"
       onFocus={(event) => {
         editing.current = true
         rest.onFocus?.(event)

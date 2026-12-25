@@ -117,7 +117,7 @@ export function QuoteDialogs({ quote, model, actions, linesHref }: { quote: Quot
       }
     >
       <div
-        className="fw-q-dialog"
+        className="fw-quo-dialog"
         onKeyDown={(event) => {
           if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
             event.preventDefault()
@@ -125,7 +125,7 @@ export function QuoteDialogs({ quote, model, actions, linesHref }: { quote: Quot
           }
         }}
       >
-        <p className="fw-q-hint">{spec.body}</p>
+        <p className="fw-quo-hint">{spec.body}</p>
         {spec.first && (
           <Banner
             tone="warning"

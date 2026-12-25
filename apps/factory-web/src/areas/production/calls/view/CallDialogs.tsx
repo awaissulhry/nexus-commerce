@@ -48,8 +48,8 @@ function SolveDialog({ model, dialog, actions }: { model: CallsModel; dialog: Ex
         </>
       }
     >
-      <div className="fw-cl-form">
-        <p className="fw-cl-text">{count === 1 ? t('solve.body') : t('solve.bodyN', { count })}</p>
+      <div className="fw-prodcall-form">
+        <p className="fw-prodcall-text">{count === 1 ? t('solve.body') : t('solve.bodyN', { count })}</p>
         {dialog.problem && <Banner tone="danger" title={say(t, dialog.problem)} />}
         <Field label={t('solve.code')} hint={t('solve.codeHint')}>
           <Select value={dialog.draft.code} disabled={model.busy} onChange={(event) => set({ code: event.target.value as Resolution | '' })}>
@@ -87,8 +87,8 @@ function CancelDialog({ model, dialog, actions }: { model: CallsModel; dialog: E
         </>
       }
     >
-      <div className="fw-cl-form">
-        <p className="fw-cl-text">{t('cancel.body')}</p>
+      <div className="fw-prodcall-form">
+        <p className="fw-prodcall-text">{t('cancel.body')}</p>
         {dialog.problem && <Banner tone="danger" title={say(t, dialog.problem)} />}
         <Field label={t('cancel.reason')} required hint={t('cancel.reasonHint')}>
           <Textarea rows={3} value={dialog.reason} limit={CALL_LIMITS.reason} disabled={model.busy} onChange={(event) => actions?.onDialog?.({ ...dialog, reason: event.target.value, problem: null })} />
@@ -124,7 +124,7 @@ function HereDialog({ model, dialog, actions }: { model: CallsModel; dialog: Ext
         </>
       }
     >
-      <p className="fw-cl-text">{t('here.body')}</p>
+      <p className="fw-prodcall-text">{t('here.body')}</p>
     </Modal>
   )
 }
@@ -150,18 +150,18 @@ function JobDialog({ model, dialog, actions }: { model: CallsModel; dialog: Extr
         </>
       }
     >
-      <div className="fw-cl-form">
-        <p className="fw-cl-text">{t('job.body')}</p>
+      <div className="fw-prodcall-form">
+        <p className="fw-prodcall-text">{t('job.body')}</p>
         {dialog.problem && <Banner tone="danger" title={say(t, dialog.problem)} />}
         <Field label={t('job.machine')} required>
           {machines.status === 'loading' ? (
             <Skeleton height={32} />
           ) : machines.status === 'error' ? (
-            <p className="fw-cl-hint">{t(machines.problem)}</p>
+            <p className="fw-prodcall-hint">{t(machines.problem)}</p>
           ) : machines.value.length === 0 ? (
-            <p className="fw-cl-hint">
+            <p className="fw-prodcall-hint">
               {t('job.noMachine')}{' '}
-              <Link className="fw-cl-link" href={`${model.prefix}/plant/jobs?new=1`}>
+              <Link className="fw-prodcall-link" href={`${model.prefix}/plant/jobs?new=1`}>
                 {t('job.toPlant')}
               </Link>
             </p>

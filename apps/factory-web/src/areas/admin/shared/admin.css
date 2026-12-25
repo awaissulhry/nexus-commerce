@@ -513,3 +513,12 @@
   align-items: center;
   gap: var(--nds-space-8);
 }
+
+/* a step of an import that is fine, or not */
+.fw-adm-step-meta.is-ok {
+  color: var(--nds-success);
+}
+
+.fw-adm-step-meta.is-off {
+  color: var(--nds-danger);
+}

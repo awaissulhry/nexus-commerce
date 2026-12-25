@@ -51,14 +51,14 @@ export function ScanDialog({ actions }: { actions?: ClaimActions }) {
   const close = () => actions?.onScanClose?.()
   return (
     <Modal open sheet size="md" onClose={close} title={t('scan.title')} footer={<Button onClick={close}>{t('scan.cancel')}</Button>}>
-      <div className="fw-cl-stack">
-        <p className="fw-cl-hint">{t('scan.intro')}</p>
+      <div className="fw-claimlink-stack">
+        <p className="fw-claimlink-hint">{t('scan.intro')}</p>
         {scanner && (
-          <div className="fw-cl-video" data-state={state}>
+          <div className="fw-claimlink-video" data-state={state}>
             <video ref={video} muted playsInline aria-label={t('scan.video')} />
           </div>
         )}
-        <p className="fw-cl-hint" role="status">
+        <p className="fw-claimlink-hint" role="status">
           {state === 'starting' && <Spinner size={14} />} {t(`scan.state.${state}`)}
         </p>
       </div>

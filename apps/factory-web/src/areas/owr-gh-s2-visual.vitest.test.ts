@@ -64,7 +64,7 @@ describe('owr-gh-s2-visual — at 390 px and on paper', () => {
   })
 
   it('the pick lists on paper: the head\'s sentences wrap', () => {
-    expect(source('./warehouse/picking/picking.css')).toMatch(/\.fw-pk-print-head > \.fw-st-sub \{\n {2}white-space: normal;\n\}/)
+    expect(source('./warehouse/picking/picking.css')).toMatch(/\.fw-pk-print-head > \.fw-stock-sub \{\n {2}white-space: normal;\n\}/)
   })
 })
 

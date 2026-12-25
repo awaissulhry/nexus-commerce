@@ -85,7 +85,7 @@ export function ScrapItemDialog({ model, row, ids, actions }: { model: ScrapMode
       title={t(`item.title.${row.kind}`, { count: row.pieces, number: row.workOrder.number })}
       subtitle={formatDateTime(row.at, place)}
       meta={
-        <span className="fw-sc-inline">
+        <span className="fw-scrap-inline">
           <Pill tone={KIND_TONE[row.kind]}>{t(`kind.${row.kind}`)}</Pill>
           {row.kind === 'REWORK' && row.status && <Tag tone="neutral">{t(`rework.${row.status}`)}</Tag>}
         </span>
@@ -145,7 +145,7 @@ export function ScrapItemDialog({ model, row, ids, actions }: { model: ScrapMode
         </>
       }
     >
-      <div className="fw-sc-dialog">
+      <div className="fw-scrap-dialog">
         {model.problem && <Banner tone="danger" title={say(t, model.problem)} />}
         <KeyValue
           columns={2}
@@ -157,7 +157,7 @@ export function ScrapItemDialog({ model, row, ids, actions }: { model: ScrapMode
             {
               label: t('item.workOrder'),
               value: model.can.workOrders ? (
-                <Link className="fw-sc-link" href={`${model.prefix}/production/work-orders/${row.workOrder.id}`}>
+                <Link className="fw-scrap-link" href={`${model.prefix}/production/work-orders/${row.workOrder.id}`}>
                   {row.workOrder.number}
                 </Link>
               ) : (
@@ -169,19 +169,19 @@ export function ScrapItemDialog({ model, row, ids, actions }: { model: ScrapMode
           ]}
         />
         {row.approval && (
-          <section className="fw-sc-card" aria-label={t('overLimit.title')}>
-            <h3 className="fw-sc-h3">
+          <section className="fw-scrap-card" aria-label={t('overLimit.title')}>
+            <h3 className="fw-scrap-h3">
               {t('overLimit.title')} <Pill tone={APPROVAL_TONE[row.approval.state]}>{t(`overLimit.state.${row.approval.state}`)}</Pill>
             </h3>
-            <p className="fw-sc-hint">{row.approval.limit === null ? t('overLimit.whyNoLimit') : t('overLimit.why', { limit: row.approval.limit })}</p>
-            {waitsForAnswer(row) && <p className="fw-sc-hint">{t(answers ? 'overLimit.means' : 'overLimit.waits')}</p>}
+            <p className="fw-scrap-hint">{row.approval.limit === null ? t('overLimit.whyNoLimit') : t('overLimit.why', { limit: row.approval.limit })}</p>
+            {waitsForAnswer(row) && <p className="fw-scrap-hint">{t(answers ? 'overLimit.means' : 'overLimit.waits')}</p>}
             {row.approval.state === 'REFUSED' && row.approval.reason && (
-              <p className="fw-sc-hint">{row.approval.note ? t('overLimit.becauseNote', { reason: t(`overLimit.reason.${row.approval.reason}`), note: row.approval.note }) : t(`overLimit.reason.${row.approval.reason}`)}</p>
+              <p className="fw-scrap-hint">{row.approval.note ? t('overLimit.becauseNote', { reason: t(`overLimit.reason.${row.approval.reason}`), note: row.approval.note }) : t(`overLimit.reason.${row.approval.reason}`)}</p>
             )}
             {answers && refusing && (
               <>
-                <fieldset className="fw-sc-choices">
-                  <legend className="fw-sc-h3">{t('overLimit.noWhy')}</legend>
+                <fieldset className="fw-scrap-choices">
+                  <legend className="fw-scrap-h3">{t('overLimit.noWhy')}</legend>
                   {SCRAP_REFUSAL_REASONS.map((reason) => (
                     <RadioCard key={reason} variant="row" name="fw-sc-over-limit" value={reason} checked={why === reason} selected={why === reason} onChange={() => setWhy(reason)} title={t(`overLimit.reason.${reason}`)} />
                   ))}
@@ -196,10 +196,10 @@ export function ScrapItemDialog({ model, row, ids, actions }: { model: ScrapMode
         {row.kind === 'SECOND' && <SecondSection model={model} row={row} actions={actions} />}
         {row.kind !== 'SECOND' && row.source.type === 'REWORK' && <RepairSection model={model} />}
         {row.kind !== 'SECOND' && (
-        <section className="fw-sc-card" aria-label={t('item.leather')}>
-          <h3 className="fw-sc-h3">{t('item.leather')}</h3>
+        <section className="fw-scrap-card" aria-label={t('item.leather')}>
+          <h3 className="fw-scrap-h3">{t('item.leather')}</h3>
           {row.materials.length === 0 ? (
-            <p className="fw-sc-hint">{row.kind === 'REWORK' ? t('item.leatherRework') : t('item.leatherNone')}</p>
+            <p className="fw-scrap-hint">{row.kind === 'REWORK' ? t('item.leatherRework') : t('item.leatherNone')}</p>
           ) : (
             <SummaryTable
               label={t('item.leather')}
@@ -211,16 +211,16 @@ export function ScrapItemDialog({ model, row, ids, actions }: { model: ScrapMode
               }))}
             />
           )}
-          <p className="fw-sc-hint">{t('item.leatherHint')}</p>
+          <p className="fw-scrap-hint">{t('item.leatherHint')}</p>
         </section>
         )}
         {row.kind !== 'SECOND' && (
-        <section className="fw-sc-card" aria-label={t('item.replacements')}>
-          <h3 className="fw-sc-h3">{t('item.replacements')}</h3>
+        <section className="fw-scrap-card" aria-label={t('item.replacements')}>
+          <h3 className="fw-scrap-h3">{t('item.replacements')}</h3>
           {row.replacements.length === 0 ? (
-            <p className="fw-sc-hint">{t('item.noReplacement')}</p>
+            <p className="fw-scrap-hint">{t('item.noReplacement')}</p>
           ) : (
-            <ul className="fw-sc-list">
+            <ul className="fw-scrap-list">
               {row.replacements.map((replacement) => (
                 <li key={replacement.id}>
                   <Tag tone={REPLACEMENT_TONE[replacement.status] ?? 'neutral'}>{t('replacement.chip', { kind: t(`replacement.kind.${replacement.kind}`), quantity: replacement.quantity, status: t(`replacement.status.${replacement.status}`) })}</Tag>
@@ -233,9 +233,9 @@ export function ScrapItemDialog({ model, row, ids, actions }: { model: ScrapMode
                   {/* owr-s5-ns-recut-link (look finding 1): once it has its ticket, the row names it — the work order's Cutting & bundles tab lists
                       its recuts (for who may open the work order; else the number alone). */}
                   {replacement.kind === 'RECUT' && replacement.ticket && (
-                    <span className="fw-sc-hint">
+                    <span className="fw-scrap-hint">
                       {model.can.workOrders ? (
-                        <Link className="fw-sc-link" href={`${model.prefix}/production/work-orders/${row.workOrder.id}?tab=cutting`}>
+                        <Link className="fw-scrap-link" href={`${model.prefix}/production/work-orders/${row.workOrder.id}?tab=cutting`}>
                           {t('recut.ticketOn', { number: replacement.ticket.number })}
                         </Link>
                       ) : (
@@ -244,7 +244,7 @@ export function ScrapItemDialog({ model, row, ids, actions }: { model: ScrapMode
                     </span>
                   )}
                   {replacement.kind === 'REDUCE' && replacement.status === 'OPEN' && reduction?.id === replacement.id && (
-                    <span className="fw-sc-hint">{reduction.createdBy ? t('item.askedBy', { name: reduction.createdBy.name, reason: reduction.reason }) : reduction.reason}</span>
+                    <span className="fw-scrap-hint">{reduction.createdBy ? t('item.askedBy', { name: reduction.createdBy.name, reason: reduction.reason }) : reduction.reason}</span>
                   )}
                 </li>
               ))}
@@ -257,7 +257,7 @@ export function ScrapItemDialog({ model, row, ids, actions }: { model: ScrapMode
             <Textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} maxLength={500} />
           </Field>
         )}
-        <p className="fw-sc-hint">{t('item.noPhoto')}</p>
+        <p className="fw-scrap-hint">{t('item.noPhoto')}</p>
       </div>
     </DetailModal>
   )
@@ -301,11 +301,11 @@ export function ReplaceDialog({ model, actions }: { model: ScrapModel; actions?:
         </>
       }
     >
-      <div className="fw-sc-dialog">
+      <div className="fw-scrap-dialog">
         {model.problem && <Banner tone="danger" title={say(t, model.problem)} />}
         {row && <p>{t('replace.body', { left, pieces: row.pieces, cell: `${row.cell.colourwayCode} ${row.cell.size}` })}</p>}
-        <fieldset className="fw-sc-choices">
-          <legend className="fw-sc-h3">{t('replace.how')}</legend>
+        <fieldset className="fw-scrap-choices">
+          <legend className="fw-scrap-h3">{t('replace.how')}</legend>
           {(['RECUT', 'REDUCE'] as const).map((kind) => (
             <RadioCard
               key={kind}

@@ -141,14 +141,14 @@ export function ClaimTab({ claim, model, actions }: { claim: Claim; model: Claim
             <h2 className="fw-by-h2">{t('claimTab.facts')}</h2>
             <KeyValue dense labelCase="sentence" items={facts} />
             {claim.supplierAnswer && (
-              <div className="fw-cl-readfield">
-                <span className="fw-cl-readfield-label">{t('fact.supplierAnswer')}</span>
-                <p className="fw-cl-said">{claim.supplierAnswer}</p>
+              <div className="fw-pclaim-readfield">
+                <span className="fw-pclaim-readfield-label">{t('fact.supplierAnswer')}</span>
+                <p className="fw-pclaim-said">{claim.supplierAnswer}</p>
               </div>
             )}
             {claim.supplierFiles.length > 0 && (
-              <div className="fw-cl-readfield">
-                <span className="fw-cl-readfield-label">{t('fact.supplierFiles')}</span>
+              <div className="fw-pclaim-readfield">
+                <span className="fw-pclaim-readfield-label">{t('fact.supplierFiles')}</span>
                 <ul className="fw-by-list" aria-label={t('fact.supplierFiles')}>
                   {claim.supplierFiles.map((file) => (
                     <li key={file.id}>
@@ -161,15 +161,15 @@ export function ClaimTab({ claim, model, actions }: { claim: Claim; model: Claim
               </div>
             )}
             {claim.closeNote && (
-              <div className="fw-cl-readfield">
-                <span className="fw-cl-readfield-label">{t('fact.closeNote')}</span>
-                <p className="fw-cl-said">{claim.closeNote}</p>
+              <div className="fw-pclaim-readfield">
+                <span className="fw-pclaim-readfield-label">{t('fact.closeNote')}</span>
+                <p className="fw-pclaim-said">{claim.closeNote}</p>
               </div>
             )}
             {claim.cancelReason && (
-              <div className="fw-cl-readfield">
-                <span className="fw-cl-readfield-label">{t('fact.cancelReason')}</span>
-                <p className="fw-cl-said">{claim.cancelReason}</p>
+              <div className="fw-pclaim-readfield">
+                <span className="fw-pclaim-readfield-label">{t('fact.cancelReason')}</span>
+                <p className="fw-pclaim-said">{claim.cancelReason}</p>
               </div>
             )}
           </div>
@@ -196,9 +196,9 @@ function Editable({ label, editable, value, hint, required, children }: { label:
     )
   }
   return (
-    <div className="fw-cl-readfield">
-      <span className="fw-cl-readfield-label">{label}</span>
-      <span className="fw-cl-readfield-value">{value === null || value === undefined || value === '' ? '—' : value}</span>
+    <div className="fw-pclaim-readfield">
+      <span className="fw-pclaim-readfield-label">{label}</span>
+      <span className="fw-pclaim-readfield-value">{value === null || value === undefined || value === '' ? '—' : value}</span>
     </div>
   )
 }
@@ -391,7 +391,7 @@ function EvidenceCard({ claim, model, actions }: { claim: Claim; model: ClaimRec
         ) : (
           <ul className="fw-by-list" aria-label={t('letter.versions')}>
             {claim.letters.map((letter, index) => (
-              <li key={letter.id} className="fw-cl-letter">
+              <li key={letter.id} className="fw-pclaim-letter">
                 <span>
                   {t('letter.version', { version: letter.version, language: t(`language.${letter.language === 'it' ? 'it' : 'en'}`) })} · {formatDateTime(letter.createdAt, place)}
                   {person(letter.createdById) ? ` · ${t('fact.by', { name: person(letter.createdById)! })}` : ''}
@@ -415,26 +415,26 @@ export function PhotoGrid({ photos, addresses, label, canSee, tick, remove, remo
   const t = useT('purchasing-claims')
   if (photos.length === 0) return <p className="fw-by-hint">{t('evidence.noPhotos')}</p>
   return (
-    <ul className="fw-cl-photos" aria-label={label}>
+    <ul className="fw-pclaim-photos" aria-label={label}>
       {photos.map((photo, index) => {
         const address = addresses[photo.id]
         const alt = t('evidence.photoAlt', { label, n: index + 1 })
         const onRemove = remove?.(photo)
         return (
-          <li key={photo.id} className="fw-cl-photo">
-            <span className="fw-cl-photo-frame">
+          <li key={photo.id} className="fw-pclaim-photo">
+            <span className="fw-pclaim-photo-frame">
               {!canSee ? (
-                <span className="fw-cl-photo-wait">{t('evidence.noFilesRight')}</span>
+                <span className="fw-pclaim-photo-wait">{t('evidence.noFilesRight')}</span>
               ) : photo.status !== 'AVAILABLE' ? (
-                <span className="fw-cl-photo-wait">{t('evidence.photoPending')}</span>
+                <span className="fw-pclaim-photo-wait">{t('evidence.photoPending')}</span>
               ) : address ? (
                 <a href={address} target="_blank" rel="noopener" aria-label={t('evidence.openPhoto', { n: index + 1 })}>
                   <StoreImage src={address} alt={alt} loading="lazy" />
                 </a>
               ) : address === null ? (
-                <span className="fw-cl-photo-wait">{t('evidence.photoFailed')}</span>
+                <span className="fw-pclaim-photo-wait">{t('evidence.photoFailed')}</span>
               ) : (
-                <span className="fw-cl-photo-wait" role="status">
+                <span className="fw-pclaim-photo-wait" role="status">
                   <Spinner size={12} /> {t('common.loading')}
                 </span>
               )}

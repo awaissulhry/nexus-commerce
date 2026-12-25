@@ -95,7 +95,7 @@ export function MadeView({ model, actions }: { model: MadeModel; actions: MadeAc
   const old = revision.status === 'OBSOLETE'
   const may = { route: !old && !model.style.archived && who?.may.route === true, materials: !old && !model.style.archived && who?.may.materials === true, use: who?.may.use === true }
   return (
-    <div className="fw-pt fw-md">
+    <div className="fw-pt fw-fmyday">
       {old && (
         <Banner
           tone="info"
@@ -111,20 +111,20 @@ export function MadeView({ model, actions }: { model: MadeModel; actions: MadeAc
           {t('old.body')}
         </Banner>
       )}
-      <div className="fw-md-cols">
-        <div className="fw-md-main">
+      <div className="fw-made-cols">
+        <div className="fw-made-main">
           <RouteSection model={model} actions={actions} may={may.route} />
           <MaterialsSection model={model} actions={actions} may={may.materials} />
         </div>
-        <div className="fw-md-side">
+        <div className="fw-made-side">
           <PatternsSection model={model} />
           <WhoSection model={model} actions={actions} />
         </div>
       </div>
       <SaveBar model={model} actions={actions} may={may} />
-      <nav className="fw-md-more" aria-label={t('more.label')}>
+      <nav className="fw-made-more" aria-label={t('more.label')}>
         {(['routing', 'bom', 'patterns'] as const).map((part) => (
-          <Link key={part} href={partHref(model, part)} className="fw-md-more-row">
+          <Link key={part} href={partHref(model, part)} className="fw-made-more-row">
             <span>
               <b>{t(`more.${part}.title`)}</b>
               <small>{t(`more.${part}.body`)}</small>
@@ -202,7 +202,7 @@ function RouteSection({ model, actions, may }: { model: MadeModel; actions: Made
       ) : (
         <>
           {route.length === 0 && <Quiet>{t(edit ? 'route.emptyEdit' : 'route.empty')}</Quiet>}
-          <ol className="fw-md-route" aria-label={t('route.title')}>
+          <ol className="fw-made-route" aria-label={t('route.title')}>
             {route.map((tile, index) => {
               const dept = deptOf(tile.departmentId)
               const name = dept?.shortName ?? '…'
@@ -210,7 +210,7 @@ function RouteSection({ model, actions, may }: { model: MadeModel; actions: Made
               return (
                 <Fragment key={tile.key}>
                   <li
-                    className={`fw-md-tile ${departmentToneClass(dept?.tone ?? 'slate')}`}
+                    className={`fw-made-tile ${departmentToneClass(dept?.tone ?? 'slate')}`}
                     data-on={selected === tile.key || undefined}
                     data-new={tile.stepId === null || undefined}
                     data-over={over === tile.key || undefined}
@@ -232,20 +232,20 @@ function RouteSection({ model, actions, may }: { model: MadeModel; actions: Made
                     onDrop={(event) => drop(event, index)}
                   >
                     {edit ? (
-                      <button type="button" className="fw-md-tile-face" aria-pressed={selected === tile.key} aria-label={t('route.tile', { name, place: index + 1, count: route.length })} onClick={() => actions.onSelect(selected === tile.key ? null : tile.key)} onKeyDown={(event) => onKey(event, tile.key)}>
+                      <button type="button" className="fw-made-tile-face" aria-pressed={selected === tile.key} aria-label={t('route.tile', { name, place: index + 1, count: route.length })} onClick={() => actions.onSelect(selected === tile.key ? null : tile.key)} onKeyDown={(event) => onKey(event, tile.key)}>
                         {face}
                       </button>
                     ) : (
-                      <span className="fw-md-tile-face">{face}</span>
+                      <span className="fw-made-tile-face">{face}</span>
                     )}
                     {edit && (
-                      <button type="button" className="fw-md-tile-x" aria-label={t('route.takeOutOne', { name })} title={t('route.takeOut')} onClick={() => actions.onTakeOut(tile.key)}>
+                      <button type="button" className="fw-made-tile-x" aria-label={t('route.takeOutOne', { name })} title={t('route.takeOut')} onClick={() => actions.onTakeOut(tile.key)}>
                         <X size={12} aria-hidden />
                       </button>
                     )}
                   </li>
                   {index < route.length - 1 && (
-                    <li className="fw-md-then" aria-hidden="true">
+                    <li className="fw-made-then" aria-hidden="true">
                       <ChevronRight size={14} />
                     </li>
                   )}
@@ -253,7 +253,7 @@ function RouteSection({ model, actions, may }: { model: MadeModel; actions: Made
               )
             })}
             {edit && (
-              <li className="fw-md-addtile">
+              <li className="fw-made-addtile">
                 <Menu
                   align="right"
                   label={
@@ -261,14 +261,14 @@ function RouteSection({ model, actions, may }: { model: MadeModel; actions: Made
                       <Plus size={16} aria-hidden /> {t('route.add')}
                     </>
                   }
-                  triggerProps={{ className: 'fw-md-add', 'aria-label': t('route.addLabel') }}
+                  triggerProps={{ className: 'fw-made-add', 'aria-label': t('route.addLabel') }}
                   items={open.map((dept) => ({ id: dept.id!, label: dept.name, onSelect: () => actions.onAddDepartment(dept.id!) }))}
                 />
               </li>
             )}
           </ol>
           {chosen && (
-            <div className="fw-md-chosen" role="group" aria-label={deptOf(chosen.departmentId)?.name ?? ''}>
+            <div className="fw-made-chosen" role="group" aria-label={deptOf(chosen.departmentId)?.name ?? ''}>
               <b>{deptOf(chosen.departmentId)?.name}</b>
               <Button size="sm" heldReason={route[0]!.key === chosen.key ? t('route.isFirst') : null} onClick={() => actions.onMove(chosen.key, -1)}>
                 <ArrowLeft size={14} aria-hidden /> {t('route.earlier')}
@@ -281,7 +281,7 @@ function RouteSection({ model, actions, may }: { model: MadeModel; actions: Made
               </Button>
             </div>
           )}
-          {edit && route.length > 0 && <p className="fw-md-hint">{t('route.hint')}</p>}
+          {edit && route.length > 0 && <p className="fw-made-hint">{t('route.hint')}</p>}
         </>
       )}
     </Section>
@@ -293,8 +293,8 @@ export function DepartmentFace({ dept, name }: { dept: Department | null; name: 
   const Icon = departmentIconOf(dept?.icon ?? '')
   return (
     <>
-      <span className="fw-md-tile-i">{Icon ? <Icon size={16} aria-hidden /> : null}</span>
-      <span className="fw-md-tile-n" title={dept && dept.name !== name ? dept.name : undefined}>
+      <span className="fw-made-tile-i">{Icon ? <Icon size={16} aria-hidden /> : null}</span>
+      <span className="fw-made-tile-n" title={dept && dept.name !== name ? dept.name : undefined}>
         {name}
       </span>
     </>
@@ -344,7 +344,7 @@ function MaterialsSection({ model, actions, may }: { model: MadeModel; actions: 
           {lines.length === 0 && draft.add.length === 0 ? (
             <Quiet>{t(may ? 'materials.emptyEdit' : 'materials.empty')}</Quiet>
           ) : (
-            <table className="fw-md-table">
+            <table className="fw-made-table">
               <thead>
                 <tr>
                   <th scope="col">{t('materials.col.material')}</th>
@@ -395,7 +395,7 @@ function MaterialsSection({ model, actions, may }: { model: MadeModel; actions: 
             </table>
           )}
           {hidden > 0 && (
-            <button type="button" className="fw-md-all" onClick={() => setAll(true)}>
+            <button type="button" className="fw-made-all" onClick={() => setAll(true)}>
               {t('materials.more', { count: hidden })}
             </button>
           )}
@@ -458,7 +458,7 @@ function MaterialRowView({ line, model, actions, may, suppliers }: { line: BomLi
               range
             )
           ) : may && !out ? (
-            <span className="fw-md-amount">
+            <span className="fw-made-amount">
               <Input size="sm" inputMode="decimal" maxLength={10} value={typed} aria-label={t('materials.amountOf', { name })} aria-invalid={wrong || undefined} onChange={(event) => actions.onAmount(line.id, event.target.value)} />
               <span>{tp(`uom.${line.uom}`)}</span>
             </span>
@@ -487,7 +487,7 @@ function MaterialRowView({ line, model, actions, may, suppliers }: { line: BomLi
       {open && line.sizeDependent && !out && (
         <tr className="fw-md-sizes" data-changed>
           <td colSpan={6}>
-            <div className="fw-md-sizegrid" role="group" aria-label={t('materials.sizesOf', { name })}>
+            <div className="fw-made-sizegrid" role="group" aria-label={t('materials.sizesOf', { name })}>
               {sizes.map((size) => {
                 const was = line.sizes.find((cell) => cell.size === size.code)?.qty ?? ''
                 return (
@@ -497,7 +497,7 @@ function MaterialRowView({ line, model, actions, may, suppliers }: { line: BomLi
                   </label>
                 )
               })}
-              <span className="fw-md-hint">{tp(`uom.${line.uom}`)}</span>
+              <span className="fw-made-hint">{tp(`uom.${line.uom}`)}</span>
             </div>
           </td>
         </tr>
@@ -535,7 +535,7 @@ function NotFound({ model, name }: { model: MadeModel; name: string }) {
   const t = useT(MADE_NS)
   if (name.trim().length < 2 || model.found?.length !== 0) return null
   return (
-    <p className="fw-md-hint">
+    <p className="fw-made-hint">
       {t('materials.notFound')} {model.makesMaterials === false ? t('materials.askNew') : <Link href={`${model.prefix}/products/materials?new=1`}>{t('materials.makeNew')}</Link>}
     </p>
   )
@@ -558,7 +558,7 @@ function SwapMaterial({ line, model, actions, onDone }: { line: BomLine; model: 
     onDone()
   }, [actions, line, material, onDone, otherUnit, same])
   return (
-    <div className="fw-md-addrow" onKeyDown={(event) => event.key === 'Escape' && onDone()}>
+    <div className="fw-made-addrow" onKeyDown={(event) => event.key === 'Escape' && onDone()}>
       <label className="is-wide">
         <span>{t('materials.anotherFor', { name: line.item.name })}</span>
         <Input size="sm" autoFocus list="fw-md-found" maxLength={120} value={name} placeholder={t('materials.findIt')} onChange={(event) => setName(event.target.value)} />
@@ -571,7 +571,7 @@ function SwapMaterial({ line, model, actions, onDone }: { line: BomLine; model: 
       <Button size="sm" variant="quiet" onClick={onDone}>
         {t('materials.leaveIt')}
       </Button>
-      {otherUnit && <p className="fw-md-hint">{t('materials.otherUnit')}</p>}
+      {otherUnit && <p className="fw-made-hint">{t('materials.otherUnit')}</p>}
       <NotFound model={model} name={material ? '' : name} />
     </div>
   )
@@ -613,7 +613,7 @@ function AddMaterial({ model, actions, onDone }: { model: MadeModel; actions: Ma
   }
   return (
     <div
-      className="fw-md-addrow"
+      className="fw-made-addrow"
       onKeyDown={(event) => {
         if (event.key === 'Escape') onDone()
         if (event.key === 'Enter' && (event.target as HTMLElement).tagName === 'INPUT') {
@@ -635,7 +635,7 @@ function AddMaterial({ model, actions, onDone }: { model: MadeModel; actions: Ma
         <label>
           <span>
             {t('materials.col.colour')}
-            {colour?.hex ? <i className="fw-md-dot" style={{ background: colour.hex }} aria-hidden /> : null}
+            {colour?.hex ? <i className="fw-made-dot" style={{ background: colour.hex }} aria-hidden /> : null}
           </span>
           <ColourSelect label={t('materials.col.colour')} colours={colours} value={colour?.id ?? null} onPick={setColourId} />
         </label>
@@ -685,7 +685,7 @@ function PatternsSection({ model }: { model: MadeModel }) {
       {!model.patterns || model.patterns.length === 0 ? (
         <Quiet>{t('patterns.none')}</Quiet>
       ) : (
-        <ul className="fw-md-files">
+        <ul className="fw-made-files">
           {model.patterns.slice(0, 4).map((file) => (
             <li key={file.id}>
               <FileText size={16} aria-hidden />
@@ -714,7 +714,7 @@ function WhoSection({ model, actions }: { model: MadeModel; actions: MadeActions
       {!who ? (
         <PartReading rows={2} height={32} />
       ) : (
-        <ul className="fw-md-who">
+        <ul className="fw-made-who">
           <li>
             <Check size={16} aria-hidden data-tone="ok" />
             <span>
@@ -763,10 +763,10 @@ function OlderOrders({ older, model, actions, may }: { older: WhoGetsIt['older']
       <History size={16} aria-hidden />
       <span>
         <b>{t('who.older', { count: older.length })}</b>
-        <span className="fw-md-orders" role="group" aria-label={t('who.older', { count: older.length })}>
+        <span className="fw-made-orders" role="group" aria-label={t('who.older', { count: older.length })}>
           {older.map((order) => (
             <span key={order.id} className="fw-md-order">
-              <span className="fw-md-fixed">
+              <span className="fw-made-fixed">
                 {order.number}
                 {may && order.mayTake && now !== null && (
                   <Button size="sm" heldReason={model.busy ? t('busy') : null} aria-label={t('who.takeOf', { order: order.number, version: now })} onClick={() => actions.onTake(order)}>
@@ -791,13 +791,13 @@ function WaitingOrders({ orders, model, actions }: { orders: readonly WaitingOrd
       <Package size={16} aria-hidden />
       <span>
         <b>{t('who.waiting', { count: orders.length })}</b>
-        <span className="fw-md-orders" role="group" aria-label={t('who.waiting', { count: orders.length })}>
+        <span className="fw-made-orders" role="group" aria-label={t('who.waiting', { count: orders.length })}>
           {orders.map((order) => (
             <span key={order.id} className="fw-md-order">
               {order.mayTick ? (
                 <Checkbox label={order.number} checked={takesIt(order, model.ticks)} disabled={model.busy} onChange={(event) => actions.onTick(order.id, event.target.checked)} />
               ) : (
-                <span className="fw-md-fixed">
+                <span className="fw-made-fixed">
                   <Lock size={14} aria-hidden /> {order.number}
                 </span>
               )}
@@ -824,15 +824,15 @@ function SaveBar({ model, actions, may }: { model: MadeModel; actions: MadeActio
   if (changes.length === 0 && wrong.length === 0 && stops.length === 0 && !(started && may.use)) return null
   const held = busy ? t('busy') : wrong.length > 0 ? t('held.wrong') : null
   return (
-    <div className="fw-md-bar" role="region" aria-label={t('bar.label')}>
+    <div className="fw-made-bar" role="region" aria-label={t('bar.label')}>
       {stops.length > 0 && (
-        <div className="fw-md-stops" role="alert">
+        <div className="fw-made-stops" role="alert">
           {stops.map((stop) => (
             <p key={stop}>{stop}</p>
           ))}
         </div>
       )}
-      <p className="fw-md-changes" aria-live="polite">
+      <p className="fw-made-changes" aria-live="polite">
         <b>{changes.length > 0 ? t('bar.changes', { count: changes.length }) : started ? t('bar.started', { version: revision.revision }) : t('bar.none')}</b>
         {changes.length > 0 && <span>{changes.map((change) => t(change.key, change.params)).join(' · ')}</span>}
         {changes.length > 0 && started && <span>{t('bar.startedToo', { version: revision.revision })}</span>}
@@ -848,11 +848,11 @@ function SaveBar({ model, actions, may }: { model: MadeModel; actions: MadeActio
         )}
       </p>
       {model.lookFirst && (
-        <div className="fw-md-stops" role="alert">
+        <div className="fw-made-stops" role="alert">
           <p>{t('bar.lookFirst')}</p>
         </div>
       )}
-      <div className="fw-md-acts">
+      <div className="fw-made-acts">
         {(changes.length > 0 || wrong.length > 0) && (
           <Button heldReason={busy ? t('busy') : null} onClick={actions.onUndoAll}>
             <Undo2 size={14} aria-hidden /> {t('bar.undoAll')}

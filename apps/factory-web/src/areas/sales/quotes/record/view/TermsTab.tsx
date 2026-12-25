@@ -66,13 +66,13 @@ export function TermsTab({ quote, model, actions, depth }: { quote: QuoteDetail;
   }
 
   return (
-    <div className="fw-q-stack">
+    <div className="fw-quo-stack">
       {model.party.problem && <Banner tone="warning" title={t(model.party.problem)} />}
-      <div className="fw-q-form">
+      <div className="fw-quo-form">
       <Card padded>
-        <h2 className="fw-q-h2">{t('terms.party.title')}</h2>
+        <h2 className="fw-quo-h2">{t('terms.party.title')}</h2>
         {editable ? (
-          <div className="fw-q-fields">
+          <div className="fw-quo-fields">
             <Field label={t('terms.contact')} hint={t('terms.contactHint')}>
               <Select value={draft.contactId} onChange={(event) => set('contactId', event.target.value)}>
                 <option value="">{t('terms.noContact')}</option>
@@ -135,7 +135,7 @@ export function TermsTab({ quote, model, actions, depth }: { quote: QuoteDetail;
       </Card>
 
       <Card padded>
-        <h2 className="fw-q-h2">{t('terms.vat.title')}</h2>
+        <h2 className="fw-quo-h2">{t('terms.vat.title')}</h2>
         <KeyValue
           dense
           labelCase="sentence"
@@ -160,14 +160,14 @@ export function TermsTab({ quote, model, actions, depth }: { quote: QuoteDetail;
       </Card>
 
       <Card padded>
-        <h2 className="fw-q-h2">{t('terms.validity.title')}</h2>
+        <h2 className="fw-quo-h2">{t('terms.validity.title')}</h2>
         {editable ? (
-          <div className="fw-q-fields">
+          <div className="fw-quo-fields">
             <Field label={t('terms.validUntil')} error={problems.validUntil ? t(problems.validUntil) : undefined}>
               <DateField value={draft.validUntil} onChange={(value) => set('validUntil', value)} locale={dateLocale} min={model.today} clearable />
             </Field>
             <Field label={t('terms.firmOffer')} hint={t('terms.firmOfferHint')}>
-              <span className="fw-q-inline">
+              <span className="fw-quo-inline">
                 <Toggle checked={draft.firmOffer} onChange={(next: boolean) => set('firmOffer', next)} aria-label={t('terms.firmOffer')} />
                 {t(draft.firmOffer ? 'terms.firmOn' : 'terms.firmOff')}
               </span>
@@ -184,12 +184,12 @@ export function TermsTab({ quote, model, actions, depth }: { quote: QuoteDetail;
           />
         )}
         <KeyValue dense labelCase="sentence" items={[{ label: t('terms.termsVersion'), value: text(current.termsVersion) ?? '—' }]} />
-        <p className="fw-q-hint">{t('terms.termsNote')}</p>
+        <p className="fw-quo-hint">{t('terms.termsNote')}</p>
         {depth?.termsValidity}
       </Card>
 
       <Card padded>
-        <h2 className="fw-q-h2">{t('terms.delivery.title')}</h2>
+        <h2 className="fw-quo-h2">{t('terms.delivery.title')}</h2>
         {editable ? (
           <Field label={t('terms.promiseDate')} hint={t(current.taxMode?.endsWith('B2C') ? 'terms.promiseConsumer' : 'terms.promiseHint')}>
             <DateField value={draft.promiseDate} onChange={(value) => set('promiseDate', value)} locale={dateLocale} min={model.today} clearable />
@@ -201,9 +201,9 @@ export function TermsTab({ quote, model, actions, depth }: { quote: QuoteDetail;
       </Card>
 
       <Card padded>
-        <h2 className="fw-q-h2">{t('terms.payment.title')}</h2>
+        <h2 className="fw-quo-h2">{t('terms.payment.title')}</h2>
         {editable ? (
-          <div className="fw-q-fields">
+          <div className="fw-quo-fields">
             {/* B-W2a-49 (FIN-075): terms from the library of the quote's company; their printed name follows. */}
             {model.library?.allowed && (
               <Field label={t('terms.library')} hint={chosenTerms ? (locale === 'en' ? chosenTerms.summary.en : chosenTerms.summary.it) : model.library.problem ? t('terms.libraryFailed') : t('terms.libraryHint')}>
@@ -225,8 +225,8 @@ export function TermsTab({ quote, model, actions, depth }: { quote: QuoteDetail;
             <Field label={t('terms.depositPct')} hint={t(current.taxMode === null ? 'terms.depositHintNoVat' : 'terms.depositHint')} error={problems.depositPct ? t(problems.depositPct) : undefined}>
               <Input value={draft.depositPct} onChange={(event) => set('depositPct', event.target.value)} inputMode="decimal" />
             </Field>
-            <fieldset className="fw-q-radios">
-              <legend className="fw-q-legend">{t('terms.depositKind')}</legend>
+            <fieldset className="fw-quo-radios">
+              <legend className="fw-quo-legend">{t('terms.depositKind')}</legend>
               {(['ACCONTO', 'CAPARRA'] as const).map((kind) => (
                 <RadioCard key={kind} name="fw-q-deposit-kind" value={kind} checked={draft.depositKind === kind} selected={draft.depositKind === kind} onChange={() => set('depositKind', kind)} title={t(`depositKind.${kind}`)} description={t(`depositKindBody.${kind}`)} />
               ))}
@@ -260,8 +260,8 @@ export function TermsTab({ quote, model, actions, depth }: { quote: QuoteDetail;
 
       {(current.taxMode?.endsWith('B2C') || current.noWithdrawal) && (
         <Card padded>
-          <h2 className="fw-q-h2">{t('terms.consumer.title')}</h2>
-          <ul className="fw-q-list">
+          <h2 className="fw-quo-h2">{t('terms.consumer.title')}</h2>
+          <ul className="fw-quo-list">
             <li>{t('terms.consumer.grossFirst')}</li>
             {current.noWithdrawal && <li>{t('terms.consumer.noWithdrawal')}</li>}
           </ul>

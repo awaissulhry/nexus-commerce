@@ -224,11 +224,7 @@
   }
 }
 @media print {
-  .fw-topbar,
-  .h10-rail,
-  .fw-office-subheader,
-  .nds-bottombar,
-  .fw-system-banner,
+  .fw-office-page:has(.fw-at-noprint) > .fw-office-subheader,
   .fw-at-noprint {
     display: none !important;
   }

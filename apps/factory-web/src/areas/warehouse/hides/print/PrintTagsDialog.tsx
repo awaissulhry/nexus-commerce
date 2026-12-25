@@ -107,9 +107,9 @@ export function PrintTagsDialog({ dialog, hides, actions }: { dialog: PrintDialo
               {dialog.prints.map((print) => (
                 <li key={print.hideId} className="fw-wl-print-job">
                   <span className="fw-wl-code">{print.code}</span>
-                  <span className="fw-st-inline">
+                  <span className="fw-stock-inline">
                     {print.job ? <Pill tone={JOB_TONE[print.job.status]}>{t(`hd.print.status.${print.job.status}`)}</Pill> : <Pill tone="danger">{t('hd.print.status.REFUSED')}</Pill>}
-                    {print.problem && <span className="fw-st-sub">{t(print.problem.startsWith('hd.') ? print.problem : `stock:${print.problem}`)}</span>}
+                    {print.problem && <span className="fw-stock-sub">{t(print.problem.startsWith('hd.') ? print.problem : `stock:${print.problem}`)}</span>}
                     {print.job?.status === 'FAILED' && (
                       <Button size="sm" variant="quiet" onClick={() => actions?.onRetry?.(print.job!.id)}>
                         <RotateCcw size={13} aria-hidden /> {t('hd.print.retry')}

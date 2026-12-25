@@ -21,7 +21,7 @@ export function PageProblem({ kind, startHref, onRetry }: { kind: 'error' | 'not
         title={t(error ? 'problem.errorTitle' : 'problem.notFoundTitle')}
         description={t(error ? 'problem.errorBody' : 'problem.notFoundBody')}
         action={
-          <div className="fw-me-actions">
+          <div className="fw-omine-actions">
             {error && onRetry && (
               <Button variant="primary" onClick={onRetry}>
                 {t('problem.retry')}

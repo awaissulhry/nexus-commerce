@@ -165,7 +165,7 @@
 }
 
 @media print {
-  .fw-q-head .fw-q-actions {
+  .fw-q:has([class*='fw-cmp-']) .fw-q-head .fw-q-actions {
     display: none;
   }
 }

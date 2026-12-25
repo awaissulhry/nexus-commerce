@@ -69,8 +69,8 @@ export function RuleDialog({ model, actions }: { model: RulesModel; actions?: Ru
         </span>
       }
     >
-      <div className="fw-qr-stack">
-        <fieldset className="fw-qr-dialog-grid" disabled={!mayManage}>
+      <div className="fw-qrule-stack">
+        <fieldset className="fw-qrule-dialog-grid" disabled={!mayManage}>
           <Field label={t('ruleDialog.event')} hint={editing ? t('ruleDialog.fixed') : undefined}>
             <Select size="sm" value={draft.event} disabled={editing} onChange={(event) => actions?.onRuleDraft?.(withEvent(draft, event.target.value as typeof draft.event, defaultRole))}>
               {EVENTS.map((event) => (
@@ -91,8 +91,8 @@ export function RuleDialog({ model, actions }: { model: RulesModel; actions?: Ru
             </Select>
           </Field>
         </fieldset>
-        <fieldset className="fw-qr-choices" disabled={!mayManage}>
-          <legend className="fw-qr-question">{t('ruleDialog.who')}</legend>
+        <fieldset className="fw-qrule-choices" disabled={!mayManage}>
+          <legend className="fw-qrule-question">{t('ruleDialog.who')}</legend>
           {facts.owner !== null && (
             <RadioCard name="qr-audience" checked={draft.audience === 'OWNER'} selected={draft.audience === 'OWNER'} onChange={() => set({ audience: 'OWNER', roleId: null })} title={t('ruleDialog.owner', { owner: locale === 'it' ? facts.owner.it : facts.owner.en })} />
           )}
@@ -100,8 +100,8 @@ export function RuleDialog({ model, actions }: { model: RulesModel; actions?: Ru
           {facts.owner !== null && (
             <RadioCard name="qr-audience" checked={draft.audience === 'OWNER_AND_ROLE'} selected={draft.audience === 'OWNER_AND_ROLE'} onChange={() => set({ audience: 'OWNER_AND_ROLE', roleId: draft.roleId ?? defaultRole })} title={t('ruleDialog.both')} />
           )}
-          {facts.owner === null && <p className="fw-qr-hint">{t('ruleDialog.nobodyNamed')}</p>}
-          {at('audience') && <p className="fw-qr-problem">{at('audience')}</p>}
+          {facts.owner === null && <p className="fw-qrule-hint">{t('ruleDialog.nobodyNamed')}</p>}
+          {at('audience') && <p className="fw-qrule-problem">{at('audience')}</p>}
         </fieldset>
         {draft.audience !== 'OWNER' && (
           <Field label={t('ruleDialog.roleLabel')} error={at('roleId')}>
@@ -121,8 +121,8 @@ export function RuleDialog({ model, actions }: { model: RulesModel; actions?: Ru
           </Field>
         ) : (
           <Field label={t(facts.timing === 'EVENT' ? 'ruleDialog.waitEvent' : facts.timing === 'ESCALATION' ? 'ruleDialog.waitCapa' : 'ruleDialog.wait')} hint={t(facts.timing === 'EVENT' ? 'ruleDialog.waitEventHint' : 'ruleDialog.waitHint')} error={at('wait')}>
-            <div className="fw-qr-row">
-              <Input size="sm" className="fw-qr-wait" value={draft.wait} disabled={!mayManage} inputMode="numeric" aria-label={t('ruleDialog.waitNumber')} onChange={(event) => set({ wait: event.target.value })} />
+            <div className="fw-qrule-row">
+              <Input size="sm" className="fw-qrule-wait" value={draft.wait} disabled={!mayManage} inputMode="numeric" aria-label={t('ruleDialog.waitNumber')} onChange={(event) => set({ wait: event.target.value })} />
               <Select size="sm" value={draft.unit} disabled={!mayManage} aria-label={t('ruleDialog.waitUnit')} onChange={(event) => set({ unit: event.target.value as WaitUnit })}>
                 {(['minutes', 'hours', 'days'] as const).map((unit) => (
                   <option key={unit} value={unit}>
@@ -133,15 +133,15 @@ export function RuleDialog({ model, actions }: { model: RulesModel; actions?: Ru
             </div>
           </Field>
         )}
-        <div className="fw-qr-row">
+        <div className="fw-qrule-row">
           <Checkbox label={t('ruleDialog.bell')} checked disabled title={t('ruleDialog.bellAlways')} />
           <Checkbox label={t('ruleDialog.email')} checked={draft.email} disabled={!mayManage || facts.timing === 'ESCALATION'} onChange={(event) => set({ email: event.target.checked })} />
-          <span className="fw-qr-row">
+          <span className="fw-qrule-row">
             <Toggle size="sm" checked={draft.enabled} disabled={!mayManage} aria-label={t('ruleDialog.enabled')} onChange={(next) => set({ enabled: next })} />
             <span>{t(draft.enabled ? 'alerts.on' : 'alerts.off')}</span>
           </span>
         </div>
-        <p className="fw-qr-hint">{t(facts.timing === 'ESCALATION' ? 'ruleDialog.capaHow' : 'ruleDialog.emailHow')}</p>
+        <p className="fw-qrule-hint">{t(facts.timing === 'ESCALATION' ? 'ruleDialog.capaHow' : 'ruleDialog.emailHow')}</p>
         <Banner tone="info" title={t('ruleDialog.sentence')}>
           {draftSentence(draft, alerts.roles, locale)}
         </Banner>
@@ -178,8 +178,8 @@ export function LoosenDialog({ open, codes, removed, reason, busy, onReason, onC
         </span>
       }
     >
-      <div className="fw-qr-stack">
-        <ul className="fw-qr-lines is-strong">
+      <div className="fw-qrule-stack">
+        <ul className="fw-qrule-lines is-strong">
           {codes.map((code) => (
             <li key={code}>{t(`loosen.code.${code}`, { count: removed })}</li>
           ))}
@@ -187,7 +187,7 @@ export function LoosenDialog({ open, codes, removed, reason, busy, onReason, onC
         <Field label={t('loosen.reason')} hint={t('loosen.reasonHint')} required>
           <Textarea rows={3} value={reason} autoFocus onChange={(event) => onReason(event.target.value)} />
         </Field>
-        <p className="fw-qr-hint">{t('loosen.codeHint')}</p>
+        <p className="fw-qrule-hint">{t('loosen.codeHint')}</p>
       </div>
     </Modal>
   )
@@ -229,7 +229,7 @@ export function KeysDialog({ open, onClose }: { open: boolean; onClose: () => vo
   ]
   return (
     <Modal open onClose={onClose} size="sm" title={t('keys.title')}>
-      <dl className="fw-qr-keys">
+      <dl className="fw-qrule-keys">
         {keys.map(([key, does]) => (
           <div key={key}>
             <dt>

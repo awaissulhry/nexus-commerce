@@ -51,7 +51,7 @@ export function AttributesDialog({ depth, model, actions }: { depth: LotDepth; m
       }
     >
       <form
-        className="fw-ld-dialog"
+        className="fw-lotdepth-dialog"
         onSubmit={(event) => {
           event.preventDefault()
           save()
@@ -65,7 +65,7 @@ export function AttributesDialog({ depth, model, actions }: { depth: LotDepth; m
       >
         {model.problem && <Banner tone="danger" title={say(model.problem) ?? ''} />}
         <p className="fw-wl-hint">{t(`ld.attr.kindHint.${depth.attributes.kind === 'LEATHER' ? 'LEATHER' : keys.includes('widthCm') ? 'FABRIC' : 'OTHER'}`)}</p>
-        <div className="fw-ld-form">
+        <div className="fw-lotdepth-form">
           {keys.includes('thicknessMinMm') && text('thicknessMinMm', t('ld.attr.mmHint'), 'decimal')}
           {keys.includes('thicknessMaxMm') && text('thicknessMaxMm', t('ld.attr.mmHint'), 'decimal')}
           {keys.includes('finish') && text('finish')}

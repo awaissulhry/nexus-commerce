@@ -41,16 +41,16 @@ export function EditsTimeline({ model, actions }: { model: LabourModel; actions?
           tone: EDIT_TONE[edit.kind],
           at: edit.at,
           detail: (
-            <span className="fw-lb-edit">
+            <span className="fw-labour-edit">
               <ChangeList changes={edit.changes} words={words} />
-              {edit.reason && <span className="fw-lb-sub">{t('edits.why', { reason: editReason(edit.reason, edit.disputeId) ?? '' })}</span>}
-              <span className="fw-lb-sub">
+              {edit.reason && <span className="fw-labour-sub">{t('edits.why', { reason: editReason(edit.reason, edit.disputeId) ?? '' })}</span>}
+              <span className="fw-labour-sub">
                 {edit.by ? t('edits.by', { name: edit.by.name }) : t('edits.bySystem')}
                 {edit.named ? ` · ${t('edits.named')}` : ''}
               </span>
             </span>
           ),
-          ...(href ? { action: <Link className="fw-lb-link" href={href}>{t('common.open')}</Link> } : {}),
+          ...(href ? { action: <Link className="fw-labour-link" href={href}>{t('common.open')}</Link> } : {}),
         }
       }),
     [edits.items, locale, model.address, model.prefix, model.timeZone, t, words],
@@ -73,13 +73,13 @@ export function EditsTimeline({ model, actions }: { model: LabourModel; actions?
 
   return (
     <Card padded className="fw-lb-card">
-      <section className="fw-lb-section" aria-label={t('edits.title')}>
-        <div className="fw-lb-card-head">
+      <section className="fw-labour-section" aria-label={t('edits.title')}>
+        <div className="fw-labour-card-head">
           <div>
-            <h2 className="fw-lb-h2">{t('edits.title')}</h2>
-            <p className="fw-lb-hint">{t('edits.hint')}</p>
+            <h2 className="fw-labour-h2">{t('edits.title')}</h2>
+            <p className="fw-labour-hint">{t('edits.hint')}</p>
           </div>
-          {edits.from && edits.to && <span className="fw-lb-sub">{t('common.window', { from: dayText(edits.from, locale, model.timeZone), to: dayText(edits.to, locale, model.timeZone) })}</span>}
+          {edits.from && edits.to && <span className="fw-labour-sub">{t('common.window', { from: dayText(edits.from, locale, model.timeZone), to: dayText(edits.to, locale, model.timeZone) })}</span>}
         </div>
         <ListFilterBar filter={bar} />
         {body}

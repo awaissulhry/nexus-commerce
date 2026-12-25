@@ -61,7 +61,7 @@ export function CurveDialog({ model, actions }: { model: CurveDialogModel; actio
     >
       <div className="fw-q-stack">
         {readOnly && <Banner tone="info" title={t(model.archived ? 'curve.held.archived' : 'curve.held.right')} />}
-        <div className="fw-q-fields">
+        <div className="fw-quo-fields">
           <Field label={t('curve.name')}>
             <Input value={draft.name} maxLength={120} disabled={readOnly} onChange={(event) => actions?.onDraft?.({ name: event.target.value })} />
           </Field>

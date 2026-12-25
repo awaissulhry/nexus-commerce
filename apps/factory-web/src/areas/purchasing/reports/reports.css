@@ -4,17 +4,17 @@
  * only places them, with semantic tokens (no colours of its own). No page max-width (Owner rule 2026-10-29): the page fills the
  * shell's main area and every panel starts full width.
  */
-.fw-pr {
+.fw-purep {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-14);
   min-width: 0;
 }
 
-.fw-pr-band,
-.fw-pr-scope,
-.fw-pr-head,
-.fw-pr-chain-head {
+.fw-purep-band,
+.fw-purep-scope,
+.fw-purep-head,
+.fw-purep-chain-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -23,21 +23,21 @@
   min-width: 0;
 }
 
-.fw-pr-scope {
+.fw-purep-scope {
   justify-content: flex-start;
 }
 
-.fw-pr-company {
+.fw-purep-company {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
-.fw-pr-head {
+.fw-purep-head {
   align-items: flex-start;
   margin-bottom: var(--nds-space-10);
 }
 
-.fw-pr-head-text {
+.fw-purep-head-text {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
@@ -45,10 +45,10 @@
   flex: 1 1 18rem;
 }
 
-.fw-pr-head-controls,
-.fw-pr-status,
-.fw-pr-actions,
-.fw-pr-tags {
+.fw-purep-head-controls,
+.fw-purep-status,
+.fw-purep-actions,
+.fw-purep-tags {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -56,25 +56,25 @@
   min-width: 0;
 }
 
-.fw-pr-tags {
+.fw-purep-tags {
   gap: var(--nds-space-4);
 }
 
-.fw-pr-h2 {
+.fw-purep-h2 {
   margin: 0;
   font-size: var(--nds-font-size-md);
   font-weight: 600;
 }
 
-.fw-pr-h3 {
+.fw-purep-h3 {
   margin: 0;
   font-size: var(--nds-font-size-sm);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
-.fw-pr-hint,
-.fw-pr-muted {
+.fw-purep-hint,
+.fw-purep-muted {
   margin: 0;
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-sm);
@@ -82,12 +82,12 @@
   overflow-wrap: anywhere;
 }
 
-.fw-pr-danger {
+.fw-purep-danger {
   color: var(--nds-danger-text);
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-pr-panel {
+.fw-purep-panel {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-10);
@@ -95,17 +95,17 @@
   scroll-margin-top: var(--nds-space-16);
 }
 
-.fw-pr-sections {
+.fw-purep-sections {
   min-width: 0;
 }
 
-.fw-pr-shape {
+.fw-purep-shape {
   display: grid;
   gap: var(--nds-space-10);
   min-width: 0;
 }
 
-.fw-pr-cell {
+.fw-purep-cell {
   display: inline-flex;
   flex-direction: column;
   gap: var(--nds-space-2);
@@ -113,14 +113,14 @@
   line-height: 1.3;
 }
 
-.fw-pr-link {
+.fw-purep-link {
   color: var(--nds-primary);
   text-decoration: underline;
   overflow-wrap: anywhere;
 }
 
 /* A group's name in the pivot opens its drill: a text button that reads as a link. */
-.fw-pr-cell-link {
+.fw-purep-cell-link {
   padding: 0;
   border: 0;
   background: none;
@@ -132,12 +132,12 @@
   overflow-wrap: anywhere;
 }
 
-.fw-pr-cell-link:focus-visible {
+.fw-purep-cell-link:focus-visible {
   outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
 }
 
-.fw-pr-chain {
+.fw-purep-chain {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
@@ -146,15 +146,15 @@
   border-top: 1px solid var(--nds-border);
 }
 
-.fw-pr-drill,
-.fw-pr-chase {
+.fw-purep-drill,
+.fw-purep-chase {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   min-width: 0;
 }
 
-.fw-pr-mail {
+.fw-purep-mail {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-6);
@@ -165,13 +165,13 @@
   background: var(--nds-surface-sunken);
 }
 
-.fw-pr-mail-subject {
+.fw-purep-mail-subject {
   margin: 0;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
-.fw-pr-mail-body {
+.fw-purep-mail-body {
   margin: 0;
   font: inherit;
   font-size: var(--nds-font-size-sm);
@@ -179,23 +179,23 @@
   overflow-wrap: anywhere;
 }
 
-.fw-pr-keymap {
+.fw-purep-keymap {
   display: grid;
   gap: var(--nds-space-6);
   margin: 0;
 }
 
-.fw-pr-keymap > div {
+.fw-purep-keymap > div {
   display: flex;
   gap: var(--nds-space-10);
   align-items: baseline;
 }
 
-.fw-pr-keymap dd {
+.fw-purep-keymap dd {
   margin: 0;
 }
 
-.fw-pr-print-note {
+.fw-purep-print-note {
   margin: var(--nds-space-6) 0 0;
   font-size: var(--nds-font-size-sm);
 }

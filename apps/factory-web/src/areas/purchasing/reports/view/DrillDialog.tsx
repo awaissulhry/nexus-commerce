@@ -74,7 +74,7 @@ export function DrillDialog({ model, actions }: { model: ReportsModel; actions?:
   )
   return (
     <Modal open onClose={() => actions?.onDrill?.(null)} title={t('drill.title', { name })} subtitle={t('drill.subtitle', { from: day(model.range.from), to: day(model.range.to) })} size="xxl" footer={footer}>
-      <div className="fw-pr-drill" onKeyDown={onKeyDown}>
+      <div className="fw-purep-drill" onKeyDown={onKeyDown}>
         {drill.read.status === 'loading' || drill.read.status === 'idle' ? <Shape chart={false} /> : null}
         {drill.read.status === 'error' ? <Failed title={t('drill.failed')} problem={drill.read.problem} onRetry={actions?.onDrillRetry} /> : null}
         {answer ? (
@@ -103,31 +103,31 @@ export function DrillDialog({ model, actions }: { model: ReportsModel; actions?:
                 rows={answer.lines.map((line) => ({
                   id: line.lineId,
                   cells: [
-                    <span key="o" className="fw-pr-cell">
-                      <Link className="fw-pr-link" href={orderHref(model.prefix, line.purchaseOrderId, line.number)}>
+                    <span key="o" className="fw-purep-cell">
+                      <Link className="fw-purep-link" href={orderHref(model.prefix, line.purchaseOrderId, line.number)}>
                         {t('late.line', { number: line.number, seq: line.seq })}
                       </Link>
-                      <span className="fw-pr-muted">{t(`status.${line.status}`)}</span>
+                      <span className="fw-purep-muted">{t(`status.${line.status}`)}</span>
                     </span>,
                     day(line.placedOn),
                     <Tag key="k" tone={line.kind === 'samples' ? 'info' : 'neutral'}>
                       {t(`kind.${line.kind}`)}
                     </Tag>,
                     ...(by === 'supplier' ? [] : [`${line.supplier.code} · ${line.supplier.name}`]),
-                    <span key="m" className="fw-pr-cell">
+                    <span key="m" className="fw-purep-cell">
                       <span>{`${line.item.code} · ${line.item.name}`}</span>
-                      {line.colour ? <span className="fw-pr-muted">{line.colour.name}</span> : null}
+                      {line.colour ? <span className="fw-purep-muted">{line.colour.name}</span> : null}
                     </span>,
-                    <span key="q" className="fw-pr-cell">
+                    <span key="q" className="fw-purep-cell">
                       <span>{`${quantity(line.quantity, locale)} ${stock(`uom.${line.uom}`)}`}</span>
-                      {line.ended === 'CLOSED_SHORT' ? <span className="fw-pr-muted">{t('drill.closedShort')}</span> : null}
+                      {line.ended === 'CLOSED_SHORT' ? <span className="fw-purep-muted">{t('drill.closedShort')}</span> : null}
                     </span>,
                     ...(cost ? [money(line.spend ?? null, line.currency, locale)] : []),
                   ],
                 }))}
               />
             )}
-            <p className="fw-pr-muted">{[answer.more > 0 ? t('drill.more', { count: answer.more }) : null, t('drill.keys'), cost ? null : t('spend.noCost')].filter(Boolean).join(' ')}</p>
+            <p className="fw-purep-muted">{[answer.more > 0 ? t('drill.more', { count: answer.more }) : null, t('drill.keys'), cost ? null : t('spend.noCost')].filter(Boolean).join(' ')}</p>
           </>
         ) : null}
       </div>

@@ -98,7 +98,7 @@ function Print({ model }: { model: PriceListPrintModel }) {
         list && !prices ? (
           <p>{t('print.noVersion')}</p>
         ) : (
-          <p className="fw-pl-hint" role="status">
+          <p className="fw-plist-hint" role="status">
             <Spinner size={14} /> {w('record.loading')}
           </p>
         )

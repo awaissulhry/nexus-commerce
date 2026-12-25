@@ -29,8 +29,8 @@ export function SentPiecesView({ facts, busy = false, onSend, onPrint, onBack, o
   const count = (pieces: number) => t('pieces', { count: pieces })
   return (
     <Card padded>
-      <section className="fw-spc-card" aria-labelledby="pieces-here">
-        <div className="fw-spc-head">
+      <section className="fw-sendpc-card" aria-labelledby="pieces-here">
+        <div className="fw-sendpc-head">
           <h2 id="pieces-here">
             <Warehouse size={16} aria-hidden /> {facts.warehouse.name}
           </h2>
@@ -56,7 +56,7 @@ export function SentPiecesView({ facts, busy = false, onSend, onPrint, onBack, o
               return (
                 <li key={part.id} className={back ? 'is-back' : undefined}>
                   <Truck size={16} aria-hidden />
-                  <span className="fw-spc-words">
+                  <span className="fw-sendpc-words">
                     <strong>{goodsLine(part.goods, count)}</strong>
                     <small>
                       {[

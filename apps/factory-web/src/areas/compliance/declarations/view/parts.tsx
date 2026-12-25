@@ -102,15 +102,15 @@ export function ProblemList({ problems, kind }: { problems: readonly ApiProblem[
     </li>
   )
   return (
-    <div className="fw-dc-stack">
+    <div className="fw-decl-stack">
       {blocking.length > 0 && (
         <Banner tone="danger" title={t('problems.blocking', { count: blocking.length })}>
-          <ul className="fw-dc-list">{blocking.map(line)}</ul>
+          <ul className="fw-decl-list">{blocking.map(line)}</ul>
         </Banner>
       )}
       {warnings.length > 0 && (
         <Banner tone="warning" title={t('problems.warnings', { count: warnings.length })}>
-          <ul className="fw-dc-list">{warnings.map(line)}</ul>
+          <ul className="fw-decl-list">{warnings.map(line)}</ul>
         </Banner>
       )}
     </div>
@@ -123,15 +123,15 @@ export function GateBanner({ prefix, styleId, kind = 'DECLARATION_OF_CONFORMITY'
   const ds = useDsWords()
   return (
     <Banner tone="info" title={t('gate.title')}>
-      {!compact && <p className="fw-dc-p">{t('gate.body')}</p>}
-      <span className="fw-dc-row">
+      {!compact && <p className="fw-decl-p">{t('gate.body')}</p>}
+      <span className="fw-decl-row">
         <LawRef law={kind === 'USER_INFORMATION' ? LAW.userInformation : LAW.doc} plain={t(kind === 'USER_INFORMATION' ? 'law.userInformation' : 'law.doc')} href={LAW.href} labels={ds.lawRef} />
         {styleId ? (
-          <Link className="fw-dc-link" href={`${prefix}/products/styles/${encodeURIComponent(styleId)}?tab=compliance`}>
+          <Link className="fw-decl-link" href={`${prefix}/products/styles/${encodeURIComponent(styleId)}?tab=compliance`}>
             {t('gate.signedRoute')}
           </Link>
         ) : (
-          <span className="fw-dc-muted">{t('gate.signedRouteWhere')}</span>
+          <span className="fw-decl-muted">{t('gate.signedRouteWhere')}</span>
         )}
       </span>
     </Banner>
@@ -142,11 +142,11 @@ export function GateBanner({ prefix, styleId, kind = 'DECLARATION_OF_CONFORMITY'
 export function PartLoading({ rows = 4, height = 30 }: { rows?: number; height?: number }) {
   const t = useWords()
   return (
-    <div className="fw-dc-loading" aria-busy="true">
+    <div className="fw-decl-loading" aria-busy="true">
       {Array.from({ length: rows }, (_, index) => (
         <Skeleton key={index} height={index === 0 ? height + 4 : height} />
       ))}
-      <span className="fw-dc-slow" role="status">
+      <span className="fw-decl-slow" role="status">
         {t('common.stillLoading')}
       </span>
     </div>
@@ -185,14 +185,14 @@ export function NoAccess() {
 /** A section's heading row: the title, a note, its own controls. */
 export function SectionHead({ id, title, note, children }: { id: string; title: ReactNode; note?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="fw-dc-head">
-      <span className="fw-dc-head-title">
-        <h2 id={id} className="fw-dc-h" tabIndex={-1}>
+    <div className="fw-decl-head">
+      <span className="fw-decl-head-title">
+        <h2 id={id} className="fw-decl-h" tabIndex={-1}>
           {title}
         </h2>
-        {note ? <span className="fw-dc-muted">{note}</span> : null}
+        {note ? <span className="fw-decl-muted">{note}</span> : null}
       </span>
-      {children ? <span className="fw-dc-tools">{children}</span> : null}
+      {children ? <span className="fw-decl-tools">{children}</span> : null}
     </div>
   )
 }
@@ -210,7 +210,7 @@ export function KeysModal({ onClose }: { onClose: () => void }) {
   const lists = useT('lists')
   return (
     <Modal open onClose={onClose} title={t('keys.title')} size="sm">
-      <ul className="fw-dc-list">
+      <ul className="fw-decl-list">
         {listKeys(PAGE_KEYS(t)).map((entry) => (
           <li key={`${entry.keys.join('+')}-${entry.does}`}>
             <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
@@ -225,7 +225,7 @@ export function KeysModal({ onClose }: { onClose: () => void }) {
 export function LanguageTag({ tag }: { tag: string }) {
   const name = useLanguage()
   return (
-    <abbr className="fw-dc-lang" title={name(tag)}>
+    <abbr className="fw-decl-lang" title={name(tag)}>
       {tag.toUpperCase()}
     </abbr>
   )

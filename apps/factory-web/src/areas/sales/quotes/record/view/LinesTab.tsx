@@ -42,7 +42,7 @@ export function LinesTab({ quote, model, actions, step, depth }: { quote: QuoteD
     <RecordLayout
       asideLabel={t('summary.label')}
       main={
-        <div className="fw-q-stack">
+        <div className="fw-quo-stack">
           {depth?.linesTop}
           {editable && <Composer model={model} actions={actions} extra={depth?.composerExtra} />}
           {depth?.linesTable ? (
@@ -55,7 +55,7 @@ export function LinesTab({ quote, model, actions, step, depth }: { quote: QuoteD
             blocks.map((block) => <StyleBlockCard key={block.styleId} block={block} quote={quote} model={model} actions={actions} editable={editable} depthItems={depth?.blockItems?.(block)} /* B-W2b-343 */ blockPrices={depth?.blockPrices?.(block)} />)
           )}
           {editable && (
-            <p className="fw-q-hint fw-q-tablefoot">
+            <p className="fw-quo-hint fw-quo-tablefoot">
               {t('lines.autosave')} <InfoTip tip={t('lines.keys')} size={14} />
             </p>
           )}
@@ -100,8 +100,8 @@ function Composer({ model, actions, extra }: { model: QuoteRecordViewModel; acti
   const held = !chosen ? t('composer.held.style') : composer.picked.length === 0 ? t('composer.held.colour') : model.busy ? t('held.busy') : null
 
   return (
-    <Card padded className="fw-q-composer">
-      <h2 className="fw-q-h2">{t('composer.title')}</h2>
+    <Card padded className="fw-quo-composer">
+      <h2 className="fw-quo-h2">{t('composer.title')}</h2>
       <Field label={t('composer.style')} hint={t('composer.styleHint')}>
         <Input
           ref={input}
@@ -120,12 +120,12 @@ function Composer({ model, actions, extra }: { model: QuoteRecordViewModel; acti
       {composer.problem ? (
         <Banner tone="danger" title={t(composer.problem)} />
       ) : composer.results === null && query.trim() !== '' && !chosen ? (
-        <p className="fw-q-hint" role="status">
+        <p className="fw-quo-hint" role="status">
           <Spinner size={14} /> {t('composer.searching')}
         </p>
       ) : composer.results && !chosen ? (
-        <fieldset className="fw-q-choices">
-          <legend className="fw-q-legend" aria-live="polite">
+        <fieldset className="fw-quo-choices">
+          <legend className="fw-quo-legend" aria-live="polite">
             {composer.results.length === 0 ? t('composer.none') : t('composer.found', { count: composer.results.length })}
           </legend>
           {composer.results.map((style) => (
@@ -138,7 +138,7 @@ function Composer({ model, actions, extra }: { model: QuoteRecordViewModel; acti
               onChange={() => actions?.onComposerPick?.(style.id)}
               title={`${style.code} · ${style.name}`}
               description={
-                <span className="fw-q-tags">
+                <span className="fw-quo-tags">
                   {style.season && <Tag>{style.season}</Tag>}
                   {styleTags(style).map((tag) => (
                     <Tag key={tag} tone={tag === 'style.released' ? 'success' : tag === 'style.estimate' ? 'warning' : 'neutral'}>
@@ -146,7 +146,7 @@ function Composer({ model, actions, extra }: { model: QuoteRecordViewModel; acti
                     </Tag>
                   ))}
                   {style.ppeClass && <Tag tone="info">{t('style.ppeClass', { value: style.ppeClass })}</Tag>}
-                  <span className="fw-q-hint">{style.sizes.join(' · ')}</span>
+                  <span className="fw-quo-hint">{style.sizes.join(' · ')}</span>
                 </span>
               }
             />
@@ -154,8 +154,8 @@ function Composer({ model, actions, extra }: { model: QuoteRecordViewModel; acti
         </fieldset>
       ) : null}
       {chosen && (
-        <div className="fw-q-chosen">
-          <div className="fw-q-chosen-head">
+        <div className="fw-quo-chosen">
+          <div className="fw-quo-chosen-head">
             <strong>
               {chosen.code} · {chosen.name}
             </strong>
@@ -163,8 +163,8 @@ function Composer({ model, actions, extra }: { model: QuoteRecordViewModel; acti
               {t('composer.change')}
             </Button>
           </div>
-          <fieldset className="fw-q-colours">
-            <legend className="fw-q-legend">{t('composer.colours')}</legend>
+          <fieldset className="fw-quo-colours">
+            <legend className="fw-quo-legend">{t('composer.colours')}</legend>
             {chosen.colourways
               .filter((colourway) => colourway.status === 'ACTIVE')
               .map((colourway) => (
@@ -174,15 +174,15 @@ function Composer({ model, actions, extra }: { model: QuoteRecordViewModel; acti
                   checked={composer.picked.includes(colourway.id)}
                   onChange={() => actions?.onComposerToggle?.(colourway.id)}
                   label={
-                    <span className="fw-q-inline">
-                      {colourway.colour?.hex && <span className="fw-q-swatch" style={{ background: colourway.colour.hex }} aria-hidden />}
+                    <span className="fw-quo-inline">
+                      {colourway.colour?.hex && <span className="fw-quo-swatch" style={{ background: colourway.colour.hex }} aria-hidden />}
                       {colourway.code} · {colourway.name}
                     </span>
                   }
                 />
               ))}
           </fieldset>
-          {chosen.revisionState !== 'RELEASED' && <p className="fw-q-hint">{t(chosen.revisionState === 'DRAFT' ? 'composer.estimate' : 'composer.noCost')}</p>}
+          {chosen.revisionState !== 'RELEASED' && <p className="fw-quo-hint">{t(chosen.revisionState === 'DRAFT' ? 'composer.estimate' : 'composer.noCost')}</p>}
           <div>
             <Button size="sm" variant="primary" heldReason={held} onClick={() => actions?.onComposerAdd?.()}>
               <Plus size={14} aria-hidden /> {t('composer.add', { count: composer.picked.length })}
@@ -219,7 +219,7 @@ function StyleBlockCard({ block, quote, model, actions, editable, depthItems = [
     return {
       id: colour.key,
       cells: [
-        <span key="c" className="fw-q-cell">
+        <span key="c" className="fw-quo-cell">
           {colour.label}
         </span>,
         line ? String(line.quantity) : '0',
@@ -228,7 +228,7 @@ function StyleBlockCard({ block, quote, model, actions, editable, depthItems = [
             <Input
               key={`p-${line?.unitPrice ?? typedPrice ?? ''}`}
               size="sm"
-              fieldClassName="fw-q-price"
+              fieldClassName="fw-quo-price"
               inputMode="decimal"
               aria-label={t('lines.priceOf', { colour: colour.label })}
               defaultValue={typedPrice ?? line?.unitPrice ?? ''}
@@ -254,7 +254,7 @@ function StyleBlockCard({ block, quote, model, actions, editable, depthItems = [
         ...(model.grains.margin
           ? [
               line && line.marginPct !== undefined ? (
-                <span key="m" className="fw-q-inline fw-money" /* N18: hides with the amounts */>
+                <span key="m" className="fw-quo-inline fw-money" /* N18: hides with the amounts */>
                   {percent(line.marginPct, locale)}
                   {tone === 'warning' || tone === 'danger' ? <Tag tone={tone}>{t('lines.belowFloor')}</Tag> : null}
                 </span>
@@ -269,13 +269,13 @@ function StyleBlockCard({ block, quote, model, actions, editable, depthItems = [
   const columns = [t('lines.col.colour'), t('lines.col.pieces'), t(quote.current.priceBasis === 'GROSS' ? 'lines.col.unitGross' : 'lines.col.unitNet'), t('lines.col.list'), t('lines.col.net'), ...(model.grains.cost ? [t('lines.col.unitCost')] : []), ...(model.grains.margin ? [t('lines.col.margin')] : [])]
 
   return (
-    <Card padded className="fw-q-block">
-      <div className="fw-q-block-head">
-        <div className="fw-q-block-title">
-          <h3 className="fw-q-h3">
+    <Card padded className="fw-quo-block">
+      <div className="fw-quo-block-head">
+        <div className="fw-quo-block-title">
+          <h3 className="fw-quo-h3">
             {block.code} · {block.name}
           </h3>
-          <span className="fw-q-tags">
+          <span className="fw-quo-tags">
             {revision ? (
               <Tag tone={revision.status === 'RELEASED' ? 'success' : 'warning'}>{t(revision.status === 'RELEASED' ? 'lines.revReleased' : 'lines.revEstimate', { revision: revision.revision })}</Tag>
             ) : block.lines.length > 0 ? (
@@ -302,7 +302,7 @@ function StyleBlockCard({ block, quote, model, actions, editable, depthItems = [
           />
         )}
       </div>
-      <div className="fw-q-gridbox">
+      <div className="fw-quo-gridbox">
       {editable ? (
         <SizeGridEditor colours={shape.colours} sizes={shape.sizes} value={value} onChange={(next) => actions?.onCells?.(block.styleId, next)} issues={issues} caption={t('grid.captionOf', { style: block.code })} locale={INTL_LOCALE[locale]} copy={copy} />
       ) : (
@@ -334,7 +334,7 @@ function StyleBlockCard({ block, quote, model, actions, editable, depthItems = [
             </>
           }
         >
-          <p className="fw-q-hint">{t('lines.removeBody', { count: block.lines.length })}</p>
+          <p className="fw-quo-hint">{t('lines.removeBody', { count: block.lines.length })}</p>
         </Modal>
       )}
     </Card>
@@ -369,16 +369,16 @@ export function SummaryRail({ quote, model, actions, step }: { quote: QuoteDetai
   ]
   const shortcut = step.step === 'send' ? 'action.send' : step.step === 'askApproval' ? 'action.ask' : null
   return (
-    <div className="fw-q-rail">
+    <div className="fw-quo-rail">
       <Card padded>
-        <h2 className="fw-q-h2">{t('summary.title')}</h2>
+        <h2 className="fw-quo-h2">{t('summary.title')}</h2>
         <div aria-live="polite">
           <KeyValue dense labelCase="sentence" items={items.map(({ label, value }) => ({ label, value }))} />
         </div>
         {model.grains.margin && (
-          <div className={`fw-q-meter tone-${tone ?? 'neutral'}`}>
-            <span className="fw-q-meter-label">{t('summary.margin')}</span>
-            <span className="fw-q-meter-value fw-money" /* N18: the margin figures hide with the amounts */>
+          <div className={`fw-quo-meter tone-${tone ?? 'neutral'}`}>
+            <span className="fw-quo-meter-label">{t('summary.margin')}</span>
+            <span className="fw-quo-meter-value fw-money" /* N18: the margin figures hide with the amounts */>
               {current.marginPct === null || current.marginPct === undefined
                 ? t('summary.marginUnknown')
                 : tone === 'success'
@@ -387,11 +387,11 @@ export function SummaryRail({ quote, model, actions, step }: { quote: QuoteDetai
             </span>
           </div>
         )}
-        <p className="fw-q-rail-approval">
+        <p className="fw-quo-rail-approval">
           {/* B-CP-012: no readable reason (Sales: the margin floor is the margin grain's) → "Needs approval" alone. */}
           {quote.approval.needed ? t(needsApprovalKey(reasons, 'summary'), { reasons }) : t('summary.noApproval')}
         </p>
-        {current.validUntil && <p className="fw-q-hint">{t('summary.validUntil', { date: new Intl.DateTimeFormat(INTL_LOCALE[locale], { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${current.validUntil}T00:00:00Z`)) })}</p>}
+        {current.validUntil && <p className="fw-quo-hint">{t('summary.validUntil', { date: new Intl.DateTimeFormat(INTL_LOCALE[locale], { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${current.validUntil}T00:00:00Z`)) })}</p>}
         <QuoteTrail quote={quote} model={model} />
         {shortcut && (
           <Button
@@ -404,7 +404,7 @@ export function SummaryRail({ quote, model, actions, step }: { quote: QuoteDetai
           </Button>
         )}
         {quote.issues.filter((issue) => issue.severity !== 'INFO').length > 0 && (
-          <ul className="fw-q-issues" aria-label={t('summary.issues')}>
+          <ul className="fw-quo-issues" aria-label={t('summary.issues')}>
             {quote.issues
               .filter((issue) => issue.severity !== 'INFO')
               .map((issue, index) => (
@@ -434,7 +434,7 @@ function QuoteTrail({ quote, model }: { quote: QuoteDetail; model: QuoteRecordVi
   return (
     <div className="fw-q-trail">
       {madeFrom && (
-        <p className="fw-q-hint">
+        <p className="fw-quo-hint">
           {model.readsRequests ? (
             <Link href={`${model.prefix}/sales/incoming/${encodeURIComponent(madeFrom.inquiryId)}`}>
               <Inbox size={12} aria-hidden /> {t('record.madeFrom', { number: madeFrom.number })}
@@ -444,10 +444,10 @@ function QuoteTrail({ quote, model }: { quote: QuoteDetail; model: QuoteRecordVi
           )}
         </p>
       )}
-      {sees && <p className="fw-q-hint">{t('record.customerSees', { state: customerSeesWords(sees, locale) })}</p>}
-      {withdrawn && <p className="fw-q-hint">{withdrawn.at ? t('record.requestWithdrawnOn', { date: formatDate(withdrawn.at, { locale }) }) : t('record.requestWithdrawn')}</p>}
+      {sees && <p className="fw-quo-hint">{t('record.customerSees', { state: customerSeesWords(sees, locale) })}</p>}
+      {withdrawn && <p className="fw-quo-hint">{withdrawn.at ? t('record.requestWithdrawnOn', { date: formatDate(withdrawn.at, { locale }) }) : t('record.requestWithdrawn')}</p>}
       {madeOrder && (
-        <p className="fw-q-hint">
+        <p className="fw-quo-hint">
           {model.orders?.view ? (
             <Link href={`${model.prefix}/sales/orders/${encodeURIComponent(madeOrder.id)}`}>{t(madeOrder.cancelled ? 'record.orderCancelled' : 'record.order', { number: madeOrder.number })}</Link>
           ) : (
@@ -466,10 +466,10 @@ function ListPriceCell({ line, currency, editable, onUseList }: { line: QuoteLin
   const locale = useLocale()
   if (!line) return <span>—</span>
   const state = listPriceState(line)
-  if (state === 'noList') return <span className="fw-q-hint">{t('lines.noList')}</span>
+  if (state === 'noList') return <span className="fw-quo-hint">{t('lines.noList')}</span>
   const pct = offListPct(line)
   return (
-    <span className="fw-q-inline">
+    <span className="fw-quo-inline">
       {unitPrice(line.listUnitPrice, currency, locale)}
       {state !== 'atList' && pct && <Tag tone={state === 'below' ? 'warning' : 'info'}>{t(state === 'below' ? 'lines.belowList' : 'lines.aboveList', { pct: percent(String(Math.abs(Number(pct))), locale) })}</Tag>}
       {state !== 'atList' && editable && (

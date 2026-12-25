@@ -297,7 +297,7 @@ function Pricing({ model, actions }: { model: PricingByLineModel; actions?: Pric
             ) : undefined
           }
         />
-        <p className="fw-q-hint">{t(editable ? 'pricing.howEdit' : 'pricing.howOpen')}</p>
+        <p className="fw-quo-hint">{t(editable ? 'pricing.howEdit' : 'pricing.howOpen')}</p>
       </Card>
       {model.manual && <ManualChange model={model.manual} actions={actions?.manual} />}
     </div>

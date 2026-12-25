@@ -41,11 +41,11 @@ const columnLine = (text: string, colId: string): string => text.split('\n').fin
 describe('owr-gh-s2-s4v-warehouse — the wrapping cell of the warehouse lists', () => {
   it('a grown cell keeps 4 px off its rules; a first line that wraps, and every second line of a grown cell, wrap whole words', () => {
     const css = source('../_shared/stock/stock.css')
-    expect(css).toMatch(/\.fw-st-cell\.fw-st-grow \{\n {2}padding-block: var\(--nds-space-4\);\n\}/)
-    expect(css).toMatch(/\.fw-st-wrap,\n\.fw-st-grow > \.fw-st-sub \{\n {2}white-space: normal;\n {2}overflow-wrap: break-word;\n\}/)
+    expect(css).toMatch(/\.fw-stock-cell\.fw-stock-grow \{\n {2}padding-block: var\(--nds-space-4\);\n\}/)
+    expect(css).toMatch(/\.fw-stock-wrap,\n\.fw-stock-grow > \.fw-stock-sub \{\n {2}white-space: normal;\n {2}overflow-wrap: break-word;\n\}/)
     // The one-line kinds are as they were.
-    expect(css).toMatch(/\.fw-st-ellipsis \{\n {2}overflow: hidden;\n {2}text-overflow: ellipsis;\n {2}white-space: nowrap;\n\}/)
-    expect(css).toMatch(/\.fw-st-sub \{[^}]*white-space: nowrap;\n\}/)
+    expect(css).toMatch(/\.fw-stock-ellipsis \{\n {2}overflow: hidden;\n {2}text-overflow: ellipsis;\n {2}white-space: nowrap;\n\}/)
+    expect(css).toMatch(/\.fw-stock-sub \{[^}]*white-space: nowrap;\n\}/)
   })
 })
 
@@ -55,26 +55,26 @@ describe('owr-gh-s2-s4v-warehouse — Stock, Counts, a count (V12-P01/P28, P02, 
     for (const id of ['material', 'quality', 'location']) expect(columnLine(view, id), id).toContain('autoHeight: true')
     for (const id of ['lot', 'onHand', 'inTransit', 'reserved', 'held', 'available']) expect(columnLine(view, id), id).not.toContain('autoHeight')
     expect(minWidths(view, "{ colId: 'material'", 'cellRenderer: AvailableCell }')).toEqual({ material: 190, lot: 165, quality: 160, location: 120, onHand: 155, inTransit: 110, reserved: 120, held: 125, available: 125 })
-    expect(view).toContain('<span className="fw-st-cell fw-st-grow">\n          <span className="fw-st-wrap" title={`${data.item.code} · ${data.item.name}`}>')
-    expect(view).toContain('<span className="fw-st-cell fw-st-grow">\n          <span className="fw-stk-pills">')
+    expect(view).toContain('<span className="fw-stock-cell fw-stock-grow">\n          <span className="fw-stock-wrap" title={`${data.item.code} · ${data.item.name}`}>')
+    expect(view).toContain('<span className="fw-stock-cell fw-stock-grow">\n          <span className="fw-stk-pills">')
     // The place's code keeps one line (a code never breaks at its hyphen); its name under it wraps.
-    expect(view).toContain('<span className="fw-st-cell fw-st-grow">\n          <span className="fw-st-ellipsis">{data.location.code}</span>')
+    expect(view).toContain('<span className="fw-stock-cell fw-stock-grow">\n          <span className="fw-stock-ellipsis">{data.location.code}</span>')
   })
 
   it('Counts: the scope wraps and the row grows; Kind keeps its 140', () => {
     const view = source('./counts/list/view/CountsListView.tsx')
     expect(columnLine(view, 'scope')).toContain('minWidth: 220, flex: 1.7, autoHeight: true, cellRenderer: ScopeCell')
     expect(columnLine(view, 'kind')).toContain('minWidth: 140')
-    expect(view).toContain('<span className="fw-st-cell fw-st-grow" title={scope}>\n          <span className="fw-st-wrap">{scope}</span>')
+    expect(view).toContain('<span className="fw-stock-cell fw-stock-grow" title={scope}>\n          <span className="fw-stock-wrap">{scope}</span>')
   })
 
   it('a count: the material, the team and the state wrap and the row grows to a found line\'s three lines; the widths stay', () => {
     const view = source('./counts/record/view/LinesTab.tsx')
     for (const id of ['material', 'by', 'state']) expect(columnLine(view, id), id).toContain('autoHeight: true')
     expect(minWidths(view, "{ colId: 'seq'", 'actionsColumn<CountLine>({')).toEqual({ seq: 70, place: 140, material: 190, tag: 130, expected: 110, unit: 90, by: 140, state: 160 })
-    expect(view).toContain('<span className="fw-st-cell fw-st-grow" title={`${data.item.code} · ${data.item.name}`}>\n          <span className="fw-st-wrap">')
-    expect(view).toContain('<span className="fw-st-cell fw-st-grow" title={value.countTeam ?? undefined}>\n          <span className="fw-st-wrap">')
-    expect(view).toContain('<span className="fw-st-cell fw-st-grow">\n          <span>\n            <Pill tone={save?.state === \'failed\'')
+    expect(view).toContain('<span className="fw-stock-cell fw-stock-grow" title={`${data.item.code} · ${data.item.name}`}>\n          <span className="fw-stock-wrap">')
+    expect(view).toContain('<span className="fw-stock-cell fw-stock-grow" title={value.countTeam ?? undefined}>\n          <span className="fw-stock-wrap">')
+    expect(view).toContain('<span className="fw-stock-cell fw-stock-grow">\n          <span>\n            <Pill tone={save?.state === \'failed\'')
   })
 })
 
@@ -86,7 +86,7 @@ describe('owr-gh-s2-s4v-warehouse — Locations (V12-P06)', () => {
     expect(sum(widths) + ACTIONS_MENU).toBeLessThanOrEqual(ROOM_1440)
     expect(columnLine(view, 'place')).toContain('autoHeight: true')
     expect(columnLine(view, 'kind')).toContain('wrapText: true, autoHeight: true')
-    expect(view).toContain('<Link className="fw-st-link fw-st-wrap" href={recordHref(data.location)}>')
+    expect(view).toContain('<Link className="fw-stock-link fw-stock-wrap" href={recordHref(data.location)}>')
     expect(source('./locations/locations.css')).toMatch(/\.fw-lc-place \{[^}]*padding-block: var\(--nds-space-4\);\n\}/)
   })
 })
@@ -101,8 +101,8 @@ describe('owr-gh-s2-s4v-warehouse — Lots & traceability and a lot (V12-P08, P0
     // 16 mono characters at ~6.6 px ("PROTO-LOT-KAN-01") + the 2 × 14 px padding; "Work orders" with its menu.
     expect(widths.lot).toBeGreaterThanOrEqual(Math.ceil(16 * 6.6) + 28)
     for (const id of ['material', 'supplier', 'received', 'quality']) expect(columnLine(view, id), id).toContain('autoHeight: true')
-    expect(view).toContain('<span className="fw-st-cell fw-st-grow" title={`${main}\\n${sub}`}>\n          <span className="fw-st-wrap">{main}</span>')
-    expect(view).toContain('<span className="fw-st-cell fw-st-grow">\n          <span className="fw-st-wrap" title={data.supplier?.name ?? undefined}>')
+    expect(view).toContain('<span className="fw-stock-cell fw-stock-grow" title={`${main}\\n${sub}`}>\n          <span className="fw-stock-wrap">{main}</span>')
+    expect(view).toContain('<span className="fw-stock-cell fw-stock-grow">\n          <span className="fw-stock-wrap" title={data.supplier?.name ?? undefined}>')
   })
 
   it('the documents tile reads its count on a view with no rows too (the counts are the site\'s): never "—" beside another view\'s "0"', () => {
@@ -118,8 +118,8 @@ describe('owr-gh-s2-s4v-warehouse — Lots & traceability and a lot (V12-P08, P0
   it('a lot: the hold\'s reason is drawn whole, its own line wrapping under the hold', () => {
     const view = lotScreen.view as ComponentType<{ model: unknown }>
     const html = renderView(view, lotScreen.cases.find((item) => item.id === 'quality-tab')!.model)
-    expect(html).toContain('<span class="fw-st-sub fw-wl-note">Venature da verificare con la conceria</span>')
-    expect(source('./lots/shared/warehouse-lots.css')).toMatch(/\.fw-st-sub\.fw-wl-note \{\n {2}white-space: normal;\n {2}overflow-wrap: break-word;\n\}/)
+    expect(html).toContain('<span class="fw-stock-sub fw-wl-note">Venature da verificare con la conceria</span>')
+    expect(source('./lots/shared/warehouse-lots.css')).toMatch(/\.fw-stock-sub\.fw-wl-note \{\n {2}white-space: normal;\n {2}overflow-wrap: break-word;\n\}/)
   })
 })
 
@@ -134,7 +134,7 @@ describe('owr-gh-s2-s4v-warehouse — Movements, Our warehouses, Picking & kits 
     // "PROTO-LOT-KAN-01": 16 characters at ~8.1 px + the padding.
     expect(widths.lot).toBeGreaterThanOrEqual(Math.ceil(16 * 8.1) + 28)
     expect(columnLine(view, 'material')).toContain('autoHeight: true')
-    expect(view).toContain('<span className="fw-st-cell fw-st-grow">\n          <span className="fw-st-wrap" title={`${data.item.code} · ${data.item.name}`}>')
+    expect(view).toContain('<span className="fw-stock-cell fw-stock-grow">\n          <span className="fw-stock-wrap" title={`${data.item.code} · ${data.item.name}`}>')
   })
 
   it('Our warehouses: the shipment\'s number goes to the next line whole', () => {
@@ -146,7 +146,7 @@ describe('owr-gh-s2-s4v-warehouse — Movements, Our warehouses, Picking & kits 
   it('Picking & kits: the kit\'s chips wrap and the row grows; the widths stay (Style keeps its room)', () => {
     const view = source('./picking/list/view/PickingListView.tsx')
     expect(columnLine(view, 'kit')).toContain("minWidth: 120, flex: 0.8, autoHeight: true, cellRenderer: KitCell")
-    expect(view).toContain('<span className="fw-st-cell fw-st-grow">\n          <span className="fw-pk-chips">\n            <KitPill status={data.kit.status} />')
+    expect(view).toContain('<span className="fw-stock-cell fw-stock-grow">\n          <span className="fw-pk-chips">\n            <KitPill status={data.kit.status} />')
     expect(view).not.toContain("{' '}\n                <Tag tone=\"success\"")
     expect(source('./picking/picking.css')).toMatch(/\.fw-pk-chips \{\n {2}display: flex;\n {2}flex-wrap: wrap;\n {2}align-items: center;\n {2}gap: var\(--nds-space-4\);\n {2}min-width: 0;\n\}/)
   })

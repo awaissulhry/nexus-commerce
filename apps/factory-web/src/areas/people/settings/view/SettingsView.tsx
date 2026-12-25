@@ -95,8 +95,8 @@ export function SectionState<T>({ read, title, onRetry, lines = 5, children }: {
   if (read.status === 'ready') return <>{children(read.value)}</>
   if (read.status === 'loading') {
     return (
-      <div className="fw-ps-stack" aria-busy="true">
-        <p className="fw-ps-hint" role="status">
+      <div className="fw-pset-stack" aria-busy="true">
+        <p className="fw-pset-hint" role="status">
           <Spinner size={14} /> {t('section.loading', { section: title })}
         </p>
         {Array.from({ length: lines }, (_, index) => (
@@ -120,10 +120,10 @@ export function SectionState<T>({ read, title, onRetry, lines = 5, children }: {
 
 export function CardHead({ title, purpose, side }: { title: string; purpose: string; side?: ReactNode }) {
   return (
-    <div className="fw-ps-cardhead">
+    <div className="fw-pset-cardhead">
       <div>
         <h2>{title}</h2>
-        <p className="fw-ps-hint">{purpose}</p>
+        <p className="fw-pset-hint">{purpose}</p>
       </div>
       {side}
     </div>
@@ -189,12 +189,12 @@ function Page({ model, actions }: { model: SettingsModel; actions?: SettingsActi
           }
         />
       )}
-      <div className="fw-ps-grid">
+      <div className="fw-pset-grid">
         <RuleCard id="rounding">{can.attendance && <RoundingCard model={model} actions={actions} />}</RuleCard>
         <PageOnly>{can.limits && <LimitsCard model={model} actions={actions} />}</PageOnly>
       </div>
       {(can.payroll || can.review) && (
-        <div className="fw-ps-grid">
+        <div className="fw-pset-grid">
           <PageOnly>{can.payroll && <PayrollCard model={model} {...(actions?.payroll ? { actions: actions.payroll } : {})} />}</PageOnly>
           <RuleCard id="review">{can.review && <ReviewCard model={model} {...(actions?.review ? { actions: actions.review } : {})} />}</RuleCard>
         </div>
@@ -202,7 +202,7 @@ function Page({ model, actions }: { model: SettingsModel; actions?: SettingsActi
       <PageOnly>{can.attendance && <AbsenceCard model={model} {...(actions?.codes ? { actions: actions.codes } : {})} onRetry={() => actions?.onRetry?.('absence')} />}</PageOnly>
       <RuleCard id={switchesOnly ? 'switches' : 'privacy'}>{can.privacy && <PrivacyCard model={model} switchesOnly={switchesOnly} {...(actions?.privacy ? { actions: actions.privacy } : {})} onRetry={() => actions?.onRetry?.('privacy')} />}</RuleCard>
       {switchesOnly && (
-        <p className="fw-ps-hint">
+        <p className="fw-pset-hint">
           <Link href={`${model.prefix}/people/settings`}>{t('band.whole')}</Link>
         </p>
       )}
@@ -244,7 +244,7 @@ function RoundingCard({ model, actions }: { model: SettingsModel; actions?: Sett
   const manage = model.can.manageAttendance
   return (
     <Card padded>
-      <div className="fw-ps-stack">
+      <div className="fw-pset-stack">
         <CardHead title={t('rounding.title')} purpose={t('rounding.purpose')} />
         <SectionState read={read} title={t('rounding.title')} onRetry={() => actions?.onRetry?.('rounding')}>
           {(value) => {
@@ -255,7 +255,7 @@ function RoundingCard({ model, actions }: { model: SettingsModel; actions?: Sett
             return (
               <>
                 {problem && <Banner tone="danger" title={say(problem) ?? ''} />}
-                <div className="fw-ps-fields">
+                <div className="fw-pset-fields">
                   <Field label={t('rounding.early')} hint={t('rounding.earlyHint')}>
                     <Toggle checked={values.earlyClockInFromShiftStart} disabled={!manage} aria-label={t('rounding.early')} onChange={(next) => change({ earlyClockInFromShiftStart: next })} />
                   </Field>
@@ -272,13 +272,13 @@ function RoundingCard({ model, actions }: { model: SettingsModel; actions?: Sett
                     <SegmentedControl ariaLabel={t('rounding.round')} value={String(values.roundingMinutes)} disabled={!manage} onChange={(next) => change({ roundingMinutes: Number(next) })} options={ROUNDING_CHOICES.map((choice) => ({ value: String(choice), label: choice === 0 ? t('rounding.roundNone') : t('rounding.roundMinutes', { count: choice }) }))} size="sm" />
                   </Field>
                   <Field label={t('rounding.auto')} hint={t('rounding.autoHint')}>
-                    <span className="fw-ps-row">
+                    <span className="fw-pset-row">
                       <Toggle checked={values.autoClockOutAfterMinutes !== null} disabled={!manage} aria-label={t('rounding.autoToggle')} onChange={(next) => change({ autoClockOutAfterMinutes: next ? 15 : null })} />
                       {values.autoClockOutAfterMinutes !== null && <NumberStepper value={values.autoClockOutAfterMinutes} min={0} max={720} step={5} suffix={t('common.min')} disabled={!manage} onChange={(next) => change({ autoClockOutAfterMinutes: next })} />}
                     </span>
                   </Field>
                 </div>
-                <div className="fw-ps-example">
+                <div className="fw-pset-example">
                   <h3>{t('rounding.example')}</h3>
                   <ul>
                     {exampleOf(values).map((line) => (
@@ -286,7 +286,7 @@ function RoundingCard({ model, actions }: { model: SettingsModel; actions?: Sett
                     ))}
                   </ul>
                 </div>
-                {!manage && <p className="fw-ps-hint">{t('held.noAttendance')}</p>}
+                {!manage && <p className="fw-pset-hint">{t('held.noAttendance')}</p>}
                 {changes > 0 && <EditModeBar message={t('card.unsaved')} count={changes} busy={busy} applyHeldReason={held ? t(held) : null} saveShortcut onDiscard={() => actions?.onRoundingDiscard?.()} onApply={() => actions?.onRoundingSave?.()} />}
               </>
             )
@@ -307,8 +307,8 @@ function LimitsCard({ model, actions }: { model: SettingsModel; actions?: Settin
   const { read, drafts, busy, problem, scopeName } = model.limits
   return (
     <Card padded>
-      <div className="fw-ps-stack">
-        <CardHead title={t('limits.title')} purpose={t('limits.purpose')} side={<span className="fw-ps-hint">{scopeName ? t('limits.forSite', { name: scopeName }) : t('limits.forCompany')}</span>} />
+      <div className="fw-pset-stack">
+        <CardHead title={t('limits.title')} purpose={t('limits.purpose')} side={<span className="fw-pset-hint">{scopeName ? t('limits.forSite', { name: scopeName }) : t('limits.forCompany')}</span>} />
         <SectionState read={read} title={t('limits.title')} lines={8} onRetry={() => actions?.onRetry?.('limits')}>
           {(value) => {
             const changed = limitsChanged(value.limits, drafts)
@@ -318,8 +318,8 @@ function LimitsCard({ model, actions }: { model: SettingsModel; actions?: Settin
               <>
                 {problem && <Banner tone="danger" title={say(problem) ?? ''} />}
                 {model.limits.waitingScope && <Banner tone="info" title={t('limits.waitingScope')} />}
-                {!manage && <p className="fw-ps-hint">{t('held.noLimits')}</p>}
-                <div className="fw-ps-limits">
+                {!manage && <p className="fw-pset-hint">{t('held.noLimits')}</p>}
+                <div className="fw-pset-limits">
                   {LIMIT_ORDER.map((kind) => {
                     const entry = value.limits.find((item) => item.kind === kind)
                     const draft = drafts[kind]
@@ -327,14 +327,14 @@ function LimitsCard({ model, actions }: { model: SettingsModel; actions?: Settin
                     const held = limitHeld(draft)
                     const set = (patch: Partial<LimitDraft>) => actions?.onLimit?.(kind, patch)
                     return (
-                      <section key={kind} className="fw-ps-limit" aria-labelledby={`fw-ps-limit-${kind}`}>
-                        <div className="fw-ps-cardhead">
+                      <section key={kind} className="fw-pset-limit" aria-labelledby={`fw-ps-limit-${kind}`}>
+                        <div className="fw-pset-cardhead">
                           <h3 id={`fw-ps-limit-${kind}`}>{t(`limits.kind.${kind}`)}</h3>
-                          <span className="fw-ps-row">
+                          <span className="fw-pset-row">
                             <LawRef law={entry.law.legalReference} plain={t('limits.lawValue', { hours: lawHours(kind) })} labels={ds.lawRef} />
                           </span>
                         </div>
-                        <div className="fw-ps-fields">
+                        <div className="fw-pset-fields">
                           <Field label={t(`limits.value.${kind}`)} error={held === 'limits.problem.limitMinutes' ? t(held) : undefined}>
                             <NumberStepper value={draft.hours} min={0.5} step={kind === 'OVERTIME_YEARLY_CAP' ? 10 : 0.5} suffix={t('common.hours')} disabled={!manage} onChange={(next) => set({ hours: next })} />
                           </Field>
@@ -364,7 +364,7 @@ function LimitsCard({ model, actions }: { model: SettingsModel; actions?: Settin
                           {manage ? (
                             <MultiSelect ariaLabel={t('limits.alerted')} size="sm" searchable searchPlaceholder={t('limits.alertedSearch')} placeholder={t('limits.alertedNone')} options={value.roles.map((role) => ({ value: role.key, label: roleName(role) }))} value={draft.alertRoles} onChange={(next) => set({ alertRoles: next })} formatLabel={(keys) => (keys.length === 0 ? t('limits.alertedNone') : keys.map((key) => roleName({ key, name: value.roles.find((role) => role.key === key)?.name ?? key })).join(', '))} />
                           ) : (
-                            <p className="fw-ps-value">{draft.alertRoles.length === 0 ? t('limits.alertedNone') : draft.alertRoles.map((key) => roleName({ key, name: value.roles.find((role) => role.key === key)?.name ?? key })).join(', ')}</p>
+                            <p className="fw-pset-value">{draft.alertRoles.length === 0 ? t('limits.alertedNone') : draft.alertRoles.map((key) => roleName({ key, name: value.roles.find((role) => role.key === key)?.name ?? key })).join(', ')}</p>
                           )}
                         </Field>
                         {entry.own && manage && (

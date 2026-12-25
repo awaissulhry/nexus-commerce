@@ -308,7 +308,7 @@ function GroupHead({ words, count }: { words: string; count: number }) {
 const WAIT_ICONS: Readonly<Record<WaitIcon, LucideIcon>> = { swap: ArrowLeftRight, pause: Pause, image: ImageIcon, pencil: Pencil, usercheck: UserCheck, file: File, bank: Banknote, alert: TriangleAlert, undo: Undo2, hourglass: Hourglass, printer: Printer, truck: Truck, package: Package, tag: TagIcon, check: Check }
 function RowIcon({ icon }: { icon: WaitIcon }) {
   const Icon = WAIT_ICONS[icon]
-  return <Icon className="fw-oc-row-ic" aria-hidden />
+  return <Icon className="fw-oc-crow-ic" aria-hidden />
 }
 
 // ---- F-OC-102: one row — words | detail | who + age | one door (the door only for who acts; the others read who does it) ----
@@ -365,27 +365,27 @@ function WaitingItemRow({ item, order, model, actions, asOf, when, anchors = tru
   // ---- end F-OC-103
   const recordHref = `${model.prefix}/sales/orders/${order.id}`
   return (
-    <div className={item.mine && !quiet && model.flow ? 'fw-oc-row is-mine' : 'fw-oc-row'} id={anchors ? (item.anchor ?? undefined) : undefined} tabIndex={anchors && item.anchor ? -1 : undefined}>
+    <div className={item.mine && !quiet && model.flow ? 'fw-oc-crow is-mine' : 'fw-oc-crow'} id={anchors ? (item.anchor ?? undefined) : undefined} tabIndex={anchors && item.anchor ? -1 : undefined}>
       {model.flow ? <RowIcon icon={waitIconOf(row)} /> : null}
-      <div className="fw-oc-row-h">
+      <div className="fw-oc-crow-h">
         <b>{words}</b>
         {approval && !pWords && <Pill tone="warning">{ra(`status.${approval.status}`)}</Pill>}
         {late !== null && <Tag tone="danger">{t('changesTab.row.late', { count: late })}</Tag>}
       </div>
-      <div className="fw-oc-row-x">
+      <div className="fw-oc-crow-x">
         {detail.map((line) => (
           <span key={line.key} className={line.quote ? 'fw-oc-q' : undefined}>
             {line.text}
           </span>
         ))}
       </div>
-      <div className="fw-oc-row-m">
+      <div className="fw-oc-crow-m">
         {/* owr-s2-waits2 (L-6; P waitingGroups `your turn`): the real page says P's word, lower case. */}
         {item.mine && !quiet ? model.flow ? <span className="fw-oc-turn">{t('waits.yourTurn')}</span> : <Tag tone="warning">{a('customerRequest.next.state.yourTurn')}</Tag> : null}
         {item.who && <span>{t(item.who.key, item.who.params)}</span>}
         <RowAge since={row.since} asOf={asOf} />
       </div>
-      <div className="fw-oc-row-d">
+      <div className="fw-oc-crow-d">
         {readOnly ? null : item.face === 'request' ? (
           <>
             {/* Answer… opens the ONE review window on this page — only for the team that answers the kind (the others read who does). */}
@@ -448,12 +448,12 @@ function StillItemRow({ item, order, model, actions, asOf, when, anchors = true,
   const recordHref = `${model.prefix}/sales/orders/${order.id}`
   const anchor = anchors && row.ref ? `still-${row.kind}-${row.ref.id}` : undefined
   return (
-    <div className="fw-oc-row" id={anchor} tabIndex={anchor ? -1 : undefined}>
+    <div className="fw-oc-crow" id={anchor} tabIndex={anchor ? -1 : undefined}>
       {model.flow ? <RowIcon icon="hourglass" /> : null /* owr-s2-waits2 (L-6): an accepted change's step has no P row: P's waiting icon */}
-      <div className="fw-oc-row-h">
+      <div className="fw-oc-crow-h">
         <b>{words}</b>
       </div>
-      <div className="fw-oc-row-x">
+      <div className="fw-oc-crow-x">
         {/* B-OC-007: the workshop told by itself when this change is applied — its sub-line, never a row of its own. */}
         {item.workshops.map((workshop, index) => (
           <span key={workshop.ref?.id ?? index} className="fw-oc-q">
@@ -461,13 +461,13 @@ function StillItemRow({ item, order, model, actions, asOf, when, anchors = true,
           </span>
         ))}
       </div>
-      <div className="fw-oc-row-m">
+      <div className="fw-oc-crow-m">
         {row.mayAct && <Tag tone="warning">{a('customerRequest.next.state.yourTurn')}</Tag>}
         {/* fx6 (walk 4, L1): a work-order change says who decides and since when — the same words for every reader. */}
         {row.kind === 'WORK_ORDER_CHANGE' ? <span>{t('changesTab.still.waitsPlanner', { when: when(row.since) })}</span> : team && <span>{said(team, locale)}</span>}
         <RowAge since={row.since} asOf={asOf} />
       </div>
-      <div className="fw-oc-row-d">
+      <div className="fw-oc-crow-d">
         {readOnly ? null : row.kind === 'REPROMISE' ? (
           // A new date from planning: THE path is Production › Dates & plan (accepted or declined there, with the dates and the tick).
           <Button size="sm" variant="quiet" asChild>

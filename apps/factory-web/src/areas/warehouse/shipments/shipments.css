@@ -613,11 +613,7 @@ p.fw-sh-hint[role='status'] {
 }
 
 @media print {
-  .fw-topbar,
-  .h10-rail,
-  .fw-office-subheader,
-  .nds-bottombar,
-  .fw-system-banner,
+  .fw-office-page:has(.fw-sh-pack-screen) > .fw-office-subheader,
   .fw-sh-pack-screen {
     display: none !important;
   }

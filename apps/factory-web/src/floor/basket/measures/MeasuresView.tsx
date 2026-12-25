@@ -16,19 +16,19 @@ export function MeasuresView({ state, locale, onPress }: { readonly state: Measu
   const fw = useFloorWords(BASKET_NS)
   const open = typeof state === 'string' ? null : state
   return (
-    <section className="fw-ms">
+    <section className="fw-bmeas">
       <FloorButton size="lg" variant={open ? 'secondary' : 'primary'} block icon={<Ruler />} aria-busy={state === 'reading'} aria-expanded={open !== null} onClick={onPress}>
         {fw(open ? 'measure.hide' : 'measure.show')}
       </FloorButton>
       {state === 'offline' || state === 'failed' ? <p role="alert">{fw(`measure.${state}`)}</p> : null}
       {open && !open.confirmed ? (
-        <p className="fw-ms-open" role="status">
+        <p className="fw-bmeas-open" role="status">
           {fw('measure.notConfirmed')}
         </p>
       ) : null}
       {open && open.measures.length === 0 ? <p role="status">{fw('design.measuresMissing')}</p> : null}
       {open && open.measures.length > 0 ? (
-        <table className="fw-ms-table">
+        <table className="fw-bmeas-table">
           <tbody>
             {open.measures.map((row) => (
               <tr key={row.code}>

@@ -260,23 +260,23 @@ function MeasuresCard({ model, actions, timeZone, readOnly }: { model: GradingMo
     const unit = (uom: string) => t(`stock:uom.${uom}`)
     const WhenCell = ({ data }: ICellRendererParams<MeasureView>) =>
       data ? (
-        <span className="fw-st-cell">
-          <span className="fw-st-num">{formatDateTime(data.measuredAt, place)}</span>
-          <span className="fw-st-sub">{data.latest ? t('hd.measure.latest') : data.incomingInspectionId ? t('hd.measure.atInspection') : ''}</span>
+        <span className="fw-stock-cell">
+          <span className="fw-stock-num">{formatDateTime(data.measuredAt, place)}</span>
+          <span className="fw-stock-sub">{data.latest ? t('hd.measure.latest') : data.incomingInspectionId ? t('hd.measure.atInspection') : ''}</span>
         </span>
       ) : null
     const DeclaredCell = ({ data }: ICellRendererParams<MeasureView>) =>
       data ? (
-        <span className="fw-st-cell">
-          <span className="fw-st-num">{`${quantity(data.declared, locale)} ${unit(data.areaUom)}`}</span>
-          <span className="fw-st-sub">{t(data.declaredFrom === 'TANNERY' ? 'hd.measure.fromTannery' : 'hd.measure.fromReceipt')}</span>
+        <span className="fw-stock-cell">
+          <span className="fw-stock-num">{`${quantity(data.declared, locale)} ${unit(data.areaUom)}`}</span>
+          <span className="fw-stock-sub">{t(data.declaredFrom === 'TANNERY' ? 'hd.measure.fromTannery' : 'hd.measure.fromReceipt')}</span>
         </span>
       ) : null
     const DifferenceCell = ({ data }: ICellRendererParams<MeasureView>) =>
       data ? (
-        <span className="fw-st-cell">
-          <span className="fw-st-num">{`${quantity(data.difference, locale)} ${unit(data.areaUom)}`}</span>
-          <span className="fw-st-sub">{`${quantity(data.differencePercent, locale)} %`}</span>
+        <span className="fw-stock-cell">
+          <span className="fw-stock-num">{`${quantity(data.difference, locale)} ${unit(data.areaUom)}`}</span>
+          <span className="fw-stock-sub">{`${quantity(data.differencePercent, locale)} %`}</span>
         </span>
       ) : null
     const OutcomeCell = ({ data }: ICellRendererParams<MeasureView>) => (data ? <Pill tone={OUTCOME_TONE[data.outcome]}>{t(`hd.measure.outcome.${data.outcome}`)}</Pill> : null)

@@ -156,7 +156,7 @@ function Page({ model, actions, phones }: { model: CallsModel; actions?: CallsAc
 
   if (!model.can.view) {
     return (
-      <div className="fw-cl">
+      <div className="fw-prodcall">
         <Card padded>
           <EmptyState icon={<ShieldOff size={24} aria-hidden />} title={t('page.noAccess.title')} description={t('page.noAccess.body')} />
         </Card>
@@ -172,16 +172,16 @@ function Page({ model, actions, phones }: { model: CallsModel; actions?: CallsAc
   ]
 
   return (
-    <div className="fw-cl">
-      <div className="fw-cl-head">
-        <span className="fw-cl-status" role="status">
+    <div className="fw-prodcall">
+      <div className="fw-prodcall-head">
+        <span className="fw-prodcall-status" role="status">
           {model.asOf ? t('common.updated', { time: formatTime(model.asOf, place) }) : t('common.notYet')}
           {' · '}
           {t(`live.${model.live}`)}
         </span>
         <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('page.more') }} items={more} />
       </div>
-      <p className="fw-cl-visually-hidden" aria-live="polite">
+      <p className="fw-prodcall-visually-hidden" aria-live="polite">
         {model.announcement ?? ''}
       </p>
 
@@ -190,9 +190,9 @@ function Page({ model, actions, phones }: { model: CallsModel; actions?: CallsAc
           tone={model.notice.tone}
           title={say(t, model.notice.words)}
           action={
-            <span className="fw-cl-inline">
+            <span className="fw-prodcall-inline">
               {model.notice.link && (
-                <Link className="fw-cl-link" href={model.notice.link.href}>
+                <Link className="fw-prodcall-link" href={model.notice.link.href}>
                   {say(t, model.notice.link.words)}
                 </Link>
               )}
@@ -204,7 +204,7 @@ function Page({ model, actions, phones }: { model: CallsModel; actions?: CallsAc
         />
       )}
 
-      <section ref={listRef} className="fw-cl-first" aria-label={t('list.label')}>
+      <section ref={listRef} className="fw-prodcall-first" aria-label={t('list.label')}>
         <CallsList model={model} actions={actions} filtered={filtered} selected={selected} onSelected={setSelected} acks={acks} solves={solves} hurtTicked={leftAlone(picked)} />
       </section>
 
@@ -250,7 +250,7 @@ function ChartCard({ model, actions }: { model: CallsModel; actions?: CallsActio
   const ds = useDsLabels()
   const day = model.day
   let body: ReactNode
-  if (!model.site) body = <p className="fw-cl-hint">{t('chart.noSite')}</p>
+  if (!model.site) body = <p className="fw-prodcall-hint">{t('chart.noSite')}</p>
   else if (!day || day.status === 'loading') body = <Skeleton height={220} />
   else if (day.status === 'error')
     body = (
@@ -268,8 +268,8 @@ function ChartCard({ model, actions }: { model: CallsModel; actions?: CallsActio
     const rows = chartRows(day.value, model.chartBy)
     const axes = chartAxes(rows, parts)
     body = (
-      <div className="fw-cl-chart">
-        <figure className="fw-cl-figure" aria-label={t('chart.label', { site: model.site.name })}>
+      <div className="fw-prodcall-chart">
+        <figure className="fw-prodcall-figure" aria-label={t('chart.label', { site: model.site.name })}>
           <PerformanceGraph
             data={rows}
             xKey="hour"
@@ -277,10 +277,10 @@ function ChartCard({ model, actions }: { model: CallsModel; actions?: CallsActio
             right={{ key: 'sofar', label: t('chart.sofar'), axisLabel: t('chart.sofar'), color: chart.actual, axis: 'right', ...axes.right }}
             height={230}
           />
-          <figcaption className="fw-cl-hint">{t('chart.caption', { count: totalCalls(day.value) })}</figcaption>
+          <figcaption className="fw-prodcall-hint">{t('chart.caption', { count: totalCalls(day.value) })}</figcaption>
         </figure>
-        <section className="fw-cl-responses" aria-label={t('chart.responses')}>
-          <h3 className="fw-cl-h3">{t('chart.responses')}</h3>
+        <section className="fw-prodcall-responses" aria-label={t('chart.responses')}>
+          <h3 className="fw-prodcall-h3">{t('chart.responses')}</h3>
           <BarList
             labels={ds.barList}
             label={t('chart.responses')}
@@ -294,15 +294,15 @@ function ChartCard({ model, actions }: { model: CallsModel; actions?: CallsActio
               tone: row.median !== null && row.median >= (model.counts?.waitingMinutes ?? 5) * 60 ? 'warning' : 'neutral',
             }))}
           />
-          <p className="fw-cl-hint">{t('chart.responsesHint')}</p>
+          <p className="fw-prodcall-hint">{t('chart.responsesHint')}</p>
         </section>
       </div>
     )
   }
   return (
-    <Card padded className="fw-cl-card">
-      <div className="fw-cl-card-head">
-        <h2 className="fw-cl-h2">{model.site ? t('chart.title', { site: model.site.name }) : t('chart.titleNoSite')}</h2>
+    <Card padded className="fw-prodcall-card">
+      <div className="fw-prodcall-card-head">
+        <h2 className="fw-prodcall-h2">{model.site ? t('chart.title', { site: model.site.name }) : t('chart.titleNoSite')}</h2>
         <SegmentedControl size="sm" ariaLabel={t('chart.byLabel')} value={model.chartBy} onChange={(value) => actions?.onChartBy?.(value as ChartBy)} options={CHART_BY.map((by) => ({ value: by, label: t(`chart.by.${by}`) }))} />
       </div>
       {body}
@@ -316,9 +316,9 @@ function RoutingCard({ model, settingsHref }: { model: CallsModel; settingsHref:
   const t = useCallsT()
   const types = model.types
   let body: ReactNode
-  if (!model.site) body = <p className="fw-cl-hint">{t('routing.noSite')}</p>
+  if (!model.site) body = <p className="fw-prodcall-hint">{t('routing.noSite')}</p>
   else if (!types || types.status === 'loading') body = <Skeleton height={160} />
-  else if (types.status === 'error') body = <p className="fw-cl-hint">{t(types.problem)}</p>
+  else if (types.status === 'error') body = <p className="fw-prodcall-hint">{t(types.problem)}</p>
   else {
     const rows = routingRows(types.value.types)
     body =
@@ -326,7 +326,7 @@ function RoutingCard({ model, settingsHref }: { model: CallsModel; settingsHref:
         <EmptyState icon={<Users size={22} aria-hidden />} title={t('routing.none.title')} description={t('routing.none.body')} />
       ) : (
         // owr-a-gh-prod-calls-board (V11-P05): a long type name wraps in its own (wider) column, never over the group's.
-        <div className="fw-cl-routing">
+        <div className="fw-prodcall-routing">
         <SummaryTable
           label={t('routing.title')}
           columns={[t('routing.col.type'), t('routing.col.group'), t('routing.col.members')]}
@@ -337,12 +337,12 @@ function RoutingCard({ model, settingsHref }: { model: CallsModel; settingsHref:
             id: type.id,
             cells: [
               <TypeCell key="type" type={type} withKind={false} />,
-              <span key="group" className="fw-cl-cell">
+              <span key="group" className="fw-prodcall-cell">
                 <span>{type.responder.team ? type.responder.team.name : t('routing.leaders')}</span>
-                {type.responder.team && !type.responder.team.active && <span className="fw-cl-sub">{t('routing.archived')}</span>}
-                {type.escalateAfterMinutes !== null && <span className="fw-cl-sub">{t('routing.escalate', { minutes: type.escalateAfterMinutes })}</span>}
+                {type.responder.team && !type.responder.team.active && <span className="fw-prodcall-sub">{t('routing.archived')}</span>}
+                {type.escalateAfterMinutes !== null && <span className="fw-prodcall-sub">{t('routing.escalate', { minutes: type.escalateAfterMinutes })}</span>}
               </span>,
-              <span key="members" className="fw-cl-num">
+              <span key="members" className="fw-prodcall-num">
                 {t('routing.members', { count: type.responder.members })}
               </span>,
             ],
@@ -352,17 +352,17 @@ function RoutingCard({ model, settingsHref }: { model: CallsModel; settingsHref:
       )
   }
   return (
-    <Card padded className="fw-cl-card">
-      <div className="fw-cl-card-head">
-        <h2 className="fw-cl-h2">{t('routing.title')}</h2>
+    <Card padded className="fw-prodcall-card">
+      <div className="fw-prodcall-card-head">
+        <h2 className="fw-prodcall-h2">{t('routing.title')}</h2>
         {model.can.settings ? (
-          <Link className="fw-cl-link" href={settingsHref}>
+          <Link className="fw-prodcall-link" href={settingsHref}>
             <Settings2 size={13} aria-hidden /> {t('page.editRouting')}
           </Link>
         ) : null}
       </div>
       {body}
-      <p className="fw-cl-hint">{t('routing.hint')}</p>
+      <p className="fw-prodcall-hint">{t('routing.hint')}</p>
     </Card>
   )
 }
@@ -428,43 +428,43 @@ function CallsList({
   const waitingMinutes = model.counts?.waitingMinutes ?? 5
   const columns = useMemo<ColDef<Call>[]>(() => {
     const Type = ({ data }: ICellRendererParams<Call>) => (data ? <TypeCell type={data.type} /> : null)
-    const LineCell = ({ data }: ICellRendererParams<Call>) => (data ? <span className="fw-cl-ellipsis">{data.line ? data.line.code : t('list.noLine')}</span> : null)
+    const LineCell = ({ data }: ICellRendererParams<Call>) => (data ? <span className="fw-prodcall-ellipsis">{data.line ? data.line.code : t('list.noLine')}</span> : null)
     const StationCell = ({ data }: ICellRendererParams<Call>) =>
       data ? (
-        <span className="fw-cl-cell">
-          <span className="fw-cl-ellipsis">{data.station.code}</span>
-          <span className="fw-cl-sub fw-cl-ellipsis">{[data.calledBy, data.station.name].filter(Boolean).join(' · ')}</span>
+        <span className="fw-prodcall-cell">
+          <span className="fw-prodcall-ellipsis">{data.station.code}</span>
+          <span className="fw-prodcall-sub fw-prodcall-ellipsis">{[data.calledBy, data.station.name].filter(Boolean).join(' · ')}</span>
         </span>
       ) : null
     const WorkCell = ({ data }: ICellRendererParams<Call>) =>
       data ? (
         data.workOrder ? (
-          <span className="fw-cl-cell">
+          <span className="fw-prodcall-cell">
             {latest.current.model.can.workOrders ? (
-              <Link className="fw-cl-link" href={`${latest.current.model.prefix}/production/work-orders/${data.workOrder.id}`}>
+              <Link className="fw-prodcall-link" href={`${latest.current.model.prefix}/production/work-orders/${data.workOrder.id}`}>
                 {data.workOrder.number}
               </Link>
             ) : (
               <span>{data.workOrder.number}</span>
             )}
-            {data.bundle && <span className="fw-cl-sub">{data.bundle.code}</span>}
+            {data.bundle && <span className="fw-prodcall-sub">{data.bundle.code}</span>}
           </span>
         ) : (
-          <span className="fw-cl-hint">—</span>
+          <span className="fw-prodcall-hint">—</span>
         )
       ) : null
-    const AskCell = ({ data }: ICellRendererParams<Call>) => (data ? <span className="fw-cl-ellipsis">{callAskWords(data, locale) ?? '—'}</span> : null)
+    const AskCell = ({ data }: ICellRendererParams<Call>) => (data ? <span className="fw-prodcall-ellipsis">{callAskWords(data, locale) ?? '—'}</span> : null)
     const OpenedCell = ({ data }: ICellRendererParams<Call>) =>
       data ? (
-        <span className="fw-cl-cell">
-          <span className="fw-cl-num">{formatTime(data.sentAt, place)}</span>
-          {data.open ? <OpenFor sentAt={data.sentAt} waitingMinutes={waitingMinutes} now={latest.current.model.now} /> : <span className="fw-cl-sub">{t(data.lapsed ? 'status.LAPSED' : `status.${data.status}`)}</span>}
+        <span className="fw-prodcall-cell">
+          <span className="fw-prodcall-num">{formatTime(data.sentAt, place)}</span>
+          {data.open ? <OpenFor sentAt={data.sentAt} waitingMinutes={waitingMinutes} now={latest.current.model.now} /> : <span className="fw-prodcall-sub">{t(data.lapsed ? 'status.LAPSED' : `status.${data.status}`)}</span>}
         </span>
       ) : null
-    const TeamCell = ({ data }: ICellRendererParams<Call>) => (data ? <span className="fw-cl-ellipsis">{data.responderTeam ? data.responderTeam.name : t('routing.leaders')}</span> : null)
+    const TeamCell = ({ data }: ICellRendererParams<Call>) => (data ? <span className="fw-prodcall-ellipsis">{data.responderTeam ? data.responderTeam.name : t('routing.leaders')}</span> : null)
     const StatusCell = ({ data }: ICellRendererParams<Call>) =>
       data ? (
-        <span className="fw-cl-cell">
+        <span className="fw-prodcall-cell">
           <span>
             <StatusPill status={data.status} lapsed={data.lapsed} moved={isMoved(data)} />
           </span>
@@ -475,7 +475,7 @@ function CallsList({
           )}
         </span>
       ) : null
-    const SeenCell = ({ data }: ICellRendererParams<Call>) => (data ? <span className="fw-cl-ellipsis">{data.seenBy ? say(t, personPhrase(data.seenBy, false)) : '—'}</span> : null)
+    const SeenCell = ({ data }: ICellRendererParams<Call>) => (data ? <span className="fw-prodcall-ellipsis">{data.seenBy ? say(t, personPhrase(data.seenBy, false)) : '—'}</span> : null)
     const ResponseCell = ({ data }: ICellRendererParams<Call>) => (data ? <Duration seconds={data.times.responseSeconds} empty={data.open ? t('list.notYet') : '—'} /> : null)
     const ResolveCell = ({ data }: ICellRendererParams<Call>) => (data ? <Duration seconds={data.times.resolveSeconds} empty={data.open ? t('list.notYet') : '—'} /> : null)
     return [
@@ -568,7 +568,7 @@ function CallsList({
           />
         }
         tools={
-          <span className="fw-cl-inline">
+          <span className="fw-prodcall-inline">
             <Select size="sm" aria-label={t('list.viewLabel')} value={model.address.view} onChange={(event) => actions?.onAddress?.({ view: event.target.value as CallView, tile: null })}>
               {CALL_VIEWS.map((view) => (
                 <option key={view} value={view}>
@@ -591,7 +591,7 @@ function CallsList({
                     <Button size="sm" aria-label={t('bulk.solve', { count: solves.length })} heldReason={solves.length === 0 ? (hurtTicked > 0 ? t('bulk.hurtAlone', { count: hurtTicked }) : t('held.solveNothing')) : model.busy ? t('held.busy') : null} onClick={() => actions?.onSolveOpen?.(solves.map((row) => row.id))}>
                       <CheckCheck size={13} aria-hidden /> <SelectionLabel>{t('bulk.solve', { count: solves.length })}</SelectionLabel>
                     </Button>
-                    {hurtTicked > 0 ? <span className="fw-cl-hint" role="status">{t('bulk.hurtAlone', { count: hurtTicked })}</span> : null}
+                    {hurtTicked > 0 ? <span className="fw-prodcall-hint" role="status">{t('bulk.hurtAlone', { count: hurtTicked })}</span> : null}
                   </>
                 ),
               }
@@ -619,7 +619,7 @@ function KeysDialog({ own, withSelection, onClose }: { own: readonly ListKey[]; 
   const lists = useT('lists')
   return (
     <Modal open onClose={onClose} title={t('keys.title')} size="sm">
-      <dl className="fw-cl-keys">
+      <dl className="fw-prodcall-keys">
         {listKeys(own, withSelection).map((entry) => (
           <div key={entry.keys.join('+')}>
             <dt>

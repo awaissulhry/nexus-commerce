@@ -2,15 +2,15 @@
  * Documents › Proofs (SCR-035-proofs, B-W2b-165): the panel's LAYOUT inside the quote record. Controls are the design
  * system's; semantic tokens only.
  */
-.fw-qp,
-.fw-qp-stack {
+.fw-qproof,
+.fw-qproof-stack {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   min-width: 0;
 }
 
-.fw-qp-head {
+.fw-qproof-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -18,7 +18,7 @@
   gap: var(--nds-space-8);
 }
 
-.fw-qp-held {
+.fw-qproof-held {
   margin: 0;
   display: flex;
   align-items: center;
@@ -26,7 +26,7 @@
   color: var(--nds-text-2);
 }
 
-.fw-qp-list {
+.fw-qproof-list {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -35,27 +35,27 @@
   gap: var(--nds-space-8);
 }
 
-.fw-qp-status {
+.fw-qproof-status {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-4) var(--nds-space-8);
 }
 
-.fw-qp-code {
+.fw-qproof-code {
   font-family: var(--nds-font-mono);
   font-size: var(--nds-font-size-xs);
   overflow-wrap: anywhere;
 }
 
-.fw-qp-accepted {
+.fw-qproof-accepted {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
   min-width: 0;
 }
 
-.fw-qp-h3 {
+.fw-qproof-h3 {
   margin: 0;
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-semibold);

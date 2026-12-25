@@ -73,28 +73,28 @@ export function SplitDialog({ model, can, prefix, actions }: { model: Dialog; ca
   const columns = useMemo<ColDef<SplitHide>[]>(() => {
     const HideCell = ({ data }: ICellRendererParams<SplitHide>) =>
       data ? (
-        <span className="fw-st-cell">
+        <span className="fw-stock-cell">
           <span className="fw-wl-code">{data.code}</span>
-          <span className="fw-st-sub">{[data.lot.code, data.supplierCode].filter(Boolean).join(' · ')}</span>
+          <span className="fw-stock-sub">{[data.lot.code, data.supplierCode].filter(Boolean).join(' · ')}</span>
         </span>
       ) : null
-    const AreaCell = ({ data }: ICellRendererParams<SplitHide>) => (data ? <span className="fw-st-num">{`${quantity(data.area, locale)} ${t(`ld.uom.${data.areaUom}`)}`}</span> : null)
+    const AreaCell = ({ data }: ICellRendererParams<SplitHide>) => (data ? <span className="fw-stock-num">{`${quantity(data.area, locale)} ${t(`ld.uom.${data.areaUom}`)}`}</span> : null)
     const ShadeCell = ({ data }: ICellRendererParams<SplitHide>) =>
       data ? (
-        <span className="fw-st-cell">
+        <span className="fw-stock-cell">
           <span>{data.shade ?? '—'}</span>
-          <span className="fw-st-sub">{data.grade ? t('ld.split.grade', { grade: data.grade }) : ''}</span>
+          <span className="fw-stock-sub">{data.grade ? t('ld.split.grade', { grade: data.grade }) : ''}</span>
         </span>
       ) : null
     const SaidCell = ({ data }: ICellRendererParams<SplitHide>) => {
       if (!data) return null
       const refusal = hideRefusalKey(data.refusal)
-      if (refusal) return <span className="fw-st-sub fw-st-warning">{t(refusal.key, refusal.params)}</span>
-      if (!data.inspection) return <span className="fw-st-sub">{t('ld.split.noInspection')}</span>
+      if (refusal) return <span className="fw-stock-sub fw-stock-warning">{t(refusal.key, refusal.params)}</span>
+      if (!data.inspection) return <span className="fw-stock-sub">{t('ld.split.noInspection')}</span>
       return (
-        <span className="fw-st-cell">
+        <span className="fw-stock-cell">
           <span>{data.inspection.shade ?? (data.inspection.decision ? t(`ld.split.decision.${data.inspection.decision}`) : '—')}</span>
-          <span className="fw-st-sub">{data.inspection.number}</span>
+          <span className="fw-stock-sub">{data.inspection.number}</span>
         </span>
       )
     }
@@ -126,7 +126,7 @@ export function SplitDialog({ model, can, prefix, actions }: { model: Dialog; ca
 
   return (
     <Modal open onClose={close} title={read ? t('ld.split.title', { code: read.parent.code }) : t('ld.split.titleShort')} size="xl" footer={footer}>
-      <div className="fw-ld-dialog">
+      <div className="fw-lotdepth-dialog">
         {model.problem && <Banner tone="danger" title={say(model.problem) ?? ''} />}
         {!read ? (
           model.read.problem ? (
@@ -205,7 +205,7 @@ function Body({ read, draft, set, columns, selected, setSelected }: { read: Spli
           ) : (
             <ul className="fw-wl-checks">
               {draft.groups.map((group, index) => (
-                <li key={group.key} className="fw-ld-group">
+                <li key={group.key} className="fw-lotdepth-group">
                   <Field label={t('ld.split.shadeGroup')}>
                     <Select
                       size="sm"
@@ -225,9 +225,9 @@ function Body({ read, draft, set, columns, selected, setSelected }: { read: Spli
                       <Input size="sm" value={group.label} maxLength={60} onChange={(event) => set({ ...draft, groups: draft.groups.map((entry) => (entry.key === group.key ? { ...entry, label: event.target.value } : entry)) })} />
                     </Field>
                   )}
-                  <span className="fw-st-cell">
+                  <span className="fw-stock-cell">
                     <span>{t('ld.split.holds', { count: hides.get(group.key)?.length ?? 0 })}</span>
-                    <span className="fw-st-sub">{codeOf(group.key) ? t('ld.split.becomes', { code: codeOf(group.key)! }) : t('ld.split.empty')}</span>
+                    <span className="fw-stock-sub">{codeOf(group.key) ? t('ld.split.becomes', { code: codeOf(group.key)! }) : t('ld.split.empty')}</span>
                   </span>
                   <Button
                     size="sm"
@@ -301,7 +301,7 @@ function Done({ model, read, prefix }: { model: Dialog; read: SplitRead; prefix:
           cells: [hide.fromCode, <b key="n" className="fw-wl-code">{hide.code}</b>, hide.lot.code, `${quantity(hide.area, locale)} ${t(`ld.uom.${hide.areaUom}`)}`, hide.shade ?? '—'],
         }))}
       />
-      <span className="fw-st-actions">
+      <span className="fw-stock-actions">
         {[...new Map(done.hides.map((hide) => [hide.lot.id, hide.lot])).values()].map((lot) => (
           <Button key={lot.id} size="sm" asChild>
             <Link href={`${prefix}/warehouse/hides?lot=${encodeURIComponent(lot.id)}&view=all`}>{t('ld.split.printTags', { code: lot.code })}</Link>

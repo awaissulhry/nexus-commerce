@@ -3,32 +3,32 @@
  * max-width: Owner rule 2026-10-29), the list uses the width on a wide screen and turns to cards on a phone (the list frame).
  */
 
-.fw-pprod {
+.fw-pproduction {
   gap: var(--nds-space-16);
 }
 
-.fw-pprod-dialog {
+.fw-pproduction-dialog {
   gap: var(--nds-space-12);
 }
 
-.fw-pprod-sub,
-.fw-pprod-hint {
+.fw-pproduction-sub,
+.fw-pproduction-hint {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-pprod-hint {
+.fw-pproduction-hint {
   margin: 0;
 }
 
-.fw-pprod-clip {
+.fw-pproduction-clip {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 /* The Urgent order dialog: a row is the rank, the order and its "Move to top". */
-.fw-pprod-item {
+.fw-pproduction-item {
   display: flex;
   align-items: center;
   gap: var(--nds-space-12);
@@ -36,13 +36,13 @@
   width: 100%;
 }
 
-.fw-pprod-item-rank {
+.fw-pproduction-item-rank {
   min-width: var(--nds-space-24);
   font-variant-numeric: tabular-nums;
   font-weight: var(--nds-font-weight-semibold);
 }
 
-.fw-pprod-item-name {
+.fw-pproduction-item-name {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -50,14 +50,14 @@
 }
 
 /* ---- F-PR-23a: the review before Send of a bulk mark or move — the line under the title, a send that did not go, the need-by day */
-.fw-pprod-bulk-lead {
+.fw-pproduction-bulk-lead {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   min-width: 0;
 }
 
-.fw-pprod-bulk-lead > p {
+.fw-pproduction-bulk-lead > p {
   margin: 0;
 }
 /* ---- end F-PR-23a */

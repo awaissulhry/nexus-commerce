@@ -154,7 +154,7 @@ function Privacy({ model, actions, slots }: { model: PrivacyViewModel; actions?:
 
   if (!model.can.view) {
     return (
-      <div className="fw-pv">
+      <div className="fw-priv">
         <Card padded>
           <EmptyState icon={<FileLock size={22} aria-hidden />} title={admin('record.forbiddenTitle')} description={t('pv.page.noAccess')} />
         </Card>
@@ -177,7 +177,7 @@ function Privacy({ model, actions, slots }: { model: PrivacyViewModel; actions?:
   // "Get the factory ready": only the paper on work data, no other duty.
   if (paper)
     return (
-      <div className="fw-pv">
+      <div className="fw-priv">
         <WorkPaper model={model} actions={actions} />
         {stepUp}
       </div>
@@ -191,16 +191,16 @@ function Privacy({ model, actions, slots }: { model: PrivacyViewModel; actions?:
   const publicInForce = overview?.notices.PRIVACY_PUBLIC ?? null
 
   const head = (
-    <div className="fw-pv-head">
-      <div className="fw-pv-head-text">
-        <p className="fw-pv-intro">{overview ? t('pv.page.duties', { done: tally.done, total: tally.total }) : t('pv.page.intro')}</p>
-        <span className="fw-pv-asof" role="status">
+    <div className="fw-priv-head">
+      <div className="fw-priv-head-text">
+        <p className="fw-priv-intro">{overview ? t('pv.page.duties', { done: tally.done, total: tally.total }) : t('pv.page.intro')}</p>
+        <span className="fw-priv-asof" role="status">
           {model.asOf ? t('pv.page.updated', { time: formatTime(model.asOf, place) }) : admin('list.notYet')}
           {' · '}
           {t(`pv.live.${model.live}`)}
         </span>
       </div>
-      <div className="fw-pv-actions">
+      <div className="fw-priv-actions">
         {model.updates > 0 && (
           <Button size="sm" variant="tonal" onClick={actions?.onShowUpdates}>
             {t('pv.page.updates', { count: model.updates })}
@@ -237,7 +237,7 @@ function Privacy({ model, actions, slots }: { model: PrivacyViewModel; actions?:
 
   if (model.overview.problem) {
     return (
-      <div className="fw-pv">
+      <div className="fw-priv">
         {head}
         <Card padded>
           <EmptyState
@@ -255,7 +255,7 @@ function Privacy({ model, actions, slots }: { model: PrivacyViewModel; actions?:
   }
 
   return (
-    <div className="fw-pv">
+    <div className="fw-priv">
       {head}
       {model.notice && (
         <Banner
@@ -273,10 +273,10 @@ function Privacy({ model, actions, slots }: { model: PrivacyViewModel; actions?:
       </Banner>
       {model.overview.value === null ? (
         <Card padded aria-busy="true">
-          <p className="fw-pv-loading" role="status">
+          <p className="fw-priv-loading" role="status">
             <Spinner size={14} /> {admin('list.loading')}
           </p>
-          <div className="fw-pv-skeleton">
+          <div className="fw-priv-skeleton">
             {Array.from({ length: 6 }, (_, index) => (
               <Skeleton key={index} height={20} />
             ))}
@@ -290,7 +290,7 @@ function Privacy({ model, actions, slots }: { model: PrivacyViewModel; actions?:
         <>
           <Duties model={model} overview={overview} lines={lines} actions={actions} more={slots?.duties} />
           {model.can.peopleRules && <PeopleRulesPanel prefix={model.prefix} read={model.peopleRules} {...(actions?.onPeopleRulesRetry ? { onRetry: actions.onPeopleRulesRetry } : {})} />}
-          <div id={LISTS_ID} className="fw-pv-lists" tabIndex={-1} />
+          <div id={LISTS_ID} className="fw-priv-lists" tabIndex={-1} />
           <SegmentedControl
             overflow="scroll"
             ariaLabel={t('pv.views.label')}
@@ -313,7 +313,7 @@ function Privacy({ model, actions, slots }: { model: PrivacyViewModel; actions?:
 
 // ---- the duties and the floor gate -----------------------------------------------------------------------------------------
 
-const LISTS_ID = 'fw-pv-lists'
+const LISTS_ID = 'fw-priv-lists'
 /** The lists stand below the duties, a screen further down: brings them up, so a press on "Do it" shows what it opened. */
 export function showLists(): void {
   const lists = document.getElementById(LISTS_ID)
@@ -346,29 +346,29 @@ function Duties({ model, overview, lines, actions, more }: { model: PrivacyViewM
     window.requestAnimationFrame(showLists)
   }
   return (
-    <div className="fw-pv-top">
-      <Card header={t('pv.duties.title')} headingLevel={2} className="fw-pv-card">
-        <ol className="fw-pv-duties">
+    <div className="fw-priv-top">
+      <Card header={t('pv.duties.title')} headingLevel={2} className="fw-priv-card">
+        <ol className="fw-priv-duties">
           {lines.map((line) => {
             const Icon = DUTY_ICON[line.state]
             return (
-              <li key={line.key} className={`fw-pv-duty is-${line.state}`}>
-                <span className="fw-pv-duty-icon" aria-hidden>
+              <li key={line.key} className={`fw-priv-duty is-${line.state}`}>
+                <span className="fw-priv-duty-icon" aria-hidden>
                   <Icon size={18} />
                 </span>
-                <span className="fw-pv-duty-body">
-                  <span className="fw-pv-duty-line">
-                    <span className="fw-pv-duty-name">{t(`pv.duty.${line.key}.name`)}</span>
+                <span className="fw-priv-duty-body">
+                  <span className="fw-priv-duty-line">
+                    <span className="fw-priv-duty-name">{t(`pv.duty.${line.key}.name`)}</span>
                     <Pill tone={DUTY_TONE[line.state]}>{t(`pv.duty.state.${line.state}`)}</Pill>
                   </span>
                   <span className="fw-pv-duty-words">{t(line.words.key, line.words.params)}</span>
-                  {line.gates && <span className="fw-pv-duty-gate">{t(line.gates)}</span>}
-                  <span className="fw-pv-duty-law">{t(line.law)}</span>
+                  {line.gates && <span className="fw-priv-duty-gate">{t(line.gates)}</span>}
+                  <span className="fw-priv-duty-law">{t(line.law)}</span>
                 </span>
                 <span className="fw-pv-duty-go">
                   <Button size="sm" variant={line.state === 'needs' ? 'primary' : 'quiet'} onClick={() => (line.state === 'needs' && model.can.manage && DUTY_NOTICE[line.key] ? actions?.onWriteNotice?.(DUTY_NOTICE[line.key]!) : openList(line.view))}>
                     {t(line.state === 'needs' ? 'pv.duty.doIt' : 'pv.duty.open')}
-                    <span className="fw-pv-sr"> {t(`pv.duty.${line.key}.name`)}</span>
+                    <span className="fw-priv-sr"> {t(`pv.duty.${line.key}.name`)}</span>
                   </Button>
                 </span>
               </li>
@@ -377,26 +377,26 @@ function Duties({ model, overview, lines, actions, more }: { model: PrivacyViewM
         </ol>
         {more}
       </Card>
-      <Card header={t('pv.floor.title')} headingLevel={2} description={t('pv.floor.intro')} className="fw-pv-card">
+      <Card header={t('pv.floor.title')} headingLevel={2} description={t('pv.floor.intro')} className="fw-priv-card">
         {overview.sites.length === 0 ? (
-          <p className="fw-pv-muted">{t('pv.floor.noSites')}</p>
+          <p className="fw-priv-muted">{t('pv.floor.noSites')}</p>
         ) : (
-          <ul className="fw-pv-sites">
+          <ul className="fw-priv-sites">
             {overview.sites.map((site) => (
-              <li key={site.id} className="fw-pv-site">
-                <span className="fw-pv-site-line">
-                  <span className="fw-pv-site-name">
+              <li key={site.id} className="fw-priv-site">
+                <span className="fw-priv-site-line">
+                  <span className="fw-priv-site-name">
                     {site.code} · {site.name}
                   </span>
                   <Pill tone={site.readyForFloor ? 'success' : 'warning'}>{t(site.readyForFloor ? 'pv.floor.ready' : 'pv.floor.held')}</Pill>
                 </span>
                 {siteWords(site, overview).map((words) => (
-                  <span key={words.key} className="fw-pv-site-words">
+                  <span key={words.key} className="fw-priv-site-words">
                     {t(words.key)}
                     {words.key === 'pv.site.noBasis' && (
                       <>
                         {' '}
-                        <Link className="fw-pv-link" href={`${model.prefix}/production/settings?site=${encodeURIComponent(site.id)}`}>
+                        <Link className="fw-priv-link" href={`${model.prefix}/production/settings?site=${encodeURIComponent(site.id)}`}>
                           {t('pv.site.toFloorRules')}
                         </Link>
                       </>
@@ -422,23 +422,23 @@ function useNoticeColumns(model: PrivacyViewModel, actions?: PrivacyActions): Co
     const opener = openerOf(actions)
     const VersionCell = ({ data }: ICellRendererParams<Notice>) =>
       data ? (
-        <span className="fw-pv-cell">
-          <Link className="fw-pv-link" href={noticeHref(model.prefix, model.companyId, data.id)} onClick={opener(data.id)}>
+        <span className="fw-priv-cell">
+          <Link className="fw-priv-link" href={noticeHref(model.prefix, model.companyId, data.id)} onClick={opener(data.id)}>
             {t('pv.notice.version', { label: data.label, n: data.versionNo })}
           </Link>
-          <span className="fw-pv-sub">{data.publishedAt ? t('pv.notice.publishedOn', { date: formatDate(data.publishedAt, place) }) : t('pv.notice.notPublished')}</span>
+          <span className="fw-priv-sub">{data.publishedAt ? t('pv.notice.publishedOn', { date: formatDate(data.publishedAt, place) }) : t('pv.notice.notPublished')}</span>
         </span>
       ) : null
-    const LanguagesCell = ({ data }: ICellRendererParams<Notice>) => (data ? <span className="fw-pv-ellipsis">{languagesInOrder(data.languages).map(languageName).join(' · ') || t('pv.notice.noLanguage')}</span> : null)
+    const LanguagesCell = ({ data }: ICellRendererParams<Notice>) => (data ? <span className="fw-priv-ellipsis">{languagesInOrder(data.languages).map(languageName).join(' · ') || t('pv.notice.noLanguage')}</span> : null)
     const AckCell = ({ data }: ICellRendererParams<Notice>) => {
       if (!data) return null
-      if (data.status === 'DRAFT') return <span className="fw-pv-muted">{t('pv.ack.notYet')}</span>
+      if (data.status === 'DRAFT') return <span className="fw-priv-muted">{t('pv.ack.notYet')}</span>
       const words = ackWords(data.acknowledgements)
       const short = data.acknowledgements && data.acknowledgements.acknowledged < data.acknowledgements.active
-      return <span className={short && data.status === 'PUBLISHED' ? 'fw-pv-warning' : undefined}>{t(words.key, words.params)}</span>
+      return <span className={short && data.status === 'PUBLISHED' ? 'fw-priv-warning' : undefined}>{t(words.key, words.params)}</span>
     }
     const StateCell = ({ data }: ICellRendererParams<Notice>) => data ? (
-        <span className="fw-pv-inline">
+        <span className="fw-priv-inline">
           <Pill tone={STATUS_TONE[data.status]}>{t(`pv.status.${data.status}`)}</Pill>
           {data.sample && data.status !== 'SUPERSEDED' && <Pill tone="warning">{t('pv.sample.mark')}</Pill>}
         </span>
@@ -498,13 +498,13 @@ function NoticesView({ model, actions }: { model: PrivacyViewModel; actions?: Pr
   ) : undefined
 
   return (
-    <div className="fw-pv-section">
-      <section aria-labelledby="fw-pv-worker" className="fw-pv-block">
-        <div className="fw-pv-block-head">
-          <h2 id="fw-pv-worker" className="fw-pv-h2">
+    <div className="fw-priv-section">
+      <section aria-labelledby="fw-pv-worker" className="fw-priv-block">
+        <div className="fw-priv-block-head">
+          <h2 id="fw-pv-worker" className="fw-priv-h2">
             {t('pv.notices.workerTitle')}
           </h2>
-          <p className="fw-pv-muted">{t('pv.notices.workerIntro')}</p>
+          <p className="fw-priv-muted">{t('pv.notices.workerIntro')}</p>
         </div>
         <ListFrame<Notice>
           label={t('pv.notices.workerTitle')}
@@ -530,9 +530,9 @@ function NoticesView({ model, actions }: { model: PrivacyViewModel; actions?: Pr
         {help}
       </section>
 
-      <Card header={t('pv.notices.otherTitle')} headingLevel={2} description={t('pv.notices.otherIntro')} className="fw-pv-card">
+      <Card header={t('pv.notices.otherTitle')} headingLevel={2} description={t('pv.notices.otherIntro')} className="fw-priv-card">
         {notices === null ? (
-          <p className="fw-pv-muted" role="status">
+          <p className="fw-priv-muted" role="status">
             {t('pv.list.loading')}
           </p>
         ) : (
@@ -550,16 +550,16 @@ function NoticesView({ model, actions }: { model: PrivacyViewModel; actions?: Pr
               return {
                 id: kind,
                 cells: [
-                  <span key="k" className="fw-pv-cell">
+                  <span key="k" className="fw-priv-cell">
                     <strong>{t(`pv.kind.${kind}.name`)}</strong>
-                    <span className="fw-pv-sub">{t(`pv.kind.${kind}.who`)}</span>
+                    <span className="fw-priv-sub">{t(`pv.kind.${kind}.who`)}</span>
                   </span>,
                   now ? (
-                    <span key="n" className="fw-pv-cell">
-                      <Link className="fw-pv-link" href={noticeHref(model.prefix, model.companyId, now.id)} onClick={openerOf(actions)(now.id)}>
+                    <span key="n" className="fw-priv-cell">
+                      <Link className="fw-priv-link" href={noticeHref(model.prefix, model.companyId, now.id)} onClick={openerOf(actions)(now.id)}>
                         {t('pv.notice.version', { label: now.label, n: now.versionNo })}
                       </Link>
-                      <span className="fw-pv-sub">{now.publishedAt ? t('pv.notice.publishedOn', { date: formatDate(now.publishedAt, place) }) : ''}</span>
+                      <span className="fw-priv-sub">{now.publishedAt ? t('pv.notice.publishedOn', { date: formatDate(now.publishedAt, place) }) : ''}</span>
                       {now.sample && (
                         <span>
                           <Pill tone="warning">{t('pv.sample.mark')}</Pill>
@@ -567,13 +567,13 @@ function NoticesView({ model, actions }: { model: PrivacyViewModel; actions?: Pr
                       )}
                     </span>
                   ) : (
-                    <span key="n" className="fw-pv-warning">
+                    <span key="n" className="fw-priv-warning">
                       {t('pv.notices.noneInForce')}
                     </span>
                   ),
-                  kind === 'OFFICE_STAFF' && now ? <span key="a">{t(ackWords(now.acknowledgements).key, ackWords(now.acknowledgements).params)}</span> : <span key="a" className="fw-pv-muted">{t(kind === 'PRIVACY_PUBLIC' ? 'pv.ack.public' : kind === 'PORTAL_TERMS' ? 'pv.ack.portal' : 'pv.ack.notYet')}</span>,
+                  kind === 'OFFICE_STAFF' && now ? <span key="a">{t(ackWords(now.acknowledgements).key, ackWords(now.acknowledgements).params)}</span> : <span key="a" className="fw-priv-muted">{t(kind === 'PRIVACY_PUBLIC' ? 'pv.ack.public' : kind === 'PORTAL_TERMS' ? 'pv.ack.portal' : 'pv.ack.notYet')}</span>,
                   draft ? (
-                    <Link key="d" className="fw-pv-link" href={noticeHref(model.prefix, model.companyId, draft.id)} onClick={openerOf(actions)(draft.id)}>
+                    <Link key="d" className="fw-priv-link" href={noticeHref(model.prefix, model.companyId, draft.id)} onClick={openerOf(actions)(draft.id)}>
                       {t('pv.notices.openDraft', { label: draft.label })}
                     </Link>
                   ) : model.can.manage ? (
@@ -581,19 +581,19 @@ function NoticesView({ model, actions }: { model: PrivacyViewModel; actions?: Pr
                       <Plus size={13} aria-hidden /> {t('pv.notices.newVersion')}
                     </Button>
                   ) : (
-                    <span key="d" className="fw-pv-muted">
+                    <span key="d" className="fw-priv-muted">
                       {t('pv.notices.noDraft')}
                     </span>
                   ),
                   kind === 'PRIVACY_PUBLIC' ? (
-                    <span key="w" className="fw-pv-copy">
-                      <code className="fw-pv-code">{address}</code>
+                    <span key="w" className="fw-priv-copy">
+                      <code className="fw-priv-code">{address}</code>
                       <Button size="sm" variant="quiet" onClick={() => actions?.onCopyAddress?.(address)} heldReason={now ? null : t('pv.page.noPublic')}>
                         {t('pv.notices.copy')}
                       </Button>
                     </span>
                   ) : (
-                    <span key="w" className="fw-pv-muted">
+                    <span key="w" className="fw-priv-muted">
                       {t(kind === 'PORTAL_TERMS' ? 'pv.notices.portalWhere' : 'pv.notices.staffWhere')}
                     </span>
                   ),
@@ -633,7 +633,7 @@ function DpiaView({ model, actions }: { model: PrivacyViewModel; actions?: Priva
   if (!list) {
     return (
       <Card padded aria-busy="true">
-        <p className="fw-pv-muted" role="status">
+        <p className="fw-priv-muted" role="status">
           {t('pv.list.loading')}
         </p>
       </Card>
@@ -649,14 +649,14 @@ function DpiaView({ model, actions }: { model: PrivacyViewModel; actions?: Priva
         <ExternalLink size={13} aria-hidden /> {t('pv.dpia.openPdf')}
       </Button>
     ) : dpia.fileId ? (
-      <span className="fw-pv-muted">{t('pv.dpia.pdfHere')}</span>
+      <span className="fw-priv-muted">{t('pv.dpia.pdfHere')}</span>
     ) : (
-      <span className="fw-pv-warning">{t('pv.dpia.noPdf')}</span>
+      <span className="fw-priv-warning">{t('pv.dpia.noPdf')}</span>
     )
 
   return (
-    <div className="fw-pv-section fw-pv-dpia">
-      <Card header={t('pv.dpia.inForce')} headingLevel={2} description={t('pv.dpia.why')} className="fw-pv-card">
+    <div className="fw-priv-section fw-priv-dpia">
+      <Card header={t('pv.dpia.inForce')} headingLevel={2} description={t('pv.dpia.why')} className="fw-priv-card">
         {stored ? (
           <>
             <KeyValue
@@ -664,12 +664,12 @@ function DpiaView({ model, actions }: { model: PrivacyViewModel; actions?: Priva
                 { label: t('pv.dpia.version'), value: t('pv.dpia.versionN', { n: stored.versionNo }) },
                 { label: t('pv.dpia.signedBy'), value: stored.signedByName ?? '—' },
                 { label: t('pv.dpia.signedOn'), value: day(stored.signedOn) },
-                { label: t('pv.dpia.reviewDue'), value: <span className={reviewPassed ? 'fw-pv-warning' : undefined}>{reviewPassed ? t('pv.dpia.reviewPassed', { date: day(stored.reviewDueOn) }) : day(stored.reviewDueOn)}</span> },
+                { label: t('pv.dpia.reviewDue'), value: <span className={reviewPassed ? 'fw-priv-warning' : undefined}>{reviewPassed ? t('pv.dpia.reviewPassed', { date: day(stored.reviewDueOn) }) : day(stored.reviewDueOn)}</span> },
                 { label: t('pv.dpia.storedOn'), value: stored.storedAt ? formatDateTime(stored.storedAt, place) : '—' },
                 { label: t('pv.dpia.file'), value: fileButton(stored) },
               ]}
             />
-            <p className="fw-pv-scope">{stored.scope}</p>
+            <p className="fw-priv-scope">{stored.scope}</p>
           </>
         ) : (
           <EmptyState icon={<ShieldAlert size={22} aria-hidden />} title={t('pv.dpia.noneTitle')} description={t('pv.dpia.none')} />
@@ -680,14 +680,14 @@ function DpiaView({ model, actions }: { model: PrivacyViewModel; actions?: Priva
         header={draft ? t('pv.dpia.draftTitle', { n: draft.versionNo }) : t('pv.dpia.newTitle')}
         headingLevel={2}
         description={draft ? t('pv.dpia.draftIntro') : t('pv.dpia.newIntro')}
-        className="fw-pv-card"
+        className="fw-priv-card"
       >
         {!stored && (
-          <div className="fw-pv-print">
+          <div className="fw-priv-print">
             <Button size="sm" onClick={actions?.onPrintDpiaSample}>
               <Printer size={14} aria-hidden /> {t('pv.dpia.printSample')}
             </Button>
-            <p className="fw-pv-muted">{t('pv.dpia.printHint')}</p>
+            <p className="fw-priv-muted">{t('pv.dpia.printHint')}</p>
           </div>
         )}
         {!draft ? (
@@ -696,27 +696,27 @@ function DpiaView({ model, actions }: { model: PrivacyViewModel; actions?: Priva
               <FilePlus2 size={14} aria-hidden /> {t('pv.dpia.start')}
             </Button>
           ) : (
-            <p className="fw-pv-muted">{t('pv.dpia.noDraft')}</p>
+            <p className="fw-priv-muted">{t('pv.dpia.noDraft')}</p>
           )
         ) : (
-          <div className="fw-pv-steps">
-            <p className="fw-pv-scope">{draft.scope}</p>
-            <div className="fw-pv-step">
-              <span className="fw-pv-step-n">{t('pv.dpia.step1')}</span>
+          <div className="fw-priv-steps">
+            <p className="fw-priv-scope">{draft.scope}</p>
+            <div className="fw-priv-step">
+              <span className="fw-priv-step-n">{t('pv.dpia.step1')}</span>
               {draft.fileId ? (
-                <span className="fw-pv-inline">
+                <span className="fw-priv-inline">
                   <Pill tone="success">{t('pv.dpia.pdfUploaded')}</Pill>
                   {fileButton(draft)}
                 </span>
               ) : null}
-              {model.can.upload ? <DpiaDrop busy={model.uploading} replace={draft.fileId !== null} onFile={(file) => actions?.onUploadDpia?.(file)} /> : !draft.fileId ? <span className="fw-pv-muted">{t('pv.held.upload')}</span> : null}
+              {model.can.upload ? <DpiaDrop busy={model.uploading} replace={draft.fileId !== null} onFile={(file) => actions?.onUploadDpia?.(file)} /> : !draft.fileId ? <span className="fw-priv-muted">{t('pv.held.upload')}</span> : null}
             </div>
-            <div className="fw-pv-step">
-              <span className="fw-pv-step-n">{t('pv.dpia.step2')}</span>
+            <div className="fw-priv-step">
+              <span className="fw-priv-step-n">{t('pv.dpia.step2')}</span>
               <DpiaForm model={model} actions={actions} />
             </div>
             {model.dpiaProblem && <Banner tone="danger" title={t(model.dpiaProblem.key, model.dpiaProblem.params)} />}
-            <div className="fw-pv-actions">
+            <div className="fw-priv-actions">
               <Button variant="primary" onClick={actions?.onStoreDpia} heldReason={held ? t(held.key, held.params) : null}>
                 {t('pv.dpia.store')}
               </Button>
@@ -725,9 +725,9 @@ function DpiaView({ model, actions }: { model: PrivacyViewModel; actions?: Priva
         )}
       </Card>
 
-      <Card header={t('pv.dpia.versions')} headingLevel={2} className="fw-pv-card fw-pv-wide">
+      <Card header={t('pv.dpia.versions')} headingLevel={2} className="fw-priv-card fw-priv-wide">
         {list.versions.length === 0 ? (
-          <p className="fw-pv-muted">{t('pv.dpia.noVersions')}</p>
+          <p className="fw-priv-muted">{t('pv.dpia.noVersions')}</p>
         ) : (
           <SummaryTable
             label={t('pv.dpia.versions')}
@@ -760,7 +760,7 @@ function DpiaView({ model, actions }: { model: PrivacyViewModel; actions?: Priva
 export function DpiaDrop({ busy, replace, hint, onFile }: { busy: boolean; replace: boolean; hint?: string | undefined; onFile: (file: File) => void }) {
   const t = useT('privacy')
   return (
-    <div className="fw-pv-drop">
+    <div className="fw-priv-drop">
       <FileDropzone accept=".pdf" maxBytes={20 * 1024 * 1024} disabled={busy} hint={hint ?? t(replace ? 'pv.dpia.replacePdf' : 'pv.dpia.dropPdf')} onFiles={(files) => files[0] && onFile(files[0])} />
     </div>
   )
@@ -771,7 +771,7 @@ export function DpiaForm({ model, actions }: { model: PrivacyViewModel; actions?
   const locale = useLocale()
   const editable = model.can.manage
   return (
-    <div className="fw-pv-form">
+    <div className="fw-priv-form">
       <Field label={t('pv.dpia.signedBy')} hint={t('pv.dpia.signedByHint')} required>
         <Input value={model.dpiaForm.signedByName} disabled={!editable} onChange={(event) => actions?.onDpiaForm?.({ signedByName: event.target.value })} />
       </Field>
@@ -793,21 +793,21 @@ function useActivityColumns(model: PrivacyViewModel, actions?: PrivacyActions): 
     const list = (values: readonly string[]) => (values.length > 0 ? values.join(' · ') : '—')
     const NameCell = ({ data }: ICellRendererParams<Activity>) =>
       data ? (
-        <span className="fw-pv-cell">
-          <Button variant="link" inline className="fw-pv-linkbtn" onClick={() => actions?.onOpenActivity?.(data.id)}>
+        <span className="fw-priv-cell">
+          <Button variant="link" inline className="fw-priv-linkbtn" onClick={() => actions?.onOpenActivity?.(data.id)}>
             {data.name}
           </Button>
-          <span className="fw-pv-sub fw-pv-mono">{data.code}</span>
+          <span className="fw-priv-sub fw-priv-mono">{data.code}</span>
         </span>
       ) : null
     const Two = (first: (row: Activity) => string, second: (row: Activity) => string) =>
       function TwoCell({ data }: ICellRendererParams<Activity>) {
         return data ? (
-          <span className="fw-pv-cell">
-            <span className="fw-pv-ellipsis" title={first(data)}>
+          <span className="fw-priv-cell">
+            <span className="fw-priv-ellipsis" title={first(data)}>
               {first(data)}
             </span>
-            <span className="fw-pv-sub" title={second(data)}>
+            <span className="fw-priv-sub" title={second(data)}>
               {second(data)}
             </span>
           </span>
@@ -874,12 +874,12 @@ function RegisterView({ model, actions }: { model: PrivacyViewModel; actions?: P
     />
   ) : undefined
   return (
-    <section className="fw-pv-block" aria-labelledby="fw-pv-register">
-      <div className="fw-pv-block-head">
-        <h2 id="fw-pv-register" className="fw-pv-h2">
+    <section className="fw-priv-block" aria-labelledby="fw-pv-register">
+      <div className="fw-priv-block-head">
+        <h2 id="fw-pv-register" className="fw-priv-h2">
           {t('pv.register.title')}
         </h2>
-        <p className="fw-pv-muted">{t('pv.register.intro')}</p>
+        <p className="fw-priv-muted">{t('pv.register.intro')}</p>
       </div>
       <ListFrame<Activity>
         label={t('pv.register.title')}

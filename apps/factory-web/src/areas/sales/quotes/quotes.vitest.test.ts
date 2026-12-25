@@ -737,7 +737,7 @@ describe('F-CQ-102: the Quotes list — group and order terms, the chips cell, t
     expect(view).not.toContain("description: live.current.manage ? undefined : t('held.noManage')")
     // The money note says the truth (Q1-B8): without prices the money columns, not "margin".
     // cq fx2 W-14: on the page the note stays under the list; on a host it is in the list's own foot.
-    expect(view).toContain("{!host && (!model.grains.price ? <p className=\"fw-q-hint\">{os('export.noteNoPrice')}</p>")
+    expect(view).toContain("{!host && (!model.grains.price ? <p className=\"fw-quo-hint\">{os('export.noteNoPrice')}</p>")
     expect(view).toContain("{!model.grains.price ? <span>{os('export.noteNoPrice')}</span>")
   })
 

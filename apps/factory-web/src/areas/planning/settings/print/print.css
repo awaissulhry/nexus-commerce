@@ -59,11 +59,7 @@
 }
 
 @media print {
-  .fw-topbar,
-  .h10-rail,
-  .fw-office-subheader,
-  .nds-bottombar,
-  .fw-system-banner,
+  .fw-office-page:has(.fw-psp-actions) > .fw-office-subheader,
   .fw-psp-actions {
     display: none !important;
   }

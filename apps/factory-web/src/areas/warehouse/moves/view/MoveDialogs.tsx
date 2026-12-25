@@ -87,7 +87,7 @@ export function MoveDetailModal({ model, actions }: { model: MovesPageModel; act
       title={move ? t('mv.detail.title', { reason: s(`reason.${move.reason}`), material: move.item.code }) : t('mv.detail.titleLoading')}
       subtitle={move ? formatDateTime(move.occurredAt, place) : undefined}
       headerActions={
-        <span className="fw-st-inline">
+        <span className="fw-stock-inline">
           <Button size="sm" variant="quiet" heldReason={previous ? null : t('mv.detail.first')} onClick={() => previous && actions?.onOpen?.(previous)} aria-keyshortcuts="k" aria-label={t('mv.detail.previous')}>
             <ChevronUp size={14} aria-hidden />
           </Button>
@@ -135,8 +135,8 @@ export function MoveDetailModal({ model, actions }: { model: MovesPageModel; act
                 items={[
                   { label: t('mv.col.reason'), value: <ReasonTag reason={move.reason} /> },
                   { label: t('mv.col.material'), value: `${move.item.code} · ${move.item.name}`, hint: move.colour ? `${move.colour.code} ${move.colour.name}` : undefined },
-                  ...(move.lot ? [{ label: t('mv.col.lot'), value: <Link className="fw-st-link" href={`${model.prefix}${recordAddress({ type: 'Lot', id: move.lot.id }, OFFICE_PAGES)}`}>{move.lot.code}</Link> }] : []),
-                  ...(move.hide ? [{ label: t('mv.detail.hide'), value: <Link className="fw-st-link" href={`${model.prefix}${recordAddress({ type: 'Hide', id: move.hide.id }, OFFICE_PAGES)}`}>{move.hide.code}</Link> }] : []),
+                  ...(move.lot ? [{ label: t('mv.col.lot'), value: <Link className="fw-stock-link" href={`${model.prefix}${recordAddress({ type: 'Lot', id: move.lot.id }, OFFICE_PAGES)}`}>{move.lot.code}</Link> }] : []),
+                  ...(move.hide ? [{ label: t('mv.detail.hide'), value: <Link className="fw-stock-link" href={`${model.prefix}${recordAddress({ type: 'Hide', id: move.hide.id }, OFFICE_PAGES)}`}>{move.hide.code}</Link> }] : []),
                   { label: t('mv.col.quantity'), value: `${quantity(move.baseQuantity, locale, 4)} ${unit(move.item.baseUom)}`, hint: move.uom !== move.item.baseUom ? t('mv.asEntered', { quantity: quantity(move.quantity, locale, 4), unit: unit(move.uom) }) : undefined },
                   { label: t('mv.col.from'), value: sideWords(move.from) },
                   { label: t('mv.col.to'), value: sideWords(move.to) },
@@ -151,12 +151,12 @@ export function MoveDetailModal({ model, actions }: { model: MovesPageModel; act
                   // B-W2a-64: a write-off says its reason in words and its own note (kept as "<CODE>: <note>").
                   ...(move.writeOff ? [{ label: t('mv.detail.writeOff'), value: reasonLabel(model.writeOffReasons ?? [], move.writeOff.reasonCode, locale) }] : []),
                   { label: t('mv.col.note'), value: (move.writeOff ? move.writeOff.note : move.note) ?? t('mv.detail.noNote') },
-                  { label: t('mv.col.document'), value: move.document && docHref(move) ? <Link className="fw-st-link" href={docHref(move)!}>{move.document.number}</Link> : (move.reference ?? '—'), hint: move.document && move.reference && move.reference !== move.document.number ? move.reference : undefined },
+                  { label: t('mv.col.document'), value: move.document && docHref(move) ? <Link className="fw-stock-link" href={docHref(move)!}>{move.document.number}</Link> : (move.reference ?? '—'), hint: move.document && move.reference && move.reference !== move.document.number ? move.reference : undefined },
                   { label: t('mv.col.posted'), value: postedBy(move), hint: move.worker ? t('mv.detail.worker', { name: move.worker }) : move.workerHidden ? t('mv.detail.workerHidden') : move.postedBy.audience === 'FLOOR' && move.stationOnly ? t('mv.detail.stationOnly') : undefined },
                   { label: t('mv.detail.happened'), value: formatDateTime(move.occurredAt, place), hint: move.postedBy.audience === 'FLOOR' ? t('mv.detail.deviceClock') : undefined },
                   { label: t('mv.detail.recorded'), value: formatDateTime(move.createdAt, place) },
                   ...(postingDate ? [{ label: w('wd.posting.countsOn'), value: formatDate(`${postingDate}T12:00:00Z`, { locale, timeZone: 'UTC' }), hint: w('wd.posting.countsOnHint') }] : []),
-                  { label: t('mv.detail.key'), value: <code className="fw-st-sub">{move.idempotencyKey}</code> },
+                  { label: t('mv.detail.key'), value: <code className="fw-stock-sub">{move.idempotencyKey}</code> },
                 ]}
               />
             </Card>

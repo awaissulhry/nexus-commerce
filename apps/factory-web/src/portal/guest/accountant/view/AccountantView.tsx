@@ -75,24 +75,24 @@ export function AccountantView({ model, actions, thread = null, frame }: { model
   const t = useT(NS)
   if (model.state === 'error') {
     return (
-      <div className="fw-pacc">
+      <div className="fw-gacc">
         <EmptyState title={t('state.failed')} description={t('state.failedBody')} action={<Button size="sm" onClick={() => actions?.onRetryOverview?.()}>{t('state.retry')}</Button>} />
       </div>
     )
   }
   if (model.state === 'loading') {
     return (
-      <div className="fw-pacc" aria-busy="true">
+      <div className="fw-gacc" aria-busy="true">
         <Skeleton height={72} />
         <Skeleton height={56} />
         <Skeleton height={220} />
-        {model.slow ? <p className="fw-pacc-sub">{t('state.slow')}</p> : null}
+        {model.slow ? <p className="fw-gacc-sub">{t('state.slow')}</p> : null}
       </div>
     )
   }
   return (
     <PortalRecordFrame thread={thread} threadLabel={t('ask.title')} design={frame}>
-      <div className="fw-pacc">
+      <div className="fw-gacc">
         {model.notice ? (
           <Banner tone={model.notice.tone} title={t(model.notice.key, model.notice.params)} action={<Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>{t('notice.hide')}</Button>} />
         ) : null}
@@ -120,11 +120,11 @@ function AccessPanel({ access }: { access: AccessModel }) {
       ? t('access.body', { firm: access.firm, name: access.givenBy, date: until ?? '—', company: access.company })
       : t('access.bodyNoName', { firm: access.firm, date: until ?? '—', company: access.company })
   return (
-    <section className="fw-pacc-section" aria-labelledby="fw-pacc-access">
+    <section className="fw-gacc-section" aria-labelledby="fw-pacc-access">
       <Banner tone={access.preview ? 'warning' : access.endsSoon ? 'warning' : 'info'} title={<span id="fw-pacc-access">{t('access.title')}</span>}>
-        <p className="fw-pacc-text">{body}</p>
+        <p className="fw-gacc-text">{body}</p>
         {access.endsSoon && access.accessUntil ? (
-          <p className="fw-pacc-text">
+          <p className="fw-gacc-text">
             {t('access.endsSoon')} <Countdown to={access.accessUntil} now={access.now} announce={false} />
           </p>
         ) : null}
@@ -138,14 +138,14 @@ function PeriodPanel({ period, company, actions }: { period: PeriodPanelModel; c
   const locale = useLocale()
   const missing = period.months?.filter((month) => !month.shared).length ?? 0
   return (
-    <section className="fw-pacc-section fw-pacc-period" aria-labelledby="fw-pacc-period">
-      <div className="fw-pacc-head">
-        <h2 id="fw-pacc-period" className="fw-pacc-h2">
+    <section className="fw-gacc-section fw-pacc-period" aria-labelledby="fw-pacc-period">
+      <div className="fw-gacc-head">
+        <h2 id="fw-pacc-period" className="fw-gacc-h2">
           {t('period.title')}
         </h2>
-        <p className="fw-pacc-sub">{t('period.hint')}</p>
+        <p className="fw-gacc-sub">{t('period.hint')}</p>
       </div>
-      <div className="fw-pacc-picker">
+      <div className="fw-gacc-picker">
         <SegmentedControl
           size="sm"
           ariaLabel={t('period.kindLabel')}
@@ -153,8 +153,8 @@ function PeriodPanel({ period, company, actions }: { period: PeriodPanelModel; c
           onChange={(value) => actions?.onKind?.(value as GuestPeriodKind)}
           options={(['MONTH', 'QUARTER', 'YEAR'] as const).map((kind) => ({ value: kind, label: t(`period.kind.${kind}`), disabled: !period.kinds.includes(kind) }))}
         />
-        <label className="fw-pacc-select">
-          <span className="fw-pacc-sub">{t('period.choose')}</span>
+        <label className="fw-gacc-select">
+          <span className="fw-gacc-sub">{t('period.choose')}</span>
           <Select size="sm" value={period.value} onChange={(event) => actions?.onPeriod?.(event.target.value)} aria-label={t('period.choose')}>
             {period.options.map((option) => (
               <option key={option.value} value={option.value}>
@@ -165,10 +165,10 @@ function PeriodPanel({ period, company, actions }: { period: PeriodPanelModel; c
         </label>
       </div>
       {period.months ? (
-        <ul className="fw-pacc-months" aria-label={t('period.months')}>
+        <ul className="fw-gacc-months" aria-label={t('period.months')}>
           {period.months.map((month) => (
-            <li key={month.month} className="fw-pacc-month">
-              <span className="fw-pacc-monthname">{month.label}</span>
+            <li key={month.month} className="fw-gacc-month">
+              <span className="fw-gacc-monthname">{month.label}</span>
               {month.shared ? <Pill tone="success">{t('period.shared')}</Pill> : <Pill tone="neutral">{t('period.notShared')}</Pill>}
               {month.lock ? (
                 <Pill tone={month.lock.level === 'HARD' ? 'info' : 'warning'}>
@@ -179,7 +179,7 @@ function PeriodPanel({ period, company, actions }: { period: PeriodPanelModel; c
           ))}
         </ul>
       ) : null}
-      {missing > 0 ? <p className="fw-pacc-sub">{t('period.someMissing', { count: missing })}</p> : null}
+      {missing > 0 ? <p className="fw-gacc-sub">{t('period.someMissing', { count: missing })}</p> : null}
       {period.months?.map((month) => (month.open.length > 0 ? <OpenMonth key={month.month} label={month.label} company={company} points={month.open} /> : null))}
     </section>
   )
@@ -192,7 +192,7 @@ function OpenMonth({ label, company, points }: { label: string; company: string;
   const language = locale === 'it' ? 'it' : 'en'
   return (
     <Banner tone="warning" title={t('period.open', { month: label })}>
-      <dl className="fw-pacc-open">
+      <dl className="fw-gacc-open">
         {points.map((point) => (
           <div key={point.code}>
             <dt>{openPointWords(point, language)}</dt>
@@ -202,7 +202,7 @@ function OpenMonth({ label, company, points }: { label: string; company: string;
           </div>
         ))}
       </dl>
-      <p className="fw-pacc-text">{t('period.openWords', { company })}</p>
+      <p className="fw-gacc-text">{t('period.openWords', { company })}</p>
     </Banner>
   )
 }
@@ -211,7 +211,7 @@ function PeriodBody({ model, actions }: { model: AccountantViewModel; actions?: 
   const t = useT(NS)
   if (model.read.state === 'refused') {
     return (
-      <section className="fw-pacc-section">
+      <section className="fw-gacc-section">
         <EmptyState title={t('period.refusedTitle')} description={t(model.read.refusal ?? 'refusal.generic')} />
       </section>
     )
@@ -229,7 +229,7 @@ function PeriodBody({ model, actions }: { model: AccountantViewModel; actions?: 
 export function AccountantClosedView({ model }: { model: { homeHref: string } }) {
   const t = useT(NS)
   return (
-    <div className="fw-pacc">
+    <div className="fw-gacc">
       <EmptyState title={t('noAccess.title')} description={t('noAccess.body')} action={<Button asChild size="sm"><a href={model.homeHref}>{t('noAccess.home')}</a></Button>} />
     </div>
   )

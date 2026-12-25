@@ -2,57 +2,57 @@
  * owb-ss8 — Production › Order structures (fw-os-), its windows and the order's and the customer's parts. Layout and DS tokens only (no
  * raw colour). A rule is one row: its number, its sentence, its mark, its arrows; it wraps on a narrow screen and in a narrow room.
  */
-.fw-os {
+.fw-ostr {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   min-width: 0;
 }
-.fw-os-headline {
+.fw-ostr-headline {
   font-size: var(--nds-font-size-md);
   color: var(--nds-text);
 }
-.fw-os-chips,
-.fw-os-pills {
+.fw-ostr-chips,
+.fw-ostr-pills {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-6);
 }
-.fw-os-skel {
+.fw-ostr-skel {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
 }
-.fw-os-two {
+.fw-ostr-two {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
   gap: var(--nds-space-12);
   align-items: start;
 }
-.fw-os-sub {
+.fw-ostr-sub {
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-2);
 }
-.fw-os-label {
+.fw-ostr-label {
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-medium);
 }
-.fw-os-h3 {
+.fw-ostr-h3 {
   margin: 0;
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-semibold);
 }
-.fw-os-lock {
+.fw-ostr-lock {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-6);
 }
-.fw-os-grow {
+.fw-ostr-grow {
   flex: 1 1 auto;
   min-width: 0;
 }
-.fw-os-flag {
+.fw-ostr-flag {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-4);
@@ -61,36 +61,36 @@
 /* How it works: three numbered rows with a bold lead, two plain rows with an icon.
    owr-s3-20 (look re-shoot 7, R-120; v2.css:1329 `.rh-r{…font-size:13.5px;line-height:1.4}` `.rh-r.plain{color:var(--nds-text-2);
    font-size:12.5px;padding-left:4px}`): a numbered row reads at 13.5 px, a plain row at 12.5 px, the lines 1.4 high. */
-.fw-os-how {
+.fw-ostr-how {
   display: grid;
   gap: var(--nds-space-10);
 }
-.fw-os-how-r {
+.fw-ostr-how-r {
   display: flex;
   align-items: flex-start;
   gap: var(--nds-space-10);
   font-size: var(--nds-font-size-base-plus);
   line-height: 1.4;
 }
-.fw-os-how-r > span:last-child {
+.fw-ostr-how-r > span:last-child {
   min-width: 0;
 }
-.fw-os-how-r.is-plain {
+.fw-ostr-how-r.is-plain {
   padding-inline-start: var(--nds-space-4);
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm-plus);
 }
-.fw-os-how-r.is-plain > svg {
+.fw-ostr-how-r.is-plain > svg {
   flex: none;
   margin-top: 2px;
 }
 
 /* The rules: one row a rule (number · chips · → · the structure · open orders · On/Off, up, down, change), the fixed last line. */
-.fw-os-rules,
-.fw-os-cards,
-.fw-os-list,
-.fw-os-lines,
-.fw-os-trace {
+.fw-ostr-rules,
+.fw-ostr-cards,
+.fw-ostr-list,
+.fw-ostr-lines,
+.fw-ostr-trace {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-6);
@@ -98,11 +98,11 @@
   padding: 0;
   list-style: none;
 }
-.fw-os-rules {
+.fw-ostr-rules {
   gap: var(--nds-space-8);
 }
 /* owr-s3-20 (look re-shoot 7, R-120; v2.css:1312 `.rurow{…border-radius:12px…}`): a rule's row has the design's 12 px corner */
-.fw-os-rule {
+.fw-ostr-rule {
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr) 18px minmax(0, 1.5fr) 126px 176px;
   align-items: center;
@@ -114,26 +114,26 @@
 }
 /* owr-s3-22 (look re-shoot 8, R8-1; v2.css:1313 `.rurow{grid-template-columns:34px …}` + :1314 `.rn` as the row's grid item): a rule's
    round mark fills its 34 px place, as the design — the mark elsewhere (How it works, the windows) keeps its own width */
-.fw-os-rule > .fw-os-no {
+.fw-ostr-rule > .fw-ostr-no {
   justify-self: stretch;
 }
-.fw-os-rule.is-dead {
+.fw-ostr-rule.is-dead {
   border-color: var(--nds-warning-border);
 }
-.fw-os-rule.is-off {
+.fw-ostr-rule.is-off {
   background: var(--nds-surface-sunken);
 }
-.fw-os-rule.is-off .fw-os-when,
-.fw-os-rule.is-off .fw-os-use {
+.fw-ostr-rule.is-off .fw-ostr-when,
+.fw-ostr-rule.is-off .fw-ostr-use {
   opacity: 0.55;
 }
-.fw-os-rule.is-last {
+.fw-ostr-rule.is-last {
   border-style: dashed;
   background: var(--nds-surface-sunken);
 }
 /* owr-s3-20 (look re-shoot 7, R-120; v2.css:1314 `.rn{…font-weight:800;font-size:12.5px…}`): the number of a rule and of a "How it
    works" row is the design's 12.5 px / 800 (a rule's line in "Try an order" keeps its smaller 11.5 px, below) */
-.fw-os-no {
+.fw-ostr-no {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -149,7 +149,7 @@
   font-weight: var(--nds-font-weight-extrabold);
   flex: none;
 }
-.fw-os-when {
+.fw-ostr-when {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-6);
@@ -157,10 +157,10 @@
 }
 /* owr-s3-20 (look re-shoot 7, R-120; v2.css:1315 `.rchip{…font-size:12.5px;font-weight:700…}`): a rule's two chips (its customer, its
    category, "Everything else") read at 12.5 px. Only the chips of a rule's "when": the structure window's chips keep their size. */
-.fw-os-when > .fw-os-chip {
+.fw-ostr-when > .fw-ostr-chip {
   font-size: var(--nds-font-size-sm-plus);
 }
-.fw-os-chip {
+.fw-ostr-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -172,23 +172,23 @@
   text-overflow: ellipsis;
   font-weight: var(--nds-font-weight-bold);
 }
-.fw-os-chip.info {
+.fw-ostr-chip.info {
   border-color: var(--nds-info);
 }
-.fw-os-chip.is-any {
+.fw-ostr-chip.is-any {
   border-style: dashed;
   background: transparent;
   color: var(--nds-text-2);
   font-weight: var(--nds-font-weight-semibold);
 }
-.fw-os-chip > svg {
+.fw-ostr-chip > svg {
   flex: none;
 }
-.fw-os-arr {
+.fw-ostr-arr {
   display: inline-flex;
   color: var(--nds-text-2);
 }
-.fw-os-use {
+.fw-ostr-use {
   display: grid;
   gap: 1px;
   min-width: 0;
@@ -202,42 +202,42 @@
   text-align: start;
   cursor: pointer;
 }
-button.fw-os-use:hover {
+button.fw-ostr-use:hover {
   background: var(--nds-surface-sunken);
 }
-button.fw-os-use:focus-visible {
+button.fw-ostr-use:focus-visible {
   outline: 2px solid var(--nds-text-link);
   outline-offset: 2px;
 }
-.fw-os-use.is-plain {
+.fw-ostr-use.is-plain {
   cursor: default;
 }
 /* owr-s3-20 (look re-shoot 7, R-120; v2.css:1318 `.ruse b{font-size:14px}` `.ruse small{color:var(--nds-text-2);font-size:12px…}`): the
    structure a rule uses (and "The normal way") reads at 14 px bold, the line under it at 12 px */
-.fw-os-use b {
+.fw-ostr-use b {
   font-size: var(--nds-font-size-md-minus);
   font-weight: var(--nds-font-weight-bold);
 }
-.fw-os-use small {
+.fw-ostr-use small {
   overflow: hidden;
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.fw-os-meta {
+.fw-ostr-meta {
   display: flex;
   justify-content: flex-end;
 }
-.fw-os-meta .nds-tag {
+.fw-ostr-meta .nds-tag {
   border: 1px solid transparent;
   white-space: nowrap;
 }
-.fw-os-meta .nds-tag.neutral {
+.fw-ostr-meta .nds-tag.neutral {
   border-color: var(--nds-border-subtle);
   background: var(--nds-surface);
 }
-.fw-os-acts {
+.fw-ostr-acts {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -245,7 +245,7 @@ button.fw-os-use:focus-visible {
 }
 /* owr-s3-20 (look re-shoot 7, R-120; v2.css:1320 `.runote{…font-size:12.5px;…border-radius:8px;padding:6px 10px}`): a rule's note
    reads at 12.5 px; the yellow one has the design's 8 px corner */
-.fw-os-note {
+.fw-ostr-note {
   grid-column: 2 / -1;
   display: flex;
   flex-wrap: wrap;
@@ -254,14 +254,14 @@ button.fw-os-use:focus-visible {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm-plus);
 }
-.fw-os-note > svg {
+.fw-ostr-note > svg {
   flex: none;
 }
-.fw-os-note > span {
+.fw-ostr-note > span {
   flex: 1 1 220px;
   min-width: 0;
 }
-.fw-os-note.is-warn {
+.fw-ostr-note.is-warn {
   padding: var(--nds-space-6) var(--nds-space-10);
   border-radius: var(--nds-radius-lg);
   background: var(--nds-warning-soft);
@@ -269,80 +269,80 @@ button.fw-os-use:focus-visible {
 }
 /* A narrow room (a phone, the chat open): the chips, the structure, the mark and the buttons one under the other. */
 @media (max-width: 719px) {
-  .fw-os-rule {
+  .fw-ostr-rule {
     grid-template-columns: 34px minmax(0, 1fr) auto;
     align-items: start;
   }
-  .fw-os-arr {
+  .fw-ostr-arr {
     display: none;
   }
-  .fw-os-when,
-  .fw-os-use,
-  .fw-os-meta,
-  .fw-os-acts {
+  .fw-ostr-when,
+  .fw-ostr-use,
+  .fw-ostr-meta,
+  .fw-ostr-acts {
     grid-column: 2 / -1;
   }
-  .fw-os-meta,
-  .fw-os-acts {
+  .fw-ostr-meta,
+  .fw-ostr-acts {
     justify-content: flex-start;
     flex-wrap: wrap;
   }
-  .fw-os-use small {
+  .fw-ostr-use small {
     white-space: normal;
   }
-  .fw-os-note {
+  .fw-ostr-note {
     grid-column: 1 / -1;
   }
-  .fw-os-try {
+  .fw-ostr-try {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 @container fwroom (max-width: 834px) {
-  .fw-os-rule {
+  .fw-ostr-rule {
     grid-template-columns: 34px minmax(0, 1fr) auto;
     align-items: start;
   }
-  .fw-os-arr {
+  .fw-ostr-arr {
     display: none;
   }
-  .fw-os-when,
-  .fw-os-use,
-  .fw-os-meta,
-  .fw-os-acts {
+  .fw-ostr-when,
+  .fw-ostr-use,
+  .fw-ostr-meta,
+  .fw-ostr-acts {
     grid-column: 2 / -1;
   }
-  .fw-os-meta,
-  .fw-os-acts {
+  .fw-ostr-meta,
+  .fw-ostr-acts {
     justify-content: flex-start;
     flex-wrap: wrap;
   }
-  .fw-os-use small {
+  .fw-ostr-use small {
     white-space: normal;
   }
-  .fw-os-note {
+  .fw-ostr-note {
     grid-column: 1 / -1;
   }
-  .fw-os-try {
+  .fw-ostr-try {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 /* Try an order: two picks, the answer, every rule and why. */
-.fw-os-try {
+.fw-ostr-try {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--nds-space-10);
 }
 @media (max-width: 719px) {
-  .fw-os-try {
+  .fw-ostr-try {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 @container fwroom (max-width: 520px) {
-  .fw-os-try {
+  .fw-ostr-try {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-.fw-os-form {
+.fw-ostr-form {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   gap: var(--nds-space-10);
@@ -351,7 +351,7 @@ button.fw-os-use:focus-visible {
    .mfield .inp{min-height:40px;font-weight:500;color:var(--nds-text)}`): a choice of "Try an order" is the design's field — its label
    12.5 px semibold in the second text colour, 6 px over a choice 40 high (not the DS small select, 28). The label's type is on the
    words only: the choice under them keeps its own (medium, the text colour). */
-.fw-os-field {
+.fw-ostr-field {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-6);
@@ -359,15 +359,15 @@ button.fw-os-use:focus-visible {
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-medium);
 }
-.fw-os-field > span:first-child {
+.fw-ostr-field > span:first-child {
   font-size: var(--nds-font-size-sm-plus);
   font-weight: var(--nds-font-weight-semibold);
   color: var(--nds-text-2);
 }
-.fw-os-field > .nds-select.sm > select {
+.fw-ostr-field > .nds-select.sm > select {
   height: 40px;
 }
-.fw-os-res {
+.fw-ostr-res {
   display: flex;
   align-items: center;
   gap: var(--nds-space-10);
@@ -378,14 +378,14 @@ button.fw-os-use:focus-visible {
   background: var(--nds-surface-sunken);
   color: var(--nds-text);
 }
-.fw-os-res.is-hit {
+.fw-ostr-res.is-hit {
   border-color: var(--nds-grid-tone-emerald-rule);
   background: var(--nds-grid-tone-emerald-bg);
 }
-.fw-os-res > svg {
+.fw-ostr-res > svg {
   flex: none;
 }
-.fw-os-res > span {
+.fw-ostr-res > span {
   display: grid;
   flex: 1 1 auto;
   gap: 1px;
@@ -393,17 +393,17 @@ button.fw-os-use:focus-visible {
   font-size: var(--nds-font-size-sm);
 }
 /* owr-s3-15 (D5; v2.css:1321 `.rtres small{font-size:12px}`): the line under the answer's name */
-.fw-os-res small {
+.fw-ostr-res small {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
-.fw-os-trace {
+.fw-ostr-trace {
   gap: var(--nds-space-4);
   margin-top: var(--nds-space-8);
 }
 /* owr-s3-15 (D5; v2.css:1322 `.rtrow{font-size:12.5px;…}` `.rtrow .rn{…font-size:11.5px}`): a rule's line at 12.5 px, so its end words
    (a `small`) come to the design's 10.4 px; its number at 11.5 px */
-.fw-os-trace li {
+.fw-ostr-trace li {
   display: flex;
   align-items: center;
   gap: var(--nds-space-8);
@@ -412,33 +412,33 @@ button.fw-os-use:focus-visible {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm-plus);
 }
-.fw-os-trace li > svg {
+.fw-ostr-trace li > svg {
   flex: none;
 }
-.fw-os-trace li small {
+.fw-ostr-trace li small {
   white-space: nowrap;
 }
-.fw-os-trace .fw-os-no {
+.fw-ostr-trace .fw-ostr-no {
   min-width: 22px;
   height: 22px;
   font-size: var(--nds-font-size-xs-plus);
 }
-.fw-os-trace li.is-hit {
+.fw-ostr-trace li.is-hit {
   background: var(--nds-success-soft);
   color: var(--nds-text);
   font-weight: var(--nds-font-weight-bold);
 }
-.fw-os-trace li.is-hit > svg {
+.fw-ostr-trace li.is-hit > svg {
   color: var(--nds-success-text);
 }
-.fw-os-list li,
-.fw-os-lines li {
+.fw-ostr-list li,
+.fw-ostr-lines li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-8);
 }
-.fw-os-line-l {
+.fw-ostr-line-l {
   font-weight: var(--nds-font-weight-medium);
 }
 
@@ -446,12 +446,12 @@ button.fw-os-use:focus-visible {
    owr-s3-20 (look re-shoot 7, R7-4; v2.css:1324 `.plcard{…padding:12px;border-radius:12px…}`, :1325 `.pl-h{…font-size:15px} .pl-h b{…}`
    — a `b`, so 700 — and `.pl-f{font-size:12px;color:var(--nds-text-2)…}`): the card's 12 px corner, its name 15 px bold, its last line
    12 px. */
-.fw-os-cards {
+.fw-ostr-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
   gap: var(--nds-space-10);
 }
-.fw-os-card {
+.fw-ostr-card {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -468,42 +468,42 @@ button.fw-os-use:focus-visible {
   text-align: start;
   cursor: pointer;
 }
-.fw-os-card:hover {
+.fw-ostr-card:hover {
   background: var(--nds-surface-hover);
 }
-.fw-os-card:focus-visible {
+.fw-ostr-card:focus-visible {
   outline: 2px solid var(--nds-text-link);
   outline-offset: 2px;
 }
-.fw-os-card-h {
+.fw-ostr-card-h {
   display: flex;
   align-items: center;
   gap: var(--nds-space-8);
   width: 100%;
   font-size: var(--nds-font-size-md);
 }
-.fw-os-card-h b {
+.fw-ostr-card-h b {
   flex: 1 1 auto;
   min-width: 0;
   font-weight: var(--nds-font-weight-bold);
 }
-.fw-os-card-h svg {
+.fw-ostr-card-h svg {
   flex: none;
   color: var(--nds-text-2);
 }
-.fw-os-people {
+.fw-ostr-people {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-6);
 }
-.fw-os-stack {
+.fw-ostr-stack {
   display: inline-flex;
 }
-.fw-os-stack > * + * {
+.fw-ostr-stack > * + * {
   margin-inline-start: -4px;
 }
-.fw-os-card-f {
+.fw-ostr-card-f {
   width: 100%;
   margin-top: auto;
   padding-top: var(--nds-space-8);
@@ -511,7 +511,7 @@ button.fw-os-use:focus-visible {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
-.fw-os-closed {
+.fw-ostr-closed {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
@@ -519,30 +519,30 @@ button.fw-os-use:focus-visible {
   padding-top: var(--nds-space-10);
   border-top: 1px solid var(--nds-border-subtle);
 }
-.fw-os-closed .fw-os-list li {
+.fw-ostr-closed .fw-ostr-list li {
   flex-wrap: nowrap;
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-xs);
 }
-.fw-os-closed .fw-os-list li > svg {
+.fw-ostr-closed .fw-ostr-list li > svg {
   flex: none;
 }
 
 /* The windows. */
-.fw-os-part,
-.fw-os-preview {
+.fw-ostr-part,
+.fw-ostr-preview {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-6);
 }
-.fw-os-preview {
+.fw-ostr-preview {
   padding: var(--nds-space-10);
   border-radius: var(--nds-radius-md);
   background: var(--nds-surface-sunken);
 }
 /* owr-s3-17 (look re-shoot 4, R4-1; v2.css:856 `.choices{display:grid;gap:8px}`): the order window's choice cards stand 8 px apart. The
-   group has no heading inside it any more: its heading is a part of the body of its own (`fw-os-olabel is-hand`). */
-.fw-os-fieldset {
+   group has no heading inside it any more: its heading is a part of the body of its own (`fw-ostr-olabel is-hand`). */
+.fw-ostr-fieldset {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
@@ -554,7 +554,7 @@ button.fw-os-use:focus-visible {
 
 /* owb-ss-lm4b — the windows as the prototype draws them: the rule's sentence in one grey box, the chosen structure in a violet box,
    "What this rule does now" / "Where it is used" in a bordered box with a lock line, team and people chips with their picture. */
-.fw-os-sentence {
+.fw-ostr-sentence {
   display: grid;
   gap: var(--nds-space-10);
   padding: var(--nds-space-12);
@@ -563,36 +563,36 @@ button.fw-os-use:focus-visible {
   font-size: var(--nds-font-size-md);
   font-weight: var(--nds-font-weight-semibold);
 }
-.fw-os-sentence-r {
+.fw-ostr-sentence-r {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-8);
 }
-.fw-os-sentence-r > .nds-select {
+.fw-ostr-sentence-r > .nds-select {
   flex: 1 1 170px;
   min-width: min(100%, 170px);
 }
-.fw-os-sentence-r select {
+.fw-ostr-sentence-r select {
   font-weight: var(--nds-font-weight-bold);
 }
 /* owr-s3-10 (W2-7; prototype v2.css:1328 `.rsent .inp{min-width:170px;flex:1 1 170px;min-height:40px;font-weight:700}` in the 15 px
    sentence): the rule's three choices are 40 high, at the sentence's size — not the DS small select (28, 12.5 px) */
-.fw-os-sentence-r > .nds-select.sm select {
+.fw-ostr-sentence-r > .nds-select.sm select {
   height: 40px;
   font-size: var(--nds-font-size-md);
 }
-.fw-os-to {
+.fw-ostr-to {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-6);
 }
-.fw-os-res.is-violet {
+.fw-ostr-res.is-violet {
   margin-top: 0;
   border-color: var(--nds-grid-tone-violet-rule);
   background: var(--nds-grid-tone-violet-bg);
 }
-.fw-os-box {
+.fw-ostr-box {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-6);
@@ -601,25 +601,25 @@ button.fw-os-use:focus-visible {
   border-radius: var(--nds-radius-lg);
   background: var(--nds-surface);
 }
-.fw-os-box-h {
+.fw-ostr-box-h {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-6);
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-semibold);
 }
-.fw-os-box-p {
+.fw-ostr-box-p {
   margin: 0;
   font-size: var(--nds-font-size-sm);
 }
-.fw-os-pick {
+.fw-ostr-pick {
   gap: var(--nds-space-8);
 }
 /* owr-s3-10 (W2-6a, W2-7; prototype v2.css:696-697 `.pchip`, :854 `.mfield .pchip{height:34px;padding:0 13px;border-radius:17px}`,
    :1327 `.plteam{height:auto;min-height:34px;gap:8px}`, q-office.css:32): the window's choices are the design's pills — the surface, a
    line, the text colour; chosen = the primary's soft ground and line — not the DS button's tonal face (corner 8, blue words) */
-.fw-os-part .fw-os-pick.nds-btn,
-.fw-os-fieldset .fw-os-pick.nds-btn {
+.fw-ostr-part .fw-ostr-pick.nds-btn,
+.fw-ostr-fieldset .fw-ostr-pick.nds-btn {
   height: auto;
   min-height: 34px;
   padding: 0 13px;
@@ -630,61 +630,61 @@ button.fw-os-use:focus-visible {
   font-size: var(--nds-font-size-sm-plus);
   font-weight: 600;
 }
-.fw-os-part .fw-os-pick.nds-btn[aria-pressed='true'],
-.fw-os-fieldset .fw-os-pick.nds-btn[aria-pressed='true'] {
+.fw-ostr-part .fw-ostr-pick.nds-btn[aria-pressed='true'],
+.fw-ostr-fieldset .fw-ostr-pick.nds-btn[aria-pressed='true'] {
   background: var(--nds-primary-soft);
   border-color: var(--nds-primary);
 }
-.fw-os-part .fw-os-pick.nds-btn[aria-pressed='true']:disabled,
-.fw-os-fieldset .fw-os-pick.nds-btn[aria-pressed='true']:disabled {
+.fw-ostr-part .fw-ostr-pick.nds-btn[aria-pressed='true']:disabled,
+.fw-ostr-fieldset .fw-ostr-pick.nds-btn[aria-pressed='true']:disabled {
   opacity: 1;
 }
 /* v2.css:854 `.mfield .inp{min-height:40px}`: the windows' name and note fields */
-.nds-field.fw-os-inp {
+.nds-field.fw-ostr-inp {
   height: 40px;
 }
-.fw-os-pick-s {
+.fw-ostr-pick-s {
   color: var(--nds-text-2);
   font-weight: var(--nds-font-weight-medium);
 }
-.fw-os-chosen {
+.fw-ostr-chosen {
   min-height: 30px;
 }
 
 /* owb-ss-lm4b — the order's part (one structure: route · team · people in one row; several: one row a line with its source), the order
    window's lines and choices, the customer's part (number · chips → structure · summary · Off · change). */
-.fw-os-facts {
+.fw-ostr-facts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-8) var(--nds-space-18);
 }
-.fw-os-lines li {
+.fw-ostr-lines li {
   flex-wrap: nowrap;
   padding: var(--nds-space-6) 0;
 }
-.fw-os-lines li > .fw-os-grow,
-.fw-os-crow > .fw-os-grow {
+.fw-ostr-lines li > .fw-ostr-grow,
+.fw-ostr-crow > .fw-ostr-grow {
   display: grid;
   gap: var(--nds-space-2);
 }
-.fw-os-lines.is-boxed li {
+.fw-ostr-lines.is-boxed li {
   padding: var(--nds-space-8) var(--nds-space-12);
   border: 1px solid var(--nds-border-subtle);
   border-radius: var(--nds-radius-lg);
 }
 /* owr-s3-15 (D5; v2.css:856-857 `.choice{…gap:12px…}` `.ch-i{width:36px;height:36px;border-radius:10px…}`): the tile 36, corner 10,
    12 px before the words; the row takes the card's width, so the chosen one's check stands at its right */
-.fw-os-choice {
+.fw-ostr-choice {
   display: flex;
   align-items: center;
   gap: var(--nds-space-12);
   min-width: 0;
 }
-.fw-os-choice > svg {
+.fw-ostr-choice > svg {
   flex: none;
 }
-.fw-os-choice-i {
+.fw-ostr-choice-i {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -695,7 +695,7 @@ button.fw-os-use:focus-visible {
   background: var(--nds-surface-sunken);
   color: var(--nds-text-2);
 }
-.fw-os-crows {
+.fw-ostr-crows {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
@@ -703,7 +703,7 @@ button.fw-os-use:focus-visible {
   padding: 0;
   list-style: none;
 }
-.fw-os-crow {
+.fw-ostr-crow {
   display: flex;
   align-items: center;
   gap: var(--nds-space-10);
@@ -712,31 +712,31 @@ button.fw-os-use:focus-visible {
   border-radius: var(--nds-radius-lg);
   background: var(--nds-surface-sunken);
 }
-.fw-os-crow small b {
+.fw-ostr-crow small b {
   color: var(--nds-text);
   font-weight: var(--nds-font-weight-semibold);
 }
 
 /* owb-ss-lm4b — the order window's head (number · customer · status) and one box per category with the rules' reading. */
-.fw-os-ohead {
+.fw-ostr-ohead {
   display: flex;
   align-items: center;
   gap: var(--nds-space-12);
   min-width: 0;
 }
-.fw-os-ohead-t {
+.fw-ostr-ohead-t {
   display: grid;
   gap: var(--nds-space-2);
   min-width: 0;
 }
-.fw-os-ohead b {
+.fw-ostr-ohead b {
   font-size: var(--nds-font-size-md);
   font-weight: var(--nds-font-weight-semibold);
 }
 /* owr-s3-17 (R4-1; v2.css:1331 `.rgroup{…padding:10px 12px;margin-bottom:8px}`, :1322 `.rtrace{…margin-top:8px}`, :1321 `.rtres{…
    margin-top:10px}`): a category's box keeps 8 px under it (on top of the body's 14), and its rules stand 8 px under its head (a started
    order's kept answer 10) — the two parts' own spaces, no gap of the box's own */
-.fw-os-group {
+.fw-ostr-group {
   display: flex;
   flex-direction: column;
   margin-bottom: var(--nds-space-8);
@@ -745,7 +745,7 @@ button.fw-os-use:focus-visible {
   border-radius: var(--nds-radius-lg);
 }
 /* owr-s3-15 (D5; rules.js:191 `.rg-h`): the category's name at the body's 13 px (its count keeps the quiet 12 px) */
-.fw-os-group-h {
+.fw-ostr-group-h {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -754,7 +754,7 @@ button.fw-os-use:focus-visible {
 }
 
 /* owb-ss-lm4c — "Changes" (prototype rulesPage .rp-h: a history icon, the time in bold · who · what). */
-.fw-os-changes {
+.fw-ostr-changes {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
@@ -762,7 +762,7 @@ button.fw-os-use:focus-visible {
   padding: 0;
   list-style: none;
 }
-.fw-os-changes li {
+.fw-ostr-changes li {
   display: flex;
   align-items: center;
   gap: var(--nds-space-8);
@@ -771,33 +771,33 @@ button.fw-os-use:focus-visible {
   font-size: var(--nds-font-size-sm);
   min-width: 0;
 }
-.fw-os-changes li > svg {
+.fw-ostr-changes li > svg {
   flex: none;
 }
-.fw-os-changes li > span {
+.fw-ostr-changes li > span {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.fw-os-changes b {
+.fw-ostr-changes b {
   color: var(--nds-text);
 }
 /* owb-ss-lm4h (lead 88 + S2 after #2241): the page is the kit's `pt` room, as a tab's `.fw-pt`, so the record-sections phone rule
    reaches its marked heads: on a phone "New structure…" comes under the title and the ⓘ stays at the title line's right. Only the
    container: the page keeps its own gap. */
-.fw-os-page { container: pt / inline-size; }
+.fw-ostr-page { container: pt / inline-size; }
 
 /*
  * owr-s3-5 step 3 (R6 B6, G5; prototype rules.js `.plsteps`, `.rdiff`) — a structure's route as department chips in their order (on the
  * cards and under "1 · The route"), and the lines a new rule would change in "What this rule does now". DS tokens only.
  */
-.fw-os-step-arr { color: var(--nds-text-muted); }
-.fw-os-diff {
+.fw-ostr-step-arr { color: var(--nds-text-muted); }
+.fw-ostr-diff {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
   margin: var(--nds-space-6) 0;
 }
-.fw-os-diff-r {
+.fw-ostr-diff-r {
   display: flex;
   align-items: flex-start;
   gap: var(--nds-space-6);
@@ -805,10 +805,10 @@ button.fw-os-use:focus-visible {
   color: var(--nds-text);
   overflow-wrap: anywhere;
 }
-.fw-os-diff-r > svg { flex: 0 0 auto; margin-top: 2px; color: var(--nds-text-muted); }
-.fw-os-nochange { margin: var(--nds-space-4) 0; }
+.fw-ostr-diff-r > svg { flex: 0 0 auto; margin-top: 2px; color: var(--nds-text-muted); }
+.fw-ostr-nochange { margin: var(--nds-space-4) 0; }
 /* owr-s3-10 (v2.css:854 `.mfield > span`: 12.5 px, 600, the second text colour): a window part's label */
-.fw-os-part > .fw-os-label {
+.fw-ostr-part > .fw-ostr-label {
   font-size: var(--nds-font-size-sm-plus);
   font-weight: var(--nds-font-weight-semibold);
   color: var(--nds-text-2);
@@ -816,17 +816,17 @@ button.fw-os-use:focus-visible {
 
 /* owr-s3-10 (v2.css:1326 `.plsteps{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center} .plsteps.big{margin-top:8px;gap:6px}`,
    `.plsteps.big .rarr .ic{width:12px;height:12px}`): a structure's route as small department flags */
-.fw-os-plsteps {
+.fw-ostr-plsteps {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-4);
   min-width: 0;
 }
-.fw-os-plsteps.is-big {
+.fw-ostr-plsteps.is-big {
   gap: var(--nds-space-6);
 }
-.fw-os-plstep {
+.fw-ostr-plstep {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-6);
@@ -836,54 +836,54 @@ button.fw-os-use:focus-visible {
 /* owr-s3-15 (D5; v2.css:856-858 `.choice{…padding:12px 14px;border:1.5px solid var(--nds-border);border-radius:12px…}`,
    `.choice[aria-pressed="true"]{border-color:var(--nds-primary);background:var(--nds-primary-soft)}` and its tile in the primary): the
    card 64 high, a 1.5 px line, corner 12; chosen = the primary's line and soft ground, the tile solid */
-.nds-radiocard.fw-os-ochoice {
+.nds-radiocard.fw-ostr-ochoice {
   position: relative;
   align-items: center;
   min-height: 64px;
   border-width: 1.5px;
   border-radius: var(--nds-radius-2xl);
 }
-.nds-radiocard.fw-os-ochoice > .rc-body {
+.nds-radiocard.fw-ostr-ochoice > .rc-body {
   flex: 1 1 auto;
   min-width: 0;
 }
-.nds-radiocard.fw-os-ochoice.on {
+.nds-radiocard.fw-ostr-ochoice.on {
   background: var(--nds-primary-soft);
 }
-.nds-radiocard.fw-os-ochoice.on .fw-os-choice-i {
+.nds-radiocard.fw-ostr-ochoice.on .fw-ostr-choice-i {
   background: var(--nds-primary);
   color: var(--nds-text-inverse);
 }
-.nds-radiocard.fw-os-ochoice > input {
+.nds-radiocard.fw-ostr-ochoice > input {
   position: absolute;
   width: 1px;
   height: 1px;
   margin: 0;
   opacity: 0;
 }
-.nds-radiocard.fw-os-ochoice:has(> input:focus-visible) {
+.nds-radiocard.fw-ostr-ochoice:has(> input:focus-visible) {
   outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
 }
 /* owr-s3-15 (D5; v2.css:857 `.ch-t{display:grid;gap:1px;flex:1;min-width:0} .ch-t span{font-size:12.5px;color:var(--nds-text-2)}`; the
    name is the design's `<b>`: 700, not the card title's 600 made bolder) */
-.fw-os-choice-t {
+.fw-ostr-choice-t {
   display: grid;
   flex: 1 1 auto;
   gap: 1px;
   min-width: 0;
 }
-.fw-os-choice-t > b {
+.fw-ostr-choice-t > b {
   font-weight: var(--nds-font-weight-bold);
 }
-.fw-os-choice-t > small {
+.fw-ostr-choice-t > small {
   font-size: var(--nds-font-size-sm-plus);
   font-weight: var(--nds-font-weight-normal);
   color: var(--nds-text-2);
 }
 /* owr-s3-15 (D5; rules.js:191 / :193 `<div class="b">`): the order window's two headings — "How the rules read it" / "What it started
    with" and "Or choose by hand, for this order only" — at the body's 13 px, semibold, in the text colour */
-.fw-os-olabel {
+.fw-ostr-olabel {
   font-size: var(--nds-font-size-base);
   font-weight: var(--nds-font-weight-semibold);
   color: var(--nds-text);
@@ -897,24 +897,24 @@ button.fw-os-use:focus-visible {
    - "Why is this order different?" `margin-top:10px` (rules.js:194); the line under it `margin:6px 0 0` (rules.js:195); a reader's
      last line `margin:10px 0 0` (rules.js:195).
    A heading that opens the body (no order head over it) keeps no space of its own over it. */
-.fw-os-olabel:first-child {
+.fw-ostr-olabel:first-child {
   margin-top: 0;
 }
-.fw-os-olabel.is-hand {
+.fw-ostr-olabel.is-hand {
   margin-top: var(--nds-space-14);
 }
-.nds-field-w.fw-os-why {
+.nds-field-w.fw-ostr-why {
   margin-top: var(--nds-space-10);
 }
-.fw-os-always {
+.fw-ostr-always {
   margin-top: var(--nds-space-6);
 }
-.fw-os-who {
+.fw-ostr-who {
   margin-top: var(--nds-space-10);
 }
 /* owr-s3-15 (D5; rules.js:195 sbtn → base.css:136 `.btn.sm{min-height:30px;padding:0 11px;font-size:12.5px}`): "Make a rule for …" is
    the design's small button, 30 high (the DS small button is 28) */
-.fw-os-lock > .nds-btn.sm {
+.fw-ostr-lock > .nds-btn.sm {
   height: 30px;
 }
 
@@ -923,15 +923,15 @@ button.fw-os-use:focus-visible {
    padding-top:12px;border-top:1px solid var(--nds-border-subtle)} .qo-mend .btn{min-height:44px}`): an open structure's other doors
    (Close this structure · Copy · New rule with it…). On a PC they stand in the foot; on a phone the foot holds Save and Cancel only and
    they stand at the END of the body, under a line, in one row that wraps, each 44 high. ONE place shows at a time. */
-.fw-os-mend {
+.fw-ostr-mend {
   display: none;
 }
 @media (max-width: 719px) {
-  .nds-btn.fw-os-foot-pc,
-  .fw-wsh-more:has(> .fw-os-foot-pc) {
+  .nds-btn.fw-ostr-foot-pc,
+  .fw-wsh-more:has(> .fw-ostr-foot-pc) {
     display: none;
   }
-  .fw-os-mend {
+  .fw-ostr-mend {
     display: flex;
     flex-wrap: wrap;
     gap: var(--nds-space-8);
@@ -939,7 +939,7 @@ button.fw-os-use:focus-visible {
     padding-top: var(--nds-space-12);
     border-top: 1px solid var(--nds-border-subtle);
   }
-  .fw-os-mend > .nds-btn.sm {
+  .fw-ostr-mend > .nds-btn.sm {
     height: 44px;
   }
 }
@@ -947,7 +947,7 @@ button.fw-os-use:focus-visible {
 /* owr-s3-26 (look R-123, the first rows on the look copy; prototype rules.js:108 `<button class="pchip" aria-pressed>` + check / ×, css/v2.css:696
    `.pchip{height:30px;padding:0 10px 0 4px;border-radius:15px;border:1px solid var(--nds-border);background:var(--nds-surface);font-size:12.5px;
    font-weight:600}`, :697 pressed = the primary's soft ground and line): a rule's On / Off is the design's pill, not the DS xs button */
-.nds-btn.fw-os-onoff {
+.nds-btn.fw-ostr-onoff {
   height: 30px;
   padding: 0 var(--nds-space-10) 0 var(--nds-space-8);
   border: 1px solid var(--nds-border);
@@ -957,7 +957,7 @@ button.fw-os-use:focus-visible {
   font-size: var(--nds-font-size-sm-plus);
   font-weight: 600;
 }
-.nds-btn.fw-os-onoff[aria-pressed='true'] {
+.nds-btn.fw-ostr-onoff[aria-pressed='true'] {
   border-color: var(--nds-primary);
   background: var(--nds-primary-soft);
   color: var(--nds-primary);

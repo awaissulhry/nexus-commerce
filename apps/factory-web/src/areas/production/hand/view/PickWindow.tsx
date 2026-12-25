@@ -45,26 +45,26 @@ export function PickWindow({ open, model, actions }: { readonly open: boolean; r
         <EmptyState title={t('pick.noBasket')} />
       ) : (
         model.orders.map((order) => (
-          <section key={order.salesOrderId} className="fw-hd-field" aria-label={order.number}>
+          <section key={order.salesOrderId} className="fw-handw-field" aria-label={order.number}>
             {model.kind === 'order' ? (
-              <Button className="fw-hd-pick" heldReason={wait} onClick={() => actions.onOrder(order)}>
-                <span className="fw-hd-pic" aria-hidden>
+              <Button className="fw-handw-pick" heldReason={wait} onClick={() => actions.onOrder(order)}>
+                <span className="fw-handw-pic" aria-hidden>
                   {order.picture ? <StoreImage src={order.picture} alt="" /> : <ImageIcon size={16} />}
                 </span>
-                <span className="fw-hd-row-t">
-                  <bdi className="fw-hd-code">{order.number}</bdi>
-                  {order.words ? <span className="fw-hd-sub">{order.words}</span> : null}
+                <span className="fw-handw-row-t">
+                  <bdi className="fw-handw-code">{order.number}</bdi>
+                  {order.words ? <span className="fw-handw-sub">{order.words}</span> : null}
                 </span>
-                <span className="fw-hd-sub">{t('pick.baskets', { count: order.baskets.length })}</span>
+                <span className="fw-handw-sub">{t('pick.baskets', { count: order.baskets.length })}</span>
               </Button>
             ) : (
               <>
-                <h3 className="fw-hd-h is-name">{[order.number, order.words].filter(Boolean).join(' · ')}</h3>
+                <h3 className="fw-handw-h is-name">{[order.number, order.words].filter(Boolean).join(' · ')}</h3>
                 {order.baskets.map((basket) => (
-                  <Button key={basket.bundleId} className="fw-hd-pick" heldReason={wait} onClick={() => actions.onBasket(basket)}>
-                    <span className="fw-hd-row-t">
-                      <bdi className="fw-hd-code">{basketNameOf(basket.code)}</bdi>
-                      <span className="fw-hd-sub">{[basket.label, basket.givenTo ? t('pick.has', { name: basket.givenTo.name }) : null].filter(Boolean).join(' · ')}</span>
+                  <Button key={basket.bundleId} className="fw-handw-pick" heldReason={wait} onClick={() => actions.onBasket(basket)}>
+                    <span className="fw-handw-row-t">
+                      <bdi className="fw-handw-code">{basketNameOf(basket.code)}</bdi>
+                      <span className="fw-handw-sub">{[basket.label, basket.givenTo ? t('pick.has', { name: basket.givenTo.name }) : null].filter(Boolean).join(' · ')}</span>
                     </span>
                     {basket.step.department ? <DeptChip dept={departmentOfAnswer(basket.step.department, locale)} /> : null}
                   </Button>

@@ -114,7 +114,7 @@ function Page({ model, actions }: { model: PlansModel; actions?: PlansActions })
     { id: 'keys', label: t('keys.title'), onSelect: () => actions?.onKeys?.() },
   ]
   return (
-    <div className="fw-q fw-qp">
+    <div className="fw-q fw-qproof">
       <PageHead
         intro={t('head.intro')}
         status={<Freshness asOf={model.asOf} live={model.live} />}

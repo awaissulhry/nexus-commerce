@@ -51,7 +51,7 @@ function Closed() {
 
 function Waiting() {
   return (
-    <div className="fw-bk-page" aria-busy="true">
+    <div className="fw-book-page" aria-busy="true">
       <Skeleton height={44} />
       <Skeleton height={320} />
     </div>
@@ -65,7 +65,7 @@ function PaymentsClosed() {
   // owr-s3-8 (look C-8): the same "Your customers" button as the Payments page (its people icon)
   usePortalBand({ title: t('title.payments'), actions: [{ id: 'customers', label: t('head.customers'), href: `${frame.prefix}/customers`, icon: <Users size={16} aria-hidden /> }] })
   return (
-    <div className="fw-bk-page">
+    <div className="fw-book-page">
       <Card padded>
         <EmptyState icon={<Lock size={22} aria-hidden />} title={t('pay.closedTitle')} description={t('pay.closedBody')} />
       </Card>

@@ -253,9 +253,9 @@ describe('walk W-5, W-6, W-7, W-16: the row keeps its words beside the thread (8
     expect(tailWhole('Tocca al cliente · 3 g', '3 g')).toBe('Tocca al cliente · 3 g')
     expect(tailWhole('Waiting on customer', null)).toBe('Waiting on customer')
     expect(tailWhole('Asked production · now', '16 d')).toBe('Asked production · now') // not its tail: untouched
-    const css = read('./sheet/chips.css')
     // pg-w1: the wrapping words moved verbatim to the shared cells' css (Promised, a shared cell, draws them).
-    expect(read('../../../../lib/order-cells/order-cells.css')).toMatch(/\.fw-sheet-wraps,[^{]*\{\s*white-space: normal;/)
+    const css = read('../../../../lib/order-cells/order-cells.css')
+    expect(css).toMatch(/\.fw-sheet-wraps,[^{]*\{\s*white-space: normal;/)
     expect(css).toMatch(/\.fw-sheet-sub\.fw-sheet-wraps \{[^}]*-webkit-line-clamp: 2;/)
     const view = read('./view/OrdersListView.tsx')
     // "No promise" / "Nessuna data promessa", the PO line ("Senza ordine del cliente") and "nothing requested".

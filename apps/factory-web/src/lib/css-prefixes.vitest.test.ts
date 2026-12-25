@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
  * a grid in one, a flex row in the other) and `.fw-pch-*` (the capacity Load heatmap AND the portal Home). The price window now
  * owns `fw-cpw-` and the heatmap `fw-ldm-`; capacity keeps `fw-pc-`, the portal Home keeps `fw-pch-`. This test holds the four
  * families to ONE defining file each (comments left out: product-cell.css names `.fw-pc` in its header) and the renamed views to
- * their own family. It is a test of these pairs only, not a check of every prefix.
+ * their own family. It is a test of these pairs only; that every name has one stylesheet is css-owners.vitest.test.ts.
  */
 const SRC = fileURLToPath(new URL('..', import.meta.url))
 const read = (path: string): string => readFileSync(join(SRC, path), 'utf8')
@@ -89,27 +89,5 @@ describe('PR-6 C2 + C3 — the renamed views name only their own family, and eve
   it('the door and the Columns label of the Orders sheet are the price window’s (fw-cpw-door, fw-cpw-cols, fw-cpw-cols-label)', () => {
     const defined = classesOf(read(PRICE_WINDOW_CSS))
     for (const name of ['fw-cpw-door', 'fw-cpw-cols', 'fw-cpw-cols-label', 'fw-cpw-row']) expect(defined.has(name), name).toBe(true)
-  })
-})
-
-/**
- * One class, one stylesheet: a class that two files define by itself (`.fw-x {`) looks on a page as whichever was loaded last says, so a page is
- * right until somebody opened the other one. The names that are written twice today stand in two-owners.json; the list only gets shorter.
- */
-describe('no class gets a second stylesheet', () => {
-  const owners = new Map<string, Set<string>>()
-  for (const path of cssFiles(SRC))
-    for (const [, selectors] of withoutComments(read(path)).matchAll(/([^{}]+)\{/g))
-      for (const selector of selectors!.split(',')) {
-        const name = /^\.(fw-[a-z0-9-]+)$/.exec(selector.trim())?.[1]
-        if (name) owners.set(name, (owners.get(name) ?? new Set()).add(path))
-      }
-  const twice = [...owners].filter(([, files]) => files.size > 1)
-  const known = new Set(JSON.parse(read('lib/two-owners.json')) as string[])
-
-  it('a new one takes another name; one that was repaired leaves the list', () => {
-    expect(twice.filter(([name]) => !known.has(name)).map(([name, files]) => `${name}: ${[...files].join(' and ')}`)).toEqual([])
-    const still = new Set(twice.map(([name]) => name))
-    expect([...known].filter((name) => !still.has(name))).toEqual([])
   })
 })
