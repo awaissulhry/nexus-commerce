@@ -105,7 +105,7 @@ export function WhereBar({ split, only }: WhereBarProps) {
   const [open, setOpen] = useOpen(phone)
   const [window_, setWindow] = useState(false)
   const { status, has } = useAuth()
-  const mayKeep = status !== 'authed' || has('products.edit')
+  const mayKeep = status !== 'authed' || has('ads.view')
   const own = useOwnPicks(open)
   // A cross and "Clear" go away with what they take away: the keyboard goes on from the bar's own button.
   const root = useRef<HTMLElement>(null)
@@ -160,7 +160,7 @@ export function WhereBar({ split, only }: WhereBarProps) {
   const picks = list.answer ? [...quickPicks(live, cards), ...own.picks] : []
   const current = own.picks.find(isNow)
   const lookHere = { channels: choice.channels, markets: choice.markets, places: choice.places, split: 'none' as const }
-  const keepHeld = mayKeep ? null : "You need 'Edit products' to save picks."
+  const keepHeld = mayKeep ? null : "You need to see the ads to save picks."
   const presets = picks.length > 0 && (
     <>
       <span className={styles.quiet}>Quick picks</span>
