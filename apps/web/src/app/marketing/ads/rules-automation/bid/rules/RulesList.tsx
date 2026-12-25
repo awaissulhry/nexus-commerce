@@ -8,7 +8,7 @@
 import { useMemo, useRef, type MutableRefObject, type ReactNode } from 'react'
 import { Archive, ArchiveRestore, ArrowDownRight, ArrowUpRight, Bot, Plus, ShieldAlert } from 'lucide-react'
 import { EmptyState, Menu, type MenuItemDef } from '@/design-system/components'
-import { EditModeBar, type FilterDimension } from '@/design-system/patterns'
+import type { FilterDimension } from '@/design-system/patterns'
 import { GridViewsMenu, keepFromGrid, ModeCell, modeColumn, useGridState, type ColDef, type GridStateKey, type ModeCellParams, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Tag, Tooltip } from '@/design-system/primitives'
 import { useNarrow } from '@/design-system/components/useNarrow'
@@ -16,6 +16,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { AdsLink, ChannelMark, marketName } from '../../../_frame'
 import { ListCard } from '../../../_parts/ListCard'
+import { SaveBar } from '../../../_parts/SaveBar'
 import type { ScopeFilter } from '../../_shared/scopeFilter/useScopeFilter'
 import type { RuleShow } from '../address'
 import { actionCellKeys, ownerCellKeys } from '../bids/ownerKeys'
@@ -149,7 +150,7 @@ export function RulesList(p: RulesListProps) {
           <Button size="sm" heldReason={shut ?? (amazon.length ? null : 'An eBay rule is deleted on the page of the eBay rules')} onClick={() => p.tasks.askArchive(amazon)}><Archive size={13} aria-hidden /> Archive…</Button></>
       }}
       card={{ waiting: { role: 'hidden' }, campaigns: { role: 'hidden' }, order: { role: 'hidden' } }} cardSub={(l) => saysOf(l.row)} cardMeta={(l) => (l.row.waiting ? <Tag tone="warning">{l.row.waiting} waiting</Tag> : l.row.archived ? <Tag>Archived</Tag> : null)} />
-    {n > 0 && !p.archived && <EditModeBar message={<><b>{plural(n, 'rule')}</b> with a new mode, not saved</>} count={n} applyLabel="Look and save…" onApply={() => void p.tasks.askModes(p.draft)} onDiscard={() => p.setDraft(() => ({}))} />}
+    {n > 0 && !p.archived && <SaveBar column="mode" rows={Object.keys(p.draft)} message={<><b>{plural(n, 'rule')}</b> with a new mode, not saved</>} count={n} applyLabel="Look and save…" onApply={() => void p.tasks.askModes(p.draft)} onDiscard={() => p.setDraft(() => ({}))} />}
   </>)
 }
 /** A rule as a line of the list, with the mode a person has picked and not saved yet. */

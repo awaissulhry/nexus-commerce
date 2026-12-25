@@ -15,6 +15,7 @@
  *   · a campaign the Brain owns → stored as the Brain's input for 7 days, not written (BB-9) — said on the row;
  *   · the Brain's bids stopped there (the Owner's kill switch) → nothing would change: Approve is held, Reject stays.
  */
+import { stopAtOf, type Queued } from '../../../_parts/stopTime'
 import type { ReviewChange, ReviewResult } from '@/design-system/patterns'
 import { periodWord, relWords } from '../_shared/format'
 import { holdWord, marketMoney, plural, type BidRuleRow, type Ref } from './bidRulesModel'
@@ -286,7 +287,10 @@ export function rejectChanges(asks: readonly WaitingAsk[]): ReviewChange[] {
 export const approveLabel = (n: number): string => (n > 0 ? `Approve ${n}` : 'Approve')
 export const rejectLabel = (n: number): string => (n > 0 ? `Reject ${n}` : 'Reject')
 
-export interface BulkResult { id: string; kind: string; ok: boolean; refused?: boolean; error?: string }
+/** `queued`: what a yes put in the queue, and until when it can be stopped (a server that knows the seconds of a person). */
+export interface BulkResult { id: string; kind: string; ok: boolean; refused?: boolean; error?: string; queued?: Array<{ outboundQueueId: string; stopUntil?: string | null }> }
+/** What of an answered yes can still be stopped. */
+export const queueOfYes = (r: BulkResult, now = Date.now()): Queued[] => (r.ok ? r.queued ?? [] : []).flatMap((q) => { const stopAt = stopAtOf(q.stopUntil, now); return stopAt ? [{ queueId: q.outboundQueueId, stopAt }] : [] })
 
 /** The bulk answer as the Done step's results, in the server's words. An ask the answer did not name is said so. */
 export function decideResults(ids: readonly string[], results: readonly BulkResult[], kind: 'apply' | 'dismiss', gates: ReadonlyMap<string, AskGate> = new Map()): Record<string, ReviewResult> {

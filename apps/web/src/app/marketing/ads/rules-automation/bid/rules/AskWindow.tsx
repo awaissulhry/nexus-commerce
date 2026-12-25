@@ -6,14 +6,15 @@ import { Check, Undo2, Zap } from 'lucide-react'
 import { Banner } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, Skeleton } from '@/design-system/primitives'
-import { AskSaid, AskTable, DecidedSaid, useAsks, type Asks } from './AskTable'
+import { useStopClock } from '../../../_parts/stopChange'
+import { AskSaid, AskTable, DecidedSaid, queueOf, useAsks, type Asks } from './AskTable'
 import type { AskLine } from './asks'
 import { heldStep, type BidRuleRow } from './bidRulesModel'
 import type { Waiting } from './useWaiting'
 
 export function AskFoot({ shown, a, held, onClose, more }: { shown: readonly AskLine[]; a: Asks; held: string | null; onClose: () => void; more?: React.ReactNode }) {
-  const c = a.count(shown), why = held ?? a.busy ?? null
-  if (a.decided) return <><DecidedSaid d={a.decided} /><span className="ads-grow" />{a.back && <Button heldReason={a.busy} onClick={() => void a.back!()}><Undo2 size={14} aria-hidden /> {a.busy ?? 'Take back'}</Button>}<Button variant="primary" onClick={onClose}>Done</Button></>
+  const c = a.count(shown), why = held ?? a.busy ?? null, queued = queueOf(a.decided), now = useStopClock(queued), canStop = queued.some((q) => q.stopAt > now)
+  if (a.decided) return <><DecidedSaid d={a.decided} now={now} back={!!a.back} /><span className="ads-grow" />{canStop ? <Button heldReason={a.busy} onClick={() => void a.stop()}><Undo2 size={14} aria-hidden /> {a.busy ?? 'Stop'}</Button> : a.back && <Button heldReason={a.busy} onClick={() => void a.back!()}><Undo2 size={14} aria-hidden /> {a.busy ?? 'Take back'}</Button>}<Button variant="primary" onClick={onClose}>Done</Button></>
   return <><AskSaid shown={shown} a={a} />{more}<span className="ads-grow" />
     <Button heldReason={why ?? (c.picked.length ? null : 'Pick at least one')} onClick={() => void a.decide(c.picked, false)}>No to {c.picked.length}</Button>
     <Button variant="primary" heldReason={why ?? (c.bad ? 'One number is not a bid' : c.can.length ? null : c.picked[0]?.held ?? 'Pick at least one')} onClick={() => void a.decide(c.can, true)}><Check size={14} aria-hidden /> {a.busy ?? `Yes to ${c.can.length}`}</Button></>

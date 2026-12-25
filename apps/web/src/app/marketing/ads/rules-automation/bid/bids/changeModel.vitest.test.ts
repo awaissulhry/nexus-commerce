@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { gridRowOf, type BidGridRow, type BidRow } from './bidsModel'
-import { brainSaid, changePlan, goesSaid, nextHow, sentSaid, startDraft } from './changeModel'
-import { wayBackSaid } from './stopTime'
+import { brainSaid, changePlan, goesSaid, nextHow, sentLine, sentSaid, startDraft } from './changeModel'
 import type { SuggestedCell } from './suggestedModel'
 
 const row = (id: string, over: Partial<BidRow> = {}): BidGridRow => gridRowOf({
@@ -22,11 +21,11 @@ describe('change many bids in one window', () => {
   it('a bid held low counts from the normal bid, and the window says that yours waits', () => {
     const low = row('low', { bidNow: 2, bidNormal: 40, heldLow: true }), p = changePlan([row('a'), low], { how: 'raisePct', amount: '20', limit: '' }, idea(null))
     expect(p.send.map((l) => l.next)).toEqual([48, 48])
-    expect(goesSaid(p.send)).toBe('1 bid to Amazon now. 1 bid is held low: yours waits and goes when that ends. You can take them back for 24 hours.')
+    expect(goesSaid(p.send)).toBe('1 bid to Amazon. 1 bid is held low: yours waits and goes when that ends. After Send you can stop the one for Amazon for 20 seconds, and take them back for 24 hours.')
     expect(changePlan([low], { how: 'idea', amount: '', limit: '' }, idea(55)).send[0]?.note).toContain('sent when the bids come back')
     // An hour that has it higher is no stop: the change goes now, from the normal bid.
     const hour = changePlan([row('h', { bidNow: 60, bidNormal: 40 })], { how: 'raisePct', amount: '10', limit: '' }, idea(null))
-    expect([hour.send[0]?.now, hour.send[0]?.next, goesSaid(hour.send).startsWith('1 bid to Amazon now.')]).toEqual([40, 44, true])
+    expect([hour.send[0]?.now, hour.send[0]?.next, goesSaid(hour.send).startsWith('1 bid to Amazon. After Send you can stop it for 20 seconds')]).toEqual([40, 44, true])
   })
   it('names who may change it again after you', () => {
     const by = (kind: 'RULE' | 'ENGINE', name: string, amount = '10') => changePlan([row('x', { owner: { kind, name, id: 'i' } })], { how: 'lowerPct', amount, limit: '' }, idea(null)).lines[0]?.note
@@ -35,7 +34,7 @@ describe('change many bids in one window', () => {
   it('says when the Brain stops, and names both shops', () => {
     const p = changePlan([row('a', { owner: { kind: 'BRAIN', name: 'Brain', id: 'brain' }, auto: 'AUTO' }), { ...row('e'), targetId: 'ebay:e' }], { how: 'set', amount: '0.50', limit: '' }, idea(null))
     expect(brainSaid(p.send)).toBe('One of them is set by the Brain: it stops there until you let it in again.')
-    expect(goesSaid(p.send)).toBe('1 bid to Amazon now, 1 bid to eBay now. You can take them back for 24 hours.')
+    expect(goesSaid(p.send)).toBe('1 bid to Amazon; 1 bid to eBay, at once. After Send you can stop the one for Amazon for 20 seconds, and take them back for 24 hours.')
   })
 })
 
@@ -50,8 +49,14 @@ describe('what became of a bid', () => {
     expect(said({ ok: false, words: 'Not sent — it goes past your own limits: bid 900¢ exceeds the 180¢ ceiling (Campaign.maxBidCents on c). Choose "Send anyway" to send it.' })).toBe('Not sent. A bid of 9.00 is over the highest bid you set for its campaign, 1.80')
     expect(said({ ok: false, words: 'Writes are off' })).toBe('Refused: Writes are off')
   })
-  it('the time to stop it comes from the answer of the server, when it gives one', () => {
-    const now = Date.parse('2026-05-10T12:00:00Z')
-    expect([wayBackSaid({ many: true, now }), wayBackSaid({ many: false, until: '2026-05-10T12:00:20Z', now }), wayBackSaid({ many: true, until: '2026-05-10T11:59:00Z', now })]).toEqual(['You can take them back for 24 hours.', 'You can stop it for 20 seconds, and take it back for 24 hours.', 'You can take them back for 24 hours.'])
+  it('over the lines: what goes, what waits, what can still be stopped, and what became of a stop', () => {
+    const now = Date.parse('2026-05-10T12:00:00Z'), q = (sec: number) => ({ queueId: 'q', stopAt: now + sec * 1000 }), sent = { ok: true, verb: 'sent' }, no = { ok: false, verb: 'sent' }
+    const line = (r: Array<{ ok: boolean; verb: string }>, over: Partial<Parameters<typeof sentLine>[1]> = {}) => sentLine(r, { kept: 0, undone: null, left: r.filter((x) => x.ok).length, queued: [], now, ...over })
+    expect(line([sent, sent], { queued: [q(14), q(14)] })).toEqual({ tone: 'success', line: '2 on their way. You can stop them for 14 seconds.' })
+    expect(line([sent, sent, no], { kept: 1, queued: [q(14)] })).toEqual({ tone: 'warning', line: '1 on its way, 1 waits for the end of the stop, 1 not sent. You can stop 1 of them for 14 seconds.' })
+    expect(line([sent], { queued: [q(-1)] }).line).toBe('1 on its way. The time to stop it is over. You can take it back for 24 hours.')
+    expect(line([{ ok: true, verb: 'stopped' }], { undone: 'stopped', left: 0 }).line).toBe('1 stopped: nothing was sent.')
+    expect(line([{ ok: true, verb: 'stopped' }, sent], { undone: 'stopped', left: 1 }).line).toBe('1 stopped: nothing was sent, 1 too late to stop. You can take it back for 24 hours.')
+    expect(line([{ ok: true, verb: 'taken back' }], { undone: 'back', left: 0 }).line).toBe('Taken back. The old bid is on its way, or comes back when the stop ends.')
   })
 })

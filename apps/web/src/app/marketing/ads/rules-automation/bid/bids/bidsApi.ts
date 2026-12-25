@@ -24,6 +24,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import type { AdsManagerAnswer, AdsManagerKeywordLine } from '@nexus/shared/ads-manager'
 import type { ScopeApi } from '../../_shared/scopeFilter/scopeFilterModel'
+import { HELD } from '../../../_parts/stopTime'
 import { adsWrite, SEND_NOW, type WriteResult } from '../../../_shared/adsWrite'
 import { askSendAnyway, notSentPastLimits } from '../../../_shared/sendAnyway'
 import { bidsQuery, type BidGridRow, type BidRow, type BidsAnswer } from './bidsModel'
@@ -126,26 +127,28 @@ export async function readCursor(scope: BidsScope): Promise<BidsCursor | null> {
 export const BID_REASON = { suggested: 'Bid page: suggested bid', change: 'Bid page: change bid' } as const
 export type BidReason = (typeof BID_REASON)[keyof typeof BID_REASON]
 
-async function postBulk(entries: ReadonlyArray<{ targetId: string; bidCents: number }>, confirm: boolean, reason: string): Promise<{ status: number; body: unknown }> {
+/** When it goes: at once, or after the seconds in which the page can stop it (`_parts/stopTime.ts` HELD). */
+type Timing = typeof SEND_NOW | typeof HELD
+async function postBulk(entries: ReadonlyArray<{ targetId: string; bidCents: number }>, confirm: boolean, reason: string, timing: Timing): Promise<{ status: number; body: unknown }> {
   const r = await fetch(`${getBackendUrl()}/api/advertising/ad-targets/bulk-bid`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ entries: entries.map((e) => ({ adTargetId: e.targetId, bidCents: e.bidCents })), reason, ...SEND_NOW, ...(confirm ? { confirmOwnLimits: true } : {}) }),
+    body: JSON.stringify({ entries: entries.map((e) => ({ adTargetId: e.targetId, bidCents: e.bidCents })), reason, ...timing, ...(confirm ? { confirmOwnLimits: true } : {}) }),
   })
   return { status: r.status, body: await r.json().catch(() => ({})) }
 }
 
 /**
- * Send many bids now (Change bid, Apply suggested) in one call, and read each row's answer with its change's Undo handle.
+ * Send many bids (Change bid, Apply suggested) in one call, at once or with the seconds to stop them (`timing`), and read each row's answer with its change's Undo handle.
  * Past his own limits (3A) it asks "Send anyway" once for every row that waits, and sends those again with his yes.
  * Never throws. `reason`: what the change feed says sent them (BID_REASON here; the campaign manager's tabs send their own,
  * campaigns/_grid/bulkActions.tsx bulkBid).
  */
-export async function sendBids(entries: ReadonlyArray<{ targetId: string; bidCents: number }>, reason: string): Promise<SentBid[]> {
+export async function sendBids(entries: ReadonlyArray<{ targetId: string; bidCents: number }>, reason: string, timing: Timing = SEND_NOW): Promise<SentBid[]> {
   const out = new Map<string, SentBid>()
   const run = async (list: ReadonlyArray<{ targetId: string; bidCents: number }>, confirm: boolean): Promise<BulkWait[]> => {
     try {
-      const { status, body } = await postBulk(list, confirm, reason)
+      const { status, body } = await postBulk(list, confirm, reason, timing)
       const read = readBulkBid(list, status, body)
       for (const r of read.results) out.set(r.targetId, r)
       return read.waits

@@ -96,3 +96,5 @@
   .ads-pick-row > :first-child, .ads-pick-row > .do { grid-row: 1 / span 2; }
   .ads-pick-row > .do { grid-column: 3; }
 }
+/* The bar of a draft stays at the foot of the page: the box around it takes no place of its own. */
+.ads-savebar { display: contents; }

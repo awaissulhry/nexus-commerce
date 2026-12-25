@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { backToMode, decideAsks, withdrawApproval } from './ruleApi'
+import { queueOfYes } from './waitingModel'
 
 const urls: string[] = []
 afterEach(() => { urls.length = 0; vi.unstubAllGlobals() })
@@ -10,6 +11,16 @@ describe('a yes to many: what became of each', () => {
     stub([200, { ok: false, okCount: 1, failCount: 1, results: [{ id: 'a', kind: 'apply', ok: true }, { id: 'b', kind: 'apply', ok: false, error: 'The rule was edited after it asked' }] }])
     const out = await decideAsks([{ id: 'a', kind: 'apply' }, { id: 'b', kind: 'apply' }])
     expect(out).toMatchObject({ ok: true, results: [{ id: 'a', ok: true }, { id: 'b', ok: false, error: 'The rule was edited after it asked' }] })
+  })
+  it('a yes asks for the seconds to stop it, a no does not; what it put in the queue can be stopped', async () => {
+    const bodies: unknown[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_u: string, i?: RequestInit) => { bodies.push(JSON.parse(String(i?.body))); return new Response(JSON.stringify({ ok: true, results: [] }), { status: 200 }) }))
+    await decideAsks([{ id: 'a', kind: 'apply' }]); await decideAsks([{ id: 'a', kind: 'dismiss' }])
+    expect(bodies).toEqual([{ ops: [{ id: 'a', kind: 'apply' }], stopWindow: 'person' }, { ops: [{ id: 'a', kind: 'dismiss' }] }])
+    const now = Date.parse('2026-05-10T12:00:00Z'), until = '2026-05-10T12:00:20Z'
+    expect(queueOfYes({ id: 'a', kind: 'apply', ok: true, queued: [{ outboundQueueId: 'q1', stopUntil: until }, { outboundQueueId: 'q2', stopUntil: null }] }, now)).toEqual([{ queueId: 'q1', stopAt: now + 20_000 }])
+    // A server that does not know it yet names nothing: "Take back" works, "Stop" is not offered.
+    expect(queueOfYes({ id: 'a', kind: 'apply', ok: true }, now)).toEqual([])
   })
   it('a refusal of the whole request keeps its own words', async () => {
     stub([403, { error: 'Not for you' }])

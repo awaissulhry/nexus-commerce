@@ -7,13 +7,14 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { EmptyState, type MenuItemDef } from '@/design-system/components'
-import { EditModeBar, type FilterDimension } from '@/design-system/patterns'
+import type { FilterDimension } from '@/design-system/patterns'
 import { GridViewsMenu, useGridState, type GridStateKey } from '@/design-system/grid'
 import { Button } from '@/design-system/primitives'
 import { useNarrow } from '@/design-system/components/useNarrow'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { ListCard } from '../../../_parts/ListCard'
+import { SaveBar } from '../../../_parts/SaveBar'
 import { NotRead } from '../../../_parts/states'
 import { latestRead } from '../../../_shared/latestRead'
 import { useWriteBlockOf } from '../../../_shell/WriteBlocked'
@@ -166,6 +167,6 @@ export function KeywordsList(p: KeywordsListProps) {
         return <><Button size="sm" variant="primary" heldReason={shut} onClick={() => p.tasks.ask({ kind: 'change', rows: rs })}>Change bid of {rs.length}…</Button><Button size="sm" heldReason={shut ?? idea} onClick={() => p.tasks.ask({ kind: 'change', rows: rs, how: 'idea' })}>Use Amazon’s idea…</Button><Button size="sm" heldReason={none} onClick={() => { flip(able, 'AUTO'); clear() }}>Nexus may set them</Button><Button size="sm" heldReason={none} onClick={() => { flip(able, 'MANUAL'); clear() }}>Only I set them</Button></>
       }}
       card={{ campaign: { role: 'hidden' } }} cardSub={(r) => `${matchWord(r.match)}, ${r.campaign.name}`} />
-    {draft.length > 0 && <EditModeBar message={<><b>{draft.length} {draft.length === 1 ? 'keyword' : 'keywords'}</b> changed, not saved</>} count={draft.length} applyLabel="Look and save…" onApply={() => p.tasks.ask({ kind: 'may', fromList: true, items: draft.map((id) => ({ row: k.byId.get(id)!, next: p.may[id]! })) })} onDiscard={() => p.setMay(() => ({}))} />}
+    {draft.length > 0 && <SaveBar column="auto" rows={draft} message={<><b>{draft.length} {draft.length === 1 ? 'keyword' : 'keywords'}</b> changed, not saved</>} count={draft.length} applyLabel="Look and save…" onApply={() => p.tasks.ask({ kind: 'may', fromList: true, items: draft.map((id) => ({ row: k.byId.get(id)!, next: p.may[id]! })) })} onDiscard={() => p.setMay(() => ({}))} />}
   </>)
 }

@@ -14,6 +14,7 @@ import { ebayIdOf, ebayModeBody, type EbayProposal, type EbayRule, type EbayStat
 import type { StoredRule } from './ruleSettings'
 import type { KillAnswer, KillBody } from './brainStop'
 import { askUndoResults, chunks, routeMissing, type BidOwnerInfo, type BulkResult, type WaitingSuggestion } from './waitingModel'
+import { HELD } from '../../../_parts/stopTime'
 import { addApiParams, type ScopeApi } from '../../_shared/scopeFilter/scopeFilterModel'
 import type { ReviewResult } from '@/design-system/patterns'
 
@@ -170,7 +171,8 @@ export async function fetchOwners(market: string, campaignIds: readonly string[]
 export async function decideAsks(ops: ReadonlyArray<{ id: string; kind: 'apply' | 'dismiss' | 'restore'; resultBidCents?: number }>): Promise<{ ok: true; results: BulkResult[] } | { ok: false; words: string }> {
   const results: BulkResult[] = []
   for (const part of chunks(ops)) {
-    const out = await send('/suggestions/bulk', 'POST', { ops: part })
+    // A yes waits the seconds of a person, so it can be stopped; a no stays in Nexus.
+    const out = await send('/suggestions/bulk', 'POST', { ops: part, ...(part.some((o) => o.kind === 'apply') ? HELD : {}) })
     const got = out.ok ? (out.body as { results?: BulkResult[] } | null)?.results : null
     if (Array.isArray(got)) { results.push(...got); continue }
     const words = out.ok ? 'No results came back' : out.words
