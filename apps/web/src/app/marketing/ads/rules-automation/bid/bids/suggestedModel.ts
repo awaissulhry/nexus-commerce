@@ -17,6 +17,8 @@
 import { reasonText } from '../../../_shared/adsWrite'
 import type { OwnLimitLine } from '../../../_shared/sendAnyway'
 import { money, relWords } from '../_shared/format'
+import { pressIn, queuedIn, STOPPED_WORDS, type PressIn } from '../../../_parts/press'
+import type { Queued } from '../../../_parts/stopTime'
 import { waitsNow, MIN_BID_CENTS, normalBid, ownerLabel, writerName, type BidGridRow } from './bidsModel'
 
 export interface SuggestedBid { targetId: string; low?: number | null; mid?: number | null; high?: number | null; theme?: string | null }
@@ -140,7 +142,12 @@ export const applyLabel = (n: number): string => (n === 1 ? 'Apply 1 suggested b
  * One bid of a bulk send: sent (with its change's Undo handle, the change feed's) or not, with why. `queued`: on its way to
  * Amazon (a queue row), not only saved in Nexus.
  */
-export interface SentBid { targetId: string; ok: boolean; words: string; actionLogId: string | null; queued?: boolean; /** Saved as the normal bid: a stop holds the row low, so it goes when that ends. */ kept?: true; /** The largest change of one step was sent instead. */ stepped?: Stepped; /** The server holds it until then. */ stopUntil?: string }
+export interface SentBid { targetId: string; ok: boolean; words: string; actionLogId: string | null; queued?: boolean; /** The server had this press already: how many of its bids wait, not which. */ known?: number; /** Saved as the normal bid: a stop holds the row low, so it goes when that ends. */ kept?: true; /** The largest change of one step was sent instead. */ stepped?: Stepped; /** It waits its time in the queue: what stops it, and until when. */ queue?: Queued }
+/** An answer that says until when it can be stopped. */
+export function queueOf(o: { ok?: boolean; outboundQueueId?: string | null; stopUntil?: string | null }, press: PressIn | null = null): { queue?: Queued } {
+  const queue = o.ok === false ? null : queuedIn(press, o)
+  return queue ? { queue } : {}
+}
 export interface Stepped { wantedCents: number; bidCents: number }
 /** A row that waits on his own limits (3A): his "Send anyway" sends it again. */
 export interface BulkWait { adTargetId: string; limits: OwnLimitLine[] }
@@ -148,7 +155,7 @@ export interface BulkWait { adTargetId: string; limits: OwnLimitLine[] }
 interface BulkAnswer {
   ok?: boolean
   error?: unknown
-  outcomes?: Array<{ ok: boolean; actionLogId?: string | null; error?: string | null; outboundQueueId?: string | null; keptForAfterStop?: unknown; stepped?: Stepped; stopUntil?: string }>
+  outcomes?: Array<{ ok: boolean; actionLogId?: string | null; error?: string | null; outboundQueueId?: string | null; keptForAfterStop?: unknown; stepped?: Stepped; stopUntil?: string | null }>
   needsConfirmation?: BulkWait[]
 }
 
@@ -158,7 +165,8 @@ interface BulkAnswer {
  */
 export function readBulkBid(list: ReadonlyArray<{ targetId: string }>, status: number, raw: unknown): { results: SentBid[]; waits: BulkWait[] } {
   const body = (raw ?? {}) as BulkAnswer
-  if (status >= 400 || body.ok === false) {
+  // `ok: false` beside an answer per line is "not all of them": the lines say which.
+  if (status >= 400 || (body.ok === false && !Array.isArray(body.outcomes))) {
     const words = reasonText(body.error, status)
     return { results: list.map((e) => ({ targetId: e.targetId, ok: false, words, actionLogId: null })), waits: [] }
   }
@@ -166,11 +174,12 @@ export function readBulkBid(list: ReadonlyArray<{ targetId: string }>, status: n
   const outcomes = Array.isArray(body.outcomes) ? body.outcomes : []
   const heldBack = new Set(waits.slice(0, Math.max(0, list.length - outcomes.length)).map((w) => w.adTargetId))
   const waiting = new Set(waits.map((w) => w.adTargetId))
-  const results: SentBid[] = []
+  const results: SentBid[] = [], press = pressIn(raw)
   list.filter((e) => !heldBack.has(e.targetId)).forEach((e, i) => {
     const o = outcomes[i]
     if (!o || waiting.has(e.targetId)) return
-    results.push({ targetId: e.targetId, ok: !!o.ok, words: o.ok ? (o.outboundQueueId ? 'Sent' : 'Saved') : reasonText(o.error), actionLogId: o.actionLogId ?? null, queued: !!o.ok && !!o.outboundQueueId, ...(o.ok && o.keptForAfterStop ? { kept: true as const } : {}), ...(o.stepped ? { stepped: o.stepped } : {}), ...(o.stopUntil ? { stopUntil: o.stopUntil } : {}) })
+    if (press?.stopped && o.ok) { results.push({ targetId: e.targetId, ok: false, words: STOPPED_WORDS, actionLogId: null }); return }
+    results.push({ targetId: e.targetId, ok: !!o.ok, words: o.ok ? (o.outboundQueueId ? 'Sent' : 'Saved') : reasonText(o.error), actionLogId: o.actionLogId ?? null, queued: !!o.ok && !!o.outboundQueueId, ...(o.ok && o.keptForAfterStop ? { kept: true as const } : {}), ...(o.stepped ? { stepped: o.stepped } : {}), ...queueOf(o, press) })
   })
   return { results, waits }
 }

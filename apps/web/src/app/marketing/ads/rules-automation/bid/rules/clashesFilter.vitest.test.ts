@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bidTiles, type ClashAnswer } from '../tiles'
 import type { BidRuleRow, BidRulesTotals } from './bidRulesModel'
-import { fetchBrainDiff, fetchRules } from './ruleApi'
+import { fetchBrainDiff, fetchRules } from '../../_rules/ruleApi'
 
 /** The numbers above the lists, and that the Brain's clashes follow the filters (made-up numbers). */
 

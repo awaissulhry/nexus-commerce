@@ -12,14 +12,15 @@ import { Button, Checkbox, Input, Skeleton, Tag, Toggle, Tooltip } from '@/desig
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { AdsLink } from '../../../_frame'
 import { NotRead } from '../../../_parts/states'
+import { Wraps } from '../../../_parts/Wraps'
 import { makerHref } from '../../_maker/kinds'
 import { useRead } from '../../dayparting/_data/api'
-import type { AskLine } from '../rules/asks'
+import type { AskLine } from '../../_rules/asks'
 import type { BidRuleRow } from '../rules/bidRulesModel'
 import { changeStateView } from '../_shared/delivery'
 import { currencySymbol, dayWords, money, moneyText, relWords } from '../_shared/format'
 import { whenSaid } from '../_shared/plain'
-import { SHOP_WORD } from '../rules/RuleParts'
+import { SHOP_WORD } from '../../_rules/RuleParts'
 import { changeHeld } from './adjustModel'
 import { readCampaignLock, readWhatIf } from './bidsApi'
 import { autoHeld, isLowNow, matchWord, normalBid, plainWhy, planHref, waitsNow } from './bidsModel'
@@ -58,11 +59,11 @@ export function KeywordWindow(p: KeywordWindowProps) {
   const r = p.row, [goal, setGoal] = useState<GoalDraft>(() => draftOf(r?.goal)), [want, setWant] = useState('20')
   const goalKey = `${r?.targetId}:${r?.goal?.acosPct ?? ''}:${r?.goal?.maxCents ?? ''}:${r?.goal?.tosPct ?? ''}`
   useEffect(() => { setGoal(draftOf(p.row?.goal)) }, [goalKey]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (!r) return <DetailModal open onClose={p.onClose} title="Keyword" loading={p.loading} error={p.loading ? undefined : 'This keyword is not in the list: it may be in another market, off, or gone.'} onRetry={p.onRetry} returnFocusTo={p.returnFocusTo} />
+  if (!r) return <DetailModal open fixedHeight onClose={p.onClose} title="Keyword" loading={p.loading} error={p.loading ? undefined : 'This keyword is not in the list: it may be in another market, off, or gone.'} onRetry={p.onRetry} returnFocusTo={p.returnFocusTo} />
   const ebay = isEbayRow(r), { values, problems } = parseGoal(goal), changes = goalChanges(r.goal, values), bad = Object.values(problems)[0] ?? null, held = ebay ? 'A goal per keyword works on Amazon only' : r.writeBlock ?? plainWhy(goalHeld(r, p.market, p.canGoal))
   const goalWords = { targetAcosPct: 'From 1 to 300%', maxBidCents: `From ${currencySymbol(r.currency)}0.05 to ${currencySymbol(r.currency)}1,000`, tosTargetPct: 'From 5 to 95%' } as const
   return (
-    <DetailModal open onClose={p.onClose} returnFocusTo={p.returnFocusTo} title={r.text} subtitle={`${matchWord(r.match)}, ${r.campaign.name}`} meta={<WhoSets inline row={r} />} nav={p.nav} activeTab={p.tab} onTabChange={(t) => p.onTab(t as KeywordTab)}
+    <DetailModal open fixedHeight onClose={p.onClose} returnFocusTo={p.returnFocusTo} title={<Wraps>{r.text}</Wraps>} subtitle={<Wraps>{`${matchWord(r.match)}, ${r.campaign.name}`}</Wraps>} meta={<WhoSets inline row={r} />} nav={p.nav} activeTab={p.tab} onTabChange={(t) => p.onTab(t as KeywordTab)}
       tabs={[{ id: 'why', label: 'Why this bid' }, { id: 'history', label: 'History' }, { id: 'whatif', label: 'What if' }, { id: 'goal', label: 'Goal' }]}
       footer={p.tab === 'goal' && r.auto !== 'NONE' ? <><span className="ads-sub">{changes.length ? `${changes.length} not saved` : 'Empty = the goal of the campaign'}</span><span className="ads-grow" /><Button variant="primary" heldReason={held ?? (bad ? 'Look at the red words first' : changes.length ? null : 'Nothing changed')} onClick={() => p.tasks.ask({ kind: 'goal', row: r, values })}>Look and save…</Button></> : undefined}>
       {p.news && <div className="ads-b-news">{p.news}</div>}
@@ -188,7 +189,7 @@ function WhatIf({ row: r, want, onWant, onGoal }: { row: KeywordRow; want: strin
   return (
     <div className="ads-col ads-gap">
       <p className="ads-sub">Ask the Brain: which bid fits another ACoS? It only answers. Nothing is changed.</p>
-      <div className="ads-row"><span className="ads-b-val"><Input className="ads-b-own" suffix="%" inputMode="decimal" value={want} onChange={(e) => onWant(e.target.value)} aria-label="ACoS" /></span>{USUAL.map(String).map((v) => <Button key={v} size="sm" active={want === v} onClick={() => onWant(v)}>{v}%</Button>)}</div>
+      <div className="ads-row"><span className="ads-b-val"><Input className="ads-b-own" suffix="%" inputMode="decimal" maxLength={5} value={want} onChange={(e) => onWant(e.target.value)} aria-label="ACoS" /></span>{USUAL.map(String).map((v) => <Button key={v} size="sm" active={want === v} onClick={() => onWant(v)}>{v}%</Button>)}</div>
       {error && <NotRead what="The answer of the Brain" onRetry={() => { if (w !== null) void ask(w) }}>{error}</NotRead>}
       {w === null ? <p className="ads-sub">Write an ACoS from 1 to 500%.</p> : !known ? (busy || !error) && <Lines /> : d && <>
         <Big a="Now" from={moneyText(bid, c)} b={`For an ACoS of ${w}%`} to={moneyText(d.whatIfCents, c)}>{typeof d.whatIfCents !== 'number' || bid === null ? 'Bids are hidden for you.' : d.whatIfCents > bid ? 'The Brain would go up. More buyers see you, and each sale may cost more.' : d.whatIfCents < bid ? 'The Brain would go down. You pay less for a click, and fewer buyers see you.' : 'The Brain would not change it.'}{layerTag(d.whatIfLayer) && ` What decides: ${layerTag(d.whatIfLayer)!.toLowerCase()}.`}</Big>

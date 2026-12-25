@@ -4,8 +4,8 @@
  */
 import type { Metric } from '@/design-system/components'
 import type { BidRuleRow } from './rules/bidRulesModel'
-import type { Clashes } from './rules/OrderWindow'
-import { modesSaid } from './rules/ruleLines'
+import type { Clashes } from '../_rules/OrderWindow'
+import { modesSaid } from '../_rules/ruleLines'
 
 /** What the rules and the Brain changed in 7 days: up, down, and how many each day (oldest first). */
 export interface Week { up: number; down: number; byDay: number[] }
