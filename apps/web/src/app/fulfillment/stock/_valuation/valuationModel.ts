@@ -576,7 +576,8 @@ export function yearEndState(v: YearEndView | null, year: number, currentYear: n
 
 /** When the sum was kept: "Live now · not saved yet" · "Live now · saved 31 Dec 2026 18:02 as €99,417.56" · "31 Dec 2026 (end of the year) · saved 2 Jan 2027 10:12". */
 export function savedWords(v: YearEndView, state: 'snapshot' | 'live'): string {
-  const at = v.saved ? `saved ${dayWords(todayIn(Date.parse(v.saved.at)), true)} ${clockWords(v.saved.at)}` : null
+  // The day and the hour of one clock, the one the year ends by.
+  const at = v.saved ? `saved ${dayWords(todayIn(Date.parse(v.saved.at)), true)} ${clockWords(v.saved.at, { timeZone: 'Europe/Rome' })}` : null
   if (state === 'live') return v.saved ? `Live now · ${at} as ${centsWords(v.saved.valueCents)}` : 'Live now · not saved yet'
   return `${dayWords(v.asOf, true)} (end of the year)${at ? ` · ${at}` : ''}`
 }

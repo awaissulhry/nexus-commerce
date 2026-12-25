@@ -7,6 +7,7 @@ import { keepOf } from '@nexus/shared/price-keep'
 import { Waterfall, type WaterfallStep } from '@/design-system/charts/waterfall'
 import { Disclosure, Drawer, EmptyState, SummaryTable, Thumbnail } from '@/design-system/components'
 import { Button, Pill, Skeleton } from '@/design-system/primitives'
+import { Hidden } from '../../_shared/hidden/Hidden'
 import { useAnswer } from '../../insights/_lib/useAnswer'
 import type { PartsRow, PriceCell, PriceColumn, PriceRow, PriceSize, WhyAnswer } from '../_lib/answers'
 import { at } from '../_lib/api'
@@ -126,8 +127,8 @@ export function WhyPanel(p: WhyPanelProps) {
                     <span role="cell"><b>{v(y.priceCents)}</b></span>
                     {!touch && <><span role="cell" data-left="" className={s.cut} title={whyWords(y)}>{whyWords(y)}</span>
                       {t ? <><span role="cell">{less(t.vatCents)}</span><span role="cell">{less(t.feeCents)}</span><span role="cell">{less(t.shippingCents)}</span><span role="cell">{less(t.returnsCents)}</span><span role="cell">{less(t.costCents)}</span></> : <span role="cell" className={s.five}>{p.money ? 'The cost is not known' : 'Hidden: you do not have the right to see money'}</span>}</>}
-                    <span role="cell"><b>{t ? v(t.keepCents) : p.money ? 'Not known' : 'Hidden'}</b></span>
-                    <span role="cell" data-tone={y.needs?.includes('UNDER') ? 'bad' : t && t.margin < 20 ? 'warn' : undefined}>{t ? pct(t.margin) : p.money ? 'Not known' : 'Hidden'}</span>
+                    <span role="cell"><b>{t ? v(t.keepCents) : p.money ? 'Not known' : <Hidden />}</b></span>
+                    <span role="cell" data-tone={y.needs?.includes('UNDER') ? 'bad' : t && t.margin < 20 ? 'warn' : undefined}>{t ? pct(t.margin) : p.money ? 'Not known' : <Hidden />}</span>
                     {!touch && <span role="cell">{y.floorCents === null ? 'Not known' : v(y.floorCents)}</span>}
                     {!touch && <span role="cell" data-left=""><StateWords cell={y} held={p.heldEdit} again={() => p.onSendAgain([y.listingId])} /></span>}
                   </>

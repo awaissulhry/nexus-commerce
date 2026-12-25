@@ -32,7 +32,7 @@ export interface BulkInput {
   clear: () => void
   onExport?: () => void
 }
-const NO_RIGHT = 'You do not have the right for this. Ask the owner.'
+export const NO_RIGHT = 'You do not have the right for this. Ask the owner.'
 const PHRASE = 'DELETE'
 
 export function useBulk({ ids, rows, kind = 'needs', narrow, clear, onExport }: BulkInput): { buttons: ReactNode; windows: ReactNode } {

@@ -4,3 +4,8 @@
 .menu.menu { display: none; }
 :global(.nds-grid-selbar[data-fit~='icons']) .verbs { display: none; }
 :global(.nds-grid-selbar[data-fit~='icons']) .menu.menu { display: inline-flex; }
+/* A phone: the two family verbs took two lines of their own above the sheet. */
+@media (max-width: 760px) {
+  .verbs { display: none; }
+  .menu.menu { display: inline-flex; }
+}

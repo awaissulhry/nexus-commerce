@@ -62,7 +62,7 @@ export const ProductIdentity = memo(function ProductIdentity({ row, isChild, has
             </a>
           </Button>
         </div>
-        <div className={styles.sub}>
+        <div className={styles.sub} title={[kind, business].filter(Boolean).join(' · ') || undefined}>
           <span className={styles.sku}>{row.sku}</span>
           {!isChild && n > 0 && (
             <a className={styles.link} href={hrefs.family} target="_blank" rel="noopener noreferrer" title="Open this family as its own page (new tab)" aria-label={`${n} ${n === 1 ? 'variation' : 'variations'} of ${row.sku}: open the family in a new tab`} onClick={(e) => e.stopPropagation()}>

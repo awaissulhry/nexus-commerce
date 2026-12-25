@@ -71,6 +71,13 @@ const PRICE_OR_COST = text`a."entityType" = 'Product' AND (a.after->>'field' = '
 function union(q: HistoryQuery): Prisma.Sql {
   const words = q.q?.trim() ? like(q.q.trim()) : null
   const and = (parts: Array<Prisma.Sql | null>) => Prisma.join([text`true`, ...parts.filter((p): p is Prisma.Sql => p !== null)], ' AND ')
+  // The number or the name that stands in the title of the line (`papersOf`): a parcel and a return also by the number of their order.
+  const named = words ? text`a."entityId" IN (SELECT x.id FROM "PurchaseOrder" x WHERE x."poNumber" ILIKE ${words}
+    UNION ALL SELECT x.id FROM "InboundShipment" x WHERE x.reference ILIKE ${words} OR x."asnNumber" ILIKE ${words}
+    UNION ALL SELECT x.id FROM "Supplier" x WHERE x.name ILIKE ${words}
+    UNION ALL SELECT x.id FROM "PriceSale" x WHERE x.name ILIKE ${words}
+    UNION ALL SELECT x.id FROM "Return" x LEFT JOIN "Order" o ON o.id = x."orderId" WHERE x."rmaNumber" ILIKE ${words} OR o."channelOrderId" ILIKE ${words}
+    UNION ALL SELECT x.id FROM "Shipment" x JOIN "Order" o ON o.id = x."orderId" WHERE o."channelOrderId" ILIKE ${words} OR x."trackingNumber" ILIKE ${words})` : null
   const time = (column: Prisma.Sql) => [q.since ? text`${column} >= ${q.since}` : null, q.until ? text`${column} <= ${q.until}` : null]
   const found = words ? text`IN (SELECT p.id FROM "Product" p WHERE p.sku ILIKE ${words} OR p.name ILIKE ${words})` : null
   const caseOf = Prisma.join(HISTORY_KINDS.filter((k) => thingsOf(k).length).map((k) => text`WHEN a."entityType" = ANY(${[...thingsOf(k)]}::text[]) THEN ${k}`), ' ')
@@ -90,7 +97,7 @@ function union(q: HistoryQuery): Prisma.Sql {
       ...time(text`a."createdAt"`), text`(a."entityType" <> ALL(${NOT_LISTED}::text[]) OR ${MANY_PRICES})`, text`COALESCE(a.after->>'field', '') NOT IN ('basePrice', 'price')`, q.person ? text`a."userId" = ${q.person}` : null,
       q.product ? text`(a."entityId" = ${q.product} OR a."entityId" IN (SELECT l.id FROM "ChannelListing" l WHERE l."productId" = ${q.product}))` : null,
       q.channel ? text`(a.metadata->>'channel' = ${q.channel} OR a."entityId" IN (SELECT l.id FROM "ChannelListing" l WHERE l.channel = ${q.channel}) OR a."entityId" IN (SELECT o.id FROM "Order" o WHERE o.channel::text = ${q.channel}))` : null,
-      words ? text`(a."entityId" ILIKE ${words} OR a."entityType" ILIKE ${words} OR a."entityId" ${found!} OR a."entityId" IN (SELECT l.id FROM "ChannelListing" l WHERE l."productId" ${found!}) OR a."entityId" IN (SELECT o.id FROM "Order" o WHERE o."channelOrderId" ILIKE ${words}) OR a.after::text ILIKE ${words})` : null])}`
+      words ? text`(a."entityId" ILIKE ${words} OR a."entityType" ILIKE ${words} OR a."entityId" ${found!} OR a."entityId" IN (SELECT l.id FROM "ChannelListing" l WHERE l."productId" ${found!}) OR a."entityId" IN (SELECT o.id FROM "Order" o WHERE o."channelOrderId" ILIKE ${words}) OR ${named!} OR a.after::text ILIKE ${words})` : null])}`
   return Prisma.join([price, stock, conn, audit], ' UNION ALL ')
 }
 
@@ -182,7 +189,7 @@ async function rowsOf(raw: readonly Raw[], viewer: HistoryViewer): Promise<Histo
     if (!a) return []
     const meta = (a.metadata ?? {}) as { channel?: string | null; marketplace?: string | null; source?: string | null }
     const { changes, hidden } = changesOf(a, viewer.seesMoney)
-    const lines = changes.length ? changes : [{ label: actionWords(a.action), from: null, to: null, currency: null }]
+    const lines = changes.length ? changes : [{ label: actionWords(a.action, a.entityType), from: null, to: null, currency: null }]
     const w = who(a.userId, r.at, meta.source === 'claude' ? { source: 'claude' } : {})
     const productId = productOfAudit(a)
     if (productId) { const l = listing.get(a.entityId); return [{ ...base, hidden, ...productBits(productId, meta.channel ? placeName(meta.channel, meta.marketplace) : l ? placeName(l.channel, l.marketplace) : null), changes: lines, who: w }] }
@@ -207,15 +214,16 @@ async function rowsOf(raw: readonly Raw[], viewer: HistoryViewer): Promise<Histo
   })
 }
 
-/** Purchase orders, deliveries, parcels, returns and suppliers by the number or the name that a person knows; one that is gone keeps the word of its kind. */
+/** Purchase orders, deliveries, parcels, returns, suppliers and sales by the number or the name that a person knows; one that is gone keeps the word of its kind. */
 async function papersOf(thing: (type: string) => string[]): Promise<Map<string, { title: string; href: string | null }>> {
   const of = <T>(type: string, read: (ids: string[]) => Promise<T[]>): Promise<T[]> => { const ids = thing(type); return ids.length ? read(ids) : Promise.resolve([]) }
-  const [pos, inbound, parcels, returns, suppliers] = await Promise.all([
+  const [pos, inbound, parcels, returns, suppliers, sales] = await Promise.all([
     of('PurchaseOrder', (ids) => prisma.purchaseOrder.findMany({ where: { id: { in: ids } }, select: { id: true, poNumber: true, deletedAt: true } })),
     of('InboundShipment', (ids) => prisma.inboundShipment.findMany({ where: { id: { in: ids } }, select: { id: true, reference: true, asnNumber: true, deletedAt: true } })),
     of('Shipment', (ids) => prisma.shipment.findMany({ where: { id: { in: ids } }, select: { id: true, trackingNumber: true, order: { select: { id: true, channelOrderId: true } } } })),
     of('Return', (ids) => prisma.return.findMany({ where: { id: { in: ids } }, select: { id: true, rmaNumber: true, order: { select: { id: true, channelOrderId: true } } } })),
     of('Supplier', (ids) => prisma.supplier.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })),
+    of('PriceSale', (ids) => prisma.priceSale.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })),
   ])
   const order = (o: { id: string } | null) => (o ? `/orders?order=${o.id}` : null)
   return new Map([
@@ -224,6 +232,7 @@ async function papersOf(thing: (type: string) => string[]): Promise<Map<string, 
     ...parcels.map((x) => [x.id, { title: x.order ? `Parcel of order ${x.order.channelOrderId}` : `Parcel ${x.trackingNumber ?? x.id.slice(-6)}`, href: order(x.order) }] as const),
     ...returns.map((x) => [x.id, { title: `Return ${x.rmaNumber ?? (x.order ? `of order ${x.order.channelOrderId}` : x.id.slice(-6))}`, href: order(x.order) }] as const),
     ...suppliers.map((x) => [x.id, { title: x.name, href: '/fulfillment/replenishment/suppliers' }] as const),
+    ...sales.map((x) => [x.id, { title: x.name, href: `/pricing/sales?sale=${x.id}` }] as const),
   ])
 }
 

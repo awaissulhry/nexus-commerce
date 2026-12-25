@@ -172,7 +172,7 @@ export function ChannelsClient() {
                   {facts.some((f) => f.id === 'different' && Number(f.value) > 0) && <Button variant="link" touch onClick={() => setDifferent(true)}>{facts.find((f) => f.id === 'different')!.value} not the same on {open.channelName}</Button>}</p>
                 : <div className={s.facts}>{facts ? <MetricStrip size="sm" minTileWidth={112} metrics={facts.map((f) => { const w = factOf(f, now); return { label: f.label, value: <span data-tone={f.tone} className={s.factValue}>{w.value}</span>, hint: w.sub, ...(f.id === 'different' && Number(f.value) > 0 ? { onClick: () => setDifferent(true), title: 'See which, and send our value' } : {}) } })} /> : <Skeleton height={76} />}</div>}
               <DifferentWindow key={open.id} account={open} open={different} others={Math.max(0, Number(facts?.find((f) => f.id === 'different')?.value ?? 0) - (detail.data?.compared ?? 0))} held={!may.send ? NO_RIGHT : ended ? `Sign in to ${open.channelName} first` : null}
-                onClose={() => setDifferent(false)} onDone={(words) => { done(words); reload() }} onFailed={failed} />
+                onClose={() => setDifferent(false)} onDone={(words) => { done(words); reload() }} />
               <div className={s.tabs}>
                 <Tabs ariaLabel="Parts of this channel" size="sm" active={part} onChange={(id) => go({ part: id as Part })} overflow="scroll"
                   tabs={[{ id: 'problems', label: 'Problems', count: open.problems }, { id: 'connection', label: 'Connection' }, { id: 'log', label: 'Log' }]} />

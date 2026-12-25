@@ -119,10 +119,16 @@ export async function rowsOf(ids: readonly string[], viewer: Viewer, options: { 
   }
 }
 type More = Prisma.OrderGetPayload<{ select: typeof MORE_SELECT }>
+const SOLD_BY: Record<string, string | null> = { SENDCLOUD: 'Sendcloud', AMAZON_BUY_SHIPPING: 'Amazon Buy Shipping', MANUAL: null }
+/** Who carries the parcel, as people say it; before the carrier is known, who sold the label. null = a parcel by hand, and nobody said. */
+export const carrierOf = (parcel: { trackingCarrier: string | null; carrierCode: unknown }): string | null => {
+  const code = String(parcel.carrierCode)
+  return parcel.trackingCarrier ?? (code in SOLD_BY ? SOLD_BY[code] : code)
+}
 function columnsOf({ order }: OrderFact, more: More | undefined): Omit<AllOrdersRow, keyof ReturnType<typeof orderRow>> {
   const parcel = more?.shipments.find((s) => s.trackingNumber)
   return {
-    tracking: parcel ? { number: parcel.trackingNumber!, url: parcel.trackingUrl, carrier: parcel.trackingCarrier ?? String(parcel.carrierCode) } : null, invoice: order.fiscalInvoice?.invoiceNumber ?? null, account: more?.channelConnection?.displayName ?? null,
+    tracking: parcel ? { number: parcel.trackingNumber!, url: parcel.trackingUrl, carrier: carrierOf(parcel) } : null, invoice: order.fiscalInvoice?.invoiceNumber ?? null, account: more?.channelConnection?.displayName ?? null,
     warehouse: more?.shipments.find((s) => s.warehouse)?.warehouse?.code ?? null, shippedAt: order.shippedAt?.toISOString() ?? null, deliveredAt: order.deliveredAt?.toISOString() ?? null, link: orderOnChannel({ channel: order.channel, marketplace: order.marketplace, number: order.channelOrderId }),
   }
 }

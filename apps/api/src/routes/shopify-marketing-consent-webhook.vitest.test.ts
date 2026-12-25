@@ -122,7 +122,7 @@ describe('the e-mail consent topic at the receiver', () => {
     expect(response.statusCode).toBe(200)
     expect(response.json()).toEqual({ success: true, written: 'created' })
     expect(m.recorded).toEqual([expect.objectContaining({ channel: 'SHOPIFY', eventType: 'customers_email_marketing_consent/update', signatureOk: true, connectionId: 'conn-1' })])
-    expect(m.consent).toHaveBeenCalledWith(CONSENT, { connectionId: 'conn-1' })
+    expect(m.consent).toHaveBeenCalledWith(CONSENT, { connectionId: 'conn-1', eventId: 'row-1' })
   })
 
   it('a delivery with a wrong signature is refused and reaches nothing', async () => {
@@ -142,7 +142,7 @@ describe('customers/redact deletes the consent row and still says other erasure 
   it('a signed notice deletes through the consent service, on the account it routed to', async () => {
     const response = await deliver('/webhooks/shopify/customers/redact', REDACT)
     expect(response.statusCode).toBe(200)
-    expect(m.redact).toHaveBeenCalledWith(REDACT, { connectionId: 'conn-1' })
+    expect(m.redact).toHaveBeenCalledWith(REDACT, { connectionId: 'conn-1', eventId: 'row-1' })
     const line = vi.mocked(logger.error).mock.calls.find(([message]) => String(message).includes('customers/redact received'))
     expect(line?.[0]).toMatch(/1 marketing-consent row\(s\) deleted, 4 chat\(s\) cleaned, other erasure is NOT automated/)
     // What the buyer wrote is cleaned too (Messages), by the address in the notice; the log line names nobody.

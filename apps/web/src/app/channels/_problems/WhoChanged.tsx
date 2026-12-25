@@ -15,7 +15,7 @@ import s from './problems.module.css'
 const SHOWN = 5
 export function WhoChanged({ channel, accountId, onDone, onFailed, onChanged }: { channel: string; accountId: string; onDone: (words: string) => void; onFailed: (words: string) => void; onChanged: () => void }) {
   const read = useRead<HistoryPage>(query('/change-history', { channel, account: accountId, pageSize: SHOWN }), 60_000)
-  const turn = useUndoChange({ onDone: (_id, words) => { onDone(words); void read.reload(); onChanged() }, onFailed: (words) => { onFailed(words); void read.reload() } })
+  const turn = useUndoChange({ onDone: (_id, words) => { onDone(words); void read.reload(); onChanged() }, onFailed: (words) => { if (words) onFailed(words); void read.reload() } })
   const now = new Date()
   return (
     <section className={s.card} aria-label="Last changes on this channel">

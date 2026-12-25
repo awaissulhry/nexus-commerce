@@ -45,8 +45,9 @@ export function ValuesView() {
 
   const pick = (attribute: string) => { const p = new URLSearchParams(search.toString()); p.set('view', 'values'); p.set('field', attribute); router.replace(`${pathname}?${p}`, { scroll: false }) }
   const reload = () => { void read.reload(); void head.reload() }
-  const save = async (edits: ValueEdit[], words: string) => {
-    if (!field) return false
+  /** The no, or null. `say: false`: the window that asked shows it itself. */
+  const save = async (edits: ValueEdit[], words: string, say = true): Promise<string | null> => {
+    if (!field) return 'Choose a field first.'
     // At once on the screen; the server answers what stood there, and that is the Undo.
     read.set((now) => ({ ...now, rows: now.rows.map((r) => {
       const mine = edits.filter((e) => e.value === r.value)
@@ -54,15 +55,15 @@ export function ValuesView() {
     }) }))
     const { data, error } = await send<{ before: ValueEdit[] }>('POST', `/channel-desk/values/${seg(field)}`, { edits })
     reload()
-    if (!data) { failed(error); return false }
+    if (!data) { if (say) failed(error); return error }
     done(words, async () => { const back = await send('POST', `/channel-desk/values/${seg(field)}`, { edits: data.before }); reload(); return back.error })
-    return true
+    return null
   }
   const accept = async (list: Proposal[], words: string) => {
     setBusy('accept')
-    const ok = await save(list.map(({ from: _from, ...e }) => e), words)
+    const refused = await save(list.map(({ from: _from, ...e }) => e), words)
     setBusy(null)
-    if (ok) setOffer((o) => { const left = o?.proposals.filter((p) => !list.includes(p)) ?? []; return left.length ? { ...o!, proposals: left } : null })
+    if (refused === null) setOffer((o) => { const left = o?.proposals.filter((p) => !list.includes(p)) ?? []; return left.length ? { ...o!, proposals: left } : null })
   }
   const fill = async () => {
     if (!field) return
@@ -144,7 +145,7 @@ export function ValuesView() {
           </div>
         </div>
       </GridDensityProvider>
-      {v && <AddValue open={adding} field={v} onClose={() => setAdding(false)} onSave={save} />}
+      {v && <AddValue open={adding} field={v} onClose={() => setAdding(false)} onSave={(edits, words) => save(edits, words, false)} />}
     </MappingFrame>
   )
 }
@@ -156,15 +157,16 @@ function sources(list: readonly Proposal[]): string {
   return `${[...by].map(([from, n]) => `${n} from ${from}`).join(', ')}.`
 }
 
-function AddValue({ open, field, onClose, onSave }: { open: boolean; field: FieldView; onClose: () => void; onSave: (edits: ValueEdit[], words: string) => Promise<boolean> }) {
-  const [value, setValue] = useState(''), [words, setWords] = useState<Record<string, string>>({}), [busy, setBusy] = useState(false)
-  useEffect(() => { if (open) { setValue(''); setWords({}) } }, [open])
+function AddValue({ open, field, onClose, onSave }: { open: boolean; field: FieldView; onClose: () => void; onSave: (edits: ValueEdit[], words: string) => Promise<string | null> }) {
+  const [value, setValue] = useState(''), [words, setWords] = useState<Record<string, string>>({}), [busy, setBusy] = useState(false), [no, setNo] = useState<string | null>(null)
+  useEffect(() => { if (open) { setValue(''); setWords({}); setNo(null) } }, [open])
   const edits = field.places.filter((p) => words[p.id]?.trim()).map((p): ValueEdit => ({ value: value.trim(), channel: p.channel, market: p.market, word: words[p.id].trim() }))
   const held = busy ? 'Saving…' : !value.trim() ? 'Type our word first' : field.rows.some((r) => r.value === value.trim()) ? 'This word is in the list already' : edits.length === 0 ? 'Type a word for one market first' : null
   return (
     <Modal open={open} onClose={onClose} busy={busy} size="md" title={`Add a ${field.label.toLowerCase()} value`} subtitle="For a word that no product has yet."
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={held} onClick={async () => { setBusy(true); const ok = await onSave(edits, `“${value.trim()}” is in the list.`); setBusy(false); if (ok) onClose() }}>Save</Button></>}>
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={held} onClick={async () => { setBusy(true); setNo(null); const refused = await onSave(edits, `“${value.trim()}” is in the list.`); setBusy(false); if (refused === null) onClose(); else setNo(refused) }}>Save</Button></>}>
       <div className={s.form}>
+        {no && <div className={s.full}><Banner tone="danger" title="This did not work">{no}</Banner></div>}
         <div className={s.full}><Field label="Our word"><Input autoFocus value={value} maxLength={120} onChange={(e) => setValue(e.target.value)} /></Field></div>
         {field.places.filter((p) => field.rows[0]?.cells[p.id].state !== 'notUsed').map((p) => <Field key={p.id} label={p.name}><Input value={words[p.id] ?? ''} maxLength={120} onChange={(e) => setWords((w) => ({ ...w, [p.id]: e.target.value }))} /></Field>)}
       </div>

@@ -14,6 +14,7 @@ import { GridDensityProvider } from '@/design-system/grid'
 import { Button, Input } from '@/design-system/primitives'
 import { amountError, NOT_WHOLE, typedCents, typedWhole } from '@/lib/typed-money'
 import { amount, HIDDEN_WHY } from './buyingWords'
+import { Hidden, withLock } from '@/app/_shared/hidden/Hidden'
 import { awayFromLast, cartonOf, costOf, isFree, isShort, isUnderMinimum, needsPrice, roundUp, rowDays, rowNeedsPrice, rowPieces, rowTotal, setFree, settleRow, sizeGroups, sizesUnderMinimum, totalOf, typeCostText, typeQuantityText, typeSizeCostText, typeTotalText } from './sizeModel'
 import type { SizeRow } from './types'
 import s from './sizeTable.module.css'
@@ -31,7 +32,8 @@ export interface SizeTableProps {
 /** A field whose text Nexus cannot read as pieces. */
 const notWhole = (text: string | undefined) => text !== undefined && typedWhole(text) === undefined
 /** The column Total is as wide as its longest amount: no sum is cut or runs into the next column. */
-const sumRoom = (rows: readonly SizeRow[], currency: string) => `calc(${Math.max(...rows.map((r) => amount(rowTotal(r), currency).length), amount(totalOf(rows), currency).length)} * 0.62 * var(--nds-font-size-base) + var(--nds-space-14))`
+const lettersOf = (cents: ReturnType<typeof rowTotal>, currency: string) => amount(cents, currency).length + (cents === undefined ? 3 : 0) // "Hidden" has a lock
+const sumRoom = (rows: readonly SizeRow[], currency: string) => `calc(${Math.max(...rows.map((r) => lettersOf(rowTotal(r), currency)), lettersOf(totalOf(rows), currency))} * 0.62 * var(--nds-font-size-base) + var(--nds-space-14))`
 const nameOf = (r: SizeRow) => [r.name, r.colour].filter(Boolean).join(' ')
 
 export function SizeTable({ rows, currency, label, readOnly, narrow, came, onChange }: SizeTableProps) {
@@ -108,12 +110,12 @@ export function SizeTable({ rows, currency, label, readOnly, narrow, came, onCha
                       </span>
                       <span role="cell" className={s.cell}>
                         <span className={s.size} aria-hidden>Cost each</span>
-                        {row.unitCostCents === undefined && !row.costPerSize ? <span className={s.fixed} title={HIDDEN_WHY}>{isFree(row) ? 'Free' : 'Hidden'}</span> : isFree(row) ? <span className={s.fixed}>Free</span> : readOnly ? <span className={s.fixed}>{row.costPerSize ? 'by size' : amount(row.unitCostCents || null, currency)}</span> : (
+                        {row.unitCostCents === undefined && !row.costPerSize ? <span className={s.fixed}>{isFree(row) ? 'Free' : <Hidden why={HIDDEN_WHY} />}</span> : isFree(row) ? <span className={s.fixed}>Free</span> : readOnly ? <span className={s.fixed}>{row.costPerSize ? 'by size' : amount(row.unitCostCents || null, currency)}</span> : (
                           <CostField cents={row.costPerSize ? null : row.unitCostCents ?? null} text={row.costTyped} placeholder={row.costPerSize ? 'by size' : 'Not known'} narrow={narrow} label={`${nameOf(row)}, cost each in ${currency}`} onText={(t) => set(at, typeCostText(row, t))} onLeave={() => set(at, settleRow(row))} />
                         )}
                         <span className={`${s.stat} ${s.wrap}`}>{!readOnly && isFree(row) ? <Button variant="link" inline className={s.free} aria-label={`${nameOf(row)} is free of charge. Type a price instead`} onClick={() => set(at, setFree(row, false))}>type a price</Button> : !readOnly && rowNeedsPrice(row) && (row.unitCostCents !== undefined || row.costPerSize) ? <Button variant="link" inline className={s.free} aria-label={`${nameOf(row)} is free of charge`} title="It costs nothing on purpose. The PDF and their page say so." onClick={() => set(at, setFree(row, true))}>Free of charge</Button> : row.lastCostCents === undefined ? ' ' : row.lastCostCents === null ? 'first order' : row.lastCostCents === row.unitCostCents ? 'same as last' : <>last {amount(row.lastCostCents, currency)}{away != null && <b data-low={away > 0 || undefined} title={`${Math.abs(away)} % ${away > 0 ? 'more' : 'less'} than the last order`}> {away > 0 ? '+' : '−'}{Math.abs(away)} %</b>}</>}</span>
                       </span>
-                      <span role="cell" className={`${s.cell} ${s.sum}`}><span className={s.size} aria-hidden>Total</span><b className={s.fixed}>{amount(total, currency)}</b>
+                      <span role="cell" className={`${s.cell} ${s.sum}`}><span className={s.size} aria-hidden>Total</span><b className={s.fixed}>{withLock(amount(total, currency), HIDDEN_WHY)}</b>
                         {!readOnly && row.cells.length > 0 && (
                           <Button variant="link" inline className={s.more} aria-expanded={expanded} aria-label={`${expanded ? 'Hide' : 'Show'} the price and note of each size of ${nameOf(row)}`} onClick={() => setOpen((o) => { const x = new Set(o); if (expanded) x.delete(row.key); else x.add(row.key); return x })}>
                             {expanded ? <ChevronUp size={11} aria-hidden /> : <ChevronDown size={11} aria-hidden />} each size
@@ -130,7 +132,7 @@ export function SizeTable({ rows, currency, label, readOnly, narrow, came, onCha
                           <span role="cell" key={c.productId ?? c.sku} className={s.eachSize}>
                             <b title={c.sku}>{c.label}</b>
                             {c.freeOfCharge ? <span className={s.sub}>Free <Button variant="link" inline className={s.free} aria-label={`${nameOf(row)}, ${c.label} is free of charge. Type a price instead`} onClick={() => set(at, setFree(row, false, i))}>type a price</Button></span>
-                              : costOf(row, c) === undefined ? <span className={s.sub}>Hidden</span> : <CostField cents={costOf(row, c) ?? null} text={c.costTyped} placeholder="Price" narrow={narrow} label={`${nameOf(row)}, ${c.label}, cost in ${currency}`} onText={(t) => set(at, typeSizeCostText(row, i, t))} onLeave={() => set(at, settleRow(row))} />}
+                              : costOf(row, c) === undefined ? <span className={s.sub}><Hidden why={HIDDEN_WHY} /></span> : <CostField cents={costOf(row, c) ?? null} text={c.costTyped} placeholder="Price" narrow={narrow} label={`${nameOf(row)}, ${c.label}, cost in ${currency}`} onText={(t) => set(at, typeSizeCostText(row, i, t))} onLeave={() => set(at, settleRow(row))} />}
                             {needsPrice(row, c) && costOf(row, c) !== undefined && <Button variant="link" inline className={s.free} aria-label={`${nameOf(row)}, ${c.label} is free of charge`} onClick={() => set(at, setFree(row, true, i))}>Free of charge</Button>}
                             <Input size="sm" touch={narrow} placeholder="Note" maxLength={300} aria-label={`Note on ${nameOf(row)}, ${c.label}`} value={c.note ?? ''} onChange={(e) => set(at, { ...row, cells: row.cells.map((x, k) => (k === i ? { ...x, note: e.target.value } : x)) })} />
                           </span>
@@ -147,7 +149,7 @@ export function SizeTable({ rows, currency, label, readOnly, narrow, came, onCha
                   {pad.map((i) => <span key={i} role="cell" aria-hidden />)}
                   <span role="cell" className={s.num}>{group.rows.reduce((sum, r) => sum + rowPieces(r.row), 0)}</span>
                   <span role="cell" aria-hidden />
-                  <span role="cell" className={s.num}>{amount(group.rows.reduce<number | null | undefined>((sum, r) => { const t = rowTotal(r.row); return sum === undefined || t === undefined ? undefined : sum === null || t === null ? null : sum + t }, 0), currency)}</span>
+                  <span role="cell" className={s.num}>{withLock(amount(group.rows.reduce<number | null | undefined>((sum, r) => { const t = rowTotal(r.row); return sum === undefined || t === undefined ? undefined : sum === null || t === null ? null : sum + t }, 0), currency), HIDDEN_WHY)}</span>
                   {!readOnly && <span role="cell" aria-hidden />}
                 </div>
               )}

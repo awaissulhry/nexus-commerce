@@ -367,7 +367,7 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
     const api = getGridApi()
     if (!api || api.isDestroyed() || !sheet) return
     try {
-      const r = exportGridCsv<StudioRow>(api, `bulk-operations-${market}-page-${page}`, {
+      const r = exportGridCsv<StudioRow>(api, `bulk-operations-shared-product-page-${page}`, {
         columns: sheetColumns.orderedKeys,
         leading: [{ colId: '__sku', header: 'SKU', value: (row) => row.sku }],
         narrowed: !!props.search,
@@ -376,7 +376,7 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
     } catch (e) {
       toast(e instanceof GridExportRefused ? e.message : 'Could not build the file.', 'danger')
     }
-  }, [getGridApi, sheet, market, page, sheetColumns.orderedKeys, props.search, toast])
+  }, [getGridApi, sheet, page, sheetColumns.orderedKeys, props.search, toast])
 
   /* Find and replace in the titles (DS-5): ONE operation, one save, one ⌘Z. The selection bar's button opens it too. */
   const [findOpen, setFindOpen] = useState(false)

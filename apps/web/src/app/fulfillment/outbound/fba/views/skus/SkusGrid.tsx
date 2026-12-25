@@ -127,15 +127,15 @@ const LastNightCell = memo(function LastNightCell({ data }: Cell) {
 const fixed = { sortable: false, suppressHeaderMenuButton: true } as const
 
 export const SKU_COLUMNS: ColDef<SkuRowView>[] = [
-  { colId: 'sku', headerName: 'SKU', ...fixed, valueGetter: (p) => p.data?.sku ?? '', cellRenderer: SkuCell, minWidth: 200, flex: 1.3, lockPosition: 'left', lockVisible: true },
-  { colId: 'market', headerName: 'Market', ...fixed, valueGetter: (p) => p.data?.market ?? '', minWidth: 72, width: 76 },
-  { colId: 'supply', headerName: SUPPLY_COPY.header, headerTooltip: SUPPLY_COPY.headerTip, ...fixed, cellRenderer: SupplyFlagCell, minWidth: 184, width: 196, suppressKeyboardEvent: rendererOwnsKeyboard },
-  { colId: 'sendLine', headerName: 'Send line · forecast', ...fixed, cellRenderer: SendLineCell, minWidth: 220, width: 230 },
-  { colId: 'casePack', headerName: 'Case pack · u, cm, kg', ...fixed, cellRenderer: CasePackCell, minWidth: 140, width: 150 },
-  { colId: 'minMax', headerName: 'Min – max', ...fixed, type: 'rightAligned', valueGetter: (p) => p.data?.minMax ?? '', minWidth: 90, width: 96 },
-  { colId: 'ours', headerName: 'Ours', ...fixed, type: 'rightAligned', cellRenderer: OursCell, minWidth: 64, width: 70 },
-  { colId: 'advice', headerName: 'Amazon restock advice', ...fixed, cellRenderer: AdviceCell, minWidth: 170, flex: 1 },
-  { colId: 'lastNight', headerName: 'Last night', ...fixed, cellRenderer: LastNightCell, minWidth: 140, width: 150 },
+  { colId: 'sku', headerName: 'SKU', ...fixed, valueGetter: (p) => p.data?.sku ?? '', cellRenderer: SkuCell, minWidth: 190, flex: 1.3, lockPosition: 'left', lockVisible: true },
+  { colId: 'market', headerName: 'Market', ...fixed, valueGetter: (p) => p.data?.market ?? '', minWidth: 64, width: 66 },
+  { colId: 'supply', headerName: SUPPLY_COPY.header, headerTooltip: SUPPLY_COPY.headerTip, ...fixed, cellRenderer: SupplyFlagCell, minWidth: 184, width: 190, suppressKeyboardEvent: rendererOwnsKeyboard },
+  { colId: 'sendLine', headerName: 'Send line · forecast', ...fixed, cellRenderer: SendLineCell, minWidth: 190, width: 196 },
+  { colId: 'casePack', headerName: 'Case pack · u, cm, kg', ...fixed, cellRenderer: CasePackCell, minWidth: 130, width: 140 },
+  { colId: 'minMax', headerName: 'Min – max', ...fixed, type: 'rightAligned', valueGetter: (p) => p.data?.minMax ?? '', minWidth: 84, width: 88 },
+  { colId: 'ours', headerName: 'Ours', ...fixed, type: 'rightAligned', cellRenderer: OursCell, minWidth: 60, width: 62 },
+  { colId: 'advice', headerName: 'Amazon restock advice', ...fixed, cellRenderer: AdviceCell, minWidth: 150, flex: 1 },
+  { colId: 'lastNight', headerName: 'Last night', ...fixed, cellRenderer: LastNightCell, minWidth: 124, width: 130 },
 ]
 
 /** The store reaches the Supply cell through the column's params. */

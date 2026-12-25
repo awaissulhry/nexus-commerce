@@ -322,7 +322,7 @@ export function useFbaDraftEditor({ plan, now, onSent, onDeleted, onSaved, onUnk
         </div>
       )
   ) : (
-    <div className={styles.draft}>
+    <div className={styles.draft} data-keeps-words="">
       {needNote && needNote.planId === planId && (
         <Banner tone="info" title={needNote.note.title} onDismiss={() => setNeedNote(null)}>
           {needNote.note.lines.map((words) => <div key={words}>{words}</div>)}

@@ -43,6 +43,8 @@ const written = async (id: string) => (await call('POST', `/texts/drafts/${id}/w
 const ALL = { title: 'new', bullets: 'new', text: 'new', words: 'new' }
 const words = async (productId: string, marketplace: string) => { const l = await prisma.channelListing.findFirstOrThrow({ where: { productId, marketplace }, include: { translations: true } }); return l.translations[0] ?? null }
 
+// The gate has let the Owner in: a price asks for a right, and with several businesses on, a request without a person has none.
+app.addHook('onRequest', (request, _reply, done) => { Object.assign(request, { __rbacResolved: { isOwner: true, permissions: new Set<string>() } }); done() })
 beforeAll(async () => { await app.register(productsTabsRoutes, { prefix: '/api' }); await app.ready() }, 60_000)
 beforeEach(async () => {
   vi.setSystemTime(new Date(Date.now() + 60_000)) // past every 15-second memory

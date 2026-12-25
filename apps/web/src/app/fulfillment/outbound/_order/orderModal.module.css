@@ -46,7 +46,11 @@
 .rates { display: flex; flex-direction: column; gap: 8px; }
 .rate { align-items: center; }
 .checks { display: flex; flex-direction: column; gap: 8px; }
-.trackForm { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; align-items: end; }
+/* From the top: words under one field (an error of two lines) never push the field beside it up. The buttons stand at the height of
+   the inputs, under the room of a label. */
+.trackForm { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; align-items: start; }
+.trackButtons { padding-top: calc(var(--nds-font-size-sm) * 1.5 + var(--nds-space-6)); }
+@media (max-width: 760px) { .trackButtons { padding-top: 0; } }
 
 /* Customs tab (O09Customs): the board's role=table rows (`.om-cu`) on the grid tokens. On a phone each line stacks (below). */
 .scroll { overflow-x: auto; min-width: 0; }

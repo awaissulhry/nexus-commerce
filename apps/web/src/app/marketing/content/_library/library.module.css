@@ -158,6 +158,8 @@
   .bulk > b { order: -2; }
   .bulk > :last-child { order: -1; }
   .grid, .waiting { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* As high as a tile of two columns is: the page does not grow while it is scrolled. */
+  .grid li { contain-intrinsic-size: auto 180px; }
   .tick { top: 0; left: 0; padding: 12px; }
   .panelPhone { display: grid; grid-template-columns: minmax(0, 1fr); }
   :global(.nds-modal-f):has(> .footLeft) { flex-wrap: wrap; }

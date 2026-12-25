@@ -24,6 +24,21 @@
   .nds-phone-touch .nds-toolbar .nds-seg {
     height: auto;
   }
+  /* The buttons of a sheet's bar in straight lines from the left: "Columns" and "Rows" side by side (they were 3 px too wide), then the
+     switch with "Customise", then "Export". Before, they stood at the right and the left edge in turns, in one line more. */
+  .nds-phone-touch .nds-grid-sheet .nds-toolbar {
+    column-gap: 6px;
+    padding-inline: 4px;
+  }
+  .nds-phone-touch .nds-grid-sheet .nds-toolbar > .grow + *,
+  .nds-phone-touch .nds-grid-sheet .nds-sheet-toolbar-actions {
+    justify-content: flex-start;
+    margin-inline-start: 0;
+  }
+  /* "From" and "to" of a price in the Filters sheet, as high as the boxes beside them. */
+  .nds-phone-touch .nds-range-in {
+    min-height: 44px;
+  }
   .nds-phone-touch .nds-grid-sheet .nds-grid-footstrip {
     height: auto;
     min-height: 36px;

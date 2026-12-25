@@ -63,8 +63,8 @@ export function ToDo() {
   const small = useSmallScreen()
   const columns = useMemo<ColDef<ReturnRow>[]>(() => [
     { ...still, colId: 'item', headerName: 'Product', flex: 1, minWidth: 170, cellRenderer: cell(ProductCell) },
-    { ...still, colId: 'order', headerName: 'Order and buyer', flex: 0.7, minWidth: 168, maxWidth: 200, cellRenderer: cell(OrderCell) },
-    { ...still, colId: 'why', headerName: small ? 'Why' : 'What the buyer says', flex: 1.3, minWidth: 112, cellRenderer: cell(WhyCell) },
+    { ...still, colId: 'order', headerName: 'Order and buyer', flex: 0.7, minWidth: 172, maxWidth: 200, cellRenderer: cell(OrderCell) },
+    { ...still, colId: 'why', headerName: small ? 'Why' : 'What the buyer says', flex: 1.3, minWidth: 108, cellRenderer: cell(WhyCell) },
     { ...still, colId: 'goods', headerName: 'The goods', ...FACT_WIDTH.goods, cellRenderer: cell(GoodsCell) },
     { ...still, colId: 'money', headerName: 'The money', ...FACT_WIDTH.money, cellRenderer: cell(MoneyCell) },
     { ...still, colId: 'clock', headerName: 'Clock', ...FACT_WIDTH.clock, cellRenderer: cell(ClockCell) },

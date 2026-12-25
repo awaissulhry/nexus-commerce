@@ -28,7 +28,7 @@ import { sizeOfVariant } from '../reviews/review-fit.js'
 import { lineProducts } from '../supply/inbound-line-product.js'
 import { userNames } from '../supply/inbound-user-names.js'
 import { amazonShipsOrder, hasLeftOrder, type FactOrderRow, statusSeen } from './order-facts.js'
-import { rowsOf } from './all-orders.js'
+import { carrierOf, rowsOf } from './all-orders.js'
 import { sizeChangeView } from './change-size/change-size.service.js'
 import { paidOf } from './line-money.js'
 import { linesOfOrder, verbsFor } from './needs-you.js'
@@ -133,7 +133,7 @@ async function buyerOf(order: FactOrderRow, more: More): Promise<WindowBuyer> {
 }
 
 const parcelOf = (s: More['shipments'][number], seesMoney: boolean): WindowParcel => ({
-  id: s.id, ...(PARCEL_WORDS[s.status] ?? { words: s.status.toLowerCase().replace(/_/g, ' '), tone: 'neutral' as Tone }), carrier: s.trackingCarrier ?? (s.carrierCode === 'MANUAL' ? null : String(s.carrierCode)), tracking: s.trackingNumber, trackingUrl: s.trackingUrl, warehouse: s.warehouse?.code ?? null,
+  id: s.id, ...(PARCEL_WORDS[s.status] ?? { words: s.status.toLowerCase().replace(/_/g, ' '), tone: 'neutral' as Tone }), carrier: carrierOf(s), tracking: s.trackingNumber, trackingUrl: s.trackingUrl, warehouse: s.warehouse?.code ?? null,
   pieces: s.items.reduce((n, i) => n + i.quantity, 0), labelAt: iso(s.labelPrintedAt), shippedAt: iso(s.shippedAt), deliveredAt: iso(s.deliveredAt), heldReason: s.status === 'ON_HOLD' ? s.heldReason ?? 'No reason written' : null, ...(seesMoney ? { costCents: s.costCents } : {}),
 })
 /** `all` = every row of the order: the rest of a refund is no second return, its money stands on the return it belongs to. */

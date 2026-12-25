@@ -636,7 +636,8 @@ function TrackingForm({ p, order, channel, run, busy, split }: { p: ParcelShipme
   const [carrier, setCarrier] = useState('')
   const [other, setOther] = useState('')
   const [number, setNumber] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  /** The words stand under the field that they are about. */
+  const [error, setError] = useState<{ at: 'carrier' | 'number'; words: string } | null>(null)
   const fid = `tr-${p.id}`
 
   useEffect(() => {
@@ -661,8 +662,8 @@ function TrackingForm({ p, order, channel, run, busy, split }: { p: ParcelShipme
   const left = goneParcel(p)
   const save = () => {
     const num = number.trim()
-    if (!carrier) { setError(CHOOSE_CARRIER); return }
-    if (!num) { setError('Type the tracking number from the carrier\'s receipt'); return }
+    if (!carrier) { setError({ at: 'carrier', words: CHOOSE_CARRIER }); return }
+    if (!num) { setError({ at: 'number', words: 'Type the tracking number from the carrier\'s receipt' }); return }
     if (isOther && !other.trim()) { setError(null); return }
     setError(null)
     const word = isOther ? other.trim() : options?.find((c) => c.key === carrier)?.label ?? carrier
@@ -677,7 +678,7 @@ function TrackingForm({ p, order, channel, run, busy, split }: { p: ParcelShipme
 
   return (
     <div className={`${styles.trackForm} ${styles.actions}`}>
-      <Field label="Carrier" htmlFor={`${fid}-c`} hint={`Sent to ${channel} under its own carrier name`}>
+      <Field label="Carrier" htmlFor={`${fid}-c`} hint={`Sent to ${channel} under its own carrier name`} error={error?.at === 'carrier' ? error.words : undefined}>
         <Select id={`${fid}-c`} value={carrier} onChange={(e) => { setCarrier(e.target.value); setError(null) }} disabled={!options}>
           {!carrier && <option value="">{options ? 'Choose the carrier…' : 'Reading the carrier names…'}</option>}
           {(options ?? []).map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
@@ -689,11 +690,11 @@ function TrackingForm({ p, order, channel, run, busy, split }: { p: ParcelShipme
           <Input id={`${fid}-o`} placeholder="As on the receipt" value={other} onChange={(e) => setOther(e.target.value)} />
         </Field>
       )}
-      <Field label="Tracking number" htmlFor={`${fid}-n`} hint="Manual carrier: no label is bought" error={error ?? undefined}>
+      <Field label="Tracking number" htmlFor={`${fid}-n`} hint="Manual carrier: no label is bought" error={error?.at === 'number' ? error.words : undefined}>
         <Input id={`${fid}-n`} placeholder="From the carrier's receipt" value={number} onChange={(e) => { setNumber(e.target.value); setError(null) }}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save() } }} />
       </Field>
-      <div className={styles.row}>
+      <div className={`${styles.row} ${styles.trackButtons}`}>
         <Button size="sm" heldReason={held} onClick={save}>{left ? `Save and send to ${channel}` : 'Save tracking'}</Button>
         {split}
         {!left && !p.trackingNumber && <Button size="sm" heldReason={busy ? 'Working…' : null} onClick={() => void run(() => toCarrier(p, 'SENDCLOUD', channel))}>Buy a label instead</Button>}

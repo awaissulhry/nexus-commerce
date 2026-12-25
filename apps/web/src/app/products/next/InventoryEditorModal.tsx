@@ -322,15 +322,20 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
                         <Button size="sm" onClick={setSelectedTo} disabled={setValue.trim() === ''}>Set</Button>
                       </span>
                     )}
-                    <span className={styles.ieSetLabel}>Columns</span>
-                    <MultiSelect
-                      className={styles.ieColumns}
-                      options={optionalKindsOf(model).map((k) => ({ value: k, label: OPTIONAL_COLUMN_LABELS[k] }))}
-                      value={optionalKindsOf(model).filter((k) => !hiddenKinds.includes(k))}
-                      onChange={setVisibleKinds}
-                      placeholder="Columns"
-                      ariaLabel="Columns"
-                    />
+                    {/* With ticks on, "Set n selected" stands in the place of "Columns": the bar keeps its one line and the table does not move. */}
+                    {!(selected.length > 0 && editableLocations.length > 0) && (
+                      <>
+                        <span className={styles.ieSetLabel}>Columns</span>
+                        <MultiSelect
+                          className={styles.ieColumns}
+                          options={optionalKindsOf(model).map((k) => ({ value: k, label: OPTIONAL_COLUMN_LABELS[k] }))}
+                          value={optionalKindsOf(model).filter((k) => !hiddenKinds.includes(k))}
+                          onChange={setVisibleKinds}
+                          placeholder="Columns"
+                          ariaLabel="Columns"
+                        />
+                      </>
+                    )}
                   </>
                 }
               >

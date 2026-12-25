@@ -51,19 +51,21 @@ const FEW = 8
 function Rights({ rights, channelName, held, onSignIn }: { rights: ConnectionView['rights']; channelName: string; held: string | null; onSignIn: () => void }) {
   const [all, setAll] = useState(false)
   const missing = rights.filter((r) => !r.has).length, many = rights.length > FEW
+  // Three or more missing: one button for all, not the same button on each line.
+  const one = many || missing > 2
   const sorted = many ? [...rights].sort((a, b) => Number(a.has) - Number(b.has)) : rights, shown = many && !all ? sorted.slice(0, FEW) : sorted
   return (
     <section className={`${s.card} ${s.rightsCard}`} aria-label="Rights">
       <header><h3>What Nexus may do</h3>{rights.length > 0 && <span className={s.muted}>{rights.length - missing} of {rights.length}</span>}</header>
       {rights.length === 0 ? <p className={s.quiet}>{channelName} gives rights to the app of Nexus, not to each sign-in. Nexus cannot list them here.</p> : (
         <ul className={s.rights} data-many={many || undefined}>
-          {shown.map((r) => <li key={r.words} data-ok={r.has} title={r.scopes.join(', ')}>{r.has ? <Check size={14} aria-hidden /> : <TriangleAlert size={14} aria-hidden />}<span>{r.words}</span>{!r.has && !many && <Button size="sm" heldReason={held} onClick={onSignIn}>Add this right</Button>}</li>)}
+          {shown.map((r) => <li key={r.words} data-ok={r.has} title={r.scopes.join(', ')}>{r.has ? <Check size={14} aria-hidden /> : <TriangleAlert size={14} aria-hidden />}<span>{r.words}</span>{!r.has && !one && <Button size="sm" heldReason={held} onClick={onSignIn}>Add this right</Button>}</li>)}
         </ul>
       )}
-      {many && (
+      {one && (
         <div className={s.rightsFoot}>
           {missing > 0 && <Button size="sm" heldReason={held} onClick={onSignIn}>{missing === 1 ? 'Add this right' : `Add ${missing} rights`}</Button>}
-          <Button size="sm" variant="link" onClick={() => setAll((v) => !v)}>{all ? 'Show less' : `and ${rights.length - FEW} more`}</Button>
+          {many && <Button size="sm" variant="link" onClick={() => setAll((v) => !v)}>{all ? 'Show less' : `and ${rights.length - FEW} more`}</Button>}
         </div>
       )}
       {missing > 0 && <p className={s.note}>{missing > 1 ? 'One sign-in adds all of them.' : 'You add it by signing in again.'}</p>}
@@ -87,6 +89,7 @@ export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onCh
   const [name, setName] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [open, setOpen] = useState<'disconnect' | 'move' | 'share' | 'main' | null>(null)
+  const [noMain, setNoMain] = useState<string | null>(null)
   const [probe, setProbe] = useState<{ ok: boolean; words: string } | null>(null)
   const now = new Date()
   const changed = () => { setSignal((n) => n + 1); void read.reload(); onChanged() }
@@ -117,11 +120,13 @@ export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onCh
     setBusy(null)
     setProbe(data ? { ok: !!data.sampleSearch?.ok && !!data.connection?.tokenOk, words: data.sampleSearch?.ok ? 'eBay finds categories' : data.recommendation ?? data.sampleSearch?.error ?? 'No good answer' } : { ok: false, words: error })
   }
+  // A no stands in the question: a small message is gone before a person has read why.
   const makeMain = async () => {
-    setBusy('main')
+    setBusy('main'); setNoMain(null)
     const { data, error } = await send<{ before: string | null }>('POST', `/accounts/${account.id}/primary`)
-    setBusy(null); setOpen(null)
-    if (!data) { onFailed(error); return }
+    setBusy(null)
+    if (!data) { setNoMain(error); return }
+    setOpen(null)
     changed()
     const was = data.before
     onDone(`${accountTitle(account)} is the main account now.`, was && was !== account.id ? async () => { const back = await send('POST', `/accounts/${was}/primary`); changed(); return back.error } : undefined)
@@ -144,7 +149,7 @@ export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onCh
       </section>
 
       <section className={s.card} aria-label="Account">
-        <header><h3>Account</h3><span className={s.acts}>{c.account.isMain ? <Tag tone="info">Main account</Tag> : !ads && <Button size="sm" heldReason={waitFor('main')} onClick={() => setOpen('main')}><Star size={13} aria-hidden /> Make main</Button>}</span></header>
+        <header><h3>Account</h3><span className={s.acts}>{c.account.isMain ? <Tag tone="info">Main account</Tag> : !ads && <Button size="sm" heldReason={waitFor('main')} onClick={() => { setNoMain(null); setOpen('main') }}><Star size={13} aria-hidden /> Make main</Button>}</span></header>
         <div className={s.line} data-edits>
           <span className={s.lab}>Name here</span>
           {name !== null
@@ -198,6 +203,7 @@ export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onCh
       </section>
       <Modal open={open === 'main'} onClose={() => setOpen(null)} size="sm" busy={busy === 'main'} title={`Make ${accountTitle(account)} the main account?`}
         footer={<><Button onClick={() => setOpen(null)}>Not now</Button><Button variant="primary" heldReason={waitFor('main')} onClick={() => void makeMain()}><Star size={13} aria-hidden /> Make main</Button></>}>
+        {noMain && <Banner tone="danger" title="This did not work">{noMain}</Banner>}
         <p className={s.quiet}>New listings, photos and files that name no shop go to the main account of {account.channelName} from then on. Listings that stand already stay where they are.</p>
       </Modal>
       <DisconnectWindow live={c.account.listings} open={open === 'disconnect'} account={account} waiting={waiting} onClose={() => setOpen(null)} onDone={(words) => { onDone(words); changed() }} />

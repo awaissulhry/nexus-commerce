@@ -1,6 +1,6 @@
 /** Insights › Buyers in numbers and Forecast in their new build (25 December 2026). */
 import { describe, expect, it } from 'vitest'
-import { cohortView, dayOf, filterQuery, forecastDays, goneTone, monthWords, signalWords, wayWords } from './oldReports'
+import { cohortView, dayOf, filterQuery, forecastDays, goneTone, monthWords, shareStep, signalWords, wayWords } from './oldReports'
 
 describe('what is asked', () => {
   it('sends the choice, and never "compare": no answer used it', () => {
@@ -12,10 +12,11 @@ describe('who comes back', () => {
   const view = cohortView([{ cohort: '2026-10', cohortSize: 1200, cells: [{ monthOffset: 0, retainedCount: 1200, retainedPct: 1 }, { monthOffset: 1, retainedCount: 60, retainedPct: 0.05 }, { monthOffset: 2, retainedCount: 0, retainedPct: 0 }, { monthOffset: 3, retainedCount: 0, retainedPct: 0 }] }, { cohort: '2026-12', cohortSize: 9, cells: [{ monthOffset: 0, retainedCount: 9, retainedPct: 1 }] }], NOW)
   it('a month that has not come yet is empty, a month without a buyer is 0', () => {
     expect(view.data).toEqual([[100, 5, 0, null], [100, null, null, null]])
-    expect([view.rows, view.columns, view.titles[2]]).toEqual([['Oct 2026 (1,200)', 'Dec 2026 (9)'], ['Same', '1', '2', '3'], '2 months later'])
+    expect([view.rows, view.columns]).toEqual([[{ month: 'Oct 2026', buyers: 1200 }, { month: 'Dec 2026', buyers: 9 }], ['Same month', '1 month later', '2', '3']])
+    expect([0, 5, 9, 20, 33, 100].map(shareStep)).toEqual([0, 1, 2, 3, 4, 5])
   })
   it('nothing makes no map', () => {
-    expect(cohortView([], NOW)).toEqual({ rows: [], columns: [], titles: [], data: [] })
+    expect(cohortView([], NOW)).toEqual({ rows: [], columns: [], data: [] })
     expect(monthWords('what')).toBe('what')
   })
 })

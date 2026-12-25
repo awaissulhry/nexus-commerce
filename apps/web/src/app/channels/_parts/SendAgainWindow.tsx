@@ -20,23 +20,25 @@ const WHY: Record<LeftOutReason, (n: number) => string> = {
   not_failed: (n) => `${plural(n, 'change')} did not fail`,
 }
 
-export function SendAgainWindow({ ask, onClose, onDone, onFailed }: { ask: SendAgainAsk | null; onClose: () => void; onDone: (words: string) => void; onFailed: (words: string) => void }) {
+export function SendAgainWindow({ ask, onClose, onDone }: { ask: SendAgainAsk | null; onClose: () => void; onDone: (words: string) => void }) {
   const [look, setLook] = useState<SendAgainLook | null>(null)
   const [error, setError] = useState<string | null>(null)
+  /** The no to the press: it stands in the open window, a small message is gone before a person has read why. */
+  const [refused, setRefused] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     if (!ask) return
     let mine = true
-    setLook(null); setError(null)
+    setLook(null); setError(null); setRefused(null)
     void send<SendAgainLook>('POST', '/channel-desk/send-again/look', ask).then(({ data, error: no }) => { if (!mine) return; setLook(data); setError(no) })
     return () => { mine = false }
   }, [ask])
   const go = async () => {
     if (!ask || !look) return
-    setBusy(true)
+    setBusy(true); setRefused(null)
     const { data, error: no } = await send<{ count: number }>('POST', '/outbound-queue/bulk-retry', { ...ask, askedAt: look.askedAt })
     setBusy(false)
-    if (!data) { onFailed(no); return }
+    if (!data) { setRefused(no); return }
     onDone(`${plural(data.count, 'change')} ${data.count === 1 ? 'goes' : 'go'} to ${look.goesTo.join(' and ') || 'the channel'} now.`)
     onClose()
   }
@@ -56,6 +58,7 @@ export function SendAgainWindow({ ask, onClose, onDone, onFailed }: { ask: SendA
       </>}>
       <div className={s.again}>
         {error && <Banner tone="danger" title="This could not be counted">{error}</Banner>}
+        {refused && <Banner tone="danger" title="This did not work">{refused}</Banner>}
         {!look && !error && <Skeleton height={120} />}
         {look && n > 0 && <KeyValue columns={3} items={facts} />}
         {look && n > 0 && look.kinds.stock > 0 && <p>Nexus reads each stock number again before it sends. No old number goes out.</p>}

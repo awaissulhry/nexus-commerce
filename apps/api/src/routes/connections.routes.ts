@@ -18,6 +18,8 @@
 import type { FastifyPluginAsync } from "fastify";
 import type { ChannelConnection } from "@prisma/client";
 import prisma from "../db.js";
+import { FEATURES } from "@nexus/shared/permissions";
+import { permissionCheckerFor } from "./studio-matrix.routes.js";
 import { logger } from "../utils/logger.js";
 import { writeSettingsAudit } from "../utils/settings-audit.js";
 import { scopeDriftOf, tryGetChannelSpec, channelKeyOf } from "../services/cx/catalog.js";
@@ -120,6 +122,22 @@ function toConnectionRow(r: ChannelConnection): ConnectionRow {
   };
 }
 
+/**
+ * What a person reads of an account who works on listings but does not manage connections: enough to choose a market in the studio and
+ * in Publish. Without it every channel of the studio said "Unavailable" to them (25 December 2026).
+ *
+ * A list of names: what does not stand here is left out, also what somebody adds to ConnectionRow later. So no day on which a key ends,
+ * no rights given to us, no error of a channel, no identity.
+ */
+const FOR_LISTINGS = ["id", "channel", "sellerName", "isActive", "isPrimary", "authStatus"] as const;
+type Listed = ConnectionRow & { isPrimary?: boolean; accountLabel?: string | null };
+function forListings(row: Listed): Record<string, unknown> {
+  // The day stays here; that it is over is the state of the sign-in, as the studio reads it for everybody else.
+  const over = row.accessTokenExpiresAt !== null && Date.parse(row.accessTokenExpiresAt) <= Date.now();
+  const said: Record<string, unknown> = { ...row, authStatus: over && row.authStatus !== "revoked" ? "expired" : row.authStatus };
+  return Object.fromEntries(FOR_LISTINGS.filter((name) => name in said).map((name) => [name, said[name]]));
+}
+
 const PROCESS_START = new Date().toISOString();
 
 function pendingRow(channel: Channel): ConnectionRow {
@@ -164,16 +182,19 @@ const connectionsRoutes: FastifyPluginAsync = async (fastify) => {
       // Pull every real row (oauth + env). Order: active first, then
       // most recently updated — handles the rare case where a channel
       // has multiple revoked rows alongside a fresh one.
-      const rows = await prisma.channelConnection.findMany({
+      const managesConnections = permissionCheckerFor(request)(FEATURES.settingsIntegrationsManage);
+      const rows = (await prisma.channelConnection.findMany({
         where: {
           OR: [{ managedBy: "oauth" }, { managedBy: "env" }],
         },
         orderBy: [{ isActive: "desc" }, { updatedAt: "desc" }],
-      });
+      // An account for ads is no place to sell: only who manages connections sees it here.
+      })).filter((r) => managesConnections || ALL_CHANNELS.includes(r.channelType as Channel));
+      const answer = (list: Listed[]) => reply.send({ success: true, connections: managesConnections ? list : list.map(forListings) });
 
       if ((request.query as { all?: string }).all === 'true') {
         // An account another business shares with this one is never this business's primary.
-        return reply.send({ success: true, connections: rows.map(r => ({ ...toConnectionRow(r), isPrimary: r.isPrimary && isOwnConnection(r), accountLabel: r.accountLabel })) })
+        return answer(rows.map(r => ({ ...toConnectionRow(r), isPrimary: r.isPrimary && isOwnConnection(r), accountLabel: r.accountLabel })))
       }
       // Keep one row per channel — first wins given the orderBy above, this business's own accounts before any another
       // business shares with it.
@@ -191,10 +212,7 @@ const connectionsRoutes: FastifyPluginAsync = async (fastify) => {
         (c) => byChannel.get(c) ?? pendingRow(c),
       ).sort((a, b) => CHANNEL_ORDER[a.channel] - CHANNEL_ORDER[b.channel]);
 
-      return reply.send({
-        success: true,
-        connections: result,
-      });
+      return answer(result);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       logger.error("GET /api/connections failed", { error: message });

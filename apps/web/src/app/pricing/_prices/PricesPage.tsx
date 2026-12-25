@@ -236,6 +236,7 @@ export function PricesPage() {
     const markets = (data?.columns ?? []).filter(on), firstMarket = data?.columns[0]
     const box = data?.counts.buyBox
     const base = { suppressHeaderMenuButton: true, sortable: true } as const
+    // 136 px: "Master +5 %" and "Sending…" stand beside each other whole. Ten markets fit a window of 1920 px.
     const market = (c: PriceColumn): ColDef<GridRow> => ({
       ...base, colId: c.key, headerName: `${c.account ?? (c.market === 'GLOBAL' ? 'All countries' : c.name)} · ${signOf(c.currency)}`, headerTooltip: placeName(c), cellRenderer: PriceCell, cellStyle: FLUSH, flex: 1, minWidth: 136,
       valueGetter: (p) => (p.data ? cellOf(sizesOf(p.data), c.key, p.data.kind === 'family', true).priceCents : null), comparator: sortBy((r) => oneOf(r.sizes.map((z) => z.cells[c.key]?.priceCents))),
@@ -248,13 +249,13 @@ export function PricesPage() {
     const groups = new Map<string, PriceColumn[]>()
     for (const c of markets) groups.set(c.channel, [...(groups.get(c.channel) ?? []), c])
     const numbers = [
-      limit('cost', 'Cost', 82, 'What one piece costs you, without VAT', (z) => z.costCents),
-      limit('floor', `Floor${firstMarket && firstMarket.market !== 'GLOBAL' ? ` ${firstMarket.market}` : ''}`, 82, firstMarket ? `The lowest price on ${placeName(firstMarket)}. Each market has its own floor: press the reason in a cell to see it.` : '', (z) => (firstMarket ? z.cells[firstMarket.key]?.floorCents ?? z.floorCents : z.floorCents)),
-      limit('ceiling', 'Ceiling', 82, 'No price goes over it, on any market', (z) => z.ceilingCents),
-      limit('master', 'Master', 82, 'The price the markets follow', (z) => z.masterCents),
+      limit('cost', 'Cost', 74, 'What one piece costs you, without VAT', (z) => z.costCents),
+      limit('floor', `Floor${firstMarket && firstMarket.market !== 'GLOBAL' ? ` ${firstMarket.market}` : ''}`, 74, firstMarket ? `The lowest price on ${placeName(firstMarket)}. Each market has its own floor: press the reason in a cell to see it.` : '', (z) => (firstMarket ? z.cells[firstMarket.key]?.floorCents ?? z.floorCents : z.floorCents)),
+      limit('ceiling', 'Ceiling', 74, 'No price goes over it, on any market', (z) => z.ceilingCents),
+      limit('master', 'Master', 74, 'The price the markets follow', (z) => z.masterCents),
     ].filter((c) => shown.includes(c.colId!))
     return [
-      { headerName: '', children: [{ ...base, colId: 'product', headerName: 'Product', cellRenderer: ProductCell, width: 230, minWidth: 190, pinned: 'left', valueGetter: (p) => p.data?.row.name, comparator: sortBy((r) => shortTitle(r.name)) }] },
+      { headerName: '', children: [{ ...base, colId: 'product', headerName: 'Product', cellRenderer: ProductCell, width: 216, minWidth: 190, pinned: 'left', valueGetter: (p) => p.data?.row.name, comparator: sortBy((r) => shortTitle(r.name)) }] },
       ...(numbers.length ? [{ headerName: 'Limits', children: numbers }] : []),
       ...[...groups].map(([channel, list]) => ({ headerName: `${list[0].channelName}${channel === 'AMAZON' && box?.seen ? ` · Buy Box won ${Math.round((box.won / box.seen) * 100)} %` : ''}`, children: list.map(market) })),
       // The scroll bar stands over the last 14 px: an empty column keeps the last price clear of it.

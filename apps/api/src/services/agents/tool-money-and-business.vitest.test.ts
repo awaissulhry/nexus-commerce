@@ -1498,11 +1498,11 @@ async function seedBusiness(workspaceId: string, mark: string): Promise<Seeded> 
       } as never,
       include: { items: true },
     })
-    // A paid order with a total, for the invoice; years old, so that no number of today changes.
+    // A paid order with a total and the name of its buyer (eBay's customerName is the nickname), for the invoice; years old, so that no number of today changes.
     const billable = await db.order.create({
       data: {
         channel: 'EBAY', channelOrderId: `${mark}-ORDER-BILL`, marketplace: 'IT', currencyCode: 'EUR', totalPrice: '12.20', status: 'DELIVERED', fulfillmentMethod: 'MFN',
-        customerName: `${mark} Buyer`, customerEmail: `${mark.toLowerCase()}.bill@example.test`, shippingAddress: { city: 'Milano' }, purchaseDate: new Date('2020-01-10T10:00:00Z'),
+        customerName: `${mark} Buyer`, customerEmail: `${mark.toLowerCase()}.bill@example.test`, shippingAddress: { name: `${mark} Payer`, city: 'Milano' }, purchaseDate: new Date('2020-01-10T10:00:00Z'),
         items: { create: [{ sku: `${mark}-BILL-SKU`, quantity: 1, price: '12.20' }] },
       } as never,
     })

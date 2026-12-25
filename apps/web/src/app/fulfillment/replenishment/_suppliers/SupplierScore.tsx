@@ -7,7 +7,8 @@ import { Card, EmptyState, MetricStrip, SummaryTable, useToast } from '@/design-
 import { Button } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { ORDERS_API, SUPPLIERS_API, request, wordsOf } from '../_buying/api'
-import { amount, inEuroWords, longDay, NOT_KNOWN, plural, shortDay, sideBySide } from '../_buying/buyingWords'
+import { withLock } from '@/app/_shared/hidden/Hidden'
+import { amount, HIDDEN_WHY, inEuroWords, longDay, NOT_KNOWN, plural, shortDay, sideBySide } from '../_buying/buyingWords'
 import type { Board, SupplierRow } from '../_buying/types'
 import { useWindowRead } from '../_window/useWindowRead'
 import type { SupplierWindowRead } from './supplierTypes'
@@ -39,7 +40,7 @@ export function SupplierScore({ id, w, row, narrow, onPo, onChanged }: { id: str
         { label: 'Pieces that came', value: !c ? '…' : (c.fillRate.shipmentCount ?? 0) >= ENOUGH ? percent(c.fillRate.percent) : NOT_KNOWN, hint: 'Short deliveries count here' },
         { label: 'Came with a fault', value: !c ? '…' : enough ? percent(c.defectRate.percent) : NOT_KNOWN, hint: 'From the quality check' },
         { label: 'Answer to an order', value: w.answerDays == null ? NOT_KNOWN : plural(w.answerDays, 'day'), hint: 'From mail to answer' },
-        { label: 'Spend in 12 months', value: row ? sideBySide(row.spend.byCurrency, 'whole') : NOT_KNOWN, hint: row && x.currency !== 'EUR' ? inEuroWords(row.spend.euroCents, x.currency) : 'sent orders' },
+        { label: 'Spend in 12 months', value: row ? withLock(sideBySide(row.spend.byCurrency, 'whole'), HIDDEN_WHY) : NOT_KNOWN, hint: row && x.currency !== 'EUR' ? inEuroWords(row.spend.euroCents, x.currency) : 'sent orders' },
       ]} />
       <Card header="Order by order">
         {!orders.data ? <span className={s.muted}>{orders.error ?? 'Reading…'}</span> : list.length ? (

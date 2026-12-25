@@ -7,6 +7,7 @@ import { Banner, Card, Field, FileDropzone, Listbox, Modal, Thumbnail, useToast 
 import { NextStepHero } from '@/design-system/components/NextStepHero'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, Checkbox, Input, Pill, Select, Tag, Textarea } from '@/design-system/primitives'
+import { Hidden } from '@/app/_shared/hidden/Hidden'
 import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { NOT_AN_AMOUNT, amountError, typedCents, typedWhole } from '@/lib/typed-money'
 import Link from '@/lib/workspaces/Link'
@@ -122,7 +123,7 @@ function Factories({ p, url, run, narrow, held }: Part) {
               <span className={s.stack}><b>{c.supplier.name}</b><span className={s.sub}>{plural(c.supplier.leadTimeDays, 'day')} to make{c.supplier.defaultCurrency && c.supplier.defaultCurrency !== 'EUR' ? ` · paid in ${c.supplier.defaultCurrency}` : ''}</span></span>
               {(marks.get(c.id) ?? []).map((m) => <Pill key={m} size="sm" tone={m === 'Over the target' ? 'danger' : m === 'Cheapest' ? 'success' : 'info'}>{m}</Pill>)}
               <span className={s.grow} />
-              <span className={s.when}>{c.quotedCostCents === undefined ? <span className={s.muted}>Hidden</span> : held ? amount(c.quotedCostCents, 'EUR') : <Quote cents={c.quotedCostCents} name={c.supplier.name} narrow={narrow} onSave={(cents) => patch(c.id, { quotedCostEur: cents === null ? null : cents / 100 })} />}</span>
+              <span className={s.when}>{c.quotedCostCents === undefined ? <Hidden /> : held ? amount(c.quotedCostCents, 'EUR') : <Quote cents={c.quotedCostCents} name={c.supplier.name} narrow={narrow} onSave={(cents) => patch(c.id, { quotedCostEur: cents === null ? null : cents / 100 })} />}</span>
               <span className={s.when}><Select size="sm" touch={narrow} disabled={!!held} aria-label={`Sample of ${c.supplier.name}`} value={c.sampleStatus ?? ''} onChange={(e) => patch(c.id, { sampleStatus: e.target.value })}>{SAMPLES.map(([v, words]) => <option key={v} value={v}>{words}</option>)}</Select></span>
               <Button variant="quiet" size="sm" touch={narrow} heldReason={held} aria-label={`Take out ${c.supplier.name}`} onClick={() => remove(c)}><Trash2 size={13} aria-hidden /></Button>
               <div className={s.fullRow}><SavedInput narrow={narrow} readOnly={!!held} label={`Notes on ${c.supplier.name}`} placeholder="Notes: smallest order, colours, what they said" maxLength={1000} value={c.notes ?? ''} onSave={(notes) => patch(c.id, { notes })} /></div>

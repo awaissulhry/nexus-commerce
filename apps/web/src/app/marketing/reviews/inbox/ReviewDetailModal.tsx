@@ -349,7 +349,7 @@ export function ReviewDetailModal({ reviewId, ids, place, onGo, onClose, canMana
       {detail && text && view && (
         <>
           {tab === 'review' && (
-            <div className={s.detailGrid}>
+            <div className={s.detailGrid} data-keeps-words="">
               <div className={s.detailMain}>
                 <Card header={text.heading}>
                   <div className={s.quote} lang={detail.language ?? undefined}>

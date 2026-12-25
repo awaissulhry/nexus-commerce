@@ -9,7 +9,8 @@
   display: grid;
   grid-template-columns: minmax(150px, 2.7fr) repeat(var(--cols), minmax(76px, 1fr)) minmax(80px, 1fr) minmax(90px, 1.05fr) minmax(var(--sum, 92px), 1.1fr) var(--off, 40px);
 }
-.many .row { grid-template-columns: minmax(150px, 2fr) repeat(var(--cols), minmax(56px, 1fr)) 72px 84px max(84px, var(--sum, 84px)) var(--off, 40px); min-inline-size: calc(346px + max(84px, var(--sum, 84px)) + var(--cols) * 56px); }
+/* 13 sizes (a one-piece suit) stand in the window at 1280 without a slide; a field of 52 px holds four digits. */
+.many .row { grid-template-columns: minmax(132px, 2fr) repeat(var(--cols), minmax(52px, 1fr)) 68px 80px max(84px, var(--sum, 84px)) var(--off, 40px); min-inline-size: calc(320px + max(84px, var(--sum, 84px)) + var(--cols) * 52px); }
 .many .row > * + * { padding-inline: var(--nds-space-3); }
 .many .head > .num, .many .totals > .num { padding-inline-end: var(--nds-space-10); }
 .row > * { min-width: 0; padding: var(--nds-space-5) var(--nds-space-6); border-inline-start: 1px solid var(--nds-grid-row-rule); }

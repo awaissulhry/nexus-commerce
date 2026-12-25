@@ -33,6 +33,7 @@ import {
 } from '@/design-system/grid'
 import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input, Tag } from '@/design-system/primitives'
+import { useSteadyBar } from '@/app/_shared/steady-bar/useSteadyBar'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { CommandKey, commandConflictMessage, keepsKey, sendCommand } from '@/lib/command-key'
@@ -505,6 +506,7 @@ export default function TrackingClient() {
     ...TRACKING_TABS.map((t) => ({ key: t.key, label: t.label, run: () => tabByKey(t.id) })),
     { key: 'Escape', label: 'Clear the ticks', disabled: !tickable, run: clearTicks },
   ]
+  useSteadyBar(hostRef, ticked.length > 0)
   useGridShortcuts(hostRef, shortcuts, { enabled: !ask && !state.upload, fromPage: true })
   usePageKeys(narrow ? null : keyHints(state.tab))
 

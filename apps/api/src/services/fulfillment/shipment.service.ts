@@ -26,6 +26,7 @@ import {
 } from '@nexus/shared/tracking-carriers'
 import { AnswerReply, answered, RouteAnswer, type RouteLog } from '../../lib/route-answer.js'
 import { BEFORE_LABEL_WHERE, UNLABELLED_STATUSES, moveShipment, releaseHeld, printLabelRefusal, shipmentStateRefusal } from './shipment-state.js'
+import { personNow } from '../../lib/auth/person-now.js'
 import { LEFT_STATUSES, shipShipment, type ShipSource } from './ship-shipment.service.js'
 import { enqueueTrackingUpload } from './tracking-upload.service.js'
 import { VOID_CHECKED_ACTION, VOID_UNKNOWN_ACTION, isVoidUnconfirmed, labelStamp, voidUnconfirmedRefusal } from './void-unconfirmed.js'
@@ -506,7 +507,7 @@ export async function printShipmentLabel(id: string, log: RouteLog, body?: unkno
         // the reconcile job then raises a "check Seller Central" notice.
         log.error({ err: e, shipmentId: id, attemptId }, '[print-label] Buy Shipping outcome unknown; claim kept')
         void (await import('../audit-log.service.js')).auditLogService.write({
-          entityType: 'Shipment', entityId: id, action: 'label-purchase-unknown',
+          entityType: 'Shipment', entityId: id, userId: personNow(), action: 'label-purchase-unknown',
           metadata: { attemptId, carrier: 'AMAZON_BUY_SHIPPING', error: String(e?.message ?? e).slice(0, 300) },
         })
         return reply.code(502).send({
@@ -574,6 +575,7 @@ export async function printShipmentLabel(id: string, log: RouteLog, body?: unkno
       void auditLogService.write({
         entityType: 'Shipment',
         entityId: id,
+        userId: personNow(),
         action: 'print-label',
         before: { status: shipment.status },
         after: {
@@ -707,7 +709,7 @@ export async function printShipmentLabel(id: string, log: RouteLog, body?: unkno
       // minutes); the reconcile job then looks the parcel up by the attempt id.
       log.error({ err: e, shipmentId: id, attemptId }, '[print-label] Sendcloud outcome unknown; claim kept')
       void (await import('../audit-log.service.js')).auditLogService.write({
-        entityType: 'Shipment', entityId: id, action: 'label-purchase-unknown',
+        entityType: 'Shipment', entityId: id, userId: personNow(), action: 'label-purchase-unknown',
         metadata: { attemptId, carrier: 'SENDCLOUD', error: String(e?.message ?? e).slice(0, 300) },
       })
       return reply.code(502).send({
@@ -767,6 +769,7 @@ export async function printShipmentLabel(id: string, log: RouteLog, body?: unkno
     void auditLogService.write({
       entityType: 'Shipment',
       entityId: id,
+      userId: personNow(),
       action: 'print-label',
       before: { status: shipment.status },
       after: {
@@ -930,6 +933,7 @@ export async function releaseShipment(id: string, log: RouteLog, options: { labe
     void auditLogService.write({
       entityType: 'Shipment',
       entityId: id,
+      userId: personNow(),
       action: 'release',
       before: { status: 'ON_HOLD', heldReason: shipment.heldReason },
       after: { status: 'DRAFT' },
@@ -960,6 +964,7 @@ export async function holdShipment(id: string, body: { reason?: string }, log: R
     void auditLogService.write({
       entityType: 'Shipment',
       entityId: id,
+      userId: personNow(),
       action: 'hold',
       before: { status: shipment.status },
       after: { status: 'ON_HOLD', heldReason },

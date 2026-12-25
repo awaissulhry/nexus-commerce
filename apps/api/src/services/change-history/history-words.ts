@@ -24,6 +24,7 @@ export function kindOfThing(entityType: string): HistoryKind {
 }
 
 const FIELD_WORDS: Record<string, string> = {
+  first: 'First day', last: 'Last day',
   basePrice: 'Price', price: 'Price', costPrice: 'Cost', name: 'Title', title: 'Title', description: 'Description', bulletPoints: 'Bullet points', keywords: 'Search words', status: 'State', sku: 'SKU', brand: 'Brand',
   displayName: 'Name', businessName: 'Company name', companyName: 'Company name', piva: 'VAT number', codiceFiscale: 'Tax code', sdiCode: 'SDI code', pecEmail: 'PEC address', poApprovalThreshold: 'Ask over', poApprovalMode: 'When somebody must say yes',
   defaultPoNotes: 'Text on purchase orders', signatureBlockText: 'Signature', addressLine1: 'Street', addressLines: 'Address', city: 'City', postalCode: 'Postcode', country: 'Country', email: 'E-mail', phone: 'Phone', website: 'Website', timezone: 'Time zone',
@@ -42,13 +43,14 @@ const SECRET_FIELD = /password|secret|token|hash|credential|recovery/i
 
 /** A stored moment by the shop's clock, as the page writes its own times (web: channels/_lib/words.ts). */
 const CLOCK = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+const DAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })
 const bag = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {})
 /** A stored value as words: long texts as their length, lists as their number. Null = empty. */
 export function valueWords(value: unknown): string | null {
   if (value === null || value === undefined || value === '') return null
   if (typeof value === 'boolean') return value ? 'On' : 'Off'
   if (typeof value === 'number') return String(value)
-  if (typeof value === 'string') return /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(value) ? CLOCK.format(new Date(value)) : value.length > 48 ? `${value.length} letters` : value
+  if (typeof value === 'string') return /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(value) ? CLOCK.format(new Date(value)) : /^\d{4}-\d\d-\d\d$/.test(value) ? DAY.format(new Date(`${value}T12:00:00Z`)) : value.length > 48 ? `${value.length} letters` : value
   if (Array.isArray(value)) return value.length === 0 ? null : value.every((v) => typeof v === 'string') && value.join(', ').length <= 48 ? value.join(', ') : `${value.length} ${value.length === 1 ? 'line' : 'lines'}`
   return 'changed'
 }
@@ -66,7 +68,7 @@ export const fieldWords = (field: string, value: unknown): string | null => (typ
 
 export interface HistoryChange { label: string; from: string | null; to: string | null; currency: string | null; /** The value before was not kept. */ unknownBefore?: true }
 /** What an audit row changed: one line for each field, the hidden ones left out. */
-export function changesOf(row: { action: string; before: unknown; after: unknown }, seesMoney: boolean): { changes: HistoryChange[]; hidden: number } {
+export function changesOf(row: { entityType?: string; action: string; before: unknown; after: unknown }, seesMoney: boolean): { changes: HistoryChange[]; hidden: number } {
   const before = bag(row.before), after = bag(row.after)
   // A cell of the product sheet: { field, value }.
   if (typeof after.field === 'string' && 'value' in after) {
@@ -74,6 +76,9 @@ export function changesOf(row: { action: string; before: unknown; after: unknown
     const known = 'value' in before
     return { changes: [{ label: fieldName(after.field), from: known ? fieldWords(after.field, before.value) : null, to: fieldWords(after.field, after.value), currency: null, ...(known ? {} : { unknownBefore: true as const }) }], hidden: 0 }
   }
+  const made = MADE[`${row.entityType ?? ''}·${row.action}`]
+  if (made) return { changes: [{ label: made.label, from: null, to: made.to(after), currency: null }], hidden: 0 }
+  if (WHOLE[`${row.entityType ?? ''}·${row.action}`]) return { changes: [], hidden: 0 }
   // An order that waits reads as one line: since when it waits, or that it goes on.
   if (row.action === 'order.wait' || row.action === 'order.wait.end') {
     const until = valueWords(before.until), next = valueWords(after.until)
@@ -89,7 +94,20 @@ export function changesOf(row: { action: string; before: unknown; after: unknown
   return { changes: shown.map((k) => (/Cents$/.test(k) ? { label: fieldName(k.replace(/Cents$/, '')), from: cents(k, before[k]), to: cents(k, after[k]), currency: 'EUR' } : { label: fieldName(k), from: fieldWords(k, before[k]), to: fieldWords(k, after[k]), currency: null })), hidden: keys.filter((k) => !twice(k)).length - shown.length }
 }
 
+/** A thing that was made: its number or its days, not the first field of the many it was made with ("Last: 2027-01-08"). */
+const MADE: Record<string, { label: string; to: (after: Record<string, unknown>) => string | null }> = {
+  'Product·create': { label: 'Made', to: (a) => valueWords(a.sku) },
+  'PriceSale·make': { label: 'Sale made', to: (a) => [valueWords(a.first), valueWords(a.last)].filter(Boolean).join(' – ') || null },
+}
+/** Steps that read as words alone: what their line keeps are numbers for the machine ("Failed: 0", "Pieces: 1 line"). */
+const WHOLE: Record<string, string> = {
+  'Order·ship-to-edit': 'Address changed', 'Order·ship-to-revert': 'The address of the channel again',
+  'PriceSale·end': 'Sale ended', 'PriceSale·undo-end': 'The sale goes on', 'PriceSale·put-back': 'Prices put back',
+  'Return·check': 'Goods checked', 'Return·check-undo': 'Check taken back', 'Return·decision-undo': 'Answer taken back', 'Return·approve': 'Said yes', 'Return·swap': 'Swap of the size', 'Return·swap-sent': 'The other size is sent', 'Return·swap-stop': 'Swap stopped',
+  'ReturnClaim·claim-undo': 'Claim taken back', 'Shipment·label-purchase-started': 'Label asked for', 'Customer·buyer.tax-data': 'Tax data changed',
+}
+
 const ACTIONS: Record<string, string> = {
   'soft-delete': 'Deleted', restore: 'Brought back', 'hard-delete': 'Deleted for good', create: 'Made', delete: 'Deleted', 'order.wait': 'Waits', 'order.wait.end': 'Does not wait any more', update: 'Changed', 'done-by-hand': 'Done by hand',
 }
-export const actionWords = (action: string): string => ACTIONS[action] ?? fieldName(action.replace(/^[a-z]+(-[a-z]+)*\./, ''))
+export const actionWords = (action: string, entityType = ''): string => WHOLE[`${entityType}·${action}`] ?? ACTIONS[action] ?? fieldName(action.replace(/^[a-z]+(-[a-z]+)*\./, ''))

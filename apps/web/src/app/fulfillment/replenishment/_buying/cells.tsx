@@ -3,6 +3,7 @@
 /** Buying — the small cells the lists and windows share. */
 import type { ReactNode } from 'react'
 import { AlertTriangle, Check, CheckCircle2, CircleHelp, Mail, MailOpen, XCircle } from 'lucide-react'
+import { withLock } from '@/app/_shared/hidden/Hidden'
 import { Thumbnail } from '@/design-system/components'
 import { Pill } from '@/design-system/primitives'
 import { answerLines, dueLine, HIDDEN_WHY, invoiceWords, longDay, mailLines, STATE_TONE, STATE_WORDS } from './buyingWords'
@@ -59,5 +60,5 @@ export function InvoiceLine({ o }: { o: OrderRow }) {
 }
 /** An amount with its second line; hidden amounts say why. */
 export function TwoLines({ first, second, right, hidden }: { first: ReactNode; second?: ReactNode; right?: boolean; hidden?: boolean }) {
-  return <span className={right ? `${s.stack} ${s.right}` : s.stack} title={hidden ? HIDDEN_WHY : undefined}><b>{first}</b>{second ? <span className={s.sub}>{second}</span> : null}</span>
+  return <span className={right ? `${s.stack} ${s.right}` : s.stack} title={hidden ? HIDDEN_WHY : undefined}><b>{typeof first === 'string' ? withLock(first, HIDDEN_WHY) : first}</b>{second ? <span className={s.sub}>{second}</span> : null}</span>
 }

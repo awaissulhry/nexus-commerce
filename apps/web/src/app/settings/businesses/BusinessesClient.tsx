@@ -43,6 +43,7 @@ export function BusinessesClient() {
           <Input type="search" size="sm" value={query} maxLength={80} aria-label={c.search} placeholder={c.search} onChange={(event) => setQuery(event.target.value)} />
           <FilterChip pressed={!archived} onClick={() => setArchived(false)}>In use</FilterChip>
           <FilterChip pressed={archived} onClick={() => setArchived(true)}>Archived</FilterChip>
+          <span className={p.count}>{!loading && profiles.length > 0 && list.page === 1 && !list.nextCursor && `${profiles.length} ${profiles.length === 1 ? 'business' : 'businesses'}`}</span>
         </div>
         {loading && !profiles.length && <Skeleton height={104} />}
         {!loading && !error && !profiles.length && (typed ? <EmptyState title={fill(c.noneFound, { q: typed })} action={<Button size="sm" onClick={() => setQuery('')}>Show all businesses</Button>} />

@@ -8,7 +8,7 @@ import { useCallback, useMemo } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { InsightsHeader, readFilterState } from '@/components/insights'
 import { formatCurrency, formatDay, formatNum, formatPct } from '@/components/insights/format'
-import { Banner, EmptyState, Heatmap, MetricStrip, ProgressBar } from '@/design-system/components'
+import { Banner, EmptyState, MetricStrip, ProgressBar, SummaryTable } from '@/design-system/components'
 import { BarList } from '@/design-system/charts/bar-list'
 import { Button, Skeleton } from '@/design-system/primitives'
 import { useOrderEventsRefresh } from '@/hooks/use-order-events-refresh'
@@ -19,7 +19,7 @@ import { useRead } from '../../channels/_lib/api'
 import { BUYER_KINDS } from '../../customers/segments/groupsModel'
 import { COUNTRY_NAMES } from '../../_shared/app-nav'
 import { Box } from '../_parts/parts'
-import { cohortView, filterQuery, type CustomerReport, type TopCustomer } from '../_lib/oldReports'
+import { cohortView, filterQuery, shareStep, type CustomerReport, type TopCustomer } from '../_lib/oldReports'
 import f from '../_parts/insights.module.css'
 import c from '../_parts/reports.module.css'
 
@@ -65,7 +65,8 @@ export function BuyersInNumbers() {
           </Box>
         </div>
         <Box title="Who comes back" sub="One row for the buyers of one month: how many of them bought again 1, 2, 3 … months later">
-          {cohort?.rows.length ? <div className={c.scroll}><Heatmap data={cohort.data} rowLabels={cohort.rows} colLabels={cohort.columns} colTitles={cohort.titles} format={(v) => `${v.toFixed(0)} %`} emptyLabel="Not yet" /></div> : nobody}
+          {cohort?.rows.length ? <div className={c.scroll}><SummaryTable label="Who comes back" widths={['110px', '76px']} columns={['First order in', 'Buyers', ...cohort.columns]} align={['left', ...Array.from({ length: cohort.columns.length + 1 }, () => 'right' as const)]}
+            rows={cohort.rows.map((one, i) => ({ id: one.month, cells: [one.month, formatNum(one.buyers), ...cohort.data[i].map((v, n) => (v === null ? <span key={n} className={c.share} title="Not yet">·</span> : <span key={n} className={c.share} data-step={shareStep(v)}>{v.toFixed(0)} %</span>))] }))} /></div> : nobody}
         </Box>
         <div className={c.wideFirst}>
           <Box title="Best buyers" sub="The 25 that spent most in all" pad={false}><PlainList inCard label="Best buyers" noun={['buyer', 'buyers']} rows={r.topCustomers} rowId={(b) => b.id} columns={BEST} empty={nobody} /></Box>

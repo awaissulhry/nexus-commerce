@@ -260,12 +260,12 @@ export function ActivityClient() {
           </div>
         </div>
       </GridDensityProvider>
-      <SendAgainWindow ask={ask} onClose={() => setAsk(null)} onDone={(w) => { done(w); grid.current?.deselectAll(); reload() }} onFailed={failed} />
+      <SendAgainWindow ask={ask} onClose={() => setAsk(null)} onDone={(w) => { done(w); grid.current?.deselectAll(); reload() }} />
       <Modal open={!!runAsk} onClose={() => setRunAsk(null)} size="sm" title={`Run “${runAsk?.title ?? ''}” now?`}
         footer={<><Button onClick={() => setRunAsk(null)}>Not now</Button><Button variant="primary" onClick={() => void act(runAsk!, true)}>Run it now</Button></>}>
         <p>{jobEffect(runAsk?.job ?? '')} Nexus does this by itself at its time.</p>
       </Modal>
-      <JobsWindow open={jobs} may={may.jobs} onClose={() => { setJobs(false); reload() }} onDone={done} onFailed={failed} />
+      <JobsWindow open={jobs} may={may.jobs} onClose={() => { setJobs(false); reload() }} onDone={done} />
       <SaveSearch open={saving} params={paramsOf({ ...view, page: 1 })} onClose={() => setSaving(false)} onDone={(w) => { done(w); void saved.reload() }} />
     </AreaPage>
   )

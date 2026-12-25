@@ -166,7 +166,7 @@ export function InsertsModal({ onClose, market: startMarket = null }: { onClose:
                       onChange={() => setPick((cur) => togglePick(cur, p.id))}
                       label={(
                         <span className={s.pickLabel}>
-                          <span>{p.name}</span>
+                          <span>{p.name || 'Product without a name'}</span>
                           <span className={s.muted}>{familyWords(p)}</span>
                         </span>
                       )}
@@ -199,7 +199,7 @@ export function InsertsModal({ onClose, market: startMarket = null }: { onClose:
           <h3 className={s.sectionHead}>Preview</h3>
           <Card padded>
             <div className={s.cardPreview}>
-              <strong>{first?.name ?? 'Your product'}</strong>
+              <strong>{first?.name || 'Your product'}</strong>
               <span>An honest-review request, in {m.language}</span>
               <span className={s.muted}>QR code → {qrTarget(market, first?.asin ?? null)}</span>
               <span className={s.muted}>No stars, no offer, no contact details.</span>

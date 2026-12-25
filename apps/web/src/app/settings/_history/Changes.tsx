@@ -37,7 +37,7 @@ export function Changes({ only }: { only: HistoryKind | null }) {
   const read = useRead<Page>(query('/change-history', { ...changesAsk(sheet.get, only ?? null), page: sheet.page, pageSize: sheet.size }), 60_000)
   const people = useRead<{ people: Array<{ id: string; name: string }> }>('/change-history/people')
   const reload = useCallback(() => void read.reload(), [read])
-  const turn = useUndoChange({ onDone: (_id, words) => { done(words); reload() }, onFailed: (words) => { failed(words); reload() } })
+  const turn = useUndoChange({ onDone: (_id, words) => { done(words); reload() }, onFailed: (words) => { if (words) failed(words); reload() } })
   const last = useRef<Page | null>(null)
   if (read.data) last.current = read.data
   const page = read.data ?? (read.error ? null : last.current), rows = page?.rows ?? [], total = page?.total ?? null

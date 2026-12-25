@@ -146,7 +146,7 @@ export function OrderDialog({ start, onClose, onDone, onOpenOrder }: {
       subtitle={results ? `${plural(results.rows.length, 'order')} · ${sideBySide(results.rows.map((r) => ({ currency: r.currency, cents: r.totalCents })))}` : plan?.mail.on === false ? 'One order per supplier. Sending mail is switched off: after the press you copy the link and send it yourself.' : 'One order per supplier. Nothing goes out before you press the button.'}
     >
       {results ? <OrderResult rows={results.rows} sent={results.action === 'send'} narrow={narrow} onChange={(row) => { setResults((r) => r && { ...r, rows: r.rows.map((x) => (x.orderId === row.orderId ? { ...x, ...row, key: x.key } : x)) }); onDone?.() }} onAgain={again} onOpenOrder={onOpenOrder} /> : (
-        <div className={s.body} aria-busy={reading || undefined}>
+        <div className={s.body} aria-busy={reading || undefined} data-keeps-words="">
           {error && <Banner tone="danger" title="Could not read what to order" action={<Button size="sm" onClick={() => read()}>Try again</Button>}>{error}</Banner>}
           {fresh && <FreshLine narrow={narrow} suppliers={suppliers} chosen={blocks[0]?.supplier.id ?? ''} busy={busy !== null} onSupplier={addSupplier} onLines={addLines} onProblem={setProblem} />}
           {reading && <div className={s.reading} role="status">Reading what to order…</div>}

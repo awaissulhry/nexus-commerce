@@ -15,7 +15,7 @@ export interface Gate {
 type Tone = 'success' | 'warning' | 'danger' | 'neutral'
 const CHANNEL: Record<string, string> = { AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy', WOOCOMMERCE: 'WooCommerce' }
 export const channelWord = (code: string): string => CHANNEL[code.toUpperCase()] ?? code
-export const placeWord = (channel: string, market: string | null): string => [channelWord(channel), market ? marketName(market) : ''].filter(Boolean).join(' ')
+export const placeWord = (channel: string, market: string | null): string => [channelWord(channel), market ? marketName(market.replace(/^EBAY_/, '')) : ''].filter(Boolean).join(' ')
 
 export function switchWords(on: boolean, mode: string): { label: string; tone: Tone; words: string } {
   if (!on) return { label: 'Off', tone: 'danger', words: 'Nothing leaves Nexus to this channel.' }

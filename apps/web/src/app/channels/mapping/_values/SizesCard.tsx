@@ -18,12 +18,13 @@ export function SizesCard({ onDone, onFailed }: { onDone: (words: string, back?:
   const read = useRead<{ scales: SizeScale[] }>('/channel-desk/sizes')
   const [picked, setPicked] = useState(''), [making, setMaking] = useState(false)
   const scales = read.data?.scales ?? [], scale = scales.find((x) => x.id === picked) ?? scales[0]
-  const save = async (id: string, edits: SizeEdit[], words: string) => {
+  /** The no, or null. `say: false`: the window that asked shows it itself. */
+  const save = async (id: string, edits: SizeEdit[], words: string, say = true): Promise<string | null> => {
     const { data, error } = await send<{ before: SizeEdit[] }>('POST', '/channel-desk/sizes', { scale: id, edits })
     void read.reload()
-    if (!data) { onFailed(error); return false }
+    if (!data) { if (say) onFailed(error); return error }
     onDone(words, async () => { const back = await send('POST', '/channel-desk/sizes', { scale: id, edits: data.before }); void read.reload(); return back.error })
-    return true
+    return null
   }
   return (
     <section className={s.sizes} aria-label="Sizes">
@@ -39,27 +40,28 @@ export function SizesCard({ onDone, onFailed }: { onDone: (words: string, back?:
         <p className={s.muted}>{scale.used ? 'A push rule uses this table.' : 'No push rule uses this table yet. Open Push rules, press the size field, and choose “Size table”.'}</p>
       </>}
       {read.data && <span><Button size="sm" onClick={() => setMaking(true)}><Plus size={13} aria-hidden /> {scale ? 'New size table' : 'Make a size table'}</Button></span>}
-      <NewScale open={making} known={scales.map((x) => x.label.toLowerCase())} onClose={() => setMaking(false)} onSave={save} />
+      <NewScale open={making} known={scales.map((x) => x.label.toLowerCase())} onClose={() => setMaking(false)} onSave={(id, edits, words) => save(id, edits, words, false)} />
     </section>
   )
 }
 
-function NewScale({ open, known, onClose, onSave }: { open: boolean; /** Names of the tables that stand already: a new country goes into them. */ known: string[]; onClose: () => void; onSave: (id: string, edits: SizeEdit[], words: string) => Promise<boolean> }) {
-  const [title, setTitle] = useState(''), [from, setFrom] = useState('IT'), [to, setTo] = useState('UK'), [lines, setLines] = useState(''), [busy, setBusy] = useState(false)
-  useEffect(() => { if (open) { setTitle(''); setLines('') } }, [open])
+function NewScale({ open, known, onClose, onSave }: { open: boolean; /** Names of the tables that stand already: a new country goes into them. */ known: string[]; onClose: () => void; onSave: (id: string, edits: SizeEdit[], words: string) => Promise<string | null> }) {
+  const [title, setTitle] = useState(''), [from, setFrom] = useState('IT'), [to, setTo] = useState('UK'), [lines, setLines] = useState(''), [busy, setBusy] = useState(false), [no, setNo] = useState<string | null>(null)
+  useEffect(() => { if (open) { setTitle(''); setLines(''); setNo(null) } }, [open])
   const pairs = lines.split('\n').map((l) => l.split(/\s*[=;\t]\s*|\s{2,}/).map((x) => x.trim())).filter((p) => p[0])
   const wrong = pairs.find((p) => p.length !== 2 || !p[1])
   const held = busy ? 'Saving…' : !title.trim() ? 'Give the table a name' : from === to ? 'Choose two systems' : pairs.length === 0 ? 'Type the sizes first' : wrong ? `This line has no second size: ${wrong[0]}` : null
   const go = async () => {
-    setBusy(true)
-    const ok = await onSave(title.trim(), pairs.map(([value, word]) => ({ from, to, value, word })), `“${title.trim()}” is saved.`)
+    setBusy(true); setNo(null)
+    const refused = await onSave(title.trim(), pairs.map(([value, word]) => ({ from, to, value, word })), `“${title.trim()}” is saved.`)
     setBusy(false)
-    if (ok) onClose()
+    if (refused === null) onClose(); else setNo(refused)
   }
   const systems = SYSTEMS.map((x) => ({ value: x, label: name(x) }))
   return (
     <Modal open={open} onClose={onClose} busy={busy} size="md" title="New size table" subtitle="One line for each size: your size, an equal sign, the other size." footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={held} onClick={() => void go()}>Save</Button></>}>
       <div className={s.form}>
+        {no && <div className={s.full}><Banner tone="danger" title="This did not work">{no}</Banner></div>}
         <div className={s.full}><Field label="Name" hint={known.includes(title.trim().toLowerCase()) ? 'This table stands already. It gets a new column.' : undefined}><Input autoFocus value={title} maxLength={40} placeholder="Men: jackets and suits" onChange={(e) => setTitle(e.target.value)} /></Field></div>
         <Field label="Your sizes are"><Listbox ariaLabel="Your sizes are" width="100%" value={from} onChange={setFrom} options={systems} /></Field>
         <Field label="They become"><Listbox ariaLabel="They become" width="100%" value={to} onChange={setTo} options={systems} /></Field>

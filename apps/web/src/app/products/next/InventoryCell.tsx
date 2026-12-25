@@ -154,17 +154,18 @@ function StockPanel({ row, close }: { row: ProductRow; close: (options?: { retur
         </div>
       )}
       {bad && <p className={styles.placeFail} role="alert">{bad}</p>}
-      {refused && <p className={styles.placeFail} role="alert">{refused}</p>}
-      {moved && (
-        <p className={styles.placeFail} role="alert">{moved.code}: {movedWords(moved.before, moved.now, moved.after)}{' '}
-          <Button size="xs" touch={phone} heldReason={saving ? 'Saving…' : null} onClick={() => void saveOver(moved)}>Yes, write {n(moved.after)}</Button>{' '}
-          <Button size="xs" touch={phone} onClick={() => setDraft((d) => Object.fromEntries(Object.entries(d).filter(([id]) => id !== moved.locationId)))}>No, keep {n(moved.now)}</Button></p>
-      )}
       {model && (
         <div className={styles.stockFoot}>
           <Listbox size="sm" width={156} ariaLabel="Reason" options={[...REASON_OPTIONS]} value={reason} onChange={setReason} />
           <Button size="sm" touch={phone} variant="primary" heldReason={saving ? 'Saving…' : bad ? 'Type a whole number first' : moved ? 'The stock moved: say yes or no first' : changes.length === 0 ? 'Type a new count first' : null} onClick={() => void save()}><SteadyWords now={saving ? 'Saving…' : 'Save'} all={['Save', 'Saving…']} /></Button>
         </div>
+      )}
+      {/* Under the button, never over it: Save stays where the hand is. */}
+      {refused && <p className={styles.placeFail} role="alert">{refused}</p>}
+      {moved && (
+        <p className={styles.placeFail} role="alert">{moved.code}: {movedWords(moved.before, moved.now, moved.after)}{' '}
+          <Button size="xs" touch={phone} heldReason={saving ? 'Saving…' : null} onClick={() => void saveOver(moved)}>Yes, write {n(moved.after)}</Button>{' '}
+          <Button size="xs" touch={phone} onClick={() => setDraft((d) => Object.fromEntries(Object.entries(d).filter(([id]) => id !== moved.locationId)))}>No, keep {n(moved.now)}</Button></p>
       )}
       <p className={styles.stockNote}>A saved count goes to the channels.
         {' '}<Button variant="link" size="xs" inline onClick={() => { close(); openStock(row) }}>Open the stock window <ExternalLink size={10} aria-hidden /></Button></p>

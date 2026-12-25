@@ -22,12 +22,14 @@ export interface CustomerReport {
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 /** "2026-03" → "Mar 2026". */
 export const monthWords = (key: string): string => { const m = /^(\d{4})-(\d{2})/.exec(key); return m ? `${MONTHS[Number(m[2]) - 1]} ${m[1]}` : key }
-/** The rows of the map: one for each month, a share for each month after it; a month that has not come yet has no value. */
-export function cohortView(rows: readonly CohortRow[], now = new Date()): { rows: string[]; columns: string[]; titles: string[]; data: Array<Array<number | null>> } {
+/** How dark a share stands in the table: 0 (nobody) to 5. */
+export const shareStep = (pct: number): number => (pct <= 0 ? 0 : pct <= 5 ? 1 : pct <= 10 ? 2 : pct <= 20 ? 3 : pct <= 40 ? 4 : 5)
+/** The rows of the table: one for each month, a share for each month after it; a month that has not come yet has no value. */
+export function cohortView(rows: readonly CohortRow[], now = new Date()): { rows: Array<{ month: string; buyers: number }>; columns: string[]; data: Array<Array<number | null>> } {
   const width = Math.max(0, ...rows.flatMap((r) => r.cells.map((one) => one.monthOffset + 1)))
   const reached = (cohort: string) => { const m = /^(\d{4})-(\d{2})/.exec(cohort); return m ? (now.getUTCFullYear() - Number(m[1])) * 12 + now.getUTCMonth() + 1 - Number(m[2]) : width }
   return {
-    rows: rows.map((r) => `${monthWords(r.cohort)} (${r.cohortSize.toLocaleString('en-GB')})`), columns: Array.from({ length: width }, (_, i) => (i ? String(i) : 'Same')), titles: Array.from({ length: width }, (_, i) => (i === 0 ? 'In the same month' : i === 1 ? '1 month later' : `${i} months later`)),
+    rows: rows.map((r) => ({ month: monthWords(r.cohort), buyers: r.cohortSize })), columns: Array.from({ length: width }, (_, i) => (i === 0 ? 'Same month' : i === 1 ? '1 month later' : String(i))),
     data: rows.map((r) => Array.from({ length: width }, (_, i) => { const cell = r.cells.find((one) => one.monthOffset === i); return i > reached(r.cohort) || !cell ? null : cell.retainedPct * 100 })),
   }
 }

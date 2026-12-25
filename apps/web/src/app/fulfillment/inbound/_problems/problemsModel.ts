@@ -15,7 +15,7 @@
  *                                     row someone moved meanwhile is skipped and named (N8). Single rows reuse the window's
  *                                     `statusBody` (PATCH, 409 STATUS_CHANGED).
  */
-import { HIDDEN_WHY, HIDDEN_WORD, isHidden } from '../../../_shared/hidden/hiddenMoney'
+import { HIDDEN_HINT, HIDDEN_WORD, isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { centsWords } from '../../_lib/money'
 import { dayWords, whenWords } from '../../_lib/whenWords'
 import { actorWords } from '../_window/windowModel'
@@ -328,7 +328,7 @@ export function tilesOf(args: {
     { id: 'open', label: 'Open', status: 'open', value: openN == null ? '—' : String(openN), hint: counts ? `${counts.open} new · ${counts.ack} acknowledged` : reading },
     {
       id: 'stake', label: 'At stake', status: 'open', value: stakeWords ?? '—',
-      hint: stakeHidden ? HIDDEN_WHY : kpis ? (kpis.unpricedProblems ? `${kpis.unpricedProblems} open without an amount` : 'every open problem has an amount') : reading,
+      hint: stakeHidden ? HIDDEN_HINT : kpis ? (kpis.unpricedProblems ? `${kpis.unpricedProblems} open without an amount` : 'every open problem has an amount') : reading,
     },
     {
       id: 'oldest', label: 'Oldest open', status: 'open', value: kpis?.oldestOpenDays == null ? (kpis ? 'None' : '—') : `${kpis.oldestOpenDays} d`,

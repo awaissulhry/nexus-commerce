@@ -21,7 +21,7 @@ const noop = () => undefined
 describe('lines', () => {
   it('Item: the SKU on the title row, "Title · Variant" under it', () => {
     const out = html(createElement(ItemIdentity, { item: ITEM }))
-    expect(out).toContain('class="nds-cell-sku"')
+    expect(out).toMatch(/class="nds-cell-sku[ "]/)
     expect(text(out)).toContain('AIREON-VEST-YEL-L AIREON Hi-Vis Vest · Yellow · L')
   })
 

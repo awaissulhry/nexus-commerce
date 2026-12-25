@@ -35,7 +35,6 @@ import {
   type AffectedWorker,
   type Level,
 } from '../_shared/autonomy'
-import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 
 type TermKey = keyof typeof GLOSSARY & string
 const LEVEL_TERM: Record<string, TermKey> = {
@@ -266,8 +265,8 @@ export function ControlsClient() {
         <header className="acr-fl-head">
           <h3><Bot size={15} /> What each worker may do</h3>
           <div className="acr-fl-headright">
-            <button className="acr-btn" onClick={() => void load()} disabled={loading}>
-              <RefreshCw size={13} /> <SteadyWords now={loading ? 'Refreshing…' : 'Refresh'} all={['Refresh', 'Refreshing…']} />
+            <button className="acr-btn" onClick={() => void load()} disabled={loading} aria-busy={loading}>
+              <RefreshCw size={13} className={loading ? 'acr-spin' : undefined} aria-hidden /> Refresh
             </button>
           </div>
         </header>

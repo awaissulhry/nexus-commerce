@@ -104,6 +104,9 @@ export function OverviewScreen() {
   const { toast } = useToast()
   const { status: authStatus, has } = useAuth()
   const canView = authStatus !== 'authed' || has('inventory.view')
+  // Finance and a viewer see the stock and not Replenishment, where the supply status comes from: then nothing of it is asked or drawn,
+  // in place of "Not read" in every row.
+  const canSupply = authStatus !== 'authed' || has('replenishment.view')
   const countHeld = authStatus === 'loading'
     ? 'Checking your access…'
     : authStatus !== 'authed' || has('inventory.adjust') ? null : needsPermission('Adjust stock', 'set counts')
@@ -150,7 +153,7 @@ export function OverviewScreen() {
   const { connected } = useListingEvents(canView && streamsEnabled())
   const table = state.layout === 'table' || phone
   // FBA v3 X05 + SK-4b: the supply Status filter names its matching products first; the list reads keep those (`ids=`).
-  const match = useSupplyMatch({ query, enabled: canView, invalidationTypes: INVALIDATE })
+  const match = useSupplyMatch({ query, enabled: canView && canSupply, invalidationTypes: INVALIDATE })
   const idsRef = useRef(match.stockIds)
   idsRef.current = match.stockIds
   const listReady = canView && !match.matching
@@ -231,8 +234,8 @@ export function OverviewScreen() {
   const matrixRows = useMemo(() => (matrix ? matrix.rows.map(matrixSupplyRow) : []), [matrix])
   // FBA v3 X05 (lane F): the rows' supply status (Table, Matrix and Cards alike), the ladder bar's counts and the Status
   // filter (`supply=`); the filter itself narrows the list reads above.
-  const supply = useStockSupply({ rows: table ? rows : matrixRows, query, navigate, enabled: canView, stamp: list.updatedAt, invalidationTypes: INVALIDATE, match })
-  const phoneStatus = useCallback((r: OverviewRow) => <SupplyPhonePill store={supply.store} row={r} />, [supply.store])
+  const supply = useStockSupply({ rows: table ? rows : matrixRows, query, navigate, enabled: canView && canSupply, stamp: list.updatedAt, invalidationTypes: INVALIDATE, match })
+  const phoneStatus = useCallback((r: OverviewRow) => (canSupply ? <SupplyPhonePill store={supply.store} row={r} /> : null), [supply.store, canSupply])
   // A ticked family stands for its sizes (ST-3): the size rows the page would show for it, once read.
   const sizesOf = useCallback((parentId: string) => {
     const children = kids[parentId]
@@ -304,10 +307,10 @@ export function OverviewScreen() {
   const columnDefs = useMemo(() => {
     const byId = new Map(OVERVIEW_COLUMNS.map((c) => [c.colId as string, c]))
     const product = byId.get('product')!
-    const shown = visible.filter((id) => id !== 'product').flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []))
+    const shown = visible.filter((id) => id !== 'product' && (canSupply || id !== 'status')).flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []))
       .map((c) => (c.colId === 'status' ? supplyStatusColumn(c, supply.store) : c))
     return [product, ...shown, byId.get('menu')!]
-  }, [visible, supply.store])
+  }, [visible, supply.store, canSupply])
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const onSelectionChanged = useCallback<NonNullable<NexusGridProps<OverviewRow>['onSelectionChanged']>>((e) => {
     setTicked(new Set(e.api.getSelectedRows().map((r) => r.id)))
@@ -428,7 +431,7 @@ export function OverviewScreen() {
       value: state.location, onChange: (location) => setState((q) => ({ ...q, location, page: 1 })),
       heldReason: warehouses.length ? null : 'Reading the warehouses…',
     },
-    supply.dimension,
+    ...(canSupply ? [supply.dimension] : []),
     {
       key: 'abc', label: 'ABC', kind: 'multiselect', options: ABC_CLASSES.map((v) => ({ value: v, label: v })),
       value: state.abc, onChange: (abc) => setState((q) => ({ ...q, abc: ABC_CLASSES.filter((v) => abc.includes(v)), page: 1 })),
@@ -496,7 +499,7 @@ export function OverviewScreen() {
             <AreaToolbarEnd
               views={gridState}
               viewsHeldReason={authStatus === 'loading' ? 'Checking your access…' : canSaveViews ? null : needsPermission('Edit products', 'save views')}
-              columns={COLUMN_SPECS}
+              columns={canSupply ? COLUMN_SPECS : COLUMN_SPECS.filter((c) => c.key !== 'status')}
               defaultVisible={DEFAULT_VISIBLE}
               visible={visible}
               onColumns={(next) => { setVisible(next); gridState.markDirty() }}
@@ -537,9 +540,9 @@ export function OverviewScreen() {
   } else if (!list.data) {
     body = <GridLoadingOverlay rows={6} />
   } else if (state.layout === 'matrix' && matrix) {
-    body = matrix.rows.length ? <OverviewMatrix view={matrix} ctx={ctxRef} store={supply.store} /> : <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
+    body = matrix.rows.length ? <OverviewMatrix view={matrix} ctx={ctxRef} store={canSupply ? supply.store : null} /> : <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
   } else if (state.layout === 'cards' && matrix) {
-    body = matrix.rows.length ? <OverviewCards view={matrix} productHref={productHref} store={supply.store} /> : <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
+    body = matrix.rows.length ? <OverviewCards view={matrix} productHref={productHref} store={canSupply ? supply.store : null} /> : <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
   } else if (rows.length === 0) {
     body = <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
   } else {
@@ -671,7 +674,7 @@ export function OverviewScreen() {
             readFailed={kpis.readFailed}
             phone={phone}
             supply={{
-              ladder: <StockSupplyLadder counts={supply.counts} state={supply.countsState} filter={supply.filter} onToggle={supply.toggle} phone={phone} />,
+              ladder: canSupply && <StockSupplyLadder counts={supply.counts} state={supply.countsState} filter={supply.filter} onToggle={supply.toggle} phone={phone} />,
               desk: <SupplyDeskChip count={supply.desk} />,
               deskItem: supplyDeskItem(supply.desk),
             }}

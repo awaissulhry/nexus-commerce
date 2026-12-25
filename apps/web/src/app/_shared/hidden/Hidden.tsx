@@ -9,4 +9,4 @@ export function Hidden({ why = HIDDEN_WHY }: { why?: string }) {
 }
 
 /** The words of a page model with the lock where they say "Hidden". */
-export const withLock = (words: string): ReactNode => (words === HIDDEN_WORD ? <Hidden /> : words)
+export const withLock = (words: string, why?: string): ReactNode => (words === HIDDEN_WORD ? <Hidden why={why} /> : words)

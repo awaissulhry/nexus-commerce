@@ -9,6 +9,7 @@ import { get, send } from '../_lib/api'
 import type { DeskAccount } from '../_lib/types'
 import { accountTitle, leftAtChannel, plural, type RevokeHint } from '../_lib/words'
 import { listingsStop, radiusOf, type Radius, type RadiusAnswer } from './disconnectWords'
+import s from '../_parts/windows.module.css'
 
 interface Gone { revokedAtChannel: boolean; revokeHint: RevokeHint | null }
 
@@ -46,6 +47,7 @@ export function DisconnectWindow({ open, account, live, waiting, onClose, onDone
   return (
     <Modal open={open} onClose={onClose} size="md" busy={busy} title={`Disconnect ${accountTitle(account)}?`} subtitle="This is what stops."
       footer={<><Button onClick={onClose}>Keep it connected</Button><Button variant="danger" heldReason={busy ? 'Disconnecting…' : radius || error ? null : 'Nexus counts first what stops'} onClick={() => void go()}><Unplug size={14} aria-hidden /> Disconnect</Button></>}>
+      <div className={s.again}>
       {error && <Banner tone="danger" title="This did not work">{error}</Banner>}
       {account.channel === 'SHOPIFY' && <Banner tone="warning" title="The orders of this shop stop">Did only the sign-in end? Then keep it connected and press “Sign in again” on the page of the shop: its orders go on.</Banner>}
       {!radius && !error && <Skeleton height={150} />}
@@ -57,6 +59,7 @@ export function DisconnectWindow({ open, account, live, waiting, onClose, onDone
         { label: 'What stays', value: 'Products, old orders and all history stay in Nexus.' },
         { label: 'Back again', value: account.channel === 'SHOPIFY' ? 'You can connect the shop again at any time. Its orders stay off until you say from which day Nexus reads them.' : 'Sign in again at any time. Everything goes on.' },
       ]} />}
+      </div>
     </Modal>
   )
 }

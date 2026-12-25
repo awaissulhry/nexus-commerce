@@ -6,6 +6,7 @@ import { ChevronDown, ChevronUp, Plus, Search, Trash2, Upload } from 'lucide-rea
 import { Banner, Card, EmptyState, Field, FileDropzone, FileRow, Modal, Sparkline, Thumbnail, useToast } from '@/design-system/components'
 import { GridDensityProvider } from '@/design-system/grid'
 import { Button, Input, Pill, Tag, Toggle } from '@/design-system/primitives'
+import { Hidden } from '@/app/_shared/hidden/Hidden'
 import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { amountError, NOT_WHOLE, typedCents, typedWhole } from '@/lib/typed-money'
 import { pickFile } from '../_buying/pickFile'
@@ -133,7 +134,7 @@ function Row({ r, p, edits, narrow, held, open, onOpen, type, onMain, onRemove }
         <span role="rowheader" className={w.who}><Thumbnail src={r.photoUrl} alt="" hoverPreview={false} /><span className={s.stack}><b title={r.name}>{r.name}</b><span className={`${s.sub} ${s.mark}`}>{r.colour && <>{r.colour} · </>}<Button variant="link" inline className={`${w.each} ${s.tap}`} aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} names, prices and days of each size of ${nameOf(r)}`} onClick={onOpen}>{r.sizes ? `${r.sizes.first} to ${r.sizes.last}` : r.sku}{open ? <ChevronUp size={11} aria-hidden /> : <ChevronDown size={11} aria-hidden />}</Button></span></span></span>
         <span role="cell" data-label="Their number"><Input size="sm" touch={narrow} readOnly={!!held} aria-label={`Their number for ${nameOf(r)}`} placeholder={r.each.some((x) => x.supplierSku) ? 'by size' : 'Not known'} value={(sameOf(r, edits, 'supplierSku') as string | null) ?? ''} onChange={(ev) => type.set(r.each, { supplierSku: ev.target.value })} /></span>
         <span role="cell" data-label="Cost each" className={w.num}>
-          {r.costCents === undefined && !r.costPerSize ? <span title={HIDDEN_WHY}>Hidden</span> : held ? <b>{cost == null ? (r.costPerSize ? 'by size' : 'Not known') : amount(cost, currency)}</b> : <CostField cents={cost ?? null} text={rowText(r, edits, 'costCents')} narrow={narrow} placeholder={r.costPerSize ? 'by size' : 'Not known'} label={`Cost of ${nameOf(r)} in ${currency}`} onText={(t) => type.text(r.each, 'costCents', t)} onLeave={() => type.leave(r.each)} />}
+          {r.costCents === undefined && !r.costPerSize ? <Hidden why={HIDDEN_WHY} /> : held ? <b>{cost == null ? (r.costPerSize ? 'by size' : 'Not known') : amount(cost, currency)}</b> : <CostField cents={cost ?? null} text={rowText(r, edits, 'costCents')} narrow={narrow} placeholder={r.costPerSize ? 'by size' : 'Not known'} label={`Cost of ${nameOf(r)} in ${currency}`} onText={(t) => type.text(r.each, 'costCents', t)} onLeave={() => type.leave(r.each)} />}
           <span className={`${s.sub} ${diff > 0 ? s.bad : diff < 0 ? s.good : ''}`}>{diff ? `${signed(diff, currency)} new` : r.costSince ? `since ${shortDay(r.costSince)}` : ''}</span>
         </span>
         <span role="cell" data-label="Last 4 orders">{past.length > 1 ? <><Sparkline values={past} label={`Cost of ${nameOf(r)}, last ${past.length} orders`} shape="step" width={96} height={24} format={(v) => amount(v, currency)} /><span className={s.sub}>{first === last ? 'no change' : `${amount(first, currency)} → ${amount(last, currency)}`}</span></> : <span className={s.sub}>{past.length ? `once, ${amount(first, currency)}` : 'no order yet'}</span>}</span>
@@ -159,7 +160,7 @@ function Sizes({ r, currency, edits, narrow, held, type, onRemove }: { r: Suppli
       {r.each.map((e) => (
         <div key={e.productId} className={w.size}>
           <b title={e.sku}>{e.label}</b>{text(e, 'supplierSku', 'Their number')}{text(e, 'factoryName', 'Their name')}{text(e, 'factorySize', 'Their size')}
-          {e.costCents === undefined ? <span className={s.muted}>Hidden</span> : held ? <span>{amount(valueOf(e, edits, 'costCents'), currency)}</span> : <CostField cents={(valueOf(e, edits, 'costCents') as number | null) ?? null} text={textOf(e, edits, 'costCents')} narrow={narrow} placeholder="–" label={`Cost, ${e.label}`} onText={(t) => type.text([e], 'costCents', t)} onLeave={() => type.leave([e])} />}
+          {e.costCents === undefined ? <Hidden why={HIDDEN_WHY} /> : held ? <span>{amount(valueOf(e, edits, 'costCents'), currency)}</span> : <CostField cents={(valueOf(e, edits, 'costCents') as number | null) ?? null} text={textOf(e, edits, 'costCents')} narrow={narrow} placeholder="–" label={`Cost, ${e.label}`} onText={(t) => type.text([e], 'costCents', t)} onLeave={() => type.leave([e])} />}
           {number(e, 'moq', 'Minimum')}{number(e, 'casePack', 'Carton')}{number(e, 'leadTimeDaysOverride', 'Days in all')}{number(e, 'productionTimeDaysOverride', 'Days to make')}{number(e, 'productionUnitsPerDayOverride', 'Pieces a day')}{number(e, 'shippingTimeDaysOverride', 'Days on the way')}
         </div>
       ))}

@@ -22,6 +22,7 @@ import { getCsrfToken } from './csrf-store'
 import { nexusAnswers } from './nexus-answers'
 import { answerKind } from './session-read'
 import { isRefusal, REFUSED } from './session-step'
+import { writes } from './writes'
 import { browserWorkspaceId, WORKSPACES_ENABLED } from '../workspaces/paths'
 
 let installed = false
@@ -68,6 +69,7 @@ export function installAuthFetch(): void {
         const answer = original(input, opts)
         // Only the API's own calls: with business profiles on, the pages of the web itself have the same origin.
         if (resolved.href.startsWith(apiCalls)) answer.then((response) => { nexusAnswers.note(answerKind(response)); if (isRefusal(resolved.pathname, response.status)) window.dispatchEvent(new Event(REFUSED)) }, (error: unknown) => { if ((error as { name?: string } | null)?.name !== 'AbortError') nexusAnswers.note('doubt') })
+        if (MUTATING.has(method.toUpperCase())) writes.note(resolved.pathname, opts.body, answer)
         return answer
       }
     } catch {

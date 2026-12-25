@@ -125,7 +125,7 @@ const ETSY_COLUMNS: ColDef<EtsyRow>[] = [
   { colId: 'photo', headerName: 'Photo', width: 88, cellRenderer: EtsyPhotoCell },
   { colId: 'stars', headerName: 'Stars', width: 100, cellRenderer: StarsCell },
   { colId: 'review', headerName: 'Review', minWidth: 190, flex: 1, cellRenderer: EtsyReviewCell },
-  { colId: 'item', headerName: 'Item · order', width: 158, cellRenderer: ItemCell },
+  { colId: 'item', headerName: 'Item · order', minWidth: 158, flex: 0.4, cellRenderer: ItemCell },
   { colId: 'window', headerName: 'Reply window', width: 128, cellRenderer: EtsyWindowCell },
   { colId: 'reply', headerName: 'Reply', width: 204, minWidth: 200, cellRenderer: EtsyReplyCell },
 ]
@@ -235,7 +235,7 @@ const SHOPIFY_COLUMNS: ColDef<ShopifyRow>[] = [
   { colId: 'media', headerName: 'Media', width: 110, cellRenderer: ShopifyMediaCell },
   { colId: 'stars', headerName: 'Stars', width: 100, cellRenderer: StarsCell },
   { colId: 'review', headerName: 'Review', minWidth: 200, flex: 1, cellRenderer: ShopifyReviewCell },
-  { colId: 'item', headerName: 'Product · order', width: 164, cellRenderer: ItemCell },
+  { colId: 'item', headerName: 'Product · order', minWidth: 164, flex: 0.4, cellRenderer: ItemCell },
   { colId: 'status', headerName: 'Status', width: 112, cellRenderer: ShopifyStatusCell },
   { colId: 'reply', headerName: 'Reply', width: 180, cellRenderer: ShopifyReplyCell },
 ]

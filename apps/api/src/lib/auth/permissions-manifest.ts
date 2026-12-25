@@ -209,6 +209,9 @@ export const ENTRIES: Entry[] = [
   P(F.inventoryView, (m, p) => m === 'GET' && p.startsWith('/api/stock-pool/')),
   P(F.settingsWorkspaceEdit, (m, p) => m === 'POST' && p.startsWith('/api/stock-pool/grants')),
   P(F.inventoryAdjust, (m, p) => m === 'POST' && p.startsWith('/api/stock-pool/products/')),
+  // Which accounts there are: whoever sees listings (the studio and Publish list them). Without the right to manage connections the
+  // route leaves out all but the name and the state (FOR_LISTINGS in connections.routes.ts). Every change stays below.
+  P(F.listingsView, (m, p) => isRead(m) && p === '/api/connections'),
   RW(F.settingsIntegrationsManage, F.settingsIntegrationsManage, pfx('/api/connections')),
   RW(F.settingsIntegrationsManage, F.settingsIntegrationsManage, (_m, p) => p.includes('/setup') && p.startsWith('/api/shopify')),
   // The Shopify orders shadow report (read-only counts before order ingest): the people who manage

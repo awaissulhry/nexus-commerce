@@ -357,6 +357,19 @@ describe('small steps back', () => {
     const picked = await order({}, { status: 'PICKED' }), packed = await order({}, { status: 'PACKED' }), labelled = await order({}, { ...LABEL, status: 'PICKED' })
     expect([await undo(picked.parcel), await undo(packed.parcel), await undo(labelled.parcel)].map((answer) => answer.ok)).toEqual([true, false, false])
   })
+  it('the history names the person who printed and who shipped; a step of a job names nobody', async () => {
+    const mine = await order({}, { status: 'PACKED' }), jobs = await order({}, { ...LABEL, status: 'LABEL_PRINTED' })
+    const { markShipmentShipped } = await service()
+    const as = (actorUserId: string | null) => <T>(work: () => Promise<T>) => withWorkspace({ ...business, actorUserId }, work)
+    const { printShipmentLabel } = await service()
+    expect(await as('safe-owner')(() => printShipmentLabel(mine.parcel, log))).toMatchObject({ status: 200 })
+    expect(await as('safe-owner')(() => markShipmentShipped(mine.parcel, log))).toMatchObject({ status: 200 })
+    expect(await as(null)(() => markShipmentShipped(jobs.parcel, log))).toMatchObject({ status: 200 })
+    const who = async (entityId: string, action: string) => (await inside(() => db().auditLog.findFirst({ where: { entityId, action } })) as { userId: string | null } | null)?.userId
+    await vi.waitFor(async () => { // the lines are written after the answer
+      expect([await who(mine.parcel, 'print-label'), await who(mine.parcel, 'mark-shipped'), await who(jobs.parcel, 'mark-shipped')]).toEqual(['safe-owner', 'safe-owner', null])
+    }, { timeout: 20_000 })
+  }, 60_000)
   it('a closed day stays closed for the next person (06-19)', async () => {
     const { closeOutboundDay, outboundToday } = await import('./outbound-overview.service.js')
     expect((await inside(() => outboundToday())).closed).toBeNull()

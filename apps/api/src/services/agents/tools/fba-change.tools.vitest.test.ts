@@ -263,7 +263,7 @@ describe('set-fba-boxes', () => {
   })
 
   it('a scale weight is never overwritten by a typed one; another person\'s open box is refused', async () => {
-    await inside(() => db().fbaPackedBox.updateMany({ where: { planId: ids.plan, boxNumber: 1 }, data: { weightVerified: true, weightSource: 'SCALE' } as never }))
+    await inside(() => db().fbaPackedBox.updateMany({ where: { planId: ids.plan, boxNumber: 1 }, data: { weightVerified: true, weightSource: 'SCALE', scaleProofId: 'test-scale-photo' } as never }))
     expect(await refused('set-fba-boxes', { action: 'change', planId: ids.plan, boxNumber: 1, weightKg: 8 })).toContain('weighed on a scale')
     await inside(() => db().fbaPackedBox.updateMany({ where: { planId: ids.plan, boxNumber: 1 }, data: { packedBy: 'other.login@example.test' } as never }))
     const out = await call('set-fba-boxes', { action: 'change', planId: ids.plan, boxNumber: 1, contents: [{ productId: ids.boots, units: 9 }] }, 'execute')

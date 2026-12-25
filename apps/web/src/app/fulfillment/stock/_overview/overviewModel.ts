@@ -18,7 +18,7 @@
  * Shopify mirror and a shared pool are shown apart and never added in. FBA is read only everywhere: nothing here builds
  * a write for it.
  */
-import { HIDDEN_WHY, HIDDEN_WORD, isHidden } from '../../../_shared/hidden/hiddenMoney'
+import { HIDDEN_HINT, HIDDEN_WORD, isHidden } from '../../../_shared/hidden/hiddenMoney'
 import type { SupplyRow } from '../../_area/supply/stockSupplyModel'
 import { whenWords } from '../../_lib/whenWords'
 import type { OverviewParams, OverviewSort } from '../_lib/stockParams'
@@ -364,7 +364,7 @@ export function tilesOf(k: StockKpis | null, warehouses: readonly string[] = [])
       { id: 'reserved', label: 'Reserved', value: v(k?.totalReserved), hint: 'kept for orders and reservations' },
       { id: 'available', label: 'Available', value: v(k?.totalAvailable), hint: 'what the channels may sell' },
       { id: 'inTransit', label: 'In transit', value: v(k?.inTransitUnits), hint: `${n(transfers)} transfer${transfers === 1 ? '' : 's'} between our warehouses` },
-      { id: 'value', label: 'Value at cost', value: k && isHidden(k.totalStockValue) ? HIDDEN_WORD : v(k?.totalStockValue, euros), hint: k && isHidden(k.totalStockValue) ? HIDDEN_WHY : `own stock only · product cost price${k?.skusWithoutCost ? ` · ${n(k.skusWithoutCost)} without a cost` : ''}` },
+      { id: 'value', label: 'Value at cost', value: k && isHidden(k.totalStockValue) ? HIDDEN_WORD : v(k?.totalStockValue, euros), hint: k && isHidden(k.totalStockValue) ? HIDDEN_HINT : `own stock only · product cost price${k?.skusWithoutCost ? ` · ${n(k.skusWithoutCost)} without a cost` : ''}` },
     ],
     apart: [
       { id: 'fba', label: 'Amazon FBA', value: v(k?.fbaOnHand), hint: 'Amazon’s number · read only', locked: true },

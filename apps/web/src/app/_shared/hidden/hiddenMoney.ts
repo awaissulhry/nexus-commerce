@@ -4,6 +4,8 @@
  */
 export const HIDDEN_WORD = 'Hidden'
 export const HIDDEN_WHY = 'You may not see what things cost us. Ask an owner for the right to see money.'
+/** The same in a tile, where the other tiles have one or two short lines. */
+export const HIDDEN_HINT = 'ask an owner for the right to see money'
 
 /** Did the server keep this number back? */
 export const isHidden = (value: unknown): value is undefined => value === undefined

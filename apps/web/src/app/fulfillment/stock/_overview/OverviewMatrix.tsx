@@ -22,7 +22,7 @@ const MATRIX_ROW_ID = (p: { data: MatrixRow }) => p.data.id
 const MATRIX_DEFAULT_COLDEF: ColDef<MatrixRow> = { sortable: false, resizable: true, suppressHeaderMenuButton: true }
 
 interface MatrixCtx { productHref: (sku: string) => string }
-type Cell = ICellRendererParams<MatrixRow, unknown, { ref: RefObject<MatrixCtx>; store: SupplyStore }>
+type Cell = ICellRendererParams<MatrixRow, unknown, { ref: RefObject<MatrixCtx>; store: SupplyStore | null }>
 
 const ProductCell = memo(function ProductCell({ data, context }: Cell) {
   const ctx = context?.ref.current
@@ -38,7 +38,7 @@ const ProductCell = memo(function ProductCell({ data, context }: Cell) {
 
 const SupplyMatrixCell = memo(function SupplyMatrixCell({ data, context }: Cell) {
   if (!data || !context) return null
-  return <SupplyStatusCell store={context.store} row={matrixSupplyRow(data)} />
+  return context.store && <SupplyStatusCell store={context.store} row={matrixSupplyRow(data)} />
 })
 
 function LocationCell({ data, colDef }: Cell) {
@@ -62,18 +62,18 @@ const FbaCell = ({ data }: Cell) => data
 export interface OverviewMatrixProps {
   view: MatrixView
   ctx: RefObject<MatrixCtx>
-  /** The supply statuses (the page's `useStockSupply` store). */
-  store: SupplyStore
+  /** The supply statuses (the page's `useStockSupply` store); null: this person may not see them. */
+  store: SupplyStore | null
 }
 
 export function OverviewMatrix({ view, ctx, store }: OverviewMatrixProps) {
   const columns = useMemo<ColDef<MatrixRow>[]>(() => [
     { colId: 'product', headerName: 'Product', cellRenderer: ProductCell, minWidth: 280, flex: 2, pinned: 'left' },
-    { colId: 'supply', headerName: 'Supply status', cellRenderer: SupplyMatrixCell, width: 184, minWidth: 176, suppressKeyboardEvent: rendererOwnsKeyboard },
+    ...(store ? [{ colId: 'supply', headerName: 'Supply status', cellRenderer: SupplyMatrixCell, width: 184, minWidth: 176, suppressKeyboardEvent: rendererOwnsKeyboard }] : []),
     ...view.locations.map((l) => ({ colId: `loc:${l.code}`, headerName: l.code, headerTooltip: l.name, cellRenderer: LocationCell, minWidth: 130, flex: 1 })),
     { colId: 'own', headerName: 'Own available', valueGetter: (p) => p.data?.ownAvailable, width: 120, ...numericColumn },
     { colId: 'fba', headerName: 'Amazon FBA', cellRenderer: FbaCell, width: 120, ...numericColumn },
-  ], [view.locations])
+  ], [view.locations, store])
   const context = useMemo(() => ({ ref: ctx, store }), [ctx, store])
   return (
     <NexusGrid<MatrixRow>
@@ -89,7 +89,7 @@ export function OverviewMatrix({ view, ctx, store }: OverviewMatrixProps) {
   )
 }
 
-export function OverviewCards({ view, productHref, store }: { view: MatrixView; productHref: (sku: string) => string; store: SupplyStore }) {
+export function OverviewCards({ view, productHref, store }: { view: MatrixView; productHref: (sku: string) => string; store: SupplyStore | null }) {
   return (
     <div className={s.cards}>
       {view.rows.map((r) => (
@@ -99,7 +99,7 @@ export function OverviewCards({ view, productHref, store }: { view: MatrixView; 
             title={<Link href={productHref(r.sku)} className="nds-cell-title-link" scroll={false}>{r.title}</Link>}
             sub={<SkuTag>{r.sku}</SkuTag>}
           />
-          <SupplyStatusCell store={store} row={matrixSupplyRow(r)} />
+          {store && <SupplyStatusCell store={store} row={matrixSupplyRow(r)} />}
           <div className={s.cardChips}>
             {cardChips(r).map((c) => (
               <Tag key={c.label} tone={c.tone === 'bad' ? 'danger' : c.tone === 'warn' ? 'warning' : 'neutral'} title={c.locked ? 'Amazon’s number, read only' : undefined}>

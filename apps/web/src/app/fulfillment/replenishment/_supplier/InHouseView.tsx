@@ -223,7 +223,6 @@ export function InHouseView({ rows, orders, ordersFailed, windowHref, heldReason
           columns={MAKE_CARD}
           fields={makeFields(makeCtx)}
           photo={m => ({ src: makePhoto(m) })}
-          cardMeta={m => <LevelPill r={m.row} />}
           count={`${make.length} ${make.length === 1 ? 'SKU' : 'SKUs'} to make`}
           search={<Input type="search" touch fieldClassName={s.phoneSearch} aria-label="Search a SKU" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={q} onChange={e => setQ(e.target.value)} />}
           tools={<FilterBar layout="chips" dimensions={levelDim} activeCount={levels.length} onClear={levels.length ? () => setLevels([]) : undefined} />}
@@ -244,7 +243,6 @@ export function InHouseView({ rows, orders, ordersFailed, windowHref, heldReason
           columns={WO_CARD}
           fields={woFields(woCtx)}
           photo={r => ({ src: r.thumbnailUrl })}
-          cardMeta={r => <Pill tone={r.status.tone} dot>{r.status.words}</Pill>}
           count={woRows ? `${woRows.length} work ${woRows.length === 1 ? 'order' : 'orders'}` : undefined}
           search={<Input type="search" touch fieldClassName={s.phoneSearch} aria-label="Search a work order or SKU" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={woQ} onChange={e => searchWo(e.target.value)} />}
           tools={<FilterBar layout="chips" dimensions={statusDim} activeCount={woStatus === 'recent' ? 0 : 1} />}
@@ -304,11 +302,14 @@ const makePhoto = (m: MakeRow) => m.row.thumbnailUrl ?? m.row.parentThumbnailUrl
 
 const MAKE_CARD: ColDef<MakeRow>[] = [
   { colId: 'product', headerName: 'Product', valueGetter: p => p.data?.row.name ?? '' },
+  { colId: 'level', headerName: 'Level' },
   { colId: 'sku', headerName: 'SKU' },
   { colId: 'suggest', headerName: 'Suggest' },
   { colId: 'action', headerName: 'Action' },
 ]
+// The state is an `aside`, not `cardMeta`: that one cut it ("O…"); an aside goes under a long name as a whole.
 const makeFields = (ctx: MakeCell['ctx']) => ({
+  level: { role: 'aside' as const, draw: (m: MakeRow) => <LevelPill r={m.row} /> },
   product: { role: 'title' as const, draw: (m: MakeRow) => <Link href={ctx.windowHref(m.row.sku)} scroll={false} className="nds-cardlist-link">{m.row.name}</Link> },
   sku: { role: 'subtitle' as const, draw: (m: MakeRow) => <SkuTag>{m.row.sku}</SkuTag> },
   suggest: { role: 'field' as const, draw: (m: MakeRow) => `${m.row.reorderQuantity.toLocaleString('en-GB')} u · cover ${m.row.daysOfStockLeft == null ? '—' : `${m.row.daysOfStockLeft} d`}` },
@@ -317,12 +318,14 @@ const makeFields = (ctx: MakeCell['ctx']) => ({
 
 const WO_CARD: ColDef<WorkOrderRow>[] = [
   { colId: 'product', headerName: 'Product', valueGetter: p => p.data?.name ?? p.data?.ref ?? '' },
+  { colId: 'state', headerName: 'State' },
   { colId: 'ref', headerName: 'Work order' },
   { colId: 'made', headerName: 'Made' },
   { colId: 'source', headerName: 'Source' },
   { colId: 'action', headerName: 'Action' },
 ]
 const woFields = (ctx: WoCell['ctx']) => ({
+  state: { role: 'aside' as const, draw: (r: WorkOrderRow) => <Pill tone={r.status.tone} dot>{r.status.words}</Pill> },
   product: { role: 'title' as const, draw: (r: WorkOrderRow) => (r.sku && r.name ? <Link href={ctx.windowHref(r.sku)} scroll={false} className="nds-cardlist-link">{r.name}</Link> : <b>{r.name ?? GONE}</b>) },
   ref: { role: 'subtitle' as const, draw: (r: WorkOrderRow) => <span className={s.links}>{r.sku && <SkuTag>{r.sku}</SkuTag>}<span>{r.ref}</span></span> },
   made: { role: 'field' as const, draw: (r: WorkOrderRow) => r.made },

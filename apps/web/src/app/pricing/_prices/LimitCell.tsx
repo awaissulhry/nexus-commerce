@@ -12,6 +12,7 @@ import type { PriceSize } from '../_lib/answers'
 import { checkMaster, crossed } from '../_lib/master'
 import { limitIn, most, placeName, rowWords, sizesOf, type GridRow } from '../_lib/model'
 import { amountProblem, money, pct, signOf, toType, typedCents } from '../_lib/words'
+import { Hidden } from '../../_shared/hidden/Hidden'
 import { usePrices, useTypingAt, type Limit } from './ctx'
 import { Under, useBoxFocus } from './PriceBox'
 import s from './prices.module.css'
@@ -40,7 +41,7 @@ export function LimitCell({ data, colDef }: ICellRendererParams<GridRow>) {
   const like = data.kind === 'size' && cents === (most(all) ?? null)
   const others = data.kind === 'family' ? mine.filter((m) => m.cents !== cents).length : 0
   const open = () => { if (!held) api.typing.start(data.id, what) }
-  if (what === 'cost' && !api.money) return <span className={s.num} title={held ?? undefined}>{data.kind === 'family' ? 'Hidden' : ''}</span>
+  if (what === 'cost' && !api.money) return data.kind === 'family' ? <span className={s.num}><Hidden why={held ?? undefined} /></span> : null // a size says a number only when it is not the one of its product
   if (what === 'cost' && cents === null && !like) return <span className={s.missing}><Button variant="quiet" inline tabIndex={-1} className={s.act} aria-label={`Add the cost of ${rowWords(data)}`} title={held ?? 'Type the cost: the margin and the floor are worked out at once'} onClick={(e) => { e.stopPropagation(); open() }}>Add cost</Button></span>
   const words = cents === null ? (what === 'ceiling' ? 'None' : 'Not known') : money(cents, api.master)
   return (

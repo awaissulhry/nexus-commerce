@@ -50,6 +50,7 @@ import {
 import { BulkResultModal, FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input } from '@/design-system/primitives'
 import { useOrderEventsRefresh, type UseOrderEventsRefreshOptions } from '@/hooks/use-order-events-refresh'
+import { useSteadyBar } from '@/app/_shared/steady-bar/useSteadyBar'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { aloneKeys, useScanGuard } from '../_lib/useScanGuard'
@@ -805,6 +806,7 @@ function ShipQueue() {
   // The keys walk the grid: none on a phone (no grid, no key hint).
   // A scan while nothing has the focus: no letter of the code is a key (06-11).
   const alone = useScanGuard({ enabled: !orderOpen && !narrow })
+  useSteadyBar(hostRef, selected.length > 0)
   const hints = useGridShortcuts(hostRef, aloneKeys(alone, shortcuts), { enabled: !orderOpen && !narrow, fromPage: true })
   const keyHints = useMemo(() => queueKeyHints(hints), [hints])
   usePageKeys(narrow ? null : keyHints)

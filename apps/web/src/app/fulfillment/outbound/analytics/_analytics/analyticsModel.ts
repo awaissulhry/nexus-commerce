@@ -9,7 +9,7 @@
  *   cost insight  the server's cost check (`insights[]`, kind 'cost') in the board's words, with the carriers' own averages
  *   tables        Label cost by source (with the coverage) · Carriers · On time by channel / by market · Packed by
  */
-import { HIDDEN_WHY, HIDDEN_WORD, isHidden, shownOr } from '../../../../_shared/hidden/hiddenMoney'
+import { HIDDEN_HINT, HIDDEN_WORD, isHidden, shownOr } from '../../../../_shared/hidden/hiddenMoney'
 import { centsWords } from '../../../_lib/money'
 
 export const ANALYTICS_API = '/api/fulfillment/outbound/analytics'
@@ -296,7 +296,7 @@ export function tilesFor(a: AnalyticsAnswer, prev: PreviousTotals | null = null)
     {
       label: 'Average label cost',
       value: labelCost(a.totals.avgCostCents),
-      hint: labelCostsHidden(a) ? HIDDEN_WHY : a.totals.avgCostCents == null ? 'No shipment carries a cost' : '',
+      hint: labelCostsHidden(a) ? HIDDEN_HINT : a.totals.avgCostCents == null ? 'No shipment carries a cost' : '',
       hot: false,
       estimated: a.cost.estimated && !labelCostsHidden(a),
       delta: d.cost,
@@ -807,8 +807,8 @@ export const PAGE_SUB = 'How fast we ship, how often we are late and what labels
 /** Board O29AnalyticsPhone's shorter line under the title. */
 export const PAGE_SUB_PHONE = 'Shipping speed, late rate, label cost'
 
-/** A refused read (403) in words; any other failure keeps the server's own words. */
+/** A refused read (403) as `ReadError` knows it (a lock, no "Try again"); any other failure keeps the server's own words. */
 export function readFailedWords(status: number, serverWords: string | null): string {
-  if (status === 403) return 'You need the Manage outbound permission to see outbound analytics.'
+  if (status === 403) return 'Access denied'
   return serverWords ?? `Nexus answered ${status}.`
 }

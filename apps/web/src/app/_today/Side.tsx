@@ -7,6 +7,7 @@ import { DayBars } from '@/design-system/charts/day-bars'
 import { Card } from '@/design-system/components'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
 import { useMayOpen } from '@/lib/auth/use-may-open'
+import { Hidden } from '../_shared/hidden/Hidden'
 import Link from '@/lib/workspaces/Link'
 import type { Read } from '../insights/_lib/useAnswer'
 import { clockAt } from '../messages/_lib/timeWords'
@@ -51,7 +52,7 @@ export function Sales({ read, narrow }: { read: Reading<TodaySales>; narrow: boo
             ))}
             <div className={s.sale}>
               <span className={s.saleNote}><b>{profit.name}</b>{profit.note && ` · ${profit.note}`}</span>
-              <span className={s.saleValue} data-long={(profit.value?.length ?? 0) > 11 || undefined}>{profit.value ?? (sales.seesMoney ? 'Not known' : 'Hidden')}</span>
+              <span className={s.saleValue} data-long={(profit.value?.length ?? 0) > 11 || undefined}>{profit.value ?? (sales.seesMoney ? 'Not known' : <Hidden />)}</span>
               {!sales.seesMoney ? <span className={s.muted}>You need the right to see money</span>
                 : noCost ? mayOpen('/insights') ? <Button asChild size="xs" variant="link" inline className={s.tap}><Link href="/insights/profit?show=nocost&amp;period=month">{noCost}</Link></Button> : <span className={s.muted}>{noCost}</span>
                   : <span className={s.muted}>{profit.value === null ? 'No sold size has a cost yet' : 'Every size has a cost'}</span>}

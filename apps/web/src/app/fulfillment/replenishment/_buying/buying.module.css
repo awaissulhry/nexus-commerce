@@ -11,6 +11,8 @@
 .stack > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub { color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); }
 .right { align-items: flex-end; text-align: right; font-variant-numeric: tabular-nums; }
+/* Words that a person typed, in a tag of the window's head: one line. The day before them is always whole. */
+.tagWords { display: inline-block; vertical-align: bottom; max-inline-size: min(320px, 50vw); min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .strong { font-weight: var(--nds-font-weight-semibold); }
 .muted { color: var(--nds-text-muted); }
 .good { color: var(--nds-success-text); }

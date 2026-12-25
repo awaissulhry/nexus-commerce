@@ -48,13 +48,14 @@ const HINTS = [{ keyLabel: 'J K', label: 'next and previous order' }, { keyLabel
 const SHORT_SORT: Record<OrderSort, string> = { newest: 'Newest', oldest: 'Oldest', ship_by: 'Ship by', total_high: 'Total ↓', total_low: 'Total ↑', buyer: 'Buyer' }
 const yes = (label: string) => [{ value: 'true', label: `Only with ${label}` }, { value: 'false', label: `Only without ${label}` }]
 
-/** The one thing a row needs now; a row that is done has none. */
-function verbOf(row: AllOrdersRow): { id: string; label: string; held?: string } | null {
+/** The one thing a row needs now; a row that is done has none. The server holds its own ones; the three of this page ask their right here. */
+function verbOf(row: AllOrdersRow, has: (right: string) => boolean): { id: string; label: string; held?: string } | null {
   const need = row.need?.verbs[0]
   if (need) return need
-  if (row.ships === 'US' && (row.state === 'TO_SHIP' || row.state === 'LABEL_READY')) return row.state === 'TO_SHIP' ? { id: 'label', label: 'Print label' } : { id: 'open_parcels', label: 'Open the label' }
-  if (row.state === 'RETURNED') return { id: 'refund', label: 'Refund' }
-  if (row.state === 'DELIVERED') return { id: 'review', label: 'Ask for review' }
+  const held = (...rights: string[]) => (rights.some(has) ? undefined : NO_RIGHT)
+  if (row.ships === 'US' && (row.state === 'TO_SHIP' || row.state === 'LABEL_READY')) return row.state === 'TO_SHIP' ? { id: 'label', label: 'Print label', held: held('outbound.manage') } : { id: 'open_parcels', label: 'Open the label' }
+  if (row.state === 'RETURNED') return { id: 'refund', label: 'Refund', held: held('orders.refund') }
+  if (row.state === 'DELIVERED') return { id: 'review', label: 'Ask for review', held: held('reviews.manage', 'orders.edit') }
   return null
 }
 
@@ -166,12 +167,12 @@ export function AllOrders() {
       actionsColumn<AllOrdersRow>({ primary: (row): never => {
         if (!row) return [] as never
         if (inTrash) return [{ id: 'back', label: 'Put back', ariaLabel: () => `Put back ${row.number}`, onClick: () => void back(row) }] as never
-        const verb = verbOf(row)
+        const verb = verbOf(row, has)
         const about = row.need?.verbs[0]?.about
         return (verb ? [{ id: verb.id, label: verb.label, disabled: () => verb.held ?? null, ariaLabel: () => `${verb.label}: ${row.number}`, onClick: () => void press(row, verb.id, about) } satisfies RowVerb<AllOrdersRow>] : []) as never
       } }),
     ]
-  }, [columnsNow, wide, inTrash, press, back, at.sort])
+  }, [columnsNow, wide, inTrash, press, back, at.sort, has])
   const onSortChanged = useCallback((event: { api: GridApi<AllOrdersRow>; source?: string }) => {
     if (event.source === 'uiColumnSorted') go({ sort: sortOfHeads(event.api.getColumnState()) })
   }, [go])
@@ -250,7 +251,7 @@ export function AllOrders() {
                 buyer: { role: 'field', draw: (row) => <span className={s.tags}><ChannelMark channel={row.channel} market={row.market} /> {row.buyer ?? NOT_KNOWN}</span> },
                 due: { role: 'field', draw: (row) => <DueWords row={row} now={now} /> },
                 total: { role: 'field', draw: (row) => <span>{totalWords(row)}{row.money !== undefined && <> · profit <Profit row={row} /></>}</span> },
-                act: { role: 'footer', draw: (row) => { const verb = inTrash ? null : verbOf(row); return <span className={s.cardBtns}>{inTrash ? <Button touch onClick={() => void back(row)}>Put back</Button> : verb && <Button touch heldReason={verb.held ?? null} onClick={() => void press(row, verb.id, row.need?.verbs[0]?.about)}>{verb.label}</Button>}<Button touch onClick={() => openOrder(row.id)}>Open</Button></span> } },
+                act: { role: 'footer', draw: (row) => { const verb = inTrash ? null : verbOf(row, has); return <span className={s.cardBtns}>{inTrash ? <Button touch onClick={() => void back(row)}>Put back</Button> : verb && <Button touch heldReason={verb.held ?? null} onClick={() => void press(row, verb.id, row.need?.verbs[0]?.about)}>{verb.label}</Button>}<Button touch onClick={() => openOrder(row.id)}>Open</Button></span> } },
               }}
               count={view ? <><b>{view.total.toLocaleString('en-GB')}</b> orders</> : undefined} meta={<LiveNote updatedAt={read.at} live={live} pollSeconds={60} failed={!!read.error} reading={read.reading} />} search={search} touch
               selection={{ selected: ticked, onChange: (ids) => setTicked([...ids]), actions: bulk.buttons }}

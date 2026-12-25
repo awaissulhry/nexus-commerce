@@ -12,6 +12,7 @@ import { NextStepHero } from '@/design-system/components/NextStepHero'
 import { DetailModal, LiveNote } from '@/design-system/patterns'
 import { Button, Input, Tag } from '@/design-system/primitives'
 import { copyWords } from '@/app/messages/_lib/clipboard'
+import { withLock } from '@/app/_shared/hidden/Hidden'
 import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { usePolledList } from '@/lib/sync/use-polled-list'
@@ -142,7 +143,7 @@ export function PoWindow({ id, ids, tab, narrow, actions, onTab, onGo, onClose, 
         activeTab={tab} onTabChange={(t) => onTab(t as PoTab)} tabsLabel="Parts of the purchase order"
         lead={narrow ? undefined : <div className={s.lead}><NextStepHero tone={hero.tone} title={hero.title} description={hero.why} /><MilestoneTracker steps={stepsOf(w)} layout="horizontal" hideStateWords label={`${w.number} progress`} /></div>}
         footer={(
-          <div className={`${s.foot} ${s.footOrder}`}>
+          <div className={`${s.foot} ${s.footOrder}`} data-keeps-words={tab === 'lines' ? '' : undefined}>
             {(edit.problem || said) && (
               <div className={s.footProblem} role="alert">
                 {edit.problem ? <Banner tone="danger" title="Not saved" action={edit.problem.theirs ? <Button size="sm" touch={narrow} onClick={() => { edit.drop(); reload() }}>Load the new numbers</Button> : <Button size="sm" touch={narrow} onClick={() => void edit.save()}>Try again</Button>}>{edit.problem.words}</Banner>
@@ -164,7 +165,7 @@ export function PoWindow({ id, ids, tab, narrow, actions, onTab, onGo, onClose, 
                 : { id: 'cancel', label: 'Cancel order', icon: <Ban size={14} aria-hidden />, held: cancelHeld, danger: true, run: () => setAsk('cancel') }),
             ]} />
             <span className={s.grow} />
-            <span className={s.footSum} title={total === undefined ? HIDDEN_WHY : undefined}><b>{amount(total, w.currency)}</b><span className={s.sub}>{total === undefined ? '' : inEuroWords(edit.typed ? toEuro(total, w.currency, rate) : w.euroCents, w.currency)}</span></span>
+            <span className={s.footSum}><b>{withLock(amount(total, w.currency), HIDDEN_WHY)}</b><span className={s.sub}>{total === undefined ? '' : inEuroWords(edit.typed ? toEuro(total, w.currency, rate) : w.euroCents, w.currency)}</span></span>
             {main}
           </div>
         )}

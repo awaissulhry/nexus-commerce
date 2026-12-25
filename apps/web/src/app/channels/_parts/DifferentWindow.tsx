@@ -23,12 +23,14 @@ function sendWords(line: SendPlan['lines'][number] | undefined, row: DifferentRo
   return null
 }
 
-export function DifferentWindow({ account, open, others, held, onClose, onDone, onFailed }: {
+export function DifferentWindow({ account, open, others, held, onClose, onDone }: {
   account: DeskAccount; open: boolean; /** Refused or not arrived: they stand in Problems. */ others: number; held: string | null
-  onClose: () => void; onDone: (words: string) => void; onFailed: (words: string) => void
+  onClose: () => void; onDone: (words: string) => void
 }) {
   const read = useRead<DifferentView>(open ? `/channel-desk/accounts/${account.id}/different` : null)
   const [plan, setPlan] = useState<SendPlan | null>(null)
+  /** Why the look or the press did not work: it stands in the open window. */
+  const [refused, setRefused] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const rows = useMemo(() => read.data?.rows ?? [], [read.data])
   const values = useMemo(() => rows.filter((r) => r.values.some((v) => v.kind !== 'other')).map((r) => r.listingId).slice(0, PART), [rows])
@@ -36,16 +38,17 @@ export function DifferentWindow({ account, open, others, held, onClose, onDone, 
   useEffect(() => {
     if (!open || values.length === 0) { setPlan(null); return }
     let mine = true
-    void send<SendPlan>('POST', '/sync-logs/failing-listings/retry', { channelListingIds: values, stockOnly, dryRun: true }).then(({ data }) => { if (mine) setPlan(data) })
+    setRefused(null)
+    void send<SendPlan>('POST', '/sync-logs/failing-listings/retry', { channelListingIds: values, stockOnly, dryRun: true }).then(({ data, error }) => { if (mine) { setPlan(data); setRefused(error) } })
     return () => { mine = false }
   }, [open, values, stockOnly])
   const lineOf = new Map((plan?.lines ?? []).map((l) => [l.channelListingId, l]))
   const n = plan?.totals.listings ?? 0
   const go = async () => {
-    setBusy(true)
+    setBusy(true); setRefused(null)
     const { data, error } = await send<SendPlan>('POST', '/sync-logs/failing-listings/retry', { channelListingIds: values, stockOnly })
     setBusy(false)
-    if (!data) { onFailed(error); return }
+    if (!data) { setRefused(error); return }
     onDone(`Our values of ${plural(data.totals.listings, 'product')} wait to go to ${account.channelName}${data.totals.nothing ? `. ${data.totals.nothing} stayed here` : ''}.`)
     onClose()
   }
@@ -54,10 +57,11 @@ export function DifferentWindow({ account, open, others, held, onClose, onDone, 
     <Modal open={open} onClose={onClose} size="lg" busy={busy} title={`Not the same on ${accountTitle(account)}`} subtitle="What the last comparison found there, and what Nexus holds."
       footer={<>
         <Button onClick={onClose}>Close</Button>
-        {rows.length > 0 && <Button variant="primary" heldReason={held ?? (busy ? 'Sending…' : !plan ? (values.length ? 'Nexus looks what may go' : 'Texts and photos go with Publish') : n === 0 ? 'None of them may go. The reason stands on each line' : null)} onClick={() => void go()}><Send size={14} aria-hidden /> Send our value{n > 1 ? ` for ${n}` : ''}</Button>}
+        {rows.length > 0 && <Button variant="primary" heldReason={held ?? (busy ? 'Sending…' : !plan ? (values.length ? refused ?? 'Nexus looks what may go' : 'Texts and photos go with Publish') : n === 0 ? 'None of them may go. The reason stands on each line' : null)} onClick={() => void go()}><Send size={14} aria-hidden /> Send our value{n > 1 ? ` for ${n}` : ''}</Button>}
       </>}>
       <div className={s.again}>
         {read.error && <Banner tone="danger" title="This could not be read" action={<Button size="sm" onClick={() => void read.reload()}>Try again</Button>}>{read.error}</Banner>}
+        {refused && <Banner tone="danger" title="This did not work">{refused}</Banner>}
         {others > 0 && <Banner tone="info" title={`${plural(others, 'other')} ${others === 1 ? 'stands' : 'stand'} in Problems`}>The channel refused them, or they did not arrive. The button that repairs them is there.</Banner>}
         {read.loading && <Skeleton height={160} />}
         {read.data && rows.length === 0 && <EmptyState title="The comparison found no other value" description="Nexus compares by itself. When a value is not the same, it stands here." />}

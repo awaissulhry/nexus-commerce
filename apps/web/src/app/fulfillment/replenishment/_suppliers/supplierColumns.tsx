@@ -46,7 +46,7 @@ export function supplierColumns(verbs: MutableRefObject<SupplierVerbs>): ColDef<
     col('products', 'Products', 116, (r) => (r.productCount ? <Thumbs products={r.products} count={r.productCount} max={2} /> : <span className={s.sub}>None yet</span>)),
     col('minimum', 'Minimum', 94, (r) => (r.minOrderCents == null ? <span className={s.muted}>{amount(r.minOrderCents)}</span> : amount(r.minOrderCents, r.currency, 'whole')), { type: 'rightAligned' }),
     col('follow', 'Follow-up', 150, (r) => <Follow f={r.followUp} />, { flex: 1 }),
-    col('state', 'State', 86, (r) => <SupplierState state={r.state} />),
+    col('state', 'State', 96, (r) => <SupplierState state={r.state} />),
     { ...actionsColumn<SupplierRow>({ primary: [
       { id: 'mail', label: 'Message', onClick: (r) => verbs.current.open(r.id, 'messages'), disabled: mailHeld, ariaLabel: (r) => `Message to ${r.name}` },
       { id: 'order', label: 'Order', tone: 'primary', onClick: (r) => verbs.current.order([r.id]), disabled: (r) => orderHeld(r, verbs.current.mayOrder), ariaLabel: (r) => `Order from ${r.name}` },

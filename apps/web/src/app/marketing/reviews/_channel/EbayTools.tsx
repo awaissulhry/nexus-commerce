@@ -281,7 +281,7 @@ const FEEDBACK_COLUMNS: ColDef<InboxRow>[] = [
   { colId: 'received', headerName: 'Received', width: 126, minWidth: 120, cellRenderer: ReceivedCell },
   { colId: 'type', headerName: 'Type', width: 100, cellRenderer: TypeCell },
   { colId: 'comment', headerName: 'Comment', minWidth: 230, flex: 1, cellRenderer: CommentCell },
-  { colId: 'item', headerName: 'Item · order', width: 164, cellRenderer: ItemCell },
+  { colId: 'item', headerName: 'Item · order', minWidth: 164, flex: 0.4, cellRenderer: ItemCell },
   { colId: 'reply', headerName: 'Reply', width: 146, cellRenderer: ReplyCell },
   { colId: 'status', headerName: 'Status · owner', width: 118, cellRenderer: StatusCell },
   { colId: 'topics', headerName: 'AI topics', width: 160, cellRenderer: TopicsCell },

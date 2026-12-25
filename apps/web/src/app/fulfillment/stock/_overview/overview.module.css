@@ -166,6 +166,8 @@
   gap: var(--nds-space-16);
   align-items: start;
 }
+/* Without the supply status (no right to it) the chips have the whole row. */
+.statusRow > .look:only-child { grid-column: 1 / -1; }
 
 .look {
   display: flex;

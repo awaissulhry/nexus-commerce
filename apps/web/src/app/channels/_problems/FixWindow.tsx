@@ -56,6 +56,7 @@ export function FixWindow({ accountId, problem, onClose, onDone }: { accountId: 
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="primary" heldReason={held} onClick={() => void save()}><Send size={14} aria-hidden /> Save and send {ready.length > 0 ? count(ready.length) : ''}</Button>
       </>}>
+      <div className={s.again}>
       {error && <Banner tone="danger" title="This did not work">{error}</Banner>}
       {!look && !error && <Skeleton height={260} />}
       {none && <Banner tone="warning" title="This cannot be filled in here">Press a name: its sheet opens, and there you can choose the category and fill in the field.</Banner>}
@@ -86,6 +87,7 @@ export function FixWindow({ accountId, problem, onClose, onDone }: { accountId: 
           </div>
         </GridDensityProvider>
       )}
+      </div>
     </Modal>
   )
 }

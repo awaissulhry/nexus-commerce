@@ -87,6 +87,7 @@ import { ProfileNavigationGuard } from '@/app/_shared/ProfileNavigationGuard';
 import { PageGuard } from "@/lib/auth/PageGuard";
 import CopilotMount from "@/components/CopilotMount";
 import { CutWords } from "./_shared/cut-words/CutWords";
+import { TypedWords } from "./_shared/typed-words/TypedWords";
 import { getServerLocale, getServerT } from "@/lib/i18n/server";
 import { requireWebPage } from '@/lib/workspaces/server';
 
@@ -168,6 +169,8 @@ export default async function RootLayout({
             <CopilotMount />
             {/* Every text that is cut with "…" tells all of it, on hover and by keyboard. One mount, no per-page edits. */}
             <CutWords />
+            {/* Esc or a press beside a window never throws away what was typed: the window says it once. One mount, no per-page edits. */}
+            <TypedWords />
           </ConfirmProvider>
         </ToastProvider>
         </ProfileScopeProvider>

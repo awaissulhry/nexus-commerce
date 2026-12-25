@@ -31,6 +31,7 @@
  * Order.shippedAt is still set on the first shipment that leaves (the SLA milestone), as before; the transaction whose
  * set-once write changed it also writes `order.shipped` to the outbox (Outbound T7: once per order).
  */
+import { personNow } from '../../lib/auth/person-now.js'
 import prisma from '../../db.js'
 import { recordRoutingDecision } from '../order-routing.service.js'
 import { logger } from '../../utils/logger.js'
@@ -249,6 +250,7 @@ export async function finishShip(input: ShipInput, done: Done): Promise<ShipOutc
     void auditLogService.write({
       entityType: 'Shipment',
       entityId: input.id,
+      userId: personNow(),
       action: 'mark-shipped',
       before: { status: done.from },
       after: { status: to, shippedAt: result.shipment?.shippedAt ?? occurredAt },

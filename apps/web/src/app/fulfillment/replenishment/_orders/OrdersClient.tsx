@@ -31,7 +31,8 @@ import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
 import { ReadError } from '../../_ui/ReadError'
 import { RefreshFailedBanner } from '../../_ui/AreaStates'
 import { ORDERS_API, fileUrl, openFile, request, wordsOf } from '../_buying/api'
-import { amount, longDay, nextButton, openBoxes, plural, sideBySide } from '../_buying/buyingWords'
+import { withLock } from '@/app/_shared/hidden/Hidden'
+import { amount, HIDDEN_WHY, longDay, nextButton, openBoxes, plural, sideBySide } from '../_buying/buyingWords'
 import { deleteOrdersQuestion } from '../_buying/questions'
 import { AnswerCell, DueCell, MailCell, StatePill } from '../_buying/cells'
 import type { Board, OrderRow } from '../_buying/types'
@@ -303,7 +304,7 @@ function Orders() {
     >
       <div className={narrow ? `${s.page} ${s.phonePage}` : s.page}>
         <div className={s.above}>
-          {boxes && <MetricStrip className={s.strip} size="sm" minTileWidth={150} metrics={boxes} />}
+          {boxes && <MetricStrip className={s.strip} size="sm" minTileWidth={150} metrics={boxes.map((b) => ({ ...b, value: typeof b.value === 'string' ? withLock(b.value, HIDDEN_WHY) : b.value }))} />}
           <Tabs ariaLabel="Views of the purchase orders" overflow="scroll" touch={narrow} active={state.view} onChange={(id) => set({ view: id as OrdersView })} tabs={VIEW_WORDS.map(([id, label]) => ({ id, label, count: counts?.[id] ?? null }))} />
           {read.refreshFailed && <RefreshFailedBanner thing="the purchase orders" error={read.error} at={read.updatedAt} onRetry={refresh} reading={read.loading} />}
           {authed && <PriceCheck onOpen={open} held={held} />}

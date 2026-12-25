@@ -101,10 +101,11 @@ function Security({ me, onDone, onFailed }: { me: Me; onDone: (words: string) =>
     setBusy(null); void sessions.reload()
     if (error) onFailed(error); else onDone(`${deviceOf(x.userAgent).words} is signed out.`)
   }
+  const [noEnd, setNoEnd] = useState<string | null>(null)
   const endAll = async () => {
-    setBusy('all')
+    setBusy('all'); setNoEnd(null)
     const { error } = await send('POST', '/settings/sessions/revoke-all')
-    if (error) { setBusy(null); setEverywhere(false); onFailed(error); return }
+    if (error) { setBusy(null); setNoEnd(error); return }
     tellOtherTabs()
     window.location.assign('/login')
   }
@@ -123,7 +124,7 @@ function Security({ me, onDone, onFailed }: { me: Me; onDone: (words: string) =>
           <li key={x.id}><span><b><Icon size={13} aria-hidden /> {x.current ? 'This device' : d.words}</b><small>{[x.current ? d.words : null, placeOf(x), x.current ? 'now' : agoWords(new Date(x.lastSeenAt), now)].filter(Boolean).join(', ')}</small></span>{!x.current && <Button size="sm" heldReason={busy === x.id ? 'One moment…' : null} aria-label={`Sign out ${d.words}`} onClick={() => void end(x)}>Sign out</Button>}</li>
         ) })}
       </ul>
-      {open.length > 0 && <div className={s.row}>{open.length > SHOWN_DEVICES && <Button size="sm" variant="link" onClick={() => setDevices((v) => !v)}>{devices ? 'Show less' : `and ${open.length - SHOWN_DEVICES} more`}</Button>}<Button size="sm" variant="danger-outline" onClick={() => setEverywhere(true)}>Sign out everywhere</Button></div>}
+      {open.length > 0 && <div className={s.row}>{open.length > SHOWN_DEVICES && <Button size="sm" variant="link" onClick={() => setDevices((v) => !v)}>{devices ? 'Show less' : `and ${open.length - SHOWN_DEVICES} more`}</Button>}<Button size="sm" variant="danger-outline" onClick={() => { setNoEnd(null); setEverywhere(true) }}>Sign out everywhere</Button></div>}
     </SetCard>
     <SetCard title="Last sign-ins" id="sign-ins" action={events.length > SHOWN_SIGN_INS ? <Button size="sm" variant="quiet" onClick={() => setAll(true)}>All</Button> : undefined}>
       {signIns.error ? <p className={s.note}>{signIns.error}</p> : signIns.loading ? <Skeleton height={90} /> : events.length === 0 ? <p className={s.note}>None is written down yet.</p> : <SignInLines rows={events.slice(0, SHOWN_SIGN_INS)} />}
@@ -131,7 +132,7 @@ function Security({ me, onDone, onFailed }: { me: Me; onDone: (words: string) =>
     <PasswordWindow open={password} hasPassword={me.hasPassword} onClose={() => setPassword(false)} onDone={() => onDone('Your new password is saved.')} />
     <TwoStepWindow ask={ask} onClose={() => setAsk(null)} onChanged={() => void two.reload()} />
     <Modal open={all} onClose={() => setAll(false)} size="md" title="Last sign-ins" subtitle="If one was not you: change the password, then sign out everywhere." footer={<Button onClick={() => setAll(false)}>Close</Button>}><SignInLines rows={events} /></Modal>
-    <Modal open={everywhere} onClose={() => setEverywhere(false)} size="sm" busy={busy === 'all'} title="Sign out everywhere?" subtitle="Also here. You sign in again right after it." footer={<><Button onClick={() => setEverywhere(false)}>Cancel</Button><Button variant="danger" heldReason={busy === 'all' ? 'One moment…' : null} onClick={() => void endAll()}>Sign out {open.length} {open.length === 1 ? 'device' : 'devices'}</Button></>}><p className={c.plain}>Use it when a phone or a laptop is lost.</p></Modal>
+    <Modal open={everywhere} onClose={() => setEverywhere(false)} size="sm" busy={busy === 'all'} title="Sign out everywhere?" subtitle="Also here. You sign in again right after it." footer={<><Button onClick={() => setEverywhere(false)}>Cancel</Button><Button variant="danger" heldReason={busy === 'all' ? 'One moment…' : null} onClick={() => void endAll()}>Sign out {open.length} {open.length === 1 ? 'device' : 'devices'}</Button></>}>{noEnd && <Banner tone="danger" title="This did not work">{noEnd}</Banner>}<p className={c.plain}>Use it when a phone or a laptop is lost.</p></Modal>
   </>
 }
 

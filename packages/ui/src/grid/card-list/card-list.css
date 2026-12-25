@@ -102,9 +102,10 @@
   gap: var(--nds-space-8);
   min-width: 0;
 }
-/* The title wraps first, but it keeps 40 % of the line: before, a wide part on its right left it a strip of a few letters. */
+/* The title wraps first, but it keeps 40 % of the line: before, a wide part on its right left it a strip of a few letters. 100000, not
+   1000: with a long title the part beside it lost a twentieth of a pixel, and a state of three letters ended in "…" ("O…" for "Out"). */
 .nds-cardlist-title {
-  flex: 1 1000 auto;
+  flex: 1 100000 auto;
   min-width: 40%;
   font-weight: var(--nds-font-weight-semibold);
   overflow-wrap: anywhere;

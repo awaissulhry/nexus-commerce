@@ -49,6 +49,7 @@ import {
 } from '@/design-system/grid'
 import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input } from '@/design-system/primitives'
+import { useSteadyBar } from '@/app/_shared/steady-bar/useSteadyBar'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { aloneKeys, useScanGuard } from '../../_lib/useScanGuard'
@@ -723,6 +724,7 @@ export default function ShipmentsScreen() {
   const viewsMenu = <GridViewsMenu views={gridState} heldReason={authStatus === 'loading' ? 'Checking your access…' : canSaveViews ? null : "You need 'Edit products' to save views."} />
   const exportButton = <Button size="sm" onClick={() => exportRows(rows)} heldReason={rows.length ? null : 'No rows to export'}><Download size={13} aria-hidden /> Export CSV</Button>
   const n = tickedRows.length
+  useSteadyBar(hostRef, n > 0)
   const buyHeld = held ?? buyHeldReason(plan, runningNow)
   const leftOut = buyLeftOutWords(plan)
   const printedHeld = printedBulkHeld(tickedRows, blocked, runningNow)

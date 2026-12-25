@@ -1,7 +1,7 @@
 /** Settings › AI — money, services, questions, prompts and voices in words. The costs are in dollars, as the AI services bill them. Pure. */
 import { count, plural } from '../../channels/_lib/words'
 
-export const SERVICE: Record<string, string> = { gemini: 'Google Gemini', anthropic: 'Claude (Anthropic)' }
+export const SERVICE: Record<string, string> = { gemini: 'Google Gemini', anthropic: 'Claude (Anthropic)', local: 'A model on your own server' }
 export const serviceWord = (name: string): string => SERVICE[name] ?? name
 /** A question can cost less than a cent: that is said, never rounded to nothing. */
 export const usd = (n: number): string => (n > 0 && n < 0.01 ? 'under $0.01' : `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)

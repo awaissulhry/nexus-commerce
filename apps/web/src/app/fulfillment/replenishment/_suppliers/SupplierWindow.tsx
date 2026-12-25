@@ -72,7 +72,7 @@ export function SupplierWindow({ id, row, ids, tab, narrow, held, mayOrder, onTa
           <SupplierState state={state} size="md" /><Tag>{x.currency}</Tag>{row && <Tag>here in {plural(row.days, 'day')}</Tag>}
           {!!row?.lateByDays && <Tag tone="warning">{plural(row.lateByDays, 'day')} late on average</Tag>}
           {row && <Tag>{plural(row.openOrders.count, 'open order')}</Tag>}
-          {follow && <Tag tone={followTone(follow.dueDate) === 'bad' ? 'danger' : daysFromToday(follow.dueDate) === 0 ? 'warning' : undefined}>{relativeDay(follow.dueDate)}: {follow.words}</Tag>}
+          {follow && <Tag tone={followTone(follow.dueDate) === 'bad' ? 'danger' : daysFromToday(follow.dueDate) === 0 ? 'warning' : undefined}>{relativeDay(follow.dueDate)}: <span className={s.tagWords}>{follow.words}</span></Tag>}
         </>
       )}
       nav={{ ids, current: id, onGo: (to) => void leave(() => onGo(to)), noun: 'supplier' }}
@@ -82,7 +82,7 @@ export function SupplierWindow({ id, row, ids, tab, narrow, held, mayOrder, onTa
       ]}
       activeTab={tab} onTabChange={(t) => onTab(t as SupplierTab)} tabsLabel="Parts of the supplier"
       footer={(
-        <div className={s.foot}>
+        <div className={s.foot} data-keeps-words={tab === 'products' ? '' : undefined}>
           <LiveNote updatedAt={read.at} live failed={!!read.error} reading={read.reading} />
           <Button touch={narrow} onClick={() => onTab('messages')}><Mail size={14} aria-hidden /> Message</Button>
           {phone ? <Button touch={narrow} asChild><a href={`tel:${phone.replace(/[^\d+]/g, '')}`}><Phone size={14} aria-hidden /> Call</a></Button> : <Button touch={narrow} heldReason="No phone number yet"><Phone size={14} aria-hidden /> Call</Button>}

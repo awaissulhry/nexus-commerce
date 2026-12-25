@@ -1,0 +1,12 @@
+/* The last row of the window: it lies on nothing and moves no field; a long line breaks. */
+.line {
+  flex: none;
+  margin: 0;
+  padding: var(--nds-space-10) var(--nds-space-20);
+  border-block-start: 1px solid var(--nds-warning-border);
+  background: var(--nds-warning-soft);
+  color: var(--nds-warning-text);
+  font-size: var(--nds-font-size-sm-plus);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

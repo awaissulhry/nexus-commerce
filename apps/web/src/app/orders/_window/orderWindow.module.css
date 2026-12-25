@@ -19,6 +19,9 @@
 .item + .item { border-top: 1px solid var(--nds-border-subtle); }
 .grow { flex: 1; min-width: 0; }
 .name { display: block; color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); line-height: 1.4; }
+/* A name in the window breaks into a second line and never runs over the price beside it. */
+.name { overflow-wrap: anywhere; }
+.name :global(.nds-cell-title-link) { overflow: visible; white-space: normal; }
 .sub { display: block; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); line-height: 1.4; }
 .right { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sizes { padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-12); border-top: 1px solid var(--nds-border-subtle); }

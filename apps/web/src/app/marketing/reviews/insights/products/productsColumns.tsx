@@ -256,11 +256,10 @@ const SORTING = { sortable: true, comparator: KEEP_ORDER, sortingOrder: ['desc',
 export const PRODUCT_TREE_COLUMN: ColDef<ProductGridRow> = {
   colId: 'product',
   headerName: 'Product',
-  // At 1280 beside the side menu every column stands whole in the card (928 px).
-  width: 232,
+  // At 1280 beside the side menu every column stands whole in the card (928 px), so nothing has to be pinned; on a wide
+  // screen the name takes the room (a pinned column cannot: names were cut beside an empty half of the card).
+  flex: 1,
   minWidth: 220,
-  pinned: 'left',
-  lockPinned: true,
   lockPosition: 'left',
   lockVisible: true,
   suppressMovable: true,
@@ -276,7 +275,7 @@ export const productCardColumns = (): ColDef<ProductGridRow>[] => [{ colId: 'pro
 
 export const PRODUCT_COLUMNS: ColDef<ProductGridRow>[] = [
   { colId: 'rating', headerName: 'Rating', width: 136, minWidth: 130, ...SORTING, sortingOrder: ['asc', 'desc'], cellRenderer: RatingCell, cellClass: 'nds-ag-cell', valueGetter: (v) => v.data?.rating ?? null },
-  { colId: 'reviews', headerName: 'Reviews', width: 112, minWidth: 110, ...SORTING, cellRenderer: ReviewsCell, cellClass: 'nds-ag-cell', valueGetter: (v) => v.data?.count ?? null },
+  { colId: 'reviews', headerName: 'Reviews', width: 122, minWidth: 116, ...SORTING, cellRenderer: ReviewsCell, cellClass: 'nds-ag-cell', valueGetter: (v) => v.data?.count ?? null },
   { colId: 'change', headerName: 'Change', headerTooltip: 'Average stars against the period before.', width: 90, minWidth: 90, ...SORTING, cellRenderer: ChangeCell, cellClass: 'nds-ag-cell', valueGetter: (v) => v.data?.change ?? null },
   { colId: 'complaint', headerName: 'Top complaint', width: 134, minWidth: 130, sortable: false, cellRenderer: ComplaintCell, cellClass: 'nds-ag-cell' },
   { colId: 'returnRate', headerName: 'Return rate', headerTooltip: 'Returns with a reason, over orders, last 30 days.', width: 114, minWidth: 110, ...SORTING, cellRenderer: ReturnCell, cellClass: 'nds-ag-cell', valueGetter: (v) => v.data?.returnRate?.rate ?? null },

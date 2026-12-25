@@ -191,7 +191,7 @@ export function ProblemsPart({ detail, may, onSignIn, onChanged, onDone, onFaile
         {may.history && <WhoChanged channel={account.channel} accountId={account.id} onDone={onDone} onFailed={onFailed} onChanged={onChanged} />}
       </aside>
       <FixWindow accountId={account.id} problem={fix} onClose={() => { setFix(null); changed() }} onDone={(words) => { onDone(words); changed() }} />
-      <SendAgainWindow ask={again} onClose={() => setAgain(null)} onDone={(words) => { onDone(words); changed() }} onFailed={onFailed} />
+      <SendAgainWindow ask={again} onClose={() => setAgain(null)} onDone={(words) => { onDone(words); changed() }} />
     </div>
   )
 }
