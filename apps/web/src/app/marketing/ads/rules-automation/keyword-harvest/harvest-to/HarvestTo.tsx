@@ -127,7 +127,7 @@ export function HarvestTo({ rows: all, start = 'plan', t, onSent, onClose, retur
   const planTo = one?.c.destination, ways: Array<{ id: WhereTo; name: string; says: string; off: boolean }> = [
     { id: 'plan', name: 'Where Nexus says', off: nowhere, says: nowhere ? (one && placeWhy(one.c)) ?? 'Nexus has no place for them' : !one ? 'The exact campaign of each product' : planTo?.kind === 'existing' ? planTo.campaign.name : planTo ? `New campaign: ${planTo.plan.name}` : '–' },
     { id: 'pick', name: 'A place I pick', off: !!many, says: many ?? `Any campaign of ${scope.productName ?? 'this product'} that runs` },
-    { id: 'new', name: 'A new campaign', off: !!many || !!noNew, says: many ?? noNew?.reason ?? 'Nexus makes it for you' },
+    { id: 'new', name: 'A new campaign', off: !!many || !!noNew, says: many ?? (noNew ? 'Not possible here now' : 'Nexus makes it for you') },
   ]
 
   return (
@@ -144,7 +144,7 @@ export function HarvestTo({ rows: all, start = 'plan', t, onSent, onClose, retur
               <div className="ads-choices" role="radiogroup" aria-label="Where it goes">
                 {ways.map((w) => <RadioCard key={w.id} name="harvest-where" checked={where === w.id} selected={where === w.id} disabled={w.off && where !== w.id} onChange={() => (w.id === 'new' ? goNew() : setWhere(w.id))} title={w.name} description={w.says} />)}
               </div>
-              {noNew?.fix && !many && <p className="ads-h-source"><AdsLink className="ads-link" href={noNew.fix.href}>{noNew.fix.label}</AdsLink></p>}
+              {noNew && !many && <div className="ads-row ads-hto-none"><span className="ads-check warn ads-grow"><AlertTriangle size={14} aria-hidden /><span><b>No new campaign here:</b> {noNew.reason}</span></span>{noNew.fix && <Button size="sm" asChild><AdsLink href={noNew.fix.href}>{noNew.fix.label}</AdsLink></Button>}</div>}
               {treeError && <div className="ads-hto-more"><NotRead what="Your campaigns" onRetry={() => setRound((x) => x + 1)}>Nothing was changed. {treeError}</NotRead></div>}</section>
             {where === 'pick' && !many && (!tree ? !treeError && <div className="ads-col" role="status" aria-label="Reading your campaigns"><Skeleton height={36} /><Skeleton height={36} /><Skeleton height={36} /></div> : (
               <div className="ads-places-tree"><div className="find"><Input size="sm" type="search" leadingIcon={<Search size={14} />} placeholder="Search a campaign" aria-label={`Search the campaigns of ${scope.productName ?? 'this product'}`} value={find} onChange={(e) => setFind(e.target.value)} /></div>
