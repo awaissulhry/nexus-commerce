@@ -507,6 +507,12 @@ export const ENTRIES: Entry[] = [
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/manager\/(lines|compare|tabs|choices)$/.test(p)),
   // The page of one campaign, ad group or portfolio (routes/advertising-one.routes.ts): reads, ads.view; its money keys the same way.
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/one\//.test(p)),
+  // Suggestions, Alerts & health and Change log (routes/advertising-today.routes.ts). Reads: ads.view, money taken out for who may not
+  // see it. A no, "quiet" and "ask me again", a yes to an idea of Nexus, what a person says about an alert and a note:
+  // ads.campaigns.manage, as the questions of the rules. "When to warn me": ads.automation.manage. Named on their own.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/today\//.test(p)),
+  P(F.adsCampaignsManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/today\/(answers|ideas|marks|notes)$/.test(p)),
+  P(F.adsAutomationManage, (m, p) => m.toUpperCase() === 'PUT' && p === '/api/advertising/today/limits'),
   // The page "New rule" (routes/advertising-rule-maker.routes.ts): what a rule can be given, and the test of a rule that is
   // not saved (a POST that writes nothing). Reads, ads.view; money keys stripped. Named on their own.
   P(F.adsView, (m, p) => (isRead(m) && p === '/api/advertising/rule-maker/places') || (m.toUpperCase() === 'POST' && p === '/api/advertising/rule-maker/try')),

@@ -72,9 +72,10 @@ export async function inPress<T>(asked: { stopWindow?: StopWindow }, by: string 
 
 /** Runs a whole act of a person in their press when they asked for the window; else as it is, and `queued` stays empty. */
 export async function inPersonsWindow<T>(asked: { stopWindow?: StopWindow }, work: () => Promise<T>, about: Omit<Yes, 'id'> = {}): Promise<{ result: T; queued: QueuedWrite[] }> {
-  if (asked.stopWindow !== 'person') return { result: await work(), queued: [] }
   const outer = personsWindow()
-  if (!outer) return inPress(asked, null, () => inPersonsWindow(asked, work, about))
+  // Inside an open act it is a part of that one, asked or not: many answers of one press (routes/advertising-press.routes.ts).
+  if (asked.stopWindow !== 'person' && !outer?.act) return { result: await work(), queued: [] }
+  if (!outer) return inPress({ stopWindow: 'person' }, null, () => inPersonsWindow(asked, work, about))
   // An act inside an act (the places of a yes) carries the same yes, and what it queues is the outer one's too.
   const yes = Object.keys(about).length ? { id: randomUUID(), ...about } : outer.yes
   const window: PersonsWindow = { press: outer.press, act: true, queued: [], ...(yes ? { yes } : {}) }
