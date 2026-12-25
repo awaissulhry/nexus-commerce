@@ -123,7 +123,9 @@ describe('the release check in this app’s words (never the API’s sentences)'
   it('a label that is active and too narrow for the number of the garments: said as that, not as "not active"', () => {
     const check = releaseCheck('blocked')
     const narrow = { ...check, checks: check.checks.map((entry) => (entry.code === 'LABEL_TEMPLATE' ? { ...entry, state: 'BLOCKED' as const, problems: [{ path: 'checks/LABEL_TEMPLATE/room', message: 'x' }] } : entry)) }
-    expect(checkItems(narrow, workOrder('DRAFT'), 'en').find((item) => item.code === 'LABEL_TEMPLATE')!.words.key).toBe('check.LABEL_TEMPLATE.noRoom')
+    const said = (over: Parameters<typeof workOrder>[1]) => checkItems(narrow, workOrder('DRAFT', over), 'en').find((item) => item.code === 'LABEL_TEMPLATE')!.words.key
+    // A released version keeps its label: only a new version takes a wider one. The product's own label is simply made wider.
+    expect([said({}), said({ labelTemplate: null })]).toEqual(['check.LABEL_TEMPLATE.noRoomVersion', 'check.LABEL_TEMPLATE.noRoom'])
     for (const locale of ['en', 'it'] as const) expect(JSON.stringify(messagesFor(locale, ['production']))).toMatch(locale === 'en' ? /The garment label is too narrow/ : /etichetta del capo è troppo stretta/)
   })
   it('a style without a released revision: the checks that follow from it say so, not a made-up cause', () => {

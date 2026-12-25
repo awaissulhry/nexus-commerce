@@ -270,7 +270,7 @@ export function checkItems(check: ReleaseCheck, workOrder: Pick<WorkOrder, 'cell
     let wordKey = `check.${entry.code}.${entry.state}`
     if (entry.code === 'REVISION' && entry.state === 'BLOCKED') wordKey = workOrder.revision ? 'check.REVISION.notReleased' : 'check.REVISION.none'
     if (entry.code === 'LABEL_TEMPLATE' && entry.state === 'BLOCKED') wordKey = !workOrder.revision ? 'check.noRevision' : workOrder.labelTemplate ? 'check.LABEL_TEMPLATE.notActive' : 'check.LABEL_TEMPLATE.none'
-    if (entry.code === 'LABEL_TEMPLATE' && entry.problems.some((problem) => problem.path === 'checks/LABEL_TEMPLATE/room')) wordKey = 'check.LABEL_TEMPLATE.noRoom'
+    if (entry.code === 'LABEL_TEMPLATE' && entry.problems.some((problem) => problem.path === 'checks/LABEL_TEMPLATE/room')) wordKey = workOrder.labelTemplate && workOrder.revision?.status !== 'DRAFT' ? 'check.LABEL_TEMPLATE.noRoomVersion' : 'check.LABEL_TEMPLATE.noRoom'
     if (entry.code === 'BOM' && entry.state === 'BLOCKED' && !workOrder.revision) wordKey = 'check.noRevision'
     // B-W2b-245: the cells refused only because they wait for a later release of the revision (B-W2b-231's scope).
     if (entry.code === 'CELLS' && entry.state === 'BLOCKED' && entry.problems.length > 0 && entry.problems.every((problem) => problem.path.endsWith('/scope'))) wordKey = 'check.CELLS.scope'
