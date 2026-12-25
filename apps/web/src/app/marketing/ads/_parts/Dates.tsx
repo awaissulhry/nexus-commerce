@@ -14,11 +14,11 @@ export function Dates(props: ComponentProps<typeof DateRangePicker>) {
   useEffect(() => {
     const put = () => {
       const pop = box.current?.querySelector<HTMLElement>('.nds-dp-pop'); if (!pop) return
+      // At once, not as a movement: for a person who switched movements off a11y.css makes each change a very short transition,
+      // and the place measured in it is still the old one.
+      pop.style.transitionProperty = 'none'; pop.style.marginLeft = ''
       // The page scrolls in its own box: the edge is where the scroll bar of that box begins, not the edge of the window.
-      const page = pop.closest<HTMLElement>('.h10-main')
-      // For a person who asked for less motion every change of style runs for a moment: measured at once, the old place would be read.
-      pop.style.setProperty('transition', 'none', 'important'); pop.style.marginLeft = ''
-      const edge = page ? page.getBoundingClientRect().left + page.clientWidth : document.documentElement.clientWidth
+      const page = pop.closest<HTMLElement>('.h10-main'), edge = page ? page.getBoundingClientRect().left + page.clientWidth : document.documentElement.clientWidth
       const at = pop.getBoundingClientRect(), out = at.right - (edge - 8)
       if (out > 0) pop.style.marginLeft = `${-Math.min(out, Math.max(0, at.left - 8))}px`
     }
