@@ -6,6 +6,9 @@
  *                                                          { kind, label, reason } (chip, tooltip); its runs say nextRunAt,
  *                                                          firstRunAt / thenRunAt and the schedule in words; scope.counts
  *                                                          are the true totals (the ref lists stop at 100)
+ *                                                          &family=rank: the rules about our share and about searches (page
+ *                                                          Rank & share) in their place, without the brain; every route below
+ *                                                          takes one of them by its id as well
  *                                                          &portfolioIds=&campaignIds=&adGroupIds=&productIds= (the filter
  *                                                          bar's lists) narrow totals.clashes only
  *   GET  /api/advertising/bid-rules/:id/history?days=&market=&limit=
@@ -47,7 +50,7 @@ import { ID_LIST } from '../services/advertising/ads-scope-lists.js'
 
 const MARKET = z.string().trim().min(2).max(20).optional()
 // The filter bar's lists (ads-scope-lists.ts): they narrow the clash count only; `markets` (IT,DE) what waits (listBidRules).
-const LIST_QUERY = z.object({ market: MARKET, markets: ID_LIST.optional(), portfolioIds: ID_LIST.optional(), campaignIds: ID_LIST.optional(), adGroupIds: ID_LIST.optional(), productIds: ID_LIST.optional() })
+const LIST_QUERY = z.object({ market: MARKET, family: z.enum(['bid', 'rank']).optional(), markets: ID_LIST.optional(), portfolioIds: ID_LIST.optional(), campaignIds: ID_LIST.optional(), adGroupIds: ID_LIST.optional(), productIds: ID_LIST.optional() })
 const HISTORY_QUERY = z.object({
   market: MARKET,
   days: z.coerce.number().int().min(1).max(90).default(7),

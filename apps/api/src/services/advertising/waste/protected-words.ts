@@ -53,7 +53,7 @@ export async function readProtectedWords(): Promise<ProtectedWords> {
   const actors = [...rows.map((r) => r.createdBy), ...changes.map((c) => c.l.userId)], campaignIds = [...new Set([...rows.map((r) => r.campaignId), ...changes.map((c) => c.p.campaignId)].filter((x): x is string => !!x))]
   const [named, campaigns] = await Promise.all([
     actorNames(actors),
-    campaignIds.length ? prisma.campaign.findMany({ where: { id: { in: campaignIds } }, select: { id: true, name: true } }) : [],
+    campaignIds.length ? prisma.campaign.findMany({ where: { id: { in: campaignIds } }, select: { id: true, name: true } }) : Promise.resolve([] as Array<{ id: string; name: string }>),
   ])
   const names: OwnerNames = { rules: new Map([...named].flatMap(([k, v]) => (k.startsWith('automation:') ? [[k.slice(11), v] as const] : []))), people: named, claudeChangeSets: new Set() }
   const campaignOf = new Map(campaigns.map((c) => [c.id, c.name])), place = (s: Pick<Stored, 'marketplace' | 'campaignId'>) => ({

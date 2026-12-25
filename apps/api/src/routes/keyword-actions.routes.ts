@@ -22,10 +22,10 @@
 
 import { inPersonsWindow, pressHooks, stopFields } from '../services/advertising/person-window.js'
 import { stopWindowOf } from '../services/advertising/stop-window.js'
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import prisma from '../db.js'
 import {
-  previewBidChange, proposeBidChange, proposalsFor, committedToday,
+  previewBidChange, proposeBidChange, proposalsFor, committedToday, dismissProposal, restoreProposal,
 } from '../services/advertising/kt6-proposal.service.js'
 import { KT6_BID_FLOOR_CENTS } from '../services/advertising/kt6-bid-action.js'
 import { KT6_CEILING_GRAINS } from '../services/advertising/kt6-spend-ceiling.js'
@@ -58,6 +58,11 @@ function parseBid(raw: string | undefined): { cents: number } | { error: string;
   if (n <= 0) return { error: 'bidCents must be greater than zero', code: 'bid_invalid' }
   if (n > 10_000) return { error: 'bidCents above €100.00 is refused here — set a campaign ceiling instead', code: 'bid_absurd' }
   return { cents: n }
+}
+
+/** Who acts: the signed-in person; without a session (a script) the id the body names. */
+function personOf(request: FastifyRequest, b: Record<string, unknown>): string | null {
+  return (request as { authUser?: { id?: string } }).authUser?.id ?? (typeof b.userId === 'string' && b.userId.trim() ? b.userId.trim() : null)
 }
 
 const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => {
@@ -111,6 +116,8 @@ const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => 
         fromCents: t.bidCents, toCents: preview.requestedBidCents, maxBidCents: t.maxBidCents,
       })),
       sampleTargetsTruncated: preview.radius.actionable.length > 25,
+      // `lines=1` (the page Rank & share): what becomes of every line, by its id. No name and no number: the page has them (rank-share/term).
+      ...(q.lines === '1' ? { lines: [...preview.radius.actionable.map((t) => ({ id: t.id, why: null })), ...preview.radius.excluded.map((e) => ({ id: e.target.id, why: e.why }))] } : {}),
     }
   })
 
@@ -134,7 +141,7 @@ const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => 
       marketplace: q.market.toUpperCase(),
       requestedBidCents: bid.cents,
       includeSuppressed: b.includeSuppressed === true,
-      proposedBy: typeof b.userId === 'string' && b.userId.trim() ? b.userId.trim() : null,
+      proposedBy: personOf(request, b),
     })
 
     if (!result.ok) {
@@ -172,6 +179,18 @@ const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => 
   })
 
   /**
+   * A no to a proposal that waits, and the way back (`back: true`: it waits again). It decides a row in Nexus and sends nothing;
+   * a proposal that somebody decided meanwhile is refused with the reason (409).
+   */
+  fastify.post('/advertising/keyword-actions/dismiss', async (request, reply) => {
+    const b = (request.body ?? {}) as Record<string, unknown>, id = String(b.proposalId ?? '')
+    if (!id) { reply.status(400); return { error: 'proposalId is required', code: 'proposal_required' } }
+    const out = b.back === true ? await restoreProposal(id) : await dismissProposal(id, personOf(request, b))
+    if (!out.ok) { reply.status(409); return { error: out.error, code: 'not_waiting' } }
+    return { ok: true, id, status: b.back === true ? 'PROPOSED' : 'DISMISSED' }
+  })
+
+  /**
    * KT.7 — APPLY. 🔴 The one endpoint on this page that writes to Amazon.
    *
    * Every guard is re-evaluated from current state inside `applyProposal`; this handler only
@@ -189,17 +208,12 @@ const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => 
     if (maxTargets != null && (!Number.isInteger(maxTargets) || maxTargets < 1)) {
       reply.status(400); return { error: 'maxTargets must be a whole number of at least 1', code: 'max_targets_invalid' }
     }
-    // 🔴 The actor comes from the BODY, following `/advertising/changes/:actionLogId/undo`'s own
-    // convention (`b.userId ? \`user:${b.userId}\` : 'user:console'`). These routes have no server-side
-    // session: `request.user` is undefined here, which is why a UI apply first recorded the generic
-    // `user:operator`. It is client-supplied and therefore not proof of identity — `ads-write-gate.ts`
-    // says so plainly, "the gate cannot reliably tell a person from an engine: actor is free text" —
-    // but it is what makes an operator row distinguishable from an engine row, which is what D3 needs.
+    // The actor is the signed-in person (personOf): it is what tells a person's row from an engine's.
     const { applyProposal } = await import('../services/advertising/kt7-apply.service.js')
     // `stopWindow: 'person'`: each bid waits 20 seconds and can be stopped (`queued`); stop them all and the proposal waits again.
     const { result: r, queued } = await inPersonsWindow(stopWindowOf(b.stopWindow), () => applyProposal({
       proposalId,
-      actorEmail: typeof b.userId === 'string' && b.userId.trim() ? b.userId.trim() : null,
+      actorEmail: personOf(request, b),
       maxTargets,
       includeSuppressed: b.includeSuppressed === true,
     }), { proposalId })
@@ -297,6 +311,8 @@ const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => 
         id: it.id, at: it.at, actor: it.actor, source: it.source, origin: it.origin,
         entity: it.entity, campaign: it.campaign, field: it.field,
         oldValue: it.oldValue, newValue: it.newValue, reason: it.reason,
+        // Is it at Amazon? The words of the change log (state, last error), and who stopped it before it went.
+        delivery: it.delivery ? { state: it.delivery.state, lastError: it.delivery.lastError } : null, ...(it.stopped ? { stopped: it.stopped } : {}),
         undo: undo
           ? {
               eligible: undo.eligible, reason: undo.reason ?? null,
@@ -328,8 +344,7 @@ const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => 
     const b = (request.body ?? {}) as Record<string, unknown>
     const actionLogId = String(b.actionLogId ?? '')
     if (!actionLogId) { reply.status(400); return { error: 'actionLogId is required', code: 'action_log_required' } }
-    // Same convention as the apply route above, and as the existing undo route.
-    const who = typeof b.userId === 'string' && b.userId.trim() ? b.userId.trim() : 'operator'
+    const who = personOf(request, b) ?? 'operator'
     const { rollbackByActionLogId } = await import('../services/advertising/rollback.service.js')
     const r = await rollbackByActionLogId({
       actionLogId,

@@ -20,9 +20,26 @@ export const BID_RULE_ACTION_TYPES: ReadonlySet<string> = new Set([
   'pause_target', 'enable_target', 'bid',
 ])
 
+const has = (types: ReadonlySet<string>, actions: unknown): boolean =>
+  (Array.isArray(actions) ? actions : []).some((a) => types.has(String((a as { type?: unknown } | null)?.type ?? '')))
+
 export function isBidRule(actions: unknown): boolean {
-  return (Array.isArray(actions) ? actions : []).some((a) => BID_RULE_ACTION_TYPES.has(String((a as { type?: unknown } | null)?.type ?? '')))
+  return has(BID_RULE_ACTION_TYPES, actions)
 }
+
+/**
+ * The rules of the page Rank & share: about our share of views, and about searches (organic place, searches a week). They
+ * change bids as well, through the same handler; their page asks for them with `family=rank`, and one rule is read, tested,
+ * archived and brought back by the same functions as a bid rule.
+ */
+export const RANK_RULE_ACTION_TYPES: ReadonlySet<string> = new Set(['sov', 'keyword-tracker'])
+export function isRankRule(actions: unknown): boolean {
+  return has(RANK_RULE_ACTION_TYPES, actions)
+}
+export type RuleFamily = 'bid' | 'rank'
+export const inFamily = (family: RuleFamily, actions: unknown): boolean => (family === 'rank' ? isRankRule(actions) : isBidRule(actions))
+/** A rule that changes bids, of either page. */
+export const changesBids = (actions: unknown): boolean => isBidRule(actions) || isRankRule(actions)
 
 /**
  * An archived ads rule keeps its row, its runs, its action log and its suggestions, under this domain instead of
@@ -328,9 +345,13 @@ export function autoGateHold(refusal: { error?: unknown; failures?: unknown; blo
 // ── the sentence ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const OP_WORD: Readonly<Record<string, string>> = { eq: '=', ne: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤' }
-const PCT_METRICS = new Set(['ACOS', 'CTR', 'CVR'])
+const PCT_METRICS = new Set(['ACOS', 'CTR', 'CVR', 'Share of Voice', 'Campaign Concentration'])
 const MONEY_METRICS = new Set(['Spend', 'Sales', 'CPC', 'Current Bid'])
-const METRIC_WORD: Readonly<Record<string, string>> = { ACOS: 'ACoS', ROAS: 'ROAS', 'PPC Orders': 'orders', 'Current Bid': 'bid' }
+const METRIC_WORD: Readonly<Record<string, string>> = {
+  ACOS: 'ACoS', ROAS: 'ROAS', 'PPC Orders': 'orders', 'Current Bid': 'bid',
+  'Share of Voice': 'our share of views', 'Campaign Concentration': 'one campaign\'s part of our views', 'Search Volume': 'searches a week',
+  'Organic Rank': 'place in the normal results', 'Sponsored Rank': 'place among the ads', 'Rank Change': 'change of place',
+}
 
 const plainNumber = (v: unknown) => String(v ?? '').trim().replace(',', '.')
 
@@ -412,6 +433,9 @@ function engineThen(a: Record<string, unknown> | undefined): string {
   }
 }
 
+/** The days a builder rule looks at. A rule about share or searches reads the newest full week and offers no choice: null. */
+const daysOf = (a: Record<string, unknown> | undefined): number | null => (RANK_RULE_ACTION_TYPES.has(String(a?.type ?? '')) ? null : typeof a?.windowDays === 'number' ? a.windowDays : 14)
+
 /**
  * The rule in one line: "If ACoS > 20 % and clicks ≥ 10 over 14 d → bid −15 %". A builder rule reads its first block
  * (the engine checks blocks in order) and says "+N" for the others; an engine rule reads its conditions or, with none,
@@ -425,9 +449,9 @@ export function ruleSentence(rule: { trigger?: string | null; conditions?: unkno
   if (builder) {
     const g = conds[0] as { conditions?: Array<Record<string, unknown>>; action?: { op?: unknown; value?: unknown } }
     const ifs = (g.conditions ?? []).map(builderClause).join(' and ')
-    const days = typeof a0?.windowDays === 'number' ? a0.windowDays : 14
+    const days = daysOf(a0)
     const more = conds.length > 1 ? ` (+${conds.length - 1})` : ''
-    return `${ifs ? `If ${ifs} over ${days} d` : `Every keyword, ${days} d`} → ${builderThen(g.action)}${more}`
+    return `${ifs ? `If ${ifs}${days ? ` over ${days} d` : ''}` : `Every keyword${days ? `, ${days} d` : ''}`} → ${builderThen(g.action)}${more}`
   }
   const ifs = conds.map(engineClause).filter(Boolean).join(' and ')
   const when = ifs || TRIGGER_WORD[String(rule.trigger ?? '')] || String(rule.trigger ?? '').toLowerCase().replace(/_/g, ' ')
@@ -529,7 +553,7 @@ export function ruleWords(rule: { trigger?: string | null; conditions?: unknown;
   if (builder) {
     const blocks = (conds as Array<{ conditions?: Array<Record<string, unknown>>; action?: { op?: unknown; value?: unknown } }>)
       .map((g) => ({ when: (g.conditions ?? []).map((c) => builderCheck(c, sign)), then: builderDoes(g.action, sign) }))
-    const days = typeof a0?.windowDays === 'number' ? a0.windowDays : 14
+    const days = daysOf(a0)
     return { line: upperFirst(lineOf(blocks[0]!, days, blocks.length - 1)), days, blocks }
   }
   const when = conds.map((c) => engineCheck(c, sign))

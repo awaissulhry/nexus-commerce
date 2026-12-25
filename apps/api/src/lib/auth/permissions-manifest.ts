@@ -464,6 +464,9 @@ export const ENTRIES: Entry[] = [
   // (ads.automation.manage). Named on their own so the /bid rule below can never hand them ads.bids.edit.
   P(F.adsView, (m, p) => (isRead(m) && /^\/api\/advertising\/bid-rules(\/[^/]+\/(history|days))?$/.test(p)) || (m.toUpperCase() === 'POST' && p === '/api/advertising/bid-rules/preview')),
   P(F.adsAutomationManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/bid-rules\/[^/]+\/(archive|unarchive)$/.test(p)),
+  // The page Rank & share (routes/advertising-rank-share.routes.ts): twelve weeks of every search, one search, the markets, words
+  // for a list, the numbers of its rules. Reads, ads.view; money keys stripped without financials.adspend.view. Named on their own.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/rank-share\/(weeks|term|markets|words|rules)$/.test(p)),
   // Keyword Harvest page (2026-10-10, lane HCORE) — the harvest engine (routes/advertising-harvest.routes.ts): its reads and
   // the two previews and the numbers of a few terms (POSTs that write nothing) need ads.view; a harvest change set, its undo, a skip and a decision on a
   // waiting harvest need ads.campaigns.manage (the gate checks the apply-harvest tool's own permissions again); rules and
