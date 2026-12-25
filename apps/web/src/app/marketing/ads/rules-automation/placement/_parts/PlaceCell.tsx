@@ -19,7 +19,7 @@ export function wordsOf(c: PlaceCamp, place: PlaceKey, value: number | null = at
 /** The column of a place is as wide as its longest line: these numbers are never cut. */
 export function placeRoom(rows: readonly PlaceCamp[], place: PlaceKey): number {
   const box = rows.some((c) => at(c, place).pct > 99 && !shutOf(c, place) && !planned(c, place)) ? 124 : 112 // "150 %" needs a wider box
-  return Math.max(roomFor(place === 'top' ? 284 : 226, rows.map((c) => { const w = wordsOf(c, place); return w.under + w.seen }), 11.5, box), roomFor(0, rows.map((c) => wordsOf(c, place).says), 13, box))
+  return Math.max(roomFor(place === 'top' ? 284 : 226, rows.map((c) => { const w = wordsOf(c, place); return w.under + w.seen }).concat(rows.map((c) => `was +${at(c, place).pct}%, not sent${place === 'top' ? ' · seen 99%' : ''}`)), 11.5, box), roomFor(0, rows.map((c) => wordsOf(c, place).says), 13, box))
 }
 
 export function PlaceCell({ c, place, value, onChange }: { c: PlaceCamp; place: PlaceKey; /** The new number while it is not sent. */ value: number | null; onChange: (v: number | null) => void }) {

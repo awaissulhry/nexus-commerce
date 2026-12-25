@@ -29,8 +29,8 @@ export function Table({ widths, ...p }: ComponentProps<typeof SummaryTable>) {
 }
 /** "18:00–23:00" stays on one line: the line may break before it and after it, not inside. */
 export const joined = (text: string): string => text.replace(/(\d)–(?=\d)/g, '$1\u2060–\u2060')
-/** What happened to a line, in a table: a word or two stand in a tag, a sentence is text that goes on in the next line. */
-export const Said = ({ tone, children }: { tone: 'positive' | 'neutral' | 'danger'; children: string }) => (children.length > 22 ? <span className={tone === 'danger' ? 'ads-m-bad' : tone === 'positive' ? 'ads-m-good' : undefined}>{children}</span> : <Tag tone={tone}>{children}</Tag>)
+/** What happened to a line, in a table: a word or two stand in a tag, a sentence and every refusal are text that goes on in the next line. */
+export const Said = ({ tone, children }: { tone: 'positive' | 'neutral' | 'danger'; children: string }) => (tone === 'danger' || children.length > 22 ? <span className={tone === 'danger' ? 'ads-m-bad' : tone === 'positive' ? 'ads-m-good' : undefined}>{children}</span> : <Tag tone={tone}>{children}</Tag>)
 export const Fig = ({ children }: { children: string }) => <span className="ads-m-fig" style={{ '--n': widthIn(children).toFixed(1) } as CSSProperties}>{children}</span>
 export function Tiles({ metrics, ...rest }: ComponentProps<typeof MetricStrip>) {
   return <div className="ads-m-tiles"><MetricStrip {...rest} metrics={metrics.map((m) => (typeof m.value === 'string' || typeof m.value === 'number' ? { ...m, value: <Fig>{typeof m.value === 'number' ? m.value.toLocaleString('en-GB') : m.value}</Fig> } : m))} /></div>

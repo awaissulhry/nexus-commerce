@@ -4,6 +4,7 @@
 import { useCallback, useState, type CSSProperties, type ReactNode } from 'react'
 import { Check, LockKeyhole, Undo2 } from 'lucide-react'
 import { Button, Checkbox, Input, Tag, Tooltip } from '@/design-system/primitives'
+import { MOST_LETTERS } from '../../_parts/money/parts'
 import { Name, Said, Swap, Table } from '../../_parts/money/Fit'
 import { signOf } from '../../_parts/money/format'
 import { emitAdsChange } from '../_shared/adsBus'
@@ -56,7 +57,7 @@ export function AskTable({ label, lines, a }: { label: string; lines: readonly A
           <span key="n" className="ads-two-line"><b><Name full={l.name} href={`/marketing/ads/campaigns/${l.campaign}`} /></b><em>{l.sub}</em></span>,
           <span key="w" className="ads-mr-why">{l.held ? <b>{l.held}</b> : l.why}{l.brain && <Tag tone="info">Brain decides</Tag>}<em>{l.held ? l.why : l.age}</em></span>,
           shownValue(l, l.now),
-          l.next != null && !l.held && !done ? <span key="x" className="ads-mr-new" style={{ '--w': `${Math.max(valueText(l, a.typed).length, valueText(l, {}).length) + 1}ch` } as CSSProperties}><Input size="sm" inputMode="decimal" prefix={l.unit === '€' ? signOf(l.currency) : undefined} suffix={l.unit === '%' ? '%' : undefined} value={valueText(l, a.typed)} aria-invalid={!!bad || undefined} onChange={(e) => a.write(l.id, e.target.value)} aria-label={`New for ${l.name}, you may change it${bad ? `. ${bad}` : ''}`} />{own && !bad && <em>Nexus: {shownValue(l, l.next)}</em>}</span>
+          l.next != null && !l.held && !done ? <span key="x" className="ads-mr-new" style={{ '--w': `${Math.max(valueText(l, a.typed).length, valueText(l, {}).length) + 1}ch` } as CSSProperties}><Input size="sm" inputMode="decimal" prefix={l.unit === '€' ? signOf(l.currency) : undefined} suffix={l.unit === '%' ? '%' : undefined} value={valueText(l, a.typed)} aria-invalid={!!bad || undefined} onChange={(e) => { if (e.target.value.length <= MOST_LETTERS) a.write(l.id, e.target.value) }} aria-label={`New for ${l.name}, you may change it${bad ? `. ${bad}` : ''}`} />{own && !bad && <em>Nexus: {shownValue(l, l.next)}</em>}</span>
             : <b key="x">{shownValue(l, done?.yes ? valueOf(l, a.typed) : l.next)}</b>,
           done ? r ? <Said key="r" tone={r.ok ? (done.yes ? 'positive' : 'neutral') : 'danger'}>{r.words}</Said> : <span key="r" className="ads-muted">Still waits</span> : <span key="e" className={bad ? 'ads-m-bad' : l.held ? 'ads-muted' : undefined}>{bad ?? meansOf(l, a.typed)}</span>,
         ] }

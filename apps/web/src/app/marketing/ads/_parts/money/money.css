@@ -8,6 +8,7 @@
 .ads-m-track .now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--nds-text-strong); }
 /* One grid for all lines: the columns with words and money are as wide as their longest, the name and the track share the rest. */
 .ads-m-empty { display: grid; grid-template-columns: 26px minmax(130px, 1fr) minmax(90px, 1.6fr) auto auto; column-gap: var(--nds-space-12); }
+@media (min-width: 761px) and (max-width: 1000px) { .ads-m-empty { grid-template-columns: 26px minmax(96px, 1fr) minmax(44px, 1fr) auto auto; column-gap: var(--nds-space-10); } }
 .ads-m-empty > li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding: var(--nds-space-9) 0; }
 .ads-m-empty > li + li { border-top: 1px solid var(--nds-border-subtle); }
 .ads-m-empty .hours { position: relative; display: flex; flex-direction: column; gap: 3px; font-size: var(--nds-font-size-micro); }
@@ -69,7 +70,7 @@
   .ads-m-empty .head { display: none; }
   .ads-m-empty > li .trk { grid-column: 2 / -1; grid-row: 2; }
   .ads-m-empty > li .when { grid-column: 2; grid-row: 3; }
-  .ads-m-empty > li .money { grid-column: 2; grid-row: 4; justify-content: flex-start; }
+  .ads-m-empty > li .money { grid-column: 2; grid-row: 4; flex-wrap: wrap; justify-content: flex-start; }
   .ads-m-empty > li .nm { grid-column: 2 / -1; }
   .ads-m-hour-strip { padding: 0; gap: 1px; }
   .ads-m-hour-strip i { font-size: 0; }
@@ -103,7 +104,7 @@
 .ads-m-eur b { color: var(--nds-text-strong); }
 .ads-m-act { flex-wrap: nowrap; }
 .ads-m-act > :first-child { flex: 1 1 130px; min-width: 0; }
-.ads-m-act .ads-val { flex: none; }
+.ads-m-act .ads-val { flex: none; width: max(96px, var(--w, 0px)); }
 @media (max-width: 640px) {
   .ads-m-act { flex-wrap: wrap; }
   .ads-m-act > :first-child { flex-basis: 100%; }
@@ -185,6 +186,11 @@
 /* A tag that says a whole sentence (what the shop answered) is read to its end. */
 .nds-review .nds-tag { max-width: 100%; height: auto; border-radius: var(--nds-radius-md); white-space: normal; overflow-wrap: anywhere; text-align: left; }
 /* A window whose content changes under the hand keeps its head where it is: it grows and shrinks at its foot. */
+@media (max-width: 760px) { .nds-modal.ads-m-top { align-self: flex-start; } }
+.nds-modal.detail.is-fixed > .nds-modal-b { scrollbar-gutter: stable; }
+.ads-m-foot b, .nds-cardlist-field .ads-wmini { max-width: 100%; }
+.ads-m-foot b { white-space: nowrap; }
+.ads-maker .ads-missing, .ads-m-saidline { line-height: 15px; }
 @media (min-width: 761px) {
   .nds-modal.ads-m-top { align-self: flex-start; margin-top: calc(9vh - 20px); }
   .nds-modal.ads-m-top.low { margin-top: 20vh; }

@@ -125,7 +125,7 @@
 .ads-pick-l > .nds-tabs { padding-inline: var(--nds-space-12); }
 .ads-pick-tools { display: flex; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-12); border-bottom: 1px solid var(--nds-border-subtle); }
 .ads-pick-tools > :first-child { flex: 1; min-width: 0; }
-.ads-pick-list { margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.ads-pick-list { margin: 0; padding: 0; overflow-y: auto; scrollbar-gutter: stable; list-style: none; }
 .ads-pick-list ul { margin: 0; padding: 0; list-style: none; }
 .ads-pick-row { display: flex; align-items: center; gap: var(--nds-space-8); min-height: 38px; padding: var(--nds-space-4) var(--nds-space-12); font-size: var(--nds-font-size-sm-plus); }
 .ads-pick-row:hover { background: var(--nds-surface-hover); }
@@ -135,7 +135,9 @@
 .ads-pick-row .added, .ads-pick-group .all { display: inline-flex; align-items: center; gap: 3px; color: var(--nds-text-3); font-size: var(--nds-font-size-sm); font-style: normal; }
 .ads-pick-row .do { display: inline-flex; flex: none; align-items: center; gap: var(--nds-space-6); }
 .ads-pick-group .gh { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-7) var(--nds-space-12); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-sm-plus); }
-.ads-pick-group .gh span { flex: 1; color: var(--nds-text-3); font-size: var(--nds-font-size-sm); }
+.ads-pick-group .gh > b { min-width: 0; overflow-wrap: anywhere; }
+.ads-pick-group .gh > :not(b, span) { flex: none; }
+.ads-pick-group .gh span { flex: 1 0 auto; color: var(--nds-text-3); font-size: var(--nds-font-size-sm); }
 .ads-pick-fill { display: grid; place-items: center; height: 100%; min-height: 180px; padding: var(--nds-space-16); }
 .ads-pick-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); padding: var(--nds-space-8) var(--nds-space-12); border-top: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); color: var(--nds-text-3); }
 .ads-pick-foot .per { display: inline-flex; flex: none; align-items: center; gap: var(--nds-space-6); margin-left: auto; white-space: nowrap; }

@@ -161,7 +161,7 @@
 
 /* ── less room: each step asks how much IT has (`ads-step`, the steps of `MakerPage`), not how wide the window is ── */
 @container ads-step (max-width: 780px) {
-  .ads-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ads-modes { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 }
 @container ads-step (max-width: 640px) {
   .ads-modes, .ads-r-can, .ads-r-always-ask, .ads-rule-row { grid-template-columns: 1fr; }

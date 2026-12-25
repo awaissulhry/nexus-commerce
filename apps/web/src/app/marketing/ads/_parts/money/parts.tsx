@@ -40,6 +40,8 @@ export interface EditNumProps {
 const textOf = (v: number | null, unit: '€' | '%') => (v == null || Number.isNaN(v) ? '' : unit === '%' ? String(v) : v % 100 === 0 ? String(v / 100) : (v / 100).toFixed(2))
 const readOf = (t: string, unit: '€' | '%'): number | null => (unit === '€' ? centsOf(t) : t.trim() === '' ? null : /^\d+$/.test(t.trim()) ? Number(t) : NaN)
 /** A number a person types in a list. Nothing is sent before "Look and save". */
+/** "1234567.89": nothing longer is a budget, so nothing longer is taken. */
+export const MOST_LETTERS = 10
 export function EditNum({ value, was, unit, label, onChange, bad, held, quiet, none = 'None', w, currency }: EditNumProps) {
   const [t, setT] = useState(textOf(value, unit)), said = useRef(value); said.current = value
   // A new value from outside (discard, a fresh read) comes into the box; what is typed stays as it is typed ("12.").
@@ -52,7 +54,7 @@ export function EditNum({ value, was, unit, label, onChange, bad, held, quiet, n
   return (
     <span className="ads-m-edit" data-new={(changed && !bad) || undefined} data-bad={!!bad || undefined} title={bad ?? undefined} style={wide}>
       <span className="box"><Input size="xs" inputMode="decimal" aria-label={bad ? `${label}. ${bad}` : label} aria-invalid={!!bad || undefined} value={t} placeholder={none} prefix={unit === '€' ? '€' : undefined} suffix={unit === '%' ? '%' : undefined}
-        onChange={(e) => { setT(e.target.value); onChange(readOf(e.target.value, unit)) }} /></span>
+        onChange={(e) => { if (e.target.value.length > MOST_LETTERS) return; setT(e.target.value); onChange(readOf(e.target.value, unit)) }} /></span>
       {changed && !quiet && <span className="was">was {show(was ?? null)}</span>}
     </span>
   )
