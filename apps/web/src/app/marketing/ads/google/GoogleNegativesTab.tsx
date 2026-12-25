@@ -90,7 +90,7 @@ export function GoogleNegativesTab({ campaignId, account, nextReadAt, onCount }:
         firstSortValue={firstSort}
         columns={columns}
         filters={FILTERS}
-        searchPlaceholder="Search negative keywords…"
+        searchPlaceholder="Search negatives…"
         searchValue={searchValue}
         storageKey="h10-google-negatives-cols"
         emptyLabel="No negative keywords match these filters."

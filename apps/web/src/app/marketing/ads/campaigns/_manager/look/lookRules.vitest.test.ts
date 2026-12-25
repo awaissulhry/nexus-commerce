@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { NEAR_COLUMNS, lookLabel, lookPrefs, lookSort } from './lookRules'
+import { createElement } from 'react'
+import { NEAR_COLUMNS, longest, lookLabel, lookPrefs, lookSort, widthFor } from './lookRules'
 
 describe('the lists of Google and Meta', () => {
   it('what is not known stands last in both directions', () => {
@@ -17,6 +18,11 @@ describe('the lists of Google and Meta', () => {
     expect(lookPrefs('k', ['cost', 'clicks'], store({ k: { visibleColumns: ['clicks', 'gone'] } }))).toEqual(['clicks'])
     expect(lookPrefs('k', ['cost', 'clicks'], store({ k: { visibleColumns: ['clicks'] }, 'nexus.ads.look.k': ['cost'] }))).toEqual(['cost'])
     expect(lookPrefs('k', ['cost'], store({}))).toBeNull()
+  })
+  it('a column has room for its longest cell, and not for more than a long name', () => {
+    const two = createElement('span', { className: 'x-status' }, createElement('b', null, 'Limited'), createElement('span', null, 'The shipping cost is missing')), row = createElement('span', null, 'On', ' since ', 'May'), time = createElement(() => null)
+    expect([longest('Not read yet'), longest(two), longest(row), longest(time), longest(null)]).toEqual([13, 29, 13, 18, 0])
+    expect([widthFor('Status', 6), widthFor('Status', 28), widthFor('Name', 200)]).toEqual([112, 243, 264])
   })
   it('one number has one name', () => { expect([lookLabel({ key: 'cost', label: 'Cost' }), lookLabel({ key: 'spend', label: 'Amount spent' }), lookLabel({ key: 'x', label: 'Own' })]).toEqual(['Spend', 'Spend', 'Own']) })
 })
