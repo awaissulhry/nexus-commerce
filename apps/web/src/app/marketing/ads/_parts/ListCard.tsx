@@ -163,9 +163,11 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   const search = <Input size="sm" type="search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1) }} leadingIcon={<Search size={14} />} placeholder={phone ? 'Search' : label} aria-label={label} />
   const active = [...(p.filters ?? []), ...(p.more ?? [])].filter((d) => (d.kind === 'multiselect' ? d.value.length > 0 : d.kind === 'toggle' ? d.value : false)).length
   const bar = p.filters && <FilterBar layout="chips" dimensions={p.filters} more={p.more?.length ? { dimensions: p.more } : undefined} activeCount={active} onClear={p.onClear} />
-  // The number of the list changes with each press and each letter: what stands beside it keeps its place.
-  const said = p.unread ? 'Not read' : !p.rows ? 'Reading…' : narrowed ? <span><b>{shown.length.toLocaleString('en-GB')}</b> of {p.total.toLocaleString('en-GB')}</span> : <span><b>{p.total.toLocaleString('en-GB')}</b> {p.total === 1 ? p.one ?? p.noun.replace(/s$/, '') : p.noun}</span>
-  const wide = p.total.toLocaleString('en-GB'), count = <Swap start now={said} all={(p.room ?? [`${wide} ${p.noun}`, `${wide} of ${wide}`]).map((x) => <b key={x}>{x}</b>)} />
+  // "7 plans", and while a person searches "2 of 7" in the same room: the field they type in stays under their hands.
+  const whole = <><b>{p.total.toLocaleString('en-GB')}</b> {p.total === 1 ? p.one ?? p.noun.replace(/s$/, '') : p.noun}</>
+  const said = p.unread ? <>Not read</> : !p.rows ? <>Reading…</> : !narrowed ? whole : <span className="ads-count"><span className="was" aria-hidden>{whole}</span><span><b>{shown.length.toLocaleString('en-GB')}</b> of {p.total.toLocaleString('en-GB')}<span className="noun"> {p.noun}</span></span></span>
+  // `room`: a page with more lists than one keeps the place beside the count from list to list.
+  const count = p.room ? <Swap start now={said} all={p.room.map((x) => <b key={x}>{x}</b>)} /> : said
 
   const sums = useMemo(() => (p.totals && shown.length > 1 ? [p.totals(shown)] : undefined), [p.totals, shown])
   const selection = useMemo(() => gridSelection<T>(), [])

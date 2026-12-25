@@ -1,12 +1,14 @@
 'use client'
 
 /** The small windows of the Hourly bids list. Each says first what changes, then does it once, and says what came of it. */
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { Plus, Search } from 'lucide-react'
 import { Banner, EmptyState, Field, Listbox, Modal, SummaryTable } from '@/design-system/components'
+import { useCardList } from '@/design-system/grid/card-list'
 import { Button, Checkbox, Input, RadioCard, Skeleton } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { NotRead } from '../../../_parts/states'
+import { Steady } from '../../../_parts/Steady'
 import { notSponsoredSentence, readSaveAnswer } from '../_model/planSave'
 import { emitAdsChange } from '../../_shared/adsBus'
 import type { LiveOrphanList, LiveOrphanRelease } from '../_model/lowBids'
@@ -157,7 +159,7 @@ interface Integrity { clean: boolean; issues: number; emptyGroups: Array<{ id: s
 /** Bids an old plan left low, given back by a person; and what else stands wrong in the plans. */
 export function LowWindow({ board, onClose, onDone, onOpen }: { board: Board; onClose: () => void; onDone: (s: Said) => void; onOpen: (planId: string) => void }) {
   const router = useRouter(), read = useRead<LiveOrphanList>('rank-release/enabled-orphans'), fix = useRead<Integrity>('rank-schedule-groups/integrity')
-  const items = read.data?.items ?? [], [picks, setPicks] = useState<readonly string[] | null>(null), [see, setSee] = useState<string | null>(null), [ok, setOk] = useState(false), [all, setAll] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const phone = useCardList(), items = read.data?.items ?? [], [picks, setPicks] = useState<readonly string[] | null>(null), [see, setSee] = useState<string | null>(null), [ok, setOk] = useState(false), [all, setAll] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const yes = picks ?? items.map((i) => i.campaignId), wait = read.data?.waitWhy ?? null, open = see ?? items[0]?.campaignId ?? null, nameOf = (id: string) => board.campaigns.find((c) => c.id === id)?.name ?? id
   const currency = (id: string) => board.campaigns.find((c) => c.id === id)?.currency ?? null
   const give = async () => {
@@ -184,14 +186,14 @@ export function LowWindow({ board, onClose, onDone, onOpen }: { board: Board; on
   ] : []
   return (
     <Modal open onClose={onClose} busy={busy} size="xl" title={!read.data ? 'Bids still held low' : items.length ? `${items.length === 1 ? '1 campaign still holds' : `${items.length} campaigns still hold`} very low bids` : 'No bid is held low by mistake'} subtitle={items.length ? 'An old plan put their bids down, and it does not hold them any more. Nexus does not raise bids of a running campaign alone, so you decide.' : 'All bids are your own, or a plan of today holds them.'}
-      footer={items.length ? <><Checkbox checked={ok} onChange={(e) => setOk(e.target.checked)} label="I understand: these ads will spend again" /><span className="ads-grow" /><Button onClick={onClose}>Not now</Button><Button variant="primary" heldReason={wait ? `It must wait: ${wait}` : !yes.length ? 'Pick at least one campaign' : !ok ? 'Tick “I understand” first' : null} onClick={() => void give()}>Give back the bids of {yes.length}</Button></> : <><span className="ads-grow" /><Button onClick={onClose}>Close</Button></>}>
+      footer={items.length ? <><Checkbox checked={ok} onChange={(e) => setOk(e.target.checked)} label="I understand: these ads will spend again" /><span className="ads-grow" /><Button onClick={onClose}>Not now</Button><Button variant="primary" heldReason={wait ? `It must wait: ${wait}` : !yes.length ? 'Pick at least one campaign' : !ok ? 'Tick “I understand” first' : null} onClick={() => void give()}><span>Give back the bids of <Steady n={yes.length} most={items.length} /></span></Button></> : <><span className="ads-grow" /><Button onClick={onClose}>Close</Button></>}>
       <div className="ads-col ads-gap">
         {error && <Banner tone="danger" title="Not everything is done">{error}</Banner>}
         {wait && items.length > 0 && <Banner tone="warning" title="It must wait">{wait[0]!.toUpperCase()}{wait.slice(1)}. A bid that goes up now would be refused. Press Start first.</Banner>}
         {!read.data ? (read.error ? <NotRead what="The low bids" onRetry={() => void read.again()} /> : <Skeleton height={60} />) : items.map((l) => (
           <div className="ads-lowrow" key={l.campaignId}>
             <div className="ads-row"><Checkbox checked={yes.includes(l.campaignId)} onChange={(e) => setPicks(e.target.checked ? [...yes, l.campaignId] : yes.filter((x) => x !== l.campaignId))} label={<b>{l.name}</b>} /><span className="ads-sub" title={l.reasons.join('; ')}>{l.floor ? 'Put down by an old hourly plan' : 'Changed by an old hourly plan'}</span><span className="ads-grow" />{l.floor && <span className="ads-sub">Low since {whenSaid(l.floor.since)}</span>}<Button size="sm" aria-expanded={open === l.campaignId} onClick={() => setSee(open === l.campaignId ? '' : l.campaignId)}>{open === l.campaignId ? 'Hide the bids' : `See the ${n(l.bids.length, 'bid')}`}</Button></div>
-            {open === l.campaignId && <SummaryTable label={`Bids of ${l.name}`} columns={['Bid of', 'Now', 'Goes back to']} align={[undefined, 'right', 'right']} rows={l.bids.slice(0, all ? undefined : 8).map((b) => ({ id: b.id, cells: [b.kind === 'ad-group' ? `Standard bid of ${b.label}` : `${b.label} · ${b.adGroup}`, cents(b.currentCents, currency(l.campaignId)), <b key="b">{cents(b.backCents, currency(l.campaignId))}</b>] }))} />}
+            {open === l.campaignId && <SummaryTable label={`Bids of ${l.name}`} columns={['Bid of', 'Now', 'Goes back to']} widths={phone ? ['46%', '22%', '32%'] : undefined} align={[undefined, 'right', 'right']} rows={l.bids.slice(0, all ? undefined : 8).map((b) => ({ id: b.id, cells: [b.kind === 'ad-group' ? `Standard bid of ${b.label}` : <Fragment key="n">{/^\S{1,14}$/.test(b.label) ? <span className="ads-keep">{b.label}</span> : b.label} · {b.adGroup}</Fragment>, cents(b.currentCents, currency(l.campaignId)), <b key="b">{cents(b.backCents, currency(l.campaignId))}</b>] }))} />}
             {open === l.campaignId && l.bids.length > 8 && <Button size="sm" variant="link" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${l.bids.length} bids`}</Button>}
           </div>
         ))}

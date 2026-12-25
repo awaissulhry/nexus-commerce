@@ -247,7 +247,7 @@ function ChangesSection({ data }: { data: GoogleActsOnItsOwn }) {
     { key: 'who', label: 'Made by', metric: false, sortValue: (r) => r.who, render: (r) => r.who },
     { key: 'madeIn', label: 'Made in', metric: false, sortValue: (r) => r.madeIn, render: (r) => r.madeIn },
     {
-      key: 'what', label: 'What changed', metric: false, sortValue: (r) => r.what,
+      key: 'what', label: 'What changed', metric: false, width: 340, sortValue: (r) => r.what,
       render: (r) => (
         <span className="gads-status">
           <span>{r.what}</span>
@@ -272,6 +272,7 @@ function ChangesSection({ data }: { data: GoogleActsOnItsOwn }) {
         <LookGrid<ChangeRowView>
           rows={rows}
           rowId={(r) => r.id}
+          rowHeight={60}
           noun="Change"
           firstColLabel="When"
           renderFirst={(r) => r.when}
