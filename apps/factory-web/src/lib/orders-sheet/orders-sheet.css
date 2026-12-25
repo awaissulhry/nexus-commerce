@@ -94,10 +94,56 @@
   min-width: 0;
   height: 100%;
 }
+/* The chips of a row are never cut: they take the lines they need (the row grows with them), and one with more words than the column is wide wraps
+   inside itself. */
 .fw-osh-chips {
-  flex-wrap: nowrap;
-  overflow: hidden;
+  flex-wrap: wrap;
+  align-content: center;
+  height: auto;
   gap: var(--nds-space-4);
+}
+.fw-osh-chips > * {
+  max-width: 100%;
+}
+.fw-osh-chips .nds-pill,
+.fw-osh-chips .fw-oc-flag {
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.fw-osh-chips .nds-pill > span {
+  min-width: 0;
+  overflow: visible;
+  white-space: normal;
+}
+.ag-cell[col-id='news'] .fw-osh-chips {
+  min-height: 39px;
+  padding-block: var(--nds-space-6);
+  /* the soft shade before the pinned buttons never lies on a chip */
+  padding-inline-end: var(--nds-space-10);
+}
+.fw-osh-chips.is-list {
+  align-items: flex-start;
+}
+/* "+ n": the look of the quiet chip beside it, a door to the rest */
+.nds-detailpop-trigger.fw-osh-more {
+  flex: none;
+  padding: 1px var(--nds-space-8);
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.nds-detailpop-trigger.fw-osh-more:hover {
+  background: var(--nds-surface-hover);
+}
+.fw-osh-id-new > .fw-osh-badge,
+.fw-osh-id-new > .fw-osh-strong {
+  flex: none;
 }
 .fw-osh-id-new {
   width: 100%;
@@ -231,6 +277,7 @@
 }
 /* owr-s2-15 (prototype v2.css:459 `.idc .idt`: the number bold) */
 .fw-osh-number {
+  flex: none;
   color: var(--nds-text-link);
   font-weight: var(--nds-font-weight-bold);
   white-space: nowrap;
@@ -254,6 +301,10 @@
 }
 .fw-osh-placeholder {
   color: var(--nds-text-3);
+}
+button.fw-osh-placeholder {
+  line-height: 1.2;
+  white-space: normal;
 }
 .fw-osh-code {
   color: var(--nds-text-2);
@@ -393,6 +444,25 @@
 }
 
 /* ---- toolbar and foot ---- */
+/* The bar is as tall as its words: what does not fit on one line (a refusal's sentence, "3 updates · Show" in a longer language, a narrow page) takes
+   the next one; nothing touches, nothing runs out at the right. */
+.fw-osh .nds-grid-sheet .nds-toolbar {
+  height: auto;
+  min-height: 40px;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  row-gap: var(--nds-space-6);
+  padding-block: var(--nds-space-4);
+  overflow: visible;
+}
+.fw-osh-barend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--nds-space-6) var(--nds-space-8);
+  min-width: 0;
+}
 /* owr-s2-3 (walk 33; prototype v2.css .bulkbar): the selection's acts — one band across the card, under the toolbar, in the primary's
    soft colour; "✓ n selected" first, Clear at the far end. */
 .fw-osh-bulk {
@@ -418,6 +488,14 @@
 .fw-osh-bulk .nds-grid-selbar[data-fit~='no-note'] .nds-btn[aria-disabled='true'] {
   display: none;
 }
+/* Still short of room: the acts keep their words and take a second line (a row of pictures without words says nothing). */
+.fw-osh-bulk .nds-grid-selbar {
+  flex-wrap: wrap;
+  row-gap: var(--nds-space-6);
+}
+.fw-osh-bulk .nds-grid-selbar[data-fit~='icons'] .nds-grid-selbar-lbl {
+  display: inline;
+}
 .fw-osh-selcount {
   display: inline-flex;
   align-items: center;
@@ -439,8 +517,12 @@
   color: var(--nds-success-text);
 }
 .fw-osh-save.is-refused {
+  min-width: 0;
   color: var(--nds-danger-text);
   white-space: normal;
+}
+.fw-osh-save > svg {
+  flex: none;
 }
 .fw-osh-live {
   display: inline-flex;
@@ -579,10 +661,31 @@
 .fw-osh-dots > i[data-state='now'] {
   box-shadow: 0 0 0 2px var(--fw-dept-bg);
 }
-/* In the P row after the number: 54 px, and the first thing to give way (the number is never cut). */
+/* In the P row after the number: 54 px, and the first thing to give way: the number and the buttons are never cut. Where the column has no room
+   for whole dots there are none (Where it is says the step in words). */
 .fw-osh-id > .fw-osh-dots {
   flex: 0 1 54px;
   overflow: hidden;
+}
+.fw-osh-cell-id {
+  container: fw-osh-order / inline-size;
+}
+.fw-osh-id > :is(.fw-osh-chev, .fw-osh-chev-gap, .fw-osh-badge, .fw-osh-pic, .nds-btn) {
+  flex: none;
+}
+@container fw-osh-order (max-width: 256px) {
+  .fw-osh-id {
+    gap: var(--nds-space-4);
+  }
+  .fw-osh-id > .fw-osh-dots {
+    display: none;
+  }
+}
+/* the least room (room.ts): the arrow and the picture say that it is an order, its letter goes */
+@container fw-osh-order (max-width: 232px) {
+  .fw-osh-id:has(> .fw-osh-number) > .fw-osh-badge {
+    display: none;
+  }
 }
 /* A line's small picture after its C (30 px, the garment fits). */
 .fw-osh-linepic {
@@ -696,4 +799,7 @@
   height: 100%;
   min-width: 0;
   line-height: 1.15;
+}
+.fw-osh-promised > * {
+  max-width: 100%;
 }
