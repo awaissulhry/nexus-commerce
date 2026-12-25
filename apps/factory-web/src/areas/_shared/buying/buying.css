@@ -57,20 +57,16 @@
 /* On a phone a button with a long line ("Draft orders for every line to buy (3 lines · 1 supplier)") goes onto a second one: it never runs off the page
    or over the edge of its card. */
 @media (max-width: 760px) {
-  :is(.fw-by, .fw-by-head, .fw-by-actions, .nds-cardlist-card) .nds-btn:not(.icon) {
+  :is(.fw-by, .fw-by-head, .fw-by-actions) .nds-btn:not(.icon) {
     min-width: 0;
     max-width: 100%;
     white-space: normal;
   }
 
-  :is(.fw-by, .fw-by-head, .fw-by-actions, .nds-cardlist-card) .nds-btn.sm:not(.icon) {
+  :is(.fw-by, .fw-by-head, .fw-by-actions) .nds-btn.sm:not(.icon) {
     height: auto;
     min-height: 28px;
     padding-block: var(--nds-space-4);
-  }
-
-  .nds-cardlist-card .nds-btn:not(.icon) {
-    text-align: left;
   }
 }
 

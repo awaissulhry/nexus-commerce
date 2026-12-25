@@ -644,3 +644,18 @@ body {
 .nds-summary-table td :is(.nds-pill, .nds-tag) {
   white-space: normal;
 }
+
+/* On a phone a long button on a row's card goes on below inside its own border; a word that is only a link stays a line of text. */
+@media (max-width: 760px) {
+  .nds-cardlist-card .nds-btn:not(.icon) {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    text-align: left;
+  }
+  .nds-cardlist-card .nds-btn.sm:not(.icon, .link) {
+    height: auto;
+    min-height: 28px;
+    padding-block: var(--nds-space-4);
+  }
+}
