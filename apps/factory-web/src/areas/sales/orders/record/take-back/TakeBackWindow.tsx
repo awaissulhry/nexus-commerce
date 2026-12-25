@@ -19,6 +19,7 @@ import { changePromise } from '../../api'
 import { readTakeBacks, takeConfirmBack, takeEndBack, takePrintBack, type TakeBackAct, type TakeBacks } from '../../draft/look-api'
 import { useFlowWords } from '../flow-words'
 import { actsSaid, leavesOf, needsWindow, refusalText } from './model'
+import { endMessage } from './standing'
 import './take-back.css'
 
 const ICON: Readonly<Record<TakeBackAct['kind'], LucideIcon>> = { PROMISE: CalendarDays, PRIORITY: Flag, PRINT: Printer, CONFIRM: Check, CANCEL: Ban, CLOSE: Archive }

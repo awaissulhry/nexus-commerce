@@ -30,6 +30,7 @@ describe('the message of an act, when the act is taken back another way', () => 
     expect(refused.indexOf('await takeRefusalBack(')).toBeLessThan(refused.indexOf("endMessage('REFUSE', requestId)"))
     const back = read('./TakeBackWindow.tsx')
     expect(back.indexOf('await setPriority(')).toBeLessThan(back.indexOf('endMessage(act.kind, orderId)'))
+    for (const file of [refused, back]) expect(file).toMatch(/import \{ endMessage \} from '.*\/standing'/)
     for (const [file, act] of [['./use-end-undo.ts', 'ended.kind'], ['../../draft/use-confirm-undo.ts', "'CONFIRM'"], ['../print/use-print-undo.ts', "'PRINT'"]] as const) expect(read(file)).toContain(`messageStands(${act},`)
   })
 })
