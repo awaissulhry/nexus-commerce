@@ -153,7 +153,7 @@ export async function resetWorld(): Promise<void> {
   world.amazon.clear(); world.adGroupsAtAmazon = new Map([['X-g', { campaignId: 'X-c' }]]); world.sent = []; world.calls = []; world.jobs = []; world.lanes.clear(); world.sentLanes = []; world.refuses.clear(); world.fail = null; world.slowMs = 0; world.gate = () => OPEN; world.asked = 0; world.endsAt = null; world.noTransaction = null; world.slowRead = null
   await inside(async () => {
     const d = db()
-    for (const table of [d.adMutation, d.outboundSyncQueue, d.advertisingActionLog, d.campaignBidHistory, d.bidHold, d.adSchedule, d.rankTarget, d.automationRule, d.adTarget, d.adProductAd, d.adGroup, d.campaign] as Array<{ deleteMany: (a: object) => Promise<unknown> }>) await table.deleteMany({})
+    for (const table of [d.adPress, d.adMutation, d.outboundSyncQueue, d.advertisingActionLog, d.campaignBidHistory, d.bidHold, d.adSchedule, d.rankTarget, d.automationRule, d.adTarget, d.adProductAd, d.adGroup, d.campaign] as Array<{ deleteMany: (a: object) => Promise<unknown> }>) await table.deleteMany({})
     await d.campaign.create({ data: { id: 'c', name: 'Test campaign', type: 'SP', adProduct: 'SPONSORED_PRODUCTS', marketplace: 'IT', status: 'ENABLED', externalCampaignId: 'X-c', dailyBudget: '20.00', startDate: new Date('2026-01-01T00:00:00Z'), liveBidWritesEnabled: true } as never })
     await d.adGroup.create({ data: { id: 'g', campaignId: 'c', name: 'Test ad group', externalAdGroupId: 'X-g', defaultBidCents: 40 } as never })
     for (const [id, bidCents] of [['t1', 35], ['t2', 60]] as const) await d.adTarget.create({ data: { id, adGroupId: 'g', kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: `kw ${id}`, externalTargetId: `X-${id}`, bidCents } as never })
