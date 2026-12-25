@@ -16,7 +16,7 @@
  * headings with a tick of their own. While the list of places is read, or when that failed, the bar says so: the choice
  * itself still counts, because it stands in the address.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Bookmark, Grid3x3, Plus } from 'lucide-react'
 import { MultiSelect } from '@/design-system/components/MultiSelect'
 import { Banner } from '@/design-system/components/Banner'
@@ -109,6 +109,14 @@ export function WhereBar({ split, only }: WhereBarProps) {
   const own = useOwnPicks(open)
   // A cross and "Clear" go away with what they take away: the keyboard goes on from the bar's own button.
   const root = useRef<HTMLElement>(null)
+  // What the open bar adds to the page head: the button of the second menu keeps its place beside it (`frame.module.css`).
+  useLayoutEffect(() => {
+    const bar = root.current, band = bar?.closest<HTMLElement>('[data-ads-band]')
+    if (!bar || !band) return
+    const tell = () => { const line = bar.querySelector<HTMLElement>('.nds-fpanel-head'); band.style.setProperty('--ads-bar-more', `${Math.max(0, bar.offsetHeight - (line?.offsetHeight ?? 28) - 14)}px`) }
+    const sizes = new ResizeObserver(tell); sizes.observe(bar); tell()
+    return () => { sizes.disconnect(); band.style.removeProperty('--ads-bar-more') }
+  }, [])
   const take = (next: Parameters<typeof where.set>[0]) => {
     where.set(next)
     window.setTimeout(() => { if (document.activeElement === document.body) root.current?.querySelector<HTMLElement>('[aria-expanded]')?.focus() }, 50)

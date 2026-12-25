@@ -41,6 +41,7 @@
 .band[data-menu] .barSlot { padding-left: var(--nds-space-20); }
 .band :global(.nds-workspace-subheader-main > .nds-pagehdr):has(+ .barSlot) { padding-bottom: var(--nds-space-10); }
 .ownHead { padding: var(--nds-space-14) var(--h10-gutter-x) 0; }
+.band :global(.nds-workspace-subheader-toggle) { padding-bottom: var(--ads-bar-more, 0px); }
 .band[data-menu] .ownHead { padding-left: var(--nds-space-20); }
 .trail { display: flex; align-items: center; min-height: var(--nds-space-40); padding: 0 var(--h10-gutter-x); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-medium); color: var(--nds-text-2); }
 .band[data-menu] .trail { padding-left: var(--nds-space-20); }
