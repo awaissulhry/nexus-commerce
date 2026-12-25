@@ -182,7 +182,8 @@
   text-decoration: underline;
 }
 
-.gridWrap { flex: 1; min-height: 0; padding: 12px 16px 20px; }
+/* `isolation`: the fade at the edge of the table stays in the table, not over the band when the page moves. */
+.gridWrap { flex: 1; min-height: 0; padding: 12px 16px 20px; isolation: isolate; }
 
 /* ── cells ─────────────────────────────────────────────────────────────────────────────── */
 

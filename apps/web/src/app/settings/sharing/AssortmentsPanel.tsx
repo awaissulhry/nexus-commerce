@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { Banner, Card, EmptyState, Field, Modal } from '@/design-system/components'
-import { Button, Input, Radio, Textarea } from '@/design-system/primitives'
+import { Button, Input, Radio, Skeleton, Textarea } from '@/design-system/primitives'
 import type { Access } from './SharingClient'
 import { AssortmentProductsModal } from './AssortmentProductsModal'
 import { OfferShareModal } from './OfferShareModal'
@@ -22,24 +22,24 @@ export function AssortmentsPanel({ access, assortments, shares, onChanged, onSha
   const [sharing, setSharing] = useState<Assortment | null>(null)
   const owner = access.state === 'owner'
 
-  if (!assortments) return <p role="status">Loading assortments…</p>
+  if (!assortments) return <Skeleton width="100%" height={96} />
   return <>
-    {owner && assortments.length > 0 && <div className="business-profile-actions"><Button variant="primary" onClick={() => setEditing('new')}>Create assortment</Button></div>}
+    {owner && assortments.length > 0 && <div className="shared-products-actions"><Button size="sm" variant="primary" onClick={() => setEditing('new')}>Create assortment</Button></div>}
     {assortments.length === 0 && <EmptyState title="No assortments yet"
       description="An assortment is a set of products this business can share with your other businesses."
-      action={owner ? <Button variant="primary" onClick={() => setEditing('new')}>Create assortment</Button> : undefined} />}
+      action={owner ? <Button size="sm" variant="primary" onClick={() => setEditing('new')}>Create assortment</Button> : undefined} />}
     {assortments.map((assortment) => {
       const openShares = (shares?.outgoing ?? []).filter((share) => share.assortmentId === assortment.id && ['pending', 'active', 'paused'].includes(share.status))
       return <Card key={assortment.id} headingLevel={3} header={assortment.name}
         description={`${selectionWords(assortment.selection, assortment.memberCount)} · ${assortment.openShareCount ? `shared with ${count(assortment.openShareCount, 'business', 'businesses')}` : 'not shared yet'}`}>
         <div className="shared-products-card-body">
           {assortment.description && <p>{assortment.description}</p>}
-          <div className="business-profile-actions">
-            <Button onClick={() => setProducts(assortment)}>{assortment.selection === 'list' ? 'Products' : 'Excluded products'}</Button>
+          <div className="shared-products-actions">
+            <Button size="sm" onClick={() => setProducts(assortment)}>{assortment.selection === 'list' ? 'Products' : 'Excluded products'}</Button>
             {owner && <>
-              <Button onClick={() => setSharing(assortment)}>Share</Button>
-              <Button variant="quiet" onClick={() => setEditing(assortment)}>Rename</Button>
-              {assortment.openShareCount === 0 && <Button variant="quiet" onClick={() => setArchiving(assortment)}>Archive</Button>}
+              <Button size="sm" onClick={() => setSharing(assortment)}>Share</Button>
+              <Button size="sm" variant="quiet" onClick={() => setEditing(assortment)}>Rename</Button>
+              {assortment.openShareCount === 0 && <Button size="sm" variant="quiet" onClick={() => setArchiving(assortment)}>Archive</Button>}
             </>}
           </div>
           {owner && assortment.openShareCount > 0 && <p className="shared-products-note">
@@ -80,12 +80,12 @@ function AssortmentEditor({ assortment, onClose, onSaved }: { assortment: Assort
   return <Modal open onClose={() => { if (!busy) onClose() }} size="md" title={creating ? 'Create assortment' : `Rename ${assortment.name}`}
     subtitle={creating ? 'Choose products now or later. Nothing is shared until you share the assortment.' : undefined}
     footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form={formId} disabled={busy}>{busy ? 'Saving…' : creating ? 'Create assortment' : 'Save'}</Button></>}>
-    <form id={formId} className="business-profile-form" onSubmit={submit} aria-busy={busy}>
+    <form id={formId} className="shared-products-form" onSubmit={submit} aria-busy={busy}>
       {error && <Banner tone="danger">{error}</Banner>}
       <Field label="Assortment name" required hint="For example, Jackets for the Italian store."><Input data-autofocus required minLength={2} maxLength={80} value={name} onChange={(event) => setName(event.target.value)} disabled={busy} /></Field>
       <Field label="Description" hint="Optional. Only people in this business see it."><Textarea maxLength={500} rows={3} value={description} onChange={(event) => setDescription(event.target.value)} disabled={busy} /></Field>
       {creating
-        ? <fieldset className="business-profile-form shared-products-fieldset">
+        ? <fieldset className="shared-products-form shared-products-fieldset">
           <legend>Which products</legend>
           <Radio name={`${formId}-selection`} label="Products you choose" checked={selection === 'list'} onChange={() => setSelection('list')} disabled={busy} />
           <Radio name={`${formId}-selection`} label="Every product except the ones you exclude" checked={selection === 'all'} onChange={() => setSelection('all')} disabled={busy} />
@@ -112,7 +112,7 @@ function ArchiveAssortment({ assortment, onClose, onSaved }: { assortment: Assor
   }
   return <Modal open onClose={() => { if (!busy) onClose() }} size="sm" title={`Archive ${assortment.name}`}
     footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="danger" disabled={busy} onClick={() => { void archive() }}>{busy ? 'Archiving…' : 'Archive assortment'}</Button></>}>
-    <div className="business-profile-form">
+    <div className="shared-products-form">
       {error && <Banner tone="danger">{error}</Banner>}
       <p>The assortment leaves this list and can no longer be shared. Its products are not changed.</p>
     </div>

@@ -40,6 +40,8 @@ export const CREATE_WORDS = {
   notHere: 'Old FBA and Transfer types (FBA → Outbound › FBA, transfers → Stock › Transfers). Supplier link without a PO: coming later. ASN file: Files tab after create.',
   foot: 'Draft · you can edit everything until the first unit is received',
   find: 'Find a product by SKU, name or brand',
+  /** The same in the box on a phone. */
+  findShort: 'SKU, name or brand',
   typeMore: 'Type two letters or more of a SKU, a name or a brand.',
   noMatch: 'No product matches. A parent product cannot be expected: pick one of its sizes or colours.',
 } as const

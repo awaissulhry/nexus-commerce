@@ -80,7 +80,7 @@ export function SetPriceWindow({ listingIds, place, currency, held, running, onC
       subtitle={`${plural(listingIds.length, 'listing')} on ${place}`}
       footer={<>
         <Button onClick={onClose}><SteadyWords now={running ? 'Close' : 'Cancel'} all={['Close', 'Cancel']} /></Button>
-        <Button variant="primary" className={styles.setPriceDo} heldReason={why} onClick={submit}>{review && !looking && review.go > 0 ? review.action : 'Set price'}</Button>
+        <span className={styles.setPriceDo}><Button variant="primary" heldReason={why} onClick={submit}>{review && !looking && review.go > 0 ? review.action : 'Set price'}</Button></span>
       </>}
     >
       <div className={styles.setPrice}>

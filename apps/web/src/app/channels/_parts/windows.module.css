@@ -21,6 +21,8 @@
 @media (max-width: 760px) {
   .cards, .fixRow { grid-template-columns: minmax(0, 1fr); }
   .fixHead { display: none; }
+  /* The names of the columns are gone there: each value says itself whose it is. */
+  .value[data-side]::before { content: attr(data-side); color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); }
   /* The tick takes a line of its own over the buttons. */
   .rule { flex: 1 1 100%; }
   .left li { grid-template-columns: 32px minmax(0, 1fr); }

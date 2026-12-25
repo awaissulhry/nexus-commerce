@@ -168,7 +168,7 @@ function ProductCardTitle({ data, context }: Pick<Cell, 'data' | 'context'>) {
   }
   return (
     <span className={shared.stack}>
-      <Link href={context.current.hrefOf(data.productId)} className="nds-cell-title-link" onClick={open}>{label}</Link>
+      <Link href={context.current.hrefOf(data.productId)} className={shared.cardLink} onClick={open}>{label}</Link>
       <span><SkuTag>{data.sku}</SkuTag></span>
     </span>
   )

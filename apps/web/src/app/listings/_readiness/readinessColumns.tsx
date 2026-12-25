@@ -59,7 +59,7 @@ import {
   listingColumnsShown,
   marketsLabel,
   messageWords,
-  onChannelShown,
+  checkedShown, onChannelShown,
   pinnedWords,
   priceWords,
   qtyWords,
@@ -140,7 +140,7 @@ export function ReadinessTreeCell(p: CellParams & { card?: boolean }) {
         <>
           {/* The SKU is always whole: it is what a person looks for. */}
           <span className={styles.skuWhole}><SkuTag>{data.sku}</SkuTag></span>
-          {isMemberRow(data) && data.isParentListing && <Tag title="The parent product’s own listing">Parent listing</Tag>}
+          {isMemberRow(data) && data.isParentListing && <Tag title="The parent product’s own listing">{p.card ? 'Parent' : 'Parent listing'}</Tag>}
           {/* The count is the way to the family's own page, in a new tab so the place in this list is kept. */}
           {variants > 0 && (
             <Link
@@ -484,7 +484,7 @@ export function readinessColumns(ctx: ReadinessGridContext, options: ReadinessCo
       colId: 'nextStep',
       headerName: 'Next step',
       // One store has few markets: the room goes to the words of the step.
-      width: scope === 'all' ? 178 : 240,
+      width: scope === 'all' ? 178 : scope === 'market' ? 196 : 240,
       minWidth: 160,
       ...sorting('nextStep'),
       cellClass: 'nds-ag-cell',
@@ -495,6 +495,7 @@ export function readinessColumns(ctx: ReadinessGridContext, options: ReadinessCo
       colId: 'checked',
       headerName: 'Checked',
       width: 104,
+      ...(checkedShown(scope, live) ? {} : { initialHide: true }),
       ...sorting('checked'),
       cellClass: 'nds-ag-cell',
       valueGetter: (v) => row(v)?.computedAt ?? null,
@@ -550,12 +551,12 @@ function listingColumnDefs(ctx: ReadinessGridContext, o: { scope: PageScope; col
       ...filter(gridFilterDef('set', { options: CHANNEL_STATE_OPTIONS.map((c) => ({ value: c.value, label: c.label })) })) },
     price: { ...base('price', 190), ...numericColumn, valueGetter: (v) => { const f = facts(v); return f ? priceWords(f) : null },
       cellRenderer: ListingPriceCell, ...filter(gridFilterDef('number')) },
-    qty: { ...base('qty', 120), ...numericColumn, valueGetter: (v) => facts(v)?.qty?.min ?? null, cellRenderer: ListingQtyCell,
+    qty: { ...base('qty', 108), ...numericColumn, valueGetter: (v) => facts(v)?.qty?.min ?? null, cellRenderer: ListingQtyCell,
       ...filter(gridFilterDef('number')) },
-    channelId: { ...base('channelId', 150), valueGetter: (v) => facts(v)?.externalId ?? null, cellRenderer: ListingChannelIdCell, ...filter(gridFilterDef('text')) },
-    lastPush: { ...base('lastPush', 150), valueGetter: (v) => { const f = facts(v); return f ? lastPushMeta(f.push)?.label ?? null : null }, cellRenderer: ListingLastPushCell },
-    synced: { ...base('synced', 120), valueGetter: (v) => facts(v)?.syncedOldest ?? null, cellRenderer: ListingSyncedCell },
-    messages: { ...base('messages', 170), ...numericColumn, valueGetter: (v) => { const f = facts(v); return f ? messageWords(f).total : null }, cellRenderer: ListingMessagesCell },
+    channelId: { ...base('channelId', 134), valueGetter: (v) => facts(v)?.externalId ?? null, cellRenderer: ListingChannelIdCell, ...filter(gridFilterDef('text')) },
+    lastPush: { ...base('lastPush', 134), valueGetter: (v) => { const f = facts(v); return f ? lastPushMeta(f.push)?.label ?? null : null }, cellRenderer: ListingLastPushCell },
+    synced: { ...base('synced', 104), valueGetter: (v) => facts(v)?.syncedOldest ?? null, cellRenderer: ListingSyncedCell },
+    messages: { ...base('messages', 156), ...numericColumn, valueGetter: (v) => { const f = facts(v); return f ? messageWords(f).total : null }, cellRenderer: ListingMessagesCell },
   }
   return o.columns.map((column) => defs[column])
 }

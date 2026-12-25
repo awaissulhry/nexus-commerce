@@ -10,24 +10,28 @@
  * thing again; this page never decides what is allowed on its own.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { Banner, Tabs, tabPanelProps } from '@/design-system/components'
-import { Button } from '@/design-system/primitives'
+import { Banner } from '@/design-system/components'
+import { Button, FilterChip } from '@/design-system/primitives'
 import { useProfileScope } from '@/app/_shared/ProfileScope'
+import { usePathname, useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { WORKSPACES_ENABLED } from '@/lib/workspaces/paths'
 import { AssortmentsPanel } from './AssortmentsPanel'
 import { IncomingPanel, OutgoingPanel } from './SharesPanels'
 import { BorrowPanel, LendPanel } from './StockPanels'
 import { sharingApi, SharingError, type Assortment, type Share } from './sharingApi'
 import type { Grant } from './stockPoolApi'
-import '../../profiles/profiles.css'
 import './sharing.css'
 
-type TabId = 'assortments' | 'outgoing' | 'incoming' | 'lend' | 'borrow'
+/** The five parts, each with its own address (`?part=lend`). */
+const PARTS = [['assortments', 'Assortments'], ['outgoing', 'Shared by this business'], ['incoming', 'Shared with this business'], ['lend', 'Stock you lend'], ['borrow', 'Stock you borrow']] as const
+type TabId = (typeof PARTS)[number][0]
 export type Access = { state: 'checking' } | { state: 'owner'; business: string } | { state: 'member'; business: string }
 
 export default function SharingClient() {
   const { activeProfile } = useProfileScope()
-  const [tab, setTab] = useState<TabId>('assortments')
+  const params = useSearchParams(), router = useRouter(), pathname = usePathname()
+  const tab: TabId = PARTS.find(([id]) => id === params.get('part'))?.[0] ?? 'assortments'
+  const setTab = (id: TabId) => router.replace(`${pathname}?part=${id}`, { scroll: false })
   const [assortments, setAssortments] = useState<Assortment[] | null>(null)
   const [shares, setShares] = useState<{ outgoing: Share[]; incoming: Share[] } | null>(null)
   const [grants, setGrants] = useState<{ lending: Grant[]; borrowing: Grant[] } | null>(null)
@@ -57,35 +61,25 @@ export default function SharingClient() {
   useEffect(() => { void load() }, [load])
 
   if (!WORKSPACES_ENABLED) {
-    return <div className="business-profiles"><Banner title="Businesses are not turned on">Shared products work between businesses.</Banner></div>
+    return <div className="shared-products"><Banner title="Businesses are not turned on">Shared products work between businesses.</Banner></div>
   }
 
   if (denied) {
-    return <div className="business-profiles shared-products">
+    return <div className="shared-products">
       <Banner tone="info" title="Shared products are not available to you here">Ask an owner of {activeProfile?.name ?? 'this business'} for access to business settings.</Banner>
     </div>
   }
 
-  const tabs = [
-    { id: 'assortments', label: 'Assortments', count: assortments?.length ?? null },
-    { id: 'outgoing', label: 'Shared by this business', count: shares?.outgoing.length ?? null },
-    { id: 'incoming', label: 'Shared with this business', count: shares?.incoming.length ?? null },
-    { id: 'lend', label: 'Stock you lend', count: grants?.lending.length ?? null },
-    { id: 'borrow', label: 'Stock you borrow', count: grants?.borrowing.length ?? null },
-  ]
+  const counts: Record<TabId, number | undefined> = {
+    assortments: assortments?.length, outgoing: shares?.outgoing.length, incoming: shares?.incoming.length, lend: grants?.lending.length, borrow: grants?.borrowing.length,
+  }
 
-  return <div className="business-profiles shared-products">
-    <header className="business-profiles-heading">
-      <div>
-        <h2>{activeProfile?.name ?? 'Shared products'}</h2>
-        <p>Share products and stock with your other businesses. Copy the products they share with you, and sell from the stock they lend you.</p>
-      </div>
-    </header>
+  return <div className="shared-products">
     {access.state === 'member' && <Banner tone="info" title="You can view shared products and stock here">Only an owner of {access.business} can create assortments, share them, lend stock, answer offers, copy products or switch a product's stock.</Banner>}
-    {error && <Banner tone="danger" title="Shared products could not be loaded" action={<Button onClick={() => { void load() }}>Try again</Button>}>{error}</Banner>}
-    <Tabs ariaLabel="Shared products" idBase="shared-products" overflow="scroll" tabs={tabs} active={tab} onChange={(id) => setTab(id as TabId)} />
+    {error && <Banner tone="danger" title="Shared products could not be loaded" action={<Button size="sm" onClick={() => { void load() }}>Try again</Button>}>{error}</Banner>}
+    <div className="shared-products-chips" role="group" aria-label="Part of shared products">{PARTS.map(([id, label]) => <FilterChip key={id} pressed={tab === id} count={counts[id] ?? (error ? '—' : '…')} onClick={() => setTab(id)}>{label}</FilterChip>)}</div>
     {/* After a failed load the banner says what happened; a panel saying "Loading…" beside it would not be true. */}
-    {!(error && (!assortments || !shares || !grants)) && <div {...tabPanelProps('shared-products', tab)} className="shared-products-panel">
+    {!(error && (!assortments || !shares || !grants)) && <div className="shared-products-panel" data-wide={tab === 'incoming' || tab === 'borrow' || undefined}>
       {tab === 'assortments' && <AssortmentsPanel access={access} assortments={assortments} shares={shares} onChanged={load} onShared={async () => { await load(); setTab('outgoing') }} />}
       {tab === 'outgoing' && <OutgoingPanel access={access} assortments={assortments} shares={shares?.outgoing ?? null} onChanged={load} onCreateAssortment={() => setTab('assortments')} />}
       {tab === 'incoming' && <IncomingPanel access={access} shares={shares?.incoming ?? null} onChanged={load} />}

@@ -13,10 +13,7 @@ import { memo, useCallback, useMemo, useState, type ComponentProps, type ReactNo
 import { ChevronDown, ListChecks, MessageSquareReply, Search, UserPlus } from 'lucide-react'
 import { CardsOnPhone } from '@/app/marketing/reviews/_shell/CardsOnPhone'
 import type { GridCardListProps } from '@/design-system/grid/card-list'
-import {
-  Banner, Card, EmptyState, Field, HoverCard, Listbox, Menu, MetricStrip, Modal, PerformanceGraph, StarRating, useToast,
-  type ChartSeries, type MenuItemDef,
-} from '@/design-system/components'
+import { Banner, Card, EmptyState, Field, HoverCard, Listbox, Menu, MetricStrip, Modal, PerformanceGraph, StarRating, useToast, useNarrow, type ChartSeries, type MenuItemDef } from '@/design-system/components'
 import {
   GridCard, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, GridToolbar, NexusGrid, SelectionLabel, gridGeometry,
   type ColDef, type GridApi, type ICellRendererParams,
@@ -336,6 +333,7 @@ function FeedbackList({ lock, period, sections, busy, canManage, me, onRetry }: 
   const links = lockedLinks(lock, period)
   const truncated = list && list.total > rows.length
 
+  const narrow = useNarrow()
   const bulkButtons = EBAY_BULK.map((action) => {
     const Icon = BULK_ICON[action]
     const held = action === 'responded'
@@ -367,7 +365,7 @@ function FeedbackList({ lock, period, sections, busy, canManage, me, onRetry }: 
                 </>
               )}
             >
-              {ticked.length > 0 ? (
+              {ticked.length > 0 && !narrow ? (
                 <GridSelectionActions>
                   {bulkButtons}
                   <Button size="sm" variant="link" onClick={clear}>Clear</Button>
@@ -395,7 +393,7 @@ function FeedbackList({ lock, period, sections, busy, canManage, me, onRetry }: 
           {!list ? (
             <div className={s.pad}><Skeleton height={200} /></div>
           ) : (
-            <CardsOnPhone<InboxRow> label="Feedback on eBay" rows={rowData} rowId={(r) => r.id} columns={columnDefs} context={context} empty={noRowsParams} fields={CARD_FIELDS} ticked={{ ids: ticked.map((r) => r.id), onChange: (ids) => setTicked(rows.filter((r) => ids.includes(r.id))) }}>
+            <CardsOnPhone<InboxRow> label="Feedback on eBay" rows={rowData} rowId={(r) => r.id} columns={columnDefs} context={context} empty={noRowsParams} fields={CARD_FIELDS} ticked={{ ids: ticked.map((r) => r.id), onChange: (ids) => setTicked(rows.filter((r) => ids.includes(r.id))), actions: bulkButtons }}>
             <NexusGrid<InboxRow>
               domLayout="autoHeight"
               rows="media"

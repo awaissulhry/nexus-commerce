@@ -147,7 +147,7 @@ export function OrderWindow(props: OrderWindowProps) {
   if (!order) {
     lead = error ? <NextStepHero tone="danger" icon="alert" title={status === 404 ? 'This order is not here' : 'This order could not be read'} description={error} action={status === 404 ? undefined : <Button variant="primary" touch={narrow} onClick={() => void refresh()}>Try again</Button>} /> : (
       // As high as what comes, so that nothing moves when it is read: the next step, and the row of buttons.
-      <div className={s.lead}><NextStepHero loading labels={{ reading: 'Reading the order…' }} />{!narrow && <Skeleton width="70%" height={28} />}</div>
+      <div className={s.lead}><NextStepHero loading labels={{ reading: 'Reading the order…' }} /><Skeleton width={narrow ? '100%' : '70%'} height={narrow ? 44 : 28} /></div>
     )
   } else {
     lead = (

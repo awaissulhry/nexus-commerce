@@ -136,7 +136,7 @@ export function Invitation({ lang: first, kind }: { lang: TeamLang; kind: 'busin
           <>
             <Input fieldClassName={s.hiddenFile} type="text" name="username" autoComplete="username" value={invited.email} readOnly tabIndex={-1} aria-hidden />
             <Field label={w.invite.name} error={problem?.field === 'name' ? problem.words : undefined}><Input touch name="name" autoComplete="name" maxLength={100} required={kind === 'business'} value={name} onChange={(e) => { setName(e.target.value); setProblem(null) }} /></Field>
-            <Field label={w.invite.pass} hint={w.reset.long} error={problem?.field === 'password' ? problem.words : undefined}><PasswordInput touch name="new-password" autoComplete="new-password" minLength={PASSWORD_MIN} maxLength={512} required labels={{ show: w.in.show }} value={password} onChange={(e) => { setPassword(e.target.value); setProblem(null) }} /></Field>
+            <Field label={w.invite.pass} hint={problem?.field === 'password' ? undefined : w.reset.long} error={problem?.field === 'password' ? problem.words : undefined}><PasswordInput touch name="new-password" autoComplete="new-password" minLength={PASSWORD_MIN} maxLength={512} required labels={{ show: w.in.show }} value={password} onChange={(e) => { setPassword(e.target.value); setProblem(null) }} /></Field>
             {button(fill(w.invite.join, { shop: to }))}
             <Button asChild variant="link" touch className={s.link}><a href={kind === 'business' ? '/login?next=%2Faccept-workspace-invite' : '/login'}>{w.invite.have}</a></Button>
           </>

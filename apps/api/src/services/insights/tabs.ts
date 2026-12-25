@@ -104,6 +104,12 @@ async function notCompared({ period, filter }: Asked): Promise<string | null> {
   return rows.some((r) => !filter.markets.length || filter.markets.includes(marketOf(r.marketplace, null))) ? day : null
 }
 
+/** Paid labels of cancelled orders that count as shipping: how many, what they cost, how many the carrier has not answered, how many have no known price (in no sum). null = none. */
+function cancelledLabelsOf({ cancelledLabels = [] }: Pick<Book, 'cancelledLabels'>) {
+  const labels = (of: (l: (typeof cancelledLabels)[number]) => boolean) => new Set(cancelledLabels.filter(of).map((l) => l.shipmentId)).size
+  return cancelledLabels.length ? { labels: labels(() => true), eur: cancelledLabels.reduce((n, l) => n + (l.eur ?? 0), 0), open: labels((l) => l.open), notKnown: labels((l) => l.eur === null) } : null
+}
+
 async function aboutOf(ask: Asked, book: Book, ctx: Reading, money: boolean) {
   const t = total(book)
   const inChannels = ask.filter.channels.length ? Prisma.sql`AND o.channel::text IN (${Prisma.join([...ask.filter.channels])})` : Prisma.empty
@@ -132,6 +138,7 @@ async function aboutOf(ask: Asked, book: Book, ctx: Reading, money: boolean) {
       parts: { fees: howOf(t.fees), shipping: howOf(t.shipping), ads: howOf(t.ads), goods: howOf(t.goods) },
       ordersWithoutShippingCost: orders((l, i) => !l.apart && book.costs[i].shippingHow === 'NOT_KNOWN'),
       sizesWithoutCost: withoutCost(book).size,
+      cancelledLabels: cancelledLabelsOf(book),
       ads: { through: book.ads.amazonThrough, missingDays: book.ads.missingDays, leftOut: book.ads.leftOut, failed: book.ads.failed },
     } : {}),
   }
@@ -343,7 +350,8 @@ export const withoutCosts = <T extends { notSold: Array<{ asleep: number | null 
 /** Why a product loses money, in few words; null when it does not. */
 export function lossWhy(t: Pick<Totals, 'profit' | 'sales' | 'refunds' | 'refundedOrders' | 'orders' | 'ads' | 'goods' | 'fees' | 'shipping' | 'returnLabels'>): string | null {
   if (t.profit === null || t.profit >= 0) return null
-  if (!t.sales) return t.refunds ? 'Loss: only refunds in these days' : 'Loss: only ads in these days'
+  // Nothing sold, and all the same it cost something: the biggest of the three.
+  if (!t.sales) return `Loss: only ${([['refunds', t.refunds], ['ads', t.ads.eur], ['labels', t.shipping.eur + t.returnLabels.eur]] as Array<[string, number]>).sort((a, b) => b[1] - a[1])[0][0]} in these days`
   const share = (eur: number) => Math.round((eur / t.sales) * 100)
   if (t.refunds && t.profit + t.refunds >= 0) return `Loss: ${t.refundedOrders} of ${t.orders} back`
   if (t.ads.eur && t.profit + t.ads.eur >= 0) return `Loss: ads take ${share(t.ads.eur)} %`

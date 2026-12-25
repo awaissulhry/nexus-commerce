@@ -297,7 +297,7 @@ export function NewInboundDialog({ open, onClose, onCreated, warehouses, held }:
         ))}
         <div role="row" className={s.tr}>
           <span role="cell" className={s.searchCell}>
-            <Input size="sm" type="search" fieldClassName={s.cellInput} aria-label={CREATE_WORDS.find} placeholder={CREATE_WORDS.find} leadingIcon={<Search size={13} aria-hidden />}
+            <Input size="sm" type="search" fieldClassName={s.cellInput} aria-label={CREATE_WORDS.find} placeholder={narrow ? CREATE_WORDS.findShort : CREATE_WORDS.find} leadingIcon={<Search size={13} aria-hidden />}
               value={query} onChange={(e) => { setEntered(false); setQuery(e.target.value) }}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setEntered(true) } }} />
           </span>

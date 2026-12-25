@@ -159,7 +159,7 @@ describe('row words', () => {
   it('a missing shipment', () => {
     const v = missingRowView(missing(), NOW)
     expect(v.status).toEqual({ label: 'Not sent', tone: 'warning', sub: 'Delivered · no upload' })
-    expect(v.a).toEqual({ text: 'Mon 7 Dec 17:20', sub: 'shipped, no upload row' })
+    expect(v.a).toEqual({ text: 'Mon 7 Dec 17:20', sub: 'no upload yet' })
     expect(v.carrier).toBe('Manual carrier · PostNL')
     expect(v.orderSub).toBe('Shopify')
     expect(v).toMatchObject({ canSend: true, canRetry: false, hasDetails: false, lines: [] })

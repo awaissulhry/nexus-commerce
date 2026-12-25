@@ -10,6 +10,8 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 
 export const LABEL_STILL_PAID = 'Cancelled, the label is still paid'
+/** Part of its reason when the carrier gave no answer: the money can still come back. */
+export const NOBODY_KNOWS_YET = 'did not answer, so nobody knows if the label is void'
 export const stillPaidWhere = { status: 'CANCELLED' as const, heldReason: { startsWith: LABEL_STILL_PAID } }
 /** Its opposite, written out: a NOT would be "unknown" for an empty reason. */
 export const notStillPaidWhere = { OR: [{ status: { not: 'CANCELLED' as const } }, { heldReason: null }, { NOT: { heldReason: { startsWith: LABEL_STILL_PAID } } }] }

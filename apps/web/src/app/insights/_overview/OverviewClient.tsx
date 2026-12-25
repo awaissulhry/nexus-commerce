@@ -17,6 +17,8 @@ import { count, euros, euros0, NO_RATE, noRateWhy, NOT_KNOWN, ownMoney, pct, plu
 import { About } from '../_parts/About'
 import { InsightsPage } from '../_parts/InsightsPage'
 import { Box, Change, Euros, ProductLine, productHref, Unknown } from '../_parts/parts'
+import { Hidden } from '../../_shared/hidden/Hidden'
+import { HIDDEN_WHY } from '../../_shared/hidden/hiddenMoney'
 import { useAddress, useInsights } from '../_shell/InsightsShell'
 import { DayChart } from './DayChart'
 import { DayInShort } from './DayInShort'
@@ -45,7 +47,11 @@ function tilesOf(o: OverviewAnswer, phone: boolean): Metric[] {
   const orders = tile('Orders', t.orders, count, 'up', (d) => d.orders, phone ? `${plural(t.pieces.now ?? 0, 'piece')}` : undefined)
   const pieces = tile('Pieces', t.pieces, count, 'up', (d) => d.pieces)
   const refunds = tile('Refunds', t.refunds, tileEuros, 'down', (d) => d.refunds)
-  if (!t.profit || !t.ads || !t.margin) return phone ? [sales, orders, refunds] : [sales, orders, pieces, refunds]
+  if (!t.profit || !t.ads || !t.margin) {
+    // The server keeps the profit back from this person: it stands where it would stand, and says so.
+    const hidden: Metric = { label: 'Profit', value: <Hidden />, hint: 'ask an owner', title: HIDDEN_WHY }
+    return phone ? [sales, orders, refunds, hidden] : [sales, orders, pieces, refunds, hidden]
+  }
   const ads = tile('Ads', t.ads, tileEuros, 'down', (d) => d.ads ?? 0)
   const profit = tile('Profit', t.profit, tileEuros, 'up', (d) => d.profit ?? null)
   const { now: margin, before: marginBefore, points } = t.margin

@@ -60,7 +60,7 @@ export function OrderTags({ channel, market, fulfilment, prime, business, paymen
       {payment && <span className={s.state}><TipTag tone={payment === 'NOT_PAID' ? 'warning' : 'neutral'} label={ORDER_PAYMENT_WORDS[payment]} tip={PAYMENT_TIP[payment]} /></span>}
       {state && <span className={s.state}>{state}</span>}
       {!hideChannel && <span>{channelWords(channel, market)}</span>}
-      {f && <Tag tone="neutral" title={fulfilmentTitle(f)}>{f}</Tag>}
+      {f && <Tag tone="neutral" className={f.length > 5 ? s.long : s.short} title={fulfilmentTitle(f)}>{f}</Tag>}
       {prime && <TipTag tone="info" label="Prime" tip={PRIME_TIP} />}
       {business && <TipTag tone="neutral" label="Business" tip={BUSINESS_TIP} />}
       {gift && channel === 'ETSY' && <TipTag tone="info" label="Gift" tip={GIFT_TIP} />}

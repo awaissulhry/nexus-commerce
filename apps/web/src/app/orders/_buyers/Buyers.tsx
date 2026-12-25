@@ -212,7 +212,7 @@ export function Buyers() {
       {!narrow && amazon && <span className={s.push}>{amazon}</span>}
     </div>
   )
-  const search = <Input ref={box} size={narrow ? 'md' : 'sm'} type="search" leadingIcon={<Search size={14} aria-hidden />} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Name, e-mail or order" aria-label="Search buyers" />
+  const search = <Input ref={box} size={narrow ? 'md' : 'sm'} type="search" leadingIcon={<Search size={14} aria-hidden />} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={narrow ? 'Name or order' : 'Name, e-mail or order'} aria-label="Search buyers" />
   const bar = <FilterBar layout="chips" dimensions={dims} sort={{ options: BUYER_SORTS.map((id) => ({ value: id, label: SORT_WORDS[id], short: SHORT_SORT[id] })), value: at.sort, onChange: (next) => go({ sort: next as BuyerSort }) }} activeCount={active} onClear={active ? () => go({ channel: '', country: '', tags: '' }) : undefined} />
 
   let nothing: React.ReactNode = null

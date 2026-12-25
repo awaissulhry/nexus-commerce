@@ -1649,6 +1649,8 @@ export async function applyProductBulkEdits(input: ProductBulkInput, context: Pr
     if (capErr) warnings.push({ id: c.id, field: c.field, warning: capErr })
     validated.push({ id: c.id, field: c.field, value, cascade: !!c.cascade, target: c.target })
   }
+  // What was wrong with a change itself never came into `validated`; what is refused from here on did.
+  const wrongFromTheStart = errors.length
 
   // Pre-validate SKU uniqueness — catches conflicts before the transaction
   // so the user gets a clear "SKU already in use" error rather than a
@@ -3493,7 +3495,7 @@ export async function applyProductBulkEdits(input: ProductBulkInput, context: Pr
     const auditActor = context.userId ?? currentFormulaWrite(context.formulaWriteToken)?.userId ?? null
     // 2026-12-25 — a change that was refused (a price of 0, a stock below the reserved pieces) did not happen: the history does
     // not say so. The operation row above keeps it with its reason. With several places the refusal can be about one of them.
-    const refused = new Set(errors.map(e => `${e.id}\u0000${e.field}`))
+    const refused = new Set(errors.slice(wrongFromTheStart).map(e => `${e.id}\u0000${e.field}`))
     const happened = validated.filter(v => !refused.has(`${v.id}\u0000${v.field}`) || (v.target === 'channel' && effectiveContexts.length > 1))
     await writeBulkEditReceipts([{ operationId: bulkOp.id, changes: happened }], {
       userId: auditActor, ip: context.ip, capturePrevious, priorById, contexts: effectiveContexts, accounts: connFor,

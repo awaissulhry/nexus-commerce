@@ -656,7 +656,8 @@ export async function insightsProductDetail(productId: string, input: { channel?
   }
   for (const r of s.now) put(r, 'now')
   for (const r of s.before) put(r, 'before')
-  const listingMarket = (m: string | null) => (m && m.toUpperCase() !== 'DEFAULT' ? m.toUpperCase() : null)
+  // "GLOBAL" is what a channel without markets stores (Shopify, Etsy): no market to name.
+  const listingMarket = (m: string | null) => (m && !['DEFAULT', 'GLOBAL'].includes(m.toUpperCase()) ? m.toUpperCase() : null)
   const amazonMarkets = new Set<string>([
     ...listings.filter((l) => l.channel.toUpperCase() === 'AMAZON' && listingMarket(l.marketplace)).map((l) => listingMarket(l.marketplace)!),
     ...insightRows.map((r) => r.marketplace.toUpperCase()),

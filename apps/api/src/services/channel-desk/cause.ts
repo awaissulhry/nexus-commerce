@@ -130,3 +130,12 @@ export function causeWords(cause: Cause, channel: string, count: CauseCount): { 
 
 /** The inner number of an account says nothing to a person: "Connection cmx81… has no credentials" is "this account has no credentials". */
 export const withoutNumbers = (text: string): string => text.replace(/\b(?:Channel)?Connection [\w-]{6,}(?= (?:is|has|not)\b)/g, 'this account')
+
+/** What a job says of itself, for a person: "manual scheduled=0 due=2 sent=0 tooEarly=1" is "Due 2, too early 1". Only zeros: "Nothing to do". */
+export function jobSays(text: string): string {
+  const plain = text.replace(/^manual (?=\w+=)/, '').replace(/(\w)\(s\)/g, '$1s')
+  if (!/(?:^|\s)[A-Za-z][\w-]*=\S/.test(plain)) return plain
+  const words = (key: string) => key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[-_]+/g, ' ').toLowerCase()
+  const said = plain.split(/\s+(?=[A-Za-z][\w-]*=)/).map((part) => /^([A-Za-z][\w-]*)=(.*)$/.exec(part)).filter((m): m is RegExpExecArray => !!m && !/^(?:0|false|none|null|undefined)?$/.test(m[2])).map((m) => (m[2] === 'true' ? words(m[1]) : `${words(m[1])} ${m[2]}`)).join(', ')
+  return said ? said.charAt(0).toUpperCase() + said.slice(1) : 'Nothing to do'
+}

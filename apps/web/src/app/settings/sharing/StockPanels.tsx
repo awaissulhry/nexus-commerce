@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Banner, Card, EmptyState, Field, KeyValue, Listbox, Modal } from '@/design-system/components'
-import { Button, CheckboxCard, Pill } from '@/design-system/primitives'
+import { Button, CheckboxCard, Pill, Skeleton } from '@/design-system/primitives'
 import { useProfileScope } from '@/app/_shared/ProfileScope'
 import { useProfileDirectory } from '@/lib/workspaces/profile-directory'
 import type { Access } from './SharingClient'
@@ -24,13 +24,13 @@ export function LendPanel({ access, grants, onChanged }: { access: Access; grant
   const [offering, setOffering] = useState(false)
   const [pending, setPending] = useState<Pending | null>(null)
   const owner = access.state === 'owner'
-  if (!grants) return <p role="status">Loading shared stock…</p>
+  if (!grants) return <Skeleton width="100%" height={96} />
   return <>
-    {owner && <div className="business-profile-actions"><Button variant="primary" onClick={() => setOffering(true)}>Lend stock</Button></div>}
+    {owner && <div className="shared-products-actions"><Button size="sm" variant="primary" onClick={() => setOffering(true)}>Lend stock</Button></div>}
     {grants.length === 0 && <EmptyState title="This business lends no stock"
       description="Lend the stock of one or more warehouses to another business you belong to. Its listings then sell from the same stock as yours: one number, never two." />}
     {grants.map((grant) => <GrantCard key={grant.id} grant={grant} side="lender"
-      actions={owner ? lenderActions(grant).map((action) => <Button key={action} variant={action === 'end' ? 'danger-outline' : 'secondary'}
+      actions={owner ? lenderActions(grant).map((action) => <Button key={action} size="sm" variant={action === 'end' ? 'danger-outline' : 'secondary'}
         onClick={() => setPending({ grant, action })}>{lenderActionLabel(grant, action)}</Button>) : []} />)}
     {offering && <OfferStockModal onClose={() => setOffering(false)} onOffered={async () => { setOffering(false); await onChanged() }} />}
     {pending && <GrantActionModal pending={pending} onClose={() => setPending(null)} onDone={async () => { setPending(null); await onChanged() }} />}
@@ -41,14 +41,14 @@ export function BorrowPanel({ access, grants, onChanged }: { access: Access; gra
   const [pending, setPending] = useState<Pending | null>(null)
   const [reviewing, setReviewing] = useState<Grant | null>(null)
   const owner = access.state === 'owner'
-  if (!grants) return <p role="status">Loading shared stock…</p>
+  if (!grants) return <Skeleton width="100%" height={96} />
   return <>
     {grants.length === 0 && <EmptyState title="This business borrows no stock"
       description="When another business lends you its stock, the offer appears here. You then choose which products sell from it." />}
     {grants.map((grant) => <GrantCard key={grant.id} grant={grant} side="borrower"
       actions={owner ? [
-        ...(grant.status === 'pending' ? [<Button key="review" variant="primary" onClick={() => setReviewing(grant)}>Review offer</Button>] : []),
-        ...(['active', 'paused'].includes(grant.status) ? [<Button key="leave" variant="danger-outline" onClick={() => setPending({ grant, action: 'leave' })}>{borrowerActionLabel('leave')}</Button>] : []),
+        ...(grant.status === 'pending' ? [<Button key="review" size="sm" variant="primary" onClick={() => setReviewing(grant)}>Review offer</Button>] : []),
+        ...(['active', 'paused'].includes(grant.status) ? [<Button key="leave" size="sm" variant="danger-outline" onClick={() => setPending({ grant, action: 'leave' })}>{borrowerActionLabel('leave')}</Button>] : []),
       ] : []}>
       {['active', 'paused'].includes(grant.status) && <PoolProductsSection grant={grant} canAct={owner} onChanged={onChanged} />}
     </GrantCard>)}
@@ -67,7 +67,7 @@ function GrantCard({ grant, side, actions, children }: { grant: Grant; side: 'le
         { label: 'Warehouses', value: warehousesWords(grant), hint: side === 'lender' ? 'fixed at the offer' : `${grant.ownerWorkspaceName}'s warehouses` },
         { label: 'Products using it', value: count(grant.linkedProducts, 'product'), hint: side === 'lender' ? `in ${grant.workspaceName}` : 'in this business' },
       ]} />
-      {actions.length > 0 && <div className="business-profile-actions">{actions}</div>}
+      {actions.length > 0 && <div className="shared-products-actions">{actions}</div>}
       {children}
     </div>
   </Card>
@@ -119,11 +119,11 @@ function GrantActionModal({ pending, onClose, onDone }: { pending: Pending; onCl
   return <Modal open onClose={() => { if (!busy) onClose() }} size="md" title={`${label}: ${isLender ? grant.workspaceName : grant.ownerWorkspaceName}`}
     footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button>
       {ready && <Button variant={destructive ? 'danger' : 'primary'} disabled={busy} onClick={() => { void run() }}>{busy ? 'Saving…' : label}</Button>}</>}>
-    <div className="business-profile-form">
+    <div className="shared-products-form">
       {error && <Banner tone="danger">{error}</Banner>}
       <p>{isLender ? lenderConsequence(grant, action) : borrowerConsequence(grant, action)}</p>
       {needsImpact && !impact && !impactError && <p role="status" className="shared-products-note">Working out what changes on the listings…</p>}
-      {impactError && <Banner tone="danger" action={<Button onClick={() => { void loadImpact() }}>Try again</Button>}>{impactError} Nothing is changed until it can be shown.</Banner>}
+      {impactError && <Banner tone="danger" action={<Button size="sm" onClick={() => { void loadImpact() }}>Try again</Button>}>{impactError} Nothing is changed until it can be shown.</Banner>}
       {impact && <div>
         <p className="shared-products-note">What happens to {isLender ? grant.workspaceName : 'this business'}’s listings:</p>
         <ul className="shared-stock-impact">{impactLines(impact, isLender ? grant.workspaceName : 'this business').map((line) => <li key={line}>{line}</li>)}</ul>
@@ -135,7 +135,7 @@ function GrantActionModal({ pending, onClose, onDone }: { pending: Pending; onCl
 function ReviewStockOfferModal({ grant, onClose, onAnswer }: { grant: Grant; onClose: () => void; onAnswer: (action: 'accept' | 'decline') => void }) {
   return <Modal open onClose={onClose} size="md" title={`Stock offered by ${grant.ownerWorkspaceName}`}
     footer={<><Button onClick={onClose}>Close</Button><span className="shared-products-footer-gap" /><Button variant="danger-outline" onClick={() => onAnswer('decline')}>Decline</Button><Button variant="primary" onClick={() => onAnswer('accept')}>Accept</Button></>}>
-    <div className="business-profile-form">
+    <div className="shared-products-form">
       <KeyValue items={[
         { label: 'Offered by', value: grant.ownerWorkspaceName },
         { label: 'Warehouses', value: warehousesWords(grant) },
@@ -186,22 +186,22 @@ function OfferStockModal({ onClose, onOffered }: { onClose: () => void; onOffere
   return <Modal open onClose={() => { if (!busy) onClose() }} size="lg" title="Lend stock"
     subtitle="An owner of the other business must accept. Its owners then choose which products use your stock."
     footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form={formId} disabled={busy}>{busy ? 'Sending…' : borrowerName ? `Offer to ${borrowerName}` : 'Send offer'}</Button></>}>
-    <form id={formId} className="business-profile-form" onSubmit={submit} aria-busy={busy}>
+    <form id={formId} className="shared-products-form" onSubmit={submit} aria-busy={busy}>
       {error && <Banner tone="danger">{error}</Banner>}
       <Field label="Lend to" required hint="Businesses you belong to. You cannot lend to this business itself.">
         <Listbox value={borrower} onChange={setBorrower} emptyLabel={directory.loading ? 'Loading businesses…' : 'Choose a business'} disabled={busy} width="100%" searchable
           searchPlaceholder="Search businesses"
           options={businesses.map((profile) => ({ value: profile.id, label: profile.name, trailing: profile.isOwner ? 'You are an owner' : undefined }))} />
       </Field>
-      {directory.error && <Banner tone="danger" action={<Button onClick={() => { void directory.refresh() }}>Try again</Button>}>{directory.error}</Banner>}
+      {directory.error && <Banner tone="danger" action={<Button size="sm" onClick={() => { void directory.refresh() }}>Try again</Button>}>{directory.error}</Banner>}
       {!directory.loading && !directory.error && businesses.length === 0 && <Banner tone="info" title="No other business">
         You belong to no other business. Create one on the businesses page, then lend stock to it.
       </Banner>}
-      <fieldset className="business-profile-form shared-products-fieldset">
+      <fieldset className="shared-products-form shared-products-fieldset">
         <legend>Warehouses to lend</legend>
         <p>The other business sells from the stock of these warehouses, with you: one number, never two. Amazon FBA stock is never lent.</p>
-        {loadError && <Banner tone="danger" action={<Button onClick={() => { void loadWarehouses() }}>Try again</Button>}>{loadError}</Banner>}
-        {!warehouses && !loadError && <p role="status" className="shared-products-note">Loading your warehouses…</p>}
+        {loadError && <Banner tone="danger" action={<Button size="sm" onClick={() => { void loadWarehouses() }}>Try again</Button>}>{loadError}</Banner>}
+        {!warehouses && !loadError && <Skeleton width="100%" height={96} />}
         {warehouses && warehouses.length === 0 && <Banner tone="info">This business has no active warehouse to lend.</Banner>}
         {warehouses && warehouses.length > 0 && <div className="shared-products-groups">
           {warehouses.map((w) => <CheckboxCard key={w.id} checked={chosen.includes(w.id)} selected={chosen.includes(w.id)} disabled={busy}

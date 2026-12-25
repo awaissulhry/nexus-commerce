@@ -99,9 +99,9 @@ export function AllReturns() {
     const cell = (draw: (row: ReturnRow) => React.ReactNode) => ({ data }: Cell) => (data ? <>{draw(data)}</> : null)
     const all: Record<string, ColDef<ReturnRow>> = {
       return: { ...still, colId: 'return', headerName: 'Return', width: 150, cellRenderer: cell((row) => <NumberCell row={row} now={nowRef.current} />) },
-      item: { ...still, colId: 'item', headerName: 'Product', flex: 1, minWidth: 168, cellRenderer: cell((row) => <ProductCell row={row} />) },
+      item: { ...still, colId: 'item', headerName: 'Product', flex: 1, minWidth: 166, cellRenderer: cell((row) => <ProductCell row={row} />) },
       buyer: { ...still, colId: 'buyer', headerName: 'Buyer and order', flex: 0.5, minWidth: 146, maxWidth: 190, cellRenderer: cell((row) => <BuyerCell row={row} />) },
-      why: { ...still, colId: 'why', headerName: 'Why', flex: 0.7, minWidth: 112, cellRenderer: cell((row) => <WhyCell row={row} />) },
+      why: { ...still, colId: 'why', headerName: 'Why', flex: 0.7, minWidth: 114, cellRenderer: cell((row) => <WhyCell row={row} />) },
       step: { ...still, colId: 'step', headerName: 'Step', width: 144, cellRenderer: cell((row) => <StepPill row={row} />) },
       goods: { ...still, colId: 'goods', headerName: 'The goods', ...FACT_WIDTH.goods, cellRenderer: cell((row) => <GoodsCell row={row} />) },
       money: { ...still, colId: 'money', headerName: 'The money', ...FACT_WIDTH.money, cellRenderer: cell((row) => <MoneyCell row={row} />) },

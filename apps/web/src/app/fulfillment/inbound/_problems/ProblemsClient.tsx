@@ -549,7 +549,7 @@ function Problems() {
       type="search"
       fieldClassName={phone ? s.phoneSearch : undefined}
       aria-label="Search reference, PO number, SKU or words"
-      placeholder={phone ? 'Search ref, PO, SKU' : 'Search ref, PO, SKU, words'}
+      placeholder={phone ? 'Ref, PO or SKU' : 'Search ref, PO, SKU, words'}
       leadingIcon={<Search size={phone ? 15 : 13} aria-hidden />}
       value={searchDraft}
       onChange={(e) => setSearchDraft(e.target.value)}

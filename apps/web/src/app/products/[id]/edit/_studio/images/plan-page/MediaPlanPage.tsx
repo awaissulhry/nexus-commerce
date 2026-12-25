@@ -305,6 +305,7 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
   const phoneNote = narrow && (note.strong || note.text) ? <p className={s.phoneNote}>{note.strong && <b>{note.strong} </b>}{note.text}</p> : null, noteFirst = note.pill?.tone === 'danger'
   const alerts = d?.targetable && !d.accountActive ? <Banner tone="warning" title="This account is paused">You can set its photos. Connect the account again to publish them.</Banner> : null
   const uploads = [
+    narrow && moving > 0 && win !== 'upload' && <Banner key="moving" tone="info" title={`${items.length - moving} of ${items.length} photo${items.length === 1 ? ' is' : 's are'} in`} action={<Button className={touch.finger} size="sm" variant="secondary" onClick={() => openUpload()}>Look</Button>}>The upload goes on by itself.</Banner>,
     stopped > 0 && !moving && win !== 'upload' && <Banner key="stopped" tone="warning" title={`${stopped} photo${stopped === 1 ? '' : 's'} did not come in`} action={<Button className={touch.finger} size="sm" variant="secondary" onClick={() => openUpload()}>Look</Button>}>The upload window says why. You can try again there, or leave {stopped === 1 ? 'it' : 'them'} out.</Banner>,
     waiting > 0 && !moving && win !== 'upload' && <Banner key="waiting" tone="info" title={`${waiting} photo${waiting === 1 ? '' : 's'} came in and wait${waiting === 1 ? 's' : ''} for a place`} action={<Button className={touch.finger} size="sm" variant="secondary" onClick={() => openUpload()}>Choose a place</Button>}>They are in the library already.</Banner>,
   ]
@@ -344,7 +345,8 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
     <div className={s.shell} data-narrow={narrow || undefined}>
       {narrow ? <div className={s.phoneTop} role="toolbar" aria-label="Photo tools">
         <div><Listbox size="md" width="100%" className={s.bigPick} ariaLabel="Place" value={line.id} onChange={pickLine} options={choice} /><PlaceNote short note={note} onAct={act} /></div>
-        <div><Button size="sm" variant="secondary" touch onClick={() => setDrawer(true)}><Images size={14} aria-hidden />Library · {read.library.length}</Button><Button size="sm" variant="secondary" touch heldReason={editHeld} onClick={() => openUpload()}><Upload size={14} aria-hidden />{uploadLabel}</Button>{undo}</div>
+        {/* No count on Upload here: four controls fill the row, and the banner below says how many wait or are on their way. */}
+        <div><Button size="sm" variant="secondary" touch onClick={() => setDrawer(true)}><Images size={14} aria-hidden />Library · {read.library.length}</Button><Button size="sm" variant="secondary" touch heldReason={editHeld} onClick={() => openUpload()} aria-label={uploadLabel}><Upload size={14} aria-hidden />Upload</Button>{undo}</div>
       </div> : <div className={s.tools} role="toolbar" aria-label="Photo tools">
         <h2 className={s.toolsTitle}>Media</h2><span className={s.toolsSub}>{familyWords(read)}</span>{varyBy}<span className={s.grow} />{undo}<ToolbarDivider />{more}
         {!wide && <Button className={touch.finger} size="sm" variant="secondary" onClick={() => setDrawer(true)}><Images size={14} aria-hidden />Library · {read.library.length}</Button>}

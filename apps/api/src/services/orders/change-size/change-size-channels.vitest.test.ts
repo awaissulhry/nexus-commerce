@@ -91,6 +91,10 @@ const readEtsy = async () => {
 const shopifyOrder = (lines = [{ id: 501, sku: 'BOOTS-42', quantity: 1, price: '100.00' }]) => ({ id: 7001, financial_status: 'paid', fulfillment_status: null, created_at: '2026-12-22T10:00:00Z', total_price: '100.00', currency: 'EUR', email: 'marco@example.test', customer: { first_name: 'Marco', last_name: 'Prova' }, shipping_address: { name: 'Marco Prova', address1: 'Via Prova 1', city: 'Oslo', zip: '0150', country_code: 'NO' }, line_items: lines })
 const readShopify = async (payload = shopifyOrder()) => { await inside(() => handleOrderCreate(payload as never, { connectionId: 'acc-shop' })); return orderOf('7001') }
 
+// Four readers, the repair and the Undo on one database: on a full machine more than the usual 10 seconds. A test that was stopped
+// still writes, and the next one counted its piece.
+vi.setConfig({ testTimeout: 60_000 })
+
 describe('🔴 a later read never brings the old size back, and never counts a piece twice', () => {
   it.each([['Amazon', readAmazon], ['eBay', readEbay], ['Etsy', readEtsy], ['Shopify', readShopify]] as Array<[string, () => Promise<any>]>)('%s: read, changed, read twice again, the hourly repair, Undo, read again', async (_name, read) => {
     const order = await read()
@@ -151,7 +155,7 @@ describe('🔴 what a channel reads from us goes by its own line, never by the n
     await change(order, '43')
     const invoice = await inside(() => invoiceHtml(order.id))
     expect([invoice.includes('BOOTS-42'), invoice.includes('BOOTS-43')]).toEqual([true, false])
-    expect(await inside(() => packingSlipHtml(order.id))).toMatch(/<td>BOOTS-43<\/td>\s*<td>[^<]+<br><small>Ordinato · Ordered: BOOTS-42/)
+    expect(await inside(() => packingSlipHtml(order.id))).toMatch(/<td[^>]*>BOOTS-43<\/td>\s*<td[^>]*>[^<]+<br><small>Ordinato · Ordered: BOOTS-42/)
     const parcel = await ship(await orderOf('7001'))
     const customs = await inside(() => customsDeclarationHtml(parcel.id))
     const paper = typeof customs === 'string' ? customs : customs.html

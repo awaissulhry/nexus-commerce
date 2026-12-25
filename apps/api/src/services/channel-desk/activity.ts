@@ -11,7 +11,7 @@ import { placeName } from '@nexus/shared/listing-readiness'
 import prisma from '../../db.js'
 import { lineProducts, productOf } from '../supply/inbound-line-product.js'
 import { UNKNOWN_WORD_JOB } from '../channel-word.js'
-import { channelName, causeOf, causeWords, withoutNumbers } from './cause.js'
+import { channelName, causeOf, causeWords, jobSays, withoutNumbers } from './cause.js'
 import { changeOfRow, marketCurrencies, SHOPS, type FaultChange } from './faults.js'
 import { namesOf, whoOf, type Who } from './people.js'
 
@@ -215,7 +215,7 @@ async function rowsOf(raw: readonly Raw[], viewer: string | null): Promise<Activ
     if (!j) return []
     if (j.jobName === UNKNOWN_WORD_JOB) return [{ ...base, title: 'A word that Nexus does not know', detail: 'told once a day', photo: null, productId: null, what: { words: j.errorMessage, change: null }, channel: null, place: 'Nexus', accountId: null, word: 'New word', tries: null, who: null, act: null }]
     const hangs = j.status === 'RUNNING' && r.state === 'bad'
-    return [{ ...base, title: plainName(j.jobName), detail: j.triggeredBy === 'manual' ? 'started by hand' : 'by itself', photo: null, productId: null, what: { words: hangs ? 'It runs for more than 2 hours. It hangs.' : j.errorMessage ?? j.outputSummary ?? (j.status === 'RUNNING' ? 'Runs now' : 'Nothing to tell'), change: null }, channel: null, place: 'Nexus', accountId: null, word: hangs ? 'Hangs' : j.status === 'PARTIAL' ? 'Partly' : WORD.job[r.state], tries: null, who: null, act: 'run', job: j.jobName }]
+    return [{ ...base, title: plainName(j.jobName), detail: j.triggeredBy === 'manual' ? 'started by hand' : 'by itself', photo: null, productId: null, what: { words: hangs ? 'It runs for more than 2 hours. It hangs.' : j.errorMessage ?? (j.outputSummary ? jobSays(j.outputSummary) : null) ?? (j.status === 'RUNNING' ? 'Runs now' : 'Nothing to tell'), change: null }, channel: null, place: 'Nexus', accountId: null, word: hangs ? 'Hangs' : j.status === 'PARTIAL' ? 'Partly' : WORD.job[r.state], tries: null, who: null, act: 'run', job: j.jobName }]
   })
 }
 

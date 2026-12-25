@@ -24,7 +24,7 @@
 .photos { display: inline-flex; flex: none; align-items: center; gap: 2px; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
 .none { color: var(--nds-text-2); }
 @container (max-width: 183px) { .factBox .glyph { display: none; } }
-/* The reason is never cut: a narrow column shows its shorter word, a wide one the whole. */
+/* The reason is never cut: a narrow column shows its shorter word alone (the buyer's English words stand on hover), a wide one the whole. */
 .whyBox { display: block; inline-size: 100%; min-width: 0; container-type: inline-size; }
 .small { display: none; }
-@container (max-width: 150px) { .whyBox .wide { display: none; } .whyBox .small { display: inline; } }
+@container (max-width: 150px) { .whyBox .wide, .whyBox .plain { display: none; } .whyBox .small { display: inline; } }

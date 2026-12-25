@@ -57,12 +57,12 @@ export const CreatedCell = memo(function CreatedCell({ data }: Cell) {
 })
 
 export const REMOVAL_COLUMNS: ColDef<RemovalRow>[] = [
-  { colId: 'id', headerName: 'Removal', valueGetter: (p) => p.data?.id ?? '', cellRenderer: RemovalCell, minWidth: 94, flex: 0.6 },
-  { colId: 'type', headerName: 'Type', valueGetter: (p) => p.data?.typeText ?? '', minWidth: 170, flex: 1 },
-  { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.title ?? '', cellRenderer: ItemsCell, minWidth: 200, flex: 1.5 },
-  { colId: 'route', headerName: 'From → to', valueGetter: (p) => p.data?.route ?? '', cellRenderer: RouteCell, minWidth: 190, flex: 1 },
-  { colId: 'where', headerName: 'Where it is', valueGetter: (p) => p.data?.statusText ?? '', cellRenderer: WhereCell, minWidth: 344, flex: 2.2 },
-  { colId: 'source', headerName: 'Made in', valueGetter: (p) => p.data?.source ?? '', minWidth: 116, flex: 0.8 },
+  { colId: 'id', headerName: 'Removal', valueGetter: (p) => p.data?.id ?? '', cellRenderer: RemovalCell, minWidth: 92, flex: 0.6 },
+  { colId: 'type', headerName: 'Type', valueGetter: (p) => p.data?.typeText ?? '', minWidth: 178, flex: 1 },
+  { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.title ?? '', cellRenderer: ItemsCell, minWidth: 190, flex: 1.5 },
+  { colId: 'route', headerName: 'From → to', valueGetter: (p) => p.data?.route ?? '', cellRenderer: RouteCell, minWidth: 208, flex: 1.25 },
+  { colId: 'where', headerName: 'Where it is', valueGetter: (p) => p.data?.statusText ?? '', cellRenderer: WhereCell, minWidth: 336, flex: 2.2 },
+  { colId: 'source', headerName: 'Made in', valueGetter: (p) => p.data?.source ?? '', minWidth: 112, flex: 0.7 },
   { colId: 'created', headerName: 'Created', valueGetter: (p) => p.data?.created ?? '', cellRenderer: CreatedCell, minWidth: 96, flex: 0.6 },
 ]
 export const REMOVAL_DEFAULT_COLDEF: ColDef<RemovalRow> = { suppressHeaderMenuButton: true, sortable: false }

@@ -39,8 +39,13 @@ export function betweenWords({ between, row }: Pick<OrderWindowData, 'between' |
 }
 
 /** Why no profit can be worked out for an order. */
-export function noMoneyWords(row: Pick<OrderWindowData['row'], 'state' | 'channel' | 'total'>): string {
-  if (row.state === 'CANCELLED') return 'The order is cancelled: it brought nothing.'
+export function noMoneyWords(row: Pick<OrderWindowData['row'], 'state' | 'channel' | 'total'>, paidLabel?: OrderWindowData['paidLabel']): string {
+  if (row.state === 'CANCELLED') {
+    if (!paidLabel) return 'The order is cancelled: it brought nothing.'
+    const stays = paidLabel.labels === 1 ? 'the label stays paid' : `${paidLabel.labels} labels stay paid`
+    const open = !paidLabel.open ? '' : paidLabel.labels === 1 ? ' The carrier has not said yet if it gives the money back.' : ` For ${paidLabel.open} of them the carrier has not said yet if it gives the money back.`
+    return (paidLabel.cents === null ? `The order is cancelled. It brought nothing, and ${stays}. Nexus does not know what ${paidLabel.labels === 1 ? 'it' : 'they'} cost.` : `The order is cancelled. It brought nothing and cost ${euros(paidLabel.cents)}: ${stays}.`) + open
+  }
   if (row.total.amount === 0 && row.channel !== 'AMAZON') return 'The buyer paid nothing for it: a swap or a gift.'
   if (row.total.amount > 0 && row.total.currency !== 'EUR') return `Nexus has no exchange rate for ${row.total.currency} on that day yet, so it cannot work out the profit.`
   return 'The channel has not said the final price yet.'

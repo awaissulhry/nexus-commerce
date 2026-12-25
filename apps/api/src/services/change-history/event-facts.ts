@@ -6,7 +6,7 @@ export interface EventFact { label: string; value: string }
 const NOT_SHOWN = /Id$|^id$|password|token|secret/i
 /** Where a change of photos came from: the code writes a short name. */
 const FROM: Record<string, string> = { 'alt-text': 'The words for a photo', remove: 'Photos taken away', restore: 'Photos put back', upload: 'Photos added', reorder: 'A new order' }
-const LABELS: Record<string, string> = { restoredTo: 'Put back to', generatedVariants: 'Variations made', variationAxes: 'Variations by', previousVariationAxes: 'Before', familyId: 'Family', isPrimary: 'Main photo', file: 'File' }
+const LABELS: Record<string, string> = { restoredTo: 'Put back to', generatedVariants: 'Variations made', variationAxes: 'Variations by', previousVariationAxes: 'Before', familyId: 'Family', isPrimary: 'Main photo', file: 'File', followMasterPrice: 'Price of the product', followMasterTitle: 'Title of the product', followMasterQuantity: 'Stock of the product', followMasterDescription: 'Description of the product', followMasterBulletPoints: 'Bullet points of the product' }
 const KIND: Record<string, string> = { single: 'One product', parent: 'With variations', variant: 'A variation' }
 const bag = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {})
 

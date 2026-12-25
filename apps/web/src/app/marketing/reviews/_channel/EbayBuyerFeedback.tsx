@@ -16,7 +16,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { ThumbsUp } from 'lucide-react'
 import { CardsOnPhone } from '@/app/marketing/reviews/_shell/CardsOnPhone'
-import { Banner, Card, Field, Modal, useToast } from '@/design-system/components'
+import { Banner, Card, Field, Modal, useToast, useNarrow } from '@/design-system/components'
 import {
   GridCard, GridNoRowsOverlay, GridSelectionActions, GridToolbar, NexusGrid, SelectionLabel, gridGeometry,
   type ColDef, type GridApi, type ICellRendererParams,
@@ -131,6 +131,12 @@ export function EbayBuyerFeedback({ lock, canManage }: { lock: ReviewsLock; canM
 
   const allHeld = !page ? 'The list is still loading.' : !canManage ? MANAGE_BUYER_FEEDBACK : ready.length === 0 ? 'No sale can get feedback now: each one says why in the list.' : null
   const tickedHeld = buyerSendHeld({ canManage, rows: ticked, text: DEFAULT_BUYER_FEEDBACK })
+  const narrow = useNarrow()
+  const tickedButton = (
+    <Button size="sm" aria-label="Send the ticked sales for approval" onClick={() => setDialog(ticked)} heldReason={tickedHeld}>
+      <ThumbsUp size={13} aria-hidden /> <SelectionLabel>{`Leave positive for ${ticked.length.toLocaleString('en')}…`}</SelectionLabel>
+    </Button>
+  )
 
   return (
     <section id={LEAVE_FEEDBACK_ID} aria-label="Leave feedback for buyers">
@@ -159,11 +165,9 @@ export function EbayBuyerFeedback({ lock, canManage }: { lock: ReviewsLock; canM
                   count={ticked.length > 0 ? <><b>{ticked.length.toLocaleString('en')}</b> selected</> : <><b>{rows.length.toLocaleString('en')}</b> sales</>}
                   right={page.counts.waitingApproval > 0 ? <Button asChild size="sm"><Link href="/fleet/approvals">Open Approvals</Link></Button> : undefined}
                 >
-                  {ticked.length > 0 ? (
+                  {ticked.length > 0 && !narrow ? (
                     <GridSelectionActions>
-                      <Button size="sm" aria-label="Send the ticked sales for approval" onClick={() => setDialog(ticked)} heldReason={tickedHeld}>
-                        <ThumbsUp size={13} aria-hidden /> <SelectionLabel>{`Leave positive for ${ticked.length.toLocaleString('en')}…`}</SelectionLabel>
-                      </Button>
+                      {tickedButton}
                       <Button size="sm" variant="link" onClick={clear}>Clear</Button>
                     </GridSelectionActions>
                   ) : (
@@ -172,7 +176,7 @@ export function EbayBuyerFeedback({ lock, canManage }: { lock: ReviewsLock; canM
                 </GridToolbar>
               )}
             >
-              <CardsOnPhone<BuyerFeedbackRow> label="Sales to rate" rows={rows} rowId={(r) => r.id} columns={columnDefs} context={context} empty={noRowsParams} fields={{ action: { role: 'footer' } }} ticked={{ ids: ticked.map((r) => r.id), onChange: (ids) => setTicked(rows.filter((r) => ids.includes(r.id))) }}>
+              <CardsOnPhone<BuyerFeedbackRow> label="Sales to rate" rows={rows} rowId={(r) => r.id} columns={columnDefs} context={context} empty={noRowsParams} fields={{ action: { role: 'footer' } }} ticked={{ ids: ticked.map((r) => r.id), onChange: (ids) => setTicked(rows.filter((r) => ids.includes(r.id))), actions: tickedButton }}>
               <NexusGrid<BuyerFeedbackRow>
                 domLayout="autoHeight"
                 rows="media"

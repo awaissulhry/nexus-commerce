@@ -24,6 +24,9 @@
   top: var(--nds-space-16);
 }
 
+/* The outputs in the header. On a phone they break into a second line: the row there slides, and "Download" stood half outside. */
+.outputs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); min-width: 0; max-width: 100%; }
+
 @media (max-width: 1100px) {
   .columns { grid-template-columns: minmax(0, 1fr); }
   .previewCard { position: static; }

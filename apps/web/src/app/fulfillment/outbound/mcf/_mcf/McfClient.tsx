@@ -65,7 +65,7 @@ const OrderCell = memo(function OrderCell({ data, verbs }: Cell) {
 })
 
 const ItemsCell = memo(function ItemsCell({ data }: Cell) {
-  return data ? <OrderLine lines={data.lines} /> : null
+  return data ? <OrderLine form="queue" lines={data.lines} /> : null
 })
 
 const RefCell = memo(function RefCell({ data }: Cell) {

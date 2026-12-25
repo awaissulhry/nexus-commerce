@@ -48,6 +48,8 @@ export function Claims() {
   const read = useAnswer<ClaimsView>(authed ? `${DESK}/claims?state=${state}` : null, tick)
   const view = read.data
   const rows = useMemo(() => (view && view.state === state ? view.rows : read.old ? view?.rows ?? [] : view?.rows ?? []), [view, state, read.old])
+  /** A sum in the head. Zero, because every claim in it has a sum that this person may not see, is not €0.00. */
+  const total = (cents: number, claims: number) => (cents === 0 && claims > 0 && view?.sumsHidden ? <Hidden /> : <b>{eur(cents)}</b>)
   // A link names one claim: it opens also when it stands in another list. On a phone nothing opens by itself.
   const wanted = at.for ? rows.find((row) => row.returnId === at.for) ?? null : null
   const id = at.id || wanted?.id || (narrow ? null : rows[0]?.id ?? null)
@@ -72,7 +74,7 @@ export function Claims() {
       <div className={s.page} data-returns-grow="">
         <div className={s.top}>
           <div className={s.chips} role="group" aria-label="Views">{(Object.keys(CLAIM_STATES) as ClaimState[]).map((one) => <FilterChip key={one} pressed={state === one} count={view ? view.counts[one] : '…'} onClick={() => go({ state: one === 'send' ? null : one, id: null })}>{CLAIM_STATES[one]}</FilterChip>)}</div>
-          {view && <span className={s.sums}><span data-tone={view.sums.endsIn7Days > 0 ? 'danger' : undefined}><b>{eur(view.sums.endsIn7Days)}</b> ends in 7 days</span><span><b>{eur(view.sums.toAsk)}</b> to ask for</span><span><b>{eur(view.sums.sent)}</b> sent</span><span><b>{eur(view.sums.came90Days)}</b> came in 90 days</span>{view.sumsHidden && <span>and claims with a sum that is <Hidden /></span>}</span>}
+          {view && <span className={s.sums}><span data-tone={view.sums.endsIn7Days > 0 ? 'danger' : undefined}><b>{eur(view.sums.endsIn7Days)}</b> ends in 7 days</span><span>{total(view.sums.toAsk, view.counts.send)} to ask for</span><span>{total(view.sums.sent, view.counts.sent)} sent</span><span>{total(view.sums.came90Days, view.counts.paid)} came in 90 days</span>{view.sumsHidden && <span>and claims with a sum that is <Hidden /></span>}</span>}
         </div>
         {read.error && view && <Banner tone="warning" title={`Could not refresh. Last read ${read.at ? clock(new Date(read.at)) : 'at the start'}`} action={<Button size="sm" onClick={read.again}>Try again</Button>}>{read.error}</Banner>}
         {view && at.for && !at.id && !wanted && <Banner tone="info" title="No claim is ready for this return" action={<Button size="sm" onClick={() => openReturn(at.for)}>Open the return</Button>}>Nexus looks every night. In the return you can press “Make a claim” now.</Banner>}

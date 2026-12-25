@@ -13,7 +13,7 @@ export function MoneyCard({ order }: { order: OrderWindowData }) {
   if (row.money === null) return (
     <Card header="Money" headingLevel={3}>
       <dl className={s.money}><dt>{paidWords(row)}</dt><dd>{totalInWindow(row)}</dd></dl>
-      <p className={`${s.note} ${s.gap}`}>{noMoneyWords(row)}</p>
+      <p className={`${s.note} ${s.gap}`}>{noMoneyWords(row, order.paidLabel)}</p>
     </Card>
   )
   const { lines, profit } = moneyLines(row.money, row.channelName, order.parcels.find((parcel) => parcel.carrier)?.carrier ?? null, paidWords(row))

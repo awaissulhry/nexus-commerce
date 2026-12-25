@@ -82,11 +82,11 @@ function Texts() {
   const step = !runId ? 'choose' : done ? 'take' : 'read'
   const words = !runId ? 'Nothing is saved before you say “Take over”. Nothing is sent to a channel.'
     : writing ? `Nexus writes: ${all.length - waits.length} of ${all.length} places are ready. Keep this page open.` : run ? `${written} texts written in ${minutes(run.seconds)}${run.costCents === null ? '' : ` · ${money(run.costCents)}`}` : ''
-  const steps = [['choose', 'Choose'], ['read', 'Read and change'], ['take', 'Take over']] as const, at = steps.findIndex(([id]) => id === step)
+  const steps = [['choose', 'Choose'], ['read', 'Read'], ['take', 'Take over']] as const, at = steps.findIndex(([id]) => id === step)
   return (
     <TabsPage band={<TabsBand title="Products" tabs={<ProductsTabs active="texts" />} />}>
       <div className={s.steps}>
-        <ol aria-label="Steps">{steps.map(([id, label], i) => <li key={id} data-s={i === at ? 'now' : i < at ? 'done' : undefined} aria-current={i === at ? 'step' : undefined}><i>{i < at ? <Check size={12} aria-hidden /> : i + 1}</i>{label}{i < 2 && <span aria-hidden>›</span>}</li>)}</ol>
+        <ol aria-label="Steps">{steps.map(([id, label], i) => <li key={id} data-s={i === at ? 'now' : i < at ? 'done' : undefined} aria-current={i === at ? 'step' : undefined}><i>{i < at ? <Check size={12} aria-hidden /> : i + 1}</i><span>{label}{id === 'read' && <span className={s.stepMore}> and change</span>}</span>{i < 2 && <span aria-hidden>›</span>}</li>)}</ol>
         <span className={s.push} aria-live="polite">{words}</span>
         {runId && stopped && waits.length > 0 && <Button size="sm" onClick={() => setStopped(false)}>Go on writing</Button>}
         {writing && <Button size="sm" onClick={() => setStopped(true)}>Stop</Button>}

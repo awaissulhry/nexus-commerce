@@ -6,7 +6,7 @@
  * wins and the other is refused; refused for an order Amazon ships and for a shipped, returned or refunded order; a
  * channel switch flipping after the approval refuses the run (stale); never auto (irreversible).
  */
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { formulaDatabase } from '../../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
@@ -56,6 +56,8 @@ const order = (data: Record<string, unknown> = {}) => inside(async () => (await 
 beforeAll(async () => {
   database = await formulaDatabase()
 }, 180_000)
+// Each test counts only its own calls.
+beforeEach(() => { channel.calls.length = 0 })
 afterAll(async () => {
   vi.unstubAllEnvs()
   await database?.close()

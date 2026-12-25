@@ -79,7 +79,7 @@ describe('the columns per page scope', () => {
     expect(market.map((c) => [c.key, c.label, c.shown])).toEqual([
       ['product', 'Product', true], ['markets', 'Readiness', true], ['status', 'Status', true], ['price', 'Price', true], ['qty', 'Qty', true], ['channelId', 'ASIN', true],
       ['lastPush', 'Last push', true], ['synced', 'Synced', true], ['messages', 'Channel messages', true], ['live', 'On the channel', false],
-      ['nextStep', 'Next step', true], ['checked', 'Checked', true], ['actions', 'Actions', true],
+      ['nextStep', 'Next step', true], ['checked', 'Checked', false], ['actions', 'Actions', true],
     ])
     const store = readinessColumnSpecs('store', { live: true, listingColumns: listingColumnsFor('store', { live: true, currencies: ['EUR', 'GBP'] }), channel: 'EBAY' })
     expect(store.filter((c) => !c.shown).map((c) => c.key)).toEqual(['status', 'qty', 'channelId', 'lastPush', 'synced', 'messages'])

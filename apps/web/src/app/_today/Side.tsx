@@ -31,7 +31,7 @@ export function Unread({ read, rows, narrow }: { read: Reading<unknown>; rows: n
 }
 
 /** How long a sum is for its box: it is never broken in two, a long one is written smaller. */
-const longSum = (sum: string, narrow: boolean) => (sum.length > 13 ? 'very' : sum.length > (narrow ? 10 : 11) || undefined)
+const longSum = (sum: string, narrow: boolean) => (sum.length > (narrow ? 12 : 13) ? 'very' : sum.length > (narrow ? 9 : 11) || undefined)
 
 export function Sales({ read, narrow }: { read: Reading<TodaySales>; narrow: boolean }) {
   const sales = read.data
@@ -76,7 +76,7 @@ export function Strip({ read }: { read: Reading<TodaySales> }) {
   if (!read.data) return read.error ? null : <Skeleton height={76} radius={12} />
   return (
     <div className={s.strip}>
-      {saleNumbers(read.data, clockAt(read.data.readAt, read.data.timeZone)).map((one) => <div key={one.id}><span className={s.saleNote}>{one.name}</span><span className={s.saleValue} data-long={one.short.length > 10 ? 'very' : one.short.length > 7 || undefined}>{one.short}</span>{one.delta ? <span className={s.delta} data-up={one.delta.up}>{one.delta.short}</span> : <span className={s.muted}>{one.orders}</span>}</div>)}
+      {saleNumbers(read.data, clockAt(read.data.readAt, read.data.timeZone)).map((one) => <div key={one.id}><span className={s.saleNote}>{one.name}</span><span className={s.saleValue} data-long={one.short.length > 9 ? 'very' : one.short.length > 7 || undefined}>{one.short}</span>{one.delta ? <span className={s.delta} data-up={one.delta.up}>{one.delta.short}</span> : <span className={s.muted}>{one.orders}</span>}</div>)}
     </div>
   )
 }

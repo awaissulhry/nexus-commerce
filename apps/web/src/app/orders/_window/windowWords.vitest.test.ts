@@ -78,6 +78,15 @@ describe('a row', () => {
     expect(say({ channel: 'AMAZON', total: { amount: 0, currency: 'EUR' } })).toBe('The channel has not said the final price yet.')
     expect(say({ state: 'CANCELLED' })).toContain('it brought nothing')
   })
+  it('🔴 a cancelled order whose label stays paid cost the label, and says how much', () => {
+    const say = (paidLabel: { labels: number; cents: number | null; open: number } | null) => noMoneyWords({ state: 'CANCELLED', channel: 'SHOPIFY', total: { amount: 122, currency: 'EUR' } } as never, paidLabel)
+    expect(say(null)).toBe('The order is cancelled: it brought nothing.')
+    expect(say({ labels: 1, cents: 590, open: 0 })).toBe('The order is cancelled. It brought nothing and cost €5.90: the label stays paid.')
+    expect(say({ labels: 2, cents: 1000, open: 0 })).toBe('The order is cancelled. It brought nothing and cost €10.00: 2 labels stay paid.')
+    // A price nobody knows is never €0.00.
+    expect(say({ labels: 1, cents: 590, open: 1 })).toBe('The order is cancelled. It brought nothing and cost €5.90: the label stays paid. The carrier has not said yet if it gives the money back.')
+    expect(say({ labels: 1, cents: null, open: 0 })).toBe('The order is cancelled. It brought nothing, and the label stays paid. Nexus does not know what it cost.')
+  })
   it('🔴 a profit nobody knows is never 0, and says why', () => {
     expect(profitOf(money({ profit: null, why: ['No cost stored'] }))).toEqual({ words: 'Not known', why: 'No cost stored', minus: false })
     expect([profitOf(undefined), profitOf(null)!.words, profitOf(money({ profit: -120 }))]).toMatchObject([null, 'Not known', { words: '−€1.20', minus: true }])

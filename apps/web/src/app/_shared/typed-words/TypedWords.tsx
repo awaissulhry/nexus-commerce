@@ -129,7 +129,14 @@ export function TypedWords() {
     const quiet = writes.listen(({ path, body }) => {
       if (!byHand.size || isQuestion(path)) return null
       const sent = fieldsOf(null).filter((field) => isChanged(field) && carries(body, field))
-      return sent.length ? () => { for (const { el, now } of sent) first.set(el, now) } : null
+      return sent.length ? () => {
+        for (const { el, now } of sent) {
+          if (valueOf(el) !== now) { first.set(el, now); continue }
+          // Nothing of it is by hand any more: the window may write its saved value in its own way ("33,50" becomes "33.50").
+          byHand.delete(el); first.delete(el)
+          if (document.activeElement === el) first.set(el, now)
+        }
+      } : null
     })
 
     const listen: Array<[EventTarget, string, (event: Event) => void, boolean]> = [

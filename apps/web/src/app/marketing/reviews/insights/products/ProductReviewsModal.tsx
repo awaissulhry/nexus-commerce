@@ -158,6 +158,7 @@ function MarketTable({ detail }: { detail: ProductDetail }) {
   return (
     <SummaryTable
       label="Rating by channel and market"
+      stackOnPhone
       columns={['Where', 'Rating', 'Reviews', 'Change']}
       rows={rows.map((r) => ({
         id: r.key,

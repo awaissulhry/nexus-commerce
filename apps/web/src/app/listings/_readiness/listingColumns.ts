@@ -88,6 +88,8 @@ export function listingColumnsFor(scope: PageScope, { live, currencies }: { live
 export const listingColumnsShown = (scope: PageScope): boolean => scope === 'market'
 /** The step-3 "On the channel" column: on a market page the Status column says it per listing, so it starts hidden there. */
 export const onChannelShown = (scope: PageScope): boolean => scope !== 'market'
+/** Checked: a market page with live data is whole on a wide screen without it, and Synced stands there. Customise brings it back. */
+export const checkedShown = (scope: PageScope, live: boolean) => !(scope === 'market' && live)
 
 /** The page's columns, in order, for the Customise dialog. Product and Actions stay. On the channel: with live data only. */
 export const READINESS_COLUMN_SPECS = [
@@ -116,7 +118,7 @@ export function readinessColumnSpecs(scope: PageScope, { live, listingColumns, c
       out.push({ key: spec.key, label: spec.label, shown: onChannelShown(scope) })
       continue
     }
-    out.push({ key: spec.key, label: spec.key === 'markets' ? marketsLabel(scope) : spec.label, ...('locked' in spec && spec.locked ? { locked: true as const } : {}), shown: true })
+    out.push({ key: spec.key, label: spec.key === 'markets' ? marketsLabel(scope) : spec.label, ...('locked' in spec && spec.locked ? { locked: true as const } : {}), shown: spec.key !== 'checked' || checkedShown(scope, live) })
   }
   return out
 }

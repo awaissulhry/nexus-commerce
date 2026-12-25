@@ -25,6 +25,7 @@ import { actionsOf, loadPanelOrder } from '../messages/order-panel.js'
 import { colourOfVariant, sizeStock } from '../messages/size-stock.js'
 import { ownEmail, shownName } from '../messages/thread-rules.js'
 import { sizeOfVariant } from '../reviews/review-fit.js'
+import { paidLabelOf } from '../numbers/cancelled-labels.js'
 import { lineProducts } from '../supply/inbound-line-product.js'
 import { userNames } from '../supply/inbound-user-names.js'
 import { amazonShipsOrder, hasLeftOrder, type FactOrderRow, statusSeen } from './order-facts.js'
@@ -184,10 +185,11 @@ export async function orderWindow(orderId: string, viewer: Viewer, now = new Dat
     lineProducts(order.items.map((i) => i.productId)), userNames(more.notes.map((n) => n.authorUserId)),
   ])
   const papers = await papersOf(order, more, viewer)
+  const paidLabel = order.status === 'CANCELLED' && viewer.seesMoney ? await part('the label of the cancelled order', null, paidLabelOf(orderId)) : undefined
   return {
     readAt: now.toISOString(), row, lines: linesOfOrder(order, photos), between: betweenOf(more), needs: more.deletedAt ? [] : needs, inTrash: !!more.deletedAt, steps: stepsOf(order, more, wantedSize(needs), row.payment === 'NOT_PAID'), actions: trashed(!!more.deletedAt, { panel: actionsOf(panelOrder, now), order, needs, viewer, papers, hasSize: sized.length > 0, sizeHeld: change!.held }), buyer,
     chats: viewer.can('messages.view') ? order.buyerThreads.map((t) => ({ id: t.id, ...(t.hasFailed ? { words: 'An answer did not go out', tone: 'danger' as Tone } : t.state === 'TO_ANSWER' ? { words: 'To answer', tone: 'warning' as Tone } : t.state === 'WAITING' ? { words: 'We wait for the buyer', tone: 'neutral' as Tone } : { words: 'Done', tone: 'neutral' as Tone }), lastAt: t.lastAt.toISOString() })) : null,
-    parcels: more.shipments.map((s) => parcelOf(s, viewer.seesMoney)), sizes, sizeChange: change!, papers, returns: more.returns.filter((r) => !restOfId(r)).map((r) => returnOf(r, more.returns)),
+    parcels: more.shipments.map((s) => parcelOf(s, viewer.seesMoney)), ...(paidLabel === undefined ? {} : { paidLabel }), sizes, sizeChange: change!, papers, returns: more.returns.filter((r) => !restOfId(r)).map((r) => returnOf(r, more.returns)),
     notes: more.notes.map((n) => ({ id: n.id, text: n.body, pinned: n.pinned, by: (n.authorUserId && names.get(n.authorUserId)) || null, at: n.createdAt.toISOString() })), notRead: [...found.notRead, ...notRead],
   }
 }

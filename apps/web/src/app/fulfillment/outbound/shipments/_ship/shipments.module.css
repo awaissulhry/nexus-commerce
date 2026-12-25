@@ -156,14 +156,16 @@
 }
 
 .sku {
-  flex: 0 1 auto;
-  min-width: 8ch;
+  flex: none;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.skuWords { max-width: calc(100% - 2.4em); }
+.skuQty { max-width: calc(100% - 5em); }
 
 .giveWay {
-  flex: 0 1000 auto;
+  flex: 0 1 auto;
   min-width: 1.5em;
   overflow: hidden;
   text-overflow: ellipsis;

@@ -17,15 +17,26 @@
 }
 
 .sku {
-  flex: 0 1000 auto;
+  flex: 0 1 auto;
   min-width: 5ch;
 }
 
+/* It does not shrink with the SKU (a hundredth of a pixel would already end it in "…"): it has the room that the others leave. */
 .variant {
-  flex: 0 1 auto;
-  min-width: 2em;
+  flex: none;
+  max-width: calc(100% - 6em);
+}
+
+.beforeMore {
+  max-width: calc(100% - 12em);
 }
 
 .whole {
   flex: none;
+}
+
+/* "+1 more" beside a name in a card: it stood there one letter under the other. */
+.more {
+  flex: none;
+  white-space: nowrap;
 }

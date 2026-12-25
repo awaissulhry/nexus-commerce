@@ -64,6 +64,8 @@ beforeAll(async () => {
     await order('w-amazon', { channel: 'AMAZON', fulfillmentMethod: 'FBA', customerEmail: 'abc@marketplace.amazon.it', customerId: 'c1' })
     await order('w-company', { fiscalKind: 'B2B' })
     await order('w-off', { status: 'CANCELLED', cancelledAt: at(-1) })
+    await order('w-off-paid', { status: 'CANCELLED', cancelledAt: at(-1), customerName: 'Altra Prova', customerEmail: 'altra@example.test' })
+    await db().shipment.create({ data: { orderId: 'w-off-paid', warehouseId: 'wh', carrierCode: 'SENDCLOUD', status: 'CANCELLED', cancelledAt: at(-1), labelUrl: 'https://example.test/2.pdf', labelPrintedAt: at(-2), costCents: 590, currencyCode: 'EUR', heldReason: 'Cancelled, the label is still paid: the carrier did not take it back.' } })
     await order('w-trash', { deletedAt: at(-1) })
     await order('w-parts', { totalPrice: '117', shopifyMetadata: { shipping_lines: [{ price: '15.00' }], line_items: [] } })
   })
@@ -132,6 +134,11 @@ describe('the order window', () => {
     expect(w.buyer).toMatchObject({ company: true, tax: { missing: ['partitaIva', 'invoiceAddress'] } })
     expect(w.papers.invoiceHeld).toContain('no tax code')
     expect((await open('w-off')).steps.map((s) => s.id)).toEqual(['placed', 'cancelled'])
+    // 🔴 Its label stays paid: the money card says the sum. A person who may not see money gets no word of it.
+    expect((await open('w-off')).paidLabel).toBeNull()
+    expect((await open('w-off-paid')).paidLabel).toEqual({ labels: 1, cents: 590, open: 0 })
+    expect(await open('w-off-paid', { ...owner, seesMoney: false })).not.toHaveProperty('paidLabel')
+    expect(await open('w-open')).not.toHaveProperty('paidLabel')
   })
   it('🔴 an eBay order: at home the VAT is known; to another country the window says why no invoice can be made, and lets a person set the VAT', async () => {
     const [home, abroad] = [await order('w-ebay', { channel: 'EBAY', marketplace: 'EBAY-GLOBAL' }), await order('w-ebay-de', { channel: 'EBAY', marketplace: 'EBAY-GLOBAL', shippingAddress: { fullName: 'Marco Prova', countryCode: 'DE' } })]

@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Banner, EmptyState, Modal } from '@/design-system/components'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
-import { AliasMark, Button, Pill } from '@/design-system/primitives'
+import { AliasMark, Button, Pill, Skeleton } from '@/design-system/primitives'
 import { sharingApi } from './sharingApi'
 import type { Grant, ListingPreview, PoolProduct, SwitchPreview } from './stockPoolApi'
 import { COST_PRICE_MISSING, listingNameParts, previewRuleWords } from './stockWords'
@@ -39,8 +39,8 @@ export function PoolProductsSection({ grant, canAct, onChanged }: { grant: Grant
   }, [grant.id])
   useEffect(() => { void load() }, [load])
 
-  if (error) return <Banner tone="danger" action={<Button onClick={() => { void load() }}>Try again</Button>}>{error}</Banner>
-  if (!products) return <p role="status" className="shared-products-note">Loading the products {grant.ownerWorkspaceName} also has…</p>
+  if (error) return <Banner tone="danger" action={<Button size="sm" onClick={() => { void load() }}>Try again</Button>}>{error}</Banner>
+  if (!products) return <Skeleton width="100%" height={96} />
   if (products.length === 0) return <EmptyState title="No matching SKUs yet"
     description={`A product can use this stock when ${grant.ownerWorkspaceName} has a product with exactly the same SKU.`} />
 
@@ -59,17 +59,17 @@ export function PoolProductsSection({ grant, canAct, onChanged }: { grant: Grant
 
   return <div className="shared-stock-products">
     <h4 className="shared-stock-subheading">Products that can use this stock</h4>
-    {canAct && <div className="business-profile-actions">
+    {canAct && <div className="shared-products-actions">
       {chosen.length === 0 && <p className="shared-products-note">Choose products to switch them.</p>}
       {toPool.length > 0 && (poolOn
-        ? <Button variant="primary" onClick={() => setSwitching({ to: 'pool', productIds: toPool })}>Use shared stock for {count(toPool.length, 'product')}</Button>
+        ? <Button size="sm" variant="primary" onClick={() => setSwitching({ to: 'pool', productIds: toPool })}>Use shared stock for {count(toPool.length, 'product')}</Button>
         : <p className="shared-products-note">This shared stock is paused: products can switch to it again when {grant.ownerWorkspaceName} resumes it.</p>)}
-      {toOwn.length > 0 && <Button onClick={() => setSwitching({ to: 'own', productIds: toOwn })}>Use own stock for {count(toOwn.length, 'product')}</Button>}
+      {toOwn.length > 0 && <Button size="sm" onClick={() => setSwitching({ to: 'own', productIds: toOwn })}>Use own stock for {count(toOwn.length, 'product')}</Button>}
     </div>}
     <DataGrid maxHeight={420} ariaLabel={`Products whose SKU ${grant.ownerWorkspaceName} also has`} columns={columns} rows={products} rowKey={(p) => p.productId}
       selectable={canAct} selected={selected} onSelectedChange={setSelected}
       selectAllHint="Choose every product in this list" selectRowHint="Choose this product" />
-    {cursor && <div className="business-profile-actions"><Button onClick={() => { void load(cursor) }}>Show more products</Button></div>}
+    {cursor && <div className="shared-products-actions"><Button size="sm" onClick={() => { void load(cursor) }}>Show more products</Button></div>}
     {products.some((p) => p.costPriceMissing) && <p className="shared-products-note">{COST_PRICE_MISSING}</p>}
     {switching && <SwitchPreviewModal grant={grant} to={switching.to} productIds={switching.productIds}
       onClose={() => setSwitching(null)}
@@ -118,8 +118,8 @@ function SwitchPreviewModal({ grant, to, productIds, onClose, onSwitched }: {
       : 'Each listing that follows stock will show this business’s own number. A product never counted here shows 0, never the shared number.'}
     footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button>
       {preview && refused.length === 0 && <Button variant="primary" disabled={busy} onClick={() => { void run() }}>{busy ? 'Switching…' : `Switch ${count(preview.length, 'product')}`}</Button>}</>}>
-    <div className="business-profile-form">
-      {error && <Banner tone="danger" action={preview ? undefined : <Button onClick={() => { void load() }}>Try again</Button>}>{error}</Banner>}
+    <div className="shared-products-form">
+      {error && <Banner tone="danger" action={preview ? undefined : <Button size="sm" onClick={() => { void load() }}>Try again</Button>}>{error}</Banner>}
       {!preview && !error && <p role="status" className="shared-products-note">Working out the number each listing will show…</p>}
       {refused.length > 0 && <Banner tone="warning" title={`${count(refused.length, 'product')} cannot switch`}>
         Nothing is switched while one product cannot. Choose again without {refused.length === 1 ? 'it' : 'them'}: {refused.map((p) => `${p.sku} — ${p.refusal}`).join(' · ')}

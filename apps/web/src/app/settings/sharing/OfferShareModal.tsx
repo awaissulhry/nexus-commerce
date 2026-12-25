@@ -51,7 +51,7 @@ export function OfferShareModal({ assortments, initialAssortmentId, onClose, onO
   return <Modal open onClose={() => { if (!busy) onClose() }} size="lg" title="Share an assortment"
     subtitle="An owner of the other business must accept before any product is copied."
     footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form={formId} disabled={busy}>{busy ? 'Sending…' : chosen ? `Offer to ${chosen.name}` : 'Send offer'}</Button></>}>
-    <form id={formId} className="business-profile-form" onSubmit={submit} aria-busy={busy}>
+    <form id={formId} className="shared-products-form" onSubmit={submit} aria-busy={busy}>
       {error && <Banner tone="danger">{error}</Banner>}
       <Field label="Assortment" required>
         <Listbox value={assortmentId} onChange={setAssortmentId} emptyLabel="Choose an assortment" disabled={busy} width="100%"
@@ -66,7 +66,7 @@ export function OfferShareModal({ assortments, initialAssortmentId, onClose, onO
       {!directory.loading && !directory.error && businesses.length === 0 && <Banner tone="info" title="No other business">
         You belong to no other business. Create one on the businesses page, then share with it.
       </Banner>}
-      <fieldset className="business-profile-form shared-products-fieldset">
+      <fieldset className="shared-products-form shared-products-fieldset">
         <legend>What to share</legend>
         <p>These details of each product can be copied into the other business. Stock, costs and live channel listings always stay with each business.</p>
         <div className="shared-products-groups">

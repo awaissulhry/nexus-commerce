@@ -7,6 +7,7 @@ it('🔴 an event reads as words: no field name of the code, no "1 line" in plac
   expect(read({ fields: ['costPrice', 'description'], restored: true, restoredTo: '2026-12-25T03:31:35.152Z' })).toEqual(['Changed: Cost, Description', 'Put back to: 25 Dec 2026, 04:31'])
   expect(read({ fields: [{ field: 'basePrice', value: 122 }, { field: 'attr_material', value: ['Tessuto'] }, { field: 'status', value: 'ACTIVE' }], bulkOperationId: 'x1' })).toEqual(['Price: 122', 'Material: Tessuto', 'State: Active'])
   expect(read({ sku: 'ZZ-1', kind: 'parent', name: 'Jacket', familyId: 'f1' })).toEqual(['SKU: ZZ-1', 'Kind: With variations', 'Title: Jacket'])
+  expect(read({ followMasterPrice: true, followMasterTitle: false })).toEqual(['Price of the product: On', 'Title of the product: Off'])
   expect(read({ source: 'alt-text', imageId: 'i1' })).toEqual(['What: The words for a photo'])
   expect(read({ source: 'job-17' })).toEqual([])
 })

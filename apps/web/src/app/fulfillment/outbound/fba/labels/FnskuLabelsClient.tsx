@@ -539,7 +539,7 @@ export default function FnskuLabelsClient() {
   }, [])
 
   const actions = (
-    <>
+    <div className={s.outputs}>
       {printing < total && <span className={s.muted}>{PAGE_COPY.notPrinting(total - printing)}</span>}
       <Button size="sm" className={s.touch} heldReason={outputsHeld} onClick={() => void output('a4')}><FileText size={13} aria-hidden /> {PAGE_COPY.a4}</Button>
       <Button size="sm" className={s.touch} heldReason={outputsHeld} onClick={() => void output('zpl')}><Download size={13} aria-hidden /> {PAGE_COPY.zpl}</Button>
@@ -554,7 +554,7 @@ export default function FnskuLabelsClient() {
           { id: 'preview', label: SKU_TOOLS_COPY.preview, disabled: !!outputsHeld, description: outputsHeld, onSelect: () => void output('preview') },
         ]}
       />
-    </>
+    </div>
   )
 
   if (!allowed) {
@@ -593,7 +593,7 @@ export default function FnskuLabelsClient() {
               fieldClassName={s.search}
               leadingIcon={<Search size={13} aria-hidden />}
               aria-label={PAGE_COPY.search}
-              placeholder={PAGE_COPY.search}
+              placeholder={PAGE_COPY.searchShort}
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && offers?.[0]) { e.preventDefault(); add(offers[0]) } }}

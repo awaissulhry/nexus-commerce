@@ -44,3 +44,5 @@
 
 /* On a phone a thumb hits it: 40 px, not the 15 px of the words. */
 @media (max-width: 760px) { .link { display: inline-flex; align-items: center; min-height: 40px; } }
+/* And the name goes on in the next line there: it was cut through a letter. */
+@media (max-width: 760px) { .two > * { overflow-wrap: anywhere; white-space: normal; } }

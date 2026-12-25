@@ -23,7 +23,7 @@ import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { CardsOnPhone } from '@/app/marketing/reviews/_shell/CardsOnPhone'
 import type { GridCardListProps } from '@/design-system/grid/card-list'
 import { Updated } from '@/app/marketing/reviews/_shell/Updated'
-import { Banner, EmptyState, Menu, MetricStrip, ToastProvider, useActionConfirm, useToast, type MenuItemDef, type Metric } from '@/design-system/components'
+import { Banner, EmptyState, Menu, MetricStrip, ToastProvider, useActionConfirm, useToast, useNarrow, type MenuItemDef, type Metric } from '@/design-system/components'
 import {
   GridCard,
   GridLoadingOverlay,
@@ -381,6 +381,7 @@ function Queue() {
     if (ok) await runBulk(action, plan.apply, days)
   }, [selected, now, confirm, runBulk])
 
+  const narrow = useNarrow()
   const bulkActions = (() => {
     if (selected.length === 0) return null
     const skipPlan = queueBulkPlan(selected, 'skip', now)
@@ -398,7 +399,7 @@ function Queue() {
     })
     const snoozeAll = snoozeItems.every((i) => i.disabled)
     return (
-      <GridSelectionActions>
+      <>
         {!canManage || snoozeAll ? (
           <Button size="sm" heldReason={!canManage ? MANAGE_REQUESTS : bulkHeldReason(queueBulkPlan(selected, 'snooze', now, 1), 'snooze')}>
             <BellRing size={13} aria-hidden /> <SelectionLabel>Snooze</SelectionLabel>
@@ -412,8 +413,7 @@ function Queue() {
         <Button size="sm" variant="primary" onClick={() => void askBulk('send-now')} heldReason={!canManage ? MANAGE_REQUESTS : bulkHeldReason(sendPlan, 'send-now')}>
           <Mail size={13} aria-hidden /> <SelectionLabel>{bulkLabel('Send now', sendPlan)}</SelectionLabel>
         </Button>
-        <Button size="sm" variant="link" onClick={clearSelection}>Clear</Button>
-      </GridSelectionActions>
+      </>
     )
   })()
 
@@ -506,7 +506,12 @@ function Queue() {
               </>
             )}
           >
-            {bulkActions ?? (
+            {bulkActions && !narrow ? (
+              <GridSelectionActions>
+                {bulkActions}
+                <Button size="sm" variant="link" onClick={clearSelection}>Clear</Button>
+              </GridSelectionActions>
+            ) : (
               <GridSearchSlot>
                 <Input
                   size="sm"
@@ -533,7 +538,7 @@ function Queue() {
             action={<Button size="sm" onClick={() => void loadList()}>Try again</Button>}
           />
         ) : (
-          <CardsOnPhone<QueueRow> label="Requests" rows={answer ? rows : null} rowId={(r) => r.id} columns={columnDefs} empty={noRowsParams} fields={cardFields} ticked={{ ids: selectedIds, onChange: setSelectedIds }}>
+          <CardsOnPhone<QueueRow> label="Requests" rows={answer ? rows : null} rowId={(r) => r.id} columns={columnDefs} empty={noRowsParams} fields={cardFields} ticked={{ ids: selectedIds, onChange: setSelectedIds, actions: bulkActions }}>
           <NexusGrid<QueueRow>
             domLayout="autoHeight"
             rows="media"

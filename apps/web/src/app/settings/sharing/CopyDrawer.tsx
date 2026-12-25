@@ -163,7 +163,7 @@ function WhatArrives({ share, options, busy, setBusy, onClose, onConfirmed }: {
       {preview.excluded.length > 0 && <Disclosure summary={`${count(preview.excluded.length, 'kind of detail', 'kinds of detail')} not copied`}>
         <SummaryTable label="Details that are not copied" columns={['Detail', 'Why']} rows={preview.excluded.map((e) => ({ id: `${e.field}:${e.group ?? e.reason}`, cells: [e.label, excludedWords(e)] }))} />
       </Disclosure>}
-      <div className="business-profile-actions">
+      <div className="shared-products-actions">
         <Button disabled={busy} onClick={onClose}>Cancel</Button>
         {plan.included > 0
           ? <Button variant="primary" disabled={busy} onClick={() => { void confirm() }}>{busy ? 'Preparing the field review…' : `Continue with ${count(plan.included, 'product')}`}</Button>
@@ -242,6 +242,6 @@ function Finish({ runId, onClose }: { runId: string; onClose: () => void }) {
     </Banner>}
     {c && (c.imagesHeld ?? 0) > 0 && <p className="shared-products-note">{heldPhotosWords(c.imagesHeld ?? 0)}</p>}
     {c && c.mediaNotCopied > 0 && <p className="shared-products-note">{c.mediaNotCopied === 1 ? '1 video, 3D model or document was' : `${c.mediaNotCopied} videos, 3D models or documents were`} not copied.</p>}
-    <div className="business-profile-actions"><Button variant="primary" onClick={onClose}>Close</Button></div>
+    <div className="shared-products-actions"><Button variant="primary" onClick={onClose}>Close</Button></div>
   </div>
 }

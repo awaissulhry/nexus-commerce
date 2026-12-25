@@ -20,8 +20,8 @@ export interface CardsOnPhoneProps<T> extends Pick<GridCardListProps<T>, 'label'
   context?: unknown
   /** What stands there when there are no rows (the words of the table's own overlay). */
   empty?: { title: string; message?: string }
-  /** Ticks: the ids that are ticked, and what a tick changes. The buttons for them stand in the bar above the list, as on a desk. */
-  ticked?: { ids: readonly string[]; onChange: (ids: string[]) => void }
+  /** Ticks: the ids that are ticked, what a tick changes, and the buttons for them (they stand over the cards, with their words). */
+  ticked?: { ids: readonly string[]; onChange: (ids: string[]) => void; actions: ReactNode }
   /** The table of the desk. */
   children: ReactNode
 }
@@ -44,5 +44,5 @@ export function CardsOnPhone<T>({ rows, columns, context, empty, ticked, childre
   const cards = useMemo(() => cardColumns(columns, context), [columns, context])
   if (!narrow) return <>{children}</>
   const none = rows?.length === 0 && empty ? <EmptyState title={empty.title} description={empty.message} /> : undefined
-  return <div className={s.phoneCards}><GridCardList<T> {...list} rows={rows} columns={cards} state={none} selection={ticked && { selected: ticked.ids, onChange: ticked.onChange, actions: null }} touch /></div>
+  return <div className={s.phoneCards}><GridCardList<T> {...list} rows={rows} columns={cards} state={none} selection={ticked && { selected: ticked.ids, onChange: ticked.onChange, actions: ticked.actions }} touch /></div>
 }

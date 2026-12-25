@@ -9,6 +9,7 @@
  * NOT KNOWN IS NEVER 0. A size without a cost has no profit. In a total it is left out as a whole (its sales, refunds, fees,
  * shipping and ads) and that amount is its own line, `notCounted`, so the lines still add up:
  *   sales − refunds − fees − shipping − returnLabels − ads − goods − notCounted = profit
+ *   The paid label of a cancelled order stands in `shipping` (cancelled-labels.ts); the order itself counts nowhere.
  * The margin is the profit over the sales that are counted in it.
  *
  * `tally` adds up any grouping of the same book, so two tables of one page, and two pages, can never disagree.
@@ -17,6 +18,7 @@ import { readAds, type AdsReading } from './ads.js'
 import { frozenCostsOf, orderCosts, readCostBook, readGoodsBack, readReturnLabels, type GoodsBack, type How, type LineCosts } from './costs.js'
 import type { SaleLine } from './definition.js'
 import { dayOf, daysBetween, startOf, type Period, type Range } from './period.js'
+import { cancelledLabelCosts, type CancelledLabelCost } from './cancelled-labels.js'
 import { readProducts, type ProductInfo } from './products.js'
 import { readRefunds, type RefundLine, type RefundReading } from './refunds.js'
 import { readOrders, readSales, readingContext, type Reading } from './sales.js'
@@ -33,6 +35,8 @@ export interface Book {
   unknownRefunds: RefundReading['unknown']
   back: GoodsBack[]
   /** Labels of the way back that we pay, and the parcels of swaps (costs.ts readReturnLabels), in euro. */
+  /** Paid labels of cancelled orders: they count as shipping, on the day the label was made. */
+  cancelledLabels?: CancelledLabelCost[]
   returnLabels?: Array<{ day: string; channel: string; market: string; country: string | null; sku: string; productId: string | null; eur: number; how: 'REAL' | 'ESTIMATE' }>
   ads: AdsReading
   products: Map<string, ProductInfo>
@@ -54,17 +58,18 @@ export async function readBook(range: Range, filter: NumbersFilter, opts: { ctx?
   const now = opts.now ?? new Date()
   const costs = opts.costs !== false
   const brands = filter.brands ?? []
-  const [allLines, refundRead, costBook, backRows, labelRows, ads] = await Promise.all([
+  const [allLines, refundRead, costBook, backRows, labelRows, cancelledRows, ads] = await Promise.all([
     readSales(range, ctx, filter.channels),
     readRefunds(range, ctx, filter.channels),
     costs ? readCostBook(range, ctx) : null,
     costs ? readGoodsBack(range) : [],
     costs ? readReturnLabels(range) : [],
+    costs ? cancelledLabelCosts(range, ctx) : [],
     costs ? readAds({ firstDay: range.firstDay, lastDay: range.lastDay, lastDayShare: lastDayShare(range, now, ctx.place.timeZone) }, ctx, filter, now) : NO_ADS,
   ])
   const backOrders = [...new Set([...backRows, ...labelRows].map((b) => b.orderId).filter((id): id is string => !!id))]
   const [products, ordersOfBack, frozenOfBack] = await Promise.all([
-    readProducts([...allLines, ...refundRead.lines, ...backRows, ...labelRows, ...ads.byProduct].map((x) => x.productId).filter((id): id is string => !!id)),
+    readProducts([...allLines, ...refundRead.lines, ...backRows, ...labelRows, ...cancelledRows, ...ads.byProduct].map((x) => x.productId).filter((id): id is string => !!id)),
     readOrders(backOrders, ctx),
     frozenCostsOf([...new Set(backRows.flatMap((b) => b.leftWith ?? []))]),
   ])
@@ -97,6 +102,7 @@ export async function readBook(range: Range, filter: NumbersFilter, opts: { ctx?
   return {
     range, lines, costs: lineCosts, refunds: refundRead.lines.filter(inFilter), unknownRefunds: refundRead.unknown,
     back: back.filter((b) => inFilter(b) && (!filter.channels.length || filter.channels.includes(b.channel))),
+    cancelledLabels: cancelledRows.filter((l) => inFilter(l) && (!filter.channels.length || filter.channels.includes(l.channel))),
     returnLabels: returnLabels.filter((l) => inFilter(l) && (!filter.channels.length || filter.channels.includes(l.channel))),
     // The cost of an ad without a product cannot be given to a brand.
     ads: brands.length ? { ...ads, lines: [], byProduct: ads.byProduct.filter((p) => inBrand(p)) } : ads,
@@ -227,6 +233,13 @@ export function tally(book: Book, keyOf: (fact: Fact) => string | null, ads: 'pr
     if (!c || b.costEur === null || noCost.has(skuKey(b))) continue
     c.counted = true
     put(c.goods, -b.costEur, 'REAL')
+  }
+  for (const l of book.cancelledLabels ?? []) {
+    if (l.eur === null) continue
+    const c = at({ kind: 'BACK', day: l.day, hour: null, channel: l.channel, market: l.market, country: l.country, sku: l.sku, productId: l.productId, sentByAmazon: false })
+    if (!c) continue
+    put(c.shipping, l.eur, l.how)
+    if (noCost.has(skuKey(l))) { c.uncounted = true; c.notCounted -= l.eur } else c.counted = true
   }
   for (const l of book.returnLabels ?? []) {
     const c = at({ kind: 'BACK', day: l.day, hour: null, channel: l.channel, market: l.market, country: l.country, sku: l.sku, productId: l.productId, sentByAmazon: null })

@@ -95,6 +95,11 @@
   .fresh { min-width: 0; }
   .fresh > span:first-child { min-width: 0; line-height: 1.25; white-space: normal; }
 }
+/* A heading with two links beside it: on a small phone the links stand under it, or the second one left the card. */
+@media (max-width: 380px) {
+  .head { flex-wrap: wrap; row-gap: 0; }
+  .head > h2:nth-last-child(3) { flex: 1 0 100%; }
+}
 
 /* The phone's numbers: one strip above the list. */
 .strip { display: none; }
@@ -126,6 +131,14 @@
   .row > .btn { grid-column: 1 / -1; }
   .row > .btn > *, .chat > :last-child { inline-size: 100%; justify-content: center; }
   .chat { grid-template-columns: minmax(0, 1fr); padding: var(--nds-space-10); }
+}
+/* A sum of five digits ("€14,222") still stands in one line at 360 px. */
+@media (max-width: 380px) {
+  .strip .saleValue { font-size: var(--nds-font-size-md); }
+  .sales .saleValue { font-size: var(--nds-font-size-lg); }
+  .sales .saleValue[data-long] { font-size: var(--nds-font-size-md); }
+  .strip .saleValue[data-long='very'], .sales .saleValue[data-long='very'] { letter-spacing: -0.04em; }
+  .sales .saleValue[data-long='very'] { font-size: var(--nds-font-size-base); }
 }
 .phoneCount { display: none; }
 @media (max-width: 760px) { .phoneCount { display: inline; font-variant-numeric: tabular-nums; } }

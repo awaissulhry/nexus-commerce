@@ -29,7 +29,7 @@ import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { MCF_DONE_STATUSES } from '../fulfillment/amazon-fulfilled-order.js'
-import { hasCarrierLabel, sayStillPaid, type PaidLabel } from '../fulfillment/label-still-paid.js'
+import { hasCarrierLabel, NOBODY_KNOWS_YET, sayStillPaid, type PaidLabel } from '../fulfillment/label-still-paid.js'
 // R2 — the stock writes of a cancellation (holds released, units given back) live in the stock service.
 import {
   afterOrderHoldsCommit, giveBackOrderTakes, ownRestorePending, planOwnRestore, settleOrderHoldsInTx,
@@ -478,7 +478,7 @@ export async function handleOrderCancelled(
         else {
           result.parcelsVoidFailed++
           const carrier = s.carrierCode === 'AMAZON_BUY_SHIPPING' ? 'Amazon Buy Shipping' : 'Sendcloud'
-          const why = taken.outcome === 'refused' ? `${carrier} refused to take it back: ${taken.reason}` : taken.outcome === 'unknown' ? `${carrier} did not answer, so nobody knows if the label is void: ${taken.reason}` : taken.reason
+          const why = taken.outcome === 'refused' ? `${carrier} refused to take it back: ${taken.reason}` : taken.outcome === 'unknown' ? `${carrier} ${NOBODY_KNOWS_YET}: ${taken.reason}` : taken.reason
           paid = { shipmentId: s.id, carrier: String(s.carrierCode), tracking: s.trackingNumber, costCents: s.costCents, why }
           result.errors.push({ shipmentId: s.id, error: why })
         }

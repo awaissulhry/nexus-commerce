@@ -659,7 +659,7 @@ function Arrivals() {
           type="search"
           fieldClassName={s.phoneSearch}
           aria-label="Search reference, PO number, SKU or tracking number"
-          placeholder="Search ref, PO, SKU"
+          placeholder="Ref, PO or SKU"
           leadingIcon={<Search size={15} aria-hidden />}
           value={searchDraft}
           onChange={(e) => setSearchDraft(e.target.value)}

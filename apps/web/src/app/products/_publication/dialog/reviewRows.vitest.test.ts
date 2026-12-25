@@ -148,7 +148,7 @@ describe('a value in words', () => {
 
 describe('a market\'s row in All markets', () => {
   it('says why a market lists nothing yet, and offers what helps', () => {
-    expect(marketStateRow({ kind: 'checking' })).toEqual({ tone: 'info', text: 'Checking… Reading the saved values and the channel.' })
+    expect(marketStateRow({ kind: 'checking' })).toEqual({ tone: 'info', text: 'Checking…' })
     expect(marketStateRow({ kind: 'checking' })?.action).toBeUndefined()
     expect(marketStateRow({ kind: 'error', message: 'Amazon did not answer' })).toEqual({ tone: 'danger', text: 'Could not check: Amazon did not answer', action: 'check' })
     expect(marketStateRow({ kind: 'expired' })?.action).toBe('check')

@@ -35,6 +35,7 @@ import { listActiveConnections } from '../services/connection-resolver.service.j
 import { insightsFilters, resolveCompareRange, resolveWindowRange } from '../services/insights/index.js'
 import { overviewSales, salesSince } from '../services/dashboard/overview-sales.js'
 import { shipQueueToShipCount, toShipWhere } from '../services/fulfillment/shipment-read.service.js'
+import { jobSays } from '../services/channel-desk/cause.js'
 import { globalSnapshot, marketHealth } from '../services/dashboard/global-snapshot.service.js'
 import { OPERATOR_TIMEZONE, zonedStartOfDay, zonedStartOfYear } from '../services/dashboard/zoned-time.js'
 
@@ -1754,6 +1755,8 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
       return {
         latest: latest.map((r) => ({
           ...r,
+          // A person reads it (Channels › Activity › All jobs): words, not "tooEarly=1".
+          outputSummary: r.outputSummary ? jobSays(r.outputSummary) : null,
           durationMs:
             r.finishedAt
               ? new Date(r.finishedAt).getTime() -

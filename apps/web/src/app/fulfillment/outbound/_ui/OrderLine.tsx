@@ -33,7 +33,7 @@ const keepInCell = (e: MouseEvent) => e.stopPropagation()
 /** The line under the name in its parts (lineSub.module.css says which gives way first); `tail` (the list form's "+n more") ends it. */
 function LineSub({ line, form, tail }: { line: OrderLineItem; form: OrderLineForm; tail?: ReactNode }) {
   const kind = line.variant?.trim()
-  const variant = kind ? <span className={s.variant} title={kind}>{` · ${kind}`}</span> : null
+  const variant = kind ? <span className={`${s.variant} ${tail ? s.beforeMore : ''}`} title={kind}>{` · ${kind}`}</span> : null
   const many = <span className={s.whole}>{`${form === 'list' ? ' ·' : ''} × ${line.qty}`}</span>
   return (
     <span className={s.line}>
@@ -47,7 +47,7 @@ function LineSub({ line, form, tail }: { line: OrderLineItem; form: OrderLineFor
 /** The "+n more" trigger and its panel of every line; a screen that draws its own first line (Pack home) ends it with this. */
 export function MoreLines({ lines, more, form = 'list' }: { lines: readonly OrderLineItem[]; more: number; form?: OrderLineForm }) {
   return (
-    <span onClick={keepInCell}>
+    <span className={s.more} onClick={keepInCell}>
       <DetailPopover
         trigger={`+${more} more`}
         triggerLabel={`Show all ${lines.length} lines of this order`}

@@ -21,7 +21,8 @@
 .name { display: block; color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); line-height: 1.4; }
 /* A name in the window breaks into a second line and never runs over the price beside it. */
 .name { overflow-wrap: anywhere; }
-.name :global(.nds-cell-title-link) { overflow: visible; white-space: normal; }
+.link { color: var(--nds-primary); text-decoration: none; }
+.link:hover { text-decoration: underline; }
 .sub { display: block; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); line-height: 1.4; }
 .right { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sizes { padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-12); border-top: 1px solid var(--nds-border-subtle); }
@@ -77,11 +78,13 @@
      Before, the head stood still and the parcels, the papers and the notes were read through a slit of 230 px (25 December 2026). */
   :global(.nds-modal.detail.is-fixed):has(.lead, .grid) { display: block; overflow-y: auto; overscroll-behavior: contain; }
   :global(.nds-modal.detail.is-fixed):has(.lead, .grid) > :global(.nds-modal-sh) { display: contents; }
-  :global(.nds-modal.detail.is-fixed):has(.lead, .grid) > :global(.nds-modal-sh) > :first-child { margin-inline: var(--nds-space-16); }
+  :global(.nds-modal.detail.is-fixed):has(.lead, .grid) > :global(.nds-modal-sh) > .lead { margin-inline: var(--nds-space-16); }
   :global(.nds-modal.detail.is-fixed):has(.lead, .grid) > :global(.nds-modal-sh) > :global(.nds-tabs-scroller) { position: sticky; z-index: 2; inset-block-start: 0; margin-inline: 0; padding-inline: var(--nds-space-12) 52px; background: var(--nds-surface); }
   :global(.nds-modal.detail.is-fixed):has(.lead, .grid) > :global(.nds-modal-b) { overflow: visible; }
   :global(.nds-modal.detail.is-fixed):has(.lead) > :global(.nds-modal-b) { min-block-size: calc(100dvh - 52px); }
   :global(.nds-modal.detail.is-fixed):has(.lead, .grid) :global(.nds-modal-x) { position: fixed; z-index: 3; inset-block-start: 4px; inset-inline-end: 4px; margin: 0; background: var(--nds-surface); }
+  /* The X stands over the head: a long name of a buyer keeps clear of it. */
+  .title { padding-inline-end: 36px; }
   .acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .acts > * { justify-content: center; }
   .more, .more > :first-child { inline-size: 100%; justify-content: center; }

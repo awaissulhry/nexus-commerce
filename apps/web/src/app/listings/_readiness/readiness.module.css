@@ -216,6 +216,8 @@
 .priceReview { display: flex; flex-direction: column; gap: var(--nds-space-8); min-block-size: 166px; font-size: var(--nds-font-size-base); color: var(--nds-text-2); transition: opacity 120ms ease; }
 .priceReview p { margin: 0; overflow-wrap: anywhere; }
 /* "Set price" becomes "Set €149.90 on 162 listings": the button has the room for it from the start, and Cancel stays in its place. */
-.setPriceDo { min-inline-size: 220px; }
+.setPriceDo { display: grid; min-inline-size: 220px; }
+/* Held ("Setting prices…") it stands in a box of its own, the tooltip's: it fills that box too. */
+.setPriceDo > *, .setPriceDo > * > :first-child { inline-size: 100%; }
 @media (max-width: 760px) { .priceReview { min-block-size: 206px; } .setPriceDo { flex: 1; min-inline-size: 0; } }
 .priceReview[data-looking] { opacity: 0.6; }

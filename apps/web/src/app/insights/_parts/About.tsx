@@ -4,7 +4,7 @@
 import type { ReactNode } from 'react'
 import { DetailPopover } from '@/design-system/components'
 import type { AboutView, How, PeriodView } from '../_lib/answers'
-import { dayWords, ownMoney, plural, zoneWords } from '../_lib/words'
+import { dayWords, euros, ownMoney, plural, zoneWords } from '../_lib/words'
 import f from './insights.module.css'
 
 const ADS: Record<string, string> = { AMAZON: 'Amazon', EBAY: 'eBay', GOOGLE: 'Google', META: 'Meta' }
@@ -18,6 +18,10 @@ export function aboutLines(a: AboutView, period: PeriodView): ReactNode[] {
     <><b>Refunds</b> count on the day the money went back.{a.refundsWithoutAmount ? ` ${plural(a.refundsWithoutAmount, 'refund')} without an amount ${a.refundsWithoutAmount === 1 ? 'is' : 'are'} not in.` : ''}</>,
   ]
   if (a.parts) lines.push(<><b>Profit</b> is sales less refunds, channel fees, shipping, return labels, ads and product cost. Fees: {HOW[a.parts.fees]}. Shipping: {HOW[a.parts.shipping]}. Cost: {HOW[a.parts.goods]}.{a.sizesWithoutCost ? ` ${plural(a.sizesWithoutCost, 'size')} without a cost ${a.sizesWithoutCost === 1 ? 'is' : 'are'} not in the profit.` : ''}</>)
+  if (a.cancelledLabels) {
+    const { labels, eur, open, notKnown } = a.cancelledLabels
+    lines.push(<><b>Paid labels of cancelled orders</b> count as shipping: {plural(labels, 'label')}, {notKnown === labels ? 'price not known' : euros(eur)}.{open ? ` For ${open} of them the carrier has not said yet if the money comes back.` : ''}{notKnown && notKnown < labels ? ` The price of ${notKnown} is not known: not in.` : ''}</>)
+  }
   if (a.ordersWithoutShippingCost) lines.push(<><b>{plural(a.ordersWithoutShippingCost, 'order')}</b> {a.ordersWithoutShippingCost === 1 ? 'has' : 'have'} no label cost in Nexus: the profit is too high by it.</>)
   if (a.ads?.through && a.ads.through < period.lastDay) lines.push(<><b>Ads</b> after {dayWords(a.ads.through)} are an estimate. Amazon sends them two days later.</>)
   if (a.ads?.missingDays.length) lines.push(<><b>Amazon&apos;s ads report is late</b> for {a.ads.missingDays.length <= 3 ? a.ads.missingDays.map(dayWords).join(', ') : plural(a.ads.missingDays.length, 'day')}.</>)

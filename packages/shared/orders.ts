@@ -290,6 +290,8 @@ export interface OrderWindowData {
   /** The chats about this order; null = this person may not read them. */
   chats: Array<{ id: string; words: string; tone: Tone; lastAt: string }> | null
   parcels: WindowParcel[]
+  /** The order is cancelled, but its label was bought and stays paid: how many, what they cost in euro cents (`cents` null = not known), and for how many the carrier has not said yet if the money comes back (`open`). null = none; left out for a person who may not see money. */
+  paidLabel?: { labels: number; cents: number | null; open: number } | null
   /** All sizes of what was ordered, with their stock; empty = no sizes, or it has left. */
   sizes: SizeStockView[]
   /** Another size: per line what was ordered, what is sent, and what a press can do. */

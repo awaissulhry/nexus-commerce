@@ -98,6 +98,9 @@ export function BuyerWindow({ buyerId, ids, listName, offset, total, tags, away,
   )
 }
 
+/** A long address goes on in the next line behind the @, not in the middle of a word. */
+const MailWords = ({ mail }: { mail: string }) => { const at = mail.lastIndexOf('@') + 1; return <>{mail.slice(0, at)}<wbr />{mail.slice(at)}</> }
+
 function useDecide(buyer: BuyerDetail) {
   const told = useTold()
   const [busy, setBusy] = useState<BuyerDecision | null>(null)
@@ -190,14 +193,14 @@ function Body({ buyer, held, narrow, wantsTax }: { buyer: BuyerDetail; held: str
       <div className={w.col}>
         <Card header="Can we ship to this buyer?" headingLevel={3}>
           <SegmentedControl ariaLabel="Can we ship to this buyer?" value={chosen} disabled={!!held} options={[{ value: 'SAFE', label: 'Safe' }, { value: 'CHECK', label: 'Check first' }, { value: 'BLOCKED', label: 'Blocked' }]} onChange={(next) => { if (next !== chosen) void decide(next as BuyerDecision) }} />
-          <p className={`${w.note} ${w.gap}`}>{buyer.decision?.id === 'BLOCKED' && !busy && <><b>{buyer.decision.words}.</b> </>}{chosen ? DECISION_WORDS[chosen as BuyerDecision] : 'Marked Rejected in the past. It stops nothing: choose one.'}{held && ` ${held}`}</p>
+          <p className={`${w.note} ${w.gap} ${b.answer}`}>{buyer.decision?.id === 'BLOCKED' && !busy && <><b>{buyer.decision.words}.</b> </>}{chosen ? DECISION_WORDS[chosen as BuyerDecision] : 'Marked Rejected in the past. It stops nothing: choose one.'}{held && ` ${held}`}</p>
           {buyer.why.length > 0 && <p className={`${w.note} ${w.gap}`}><b>Why Nexus asks:</b> {buyer.why.join(', ')}.</p>}
           <div className={w.kvBtns}><Button size={size} touch={narrow} variant="quiet" heldReason={held ?? (counting ? 'Counting…' : null)} title="Their orders, the money and the risk" onClick={() => void count()}>Count again</Button></div>
         </Card>
         <Card header="What we know" headingLevel={3}>
           <KeyValue columns={2} phoneColumns={2} labelCase="sentence" items={[
             { label: 'First order', value: buyer.firstOrderAt ? monthWords(buyer.firstOrderAt) : 'Not known' }, { label: 'Sent back', value: buyer.returns ? `${buyer.returns} of ${buyer.orders}` : 'Nothing' },
-            { label: 'Usual size', value: buyer.sizes ?? 'Not known' }, { label: 'Writes in', value: languageWords(buyer.language) ?? 'Not known' }, { label: 'E-mail', value: <span className={b.address}>{buyer.email}</span> }, { label: 'Phone', value: buyer.phone ?? 'Not known' },
+            { label: 'Usual size', value: buyer.sizes ?? 'Not known' }, { label: 'Writes in', value: languageWords(buyer.language) ?? 'Not known' }, { label: 'E-mail', value: <span className={b.address}><MailWords mail={buyer.email} /></span> }, { label: 'Phone', value: buyer.phone ?? 'Not known' },
           ]} />
           {!taxOpen && <div className={w.kvBtns}><Button size={size} touch={narrow} heldReason={held} onClick={() => setTaxOpen(true)}><FileText size={13} aria-hidden />Add tax data</Button></div>}
         </Card>

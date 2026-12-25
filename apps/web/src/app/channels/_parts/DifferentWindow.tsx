@@ -75,8 +75,8 @@ export function DifferentWindow({ account, open, others, held, onClose, onDone }
                   <span className={s.who}><Thumbnail src={r.photo} alt="" /><span>
                     <Link className={s.name} href={query(`/products/${r.productId}/edit/studio`, { scope: account.channel, market: r.market === 'GLOBAL' ? null : r.market })}>{r.name}</Link>
                     <small>{r.detail} · {r.place}</small></span></span>
-                  <span className={s.value}>{r.values.map((v) => <span key={v.label}>{v.label} <b>{v.theirs ?? 'Not known'}</b></span>)}<small>seen {momentWords(new Date(r.checkedAt), now)}</small></span>
-                  <span className={s.value}>{r.values.map((v) => <span key={v.label}>{v.label} <b>{v.ours ?? 'Not known'}</b></span>)}{why && <small data-tone="bad">{why}</small>}</span>
+                  <span className={s.value} data-side={`On ${account.channelName}`}>{r.values.map((v) => <span key={v.label}>{v.label} <b>{v.theirs ?? 'Not known'}</b></span>)}<small>seen {momentWords(new Date(r.checkedAt), now)}</small></span>
+                  <span className={s.value} data-side="In Nexus">{r.values.map((v) => <span key={v.label}>{v.label} <b>{v.ours ?? 'Not known'}</b></span>)}{why && <small data-tone="bad">{why}</small>}</span>
                 </div>
               )
             })}

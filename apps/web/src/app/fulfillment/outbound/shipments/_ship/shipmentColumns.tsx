@@ -113,7 +113,7 @@ const ItemsCell = memo(function ItemsCell({ data }: Cell) {
       image={w.image}
       title={<><span className="nds-cell-value-text" title={w.firstTitle}>{w.firstTitle}</span>{w.more > 0 && <Keep><MoreLines lines={lines} more={w.more} /></Keep>}</>}
       sub={<SubLine>
-        <SkuPart>{first.sku}</SkuPart>
+        <SkuPart beside="qty">{first.sku}</SkuPart>
         <Keep>× {first.qty}</Keep>
         {kind && <GiveWay title={kind}>· {kind}</GiveWay>}
       </SubLine>}
@@ -179,7 +179,7 @@ const CarrierCell = memo(function CarrierCell({ data, context }: Cell) {
         <span className="nds-cell-value-text" title={v.carrier}>{v.carrier}</span>
         {wh && <Pill tone="neutral" title={`Ships from warehouse ${wh}`}>{wh}</Pill>}
       </span>}
-      sub={<SubLine>{v.tracking && <SkuPart>{v.tracking}</SkuPart>}{v.service && <GiveWay title={v.service}>{v.sep ? '· ' : ''}{v.service}</GiveWay>}</SubLine>}
+      sub={<SubLine>{v.tracking && <SkuPart beside={v.service ? 'words' : undefined}>{v.tracking}</SkuPart>}{v.service && <GiveWay title={v.service}>{v.sep ? '· ' : ''}{v.service}</GiveWay>}</SubLine>}
     />
   )
 })

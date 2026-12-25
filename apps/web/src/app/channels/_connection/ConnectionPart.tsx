@@ -203,8 +203,10 @@ export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onCh
       </section>
       <Modal open={open === 'main'} onClose={() => setOpen(null)} size="sm" busy={busy === 'main'} title={`Make ${accountTitle(account)} the main account?`}
         footer={<><Button onClick={() => setOpen(null)}>Not now</Button><Button variant="primary" heldReason={waitFor('main')} onClick={() => void makeMain()}><Star size={13} aria-hidden /> Make main</Button></>}>
+        <div className={s.ask}>
         {noMain && <Banner tone="danger" title="This did not work">{noMain}</Banner>}
         <p className={s.quiet}>New listings, photos and files that name no shop go to the main account of {account.channelName} from then on. Listings that stand already stay where they are.</p>
+        </div>
       </Modal>
       <DisconnectWindow live={c.account.listings} open={open === 'disconnect'} account={account} waiting={waiting} onClose={() => setOpen(null)} onDone={(words) => { onDone(words); changed() }} />
       {open === 'move' && row && activeProfile && <AssignAccountProfileDialog account={row} source={activeProfile} onClose={() => setOpen(null)} onSaved={changed} />}

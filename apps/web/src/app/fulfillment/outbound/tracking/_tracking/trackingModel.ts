@@ -497,7 +497,7 @@ export function missingRowView(r: MissingRow, now: number): TrackingRowView {
     tracking: r.trackingNumber ?? 'No tracking number',
     status: { label: w.label, tone: w.tone, sub: `${SHIP_WORDS[r.shipmentStatus] ?? r.shipmentStatus} · ${r.trackingNumber ? 'no upload' : 'type its number in the order'}` },
     tries: null,
-    a: { text: whenWords(r.shippedAt ?? r.createdAt, { now }), sub: 'shipped, no upload row' },
+    a: { text: whenWords(r.shippedAt ?? r.createdAt, { now }), sub: 'no upload yet' },
     canRetry: false,
     // Without a number there is nothing to send: the order's Parcels tab takes it, also now, and sends it.
     canSend: !!r.trackingNumber,

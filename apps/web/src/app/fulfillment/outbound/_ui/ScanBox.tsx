@@ -15,7 +15,7 @@ import { ScanBarcode } from 'lucide-react'
 import { SuggestField, type SuggestItem } from '@/design-system/components'
 import { usePageRouter } from '../../_area/pageRouter'
 import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
-import { SCAN_DEBOUNCE_MS, SCAN_LABEL, SCAN_PLACEHOLDER, type ScanScope } from '../_lib/scan'
+import { SCAN_DEBOUNCE_MS, SCAN_LABEL, SCAN_PLACEHOLDER, SCAN_PLACEHOLDER_SHORT, type ScanScope } from '../_lib/scan'
 import { createScanReader, type ScanAnswer } from '../_lib/scanReader'
 import s from './scanBox.module.css'
 
@@ -63,7 +63,7 @@ export function ScanBox({ scope, touch, autoFocus }: { scope: ScanScope; touch?:
       open={!!current}
       note={current?.failed ? SCAN_READ_FAILED : current && current.list.length === 0 ? scope.none : null}
       ariaLabel={SCAN_LABEL}
-      placeholder={SCAN_PLACEHOLDER}
+      placeholder={touch ? SCAN_PLACEHOLDER_SHORT : SCAN_PLACEHOLDER}
       leadingIcon={<ScanBarcode size={13} aria-hidden />}
       onNavigate={(event, item) => {
         const hit = current?.list.find((h) => h.key === item.id)

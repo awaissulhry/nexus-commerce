@@ -1,8 +1,16 @@
 /* Settings › Shared products. Layout only: every control keeps its design-system size and colour. */
 /* Grid children may shrink below their content: without this the column took the tab strip's natural
    width (549 px at a 390 px viewport, measured) and the whole page scrolled sideways. */
+.shared-products { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-12); }
 .shared-products > *, .shared-products-panel > * { min-width: 0; }
-.shared-products-panel { display: grid; gap: var(--nds-space-16); }
+.shared-products-chips, .shared-products-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--nds-space-8); }
+.shared-products-form { display: grid; gap: var(--nds-space-16); }
+.shared-products-panel p, .shared-products-form p { margin: 0; color: var(--nds-text-2); }
+/* One card for each share, two beside each other when there is room; the button that makes a new one stands above, over the whole line. */
+.shared-products-panel { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); align-items: start; gap: var(--nds-space-12); }
+/* What another business shares carries a table of its own (copies, products): one under the other, over the whole width. */
+.shared-products-panel[data-wide] { grid-template-columns: minmax(0, 1fr); }
+.shared-products-panel > :not(.nds-card) { grid-column: 1 / -1; }
 .shared-products-card-body { display: grid; gap: var(--nds-space-12); }
 .shared-products-note { color: var(--nds-text-2); margin: 0; }
 .shared-products-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
@@ -12,7 +20,6 @@
 .shared-products-drawer { display: grid; gap: var(--nds-space-16); min-width: 0; }
 /* A dialog footer: Close on the left, the answer on the right (the DS Modal footer is one row of buttons). */
 .shared-products-footer-gap { flex: 1; }
-.shared-products .business-profiles-heading h2 { font-size: var(--nds-font-size-lg); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text); margin: 0 0 var(--nds-space-4); }
 /* Shared stock (lend / borrow tabs). Layout only. */
 .shared-stock-products, .shared-stock-preview { display: grid; gap: var(--nds-space-8); min-width: 0; }
 .shared-stock-subheading { font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text); margin: var(--nds-space-8) 0 0; }

@@ -37,6 +37,8 @@ export const SCAN_DEBOUNCE_MS = 150
 export const SCAN_MIN_CHARS = 2
 export const SCAN_FILTER_MIN_CHARS = 3
 export const SCAN_PLACEHOLDER = 'Scan order, tracking, SKU or batch'
+/** The same on a phone, where the box is narrow (the label says all of it). */
+export const SCAN_PLACEHOLDER_SHORT = 'Order, tracking or SKU'
 export const SCAN_LABEL = 'Scan or type an order number, tracking number, SKU or batch code'
 export const QUEUE_SCAN_NONE = 'No order or SKU matches yet'
 

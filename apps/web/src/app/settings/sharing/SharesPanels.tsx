@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Banner, Card, EmptyState, KeyValue, Modal } from '@/design-system/components'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
-import { Button, Pill } from '@/design-system/primitives'
+import { Button, Pill, Skeleton } from '@/design-system/primitives'
 import type { Access } from './SharingClient'
 import { CopyDrawer } from './CopyDrawer'
 import { ShareLayoutModal } from './ShareLayoutModal'
@@ -29,15 +29,15 @@ export function OutgoingPanel({ access, assortments, shares, onChanged, onCreate
   const [offering, setOffering] = useState(false)
   const [pending, setPending] = useState<Pending | null>(null)
   const owner = access.state === 'owner'
-  if (!shares) return <p role="status">Loading shares…</p>
+  if (!shares) return <Skeleton width="100%" height={96} />
   const shareable = (assortments ?? []).filter((row) => !row.archivedAt)
   return <>
     {owner && (shareable.length
-      ? <div className="business-profile-actions"><Button variant="primary" onClick={() => setOffering(true)}>Share an assortment</Button></div>
+      ? <div className="shared-products-actions"><Button size="sm" variant="primary" onClick={() => setOffering(true)}>Share an assortment</Button></div>
       : <p className="shared-products-note">Create an assortment first: it is the set of products you share. <Button variant="link" onClick={onCreateAssortment}>Go to assortments</Button></p>)}
     {shares.length === 0 && <EmptyState title="This business has not shared any products" description="Share an assortment with another business you belong to. Its owner accepts, then copies the products." />}
     {shares.map((share) => <ShareCard key={share.id} share={share} side="owner"
-      actions={owner ? ownerActions(share).map((action) => <Button key={action} variant={action === 'revoke' ? 'danger-outline' : 'secondary'} onClick={() => setPending({ share, action })}>{actionLabel(share, action)}</Button>) : []} />)}
+      actions={owner ? ownerActions(share).map((action) => <Button key={action} size="sm" variant={action === 'revoke' ? 'danger-outline' : 'secondary'} onClick={() => setPending({ share, action })}>{actionLabel(share, action)}</Button>) : []} />)}
     {offering && assortments && <OfferShareModal assortments={assortments} onClose={() => setOffering(false)} onOffered={async () => { setOffering(false); await onChanged() }} />}
     {pending && <ShareActionModal pending={pending} onClose={() => setPending(null)} onDone={async () => { setPending(null); await onChanged() }} />}
   </>
@@ -50,15 +50,15 @@ export function IncomingPanel({ access, shares, onChanged }: { access: Access; s
   const [laying, setLaying] = useState<Share | null>(null)
   const [runsVersion, setRunsVersion] = useState(0)
   const owner = access.state === 'owner'
-  if (!shares) return <p role="status">Loading shares…</p>
+  if (!shares) return <Skeleton width="100%" height={96} />
   return <>
     {shares.length === 0 && <EmptyState title="No products are shared with this business" description="When another business shares an assortment with this one, the offer appears here." />}
     {shares.map((share) => <ShareCard key={share.id} share={share} side="follower"
       actions={owner ? [
-        ...(share.status === 'pending' ? [<Button key="review" variant="primary" onClick={() => setReviewing(share)}>Review offer</Button>] : []),
-        ...(share.status === 'active' ? [<Button key="copy" variant="primary" onClick={() => setCopying({ share })}>Copy products</Button>] : []),
-        ...(share.status === 'active' && share.linkedProducts > 0 ? [<Button key="layout" onClick={() => setLaying(share)}>Make draft listings</Button>] : []),
-        ...(['active', 'paused'].includes(share.status) ? [<Button key="leave" variant="danger-outline" onClick={() => setPending({ share, action: 'leave' })}>Leave share</Button>] : []),
+        ...(share.status === 'pending' ? [<Button key="review" size="sm" variant="primary" onClick={() => setReviewing(share)}>Review offer</Button>] : []),
+        ...(share.status === 'active' ? [<Button key="copy" size="sm" variant="primary" onClick={() => setCopying({ share })}>Copy products</Button>] : []),
+        ...(share.status === 'active' && share.linkedProducts > 0 ? [<Button key="layout" size="sm" onClick={() => setLaying(share)}>Make draft listings</Button>] : []),
+        ...(['active', 'paused'].includes(share.status) ? [<Button key="leave" size="sm" variant="danger-outline" onClick={() => setPending({ share, action: 'leave' })}>Leave share</Button>] : []),
       ] : []}>
       {share.status !== 'pending' && share.status !== 'declined' && <CopyRuns key={`${share.id}:${runsVersion}`} share={share} canAct={owner && ['active', 'paused'].includes(share.status)} onOpen={(runId) => setCopying({ share, runId })} />}
     </ShareCard>)}
@@ -82,7 +82,7 @@ function ShareCard({ share, side, actions, children }: { share: Share; side: Sha
         { label: 'What is shared', value: groupsSentence(share.fieldGroups) },
         { label: 'Linked products', value: count(share.linkedProducts, 'product'), hint: side === 'owner' ? `in ${share.workspaceName}` : 'linked to the shared products' },
       ]} />
-      {actions.length > 0 && <div className="business-profile-actions">{actions}</div>}
+      {actions.length > 0 && <div className="shared-products-actions">{actions}</div>}
       {children}
     </div>
   </Card>
@@ -141,7 +141,7 @@ function ShareActionModal({ pending, onClose, onDone }: { pending: Pending; onCl
   const title = `${actionLabel(share, action)}: ${share.assortmentName ?? 'shared products'}`
   return <Modal open onClose={() => { if (!busy) onClose() }} size="sm" title={title}
     footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant={destructive ? 'danger' : 'primary'} disabled={busy} onClick={() => { void run() }}>{busy ? 'Saving…' : actionLabel(share, action)}</Button></>}>
-    <div className="business-profile-form">
+    <div className="shared-products-form">
       {error && <Banner tone="danger">{error}</Banner>}
       <p>{consequence(pending)}</p>
     </div>
@@ -152,7 +152,7 @@ function ReviewOfferModal({ share, onClose, onAnswer }: { share: Share; onClose:
   return <Modal open onClose={onClose} size="md" title={`Offer from ${share.ownerWorkspaceName}`}
     subtitle={share.assortmentName ?? undefined}
     footer={<><Button onClick={onClose}>Close</Button><span className="shared-products-footer-gap" /><Button variant="danger-outline" onClick={() => onAnswer('decline')}>Decline</Button><Button variant="primary" onClick={() => onAnswer('accept')}>Accept</Button></>}>
-    <div className="business-profile-form">
+    <div className="shared-products-form">
       <KeyValue items={[
         { label: 'Offered by', value: share.ownerWorkspaceName, hint: dateWords(share.createdAt) },
         { label: 'What is shared', value: groupsSentence(share.fieldGroups) },
@@ -172,8 +172,8 @@ function CopyRuns({ share, canAct, onOpen }: { share: Share; canAct: boolean; on
     catch (err) { setError(err instanceof Error ? err.message : 'Copies could not be loaded.') }
   }, [share.id])
   useEffect(() => { void load() }, [load])
-  if (error) return <Banner tone="danger" action={<Button onClick={() => { void load() }}>Try again</Button>}>{error}</Banner>
-  if (!runs) return <p role="status" className="shared-products-note">Loading copies…</p>
+  if (error) return <Banner tone="danger" action={<Button size="sm" onClick={() => { void load() }}>Try again</Button>}>{error}</Banner>
+  if (!runs) return <Skeleton width="100%" height={96} />
   if (runs.length === 0) return <p className="shared-products-note">No products copied yet.</p>
   const columns: Array<Column<CopyRunSummary>> = [
     { key: 'started', label: 'Started', render: (run) => dateWords(run.createdAt) },

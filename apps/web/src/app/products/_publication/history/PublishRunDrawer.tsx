@@ -334,11 +334,11 @@ function RunBody({ detail, run, products, stale, onRetry, actionError, publishAg
   // channel's message moves into the details.
   const allColumns: Array<Column<HistoryProduct>> = [
     {
-      key: 'sku', label: 'Product', width: 144,
+      key: 'sku', label: 'Product', width: 140,
       render: p => <span className={styles.skuCell}><span className={styles.sku} title={p.sku}>{p.sku}</span>{p.variationLabel && <span className={styles.muted}>{p.variationLabel}</span>}</span>,
     },
     {
-      key: 'result', label: 'Result', width: 134,
+      key: 'result', label: 'Result', width: 130,
       // In a Publish of several parts each product says which part it belongs to ("Pause offer").
       render: p => (
         <span className={styles.skuCell}>
@@ -352,7 +352,7 @@ function RunBody({ detail, run, products, stale, onRetry, actionError, publishAg
       render: p => <span className={styles.message}>{p.message ?? <span className={styles.muted}>No message</span>}{p.fieldLabel && <span className={styles.muted}>Field: {p.fieldLabel}</span>}</span>,
     },
     {
-      key: 'details', label: <span className="nds-vh">Details</span>, width: 76,
+      key: 'details', label: <span className="nds-vh">Details</span>, width: 96,
       render: p => {
         const open = expanded.has(productKey(p))
         return (
@@ -380,9 +380,9 @@ function RunBody({ detail, run, products, stale, onRetry, actionError, publishAg
         </span>
       ),
     },
-    { key: 'result', label: 'Result', width: 134, render: part => <PublishStatusPill meta={runStatusMeta(part)} /> },
+    { key: 'result', label: 'Result', width: 130, render: part => <PublishStatusPill meta={runStatusMeta(part)} /> },
     ...(onOpenPart ? [{
-      key: 'open', label: <span className="nds-vh">Open</span>, width: 76,
+      key: 'open', label: <span className="nds-vh">Open</span>, width: 96,
       render: (part: HistoryRun) => (
         <Button size="sm" variant="link" aria-label={`Open ${runChangeLabel(part)} on ${runDestination(part)}`} onClick={() => onOpenPart(part.id)}>Open</Button>
       ),

@@ -85,6 +85,21 @@
 .saveState.error {
   color: var(--nds-danger-text);
 }
+/* A phone: "Changes not saved" was too wide beside "Publish photos", the button went to a line of its own and the page jumped
+   down. The words take two lines beside the button, which are not higher than it. In the line of the phone they have more room. */
+@media (max-width: 760px) {
+  .saveState {
+    max-width: 25vw;
+    line-height: 1.3;
+    text-align: right;
+    white-space: normal;
+  }
+  .phoneName .saveState {
+    max-width: 100%;
+    text-align: left;
+    white-space: nowrap;
+  }
+}
 /* The saving ring is the DS `Spinner` (step 4, D6); this file only places it. */
 
 /* ── tab placeholders ────────────────────────────────────────────── */

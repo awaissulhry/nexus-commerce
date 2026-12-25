@@ -16,6 +16,8 @@ export interface AboutView {
   notComparedDay: string | null
   parts?: Record<'fees' | 'shipping' | 'ads' | 'goods', How>
   ordersWithoutShippingCost?: number; sizesWithoutCost?: number
+  /** Paid labels of cancelled orders: they count as shipping. `open`: the carrier has not said if the money comes back. `notKnown`: no price or no rate, in no sum. */
+  cancelledLabels?: { labels: number; eur: number; open: number; notKnown: number } | null
   ads?: { through: string | null; missingDays: string[]; leftOut: string[]; failed: string[] }
 }
 interface Tab { period: PeriodView; updatedAt: string; about: AboutView }

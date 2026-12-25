@@ -94,7 +94,9 @@
 .foot > span { color: var(--nds-text-2); }
 
 @media (max-width: 760px) {
-  .steps { overflow-x: auto; scrollbar-width: none; }
+  /* The three steps fit a phone whole: "Read" without "and change"; bigger letters of the phone's own setting take a second line. */
+  .steps ol { flex-wrap: wrap; }
+  .steps .stepMore { display: none; }
   .steps .push { display: none; }
   .choose, .read { display: block; block-size: auto; }
   .rail { border-inline-start: 0; border-block-start: 1px solid var(--nds-border); }

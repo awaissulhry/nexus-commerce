@@ -1,6 +1,6 @@
 /*
  * OrderTags.tsx: the tags of an order in one line. In a narrow column the last ones were gone without a sign (the line cuts what
- * runs out of it). Now every tag gives way a little and ends in "…" (the whole word on hover and by keyboard), and the state of the
+ * runs out of it). Now a long one gives way and ends in "…" (the whole word on hover and by keyboard), and the state of the
  * order, "Not paid yet", stands first and is never shortened.
  */
 /* Never wider than its line: a cell's under-line does not let its parts give way, so the row of tags does it itself. */
@@ -10,6 +10,12 @@
 }
 
 .tags > * {
+  flex: none;
+}
+
+/* Only a long word gives way, and the last tag of a full line: "FBM" and "Prime" are never "F…" because of a few pixels. */
+.tags > .long,
+.tags > :last-child:not(.short):not(.state) {
   flex: 0 1 auto;
   min-width: 3ch;
 }

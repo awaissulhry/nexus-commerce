@@ -1,6 +1,6 @@
 /** Channels — faults put together by cause: what counts as the same fault, and what a person reads. Every message is invented or a channel's public wording. */
 import { describe, expect, it } from 'vitest'
-import { causeOf, causeWords, fieldWords, withoutNumbers, type CauseCount } from './cause.js'
+import { causeOf, causeWords, fieldWords, jobSays, withoutNumbers, type CauseCount } from './cause.js'
 
 const ebay = (message: string, code: string | null = null, market: string | null = 'IT', fields?: string[]) => causeOf({ channel: 'EBAY', market, code, message, fields })
 const count = (over: Partial<CauseCount> = {}): CauseCount => ({ products: 9, changes: 9, kinds: { price: 0, stock: 0, other: 9 }, stoppedHere: false, ...over })
@@ -54,4 +54,11 @@ describe('the words', () => {
 it('an error names no inner number of an account', () => {
   expect(withoutNumbers('Held, nothing sent: no Amazon token for this account (Connection cmy2a3q6k08ote97 has no credentials — reconnect the account.).')).toBe('Held, nothing sent: no Amazon token for this account (this account has no credentials — reconnect the account.).')
   expect(withoutNumbers('ChannelConnection abc_def-12345 is not active. Connection lost at the channel')).toBe('this account is not active. Connection lost at the channel')
+})
+it('what a job says of itself reads as words, never as "tooEarly=1"', () => {
+  expect(jobSays('manual scheduled=0 due=2 sent=0 failed=0 skipped=1 tooEarly=1')).toBe('Due 2, skipped 1, too early 1')
+  expect(jobSays('evaluated=0 changed=0')).toBe('Nothing to do')
+  expect(jobSays('plans=3 dryRun=true markets=IT,DE')).toBe('Plans 3, dry run, markets IT,DE')
+  expect(jobSays('1264 of 1264 suggestion(s) stored; 644 supply change(s)')).toBe('1264 of 1264 suggestions stored; 644 supply changes')
+  expect(jobSays('4 new orders')).toBe('4 new orders')
 })
