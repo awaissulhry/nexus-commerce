@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { RuleTryAnswer } from '@nexus/shared/ads-rule-maker'
 import { getBackendUrl } from '@/lib/backend-url'
-import { keywordWords } from '../../campaigns/_manager/levels'
+import { keywordWords } from '../_shared/aimWords'
 
 export type TryState =
   | { state: 'none' }

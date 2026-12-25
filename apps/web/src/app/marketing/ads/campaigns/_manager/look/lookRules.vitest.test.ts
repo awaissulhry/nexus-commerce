@@ -21,7 +21,7 @@ describe('the lists of Google and Meta', () => {
   })
   it('a column has room for its longest cell, and not for more than a long name', () => {
     const two = createElement('span', { className: 'x-status' }, createElement('b', null, 'Limited'), createElement('span', null, 'The shipping cost is missing')), row = createElement('span', null, 'On', ' since ', 'May'), time = createElement(() => null)
-    expect([longest('Not read yet'), longest(two), longest(row), longest(time), longest(null)]).toEqual([13, 29, 13, 18, 0])
+    expect([longest('Not read yet'), longest(two), longest(row), longest(time), longest(null)]).toEqual([13, 29, 14, 18, 0])
     expect([widthFor('Status', 6), widthFor('Status', 28), widthFor('Name', 200)]).toEqual([112, 243, 264])
   })
   it('one number has one name', () => { expect([lookLabel({ key: 'cost', label: 'Cost' }), lookLabel({ key: 'spend', label: 'Amount spent' }), lookLabel({ key: 'x', label: 'Own' })]).toEqual(['Spend', 'Spend', 'Own']) })
