@@ -636,3 +636,11 @@ body {
   flex-wrap: wrap;
   gap: var(--nds-space-8);
 }
+
+/* In a table's cell nothing leaves its column: a field shrinks to it, and a state's words go onto a second line. */
+.nds-summary-table td :is(.nds-field, .nds-select, .nds-pill, .nds-tag) {
+  max-width: 100%;
+}
+.nds-summary-table td :is(.nds-pill, .nds-tag) {
+  white-space: normal;
+}
