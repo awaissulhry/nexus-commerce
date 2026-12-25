@@ -1831,7 +1831,7 @@ async function replaceWaitingWishes(campaignId: string, fields: readonly string[
   const waiting = await personsChangeWaits(prisma, 'CAMPAIGN', campaignId, fields)
   if (!waiting.size) return
   const why = 'superseded: a newer change of the person replaced it before it was sent'
-  const lines = { entityType: 'CAMPAIGN', entityId: campaignId, field: { in: [...waiting] }, state: 'PENDING' } as const
+  const lines = { entityType: 'CAMPAIGN', entityId: campaignId, field: { in: [...waiting] }, state: 'PENDING' }
   await prisma.$transaction(async (tx) => {
     const ids = [...new Set((await tx.adMutation.findMany({ where: lines, select: { outboundQueueId: true } })).flatMap((l) => l.outboundQueueId ?? []))]
     await tx.adMutation.updateMany({ where: lines, data: { state: 'SUPERSEDED', settledAt: new Date(), lastError: why } })

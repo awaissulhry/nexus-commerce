@@ -110,6 +110,8 @@ export async function giveBackStopMemory(campaignId: string, write: { actor: Ads
       const { PERSONS_CHANGE, updatePlacementBidding } = await import('../ads-create.service.js')
       const r = await updatePlacementBidding({ campaignId, adjustments: fullLanes(savedPlacements), actor: write.actor, reason, changeSetId: write.changeSetId ?? null, manual: write.manual }) as { mode?: string; reason?: string; deniedAt?: string }
       if (r.deniedAt === PERSONS_CHANGE) await lanesWait(campaignId, live)
+      // Refused by a limit now: no longer one that only waits, so the next restore asks, not every quarter of an hour.
+      else if (r.mode === 'blocked' && lanesWaited(c.suppressedFromPlacements)) await prisma.campaign.updateMany({ where: { id: campaignId }, data: { suppressedFromPlacements: plain(savedPlacements) } })
       if (r.mode !== 'blocked') { out.sent++; out.given.push('the placements it set to 0 %'); await forgetLanes(campaignId) } else { out.refused.push(r.reason ?? 'placements refused'); out.owed = true }
     }
   }
