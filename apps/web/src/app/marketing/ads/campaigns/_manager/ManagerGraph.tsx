@@ -47,7 +47,7 @@ function SixInOne({ rows, metrics, all, height }: { rows: Rows; metrics: Metric[
         <svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label={`${metrics.map((m) => m.label).join(', ')}, each day`}>{metrics.map((m, i) => <path key={m.key} d={path(m.key)} stroke={COLORS[i]} />)}</svg>
         {at != null && <i className="cur" style={{ left: `${((at + 0.5) / n) * 100}%` }} />}
       </div>
-      <div className="ax">{rows.map((r, i) => <span key={String(r.date)} data-on={i % step === 0 || undefined}>{i % step === 0 ? r.day : ''}</span>)}</div>
+      <div className="ax">{rows.map((r, i) => <span key={String(r.date)} data-last={i === n - 1 || undefined} data-even={(i / step) % 2 === 1 || undefined}>{i % step === 0 ? r.day : ''}</span>)}</div>
       <div className="lg">
         {metrics.map((m, i) => { const v = at == null ? all(m) : (rows[at]![m.key] as number | null); return <span key={m.key} style={{ ['--c' as never]: COLORS[i] }}><i />{m.label} <b>{v == null ? '–' : m.show(v)}</b></span> })}
         <em>{at == null ? `All ${n} days` : String(rows[at]!.day)}</em>

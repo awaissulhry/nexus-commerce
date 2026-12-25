@@ -25,7 +25,7 @@ import { heldWhy, isBrand, isTest, shopHeldWhy, type Step } from '../_manager/ch
 import { dayWords, ymd } from '../_manager/format'
 import { useLevelList, type Scope } from '../_manager/LevelList'
 import { metricsOf, twoLines, type MetricKey } from '../_manager/overview'
-import { Name, NotRead, Reading } from '../_manager/parts'
+import { Name, NotRead, Reading, Steady } from '../_manager/parts'
 import { getJson, onePath, useRead } from '../_manager/read'
 import { isLine, type Row } from '../_manager/rows'
 import { post, type Outcome } from '../_manager/send'
@@ -198,7 +198,7 @@ export function OneCampaign({ id, groupId, channel }: { id: string; groupId?: st
   const name = group?.name ?? line?.name ?? (inGroup ? 'Ad group' : 'Campaign'), since = line?.settings?.starts
   const what = !line ? null : kind === 'ebay_offsite' ? `Offsite: on Google and other sites${line.market ? ` · ${adsMarketName(line.market)}` : ''}` : `${KIND_LONG[line.kind]}${line.market ? ` · ${adsMarketName(line.market)}` : ''}`
   const sub: ReactNode = !line ? <Skeleton width={260} /> : inGroup ? <>Ad group in <AdsLink className="am-link" href={`${base}/${line.id}`}>{line.name}</AdsLink>{head && readWords(head.summary)}</> : <>{what}{line.portfolio && <> · <AdsLink className="am-link" href={`${ADS}/portfolios/${line.portfolio.id}`}>{line.portfolio.name}</AdsLink></>}{since && <> · since {dayWords(since)} {since.slice(0, 4)}</>}{head && readWords(head.summary)}</>
-  const page = (children: ReactNode) => <AdsPage title={<span className="am-title"><ChannelMark channel={ebay ? 'ebay' : 'amazon'} size={22} /><Name>{name}</Name></span>} subtitle={<span className="am-subline">{sub}</span>} crumb={line ? (inGroup ? `${line.name} › ${name}` : name) : name} actions={headButtons}><Stamps channels={[channel.toLowerCase()]} />{children}</AdsPage>
+  const page = (children: ReactNode) => <AdsPage title={<span className="am-title"><ChannelMark channel={ebay ? 'ebay' : 'amazon'} size={22} /><Name>{name}</Name></span>} subtitle={<Steady className="am-subline">{sub}</Steady>} crumb={line ? (inGroup ? `${line.name} › ${name}` : name) : name} actions={headButtons}><Stamps channels={[channel.toLowerCase()]} />{children}</AdsPage>
   if (read.error && !head) return page(/404|not found|no such/i.test(read.error) ? <EmptyState title={inGroup ? 'This ad group is not here' : 'This campaign is not here'} description="It may belong to another business, or the link is old." action={<Button onClick={() => router.push(`${ADS}/campaigns?level=${inGroup ? 'groups' : 'campaigns'}`)}>See all {inGroup ? 'ad groups' : 'campaigns'}</Button>} /> : <NotRead what={inGroup ? 'This ad group' : 'This campaign'} why={read.error} again={() => read.again()} />)
 
   // ── the tab ──

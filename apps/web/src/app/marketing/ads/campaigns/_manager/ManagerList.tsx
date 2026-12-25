@@ -18,6 +18,7 @@ import { Input } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { count } from './format'
 import { SORT_COLUMN, type Col } from './columns'
+import { Steady } from './parts'
 import { roomFor, withRoom, type RoomCol } from './room'
 import { isPickable, type Row } from './rows'
 
@@ -163,7 +164,7 @@ export function ManagerList(p: ManagerListProps) {
       onDrop={p.drop ? (e) => { const at = dropRow(e); light(null); if (at) { e.preventDefault(); p.drop!.onDrop(at.row, e.dataTransfer) } } : undefined}>
       <GridCard
         toolbar={
-          <GridToolbar wrap count={pickable ? undefined : amount} right={pickable ? undefined : p.tools}>
+          <GridToolbar wrap count={pickable ? undefined : <Steady wide>{amount}</Steady>} right={pickable ? undefined : p.tools}>
             {pickable ? <GridSelectionActions>{p.picked.bar}</GridSelectionActions> : <><span className="am-search" data-wide={p.search.words.length > 20 || undefined}><SearchBox {...p.search} /></span>{bar}</>}
           </GridToolbar>
         }

@@ -191,11 +191,12 @@
 .am-six path { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .am-six .cur { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--nds-text-3); pointer-events: none; }
 .am-six .ax { display: flex; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-3); padding-top: var(--nds-space-4); }
-.am-six .ax span { flex: 1; min-width: 0; overflow: visible; white-space: nowrap; }
+.am-six .ax span { flex: 1; display: flex; min-width: 0; overflow: visible; white-space: nowrap; }
+.am-six .ax span[data-last='true'] { justify-content: flex-end; }
 @media (max-width: 760px) {
   .am-six { padding: 0 6px; }
   .am-six .lg span { flex: 1 1 44%; }
-  .am-six .ax span[data-on='true']:nth-child(10n + 6) { visibility: hidden; }
+  .am-six .ax span[data-even='true'] { visibility: hidden; }
 }
 .am-check.bad { color: var(--nds-danger-strong, var(--nds-danger)); }
 .am-check.bad svg { color: var(--nds-danger); }
@@ -341,6 +342,11 @@
 .am-go { position: relative; }
 .am-go-in { display: inline-flex; align-items: center; gap: inherit; min-width: 0; }
 .am-go[aria-busy='true'] > .am-go-in { opacity: 0; }
+.am-go-room { display: inline-grid; justify-items: center; }
+.am-go-room[data-room]::after { content: attr(data-room); visibility: hidden; height: 0; overflow: hidden; white-space: nowrap; }
+.am-go[data-none] { visibility: hidden; }
+.am-steady { display: inline-block; }
+.nds-modal-f .am-goes { min-width: 9.8em; }
 .am-go-busy { position: absolute; inset: 0; display: grid; place-items: center; }
 .am-measure { position: absolute; top: 0; left: 0; visibility: hidden; pointer-events: none; white-space: nowrap; font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-medium); font-variant-numeric: tabular-nums; }
 .am-measure > div { width: max-content; height: auto; }
@@ -384,3 +390,5 @@
   .nds-modal.xxl .nds-modal-hl > .sub { min-height: 4.4em; }
 }
 @media (max-width: 760px) { .am-col .nds-summary-table .nds-tag { max-width: 100%; height: auto; white-space: normal; } }
+/* The buttons of the big change window have their own line on a phone: what is said before them may grow and shrink. */
+@media (max-width: 760px) { .nds-modal-f > .am-newline { flex-basis: 100%; } }

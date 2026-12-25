@@ -9,14 +9,13 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 const isCut = (el: Element): boolean => el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && getComputedStyle(el).textOverflow === 'ellipsis'
-/** The cut name that belongs to what has the focus: in it, around it, or on its line. */
+/** The cut names that belong to what has the focus: in it, around it, or on its line. */
 export function wholeName(el: Element): { text: string; at: DOMRect } | null {
-  const line = el.closest('li, tr'), near = el.closest('[title]')
+  const line = el.closest('li, tr'), near = el.closest('[title]'), found: Element[] = []
   for (const x of [el, ...el.querySelectorAll('[title]'), ...(near ? [near] : []), ...(line ? line.querySelectorAll('[title]') : [])]) {
-    const text = x.getAttribute('title')
-    if (text && (isCut(x) || [...x.querySelectorAll('*')].some(isCut))) return { text, at: x.getBoundingClientRect() }
+    if (x.getAttribute('title') && !found.includes(x) && (isCut(x) || [...x.querySelectorAll('*')].some(isCut))) found.push(x)
   }
-  return null
+  return found.length ? { text: [...new Set(found.map((x) => x.getAttribute('title')!))].join(' · '), at: found.at(-1)!.getBoundingClientRect() } : null
 }
 
 export function FullNames() {

@@ -33,7 +33,7 @@ export interface Flow {
   busy: boolean
 }
 
-/** Back at the question the window has its own height again (`Go` held it while it sent). */
+/** Back at the question the window has its own height again (`Go` held it while it sent). Its place stays. */
 function freeHeight() { const box = document.querySelector<HTMLElement>('[role=dialog]'); if (box) box.style.minHeight = '' }
 
 export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The window knows it: a listing of eBay does not say it by itself. */ test = false): Flow {

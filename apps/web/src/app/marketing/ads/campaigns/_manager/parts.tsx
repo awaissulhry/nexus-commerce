@@ -1,7 +1,7 @@
 'use client'
 
 /** Small shared pieces of the Ad Manager: a card with a head, the four states of a read, where a change goes. */
-import { useEffect, useRef, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
 import { CloudUpload, HardDrive, RefreshCw } from 'lucide-react'
 import { Banner, SummaryTable } from '@/design-system/components'
 import { Button, Skeleton, Tag, type ButtonProps } from '@/design-system/primitives'
@@ -29,11 +29,28 @@ export function GoesTo({ to }: { to: string }) {
   return <span className="am-goes">{to === 'Nexus' ? <><HardDrive size={12} aria-hidden /> Stays in Nexus</> : <><CloudUpload size={12} aria-hidden /> Goes to {to}</>}</span>
 }
 /** A button that works on something: it keeps its size, says so, and cannot be pressed twice. The turning sign stands over its words, so nothing beside it moves. */
-export function Go({ busy, heldReason, children, className, ...rest }: ButtonProps & { busy?: boolean }) {
+export function Go({ busy, room, heldReason, children, className, ...rest }: ButtonProps & { busy?: boolean; /** The longest word this button can say while its window is open: it has room for it from the start. */ room?: string }) {
   const words = useRef<HTMLSpanElement>(null)
-  // What happened stands in the same window as the question: it does not get smaller, so its buttons stay under the hand.
-  useEffect(() => { const box = busy ? words.current?.closest<HTMLElement>('[role=dialog]') : null; if (box) box.style.minHeight = `${box.offsetHeight}px` }, [busy])
-  return <Button {...rest} className={className ? `am-go ${className}` : 'am-go'} heldReason={busy ? 'Working on it' : heldReason} aria-busy={busy || undefined}><span className="am-go-in" ref={words}>{children}</span>{busy && <span className="am-go-busy"><RefreshCw size={14} aria-hidden className="am-spin" /></span>}</Button>
+  // What happened stands in the same window as the question: the window keeps its place and gets no smaller, so its buttons
+  // stay under the hand. A long refusal makes it grow down only, and never below the foot of the screen.
+  useEffect(() => {
+    const box = busy ? words.current?.closest<HTMLElement>('[role=dialog]') : null; if (!box) return
+    const at = box.getBoundingClientRect()
+    if (at.height && at.height < window.innerHeight - 2) Object.assign(box.style, { minHeight: `${box.offsetHeight}px`, alignSelf: 'flex-start', marginTop: `${Math.max(0, at.top - box.parentElement!.getBoundingClientRect().top - parseFloat(getComputedStyle(box.parentElement!).paddingTop))}px`, maxHeight: `calc(100dvh - ${Math.round(at.top)}px - 8px)` })
+  }, [busy])
+  return <Button {...rest} className={className ? `am-go ${className}` : 'am-go'} heldReason={busy ? 'Working on it' : heldReason} aria-busy={busy || undefined}><span className="am-go-room" data-room={room}><span className="am-go-in" ref={words}>{children}</span></span>{busy && <span className="am-go-busy"><RefreshCw size={14} aria-hidden className="am-spin" /></span>}</Button>
+}
+/** Words that change with the dates or a filter: their place keeps the size it had once, so what stands beside or under it does not move. */
+export function Steady({ wide, className, children }: { wide?: boolean; className?: string; children: ReactNode }) {
+  const at = useRef<HTMLSpanElement>(null), most = useRef({ screen: 0, size: 0 })
+  useLayoutEffect(() => {
+    const el = at.current; if (!el) return
+    const side = wide ? 'minWidth' : 'minHeight'
+    if (most.current.screen !== window.innerWidth) { most.current = { screen: window.innerWidth, size: 0 }; el.style[side] = '' }
+    most.current.size = Math.max(most.current.size, Math.ceil(wide ? el.getBoundingClientRect().width : el.offsetHeight))
+    if (most.current.size) el.style[side] = `${most.current.size}px`
+  })
+  return <span ref={at} className={`am-steady${className ? ` ${className}` : ''}`}>{children}</span>
 }
 /** In the foot that comes after sending: the button that was pressed is gone, so the keyboard goes on at the last one, never out of the window. */
 export function KeepFocus() {
