@@ -11,6 +11,8 @@ export const BRAIN_SECONDS = 20
 
 /** What a write asks, so that it waits the time of a person and can be stopped. */
 export const HELD = { stopWindow: 'person' } as const
+/** A stop (sleep, pause, archive) waits for nobody. */
+export const AT_ONCE = { applyImmediately: true } as const
 
 /**
  * The server's time as a moment of this browser's clock. The answer came just now, so a time that is over or longer than the
@@ -22,7 +24,7 @@ export function stopAtOf(stopUntil: unknown, now = Date.now()): number | undefin
   return until > now && until - now <= WAIT_SECONDS * 1000 ? until : now + WAIT_SECONDS * 1000
 }
 export const secondsLeft = (at: number, now: number): number => Math.max(0, Math.ceil((at - now) / 1000))
-export const waitWords = (seconds = WAIT_SECONDS): string => (seconds === 1 ? '1 second' : `${seconds} seconds`)
+export const waitWords = (seconds = WAIT_SECONDS): string => (seconds >= 120 ? `${Math.round(seconds / 60)} minutes` : seconds === 1 ? '1 second' : `${seconds} seconds`)
 /** "You can stop it for 20 seconds." With `all`: only some of them can still be stopped. */
 export const stopSays = (n = 1, seconds = WAIT_SECONDS, all = n): string => `You can stop ${n < all ? `${n} of them` : n === 1 ? 'it' : 'them'} for ${waitWords(seconds)}.`
 

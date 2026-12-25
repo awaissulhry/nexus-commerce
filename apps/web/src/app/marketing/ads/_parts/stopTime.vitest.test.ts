@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { stopChange } from './stopChange'
-import { HELD, secondsLeft, stopAtOf, stopSays, wayBackSays } from './stopTime'
+import { AT_ONCE, HELD, secondsLeft, stopAtOf, stopSays, waitWords, wayBackSays } from './stopTime'
 
 const NOW = Date.parse('2026-05-10T12:00:00Z')
 
 describe('the 20 seconds of a change by hand', () => {
-  it('asks the server for them in one word', () => { expect(HELD).toEqual({ stopWindow: 'person' }) })
+  it('asks the server for them in one word; a stop asks for none', () => { expect([HELD, AT_ONCE]).toEqual([{ stopWindow: 'person' }, { applyImmediately: true }]) })
+  it('says a time in words', () => { expect([waitWords(1), waitWords(20), waitWords(300)]).toEqual(['1 second', '20 seconds', '5 minutes']) })
   it('takes the time from the answer; a clock that differs gets the whole wait; no time: it went at once', () => {
     expect(stopAtOf('2026-05-10T12:00:14Z', NOW)).toBe(NOW + 14_000)
     expect([stopAtOf('2026-05-10T11:58:00Z', NOW), stopAtOf('2026-05-10T12:09:00Z', NOW)]).toEqual([NOW + 20_000, NOW + 20_000])
