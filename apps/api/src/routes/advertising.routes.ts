@@ -7227,7 +7227,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const b = (request.body ?? {}) as Record<string, unknown>
     if (!b.name) { reply.status(400); return { error: 'name required' } }
     const { createBudgetSchedule } = await import('../services/advertising/ads-budget-schedule.service.js')
-    const out = await createBudgetSchedule(b, actorFromHeaders(request.headers as Record<string, unknown>))
+    // `enabled: false`: saved and switched off in the same write, so it moves no money (the service's own way, as Claude's tool).
+    const out = await createBudgetSchedule(b, actorFromHeaders(request.headers as Record<string, unknown>), { enabled: b.enabled !== false })
     if ('invalid' in out) { reply.status(400); return out.invalid } // 4b — a window value unreadable or out of range
     if ('conflict' in out) { reply.status(409); return out.conflict }
     return out

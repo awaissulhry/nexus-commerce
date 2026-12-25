@@ -499,6 +499,9 @@ export const ENTRIES: Entry[] = [
   // Stopping a change that still waits (services/advertising/stop-writes.ts): who made it may stop it, so seeing the ads opens
   // the door; the service itself refuses somebody else's change without a right that could make it (`not_yours`).
   P(F.adsView, (m, p) => (m === 'POST' && p === '/api/advertising/mutations/stop') || (m === 'DELETE' && /^\/api\/advertising\/mutations\/[^/]+$/.test(p))),
+  // Many changes as one press (routes/advertising-press.routes.ts): each goes to its own route with the same person, who needs the
+  // right of that route as well. Named on its own, so that no wider rule below hands it another one.
+  P(F.adsCampaignsManage, (m, p) => m.toUpperCase() === 'POST' && p === '/api/advertising/press'),
   // The lists of the Ad Manager (routes/advertising-manager.routes.ts): reads, ads.view; money keys stripped without the
   // financials permissions, and nothing sorted or filtered by them. Named on their own.
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/manager\/(lines|compare|tabs|choices)$/.test(p)),
@@ -507,6 +510,13 @@ export const ENTRIES: Entry[] = [
   // The page "New rule" (routes/advertising-rule-maker.routes.ts): what a rule can be given, and the test of a rule that is
   // not saved (a POST that writes nothing). Reads, ads.view; money keys stripped. Named on their own.
   P(F.adsView, (m, p) => (isRead(m) && p === '/api/advertising/rule-maker/places') || (m.toUpperCase() === 'POST' && p === '/api/advertising/rule-maker/try')),
+  // The pages Budgets and Placements (routes/advertising-money-pages.routes.ts). Reads: ads.view, money keys stripped (the
+  // hours of some campaigns are a POST only because their list is too long for an address). Many budgets, start values,
+  // places or bids and a place together: ads.campaigns.manage, as the one-campaign routes (the last one asks ads.bids.edit
+  // too, in the route). Archive and bring back a rule: ads.automation.manage. Named on their own, before the /budget rule.
+  P(F.adsView, (m, p) => (isRead(m) && /^\/api\/advertising\/money-pages\/(budgets|runs-out|places|places\/[^/]+\/days|schedules\/[^/]+\/(effect|history)|rules\/(budget|placement)(\/[^/]+\/days)?)$/.test(p)) || (m.toUpperCase() === 'POST' && p === '/api/advertising/money-pages/empty-hours')),
+  P(F.adsCampaignsManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/money-pages\/(set-budgets|start-values|set-places|pay-less)$/.test(p)),
+  P(F.adsAutomationManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/money-pages\/rules\/(budget|placement)\/[^/]+\/(archive|unarchive)$/.test(p)),
   // KAPI-B — one keyword's Auto / Manual (routes/advertising-bid-mode.routes.ts): a hold of its bid or the hand-back,
   // ads.bids.edit, named on its own so no reorder of the broader rules below can hand it another permission.
   P(F.adsBidsEdit, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/bids\/([^/]+\/mode|modes)$/.test(p)),

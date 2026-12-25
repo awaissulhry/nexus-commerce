@@ -6,6 +6,7 @@ import type { AdsManagerGroupLine } from '@nexus/shared/ads-manager'
 import type { AdsOneEbay } from '@nexus/shared/ads-one'
 import { isEbay, planOf, type Asked, type BidGoal, type BiddingType, type Kind, type Lane, type Line, type Plan, type Step } from '../_manager/changes'
 import { readNumber } from '../_manager/format'
+import { underLowest, type At } from '../_manager/lowest'
 import { bidPlan, namePlan } from '../_manager/small'
 import { campaignNamePlan, lastDayPlan, rateWayPlan, type RateWay } from './plans'
 
@@ -16,11 +17,12 @@ export const euro = (cents: number | null | undefined): string | null => (cents 
 export const CODE: Record<string, BiddingType> = { down_only: 'LEGACY_FOR_SALES', up_and_down: 'AUTO_FOR_SALES', fixed: 'MANUAL' }
 
 /** What is wrong in a field, by its name; empty = all can be saved. */
-export function wrongIn(f: Form): Partial<Record<keyof Form, string>> {
+export function wrongIn(f: Form, at?: At): Partial<Record<keyof Form, string>> {
   const out: Partial<Record<keyof Form, string>> = {}, number = (s: string | null | undefined) => s == null || (readNumber(s) ?? -1) > 0
   if (f.name !== undefined && !f.name.trim()) out.name = 'Type a name'
-  if (f.budget !== undefined && !number(f.budget)) out.budget = 'Type a number over 0'
-  if (f.start !== undefined && !number(f.start)) out.start = 'Type a number over 0'
+  const low = (s: string | undefined, what: 'bid' | 'budget') => { const n = readNumber(s ?? ''); return at && n != null ? underLowest(at, what, Math.round(n * 100)) : null }
+  if (f.budget !== undefined) { const why = number(f.budget) ? low(f.budget, 'budget') : 'Type a number over 0'; if (why) out.budget = why }
+  if (f.start !== undefined) { const why = number(f.start) ? low(f.start, 'bid') : 'Type a number over 0'; if (why) out.start = why }
   if (f.acos !== undefined && !number(f.acos)) out.acos = 'Type a number over 0'
   if (f.ends === '') out.ends = 'Pick the last day'
   if (f.way) { const n = readNumber(f.way.pct); if (n == null || n < 2 || n > 100) out.way = 'A rate goes from 2% to 100%' }
@@ -39,7 +41,7 @@ export function wayNow(l: Line, e: AdsOneEbay | null): RateWay {
 }
 
 export function stepsOf(l: Line, f: Form, e: AdsOneEbay | null, loses: number | null): Step[] {
-  const bad = wrongIn(f), plans: Plan[] = [], ask = (k: Kind, asked: Asked) => plans.push(planOf(l, k, asked)), ok = (k: keyof Form) => f[k] !== undefined && !bad[k]
+  const bad = wrongIn(f, l), plans: Plan[] = [], ask = (k: Kind, asked: Asked) => plans.push(planOf(l, k, asked)), ok = (k: keyof Form) => f[k] !== undefined && !bad[k]
   if (ok('name')) plans.push(campaignNamePlan(l, f.name!))
   if (ok('portfolio')) ask('portfolio', { portfolio: f.portfolio })
   if (ok('ends')) plans.push(lastDayPlan(l, f.ends!))
@@ -54,7 +56,7 @@ export function stepsOf(l: Line, f: Form, e: AdsOneEbay | null, loses: number | 
   return plans.flatMap((p) => (p.state === 'change' ? [p.step] : []))
 }
 export function groupSteps(g: AdsManagerGroupLine, f: Form): Step[] {
-  const bad = wrongIn(f)
+  const bad = wrongIn(f, g)
   return [f.name !== undefined && !bad.name && namePlan(g, f.name), f.start !== undefined && !bad.start && bidPlan(g, Math.round(readNumber(f.start)! * 100))].flatMap((p) => (p && p.state === 'change' ? [{ ...p.step, what: p.step.kind === 'bid' ? 'Start bid' : 'Name' }] : []))
 }
 /** Opens the page of the thing at its shop: where the change is made that Nexus cannot make. */

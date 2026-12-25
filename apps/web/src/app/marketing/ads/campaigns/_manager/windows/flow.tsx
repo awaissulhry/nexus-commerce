@@ -4,14 +4,17 @@
  * The way of every change, the same in all windows: see it → (past your own limits: a question) → send → what happened to
  * each line, and why → stop it while it waits, or take it back.
  */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CheckCircle2, Info, TriangleAlert, Undo2 } from 'lucide-react'
 import { Banner, Modal, SummaryTable } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
 import { isTest, type Step } from '../changes'
 import { Go, GoesTo as GoesWhere, KeepFocus } from '../parts'
 import { canStop, canTakeBack, sendSteps, stopWaiting, takeBack, wrote, type Happened, type Outcome } from '../send'
-import { backSays, secondsLeft, stopSays } from '../wait'
+import { stopPress } from '../../../_parts/press'
+import { useStopClock } from '../../../_parts/stopChange'
+import { secondsLeft, stopSays } from '../../../_parts/stopTime'
+import { backSays } from '../wait'
 
 export type Phase = 'look' | 'ask' | 'sending' | 'done'
 export interface Flow {
@@ -28,9 +31,12 @@ export interface Flow {
   past: Array<{ id: string; says: string }>
   others: number
   again: () => void
+  /** Also while it is still being sent (`open`). */
   stop: () => void
   back: () => void
   busy: boolean
+  /** It is being sent now, and it can be stopped already. */
+  open: boolean
 }
 
 /** Back at the question the window has its own height again (`Go` held it while it sent). Its place stays. */
@@ -42,18 +48,19 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The wind
   const [outcomes, setOutcomes] = useState<Outcome[]>([])
   const [done, setDone] = useState(0)
   const [busy, setBusy] = useState(false)
+  const [open, setOpen] = useState(false), presses = useRef<string[]>([])
   const run = async (steps: Step[], over: boolean, before: Outcome[]) => {
-    setPhase('sending'); setDone(0)
+    setPhase('sending'); setDone(0); presses.current = []
     // In test mode nothing is on its way to a shop: it is saved here, and can be taken back.
-    const got = (await sendSteps(steps, { over, told: (o) => setDone((n) => n + o.length) })).map((o): Outcome => (o.state === 'on_its_way' && (test || isTest(o.step.line)) ? { ...o, state: 'saved' } : o))
+    const got = (await sendSteps(steps, { over, told: (o) => setDone((n) => n + o.length), began: (ids) => { presses.current.push(...ids); if (!test) setOpen(presses.current.length > 0) } })).map((o): Outcome => (o.state === 'on_its_way' && (test || isTest(o.step.line)) ? { ...o, state: 'saved' } : o))
     const all = [...before, ...got]
     // A limit that only the server knew: the same question, now, before the person looks at what happened.
-    setOutcomes(all); setPhase(!over && all.some((o) => o.state === 'waits') ? 'ask' : 'done'); onChanged(all)
+    setOpen(false); setOutcomes(all); setPhase(!over && all.some((o) => o.state === 'waits') ? 'ask' : 'done'); onChanged(all)
   }
   const pastOf = (steps: readonly Step[]) => steps.filter((s) => s.past)
   const waits = outcomes.filter((o) => o.state === 'waits')
   return {
-    phase, outcomes, done, busy, others: phase === 'ask' ? (waits.length ? 0 : asked.length - pastOf(asked).length) : 0,
+    phase, outcomes, done, busy, open: phase === 'sending' && open, others: phase === 'ask' ? (waits.length ? 0 : asked.length - pastOf(asked).length) : 0,
     past: phase !== 'ask' ? [] : waits.length ? waits.map((o) => ({ id: o.step.id, says: `${o.step.line.name}: ${o.why}` })) : pastOf(asked).map((s) => ({ id: s.id, says: `${s.line.name}: ${s.past}` })),
     start: (steps) => { setAsked(steps); setOutcomes([]); if (pastOf(steps).length) setPhase('ask'); else void run(steps, false, []) },
     trial: (steps) => { setAsked(steps); setOutcomes(steps.map((step) => ({ step, state: 'tested', why: step.past ? `You are asked first: ${step.past}` : 'Only tested. Nothing was sent' }))); setPhase('done') },
@@ -72,7 +79,12 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The wind
       else setPhase('look')
     },
     again: () => { if (waits.length) setPhase('ask') },
-    stop: () => { setBusy(true); void stopWaiting(outcomes).then((o) => { setOutcomes(o); setBusy(false); onChanged(o) }) },
+    stop: () => {
+      setBusy(true)
+      // Still being sent: the answer of the press itself says that it was stopped, so there is nothing to show here.
+      if (phase === 'sending') { void Promise.all(presses.current.map((id) => stopPress(id))).then(() => setBusy(false)); return }
+      void stopWaiting(outcomes).then((o) => { setOutcomes(o); setBusy(false); onChanged(o) })
+    },
     back: () => { setBusy(true); void takeBack(outcomes).then((o) => { setOutcomes(o); setBusy(false); onChanged(o) }) },
   }
 }
@@ -97,16 +109,16 @@ export function stopLine(outcomes: readonly Outcome[], now: number): string {
   if (can.length) return stopSays(can.length, secondsLeft(Math.max(...can.map((o) => o.stopAt!)), now), sent.length)
   return sent.some((o) => o.stopAt) ? `The time to stop ${it === 'It' ? 'it' : 'them'} is over.` : `${it} went at once.`
 }
-/** The time now, once a second, as long as one of these can be stopped. */
-export function useStopClock(outcomes: readonly { stopAt?: number }[]): number {
-  const [now, setNow] = useState(() => Date.now()), last = Math.max(0, ...outcomes.map((o) => o.stopAt ?? 0))
-  useEffect(() => {
-    setNow(Date.now())
-    if (last <= Date.now()) return
-    const t = window.setInterval(() => { const at = Date.now(); setNow(at); if (at >= last) window.clearInterval(t) }, 1000)
-    return () => window.clearInterval(t)
-  }, [last])
-  return now
+/** Many changes are one press with one answer; what goes beside it is counted. */
+export const OnTheWay = ({ flow, all }: { flow: Flow; all: number }) => (flow.phase === 'sending' ? <span className="am-sub" role="status">{flow.done ? `${flow.done} of ${all} sent` : `Sending ${all}`}</span> : null)
+/**
+ * "Cancel" before it is sent. While it is being sent "Stop" stands in its place, once that takes longer than a moment: a press of
+ * many changes can be stopped before the last one is queued.
+ */
+export function Leave({ flow, onClose, children = 'Cancel' }: { flow: Flow; onClose: () => void; children?: string }) {
+  const [late, setLate] = useState(false)
+  useEffect(() => { if (!flow.open) { setLate(false); return } const t = window.setTimeout(() => setLate(true), 700); return () => window.clearTimeout(t) }, [flow.open])
+  return flow.open && late ? <Go room={children} busy={flow.busy} onClick={flow.stop}>Stop</Go> : <Go room={children} onClick={onClose}>{children}</Go>
 }
 
 export function Results({ outcomes, noun = 'Line' }: { outcomes: readonly Outcome[]; noun?: string }) {
@@ -125,7 +137,7 @@ export function Results({ outcomes, noun = 'Line' }: { outcomes: readonly Outcom
 /** The foot of a window after sending. */
 export function DoneFoot({ flow, onClose, test }: { flow: Flow; onClose: () => void; test?: boolean }) {
   // When the wait is over the shop has it: "Stop" would only say so, "Take back" works.
-  const { outcomes } = flow, now = useStopClock(outcomes), good = goodOnly(outcomes), stop = outcomes.some((o) => canStop(o, now)), back = outcomes.some(canTakeBack), waits = outcomes.some((o) => o.state === 'waits')
+  const { outcomes } = flow, now = useStopClock(outcomes.flatMap((o) => (o.stopAt ? [{ stopAt: o.stopAt }] : []))), good = goodOnly(outcomes), stop = outcomes.some((o) => canStop(o, now)), back = outcomes.some(canTakeBack), waits = outcomes.some((o) => o.state === 'waits')
   const later = backSays(outcomes.filter((o) => canTakeBack(o) && o.logId).map((o) => o.step.kind))
   if (outcomes.length && outcomes.every((o) => o.state === 'tested')) return <><span className="am-check ok"><CheckCircle2 size={15} aria-hidden /><span><b>Only tested.</b> Nothing was saved or sent.</span></span><span className="am-grow" /><Button onClick={flow.look}>Back to the change</Button><Button variant="primary" onClick={onClose}>Close</Button></>
   return (
@@ -162,7 +174,7 @@ export function Ask({ title, sub, flow, steps, out = [], yes, danger, noun, to, 
   return (
     <>
       <Modal className="am-win" open onClose={onClose} size={steps.length + out.length > 1 ? 'lg' : 'md'} title={done ? outcomeWords(flow.outcomes) : title} subtitle={done ? undefined : sub}
-        footer={done ? <DoneFoot flow={flow} onClose={onClose} test={test} /> : <><GoesWhere to={test ? 'Nexus' : to} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant={danger ? 'danger' : 'primary'} busy={flow.phase === 'sending'} heldReason={held ?? (steps.length ? null : 'Nothing here can be changed')} onClick={() => flow.start(steps)}>{yes}</Go></>}>
+        footer={done ? <DoneFoot flow={flow} onClose={onClose} test={test} /> : <><GoesWhere to={test ? 'Nexus' : to} />{steps.length > 1 && <OnTheWay flow={flow} all={steps.length} />}<span className="am-grow" /><Leave flow={flow} onClose={onClose} /><Go variant={danger ? 'danger' : 'primary'} busy={flow.phase === 'sending'} heldReason={held ?? (steps.length ? null : 'Nothing here can be changed')} onClick={() => flow.start(steps)}>{yes}</Go></>}>
         <div className="am-col am-gap">
           {done ? <Results outcomes={flow.outcomes} noun={noun} /> : <>
             {children}

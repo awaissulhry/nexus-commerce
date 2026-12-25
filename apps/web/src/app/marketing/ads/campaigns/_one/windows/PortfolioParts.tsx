@@ -15,7 +15,7 @@ import { Go, GoesTo, NotRead, Reading, KeepFocus } from '../../_manager/parts'
 import { getJson } from '../../_manager/read'
 import { EVERYWHERE, kindOf, modeWords, placeOf, placeWords, readRules, ruleHref, setPlace, type Place, type RuleOnBoard } from '../../_manager/rules'
 import type { Outcome } from '../../_manager/send'
-import { DoneFoot, LeftOut, PastLimits, Results, outcomeWords, useFlow } from '../../_manager/windows/flow'
+import { DoneFoot, Leave, LeftOut, PastLimits, Results, outcomeWords, useFlow } from '../../_manager/windows/flow'
 
 interface Own { onClose: () => void; onChanged: (o: readonly Outcome[]) => void }
 /** Campaigns with their settings: read when the window opens. */
@@ -35,7 +35,7 @@ export function MayWindow({ portfolio: p, onClose, onChanged }: Own & { portfoli
   const low = all.filter((l) => l.low && !isGoingBack(l.low)), planned = all.filter((l) => l.setBy?.kind === 'plan').length, n = new Set(plans.filter((x) => x.p.state === 'change').map((x) => x.l.id)).size, done = flow.phase === 'done'
   return <>
     <Modal className="am-win" open onClose={onClose} size="lg" title={done ? outcomeWords(flow.outcomes) : `May Nexus change these ${count(p.campaigns.all - p.campaigns.archived)} campaigns?`} subtitle={done ? undefined : 'The main switch of each campaign. It wins over rules and plans.'}
-      footer={done ? <DoneFoot flow={flow} onClose={onClose} test={all.some(isTest)} /> : <><GoesTo to={!on && low.length && lowFirst && !all.some(isTest) ? 'Amazon' : 'Nexus'} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={flow.phase === 'sending'} heldReason={error ? 'The campaigns could not be read' : !lines ? 'Reading the campaigns' : n ? null : 'This is how it is now: nothing to save'} onClick={() => flow.start(steps)}>Save for {n || all.length}</Go></>}>
+      footer={done ? <DoneFoot flow={flow} onClose={onClose} test={all.some(isTest)} /> : <><GoesTo to={!on && low.length && lowFirst && !all.some(isTest) ? 'Amazon' : 'Nexus'} /><span className="am-grow" /><Leave flow={flow} onClose={onClose} /><Go variant="primary" busy={flow.phase === 'sending'} heldReason={error ? 'The campaigns could not be read' : !lines ? 'Reading the campaigns' : n ? null : 'This is how it is now: nothing to save'} onClick={() => flow.start(steps)}>Save for {n || all.length}</Go></>}>
       {done ? <Results outcomes={flow.outcomes} noun="Campaign" /> : error ? <NotRead what="The campaigns" why={error} /> : !lines ? <Reading rows={6} label="the campaigns" /> : (
         <div className="am-col am-gap">
           <div className="am-two-cards"><RadioCard name="may-all" checked={on} selected={on} onChange={() => setPick(true)} title="Yes, all of them" description="Rules, plans and the Brain may change them, inside the limits." /><RadioCard name="may-all" checked={!on} selected={!on} onChange={() => setPick(false)} title="No, only me" description={planned ? `Nexus only looks. The hourly plan stops on ${planned} of them too.` : 'Nexus only looks. Rules and plans change nothing here.'} /></div>
@@ -55,7 +55,7 @@ export function PutWindow({ portfolio: p, onClose, onChanged }: Own & { portfoli
   const plans = others.filter((l) => on.has(l.id)).map((l) => ({ l, p: planOf(l, 'portfolio', { portfolio: { id: p.id, name: p.name } }) })), steps = plans.flatMap((x) => (x.p.state === 'change' ? [x.p.step] : [])), out = plans.flatMap((x) => (x.p.state === 'out' ? [{ name: x.l.name, why: x.p.why }] : [])), done = flow.phase === 'done', test = others.some(isTest)
   return (
     <Modal className="am-win" open onClose={onClose} size="lg" title={done ? outcomeWords(flow.outcomes) : `Put campaigns in ${p.name}`} subtitle={done ? undefined : 'Only campaigns of the same market. A campaign can be in one portfolio.'}
-      footer={done ? <DoneFoot flow={flow} onClose={onClose} test={test} /> : <><GoesTo to={test ? 'Nexus' : 'Amazon'} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={flow.phase === 'sending'} heldReason={!on.size ? 'Pick a campaign first' : steps.length ? null : 'None of them can be moved from Nexus'} onClick={() => flow.start(steps)}>Move {steps.length || ''}</Go></>}>
+      footer={done ? <DoneFoot flow={flow} onClose={onClose} test={test} /> : <><GoesTo to={test ? 'Nexus' : 'Amazon'} /><span className="am-grow" /><Leave flow={flow} onClose={onClose} /><Go variant="primary" busy={flow.phase === 'sending'} heldReason={!on.size ? 'Pick a campaign first' : steps.length ? null : 'None of them can be moved from Nexus'} onClick={() => flow.start(steps)}>Move {steps.length || ''}</Go></>}>
       {done ? <Results outcomes={flow.outcomes} noun="Campaign" /> : error ? <NotRead what="The campaigns" why={error} /> : !lines ? <Reading rows={6} label="the campaigns" /> : (
         <div className="am-col am-gap"><Input size="sm" data-autofocus leadingIcon={<Search size={14} aria-hidden />} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a campaign" aria-label="Search a campaign" />
           {out.length > 0 && <LeftOut out={out} />}

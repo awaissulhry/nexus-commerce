@@ -146,6 +146,18 @@ export function parseActor(actor: string | null | undefined): { source: ChangeSo
 }
 
 /**
+ * The other way round: every actor string that `parseActor` reads as this one rule, schedule, plan or person. So the feed of one
+ * of them is a search of its own and not a cut out of the newest rows of the whole account, where a busy day pushed its older
+ * changes, and their undo, out of sight. null: no such list, the rows are cut afterwards.
+ */
+export function actorsOfOrigin(kind: ChangeOrigin['kind'] | undefined, id: string | undefined): string[] | null {
+  if (!kind || !id) return null
+  const own = kind === 'rule' ? [id, `rule-${id}`] : kind === 'schedule' ? [`rank-defend-${id}`, `budget-schedule-${id}`] : kind === 'plan' ? [`rank-plan-${id}`] : []
+  if (kind === 'manual') return [id, `user:${id}`]
+  return own.length ? own.flatMap((x) => [`automation:${x}`, `automation:automation:${x}`]) : null
+}
+
+/**
  * Swap placeholder origin names for real ones: a schedule's name, a plan's marketplace, a rule's
  * name. This is what turns "automation:rank-defend-clx9f2..." into "IT AIREON" — the difference
  * between a log an operator can read and one they cannot.
@@ -406,10 +418,9 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
     }
   }
 
-  // A group's actors, or the actors asked; both: only the actors in both.
-  const actorsIn = opts.actors?.length
-    ? (groupActors ? opts.actors.filter((a) => groupActors!.includes(a)) : [...opts.actors])
-    : groupActors
+  // A group's actors, the actors asked, those of the one origin asked; more than one of them: only the actors in all.
+  const askedActors = [groupActors, opts.actors?.length ? [...opts.actors] : null, actorsOfOrigin(opts.originKind, opts.originId)].filter((x) => x != null)
+  const actorsIn = askedActors.length ? askedActors.reduce((a, b) => a.filter((x) => b.includes(x))) : null
 
   const to = opts.to ?? new Date()
   const from = opts.from ?? new Date(to.getTime() - 30 * 24 * 3600 * 1000)
