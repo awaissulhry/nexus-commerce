@@ -93,7 +93,7 @@ export function TeamInboxQueue({ model, actions }: { model: TeamInboxModel; acti
       data ? (
         <span className="fw-tin-cell">
           <span className="fw-tin-strong">{data.from.name ?? data.from.address ?? t('inbox.unknownSender')}</span>
-          {data.from.name && data.from.address && <span className="fw-tin-sub fw-tin-code">{data.from.address}</span>}
+          {data.from.name && data.from.address && <span className="fw-tin-sub fw-tin-code" title={data.from.address}>{data.from.address}</span>}
         </span>
       ) : null
     const SubjectCell = ({ data }: ICellRendererParams<QueueMail>) =>
@@ -139,7 +139,7 @@ export function TeamInboxQueue({ model, actions }: { model: TeamInboxModel; acti
         <span className="fw-tin-cell">
           <Tag tone={state.tone}>{state.time ? t(`${state.key}At`, { time: when(state.time) }) : t(state.key)}</Tag>
           {data.followUpUntil && (
-            <span className="fw-tin-sub">
+            <span className="fw-tin-sub" title={t('inbox.followUpBy', { time: when(data.followUpUntil) })}>
               <AlarmClock size={11} aria-hidden /> {t('inbox.followUpBy', { time: when(data.followUpUntil) })}
             </span>
           )}

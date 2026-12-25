@@ -60,8 +60,8 @@ export function officeColumns(ctx: UsersColumnsContext): ColDef<User>[] {
       colId: 'money',
       headerName: t('users.col.money'),
       valueGetter: ({ data }) => (data ? (userGrains(data, ctx.roles) ?? []).join(' ') : ''),
-      width: 280,
-      minWidth: 270,
+      width: 296,
+      minWidth: 292,
       cellRenderer: cell<User>((user) => {
         const grains = userGrains(user, ctx.roles)
         return grains ? (

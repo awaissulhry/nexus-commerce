@@ -106,7 +106,7 @@ export function ServiceCell({ row, prefix }: { row: ServiceRow; prefix: string }
       titleAttr={name}
       href={adminHref(prefix, `/connections/${row.account.id}`)}
       sub={
-        <span className="fw-adm-ellipsis">
+        <span className="fw-adm-ellipsis" title={`${row.account.label} · ${row.account.code}`}>
           {row.account.label} · <span className="fw-adm-code">{row.account.code}</span>
         </span>
       }

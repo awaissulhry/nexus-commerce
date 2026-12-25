@@ -264,3 +264,12 @@ p.fw-apv-hint[role='status'] {
     justify-content: flex-start;
   }
 }
+
+/* A long word on a tag (what changed since it was looked at) takes the lines it needs on a phone. */
+.nds-review-card .nds-tag,
+.nds-modal.detail:has(.fw-apv-review) .nds-pill {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: var(--nds-radius-lg);
+}

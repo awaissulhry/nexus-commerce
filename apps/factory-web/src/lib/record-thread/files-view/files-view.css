@@ -69,3 +69,5 @@
 }
 .fw-rtv-foot { display: flex; justify-content: flex-end; }
 /* ---- end F-OP-125 ---- */
+
+.fw-rtv-marks > .nds-tag { max-width: 100%; white-space: normal; overflow-wrap: anywhere; border-radius: var(--nds-radius-lg); }

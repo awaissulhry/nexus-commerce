@@ -506,3 +506,15 @@
 .fw-adm-step-meta.is-off {
   color: var(--nds-danger);
 }
+
+/* On a phone's card nothing is cut: a row's tags take the lines they need. */
+.nds-cardlist-card .fw-adm-celltags,
+.nds-cardlist-card .fw-adm-celltags .fw-adm-grains {
+  flex-wrap: wrap;
+}
+/* The small line under a name (its label and code) ends in "…" where its cell ends; the whole of it on hover. */
+.nds-cell-sub.nds-cell-sub > .fw-adm-ellipsis.fw-adm-ellipsis {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+}

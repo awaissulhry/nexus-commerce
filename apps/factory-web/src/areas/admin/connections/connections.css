@@ -104,3 +104,17 @@
   gap: var(--nds-space-2);
   min-width: 0;
 }
+
+/* On a phone the queue's views take a second line: none of them leaves the page. */
+@media (max-width: 719px) {
+  .fw-aih-stack .nds-seg {
+    flex-wrap: wrap;
+    height: auto;
+    max-width: 100%;
+  }
+}
+
+/* On a phone's card a tag with a sentence takes the lines it needs. */
+.nds-cardlist-card .fw-adm-inline .nds-tag {
+  white-space: normal;
+}

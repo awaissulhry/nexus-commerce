@@ -496,3 +496,21 @@ a.fw-today-stage-box:hover {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* On a phone a row's sentence keeps its line: the record's link and the menu stand under it, and a long name of a record takes the lines it needs. */
+@media (max-width: 719px) {
+  .fw-today-row .nds-prow-actions {
+    flex: 1 0 100%;
+    min-width: 0;
+    order: 2;
+  }
+  .fw-today-row-actions {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .fw-today-row-actions .fw-today-record {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
