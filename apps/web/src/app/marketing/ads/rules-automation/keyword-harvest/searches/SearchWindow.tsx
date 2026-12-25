@@ -22,6 +22,7 @@ import type { HistoryRow } from '../_shared/types'
 import type { TermTab } from '../address'
 import { Go, HowTag, NewsLine, SearchMove } from './parts'
 import { StateCell, type Line, type Opens } from './SearchesList'
+import { helped } from './helped'
 import { ACCOUNTS, asker, askedSaid, backHeld, barOf, cash, checksOf, goesBack, goesTo, harvestedAt, isPage, isPart, isWorse, judgedIn, lockOf, makerOf, matchWord, mayskip, nameOf, pct, plural, repairOf, searches, sendHeld, SKIPS, stateOf, together, type Bar, type Row } from './searchModel'
 import type { Numbers } from './useNumbers'
 import type { SearchTasks } from './useSearchTasks'
@@ -86,13 +87,13 @@ interface ViewProps extends SearchWindowProps { r: Row; bar: Bar; n: ReturnType<
 const Say = ({ title, ...rest }: ComponentProps<typeof Banner>) => <Banner {...rest} title={<Wraps>{title}</Wraps>} />
 function Said({ r, record, onRule, ruleName }: ViewProps) {
   const { c } = r, h = c.lastHarvest, before = h?.before?.acosPct, now = c.sinceHarvest?.acosPct, from = `ACoS ${pct(before)} → ${pct(now)}`, days = c.metrics.windowDays, state = stateOf(r), by = c.waiting?.by, sprout = <Sprout size={18} aria-hidden />
-  const both = typeof before === 'number' && typeof now === 'number'
+  const both = typeof before === 'number' && typeof now === 'number', good = helped(c)
   if (r.group === 'harvested') {
     if (goesBack(c)) return <Say tone="danger" title={`${asker(c)} asks: take it back?${both ? ` ${from}` : ''}`}>Take back pauses the keyword and opens the search in the old places again. “Keep it” leaves it as it is.</Say>
     if (isPart(c)) return <Say tone="warning" title="Part done: its keyword runs, but not every block is written">So an old place still buys it too, and you can pay twice. “Finish it” writes what is missing.</Say>
     if (h?.keyword && h.keyword.state !== 'ENABLED') return <Say tone="info" title="Its keyword does not run now">{backHeld(c) ?? 'It was paused after the harvest.'}</Say>
     if (isWorse(c)) return <Say tone="danger" title={both ? `Worse: its ${from}` : 'Worse than before'}>Take it back, or lower its bid.</Say>
-    if (h?.verdict === 'better') return <Say tone="success" title={both ? `It helped: its ${from}` : 'It helped'}>{c.sinceHarvest ? `${plural(c.sinceHarvest.orders, 'order')} in ${plural(c.sinceHarvest.days, 'day')} as a keyword of its own.` : 'It does better as a keyword of its own.'}</Say>
+    if (h?.verdict === 'better') return <Say tone={good.tone === 'positive' ? 'success' : good.tone} title={good.title}>{c.sinceHarvest ? `${plural(c.sinceHarvest.orders, 'order')} in ${plural(c.sinceHarvest.days, 'day')} as a keyword of its own.` : 'Its own numbers are not here yet.'}{good.word === 'Sells less' && ' “Did it help?” shows each day, before and after.'}</Say>
     const when = judgedIn(h?.judge?.after ?? record?.judge.judgeAfter)
     return <Say tone="info" title={c.sinceHarvest ? `Too early to say: ${plural(c.sinceHarvest.days, 'day')} of numbers` : 'Too early to say'}>Nexus compares when all late sales are in and there are enough clicks{when ? `: ${when} at the earliest` : ''}. With few clicks it takes up to 30 days.</Say>
   }
@@ -185,7 +186,7 @@ function Past(p: ViewProps) {
     for (const h of rows ?? []) {
       const blocks = [...h.sources, ...h.funnel].filter((b) => b.action === 'negate'), there = blocks.filter((b) => b.result === 'landed').length, by = h.by.kind === 'PERSON' ? 'You' : h.by.kind === 'RULE' ? `“${h.by.name}”` : h.by.name, now = h.harvestId === c.lastHarvest?.harvestId
       out.push({ t: h.at, key: h.harvestId, at: h.at, tone: ['REFUSED', 'FAILED'].includes(h.status) ? 'danger' : h.status === 'UNDONE' ? 'neutral' : 'success', label: h.status === 'UNDONE' ? `${by} made it a keyword; it is taken back` : ['REFUSED', 'FAILED'].includes(h.status) ? `${by} asked, and it was refused` : ['WRITING', 'CAMPAIGN_BUILT'].includes(h.status) ? `${by} harvested it: on its way` : `${by} made it a keyword`, detail: [h.match === 'PHRASE' ? 'Phrase' : h.match === 'PRODUCT' ? 'Product target' : 'Exact', h.destination?.campaign ? `in ${h.destination.campaign.name}` : '', blocks.length ? `${there} of ${plural(blocks.length, 'block')} stand` : ''].filter(Boolean).join(', '), ...(now ? { action: <Button size="xs" heldReason={lockOf(r, held) ?? backHeld(c)} onClick={() => opens.back([r])}>Take back…</Button> } : {}) })
-      if (h.judge.judgedAt) out.push({ t: h.judge.judgedAt, key: `${h.harvestId}j`, at: h.judge.judgedAt, tone: h.judge.verdict === 'worse' ? 'warning' : h.judge.verdict === 'better' ? 'success' : 'neutral', label: h.judge.verdict === 'worse' ? 'Nexus checked: it does worse' : h.judge.verdict === 'better' ? 'Nexus checked: it does better' : 'Nexus checked: too early to say' })
+      if (h.judge.judgedAt) out.push({ t: h.judge.judgedAt, key: `${h.harvestId}j`, at: h.judge.judgedAt, tone: h.judge.verdict === 'worse' ? 'warning' : h.judge.verdict === 'better' && now && helped(c).word === 'Better' ? 'success' : 'neutral', label: h.judge.verdict === 'worse' ? 'Nexus checked: it does worse' : h.judge.verdict === 'better' ? (now && helped(c).word === 'Better' ? 'Nexus checked: it does better' : 'Nexus checked: it is not worse, so it stays') : 'Nexus checked: too early to say' })
     }
     if (c.waiting) out.push({ t: c.waiting.at, key: 'ask', at: c.waiting.at, tone: 'info', label: `${asker(c)} ${asker(c) === 'You' ? 'asked' : 'asked you'}`, detail: c.waiting.expiresAt ? `It ends ${relWords(c.waiting.expiresAt)}` : c.waiting.by.kind === 'RULE' ? 'It goes away when the rule does not find it for 3 days' : undefined })
     if (c.skipped?.at) out.push({ t: c.skipped.at, key: 'skip', at: c.skipped.at, tone: 'neutral', label: 'Skipped', detail: c.skipped.until ? `Until ${dayWords(c.skipped.until)}` : 'For good' })

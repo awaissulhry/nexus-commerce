@@ -28,6 +28,7 @@ import type { RuleTab } from '../address'
 import { harvestAsks } from '../harvestAsks'
 import type { BrainProduct, HistoryRow, RuleHistoryAnswer, RulePreviewAnswer } from '../_shared/types'
 import { Go } from '../searches/parts'
+import { helped } from '../searches/helped'
 import { cash, curOf, howWord, pct, type Row } from '../searches/searchModel'
 import { harvestPage } from './harvestPage'
 import { undoOneHarvest } from './harvestRulesApi'
@@ -124,7 +125,7 @@ export function Past({ rule: r, market, held, tasks, rows, onBack }: { rule: Bid
     return { id: h.harvestId, cells: [
       <span key="w" title={whenSaid(h.at)}>{dayWords(h.at)}</span>, <b key="q" className="ads-h-wrap">{h.term}</b>, <span key="c">{how && `${how} → `}{match}{c && bid != null && ` ${cash(c, bid)}`}</span>,
       <span key="t" className="ads-two-line ads-h-long"><b><Go href={h.destination?.adGroup?.href}>{h.destination?.adGroup?.name ?? '–'}</Go></b><em><Go href={h.destination?.campaign?.href}>{h.destination?.campaign?.name ?? ''}</Go></em></span>,
-      <span key="y" className="ads-two-line ads-h-long"><b className="ads-h-plain">{a ? `${plural(a.orders, 'order')}, ACoS ${pct(a.acosPct)}` : 'Not kept'}</b><em>Now: {(v ? VERDICT_WORD[v] : 'Too early').toLowerCase()}</em></span>,
+      <span key="y" className="ads-two-line ads-h-long"><b className="ads-h-plain">{a ? `${plural(a.orders, 'order')}, ACoS ${pct(a.acosPct)}` : 'Not kept'}</b><em>Now: {(v === 'better' ? c ? helped(c).word : 'Not worse' : v ? VERDICT_WORD[v] : 'Too early').toLowerCase()}</em></span>,
       <Tag key="s" tone={toneOf(s.tone)}>{s.word}</Tag>,
       u.kind === 'undo' ? <span key="b" className="ads-h-backs"><Button size="sm" heldReason={held} onClick={() => back(h)}><Undo2 size={13} aria-hidden /> Take back</Button>{checks.has(h.harvestId) && <Button size="xs" variant="link" inline heldReason={held} onClick={() => onBack(checks.get(h.harvestId)!)}>All {checks.get(h.harvestId)!.length} of this check</Button>}</span> : <span key="b" className="ads-small ads-muted">{u.reason}</span>] }
   }
@@ -142,12 +143,12 @@ const toneOf = (t: string) => (t === 'success' ? 'positive' as const : t === 'da
 
 /** Before = a search in a wide campaign; now = a keyword of its own. */
 export function Help({ rule: r, rows }: { rule: BidRuleRow; rows: readonly Row[] }) {
-  const mine = rows.filter((x) => x.group === 'harvested' && (r.kind === 'brain' ? x.c.lastHarvest?.by.kind === 'BRAIN' : x.c.lastHarvest?.by.id === r.id)), n = (v: string | null) => mine.filter((x) => (x.c.lastHarvest?.verdict ?? 'too-early') === v).length
+  const mine = rows.filter((x) => x.group === 'harvested' && (r.kind === 'brain' ? x.c.lastHarvest?.by.kind === 'BRAIN' : x.c.lastHarvest?.by.id === r.id)), n = (v: string | null) => mine.filter((x) => (x.c.lastHarvest?.verdict ?? 'too-early') === v).length, truly = mine.filter((x) => x.c.lastHarvest?.verdict === 'better' && helped(x.c).word === 'Better').length, rest = n('better') - truly
   if (!mine.length) return <p className="ads-sub">It has harvested nothing that stands now.</p>
   return (
     <div className="ads-col ads-gap">
-      <MetricStrip size="sm" metrics={[{ label: 'Harvested, 60 days', value: mine.length }, { label: 'Better', value: n('better') }, { label: 'Worse', value: n('worse') }, { label: 'Too early', value: n('too-early') }]} />
-      <SummaryTable label="Did it help?" density="roomy" stackOnPhone columns={['Search', 'Harvested', 'ACoS before', 'ACoS now', 'Result']} widths={['34%', '18%', '15%', '15%', '18%']} align={[undefined, undefined, 'right', 'right', 'left']} rows={mine.map((x) => { const v = x.c.lastHarvest?.verdict ?? 'too-early'; return { id: x.id, cells: [<b key="q" className="ads-h-wrap">{x.c.term}</b>, dayWords(x.c.lastHarvest!.at), pct(x.c.lastHarvest?.before?.acosPct ?? null), pct(x.c.sinceHarvest?.acosPct ?? null), <Tag key="v" tone={toneOf(VERDICT_TONE[v])}>{VERDICT_WORD[v]}</Tag>] } })} />
+      <MetricStrip size="sm" metrics={[{ label: 'Harvested, 60 days', value: mine.length }, { label: 'Better', value: truly, ...(rest ? { hint: `${rest} more ${rest === 1 ? 'stays' : 'stay'}: not worse, or it sells less` } : {}) }, { label: 'Worse', value: n('worse') }, { label: 'Too early', value: n('too-early') }]} />
+      <SummaryTable label="Did it help?" density="roomy" stackOnPhone columns={['Search', 'Harvested', 'ACoS before', 'ACoS now', 'Result']} widths={['34%', '18%', '15%', '15%', '18%']} align={[undefined, undefined, 'right', 'right', 'left']} rows={mine.map((x) => { const v = x.c.lastHarvest?.verdict ?? 'too-early'; return { id: x.id, cells: [<b key="q" className="ads-h-wrap">{x.c.term}</b>, dayWords(x.c.lastHarvest!.at), pct(x.c.lastHarvest?.before?.acosPct ?? null), pct(x.c.sinceHarvest?.acosPct ?? null), v === 'better' ? <Tag key="v" tone={helped(x.c).tone === 'info' ? 'neutral' : helped(x.c).tone as 'positive' | 'warning'}>{helped(x.c).word}</Tag> : <Tag key="v" tone={toneOf(VERDICT_TONE[v])}>{VERDICT_WORD[v]}</Tag>] } })} />
       <p className="ads-sub">Before = as a search in a wide campaign. Now = as a keyword of its own. Nexus compares when all late sales are in and there are enough clicks. Season and price also move ACoS.</p>
     </div>
   )

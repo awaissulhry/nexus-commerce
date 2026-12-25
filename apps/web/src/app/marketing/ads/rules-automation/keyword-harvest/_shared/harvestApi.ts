@@ -11,7 +11,7 @@
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand, type CommandKey } from '@/lib/command-key'
-import { newPress, pressIn, sendPress, STOPPED_WORDS } from '../../../_parts/press'
+import { newPress, pressIn, sendPress, wasStopped } from '../../../_parts/press'
 import { addApiParams } from '../../_shared/scopeFilter/scopeFilterModel'
 import type {
   ApplyAnswer, ApplyBody, CandidateQuery, CandidatesAnswer, DecideAnswer, HarvestDestinations, HarvestMatch,
@@ -134,7 +134,7 @@ export async function decideWaiting(decisions: readonly WaitingDecision[], reaso
     if (a.known) { const { ok, words, queue } = a.known; return { ok: true, data: { results: decisions.map((d) => ({ approvalId: d.approvalId, ok, ...(ok ? { queued: [], known: words } : { error: words }), ...(queue ? { queue } : {}) })) } } }
     if (a.status >= 400) return { ok: false, status: a.status, words: refusalOf(a.status, a.body) }
     const press = pressIn(a.body)
-    return { ok: true, data: { results: ((a.body as DecideAnswer | null)?.results ?? []).map((r) => (press?.stopped && r.ok && r.queued?.length ? { approvalId: r.approvalId, ok: false, error: STOPPED_WORDS } : { ...r, press })) } }
+    return { ok: true, data: { results: ((a.body as DecideAnswer | null)?.results ?? []).map((r) => (wasStopped(press, { ...r, queued: !!r.queued?.length }) ? { approvalId: r.approvalId, ok: false, error: press!.why } : { ...r, press })) } }
   } catch (e) { return { ok: false, status: 0, words: `No answer: ${e instanceof Error ? e.message : String(e)}` } }
 }
 
