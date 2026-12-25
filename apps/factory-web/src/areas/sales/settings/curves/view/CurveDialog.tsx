@@ -9,6 +9,7 @@ import type { Words } from '../../../quotes/record/lines-depth/model'
 import { useDepthWords } from '../../../quotes/record/lines-depth/words'
 import type { SizeScaleRow } from '../api'
 import { curveProblems, totalOf, type CurveDraft } from '../model'
+import '../../../quotes/quotes.css'
 
 export interface CurveDialogModel {
   mode: 'new' | 'edit'

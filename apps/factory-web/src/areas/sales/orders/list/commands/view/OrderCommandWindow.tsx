@@ -18,6 +18,7 @@ import { CancelDialog } from '../../../record/view/DailyDialogs'
 import { RefuseYesDialog, YesDoorView } from '../../../depth/view/DepthBand' // F-OP-101's pair: Confirm / Refuse…
 import { orderYesDoor, windowGoOf, windowHeldOf, windowTitleOf, wordsText, type OrderCommandActions, type OrderCommandModel, type Words } from '../model'
 import '../commands.css'
+import '../../../../../../lib/order-cells/order-cells.css'
 
 /**
  * F-CP-108 (customer page plan C2b, D8, K2; 10-customer-page §3.1; picture 20): the row ⋯ "Next steps" window of the Orders sheet. While

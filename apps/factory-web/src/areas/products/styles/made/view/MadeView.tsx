@@ -95,7 +95,7 @@ export function MadeView({ model, actions }: { model: MadeModel; actions: MadeAc
   const old = revision.status === 'OBSOLETE'
   const may = { route: !old && !model.style.archived && who?.may.route === true, materials: !old && !model.style.archived && who?.may.materials === true, use: who?.may.use === true }
   return (
-    <div className="fw-pt fw-fmyday">
+    <div className="fw-pt fw-made">
       {old && (
         <Banner
           tone="info"

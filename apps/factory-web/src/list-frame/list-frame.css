@@ -64,44 +64,6 @@
   gap: var(--nds-space-8);
 }
 
-.fw-list-keys-trigger {
-  display: inline-flex;
-  align-items: center;
-  color: var(--nds-text-2);
-}
-
-.fw-list-keys {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--nds-space-8);
-  max-width: 340px;
-}
-
-.fw-list-keys-title {
-  margin: 0;
-  font-weight: var(--nds-font-weight-semibold);
-  color: var(--nds-text-strong);
-}
-
-.fw-list-keymap {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--nds-space-6) var(--nds-space-12);
-  margin: 0;
-}
-
-.fw-list-keymap dt {
-  display: inline-flex;
-  gap: var(--nds-space-2);
-}
-
-.fw-list-keymap dd {
-  margin: 0;
-  color: var(--nds-text-2);
-  font-size: var(--nds-font-size-sm);
-}
-
 /* ---- the design lab (made-up rows) ---- */
 .fw-list-lab-name {
   display: flex;

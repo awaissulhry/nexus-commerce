@@ -144,7 +144,7 @@ function RulesPage({ model, actions }: { model: RulesModel; actions?: RulesActio
     { id: 'keys', label: t('keys.title'), onSelect: () => actions?.onKeys?.() },
   ]
   return (
-    <div className="fw-q fw-qr">
+    <div className="fw-q fw-qrule">
       <PageOnly>
       <PageHead
         intro={t('head.intro')}

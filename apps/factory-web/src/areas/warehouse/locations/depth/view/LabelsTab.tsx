@@ -12,6 +12,7 @@ import { normalizeLabelCode } from '@nexus/factory-domain/inventory/locations-de
 import type { PlaceLabel, PlaceView } from '../api'
 import { binLabelLayout, labelCodeOf, labelCodeProblem, labelRefusalOf, printStateOf, type Loaded } from '../model'
 import { DEPTH_WORDS } from './DepthDialogs'
+import '../../../stock/stock-pages.css'
 
 export interface LabelCodeActions {
   /** Gives the place its label code: a typed one, the suggested one (undefined), or none (null). */

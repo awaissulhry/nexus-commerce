@@ -38,6 +38,7 @@ import { EmergencyLine } from './EmergencyLine'
 import '../../floor.css'
 import '../../texts.css'
 import { useDoorMark } from '../../../lib/door-mark/DoorMark'
+import '../../sign-in/view/pin-step.css'
 
 /**
  * SCR-022 — the floor frame of every floor screen (design 02-sections-floor "The floor frame"; anatomy 2.7): the

@@ -632,3 +632,10 @@ body {
     bottom: calc(var(--fw-foot-bar) + var(--fw-foot-act) + var(--nds-space-12) + env(safe-area-inset-bottom));
   }
 }
+
+/* The buttons of a page that could not open (shell/problem/PageProblem.tsx). */
+.fw-problem-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}

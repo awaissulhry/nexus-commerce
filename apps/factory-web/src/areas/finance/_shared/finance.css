@@ -524,3 +524,8 @@ fieldset.fw-fin-choices {
   border-radius: var(--nds-radius-lg);
   white-space: normal;
 }
+
+/* A section with tables takes the whole row. */
+.fw-fin-card--wide {
+  grid-column: 1 / -1;
+}

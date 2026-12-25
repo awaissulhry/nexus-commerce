@@ -30,6 +30,7 @@ import {
   type ChangeReviewModel,
   type Held,
 } from '../model'
+import '../../approvals.css'
 
 /**
  * F-SA-245 (sales page plan R1; 14-change-flow §2.0 S7; review C-11, R-6) — the ONE decide window of a work-order change, from

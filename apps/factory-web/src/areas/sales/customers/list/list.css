@@ -65,13 +65,6 @@
 }
 
 /* ---- F-CL-202: the band in the head row (settle T22): one line of doors; the gaps shrink, then the arrows go; a 2-column grid on a phone ---- */
-.fw-pty-head-band {
-  flex: 1 1 auto;
-  max-width: none;
-  min-width: 0;
-  container-type: inline-size;
-}
-
 .fw-cl-band {
   display: flex;
   flex-wrap: nowrap;
@@ -390,26 +383,6 @@
   flex-direction: row;
   align-items: baseline;
   gap: var(--nds-space-6);
-}
-
-/* ---- F-CL-204: the head row with the band — Import · New customer stay at the right end; on a phone they come first (10-design §0) ---- */
-.fw-pty-head:has(.fw-pty-head-band) {
-  flex-wrap: nowrap;
-  align-items: center;
-}
-
-.fw-pty-head:has(.fw-pty-head-band) .fw-pty-actions {
-  flex: none;
-}
-
-@media (max-width: 719px) {
-  .fw-pty-head:has(.fw-pty-head-band) {
-    flex-wrap: wrap;
-  }
-  .fw-pty-head:has(.fw-pty-head-band) .fw-pty-actions {
-    order: -1;
-    margin-left: auto;
-  }
 }
 
 /* ---- F-CL-301 (walk W-6): the supervisor window's customers — runs on ("now: …"), left out (why) ---- */

@@ -6,6 +6,7 @@ import { Select } from '@nexus/ui/primitives'
 import { PreferencesModal } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { WIDTHS } from '../model'
+import '../reports.css'
 
 /**
  * "Arrange panels" (design pop:qr-arrange; 00 §2.5): the ONE Customise dialog of the design system over the page's panels —
