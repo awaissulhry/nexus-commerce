@@ -1323,7 +1323,7 @@ body.nds-drawer-resizing * {
   position: fixed;
   z-index: var(--nds-z-popover);
   min-width: 200px;
-  max-height: min(260px, var(--nds-popover-room, 260px));
+  max-height: 260px;
   overflow-y: auto;
   background: var(--nds-surface);
   border: 1px solid var(--nds-border-subtle);
@@ -1473,11 +1473,8 @@ div.nds-ms-opt.group:hover {
      the popup does (AG.1, D18 gotcha 4). Placement now comes from the `style` its owner passes —
      `usePopoverPosition` for `Listbox`, AG's own coordinates for the grid editor. */
   z-index: var(--nds-z-popover);
-  /* 8 rows + this element's own 5px padding, top and bottom; fewer when the window has no room for them: then the list
-     scrolls inside of the window and does not go on below it. The room is said by `usePopoverPosition`; a panel that is
-     placed by somebody else (AG's cell editor) has none and keeps its 8 rows. */
-  --nds-combo-max-h: calc(var(--nds-combo-rows) * var(--nds-combo-row-h) + 10px);
-  max-height: min(var(--nds-combo-max-h), var(--nds-popover-room, var(--nds-combo-max-h)));
+  /* 8 rows + this element's own 5px padding, top and bottom. */
+  max-height: calc(var(--nds-combo-rows) * var(--nds-combo-row-h) + 10px);
   /* Width is max(anchor, content) capped — the anchor floor is applied as `min-width` by
      `usePopoverPosition`, the content does the rest, and this stops "too long in a single cell".
      Deliberately NOT `width`, which is what made the panel ignore its own labels. */

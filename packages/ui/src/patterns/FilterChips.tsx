@@ -78,7 +78,7 @@ function Chip({ value, name, aria, pressed, popup, multi, onClear, onPress, body
   const popId = useId()
   const host = useRef<HTMLSpanElement>(null)
   const chip = useRef<HTMLButtonElement>(null)
-  const { popRef, style } = usePopoverPosition(open, host, { width: 'auto', hold: true })
+  const { popRef, style } = usePopoverPosition(open, host, { width: 'auto' })
   useClickAway([host, popRef], () => setOpen(false), open)
   useEffect(() => {
     if (!open) return

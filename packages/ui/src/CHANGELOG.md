@@ -7,11 +7,9 @@ inside of the window or the list, nothing is written on it.
   leave the screen, comes back after that, and stands in the middle again when the width of the screen changes. The keyboard
   of a phone changes only the height, so it does not move the window while a person types. Sheets and dialogs at a cell are
   as before.
-- **Listbox, MultiSelect, FilterChips** (`usePopoverPosition` `hold`): while a person types in the search field of an open
+- **Listbox, MultiSelect** (`usePopoverPosition` `hold`): while a person types in the search field of an open
   list, the panel keeps its width, the room of its scroll bar and, above its button, its height. It still grows for options
   that come later and for bigger letters.
-- **`.nds-combo-pop`, `.nds-ms-pop`**: a list near the foot of a low window is not longer than the room there; it scrolls
-  inside. A list that somebody else places (the grid's cell editor) has its 8 rows as before.
 
 ## The slow `:has()` rules are gone from the grid and the page root — 2026-12-24
 

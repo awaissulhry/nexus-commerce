@@ -19,7 +19,7 @@ export interface PopoverPositionOptions {
   /**
    * For a list that opens, with or without a search field: while a person types, the list gets shorter and narrower, and
    * the panel keeps the width and, above its anchor, the height it had. So the field stays where it is. It still grows, with
-   * options that come later or with bigger letters. And it opens above when there is no room for even a few rows below.
+   * options that come later or with bigger letters.
    */
   hold?: boolean
 }
@@ -82,9 +82,8 @@ export function usePopoverPosition(
       const under = vh - m - top, over = a.top - offset - m
       const stay = most.height > 0 && !!popRef.current?.querySelector<HTMLInputElement>('.nds-combo-search input')?.value
       // flip up only if there is genuinely more room there — otherwise stay put and let it scroll
-      // (a list, `hold`: also when below there is not room for a few rows and above there is more; while a person types it
-      // stays on its side)
-      if (!stay) above = top + ph > vh - m && (a.top - ph - offset > m || (hold && under < Math.min(ph, 120) && over > under))
+      // (a list, `hold`: while a person types it stays on its side)
+      if (!stay) above = top + ph > vh - m && a.top - ph - offset > m
       room = above ? over : under
       if (above) top = Math.max(m, a.top - ph - offset)
 
