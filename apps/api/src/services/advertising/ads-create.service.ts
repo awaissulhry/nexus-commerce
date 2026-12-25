@@ -1826,13 +1826,19 @@ async function waitWithPlaces(input: PlacementBiddingInput, at: { externalCampai
   return { ...result, ...(queued.length ? { queued } : {}), ...(result.outboundQueueId || !queued.length ? {} : queued[0]) }
 }
 
-/** An older wish of a person for these fields of the campaign is over: the worker finds nothing left of it to send. */
+/** An older wish of a person for these fields of the campaign is over. A row of the queue with nothing left to send ends here too. */
 async function replaceWaitingWishes(campaignId: string, fields: readonly string[]): Promise<void> {
   const waiting = await personsChangeWaits(prisma, 'CAMPAIGN', campaignId, fields)
   if (!waiting.size) return
-  await prisma.adMutation.updateMany({
-    where: { entityType: 'CAMPAIGN', entityId: campaignId, field: { in: [...waiting] }, state: 'PENDING' },
-    data: { state: 'SUPERSEDED', settledAt: new Date(), lastError: 'superseded: a newer change of the person replaced it before it was sent' },
+  const why = 'superseded: a newer change of the person replaced it before it was sent'
+  const lines = { entityType: 'CAMPAIGN', entityId: campaignId, field: { in: [...waiting] }, state: 'PENDING' } as const
+  await prisma.$transaction(async (tx) => {
+    const ids = [...new Set((await tx.adMutation.findMany({ where: lines, select: { outboundQueueId: true } })).flatMap((l) => l.outboundQueueId ?? []))]
+    await tx.adMutation.updateMany({ where: lines, data: { state: 'SUPERSEDED', settledAt: new Date(), lastError: why } })
+    const left = new Set((await tx.adMutation.findMany({ where: { outboundQueueId: { in: ids }, state: { in: ['PENDING', 'IN_FLIGHT'] } }, select: { outboundQueueId: true } })).map((l) => l.outboundQueueId))
+    const over = ids.filter((id) => !left.has(id))
+    await tx.outboundSyncQueue.updateMany({ where: { id: { in: over }, syncStatus: 'PENDING' }, data: { syncStatus: 'CANCELLED', errorCode: 'ADS_SUPERSEDED', errorMessage: why } })
+    await tx.advertisingActionLog.updateMany({ where: { outboundQueueId: { in: over }, amazonResponseStatus: 'PENDING' }, data: { amazonResponseStatus: 'SUPERSEDED' } })
   })
 }
 

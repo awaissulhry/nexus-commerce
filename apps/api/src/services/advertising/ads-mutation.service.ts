@@ -1321,7 +1321,9 @@ export async function claimEntityWrite(
       })
       // A queue row enqueued before ZD.1 has no typed rows, so there is nothing
       // to claim and nothing to exclude on. Let it through: that is exactly the
-      // pre-ZD.1 behaviour, and these drain within the retry ladder.
+      // pre-ZD.1 behaviour, and these drain within the retry ladder. One whose fields were all replaced has nothing to
+      // claim either: let through, so the worker ends it. Put off, it came back every 20 seconds for a day, and was then
+      // told as "never sent".
       return claimed.count > 0 || (await legacyRowWithNoMutations(tx, outboundQueueId))
     }, { timeout: 10_000 })
   } catch (err) {
@@ -1366,7 +1368,7 @@ export async function supersedeOlderWrites(
   })
   if (!mine.length) return { typed: false, superseded: [], remaining: 0 }
   const live = mine.filter((m) => (IN_FLIGHT_STATES as readonly string[]).includes(m.state))
-  if (!live.length) return { typed: true, superseded: [], remaining: 0 }
+  if (!live.length) return { typed: true, superseded: mine.filter((m) => m.state === 'SUPERSEDED').map((m) => m.field), remaining: 0 }
   const head = live[0]!
   const newer = await prisma.adMutation.findMany({
     where: {
@@ -1415,7 +1417,7 @@ async function legacyRowWithNoMutations(
   tx: { adMutation: { count: (a: unknown) => Promise<number> } },
   outboundQueueId: string,
 ): Promise<boolean> {
-  return (await tx.adMutation.count({ where: { outboundQueueId } })) === 0
+  return (await tx.adMutation.count({ where: { outboundQueueId, state: { not: 'SUPERSEDED' } } })) === 0
 }
 
 /**

@@ -309,3 +309,22 @@ describe('a price moves once, while a person\'s bid waits', () => {
     expect((await bid('t1')).bidCents).toBe(42); expect(atAmazon().t1).toBe(42); expect(await later()).toEqual([expect.objectContaining({ syncStatus: 'SUCCESS' })])
   })
 })
+
+describe('an older wish of places that a newer one took over at once', () => {
+  const wish = async (percentage: number, more: object = WINDOW) => (await send('PATCH', '/campaigns/c/placements', { ...more, partial: true, adjustments: [{ placement: TOP, percentage }] })).body
+  const row = (id: string) => inside(() => db().outboundSyncQueue.findUniqueOrThrow({ where: { id }, select: { syncStatus: true, errorCode: true, isDead: true } }))
+  beforeEach(async () => { world.lanes.set('X-c', [{ placement: TOP, percentage: 50 }]); await inside(() => db().campaign.update({ where: { id: 'c' }, data: { dynamicBidding: { placementBidding: [{ placement: TOP, percentage: 50 }] } } as never })) })
+
+  it('its row of the queue ends with it, and nobody is told a day later that it was never sent', async () => {
+    const { outboundQueueId } = await wish(80); at(5); await wish(60, {})
+    expect(await row(outboundQueueId)).toEqual({ syncStatus: 'CANCELLED', errorCode: 'ADS_SUPERSEDED', isDead: false })
+    expect((await send('POST', '/mutations/stop', { ids: [outboundQueueId] })).body.tooLate[0].reason).toContain('a newer change replaced it')
+    at(60); expect((await drain()).results).toEqual([]); expect(world.lanes.get('X-c')).toEqual([{ placement: TOP, percentage: 60 }])
+  })
+  it('a row left behind by an older Nexus ends at the next look', async () => {
+    const { outboundQueueId } = await wish(80)
+    await inside(() => db().adMutation.updateMany({ where: { outboundQueueId }, data: { state: 'SUPERSEDED' } }))
+    at(60); await drain()
+    expect(await row(outboundQueueId)).toEqual({ syncStatus: 'CANCELLED', errorCode: 'ADS_SUPERSEDED', isDead: false })
+  })
+})
