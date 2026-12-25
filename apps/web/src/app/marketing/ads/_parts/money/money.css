@@ -38,7 +38,7 @@
 /* The mark of a changed or a wrong number stands around the box: the box itself is the design system's. */
 .ads-m-edit .box { display: inline-flex; width: var(--w, 78px); border-radius: var(--nds-radius-md); }
 .ads-m-edit .box > * { width: 100%; min-width: 0; }
-.ads-m-edit .box > * > input { width: 100%; min-width: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.ads-m-edit .box > * > input { width: 100%; min-width: 0; padding-inline: var(--nds-space-5); text-align: right; font-variant-numeric: tabular-nums; }
 .ads-m-edit[data-new] .box { box-shadow: 0 0 0 2px var(--nds-primary); }
 .ads-m-edit[data-bad] .box { box-shadow: 0 0 0 2px var(--nds-danger); }
 @media (min-width: 761px) { .ads-m-table .ads-m-edit { flex-direction: row-reverse; justify-content: flex-start; min-width: var(--room); } }
@@ -83,7 +83,7 @@
 @media (max-width: 760px) {
   .ads-m-split .bar .n { display: none; }
   .ads-m-empty .nm b, .ads-m-empty .nm em { white-space: normal; }
-  .ads-m-place { grid-template-columns: 72px minmax(0, 1fr); gap: var(--nds-space-6); }
+  .ads-m-place { grid-template-columns: minmax(72px, max-content) minmax(0, 1fr); gap: var(--nds-space-6); }
 }
 .ads-m-facts { display: flex; flex-wrap: wrap; gap: var(--nds-space-6) 0; padding: var(--nds-space-9) var(--nds-space-16); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
 .ads-m-facts li { padding-inline: 0 var(--nds-space-14); }

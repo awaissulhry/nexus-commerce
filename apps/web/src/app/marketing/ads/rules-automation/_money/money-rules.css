@@ -18,7 +18,7 @@
 .ads-mr-new > :first-child { width: max(92px, calc(var(--w, 0px) + 60px)); min-width: 0; }
 /* "Nexus: €12" stands in the room under the box that is always there: the row does not grow when a person types a number of their own. */
 @media (min-width: 761px) { .ads-mr-new { position: relative; margin-block: var(--nds-space-10); } .ads-mr-new > em { position: absolute; top: calc(100% + 1px); right: 0; line-height: 1.2; white-space: nowrap; } }
-.ads-mr-new > * > input { width: 100%; min-width: 0; font-weight: var(--nds-font-weight-bold); text-align: right; font-variant-numeric: tabular-nums; }
+.ads-mr-new > * > input { width: 100%; min-width: 0; padding-inline: var(--nds-space-5); font-weight: var(--nds-font-weight-bold); text-align: right; font-variant-numeric: tabular-nums; }
 .ads-mr-new em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
 .ads-mr-new em[data-bad] { color: var(--nds-danger-strong, var(--nds-danger)); }
 .ads-mr-shut { display: inline-flex; align-items: center; gap: 2px; color: var(--nds-text-3); }
