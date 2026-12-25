@@ -372,3 +372,10 @@ a.fw-pty-name:focus-visible {
     margin-left: auto;
   }
 }
+
+/* What came of each row of a review can be a sentence: its label takes the lines it needs, inside the window. */
+.fw-pty-results .nds-tag {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
