@@ -135,29 +135,31 @@ async function amazonRows(month: string, done: number, kind: AdsMonthAnswer['kin
       plan: planOf(now), next: kind === 'now' ? planOf(next) : null,
       last: { spendCents: added(daysOf(firstOf(before), dayIn(before, adsMonthDays(before))).map((d) => spend(p.id, d))), budgetCents: planOf(was).budgetCents },
       settingsLimitCents: limitOf(strategy.find((s) => adsMarketCode(s.market) === m)),
-      spendCents: added(daily), dailySpendCents: daily, campaigns: count(counts, m), withLimit: count(limits, m), closed: noWrite ? 0 : count(closed, m), noWrite,
+      spendCents: added(daily), dailySpendCents: daily, campaigns: count(counts, m), withBudget: count(counts, m), withLimit: count(limits, m), closed: noWrite ? 0 : count(closed, m), noWrite,
       stopped: hold ? { since: hold.since.toISOString(), campaigns: hold.campaigns.size } : null,
     }
     const tags = plans.filter((x) => x.month === month && x.tag && adsMarketCode(x.marketplace) === m)
     return [row, ...tags.map((t): AdsMonthRow => ({
       ...row, id: `${p.id}#${t.tag}`, tag: t.tag, plan: planOf(t), next: kind === 'now' ? planOf(plan(m, after, t.tag)) : null,
-      last: { spendCents: null, budgetCents: planOf(plan(m, before, t.tag)).budgetCents }, settingsLimitCents: null, spendCents: null, dailySpendCents: [], withLimit: 0, stopped: null,
+      last: { spendCents: null, budgetCents: planOf(plan(m, before, t.tag)).budgetCents }, settingsLimitCents: null, spendCents: null, dailySpendCents: [], withBudget: 0, withLimit: 0, stopped: null,
     }))]
   })
 }
 
 async function ebayRows(month: string, done: number, kind: AdsMonthAnswer['kind']): Promise<AdsMonthRow[]> {
   const before = adsMonthPlus(month, -1)
-  const [places, limits, counts] = await Promise.all([
+  const [places, limits, counts, paid] = await Promise.all([
     ebayPlaces.places(),
     prisma.marketingSpendCeiling.findMany({ where: { channel: 'EBAY' }, select: { id: true, marketplace: true, monthlyCapCents: true } }),
     prisma.ebayCampaign.groupBy({ by: ['marketplace'], where: { status: { in: [...EBAY_MANAGED_STATUSES] } }, _count: { _all: true } }),
+    prisma.ebayCampaign.groupBy({ by: ['marketplace'], where: { status: { in: [...EBAY_MANAGED_STATUSES] }, dailyBudget: { not: null } }, _count: { _all: true } }),
   ])
   const mine = places.filter((p) => p.hasAds || limits.some((l) => ebayMarketCode(l.marketplace) === p.market))
   const [access, spend] = await Promise.all([
     ebayPlaces.access(mine),
     spendOf(ebayPlaces, mine, firstOf(before), done ? dayIn(month, done) : dayIn(before, adsMonthDays(before))),
   ])
+  const count = (rows: typeof counts, m: string | null) => rows.filter((c) => ebayMarketCode(c.marketplace) === m).reduce((n, c) => n + c._count._all, 0)
   return mine.map((p): AdsMonthRow => {
     const limit = limits.find((l) => ebayMarketCode(l.marketplace) === p.market)
     const plan: AdsMonthPlan = { id: limit?.id ?? null, budgetCents: limit && limit.monthlyCapCents > 0 ? limit.monthlyCapCents : null, pace: null, stop: !!limit && limit.monthlyCapCents > 0, calendar: [] }
@@ -168,7 +170,7 @@ async function ebayRows(month: string, done: number, kind: AdsMonthAnswer['kind'
       plan: kind === 'past' ? { ...plan, budgetCents: null, stop: false } : plan, next: kind === 'now' ? plan : null,
       last: { spendCents: added(daysOf(firstOf(before), dayIn(before, adsMonthDays(before))).map((d) => spend(p.id, d))), budgetCents: null },
       settingsLimitCents: null, spendCents: added(daily), dailySpendCents: daily,
-      campaigns: counts.filter((c) => ebayMarketCode(c.marketplace) === p.market).reduce((n, c) => n + c._count._all, 0), withLimit: 0, closed: 0,
+      campaigns: count(counts, p.market), withBudget: count(paid, p.market), withLimit: 0, closed: 0,
       // The limit is a number in Nexus: it can be set while changes to eBay are switched off, but not without an account.
       noWrite: who?.whyReadOnly && !/switched off/.test(who.whyReadOnly) ? who.whyReadOnly : null, stopped: null,
     }

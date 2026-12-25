@@ -1,0 +1,97 @@
+/* The Budget Manager: what its four tabs draw beside the parts of all money pages (`_parts/money/money.css`). */
+.ads-m-monthnav { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4); }
+.ads-m-monthnav b { min-width: 118px; text-align: center; white-space: nowrap; }
+.ads-m-engine { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-12); padding: var(--nds-space-8) var(--nds-space-16); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
+.ads-m-engine b { color: var(--nds-text-strong); }
+.ads-m-engine > span { min-width: 0; overflow-wrap: anywhere; }
+.ads-m-note { display: flex; align-items: flex-start; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
+.ads-m-note > svg { flex: none; margin-top: 2px; }
+
+/* A number, its part of a whole, and as a line where it should be today. */
+.ads-m-bar { display: flex; flex-direction: column; gap: 3px; width: 100%; min-width: 0; line-height: 1.2; }
+.ads-m-bar .t { display: flex; align-items: baseline; justify-content: space-between; gap: var(--nds-space-6); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ads-m-bar .t em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
+.ads-m-bar .b { position: relative; height: 6px; border-radius: var(--nds-radius-xs); background: var(--nds-viz-track); }
+.ads-m-bar .b i { position: absolute; inset: 0 auto 0 0; border-radius: var(--nds-radius-xs); background: var(--nds-viz-cat-1); }
+.ads-m-bar .b[data-tone='bad'] i { background: var(--nds-viz-bad); }
+.ads-m-bar .b u { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--nds-text-strong); border-radius: var(--nds-radius-xs); }
+.ads-m-sw { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; height: 100%; line-height: 1.15; }
+.ads-m-sw > * { min-height: 0; }
+.ads-m-sw em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); white-space: nowrap; }
+
+/* The windows: a switch with its sentence, the calendar of a month. */
+.ads-m-switch { display: flex; align-items: flex-start; gap: var(--nds-space-12); padding: var(--nds-space-12) 0; }
+.ads-m-switch + .ads-m-switch { border-top: 1px solid var(--nds-border-subtle); }
+.ads-m-switch > .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ads-m-switch > .t b { color: var(--nds-text-strong); }
+.ads-m-switch > .t span { font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
+.ads-m-days31 { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--nds-space-5); }
+.ads-m-days31 .dn { font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-3); text-align: center; }
+.ads-m-days31 .d { position: relative; width: 100%; min-width: 0; height: auto; min-height: 56px; padding: var(--nds-space-5) var(--nds-space-7); display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; border-radius: var(--nds-radius-md); border: 1px solid var(--nds-border); text-align: left; background: color-mix(in srgb, var(--nds-viz-cat-1) calc(var(--p, 0) * 1%), var(--nds-surface)); font-variant-numeric: tabular-nums; font-size: var(--nds-font-size-sm); white-space: nowrap; }
+.ads-m-days31 .d.past { background: color-mix(in srgb, var(--nds-viz-cat-1) calc(var(--p, 0) * 1%), var(--nds-surface-sunken)); color: var(--nds-text-2); border-color: transparent; }
+.ads-m-days31 .d b { color: var(--nds-text-strong); }
+.ads-m-days31 .d em { font-style: normal; font-size: var(--nds-font-size-xs); color: var(--nds-text-3); }
+.ads-m-days31 .d[aria-pressed='true'] { border-color: var(--nds-primary); box-shadow: 0 0 0 1px var(--nds-primary); }
+.ads-m-faq { display: flex; flex-direction: column; gap: var(--nds-space-14); }
+.ads-m-faq b { color: var(--nds-text-strong); }
+.ads-m-faq p { color: var(--nds-text-2); }
+
+/* Everything inside is shown, and nothing can be changed. */
+.ads-m-fs { display: contents; }
+.ads-m-fs > * { opacity: .72; }
+
+/* The money map: every campaign is a tile, as big as its money. */
+.ads-m-mapwrap { padding: var(--nds-space-14) var(--nds-space-16) var(--nds-space-16); display: flex; flex-direction: column; gap: var(--nds-space-12); }
+.ads-m-map { position: relative; height: 560px; }
+.ads-m-map .g { position: absolute; padding: 2px; }
+.ads-m-map .g > .h { height: 24px; display: flex; align-items: center; gap: var(--nds-space-8); overflow: hidden; white-space: nowrap; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.ads-m-map .g > .h b { overflow: hidden; text-overflow: ellipsis; color: var(--nds-text-strong); }
+.ads-m-map .g > .in { position: relative; }
+.ads-m-map .t { position: absolute; padding: 1px; }
+.ads-m-map .tile { width: 100%; height: 100%; min-width: 0; min-height: 0; padding: var(--nds-space-4) var(--nds-space-6); display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 0; overflow: hidden; border-radius: var(--nds-radius-sm); border: 1px solid color-mix(in srgb, var(--c) 45%, var(--nds-border)); background: color-mix(in srgb, var(--c) var(--m), var(--nds-surface)); color: var(--nds-text-strong); text-align: left; line-height: 1.2; font-weight: 400; }
+.ads-m-map .tile > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--nds-font-size-xs-plus); }
+.ads-m-map .tile[aria-pressed='true'] { outline: 2px solid var(--nds-primary); outline-offset: -2px; }
+.ads-m-map .t .moon { position: absolute; right: 4px; bottom: 4px; }
+.ads-m-map-key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-16); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.ads-m-map-key span { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
+.ads-m-map-key i { width: 14px; height: 14px; border-radius: var(--nds-radius-xs); background: color-mix(in srgb, var(--c) var(--m), var(--nds-surface)); border: 1px solid color-mix(in srgb, var(--c) 45%, var(--nds-border)); }
+
+/* 14 days of one campaign: the bar is what it spent, the line the budget of that day. */
+.ads-m-d14 { display: flex; flex-direction: column; gap: var(--nds-space-4); }
+.ads-m-d14 .bars { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 3px; height: 72px; align-items: end; }
+.ads-m-d14 .bars > span { position: relative; height: 100%; display: flex; align-items: flex-end; }
+.ads-m-d14 .bars i { width: 100%; min-height: 2px; border-start-start-radius: var(--nds-radius-xs); border-start-end-radius: var(--nds-radius-xs); background: var(--nds-viz-cat-1); }
+.ads-m-d14 .bars i[data-over] { background: var(--nds-viz-warn); }
+.ads-m-d14 .bars u { position: absolute; left: -2px; right: -2px; height: 2px; background: var(--nds-text-strong); }
+.ads-m-d14 .ax { display: flex; justify-content: space-between; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); font-variant-numeric: tabular-nums; }
+
+/* Shared money: the parts of one amount. */
+.ads-m-shares { display: flex; gap: 2px; width: 100%; height: 14px; border-radius: var(--nds-radius-xs); overflow: hidden; }
+.ads-m-shares i { background: color-mix(in srgb, var(--c) 62%, var(--nds-surface)); }
+.ads-m-parts { display: flex; flex-direction: column; container: ads-parts / inline-size; }
+.ads-m-parts li { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(80px, 1.1fr) auto; align-items: center; gap: var(--nds-space-14); padding: var(--nds-space-9) 0; font-size: var(--nds-font-size-base); }
+.ads-m-parts li + li { border-top: 1px solid var(--nds-border-subtle); }
+.ads-m-parts li > .ads-two-line { min-width: 0; }
+.ads-m-parts b { overflow-wrap: anywhere; white-space: normal; }
+.ads-m-parts .pair { display: flex; flex-direction: column; gap: 3px; }
+.ads-m-parts .pair i { height: 8px; border-radius: var(--nds-radius-xs); background: var(--nds-viz-track); }
+.ads-m-parts .pair i.to { background: var(--nds-viz-cat-1); }
+.ads-m-parts .v { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ads-m-parts .v em { display: block; max-width: 190px; font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); white-space: normal; }
+@container ads-parts (max-width: 560px) { .ads-m-parts li { grid-template-columns: minmax(0, 1fr) auto; gap: var(--nds-space-5) var(--nds-space-10); } .ads-m-parts .pair { grid-column: 1 / -1; grid-row: 2; } }
+.ads-m-ideas { display: flex; flex-direction: column; }
+.ads-m-ideas li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--nds-space-14); padding: var(--nds-space-10) 0; }
+.ads-m-ideas li + li { border-top: 1px solid var(--nds-border-subtle); }
+.ads-m-ideas :is(b, em) { white-space: normal; overflow-wrap: anywhere; }
+.ads-m-lowcard { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
+
+@media (max-width: 760px) {
+  .ads-m-days31 { gap: 3px; }
+  .ads-m-days31 .d { min-height: 48px; padding: var(--nds-space-4); font-size: var(--nds-font-size-xs-plus); }
+  .ads-m-map { height: 900px; }
+  .ads-m-mapwrap { padding: var(--nds-space-12); }
+  .ads-m-ideas li { grid-template-columns: minmax(0, 1fr) auto; }
+  .ads-m-ideas .ads-num { grid-column: 1; grid-row: 2; }
+}
+.ads-m-parts-form { display: flex; flex-direction: column; gap: var(--nds-space-8); }
+.ads-m-parts-form b { min-width: 0; overflow-wrap: anywhere; }

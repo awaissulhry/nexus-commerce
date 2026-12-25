@@ -66,13 +66,13 @@ describe.skipIf(!concurrentDatabaseUrl())('the money of a month, on PostgreSQL',
     expect(m).toMatchObject({ month: '2026-03', kind: 'now', days: 31, done: 9, firstMonth: '2026-02' })
     expect(m.rows.map((r) => r.id)).toEqual(['amazon-IT', 'amazon-IT#gifts', 'amazon-UK', 'ebay-IT'])
     const it_ = m.rows[0]!
-    expect(it_).toMatchObject({ currency: 'EUR', spendCents: 72_000, plan: { budgetCents: 150_000, pace: true, stop: true }, last: { spendCents: 10_000, budgetCents: 20_000 }, campaigns: 4, withLimit: 1, closed: 1 })
+    expect(it_).toMatchObject({ currency: 'EUR', spendCents: 72_000, plan: { budgetCents: 150_000, pace: true, stop: true }, last: { spendCents: 10_000, budgetCents: 20_000 }, campaigns: 4, withBudget: 4, withLimit: 1, closed: 1 })
     expect(it_.dailySpendCents).toEqual([9000, 9000, 9000, null, 9000, 9000, 9000, 9000, 9000])
     // A budget of 0 is no budget: April is not guarded, whatever its switch says.
     expect(it_.next).toMatchObject({ budgetCents: null, pace: true, stop: false })
     expect(m.rows[1]).toMatchObject({ tag: 'gifts', spendCents: null, plan: { budgetCents: 5_000 } })
     expect(m.rows[2]).toMatchObject({ currency: 'GBP', spendCents: 500, plan: { id: null, budgetCents: null } })
-    expect(m.rows[3]).toMatchObject({ channel: 'EBAY', standing: true, spendCents: 700, plan: { budgetCents: 6_000, pace: null, stop: true }, next: { budgetCents: 6_000 } })
+    expect(m.rows[3]).toMatchObject({ channel: 'EBAY', standing: true, spendCents: 700, plan: { budgetCents: 6_000, pace: null, stop: true }, next: { budgetCents: 6_000 }, campaigns: 1, withBudget: 1 })
   })
   it('a month that is over, a month to come, and the months before of one place', async () => {
     const [feb, april, past] = await inside(ONE, () => Promise.all([monthBoard({ month: '2026-02' }, NOW), monthBoard({ month: '2026-04' }, NOW), pastMonths('amazon-IT', NOW)]))

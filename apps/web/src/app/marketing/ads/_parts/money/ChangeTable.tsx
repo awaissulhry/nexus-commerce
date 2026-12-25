@@ -3,7 +3,9 @@
 /** What a rule, a schedule or a person changed: one line each, the changes of one check together, and the way back for one or for a whole check. */
 import { useMemo, useState } from 'react'
 import { Undo2 } from 'lucide-react'
+import { Modal } from '@/design-system/components'
 import { Button, SegmentedControl, Tag } from '@/design-system/primitives'
+import { plainWords } from '../../_shared/serverWords'
 import { AdsLink } from '../../_frame'
 import { emitAdsChange } from '../../rules-automation/_shared/adsBus'
 import { call, useRead } from '../../rules-automation/dayparting/_data/api'
@@ -48,14 +50,32 @@ export function Changes({ ask, days, currencyOf, held, empty, why = true, places
           })} />
       )}
       {checks.length > shown.length && <div><Button size="sm" onClick={() => setAll(true)}>Show {many(checks.length - shown.length, 'older check')}</Button></div>}
-      {back && <Review title={back.length === 1 ? 'Take back 1 change' : `Take back ${back.length} changes`} summary="The old value goes back to Amazon in about 1 minute. A value that somebody changed later stays." saveLabel={`Take back ${back.length}`} doneVerb="taken back" changes={back.map((c) => ({ id: c.id, where: c.name, what: c.place ?? 'Budget a day', now: c.to, next: c.from }))}
-        send={async () => {
-          const out: Results = {}
-          for (const c of back) { const r = await call<{ reversed?: number; reason?: string }>('POST', `changes/${encodeURIComponent(c.back!)}/undo`, {}); out[c.id] = r.ok && r.body?.reversed ? { ok: true, words: `Back to ${c.from}, on its way` } : { ok: false, words: r.body?.reason || r.error || 'It was not taken back' } }
-          emitAdsChange(places ? 'ads.placement.changed' : 'ads.rule.changed')
-          return out
-        }}
-        onSent={() => { void read.again(); onChanged?.() }} onClose={() => setBack(null)} />}
+      {back && <BackWindow changes={back} event={places ? 'ads.placement.changed' : 'ads.rule.changed'} onSent={() => { void read.again(); onChanged?.() }} onClose={() => setBack(null)} />}
     </div>
   )
+}
+
+/** The old value of each of these goes back, line by line. */
+export function BackWindow({ changes, event, onSent, onClose }: { changes: readonly MoneyChange[]; event: Parameters<typeof emitAdsChange>[0]; onSent: () => void; onClose: () => void }) {
+  const [back] = useState(changes)
+  return <Review title={back.length === 1 ? 'Take back 1 change' : `Take back ${back.length} changes`} summary="The old value goes back to Amazon in about 1 minute. A value that somebody changed later stays." saveLabel={`Take back ${back.length}`} doneVerb="taken back" changes={back.map((c) => ({ id: c.id, where: c.name, what: c.place ?? 'Budget a day', now: c.to, next: c.from }))}
+    send={async () => {
+      const out: Results = {}
+      for (const c of back) { const r = await call<{ reversed?: number; reason?: string }>('POST', `changes/${encodeURIComponent(c.back!)}/undo`, {}); out[c.id] = r.ok && r.body?.reversed ? { ok: true, words: `Back to ${c.from}, on its way` } : { ok: false, words: r.body?.reason || r.error || 'It was not taken back' } }
+      emitAdsChange(event)
+      return out
+    }}
+    onSent={onSent} onClose={onClose} />
+}
+
+/** Changes of many campaigns by many hands, one line each: who, why, if it arrived, and what can still be done. */
+export function ChangeList({ changes, held, onChanged }: { changes: readonly MoneyChange[]; held: string | null; onChanged: () => void }) {
+  const [back, setBack] = useState<MoneyChange[] | null>(null), [why, setWhy] = useState<MoneyChange | null>(null)
+  const act = (c: MoneyChange) => (c.back ? <Button key="u" size="sm" heldReason={held} onClick={() => setBack([c])}><Undo2 size={13} aria-hidden /> Take back…</Button> : c.state === 'failed' ? <Button key="u" size="sm" onClick={() => setWhy(c)}>Why?</Button> : <span key="u" className="ads-small ads-muted">{c.blocked}</span>)
+  return <>
+    <Table label="Who moved the money" density="roomy" stackOnPhone columns={['When', 'Campaign', 'From → to', 'Who', 'Why', 'At Amazon', '']} widths={['12%', '23%', '14%', '15%', '14%', '10%', '12%']} align={[undefined, undefined, undefined, undefined, undefined, undefined, 'right']}
+      rows={changes.map((c) => ({ id: c.id, cells: [whenSaid(c.at), c.campaignId ? <AdsLink key="n" className="ads-link" href={`/marketing/ads/campaigns/${c.campaignId}`}>{c.name}</AdsLink> : c.name, <span key="v">{c.from} → <b>{c.to}</b></span>, <span key="w" className="ads-two-line"><span><WhoTag who={c.who} /></span>{c.by && !['You', c.who].includes(c.by) && <em>{c.by}</em>}</span>, c.why ? <span key="y" className="ads-m-wrapall" title={c.why}>{c.why.length > 90 ? `${c.why.slice(0, 88)}…` : c.why}</span> : <span key="y" className="ads-muted">No reason written</span>, c.state ? <Tag key="s" tone={STATE_SAID[c.state].tone}>{STATE_SAID[c.state].word}</Tag> : <span key="s" className="ads-muted" title="No answer of Amazon is written down for it">Not known</span>, act(c)] }))} />
+    {why && <Modal open onClose={() => setWhy(null)} size="md" title="Refused: nothing was sent" subtitle={`${why.name}, ${whenSaid(why.at)}`} footer={<><span className="ads-grow" /><Button variant="primary" onClick={() => setWhy(null)}>Close</Button></>}><p>{why.from} → {why.to}. {why.error ? plainWords(why.error) || why.error : 'Nexus wrote down no reason.'}</p><p className="ads-sub">{why.from} stayed. A rule or a helper counts again at its next look.</p></Modal>}
+    {back && <BackWindow changes={back} event="ads.budget.changed" onSent={onChanged} onClose={() => setBack(null)} />}
+  </>
 }

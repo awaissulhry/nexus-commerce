@@ -7,11 +7,13 @@ export interface ChangeRow {
   id: string; at: string; actor: string | null; origin: { kind: string; id: string | null; name: string }
   entity: { type: string; id: string; name: string | null }; campaign: { id: string; name: string | null } | null
   field: string; oldValue: string | null; newValue: string | null; reason: string | null
+  /** The market of its campaign; null or absent when nobody knows it. */
+  marketplace?: string | null
   delivery: { state: string; lastError: string | null } | null
   undoActionLogId: string | null; undoBlockedReason?: string
 }
 export interface MoneyChange {
-  id: string; at: string; campaignId: string | null; name: string
+  id: string; at: string; campaignId: string | null; name: string; market: string | null
   /** "Top of search", or null for a budget. */
   place: string | null
   from: string; to: string; why: string; state: ChangeState | null; error: string | null
@@ -36,7 +38,7 @@ export function moneyChanges(items: readonly ChangeRow[], currencyOf: (campaignI
     if (!place && r.field !== 'dailyBudget') return []
     const said = (v: string | null) => { const n = v == null ? NaN : Number(v); return place ? `${Number.isFinite(n) ? Math.round(n) : 0}%` : Number.isFinite(n) ? euro(Math.round(n * 100), (id && currencyOf(id)) || 'EUR') : '–' }
     const state = changeStateOf({ delivery: r.delivery?.state, undoBlocked: r.undoBlockedReason, reason: r.reason })
-    return [{ id: r.id, at: r.at, campaignId: id, name: r.campaign?.name ?? r.entity.name ?? 'A campaign', place, from: said(r.oldValue), to: said(r.newValue), why: r.reason?.trim() === r.origin.name.trim() ? '' : whySaid(r.reason), state, error: r.delivery?.lastError ?? null, back: r.undoActionLogId, blocked: r.undoActionLogId ? null : state === 'undone' ? 'Taken back' : blockedSaid(r.undoBlockedReason), by: r.origin.name, who: whoSaid(r.origin, r.actor) }]
+    return [{ id: r.id, at: r.at, campaignId: id, name: r.campaign?.name ?? r.entity.name ?? 'A campaign', market: r.marketplace ?? null, place, from: said(r.oldValue), to: said(r.newValue), why: r.reason?.trim() === r.origin.name.trim() ? '' : whySaid(r.reason), state, error: r.delivery?.lastError ?? null, back: r.undoActionLogId, blocked: r.undoActionLogId ? null : state === 'undone' ? 'Taken back' : blockedSaid(r.undoBlockedReason), by: r.origin.name, who: whoSaid(r.origin, r.actor) }]
   })
 }
 /** The writer's own note, without its signs and codes. */

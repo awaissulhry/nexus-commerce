@@ -81,7 +81,8 @@ describe('AM-34 — the refresh button says what it does', () => {
     const manager = read('campaigns/_manager/read.ts')
     expect(manager).toContain('const now = fresh.current || mustReadNow()')
     expect(manager).toContain('`${path}&fresh=1`')
-    expect(read('budget-manager/BudgetManagerClient.tsx')).toMatch(/budget-manager\?month=\$\{m\}`, \{ cache: 'no-store' \}/)
+    expect(read('budget-manager/BudgetManager.tsx')).toMatch(/useRead<AdsMonthAnswer>\('money-pages\/month'/)
+    expect(read('rules-automation/dayparting/_data/api.ts')).toContain("cache: 'no-store'")
   })
 })
 

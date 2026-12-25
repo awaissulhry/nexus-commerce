@@ -69,7 +69,7 @@ export const PARTS: readonly AdsPart[] = [
       { id: 'excel', label: 'Excel', href: `${ADS_ROOT}/bulk`, icon: FileSpreadsheet },
     ] },
   ] },
-  { id: 'budget-manager', label: 'Budget Manager', href: `${ADS_ROOT}/budget-manager`, icon: HandCoins },
+  { id: 'budget-manager', label: 'Budget Manager', href: `${ADS_ROOT}/budget-manager`, icon: HandCoins, where: true },
   { id: 'calendar', label: 'Calendar', href: `${ADS_ROOT}/calendar`, icon: CalendarDays, planned: true },
   { id: 'rules', label: 'Rules & automation', href: `${RULES}/control-room`, icon: WandSparkles, also: [RULES], listsItself: true, groups: [
     { id: 'rules', label: 'Rules & automation', hideLabel: true, rows: [

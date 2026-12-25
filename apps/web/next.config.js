@@ -261,8 +261,8 @@ const nextConfig = {
 
       // Budgets. Pools are a drawer on Budget Manager since ACR.6/R9.
       { source: '/marketing/advertising/budget-manager', destination: '/marketing/ads/budget-manager', permanent: true },
-      { source: '/marketing/advertising/budget-pools/:id', destination: '/marketing/ads/budget-manager', permanent: true },
-      { source: '/marketing/advertising/budget-pools', destination: '/marketing/ads/budget-manager', permanent: true },
+      { source: '/marketing/advertising/budget-pools/:id', destination: '/marketing/ads/budget-manager?tab=pools', permanent: true },
+      { source: '/marketing/advertising/budget-pools', destination: '/marketing/ads/budget-manager?tab=pools', permanent: true },
 
       // Reporting. iROAS is a panel on the landing page since ACR.6/R7.
       { source: '/marketing/advertising/reports', destination: '/marketing/ads/reporting/pipeline', permanent: true },

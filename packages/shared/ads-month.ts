@@ -53,6 +53,8 @@ export interface AdsMonthRow {
   /** One entry for each finished day, the first day first; null: that day was not read. */
   dailySpendCents: Array<number | null>
   campaigns: number
+  /** Of them those with a budget a day: an eBay campaign that pays a rate has none. */
+  withBudget: number
   /** Campaigns with a lowest or a highest budget of their own. */
   withLimit: number
   /** Campaigns that Nexus may not change although it may write in this market. */
