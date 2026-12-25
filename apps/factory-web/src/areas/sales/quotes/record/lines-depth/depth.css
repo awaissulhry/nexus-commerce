@@ -232,3 +232,11 @@ textarea.fw-qd-paste {
     overflow-wrap: anywhere;
   }
 }
+
+/* On a phone the kinds of change take a second line: none of them leaves the window. */
+@media (max-width: 719px) {
+  .fw-qd-lead .nds-seg {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+}

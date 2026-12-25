@@ -114,6 +114,12 @@
   gap: var(--nds-space-8);
   min-width: 0;
 }
+/* the button keeps its word whole, the name beside it takes the lines */
+.fw-gal-row > .nds-btn.nds-btn {
+  flex: none;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
 .fw-gal-caption {
   min-width: 0;
   overflow: hidden;
@@ -382,14 +388,17 @@
   font-size: var(--nds-font-size-sm);
 }
 @container pins (max-width: 719px) {
-  .fw-pins-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .fw-pins-page {
     justify-items: center;
   }
   .fw-pins-page .fw-pins-frame {
     width: min(100%, calc(44vh * 0.75));
+  }
+}
+/* A container never answers a question about itself: the columns of the window ask the page. In two columns on a phone the words lay on the picture. */
+@media (max-width: 767px) {
+  .fw-pins-body {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 /* a phone: everything to tap in the window is 44 px or more */
@@ -400,5 +409,19 @@
   }
   .fw-pins-body .fw-pins-pin.is-edit {
     min-height: 0;
+  }
+  /* the field grows with its input: else the words are cut through the middle */
+  .fw-pins-body .nds-field {
+    height: auto;
+    min-height: 44px;
+  }
+}
+
+/* On a phone there is no hover: the whole of it stands there. */
+@media (max-width: 719px) {
+  .fw-gal-caption {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
