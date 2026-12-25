@@ -40,7 +40,7 @@ function Block({ model, actions }: { model: PeopleBlockModel; actions?: PeopleBl
           foot={
             <>
               {model.onlyMe && <p className="fw-prjp-hint">{t('people.onlyYou')}</p>}
-              <Button size="sm" variant="secondary" heldReason={say(model.addTeam.held)} onClick={() => actions?.onAdd?.('team')}>
+              <Button size="sm" variant="secondary" wrap heldReason={say(model.addTeam.held)} onClick={() => actions?.onAdd?.('team')}>
                 <UserPlus size={14} aria-hidden /> {t('add.team')}
               </Button>
             </>
@@ -62,7 +62,7 @@ function Block({ model, actions }: { model: PeopleBlockModel; actions?: PeopleBl
                   </p>
                 )}
                 {model.addOutside.offered && (
-                  <Button size="sm" variant="secondary" heldReason={say(model.addOutside.held)} onClick={() => actions?.onAdd?.('outside')}>
+                  <Button size="sm" variant="secondary" wrap heldReason={say(model.addOutside.held)} onClick={() => actions?.onAdd?.('outside')}>
                     <UserPlus size={14} aria-hidden /> {t('add.outside', { company })}
                   </Button>
                 )}
