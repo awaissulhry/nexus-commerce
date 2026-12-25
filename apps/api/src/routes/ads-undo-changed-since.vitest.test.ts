@@ -95,7 +95,12 @@ const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
 const ENGINE = 'automation:rank-defend-test' as const
 let app: FastifyInstance
 
-const { updateAdTargetWithSync, updateCampaignWithSync } = await import('../services/advertising/ads-mutation.service.js')
+const writes = await import('../services/advertising/ads-mutation.service.js')
+const { landAdWrites } = await import('../test-support/land-ad-writes.js')
+/** An engine writes only when the person's change of the same field has arrived; until then it yields (ads-mutation.service.ts). */
+const afterItArrived = async (args: { actor: string }) => { if (args.actor.startsWith('automation:')) await landAdWrites(database.client) }
+const updateAdTargetWithSync: typeof writes.updateAdTargetWithSync = async (args) => { await afterItArrived(args); return writes.updateAdTargetWithSync(args) }
+const updateCampaignWithSync: typeof writes.updateCampaignWithSync = async (args) => { await afterItArrived(args); return writes.updateCampaignWithSync(args) }
 
 const send = async (method: 'POST' | 'PATCH' | 'GET', url: string, payload?: object, headers?: Record<string, string>) => {
   const res = await app.inject({ method, url: `/api${url}`, ...(payload ? { payload } : {}), ...(headers ? { headers } : {}) })
