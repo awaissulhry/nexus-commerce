@@ -490,6 +490,8 @@ export const ENTRIES: Entry[] = [
   // Negative Targeting, Words view (step 4, 2026-10-25): the words, every id that matches, one word. Reads, ads.view; money
   // keys stripped without financials.adspend.view. Named on their own.
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/waste\/(words(\/ids)?|word\/[^/]+)$/.test(p)),
+  // The same page, window "Protected words": the words, who set them and what was added or removed. A read, ads.view; no money.
+  P(F.adsView, (m, p) => isRead(m) && p === '/api/advertising/waste/protected-words'),
   // The places of the advertising pages and the numbers of a choice of them (routes/advertising-places.routes.ts): reads,
   // ads.view; money keys stripped without the financials permissions. Named on their own.
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/places(\/summary)?$/.test(p)),

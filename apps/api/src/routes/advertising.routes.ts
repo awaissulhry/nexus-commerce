@@ -9159,13 +9159,13 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // R13 — add / remove live in ads-guardrail.service.ts, shared with Claude's set-ad-guardrail; answers unchanged.
   fastify.post('/advertising/keyword-protections', async (request, reply) => {
     const { addKeywordProtection } = await import('../services/advertising/ads-guardrail.service.js')
-    return answer(reply, await addKeywordProtection(request.body as KeywordProtectionInput, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await addKeywordProtection(request.body as KeywordProtectionInput, personActor(request)))
   })
 
   fastify.delete('/advertising/keyword-protections/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { removeKeywordProtection } = await import('../services/advertising/ads-guardrail.service.js')
-    return answer(reply, await removeKeywordProtection(id, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await removeKeywordProtection(id, personActor(request)))
   })
 
   fastify.patch('/advertising/ad-groups/:id', async (request, reply) => {
