@@ -417,7 +417,7 @@ export function ExportScopeModal({ open, onClose, api, grid, onDownloaded, onErr
           <span className="esm-est">
             {!ready ? 'Choose what to include.'
               : estimating ? <><Spinner size={12} /> Working out what that covers…</>
-                : est && est.rows > 0 ? <>Downloads as <code>{filename}</code></>
+                : est && est.rows > 0 ? <>Downloads as <code title={filename}>{filename}</code></>
                   : est ? '' : ' '}
           </span>
           <Button variant="ghost" onClick={saveScope} disabled={!ready || !est || est.rows === 0}>
