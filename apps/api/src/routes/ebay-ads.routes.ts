@@ -44,6 +44,8 @@ import { EbayApiError } from '../services/ads-core/ebay-error.js'
 import { logger } from '../utils/logger.js'
 import { EBAY_MANAGED_STATUSES } from '../services/ads-core/campaign-status.js'
 import { EBAY_MARKETPLACE_SHORT, marketplaceShort } from '../services/ads-core/ebay-marketplace.js'
+import { makersMoney } from '../services/advertising/makers/money.js'
+import { adMoneyOnly } from '../lib/auth/sees-money.js'
 
 const SHORT_BY_MKT = EBAY_MARKETPLACE_SHORT // D3 — one shared map
 
@@ -56,6 +58,10 @@ const ACCOUNT_HEALTH_TTL_MS = 5 * 60_000
 const accountHealthCache = new WorkspaceCache<string, { at: number; value: Record<string, unknown> }>()
 
 const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
+  /** A file of changes is bids and budgets: closed without the right to see the money of the ads. */
+  const FILE = { preHandler: adMoneyOnly }
+  /** Money is taken out for a person who may not see it (makers/money.ts). */
+  const MONEY = { preSerialization: makersMoney() }
   /**
    * Nothing on this surface may reach an operator as "Internal Server Error".
    *
@@ -465,13 +471,13 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   })
 
   // CSV round-trip
-  app.get('/ebay-ads/export.csv', async (_req, reply) => {
+  app.get('/ebay-ads/export.csv', FILE, async (_req, reply) => {
     const csv = await exportAdsCsv()
     reply.header('Content-Type', 'text/csv; charset=utf-8')
     reply.header('Content-Disposition', `attachment; filename="ebay-ads-${new Date().toISOString().slice(0, 10)}.csv"`)
     return csv
   })
-  app.post<{ Body: { csv: string; dryRun?: boolean; /** Lines over what a sale earns that the person sends all the same. */ anyway?: number[] } }>('/ebay-ads/import', async (req) => {
+  app.post<{ Body: { csv: string; dryRun?: boolean; /** Lines over what a sale earns that the person sends all the same. */ anyway?: number[] } }>('/ebay-ads/import', FILE, async (req) => {
     const parsed = parseAdsOpsCsv(req.body.csv)
     const diff = await diffOps(parsed.ops)
     if (req.body.dryRun !== false) {
@@ -632,7 +638,7 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   // Per-listing plan rows (economics + conflicts + trailing sales) — the
   // Listings/Rates steps' data. goalFactor comes from a template when one
   // was picked; the default matches the margin-protect posture.
-  app.post<{ Body: { marketplace: string; listingIds?: string[]; productIds?: string[]; strategy: 'CPS' | 'CPC'; goalFactor?: number; fallbackRatePct?: number } }>('/ebay-ads/builder/listings', async (req, reply) => {
+  app.post<{ Body: { marketplace: string; listingIds?: string[]; productIds?: string[]; strategy: 'CPS' | 'CPC'; goalFactor?: number; fallbackRatePct?: number } }>('/ebay-ads/builder/listings', MONEY, async (req, reply) => {
     if (req.body.marketplace === 'EBAY_ES' && req.body.strategy === 'CPC') return reply.code(400).send({ error: 'Priority is not available on eBay Spain' })
     const plan = await buildListingPlan(req.body)
     const name = await suggestName(null, req.body.strategy, req.body.marketplace, (req.body.listingIds?.length ?? 0) + (req.body.productIds?.length ?? 0) > 0)
@@ -645,7 +651,7 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   }))
 
   // Budget: our provenance formula + eBay's suggest_budget where it answers
-  app.post<{ Body: { marketplace: string; listingIds?: string[] } }>('/ebay-ads/builder/budget-suggest', async (req) => {
+  app.post<{ Body: { marketplace: string; listingIds?: string[] } }>('/ebay-ads/builder/budget-suggest', MONEY, async (req) => {
     const local = await suggestBudgetLocal(req.body.marketplace, req.body.listingIds ?? [])
     let ebaySuggestedCents: number | null = null
     try {
