@@ -33,6 +33,9 @@ export interface Flow {
   busy: boolean
 }
 
+/** What happened stands in the same window as the question: it does not get smaller, so its buttons stay under the hand. */
+function keepHeight(on: boolean) { const box = document.querySelector<HTMLElement>('[role=dialog]'); if (box) box.style.minHeight = on ? `${box.offsetHeight}px` : '' }
+
 export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The window knows it: a listing of eBay does not say it by itself. */ test = false): Flow {
   const [phase, setPhase] = useState<Phase>('look')
   const [asked, setAsked] = useState<Step[]>([])
@@ -40,7 +43,7 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The wind
   const [done, setDone] = useState(0)
   const [busy, setBusy] = useState(false)
   const run = async (steps: Step[], over: boolean, before: Outcome[]) => {
-    setPhase('sending'); setDone(0)
+    keepHeight(true); setPhase('sending'); setDone(0)
     // In test mode nothing is on its way to a shop: it is saved here, and can be taken back.
     const got = (await sendSteps(steps, { over, told: (o) => setDone((n) => n + o.length) })).map((o): Outcome => (o.state === 'on_its_way' && (test || isTest(o.step.line)) ? { ...o, state: 'saved' } : o))
     const all = [...before, ...got]
@@ -53,7 +56,7 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The wind
     past: phase !== 'ask' ? [] : waits.length ? waits.map((o) => ({ id: o.step.id, says: `${o.step.line.name}: ${o.why}` })) : pastOf(asked).map((s) => ({ id: s.id, says: `${s.line.name}: ${s.past}` })),
     start: (steps) => { setAsked(steps); setOutcomes([]); if (pastOf(steps).length) setPhase('ask'); else void run(steps, false, []) },
     trial: (steps) => { setAsked(steps); setOutcomes(steps.map((step) => ({ step, state: 'tested', why: step.past ? `You are asked first: ${step.past}` : 'Only tested. Nothing was sent' }))); setPhase('done') },
-    look: () => { setOutcomes([]); setPhase('look') },
+    look: () => { keepHeight(false); setOutcomes([]); setPhase('look') },
     answer: (over) => {
       if (waits.length) { // the server asked, after the rest was sent
         const rest = outcomes.filter((o) => o.state !== 'waits')
@@ -157,7 +160,7 @@ export function Ask({ title, sub, flow, steps, out = [], yes, danger, noun, to, 
   const done = flow.phase === 'done'
   return (
     <>
-      <Modal open onClose={onClose} size={done || steps.length + out.length > 1 ? 'lg' : 'md'} title={done ? outcomeWords(flow.outcomes) : title} subtitle={done ? undefined : sub}
+      <Modal open onClose={onClose} size={steps.length + out.length > 1 ? 'lg' : 'md'} title={done ? outcomeWords(flow.outcomes) : title} subtitle={done ? undefined : sub}
         footer={done ? <DoneFoot flow={flow} onClose={onClose} test={test} /> : <><GoesWhere to={test ? 'Nexus' : to} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant={danger ? 'danger' : 'primary'} busy={flow.phase === 'sending'} heldReason={held ?? (steps.length ? null : 'Nothing here can be changed')} onClick={() => flow.start(steps)}>{yes}</Go></>}>
         <div className="am-col am-gap">
           {done ? <Results outcomes={flow.outcomes} noun={noun} /> : <>

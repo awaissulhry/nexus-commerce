@@ -22,14 +22,16 @@ export function wholeName(el: Element): { text: string; at: DOMRect } | null {
 export function FullNames() {
   const [tip, setTip] = useState<{ text: string; left: number; top: number } | null>(null)
   useEffect(() => {
-    const show = (e: FocusEvent) => {
-      const el = e.target as Element
-      const name = el.matches(':focus-visible') ? wholeName(el) : null
+    const say = (el: Element | null) => {
+      const name = el?.matches(':focus-visible') ? wholeName(el) : null
       setTip(name && { text: name.text, left: Math.max(8, Math.min(name.at.left, window.innerWidth - 376)), top: name.at.bottom + 4 })
     }
+    const show = (e: FocusEvent) => say(e.target as Element)
+    // The focus itself brings a line into sight: the name goes with it.
+    const moved = () => say(document.activeElement)
     const hide = () => setTip(null), key = (e: KeyboardEvent) => { if (e.key === 'Escape') setTip(null) }
-    document.addEventListener('focusin', show); document.addEventListener('focusout', hide); document.addEventListener('pointerdown', hide); window.addEventListener('scroll', hide, true); document.addEventListener('keydown', key, true)
-    return () => { document.removeEventListener('focusin', show); document.removeEventListener('focusout', hide); document.removeEventListener('pointerdown', hide); window.removeEventListener('scroll', hide, true); document.removeEventListener('keydown', key, true) }
+    document.addEventListener('focusin', show); document.addEventListener('focusout', hide); document.addEventListener('pointerdown', hide); window.addEventListener('scroll', moved, true); document.addEventListener('keydown', key, true)
+    return () => { document.removeEventListener('focusin', show); document.removeEventListener('focusout', hide); document.removeEventListener('pointerdown', hide); window.removeEventListener('scroll', moved, true); document.removeEventListener('keydown', key, true) }
   }, [])
   return tip && createPortal(<div className="am-fullname nds-theme-responsive" role="tooltip" style={{ left: tip.left, top: tip.top }}>{tip.text}</div>, document.body)
 }
