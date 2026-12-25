@@ -65,6 +65,12 @@ export function Steady({ wide, className, children }: { wide?: boolean; classNam
   })
   return <span ref={at} className={`am-steady${className ? ` ${className}` : ''}`}>{children}</span>
 }
+/** The number on a tab: it keeps the room of the longest one it had, so the tabs beside it stay where they are when the days or a filter change. */
+export function TabCount({ n }: { n: number | null | undefined }) {
+  const most = useRef(0), words = n == null ? '' : String(n)
+  most.current = Math.max(most.current, words.length)
+  return most.current ? <span className="nds-tab-count am-tabcount" data-none={n == null || undefined} style={{ minWidth: `calc(${most.current}ch + var(--nds-space-16))` }}>{words}</span> : null
+}
 /** In the foot that comes after sending: the button that was pressed is gone, so the keyboard goes on at the last one, never out of the window. */
 export function KeepFocus() {
   const at = useRef<HTMLSpanElement>(null)

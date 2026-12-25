@@ -25,7 +25,7 @@ import { LEVELS, levelWords } from './levels'
 import { useLevelList } from './LevelList'
 import { MoneyMap } from './MoneyMap'
 import { ageWords, type MetricKey, metricsFromOld, metricsOf, tilesOf, twoLines } from './overview'
-import { NotRead, Reading } from './parts'
+import { NotRead, Reading, TabCount } from './parts'
 import { usePlacesIn, useSteadyQuery, useSummary, useTabs } from './read'
 import type { Outcome } from './send'
 import { Stamps } from './stamps'
@@ -93,7 +93,7 @@ export function AdManager() {
   const shown = <>
     <Stamps channels={where.channels} />
     <div className="am-levels">
-      <Tabs ariaLabel="Show by" overflow="scroll" active={level} onChange={(l) => set({ level: l as AdsManagerLevel })} tabs={LEVELS.filter((l) => l !== 'portfolios' || !onlyEbay).map((l) => ({ id: l, label: levelWords(l, onlyEbay).tab, count: tabs.data?.tabs[l] ?? undefined }))} />
+      <Tabs ariaLabel="Show by" overflow="scroll" active={level} onChange={(l) => set({ level: l as AdsManagerLevel })} tabs={LEVELS.filter((l) => l !== 'portfolios' || !onlyEbay).map((l) => ({ id: l, label: levelWords(l, onlyEbay).tab, flag: <TabCount n={tabs.data?.tabs[l]} /> }))} />
       <div className="r"><Button size="sm" onClick={() => router.push(`${ADS}/rules-automation/bid/new-bid`)}><Workflow size={13} aria-hidden /> New rule</Button><Button size="sm" variant="primary" onClick={() => router.push(onlyEbay ? `${ADS}/ebay/campaigns/new` : `${ADS}/campaign-builder`)}><Plus size={14} aria-hidden /> New campaign</Button></div>
     </div>
     {testMode && <Banner tone="warning" title="Test mode: nothing on this page goes to the shops" action={<Button size="sm" onClick={() => router.push('/settings/advertising')}>Change it in Ads settings</Button>}>You can try every button. Changes stay in Nexus.</Banner>}
