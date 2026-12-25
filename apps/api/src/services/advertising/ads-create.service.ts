@@ -1788,6 +1788,8 @@ export interface PlacementBiddingResult {
 /** The bidding type as the campaign holds it. */
 const STRATEGY_OF = { legacyForSales: 'LEGACY_FOR_SALES', autoForSales: 'AUTO_FOR_SALES', manual: 'MANUAL' } as const
 const LANES = ['PLACEMENT_TOP', 'PLACEMENT_REST_OF_SEARCH', 'PLACEMENT_PRODUCT_PAGE'] as const
+/** `deniedAt` of a write that gave way to a person's change that waits. */
+export const PERSONS_CHANGE = 'persons_change'
 type LanePct = { placement: string; percentage: number }
 
 /**
@@ -1844,15 +1846,15 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
   // D1 — snapshot the prior placement bias so a mis-firing change can be rolled back.
   // G.4 — the local copy until Amazon's current array is read before a live push; then that array.
   let priorAdjustments = ((c.dynamicBidding as { placementBidding?: Array<{ placement: string; percentage: number }> })?.placementBidding) ?? []
-  // The places a person set that still wait. Nothing automatic writes over them (ads-mutation.service.ts yieldsToPerson): such a
-  // place is sent as Nexus holds it, which the merge below reads as "not set by this write". A person's own write wins over them.
+  // The places a person set that still wait. Nothing automatic writes over them (ads-mutation.service.ts yieldsToPerson), and a
+  // write that would move one waits as a whole: its places belong together. A plan that goes from Top to Rest of search raised
+  // Rest and left Top up; a stop's give-back that left one place out forgot it. A person's own write wins over them.
   const person = isPersonEdit(input.manual, input.actor)
   const theirs = input.waited ? new Set<string>() : await personsChangeWaits(prisma, 'CAMPAIGN', input.campaignId, [...LANES, ...adjustments.map((a) => a.placement)])
   if (theirs.size && !person && (input.actor ?? '').startsWith('automation:') && personsWindow()?.act !== true) {
-    const has = new Map(priorAdjustments.map((a) => [a.placement, a.percentage]))
-    const left = adjustments.flatMap((a) => (!theirs.has(a.placement) ? [a] : has.has(a.placement) && !input.partial ? [{ ...a, percentage: has.get(a.placement)! }] : []))
-    if (!left.some((a) => (has.get(a.placement) ?? 0) !== a.percentage)) return { ok: false, adjustments: priorAdjustments, mode: 'blocked', reason: PERSONS_TURN, deniedAt: 'persons_change' }
-    adjustments = left
+    const now = new Map(priorAdjustments.map((a) => [a.placement, a.percentage])), want = new Map(adjustments.map((a) => [a.placement, a.percentage]))
+    const moves = (p: string) => (want.has(p) || !input.partial) && (input.resend ? want.has(p) : (want.get(p) ?? 0) !== (now.get(p) ?? 0))
+    if ([...theirs].some(moves)) return { ok: false, adjustments: priorAdjustments, mode: 'blocked', reason: PERSONS_TURN, deniedAt: PERSONS_CHANGE }
   }
   // CM-18 — a partial write: the lanes it leaves out keep the stored value, until a live push merges onto Amazon's instead.
   const requested = adjustments

@@ -154,3 +154,91 @@ describe('a window with its own multiplier opens while a person\'s bid waits', (
     expect(atAmazon()).toMatchObject({ t1: after, t2: 60 }); expect((await bid('t1')).baseBidFromCents).toBeNull()
   })
 })
+
+describe('the places of one campaign belong together', () => {
+  const L = (lanes: Lanes | null | undefined) => Object.fromEntries((lanes ?? []).map((l) => [l.placement, l.percentage]))
+  const setLanes = async (lanes: Lanes, more: object = {}) => { world.lanes.set('X-c', lanes); await inside(() => db().campaign.update({ where: { id: 'c' }, data: { biddingStrategy: 'LEGACY_FOR_SALES', dynamicBidding: { placementBidding: lanes }, ...more } as never })) }
+  const person = async (percentage: number, placement = TOP) => (await send('PATCH', '/campaigns/c/placements', { ...WINDOW, partial: true, adjustments: [{ placement, percentage }] })).body
+  const saved = async () => (await campaign()).suppressedFromPlacements as Lanes | null
+  const live = () => L(world.lanes.get('X-c'))
+
+  it('a plan that goes from Top to Rest of search waits as a whole: never both', async () => {
+    await setLanes([{ placement: TOP, percentage: 50 }])
+    const { outboundQueueId } = await person(80); at(5)
+    const swap = () => inside(() => updatePlacementBidding({ campaignId: 'c', adjustments: [{ placement: TOP, percentage: 0 }, { placement: REST, percentage: 50 }], actor: 'automation:rank-defend-s' }))
+    expect(await swap()).toMatchObject({ ok: false, mode: 'blocked', deniedAt: 'persons_change' })
+    expect(live()).toEqual({ [TOP]: 50 })
+    at(8); await stop({ ids: [outboundQueueId] }); at(900)
+    expect(await swap()).toMatchObject({ ok: true })
+    expect(live()).toEqual({ [TOP]: 0, [REST]: 50 })
+    // One that does not touch the place that waits goes.
+    await person(80); at(905)
+    expect(await inside(() => updatePlacementBidding({ campaignId: 'c', adjustments: [{ placement: TOP, percentage: 0 }, { placement: REST, percentage: 40 }], actor: 'automation:rank-defend-s' }))).toMatchObject({ ok: true })
+  })
+
+  describe('a stop had set them to 0 %, and its way back finds a person\'s place that waits', () => {
+    const back = () => inside(() => giveBackStopMemory('c', { actor: 'automation:low-bid-finish', reason: 'the stop is over' }))
+    const stopped = () => setLanes([{ placement: TOP, percentage: 0 }, { placement: REST, percentage: 0 }], { suppressedFromPlacements: [{ placement: TOP, percentage: 50 }, { placement: REST, percentage: 30 }] })
+
+    it('they stop it: every place comes back, by the finishing that looks every quarter of an hour', async () => {
+      await stopped(); const { outboundQueueId } = await person(5); at(3)
+      expect(await back()).toMatchObject({ sent: 0, owed: true })
+      expect(live()).toEqual({ [TOP]: 0, [REST]: 0 })
+      at(5); await stop({ ids: [outboundQueueId] }); at(900); await inside(() => finishGiveBacks())
+      expect(live()).toEqual({ [TOP]: 50, [REST]: 30 }); expect(await saved()).toBeNull()
+    })
+    it('it arrives: their place stays theirs, the others come back', async () => {
+      await stopped(); await person(5); at(3); await back(); at(30); await drain()
+      expect(live()).toMatchObject({ [TOP]: 5 })
+      at(900); await inside(() => finishGiveBacks())
+      expect(live()).toEqual({ [TOP]: 5, [REST]: 30 }); expect(await saved()).toBeNull()
+    })
+    it('a new stop comes before that: what comes back after it is theirs too', async () => {
+      const { rememberLanes } = await import('./bid-brain/stop-memory.js')
+      await stopped(); await person(5); at(3); await back(); at(30); await drain()
+      await inside(() => rememberLanes('c', world.lanes.get('X-c')!)); await setLanes([{ placement: TOP, percentage: 0 }, { placement: REST, percentage: 0 }])
+      at(900); await back()
+      expect(live()).toMatchObject({ [TOP]: 5, [REST]: 30 })
+    })
+    it('a way back that a limit refused is not asked by the finishing: as before, the next restore does', async () => {
+      await stopped(); world.gate = () => denied('campaign_allowlist'); await back(); world.gate = () => OPEN; at(900); await inside(() => finishGiveBacks())
+      expect(live()).toEqual({ [TOP]: 0, [REST]: 0 }); expect(L(await saved())).toEqual({ [TOP]: 50, [REST]: 30 })
+    })
+  })
+
+  describe('the bid brain\'s stop begins, and ends, while a person\'s change waits', () => {
+    const auto = () => makeEngineGuard({ engine: 'bid-brain', posture: 'auto', why: 'test', caps: { perTick: null, perDay: null }, todayBefore: 0 })
+    const zero = { lanes: [{ lane: 'top', pct: 0 }, { lane: 'rest', pct: 0 }, { lane: 'product', pct: 0 }], recipe: 'stop' }
+    const brain = async (more: object) => inside(async () => writeOwnedPlacements([{ campaignId: 'c', market: 'IT', current: ((await db().campaign.findUniqueOrThrow({ where: { id: 'c' } })).dynamicBidding as { placementBidding: Lanes }).placementBidding, maxBidCents: 35, key: 'k', note: 'n', dataDay: '2026-01-01', ...more } as never], { runId: 'r', guard: auto() }))
+    const type = (step: object) => inside(async () => writeOwnedStrategies([{ campaignId: 'c', market: 'IT', from: String((await db().campaign.findUniqueOrThrow({ where: { id: 'c' } })).biddingStrategy), layer: 'stop', dataDay: '2026-01-01', step } as never], { runId: 'r', guard: auto() }))
+    const setType = async (biddingStrategy: string) => (await send('PATCH', '/campaigns/c', { biddingStrategy, ...WINDOW })).body
+
+    it('places: nothing is zeroed and nothing is saved until their place arrived; then theirs is what comes back', async () => {
+      await setLanes([{ placement: TOP, percentage: 50 }, { placement: REST, percentage: 30 }])
+      await person(80); at(5)
+      expect((await brain(zero)).refused).toBe(1)
+      expect(await saved()).toBeNull(); expect(live()).toEqual({ [TOP]: 50, [REST]: 30 })
+      at(30); await drain(); at(900)
+      expect((await brain(zero)).written).toBe(1)
+      expect(L(await saved())).toEqual({ [TOP]: 80, [REST]: 30 }); expect(live()).toEqual({ [TOP]: 0, [REST]: 0 })
+    })
+    it('the bidding type: the one they stopped never comes back after the stop', async () => {
+      await setLanes([], { biddingStrategy: 'AUTO_FOR_SALES' })
+      const { outboundQueueId } = await setType('MANUAL'); at(5)
+      const down = (remember: string) => type({ do: 'switch', to: 'LEGACY_FOR_SALES', kind: 'floor', remember, why: 'a stop' })
+      expect((await down('MANUAL')).refused).toBe(1)
+      expect((await campaign()).suppressedFromBiddingStrategy).toBeNull()
+      at(8); await stop({ ids: [outboundQueueId] }); at(900)
+      expect((await down('AUTO_FOR_SALES')).switched).toBe(1)
+      expect((await campaign())).toMatchObject({ biddingStrategy: 'LEGACY_FOR_SALES', suppressedFromBiddingStrategy: 'AUTO_FOR_SALES' })
+    })
+    it('the bidding type: what a stop saved is not forgotten because of a change they then stop', async () => {
+      await setLanes([], { suppressedFromBiddingStrategy: 'AUTO_FOR_SALES' })
+      const { outboundQueueId } = await setType('MANUAL'); at(5)
+      expect((await type({ do: 'forget', why: 'changed meanwhile' })).held).toBe(1)
+      expect(await inside(() => giveBackStopMemory('c', { actor: 'automation:low-bid-finish', reason: 'the stop is over' }))).toMatchObject({ sent: 0, owed: true })
+      at(8); await stop({ ids: [outboundQueueId] }); at(900); await inside(() => finishGiveBacks())
+      expect(await campaign()).toMatchObject({ biddingStrategy: 'AUTO_FOR_SALES', suppressedFromBiddingStrategy: null })
+    })
+  })
+})

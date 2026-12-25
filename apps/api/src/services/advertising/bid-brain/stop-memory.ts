@@ -5,7 +5,11 @@
  *
  *   remember  before the write that zeroes the lanes or switches the strategy (a run cut off between the two leaves the
  *             memory and nothing else); never over an older memory — that one is the campaign before the stop
- *   forget    once the give-back was written (or nothing was left to give back, or the Owner's lock keeps the lever)
+ *   forget    once the give-back was written (or nothing was left to give back, or the Owner's lock keeps the lever). Also
+ *             when the write it was for was refused: nothing was zeroed or switched, and what was saved may be the value of a
+ *             person's change that waited and that they stopped
+ *   wait      a give-back that gave way to a person's change of a place keeps the whole memory, and what each lane was then:
+ *             one the person changed is theirs afterwards (readSavedLanes)
  *
  * And the anti-flap count: the brain's strategy switches of a campaign this UTC day, read from the action log its
  * campaign write leaves (actor automation:bid-brain, AD_BIDDING_STRATEGY_UPDATE).
@@ -17,15 +21,33 @@
 import { Prisma } from '@prisma/client'
 import prisma from '../../../db.js'
 import { BRAIN_ACTOR } from './live.js'
-import { fullLanes, readSavedLanes, stopMemoryOwed, type Placement } from './stop-recipe.js'
+import { fullLanes, lanesWaited, readSavedLanes, stopMemoryOwed, type Placement } from './stop-recipe.js'
 import type { AdsActor } from '../ads-mutation.service.js'
 
-/** Save the lanes live when the stop began, unless a memory is kept already. */
-export async function rememberLanes(campaignId: string, lanes: readonly Placement[]): Promise<void> {
-  await prisma.campaign.updateMany({
-    where: { id: campaignId, suppressedFromPlacements: { equals: Prisma.DbNull } },
-    data: { suppressedFromPlacements: lanes.map((l) => ({ placement: l.placement, percentage: l.percentage })) as Prisma.InputJsonArray },
-  })
+const plain = (lanes: readonly Placement[]) => lanes.map((l) => ({ placement: l.placement, percentage: l.percentage })) as Prisma.InputJsonArray
+
+/** Save the lanes live when the stop began, unless a memory is kept already. True: saved now. */
+export async function rememberLanes(campaignId: string, lanes: readonly Placement[]): Promise<boolean> {
+  const { count } = await prisma.campaign.updateMany({ where: { id: campaignId, suppressedFromPlacements: { equals: Prisma.DbNull } }, data: { suppressedFromPlacements: plain(lanes) } })
+  if (count) return true
+  // A new stop over a give-back that waited for a person's change: what they set meanwhile is what comes back.
+  const raw = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { suppressedFromPlacements: true } }))?.suppressedFromPlacements
+  if (lanesWaited(raw)) await prisma.campaign.updateMany({ where: { id: campaignId }, data: { suppressedFromPlacements: plain(readSavedLanes(raw, lanes)!) } })
+  return false
+}
+
+/** The way back waits for a person's change of a place: the memory stays, with what each lane is now. */
+export async function lanesWait(campaignId: string, live: readonly Placement[]): Promise<void> {
+  const raw = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { suppressedFromPlacements: true } }))?.suppressedFromPlacements
+  const saved = readSavedLanes(raw, live)
+  if (!saved) return
+  const now = (p: string) => live.find((l) => l.placement === p)?.percentage ?? 0
+  await prisma.campaign.updateMany({ where: { id: campaignId }, data: { suppressedFromPlacements: fullLanes(saved).map((l) => ({ ...l, left: now(l.placement) })) as unknown as Prisma.InputJsonArray } })
+}
+/** Is a person's change of the bidding strategy on its way? Nexus shows it already, and it may still be stopped: nothing is concluded from it. */
+export async function strategyWaitsForPerson(campaignId: string): Promise<boolean> {
+  const { personsChangeWaits } = await import('../ads-mutation.service.js')
+  return (await personsChangeWaits(prisma, 'CAMPAIGN', campaignId, ['biddingStrategy'])).size > 0
 }
 
 /** The lanes are back (or kept by the Owner): the memory goes. */
@@ -33,9 +55,9 @@ export async function forgetLanes(campaignId: string): Promise<void> {
   await prisma.campaign.updateMany({ where: { id: campaignId, NOT: { suppressedFromPlacements: { equals: Prisma.DbNull } } }, data: { suppressedFromPlacements: Prisma.DbNull } })
 }
 
-/** Save the strategy the stop switches from, unless a memory is kept already. */
-export async function rememberStrategy(campaignId: string, strategy: string): Promise<void> {
-  await prisma.campaign.updateMany({ where: { id: campaignId, suppressedFromBiddingStrategy: null }, data: { suppressedFromBiddingStrategy: strategy as never } })
+/** Save the strategy the stop switches from, unless a memory is kept already. True: saved now. */
+export async function rememberStrategy(campaignId: string, strategy: string): Promise<boolean> {
+  return (await prisma.campaign.updateMany({ where: { id: campaignId, suppressedFromBiddingStrategy: null }, data: { suppressedFromBiddingStrategy: strategy as never } })).count > 0
 }
 
 /** The strategy is back (or kept by the Owner, or changed by someone during the stop): the memory goes. */
@@ -76,22 +98,24 @@ export async function giveBackStopMemory(campaignId: string, write: { actor: Ads
   const c = await prisma.campaign.findFirst({ where: { id: campaignId }, select: { dynamicBidding: true, biddingStrategy: true, suppressedFromPlacements: true, suppressedFromBiddingStrategy: true } })
   const out = { sent: 0, given: [] as string[], refused: [] as string[], owed: false }
   if (!c) return out
-  const savedPlacements = readSavedLanes(c.suppressedFromPlacements)
+  const live = lanesOf(c.dynamicBidding), savedPlacements = readSavedLanes(c.suppressedFromPlacements, live)
   const savedStrategy = c.suppressedFromBiddingStrategy ? String(c.suppressedFromBiddingStrategy) : null
   if (!savedPlacements && !savedStrategy) return out
-  const owed = stopMemoryOwed({ placements: lanesOf(c.dynamicBidding), biddingStrategy: String(c.biddingStrategy), savedPlacements, savedStrategy })
+  const owed = stopMemoryOwed({ placements: live, biddingStrategy: String(c.biddingStrategy), savedPlacements, savedStrategy })
   const reason = `${write.reason} — the stop recipe's saved settings back`.slice(0, 480)
   if (savedPlacements) {
     if (write.lanes === 'keep') out.owed ||= owed.lanes
     else if (!owed.lanes || write.lanes === false) await forgetLanes(campaignId)
     else {
-      const { updatePlacementBidding } = await import('../ads-create.service.js')
-      const r = await updatePlacementBidding({ campaignId, adjustments: fullLanes(savedPlacements), actor: write.actor, reason, changeSetId: write.changeSetId ?? null, manual: write.manual }) as { mode?: string; reason?: string }
+      const { PERSONS_CHANGE, updatePlacementBidding } = await import('../ads-create.service.js')
+      const r = await updatePlacementBidding({ campaignId, adjustments: fullLanes(savedPlacements), actor: write.actor, reason, changeSetId: write.changeSetId ?? null, manual: write.manual }) as { mode?: string; reason?: string; deniedAt?: string }
+      if (r.deniedAt === PERSONS_CHANGE) await lanesWait(campaignId, live)
       if (r.mode !== 'blocked') { out.sent++; out.given.push('the placements it set to 0 %'); await forgetLanes(campaignId) } else { out.refused.push(r.reason ?? 'placements refused'); out.owed = true }
     }
   }
   if (savedStrategy) {
-    if (!owed.strategy) await forgetStrategy(campaignId)
+    if (!owed.strategy && (await strategyWaitsForPerson(campaignId))) out.owed = true
+    else if (!owed.strategy) await forgetStrategy(campaignId)
     else {
       // The gate asked before Nexus's copy changes (as live-writer.ts asks it): a refusal changes nothing and keeps the memory.
       const { updateCampaignWithSync } = await import('../ads-mutation.service.js')

@@ -44,7 +44,7 @@ import type { Decision } from './decide.js'
 import { BRAIN_ACTOR } from './live.js'
 import { laneOf, placementOf } from './plan-hour.js'
 import { laneWords, placementsFor, type Lane } from './recipe.js'
-import { forgetLanes, forgetStrategy, rememberLanes, rememberStrategy } from './stop-memory.js'
+import { forgetLanes, forgetStrategy, lanesWait, rememberLanes, rememberStrategy, strategyWaitsForPerson } from './stop-memory.js'
 import type { StrategyStep } from './stop-recipe.js'
 
 export interface BrainWrite {
@@ -322,7 +322,7 @@ const noteReason = (out: { reasons: string[] }, reason: string) => { if (out.rea
  */
 export async function writeOwnedPlacements(list: readonly PlacementWrite[], ctx: { runId: string; guard: EngineGuard }): Promise<PlacementReport> {
   const out: PlacementReport = { written: 0, refused: 0, deferred: 0, locked: 0, waiting: 0, reasons: [], byCampaign: new Map() }
-  const { updatePlacementBidding } = await import('../ads-create.service.js')
+  const { PERSONS_CHANGE, updatePlacementBidding } = await import('../ads-create.service.js')
   const forget = async (campaignId: string) => {
     try { await forgetLanes(campaignId) } catch (err) { logger.warn('[bid-brain] could not drop the stop\'s saved placements — the next tick tries again', { campaignId, error: err instanceof Error ? err.message : String(err) }) }
   }
@@ -361,9 +361,10 @@ export async function writeOwnedPlacements(list: readonly PlacementWrite[], ctx:
       + (plan.kept.length ? `; the hour sets one placement: ${plan.kept.map((k) => `${k.lane} stays at ${k.pct}%`).join(', ')}` : '')
       + (plan.locked.length ? `; ${plan.locked.map((k) => `${k.lane} ${k.by}: left at ${k.pct}%`).join(', ')}` : '')
     // AB-2 — the stop's memory first: the lanes live before it (an older memory is kept). None kept, none zeroed.
+    let remembered = false
     if (w.recipe === 'stop') {
       try {
-        await rememberLanes(w.campaignId, w.current)
+        remembered = await rememberLanes(w.campaignId, w.current)
       } catch (err) {
         const reason = `the placements before the stop could not be kept (${err instanceof Error ? err.message : String(err)}): nothing zeroed, the next tick tries again`
         out.refused++
@@ -381,8 +382,11 @@ export async function writeOwnedPlacements(list: readonly PlacementWrite[], ctx:
         reason: `bid brain — ${w.note}: ${words}`.slice(0, 480),
         targetKey: w.key,
         evidence: { metric: 'placementBidding', note: `${w.note}: ${words}`.slice(0, 1_000), source: { kind: 'bid-brain', id: ctx.runId }, brain: { runId: ctx.runId, layer: w.recipe ?? 'plan', dataDay: w.dataDay, goalBidCents: null } },
-      }) as { ok?: boolean; mode?: string; reason?: string }
+      }) as { ok?: boolean; mode?: string; reason?: string; deniedAt?: string }
       if (r.mode === 'blocked' || r.ok === false) {
+        // Nothing was zeroed: the lanes are read again when it is asked again (a person's change may be on its way).
+        if (r.mode === 'blocked' && remembered) await forget(w.campaignId)
+        else if (r.deniedAt === PERSONS_CHANGE && w.recipe === 'restore') await lanesWait(w.campaignId, w.current)
         const reason = r.reason ?? 'placement write refused'
         out.refused++
         noteReason(out, reason)
@@ -465,6 +469,11 @@ export async function writeOwnedStrategies(list: readonly StrategyWrite[], ctx: 
       continue
     }
     if (s.do === 'forget') {
+      if (await strategyWaitsForPerson(w.campaignId)) {
+        out.held++
+        out.byCampaign.set(w.campaignId, { sent: 'held', from: w.from, to: null, why: 'a person\'s change of the bidding strategy is on its way: the saved one is kept until it arrived' })
+        continue
+      }
       await forget(w.campaignId)
       out.byCampaign.set(w.campaignId, { sent: 'forgotten', from: w.from, to: null, why: s.why })
       continue
@@ -478,8 +487,9 @@ export async function writeOwnedStrategies(list: readonly StrategyWrite[], ctx: 
       ctx.guard.settle(permit, 0, held)
       continue
     }
+    let remembered = false
     try {
-      if (s.remember) await rememberStrategy(w.campaignId, s.remember)
+      if (s.remember) remembered = await rememberStrategy(w.campaignId, s.remember)
     } catch (err) {
       refuse(w, s.to, `the bidding strategy before the stop could not be kept (${err instanceof Error ? err.message : String(err)}): not switched, the next tick tries again`)
       ctx.guard.settle(permit, 0, held)
@@ -504,6 +514,7 @@ export async function writeOwnedStrategies(list: readonly StrategyWrite[], ctx: 
         ctx.guard.settle(permit, 0, held)
         if (s.kind === 'restore') await forget(w.campaignId)
       } else {
+        if (remembered) await forget(w.campaignId) // nothing was switched: read again when it is asked again
         refuse(w, s.to, r.error ?? 'bidding-strategy write refused')
         ctx.guard.settle(permit, 0, held)
       }

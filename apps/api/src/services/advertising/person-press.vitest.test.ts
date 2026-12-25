@@ -222,12 +222,14 @@ describe('places: the newest wish of the person', () => {
     expect(await asked('q1')).toMatchObject({ status: 'pending', decidedAt: null, appliedResult: { ok: false, error: expect.stringContaining('authority_pin') } })
   })
 
-  it('the hourly plan does not write over a place the person just set, and leaves the others as it wants', async () => {
+  it('the hourly plan does not write over a place the person just set: it waits with all of its places, and goes on after it', async () => {
     await put({ ...WINDOW, partial: true, adjustments: [{ placement: TOP, percentage: 80 }] }); at(5)
     const plan = (adjustments: Array<{ placement: string; percentage: number }>) => inside(() => updatePlacementBidding({ campaignId: 'c', adjustments, partial: true, actor: 'automation:rank-defend-s1' }))
     expect(await plan([{ placement: TOP, percentage: 200 }])).toMatchObject({ ok: false, reason: expect.stringContaining('a person\'s change is on its way') })
-    expect(await plan([{ placement: TOP, percentage: 200 }, { placement: PAGE, percentage: 40 }])).toMatchObject({ ok: true })
-    expect(L(world.lanes.get('X-c'))).toEqual({ [TOP]: 50, [REST]: 10, [PAGE]: 40 })
+    // One write is one thing (from Top to the product page, say): never the half of it that does not wait.
+    expect(await plan([{ placement: TOP, percentage: 200 }, { placement: PAGE, percentage: 40 }])).toMatchObject({ ok: false, deniedAt: 'persons_change' })
+    expect(L(world.lanes.get('X-c'))).toEqual({ [TOP]: 50, [REST]: 10 })
+    expect(await plan([{ placement: PAGE, percentage: 40 }])).toMatchObject({ ok: true })
     at(21); await drain(); expect(L(world.lanes.get('X-c'))).toEqual({ [TOP]: 80, [REST]: 10, [PAGE]: 40 })
   })
 })
