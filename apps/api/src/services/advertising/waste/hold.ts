@@ -267,6 +267,17 @@ export async function endHold(args: { targetId: string; hold: HoldColumns; actor
   return true
 }
 
+/**
+ * A person's turn-on that released a hold was stopped before it was sent: the keyword is paused as before, and kept paused as
+ * before. `held` is the hold as the queue row kept it (dates as text). Only while it is paused and nobody holds it now.
+ */
+export async function holdAgain(args: { targetId: string; held: Record<keyof HoldColumns, string | null>; actor: string }): Promise<void> {
+  const date = (v: string | null) => (v == null ? null : new Date(v))
+  const hold: HoldColumns = { keptPausedAt: date(args.held.keptPausedAt), keptPausedBy: args.held.keptPausedBy, keptPausedUntil: date(args.held.keptPausedUntil), keptPausedReason: args.held.keptPausedReason }
+  const done = await prisma.adTarget.updateMany({ where: { id: args.targetId, status: 'PAUSED', keptPausedAt: null }, data: hold })
+  if (done.count) await recordHoldChange({ targetId: args.targetId, action: HOLD_ACTIONS.kept, actor: args.actor, before: null, after: hold, why: 'the turn-on was stopped before it was sent, so it is kept paused as before' })
+}
+
 // ── Amazon reports a kept-paused target ENABLED (ads-keyword-list-sync.service.ts) ───────────────────────────────────
 
 /** The audit outcomes of a write that never reached Amazon (the worker's refusal, a cancel, a newer write over it). */

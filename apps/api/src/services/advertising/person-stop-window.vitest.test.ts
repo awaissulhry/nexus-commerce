@@ -20,11 +20,12 @@ const { runAsPersonApproved } = await import('../agents/tool-types.js')
 const stops = await import('./ads-bid-suppression.service.js')
 const { drainAdsSyncOnce } = await import('../../workers/ads-sync.worker.js')
 
-const PERSON = 'user:u-1' as const, ENGINE = 'automation:auto-bid' as const, BUDGET = 'automation:budget-manager-cron' as const
+const PERSON = 'user:u-1' as const, ENGINE = 'automation:auto-bid' as const, RANK = 'automation:rank-defend-plan1' as const, BUDGET = 'automation:budget-manager-cron' as const
 const FULL = { g: 40, t1: 35, t2: 60 }
 const asks = { actor: PERSON, manual: true, stopWindow: 'person' } as const
 const drain = () => inside(() => drainAdsSyncOnce(200))
 const bid = (bidCents: number, more: object = {}, adTargetId = 't1') => inside(() => updateAdTargetWithSync({ adTargetId, patch: { bidCents }, ...asks, ...more }))
+const bases = () => inside(async () => ({ g: (await db().adGroup.findUniqueOrThrow({ where: { id: 'g' } })).baseBidFromCents, ...Object.fromEntries((await db().adTarget.findMany()).map((t) => [t.id, t.baseBidFromCents])) }))
 const queueRow = (id: string) => inside(() => db().outboundSyncQueue.findUniqueOrThrow({ where: { id } }))
 const cancel = (id: string | null) => inside(() => cancelPendingMutation(id!))
 const start = Date.now()
@@ -117,6 +118,16 @@ describe('stopped in time', () => {
     expect(await cancel(r.outboundQueueId)).toMatchObject({ ok: false })
   })
 
+  it('a turn-on that released a keyword kept paused: paused again, and kept paused as before', async () => {
+    const hold = { keptPausedAt: new Date(start - 86_400_000), keptPausedBy: 'user:u-2', keptPausedUntil: new Date(start + 9 * 86_400_000), keptPausedReason: 'too dear' }
+    await inside(() => db().adTarget.update({ where: { id: 't1' }, data: { status: 'PAUSED', ...hold } }))
+    const row = () => inside(() => db().adTarget.findUniqueOrThrow({ where: { id: 't1' }, select: { status: true, keptPausedAt: true, keptPausedBy: true, keptPausedUntil: true, keptPausedReason: true } }))
+    const r = await inside(() => updateAdTargetWithSync({ adTargetId: 't1', patch: { status: 'ENABLED' }, releaseKeptPaused: true, ...asks }))
+    expect(r.stopUntil).toBe(isoAt(20)); expect(await row()).toMatchObject({ status: 'ENABLED', keptPausedAt: null })
+    expect(await cancel(r.outboundQueueId)).toMatchObject({ ok: true, restored: ['status'] })
+    expect(await row()).toEqual({ status: 'PAUSED', ...hold })
+  })
+
   it('a bulk of three with one stopped: two are sent, each line had its own time', async () => {
     await inside(() => db().adTarget.create({ data: { id: 't3', adGroupId: 'g', kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: 'kw t3', externalTargetId: 'X-t3', bidCents: 50 } as never }))
     const r = await inside(() => bulkUpdateAdTargetBids({ entries: [{ adTargetId: 't1', bidCents: 41 }, { adTargetId: 't2', bidCents: 61 }, { adTargetId: 't3', bidCents: 51 }], ...asks }))
@@ -147,6 +158,14 @@ describe('a second change within the window', () => {
     expect(world.sent).toEqual([{ id: 'X-t1', cents: 70 }])
   })
 
+  it('the second is stopped after the first was replaced: neither was sent, so Nexus holds what Amazon holds', async () => {
+    await bid(50); at(10); const second = await bid(70)
+    at(21); await drain(); at(25)
+    expect(await cancel(second.outboundQueueId)).toMatchObject({ ok: true, restored: ['bid'] })
+    expect((await nexus()).t1).toEqual([35, null])
+    at(400); await drain(); expect(world.sent).toEqual([])
+  })
+
   it('the second is stopped while the first still waits: the first goes', async () => {
     await bid(50); at(10); const second = await bid(70)
     await cancel(second.outboundQueueId)
@@ -154,9 +173,25 @@ describe('a second change within the window', () => {
     at(21); await drain()
     expect(world.sent).toEqual([{ id: 'X-t1', cents: 50 }])
   })
+
+  it('the first is stopped, then the second: back to the bid before both', async () => {
+    const first = await bid(50); at(10); const second = await bid(70)
+    expect(await cancel(first.outboundQueueId)).toMatchObject({ ok: true, kept: ['bid'] })
+    expect((await nexus()).t1).toEqual([70, null])
+    await cancel(second.outboundQueueId)
+    expect((await nexus()).t1).toEqual([35, null])
+    at(400); await drain(); expect(world.sent).toEqual([])
+  })
+
+  it('the same for a budget', async () => {
+    const budget = (dailyBudget: number) => inside(() => updateCampaignWithSync({ campaignId: 'c', patch: { dailyBudget }, ...asks }))
+    await budget(25); at(10); const second = await budget(30)
+    at(21); await drain(); at(25); await cancel(second.outboundQueueId)
+    expect(Number((await inside(() => db().campaign.findUniqueOrThrow({ where: { id: 'c' } }))).dailyBudget)).toBe(20)
+  })
 })
 
-describe('a stop in the window', () => {
+describe('a stop, a lift and an hour with its own bids', () => {
   it('a stop during the window of a raise wins: only the low bid is sent, and the raise comes back with the rest', async () => {
     await bid(50); at(5)
     await inside(() => stops.suppressCampaignBids('c', { actor: BUDGET }))
@@ -164,5 +199,55 @@ describe('a stop in the window', () => {
     expect(atAmazon()).toEqual({ g: 2, t1: 2, t2: 2 }); expect(world.sent.filter((s) => s.cents !== 2)).toEqual([])
     await inside(() => stops.restoreCampaignBids('c', { actor: BUDGET })); await drain()
     expect(atAmazon()).toEqual({ ...FULL, t1: 50 })
+  })
+
+  for (const sent of [false, true]) it(`the raise is stopped after the stop came (its low bids ${sent ? 'at Amazon already' : 'still waiting'}): the bid that comes back is the one from before the raise`, async () => {
+    const raise = await bid(50); at(5)
+    await inside(() => stops.suppressCampaignBids('c', { actor: BUDGET })); if (sent) await drain()
+    expect((await nexus()).t1).toEqual([2, 50])
+    expect(await cancel(raise.outboundQueueId)).toMatchObject({ ok: true, kept: ['bid'] })
+    expect((await nexus()).t1).toEqual([2, 35])
+    at(21); await drain()
+    expect(atAmazon()).toEqual({ g: 2, t1: 2, t2: 2 })
+    await inside(() => stops.restoreCampaignBids('c', { actor: BUDGET })); await drain()
+    expect(atAmazon()).toEqual(FULL); expect((await nexus()).t1).toEqual([35, null])
+  })
+
+  it('on a bid a lift has not brought back yet: the low bid and what it remembers are as before, and the old bid still comes back', async () => {
+    await inside(() => db().campaign.update({ where: { id: 'c' }, data: { bidsGiveBackAt: new Date(start - 3_600_000), bidsGiveBackBy: BUDGET } }))
+    await inside(() => db().adTarget.update({ where: { id: 't1' }, data: { bidCents: 2, suppressedFromBidCents: 35 } }))
+    const r = await bid(50)
+    expect((await nexus()).t1).toEqual([50, 50])
+    expect(await cancel(r.outboundQueueId)).toMatchObject({ ok: true, restored: ['bid'] })
+    expect((await nexus()).t1).toEqual([2, 35])
+  })
+
+  it('in an hour with its own bids: the hour\'s bid and the normal bid are both as before', async () => {
+    await inside(() => stops.applyBaseBidDelta('c', 20, { actor: RANK })); await drain()
+    expect([(await nexus()).t1, (await bases()).t1]).toEqual([[42, null], 35])
+    const r = await bid(50)
+    expect((await bases()).t1).toBe(50)
+    await cancel(r.outboundQueueId)
+    expect([(await nexus()).t1, (await bases()).t1]).toEqual([[42, null], 35])
+    await inside(() => stops.revertBaseBidDelta('c', { actor: RANK })); await drain()
+    expect(atAmazon()).toEqual(FULL)
+  })
+
+  it('the same hour, and a stop in the window: the raise is gone from the memory and from the normal bid', async () => {
+    await inside(() => stops.applyBaseBidDelta('c', 20, { actor: RANK })); await drain()
+    const r = await bid(50); at(5)
+    await inside(() => stops.suppressCampaignBids('c', { actor: BUDGET })); await drain()
+    expect([(await nexus()).t1, (await bases()).t1]).toEqual([[2, 50], 50])
+    await cancel(r.outboundQueueId)
+    expect([(await nexus()).t1, (await bases()).t1]).toEqual([[2, 42], 35])
+  })
+
+  it('the hour ends in the window: the raise is stopped, and the way back to the normal bid is still known', async () => {
+    await inside(() => stops.applyBaseBidDelta('c', 20, { actor: RANK })); await drain()
+    const r = await bid(50); at(5)
+    await inside(() => stops.revertBaseBidDelta('c', { actor: RANK }))
+    await cancel(r.outboundQueueId)
+    await inside(() => stops.revertBaseBidDelta('c', { actor: RANK })); at(400); await drain()
+    expect(atAmazon().t1).toBe(35); expect([(await nexus()).t1, (await bases()).t1]).toEqual([[35, null], null])
   })
 })
