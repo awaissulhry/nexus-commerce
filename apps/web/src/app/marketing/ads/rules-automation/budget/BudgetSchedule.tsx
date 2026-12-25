@@ -37,7 +37,7 @@ import { levelOf, MoneyList, MoneyPainter, MoneyPalette, MoneyWeek } from './_pa
 import { AllLevels, LevelBox, overCount, type LevelKit } from './_parts/LevelBox'
 import { ScheduleLive } from './_parts/ScheduleLive'
 import { TwoNumbers } from './_parts/TwoNumbers'
-import { Table } from '../../_parts/money/Fit'
+import { joined, Table } from '../../_parts/money/Fit'
 import '../dayparting/hours.css'
 import '../_maker/maker.css'
 import '../../_parts/money/money.css'
@@ -234,7 +234,7 @@ function Maker({ id, start, data, plans }: { id: string | null; start: { draft: 
 function CopyWindow({ plans, onTake, onClose }: { plans: readonly Plan[]; onTake: (p: Plan) => void; onClose: () => void }) {
   return (
     <Modal open className="ads-m-top" onClose={onClose} size="lg" title="Copy the week of another schedule" subtitle="Only the week and its levels come here. Its campaigns stay there." footer={<><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button></>}>
-      {plans.length ? <ul className="ads-m-copy">{plans.map((p) => <li key={p.id}><MoneyWeek week={p.week} levels={p.levels} owns={p.owns} currency={p.currency} /><span className="ads-two-line"><b>{p.name}</b><em>{saysOf(p)}</em></span><Button size="sm" onClick={() => onTake(p)}>Use this week</Button></li>)}</ul> : <EmptyState title="There is no other schedule" description="Start from a ready week instead." />}
+      {plans.length ? <ul className="ads-m-copy">{plans.map((p) => <li key={p.id}><MoneyWeek week={p.week} levels={p.levels} owns={p.owns} currency={p.currency} /><span className="ads-two-line"><b>{p.name}</b><em>{joined(saysOf(p))}</em></span><Button size="sm" onClick={() => onTake(p)}>Use this week</Button></li>)}</ul> : <EmptyState title="There is no other schedule" description="Start from a ready week instead." />}
     </Modal>
   )
 }
