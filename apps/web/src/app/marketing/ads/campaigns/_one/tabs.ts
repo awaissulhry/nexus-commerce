@@ -51,7 +51,7 @@ export function fromOld(p: URLSearchParams): URLSearchParams {
   q.delete('startDate'); q.delete('endDate')
   // `focus` named one line, by its words (or its id: that one is looked up on the page).
   const focus = q.get('focus')
-  if (focus && !isId(focus) && !q.has('q')) q.set('q', focus)
+  if (focus && !isId(focus)) { if (!q.has('q')) q.set('q', focus); q.delete('focus') }
   return q
 }
 /** Nexus' ids are one long word of letters and digits (a product number of Amazon has ten); a search has spaces or is a real word. */

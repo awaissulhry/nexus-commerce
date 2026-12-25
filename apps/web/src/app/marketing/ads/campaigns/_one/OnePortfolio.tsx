@@ -120,7 +120,7 @@ export function OnePortfolio({ id }: { id: string }) {
     switch (tab) {
       case 'pageone': return <PageOne head={head} cockpit={cockpit.data} cockpitError={cockpit.error} held={held} onCockpit={() => cockpit.again()} />
       case 'words': return <SharedWords cockpit={cockpit.data} error={cockpit.error} again={() => cockpit.again()} currency={cur} held={held} test={test} onChanged={changedHere} />
-      case 'automation': return held && !test ? <Card title="What works on it"><EmptyState title="Nothing works on it" description={`${held} So no rule and no plan can change a campaign here, and nothing waits for you.`} /></Card> : (
+      case 'automation': return held && !test ? <section className="am-card"><EmptyState title="Nothing works on it" description={`No rule and no plan can change a campaign ${line.market ? `in ${adsMarketName(line.market)}` : 'here'} now, so nothing waits for you here.`} /></section> : (
         <div className="am-col am-gap">
           <MetricStrip size="sm" metrics={[{ label: 'Nexus may write', value: `${line.campaigns.mayWrite} of ${alive}`, hint: 'campaigns', onClick: () => show('may'), title: 'Press to change it' }, { label: 'Follow an hourly plan', value: cockpit.data ? cockpit.data.automation.schedulesEnabled : '…', hint: 'campaigns' }, { label: 'Waiting for you', value: cockpit.data ? count(cockpit.data.proposals?.pending ?? 0) : '…', accent: 'var(--nds-warning)', hint: 'questions of your rules' }, { label: 'Wasted money to stop', value: cockpit.data?.proposals ? money(cockpit.data.proposals.recoverableCents, cur) : '–', hint: '30 days, no sale' }]} />
           <Workers of="portfolio" id={own} modes onOpen={open} title={`What works on these ${alive} campaigns`} sub="From strong to weak. New campaigns of this portfolio join by themselves." right={<Button size="sm" variant="primary" onClick={() => show('rules')}><Workflow size={13} aria-hidden /> Add a rule…</Button>} />
@@ -132,7 +132,7 @@ export function OnePortfolio({ id }: { id: string }) {
     }
   }
   return page(<>
-    {line && held && !test && <Banner tone="info" title={`Nexus only reads Amazon${line.market ? ` ${adsMarketName(line.market)}` : ''}`} action={<Button size="sm" onClick={() => router.push('/settings/advertising')}>Let Nexus write</Button>}>You see all numbers. Changes and rules wait until writing is open{line.market ? ` for ${adsMarketName(line.market)}` : ''}. {held}</Banner>}
+    {line && held && !test && <Banner tone="info" title={`Nexus only reads Amazon${line.market ? ` ${adsMarketName(line.market)}` : ''}`} action={<Button size="sm" onClick={() => router.push('/settings/advertising')}>Let Nexus write</Button>}>You see all numbers. Changes and rules wait until writing is open{line.market ? ` for ${adsMarketName(line.market)}` : ''}.</Banner>}
     {test && <Banner tone="warning" title="Test mode: nothing on this page goes to the shops">You can try every button. Changes stay in Nexus.</Banner>}
     {read.error && <NotRead what="The newest numbers" why={`You see the numbers of before. ${read.error}`} again={() => read.again()} />}
     <p className="am-only-phone am-sub"><b>{name}</b><br />{sub}</p>

@@ -83,14 +83,14 @@ export function AmazonAutomation({ line: l, onOpen, onSteps, onChanged }: Automa
   const locks = l.auto?.locks ?? [], may = () => onOpen({ kind: 'change', ids: [l.id], what: 'may' })
   return (
     <div className="am-col am-gap">
-      <Card title="May Nexus change this campaign?" sub={held ? 'This switch waits until writing is open in this market.' : 'The main switch of this campaign. It wins over every rule and plan.'}>
+      <Card title="May Nexus change this campaign?" sub={held ? `Nexus only reads Amazon${l.market ? ` ${adsMarketName(l.market)}` : ''}. This switch waits until writing is open there.` : 'The main switch of this campaign. It wins over every rule and plan.'}>
         <fieldset className="am-shut am-two-cards" disabled={!!held} title={held ?? undefined}>
           <RadioCard name="may-here" checked={yes} selected={yes} onChange={() => { if (!yes) may() }} title="Yes, inside my limits" description={`${range('bids', s.minBidCents, s.maxBidCents)}, ${range('budget', s.minBudgetCents, s.maxBudgetCents)}${s.minBudgetCents ?? s.maxBudgetCents ? ' a day' : ''}.`.replace(/^./, (x) => x.toUpperCase())} />
           <RadioCard name="may-here" checked={!yes} selected={!yes} onChange={() => { if (yes) may() }} title="No, only me" description="Rules and plans still look, but change nothing here." />
         </fieldset>
         {!held && <div className="am-locks"><b>Or lock only a part</b>{PARTS.map(([k, t, d]) => { const on = locks.includes(k); return <span key={k} className="am-lv" title={d}><Toggle checked={on} onChange={(v) => { const p = lockPlan(l, k, v); if (p.state === 'change') onSteps([p.step]) }} aria-label={`Lock ${t.toLowerCase()}`} /><span>{t} {on ? <b>locked</b> : <span className="am-muted">open</span>}</span></span> })}<span className="am-small am-sub">A locked part is yours alone. “Min bid” hours still lower a locked bid, and give it back.</span></div>}
       </Card>
-      {held && !test ? <Card title="What works on it"><EmptyState title="Nothing works on it" description={`${held} So no rule, no plan and no worker can change it, and nothing waits for you here.`} /></Card> : <>
+      {held && !test ? <section className="am-card"><EmptyState title="Nothing works on it" description={`No rule, no plan and no worker can change a campaign ${l.market ? `in ${adsMarketName(l.market)}` : 'here'} now, so nothing waits for you here.`} /></section> : <>
         <Workers of="campaign" id={l.id} onOpen={onOpen} right={<span className="am-row am-tight"><Button size="sm" onClick={() => onOpen({ kind: 'change', ids: [l.id], what: 'rule' })}><Workflow size={13} aria-hidden /> Budget rules on or off…</Button><Button size="sm" onClick={() => onOpen({ kind: 'where', campaign: { id: l.id, name: l.name } })}>Put a rule here…</Button><Button size="sm" heldReason={l.shopId ? undefined : 'Amazon does not know this campaign yet'} onClick={() => router.push(`/fleet/assignments?new=1&targetKind=CAMPAIGN&targetId=${encodeURIComponent(l.shopId!)}&targetLabel=${encodeURIComponent(l.name)}`)}><Bot size={13} aria-hidden /> Give to a Claude worker…</Button></span>} />
         <RuleQuestions of="campaign" id={l.id} currency={l.currency} test={test} held={shopHeldWhy(l)} onChanged={onChanged} more={<Button size="sm" onClick={() => router.push(`${ADS}/suggestions`)}>All suggestions</Button>} />
       </>}

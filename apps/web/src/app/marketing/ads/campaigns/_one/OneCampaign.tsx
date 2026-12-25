@@ -39,7 +39,7 @@ import { oneTiles } from './numbers'
 import { readWords } from './unread'
 import { openShop } from './settings'
 import { KIND_LONG, LEVEL_OF, TAB_WORDS, campaignTabs, groupTabs, isId, type Tab } from './tabs'
-import { useRecord } from './useRecord'
+import { useAskedDays, useRecord } from './useRecord'
 import type { WordsKind } from './windows/words'
 import '../_manager/manager.css'
 import './one.css'
@@ -70,13 +70,14 @@ type Win =
   | { kind: 'products' | 'listings' | 'group' | 'rename' | 'giveback' } | { kind: 'rates' | 'out'; list: EbayListing[] } | { kind: 'cost' | 'match'; l: EbayListing }
 /** Where each list starts: the dearest line first, a hundred on a page, so that most campaigns stand on one. */
 const start = (_tab: Tab): Partial<ManagerView> => ({ sort: 'spend', dir: 'desc', size: 100 })
+const IDEAS_FOR = 10
 /** eBay gives ideas for bids only there. */
 const IDEAS_IN = new Set(['DE', 'UK', 'GB', 'AU', 'US'])
 
 export function OneCampaign({ id, groupId, channel }: { id: string; groupId?: string; channel: 'AMAZON' | 'EBAY' }) {
   const router = useRouter(), phone = useCardList(), ebay = channel === 'EBAY', inGroup = !!groupId, shop = ebay ? 'eBay' : 'Amazon'
   // ── what the page is about ──
-  const [days, setDays] = useState<ManagerView['days']>(null)
+  const asked0 = useAskedDays(), [days, setDays] = useState<ManagerView['days']>(asked0)
   const read = useRead<AdsOneCampaign | AdsOneGroup>(onePath(inGroup ? `group/${encodeURIComponent(groupId!)}` : `campaign/${encodeURIComponent(id)}`, days))
   const head = read.data, line = head ? (head.of === 'group' ? head.campaign : head.line) : null, group = head?.of === 'group' ? head.line : null
   // The tabs of a campaign of Amazon are known before it is read, so its list is asked at the same time.
@@ -97,8 +98,9 @@ export function OneCampaign({ id, groupId, channel }: { id: string; groupId?: st
   const show = (w: Win) => { opener.current = document.activeElement as HTMLElement | null; setWin(w) }
   const shut = () => { setWin(null); window.setTimeout(() => { if (document.activeElement === document.body && opener.current?.isConnected) opener.current.focus({ preventScroll: true }) }, 60) }
 
-  // Amazon's own idea of each bid stands under the bid; eBay's is asked with a button.
-  const amazonIdeas = useRead<{ rows: Array<{ targetId: string; mid: number | null }> }>(!ebay && head && tab === 'keywords' && !over && !shopHeldWhy(line!) ? `/advertising/bids/suggested?${new URLSearchParams(inGroup ? { adGroupId: group!.id } : { campaignId })}` : null).data
+  // Amazon's own idea of each bid stands under the bid; eBay's is asked with a button. Amazon is asked once for each ad group and
+  // Nexus keeps the answer for six hours; a campaign with very many ad groups shows it in the window of the bid only.
+  const amazonIdeas = useRead<{ rows: Array<{ targetId: string; mid: number | null }> }>(!ebay && head && tab === 'keywords' && !over && !shopHeldWhy(line!) && !isTest(line!) && (inGroup || (head.counts.groups ?? 0) <= IDEAS_FOR) ? `/advertising/bids/suggested?${new URLSearchParams(inGroup ? { adGroupId: group!.id } : { campaignId })}` : null).data
   const [ebayIdeas, setEbayIdeas] = useState<{ ideas: Map<string, number> | null; busy: boolean; error: string | null }>({ ideas: null, busy: false, error: null })
   const ideas = useMemo(() => ebayIdeas.ideas ?? (amazonIdeas ? new Map(amazonIdeas.rows.flatMap((r) => (r.mid != null ? [[r.targetId, r.mid] as const] : []))) : undefined), [amazonIdeas, ebayIdeas.ideas])
   const rate = useMemo(() => (general ? { by: line!.settings!.rateBy, pct: line!.settings!.rateBy === 'shop' ? (head as AdsOneCampaign).ebay?.rateCapPct ?? line!.settings!.ratePct : line!.settings!.ratePct } : undefined), [general, line, head])
@@ -220,7 +222,7 @@ export function OneCampaign({ id, groupId, channel }: { id: string; groupId?: st
   const held = line ? heldWhy(line) : null
   return page(<>
     {line && isBrand(line) && !held && <Banner tone="info" title={`${KIND_LONG[line.kind]}: Nexus changes only Sponsored Products for now`} action={<Button size="sm" onClick={() => openShop(line)}><ExternalLink size={13} aria-hidden /> Open Amazon</Button>}>You see all numbers here. On and off, budget, places, words and products you change at Amazon. Target ACoS, limits and “Nexus may write” stay in Nexus: those you can change.</Banner>}
-    {line && held && <Banner tone="info" title={`Nexus only reads ${shop}${line.market ? ` ${adsMarketName(line.market)}` : ''}`} action={<Button size="sm" onClick={() => router.push('/settings/advertising')}>Let Nexus write</Button>}>You see all numbers. Changes, rules and plans wait until writing is open{line.market ? ` for ${adsMarketName(line.market)}` : ''}. {held}</Banner>}
+    {line && held && <Banner tone="info" title={`Nexus only reads ${shop}${line.market ? ` ${adsMarketName(line.market)}` : ''}`} action={<Button size="sm" onClick={() => router.push('/settings/advertising')}>Let Nexus write</Button>}>You see all numbers. Changes, rules and plans wait until writing is open{line.market ? ` for ${adsMarketName(line.market)}` : ''}.</Banner>}
     {line && isTest(line) && <Banner tone="warning" title="Test mode: nothing on this page goes to the shops">You can try every button. Changes stay in Nexus.</Banner>}
     {line && over && <Banner tone="info" title={line.status === 'archived' ? 'This campaign is archived for ever' : 'This campaign has ended for ever'}>You see its numbers and its history. Nothing of it can change any more.</Banner>}
     {read.error && <NotRead what="The newest numbers" why={`You see the numbers of before. ${read.error}`} again={() => read.again()} />}

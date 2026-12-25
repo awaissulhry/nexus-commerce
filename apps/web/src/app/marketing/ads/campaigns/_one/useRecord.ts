@@ -6,6 +6,11 @@ import { useSearchParams } from '@/lib/workspaces/navigation'
 import { nextView, viewFromAddress, withView, type ManagerView } from '../_manager/view'
 import { LEVEL_OF, TAB_PARAMS, fromOld, tabOf, type Tab } from './tabs'
 
+/** The days an address asks for, before the page knows its tabs: the head is read with them at once. */
+export function useAskedDays(): ManagerView['days'] {
+  const text = useSearchParams()?.toString() ?? ''
+  return useMemo(() => viewFromAddress(fromOld(new URLSearchParams(text))).days, []) // eslint-disable-line react-hooks/exhaustive-deps
+}
 export interface Record_ { tab: Tab; view: ManagerView; set: (change: Partial<ManagerView>) => void; go: (tab: Tab, more?: Record<string, string>) => void; asked: URLSearchParams }
 
 /** `has` null: what the page is about is still read, so its tabs are not known. `start`: the view a tab begins with. */
@@ -21,7 +26,7 @@ export function useRecord(has: readonly Tab[] | null, start: (tab: Tab) => Parti
     const p = new URLSearchParams(query), level = LEVEL_OF[tab] ?? 'keywords'
     p.set('level', level)
     const from = viewFromAddress(p), own = starting.current(tab)
-    return { ...from, ...(p.has('size') ? {} : { size: own.size ?? 100 }), ...(own.cols && !p.has('cols') && !p.has('set') ? { set: 'own' as const, cols: own.cols } : {}), ...(own.sort && !p.has('sort') ? { sort: own.sort, dir: own.dir ?? 'desc' } : {}) }
+    return { ...from, ...(p.has('size') ? {} : { size: own.size ?? 100 }), ...(own.cols && !p.has('cols') && !p.has('set') ? { set: 'own' as const, cols: own.cols } : {}), ...(own.sort && !p.has('sort') && !p.has('dir') ? { sort: own.sort, dir: own.dir ?? 'desc' } : {}) }
   }, [query, tab])
 
   const write = useCallback((next: string, step: boolean) => {
@@ -34,7 +39,10 @@ export function useRecord(has: readonly Tab[] | null, start: (tab: Tab) => Parti
     const { query: now, view: was, tab: at } = latest.current, { level: _level, ...more } = change
     const p = new URLSearchParams(withView(now, nextView(was, more))), own = starting.current(at)
     p.delete('level')
-    if (more.size === undefined && !new URLSearchParams(now).has('size')) p.delete('size')
+    // This page starts with another number of lines than the Ad Manager: a size a person chose is always written.
+    if (more.size !== undefined) p.set('size', String(more.size))
+    else if (new URLSearchParams(now).has('size')) p.set('size', new URLSearchParams(now).get('size')!)
+    else p.delete('size')
     if (own.cols && p.get('cols') === own.cols.join(',')) p.delete('cols')
     write(p.toString(), false)
   }, [write])
