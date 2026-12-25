@@ -41,7 +41,7 @@
 .ads-picked { font-size: var(--nds-font-size-sm-plus); }
 .ads-phone-list { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
 .ads-phone-bar { display: flex; gap: var(--nds-space-8); overflow-x: auto; }
-.ads-phone-list .nds-cardlist-search { flex: 1; min-width: 0; }
+.ads-phone-list .nds-cardlist-search { flex: 1 1 100%; min-width: 0; }
 .ads-phone-list .nds-cardlist-search > * { width: 100%; min-width: 0; }
 .ads-skeleton { display: flex; flex-direction: column; }
 .ads-skeleton > div { display: flex; align-items: center; gap: var(--nds-space-24); min-height: 48px; padding: 0 var(--nds-space-16); border-top: 1px solid var(--nds-border-subtle); }
@@ -126,3 +126,5 @@
 /* The whole of a name that ends in "…" (WholeNames): it lets the pointer through, so that a button under it can be pressed. */
 .ads-whole.ads-whole, .ads-whole.ads-whole > .tip { pointer-events: none; }
 .ads-whole .line { display: block; overflow-wrap: anywhere; }
+/* Words that go to the next line at any letter when they must: never cut, never over what stands beside them. */
+.ads-wraps, .ads-wraps b, .ads-wraps em { max-width: 100%; overflow: visible; white-space: normal; overflow-wrap: anywhere; }

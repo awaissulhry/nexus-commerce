@@ -134,7 +134,7 @@ export function Past({ rule: r, market, held, tasks, rows, onBack }: { rule: Bid
       {read.error && <NotRead what="The history" onRetry={() => void read.again()}>{read.error}</NotRead>}
       {!list && !read.error && <Lines />}
       {list && !list.length && <p className="ads-sub">{r.mode.set === 'WATCH' ? 'It only watches, so it has harvested nothing. What it would do is in “Try it”.' : `Nothing harvested in ${days} days.`}</p>}
-      {!!list?.length && <SummaryTable label="Harvests" density="roomy" stackOnPhone columns={['When', 'What', 'Change', 'Went to', 'Why', 'State', '']} widths={['8%', '17%', '15%', '20%', '16%', '10%', '14%']} align={[undefined, undefined, undefined, undefined, undefined, 'left', 'right']} rows={[...list].sort((a, b) => b.at.localeCompare(a.at)).map(line)} />}
+      {!!list?.length && <SummaryTable label="Harvests" density="roomy" stackOnPhone columns={['When', 'What', 'Change', 'Went to', 'Why', 'State', '']} widths={['8%', '16%', '13%', '19%', '15%', '11%', '18%']} align={[undefined, undefined, undefined, undefined, undefined, 'left', 'right']} rows={[...list].sort((a, b) => b.at.localeCompare(a.at)).map(line)} />}
     </div>
   )
 }

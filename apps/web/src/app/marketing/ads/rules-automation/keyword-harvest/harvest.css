@@ -9,8 +9,14 @@
 .ads-h-q { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; height: 100%; }
 .ads-h-q > .t { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
 .ads-h-q .n { display: flex; align-items: center; gap: var(--nds-space-6); min-width: 0; }
-.ads-h-q .n > b, .ads-h-q .t > em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ads-h-q .t > em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
+.ads-h-q .n > b, .ads-h-q .t > em > i { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+/* Only the name in it may end in "…"; what stands beside it keeps its room. */
+.ads-h-q .t > em { display: flex; align-items: center; gap: var(--nds-space-4); min-width: 0; font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
+.ads-h-q .n > .pre { flex: none; margin-right: -2px; font-weight: var(--nds-font-weight-semibold); }
+.ads-h-q .t > em > i { font-style: normal; }
+.ads-h-q .t > em > :not(i) { flex: none; }
+/* On a phone a row is a card, and its name is read to its end. */
+.ads-h-card { white-space: normal; overflow-wrap: anywhere; }
 .ads-h-prod { display: flex; align-items: center; gap: var(--nds-space-8); min-width: 0; height: 100%; }
 /* The design system's picture is 40 px in a list; beside two lines of words it stands at 28. */
 .ads-h-prod > .pic { flex: none; line-height: 0; zoom: 0.7; }
@@ -19,8 +25,9 @@
 .ads-h-goes > b > :first-child, .ads-h-goes > em > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .ads-h-goes > b > :not(:first-child) { flex: none; }
 .ads-h-goes > em { font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
-.ads-h-why { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; white-space: normal; font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
+.ads-h-why { display: block; padding-block: var(--nds-space-5); line-height: 1.35; white-space: normal; overflow-wrap: anywhere; font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
 .ads-h-help { display: inline-flex; align-items: center; gap: var(--nds-space-8); white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) { .ads-h-help { flex-wrap: wrap; white-space: normal; } }
 .ads-h-wrap { white-space: normal; overflow-wrap: anywhere; }
 .ads-h-group { display: flex; align-items: center; gap: var(--nds-space-6); margin: 0; font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); }
 .ads-h-news .no { display: block; overflow-wrap: anywhere; }

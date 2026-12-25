@@ -33,7 +33,7 @@ export interface Opens {
   /** The place where a market is opened for changes. */
   accounts: () => void
 }
-type Cell = { data: Line }
+type Cell = { data: Line; /** The table; none on a phone, where a row is a card. */ api?: unknown }
 const KEEP: readonly GridStateKey[] = ['columnSizing', 'columnOrder', 'columnVisibility', 'sort']
 const PAST: readonly Show[] = ['harvested', 'worse', 'part'], WHY: readonly Show[] = ['stale', 'notready', 'read']
 
@@ -123,7 +123,7 @@ function List(p: SearchesListProps & { kind: ReturnType<typeof kindOf>; land: bo
     const all = lines ?? [], num = (o: Partial<ColDef<Line>>): ColDef<Line> => ({ type: 'rightAligned', cellClass: 'nds-ag-cell', ...o }), m = (l?: Line) => l?.r.c.metrics
     const wide = (min: number, of: (l: Line) => Array<string | null>, more?: number) => fitWidth(all.flatMap(of), { min, more })
     return ([
-      { colId: 'term', headerName: 'Search', flex: 1, minWidth: past ? 230 : 280, valueGetter: (x) => x.data && nameOf(x.data.r.c), cellRenderer: ({ data: l }: Cell) => { const c = l.r.c, first = c.sources[0]; return <span className="ads-h-q"><ChannelMark channel="amazon" size={16} /><span className="t" title={`${nameOf(c)}\nFound in ${c.sources.map((s) => s.campaign.name).join(', ') || 'no campaign that runs now'}`}><span className="n"><b>{nameOf(c)}</b>{!past && <HowTag role={first?.role} />}</span><em>{first ? `${first.campaign.name}${c.sources.length > 1 ? ` +${c.sources.length - 1}` : ''}` : 'Not found in the last days'}</em></span></span> } },
+      { colId: 'term', headerName: 'Search', flex: 1, minWidth: past ? 230 : 280, valueGetter: (x) => x.data && nameOf(x.data.r.c), cellRenderer: ({ data: l, api }: Cell) => { const c = l.r.c, first = c.sources[0]; if (!api) return <span className="ads-h-card">{nameOf(c)} {!past && <HowTag role={first?.role} />}</span>; return <span className="ads-h-q"><ChannelMark channel="amazon" size={16} /><span className="t" title={`${nameOf(c)}\nFound in ${c.sources.map((s) => s.campaign.name).join(', ') || 'no campaign that runs now'}`}><span className="n">{isPage(c) && <span className="pre">Page</span>}<b>{isPage(c) ? c.term.toUpperCase() : c.term}</b>{!past && <HowTag role={first?.role} />}</span>{first ? <em><i>{first.campaign.name}</i>{c.sources.length > 1 && <span>+{c.sources.length - 1}</span>}</em> : <em>Not found in the last days</em>}</span></span> } },
       { colId: 'product', headerName: 'Product', width: 132, cellClass: 'nds-ag-cell', valueGetter: (x) => x.data?.r.c.product.name, cellRenderer: ({ data: l }: Cell) => <ProductCell name={l.r.c.product.name} market={l.r.c.market} src={l.src} /> },
       ...(past ? [
         { colId: 'at', headerName: 'Harvested', width: 146, cellClass: 'nds-ag-cell', valueGetter: (x) => x.data?.r.c.lastHarvest?.at, cellRenderer: ({ data: l }: Cell) => <Two a={harvestedAt(l.r.c)} b={`by ${makerOf(l.r.c, p.ruleName)}`} title={`by ${makerOf(l.r.c, p.ruleName)}`} /> },
@@ -134,7 +134,7 @@ function List(p: SearchesListProps & { kind: ReturnType<typeof kindOf>; land: bo
         num({ colId: 'orders', headerName: 'Orders', width: wide(98, (l) => [`${m(l)!.clicks.toLocaleString('en-GB')} clicks`]), valueGetter: (x) => m(x.data)?.orders, cellRenderer: ({ data: l }: Cell) => <Two right a={m(l)!.orders} b={plural(m(l)!.clicks, 'click')} /> }),
         num({ colId: 'acos', headerName: 'ACoS', width: wide(100, (l) => [`${cash(l.r.c, m(l)!.spendCents, true)} spent`]), valueGetter: (x) => m(x.data)?.acosPct, cellRenderer: ({ data: l }: Cell) => <Two right a={pct(m(l)!.acosPct)} b={`${cash(l.r.c, m(l)!.spendCents, true)} spent`} /> }),
         { colId: 'weeks', headerName: 'Sales a week', width: 128, hide: why, sortable: false, cellClass: 'nds-ag-cell', cellRenderer: ({ data: l }: Cell) => (l.weeks ? <Sparkline values={[...l.weeks]} label={`Sales a week of ${nameOf(l.r.c)}, 8 weeks`} shape="line" domain={[0, null]} format={(v) => cash(l.r.c, v, true)} emptyLabel="No sale in 8 weeks" /> : p.numbers.failed ? <span className="ads-muted">Not read</span> : l.r.c.sources.length ? <Skeleton width={88} height={12} /> : <span className="ads-muted">–</span>) },
-        { colId: 'goesTo', headerName: why ? 'Why not' : 'Goes to', width: why ? 320 : 232, cellClass: 'nds-ag-cell', valueGetter: (x) => x.data && (why ? stateOf(x.data.r).why : goesTo(x.data.r.c)?.campaign), cellRenderer: ({ data: l }: Cell) => { const s = stateOf(l.r); return why ? <span className="ads-h-why" title={s.why ?? undefined}>{s.why ?? s.word}</span> : <GoesCell r={l.r} /> } },
+        { colId: 'goesTo', headerName: why ? 'Why not' : 'Goes to', width: why ? 320 : 232, ...(why ? { autoHeight: true } : {}), cellClass: why ? 'ads-tall' : 'nds-ag-cell', valueGetter: (x) => x.data && (why ? stateOf(x.data.r).why : goesTo(x.data.r.c)?.campaign), cellRenderer: ({ data: l }: Cell) => { const s = stateOf(l.r); return why ? <span className="ads-h-why">{s.why ?? s.word}</span> : <GoesCell r={l.r} /> } },
       ] satisfies ColDef<Line>[]),
       { colId: 'status', headerName: 'State', hide: past, width: wide(112, (l) => [stateOf(l.r).word, l.act?.words ?? null, 'goes in 20 s'], 44), cellClass: 'nds-ag-cell', valueGetter: (x) => x.data && (x.data.act?.words ?? stateOf(x.data.r).word), cellRenderer: ({ data: l }: Cell) => <StateCell l={l} /> },
       num({ colId: 'spend', headerName: 'Spent', hide: true, width: wide(98, (l) => [cash(l.r.c, m(l)!.spendCents)]), valueGetter: (x) => m(x.data)?.spendCents, valueFormatter: (x) => (x.data ? cash(x.data.r.c, m(x.data)!.spendCents) : '') }),
@@ -186,7 +186,7 @@ function List(p: SearchesListProps & { kind: ReturnType<typeof kindOf>; land: bo
       {...p.viewSwitch} q={p.q} onQ={p.onQ} filters={[dims.product, dims.portfolio, dims.campaign, dims.adGroup]} more={p.more} onClear={p.clearAll} onSeen={past || why ? undefined : seen} order={p.order}
       onOpen={(l) => opens.row(l.id)} verbs={verbs} rowMenu={menu} rowMenuName={(l) => `More for ${nameOf(l.r.c)}`} bulk={bulk}
       nothing={p.nothing ?? <EmptyState title="No search here" description="Nothing fits this list, your words and your filters." action={<Button size="sm" onClick={p.clearAll}>Clear all</Button>} />}
-      card={{ status: { role: 'hidden' }, product: { role: 'hidden' }, weeks: { role: 'hidden' }, acos: { role: 'hidden' },
+      card={{ term: { role: 'title' }, status: { role: 'hidden' }, product: { role: 'hidden' }, weeks: { role: 'hidden' }, acos: { role: 'hidden' },
         orders: { label: 'Sold', draw: (l) => <span className="ads-num"><b>{plural(m2(l).orders, 'time')}</b>, ACoS {pct(m2(l).acosPct)}, {cash(l.r.c, m2(l).spendCents, true)} spent</span> } }}
       cardSub={(l) => `${l.r.c.product.name}, ${marketName(l.r.c.market)}, found in ${plural(l.r.c.sources.length, 'place')}`} cardMeta={(l) => <StateCell l={l} />} />
   </>)

@@ -8,6 +8,7 @@ import { Button, Input, Skeleton } from '@/design-system/primitives'
 import { NotRead } from '../../../_parts/states'
 import { Swap } from '../../../_parts/Swap'
 import { HELD, waitWords } from '../../../_parts/stopTime'
+import { Wraps } from '../../../_parts/Wraps'
 import { currencySymbol, money } from '../../bid/_shared/format'
 import { parseBid, MAX_BID_CENTS, MIN_BID_CENTS } from '../../bid/bids/bidsModel'
 import { sendBids, type BidReason } from '../../bid/bids/bidsApi'
@@ -33,7 +34,7 @@ export function BackWindow({ rows, t, onClose }: { rows: Row[]; t: SearchTasks; 
   const plan = useMemo(() => (read ? undoPlanOf(read.map((h) => ({ ...h, undo: { available: true, why: null } }))) : null), [read]), one = rows.length === 1 ? rows[0]! : null, sold = rows.filter((r) => (r.c.sinceHarvest?.orders ?? 0) > 5), asked = rows.filter((r) => goesBack(r.c)), bidOf = new Map(rows.map((r) => [r.c.lastHarvest?.harvestId, r]))
   const hold = error ? 'The record could not be read' : !plan ? 'Nexus reads what goes back…' : plan.rows.length ? null : 'Nothing of it is left to take back'
   return (
-    <Modal open size="xl" initialFocus="dialog" onClose={onClose} title={one ? `Take back “${nameOf(one.c)}”` : `Take back ${rows.length} harvests`} subtitle="The search goes back to the places where it was found."
+    <Modal open size="xl" initialFocus="dialog" onClose={onClose} title={<Wraps>{one ? `Take back “${nameOf(one.c)}”` : `Take back ${rows.length} harvests`}</Wraps>} subtitle="The search goes back to the places where it was found."
       footer={<><Button onClick={onClose}>Cancel</Button><Later /><span className="ads-grow" /><Button variant="primary" heldReason={hold} onClick={() => { onClose(); void t.goBack(rows) }}><Undo2 size={14} aria-hidden /> Take back{one ? '' : ` ${rows.length}`}</Button></>}>
       <div className="ads-col ads-gap">
         {sold.length > 0 && <Banner tone="warning" title={one ? `It sold ${plural(one.c.sinceHarvest!.orders, 'time')} as its own keyword` : `${sold.length} of them sold more than 5 times as their own keyword`}>If you take it back, it can cost sales. A lower bid is often better.</Banner>}
@@ -54,7 +55,7 @@ export function LowerBid({ row, t, onClose }: { row: Row; t: SearchTasks; onClos
   const no = k?.bidCents === undefined ? 'You need the permission to see money' : !k?.id || now === null ? 'Its keyword is not known' : !ok ? 'Type a bid, like 0.35' : v! < MIN_BID_CENTS || v! > MAX_BID_CENTS ? `From ${money(MIN_BID_CENTS, cur)} on` : v! >= now ? 'This is not lower' : null
   const send = () => { onClose(); void t.run('bid', [row], async () => { const [s] = await sendBids([{ targetId: k!.id!, bidCents: v! }], LOWER, HELD); return { rows: { [row.id]: { ok: !!s?.ok, words: s?.words ?? 'No answer' } }, queued: s?.queue ? [{ queueId: `queue:${s.queue.queueId}`, stopAt: s.queue.stopAt, rows: [row.id] }] : [], codes: [] } }, { word: `New bid ${money(v!, cur)}` }) }
   return (
-    <Modal open size="md" initialFocus="dialog" onClose={onClose} title={`Lower the bid of “${nameOf(c)}”`} subtitle={goesTo(c)?.campaign}
+    <Modal open size="md" initialFocus="dialog" onClose={onClose} title={<Wraps>{`Lower the bid of “${nameOf(c)}”`}</Wraps>} subtitle={<Wraps>{goesTo(c)?.campaign}</Wraps>}
       footer={<><Button onClick={onClose}>Cancel</Button><Later /><span className="ads-grow" /><Button variant="primary" heldReason={no} onClick={send}><Check size={14} aria-hidden /> {ok ? `Set ${money(v!, cur)}` : 'Set the bid'}</Button></>}>
       <div className="ads-col ads-gap">
         <div className="ads-row"><b>New bid</b><Input fieldClassName="ads-hto-num" prefix={currencySymbol(cur)} inputMode="decimal" aria-label="New bid" value={text} data-autofocus onChange={(e) => setText(e.target.value)} />{now !== null && <span className="ads-sub">Now {money(now, cur)}. Nexus says {money(best!, cur)}.</span>}</div>
@@ -70,7 +71,7 @@ export function YesWindow({ rows, t, onClose }: { rows: Row[]; t: SearchTasks; o
   const list = writesOf(rows)
   const camps = list.filter((w) => w.group === 'campaign'), n = rows.length
   return (
-    <Modal open size="xl" initialFocus="dialog" onClose={onClose} title={n === 1 ? `Yes to “${nameOf(rows[0]!.c)}”?` : `Yes to ${searches(n)}?`} subtitle={`One yes sends ${plural(list.length, 'change')}${camps.length ? `, ${camps.length === 1 ? 'with a new campaign' : `with ${camps.length} new campaigns`}` : ''}.`}
+    <Modal open size="xl" initialFocus="dialog" onClose={onClose} title={<Wraps>{n === 1 ? `Yes to “${nameOf(rows[0]!.c)}”?` : `Yes to ${searches(n)}?`}</Wraps>} subtitle={`One yes sends ${plural(list.length, 'change')}${camps.length ? `, ${camps.length === 1 ? 'with a new campaign' : `with ${camps.length} new campaigns`}` : ''}.`}
       footer={<><Button onClick={onClose}>Cancel</Button><Later /><span className="ads-grow" /><Button variant="primary" onClick={() => { onClose(); void t.decide(rows, true) }}><Check size={14} aria-hidden /> Yes{n > 1 ? ` to ${n}` : ', harvest it'}</Button></>}>
       <Writes list={list} />
     </Modal>

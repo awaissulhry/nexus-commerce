@@ -13,6 +13,7 @@ import { AdsLink, marketName } from '../../../_frame'
 import { NotRead } from '../../../_parts/states'
 import { Swap } from '../../../_parts/Swap'
 import { waitWords } from '../../../_parts/stopTime'
+import { Wraps } from '../../../_parts/Wraps'
 import { currencySymbol, money } from '../../bid/_shared/format'
 import { destinationPlaces, matchWord, type HarvestTo as To } from '../../_shared/destinationOptions'
 import { applyHarvest, previewHarvest, readDestinations } from '../_shared/harvestApi'
@@ -131,7 +132,7 @@ export function HarvestTo({ rows: all, start = 'plan', t, onSent, onClose, retur
   ]
 
   return (
-    <Modal open size="xxl" initialFocus="dialog" onClose={close} returnFocusTo={returnFocusTo} title={title} subtitle={one ? `${one.c.product.name}, Amazon ${marketName(one.c.market)}` : 'Each one becomes a keyword of its own.'}
+    <Modal open size="xxl" initialFocus="dialog" onClose={close} returnFocusTo={returnFocusTo} title={<Wraps>{title}</Wraps>} subtitle={<Wraps>{one ? `${one.c.product.name}, Amazon ${marketName(one.c.market)}` : 'Each one becomes a keyword of its own.'}</Wraps>}
       footer={<><Button heldReason={busy ? 'It goes now' : null} onClick={onClose}>Cancel</Button><span className="ads-check ads-hto-foot"><ShieldCheck size={14} aria-hidden /><span>You can stop it for {waitWords()}, and take it back later</span></span><span className="ads-grow" />
         <Button variant="primary" className="ads-hto-send" heldReason={busy ? 'It goes now' : hold ?? (planError ? 'The plan could not be read' : reading ? 'Nexus checks it…' : n ? null : 'Nothing can go: look at the right side')} onClick={() => void send()}><Swap icon={<Sprout size={14} aria-hidden />} now={busy ? 'Sending…' : `Harvest${n > 1 ? ` ${n}` : ''}${past.length ? ' anyway' : ''}`} all={['Sending…', `Harvest${rows.length > 1 ? ` ${rows.length}` : ''}${past.length ? ' anyway' : ''}`]} /></Button></>}>
       <div className="ads-col ads-gap">
@@ -158,7 +159,7 @@ export function HarvestTo({ rows: all, start = 'plan', t, onSent, onClose, retur
             {where === 'new' && !noNew && draft && <div className="ads-two">
               <Field label="Name of the campaign" error={!draft.name.trim() ? 'Give it a name' : left.find((l) => /name taken/i.test(l.label)) ? 'You have a campaign with this name' : undefined}><Input value={draft.name} onChange={(e) => { named.current = true; change({ name: e.target.value }) }} /></Field>
               <Field label="Budget a day" hint="At least 10 times the highest bid" error={budgetError(draft.budget, left, currency)}><Input prefix={mark} inputMode="decimal" value={draft.budget} onChange={(e) => change({ budget: e.target.value })} /></Field>
-              {newFolder && np ? <><Field label="New portfolio" hint={<Button variant="link" size="xs" inline onClick={() => change({ portfolio: newCampaignDefaults(tree).portfolio })}>Pick one you have</Button>}><Input value={np.name} onChange={(e) => setNp({ ...np, name: e.target.value })} /></Field><Field label="Most money a month" hint="Empty = no limit"><Input prefix={mark} inputMode="decimal" placeholder="No limit" value={np.cap} onChange={(e) => setNp({ ...np, cap: e.target.value })} /></Field></>
+              {newFolder && np ? <><Field label="New portfolio" hint={<Button variant="link" size="xs" inline wrap onClick={() => change({ portfolio: newCampaignDefaults(tree).portfolio })}>Pick one you have</Button>}><Input value={np.name} onChange={(e) => setNp({ ...np, name: e.target.value })} /></Field><Field label="Most money a month" hint="Empty = no limit"><Input prefix={mark} inputMode="decimal" placeholder="No limit" value={np.cap} onChange={(e) => setNp({ ...np, cap: e.target.value })} /></Field></>
                 : <Field label="Portfolio" error={left.find((l) => /nexus only/i.test(l.label)) ? 'Amazon does not have this one: it is only in Nexus' : undefined}><Listbox width="100%" ariaLabel="Portfolio" value={draft.portfolio && 'id' in draft.portfolio ? draft.portfolio.id : ''} onChange={(v) => change({ portfolio: v ? { id: v } : null })} options={[{ value: '', label: 'No portfolio' }, ...(tree?.portfolios ?? []).map((f) => ({ value: f.id, label: f.name, ...(isLocalPortfolio(f.id) ? { heldReason: 'Amazon does not have this one: it is only in Nexus', note: 'Only in Nexus' } : {}) }))]} actions={[{ id: 'n', label: 'New portfolio…', icon: <FolderPlus size={14} />, onSelect: () => goNew(true) }]} /></Field>}
               <Field label="Bidding" hint="Nexus always uses this one"><Input readOnly value="Down only" /></Field></div>}
             <section><h4>Which bid?</h4><p className="ads-sub">{noBid ? 'Nexus knows no price for some of them: write the bid yourself.' : 'Nexus wrote the bid that fits your target ACoS. You can change it.'}</p>

@@ -59,7 +59,7 @@ const HOW: Readonly<Record<string, string>> = { AUTO: 'Auto', BROAD: 'Broad', PH
 export const howWord = (role: string | null | undefined): string | null => (role ? HOW[role] ?? null : null)
 export const matchWord = (c: Pick<HarvestCandidateRow, 'kind' | 'destination'>): string => (c.kind === 'asin' ? 'Product target' : c.destination?.match === 'PHRASE' ? 'Phrase' : 'Exact')
 export const isPage = (c: Pick<HarvestCandidateRow, 'kind'>): boolean => c.kind === 'asin'
-export const nameOf = (c: Pick<HarvestCandidateRow, 'kind' | 'term'>): string => (isPage(c) ? `Product page ${c.term.toUpperCase()}` : c.term)
+export const nameOf = (c: Pick<HarvestCandidateRow, 'kind' | 'term'>): string => (isPage(c) ? `Page ${c.term.toUpperCase()}` : c.term)
 
 export interface Goes { group: string; campaign: string; groupHref: string | null; campaignHref: string | null; portfolio: Ref | null; isNew: boolean; budgetCents?: number }
 /** Where its keyword goes, or stands now. */

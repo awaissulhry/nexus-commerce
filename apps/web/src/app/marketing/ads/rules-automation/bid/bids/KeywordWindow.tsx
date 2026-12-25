@@ -12,6 +12,7 @@ import { Button, Checkbox, Input, Skeleton, Tag, Toggle, Tooltip } from '@/desig
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { AdsLink } from '../../../_frame'
 import { NotRead } from '../../../_parts/states'
+import { Wraps } from '../../../_parts/Wraps'
 import { makerHref } from '../../_maker/kinds'
 import { useRead } from '../../dayparting/_data/api'
 import type { AskLine } from '../../_rules/asks'
@@ -62,7 +63,7 @@ export function KeywordWindow(p: KeywordWindowProps) {
   const ebay = isEbayRow(r), { values, problems } = parseGoal(goal), changes = goalChanges(r.goal, values), bad = Object.values(problems)[0] ?? null, held = ebay ? 'A goal per keyword works on Amazon only' : r.writeBlock ?? plainWhy(goalHeld(r, p.market, p.canGoal))
   const goalWords = { targetAcosPct: 'From 1 to 300%', maxBidCents: `From ${currencySymbol(r.currency)}0.05 to ${currencySymbol(r.currency)}1,000`, tosTargetPct: 'From 5 to 95%' } as const
   return (
-    <DetailModal open onClose={p.onClose} returnFocusTo={p.returnFocusTo} title={r.text} subtitle={`${matchWord(r.match)}, ${r.campaign.name}`} meta={<WhoSets inline row={r} />} nav={p.nav} activeTab={p.tab} onTabChange={(t) => p.onTab(t as KeywordTab)}
+    <DetailModal open onClose={p.onClose} returnFocusTo={p.returnFocusTo} title={<Wraps>{r.text}</Wraps>} subtitle={<Wraps>{`${matchWord(r.match)}, ${r.campaign.name}`}</Wraps>} meta={<WhoSets inline row={r} />} nav={p.nav} activeTab={p.tab} onTabChange={(t) => p.onTab(t as KeywordTab)}
       tabs={[{ id: 'why', label: 'Why this bid' }, { id: 'history', label: 'History' }, { id: 'whatif', label: 'What if' }, { id: 'goal', label: 'Goal' }]}
       footer={p.tab === 'goal' && r.auto !== 'NONE' ? <><span className="ads-sub">{changes.length ? `${changes.length} not saved` : 'Empty = the goal of the campaign'}</span><span className="ads-grow" /><Button variant="primary" heldReason={held ?? (bad ? 'Look at the red words first' : changes.length ? null : 'Nothing changed')} onClick={() => p.tasks.ask({ kind: 'goal', row: r, values })}>Look and save…</Button></> : undefined}>
       {p.news && <div className="ads-b-news">{p.news}</div>}

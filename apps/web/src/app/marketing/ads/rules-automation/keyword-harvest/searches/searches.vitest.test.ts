@@ -54,7 +54,7 @@ describe('what it takes, and what repairs it', () => {
     expect([sendHeld(held('bid')), sendHeld(held('protected'))]).toEqual([null, 'because'])
   })
   it('a page of a product says what it is, and a lower bid is at least a tenth less', () => {
-    expect(nameOf({ kind: 'asin', term: 'b0abc12345' })).toBe('Product page B0ABC12345')
+    expect(nameOf({ kind: 'asin', term: 'b0abc12345' })).toBe('Page B0ABC12345')
     expect([lowerBid(50, 20, 40), lowerBid(50, 20, 21), lowerBid(50, null, 40), lowerBid(5, 1, 90)]).toEqual([25, 45, 45, 5])
     const now = Date.parse('2026-05-10T00:00:00Z')
     expect([skipAgain(null, now), skipAgain('2026-05-14T00:00:00Z', now), skipAgain('2026-06-04T00:00:00Z', now)]).toEqual([null, 7, 30])

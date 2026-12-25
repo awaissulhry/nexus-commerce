@@ -88,9 +88,6 @@ function kept(name: string): Kept[] | null {
 }
 const named = <T,>(c: ColDef<T>) => !!c.colId && !!c.headerName?.trim()
 
-/** The column of buttons measures itself. Its first width is only a start: set again with every change of a row, it left a gap beside the table. */
-const startsAt = <T,>({ width, ...rest }: ColDef<T>): ColDef<T> => ({ ...rest, initialWidth: width })
-
 export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   const phone = useCardList()
   const [own, setOwn] = useState('')
@@ -109,8 +106,10 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   const shown = useMemo(() => (p.rows ?? []).filter((r) => !words || p.searchIn(r).toLowerCase().includes(words)), [p.rows, words, p.searchIn])
   const menu = useRef(p.rowMenu); menu.current = p.rowMenu
   const menuName = useRef(p.rowMenuName); menuName.current = p.rowMenuName
+  // The column of buttons measures itself. Told its first width again with every change of a row it shrank and grew back, which left a gap beside the table: it is told the width it has.
+  const buttonsWidth = useRef<number | null>(null), keepsWidth = (def: ColDef<T>): ColDef<T> => ({ ...def, width: buttonsWidth.current ?? def.width })
   const hasMenu = !!p.rowMenu, verbs = useRef(p.verbs), hasVerbs = !!p.verbs; verbs.current = p.verbs
-  const all = useMemo((): ColDef<T>[] => (hasMenu ? [...p.cols, { ...startsAt(actionsColumn<T>({ ...(hasVerbs ? { primary: (r: T) => (verbs.current?.(r) ?? []) as unknown as RowVerbs<T> } : {}), menuLabel: (r) => menuName.current?.(r) ?? 'More', items: (r) => menu.current?.(r) ?? [] })),
+  const all = useMemo((): ColDef<T>[] => (hasMenu ? [...p.cols, { ...keepsWidth(actionsColumn<T>({ ...(hasVerbs ? { primary: (r: T) => (verbs.current?.(r) ?? []) as unknown as RowVerbs<T> } : {}), menuLabel: (r) => menuName.current?.(r) ?? 'More', items: (r) => menu.current?.(r) ?? [] })),
     // The buttons follow the state of the row: a row that changed draws them again.
     ...(hasVerbs ? { valueGetter: (x: { data?: T }) => x.data, equals: () => false } : {}) }] : p.cols), [p.cols, hasMenu, hasVerbs])
   const cols = useMemo(() => {
@@ -182,6 +181,7 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
       },
       onPaginationChanged: (e) => { setPage(e.api.paginationGetCurrentPage() + 1); setPages(Math.max(1, e.api.paginationGetTotalPages())); tellSeen(e.api) },
       onModelUpdated: (e) => tellSeen(e.api),
+      onColumnResized: (e) => { const c = e.api.getColumn('actions'); if (c) buttonsWidth.current = c.getActualWidth() },
       onSelectionChanged: (e) => setPicked(e.api.getSelectedRows()),
       // The list of a cell closed and left the keyboard on the page: back to its cell. What was opened from it keeps its place.
       onCellEditingStopped: (e) => { window.setTimeout(() => { if (document.activeElement === document.body && !e.api.isDestroyed() && e.node.rowIndex !== null) e.api.setFocusedCell(e.node.rowIndex, e.column, e.rowPinned) }, 0) },

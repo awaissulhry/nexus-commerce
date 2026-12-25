@@ -13,7 +13,8 @@ const flat = (x: string | null | undefined): string => (x ?? '').replace(/\s+/g,
 
 /** Is this box cut with "…" now, on one line or after a number of lines? */
 function cut(e: Element): boolean {
-  if (!(e instanceof HTMLElement) || !e.clientWidth) return false
+  // A name with a tip of its own (`FullName`, a tooltip) says it itself.
+  if (!(e instanceof HTMLElement) || !e.clientWidth || e.closest('.nds-tooltip')) return false
   const wide = e.scrollWidth > e.clientWidth, high = e.scrollHeight > e.clientHeight + 1
   if (!wide && !high) return false
   const s = getComputedStyle(e)

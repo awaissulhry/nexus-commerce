@@ -89,7 +89,7 @@ const Place = ({ p }: { p: { name: string; href: string | null } }) => (p.href ?
 /** Every change that one yes sends, opened on a press. */
 function Also({ tag, lines }: { tag: string; lines: readonly string[] }) {
   const [open, setOpen] = useState(false)
-  return <span className="ads-b-also"><Button size="xs" variant="link" inline aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />} {tag}</Button>{open && <ul>{lines.map((x, i) => <li key={i}>{x}</li>)}</ul>}</span>
+  return <span className="ads-b-also"><Button size="xs" variant="link" inline wrap aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />} {tag}</Button>{open && <ul>{lines.map((x, i) => <li key={i}>{x}</li>)}</ul>}</span>
 }
 
 export function AskTable({ label, lines, a }: { label: string; lines: readonly AskLine[]; a: Asks }) {
@@ -104,7 +104,7 @@ export function AskTable({ label, lines, a }: { label: string; lines: readonly A
         return { id: l.id, tone: l.held ? 'muted' as const : undefined, cells: [
           l.held && !done ? <Tooltip key="c" label={`${l.held}. A no is possible.`} portal><span className="ads-b-shut"><Checkbox checked={a.yes.has(l.id)} aria-label={`Pick ${l.name} for a no: ${l.held}`} onChange={(e) => a.flip([l.id], e.target.checked)} /><LockKeyhole size={12} aria-hidden /></span></Tooltip>
             : <Checkbox key="c" checked={a.yes.has(l.id)} disabled={!!done} aria-label={`Pick ${l.name}`} onChange={(e) => a.flip([l.id], e.target.checked)} />,
-          <span key="n" className="ads-two-line"><b title={l.name}>{l.name}{l.match && <i className="ads-b-match">{l.match}</i>}</b><em>{l.to && `${l.to} `}{l.campaign ? <Place p={l.campaign} /> : 'No campaign'}{l.adGroup && <>, <Place p={l.adGroup} /></>}</em>{l.also && <Also {...l.also} />}</span>,
+          <span key="n" className="ads-two-line ads-wraps"><b>{l.name}{l.match && <i className="ads-b-match">{l.match}</i>}</b><em>{l.to && `${l.to} `}{l.campaign ? <Place p={l.campaign} /> : 'No campaign'}{l.adGroup && <>, <Place p={l.adGroup} /></>}</em>{l.also && <Also {...l.also} />}</span>,
           <span key="w" className="ads-b-why">{l.held ? <b>{l.held}</b> : l.why}{l.brain && <Tooltip label={BRAIN_MEANS} portal><span tabIndex={0}><Tag tone="info">Brain decides</Tag></span></Tooltip>}<em>{l.held ? l.why : l.age}</em></span>,
           l.now,
           l.own && !done ? <span key="x" className="ads-b-new"><Input size="sm" className="ads-b-own" inputMode="decimal" prefix={currencySymbol(l.currency)} value={boxText(l, a.text)} aria-invalid={!!bad || undefined} title={bad ?? undefined} onChange={(e) => a.write(l.id, e.target.value)} aria-label={`New bid of ${l.name}, you may change it`} />{bad ? <em data-bad>{bad}</em> : isOwn(l, a.text) && <em>Nexus: {l.next}</em>}</span>
