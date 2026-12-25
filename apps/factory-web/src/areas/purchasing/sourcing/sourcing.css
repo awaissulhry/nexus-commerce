@@ -109,6 +109,14 @@ p.fw-src-muted[role='status'] {
   white-space: nowrap;
 }
 
+/* Nothing hovers on a phone: there what an order asks for stands whole, over as many lines as it needs. */
+@media (max-width: 760px) {
+  .fw-src-cell:not(.ag-cell *) > span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 .fw-src-link {
   color: var(--nds-primary);
   font-weight: 600;

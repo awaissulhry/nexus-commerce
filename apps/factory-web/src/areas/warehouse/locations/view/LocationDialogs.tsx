@@ -13,6 +13,7 @@ import { kindUnder, moveTargets, newPlaceProblems, suggestCode, type NewPlaceFor
 import type { PartyChoice } from '../depth/api'
 import { kindFacts, partyHeldOf, partyRolesOf, placementHeldOf, type Loaded } from '../depth/model'
 import { DEPTH_WORDS } from '../depth/view/DepthDialogs'
+import '../../stock/stock-pages.css'
 
 /**
  * The three dialogs of Locations (SCR-065, design lc-new, lc-move, lc-archive), shared by the list and the record: New

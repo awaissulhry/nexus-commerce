@@ -118,21 +118,21 @@ describe('owb-fl-lm16 — the count, pure', () => {
 describe('owb-fl-lm16 — the office page', () => {
   it('a person who may not count reads the cells as before: no button, no hint, no bar', () => {
     for (const html of [view({ behalf: null }), view({}), view({ behalf: people }, null)]) {
-      expect(html).not.toContain('<button type="button" class="fw-ch-cell')
+      expect(html).not.toContain('<button type="button" class="fw-chains-cell')
       expect(html).not.toContain(en.sel.hint)
-      expect(html).not.toContain('fw-ch-sel ')
-      expect(html.match(/<span class="fw-ch-cell/g)).toHaveLength(4)
+      expect(html).not.toContain('fw-chains-sel ')
+      expect(html.match(/<span class="fw-chains-cell/g)).toHaveLength(4)
     }
   })
 
   it('a person who may count: each cell is a button (its words for a screen reader, not pressed), the prototype\'s hint under the table', () => {
     const html = view({ behalf: people })
-    expect(html.match(/<button type="button" class="fw-ch-cell/g)).toHaveLength(4)
+    expect(html.match(/<button type="button" class="fw-chains-cell/g)).toHaveLength(4)
     expect(html).toContain('aria-pressed="false"')
     expect(html).toContain('aria-label="TEE M, Print the logo: 12 of 24"')
     expect(html).toContain('Tap a cell to count pieces at a step.')
     expect(html.indexOf('Tap a cell')).toBeGreaterThan(html.indexOf('</table>'))
-    expect(html).not.toContain('fw-ch-sel ')
+    expect(html).not.toContain('fw-chains-sel ')
   })
 
   // Pin moved (owr-s5-20 step 10, S5-14 (1), (2), to the new truth): the bar always offers the prototype's five — ↺ −12 · −1 · +1 ·
@@ -141,7 +141,7 @@ describe('owb-fl-lm16 — the office page', () => {
   it('a tapped cell: pressed, and the bar in the step\'s colour — picture, words, For whom, ↺ −12 · −1 · +1 (held) · "+12 (a bundle)" · "All done"', () => {
     const html = view({ behalf: people, sel: { workOrderSizeId: 'cell-m', operationId: 'op-print' }, who: 'worker-omar' })
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(1)
-    const sel = html.slice(html.indexOf('<div class="fw-ch-sel '))
+    const sel = html.slice(html.indexOf('<div class="fw-chains-sel '))
     expect(sel).toContain('fw-dept-tone-pink')
     expect(sel).toContain('TEE · size M · Print the logo')
     expect(sel).toContain('12 of 24 done · 12 wait from the step before')
@@ -166,7 +166,7 @@ describe('owb-fl-lm16 — the office page', () => {
     const withTakeBack = { ...actions, onTakeBack: () => void taken++ }
     const sel = { workOrderSizeId: 'cell-m', operationId: 'op-print' }
     const html = view({ behalf: people, sel, who: 'worker-omar', takeBack: { pieces: 12 } }, withTakeBack)
-    const bar = html.slice(html.indexOf('<div class="fw-ch-sel '))
+    const bar = html.slice(html.indexOf('<div class="fw-chains-sel '))
     expect(bar).toContain('−12')
     expect(bar).toContain('aria-label="Take 12 back: your last count"')
     expect(bar.indexOf('−12')).toBeLessThan(bar.indexOf('+12 (a bundle)'))
@@ -175,7 +175,7 @@ describe('owb-fl-lm16 — the office page', () => {
     expect(bar).toContain('aria-description="Your last count here was 12 pieces: take it back with −12."')
     // No offer (another cell, its time over), or no action wired: −12 drawn, held with its reason.
     for (const held of [view({ behalf: people, sel, who: 'worker-omar', takeBack: null }, withTakeBack), view({ behalf: people, sel, who: 'worker-omar', takeBack: { pieces: 12 } })]) {
-      const heldBar = held.slice(held.indexOf('<div class="fw-ch-sel '))
+      const heldBar = held.slice(held.indexOf('<div class="fw-chains-sel '))
       expect(heldBar).toContain('−12')
       expect(heldBar).toContain(`aria-description="${en.sel.takeBackNone}"`)
     }
@@ -186,7 +186,7 @@ describe('owb-fl-lm16 — the office page', () => {
 
   it('the first step says no wait; a lot with a picture draws it; a full cell holds the counts with its reason', () => {
     const html = view({ behalf: people, sel: { workOrderSizeId: 'cell-s', operationId: 'op-cut' }, who: 'worker-omar' })
-    const sel = html.slice(html.indexOf('<div class="fw-ch-sel '))
+    const sel = html.slice(html.indexOf('<div class="fw-chains-sel '))
     expect(sel).toContain('12 of 12 done')
     expect(sel).not.toContain('wait from the step before')
     expect(sel).toContain('src="https://files.example.com/hoodie.jpg"')
@@ -206,7 +206,7 @@ describe('owb-fl-lm16 — the office page', () => {
     expect(station).toContain('<option value="station-p1" selected="">Print 1</option>')
     // Pin moved (owr-s5-20 step 10, to the new truth): the station picked, the counts (+12 (a bundle), All done) are not held; only the
     // bar's ↺ −12 and −1 (nothing of the office's own to take back) and +1 (a bundle of 12) stand held, with their reasons.
-    const stationBar = station.slice(station.indexOf('<div class="fw-ch-sel '))
+    const stationBar = station.slice(station.indexOf('<div class="fw-chains-sel '))
     expect(stationBar.match(/aria-disabled="true"/g)).toHaveLength(3)
     expect(stationBar).not.toContain(en.sel.whoFirst)
     expect(stationBar.split(`aria-description="${en.sel.takeBackNone}"`).length - 1).toBe(2)

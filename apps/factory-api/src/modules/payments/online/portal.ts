@@ -24,6 +24,7 @@ import { mayTellPaid, payFactsOf } from './paid-notices'
 import { invoiceKindOf, toPayAsks, toPayKeeps } from './bar' // N33
 import { cardOffer, depositLabelOf, INTENT_COLUMNS, intentView, paymentAccountFor, readIntent, type IntentRow, type Reader } from './store'
 import { customerOrderRefOf, customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // owr-s3-11
+import { companyDay } from '../../../core/zones'
 
 /**
  * Invoices and payment in the customer portal (B-W2b-185; FIN-118, FIN-123; design portal.customer.documents "To pay" with
@@ -67,10 +68,11 @@ function latestByTarget(rows: readonly IntentRow[]): Map<string, IntentRow> {
 export async function portalOpenItems(request: FastifyRequest, now: Date, term?: string) {
   const session = portalSessionOf(request)
   const locale = localeOf(session)
-  const today = businessDate(now)
   // N33: the bar's term, read first (400 / 403 before any read); no term keeps every item.
-  const keeps = toPayKeeps(toPayAsks(actorOf(requireContext(request)), term), today)
+  const asks = toPayAsks(actorOf(requireContext(request)), term)
   const system = systemCallerOf(request)(session.tenantId)
+  const today = await system.withClient((db) => companyDay(db, session.company.id, now))
+  const keeps = toPayKeeps(asks, today)
   const scope = { companyId: session.company.id, partyId: session.partyId }
   const pays = mayPay(request, session)
   const seesOrders = can(actorOf(requireContext(request)), PORTAL_SALES_ORDERS_VIEW, scope)
@@ -183,8 +185,11 @@ export async function openInvoiceCounts(request: FastifyRequest, now: Date): Pro
   const session = portalSessionOf(request)
   const actor = actorOf(requireContext(request))
   if (!can(actor, PORTAL_PAYMENTS_VIEW, { companyId: session.company.id, partyId: session.partyId }) || !heldGrains(actor).has('price')) return null
-  const today = businessDate(now)
-  const invoices = (await systemCallerOf(request)(session.tenantId).withClient((db) => openInvoices(db, { companyId: session.company.id, partyId: session.partyId, asOf: today }))).filter((row) => row.docType !== 'TD05') // B-W2b-GB02 (G150)
+  const { today, open } = await systemCallerOf(request)(session.tenantId).withClient(async (db) => {
+    const today = await companyDay(db, session.company.id, now)
+    return { today, open: await openInvoices(db, { companyId: session.company.id, partyId: session.partyId, asOf: today }) }
+  })
+  const invoices = open.filter((row) => row.docType !== 'TD05') // B-W2b-GB02 (G150)
   return { toPay: invoices.length, overdue: invoices.filter((row) => row.dueDateKnown && (firstOpenDueDate(row.instalments) ?? row.issueDate) < today).length }
 }
 
@@ -246,7 +251,7 @@ export async function portalStatementPdf(request: FastifyRequest, query: Stateme
     currency: data.currency,
     statement: data.statement,
     open: data.paper,
-    printedOn: businessDate(now),
+    printedOn: await system.withClient((db) => companyDay(db, data.company.id, now)),
     note: null,
   })
   return { pdf: await renderDocumentPdf(composed), fileName: `${composed.meta.title.replace(/[\\/]/g, '-')}.pdf` }

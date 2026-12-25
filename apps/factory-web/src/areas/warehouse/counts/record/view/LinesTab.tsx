@@ -62,7 +62,7 @@ function CountCell({ data }: ICellRendererParams<CountLine>) {
   if (!data) return null
   const save = context.cells[data.id]
   if (!context.editable) {
-    return <span className="fw-st-num">{saved === null ? '—' : quantity(saved, locale, 4)}</span>
+    return <span className="fw-stock-num">{saved === null ? '—' : quantity(saved, locale, 4)}</span>
   }
   const commit = () => {
     if (text.trim() === shown.trim()) return
@@ -170,46 +170,46 @@ export function LinesTab({ value, model, actions }: { value: CountRecord; model:
   const columns = useMemo<ColDef<CountLine>[]>(() => {
     const SeqCell = ({ data }: ICellRendererParams<CountLine>) =>
       data ? (
-        <span className="fw-st-cell">
-          <span className="fw-st-num">{data.seq}</span>
-          {data.origin === 'ADDED' && <span className="fw-st-sub">{t('line.added')}</span>}
+        <span className="fw-stock-cell">
+          <span className="fw-stock-num">{data.seq}</span>
+          {data.origin === 'ADDED' && <span className="fw-stock-sub">{t('line.added')}</span>}
         </span>
       ) : null
     const PlaceCell = ({ data }: ICellRendererParams<CountLine>) =>
       data ? (
-        <span className="fw-st-cell" title={data.location.name}>
+        <span className="fw-stock-cell" title={data.location.name}>
           <span className="fw-cn-code">{data.location.code}</span>
-          <span className="fw-st-sub">{data.location.name}</span>
+          <span className="fw-stock-sub">{data.location.name}</span>
         </span>
       ) : null
     const MaterialCell = ({ data }: ICellRendererParams<CountLine>) =>
       data ? (
-        <span className="fw-st-cell fw-st-grow" title={`${data.item.code} · ${data.item.name}`}>
-          <span className="fw-st-wrap">{`${data.item.code} · ${data.item.name}`}</span>
-          <span className="fw-st-sub">{data.colour ? `${data.colour.code} ${data.colour.name}` : t('line.noColour')}</span>
+        <span className="fw-stock-cell fw-stock-grow" title={`${data.item.code} · ${data.item.name}`}>
+          <span className="fw-stock-wrap">{`${data.item.code} · ${data.item.name}`}</span>
+          <span className="fw-stock-sub">{data.colour ? `${data.colour.code} ${data.colour.name}` : t('line.noColour')}</span>
         </span>
       ) : null
     const TagCell = ({ data }: ICellRendererParams<CountLine>) =>
       data ? (
-        <span className="fw-st-cell">
+        <span className="fw-stock-cell">
           <span className="fw-cn-code">{data.hide ? data.hide.code : (data.lot?.code ?? '—')}</span>
-          {data.hide && data.lot && <span className="fw-st-sub">{t('line.lot', { code: data.lot.code })}</span>}
-          {data.owner && <span className="fw-st-sub">{t('line.owner', { name: data.owner })}</span>}
+          {data.hide && data.lot && <span className="fw-stock-sub">{t('line.lot', { code: data.lot.code })}</span>}
+          {data.owner && <span className="fw-stock-sub">{t('line.owner', { name: data.owner })}</span>}
         </span>
       ) : null
     const ExpectedCell = ({ data }: ICellRendererParams<CountLine>) => (data ? <Qty value={data.expected} uom={data.item.uom} decimals={4} /> : null)
     const UnitCell = ({ data }: ICellRendererParams<CountLine>) =>
       data ? (
-        <span className="fw-st-cell" title={data.hide ? t('line.hideArea', { area: quantity(data.hide.area, locale) }) : undefined}>
+        <span className="fw-stock-cell" title={data.hide ? t('line.hideArea', { area: quantity(data.hide.area, locale) }) : undefined}>
           <span>{t(`stock:uom.${data.item.uom}`)}</span>
-          {data.hide && <span className="fw-st-sub">{quantity(data.hide.area, locale)}</span>}
+          {data.hide && <span className="fw-stock-sub">{quantity(data.hide.area, locale)}</span>}
         </span>
       ) : null
     const ByCell = ({ data }: ICellRendererParams<CountLine>) =>
       data ? (
-        <span className="fw-st-cell fw-st-grow" title={value.countTeam ?? undefined}>
-          <span className="fw-st-wrap">{data.counted === null ? '—' : data.countedByYou ? t('line.byYou') : value.countTeam ? value.countTeam : t('line.byTeam')}</span>
-          <span className="fw-st-sub">{data.countedAt ? formatDateTime(data.countedAt, place) : ''}</span>
+        <span className="fw-stock-cell fw-stock-grow" title={value.countTeam ?? undefined}>
+          <span className="fw-stock-wrap">{data.counted === null ? '—' : data.countedByYou ? t('line.byYou') : value.countTeam ? value.countTeam : t('line.byTeam')}</span>
+          <span className="fw-stock-sub">{data.countedAt ? formatDateTime(data.countedAt, place) : ''}</span>
         </span>
       ) : null
     const StateCell = ({ data }: ICellRendererParams<CountLine>) => {
@@ -231,16 +231,16 @@ export function LinesTab({ value, model, actions }: { value: CountRecord; model:
       const frozen = data.frozen ? td('cd.lines.frozen') : null
       const scans = data.scans ? td('cd.lines.scans', { count: data.scans }) : null
       return (
-        <span className="fw-st-cell fw-st-grow">
+        <span className="fw-stock-cell fw-stock-grow">
           <span>
             <Pill tone={save?.state === 'failed' ? 'danger' : LINE_STATE_TONE[state]}>{t(`line.state.${state}`)}</Pill>
           </span>
           {sub && (
-            <span className={save?.state === 'failed' ? 'fw-st-sub fw-cn-danger' : 'fw-st-sub'} title={sub}>
+            <span className={save?.state === 'failed' ? 'fw-stock-sub fw-cn-danger' : 'fw-stock-sub'} title={sub}>
               {sub}
             </span>
           )}
-          {(frozen || scans) && <span className="fw-st-sub">{[frozen, scans].filter(Boolean).join(' · ')}</span>}
+          {(frozen || scans) && <span className="fw-stock-sub">{[frozen, scans].filter(Boolean).join(' · ')}</span>}
         </span>
       )
     }

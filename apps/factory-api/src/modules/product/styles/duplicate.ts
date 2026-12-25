@@ -61,6 +61,7 @@ import {
   styleViewInTx,
   templateProblems,
   type StyleRowData,
+  typeNameOf,
 } from './store'
 import { codeConflict, codeTaken, columnsOf, readScaleSizes } from './styles'
 // B-W2b-236 (SY3:01): Duplicate copies the pictures, once the copy is made.
@@ -228,7 +229,7 @@ export async function duplicateInCommand(tools: CommandTools, context: ReturnTyp
     /** Whoever may write a DRAFT may copy the parts into one (../new-product); the Duplicate dialog asks each part's own right. */
     readonly asDraft?: boolean
     /** Another kind of the factory's own than the source's (active, checked by the caller). */
-    readonly kind?: { readonly id: string; readonly productType: ProductType } | undefined
+    readonly kind?: { readonly id: string; readonly name: string; readonly productType: ProductType } | undefined
     /** false: the source's colours stay behind, and with them the materials of one colour only. */
     readonly colours?: boolean
   } = {}) {
@@ -253,9 +254,11 @@ export async function duplicateInCommand(tools: CommandTools, context: ReturnTyp
   const scaleSizes = await readScaleSizes(tx, source.sizeScaleId)
   const range = copiedRange(fieldsOf(source), scaleSizes)
   const typed = { code: body.code, name: body.name, season: body.season, brandPartyId: body.brandPartyId }
-  // "It does not protect" is declared for one product, for its own materials: riding clothing that is copied gets its own answer, whatever it is
-  // copied from. A "yes" with its standard comes along, and so does the "no" of other goods.
-  const unsaid = declaredNo(options.kind?.productType ?? source.productType, source.ppeCategory) !== null
+  // "It does not protect" is declared for one product, for its own materials: what usually protects gets its own answer when it is copied, whether
+  // its kind says so, its new name or the name it is copied from. A "yes" with its standard comes along, and so does the "no" of harmless goods.
+  const productType = options.kind?.productType ?? source.productType
+  const kind = options.kind?.name ?? (await typeNameOf(tx, styleId))
+  const unsaid = [body.name, source.name].some((name) => declaredNo({ productType, name, description: source.description, nameI18n: source.nameI18n }, source.ppeCategory, kind) !== null)
   const outcome = newStyle({ ...copiedFields(fieldsOf(source), typed, parts, range), ...(options.kind ? { productType: options.kind.productType } : {}), ...(unsaid ? { protectionSaid: false } : {}) } as StyleInput, scaleSizes)
   if (!outcome.ok) throw invalid(prefixed(outcome.issues))
   const style = outcome.style

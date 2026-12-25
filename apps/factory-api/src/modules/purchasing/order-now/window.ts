@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PURCHASING_MANAGE, PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import { defaultUnitPrice, inUnit, isPurchaseParty, ordersContactOf, supplierLanguageOf } from '@nexus/factory-domain/purchasing/orders'
@@ -20,6 +20,8 @@ import type { Built } from '../requests/build'
 import { wholeOf } from '../requests/queue'
 import { assertMay, CONTACT_COLUMNS, decimal, ITEM_COLUMNS, officeContextOf, PARTY_COLUMNS, seesCost, unitsOf, type ItemRow, type Reader } from '../store'
 import { activeSourcesOf } from '../supplier-items/store'
+import { companyDay } from '../../../core/zones'
+import { oneDay } from '../../../core/today'
 
 /**
  * What the "Order from …" window shows before anything is written (purchasing.manage over the company, site and supplier): the things chosen
@@ -95,8 +97,8 @@ export async function orderWindow(caller: CommandCaller, body: OrderWindowBody) 
   const context = officeContextOf(caller)
   assertMay(context, PURCHASING_MANAGE, { companyId: body.companyId, siteId: body.siteId, partyId: body.supplierId }, 'Supplier')
   const withCost = seesCost(context)
-  const today = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
+    const today = await companyDay(client, body.companyId, serverClock.now())
     const [site, party, company] = await Promise.all([
       client.site.findUnique({ where: { id: body.siteId }, select: { id: true, companyId: true, code: true, name: true } }),
       client.party.findUnique({ where: { id: body.supplierId }, select: SUPPLIER }),
@@ -109,7 +111,7 @@ export async function orderWindow(caller: CommandCaller, body: OrderWindowBody) 
     // Nobody gets our orders by mail: WhatsApp and the phone still know whom to ask for.
     const contact = picked ?? contacts.find((row) => row.roles.includes('ORDERS')) ?? contacts[0] ?? null
     const mailbox = await companyMailReady(client, body.companyId)
-    const built = body.requests.length === 0 ? [] : await resolveRequests(client, actorOf(context), { requests: body.requests.map((request) => ({ ...request, version: 1, supplierId: party.id })) }, today)
+    const built = body.requests.length === 0 ? [] : await resolveRequests(client, actorOf(context), { requests: body.requests.map((request) => ({ ...request, version: 1, supplierId: party.id })) }, oneDay(today))
     const goes = (entry: Built): boolean => entry.companyId === body.companyId && entry.siteId === body.siteId && (entry.hold === null || passableHold(holdFactsOf(context, entry)))
     const items = built.length === 0 ? [] : await client.item.findMany({ where: { id: { in: [...new Set(built.map((entry) => entry.item.id))] } }, select: ITEM_COLUMNS })
     const sources = await activeSourcesOf(client, items.map((item) => item.id))

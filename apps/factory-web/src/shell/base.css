@@ -250,10 +250,10 @@ html[data-words='new'][data-later] .fw-words-line {
    root is `.fw-so` too), the portal orders list `.fw-pol` (js/portal.js:29 `ogrid`), the price sheets `.fw-prs`
    (js/sheet.js:256; S4's K13 b) and the agreed prices `.fw-agr` (S4's K8), the customers list `.fw-pty > .fw-list`
    (js/rec.js:254 custList; the list frame right under the list's root — a party record's root is `.fw-pty` too), the
-   brand's book `.fw-bk-room` (js/crm.js:114, :141), the people by customer `.fw-pbc` (js/chat.js:239); (2) the column-group strip
+   brand's book `.fw-book-room` (js/crm.js:114, :141), the people by customer `.fw-pbc` (js/chat.js:239); (2) the column-group strip
    (`.ag-header-row-group`, the DS's own sunken strip, grid.css:261) and the filter row. WHERE: every DS grid while the office or the
    portal is the page (as 17.2 above); the floor keeps its kit. DS tokens only; packages/ui untouched. */
-:where([data-fw-door='office'], [data-fw-door='portal']) .nds-ag-wrap:not(:is(.fw-osh, .fw-osl, .fw-so > .fw-list, .fw-pol, .fw-prs, .fw-agr, .fw-pty > .fw-list, .fw-bk-room, .fw-pbc) .nds-ag-wrap) .ag-header-row-column {
+:where([data-fw-door='office'], [data-fw-door='portal']) .nds-ag-wrap:not(:is(.fw-osh, .fw-osl, .fw-so > .fw-list, .fw-pol, .fw-prs, .fw-agr, .fw-pty > .fw-list, .fw-book-room, .fw-pbc) .nds-ag-wrap) .ag-header-row-column {
   --ag-header-background-color: var(--nds-grid-bg);
 }
 
@@ -550,7 +550,31 @@ canvas.nds-pdf-canvas {
 
 /* On a phone a table becomes cards, one row each: what a row says stands there whole. In a column its words end in "…" for want of room; in a card there
    is room below, and nothing to press that shows the rest: a fault of a machine, what a hold stops, the name of a material. */
-.nds-cardlist-cards :is([class*='-ellipsis'], [class$='-sub'], [class*='-sub '], .fw-cs-muted, .fw-q-hint) {
+.nds-cardlist-cards :is([class*='-ellipsis'], [class$='-sub'], [class*='-sub '], .fw-cs-muted, .fw-q-hint, .fw-quo-hint) {
+  white-space: normal;
+}
+
+/* A state said in more words than one line of a card (or of a window's list of what was done) holds goes on inside its own colour: it never leaves the card. */
+:is(.nds-cardlist-card, .nds-review-card) :is(.nds-pill, .nds-tag),
+.nds-modal .nds-review .nds-tag {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* A word longer than its line (the name of a file, a code) goes on below: it never leaves its box or makes a page wider than the screen. */
+body {
+  overflow-wrap: break-word;
+}
+/* The title of a window beside its Close only: beside more buttons a word would break to make room for them. */
+.nds-modal-h:not(:has(.nds-modal-h-actions)) .t {
+  overflow-wrap: anywhere;
+}
+
+/* The name over a document that is read here is there whole: the buttons beside it leave it little room, and it is the document's own name. */
+.nds-pdf-title.nds-pdf-title {
+  overflow: visible;
+  overflow-wrap: anywhere;
   white-space: normal;
 }
 
@@ -560,4 +584,55 @@ canvas.nds-pdf-canvas {
     text-align: center;
     white-space: normal;
   }
+  /* The name of a file has its hover words, and a finger has no hover: here it goes on below. */
+  .nds-filerow-name {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  /* The files a window lists as buttons: a long name goes on below inside its button, so the window never moves sideways. */
+  .nds-modal-b li:has(> .nds-btn) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .nds-modal-b li > .nds-btn.nds-btn:not(.icon) {
+    max-width: 100%;
+    height: auto;
+    padding-block: var(--nds-space-6);
+    overflow-wrap: anywhere;
+    text-align: start;
+    white-space: normal;
+  }
+}
+
+/* The message after an act, on every page. It may take the width of the screen and never more: a long name (of a product, a file, a brand) goes on
+   below, so its Undo is always there. On a phone it stands above the bars at the foot: it lies on none of their words and covers no button. */
+.nds-toasts.nds-toasts {
+  width: max-content;
+  max-width: min(720px, calc(100vw - 2 * var(--nds-space-12)));
+}
+.nds-toast {
+  max-width: 100%;
+}
+.nds-toast > span:not(.dot) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 719px) {
+  /* The bars stand on every page of a door, so its mark says how high they are: the bottom bar, and in the portal the bar of the page's own act. */
+  :where([data-fw-door='office'], [data-fw-door='portal']) {
+    --fw-foot-bar: calc(var(--nds-space-48) + var(--nds-space-8) + 1px);
+  }
+  :where([data-fw-door='portal']) {
+    --fw-foot-act: calc(var(--nds-space-48) + var(--nds-space-24));
+  }
+  .nds-toasts.nds-toasts {
+    bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-12) + env(safe-area-inset-bottom));
+  }
+}
+
+/* The buttons of a page that could not open (shell/problem/PageProblem.tsx). */
+.fw-problem-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
 }

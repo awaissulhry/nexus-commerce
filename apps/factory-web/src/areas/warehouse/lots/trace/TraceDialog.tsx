@@ -70,7 +70,7 @@ export function TraceDialog({ model, actions }: { model: TraceFindModel; actions
                   <Button size="sm" variant="link" onClick={() => actions?.onPick?.(match)}>
                     {t(`lt.find.kind.${match.kind}`)} <span className="fw-wl-code">{match.code}</span>
                   </Button>{' '}
-                  <span className="fw-st-sub">{t(`lt.find.matchedBy.${match.matchedBy}`)}</span>
+                  <span className="fw-stock-sub">{t(`lt.find.matchedBy.${match.matchedBy}`)}</span>
                 </li>
               ))}
             </ul>

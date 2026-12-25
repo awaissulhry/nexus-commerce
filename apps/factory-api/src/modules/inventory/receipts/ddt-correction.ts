@@ -1,10 +1,10 @@
 import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { INVENTORY_RECEIVE } from '@nexus/factory-domain/inventory/permissions'
 import { ddtCorrectionProblems, ddtCorrectionStateProblem, ddtCorrectionValues } from '@nexus/factory-domain/inventory/receipts/ddt-correction'
 import { command, type CommandCaller } from '../../../core/command'
 import { receiptDetail, visibleReceipt } from './read'
 import { RECEIPT_COLUMNS } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Correcting the supplier's DDT number and date on a posted goods receipt (B-W2b-14; B-W2a-31's follow-up Z1:02; SCM-115;
@@ -43,7 +43,7 @@ export async function correctSupplierDdt(caller: CommandCaller, receiptId: strin
       if (state) throw new InvalidStateError(state)
       const facts = { number: receipt.number, status: receipt.status, supplierDdtNumber: receipt.supplierDdtNumber, supplierDdtDate: day(receipt.supplierDdtDate) }
       const input = { supplierDdtNumber: body.supplierDdtNumber, supplierDdtDate: body.supplierDdtDate, reason: body.reason }
-      const problems = ddtCorrectionProblems(facts, input, businessDate(now))
+      const problems = ddtCorrectionProblems(facts, input, await companyDay(tx, receipt.companyId, now))
       if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The correction is not complete.', problems)
       const values = ddtCorrectionValues(input)
       const actorId = tools.context.audience === 'office' ? tools.context.actorId : null

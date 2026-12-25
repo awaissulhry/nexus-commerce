@@ -193,8 +193,10 @@
     grid-column: 2;
   }
 
+  /* Under the prices: beside them "Take € 190" lay on our own price. */
   .fw-pra-act {
-    align-self: end;
+    grid-column: 2 / -1;
+    justify-content: flex-end;
   }
 
   .fw-pra-lab {

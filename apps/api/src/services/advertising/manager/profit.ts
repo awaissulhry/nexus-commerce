@@ -4,6 +4,7 @@
  */
 import { ADS_PROFIT_MIN_KNOWN_PCT } from '@nexus/shared/ads-places'
 import prisma from '../../../db.js'
+import { hundredthsToMinor } from '../places/sums.js'
 import type { ManagerPlace } from './scope.js'
 import { round2 } from './words.js'
 
@@ -19,8 +20,11 @@ export async function profitRows(places: readonly ManagerPlace[], from: Date, to
       FROM "ProductProfitDaily" d
      WHERE d.marketplace = ANY($1::text[]) AND d.date BETWEEN $2::date AND $3::date${productIds ? ' AND d."productId" = ANY($4::text[])' : ''}
      GROUP BY 1, 2`, own.map((p) => p.market!), from, to, ...(productIds ? [[...new Set(productIds)]] : []))
-  const place = new Map(own.map((p) => [p.market!, p.id]))
-  return rows.map((r) => ({ productId: r.productId, place: place.get(r.marketplace)!, knownCents: r.known, leftCents: r.left, soldCents: r.sold }))
+  const place = new Map(own.map((p) => [p.market!, p]))
+  return rows.map((r) => {
+    const p = place.get(r.marketplace)!, inUnits = (hundredths: number) => hundredthsToMinor(hundredths, p.currency ?? 'EUR')
+    return { productId: r.productId, place: p.id, knownCents: inUnits(r.known), leftCents: inUnits(r.left), soldCents: inUnits(r.sold) }
+  })
 }
 
 /** The part of a sale the ads may cost before it loses money. null: too few sales with a known cost to say it. */

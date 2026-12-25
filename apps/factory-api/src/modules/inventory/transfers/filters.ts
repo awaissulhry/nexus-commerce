@@ -4,7 +4,7 @@ import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permission
 import { IN_TRANSIT_STATUSES, type TransferLifecycle } from '@nexus/factory-domain/inventory/transfers/rules'
 import { TRANSFER_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
-import { today } from './store'
+import { onItsDay, type GroupToday } from '../../../core/today'
 
 /** N33 — the filter bar of the transfers, with their wall: the list, the tiles, the bar's choices and the Export file read the same. */
 
@@ -25,15 +25,14 @@ function stateWhere(state: TransferLifecycle, withDifferences: readonly string[]
 }
 
 /** `withDifferences`: the transfers whose difference waits to be settled (worked out from their lines by the read). */
-export function transferBarWhere(actor: Actor, f: string | undefined, withDifferences: readonly string[]): Prisma.TransferOrderWhereInput {
-  const day = today()
+export function transferBarWhere(actor: Actor, f: string | undefined, withDifferences: readonly string[], today: GroupToday): Prisma.TransferOrderWhereInput {
   return filterWhere<typeof TRANSFER_FILTERS, Prisma.TransferOrderWhereInput>(TRANSFER_FILTERS, asksOf(actor, TRANSFER_FILTERS, f), {
     status: (ask) => ({ OR: ask.values.map((state) => stateWhere(state as TransferLifecycle, withDifferences)) }),
     from: (ask) => ({ fromSiteId: { in: [...ask.values] } }),
     to: (ask) => ({ toSiteId: { in: [...ask.values] } }),
     material: (ask) => ({ lines: { some: { itemId: { in: [...ask.values] } } } }),
-    shipOn: (ask) => dayWhere<Prisma.TransferOrderWhereInput>(ask, { today: day, column: (range) => ({ shipOn: range }), open: { status: 'DRAFT' } }),
-    expectedOn: (ask) => dayWhere<Prisma.TransferOrderWhereInput>(ask, { today: day, column: (range) => ({ expectedOn: range }), open: { status: { in: [...IN_TRANSIT_STATUSES] } } }),
+    shipOn: (ask) => onItsDay(today, (day) => dayWhere<Prisma.TransferOrderWhereInput>(ask, { today: day, column: (range) => ({ shipOn: range }), open: { status: 'DRAFT' } })),
+    expectedOn: (ask) => onItsDay(today, (day) => dayWhere<Prisma.TransferOrderWhereInput>(ask, { today: day, column: (range) => ({ expectedOn: range }), open: { status: { in: [...IN_TRANSIT_STATUSES] } } })),
     differences: () => ({ id: { in: [...withDifferences] } }),
   })
 }

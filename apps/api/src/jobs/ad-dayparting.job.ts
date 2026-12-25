@@ -26,7 +26,7 @@ import cron from '../lib/cron/clustered.js'
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { recordCronRun } from '../utils/cron-observability.js'
-import { bulkUpdateAdTargetBids, isNotSent, updateAdTargetWithSync, type AdsActor } from '../services/advertising/ads-mutation.service.js'
+import { bulkUpdateAdTargetBids, isNotSent, PERSONS_TURN, updateAdTargetWithSync, type AdsActor } from '../services/advertising/ads-mutation.service.js'
 import { recentBidWrites, waitBeforeRetry } from '../services/advertising/low-bid-memory.js'
 import { finishStop, restoreCampaignBids, revertBaseBidDelta, stopsLeftOpen, suppressCampaignBids } from '../services/advertising/ads-bid-suppression.service.js'
 import { isGoalMode } from './ad-rank-defend.job.js'
@@ -109,9 +109,12 @@ export function bidAction(o: { inWindow: boolean; effMult: number | null; hasBas
 // ── The multiplier snapshot (AdSchedule.originalBids) ─────────────────────────────────────────────────────────────
 // { [adTargetId]: base bid, __mult__: the multiplier applied, __set__: { [adTargetId]: the bid the window set } }.
 // 2d — `__set__` is read back after the write, so it holds what landed (a campaign's max-change clamp can trim it).
+// `__later__`: the keywords whose person's change was on its way when the window opened. That number is no base: it is read
+// again on the next run, when the change has arrived or was stopped.
 const MULT_KEY = '__mult__'
 const SET_KEY = '__set__'
-export interface MultiplierSnapshot { base: Record<string, number>; mult: number | null; set: Record<string, number> | null }
+const LATER_KEY = '__later__'
+export interface MultiplierSnapshot { base: Record<string, number>; mult: number | null; set: Record<string, number> | null; later?: string[] }
 
 export function readSnapshot(stored: unknown): MultiplierSnapshot {
   const raw = (stored ?? {}) as Record<string, unknown>
@@ -119,7 +122,8 @@ export function readSnapshot(stored: unknown): MultiplierSnapshot {
   for (const [k, v] of Object.entries(raw)) if (k !== MULT_KEY && k !== SET_KEY && typeof v === 'number') base[k] = v
   const mult = typeof raw[MULT_KEY] === 'number' ? raw[MULT_KEY] as number : null
   const set = raw[SET_KEY] && typeof raw[SET_KEY] === 'object' ? raw[SET_KEY] as Record<string, number> : null
-  return { base, mult, set }
+  const later = Array.isArray(raw[LATER_KEY]) ? (raw[LATER_KEY] as string[]) : []
+  return { base, mult, set, ...(later.length ? { later } : {}) }
 }
 
 const scaled = (base: number, mult: number) => Math.max(5, Math.round(base * (1 + mult / 100)))
@@ -185,12 +189,24 @@ async function applyMultiplier(scheduleId: string, base: Record<string, number>,
   const out = await bulkUpdateAdTargetBids({ entries, actor: `automation:dayparting-${scheduleId}` as AdsActor, reason, applyImmediately: true })
   // A bid the database could not save was not changed at all: what landed is not written down, so the next run goes on from
   // the saved bases, as after a run cut off (`cutOff`).
-  if (out.outcomes.some(isNotSent)) return entries.length - out.failed
+  if (out.outcomes.some(isNotSent)) {
+    const later = entries.filter((_, i) => out.outcomes[i]?.error === PERSONS_TURN).map((e) => e.adTargetId)
+    if (later.length) {
+      const known = Object.fromEntries(Object.entries(base).filter(([id]) => !later.includes(id)))
+      await prisma.adSchedule.update({ where: { id: scheduleId }, data: { originalBids: { [MULT_KEY]: mult, ...known, [LATER_KEY]: later } } })
+    }
+    return entries.length - out.failed
+  }
   const landed = new Map((await readBids(Object.keys(base))).map((r) => [r.id, r.bidCents]))
   const set: Record<string, number> = {}
   for (const id of Object.keys(base)) { const b = landed.get(id); if (b != null) set[id] = b }
   await prisma.adSchedule.update({ where: { id: scheduleId }, data: { originalBids: { [MULT_KEY]: mult, ...base, [SET_KEY]: set } } })
   return entries.length - out.failed
+}
+
+/** The normal bids, as they are now, of the keywords that waited for a person's change when the window opened. */
+async function laterBases(snap: MultiplierSnapshot): Promise<Record<string, number>> {
+  return Object.fromEntries((await readBids(snap.later ?? [])).filter((r) => !isHeldLow(r)).map((r) => [r.id, r.baseBidFromCents ?? r.bidCents]))
 }
 
 /** The window's bids that did not land, written again as the window set them. Returns the bids written. Never throws. */
@@ -398,7 +414,7 @@ export async function runDaypartingOnce(): Promise<DaypartingSummary> {
     const effMult = (multiplier == null || multiplier === 0) ? null : multiplier
     const action = bidAction({ inWindow, effMult, hasBase, appliedMult: snap.mult })
     // The last run was cut off before it wrote down what landed: the same window goes on from the saved bases.
-    const cutOff = action === 'none' && inWindow && effMult != null && Object.keys(snap.base).length > 0 && !snap.set
+    const cutOff = action === 'none' && inWindow && effMult != null && (Object.keys(snap.base).length > 0 || !!snap.later) && !snap.set
 
     // 1c — entering or moving between multiplier windows is a new change (capped; withheld under SUGGEST and while
     // stopped, where the gate would refuse it after Nexus changed its bids); leaving one gives its own change back.
@@ -423,7 +439,7 @@ export async function runDaypartingOnce(): Promise<DaypartingSummary> {
       const rows = await readBids(Object.keys(snap.base))
       const mine = rows.filter((r) => r.baseBidFromCents === snap.base[r.id] || (r.baseBidFromCents == null && r.bidCents === snap.base[r.id]))
       try {
-        const n = await applyMultiplier(s.id, Object.fromEntries(mine.map((r) => [r.id, snap.base[r.id]])), effMult!, `bid multiplier ${effMult! >= 0 ? '+' : ''}${effMult}% (finished)`)
+        const n = await applyMultiplier(s.id, { ...Object.fromEntries(mine.map((r) => [r.id, snap.base[r.id]])), ...(await laterBases(snap)) }, effMult!, `bid multiplier ${effMult! >= 0 ? '+' : ''}${effMult}% (finished)`)
         bidsAdjusted += n; writes += n
       } catch (e) { logger.warn('[dayparting] bid multiply not finished', { scheduleId: s.id, error: (e as Error).message }) }
     } else if (action === 'transition' && !floored && allow('forward')) {
@@ -431,7 +447,7 @@ export async function runDaypartingOnce(): Promise<DaypartingSummary> {
       // still owns; a bid a person changed in the window leaves the snapshot and stays as they set it.
       const owned = (await whoseBids(s.id, snap, await readBids(Object.keys(snap.base)), false)).window.map((r) => r.id)
       try {
-        const n = await applyMultiplier(s.id, Object.fromEntries(owned.map((id) => [id, snap.base[id]])), effMult, `bid multiplier ${effMult >= 0 ? '+' : ''}${effMult}% (transition)`)
+        const n = await applyMultiplier(s.id, { ...Object.fromEntries(owned.map((id) => [id, snap.base[id]])), ...(await laterBases(snap)) }, effMult, `bid multiplier ${effMult >= 0 ? '+' : ''}${effMult}% (transition)`)
         bidsAdjusted += n; writes += n
         logger.info('[dayparting] bid multiplier transitioned', { scheduleId: s.id, from: snap.mult, to: effMult, targets: n })
       } catch (e) { logger.warn('[dayparting] bid transition failed', { scheduleId: s.id, error: (e as Error).message }) }

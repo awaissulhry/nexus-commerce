@@ -295,3 +295,33 @@
     opacity: 1;
   }
 }
+
+/* On a phone's card there is room below: a sentence and a row of words stand whole, on the next line when they must. */
+.nds-cardlist-cards :is(.fw-rm-muted, .fw-rm-cell-row) {
+  flex-wrap: wrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* …and the words beside its name go below the name. */
+.nds-cardlist-top:has(.fw-rm-cell) {
+  flex-wrap: wrap;
+}
+.nds-cardlist-top:has(.fw-rm-cell) > * {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+.nds-cardlist-top > .nds-cardlist-title:has(.fw-rm-cell) {
+  flex: 1 1 100%;
+}
+
+/* The choice in a card's head on a phone: the two of them one below the other, inside the card. */
+@media (max-width: 719px) {
+  .fw-rm-card > .nds-card-head .nds-seg {
+    flex-wrap: wrap;
+  }
+  .fw-rm-card > .nds-card-head .nds-seg-opt {
+    flex: 1 1 auto;
+    white-space: normal;
+  }
+}

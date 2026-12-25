@@ -3,7 +3,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { previewNumber as printedNext } from '@nexus/factory-domain/numbering/format'
 import { isFiscalKind, MAX_NUMBER, scopeKeyFor, yearOfScope, type DocumentKind } from '@nexus/factory-domain/numbering/kinds'
 import { OVERRIDE_REFUSALS, PREVIEW_PERMISSIONS, seriesWouldIssue, typedNumberOf, typedNumberProblems, type OverridableKind, type OverrideRefusal } from '@nexus/factory-domain/numbering/override'
@@ -12,6 +12,7 @@ import type { CommandTools, CommandTx } from '../../core/command'
 import { actorOf, requireContext } from '../../core/context'
 import { serverClock } from '../../core/time'
 import type { NumberPreview, OverrideCheck } from './contract'
+import { companyDay } from '../../core/zones'
 
 /**
  * The number preview and the controlled override (B-W2b-24; PLT-125; rules factory-domain numbering/override; design
@@ -148,10 +149,9 @@ export async function previewNumber(request: FastifyRequest, query: { companyId:
   const actor = officeActor(request)
   if (!isUuid(query.companyId)) throw new NotFoundError('Company not found.')
   if (!mayPreview(actor, query.kind, query.companyId)) throw new ForbiddenError()
-  const date = query.date ?? businessDate(serverClock.now(), BUSINESS_TIME_ZONE)
   return request.withClient(async (client) => {
     const company = await client.company.findUnique({ where: { id: query.companyId }, select: { id: true } })
     if (!company) throw new NotFoundError('Company not found.')
-    return { preview: await previewOf(client, { companyId: query.companyId, kind: query.kind, code: query.code, date }) }
+    return { preview: await previewOf(client, { companyId: query.companyId, kind: query.kind, code: query.code, date: query.date ?? (await companyDay(client, query.companyId, serverClock.now())) }) }
   })
 }

@@ -30,6 +30,12 @@ export const MONEY_HOLD_REASONS: readonly ShipmentHoldReason[] = Object.freeze([
 
 export const HOLD_LIMITS = Object.freeze({ words: 2000, bulk: 100 })
 
+/**
+ * Of the holds in force: the goods wait for nothing but the yes over the credit limit (the system's own hold). "It left" may be pressed then: it
+ * asks for that yes, says that it is asked, or who said no. They leave with the yes, never before.
+ */
+export const waitsForCreditOnly = (inForce: readonly { readonly reason: string; readonly bySystem: boolean }[]): boolean => inForce.length > 0 && inForce.every((hold) => hold.reason === 'CREDIT' && hold.bySystem)
+
 /** The shipment states a hold is placed on (nothing is held once it left, or when it is cancelled). */
 export const HOLDABLE_STATUSES = ['DRAFT', 'PACKED'] as const
 

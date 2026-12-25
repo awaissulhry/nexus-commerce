@@ -411,6 +411,8 @@ export const styleRow = output({
   // ---- owb-pd1 1.2 (S4 settle 1, 11): the Products list's new columns.
   /** The product type profile's name ("Hoodie", "Molded part"); null: none, the screen says the product type's word. */
   typeName: z.string().nullable(),
+  /** What it is called beside its name, where only that says that it protects its rider (the shop's "boots"); else absent. */
+  alsoCalled: z.string().optional(),
   family: z.enum(STYLE_FAMILIES),
   /**
    * owr-s5-f5a (PRODUCTS row 7; prototype prod.js:34 + :52): every order with this product the person may see (orders.view, or

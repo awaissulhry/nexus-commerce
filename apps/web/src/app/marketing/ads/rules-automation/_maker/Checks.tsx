@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { ArrowUp, Copy, Lock, Plus, Trash2, X } from 'lucide-react'
 import { Listbox } from '@/design-system/components'
 import { Button, Input, Select, Tag, ToolbarButton } from '@/design-system/primitives'
+import { roomFor } from '../../_parts/fieldRoom'
 import { Fixed, Line, focusSoon } from './bits'
 import { newKey, needsValue, windowDays, type Check, type Part, type RuleDraft } from './draft'
 import { KINDS, OPS, PLACES, actOf, inSign, loose, metricOf } from './kinds'
@@ -59,7 +60,7 @@ export function Checks({ d, sign, onParts, onDays, held, then, readOnly }: Check
             {i === 0 && (!closed || closed.floor) && <div className="ads-rule-row always"><span className="lead always"><Lock size={12} aria-hidden /> Always</span><div className="ads-r-always">{k.floor.chips.map((x) => <span className="chip" key={x}>{inSign(x, sign)}</span>)}<span className="tx">{k.floor.note}</span></div></div>}
             <div className="ads-rule-row">
               <span className="lead when">When</span>
-              <div className="conds">
+              <div className="conds" data-many={p.checks.length > 1 ? '' : undefined}>
                 {closed?.level === 'meta' ? (
                   <div className="ads-row tight">
                     {p.checks.filter((c) => c.value !== '').map((c, n) => <Fixed key={n}><span><b>{metricOf(k, c.metric).label}</b> {OPS.find((o) => o.op === c.op)?.label ?? c.op} <b>{numberSaid(k, c.metric, loose(c.value), sign)}</b></span></Fixed>)}
@@ -70,7 +71,7 @@ export function Checks({ d, sign, onParts, onDays, held, then, readOnly }: Check
                     {p.checks.map((c, n) => {
                       const m = metricOf(k, c.metric), known = k.metrics.some((x) => x.metric === c.metric), soft = k.floor.soft?.[c.metric]
                       return (
-                        <div className="cond" key={n}>
+                        <div className="cond" style={roomFor(c.value, m.unit === 'pct')} key={n}>
                           {n > 0 && <span className="and">and</span>}
                           {places && <span className="ads-r-where"><Select size="sm" aria-label="Where" value={c.scope ?? 'campaign'} disabled={readOnly} onChange={(e) => check(i, n, { scope: e.target.value })}>{PLACES.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select></span>}
                           <Listbox className="ads-r-full" size="sm" width="var(--ads-r-check)" ariaLabel="What to check" disabled={readOnly} value={c.metric} onChange={(v) => check(i, n, { metric: v })}
@@ -104,7 +105,7 @@ export function Checks({ d, sign, onParts, onDays, held, then, readOnly }: Check
                     {places && <Select size="sm" aria-label="Which place" value={p.place} disabled={readOnly} onChange={(e) => put(i, { place: e.target.value })}>{PLACES.slice(1).map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select>}
                     <Listbox className="ads-r-full" size="sm" width={k.moves === 'bid' ? 'var(--ads-r-act-wide)' : 'var(--ads-r-act)'} ariaLabel="What to do" disabled={readOnly} value={p.op} onChange={(op) => put(i, { op, ...(actOf(k, op).unit === act.unit ? {} : { value: '' }) })}
                       options={k.acts.map((a) => ({ value: a.op, label: inSign(a.label, sign), ...(a.planned ? { note: a.planned, heldReason: a.planned } : {}) }))} />
-                    {needsValue(d, p) && <span className="ads-val"><Input size="sm" inputMode="decimal" aria-label="How much" aria-invalid={!!wrong.act} value={p.value} disabled={readOnly} onChange={(e) => put(i, { value: e.target.value })} prefix={act.unit === 'eur' ? sign : undefined} suffix={act.unit === 'pct' ? '%' : undefined} /></span>}
+                    {needsValue(d, p) && <span className="ads-val" style={roomFor(p.value, act.unit === 'pct')}><Input size="sm" inputMode="decimal" aria-label="How much" aria-invalid={!!wrong.act} value={p.value} disabled={readOnly} onChange={(e) => put(i, { value: e.target.value })} prefix={act.unit === 'eur' ? sign : undefined} suffix={act.unit === 'pct' ? '%' : undefined} /></span>}
                   </div>
                   {wrong.act ? <Line tone="bad">{wrong.act}</Line> : act.unit !== 'none' && !p.value.trim() ? null : <Line>{act.note(p.value, sign)}</Line>}
                 </div>

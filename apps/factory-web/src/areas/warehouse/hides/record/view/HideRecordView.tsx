@@ -147,7 +147,7 @@ function HideRecordBody({ model, actions }: { model: HideRecordModel; actions?: 
         design: true,
       }}
     >
-      <div className="fw-st">
+      <div className="fw-stock">
         <Tabs ariaLabel={t('hd.record.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />
         {hide && (hide.state === 'CONSUMED' || hide.state === 'SCRAPPED') && <Banner tone="info" title={t(hide.state === 'CONSUMED' ? 'hd.record.consumed' : 'hd.record.scrapped')}>{t('hd.record.readOnly')}</Banner>}
         {value && (
@@ -177,7 +177,7 @@ function Waiting({ listHref, title, children }: { listHref: string; title: React
   const t = useWords()
   return (
     <RecordFrame recordType="Hide" personId={null} thread={null} threadLabel={t('hd.record.name')} band={{ back: <Link href={listHref}>{t('hd.back')}</Link>, title, moreLabel: t('rec.more'), design: true }}>
-      <div className="fw-st">{children}</div>
+      <div className="fw-stock">{children}</div>
     </RecordFrame>
   )
 }
@@ -214,7 +214,7 @@ function Overview({ value, model, lotHref }: { value: HideRecord; model: HideRec
                 {
                   label: t('hd.facts.lot'),
                   value: (
-                    <Link className="fw-st-link" href={lotHref}>
+                    <Link className="fw-stock-link" href={lotHref}>
                       {lot.code}
                     </Link>
                   ),
@@ -228,7 +228,7 @@ function Overview({ value, model, lotHref }: { value: HideRecord; model: HideRec
                 {
                   label: t('hd.facts.received'),
                   value: lot.receipt ? (
-                    <Link className="fw-st-link" href={`${model.prefix}/warehouse/receipts/${encodeURIComponent(lot.receipt.id)}`}>
+                    <Link className="fw-stock-link" href={`${model.prefix}/warehouse/receipts/${encodeURIComponent(lot.receipt.id)}`}>
                       {lot.receipt.number}
                     </Link>
                   ) : (
@@ -240,7 +240,7 @@ function Overview({ value, model, lotHref }: { value: HideRecord; model: HideRec
             />
             <p className="fw-wl-hint">
               {t('hd.grading.factsHint')}{' '}
-              <Link className="fw-st-link" href={`${model.prefix}/warehouse/hides/${encodeURIComponent(hide.id)}?tab=grade`}>
+              <Link className="fw-stock-link" href={`${model.prefix}/warehouse/hides/${encodeURIComponent(hide.id)}?tab=grade`}>
                 {t('hd.grading.factsLink')}
               </Link>
             </p>
@@ -256,7 +256,7 @@ function Overview({ value, model, lotHref }: { value: HideRecord; model: HideRec
           <div className="fw-wl-stack tight">
             <h3 className="fw-wl-h3">{t('hd.defects.title')}</h3>
             <p className="fw-wl-text">{hide.defects ?? t('hd.defects.none')}</p>
-            <Link className="fw-st-link" href={`${model.prefix}/warehouse/hides/${encodeURIComponent(hide.id)}?tab=defects`}>
+            <Link className="fw-stock-link" href={`${model.prefix}/warehouse/hides/${encodeURIComponent(hide.id)}?tab=defects`}>
               {t('hd.defectsTab.overviewLink')}
             </Link>
           </div>
@@ -274,7 +274,7 @@ function Overview({ value, model, lotHref }: { value: HideRecord; model: HideRec
           </p>
           {hold && <p className="fw-wl-hint">{t('hd.daily.holdSince', { date: formatDate(hold.placedAt, place), what: t(hold.subjectType === 'Hide' ? 'hd.daily.holdOfHide' : 'hd.daily.holdOfLot') })}</p>}
           {reserved && reservedHref && (
-            <Link className="fw-st-link" href={reservedHref}>
+            <Link className="fw-stock-link" href={reservedHref}>
               {t('hd.daily.openDemand', { demand: demandLabel(reserved.demand) })}
             </Link>
           )}
@@ -287,7 +287,7 @@ function Overview({ value, model, lotHref }: { value: HideRecord; model: HideRec
               { label: t('hd.side.testedOn'), value: lot.crVi.testedOn ? formatDate(`${lot.crVi.testedOn}T12:00:00Z`, place) : '—' },
             ]}
           />
-          <Link className="fw-st-link" href={lotHref}>
+          <Link className="fw-stock-link" href={lotHref}>
             {t('hd.side.toLot', { code: lot.code })}
           </Link>
         </div>
@@ -304,26 +304,26 @@ function Cuts({ value, model }: { value: HideRecord; model: HideRecordModel }) {
     const unit = (uom: CutRow['uom']) => t(`stock:uom.${uom}`)
     const WhenCell = ({ data }: ICellRendererParams<CutRow>) =>
       data ? (
-        <span className={data.reversedById ? 'fw-st-cell fw-st-struck' : 'fw-st-cell'}>
-          <span className="fw-st-num">{formatDateTime(data.at, place)}</span>
-          <span className="fw-st-sub">{data.reversalOfId ? t('hd.cuts.reverses') : data.reversedById ? t('hd.cuts.reversed') : data.deviceTime ? t('hd.cuts.deviceTime', { time: formatTime(data.deviceTime, place) }) : ''}</span>
+        <span className={data.reversedById ? 'fw-stock-cell fw-stock-struck' : 'fw-stock-cell'}>
+          <span className="fw-stock-num">{formatDateTime(data.at, place)}</span>
+          <span className="fw-stock-sub">{data.reversalOfId ? t('hd.cuts.reverses') : data.reversedById ? t('hd.cuts.reversed') : data.deviceTime ? t('hd.cuts.deviceTime', { time: formatTime(data.deviceTime, place) }) : ''}</span>
         </span>
       ) : null
     const OrderCell = ({ data }: ICellRendererParams<CutRow>) =>
       data ? data.workOrder ? (
-        <Link className="fw-st-link" href={`${model.prefix}/production/work-orders/${encodeURIComponent(data.workOrder.id)}?tab=cutting`}>
+        <Link className="fw-stock-link" href={`${model.prefix}/production/work-orders/${encodeURIComponent(data.workOrder.id)}?tab=cutting`}>
           {data.workOrder.number}
         </Link>
       ) : (
         <span>—</span>
       ) : null
-    const AreaCell = ({ data }: ICellRendererParams<CutRow>) => (data ? <span className="fw-st-num">{`${data.reversalOfId ? '−' : ''}${quantity(data.areaUsed, locale)} ${unit(data.uom)}`}</span> : null)
-    const RemnantCell = ({ data }: ICellRendererParams<CutRow>) => (data ? <span className="fw-st-num">{data.remnantArea === '0.0000' ? '—' : `${quantity(data.remnantArea, locale)} ${unit(data.uom)}`}</span> : null)
+    const AreaCell = ({ data }: ICellRendererParams<CutRow>) => (data ? <span className="fw-stock-num">{`${data.reversalOfId ? '−' : ''}${quantity(data.areaUsed, locale)} ${unit(data.uom)}`}</span> : null)
+    const RemnantCell = ({ data }: ICellRendererParams<CutRow>) => (data ? <span className="fw-stock-num">{data.remnantArea === '0.0000' ? '—' : `${quantity(data.remnantArea, locale)} ${unit(data.uom)}`}</span> : null)
     const WhereCell = ({ data }: ICellRendererParams<CutRow>) =>
       data ? (
-        <span className="fw-st-cell">
-          <span className="fw-st-ellipsis">{data.station ? `${data.station.code} · ${data.station.name}` : '—'}</span>
-          <span className="fw-st-sub">{data.device ? data.device.name : t('hd.cuts.office')}</span>
+        <span className="fw-stock-cell">
+          <span className="fw-stock-ellipsis">{data.station ? `${data.station.code} · ${data.station.name}` : '—'}</span>
+          <span className="fw-stock-sub">{data.device ? data.device.name : t('hd.cuts.office')}</span>
         </span>
       ) : null
     return [

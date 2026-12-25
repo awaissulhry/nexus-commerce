@@ -186,8 +186,8 @@ describe('B-TH-102 golden flow TH-1a: the orders sheet of two customers, the swi
   })
 
   it('S02 the production manager makes Beta’s private-label jacket BX-200 with its main picture (the worker makes its small preview) and an own-collection vest', async () => {
-    G.betaStyle = await newStyle('BX-200', 'Brand Beta city jacket (made up)', P3())
-    G.ownStyle = await newStyle('TH1A-OWN-01', 'Own collection city vest (made up)', null)
+    G.betaStyle = await newStyle('BX-200', 'Brand Beta city mug (made up)', P3())
+    G.ownStyle = await newStyle('TH1A-OWN-01', 'Own collection city mug (made up)', null)
     // The jacket's photo, a phone-sized JPEG (1200 × 1600): announced on the style, its bytes sent, completed.
     const body = photo(1200, 1600)
     const announced = await ok(P.manager, 'POST', '/files', { recordType: 'Style', recordId: G.betaStyle.id, kind: 'PHOTO', originalName: 'bx-200-front.jpg', contentType: 'image/jpeg', sizeBytes: body.length, sha256: sha256(body) }, 201)
@@ -357,7 +357,7 @@ describe('B-TH-102 golden flow TH-1a: the orders sheet of two customers, the swi
     const { job } = await ok(P.owner, 'POST', '/exports', { listKey: 'sales.orders', format: 'XLSX', query: 'rows=all', columns: EXPORT_COLUMNS, title: 'Orders', locale: 'en' }, 201)
     const office = await fileRows(job.id, (method, url) => ok(P.owner, method, url))
     expect(office.rows.map((row) => row.Number)).toEqual(expect.arrayContaining([G.betaPart.number, G.betaAll.number, 'SEED-SO-0001']))
-    expect(office.rows.find((row) => row.Number === G.betaPart.number)).toMatchObject({ Invoiced: 'Part', Picture: 'BX-200 Brand Beta city jacket (made up) (+1)' })
+    expect(office.rows.find((row) => row.Number === G.betaPart.number)).toMatchObject({ Invoiced: 'Part', Picture: 'BX-200 Brand Beta city mug (made up) (+1)' })
   })
 
   it('T00 the name scan: every answer and file the rep got holds nothing of Brand Beta', async () => {

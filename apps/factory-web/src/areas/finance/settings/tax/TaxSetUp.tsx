@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { isStepUpCancelled, useCoalesced, useLive, useStepUp } from '../../_shared/hooks'
-import { readProblem, romeToday } from '../../_shared/model'
+import { readProblem, companyToday } from '../../_shared/model'
 import { putDepthRules } from '../../invoices/test-mode/api'
 import { depthProblem, scoped, type DepthProblem } from '../../invoices/test-mode/depth'
 import { DepthStepUp } from '../../invoices/test-mode/view/DepthStepUp'
@@ -21,7 +21,7 @@ export function TaxSetUp({ companyId }: { companyId: string }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const can = useMemo(() => taxSetUpAbilitiesOf(session.permissions), [session.permissions])
-  const today = romeToday()
+  const today = companyToday()
   const [company, setCompany] = useState<{ value: CompanyTax | null; problem: string | null }>({ value: null, problem: null })
   const [codes, setCodes] = useState<{ value: TaxCodes | null; problem: string | null }>({ value: null, problem: null })
   const [rows, setRows] = useState<CodeRows>('current')

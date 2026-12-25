@@ -53,11 +53,11 @@ function Log({ model }: { model: HistoryModel }) {
   const locale = useLocale()
   const { read } = model
   return (
-    <div className="fw-pp fw-ps-window">
+    <div className="fw-pp fw-pset-window">
       <h1>{t('history.title')}</h1>
       <Card padded>
         {read.status === 'loading' ? (
-          <p className="fw-ps-hint" role="status">
+          <p className="fw-pset-hint" role="status">
             <Spinner size={14} /> {t('common.loading')}
           </p>
         ) : read.status === 'error' ? (

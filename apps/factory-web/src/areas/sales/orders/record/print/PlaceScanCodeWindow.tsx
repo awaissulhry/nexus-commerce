@@ -5,6 +5,7 @@ import { isApiError } from '../../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/context'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { readProblem, writeProblem } from '../../../../warehouse/shipments/model'
+import { refusedOf } from './refused'
 import { fileBytes, readPlacements, saveMeasurementPlacement, savePlacement, type Placement, type Placements } from './api'
 import { mayPrintOf, PRINT_NS } from './model'
 import { imageDrawn, pdfPageDrawn, type DrawnPage } from './page-image'
@@ -180,10 +181,9 @@ function Container({ open, onClose, companyId, orderId, atPiece, back, atPage = 
       else keep(withSaved(rows.current, row))
       setSavedNow(true)
     } catch (error) {
-      const said = writeProblem(error)
-      setProblem({ key: said.key, detail: said.detail ?? null })
+      setProblem(refusedOf(error))
       // A place someone moved meanwhile: read the places again (the version moved).
-      if (said.reload)
+      if (writeProblem(error).reload)
         readPlacements(api, orderId)
           .then((answer) => {
             keep(answer.placements)

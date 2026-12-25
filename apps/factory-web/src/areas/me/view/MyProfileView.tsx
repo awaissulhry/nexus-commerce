@@ -60,9 +60,9 @@ export function MyProfileView({ model, onAction, whereIWork, signedIn, myData }:
   const t = useT('me')
   return (
     <PhoneTouchProvider value>
-      <div className={`fw-me ${PHONE_TOUCH_CLASS}`}>
+      <div className={`fw-omine ${PHONE_TOUCH_CLASS}`}>
         <PageHeader title={t('title')} subtitle={t('subtitle', { name: model.person.displayName, email: model.person.email, tenant: model.tenant })} actions={myData} />
-        <div className="fw-me-cards">
+        <div className="fw-omine-cards">
           {/* B-W2b-F58: first while the person's roles wait for two-factor (the navigation's one row opens it). */}
           {model.authenticatorFirst && <AuthenticatorCardView model={model} onAction={onAction} />}
           <DisplayCard model={model} onAction={onAction} />
@@ -97,7 +97,7 @@ function DisplayCard({ model, onAction }: MyProfileViewProps) {
   const sample = `${formatNumber(1234.5, model.locale, { minimumFractionDigits: 2 })} · ${formatDateTime(model.session.createdAt, place)}`
   return (
     <Card header={t('display.title')} description={t('display.description')} headingLevel={2}>
-      <div className="fw-me-stack">
+      <div className="fw-omine-stack">
         <ProblemBanner problem={model.language?.problem} t={t} />
         <KeyValue
           labelCase="sentence"
@@ -105,7 +105,7 @@ function DisplayCard({ model, onAction }: MyProfileViewProps) {
             {
               label: t('display.language'),
               value: (
-                <span className="fw-me-inline">
+                <span className="fw-omine-inline">
                   <SegmentedControl
                     ariaLabel={t('display.language')}
                     size="sm"
@@ -184,13 +184,13 @@ function PasswordCardView({ model, onAction }: MyProfileViewProps) {
   return (
     <Card header={t('password.title')} description={t('password.description')} headingLevel={2} id="password">
       {card.state === 'closed' ? (
-        <div className="fw-me-stack">
+        <div className="fw-omine-stack">
           {card.done && (
             <Banner tone="success">
               {t('password.done')} {card.done.sessionsEnded > 0 ? t('password.ended', { count: card.done.sessionsEnded }) : ''}
             </Banner>
           )}
-          <div className="fw-me-actions">
+          <div className="fw-omine-actions">
             <Button onClick={() => onAction?.({ type: 'password-open' })}>{t('password.change')}</Button>
           </div>
         </div>
@@ -217,7 +217,7 @@ function PasswordForm({ card, model, onAction }: { card: Extract<MyProfileViewMo
     onAction?.({ type: 'password', current: values.current, password: values.password })
   }
   return (
-    <form method="post" className="fw-me-stack" onSubmit={submit} noValidate aria-busy={card.busy}>
+    <form method="post" className="fw-omine-stack" onSubmit={submit} noValidate aria-busy={card.busy}>
       <ProblemBanner problem={card.problem} t={t} />
       {/* The account's address, for the browser's password manager. */}
       <input type="email" name="email" autoComplete="username" value={model.person.email} readOnly hidden />
@@ -230,7 +230,7 @@ function PasswordForm({ card, model, onAction }: { card: Extract<MyProfileViewMo
       <Field label={t('password.repeat')} error={fields.text('confirmation')}>
         <PasswordInput ref={fields.bind('confirmation')} name="repeat-password" autoComplete="new-password" value={values.confirmation} onChange={(event) => change('confirmation', event.target.value)} />
       </Field>
-      <div className="fw-me-actions">
+      <div className="fw-omine-actions">
         <Button type="submit" variant="primary" disabled={card.busy}>
           {busyLabel(card.busy, t('password.submit'))}
         </Button>
@@ -267,11 +267,11 @@ function AuthenticatorBody({ model, onAction }: MyProfileViewProps) {
   switch (card.state) {
     case 'off':
       return (
-        <div className="fw-me-stack">
+        <div className="fw-omine-stack">
           <ProblemBanner problem={card.problem} t={t} />
           {card.turnedOff && <Banner tone="success">{t('authenticator.turnedOff')}</Banner>}
           {card.required && <Banner tone="warning">{t('authenticator.required')}</Banner>}
-          <div className="fw-me-actions">
+          <div className="fw-omine-actions">
             <Button variant="primary" disabled={card.busy} onClick={() => onAction?.({ type: 'totp-setup' })}>
               {busyLabel(card.busy, t('authenticator.setup'))}
             </Button>
@@ -284,7 +284,7 @@ function AuthenticatorBody({ model, onAction }: MyProfileViewProps) {
       return <RecoveryCodes codes={card.recoveryCodes} onAction={onAction} />
     case 'on':
       return (
-        <div className="fw-me-stack">
+        <div className="fw-omine-stack">
           {card.turnedOn && <Banner tone="success">{t('authenticator.turnedOn')}</Banner>}
           {card.replaced && <Banner tone="success">{t('authenticator.replaced')}</Banner>}
           {card.renewed && <Banner tone="success">{t('authenticator.renewed')}</Banner>}
@@ -293,9 +293,9 @@ function AuthenticatorBody({ model, onAction }: MyProfileViewProps) {
           <KeyValue labelCase="sentence" items={[{ label: t('authenticator.recoveryLeft'), value: String(card.recoveryCodesLeft) }]} />
           {/* gh-b-5: New recovery codes is everyone's way to more codes now, the required roles' too */}
           {card.recoveryCodesLeft <= RECOVERY_LOW && <Banner tone="warning">{t('authenticator.recoveryLow')}</Banner>}
-          {card.required && <p className="fw-me-note">{t('authenticator.requiredOn')}</p>}
+          {card.required && <p className="fw-omine-note">{t('authenticator.requiredOn')}</p>}
           {/* gh-b-5 (design shell.profile two-factor): Replace authenticator · New recovery codes, each after a fresh code */}
-          <div className="fw-me-actions">
+          <div className="fw-omine-actions">
             <Button disabled={card.busy} onClick={() => onAction?.({ type: 'totp-replace' })}>
               {t('authenticator.replace')}
             </Button>
@@ -322,7 +322,7 @@ function AuthenticatorBody({ model, onAction }: MyProfileViewProps) {
 function PutKeyIntoApp({ uri, secret, replace }: { uri: string; secret: string; replace: boolean }) {
   const t = useT('me')
   const link = (
-    <div className="fw-me-actions">
+    <div className="fw-omine-actions">
       <a className="nds-btn primary" href={uri}>
         {t('authenticator.openApp')}
       </a>
@@ -331,13 +331,13 @@ function PutKeyIntoApp({ uri, secret, replace }: { uri: string; secret: string; 
   return (
     <>
       {!replace && (
-        <div className="fw-me-stack fw-me-onphone">
-          <p className="fw-me-step">{t('authenticator.open')}</p>
+        <div className="fw-omine-stack fw-omine-onphone">
+          <p className="fw-omine-step">{t('authenticator.open')}</p>
           {link}
         </div>
       )}
-      <p className={replace ? 'fw-me-step' : 'fw-me-step fw-me-offphone'}>{t('authenticator.scan')}</p>
-      <div className={replace ? 'fw-me-qr' : 'fw-me-qr fw-me-qr-key'}>
+      <p className={replace ? 'fw-omine-step' : 'fw-omine-step fw-omine-offphone'}>{t('authenticator.scan')}</p>
+      <div className={replace ? 'fw-omine-qr' : 'fw-omine-qr fw-omine-qr-key'}>
         <QrCode
           value={uri}
           code={groupedSecret(secret)}
@@ -346,8 +346,8 @@ function PutKeyIntoApp({ uri, secret, replace }: { uri: string; secret: string; 
           labels={{ copy: t('qr.copy'), copied: t('qr.copied'), copyFailed: t('qr.copyFailed'), loading: t('qr.loading'), tooLong: t('qr.tooLong') }}
         />
       </div>
-      <div className={replace ? 'fw-me-stack fw-me-touch' : 'fw-me-stack fw-me-touch fw-me-offphone'}>
-        <p className="fw-me-step">{t(replace ? 'authenticator.openNew' : 'authenticator.openHere')}</p>
+      <div className={replace ? 'fw-omine-stack fw-omine-touch' : 'fw-omine-stack fw-omine-touch fw-omine-offphone'}>
+        <p className="fw-omine-step">{t(replace ? 'authenticator.openNew' : 'authenticator.openHere')}</p>
         {link}
       </div>
     </>
@@ -382,11 +382,11 @@ function SetupForm({ card, model, onAction }: { card: Extract<MyProfileViewModel
   }
   const held = card.busy ? t('busy') : null
   return (
-    <form method="post" className="fw-me-stack" onSubmit={submit} noValidate aria-busy={card.busy}>
+    <form method="post" className="fw-omine-stack" onSubmit={submit} noValidate aria-busy={card.busy}>
       <ProblemBanner problem={wrongCode ? null : card.problem} t={t} />
       {card.replace && <Banner tone="info">{t('authenticator.replaceBody')}</Banner>}
       {card.key ? <PutKeyIntoApp uri={card.key.otpauthUri} secret={card.key.secret} replace={card.replace === true} /> : null}
-      <p className="fw-me-step">{t(card.key ? 'authenticator.enter' : 'authenticator.enterBack')}</p>
+      <p className="fw-omine-step">{t(card.key ? 'authenticator.enter' : 'authenticator.enterBack')}</p>
       {/* The DS CodeInput holds ONE real input under its boxes: the form's focus rules reach it through this wrapper. */}
       <div ref={(node) => fields.bind('code')(node?.querySelector('input') ?? null)}>
         <CodeInput
@@ -404,7 +404,7 @@ function SetupForm({ card, model, onAction }: { card: Extract<MyProfileViewModel
           labels={ds.codeInput}
         />
       </div>
-      <div className="fw-me-actions">
+      <div className="fw-omine-actions">
         <Button type="submit" variant="primary" heldReason={held}>
           {t(card.replace ? 'authenticator.replaceConfirm' : 'authenticator.confirm')}
         </Button>
@@ -434,18 +434,18 @@ function RecoveryCodes({ codes, onAction }: { codes: readonly string[]; onAction
     )
   }
   return (
-    <div className="fw-me-stack">
+    <div className="fw-omine-stack">
       <Banner tone="warning" title={t('authenticator.codesTitle')}>
         {t('authenticator.codesBody')}
       </Banner>
-      <ol className="fw-me-codes" aria-label={t('authenticator.codesTitle')}>
+      <ol className="fw-omine-codes" aria-label={t('authenticator.codesTitle')}>
         {codes.map((code) => (
           <li key={code}>
             <code>{code}</code>
           </li>
         ))}
       </ol>
-      <div className="fw-me-actions">
+      <div className="fw-omine-actions">
         <Button onClick={copyAll}>{t(copy === 'copied' ? 'authenticator.copied' : 'authenticator.copy')}</Button>
         <Button variant="primary" onClick={() => onAction?.({ type: 'codes-saved' })}>
           {t('authenticator.codesDone')}
@@ -470,9 +470,9 @@ function DisableForm({ card, model, onAction }: { card: Extract<MyProfileViewMod
     onAction?.({ type: 'totp-disable', password })
   }
   return (
-    <form method="post" className="fw-me-stack" onSubmit={submit} noValidate aria-busy={card.busy}>
+    <form method="post" className="fw-omine-stack" onSubmit={submit} noValidate aria-busy={card.busy}>
       <ProblemBanner problem={card.problem} t={t} />
-      <p className="fw-me-note">{t('authenticator.disableBody')}</p>
+      <p className="fw-omine-note">{t('authenticator.disableBody')}</p>
       <input type="email" name="email" autoComplete="username" value={model.person.email} readOnly hidden />
       <Field label={t('password.title')} error={fields.text('password')}>
         <PasswordInput
@@ -486,7 +486,7 @@ function DisableForm({ card, model, onAction }: { card: Extract<MyProfileViewMod
           }}
         />
       </Field>
-      <div className="fw-me-actions">
+      <div className="fw-omine-actions">
         <Button type="submit" variant="danger" disabled={card.busy}>
           {busyLabel(card.busy, t('authenticator.disableSubmit'))}
         </Button>
@@ -506,7 +506,7 @@ function SessionCard({ model, onAction }: MyProfileViewProps) {
   const when = (value: string): ReactNode => formatDateTime(value, place)
   return (
     <Card header={t('sessions.title')} description={t('sessions.description')} headingLevel={2} id="sessions" headerAction={<Tag tone="info">{t('sessions.thisDevice')}</Tag>}>
-      <div className="fw-me-stack">
+      <div className="fw-omine-stack">
         <ProblemBanner problem={model.signOut?.problem} t={t} />
         <KeyValue
           labelCase="sentence"
@@ -516,8 +516,8 @@ function SessionCard({ model, onAction }: MyProfileViewProps) {
             { label: t('sessions.absolute'), value: when(model.session.absoluteExpiresAt) },
           ]}
         />
-        <p className="fw-me-note">{t('sessions.others')}</p>
-        <div className="fw-me-actions">
+        <p className="fw-omine-note">{t('sessions.others')}</p>
+        <div className="fw-omine-actions">
           <Button disabled={model.signOut?.busy} onClick={() => onAction?.({ type: 'sign-out' })}>
             {busyLabel(model.signOut?.busy, t('sessions.signOut'))}
           </Button>

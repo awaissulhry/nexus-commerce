@@ -48,6 +48,8 @@ export interface StyleAbilities {
    * compliance.certificates.view OR product.compliance.view (Sales); the tab's links into the Compliance area stay complianceView.
    */
   complianceTab: boolean
+  /** Add the product's certificate (compliance.certificates.manage). */
+  certificates: boolean
   /** Upload a signed DoC or leaflet (compliance.declarations.manage and files.upload). */
   declarations: boolean
   /** A draft revision names its garment label (compliance.labels.manage). */
@@ -105,6 +107,7 @@ export function abilitiesOf(permissions: readonly string[]): StyleAbilities {
     costView: has('costing.view'),
     complianceView: has('compliance.certificates.view'),
     complianceTab: has('compliance.certificates.view') || has('product.compliance.view'), // owb-b-f1d
+    certificates: has('compliance.certificates.manage'),
     declarations: has('compliance.declarations.manage') && has('files.upload'),
     labels: has('compliance.labels.manage'),
     materials: has('product.materials.view'),

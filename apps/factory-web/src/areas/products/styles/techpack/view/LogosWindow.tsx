@@ -83,22 +83,22 @@ export function LogosBody({ model, pictures, actions }: { model: LogosModel; pic
   const view = read.status === 'ready' ? read.value : null
   const editable = view?.mayEdit ?? false
   return (
-      <div className="fw-tf-win fw-tf-logobody">
-        <div className="fw-tf-logopics">
+      <div className="fw-tpface-win fw-tpface-logobody">
+        <div className="fw-tpface-logopics">
           {(['FRONT', 'BACK'] as const).map((side) => {
             const picture = side === 'FRONT' ? pictures.front : pictures.back
             const marks = (view?.rows ?? []).filter((row) => row.place?.view === side).map((row) => ({ letter: row.letter, x: row.place!.x, y: row.place!.y }))
             const word = t(`techpack.face.pics.${side}`)
             return (
-              <div key={side} className="fw-tf-mini">
+              <div key={side} className="fw-tpface-mini">
                 <PinStage src={picture ? pictureSrc(picture) : null} alt={t('techpack.face.pics.alt', { side: word })} pins={[]} marks={marks} className="mini" />
-                <b className="fw-tf-small">{word}</b>
+                <b className="fw-tpface-small">{word}</b>
               </div>
             )
           })}
-          <p className="fw-tf-small fw-tf-span">{t('techpack.face.logos.picsNote')}</p>
+          <p className="fw-tpface-small fw-tpface-span">{t('techpack.face.logos.picsNote')}</p>
         </div>
-        <div className="fw-tf-logolist">
+        <div className="fw-tpface-logolist">
           {read.status === 'loading' ? (
             <PartReading rows={3} />
           ) : read.status === 'error' ? (
@@ -116,18 +116,18 @@ export function LogosBody({ model, pictures, actions }: { model: LogosModel; pic
               {!editable && view.held ? <Quiet>{view.held}</Quiet> : null}
               {view.rows.length ? view.rows.map((row) => <LogoCard key={row.id} row={row} view={view} editable={editable} actions={actions} />) : <Quiet>{t('techpack.face.logos.none')}</Quiet>}
               {editable ? (
-                <div className="fw-tf-logoadd">
+                <div className="fw-tpface-logoadd">
                   <Button size="sm" heldReason={model.busy ? t('techpack.held.busy') : null} onClick={() => actions?.onAdd?.()}>
                     <Plus size={14} aria-hidden /> {t('techpack.face.logos.add')}
                   </Button>
-                  <span className="fw-tf-small">{t('techpack.face.logos.addNote')}</span>
+                  <span className="fw-tpface-small">{t('techpack.face.logos.addNote')}</span>
                 </div>
               ) : null}
               {view.out.length ? (
-                <div className="fw-tf-outs">
-                  <b className="fw-tf-small">{t('techpack.face.logos.outs')}</b>
+                <div className="fw-tpface-outs">
+                  <b className="fw-tpface-small">{t('techpack.face.logos.outs')}</b>
                   {view.out.map((row) => (
-                    <div key={row.id} className="fw-tf-outrow">
+                    <div key={row.id} className="fw-tpface-outrow">
                       <span>{row.name?.trim() || t('techpack.face.logos.outNoName')}</span>
                       {editable ? (
                         <Button size="sm" onClick={() => actions?.onPutBack?.(row.id)}>
@@ -141,7 +141,7 @@ export function LogosBody({ model, pictures, actions }: { model: LogosModel; pic
             </>
           ) : null}
           {model.said ? (
-            <p className="fw-tf-said" role="status">
+            <p className="fw-tpface-said" role="status">
               {t(model.said.key, model.said.params)}
             </p>
           ) : null}
@@ -179,25 +179,25 @@ function LogoCard({ row, view, editable, actions }: { row: ArtworkRow; view: Art
     if (value !== was) actions?.onPatch?.(row.id, side === 'width' ? { widthMm: value } : { heightMm: value })
   }
   return (
-    <div className={`fw-tf-logo${gap ? ' is-gap' : ''}`}>
-      <div className="fw-tf-logoh">
-        <span className="fw-tf-mk">{letter}</span>
+    <div className={`fw-tpface-logo${gap ? ' is-gap' : ''}`}>
+      <div className="fw-tpface-logoh">
+        <span className="fw-tpface-mk">{letter}</span>
         <b>{t('techpack.face.logos.logo', { letter })}</b>
         {gap ? <Tag tone="warning">{t('techpack.face.logos.notComplete')}</Tag> : null}
-        <span className="fw-tf-grow" />
+        <span className="fw-tpface-grow" />
         {editable ? (
           <Button size="sm" variant="quiet" aria-label={t('techpack.face.logos.takeOut', { letter })} onClick={() => actions?.onTakeOut?.(row.id)}>
             <X size={15} aria-hidden />
           </Button>
         ) : null}
       </div>
-      <div className="fw-tf-logof">
-        <div className="fw-tf-f2">
+      <div className="fw-tpface-logof">
+        <div className="fw-tpface-f2">
           <Field label={t('techpack.face.logos.what')}>
             <Input value={nameText} maxLength={ARTWORK_LIMITS.name} placeholder={t('techpack.face.logos.whatPh')} aria-label={t('techpack.face.logos.whatAria', { letter })} disabled={!editable} onChange={(event) => setName(event.target.value)} onBlur={() => nameText.trim() !== (row.name ?? '') && actions?.onPatch?.(row.id, { name: nameText.trim() || null })} />
           </Field>
         </div>
-        <div className="fw-tf-f2">
+        <div className="fw-tpface-f2">
           <Field label={t('techpack.face.logos.where')}>
             <Select value={row.place?.key ?? ''} aria-label={t('techpack.face.logos.whereAria', { letter })} disabled={!editable} onChange={(event) => actions?.onPatch?.(row.id, { place: event.target.value || null })}>
               <option value="">{t('techpack.face.logos.wherePh')}</option>

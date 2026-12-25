@@ -80,6 +80,7 @@ export async function setBidRuleArchived(id: string, archived: boolean, actor: A
   if (archived) {
     const queued = await prisma.advertisingActionLog.findMany({
       where: { userId: { in: [`automation:${id}`, `automation:automation:${id}`] }, amazonResponseStatus: 'PENDING', outboundQueueId: { not: null } },
+      orderBy: { createdAt: 'desc' }, // the newest first: an older one of the same field stands under it
       select: { outboundQueueId: true },
     })
     const { cancelPendingMutation } = await import('../ads-mutation.service.js')

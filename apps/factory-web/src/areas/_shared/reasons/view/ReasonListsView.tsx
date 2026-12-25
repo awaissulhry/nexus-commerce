@@ -153,7 +153,7 @@ function Editor({ model, actions }: { model: ReasonListsModel; actions?: ReasonL
       const swatch = SWATCHES.find((entry) => entry.hex.toLowerCase() === (data.colour ?? '').toLowerCase())
       const words = `${data.icon ? t(`icon.${data.icon}`) : t('look.noIcon')} · ${swatch ? t(`colour.${swatch.name}`) : t('look.noColour')}`
       const glyph = (
-        <span className="fw-reasons-look">
+        <span className="fw-reasons-look" title={words}>
           <TagGlyph icon={data.icon} color={data.colour} size={16} />
           <span className="fw-reasons-sub">{words}</span>
         </span>

@@ -10,6 +10,7 @@ import { zoneOf } from '../ddt/store'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { addressUseProblem } from '@nexus/factory-domain/parties/address-approval'
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
+import { waitsForCreditOnly } from '@nexus/factory-domain/shipping/holds/holds'
 import { carrierNameFor } from '@nexus/factory-domain/shipping/labels/labels'
 import { lineProblems, lineQuantityProblems, shipmentMachine, type ShipmentStatus, type TransportBy } from '@nexus/factory-domain/shipping/shipments'
 // B-OP-040 (order page N6, lines-derived): several orders of one customer (on since B-OP-047).
@@ -244,7 +245,7 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
         package: { select: { id: true, customerSeq: true } },
         salesOrder: { select: { number: true, currency: true, party: { select: { legalName: true, tradeName: true } } } },
         // owr-s3-fin2 (finish audit rows 24, 25; prototype ship.js:136-140 shRow): a hold in force, where it goes, its dates
-        holds: { where: { releasedAt: null }, select: { id: true }, take: 1 },
+        holds: { where: { releasedAt: null }, select: { reason: true, placedById: true } },
         warehouseLeg: { select: { arrivedAt: true, forwardedAt: true, warehouse: { select: { name: true } } } },
         warehouseParts: { where: { takenBackAt: null }, select: { id: true }, take: 1 },
         shipToAddressId: true,
@@ -339,6 +340,7 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
       transportEvidence: row.transportEvidence,
       // owr-s3-fin2 (finish audit rows 24, 25; ship.js:136-140): a hold in force, the dates, the leg to our warehouse, straight to the brand's customer
       held: row.holds.length > 0,
+      waitsForCredit: waitsForCreditOnly(row.holds.map((hold) => ({ reason: hold.reason, bySystem: hold.placedById === null }))),
       deliveredAt: at(row.deliveredAt),
       expectedDeliveryAt: at(row.expectedDeliveryAt),
       leg: row.warehouseLeg ? { warehouseName: row.warehouseLeg.warehouse.name, state: legStateOf(row.warehouseLeg), apart: row.warehouseParts.length > 0, arrivedAt: at(row.warehouseLeg.arrivedAt), forwardedAt: at(row.warehouseLeg.forwardedAt) } : null,

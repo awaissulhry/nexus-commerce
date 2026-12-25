@@ -7,6 +7,7 @@ import { Button, InfoTip } from '@nexus/ui/primitives'
 import { BASKET_BOARD_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
 import { departmentToneClass } from '../../../../lib/department/model'
 import { useT } from '../../../../lib/i18n/provider'
+import { EmptyStart } from '../../../../lib/empty/EmptyStart'
 import { ListFilterBar, useNoRows } from '../../../../list-frame/filters/ListFilterBar'
 import { listFilter } from '../../../../list-frame/filters/model'
 import { ProductionTabs } from '../../_shared/view/ProductionTabs'
@@ -32,6 +33,8 @@ export interface BoardModel {
   readonly problem: string | null
   /** N33: the filter bar's term. */
   readonly f: string
+  /** The orders, for who may read them: a board without a basket leads there. */
+  readonly ordersHref?: string | null
 }
 
 export interface BoardActions {
@@ -72,7 +75,9 @@ export function BoardView({ model, actions }: { model: BoardModel; actions: Boar
 
       {model.state === 'loading' ? <p className="fw-bb-muted">{t('board.loading')}</p> : null}
 
-      {instead ?? (model.state === 'ready' ? (
+      {instead ?? (model.state === 'ready' && model.f === '' && model.columns.every((column) => column.cards.length === 0) ? (
+        <EmptyStart title={t('board.none.title')} line={t('board.none.line')} press={model.ordersHref ? { words: t('board.none.orders'), href: model.ordersHref } : null} />
+      ) : model.state === 'ready' ? (
         <div className="fw-bb-board" role="list" aria-label={t('board.label')} style={{ '--fw-bb-cols': model.columns.length } as CSSProperties}>
           {model.columns.map((column) => (
             <section key={column.key} className={`fw-bb-col ${departmentToneClass(column.department ? column.department.tone : 'emerald')}`} role="listitem" aria-label={column.department ? `${column.department.no} ${column.department.shortName}` : t('column.ready')}>

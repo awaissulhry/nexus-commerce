@@ -71,7 +71,7 @@ function Sheet({ model }: { model: LaySheetModel }) {
         ) : model.problem ? (
           <EmptyState title={t('sheet.failed')} description={t(model.problem)} />
         ) : (
-          <p className="fw-ct-hint" role="status">
+          <p className="fw-cutting-hint" role="status">
             <Spinner size={14} /> {t('sheet.reading')}
           </p>
         )}
@@ -96,7 +96,7 @@ function Sheet({ model }: { model: LaySheetModel }) {
       {order.status === 'CANCELLED' && <Banner tone="warning" title={t('sheet.cancelled')} />}
       {order.kind === 'LEATHER' ? (
         <PrintSection title={t('sheet.leather')}>
-          <div className="fw-ct-sheet">
+          <div className="fw-cutting-sheet">
             <Ticket record={record} lay={null} language={language} company={model.company} />
             <Lines record={record} lay={null} />
           </div>
@@ -106,8 +106,8 @@ function Sheet({ model }: { model: LaySheetModel }) {
       ) : (
         lays.map((lay) => (
           <PrintSection key={lay.id} title={t('sheet.layTitle', { seq: lay.seq, of: liveLays(record).length, plies: lay.plies })}>
-            <div className="fw-ct-sheet">
-              <div className="fw-ct-sheet-head">
+            <div className="fw-cutting-sheet">
+              <div className="fw-cutting-sheet-head">
                 <Ticket record={record} lay={lay} language={language} company={model.company} />
                 <KeyValue
                   columns={2}
@@ -125,7 +125,7 @@ function Sheet({ model }: { model: LaySheetModel }) {
                 />
               </div>
               <section aria-label={t('sheet.rolls')}>
-                <h3 className="fw-ct-h3">{t('sheet.rolls')}</h3>
+                <h3 className="fw-cutting-h3">{t('sheet.rolls')}</h3>
                 <SummaryTable
                   // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
                   stackOnPhone
@@ -139,7 +139,7 @@ function Sheet({ model }: { model: LaySheetModel }) {
                     ...[1, 2].map((n) => ({ id: `blank-${n}`, cells: ['', '', '', '', '', '', '', '', ''] })),
                   ]}
                 />
-                <p className="fw-ct-hint">{t('sheet.rule')}</p>
+                <p className="fw-cutting-hint">{t('sheet.rule')}</p>
               </section>
               <KeyValue
                 columns={3}
@@ -158,7 +158,7 @@ function Sheet({ model }: { model: LaySheetModel }) {
           </PrintSection>
         ))
       )}
-      <p className="fw-ct-hint">{t('sheet.footer')}</p>
+      <p className="fw-cutting-hint">{t('sheet.footer')}</p>
     </PrintView>
   )
 }
@@ -169,9 +169,9 @@ function Ticket({ record, lay, language, company }: { record: CutOrderRecord; la
   const facts = ticketFacts(record, lay, language, company)
   const lines = ticketLines(facts)
   return (
-    <div className="fw-ct-sheet-ticket">
+    <div className="fw-cutting-sheet-ticket">
       <LabelPreview layout={ticketLayout(lines, facts.code)} scale={3} codeLabel={(value) => t('tickets.code', { code: value })} />
-      {!facts.code && <p className="fw-ct-hint">{t('sheet.noTicket')}</p>}
+      {!facts.code && <p className="fw-cutting-hint">{t('sheet.noTicket')}</p>}
     </div>
   )
 }
@@ -181,7 +181,7 @@ function Lines({ record, lay }: { record: CutOrderRecord; lay: LayView | null })
   const t = useT(ORDERS_NAMESPACE)
   return (
     <section aria-label={t('lines.title')}>
-      <h3 className="fw-ct-h3">{t('lines.title')}</h3>
+      <h3 className="fw-cutting-h3">{t('lines.title')}</h3>
       <SummaryTable
         stackOnPhone
         label={t('lines.title')}

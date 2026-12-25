@@ -9,7 +9,7 @@ import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permi
 import { PORTAL_APPROVE, PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
 import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ASKABLE_KINDS, isTaskFor } from '@nexus/factory-domain/portal/tasks/rules'
 import type { PartnerTaskKind } from '@nexus/factory-domain/portal/tasks/kinds'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
@@ -31,6 +31,7 @@ import { orderDesignRecords } from './design-records'
 import type { Reader } from './store'
 import { priceFactsOf, priceRecordOf } from '../order-price/facts'
 import { waitingForMeasuresOnly } from '../orders-depth/approval'
+import { groupToday, type GroupToday } from '../../../core/today'
 
 /**
  * N14 (owner round 2026-12-17, Session 3 PR 2): what waits on each order, and for whom — the ONE read behind both order lists, both
@@ -188,7 +189,7 @@ export async function orderWaitsOf(db: Reader, reader: WaitsReader, ids: { reado
     const scope = scopeOf.get(ask.orderId)
     if (scope && reader.hearsFloor?.(ask, scope)) add(ask.orderId, scope.partyId, { kind: 'FLOOR_ASK', since: ask.since, door: { to: 'FLOOR_ASK', id: ask.callId }, what: ask.about })
   }
-  if (open.some((row) => reader.seesMoney(row))) await paymentsThatWait(db, orderIds, add, businessDate(now))
+  if (open.some((row) => reader.seesMoney(row))) await paymentsThatWait(db, orderIds, add, await groupToday(db, now))
 
   for (const [id, list] of facts) if (list.length > 0) out.set(id, waitRowsOf(reader.side, list, now))
   return out
@@ -372,9 +373,9 @@ async function labelsThatWait(db: Reader, orderIds: readonly string[], add: Add)
  * End check (walk T4, T10): a request is asked only while its step is due now (paymentAskedNow: the Money tab's rule), and "I paid" stays
  * ours once RECORDED while the request it names is still open (noticeWaits; DISMISSED gives the turn back).
  */
-async function paymentsThatWait(db: Reader, orderIds: readonly string[], add: Add, today: BusinessDate): Promise<void> {
+async function paymentsThatWait(db: Reader, orderIds: readonly string[], add: Add, today: GroupToday): Promise<void> {
   if (orderIds.length === 0) return
-  const requests = await db.depositRequest.findMany({ where: { orderId: { in: [...orderIds] }, status: 'OPEN' }, select: { id: true, orderId: true, partyId: true, amount: true, dueDate: true, createdAt: true, milestones: { select: { id: true, kind: true } } } })
+  const requests = await db.depositRequest.findMany({ where: { orderId: { in: [...orderIds] }, status: 'OPEN' }, select: { id: true, companyId: true, orderId: true, partyId: true, amount: true, dueDate: true, createdAt: true, milestones: { select: { id: true, kind: true } } } })
   const openSteps = new Set(requests.flatMap((row) => [row.id, ...row.milestones.map((milestone) => milestone.id)]))
   const read = await db.paymentNotice.findMany({ where: { salesOrderId: { in: [...orderIds] }, state: { in: ['OPEN', 'RECORDED'] } }, select: { id: true, salesOrderId: true, partyId: true, depositRequestId: true, milestoneId: true, state: true, createdAt: true } })
   const notices = read.filter((row) => {
@@ -386,7 +387,7 @@ async function paymentsThatWait(db: Reader, orderIds: readonly string[], add: Ad
   const paidOf = await paidOnDeposits(db, requests.map((row) => row.id))
   for (const row of requests) {
     if (said.has(row.id) || row.milestones.some((milestone) => said.has(milestone.id))) continue
-    if (!paymentAskedNow({ amount: row.amount, paid: Math.min(row.amount, paidOf.get(row.id) ?? 0), due: dayOf(row.dueDate) }, today)) continue
+    if (!paymentAskedNow({ amount: row.amount, paid: Math.min(row.amount, paidOf.get(row.id) ?? 0), due: dayOf(row.dueDate) }, today.of(row.companyId))) continue
     add(row.orderId, row.partyId, { kind: row.milestones.some((milestone) => milestone.kind === 'BEFORE_SHIPPING') ? 'REST' : 'DEPOSIT', since: row.createdAt, due: endOfDay(row.dueDate), door: { to: 'PAYMENT', id: row.id } })
   }
 }

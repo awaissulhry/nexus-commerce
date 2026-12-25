@@ -24,6 +24,15 @@
   }
 }
 
+/* The two words of the switch stand whole in their column: closer to each other, and one under the other where it is still too narrow. */
+.fw-cpw .nds-summary-table .nds-seg {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.fw-cpw .nds-summary-table .nds-seg-opt {
+  padding-inline: var(--nds-space-8);
+}
+
 .fw-cpw-line,
 .fw-cpw-value {
   display: flex;

@@ -450,6 +450,8 @@ model GarmentSerial {
   repairOrders         RepairOrder[]         @relation("RepairOrderGarmentSerial")
   serviceCases         ServiceCase[]         @relation("ServiceCaseGarmentSerial")
   productSafetyReports ProductSafetyReport[] @relation("ProductSafetyReportGarmentSerial")
+  // The stock moves that somebody named it in (inventory.prisma).
+  stockMoves           StockMove[]           @relation("StockMoveGarment")
 
   @@unique([tenantId, serial])
   // W2b leather.prisma (wave 12/16): the target of a protector lot's reference: a serial of the row's own work order.

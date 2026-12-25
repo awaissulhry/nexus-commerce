@@ -8,6 +8,7 @@ import { cleanFileName } from '../../../platform/files/rules'
 import { ruleFor } from '../../quality/lab/read'
 import { processLabResults } from '../../quality/lab/results-store'
 import { decimalOrNull, type Reader } from '../../quality/lab/store'
+import { companyZone } from '../../../core/zones'
 
 /**
  * What opening-stock rows name, read for the domain's judgement (factory-domain inventory/opening/rules): the import's
@@ -33,6 +34,7 @@ const decimalText = (value: { toString(): string } | null): string | null => (va
 
 export async function readOpeningFacts(client: Reader, rows: readonly RowValues[], options: FactsOptions): Promise<OpeningFacts[]> {
   const { companyId, today } = options
+  const zone = await companyZone(client, companyId)
   const day = new Date(`${today}T00:00:00.000Z`)
   const sites = await client.site.findMany({ where: { companyId, code: { in: codes(rows, 'site') }, status: 'ACTIVE' }, select: { id: true, code: true, companyId: true } })
   const locations = await client.location.findMany({ where: { siteId: { in: sites.map((site) => site.id) }, code: { in: codes(rows, 'location') } }, select: { id: true, siteId: true, code: true, status: true } })
@@ -108,7 +110,7 @@ export async function readOpeningFacts(client: Reader, rows: readonly RowValues[
       supplierId: row.supplierId,
       dyeBatch: row.dyeBatch,
       shade: row.shade,
-      receivedDay: row.receivedAt ? businessDate(row.receivedAt) : null,
+      receivedDay: row.receivedAt ? businessDate(row.receivedAt, zone) : null,
       qualityStatus: row.qualityStatus,
       requiresCrViTest: row.requiresCrViTest,
       crViStatus: row.crViStatus,

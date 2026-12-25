@@ -2,7 +2,6 @@ import { dayWords } from '@nexus/factory-domain/accounting/periods'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { payableOf } from '@nexus/factory-domain/payables/proposal/rules'
 import { asksTogether, lineBeside, samePayment, type LineBeside, type LineLeft, type LinePays } from '@nexus/factory-domain/payables/to-pay/rules'
 import { PAYABLES_PAY } from '@nexus/factory-domain/payables/permissions'
@@ -17,6 +16,7 @@ import { lockCredits, openCreditsOf, putCreditsBack, transferOf } from '../pay-w
 import { dayOf, invoiceInCommand, RECORD, type InvoiceRow } from '../store'
 import { bankSaysOf, namesSupplierInvoice } from './bank-says'
 import { putClaimsBack, wentOutFor } from './claims'
+import { groupToday } from '../../../core/today'
 
 /**
  * A line of the bank accepted for a supplier's invoice IS its payment: the invoice is paid in the same command, on the day and with the words of
@@ -125,11 +125,11 @@ const inApprovedList = async (db: Pick<CommandTools, 'tx'>['tx'], invoiceId: str
 export async function lineLeftOut(tools: Pick<CommandTools, 'tx'>, context: OfficeContext, invoiceIds: readonly string[], line: LineFacts): Promise<{ readonly number: string; readonly why: LineLeft } | null> {
   const { invoices, beside } = await besideOf(tools, invoiceIds, line)
   if (beside !== 'FITS') return { number: numbersOf(invoices), why: 'AMOUNT' }
-  const today = businessDate(serverClock.now())
+  const days = await groupToday(tools.tx, serverClock.now())
   const value = line.valueOn?.toISOString().slice(0, 10) ?? null
   for (const invoice of invoices) {
     if (invoice.status !== 'APPROVED' || !can(actorOf(context), PAYABLES_PAY, { companyId: invoice.companyId, partyId: invoice.partyId }) || (await inApprovedList(tools.tx, invoice.id))) continue
-    const { paidOn } = paidWithLine(invoice, { day: value !== null && value <= today ? value : line.bookedOn.toISOString().slice(0, 10), reference: line.bankReference })
+    const { paidOn } = paidWithLine(invoice, { day: value !== null && value <= days.of(invoice.companyId) ? value : line.bookedOn.toISOString().slice(0, 10), reference: line.bankReference })
     if (await periodLockPreview(tools.tx, { companyId: invoice.companyId, day: paidOn, refused: '' })) return { number: numbersOf(invoices), why: 'CLOSED_MONTH' }
   }
   return null

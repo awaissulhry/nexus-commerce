@@ -21,12 +21,23 @@
   min-width: 0;
 }
 
+/* In a card's own table a row grows with its words: the second line is said whole. */
+.nds-summary-table .fw-ncr-r-sub {
+  white-space: normal;
+}
+
 .fw-ncr-r-row {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-6);
   min-width: 0;
+  max-width: 100%;
+}
+
+.fw-ncr-r-row > .nds-field {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .fw-ncr-r-qty {
@@ -103,4 +114,14 @@
 
 .fw-ncr-cost-words input {
   width: 100%;
+}
+
+/* A file by its name: a long name goes on more lines, inside the card. */
+.fw-ncr-r-files .nds-btn {
+  height: auto;
+  min-height: var(--nds-control-h-sm);
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
 }

@@ -232,7 +232,14 @@ function ShipmentsList({ model, actions }: { model: ShipmentsListModel; actions?
       if (data.shippedAt) return <span className="fw-sh-cell-sub">{t('list.shippedAt', { date: formatDate(data.shippedAt, { locale }) })}</span>
       if (data.cancelledAt) return <span className="fw-sh-cell-sub">{t('list.cancelledAt', { date: formatDate(data.cancelledAt, { locale }) })}</span>
       const card = model.cards?.find((entry) => entry.shipments > 0 && entry.cutOff && entry.key === (data.transportBy === 'CARRIER' ? (data.carrierCode ?? 'none') : data.transportBy))
-      return card?.cutOff ? <Countdown to={card.cutOff.at} label={(left) => t('cutoff.left', { left, time: card.cutOff!.time })} doneLabel={t('cutoff.passed', { time: card.cutOff.time })} /> : <span className="fw-sh-muted">{t('list.noCutOff')}</span>
+      return card?.cutOff ? (
+        // The column cuts a long line with "…": the pointer over it says the words of that moment whole.
+        <span className="fw-sh-cutoff-left" onPointerEnter={(event) => (event.currentTarget.title = event.currentTarget.innerText)}>
+          <Countdown to={card.cutOff.at} label={(left) => t('cutoff.left', { left, time: card.cutOff!.time })} doneLabel={t('cutoff.passed', { time: card.cutOff.time })} />
+        </span>
+      ) : (
+        <span className="fw-sh-muted">{t('list.noCutOff')}</span>
+      )
     }
     // B-W2b-412 (design sh-grid "Export (W2b)"): outside the EU the goods need export papers (the Export tab).
     const ExportCell = ({ data }: ICellRendererParams<ShipmentRow>) => {

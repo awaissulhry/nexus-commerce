@@ -1,4 +1,3 @@
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { Issue } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { RowIssue } from '@nexus/factory-domain/imports/importer'
@@ -11,6 +10,7 @@ import type { ImportAdapter } from '../../../platform/imports/registry'
 import { asksEveryCustomer } from '../../../platform/imports/who'
 import { importedLines, readOpeningFacts } from './facts'
 import { postOpeningLine } from './post'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The opening stock import's adapter (factory-domain inventory/opening; platform/imports; B-W1-35, SCM-288, QHS-029):
@@ -66,7 +66,7 @@ export const openingStockImportAdapter: ImportAdapter = Object.freeze({
     const facts = await readOpeningFacts(
       client,
       fresh.map((row) => row.values),
-      { tenantId: company.tenantId, companyId, today: businessDate(serverClock.now()), reaches: (site) => can(actor, INVENTORY_OPENING_IMPORT, { companyId: site.companyId, siteId: site.id }) },
+      { tenantId: company.tenantId, companyId, today: await companyDay(client, companyId, serverClock.now()), reaches: (site) => can(actor, INVENTORY_OPENING_IMPORT, { companyId: site.companyId, siteId: site.id }) },
     )
     const group = lotGroupProblems(fresh)
     const answers = new Map(fresh.map((row, index) => [row, [...planOpeningRow(row.values, facts[index]!).problems, ...group[index]!] as RowIssue[]]))

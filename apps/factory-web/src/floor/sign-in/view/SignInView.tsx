@@ -44,6 +44,10 @@ export interface SignInViewModel {
   badgeOnly: boolean
   /** The site's workers with a PIN (names only), A–Z. */
   roster: readonly { id: string; name: string }[]
+  /** The site of this tablet, named where nobody can be picked yet. */
+  readonly site?: string | null
+  /** False: no network, so no name comes by itself. */
+  readonly online?: boolean
   problem?: SignInProblem | null
   changeProblem?: ChangeProblem
   busy?: boolean
@@ -155,7 +159,17 @@ export function SignInView({ model, onAction, onFrame, camera }: SignInViewProps
       const shown = step.letter ? model.roster.filter((entry) => entry.name.trim().toLocaleUpperCase().startsWith(step.letter!)) : model.roster
       body =
         model.roster.length === 0 ? (
-          <FloorState tone="info" icon={<Users />} title={t('signIn.names.emptyTitle')} text={t('signIn.names.empty')} />
+          <div className="fw-floor-stack">
+            <FloorState tone="info" icon={<Users />} title={t('signIn.names.emptyTitle')} text={t('signIn.names.empty', { site: model.site ?? '' })} />
+            {/* Who has a badge needs no name here: at its first scan they choose their PIN on this tablet. */}
+            {model.online === false ? (
+              <p className="fw-floor-muted fw-floor-center-text" role="status">
+                {t('signIn.names.offline')}
+              </p>
+            ) : model.badgeOnly ? null : (
+              <p className="fw-floor-muted fw-floor-center-text">{t('signIn.names.emptyBadge')}</p>
+            )}
+          </div>
         ) : (
           <div className="fw-floor-stack">
             <h1 className="fw-floor-section-title">{t('signIn.names.title')}</h1>
@@ -198,7 +212,8 @@ export function SignInView({ model, onAction, onFrame, camera }: SignInViewProps
             </div>
             <div className="fw-pinstep-pad">
               <PinPad
-                key="sign-in"
+                // Another person's phone now: no digit of the one before stays on the pad.
+                key={own ? `own-${own}` : 'sign-in'}
                 label={t('signIn.pin.label')}
                 hideLabel
                 enteredLabel={(entered, total) => t('signIn.pin.entered', { entered, total })}

@@ -311,6 +311,8 @@
       "noDdt": "It has no delivery note yet.",
       "held": "It is on hold: release the hold first.",
       "notReady": "Not ready to leave: check its delivery note and labels in the shipment.",
+      "credit": "The customer is over the credit limit. Ask Finance for a yes.",
+      "creditAsked": "The customer is over the credit limit. The yes is asked.",
       "gone": "It is no longer there.",
       "failed": "It could not be sent: try again.",
       "asks": "{what} Open the shipment and press “It left”: it asks there.",

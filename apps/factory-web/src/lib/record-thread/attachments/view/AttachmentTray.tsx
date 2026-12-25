@@ -37,35 +37,35 @@ export function AttachmentTray({ files, partyName, mode = 'note', onRemove, onRe
       {rows.length > 0 ? (
         <ul className="fw-rt-tray" aria-label={t('tray.label')}>
           {rows.map((file) => (
-            <li key={file.key} className={`fw-rt-file${file.phase === 'refused' ? ' is-refused' : ''}${mode === 'reply' && file.phase === 'done' && file.audience === 'OFFICE' ? ' is-office' : ''}`}>
-              <span className="fw-rt-file-icon" aria-hidden="true">
+            <li key={file.key} className={`fw-rt-upfile${file.phase === 'refused' ? ' is-refused' : ''}${mode === 'reply' && file.phase === 'done' && file.audience === 'OFFICE' ? ' is-office' : ''}`}>
+              <span className="fw-rt-upfile-icon" aria-hidden="true">
                 {file.contentType.startsWith('image/') ? <ImageIcon size={16} /> : <FileText size={16} />}
               </span>
-              <span className="fw-rt-file-name" title={file.name}>
+              <span className="fw-rt-upfile-name" title={file.name}>
                 {file.name}
               </span>
-              <span className="fw-rt-file-meta">
+              <span className="fw-rt-upfile-meta">
                 {file.phase === 'refused' ? (
-                  <span className="fw-rt-file-problem">{t('tray.refused', { reason: t(file.problem?.key ?? 'refused.type', file.problem?.params) })}</span>
+                  <span className="fw-rt-upfile-problem">{t('tray.refused', { reason: t(file.problem?.key ?? 'refused.type', file.problem?.params) })}</span>
                 ) : (
                   <>
                     <span>
                       {t(kindKey(file.contentType))} · {sizeWords(file.sizeBytes, INTL_LOCALE[locale])}
                     </span>
                     {file.phase === 'uploading' && (
-                      <span className="fw-rt-file-progress">
+                      <span className="fw-rt-upfile-progress">
                         <ProgressBar className="fw-rt-bar" ariaLabel={t('tray.uploadingOf', { name: file.name })} value={file.progress ?? null} indeterminate={file.progress === undefined} height={4} />
                         {file.progress !== undefined ? t('tray.uploadingShare', { share: file.progress }) : t('tray.uploading')}
                       </span>
                     )}
-                    {file.phase === 'failed' && <span className="fw-rt-file-problem">{t('tray.failed', { reason: t(file.problem?.key ?? 'failed.failed') })}</span>}
+                    {file.phase === 'failed' && <span className="fw-rt-upfile-problem">{t('tray.failed', { reason: t(file.problem?.key ?? 'failed.failed') })}</span>}
                     {file.sheet && (
-                      <span className="fw-rt-file-aud is-sheet">
+                      <span className="fw-rt-upfile-aud is-sheet">
                         <Ruler size={11} aria-hidden /> {t('sheet.mark')}
                       </span>
                     )}
                     {mode === 'reply' && (
-                      <span className={`fw-rt-file-aud ${file.audience === 'OFFICE' ? 'is-office' : 'is-shared'}`}>
+                      <span className={`fw-rt-upfile-aud ${file.audience === 'OFFICE' ? 'is-office' : 'is-shared'}`}>
                         {file.audience === 'OFFICE' ? (
                           <>
                             <Lock size={11} aria-hidden /> {t('audience.office')}
@@ -78,7 +78,7 @@ export function AttachmentTray({ files, partyName, mode = 'note', onRemove, onRe
                   </>
                 )}
               </span>
-              <span className="fw-rt-file-act">
+              <span className="fw-rt-upfile-act">
                 {file.phase === 'failed' && (
                   <Button size="sm" onClick={() => onRetry(file.key)}>
                     <RotateCw size={12} aria-hidden /> {t('tray.retry')}

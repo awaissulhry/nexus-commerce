@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { IssueProblem } from '@nexus/factory-domain/invoicing/checks'
 import { INVOICES_ISSUE, INVOICES_MANAGE, INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import { monthOfDay, monthStartOf, pickProblems, runIssuePlan, runMonthProblem, runWords, type RunStatus } from '@nexus/factory-domain/invoicing/runs/runs'
@@ -23,6 +23,7 @@ import { mayOn, officeContextOf, type Reader } from '../store'
 import { refusingInWords } from '../tax-codes/store'
 import { assertEveryParty } from '../../production/work-orders/scope' // B-PR-10
 import { taxOfficeOf } from '../tax-office'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The monthly invoice run (B-W2b-396; FIN-068 "Monthly invoice run"; design finance.invoices ⋯ "Monthly invoice run":
@@ -285,7 +286,7 @@ async function draftsFor(caller: CommandCaller, run: { readonly id: string; read
 export async function createRun(caller: CommandCaller, body: { companyId: string; month: string; partyIds: string[] }, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   assertCompany(context, INVOICES_MANAGE, body.companyId)
-  const today = businessDate(serverClock.now())
+  const today = await caller.withClient((client) => companyDay(client, body.companyId, serverClock.now()))
   const problem = runMonthProblem(body.month, today)
   if (problem) throw new ValidationError(problem.message, [problem])
   assertCustomers(context, body.companyId, body.partyIds, INVOICES_MANAGE)

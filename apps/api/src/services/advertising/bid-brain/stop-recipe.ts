@@ -87,14 +87,22 @@ export function campaignStopOf(items: ReadonlyArray<{ f: Pick<TargetFacts, 'over
   return first[kind] ?? null
 }
 
-/** The saved lanes as stored (the valid entries); null when no stop holds them (an empty list: none was set). */
-export function readSavedLanes(raw: unknown): Placement[] | null {
+/** A saved lane whose way back waited for a person's change of a place: `left`, the percent it had then (stop-memory.ts lanesWait). */
+type SavedLane = { placement: string; percentage: unknown; left?: unknown }
+/**
+ * The saved lanes as stored (the valid entries); null when no stop holds them (an empty list: none was set). `live`, the lanes
+ * now: one that moved since its way back had to wait is the person's (or another writer's), and comes back as it is now.
+ */
+export function readSavedLanes(raw: unknown, live: readonly Placement[] = []): Placement[] | null {
   if (!Array.isArray(raw)) return null
+  const now = (p: string) => live.find((l) => l.placement === p)?.percentage ?? 0
   return raw
-    .filter((p): p is { placement: string; percentage: unknown } => typeof (p as { placement?: unknown })?.placement === 'string')
-    .map((p) => ({ placement: p.placement, percentage: Number(p.percentage) }))
+    .filter((p): p is SavedLane => typeof (p as { placement?: unknown })?.placement === 'string')
+    .map((p) => ({ placement: p.placement, percentage: typeof p.left === 'number' && now(p.placement) !== p.left ? now(p.placement) : Number(p.percentage) }))
     .filter((p) => Number.isFinite(p.percentage))
 }
+/** Did the way back of these saved lanes wait for a person's change? */
+export const lanesWaited = (raw: unknown): boolean => Array.isArray(raw) && raw.some((p) => typeof (p as SavedLane | null)?.left === 'number')
 
 /** The saved lanes as one full array to give back: every managed lane (one not listed at 0), any other as saved. */
 export function fullLanes(saved: readonly Placement[]): Placement[] {

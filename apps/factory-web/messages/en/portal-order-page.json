@@ -558,7 +558,8 @@
       "waits_one": "{names} waits for the virus check.",
       "waits_other": "{names} wait for the virus check.",
       "others_one": "The other file is on the order.",
-      "others_other": "The others are on the order."
+      "others_other": "The others are on the order.",
+      "password": "This PDF asks for a password: nobody could see or print it here. Save it without a password and put it in again."
     },
     "zipFailed": "The files could not be downloaded. Try again in a moment.",
     "zipping": "Making the zip file…",

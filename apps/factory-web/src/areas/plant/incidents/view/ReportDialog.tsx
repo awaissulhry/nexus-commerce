@@ -61,6 +61,7 @@ export function ReportDialog({ model, state, actions }: { model: IncidentsPageMo
         {problem && !problem.field && <Banner tone="danger" title={t('report.refused')}>{t(problem.key)}</Banner>}
         <Field label={t('report.kind')} required error={at('kind')}>
           <SegmentedControl
+            wrap
             ariaLabel={t('report.kind')}
             value={draft.kind ?? ''}
             onChange={(kind) => actions?.onReportDraft?.(withKind(draft, kind as IncidentKind))}
@@ -182,6 +183,7 @@ function PersonCard({ n, person, kind, state, canPick, actions, at }: { n: numbe
         <Field label={t('report.who')}>
           <SegmentedControl
             size="sm"
+            wrap
             ariaLabel={t('report.who')}
             value={who}
             onChange={(value) => update({ who: value as PersonDraft['who'] })}
@@ -224,6 +226,7 @@ function PersonCard({ n, person, kind, state, canPick, actions, at }: { n: numbe
         <Field label={t('report.involvement')}>
           <SegmentedControl
             size="sm"
+            wrap
             ariaLabel={t('report.involvement')}
             value={person.involvement}
             onChange={(value) => update(value === 'INJURED' ? { involvement: 'INJURED' } : { involvement: 'INVOLVED', bodyParts: [], bodySide: null, nature: null, firstAidGiven: false, sentToHospital: false })}

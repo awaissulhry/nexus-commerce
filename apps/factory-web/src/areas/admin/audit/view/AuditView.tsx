@@ -506,7 +506,7 @@ export function TimeCell({ model, entry }: { model: Pick<AuditViewModel, 'prefix
         </>
       }
       titleAttr={when}
-      sub={deviceTimeDiffers(entry) && entry.deviceTime ? <span>{words.t('audit.deviceTime', { time: formatDateTime(entry.deviceTime, { locale }) })}</span> : undefined}
+      sub={deviceTimeDiffers(entry) && entry.deviceTime ? <span className="fw-adm-ellipsis" title={words.t('audit.deviceTime', { time: formatDateTime(entry.deviceTime, { locale }) })}>{words.t('audit.deviceTime', { time: formatDateTime(entry.deviceTime, { locale }) })}</span> : undefined}
     />
   )
 }

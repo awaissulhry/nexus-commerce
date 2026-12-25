@@ -106,6 +106,12 @@ describe('a person is hurt and nobody is signed in', () => {
     expect(draw({ state: state({ calls: [call()] }) })).not.toContain('Not there?')
   })
 
+  it('nobody signed in: from the first minute on it says what to do while nobody comes, whoever has it on a screen; not before, and not when somebody comes', () => {
+    const SHOUT = 'Nobody has answered yet. Shout for help now, and call'
+    const says = (extra: object) => draw({ state: state({ calls: [call(extra)] }) }).includes(SHOUT)
+    expect([says({ minutes: 0 }), says({ minutes: 1 }), says({ minutes: 10, heard: false }), says({ minutes: 10, comers: [{ minutes: 0, here: false }] })]).toEqual([false, true, true, false])
+  })
+
   it('pressed by mistake: it is taken back here in its first minutes, and only then', () => {
     expect(draw({ state: state({ calls: [call({ mistake: true })] }) })).toContain('By mistake: stop this call')
     expect(draw({ state: state({ calls: [call()] }) })).not.toContain('By mistake')

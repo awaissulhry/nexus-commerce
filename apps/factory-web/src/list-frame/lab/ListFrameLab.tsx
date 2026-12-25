@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Archive, Download, Search } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill } from '@nexus/ui/primitives'
 import { Modal } from '../../lib/i18n/ds-parts'
 import { formatDate } from '../../lib/i18n/format'
@@ -40,6 +40,8 @@ export interface ListFrameLabModel {
   readOnly?: boolean
   /** Blocked rows may not be selected (the frame's `isRowSelectable`: their box is disabled and says why). */
   blockedLocked?: boolean
+  /** Buttons pinned at the right end of each row; `wide`: more columns than the card has room for, under a row of group names. */
+  acts?: 'fit' | 'wide'
   focusRow?: number
   keysOpen?: boolean
   helpOpen?: boolean
@@ -47,6 +49,7 @@ export interface ListFrameLabModel {
   grouped?: { readonly figures: Readonly<Record<string, number>>; readonly total: number; readonly collapsed?: readonly string[] }
 }
 
+const WIDE = ['w1', 'w2', 'w3', 'w4', 'w5'] as const
 const TONE = { ACTIVE: 'success', PROSPECT: 'info', BLOCKED: 'danger' } as const
 
 /** Why a lab row may not be selected (a blocked one), or null. */
@@ -86,6 +89,7 @@ function Lab({ model }: { model: ListFrameLabModel }) {
         {t(`lab.status.${data.status}`)}
       </Pill>
     ) : null
+  const wide = model.acts === 'wide'
   const columns = useMemo<ColDef<LabRow>[]>(
     () => [
       { colId: 'name', headerName: t('lab.col.name'), field: 'name', flex: 2, minWidth: 220, cellRenderer: NameCell },
@@ -99,9 +103,11 @@ function Lab({ model }: { model: ListFrameLabModel }) {
         minWidth: 120,
         valueFormatter: (params) => (params.value ? formatDate(params.value as string, { locale }) : '—'),
       },
+      ...(wide ? WIDE.map((colId) => ({ colId, headerName: t('lab.col.updated'), field: 'code' as const, width: 180 })) : []),
+      ...(model.acts ? [actionsColumn<LabRow>({ primary: { label: t('lab.newRecord') }, items: () => [{ id: 'more', label: t('lab.clearFilters') }] })] : []),
     ],
     // The cells read `t` and `locale` through the closure: a language change rebuilds them.
-    [t, locale],
+    [t, locale, wide, model.acts],
   )
   const own: ListKey[] = [{ keys: ['c'], does: t('lab.newKey') }]
   const state =
@@ -145,6 +151,10 @@ function Lab({ model }: { model: ListFrameLabModel }) {
         rows={rows}
         rowId={(row) => row.id}
         columns={columns}
+        columnGroups={wide ? [
+                { id: 'who', label: t('lab.title'), tone: 'slate', columns: ['name', 'status', 'country', 'updated'] },
+                { id: 'what', label: t('lab.newRecord'), tone: 'pink', columns: WIDE },
+              ] : null}
         count={rows && model.total !== null ? t('lab.count', { shown: rows.length, total: model.total }) : '—'}
         search={
           <Input

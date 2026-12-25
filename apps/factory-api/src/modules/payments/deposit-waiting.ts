@@ -1,4 +1,3 @@
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { depositMoneyPlaces, ownInvoicesDue, stillToInvoiceOf, type DepositMoneyPlace, type GoodsInvoiced, type WaitingDepositMoney } from '@nexus/factory-domain/invoicing/deposit'
 import type { CarryInvoice } from '@nexus/factory-domain/payments/deposit-carry'
 import { openOnInvoice } from '@nexus/factory-domain/payments/payments'
@@ -10,12 +9,13 @@ import { noDepositInvoiceNow } from '../invoicing/order-vat/facts'
 import { underpaymentWrittenOff } from './write-offs/sums'
 // An order's shipments through their lines.
 import { shipmentsOfOrderWhere } from '../shipping/shipments/orders-of'
+import { companyDay } from '../../core/zones'
 
 /** When the order's first goods left (any shipment made for it or carrying its garments), or null. */
 export async function goodsLeftAt(db: CommandTx, orderId: string | null): Promise<{ readonly at: Date; readonly on: string } | null> {
   if (!orderId) return null
-  const first = await db.shipment.findFirst({ where: { ...shipmentsOfOrderWhere(orderId), shippedAt: { not: null } }, orderBy: { shippedAt: 'asc' }, select: { shippedAt: true } })
-  return first?.shippedAt ? { at: first.shippedAt, on: businessDate(first.shippedAt) } : null
+  const first = await db.shipment.findFirst({ where: { ...shipmentsOfOrderWhere(orderId), shippedAt: { not: null } }, orderBy: { shippedAt: 'asc' }, select: { shippedAt: true, companyId: true } })
+  return first?.shippedAt ? { at: first.shippedAt, on: await companyDay(db, first.companyId, first.shippedAt) } : null
 }
 
 const ofOrder = (orderId: string) => ({ OR: [{ salesOrderId: orderId }, { lines: { some: { salesOrderLine: { orderId } } } }] })

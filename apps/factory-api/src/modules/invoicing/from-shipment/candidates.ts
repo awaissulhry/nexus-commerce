@@ -1,7 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { toMinorUnits } from '@nexus/factory-domain/core/money'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { chooseAbroad, chooseInvoiceType } from '@nexus/factory-domain/invoicing/from-shipment/deadlines'
 import { notInvoiced, type NotInvoicedRow } from '@nexus/factory-domain/invoicing/from-shipment/shipped'
 import { INVOICES_MANAGE } from '@nexus/factory-domain/invoicing/permissions'
@@ -22,6 +21,7 @@ import { orderIdsOfShipments, shipmentsOfOrdersWhere } from '../../shipping/ship
 // owb- (order workflow, S3 ss1 step 1.3): our warehouse first — never the transfer DDT, nothing not sent on from our warehouse.
 import { BILLABLE_DDT } from '../../shipping/warehouse-leg/invoice-filter'
 import { noteOfShipments } from '../../shipping/warehouse-parts/store'
+import { dayToSay, groupToday } from '../../../core/today'
 
 /**
  * B-TH-062 (threads plan TH-4, N21; features SHEET.overall-F07 "Invoice shipped goods (finance)", O-SAL-ORD-REC.body-F08):
@@ -65,8 +65,8 @@ interface Ready {
 export async function fromDdtsCandidates(caller: CommandCaller, orderIds: readonly string[]) {
   const context = officeContextOf(caller)
   const scope = scopeWhere(actorOf(context), INVOICES_MANAGE, { company: 'companyId', party: 'partyId' })
-  const today = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
+    const today = await groupToday(client, serverClock.now())
     const orders = await client.salesOrder.findMany({
       where: { AND: [scope as Prisma.SalesOrderWhereInput, { id: { in: [...orderIds] } }] },
       select: { id: true, number: true, partyId: true, companyId: true },
@@ -107,7 +107,7 @@ export async function fromDdtsCandidates(caller: CommandCaller, orderIds: readon
         const unit = price ? (price.sizePrices[entry.row.size] ?? price.unitPrice) : null
         return unit === null ? sum : sum + toMinorUnits(lineAmount(new Dec(unit), entry.row.toInvoice), currency)
       }, 0)
-      const choice = abroad.has(companyId) ? chooseAbroad(groupDdts) : chooseInvoiceType(groupDdts.map((ddt) => ({ number: ddt.number, date: ddt.date })), today, undefined, 'body/docType', presets.get(partyId)?.preset ?? 'TD01')
+      const choice = abroad.has(companyId) ? chooseAbroad(groupDdts) : chooseInvoiceType(groupDdts.map((ddt) => ({ number: ddt.number, date: ddt.date })), today.of(companyId), undefined, 'body/docType', presets.get(partyId)?.preset ?? 'TD01')
       // B-OP-045: the orders of the group's own lines, and one row per (DDT, order).
       const orderIdsOf = [...new Set(entries.flatMap((entry) => (orderOfRow(entry.row) ? [orderOfRow(entry.row)!] : [])))]
       const pairs = groupDdts.flatMap((ddt) => [...new Set(entries.filter((entry) => entry.ddt.id === ddt.id).flatMap((entry) => (orderOfRow(entry.row) ? [orderOfRow(entry.row)!] : [])))].map((orderId) => ({ ddt, orderId })))
@@ -152,6 +152,6 @@ export async function fromDdtsCandidates(caller: CommandCaller, orderIds: readon
         return { orderId: order.id, number: order.number, reason, words: HELD_WORDS[reason](order.number), drafts }
       })
       .sort((a, b) => a.number.localeCompare(b.number))
-    return { asOf: today, drafts, held }
+    return { asOf: dayToSay(today), drafts, held }
   })
 }

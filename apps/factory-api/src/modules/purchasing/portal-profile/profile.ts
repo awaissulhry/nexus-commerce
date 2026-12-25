@@ -4,7 +4,6 @@ import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, Valida
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Prisma } from '@nexus/factory-db'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { PORTAL_SUPPLIER_PROFILE_CHANGE } from '@nexus/factory-domain/purchasing/portal-profile/permissions'
 import {
   changeSentence,
@@ -25,6 +24,7 @@ import { portalOf } from '../../../platform/auth/portal/service'
 import { systemCallerOf } from '../../../platform/files/files'
 import { addressFieldsOf, ADDRESS_COLUMNS, contactFieldsOf, CONTACT_COLUMNS } from '../../parties/store'
 import { ACTIONS, iso, keyFor, lockSupplier, partyRequests, requestById, type ChangeRequest } from './store'
+import { portalDay } from '../../../platform/portal/clock'
 
 /**
  * A supplier's company profile in the portal (B-W2b-189; SCM-097 "Profile self-service"; design portal.supplier.profile ›
@@ -94,7 +94,7 @@ export function mayChange(request: FastifyRequest, session: PortalSession): bool
 /** GET /portal/supplier-profile. */
 export async function supplierProfile(request: FastifyRequest, now: Date) {
   const session = portalSessionOf(request)
-  const today = businessDate(now)
+  const today = await portalDay(request, now)
   // The party's own rows in its scope (row-level security: its own); its change requests in the system scope, filtered to it.
   const own = await request.withClient(async (client) => {
     const party = await client.party.findUnique({ where: { id: session.partyId }, select: { id: true, code: true, kind: true, legalName: true, tradeName: true, country: true, language: true, status: true } })

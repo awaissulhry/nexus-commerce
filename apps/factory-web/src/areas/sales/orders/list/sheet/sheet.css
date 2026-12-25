@@ -286,3 +286,8 @@
 .fw-sheet-mtmline > :not(.fw-sheet-mtmline-po) {
   flex: none;
 }
+
+.fw-sheet-funnel:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 1px;
+}

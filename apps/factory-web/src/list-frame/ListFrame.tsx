@@ -10,7 +10,6 @@ import {
   GridToolbar,
   gridGeometry,
   LoadedRowsSelectionHeader,
-  NexusGrid,
   groupToneClasses,
   type ColDef,
   type ColGroupDef,
@@ -25,6 +24,7 @@ import { SaveStatus } from '@nexus/ui/components/SaveStatus/index'
 import { GridCardList, useCardList } from '@nexus/ui/grid/card-list/index'
 import { columnText } from '@nexus/ui/grid/card-list/index'
 import { Button, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { FitGrid } from '../lib/grid-fit/FitGrid'
 import { formatTime } from '../lib/i18n/format'
 import { useDsLabels } from '../lib/i18n/ds-labels'
 import { useLocale, useT } from '../lib/i18n/provider'
@@ -321,7 +321,7 @@ function useReceipt(): (message: string, tone?: 'success' | 'danger') => void {
 }
 
 /**
- * The ONE list frame of the Office (Owner rule 2026-10-29; design 00 §2.1): the DS grid (NexusGrid in a GridCard), a
+ * The ONE list frame of the Office (Owner rule 2026-10-29; design 00 §2.1): the DS grid (NexusGrid in a GridCard; its columns share the card's room, lib/grid-fit), a
  * toolbar that shows the count, the search and the list's menus — and, while rows are selected, the bulk actions in
  * their place (GridToolbar ⇄ GridSelectionActions, as Commerce's grids do) — a select-all checkbox in the header (the
  * DS LoadedRowsSelectionHeader: mixed while some loaded rows are selected), shift-click for a range, and a footer with
@@ -875,7 +875,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
         // F-SA-279: a pointer press in the grid: the focus it moves is the click's, never reported as the keys'.
         {...(active ? { onPointerDownCapture: () => (pointerAt.current = Date.now()) } : {})}
       >
-        <NexusGrid<T>
+        <FitGrid<T>
           key={gridKey /* vid-8: a new kind of rows, a new grid */}
           domLayout={layout.domLayout}
           {...(long ? { onBodyScroll, onModelUpdated: onBodyScroll } : {})}

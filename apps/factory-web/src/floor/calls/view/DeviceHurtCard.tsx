@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { BellRing, CircleAlert, MapPin, MapPinCheck, Megaphone, ShieldAlert, Smartphone, Undo2, UserPlus, X } from 'lucide-react'
+import { BellRing, CircleAlert, MapPin, MapPinCheck, Megaphone, PhoneCall, ShieldAlert, Smartphone, Undo2, UserPlus, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { placeFor, readerLocaleOf } from '@nexus/factory-domain/production/calls/place'
 import { deptOf } from '../../basket/model'
@@ -11,6 +11,7 @@ import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useT } from '../../../lib/i18n/provider'
 import { TaskLine } from '../../tasks/shared/view/TaskParts'
 import type { DeviceHurt, DeviceHurtState } from '../use-device-hurt'
+import { whatNowWords } from '../what-now'
 import { ClosedHurt } from './ClosedHurt'
 import { NotSentYet } from './NotSentYet'
 import { NumberLine } from './NumberLine'
@@ -100,9 +101,17 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
               </TaskLine>
             ))
           ) : (
-            <TaskLine tone={call.heard ? 'info' : 'danger'} icon={call.heard ? <Smartphone /> : <Megaphone />} alert={!call.heard}>
-              {fw(call.heard ? 'heard.sentFloor' : 'heard.nobody')}
-            </TaskLine>
+            <>
+              {/* Here only the whole minutes are known: from the first one on, as on every page of who is signed in (../what-now.ts). */}
+              {call.minutes >= 1 ? (
+                <TaskLine tone="danger" icon={<PhoneCall />} alert>
+                  {whatNowWords(t, 'unanswered', number)}
+                </TaskLine>
+              ) : null}
+              <TaskLine tone={call.heard ? 'info' : 'danger'} icon={call.heard ? <Smartphone /> : <Megaphone />} alert={!call.heard}>
+                {fw(call.heard ? 'heard.sentFloor' : 'heard.nobody')}
+              </TaskLine>
+            </>
           )}
           {call.place ? (
             <TaskLine tone="success" icon={<MapPinCheck />}>

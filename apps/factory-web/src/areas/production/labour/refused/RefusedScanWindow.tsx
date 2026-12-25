@@ -85,7 +85,7 @@ export function RefusedScanView({ read, busy, failed, onAway, onClose, onRetry }
       ) : read.status === 'failed' ? (
         <Banner tone="warning" title={t(read.gone ? 'refused.gone' : 'refused.notRead')} action={read.gone ? undefined : <Button size="sm" onClick={onRetry}>{t('refused.again')}</Button>} />
       ) : (
-        <div className="fw-lb-refused">
+        <div className="fw-labour-refused">
           {failed && <Banner tone="danger" title={t('refused.failed')} />}
           <Banner tone={state === 'WAITS' ? 'warning' : 'success'} title={t(`refused.state.${state}`)}>
             {why}

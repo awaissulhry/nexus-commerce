@@ -1,8 +1,9 @@
 'use client'
 
 import { Fragment, type ReactElement, type ReactNode } from 'react'
-import { AlertTriangle, Printer, ScanLine, Users } from 'lucide-react'
+import { AlertTriangle, Files, Printer, ScanLine, Users } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
+import { Button } from '@nexus/ui/primitives'
 import { Note } from '../../../../../../lib/note/Note'
 import { formatDate, formatDayTime } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
@@ -15,8 +16,10 @@ import { BasketCardPrint } from '../card/BasketCardPrint'
 import { SampleCode } from '../card/SampleCode'
 import { A4_UPRIGHT, codeWordsOf, printSumOf, teamsSaid, startStateOf, type Said, type StartPage, type StartPiece } from '../model'
 import type { PageMm, Place } from '../place/model'
+import type { PrintRefusal } from '../refused'
 import { PageThumb } from './PageThumb'
-import { opensDrawing, StartAsks } from './StartAsks'
+import { RefusalNote } from './RefusalNote'
+import { asksWithPagesDoor, opensDrawing, StartAsks } from './StartAsks'
 import type { CheckDoors } from '../../before-print/model'
 import '../print.css'
 
@@ -61,7 +64,7 @@ export interface PrintStartViewModel {
   readonly held: Said | null
   readonly busy: boolean
   /** A refused start, in the Warehouse's refusal words (`shipments`: problem.write.*); a refusal's list is said again by the preview. */
-  readonly writeProblem: { readonly key: string; readonly detail: string | null } | null
+  readonly writeProblem: PrintRefusal | null
   /** The one piece that is made first while the rest waits (absent: none, or not to be read). */
   readonly firstPiece?: FirstPiece | null
   /** owb-ss-lm2a: the pieces with their pages drawn (empty while the pages are read). */
@@ -83,6 +86,10 @@ export interface PrintStartViewActions {
   readonly onStart?: () => void
   /** Prints the approved drawing of the whole order. */
   readonly onDrawing?: () => void
+  /** Opens "Which page is which product?". */
+  readonly onPages?: () => void
+  /** "Open the file": the drawing that does not print from here. */
+  readonly onOpenFile?: () => void
   /** Give the order to the site's only team at the press, or leave it without one. */
   readonly onLeaveNoTeam?: (leave: boolean) => void
   /** owb-ss-lm2a: Place the scan code, at this piece. */
@@ -109,16 +116,11 @@ export function PrintStartView({ model, actions = NO_ACTIONS }: { model: PrintSt
   const preview = model.preview
   const act = model.state === 'ready' && preview && startStateOf(preview) !== 'printed' ? { words: t(nothingPrints(preview) ? 'start.actStart' : 'start.act'), icon: nothingPrints(preview) ? undefined : <Printer size={14} aria-hidden />, onAct: () => actions.onStart?.(), held: model.held ? t(model.held.key, model.held.params) : null, busy: model.busy } : null
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} title={t(preview && nothingPrints(preview) ? 'start.actStart' : 'start.title')} subtitle={model.orderNumber ?? undefined} act={act} size="xl" width={860 /* owr-s2-24: P/office.js:160 modalShell(…, true) `.modal.wide` */} icon={Printer} tone="violet">
+    <WindowShell open={model.open} onClose={actions.onClose} title={t(preview && nothingPrints(preview) ? 'start.actStart' : 'start.title')} subtitle={model.orderNumber ?? undefined} act={act} above={model.writeProblem ? <RefusalNote refusal={model.writeProblem} {...(actions.onOpenFile ? { onOpenFile: actions.onOpenFile } : {})} /> : undefined} size="xl" width={860 /* owr-s2-24: P/office.js:160 modalShell(…, true) `.modal.wide` */} icon={Printer} tone="violet">
       <div className="fw-pwin">
         {model.state === 'reading' ? <PartReading rows={4} /> : null}
         {model.state === 'failed' ? <Banner tone="danger" title={t('start.readFailed')}>{model.readProblem ? s(model.readProblem) : null}</Banner> : null}
         {model.state === 'ready' && preview ? <PrintStartReady preview={preview} model={model} actions={actions} /> : null}
-        {model.writeProblem ? (
-          <Banner tone="danger" title={s(model.writeProblem.key)}>
-            {model.writeProblem.detail}
-          </Banner>
-        ) : null}
       </div>
     </WindowShell>
   )
@@ -172,7 +174,8 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
       {preview.designBefore ? (
         <Note tone="warn" icon={<AlertTriangle aria-hidden />}>
           <b className="fw-print-note-b">{t('start.designBefore')}</b>
-          <span className="fw-print-why">{t('start.designBeforeWhy')}</span>
+          {/* "The work gets the new picture" is not true of a product that prints a page from before: the question under it names those. */}
+          {preview.pages.some((page) => page.at === 'BEFORE' || page.at === 'OWN_BEFORE' || page.at === 'WHICH') ? null : <span className="fw-print-why">{t('start.designBeforeWhy')}</span>}
         </Note>
       ) : null}
       {model.firstPiece ? (
@@ -187,6 +190,7 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
           {null}
         </Note>
       ) : null}
+      {preview.drawingPages && model.pieces.length > 0 ? <PagesOfProducts pieces={model.pieces} {...(model.mayPlace && actions.onPages && !asksWithPagesDoor(preview) ? { onPages: actions.onPages } : {})} /> : null}
       <p className="fw-print-sum">{nothingPrints(preview) ? t(sum.cards === null ? 'start.sum.nothingYet' : 'start.sum.nothing') : withParts(sentence, parts)}</p>
       {/* An order without a team goes to its site's only team at the press: said before it, and one press leaves it without. */}
       {preview.onlyTeam ? (
@@ -203,6 +207,11 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
       ) : null}
       {preview.dividedFrom?.length ? <p className="fw-print-mu">{t('start.divided', { numbers: preview.dividedFrom.join(', ') })}</p> : null}
       {sum.pages === 0 && !preview.drawing ? <p className="fw-print-mu">{t('start.noPages')}</p> : null}
+      {preview.cameWith.files.length > 0 ? (
+        <Note tone="info" icon={<Files aria-hidden />}>
+          {t('start.cameWith', { files: [...preview.cameWith.files.map((file) => (file.line === null ? file.name : t('start.cameFor', { name: file.name, line: file.line }))), ...(preview.cameWith.more > 0 ? [t('start.cameMore', { count: preview.cameWith.more })] : [])].join(', ') })}
+        </Note>
+      ) : null}
       {sum.pages > 0 || model.pieces.length > 0 || sum.cards !== 0 ? (
       <details className="fw-pwin-look">
         <summary>{t('start.look')}</summary>
@@ -257,6 +266,38 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
       </details>
       ) : null}
     </>
+  )
+}
+
+/** Open, before the press: each product by its name with the page that prints for it, so that a page of another product is seen. And the door to choose again. */
+function PagesOfProducts({ pieces, onPages }: { readonly pieces: readonly StartPieceView[]; readonly onPages?: () => void }): ReactElement {
+  const t = useT('print-start')
+  return (
+    <section className="fw-print-each" aria-label={t('pages.eachTitle')}>
+      <div className="fw-print-each-head">
+        <b>{t('pages.eachTitle')}</b>
+        {onPages ? (
+          <Button size="sm" onClick={onPages}>
+            <Files size={14} aria-hidden /> {t('pages.open')}
+          </Button>
+        ) : null}
+      </div>
+      <ul>
+        {pieces.map((piece) => {
+          const page = piece.pages.find((one) => one.kind === 'DESIGN')
+          return (
+            <li key={piece.salesOrderLineId} className={piece.at === 'NOW' || piece.at === 'KEPT' || piece.at === 'OWN' ? undefined : 'is-open'}>
+              <span className="fw-print-each-pic">{page?.drawn ? <img src={page.drawn.src} alt="" /> : null}</span>
+              <span>
+                <b>{t('pages.line', { line: piece.seq, name: piece.name })}</b>
+                <small>{[piece.who, piece.label === piece.name ? null : piece.label].filter(Boolean).join(' · ')}</small>
+                <small className="is-said">{t(`pages.at.${piece.at ?? 'NONE'}`)}</small>
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 

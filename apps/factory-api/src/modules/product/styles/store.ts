@@ -483,7 +483,7 @@ export async function readParts(client: FactoryClient | CommandTx, row: Pick<Sty
 }
 
 /** owr-s4-15b (look C4): the style's product type profile's name (the list row's `typeName`, row-extras kindsOf); null: none. */
-async function typeNameOf(client: FactoryClient | CommandTx, styleId: string): Promise<string | null> {
+export async function typeNameOf(client: FactoryClient | CommandTx, styleId: string): Promise<string | null> {
   const style = await client.style.findUnique({ where: { id: styleId }, select: { productTypeProfileId: true } })
   if (!style?.productTypeProfileId) return null
   return (await client.productTypeProfile.findUnique({ where: { id: style.productTypeProfileId }, select: { name: true } }))?.name ?? null

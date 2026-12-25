@@ -207,46 +207,46 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
     const past = t('st.asOf.notKept')
     const MaterialCell = ({ data }: ICellRendererParams<StockLine>) =>
       data ? (
-        <span className="fw-st-cell fw-st-grow">
-          <span className="fw-st-wrap" title={`${data.item.code} · ${data.item.name}`}>
+        <span className="fw-stock-cell fw-stock-grow">
+          <span className="fw-stock-wrap" title={`${data.item.code} · ${data.item.name}`}>
             {data.item.code} · {data.item.name}
           </span>
-          <span className="fw-st-sub">{data.colour ? `${data.colour.code} ${data.colour.name}` : t(`st.tracking.${data.item.tracking}`)}</span>
+          <span className="fw-stock-sub">{data.colour ? `${data.colour.code} ${data.colour.name}` : t(`st.tracking.${data.item.tracking}`)}</span>
         </span>
       ) : null
     const LotCell = ({ data }: ICellRendererParams<StockLine>) =>
       data ? (
         data.lot ? (
-          <span className="fw-st-cell">
-            <Link className="fw-st-link" href={lotHref(data.lot.id)}>
+          <span className="fw-stock-cell">
+            <Link className="fw-stock-link" href={lotHref(data.lot.id)}>
               {data.lot.code}
             </Link>
             {data.hide ? (
-              <Link className="fw-st-link fw-st-sub" href={hideHref(data.hide.id)}>
+              <Link className="fw-stock-link fw-stock-sub" href={hideHref(data.hide.id)}>
                 {data.hide.code}
               </Link>
             ) : (
-              <span className="fw-st-sub">{data.hides > 0 ? s('hides', { count: data.hides }) : ''}</span>
+              <span className="fw-stock-sub">{data.hides > 0 ? s('hides', { count: data.hides }) : ''}</span>
             )}
           </span>
         ) : (
-          <span className="fw-st-sub">{t('st.noLot')}</span>
+          <span className="fw-stock-sub">{t('st.noLot')}</span>
         )
       ) : null
     const QualityCell = ({ data }: ICellRendererParams<StockLine>) => {
       if (!data) return null
-      if (!data.lot) return <span className="fw-st-sub">{t('st.noQuality')}</span>
+      if (!data.lot) return <span className="fw-stock-sub">{t('st.noQuality')}</span>
       // A quality hold says its reason (B-W2a-64: held stock in words, never as free to use).
       const held = holdWords(data)
       const wait = held ?? (data.lot.qualityStatus === 'RELEASED' ? null : s(crViLots.has(data.lot.id) ? 'wait.crVi' : data.lot.qualityStatus === 'QUARANTINE' ? 'wait.release' : data.lot.qualityStatus === 'BLOCKED' ? 'wait.blocked' : 'wait.rejected'))
       return (
-        <span className="fw-st-cell fw-st-grow">
+        <span className="fw-stock-cell fw-stock-grow">
           <span className="fw-stk-pills">
             <QualityPill status={data.lot.qualityStatus} />
           </span>
           {/* Two lines, as every row: a quality hold's reason in words on the second (the cards show its pill). */}
           {wait && (
-            <span className={data.hold ? 'fw-st-sub fw-stk-held' : 'fw-st-sub'} title={wait}>
+            <span className={data.hold ? 'fw-stock-sub fw-stk-held' : 'fw-stock-sub'} title={wait}>
               {wait}
             </span>
           )}
@@ -255,24 +255,24 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
     }
     const LocationCell = ({ data }: ICellRendererParams<StockLine>) =>
       data ? (
-        <span className="fw-st-cell fw-st-grow">
-          <span className="fw-st-ellipsis">{data.location.code}</span>
-          <span className="fw-st-sub">{several ? `${data.siteCode} · ${data.location.name}` : data.location.name}</span>
+        <span className="fw-stock-cell fw-stock-grow">
+          <span className="fw-stock-ellipsis">{data.location.code}</span>
+          <span className="fw-stock-sub">{several ? `${data.siteCode} · ${data.location.name}` : data.location.name}</span>
         </span>
       ) : null
     // B-W2b-327 (design st-grid "In transit (W2b)"): a transfer's goods on the site's transit place, linked to Transfers.
     const InTransitCell = ({ data }: ICellRendererParams<StockLine>) =>
       data ? (
         isInTransit(data, places) ? (
-          <Link className="fw-st-link" href={transitHref(model.prefix, data.siteId)} title={w('wd.transit.link')}>
+          <Link className="fw-stock-link" href={transitHref(model.prefix, data.siteId)} title={w('wd.transit.link')}>
             <Qty value={data.onHand} uom={data.item.baseUom} />
           </Link>
         ) : (
-          <span className="fw-st-sub">—</span>
+          <span className="fw-stock-sub">—</span>
         )
       ) : null
     const PastCell = () => (
-      <span className="fw-st-sub" title={past}>
+      <span className="fw-stock-sub" title={past}>
         —
       </span>
     )
@@ -281,9 +281,9 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
       if (data.reserved === null) return <PastCell />
       const count = reservationsOf(data)
       return (
-        <span className="fw-st-cell" title={count > 0 ? t('st.reservations', { count }) : undefined}>
+        <span className="fw-stock-cell" title={count > 0 ? t('st.reservations', { count }) : undefined}>
           <Qty value={data.reserved} uom={data.item.baseUom} />
-          {count > 0 && <span className="fw-st-sub">{t('st.reservations', { count })}</span>}
+          {count > 0 && <span className="fw-stock-sub">{t('st.reservations', { count })}</span>}
         </span>
       )
     }
@@ -292,18 +292,18 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
       if (!data) return null
       if (data.available === null) return <PastCell />
       // B-W2b-327: goods in transit are not usable at the site until a transfer receives them.
-      if (isInTransit(data, places)) return <span className="fw-st-sub">{w('wd.transit.notHere')}</span>
+      if (isInTransit(data, places)) return <span className="fw-stock-sub">{w('wd.transit.notHere')}</span>
       const below = Number(data.available) < 0
       return (
-        <span className="fw-st-cell">
+        <span className="fw-stock-cell">
           <Qty value={data.available} uom={data.item.baseUom} />
-          {below && <span className="fw-st-sub">{t('st.overReserved')}</span>}
-          {data.ofCustomer && <span className="fw-st-sub">{t('st.ofCustomer')}</span>}
+          {below && <span className="fw-stock-sub">{t('st.overReserved')}</span>}
+          {data.ofCustomer && <span className="fw-stock-sub">{t('st.ofCustomer')}</span>}
         </span>
       )
     }
-    const UnitCostCell = ({ data }: ICellRendererParams<StockLine>) => (data ? <span className="fw-st-num">{unitCost(data.unitCost, currency(data), locale)}</span> : null)
-    const ValueCell = ({ data }: ICellRendererParams<StockLine>) => (data ? <span className="fw-st-num">{money(data.value, currency(data), locale)}</span> : null)
+    const UnitCostCell = ({ data }: ICellRendererParams<StockLine>) => (data ? <span className="fw-stock-num">{unitCost(data.unitCost, currency(data), locale)}</span> : null)
+    const ValueCell = ({ data }: ICellRendererParams<StockLine>) => (data ? <span className="fw-stock-num">{money(data.value, currency(data), locale)}</span> : null)
     return [
       // owr-gh-s2-s4v-warehouse (V12-P01/P28): the table has no room to give at 1440 (its least widths already pass the card), so a
       // long material name ("SEED-LIN-W36 · Seed …" four times: which one?), a hold's reason ("On hold: Quality che…") and a place's
@@ -346,7 +346,7 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
 
   if (!can.stockView) {
     return (
-      <div className="fw-st">
+      <div className="fw-stock">
         <NoAccess permission="inventory.stock.view" />
       </div>
     )
@@ -390,7 +390,7 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
         title={t('st.empty.title')}
         description={t('st.empty.body')}
         action={
-          <span className="fw-st-actions">
+          <span className="fw-stock-actions">
             {can.receive && (
               <Button size="sm" variant="primary" asChild>
                 <Link href={`${model.prefix}/warehouse/receipts`}>{t('st.empty.receive')}</Link>
@@ -434,7 +434,7 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
     />
   )
   const tools = (
-    <span className="fw-st-actions">
+    <span className="fw-stock-actions">
       <Select size="sm" aria-label={t('st.viewLabel')} value={address.view} onChange={(event) => actions?.onAddress?.({ view: event.target.value as StockViewKey })}>
         {STOCK_VIEWS.map((view) => (
           <option key={view} value={view}>
@@ -486,9 +486,9 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
   )
 
   return (
-    <div className="fw-st">
-      <div className="fw-st-head">
-        <span className="fw-st-actions">
+    <div className="fw-stock">
+      <div className="fw-stock-head">
+        <span className="fw-stock-actions">
           <span className="fw-stk-status" role="status">
             {model.asOf ? s('live.updated', { time: formatTime(model.asOf, place) }) : t('st.notYet')}
             {' · '}
@@ -500,7 +500,7 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
             </Pill>
           )}
         </span>
-        <span className="fw-st-actions">
+        <span className="fw-stock-actions">
           <Menu
             label={<MoreHorizontal size={16} aria-hidden />}
             align="right"

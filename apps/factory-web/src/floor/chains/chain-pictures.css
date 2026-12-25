@@ -1,5 +1,5 @@
 /* owb-fl-lm8 (look row 31; P/lines.js chainHead, chainSteps): the chain's model pictures, its customers' code, each lot's picture. */
-.fw-fc-hero[data-pictures] {
+.fw-fc .fw-fc-hero[data-pictures] {
   flex-direction: column;
   align-items: stretch;
   gap: var(--nds-space-18);
@@ -23,11 +23,11 @@
   font-weight: var(--nds-font-weight-semibold);
   overflow-wrap: anywhere;
 }
-.fw-fc-lot[data-picture] {
+.fw-fc .fw-fc-lot[data-picture] {
   grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
 }
-.fw-fc-lot[data-picture] > .fw-fc-acts {
+.fw-fc .fw-fc-lot[data-picture] > .fw-fc-acts {
   grid-column: 1 / -1;
 }
 .fw-fc-lotpic {
@@ -59,7 +59,7 @@
 }
 /* owb-fl-lm11 (look row 31; P chainHead `.herocard t-<life tone>` + `.row wrap` lifeChip · facts): the order's life chip beside the
    facts; an order made on the chain wears the colour of the step it is at on the card's edge (the solid step where the tokens give one). */
-.fw-fc-hero[data-tone] {
+.fw-fc .fw-fc-hero[data-tone] {
   border-top-color: var(--fw-dept-solid, var(--fw-dept-fg));
   /* owb-fl-lm14 (look row 31; P v2.css `.herocard`): a soft wash of the same colour under the head, 120 px deep — the order's life
      colour (Confirmed: emerald), made on the chain the step's (ChainView `chainToneOf`) */
@@ -115,23 +115,23 @@
   .fw-fc > .fw-fc-lots {
     grid-template-columns: repeat(auto-fill, minmax(min(21.25rem, 100%), 1fr));
   }
-  .fw-fc-lot {
+  .fw-fc .fw-fc-lot {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
   }
-  .fw-fc-lot[data-picture] {
+  .fw-fc .fw-fc-lot[data-picture] {
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
   }
   /* owr-s5-20 step 11 (look W-8 (2a)): one class above board.css's side-by-side pair (`.fw-fc-acts`, loaded with any board page, in any
      order), so on a tablet or a PC "+12" stands over "↺ −12" at the lot's right whatever the order the sheets came in */
-  .fw-fc-lot > .fw-fc-acts,
-  .fw-fc-lot[data-picture] > .fw-fc-acts {
+  .fw-fc .fw-fc-lot > .fw-fc-acts,
+  .fw-fc .fw-fc-lot[data-picture] > .fw-fc-acts {
     grid-column: auto;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--nds-space-8);
   }
-  .fw-fc-lot > .fw-fc-acts > .nds-floor-btn {
+  .fw-fc .fw-fc-lot > .fw-fc-acts > .nds-floor-btn {
     min-width: 5.75rem;
   }
 }

@@ -1,6 +1,7 @@
 import type { ApiClient } from '../api/client'
 import { completeUpload, requestUpload } from '../../record-panels/api'
 import { putToStore, sha256Hex } from '../../record-panels/store'
+import { refusePassword } from '../pdf/opens-here'
 import { contentTypeOf } from '../record-thread/attachments/model'
 import type { OrderDraftPort } from '../order-draft/api-port'
 import { putDraftFile } from '../order-draft/send-files'
@@ -13,6 +14,7 @@ import { pictureKindOf, type PictureChoice } from './order-picture'
  *   - a confirmed order (office): the order's own file through the files upload (`files.upload`; announce, the bytes to the store,
  *     confirm) — shared with the order's customer when the reader may share (`files.manage`): the customer sees the picture;
  *   - a Draft or Sent order (office or portal): a reference of the request through the draft's own upload (the New order window's).
+ * A PDF that asks for a password is no picture either: nobody could see it, and it would never print (`AsksPassword`).
  * A file the virus scan still holds is not a picture yet: the port refuses it (the window says the upload failed, nothing is used).
  * The portal's confirmed order uses its own order-file route in its page (OrderPage / OrdersPage): portal/ is not imported here.
  */
@@ -21,6 +23,7 @@ export type PictureUpload = (file: File) => Promise<PictureChoice>
 /** A confirmed order's picture from the office: a file of the order (its company), shared with its customer for who may share. */
 export function officeOrderPictureUpload(api: ApiClient, input: { /** Absent: a confirmed order; else the sent order the file is of (`orderId` is its id). */ readonly record?: 'SalesOrder' | 'PortalOrderRequest'; readonly orderId: string; readonly companyId: string | null; readonly partyId: string | null; readonly share: boolean; readonly onDone?: () => void }): PictureUpload {
   return async (file) => {
+    await refusePassword(file)
     const contentType = contentTypeOf(file)
     const bytes = await file.arrayBuffer()
     const shared = input.share && input.partyId !== null
@@ -47,6 +50,7 @@ export function officeOrderPictureUpload(api: ApiClient, input: { /** Absent: a 
 /** A Draft or Sent order's picture (office or portal): a reference of the request, through the draft's own upload. */
 export function draftPictureUpload(port: OrderDraftPort, requestId: string, onDone?: () => void): PictureUpload {
   return async (file) => {
+    await refusePassword(file)
     const up = await putDraftFile(port, requestId, file, { part: 'REFERENCE' })
     onDone?.()
     return { fileId: up.id, name: file.name, kind: pictureKindOf({ type: contentTypeOf(file), name: file.name }), small: null }

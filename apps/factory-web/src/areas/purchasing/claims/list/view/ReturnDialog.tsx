@@ -133,14 +133,14 @@ export function ReturnDialog({ model, can, prefix, actions }: { model: ReturnDia
       }
     >
       <div className="fw-by-dialog">
-        <section className="fw-cl-section" aria-label={t('ret.lotTitle')}>
+        <section className="fw-pclaim-section" aria-label={t('ret.lotTitle')}>
           <h3 className="fw-by-h3">{t('ret.lotTitle')}</h3>
           {!can.stock ? (
             <Banner tone="info" title={claiming ? t('newClaim.noStockRight') : t('ret.noStockRight')} />
           ) : lot ? (
-            <div className="fw-cl-pick">
+            <div className="fw-pclaim-pick">
               <Pill tone={QUALITY_TONE[lot.qualityStatus]}>{t(`lotQuality.${lot.qualityStatus}`)}</Pill>
-              <span className="fw-cl-pick-body">
+              <span className="fw-pclaim-pick-body">
                 <span className="fw-by-ellipsis">
                   <b>{lot.code}</b> · {lot.item.code} {lot.item.name}
                   {lot.colour ? ` · ${lot.colour.name}` : ''}
@@ -177,11 +177,11 @@ export function ReturnDialog({ model, can, prefix, actions }: { model: ReturnDia
               ) : draft.found.value.length === 0 ? (
                 <EmptyState title={t('ret.noLots.title')} description={t(claiming ? 'newClaim.noLotsBody' : 'ret.noLots.body')} />
               ) : (
-                <ul className="fw-cl-picks" aria-label={t('ret.results')}>
+                <ul className="fw-pclaim-picks" aria-label={t('ret.results')}>
                   {draft.found.value.map((option) => (
-                    <li key={option.id} className="fw-cl-pick">
+                    <li key={option.id} className="fw-pclaim-pick">
                       <Pill tone={QUALITY_TONE[option.qualityStatus]}>{t(`lotQuality.${option.qualityStatus}`)}</Pill>
-                      <span className="fw-cl-pick-body">
+                      <span className="fw-pclaim-pick-body">
                         <span className="fw-by-ellipsis">
                           <b>{option.code}</b> · {option.item.code} {option.item.name}
                         </span>
@@ -199,7 +199,7 @@ export function ReturnDialog({ model, can, prefix, actions }: { model: ReturnDia
         </section>
 
         {lot && (
-          <section className="fw-cl-section" aria-label={claiming ? t('newClaim.goodsTitle') : t('ret.goodsTitle')}>
+          <section className="fw-pclaim-section" aria-label={claiming ? t('newClaim.goodsTitle') : t('ret.goodsTitle')}>
             <h3 className="fw-by-h3">{claiming ? t('newClaim.goodsTitle') : t('ret.goodsTitle')}</h3>
             {isHideLot(lot) ? (
               draft.hides.problem ? (
@@ -217,11 +217,11 @@ export function ReturnDialog({ model, can, prefix, actions }: { model: ReturnDia
                     onChange={(event) => set({ hideIds: event.target.checked ? draft.hides.value!.map((hide) => hide.id) : [] })}
                     label={t('ret.allHides', { count: draft.hides.value.length })}
                   />
-                  <ul className="fw-cl-picks" aria-label={t('ret.hidesLabel', { lot: lot.code })}>
+                  <ul className="fw-pclaim-picks" aria-label={t('ret.hidesLabel', { lot: lot.code })}>
                     {draft.hides.value.map((hide) => (
-                      <li key={hide.id} className="fw-cl-pick">
+                      <li key={hide.id} className="fw-pclaim-pick">
                         <Checkbox checked={draft.hideIds.includes(hide.id)} onChange={(event) => set({ hideIds: event.target.checked ? [...draft.hideIds, hide.id] : draft.hideIds.filter((id) => id !== hide.id) })} aria-label={t('ret.hideLabel', { hide: hide.code })} />
-                        <span className="fw-cl-pick-body">
+                        <span className="fw-pclaim-pick-body">
                           <span className="fw-by-ellipsis">
                             <b>{hide.code}</b>
                             {hide.supplierCode ? ` · ${t('ret.tannery', { code: hide.supplierCode })}` : ''}
@@ -243,7 +243,7 @@ export function ReturnDialog({ model, can, prefix, actions }: { model: ReturnDia
                 <Spinner size={14} /> {t('common.loading')}
               </p>
             ) : (
-              <div className="fw-cl-places">
+              <div className="fw-pclaim-places">
                 {draft.stock.value
                   .filter((row) => Number(row.onHand) > 0)
                   .map((row) => (
@@ -257,7 +257,7 @@ export function ReturnDialog({ model, can, prefix, actions }: { model: ReturnDia
           </section>
         )}
 
-        <section className="fw-cl-section" aria-label={t('ret.whyTitle')}>
+        <section className="fw-pclaim-section" aria-label={t('ret.whyTitle')}>
           <h3 className="fw-by-h3">{t('ret.whyTitle')}</h3>
           <div className="fw-by-fields">
             <Field label={t('field.reason')} required>
@@ -306,7 +306,7 @@ export function ReturnDialog({ model, can, prefix, actions }: { model: ReturnDia
           </ul>
         ) : (
         <>
-        <section className="fw-cl-section" aria-label={t('ret.mailTitle')}>
+        <section className="fw-pclaim-section" aria-label={t('ret.mailTitle')}>
           <div className="fw-by-card-head">
             <h3 className="fw-by-h3">{t('ret.mailTitle')}</h3>
             <span className="fw-by-inline">
@@ -355,7 +355,7 @@ export function ReturnDialog({ model, can, prefix, actions }: { model: ReturnDia
           )}
         </section>
 
-        <section className="fw-cl-section" aria-label={t('ret.ddtTitle')}>
+        <section className="fw-pclaim-section" aria-label={t('ret.ddtTitle')}>
           <h3 className="fw-by-h3">
             <FileText size={14} aria-hidden /> {t('ret.ddtTitle')}
           </h3>

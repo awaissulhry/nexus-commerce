@@ -45,6 +45,8 @@ export const orderLogRowSchema = output({
   to: logValueSchema.nullable(),
   /** The office's only; always null in a portal answer. */
   reason: z.string().nullable(),
+  /** What was gone past with a press; the office's only. */
+  said: output({ en: z.string(), it: z.string() }).optional(),
 })
 
 export const orderLogAnswerSchema = output({

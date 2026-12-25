@@ -104,7 +104,7 @@ const officeId = (who: Who): string | null => (who.via === 'OFFICE' ? who.person
 export async function acceptInCommand(tools: CommandTools, rows: JobRows, context: JobContext, input: AcceptInput, who: Who) {
   const { order } = rows
   held(jobActsOf(jobFactsOf(rows, context.operations)), 'accept')
-  const problems = acceptProblems({ orderDate: dayOf(order.orderDate)!, expectedBackDate: dayOf(order.expectedBackDate) }, input, businessDate(tools.now))
+  const problems = acceptProblems({ orderDate: dayOf(order.orderDate)!, expectedBackDate: dayOf(order.expectedBackDate) }, input, businessDate(tools.now, context.timeZone))
   if (problems.length > 0) throw refuse(problems, 'The answer is not valid as it stands.')
   const plan = acceptPlanOf(input)
   const name = plan.name ?? who.name
@@ -277,7 +277,7 @@ export async function announceInCommand(tools: CommandTools, rows: JobRows, cont
       kitLines: rows.kit.map((line) => ({ id: line.id, seq: line.seq, status: line.status, quantity: line.quantity.toFixed(4), checked: line.receivedByWorkshopAt !== null })),
     },
     input,
-    businessDate(tools.now),
+    businessDate(tools.now, context.timeZone),
   )
   if (plan.problems.length > 0) throw refuse(plan.problems, 'The send-back is not valid as it stands.')
   const id = newId()

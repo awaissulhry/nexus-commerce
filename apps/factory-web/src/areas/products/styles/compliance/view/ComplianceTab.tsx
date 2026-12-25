@@ -47,7 +47,7 @@ export function ComplianceTab({ style, model, actions }: { style: StyleView; mod
     <div className="fw-pt fw-pd-cp">
       <ComplianceAnswer style={style} stops={stops.length} />
       {/* What stops by law follows from the answer: it is asked first. */}
-      {family === 'NOT_SAID' ? null : <WhatStops stops={stops} compliance={compliance} model={model} actions={actions} />}
+      {family === 'NOT_SAID' ? null : <WhatStops styleId={style.id} stops={stops} compliance={compliance} model={model} actions={actions} />}
       <NoFibres compliance={compliance} model={model} />
       <LockLine style={style} model={model} actions={actions} words="compliance.lock" />
       {family === 'NOT_SAID' ? (
@@ -109,8 +109,8 @@ function NoFibres({ compliance, model }: { compliance: StyleComplianceView | nul
 /** Papers a person adds here in one press; the other stops are worked on in the closed part below. */
 const PAPER_CHECKS: readonly string[] = ['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION']
 
-/** What stops, said at the head: a green line over a closed red list is no answer. */
-function WhatStops({ stops, compliance, model, actions }: { stops: StyleComplianceView['checks']; compliance: StyleComplianceView | null; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
+/** What stops, said at the head: a green line over a closed red list is no answer. The certificate, which stops the work, has its button first. */
+function WhatStops({ styleId, stops, compliance, model, actions }: { styleId: string; stops: StyleComplianceView['checks']; compliance: StyleComplianceView | null; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
   const t = useT('products')
   if (stops.length === 0) return null
   const papers = compliance?.revision?.isReleased === true && model.can.declarations && stops.some((check) => PAPER_CHECKS.includes(check.code))
@@ -119,7 +119,13 @@ function WhatStops({ stops, compliance, model, actions }: { stops: StyleComplian
       tone="danger"
       title={t('compliance.stops.title', { count: stops.length })}
       action={
-        papers ? (
+        model.can.certificates && stops.some((check) => check.code === 'CERTIFICATE') ? (
+          <Button size="sm" variant="primary" asChild>
+            <Link href={`${model.prefix}/compliance/status/missing?certificate=${encodeURIComponent(styleId)}`}>
+              <Upload size={13} aria-hidden /> {t('compliance.stops.addCertificate')}
+            </Link>
+          </Button>
+        ) : papers ? (
           <Button size="sm" variant="primary" onClick={() => actions?.onAddPapers?.()}>
             <Upload size={13} aria-hidden /> {t('compliance.stops.addPaper')}
           </Button>

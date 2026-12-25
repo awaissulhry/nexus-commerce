@@ -168,22 +168,22 @@ export function CreditTab({ claim, model }: { claim: Claim; model: ClaimRecordMo
             <p className="fw-by-hint">{t('credit.noCost')}</p>
           )}
           {/* The design's "NEW MatchPanel" (area-local stand-in until the supplier invoice screens): asked ⇄ matched. */}
-          <div className="fw-cl-match" role="group" aria-label={t('credit.matchLabel')}>
-            <div className="fw-cl-match-side">
-              <span className="fw-cl-match-label">{t('credit.asked')}</span>
-              <span className="fw-cl-match-value">{model.can.cost ? (claim.credit.expected != null ? money(claim.credit.expected, claim.credit.currency, locale) : t('credit.none')) : t('credit.hidden')}</span>
+          <div className="fw-pclaim-match" role="group" aria-label={t('credit.matchLabel')}>
+            <div className="fw-pclaim-match-side">
+              <span className="fw-pclaim-match-label">{t('credit.asked')}</span>
+              <span className="fw-pclaim-match-value">{model.can.cost ? (claim.credit.expected != null ? money(claim.credit.expected, claim.credit.currency, locale) : t('credit.none')) : t('credit.hidden')}</span>
             </div>
-            <div className="fw-cl-match-side">
-              <span className="fw-cl-match-label">{t('credit.matched')}</span>
-              <span className="fw-cl-match-value">
+            <div className="fw-pclaim-match-side">
+              <span className="fw-pclaim-match-label">{t('credit.matched')}</span>
+              <span className="fw-pclaim-match-value">
                 {claim.credit.matched
                   ? `${claim.credit.matched.creditNotes.map((note) => note.number).join(', ')}${model.can.cost && claim.credit.matched.total != null ? ` · ${money(claim.credit.matched.total, claim.credit.currency, locale)}` : ''}`
                   : t('credit.notMatched')}
               </span>
             </div>
-            <div className="fw-cl-match-side">
-              <span className="fw-cl-match-label">{t('credit.difference')}</span>
-              <span className="fw-cl-match-value">{model.can.cost && claim.credit.difference != null ? money(claim.credit.difference, claim.credit.currency, locale) : '—'}</span>
+            <div className="fw-pclaim-match-side">
+              <span className="fw-pclaim-match-label">{t('credit.difference')}</span>
+              <span className="fw-pclaim-match-value">{model.can.cost && claim.credit.difference != null ? money(claim.credit.difference, claim.credit.currency, locale) : '—'}</span>
             </div>
           </div>
           <p className="fw-by-hint">{t('credit.matchWhere')}</p>

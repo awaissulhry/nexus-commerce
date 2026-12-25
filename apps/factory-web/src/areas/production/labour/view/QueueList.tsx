@@ -45,28 +45,28 @@ export function QueueList({ model, actions, filtered, selected, onSelected }: { 
     const Kind = ({ data }: ICellRendererParams<InboxItem>) => (data ? <KindPill kind={data.kind} /> : null)
     const Line = ({ data }: ICellRendererParams<InboxItem>) =>
       data ? (
-        <span className="fw-lb-cell">
-          <span className="fw-lb-ellipsis">{data.line?.code ?? '—'}</span>
-          {data.line && <span className="fw-lb-sub fw-lb-ellipsis">{data.line.name}</span>}
+        <span className="fw-labour-cell">
+          <span className="fw-labour-ellipsis">{data.line?.code ?? '—'}</span>
+          {data.line && <span className="fw-labour-sub fw-labour-ellipsis">{data.line.name}</span>}
         </span>
       ) : null
-    const Date = ({ data }: ICellRendererParams<InboxItem>) => (data ? <span className="fw-lb-num">{dayText(data.workDate, locale, model.timeZone)}</span> : null)
+    const Date = ({ data }: ICellRendererParams<InboxItem>) => (data ? <span className="fw-labour-num">{dayText(data.workDate, locale, model.timeZone)}</span> : null)
     const Work = ({ data }: ICellRendererParams<InboxItem>) => {
       if (!data) return null
-      if (!data.workOrder && !data.bundle && !data.operation) return <span className="fw-lb-sub">—</span>
+      if (!data.workOrder && !data.bundle && !data.operation) return <span className="fw-labour-sub">—</span>
       const can = latest.current.model.can.workOrders
       return (
-        <span className="fw-lb-cell">
+        <span className="fw-labour-cell">
           {data.workOrder ? (
             can ? (
-              <Link className="fw-lb-link" href={`${latest.current.model.prefix}/production/work-orders/${data.workOrder.id}`}>
+              <Link className="fw-labour-link" href={`${latest.current.model.prefix}/production/work-orders/${data.workOrder.id}`}>
                 {data.workOrder.number}
               </Link>
             ) : (
               <span>{data.workOrder.number}</span>
             )
           ) : null}
-          <span className="fw-lb-sub fw-lb-ellipsis">{[data.bundle?.code, data.operation ? `${data.operation.seq} ${data.operation.name}` : null].filter(Boolean).join(' · ')}</span>
+          <span className="fw-labour-sub fw-labour-ellipsis">{[data.bundle?.code, data.operation ? `${data.operation.seq} ${data.operation.name}` : null].filter(Boolean).join(' · ')}</span>
         </span>
       )
     }
@@ -75,17 +75,17 @@ export function QueueList({ model, actions, filtered, selected, onSelected }: { 
       if (data.kind === 'CORRECTION') return <ChangeList changes={data.changes} words={words} compact />
       if (data.kind === 'DISPUTE')
         return (
-          <span className="fw-lb-cell">
-            <span className="fw-lb-ellipsis">{t(data.code ? `dispute.reason.${data.code}` : 'dispute.noReason')}</span>
-            <span className="fw-lb-sub">{t(data.recordType === 'OffStandardEntry' ? 'dispute.aboutBlock' : 'dispute.aboutReport')}</span>
+          <span className="fw-labour-cell">
+            <span className="fw-labour-ellipsis">{t(data.code ? `dispute.reason.${data.code}` : 'dispute.noReason')}</span>
+            <span className="fw-labour-sub">{t(data.recordType === 'OffStandardEntry' ? 'dispute.aboutBlock' : 'dispute.aboutReport')}</span>
           </span>
         )
       if (data.kind === 'OFF_STANDARD')
         return (
-          <span className="fw-lb-cell">
-            <span className="fw-lb-ellipsis">{t('what.block', { code: code(data) ?? '—', minutes: data.minutes ?? 0 })}</span>
+          <span className="fw-labour-cell">
+            <span className="fw-labour-ellipsis">{t('what.block', { code: code(data) ?? '—', minutes: data.minutes ?? 0 })}</span>
             {data.unusual.length > 0 && (
-              <span className="fw-lb-inline">
+              <span className="fw-labour-inline">
                 {data.unusual.map((reason) => (
                   <Tag key={reason} tone="warning">
                     {t(`unusual.${reason}`)}
@@ -95,7 +95,7 @@ export function QueueList({ model, actions, filtered, selected, onSelected }: { 
             )}
           </span>
         )
-      return <span className="fw-lb-ellipsis">{t('what.day')}</span>
+      return <span className="fw-labour-ellipsis">{t('what.day')}</span>
     }
     const Age = ({ data }: ICellRendererParams<InboxItem>) => (data ? <AgeCell minutes={data.ageMinutes} /> : null)
     const site = siteColumn<InboxItem>(model.scope, (row) => row.siteId, t('col.site'))

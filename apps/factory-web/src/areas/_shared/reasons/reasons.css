@@ -143,8 +143,30 @@
 }
 
 .fw-reasons-look .fw-reasons-sub {
+  min-width: 0;
+  white-space: normal;
+  text-align: start;
+  line-height: 1.25;
+}
+
+/* The icon and the colour in words: on two lines when the column is narrow, never cut. */
+.fw-reasons-cell > .nds-btn:has(> .fw-reasons-look) {
+  height: auto;
+  min-width: 0;
+  max-width: 100%;
+  justify-content: flex-start;
+}
+
+/* In a cell the look's words keep to the cell: one line, then "…"; the whole of it on hover. */
+.fw-reasons-cell .nds-btn,
+.fw-reasons-cell .fw-reasons-look {
+  flex-wrap: nowrap;
+  max-width: 100%;
+  min-width: 0;
+}
+.fw-reasons-cell .fw-reasons-sub {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  min-width: 0;
 }

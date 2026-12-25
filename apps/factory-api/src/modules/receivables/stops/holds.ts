@@ -1,21 +1,23 @@
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate } from '@nexus/factory-domain/core/time'
 import type { HeldReason } from '@nexus/factory-domain/receivables/reminders'
 import { STOP_HELD, type StopReason } from '@nexus/factory-domain/receivables/stops/stops'
 import { reminderMailsOf, type Reader } from '../store'
+import { type GroupToday } from '../../../core/today'
+import { readableZone } from '../../../core/zones'
 
 /**
  * Of these invoices, those a mail or a letter reminded of on this day (a call is no mail). A mail counts on the day it LEFT, not on the day
  * somebody pressed: one that still waits is on its way to them, one that never reached them reminded nobody.
  */
-export async function remindedToday(db: Reader, invoiceIds: readonly string[], today: BusinessDate): Promise<Set<string>> {
-  const sent = invoiceIds.length === 0 ? [] : await db.paymentReminder.findMany({ where: { status: 'SENT', action: { not: 'CALL' }, invoiceIds: { hasSome: [...invoiceIds] } }, select: { id: true, status: true, action: true, sentAt: true, invoiceIds: true } })
+export async function remindedToday(db: Reader, invoiceIds: readonly string[], today: GroupToday): Promise<Set<string>> {
+  const sent = invoiceIds.length === 0 ? [] : await db.paymentReminder.findMany({ where: { status: 'SENT', action: { not: 'CALL' }, invoiceIds: { hasSome: [...invoiceIds] } }, select: { id: true, status: true, action: true, sentAt: true, invoiceIds: true, companyId: true, company: { select: { timezone: true } } } })
   const mails = await reminderMailsOf(db, sent)
   const named = new Set(
     sent
       .filter((row) => {
         const mail = mails.get(row.id)
         if (mail?.mail) return mail.mail === 'WAITS'
-        return (mail?.leftOn ?? (row.sentAt ? businessDate(row.sentAt) : null)) === today
+        return (mail?.leftOn ?? (row.sentAt ? businessDate(row.sentAt, readableZone(row.company.timezone)) : null)) === today.of(row.companyId)
       })
       .flatMap((row) => row.invoiceIds),
   )
@@ -34,7 +36,7 @@ export async function remindedToday(db: Reader, invoiceIds: readonly string[], t
  *   SAID_PAID            the customer said "I paid" and nobody answered yet: whatever paper they named, the money may be for any of theirs
  * W2a's own (money on account, a credit note drafted, a deposit to carry) stay in the reminder view.
  */
-export async function reminderHoldsOf(db: Reader, invoiceIds: readonly string[], today: BusinessDate): Promise<Map<string, HeldReason[]>> {
+export async function reminderHoldsOf(db: Reader, invoiceIds: readonly string[], today: GroupToday): Promise<Map<string, HeldReason[]>> {
   const ids = [...new Set(invoiceIds)]
   const held = new Map<string, Set<HeldReason>>()
   if (ids.length === 0) return new Map()
@@ -44,8 +46,8 @@ export async function reminderHoldsOf(db: Reader, invoiceIds: readonly string[],
     held.set(invoiceId, set)
   }
   // One query at a time: a transaction client runs one statement at a time.
-  const stops = await db.reminderStop.findMany({ where: { invoiceId: { in: ids }, liftedAt: null }, select: { invoiceId: true, reason: true, until: true } })
-  for (const stop of stops) if (stop.until === null || businessDate(stop.until, 'UTC') >= today) add(stop.invoiceId, STOP_HELD[stop.reason as StopReason])
+  const stops = await db.reminderStop.findMany({ where: { invoiceId: { in: ids }, liftedAt: null }, select: { invoiceId: true, companyId: true, reason: true, until: true } })
+  for (const stop of stops) if (stop.until === null || businessDate(stop.until, 'UTC') >= today.of(stop.companyId)) add(stop.invoiceId, STOP_HELD[stop.reason as StopReason])
   const collecting = await db.ribaItem.findMany({ where: { invoiceId: { in: ids }, status: 'ISSUED', batch: { status: 'ISSUED' } }, select: { invoiceId: true } })
   for (const item of collecting) add(item.invoiceId, 'RIBA_IN_COLLECTION')
   const intents = await db.paymentIntent.findMany({ where: { invoiceId: { in: ids }, status: { in: ['CREATED', 'WAITING'] } }, select: { invoiceId: true } })

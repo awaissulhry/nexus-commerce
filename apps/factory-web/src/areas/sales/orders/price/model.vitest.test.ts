@@ -4,7 +4,7 @@ import { ApiError } from '../../../../lib/api/errors'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
 import type { PriceLine, PriceView } from './api'
-import { askStartsOn, bodyOf, fieldOf, heldOf, keepable, lineTotal, mayAgree, priceStays, problemOf, setsPrices, sumOf } from './model'
+import { askStartsOn, bodyOf, fieldOf, heldOf, keepable, lineTotal, mayAgree, overMost, priceStays, problemOf, setsPrices, sumOf } from './model'
 import { PRICE_NS, priceWordsFor } from './words'
 
 const line = (over: Partial<PriceLine> = {}): PriceLine => ({ lineId: 'l-1', version: 2, what: 'Seed Jacket', material: 'Seed Leather', pieces: 3, price: null, bySize: null, open: true, listed: null, agreed: false, keepable: true, styleId: 's-1', materialValueId: 'm-1', ...over })
@@ -31,6 +31,20 @@ describe('"Set the price" of one order', () => {
     expect(setsPrices(['orders.manage', 'money.price'])).toBe(true)
     expect(setsPrices(['orders.manage'])).toBe(false)
     expect(setsPrices(['money.price', 'orders.view'])).toBe(false)
+  })
+
+  it('a price that is more than a price can be is said at its field, before the press', () => {
+    const typedOf = (text: string) => ({ 'l-1': text })
+    for (const [text, most] of [['999.999,99', false], ['1.000.000', true], ['1,234,567.50', true], ['480', false], ['ten', false]] as const) expect(overMost(line(), typedOf(text)), text).toBe(most)
+    expect(heldOf(view(), typedOf('1,234,567.50'), true, false)).toEqual({ key: 'held.most' })
+    expect(heldOf(view(), typedOf('999999.99'), true, false)).toBeNull()
+    for (const locale of ['en', 'it'] as const) expect(priceWordsFor(locale)('held.most')).toMatch(/999[.,]999[.,]99/)
+  })
+
+  it('never shows the words of a program: a refusal of the shape says what a price is', () => {
+    const said = (message: string) => problemOf(new ApiError('invalid', 400, 'validation_failed', message, null, [{ path: 'body/lines/0/price', message }]), 'en')
+    for (const raw of ['Invalid string: must match pattern /^\\d{1,6}(\\.\\d{1,6})?$/', 'Too big: expected number to be <=999999', 'Invalid input: expected string, received number', 'Expected a decimal string']) expect(said(raw), raw).toEqual({ key: 'problem.shape' })
+    expect(said('The order is closed.').key).not.toBe('problem.shape')
   })
 
   it('keeps the prices there are, adds up what is typed, and has no sum while one is missing', () => {

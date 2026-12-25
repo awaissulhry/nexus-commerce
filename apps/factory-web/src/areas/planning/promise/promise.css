@@ -122,6 +122,14 @@
   min-width: 0;
 }
 
+/* Nothing hovers on a phone: there the line goes on below instead of ending in "…". */
+@media (max-width: 760px) {
+  .fw-pdt-ellipsis:not(.ag-cell *) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 .fw-pdt-late {
   color: var(--nds-danger-text);
 }
@@ -317,4 +325,10 @@
   .fw-pdt-head .fw-pdt-inline {
     display: none;
   }
+}
+
+/* A state's words stand whole inside their cell, on two lines when the column is narrow. */
+.fw-pdt-dialog-part .nds-summary-table .nds-pill {
+  max-width: 100%;
+  white-space: normal;
 }

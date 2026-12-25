@@ -38,15 +38,15 @@ export function CuttingRoomPanel({ model, actions }: { model: CuttingRoomModel; 
   const tp = useT('production')
   const boards = model.read.value
   return (
-    <section className="fw-cr" aria-labelledby="fw-cr-title" id="fn-cutting">
+    <section className="fw-croom" aria-labelledby="fw-cr-title" id="fn-cutting">
       <div className="fw-pr-card-head">
         <h2 className="fw-pr-h2" id="fw-cr-title">
           {t('board.title')}
         </h2>
-        <span className="fw-cr-head-right">
+        <span className="fw-croom-head-right">
           <span className="fw-pr-hint">{t('board.privacy')}</span>
           {model.cuttingHref && (
-            <Link className="fw-pr-link fw-cr-go" href={model.cuttingHref}>
+            <Link className="fw-pr-link fw-croom-go" href={model.cuttingHref}>
               {t('board.openCutting')} <ArrowRight size={14} aria-hidden />
             </Link>
           )}
@@ -75,7 +75,7 @@ function SiteBoard({ board, prefix, showSite, cuttingHref }: { board: Cutboard; 
   const several = oneUnit(board.leather) === null && board.leather.length > 1
   const open = board.orders.length + board.more
   return (
-    <div className="fw-cr-site" aria-label={showSite ? t('board.siteLabel', { site: `${board.site.code} · ${board.site.name}` }) : undefined}>
+    <div className="fw-croom-site" aria-label={showSite ? t('board.siteLabel', { site: `${board.site.code} · ${board.site.name}` }) : undefined}>
       {showSite && <h3 className="fw-pr-h3">{`${board.site.code} · ${board.site.name}`}</h3>}
       <span className="fw-pr-hint" role="status">
         {t(board.day === board.today ? 'board.asOfToday' : 'board.asOfDay', { time: formatTime(board.asOf, { locale }), day: formatDate(`${board.day}T12:00:00Z`, { locale }) })}
@@ -90,7 +90,7 @@ function SiteBoard({ board, prefix, showSite, cuttingHref }: { board: Cutboard; 
         }))}
       />
       {several && (
-        <ul className="fw-cr-units" aria-label={t('board.unitsLabel')}>
+        <ul className="fw-croom-units" aria-label={t('board.unitsLabel')}>
           {board.leather.map((row) => (
             <li key={row.uom}>
               {t('board.unitRow', {
@@ -146,7 +146,7 @@ function SiteBoard({ board, prefix, showSite, cuttingHref }: { board: Cutboard; 
                     {row.dueDate ? formatDate(`${row.dueDate}T12:00:00Z`, { locale }) : t('row.noDue')}
                     {row.late && <Tag tone="danger">{t('row.late')}</Tag>}
                   </span>,
-                  <span key="w" className="fw-cr-wos">
+                  <span key="w" className="fw-croom-wos">
                     {row.workOrders.map((workOrder) => (
                       <Link key={workOrder.id} className="fw-pr-link" href={workOrderCuttingHref(prefix, workOrder.id)}>
                         {workOrder.number}

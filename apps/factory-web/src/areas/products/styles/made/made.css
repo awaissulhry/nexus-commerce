@@ -2,32 +2,32 @@
  * A product's "How it is made" (fw-md-): the route as tiles, the materials, and the one press at the foot. Layout and DS tokens only: light and
  * dark come from the tokens, a department's tone from lib/department. The page is the section kit's room (`pt`): its columns follow the page's width.
  */
-.fw-md-cols {
+.fw-made-cols {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--nds-space-16);
   align-items: start;
 }
-.fw-md-main,
-.fw-md-side {
+.fw-made-main,
+.fw-made-side {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-16);
   min-width: 0;
 }
 @container pt (min-width: 960px) {
-  .fw-md-cols {
+  .fw-made-cols {
     grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
   }
 }
-.fw-md-hint {
+.fw-made-hint {
   margin: 0;
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
 
 /* ---- the route: tiles that wrap; an arrow stands between two. ---- */
-.fw-md-route {
+.fw-made-route {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -36,7 +36,7 @@
   padding: 0;
   list-style: none;
 }
-.fw-md-tile {
+.fw-made-tile {
   position: relative;
   flex: 0 1 112px;
   min-width: 92px;
@@ -45,18 +45,18 @@
   background: var(--fw-dept-bg);
   color: var(--fw-dept-fg);
 }
-.fw-md-tile[draggable='true'] {
+.fw-made-tile[draggable='true'] {
   cursor: grab;
 }
-.fw-md-tile[data-new] {
+.fw-made-tile[data-new] {
   border-style: dashed;
 }
-.fw-md-tile[data-on],
-.fw-md-tile[data-over] {
+.fw-made-tile[data-on],
+.fw-made-tile[data-over] {
   outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
 }
-.fw-md-tile-face {
+.fw-made-tile-face {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -72,17 +72,17 @@
   font: inherit;
   cursor: inherit;
 }
-button.fw-md-tile-face {
+button.fw-made-tile-face {
   cursor: pointer;
 }
-button.fw-md-tile-face:focus-visible,
-.fw-md-tile-x:focus-visible,
-.fw-md-all:focus-visible,
-.fw-md-more-row:focus-visible {
+button.fw-made-tile-face:focus-visible,
+.fw-made-tile-x:focus-visible,
+.fw-made-all:focus-visible,
+.fw-made-more-row:focus-visible {
   outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
 }
-.fw-md-tile-i {
+.fw-made-tile-i {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -92,14 +92,14 @@ button.fw-md-tile-face:focus-visible,
   background: var(--fw-dept-solid, var(--fw-dept-fg));
   color: var(--fw-dept-on, var(--nds-surface));
 }
-.fw-md-tile-n {
+.fw-made-tile-n {
   max-width: 100%;
   overflow-wrap: anywhere;
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-semibold);
   text-align: center;
 }
-.fw-md-tile-x {
+.fw-made-tile-x {
   position: absolute;
   top: 0;
   right: 0;
@@ -114,14 +114,14 @@ button.fw-md-tile-face:focus-visible,
   color: inherit;
   cursor: pointer;
 }
-.fw-md-then {
+.fw-made-then {
   display: inline-flex;
   color: var(--nds-text-2);
 }
-.fw-md-addtile {
+.fw-made-addtile {
   display: flex;
 }
-.fw-md-add {
+.fw-made-add {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -138,7 +138,7 @@ button.fw-md-tile-face:focus-visible,
   font-weight: var(--nds-font-weight-semibold);
   cursor: pointer;
 }
-.fw-md-chosen {
+.fw-made-chosen {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -146,12 +146,12 @@ button.fw-md-tile-face:focus-visible,
 }
 
 /* ---- the materials: a table; in a narrow room each row is its own small list. ---- */
-.fw-md-table {
+.fw-made-table {
   width: 100%;
   border-collapse: collapse;
   font-size: var(--nds-font-size-md);
 }
-.fw-md-table thead th {
+.fw-made-table thead th {
   padding: var(--nds-space-8);
   border-bottom: 1px solid var(--nds-border);
   color: var(--nds-text-2);
@@ -159,49 +159,49 @@ button.fw-md-tile-face:focus-visible,
   font-weight: var(--nds-font-weight-semibold);
   text-align: left;
 }
-.fw-md-table tbody th,
-.fw-md-table tbody td {
+.fw-made-table tbody th,
+.fw-made-table tbody td {
   padding: var(--nds-space-8);
   border-bottom: 1px solid var(--nds-border);
   text-align: left;
   vertical-align: middle;
 }
-.fw-md-table tbody th {
+.fw-made-table tbody th {
   font-weight: var(--nds-font-weight-semibold);
 }
-.fw-md-table .is-num,
-.fw-md-table thead .is-num {
+.fw-made-table .is-num,
+.fw-made-table thead .is-num {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.fw-md-table .is-act {
+.fw-made-table .is-act {
   width: 1%;
   text-align: right;
 }
-.fw-md-table tr[data-changed] {
+.fw-made-table tr[data-changed] {
   background: var(--nds-info-soft);
 }
-.fw-md-table tr[data-out] th,
-.fw-md-table tr[data-out] td:not(.is-act) {
+.fw-made-table tr[data-out] th,
+.fw-made-table tr[data-out] td:not(.is-act) {
   color: var(--nds-text-2);
 }
-.fw-md-amount {
+.fw-made-amount {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
   gap: var(--nds-space-6);
 }
-.fw-md-amount input {
+.fw-made-amount input {
   width: 5.5rem;
   text-align: right;
 }
-.fw-md-sizegrid {
+.fw-made-sizegrid {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
   gap: var(--nds-space-8);
 }
-.fw-md-sizegrid label {
+.fw-made-sizegrid label {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
@@ -209,11 +209,11 @@ button.fw-md-tile-face:focus-visible,
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
-.fw-md-sizegrid input {
+.fw-made-sizegrid input {
   width: 100%;
   text-align: right;
 }
-.fw-md-all {
+.fw-made-all {
   align-self: flex-start;
   padding: var(--nds-space-6) var(--nds-space-8);
   border: 0;
@@ -223,7 +223,7 @@ button.fw-md-tile-face:focus-visible,
   font-weight: var(--nds-font-weight-semibold);
   cursor: pointer;
 }
-.fw-md-addrow {
+.fw-made-addrow {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));
   gap: var(--nds-space-8);
@@ -232,7 +232,7 @@ button.fw-md-tile-face:focus-visible,
   border: 1px solid var(--nds-border);
   border-radius: var(--nds-radius-lg);
 }
-.fw-md-addrow label {
+.fw-made-addrow label {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
@@ -240,64 +240,64 @@ button.fw-md-tile-face:focus-visible,
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
-.fw-md-addrow .is-wide {
+.fw-made-addrow .is-wide {
   grid-column: span 2;
 }
-.fw-md-addrow > p {
+.fw-made-addrow > p {
   grid-column: 1 / -1;
 }
 @container pt (max-width: 640px) {
-  .fw-md-table,
-  .fw-md-table tbody,
-  .fw-md-table tr,
-  .fw-md-table tbody th,
-  .fw-md-table tbody td {
+  .fw-made-table,
+  .fw-made-table tbody,
+  .fw-made-table tr,
+  .fw-made-table tbody th,
+  .fw-made-table tbody td {
     display: block;
   }
-  .fw-md-table thead {
+  .fw-made-table thead {
     display: none;
   }
-  .fw-md-table tbody tr {
+  .fw-made-table tbody tr {
     position: relative;
     padding: var(--nds-space-8) 0;
     border-bottom: 1px solid var(--nds-border);
   }
-  .fw-md-table tbody th,
-  .fw-md-table tbody td {
+  .fw-made-table tbody th,
+  .fw-made-table tbody td {
     padding: var(--nds-space-4) var(--nds-space-8);
     border: 0;
   }
-  .fw-md-table tbody th {
+  .fw-made-table tbody th {
     padding-right: 40px;
   }
-  .fw-md-table tbody td[data-label] {
+  .fw-made-table tbody td[data-label] {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--nds-space-8);
   }
-  .fw-md-table tbody td[data-label]::before {
+  .fw-made-table tbody td[data-label]::before {
     content: attr(data-label);
     color: var(--nds-text-2);
     font-size: var(--nds-font-size-sm);
   }
-  .fw-md-table tbody td[data-none] {
+  .fw-made-table tbody td[data-none] {
     display: none;
   }
-  .fw-md-table .is-act {
+  .fw-made-table .is-act {
     position: absolute;
     top: var(--nds-space-4);
     right: 0;
     width: auto;
   }
-  .fw-md-addrow .is-wide {
+  .fw-made-addrow .is-wide {
     grid-column: 1 / -1;
   }
 }
 
 /* ---- beside them ---- */
-.fw-md-files,
-.fw-md-who {
+.fw-made-files,
+.fw-made-who {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-10);
@@ -305,46 +305,46 @@ button.fw-md-tile-face:focus-visible,
   padding: 0;
   list-style: none;
 }
-.fw-md-files li,
-.fw-md-who li {
+.fw-made-files li,
+.fw-made-who li {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: var(--nds-space-8);
   align-items: start;
 }
-.fw-md-files li {
+.fw-made-files li {
   align-items: center;
   padding: var(--nds-space-8) var(--nds-space-10);
   border: 1px solid var(--nds-border);
   border-radius: var(--nds-radius-lg);
 }
-.fw-md-files span,
-.fw-md-who span {
+.fw-made-files span,
+.fw-made-who span {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-2);
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.fw-md-files small,
-.fw-md-who small,
-.fw-md-more-row small {
+.fw-made-files small,
+.fw-made-who small,
+.fw-made-more-row small {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
-.fw-md-who [data-tone='ok'] {
+.fw-made-who [data-tone='ok'] {
   color: var(--nds-success-text);
 }
-.fw-md-who [data-tone='warn'],
-.fw-md-changes [data-tone='warn'] {
+.fw-made-who [data-tone='warn'],
+.fw-made-changes [data-tone='warn'] {
   color: var(--nds-warning-text);
 }
-.fw-md-who .fw-md-orders {
+.fw-made-who .fw-made-orders {
   max-height: 260px;
   gap: var(--nds-space-8);
   overflow-y: auto;
 }
-.fw-md-who .fw-md-fixed {
+.fw-made-who .fw-made-fixed {
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
@@ -352,7 +352,7 @@ button.fw-md-tile-face:focus-visible,
 }
 
 /* ---- the press: it stays in view at the foot. ---- */
-.fw-md-bar {
+.fw-made-bar {
   position: sticky;
   bottom: var(--nds-space-8);
   z-index: 2;
@@ -366,14 +366,14 @@ button.fw-md-tile-face:focus-visible,
   background: var(--nds-surface);
   box-shadow: var(--nds-shadow-pop);
 }
-.fw-md-stops {
+.fw-made-stops {
   flex: 1 1 100%;
   color: var(--nds-danger-text);
 }
-.fw-md-stops p {
+.fw-made-stops p {
   margin: 0;
 }
-.fw-md-changes {
+.fw-made-changes {
   display: flex;
   flex: 1 1 260px;
   flex-direction: column;
@@ -382,23 +382,23 @@ button.fw-md-tile-face:focus-visible,
   margin: 0;
   overflow-wrap: anywhere;
 }
-.fw-md-changes span {
+.fw-made-changes span {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
-.fw-md-acts {
+.fw-made-acts {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-8);
 }
 
 /* ---- everything else about it: three doors. ---- */
-.fw-md-more {
+.fw-made-more {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: var(--nds-space-10);
 }
-.fw-md-more-row {
+.fw-made-more-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -410,7 +410,7 @@ button.fw-md-tile-face:focus-visible,
   color: var(--nds-text);
   text-decoration: none;
 }
-.fw-md-more-row span {
+.fw-made-more-row span {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-2);
@@ -418,12 +418,12 @@ button.fw-md-tile-face:focus-visible,
 }
 
 /* ---- the parts of a tab, as doors in a row. ---- */
-.fw-md-places {
+.fw-made-places {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-6);
 }
-.fw-md-places a {
+.fw-made-places a {
   padding: var(--nds-space-6) var(--nds-space-12);
   border: 1px solid var(--nds-border);
   border-radius: var(--nds-radius-lg);
@@ -433,19 +433,19 @@ button.fw-md-tile-face:focus-visible,
   font-weight: var(--nds-font-weight-semibold);
   text-decoration: none;
 }
-.fw-md-places a[aria-current='page'] {
+.fw-made-places a[aria-current='page'] {
   border-color: var(--nds-text-link);
   color: var(--nds-text-link);
 }
-.fw-md-again {
+.fw-made-again {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-6);
 }
-.fw-md-again .fw-md-stops {
+.fw-made-again .fw-made-stops {
   flex: 0 1 auto;
 }
 
 /* The colour of a material, as it looks, beside its name. */
-.fw-md-dot { display: inline-block; width: 12px; height: 12px; margin-inline-start: 6px; border: 1px solid var(--nds-border); border-radius: 50%; vertical-align: -1px; }
+.fw-made-dot { display: inline-block; width: 12px; height: 12px; margin-inline-start: 6px; border: 1px solid var(--nds-border); border-radius: 50%; vertical-align: -1px; }

@@ -164,14 +164,14 @@ function CorrectionBody({ model, request, record, around }: { model: LabourModel
   const original = request?.recorded ? { good: request.recorded.goodQuantity, scrap: request.recorded.scrapQuantity, rework: request.recorded.reworkQuantity } : (record?.counts ?? null)
   const changes: Change[] = request && original ? [{ field: 'good', from: original.good, to: request.goodQuantity }, { field: 'scrap', from: original.scrap, to: request.scrapQuantity }, { field: 'rework', from: original.rework, to: request.reworkQuantity }].filter((change) => change.from !== change.to) : []
   return (
-    <div className="fw-lb-detail">
+    <div className="fw-labour-detail">
       {record && <WhoNote record={record} />}
       {record?.enteredByLead && <Tag tone="info">{t('detail.enteredByLead')}</Tag>}
       {record?.enteredInOffice && <Tag tone="info">{t('detail.enteredInOffice')}</Tag>}
       {!model.can.correct && <Banner tone="info" title={t('held.noCorrect')} />}
-      <div className="fw-lb-detail-grid">
-        <section className="fw-lb-section" aria-label={t('detail.original')}>
-          <h3 className="fw-lb-h3">{t('detail.original')}</h3>
+      <div className="fw-labour-detail-grid">
+        <section className="fw-labour-section" aria-label={t('detail.original')}>
+          <h3 className="fw-labour-h3">{t('detail.original')}</h3>
           <KeyValue
             columns={2}
             labelCase="sentence"
@@ -183,9 +183,9 @@ function CorrectionBody({ model, request, record, around }: { model: LabourModel
             ]}
           />
         </section>
-        <section className="fw-lb-section" aria-label={t('detail.proposed')}>
-          <h3 className="fw-lb-h3">{t('detail.proposed')}</h3>
-          {changes.length > 0 ? <ChangeList changes={changes} words={words} /> : <p className="fw-lb-hint">{t('detail.noChange')}</p>}
+        <section className="fw-labour-section" aria-label={t('detail.proposed')}>
+          <h3 className="fw-labour-h3">{t('detail.proposed')}</h3>
+          {changes.length > 0 ? <ChangeList changes={changes} words={words} /> : <p className="fw-labour-hint">{t('detail.noChange')}</p>}
           {request && (
             <KeyValue
               labelCase="sentence"
@@ -196,12 +196,12 @@ function CorrectionBody({ model, request, record, around }: { model: LabourModel
               ]}
             />
           )}
-          <p className="fw-lb-hint">{t('detail.appendOnly')}</p>
+          <p className="fw-labour-hint">{t('detail.appendOnly')}</p>
         </section>
       </div>
       {record && record.steps.length > 0 && (
-        <section className="fw-lb-section" aria-label={t('detail.steps')}>
-          <h3 className="fw-lb-h3">{t('detail.steps')}</h3>
+        <section className="fw-labour-section" aria-label={t('detail.steps')}>
+          <h3 className="fw-labour-h3">{t('detail.steps')}</h3>
           <SummaryTable
             label={t('detail.steps')}
             columns={[t('detail.when'), t('detail.step'), t('field.good'), t('field.scrap'), t('field.rework'), t('detail.reason')]}
@@ -210,10 +210,10 @@ function CorrectionBody({ model, request, record, around }: { model: LabourModel
           />
         </section>
       )}
-      <section className="fw-lb-section" aria-label={t('detail.around')}>
-        <h3 className="fw-lb-h3">{t('detail.around')}</h3>
+      <section className="fw-labour-section" aria-label={t('detail.around')}>
+        <h3 className="fw-labour-h3">{t('detail.around')}</h3>
         {around === null ? (
-          <p className="fw-lb-hint">{t('detail.aroundHeld')}</p>
+          <p className="fw-labour-hint">{t('detail.aroundHeld')}</p>
         ) : (
           <SummaryTable
             label={t('detail.around')}
@@ -241,11 +241,11 @@ function DisputeBody({ model, dispute }: { model: LabourModel; dispute: Dispute 
   const record = dispute.record
   const code = codeWords(record?.code ?? null, model.codes, locale)
   return (
-    <div className="fw-lb-detail">
+    <div className="fw-labour-detail">
       <WhoNote record={dispute} />
-      <div className="fw-lb-detail-grid">
-        <section className="fw-lb-section" aria-label={t('detail.disputeAbout')}>
-          <h3 className="fw-lb-h3">{t('detail.disputeAbout')}</h3>
+      <div className="fw-labour-detail-grid">
+        <section className="fw-labour-section" aria-label={t('detail.disputeAbout')}>
+          <h3 className="fw-labour-h3">{t('detail.disputeAbout')}</h3>
           <KeyValue
             columns={2}
             labelCase="sentence"
@@ -257,8 +257,8 @@ function DisputeBody({ model, dispute }: { model: LabourModel; dispute: Dispute 
             ]}
           />
         </section>
-        <section className="fw-lb-section" aria-label={t('detail.theRecord')}>
-          <h3 className="fw-lb-h3">{t('detail.theRecord')}</h3>
+        <section className="fw-labour-section" aria-label={t('detail.theRecord')}>
+          <h3 className="fw-labour-h3">{t('detail.theRecord')}</h3>
           {record ? (
             <KeyValue
               columns={2}
@@ -275,26 +275,26 @@ function DisputeBody({ model, dispute }: { model: LabourModel; dispute: Dispute 
               ]}
             />
           ) : (
-            <p className="fw-lb-hint">{t('detail.recordGone')}</p>
+            <p className="fw-labour-hint">{t('detail.recordGone')}</p>
           )}
         </section>
       </div>
       {dispute.answer && (
-        <section className="fw-lb-section" aria-label={t('detail.answer')}>
-          <h3 className="fw-lb-h3">{t('detail.answer')}</h3>
-          <p className="fw-lb-text">{dispute.answer}</p>
-          <p className="fw-lb-hint">{dispute.answeredBy && dispute.answeredAt ? t('detail.answeredBy', { name: dispute.answeredBy.name, when: formatDateTime(dispute.answeredAt, place) }) : ''}</p>
+        <section className="fw-labour-section" aria-label={t('detail.answer')}>
+          <h3 className="fw-labour-h3">{t('detail.answer')}</h3>
+          <p className="fw-labour-text">{dispute.answer}</p>
+          <p className="fw-labour-hint">{dispute.answeredBy && dispute.answeredAt ? t('detail.answeredBy', { name: dispute.answeredBy.name, when: formatDateTime(dispute.answeredAt, place) }) : ''}</p>
         </section>
       )}
       {dispute.edits.length > 0 && (
-        <section className="fw-lb-section" aria-label={t('detail.corrected')}>
-          <h3 className="fw-lb-h3">{t('detail.corrected')}</h3>
+        <section className="fw-labour-section" aria-label={t('detail.corrected')}>
+          <h3 className="fw-labour-h3">{t('detail.corrected')}</h3>
           {dispute.edits.map((edit) => (
             <ChangeList key={edit.id} changes={edit.changes} words={words} />
           ))}
         </section>
       )}
-      <p className="fw-lb-hint">{t('detail.rights')}</p>
+      <p className="fw-labour-hint">{t('detail.rights')}</p>
     </div>
   )
 }
@@ -307,7 +307,7 @@ function BlockBody({ model, block }: { model: LabourModel; block: BlockRecord | 
   const code = codeWords(block.code.code, model.codes, locale) ?? block.code.code
   const decided = blockDecision(block)
   return (
-    <div className="fw-lb-detail">
+    <div className="fw-labour-detail">
       <WhoNote record={block} />
       {block.unusual.length > 0 && (
         <Banner tone="warning" title={t('detail.unusual')}>
@@ -329,7 +329,7 @@ function BlockBody({ model, block }: { model: LabourModel; block: BlockRecord | 
           ...(block.note ? [{ label: t('detail.note'), value: block.note }] : []),
         ]}
       />
-      {block.own && <p className="fw-lb-hint">{t('held.ownBlock')}</p>}
+      {block.own && <p className="fw-labour-hint">{t('held.ownBlock')}</p>}
     </div>
   )
 }
@@ -344,10 +344,10 @@ function DayBody({ model, day }: { model: LabourModel; day: DayRecord }) {
     detail: [entry.by?.name, entry.reason].filter(Boolean).join(' · ') || undefined,
   }))
   return (
-    <div className="fw-lb-detail">
-      <div className="fw-lb-detail-grid">
-        <section className="fw-lb-section" aria-label={t('detail.dayFacts')}>
-          <h3 className="fw-lb-h3">{t('detail.dayFacts')}</h3>
+    <div className="fw-labour-detail">
+      <div className="fw-labour-detail-grid">
+        <section className="fw-labour-section" aria-label={t('detail.dayFacts')}>
+          <h3 className="fw-labour-h3">{t('detail.dayFacts')}</h3>
           <KeyValue
             columns={2}
             labelCase="sentence"
@@ -361,12 +361,12 @@ function DayBody({ model, day }: { model: LabourModel; day: DayRecord }) {
             ]}
           />
         </section>
-        <section className="fw-lb-section" aria-label={t('detail.holds')}>
-          <h3 className="fw-lb-h3">{t('detail.holds')}</h3>
+        <section className="fw-labour-section" aria-label={t('detail.holds')}>
+          <h3 className="fw-labour-h3">{t('detail.holds')}</h3>
           {day.blockers.length === 0 ? (
-            <p className="fw-lb-hint">{t(day.state === 'CLOSED' ? 'detail.dayClosed' : 'detail.nothingHolds')}</p>
+            <p className="fw-labour-hint">{t(day.state === 'CLOSED' ? 'detail.dayClosed' : 'detail.nothingHolds')}</p>
           ) : (
-            <ul className="fw-lb-list">
+            <ul className="fw-labour-list">
               {day.blockers.map((blocker) => (
                 <li key={blocker.kind}>{say(t, blockerPhrase(blocker))}</li>
               ))}
@@ -375,12 +375,12 @@ function DayBody({ model, day }: { model: LabourModel; day: DayRecord }) {
         </section>
       </div>
       {steps.length > 0 && (
-        <section className="fw-lb-section" aria-label={t('detail.history')}>
-          <h3 className="fw-lb-h3">{t('detail.history')}</h3>
+        <section className="fw-labour-section" aria-label={t('detail.history')}>
+          <h3 className="fw-labour-h3">{t('detail.history')}</h3>
           <Timeline steps={steps} label={t('detail.history')} now={model.now} />
         </section>
       )}
-      <p className="fw-lb-hint">{t('close.body')}</p>
+      <p className="fw-labour-hint">{t('close.body')}</p>
     </div>
   )
 }

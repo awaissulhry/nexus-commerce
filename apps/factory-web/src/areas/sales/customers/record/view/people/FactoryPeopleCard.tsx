@@ -8,6 +8,7 @@ import { Quiet, Section } from '../../../../../../lib/record-sections/Kit'
 import { useFlowWords } from '../../../../orders/record/flow-words'
 import type { FactoryPeopleCard as Card } from '../../people/factory-people'
 import '../../../../../../lib/designer-contact/designer-contact.css'
+import '../../../../orders/record/view/overview/flow-parts.css'
 
 /**
  * owb-of7 step 3 — "Factory people" on the customer's People & addresses tab: who of the factory is given to this customer, by name

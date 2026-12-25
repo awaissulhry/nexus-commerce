@@ -1,4 +1,4 @@
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { orderVatStand, orderVatWords, saysVatZero, type OrderVatStand } from '@nexus/factory-domain/invoicing/order-vat'
 import type { ViesState } from '@nexus/factory-domain/parties/vies'
 import { depositDocumentFor } from '@nexus/factory-domain/tax/deposit-rule'
@@ -6,6 +6,7 @@ import { goodsVatFor } from '@nexus/factory-domain/tax/goods-vat'
 import { sellerAbroadOf } from '../abroad'
 import { partyFacts, type PartyFacts } from '../facts'
 import type { Reader } from '../store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Whether the VAT an order says still holds now (domain invoicing/order-vat), read from the order's lines and the customer's tax details and
@@ -31,7 +32,7 @@ export async function orderVatOf(db: Reader, orderId: string, at: Date, known?: 
   // From a company outside Italy no order says Italian VAT, and VIES proves nothing about it.
   if (await sellerAbroadOf(db, order.companyId)) return { ...none, zero: false }
   if (!none.zero) return none
-  const facts = known ?? (await partyFacts(db, order.partyId, businessDate(at), at, order.companyId))
+  const facts = known ?? (await partyFacts(db, order.partyId, await companyDay(db, order.companyId, at), at, order.companyId))
   if (!facts) return none
   const vat = facts.profile ? goodsVatFor(facts.profile) : null
   const stand = orderVatStand({ order: lines, now: vat && 'treatment' in vat ? vat.treatment : null, vies: facts.vies.state })
@@ -49,7 +50,7 @@ export async function orderVatOf(db: Reader, orderId: string, at: Date, known?: 
 /** A deposit has no invoice of its own now: the company stands outside Italy, or the goods are for a business of the EU whose number is checked. */
 export async function noDepositInvoiceNow(db: Reader, deal: { readonly companyId: string; readonly partyId: string }, at: Date): Promise<boolean> {
   if (await sellerAbroadOf(db, deal.companyId)) return true
-  const facts = await partyFacts(db, deal.partyId, businessDate(at), at, deal.companyId)
+  const facts = await partyFacts(db, deal.partyId, await companyDay(db, deal.companyId, at), at, deal.companyId)
   if (!facts?.profile || facts.profile.taxMode !== 'EU_B2B') return false
   return depositDocumentFor(facts.profile).documentType === null
 }

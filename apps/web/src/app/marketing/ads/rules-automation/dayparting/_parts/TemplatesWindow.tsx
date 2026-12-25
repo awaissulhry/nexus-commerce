@@ -9,6 +9,7 @@ import { useMemo, useState } from 'react'
 import { Pencil, Trash2 } from 'lucide-react'
 import { Banner, EmptyState, Field, Listbox, Modal } from '@/design-system/components'
 import { Button, Checkbox, Input, Skeleton, Tag } from '@/design-system/primitives'
+import { Steady } from '../../../_parts/Steady'
 import { emitAdsChange } from '../../_shared/adsBus'
 import { call, useRead } from '../_data/api'
 import type { Plan } from '../_data/board'
@@ -94,7 +95,7 @@ export function TemplatesWindow({ levels, plans, here, ticked = [], saveOf, pick
     const week = weekOf(t.windows)
     return (
       <Modal open onClose={onClose} busy={busy} size="lg" title={`Use “${t.name}” in plans`} subtitle="The plans keep their campaigns and their own values. A plan that is off stays off."
-        footer={<><Button onClick={() => setDoing(null)}>Back</Button><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={to.length ? null : 'Pick at least one plan'} onClick={() => void useIn()}>Use it in {to.length || ''} {to.length === 1 ? 'plan' : 'plans'}</Button></>}>
+        footer={<><Button onClick={() => setDoing(null)}>Back</Button><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={to.length ? null : 'Pick at least one plan'} onClick={() => void useIn()}><span>Use it in <Steady n={to.length} most={plans.length} /> plan<span className={to.length === 1 ? 'ads-ghost' : undefined}>s</span></span></Button></>}>
         <div className="ads-col ads-gap">
           {error && <Banner tone="danger" title="Not everything was saved">{error}</Banner>}
           <WeekMini size="lg" week={week} rest={t.defaultTargetKey ?? ''} levels={levels} label={weekSaid(week, t.defaultTargetKey ?? '', levels)} />

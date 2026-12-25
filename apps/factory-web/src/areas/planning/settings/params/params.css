@@ -3,32 +3,32 @@
  * cells (two lines, a value with its save mark), the dialogs' fields, the horizon's two cards. The controls are the
  * design system's; semantic tokens only. No page max-width (Owner rule 2026-10-29): wide screens use the width.
  */
-.fw-pp {
+.fw-pparam {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   min-width: 0;
 }
 
-.fw-pp-two {
+.fw-pparam-two {
   display: flex;
   flex-direction: column;
   min-width: 0;
   line-height: 1.25;
 }
 
-.fw-pp-code {
+.fw-pparam-code {
   font-family: var(--nds-font-mono);
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-strong);
 }
 
-.fw-pp-sub {
+.fw-pparam-sub {
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-2);
 }
 
-.fw-pp-cell {
+.fw-pparam-cell {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-4);
@@ -36,51 +36,62 @@
   max-width: 100%;
 }
 
-.fw-pp-cell > span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* A cell says its words whole: the row has room for two lines ("from the item:" / "Second demo tannery"), so nothing runs under the next column. */
+.fw-pparam-cell > span:first-child,
+.fw-pparam-cell .nds-btn {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+  text-align: left;
 }
 
-.fw-pp-cell.num {
+.fw-pparam-cell .nds-btn {
+  height: auto;
+  min-height: 28px;
+  padding-block: 0;
+}
+
+.fw-pparam-cell.num {
   font-variant-numeric: tabular-nums;
 }
 
-.fw-pp-refused,
-.fw-pp-problem {
+.fw-pparam-refused,
+.fw-pparam-problem {
   color: var(--nds-danger-text);
 }
 
-.fw-pp-refused {
+.fw-pparam-refused {
   font-weight: var(--nds-font-weight-semibold);
 }
 
-.fw-pp-problem {
+.fw-pparam-problem {
   margin: 0;
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-pp-refusals,
-.fw-pp-names {
+.fw-pparam-refusals,
+.fw-pparam-names {
   margin: var(--nds-space-4) 0 0;
   padding-left: var(--nds-space-18);
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-pp-names {
+.fw-pparam-names {
   max-height: 220px;
   overflow-y: auto;
 }
 
-.fw-pp-dialog,
-.fw-pp-form {
+.fw-pparam-dialog,
+.fw-pparam-form {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   min-width: 0;
 }
 
-.fw-pp-row {
+.fw-pparam-row {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -88,16 +99,16 @@
   min-width: 0;
 }
 
-.fw-pp-pair,
-.fw-pp-fields,
-.fw-pp-bulk {
+.fw-pparam-pair,
+.fw-pparam-fields,
+.fw-pparam-bulk {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: var(--nds-space-12);
   align-items: start;
 }
 
-.fw-pp-bulk-row {
+.fw-pparam-bulk-row {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
@@ -107,36 +118,36 @@
 }
 
 /* ds-controls 2026-12-19 (PR-C): the found items are DS RadioCard rows — one under the other (they were wrapping buttons). */
-.fw-pp-picks {
+.fw-pparam-picks {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-2);
 }
 
-.fw-pp-review {
+.fw-pparam-review {
   width: 100%;
   border-collapse: collapse;
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-pp-review th,
-.fw-pp-review td {
+.fw-pparam-review th,
+.fw-pparam-review td {
   padding: var(--nds-space-8) var(--nds-space-10);
   border-bottom: 1px solid var(--nds-border-subtle);
   text-align: left;
   vertical-align: top;
 }
 
-.fw-pp-review thead th {
+.fw-pparam-review thead th {
   color: var(--nds-text-2);
   font-weight: var(--nds-font-weight-semibold);
 }
 
-.fw-pp-change {
+.fw-pparam-change {
   display: block;
 }
 
-.fw-pp-cards {
+.fw-pparam-cards {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--nds-space-12);
@@ -144,19 +155,19 @@
 }
 
 @media (min-width: 1100px) {
-  .fw-pp-cards {
+  .fw-pparam-cards {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   }
 }
 
-.fw-pp-h {
+.fw-pparam-h {
   margin: 0;
   font-size: var(--nds-font-size-md);
   font-weight: var(--nds-font-weight-semibold);
   color: var(--nds-text-strong);
 }
 
-.fw-pp-preview {
+.fw-pparam-preview {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-4) var(--nds-space-8);
@@ -167,35 +178,35 @@
   color: var(--nds-text-strong);
 }
 
-.fw-pp-preview-title {
+.fw-pparam-preview-title {
   font-weight: var(--nds-font-weight-semibold);
 }
 
-.fw-pp-later {
+.fw-pparam-later {
   margin: 0;
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-2);
 }
 
-.fw-pp-spark {
+.fw-pparam-spark {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-8);
 }
 
-.fw-pp-keys {
+.fw-pparam-keys {
   display: grid;
   gap: var(--nds-space-8);
   margin: 0;
 }
 
-.fw-pp-keys > div {
+.fw-pparam-keys > div {
   display: grid;
   grid-template-columns: minmax(96px, auto) 1fr;
   gap: var(--nds-space-10);
   align-items: center;
 }
 
-.fw-pp-keys dd {
+.fw-pparam-keys dd {
   margin: 0;
 }

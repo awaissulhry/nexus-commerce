@@ -17,6 +17,7 @@ import { useDepthWords } from '../../../quotes/record/lines-depth/words'
 import { movableTemplates, templatesShown, type TemplateStatusFilter } from '../model'
 import { TemplateDialog, type TemplateDialogActions, type TemplateDialogModel } from './TemplateDialog'
 import '../../../quotes/record/lines-depth/depth.css'
+import '../../../quotes/quotes.css'
 
 export interface TemplatesModel {
   rows: { status: 'loading' } | { status: 'ready'; value: TemplateRow[] } | { status: 'error'; problem: string }
@@ -101,7 +102,7 @@ function Templates({ model, actions }: { model: TemplatesModel; actions?: Templa
         </Button>
       }
     >
-      <div className="fw-q-stack">
+      <div className="fw-quo-stack">
         {model.notice && (
           <Banner
             tone={model.notice.tone}

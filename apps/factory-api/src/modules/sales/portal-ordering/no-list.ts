@@ -1,4 +1,4 @@
-import type { FactoryClient } from '@nexus/factory-db'
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { CommandTx } from '../../../core/command'
 
@@ -34,10 +34,31 @@ export async function ownWithoutList(db: FactoryClient | CommandTx, input: { rea
 
 /**
  * Whether a price list was ever in force for this company, on the day or before it: a version keeps that state when its days are over, and
- * when its list is archived. One made ready for a later day is not in force yet, and closes nothing before that day.
+ * when its list is archived. One made ready for a later day is not in force yet, and closes nothing before that day. A list without a price in
+ * it (its first and only price was taken back) says nothing of what is sold.
  */
 export const everHadList = async (db: FactoryClient | CommandTx, companyId: string, day: BusinessDate): Promise<boolean> =>
-  (await db.priceListVersion.findFirst({ where: { status: 'ACTIVE', validFrom: { lte: new Date(`${day}T00:00:00.000Z`) }, list: { OR: [{ companyId: null }, { companyId }] } }, select: { id: true } })) !== null
+  (await db.priceListVersion.findFirst({ where: { status: 'ACTIVE', validFrom: { lte: new Date(`${day}T00:00:00.000Z`) }, entries: { some: {} }, list: { OR: [{ companyId: null }, { companyId }] } }, select: { id: true } })) !== null
+
+/**
+ * How many products customers find today only because the company never had a price list: the first price of any product closes them until each
+ * has one of its own (or is ticked for every customer). `besides`: the product that gets it now. Null: there was a list, nothing changes.
+ */
+export async function closedByFirstList(db: FactoryClient | CommandTx, input: { readonly companyId: string; readonly day: BusinessDate; readonly besides: string | null; readonly wall: Prisma.StyleWhereInput }): Promise<number | null> {
+  if (await everHadList(db, input.companyId, input.day)) return null
+  return db.style.count({
+    where: {
+      ...(input.besides ? { id: { not: input.besides } } : {}),
+      status: 'ACTIVE',
+      forEveryCustomer: false,
+      AND: [
+        input.wall,
+        { OR: [{ companyId: null }, { companyId: input.companyId }] },
+        { OR: [{ brandPartyId: { not: null }, revisions: { some: { status: 'RELEASED' } } }, { salesOrderLines: { some: { takenOut: false, order: { companyId: input.companyId, status: { not: 'CANCELLED' } } } } }] },
+      ],
+    },
+  })
+}
 
 /**
  * The products the factory ticked "For every customer": each customer finds them and may ask for them, a price only where its list or its agreed

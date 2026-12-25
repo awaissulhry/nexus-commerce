@@ -248,6 +248,23 @@ describe('C6 — running a plan', { timeout: TIMEOUT }, () => {
     expect(await approvalOf(approvalId)).toMatchObject({ status: 'executed', reason: expect.stringContaining('2 of 3 changes ran; 1 skipped') })
   })
 
+  it('a step that ran only partly is recorded and named, and the undo of the plan puts it back too', async () => {
+    const { approvalId } = await submit('Partly', [price('f1', 130), price('f2', 131)])
+    await approveAndCommit(approvalId)
+    const change = { before: { productId: ids.f1, sku: 'TEST-PLAN-F1', price: 100 }, after: { productId: ids.f1, price: 130 } }
+    vi.spyOn(getTool('set-price')!, 'execute' as never).mockResolvedValueOnce({ ok: false, error: 'Partly run: 1 set, 1 refused — the second.', change } as never)
+    await inside(() => db().product.update({ where: { id: ids.f2 }, data: { name: 'Plan jacket f2' } }))
+    expect(await inside(() => runPlan(approvalId))).toMatchObject({ finished: true, counts: { done: 2 } })
+    await inside(() => db().product.update({ where: { id: ids.f1 }, data: { basePrice: '130.00' } }))
+    const steps = await stepsOf(approvalId)
+    expect(steps[0]).toMatchObject({ status: 'done', changeId: expect.any(String), reason: 'partly run — Partly run: 1 set, 1 refused — the second.' })
+    expect(await approvalOf(approvalId)).toMatchObject({ status: 'executed', reason: expect.stringContaining('2 of 2 changes ran; 1 only partly') })
+    const { answer } = await call('undo-change', { approvalId })
+    expect(answer).toMatchObject({ status: 'waiting_for_approval', plan: { steps: 2 } })
+    await approveAndCommit(answer.approvalId); await inside(() => runPlan(answer.approvalId))
+    expect([await priceOf('f1'), await priceOf('f2')]).toEqual([100, 100])
+  })
+
   it('a stopped worker resumes where it stopped; a step it left half-run is not run twice', async () => {
     const { approvalId } = await submit('Restart', [price('c1', 120), price('c2', 121), price('c3', 122)])
     await approveAndCommit(approvalId)

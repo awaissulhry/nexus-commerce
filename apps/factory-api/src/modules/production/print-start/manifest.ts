@@ -11,6 +11,9 @@ export const manifest = defineManifest({
   'GET /production/print-start/needs': { audiences: ['office'], permission: 'home.view', scope: 'record' },
   'GET /production/orders/:orderId/print-start': { audiences: ['office'], permission: 'production.print.start', scope: 'record' },
   'GET /production/orders/:orderId/print-start/materials': { audiences: ['office'], permission: 'production.print.start', scope: 'record' },
+  // The people who place the scan code: production.print.start OR the designer on the order (the handler; ../prints/manifest).
+  'GET /production/orders/:orderId/drawing-pages': { audiences: ['office'], permission: 'signed-in', scope: 'record' },
+  'PUT /production/orders/:orderId/drawing-pages': { audiences: ['office'], permission: 'signed-in', scope: 'record' },
   'POST /production/orders/:orderId/print-drawing': { audiences: ['office'], permission: 'production.print.start', scope: 'record' },
   'POST /production/orders/:orderId/print-start/take-back': { audiences: ['office'], permission: 'production.print.start', scope: 'record' },
   'POST /production/orders/:orderId/print-and-start': { audiences: ['office'], permission: 'production.print.start', scope: 'record' },

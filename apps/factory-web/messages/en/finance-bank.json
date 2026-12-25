@@ -355,6 +355,7 @@
     "export_other": "Export {count} (CSV)"
   },
   "held": {
+    "reading": "One moment: read this line first.",
     "busy": "Wait: the last action is still running.",
     "match": "You can see the bank, not match its lines.",
     "record": "Accepting money in records a payment: that needs the right to record payments.",

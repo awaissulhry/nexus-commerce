@@ -134,10 +134,10 @@ describe('V05-P16 People reports — the report\'s name first', () => {
 describe('V05-P18 / P19 People settings — steppers as wide as their content, the audit log at the page inset', () => {
   const css = source('./settings/settings.css')
   it('a stepper under its label does not stretch', () => {
-    expect(css).toContain('.fw-ps-fields .nds-field-w > .nds-nstep {\n  align-self: flex-start;\n}')
+    expect(css).toContain('.fw-pset-fields .nds-field-w > .nds-nstep {\n  align-self: flex-start;\n}')
   })
   it('the audit log adds no inset of its own', () => {
-    expect(css).toContain('.fw-ps-window {\n  padding: 0;\n}')
+    expect(css).toContain('.fw-pset-window {\n  padding: 0;\n}')
   })
 })
 

@@ -13,6 +13,7 @@ import { TaskLine } from '../../shared/view/TaskParts'
 import type { StoredMedia } from '../api'
 import { mediaKey, VOICE_SECONDS, type MediaKind, type MediaUpload, type TakenMedia } from '../depth'
 import { useVoiceRecorder } from '../../../../lib/voice' // owr-s1-5 (5.1): the app's ONE recorder
+import '../machine.css'
 
 /**
  * The photos and voice notes of the machine problem (B-W2b-102; design floor.machine "Optional photo or voice note",

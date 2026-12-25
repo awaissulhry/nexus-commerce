@@ -30,6 +30,8 @@
  * for a person without financials.adspend.view, under the response filter's switch. Answers are never cached. The
  * workspace is the request's. No Prisma here (scripts/check-route-prisma-ratchet.mjs).
  */
+import { stopWindowOf } from '../services/advertising/stop-window.js'
+import { pressHooks } from '../services/advertising/person-window.js'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { financialPayloadCopy } from '../lib/auth/field-filter.js'
@@ -69,7 +71,7 @@ const SKIP_BODY = z.object({ ids: z.array(z.string().trim().min(5).max(300)).min
 const UNSKIP_BODY = z.object({ ids: z.array(z.string().trim().min(5).max(300)).min(1).max(5000) })
 /** R6 (release review) — every decision is its own request's: many are decided in one call, one by one (a page of 2,000). */
 const MAX_DECISIONS = 2000
-const DECIDE_BODY = z.object({ decisions: z.array(z.object({ approvalId: ID, decide: z.enum(['approve', 'reject']), code: z.string().trim().max(16).optional() })).min(1).max(MAX_DECISIONS), reason: z.string().trim().max(500).optional() })
+const DECIDE_BODY = z.object({ decisions: z.array(z.object({ approvalId: ID, decide: z.enum(['approve', 'reject']), code: z.string().trim().max(16).optional() })).min(1).max(MAX_DECISIONS), reason: z.string().trim().max(500).optional(), stopWindow: z.string().max(16).optional() })
 const HISTORY_QUERY = z.object({ market: MARKET, productId: ID.optional(), days: z.coerce.number().int().min(1).max(365).optional(), actor: z.string().trim().max(10).optional(), verdict: z.enum(['better', 'worse', 'too-early', 'none']).optional() })
 const UNDO_BODY = z.object({ harvestIds: z.array(ID).min(1).max(200), why: z.string().trim().max(300).optional(), approve: z.boolean().optional(), code: z.string().trim().max(16).optional() })
 const RULES_QUERY = z.object({ market: z.string().trim().min(2).max(20).optional() })
@@ -135,6 +137,7 @@ async function actorOf(request: FastifyRequest, reply: FastifyReply): Promise<Ad
 }
 
 const advertisingHarvestRoutes: FastifyPluginAsync = async (fastify) => {
+  pressHooks(fastify) // person-window.ts: one press, one time, one id
   /** One handler: no-store, the body or query parsed, the answer (or its refusal) without hidden money. */
   const handle = <S extends z.ZodTypeAny>(schema: S, from: 'query' | 'body', run: (input: z.output<S>, request: FastifyRequest, reply: FastifyReply) => Promise<unknown>) =>
     async (request: FastifyRequest, reply: FastifyReply) => {
@@ -185,7 +188,7 @@ const advertisingHarvestRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/advertising/harvest/waiting/decide', handle(DECIDE_BODY, 'body', async (body, request, reply) => {
     const person = await personOf(request, reply)
     if (!person) return null
-    return decideHarvestRequests(body.decisions, person, body.reason)
+    return decideHarvestRequests(body.decisions, person, body.reason, stopWindowOf(body.stopWindow))
   }))
   fastify.get('/advertising/harvest/history', handle(HISTORY_QUERY, 'query', async (q) => {
     const markets = await marketsOf(q.market)

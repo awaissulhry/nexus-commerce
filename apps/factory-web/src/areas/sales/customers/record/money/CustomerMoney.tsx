@@ -4,7 +4,7 @@ import { useCallback, useMemo } from 'react'
 import { useOfficeSession } from '../../../../../lib/session/context'
 import { useLocale } from '../../../../../lib/i18n/provider' // F-CT-522 (ct-w2 W2.3): the payment terms' name in the page's language
 import { WithMessages } from '../../../../../record-panels/i18n' // F-CM-201: the windows' toasts and titles say loaded words
-import { romeToday } from '../../../../finance/costing/model'
+import { companyToday } from '../../../../finance/_shared/model'
 import type { Party } from '../../../../parties/_shared/api'
 import { partyName } from '../../../../parties/_shared/model'
 import type { Glance } from '../../depth/api'
@@ -53,7 +53,7 @@ function CustomerMoneyReads({ party, prefix, money, priceDiffer, glance, onPick,
   const session = useOfficeSession()
   const can = useMemo(() => moneyTabCanOf(session.permissions), [session.permissions])
   const company = session.company ? { id: session.company.id, name: session.company.name } : null
-  const today = useMemo(() => romeToday(), [])
+  const today = useMemo(() => companyToday(), [])
   const page = useMemo(() => pagePartsOf(money), [money])
   const heldIds = useMemo(() => (page.openItems?.value?.items ?? []).map((item) => item.id), [page.openItems])
   const onAccount = (page.openItems?.value?.creditBalance ?? []).some((entry) => entry.amount === undefined || entry.amount > 0) // F-CM-203

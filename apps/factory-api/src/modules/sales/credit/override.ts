@@ -196,7 +196,8 @@ export async function askAgain(caller: CommandCaller, checkId: string, body: { r
   return result
 }
 
-/** The subject's row is held while a credit hold of it is decided (a waiting order: its row). */
+/** The subject's row is held while a credit hold of it is decided: a waiting order, or a shipment ("Ask again" at the door holds the same row). */
 async function lockSubject(tools: CommandTools, hold: Pick<HoldRow, 'recordType' | 'recordId'>): Promise<void> {
   if (hold.recordType === 'SalesOrder') await tools.tx.$queryRaw`SELECT 1 FROM "SalesOrder" WHERE id = ${hold.recordId}::uuid FOR UPDATE`
+  if (hold.recordType === 'Shipment') await tools.tx.$queryRaw`SELECT 1 FROM "Shipment" WHERE id = ${hold.recordId}::uuid FOR UPDATE`
 }

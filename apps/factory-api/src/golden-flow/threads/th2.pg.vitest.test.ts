@@ -153,7 +153,7 @@ describe('B-TH-037 golden flow TH-2: a request becomes an order, a style draft, 
     await stepped(w, P.owner)
     await ok(P.owner, 'PUT', `/sales/credit/limits/${P3()}/${companyA()}`, { amount: 100, currency: 'EUR', reason: 'Made-up: a new customer starts small.' })
     // Our own collection's vest (no brand: any customer orders it), its SKUs made at once, by the production manager.
-    const { style } = await ok(P.manager, 'POST', '/product/styles', { code: 'TH2-OWN-01', name: 'Own collection team vest (made up)', productType: 'OTHER', season: 'FW27', sizeScaleId: id('product:size-scale:EU-JKT'), sizes: ['50', '52'], baseSize: '52', ppeCategory: 'NOT_PPE', colourways: [{ code: 'GRY', name: 'Grigio', colourId: id('product:colour:RED') }], generateSkus: true }, 201)
+    const { style } = await ok(P.manager, 'POST', '/product/styles', { code: 'TH2-OWN-01', name: 'Own collection team mug (made up)', productType: 'OTHER', season: 'FW27', sizeScaleId: id('product:size-scale:EU-JKT'), sizes: ['50', '52'], baseSize: '52', ppeCategory: 'NOT_PPE', colourways: [{ code: 'GRY', name: 'Grigio', colourId: id('product:colour:RED') }], generateSkus: true }, 201)
     await ok(P.manager, 'POST', `/product/styles/${style.id}/revisions`, { changeNote: 'First version of TH2-OWN-01' }, 201)
     await settle()
     // th3b follow-up 6: one clock — no wait; the harness clock stays within the database's 5 minutes.
@@ -225,7 +225,7 @@ describe('B-TH-037 golden flow TH-2: a request becomes an order, a style draft, 
     const record = (await ok(P.manager, 'GET', `/sales/inquiries/${G.second.id}`)).inquiry
     expect(record.actions.styleDraft).toEqual({ allowed: true, refusal: null })
     const jacket = await styleOf('SEED-JKT-02', 'BLK')
-    const made = await ok(P.manager, 'POST', `/sales/inquiries/${G.second.id}/style-draft`, { version: record.version, code: 'TH2-AX-LOGO', productType: 'OTHER', sizeScaleId: jacket.scale, sizes: ['50', '52'], baseSize: '52', ppeCategory: 'NOT_PPE', fileIds: [file] }, 201)
+    const made = await ok(P.manager, 'POST', `/sales/inquiries/${G.second.id}/style-draft`, { version: record.version, code: 'TH2-AX-LOGO', productType: 'OTHER', sizeScaleId: jacket.scale, sizes: ['50', '52'], baseSize: '52', ppeCategory: 'CATEGORY_II', fileIds: [file] }, 201)
     expect(made.style).toMatchObject({ code: 'TH2-AX-LOGO', status: 'DRAFT', name: 'Made-up: a new design with our logo' })
     expect(made.files.carried.map((entry: Json) => entry.name)).toEqual(['Made-up Alpha logo sketch.pdf'])
     expect((await admin<Json>(w, 'SELECT "brandPartyId", "companyId" FROM "Style" WHERE id = $1', [made.style.id]))[0]).toEqual({ brandPartyId: P1(), companyId: companyA() })

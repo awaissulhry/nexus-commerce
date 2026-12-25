@@ -7,18 +7,21 @@
 #   setup      npm ci (Commerce's node_modules cache entry), shared + events built, the factory-db Prisma client
 #   typecheck  factory-db, factory-domain, factory-api, factory-web
 #   guards     run-guards, check-i18n, check-event-contract
-#   changes    decides the unit run (in parallel with setup): AFFECTED = only the unit tests the push can reach through
-#              the import graph (`vitest --changed <the push's before commit>`), or FULL = every unit test — when started
-#              by hand, when the push names no usable earlier commit, or when it changed a file imports do not reach
-#              (the lockfile, patches, a package.json, a vitest or tsconfig file, the Prisma schema and migrations,
-#              factory-api's global setup, this check's own files)
+#   changes    decides the unit run (in parallel with setup): AFFECTED = only the unit tests the push can reach through the
+#              links between files (scripts/factory/affected-tests.mjs gives vitest their names), or FULL = every unit test
+#              — when started by hand, when the push names no usable earlier commit, or when it changed a file that links do
+#              not reach (the lockfile, patches, a package.json, a vitest or tsconfig file, the Prisma schema and migrations,
+#              factory-api's global setup, this check's own files). In an AFFECTED run a part is full all the same when the
+#              push changed something central: when it reaches more than 60 % of the part's test files
 #   units      factory-db (without *.pg), factory-domain, factory-api (without *.pg and *.redis: no database, no Redis;
 #              its test-database guard reads a loopback factory_test… URL that nothing connects to), factory-web
 #   summary    one table; red when a part failed. A FULL run is also red below its floor (.github/factory-test-floor.json,
 #              section quickCheck: "every unit test skipped" shows red). An AFFECTED run reports its counts and is red
 #              only when a test failed, or when factory source files changed and not one related unit test ran at all
-# Typecheck and guards always run whole: they need the whole program and are fast. Tests that read a file as text (not
-# by import) are reached only by a full run here; the end check always runs everything.
+#              A test tool that dies (no memory left) is named as that, not as a red test; the check is red all the same
+# Not `vitest --changed`: it holds the whole import graph once for EACH test file, whatever the size of the change. With the
+# web's 1,600 test files it wanted more than 8 GB and died before the first test (run 1554, 2026-12-24).
+# Typecheck and guards always run whole: they need the whole program and are fast. The end check always runs everything.
 # A newer push to main cancels the older run. Target: under ~8 minutes.
 
 name: Factory quick check
@@ -124,8 +127,8 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
-          # Changed files the import graph does not follow: any one of them makes the run full.
-          TRIGGERS: '^(package-lock\.json$|patches/|(.*/)?package\.json$|(.*/)?vitest\.config\.[a-z]+$|(.*/)?tsconfig[^/]*\.json$|packages/factory-db/prisma/|apps/factory-api/src/testing/global-setup\.ts$|\.github/workflows/factory-quick-check\.yml$|\.github/actions/factory-setup/|\.github/factory-test-floor\.json$|scripts/factory/ci-report\.mjs$)'
+          # Changed files that no link between files reaches: any one of them makes the run full.
+          TRIGGERS: '^(package-lock\.json$|patches/|(.*/)?package\.json$|(.*/)?vitest\.config\.[a-z]+$|(.*/)?tsconfig[^/]*\.json$|packages/factory-db/prisma/|apps/factory-api/src/testing/global-setup\.ts$|\.github/workflows/factory-quick-check\.yml$|\.github/actions/factory-setup/|\.github/factory-test-floor\.json$|scripts/factory/(ci-report|affected-tests)\.mjs$)'
           # Factory source the unit tests import (for the "not one related test ran" rule).
           SOURCES: '^(apps/factory-(api|web)|packages/(factory-db|factory-domain|db-kit))/src/.+\.tsx?$'
         run: |
@@ -144,10 +147,10 @@ jobs:
             sources=$(grep -E "$SOURCES" "$RUNNER_TEMP/changed.txt" | grep -vE '\.(pg|redis)\.vitest\.test\.ts$|^packages/factory-db/src/generated/' | grep -c . || true)
             triggers=$(grep -E "$TRIGGERS" "$RUNNER_TEMP/changed.txt" | head -3 | paste -sd ' ' - || true)
             if [ -n "$triggers" ]; then
-              reason="the push changed files the import graph does not follow ($triggers)"
+              reason="the push changed files that no link reaches ($triggers)"
             else
               mode=affected; base=$BEFORE
-              reason="the unit tests the import graph links to the $changed file(s) changed since ${BEFORE:0:10} ($sources factory source file(s))"
+              reason="the unit tests linked to the $changed file(s) changed since ${BEFORE:0:10} ($sources factory source file(s))"
             fi
           fi
           echo "$mode — $reason"
@@ -200,7 +203,10 @@ jobs:
           node scripts/factory/run-guards.mjs 2>&1 | tee "$RUNNER_TEMP/guards.log"; a=${PIPESTATUS[0]}
           node scripts/factory/check-i18n.mjs 2>&1 | tee -a "$RUNNER_TEMP/guards.log"; b=${PIPESTATUS[0]}
           node scripts/factory/check-event-contract.mjs 2>&1 | tee -a "$RUNNER_TEMP/guards.log"; c=${PIPESTATUS[0]}
-          rc=$(( a || b || c )); echo "$rc" > "$RUNNER_TEMP/exit"; exit "$rc"
+          # The small tests of the scripts these checks stand on (ci-report, affected-tests).
+          node --test --test-reporter=spec 'scripts/factory/*.test.mjs' 2>&1 | tee -a "$RUNNER_TEMP/guards.log"; d=${PIPESTATUS[0]}
+          [ "$d" -eq 0 ] || echo 'FAIL  scripts/factory/*.test.mjs' | tee -a "$RUNNER_TEMP/guards.log"
+          rc=$(( a || b || c || d )); echo "$rc" > "$RUNNER_TEMP/exit"; exit "$rc"
       - name: Record
         if: always()
         run: node scripts/factory/ci-report.mjs record --part guards --kind guards --input "$RUNNER_TEMP/guards.log" --exit-file "$RUNNER_TEMP/exit" --out "$RUNNER_TEMP/results"
@@ -225,12 +231,14 @@ jobs:
           - part: unit-db
             dir: packages/factory-db
             args: --exclude '**/*.pg.vitest.test.ts'
+            without: pg
           - part: unit-domain
             dir: packages/factory-domain
             args: ''
           - part: unit-api
             dir: apps/factory-api
             args: --exclude '**/*.pg.vitest.test.ts' --exclude '**/*.redis.vitest.test.ts'
+            without: pg,redis
             # Read by factory-api's test-database guard only (loopback, factory_test…). Nothing listens on it here, and
             # no test of this part connects to it.
             database-url: postgresql://factory_app@127.0.0.1:5442/factory_test_ci
@@ -257,7 +265,7 @@ jobs:
             args: --shard=4/4
             heap: '8192'
     steps:
-      # An affected run needs the history for vitest's `git diff <base>...HEAD`; a full run one commit.
+      # An affected run needs the history for `git diff <base>...HEAD`; a full run one commit.
       - uses: actions/checkout@v4
         with:
           fetch-depth: ${{ needs.changes.outputs.mode == 'affected' && '0' || '1' }}
@@ -270,20 +278,33 @@ jobs:
           HEAP: ${{ matrix.heap }}
           MODE: ${{ needs.changes.outputs.mode }}
           BASE: ${{ needs.changes.outputs.base }}
+          DIR: ${{ matrix.dir }}
+          WITHOUT: ${{ matrix.without }}
         run: |
+          scope=full; names=()
+          if [ "$MODE" = affected ]; then
+            node "$GITHUB_WORKSPACE/scripts/factory/affected-tests.mjs" --base "$BASE" --dir "$DIR" --without "$WITHOUT" --out "$RUNNER_TEMP/affected"
+            scope=$(cat "$RUNNER_TEMP/affected/scope")
+            mapfile -t names < "$RUNNER_TEMP/affected/files"
+          fi
+          echo "$scope" > "$RUNNER_TEMP/scope"
+          if [ "$scope" = affected ]; then
+            # No name for vitest would mean every test: nothing is reached, so nothing runs.
+            [ "${#names[@]}" -eq 0 ] && { echo 0 > "$RUNNER_TEMP/exit"; exit 0; }
+            # A shard may hold none of the few tests a change can reach: that is no failure.
+            names+=(--passWithNoTests)
+          fi
           [ -n "$DATABASE_URL_FOR_GUARD" ] && export FACTORY_DATABASE_URL="$DATABASE_URL_FOR_GUARD"
           [ -n "$HEAP" ] && export NODE_OPTIONS="--max-old-space-size=$HEAP"
-          changed=()
-          # A shard may hold none of the few tests a change can reach: that is no failure.
-          [ "$MODE" = affected ] && changed=(--changed "$BASE" --passWithNoTests)
           set +e
-          npx vitest run ${{ matrix.args }} "${changed[@]}" --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/report.json"
-          rc=$?; echo "$rc" > "$RUNNER_TEMP/exit"; exit "$rc"
+          # vitest itself, not npx: npx gives all names to a shell as one text, and a long list does not fit into that.
+          node "$GITHUB_WORKSPACE/node_modules/vitest/vitest.mjs" run ${{ matrix.args }} "${names[@]}" --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/report.json" 2>&1 | tee "$RUNNER_TEMP/vitest.log"
+          rc=${PIPESTATUS[0]}; echo "$rc" > "$RUNNER_TEMP/exit"; exit "$rc"
       - name: Record
         if: always()
-        env:
-          MODE: ${{ needs.changes.outputs.mode }}
-        run: node scripts/factory/ci-report.mjs record --part "${{ matrix.part }}" ${{ matrix.shard && format('--shard {0}', matrix.shard) }} --kind vitest --scope "${MODE:-full}" --input "$RUNNER_TEMP/report.json" --exit-file "$RUNNER_TEMP/exit" --out "$RUNNER_TEMP/results"
+        run: |
+          scope=$(cat "$RUNNER_TEMP/scope" 2>/dev/null || echo full)
+          node scripts/factory/ci-report.mjs record --part "${{ matrix.part }}" ${{ matrix.shard && format('--shard {0}', matrix.shard) }} --kind vitest --scope "$scope" --input "$RUNNER_TEMP/report.json" --log "$RUNNER_TEMP/vitest.log" --exit-file "$RUNNER_TEMP/exit" --out "$RUNNER_TEMP/results"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -295,3 +295,12 @@ ul.fw-capa-keys {
     display: none !important;
   }
 }
+
+/* A file by its name: a long name goes on more lines, inside the drawer. */
+.fw-capa-list .nds-btn {
+  height: auto;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}

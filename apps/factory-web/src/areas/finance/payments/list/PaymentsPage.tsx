@@ -8,7 +8,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { getInvoice, listPayments, takePaymentBack, type PaymentRow } from '../../_shared/api'
 import { downloadText, useCoalesced, useLive } from '../../_shared/hooks'
-import { abilitiesOf, knownName, money, paymentsCsv, paymentsTouched, placedLabel, readProblem, romeToday, writeProblem, type Phrase } from '../../_shared/model'
+import { abilitiesOf, knownName, money, paymentsCsv, paymentsTouched, placedLabel, readProblem, companyToday, writeProblem, type Phrase } from '../../_shared/model'
 import { softLocked, takeBackProblem } from '../../money/came-in/model'
 import { useCameIn } from '../../money/came-in/use-came-in'
 import { TakeBackWindow } from '../../money/came-in/view/TakeBackWindow'
@@ -214,7 +214,7 @@ function PaymentsContainer() {
     (ids: string[]) => {
       const picked = (list.items ?? []).filter((row) => ids.includes(row.id))
       downloadText(
-        `payments-${romeToday()}.csv`,
+        `payments-${companyToday()}.csv`,
         paymentsCsv(
           picked,
           can.price,
@@ -234,7 +234,7 @@ function PaymentsContainer() {
   )
 
   // N33: "To make now" is read whole and filtered here (its tile counts the same rows); every refund is filtered by the API.
-  const openUnder = openRefundsUnder(openRefunds, withoutField(f2, 'state'), romeToday())
+  const openUnder = openRefundsUnder(openRefunds, withoutField(f2, 'state'), companyToday())
   const refundItems: RefundRow[] | null = refundRowsFrom(refundRows, openUnder, refundList.items)
   const refunds: PaymentsListModel['refunds'] =
     rows === 'refunds'
@@ -245,7 +245,7 @@ function PaymentsContainer() {
   const held = new Set(session.permissions)
   const { notPlaced, readNotPlaced, moreNotPlaced } = useNotPlaced(api, companyId, can.viewPayments, f3)
   const { ribaUnpaid, readRibaUnpaid } = useRibaUnpaid(api, companyId, held.has('receivables.view'))
-  const ribaUnder = ribaUnpaidUnder(ribaUnpaid.value, f4, romeToday()) // N33
+  const ribaUnder = ribaUnpaidUnder(ribaUnpaid.value, f4, companyToday()) // N33
   const ribaOpen = params?.get('riba') ?? null
   const ribaHeld = !held.has('receivables.view') ? scoped('band.ribaHeld') : !companyId ? 'held.noCompany' : null
   const setRiba = (value: string | null) => {
@@ -260,7 +260,7 @@ function PaymentsContainer() {
   const model: PaymentsListModel = {
     prefix,
     can,
-    today: romeToday(),
+    today: companyToday(),
     companyId,
     rows,
     filter: f,
@@ -272,7 +272,7 @@ function PaymentsContainer() {
     refundCan,
     openRefunds: openUnder,
     refunds,
-    refundDialog: refundDialog ? { targets: refundTargets, targetsProblem: openProblem, start: refundDialog.start, can: refundCan, today: romeToday(), busy, problem: refundProblem } : null,
+    refundDialog: refundDialog ? { targets: refundTargets, targetsProblem: openProblem, start: refundDialog.start, can: refundCan, today: companyToday(), busy, problem: refundProblem } : null,
     refundMove: refundMove ? { ...refundMove, busy, problem: refundProblem } : null,
     notPlaced: { prefix, price: can.price, filter: f3, items: notPlaced.items, more: notPlaced.more, problem: notPlaced.problem, tile: notPlacedTile(notPlaced.answer) },
     ribaUnpaid: { prefix, price: can.price, filter: f4, customers: rowChoices(ribaUnpaid.value?.items, (row) => ({ value: row.customer.id, label: row.customer.name })), items: ribaUnder?.items ?? null, problem: ribaUnpaid.problem, tile: ribaUnpaidTile(ribaUnder) },
@@ -353,7 +353,7 @@ function PaymentsContainer() {
             const picked = (notPlaced.items ?? []).filter((row) => ids.includes(row.id))
             const header = [t('csv.date'), t('csv.customer'), t('csv.reference'), ...(can.price ? [t('csv.amount'), p('notPlaced.csv.unplaced')] : []), p('notPlaced.csv.waiting'), p('notPlaced.csv.openItems'), p('notPlaced.csv.withinTolerance')]
             const rowsOut = picked.map((row) => [row.receivedOn, knownName(row.party), row.externalRef, ...(can.price ? [money(row.amount, row.currency, locale), money(row.unplacedAmount, row.currency, locale)] : []), String(row.waitingDays), String(row.openItems), row.writeOffWithinTolerance ? p('notPlaced.csv.yes') : p('notPlaced.csv.no')])
-            downloadText(`not-placed-${romeToday()}.csv`, csvOf(header, rowsOut))
+            downloadText(`not-placed-${companyToday()}.csv`, csvOf(header, rowsOut))
           },
         },
         ribaUnpaid: {
@@ -364,7 +364,7 @@ function PaymentsContainer() {
             const picked = (ribaUnpaid.value?.items ?? []).filter((row) => ids.includes(row.itemId))
             const header = [p('ribaUnpaid.csv.customer'), p('ribaUnpaid.csv.invoice'), p('ribaUnpaid.csv.instalment'), p('ribaUnpaid.csv.due'), p('ribaUnpaid.csv.back'), ...(can.price ? [p('ribaUnpaid.csv.amount'), p('ribaUnpaid.csv.fee'), p('ribaUnpaid.csv.open')] : [])]
             const rowsOut = picked.map((row) => [row.customer.name, row.invoice.number ?? '', String(row.instalment), row.dueDate, row.settledOn, ...(can.price ? [money(row.amount, row.currency, locale), money(row.unpaidFee, row.currency, locale), money(row.invoiceOpen, row.currency, locale)] : [])])
-            downloadText(`riba-unpaid-${romeToday()}.csv`, csvOf(header, rowsOut))
+            downloadText(`riba-unpaid-${companyToday()}.csv`, csvOf(header, rowsOut))
           },
         },
         onRows: (next) => router.replace(`${pathname}${paymentsAddressWith('', { rows: next })}`),
@@ -433,7 +433,7 @@ function PaymentsContainer() {
         onExportRefunds: (ids) => {
           const picked = (refundItems ?? []).filter((row) => ids.includes(row.id))
           downloadText(
-            `refunds-${romeToday()}.csv`,
+            `refunds-${companyToday()}.csv`,
             refundsCsv(
               picked,
               can.price,

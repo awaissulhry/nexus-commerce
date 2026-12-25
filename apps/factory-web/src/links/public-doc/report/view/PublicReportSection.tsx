@@ -33,7 +33,7 @@ export function PublicReportSection({ model, actions }: { model: PublicReportMod
 function Section({ model, actions }: { model: PublicReportModel; actions?: PublicReportActions }) {
   const t = useT(NS)
   return (
-    <Card padded className="fw-pd-card fw-pdr" aria-labelledby="fw-pdr-title">
+    <Card padded className="fw-pubdoc-card fw-pdr" aria-labelledby="fw-pdr-title">
       <div className="fw-pdr-head">
         <h2 className="fw-pdr-h2" id="fw-pdr-title">
           <MessageSquareWarning size={18} aria-hidden /> {t('public.heading')}

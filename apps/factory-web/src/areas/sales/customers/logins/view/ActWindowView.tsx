@@ -135,7 +135,7 @@ export function ActWindowView({ model, actions }: { readonly model: ActWindowMod
         <>
           {roleField}
           {allowed.length > 0 && (
-            <fieldset className="fw-lg-also">
+            <fieldset className="fw-cll-also">
               <legend>{t('field.also')}</legend>
               {allowed.map((capability) => (
                 <Checkbox key={capability} checked={draft.capabilities.includes(capability)} onChange={(event) => set({ capabilities: event.currentTarget.checked ? [...draft.capabilities, capability] : draft.capabilities.filter((entry) => entry !== capability) })} label={roles(`capabilityLine.${capability}`)} />
@@ -148,8 +148,8 @@ export function ActWindowView({ model, actions }: { readonly model: ActWindowMod
       break
     case 'longer':
       body = (
-        <div className="fw-lg-ends">
-          <div className="fw-lg-quick">
+        <div className="fw-cll-ends">
+          <div className="fw-cll-quick">
             {quickEnds(model.today)
               .filter((end) => end.day !== '' || !needsEnd(person?.roleKey ?? ''))
               .map((end) => (

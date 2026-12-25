@@ -3,7 +3,8 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Pill } from '@nexus/ui/primitives'
 import { EmptyState } from '@nexus/ui/components'
-import { GridSheet, LoadedRowsSelectionHeader, NexusGrid, gridGeometry, type ColDef, type GridApi, type GridReadyEvent, type ICellRendererParams } from '@nexus/ui/grid'
+import { GridSheet, LoadedRowsSelectionHeader, gridGeometry, type ColDef, type GridApi, type GridReadyEvent, type ICellRendererParams } from '@nexus/ui/grid'
+import { FitGrid } from '../../../../../lib/grid-fit/FitGrid'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { ORDER_LIFE_NS } from '../../../../../lib/order-cells/words'
@@ -161,7 +162,7 @@ function List(props: OfficeListViewProps) {
             </>
           }
         >
-          <NexusGrid<ListRow>
+          <FitGrid<ListRow>
             fill
             rows="media"
             rowData={rows}

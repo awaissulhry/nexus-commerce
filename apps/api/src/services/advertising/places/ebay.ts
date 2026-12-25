@@ -17,7 +17,7 @@ import { checkMarketingWriteGate } from '../../marketing/marketing-write-gate.js
 import { marketCurrencyRows } from '../../pim/market-currency.js'
 import { currencyOf } from './amazon.js'
 import { dateOf, dayOf, daysInside, placeRow, quietUntil, type AdsPlaceSource, type PlaceAccess, type PlaceDetail } from './source.js'
-import type { PlaceRow, ShopFact } from './sums.js'
+import { hundredthsToMinor, type PlaceRow, type ShopFact } from './sums.js'
 
 const CHANNEL = 'EBAY'
 const LISTING_REPORT = 'LISTING_PERFORMANCE_REPORT'
@@ -128,7 +128,7 @@ export function listingMarkets(...tiers: Array<Array<{ itemId: string | null; ma
 interface SaleRow { day: Date; currency: string | null; item: string | null; product: string | null; cents: bigint }
 
 /** eBay's sales of the days, by listing and product, each with the market of its listing (null: nobody knows). */
-export async function ebaySales(from: string, to: string): Promise<Array<SaleRow & { market: string | null }>> {
+export async function ebaySales(from: string, to: string): Promise<Array<Omit<SaleRow, 'cents'> & { /** In the smallest unit of the currency. */ cents: number; market: string | null }>> {
   // The order's total shared over its lines by pieces, on the day of Rome: as DailySalesAggregate counts a sale.
   const sales = await prisma.$queryRaw<SaleRow[]>`
       SELECT s.day, s.currency, s.item, s.product, ROUND(SUM(s.amount) * 100)::bigint AS cents FROM (
@@ -148,7 +148,7 @@ export async function ebaySales(from: string, to: string): Promise<Array<SaleRow
     prisma.sharedListingMembership.findMany({ where: { itemId: { in: items } }, select: { itemId: true, marketplace: true } }),
   ]) : [[], [], []]
   const market = listingMarkets(index, listings.map((l) => ({ itemId: l.externalListingId, marketplace: l.marketplace })), shared)
-  return sales.map((r) => ({ ...r, market: (r.item && market.get(r.item)) || null }))
+  return sales.map((r) => ({ ...r, cents: hundredthsToMinor(Number(r.cents), r.currency ?? 'EUR'), market: (r.item && market.get(r.item)) || null }))
 }
 
 async function shop(places: PlaceRow[], from: string, to: string) {
@@ -162,7 +162,7 @@ async function shop(places: PlaceRow[], from: string, to: string) {
     const fact = { channel: CHANNEL, place, date: dayOf(r.day), currency: r.currency ?? 'EUR', grossRevenueCents: 0 }
     const key = `${place}|${fact.date}|${fact.currency}`
     const sum = byPlace.get(key) ?? fact
-    sum.grossRevenueCents += Number(r.cents)
+    sum.grossRevenueCents += r.cents
     byPlace.set(key, sum)
   }
   const known = new Map<string, { from: string; through: string }>()

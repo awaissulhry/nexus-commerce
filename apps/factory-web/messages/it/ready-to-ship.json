@@ -8,7 +8,7 @@
     "picked_one": "{count} ordine spuntato · {pieces} capi",
     "picked_other": "{count} ordini spuntati · {pieces} capi",
     "readOnly": "Il tuo ruolo legge questo elenco; le vendite e chi spedisce pianificano le spedizioni.",
-    "empty": "Nulla è pronto da spedire. Arriva qui quando la qualità passa l'ultimo pezzo.",
+    "empty": "Niente è pronto da spedire",
     "together": "Questi ordini possono partire in una spedizione.",
     "pieces_one": "{count} capo pronto",
     "pieces_other": "{count} capi pronti",
@@ -21,7 +21,9 @@
     "selected_one": "{count} scelto",
     "selected_other": "{count} scelti",
     "clear": "Togli",
-    "nobody": "Pronti, nessuno li ha chiesti"
+    "nobody": "Pronti, nessuno li ha chiesti",
+    "emptyLine": "Un ordine arriva qui quando la qualità approva l’ultimo capo.",
+    "work": "Guarda che cosa è in lavoro"
   },
   "act": {
     "makeShipment": "Crea una spedizione…",

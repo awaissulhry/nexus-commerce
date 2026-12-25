@@ -1,6 +1,6 @@
 import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
+import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { QUALITY_COMPLAINTS_LOG } from '@nexus/factory-domain/quality/complaints/permissions'
 import { COMPLAINT_NUMBER_KIND, COMPLAINT_RECORD, factProblems, OPEN_STATUSES, type ComplaintChannel } from '@nexus/factory-domain/quality/complaints/rules'
 import { command, type CommandCaller } from '../../../core/command'
@@ -11,6 +11,7 @@ import { followInCommand } from '../../../platform/threads/followers'
 import { mayOn, officeOf } from './access'
 import { complaintView, garmentOf, garmentSummary, readComplaint, summaryOf, type ComplaintView, type GarmentFacts, type Reader } from './store'
 import { garmentFor, hiddenWords, type GarmentHidden, type Sight } from '../../sales/service/store' // FR-1
+import { companyDay } from '../../../core/zones'
 
 /**
  * Logging a complaint as the customer made it (B-W2a-65; SAL-416 "Customer complaint record"; design cmp-log "Customer,
@@ -201,7 +202,7 @@ export async function logComplaint(caller: CommandCaller, body: LogBody & { comp
     const { about } = await planAbout(tx, aboutOf(body, body.companyId, body.partyId), problems, warnings, { actor: actorOf(context), permission: QUALITY_COMPLAINTS_LOG })
     if (problems.length > 0) refuse(problems, 'The complaint cannot be logged like this.')
     const id = newId()
-    const number = await allocateNumber(tools, { companyId: about.companyId, kind: COMPLAINT_NUMBER_KIND }, { type: COMPLAINT_RECORD, id, date: businessDate(receivedAt) })
+    const number = await allocateNumber(tools, { companyId: about.companyId, kind: COMPLAINT_NUMBER_KIND }, { type: COMPLAINT_RECORD, id, date: await companyDay(tools.tx, about.companyId, receivedAt) })
     const description = body.description.trim()
     await tx.complaint.create({
       data: {
