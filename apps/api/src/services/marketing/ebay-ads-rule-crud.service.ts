@@ -195,6 +195,34 @@ export async function ebayProposalStatuses(ids: string[]): Promise<Array<{ id: s
   return ids.map((id) => ({ id, status: byId.get(id) ?? 'gone' }))
 }
 
+// ── eBay's own switch, as a page sets it ────────────────────────────────────────────────────────────────
+
+export const EBAY_MODES = ['OFF', 'SUGGEST', 'AUTO'] as const
+export type EbayMode = (typeof EBAY_MODES)[number]
+
+/** What a person sends to eBay's switch: how far its rules may go, and stop or start. Read word by word: a word that eBay's rules do not know would be stored and then read as "Auto is allowed". Pure. */
+export function readEbaySwitch(body: unknown): { ok: true; mode?: EbayMode; halted?: boolean; reason: string | null } | { ok: false; error: string } {
+  const b = (body && typeof body === 'object' ? body : {}) as { globalMode?: unknown; halted?: unknown; haltReason?: unknown }
+  if (b.globalMode === undefined && b.halted === undefined) return { ok: false, error: 'Say how far eBay may go (globalMode), or stop or start it (halted).' }
+  if (b.globalMode !== undefined && !(EBAY_MODES as readonly unknown[]).includes(b.globalMode)) return { ok: false, error: 'globalMode must be OFF, SUGGEST or AUTO.' }
+  if (b.halted !== undefined && typeof b.halted !== 'boolean') return { ok: false, error: 'halted must be true or false.' }
+  return { ok: true, ...(b.globalMode !== undefined ? { mode: b.globalMode as EbayMode } : {}), ...(b.halted !== undefined ? { halted: b.halted } : {}), reason: typeof b.haltReason === 'string' && b.haltReason.trim() ? b.haltReason.trim().slice(0, 300) : null }
+}
+
+/** How far eBay's rules may go, with one line that says who moved it. It never lifts a stop. */
+export async function setEbayMode(mode: EbayMode, actorUserId: string | null): Promise<void> {
+  const { workspaceKey } = await import('@nexus/database/workspace-context')
+  const before = (await prisma.marketingAutomationState.findFirst({ where: { channel: 'EBAY' }, select: { globalMode: true } }))?.globalMode ?? 'OFF'
+  await prisma.marketingAutomationState.upsert({ where: { workspace_channel: workspaceKey({ channel: 'EBAY' }) }, create: { channel: 'EBAY', globalMode: mode }, update: { globalMode: mode } })
+  if (before === mode) return
+  await prisma.campaignAction.create({
+    data: {
+      userId: actorUserId, channel: 'EBAY', actionType: 'set_automation_mode', entityType: 'AUTOMATION', entityId: 'ebay-ads',
+      payloadBefore: { globalMode: before }, payloadAfter: { globalMode: mode, _mode: 'local' }, channelResponseStatus: 'SUCCESS',
+    },
+  }).catch((error: unknown) => logger.warn('[EBAY-SWITCH] the switch is moved, its line in the log is not written', { mode, error: String(error) }))
+}
+
 // ── R12 — the eBay ads dial's halt, for stop-automation / resume-automation ────────────────────────────
 
 /** The eBay dial's halt now, read without creating the row. */

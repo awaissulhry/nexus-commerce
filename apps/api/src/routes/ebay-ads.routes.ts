@@ -490,18 +490,15 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
     const [state, ceilings] = await Promise.all([auto.getAutomationState(), auto.readSpendCeilings()]) // a page reads; the check that stops eBay runs where the spend or the limit changes
     return { state, ceilings }
   })
-  app.post<{ Body: { globalMode?: 'OFF' | 'SUGGEST' | 'AUTO'; halted?: boolean; haltReason?: string } }>('/ebay-ads/automation/state', async (req) => {
-    const b = req.body
-    const saved = await prisma.marketingAutomationState.upsert({
-      where: { workspace_channel: workspaceKey({ channel: 'EBAY' }) },
-      create: { channel: 'EBAY', globalMode: b.globalMode ?? 'OFF', halted: b.halted ?? false, haltReason: b.haltReason ?? null, haltedBy: b.halted ? (req as { authUser?: { id?: string } }).authUser?.id ?? 'operator' : null },
-      update: { ...(b.globalMode ? { globalMode: b.globalMode } : {}), ...(b.halted !== undefined ? { halted: b.halted, haltReason: b.halted ? b.haltReason ?? 'operator halt' : null, haltedBy: b.halted ? (req as { authUser?: { id?: string } }).authUser?.id ?? 'operator' : null } : {}) },
-    })
+  app.post<{ Body: { globalMode?: 'OFF' | 'SUGGEST' | 'AUTO'; halted?: boolean; haltReason?: string } }>('/ebay-ads/automation/state', async (req, reply) => {
+    const { readEbaySwitch, setEbayHalt, setEbayMode } = await import('../services/marketing/ebay-ads-rule-crud.service.js')
+    const asked = readEbaySwitch(req.body)
+    if (!asked.ok) return reply.code(400).send({ error: asked.error })
+    const by = (req as { authUser?: { id?: string } }).authUser?.id ?? null
+    if (asked.mode) await setEbayMode(asked.mode, by)
     // Started again while a market is still over its month limit: it stops again at once, and the answer says why.
-    if (b.halted !== false) return saved
-    const auto = await import('../services/marketing/ebay-ads-automation.service.js')
-    await auto.checkSpendCeilings()
-    return auto.getAutomationState()
+    if (asked.halted !== undefined) await setEbayHalt(asked.halted, asked.reason, by)
+    return (await import('../services/marketing/ebay-ads-automation.service.js')).getAutomationState()
   })
   app.post<{ Body: { marketplace: string; monthlyCapCents: number; killSwitch?: boolean } }>('/ebay-ads/automation/ceilings', async (req) => {
     const saved = await prisma.marketingSpendCeiling.upsert({
