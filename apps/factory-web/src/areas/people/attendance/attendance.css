@@ -238,3 +238,8 @@
 .nds-cardlist-cards .fw-at-tones {
   flex-wrap: wrap;
 }
+
+/* A day of the table on a phone stands as lines below one another: its state is as wide as its word, not as the line. */
+.fw-at-table td > .nds-pill {
+  justify-self: start;
+}

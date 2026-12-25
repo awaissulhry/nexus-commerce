@@ -96,3 +96,13 @@
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: var(--nds-space-10);
 }
+
+/* In a window there is room below: what the database said stands whole, on more lines. */
+.nds-modal-b .fw-dpret-inline {
+  min-width: 0;
+  max-width: 100%;
+}
+.nds-modal-b .fw-dpret-inline > .fw-dpret-sub {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
