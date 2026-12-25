@@ -5,7 +5,7 @@
  * is English and meant for logs; a screen shows its own words for the kind, in the person's language.
  */
 
-import { pageLanguage, plainShape } from './shape-sentence'
+import { holdsAmount, pageLanguage, plainShape } from './shape-sentence'
 
 export type ApiErrorKind =
   /** 401: no session, or it ended. The office goes to sign-in. */
@@ -44,7 +44,7 @@ export interface ApiIssue {
 
 /** What the server says of a shape it does not take, in small words; every other issue as it came. */
 function readable(issue: ApiIssue): ApiIssue {
-  const plain = issue.message ? plainShape(issue.message) : null
+  const plain = issue.message ? plainShape(issue.message, holdsAmount(issuePath(issue))) : null
   return plain ? { ...issue, message: plain[pageLanguage()], words: issue.words ?? plain, raw: issue.message } : issue
 }
 /** The sentence over the issues when only a shape was refused: it says nothing, so the first issue speaks. */
@@ -118,7 +118,7 @@ export function apiErrorFrom(status: number, body: unknown, headers?: Pick<Heade
   const issues = Array.isArray(fields.issues) ? (fields.issues as ApiIssue[]).map(readable) : []
   const code = typeof fields.code === 'string' ? fields.code : `http_${status}`
   const sent = typeof fields.message === 'string' ? fields.message : `The factory API answered ${status}.`
-  const message = sent === NOT_VALID ? (issues.find((issue) => issue.raw)?.message ?? sent) : (plainShape(sent)?.[pageLanguage()] ?? sent)
+  const message = sent === NOT_VALID ? (issues.find((issue) => issue.raw)?.message ?? sent) : (issues.find((issue) => issue.raw === sent)?.message ?? plainShape(sent)?.[pageLanguage()] ?? sent)
   const requestId = typeof fields.requestId === 'string' ? fields.requestId : null
   return new ApiError(errorKindFor(status, issues), status, code, message, requestId, issues, retryAfterMsOf(headers?.get('retry-after')))
 }
