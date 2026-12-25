@@ -15,8 +15,8 @@ const stored = (a: object) => draftOf('keyword-harvesting', { rule: { id: 'h', n
 
 describe('a harvest rule is made and changed in the one rule maker', () => {
   it('no harvest wrapper: the view goes to the maker, the old editors are gone', () => {
-    const view = read('./HarvestRulesView.tsx')
-    expect(view).toContain("router.push(makerHref('keyword-harvesting', { ruleId: id, market }))")
+    expect(read('./RuleWindow.tsx')).toContain("href={makerHref('keyword-harvesting', { ruleId: r.id })}")
+    expect(read('../Harvest.tsx')).toContain("newHref={makerHref('keyword-harvesting', { market })}")
     expect(makerHref('keyword-harvesting', { ruleId: 'h' })).toBe('/marketing/ads/rules-automation/keyword-harvest/new-keyword-harvesting?ruleId=h')
     for (const f of ['HarvestRuleEditor.tsx', 'HarvestScopePicker.tsx', 'harvestRuleDraft.ts', 'RuleBuilder.tsx']) expect(existsSync(new URL(`../../_shared/${f}`, import.meta.url))).toBe(false)
   })

@@ -39,6 +39,25 @@
 /* A name without a place to break stays in its line: in a list that opens, and in a window on a card to choose or beside a tick. */
 .ads-long-words :is([role="option"], .nds-ms-opt, .nds-modal .nds-radiocard, .nds-modal .nds-check) { overflow-wrap: anywhere; }
 .ads-long-words :is([role="option"], .nds-ms-opt, .nds-modal .nds-radiocard, .nds-modal .nds-check) > * { min-width: 0; }
+/* The answer of a shop to a change can be a long sentence: it goes over more lines, and the names beside it keep their room. */
+.ads-long-words .nds-review-table .nds-tag { white-space: normal; overflow-wrap: anywhere; border-radius: var(--nds-radius-lg); text-align: left; }
+.ads-long-words .nds-review-table > .nds-summary-table :is(th, td):first-child { min-width: 132px; }
+.ads-long-words :is(.nds-fbar-sheet-chips, .nds-ms-opt) .nds-ms-count { flex: none; white-space: nowrap; overflow-wrap: normal; }
+/* A saved view has the name a person gave it: a menu is never wider than the screen, and a long name breaks in its line. */
+.ads-long-words .nds-menu { max-width: min(var(--nds-popover-max-w), calc(100vw - var(--nds-space-16))); }
+.ads-long-words .nds-menu > button { white-space: normal; overflow-wrap: anywhere; }
+/* A state in the head of a window stands in one line, so the names beside it stay where they are. */
+.nds-detail-meta .ads-two-line { flex-direction: row; align-items: baseline; gap: var(--nds-space-6); }
+/* "Save 1" becomes "Saving…": the button is as wide as the longer one, so Cancel stays where it is. */
+.ads-long-words .nds-modal.lg > .nds-modal-f .nds-btn.primary { min-width: 122px; }
+/* The window of one thing on a phone: ▲ 2 of 68 ▼ and × stand in the first line, the name under them. A long name pushed
+   the × to the left of the next line, and both jumped with every step to a longer name. */
+@media (max-width: 760px) {
+  .ads-long-words .nds-modal.detail .nds-modal-h { position: relative; }
+  .ads-long-words .nds-modal.detail .nds-modal-x { position: absolute; top: 0; right: var(--nds-space-8); margin: 0; }
+  .ads-long-words .nds-modal.detail .nds-modal-h .t { flex: 1 1 100%; padding-right: 44px; }
+  .ads-long-words .nds-modal.detail .nds-detail-nav { order: -1; flex: 1 1 100%; margin: 0 44px var(--nds-space-6) calc(-1 * var(--nds-space-12)); }
+}
 .ads-any { min-width: 0; overflow-wrap: anywhere; }
 /* The calendar: where two months have no room beside their button, it lies over the page and scrolls in itself. */
 .ads-dates { display: inline-flex; }
@@ -185,3 +204,34 @@
   .ads-pick-row > :first-child, .ads-pick-row > .do { grid-row: 1 / span 2; }
   .ads-pick-row > .do { grid-column: 3; }
 }
+/* The bar of a draft stays at the foot of the page: the box around it takes no place of its own. */
+.ads-savebar { display: contents; }
+
+/* The buttons of a row at the foot of its card: they share the width, and one that does not fit goes to the next line. */
+.ads-cardverbs { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); width: 100%; }
+.ads-cardverbs > .nds-btn:not(.icon) { flex: 1 1 0; width: auto; min-width: min-content; }
+.ads-cardverbs > :last-child:not(.nds-btn) { flex: none; width: auto; }
+
+/* ── which rows you see: every choice open, with its number ── */
+.ads-show { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8) var(--nds-space-14); min-width: 0; }
+.ads-show .chips { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); min-width: 0; }
+.ads-show .right { margin-left: auto; }
+@media (max-width: 760px) {
+  .ads-show { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .ads-show .chips { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(var(--nds-space-16) * -1); padding: 2px var(--nds-space-16) var(--nds-space-4); scrollbar-width: none; }
+  .ads-show .chips > * { flex: none; }
+  .ads-show .right { margin-left: 0; }
+}
+/* ── one quiet line about the age of the numbers ── */
+.ads-dataline { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--nds-space-4) var(--nds-space-8); font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
+.ads-dataline > svg { flex: none; margin-top: 2px; }
+.ads-dataline > .say { flex: 0 1 auto; min-width: 0; }
+.ads-dataline b { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); }
+@media (max-width: 760px) { .ads-dataline > .say { flex: 1 1 80%; } }
+/* The words of a button that change: the button keeps the width of the longest one. */
+.ads-swap { display: inline-grid; align-items: center; justify-items: center; white-space: nowrap; }
+.ads-swap > * { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: var(--nds-space-6); }
+.ads-swap > [data-off] { visibility: hidden; }
+.ads-swap[data-start] { justify-items: start; }
+/* Words that go to the next line at any letter when they must: never cut, never over what stands beside them. */
+.ads-wraps, .ads-wraps b, .ads-wraps em { max-width: 100%; overflow: visible; white-space: normal; overflow-wrap: anywhere; }

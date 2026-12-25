@@ -13,7 +13,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAdsSync } from '../../_shared/adsBus'
 import type { ScopeApi } from '../../_shared/scopeFilter/scopeFilterModel'
 import type { BidRulesAnswer } from './bidRulesModel'
-import { fetchRules } from './ruleApi'
+import { fetchRules } from '../../_rules/ruleApi'
 
 export interface BidRulesData {
   answer: BidRulesAnswer | null

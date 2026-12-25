@@ -28,9 +28,11 @@ import { harvestRuleReach, rulesAt, type HarvestReach } from './rule-reach.js'
 import { openHarvestRequests, type Waiting, type WaitingBlock } from './waiting.js'
 import { undoAnswers, type UndoAnswer } from './history.js'
 import { sinceHarvestMany, type SinceHarvest } from './judge.js'
+import { beforeOf, picturesOf, type BeforeHarvest } from './numbers.js'
 import type { BlockState, HarvestMatch } from './write.js'
 
-export const MAX_PAGE_SIZE = 500
+/** Every page is cut from the whole list, so a big page costs what a small one does: a screen that shows all of it asks once, not four times. */
+export const MAX_PAGE_SIZE = 2500
 export const MAX_IDS = 5000
 const DAY = 86_400_000
 
@@ -79,13 +81,20 @@ export interface HarvestCandidateRow {
   bidWhy: string | null
   skipped: null | { until: string | null; by: string | null; at: string | null }
   /** M4 — the request that waits: an approval request, or a harvest rule's ask (its id in `approvalId`, kind 'rule-ask'). */
-  waiting: null | { approvalId: string; kind: 'request' | 'rule-ask'; tool: string; by: { kind: string; id: string | null; name: string }; at: string; expiresAt: string | null; terms: number; stale: { why: string } | null }
+  /** `op`: a keyword of its own, or a harvest that goes back. */
+  waiting: null | { approvalId: string; op: 'harvest' | 'undo'; kind: 'request' | 'rule-ask'; tool: string; by: { kind: string; id: string | null; name: string }; at: string; expiresAt: string | null; terms: number; stale: { why: string } | null }
   /** M3 — the undo's own answer, the keyword's state now, the judgement's words. */
   lastHarvest: null | {
     harvestId: string; at: string; by: { kind: string; id: string | null }; status: string; verdict: Verdict | null
-    undo: UndoAnswer; keyword: { id: string | null; state: 'ENABLED' | 'PAUSED' | 'ARCHIVED' | null }; judge: { why: string | null }
+    undo: UndoAnswer
+    /** `bidCents`: its own bid (the one it goes back to while a stop holds it low). */
+    keyword: { id: string | null; state: 'ENABLED' | 'PAUSED' | 'ARCHIVED' | null; bidCents: number | null }
+    /** The search before it had a keyword of its own. */
+    before: BeforeHarvest | null
+    /** `after`: the day the check "did it help" is due at the earliest. */
+    judge: { why: string | null; after: string | null }
   }
-  /** S7 — the keyword's own numbers since it landed (HARVESTED rows; null otherwise). */
+  /** S7 — the keyword's own numbers since it landed (HARVESTED rows, and those somebody asks to take back; null otherwise). */
   sinceHarvest: SinceHarvest | null
 }
 
@@ -103,6 +112,8 @@ export interface CandidatesAnswer {
   totals: CandidateTotals
   criteria: { label: string; markets: Array<{ market: string; by: 'strategy' | 'brain'; source: string | null; minOrders: number | null; minClicks: number | null; maxAcosPct: number | null; windowDays: number }> }
   freshness: { dataDay: string | null; windowDays: number | null }
+  /** The first picture of each product on this page of rows, by its id; none: it has no picture. */
+  pictures: Record<string, string>
   /** Products left out (no campaign of their own in the market), named. */
   skipped: Array<{ market: string; productId: string; why: string }>
 }
@@ -150,7 +161,7 @@ interface Context {
   brainWaiting: Map<string, string>
   /** M3 / S7 — per record: the undo's answer, the keyword's state; the keyword's numbers since it landed. */
   undo: Map<string, UndoAnswer>
-  keywordState: Map<string, string>
+  keyword: Map<string, { status: string; bidCents: number | null }>
   since: Map<string, SinceHarvest | null>
   now: Date
 }
@@ -173,8 +184,8 @@ export function candidateRow(c: Context, p: EngineProduct, term: string): Harves
   // Waiting / in flight / placed / skipped come from the record and the open requests.
   const open = c.waiting.get(id) ?? null
   const brainOpen = record ? c.brainWaiting.get(record.id) ?? null : null
-  const waiting: HarvestCandidateRow['waiting'] = open ? { approvalId: open.approvalId, kind: open.kind, tool: open.tool, by: open.by, at: open.at, expiresAt: open.expiresAt, terms: open.terms, stale: open.stale }
-    : brainOpen && record ? { approvalId: brainOpen, kind: 'request', tool: record.status === 'CAMPAIGN_PROPOSED' ? 'create-ad-campaign' : 'apply-brain-harvest', by: { kind: 'BRAIN', id: null, name: 'Brain' }, at: record.changedAt.toISOString(), expiresAt: null, terms: 1, stale: null } : null
+  const waiting: HarvestCandidateRow['waiting'] = open ? { approvalId: open.approvalId, op: open.op, kind: open.kind, tool: open.tool, by: open.by, at: open.at, expiresAt: open.expiresAt, terms: open.terms, stale: open.stale }
+    : brainOpen && record ? { approvalId: brainOpen, op: record.status === 'UNDO_PROPOSED' ? 'undo' : 'harvest', kind: 'request', tool: record.status === 'CAMPAIGN_PROPOSED' ? 'create-ad-campaign' : 'apply-brain-harvest', by: { kind: 'BRAIN', id: null, name: 'Brain' }, at: record.changedAt.toISOString(), expiresAt: null, terms: 1, stale: null } : null
   let state: CandidateState
   let hold: Hold | null = null
   let planned: ReturnType<typeof planItem> | null = null
@@ -247,6 +258,7 @@ export function candidateRow(c: Context, p: EngineProduct, term: string): Harves
       : rules.length ? { kind: 'RULE', id: rules[0].id, name: rules[0].name }
         : { kind: 'NONE', id: null, name: 'Nobody' }
 
+  const keyword = record?.keywordTargetId ? c.keyword.get(record.keywordTargetId) : undefined
   const e = d?.evidence ?? { impressions: 0, clicks: 0, orders: 0, spendCents: 0, salesCents: 0 }
   return {
     id, term, kind: t.isAsin ? 'asin' : 'keyword', market: p.market,
@@ -269,11 +281,12 @@ export function candidateRow(c: Context, p: EngineProduct, term: string): Harves
       ? {
         harvestId: record.id, at: (record.landedAt ?? record.changedAt).toISOString(), by: { kind: record.actorKind, id: record.actorId }, status: record.status, verdict: verdictOf(record.verdict),
         undo: c.undo.get(record.id) ?? { available: false, why: 'Nothing of it is left to put back.' },
-        keyword: { id: record.keywordTargetId, state: keywordStateOf(record.keywordTargetId ? c.keywordState.get(record.keywordTargetId) : undefined) },
-        judge: { why: judgeWhy(record.judgement) },
+        keyword: { id: record.keywordTargetId, state: keywordStateOf(keyword?.status), bidCents: keyword?.bidCents ?? null },
+        before: beforeOf(record.evidence),
+        judge: { why: judgeWhy(record.judgement), after: record.judgeAfter?.toISOString() ?? null },
       }
       : null,
-    sinceHarvest: state === 'HARVESTED' && record ? c.since.get(record.id) ?? null : null,
+    sinceHarvest: record && (state === 'HARVESTED' || record.status === 'UNDO_PROPOSED') ? c.since.get(record.id) ?? null : null,
   }
 }
 
@@ -315,7 +328,7 @@ function requestRow(c: Context, w: Waiting, productName: string): HarvestCandida
     funnel: (w.plan?.funnel ?? []).filter((f) => f.action === 'negate').map((f) => ({ campaign: f.campaign ?? campaignRef('', null), adGroup: f.adGroup, match: f.negMatch })),
     startBidCents: w.plan?.bidCents ?? null, bidWhy: w.plan?.bidWhy ?? (w.plan?.bidCents != null ? 'The bid the waiting request names.' : null),
     skipped: null,
-    waiting: { approvalId: w.approvalId, kind: w.kind, tool: w.tool, by: w.by, at: w.at, expiresAt: w.expiresAt, terms: w.terms, stale: w.stale },
+    waiting: { approvalId: w.approvalId, op: w.op, kind: w.kind, tool: w.tool, by: w.by, at: w.at, expiresAt: w.expiresAt, terms: w.terms, stale: w.stale },
     lastHarvest: null, sinceHarvest: null,
   }
 }
@@ -344,10 +357,10 @@ export async function marketRows(market: string, opts: { productId?: string | nu
   const keywordIds = shown.map((r) => r.keywordTargetId).filter((x): x is string => !!x)
   const [undo, keywords, since] = await Promise.all([
     undoAnswers(shown),
-    keywordIds.length ? prisma.adTarget.findMany({ where: { id: { in: keywordIds } }, select: { id: true, status: true } }) : Promise.resolve([]),
-    sinceHarvestMany(shown.filter((r) => PLACED.includes(r.status)), now),
+    keywordIds.length ? prisma.adTarget.findMany({ where: { id: { in: keywordIds } }, select: { id: true, status: true, bidCents: true, suppressedFromBidCents: true } }) : Promise.resolve([]),
+    sinceHarvestMany(shown.filter((r) => PLACED.includes(r.status) || r.status === 'UNDO_PROPOSED'), now),
   ])
-  const ctx: Context = { facts, reach, waiting, landing, brainWaiting, undo, keywordState: new Map(keywords.map((k) => [k.id, String(k.status)])), since, now }
+  const ctx: Context = { facts, reach, waiting, landing, brainWaiting, undo, keyword: new Map(keywords.map((k) => [k.id, { status: String(k.status), bidCents: k.suppressedFromBidCents ?? k.bidCents }])), since, now }
   const rows: HarvestCandidateRow[] = []
   for (const p of facts.products.values()) {
     const terms = new Set<string>([...p.decisions.keys()])
@@ -456,11 +469,12 @@ export async function harvestCandidates(q: CandidatesQuery, opts: { now?: Date; 
   const pageSize = Math.max(1, Math.min(MAX_PAGE_SIZE, Math.round(q.pageSize ?? 50)))
   const page = Math.max(1, Math.round(q.page ?? 1))
   const rows = opts.all ? filtered : filtered.slice((page - 1) * pageSize, page * pageSize)
+  const pictures = await picturesOf([...new Set(rows.map((r) => r.product.id))])
   const label = criteria.length === 1 ? (criteria[0].by === 'strategy' ? 'Ads strategy' : 'Brain test') : criteria.every((c) => c.by === 'strategy') ? 'Ads strategy' : criteria.some((c) => c.by === 'strategy') ? 'Ads strategy · Brain test' : 'Brain test'
   return {
     data: {
       markets, rows, total: filtered.length, page, pageSize, totals: totalsOf(scoped, now),
-      criteria: { label, markets: criteria }, freshness: { dataDay, windowDays }, skipped,
+      criteria: { label, markets: criteria }, freshness: { dataDay, windowDays }, pictures, skipped,
     },
   }
 }
