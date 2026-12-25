@@ -9,14 +9,15 @@ const COLUMNS: readonly SheetColumnId[] = ['what', 'customer', 'wanted', 'promis
 const sum = (widths: object) => Object.values(widths).reduce((all: number, width) => all + (width as number), 0)
 
 /** The room of the columns between the ticks and the pinned buttons, at the windows an office works in. */
-const ROOM = { 1280: 968, 1470: 1158, 1728: 1416 }
+const ROOM = { 1280: 968, 1470: 1158, 1728: 1416, /* the scroll bar stands and the buttons are wider for it */ '1280, a standing scroll bar': 938 }
 
 describe('Waits · news stands whole in sight before the pinned buttons', () => {
   it.each(Object.entries(ROOM))('window %s: Order … Waits · news fit in the room, no less and no more', (_window, room) => {
     const widths = widthsForRoom(room, COLUMNS, 'office')
     expect(Object.keys(widths).sort()).toEqual(['customer', 'identity', 'news', 'promised', 'wanted', 'what', 'where'])
     expect(sum(widths)).toBeLessThanOrEqual(room)
-    expect(widths.news).toBeGreaterThanOrEqual(186)
+    // The longest single word of a chip; a chip with more words has more lines.
+    expect(widths.news).toBeGreaterThanOrEqual(154)
     // A day and the longest step are never cut.
     expect(widths.wanted).toBeGreaterThanOrEqual(98)
     expect(widths.promised).toBeGreaterThanOrEqual(98)
