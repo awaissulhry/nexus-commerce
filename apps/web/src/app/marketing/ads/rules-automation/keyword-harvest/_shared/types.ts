@@ -424,10 +424,12 @@ export interface HarvestSourceRow {
   /** Over the answer's one window (`windowDays`): the terms it found, those that sold, those harvested. */
   terms: number
   sellingTerms: number
+  /** Money key: absent without the right to see money. */
+  salesCents?: number
   harvested: number
 }
 export interface HarvestSourcesTotals { sources: number; paused: number; withRule: number; sellingGroups: number }
-export interface HarvestSourcesAnswer { market: string; windowDays: number; rows: HarvestSourceRow[]; totals: HarvestSourcesTotals }
+export interface HarvestSourcesAnswer { market: string; windowDays: number; /** The first picture of each product. */ pictures?: Record<string, string>; rows: HarvestSourceRow[]; totals: HarvestSourcesTotals }
 export interface SourcesAssignAnswer { id: string; ok: boolean; changed: number; error?: string }
 export interface SourcesDetachAnswer { results: Array<{ id: string; ok: boolean; changed: number; error?: string }> }
 /** The ad group ids paused now, already paused, not found. */

@@ -44,6 +44,8 @@ export interface HarvestRuleWindowProps {
   w: Waiting; tasks: RuleTasks; held: string | null; decideHeld: string | null; news?: ReactNode
   /** Every market and every product of the rule is read: a question that is not here cannot be hidden by a filter. */
   whole: boolean
+  /** Opens the window that takes a harvest back; false when the page does not hold it. */
+  onBack: (harvestId: string) => boolean
   /** The searches it harvested, for "Did it help?". */
   rows: readonly Row[]
   onChanged: () => void; onClose: () => void; returnFocusTo?: () => HTMLElement | null
@@ -61,7 +63,7 @@ export function HarvestRuleWindow(p: HarvestRuleWindowProps) {
       body={<>
         {tab === 'waiting' && <><AskBody label={`Questions of ${r.name}`} w={p.w} lines={lines ?? []} a={a} nothing={`Nothing waits. ${r.archived || r.mode.set === 'OFF' ? 'The rule is off.' : r.mode.set === 'AUTO' && !less ? 'This rule works alone.' : r.mode.acts === 'WATCH' ? 'This rule only watches: it asks nothing.' : r.nextRunAt ? `New questions come at the next check, ${whenSaid(r.nextRunAt, { inside: true })}.` : 'New questions come with its next check.'}`} />{(lines?.length ?? 0) > 0 && !a.decided && <p className="ads-h-source">A question goes away when the rule does not find it for 3 days.</p>}{elsewhere > 0 && !a.decided && <p className="ads-h-source">{plural(elsewhere, 'more question')} of this rule {elsewhere === 1 ? 'names' : 'name'} a search that Nexus cannot tie to one product. {elsewhere === 1 ? 'It stands' : 'They stand'} on the page <AdsLink className="ads-link" href="/marketing/ads/suggestions">Suggestions</AdsLink>.</p>}</>}
         {tab === 'try' && (r.archived ? <p className="ads-sub">Bring the rule back first.</p> : <Try rule={r} onBrain={p.onBrain} />)}
-        {tab === 'history' && <Past rule={r} market={p.market} held={p.decideHeld} tasks={p.tasks} rows={p.rows} />}
+        {tab === 'history' && <Past rule={r} market={p.market} held={p.decideHeld} tasks={p.tasks} rows={p.rows} onBack={p.onBack} />}
         {tab === 'help' && <Help rule={r} rows={p.rows} />}
       </>} />
   )
@@ -104,14 +106,15 @@ function Try({ rule: r, onBrain }: { rule: BidRuleRow; onBrain: () => void }) {
 
 const DAYS = [7, 30, 90]
 /** Each check stands as one block, and goes back as a whole. */
-export function Past({ rule: r, market, held, tasks, rows }: { rule: BidRuleRow; market: string; held: string | null; tasks: RuleTasks; /** The searches of the page: they know how a harvest was found, and its bid. */ rows: readonly Row[] }) {
+export function Past({ rule: r, market, held, tasks, rows, onBack }: { rule: BidRuleRow; market: string; held: string | null; tasks: RuleTasks; onBack: (harvestId: string) => boolean; /** The searches of the page: they know how a harvest was found, and its bid. */ rows: readonly Row[] }) {
   const [days, setDays] = useState(30), read = useRead<RuleHistoryAnswer>(`harvest/rules/${encodeURIComponent(r.id)}/history?days=${days}&limit=500${market !== 'all' ? `&market=${market}` : ''}`), list = read.data?.harvests ?? null
   const of = useMemo(() => new Map(rows.flatMap((x) => (x.c.lastHarvest ? [[x.c.lastHarvest.harvestId, x.c] as const] : []))), [rows])
-  const back = (h: HistoryRow) => void tasks.askLook({
+  // The usual window, with its seconds to stop; an older harvest that is not the last one of its search has only its own look.
+  const back = (h: HistoryRow) => { if (!onBack(h.harvestId)) void tasks.askLook({
     title: `Take back “${h.term}”`, saveLabel: 'Take it back', verb: 'taken back', labels: { next: 'After' }, summary: 'Each block goes away, then the keyword is paused. Nothing is deleted. It goes to Amazon some seconds after you press.',
     lines: [{ id: h.harvestId, where: h.destination?.campaign?.name ?? '–', what: h.term, now: 'Its own keyword', next: 'Stops (paused)', note: h.sources.length + h.funnel.length ? 'Its blocks open again' : '' }],
     save: async (step) => { const x = await undoOneHarvest(h.harvestId), out: Results = { [h.harvestId]: x.ok ? { ok: true, words: 'It goes back' } : { ok: false, words: x.words } }; step(); return { results: out, words: `“${h.term}” goes back.` } },
-  })
+  }) }
   const line = (h: HistoryRow) => {
     const s = historyStateView(h), u = harvestUndoView(h), v = h.judge.verdict, c = of.get(h.harvestId), a = c?.lastHarvest?.before, how = howWord(c?.sources[0]?.role), bid = c?.lastHarvest?.keyword?.bidCents, match = h.match === 'PHRASE' ? 'Phrase' : h.match === 'PRODUCT' ? 'Product target' : 'Exact'
     return { id: h.harvestId, cells: [
@@ -161,7 +164,7 @@ export function BrainWindow(p: Omit<HarvestRuleWindowProps, 'tab' | 'onTab' | 's
         <Card header="Now" headingLevel={3}><KeyValue columns={3} dense labelCase="sentence" items={[{ label: 'Next check', value: r.nextRunAt ? relWords(r.nextRunAt) : '–', hint: r.nextRunAt ? whenSaid(r.nextRunAt) : 'It is off' }, { label: 'Last check', value: r.lastRunAt ? relWords(r.lastRunAt) : 'Never', hint: r.lastRunAt ? whenSaid(r.lastRunAt) : undefined }, { label: 'Keywords made, 7 days', value: harvestPage.changed(r).n }]} /></Card>
         <Card header="The products it looks after" headingLevel={3} headerAction={<Button size="sm" asChild><AdsLink href={PRODUCT_SETTINGS}><ExternalLink size={13} aria-hidden /> The Brain’s product settings</AdsLink></Button>}>{products.length ? <SummaryTable label="Products of the Brain" density="roomy" stackOnPhone columns={['Product', 'Campaigns', 'Harvest', '']} widths={['50%', '18%', '16%', '16%']} align={[undefined, 'right', 'left', 'right']} rows={products.map((x) => ({ id: `${x.id}${x.market}`, cells: [<span key="p" className="ads-two-line ads-h-long"><b><Go href={x.href}>{x.name}</Go></b><em>{marketName(x.market)}</em></span>, x.mode === 'OFF' ? '–' : x.campaigns, MODE_WORD[x.mode], <AdsLink key="a" className="ads-link" href={PRODUCT_SETTINGS}>Change…</AdsLink>] }))} /> : <p className="ads-sub">It looks after no product here yet.</p>}</Card></div>}
       {tab === 'waiting' && <AskBody label="Questions of the Brain" w={p.w} lines={lines ?? []} a={a} nothing="Nothing waits. The Brain asks when it is on “Ask me” for a product." />}
-      {tab === 'history' && <Past rule={r} market={p.market} held={p.decideHeld} tasks={p.tasks} rows={p.rows} />}
+      {tab === 'history' && <Past rule={r} market={p.market} held={p.decideHeld} tasks={p.tasks} rows={p.rows} onBack={p.onBack} />}
       {tab === 'help' && <Help rule={r} rows={p.rows} />}
     </DetailModal>
   )

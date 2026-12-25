@@ -12,6 +12,7 @@ import { Modal } from '@/design-system/components'
 import { StepUpModal, type ReviewResult } from '@/design-system/patterns'
 import { Button } from '@/design-system/primitives'
 import { BRAIN_SECONDS } from '../../../_parts/stopTime'
+import { Swap } from '../../../_parts/Swap'
 import { brainStopView, startBody, startCodeWords, startConfirmWords, startingHeld, startNotice, stopBody, stopConfirmWords, stopNotice, type BrainStop, type BrainStopAction, type StopNotice } from './brainStop'
 import { askBrainKill, askEnrollment, decideBrainRequest, fetchUndoPreview, undoChange, withdrawApproval, type BrainAsk } from '../../_rules/ruleApi'
 import { say, type Results, type RuleTasks as SharedTasks } from '../../_rules/useRuleTasks'
@@ -91,7 +92,7 @@ export function useBidRuleTasks(shared: SharedTasks, { market, byId, after }: { 
   const stopWords = stop && byId.get('brain') ? (stop.action === 'stop' || !stop.stop ? stopConfirmWords(byId.get('brain')!, market) : startConfirmWords(byId.get('brain')!, market, stop.stop)) : null
   const node: ReactNode = <>
     {stop?.phase === 'confirm' && stopWords && (
-      <Modal open size="sm" title={stopWords.title} onClose={() => { if (!stop.busy) setStop(null) }} footer={<><span className="ads-grow" /><Button data-autofocus heldReason={stop.busy ? stopWords.busy : null} onClick={() => setStop(null)}>{stopWords.cancel}</Button><Button variant={stopWords.tone} heldReason={stop.busy ? stopWords.busy : null} onClick={() => void confirmStop()}>{stop.busy ? stopWords.busy : stopWords.confirm}</Button></>}>
+      <Modal open size="sm" title={stopWords.title} onClose={() => { if (!stop.busy) setStop(null) }} footer={<><span className="ads-grow" /><Button data-autofocus heldReason={stop.busy ? stopWords.busy : null} onClick={() => setStop(null)}>{stopWords.cancel}</Button><Button variant={stopWords.tone} heldReason={stop.busy ? stopWords.busy : null} onClick={() => void confirmStop()}><Swap now={stop.busy ? stopWords.busy : stopWords.confirm} all={[stopWords.busy, stopWords.confirm]} /></Button></>}>
         <p>{stopWords.line} Your rules, your plans and your own changes go on.</p>
       </Modal>
     )}

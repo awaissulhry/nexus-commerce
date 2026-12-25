@@ -15,6 +15,7 @@ import { usePermission } from '@/lib/auth/AuthProvider'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { AdsLink, AdsPage, useWhere } from '../../_frame'
 import { NotRead, ReadingLines } from '../../_parts/states'
+import { Swap } from '../../_parts/Swap'
 import { useWriteBlock, useWriteBlockOf } from '../../_shell/WriteBlocked'
 import { useAdsSync } from '../_shared/adsBus'
 import { addApiParams } from '../_shared/scopeFilter/scopeFilterModel'
@@ -169,7 +170,7 @@ function Page() {
   const bid = bidId ? k.byId.get(bidId) ?? null : null, viewSwitch = { views: VIEWS, view, onView: (v: string) => goView(v) }
 
   // What was just saved, with the way back: in the open window, else above the list.
-  const news = said && <div ref={newsAt} className="ads-b-line" role="status" data-tone={said.tone}><span>{said.words}</span>{said.back && <Button size="xs" variant="link" heldReason={backing ? 'Taking back…' : null} onClick={() => void (async () => { setBacking(true); const r = await said.back!(); setBacking(false); setSaid(r) })()}>{backing ? 'Taking back…' : 'Take back'}</Button>}<Button size="xs" variant="link" onClick={() => setSaid(null)}>Close</Button></div>
+  const news = said && <div ref={newsAt} className="ads-b-line" role="status" data-tone={said.tone}><span>{said.words}</span>{said.back && <Button size="xs" variant="link" heldReason={backing ? 'Taking back…' : null} onClick={() => void (async () => { setBacking(true); const r = await said.back!(); setBacking(false); setSaid(r) })()}><Swap now={backing ? 'Taking back…' : 'Take back'} all={['Taking back…']} /></Button>}<Button size="xs" variant="link" onClick={() => setSaid(null)}>Close</Button></div>
   return (
     <AdsPage title={TITLE} subtitle={SUB} where={WHERE} actions={<Button size="sm" asChild><AdsLink href="/marketing/ads/changelog?kind=bid"><History size={13} aria-hidden /> Change log</AdsLink></Button>}>
       <MetricStrip metrics={tiles} />

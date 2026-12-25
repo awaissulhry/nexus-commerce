@@ -11,6 +11,7 @@ import { Banner, Field, Listbox, Modal, SummaryTable } from '@/design-system/com
 import { Button, Checkbox, Input, RadioCard, SegmentedControl, Skeleton, Tag } from '@/design-system/primitives'
 import { AdsLink, marketName } from '../../../_frame'
 import { NotRead } from '../../../_parts/states'
+import { Swap } from '../../../_parts/Swap'
 import { waitWords } from '../../../_parts/stopTime'
 import { currencySymbol, money } from '../../bid/_shared/format'
 import { destinationPlaces, matchWord, type HarvestTo as To } from '../../_shared/destinationOptions'
@@ -41,10 +42,10 @@ export function HarvestTo({ rows: all, start = 'plan', onSent, onClose, returnFo
 }) {
   const [rows] = useState(() => all.slice(0, MAX_TERMS)), list = useMemo(() => rows.map((r) => r.c), [rows]), one = rows.length === 1 ? rows[0]! : null
   const scope = useMemo(() => scopeOf(list), [list]), single = !scope.held && !!scope.market && !!scope.productId, anchor = useMemo(() => anchorRow(list), [list]), page = list.every(isPage)
-  const nowhere = list.every((c) => !c.destination || c.state === 'NEEDS_DESTINATION' || c.heldBy?.kind === 'destination'), currency = currencyOfRows(list, scope.market), mark = currencySymbol(currency), oneMoney = useMemo(() => oneCurrency(list), [list])
+  const isNew = list.length > 0 && list.every((c) => c.destination?.kind === 'new'), nowhere = !isNew && list.every((c) => !c.destination || c.state === 'NEEDS_DESTINATION' || (c.heldBy?.kind === 'destination' && c.destination.kind !== 'new')), currency = currencyOfRows(list, scope.market), mark = currencySymbol(currency), oneMoney = useMemo(() => oneCurrency(list), [list])
 
   // ── what the person picks ──
-  const [where, setWhere] = useState<WhereTo>(start === 'pick' || nowhere ? 'pick' : 'plan'), [match, setMatch] = useState<HarvestMatch>('EXACT'), [negate, setNegate] = useState<boolean | null>(null)
+  const [where, setWhere] = useState<WhereTo>(start === 'pick' || nowhere ? 'pick' : one && isNew ? 'new' : 'plan'), [match, setMatch] = useState<HarvestMatch>('EXACT'), [negate, setNegate] = useState<boolean | null>(null)
   const [place, setPlace] = useState<string | null>(null), [nc, setNc] = useState<NewCampaignDraft | null>(null), [np, setNp] = useState<NewPortfolioDraft | null>(null), named = useRef(false)
   const [bids, setBids] = useState<Record<string, string>>({}), [allTo, setAllTo] = useState(''), [plus, setPlus] = useState('10'), [find, setFind] = useState(''), [full, setFull] = useState(false)
 
@@ -119,7 +120,7 @@ export function HarvestTo({ rows: all, start = 'plan', onSent, onClose, returnFo
   return (
     <Modal open size="xxl" initialFocus="dialog" onClose={close} returnFocusTo={returnFocusTo} title={title} subtitle={one ? `${one.c.product.name}, Amazon ${marketName(one.c.market)}` : 'Each one becomes a keyword of its own.'}
       footer={<><Button heldReason={busy ? 'It goes now' : null} onClick={onClose}>Cancel</Button><span className="ads-check ads-hto-foot"><ShieldCheck size={14} aria-hidden /><span>You can stop it for {waitWords()}, and take it back later</span></span><span className="ads-grow" />
-        <Button variant="primary" className="ads-hto-send" heldReason={busy ? 'It goes now' : hold ?? (planError ? 'The plan could not be read' : reading ? 'Nexus checks it…' : n ? null : 'Nothing can go: look at the right side')} onClick={() => void send()}><Sprout size={14} aria-hidden /> {busy ? 'Sending…' : `Harvest${n > 1 ? ` ${n}` : ''}${past.length ? ' anyway' : ''}`}</Button></>}>
+        <Button variant="primary" className="ads-hto-send" heldReason={busy ? 'It goes now' : hold ?? (planError ? 'The plan could not be read' : reading ? 'Nexus checks it…' : n ? null : 'Nothing can go: look at the right side')} onClick={() => void send()}><Sprout size={14} aria-hidden /> <Swap now={busy ? 'Sending…' : `Harvest${n > 1 ? ` ${n}` : ''}${past.length ? ' anyway' : ''}`} all={['Sending…', `Harvest${rows.length > 1 ? ` ${rows.length}` : ''}${past.length ? ' anyway' : ''}`]} /></Button></>}>
       <div className="ads-col ads-gap">
         {cut && <Banner tone="warning" title={`${all.length} are picked: ${MAX_TERMS} can go at once`}>These are the first {MAX_TERMS}. Harvest the rest after them.</Banner>}
         {moved && <Banner tone="warning" title="Something changed since you opened this" onDismiss={() => setMoved(false)}>Nexus read it again. Look once more, then press the button.</Banner>}

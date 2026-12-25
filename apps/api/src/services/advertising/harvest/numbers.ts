@@ -73,3 +73,10 @@ export function beforeOf(evidence: unknown): BeforeHarvest | null {
   if (clicks == null || orders == null || spendCents == null || salesCents == null) return null
   return { days: n(on.windowDays) ?? LEDGER_WINDOW_DAYS, clicks, orders, spendCents, salesCents, acosPct: salesCents > 0 ? Math.round((spendCents / salesCents) * 1000) / 10 : null }
 }
+
+/** The first picture of each product. */
+export async function picturesOf(productIds: readonly string[]): Promise<Record<string, string>> {
+  const out: Record<string, string> = {}
+  if (productIds.length) for (const i of await prisma.productImage.findMany({ where: { productId: { in: [...productIds] } }, orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], select: { productId: true, url: true } })) out[i.productId] ??= i.url
+  return out
+}

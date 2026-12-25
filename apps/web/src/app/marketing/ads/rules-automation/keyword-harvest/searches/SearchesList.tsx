@@ -4,7 +4,7 @@
  * The view Searches: every search that sold, in the list a person picked with the chips. Its columns and the saved views are
  * the ones of the page before (`ads-harvest-terms`): each column keeps the name they know. A press on a row opens its window.
  */
-import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronDown, Copy, Sprout, Undo2, X } from 'lucide-react'
 import { Countdown, EmptyState, Menu, Sparkline, type MenuItemDef } from '@/design-system/components'
 import { GridViewsMenu, useGridState, type ColDef, type GridStateKey, type RowVerb } from '@/design-system/grid'
@@ -69,8 +69,16 @@ export interface SearchesListProps {
   unread: boolean; nothing?: ReactNode; news?: ReactNode
 }
 
+/** The three shapes of the list: what is to do, what was harvested, and why something is not ready. Each has its own columns and its own widths. */
+const kindOf = (show: Show): 'open' | 'past' | 'why' => (PAST.includes(show) ? 'past' : WHY.includes(show) ? 'why' : 'open')
 export function SearchesList(p: SearchesListProps) {
-  const { t, opens, show, held } = p, past = PAST.includes(show), why = WHY.includes(show), phone = useNarrow()
+  // Another shape is another table: it must not take over the columns of the one before. Only the first one lands on the person's own view.
+  const kind = kindOf(p.show), first = useRef(true)
+  useEffect(() => { first.current = false }, [])
+  return <List key={kind} {...p} kind={kind} land={first.current && kind === 'open'} />
+}
+function List(p: SearchesListProps & { kind: ReturnType<typeof kindOf>; land: boolean }) {
+  const { t, opens, show, held, kind } = p, past = kind === 'past', why = kind === 'why', [land] = useState(p.land), phone = useNarrow()
   const shown = useMemo(() => p.rows, [p.rows])
   // A button that stops lives as long as its seconds: the row is drawn again when they end.
   const live = t.can.map((q) => q.queueId).join('|')
@@ -138,9 +146,9 @@ export function SearchesList(p: SearchesListProps) {
 
   // ── saved views: the same ones as before; a view also knows its list ──
   const state = useRef<{ show?: Show }>({}); state.current = { show }
-  const restoring = useRef(false), kind = past ? 'past' : why ? 'why' : 'open'
+  const restoring = useRef(false)
   const views = useGridState<{ show?: Show }>({
-    surface: `ads-harvest-terms:3:${kind}`, viewsSurface: 'ads-harvest-terms', landOnLateDefault: kind === 'open', baseUrl: getBackendUrl(), persistKeys: KEEP, getPageState: () => state.current,
+    surface: `ads-harvest-terms:3:${kind}`, viewsSurface: 'ads-harvest-terms', landOnLateDefault: land, baseUrl: getBackendUrl(), persistKeys: KEEP, getPageState: () => state.current,
     applyPageState: (g) => { if (!restoring.current && g?.show && g.show !== state.current.show) p.onShow(g.show) },
   })
   const saved = useMemo(() => ({ initialState: views.initialState, bind: (api: Parameters<typeof views.bind>[0]) => { restoring.current = true; views.bind(api); restoring.current = false } }), [views])
@@ -168,7 +176,7 @@ export function SearchesList(p: SearchesListProps) {
     <ShowChips options={SHOWS.map((s) => ({ value: s, word: SHOW_WORD[s], n: n ? n[s] : null }))} value={show} onChange={(v) => p.onShow(v as Show)} right={<><GridViewsMenu views={views} heldReason={phone ? 'Save a view on a wide screen: a phone has no columns' : null} />
       {n && n.ready > 0 && <Button size="sm" variant="primary" heldReason={held} onClick={() => opens.to(ready)}><Sprout size={14} aria-hidden /> Harvest {n.ready}…</Button>}</>} />
     {p.news}
-    <ListCard<Line> key={`${kind}`} unread={p.unread} noun="searches" one="search" searchWords="Search a word" rows={lines} total={n ? n[show] : 0} cols={cols} searchIn={(l) => words(l.r)} remember={`harvest-${show}`} saved={saved} kind="two-line"
+    <ListCard<Line> unread={p.unread} noun="searches" one="search" searchWords="Search a word" rows={lines} total={n ? Math.max(n[show], lines?.length ?? 0) : 0} cols={cols} searchIn={(l) => words(l.r)} remember={`harvest-${show}`} saved={saved} kind="two-line"
       {...p.viewSwitch} q={p.q} onQ={p.onQ} filters={[dims.product, dims.portfolio, dims.campaign, dims.adGroup]} more={p.more} onClear={p.clearAll} onSeen={past || why ? undefined : seen} order={p.order}
       onOpen={(l) => opens.row(l.id)} verbs={verbs} rowMenu={menu} rowMenuName={(l) => `More for ${nameOf(l.r.c)}`} bulk={bulk}
       nothing={p.nothing ?? <EmptyState title="No search here" description="Nothing fits this list, your words and your filters." action={<Button size="sm" onClick={p.clearAll}>Clear all</Button>} />}

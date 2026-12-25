@@ -6,6 +6,7 @@ import { Banner, Modal, OrderedList, SummaryTable } from '@/design-system/compon
 import { Button, Skeleton, Tag, Tooltip } from '@/design-system/primitives'
 import { AdsLink } from '../../_frame'
 import { NotRead } from '../../_parts/states'
+import { Swap } from '../../_parts/Swap'
 import { currencyOf, money, relWords } from '../bid/_shared/format'
 import { whenSaid } from '../bid/_shared/plain'
 import { matchWord, OWNER_WORD, writerName, type OwnerKind } from '../bid/bids/bidsModel'
@@ -43,7 +44,7 @@ export function OrderWindow({ rules, clashes, error, again, start, held, onKeywo
   }
   return (
     <Modal open onClose={() => { if (!busy) onClose() }} size="xl" title="Two want the same bid" subtitle="Two helpers changed the same keyword within 24 hours. Between rules, the upper one in your list goes first."
-      footer={<><Button heldReason={rows.length ? null : 'No keyword to show'} onClick={onKeywords}>{rows.length === 1 ? 'See the keyword' : `See the ${rows.length || ''} keywords`.replace('  ', ' ')}</Button><span className="ads-grow" /><Button heldReason={busy ? 'Saving…' : null} onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={held ?? (busy ? 'Saving…' : same ? 'The order is the same as now' : null)} onClick={() => void save()}>{busy ? 'Saving…' : 'Save the order'}</Button></>}>
+      footer={<><Button heldReason={rows.length ? null : 'No keyword to show'} onClick={onKeywords}>{rows.length === 1 ? 'See the keyword' : `See the ${rows.length || ''} keywords`.replace('  ', ' ')}</Button><span className="ads-grow" /><Button heldReason={busy ? 'Saving…' : null} onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={held ?? (busy ? 'Saving…' : same ? 'The order is the same as now' : null)} onClick={() => void save()}><Swap now={busy ? 'Saving…' : 'Save the order'} all={['Save the order']} /></Button></>}>
       <div className="ads-col ads-gap">
         {bad && <Banner tone="danger" title={bad} />}
         {error && !clashes ? <NotRead what="The keywords two helpers wanted" onRetry={again} /> : !clashes ? <div className="ads-col" role="status" aria-label="Reading"><Skeleton height={44} /><Skeleton height={44} /></div>

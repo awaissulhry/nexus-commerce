@@ -6,6 +6,7 @@ import { Check, Undo2 } from 'lucide-react'
 import { Banner, Modal, SummaryTable } from '@/design-system/components'
 import { Button, Input, Skeleton } from '@/design-system/primitives'
 import { NotRead } from '../../../_parts/states'
+import { Swap } from '../../../_parts/Swap'
 import { HELD, waitWords } from '../../../_parts/stopTime'
 import { currencySymbol, money } from '../../bid/_shared/format'
 import { parseBid, MAX_BID_CENTS, MIN_BID_CENTS } from '../../bid/bids/bidsModel'
@@ -81,7 +82,7 @@ export function SourceOn({ row, onDone, onClose }: { row: Row; onDone: (words: s
   const [busy, setBusy] = useState(false), [no, setNo] = useState<string | null>(null), list = row.c.sources
   const go = async () => { setBusy(true); const o = await resumeSources(list.map((s) => s.adGroup.id)); setBusy(false); if (o.ok) { onDone(`Harvest is on again in ${plural(o.data.resumed, 'ad group')}.`); onClose() } else setNo(o.words) }
   return (
-    <Modal open size="md" initialFocus="dialog" onClose={busy ? () => {} : onClose} title="Switch harvest on here again?" subtitle={`“${nameOf(row.c)}” was found where you switched it off.`} footer={<><Button heldReason={busy ? 'One moment…' : null} onClick={onClose}>Cancel</Button><span className="ads-grow" /><Button variant="primary" heldReason={busy ? 'One moment…' : null} onClick={() => void go()}>{busy ? 'Switching on…' : 'Switch it on'}</Button></>}>
+    <Modal open size="md" initialFocus="dialog" onClose={busy ? () => {} : onClose} title="Switch harvest on here again?" subtitle={`“${nameOf(row.c)}” was found where you switched it off.`} footer={<><Button heldReason={busy ? 'One moment…' : null} onClick={onClose}>Cancel</Button><span className="ads-grow" /><Button variant="primary" heldReason={busy ? 'One moment…' : null} onClick={() => void go()}><Swap now={busy ? 'Switching on…' : 'Switch it on'} all={['Switching on…']} /></Button></>}>
       <div className="ads-col ads-gap">{no && <Banner tone="danger" title="It was not switched on">{no}</Banner>}<ul className="ads-b-end-list">{list.map((s) => <li key={s.adGroup.id}><Go href={s.campaign.href}>{s.campaign.name}</Go>, {s.adGroup.name}</li>)}</ul><p className="ads-sub">Rules, the Brain and you can harvest from there again. Only in Nexus: nothing goes to the shop.</p></div>
     </Modal>
   )

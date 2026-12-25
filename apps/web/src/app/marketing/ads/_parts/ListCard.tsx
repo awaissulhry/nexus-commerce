@@ -88,6 +88,9 @@ function kept(name: string): Kept[] | null {
 }
 const named = <T,>(c: ColDef<T>) => !!c.colId && !!c.headerName?.trim()
 
+/** The column of buttons measures itself. Its first width is only a start: set again with every change of a row, it left a gap beside the table. */
+const startsAt = <T,>({ width, ...rest }: ColDef<T>): ColDef<T> => ({ ...rest, initialWidth: width })
+
 export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   const phone = useCardList()
   const [own, setOwn] = useState('')
@@ -107,7 +110,7 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   const menu = useRef(p.rowMenu); menu.current = p.rowMenu
   const menuName = useRef(p.rowMenuName); menuName.current = p.rowMenuName
   const hasMenu = !!p.rowMenu, verbs = useRef(p.verbs), hasVerbs = !!p.verbs; verbs.current = p.verbs
-  const all = useMemo((): ColDef<T>[] => (hasMenu ? [...p.cols, { ...actionsColumn<T>({ ...(hasVerbs ? { primary: (r: T) => (verbs.current?.(r) ?? []) as unknown as RowVerbs<T> } : {}), menuLabel: (r) => menuName.current?.(r) ?? 'More', items: (r) => menu.current?.(r) ?? [] }),
+  const all = useMemo((): ColDef<T>[] => (hasMenu ? [...p.cols, { ...startsAt(actionsColumn<T>({ ...(hasVerbs ? { primary: (r: T) => (verbs.current?.(r) ?? []) as unknown as RowVerbs<T> } : {}), menuLabel: (r) => menuName.current?.(r) ?? 'More', items: (r) => menu.current?.(r) ?? [] })),
     // The buttons follow the state of the row: a row that changed draws them again.
     ...(hasVerbs ? { valueGetter: (x: { data?: T }) => x.data, equals: () => false } : {}) }] : p.cols), [p.cols, hasMenu, hasVerbs])
   const cols = useMemo(() => {

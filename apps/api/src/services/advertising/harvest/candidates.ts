@@ -28,7 +28,7 @@ import { harvestRuleReach, rulesAt, type HarvestReach } from './rule-reach.js'
 import { openHarvestRequests, type Waiting, type WaitingBlock } from './waiting.js'
 import { undoAnswers, type UndoAnswer } from './history.js'
 import { sinceHarvestMany, type SinceHarvest } from './judge.js'
-import { beforeOf, type BeforeHarvest } from './numbers.js'
+import { beforeOf, picturesOf, type BeforeHarvest } from './numbers.js'
 import type { BlockState, HarvestMatch } from './write.js'
 
 export const MAX_PAGE_SIZE = 500
@@ -468,8 +468,7 @@ export async function harvestCandidates(q: CandidatesQuery, opts: { now?: Date; 
   const pageSize = Math.max(1, Math.min(MAX_PAGE_SIZE, Math.round(q.pageSize ?? 50)))
   const page = Math.max(1, Math.round(q.page ?? 1))
   const rows = opts.all ? filtered : filtered.slice((page - 1) * pageSize, page * pageSize)
-  const productIds = [...new Set(rows.map((r) => r.product.id))], pictures: Record<string, string> = {}
-  if (productIds.length) for (const i of await prisma.productImage.findMany({ where: { productId: { in: productIds } }, orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], select: { productId: true, url: true } })) pictures[i.productId] ??= i.url
+  const pictures = await picturesOf([...new Set(rows.map((r) => r.product.id))])
   const label = criteria.length === 1 ? (criteria[0].by === 'strategy' ? 'Ads strategy' : 'Brain test') : criteria.every((c) => c.by === 'strategy') ? 'Ads strategy' : criteria.some((c) => c.by === 'strategy') ? 'Ads strategy · Brain test' : 'Brain test'
   return {
     data: {

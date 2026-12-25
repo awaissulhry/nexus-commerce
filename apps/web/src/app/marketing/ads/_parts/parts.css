@@ -119,3 +119,7 @@
 .ads-dataline > .say { flex: 0 1 auto; min-width: 0; }
 .ads-dataline b { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); }
 @media (max-width: 760px) { .ads-dataline > .say { flex: 1 1 80%; } }
+/* The words of a button that change: the button keeps the width of the longest one. */
+.ads-swap { display: inline-grid; align-items: center; justify-items: center; white-space: nowrap; }
+.ads-swap > * { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: var(--nds-space-6); }
+.ads-swap > [data-off] { visibility: hidden; }
