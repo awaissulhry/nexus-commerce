@@ -3,13 +3,17 @@
  * takes away changes its foot, and the button that was pressed stays under the pointer. Before this a tab with less in it,
  * or a search that found nothing, pulled the whole window 50 to 150 px up or down (Nexus Advertising, 2026-12-25).
  *
- * - Until the first press or key nothing is written on the window: it stands where the stylesheet puts it, also while its
+ * - Until it is used (`USES`) nothing is written on the window: it stands where the stylesheet puts it, also while its
  *   content is still being read.
  * - It moves up when there is no more room below it, and comes back when there is.
  * - Another width of the screen (a phone that is turned) puts it in the middle again. Another height does not: that is how
  *   the keyboard of a phone comes and goes while a person types.
  * - A sheet at the foot of a phone and a dialog that stands at a cell of a table have a place of their own: they are left alone.
  */
+
+/** What says that a person uses it: a press, a key, words that are pasted or spoken, and the click of a screen reader. Each
+ *  comes before what it changes. */
+export const USES = ['pointerdown', 'keydown', 'beforeinput', 'click'] as const
 
 /** The upper edge of a window in the middle: the stylesheet's own place, worked out, so a movement of the window does not count. */
 export const middleTop = (height: number, screen: number, edge: number): number => Math.max(edge, (screen - height) / 2)
@@ -51,13 +55,11 @@ export function keepTop(dialog: HTMLElement, backdrop: HTMLElement): () => void 
   const resized = () => { if (window.innerWidth !== width) { width = window.innerWidth; free() } else place() }
   const sizes = new ResizeObserver(place)
   sizes.observe(dialog)
-  dialog.addEventListener('pointerdown', hold, true)
-  dialog.addEventListener('keydown', hold, true)
+  for (const e of USES) dialog.addEventListener(e, hold, true)
   window.addEventListener('resize', resized)
   return () => {
     sizes.disconnect()
-    dialog.removeEventListener('pointerdown', hold, true)
-    dialog.removeEventListener('keydown', hold, true)
+    for (const e of USES) dialog.removeEventListener(e, hold, true)
     window.removeEventListener('resize', resized)
     free()
   }

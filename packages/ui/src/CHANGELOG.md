@@ -1,7 +1,7 @@
 ## A window and an open list stay where they are — 2026-12-25
 
-What a person pressed stays under their hand. At rest nothing looks different: until the first press or key inside of the
-window or the list, nothing is written on it.
+What a person pressed stays under their hand. At rest nothing looks different: until the first press, key or pasted word
+inside of the window or the list, nothing is written on it.
 - **Modal** (`components/keepTop.ts`): it opens in the middle; after the first press or key in it, it keeps its upper edge
   when its content gets longer or shorter. Before, it moved by half of the difference. It goes up only when its foot would
   leave the screen, comes back after that, and stands in the middle again when the width of the screen changes. The keyboard

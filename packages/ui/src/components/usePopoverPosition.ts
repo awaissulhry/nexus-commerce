@@ -1,6 +1,7 @@
 'use client'
 
 import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { USES } from './keepTop'
 
 export interface PopoverPositionOptions {
   /**
@@ -143,8 +144,6 @@ export function usePopoverPosition(
     }
     // Used, and then bigger (options came, or the letters grew): it is placed again. Smaller: nothing, that is what it holds.
     const grows = panel && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { if (size()) place() }) : null
-    // The press or the key comes before what it changes in the list.
-    const USES = ['pointerdown', 'keydown', 'beforeinput'] as const
     for (const e of USES) panel?.addEventListener(e, use, true)
     // capture phase: a scroll inside a grid or a modal body does not bubble to window
     window.addEventListener('scroll', place, true)
