@@ -1,0 +1,37 @@
+'use client'
+
+/**
+ * "Look and save": what goes, line by line, before the click; then what the server said about each line. `send` answers per
+ * line; what was refused stands with its reason and the window stays open for it. `back` takes back what went.
+ */
+import { useRef, useState, type ComponentProps } from 'react'
+import { ReviewChangesModal, type ReviewResult } from '@/design-system/patterns'
+
+export type Results = Record<string, ReviewResult>
+type Pass = Omit<ComponentProps<typeof ReviewChangesModal>, 'open' | 'state' | 'onSave' | 'onUndo' | 'undoing' | 'onClose' | 'onDone'>
+export function Review({ send, back, onClose, onSent, ...pass }: Pass & {
+  send: () => Promise<Results>
+  /** Take back what went; null or absent: there is no way back from here. */
+  back?: ((went: string[]) => Promise<Results>) | null
+  /** `results`: what the server said, null when nothing was sent. */
+  onClose: (results: Results | null) => void
+  /** Right after the answer, also when a part was refused: read again. */
+  onSent?: (results: Results) => void
+}) {
+  const [results, setResults] = useState<Results | null>(null), [busy, setBusy] = useState(false), [taken, setTaken] = useState(false), once = useRef(false)
+  const save = async () => {
+    if (once.current) return
+    once.current = true; setBusy(true)
+    const r = await send()
+    setResults(r); setBusy(false); onSent?.(r)
+  }
+  const went = Object.entries(results ?? {}).filter(([, r]) => r.ok).map(([id]) => id)
+  const undo = async () => {
+    setBusy(true)
+    const r = await back!(went), all = { ...results, ...r }
+    setResults(all); setTaken(true); setBusy(false); onSent?.(all)
+  }
+  return <ReviewChangesModal {...pass} open onClose={() => { if (!busy || results) onClose(results) }} onSave={() => void save()} state={results ? { phase: 'done', results } : busy ? { phase: 'saving' } : { phase: 'ready' }} onUndo={results && back && went.length && !taken ? () => void undo() : undefined} undoing={busy && !!results} onDone={() => onClose(results)} />
+}
+/** Every line of a request that failed as a whole gets the same sentence. */
+export const allFailed = (ids: readonly string[], words: string): Results => Object.fromEntries(ids.map((id) => [id, { ok: false, words }]))

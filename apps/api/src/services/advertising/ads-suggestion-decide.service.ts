@@ -24,15 +24,16 @@ export type { DecideResult }
 /**
  * SG.2b — the operator's override, in either of two grammars:
  *   value            replaces the action's own magnitude (the drawer's edit: decPct 15 → 20).
- *   resultBidCents / resultBudgetEur
- *                    replaces the RESULT (H10's inline staging input: type €0.35 in the row).
+ *   resultBidCents / resultBudgetEur / resultPlacementPct
+ *                    replaces the RESULT (H10's inline staging input: type €0.35 in the row). The % only on a placement
+ *                    ask: it names no place of its own, so on another ask it is ignored.
  *                    Expressed by rewriting the action to the setValue op of its family — the
  *                    one honest translation of "make it exactly this" — with every other field
  *                    (entity ids, context) preserved. The write gate still binds either way,
  *                    and `appliedResult.override` records the edit, which graduation reads as
  *                    agreement-with-correction.
  */
-export type ApplyOverride = { value?: number; resultBidCents?: number; resultBudgetEur?: number }
+export type ApplyOverride = { value?: number; resultBidCents?: number; resultBudgetEur?: number; resultPlacementPct?: number }
 
 /**
  * The action an apply runs, with the operator's override (ApplyOverride) — the one translation every caller shares:
@@ -51,6 +52,10 @@ export function overriddenAction(proposed: unknown, ov: ApplyOverride = {}): { a
     action = { ...action, type: 'budget_apply', op: 'setValue', value: ov.resultBudgetEur }
     overridden = true
     overrideRecord = { resultBudgetEur: ov.resultBudgetEur }
+  } else if (typeof ov.resultPlacementPct === 'number' && Number.isFinite(ov.resultPlacementPct) && ov.resultPlacementPct >= 0 && action.type === 'placement_apply') {
+    action = { ...action, op: 'setValue', value: ov.resultPlacementPct }
+    overridden = true
+    overrideRecord = { resultPlacementPct: ov.resultPlacementPct }
   } else if (typeof ov.value === 'number' && Number.isFinite(ov.value) && ov.value !== action.value) {
     action.value = ov.value
     overridden = true
@@ -279,7 +284,7 @@ export interface BulkDecideInput {
   kind?: string
   /** SG.2b — H10's staged batch: accepts and removals COMMIT TOGETHER on "Apply N Changes",
    *  each accept optionally carrying the operator's inline override. */
-  ops?: Array<{ id?: unknown; kind?: unknown; value?: unknown; resultBidCents?: unknown; resultBudgetEur?: unknown }>
+  ops?: Array<{ id?: unknown; kind?: unknown; value?: unknown; resultBidCents?: unknown; resultBudgetEur?: unknown; resultPlacementPct?: unknown }>
 }
 
 export interface BulkDecideResult {
@@ -309,7 +314,7 @@ export async function decideSuggestionsBulk(b: BulkDecideInput): Promise<Service
       const kind = String(o?.kind ?? '')
       if (!id || seen.has(id) || !KINDS.includes(kind)) continue
       seen.add(id)
-      ops.push({ id, kind: kind as Op['kind'], ov: { value: num(o.value), resultBidCents: num(o.resultBidCents), resultBudgetEur: num(o.resultBudgetEur) } })
+      ops.push({ id, kind: kind as Op['kind'], ov: { value: num(o.value), resultBidCents: num(o.resultBidCents), resultBudgetEur: num(o.resultBudgetEur), resultPlacementPct: num(o.resultPlacementPct) } })
     }
   } else {
     const ids = Array.isArray(b.ids) ? [...new Set(b.ids.filter((x): x is string => typeof x === 'string'))] : []

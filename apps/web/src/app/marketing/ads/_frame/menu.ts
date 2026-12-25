@@ -88,7 +88,7 @@ export const PARTS: readonly AdsPart[] = [
       { id: 'control', label: 'Control room', href: `${RULES}/control-room`, icon: SlidersHorizontal },
       { id: 'bid', label: 'Bids', href: `${RULES}/bid`, icon: Target, count: 'bids' },
       { id: 'hourly', label: 'Hourly bids', href: `${RULES}/dayparting`, icon: Clock, where: true },
-      { id: 'budgets', label: 'Budgets', href: `${RULES}/budget`, icon: CalendarClock, count: 'budget' },
+      { id: 'budgets', label: 'Budgets', href: `${RULES}/budget`, icon: CalendarClock, count: 'budget', where: true, also: [`${RULES}/budget-schedules`] },
       { id: 'placements', label: 'Placements', href: `${RULES}/placement`, icon: LayoutGrid, count: 'placement' },
       { id: 'keyword-harvest', label: 'Keyword harvest', href: `${RULES}/keyword-harvest`, icon: Sprout, count: 'new-keywords' },
       { id: 'negative-targeting', label: 'Negative targeting', href: `${RULES}/negative-targeting`, icon: ShieldBan, count: 'negatives' },
@@ -97,7 +97,6 @@ export const PARTS: readonly AdsPart[] = [
     old([
       { id: 'apply', label: 'Apply rules', href: `${RULES}/apply-rules`, icon: Workflow },
       { id: 'automations', label: 'All automations', href: `${RULES}/automations`, icon: WandSparkles, also: [`${RULES}/builder`] },
-      { id: 'budget-schedules', label: 'Budget schedules', href: `${RULES}/budget-schedules`, icon: CalendarClock },
       { id: 'share', label: 'Share of voice', href: `${RULES}/share-of-voice`, icon: PieChart },
       { id: 'map', label: 'Map of the account', href: `${ADS_ROOT}/autopilot`, icon: MapIcon },
       { id: 'ebay-rules', label: 'eBay rules', href: `${ADS_ROOT}/ebay/automation`, icon: ShoppingBag },
