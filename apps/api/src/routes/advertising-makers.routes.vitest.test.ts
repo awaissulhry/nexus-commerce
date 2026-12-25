@@ -7,6 +7,9 @@
  *   start     at the lowest bid with the planned bids kept, at the planned bids, or paused: what the person chose, no more
  *   press     the same key twice makes one campaign, at Amazon and at eBay
  *   starts    each press is one record with what arrived; another business sees none of it; the list of the copies stays theirs
+ *   earns     what is left of a sale before ads, from costs that are known only
+ *   goal      a goal that runs and its plan change together
+ *   file      a file of changes: no campaign leaves "down only" without a yes of its own; one press, one stop; what became of it
  *   drafts    a person's own, whole or as a list; the oldest makes room
  *
  * Every name and number is made up.
@@ -72,10 +75,11 @@ vi.mock('../services/advertising/ads-api-client.js', async (importOriginal) => {
 vi.mock('../services/advertising/ai-goal-suggest.service.js', async (importOriginal) => ({ ...(await importOriginal<object>()), resolveGoalBids: async () => ({}) }))
 
 /** eBay's writes as recorders; its route, its key and its record are real. */
-const ebay = vi.hoisted(() => ({ made: [] as string[], endDate: null as string | null }))
+const ebay = vi.hoisted(() => ({ made: [] as string[], endDate: null as string | null, rates: [] as Array<{ listingId: string; ratePct: number; why: string | null }> }))
 vi.mock('../services/marketing/ebay-ads-write.service.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   createCampaign: async (_ctx: unknown, input: { name: string }) => { ebay.made.push(input.name); const id = `eb-${ebay.made.length}`; return { ok: true, mode: 'live', campaignId: id, externalCampaignId: `EB-${id}` } },
+  setAdRates: async (_ctx: unknown, _id: string, items: Array<{ listingId: string; ratePct: number }>, override?: { reason: string }) => { for (const i of items) ebay.rates.push({ ...i, why: override?.reason ?? null }); return { mode: 'live', results: items.map((i) => ({ key: i.listingId, ok: true })) } },
   updateCampaignIdentification: async () => { if (ebay.endDate) throw new Error(ebay.endDate); return {} },
   promoteListings: async (_ctx: unknown, i: { items: Array<{ listingId: string }> }) => ({ results: i.items.map((x, n) => ({ key: x.listingId, ok: n === 0, ...(n ? { error: 'not a fixed price' } : {}) })) }),
 }))
@@ -119,7 +123,7 @@ beforeAll(async () => {
   await app.ready()
 }, 180_000)
 afterAll(async () => { vi.unstubAllEnvs(); await app?.close(); await database?.close() }, 30_000)
-beforeEach(() => { vi.stubEnv('NEXUS_AMAZON_ADS_MODE', 'live'); here = 'own'; me = 'u-1'; amz.campaigns = []; amz.bids = []; amz.strategies = []; ebay.made = []; ebay.endDate = null })
+beforeEach(() => { vi.stubEnv('NEXUS_AMAZON_ADS_MODE', 'live'); here = 'own'; me = 'u-1'; amz.campaigns = []; amz.bids = []; amz.strategies = []; ebay.made = []; ebay.endDate = null; ebay.rates = [] })
 
 const DOWN = 'legacyForSales'
 describe('a new campaign bids down only, whatever its request says', () => {
@@ -280,7 +284,7 @@ describe('what was started before', () => {
     expect(await starts()).toEqual([])
     expect((await call('GET', `/advertising/makers/starts/${id}`)).status).toBe(404)
     expect((await call('PATCH', `/advertising/makers/starts/${id}/parts`, { parts: [{ part: 'x', state: 'made' }] })).status).toBe(404)
-  })
+  }, 30_000)
 })
 
 describe('a person’s drafts', () => {
@@ -314,11 +318,128 @@ describe('a person’s drafts', () => {
     expect((await call('POST', D, draft('x', { maker: 'nobody' }))).status).toBe(400)
     const long = await call('POST', D, draft('x', { body: { words: 'y'.repeat(700_000) } }))
     expect(long.status).toBe(413); expect(long.body.error).toMatch(/Your page still has it/)
+  }, 60_000)
+})
+
+describe('what is left of a sale before ads', () => {
+  const read = (q: string) => call('GET', `/advertising/makers/earns?${q}`)
+  it('is known only from a cost that is known; the days before the 90 do not count; another business gets nothing', async () => {
+    const ids = await inside(async () => {
+      const made = await Promise.all(['K', 'N', 'E'].map((x) => db().product.create({ data: { sku: `TEST-EARN-${x}`, name: `Test ${x}`, basePrice: '50.00' }, select: { id: true } }))), [known, none, guessed] = made.map((p) => p.id)
+      const day = (n: number) => new Date(Date.now() - n * 86_400_000), row = (productId: string, n: number, cogsCents: number, more: object = {}) => ({ productId, marketplace: 'IT', date: day(n), unitsSold: 2, grossRevenueCents: 10_000, cogsCents, referralFeesCents: 1500, coverage: {}, ...more })
+      for (const d of [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]) await db().productProfitDaily.createMany({ data: [row(known!, d, 4000), row(none!, d, 0), row(guessed!, d, 4000, { coverage: { costEstimated: true } })] as never })
+      await db().productProfitDaily.create({ data: row(known!, 200, 9000) as never })
+      return { known: known!, none: none!, guessed: guessed! }
+    })
+    const a = await read(`market=it&products=${ids.known},${ids.none},${ids.guessed},not-there`)
+    expect(a.status).toBe(200); expect(Object.keys(a.body.items)).toEqual([ids.known])
+    expect(a.body.items[ids.known].earns).toBeCloseTo(0.45, 5); expect(a.body.items[ids.known].soldCents).toBe(150_000)
+    here = 'other'; expect((await read(`market=IT&products=${ids.known}`)).body.items).toEqual({})
+  })
+  it('needs a market and products', async () => { for (const q of ['products=a', 'market=IT', 'market=IT&products=,']) expect((await read(q)).status, q).toBe(400) })
+})
+
+describe('a goal that runs is changed as one thing', () => {
+  const goalOf = (more: object = {}) => inside(async () => {
+    const plan = await db().autopilotPlan.create({ data: { name: 'Goal', marketplace: 'IT', goal: 'BALANCED', autonomy: 'AUTO', guardrails: { targetAcosPct: 25, bidMinCents: 20, bidMaxCents: 90, dailyBudgetCents: 2000 }, ...more } as never })
+    return db().adProductGoal.create({ data: { name: 'Goal', aiTarget: 'SALES', budgetMode: 'SHARED', totalBudgetCents: 2000, marketplace: 'IT', targetAcosPct: 25, bidMinCents: 20, bidMaxCents: 90, planId: plan.id, products: [{ ...PRODUCT, budgetCents: 2000 }] as never } })
+  })
+  const change = (id: string, body: object) => call('PATCH', `/advertising/ai-goals/${id}`, body)
+  it('the goal and its plan get the new target and limits; the money of the plan stays, and "by itself" stays when no mode is asked', async () => {
+    const g = await goalOf(), r = await change(g.id, { name: ' New name ', targetAcosPct: 18, bidMaxCents: 120 })
+    expect(r.status).toBe(200); expect(r.body.goal).toMatchObject({ name: 'New name', targetAcosPct: 18, bidMinCents: 20, bidMaxCents: 120 })
+    const plan = await inside(() => db().autopilotPlan.findUniqueOrThrow({ where: { id: g.planId! } }))
+    expect(plan).toMatchObject({ name: 'New name', autonomy: 'AUTO', guardrails: { targetAcosPct: 18, bidMinCents: 20, bidMaxCents: 120, dailyBudgetCents: 2000 } })
+    await change(g.id, { mode: 'OFF' }); expect(await inside(() => db().autopilotPlan.findUniqueOrThrow({ where: { id: g.planId! } }))).toMatchObject({ autonomy: 'OFF' })
+    expect(amz.bids).toEqual([]); expect(amz.campaigns).toEqual([])
+  })
+  it('refuses what is no name, no target, no limit, and "by itself"; a goal that is gone or of another business is not there', async () => {
+    const g = await goalOf()
+    for (const bad of [{ name: ' ' }, { aiTarget: 'FAME' }, { targetAcosPct: 2 }, { bidMinCents: 200, bidMaxCents: 100 }, { mode: 'AUTO' }]) expect((await change(g.id, bad)).status, JSON.stringify(bad)).toBe(400)
+    expect(await inside(() => db().adProductGoal.findUniqueOrThrow({ where: { id: g.id } }))).toMatchObject({ name: 'Goal', targetAcosPct: 25 })
+    expect((await change('nobody', { name: 'x' })).status).toBe(404); here = 'other'; expect((await change(g.id, { name: 'x' })).status).toBe(404)
+  })
+})
+
+describe('a file of changes', () => {
+  /** A file as the upload leaves it: read, and nothing sent. */
+  const file = (rows: Array<{ entity: string; values: Record<string, string>; operation?: string }>, createdBy = 'user:u-1') => inside(async () => {
+    const job = await db().importJob.create({ data: { jobName: 'x', source: 'upload', filename: 'test.xlsx', fileKind: 'xlsx', targetEntity: 'adsBulksheet', status: 'PENDING_PREVIEW', onError: 'skip', totalRows: rows.length, createdBy } as never })
+    for (const [i, r] of rows.entries()) await db().importJobRow.create({ data: { jobId: job.id, rowIndex: i + 2, status: 'PENDING', parsedValues: { entity: r.entity, operation: r.operation ?? 'Update', rowKey: '', baseline: '', values: r.values } as never } })
+    return job.id
+  })
+  const campaign = (name: string, more: object = {}) => inside(() => db().campaign.create({ data: { name, type: 'SP', adProduct: 'SPONSORED_PRODUCTS', marketplace: 'IT', dailyBudget: '8.00', startDate: new Date(), externalCampaignId: `EXT-${name}`, biddingStrategy: 'LEGACY_FOR_SALES', liveBidWritesEnabled: true, ...more } as never }))
+  const stands = (id: string) => inside(() => db().campaign.findUniqueOrThrow({ where: { id }, select: { dailyBudget: true, biddingStrategy: true } })).then((c) => [Number(c.dailyBudget), String(c.biddingStrategy)])
+  const I = '/advertising/bulk/import', look = async (id: string) => (await call('POST', `${I}/${id}/preview`, {})).body
+  const send = async (id: string, more: object = {}) => call('POST', `${I}/${id}/apply`, { planToken: (await look(id)).planToken, ...more })
+  const UP = 'Dynamic bids - up and down'
+
+  it('a campaign leaves "down only" only with a yes for that line; without it the whole line stays, and the others go', async () => {
+    const [a, b] = [await campaign('File A'), await campaign('File B')]
+    const id = await file([{ entity: 'Campaign', values: { 'Campaign ID': 'EXT-File A', 'Bidding strategy': UP, 'Daily budget': '9.00' } }, { entity: 'Campaign', values: { 'Campaign ID': 'EXT-File B', 'Daily budget': '10.50' } }])
+    expect(await look(id)).toMatchObject({ leaving: [{ rowIndex: 2, label: 'File A', from: 'Dynamic bids \u2013 down only' }], campaignPauses: 0, budgets: [{ currency: 'EUR', fromCents: 1600, toCents: 1950, campaigns: 2 }], money: { 2: 'EUR', 3: 'EUR' } })
+    const r = await send(id)
+    expect(r.body).toMatchObject({ applied: 1, needsBiddingYes: [{ rowIndex: 2, label: 'File A' }] })
+    expect([await stands(a.id), await stands(b.id)]).toEqual([[8, 'LEGACY_FOR_SALES'], [10.5, 'LEGACY_FOR_SALES']])
+    expect((await send(id, { confirmBiddingRows: [3] })).body.needsBiddingYes).toHaveLength(1)
+    expect((await send(id, { confirmBiddingRows: [2], onlyRows: [2] })).body).toMatchObject({ applied: 1, needsBiddingYes: [] })
+    expect(await stands(a.id)).toEqual([9, 'AUTO_FOR_SALES'])
+    // The second press adds to the first one.
+    expect((await call('GET', `${I}/${id}`)).body.job).toMatchObject({ status: 'COMPLETED', successRows: 2 })
+    // Back to "down only" needs no yes.
+    const back = await file([{ entity: 'Campaign', values: { 'Campaign ID': 'EXT-File A', 'Bidding strategy': 'Dynamic bids - down only' } }])
+    expect((await send(back)).body).toMatchObject({ applied: 1, needsBiddingYes: [] }); expect(await stands(a.id)).toEqual([9, 'LEGACY_FOR_SALES'])
+  })
+  it('one press waits the 20 seconds and is stopped as one; the list of files says so, and who brought it in', async () => {
+    const c = await campaign('File C'), pressId = '0b8f5f0e-6d3a-4c7e-9a51-3f2f6d8f1a01'
+    const id = await file([{ entity: 'Campaign', values: { 'Campaign ID': 'EXT-File C', 'Daily budget': '12.00' } }])
+    const r = await send(id, { stopWindow: 'person', pressId })
+    expect(r.body).toMatchObject({ applied: 1, pressId, queued: [{ stopUntil: expect.any(String) }] }); expect(await stands(c.id)).toEqual([12, 'LEGACY_FOR_SALES'])
+    const mine = async () => (await call('GET', '/advertising/bulk/imports')).body.items.find((j: { id: string }) => j.id === id)
+    expect(await mine()).toMatchObject({ way: { waits: 1, arrived: 0, stopped: 0 }, by: { you: true } })
+    // A page that was opened again knows what still waits, and stops it by its lines.
+    const again = (await call('GET', `${I}/${id}?status=SUCCESS`)).body
+    expect(again).toMatchObject({ job: { way: { waits: 1 } }, waiting: [{ outboundQueueId: r.body.queued[0].outboundQueueId }], rows: [{ went: { state: 'waits' } }] })
+    expect((await call('POST', '/advertising/mutations/stop', { ids: again.waiting.map((w: { outboundQueueId: string }) => w.outboundQueueId) })).body.ok).toBe(true)
+    expect((await call('GET', `${I}/${id}?status=SUCCESS`)).body).toMatchObject({ waiting: [], rows: [{ went: { state: 'stopped' } }] })
+    expect(await stands(c.id)).toEqual([8, 'LEGACY_FOR_SALES']); expect(await mine()).toMatchObject({ way: { waits: 0, stopped: 1 } })
+    // What was stopped was not sent: the same file sends it, once.
+    expect((await send(id)).body).toMatchObject({ applied: 1 }); expect(await stands(c.id)).toEqual([12, 'LEGACY_FOR_SALES']); expect(await mine()).toMatchObject({ successRows: 1, way: { waits: 1, stopped: 0 } })
+    expect((await send(id)).body).toMatchObject({ applied: 0 })
+    me = 'u-2'; expect(await mine()).toMatchObject({ by: { you: false } })
+    here = 'other'; expect((await call('GET', '/advertising/bulk/imports')).body.items).toEqual([]); expect((await call('GET', `${I}/${id}`)).status).toBe(404)
+  })
+  it('keeps what a line had and got, for the page of a file that was sent', async () => {
+    await campaign('File D')
+    const id = await file([{ entity: 'Campaign', values: { 'Campaign ID': 'EXT-File D', 'Daily budget': '8,50' } }])
+    expect((await send(id)).body).toMatchObject({ results: [{ outcome: 'APPLIED' }] })
+    expect((await call('GET', `${I}/${id}?status=SUCCESS`)).body).toMatchObject({ money: { 2: 'EUR' }, rows: [{ rowIndex: 2, before: { 'Daily budget': '8.00' }, after: { 'Daily budget': '8.50' } }] })
+  })
+})
+
+describe('a file of eBay', () => {
+  it('says each change in the money of its market and what a sale earns; one key sends it once, over the limit only with the yes for that line', async () => {
+    await inside(async () => {
+      const account = await db().channelConnection.create({ data: { channelType: 'EBAY', isActive: true, externalAccountId: 'test-ebay-file' } as never })
+      await db().marketplace.create({ data: { channel: 'EBAY', code: 'UK', name: 'eBay UK', region: 'EU', currency: 'GBP', language: 'en' } })
+      const c = await db().ebayCampaign.create({ data: { channelConnectionId: account.id, marketplace: 'EBAY_GB', externalCampaignId: 'EB-FILE', name: 'Alfa GB', fundingStrategy: 'COST_PER_SALE', fundingModel: 'COST_PER_SALE', status: 'RUNNING', startDate: new Date(), dailyBudget: '6.00' } as never })
+      for (const listingId of ['901', '902']) await db().ebayAd.create({ data: { campaignId: c.id, listingId, bidPercentage: '7.0', marketplace: 'EBAY_GB', status: 'ACTIVE', externalAdId: `AD-${listingId}` } as never })
+      await db().ebayListingEconomics.create({ data: { marketplace: 'GB', itemId: '902', breakEvenAdRatePct: '20.00', dataStatus: 'OK' } as never })
+    })
+    const csv = ['entity,campaign_id,listing_id,ad_rate_pct,daily_budget_eur,action', 'AD,EB-FILE,901,6.5,,', 'AD,EB-FILE,902,55,,', 'CAMPAIGN,EB-FILE,,,8,'].join('\n')
+    const look = await call('POST', '/ebay-ads/import', { csv, dryRun: true })
+    expect(look.body).toMatchObject({ applied: null, diff: [{ row: 2, campaign: 'Alfa GB', currency: 'GBP', was: 7, will: 6.5, earnsPct: null }, { row: 3, was: 7, will: 55, earnsPct: 20 }, { row: 4, kind: 'CAMPAIGN_BUDGET', was: 6, will: 8, currency: 'GBP' }] }); expect(ebay.rates).toEqual([])
+    const body = { csv: csv.split('\n').slice(0, 3).join('\n'), dryRun: false, anyway: [3] }
+    const [a, b] = [await call('POST', '/ebay-ads/import', body, 'press-file-1'), await call('POST', '/ebay-ads/import', body, 'press-file-1')]
+    expect(a.body.applied).toMatchObject([{ row: 2, ok: true }, { row: 3, ok: true }]); expect(b.body).toEqual(a.body)
+    expect(ebay.rates).toEqual([{ listingId: '901', ratePct: 6.5, why: null }, { listingId: '902', ratePct: 55, why: expect.stringMatching(/anyway/) }])
+    here = 'other'; expect((await call('POST', '/ebay-ads/import', { csv, dryRun: true })).body.diff).toMatchObject([{ error: 'unknown campaign_id' }, { error: 'unknown campaign_id' }, { error: 'unknown campaign_id' }])
   })
 })
 
 it('who may do what', () => {
   const M = '/api/advertising/makers'
-  for (const p of ['drafts', 'drafts/x', 'starts', 'starts/x', 'starts/key/k']) expect(permissionForRoute('GET', `${M}/${p}`), p).toBe('ads.view')
+  for (const p of ['drafts', 'drafts/x', 'starts', 'starts/x', 'starts/key/k', 'earns']) expect(permissionForRoute('GET', `${M}/${p}`), p).toBe('ads.view')
   for (const [m, p] of [['POST', 'drafts'], ['DELETE', 'drafts/x'], ['PATCH', 'starts/x/parts']] as const) expect(permissionForRoute(m, `${M}/${p}`), p).toBe('ads.campaigns.manage')
+  expect(permissionForRoute('PATCH', '/api/advertising/ai-goals/g-1')).toBe('ads.campaigns.manage')
 })

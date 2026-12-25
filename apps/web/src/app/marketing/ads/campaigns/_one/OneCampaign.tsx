@@ -183,7 +183,7 @@ export function OneCampaign({ id, groupId, channel }: { id: string; groupId?: st
   const menu: MenuItemDef[] = [
     { id: 'r', label: 'Read the numbers again', icon: <RefreshCw size={14} />, onSelect: again },
     ...(line && !inGroup ? [
-      ebay ? { id: 'c', label: 'Copy the campaign…', icon: <Copy size={14} />, onSelect: () => open({ kind: 'copy', line }), ...(heldWhy(line) ? { disabled: true, description: heldWhy(line)! } : {}) } : { id: 'c', label: 'Copy the campaign…', icon: <Copy size={14} />, onSelect: () => router.push(`${ADS}/campaign-builder/replicate`) },
+      ebay ? { id: 'c', label: 'Copy the campaign…', icon: <Copy size={14} />, onSelect: () => open({ kind: 'copy', line }), ...(heldWhy(line) ? { disabled: true, description: heldWhy(line)! } : {}) } : { id: 'c', label: 'Copy the campaign…', icon: <Copy size={14} />, onSelect: () => router.push(`${ADS}/create/replicate?campaigns=${encodeURIComponent(campaignId)}${line.market ? `&market=${line.market}` : ''}`) },
       { id: 'n', label: 'Rename…', icon: <Pencil size={14} />, onSelect: () => show({ kind: 'rename' }), ...(off ? { disabled: true, description: off } : {}) },
     ] : []),
     ...(group ? [{ id: 'n', label: 'Rename…', icon: <Pencil size={14} />, onSelect: () => open({ kind: 'groupName', line: group }), ...(off || ebay ? { disabled: true, description: off ?? 'Nexus cannot change this of eBay yet' } : {}) }] : []),

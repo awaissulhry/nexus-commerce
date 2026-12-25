@@ -12,7 +12,7 @@
  * Addresses are without the business (`/w/<id>`): the links add it.
  */
 import {
-  Atom, Bell, BookOpen, Bot, CalendarClock, CalendarDays, ChartColumn, Clock, FileSpreadsheet, FileText, FlaskConical, Gauge, HandCoins, History, 
+  Atom, Bell, BookOpen, Bot, CalendarClock, CalendarDays, ChartColumn, Clock, FileText, FlaskConical, Gauge, HandCoins, History, 
   LayoutGrid, Lightbulb, Mail, Map as MapIcon, MessageSquareText, Package, PieChart, Plug, Radar, Settings, ShieldBan, ShieldCheck, ShoppingBag, SlidersHorizontal, Sparkles, Sprout, SquarePlus,
   Store, Table2, Target, Users, WandSparkles, Workflow, type LucideIcon,
 } from 'lucide-react'
@@ -62,13 +62,7 @@ export const PARTS: readonly AdsPart[] = [
   { id: 'health', label: 'Alerts & health', href: `${ADS_ROOT}/health`, icon: Bell },
   // One page for every channel. A single campaign, ad group or portfolio still has its page of today, by channel.
   { id: 'manager', label: 'Ad Manager', href: `${ADS_ROOT}/campaigns`, icon: Table2, where: true, also: [`${ADS_ROOT}/portfolios`, `${ADS_ROOT}/ebay/campaigns`, `${ADS_ROOT}/ebay/products`, `${ADS_ROOT}/google`, `${ADS_ROOT}/meta`] },
-  { id: 'create', label: 'New campaign & Excel', href: `${ADS_ROOT}/campaign-builder`, icon: SquarePlus, groups: [
-    { id: 'create', label: 'New campaign & Excel', hideLabel: true, rows: [
-      { id: 'create-amazon', label: 'New Amazon campaign', href: `${ADS_ROOT}/campaign-builder`, icon: SquarePlus, also: [`${ADS_ROOT}/blueprints`] },
-      { id: 'create-ebay', label: 'New eBay campaign', href: `${ADS_ROOT}/ebay/campaigns/new`, icon: SquarePlus },
-      { id: 'excel', label: 'Excel', href: `${ADS_ROOT}/bulk`, icon: FileSpreadsheet },
-    ] },
-  ] },
+  { id: 'create', label: 'New campaign & Excel', href: `${ADS_ROOT}/create`, icon: SquarePlus, where: true, also: [`${ADS_ROOT}/campaign-builder`, `${ADS_ROOT}/blueprints`, `${ADS_ROOT}/ebay/campaigns/new`, `${ADS_ROOT}/bulk`] },
   { id: 'budget-manager', label: 'Budget Manager', href: `${ADS_ROOT}/budget-manager`, icon: HandCoins },
   { id: 'calendar', label: 'Calendar', href: `${ADS_ROOT}/calendar`, icon: CalendarDays, planned: true },
   { id: 'rules', label: 'Rules & automation', href: `${RULES}/control-room`, icon: WandSparkles, also: [RULES], listsItself: true, groups: [
@@ -245,9 +239,6 @@ export const TRAIL_ONLY: readonly RegExp[] = [
   /^\/marketing\/ads\/account-overview$/,
   /^\/marketing\/ads\/amc(\/audiences)?$/,
   /^\/marketing\/ads\/autopilot$/,
-  /^\/marketing\/ads\/ai-advertising\/new-goal$/,
-  /^\/marketing\/ads\/campaign-builder(\/|$)/,
-  /^\/marketing\/ads\/ebay\/campaigns\/new(\/|$)/,
   /^\/marketing\/ads\/ebay\/automation\/rules\//,
   /^\/marketing\/ads\/rules-automation\/builder(\/|$)/,
   /^\/marketing\/ads\/rules-automation\/fleet(\/|$)/,

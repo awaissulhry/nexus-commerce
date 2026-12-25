@@ -251,6 +251,8 @@ describe('the API’s command receipts', () => {
       '/api/advertising/automation/brain/requests/:approvalId/decide',
       // R16 — an engine's switch in the Control Room lever drawer.
       '/api/advertising/automation/engine-switch/:key',
+      // New campaign — the plan of the AI for the campaigns a maker built (create/super-wizard, sendLaunch).
+      '/api/advertising/autopilot-plans',
       // Bid page R4 — Undo of approved asks (ruleApi undoAsks).
       '/api/advertising/bid-rules/:id/asks/undo',
       // W2-B (CC-24) — Replicate's run, and the launch of every builder (sendLaunch).
@@ -285,6 +287,9 @@ describe('the API’s command receipts', () => {
       '/api/claude/changes/:id/undo',
       '/api/claude/pause',
       '/api/claude/resume',
+      // New campaign — an eBay campaign (create/ebay, sendLaunch) and a file of eBay (create/excel, sendLaunch).
+      '/api/ebay-ads/builder/launch',
+      '/api/ebay-ads/import',
       // ISR v2 S (FW-29) — a box size added (Cartons, the Box select).
       '/api/fba/box-sizes',
       // ISR v2 F (FB-9) — a case pack marked as weighed.
@@ -547,7 +552,8 @@ describe('the API’s command receipts', () => {
     // A route followed by `/` is another route (`/api/advertising/ai-goals/${id}` is a read, not the goal create).
     const patterns = [...routes, ...methodRoutes.map((r) => r.slice(r.indexOf(' ') + 1))].map((r) => new RegExp(r.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:[a-zA-Z]+/g, '\\$\\{[^}]+\\}') + '(?![\\w/-])'))
     const callers = files.filter((f) => {
-      const text = withoutComments(readFileSync(path.join(src, f), 'utf8'))
+      // `fetch(url)` with nothing behind the address is a read (a GET has no key): the list of plans is read where plans are made.
+      const text = withoutComments(readFileSync(path.join(src, f), 'utf8')).replace(/\bfetch\(`[^`]*`\)/g, 'fetch()')
       return patterns.some((p) => p.test(text))
     })
     // A positive control: the walk found the callers this change keys.
@@ -624,7 +630,7 @@ describe('the API’s command receipts', () => {
     expect(keyedBody(path.join('app', 'fulfillment', 'outbound', '_order', 'ParcelsTab.tsx'))).toMatch(/\bsendCommand\(commandKeyFor\(/)
     // The order page builds its paths without `/api` (`keyed`) or from a base url (NotesCard `${url}/${id}`), so the walk
     // cannot see them: held to sendCommand by name (B7 — request-review, SDI, invoice, Trash, Restore, VAT, note Pin / Delete).
-    for (const door of [path.join('app', 'marketing', 'ads', 'campaign-builder', 'launchChecks.ts'), path.join('app', 'marketing', 'ads', '_shared', 'adsWrite.ts'),
+    for (const door of [path.join('app', 'marketing', 'ads', 'ai-advertising', '_receipt', 'launchChecks.ts'), path.join('app', 'marketing', 'ads', 'create', '_makers', 'launch.ts'), path.join('app', 'marketing', 'ads', '_shared', 'adsWrite.ts'),
       path.join('app', 'orders', '[id]', 'OrderDetailClient.tsx'), path.join('app', 'orders', '[id]', '_outbound', 'NotesCard.tsx')]) {
       expect(readFileSync(path.join(src, door), 'utf8'), door).toMatch(/\bsendCommand(<[^>]*>)?\(/)
     }

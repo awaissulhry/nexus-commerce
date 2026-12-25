@@ -471,14 +471,14 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
     reply.header('Content-Disposition', `attachment; filename="ebay-ads-${new Date().toISOString().slice(0, 10)}.csv"`)
     return csv
   })
-  app.post<{ Body: { csv: string; dryRun?: boolean } }>('/ebay-ads/import', async (req) => {
+  app.post<{ Body: { csv: string; dryRun?: boolean; /** Lines over what a sale earns that the person sends all the same. */ anyway?: number[] } }>('/ebay-ads/import', async (req) => {
     const parsed = parseAdsOpsCsv(req.body.csv)
     const diff = await diffOps(parsed.ops)
     if (req.body.dryRun !== false) {
       return { dryRun: true, parseErrors: parsed.errors, diff, applied: null }
     }
     const valid = parsed.ops.filter((op) => !diff.find((d) => d.row === op.row)?.error)
-    const applied = await applyOps(actor(req), valid)
+    const applied = await applyOps(actor(req), valid, new Set(Array.isArray(req.body.anyway) ? req.body.anyway.filter((n) => Number.isInteger(n)) : []))
     return { dryRun: false, parseErrors: parsed.errors, diff, applied }
   })
 

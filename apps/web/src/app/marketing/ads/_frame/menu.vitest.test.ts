@@ -18,15 +18,16 @@ const hrefs = new Set(rows.map((r) => r.href))
 const takenOver = new Set(rows.flatMap((r) => [...(r.also ?? [])]))
 const path = (href: string) => href.split(/[?#]/)[0]!
 
-/** The page.tsx an address draws, through a `[param]` folder where no literal one exists. */
+/** The page.tsx an address draws, through a `[param]` folder where no literal page exists: a folder with only parts in it is no page (`create/quick`). */
 function pageOf(address: string): string | null {
-  let dir = APP
-  for (const seg of path(address).split('/').filter(Boolean)) {
-    const dynamic = existsSync(dir) ? readdirSync(dir).find((n) => /^\[[^.\]]+\]$/.test(n)) : undefined
-    dir = existsSync(join(dir, seg)) ? join(dir, seg) : dynamic ? join(dir, dynamic) : join(dir, seg)
+  const find = (dir: string, segs: string[]): string | null => {
+    if (!existsSync(dir)) return null
+    const [seg, ...rest] = segs
+    if (seg === undefined) { const page = join(dir, 'page.tsx'); return existsSync(page) ? page : null }
+    const dynamic = readdirSync(dir).find((n) => /^\[[^.\]]+\]$/.test(n))
+    return find(join(dir, seg), rest) ?? (dynamic ? find(join(dir, dynamic), rest) : null)
   }
-  const page = join(dir, 'page.tsx')
-  return existsSync(page) ? page : null
+  return find(APP, path(address).split('/').filter(Boolean))
 }
 
 describe('nothing of the old menus is lost', () => {
@@ -45,6 +46,14 @@ describe('nothing of the old menus is lost', () => {
       portfolios: '/marketing/ads/campaigns?level=portfolios', 'ebay/campaigns': '/marketing/ads/campaigns?chs=ebay&level=campaigns', 'ebay/products': '/marketing/ads/campaigns?chs=ebay&level=ads',
       google: '/marketing/ads/campaigns?chs=google', meta: '/marketing/ads/campaigns?chs=meta',
     })
+  })
+  it('the builders of campaigns and the files of Excel send on to "New campaign & Excel", each to its own part of it', () => {
+    const to = (a: string) => /movedTo\([`']([^`']+)[`']/.exec(readFileSync(pageOf(`${ADS_ROOT}/${a}`)!, 'utf8'))?.[1]?.slice(ADS_ROOT.length)
+    expect(rowAt(`${ADS_ROOT}/create`)!.row.also).toEqual(['campaign-builder', 'blueprints', 'ebay/campaigns/new', 'bulk'].map((a) => `${ADS_ROOT}/${a}`))
+    const old = { 'campaign-builder': '/create', 'campaign-builder/quick': '/create/quick', 'campaign-builder/guided': '/create/guided', 'campaign-builder/single': '/create/single', 'campaign-builder/replicate': '/create/replicate', 'campaign-builder/sp-super-wizard': '/create/super-wizard',
+      'ebay/campaigns/new': '/create?chs=ebay', 'ebay/campaigns/new/general': '/create/ebay-general', 'ebay/campaigns/new/priority-manual': '/create/ebay-priority', 'ebay/campaigns/new/priority-smart': '/create/ebay-smart', 'ebay/campaigns/new/offsite': '/create/ebay-offsite', blueprints: '/create?tab=before', bulk: '/create?tab=excel' }
+    expect(Object.fromEntries(Object.keys(old).map((a) => [a, to(a)]))).toEqual(old)
+    for (const address of Object.values(old)) expect(pageOf(ADS_ROOT + address), address).not.toBeNull()
   })
   it('every tab of the rules pages has a place', () => {
     // A tab that became a view of another page is an address of that page's row (`also`).
@@ -92,9 +101,10 @@ describe('where am I', () => {
     ['/marketing/ads/campaigns/c1/ad-groups/g1', 'manager', 'manager'],
     ['/marketing/ads/portfolios/p1', 'manager', 'manager'],
     ['/marketing/ads/ebay/campaigns/c1', 'manager', 'manager'],
-    ['/marketing/ads/ebay/campaigns/new/general', 'create', 'create-ebay'],
-    ['/marketing/ads/campaign-builder/quick', 'create', 'create-amazon'],
-    ['/marketing/ads/bulk', 'create', 'excel'],
+    ['/marketing/ads/create/super-wizard', 'create', 'create'],
+    ['/marketing/ads/ebay/campaigns/new/general', 'create', 'create'],
+    ['/marketing/ads/campaign-builder/quick', 'create', 'create'],
+    ['/marketing/ads/bulk', 'create', 'create'],
     ['/marketing/ads/rules-automation/control-room', 'rules', 'control'],
     ['/marketing/ads/rules-automation/bid', 'rules', 'bid'],
     ['/marketing/ads/rules-automation/budget-schedules', 'rules', 'budgets'],
@@ -177,7 +187,8 @@ describe('the frame and the pages fit together', () => {
     for (const r of rows) expect(followsWhere(r.href), r.href).toBe(r.where === true && !r.commerce)
   })
   it('a page that only starts like one that follows the choice does not follow it', () => {
-    expect(followsWhere('/marketing/ads/ebay/campaigns/new')).toBe(false)
+    expect(followsWhere('/marketing/ads/ebay/campaignsx')).toBe(false)
+    expect(followsWhere('/marketing/ads/ebay/change-log')).toBe(false)
     expect(followsWhere('/marketing/ads/campaigns/c1')).toBe(true)
   })
   it('the search has one command for each page', () => {

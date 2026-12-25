@@ -21,7 +21,7 @@ export function Create() {
   const q = useSearchParams(), router = useRouter(), where = useWhere(), tab = tabOf(q.get('tab')), markets = useAmazonMarkets()
   const starts = useRead<Starts>(STARTS), items = starts.data?.items ?? null, [market, setMarket] = useState('')
   useEffect(() => { if (!market && markets.first) setMarket(markets.first) }, [market, markets.first])
-  const go = useCallback((t: string) => { const p = new URLSearchParams(q.toString()); for (const k of ['job', 'step', 'shop', 'open', 'set', 'fit']) p.delete(k); if (t === 'new') p.delete('tab'); else p.set('tab', t); router.push(`${CREATE}${p.size ? `?${p}` : ''}`) }, [q, router])
+  const go = useCallback((t: string) => { const p = new URLSearchParams(q.toString()); for (const k of ['job', 'step', 'shop', 'what', 'open', 'set', 'fit']) p.delete(k); if (t === 'new') p.delete('tab'); else p.set('tab', t); router.push(`${CREATE}${p.size ? `?${p}` : ''}`) }, [q, router])
   const counted = useMemo(() => TABS.map((t) => (t.id === 'before' && items ? { ...t, count: items.length } : t)), [items])
   return (
     <AdsPage where={{ only: ['amazon', 'ebay'] }} title="New campaign & Excel" subtitle="Start something new, go on with a draft, or change many things in one file."

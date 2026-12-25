@@ -64,7 +64,6 @@ describe('the addresses that only send you on', () => {
   it.each([
     ['/marketing/ads', () => import('../page'), '/marketing/ads/dashboard'],
     ['/marketing/ads/recommendations', () => import('../recommendations/page'), '/marketing/ads/suggestions?view=recommendations'],
-    ['/marketing/ads/blueprints', () => import('../blueprints/page'), '/marketing/ads/campaign-builder/replicate'],
     ['/marketing/ads/account-settings', () => import('../account-settings/page'), '/settings/advertising'],
   ])('%s keeps the business', async (_from, page, to) => {
     redirect.mockClear()

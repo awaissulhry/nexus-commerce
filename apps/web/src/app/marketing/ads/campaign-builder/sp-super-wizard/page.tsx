@@ -1,7 +1,8 @@
-/** Campaign Builder · SP Super Wizard (Helium 10 Ads match). */
-import { SpSuperWizard } from './SpSuperWizard'
+/** The SP Super Wizard stands under “New campaign & Excel” now. */
+import { movedTo, type OldQuery } from '../../_shared/movedTo'
 
 export const dynamic = 'force-dynamic'
-export default function SpSuperWizardPage() {
-  return <SpSuperWizard />
+
+export default async function Page({ searchParams }: { searchParams: OldQuery }) {
+  return movedTo('/marketing/ads/create/super-wizard', searchParams)
 }

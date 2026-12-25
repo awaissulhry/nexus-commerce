@@ -5,7 +5,7 @@
  *  · AM-34: the button read "Data Sync" everywhere while it re-read Nexus's copy (behind a cache), asked eBay for a
  *    real sync, or did nothing at all. It now says what it does: "Refresh view" by default, its own words on a page that
  *    really asks the channel. Every header that shows it gives it something to do.
- *  · AM-26: Trust, the Change Log, the pipeline page, Bulk operations and the eBay digest offered a market picker that
+ *  · AM-26: Trust, the Change Log, the pipeline page and the eBay digest offered a market picker that
  *    changed nothing. It stays (placeholder controls are kept) but says "not by market yet" instead of pretending; the
  *    report runner's picker now IS the report's market filter.
  */
@@ -106,7 +106,6 @@ describe('AM-26 — a market picker with nothing to filter says "not by market y
     ['trust/TrustClient.tsx'],
     ['changelog/ChangeLogClient.tsx'],
     ['reporting/PipelineClient.tsx'],
-    ['bulk/BulkClient.tsx'],
     ['ebay/digest/EbayDigestClient.tsx'],
   ])('%s marks its picker instead of offering a no-op', (rel) => {
     const tags = headerTags(read(rel))
