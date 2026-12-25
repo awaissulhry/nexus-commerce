@@ -155,7 +155,10 @@ export async function keptStart<T extends { status: number; body: Record<string,
 const ROW = { id: true, blueprintId: true, productToken: true, marketplace: true, status: true, createdCampaignIds: true, errors: true, actor: true, options: true, launchMode: true, progress: true, playbookId: true, createdAt: true, startedAt: true } as const
 type Row = { id: string; blueprintId: string | null; productToken: string; marketplace: string; status: string; createdCampaignIds: string[]; errors: string[]; actor: string | null; options: unknown; launchMode: string | null; progress: unknown; playbookId: string | null; createdAt: Date; startedAt: Date | null }
 interface Camp { id: string; name: string; shopId: string | null; status: string; low: boolean; cents: number | null; currency: string | null; why: string | null }
-const cents = (v: unknown): number | null => (v == null ? null : Math.round(Number(v) * 100))
+/** Nexus keeps a bid in hundredths of any money; a page reads money in its smallest part, and yen has none. */
+const partsOf = (currency: string | null | undefined): number => { try { return 10 ** (new Intl.NumberFormat('en', { style: 'currency', currency: currency ?? 'EUR' }).resolvedOptions().maximumFractionDigits ?? 2) } catch { return 100 } }
+const cents = (v: unknown, currency: string | null): number | null => (v == null ? null : Math.round(Number(v) * partsOf(currency)))
+const bidIn = (hundredths: number, currency: string | null): number => Math.round((hundredths / 100) * partsOf(currency))
 const GONE = new Set(['ARCHIVED', 'ENDED', 'DELETED'])
 
 async function campaignsOf(rows: Row[]): Promise<Map<string, Camp>> {
@@ -166,8 +169,8 @@ async function campaignsOf(rows: Row[]): Promise<Map<string, Camp>> {
     ebay.length ? prisma.ebayCampaign.findMany({ where: { id: { in: ebay } }, select: { id: true, name: true, externalCampaignId: true, status: true, dailyBudget: true, budgetCurrency: true } }) : [],
   ])
   return new Map<string, Camp>([
-    ...a.map((c): [string, Camp] => [c.id, { id: c.id, name: c.name, shopId: c.externalCampaignId, status: String(c.status), low: c.bidsSuppressedAt != null, cents: cents(c.dailyBudget), currency: c.dailyBudgetCurrency, why: c.externalCampaignId ? null : c.lastSyncError }]),
-    ...e.map((c): [string, Camp] => [c.id, { id: c.id, name: c.name, shopId: c.externalCampaignId.startsWith('sandbox-') ? null : c.externalCampaignId, status: String(c.status), low: false, cents: cents(c.dailyBudget), currency: c.budgetCurrency, why: null }]),
+    ...a.map((c): [string, Camp] => [c.id, { id: c.id, name: c.name, shopId: c.externalCampaignId, status: String(c.status), low: c.bidsSuppressedAt != null, cents: cents(c.dailyBudget, c.dailyBudgetCurrency), currency: c.dailyBudgetCurrency, why: c.externalCampaignId ? null : c.lastSyncError }]),
+    ...e.map((c): [string, Camp] => [c.id, { id: c.id, name: c.name, shopId: c.externalCampaignId.startsWith('sandbox-') ? null : c.externalCampaignId, status: String(c.status), low: false, cents: cents(c.dailyBudget, c.budgetCurrency), currency: c.budgetCurrency, why: null }]),
   ])
 }
 
@@ -220,8 +223,8 @@ export async function oneStart(id: string, viewer: string | null): Promise<AdsSt
     campaigns: row.createdCampaignIds.flatMap((cid): AdsStartCampaign[] => {
       const c = camps.get(cid)
       if (!c) return []
-      const own = groups.filter((g) => g.campaignId === cid), waits = own.flatMap((g) => (g.suppressedFromBidCents != null ? [g.suppressedFromBidCents] : []))
-      return [{ id: c.id, name: c.name, shopId: c.shopId, status: c.status, low: c.low, why: c.why, dailyBudgetCents: c.cents, bidNowCents: own.length ? Math.max(...own.map((g) => g.defaultBidCents)) : null, plannedBidCents: waits.length ? { from: Math.min(...waits), to: Math.max(...waits) } : null }]
+      const own = groups.filter((g) => g.campaignId === cid), waits = own.flatMap((g) => (g.suppressedFromBidCents != null ? [bidIn(g.suppressedFromBidCents, c.currency)] : []))
+      return [{ id: c.id, name: c.name, shopId: c.shopId, status: c.status, low: c.low, why: c.why, dailyBudgetCents: c.cents, bidNowCents: own.length ? bidIn(Math.max(...own.map((g) => g.defaultBidCents)), c.currency) : null, plannedBidCents: waits.length ? { from: Math.min(...waits), to: Math.max(...waits) } : null }]
     }),
   }
 }

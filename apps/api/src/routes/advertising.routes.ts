@@ -4672,7 +4672,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       planToken: preview.planToken,
       counts: preview.counts,
       blastRadius: preview.blastRadius,
-      warnings: preview.warnings,
+      warnings: preview.warnings, noBaseline: preview.noBaseline,
       conflicts: preview.conflicts.slice(0, take),
       // Only rows that actually do something — an operator scrolling a diff does
       // not want 9,000 unchanged rows in the way. A row carrying a NOTE is kept

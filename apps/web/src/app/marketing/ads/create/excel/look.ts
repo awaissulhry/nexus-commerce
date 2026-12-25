@@ -8,6 +8,8 @@ import { count, money } from '../../campaigns/_manager/format'
 
 export interface WireRow { rowIndex: number; entity: string; operation: string; label: string; status: string; diffs: Array<{ field: string; current: string; next: string }>; note?: string }
 export interface WireLook {
+  /** Lines that change something and have no hidden column of Nexus: what changed at Amazon since cannot be seen. */
+  noBaseline?: number
   planToken: string
   counts: { total: number; create: number; update: number; archive: number; unchanged: number; conflict: number; unresolved: number; unsupported: number; errorRows: number }
   blastRadius: { archives: number; pauses: number; bidChanges: number; largeBidChanges: number }
@@ -105,6 +107,7 @@ export function warningsOf(l: WireLook): Warning[] {
     // No sign before an amount whose market is not known.
     out.push({ flag: 'money', words: x.currency ? `All budgets together: ${money(x.fromCents, x.currency)} → ${money(x.toCents, x.currency)} a day${d ? `, ${signed(d, x.currency)}${pct}` : ''}, in ${many}.` : `${many} get${x.campaigns === 1 ? 's' : ''} another budget, in a market whose money Nexus does not know.` })
   }
+  if (l.noBaseline) out.push({ flag: 'bare', words: `${n(l.noBaseline, 'line has', 'lines have')} no hidden column of Nexus. If somebody changed ${l.noBaseline === 1 ? 'it' : 'them'} after your download, Nexus cannot see it, and your file goes over it.` })
   if (skipped) out.push({ flag: 'skip', words: `${n(skipped, 'line is', 'lines are')} skipped: each says why.` })
   if (l.counts.errorRows) out.push({ flag: 'bad', words: `${n(l.counts.errorRows, 'line has', 'lines have')} a mistake and ${l.counts.errorRows === 1 ? 'is' : 'are'} not sent. The checked file shows the cell in red.` })
   return out

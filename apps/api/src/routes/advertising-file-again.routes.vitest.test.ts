@@ -5,6 +5,7 @@
  *   again    what a stop came before is "not sent", never "failed": the second send takes it, and no list says all when it is not
  *   cut off  a file whose server ended does not say "being sent" for ever, and can go on
  *   stop     by the file, however many lines wait
+ *   blind    lines without the hidden column of Nexus are counted, because a newer change cannot be seen
  */
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -115,5 +116,12 @@ describe('a stop after the send', () => {
     await inside(async () => { const c = await db().campaign.findFirstOrThrow({ where: { name: 'Many 0' } }); const l = await db().advertisingActionLog.findFirstOrThrow({ where: { executionId: `import:${id}`, entityId: c.id } }); await db().outboundSyncQueue.update({ where: { id: l.outboundQueueId! }, data: { holdUntil: new Date(Date.now() - 1000) } }) })
     expect(await call('POST', STOP, { importJobId: id })).toMatchObject({ status: 200, body: { ok: true, count: 5 } }); expect(await standAt('Many', 8)).toBe(5)
     expect(await call('POST', STOP, { importJobId: id })).toMatchObject({ status: 409, body: { ok: false, error: 'nothing_to_stop' } })
+  })
+})
+
+describe('a file without the hidden column', () => {
+  it('says how many lines go over what somebody may have changed since', async () => {
+    const l = await look(await budgets('Blind', 3)); expect(l).toMatchObject({ noBaseline: 3 }); expect(l.warnings.join(' ')).toContain('no hidden _baseline')
+    expect((await look(await budgets('Same', 2, '8.00'))).noBaseline).toBe(0) // nothing changes: nothing to say
   })
 })

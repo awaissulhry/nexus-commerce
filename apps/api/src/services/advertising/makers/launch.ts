@@ -58,8 +58,40 @@ async function lookOn(cut: CutStart | 'runs' | null, names: readonly string[], l
   return out
 }
 
+/** A word that is no way to start is refused: it never means the planned bids. A request without one starts as the launches of a screen always did. */
+const startRefusal = (v: unknown, goal = false): string | null => (v === undefined || (isAdsStartAt(v) && !(goal && v === 'paused')) ? null
+  : goal ? 'A goal starts with very low bids (“low”) or with its own bids (“full”). Nothing was built.' : 'Nexus does not know this way to start. It is “low”, “full” or “paused”. Nothing was built.')
+/**
+ * An amount a page sends is a person's: an empty one, zero, or one that is no number is refused, and never becomes a number of
+ * Nexus. A request without the field at all is refused when it comes from a page (`maker`); an older caller keeps its default.
+ */
+const missing = (v: unknown, page: boolean): boolean => (v === undefined ? page : v === null || v === '' || !Number(v))
+const notANumber = (v: unknown): boolean => v != null && missing(v, false)
+function wizardAmounts(body: SpwLaunchBody & MakerPress): string[] {
+  const page = body.maker !== undefined
+  return (body.campaigns ?? []).filter((c) => c?.name).flatMap((c) => [
+    ...(missing(c.budgetEur, page) ? [`“${c.name}”: type what it may spend a day.`] : []),
+    ...(missing(c.bidEur, page) || (c.autoGroups ?? []).some((g) => notANumber(g?.bidEur)) || (c.keywords ?? []).some((k) => typeof k === 'object' && notANumber(k?.bidEur)) ? [`“${c.name}”: a bid is empty, or no number.`] : []),
+  ])
+}
+const singleAmounts = (b: SingleLaunchBody & MakerPress): string[] => (b.name?.trim() ? [
+  ...(missing(b.budgetEur, b.maker !== undefined) ? ['Type what the campaign may spend a day.'] : []),
+  ...(missing(b.defaultBidEur, b.maker !== undefined) || (b.keywords ?? []).some((k) => notANumber(k?.bidEur)) ? ['A bid is empty, or no number.'] : []),
+] : [])
+/** What the request itself lacks: said first in the look, and refused before anything is written down or sent. */
+async function withRefusals(own: readonly (string | null)[], dry: boolean | undefined, work: () => Promise<Answer>): Promise<Answer> {
+  const no = own.filter((x): x is string => !!x)
+  if (!no.length) return work()
+  if (!dry) return { status: 400, body: { ok: false, sure: true, error: no.join(' '), refusals: no, warnings: [] } }
+  const out = await work(), checks = out.body.checks as { refusals?: string[] } | undefined
+  if (checks) checks.refusals = [...no, ...(checks.refusals ?? [])]
+  return out
+}
+
 const namesOf = (body: SpwLaunchBody) => (body.campaigns ?? []).flatMap((c) => (c?.name ? [c.name] : []))
-export async function launchCampaigns(sent: SpwLaunchBody & MakerPress, actor: AdsActor, key: string | null, open?: CutStart): Promise<Answer> {
+export const launchCampaigns = (sent: SpwLaunchBody & MakerPress, actor: AdsActor, key: string | null, open?: CutStart): Promise<Answer> =>
+  withRefusals([startRefusal(sent.startAt), ...wizardAmounts(sent)], sent.dryRun, () => wizard(sent, actor, key, open))
+async function wizard(sent: SpwLaunchBody & MakerPress, actor: AdsActor, key: string | null, open?: CutStart): Promise<Answer> {
   const { spWizardLaunch } = await import('../ads-sp-wizard-launch.service.js')
   const { maker: _maker, startAt: _startAt, key: _key, ...plain } = sent
   const body = downOnlyCampaigns(plain) as SpwLaunchBody, names = namesOf(body), market = String(body.market ?? '').trim(), press = { key, market, names, kind: 'wizard' as const }
@@ -72,7 +104,9 @@ export async function launchCampaigns(sent: SpwLaunchBody & MakerPress, actor: A
   ))
 }
 
-export async function launchSingle(sent: SingleLaunchBody & MakerPress, actor: AdsActor, key: string | null, open?: CutStart): Promise<Answer> {
+export const launchSingle = (sent: SingleLaunchBody & MakerPress, actor: AdsActor, key: string | null, open?: CutStart): Promise<Answer> =>
+  withRefusals([startRefusal(sent.startAt), ...singleAmounts(sent)], sent.dryRun, () => alone(sent, actor, key, open))
+async function alone(sent: SingleLaunchBody & MakerPress, actor: AdsActor, key: string | null, open?: CutStart): Promise<Answer> {
   const { singleLaunch } = await import('../ads-single-launch.service.js')
   const { maker: _maker, startAt: _startAt, key: _key, ...plain } = sent
   // `down` is this body's word for the strategy of `SCREEN_BIDDING`.
@@ -147,7 +181,8 @@ async function firstPartLook(input: NewCampaign, creative: unknown) {
  */
 export async function launchGoal(goalId: string, userId: string | undefined, startAt?: unknown, open?: CutStart) {
   const { materializeProductGoal, goalCampaignNames, MaterializeError } = await import('../ai-goal-materialize.service.js')
-  const by = (userId ?? 'user:anonymous') as AdsActor
+  const by = (userId ?? 'user:anonymous') as AdsActor, unknown = startRefusal(startAt, true)
+  if (unknown) throw new MaterializeError(unknown, 400)
   const goal = await prisma.adProductGoal.findUnique({ where: { id: goalId } })
   if (!goal || goal.status === 'ARCHIVED') return materializeProductGoal(goalId, userId) // says why not
   const names = goalCampaignNames(goal), market = goal.marketplace ?? ''

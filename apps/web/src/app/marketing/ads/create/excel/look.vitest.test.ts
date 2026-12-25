@@ -51,6 +51,7 @@ describe('the numbers and the yellow box', () => {
     '1 bid moves more than 50%. A wrong comma?', '1 campaign would be paused. Better: very low bids. Starting again can take an hour.', '2 ad groups, keywords or products would be paused.', '2 lines archive something for ever. It cannot come back.',
     'All budgets together: €68.00 → €79.00 a day, €11.00 more (+16%), in 5 campaigns.', 'All budgets together: £10.00 → £10.00 a day, in 2 campaigns.', '1 campaign gets another budget, in a market whose money Nexus does not know.', '1 line is skipped: each says why.', '1 line has a mistake and is not sent. The checked file shows the cell in red.',
   ]))
+  it('lines without the hidden column of Nexus: one line says what that means', () => expect(warningsOf(look([row(2, { d: [['Bid', '1', '2']] })], { noBaseline: 1 })).map((w) => w.words)).toContainEqual(expect.stringMatching(/^1 line has no hidden column of Nexus.*goes over it/)))
   it('the second question says what is a lot, also a limit this page does not know', () => expect(tooMuch([{ metric: 'archives', value: 250, limit: 200, message: 'x' }, { metric: 'new', value: 1, limit: 0, message: 'Words of the server.' }])).toEqual(['250 things are archived for ever. More than 200 at once is a lot.', 'Words of the server.']))
 })
 

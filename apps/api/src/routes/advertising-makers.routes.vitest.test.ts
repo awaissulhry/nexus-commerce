@@ -377,6 +377,35 @@ describe('a goal that runs is changed as one thing', () => {
   })
 })
 
+describe('what a page sends has to be said', () => {
+  const L = '/advertising/campaign-builder/sp-super-wizard/launch', ONE = '/advertising/campaign-builder/single/launch'
+  it.each(['Paused', 'LOW', 'paused ', null, 3])('a way to start that Nexus does not know (%j) is refused, never the planned bids', async (startAt) => {
+    for (const [url, body] of [[L, three(`Word ${startAt}`, { maker: 'quick', startAt })], [ONE, single(`Word one ${startAt}`, { maker: 'single', startAt })]] as const) expect(await call('POST', url, body)).toMatchObject({ status: 400, body: { ok: false, sure: true, error: expect.stringContaining('does not know this way to start') } })
+    expect(amz.campaigns).toEqual([]); expect((await call('POST', L, { ...three('Word look', { maker: 'quick', startAt }), dryRun: true })).body.checks.refusals[0]).toMatch(/way to start/)
+  })
+  it('a goal has no paused start, and is not begun', async () => {
+    const g = await inside(() => db().adProductGoal.create({ data: { name: 'Paused goal', aiTarget: 'SALES', budgetMode: 'SHARED', totalBudgetCents: 2000, marketplace: 'IT', products: [{ ...PRODUCT, budgetCents: 2000 }] as never } }))
+    expect(await call('POST', `/advertising/ai-goals/${g.id}/materialize`, { startAt: 'paused' })).toMatchObject({ status: 400, body: { ok: false } }); expect(amz.campaigns).toEqual([])
+    expect(await inside(() => db().adProductGoal.findUniqueOrThrow({ where: { id: g.id }, select: { materializedAt: true } }))).toEqual({ materializedAt: null })
+  })
+  it.each([['empty', null], ['words', '0,45'], ['nothing', ''], ['zero', 0], ['not sent', undefined]])('an amount that is %s is refused, and never becomes one of Nexus', async (tag, v) => {
+    const line = { id: 'a', name: `Amount ${tag}`, kind: 'keyword', matchType: 'Broad', keywords: ['test jacket'], bidEur: 0.4, budgetEur: 6 }, wizard = (more: object) => ({ ...three(`Amount ${tag}`, { maker: 'quick', startAt: 'full' }), campaigns: [{ ...line, ...more }] })
+    expect(await call('POST', L, wizard({ budgetEur: v }))).toMatchObject({ status: 400, body: { error: `“Amount ${tag}”: type what it may spend a day.` } }); expect((await call('POST', L, wizard({ bidEur: v }))).body.error).toMatch(/a bid is empty, or no number/)
+    expect((await call('POST', ONE, single(`Amount one ${tag}`, { maker: 'single', startAt: 'full', budgetEur: v }))).body.error).toMatch(/may spend a day/); expect((await call('POST', L, { ...wizard({ budgetEur: v }), dryRun: true })).body.checks.refusals).toContain(`“Amount ${tag}”: type what it may spend a day.`)
+    for (const more of [{}, { dailyBudgetCents: 0 }]) expect(await call('POST', '/ebay-ads/builder/launch', { goal: 'hero', name: `Amount ${tag}`, marketplace: 'EBAY_IT', items: [{ listingId: '1' }], ...more })).toMatchObject({ status: 400, body: { sure: true, error: expect.stringContaining('spend a day') } })
+    expect(amz.campaigns).toEqual([]); expect(ebay.made).toEqual([]); expect(await start(`Amount ${tag}`)).toBeUndefined()
+  })
+  it('yen has no smaller part: a start in Japan says 1,000 yen, not 100,000', async () => {
+    await inside(async () => {
+      const c = await db().campaign.create({ data: { name: 'Tokyo', type: 'SP', adProduct: 'SPONSORED_PRODUCTS', marketplace: 'JP', dailyBudget: '1000', dailyBudgetCurrency: 'JPY', startDate: new Date(), externalCampaignId: 'EXT-jp', biddingStrategy: 'LEGACY_FOR_SALES' } as never })
+      await db().adGroup.create({ data: { campaignId: c.id, name: 'g', externalAdGroupId: 'EXT-jp-g', defaultBidCents: 200, suppressedFromBidCents: 4000 } })
+      await db().adBlueprintApplication.create({ data: { productToken: 'Tokyo', marketplace: 'JP', status: 'APPLIED', plan: {}, launchMode: 'floor', actor: 'user:u-1', createdCampaignIds: [c.id], options: { source: 'maker', maker: 'single', channel: 'amazon', startAt: 'low' }, progress: { done: 1, total: 1 } } as never })
+    })
+    const s = await start('Tokyo'); expect(s).toMatchObject({ currency: 'JPY', dailyBudgetCents: 1000 })
+    expect((await call('GET', `/advertising/makers/starts/${s.id}`)).body.campaigns).toMatchObject([{ dailyBudgetCents: 1000, bidNowCents: 2, plannedBidCents: { from: 40, to: 40 } }])
+  })
+})
+
 describe('a file of changes', () => {
   /** A file as the upload leaves it: read, and nothing sent. */
   const file = (rows: Array<{ entity: string; values: Record<string, string>; operation?: string }>, createdBy = 'user:u-1') => inside(async () => {
