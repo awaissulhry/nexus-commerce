@@ -249,6 +249,17 @@ describe('the places of one campaign belong together', () => {
       expect((await brain(zero)).written).toBe(1)
       expect(L(await saved())).toEqual({ [TOP]: 80, [REST]: 30 }); expect(live()).toEqual({ [TOP]: 0, [REST]: 0 })
     })
+    it('a place at 0 % that they raised seconds before the stop, or while it holds: their wish is what comes back, the others as they were', async () => {
+      const back = () => inside(() => giveBackStopMemory('c', { actor: 'automation:low-bid-finish', reason: 'the stop is over' }))
+      await setLanes([{ placement: TOP, percentage: 0 }, { placement: REST, percentage: 30 }])
+      await person(50); at(5); await brain(zero); expect(live()).toMatchObject({ [REST]: 0 })
+      at(30); await drain(); expect(live()).toMatchObject({ [TOP]: 50 }); at(900); await brain(zero); expect(live()).toMatchObject({ [TOP]: 0, [REST]: 0 })
+      at(4_000); await back(); expect(live()).toMatchObject({ [TOP]: 50, [REST]: 30 })
+      // While it holds, with the whole list as the screen shows it: only what they moved is their wish.
+      at(5_000); await brain(zero); at(5_100); await send('PATCH', '/campaigns/c/placements', { adjustments: [{ placement: TOP, percentage: 70 }, { placement: REST, percentage: 0 }] })
+      at(5_900); await brain(zero); expect(live()).toMatchObject({ [TOP]: 0 }); at(9_000); await back()
+      expect(live()).toMatchObject({ [TOP]: 70, [REST]: 30 })
+    })
     it('the bidding type: the one they stopped never comes back after the stop', async () => {
       await setLanes([], { biddingStrategy: 'AUTO_FOR_SALES' })
       const { outboundQueueId } = await setType('MANUAL'); at(5)
