@@ -185,7 +185,7 @@ export function CreditWithoutReturnSection({ model, depthModel, actions }: { mod
                   —
                 </span>
               ) : (
-                <Button key="a" size="sm" heldReason={held ? say(t, held) : null} onClick={() => actions?.onDepthDialog?.({ kind: 'credit', draft: { lineId: line.id, amount: '', note: '' }, preview: null, previewing: true })}>
+                <Button key="a" size="sm" wrap heldReason={held ? say(t, held) : null} onClick={() => actions?.onDepthDialog?.({ kind: 'credit', draft: { lineId: line.id, amount: '', note: '' }, preview: null, previewing: true })}>
                   {t('depth:credit.open', { seq: line.seq })}
                 </Button>
               ),

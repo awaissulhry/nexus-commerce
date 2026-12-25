@@ -302,7 +302,7 @@ describe('B-CP-022 the money wall: every persona, every surface, as Sales worker
     const note = await ok(P.owner, 'POST', `/threads/SalesOrder/${SO2()}/notes`, { body: MONEY.ownerNote, attachments: [G.po, G.logo] }, 201)
     G.note = note.message.id as string
     // Brand Beta's own order (typed by the Owner, with its prices) and its own PO on it.
-    G.betaStyle = await newStyle('MW-OWN-01', 'Own collection city jacket (made up)')
+    G.betaStyle = await newStyle('MW-OWN-01', 'Own collection city mug (made up)')
     const betaOrder = await ok(P.owner, 'POST', '/sales/orders/manual', { companyId: companyA(), partyId: P3(), customerRef: MONEY.betaRef, promiseDate: addDays(today(), 45), depositPct: null, lines: [{ styleId: G.betaStyle.id, colourwayId: G.betaStyle.colourways[0].id, unitPrice: '80', sizes: [{ size: '52', quantity: 3 }] }] }, 201)
     G.betaOrder = betaOrder.order.id as string
     G.betaPo = (await upload(w, P.owner, companyA(), { recordType: 'SalesOrder', recordId: G.betaOrder, visibility: ['OFFICE', 'PARTNER'], partyId: P3() }, MONEY.betaPo)).id as string

@@ -478,4 +478,4 @@ export interface ClaimActions {
 }
 
 /** The page's own words for where a field sits, so the focus can go there (an element id). */
-export const fieldId = (field: string): string => `fw-cl-${field.replace(/[^a-zA-Z0-9-]/g, '-')}`
+export const fieldId = (field: string): string => `fw-claimlink-${field.replace(/[^a-zA-Z0-9-]/g, '-')}`

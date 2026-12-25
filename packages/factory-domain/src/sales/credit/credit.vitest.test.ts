@@ -12,6 +12,7 @@ import {
   exposureOf,
   findingsOf,
   heldWords,
+  refusedWords,
   limitProblems,
   overLimitBy,
   overrideResult,
@@ -60,6 +61,10 @@ describe('credit limits (B-W2b-304)', () => {
     expect(checkWords(['OVER_LIMIT'], 'WARN', 'en', true)).toBe('Let through with a yes: over the credit limit.')
     expect(checkWords(['OVERDUE'], 'WARN', 'it')).toBe('Fatture scadute: segnalato e lasciato passare.')
     expect(heldWords('Work order WO-0007', ['OVER_LIMIT'], 'ASKED')).toBe('Work order WO-0007 is held for credit (over the credit limit): it waits for the yes that was asked.')
+    // Somebody said no: who, and why for who may read it.
+    expect(refusedWords({ by: 'Seed Finance', why: ' Two invoices are late. ' })).toEqual({ en: 'Held for credit. Seed Finance said no: “Two invoices are late.”', it: 'Fermo per il fido. Seed Finance ha detto di no: «Two invoices are late.»' })
+    expect(refusedWords({ by: 'Seed Finance', why: null })).toEqual({ en: 'Held for credit. Seed Finance said no. Ask them why.', it: 'Fermo per il fido. Seed Finance ha detto di no. Chiedi il perché.' })
+    expect(refusedWords({ by: null, why: '' }).en).toBe('Held for credit. Finance said no. Ask them why.')
     for (const words of [checkWords(['OVER_LIMIT', 'OVERDUE', 'ON_HOLD'], 'HOLD'), heldWords('X', ['OVERDUE'], 'TO_ASK')]) expect(words).not.toMatch(/\d/)
   })
 

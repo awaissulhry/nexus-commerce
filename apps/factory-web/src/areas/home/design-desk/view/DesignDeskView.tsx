@@ -12,6 +12,7 @@ import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { Note } from '../../../../lib/note/Note' // owr-s2-18 (M-19): the design's note, ONE paragraph
 import { OfficeCard, OfficeEmpty, OfficeFlag, OfficeTiles, RowCard, RowCards, type OfficeTone } from '../../../../lib/orders-sheet/view/OfficeCards'
+import { DrawingPagesWindow } from '../../../sales/orders/record/print/DrawingPagesWindow'
 import { PlaceScanCodeWindow } from '../../../sales/orders/record/print/PlaceScanCodeWindow'
 import { PrintStartWindow } from '../../../sales/orders/record/print/PrintStartWindow'
 import type { DeskRead } from '../api'
@@ -65,6 +66,8 @@ export interface DesignDeskModel {
   /** gh-s1-ask-links (glitch hunt E1): the design ask's link, once, when no e-mail carried it (the portal task only). */
   readonly linkOnce?: string | null
   /** Place the scan code… open on this order. */
+  /** The order whose approved drawing gets its pages said; null or absent: that window is shut. */
+  readonly pages?: string | null
   readonly place: string | null
   /** owb-of-lm1: Print and start the work… open on this order. */
   readonly print?: string | null
@@ -90,6 +93,8 @@ export interface DesignDeskActions {
   onAnswerSend?: () => void
   onAnswerClose?: () => void
   onPlace?: (orderId: string | null) => void
+  /** `saved`: a page was said, so the desk reads again. */
+  onPages?: (orderId: string | null, saved?: boolean) => void
   /** owb-of-lm1: Print and start the work… open on this order (S3's window). */
   onPrint?: (orderId: string | null) => void
   /** owr-s2-5 (O6): Mockup — the order's picture big; null closes it. */
@@ -347,7 +352,7 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
         <div className="fw-desk-side">
           {read.floor.length > 0 ? floorCard : null}
           <WayCard rows={way} words={side} busy={model.takingBack ?? null} onTakeBack={(waits) => actions?.onTakeBack?.(waits)} />
-          <YesCard done={yes.done} codes={yes.codes} words={side} mayPlace={model.mayPlace} prints={prints} onPlace={(id) => actions?.onPlace?.(id)} onPrint={(id) => actions?.onPrint?.(id)} />
+          <YesCard done={yes.done} codes={yes.codes} words={side} mayPlace={model.mayPlace} prints={prints} onPlace={(id) => actions?.onPlace?.(id)} onPages={(id) => actions?.onPages?.(id)} onPrint={(id) => actions?.onPrint?.(id)} />
           {read.floor.length === 0 ? floorCard : null}
         </div>
       </div>
@@ -369,6 +374,7 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
       {/* A card's files: look, save one or all. */}
       {model.files ? <FilesWindow title={model.files.work.subject ?? model.files.work.number ?? t('asked.newOrder')} files={filesOf(model.files.work)} uploads={[]} door={model.fileDoor ?? {}} addHeld={null} filesInOrder={model.files.work.fileCount} start={model.files.start} onClose={() => actions?.onFiles?.(null)} /> : null}
       {/* S3's windows (the base's stubs, L10): where the scan code sits on each design page · Print and start the work. */}
+      <DrawingPagesWindow open={typeof model.pages === 'string'} orderId={model.pages ?? ''} onClose={(saved) => actions?.onPages?.(null, saved)} />
       {model.companyId ? <PlaceScanCodeWindow open={model.place !== null} onClose={() => actions?.onPlace?.(null)} companyId={model.companyId} orderId={model.place ?? ''} /> : null}
       {model.companyId && prints ? <PrintStartWindow open={(model.print ?? null) !== null} onClose={() => actions?.onPrint?.(null)} companyId={model.companyId} orderId={model.print ?? ''} /> : null}
       {/* owr-s2-5 (O6): Mockup — the order's picture big (lib/record-picture's ONE viewer), the order's page beside it. */}

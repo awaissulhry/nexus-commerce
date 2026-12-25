@@ -24,7 +24,7 @@ import { MovesView } from './view/MovesView'
 import { readPostedLedger, waitingAdjustments, whyFigure, type WaitingAdjustment, type Why } from '../stock/depth/api'
 import { DEPTH_NAMESPACE } from '../stock/depth/model'
 import { wallOf } from '../stock/daily/model'
-import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 const PAGE = 500
 
@@ -200,7 +200,7 @@ function MovesContainer() {
     {
       companyId: session.company?.id ?? null,
       approvers: session.permissions.includes('approvals.view'),
-      today: wallOf(Date.now(), SERVER_DAY_ZONE).day,
+      today: wallOf(Date.now(), pageTimeZone()).day,
       onWaiting: (asked) => {
         setWaitingNotice(asked)
         loadWaiting()

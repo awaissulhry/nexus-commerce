@@ -9,6 +9,7 @@ import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
 import { printPdf } from '../../../../../lib/print-pdf'
 import type { Words } from '../../model'
 import { PieceMessages, said, usePieceWords } from '../../view/parts'
+import '../../../_shared/people.css'
 
 /** SCR-158-statement — the statement tab's view model. */
 export interface StatementPdfModel {

@@ -73,24 +73,24 @@ function Efficiency({ model, actions }: { model: EfficiencyModel; actions?: Effi
     const mark = (lane: Lane, field: string) => latest.current.model.marks[markKey(laneKey(lane), field)]
     const LaneCell = ({ data }: ICellRendererParams<Lane>) =>
       data ? (
-        <span className="fw-pp-two">
-          <span className="fw-pp-code">{data.code}</span>
-          <span className="fw-pp-sub">{data.name}</span>
+        <span className="fw-pparam-two">
+          <span className="fw-pparam-code">{data.code}</span>
+          <span className="fw-pparam-sub">{data.name}</span>
         </span>
       ) : null
     const KindCell = ({ data }: ICellRendererParams<Lane>) => (data ? <span>{data.kind === 'LINE' ? t('pp.lane.line') : t('pp.lane.workCentre', { kind: data.workCentreKind ? t(`pp.wcKind.${data.workCentreKind}`) : t('pp.lane.workshop') })}</span> : null)
     const PctCell = ({ data }: ICellRendererParams<Lane>) =>
       data ? (
-        <span className="fw-pp-cell num">
-          <span className={data.effective.efficiencySource === 'LANE' ? undefined : 'fw-pp-sub'}>{t('pp.pct', { pct: pctOf(data.effective.efficiencyPct, locale) })}</span>
+        <span className="fw-pparam-cell num">
+          <span className={data.effective.efficiencySource === 'LANE' ? undefined : 'fw-pparam-sub'}>{t('pp.pct', { pct: pctOf(data.effective.efficiencyPct, locale) })}</span>
           <SaveMark mark={mark(data, 'plannedEfficiencyPct')} />
         </span>
       ) : null
-    const SourceCell = ({ data }: ICellRendererParams<Lane>) => (data ? <span className="fw-pp-sub">{t(`pp.effSource.${data.effective.efficiencySource}`)}</span> : null)
+    const SourceCell = ({ data }: ICellRendererParams<Lane>) => (data ? <span className="fw-pparam-sub">{t(`pp.effSource.${data.effective.efficiencySource}`)}</span> : null)
     const PeopleCell = ({ data }: ICellRendererParams<Lane>) =>
       data ? (
-        <span className="fw-pp-cell num">
-          <span className={data.effective.peopleSource === 'CAPACITY' ? undefined : 'fw-pp-sub'}>
+        <span className="fw-pparam-cell num">
+          <span className={data.effective.peopleSource === 'CAPACITY' ? undefined : 'fw-pparam-sub'}>
             {data.effective.peopleSource === 'CAPACITY' ? t(data.kind === 'LINE' ? 'pp.people.planned' : 'pp.units.planned', { count: data.effective.people }) : t('pp.people.stations', { count: data.effective.people })}
           </span>
           <SaveMark mark={mark(data, 'people')} />
@@ -98,13 +98,13 @@ function Efficiency({ model, actions }: { model: EfficiencyModel; actions?: Effi
       ) : null
     const ActualCell = ({ data }: ICellRendererParams<Lane>) => {
       if (!data) return null
-      if (data.actual === null) return <span className="fw-pp-sub">{t('pp.actual.none')}</span>
+      if (data.actual === null) return <span className="fw-pparam-sub">{t('pp.actual.none')}</span>
       const last = latestActual(data)
       const values = sparkOf(data)
       return (
-        <span className="fw-pp-spark">
+        <span className="fw-pparam-spark">
           <Sparkline values={values} shape="line" domain={[0, null]} label={t('pp.actual.label', { lane: data.code })} format={(n) => t('pp.pct', { pct: pctOf(String(n), locale) })} emptyLabel={t('pp.actual.empty')} />
-          <span className="fw-pp-sub">{last?.pct ? t('pp.actual.last', { pct: pctOf(last.pct, locale) }) : t('pp.actual.lastNone')}</span>
+          <span className="fw-pparam-sub">{last?.pct ? t('pp.actual.last', { pct: pctOf(last.pct, locale) }) : t('pp.actual.lastNone')}</span>
         </span>
       )
     }
@@ -170,7 +170,7 @@ function Efficiency({ model, actions }: { model: EfficiencyModel; actions?: Effi
     )
 
   return (
-    <section className="fw-pp" aria-label={t('pp.efficiency.title')}>
+    <section className="fw-pparam" aria-label={t('pp.efficiency.title')}>
       <p className="fw-ps-hint">
         {model.lanes
           ? t(model.lanes.defaultEfficiencySource === 'SITE' ? 'pp.efficiency.hintSite' : 'pp.efficiency.hintDefault', { pct: pctOf(model.lanes.defaultEfficiencyPct, locale) })
@@ -205,7 +205,7 @@ function Efficiency({ model, actions }: { model: EfficiencyModel; actions?: Effi
         state={state}
         focusRow={model.focusRow}
       />
-      <p className="fw-pp-later">{t('pp.efficiency.privacy')}</p>
+      <p className="fw-pparam-later">{t('pp.efficiency.privacy')}</p>
       {keysOpen && <KeysDialog keys={ownKeys} selection onClose={() => setKeysOpen(false)} />}
       {bulkOpen && <BulkPctDialog lanes={(rows ?? []).filter((lane) => selected.includes(laneKey(lane)))} busy={model.busy} actions={actions} onClose={() => setBulkOpen(false)} onDone={() => setSelected([])} />}
     </section>
@@ -245,11 +245,11 @@ function BulkPctDialog({ lanes, busy, actions, onClose, onDone }: { lanes: reado
         </>
       }
     >
-      <div className="fw-pp-dialog">
+      <div className="fw-pparam-dialog">
         <Field label={t('pp.col.plannedEfficiencyPct')} hint={t('pp.efficiency.bulkHint')} error={problem}>
           <Input inputMode="decimal" suffix="%" value={value} onChange={(event) => setValue(event.target.value)} />
         </Field>
-        <ul className="fw-pp-names">
+        <ul className="fw-pparam-names">
           {lanes.map((lane) => (
             <li key={laneKey(lane)}>
               {lane.code} · {lane.name}

@@ -3,6 +3,7 @@ import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { BUSINESS_TIME_ZONE, businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { byUrgency, ENDS_SOON_DAYS, QUOTE_GROUP_STATUSES, QUOTE_TERM_GROUPS, QUOTE_URGENT_MAX, quoteUrgencyKey, type QuoteGroupTerm, type QuoteUrgencyFacts } from '@nexus/factory-domain/sales/before-order/groups'
 import { addDays, type QuoteStatus } from '@nexus/factory-domain/sales/quotes/quotes'
+import { ACCEPTED_WITHOUT_ORDER } from './order-wait'
 import type { Reader } from './store'
 // N33: the filter bar above the list.
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
@@ -29,7 +30,6 @@ import { asksOf, choiceOf, dayWhere, filterWhere, numberRange } from '../../../p
  */
 
 const ACCEPTED_WITH_ORDER: Prisma.QuoteWhereInput = { status: 'ACCEPTED', versions: { some: { salesOrders: { some: {} } } } }
-const ACCEPTED_WITHOUT_ORDER: Prisma.QuoteWhereInput = { status: 'ACCEPTED', versions: { none: { salesOrders: { some: {} } } } }
 
 /** B-CQ-010: the where of a `group` term ({} without one), from the domain's status sets. */
 export function quoteGroupWhere(term: QuoteGroupTerm | undefined): Prisma.QuoteWhereInput {

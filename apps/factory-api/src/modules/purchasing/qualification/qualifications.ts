@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { dayOf } from '@nexus/factory-domain/files/expiry/rules'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
@@ -34,6 +34,7 @@ import { serverClock } from '../../../core/time'
 import { officeContextOf, type Reader } from '../store'
 import { peopleNames, readSupplier, type SupplierRow } from '../suppliers-depth/store'
 import { questionnaireFilesOf, vaultFilesOf } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Supplier and subcontractor qualification (B-W2b-315; SCM-027, PLN-162; follow-up VN2:02 "Subcontractor qualification reads
@@ -171,8 +172,8 @@ export async function listQualifications(caller: CommandCaller, partyId: string)
   const supplier = await readSupplier(caller, partyId)
   const context = officeContextOf(caller)
   const actor = actorOf(context)
-  const today = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
+    const today = await companyDay(client, supplier.companyId, serverClock.now())
     const rows = (await client.supplierQualification.findMany({ where: { partyId: supplier.id }, select: QUALIFICATION_COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 200 })).filter((row) => can(actor, PARTIES_VIEW, { companyId: row.companyId, partyId: supplier.id }))
     const operationIds = [...new Set(rows.flatMap((row) => row.operationIds))]
     const operations = operationIds.length === 0 ? [] : await client.operation.findMany({ where: { id: { in: operationIds } }, select: { id: true, code: true, name: true } })
@@ -382,7 +383,7 @@ export interface DecideBody {
 export async function decideQualification(caller: CommandCaller, partyId: string, qualificationId: string, body: DecideBody, idempotencyKey?: string) {
   const { row } = await seenQualification(caller, partyId, qualificationId)
   const context = officeContextOf(caller)
-  const today = businessDate(serverClock.now())
+  const today = await caller.withClient((client) => companyDay(client, row.companyId, serverClock.now()))
   const validFrom = body.validFrom !== undefined ? body.validFrom : row.validFrom ? dayOf(row.validFrom) : body.decision === 'REFUSED' ? null : today
   const validUntil = body.validUntil !== undefined ? body.validUntil : row.validUntil ? dayOf(row.validUntil) : null
   const conditions = body.decision === 'CONDITIONAL' ? wordsOf(body.conditions) : null

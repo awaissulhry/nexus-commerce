@@ -343,7 +343,7 @@ export async function openInCommand(tools: CommandTools, context: OfficeContext,
   const p = plan!
   if (!mayOn(context, SALES_SERVICE_MANAGE, p)) throw new NotFoundError('Customer not found.')
   const id = newId()
-  const number = await allocateNumber(tools, { companyId: p.companyId, kind: SERVICE_NUMBER_KIND }, { type: SERVICE_CASE_RECORD, id, date: businessDate(now) })
+  const number = await allocateNumber(tools, { companyId: p.companyId, kind: SERVICE_NUMBER_KIND }, { type: SERVICE_CASE_RECORD, id })
   const g = p.garment
   await tx.serviceCase.create({
     data: {

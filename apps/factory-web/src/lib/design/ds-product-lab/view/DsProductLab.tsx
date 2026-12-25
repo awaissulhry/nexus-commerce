@@ -49,8 +49,8 @@ export function DsProductLab({ model }: { model: DsProductLabModel }) {
 
 function Section({ title, note, children }: { title: string; note: string; children: ReactNode }) {
   return (
-    <Card padded header={title} className="fw-dpl-card">
-      <p className="fw-dpl-note">{note}</p>
+    <Card padded header={title} className="fw-dprodlab-card">
+      <p className="fw-dprodlab-note">{note}</p>
       {children}
     </Card>
   )
@@ -61,7 +61,7 @@ function Lab({ model }: { model: DsProductLabModel }) {
   const show = model.show ?? 'all'
   const on = (part: NonNullable<DsProductLabModel['show']>) => show === 'all' || show === part
   return (
-    <main id="main-content" className="fw-dpl">
+    <main id="main-content" className="fw-dprodlab">
       <PageHeader title={t('title')} subtitle={t('subtitle')} />
       {on('compare') ? (
         <Section title={t('section.compare')} note={t('section.compareNote')}>
@@ -137,7 +137,7 @@ function CompareParts({ mode }: { mode: 'changes' | 'same' | 'decided' }) {
     [mode, n, t],
   )
   return (
-    <div className="fw-dpl-stack">
+    <div className="fw-dprodlab-stack">
       <VersionCompare
         before={{ label: t('compare.rev3'), note: t('compare.rev3Note') }}
         after={{ label: t('compare.rev4'), note: t('compare.rev4Note') }}
@@ -218,7 +218,7 @@ function RuleParts({ mode }: { mode: 'approval' | 'incomplete' | 'offline' | 're
   const lead = options ? t('rules.optionsLead') : t('rules.lead')
   const outcome = options ? t('rules.optionsOutcome') : null
   return (
-    <div className="fw-dpl-stack">
+    <div className="fw-dprodlab-stack">
       <RuleBuilder
         label={options ? t('rules.optionsLabel') : t('rules.label')}
         fields={fields}
@@ -241,7 +241,7 @@ function RuleParts({ mode }: { mode: 'approval' | 'incomplete' | 'offline' | 're
         locale={n.intl}
         labels={ds.ruleBuilder}
       />
-      <p className="fw-dpl-status" role="status">
+      <p className="fw-dprodlab-status" role="status">
         {saved ? t('rules.saved', { rule: saved }) : ''}
       </p>
     </div>
@@ -314,9 +314,9 @@ function SizeParts({ mode }: { mode: 'spec' | 'missing' | 'released' }) {
     setFilling(false)
   }
   return (
-    <div className="fw-dpl-stack">
+    <div className="fw-dprodlab-stack">
       {held ? <Banner tone="info" title={held} /> : null}
-      <div className="fw-dpl-grid-box" role="region" aria-label={t('sizes.grid')}>
+      <div className="fw-dprodlab-grid-box" role="region" aria-label={t('sizes.grid')}>
         <NexusGrid<PomRow>
           {...SHEET_GRID_OPTIONS}
           rowData={rows}
@@ -326,9 +326,9 @@ function SizeParts({ mode }: { mode: 'spec' | 'missing' | 'released' }) {
           domLayout="autoHeight"
         />
       </div>
-      <p className="fw-dpl-note">{t('sizes.hint')}</p>
-      <div className="fw-dpl-row">
-        <label className="fw-dpl-label" htmlFor="fw-dpl-fill-row">
+      <p className="fw-dprodlab-note">{t('sizes.hint')}</p>
+      <div className="fw-dprodlab-row">
+        <label className="fw-dprodlab-label" htmlFor="fw-dpl-fill-row">
           {t('sizes.fillRow')}
         </label>
         <Select id="fw-dpl-fill-row" size="sm" value={fillRow} onChange={(event) => setFillRow(event.target.value)}>
@@ -342,7 +342,7 @@ function SizeParts({ mode }: { mode: 'spec' | 'missing' | 'released' }) {
           <Wand2 size={13} aria-hidden /> {t('sizes.fillOpen')}
         </Button>
       </div>
-      <p className="fw-dpl-status" role="status">
+      <p className="fw-dprodlab-status" role="status">
         {status}
       </p>
       {released ? (
@@ -392,22 +392,22 @@ function ZoneParts({ mode }: { mode: 'all' | 'held' | 'heat' }) {
     { zone: 'ZIP', text: t('zones.seam') },
   ]
   const heatMap = (
-    <div className="fw-dpl-part">
-      <span className="fw-dpl-label">{t('zones.heat')}</span>
+    <div className="fw-dprodlab-part">
+      <span className="fw-dprodlab-label">{t('zones.heat')}</span>
       <GarmentZoneMap zones={zones} value={null} readOnly label={t('zones.heatLabel')} marks={heat} labels={{ ...ds.garmentZoneMap, marks: t('zones.heatLabel'), marksValue: t('zones.heatValue') }} />
     </div>
   )
-  if (mode === 'heat') return <div className="fw-dpl-zones">{heatMap}</div>
+  if (mode === 'heat') return <div className="fw-dprodlab-zones">{heatMap}</div>
   return (
-    <div className="fw-dpl-zones">
-      <div className="fw-dpl-part">
-        <span className="fw-dpl-label">{t('zones.pick')}</span>
+    <div className="fw-dprodlab-zones">
+      <div className="fw-dprodlab-part">
+        <span className="fw-dprodlab-label">{t('zones.pick')}</span>
         <GarmentZoneMap zones={zones} value={picked} onChange={setPicked} label={t('zones.pickLabel')} heldReason={mode === 'held' ? t('zones.held') : null} labels={ds.garmentZoneMap} />
       </div>
       {mode === 'all' ? heatMap : null}
       {mode === 'all' ? (
-        <div className="fw-dpl-part">
-          <span className="fw-dpl-label">{t('zones.risk')}</span>
+        <div className="fw-dprodlab-part">
+          <span className="fw-dprodlab-label">{t('zones.risk')}</span>
           <GarmentZoneMap zones={zones} value={null} readOnly compact label={t('zones.riskLabel')} marks={risk} labels={{ ...ds.garmentZoneMap, marks: t('zones.riskLabel'), marksValue: t('zones.riskValue') }} />
         </div>
       ) : null}

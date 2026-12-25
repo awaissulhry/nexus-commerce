@@ -73,17 +73,17 @@ function Labels({ model, actions }: { model: LabelsListModel; actions?: LabelsLi
   const columns = useMemo<ColDef<LabelTemplate>[]>(() => {
     const LabelCell = ({ data }: ICellRendererParams<LabelTemplate>) =>
       data ? (
-        <span className="fw-q-cell">
-          <Link className="fw-q-name fw-q-code" href={labelHref(model.prefix, data.id)} tabIndex={-1}>
+        <span className="fw-q-cell fw-lb-cell">
+          <Link className="fw-q-name fw-q-code" href={labelHref(model.prefix, data.id)} tabIndex={-1} title={t('list.codeRevision', { code: data.code, revision: data.revision })}>
             {t('list.codeRevision', { code: data.code, revision: data.revision })}
           </Link>
-          <span className="fw-q-hint">{data.name}</span>
+          <span className="fw-q-hint" title={data.name}>{data.name}</span>
         </span>
       ) : null
     const StyleCell = ({ data }: ICellRendererParams<LabelTemplate>) =>
       data ? (
         data.style ? (
-          <span className="fw-q-cell">
+          <span className="fw-q-cell fw-lb-cell">
             {can.styles ? (
               <Link className="fw-q-link fw-q-code" href={`${model.prefix}/products/styles/${encodeURIComponent(data.style.id)}?tab=compliance`} tabIndex={-1}>
                 {data.style.code}
@@ -91,12 +91,12 @@ function Labels({ model, actions }: { model: LabelsListModel; actions?: LabelsLi
             ) : (
               <span className="fw-q-code">{data.style.code}</span>
             )}
-            <span className="fw-q-hint">{classWords(data.style) ?? t('list.notPpe')}</span>
+            <span className="fw-q-hint" title={classWords(data.style) ?? undefined}>{classWords(data.style) ?? t('list.notPpe')}</span>
           </span>
         ) : (
-          <span className="fw-q-cell">
+          <span className="fw-q-cell fw-lb-cell">
             <Tag tone="neutral">{t('list.shared')}</Tag>
-            <span className="fw-q-hint">{t('list.sharedHint')}</span>
+            <span className="fw-q-hint" title={t('list.sharedHint')}>{t('list.sharedHint')}</span>
           </span>
         )
       ) : null

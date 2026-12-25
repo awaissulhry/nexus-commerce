@@ -205,8 +205,8 @@ function ContentTab({ model, record, actions }: { model: RecordModel; record: Re
   const { row } = record
 
   return (
-    <div className="fw-dc-content">
-      <div className="fw-dc-stack">
+    <div className="fw-decl-content">
+      <div className="fw-decl-stack">
         {/* owr-b-22b (B3; brief owr-b-22): the document's facts that left the band — its style, its origin and its translation in every
             state (the band flags it only while it waits) — head Content. */}
         <Card padded>
@@ -233,9 +233,9 @@ function ContentTab({ model, record, actions }: { model: RecordModel; record: Re
               ) : undefined
             }
           >
-            {record.stale.parts.length > 0 && <p className="fw-dc-p">{t('content.staleParts', { list: record.stale.parts.join(', ') })}</p>}
-            {record.stale.lists?.positions && <p className="fw-dc-p">{t('content.staleProtectors')}</p>}
-            {record.stale.lists?.spares && <p className="fw-dc-p">{t('content.staleSpares')}</p>}
+            {record.stale.parts.length > 0 && <p className="fw-decl-p">{t('content.staleParts', { list: record.stale.parts.join(', ') })}</p>}
+            {record.stale.lists?.positions && <p className="fw-decl-p">{t('content.staleProtectors')}</p>}
+            {record.stale.lists?.spares && <p className="fw-decl-p">{t('content.staleSpares')}</p>}
           </Banner>
         )}
         <ProblemList problems={record.problems} kind={record.kind} />
@@ -250,7 +250,7 @@ function ContentTab({ model, record, actions }: { model: RecordModel; record: Re
                 { label: t('content.maker'), value: `${row.maker.name} · ${row.maker.address}` },
                 { label: t('content.certificate'), value: row.certificate?.number ?? '—' },
                 // owr-gh-s2-nl-compliance (V04-P05): a standard's number never breaks at its hyphen ("EN 1621-" / "1:2012"): each one
-                // is kept whole (.fw-dc-keep); the line breaks only after a comma.
+                // is kept whole (.fw-decl-keep); the line breaks only after a comma.
                 {
                   label: t('content.standards'),
                   value:
@@ -258,7 +258,7 @@ function ContentTab({ model, record, actions }: { model: RecordModel; record: Re
                       ? row.standards.map((standard, index) => (
                           <Fragment key={`${index}:${standard}`}>
                             {index > 0 ? ', ' : null}
-                            <span className="fw-dc-keep">{standard}</span>
+                            <span className="fw-decl-keep">{standard}</span>
                           </Fragment>
                         ))
                       : '—',
@@ -280,27 +280,27 @@ function ContentTab({ model, record, actions }: { model: RecordModel; record: Re
               )
             }
           >
-            {record.template && <p className="fw-dc-muted">{t('content.template', { template: record.template })}</p>}
+            {record.template && <p className="fw-decl-muted">{t('content.template', { template: record.template })}</p>}
             {record.parts.length === 0 ? (
               <EmptyState title={t('content.noParts')} />
             ) : (
-              <ol className="fw-dc-points">
+              <ol className="fw-decl-points">
                 {record.parts.map((part) => (
-                  <li key={part.id} className={part.open ? 'fw-dc-point is-open' : 'fw-dc-point'}>
-                    <span className="fw-dc-pointhead">
+                  <li key={part.id} className={part.open ? 'fw-decl-point is-open' : 'fw-decl-point'}>
+                    <span className="fw-decl-pointhead">
                       <b>{leaflet ? t(`section.${part.id}`) : t('part.point', { id: part.id })}</b>
-                      <span className="fw-dc-muted">{leaflet ? t(part.law.startsWith('art.') ? 'part.article' : 'part.annexII', { point: part.law }) : t('part.annexIX', { point: part.law })}</span>
+                      <span className="fw-decl-muted">{leaflet ? t(part.law.startsWith('art.') ? 'part.article' : 'part.annexII', { point: part.law }) : t('part.annexIX', { point: part.law })}</span>
                       <SourceTag source={part.source} prefix={model.prefix} showLabel />
                     </span>
                     {draft ? (
                       <Textarea aria-label={leaflet ? t(`section.${part.id}`) : t('part.point', { id: part.id })} value={draft.parts[part.id] ?? ''} rows={part.text.length > 220 ? 5 : 3} maxLength={4000} onChange={(event) => actions?.onDraft?.({ ...draft, parts: { ...draft.parts, [part.id]: event.target.value } })} />
                     ) : (
-                      <span className="fw-dc-pointtext">{part.text}</span>
+                      <span className="fw-decl-pointtext">{part.text}</span>
                     )}
                     {part.values.length > 0 && (
-                      <span className="fw-dc-values" aria-label={t('content.values')}>
+                      <span className="fw-decl-values" aria-label={t('content.values')}>
                         {part.values.map((value, index) => (
-                          <span key={`${value.field}-${index}`} className="fw-dc-value">
+                          <span key={`${value.field}-${index}`} className="fw-decl-value">
                     <SourceTag source={value.source} value={value.value} prefix={model.prefix} />
                     <span>{value.value}</span>
                   </span>
@@ -312,9 +312,9 @@ function ContentTab({ model, record, actions }: { model: RecordModel; record: Re
               </ol>
             )}
             {draft && hasSignatory(record) && (
-              <fieldset className="fw-dc-fieldset">
+              <fieldset className="fw-decl-fieldset">
                 <legend>{t('content.signatory')}</legend>
-                <div className="fw-dc-formgrid">
+                <div className="fw-decl-formgrid">
                   <Field label={t('content.signedByName')}>
                     <Input value={draft.signedByName} maxLength={200} onChange={(event) => actions?.onDraft?.({ ...draft, signedByName: event.target.value })} />
                   </Field>
@@ -336,7 +336,7 @@ function ContentTab({ model, record, actions }: { model: RecordModel; record: Re
               </Field>
             )}
             {!draft && hasSignatory(record) && (
-              <p className="fw-dc-muted">{row.signedByName ? t('content.signedAs', { name: row.signedByName, role: row.signedByFunction ?? '—', place: row.signedPlace ?? '—', date: day(row.signedOn) }) : t('content.noSignatory')}</p>
+              <p className="fw-decl-muted">{row.signedByName ? t('content.signedAs', { name: row.signedByName, role: row.signedByFunction ?? '—', place: row.signedPlace ?? '—', date: day(row.signedOn) }) : t('content.noSignatory')}</p>
             )}
             {draft && (
               <EditModeBar
@@ -365,7 +365,7 @@ function ProtectorsPart({ record }: { record: RecordDoc }) {
   return (
     <Section id="fw-dc-protectors" title={t('protectors.title')} sub={t('protectors.sub')}>
       {record.positions.length === 0 ? (
-        <p className="fw-dc-muted">{t('protectors.none')}</p>
+        <p className="fw-decl-muted">{t('protectors.none')}</p>
       ) : (
         <SummaryTable
           label={t('protectors.title')}
@@ -377,9 +377,9 @@ function ProtectorsPart({ record }: { record: RecordDoc }) {
           }))}
         />
       )}
-      <h3 className="fw-dc-h3">{t('spares.title')}</h3>
+      <h3 className="fw-decl-h3">{t('spares.title')}</h3>
       {record.spares.length === 0 ? (
-        <p className="fw-dc-muted">{t('spares.none')}</p>
+        <p className="fw-decl-muted">{t('spares.none')}</p>
       ) : (
         <SummaryTable
           label={t('spares.title')}
@@ -402,13 +402,13 @@ function PreviewPanel({ model, record, actions }: { model: RecordModel; record: 
   const preview = model.preview
   const shown = record.family.find((entry) => entry.id === preview?.documentId) ?? null
   return (
-    <Card padded className="fw-dc-preview">
-      <section aria-labelledby="fw-dc-preview-title" className="fw-dc-stack">
-        <div className="fw-dc-head">
-          <h2 id="fw-dc-preview-title" className="fw-dc-h">
+    <Card padded className="fw-decl-preview">
+      <section aria-labelledby="fw-dc-preview-title" className="fw-decl-stack">
+        <div className="fw-decl-head">
+          <h2 id="fw-dc-preview-title" className="fw-decl-h">
             {t('preview.title')}
           </h2>
-          <Link className="fw-dc-link" href={pdfHref(model.prefix, preview?.documentId ?? record.row.id)} target="_blank" rel="noopener">
+          <Link className="fw-decl-link" href={pdfHref(model.prefix, preview?.documentId ?? record.row.id)} target="_blank" rel="noopener">
             {t('preview.newTab')}
           </Link>
         </div>
@@ -422,9 +422,9 @@ function PreviewPanel({ model, record, actions }: { model: RecordModel; record: 
             options={record.family.map((entry) => ({ value: entry.id, label: entry.language.toUpperCase() }))}
           />
         )}
-        <p className="fw-dc-muted">{record.generated ? t('preview.draftNote') : t('preview.signedNote')}</p>
+        <p className="fw-decl-muted">{record.generated ? t('preview.draftNote') : t('preview.signedNote')}</p>
         {!preview || !preview.pdf || preview.pdf.status === 'loading' ? (
-          <p className="fw-dc-muted" role="status">
+          <p className="fw-decl-muted" role="status">
             <Spinner size={12} /> {t('preview.loading')}
           </p>
         ) : preview.pdf.status === 'error' ? (
@@ -454,7 +454,7 @@ function LanguagesTab({ model, record, actions }: { model: RecordModel; record: 
   const language = useLanguage()
   const translateWhy = translateHeld(record, ['x'], [], false)
   return (
-    <div className="fw-dc-stack">
+    <div className="fw-decl-stack">
       <Section
         id="fw-dc-languages"
         title={t('languages.title')}
@@ -472,11 +472,11 @@ function LanguagesTab({ model, record, actions }: { model: RecordModel; record: 
           rows={record.family.map((entry) => ({
             id: entry.id,
             cells: [
-              <span key="l" className="fw-dc-cell">
-                <Link className="fw-dc-link" href={recordHref(model.prefix, entry.id)}>
+              <span key="l" className="fw-decl-cell">
+                <Link className="fw-decl-link" href={recordHref(model.prefix, entry.id)}>
                   {language(entry.language)}
                 </Link>
-                <span className="fw-dc-muted">{entry.original ? t('grid.original') : t('grid.translation')}</span>
+                <span className="fw-decl-muted">{entry.original ? t('grid.original') : t('grid.translation')}</span>
               </span>,
               <StatusPill key="s" status={entry.status} />,
               entry.translationStatus ? t(`translation.${entry.translationStatus}`) : '—',
@@ -486,7 +486,7 @@ function LanguagesTab({ model, record, actions }: { model: RecordModel; record: 
               entry.id === record.row.id ? (
                 t('languages.thisOne')
               ) : (
-                <Link key="o" className="fw-dc-link" href={`${recordHref(model.prefix, entry.id)}`}>
+                <Link key="o" className="fw-decl-link" href={`${recordHref(model.prefix, entry.id)}`}>
                   {t('languages.open')}
                 </Link>
               ),
@@ -494,8 +494,8 @@ function LanguagesTab({ model, record, actions }: { model: RecordModel; record: 
           }))}
         />
         {record.original && record.row.translationStatus === 'CHECKED' && record.generated && record.row.status === 'DRAFT' && (
-          <p className="fw-dc-row">
-            <span className="fw-dc-muted">{t('languages.checkedNote')}</span>
+          <p className="fw-decl-row">
+            <span className="fw-decl-muted">{t('languages.checkedNote')}</span>
             <Button size="sm" variant="quiet" heldReason={record.may.edit || record.may.check || record.may.withdraw ? null : t('held.generate')} onClick={() => actions?.onBackToTranslator?.(record.row.id, record.row.version)}>
               {t('languages.undoCheck')}
             </Button>
@@ -543,21 +543,21 @@ function BatchesTab({ model, record }: { model: RecordModel; record: RecordDoc }
             label: t('batches.revision', { revision: group.revision, count: group.batches.length }),
             at: group.batches[0]?.firstRecordedAt ?? null,
             detail: (
-              <span className="fw-dc-stack">
-                <span className="fw-dc-muted">{group.documents.map((document) => `${document.number ?? document.language.toUpperCase()} (${t(`status.${document.status}`)})`).join(' · ') || t('batches.noDocuments')}</span>
+              <span className="fw-decl-stack">
+                <span className="fw-decl-muted">{group.documents.map((document) => `${document.number ?? document.language.toUpperCase()} (${t(`status.${document.status}`)})`).join(' · ') || t('batches.noDocuments')}</span>
                 {group.batches.map((batch) => (
-                  <span key={batch.batchNumber} className="fw-dc-row">
-                    <Link className="fw-dc-link" href={`${model.prefix}/compliance/evidence/batch/${encodeURIComponent(batch.batchNumber)}`}>
+                  <span key={batch.batchNumber} className="fw-decl-row">
+                    <Link className="fw-decl-link" href={`${model.prefix}/compliance/evidence/batch/${encodeURIComponent(batch.batchNumber)}`}>
                       {t('batches.batch', { number: batch.batchNumber })}
                     </Link>
-                    <span className="fw-dc-muted">{t('batches.recorded', { date: day(batch.firstRecordedAt) })}</span>
+                    <span className="fw-decl-muted">{t('batches.recorded', { date: day(batch.firstRecordedAt) })}</span>
                     {(batch.shipments ?? []).map((shipment) => (
-                      <span key={shipment.id} className="fw-dc-row">
-                        <Link className="fw-dc-link" href={`${model.prefix}/warehouse/shipments/${encodeURIComponent(shipment.id)}`}>
+                      <span key={shipment.id} className="fw-decl-row">
+                        <Link className="fw-decl-link" href={`${model.prefix}/warehouse/shipments/${encodeURIComponent(shipment.id)}`}>
                           {t('batches.ddt', { number: shipment.number })}
                         </Link>
                         {model.can.shipping && (
-                          <Link className="fw-dc-link" href={packHref(model.prefix, shipment.id)} target="_blank" rel="noopener">
+                          <Link className="fw-decl-link" href={packHref(model.prefix, shipment.id)} target="_blank" rel="noopener">
                             {t('batches.pack')}
                           </Link>
                         )}
@@ -570,7 +570,7 @@ function BatchesTab({ model, record }: { model: RecordModel; record: RecordDoc }
           }))}
         />
       )}
-      <p className="fw-dc-muted">{t('batches.kept')}</p>
+      <p className="fw-decl-muted">{t('batches.kept')}</p>
     </Section>
   )
 }
@@ -584,47 +584,47 @@ function PublicationTab({ model, record, actions }: { model: RecordModel; record
   const address = record.publicAddress
   const shipments = [...new Map(record.batches.flatMap((group) => group.batches.flatMap((batch) => batch.shipments ?? [])).map((shipment) => [shipment.id, shipment])).values()]
   return (
-    <div className="fw-dc-two">
+    <div className="fw-decl-two">
       <Section id="fw-dc-public" title={t('publication.title')} sub={<LawRef law={LAW.docWithGoods} plain={t('law.docWithGoods')} href={LAW.href} labels={ds.lawRef} />}>
         {address ? (
-          <div className="fw-dc-qr">
+          <div className="fw-decl-qr">
             <QrCode value={address} code={formatPublicDocCode(code)} label={t('publication.qr', { style: record.row.style.code })} size={168} labels={{ copy: t('publication.copy'), copied: t('publication.copied'), copyFailed: t('notice.copyFailed', { text: address }), loading: t('common.loading'), tooLong: t('publication.tooLong') }} />
-            <span className="fw-dc-stack">
-              <span className="fw-dc-code">{address}</span>
-              <span className="fw-dc-muted">{record.kind === 'USER_INFORMATION' ? t('publication.leafletAddress') : record.publicLive ? t('publication.live') : t('publication.notLive')}</span>
-              <span className="fw-dc-row">
+            <span className="fw-decl-stack">
+              <span className="fw-decl-code">{address}</span>
+              <span className="fw-decl-muted">{record.kind === 'USER_INFORMATION' ? t('publication.leafletAddress') : record.publicLive ? t('publication.live') : t('publication.notLive')}</span>
+              <span className="fw-decl-row">
                 <Button size="sm" onClick={() => actions?.onCopy?.(address, 'address')}>
                   {t('publication.copy')}
                 </Button>
-                <a className="fw-dc-link" href={address} target="_blank" rel="noopener">
+                <a className="fw-decl-link" href={address} target="_blank" rel="noopener">
                   {t('publication.preview')}
                 </a>
               </span>
             </span>
           </div>
         ) : (
-          <p className="fw-dc-muted">{t('publication.none')}</p>
+          <p className="fw-decl-muted">{t('publication.none')}</p>
         )}
-        <p className="fw-dc-muted">{t('publication.labels')}</p>
-        <Link className="fw-dc-link" href={`${model.prefix}/compliance/labels?q=${encodeURIComponent(record.row.style.code)}`}>
+        <p className="fw-decl-muted">{t('publication.labels')}</p>
+        <Link className="fw-decl-link" href={`${model.prefix}/compliance/labels?q=${encodeURIComponent(record.row.style.code)}`}>
           {t('publication.openLabels')}
         </Link>
-        <p className="fw-dc-muted">{t('publication.portal')}</p>
+        <p className="fw-decl-muted">{t('publication.portal')}</p>
       </Section>
       <Section id="fw-dc-packs-sent" title={t('publication.packsTitle')} sub={t('publication.packsSub')}>
         {shipments.length === 0 ? (
-          <p className="fw-dc-muted">{t('publication.noShipments')}</p>
+          <p className="fw-decl-muted">{t('publication.noShipments')}</p>
         ) : (
-          <ul className="fw-dc-list">
+          <ul className="fw-decl-list">
             {shipments.map((shipment) => (
-              <li key={shipment.id} className="fw-dc-row">
+              <li key={shipment.id} className="fw-decl-row">
                 <span>{t('batches.ddt', { number: shipment.number })}</span>
                 {model.can.shipping ? (
-                  <Link className="fw-dc-link" href={packHref(model.prefix, shipment.id)} target="_blank" rel="noopener">
+                  <Link className="fw-decl-link" href={packHref(model.prefix, shipment.id)} target="_blank" rel="noopener">
                     {t('publication.openPack')}
                   </Link>
                 ) : (
-                  <span className="fw-dc-muted">{t('held.shipping')}</span>
+                  <span className="fw-decl-muted">{t('held.shipping')}</span>
                 )}
               </li>
             ))}
@@ -658,17 +658,17 @@ function IssueDialog({ model, record, actions }: { model: RecordModel; record: R
         </>
       }
     >
-      <div className="fw-dc-form">
+      <div className="fw-decl-form">
         {record.generated ? (
           <>
             <Banner tone="info" title={t('issue.gateTitle')}>
-              <p className="fw-dc-p">{t('issue.gateBody')}</p>
-              <Link className="fw-dc-link" href={`${model.prefix}/products/styles/${encodeURIComponent(record.row.styleId)}?tab=compliance`}>
+              <p className="fw-decl-p">{t('issue.gateBody')}</p>
+              <Link className="fw-decl-link" href={`${model.prefix}/products/styles/${encodeURIComponent(record.row.styleId)}?tab=compliance`}>
                 {t('gate.signedRoute')}
               </Link>
             </Banner>
             <CheckList label={t('issue.review')} checks={checks.map((check) => ({ id: check.id, state: check.state, text: t(check.key, { ...(check.params ?? {}), count: Number(check.params?.count ?? 0) }) }))} />
-            <p className="fw-dc-muted">{t('issue.freeze', { revision: record.row.revision })}</p>
+            <p className="fw-decl-muted">{t('issue.freeze', { revision: record.row.revision })}</p>
           </>
         ) : (
           <Banner tone="success" title={t(held)}>
@@ -702,8 +702,8 @@ function TranslateRecordDialog({ model, record, actions }: { model: RecordModel;
         </>
       }
     >
-      <div className="fw-dc-form">
-        <p className="fw-dc-p">{t('translate.body')}</p>
+      <div className="fw-decl-form">
+        <p className="fw-decl-p">{t('translate.body')}</p>
         <Field label={t('translate.languages')}>
           <MultiSelect ariaLabel={t('translate.languages')} options={options.map((tag) => ({ value: tag, label: language(tag) }))} value={[...model.translateLanguages]} onChange={(next) => actions?.onTranslateChoice?.(next, model.translatePacks)} placeholder={t('new.none')} formatLabel={(value) => value.map((tag) => tag.toUpperCase()).join(', ')} />
         </Field>
@@ -712,7 +712,7 @@ function TranslateRecordDialog({ model, record, actions }: { model: RecordModel;
             <MultiSelect ariaLabel={t('new.packs')} options={markets.map((code) => ({ value: code, label: code }))} value={[...model.translatePacks]} onChange={(next) => actions?.onTranslateChoice?.(model.translateLanguages, next)} placeholder={t('new.none')} />
           </Field>
         )}
-        <p className="fw-dc-muted">{t('translate.check')}</p>
+        <p className="fw-decl-muted">{t('translate.check')}</p>
         {model.problem && <Banner tone="danger" title={t(model.problem.key)} />}
       </div>
     </Modal>
@@ -741,10 +741,10 @@ function WithdrawDialog({ model, record, actions }: { model: RecordModel; record
         </>
       }
     >
-      <div className="fw-dc-form">
-        <p className="fw-dc-p">{t('withdraw.body')}</p>
+      <div className="fw-decl-form">
+        <p className="fw-decl-p">{t('withdraw.body')}</p>
         {translations > 0 && <Banner tone="warning" title={t('withdraw.translations', { count: translations })} />}
-        <p className="fw-dc-muted">{t('withdraw.revision', { revision: record.row.revision, language: record.row.language.toUpperCase() })}</p>
+        <p className="fw-decl-muted">{t('withdraw.revision', { revision: record.row.revision, language: record.row.language.toUpperCase() })}</p>
         <Field label={t('withdraw.reason')} required>
           <Textarea value={model.reason} rows={3} maxLength={500} onChange={(event) => actions?.onReason?.(event.target.value)} />
         </Field>
@@ -775,11 +775,11 @@ function CheckDialog({ model, record, actions }: { model: RecordModel; record: R
         </>
       }
     >
-      <div className="fw-dc-form">
-        <p className="fw-dc-p">{t('checkDialog.body', { original: record.original?.language.toUpperCase() ?? '—' })}</p>
-        <p className="fw-dc-muted">{t('checkDialog.stillDraft')}</p>
+      <div className="fw-decl-form">
+        <p className="fw-decl-p">{t('checkDialog.body', { original: record.original?.language.toUpperCase() ?? '—' })}</p>
+        <p className="fw-decl-muted">{t('checkDialog.stillDraft')}</p>
         {record.original && (
-          <Link className="fw-dc-link" href={recordHref(model.prefix, record.original.id)} target="_blank" rel="noopener">
+          <Link className="fw-decl-link" href={recordHref(model.prefix, record.original.id)} target="_blank" rel="noopener">
             {t('checkDialog.openOriginal')}
           </Link>
         )}
@@ -809,9 +809,9 @@ function RefreshDialog({ model, record, actions }: { model: RecordModel; record:
         </>
       }
     >
-      <div className="fw-dc-form">
-        <p className="fw-dc-p">{t('refresh.body')}</p>
-        {record.stale && record.stale.parts.length > 0 && <p className="fw-dc-muted">{t('content.staleParts', { list: record.stale.parts.join(', ') })}</p>}
+      <div className="fw-decl-form">
+        <p className="fw-decl-p">{t('refresh.body')}</p>
+        {record.stale && record.stale.parts.length > 0 && <p className="fw-decl-muted">{t('content.staleParts', { list: record.stale.parts.join(', ') })}</p>}
         {model.problem && <Banner tone="danger" title={t(model.problem.key)} />}
       </div>
     </Modal>

@@ -6,6 +6,7 @@ import { OPEN_ORDER_STATUSES, SUPPLY_ALERT_STATUSES, UNSENT_ORDER_STATUSES, wors
 import type { CommandTx } from '../../../core/command'
 import { atRiskOf, blocksOf, workLinesOf } from '../expediting/lines'
 import { EVERY_PARTY_MARKER } from '../../quality/wall' // gh-c WS-PU-9: the one marker lives with the quality wall
+import { groupToday } from '../../../core/today'
 
 /**
  * The supply alerts' finders (B-W2b-350; SCM-174 "Supply alerts are daily running"; factory-domain alerts/kinds
@@ -27,7 +28,7 @@ const placeWhere = (rule: RulePlace): Prisma.PurchaseOrderWhereInput => ({ ...(r
 /** PO_CONFIRMED_LATE: purchase orders with an open line confirmed later than needed by at least the rule's days. */
 export async function confirmedLateFindings(tx: CommandTx, rule: RulePlace & { readonly threshold: unknown }, now: Date, only?: readonly string[]): Promise<Finding[]> {
   const { days } = thresholdOf('PO_CONFIRMED_LATE', rule.threshold) as { days: number }
-  const today = businessDate(now)
+  const today = await groupToday(tx, now)
   const read = await workLinesOf(tx, [placeWhere(rule), only ? { id: { in: [...only] } } : {}], today, now)
   const late = read.lines.filter((line) => line.confirmedLaterBy >= days)
   if (late.length === 0) return []

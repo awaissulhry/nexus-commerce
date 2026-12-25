@@ -34,8 +34,8 @@ export function OwingList({ rows, problem, menuOf, mayPrice, onSendList, onRetry
               <b>{row.customer.name}</b>
               <span className="fw-fin-hint">{(row.daysLate ?? 0) > 0 ? t('late.days', { count: row.daysLate! }) : t('owing.notLate')}</span>
             </th>
-            {mayPrice && <td className={row.overdue ? 'is-late' : undefined}>{money(row.overdue, row.currency, locale)}</td>}
-            {mayPrice && <td>{money(row.open, row.currency, locale)}</td>}
+            {mayPrice && <td data-label={t('owing.late')} className={row.overdue ? 'is-late' : undefined}>{money(row.overdue, row.currency, locale)}</td>}
+            {mayPrice && <td data-label={t('owing.open')}>{money(row.open, row.currency, locale)}</td>}
             <td>
               <span className="fw-ivd-acts">
                 <Button size="sm" onClick={() => onSendList?.(row)}>

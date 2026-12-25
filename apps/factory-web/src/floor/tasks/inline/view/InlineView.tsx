@@ -422,7 +422,7 @@ export function InlineView({ model, onAction, onFrame, camera }: InlineViewProps
       const passed = record.results.filter((result) => result.outcome === 'PASS').length
       const failed = record.results.filter((result) => result.outcome === 'FAIL').length
       body = (
-        <div className="fw-in-sign">
+        <div className="fw-inlinec-sign">
           <section className="fw-floor-stack" aria-labelledby="fw-in-sign-title">
             <h2 id="fw-in-sign-title" className="fw-floor-section-title">
               {t(step.outcome === 'APPROVED' ? 'sign.approveTitle' : 'sign.rejectTitle')}
@@ -431,7 +431,7 @@ export function InlineView({ model, onAction, onFrame, camera }: InlineViewProps
             <p className="fw-floor-lead">{record.checks.length > 0 ? t('sign.results', { passed, failed }) : t('sign.noPlan')}</p>
             <Notice notice={model.notice ?? null} refusal={refusal} t={shared} />
           </section>
-          <div className="fw-in-sign-pin">
+          <div className="fw-inlinec-sign-pin">
             <PinSignBlock
               meaning={step.outcome === 'APPROVED' ? t('sign.approveMeaning', { number: record.workOrder?.number ?? '', operation: operationWords(record, t) }) : t('sign.rejectMeaning', { number: record.workOrder?.number ?? '' })}
               signer={{ name: model.signer ?? '', detail: t('sign.detail') }}
@@ -580,7 +580,7 @@ export function InlineView({ model, onAction, onFrame, camera }: InlineViewProps
                   {t('roving.colour')}
                 </h2>
                 <p className="fw-floor-muted">{t('roving.suggested', { colour: t(`colourWord.${suggested}`) })}</p>
-                <div className="fw-in-colours" role="group" aria-label={t('roving.colour')}>
+                <div className="fw-inlinec-colours" role="group" aria-label={t('roving.colour')}>
                   {ROVING_COLOURS.map((option) => {
                     const why = colourHeld(option, { defectivePieces: draft.defective, critical })
                     return (
@@ -638,7 +638,7 @@ export function InlineView({ model, onAction, onFrame, camera }: InlineViewProps
       actions = [{ label: shared('action.back'), icon: <ArrowLeft />, onPress: () => send({ type: 'back' }), variant: 'secondary' }, next]
       body = (
         <>
-          <p className="fw-in-subject">
+          <p className="fw-inlinec-subject">
             <span className="fw-floor-card-code">{card.bundle.code}</span> · {t('eol.subject', { defective: draft.defective, pieces: card.bundle.quantity })}
             {operation ? ` · ${t('eol.to', { operation: `${t('opCode', { seq: operation.seq, code: operation.code })} ${operation.name}` })}` : ''}
           </p>
@@ -693,7 +693,7 @@ export function InlineView({ model, onAction, onFrame, camera }: InlineViewProps
 
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} actions={actions ? <FloorActionBar label={t('title')} actions={actions} /> : null}>
-      <div className="fw-floor-stack fw-in" id="fw-in-flash">
+      <div className="fw-floor-stack fw-inlinec" id="fw-in-flash">
         {header ? <LineHeader line={model.line} dhu={model.dhu} asOf={model.dhuAsOf ?? null} t={t} number={number} time={time} /> : null}
         {step.kind === 'kinds' || step.kind === 'scan' ? <DoneStrip done={model.done ?? null} t={t} number={number} /> : null}
         {body}
@@ -923,11 +923,11 @@ function DoneStrip({ done, t, number }: { done: DoneLine | null; t: Translate; n
   if (!done) return null
   const tone = done.problem ? 'warning' : 'success'
   return (
-    <div className="fw-floor-notice fw-in-done" role="status" data-tone={tone}>
+    <div className="fw-floor-notice fw-inlinec-done" role="status" data-tone={tone}>
       <span className="fw-floor-inline-icon" aria-hidden="true">
         {done.problem ? <Undo2 /> : <CircleCheckBig />}
       </span>
-      <span className="fw-in-done-text">
+      <span className="fw-inlinec-done-text">
         {t(`done.${done.kind}`, { code: done.code, pieces: done.pieces !== undefined ? number(done.pieces) : '', count: done.pieces ?? 0, operation: done.operation ?? '', colour: done.colour ? t(`colourWord.${done.colour}`) : '' })}
         {done.problem ? ` ${isKnownRefusal(done.problem) ? t(`refusal.${done.problem}.message`) : t('done.reworkNotOpened')}` : ''}
       </span>

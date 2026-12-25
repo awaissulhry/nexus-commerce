@@ -1,6 +1,7 @@
 import type { AskedProduct } from '../../../../record-panels/protection/view/ManyProtection'
 import type { ReactNode } from 'react'
 import type { ProductRow, StyleRow } from '../api'
+import { PROTECTION_GROUPS, protectionGroup } from '@nexus/factory-domain/product/styles/protects-by-name'
 import { storeUrl } from '../../../../record-panels/store'
 import type { LooksState } from '../gallery/gallery-model'
 import { moneyText, viewOf, type Grains, type StyleAbilities, type StyleListView } from '../model'
@@ -200,6 +201,20 @@ export function sizesWords(row: Pick<ProductRow, 'sizes' | 'mtmAllowed'> & { rea
 }
 
 /** Protection: "Not said yet", "CE AA" (the class of a PPE product), "No class" (owr-s4-f11 W9: P prod.js:52), or none for a product that is not PPE. */
+/** A product as "Does it protect the rider?" asks about it. */
+export const askedOf = (row: Pick<ProductRow, 'id' | 'code' | 'name' | 'ppeCategory' | 'productType' | 'alsoCalled'>): AskedProduct => ({
+  id: row.id,
+  code: row.code,
+  name: row.alsoCalled ? `${row.name} (${row.alsoCalled})` : row.name,
+  began: row.ppeCategory === 'NOT_PPE',
+  group: protectionGroup({ productType: row.productType, name: row.name, description: row.alsoCalled ?? null }),
+})
+/**
+ * Those that are asked together: riding clothing, then protectors, boots and what else protects by its words, then what nobody can tell from its
+ * name, and last what is surely harmless. One answer fits each window, and only the harmless ones stand ticked for a "no".
+ */
+export const askedFirst = (products: readonly AskedProduct[]): AskedProduct[] =>
+  PROTECTION_GROUPS.map((group) => products.filter((product) => product.group === group)).find((together) => together.length > 0) ?? []
 export const waitsForWord = (words: ListWords): boolean => 'key' in words && (words.key === 'list.protection.noClass' || words.key === 'list.protection.notSaid')
 export function protectionWords(row: Pick<ProductRow, 'ppeCategory' | 'ppeClass' | 'protectionSaid'>): ListWords | null {
   if (!row.protectionSaid) return { key: 'list.protection.notSaid' }
@@ -312,6 +327,8 @@ export interface StylesListActions {
   onDismissNotice?: () => void
   /** "Does it protect the rider?" for the ticked products nobody spoke about yet: the window with their names. */
   onProtection?: (products: readonly AskedProduct[]) => void
+  /** "Bring in your shop's products…"; absent: not this person's. */
+  onShop?: () => void
   /** B-W2b-237: Set season on the selected styles (null clears it); the pop-up closing clears the outcome. */
   onSetSeason?: (ids: string[], season: string | null) => Promise<void>
   onSeasonClosed?: () => void

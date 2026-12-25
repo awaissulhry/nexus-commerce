@@ -395,6 +395,7 @@ function AddRequirementDialog({ state, actions }: { state: GatesState; actions?:
     >
       <div className="fw-rm-form">
         <SegmentedControl
+          wrap
           size="sm"
           ariaLabel={t('add.way')}
           value={add.way}

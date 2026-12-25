@@ -201,7 +201,8 @@
       "reasonCode": "That reason is not on the write-off list any more. Pick another.",
       "note": "This reason needs a note.",
       "notInStock": "This stock is not there any more. Close and read the figures again.",
-      "forbidden": "Your role may not write off stock here."
+      "forbidden": "Your role may not write off stock here.",
+      "which": "Several garments of this size wait there. Say which one it is. Nothing was written off."
     },
     "keys": "⌘↵ posts",
     "severity": "How serious it is",

@@ -1,9 +1,12 @@
+import { inflateRawSync } from 'node:zlib'
 import { parse } from 'csv-parse/sync'
 import ExcelJS from 'exceljs'
 import type { Issue } from '@nexus/factory-domain/core/errors'
 import { foldWord, type RawCell } from '@nexus/factory-domain/imports/cells'
 import { IMPORT_LIMITS, SHEET_TYPES, type CsvEncoding } from '@nexus/factory-domain/imports/job'
+import type { ImportFile } from '@nexus/factory-domain/imports/importer'
 import { isBlankRow, type SheetRow } from '@nexus/factory-domain/imports/plan'
+import { ZIP_TYPES } from '@nexus/factory-domain/files/design'
 
 /**
  * Reading an uploaded sheet (plan A1 W0-22 "CSV and XLSX readers"; feature PLT-176) into its header row and data rows,
@@ -30,6 +33,8 @@ export interface SheetOptions {
   readonly encoding?: CsvEncoding | null
   /** The most data rows (the importer's maxRows). */
   readonly maxRows: number
+  /** How another program writes the importer's file: its sheet, a ZIP of workbooks, more columns (ImportFile). */
+  readonly file?: Pick<ImportFile, 'sheet' | 'zip' | 'maxColumns'> | null
 }
 
 export interface ReadSheet {
@@ -58,7 +63,7 @@ const problem = (message: string, path = 'file'): SheetError => new SheetError([
 export async function readSheet(bytes: Buffer, options: SheetOptions): Promise<ReadSheet> {
   if (bytes.length > IMPORT_LIMITS.maxBytes) throw problem(`The sheet is larger than ${IMPORT_LIMITS.maxBytes / 1_048_576} MiB; split it into smaller sheets.`)
   const type = options.contentType.split(';')[0]!.trim().toLowerCase()
-  const read = type === SHEET_TYPES.xlsx ? await readWorkbook(bytes, options) : readCsv(bytes, options)
+  const read = ZIP_TYPES.includes(type) && options.file?.zip ? await readParts(bytes, options) : type === SHEET_TYPES.xlsx ? await readWorkbook(bytes, options) : readCsv(bytes, options)
   return finish(read, options)
 }
 
@@ -70,11 +75,12 @@ function finish(read: Omit<ReadSheet, 'headers' | 'rows'> & { readonly all: read
   const header = all[start]!
   const headers = header.cells.map(headerText)
   while (headers.length > 0 && headers[headers.length - 1] === '') headers.pop()
-  if (headers.length > IMPORT_LIMITS.maxColumns) throw problem(`The sheet has more than ${IMPORT_LIMITS.maxColumns} columns.`)
+  const most = options.file?.maxColumns ?? IMPORT_LIMITS.maxColumns
+  if (headers.length > most) throw problem(`The sheet has more than ${most} columns.`)
   const rows = all.slice(start + 1).filter((row) => !isBlankRow(row))
   if (rows.length === 0) throw problem('The sheet has a header row but no rows of data.')
   if (rows.length > options.maxRows) throw problem(`The sheet has ${rows.length} rows of data; this import takes at most ${options.maxRows}. Split it into smaller sheets.`)
-  if (rows.some((row) => row.cells.length > IMPORT_LIMITS.maxColumns)) throw problem(`The sheet has more than ${IMPORT_LIMITS.maxColumns} columns.`)
+  if (rows.some((row) => row.cells.length > most)) throw problem(`The sheet has more than ${most} columns.`)
   return { ...rest, headers, rows }
 }
 
@@ -140,6 +146,11 @@ function readCsv(bytes: Buffer, options: SheetOptions) {
 interface ZipEntry {
   readonly name: string
   readonly unpackedBytes: number
+  readonly packedBytes: number
+  /** 0: as it is, 8: deflated; another way is not read. */
+  readonly method: number
+  /** Where its own header stands. */
+  readonly at: number
 }
 
 /** The entries of a zip file from its central directory (no unpacking), or null when it is not a zip that can be read. */
@@ -165,7 +176,7 @@ export function zipEntries(bytes: Buffer): ZipEntry[] | null {
     const extraLength = bytes.readUInt16LE(at + 30)
     const commentLength = bytes.readUInt16LE(at + 32)
     if (unpackedBytes === 0xffffffff || at + 46 + nameLength > bytes.length) return null
-    entries.push({ name: bytes.toString('utf8', at + 46, at + 46 + nameLength), unpackedBytes })
+    entries.push({ name: bytes.toString('utf8', at + 46, at + 46 + nameLength), unpackedBytes, packedBytes: bytes.readUInt32LE(at + 20), method: bytes.readUInt16LE(at + 10), at: bytes.readUInt32LE(at + 42) })
     at += 46 + nameLength + extraLength + commentLength
   }
   return entries
@@ -211,20 +222,98 @@ async function readWorkbook(bytes: Buffer, options: SheetOptions) {
     throw problem('The file is not a valid Excel workbook (.xlsx). Save it again from Excel as .xlsx, or as .csv.')
   }
   const sheets = workbook.worksheets.map((worksheet) => worksheet.name)
-  const wanted = options.sheetName?.trim()
+  const named = options.sheetName?.trim()
+  const usual = named ? undefined : workbook.worksheets.find((entry) => foldWord(entry.name) === foldWord(options.file?.sheet ?? ''))?.name
+  const wanted = named || usual
   const worksheet = wanted ? workbook.worksheets.find((entry) => foldWord(entry.name) === foldWord(wanted)) : workbook.worksheets[0]
   if (!worksheet) {
     throw problem(wanted ? `The workbook has no sheet named "${wanted}"; its sheets are ${sheets.map((name) => `"${name}"`).join(', ')}.` : 'The workbook has no sheet.', 'sheetName')
   }
   const all: SheetRow[] = []
   let tooWide = false
+  const most = options.file?.maxColumns ?? IMPORT_LIMITS.maxColumns
   worksheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
     const values = row.values as ExcelJS.CellValue[]
-    if (values.length - 1 > IMPORT_LIMITS.maxColumns) tooWide = true
+    if (values.length - 1 > most) tooWide = true
     const cells: RawCell[] = []
-    for (let column = 1; column < Math.min(values.length, IMPORT_LIMITS.maxColumns + 2); column++) cells.push(excelCell(values[column]))
+    for (let column = 1; column < Math.min(values.length, most + 2); column++) cells.push(excelCell(values[column]))
     all.push({ rowNumber, cells })
   })
-  if (tooWide) throw problem(`The sheet has more than ${IMPORT_LIMITS.maxColumns} columns.`)
+  if (tooWide) throw problem(`The sheet has more than ${most} columns.`)
   return { format: 'xlsx' as const, sheet: worksheet.name, sheets, encoding: null, delimiter: null, all }
+}
+
+/** One entry's bytes, or null when it is packed in a way that is not read (or says a wrong length). */
+export function unzipEntry(bytes: Buffer, entry: Pick<ZipEntry, 'at' | 'method' | 'packedBytes' | 'unpackedBytes'>): Buffer | null {
+  if (entry.at + 30 > bytes.length || bytes.readUInt32LE(entry.at) !== 0x04034b50) return null
+  const start = entry.at + 30 + bytes.readUInt16LE(entry.at + 26) + bytes.readUInt16LE(entry.at + 28)
+  const packed = bytes.subarray(start, start + entry.packedBytes)
+  if (packed.length !== entry.packedBytes) return null
+  if (entry.method === 0) return Buffer.from(packed)
+  if (entry.method !== 8) return null
+  try {
+    // Never more than the entry says of itself: the whole ZIP was weighed by those numbers.
+    const unpacked = inflateRawSync(packed, { maxOutputLength: Math.max(1, entry.unpackedBytes) })
+    return unpacked.length === entry.unpackedBytes ? unpacked : null
+  } catch {
+    return null
+  }
+}
+
+/** The most workbooks of one ZIP. */
+const MAX_PARTS = 50
+
+/**
+ * A ZIP of workbooks, one export cut in parts: their rows one after the other, as one sheet. Every part has the same columns in its own
+ * order (a part without a value of a field has no such column), so each row is laid out by the headers of the first part and the new ones
+ * after them. The row numbers go on from part to part.
+ */
+async function readParts(bytes: Buffer, options: SheetOptions) {
+  const broken = () => problem('The ZIP cannot be opened: export the file again and bring it as it comes.')
+  const entries = zipEntries(bytes)
+  if (!entries) throw broken()
+  const parts = entries.filter((entry) => /\.xlsx$/i.test(entry.name) && !/(^|\/)(\.|__MACOSX)/.test(entry.name)).sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
+  if (parts.length === 0) throw problem('There is no Excel workbook (.xlsx) in this ZIP.')
+  if (parts.length > MAX_PARTS) throw problem(`The ZIP has ${parts.length} workbooks; at most ${MAX_PARTS} are read at once.`)
+  if (parts.reduce((sum, part) => sum + part.unpackedBytes, 0) > IMPORT_LIMITS.maxUnpackedBytes) throw problem('The ZIP is too large once unpacked: export fewer products at a time.')
+  const headers: RawCell[] = []
+  const place = new Map<string, number>()
+  const all: SheetRow[] = []
+  let sheets: readonly string[] = []
+  let sheet: string | null = null
+  let last = 0
+  let unpacked = 0
+  for (const part of parts) {
+    const content = unzipEntry(bytes, part)
+    if (!content) throw broken()
+    // Each part unpacks once more: all of them together have the room of one workbook, and the rows that of one sheet.
+    unpacked += (zipEntries(content) ?? []).reduce((sum, entry) => sum + entry.unpackedBytes, 0)
+    if (unpacked > IMPORT_LIMITS.maxUnpackedBytes) throw problem('The ZIP is too large once unpacked: export fewer products at a time.')
+    if (all.length > options.maxRows + parts.length) throw problem(`The ZIP has more than ${options.maxRows} rows of data; this import takes at most ${options.maxRows}. Export fewer products at a time.`)
+    const read = await readWorkbook(content, options)
+    const start = read.all.findIndex((row) => !isBlankRow(row))
+    if (start === -1) continue
+    const seen = new Map<string, number>()
+    const to = read.all[start]!.cells.map((cell) => {
+      // Two columns of one name in a part are two columns.
+      const name = headerText(cell)
+      const nth = (seen.get(name) ?? 0) + 1
+      seen.set(name, nth)
+      const key = `${name}\u0000${nth}`
+      if (!place.has(key)) {
+        place.set(key, headers.length)
+        headers.push(cell ?? null)
+      }
+      return place.get(key)!
+    })
+    const offset = last
+    for (const row of read.all.slice(start + 1)) {
+      const cells: RawCell[] = []
+      row.cells.forEach((cell, index) => (to[index] === undefined ? undefined : (cells[to[index]] = cell)))
+      all.push({ rowNumber: offset + row.rowNumber, cells: Array.from(cells, (cell) => cell ?? null) })
+      last = Math.max(last, offset + row.rowNumber)
+    }
+    if (sheet === null) ({ sheet, sheets } = read)
+  }
+  return { format: 'xlsx' as const, sheet, sheets, encoding: null, delimiter: null, all: [{ rowNumber: 1, cells: headers }, ...all] }
 }

@@ -33,7 +33,7 @@ import { PrintNeedCard, usePrintNeeds } from '../print-needs/PrintNeedCards'
 import { NAMED, roleNameOf } from '../print-needs/model'
 import { fetchCounts } from '../../notifications/api'
 import { CustomersWaitCard, useCustomersWaiting } from './CustomersWait'
-import { FactoryReadyCard, mayReady, useFactoryReady } from './FactoryReady'
+import { basketThere, FirstStepCard, firstStepsOf, floorStill, mayReady, notBegun, printsNext, useFactoryReady } from './FactoryReady'
 import { readMyQueue, type MyQueue } from './my-queue'
 import { inReadingOrder, numbersOf, onePerOrder, pointsOf, type OrderRow, type Point, urgentRows } from './one-order'
 import { Behind } from './Behind'
@@ -170,7 +170,12 @@ function Now() {
   const rows = first.status === 'ready' ? first.value.rows : null
   // owr-s2-5 (O5 a): with the board, every basket with an open problem (the board's columns and Ready to ship).
   const baskets = useMemo(() => (board.status === 'ready' ? basketProblemsOf([...board.value.columns, { baskets: board.value.readyToShip }]) : null), [board])
-  const needs = rows ? needsOfReader(needsOf(rows, baskets), session.permissions) : []
+  // A factory whose first basket is not printed yet, or whose baskets nobody ever moved: its next step stands first of all.
+  const empty = orders && first.status === 'ready' && notBegun(first.value.rows) && !(board.status === 'ready' && basketThere(board.value.columns, board.value.readyToShip))
+  const still = board.status === 'ready' && floorStill(board.value.columns, board.value.readyToShip)
+  const toReady = useFactoryReady((empty || still) && mayReady(session.permissions), session.permissions, prefix)
+  const steps = empty || still ? firstStepsOf(toReady, still) : []
+  const needs = rows ? needsOfReader(needsOf(rows, baskets), session.permissions).filter((need) => !(need.kind === 'print' && need.row && printsNext(steps, need.row.id))) : []
   // The factory's mailbox lets no mail out: first of all, for who can repair it (the queue of everyone else has its own row of it).
   const mailStopped = mailCardOf(mail, acts)
   // One row for one order: what several lists say about the same one stands together, its next step first (./one-order).
@@ -181,13 +186,10 @@ function Now() {
   const { now: rowsNow, later, others } = inReadingOrder(orderRows, asked?.first)
   const redBehind = urgentRows(others)
   const [pricing, setPricing] = useState<PriceWaiting | null>(null)
-  // A factory without any order yet: the next step is to get it ready.
-  const empty = orders && first.status === 'ready' && first.value.rows.length === 0
-  const toReady = useFactoryReady(empty && mayReady(session.permissions), session.permissions, prefix)
   // The customers who wait for a word of ours, whatever it is about.
   const customers = useCustomersWaiting(session.permissions)
   // The number of the card is the number of its rows: what is seen is what is counted. What can wait has its own line, with its own number.
-  const waiting = rowsNow.length + (toReady ? 1 : 0) + (mailStopped ? 1 : 0) + (customers.count ? 1 : 0)
+  const waiting = rowsNow.length + steps.length + (mailStopped ? 1 : 0) + (customers.count ? 1 : 0)
   // Where a person was hurt stands before the customers who wait.
   const hurt = rowsNow.filter((row) => asked?.first.has(row.first.key)).length
   // Ready: who does the orders' acts when the sheet and the board answered (a problem is a basket's); everyone else when the queue did.
@@ -308,7 +310,9 @@ function Now() {
 
   const rowOf = (row: OrderRow) => <OneOrder key={row.key} row={row} card={cardOf} after={afterOf} price={(waiting) => <PriceButton row={waiting} onOpen={setPricing} beside />} />
 
-  const factoryNow = orders ? (
+  // A new factory has no basket: its first step stands before the empty numbers.
+  const anew = empty && steps.length > 0
+  const factoryNow = orders && !anew ? (
     <div key="factory" className="fw-onow-all">
       <OfficeCard
         icon={Factory}
@@ -345,7 +349,9 @@ function Now() {
         <OfficeEmpty>{notAllRead ? t('orders.needsFailed') : t(others.length + later.length > 0 ? 'orders.needsNoneNow' : 'orders.needsNone')}</OfficeEmpty>
       ) : (
         <RowCards>
-          {toReady ? <FactoryReadyCard count={toReady} prefix={prefix} /> : null}
+          {steps.map((step) => (
+            <FirstStepCard key={step.kind} step={step} prefix={prefix} />
+          ))}
           {mailStopped && <RowCard tone="red" href={mailStopped.href} plain title={t(mailStopped.silent ? 'orders.mailSilent' : 'orders.mailStopped')} sub={t(mailStopped.silent ? 'orders.mailSilentDo' : 'orders.mailStoppedDo')}><Link className="nds-btn sm" href={mailStopped.href}>{t('orders.press.MAIL')}</Link></RowCard>}
           {rowsNow.slice(0, hurt).map(rowOf)}
           {customers.count ? <CustomersWaitCard waiting={customers} prefix={prefix} /> : null}
@@ -378,6 +384,7 @@ function Now() {
 
   return (
     <section className="fw-onow" aria-label={t('orders.label')}>
+      {anew ? needsYou : null}
       {orders &&
         (first.status === 'failed' ? (
           <p className="fw-onow-quiet">{t('orders.tilesFailed')}</p>
@@ -392,7 +399,7 @@ function Now() {
 
       {/* The parts stand in the page in the order the eye reads them, so the Tab key and a reader's voice meet the same: on a phone what waits for
           the reader comes right after the numbers. */}
-      <div className={orders ? 'fw-onow-parts' : 'fw-onow-one'}>{narrow ? [needsYou, factoryNow, lastChanges] : [factoryNow, needsYou, lastChanges]}</div>
+      <div className={orders ? 'fw-onow-parts' : 'fw-onow-one'}>{anew ? lastChanges : narrow ? [needsYou, factoryNow, lastChanges] : [factoryNow, needsYou, lastChanges]}</div>
       <PriceWindow of={pricing} onClose={() => setPricing(null)} onDone={prices.reload} />
     </section>
   )

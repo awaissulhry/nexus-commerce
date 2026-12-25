@@ -242,7 +242,6 @@ function TestDialog({ detail, model, actions, dialog, onClose }: { detail: Label
             print={job ? printStateOf(job, (status) => t(`print.${status}`), detailWords) : undefined}
             onRetry={job?.status === 'FAILED' ? () => actions?.onRetryJob?.(job.id) : undefined}
             retryHeld={model.busy ? t('held.busy') : null}
-            scale={3}
           />
         ) : (
           <p className="fw-q-hint">{t('preview.loading')}</p>

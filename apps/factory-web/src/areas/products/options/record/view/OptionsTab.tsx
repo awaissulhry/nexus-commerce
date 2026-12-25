@@ -3,7 +3,8 @@
 import { useMemo, useRef } from 'react'
 import { Plus } from 'lucide-react'
 import { Banner, Card, EmptyState } from '@nexus/ui/components'
-import { actionsColumn, NexusGrid, SHEET_GRID_OPTIONS, switchColumn, type ColDef, type ICellRendererParams, type SwitchHandlers, type ValueSetterParams } from '@nexus/ui/grid'
+import { actionsColumn, SHEET_GRID_OPTIONS, switchColumn, type ColDef, type ICellRendererParams, type SwitchHandlers, type ValueSetterParams } from '@nexus/ui/grid'
+import { FitGrid } from '../../../../../lib/grid-fit/FitGrid'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import { movedSeq, OPTION_LIMITS, STATUS_TONE, surchargeEditText, surchargeOf, surchargeText, valuesInOrder, type GroupRecord, type OptionValue } from '../../model'
@@ -209,7 +210,7 @@ export function OptionsTab({ group, model, actions }: { group: GroupRecord; mode
         />
       ) : (
         <div className="fw-opt-grid" role="region" aria-label={t('options.title')}>
-          <NexusGrid<OptionValue> {...SHEET_GRID_OPTIONS} rowData={values} columnDefs={columns} getRowId={(params) => params.data.id} context={handlers} domLayout="autoHeight" />
+          <FitGrid<OptionValue> {...SHEET_GRID_OPTIONS} rowData={values} columnDefs={columns} getRowId={(params) => params.data.id} context={handlers} domLayout="autoHeight" />
         </div>
       )}
       <p className="fw-lib-hint">{t('options.hint')}</p>

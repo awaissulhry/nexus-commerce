@@ -4,7 +4,8 @@ import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Clock, ShoppingBag, X } from 'lucide-react'
 import { Pill } from '@nexus/ui/primitives'
 import { EmptyState } from '@nexus/ui/components'
-import { GridSheet, LoadedRowsSelectionHeader, NexusGrid, gridGeometry, type ColDef, type GridApi, type GridReadyEvent, type ICellRendererParams } from '@nexus/ui/grid'
+import { GridSheet, LoadedRowsSelectionHeader, gridGeometry, type ColDef, type GridApi, type GridReadyEvent, type ICellRendererParams } from '@nexus/ui/grid'
+import { FitGrid } from '../../../../lib/grid-fit/FitGrid'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { Locale } from '../../../../lib/i18n/locales'
 import type { Translate } from '../../../../lib/i18n/messages'
@@ -176,7 +177,7 @@ function List(props: PortalListViewProps) {
             </>
           }
         >
-          <NexusGrid<ListItem>
+          <FitGrid<ListItem>
             fill
             rows="media"
             rowData={rows}

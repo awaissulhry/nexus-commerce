@@ -161,6 +161,7 @@ export function StatusTab({
             <p className="fw-md-muted">{t('history.noChanges')}</p>
           ) : (
             <SummaryTable
+              stackOnPhone
               label={t('history.changes')}
               columns={[t('history.when'), t('history.from'), t('history.to'), t('history.reason')]}
               rows={answer.latest.map((event) => ({

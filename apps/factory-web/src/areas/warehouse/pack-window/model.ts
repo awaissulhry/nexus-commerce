@@ -244,9 +244,12 @@ export const overSaid = (done: readonly Pick<Finished, 'labels'>[]): string | nu
 
 /** Goods that were to leave with the press and wait: the customer is over the credit limit. */
 export const waitsSaid = (done: readonly Pick<Finished, 'waits'>[]): string | null => {
-  const waits = done.flatMap((entry) => (entry.waits && entry.waits.for !== 'LABEL' ? [entry.waits] : []))
+  const waits = done.flatMap((entry) => (entry.waits && entry.waits.for !== 'LABEL' && !entry.waits.no ? [entry.waits] : []))
   return waits.length === 0 ? null : waits.every((entry) => entry.asked) ? 'done.waitsAsked' : 'done.waitsToAsk'
 }
+
+/** Goods that were to leave and stay because somebody said no to them: who and why, each once. "It left" is where they are asked again. */
+export const noSaid = (done: readonly Pick<Finished, 'waits'>[], locale: string): string | null => [...new Set(done.flatMap((entry) => (entry.waits?.no ? [locale === 'it' ? entry.waits.no.it : entry.waits.no.en] : [])))].join(' ') || null
 
 /** Goods that were to leave and stay until a new label is on a box that was opened again. */
 export const labelWaits = <Entry extends Pick<Finished, 'waits'>>(done: readonly Entry[]): Entry[] => done.filter((entry) => entry.waits?.for === 'LABEL')

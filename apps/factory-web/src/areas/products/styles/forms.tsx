@@ -4,6 +4,7 @@ import { Field } from '@nexus/ui/components'
 import { RadioCard, Select } from '@nexus/ui/primitives'
 import { useT } from '../../../lib/i18n/provider'
 import type { StyleView } from './api'
+import './styles.css'
 
 /**
  * Form parts the New style dialog and the studio share: the PPE question in plain words (PRD-270) and the size range

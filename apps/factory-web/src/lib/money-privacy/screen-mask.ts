@@ -58,6 +58,10 @@ export function createMaskLedger(): MaskLedger {
         const own = attributes.get(element)
         if (value !== null && own?.get(name)?.masked === value) continue // its own dots
         const masked = value === null ? null : maskText(value)
+        // Its own dots inside a longer hint, and no amount beside them: another part of the page wrote more around them (lib/whole-text) and
+        // takes it back. The original is kept, or the amount would be lost for good on Show.
+        const mine = own?.get(name)?.masked
+        if (value !== null && masked === null && mine !== undefined && value.includes(mine)) continue
         if (value === null || masked === null) {
           own?.delete(name)
           continue

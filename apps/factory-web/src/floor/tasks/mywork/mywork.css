@@ -36,6 +36,16 @@
   margin-inline-end: var(--nds-space-8);
   vertical-align: middle;
 }
+/* 320 px: the flag says its state in words, they have the room of its picture */
+@media (max-width: 339.98px) {
+  .fw-floor-pill.fw-mywork-rush {
+    margin-inline-end: 0;
+    padding-inline: var(--nds-space-6);
+  }
+  .fw-floor-pill.fw-mywork-rush > .fw-floor-inline-icon {
+    display: none;
+  }
+}
 
 /* ── "For your work": counts as chips, half a row each, so Next stays on the first screen ─────────────────────────── */
 .fw-mywork-foryou .nds-floor-tiles {

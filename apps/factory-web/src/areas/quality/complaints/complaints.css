@@ -6,6 +6,7 @@
 .fw-cmp-ellipsis {
   display: block;
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -165,7 +166,7 @@
 }
 
 @media print {
-  .fw-q-head .fw-q-actions {
+  .fw-q:has([class*='fw-cmp-']) .fw-q-head .fw-q-actions {
     display: none;
   }
 }

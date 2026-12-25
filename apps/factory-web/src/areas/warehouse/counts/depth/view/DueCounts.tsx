@@ -40,17 +40,17 @@ export function DueCounts({ model, can, prefix, timeZone, actions }: { model: Co
   const columns = useMemo<ColDef<Schedule>[]>(() => {
     const NameCell = ({ data }: ICellRendererParams<Schedule>) =>
       data ? (
-        <span className="fw-st-cell">
-          <span className="fw-st-ellipsis">{data.name}</span>
-          <span className="fw-st-sub">{scopeParts(data).map((part) => t(part.key, part.params)).join(' · ')}</span>
+        <span className="fw-stock-cell">
+          <span className="fw-stock-ellipsis">{data.name}</span>
+          <span className="fw-stock-sub">{scopeParts(data).map((part) => t(part.key, part.params)).join(' · ')}</span>
         </span>
       ) : null
     const LastCell = ({ data }: ICellRendererParams<Schedule>) =>
       data ? (
-        <span className="fw-st-cell">
-          <span className="fw-st-num">{data.lastCountedOn ? formatDate(`${data.lastCountedOn}T12:00:00Z`, place) : t('cd.due.never')}</span>
+        <span className="fw-stock-cell">
+          <span className="fw-stock-num">{data.lastCountedOn ? formatDate(`${data.lastCountedOn}T12:00:00Z`, place) : t('cd.due.never')}</span>
           {data.lastCount && (
-            <Link className="fw-st-link fw-st-sub" href={`${prefix}/warehouse/counts/${encodeURIComponent(data.lastCount.id)}`}>
+            <Link className="fw-stock-link fw-stock-sub" href={`${prefix}/warehouse/counts/${encodeURIComponent(data.lastCount.id)}`}>
               {data.lastCount.number}
             </Link>
           )}
@@ -58,11 +58,11 @@ export function DueCounts({ model, can, prefix, timeZone, actions }: { model: Co
       ) : null
     const DueCell = ({ data }: ICellRendererParams<Schedule>) =>
       data ? (
-        <span className="fw-st-cell">
+        <span className="fw-stock-cell">
           <span>
             <Pill tone={DUE_TONE[data.due]}>{say(dueWords(data))}</Pill>
           </span>
-          <span className="fw-st-sub">{formatDate(`${data.nextDueOn}T12:00:00Z`, place)}</span>
+          <span className="fw-stock-sub">{formatDate(`${data.nextDueOn}T12:00:00Z`, place)}</span>
         </span>
       ) : null
     return [
@@ -151,7 +151,7 @@ export function DueCounts({ model, can, prefix, timeZone, actions }: { model: Co
       {model.blocked !== null && (
         <p className="fw-cn-hint">
           {blocked > 0 ? t('cd.blocked.count', { count: blocked }) : t('cd.blocked.none')}{' '}
-          <Link className="fw-st-link" href={`${prefix}/warehouse/locations`}>
+          <Link className="fw-stock-link" href={`${prefix}/warehouse/locations`}>
             {t('cd.blocked.open')}
           </Link>
         </p>

@@ -24,7 +24,7 @@ const heldShipmentOf = (key: string): string | null => (key.startsWith(`${CARRIE
 /**
  * Finished garments that lie on a hold place (a return put them in quarantine, or a hand did): one row for each garment and place, by the
  * ledger, for whoever says that stock is good (quality.lots.release at the site). It opens the stock, where Quality moves it to its shelf with
- * a reason, and goes when the last piece left. The ledger does not know one piece from another: every return it may be of is named. The stock of a site is every customer's: only for a reader who sees the whole of it. The returns
+ * a reason, and goes when the last piece left. When nobody said which garment left, every return it may be of is named. The stock of a site is every customer's: only for a reader who sees the whole of it. The returns
  * are named only as far as the reader sees returns.
  */
 export const garmentsOnHold: Source = async ({ caller, viewer }) =>
@@ -53,9 +53,12 @@ export const garmentsOnHold: Source = async ({ caller, viewer }) =>
             where: { itemId: { in: itemIds }, OR: [{ toLocationId: { in: ids } }, { fromLocationId: { in: ids } }] },
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
             take: MAX_MOVES,
-            select: { id: true, createdAt: true, itemId: true, fromLocationId: true, toLocationId: true, baseQuantity: true, returnLineId: true, reversalOfId: true, idempotencyKey: true },
+            select: { id: true, createdAt: true, itemId: true, fromLocationId: true, toLocationId: true, baseQuantity: true, returnLineId: true, reversalOfId: true, idempotencyKey: true, ofMoveId: true },
           })
         : []
+    // One that was moved on to another hold place is still of what brought it.
+    const moveOf = new Map(moves.map((move) => [move.id, move]))
+    const broughtOf = (move: (typeof moves)[number] | undefined): string | null => (move ? (move.returnLineId ?? heldShipmentOf(move.idempotencyKey)) : null)
     const came = new Map(
       lying.map((row) => [
         row,
@@ -63,7 +66,7 @@ export const garmentsOnHold: Source = async ({ caller, viewer }) =>
           moves.flatMap((move) => {
             if (move.itemId !== row.itemId || (move.toLocationId !== row.locationId && move.fromLocationId !== row.locationId)) return []
             const quantity = new Dec(move.baseQuantity.toString())
-            return [{ id: move.id, at: move.createdAt, change: move.toLocationId === row.locationId ? quantity : quantity.negated(), returnLineId: move.returnLineId ?? heldShipmentOf(move.idempotencyKey), reversalOfId: move.reversalOfId }]
+            return [{ id: move.id, at: move.createdAt, change: move.toLocationId === row.locationId ? quantity : quantity.negated(), returnLineId: broughtOf(move) ?? (move.ofMoveId ? broughtOf(moveOf.get(move.ofMoveId)) : null), ofMoveId: move.ofMoveId, reversalOfId: move.reversalOfId }]
           }),
           row.onHand,
         ),

@@ -166,6 +166,10 @@
       "types": "./dist/ads-manager.d.ts",
       "default": "./dist/ads-manager.js"
     },
+    "./ads-one": {
+      "types": "./dist/ads-one.d.ts",
+      "default": "./dist/ads-one.js"
+    },
     "./ads-rule-maker": {
       "types": "./dist/ads-rule-maker.d.ts",
       "default": "./dist/ads-rule-maker.js"

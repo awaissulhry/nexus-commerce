@@ -53,11 +53,14 @@ export function designFactsOfType(type: { readonly productType: (typeof PRODUCT_
 
 /**
  * What was really said about its protection: by the factory's own product type, or by our fixed list for a thing that protects nobody (a
- * T-shirt, a hoodie, other goods). A kind that usually protects (a jacket, gloves) is a guess: nobody said it yet (undefined). The same for a
- * type of riding clothing that says less: that is declared for each product (../styles/protection).
+ * T-shirt, a hoodie, other goods). A kind that usually protects (a jacket, gloves) is a guess: nobody said it yet (undefined). The same for
+ * riding clothing and for whatever is not harmless for sure, by its name or its kind (a back protector, or a word nobody knows, among the other
+ * goods), where the kind says less: that is declared for each product (../styles/protection).
  */
-export const saidProtection = (fixed: Pick<NewDesignFacts, 'ppeCategory'> | null | undefined, type: { readonly productType: string; readonly defaultPpeCategory: NewDesignFacts['ppeCategory'] | null } | null | undefined): NewDesignFacts['ppeCategory'] | undefined =>
-  type?.defaultPpeCategory && declaredNo(type.productType, type.defaultPpeCategory) !== null ? undefined : type?.defaultPpeCategory ?? (fixed?.ppeCategory === 'NOT_PPE' ? 'NOT_PPE' : undefined)
+export function saidProtection(name: string, fixed: Pick<NewDesignFacts, 'productType' | 'typeName' | 'ppeCategory'> | null | undefined, type: { readonly productType: string; readonly name: string; readonly defaultPpeCategory: NewDesignFacts['ppeCategory'] | null } | null | undefined): NewDesignFacts['ppeCategory'] | undefined {
+  const says = type?.defaultPpeCategory ?? (fixed?.ppeCategory === 'NOT_PPE' ? 'NOT_PPE' : undefined)
+  return says !== undefined && declaredNo({ productType: type?.productType ?? fixed?.productType ?? 'OTHER', name }, says, type?.name ?? fixed?.typeName) !== null ? undefined : says
+}
 
 /** The words of a new design's picture that could not be used (the design is made; the picture is said in words). */
 export const NEW_DESIGN_PICTURE_WORDS = Object.freeze({

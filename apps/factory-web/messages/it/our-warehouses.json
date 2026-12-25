@@ -9,7 +9,7 @@
     "arrived": "È arrivata",
     "pieces": "Spedisci capi…"
   },
-  "none": "L’azienda non ha un magazzino proprio.",
+  "none": "La tua azienda non ha un altro magazzino",
   "failed": "Impossibile caricare i nostri magazzini",
   "retry": "Riprova",
   "flag": {
@@ -25,5 +25,7 @@
     },
     "asked_one": "{count} è per un pacco",
     "asked_other": "{count} sono per un pacco"
-  }
+  },
+  "noneLine": "Se ne hai uno in un altro posto, qui vedi che cosa hai mandato là e che cosa è in viaggio.",
+  "add": "Aggiungi un magazzino"
 }

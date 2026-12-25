@@ -8,7 +8,8 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
-import { readyLists } from '../model'
+import { putLater } from '../later/api'
+import { readyLists, ROAD_IDS, type PointId } from '../model'
 import { readOverviewFacts } from '../reads'
 import { NextLine } from './view/NextLine'
 import { forgetPoint, keepPoint, keptPoint, nextAfter, walkMemory, type Kept, type NextStep } from './walk'
@@ -29,8 +30,8 @@ export function ReadyNext() {
   useEffect(() => {
     setLoaded(first.current)
     first.current = false
-    // The list itself says what is done: the walk ends there, and a press on a point begins it again.
-    if (path === `${prefix}/admin`) forgetPoint(walkMemory())
+    // The list and Today say themselves what is next: the walk ends there, and a press on a point begins it again.
+    if (path === `${prefix}/admin` || path === `${prefix}/home/today`) forgetPoint(walkMemory())
     setPoint(keptPoint(walkMemory(), prefix))
   }, [path, prefix])
   if (point === null) return null
@@ -56,6 +57,8 @@ export function ReadyNext() {
 }
 
 const SOON_MS = 500
+/** The steps to the first basket do not wait. */
+const ON_ROAD: readonly PointId[] = ROAD_IDS
 
 function Watch({ point, prefix, loaded, onGo, onClose }: { point: Kept; prefix: string; loaded: boolean; onGo: (next: NextStep) => void; onClose: () => void }) {
   const api = useOfficeApi()
@@ -63,6 +66,7 @@ function Watch({ point, prefix, loaded, onGo, onClose }: { point: Kept; prefix: 
   const locale = useLocale()
   const held = useMemo(() => new Set(session.permissions), [session.permissions])
   const [next, setNext] = useState<NextStep | null>(null)
+  const [mayWait, setMayWait] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const turn = useRef(0)
   /** One question for many changes at once; the answer of an older question is not drawn over a newer one's. */
@@ -72,7 +76,12 @@ function Watch({ point, prefix, loaded, onGo, onClose }: { point: Kept; prefix: 
       timer.current = null
       const mine = ++turn.current
       void readOverviewFacts(api, held).then((facts) => {
-        if (mine === turn.current) setNext(nextAfter(readyLists(facts, 0, prefix, OFFICE_PAGES, locale), point))
+        if (mine !== turn.current) return
+        setMayWait(facts.later.state === 'ok' && facts.later.value.may)
+        const step = nextAfter(readyLists(facts, 0, prefix, OFFICE_PAGES, locale), point)
+        // The next one is done on this very page (the confirmed order is printed where it stands): no press leads there, and its own "done" is waited for.
+        if (step && 'href' in step && step.href === window.location.pathname) onGo(step)
+        else setNext(step)
       })
     }, SOON_MS)
   }
@@ -94,5 +103,5 @@ function Watch({ point, prefix, loaded, onGo, onClose }: { point: Kept; prefix: 
     if (came.current !== address) latest.current()
     came.current = address
   }, [address])
-  return next && <NextLine done={point.id} next={next} whole={'href' in next && next.href.split(/[?#]/)[0] === path} listHref={`${prefix}/admin`} onGo={onGo} onClose={onClose} />
+  return next && <NextLine done={point.id} next={next} whole={'href' in next && next.href.split(/[?#]/)[0] === path} listHref={`${prefix}/admin`} onGo={onGo} onLater={mayWait && next.kind === 'point' && !ON_ROAD.includes(next.id) ? (id) => void putLater(api, id, true).then(ask, ask) : undefined} onClose={onClose} />
 }

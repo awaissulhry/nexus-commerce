@@ -19,7 +19,7 @@ import { asTyped, bodyOf, joined, lineKey, linesFrom, NO_PRICE_STOP, oneDot, ord
 import { OrderWindow } from '../view/OrderWindow'
 import { useBuyingWords } from '../words'
 import { useBackHere } from './use-back-here'
-import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * The "Order from …" window, for every page that orders: Buying › To buy (the ticked things of a supplier), a thing of the stock, a new
@@ -85,7 +85,7 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
   const read = useRef(0)
   const now = useRef(state)
   now.current = state
-  const today = todayIn(SERVER_DAY_ZONE)
+  const today = todayIn(pageTimeZone())
 
   const change = useCallback((next: (current: OrderWindowState) => OrderWindowState) => setState((current) => (current ? next(current) : current)), [])
 

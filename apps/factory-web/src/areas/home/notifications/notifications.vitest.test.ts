@@ -1,7 +1,7 @@
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { CODE_WORDS, MESSAGE_TEMPLATES } from '@nexus/factory-domain/notifications/rules'
+import { CODE_WORDS, factsOf, MESSAGE_KEYS, MESSAGE_TEMPLATES } from '@nexus/factory-domain/notifications/rules'
 import { createApiClient } from '../../../lib/api/client'
 import { ApiError } from '../../../lib/api/errors'
 import type { DesignScreen } from '../../../lib/design/design-screen'
@@ -305,6 +305,21 @@ describe('every design case draws in both languages with no key left on screen',
           expect(text, `${item.id}/${row.messageKey} (${locale})`).not.toMatch(/\bw\.|notifications\.|\{[a-z]+\}/)
           expect(text, `${item.id}/${row.messageKey} (${locale})`).not.toMatch(/^(News on|Novità su) /)
         }
+      }
+    }
+  })
+
+  it('every kind of notice there is says every fact the server wrote, as a number or as words: no sentence is left with a hole', () => {
+    for (const key of MESSAGE_KEYS) {
+      const plain = factsOf(key).filter((name) => !['actor', 'record', 'status', 'figure', 'kind'].includes(name))
+      for (const locale of LOCALES) for (const fact of [7, 'seven']) {
+        const t = createTranslator(locale, CATALOGUE[locale]['home-notifications']!)
+        const params = { ...Object.fromEntries(plain.map((name) => [name, fact])), kindLabel: 'A kind', status: 'APPROVED' }
+        const text = sentenceWords({ messageKey: key, params, record: { type: 'X', id: 'x', label: 'REC-1' }, actor: null, people: {} } as unknown as Notification, t, locale)
+        expect(text, `${key} ${locale}`).not.toMatch(/[{}]|\(\s*\)|undefined|\bw\.|^(News on|Novità su) /)
+        for (const name of plain) expect(text, `${key} ${locale} ${name}`).toContain(String(fact))
+        // Nothing written: nothing is said of it, and no name of a fact stands there.
+        expect(sentenceWords({ messageKey: key, params: {}, record: { type: 'X', id: 'x', label: 'REC-1' }, actor: null, people: {} } as unknown as Notification, t, locale), key).not.toMatch(/[{}]/)
       }
     }
   })

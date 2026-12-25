@@ -84,22 +84,22 @@ function Dialog({ model, actions }: { model: ReserveDialogModel; actions?: Reser
         </>
       }
     >
-      <div className="fw-dy-form">
+      <div className="fw-sdaily-form">
         {model.problem && <Banner tone="danger" title={say(model.problem)} />}
-        <p className="fw-dy-hint">{t('reserve.intro')}</p>
+        <p className="fw-sdaily-hint">{t('reserve.intro')}</p>
         <Field label={t('reserve.hides')}>
-          <ul className="fw-dy-list">
+          <ul className="fw-sdaily-list">
             {model.hides.map((hide) => (
               <li key={hide.id}>
-                <span className="fw-dy-code">{hide.code}</span>
-                <span className="fw-st-num">{`${quantity(hide.area, locale)} ${unitWord(hide.uom)}`}</span>
-                <span className="fw-dy-out">{hide.lotCode}</span>
-                <span className="fw-dy-out">{hide.why ? `${t('reserve.leftOut')}: ${say(hide.why)}` : t('reserve.ok')}</span>
+                <span className="fw-sdaily-code">{hide.code}</span>
+                <span className="fw-stock-num">{`${quantity(hide.area, locale)} ${unitWord(hide.uom)}`}</span>
+                <span className="fw-sdaily-out">{hide.lotCode}</span>
+                <span className="fw-sdaily-out">{hide.why ? `${t('reserve.leftOut')}: ${say(hide.why)}` : t('reserve.ok')}</span>
               </li>
             ))}
           </ul>
         </Field>
-        <p className="fw-dy-strong">
+        <p className="fw-sdaily-strong">
           {unitTotals(
             free.map((hide) => ({ uom: hide.uom, quantity: hide.area })),
             unitWord,
@@ -108,7 +108,7 @@ function Dialog({ model, actions }: { model: ReserveDialogModel; actions?: Reser
         </p>
         <Field label={t('reserve.workOrder')} required>
           {model.canSeeWorkOrders ? (
-            <div className="fw-dy-form">
+            <div className="fw-sdaily-form">
               <Input type="search" size="sm" leadingIcon={<Search size={13} aria-hidden />} aria-label={t('reserve.search')} placeholder={t('reserve.search')} value={query} onChange={(event) => setQuery(event.target.value)} />
               {model.workOrders.problem ? (
                 <Banner
@@ -121,13 +121,13 @@ function Dialog({ model, actions }: { model: ReserveDialogModel; actions?: Reser
                   }
                 />
               ) : model.workOrders.value === null ? (
-                <p className="fw-dy-row fw-dy-hint" role="status">
+                <p className="fw-sdaily-row fw-sdaily-hint" role="status">
                   <Spinner size={12} /> {t('reserve.searching')}
                 </p>
               ) : model.workOrders.value.length === 0 ? (
-                <p className="fw-dy-hint">{t('reserve.noneFound')}</p>
+                <p className="fw-sdaily-hint">{t('reserve.noneFound')}</p>
               ) : (
-                <div className="fw-dy-picks" role="radiogroup" aria-label={t('reserve.workOrder')}>
+                <div className="fw-sdaily-picks" role="radiogroup" aria-label={t('reserve.workOrder')}>
                   {model.workOrders.value.map((order) => (
                     <Radio
                       key={order.id}
@@ -141,7 +141,7 @@ function Dialog({ model, actions }: { model: ReserveDialogModel; actions?: Reser
               )}
             </div>
           ) : (
-            <p className="fw-dy-hint">{t('reserve.noRightWorkOrders')}</p>
+            <p className="fw-sdaily-hint">{t('reserve.noRightWorkOrders')}</p>
           )}
         </Field>
         <Field label={t('reserve.note')} hint={t('reserve.noteHint')}>

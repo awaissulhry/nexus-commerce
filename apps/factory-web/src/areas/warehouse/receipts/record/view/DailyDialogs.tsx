@@ -38,7 +38,7 @@ import {
 } from '../../daily-model'
 import type { DailyDialog, ReceiptDailyActions, ReceiptDailyModel } from '../../daily-state'
 import { lineWords, reasonWords } from './DailyTabs'
-import { SERVER_DAY_ZONE } from '../../../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
 /**
  * The receipt's W2a dialogs (B-W2a-63; design warehouse.receipts pop rc-disc-new "New discrepancy" and rc-disc-send
@@ -110,7 +110,7 @@ export function DailyDialogs(props: Props) {
 
 // ---- B-W2b-14: correct the supplier's DDT number and date on a posted receipt (Z1:02) ---------------------------------------
 
-const serverToday = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+const serverToday = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: pageTimeZone(), year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 
 function DdtFixDialog({ receipt, daily, actions, dialog, timeZone }: Props & { dialog: Extract<DailyDialog, { kind: 'ddtFix' }> }) {
   const t = useT(NAMESPACE)

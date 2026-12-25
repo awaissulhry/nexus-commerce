@@ -39,6 +39,8 @@ import { ASKED_COLUMNS, namesOf, type AskedRow } from '../ask-to-buy/store'
 import { productionOrderWhere } from '../sample-orders/store'
 import { newOrderProblem } from '@nexus/factory-domain/purchasing/suppliers-depth/rules'
 import { standingOf } from '../suppliers-depth/store'
+import { companyZones } from '../../../core/zones'
+import { type GroupToday } from '../../../core/today'
 
 /**
  * What each request to buy proposes (B-W2a-10; SCM-034, SCM-036; factory-domain purchasing/requests): one function for
@@ -487,7 +489,8 @@ function sharesOf(raws: readonly Raw[], covers: ReadonlyMap<string, ReadonlyMap<
 // ---- building -------------------------------------------------------------------------------------------------------------
 
 export interface BuildOptions {
-  readonly today: BusinessDate
+  /** Each request by the day of the company it buys for. */
+  readonly today: GroupToday
   /** The supplier chosen per request id; none: the queue's own choice. */
   readonly choices?: ReadonlyMap<string, Choice>
   /** Only rows that ask for an order now (the queue); a conversion builds every row it names. */
@@ -497,7 +500,8 @@ export interface BuildOptions {
 const stepsOf = (steps: readonly (RoundingStep | LotStep)[]): (RoundingStep | LotStep)[] => steps.map((step) => ({ rule: step.rule, quantity: step.quantity }) as RoundingStep | LotStep)
 
 export async function buildRequests(db: Reader, raws: readonly Raw[], options: BuildOptions): Promise<Built[]> {
-  const { today } = options
+  const { today: days } = options
+  const zoneOf = await companyZones(db)
   // Reorder rows first need their positions: per site, its stock, open purchase lines and reservations.
   const reorderParts = new Map<string, { need: ReorderNeed; position: StockPosition; lines: ReorderPart['onOrderLines'] }>()
   const bySite = new Map<string, RawReorder[]>()
@@ -587,7 +591,7 @@ export async function buildRequests(db: Reader, raws: readonly Raw[], options: B
         ? addDays(neededOn(raw, turns), -(siteRule?.safetyLeadTimeDays ?? 0))
         : raw.kind === 'ASKED'
           ? addDays(dayOf(raw.request.needDate)!, -(siteRule?.safetyLeadTimeDays ?? 0))
-          : today
+          : days.of(draft.site.companyId)
     return { ...draft, item, units, party, source, usableSource, lead, buy, forOrders, target }
   })
 
@@ -602,6 +606,8 @@ export async function buildRequests(db: Reader, raws: readonly Raw[], options: B
 
   return sized.map((entry) => {
     const { raw, item, units, party, source, usableSource, lead, buy, forOrders, target, need, site } = entry
+    const today = days.of(site.companyId)
+    const zone = zoneOf(site.companyId)
     const calendar = party ? (calendars.get(party.id)?.calendar ?? null) : null
     let needDate: BusinessDate
     let orderBy: Built['orderBy']
@@ -680,7 +686,7 @@ export async function buildRequests(db: Reader, raws: readonly Raw[], options: B
       siteId: site.id,
       site: { code: site.code, name: site.name },
       status,
-      convertedOn: raw.kind === 'PLAN' && raw.row.decision === 'ORDERED' && raw.row.decidedAt ? businessDate(raw.row.decidedAt) : raw.kind === 'ASKED' && raw.request.convertedAt ? businessDate(raw.request.convertedAt) : null,
+      convertedOn: raw.kind === 'PLAN' && raw.row.decision === 'ORDERED' && raw.row.decidedAt ? businessDate(raw.row.decidedAt, zone) : raw.kind === 'ASKED' && raw.request.convertedAt ? businessDate(raw.request.convertedAt, zone) : null,
       item,
       colour,
       needDate,

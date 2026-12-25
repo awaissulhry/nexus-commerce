@@ -1,4 +1,5 @@
 import { PRODUCT_DRAFTS_EDIT } from '@nexus/factory-domain/product/drafts/permissions'
+import type { ProtectionGroup } from '@nexus/factory-domain/product/styles/protects-by-name'
 import { SAY_LEFT, type SayLeft } from '@nexus/factory-domain/product/styles/say-protection'
 import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/permissions'
 import type { Translate } from '../../lib/i18n/messages'
@@ -9,6 +10,10 @@ export const SAY_PROTECTION_NS = 'say-protection'
 
 /** Who may edit a product (or its draft) answers for it; the server asks again, for each product. */
 export const maySayProtection = (permissions: readonly string[]): boolean => permissions.includes(PRODUCT_STYLES_MANAGE) || permissions.includes(PRODUCT_DRAFTS_EDIT)
+
+/** Only riding clothing and what is surely harmless is ticked by itself among many: a protector, or a word nobody knows, is looked at first. */
+export const untickedAtFirst = (products: readonly { readonly id: string; readonly group: ProtectionGroup }[]): ReadonlySet<string> =>
+  new Set(products.length > 1 ? products.filter((product) => product.group === 'PROTECTS' || product.group === 'UNSURE').map((product) => product.id) : [])
 
 const NAMED = 3
 const names = (rows: readonly { readonly name: string }[], t: Translate): string =>

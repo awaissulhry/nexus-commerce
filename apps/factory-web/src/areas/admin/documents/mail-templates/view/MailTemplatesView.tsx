@@ -137,7 +137,7 @@ function MailTemplates({ model, actions }: { model: MailTemplatesModel; actions?
         colId: 'drafts',
         headerName: t('tpl.mailList.col.drafts'),
         flex: 1.3,
-        minWidth: 190,
+        minWidth: 220,
         cellRenderer: ({ data }: ICellRendererParams<MailRow>) => {
           if (!data) return null
           const prefix = latest.current.model.prefix
@@ -146,7 +146,7 @@ function MailTemplates({ model, actions }: { model: MailTemplatesModel; actions?
           return (
             <span className="fw-tpl-cell">
               {drafts.map((draft) => (
-                <Link key={draft.id} className="fw-adm-docs-link" href={mailEditorHref(prefix, draft.id)} onClick={stop}>
+                <Link key={draft.id} className="fw-adm-docs-link" title={draft.words} href={mailEditorHref(prefix, draft.id)} onClick={stop}>
                   {draft.words}
                 </Link>
               ))}

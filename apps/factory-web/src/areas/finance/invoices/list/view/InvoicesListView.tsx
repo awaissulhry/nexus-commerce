@@ -12,6 +12,7 @@ import { PageRefused } from '../../../../../list-frame/ListRefused' // gh-b-34 (
 import { listKeys } from '../../../../../list-frame/model'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { EmptyStart } from '../../../../../lib/empty/EmptyStart'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { InvoiceRow } from '../../../_shared/api'
 import { dayInstant, money, PAY_TONE, payStateOf, SDI_TONE, sdiCodeOf } from '../../../_shared/model'
@@ -135,8 +136,8 @@ function InvoicesList({ model, actions }: { model: InvoicesListModel; actions?: 
   })
   const state = model.list.problem ? (
     <EmptyState title={t('list.failed')} description={t(model.list.problem)} action={model.list.problem === NOT_YOURS ? undefined : <Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : items && items.length === 0 && !term /* N33: the frame says that no row has these filters */ ? (
-    <EmptyState title={t('list.empty.title')} description={t('list.empty.body')} />
+  ) : items && items.length === 0 && (!term || model.tabAlone) /* N33: the frame says that no row has these filters */ ? (
+    <EmptyStart title={t(`list.empty.${model.tabAlone ?? 'all'}`)} line={t(`list.empty.${model.tabAlone ?? 'all'}Line`)} press={model.goodsHref ? { words: t('list.empty.goods'), href: model.goodsHref } : null} />
   ) : undefined
 
   // gh-b-34 (glitch hunt V03-P09#4, VS9): without invoices.view every read here is refused (the container asks nothing): the page says

@@ -29,10 +29,11 @@ export type { PriceListsActions, PriceListsViewModel } from '../list-model'
  * with its reason), the grid with the header select-all and shift ranges, and the footer with the keys icon. Prices are
  * not in this list (no amount column); a list's prices are its record's. Import prices is W2b. It fetches nothing.
  */
-export function PriceListsView({ model, actions, top }: { model: PriceListsViewModel; actions?: PriceListsActions; /** The tabs of Prices above the list. */ top?: ReactNode }) {
+export function PriceListsView({ model, actions, top, first }: { model: PriceListsViewModel; actions?: PriceListsActions; /** The tabs of Prices above the list. */ top?: ReactNode; /** The small window "What does it cost?", while it is open. */ first?: ReactNode }) {
   return (
     <PriceListsMessages>
       <PriceLists model={model} actions={actions} top={top} />
+      {first}
     </PriceListsMessages>
   )
 }
@@ -78,11 +79,11 @@ function PriceLists({ model, actions, top }: { model: PriceListsViewModel; actio
   const columns = useMemo<ColDef<PriceListRow>[]>(() => {
     const NameCell = ({ data }: ICellRendererParams<PriceListRow>) =>
       data ? (
-        <span className="fw-pl-cell">
-          <Link className="fw-pl-link" href={recordHref(data)} tabIndex={-1}>
+        <span className="fw-plist-cell">
+          <Link className="fw-plist-link" href={recordHref(data)} tabIndex={-1}>
             {data.name}
           </Link>
-          <span className="fw-pl-sub">
+          <span className="fw-plist-sub">
             {data.code}
             {data.baseList ? ` · ${t('list.fallsBack', { code: data.baseList.code })}` : ''}
           </span>
@@ -92,7 +93,7 @@ function PriceLists({ model, actions, top }: { model: PriceListsViewModel; actio
     const StateCell = ({ data }: ICellRendererParams<PriceListRow>) => (data ? <StatePill state={data.state} /> : null)
     const VersionCell = ({ data }: ICellRendererParams<PriceListRow>) =>
       data ? (
-        <span className="fw-pl-inline">
+        <span className="fw-plist-inline">
           {data.shownVersion ? t('list.versionShown', { revision: data.shownVersion.revision }) : '—'}
           {data.draftVersionId && data.shownVersion?.status !== 'DRAFT' ? <Tag tone="neutral">{t('list.draftWaiting')}</Tag> : null}
         </span>
@@ -140,7 +141,7 @@ function PriceLists({ model, actions, top }: { model: PriceListsViewModel; actio
     <>
       <Menu label={t('list.rows', { rows: t(model.filters.soon ? `tile.${model.filters.soon}` : `rows.${model.filters.rows}`) })} items={rowsItems} />
       {filtered && (
-        <span className="fw-pl-chips" aria-label={t('list.activeFilters')}>
+        <span className="fw-plist-chips" aria-label={t('list.activeFilters')}>
           {model.filters.soon && chip('soon', t(`tile.${model.filters.soon}`), () => actions?.onFilters?.({ ...model.filters, soon: null }))}
           {model.filters.q.trim() && chip('q', `“${model.filters.q.trim()}”`, () => actions?.onFilters?.({ ...model.filters, q: '' }))}
         </span>
@@ -163,7 +164,7 @@ function PriceLists({ model, actions, top }: { model: PriceListsViewModel; actio
 
   if (!model.can.view) {
     return (
-      <div className="fw-pl">
+      <div className="fw-plist">
         <NoListsAccess />
       </div>
     )
@@ -194,25 +195,37 @@ function PriceLists({ model, actions, top }: { model: PriceListsViewModel; actio
         title={t('list.empty.title')}
         description={t(model.can.manage ? 'list.empty.body' : 'list.empty.bodyView')}
         action={
-          <Button size="sm" variant="primary" heldReason={manageHeld} onClick={() => actions?.onNew?.(true)}>
-            {t('list.new')}
-          </Button>
+          <span className="fw-plist-inline">
+            {actions?.onPrice ? (
+              <Button size="sm" variant="primary" onClick={actions.onPrice}>
+                {t('list.onePrice')}
+              </Button>
+            ) : null}
+            <Button size="sm" variant={actions?.onPrice ? 'secondary' : 'primary'} heldReason={manageHeld} onClick={() => actions?.onNew?.(true)}>
+              {t('list.new')}
+            </Button>
+          </span>
         }
       />
     )
   ) : undefined
 
   return (
-    <div className="fw-pl">
+    <div className="fw-plist">
       {top}
-      <div className="fw-pl-head">
-        <div className="fw-pl-head-text">
-          <p className="fw-pl-hint">{t('list.intro')}</p>
+      <div className="fw-plist-head">
+        <div className="fw-plist-head-text">
+          <p className="fw-plist-hint">{t('list.intro')}</p>
           <Freshness asOf={model.asOf} live={model.live} time={(iso) => formatTime(iso, { locale })} />
         </div>
-        <span className="fw-pl-actions">
+        <span className="fw-plist-actions">
           {/* B-W2b-343: Import prices (design band "Import (W2b)"). */}
           {model.importer}
+          {actions?.onPrice ? (
+            <Button size="sm" onClick={actions.onPrice}>
+              {t('list.onePrice')}
+            </Button>
+          ) : null}
           <Button size="sm" variant="primary" heldReason={manageHeld} onClick={() => actions?.onNew?.(true)} aria-keyshortcuts="c">
             <Plus size={14} aria-hidden /> {t('list.new')}
           </Button>
@@ -303,9 +316,9 @@ function PriceLists({ model, actions, top }: { model: PriceListsViewModel; actio
             </>
           }
         >
-          <div className="fw-pl-dialog">
-            <p className="fw-pl-hint">{t('archive.body')}</p>
-            <ul className="fw-pl-list">
+          <div className="fw-plist-dialog">
+            <p className="fw-plist-hint">{t('archive.body')}</p>
+            <ul className="fw-plist-list">
               {reach.reach.map((row) => (
                 <li key={row.id}>
                   {row.code} · {row.name}

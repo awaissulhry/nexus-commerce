@@ -4,7 +4,7 @@ import { StoreImage } from '../../store-address/StoreImage' // PR-14 (OFF-08 fix
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight, BarChart3, Camera, Check, ChevronDown, ChevronRight, FileText, Hourglass, Mail, MailOpen, Paperclip, Plus, Send, Shirt, Trash2, TriangleAlert, X } from 'lucide-react'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
-import type { MenuItemDef } from '@nexus/ui/components'
+import { DetailPopover, type MenuItemDef } from '@nexus/ui/components'
 import type { LifeNote, OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { actionsColumn, type ColDef, type ICellRendererParams, type RowVerb, type RowVerbs } from '@nexus/ui/grid'
 import type { Translate } from '../../i18n/messages'
@@ -74,7 +74,7 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
           <Plus size={12} />
         </span>
         <span className="fw-osh-strong">{t('part.newRow.words')}</span>
-        <span className="fw-osh-muted">{t('part.newRow.hint')}</span>
+        <span className="fw-osh-muted fw-osh-ell">{t('part.newRow.hint')}</span>
       </button>
     )
   }
@@ -326,7 +326,7 @@ function LinePlaceCell({ place, order, ctx }: { place: NonNullable<OrdersSheetLi
   if (!place) return <span className="fw-osh-muted">—</span>
   const dept = place.departmentNo !== null ? ctx.department(place.departmentNo) : null
   return (
-    <button type="button" className="fw-osh-door fw-osh-cellrow" onClick={() => ctx.onOpen(targetOf('production', order.key))} aria-label={t('part.openProduction', { number: order.number ?? t('part.noNumber') })}>
+    <button type="button" className={`fw-osh-door ${place.problem ? 'fw-osh-promised' : 'fw-osh-cellrow'}`} onClick={() => ctx.onOpen(targetOf('production', order.key))} aria-label={t('part.openProduction', { number: order.number ?? t('part.noNumber') })}>
       {dept ? <DeptChip dept={dept} /> : <StateChip life="READY_TO_SHIP" />}
       {place.problem && (
         <Pill tone="danger" icon={<TriangleAlert size={11} aria-hidden />}>
@@ -398,12 +398,31 @@ export function ChipRow({ chips, onOpen, t, max = 3 }: { chips: readonly SheetCh
       {shown.map((chip, index) => (
         <ChipButton key={`${chip.words}:${index}`} chip={chip} onOpen={onOpen} />
       ))}
-      {rest.length > 0 && (
-        <Pill tone="neutral" title={rest.map((chip) => chip.words).join(' · ')}>
-          {t('part.more', { count: rest.length })}
-        </Pill>
-      )}
+      {rest.length > 0 && <MoreChips chips={rest} onOpen={onOpen} t={t} />}
     </span>
+  )
+}
+
+/** "+ n": a press shows the other chips whole, each with its own door (their words are its name; the pointer opens it too). */
+function MoreChips({ chips, onOpen, t }: { chips: readonly SheetChip[]; onOpen: (target: string) => void; t: Translate }) {
+  const words = chips.map((chip) => chip.words).join(' · ')
+  return (
+    <DetailPopover trigger={t('part.more', { count: chips.length })} triggerLabel={`${t('part.more', { count: chips.length })}: ${words}`} triggerClassName="fw-osh-more" label={words}>
+      {({ close }) => (
+        <span className="fw-osh-chips is-list">
+          {chips.map((chip, index) => (
+            <ChipButton
+              key={`${chip.words}:${index}`}
+              chip={chip}
+              onOpen={(target) => {
+                close()
+                onOpen(target)
+              }}
+            />
+          ))}
+        </span>
+      )}
+    </DetailPopover>
   )
 }
 
@@ -508,7 +527,7 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
         // N32 (Session 3 PR 2; picture 10): the first words of the message, the grey second line under the subject (the two-line row's).
         return (
           <span className={order.snippet ? 'fw-osh-two' : 'fw-osh-cellrow'}>
-            {order.subject ? <span className="fw-osh-strong fw-osh-ell">{order.subject}</span> : <span className="fw-osh-placeholder">{t('part.noSubject')}</span>}
+            {order.subject ? <span className="fw-osh-strong fw-osh-ell" title={order.subject}>{order.subject}</span> : <span className="fw-osh-placeholder">{t('part.noSubject')}</span>}
             {order.snippet ? (
               <span className="fw-osh-snip fw-osh-ell" title={order.snippet}>
                 {order.snippet}
@@ -517,12 +536,15 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
           </span>
         )
       case 'customer':
+        // The name, and its code under it: side by side they cut each other in a narrow column.
         return order.customer ? (
-          <span className="fw-osh-cellrow">
+          <span className="fw-osh-two">
             <span className="fw-osh-ell" title={order.customer.name /* gh-s1-visual (V03-P22): a name cut to "Apex Mot…" reads whole on hover */}>
               {order.customer.name}
             </span>
-            <span className="fw-osh-code">{order.customer.code}</span>
+            <span className="fw-osh-code fw-osh-ell" title={order.customer.code}>
+              {order.customer.code}
+            </span>
           </span>
         ) : (
           <span className="fw-osh-muted">—</span>
@@ -586,8 +608,14 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
       // owr-a-f15b (F15 W10; prototype sheet.js:97): the piece's name ("Race suit 1") when the door gives it; else the product or the words
       const words = line.label ?? (line.product ? `${line.product.code} · ${line.product.name}` : line.text)
       return (
-        <span className="fw-osh-cellrow">
-          {words ? <span className="fw-osh-ell">{words}</span> : <span className="fw-osh-placeholder">{t('part.pickProduct')}</span>}
+        <span className={ctx.kind === 'office' && !line.product && line.text ? 'fw-osh-promised' : 'fw-osh-cellrow'}>
+          {words ? (
+            <span className="fw-osh-ell" title={words}>
+              {words}
+            </span>
+          ) : (
+            <span className="fw-osh-placeholder fw-osh-ell">{t('part.pickProduct')}</span>
+          )}
           {/* owr-s2-3 (P5; prototype sheet.js: "As text" is the office's word): the customer wrote it so, the chip is not for the customer */}
           {ctx.kind === 'office' && !line.product && line.text && <Pill tone="info">{t('part.asText')}</Pill>}
           {askMark}

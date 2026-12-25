@@ -7,6 +7,7 @@ import {
   ACTION_REFUSALS,
   actionRefusal,
   DEFAULT_LAYOUT,
+  isResolved,
   layoutOf,
   layoutProblems,
   layoutToStore,
@@ -219,5 +220,24 @@ describe('Arrange Today', () => {
       mainLens: null,
     })
     expect(layoutOf({ sections: 'nonsense', panels: null, mainLens: null })).toEqual(DEFAULT_LAYOUT)
+  })
+})
+
+describe('work of a few that may come to nothing (the customer said yes, and wants no order any more)', () => {
+  const yes = { kind: 'QUOTE_ORDER_WAITS', category: 'APPROVAL', condition: 'waits for their number' } as never as Parameters<typeof rowActionsOf>[0]
+  const away = { version: 1, resolvedCondition: 'waits for their number' } as never as Parameters<typeof isResolved>[1]
+  it('who may do it may say so, and nothing else of an alert; one row for several has no press of its own', () => {
+    expect(rowActionsOf(yes, undefined)).toMatchObject({ verbs: ['RESOLVE'], snoozable: false })
+    expect(rowActionsOf({ ...yes, state: 'SEVERAL' }, undefined).verbs).toEqual([])
+    expect(rowActionsOf({ ...yes, kind: 'QUOTE_APPROVAL' }, undefined).verbs).toEqual([])
+    expect(actionRefusal('RESOLVE', yes, undefined, { condition: yes.condition })).toBeNull()
+    for (const verb of ['ASSIGN', 'ACKNOWLEDGE'] as const) expect(actionRefusal(verb, yes, undefined, { condition: yes.condition, assigneeId: 'p-1' }), verb).toBe('NOT_AN_ALERT')
+    expect(actionRefusal('RESOLVE', { ...yes, kind: 'QUOTE_APPROVAL' }, undefined, { condition: yes.condition })).toBe('NOT_AN_ALERT')
+  })
+  it('it holds whatever the row waits for later; every other row is back when its condition changes', () => {
+    const later = { ...yes, condition: 'nothing holds it back' }
+    expect([isResolved(yes, away), isResolved(later, away), isResolved(later, undefined)]).toEqual([true, true, false])
+    expect(isResolved({ ...later, kind: 'WORK_ORDER_HELD' }, away)).toBe(false)
+    expect(actionRefusal('RESOLVE', later, away, { condition: later.condition })).toBe('ALREADY_RESOLVED')
   })
 })

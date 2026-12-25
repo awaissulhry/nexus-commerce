@@ -22,7 +22,7 @@ import { useDoor } from '../leaving/use-door'
 import { newLabelsCame, noteCame } from '../leaving/labels-came'
 import { useNoteLate } from '../leaving/use-note-late'
 import { addLabelFile, finishNewPack, finishPack, leaveBox, openBox, papersOf, readNewPack, readPack, takeBackPack, type Finished, type PackFacts } from './api'
-import { bodyOf, createsOf, draftKept, draftOf, eachBody, labelsCame, labelWaits, leavesWith, packHeld, packProblem, PACK_NS, paperLabels, papersSaid, printsItself, printsNext, waitsSaid, type PackDraft, type PackFor, type PackProblem, overSaid } from './model'
+import { bodyOf, createsOf, draftKept, draftOf, eachBody, labelsCame, labelWaits, leavesWith, noSaid, packHeld, packProblem, PACK_NS, paperLabels, papersSaid, printsItself, printsNext, waitsSaid, type PackDraft, type PackFor, type PackProblem, overSaid } from './model'
 import { notMade, packRound, type PackWork, type Stopped } from './round'
 import { packVersion } from './version-now'
 import { PackWindowView } from './view/PackWindowView'
@@ -254,6 +254,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     // With goods that left, the paper is said only when it did not come: the driver still stands there.
     const short = left && MISSING_PAPER.includes(papers)
     const waits = waitsSaid(done)
+    const refused = noSaid(done, locale)
     const forLabel = labelWaits(done)
     // Goods that stay for their new label say that already.
     const over = overSaid(done.filter((entry) => !forLabel.includes(entry)))
@@ -265,7 +266,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
       const said = packProblem(error, locale)
       return said.detail ?? t(said.key)
     }
-    const words = [t(left ? 'done.left' : papers, { number: numbersOf(done) }), short ? t('done.beforeTheDriver') : null, over ? t('done.over', { boxes: over }) : null, waits ? t(waits) : null, forLabel.length > 0 ? t('done.waitsLabel', { number: numbersOf(forLabel) }) : null, labelFailed ? t('done.labelFile') : null, open.length > 0 ? t('done.some', { done: done.length, all: lastWorks.current.length }) : null, ...open.filter((entry) => entry.tried).map((entry) => t('done.stays', { number: entry.number, why: whyNot(entry.error) })), open.some((entry) => !entry.tried) ? t('done.notTried', { numbers: open.filter((entry) => !entry.tried).map((entry) => entry.number).join(', ') }) : null].filter(Boolean).join(' ')
+    const words = [t(left ? 'done.left' : papers, { number: numbersOf(done) }), short ? t('done.beforeTheDriver') : null, over ? t('done.over', { boxes: over }) : null, waits ? t(waits) : null, refused ? t('done.waitsNo', { why: refused }) : null, forLabel.length > 0 ? t('done.waitsLabel', { number: numbersOf(forLabel) }) : null, labelFailed ? t('done.labelFile') : null, open.length > 0 ? t('done.some', { done: done.length, all: lastWorks.current.length }) : null, ...open.filter((entry) => entry.tried).map((entry) => t('done.stays', { number: entry.number, why: whyNot(entry.error) })), open.some((entry) => !entry.tried) ? t('done.notTried', { numbers: open.filter((entry) => !entry.tried).map((entry) => entry.number).join(', ') }) : null].filter(Boolean).join(' ')
     // A label sent to a printer is no label on the box: a silent printer is said while the box is still there, or the driver.
     for (const { shipment, labels } of done)
       void newLabelsCame(api, shipment.id, [...(labels.boxIds ?? []), ...(labels.coming ?? [])]).then((said) => (said === 'LATE' ? toast(t('done.labelNotOut', { number: shipment.number }), 'danger', { duration: 15_000 }) : undefined))

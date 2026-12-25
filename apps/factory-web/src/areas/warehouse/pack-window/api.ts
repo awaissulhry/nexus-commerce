@@ -49,8 +49,8 @@ export const finishedSchema = z.object({
   labels: z.object({ ...printed, due: z.boolean(), there: z.boolean().optional(), /** The boxes whose new label goes over an old one. */ over: z.array(z.number()).optional(), boxIds: z.array(z.string()).optional(), /** The boxes whose label a paper must still bring. */ toPaper: z.array(z.string()).optional(), /** Goods that left: their label was sent just before, with no word of the printer yet. */ coming: z.array(z.string()).optional() }),
   note: z.object({ ...printed, state: z.enum(FINISH_NOTES), id: z.string().nullable(), number: z.string().nullable() }),
   left: z.boolean(),
-  /** LABEL: a box was opened again, and leaves once its new label is on it. */
-  waits: z.object({ for: z.enum(['CREDIT', 'LABEL']).optional(), asked: z.boolean() }).nullable().optional(),
+  /** LABEL: a box was opened again, and leaves once its new label is on it. `no`: who said no to the yes over the credit limit, and why (absent on an older server). */
+  waits: z.object({ for: z.enum(['CREDIT', 'LABEL']).optional(), asked: z.boolean(), no: z.object({ en: z.string(), it: z.string() }).nullable().optional() }).nullable().optional(),
 })
 export type Finished = z.infer<typeof finishedSchema>
 

@@ -105,6 +105,8 @@ export const importersContract = defineContract({
           columns: z.array(columnView),
           keyColumns: z.array(z.string()),
           maxRows: z.number().int(),
+          /** It reads a ZIP of workbooks too. */
+          zip: z.boolean(),
         }),
       ),
     }),

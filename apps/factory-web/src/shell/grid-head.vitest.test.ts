@@ -72,7 +72,7 @@ describe('owr-b-17 17.2 — the grid header draws no column dividers', () => {
  * draws as a sheet or an order grid keep the raised head (v2.css:437 `.sheet thead th`, v2.css:121 `.ogrid th`), named by their roots.
  */
 describe('owr-b-32 32.8 — a list’s header row takes the grid’s own ground, no grey band', () => {
-  const KEPT = ['.fw-osh', '.fw-osl', '.fw-so > .fw-list', '.fw-pol', '.fw-prs', '.fw-agr', '.fw-pty > .fw-list', '.fw-bk-room', '.fw-pbc']
+  const KEPT = ['.fw-osh', '.fw-osl', '.fw-so > .fw-list', '.fw-pol', '.fw-prs', '.fw-agr', '.fw-pty > .fw-list', '.fw-book-room', '.fw-pbc']
   const WHITE = `:where([data-fw-door='office'], [data-fw-door='portal']) .nds-ag-wrap:not(:is(${KEPT.join(', ')}) .nds-ag-wrap) .ag-header-row-column`
 
   it('why: the DS theme paints the header on --nds-grid-header-bg = the raised surface (#f7f9fb); the grid’s own ground is the surface', () => {
@@ -105,7 +105,7 @@ describe('owr-b-32 32.8 — a list’s header row takes the grid’s own ground,
     expect(src('portal/customer/orders/view/PortalListView.tsx')).toContain('<div className="fw-pol" ref={ref}>')
     expect(src('lib/prices-sheet/view/PricesSheet.tsx')).toContain('<div className="fw-prs" ref={ref}>')
     expect(src('lib/agreed-grid/view/AgreedGrid.tsx')).toContain('<div className="fw-agr" ref={ref}>')
-    expect(src('portal/customer/book/view/CustomersGrid.tsx')).toContain('<div ref={ref} className="fw-bk-room">')
+    expect(src('portal/customer/book/view/CustomersGrid.tsx')).toContain('<div ref={ref} className="fw-book-room">')
     expect(src('areas/people/by-customer/PeopleByCustomerPage.tsx')).toContain('<div className="fw-pbc">')
   })
 

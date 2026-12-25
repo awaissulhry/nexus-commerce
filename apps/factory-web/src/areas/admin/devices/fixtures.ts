@@ -44,6 +44,8 @@ const list = (over: Partial<DevicesViewModel> = {}): Case => ({
   page: 'list',
   model: { prefix: PREFIX, mode: 'devices', devices: loaded(STATEFUL), printers: loaded(PRINTERS), failedPrinters: 1, sites, tile: null, query: '', pages: 1, asOf: NOW, now: NOW, currentVersion: CURRENT_VERSION, can: CAN, ...over },
 })
+/** The same sites, where the first one's floor writes the station only. */
+const STATION_ONLY = sites.map((site, index) => (index === 0 ? { ...site, stationOnly: true } : site))
 const device = (index: number, over: Partial<DeviceRecordModel> = {}, noThread = false): Case => ({
   page: 'device',
   noThread,
@@ -67,6 +69,9 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'tile-not-seen', label: 'Tile: not seen for 24 h', model: list({ tile: 'notSeen' }) },
     { id: 'printers', label: 'Printers', model: list({ mode: 'printers' }) },
     { id: 'enrol-where', label: 'Enrol 1: where will it work?', model: list({ enrol: { step: 'where', siteId: SITES[0]!.id } }), note: 'B-W2b-67 (MES-181): the mode, each saying what the tablet will show. Picking a station suggests the name.' },
+    { id: 'enrol-station-only', label: 'Enrol 1: the floor of the site writes the station only', model: list({ sites: STATION_ONLY, enrol: { step: 'where', siteId: SITES[0]!.id } }), note: 'A tablet without a station reports no work there: the station is asked, or the word that it stands at the warehouse.' },
+    { id: 'enrol-phone-station-only', label: 'Enrol 1: a personal phone at such a site', model: list({ sites: STATION_ONLY, enrol: { step: 'where', siteId: SITES[0]!.id, mode: 'PHONE' }, people: PEOPLE }) },
+    { id: 'devices-station-only', label: 'Devices: tablets without a station at such a site', model: list({ sites: STATION_ONLY, devices: loaded(DEVICES.map((device, index) => (index < 2 ? { ...device, stationId: null } : device))) }) },
     { id: 'enrol-line', label: 'Enrol 1: a line tablet', model: list({ enrol: { step: 'where', siteId: SITES[0]!.id, mode: 'LINE' } }), note: 'It shows one line: anyone signs in; a team leader lands on the Line view.' },
     { id: 'enrol-display', label: 'Enrol 1: a line board', model: list({ enrol: { step: 'where', siteId: SITES[0]!.id, mode: 'DISPLAY' } }), note: 'Nobody signs in on it: it opens the line TV by itself (SCR-173).' },
     { id: 'enrol-phone', label: 'Enrol 1: a personal phone', model: list({ enrol: { step: 'where', siteId: SITES[0]!.id, mode: 'PHONE' }, people: PEOPLE }), note: 'MES-186: one person; no station, never kiosk-locked; it never reports where it is.' },

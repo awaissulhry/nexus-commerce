@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { patternProblem, previewNumber } from '@nexus/factory-domain/numbering/format'
 import {
   DEFAULT_SERIES_CODE,
@@ -21,6 +21,7 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { actorOf } from '../../core/context'
 import { ApiError } from '../../core/errors'
 import type { AllocationSummary, AllocationView, SeriesView } from './contract'
+import { companyDay } from '../../core/zones'
 
 /**
  * The admin side of the series (feature PLT-122, PLAN §2.8 and §4.9): list them, create one (starting at a given
@@ -156,7 +157,7 @@ export async function createSeries(caller: CommandCaller, input: CreateSeriesInp
 
   const { result } = await command(caller, { name: 'numbering.createSeries', idempotencyKey, input }, async (tools) => {
     const { tx, now } = tools
-    const scopeKey = reset === 'NEVER' ? NO_RESET_SCOPE : String(input.year ?? Number.parseInt(businessDate(now, BUSINESS_TIME_ZONE).slice(0, 4), 10))
+    const scopeKey = reset === 'NEVER' ? NO_RESET_SCOPE : String(input.year ?? Number.parseInt((await companyDay(tx, input.companyId, now)).slice(0, 4), 10))
     const company = await tx.company.findUnique({ where: { id: input.companyId }, select: { id: true } })
     if (!company) throw new NotFoundError('Company not found.')
     const family = await tx.numberSeries.findMany({ where: { companyId: input.companyId, kind: input.kind, code }, select: { reset: true, scopeKey: true } })

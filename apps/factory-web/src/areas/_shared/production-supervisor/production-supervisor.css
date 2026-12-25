@@ -59,3 +59,14 @@
   align-items: flex-start;
   gap: var(--nds-space-6);
 }
+
+/* The mark in a record's head: one line, a long name ends in "…" and is whole on hover; on a phone it is said whole, on two lines. */
+.fw-psv-chip.nds-tag {
+  max-width: min(100%, 26rem);
+}
+
+@media (max-width: 719px) {
+  .fw-psv-chip.nds-tag {
+    white-space: normal;
+  }
+}

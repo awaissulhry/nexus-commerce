@@ -2,6 +2,7 @@
 
 import { AlertTriangle } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
+import { Input } from '@nexus/ui/primitives'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { OVERRIDE_REASON } from '@nexus/factory-domain/core/overrides'
 import { Textarea } from '../../i18n/ds-parts'
@@ -30,9 +31,11 @@ export interface DoItAnywayWindowProps {
   readonly reason?: string
   /** gh-s1-desk (E9): the act sent anyway was refused — said IN the window (the reason typed stays), not behind it. */
   readonly problem?: string | null
+  /** A stop that has a better answer than its tick: what is missing is typed here, and the act goes with it (`run`, with what is left to pass). */
+  readonly instead?: { readonly code: string; readonly label: string; readonly max: number; readonly run: (typed: string, override: OverrideInput | null) => void }
 }
 
-export function DoItAnywayWindow({ open, onClose, warnings, act, reason: known = '', problem = null }: DoItAnywayWindowProps) {
+export function DoItAnywayWindow({ open, onClose, warnings, act, reason: known = '', problem = null, instead }: DoItAnywayWindowProps) {
   const t = useWindowWords()
   const locale = useLocale()
   // Both belong to one opening of the window: the next act never finds the words or the yes of the one before.
@@ -42,7 +45,11 @@ export function DoItAnywayWindow({ open, onClose, warnings, act, reason: known =
   const stops = stopsOf(warnings, locale)
   const knownYes: StopTicks = known === '' ? {} : Object.fromEntries(stops.filter((stop) => !needsWords(stop)).map((stop) => [stop.code, true]))
   const said: StopTicks = { ...knownYes, ...ticks }
-  const held = anywayHeld(stops, reason, said)
+  const [typed, setTyped] = useStateOf([open, known], '')
+  const answered = instead && typed.trim() !== '' ? instead.code : null
+  const left = stops.filter((stop) => stop.code !== answered)
+  const held = anywayHeld(left, reason, said)
+  const go = () => (instead && answered ? instead.run(typed.trim(), left.length > 0 ? anywayOf(left, reason) : null) : act.run(anywayOf(stops, reason)))
   return (
     <WindowShell
       open={open}
@@ -50,21 +57,23 @@ export function DoItAnywayWindow({ open, onClose, warnings, act, reason: known =
       icon={AlertTriangle}
       tone="orange"
       title={t('override.title')}
-      act={{ words: act.words, onAct: () => (held === null ? act.run(anywayOf(stops, reason)) : undefined), held: held === null ? null : t(held), busy: act.busy ?? false }}
+      act={{ words: act.words, onAct: () => (held === null ? go() : undefined), held: held === null ? null : t(held), busy: act.busy ?? false }}
     >
       <p className="fw-stop-lead">{t('override.lead')}</p>
       {stops.map((stop) => {
-        const checked = stopSaid(stop, stops, reason, said)
+        const given = stop.code === answered
+        const checked = !given && stopSaid(stop, left, reason, said)
         return (
           <StopAnswer
             key={stop.code}
-            done={checked}
+            done={given || checked}
+            aside={stop.code === instead?.code ? <Input className="fw-stop-typed" value={typed} maxLength={instead.max} placeholder={instead.label} aria-label={instead.label} onChange={(event) => setTyped(event.target.value)} /> : undefined}
             words={stop.words.length === 1 ? stop.words[0] : <ul>{stop.words.map((words) => <li key={words}>{words}</li>)}</ul>}
-            tick={{ words: t(tickKeyOf(stop.code)), checked, onTick: (yes) => setTicks((now) => ({ ...now, [stop.code]: yes })) }}
+            tick={{ words: t(tickKeyOf(stop.code)), checked, disabled: given, onTick: (yes) => setTicks((now) => ({ ...now, [stop.code]: yes })) }}
           />
         )
       })}
-      {stops.some(needsWords) ? (
+      {left.some(needsWords) ? (
         <Field label={t('override.reason')} hint={t('override.reasonHint')}>
           <Textarea rows={3} maxLength={OVERRIDE_REASON.max} value={reason} onChange={(event) => setReason(event.target.value)} />
         </Field>

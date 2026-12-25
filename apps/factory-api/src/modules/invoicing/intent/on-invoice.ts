@@ -1,5 +1,4 @@
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { intentTreatment, leavesIntent, takesIntent, INTENT_LEGAL_REF } from '@nexus/factory-domain/invoicing/intent/intent'
 import { INVOICES_MANAGE } from '@nexus/factory-domain/invoicing/permissions'
 import { SWITCH_WORDS } from '@nexus/factory-domain/invoicing/tax-codes/switches'
@@ -11,6 +10,7 @@ import { invoiceDetail, officeInvoice, readInvoice, type InvoiceRow } from '../s
 import { storedSourceOf } from '../terms'
 import { codeFactsOf, lockSwitches, readCodes, refused, refusingInWords } from '../tax-codes/store'
 import { readDeclaration } from './declarations'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Naming a declaration of intent on a draft invoice (B-W2b-392; FIN-100): ONE command on the DRAFT (its version guards it).
@@ -29,7 +29,7 @@ export async function nameDeclaration(caller: CommandCaller, invoiceId: string, 
   return refusingInWords(() =>
     onDraft(caller, invoice, { name: 'invoices.nameDeclarationOfIntent', idempotencyKey, input: { invoiceId, ...body }, version: body.version }, async (tools, current) => {
       const before = (await tools.tx.invoice.findUnique({ where: { id: current.id }, select: { declarationOfIntentId: true } }))!.declarationOfIntentId
-      const day = businessDate(tools.now)
+      const day = await companyDay(tools.tx, current.companyId, tools.now)
       const stored = await storedPrepared(tools.tx, current.id)
       let lines: PreparedLine[]
       if (body.declarationOfIntentId !== null) {

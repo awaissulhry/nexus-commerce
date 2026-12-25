@@ -102,7 +102,7 @@ export function MoveDialog({ model, places, actions }: { model: MoveDialogModel;
         <ul className="fw-wd-list" aria-label={t('wd.move.what')}>
           {model.planned.slice(0, 8).map((entry) => (
             <li key={entry.key}>
-              {entry.label} · <span className="fw-st-num">{`${quantity(entry.input.quantity, locale)} ${s(`uom.${entry.uom}`)}`}</span>
+              {entry.label} · <span className="fw-stock-num">{`${quantity(entry.input.quantity, locale)} ${s(`uom.${entry.uom}`)}`}</span>
             </li>
           ))}
           {model.planned.length > 8 && <li className="fw-wd-muted">{t('wd.move.andMore', { count: model.planned.length - 8 })}</li>}

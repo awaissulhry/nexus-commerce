@@ -8,7 +8,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { findCustomers, openItemsRead, recordPayment, takePaymentBack, type OpenItem, type Payment } from '../../_shared/api'
-import { abilitiesOf, amountText, knownName, money, readProblem, romeToday, writeProblem } from '../../_shared/model'
+import { abilitiesOf, amountText, knownName, money, readProblem, companyToday, writeProblem } from '../../_shared/model'
 import { bookOf, cameInHeld, depositGoes, placedOf, sameMoney, softLocked, takeBackProblem, wordsOf, type CameInCustomer, type CameInDraft, type CameInStart } from './model'
 import { CameInWindow, type CameInModel } from './view/CameInWindow'
 
@@ -48,7 +48,7 @@ function CameIn({ start, onClose, onBooked }: { readonly start: CameInStart; rea
   const { toast } = useToast()
   const can = abilitiesOf(session.permissions)
   const companyId = session.company?.id ?? null
-  const today = romeToday()
+  const today = companyToday()
   const first = start.invoiceId ?? null
   const [draft, setDraft] = useState<CameInDraft>({ customer: start.customer ?? null, amount: start.amount ? amountText(start.amount, locale) : '', day: start.day && start.day <= today ? start.day : today, way: 'BANK_TRANSFER', words: wordsOf(start.words), typed: null })
   const [customers, setCustomers] = useState<CameInModel['customers']>({ q: '', found: null, problem: null })

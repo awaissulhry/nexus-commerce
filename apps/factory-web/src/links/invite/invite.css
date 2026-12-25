@@ -99,6 +99,15 @@
   min-width: 0;
   max-width: 100%;
 }
+/* A long name of a file goes on below inside its button. */
+.fw-inv-strip-files > li .nds-btn.nds-btn {
+  max-width: 100%;
+  height: auto;
+  padding-block: var(--nds-space-6);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 
 .fw-inv-strip > .nds-banner {
   flex-basis: 100%;
@@ -121,6 +130,7 @@
 }
 
 .fw-inv-muted {
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   gap: var(--nds-space-8);

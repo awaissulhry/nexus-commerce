@@ -29,6 +29,16 @@ const STEPS: Department[] = [
   { no: 5, tone: 'purple', icon: 'shield-check', name: 'Quality', shortName: 'Quality' },
 ]
 
+describe('the name under a step', () => {
+  it('Urdu in its own direction, else Italian, else none', () => {
+    const step = { no: 2, tone: 'orange' as const, icon: 'scissors', name: 'Cutting', shortName: 'Cutting' }
+    const card = (steps: Department[]) => render(createElement(BasketCardPrint, { code: null, basketNo: 'B-0405', label: '', customerCode: '', due: null, picture: null, steps, routeLabel: 'Route' }))
+    expect(card([{ ...step, nameUr: 'کٹنگ' }])).toContain('<bdi class="fw-bcard-ur" dir="rtl" lang="ur">کٹنگ</bdi>')
+    expect(card([{ ...step, nameIt: 'Taglio' }])).toContain('<span class="fw-bcard-it" lang="it">Taglio</span>')
+    expect(card([step])).not.toMatch(/fw-bcard-(ur|it)"/)
+  })
+})
+
 describe('owr-s3-23 P-6 — the sample card\'s code is DRAWN as the design draws one (core.js:178 qrSVG)', () => {
   it('21 × 21 cells, three corner eyes of 7; the other cells from the seed — one seed, one picture; no cell inside an eye', () => {
     expect(SAMPLE_CODE_SIDE).toBe(21)

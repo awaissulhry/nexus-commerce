@@ -21,6 +21,8 @@ export interface StillOpenActions {
   readonly onRelease: () => void
   /** COLOURWAY: the page's own window for a colour. */
   readonly onColour: () => void
+  /** PRICE: "What does it cost?"; absent: the page of the agreed prices (`href`). */
+  readonly onPrice?: (() => void) | undefined
   /** LABEL: the window that makes the standard label in one press. */
   readonly onLabel: () => void
   /** PROTECTION: the question's two answers, drawn in its line. */
@@ -83,6 +85,8 @@ function Row({ row, asking, href, actions }: { readonly row: OpenRow; readonly a
       ) : row.mine ? (
         row.code === 'RELEASE' || row.code === 'COLOURWAY' || row.code === 'LABEL' ? (
           <Button size="sm" onClick={row.code === 'RELEASE' ? actions.onRelease : row.code === 'LABEL' ? actions.onLabel : actions.onColour}>{t(`open.act.${row.code}`)}</Button>
+        ) : row.code === 'PRICE' && actions.onPrice ? (
+          <Button size="sm" onClick={actions.onPrice}>{t('open.act.PRICE')}</Button>
         ) : href ? (
           <Link className="nds-btn sm" href={href}>{t(`open.act.${row.code}`)}</Link>
         ) : null

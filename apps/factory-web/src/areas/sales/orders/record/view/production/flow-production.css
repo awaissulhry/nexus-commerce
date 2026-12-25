@@ -78,7 +78,6 @@
   .fw-flow-btable-far { min-width: 0; }
 }
 
-.fw-pt-col { container: ptcol / inline-size; }
 .fw-pt-cols .fw-pt-steps-hd { display: none; }
 .fw-pt-cols .fw-pt-step { grid-template-columns: minmax(0, 1fr); }
 .fw-pt-cols .fw-pt-step-dn { display: none; }

@@ -5,6 +5,7 @@ import { systemCallerOf } from '../../../platform/files/files'
 import { attachmentDisposition } from '../../../platform/files/rules'
 import { processFiles } from '../../../platform/files/service'
 import {
+  askCreditContract,
   cancelDdtContract,
   downloadPdfContract,
   getDdtContract,
@@ -21,6 +22,7 @@ import {
 } from './contract'
 import { cancelDdt, downloadDdtPdf, getDdt, issueDdt, listDdts, previewDdt, previewDdtPdf, printDdt, shipShipment } from './ddt'
 import { setDdtRequired } from './ddt' // B-OS-017
+import { askCredit } from '../leaving/ask-credit'
 import { manifest } from './manifest'
 import { issueSourceDdt, previewSourceDdt, previewSourceDdtPdf } from './sources'
 
@@ -49,6 +51,8 @@ export default defineRoutes('shipping.ddt', manifest, async (app) => {
   )
 
   app.post('/shipping/shipments/:shipmentId/ship', { schema: shipContract }, async (request) => shipShipment(request, request.params.shipmentId, request.body, idempotencyKeyFrom(request)))
+
+  app.post('/shipping/shipments/:shipmentId/ask-credit', { schema: askCreditContract }, async (request) => askCredit(request, request.params.shipmentId, request.body, idempotencyKeyFrom(request)))
 
   // B-OS-017: this shipment travels without a DDT (or with one again).
   app.put('/shipping/shipments/:shipmentId/ddt-required', { schema: ddtRequiredContract }, async (request) => setDdtRequired(request, request.params.shipmentId, request.body, idempotencyKeyFrom(request)))

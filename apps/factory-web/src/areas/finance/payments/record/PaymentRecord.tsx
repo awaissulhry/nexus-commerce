@@ -8,7 +8,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { allocatePayment, getPayment, reverseAllocation, voidPayment, type Payment } from '../../_shared/api'
 import { useCoalesced, useLive } from '../../_shared/hooks'
 import { olderRead } from '../../../../lib/records/older-read' // fx-11: a read older than the record held is dropped
-import { abilitiesOf, allocationsOf, readProblem, romeToday, writeProblem } from '../../_shared/model'
+import { abilitiesOf, allocationsOf, readProblem, companyToday, writeProblem } from '../../_shared/model'
 import type { Loaded, Part } from '../../invoices/record/record-model'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { cancelRefund, listRefunds, openItemsFor, payRefund, recordRefund, voidRefund, type Refund } from '../refunds/api'
@@ -131,7 +131,7 @@ function RecordContainer({ paymentId }: { paymentId: string }) {
   )
 
   const version = () => current.current?.version ?? 1
-  const model: PaymentRecordModel = { prefix, can, today: romeToday(), tab, payment, items, live, notice, busy, dialog, dialogProblem, refundCan, creditBalance, refunds }
+  const model: PaymentRecordModel = { prefix, can, today: companyToday(), tab, payment, items, live, notice, busy, dialog, dialogProblem, refundCan, creditBalance, refunds }
 
   /** One refund write; the payment is read again after it (what is left to place changes). */
   const refundWrite = async (run: () => Promise<Refund>, success: string) => {

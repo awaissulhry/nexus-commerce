@@ -121,6 +121,10 @@ describe('the companies and sites tree (SCR-008)', () => {
     // A country with several clocks: the usual one, until somebody picks.
     const { company: wide } = await ok('admin', 'POST', '/org/companies', { code: 'PROVAUS', legalName: 'Prova Inc.', country: 'US' })
     expect(wide.timezone).toBe('Europe/Rome')
+    // A clock nobody can read is refused at every door: one such row would stop the lists of all companies.
+    expect((await call('admin', 'PATCH', `/org/companies/${company.id}`, { version: company.version, timezone: 'Moon/Crater' })).statusCode).toBe(400)
+    expect((await call('admin', 'PATCH', `/org/sites/${site.id}`, { version: site.version, timezone: 'GMT+5' })).statusCode).toBe(400)
+    expect((await call('admin', 'POST', '/org/sites', { companyId: company.id, code: 'PKP3', name: 'Prova tre', kind: 'PLANT', timezone: 'Karachi' })).statusCode).toBe(400)
   })
 })
 

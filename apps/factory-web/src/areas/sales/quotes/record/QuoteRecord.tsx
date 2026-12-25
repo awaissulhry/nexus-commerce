@@ -46,6 +46,7 @@ import { useDuplicate } from '../duplicate/use-duplicate'
 import { abilitiesOf, grainsOf, lineWrites, parsePrice, romeToday, tabOf, type QuoteTab } from '../model'
 import { readProblem, writeProblem } from '../problems'
 import type { ComposerState, Loaded, QuoteDialog, QuoteNotice, QuoteRecordViewModel, SaveState } from './record-model'
+import { useNoOrder } from './NoOrder'
 import { sendItems } from './send-model'
 import { QUOTE_ACTS } from './acts' // F-CQ-204: the quote's own acts, one place (the lists open the same windows)
 import { QuoteRecordView } from './view/QuoteRecordView'
@@ -208,6 +209,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
 
   // The language the draft's PDF is previewed in starts as the quote's own.
   const value = quote.status === 'ready' ? quote.value : null
+  const noOrder = useNoOrder(api, quoteId, value?.order?.state === 'WAITS' && session.permissions.includes('orders.manage') ? value.order.reason : null, () => void loadQuote())
   useEffect(() => {
     if (value) setPreviewLanguage(value.current.language === 'en' ? 'en' : 'it')
     // Only when another quote opens (the person's own choice stays while they work on this one).
@@ -479,18 +481,18 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
   // B-TH-257 (O-SAL-QUO-REC.band-F03): the accepted quote's order, made now from its accepted version (orders.manage). owr-s2-ov3
   // (BLOCKS A16, A17): refused only by stops this person may pass (on hold, a PO number to follow) — "Do it anyway…" asks why, then the
   // order is asked again with the reason; a hard stop stays the notice.
-  const makeOrder = (override?: OverrideInput) => {
+  const makeOrder = (override?: OverrideInput | null, theirNumber: string | null = null) => {
     const current = quoteRef.current
     if (!current || busy || current.order?.state !== 'WAITS') return
     setBusy(true)
     setNotice(null)
-    makeOrderFromQuote(api, current.current.id, null, override)
+    makeOrderFromQuote(api, current.current.id, theirNumber, override ?? undefined)
       .then((answer) => {
         setMakeAnyway(null)
         setNotice({ key: 'notice.orderMade', tone: 'success', params: { number: answer.order.number } })
       })
       .catch((error: unknown) => {
-        const warnings = override ? null : overrideWarningsOf(error)
+        const warnings = override || theirNumber ? null : overrideWarningsOf(error)
         setMakeAnyway(warnings)
         if (!warnings) setNotice({ key: writeProblem(error).key, tone: 'danger' })
       })
@@ -587,6 +589,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
     personId: session.user.id,
     readsRequests: session.permissions.includes('sales.inquiries.view'),
     orders: { view: session.permissions.includes('orders.view'), make: session.permissions.includes('orders.manage') },
+    noOrder,
     library: { ...library, allowed: termsAllowed },
     duplicate: duplicate.model,
   }
@@ -693,9 +696,10 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
       }}
       anyway={
         <>
+          {noOrder.window}
           <DoItAnywayWindow open={sendAnyway !== null} onClose={() => setSendAnyway(null)} warnings={sendAnyway ?? []} act={{ words: t('send.anyway'), run: (override) => doSend(override), busy: send?.sending === true }} />
           <DoItAnywayWindow open={lineAnyway !== null} onClose={() => setLineAnyway(null)} warnings={lineAnyway?.warnings ?? []} act={{ words: t('lines.anyway'), run: (override) => void lineAnyway?.run(override) }} />
-          <DoItAnywayWindow open={makeAnyway !== null} onClose={() => setMakeAnyway(null)} warnings={makeAnyway ?? []} act={{ words: t('record.makeOrder'), run: (override) => makeOrder(override), busy }} />
+          <DoItAnywayWindow open={makeAnyway !== null} onClose={() => setMakeAnyway(null)} warnings={makeAnyway ?? []} act={{ words: t('record.makeOrder'), run: (override) => makeOrder(override), busy }} instead={{ code: 'PO_NUMBER_REQUIRED', label: t('record.theirNumber'), max: 100, run: (number, override) => makeOrder(override, number) }} />
         </>
       }
     />

@@ -125,7 +125,7 @@ export async function createRequestInCommand(tools: CommandTools, place: Place, 
   if (aboveSold.length > 0) throw aboveSoldError(aboveSold)
   await lockSold(tx, tenantId, plan!.lines.map((line) => line.key))
   const id = newId()
-  const number = await allocateNumber(tools, { companyId: place.companyId, kind: 'RETURN' }, { type: RETURN_RECORD, id, date: businessDate(now) })
+  const number = await allocateNumber(tools, { companyId: place.companyId, kind: 'RETURN' }, { type: RETURN_RECORD, id })
   const stamp = { createdAt: now, updatedAt: now, createdById: who.personId }
   const made = await tx.returnAuthorisation.create({
     data: {
@@ -264,7 +264,7 @@ export async function createComplaintInCommand(tools: CommandTools, place: Place
   )
   if (problems.length > 0) refuse(problems, 'The complaint cannot be sent like this.')
   const id = newId()
-  const number = await allocateNumber(tools, { companyId: place.companyId, kind: COMPLAINT_NUMBER_KIND }, { type: COMPLAINT_RECORD, id, date: businessDate(now) })
+  const number = await allocateNumber(tools, { companyId: place.companyId, kind: COMPLAINT_NUMBER_KIND }, { type: COMPLAINT_RECORD, id })
   const channel = who.via === 'LINK' ? 'LINK' : 'PORTAL'
   const made = await tx.complaint.create({
     data: {

@@ -4,22 +4,22 @@
  * `-rule`, light and dark from the tokens); the console's sizes; logical properties only. The table scrolls inside its frame (a narrow
  * window), never the page; on a wide one the columns share the width (no dead space).
  */
-.fw-ch-page {
+.fw-chains-page {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-16);
   min-width: 0;
 }
-.fw-ch-bar {
+.fw-chains-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--nds-space-12);
 }
-.fw-ch-bar > .nds-field {
+.fw-chains-bar > .nds-field {
   min-width: min(100%, 16rem);
 }
-.fw-ch-muted {
+.fw-chains-muted {
   display: flex;
   align-items: center;
   gap: var(--nds-space-6);
@@ -29,7 +29,7 @@
 }
 
 /* ── the chain's head card ─────────────────────────────────────────────────────────────────────────────────────────── */
-.fw-ch-hero {
+.fw-chains-hero {
   display: flex;
   align-items: center;
   gap: var(--nds-space-18);
@@ -42,7 +42,7 @@
   background: var(--nds-surface);
   box-shadow: var(--nds-shadow-card);
 }
-.fw-ch-hero-icon {
+.fw-chains-hero-icon {
   display: grid;
   flex: none;
   place-items: center;
@@ -53,22 +53,22 @@
   background: var(--nds-surface-sunken);
   color: var(--nds-text-2);
 }
-.fw-ch-hero-icon > svg {
+.fw-chains-hero-icon > svg {
   width: 2rem;
   height: 2rem;
 }
-.fw-ch-hero-text {
+.fw-chains-hero-text {
   display: grid;
   flex: 1 1 auto;
   gap: var(--nds-space-6);
   min-width: 0;
 }
-.fw-ch-hero-code {
+.fw-chains-hero-code {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-semibold);
 }
-.fw-ch-hero-name {
+.fw-chains-hero-name {
   margin: 0;
   font-size: 24px;
   font-weight: var(--nds-font-weight-bold);
@@ -76,19 +76,19 @@
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
-.fw-ch-hero-facts {
+.fw-chains-hero-facts {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
 /* owb-fl-lm11 (look row 30; P chainHead `.herocard t-<life tone>` + `.row wrap` lifeChip · facts): the order's life chip beside the
    facts; an order made on the chain wears the colour of the step it is at on the card's edge (the solid step where the tokens give one). */
-.fw-ch-hero[data-tone] {
+.fw-chains-hero[data-tone] {
   border-top-color: var(--fw-dept-solid, var(--fw-dept-fg));
   /* owb-fl-lm14 (look row 30; P v2.css `.herocard`): a soft wash of the same colour under the head, 120 px deep — the order's life
      colour (Confirmed: emerald), made on the chain the step's (ChainsView `chainToneOf`) */
   background: linear-gradient(180deg, color-mix(in srgb, var(--fw-dept-bg) 55%, var(--nds-surface)) 0, var(--nds-surface) 120px);
 }
-.fw-ch-hero-row {
+.fw-chains-hero-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -97,11 +97,11 @@
 }
 /* owb-fl-lm14 (look row 30; P v2.css `.chip` 2 · 10 · 2 · 3 px, gap 6; `.chip .dotn`: 18 px, the step's SOLID colour, a white 11 px
    icon): made on the chain, the life chip's route icon sits in the step's solid disc (lib/dept-solid), as the floor's since lm12 */
-.fw-ch-hero-row > .fw-dept-chip.fw-ch-life {
+.fw-chains-hero-row > .fw-dept-chip.fw-chains-life {
   gap: var(--nds-space-6);
   padding: var(--nds-space-2) var(--nds-space-10) var(--nds-space-2) var(--nds-space-3);
 }
-.fw-ch-life .fw-dept-dot {
+.fw-chains-life .fw-dept-dot {
   width: 18px;
   min-width: 18px;
   height: 18px;
@@ -110,45 +110,45 @@
   background: var(--fw-dept-solid, var(--fw-dept-fg));
   color: var(--fw-dept-on, var(--nds-surface));
 }
-.fw-ch-life .fw-dept-dot > svg {
+.fw-chains-life .fw-dept-dot > svg {
   width: 11px;
   height: 11px;
 }
 /* owb-fl-lm14 (look row 30; P v2.css `.chip`: 12 px, 24 px high): the head's life chip at one size — made on the chain (the step) and
    not (the office's StateChip, the DS Pill's own default is 11 px) */
-.fw-ch-hero-row > .fw-dept-chip.fw-ch-life,
-.fw-ch-hero-row > .nds-pill.fw-sheet-st {
+.fw-chains-hero-row > .fw-dept-chip.fw-chains-life,
+.fw-chains-hero-row > .nds-pill.fw-sheet-st {
   min-height: 24px;
   font-size: var(--nds-font-size-sm);
 }
 /* owb-fl-lm14 (look row 30; P/lines.js chainHead `orderPics(o, 84)`, v2.css `.hero` + `.pic.lg.tall`): the chain's model pictures in
    place of the route icon, 84 px wide and 105 high, 8 px apart, at the top of the card */
-.fw-ch-hero[data-pictures] {
+.fw-chains-hero[data-pictures] {
   align-items: flex-start;
 }
-.fw-ch-pics {
+.fw-chains-pics {
   display: flex;
   flex: none;
   gap: var(--nds-space-8);
 }
-.fw-ch-pics .fw-rpic {
+.fw-chains-pics .fw-rpic {
   --fw-rpic-size: 84px;
   height: calc(var(--fw-rpic-size) * 1.25);
   border-radius: var(--nds-radius-2xl);
 }
-.fw-ch-hero-bar {
+.fw-chains-hero-bar {
   display: flex;
   gap: var(--nds-space-4);
   margin-block-start: var(--nds-space-4);
 }
-.fw-ch-hero-bar > i {
+.fw-chains-hero-bar > i {
   flex: 1 1 0;
   height: 0.5rem;
   overflow: hidden;
   border-radius: var(--nds-radius-pill);
   background: var(--nds-surface-sunken);
 }
-.fw-ch-hero-bar > i > b {
+.fw-chains-hero-bar > i > b {
   display: block;
   height: 100%;
   border-radius: inherit;
@@ -156,7 +156,7 @@
 }
 
 /* ── the matrix: a tinted head a step, a cell a lot at a step ─────────────────────────────────────────────────────── */
-.fw-ch-card {
+.fw-chains-card {
   display: grid;
   gap: var(--nds-space-14);
   min-width: 0;
@@ -166,33 +166,33 @@
   background: var(--nds-surface);
   box-shadow: var(--nds-shadow-card);
 }
-.fw-ch-cardhead {
+.fw-chains-cardhead {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--nds-space-10);
 }
-.fw-ch-cardtitle {
+.fw-chains-cardtitle {
   margin: 0;
   font-size: var(--nds-font-size-md);
   font-weight: var(--nds-font-weight-bold);
 }
-.fw-ch-frame {
+.fw-chains-frame {
   overflow-x: auto;
 }
-.fw-ch-table {
+.fw-chains-table {
   width: 100%;
   border-collapse: separate;
   border-spacing: var(--nds-space-8);
   font-variant-numeric: tabular-nums;
 }
-.fw-ch-table th,
-.fw-ch-table td {
+.fw-chains-table th,
+.fw-chains-table td {
   padding: 0;
   text-align: start;
   vertical-align: middle;
 }
-.fw-ch-table thead th:not(.fw-ch-lot) {
+.fw-chains-table thead th:not(.fw-chains-lot) {
   min-width: 7rem;
   padding: var(--nds-space-10);
   border: 1px solid var(--fw-dept-rule);
@@ -202,22 +202,22 @@
   color: var(--fw-dept-fg);
   vertical-align: top;
 }
-.fw-ch-table thead th[data-slowest] {
+.fw-chains-table thead th[data-slowest] {
   border-color: var(--nds-danger-strong);
   box-shadow: inset 0 0 0 1px var(--nds-danger-strong);
 }
-.fw-ch-lot {
+.fw-chains-lot {
   min-width: 12rem;
   padding-inline: var(--nds-space-8);
   font-weight: var(--nds-font-weight-normal);
 }
-thead .fw-ch-lot {
+thead .fw-chains-lot {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-semibold);
   vertical-align: top;
 }
-.fw-ch-head {
+.fw-chains-head {
   display: flex;
   align-items: flex-start;
   gap: var(--nds-space-6);
@@ -225,7 +225,7 @@ thead .fw-ch-lot {
   font-weight: var(--nds-font-weight-bold);
   line-height: 1.2;
 }
-.fw-ch-no {
+.fw-chains-no {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -238,17 +238,17 @@ thead .fw-ch-lot {
   font-size: var(--nds-font-size-xs);
   font-weight: var(--nds-font-weight-extrabold);
 }
-.fw-ch-stepname {
+.fw-chains-stepname {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.fw-ch-total {
+.fw-chains-total {
   display: block;
   margin-block-start: var(--nds-space-8);
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-bold);
 }
-.fw-ch-slow {
+.fw-chains-slow {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-4);
@@ -261,24 +261,24 @@ thead .fw-ch-lot {
   font-size: var(--nds-font-size-xs);
   font-weight: var(--nds-font-weight-bold);
 }
-.fw-ch-slow svg {
+.fw-chains-slow svg {
   width: 0.85rem;
   height: 0.85rem;
 }
-.fw-ch-model {
+.fw-chains-model {
   font-weight: var(--nds-font-weight-semibold);
 }
 /* owb-fl-lm14 (look row 30; P/lines.js chainMatrix `.row` + `pic(…, 34)`): a lot's picture first, 34 px, then its words */
-.fw-ch-lotrow {
+.fw-chains-lotrow {
   display: flex;
   align-items: center;
   gap: var(--nds-space-8);
   min-width: 0;
 }
-.fw-ch-lotrow .fw-rpic {
+.fw-chains-lotrow .fw-rpic {
   --fw-rpic-size: 34px;
 }
-.fw-ch-size {
+.fw-chains-size {
   display: inline-block;
   padding: 0 var(--nds-space-6);
   border-radius: var(--nds-radius-sm);
@@ -288,12 +288,12 @@ thead .fw-ch-lot {
   font-size: var(--nds-font-size-xs);
   font-weight: var(--nds-font-weight-bold);
 }
-.fw-ch-pieces {
+.fw-chains-pieces {
   display: block;
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-xs);
 }
-.fw-ch-cell {
+.fw-chains-cell {
   position: relative;
   display: flex;
   align-items: baseline;
@@ -307,26 +307,26 @@ thead .fw-ch-lot {
   background: var(--nds-surface);
   color: var(--nds-text);
 }
-.fw-ch-cell[data-full] {
+.fw-chains-cell[data-full] {
   border-color: var(--fw-dept-rule);
   background: var(--fw-dept-bg);
   color: var(--fw-dept-fg);
 }
-.fw-ch-cell > b {
+.fw-chains-cell > b {
   font-size: var(--nds-font-size-md);
   font-weight: var(--nds-font-weight-extrabold);
 }
-.fw-ch-of {
+.fw-chains-of {
   color: inherit;
   font-size: var(--nds-font-size-sm);
   opacity: 0.8;
 }
-.fw-ch-tick {
+.fw-chains-tick {
   align-self: center;
   width: 1rem;
   height: 1rem;
 }
-.fw-ch-cell > i {
+.fw-chains-cell > i {
   position: absolute;
   inset-block-end: 0;
   inset-inline-start: 0;
@@ -337,25 +337,25 @@ thead .fw-ch-lot {
 /* ── owb-fl-lm16 (look row 30; P v2.css `.lc` button, `.lc.on`, `.lc:hover`, `.lsel`; P/lines.js chainSelBar): a person who may count
    for someone taps a cell (a button, the same look as the read-only cell), pressed while selected; under the table the hint, then the
    cell's bar in the step's colour — picture, words, For whom and the two counts ("+12 (a bundle)" in the step's solid colour). ── */
-button.fw-ch-cell {
+button.fw-chains-cell {
   width: 100%;
   font: inherit;
   cursor: pointer;
 }
-button.fw-ch-cell:hover {
+button.fw-chains-cell:hover {
   border-color: var(--nds-border-strong);
 }
-button.fw-ch-cell:focus-visible {
+button.fw-chains-cell:focus-visible {
   outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
 }
-button.fw-ch-cell[aria-pressed='true'] {
+button.fw-chains-cell[aria-pressed='true'] {
   box-shadow: 0 0 0 2px var(--nds-primary);
 }
-.fw-ch-hint {
+.fw-chains-hint {
   padding: var(--nds-space-10) var(--nds-space-2);
 }
-.fw-ch-sel {
+.fw-chains-sel {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -367,60 +367,60 @@ button.fw-ch-cell[aria-pressed='true'] {
   background: var(--fw-dept-bg);
   color: var(--fw-dept-fg);
 }
-.fw-ch-sel .fw-rpic {
+.fw-chains-sel .fw-rpic {
   --fw-rpic-size: 44px;
 }
-.fw-ch-sel-text {
+.fw-chains-sel-text {
   display: grid;
   flex: 1 1 14rem;
   gap: var(--nds-space-2);
   min-width: 0;
 }
-.fw-ch-sel-name {
+.fw-chains-sel-name {
   font-weight: var(--nds-font-weight-bold);
   overflow-wrap: anywhere;
 }
-.fw-ch-sel-facts {
+.fw-chains-sel-facts {
   font-size: var(--nds-font-size-sm);
   font-variant-numeric: tabular-nums;
 }
-.fw-ch-sel > .nds-field {
+.fw-chains-sel > .nds-field {
   min-width: min(100%, 14rem);
   color: var(--nds-text);
 }
-.fw-ch-sel-acts {
+.fw-chains-sel-acts {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-8);
 }
-.fw-ch-sel-acts > .nds-btn:not([aria-disabled='true']) {
+.fw-chains-sel-acts > .nds-btn:not([aria-disabled='true']) {
   color: var(--nds-text);
 }
 /* held (a reason said on hover and focus), the DS's held look stays */
-.fw-ch-sel-acts > .nds-btn.fw-ch-tone:not([aria-disabled='true']) {
+.fw-chains-sel-acts > .nds-btn.fw-chains-tone:not([aria-disabled='true']) {
   border-color: var(--fw-dept-solid, var(--fw-dept-fg));
   background: var(--fw-dept-solid, var(--fw-dept-fg));
   color: var(--fw-dept-on, var(--nds-surface));
 }
-.fw-ch-sel-acts svg {
+.fw-chains-sel-acts svg {
   width: 1rem;
   height: 1rem;
 }
-.fw-ch-note {
+.fw-chains-note {
   margin: 0;
   padding: var(--nds-space-8) var(--nds-space-12);
   border-radius: var(--nds-radius-md);
   font-size: var(--nds-font-size-sm);
 }
-.fw-ch-note-success {
+.fw-chains-note-success {
   background: var(--nds-success-soft);
   color: var(--nds-success-text);
 }
-.fw-ch-note-warning {
+.fw-chains-note-warning {
   background: var(--nds-warning-soft);
   color: var(--nds-warning-text);
 }
-.fw-ch-note-danger {
+.fw-chains-note-danger {
   background: var(--nds-danger-soft);
   color: var(--nds-danger-text);
 }

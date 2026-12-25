@@ -101,6 +101,8 @@ export const ATTENTION_KINDS = [
   // B-W2b-190 (SAL-074 "portal orders arrive as requests"): order requests customers sent from the portal, waiting for the
   // office to make the order or a quote from them, or to refuse them; in the Approvals tile, decided on the request's record.
   'PORTAL_ORDER_REQUEST',
+  // The customer said yes to our quote, and no order was made.
+  'QUOTE_ORDER_WAITS',
   // A return a customer asked for (from the portal or a claim link) that nobody answered: for who answers their returns, until our yes or no.
   'RETURN_REQUEST',
   // B-W2b-183 (design home.approvals "every request that needs my yes", portal.customer.orders conn "the change request
@@ -432,6 +434,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [ORDERS_MANAGE],
     decide: 'OPEN',
     live: ['portal_order_request.sent', 'portal_order_request.accepted', 'portal_order_request.refused', 'portal_order_request.open_again', 'portal_order_request.withdrawn'],
+  }),
+  // A yes that made no order (modules/insights/sources/quote-orders-waiting.ts): the order is made on the quote.
+  QUOTE_ORDER_WAITS: rule({
+    kind: 'QUOTE_ORDER_WAITS',
+    category: 'APPROVAL',
+    label: 'Orders that wait after the customer’s yes',
+    view: QUOTES_VIEW,
+    act: [ORDERS_MANAGE],
+    decide: 'OPEN',
+    live: ['quote.accepted', 'quote.cancelled', 'sales_order.created'],
   }),
   // A customer's return that waits for our yes or no (modules/insights/sources/return-requests.ts); answered on the return.
   RETURN_REQUEST: rule({

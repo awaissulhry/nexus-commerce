@@ -335,6 +335,10 @@ describe('the decision: money, stock and work in one step (SAL-341), the replace
     const [maybe] = ((await ok('owner', 'GET', '/home/today')).items as Json[]).filter((item) => item.kind === 'GARMENT_ON_HOLD')
     expect(maybe!.words.sentence).toMatchObject({ key: 'GARMENT_ON_HOLD.MAYBE', params: { count: 1 } })
     expect(maybe!.words.sentence.params.returns.split(', ').sort()).toEqual([record.number, other.number].sort())
+    // Somebody said which one left: the row names the other one only.
+    await force(`UPDATE "StockMove" SET "ofMoveId" = $2 WHERE id = $1`, [left, decided.moves[0].moveId])
+    const [known] = ((await ok('owner', 'GET', '/home/today')).items as Json[]).filter((item) => item.kind === 'GARMENT_ON_HOLD')
+    expect(known!.words.sentence).toMatchObject({ key: 'GARMENT_ON_HOLD.RETURNED', params: { count: 1, returns: other.number } })
     await force(`DELETE FROM "StockMove" WHERE id = ANY($1::uuid[])`, [[second, left]])
     // B-CP-011: no credit, read as the Owner (Sales' answer holds no amount).
     expect(decided.return.lines[0]).not.toHaveProperty('creditAmount')

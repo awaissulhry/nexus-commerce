@@ -108,7 +108,7 @@ describe('the head and the bar drawn', () => {
       return renderToString(createElement(I18nProvider, words, createElement(FloorFrameView, { frame: says ? saysOwnCall(model, 'c-1') : model }, 'the page itself'))).replace(/<!-- -->/g, '')
     }
     for (const path of ['/floor', '/floor/chat', '/floor/scan', '/floor/me', '/floor/board', '/floor/help']) {
-      expect(at(path, {}), path).toMatch(/<button[^>]*>[^]*Help is called\. 3 min ago[^]*Sent to Tilde Demo[^]*<\/button>[^]*the page itself/)
+      expect(at(path, {}), path).toMatch(/<button[^>]*>[^]*Help is called\. 3 min ago[^]*Nobody has answered yet\. Shout for help now, and call 1122\.[^]*Sent to Tilde Demo[^]*<\/button>[^]*the page itself/)
       expect(at(path, null), path).not.toContain('Help is called')
     }
     expect(at('/floor', { comers: tilde(null) })).toContain('Tilde Demo is coming, since 3 min. Not there yet.')
@@ -127,7 +127,7 @@ describe('the head and the bar drawn', () => {
     // The page that shows the call itself does not say it twice; another one of theirs stays, and with two of them each says its place.
     expect(at('/floor/help', {}, true)).not.toContain('Help is called')
     expect(at('/floor/help', { id: 'c-2' }, true)).toContain('Help is called')
-    expect(at('/floor', {}, false, { id: 'c-2', place: 'Packing' })).toMatch(/SEW-01 · Sewing 1: Sent to Tilde Demo[^]*Packing: Sent to Tilde Demo/)
+    expect(at('/floor', {}, false, { id: 'c-2', place: 'Packing' })).toMatch(/SEW-01 · Sewing 1: [^]*Sent to Tilde Demo[^]*Packing: [^]*Sent to Tilde Demo/)
   })
 
   it('their own call for a person hurt that the office has not yet is said on every page, first, also when nobody else calls them', () => {

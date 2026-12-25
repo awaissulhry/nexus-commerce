@@ -19,7 +19,7 @@ import { useAdjust } from './adjust/useAdjust'
 import { listHolds, type HoldRow } from './daily/api'
 import { asOfInstant, DAILY_NAMESPACE } from './daily/model'
 import { useHold } from './daily/useHold'
-import { dailyCan, holdSubjectsOf, onlyKeyFields, stockAddressOf, stockQueryString, type AsOfDraft, type GridRow, type SiteChoice, type StockAddress, type StockLine, type StockPageModel } from './model'
+import { dailyCan, holdSubjectsOf, movesAsGarment, onlyKeyFields, stockAddressOf, stockQueryString, type AsOfDraft, type GridRow, type SiteChoice, type StockAddress, type StockLine, type StockPageModel } from './model'
 import { StockView } from './view/StockView'
 // N33: the filter bar.
 import { STOCK_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
@@ -29,7 +29,8 @@ import { listPlaces, type PlaceView } from '../locations/depth/api'
 import { lowStock, postMove, whyFigure, type LowRow, type MoveInput, type WaitingAdjustment } from './depth/api'
 import { DEPTH_NAMESPACE, lowCount, moveHeldKey, moveInputs, movePlan, moveProblemOf, moveTargets, placesById, whyKeyOf, type MoveActions, type MoveDialogModel } from './depth/model'
 import { wallOf } from './daily/model'
-import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../lib/i18n/clock'
+import { useMove } from '../stock-now/now/use-move'
 
 /**
  * `/w/<company>/warehouse/stock` (SCR-060): the site, the view, the tile and the search in the address (`?site=&view=
@@ -220,7 +221,7 @@ function StockContainer() {
       void load()
     },
     // B-W2b-327: the warehouse rules' approval banner and the posting day; above the value it waits for a yes.
-    { companyId: session.company?.id ?? null, approvers: session.permissions.includes('approvals.view'), today: wallOf(Date.now(), SERVER_DAY_ZONE).day, onWaiting: setWaiting },
+    { companyId: session.company?.id ?? null, approvers: session.permissions.includes('approvals.view'), today: wallOf(Date.now(), pageTimeZone()).day, onWaiting: setWaiting },
   )
   const hold = useHold(api, () => void load())
 
@@ -241,16 +242,25 @@ function StockContainer() {
   )
   const whyLine = useRef<StockLine | null>(null)
 
+  // A finished garment may be one of several that wait for Quality: it goes by the window that asks which one it is.
+  const garment = useMove({ api, onChanged: () => void load() })
+  const openGarment = garment.open
+
   // B-W2b-327: Move… — one W1 move (POST /inventory/transfers) per stock key and hide, each with its own Idempotency-Key
   // kept for the dialog (a retry of the same dialog is the same move); what moved and what was refused said after.
   const openMove = useCallback(
     (lines: StockLine[]) => {
+      const [only] = lines
+      if (only && lines.length === 1 && movesAsGarment(only)) {
+        openGarment({ siteId: only.siteId, itemId: only.item.id, colourId: only.colour?.id ?? null }, only.location.id)
+        return
+      }
       moveKeys.current = new Map()
       const siteId = lines[0]?.siteId ?? ''
       moveWaiting.current = null
       setMove({ lines, planned: movePlan(lines, rows ?? []), draft: { toLocationId: '', quantity: lines.length === 1 ? (Number(lines[0]!.onHand) ? String(Number(lines[0]!.onHand)) : '') : '', note: '' }, targets: moveTargets(places, siteId), posting: false, problem: null, done: null, passBlocked: session.permissions.includes('inventory.counts.manage'), override: null })
     },
-    [rows, places, session.permissions],
+    [rows, places, session.permissions, openGarment],
   )
   // owr-ov-fweb (BLOCKS F33, the override kit): the moves the API answered only with warnings (a blocked place this person may
   // pass), each with a key of its own for the second send; what moved and what was refused before them.
@@ -395,56 +405,59 @@ function StockContainer() {
   }
 
   return (
-    <StockView
-      model={model}
-      adjustActions={adjust.actions}
-      holdActions={hold.actions}
-      moveActions={moveActions}
-      actions={{
-        onAddress: go,
-        onRetry: () => void load(),
-        onShowUpdates: () => void load(),
-        onDismiss: (id) => setDismissed((current) => [...current, id]),
-        onNotice: () => setNotice(null),
-        onOpenRecord: (type, id) => router.push(`${prefix}${recordAddress({ type, id }, OFFICE_PAGES)}`),
-        onAdjust: (line) =>
-          adjust.open({
-            siteId: line.siteId,
-            siteCode: line.siteCode,
-            item: line.item,
-            colour: line.colour,
-            lot: line.lot ? { id: line.lot.id, code: line.lot.code } : null,
-            hide: line.hide,
-            location: line.location,
-            onHand: line.onHand,
-          }),
-        onExport: exportLines,
-        onAsOf: setAsOfDialog,
-        onAsOfShow: (draft) => {
-          const instant = asOfInstant(draft.day, draft.time, pageTimeZone())
-          if (!instant) return
-          setAsOfDialog(null)
-          go({ asOf: instant })
-        },
-        onNow: () => {
-          setAsOfDialog(null)
-          go({ asOf: null })
-        },
-        onHold: (lines) => {
-          const { subjects, leftOut } = holdSubjectsOf(lines)
-          if (subjects.length > 0) hold.open('Lot', subjects, leftOut)
-        },
-        onWhy: (line) => {
-          whyLine.current = line
-          openWhy(line)
-        },
-        onRetryWhy: () => openWhy(whyLine.current),
-        onMove: openMove,
-        onDismissWaiting: () => setWaiting(null),
-        onRetryLow: loadLow,
-        onExportLow: exportLow,
-        onOpenItem: (itemId) => router.push(`${prefix}${recordAddress({ type: 'Item', id: itemId }, OFFICE_PAGES)}`),
-      }}
-    />
+    <>
+      <StockView
+        model={model}
+        adjustActions={adjust.actions}
+        holdActions={hold.actions}
+        moveActions={moveActions}
+        actions={{
+          onAddress: go,
+          onRetry: () => void load(),
+          onShowUpdates: () => void load(),
+          onDismiss: (id) => setDismissed((current) => [...current, id]),
+          onNotice: () => setNotice(null),
+          onOpenRecord: (type, id) => router.push(`${prefix}${recordAddress({ type, id }, OFFICE_PAGES)}`),
+          onAdjust: (line) =>
+            adjust.open({
+              siteId: line.siteId,
+              siteCode: line.siteCode,
+              item: line.item,
+              colour: line.colour,
+              lot: line.lot ? { id: line.lot.id, code: line.lot.code } : null,
+              hide: line.hide,
+              location: line.location,
+              onHand: line.onHand,
+            }),
+          onExport: exportLines,
+          onAsOf: setAsOfDialog,
+          onAsOfShow: (draft) => {
+            const instant = asOfInstant(draft.day, draft.time, pageTimeZone())
+            if (!instant) return
+            setAsOfDialog(null)
+            go({ asOf: instant })
+          },
+          onNow: () => {
+            setAsOfDialog(null)
+            go({ asOf: null })
+          },
+          onHold: (lines) => {
+            const { subjects, leftOut } = holdSubjectsOf(lines)
+            if (subjects.length > 0) hold.open('Lot', subjects, leftOut)
+          },
+          onWhy: (line) => {
+            whyLine.current = line
+            openWhy(line)
+          },
+          onRetryWhy: () => openWhy(whyLine.current),
+          onMove: openMove,
+          onDismissWaiting: () => setWaiting(null),
+          onRetryLow: loadLow,
+          onExportLow: exportLow,
+          onOpenItem: (itemId) => router.push(`${prefix}${recordAddress({ type: 'Item', id: itemId }, OFFICE_PAGES)}`),
+        }}
+      />
+      {garment.element}
+    </>
   )
 }

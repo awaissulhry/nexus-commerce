@@ -108,7 +108,7 @@ function TypedCard({ shape, depth, model, actions, archived }: { shape: Property
         )}
         <div className="fw-lib-form-grid">
           {keysOf(shape).map((key) => {
-            const id = `fw-md-${key}-${depth.material.id}`
+            const id = `fw-made-${key}-${depth.material.id}`
             if (key === 'level')
               return (
                 <Field key={key} label={t('properties.field.level')} hint={t('properties.hint.level')} error={refused(key)}>

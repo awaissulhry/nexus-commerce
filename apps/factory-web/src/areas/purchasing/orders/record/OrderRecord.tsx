@@ -64,7 +64,7 @@ import { copyableLines, DEPTH } from '../depth/model'
 import { DEPTH_PREFIX, useOrderDepth } from '../depth/use-order-depth'
 // ---- B-TH-263: the docked thread on the PO (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { pageTimeZone, SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 
 /**
@@ -146,7 +146,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const [override, setOverride] = useState<{ warnings: OverrideWarning[]; outside: boolean; change?: true } | null>(null)
   const [preview, setPreview] = useState<{ src: Uint8Array | null; problem: string | null }>({ src: null, problem: null })
   const sendKey = useRef<string | null>(null)
-  const today = todayIn(SERVER_DAY_ZONE)
+  const today = todayIn(pageTimeZone())
 
   // fx-10 (end check): the page never goes back to an older version of its order (olderRead). A live re-read that left
   // before a write and answered after it put the order as it was back (GitHub run 44446419997, the browser flow's 08-buy:

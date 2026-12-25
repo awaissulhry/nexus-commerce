@@ -291,7 +291,7 @@ export function AddFileWindow({ window, order, lines, actions }: { window: AddWi
   return (
     <WindowShell open onClose={() => actions?.onWindowClose?.()} icon={Paperclip} tone="blue" title={page(window.mockup ? 'filesTab.waiting.attach' : 'filesTab.add.title') /* owr-s1-p3 (H6) */} subtitle={order || undefined} act={{ words: page('filesTab.add.act'), icon: <Check size={15} aria-hidden />, onAct: () => actions?.onWindowSend?.(), busy: window.busy, held: null }} size="md" width={520}>
       {window.failed ? <Banner tone="danger" title={page('filesTab.add.failed')} /> : null}
-      <Field label={page('filesTab.add.file')} error={window.problem === 'needFile' ? page('filesTab.add.needFile') : undefined}>
+      <Field label={page('filesTab.add.file')} error={window.problem === 'needFile' || window.problem === 'password' ? page(`filesTab.add.${window.problem}`) : undefined}>
         <Input type="file" onChange={(event) => actions?.onAddPick?.(event.target.files?.[0] ?? null)} />
       </Field>
       <Field label={page('filesTab.add.name')}>

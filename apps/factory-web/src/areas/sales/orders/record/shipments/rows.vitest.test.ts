@@ -100,6 +100,11 @@ describe('the State cell', () => {
     // A factory without a connection to a carrier buys no label: the next step is that it leaves.
     expect(nextOf(row({ ddt: { number: '151/2026', date: '2026-11-18' }, parcels: unlabelled, buysLabels: false }))).toEqual({ kind: 'step', step: 'hand', tab: 'carrier' })
     expect(nextOf(row({ status: 'SHIPPED' }))).toBeNull()
+    // Held for the credit limit alone, with its paper: the press asks for the yes, or says who said no. No paper, another hold, a draft: the hold first.
+    const credit = { reason: 'CREDIT', words: null, bySystem: true, placedAt: '2026-11-18T09:00:00.000Z' }
+    const paper = { ddt: { number: '151/2026', date: '2026-11-18' }, holds: [credit] }
+    expect(nextOf(row(paper))).toEqual({ kind: 'step', step: 'hand', tab: 'carrier' })
+    for (const over of [{ holds: [credit] }, { ...paper, holds: [credit, { ...credit, reason: 'QUALITY' }] }, { ...paper, holds: [{ ...credit, bySystem: false }] }, { ...paper, status: 'DRAFT' as const }]) expect(nextOf(row(over))).toEqual({ kind: 'held' })
   })
 })
 

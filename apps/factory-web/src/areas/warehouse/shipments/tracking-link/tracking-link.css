@@ -2,66 +2,66 @@
  * The shipment's tracking-page card (B-W2b-170) LAYOUT inside the record's Tracking & delivery tab. Controls are the
  * design system's; semantic tokens only.
  */
-.fw-stl-row {
+.fw-tracklink-row {
   grid-column: 1 / -1;
   min-width: 0;
 }
 
-.fw-stl,
-.fw-stl-other,
-.fw-stl-passon {
+.fw-tracklink,
+.fw-tracklink-other,
+.fw-tracklink-passon {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   min-width: 0;
 }
 
-.fw-stl-other,
-.fw-stl-passon {
+.fw-tracklink-other,
+.fw-tracklink-passon {
   gap: var(--nds-space-8);
   padding: var(--nds-space-12);
   border: 1px solid var(--nds-border);
   border-radius: var(--nds-radius-md);
 }
 
-.fw-stl-head {
+.fw-tracklink-head {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-8);
 }
 
-.fw-stl-hint {
+.fw-tracklink-hint {
   margin: 0;
   color: var(--nds-text-2);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
-.fw-stl-actions {
+.fw-tracklink-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-8);
 }
 
-.fw-stl-url {
+.fw-tracklink-url {
   font-family: var(--nds-font-mono);
   overflow-wrap: anywhere;
   color: var(--nds-text-strong);
 }
 
-.fw-stl-cell {
+.fw-tracklink-cell {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
 
-.fw-stl-ellipsis {
+.fw-tracklink-ellipsis {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.fw-stl-sub {
+.fw-tracklink-sub {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }

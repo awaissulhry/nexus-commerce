@@ -303,7 +303,8 @@ describe('F-OO-132 — SupervisorFact: the line face (the work order pages, as b
   // ---- owr-b-12 (12.4; the Owner, 2026-11-30: "the supervisor = a plain chip; Change… and Ask move into the ⋯") ----
   it('the chip face: the line face\'s words in ONE tag with its icon, never a door; its marks after it; nothing without a fact', () => {
     const chip = render(createElement(SupervisorFact, { fact: bea, face: 'chip', held: 'noRight', onChange: () => {}, ask: { label: 'Ask', held: null, onAsk: () => {} } }), 'en')
-    expect(chip.startsWith('<span class="nds-tag neutral"><svg')).toBe(true)
+    // One mark that may end in "…" in a narrow head: its hover says the whole words.
+    expect(chip).toMatch(/^<span class="nds-tag neutral is-truncated fw-psv-chip" title="Supervisor Bea Esempio · this order"><svg/)
     expect(textOf(chip).trim()).toBe('Supervisor Bea Esempio · this order')
     expect(chip).not.toContain('<button')
     expect(chip).not.toContain('aria-description')

@@ -1,4 +1,3 @@
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import type { ProviderIntentEvent } from '@nexus/factory-domain/payments/online/port'
 import { failureCodeOf, isFinalIntent, mayMove, statusOfEvent, type IntentMethod, type IntentStatus } from '@nexus/factory-domain/payments/online/rules'
@@ -10,6 +9,7 @@ import { lockMoney } from '../locks'
 import { allocateInCommand, insertPayment } from '../payments'
 import { finishInCommand } from './start'
 import { INTENT_COLUMNS, targetFacts, targetOf, type IntentRow } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The payment provider's webhook, applied (B-W2b-185; plan "the provider's signed webhook moves the intent and records a
@@ -97,7 +97,7 @@ async function recordPaymentOf(tools: CommandTools, row: IntentRow, event: Provi
     partyId: row.partyId,
     amount: row.amount,
     currency: row.currency,
-    receivedOn: businessDate(tools.now),
+    receivedOn: await companyDay(tx, row.companyId, tools.now),
     externalRef: reference,
     method: row.method as IntentMethod,
     internalNote: null,

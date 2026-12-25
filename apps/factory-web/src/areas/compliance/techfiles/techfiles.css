@@ -464,3 +464,12 @@
     justify-content: flex-start;
   }
 }
+
+/* The file behind a point is its own button: a long name goes on more lines, inside the card. */
+.fw-tf-point .nds-btn {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}

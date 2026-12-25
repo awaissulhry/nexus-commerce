@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
@@ -18,6 +18,7 @@ import type { HideRow, HideState } from './reads-contract'
 import { HIDE_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
 import { serverClock } from '../../../core/time'
 import { asksOf, choiceOf, dayWhere, filterWhere, numberRange } from '../../../platform/list-filters/where'
+import { onItsClock, sitesToday, type GroupToday } from '../../../core/today'
 
 /**
  * Warehouse › Hides (design warehouse.hides; SCM-233, SCM-253, SCM-258): every hide one by one — its measured area,
@@ -144,7 +145,7 @@ export interface HideQuery {
 const sameWord = (value: string) => ({ equals: value, mode: 'insensitive' as const })
 
 /** N33: the filter bar as a where of the hides. The place is told by the ledger (`lying`: the hides whose stock lies at one of the places asked). */
-const hideBar = (asks: ReturnType<typeof asksOf>, lying: readonly string[] | null): Prisma.HideWhereInput =>
+const hideBar = (asks: ReturnType<typeof asksOf>, lying: readonly string[] | null, /** By site: a hide names no company of its own. */ today: GroupToday): Prisma.HideWhereInput =>
   filterWhere<typeof HIDE_FILTERS, Prisma.HideWhereInput>(HIDE_FILTERS, asks, {
     material: ({ values }) => ({ itemId: { in: [...values] } }),
     colour: ({ values }) => ({ lot: { itemColour: pickedColours(values) } }),
@@ -154,7 +155,7 @@ const hideBar = (asks: ReturnType<typeof asksOf>, lying: readonly string[] | nul
     shade: ({ values }) => ({ OR: values.flatMap((shade) => [{ shade: sameWord(shade) }, { shade: null, lot: { shade: sameWord(shade) } }]) }),
     place: () => ({ id: { in: [...(lying ?? [])] } }),
     state: ({ values }) => ({ state: { in: [...values] as HideState[] } }),
-    received: (ask) => dayWhere<Prisma.HideWhereInput>(ask, { today: businessDate(serverClock.now()), column: (receivedAt) => ({ lot: { receivedAt } }), zone: BUSINESS_TIME_ZONE }),
+    received: (ask) => onItsClock(today, (day, zone) => dayWhere<Prisma.HideWhereInput>(ask, { today: day, column: (receivedAt) => ({ lot: { receivedAt } }), zone })),
     thickness: (ask) => ({ thicknessMm: numberRange(ask) }),
     site: ({ values }) => ({ siteId: { in: [...values] } }),
   })
@@ -177,8 +178,9 @@ export async function listHides(caller: CommandCaller, query: HideQuery) {
     const atLocation = query.locationId ? await lyingAt(client, [query.locationId]) : null
     const places = choiceOf(asks, 'place')
     const lying = places ? await lyingAt(client, places) : null
-    const bar = hideBar(asks, lying)
-    const tiles: Prisma.HideWhereInput = { AND: [scope, hideBar(new Map([...asks].filter(([key]) => key !== 'state')), lying)] }
+    const today = await sitesToday(client, serverClock.now())
+    const bar = hideBar(asks, lying, today)
+    const tiles: Prisma.HideWhereInput = { AND: [scope, hideBar(new Map([...asks].filter(([key]) => key !== 'state')), lying, today)] }
     // The Reserved view: the hides of the scope an ACTIVE reservation holds whole.
     const reservedIds = query.reserved
       ? [...new Set((await client.reservation.findMany({ where: { status: 'ACTIVE', hideId: { not: null }, ...(query.siteId ? { siteId: query.siteId } : {}) }, select: { hideId: true } })).map((row) => row.hideId!))]

@@ -37,9 +37,9 @@ export function CreateDialog({ model, timeZone, actions }: { model: CreateModel;
         flex: 0.9,
         cellRenderer: ({ data }: ICellRendererParams<PickRow>) =>
           data ? (
-            <span className="fw-st-cell">
+            <span className="fw-stock-cell">
               <span className="fw-pk-code">{data.workOrder.number}</span>
-              <span className="fw-st-sub">{data.workOrder.style.code}</span>
+              <span className="fw-stock-sub">{data.workOrder.style.code}</span>
             </span>
           ) : null,
       },
@@ -48,7 +48,7 @@ export function CreateDialog({ model, timeZone, actions }: { model: CreateModel;
         headerName: t('col.cutDate'),
         minWidth: 110,
         flex: 0.7,
-        cellRenderer: ({ data }: ICellRendererParams<PickRow>) => (data ? <span className="fw-st-num">{data.cutDate ? formatDate(`${data.cutDate}T12:00:00Z`, place) : '—'}</span> : null),
+        cellRenderer: ({ data }: ICellRendererParams<PickRow>) => (data ? <span className="fw-stock-num">{data.cutDate ? formatDate(`${data.cutDate}T12:00:00Z`, place) : '—'}</span> : null),
       },
       {
         colId: 'readiness',
@@ -63,7 +63,7 @@ export function CreateDialog({ model, timeZone, actions }: { model: CreateModel;
         minWidth: 100,
         flex: 0.5,
         type: 'rightAligned',
-        cellRenderer: ({ data }: ICellRendererParams<PickRow>) => (data ? <span className="fw-st-num">{t('list.lines', { picked: data.lines.picked, all: data.lines.all })}</span> : null),
+        cellRenderer: ({ data }: ICellRendererParams<PickRow>) => (data ? <span className="fw-stock-num">{t('list.lines', { picked: data.lines.picked, all: data.lines.all })}</span> : null),
       },
     ],
     [t, locale, timeZone],

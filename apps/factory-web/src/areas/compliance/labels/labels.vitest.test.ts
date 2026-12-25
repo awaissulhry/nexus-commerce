@@ -45,7 +45,6 @@ import {
   saveHeld,
   sectionOf,
   setCare,
-  sheetOf,
   testPrintHeld,
   tileCounts,
   toggleField,
@@ -54,9 +53,9 @@ import {
   viewRows,
   afterRead,
 } from './model'
+import { overTheSide, paperOf, paperScale } from './paper'
 import { designScreen as recordScreen } from './record/fixtures'
 
-const WORDS = { name: 'Label', ce: 'CE (stand-in)', pictogram: (standard: string, ppeClass: string) => `${standard} ${ppeClass} (stand-in)`, care: (words: string) => `${words} (stand-in)`, qr: 'QR (stand-in)' }
 
 describe('who may do what (the role templates)', () => {
   it('the owner and quality write and print; the product developer reads; sales has no access', () => {
@@ -169,19 +168,51 @@ describe('the browser renders the draft as typed, with the rules the server uses
   })
 })
 
-describe('the sheet: the rendered blocks as the DS label, stand-ins named as such', () => {
-  it('the SAMPLE banner first; the CE mark, the pictogram and each care symbol are stand-in marks, never artwork', () => {
-    const label = previewOf(JACKET_R1, valuesFor('jacket')).label
-    const sheet = sheetOf(label, 50, 80, WORDS)
-    expect(sheet.layout.blocks[0]).toMatchObject({ kind: 'text', text: 'SAMPLE - NOT FOR GARMENTS', bold: true })
-    const kinds = Object.values(sheet.marks).map((mark) => mark.kind)
-    expect(kinds.filter((kind) => kind === 'ce')).toHaveLength(1)
-    expect(kinds.filter((kind) => kind === 'pictogram')).toHaveLength(1)
-    expect(kinds.filter((kind) => kind === 'care')).toHaveLength(JACKET_R1.care.length)
-    expect(Object.values(sheet.marks).every((mark) => mark.words.endsWith('(stand-in)'))).toBe(true)
-    // A preview has no batch value: no bars, the printed placeholder line only.
-    expect(sheet.layout.blocks.some((block) => block.kind === 'barcode')).toBe(false)
-    expect(sheetOf(label, 50, 80, { ...WORDS, test: 'TEST' }).layout.blocks[0]).toMatchObject({ text: 'TEST' })
+describe('the label on its paper: what the print has, whole', () => {
+  const words = { ce: 'CE (stand-in)', pictogram: () => 'P (stand-in)', care: (text: string) => `${text} (stand-in)`, qr: () => 'QR (stand-in)' }
+  const paper = (row: Parameters<typeof previewOf>[0], key: Parameters<typeof valuesFor>[0]) => {
+    const { label } = previewOf(row, valuesFor(key))
+    return { label, drawn: paperOf(label, Number(row.widthMm), Number(row.heightMm), words) }
+  }
+
+  it('the CE mark, the pictogram and each care symbol are stand-in marks, never artwork; no made-up bars', () => {
+    const { drawn } = paper(JACKET_R1, 'jacket')
+    expect(drawn.marks.map((mark) => mark.kind).sort()).toEqual([...JACKET_R1.care.map(() => 'care'), 'ce', 'pictogram', 'qr'].sort())
+    expect(drawn.marks.every((mark) => mark.words.endsWith('(stand-in)'))).toBe(true)
+    expect(drawn.codes).toEqual([])
+  })
+
+  it('every line of the label stands on the drawing, at the height of the print; the page and the fit of the print say the same', () => {
+    for (const [row, key] of [[JACKET_R1, 'jacket'], [JACKET_R2, 'jacket'], [GLOVES_R1, 'gloves'], [VEST_R1, 'vest'], [TSHIRT_R1, 'tshirt']] as const) {
+      const { label, drawn } = paper(row, key)
+      const texts = label.blocks.flatMap((block) => block.lines.map((line) => line.text))
+      expect(drawn.lines.map((line) => line.text), row.code).toEqual(expect.arrayContaining(texts))
+      for (const line of drawn.lines) expect(line.y + line.size * 1.25, `${row.code} ${line.text}`).toBeLessThanOrEqual(drawn.drawn)
+      for (const mark of drawn.marks) expect(mark.y + mark.side, row.code).toBeLessThanOrEqual(drawn.drawn)
+      expect(drawn.end === null, row.code).toBe(label.fit!.fits)
+      // The line goes through no word, and all that is above it has room.
+      for (const line of drawn.lines) if (drawn.end !== null) expect(line.y + line.size * 0.2 > drawn.end || line.y + line.size * 1.2 <= drawn.end, `${row.code} ${line.text}`).toBe(true)
+      expect(drawn.drawn === drawn.height, row.code).toBe(Number(label.fit!.neededMm) <= Number(label.fit!.availableMm))
+    }
+  })
+
+  it('what goes over the side of a narrow label is seen, and is not called whole', () => {
+    const { label } = previewOf(JACKET_R1, valuesFor('jacket'))
+    const signs = JACKET_R1.care.length
+    expect(signs).toBe(5)
+    const at = (widthMm: number) => paperOf(label, widthMm, 200, words)
+    for (const [widthMm, over] of [[50, false], [31, false], [30, true], [24, true]] as const) {
+      const drawn = at(widthMm)
+      expect([drawn.wide > drawn.width, overTheSide(label, widthMm)], String(widthMm)).toEqual([over, over])
+      for (const mark of drawn.marks) expect(mark.x + mark.side, String(widthMm)).toBeLessThanOrEqual(drawn.wide)
+    }
+  })
+
+  it('the small print can be read: 11 px and more, where there is room', () => {
+    for (const [row, key] of [[JACKET_R1, 'jacket'], [GLOVES_R1, 'gloves']] as const) {
+      const { drawn } = paper(row, key)
+      expect((drawn.textSize / 100) * paperScale(drawn)).toBeGreaterThanOrEqual(11)
+    }
   })
 })
 

@@ -13,6 +13,7 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { hasSmallPreview } from '../../../platform/files/thumbs/small'
 import { openDesignerAsks } from '../../production/calls/asks'
+import { ordersWithPages } from '../../production/print-start/drawing'
 import { placedOf } from '../../production/prints/placements'
 import { mainPictureThumbnails } from '../../product/images/main-picture'
 import { officeContextOf, seenOrdersWhere, seenRequestsWhere } from '../orders/access'
@@ -271,6 +272,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
     const toPlace = unprinted.filter((order) => !printed.has(order.id)).slice(0, ASKED_MAX)
     // The approved drawing went to the printer after the yes: it is on paper.
     const drawn = toPlace.length > 0 ? await client.auditLog.findMany({ where: { action: PRINT_DRAWING_ACTION, recordType: 'SalesOrder', recordId: { in: toPlace.map((order) => order.id) } }, select: { recordId: true, at: true } }) : []
+    const withPages = await ordersWithPages(client, toPlace.filter((order) => done.some((row) => (designRecords.orderOf(row) ?? row.recordId) === order.id)).map((order) => order.id))
     const placed = toPlace.length > 0 ? await placedOf(client, { orderIds: toPlace.map((order) => order.id) }) : new Map<string, { done: number; of: number }>()
     const codes: NonNullable<DesignDeskView['codes']> = toPlace.flatMap((order) => {
       const count = placed.get(order.id)
@@ -359,7 +361,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
         const card = order ? { number: order.number, subject: typedFor(actor, order, order.portalOrderRequests[0]?.subject ?? null), party: order.party } : request ? { number: request.number ?? '', subject: typedFor(actor, request, request.subject), party: request.party } : null
         if (!place || !card) return []
         const code = codes.find((one) => one.orderId === place.id)
-        return [{ record: order ? ('ORDER' as const) : ('REQUEST' as const), approvalId: row.id, orderId: place.id, number: card.number, subject: card.subject, party: { code: card.party.code, name: nameOf(card.party) }, at: toUtcIso(row.answeredAt!), code: code ? { placed: code.placed, pages: code.pages } : null, notOnPaper: order !== undefined && !drawn.some((print) => print.recordId === order.id && print.at > row.answeredAt!) && toPlace.some((one) => one.id === order.id) && (placed.get(order.id)?.of ?? 0) < lines.filter((line) => line.orderId === order.id).length }]
+        return [{ record: order ? ('ORDER' as const) : ('REQUEST' as const), approvalId: row.id, orderId: place.id, number: card.number, subject: card.subject, party: { code: card.party.code, name: nameOf(card.party) }, at: toUtcIso(row.answeredAt!), code: code ? { placed: code.placed, pages: code.pages } : null, notOnPaper: order !== undefined && !drawn.some((print) => print.recordId === order.id && print.at > row.answeredAt!) && toPlace.some((one) => one.id === order.id) && (withPages.get(order.id) === 'BEFORE' || (placed.get(order.id)?.of ?? 0) < lines.filter((line) => line.orderId === order.id).length), pages: order !== undefined && withPages.has(order.id) }]
       }),
       codes,
       floor,

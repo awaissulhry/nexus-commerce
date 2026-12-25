@@ -311,3 +311,10 @@
   color: var(--nds-text);
   box-shadow: var(--nds-shadow-pop);
 }
+
+/* On a phone the record's name gives way (its details say it whole), never its status. */
+@media (max-width: 760px) {
+  .fw-rcf-meta {
+    flex: none;
+  }
+}

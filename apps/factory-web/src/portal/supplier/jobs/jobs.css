@@ -67,9 +67,13 @@
 .fw-pjob-sub,
 .fw-pjob-rowlink > .fw-pjob-sub,
 .fw-pjob-two > .fw-pjob-sub {
-  overflow: hidden;
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
+  overflow-wrap: anywhere;
+}
+/* In a table it keeps to its one line (the table itself opens a cut cell); everywhere else it is there whole. */
+.ag-cell .fw-pjob-sub {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

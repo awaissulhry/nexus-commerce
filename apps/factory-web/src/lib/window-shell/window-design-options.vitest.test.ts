@@ -72,7 +72,7 @@ describe('owr-b-18 18.1 — the design\'s window widths', () => {
 
   it('the width\'s class goes after the window\'s own; without a width the window\'s own class is untouched (undefined stays undefined)', () => {
     expect(classWithWidth(undefined, undefined)).toBeUndefined()
-    expect(classWithWidth('fw-bk-win', undefined)).toBe('fw-bk-win')
+    expect(classWithWidth('fw-book-win', undefined)).toBe('fw-book-win')
     expect(classWithWidth('fw-wsh', 760)).toBe('fw-wsh fw-win-w760')
     expect(classWithWidth(undefined, 520)).toBe('fw-win-w520')
     expect(classWithWidth('', 520)).toBe('fw-win-w520')
@@ -95,10 +95,10 @@ describe('owr-b-18 18.1 — the design\'s window widths', () => {
   })
 
   it('the factory Modal: `width` adds its class after the window\'s own; the DS still gets the window\'s size, sheet and words', () => {
-    const html = render(h(Modal, { open: true, onClose: close, title: 'Payment received', size: 'md', className: 'fw-bk-win', sheet: true, width: 520 }, BODY))
-    expect(html).toContain('class="nds-modal md fw-bk-win fw-win-w520"')
+    const html = render(h(Modal, { open: true, onClose: close, title: 'Payment received', size: 'md', className: 'fw-book-win', sheet: true, width: 520 }, BODY))
+    expect(html).toContain('class="nds-modal md fw-book-win fw-win-w520"')
     const handed = lastHanded()
-    expect(handed.className).toBe('fw-bk-win fw-win-w520')
+    expect(handed.className).toBe('fw-book-win fw-win-w520')
     expect(handed.size).toBe('md')
     expect(handed.sheet).toBe(true)
     expect(handed).not.toHaveProperty('width')
@@ -112,10 +112,10 @@ describe('owr-b-18 18.1 — the design\'s window widths', () => {
   })
 
   it('no width: the factory Modal hands the DS the window\'s own props — byte-equal to the DS Modal given them (today)', () => {
-    const props = { open: true, onClose: close, title: 'Delete Rita Roma?', subtitle: 'Brand Alpha', size: 'md' as const, className: 'fw-bk-win', sheet: true }
+    const props = { open: true, onClose: close, title: 'Delete Rita Roma?', subtitle: 'Brand Alpha', size: 'md' as const, className: 'fw-book-win', sheet: true }
     // owr-b-63: icon={null} — this is about the width (the props pass untouched); the title's own tile is window-icons.vitest's
     const mine = render(h(Modal, { ...props, icon: null }, BODY))
-    expect(lastHanded().className).toBe('fw-bk-win')
+    expect(lastHanded().className).toBe('fw-book-win')
     expect(mine).toBe(render(h(DsModal, props, BODY)))
     const plain = render(h(Modal, { open: true, onClose: close, title: 'Print again', icon: null }, BODY))
     expect(lastHanded().className).toBeUndefined()

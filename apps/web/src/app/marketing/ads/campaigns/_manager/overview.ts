@@ -71,7 +71,7 @@ export function graphRows(days: readonly AdsPlacesDay[], metrics: readonly Metri
 
 // ── the tiles ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export interface Tile { key: MetricKey; label: string; value: string; hint: string; /** Against the days before; null = nothing to compare. */ change: { by: number; unit: '%' | 'pts'; good: boolean | null } | null; values: number[]; accent: string; /** The graph can draw it. */ graph: boolean }
+export interface Tile { key: MetricKey; label: string; value: string; hint: string; /** Against the days before; null = nothing to compare. */ change: { by: number; unit: '%' | 'pts'; good: boolean | null } | null; values: number[]; accent?: string; /** The graph can draw it. */ graph: boolean }
 const ACCENT = (i: number) => `var(--nds-viz-cat-${i})`
 
 /** What the tiles say for this choice of places. One channel: its own five numbers. Several: the sum that may be made, and each channel's sales. */

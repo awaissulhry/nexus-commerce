@@ -120,6 +120,7 @@ import advertisingPlacePicksRoutes from "./routes/advertising-place-picks.routes
 import advertisingTopBarRoutes from "./routes/advertising-top-bar.routes.js";
 import advertisingHourlyPlansRoutes from "./routes/advertising-hourly-plans.routes.js";
 import advertisingManagerRoutes from "./routes/advertising-manager.routes.js";
+import advertisingOneRoutes from './routes/advertising-one.routes.js';
 import advertisingRuleMakerRoutes from "./routes/advertising-rule-maker.routes.js";
 // KT.6 — the Keyword Tracker's action endpoints. A separate file: see its header.
 import keywordActionsRoutes from "./routes/keyword-actions.routes.js";
@@ -739,7 +740,8 @@ app.register(advertisingPlacesRoutes, { prefix: '/api' }); // Every ads page —
 app.register(advertisingPlacePicksRoutes, { prefix: '/api' }); // Every ads page — a person's own quick picks of the bar "Where"
 app.register(advertisingTopBarRoutes, { prefix: '/api' }); // Every ads page — the bar on top: is Nexus on, changes today, alerts, questions, what did not arrive
 app.register(advertisingHourlyPlansRoutes, { prefix: '/api' }); // Hourly bids — the list in one read, what an unsaved plan would do, a plan's versions
-app.register(advertisingManagerRoutes, { prefix: '/api' }); // Ad Manager — its lists: products, portfolios, campaigns, ad groups, keywords, searches, ads
+app.register(advertisingOneRoutes, { prefix: '/api' }); // one campaign, one ad group, one portfolio
+  app.register(advertisingManagerRoutes, { prefix: '/api' }); // Ad Manager — its lists: products, portfolios, campaigns, ad groups, keywords, searches, ads
 app.register(advertisingRuleMakerRoutes, { prefix: '/api' }); // New rule / Change a rule — the places it can be given, and the test of a rule that is not saved
 app.register(advertisingIntelRoutes, { prefix: '/api' });
 app.register(keywordActionsRoutes, { prefix: '/api' });

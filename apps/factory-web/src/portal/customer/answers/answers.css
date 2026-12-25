@@ -177,9 +177,10 @@
     height: 112px;
   }
 
+  /* All of them are seen at once: nothing here moves sideways. */
   .fw-pans-strip {
     display: flex;
-    overflow-x: auto;
+    flex-wrap: wrap;
   }
 
   .fw-pans-strip > li {

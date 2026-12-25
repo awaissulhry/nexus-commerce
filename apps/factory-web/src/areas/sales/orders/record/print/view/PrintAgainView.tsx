@@ -3,6 +3,8 @@
 import type { ReactElement, ReactNode } from 'react'
 import { AlertTriangle, ArrowLeftRight, Check, CheckCheck, Info, Plus, Printer, ScanLine, Search, X } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
+import type { PrintRefusal } from '../refused'
+import { RefusalNote } from './RefusalNote'
 import { FilterChip, Input, Pill } from '@nexus/ui/primitives'
 import type { AgainReason, PrintPreview, SheetCard } from '../api'
 import { formatDate } from '../../../../../../lib/i18n/format'
@@ -47,7 +49,7 @@ export interface PrintAgainViewModel {
   readonly held: Said | null
   readonly busy: boolean
   /** A refused print, in the Warehouse's refusal words (`shipments`: problem.write.*), with the API's sentence. */
-  readonly writeProblem: { readonly key: string; readonly detail: string | null } | null
+  readonly writeProblem: PrintRefusal | null
   /** owb-ss-lm2b: "Printed again before" (newest first). */
   readonly before: PrintPreview['printedAgain']
   /** owb-ss-lm2b: "Move the code" opens Place the scan code (production.print.start). */
@@ -104,11 +106,7 @@ export function PrintAgainView({ model, actions = NO_ACTIONS }: { model: PrintAg
         {/* owr-s2-30 (M-118; prototype app.js:229 rpNoWord): never printed — nothing to print again, the way to the first print in words. */}
         {model.state === 'notPrinted' ? <Banner tone="info">{t('again.notPrinted')}</Banner> : null}
         {model.state === 'ready' ? <Ready model={model} actions={actions} /> : null}
-        {model.writeProblem ? (
-          <Banner tone="danger" title={s(model.writeProblem.key)}>
-            {model.writeProblem.detail}
-          </Banner>
-        ) : null}
+        {model.writeProblem ? <RefusalNote refusal={model.writeProblem} /> : null}
       </div>
     </WindowShell>
   )

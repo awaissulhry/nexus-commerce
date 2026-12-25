@@ -2,6 +2,7 @@ import { priceRefusalWords } from '@nexus/factory-domain/pricing/write-words'
 import { lineSumOf } from '@nexus/factory-domain/sales/order-price/rules'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { isApiError } from '../../../../lib/api/errors'
+import { isShapeSentence } from '../../../../lib/api/shape-sentence'
 import { changedSince } from '../../../../lib/prices-sheet/model'
 import { parsePrice } from '../../../../lib/typed-price'
 import type { PriceBody, PriceLine, PriceView } from './api'
@@ -19,6 +20,14 @@ export const shownPrice = (price: string | null): string => (price === null ? ''
 export const fieldOf = (line: PriceLine, typed: TypedPrices): string => typed[line.lineId] ?? shownPrice(line.price)
 /** The line's price as it stands in the window; null: none, or not a number. */
 export const priceIn = (line: PriceLine, typed: TypedPrices): string | null => (typed[line.lineId] === undefined ? line.price : parsePrice(typed[line.lineId]!))
+
+/** The most one piece can cost, as the server keeps a price: six digits before the comma. */
+export const PRICE_MOST = '999999.99'
+/** The price typed in this line is more than a price can be: said at its field, before the press. */
+export const overMost = (line: PriceLine, typed: TypedPrices): boolean => {
+  const price = priceIn(line, typed)
+  return typed[line.lineId] !== undefined && price !== null && new Dec(price).greaterThan(PRICE_MOST)
+}
 
 /** The line's total as the invoice counts it: each size at its own price, until another price is typed for the whole line. */
 export const lineTotal = (line: PriceLine, typed: TypedPrices): number | null => {
@@ -63,6 +72,7 @@ export function heldOf(view: PriceView | null, typed: TypedPrices, ask: boolean,
   if (!view) return { key: 'held.reading' }
   if (!view.open) return { key: 'held.closed' }
   if (view.lines.some((line) => (typed[line.lineId] ?? '').trim() !== '' && parsePrice(typed[line.lineId]!) === null)) return { key: 'held.wrong' }
+  if (view.lines.some((line) => overMost(line, typed))) return { key: 'held.most' }
   const missing = view.lines.filter((line) => priceIn(line, typed) === null).length
   if (missing > 0) return { key: 'held.missing', count: missing }
   if (!ask && !view.lines.some((line) => changed(line, typed))) return { key: 'held.same' }
@@ -97,6 +107,7 @@ export function problemOf(error: unknown, locale: string): Problem {
   if (!isApiError(error)) return { key: 'problem.failed' }
   if (changedSince(error)) return { key: 'problem.changed' }
   if (error.kind === 'forbidden') return { key: 'problem.forbidden' }
+  if (isShapeSentence(error.issues[0]?.message ?? error.message)) return { key: 'problem.shape' }
   if (error.kind === 'conflict' || error.kind === 'invalid') return { words: priceRefusalWords(error.issues[0]?.message ?? error.message, locale) }
   return { key: 'problem.failed' }
 }

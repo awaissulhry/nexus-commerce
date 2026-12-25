@@ -28,7 +28,7 @@ export function PartnerCards({ model, actions }: { model: PartnerCardsModel; act
   const t = useT('record-thread-partner')
   if (model.cards.length === 0 && !model.said) return null
   return (
-    <div className="fw-rtp-cards" role="group" aria-label={t('card.label')}>
+    <div className="fw-rtpcard-cards" role="group" aria-label={t('card.label')}>
       {model.said ? <SaidLine said={model.said} onUndo={() => actions?.onUndoAnswer?.()} /> : null}
       {model.cards.map((card) => (
         <Card key={card.id} card={card} busy={model.busy === card.id} problem={model.busy === null || model.busy === undefined ? (model.problem ?? null) : null} actions={actions} />
@@ -47,13 +47,13 @@ function Card({ card, busy, problem, actions }: { card: PartnerCard; busy: boole
   const way = answerWayOf(card, broken)
   const waits = busy ? t('sending') : null
   return (
-    <section className={`fw-rtp-card is-${card.kind.toLowerCase()}`} aria-label={title}>
-      <p className="fw-rtp-card-h">
+    <section className={`fw-rtpcard-card is-${card.kind.toLowerCase()}`} aria-label={title}>
+      <p className="fw-rtpcard-card-h">
         <Icon size={16} aria-hidden />
         <b>{title}</b>
       </p>
       {card.pictures.length > 0 ? (
-        <ul className="fw-rtp-card-pics">
+        <ul className="fw-rtpcard-card-pics">
           {card.pictures.map((picture, index) => (
             <Picture
               key={picture.id}
@@ -66,15 +66,15 @@ function Card({ card, busy, problem, actions }: { card: PartnerCard; busy: boole
         </ul>
       ) : null}
       {card.sum ? (
-        <p className="fw-rtp-card-sum">
+        <p className="fw-rtpcard-card-sum">
           <b>{card.sum.extra ? t('card.extra', { sum: card.sum.now }) : card.sum.now}</b>
           {card.sum.before ? <span>{t('card.before', { sum: card.sum.before })}</span> : null}
         </p>
       ) : null}
-      {card.kind === 'DESIGN' ? <p className="fw-rtp-card-note">{t('card.designNote')}</p> : null}
-      {card.question && card.kind !== 'DESIGN' ? <p className="fw-rtp-card-q">{card.question}</p> : null}
+      {card.kind === 'DESIGN' ? <p className="fw-rtpcard-card-note">{t('card.designNote')}</p> : null}
+      {card.question && card.kind !== 'DESIGN' ? <p className="fw-rtpcard-card-q">{card.question}</p> : null}
       {card.kind === 'CHANGE' && card.facts.length > 0 ? (
-        <dl className="fw-rtp-card-facts">
+        <dl className="fw-rtpcard-card-facts">
           {card.facts.map((fact) => (
             <div key={`${fact.label}:${fact.value}`}>
               <dt>{fact.label}</dt>
@@ -84,9 +84,9 @@ function Card({ card, busy, problem, actions }: { card: PartnerCard; busy: boole
         </dl>
       ) : null}
       {!card.mine ? (
-        <p className="fw-rtp-card-who">{card.who.length === 0 ? t(card.hidden ? 'card.nobody' : 'card.nobodyPlain') : t('card.answers', { names })}</p>
+        <p className="fw-rtpcard-card-who">{card.who.length === 0 ? t(card.hidden ? 'card.nobody' : 'card.nobodyPlain') : t('card.answers', { names })}</p>
       ) : (
-        <div className="fw-rtp-card-acts">
+        <div className="fw-rtpcard-card-acts">
           {way !== 'LOOK' ? (
             <>
               <Button variant="primary" heldReason={waits ?? (way === 'LOADS' ? t('card.pictureLoads') : null)} onClick={() => actions?.onYes?.(card.id)}>
@@ -104,7 +104,7 @@ function Card({ card, busy, problem, actions }: { card: PartnerCard; busy: boole
         </div>
       )}
       {problem && card.mine ? (
-        <p className="fw-rtp-card-bad" role="alert">
+        <p className="fw-rtpcard-card-bad" role="alert">
           {problem}
         </p>
       ) : null}
@@ -118,20 +118,20 @@ function Picture({ picture, more, onLook, onBroken }: { picture: PartnerCardPict
   const face = picture.src ? (
     <img src={picture.src} alt={name} onError={onBroken} />
   ) : (
-    <span className="fw-rtp-card-nopic" role="img" aria-label={name}>
+    <span className="fw-rtpcard-card-nopic" role="img" aria-label={name}>
       {picture.failed ? <ImageOff size={20} aria-hidden /> : <ImageIcon size={20} aria-hidden />}
     </span>
   )
   return (
     <li>
       {onLook ? (
-        <button type="button" className="fw-rtp-card-pic" aria-label={t('card.pictureLarge', { name: picture.name })} onClick={onLook}>
+        <button type="button" className="fw-rtpcard-card-pic" aria-label={t('card.pictureLarge', { name: picture.name })} onClick={onLook}>
           {face}
         </button>
       ) : (
         face
       )}
-      {more > 0 ? <span className="fw-rtp-card-more">{t('card.morePictures', { count: more })}</span> : null}
+      {more > 0 ? <span className="fw-rtpcard-card-more">{t('card.morePictures', { count: more })}</span> : null}
     </li>
   )
 }
@@ -141,7 +141,7 @@ function SaidLine({ said, onUndo }: { said: PartnerSaid; onUndo: () => void }): 
   const card = useT('record-thread-card')
   const going = <span>{card('outbox.sending')}</span>
   return (
-    <p className="fw-rtp-said" role="status">
+    <p className="fw-rtpcard-said" role="status">
       <CircleCheck size={14} aria-hidden />
       <span>{said.words}</span>
       {said.problem ? <span className="is-bad">{said.problem}</span> : said.until === null || said.busy ? going : <UndoFoot until={said.until} onUndo={onUndo} done={going} />}

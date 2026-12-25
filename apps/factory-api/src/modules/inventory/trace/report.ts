@@ -3,7 +3,7 @@ import PDFDocument from 'pdfkit'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { legalFooter, legalLines, legalName } from '@nexus/factory-domain/documents/legal'
 import { INVENTORY_TRACE_REPORT } from '@nexus/factory-domain/inventory/lots-depth/permissions'
 import {
@@ -36,6 +36,7 @@ import { seesEveryCustomer } from '../../quality/wall'
 import { startWalled } from './wall'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { clockOf } from '@nexus/factory-domain/documents/model'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The dated trace report (B-W2b-313; SCM-242; design warehouse.lots lt-report "direction · as of date · for (customer /
@@ -325,7 +326,7 @@ export async function makeTraceReport(caller: CommandCaller, body: TraceReportBo
   const start = await startFor(caller, body.kind, body.id)
   if (!mayAt(context, INVENTORY_TRACE_REPORT, start)) throw new ForbiddenError()
   const madeAt = clock.now()
-  const today = businessDate(madeAt)
+  const today = await caller.withClient((client) => companyDay(client, start.companyId, madeAt))
   const problems = requestProblems(body, today)
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The report is not valid.', problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })))
   const asOf = body.asOf ?? today

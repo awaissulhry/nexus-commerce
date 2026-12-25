@@ -75,6 +75,7 @@
     "NOT_WAITING": "Già decisa.",
     "busy": "In corso…",
     "changed": "Cambiata dalla richiesta: apri l'offerta e chiedi di nuovo.",
+    "reading": "Lettura dell’offerta…",
     "reason": "Scrivi il motivo (almeno 3 caratteri).",
     "long": "Al massimo 500 caratteri."
   },
@@ -124,7 +125,7 @@
     "MARGIN_FLOOR": "Il margine è sotto la soglia.",
     "DISCOUNT_LIMIT": "Uno sconto supera il limite del {limit}.",
     "AMOUNT_LIMIT": "L'importo supera il limite.",
-    "SPECIAL_ITEM": "Contiene un articolo speciale."
+    "SPECIAL_ITEM": "Una riga non ha un prezzo."
   },
   "rejectDialog": {
     "title": "Rifiuta — spiega a {who} perché",

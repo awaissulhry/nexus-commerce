@@ -64,7 +64,7 @@ export function useRead<T>(path: string | null, o: { /** Show nothing instead of
     const stop = new AbortController()
     const now = fresh.current || mustReadNow()
     fresh.current = false
-    getJson<T>(now && /\/manager\/lines/.test(path) ? `${path}&fresh=1` : path, stop.signal)
+    getJson<T>(now && /\/(manager\/lines|one\/\w+\/)/.test(path) ? `${path}&fresh=1` : path, stop.signal)
       .then((data) => { keep(path, data); setGot({ path, data, at: Date.now() }); setFailed(null) })
       .catch((e: unknown) => { if (!stop.signal.aborted) setFailed({ path, error: e instanceof Error ? e.message : String(e) }) })
     return () => stop.abort()
@@ -74,6 +74,12 @@ export function useRead<T>(path: string | null, o: { /** Show nothing instead of
   return useMemo(() => ({
     data: path ? mine?.data ?? null : null, waiting: !!path && mine?.path !== path && failed?.path !== path, error: failed && failed.path === path ? failed.error : null, at: mine?.path === path ? mine.at : null, again,
   }), [path, mine, failed, again])
+}
+
+/** Something was written somewhere else on the page (`stamp` moved): this read is asked again. */
+export function useAgain(read: Pick<Read<unknown>, 'again'>, stamp: number | undefined): void {
+  const first = useRef(stamp), { again } = read
+  useEffect(() => { if (stamp !== first.current) { first.current = stamp; again() } }, [stamp, again])
 }
 
 /**
@@ -119,6 +125,8 @@ export function useCompare(answer: AdsManagerAnswer | null, view: ManagerView, w
 const choice = (where: Record<string, string>, days: Days | null, more: Record<string, string> = {}) => withDays(new URLSearchParams({ ...where, ...more }), days).toString()
 export const useTabs = (where: Record<string, string>, days: Days | null, ready: boolean) => useRead<AdsManagerTabs>(ready ? `/advertising/manager/tabs?${choice(where, days)}` : null)
 export const useSummary = (where: Record<string, string>, days: Days | null, split: string, ready: boolean) => useRead<AdsPlacesSummary>(ready ? `/advertising/places/summary?${choice(where, days, split === 'none' ? {} : { split })}` : null)
+/** The page of one campaign, ad group or portfolio (`/advertising/one/…`). */
+export const onePath = (path: string, days: Days | null): string => `/advertising/one/${path}?${withDays(new URLSearchParams(), days)}`
 export const usePlacesIn = (days: Days | null, ready: boolean) => useRead<AdsPlacesAnswer>(ready ? `/advertising/places${days ? `?${withDays(new URLSearchParams(), days)}` : ''}` : null)
 /** The names for the filters, once somebody opens one, or a filter is on. */
 export const useChoices = (where: Record<string, string>, wanted: boolean) => useRead<AdsManagerChoices>(wanted ? `/advertising/manager/choices?${new URLSearchParams(where)}` : null)

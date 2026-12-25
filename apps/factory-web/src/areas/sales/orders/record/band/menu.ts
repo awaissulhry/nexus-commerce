@@ -18,3 +18,10 @@ export function bandMenuOf<T extends Row>(rows: readonly T[], danger: readonly T
 }
 
 export const factsMenuOf = <T extends Row>(rows: readonly T[]): T[] => inOrder(rows, FACTS_ROWS)
+
+/**
+ * "Take back…": while the order goes on, for who changes it or starts its print; on an ended order it takes the cancel or the close back, so it asks
+ * the right of that act. The server decides in the end, and says what stands on it.
+ */
+export const offersTakeBack = (order: { readonly status: string }, can: { readonly manage: boolean; readonly close: boolean; readonly printStart?: boolean | undefined }): boolean =>
+  order.status === 'CANCELLED' ? can.manage : order.status === 'CLOSED' ? can.manage || can.close : can.manage || can.printStart === true

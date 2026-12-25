@@ -229,6 +229,7 @@ export function EvidenceDialogView({ model, state, actions }: { model: RecordMod
         ) : (
           <>
             <SegmentedControl
+              wrap
               ariaLabel={t('evidence.how')}
               size="sm"
               value={uploading ? UPLOAD_CHOICE : 'FIND'}

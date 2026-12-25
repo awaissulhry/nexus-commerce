@@ -187,7 +187,7 @@ describe('owr-s2-4 step 4 (O11, M-3): Production now and Baskets as the design s
     expect(read('../production/WorkOrdersSection.tsx')).toContain("title={flowBaskets ? f('owr.baskets.title') : t('productionTab.wo.title')}")
     // at 1440 the steps table follows its half column, never the tab: no column breaks words letter by letter (M-3)
     const css = read('../production/flow-production.css')
-    expect(css).toContain('.fw-pt-col { container: ptcol / inline-size; }')
+    expect(read('../../../../../../lib/record-sections/record-sections.css')).toContain('.fw-pt-col { container: ptcol / inline-size; display: flex;')
     expect(css).toContain('.fw-pt-cols .fw-pt-steps-hd { display: none; }')
     for (const key of ['owr.now.before', 'owr.now.noBasket', 'owr.now.allReady', 'owr.now.lead', 'owr.now.leadOnly', 'owr.now.passed', 'owr.now.readyWord', 'owr.now.of', 'owr.now.onIt', 'owr.now.ask', 'owr.baskets.title', 'owr.baskets.basket', 'owr.baskets.piece', 'owr.baskets.where', 'owr.baskets.howFar', 'owr.baskets.worker', 'owr.baskets.open', 'owr.baskets.stepOf', 'owr.baskets.allDone_one', 'owr.baskets.allDone_other', 'owr.baskets.before', 'owr.baskets.none_one', 'owr.baskets.none_other', 'owr.baskets.wait_one', 'owr.baskets.wait_other' /* owr-a-f8b (pin moved): late_* → wait_* */]) has(key)
   })

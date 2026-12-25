@@ -107,7 +107,7 @@ function Compare({ model, actions }: { model: CompareVersionsModel; actions?: Co
         </>
       }
     >
-      <div className="fw-q-stack">
+      <div className="fw-quo-stack">
         <div className="fw-qd-pair">
           <Field label={t('compare.from')}>
             <Select size="sm" value={String(model.from)} onChange={(event) => actions?.onPair?.({ from: Number(event.target.value), to: model.to })}>
@@ -124,9 +124,9 @@ function Compare({ model, actions }: { model: CompareVersionsModel; actions?: Co
           </Field>
         </div>
         {model.from === model.to ? (
-          <p className="fw-q-hint">{t('compare.pickTwo')}</p>
+          <p className="fw-quo-hint">{t('compare.pickTwo')}</p>
         ) : model.state.status === 'loading' ? (
-          <p className="fw-q-hint" role="status">
+          <p className="fw-quo-hint" role="status">
             <Spinner size={14} /> {t('compare.reading')}
           </p>
         ) : model.state.status === 'error' ? (
@@ -146,13 +146,13 @@ function Compare({ model, actions }: { model: CompareVersionsModel; actions?: Co
               const shape = sectionShape(section, words)
               return (
                 <section key={section.id} className="fw-qd-compare-part" aria-label={t(`compare.section.${section.id}`)}>
-                  <h3 className="fw-q-h3">{t(`compare.section.${section.id}`)}</h3>
+                  <h3 className="fw-quo-h3">{t(`compare.section.${section.id}`)}</h3>
                   <VersionCompare before={before} after={after} lines={shape.lines} fields={shape.fields} sizes={shape.sizes} totals={shape.totals} locale={INTL_LOCALE[locale]} labels={ds.versionCompare} />
                 </section>
               )
             })}
-            {same.length > 0 && <p className="fw-q-hint">{t('compare.unchanged', { sections: same.map((section) => t(`compare.section.${section.id}`)).join(' · ') })}</p>}
-            {model.state.value.prices === undefined && <p className="fw-q-hint">{t('compare.noPrices')}</p>}
+            {same.length > 0 && <p className="fw-quo-hint">{t('compare.unchanged', { sections: same.map((section) => t(`compare.section.${section.id}`)).join(' · ') })}</p>}
+            {model.state.value.prices === undefined && <p className="fw-quo-hint">{t('compare.noPrices')}</p>}
             {model.noteDone && <Banner tone="success" title={t('compare.noteSaved')} />}
           </>
         )}

@@ -4,14 +4,14 @@
  * tokens only (no colours of its own). No page max-width (Owner rule 2026-10-29): the page fills the shell's main area;
  * a text column inside a card may keep a reading width.
  */
-.fw-pv {
+.fw-priv {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-14);
   min-width: 0;
 }
 
-.fw-pv-head {
+.fw-priv-head {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -19,47 +19,47 @@
   gap: var(--nds-space-8) var(--nds-space-16);
 }
 
-.fw-pv-head-text {
+.fw-priv-head-text {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
   min-width: 0;
 }
 
-.fw-pv-intro {
+.fw-priv-intro {
   margin: 0;
   color: var(--nds-text-strong);
   font-weight: var(--nds-font-weight-semibold);
 }
 
-.fw-pv-asof,
-.fw-pv-muted,
-.fw-pv-sub,
-.fw-pv-loading {
+.fw-priv-asof,
+.fw-priv-muted,
+.fw-priv-sub,
+.fw-priv-loading {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-pv-muted,
-.fw-pv-loading {
+.fw-priv-muted,
+.fw-priv-loading {
   margin: 0;
 }
 
-.fw-pv-loading {
+.fw-priv-loading {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-6);
 }
 
-.fw-pv-skeleton {
+.fw-priv-skeleton {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
   margin-top: var(--nds-space-10);
 }
 
-.fw-pv-actions,
-.fw-pv-inline {
+.fw-priv-actions,
+.fw-priv-inline {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -68,7 +68,7 @@
 }
 
 /* The duties and the floor gate: side by side when there is room, one under the other on a phone. */
-.fw-pv-top {
+.fw-priv-top {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   gap: var(--nds-space-14);
@@ -76,17 +76,17 @@
 }
 
 @media (max-width: 1100px) {
-  .fw-pv-top {
+  .fw-priv-top {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-.fw-pv-card {
+.fw-priv-card {
   min-width: 0;
 }
 
-.fw-pv-duties,
-.fw-pv-sites {
+.fw-priv-duties,
+.fw-priv-sites {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
@@ -95,148 +95,148 @@
   list-style: none;
 }
 
-.fw-pv-duty {
+.fw-priv-duty {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: var(--nds-space-10);
   align-items: start;
 }
 
-.fw-pv-duty-icon {
+.fw-priv-duty-icon {
   display: inline-flex;
   padding-top: 2px;
   color: var(--nds-text-2);
 }
 
-.fw-pv-duty.is-done .fw-pv-duty-icon {
+.fw-priv-duty.is-done .fw-priv-duty-icon {
   color: var(--nds-success);
 }
 
-.fw-pv-duty.is-needs .fw-pv-duty-icon {
+.fw-priv-duty.is-needs .fw-priv-duty-icon {
   color: var(--nds-warning);
 }
 
-.fw-pv-duty-body,
-.fw-pv-site,
-.fw-pv-cell {
+.fw-priv-duty-body,
+.fw-priv-site,
+.fw-priv-cell {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-2);
   min-width: 0;
 }
 
-.fw-pv-duty-line,
-.fw-pv-site-line {
+.fw-priv-duty-line,
+.fw-priv-site-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-8);
 }
 
-.fw-pv-duty-name,
-.fw-pv-site-name {
+.fw-priv-duty-name,
+.fw-priv-site-name {
   font-weight: var(--nds-font-weight-semibold);
   color: var(--nds-text-strong);
 }
 
-.fw-pv-duty-gate,
-.fw-pv-warning {
+.fw-priv-duty-gate,
+.fw-priv-warning {
   color: var(--nds-warning-text);
 }
 
-.fw-pv-duty-law {
+.fw-priv-duty-law {
   color: var(--nds-text-3);
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-pv-site-words {
+.fw-priv-site-words {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-pv-link {
+.fw-priv-link {
   color: var(--nds-text-link);
   text-decoration: none;
 }
 
-.fw-pv-link:hover,
-.fw-pv-link:focus-visible {
+.fw-priv-link:hover,
+.fw-priv-link:focus-visible {
   text-decoration: underline;
 }
 
-.fw-pv-site-words .fw-pv-link {
+.fw-priv-site-words .fw-priv-link {
   text-decoration: underline;
 }
 
 /* A link-looking button inside a two-line cell keeps to the start of the line. */
-.fw-pv-linkbtn {
+.fw-priv-linkbtn {
   align-self: flex-start;
 }
 
-.fw-pv-ack-line {
+.fw-priv-ack-line {
   margin: 0;
 }
 
-.fw-pv-section {
+.fw-priv-section {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-14);
   min-width: 0;
 }
 
-.fw-pv-block {
+.fw-priv-block {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
   min-width: 0;
 }
 
-.fw-pv-block-head {
+.fw-priv-block-head {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-2);
 }
 
-.fw-pv-h2,
-.fw-pv-h3,
-.fw-pv-h4 {
+.fw-priv-h2,
+.fw-priv-h3,
+.fw-priv-h4 {
   margin: 0;
   color: var(--nds-text-strong);
   font-weight: var(--nds-font-weight-semibold);
 }
 
-.fw-pv-h2 {
+.fw-priv-h2 {
   font-size: var(--nds-font-size-md);
 }
 
-.fw-pv-h3,
-.fw-pv-h4 {
+.fw-priv-h3,
+.fw-priv-h4 {
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-pv-ellipsis {
+.fw-priv-ellipsis {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.fw-pv-cell .fw-pv-sub {
+.fw-priv-cell .fw-priv-sub {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.fw-pv-mono,
-.fw-pv-code {
+.fw-priv-mono,
+.fw-priv-code {
   font-family: var(--nds-font-mono);
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-pv-code {
+.fw-priv-code {
   overflow-wrap: anywhere;
 }
 
-.fw-pv-copy {
+.fw-priv-copy {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -246,7 +246,7 @@
 
 /* The DPIA: in force and the draft side by side on a wide screen (two equal columns, never an empty third); the
  * versions under both. */
-.fw-pv-dpia {
+.fw-priv-dpia {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--nds-space-14);
@@ -254,69 +254,69 @@
 }
 
 @media (max-width: 900px) {
-  .fw-pv-dpia {
+  .fw-priv-dpia {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-.fw-pv-wide {
+.fw-priv-wide {
   grid-column: 1 / -1;
 }
 
-.fw-pv-scope {
+.fw-priv-scope {
   margin: var(--nds-space-10) 0 0;
   color: var(--nds-text-2);
   white-space: pre-wrap;
 }
 
-.fw-pv-steps {
+.fw-priv-steps {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-14);
 }
 
-.fw-pv-step {
+.fw-priv-step {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
 }
 
-.fw-pv-step-n {
+.fw-priv-step-n {
   font-weight: var(--nds-font-weight-semibold);
   color: var(--nds-text-strong);
 }
 
-.fw-pv-form {
+.fw-priv-form {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   gap: var(--nds-space-10) var(--nds-space-14);
 }
 
 /* Dialogs. */
-.fw-pv-dialog {
+.fw-priv-dialog {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-14);
   min-width: 0;
 }
 
-.fw-pv-texts {
+.fw-priv-texts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
   gap: var(--nds-space-14);
 }
 
-.fw-pv-text,
-.fw-pv-add,
-.fw-pv-acks,
-.fw-pv-paper {
+.fw-priv-text,
+.fw-priv-add,
+.fw-priv-acks,
+.fw-priv-paper {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
   min-width: 0;
 }
 
-.fw-pv-text-head {
+.fw-priv-text-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -324,16 +324,16 @@
   gap: var(--nds-space-8);
 }
 
-.fw-pv-textarea {
+.fw-priv-textarea {
   min-height: 240px;
   width: 100%;
 }
 
-.fw-pv-textarea.short {
+.fw-priv-textarea.short {
   min-height: 84px;
 }
 
-.fw-pv-body {
+.fw-priv-body {
   max-height: 320px;
   overflow: auto;
   padding: var(--nds-space-10) var(--nds-space-12);
@@ -344,17 +344,17 @@
   white-space: pre-wrap;
 }
 
-.fw-pv-form-grid {
+.fw-priv-form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
   gap: var(--nds-space-12) var(--nds-space-16);
 }
 
-.fw-pv-drop {
+.fw-priv-drop {
   min-width: 0;
 }
 
-.fw-pv-sr {
+.fw-priv-sr {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -364,20 +364,43 @@
 }
 
 /* The one question before a sample is published, in the foot of the window. */
-.fw-pv-ask {
+.fw-priv-ask {
   min-width: 0;
   color: var(--nds-text-strong);
   font-weight: var(--nds-font-weight-semibold);
 }
 
 /* Where a press on a duty lands: above the lists, clear of the page's own head. */
-.fw-pv-lists {
+.fw-priv-lists {
   scroll-margin-block-start: 88px;
   outline: none;
 }
-.fw-pv-print {
+.fw-priv-print {
   display: grid;
   gap: var(--nds-space-4);
   justify-items: start;
   margin-block-end: var(--nds-space-12);
+}
+
+/* On a phone the views take a second line: none of them leaves the page. */
+@media (max-width: 719px) {
+  .fw-priv > .nds-seg {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+}
+
+/* On a phone there is no hover: the whole of it stands there. */
+@media (max-width: 719px) {
+  .fw-priv-cell .fw-priv-sub,
+  .fw-priv-ellipsis {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Who a notice is for: whole at every width (a tablet has no hover either). */
+.fw-priv-cell .fw-priv-sub.fw-priv-whole {
+  white-space: normal;
 }

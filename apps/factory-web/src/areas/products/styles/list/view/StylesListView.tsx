@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
-import { CalendarRange, Download, ImageOff, Lock, Plus, Shirt, ShieldCheck } from 'lucide-react'
-import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
+import { CalendarRange, Download, ImageOff, Lock, MoreHorizontal, Plus, Shirt, ShieldCheck } from 'lucide-react'
+import { Banner, Card, EmptyState, Field, Menu } from '@nexus/ui/components'
 import { DetailHeader } from '@nexus/ui/patterns'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Pill } from '@nexus/ui/primitives'
@@ -12,10 +12,11 @@ import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../../list-frame/model'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { EmptyStart } from '../../../../../lib/empty/EmptyStart'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { ProductRow, StyleRow } from '../../api'
 import { decimalText } from '../../model'
-import { agreedText, CHIP_VIEWS, familyWords, marginHintKey, pictureSrcOf, productColumns, protectionWords, waitsForWord, revisionWords, sizesWords, thingsBefore, typeChoiceOf, typeWords, STYLE_BAR, withTypeChoice, type ListWords, type ProductColumn, type StylesListActions, type StylesListViewModel } from '../list-model'
+import { agreedText, askedOf, CHIP_VIEWS, familyWords, marginHintKey, pictureSrcOf, productColumns, protectionWords, waitsForWord, revisionWords, sizesWords, thingsBefore, typeChoiceOf, typeWords, STYLE_BAR, withTypeChoice, type ListWords, type ProductColumn, type StylesListActions, type StylesListViewModel } from '../list-model'
 import { usePhoneList } from '../use-phone'
 // N33: the filter bar above the table and the phone's cards.
 import { SAY_PROTECTION_MAX } from '@nexus/factory-domain/product/styles/say-protection'
@@ -219,6 +220,9 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
     drawn: true,
   })
 
+  // Nothing was ever made here, archived ones counted too: the page says what a product is, and brings the first one.
+  // (The numbers are under the search and the filters: nobody may have asked for less.)
+  const noProduct = model.filters.q === '' && !model.filters.f && Object.values(model.tiles).length > 0 && Object.values(model.tiles).every((count) => count === 0)
   // owr-s4-11 (look SP-2; prototype prodList): an empty list — whatever chip is pressed — says ONE line, "No product here." (the head
   // keeps New product…; the chips stay above it to pick another).
   const state = model.rows.problem === 'problem.read.forbidden' ? (
@@ -227,7 +231,11 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
     <EmptyState title={t('list.failed')} description={t(model.rows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
   ) : items && items.length === 0 ? (
     // N33: filters of the bar that are no chip leave with Clear.
-    model.filters.f ? <NoRowsWithFilters filter={bar} /> : model.filters.view === 'orders' ? <EmptyState title={t('list.noneOrders')} description={t('list.noneOrdersLine')} /> : <EmptyState title={t('list.none')} />
+    model.filters.f ? <NoRowsWithFilters filter={bar} /> : model.filters.view === 'orders' ? <EmptyState title={t('list.noneOrders')} description={t('list.noneOrdersLine')} /> : noProduct ? (
+      <EmptyStart title={t('list.first.title')} line={t('list.first.line')} press={mayCreate ? { words: t('list.new'), onPress: () => actions?.onNewStyle?.() } : null} also={actions?.onShop ? <Button size="sm" onClick={actions.onShop}>{t('list.shop.press')}</Button> : null} />
+    ) : (
+      <EmptyState title={t('list.none')} />
+    )
   ) : undefined
 
   // owr-s4-11 (look SP-2; prototype prodList bulkBar): the ticked rows bring the design's two acts — "Export the list" (download) and,
@@ -245,7 +253,7 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
       )}
       {/* "Does it protect the rider?", one answer for the ticked products nobody spoke about yet. */}
       {notSaid.length > 0 && actions?.onProtection && (
-        <Button size="sm" aria-label={t('list.bulk.protection', { count: notSaid.length })} heldReason={notSaid.length > SAY_PROTECTION_MAX ? t('list.bulk.protectionMany', { max: SAY_PROTECTION_MAX }) : null} onClick={() => actions.onProtection?.(notSaid.map((row) => ({ id: row.id, code: row.code, name: row.name, began: row.ppeCategory === 'NOT_PPE', riding: row.productType !== 'OTHER' })))}>
+        <Button size="sm" aria-label={t('list.bulk.protection', { count: notSaid.length })} heldReason={notSaid.length > SAY_PROTECTION_MAX ? t('list.bulk.protectionMany', { max: SAY_PROTECTION_MAX }) : null} onClick={() => actions.onProtection?.(notSaid.map(askedOf))}>
           <ShieldCheck size={13} aria-hidden /> <SelectionLabel>{t('list.bulk.protection', { count: notSaid.length })}</SelectionLabel>
         </Button>
       )}
@@ -302,9 +310,28 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
     </Button>
   ) : null
 
+  // On an empty page the door stands in the middle; afterwards it waits behind the ⋯.
+  const more =
+    actions?.onShop && !noProduct ? (
+      <Menu
+        label={<MoreHorizontal size={15} aria-hidden />}
+        items={[{ id: 'shop', label: t('list.shop.press'), onSelect: actions.onShop }]}
+        align="right"
+        triggerProps={{ 'aria-label': t('list.shop.more') }}
+      />
+    ) : null
+
   return (
     <div className="fw-stl">
-      <ListHead title={t('list.pageTitle')} actions={newButton} />
+      <ListHead
+        title={t('list.pageTitle')}
+        actions={
+          <>
+            {newButton}
+            {more}
+          </>
+        }
+      />
 
       {model.notice && (
         <Banner

@@ -47,7 +47,7 @@
       "CATEGORY_III": "Category III — mortal or irreversible risks"
     },
     "becomes": "From then on every piece of it counts as protective, also the ones already made. It needs its certificate, its declaration and its instructions: what is missing stands under Compliance.",
-    "again": "The “no” was said about other goods. Riding clothing is asked again: answer below, or save and leave the question open.",
+    "again": "The “no” was said about other goods. What can protect the rider is asked again: answer below, or save and leave the question open.",
     "why": {
       "NOT_PPE": "Fashion garment: no certificate, no declaration of conformity.",
       "CATEGORY_I": "Self-certified; rider garments and gloves are not Category I.",
@@ -169,7 +169,7 @@
       "state": "Its state no longer allows this: it was read again.",
       "blocked": "The release was refused: the check below says what to fix.",
       "codeTaken": "This code is already used by another record: choose another.",
-      "protection": "Riding clothing, and products with pieces made, sold or ordered: only a person who keeps the declarations of conformity can take the protection away or lower it.",
+      "protection": "What may protect the rider, and products with pieces made, sold or ordered: only a person who keeps the declarations of conformity can take the protection away or lower it.",
       "invalid": "The server refused a value: check the marked fields.",
       "stepUp": "Confirm it is you (authenticator code) and do it again.",
       "signed_out": "Your session ended: sign in again. Nothing was saved.",
@@ -657,7 +657,15 @@
     "fill": "Fill it…",
     "fillAria": "Fill {name} from a product like it",
     "noneOrders": "No product of an order waits.",
-    "noneOrdersLine": "A new product that a customer asks for stands here as soon as its order is confirmed."
+    "noneOrdersLine": "A new product that a customer asks for stands here as soon as its order is confirmed.",
+    "first": {
+      "title": "No product yet",
+      "line": "A product is what you make: its sizes, its colours, its price. An order needs one."
+    },
+    "shop": {
+      "press": "Bring in your shop’s products…",
+      "more": "More"
+    }
   },
   "completeness": {
     "colourways": "Missing: colourways",
@@ -826,7 +834,8 @@
     "stops": {
       "title_one": "{count} thing still stops this product",
       "title_other": "{count} things still stop this product",
-      "addPaper": "Add the paper…"
+      "addPaper": "Add the paper…",
+      "addCertificate": "Add the certificate…"
     },
     "fibres": {
       "missing": "The label names no fibres for: {parts}. The law asks for them on textile parts.",

@@ -56,16 +56,16 @@ export function WarningsSection({ model, onRetry }: { model: WarningsModel; onRe
   const { warnings, counts } = model.state.value
   const minimum = (warning: (typeof warnings)[number]) => {
     const found = minimumOf(warning)
-    return found ? <span className="fw-q-hint">{t(`warn.minimum.${found.per}`, { quantity: found.quantity, min: found.min })}</span> : null
+    return found ? <span className="fw-quo-hint">{t(`warn.minimum.${found.per}`, { quantity: found.quantity, min: found.min })}</span> : null
   }
   if (warnings.length === 0) return null
   return (
     <Card padded className="fw-qd-warnings">
       <div className="fw-qd-head">
-        <h2 className="fw-q-h2">
+        <h2 className="fw-quo-h2">
           <AlertTriangle size={16} aria-hidden /> {t('warn.title')}
         </h2>
-        <span className="fw-q-hint">{[counts.blocks > 0 ? t('warn.countBlocks', { count: counts.blocks }) : null, counts.warnings > 0 ? t('warn.countWarnings', { count: counts.warnings }) : null, counts.info > 0 ? t('warn.countInfo', { count: counts.info }) : null].filter(Boolean).join(' · ')}</span>
+        <span className="fw-quo-hint">{[counts.blocks > 0 ? t('warn.countBlocks', { count: counts.blocks }) : null, counts.warnings > 0 ? t('warn.countWarnings', { count: counts.warnings }) : null, counts.info > 0 ? t('warn.countInfo', { count: counts.info }) : null].filter(Boolean).join(' · ')}</span>
       </div>
       <ul className="fw-qd-warnlist" aria-label={t('warn.title')}>
         {warnings.map((warning, index) => {
@@ -77,10 +77,10 @@ export function WarningsSection({ model, onRetry }: { model: WarningsModel; onRe
               <Pill tone={SEVERITY_TONE[warning.severity]}>{t(`warn.severity.${warning.severity}`)}</Pill>
               <span className="fw-qd-warn-text">
                 <span>{say(warningWords(warning))}</span>
-                {warning.seqs.length > 0 && <span className="fw-q-hint">{t('warn.lines', { count: warning.seqs.length, lines: warning.seqs.join(' · ') })}</span>}
+                {warning.seqs.length > 0 && <span className="fw-quo-hint">{t('warn.lines', { count: warning.seqs.length, lines: warning.seqs.join(' · ') })}</span>}
                 {minimum(warning) /* gh-s1-visual (V03-P28): the rule's own figures */}
                 {overdue && (
-                  <span className="fw-q-hint">
+                  <span className="fw-quo-hint">
                     {[
                       overdue.invoices !== null ? t('warn.overdue.invoices', { count: overdue.invoices }) : null,
                       overdue.daysLate !== null ? t('warn.overdue.days', { count: overdue.daysLate }) : null,
@@ -105,7 +105,7 @@ export function WarningsSection({ model, onRetry }: { model: WarningsModel; onRe
           )
         })}
       </ul>
-      <p className="fw-q-hint">{t('warn.feedsSend')}</p>
+      <p className="fw-quo-hint">{t('warn.feedsSend')}</p>
     </Card>
   )
 }

@@ -6,9 +6,10 @@
   "show": "Mostra i punti",
   "hide": "Nascondi i punti",
   "lists": {
-    "order": "Per prendere il primo ordine",
-    "floor": "Per avviare la produzione",
-    "later": "Si fa all’avvio"
+    "order": "Per i tuoi ordini",
+    "floor": "Per il reparto",
+    "later": "Si fa all’avvio",
+    "aside": "Più tardi"
   },
   "state": {
     "done": "fatto",
@@ -26,14 +27,32 @@
     "connect": "Collega…",
     "add": "Aggiungi…",
     "open": "Apri…",
-    "switchOn": "Attiva"
+    "switchOn": "Attiva",
+    "fill": "Compila…",
+    "certificate": "Aggiungi il certificato…",
+    "answer": "Di’ se protegge…",
+    "newOrder": "Nuovo ordine…",
+    "draft": "Apri la bozza",
+    "confirm": "Guarda e conferma…",
+    "print": "Apri l’ordine",
+    "later": "Più tardi",
+    "back": "Riportalo qui",
+    "choose": "Scegli…",
+    "station": "Scegli la postazione…"
   },
   "next": {
     "done": "{point}: fatto",
-    "more": "{point}: ce n’è un’altra da guardare",
+    "more": {
+      "look": "{point}: ce n’è un’altra da guardare",
+      "certificate": "{point}: è fatto. Prima della prima stampa la legge vuole il suo certificato",
+      "answer": "{point}: è fatto. Prima della prima stampa, di’ se protegge il pilota",
+      "confirm": "{point}: è scritto. Ora guardalo e confermalo"
+    },
     "all": "{point}: fatto. Tutti i punti sono fatti",
     "to": "Avanti: {point}",
-    "close": "Chiudi questa riga"
+    "close": "Chiudi questa riga",
+    "allButLater_one": "{point}: fatto. Resta solo ciò che hai messo in Più tardi: {count} punto",
+    "allButLater_other": "{point}: fatto. Resta solo ciò che hai messo in Più tardi: {count} punti"
   },
   "point": {
     "company": "Azienda, e che cosa serve ai documenti",
@@ -56,7 +75,7 @@
     "cartons": "Scatole per imballare",
     "letter": "Lettera ai lavoratori",
     "workData": "Documento sui dati del lavoro",
-    "floorNames": "Base giuridica per i nomi in reparto",
+    "floorNames": "Nomi in reparto",
     "device": "Un tablet o telefono",
     "printer": "Una stampante per etichette",
     "people": "Le tue persone",
@@ -64,7 +83,10 @@
     "team": "Una squadra",
     "phones": "Telefoni che suonano quando qualcuno ha bisogno di aiuto",
     "packages": "I clienti possono chiederti di spedire un pacco",
-    "emergency": "Numero di emergenza"
+    "emergency": "Numero di emergenza",
+    "fill": "Le cose di sempre",
+    "firstOrder": "Il tuo primo ordine",
+    "print": "Il tuo primo cesto"
   },
   "detail": {
     "checking": "Controllo in corso…",
@@ -130,7 +152,10 @@
       "none": "Ancora nessuno. Un ordine ne ha bisogno",
       "notMine": "Ancora nessuno. Lo crea chi gestisce i prodotti",
       "done_one": "1 prodotto",
-      "done_other": "{count} prodotti"
+      "done_other": "{count} prodotti",
+      "certificate": "“{name}” protegge il pilota: la legge ferma la prima stampa finché non c’è il certificato",
+      "protection": "“{name}”: di’ se protegge il pilota. Prima di questo la legge ferma la prima stampa",
+      "certificateOrder": "“{name}” protegge il pilota: la legge ferma la prima stampa finché non c’è il certificato. L’ordine lo puoi prendere prima"
     },
     "price": {
       "none": "Ancora nessuno. Un ordine prende il prezzo da qui",
@@ -152,7 +177,7 @@
       "done_other": "{count} clienti e marchi"
     },
     "mail": {
-      "none": "Così le e-mail arrivano da te",
+      "none": "Perché le e-mail partano dal tuo indirizzo",
       "waiting": "{domain}: i record presso il tuo fornitore di posta non risultano ancora",
       "mailbox": "{address}: ora non parte nessuna e-mail da qui",
       "done": "{domain}"
@@ -168,23 +193,25 @@
       "done": "In vigore: {names}"
     },
     "workData": {
-      "open": "Ancora nessun documento firmato. Fino ad allora nessun lavoro in reparto con i nomi",
-      "openAt": "{name}: ancora nessun documento firmato. Fino ad allora nessun lavoro in reparto con i nomi",
+      "open": "Ancora nessun documento firmato. Fino ad allora il reparto non registra lavoro né taglio, e non si stampa nessuna etichetta dei capi",
+      "openAt": "{name}: ancora nessun documento firmato. Fino ad allora il reparto non registra lavoro né taglio, e non si stampa nessuna etichetta dei capi",
       "done": "Archiviato: {names}"
     },
     "floorNames": {
-      "open": "{name}: nessuna registrata. Fino ad allora il reparto aspetta. Oppure il reparto scrive solo la postazione: allora non serve",
-      "letter": "{name}: scrivi quando i lavoratori hanno ricevuto la lettera. Fino ad allora il reparto aspetta",
-      "notMine": "{name}: nessuna registrata. La scrive il responsabile di produzione",
+      "open": "{name}: scegli. Solo la postazione, nessun nome: un clic. Per i nomi la legge chiede prima un documento",
+      "letter": "{name}: scegli. Solo la postazione, nessun nome: un clic. Per i nomi serve il giorno in cui i lavoratori hanno ricevuto la lettera",
+      "notMine": "{name}: non ancora scelto. Sceglie il responsabile di produzione",
       "station": "Il reparto scrive la postazione, nessun nome: {names}",
-      "done": "Registrata: {names}"
+      "done": "Il reparto scrive i nomi, e quello che chiede la legge è registrato: {names}"
     },
     "device": {
       "none": "Basta leggere un codice",
       "waiting_one": "1 aspetta la lettura del suo codice",
       "waiting_other": "{count} aspettano la lettura del loro codice",
       "done_one": "1 collegato",
-      "done_other": "{count} collegati"
+      "done_other": "{count} collegati",
+      "bare_one": "{names} non ha una postazione: in quello stabilimento il reparto scrive solo la postazione, quindi non registra lavoro",
+      "bare_other": "{names} non hanno una postazione: in quello stabilimento il reparto scrive solo la postazione, quindi non registrano lavoro"
     },
     "printer": {
       "asPdf": "Le etichette si stampano in PDF: niente da aggiungere",
@@ -195,7 +222,8 @@
     "people": {
       "none": "Aggiungi chi lavora in reparto",
       "done_one": "1 persona in reparto",
-      "done_other": "{count} persone in reparto"
+      "done_other": "{count} persone in reparto",
+      "cannot": "{name} non può ancora entrare in reparto: serve un ruolo, e un badge o un PIN"
     },
     "languages": {
       "letter_one": "1 persona a {name} legge: {languages}. Si attiva con la lettera ai lavoratori in questa lingua",
@@ -208,7 +236,8 @@
       "none": "{name} non ne ha ancora. Un ordine va a una squadra",
       "notMine": "{name} non ne ha ancora. La crea chi gestisce la struttura",
       "done_one": "1 squadra",
-      "done_other": "{count} squadre"
+      "done_other": "{count} squadre",
+      "nobody": "{name} ha una squadra, ma dentro non c’è ancora nessuno"
     },
     "places": {
       "open": "A {name} mancano: {places}. “Compila” li crea",
@@ -271,6 +300,24 @@
       "notMine": "{name}: il reparto chiama il {number} quando qualcuno si fa molto male. Se è giusto lo dice chi gestisce i dispositivi",
       "done": "Il reparto chiama il {number}",
       "doneMany": "Il reparto chiama: {numbers}"
+    },
+    "fill": {
+      "open": "Numeri dei documenti, taglie, reparti, posti. Prima vedi l’elenco, poi un clic li crea tutti",
+      "notMine": "Numeri dei documenti, taglie e reparti non ci sono ancora tutti. Li crea il titolare",
+      "done": "Pronte"
+    },
+    "firstOrder": {
+      "none": "Chi ordina, che cosa e quanti pezzi",
+      "notMine": "Ancora nessuno. Lo scrive chi prende gli ordini",
+      "draft": "C’è una bozza. Aggiungi che cosa è ordinato, poi confermala",
+      "sent": "Un ordine aspetta la tua conferma",
+      "waits": "L’ordine aspetta un sì",
+      "done": "Confermato"
+    },
+    "print": {
+      "wait": "Quando un ordine è confermato",
+      "open": "L’ordine è confermato. Stampa i suoi cartellini: il lavoro comincia",
+      "done": "Stampato"
     }
   },
   "field": {
@@ -405,5 +452,32 @@
     "save": "Salva",
     "saved": "{name}: il reparto chiama il {number} quando qualcuno si fa molto male.",
     "ask": "Il numero è giusto? È sulla pagina rossa di ogni telefono e tablet di questa sede, anche senza rete."
-  }
+  },
+  "road": {
+    "title": "Il tuo primo cesto",
+    "count": "{done} di {total} fatti",
+    "step": {
+      "site": "Il tuo stabilimento",
+      "company": "La tua azienda",
+      "fill": "Le cose di sempre",
+      "product": "Un prodotto",
+      "firstOrder": "Un ordine",
+      "print": "La stampa"
+    },
+    "press": {
+      "site": "Aggiungi lo stabilimento…",
+      "company": "Aggiungi l’azienda…",
+      "fill": "Compila le cose di sempre…",
+      "product": "Aggiungi un prodotto…",
+      "certificate": "Aggiungi il certificato…",
+      "answer": "Di’ se protegge…",
+      "newOrder": "Nuovo ordine…",
+      "draft": "Apri la bozza",
+      "confirm": "Guarda e conferma…",
+      "open": "Apri…",
+      "print": "Apri l’ordine",
+      "orderFirst": "Prima l’ordine"
+    }
+  },
+  "then": "Poi"
 }
