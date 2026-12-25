@@ -321,3 +321,9 @@
   white-space: normal;
   text-align: start;
 }
+
+/* Answers that do not fit in one row stand in two (as quality.css says it for its own parts). */
+.fw-qd-answer .nds-seg {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
