@@ -32,6 +32,9 @@
 .fw-pt-quiet { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); display: flex; align-items: center; gap: var(--nds-space-6); }
 .fw-pt-hint { margin: 0; font-size: var(--nds-font-size-xs); color: var(--nds-text-muted); display: flex; gap: var(--nds-space-6); align-items: flex-start; }
 .fw-pt-inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); min-width: 0; }
+/* A mark and its words, nothing else: the words wrap beside the mark, they never fall under it and leave it alone. */
+:is(.fw-pt-inline, .fw-pt-line):has(> svg:first-child):not(:has(> :not(svg))) { flex-wrap: nowrap; }
+:is(.fw-pt-inline, .fw-pt-line) > svg { flex: none; }
 .fw-pt-skel { display: flex; flex-direction: column; gap: var(--nds-space-10); }
 .fw-pt-sub { display: block; font-size: var(--nds-font-size-xs); color: var(--nds-text-muted); line-height: 1.45; margin-top: var(--nds-space-2); overflow-wrap: anywhere; }
 .fw-pt-link { color: var(--nds-text-link); font-weight: var(--nds-font-weight-semibold); text-decoration: none; background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-align: start; /* fx5 #8: a wrapped name starts at the left, as the names around it */ }

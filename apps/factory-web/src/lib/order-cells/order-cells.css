@@ -72,6 +72,18 @@
   color: var(--nds-text-2);
   font-weight: var(--nds-font-weight-semibold);
 }
+/* In a list's cell and on a card the step stands whole: a long one ("Pronto per la spedizione") takes a second line inside its chip. */
+.ag-cell .nds-pill.fw-sheet-st,
+.fw-osh-card .nds-pill.fw-sheet-st {
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+  line-height: 1.2;
+}
+.ag-cell .nds-pill.fw-sheet-st > svg,
+.fw-osh-card .nds-pill.fw-sheet-st > svg {
+  flex: none;
+}
 /* A closed order's chip: outlined, quiet (told by its word and mark). */
 .nds-pill.fw-sheet-st.is-line {
   background: transparent;

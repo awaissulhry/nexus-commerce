@@ -143,6 +143,19 @@ p.fw-so-hint[role='status'] {
   padding: var(--nds-space-16);
 }
 
+/* The words of a card and of a lane's foot take a second line before they leave it ("20/10/2026 · 9 giorni di ritardo"). */
+.fw-so-card .nds-tag,
+.fw-so-card .nds-pill {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+}
+.fw-so-lane .nds-btn.link {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  text-align: start;
+}
 .fw-so-lane {
   display: flex;
   flex-direction: column;
