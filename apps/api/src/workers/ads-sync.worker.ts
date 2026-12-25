@@ -735,8 +735,9 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
     }
     const why = end.status === 'SUCCESS' ? null : end.why
     const status = end.status === 'SUPERSEDED' ? 'CANCELLED' as const : end.status
-    await prisma.outboundSyncQueue.update({
-      where: { id: queueId },
+    // Not over an act that wrote its end itself, with what it did (waiting-acts.ts followThePrice).
+    await prisma.outboundSyncQueue.updateMany({
+      where: { id: queueId, syncStatus: 'IN_PROGRESS' },
       data: {
         syncStatus: status, syncedAt: new Date(), errorMessage: why,
         errorCode: end.status === 'SUPERSEDED' ? 'ADS_SUPERSEDED' : end.status === 'SKIPPED' ? 'WRITE_GATE_DENIED' : end.status === 'FAILED' ? 'ADS_ACT_FAILED' : null,
