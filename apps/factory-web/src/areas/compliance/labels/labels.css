@@ -360,3 +360,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* A style in the list to pick from: its name and standard go on a second line, inside the window. */
+.fw-lb-picklist .nds-btn {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  text-align: start;
+}
