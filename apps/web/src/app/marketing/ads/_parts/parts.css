@@ -30,6 +30,8 @@
 /* The calendar: where two months have no room beside their button, it lies over the page and scrolls in itself. */
 .ads-dates { display: inline-flex; }
 @media (max-width: 760px) {
+/* A name without a place to break stays in its line: in a list that opens, and in a window on a card to choose or beside a tick. */
+.ads-long-words :is([role="option"], .nds-modal .nds-radiocard, .nds-modal .nds-check) > * { min-width: 0; overflow-wrap: anywhere; }
   .ads-dates .nds-dp-pop { position: fixed; inset: auto var(--nds-space-8) calc(var(--nds-fab-reserve-block, 0px) + var(--nds-space-8)); max-height: calc(100dvh - var(--nds-topbar-h) - var(--nds-fab-reserve-block, 0px) - var(--nds-space-16)); overflow: auto; }
   .ads-dates .nds-dp-cal { flex: 1; }
   .ads-dates .nds-dp-months { justify-content: space-around; }
