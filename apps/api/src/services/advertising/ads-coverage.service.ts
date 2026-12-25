@@ -215,6 +215,48 @@ export async function measurePositionWeight(marketplace: string): Promise<Positi
   }
 }
 
+/**
+ * For each word we hold as a keyword in a market: the top and the lower views of the campaigns that hold it, and Amazon's share at the
+ * very top, weighted by views (`is_num` / `is_den`). Of the campaign, not of the word: every reader says so.
+ */
+export function placesByWord(marketplace: string, campFilter = ''): Promise<Array<{ term: string; top_impr: bigint; rest_impr: bigint; is_num: string | null; is_den: bigint; is_campaigns: bigint }>> {
+  return prisma.$queryRawUnsafe<{
+    term: string; top_impr: bigint; rest_impr: bigint; is_num: string | null; is_den: bigint; is_campaigns: bigint
+  }[]>(`
+    WITH held AS (
+      -- Every (term, campaign) pair where we hold the term as a POSITIVE keyword. isNegative,
+      -- never the match-type string (ACR.2.4).
+      SELECT DISTINCT LOWER(t."expressionValue") AS term, c."externalCampaignId" AS ext
+      FROM "AdTarget" t
+      JOIN "AdGroup" g ON g.id = t."adGroupId"
+      JOIN "Campaign" c ON c.id = g."campaignId"
+      WHERE c.marketplace = $1 AND t.kind = 'KEYWORD' AND t."isNegative" = false
+        AND c."externalCampaignId" IS NOT NULL ${campFilter}
+    ),
+    pl AS (
+      SELECT p."campaignId" AS ext,
+             COALESCE(SUM(p.impressions) FILTER (WHERE p.placement = $3), 0) AS top_impr,
+             COALESCE(SUM(p.impressions) FILTER (WHERE p.placement = $4), 0) AS rest_impr,
+             -- Impression-weighted, so a campaign with 40k impressions does not carry the same
+             -- weight as one with 40. Null ToS-IS rows are excluded from BOTH sides of the
+             -- ratio rather than counted as zero.
+             COALESCE(SUM(p.impressions * p."topOfSearchIS") FILTER (
+               WHERE p.placement = $3 AND p."topOfSearchIS" IS NOT NULL), 0) AS is_num,
+             COALESCE(SUM(p.impressions) FILTER (
+               WHERE p.placement = $3 AND p."topOfSearchIS" IS NOT NULL), 0) AS is_den
+      FROM "AmazonAdsPlacementReport" p
+      WHERE p.marketplace = $1 AND p.date > now() - ($2 || ' days')::interval
+      GROUP BY 1
+    )
+    SELECT h.term,
+           SUM(pl.top_impr) AS top_impr, SUM(pl.rest_impr) AS rest_impr,
+           SUM(pl.is_num) AS is_num, SUM(pl.is_den) AS is_den,
+           COUNT(DISTINCT h.ext) FILTER (WHERE pl.is_den > 0) AS is_campaigns
+    FROM held h JOIN pl ON pl.ext = h.ext
+    GROUP BY 1
+  `, marketplace, String(COVERAGE_POSITION_WINDOW_DAYS), PLACEMENT_TOP, PLACEMENT_REST)
+}
+
 /** Marketplaces with any SQP rows, newest activity first. */
 export async function coverageMarketplaces(): Promise<string[]> {
   const rows = await prisma.searchQueryPerformance.groupBy({
@@ -324,41 +366,7 @@ export async function getCoverageScoreboard(args: {
    * the impression-weighted average of the campaigns holding it and says so (`tosIsGrain: 'campaign'`). Where
    * no holding campaign has a reading it reads UNMEASURED rather than being replaced by the approximation.
    */
-  const placement = await prisma.$queryRawUnsafe<{
-    term: string; top_impr: bigint; rest_impr: bigint; is_num: string | null; is_den: bigint; is_campaigns: bigint
-  }[]>(`
-    WITH held AS (
-      -- Every (term, campaign) pair where we hold the term as a POSITIVE keyword. isNegative,
-      -- never the match-type string (ACR.2.4).
-      SELECT DISTINCT LOWER(t."expressionValue") AS term, c."externalCampaignId" AS ext
-      FROM "AdTarget" t
-      JOIN "AdGroup" g ON g.id = t."adGroupId"
-      JOIN "Campaign" c ON c.id = g."campaignId"
-      WHERE c.marketplace = $1 AND t.kind = 'KEYWORD' AND t."isNegative" = false
-        AND c."externalCampaignId" IS NOT NULL ${campFilter}
-    ),
-    pl AS (
-      SELECT p."campaignId" AS ext,
-             COALESCE(SUM(p.impressions) FILTER (WHERE p.placement = $3), 0) AS top_impr,
-             COALESCE(SUM(p.impressions) FILTER (WHERE p.placement = $4), 0) AS rest_impr,
-             -- Impression-weighted, so a campaign with 40k impressions does not carry the same
-             -- weight as one with 40. Null ToS-IS rows are excluded from BOTH sides of the
-             -- ratio rather than counted as zero.
-             COALESCE(SUM(p.impressions * p."topOfSearchIS") FILTER (
-               WHERE p.placement = $3 AND p."topOfSearchIS" IS NOT NULL), 0) AS is_num,
-             COALESCE(SUM(p.impressions) FILTER (
-               WHERE p.placement = $3 AND p."topOfSearchIS" IS NOT NULL), 0) AS is_den
-      FROM "AmazonAdsPlacementReport" p
-      WHERE p.marketplace = $1 AND p.date > now() - ($2 || ' days')::interval
-      GROUP BY 1
-    )
-    SELECT h.term,
-           SUM(pl.top_impr) AS top_impr, SUM(pl.rest_impr) AS rest_impr,
-           SUM(pl.is_num) AS is_num, SUM(pl.is_den) AS is_den,
-           COUNT(DISTINCT h.ext) FILTER (WHERE pl.is_den > 0) AS is_campaigns
-    FROM held h JOIN pl ON pl.ext = h.ext
-    GROUP BY 1
-  `, marketplace, String(COVERAGE_POSITION_WINDOW_DAYS), PLACEMENT_TOP, PLACEMENT_REST)
+  const placement = await placesByWord(marketplace, campFilter)
 
   const placeByTerm = new Map(placement.map((p) => [p.term, p]))
   const positionWeight = await measurePositionWeight(marketplace)

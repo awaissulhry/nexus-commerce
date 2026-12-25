@@ -29,7 +29,7 @@ import {
 } from './pure.js'
 
 const DAY = 86_400_000, WEEK = 7 * DAY
-const LOOKBACK = { lookbackDays: SOV_DEFAULT_WEEKS * 7 }
+export const LOOKBACK = { lookbackDays: SOV_DEFAULT_WEEKS * 7 }
 export const RANK_MONEY: Readonly<Record<string, string>> = Object.fromEntries(['spendCents', 'salesCents', 'bidCents', 'normalCents', 'maxCents', 'minCents', 'askCents'].map((k) => [k, FIELDS.financialsAdspendView]))
 const COUNTS = {
   startDate: true, searchQuery: true, asin: true, searchQueryVolume: true, searchQueryRank: true, impressionsTotal: true, impressionsBrand: true,
@@ -46,7 +46,7 @@ const day = (s: string) => new Date(`${s}T00:00:00.000Z`)
 
 export interface RankProduct { id: string | null; sku: string | null; name: string | null; image: string | null }
 /** The products behind these ASINs, as our ads name them; an ASIN of ours without an ad is found by its own number. */
-async function productsByAsin(asins: readonly string[]): Promise<Record<string, RankProduct>> {
+export async function productsByAsin(asins: readonly string[]): Promise<Record<string, RankProduct>> {
   if (!asins.length) return {}
   const [ads, own] = await Promise.all([
     prisma.adProductAd.findMany({ where: { asin: { in: [...asins] }, productId: { not: null } }, distinct: ['asin'], select: { asin: true, product: { select: { id: true, sku: true, name: true } } } }),
@@ -60,7 +60,7 @@ async function productsByAsin(asins: readonly string[]): Promise<Record<string, 
 }
 
 /** The rows of each week of a market, and how many of them carry a count of ours: what decides which week the page shows. */
-async function weekRows(market: string) {
+export async function weekRows(market: string) {
   const where = { marketplace: market, reportPeriod: 'WEEK' }
   const [all, ours, products] = await Promise.all([
     prisma.searchQueryPerformance.groupBy({ by: ['startDate'], where, _count: { _all: true } }),

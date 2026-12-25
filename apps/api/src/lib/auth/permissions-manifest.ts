@@ -519,6 +519,9 @@ export const ENTRIES: Entry[] = [
   // Suggestions, Alerts & health and Change log (routes/advertising-today.routes.ts). Reads: ads.view, money taken out for who may not
   // see it. A no, "quiet" and "ask me again", a yes to an idea of Nexus, what a person says about an alert and a note:
   // ads.campaigns.manage, as the questions of the rules. "When to warn me": ads.automation.manage. Named on their own.
+  // Analytics (routes/advertising-insight.routes.ts): its reads, money keys taken out there; "Stop the second" blocks a search or lowers bids.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/insight\/(market|search|clashes)$/.test(p)),
+  P(F.adsCampaignsManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/insight\/clashes\/(stop|drop)$/.test(p)),
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/today\//.test(p)),
   P(F.adsCampaignsManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/today\/(answers|ideas|marks|notes)$/.test(p)),
   P(F.adsAutomationManage, (m, p) => m.toUpperCase() === 'PUT' && p === '/api/advertising/today/limits'),

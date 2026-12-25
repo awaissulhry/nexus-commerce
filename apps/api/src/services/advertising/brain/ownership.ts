@@ -201,6 +201,12 @@ export async function resolveCampaignOwnership(campaignIds: readonly string[]): 
   }]))
 }
 
+/** The one family of each ASIN (upper case), by the same rule; an ASIN of two families, or of none, is not in the answer. */
+export async function familiesOfAsins(asins: readonly string[]): Promise<Map<string, string>> {
+  const list = [...new Set(asins.map(asinOf).filter(Boolean))], catalog = await loadCatalog(list.map((asin) => ({ campaignId: '', productId: null, asin, sku: null })))
+  return new Map(list.flatMap((asin) => { const { families } = tieAd({ productId: null, asin, sku: null }, catalog); return families.length === 1 ? [[asin, families[0]!] as const] : [] }))
+}
+
 /**
  * The product families each of these ad groups advertises, by the same rule as a campaign's, and the ads Nexus cannot tie to a product.
  * A keyword stands in an ad group, so this is what it shows. An ad group without an ad is not in the answer.

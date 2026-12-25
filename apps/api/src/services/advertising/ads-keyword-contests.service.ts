@@ -115,7 +115,7 @@ export async function getAccountKeywordContests(args: {
 } = {}): Promise<ContestBoard> {
   const marketplace = args.marketplace ?? 'IT'
   const windowDays = Math.max(7, Math.min(90, args.windowDays ?? 30))
-  const limit = Math.max(10, Math.min(500, args.limit ?? 150))
+  const limit = Math.max(10, Math.min(5_000, args.limit ?? 150))
 
   const rows = await prisma.$queryRawUnsafe<Row[]>(`
     SELECT LOWER(t."expressionValue") AS term,

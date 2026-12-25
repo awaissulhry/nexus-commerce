@@ -125,6 +125,7 @@ import advertisingManagerRoutes from "./routes/advertising-manager.routes.js";
 import advertisingOneRoutes from './routes/advertising-one.routes.js';
 import advertisingPressRoutes from './routes/advertising-press.routes.js';
 import advertisingTodayRoutes from './routes/advertising-today.routes.js';
+import advertisingInsightRoutes from './routes/advertising-insight.routes.js';
 import advertisingRuleMakerRoutes from "./routes/advertising-rule-maker.routes.js";
 import advertisingMoneyPagesRoutes from "./routes/advertising-money-pages.routes.js";
 // KT.6 — the Keyword Tracker's action endpoints. A separate file: see its header.
@@ -749,6 +750,7 @@ app.register(advertisingTopBarRoutes, { prefix: '/api' }); // Every ads page —
 app.register(advertisingHourlyPlansRoutes, { prefix: '/api' }); // Hourly bids — the list in one read, what an unsaved plan would do, a plan's versions
 app.register(advertisingPressRoutes, { prefix: '/api' }); // Ad Manager — many changes as one press, stopped as one
 app.register(advertisingTodayRoutes, { prefix: '/api' }); // Suggestions, Alerts & health, Change log — both shops in one shape
+app.register(advertisingInsightRoutes, { prefix: '/api' }); // Analytics: the market of Amazon, and our campaigns against each other
 app.register(advertisingOneRoutes, { prefix: '/api' }); // one campaign, one ad group, one portfolio
 app.register(advertisingManagerRoutes, { prefix: '/api' }); // Ad Manager — its lists: products, portfolios, campaigns, ad groups, keywords, searches, ads
 app.register(advertisingRuleMakerRoutes, { prefix: '/api' }); // New rule / Change a rule — the places it can be given, and the test of a rule that is not saved
