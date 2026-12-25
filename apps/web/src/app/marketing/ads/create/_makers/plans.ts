@@ -63,9 +63,9 @@ export const FOUR: ReadonlyArray<{ id: string; role: string; kind: SpwKind; matc
   { id: 'q-auto', role: 'Auto', kind: 'auto', match: 'Auto', job: 'Finds new searches for you' },
   { id: 'q-research', role: 'Research', kind: 'keyword', match: 'Broad', job: 'Tries words in every order' },
   { id: 'q-performance', role: 'Performance', kind: 'keyword', match: 'Exact', job: 'Only words that sold' },
-  { id: 'q-product-target', role: 'Product target', kind: 'pat', match: 'PAT', job: 'Pages of products like yours' },
+  { id: 'q-product-target', role: 'Product Target', kind: 'pat', match: 'PAT', job: 'Pages of products like yours' },
 ]
-export const fourName = (group: string, role: string): string => `${group.trim() || 'Campaign'} - SP - ${role}`
+export const fourName = (group: string, role: string): string => `${group.trim() || 'Campaign'} - ${role}`
 export const fourPlans = (group: string, bid: string, budget: string): Plan[] => FOUR.map((f) => plan({ ...f, name: fourName(group, f.role), bid, budget }))
 
 /** The name of a group changed: every campaign takes it, unless the person gave it a name of its own. */

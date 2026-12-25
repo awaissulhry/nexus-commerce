@@ -15,8 +15,8 @@ describe('the request', () => {
   })
   it('sends the four campaigns of Quick with their names, bids and budgets as typed', () => {
     expect(body().campaigns.map((c) => [c.id, c.name, c.adGroupName, c.kind, c.matchType, c.bidEur, c.budgetEur])).toEqual([
-      ['q-auto', 'Alfa - SP - Auto', 'Alfa - SP - Auto Ad Group', 'auto', 'Auto', 0.4, 5], ['q-research', 'Alfa - SP - Research', 'Alfa - SP - Research Ad Group', 'keyword', 'Broad', 0.4, 5],
-      ['q-performance', 'Alfa - SP - Performance', 'Alfa - SP - Performance Ad Group', 'keyword', 'Exact', 0.4, 5], ['q-product-target', 'Alfa - SP - Product target', 'Alfa - SP - Product target Ad Group', 'pat', 'PAT', 0.4, 5],
+      ['q-auto', 'Alfa - Auto', 'Alfa - Auto Ad Group', 'auto', 'Auto', 0.4, 5], ['q-research', 'Alfa - Research', 'Alfa - Research Ad Group', 'keyword', 'Broad', 0.4, 5],
+      ['q-performance', 'Alfa - Performance', 'Alfa - Performance Ad Group', 'keyword', 'Exact', 0.4, 5], ['q-product-target', 'Alfa - Product Target', 'Alfa - Product Target Ad Group', 'pat', 'PAT', 0.4, 5],
     ])
   })
   it('an automatic group follows the start bid until it has its own', () => {
@@ -49,12 +49,12 @@ describe('the request', () => {
 describe('what has to be repaired first', () => {
   it('an empty, a zero and a wrong number are said with the names, at most three of them', () => {
     const bad = four().map((p, i) => ({ ...p, bid: ['', '0', 'x', '0.01'][i]! }))
-    expect(planStops(bad, 'EUR', 'build')).toEqual([{ id: 'bid', step: 'build', words: 'The lowest bid is €0.02: Alfa - SP - Auto, Alfa - SP - Research, Alfa - SP - Performance and 1 more' }])
+    expect(planStops(bad, 'EUR', 'build')).toEqual([{ id: 'bid', step: 'build', words: 'The lowest bid is €0.02: Alfa - Auto, Alfa - Research, Alfa - Performance and 1 more' }])
     expect(planStops(four(), 'EUR', 'build')).toEqual([])
     expect(planStops([], 'EUR', 'build')).toHaveLength(1)
   })
   it('two campaigns with one name', () => {
-    const p = four(); p[1] = { ...p[1]!, name: ' alfa - sp - auto ' }
+    const p = four(); p[1] = { ...p[1]!, name: ' alfa - auto ' }
     expect(planStops(p, 'EUR', 'build')[0]!.words).toMatch(/^Two campaigns have the same name/)
   })
   it('a comma is a point; nothing is no number', () => {
@@ -75,7 +75,7 @@ describe('what has to be repaired first', () => {
 describe('names and words', () => {
   it('a new name of the group goes to every campaign but the one with a name of its own', () => {
     const p = four(); p[2] = { ...p[2]!, name: 'My best words', ownName: true }
-    expect(renamed(p, (x) => fourName('Beta', x.id === 'q-auto' ? 'Auto' : 'x')).map((x) => x.name)).toEqual(['Beta - SP - Auto', 'Beta - SP - x', 'My best words', 'Beta - SP - x'])
+    expect(renamed(p, (x) => fourName('Beta', x.id === 'q-auto' ? 'Auto' : 'x')).map((x) => x.name)).toEqual(['Beta - Auto', 'Beta - x', 'My best words', 'Beta - x'])
   })
   it('lines and commas; the same word twice counts once; the same word with another match is another one', () => {
     expect(typedWords(' alfa  gloves\nAlfa gloves, winter;  \n')).toEqual(['Alfa gloves', 'winter'])
