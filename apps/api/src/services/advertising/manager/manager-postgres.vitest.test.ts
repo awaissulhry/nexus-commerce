@@ -120,6 +120,17 @@ describe.skipIf(!concurrentDatabaseUrl())('the lists of the Ad Manager, by busin
     expect(c.lines).toEqual({})
   })
 
+  it('searches of one ad group, and only the new, used or blocked ones', async () => {
+    const [group, other] = await inside(ONE, async () => { const c = database.client as any, g = await c.adGroup.findFirst(); return [g.id, 'no-such-group'] })
+    const names = (filters: Parameters<typeof ask>[1]) => inside(ONE, async () => (await managerLines(ask('searches', filters), RIGHTS)).lines.map((l) => l.name))
+    expect(await names({ group: [group] })).toEqual(['warm glove'])
+    expect(await names({ group: [other] })).toEqual([])
+    // "warm glove" is a keyword of this place already, so it is not new.
+    expect(await names({ state: ['keyword'] })).toEqual(['warm glove'])
+    expect(await names({ state: ['new'] })).toEqual([])
+    expect(await names({ state: ['blocked'], group: [group] })).toEqual([])
+  })
+
   it('a business without anything has empty lists, and without a business nothing is answered', async () => {
     const a = await inside(EMPTY, () => Promise.all(ADS_MANAGER_LEVELS.map((level) => managerLines(ask(level), RIGHTS))))
     for (const x of a) expect(x).toMatchObject({ lines: [], totals: [], places: [], page: { lines: 0, pages: 1 } })

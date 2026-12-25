@@ -452,19 +452,20 @@ export class LineSql {
                ${this.pick((m) => (BASE as readonly string[]).includes(m) ? AMAZON[m] : 'NULL::float8')}
           FROM "AmazonAdsSearchTerm" p WHERE ${this.searchDays('AMAZON')}${this.words(['p.query']).map((x) => ` AND ${x}`).join('')} GROUP BY 1, 2, 3, 4`)
       // The ad group is looked up for the lines of the page (lines.service.ts); here only when a filter asks for it.
-      const tied = needsState || inGroups('g.id').length > 0
+      const groups = inGroups('g.id'), tied = needsState || groups.length > 0
       let state = `NULL::text`
       if (needsState) {
         this.cte('kw', `SELECT DISTINCT LOWER(k."expressionValue") AS v, c.place FROM "AdTarget" k JOIN "AdGroup" g ON g.id = k."adGroupId" JOIN a_amazon c ON c.id = g."campaignId"
-                         WHERE NOT k."isNegative" AND k.kind = 'KEYWORD' AND k.status <> 'ARCHIVED' AND c.st <> 'archived'`)
+                         WHERE NOT k."isNegative" AND k.kind = 'KEYWORD' AND k.status <> 'ARCHIVED' AND k."expressionValue" IS NOT NULL AND c.st <> 'archived'`)
         this.cte('ng', `SELECT DISTINCT LOWER(k."expressionValue") AS v, g."campaignId" AS cid, CASE WHEN k."negativeLevel" = 'CAMPAIGN' THEN '' ELSE k."adGroupId" END AS gid FROM "AdTarget" k JOIN "AdGroup" g ON g.id = k."adGroupId"
-                         WHERE k."isNegative" AND k.status <> 'ARCHIVED' AND k."expressionType" LIKE '%EXACT%'`)
-        state = `CASE WHEN EXISTS (SELECT 1 FROM ng WHERE ng.v = LOWER(m.query) AND ng.cid = c.id AND ng.gid IN ('', COALESCE(g.id, ''))) THEN 'blocked' WHEN EXISTS (SELECT 1 FROM kw WHERE kw.v = LOWER(m.query) AND kw.place = c.place) THEN 'keyword' ELSE 'new' END`
+                         WHERE k."isNegative" AND k.status <> 'ARCHIVED' AND k."expressionValue" IS NOT NULL AND k."expressionType" LIKE '%EXACT%'`)
+        // IN over the whole list is looked up in a hash. EXISTS here went through the list once for every search.
+        state = `CASE WHEN (LOWER(m.query), c.id, '') IN (SELECT v, cid, gid FROM ng) OR (LOWER(m.query), c.id, COALESCE(g.id, '')) IN (SELECT v, cid, gid FROM ng) THEN 'blocked' WHEN (LOWER(m.query), c.place) IN (SELECT v, place FROM kw) THEN 'keyword' ELSE 'new' END`
       }
       parts.push(`SELECT ${own}, m.c1 AS cur, ${this.q.ids ? `MD5(${SEARCH_ID})` : SEARCH_ID} AS id, m.query AS name, c.id AS cid, c.name AS cname, ${tied ? 'g.id' : 'NULL::text'} AS gid, ${tied ? 'g.name' : 'NULL::text'} AS gname, ${state} AS st, c.st AS cst, c.kind, ${shop}, c.may, false AS low,
                          NULL::float8 AS budget, NULL::float8 AS bid, NULL::float8 AS target, c.pf, ${VIA('m.mt')} AS match, NULL::text AS made, ${this.numbers({ found: 'true', c1: 'm.c1', c2: 'm.c2' })}
                     FROM sm m JOIN c_amazon c ON c.ext = m.ext${tied ? ` LEFT JOIN "AdGroup" g ON g."campaignId" = c.id AND g."externalAdGroupId" = m.gext` : ''}
-                   ${where(['(c.place = m.place) IS TRUE', ...inGroups('g.id'), ...(f.match?.length ? [any(VIA('m.mt'), f.match)] : [])])}`)
+                   ${where(['(c.place = m.place) IS TRUE', ...groups, ...(f.match?.length ? [any(VIA('m.mt'), f.match)] : [])])}`)
     }
     // eBay's searches are one sum of 30 days for each campaign: the newest one that ends in the window counts. Two sums can never be compared.
     if (this.has('EBAY') && !this.q.onlyDays) parts.push(`SELECT ${own}, m.currency, m.id, COALESCE(m.extra ->> 'search_query', SPLIT_PART(m."entityId", '::', 2)), c.id, c.name, NULL::text, NULL::text,

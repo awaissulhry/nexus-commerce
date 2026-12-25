@@ -444,6 +444,9 @@ export const ENTRIES: Entry[] = [
   // 2a — what deleting or pausing a rank schedule would give back: a read (it writes nothing), named on its own so no
   // reorder of the rules below can make the delete dialog need a write permission to show it.
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/rank-schedule-groups\/[^/]+\/release-preview$/.test(p)),
+  // Hourly bids (2026-12-24, routes/advertising-hourly-plans.routes.ts) — what an unsaved plan would touch and send: three POSTs
+  // that write nothing (the question holds up to 2,000 campaign ids), so ads.view, like the page's other reads.
+  P(F.adsView, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/hourly-plans\/(touch|hours|writes)$/.test(p)),
   // Owner 2026-10-04 — live campaigns rank left bids changed on, waiting for a person: the list is a read; giving one
   // back changes bids, so it asks for what changing a rank schedule asks for (ads.campaigns.manage). Named on their own
   // for the same reason as the preview above.
@@ -493,6 +496,9 @@ export const ENTRIES: Entry[] = [
   // The lists of the Ad Manager (routes/advertising-manager.routes.ts): reads, ads.view; money keys stripped without the
   // financials permissions, and nothing sorted or filtered by them. Named on their own.
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/manager\/(lines|compare|tabs|choices)$/.test(p)),
+  // The page "New rule" (routes/advertising-rule-maker.routes.ts): what a rule can be given, and the test of a rule that is
+  // not saved (a POST that writes nothing). Reads, ads.view; money keys stripped. Named on their own.
+  P(F.adsView, (m, p) => (isRead(m) && p === '/api/advertising/rule-maker/places') || (m.toUpperCase() === 'POST' && p === '/api/advertising/rule-maker/try')),
   // KAPI-B — one keyword's Auto / Manual (routes/advertising-bid-mode.routes.ts): a hold of its bid or the hand-back,
   // ads.bids.edit, named on its own so no reorder of the broader rules below can hand it another permission.
   P(F.adsBidsEdit, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/bids\/[^/]+\/mode$/.test(p)),

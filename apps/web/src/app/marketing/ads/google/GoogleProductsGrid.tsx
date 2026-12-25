@@ -12,7 +12,8 @@ import { useMemo } from 'react'
 import Link from '@/lib/workspaces/Link'
 import { Pill } from '@/design-system/primitives'
 import { fetchAllGooglePages, fetchGoogleProducts, GOOGLE_PAGE_LIMIT, type GoogleProduct, type GoogleProductsPage } from '@/lib/google-ads/contract'
-import { AdsDataGrid, type GridColumn, type GridFilter } from '../campaigns/_grid/AdsDataGrid'
+import type { GridColumn, GridFilter } from '../campaigns/_grid/AdsDataGrid'
+import { LookGrid } from '../campaigns/_manager/look/LookGrid'
 import { GoogleGrainState } from './GoogleGrainState'
 import type { GoogleGrainGridProps } from './GoogleSearchTermsGrid'
 import { campaignTypeLabel, metricColumns, TYPE_FILTER_OPTIONS } from './googleAds'
@@ -88,7 +89,7 @@ export function GoogleProductsGrid({ campaignId, account, window: range, currenc
       count={data?.items.length ?? 0} windowed truncated={data?.truncated} nextReadAt={nextReadAt}
       note={statusNotRead ? 'Nexus has not read from Merchant Center whether Google shows these products yet.' : null}
     >
-      <AdsDataGrid<GoogleProduct>
+      <LookGrid<GoogleProduct>
         rows={data?.items ?? []}
         loading={read.loading}
         rowId={rowId}
@@ -98,8 +99,6 @@ export function GoogleProductsGrid({ campaignId, account, window: range, currenc
         firstSortValue={firstSort}
         columns={columns}
         filters={filters}
-        filtersDefaultOpen={false}
-        searchable
         searchPlaceholder="Search products, item ids or SKUs…"
         searchValue={searchValue}
         showTotal
@@ -107,8 +106,6 @@ export function GoogleProductsGrid({ campaignId, account, window: range, currenc
         defaultSort={{ key: 'cost', dir: 'desc' }}
         storageKey={page ? 'h10-google-products-cols' : 'h10-google-campaign-products-cols'}
         rowHeight={56}
-        // No row checkboxes: nothing here acts on a selection (Nexus only reads Google Ads).
-        selectable={false}
         emptyLabel="No products match these filters."
       />
     </GoogleGrainState>

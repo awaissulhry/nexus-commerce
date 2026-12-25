@@ -1,22 +1,21 @@
 'use client'
 
 /**
- * Bid page — the Rules view (2026-10-10): tiles that filter · one table (the brain first) · a side panel per rule · the
- * bid builder. Like the /products page and the Control Room Campaigns tab: nothing writes on a click. A mode pick fills a
+ * Bid page — the Rules view (2026-10-10): tiles that filter · one table (the brain first) · a side panel per rule. Like the /products page and the Control Room Campaigns tab: nothing writes on a click. A mode pick fills a
  * draft ("Review N changes…"); archive, restore, an Undo, a run's roll back and a decision on a rule's asks each open the
  * DS `ReviewChangesModal` — one table Now → New, a counted Save, Done with Undo.
  *
- * ONE way to make and edit a bid rule (Owner 2026-10-10): the bid builder, mounted on this page — "+ New rule" opens it
- * empty (`?builder=new`), "Edit all" on a rule (`?ruleId=<id>`). A save opens the rule's panel, which says so at its top
- * ("Rule created" with Undo, which archives it again; "Saved") — never a toast, whose Undo sat under the detail's backdrop.
+ * ONE way to make and change a bid rule: the rule maker, a page of its own (`_maker/`) — "+ New rule" and a rule's
+ * "Edit all" go there. After a save it comes back with the rule open, whose panel says so at its top ("Rule created" with
+ * Undo, which archives it again; "Saved") — never a toast, whose Undo sat under the detail's backdrop.
  *
  * URL: `?rule=<id>&tab=<tab>` the open panel · `?show=on|changed|waiting` a tile · `?archived=1` · `?q=` the search ·
- * `?builder=new` / `?ruleId=<id>` the builder (an old `?new=1` lands on `?builder=new`).
+ * `?builder=new` / `?ruleId=<id>` old links to the maker (an old `?new=1`, too): they go on to it.
  *
  * A rule's detail is the DS `DetailModal` (polish round 2: no side drawer): opening it adds an address (Back closes it),
  * its tabs and Prev / Next replace it. A review opens ON TOP of the detail.
  *
- * Focus (audit M10): every review, the builder and the detail give the focus back to what opened them — the control in
+ * Focus (audit M10): every review and the detail give the focus back to what opened them — the control in
  * the detail, the row's cell (the row now shown, after Prev / Next), or the toolbar button.
  *
  * A market Nexus only reads holds every write here — the mode, archive and restore, New rule and Edit all, approve and
@@ -32,8 +31,7 @@
  * Only when the API still asks the approver's code for one (`needsCode`: a line of its code table set back) does the DS
  * code dialog open, to approve the request that then waits.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import dynamic from 'next/dynamic'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Archive, Plus, Search, SlidersHorizontal } from 'lucide-react'
 import { Button, Input } from '@/design-system/primitives'
 import { Banner, Listbox, useToast, type ListboxPanelOption } from '@/design-system/components'
@@ -46,6 +44,8 @@ import {
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { getBackendUrl } from '@/lib/backend-url'
+import { OpenMaker, useSavedRule, type SavedKind } from '../../_maker/OpenMaker'
+import { makerHref } from '../../_maker/kinds'
 import { emitAdsChange } from '../../_shared/adsBus'
 import { FILTER_EMPTY, FILTER_HIDES_RULE } from '../../_shared/scopeFilter/scopeFilterModel'
 import type { ScopeView } from '../../_shared/scopeFilter/useScopeFilter'
@@ -79,24 +79,6 @@ import { RuleDetailPending, RulePanel, type AnyTab } from './RulePanel'
 import { RulesTable, rulePreferenceColumns, type GridRow, type HandlersRef, type PanelTab, type RulesHandlers } from './RulesTable'
 import { followNotice, noticeWords, savedNotice, type SavedNotice } from './savedNotice'
 import styles from '../bid.module.css'
-
-/**
- * The bid builder's contract with this page (lane BUILDER): `ruleId` absent = a new rule; `onClose` and `onSaved` replace
- * its own navigation. Until those props land the builder reads `?ruleId=` itself and leaves by navigating to the tab —
- * this page notices the builder's address going and does the same follow-up (see `afterBuilder`).
- */
-interface BuilderProps {
-  slug: string
-  ruleId?: string
-  initialMarket?: string
-  onClose?: () => void
-  onSaved?: (id: string, kind: 'created' | 'updated') => void
-}
-/** The bid builder (lazy: ~94 KB), typed to the contract above. */
-const RuleBuilder = dynamic<BuilderProps>(
-  () => import('../../_shared/RuleBuilder').then((m) => m.RuleBuilder as unknown as ComponentType<BuilderProps>),
-  { ssr: false },
-)
 
 const PERSIST_KEYS: readonly GridStateKey[] = ['columnSizing', 'columnOrder', 'columnVisibility', 'sort']
 /** Customise's columns, its bridge and its defaults, for one market or All markets (Market only on All). */
@@ -274,16 +256,6 @@ export function RulesView({ market, data, scope, viewSwitch, setQuery }: {
     const el = document.activeElement
     focusBack.current = { el: el instanceof HTMLElement && el !== document.body ? el : null, then }
   }, [])
-  const focusCell = useCallback((rowId: string | null, col: string): boolean => {
-    const api = apiRef.current
-    if (!api || api.isDestroyed()) return false
-    if (rowId && isBrain({ id: rowId, kind: 'rule' })) { api.setFocusedCell(0, col, 'top'); return true }
-    const node = rowId ? api.getRowNode(rowId) : api.getDisplayedRowAtIndex(0)
-    if (!node || node.rowIndex == null) return false
-    api.ensureNodeVisible(node)
-    api.setFocusedCell(node.rowIndex, col)
-    return true
-  }, [])
   /** Where a review gives the focus back (its `returnFocusTo`, read when it closes): the opener while it is still there,
    *  else its stand-in — the control in the detail, the row's cell, the first row, a toolbar button. */
   const backTarget = useCallback((): HTMLElement | null => {
@@ -297,45 +269,6 @@ export function RulesView({ market, data, scope, viewSwitch, setQuery }: {
     if (t?.kind === 'selector') return focusable(document.querySelector(t.selector))
     return null
   }, [])
-  /** After the builder has gone: the opener if it is still there, else its stand-in, as soon as it exists. */
-  const restoreFocus = useCallback(() => {
-    const b = focusBack.current
-    focusBack.current = null
-    if (!b) return
-    // Up to 3 s: after the builder the rules are read again before the detail (and its "Edit all") is back, and the detail
-    // may mount twice (audit R18). Once placed, the focus is held there while it would otherwise be lost (on the page or
-    // the bare dialog); the first key or click ends it, so it never fights the person.
-    const until = performance.now() + 3000
-    const more = () => performance.now() < until
-    let quit = false
-    const stop = () => { quit = true }
-    document.addEventListener('keydown', stop, { capture: true, once: true })
-    document.addEventListener('pointerdown', stop, { capture: true, once: true })
-    const lost = () => {
-      const a = document.activeElement
-      return !a || a === document.body || (a instanceof HTMLElement && (a.classList.contains('nds-modal') || !!a.closest('[inert]') || !a.isConnected))
-    }
-    let placed = false
-    const attempt = () => {
-      if (quit) return
-      // Wait for the review to be gone (its own focus return runs first); never steal focus from a dialog still open.
-      if (document.querySelector('.nds-review')) { if (more()) requestAnimationFrame(attempt); return }
-      if (placed && !lost()) { if (more()) requestAnimationFrame(attempt); return }
-      let done = false
-      if (b.el?.isConnected && !b.el.closest('[inert]')) { b.el.focus(); done = document.activeElement === b.el }
-      const t = b.then
-      if (!done && t?.kind === 'panel') done = focusIn(document.querySelector(`[data-return="${CSS.escape(t.key)}"]`))
-      else if (!done && t?.kind === 'cell') done = focusCell(t.rowId, t.col)
-      else if (!done && t?.kind === 'grid') done = focusCell(null, 'rule')
-      else if (!done && t?.kind === 'selector') done = focusIn(document.querySelector(t.selector))
-      placed = placed || done
-      if (more()) requestAnimationFrame(attempt)
-      else if (!placed && t?.kind === 'panel') focusIn(document.querySelector('[data-drawer-heading]'))
-      if (!more()) { document.removeEventListener('keydown', stop, { capture: true }); document.removeEventListener('pointerdown', stop, { capture: true }) }
-    }
-    requestAnimationFrame(attempt)
-  }, [focusCell])
-
   // ── the grid ──────────────────────────────────────────────────────────────────────────────────────────────────────
   const handlers = useRef<RulesHandlers>({ open: () => {}, archive: () => {}, restore: () => {}, archiveHeld: null, market })
   // Opening a detail adds an address, so Back closes it; closing it goes back that step (no extra entry). Only one detail
@@ -433,7 +366,7 @@ export function RulesView({ market, data, scope, viewSwitch, setQuery }: {
   const resetColumns = useCallback(() => { apiRef.current?.resetColumnState(); setPrefs(prefsSet.defaults) }, [prefsSet])
   const columnDialog = useMemo(() => ({ customise: openCustomise, reset: resetColumns }), [openCustomise, resetColumns])
 
-  const openNew = useCallback(() => { remember({ kind: 'selector', selector: '[data-return="new"]' }); setQuery({ builder: 'new', ruleId: null }) }, [remember, setQuery])
+  const openNew = useCallback(() => { router.push(makerHref('bid', { market })) }, [router, market])
   const clearFilters = useCallback(() => { setSearch(''); setQuery({ show: null, archived: null, q: null }) }, [setQuery])
   const filtered = isFiltered(filter)
   const scopeActive = !!scope?.active
@@ -769,8 +702,7 @@ export function RulesView({ market, data, scope, viewSwitch, setQuery }: {
   const brainRowNow = rows.find(isBrain)
   const brainAutoHeld = brainRowNow?.mode.autoLocked ? holdReason(brainRowNow.mode.autoLocked) : null
 
-  // ── the builder ───────────────────────────────────────────────────────────────────────────────────────────────────
-  const builderClosedHere = useRef(false)
+  // ── after the maker ─────────────────────────────────────────────────────────────────────────────────────────────────
   /** What the rule's detail says after a save ("Rule created" with Undo, or "Saved"): at its top, never a toast. */
   const [notice, setNotice] = useState<SavedNotice | null>(null)
   const noticeSeen = useRef(false)
@@ -790,46 +722,8 @@ export function RulesView({ market, data, scope, viewSwitch, setQuery }: {
     setQuery({ rule: null, tab: null })
     void after()
   }, [notice, toast, setQuery, after])
-  /** The builder has gone: a save opens the rule (and says so), a close goes back where it was opened. */
-  const afterBuilder = useCallback((was: string, saved: { id: string; kind: 'created' | 'updated' } | null) => {
-    const editedId = was.startsWith('edit:') ? was.slice(5) : null
-    void load()
-    emitAdsChange('ads.rule.changed')
-    if (saved) {
-      focusBack.current = null
-      setQuery({ builder: null, ruleId: null, new: null, rule: saved.id, tab: 'overview' })
-      setNotice(savedNotice(saved.id, saved.kind))
-      return
-    }
-    // Back to "Edit all" in the rule's detail — never to the builder's own control that held the focus (it is still on the
-    // page for a moment, so `remember` would pick it and the focus fell to the dialog when it went; audit R18).
-    if (editedId) { setQuery({ builder: null, ruleId: null, rule: editedId, tab: 'settings' }); focusBack.current = { el: null, then: { kind: 'panel', key: 'editall' } } }
-    else {
-      setQuery({ builder: null, ruleId: null })
-      const b = focusBack.current
-      if (b?.el && b.el.closest('.h10-rb')) focusBack.current = { el: null, then: b.then }
-    }
-    restoreFocus()
-  }, [load, setQuery, restoreFocus])
-  const prevBuilder = useRef(builderKey)
-  useEffect(() => {
-    const was = prevBuilder.current
-    prevBuilder.current = builderKey
-    if (!was || builderKey) return
-    if (builderClosedHere.current) { builderClosedHere.current = false; return }
-    // Today's builder leaves by navigating to the tab: the same follow-up as its onClose.
-    afterBuilder(was, null)
-  }, [builderKey, afterBuilder])
-  const builderClose = useCallback(() => {
-    if (!builderKey) return
-    builderClosedHere.current = true
-    afterBuilder(builderKey, null)
-  }, [builderKey, afterBuilder])
-  const builderSaved = useCallback((id: string, kind: 'created' | 'updated') => {
-    if (!builderKey) return
-    builderClosedHere.current = true
-    afterBuilder(builderKey, { id, kind })
-  }, [builderKey, afterBuilder])
+  /** Back from the maker with a rule that was saved there: its detail is open, and says so. */
+  useSavedRule(useCallback((id: string, kind: SavedKind) => setNotice(savedNotice(id, kind)), []))
 
   // ── the detail ────────────────────────────────────────────────────────────────────────────────────────────────────
   /** The rows of the table in the order shown now (the brain first, then the grid's filter and sort): Prev / Next. */
@@ -964,7 +858,7 @@ export function RulesView({ market, data, scope, viewSwitch, setQuery }: {
           onRestore={() => startRestore([panelRow], panelBack())}
           onUndo={(c) => void startUndo(panelRow, c, panelBack())}
           onRollback={(run) => { remember({ kind: 'panel', key: 'runs' }); setProblems([]); setUndoBack(null); setFrozen(null); setReview({ phase: 'ready' }); setTask({ kind: 'rollback', row: panelRow, run, back: panelBack() }) }}
-          onEditAll={() => { remember({ kind: 'panel', key: 'editall' }); setQuery({ rule: null, tab: null, builder: null, ruleId: panelRow.id }) }}
+          onEditAll={() => router.push(makerHref('bid', { ruleId: panelRow.id }))}
           decideHeld={undoHeld ?? panelBlock}
           onDecide={(kind, asks) => { remember({ kind: 'panel', key: 'decide' }); setProblems([]); setUndoBack(null); setFrozen(null); setReview({ phase: 'ready' }); setTask({ kind, row: panelRow, asks, back: panelBack() }) }}
           brainHeld={brainHeld}
@@ -1061,13 +955,7 @@ export function RulesView({ market, data, scope, viewSwitch, setQuery }: {
       )}
 
       {builderKey && (
-        <RuleBuilder
-          slug="bid"
-          ruleId={builderId ?? undefined}
-          initialMarket={market !== 'all' ? market : undefined}
-          onClose={builderClose}
-          onSaved={builderSaved}
-        />
+        <OpenMaker slug="bid" ruleId={builderId} initialMarket={market} />
       )}
     </div>
   )

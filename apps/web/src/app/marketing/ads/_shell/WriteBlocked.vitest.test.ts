@@ -20,7 +20,6 @@ const CONTROLS: Array<{ file: string; button: RegExp }> = [
   { file: 'rules-automation/keyword-tracker/BidAction.tsx', button: /disabled=\{loading \|\| !!blocked\}/ },
   { file: 'rules-automation/keyword-tracker/BidAction.tsx', button: /disabled=\{!p\.canPropose \|\| loading \|\| !!blocked\}/ },
   { file: 'campaigns/[id]/tabs/DetailsTab.tsx', button: /\|\| !!writeBlock\}/ },
-  { file: 'portfolios/PortfoliosClient.tsx', button: /\|\| !!rowWriteBlock\(r\)\}/ },
 ]
 
 /** The Bid page: each write control and the pattern that holds it with the market's reason. */
@@ -52,6 +51,12 @@ describe('🔴 the Bid page — every write control is held with the market\'s r
 })
 
 describe('🔴 4c — write controls on a reading-only market are off, with a focusable reason', () => {
+  it('the Ad Manager: the server gives each line its reason; a held line keeps its menu and says why', () => {
+    const page = src('campaigns/_manager/AdManager.tsx'), rules = src('campaigns/_manager/changes.ts')
+    expect(page).toMatch(/const why = heldWhy\(l\), held = why \? \{ disabled: true, description: why \}/)
+    expect(page).toMatch(/off = heldWhy\(l\), held = off \? \{ disabled: true, description: off \}/)
+    expect(rules).toMatch(/export const heldWhy|export function heldWhy/)
+  })
   for (const c of CONTROLS) {
     it(`${c.file}: disabled by the market's write block, reason in WriteBlockedTip`, () => {
       const s = src(c.file)

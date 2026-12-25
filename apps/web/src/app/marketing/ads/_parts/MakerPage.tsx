@@ -1,0 +1,78 @@
+'use client'
+
+/**
+ * A page that makes or changes one thing (a plan, a rule, a schedule): its steps, "what this does" beside them, one bar to save.
+ *
+ * `dirty`: something here is not saved. Leaving then asks first, whatever the way out: Cancel, a link of the page or its
+ * menus, Back (`guardLeaving`), closing the tab (the browser's own question). Nothing changed: it leaves at once.
+ */
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Modal } from '@/design-system/components'
+import { Builder, EditModeBar, type BuilderSection } from '@/design-system/patterns'
+import { Button } from '@/design-system/primitives'
+import { useRouter } from '@/lib/workspaces/navigation'
+import { withoutWorkspace } from '@/lib/workspaces/paths'
+import { AdsPage } from '../_frame'
+import { guardLeaving } from '../rules-automation/_shared/leaveGuard'
+import './parts.css'
+
+export interface MakerPageProps {
+  /** Its last crumb ("New plan"). */
+  crumb: string
+  title: ReactNode
+  subtitle?: ReactNode
+  actions?: ReactNode
+  sections: BuilderSection[]
+  aside: ReactNode
+  asideLabel?: string
+  save: string
+  message: ReactNode
+  /** Why it cannot be saved yet; null when it can. */
+  held?: string | null
+  busy?: boolean
+  dirty: boolean
+  onSave: () => void
+  /** Where Cancel goes. */
+  back: string
+  /** What the server said, over the bar. */
+  notice?: ReactNode
+}
+
+export function MakerPage({ crumb, title, subtitle, actions, sections, aside, asideLabel = 'What this does', save, message, held, busy, dirty, onSave, back, notice }: MakerPageProps) {
+  const router = useRouter()
+  /** Where the person was going: an address, or "the page before". */
+  const [leave, setLeave] = useState<{ href: string } | 'back' | null>(null)
+  const ask = useRef(false); ask.current = dirty && !leave
+  const free = useRef(false)
+
+  useEffect(() => guardLeaving(window as never, () => ask.current && !free.current, () => setLeave('back')), [])
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (!ask.current || free.current || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      const link = (e.target as HTMLElement | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+      if (!link || (link.target && link.target !== '_self') || link.origin !== window.location.origin || link.hash) return
+      e.preventDefault(); e.stopPropagation()
+      setLeave({ href: withoutWorkspace(link.pathname + link.search) })
+    }
+    document.addEventListener('click', onClick, true)
+    return () => document.removeEventListener('click', onClick, true)
+  }, [])
+
+  const go = () => {
+    free.current = true
+    if (leave === 'back') window.history.back()
+    else if (leave) router.push(leave.href)
+  }
+  return (
+    <AdsPage title={title} subtitle={subtitle} actions={actions} crumb={crumb}>
+      {leave && (
+        <Modal open onClose={() => setLeave(null)} size="sm" title="Leave without saving?" subtitle="What you changed here is lost. Nothing changes at the shops."
+          footer={<><span className="ads-grow" /><Button onClick={go}>Leave</Button><Button variant="primary" onClick={() => setLeave(null)}>Stay here</Button></>} />
+      )}
+      <div className="ads-maker">
+        <Builder mode="page" sections={sections} aside={aside} asideLabel={asideLabel} navLabel="Steps"
+          footer={<>{notice}<EditModeBar message={message} count={1} busy={busy} applyLabel={save} applyHeldReason={held} onApply={onSave} onDiscard={() => (dirty ? setLeave({ href: back }) : router.push(back))} labels={{ discard: 'Cancel' }} saveShortcut={false} /></>} />
+      </div>
+    </AdsPage>
+  )
+}

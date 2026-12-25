@@ -13,7 +13,7 @@ const place = (id: string, cents: number | null, over: Partial<AdsPlace> = {}): 
   return {
     id, channel: channel!.toUpperCase(), market: market ?? null, name: `${names[channel!]}${market ? ` ${marketName(market)}` : ''}`, hasAds: true,
     currency, access: 'write', whyReadOnly: null, lastReadAt: null, readThrough: null, read: { days: cents === null ? 0 : 30, of: 30 },
-    numbers: { cost: cents === null ? [] : [{ currency, spendCents: cents }], clicks: null, views: null, orders: null }, ...over,
+    numbers: { cost: cents === null ? [] : [{ currency, spendCents: cents }], clicks: null, views: null, orders: null }, sales: [], ...over,
   }
 }
 /** Made-up places, in the API's order: Amazon in three markets, eBay in two, Google without a market. */
