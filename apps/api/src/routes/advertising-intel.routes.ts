@@ -1,5 +1,7 @@
 import { stopWindowOf } from '../services/advertising/stop-window.js'
 import { pressHooks } from '../services/advertising/person-window.js'
+import { rightsOf } from './advertising-manager.routes.js'
+import { snapshotWithoutMoney } from '../services/advertising/one/history.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 /**
  * Apex C.2 — advertising intelligence routes (profit-native target ACOS).
@@ -1960,7 +1962,8 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
     const evidenceByType = new Map(withEvidence.map((g) => [g.actionType, g._count._all]))
     return {
       windowDays: days,
-      rows: rows.map((r) => ({ ...r, actorLabel: actorLabel(r.userId) })),
+      // The snapshots hold bids, budgets and sentences with amounts: without the right to see ad spend only their words are left.
+      rows: rows.map((r) => ({ ...r, ...(rightsOf(request).adSpend ? {} : { payloadBefore: snapshotWithoutMoney(r.payloadBefore), payloadAfter: snapshotWithoutMoney(r.payloadAfter), evidence: null }), actorLabel: actorLabel(r.userId) })),
       summary: {
         total,
         nullActor,

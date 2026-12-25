@@ -24,6 +24,38 @@ export const FIELD: Record<string, AdsOneKind> = {
   bulksheet_create_campaign: 'campaign_new', bulksheet_create_ad_group: 'group_new', bulksheet_create_ad_target: 'keyword_new', bulksheet_create_product_ad: 'ad_new', create_keyword: 'keyword_new', create_target: 'product_new', create_negative_keyword: 'block', create_negative_product_target: 'block', create_product_ad: 'ad_new', create_ad_group: 'group_new',
 }
 const MONEY = new Set<string>(['budget', 'bid', 'start_bid', 'cap']), PERCENT = new Set<string>(['place_top', 'place_rest', 'place_page', 'target_acos'])
+const LIMITS = new Set<string>(['limits_bid', 'limits_budget'])
+
+/** A sentence of the log without its amounts: "bid 45¢ exceeds the 40¢ ceiling" → "bid … exceeds the … ceiling". */
+export const withoutAmounts = (text: string): string => text.replace(/(?:[€£$]|\b(?:EUR|GBP|SEK|PLN|USD)\s)\s?\d[\d.,]*\d|(?:[€£$]|\b(?:EUR|GBP|SEK|PLN|USD)\s)\s?\d|\d[\d.,]*\s?(?:¢|€|£|\$|(?:EUR|GBP|SEK|PLN|USD|cents?)\b)/g, '…')
+interface Changed { field: string; oldValue: string | null; newValue: string | null; reason: string | null; evidence?: unknown; delivery?: { lastError: string | null } | null; stopped?: { why?: string } }
+/**
+ * A change for a person who may not see ad spend: that it changed, who, when and what became of it stay; what it was and is now, the
+ * reason and the numbers behind it go. A number under a kind nobody knows yet counts as money.
+ */
+export function changeWithoutMoney<T extends Changed>(r: T): T {
+  const kind = FIELD[r.field], value = (v: string | null) => (v == null || (kind ? MONEY.has(kind) || LIMITS.has(kind) : Number.isFinite(Number(v))) ? null : withoutAmounts(v))
+  return {
+    ...r, oldValue: value(r.oldValue), newValue: value(r.newValue), reason: null, ...('evidence' in r ? { evidence: null } : {}),
+    ...(r.delivery?.lastError ? { delivery: { ...r.delivery, lastError: withoutAmounts(r.delivery.lastError) } } : {}), ...(r.stopped?.why ? { stopped: { ...r.stopped, why: withoutAmounts(r.stopped.why) } } : {}),
+  }
+}
+/** What a line of the log kept before and after it, for the same person: its words and its yes and no. No number, and no amount in a sentence. */
+export function snapshotWithoutMoney(v: unknown): unknown {
+  if (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)))) return null
+  if (typeof v === 'string') return withoutAmounts(v)
+  if (Array.isArray(v)) return v.map(snapshotWithoutMoney)
+  return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, snapshotWithoutMoney(x)])) : v
+}
+/** Every sentence of an answer without its amounts; `gone`: keys whose value goes too. */
+export function wordsWithoutAmounts(v: unknown, gone?: RegExp): unknown {
+  if (typeof v === 'string') return withoutAmounts(v)
+  if (Array.isArray(v)) return v.map((x) => wordsWithoutAmounts(x, gone))
+  return v && Object.getPrototypeOf(v) === Object.prototype ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, gone?.test(k) ? null : wordsWithoutAmounts(x, gone)])) : v
+}
+const PROPOSED = /(Cents|CentsMax|Eur)$|^(value|from|to)$/
+/** A question of a rule for the same person: what it wants to change and why, without the bid or the budget it asks for. */
+export const questionWithoutMoney = <T extends object>(q: T): T => wordsWithoutAmounts({ ...q }, PROPOSED) as T
 const KIND_OF: Record<string, string> = { schedule: 'plan', plan: 'plan', rule: 'rule' }
 
 function whoOf(r: Pick<ChangeRow, 'source' | 'origin' | 'actor'>): AdsOneChange['who'] {
@@ -37,8 +69,8 @@ function whoOf(r: Pick<ChangeRow, 'source' | 'origin' | 'actor'>): AdsOneChange[
 }
 
 /** The feed keeps a budget in whole money and a bid in the smallest unit; a target ACoS as a part of one. */
-function valueOf(what: string, v: string | null, hidden: boolean): string | null {
-  if (v == null || (hidden && MONEY.has(what))) return null
+function valueOf(what: string, v: string | null): string | null {
+  if (v == null) return null
   const n = Number(v)
   if (!Number.isFinite(n)) return v
   return what === 'budget' ? String(Math.round(n * 100)) : what === 'target_acos' && n <= 5 ? String(Math.round(n * 10_000) / 100) : v
@@ -98,7 +130,7 @@ export function fromSnapshots(action: string, before: Snap, after: Snap, hidden:
   }
   if (action === 'set_campaign_bid_bounds') return { what: 'limits_bid', unit: 'range', before: hidden ? null : pair(before, 'minBidCents', 'maxBidCents'), after: hidden ? null : pair(next, 'minBidCents', 'maxBidCents') }
   if (action === 'set_campaign_budget_bounds') return { what: 'limits_budget', unit: 'range', before: hidden ? null : pair(before, 'minBudgetCents', 'maxBudgetCents'), after: hidden ? null : pair(next, 'minBudgetCents', 'maxBudgetCents') }
-  if (action === 'set_campaign_goal') { const pct = (v: unknown) => (typeof v === 'number' ? valueOf('target_acos', String(v), false) : null); return { what: 'target_acos', unit: 'percent', before: pct(before.targetAcos), after: pct(next.targetAcos) } }
+  if (action === 'set_campaign_goal') { const pct = (v: unknown) => (typeof v === 'number' ? valueOf('target_acos', String(v)) : null); return { what: 'target_acos', unit: 'percent', before: pct(before.targetAcos), after: pct(next.targetAcos) } }
   if (action !== 'AD_PORTFOLIO_UPDATE') return null
   if (next.name !== before.name) return { what: 'name', unit: 'word', before: String(before.name ?? ''), after: String(next.name ?? '') }
   const cap = (o: Snap) => (o.budgetAmount == null || hidden ? null : String(Math.round(Number(o.budgetAmount) * 100)))
@@ -113,7 +145,7 @@ async function snapshotsOf(rows: ChangeRow[], hidden: boolean) {
 
 async function amazonHistory(q: HistoryQuery, at: OneAt | null, hidden: boolean): Promise<AdsOneHistory> {
   const ids = await amazonIds(q, at)
-  const { items } = await listChanges({ entityIds: ids.length ? ids : ['-'], from: q.from, to: q.to, limit: q.limit })
+  const all = (await listChanges({ entityIds: ids.length ? ids : ['-'], from: q.from, to: q.to, limit: q.limit })).items, items = hidden ? all.map(changeWithoutMoney) : all
   const [names, folders, snaps] = await Promise.all([namesOf(items), foldersOf(items), snapshotsOf(items, hidden)])
   const campaigns = new Map(items.flatMap((r) => (r.campaign?.name ? [[r.campaign.id, r.campaign.name] as const] : [])))
   const currency = (await prisma.campaign.findFirst({ where: q.portfolio ? { portfolioId: q.portfolio } : { id: at!.campaignId }, select: { dailyBudgetCurrency: true } }))?.dailyBudgetCurrency ?? null
@@ -121,12 +153,12 @@ async function amazonHistory(q: HistoryQuery, at: OneAt | null, hidden: boolean)
     const snap = snaps.get(r.id), what = snap?.what ?? FIELD[r.field] ?? 'other'
     const window = r.field === 'dailyBudget' ? 'AD_BUDGET_UPDATE' : /^PLACEMENT/.test(r.field) ? 'update_placement_bidding' : 'AD_BID_UPDATE'
     const back: AdsOneBackState = r.undoable && r.undoActionLogId ? { can: 'back', id: r.undoActionLogId, until: new Date(r.at.getTime() + rollbackWindowMsFor(window)).toISOString() } : { can: 'no', why: r.stopped ? '' : r.undoBlockedReason ?? 'This kind of change has no way back yet. Change it by hand.' }
-    const once = valueOf(what, r.newValue, hidden), resend = shopOf(r) === 'refused' && once != null && MONEY.has(what) ? { resend: { way: 'again' as const, id: r.entity.id, value: once } } : {}
+    const once = valueOf(what, r.newValue), resend = shopOf(r) === 'refused' && once != null && MONEY.has(what) ? { resend: { way: 'again' as const, id: r.entity.id, value: once } } : {}
     const about = r.entity.type === 'CAMPAIGN' ? null : names.get(r.entity.id) ?? null
     return {
       ...resend, id: r.id, at: r.at.toISOString(), who: whoOf(r), what, about, campaign: r.campaign ? { id: r.campaign.id, name: r.campaign.name ?? campaigns.get(r.campaign.id) ?? '' } : null, ...(snap ? { unit: snap.unit, before: snap.before, after: snap.after } : {
-        unit: MONEY.has(what) ? 'money' as const : PERCENT.has(what) ? 'percent' as const : 'word' as const, before: folders.get(r.oldValue ?? '') ?? valueOf(what, r.oldValue, hidden), after: folders.get(r.newValue ?? '') ?? valueOf(what, r.newValue, hidden),
-      }), currency, why: hidden ? null : r.reason, shop: shopOf(r), error: r.delivery?.lastError ?? null, back, count: 1,
+        unit: MONEY.has(what) ? 'money' as const : PERCENT.has(what) ? 'percent' as const : 'word' as const, before: folders.get(r.oldValue ?? '') ?? valueOf(what, r.oldValue), after: folders.get(r.newValue ?? '') ?? valueOf(what, r.newValue),
+      }), currency, why: r.reason, shop: shopOf(r), error: r.delivery?.lastError ?? null, back, count: 1,
     }
   })
   return { changes: together(changes), from: q.from.toISOString(), to: q.to.toISOString(), older: items.length >= q.limit ? items.at(-1)!.at.toISOString() : null }

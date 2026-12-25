@@ -23,7 +23,7 @@ import { bidPlan } from '../small'
 import { DoneFoot, PastLimits, Results, useFlow } from './flow'
 import type { WindowProps } from './Windows'
 import { plainWords, serverWords } from '../../../_shared/serverWords'
-import { valueWords, whyWords } from '../why'
+import { moveOf, valueWords, whyWords } from '../why'
 
 const hrefOf = (l: { channel: string; campaign: { id: string } }) => (l.channel === 'EBAY' ? `/marketing/ads/ebay/campaigns/${l.campaign.id}` : `/marketing/ads/campaigns/${l.campaign.id}`)
 const Numbers = ({ l, over }: { l: AdsManagerKeywordLine | AdsManagerAdLine; over?: number | null }) => <MetricStrip size="sm" metrics={[{ label: 'Spend', value: money(l.numbers.spendCents, l.currency) }, { label: 'Sales', value: money(l.numbers.salesCents, l.currency) }, { label: 'ACoS', value: l.numbers.acos == null ? 'No sale' : percent(l.numbers.acos), hint: over == null ? undefined : l.level === 'ads' ? `loses over ${percent(over, 0)}` : `goal ${percent(over, 0)}` }, { label: 'Orders', value: l.numbers.orders == null ? count(null) : ordersWords(l.numbers.orders) }, { label: 'Clicks', value: count(l.numbers.clicks), hint: `${money(l.numbers.cpcCents, l.currency)} for a click` }]} />
@@ -45,7 +45,7 @@ function History({ id, currency, onChanged }: { id: string; currency: string | n
   return (
     <div className="am-col am-gap">
       {said && <Banner tone="info" title={said} onDismiss={() => setSaid(null)} />}
-      {read.data.items.length ? <Table min={640} label="History" density="roomy" stackOnPhone columns={['When', 'Who', 'What', 'Why', '']} widths={['17%', '17%', '20%', '30%', '16%']} align={[undefined, undefined, undefined, undefined, 'right']} rows={read.data.items.map((c) => ({ id: c.id, cells: [whenWords(c.at), c.origin.name, `${value(c, c.oldValue)} → ${value(c, c.newValue)}`, <span key="w" className="am-sub">{whyWords(c.reason, { currency }) || '–'}</span>, c.undoable && c.undoActionLogId ? <Button key="u" size="sm" onClick={() => void undo(c)}>Take back</Button> : <span key="u" className="am-small am-muted" title={plainWords(c.undoBlockedReason) || undefined}>Not any more</span>] }))} /> : <p className="am-sub">Nothing was changed in the last 90 days.</p>}
+      {read.data.items.length ? <Table min={640} label="History" density="roomy" stackOnPhone columns={['When', 'Who', 'What', 'Why', '']} widths={['17%', '17%', '20%', '30%', '16%']} align={[undefined, undefined, undefined, undefined, 'right']} rows={read.data.items.map((c) => ({ id: c.id, cells: [whenWords(c.at), c.origin.name, moveOf(c.oldValue, c.newValue, (v) => value(c, v)), <span key="w" className="am-sub">{whyWords(c.reason, { currency }) || '–'}</span>, c.undoable && c.undoActionLogId ? <Button key="u" size="sm" onClick={() => void undo(c)}>Take back</Button> : <span key="u" className="am-small am-muted" title={plainWords(c.undoBlockedReason) || undefined}>Not any more</span>] }))} /> : <p className="am-sub">Nothing was changed in the last 90 days.</p>}
     </div>
   )
 }

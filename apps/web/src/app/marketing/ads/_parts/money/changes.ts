@@ -14,7 +14,7 @@ export interface MoneyChange {
   id: string; at: string; campaignId: string | null; name: string
   /** "Top of search", or null for a budget. */
   place: string | null
-  from: string; to: string; why: string; state: ChangeState | null; error: string | null
+  from: string; to: string; /** The log has no two values, or this person may not see money. */ none?: boolean; why: string; state: ChangeState | null; error: string | null
   /** The handle to take it back; null: `blocked` says why not. */
   back: string | null; blocked: string | null; by: string; /** "Hourly plan", "Rule", "You". */ who: string
 }
@@ -34,11 +34,13 @@ export function moneyChanges(items: readonly ChangeRow[], currencyOf: (campaignI
   return items.flatMap((r): MoneyChange[] => {
     const place = PLACE_NAMES[r.field] ?? null, id = r.campaign?.id ?? (r.entity.type === 'CAMPAIGN' ? r.entity.id : null)
     if (!place && r.field !== 'dailyBudget') return []
-    const said = (v: string | null) => { const n = v == null ? NaN : Number(v); return place ? `${Number.isFinite(n) ? Math.round(n) : 0}%` : Number.isFinite(n) ? euro(Math.round(n * 100), (id && currencyOf(id)) || 'EUR') : '–' }
+    const none = r.oldValue == null && r.newValue == null, said = (v: string | null) => { const n = v == null ? NaN : Number(v); return place ? `${Number.isFinite(n) ? Math.round(n) : 0}%` : Number.isFinite(n) ? euro(Math.round(n * 100), (id && currencyOf(id)) || 'EUR') : '–' }
     const state = changeStateOf({ delivery: r.delivery?.state, undoBlocked: r.undoBlockedReason, reason: r.reason })
-    return [{ id: r.id, at: r.at, campaignId: id, name: r.campaign?.name ?? r.entity.name ?? 'A campaign', place, from: said(r.oldValue), to: said(r.newValue), why: r.reason?.trim() === r.origin.name.trim() ? '' : whySaid(r.reason), state, error: r.delivery?.lastError ?? null, back: r.undoActionLogId, blocked: r.undoActionLogId ? null : state === 'undone' ? 'Taken back' : blockedSaid(r.undoBlockedReason), by: r.origin.name, who: whoSaid(r.origin, r.actor) }]
+    return [{ id: r.id, at: r.at, campaignId: id, name: r.campaign?.name ?? r.entity.name ?? 'A campaign', place, from: said(r.oldValue), to: said(r.newValue), ...(none ? { none } : {}), why: r.reason?.trim() === r.origin.name.trim() ? '' : whySaid(r.reason), state, error: r.delivery?.lastError ?? null, back: r.undoActionLogId, blocked: r.undoActionLogId ? null : state === 'undone' ? 'Taken back' : blockedSaid(r.undoBlockedReason), by: r.origin.name, who: whoSaid(r.origin, r.actor) }]
   })
 }
+/** "€20.00 → €24.00", or only that it changed. */
+export const moveSaid = (c: Pick<MoneyChange, 'from' | 'to' | 'none'>): string => (c.none ? 'Changed' : `${c.from} → ${c.to}`)
 /** The writer's own note, without its signs and codes. */
 export function whySaid(reason: string | null): string {
   const t = (reason ?? '').replace(/^\s*(Undo:|rule:|schedule:)\s*/i, (m) => (/undo/i.test(m) ? 'Taken back: ' : '')).replace(/\s*\((?:suggestion|rule|schedule|run|exec)[^)]*\)/gi, '').replace(/[🔴🟢🟡⚠️✅]/gu, '').trim()

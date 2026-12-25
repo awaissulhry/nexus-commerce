@@ -109,7 +109,7 @@ export function tilesOf(s: AdsPlacesSummary): Tile[] {
   const shop = s.shop.sums.find((x) => x.currency === cur) ?? s.shop.sums[0], was = s.shop.compare?.sums.find((x) => x.currency === shop?.currency), left = s.shop.leftOut.filter((l) => l.why === 'no_own_shop').length
   const tacos: Tile[] = shop ? [{
     key: 'tacos', label: 'Ads cost of all sales', value: percent(shop.tacos, 1), change: was?.tacos != null && was.previousTacos != null ? { by: was.tacos - was.previousTacos, unit: 'pts', good: was.tacos <= was.previousTacos } : null, values: values('tacos'), accent: ACCENT(4), graph: true,
-    hint: `of ${money(shop.grossRevenueCents, shop.currency, true)} shop sales${left ? ` on ${list([...new Set(s.shop.places.map((p) => channelLabel(p.split('-')[0]!.toUpperCase())))])}` : ''}`,
+    hint: shop.grossRevenueCents == null ? 'You need the permission to see the sales of the shop' : `of ${money(shop.grossRevenueCents, shop.currency, true)} shop sales${left ? ` on ${list([...new Set(s.shop.places.map((p) => channelLabel(p.split('-')[0]!.toUpperCase())))])}` : ''}`,
   }] : []
   const profit = s.shop.profit.sums.filter((p) => p.profitAfterAdsCents != null)
   const last: Tile = profit.length ? {

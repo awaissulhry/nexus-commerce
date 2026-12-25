@@ -9,7 +9,7 @@ import { Button, SegmentedControl, Skeleton, Tag, Toggle } from '@/design-system
 import { AdsLink } from '../../../_frame'
 import { NotRead } from '../../../_parts/states'
 import { Table } from '../../../_parts/Table'
-import { fmtChangeValue } from '../../../_shared/changeValue'
+import { fmtChangeMove } from '../../../_shared/changeValue'
 import { emitAdsChange } from '../../_shared/adsBus'
 import { call, useRead } from '../_data/api'
 import { acosOf, cents, levelNow, moneyIn, statusOf, type Board, type CampaignRow, type Plan } from '../_data/board'
@@ -155,7 +155,7 @@ function DidTab({ p, mine, may, onChanged }: { p: Plan; mine: readonly CampaignR
         <>
           <Table label="What it did" columns={['When', 'Campaign', 'From → to', 'Why', 'At Amazon', '']} widths={['12%', '25%', '18%', '19%', '13%', '13%']}
             rows={items.slice(0, many).map((c) => { const s = stateOf(c), money = currency(c); return { id: c.id, cells: [
-              whenSaid(c.at, p.timezone), <b key="b">{c.campaign?.name ?? '–'}</b>, <span key="f" title={c.entity.name ?? undefined}>{FIELD[c.field] ?? c.field} {fmtChangeValue(c.oldValue, c.field, money)} → {fmtChangeValue(c.newValue, c.field, money)}</span>, c.reason ?? '–',
+              whenSaid(c.at, p.timezone), <b key="b">{c.campaign?.name ?? '–'}</b>, <span key="f" title={c.entity.name ?? undefined}>{FIELD[c.field] ?? c.field} {fmtChangeMove(c.oldValue, c.newValue, c.field, money)}</span>, c.reason ?? '–',
               s === 'done' ? <Tag key="t" tone="positive">Done</Tag> : s === 'wait' ? <Tag key="t" tone="warning">On the way</Tag> : s === 'no' ? <Tag key="t" tone="danger">Refused</Tag> : <Tag key="t">{c.delivery ? 'Replaced' : 'Only in Nexus'}</Tag>,
               s === 'no' ? <Button key="u" size="sm" onClick={() => setWhy(c.delivery?.lastError ?? 'Amazon gave no reason.')}>Why?</Button> : s === 'wait' ? '' : <Button key="u" size="sm" heldReason={!may ? 'You may look, not change' : c.undoable === false && !c.undoActionLogId ? c.undoBlockedReason ?? 'It cannot be taken back' : null} onClick={() => void start(c)}><Undo2 size={13} aria-hidden /> Take back</Button>] } })} />
           {items.length > many && <Button size="sm" onClick={() => setMany(many + 50)}>Show {Math.min(50, items.length - many)} more</Button>}
@@ -236,7 +236,7 @@ export function CampaignLook({ row, test, onClose }: { row: CampaignRow; test: b
         {dry.data ? <p className="ads-sub">{mine ? wouldDo(mine) : 'Nothing: no plan sets it now.'}</p> : dry.error ? <p className="ads-sub">It could not be asked now. {dry.error}</p> : <Skeleton width="60%" />}
         <div className="ads-h">Waiting for Amazon</div>
         {!p ? (pending.error ? <p className="ads-sub">It could not be read. {pending.error}</p> : <Skeleton width="60%" />) : !wait.length ? <p className="ads-sub">Nothing waits.</p> : (
-          <SummaryTable label="Waiting for Amazon" columns={['What', 'From → to', 'Goes']} rows={wait.slice(0, 20).map((w) => ({ id: w.queueId, cells: [w.entityType === 'CAMPAIGN' ? 'Campaign' : w.entityType === 'AD_GROUP' ? 'Ad group' : 'Keyword', w.fieldChanges.map((f) => `${fmtChangeValue(f.oldValue, f.field, row.c.currency)} → ${fmtChangeValue(f.newValue, f.field, row.c.currency)}`).join(', '), w.holdUntil && new Date(w.holdUntil) > new Date() ? whenSaid(w.holdUntil) : 'Soon'] }))} />
+          <SummaryTable label="Waiting for Amazon" columns={['What', 'From → to', 'Goes']} rows={wait.slice(0, 20).map((w) => ({ id: w.queueId, cells: [w.entityType === 'CAMPAIGN' ? 'Campaign' : w.entityType === 'AD_GROUP' ? 'Ad group' : 'Keyword', w.fieldChanges.map((f) => fmtChangeMove(f.oldValue, f.newValue, f.field, row.c.currency, `${FIELD[f.field] ?? 'A value'} changes`)).join(', '), w.holdUntil && new Date(w.holdUntil) > new Date() ? whenSaid(w.holdUntil) : 'Soon'] }))} />
         )}
       </div>
     </Modal>

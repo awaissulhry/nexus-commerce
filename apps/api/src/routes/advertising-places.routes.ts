@@ -20,18 +20,18 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { FIELDS } from '@nexus/shared/permissions'
 import { ADS_PLACE_SPLITS, isAdsMarketCode, parseAdsPlaceId } from '@nexus/shared/ads-places'
-import { financialFilterHookWith } from '../lib/auth/field-filter.js'
+import { financialFilterHookWith, type MoneyKeys } from '../lib/auth/field-filter.js'
 import { adsPlaces, adsPlacesSummary, PlacesQueryError } from '../services/advertising/places/places.service.js'
 
 /** Money keys of these answers the shared registry does not name (it names spendCents, salesCents, acos, grossRevenueCents). */
-export const ADS_PLACES_MONEY: Readonly<Record<string, string>> = {
+export const ADS_PLACES_MONEY: MoneyKeys = {
   previousSpendCents: FIELDS.financialsAdspendView,
   spendChangePct: FIELDS.financialsAdspendView,
   previousSalesCents: FIELDS.financialsAdspendView,
   salesChangePct: FIELDS.financialsAdspendView,
-  // Cost out of sales: with one of the two in hand it gives the other away.
-  tacos: FIELDS.financialsAdspendView,
-  previousTacos: FIELDS.financialsAdspendView,
+  // Ads cost out of all sales: with one of the two in hand it gives the other away, so it needs both rights.
+  tacos: [FIELDS.financialsAdspendView, FIELDS.financialsRevenueView],
+  previousTacos: [FIELDS.financialsAdspendView, FIELDS.financialsRevenueView],
   previousGrossRevenueCents: FIELDS.financialsRevenueView,
   revenueChangePct: FIELDS.financialsRevenueView,
   profitBeforeAdsCents: FIELDS.financialsMarginsView,
