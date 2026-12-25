@@ -136,6 +136,16 @@ export const amazonMock = async (original: () => Promise<object>) => {
 }
 
 export async function openWorld(): Promise<void> { world.database = await formulaDatabase() }
+/**
+ * Somebody who works in a business: this one, or another one that is made for them. With business profiles on only the active
+ * members of the business are told of what happens in it (ads-automation-notify.service.ts), as on the live site.
+ */
+export async function member(id: string, business: string = LEGACY_WORKSPACE_ID): Promise<void> {
+  const q = world.database!.client
+  if (business !== LEGACY_WORKSPACE_ID) await q.$executeRawUnsafe(`INSERT INTO "Workspace" (id, name, status, "createdByUserId", "creationKey", "updatedAt") VALUES ($1, $1, 'active', 'test', $1, CURRENT_TIMESTAMP) ON CONFLICT DO NOTHING`, business)
+  await q.userProfile.create({ data: { id, email: `${id}@example.test`, displayName: 'Test person', passwordHash: 'x', status: 'active' } as never })
+  await q.workspaceMembership.create({ data: { workspaceId: business, userId: id, status: 'active' } })
+}
 export async function closeWorld(): Promise<void> { await world.database?.close() }
 
 /** One live campaign: ad group default 40¢, keyword one 35¢, keyword two 60¢ — the same at Amazon. */

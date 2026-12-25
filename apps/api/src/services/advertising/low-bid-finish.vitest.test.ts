@@ -4,7 +4,7 @@
  * worker on PGlite; Amazon is a map (test-support/low-bid-world.ts).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { OPEN, amazonMock, closeWorld, db, dbMock, denied, gateMock, inside, nexus, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
+import { OPEN, amazonMock, closeWorld, db, dbMock, denied, gateMock, inside, member, nexus, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
 
 vi.mock('../../db.js', () => dbMock())
 vi.mock('../../lib/queue.js', () => queueMock())
@@ -41,7 +41,7 @@ const more = (n: number) => inside(async () => {
 const openLift = async (actor: string = BUDGET) => { await inside(() => stops.suppressCampaignBids('c', { actor: actor as never })); await drain(); refuseRaises(); await inside(() => stops.restoreCampaignBids('c', { actor: actor as never, manual: actor.startsWith('user:') })); await drain() }
 
 vi.setConfig({ testTimeout: 240_000 })
-beforeAll(async () => { await openWorld(); await inside(() => db().userProfile.create({ data: { id: 'u-1', email: 'one@example.test', displayName: 'Test person', passwordHash: 'x', status: 'active' } as never })) }, 180_000)
+beforeAll(async () => { await openWorld(); await member('u-1') }, 180_000)
 afterAll(closeWorld, 30_000)
 beforeEach(async () => { vi.stubEnv('NEXUS_ADS_LOW_BID_WATCH', 'tell'); dial.halted = false; dial.autonomy = 'AUTO'; await resetWorld(); await inside(() => db().notification.deleteMany({})) })
 
@@ -91,6 +91,17 @@ describe('what a person is told', () => {
     await more(9); await openLift(); world.gate = () => OPEN
     for (let i = 0; i < 5; i++) await run()
     expect((await notices()).map((n) => [n.type, n.body?.split('\n')[0]])).toEqual([['ads_low_bids_open', expect.stringMatching(/^Test campaign: 3 bids are back, 9 are not yet; its stop was lifted .* by Budget enforcement/)]])
+  })
+
+  it('with business profiles on, only who works in this business is told: nobody of another one', async () => {
+    await member('u-2', 'other_business')
+    try {
+      vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1')
+      await openLift(); world.gate = () => OPEN; dial.halted = true
+      for (let i = 0; i < 8; i++) await run()
+      const told = await inside(() => db().notification.findMany({ select: { userId: true, type: true, workspaceId: true } }))
+      expect(told.map((n) => n.type)).toContain('ads_low_bids_open'); expect(new Set(told.map((n) => n.userId))).toEqual(new Set(['u-1'])); expect(new Set(told.map((n) => n.workspaceId)).size).toBe(1)
+    } finally { await world.database!.client.workspaceMembership.deleteMany({ where: { userId: 'u-2' } }); await world.database!.client.userProfile.deleteMany({ where: { id: 'u-2' } }) }
   })
 
   it('while ads automation is stopped the reason is that, and it is told once, not a second time as "the watch only tells"', async () => {
