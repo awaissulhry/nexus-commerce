@@ -15,7 +15,7 @@ const channel = (key: string, label: string, spend: number, salesCents: number) 
 const summary = (over: Partial<AdsPlacesSummary> = {}): AdsPlacesSummary => ({
   window: { from: '2026-03-01', to: '2026-03-02', days: 2 }, comparison: null, choice: { places: [], split: 'none', unknown: [], noMarket: [] },
   total: { ...part('', 'All', 3000), numbers: { cost: eur(3000), clicks: 100, views: 10_000, orders: 4 } }, parts: [], channels: [channel('AMAZON', 'Amazon', 2000, 10_000), channel('EBAY', 'eBay', 1000, 20_000)],
-  shop: { places: ['amazon-IT'], leftOut: [], read: { days: 2, of: 2 }, sums: [{ currency: 'EUR', grossRevenueCents: 60_000, spendCents: 3000, tacos: 5 }], compare: null, withoutMarket: [], profit: { places: [], leftOut: [], sums: [], notTakenOff: ['vat'] } },
+  shop: { places: ['amazon-IT'], leftOut: [], read: { days: 2, of: 2 }, sums: [{ currency: 'EUR', grossRevenueCents: 60_000, spendCents: 3000, tacos: 5 }], byPlace: [], compare: null, withoutMarket: [], profit: { places: [], leftOut: [], sums: [], notTakenOff: ['vat'] } },
   days: [day('2026-03-01', 1000, 40, 1, 4000, 20_000), day('2026-03-02', 2000, 60, 3, 6000, null)], ...over,
 })
 
