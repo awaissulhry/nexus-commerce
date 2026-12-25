@@ -5,7 +5,7 @@ import type { AdsManagerAnswer, AdsManagerCampaignLine, AdsManagerLine, AdsManag
 import { channelLabel } from '@nexus/shared/channel-label'
 import type { EbayListing, ListingGroup } from './ebayListings'
 
-export interface TotalRow { kind: 'total'; key: string; name: string; channel: string; currency: string | null; lines: number; numbers: AdsManagerNumbers; total: AdsManagerTotal }
+export interface TotalRow { kind: 'total'; /** One channel, inside one campaign: only the words. */ plain?: boolean; key: string; name: string; channel: string; currency: string | null; lines: number; numbers: AdsManagerNumbers; total: AdsManagerTotal }
 /** One product opened: its channels, their largest campaigns, and the way to all of them. */
 export interface ChannelRow { kind: 'channel'; key: string; name: string; channel: string; product: AdsManagerProductLine; campaigns: number }
 export interface MoreRow { kind: 'more'; key: string; name: string; channel: string; product: AdsManagerProductLine; campaigns: number }
@@ -25,14 +25,17 @@ export const isPickable = (r: Row | undefined | null): boolean => r?.kind === 'l
 export const isLine = (r: Row | undefined | null): r is LineRow => r?.kind === 'line'
 
 /** One line per channel and currency: money of two currencies is never one number, and no ACoS stands over two channels. */
-export function totalRows(totals: readonly AdsManagerTotal[], narrowed: boolean): TotalRow[] {
+/** `inside`: the one total of a page about one thing: "All 14 keywords". */
+export function totalRows(totals: readonly AdsManagerTotal[], narrowed: boolean, inside?: { one: string; many: string }): TotalRow[] {
   const two = new Set(totals.map((t) => t.channel)).size < totals.length
   return totals.filter((t) => t.lines > 0).map((t) => ({
     kind: 'total', key: `total:${t.channel}:${t.currency ?? ''}`, channel: t.channel, currency: t.currency, lines: t.lines, numbers: t.numbers, total: t,
-    name: `${narrowed ? 'These' : 'All'} on ${channelLabel(t.channel)}${two && t.currency ? `, ${t.currency}` : ''}`,
+    ...(inside ? { plain: true } : {}),
+    name: inside ? `${narrowed ? 'These' : 'All'} ${t.lines === 1 ? inside.one : `${INT.format(t.lines)} ${inside.many}`}` : `${narrowed ? 'These' : 'All'} on ${channelLabel(t.channel)}${two && t.currency ? `, ${t.currency}` : ''}`,
   }))
 }
 
+const INT = new Intl.NumberFormat('en-GB')
 /** How many campaigns of a channel stand under an opened product before "See all". */
 export const NEAR = 4
 export interface Opened { lines: AdsManagerCampaignLine[] | null; error?: string }

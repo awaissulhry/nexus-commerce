@@ -32,7 +32,7 @@ export interface ManagerListProps {
   filters: { chips: FilterDimension[]; more: FilterDimension[]; on: number; onClear: () => void }
   tools?: ReactNode
   sort: { sort: AdsManagerSort; dir: 'asc' | 'desc'; onChange: (sort: AdsManagerSort, dir: 'asc' | 'desc') => void }
-  page: { number: number; pages: number; size: number; onPage: (n: number) => void; onSize: (n: number) => void }
+  page: { number: number; pages: number; size: number; /** All lines stand here: no pages. */ hide?: boolean; onPage: (n: number) => void; onSize: (n: number) => void }
   /** Ticked lines and what can be done with them. */
   picked: { rows: Row[]; all: boolean; onChange: (rows: Row[]) => void; bar: ReactNode }
   /** Something in a cell was pressed. `at`: the element, for what opens beside it. */
@@ -139,7 +139,7 @@ export function ManagerList(p: ManagerListProps) {
           fields={{ actions: { role: 'aside' }, ...(p.cardSub ? { __sub: { role: 'subtitle' } } : {}) } as never} count={amount} search={<SearchBox {...p.search} />} tools={bar} hrefOf={p.hrefOf} cardMeta={p.cardMeta} state={p.state}
           sort={{ colId: SORT_COLUMN[p.sort.sort] ?? 'spend', dir: p.sort.dir }} onSortChange={(s) => { const sort = (flat.find((c) => c.colId === s?.colId)?.context as { sort?: AdsManagerSort } | undefined)?.sort; if (s && sort) p.sort.onChange(sort, s.dir) }}
           selection={{ selected: p.picked.rows.map((r) => r.key), onChange: (ids) => p.picked.onChange(ids.flatMap((id) => byKey.get(id) ?? [])), actions: p.picked.bar }} />
-        {!p.state && <GridPager page={p.page.number} pageCount={p.page.pages} pageSize={p.page.size} onPage={p.page.onPage} onPageSize={p.page.onSize} pageSizes={PAGE_SIZES} />}
+        {!p.state && !p.page.hide && <GridPager page={p.page.number} pageCount={p.page.pages} pageSize={p.page.size} onPage={p.page.onPage} onPageSize={p.page.onSize} pageSizes={PAGE_SIZES} />}
       </div>
     )
   }
@@ -163,7 +163,7 @@ export function ManagerList(p: ManagerListProps) {
             {pickable ? <GridSelectionActions>{p.picked.bar}</GridSelectionActions> : <><span className="am-search"><SearchBox {...p.search} /></span>{bar}</>}
           </GridToolbar>
         }
-        footer={p.state ? undefined : <GridPager page={p.page.number} pageCount={p.page.pages} pageSize={p.page.size} onPage={p.page.onPage} onPageSize={p.page.onSize} pageSizes={PAGE_SIZES} />}
+        footer={p.state || p.page.hide ? undefined : <GridPager page={p.page.number} pageCount={p.page.pages} pageSize={p.page.size} onPage={p.page.onPage} onPageSize={p.page.onSize} pageSizes={PAGE_SIZES} />}
       >
         {p.state ?? (
           <NexusGrid<Row>

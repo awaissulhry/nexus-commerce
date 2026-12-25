@@ -51,7 +51,7 @@ export const MATCH_WORDS: Record<string, string> = { exact: 'Exact', phrase: 'Ph
 
 // ── filters ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export interface PickFilter { key: string; label: string; kind: 'pick'; one?: true; options: ReadonlyArray<readonly [string, string]> | 'products' | 'portfolios' | 'campaigns' }
+export interface PickFilter { key: string; label: string; kind: 'pick'; one?: true; options: ReadonlyArray<readonly [string, string]> | 'products' | 'portfolios' | 'campaigns' | 'groups' }
 export interface RangeFilter { key: AdsManagerRange; label: string; kind: 'range'; unit: '€' | '%' | '' }
 export type ManagerFilter = PickFilter | RangeFilter
 
@@ -60,6 +60,10 @@ const range = (key: AdsManagerRange, label: string, unit: RangeFilter['unit'] = 
 const entries = <K extends string>(words: Record<K, string>, keys: readonly K[] = Object.keys(words) as K[]) => keys.map((k) => [k, words[k]] as const)
 
 const PRODUCT = pick('product', 'Product', 'products'), PORTFOLIO = pick('portfolio', 'Portfolio', 'portfolios'), CAMPAIGN = pick('campaign', 'Campaign', 'campaigns')
+/** Offered on the page of one campaign: its ad groups. */
+export const GROUP = pick('group', 'Ad group', 'groups')
+/** These name what a page about one campaign or portfolio is about already. */
+export const NAMES_ITSELF: Record<'campaign' | 'group' | 'portfolio', readonly string[]> = { campaign: ['campaign', 'product', 'portfolio', 'kind', 'may'], group: ['campaign', 'product', 'portfolio', 'kind', 'may', 'group'], portfolio: ['portfolio'] }
 const STATUS = pick('status', 'Status', [...entries(STATUS_WORDS), ['budget_used_up', 'Budget used up']])
 const KIND = pick('kind', 'Type', [
   ['sp_manual', 'Products, manual'], ['sp_auto', 'Products, automatic'], ['sb', 'Brands'], ['sd', 'Display'], ['tv', 'TV'], ['ebay_general', 'eBay General'], ['ebay_priority', 'eBay Priority'], ['ebay_smart', 'eBay Smart'], ['ebay_offsite', 'eBay Offsite'],
@@ -99,7 +103,8 @@ export const FILTERS: Record<AdsManagerLevel, { chips: ManagerFilter[]; more: Ma
   },
   ads: { chips: [PRODUCT, PORTFOLIO, STATUS], more: [KIND, CAMPAIGN, pick('hide', 'eBay listings', [['gone', 'Gone from eBay'], ['no_stock', 'Hidden, no stock']]), MAY, ...NUMBERS] },
 }
-export const filtersOf = (level: AdsManagerLevel): ManagerFilter[] => [...FILTERS[level].chips, ...FILTERS[level].more]
+const BELOW: ReadonlySet<AdsManagerLevel> = new Set(['keywords', 'searches', 'ads'])
+export const filtersOf = (level: AdsManagerLevel): ManagerFilter[] => [...FILTERS[level].chips, ...FILTERS[level].more, ...(BELOW.has(level) ? [GROUP] : [])]
 
 /** The order a level starts with: the most ads cost first. */
 export const START_SORT: { sort: AdsManagerSort; dir: 'asc' | 'desc' } = { sort: 'spend', dir: 'desc' }

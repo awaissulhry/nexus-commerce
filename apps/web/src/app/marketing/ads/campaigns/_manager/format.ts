@@ -48,3 +48,5 @@ export function readNumber(text: string): number | null {
   const s = text.replace(/[€£$%\s]/g, '').replace(',', '.')
   return /^\d+(\.\d+)?$|^\.\d+$/.test(s) ? Number(s) : null
 }
+
+export const ymd = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`

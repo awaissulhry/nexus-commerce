@@ -282,7 +282,7 @@ export interface AdsManagerAdLine extends LineBelowCampaign {
   campaign: AdsManagerRef
   group: AdsManagerRef | null
   /** The variation that is advertised; null when Nexus does not know the product. */
-  product: { id: string; name: string; sku: string; familyId: string; familyName: string } | null
+  product: { id: string; name: string; sku: string; familyId: string; familyName: string; imageUrl?: string | null } | null
   sku: string | null
   /** The ASIN, or eBay's item number. */
   shopItem: string | null

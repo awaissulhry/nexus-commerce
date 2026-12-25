@@ -2,6 +2,8 @@
 import { createHash } from 'node:crypto'
 import type { AdsManagerAdLine, AdsManagerGroupLine, AdsManagerKeywordLine, AdsManagerKind, AdsManagerSearchLine, AdsManagerStatus } from '@nexus/shared/ads-manager'
 import prisma from '../../../db.js'
+import { FACE_IMAGE_ORDER_BY, FACE_IMAGE_SELECT, pickFaceImage } from '../../product-read-cache.service.js'
+import { adsMarketCode } from '../ads-markets.service.js'
 import { EBAY_MARKETPLACE_SHORT } from '../../ads-core/ebay-marketplace.js'
 import { ebayListingLinks } from '../../marketing/ebay-ad-listing-links.service.js'
 import { labelFor } from '../bid-grid.service.js'
@@ -137,9 +139,18 @@ export async function adLines(rows: SqlLine[], scope: ManagerScope): Promise<Ads
   const at = (marketplace: string, item: string | null) => `${EBAY_MARKETPLACE_SHORT[marketplace] ?? marketplace.replace(/^EBAY_/, '')}|${item}`
   const [stand, economy] = [by(index, (i) => `${i.marketplace}|${i.itemId}`), by(economics, (i) => `${i.marketplace}|${i.itemId}`)]
   const variations = ads.flatMap((x) => (x.product ? [x.product.id] : []))
+  // A variation without a picture of its own shows the one of its product.
+  const face = { images: { select: FACE_IMAGE_SELECT, orderBy: FACE_IMAGE_ORDER_BY } } as const
+  const shown = [...new Set([...variations, ...own.map((p) => p.id), ...listings.flatMap((l) => { const link = linkOf(l.marketplace, l.listingId); return link.linked && link.productId ? [link.productId] : [] })])]
+  const [faces, prices] = await Promise.all([
+    shown.length ? prisma.product.findMany({ where: { id: { in: shown } }, select: { id: true, ...face, parent: { select: face } } }) : [],
+    variations.length ? prisma.channelListing.findMany({ where: { channel: 'AMAZON', productId: { in: [...new Set(variations)] } }, select: { productId: true, marketplace: true, price: true } }) : [],
+  ])
+  const imageOf = new Map(faces.map((p) => [p.id, pickFaceImage(p.images) ?? (p.parent && pickFaceImage(p.parent.images)) ?? null] as const))
+  const priceOf = new Map(prices.map((p) => [`${p.productId}|amazon-${adsMarketCode(p.marketplace)}`, cents(p.price)] as const))
   const [stock, loses] = await Promise.all([readProductStock(variations), losesOver(variations, scope.places.filter((p) => p.channel === 'AMAZON'), dateOf(scope.window.from), dateOf(scope.window.to))])
   const productOf = (p: { id: string; name: string; sku: string; parent: { id: string; name: string } | null } | null | undefined) =>
-    (p ? { id: p.id, name: p.name, sku: p.sku, familyId: p.parent?.id ?? p.id, familyName: p.parent?.name ?? p.name } : null)
+    (p ? { id: p.id, name: p.name, sku: p.sku, familyId: p.parent?.id ?? p.id, familyName: p.parent?.name ?? p.name, imageUrl: imageOf.get(p.id) ?? null } : null)
   return rows.map((r) => {
     const base = { level: 'ads' as const, ...lineOf(r, scope), ...below(r), group: r.gid ? { id: r.gid, name: r.gname ?? r.gid } : null, setBy: setBy.get(r.cid!) ?? null, low: low.get(r.id) ?? null, made: r.made as AdsManagerAdLine['made'] }
     const l = listing.get(r.id)
@@ -148,7 +159,7 @@ export async function adLines(rows: SqlLine[], scope: ManagerScope): Promise<Ads
       const [i, eco] = [stand.get(at(l.marketplace, l.listingId)), economy.get(at(l.marketplace, l.listingId))]
       return {
         ...base, sku: link.linked ? link.sku : null, shopItem: l.listingId ?? l.inventoryReference,
-        product: link.linked ? { id: link.productId, name: link.name, sku: link.sku, familyId: link.productId, familyName: link.name } : productOf(l.productId ? ownProduct.get(l.productId) : null),
+        product: link.linked ? { id: link.productId, name: link.name, sku: link.sku, familyId: link.productId, familyName: link.name, imageUrl: imageOf.get(link.productId) ?? null } : productOf(l.productId ? ownProduct.get(l.productId) : null),
         listing: {
           label: link.label, aliasId: link.linked ? link.aliasId : null, linked: link.linked, ratePct: r.kind === 'ebay_general' ? Number(l.bidPercentage ?? l.campaign.bidPercentage ?? NaN) || null : null,
           hidden: l.hiddenReason, gone: l.status === 'STALE' || i?.endedAt != null,
@@ -159,7 +170,7 @@ export async function adLines(rows: SqlLine[], scope: ManagerScope): Promise<Ads
     const x = ad.get(r.id)
     return {
       ...base, product: productOf(x?.product), sku: x?.sku ?? x?.product?.sku ?? null, shopItem: x?.asin ?? null, listing: null,
-      stock: x?.product ? stock.get(x.product.id)?.units ?? null : null, priceCents: null, losesOverPct: x?.product ? loses(x.product.id, r.place) : null,
+      stock: x?.product ? stock.get(x.product.id)?.units ?? null : null, priceCents: x?.product ? priceOf.get(`${x.product.id}|${r.place}`) ?? null : null, losesOverPct: x?.product ? loses(x.product.id, r.place) : null,
     }
   })
 }

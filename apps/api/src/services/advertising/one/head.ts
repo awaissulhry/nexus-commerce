@@ -5,7 +5,6 @@
 import { ADS_MANAGER_STATUSES, type AdsManagerCampaignLine, type AdsManagerGroupLine, type AdsManagerPortfolioLine } from '@nexus/shared/ads-manager'
 import type { AdsOneAbout, AdsOneCampaign, AdsOneCounts, AdsOneEbay, AdsOneGroup, AdsOneListingRule, AdsOnePortfolio, AdsOneProducts } from '@nexus/shared/ads-one'
 import prisma from '../../../db.js'
-import { FACE_IMAGE_ORDER_BY, FACE_IMAGE_SELECT, pickFaceImage } from '../../product-read-cache.service.js'
 import { lastCompleteDay } from '../../ads-core/date-range.js'
 import { managerLines } from '../manager/lines.service.js'
 import { daysSql, readNumbers } from '../manager/numbers.js'
@@ -181,15 +180,12 @@ export async function portfolioProducts(id: string, q: OneQuery, rights: Manager
   for (let n = 2; n <= Math.min(first.page.pages, 10); n++) ads.push(...((await page(n)).lines as Ad[]))
   const by = new Map<string, Ad[]>()
   for (const a of ads) { const key = a.product?.id ?? a.shopItem ?? a.sku ?? a.id; by.set(key, [...(by.get(key) ?? []), a]) }
-  // A variation without a picture of its own shows the one of its product.
-  const face = { images: { select: FACE_IMAGE_SELECT, orderBy: FACE_IMAGE_ORDER_BY } }
-  const images = new Map((await prisma.product.findMany({ where: { id: { in: [...by.keys()] } }, select: { id: true, ...face, parent: { select: face } } })).map((p) => [p.id, pickFaceImage(p.images) ?? (p.parent && pickFaceImage(p.parent.images)) ?? null]))
   const add = (list: Ad[], of: (a: Ad) => number | null) => (list.every((a) => of(a) == null) ? null : list.reduce((n, a) => n + (of(a) ?? 0), 0))
   return {
     currency: ads[0]?.currency ?? null, campaigns: new Set(ads.map((a) => a.campaign.id)).size,
     products: [...by].map(([key, list]) => {
       const a = list[0]!, spend = add(list, (x) => x.numbers.spendCents), sales = add(list, (x) => x.numbers.salesCents)
-      return { id: key, name: a.product?.name ?? a.name, sku: a.product?.sku ?? a.sku, shopItem: a.shopItem, imageUrl: images.get(key) ?? null, campaigns: new Set(list.map((x) => x.campaign.id)).size, spendCents: spend, salesCents: sales, acos: spend != null && sales ? round2((spend / sales) * 100) : null, orders: add(list, (x) => x.numbers.orders), stock: a.stock, losesOverPct: a.losesOverPct }
+      return { id: key, name: a.product?.name ?? a.name, sku: a.product?.sku ?? a.sku, shopItem: a.shopItem, imageUrl: a.product?.imageUrl ?? null, campaigns: new Set(list.map((x) => x.campaign.id)).size, spendCents: spend, salesCents: sales, acos: spend != null && sales ? round2((spend / sales) * 100) : null, orders: add(list, (x) => x.numbers.orders), stock: a.stock, losesOverPct: a.losesOverPct }
     }).sort((x, y) => (rights.adSpend ? (y.spendCents ?? -1) - (x.spendCents ?? -1) : 0) || x.name.localeCompare(y.name)),
   }
 }
