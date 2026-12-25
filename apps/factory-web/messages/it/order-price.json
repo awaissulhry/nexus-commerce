@@ -57,6 +57,7 @@
     "missing_one": "Scrivi un prezzo per ancora {count} riga.",
     "missing_other": "Scrivi un prezzo per ancora {count} righe.",
     "wrong": "Un prezzo non è un numero che possiamo leggere.",
+    "most": "Un prezzo può essere al massimo 999.999,99.",
     "same": "Non è cambiato niente: scrivi un prezzo, o chiedi al cliente.",
     "saidNo": "La seconda persona ha detto no a questo prezzo. Prima scrivi un altro prezzo.",
     "closed": "Questo ordine non prende più un nuovo prezzo.",
@@ -67,6 +68,7 @@
     "read": "Il prezzo dell’ordine non si è potuto leggere. Chiudi la finestra e aprila di nuovo.",
     "changed": "Qualcuno ha cambiato l’ordine proprio ora. L’abbiamo letto di nuovo: guarda e premi ancora.",
     "forbidden": "Il tuo ruolo non indica i prezzi.",
+    "shape": "Un prezzo è un numero come 480 o 58,50, al massimo 999.999,99.",
     "failed": "Non è andato. Premi ancora."
   },
   "done": {

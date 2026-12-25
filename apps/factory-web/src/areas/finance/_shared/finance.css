@@ -103,12 +103,17 @@ p.fw-fin-hint[role='status'] {
 }
 
 .fw-fin-cell-sub {
+  max-width: 100%;
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-xs);
+  overflow-wrap: anywhere;
+}
+
+/* Only a row of a list has one height: there the line ends in dots. Everywhere else (a window, a table, a card on a phone) it breaks. */
+.ag-cell .fw-fin-cell-sub {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 100%;
 }
 
 .fw-fin-ellipsis {
@@ -503,10 +508,17 @@ fieldset.fw-fin-choices {
   white-space: normal;
 }
 
-/* In a plain table a row may grow, so its second line is never cut; only a list's rows have one height. */
-.nds-summary-table .fw-fin-cell-sub {
-  overflow: visible;
+/* In a plain table, and on a phone, a line may break: nothing of it stands behind dots. */
+.nds-summary-table .fw-fin-ellipsis {
+  overflow-wrap: anywhere;
   white-space: normal;
+}
+
+@media (max-width: 719px) {
+  .fw-fin-ellipsis {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
 }
 
 /* In a list a line ends in dots inside its cell, and says itself whole on hover (`title`). */

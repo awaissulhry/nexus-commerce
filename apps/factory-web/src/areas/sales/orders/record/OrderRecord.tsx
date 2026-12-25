@@ -1068,6 +1068,9 @@ function RecordContainer({ orderId }: { orderId: string }) {
     recordId: orderId,
     permissions: session.permissions,
     onDone: () => {
+      // The newest press has the word: what an earlier one said at the top of the page goes.
+      setNotice(null)
+      depth.actions.onDismissNotice?.()
       void load()
       afterWriteRef.current()
     },

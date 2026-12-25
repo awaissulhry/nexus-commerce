@@ -57,6 +57,7 @@
     "missing_one": "Type a price for {count} more line.",
     "missing_other": "Type a price for {count} more lines.",
     "wrong": "A price is not a number we can read.",
+    "most": "A price can be 999,999.99 at most.",
     "same": "Nothing changed: type a price, or ask the customer.",
     "saidNo": "The second person said no to this price. Type another price first.",
     "closed": "This order takes no new price any more.",
@@ -67,6 +68,7 @@
     "read": "The order's price could not be read. Close the window and open it again.",
     "changed": "Somebody changed this order just now. We read it again: look, then press again.",
     "forbidden": "Your role does not set prices.",
+    "shape": "A price is a number like 480 or 58.50, and 999,999.99 at most.",
     "failed": "It did not go. Press again."
   },
   "done": {
