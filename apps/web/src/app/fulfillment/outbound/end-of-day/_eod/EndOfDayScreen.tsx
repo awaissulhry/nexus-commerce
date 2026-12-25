@@ -416,6 +416,8 @@ export default function EndOfDayScreen() {
           <EndState
             tone="success"
             title={closedTitle(page?.today.data?.done.shipped ?? null)}
+            // Only right after the press: a day that was closed before does not pull the focus (and its ring) to a heading.
+            focusOnMount={!!closed}
             body={`${CLOSED_BODY}${closedNow ? ` Closed ${whenInSentence(closedNow.at, { now })}${closedNow.by ? ` by ${closedNow.by}` : ''}.` : ''}`}
             actions={[{ label: 'See In transit', onClick: () => router.push(IN_TRANSIT_TAB) }]}
           />

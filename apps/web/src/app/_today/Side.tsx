@@ -89,7 +89,7 @@ export function Channels({ read, narrow }: { read: Reading<{ rows: TodayChannel[
           {rows.map((row) => (
             <li key={row.id} className={`${s.line} ${s.channel}`}>
               <span className={s.rowTitle} title={row.account ?? undefined}>{row.name}</span>
-              <span className={`${s.rowTitle} ${s.num}`} title={twice(row) ? row.account ?? undefined : undefined}>{row.today ? `${euros(row.today.sales)} · ${plural(row.today.orders, 'order')}` : row.account ?? 'Sales not read'}</span>
+              <span className={`${s.rowTitle} ${s.num}`} title={twice(row) ? row.account ?? undefined : undefined}>{row.today ? `${euros(row.today.sales)}\u00a0· ${plural(row.today.orders, 'order').replace(' ', '\u00a0')}` : row.account ?? 'Sales not read'}</span>
               <span className={s.muted}>{row.state === 'OK' ? row.words : ''}</span>
               {row.button ? <Button asChild size={narrow ? 'md' : 'xs'} touch={narrow} variant={row.state === 'SIGN_IN' ? 'danger-outline' : 'secondary'}><Link href={row.button.href}>{row.state === 'PROBLEM' ? row.words.replace(/^(\d+ problems?) to solve$/, 'Fix $1') : row.button.label}</Link></Button> : <Tag tone={row.tone}>Works</Tag>}
             </li>

@@ -156,7 +156,7 @@ export function AllOrders() {
         ? { ...still, ...numericColumn, colId: 'total', headerName: 'Total', width: 110, cellRenderer: cell((row) => <MoneyLines row={row} />) }
         : { ...still, ...numericColumn, colId: 'total', headerName: 'Total', width: 96, cellRenderer: cell((row) => totalWords(row)) },
       profit: { ...still, ...numericColumn, colId: 'profit', headerName: 'Profit', width: 94, cellRenderer: cell((row) => <Profit row={row} />) },
-      tags: { ...still, colId: 'tags', headerName: 'Tags', width: wide ? 104 : 84, cellRenderer: cell((row) => <TagsCell tags={row.tags} />) },
+      tags: { ...still, colId: 'tags', headerName: 'Tags', ...(wide ? { flex: 0.5, minWidth: 104 } : { width: 84 }), cellRenderer: cell((row) => <TagsCell tags={row.tags} />) },
       vat: money('vat', 'VAT', (row) => row.money?.vat), fees: money('fees', 'Channel fees', (row) => row.money?.fees),
       tracking: words('tracking', 'Tracking number', 168, (row) => row.tracking?.number), invoice: words('invoice', 'Invoice', 116, (row) => row.invoice), country: words('country', 'Country', 116, (row) => row.country && countryWords(row.country)), account: words('account', 'Account', 150, (row) => row.account), warehouse: words('warehouse', 'Warehouse', 110, (row) => row.warehouse),
     }

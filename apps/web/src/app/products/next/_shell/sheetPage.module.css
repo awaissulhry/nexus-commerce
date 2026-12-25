@@ -46,6 +46,9 @@
 
 /* One bar, one line: under 1600px the row heights fold into a small button (DensityControl). */
 .wideOnly, .tightOnly { display: inline-flex; flex: none; }
+/* The tools stand at the right end of the bar. The first of them is the hidden half below 1600px, so the shown half takes the free room:
+   without it Views, Export and Deleted walked to the left as soon as a search made the numbers short. */
+.wideOnly + .tightOnly { margin-inline-start: auto; }
 @media (min-width: 1600px) { .tightOnly { display: none; } }
 @media (max-width: 1599px) { .wideOnly { display: none; } }
 /* On a small laptop a button beside its own mark gives its words up (its name stays), so the bar keeps its one line. */

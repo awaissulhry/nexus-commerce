@@ -27,5 +27,9 @@ describe('the columns of channels and markets', () => {
     expect(big.cols.length).toBeLessThanOrEqual(small.cols.length)
     expect(big.all).toBeGreaterThan(small.all)
   })
+  it('🔴 millions on a phone: the sum alone, never two numbers on each other', () => {
+    expect(heads({ IT: 8_653_140, DE: 4_628_320, ES: 1_756_610 }, true)).toEqual([])
+    expect(heads({ IT: 8_653, DE: 4_628, ES: 1_757 }, true).length).toBeGreaterThan(0)
+  })
   it('one market is one column', () => { expect(heads({ IT: 100 }, true)).toEqual(['IT']) })
 })

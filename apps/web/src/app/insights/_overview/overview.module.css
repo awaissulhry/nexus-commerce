@@ -1,5 +1,5 @@
 /* Markets gets the room its longest numbers need; the names of the best products give way ("…"), never a sum */
-.grid { display: grid; grid-template-columns: minmax(var(--n-markets-wide, 0px), 1.36fr) minmax(0, 1fr) 432px; grid-template-areas: 'chart chart look' 'markets best side'; grid-template-rows: auto minmax(0, 1fr); flex: 1; gap: var(--nds-space-10); align-items: stretch; }
+.grid { display: grid; grid-template-columns: minmax(var(--n-markets, 0px), 1.36fr) minmax(0, 1fr) 432px; grid-template-areas: 'chart chart look' 'markets best side'; grid-template-rows: auto minmax(0, 1fr); flex: 1; gap: var(--nds-space-10); align-items: stretch; }
 .chart { grid-area: chart; }
 .lookBox { grid-area: look; }
 .markets { grid-area: markets; }
@@ -37,8 +37,8 @@
 .noteList { border-top: 1px solid var(--nds-border-subtle); }
 .noteList li { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto; padding-block: var(--nds-space-3); align-items: center; gap: var(--nds-space-8); min-height: 34px; border-bottom: 1px solid var(--nds-border-subtle); }
 
-/* on a laptop the third column ("= €447.82") would push the margin out of its box: the tip on the sales says it */
-@media (min-width: 1181px) and (max-width: 1400px) { .twoMoneys :is(col, th, td):nth-child(3) { display: none; } .grid { grid-template-columns: minmax(var(--n-markets, 0px), 1.36fr) minmax(0, 1fr) 432px; } }
+/* On a laptop Markets and Best products stand under each other: beside each other the sums of a year left "Gia…" of a name. */
+@media (min-width: 1181px) and (max-width: 1410px) { .grid { grid-template-columns: minmax(0, 1fr) 432px; grid-template-rows: auto auto 1fr; grid-template-areas: 'chart look' 'markets side' 'best side'; } .bestBox { align-self: start; } }
 @media (max-width: 1180px) {
   .grid { grid-template-rows: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'chart chart' 'look look' 'markets markets' 'best side'; }
 }

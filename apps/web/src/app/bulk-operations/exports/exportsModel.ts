@@ -43,7 +43,7 @@ export interface ExportJobRow {
 export type StepKey = 'what' | 'columns' | 'rows' | 'format' | 'when' | 'delivery' | 'name'
 
 const STEP_LABEL: Record<StepKey, string> = {
-  what: 'What', columns: 'Columns', rows: 'Which rows', format: 'Format', when: 'When', delivery: 'Delivery', name: 'Name',
+  what: 'What', columns: 'Columns', rows: 'Rows', format: 'Format', when: 'When', delivery: 'Delivery', name: 'Name',
 }
 
 export function stepsFor(kind: 'export' | 'schedule'): { key: StepKey; label: string }[] {

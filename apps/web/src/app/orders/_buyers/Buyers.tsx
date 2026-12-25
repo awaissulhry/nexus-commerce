@@ -133,7 +133,7 @@ export function Buyers() {
       returns: { ...still, ...numericColumn, colId: 'returns', headerName: 'Sent back', width: 94, cellRenderer: cell((row) => <Back row={row} />) },
       last: { ...still, colId: 'last', headerName: 'Last order', width: wide ? 116 : 104, cellRenderer: cell((row) => (row.lastOrderAt ? boughtWords(row.lastOrderAt, nowRef.current) : muted('Not known'))) },
       sizes: { ...still, colId: 'sizes', headerName: 'Usual size', flex: 1, minWidth: wide ? 140 : 108, cellRenderer: cell((row) => (row.sizes ? <span className={b.cut} title={row.sizes}>{row.sizes}</span> : muted('Not known'))) },
-      tags: { ...still, colId: 'tags', headerName: 'Tags', width: wide ? 122 : 92, cellRenderer: cell((row) => <TagsCell tags={[...(row.company ? ['Company'] : []), ...row.tags].map((name) => ({ id: name, name, colour: null }))} />) },
+      tags: { ...still, colId: 'tags', headerName: 'Tags', ...(wide ? { flex: 0.6, minWidth: 122 } : { width: 92 }), cellRenderer: cell((row) => <TagsCell tags={[...(row.company ? ['Company'] : []), ...row.tags].map((name) => ({ id: name, name, colour: null }))} />) },
       state: { ...still, colId: 'state', headerName: 'State', flex: 1.4, minWidth: wide ? 204 : 178, cellRenderer: cell((row) => <State row={row} />) },
       first: { ...still, colId: 'first', headerName: 'First order', width: 116, cellRenderer: cell((row) => (row.firstOrderAt ? boughtWords(row.firstOrderAt, nowRef.current) : muted('Not known'))) },
       email: { ...still, colId: 'email', headerName: 'E-mail', width: 210, cellRenderer: cell((row) => <span className={b.cut} title={row.email}>{row.email}</span>) },

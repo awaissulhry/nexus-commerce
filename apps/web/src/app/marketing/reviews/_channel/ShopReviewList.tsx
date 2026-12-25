@@ -11,6 +11,7 @@
 import { memo, useCallback, useMemo, useState, type ComponentProps } from 'react'
 import { Download, MessageSquareReply, Search, UserPlus } from 'lucide-react'
 import { CardsOnPhone } from '@/app/marketing/reviews/_shell/CardsOnPhone'
+import type { GridCardListProps } from '@/design-system/grid/card-list'
 import { Banner, Field, Listbox, Modal, useToast } from '@/design-system/components'
 import { Lightbox, type LightboxItem } from '@/design-system/patterns'
 import {
@@ -56,9 +57,6 @@ export interface ShopReviewListProps<R extends ShopRow> {
 type ShopBulk = 'responded' | 'assign'
 const BULK_LABEL: Record<ShopBulk, string> = { responded: 'Mark as responded', assign: 'Assign' }
 
-/** On a phone the words of the buyer are the title of the card. */
-const CARD_FIELDS = { review: { role: 'title' }, photo: { role: 'aside' }, media: { role: 'aside' }, stars: { role: 'subtitle' }, reply: { role: 'footer' } } as const
-
 export function ShopReviewList<R extends ShopRow>({ channel, list, error, busy, onRetry, columns, canManage, me, empty, photosOf, cellContext }: ShopReviewListProps<R>) {
   const router = useRouter()
   const { toast } = useToast()
@@ -86,6 +84,11 @@ export function ShopReviewList<R extends ShopRow>({ channel, list, error, busy, 
     if (target instanceof Element && target.closest('a, button, .ag-selection-checkbox, .ag-checkbox, [col-id="ag-Grid-SelectionColumn"]')) return
     if (e.data) router.push(inboxHref({ channel, review: e.data.id }))
   }, [router, channel])
+  // On a phone the words of the buyer are the title of the card and open the review.
+  const cardFields = useMemo<GridCardListProps<R>['fields']>(() => ({
+    review: { role: 'title', draw: (r) => <Link href={inboxHref({ channel, review: r.id })} className={s.cellLink}>{r.snippet || 'No text, stars only'}</Link> },
+    photo: { role: 'aside' }, media: { role: 'aside' }, stars: { role: 'subtitle' }, reply: { role: 'footer' },
+  }), [channel])
   const noRowsParams = useMemo(() => (search.trim()
     ? { title: 'No review matches', message: 'Clear the search to see every review.', action: { label: 'Clear the search', onClick: () => setSearch('') } }
     : empty), [search, empty])
@@ -158,7 +161,7 @@ export function ShopReviewList<R extends ShopRow>({ channel, list, error, busy, 
           {!list ? (
             <div className={s.pad}><Skeleton height={200} /></div>
           ) : (
-            <CardsOnPhone<R> label={`Reviews on ${name}`} rows={rowData} rowId={(r) => r.id} columns={columnDefs} context={context} empty={noRowsParams} hrefOf={(r) => inboxHref({ channel, review: r.id })} fields={CARD_FIELDS} ticked={{ ids: ticked.map((r) => r.id), onChange: (ids) => setTicked(rows.filter((r) => ids.includes(r.id))) }}>
+            <CardsOnPhone<R> label={`Reviews on ${name}`} rows={rowData} rowId={(r) => r.id} columns={columnDefs} context={context} empty={noRowsParams} fields={cardFields} ticked={{ ids: ticked.map((r) => r.id), onChange: (ids) => setTicked(rows.filter((r) => ids.includes(r.id))) }}>
             <NexusGrid<R>
               domLayout="autoHeight"
               rows="media"

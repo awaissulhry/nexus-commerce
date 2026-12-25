@@ -5,69 +5,17 @@
  * This file holds what the design system cannot know. The desktop does not change.
  */
 @media (max-width: 760px) {
-  /* A row of a sheet keeps its height: a button in it is as high as the row lets it be, never cut by it. */
-  .nds-phone-touch .ag-row .nds-btn:not(.inline),
-  .nds-phone-touch .ag-row .nds-listbox-btn,
-  .nds-phone-touch .ag-row .nds-fchip {
-    min-height: 32px;
-  }
-  /* The bar and the foot of a table: their boxes grow with the 44 px controls in them. Before, the search box and the switch
-     "Compact / Cozy / Spacious" stood in 28 px and were cut through the middle. */
-  .nds-phone-touch :is(.nds-ag-wrap, .nds-gridcard, .nds-grid-sheet) {
-    --nds-grid-toolbar-slot-h: 44px;
-  }
-  /* A search box in a bar has a height of its own (`.nds-toolbar .nds-field.xs`, 28 px), which beat the line above. */
-  .nds-phone-touch .nds-toolbar .nds-grid-search .nds-field {
-    height: auto;
-    min-height: 44px;
-  }
+  /* What is inside the shared grid (its rows, its bar, its foot) has its phone rules in the grid itself: packages/ui/src/grid/theme/grid.css. */
+  /* A switch in a bar grows with its 44 px parts: "Compact / Cozy / Spacious" was cut through the middle. */
   .nds-phone-touch .nds-toolbar .nds-seg {
     height: auto;
-  }
-  /* The buttons of a sheet's bar in straight lines from the left: "Columns" and "Rows" side by side (they were 3 px too wide), then the
-     switch with "Customise", then "Export". Before, they stood at the right and the left edge in turns, in one line more. */
-  .nds-phone-touch .nds-grid-sheet .nds-toolbar {
-    column-gap: 6px;
-    padding-inline: 4px;
-  }
-  .nds-phone-touch .nds-grid-sheet .nds-toolbar > .grow + *,
-  .nds-phone-touch .nds-grid-sheet .nds-sheet-toolbar-actions {
-    justify-content: flex-start;
-    margin-inline-start: 0;
   }
   /* "From" and "to" of a price in the Filters sheet, as high as the boxes beside them. */
   .nds-phone-touch .nds-range-in {
     min-height: 44px;
   }
-  .nds-phone-touch .nds-grid-sheet .nds-grid-footstrip {
-    height: auto;
-    min-height: 36px;
-    flex: 0 0 auto;
-    flex-wrap: wrap;
-    padding-block: 4px;
-  }
-  /* "37 products selected · reaches 2,253 listings", "Saved column layout unavailable": a finger cannot ask for the rest. */
-  .nds-phone-touch .nds-grid-sheet .nds-toolbar > .cnt,
-  .nds-phone-touch .nds-grid-sheet .nds-grid-sheet-note-text {
-    white-space: normal;
-  }
-  .nds-phone-touch .nds-grid-sheet .nds-grid-footstrip .cnt {
-    white-space: nowrap;
-  }
-  /* The help about keys (Enter, arrows, Tab) is for a keyboard. */
-  .nds-phone-touch .nds-grid-sheet-note.hint {
-    display: none;
-  }
-  /* The foot of a list. The words have the whole line, the numbers of the pages stand under them. Before, "Next" stood outside the card, and
-     a press on it pulled the whole card to the left (Replenishment › Insights, 25 December 2026). */
-  .nds-phone-touch .nds-grid-footstrip.nds-grid-sheet-status {
-    flex-wrap: wrap;
-    row-gap: var(--nds-space-8);
-  }
-  .nds-phone-touch .nds-grid-sheet-status-live {
-    flex: 1 1 100%;
-  }
-  .nds-phone-touch :is(.nds-grid-sheetfoot-pages, .nds-pager) {
+  /* The numbers of the pages go into a second line: "Next" stood outside the card. */
+  .nds-phone-touch .nds-pager {
     flex-wrap: wrap;
     min-width: 0;
     max-width: 100%;

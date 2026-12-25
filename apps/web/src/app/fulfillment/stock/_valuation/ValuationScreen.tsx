@@ -278,7 +278,7 @@ export function ValuationScreen() {
       Their {unitsWords(totals.noCostUnits)} are counted and listed with “—”, so the total is not silently low. Add the cost in the product sheet.
     </Banner>
   )
-  const whItems = warehouses.map((w, i) => ({ id: w.code, tone: catTone(i), label: w.name ? `${w.code} · ${w.name}` : w.code, value: w.value, valueText: worthWords(w), sub: `${unitsWords(w.units)}${w.noCost ? ` · ${unitsWords(w.noCost)} without a cost` : ''}` }))
+  const whItems = warehouses.map((w, i) => ({ id: w.code, tone: catTone(i), label: w.code, value: w.value, valueText: worthWords(w), sub: `${w.name ? `${w.name} · ` : ''}${unitsWords(w.units)}${w.noCost ? ` · ${unitsWords(w.noCost)} without a cost` : ''}` }))
   const whPanel = (
     <section className={s.card} aria-labelledby="valuation-by-wh">
       <h2 id="valuation-by-wh" className={s.cardTitle}>By warehouse</h2>

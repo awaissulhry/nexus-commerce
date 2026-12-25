@@ -26,5 +26,6 @@ export function marketColumns(rows: readonly Row[], narrow: boolean): { cols: Ma
   const fits = (cols: readonly MarketColumn[]) => cols.reduce((n, c) => n + c.wide, all) <= (narrow ? ROOM_PHONE : ROOM)
   let cols = columnsOf(most, narrow)
   for (let many = most; many > 0 && !fits(cols); many--) cols = columnsOf(many, true)
-  return { cols, all }
+  // Millions on a phone: not even one market has room beside the sum. Then the sum alone, never two numbers on each other.
+  return { cols: fits(cols) ? cols : [], all }
 }

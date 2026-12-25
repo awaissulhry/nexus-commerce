@@ -81,7 +81,7 @@ describe('the list', () => {
   it('Open shows the one MOSS sample; Done is empty', () => {
     const open = removalRows('open')
     expect(open.map((r) => [r.id, r.typeText, r.sku, r.title, r.itemSub, r.route, r.statusText, r.source, r.created])).toEqual([
-      ['RMV-2291', 'Return to our warehouse', 'MOSS-BAG-GRN-12', 'MOSS Tank Bag 12 L', ' · Green · × 4', 'Amazon IT FBA → IT-MAIN', 'In progress', 'Made in Seller Central', 'Thu 3 Dec'],
+      ['RMV-2291', 'Return to our warehouse', 'MOSS-BAG-GRN-12', 'MOSS Tank Bag 12 L', ' · Green · × 4', 'Amazon IT FBA → IT-MAIN', 'In progress', 'Seller Central', 'Thu 3 Dec'],
     ])
     expect(removalRows('done')).toEqual([])
   })

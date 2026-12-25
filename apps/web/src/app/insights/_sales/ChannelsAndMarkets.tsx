@@ -16,7 +16,7 @@ export function ChannelsAndMarkets({ rows, narrow }: { rows: SalesAnswer['channe
   const { cols, all } = marketColumns(rows, narrow)
   const n = (cents: number) => <span className={f.num}>{cents === 0 ? '—' : euros0(cents)}</span>
   return (
-    <SummaryTable label="Sales by channel and market" columns={['Channel', ...cols.map((c) => c.head), 'All']} align={['left', ...cols.map(() => 'right' as const), 'right']} widths={[undefined, ...cols.map((c) => px(c.wide)), px(all)]}
+    <SummaryTable label="Sales by channel and market" columns={['Channel', ...cols.map((c) => c.head), cols.length ? 'All' : 'All markets']} align={['left', ...cols.map(() => 'right' as const), 'right']} widths={[undefined, ...cols.map((c) => px(c.wide)), px(cols.length ? all : Math.max(all, 96))]}
       rows={[
         ...channels.map((c) => ({ id: c, cells: [<ChannelName key="c" channel={c} name={rows.find((r) => r.channel === c)!.channelName} />, ...cols.map((m) => n(sum((r) => r.channel === c && m.of(r)))), <b key="t">{n(sum((r) => r.channel === c))}</b>] })),
         { id: 'all', tone: 'total' as const, cells: ['All', ...cols.map((m) => n(sum(m.of))), n(sum(() => true))] },

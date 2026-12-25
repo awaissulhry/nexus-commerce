@@ -32,12 +32,12 @@ export default function AttributesClient() {
   const rows = useMemo(() => all && attributesShown(all, show, usage), [all, show, usage])
   const reload = () => { void groups.reload(); void list.reload(); void used.reload() }
   const columns = useMemo<PlainColumn<AttributeRow>[]>(() => [
-    { id: 'name', head: 'Attribute', grow: 1.4, min: 200, first: 'asc', by: (a) => a.label, phone: 'title', draw: (a) => <span className={p.name}><b className={c.cut} title={a.description ?? undefined}>{a.label}</b><span className={`${p.sub} ${p.mono} ${c.cut}`}>{a.code}</span></span> },
+    { id: 'name', head: 'Attribute', grow: 1.2, min: 190, first: 'asc', by: (a) => a.label, phone: 'title', draw: (a) => <span className={p.name}><b className={c.cut} title={a.description ?? undefined}>{a.label}</b><span className={`${p.sub} ${p.mono} ${c.cut}`}>{a.code}</span></span> },
     { id: 'kind', head: 'Kind', grow: 0.8, min: 158, by: (a) => kindWords(a.type), draw: (a) => <span className={p.name}><span>{kindWords(a.type)}</span>{marksOf(a).length > 0 && <span className={`${p.sub} ${c.cut}`}>{marksOf(a).join(', ')}</span>}</span> },
     { id: 'group', head: 'Group', grow: 1.1, min: 150, by: (a) => a.group?.label ?? null, draw: (a) => a.group?.label ?? '—' },
     { id: 'choices', head: 'Choices', width: 84, number: true, by: (a) => (hasChoices(a.type) ? a._count?.options ?? 0 : null), draw: (a) => (hasChoices(a.type) ? a._count?.options || <span className={p.warn}>none</span> : <span className={p.quiet}>—</span>) },
     { id: 'families', head: 'Families', width: 88, number: true, help: 'How many families ask for it', by: (a) => a._count?.familyAttributes ?? 0, draw: (a) => a._count?.familyAttributes ?? 0 },
-    { id: 'channels', head: 'Used by', grow: 1.2, min: 196, help: 'The channels you sell on that take this attribute', by: (a) => usageWords(a, usage).words, draw: (a) => { const said = usageWords(a, usage); return a.archivedAt ? <Tag tone="neutral">Archived</Tag> : <span className={said.quiet ? p.quiet : undefined}>{said.words}</span> } },
+    { id: 'channels', head: 'Used by', grow: 1.2, min: 216, help: 'The channels you sell on that take this attribute', by: (a) => usageWords(a, usage).words, draw: (a) => { const said = usageWords(a, usage); return a.archivedAt ? <Tag tone="neutral">Archived</Tag> : <span className={said.quiet ? p.quiet : undefined}>{said.words}</span> } },
   ], [usage])
   const only = (what: 'archived' | 'unused') => setShow((old) => ({ ...old, only: old.only === what ? null : what }))
   const chosen = own?.find((one) => one.id === show.group) ?? null, archived = all ? countOf(all, { only: 'archived' }, usage) : 0, unused = all ? countOf(all, { only: 'unused' }, usage) : 0

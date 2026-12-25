@@ -167,6 +167,10 @@
    keep "Total avail." on screen without a horizontal scroll. */
 /* `.nds-modal.xxl .nds-modal-b` is (0,3,0); this must out-rank it, not merely follow it. */
 :global(.nds-modal.xxl).ieModal :global(.nds-modal-b) { padding: 18px; }
+/* The window is 82vh high at most; its head, bar, foot and the line under it take 290px. The table takes the rest and scrolls inside, so
+   that Apply and what Apply answered are always in sight. A phone's window fills the screen and scrolls as one. */
+.ieModal { --ie-room: max(200px, 82vh - 290px); }
+@media (max-width: 760px) { .ieModal { --ie-room: 480px; } }
 
 /* The card's footer strip — the page's `.pager` row: same padding, same rule, small controls. */
 .ieReason { width: 200px; }

@@ -11,10 +11,9 @@ import { useMemo, type ComponentType, type ReactNode } from 'react'
 import { EmptyState, useNarrow } from '@/design-system/components'
 import type { ColDef } from '@/design-system/grid'
 import { GridCardList, type GridCardListProps } from '@/design-system/grid/card-list'
-import Link from '@/lib/workspaces/Link'
 import s from './reviews-shell.module.css'
 
-export interface CardsOnPhoneProps<T> extends Pick<GridCardListProps<T>, 'label' | 'rowId' | 'fields' | 'tree' | 'hrefOf'> {
+export interface CardsOnPhoneProps<T> extends Pick<GridCardListProps<T>, 'label' | 'rowId' | 'fields' | 'tree'> {
   rows: readonly T[] | null
   columns: readonly ColDef<T>[]
   /** What the cells read as `context` in the table. */
@@ -27,13 +26,23 @@ export interface CardsOnPhoneProps<T> extends Pick<GridCardListProps<T>, 'label'
   children: ReactNode
 }
 
+/**
+ * The table's columns for the cards: each cell gets what the table gives it, the page's `context` and its own
+ * `cellRendererParams` (the colours of a status). Without them the cell of a state stops the whole page.
+ */
+export function cardColumns<T>(columns: readonly ColDef<T>[], context: unknown): ColDef<T>[] {
+  return columns.filter((c) => !c.hide && !c.initialHide).map((c): ColDef<T> => {
+    const Cell = c.cellRenderer as ComponentType<Record<string, unknown>> | undefined
+    if (!Cell || typeof Cell === 'string') return c
+    const more = (p: Record<string, unknown>) => (typeof c.cellRendererParams === 'function' ? c.cellRendererParams({ ...p, context }) : c.cellRendererParams) as Record<string, unknown> | undefined
+    return { ...c, cellRenderer: (p: Record<string, unknown>) => <Cell {...p} {...more(p)} context={context} /> }
+  })
+}
+
 export function CardsOnPhone<T>({ rows, columns, context, empty, ticked, children, ...list }: CardsOnPhoneProps<T>) {
   const narrow = useNarrow()
-  const cards = useMemo(() => columns.filter((c) => !c.hide && !c.initialHide).map((c): ColDef<T> => {
-    const Cell = c.cellRenderer as ComponentType<Record<string, unknown>> | undefined
-    return Cell && typeof Cell !== 'string' ? { ...c, cellRenderer: (p: Record<string, unknown>) => <Cell {...p} context={context} /> } : c
-  }), [columns, context])
+  const cards = useMemo(() => cardColumns(columns, context), [columns, context])
   if (!narrow) return <>{children}</>
   const none = rows?.length === 0 && empty ? <EmptyState title={empty.title} description={empty.message} /> : undefined
-  return <div className={s.phoneCards}><GridCardList<T> {...list} rows={rows} columns={cards} state={none} linkAs={Link} selection={ticked && { selected: ticked.ids, onChange: ticked.onChange, actions: null }} touch /></div>
+  return <div className={s.phoneCards}><GridCardList<T> {...list} rows={rows} columns={cards} state={none} selection={ticked && { selected: ticked.ids, onChange: ticked.onChange, actions: null }} touch /></div>
 }

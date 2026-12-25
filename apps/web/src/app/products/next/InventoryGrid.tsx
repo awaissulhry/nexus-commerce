@@ -383,7 +383,7 @@ export function InventoryGrid({ model, density, hiddenKinds, pending, pendingCas
     <GridDensityProvider value={density}>
       {/* Esc in a cell editor reverts that cell and leaves the dialog open: the DS Modal's own rule (overlayDismiss.ts). */}
       <NexusGrid<GridRow>
-        height={height}
+        height={`min(${height}px, var(--ie-room, ${MAX_GRID_HEIGHT}px))`}
         density={density}
         rows="media"
         groupHeaderHeight={STRIP_PX}

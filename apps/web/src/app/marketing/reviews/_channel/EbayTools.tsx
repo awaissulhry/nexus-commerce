@@ -12,6 +12,7 @@
 import { memo, useCallback, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
 import { ChevronDown, ListChecks, MessageSquareReply, Search, UserPlus } from 'lucide-react'
 import { CardsOnPhone } from '@/app/marketing/reviews/_shell/CardsOnPhone'
+import type { GridCardListProps } from '@/design-system/grid/card-list'
 import {
   Banner, Card, EmptyState, Field, HoverCard, Listbox, Menu, MetricStrip, Modal, PerformanceGraph, StarRating, useToast,
   type ChartSeries, type MenuItemDef,
@@ -288,7 +289,10 @@ const FEEDBACK_COLUMNS: ColDef<InboxRow>[] = [
 ]
 
 /** On a phone the words of the buyer are the title of the card. */
-const CARD_FIELDS = { comment: { role: 'title' }, type: { role: 'aside' }, received: { role: 'subtitle' }, reply: { role: 'footer' } } as const
+const CARD_FIELDS: GridCardListProps<InboxRow>['fields'] = {
+  comment: { role: 'title', draw: (r) => <Link href={inboxHref({ channel: 'EBAY', market: r.market, review: r.id })} className={s.cellLink}>{r.snippet || 'No comment'}</Link> },
+  type: { role: 'aside' }, received: { role: 'subtitle' }, reply: { role: 'footer' },
+}
 
 const feedbackRowId = (p: { data: InboxRow }) => p.data.id
 const BULK_ICON = { assign: UserPlus, status: ListChecks, responded: MessageSquareReply } as const
@@ -391,7 +395,7 @@ function FeedbackList({ lock, period, sections, busy, canManage, me, onRetry }: 
           {!list ? (
             <div className={s.pad}><Skeleton height={200} /></div>
           ) : (
-            <CardsOnPhone<InboxRow> label="Feedback on eBay" rows={rowData} rowId={(r) => r.id} columns={columnDefs} context={context} empty={noRowsParams} hrefOf={(r) => inboxHref({ channel: 'EBAY', market: r.market, review: r.id })} fields={CARD_FIELDS} ticked={{ ids: ticked.map((r) => r.id), onChange: (ids) => setTicked(rows.filter((r) => ids.includes(r.id))) }}>
+            <CardsOnPhone<InboxRow> label="Feedback on eBay" rows={rowData} rowId={(r) => r.id} columns={columnDefs} context={context} empty={noRowsParams} fields={CARD_FIELDS} ticked={{ ids: ticked.map((r) => r.id), onChange: (ids) => setTicked(rows.filter((r) => ids.includes(r.id))) }}>
             <NexusGrid<InboxRow>
               domLayout="autoHeight"
               rows="media"

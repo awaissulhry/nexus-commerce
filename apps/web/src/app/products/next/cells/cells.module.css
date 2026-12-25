@@ -54,6 +54,8 @@
 .sub { display: flex; align-items: center; gap: 0 var(--nds-space-8); min-width: 0; height: 19px; overflow: hidden; color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); line-height: 19px; white-space: nowrap; }
 .sku { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-family: var(--nds-font-mono, ui-monospace, monospace); }
 .link, .found { display: inline-flex; flex: none; align-items: center; gap: 3px; color: inherit; text-decoration: none; }
+/* Without room the small arrow wraps to a line that is not drawn: whole or not at all, and the number never. */
+.link { flex: 0 1 auto; flex-wrap: wrap; min-width: min-content; height: 19px; overflow: hidden; }
 .link:hover, .found:hover { color: var(--nds-text); text-decoration: underline; }
 .found { padding: 0 var(--nds-space-6); border-radius: var(--nds-radius-pill); background: var(--nds-info-soft); color: var(--nds-info-text); font-weight: var(--nds-font-weight-semibold); }
 /* A narrow product column (the page says so, one form for all rows): "6 var." for "6 variations". */
