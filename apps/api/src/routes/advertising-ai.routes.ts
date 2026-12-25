@@ -92,7 +92,7 @@ const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
       const { describeLaunch } = await import('../services/advertising/launch-outcome.js')
       return { ...result, ok: result.launch.ok, ...(result.launch.ok ? {} : { error: describeLaunch(result.launch) }) }
     } catch (e) {
-      if (e instanceof MaterializeError) { reply.status(e.statusCode); return { ok: false, error: e.message, ...(e.launch ? { launch: e.launch } : {}) } }
+      if (e instanceof MaterializeError) { reply.status(e.statusCode); return { ok: false, error: e.message, ...('sure' in e ? { sure: false } : {}), ...(e.launch ? { launch: e.launch } : {}) } }
       reply.status(500); return { ok: false, error: (e as Error)?.message }
     }
   })

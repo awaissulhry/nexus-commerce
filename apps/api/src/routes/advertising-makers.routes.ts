@@ -9,14 +9,18 @@
  *   GET    /advertising/makers/starts/:id        AdsStartDetail
  *   GET    /advertising/makers/starts/key/:key   { progress }: how far the launch of one press is; null when nothing runs
  *   PATCH  /advertising/makers/starts/:id/parts  { parts }: what is there of a campaign that is made piece by piece
+ *   POST   /advertising/makers/starts/:id/finish  a start whose server ended goes on: only what is missing is made (with a key)
  *   GET    /advertising/makers/earns?market=&products=a,b   { items: { [productId]: { earns, soldCents } } }: the part of a sale that is left
  *                                                 before ads, 90 days; a product whose cost is not really known is not in it
  *
- * Nothing here writes to a shop: the launches are `campaign-builder/…`, `blueprints/replicate`, `campaigns/create`,
+ * Only `finish` writes to a shop, as the launch it goes on with. The launches are `campaign-builder/…`, `blueprints/replicate`, `campaigns/create`,
  * `ai-goals/:id/materialize` and `ebay-ads/builder/launch`, each with the key of its press.
  */
 import type { FastifyPluginAsync, FastifyReply } from 'fastify'
 import { breakevenByProduct } from '../services/advertising/ads-target-acos.service.js'
+import type { AdsActor } from '../services/advertising/ads-mutation.service.js'
+import { finishStart } from '../services/advertising/makers/launch.js'
+import { makersMoney } from '../services/advertising/makers/money.js'
 import { DRAFT_BODY, forgetDraft, keepDraft, listDrafts, oneDraft } from '../services/advertising/makers/drafts.js'
 import { listStarts, oneStart, progressOf, setParts, START_PARTS } from '../services/advertising/makers/starts.js'
 import { SavedViewError, savedViewOwner } from '../services/saved-views/persistence.service.js'
@@ -55,6 +59,10 @@ const advertisingMakersRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Params: { id: string } }>('/advertising/makers/starts/:id', money, (request, reply) => answer(reply, async () => {
     const start = await oneStart(request.params.id, viewerOf(request))
     return start ?? reply.code(404).send({ error: 'This start is not there.' })
+  }))
+  app.post<{ Params: { id: string } }>('/advertising/makers/starts/:id/finish', money, (request, reply) => answer(reply, async () => {
+    const out = await finishStart(request.params.id, (viewerOf(request) ?? 'user:anonymous') as AdsActor)
+    return reply.code(out.status).send(out.body)
   }))
   app.patch<{ Params: { id: string }; Body: { parts?: unknown } }>('/advertising/makers/starts/:id/parts', (request, reply) => answer(reply, async () => {
     const parts = START_PARTS.safeParse(request.body?.parts)

@@ -504,7 +504,7 @@ export const ENTRIES: Entry[] = [
   // The page "New campaign" (routes/advertising-makers.routes.ts): the starts of the business and a person's own drafts are
   // reads, ads.view, money keys stripped; keeping a draft and the parts of a start belong to who may make campaigns.
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/makers\/((drafts|starts)(\/[^/]+){0,2}|earns)$/.test(p)),
-  P(F.adsCampaignsManage, (m, p) => !isRead(m) && /^\/api\/advertising\/makers\/(drafts(\/[^/]+)?|starts\/[^/]+\/parts)$/.test(p)),
+  P(F.adsCampaignsManage, (m, p) => !isRead(m) && /^\/api\/advertising\/makers\/(drafts(\/[^/]+)?|starts\/[^/]+\/(parts|finish))$/.test(p)),
   // Stopping a change that still waits (services/advertising/stop-writes.ts): who made it may stop it, so seeing the ads opens
   // the door; the service itself refuses somebody else's change without a right that could make it (`not_yours`).
   P(F.adsView, (m, p) => (m === 'POST' && p === '/api/advertising/mutations/stop') || (m === 'DELETE' && /^\/api\/advertising\/mutations\/[^/]+$/.test(p))),

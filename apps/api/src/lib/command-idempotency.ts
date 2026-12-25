@@ -72,6 +72,7 @@ const COMMAND_SCOPES: Record<string, string> = {
   // instead of building the campaigns a second time.
   '/api/advertising/campaign-builder/sp-super-wizard/launch': 'ads-spw-launch',
   '/api/advertising/campaign-builder/single/launch': 'ads-single-launch',
+  '/api/advertising/makers/starts/:id/finish': 'ads-start-finish',
   '/api/advertising/blueprints/replicate': 'ads-replicate',
   '/api/advertising/ai-goals': 'ads-goal-create',
   '/api/advertising/ai-goals/:id/materialize': 'ads-goal-materialize',

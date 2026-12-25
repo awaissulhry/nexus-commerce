@@ -266,6 +266,8 @@ describe('the API’s command receipts', () => {
       '/api/advertising/harvest/apply',
       '/api/advertising/harvest/undo',
       '/api/advertising/keywords/create',
+      // Started before — "Finish it": a start at Amazon that broke off goes on (create/_makers/useLaunch, sendLaunch).
+      '/api/advertising/makers/starts/:id/finish',
       '/api/advertising/negative-keywords',
       '/api/advertising/negative-targets/create',
       '/api/advertising/product-ads/create',
