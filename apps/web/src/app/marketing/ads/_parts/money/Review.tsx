@@ -4,12 +4,14 @@
  * "Look and save": what goes, line by line, before the click; then what the server said about each line. `send` answers per
  * line; what was refused stands with its reason and the window stays open for it. `back` takes back what went.
  */
-import { useRef, useState, type ComponentProps } from 'react'
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { ReviewChangesModal, type ReviewResult } from '@/design-system/patterns'
 
 export type Results = Record<string, ReviewResult>
 type Pass = Omit<ComponentProps<typeof ReviewChangesModal>, 'open' | 'state' | 'onSave' | 'onUndo' | 'undoing' | 'onClose' | 'onDone'>
-export function Review({ send, back, backLabel, onClose, onSent, ...pass }: Pass & {
+export function Review({ send, atOnce, back, backLabel, onClose, onSent, ...pass }: Pass & {
+  /** The window before it has shown every line already and its button said "Send": it goes now, and here stands the answer. */
+  atOnce?: boolean
   send: () => Promise<Results>
   /** Take back what went; null or absent: there is no way back from here. */
   back?: ((went: string[]) => Promise<Results>) | null
@@ -29,6 +31,8 @@ export function Review({ send, back, backLabel, onClose, onSent, ...pass }: Pass
     const r = await send()
     setResults(r); setBusy(false); onSent?.(r)
   }
+  const first = useRef(save)
+  useEffect(() => { if (atOnce) void first.current() }, [atOnce]) // `once`: never sent a second time
   const went = Object.entries(results ?? {}).filter(([, r]) => r.ok).map(([id]) => id)
   const undo = async () => {
     setBusy(true)

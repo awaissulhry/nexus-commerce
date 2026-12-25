@@ -177,6 +177,8 @@
   .ads-m-table td[data-align='right'] { overflow-wrap: normal; }
   .ads-m-table .ads-m-name { contain: inline-size; }
 }
+/* A tag that says a whole sentence (what the shop answered) is read to its end. */
+.nds-review .nds-tag, .ads-m-table .nds-tag { max-width: 100%; height: auto; border-radius: var(--nds-radius-md); white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .ads-m-swap { display: inline-grid; justify-items: center; }
 .ads-m-swap > * { grid-area: 1 / 1; }
 .ads-m-swap > [data-off] { visibility: hidden; }
