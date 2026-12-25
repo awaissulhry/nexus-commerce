@@ -162,6 +162,10 @@
       "types": "./dist/ads-top-bar.d.ts",
       "default": "./dist/ads-top-bar.js"
     },
+    "./ads-makers": {
+      "types": "./dist/ads-makers.d.ts",
+      "default": "./dist/ads-makers.js"
+    },
     "./ads-manager": {
       "types": "./dist/ads-manager.d.ts",
       "default": "./dist/ads-manager.js"

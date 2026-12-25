@@ -1,0 +1,26 @@
+/* "Change many with Excel": three steps beside each other, the picture of a sheet, and lines with more than one change. */
+.xl-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-16); align-items: stretch; }
+.xl-steps > .ads-card { container-type: inline-size; min-width: 0; }
+@media (max-width: 1000px) { .xl-steps { grid-template-columns: minmax(0, 1fr); } }
+.xl-end { margin-top: auto; }
+.xl-three { --least: 92px; }
+.xl-kinds { row-gap: var(--nds-space-6); }
+.xl-know { display: flex; flex-direction: column; gap: var(--nds-space-8); margin: 0; padding: 0; list-style: none; }
+.xl-know b { color: var(--nds-text-strong); }
+.xl-pic { display: flex; gap: var(--nds-space-10); padding: var(--nds-space-10); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); color: var(--nds-success); }
+.xl-pic > svg { flex: none; }
+.xl-pic .g { display: grid; flex: 1; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; min-width: 0; border: 1px solid var(--nds-border); background: var(--nds-border); }
+.xl-pic .g > span { min-width: 0; padding: 3px 7px; background: var(--nds-surface); color: var(--nds-text-2); font-size: var(--nds-font-size-xs-plus); overflow-wrap: anywhere; }
+.xl-pic .g > .h { font-weight: var(--nds-font-weight-semibold); }
+.xl-pic .g > .on { background: var(--nds-success-soft); color: var(--nds-text-strong); font-weight: var(--nds-font-weight-semibold); }
+@container (max-width: 280px) { .xl-pic > svg { display: none; } }
+.xl-paste { padding-top: var(--nds-space-8); }
+.xl-name { min-width: 0; overflow-wrap: anywhere; }
+.xl-each { display: inline-flex; flex-direction: column; gap: var(--nds-space-4); }
+.xl-num { font-variant-numeric: tabular-nums; }
+.xl-num .xl-each > span { white-space: nowrap; }
+.xl-big { color: var(--nds-danger-strong, var(--nds-danger)); }
+.xl-yes { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nds-space-6); padding: var(--nds-space-6) 0; }
+.xl-stayed { gap: var(--nds-space-8); }
+.ads-check.bad { color: var(--nds-danger-strong, var(--nds-danger)); }
+.ads-check.bad svg { color: var(--nds-danger); }

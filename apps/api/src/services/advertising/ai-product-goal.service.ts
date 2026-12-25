@@ -104,6 +104,37 @@ export async function createProductGoal(input: ProductGoalInput) {
   })
 }
 
+export interface GoalChange { name?: unknown; aiTarget?: unknown; targetAcosPct?: unknown; bidMinCents?: unknown; bidMaxCents?: unknown; mode?: unknown }
+/**
+ * What a person changes in a goal that runs: its name, what they want, the target and the limits of the bids, and whether it
+ * asks them. The goal and its plan change together, by the rule a launch sets the plan by (planGoalScaffold); the money of the
+ * plan, its campaigns and its two rules stay as they are. Nothing goes to Amazon. "By itself" is not opened here: a plan that
+ * runs like that keeps it when no mode is asked.
+ */
+export async function changeProductGoal(id: string, b: GoalChange) {
+  const g = await prisma.adProductGoal.findFirst({ where: { id, status: { not: 'ARCHIVED' } } })
+  if (!g) return null
+  const { planGoalScaffold } = await import('./ai-goal-materialize.service.js')
+  const has = (k: keyof GoalChange) => b[k] !== undefined, int = (k: 'targetAcosPct' | 'bidMinCents' | 'bidMaxCents', lo: number, hi: number, was: number | null): number | null => {
+    if (!has(k)) return was
+    if (b[k] === null) return null
+    const n = Math.round(Number(b[k]))
+    if (!Number.isFinite(n) || n < lo || n > hi) throw new ValidationError(`${k} is a number from ${lo} to ${hi}`)
+    return n
+  }
+  const name = has('name') ? String(b.name ?? '').trim() : g.name
+  if (!name) throw new ValidationError('Goal name is required')
+  if (has('aiTarget') && !(['IMPRESSION', 'SALES', 'ROAS', 'LIQUIDATE', 'RANK'] as unknown[]).includes(b.aiTarget)) throw new ValidationError('aiTarget is not one of the five')
+  if (has('mode') && b.mode !== 'OFF' && b.mode !== 'SUGGEST') throw new ValidationError('mode is OFF or SUGGEST')
+  const next = { name, aiTarget: has('aiTarget') ? String(b.aiTarget) : g.aiTarget, targetAcosPct: int('targetAcosPct', 5, 300, g.targetAcosPct), bidMinCents: int('bidMinCents', 5, 10_000, g.bidMinCents), bidMaxCents: int('bidMaxCents', 10, 20_000, g.bidMaxCents) }
+  if (next.bidMinCents != null && next.bidMaxCents != null && next.bidMaxCents <= next.bidMinCents) throw new ValidationError('The highest bid has to be over the lowest one')
+  const plan = g.planId ? await prisma.autopilotPlan.findUnique({ where: { id: g.planId } }) : null
+  const goal = await prisma.adProductGoal.update({ where: { id }, data: next })
+  if (!plan) return { goal, plan: null }
+  const s = planGoalScaffold({ ...goal, products: (Array.isArray(goal.products) ? goal.products : []) as unknown as GoalProduct[] }), { targetAcosPct, bidMinCents, bidMaxCents, rampPct } = s.guardrails
+  return { goal, plan: await prisma.autopilotPlan.update({ where: { id: plan.id }, data: { name, goal: s.planGoal, guardrails: { ...(plan.guardrails as object), targetAcosPct, bidMinCents, bidMaxCents, rampPct } as object, ...(has('mode') ? { autonomy: String(b.mode) } : {}) } }) }
+}
+
 /** List goals for the dashboard "Goals" table (newest first, non-archived). */
 export async function listProductGoals(opts?: { marketplace?: string | null }) {
   const where: { status: { not: string }; marketplace?: string } = { status: { not: 'ARCHIVED' } }

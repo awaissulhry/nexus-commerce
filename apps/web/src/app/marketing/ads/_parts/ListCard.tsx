@@ -76,6 +76,8 @@ export interface ListCardProps<T extends { id: string }> {
   order?: { current: () => string[] }
   /** The read failed and nothing stands here (`nothing` says why): the count is "Not read", never 0. */
   unread?: boolean
+  /** The page has its own window for a file: the button Export opens that. */
+  onFile?: () => void
   /** Drawn when no row is left. */
   nothing?: ReactNode
   kind?: GridRowKind
@@ -283,9 +285,9 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
         toolbar={
           <GridToolbar wrap count={bulk ? undefined : count} right={bulk ? undefined : <>
             <ToolbarButton icon={<Columns3 size={14} />} label={hidden ? `Columns, ${hidden} more` : 'Columns'} onClick={() => setColumnsOpen(true)} />
-            <Menu align="right" label={<Download size={14} aria-hidden />} triggerProps={{ className: 'nds-btn sm icon', 'aria-label': 'Export' }} items={[
+            {p.onFile ? <ToolbarButton label="Export…" icon={<Download size={14} aria-hidden />} onClick={p.onFile} /> : <Menu align="right" label={<Download size={14} aria-hidden />} triggerProps={{ className: 'nds-btn sm icon', 'aria-label': 'Export' }} items={[
               { id: 'x', label: 'This list, Excel', onSelect: () => file('xlsx') }, { id: 'c', label: 'This list, CSV', onSelect: () => file('csv') }, { id: 'a', label: 'With all columns, Excel', onSelect: () => file('all') },
-            ]} />
+            ]} />}
             {p.actions}
           </>}>
             {bulk

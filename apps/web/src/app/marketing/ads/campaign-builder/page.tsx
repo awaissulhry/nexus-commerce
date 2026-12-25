@@ -1,7 +1,8 @@
-/** Campaign Builder (type chooser) — Helium 10 Ads match. */
-import { CampaignBuilder } from './CampaignBuilder'
+/** The chooser of the campaign builders is the page “New campaign & Excel” now. */
+import { movedTo, type OldQuery } from '../_shared/movedTo'
 
 export const dynamic = 'force-dynamic'
-export default function CampaignBuilderPage() {
-  return <CampaignBuilder />
+
+export default async function Page({ searchParams }: { searchParams: OldQuery }) {
+  return movedTo('/marketing/ads/create', searchParams)
 }

@@ -3,54 +3,24 @@
  * request that Nexus approves and carries out some seconds later (`_shared/harvestApi.ts`), so it can be stopped until then; the
  * block where a search was found is written only after its keyword stands at Amazon. Nothing here throws.
  */
-import { stopChange, type Stopped } from '../../../_parts/stopChange'
-import { byPress, queuedIn } from '../../../_parts/press'
-import { stopAtOf, type Queued } from '../../../_parts/stopTime'
+import { byPress } from '../../../_parts/press'
 import { decideAsks } from '../../_rules/ruleApi'
-import { applyHarvest, decideWaiting, previewHarvest, skipTerms, takeBackApproval, undoHarvests, unskipTerms, type Sent } from '../_shared/harvestApi'
-import type { DecideAnswer, HarvestTo, PreviewAnswer, PreviewBody, RequestAnswer, SkipAnswer, SkipDays } from '../_shared/types'
+import { answered, requested, stopWith } from '../../_searches/requests'
+import type { Answer, RowSaid } from '../../_searches/useActs'
+import { applyHarvest, decideWaiting, previewHarvest, skipTerms, undoHarvests, unskipTerms, type Sent } from '../_shared/harvestApi'
+import type { HarvestTo, PreviewAnswer, PreviewBody, RequestAnswer, SkipAnswer, SkipDays } from '../_shared/types'
 import { takeBack } from '../harvest-to/harvestToApi'
 import { questions, skipAgain, type Row } from './searchModel'
 
-/** What can be stopped, and the rows it stops: one request can hold many searches. */
-export interface Stop extends Queued { rows: string[] }
-export interface RowSaid { ok: boolean; words: string }
-export interface Answer {
-  rows: Record<string, RowSaid>
-  /** What can still be stopped, and until when. `queueId` names the way (`stopOne`). */
-  queued: Stop[]
-  /** Requests that wait for the code of an authenticator app before they go. */
-  codes: string[]
-  /** The answer was lost, and the server had the press already. */
-  known?: true
-}
-/** The server asks for the approver's code (it does not since October, but it may again). */
-const CODE = new Set(['mfa_required', 'mfa_invalid'])
+export type { Answer, RowSaid, Stop } from '../../_searches/useActs'
 const NO_ANSWER = 'No answer for this one'
 /** The routes take this many at once. */
 const MAX = { decide: 200, undo: 200, skip: 5000 }
 const parts = <T,>(list: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size))
 const all = (rows: readonly { id: string }[], said: RowSaid): Record<string, RowSaid> => Object.fromEntries(rows.map((r) => [r.id, said]))
 
-/**
- * How a thing is stopped, written before its id: a yes waits again after it (`ask:`), what a person started by hand is gone
- * (`own:`), a change that already stands in the queue leaves it (`queue:`).
- */
-export async function stopOne(id: string): Promise<Stopped> {
-  const at = id.indexOf(':'), way = id.slice(0, at), of = id.slice(at + 1)
-  if (way === 'queue') return stopChange(of)
-  const out = way === 'own' ? await takeBack(of, 'scheduled') : await takeBackApproval(of)
-  if (out.ok) return { ok: true, sent: false, words: way === 'own' ? 'Stopped. Nothing was sent' : 'Stopped. It waits for you again' }
-  const late = /too late|already (executing|executed|applied|done)|going to Amazon/i.test(out.words)
-  return { ok: false, sent: late, words: late ? 'Too late to stop it: Amazon gets it now' : out.words }
-}
-
-/** What an approved request says: on its way until then, or why not. */
-function requested(way: 'own' | 'ask', id: string, a: { ok: boolean; executeAfter?: string | null; error?: string; code?: string }): { said: RowSaid; queued: Queued[]; code: boolean } {
-  if (a.ok) { const at = stopAtOf(a.executeAfter); return { said: { ok: true, words: 'On its way' }, queued: at ? [{ queueId: `${way}:${id}`, stopAt: at }] : [], code: false } }
-  const code = !!a.code && CODE.has(a.code)
-  return { said: { ok: false, words: code ? 'It waits for the code of your authenticator app' : a.error ?? 'Not approved' }, queued: [], code }
-}
+/** How a thing is stopped, by the word before its id (`_searches/requests.ts`). */
+export const stopOne = stopWith((id) => takeBack(id, 'scheduled'))
 export const ofRequest = (rows: readonly { id: string }[], out: Sent<RequestAnswer>): Answer => {
   if (!out.ok) return { rows: all(rows, { ok: false, words: out.words }), queued: [], codes: [] }
   const r = requested('own', out.data.changeSetId, out.data.status === 'queued' ? { ok: false, ...out.data.approve } : { ok: true, executeAfter: out.data.executeAfter })
@@ -88,12 +58,7 @@ export async function decideRows(rows: readonly Row[], yes: boolean): Promise<An
   out.queued = byPress(out.queued, (x, y) => ({ ...x, rows: [...new Set([...x.rows, ...y.rows])] }))
   return out
 }
-/** One question's answer. The yes to a rule's question goes at once, or waits its seconds when the server names what it queued. */
-export function answered(a: DecideAnswer['results'][number], yes: boolean): { known?: true; said: RowSaid; queued: Queued[]; code: boolean } {
-  if (a.ok && !yes) return { said: { ok: true, words: 'No, saved' }, queued: [], code: false }
-  if (a.ok && a.queued) return { said: { ok: true, words: a.known ?? 'On its way' }, ...(a.known ? { known: true as const } : {}), queued: (a.queue ? [a.queue] : a.queued.flatMap((q) => queuedIn(a.press ?? null, q) ?? [])).map((q) => ({ ...q, queueId: `queue:${q.queueId}` })), code: false }
-  return requested('ask', a.approvalId, a)
-}
+export { answered }
 /** A no that is taken back: only a rule's question can wait again, a closed request cannot. */
 export async function askAgain(rows: readonly Row[]): Promise<Record<string, RowSaid>> {
   const mine = rows.filter((r) => r.c.waiting?.kind === 'rule-ask'), out = await decideAsks(mine.map((r) => ({ id: r.c.waiting!.approvalId, kind: 'restore' as const })))

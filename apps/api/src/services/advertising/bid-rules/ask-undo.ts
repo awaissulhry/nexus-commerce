@@ -24,7 +24,7 @@
  */
 import prisma from '../../../db.js'
 import { expiryWindowMs } from '../ads-suggestions.service.js'
-import { ARCHIVED_ADS_DOMAIN, isBidRule } from './pure.js'
+import { ARCHIVED_ADS_DOMAIN, changesBids } from './pure.js'
 import { BRAIN_ROW_ID, ruleActors } from './read.js'
 
 export interface AskUndoResult {
@@ -146,7 +146,7 @@ async function reopen(a: Ask, rule: Rule, now: Date): Promise<{ reopened: boolea
 export async function undoApprovedAsks(ruleId: string, suggestionIds: readonly string[], person: string, opts: { now?: Date } = {}): Promise<AskUndoOutcome> {
   if (ruleId === BRAIN_ROW_ID) return { error: 'The brain asks nothing: it has no approved asks to undo.', status: 400 }
   const rule = await prisma.automationRule.findUnique({ where: { id: ruleId }, select: { id: true, name: true, domain: true, actions: true } })
-  if (!rule || (rule.domain !== 'advertising' && rule.domain !== ARCHIVED_ADS_DOMAIN) || !isBidRule(rule.actions)) {
+  if (!rule || (rule.domain !== 'advertising' && rule.domain !== ARCHIVED_ADS_DOMAIN) || !changesBids(rule.actions)) {
     return { error: `No bid rule ${ruleId} in this business.`, status: 404 }
   }
   const ids = [...new Set(suggestionIds)]

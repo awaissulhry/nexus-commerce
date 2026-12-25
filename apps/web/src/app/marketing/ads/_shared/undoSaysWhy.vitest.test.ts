@@ -8,9 +8,11 @@ describe('an Undo or a rollback some rows of which changed since says so (the an
   const ads = join(__dirname, '..')
   const src = (file: string) => readFileSync(join(ads, file), 'utf8')
   it('the keyword tracker\'s Undo, the Suggestions Undo, the bulk-sheet rollback, the rule run rollback', () => {
-    expect(src('rules-automation/keyword-tracker/ChangeLog.tsx')).toContain("${b.changedSince && b.reason ? ` ${b.reason}` : ''}")
+    expect(src('rules-automation/keyword-tracker/rankApi.ts')).toContain("${b.changedSince && b.reason ? ` ${b.reason}` : ''}")
     expect(src('_today/back.ts')).toContain('return { why: notBack(status, got, shop), body: got }')
-    expect(src('bulk/BulkClient.tsx')).toContain('toast(body.changedSince || body.failed')
+    // A file of Excel: only a whole way back is "Done"; the reason of the server stands beside what went back.
+    expect(src('create/excel/useFile.ts')).toContain('(b.reversed ?? 0) > 0 && !b.failed && !b.changedSince')
+    expect(src('create/excel/useFile.ts')).toContain("[b.summary, b.reason].filter(Boolean).join('. ')")
     expect(src('rules-automation/tabs/RuleListTab.tsx')).toContain("{done.changedSince && done.reason ? ` · ${done.reason}` : ''}")
     expect(src('rules-automation/_rules/ruleApi.ts')).toContain("${b.changedSince && b.reason ? ` · ${b.reason}` : ''}")
   })

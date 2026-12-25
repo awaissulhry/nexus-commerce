@@ -125,7 +125,7 @@ function List(p: SearchesListProps & { kind: ReturnType<typeof kindOf>; land: bo
 
   // ── the columns ──
   const cols = useMemo<ColDef<Line>[]>(() => {
-    const all = lines ?? [], num = (o: Partial<ColDef<Line>>): ColDef<Line> => ({ type: 'rightAligned', cellClass: 'nds-ag-cell', ...o }), m = (l?: Line) => l?.r.c.metrics
+    const all = lines ?? [], num = (o: Partial<ColDef<Line>>): ColDef<Line> => ({ type: 'rightAligned', ...(o.cellRenderer ? { cellClass: 'nds-ag-cell' } : {}), ...o }), m = (l?: Line) => l?.r.c.metrics
     const wide = (min: number, of: (l: Line) => Array<string | null>, more?: number) => fitWidth(all.flatMap(of), { min, more })
     return ([
       { colId: 'term', headerName: 'Search', flex: 1, minWidth: past ? 200 : 232, valueGetter: (x) => x.data && nameOf(x.data.r.c), cellRenderer: ({ data: l, api }: Cell) => { const c = l.r.c, first = c.sources[0]; if (!api) return <span className="ads-h-card"><ChannelMark channel="amazon" size={16} /><span>{nameOf(c)} {!past && <HowTag role={first?.role} />}</span></span>; return <span className="ads-h-q"><ChannelMark channel="amazon" size={16} /><span className="t"><span className="n">{isPage(c) && <span className="pre">Page</span>}<b>{termOf(c)}</b>{!past && <HowTag role={first?.role} />}</span>{first ? <em><i>{first.campaign.name}</i>{c.sources.length > 1 && <span>+{c.sources.length - 1}</span>}</em> : <em>Not found in the last days</em>}</span></span> } },

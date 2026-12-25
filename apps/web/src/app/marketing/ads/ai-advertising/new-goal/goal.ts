@@ -1,0 +1,128 @@
+/**
+ * An AI goal: which products, what the person wants, what it may cost, words to begin with. What the form holds, what is sent
+ * (`ai-goals`, then `ai-goals/:id/materialize`), and what a goal that runs can still change. Pure.
+ */
+import type { AdsStartAt } from '@nexus/shared/ads-makers'
+import { readNumber, unitsOf } from '../../campaigns/_manager/format'
+import type { PlaceFormPart } from '../../create/_makers/common'
+import { amount, bidWhy, dayWhy, type Product, type Stop } from '../../create/_makers/plans'
+
+export type Aim = 'earn' | 'balance' | 'grow' | 'seen' | 'sellout' | 'top'
+/**
+ * `keep`: this part of what a sale earns stays with the person. `up`: the plan works at so many times the target while the aim
+ * runs (autopilot presets). `plain`: the target when Nexus does not know what a sale earns.
+ */
+export const AIMS: Readonly<Record<Aim, { api: string; name: string; says: string; keep: number; up: number; plain: number; find: [number, number] }>> = {
+  earn: { api: 'ROAS', name: 'Earn', says: 'Fewer orders, but you keep more of each one.', keep: 0.35, up: 1, plain: 20, find: [3, 30] },
+  balance: { api: 'SALES', name: 'Balance', says: 'More orders, and still money left on each one.', keep: 0.2, up: 1, plain: 30, find: [2, 20] },
+  grow: { api: 'SALES', name: 'Grow', says: 'As many orders as you can get without losing money.', keep: 0.05, up: 1, plain: 40, find: [2, 20] },
+  seen: { api: 'IMPRESSION', name: 'Be seen', says: 'Many people see a new product. It costs more than it earns at first.', keep: 0.2, up: 1.6, plain: 30, find: [1, 10] },
+  sellout: { api: 'LIQUIDATE', name: 'Sell out', says: 'Old stock goes. The ads may cost more than an order leaves.', keep: 0.2, up: 2.5, plain: 30, find: [1, 10] },
+  top: { api: 'RANK', name: 'Own the top', says: 'Hold the first place in the search. Today it works like Balance.', keep: 0.2, up: 1, plain: 30, find: [2, 20] },
+}
+export const MAIN: readonly Aim[] = ['earn', 'balance', 'grow'], SPECIAL: readonly Aim[] = ['seen', 'sellout', 'top']
+/** The target of an aim, from 5 to 300: a part of what a sale earns, or a plain number. */
+export const targetFor = (a: Aim, earns: number | null): number => (earns == null ? AIMS[a].plain : Math.min(300, Math.max(5, Math.round(earns * 100 * (1 - AIMS[a].keep)))))
+
+export interface GoalForm extends PlaceFormPart {
+  aim: Aim
+  /** '' = it follows the aim and what a sale earns. */
+  acos: string
+  least: string; most: string
+  /** By product. */
+  budgets: Record<string, string>
+  shared: boolean; total: string
+  words: string[]; not: string[]; targets: string[]; away: string[]
+  ask: boolean; startAt: AdsStartAt
+  /** The goal that is kept already for exactly these settings: a second press builds its campaigns, not a second goal. */
+  kept: { id: string; of: string } | null
+}
+export const goalStart = (): GoalForm => ({ market: '', group: '', portfolio: '', products: [], aim: 'balance', acos: '', least: '', most: '', budgets: {}, shared: false, total: '', words: [], not: [], targets: [], away: [], ask: true, startAt: 'low', kept: null })
+export const MOST = 10
+export const acosOf = (f: Pick<GoalForm, 'acos' | 'aim'>, earns: number | null): number | null => (f.acos.trim() ? readNumber(f.acos) : targetFor(f.aim, earns))
+export const dayOf = (f: GoalForm, currency: string): number => { const c = (v: string | undefined) => Math.round((amount(v ?? '') ?? 0) * unitsOf(currency)); return f.shared ? c(f.total) : f.products.reduce((a, p) => a + c(f.budgets[p.id]), 0) }
+
+export function goalBody(f: GoalForm, earns: number | null, currency: string) {
+  const cents = (v: string) => { const n = amount(v); return n == null ? null : Math.round(n * unitsOf(currency)) }, asins = (l: readonly string[]) => l.map((x) => x.trim().toUpperCase())
+  return {
+    name: f.group.trim(), aiTarget: AIMS[f.aim].api, budgetMode: f.shared ? 'SHARED' : 'STRICT', advancedAllocation: false, totalBudgetCents: f.shared ? cents(f.total) ?? 0 : null,
+    products: f.products.map((p) => ({ productId: p.id, asin: p.asin, sku: p.sku, name: p.name, imageUrl: p.imageUrl, budgetCents: cents(f.budgets[p.id] ?? '') ?? 0 })),
+    seedKeywords: f.words, excludeKeywords: f.not, productTargets: asins(f.targets), excludeAsins: asins(f.away), portfolioId: f.portfolio || null, marketplace: f.market || null, targetAcosPct: Math.round(acosOf(f, earns) ?? 0) || null, bidMinCents: cents(f.least), bidMaxCents: cents(f.most),
+  }
+}
+const ASIN = /^B0[A-Z0-9]{8}$/i
+/** What can be said about the numbers that a goal can still change after its start. */
+export function limitStops(f: Pick<GoalForm, 'group' | 'aim' | 'acos' | 'least' | 'most'>, currency: string): Stop[] {
+  const out: Stop[] = [], a = f.acos.trim() ? readNumber(f.acos) : 30, least = readNumber(f.least), most = readNumber(f.most)
+  if (!f.group.trim()) out.push({ id: 'group', step: 'what', words: 'Give the goal a name first' })
+  if (a == null || a < 5 || a > 300) out.push({ id: 'acos', step: 'goal', words: 'The target ACoS is a number from 5 to 300' })
+  if (f.least.trim() && bidWhy(f.least, currency, 0.05)) out.push({ id: 'least', step: 'goal', words: `The lowest bid: ${bidWhy(f.least, currency, 0.05)!.toLowerCase()}` })
+  if (f.most.trim() && bidWhy(f.most, currency, 0.1)) out.push({ id: 'most', step: 'goal', words: `The highest bid: ${bidWhy(f.most, currency, 0.1)!.toLowerCase()}` })
+  else if (most != null && most <= (f.least.trim() ? least ?? 0 : 0.05)) out.push({ id: 'most', step: 'goal', words: 'The highest bid has to be over the lowest one' })
+  return out
+}
+export function goalStops(f: GoalForm, currency: string): Stop[] {
+  const out: Stop[] = []
+  if (!f.products.length) out.push({ id: 'products', step: 'what', words: 'Add a product first' })
+  if (!f.market) out.push({ id: 'market', step: 'what', words: 'Pick a market' })
+  out.push(...limitStops(f, currency))
+  if (f.products.length && f.shared && dayWhy(f.total, currency)) out.push({ id: 'total', step: 'money', words: `The budget for all: ${dayWhy(f.total, currency)!.toLowerCase()}` })
+  const low = f.shared ? [] : f.products.filter((p) => dayWhy(f.budgets[p.id] ?? '', currency))
+  if (low.length) out.push({ id: 'budgets', step: 'what', words: low.length === 1 ? `The budget of ${low[0]!.name || low[0]!.sku}: ${dayWhy(f.budgets[low[0]!.id] ?? '', currency)!.toLowerCase()}` : `${low.length} products have no right budget: ${dayWhy('', currency)!.toLowerCase()}` })
+  const odd = [...f.targets, ...f.away].filter((a) => !ASIN.test(a.trim()))
+  if (odd.length) out.push({ id: 'asins', step: 'words', words: `This is no product number of Amazon: ${odd.slice(0, 3).join(', ')}` })
+  return out
+}
+
+// ── what comes from the server ───────────────────────────────────────────────
+
+export interface Planned { setLabel: string; role: 'AUTO' | 'RESEARCH' | 'PERF' | 'PAT'; name: string; budgetCents: number; seeds: Array<{ text: string; bidCents: number }>; autoGroups: Array<{ key: string; bidEur: number }>; productTargets: string[]; negativeKeywords: Array<{ text: string }>; negativeAsins: string[] }
+export interface Scaffold { campaigns: Planned[]; rules: Array<{ kind: string; name: string }>; guardrails: { targetAcosPct: number; bidMinCents: number; bidMaxCents: number }; totalDailyBudgetCents: number; warnings: string[] }
+export const ROLE: Readonly<Record<Planned['role'], { name: string; says: string }>> = { AUTO: { name: 'Finder', says: 'Amazon picks the searches' }, RESEARCH: { name: 'Research', says: 'Wide words, to find new ones' }, PERF: { name: 'Winners', says: 'Exact words, and all that sell later' }, PAT: { name: 'Products', says: 'Pages of others' } }
+/** The campaigns by their role: how many sets, and what they cost together. */
+export function byRole(s: Scaffold | null): Array<{ role: Planned['role']; sets: number; cents: number; n: number }> {
+  const out = new Map<Planned['role'], { role: Planned['role']; sets: number; cents: number; n: number }>()
+  for (const c of s?.campaigns ?? []) { const x = out.get(c.role) ?? { role: c.role, sets: 0, cents: 0, n: c.role === 'PAT' ? c.productTargets.length : c.seeds.length }; x.sets++; x.cents += c.budgetCents; out.set(c.role, x) }
+  return [...out.values()]
+}
+/** Pages of others and everything without a number of its own begin at this bid (cents; the server's own start bid). */
+export const PLAIN_BID = 75
+/** The bids a goal begins with that are above its highest bid: the limit holds what Nexus changes, not the start. Null: none. */
+export function overMost(s: Scaffold | null, currency: string): { n: number; top: number; most: number } | null {
+  if (!s) return null
+  const most = s.guardrails.bidMaxCents, bids = new Map<string, number>()
+  for (const c of s.campaigns) { for (const w of c.seeds) bids.set(`w:${w.text}`, w.bidCents); for (const g of c.autoGroups) bids.set(`g:${c.name}:${g.key}`, Math.round(g.bidEur * unitsOf(currency))); for (const p of c.productTargets) bids.set(`p:${p}`, PLAIN_BID) }
+  const over = [...bids.values()].filter((b) => b > most)
+  return over.length ? { n: over.length, top: Math.max(...over), most } : null
+}
+/**
+ * What becomes of them. Nexus looks at a bid again after a first order, or after 15 clicks without one (autopilot/modules.ts
+ * decideBid), and what it proposes then is inside the limit; on "Ask me" that waits for the yes, on "Off" nobody looks.
+ */
+export const overSays = (f: Pick<GoalForm, 'ask' | 'startAt'>): string => [
+  f.startAt === 'low' && 'They wait at the very low bid now, and come when you press “Raise the bids”.',
+  f.ask ? 'Nexus proposes a lower bid after the first order, or after 15 clicks without one. Nothing comes down before your yes.' : 'On “Off” they stay there until you change them.', 'To begin lower, change the bids in the Ad Manager after the start.',
+].filter(Boolean).join(' ')
+export interface IdeaBudget { asin: string; hasHistory: boolean; daysWithSpend: number; windowDays: number; lowCents: number; highCents: number }
+/** Budgets that nobody wrote yet begin with the low end of the idea. */
+export const fillBudgets = (f: GoalForm, ideas: readonly IdeaBudget[], currency: string): Record<string, string> | null => {
+  const by = new Map(ideas.map((b) => [b.asin, b])), more = f.products.flatMap((p) => { const b = by.get(p.asin); return b && f.budgets[p.id] === undefined ? [[p.id, (b.lowCents / unitsOf(currency)).toFixed(2)]] : [] })
+  return more.length ? { ...f.budgets, ...Object.fromEntries(more) } : null
+}
+
+// ── a goal that is there ─────────────────────────────────────────────────────
+
+export interface WireGoal { id: string; name: string; aiTarget: string; budgetMode: string; totalBudgetCents: number | null; products: Array<{ productId?: string; asin?: string; sku?: string; name?: string; imageUrl?: string | null; budgetCents?: number | null }>; seedKeywords: string[]; excludeKeywords: string[]; productTargets: string[]; excludeAsins: string[]; marketplace: string | null; portfolioId: string | null; targetAcosPct: number | null; bidMinCents: number | null; bidMaxCents: number | null; status: string }
+export interface WireDetail { goal: WireGoal; campaigns: Array<{ id: string; role: string; name: string; dailyBudgetCents: number }>; plan: { id: string; autonomy: string; enabled: boolean } | null }
+export function fromGoal(d: WireDetail, currency: string): GoalForm {
+  const g = d.goal, text = (c: number | null | undefined) => (c == null ? '' : (c / unitsOf(currency)).toFixed(2)), products = (g.products ?? []).map((p, i): Product => ({ id: p.productId ?? p.asin ?? `p${i}`, name: p.name ?? '', sku: p.sku ?? '', asin: p.asin ?? '', imageUrl: p.imageUrl ?? null, parentId: null, stock: null }))
+  return { ...goalStart(), market: g.marketplace ?? '', group: g.name, portfolio: g.portfolioId ?? '', products, aim: (Object.keys(AIMS) as Aim[]).find((a) => AIMS[a].api === g.aiTarget) ?? 'balance', acos: g.targetAcosPct == null ? '30' : String(g.targetAcosPct), least: text(g.bidMinCents), most: text(g.bidMaxCents), budgets: Object.fromEntries(products.map((p, i) => [p.id, text(g.products[i]!.budgetCents)])), shared: g.budgetMode === 'SHARED', total: text(g.totalBudgetCents), words: g.seedKeywords ?? [], not: g.excludeKeywords ?? [], targets: g.productTargets ?? [], away: g.excludeAsins ?? [], ask: !!d.plan && d.plan.enabled && d.plan.autonomy !== 'OFF' }
+}
+/** Only what is different goes to the server. `ask` undefined: the goal runs by itself, and stays so. */
+export function changesOf(was: GoalForm, now: GoalForm, currency: string): Record<string, unknown> {
+  const c = (v: string) => { const n = amount(v); return n == null ? null : Math.round(n * unitsOf(currency)) }
+  return {
+    ...(was.group.trim() !== now.group.trim() ? { name: now.group.trim() } : {}), ...(AIMS[was.aim].api !== AIMS[now.aim].api ? { aiTarget: AIMS[now.aim].api } : {}), ...(readNumber(was.acos) !== readNumber(now.acos) ? { targetAcosPct: Math.round(readNumber(now.acos) ?? 30) } : {}),
+    ...(c(was.least) !== c(now.least) ? { bidMinCents: c(now.least) } : {}), ...(c(was.most) !== c(now.most) ? { bidMaxCents: c(now.most) } : {}), ...(was.ask !== now.ask ? { mode: now.ask ? 'SUGGEST' : 'OFF' } : {}),
+  }
+}

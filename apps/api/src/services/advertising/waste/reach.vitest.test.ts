@@ -6,7 +6,7 @@
  * Values are made up (public repo).
  */
 import { describe, expect, it } from 'vitest'
-import { blockedBy, MAX_SOLD, reachBlocks, reachIn, reachOf, reachTotal, stepNegative, type ReachTerm } from './reach.js'
+import { blockedBy, MAX_NAMED, MAX_SOLD, namedOf, reachBlocks, reachIn, reachOf, reachTotal, stepNegative, type ReachTerm } from './reach.js'
 import type { WasteFacts } from './read.js'
 
 const term = (key: string, n: Partial<ReachTerm> = {}): ReachTerm => ({
@@ -49,6 +49,13 @@ describe('blockedBy · reachOf — what one negative would block', () => {
   it('an exact: that term; nothing sold, nothing named', () => {
     const r = reachOf(blockedBy(terms, { text: 'made up gloves cheap', match: 'EXACT' }), 30, 'EUR')
     expect(r).toMatchObject({ terms: 1, spendCents: 300, orders: 0, sold: [] })
+  })
+
+  it('names what it would block: what sold first, then the most spend, at most 8', () => {
+    const named = namedOf(blockedBy(terms, { text: 'made up gloves', match: 'PHRASE' }), (id) => `group ${id}`)
+    expect(named.map((n) => n.text)).toEqual(['made up gloves', 'cheap made up gloves', 'made up gloves cheap'])
+    expect(named[0]).toEqual({ text: 'made up gloves', adGroup: 'group g1', spendCents: 400, orders: 2 })
+    expect(namedOf(Array.from({ length: 12 }, (_, i) => term(`made up ${i}`)), () => '')).toHaveLength(MAX_NAMED)
   })
 
   it('names at most 10 terms that sold, the most orders first', () => {
@@ -120,7 +127,8 @@ describe('reachIn — from the market\'s facts, the rows\' own sums over the pag
 
   it('an ad group negative reads its ad group; a campaign negative every ad group of it; a term blocked already is left out', () => {
     expect(reachIn(f, { campaignId: 'c1', adGroupId: 'g1', level: 'AD_GROUP', text: 'made up gloves', match: 'PHRASE' })!.reach)
-      .toEqual({ windowDays: 60, currency: 'EUR', terms: 2, spendCents: 700, clicks: 10, orders: 1, salesCents: 3000, sold: [{ text: 'made up gloves', orders: 1 }] })
+      .toEqual({ windowDays: 60, currency: 'EUR', terms: 2, spendCents: 700, clicks: 10, orders: 1, salesCents: 3000, sold: [{ text: 'made up gloves', orders: 1 }],
+        named: [{ text: 'made up gloves', adGroup: 'one', spendCents: 400, orders: 1 }, { text: 'made up gloves cheap', adGroup: 'one', spendCents: 300, orders: 0 }] })
     expect(reachIn(f, { campaignId: 'c1', adGroupId: null, level: 'CAMPAIGN', text: 'made up gloves', match: 'PHRASE' })!.reach).toMatchObject({ terms: 3, spendCents: 1200 })
   })
 

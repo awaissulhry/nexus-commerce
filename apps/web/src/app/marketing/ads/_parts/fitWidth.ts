@@ -12,3 +12,5 @@ export function fitWidth(texts: Iterable<string | null | undefined>, { min, max 
   const font = `${weight} ${px}px ${face()}`, longest = [...new Set([...texts].filter((t): t is string => !!t))].sort((a, b) => b.length - a.length).slice(0, 400)
   return Math.min(max, Math.max(min, ...longest.map((t) => Math.ceil(measure(t, font)) + more)))
 }
+/** How wide a tile above a list has to be, so that its number stands in it: with big money fewer tiles stand on one line. */
+export const tileWidth = (tiles: ReadonlyArray<{ value?: unknown }>): number => fitWidth(tiles.map((t) => (typeof t.value === 'string' || typeof t.value === 'number' ? String(t.value) : null)), { min: 150, more: 36, px: 22, weight: 800 })

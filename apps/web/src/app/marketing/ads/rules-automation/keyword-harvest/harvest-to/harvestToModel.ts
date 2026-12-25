@@ -221,8 +221,8 @@ export interface NewCampaignDraft {
 }
 export interface NewPortfolioDraft { name: string; cap: string }
 
-/** The SP Super Wizard's own default daily budget for a new campaign (`campaign-builder/sp-super-wizard/CampaignSetup.tsx`
- *  `DEFAULT_BUDGET = 10`: 10.00 a day). */
+/** The SP Super Wizard's own default daily budget for a new campaign (`create/super-wizard/wizard.ts`):
+ *  10.00 a day. */
 export const WIZARD_DEFAULT_BUDGET_CENTS = 1000
 /** A new campaign's budget is at least this many times its highest start bid, so a day holds a few clicks. */
 export const BUDGET_BIDS = 10

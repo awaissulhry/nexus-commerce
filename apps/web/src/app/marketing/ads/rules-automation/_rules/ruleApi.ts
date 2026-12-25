@@ -56,11 +56,12 @@ export const marketQuery = (market: string) => (market && market !== 'all' ? `ma
 
 /**
  * The rules of the market; the filter bar's lists narrow the clash count only (the page narrows the rules itself).
- * `markets`: several at once; the server then counts what waits inside them.
+ * `markets`: several at once; the server then counts what waits inside them. `family`: the rules of the page Rank & share.
  */
-export async function fetchRules(market: string, lists?: ScopeApi | null, markets?: readonly string[] | null): Promise<BidRulesAnswer> {
+export async function fetchRules(market: string, lists?: ScopeApi | null, markets?: readonly string[] | null, family?: 'rank'): Promise<BidRulesAnswer> {
   const p = addApiParams(new URLSearchParams(marketQuery(market)), lists)
   if (markets?.length) p.set('markets', markets.join(','))
+  if (family) p.set('family', family)
   const q = p.toString()
   return readJson(await fetch(api(`/bid-rules${q ? `?${q}` : ''}`), { cache: 'no-store' }))
 }
@@ -165,7 +166,7 @@ export async function fetchOwners(market: string, campaignIds: readonly string[]
   return out
 }
 
-type AskOp = { id: string; kind: 'apply' | 'dismiss' | 'restore'; resultBidCents?: number }
+export type AskOp = { id: string; kind: 'apply' | 'dismiss' | 'restore'; /** A number of the person's own: a bid, a budget, the % of a place. */ resultBidCents?: number; resultBudgetEur?: number; resultPlacementPct?: number }
 /** One call. A yes waits the seconds of a person, so it can be stopped, all of the call as one press; a no stays in Nexus. */
 async function decideOnce(ops: readonly AskOp[], confirm = false): Promise<Outcome> {
   const body = { ops, ...(confirm ? { confirmOwnLimits: true } : {}) }
@@ -207,12 +208,12 @@ export async function saveMode(id: string, next: BidMode): Promise<Outcome> {
   let stored: StoredRule
   try { stored = await fetchStoredRule(id) } catch (e) { return { ok: false, words: (e as Error).message } }
   let actions: unknown = stored.actions
-  let rollback: { control: 'manual' | 'automate' } | null = null
+  let rollback: { control: 'manual' | 'automate' } | null = null, levelSaved = false
   for (const step of modeSteps(next, actions)) {
     if (step.kind === 'belt') {
       const nextActions = withBelt(actions, step.control)
       const out = await send(`/automation-rules/${encodeURIComponent(id)}`, 'PATCH', { actions: nextActions })
-      if (!out.ok) return out
+      if (!out.ok) return levelSaved ? { ok: false, words: `The mode is saved, but the rule may still work alone: ${out.words}` } : out
       if (step.rollbackOnFail) rollback = { control: step.rollbackOnFail }
       actions = nextActions
     } else {
@@ -221,6 +222,7 @@ export async function saveMode(id: string, next: BidMode): Promise<Outcome> {
         if (rollback) await send(`/automation-rules/${encodeURIComponent(id)}`, 'PATCH', { actions: withBelt(actions, rollback.control) })
         return out
       }
+      levelSaved = true
     }
   }
   return { ok: true, body: { level: LEVEL_OF_MODE[next] } }

@@ -60,6 +60,19 @@ const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
     return detail
   })
 
+  // What a person changes in a goal that is there: the goal and its plan together. Nothing goes to Amazon.
+  fastify.patch('/advertising/ai-goals/:id', async (request, reply) => {
+    const { changeProductGoal, ValidationError } = await import('../services/advertising/ai-product-goal.service.js')
+    try {
+      const changed = await changeProductGoal((request.params as { id: string }).id, (request.body ?? {}) as object)
+      if (!changed) { reply.status(404); return { ok: false, error: 'This goal is not there any more.' } }
+      return { ok: true, ...changed }
+    } catch (e) {
+      if (e instanceof ValidationError) { reply.status(400); return { ok: false, error: e.message } }
+      throw e
+    }
+  })
+
   // AIAD.1 — materialize a goal: campaign scaffold + harvest/negate rules + AutopilotPlan.
   fastify.post('/advertising/ai-goals/:id/materialize', async (request, reply) => {
     const { id } = request.params as { id: string }
@@ -68,9 +81,10 @@ const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
     const raw = request.headers['x-actor-id']
     const signedIn = (request as { authUser?: { id?: string } }).authUser?.id
     const userId = signedIn ? `user:${signedIn}` : typeof raw === 'string' && raw.length > 0 ? `user:${raw}` : undefined
-    const { materializeProductGoal, MaterializeError } = await import('../services/advertising/ai-goal-materialize.service.js')
+    const { MaterializeError } = await import('../services/advertising/ai-goal-materialize.service.js')
+    const { launchGoal } = await import('../services/advertising/makers/launch.js')
     try {
-      const result = await materializeProductGoal(id, userId)
+      const result = await launchGoal(id, userId, (request.body as { startAt?: unknown } | null)?.startAt)
       // W2-A (CC-2) — `ok` only when every campaign of the scaffold is live on Amazon; `launch` says what each one did.
       const { describeLaunch } = await import('../services/advertising/launch-outcome.js')
       return { ...result, ok: result.launch.ok, ...(result.launch.ok ? {} : { error: describeLaunch(result.launch) }) }

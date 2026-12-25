@@ -29,7 +29,7 @@ export type Opening =
   | { kind: 'ad'; line: AdsManagerAdLine; all: AdsManagerAdLine[] }
   | { kind: 'viewSave'; query: string; name?: string }
   | { kind: 'views' }
-  | { kind: 'export' }
+  | { kind: 'export'; /** The Amazon campaigns that are picked now. */ picked?: string[] }
   | { kind: 'copy'; line: AdsManagerCampaignLine }
   | { kind: 'promote'; listings?: string[] }
 
@@ -95,7 +95,7 @@ export function Windows({ opening: o, ...p }: WindowProps & { opening: Opening }
     case 'ad': return <AdWindow {...p} line={o.line} all={o.all} />
     case 'viewSave': return <ViewSaveWindow query={o.query} name={o.name} onClose={p.onClose} />
     case 'views': return <ViewsWindow {...p} />
-    case 'export': return <ExportWindow {...p} />
+    case 'export': return <ExportWindow {...p} picked={o.picked} />
     case 'copy': return <CopyWindow {...p} line={o.line} />
     case 'promote': return <PromoteWindow {...p} listings={o.listings} />
   }

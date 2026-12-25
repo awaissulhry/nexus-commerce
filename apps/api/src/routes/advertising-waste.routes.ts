@@ -80,7 +80,7 @@ import { financialPayloadCopy } from '../lib/auth/field-filter.js'
 import type { ResolvedPermissions } from '../lib/auth/rbac.js'
 import { readHistory } from '../services/advertising/waste/history.js'
 import { viewerNamed } from '../services/advertising/waste/owner.js'
-import { isMoneySort, MAX_PAGE_SIZE, WASTE_MONEY } from '../services/advertising/waste/pure.js'
+import { isMoneySort, MAX_LIST_SIZE, WASTE_MONEY } from '../services/advertising/waste/pure.js'
 import { invalidateWasteFacts, readWasteRowIds, readWasteRows } from '../services/advertising/waste/read.js'
 import { readRowDetail } from '../services/advertising/waste/row.js'
 import { isStoppedMoneySort, readStopped } from '../services/advertising/waste/stopped.js'
@@ -95,6 +95,7 @@ import { setWasteRuleArchived, setWasteRulesMode } from '../services/advertising
 import { STARTERS } from '../services/advertising/waste-rules/pure.js'
 import type { AdsActor } from '../services/advertising/ads-mutation.service.js'
 import { ID_LIST } from '../services/advertising/ads-scope-lists.js'
+import { readProtectedWords } from '../services/advertising/waste/protected-words.js'
 import { readWordDetail, readWordIds, readWords } from '../services/advertising/waste/words.js'
 import { isWordMoneySort, WORD_SHOWS, WORD_SORT_RE } from '../services/advertising/waste/words-pure.js'
 
@@ -147,13 +148,13 @@ const SCOPE = {
 const PAGE = {
   q: z.string().trim().max(200).optional(),
   page: z.coerce.number().int().min(1).max(100_000).optional(),
-  pageSize: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).optional(),
+  pageSize: z.coerce.number().int().min(1).max(MAX_LIST_SIZE).optional(),
 }
 const ROWS_QUERY = z.object({
   ...SCOPE, ...PAGE,
   kind: z.enum(['keyword', 'term', 'all']).default('all'),
   // Step 4 — protected: wasting rows a protected term keeps safe (the Protected tile, totals.protected).
-  show: z.enum(['wasting', 'waiting', 'skipped', 'turned-on', 'clashes', 'protected', 'all']).default('wasting'),
+  show: z.enum(['wasting', 'waiting', 'skipped', 'turned-on', 'clashes', 'protected', 'work', 'all']).default('wasting'),
   owner: z.string().trim().min(1).max(64).optional(),
   sort: z.string().trim().regex(/^-?(spend|clicks|orders|xCpa|text|where|product|owner|state)$/, 'one of spend, clicks, orders, xCpa, text, where, product, owner, state (a leading - for descending)').optional(),
 }).strict()
@@ -457,6 +458,14 @@ const WORD_QUERY = z.object(SCOPE_LISTS).strict()
 /** As the rows: a person who does not see ad spend is never ordered by it (the most terms first instead). */
 const wordSortFor = (request: FastifyRequest, sort: string | undefined) => (sort && isWordMoneySort(sort) && !seesAdSpend(request) ? '-terms' : sort ?? (seesAdSpend(request) ? '-spend' : '-terms'))
 
+/** The window "Protected words": the words, who set them, what was added and removed. No money in it. */
+export async function wasteProtectedRoutes(fastify: FastifyInstance): Promise<void> {
+  fastify.get('/advertising/waste/protected-words', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    return viewerNamed(await readProtectedWords(), request.authUser?.id ?? null)
+  })
+}
+
 /** The Words view's reads (registered by the plugin below). */
 export async function wasteWordsRoutes(fastify: FastifyInstance): Promise<void> {
   fastify.get('/advertising/waste/words', async (request, reply) => {
@@ -504,6 +513,7 @@ const advertisingWasteRoutes: FastifyPluginAsync = async (fastify) => {
   await wasteWriteRoutes(fastify)
   await wasteRulesRoutes(fastify)
   await wasteWordsRoutes(fastify)
+  await wasteProtectedRoutes(fastify)
 }
 
 export default advertisingWasteRoutes
