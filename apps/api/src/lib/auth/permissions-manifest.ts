@@ -510,6 +510,9 @@ export const ENTRIES: Entry[] = [
   // The page "New rule" (routes/advertising-rule-maker.routes.ts): what a rule can be given, and the test of a rule that is
   // not saved (a POST that writes nothing). Reads, ads.view; money keys stripped. Named on their own.
   P(F.adsView, (m, p) => (isRead(m) && p === '/api/advertising/rule-maker/places') || (m.toUpperCase() === 'POST' && p === '/api/advertising/rule-maker/try')),
+  // The Overview (routes/advertising-overview.routes.ts) only reads: ads.view, money keys stripped. A file of it asks for the right to export.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/overview\/(today|movers|profit|days|product|gaps(\/[a-z_]+)?)$/.test(p)),
+  P(F.adsExport, (m, p) => isRead(m) && p === '/api/advertising/overview/export'),
   // The pages Budgets and Placements (routes/advertising-money-pages.routes.ts). Reads: ads.view, money keys stripped (the
   // hours of some campaigns are a POST only because their list is too long for an address). Many budgets, start values,
   // places or bids and a place together: ads.campaigns.manage, as the one-campaign routes (the last one asks ads.bids.edit

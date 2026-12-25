@@ -93,7 +93,7 @@ export async function familyAds(q: Pick<ManagerQuery, 'filters'> & { fresh?: boo
   const known = ebay.filter((e) => e.family)
   const parts = [
     ...(channels.includes('AMAZON') ? [`SELECT c.ch, c.place, COALESCE(m.c1, c.cur) AS cur, c.mu, c.rd, c.st, m.*, ${AD_FAMILY} AS family FROM av m JOIN c_amazon c ON c.id = m.cid JOIN "AdProductAd" a ON a.id = m.id ${AD_FAMILY_JOIN}`] : []),
-    ...(channels.includes('EBAY') ? [`SELECT c.ch, c.place, COALESCE(m.c1, c.cur), c.mu, c.rd, c.st, m.*, e.family FROM av m JOIN c_ebay c ON c.id = m.cid
+    ...(channels.includes('EBAY') ? [`SELECT c.ch, c.place, COALESCE(m.c1, c.cur) AS cur, c.mu, c.rd, c.st, m.*, e.family FROM av m JOIN c_ebay c ON c.id = m.cid
        LEFT JOIN unnest(${sql.p.add(known.map((e) => e.id))}::text[], ${sql.p.add(known.map((e) => e.family))}::text[]) AS e(id, family) ON e.id = m.id`] : []),
   ]
   // A campaign without an ad Nexus knows: its cost belongs to no family.

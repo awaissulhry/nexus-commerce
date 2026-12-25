@@ -170,6 +170,10 @@
       "types": "./dist/ads-month.d.ts",
       "default": "./dist/ads-month.js"
     },
+    "./ads-overview": {
+      "types": "./dist/ads-overview.d.ts",
+      "default": "./dist/ads-overview.js"
+    },
     "./ads-one": {
       "types": "./dist/ads-one.d.ts",
       "default": "./dist/ads-one.js"
