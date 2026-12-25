@@ -292,14 +292,18 @@ function memoryToSave(args: { lowBid?: LowBidWrite | null; remember?: BidMemoryT
 /** What a bid write moved of the row's memories: from, to. */
 export const MEMORIES = ['suppressedFromBidCents', 'baseBidFromCents'] as const
 export type MemoryMoves = Partial<Record<keyof BidMemoryToSave, { was: number | null; set: number }>>
-/** Null: nothing moved, or the write is a stop's, a give-back's or forced: those keep their memories themselves. */
-function memoryMoves(args: { force?: boolean; lowBid?: LowBidWrite | null }, row: { suppressedFromBidCents: number | null; baseBidFromCents: number | null }, data: Record<string, unknown>): MemoryMoves | null {
+/**
+ * Null: nothing moved, or the write is a stop's, a give-back's or forced: those keep their memories themselves. `normal`: the
+ * normal bid it sets. A row with no baseline yet says so (`was: null`): a baseline of that very number is the write's.
+ */
+function memoryMoves(args: { force?: boolean; lowBid?: LowBidWrite | null }, row: { suppressedFromBidCents: number | null; baseBidFromCents: number | null }, data: Record<string, unknown>, normal: number | null | undefined): MemoryMoves | null {
   if (args.force || args.lowBid) return null
   const moves: MemoryMoves = {}
   for (const k of MEMORIES) {
     const set = data[k]
     if (typeof set === 'number' && set !== row[k]) moves[k] = { was: row[k], set }
   }
+  if (normal != null && row.baseBidFromCents == null) moves.baseBidFromCents ??= { was: null, set: normal }
   return Object.keys(moves).length ? moves : null
 }
 /** The bid brain's keyword bids (bid-brain/live-writer.ts). */
@@ -1159,12 +1163,28 @@ export async function putBackRefusedWrite(payload: {
       case 'PORTFOLIO': n = (await db.amazonAdsPortfolio.updateMany({ where: where as Prisma.AmazonAdsPortfolioWhereInput, data: data as Prisma.AmazonAdsPortfolioUpdateManyMutationInput })).count; break
     }
     ;(n > 0 ? out.restored : out.kept).push(c.field)
+    if (n > 0 && opts.queueId && !opts.tx && (c.field === 'bid' || c.field === 'defaultBid')) await baselineBack(payload, c.field, opts.queueId)
     // Negative Targeting (review S4) — the pause never reached Amazon: the hold it set ends with it.
     if (n > 0 && payload.entityType === 'AD_TARGET' && c.field === 'status' && newValue === 'PAUSED' && oldValue === 'ENABLED') {
       await endHoldOfUnsentPause(payload.entityId, opts.queueId ?? null, db)
     }
   }
   return out
+}
+
+/**
+ * A bid that was never taken is no normal bid either: the baseline of an hour that had followed it is again what it was before
+ * (a person's bid set inside a +20 % hour and refused came back after the hour). Not a baseline an engine saved with its own
+ * bid (`was` null, no person): its hour is still on, and asks again from it.
+ */
+async function baselineBack(payload: { entityType: string; entityId: string }, field: string, queueId: string): Promise<void> {
+  const row = await prisma.outboundSyncQueue.findUnique({ where: { id: queueId }, select: { payload: true } })
+  const kept = row?.payload as { remembered?: MemoryMoves | null; manual?: boolean } | null
+  const base = kept?.remembered?.baseBidFromCents
+  if (!base || (base.was == null && kept?.manual !== true)) return
+  const change = { where: { id: payload.entityId, baseBidFromCents: base.set }, data: { baseBidFromCents: base.was } }
+  if (field === 'bid') await prisma.adTarget.updateMany(change)
+  else await prisma.adGroup.updateMany(change)
 }
 
 /**
@@ -2059,7 +2079,7 @@ export async function updateAdGroupWithSync(args: {
     applyImmediately: args.applyImmediately ?? false,
     stopWindow: args.stopWindow,
     reversal: args.reversal,
-    remembered: memoryMoves(args, existing, data),
+    remembered: memoryMoves(args, existing, data, setsNormalBid(args, person) ? args.patch.defaultBidCents : null),
     force: args.force,
     manual: person,
     confirmOwnLimits,
@@ -2537,7 +2557,7 @@ export async function updateAdTargetWithSync(args: {
     applyImmediately: args.applyImmediately ?? false,
     stopWindow: args.stopWindow,
     reversal: args.reversal,
-    remembered: memoryMoves(args, existing, data),
+    remembered: memoryMoves(args, existing, data, setsNormalBid(args, person) ? args.patch.bidCents : null),
     // D4 — a stop rides the queue row's lowering-only mark, so the worker's gate judges it as one (isSuppressionWrite).
     force: forcedLowering,
     lowBid: args.lowBid,

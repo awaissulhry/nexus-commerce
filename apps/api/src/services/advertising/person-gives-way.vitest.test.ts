@@ -1,0 +1,139 @@
+/**
+ * An engine gave way to a person's change that waits, and then the person stops it: everything is as if neither had been there.
+ * What an engine keeps to find its way back (a normal bid, the places before a stop, one half of a pair) is never the number of
+ * a change that was stopped. The real routes, engines, queue rows and worker on PGlite; Amazon is a map
+ * (test-support/low-bid-world.ts). Only the clock is moved. Every name is made up.
+ */
+import Fastify, { type FastifyInstance } from 'fastify'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { amazonMock, atAmazon, closeWorld, db, dbMock, denied, gateMock, inside, OPEN, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
+
+vi.mock('../../db.js', () => dbMock())
+vi.mock('../../lib/queue.js', () => queueMock())
+vi.mock('./ads-write-gate.js', (original) => gateMock(original as never))
+vi.mock('./ads-api-client.js', (original) => amazonMock(original as never))
+vi.mock('./ads-automation-notify.service.js', () => ({ notifyAutomation: vi.fn(async () => 0) }))
+vi.mock('./ads-profile-resolver.js', async (original) => ({ ...(await original<object>()), adsClientContextFor: async () => ({ profileId: 'P', region: 'EU' }) }))
+vi.mock('./ads-automation-state.service.js', async (original) => ({ ...(await original<object>()), isAutomationHalted: async () => false, getAutomationState: async () => ({ autonomy: 'AUTO', halted: false, degraded: false, haltReason: null }) }))
+vi.mock('./ads-engine-lock.js', async (original) => ({ ...(await original<object>()), guardLiveRun: async (_engine: string, run: () => Promise<unknown>) => ({ ran: true, value: await run() }) }))
+vi.stubEnv('NEXUS_ENABLE_RANK_DEFEND', '1')
+
+const { updatePlacementBidding } = await import('./ads-create.service.js')
+const { drainAdsSyncOnce, reclaimCrashedAdWrites } = await import('../../workers/ads-sync.worker.js')
+await import('./automation-action-handlers.js')
+const { ACTION_HANDLERS } = (await import('../automation-rule.service.js')) as unknown as { ACTION_HANDLERS: Record<string, (...a: unknown[]) => Promise<{ ok: boolean; output?: unknown }>> }
+const { runRankDefendOnce } = await import('../../jobs/ad-rank-defend.job.js')
+const { applyRebalance, BUDGET_POOL_CRON_ACTOR, rebalanceAndAudit } = await import('./budget-pool-rebalancer.service.js')
+const { finishGiveBacks } = await import('./ads-low-bid-watch.service.js')
+const { giveBackStopMemory } = await import('./bid-brain/stop-memory.js')
+const { writeOwnedPlacements, writeOwnedStrategies } = await import('./bid-brain/live-writer.js')
+const { makeEngineGuard } = await import('./ads-engine-guard.js')
+
+type Json = Record<string, any>
+type Lanes = Array<{ placement: string; percentage: number }>
+const RULE = 'c0123456789abcdefghijklmn', WINDOW = { stopWindow: 'person' } as const
+const TOP = 'PLACEMENT_TOP', REST = 'PLACEMENT_REST_OF_SEARCH'
+const start = Date.now()
+const at = (seconds: number) => vi.setSystemTime(start + seconds * 1000)
+const drain = () => inside(() => drainAdsSyncOnce(500))
+let app: FastifyInstance
+const send = async (method: 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object) => { const r = await app.inject({ method, url: `/api/advertising${url}`, ...(payload ? { payload } : {}) }); return { status: r.statusCode, body: r.json() as Json } }
+const stop = async (what: { pressId: string } | { ids: string[] }) => expect((await send('POST', '/mutations/stop', what)).body).toMatchObject({ ok: true })
+const bid = (id: string) => inside(() => db().adTarget.findUniqueOrThrow({ where: { id }, select: { bidCents: true, suppressedFromBidCents: true, baseBidFromCents: true } }))
+const campaign = (id = 'c') => inside(() => db().campaign.findUniqueOrThrow({ where: { id } })) as Promise<Json>
+const budget = async (id: string) => Number((await campaign(id)).dailyBudget)
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
+beforeAll(async () => {
+  await openWorld()
+  const { default: routes } = await import('../../routes/advertising.routes.js')
+  app = Fastify()
+  app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { authUser: { id: 'u-1' } }); done() })
+  app.addHook('preHandler', (_request, _reply, done) => { void inside(async () => done()) })
+  await app.register(routes, { prefix: '/api' }); await app.ready()
+}, 180_000)
+afterAll(async () => { await app?.close(); await closeWorld() })
+beforeEach(async () => {
+  await resetWorld(); world.gate = () => OPEN
+  await inside(async () => {
+    await db().campaign.create({ data: { id: 'c2', name: 'Second campaign', type: 'SP', adProduct: 'SPONSORED_PRODUCTS', marketplace: 'IT', status: 'ENABLED', externalCampaignId: 'X-c2', dailyBudget: '20.00', startDate: new Date('2026-01-01T00:00:00Z'), liveBidWritesEnabled: true } as never })
+  })
+  vi.useFakeTimers({ toFake: ['Date'] }); at(0)
+})
+afterEach(() => { vi.useRealTimers() })
+
+describe('the hour with +20 % begins while a person\'s bid waits', () => {
+  const plans = () => inside(async () => {
+    for (const [key, more] of [['hold', { biasPct: 0 }], ['plus', { biasPct: 0, bidMode: 'deltaPct', bidDeltaPct: 20 }]] as const) await db().rankTarget.create({ data: { key, name: key, placement: TOP, ...more } as never })
+    await db().adSchedule.create({ data: { id: 's', campaignId: 'c', name: 's', enabled: true, timezone: 'UTC', windows: [], defaultTargetKey: 'hold' } as never })
+  })
+  const hour = async (key: 'plus' | 'hold') => { await inside(() => db().adSchedule.update({ where: { id: 's' }, data: { defaultTargetKey: key } })); await inside(() => runRankDefendOnce()) }
+  /** The next look of the plan inside the hour, and the two after it. */
+  const restOfTheHour = async () => { at(900); await hour('plus'); await drain(); const inTheHour = atAmazon(); at(4500); await hour('hold'); await drain(); at(5400); await hour('hold'); await drain(); return { inTheHour, after: atAmazon() } }
+  beforeEach(plans)
+
+  it('and they stop it: the hour is 20 % on the bid from before, and that bid comes back', async () => {
+    const { body } = await send('PATCH', '/ad-targets/t1', { bidCents: 90, ...WINDOW })
+    at(5); await hour('plus')
+    expect(await bid('t1')).toEqual({ bidCents: 90, suppressedFromBidCents: null, baseBidFromCents: null })
+    at(8); await stop({ ids: [body.outboundQueueId] })
+    expect(await bid('t1')).toEqual({ bidCents: 35, suppressedFromBidCents: null, baseBidFromCents: null })
+    const { inTheHour, after } = await restOfTheHour()
+    expect(inTheHour).toMatchObject({ t1: 42, t2: 72 }); expect(after).toMatchObject({ t1: 35, t2: 60 })
+    expect((await bid('t1')).baseBidFromCents).toBeNull()
+  })
+  it('and it arrives: the hour is 20 % on their bid, and their bid comes back', async () => {
+    await send('PATCH', '/ad-targets/t1', { bidCents: 90, ...WINDOW })
+    at(5); await hour('plus'); at(21); await drain()
+    expect(atAmazon().t1).toBe(90)
+    const { inTheHour, after } = await restOfTheHour()
+    expect(inTheHour.t1).toBe(108); expect(after.t1).toBe(90)
+  })
+  it('a press of several bids, stopped as one', async () => {
+    const { body } = await send('POST', '/ad-targets/bulk-bid', { ...WINDOW, entries: [{ adTargetId: 't1', bidCents: 90 }, { adTargetId: 't2', bidCents: 150 }] })
+    at(5); await hour('plus'); at(8); await stop({ pressId: body.pressId })
+    const { inTheHour, after } = await restOfTheHour()
+    expect(inTheHour).toMatchObject({ t1: 42, t2: 72 }); expect(after).toMatchObject({ t1: 35, t2: 60 })
+  })
+  it('the default bid of an ad group', async () => {
+    const { body } = await send('PATCH', '/ad-groups/g', { defaultBidCents: 95, ...WINDOW })
+    at(5); await hour('plus'); at(8); await stop({ ids: [body.outboundQueueId] })
+    const { inTheHour, after } = await restOfTheHour()
+    expect(inTheHour.g).toBe(48); expect(after.g).toBe(40)
+  })
+  it('the old way: five minutes, and the cancel', async () => {
+    const { body } = await send('PATCH', '/ad-targets/t1', { bidCents: 90 })
+    at(5); await hour('plus'); at(8)
+    expect((await send('DELETE', `/mutations/${body.outboundQueueId}`)).body.ok).toBe(true)
+    const { inTheHour, after } = await restOfTheHour()
+    expect(inTheHour.t1).toBe(42); expect(after.t1).toBe(35)
+  })
+  it('a limit refuses their bid when its time comes', async () => {
+    await send('PATCH', '/ad-targets/t1', { bidCents: 90, ...WINDOW })
+    at(5); await hour('plus'); world.gate = (ask) => (ask.manual ? denied('campaign_allowlist') : OPEN); at(21); await drain()
+    expect(await bid('t1')).toEqual({ bidCents: 35, suppressedFromBidCents: null, baseBidFromCents: null })
+    const { inTheHour, after } = await restOfTheHour()
+    expect(inTheHour.t1).toBe(42); expect(after.t1).toBe(35)
+  })
+  it('their bid set inside the hour is refused: after the hour the bid from before the hour comes back, not theirs', async () => {
+    await hour('plus'); at(400); await drain()
+    expect(atAmazon().t1).toBe(42)
+    at(500); await send('PATCH', '/ad-targets/t1', { bidCents: 90, ...WINDOW })
+    expect(await bid('t1')).toMatchObject({ bidCents: 90, baseBidFromCents: 90 })
+    at(505); await hour('plus'); world.gate = (ask) => (ask.manual ? denied('campaign_allowlist') : OPEN); at(530); await drain()
+    expect(await bid('t1')).toEqual({ bidCents: 42, suppressedFromBidCents: null, baseBidFromCents: 35 })
+    const { inTheHour, after } = await restOfTheHour()
+    expect(inTheHour.t1).toBe(42); expect(after.t1).toBe(35)
+  })
+  it('a normal bid saved meanwhile by an older Nexus that equals the stopped bid goes back with it; one that was there before stays', async () => {
+    const first = (await send('PATCH', '/ad-targets/t1', { bidCents: 90, ...WINDOW })).body
+    await inside(() => db().adTarget.update({ where: { id: 't1' }, data: { baseBidFromCents: 90 } }))
+    at(8); await stop({ ids: [first.outboundQueueId] })
+    expect(await bid('t1')).toEqual({ bidCents: 35, suppressedFromBidCents: null, baseBidFromCents: null })
+    // In the hour, a person asks for the normal bid itself: stopped, the hour's bid is back and the normal bid stays known.
+    await inside(() => db().adTarget.update({ where: { id: 't2' }, data: { bidCents: 72, baseBidFromCents: 60 } }))
+    at(10); const second = (await send('PATCH', '/ad-targets/t2', { bidCents: 60, ...WINDOW })).body
+    at(12); await stop({ ids: [second.outboundQueueId] })
+    expect(await bid('t2')).toEqual({ bidCents: 72, suppressedFromBidCents: null, baseBidFromCents: 60 })
+  })
+})

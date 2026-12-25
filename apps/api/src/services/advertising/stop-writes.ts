@@ -294,7 +294,8 @@ async function readBids(tx: Tx, rows: readonly Row[], lines: ReadonlyMap<string,
  * stop, the hour's plan), the bid stays, but the stopped bid is no normal bid:
  *   · a stop that came in the window remembers the stopped bid → it remembers the bid from before it;
  *   · the hour's baseline the stopped bid had moved → the baseline from before it. Also when the hour ended meanwhile and the
- *     baseline is gone: the bid that goes back is the hour's, so the way to the normal bid must be known again.
+ *     baseline is gone: the bid that goes back is the hour's, so the way to the normal bid must be known again;
+ *   · a baseline that came after it and is the stopped bid itself → none, or, under the hour's bid, the bid from before.
  */
 function backTo(at: BidState, oldCents: number, stoppedCents: number, moved: MemoryMoves | null): boolean {
   if (!Number.isFinite(oldCents) || !Number.isFinite(stoppedCents) || oldCents === stoppedCents) return false
@@ -304,7 +305,7 @@ function backTo(at: BidState, oldCents: number, stoppedCents: number, moved: Mem
     bidCents: back ? oldCents : at.bidCents,
     suppressedFromBidCents: low && at.suppressedFromBidCents === low.set ? low.was
       : !back && at.suppressedFromBidCents === stoppedCents && at.bidCents < stoppedCents ? oldCents : at.suppressedFromBidCents,
-    baseBidFromCents: base && (at.baseBidFromCents === base.set || (back && at.baseBidFromCents == null)) ? base.was : at.baseBidFromCents,
+    baseBidFromCents: base && (at.baseBidFromCents === base.set || (back && at.baseBidFromCents == null)) ? base.was ?? (back ? null : oldCents) : at.baseBidFromCents,
   }
   if (next.bidCents === at.bidCents && next.suppressedFromBidCents === at.suppressedFromBidCents && next.baseBidFromCents === at.baseBidFromCents) return false
   Object.assign(at, next, { moved: true })
