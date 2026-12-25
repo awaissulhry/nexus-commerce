@@ -34,9 +34,6 @@
 .ads-long-words .nds-fbar-sheet-fields .nds-btn { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; text-align: start; }
 /* On a phone the words in the foot of a window have a line of their own: the buttons under them stay where they are when the words change. */
 @media (max-width: 760px) { .ads-long-words .nds-modal-f > .ads-sub { flex: 1 0 100%; } }
-/* A list that is sorted by a column says so with an arrow in its head: it stands where the button of the column's menu was, so
-   the word of the head is not cut. The menu still opens with the other mouse button. */
-.nds-grid-card .ag-header-cell:is([aria-sort='ascending'], [aria-sort='descending']) .ag-header-cell-menu-button { display: none; }
 /* The name of the page and the way to it break inside of the head. */
 .ads-long-words :is(.nds-pagehdr-words, .nds-breadcrumbs) { min-width: 0; overflow-wrap: anywhere; }
 /* A name without a place to break stays in its line: in a list that opens, and in a window on a card to choose or beside a tick. */
