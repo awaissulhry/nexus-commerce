@@ -95,9 +95,16 @@ const named = <T,>(c: ColDef<T>) => !!c.colId && !!c.headerName?.trim()
 /** A column is as wide as its own name with the sort arrow and the menu beside it, so that a press on it never cuts the name. */
 const roomy = <T,>(cols: ColDef<T>[]): ColDef<T>[] => cols.map((c) => (typeof c.width === 'number' && named(c) ? { ...c, width: Math.max(c.width, fitWidth([c.headerName], { min: 0, more: c.sortable === false ? 56 : 74, px: 12 })) } : c))
 
-/** The buttons of the rows measure themselves again, but only when one is really cut: to draw all of them again costs more than the rest of a click. */
-function uncut<T>(api: GridApi<T>) {
-  if (!api.isDestroyed() && [...document.querySelectorAll('.ag-cell[col-id="actions"] .nds-cell-actions')].some((x) => x.scrollWidth - x.clientWidth > 1)) api.refreshCells({ columns: ['actions'], force: true })
+/**
+ * The first list of a page can be drawn a moment before its style is there: the buttons then measure a cell without its
+ * edges, and the last one is cut. This waits until the edges are there, and lets them measure again when one is really cut
+ * (to draw all of them again costs more than the rest of a click).
+ */
+function uncut<T>(api: GridApi<T>, turns = 100) {
+  if (api.isDestroyed()) return
+  const cells = [...document.querySelectorAll<HTMLElement>('.ag-cell[col-id="actions"]')], style = cells[0] && getComputedStyle(cells[0]), edges = style ? parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) : 0
+  if (turns > 0 && !edges) { setTimeout(() => uncut(api, turns - 1), 60); return }
+  if (cells.some((x) => (x.querySelector('.nds-cell-actions')?.scrollWidth ?? 0) > x.clientWidth - edges + 1)) api.refreshCells({ columns: ['actions'], force: true })
 }
 
 export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
@@ -197,19 +204,7 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
       onPaginationChanged: (e) => { setPage(e.api.paginationGetCurrentPage() + 1); setPages(Math.max(1, e.api.paginationGetTotalPages())); tellSeen(e.api) },
       onModelUpdated: (e) => tellSeen(e.api),
       onColumnResized: (e) => { const c = e.api.getColumn('actions'); if (!c) return; buttonsWidth.current = c.getActualWidth(); if (e.source !== 'uiColumnResized') requestAnimationFrame(() => uncut(e.api)) },
-      // The first list of a page is drawn a moment before its style is there: the buttons measured a cell without its edges, and the last one was cut. Drawn again with the edges they measure the true width.
-      onFirstDataRendered: (e) => {
-        let turns = 60
-        const look = () => {
-          if (e.api.isDestroyed()) return
-          const cell = document.querySelector('.ag-cell[col-id="actions"]')
-          if (cell && turns-- > 0 && parseFloat(getComputedStyle(cell).paddingLeft) === 0) { requestAnimationFrame(look); return }
-          uncut(e.api)
-          // On a busy machine the first measure can still come too early.
-          setTimeout(() => uncut(e.api), 1200)
-        }
-        requestAnimationFrame(look)
-      },
+      onFirstDataRendered: (e) => { requestAnimationFrame(() => uncut(e.api)) },
       onSelectionChanged: (e) => setPicked(e.api.getSelectedRows()),
       // The list of a cell closed and left the keyboard on the page: back to its cell. What was opened from it keeps its place.
       onCellEditingStopped: (e) => { window.setTimeout(() => { if (document.activeElement === document.body && !e.api.isDestroyed() && e.node.rowIndex !== null) e.api.setFocusedCell(e.node.rowIndex, e.column, e.rowPinned) }, 0) },
