@@ -97,9 +97,9 @@
   gap: var(--nds-space-10);
 }
 
-@media (max-width: 719px) {
-  .fw-dpret-sub {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
+/* The reason of a night that failed stands whole in its cell, at every width. */
+.fw-dpret-sub.fw-dpret-sub {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

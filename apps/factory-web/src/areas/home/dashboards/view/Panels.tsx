@@ -295,7 +295,7 @@ export function TrendsPanel({ model, actions }: Props) {
                     const last = [...line.values].reverse().find((entry) => entry !== null) ?? null
                     return (
                       <li key={line.company.id}>
-                        <span className="fw-dash-series-name">{line.company.name}</span>
+                        <span className="fw-dash-series-name" title={line.company.name}>{line.company.name}</span>
                         <Sparkline fluid height={22} shape="line" domain={[0, 100]} values={line.values.map((entry) => valueNumber('PERCENT', entry))} label={t('trends.lineOf', { company: line.company.name })} emptyLabel={t('numbers.sparkEmpty')} />
                         <span className="fw-dash-muted">{last === null ? '—' : pct(Number(last))}</span>
                       </li>
