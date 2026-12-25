@@ -23,7 +23,8 @@ import { useScopeFilter } from '../_shared/scopeFilter/useScopeFilter'
 import { makerHref } from '../_maker/kinds'
 import { OpenMaker, useSavedRule, type SavedKind } from '../_maker/OpenMaker'
 import { useRead } from '../dayparting/_data/api'
-import { brainTabOf, keywordShows, marketsOf, matchesOf, modernAddress, modesOf, ownersOf, ruleShows, ruleTabOf, viewOf } from './address'
+import { whereAsked } from '../../_parts/whereAsked'
+import { brainTabOf, keywordShows, matchesOf, modernAddress, modesOf, ownersOf, ruleShows, ruleTabOf, viewOf } from './address'
 import { KeywordsList, ROOM, useKeywords } from './bids/KeywordsList'
 import { KeywordWindow, keywordTabOf } from './bids/KeywordWindow'
 import { useBidTasks } from './bids/useBidTasks'
@@ -73,8 +74,7 @@ function Page() {
   }, [router])
 
   // ── where ──
-  const amazon = where.has('amazon'), ebay = where.has('ebay')
-  const every = where.choice.markets === null && where.choice.places === null, markets = useMemo(() => marketsOf('amazon', every, where.places), [every, where.places]), ebayMarkets = useMemo(() => marketsOf('ebay', every, where.places), [every, where.places])
+  const { on: amazon, markets } = useMemo(() => whereAsked('amazon', where), [where]), { on: ebay, markets: ebayMarkets } = useMemo(() => whereAsked('ebay', where), [where])
   const market = markets?.length === 1 ? markets[0]! : 'all', several = markets && markets.length !== 1 ? markets : null
   const filter = useScopeFilter(market)
 

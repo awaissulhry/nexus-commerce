@@ -184,7 +184,7 @@ function List(p: SearchesListProps & { kind: ReturnType<typeof kindOf>; land: bo
     </>
   }
   return (<>
-    <ShowChips options={SHOWS.map((s) => ({ value: s, word: SHOW_WORD[s], n: n ? n[s] : null }))} value={show} onChange={(v) => p.onShow(v as Show)} right={<><GridViewsMenu views={views} heldReason={phone ? 'Save a view on a wide screen: a phone has no columns' : null} />
+    <ShowChips unread={p.unread} options={SHOWS.map((s) => ({ value: s, word: SHOW_WORD[s], n: n ? n[s] : null }))} value={show} onChange={(v) => p.onShow(v as Show)} right={<><GridViewsMenu views={views} heldReason={phone ? 'Save a view on a wide screen: a phone has no columns' : null} />
       {n && n.ready > 0 && <Button size="sm" variant="primary" heldReason={held} onClick={() => opens.to(ready)}><Sprout size={14} aria-hidden /> Harvest {n.ready}…</Button>}</>} />
     {p.news}
     <ListCard<Line> unread={p.unread} noun="searches" one="search" searchWords="Search a word" rows={lines} total={n ? Math.max(n[show], lines?.length ?? 0) : 0} room={ROOM} cols={cols} searchIn={(l) => words(l.r)} remember={`harvest-${show}`} saved={saved} kind="two-line"

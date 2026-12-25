@@ -62,7 +62,4 @@ export function modernAddress(search: string): string | null {
   return old ? q.toString().replace(/%2C/g, ',') : null
 }
 
-/** The markets chosen for one shop, null for all: "Amazon Italy and eBay Germany" is Italy here and Germany there. */
-export function marketsOf(shop: 'amazon' | 'ebay', all: boolean, places: ReadonlyArray<{ channel: string; market: string | null }>): string[] | null {
-  return all ? null : [...new Set(places.filter((p) => p.channel.toLowerCase() === shop).flatMap((p) => p.market ?? []))]
-}
+export { marketsOf } from '../../_parts/whereAsked'

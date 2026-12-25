@@ -85,7 +85,7 @@ export function HarvestTo({ rows: all, start = 'plan', t, onSent, onClose, retur
     if (hold) return
     const n = ++asked.current
     setPlanError(null)
-    const t = window.setTimeout(() => { void previewHarvest(JSON.parse(key) as PreviewBody).then((o) => { if (n !== asked.current) return; if (o.ok) setPlan({ body: key, answer: o.data }); else setPlanError(o.words) }) }, plan ? 450 : 0)
+    const t = window.setTimeout(() => { void previewHarvest(JSON.parse(key) as PreviewBody).then((o) => { if (n !== asked.current) return; if (o.ok) setPlan({ body: key, answer: o.data }); else setPlanError(plainRefusal(o.words)) }) }, plan ? 450 : 0)
     return () => window.clearTimeout(t)
   }, [key, hold, again]) // eslint-disable-line react-hooks/exhaustive-deps
   // A search that goes to a new campaign has no bid until the plan is made: then the plan's own bid stands in its box.
@@ -200,6 +200,8 @@ export function HarvestTo({ rows: all, start = 'plan', t, onSent, onClose, retur
     </Modal>
   )
 }
+/** "newCampaigns.0.dailyBudgetCents: Too big" names a field of the program: a person reads what to look at. */
+const plainRefusal = (words: string): string => (/^[a-z]\w*(\.\w+)+: /i.test(words) ? 'It does not take one of the numbers or names. Look at the bids, the budget and the names.' : words)
 const budgetError = (text: string, left: ReturnType<typeof leftOutOf>, currency: string): ReactNode => {
   const b = parseMoney(text), over = left.find((l) => /budget above/i.test(l.label))
   return b.kind !== 'ok' || b.value < 100 ? `At least ${money(100, currency)} a day` : b.value > 10_000_000 ? `At most ${money(10_000_000, currency)} a day` : over ? <>Over your limit of the market. {over.fix && <AdsLink className="ads-link" href={over.fix.href}>Open the limit</AdsLink>}</> : undefined
