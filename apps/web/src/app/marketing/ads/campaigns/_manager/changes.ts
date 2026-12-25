@@ -55,6 +55,8 @@ export interface Step {
   line: StepLine
   now: string
   next: string
+  /** What is changed, when the word of its kind does not say it. */
+  what?: string
   note?: string
   /** The sentence of a limit the person set that this passes: they are asked before it is sent. */
   past?: string

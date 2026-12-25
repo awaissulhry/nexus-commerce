@@ -1,0 +1,150 @@
+'use client'
+
+/** What may change this campaign and what works on it: Nexus' switch, the locks, the plans and rules from strong to weak, and what waits. */
+import { useMemo, useState, type ReactNode } from 'react'
+import { Bot, Workflow } from 'lucide-react'
+import type { AdsOneAutomation, AdsOneWorker } from '@nexus/shared/ads-one'
+import { adsMarketName } from '@nexus/shared/ads-places'
+import type { AdsManagerAdLine, AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
+import { Banner, EmptyState, Field, Listbox, SummaryTable } from '@/design-system/components'
+import { Button, Input, RadioCard, Tag, Toggle } from '@/design-system/primitives'
+import { useRouter } from '@/lib/workspaces/navigation'
+import type { Suggestion } from '../../suggestions/_shared/types'
+import { heldWhy, isTest, shopHeldWhy, type Step } from '../_manager/changes'
+import { count, money, percent, readNumber, whenWords } from '../_manager/format'
+import type { Opening } from '../_manager/windows/Windows'
+import { Card, Go, NotRead, Planned, Reading } from '../_manager/parts'
+import { noteChange, useRead } from '../_manager/read'
+import { MODES, modeWords, setMode } from '../_manager/rules'
+import { post } from '../_manager/send'
+import { POSTURE_WORDS, lockPlan, posturePlan, rateLimitsPlan, type Part, type Posture } from './plans'
+import { driftWords, ebayAsk, ruleAsk, type Drift, type EbayProposal } from './waiting'
+import { Waiting } from './Waiting'
+
+const ADS = '/marketing/ads'
+const CHANGES: Record<AdsOneWorker['changes'], string> = { bids: 'Bids', budget: 'Budget', places: 'Places', words: 'New keywords', blocked: 'Blocked words', other: 'Other' }
+const KIND: Record<AdsOneWorker['kind'], string> = { plan: 'Plan', rule: 'Rule', nexus: 'Nexus', brain: 'Brain' }
+const NOTE: Record<NonNullable<AdsOneWorker['note']>, string> = { first: 'Wins over the rules below', plan_wins: 'Waits: the plan sets the bids', off: 'Tied here, but it is off: it does nothing', not_here: 'It may not write here', locked: 'You locked this part' }
+const TAB: Record<AdsOneWorker['changes'], string> = { bids: 'bid', budget: 'budget', places: 'placement', words: 'keyword-harvest', blocked: 'negative-targeting', other: 'automations' }
+const levelTone = (l: string) => (l === 'AUTO' ? 'positive' as const : l === 'OFF' ? 'neutral' as const : 'info' as const)
+export function placeOf(w: AdsOneWorker): string {
+  const p = w.place
+  switch (p.kind) {
+    case 'account': return 'Whole account'
+    case 'market': return `Only ${p.name ? adsMarketName(p.name) : 'one market'}`
+    case 'campaign': return 'This campaign'
+    case 'portfolio': return p.name ? `Portfolio ${p.name}` : w.all != null ? `${w.all} campaigns` : 'This portfolio'
+    case 'product': return p.name ? `Product ${p.name}` : 'One product'
+    default: return w.all != null ? `${w.all} ${w.all === 1 ? 'campaign' : 'campaigns'}` : 'The campaigns picked in it'
+  }
+}
+const hrefOf = (w: AdsOneWorker) => (w.kind === 'plan' ? `${ADS}/rules-automation/dayparting` : w.kind === 'nexus' ? `${ADS}/budget-manager` : w.kind === 'brain' ? `${ADS}/autopilot` : `${ADS}/rules-automation/${TAB[w.changes]}?rule=${encodeURIComponent(w.id)}`)
+
+/** What works here, from strong to weak. `modes`: the mode can be changed here (the page of a portfolio). */
+export function Workers({ of, id, modes, right, onOpen, sub, title = 'What works on it' }: { of: 'campaign' | 'portfolio'; id: string; modes?: boolean; right?: ReactNode; onOpen: (o: Opening) => void; sub?: string; title?: string }) {
+  const router = useRouter(), read = useRead<AdsOneAutomation>(`/advertising/one/automation?${new URLSearchParams({ [of]: id })}`), [busy, setBusy] = useState<string | null>(null), [error, setError] = useState<string | null>(null)
+  if (read.error && !read.data) return <NotRead what="What works on it" why={read.error} again={() => read.again()} />
+  if (!read.data) return <Reading label="the rules" rows={4} />
+  const list = read.data.workers, many = of === 'portfolio'
+  const mode = async (w: AdsOneWorker, level: string) => { setBusy(w.id); const why = await setMode(w.id, level); noteChange(); setBusy(null); setError(why); read.again() }
+  return (
+    <Card title={title} sub={sub ?? 'From strong to weak. The first in the list wins.'} right={right}>
+      {error && <Banner tone="danger" title="The mode was not changed">{error}</Banner>}
+      {!list.length ? <EmptyState title="Nothing works on it" description="No plan and no rule can change it. Only you do." /> : (
+        <SummaryTable label="What works on it" density="roomy" stackOnPhone columns={['Name', 'Kind', 'Mode', 'Changes', 'Works on', 'Last check', 'Changes 7 d', 'Good to know', '']} widths={modes ? ['19%', '6%', '15%', '9%', '13%', '10%', '7%', '12%', '9%'] : ['19%', '6%', '8%', '10%', '14%', '10%', '8%', '15%', '10%']} align={[undefined, undefined, undefined, undefined, undefined, 'left', 'right', 'left', 'right']}
+          rows={list.map((w) => ({ id: `${w.kind}:${w.id}`, cells: [
+            <b key="n">{w.name}</b>, KIND[w.kind], modes && w.kind === 'rule' ? <Listbox key="m" size="xs" width={112} ariaLabel={`Mode of ${w.name}`} value={w.level} disabled={busy === w.id} onChange={(v) => void mode(w, v)} options={MODES.map(([value, label]) => ({ value, label }))} /> : <Tag key="m" tone={levelTone(w.level)}>{modeWords(w.level)}</Tag>,
+            CHANGES[w.changes], <span key="p" className="am-two"><span>{placeOf(w)}</span>{many && w.campaigns > 0 && <em>{w.campaigns} here</em>}</span>, whenWords(w.lastAt) || '–', w.changes7d == null ? '–' : count(w.changes7d), <span key="g" className="am-sub">{w.note ? NOTE[w.note] : '–'}</span>,
+            w.kind === 'rule' && w.place.kind !== 'picked' ? <Button key="o" size="sm" onClick={() => onOpen({ kind: 'where', rule: w.id })} aria-label={`Where ${w.name} works`}>Its place…</Button> : <Button key="o" size="sm" onClick={() => router.push(hrefOf(w))} aria-label={`Open ${w.name}`}>Open</Button>,
+          ] }))} />
+      )}
+    </Card>
+  )
+}
+
+/** The questions of Amazon's rules for a campaign or a portfolio. */
+export function RuleQuestions({ of, id, currency, test, held, more, onChanged }: { of: 'campaign' | 'portfolio'; id: string; currency: string | null; test: boolean; held: string | null; more?: ReactNode; onChanged: () => void }) {
+  const read = useRead<{ items: Suggestion[]; count: number }>(`/advertising/suggestions?${new URLSearchParams({ status: 'pending', [of]: id, limit: '1000' })}`, { strict: true })
+  const [first] = useState(20), asks = useMemo(() => (read.data?.items ?? []).slice(0, first).map((s) => ruleAsk(s, currency)), [read.data, currency, first])
+  if (read.error && !read.data) return <NotRead what="What waits for you" why={read.error} again={() => read.again()} />
+  if (!read.data) return <Reading label="what waits for you" rows={3} />
+  return <Waiting asks={asks} all={read.data.count} of={of === 'campaign' ? 'this campaign' : 'these campaigns'} test={test} held={held} onChanged={onChanged} more={more} />
+}
+
+const PARTS: Array<[Part, string, string]> = [['bids', 'Bids', 'No rule, plan or Claude changes them'], ['places', 'Places', 'Top of search, rest of search, product pages'], ['budget', 'Budget', 'The budget a day']]
+export interface AutomationProps { line: AdsManagerCampaignLine; onOpen: (o: Opening) => void; /** One small change, saved with "Look and save". */ onSteps: (s: Step[]) => void; onChanged: () => void }
+export function AmazonAutomation({ line: l, onOpen, onSteps, onChanged }: AutomationProps) {
+  const router = useRouter(), s = l.settings!, held = heldWhy(l), test = isTest(l), yes = l.access.mayWrite === 'yes', m = (c: number | null) => (c == null ? null : money(c, l.currency)), range = (a: number | null, b: number | null) => (m(a) && m(b) ? `${m(a)} to ${m(b)}` : m(b) ? `up to ${m(b)}` : m(a) ? `from ${m(a)}` : 'without a limit')
+  const locks = l.auto?.locks ?? [], may = () => onOpen({ kind: 'change', ids: [l.id], what: 'may' })
+  return (
+    <div className="am-col am-gap">
+      <Card title="May Nexus change this campaign?" sub={held ? 'This switch waits until writing is open in this market.' : 'The main switch of this campaign. It wins over every rule and plan.'}>
+        <fieldset className="am-shut am-two-cards" disabled={!!held} title={held ?? undefined}>
+          <RadioCard name="may-here" checked={yes} selected={yes} onChange={() => { if (!yes) may() }} title="Yes, inside my limits" description={`Bids ${range(s.minBidCents, s.maxBidCents)}, budget ${range(s.minBudgetCents, s.maxBudgetCents)} a day.`} />
+          <RadioCard name="may-here" checked={!yes} selected={!yes} onChange={() => { if (yes) may() }} title="No, only me" description="Rules and plans still look, but change nothing here." />
+        </fieldset>
+        {!held && <div className="am-locks"><b>Or lock only a part</b>{PARTS.map(([k, t, d]) => { const on = locks.includes(k); return <span key={k} className="am-lv" title={d}><Toggle checked={on} onChange={(v) => { const p = lockPlan(l, k, v); if (p.state === 'change') onSteps([p.step]) }} aria-label={`Lock ${t.toLowerCase()}`} /><span>{t} {on ? <b>locked</b> : <span className="am-muted">open</span>}</span></span> })}<span className="am-small am-sub">A locked part is yours alone. “Min bid” hours still lower a locked bid, and give it back.</span></div>}
+      </Card>
+      {held && !test ? <Card title="What works on it"><EmptyState title="Nothing works on it" description={`${held} So no rule, no plan and no worker can change it, and nothing waits for you here.`} /></Card> : <>
+        <Workers of="campaign" id={l.id} onOpen={onOpen} right={<span className="am-row am-tight"><Button size="sm" onClick={() => onOpen({ kind: 'change', ids: [l.id], what: 'rule' })}><Workflow size={13} aria-hidden /> Budget rules on or off…</Button><Button size="sm" onClick={() => onOpen({ kind: 'where', campaign: { id: l.id, name: l.name } })}>Put a rule here…</Button><Button size="sm" heldReason={l.shopId ? undefined : 'Amazon does not know this campaign yet'} onClick={() => router.push(`/fleet/assignments?new=1&targetKind=CAMPAIGN&targetId=${encodeURIComponent(l.shopId!)}&targetLabel=${encodeURIComponent(l.name)}`)}><Bot size={13} aria-hidden /> Give to a Claude worker…</Button></span>} />
+        <RuleQuestions of="campaign" id={l.id} currency={l.currency} test={test} held={shopHeldWhy(l)} onChanged={onChanged} more={<Button size="sm" onClick={() => router.push(`${ADS}/suggestions`)}>All suggestions</Button>} />
+      </>}
+    </div>
+  )
+}
+
+interface EbayRule { id: string; name: string; enabled: boolean; mode: string; lastEvaluatedAt: string | null; scoped: boolean }
+interface Finder { status: string; floorPct: number; capPct: number; stepPct: number; dwellDays: number; currentPct: number | null; bestPct: number | null; history: Array<{ pct: number; from: string; to: string; days: number; adFeesCents: number; salesCents: number }> }
+interface EbayAuto { policy: { posture: Posture; protected: boolean; rateCapPct: number | null; rateFloorPct: number | null }; globalMode: string; halted: boolean; rules: EbayRule[]; proposals: EbayProposal[]; applied: EbayProposal[]; drifts: Drift[]; rateDiscovery: Finder | null }
+const RULE_MODE: Record<string, string> = { AUTOPILOT: 'Auto', AUTO: 'Auto', SUGGEST: 'Ask me', PROPOSE: 'Ask me', OFF: 'Off' }
+const POSTURES: Array<[Posture, (all: string) => string]> = [['INHERIT', (all) => `Follows the one switch for eBay: ${all}.`], ['AUTO', () => 'Rules change it by themselves.'], ['SUGGEST', () => 'Rules show you each change.'], ['OFF', () => 'Only you change it.']]
+
+export function EbayAutomation({ line: l, onSteps, onChanged }: Omit<AutomationProps, 'onOpen'>) {
+  const router = useRouter(), read = useRead<EbayAuto>(`/ebay-ads/campaigns/${encodeURIComponent(l.id)}/automation`), ads = useRead<{ lines: AdsManagerAdLine[] }>(l.kind === 'ebay_offsite' ? null : `/advertising/manager/lines?${new URLSearchParams({ level: 'ads', campaign: l.id, size: '200' })}`)
+  const names = useMemo(() => new Map((ads.data?.lines ?? []).flatMap((a) => (a.shopItem ? [[a.shopItem, a.product?.name ?? a.name] as const] : []))), [ads.data]), test = isTest(l), held = heldWhy(l), general = l.kind === 'ebay_general'
+  const [limits, setLimits] = useState<{ min?: string; max?: string }>({}), [fixed, setFixed] = useState<Record<string, string>>({}), [busy, setBusy] = useState<string | null>(null)
+  if (read.error && !read.data) return <NotRead what="The automation" why={read.error} again={() => read.again()} />
+  if (!read.data) return <Reading label="the automation" rows={6} />
+  const d = read.data, p = d.policy, asks = d.proposals.map((x) => ebayAsk(x, names)), all = d.halted ? 'stopped now' : RULE_MODE[d.globalMode] ?? d.globalMode
+  const show = (n: number | null) => (n == null ? '' : String(n)), min = limits.min ?? show(p.rateFloorPct), max = limits.max ?? show(p.rateCapPct), num = (t: string) => (t.trim() === '' ? null : readNumber(t)), bad = (min.trim() !== '' && num(min) == null) || (max.trim() !== '' && num(max) == null) ? 'One of the two is no number' : num(min) != null && num(max) != null && num(min)! > num(max)! ? 'The lowest is over the highest' : null
+  const limitStep = bad ? null : rateLimitsPlan(l, { min: p.rateFloorPct, max: p.rateCapPct }, { min: num(min), max: num(max) })
+  const repair = async (x: Drift, action: 'reapply' | 'accept') => {
+    const key = `${x.kind}${x.listingId ?? ''}`; setBusy(key)
+    try { const { status, body } = await post({ method: 'POST', path: '/api/ebay-ads/reconciliation/repair', body: { campaignId: x.campaignId, kind: x.kind, listingId: x.listingId, action } }); setFixed((f) => ({ ...f, [key]: status < 300 && body.ok !== false ? (action === 'accept' ? 'Taken from eBay' : 'Sent again') : `Not done: ${String(body.error ?? body.message ?? status)}` })); noteChange(); onChanged() } catch { setFixed((f) => ({ ...f, [key]: 'No answer from Nexus. Look again.' })) } finally { setBusy(null) }
+  }
+  return (
+    <div className="am-col am-gap">
+      <Card title="May Nexus change this campaign?" sub="The main switch of this campaign. It wins over every rule and plan.">
+        <fieldset className="am-shut am-four" disabled={!!held} title={held ?? undefined}>{POSTURES.map(([k, words]) => <RadioCard key={k} name="posture" checked={p.posture === k} selected={p.posture === k} onChange={() => { const x = posturePlan(l, p.posture, k); if (x.state === 'change') onSteps([x.step]) }} title={POSTURE_WORDS[k]} description={words(all)} />)}</fieldset>
+        <fieldset className="am-shut am-three" disabled={!!held}>
+          {general ? <><Field label="Lowest rate" hint="Empty = none"><Input suffix="%" inputMode="decimal" value={min} onChange={(e) => setLimits((x) => ({ ...x, min: e.target.value }))} aria-label="Lowest rate" /></Field><Field label="Highest rate" hint="Nexus never goes over what a sale earns"><Input suffix="%" inputMode="decimal" value={max} onChange={(e) => setLimits((x) => ({ ...x, max: e.target.value }))} aria-label="Highest rate" /></Field></>
+            : <><Field label={<>Lowest bid <Planned /></>} hint="eBay campaigns have only rate limits today"><Input prefix="€" placeholder="None" disabled aria-label="Lowest bid" /></Field><Field label={<>Highest bid <Planned /></>}><Input prefix="€" placeholder="None" disabled aria-label="Highest bid" /></Field></>}
+          <Field label="Protected" hint="Nothing in Nexus changes this campaign by itself: no rule, no test"><Toggle checked={p.protected} onChange={(v) => onSteps([{ id: 'protected', kind: 'may', line: l, now: p.protected ? 'Protected' : 'Open', next: v ? 'Protected' : 'Open', what: 'Protected', to: 'nexus', req: { method: 'PUT', path: `/api/ebay-ads/campaigns/${encodeURIComponent(l.id)}/automation-policy`, body: { protected: v } }, back: { method: 'PUT', path: `/api/ebay-ads/campaigns/${encodeURIComponent(l.id)}/automation-policy`, body: { protected: !v } } }])} aria-label="Protected" /></Field>
+        </fieldset>
+        {general && (limitStep?.state === 'change' || bad) && <div className="am-row am-tight"><Button size="sm" variant="primary" heldReason={bad ?? undefined} onClick={() => { if (limitStep?.state === 'change') onSteps([limitStep.step]) }}>Look and save…</Button><Button size="sm" variant="quiet" onClick={() => setLimits({})}>Discard</Button></div>}
+      </Card>
+      <Card title="What works on it" sub="From strong to weak. The first in the list wins." right={<Button size="sm" onClick={() => router.push(`${ADS}/ebay/automation`)}><Workflow size={13} aria-hidden /> Its rules…</Button>}>
+        {!d.rules.length && !d.rateDiscovery ? <EmptyState title="Nothing works on it" description="No rule of eBay reaches this campaign. Only you change it." /> : <SummaryTable label="What works on it" density="roomy" stackOnPhone columns={['Name', 'Kind', 'Mode', 'Changes', 'Works on', 'Last check', '']} align={[undefined, undefined, undefined, undefined, undefined, 'left', 'right']} rows={[
+          ...d.rules.map((r) => ({ id: r.id, cells: [<b key="n">{r.name}</b>, 'Rule', <Tag key="m" tone={!r.enabled ? 'neutral' : /AUTO/.test(r.mode) ? 'positive' : 'info'}>{r.enabled ? RULE_MODE[r.mode] ?? r.mode : 'Off'}</Tag>, general ? 'Rate' : 'Bids', r.scoped ? 'This campaign' : 'All of eBay', whenWords(r.lastEvaluatedAt) || '–', <Button key="o" size="sm" onClick={() => router.push(`${ADS}/ebay/automation/rules/${encodeURIComponent(r.id)}`)} aria-label={`Open ${r.name}`}>Open</Button>] })),
+          ...(d.rateDiscovery ? [{ id: 'finder', cells: [<b key="n">Rate finder</b>, 'Test', <Tag key="m" tone="info">Ask me</Tag>, 'Rate', 'This campaign', d.rateDiscovery.status === 'ACTIVE' ? 'Runs now' : d.rateDiscovery.status === 'COMPLETE' ? 'Ready' : 'Stopped', ''] }] : []),
+        ]} />}
+      </Card>
+      <Waiting asks={asks} all={asks.length} of="this campaign" test={test} held={held} onChanged={onChanged} />
+      {d.rateDiscovery && <RateFinder f={d.rateDiscovery} currency={l.currency} />}
+      {l.status !== 'ended' && <Card title="Not the same as at eBay" sub={d.drifts.length ? 'Somebody changed it at eBay. You say what is right.' : undefined}>
+        {!d.drifts.length ? <EmptyState title="All is the same" description="eBay has what Nexus set last." /> : <SummaryTable label="Not the same" density="roomy" stackOnPhone columns={['What', 'In Nexus', 'At eBay', '']} widths={['40%', '16%', '16%', '28%']} align={[undefined, 'right', 'right', 'right']} rows={d.drifts.map((x) => { const w = driftWords(x, names, l.currency), key = `${x.kind}${x.listingId ?? ''}`; return { id: key, cells: [<b key="w">{w.what}</b>, w.nexus, w.ebay, fixed[key] ? <Tag key="f" tone={/^(Taken|Sent)/.test(fixed[key]!) ? 'positive' : 'danger'}>{fixed[key]}</Tag> : <span key="a" className="am-ends"><Go size="sm" busy={busy === key} heldReason={held} onClick={() => void repair(x, 'accept')}>Take eBay’s</Go><Go size="sm" busy={busy === key} heldReason={held} onClick={() => void repair(x, 'reapply')}>Send mine again</Go></span>] } })} />}
+      </Card>}
+    </div>
+  )
+}
+
+/** The test that looks for the best rate: each step runs some days, then it asks for the next one. */
+function RateFinder({ f, currency }: { f: Finder; currency: string | null }) {
+  const steps = Math.max(1, Math.round((f.capPct - f.floorPct) / Math.max(0.1, f.stepPct)) + 1), word = { ACTIVE: 'Runs', COMPLETE: 'Ready', PAUSED: 'Stands still', STOPPED: 'Stopped' }[f.status] ?? f.status
+  return (
+    <Card title={<>Rate finder <Tag tone={f.status === 'ACTIVE' ? 'positive' : 'neutral'}>{word}</Tag></>} sub={`${percent(f.floorPct, 1)} to ${percent(f.capPct, 1)} in steps of ${percent(f.stepPct, 1)}, ${f.dwellDays} days each. Every step waits for your yes, and stays under what a listing earns.`}
+      right={<span className="am-row am-tight">{f.currentPct != null && <span>Now <b className="am-num">{percent(f.currentPct, 1)}</b></span>}{f.bestPct != null && <Tag tone="positive" title="The most sales a day after the fees">Best: {percent(f.bestPct, 1)}</Tag>}</span>}>
+      {!f.history.length ? <p className="am-sub">Step 1 of {steps} runs. The first numbers come after {f.dwellDays} days.</p> : <SummaryTable label="Rate finder" density="roomy" stackOnPhone columns={['Rate', 'Days', 'Ad fees', 'Sales from ads', 'Left a day']} align={[undefined, undefined, 'right', 'right', 'right']} rows={f.history.map((h) => ({ id: `${h.from}${h.pct}`, cells: [<b key="p" className="am-num">{percent(h.pct, 1)}</b>, `${h.from.slice(8, 10)}.${h.from.slice(5, 7)}. to ${h.to.slice(8, 10)}.${h.to.slice(5, 7)}. (${h.days})`, money(h.adFeesCents, currency), money(h.salesCents, currency), money(Math.round((h.salesCents - h.adFeesCents) / Math.max(1, h.days)), currency)] }))} />}
+    </Card>
+  )
+}

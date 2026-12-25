@@ -73,7 +73,7 @@ function Marked({ marks, days, height, children }: { marks: Mark[]; days: number
   )
 }
 
-export const ManagerGraph = memo(function ManagerGraph({ summary, lines, onLines, onHide }: { summary: AdsPlacesSummary; lines: MetricKey[]; onLines: (l: MetricKey[]) => void; onHide: () => void }) {
+export const ManagerGraph = memo(function ManagerGraph({ summary, lines, onLines, onHide, of, marks: hasMarks = true }: { /** Only the changes of this one. */ of?: { campaignId?: string; entityId?: string }; /** false: nobody can say which changes belong here. */ marks?: boolean; summary: AdsPlacesSummary; lines: MetricKey[]; onLines: (l: MetricKey[]) => void; onHide: () => void }) {
   const [state, setState] = useState<Required<Omit<Kept, 'six'>> & { six: MetricKey[] | null }>({ mode: 'two', height: 210, middle: false, marks: true, moves: false, six: null })
   useEffect(() => { const k = kept(); setState((s) => ({ ...s, ...k, six: k.six ?? s.six })) }, [])
   const set = (next: Partial<typeof state>) => setState((s) => { const all = { ...s, ...next }; try { window.localStorage.setItem(KEY, JSON.stringify(all)) } catch { /* for this visit */ } return all })
@@ -90,7 +90,7 @@ export const ManagerGraph = memo(function ManagerGraph({ summary, lines, onLines
   const pickSix = (i: number, k: string) => set({ six: six.map((m, j) => (j === i ? k : m.key)) })
 
   const range = useMemo(() => { const f = summary.days[0]?.date, t = summary.days.at(-1)?.date; return { from: f ? new Date(`${f}T00:00:00`) : null, to: t ? new Date(`${t}T23:59:59`) : null } }, [summary])
-  const flags = useChangeAnnotations(range.from, range.to, { enabled: mode !== 'six' && (state.marks || state.moves), includeRoutine: state.moves })
+  const flags = useChangeAnnotations(range.from, range.to, { enabled: hasMarks && mode !== 'six' && (state.marks || state.moves), includeRoutine: state.moves, of })
   const marks = useMemo((): Mark[] => summary.days.flatMap((d, i) => {
     const on = flags.byDate.get(d.date)
     if (!on) return []
@@ -107,7 +107,7 @@ export const ManagerGraph = memo(function ManagerGraph({ summary, lines, onLines
         {mode === 'two' && <><Listbox size="sm" width={176} ariaLabel="Left line" value={a.key} onChange={(v) => onLines([v, b.key])} options={options} /><span className="am-sub">with</span><Listbox size="sm" width={176} ariaLabel="Right line" value={b.key} onChange={(v) => onLines([a.key, v])} options={options} /></>}
         <span className="am-grow" />
         <Checkbox checked={middle} onChange={(e) => set({ middle: e.target.checked })} label="Middle of 7 days" />
-        {mode !== 'six' && <><Checkbox checked={state.marks} onChange={(e) => set({ marks: e.target.checked, ...(e.target.checked ? {} : { moves: false }) })} label="Changes" /><Checkbox checked={state.moves} onChange={(e) => set({ moves: e.target.checked, ...(e.target.checked ? { marks: true } : {}) })} label="Also bid moves" /></>}
+        {mode !== 'six' && hasMarks && <><Checkbox checked={state.marks} onChange={(e) => set({ marks: e.target.checked, ...(e.target.checked ? {} : { moves: false }) })} label="Changes" /><Checkbox checked={state.moves} onChange={(e) => set({ moves: e.target.checked, ...(e.target.checked ? { marks: true } : {}) })} label="Also bid moves" /></>}
         <SegmentedControl size="sm" ariaLabel="Graph" value={mode} onChange={(v) => set({ mode: v as Mode })} options={MODES} />
         <ToolbarButton icon={<X size={15} />} label="Hide the graph" onClick={onHide} />
       </div>

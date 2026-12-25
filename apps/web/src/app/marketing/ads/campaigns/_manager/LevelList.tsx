@@ -77,10 +77,12 @@ export interface LevelListIn {
   rate?: CellWorld['rate']
   extra?: { menu?: (row: Row) => MenuItemDef[]; bulk?: (rows: Row[]) => ReactNode; act?: (what: string, row: Row, el: HTMLElement) => boolean; open?: (row: Row) => boolean }
   noun?: { one: string; many: string; search?: string }
+  /** Columns this place has no use for, by id. */
+  without?: readonly string[]
   empty?: ReactNode
 }
 
-export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay, testMode, scope, channels, onChannel, onEverywhere, whole, all: allLines, dock = false, onChanged, actions, extra, noun, empty, ideas, rate }: LevelListIn) {
+export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay, testMode, scope, channels, onChannel, onEverywhere, whole, all: allLines, dock = false, onChanged, actions, extra, noun, empty, ideas, rate, without }: LevelListIn) {
   const router = useRouter(), inBusiness = useWorkspaceHref()
   const { level } = view
   const words = { ...levelWords(level, onlyEbay), ...(noun ? { ...noun, search: noun.search ?? levelWords(level, onlyEbay).search } : {}) }
@@ -144,6 +146,9 @@ export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay
   useEffect(() => { setLevelCols(stored(LEVEL_COLS_KEY, (x) => (x ?? {}) as typeof levelCols, {})) }, [])
   const chosenCols = level === 'campaigns' ? null : view.cols ?? levelCols[level] ?? null
   const cols = useMemo((): Col[] => {
+    const all = drawn()
+    return without?.length ? all.filter((c) => !without.includes(c.colId ?? '')) : all
+    function drawn(): Col[] {
     const o = { phone, sort: { sort: answer?.sorted.by ?? view.sort, dir: answer?.sorted.dir ?? view.dir } }
     switch (level) {
       case 'products': return arranged(productColumns(world, { ...o, channels: channelKey.split(',') }), chosenCols)
@@ -154,7 +159,8 @@ export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay
       case 'ads': return arranged(adColumns(world, { ...o, onlyEbay }), chosenCols)
       default: return campaignColumns(view.set, view.cols, onlyEbay, world, o)
     }
-  }, [level, chosenCols, view.set, view.cols, view.sort, view.dir, answer?.sorted.by, answer?.sorted.dir, onlyEbay, phone, dock, channelKey, scope?.in, rate?.by])
+    }
+  }, [without?.join(), level, chosenCols, view.set, view.cols, view.sort, view.dir, answer?.sorted.by, answer?.sorted.dir, onlyEbay, phone, dock, channelKey, scope?.in, rate?.by])
 
   // ── filters ──
   const bar = useMemo(() => filterBar(level, view, choices.data, typed, {

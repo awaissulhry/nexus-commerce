@@ -34,7 +34,7 @@ const stopOf = (id: string, ...stops: Array<Stop | null | undefined>): LowMark[]
 export async function groupLines(rows: SqlLine[], scope: ManagerScope): Promise<AdsManagerGroupLine[]> {
   const [a, e] = [ids(rows, 'AMAZON'), ids(rows, 'EBAY')]
   const [groups, targets, ads, ebayWords, ebayAds, setBy, ebaySetBy] = await Promise.all([
-    a.length ? prisma.adGroup.findMany({ where: { id: { in: a } }, select: { id: true, defaultBidCents: true, suppressedFromBidCents: true, baseBidFromCents: true, ...STOP, campaign: { select: STOP } } }) : [],
+    a.length ? prisma.adGroup.findMany({ where: { id: { in: a } }, select: { id: true, externalAdGroupId: true, defaultBidCents: true, suppressedFromBidCents: true, baseBidFromCents: true, ...STOP, campaign: { select: STOP } } }) : [],
     a.length ? prisma.adTarget.groupBy({ by: ['adGroupId'], where: { adGroupId: { in: a }, isNegative: false, status: { not: 'ARCHIVED' } }, _count: { _all: true } }) : [],
     a.length ? prisma.adProductAd.groupBy({ by: ['adGroupId'], where: { adGroupId: { in: a }, status: { not: 'ARCHIVED' } }, _count: { _all: true } }) : [],
     e.length ? prisma.ebayKeyword.groupBy({ by: ['adGroupId'], where: { adGroupId: { in: e }, status: { notIn: ['ARCHIVED', 'DELETED', 'STALE'] } }, _count: { _all: true } }) : [],
@@ -49,7 +49,7 @@ export async function groupLines(rows: SqlLine[], scope: ManagerScope): Promise<
     const g = group.get(r.id)
     return {
       level: 'groups', ...lineOf(r, scope), ...below(r), setBy: setBy.get(r.id) ?? ebaySetBy.get(r.cid!) ?? null, low: low.get(r.id) ?? null,
-      startBid: g ? groupBid(g) : r.bid == null ? null : { bidCents: r.bid }, keywords: words.get(r.id) ?? 0, products: products.get(r.id) ?? 0, made: r.made as AdsManagerGroupLine['made'],
+      shopId: g?.externalAdGroupId ?? null, startBid: g ? groupBid(g) : r.bid == null ? null : { bidCents: r.bid }, keywords: words.get(r.id) ?? 0, products: products.get(r.id) ?? 0, made: r.made as AdsManagerGroupLine['made'],
     }
   })
 }

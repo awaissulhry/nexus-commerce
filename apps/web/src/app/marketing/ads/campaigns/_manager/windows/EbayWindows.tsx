@@ -30,7 +30,7 @@ function useGeneral(market: string | null) {
   useEffect(() => { getJson<{ lines: AdsManagerCampaignLine[] }>(`/advertising/manager/lines?${new URLSearchParams({ level: 'campaigns', channels: 'ebay', kind: 'ebay_general', status: 'on,paused', size: '200', sets: 'settings', ...(market ? { markets: market } : {}) })}`).then((a) => setGot({ list: a.lines.filter((l) => l.settings?.rateBy !== 'by_rule'), error: null })).catch((e: unknown) => setGot({ list: null, error: e instanceof Error ? e.message : String(e) })) }, [market])
   return got
 }
-const promoteStep = (l: { key: string; id: string; name: string; channel: string }, campaign: { id: string; name: string; marketplace: string }, rate: number, reason: string): Step => ({
+export const promoteStep = (l: { key: string; id: string; name: string; channel: string }, campaign: { id: string; name: string; marketplace: string }, rate: number, reason: string): Step => ({
   id: `promote:${l.key}`, kind: 'run', line: l, now: 'No ad', next: `${campaign.name}, ${percent(rate, 1)}`, to: 'shop', many: `ebay:promote:${campaign.id}`,
   req: { method: 'POST', path: `${E}/promote`, body: { campaignId: campaign.id, marketplace: campaign.marketplace, defaultRatePct: rate, listingIds: [l.id], ...(reason.trim() ? { override: { reason: reason.trim() } } : {}) } },
 })

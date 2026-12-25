@@ -3,6 +3,7 @@
  */
 import type { AdsManagerAnswer, AdsManagerCampaignLine, AdsManagerLine, AdsManagerNumbers, AdsManagerProductLine, AdsManagerTotal } from '@nexus/shared/ads-manager'
 import { channelLabel } from '@nexus/shared/channel-label'
+import type { AdsOneBlocked } from '@nexus/shared/ads-one'
 import type { EbayListing, ListingGroup } from './ebayListings'
 
 export interface TotalRow { kind: 'total'; /** One channel, inside one campaign: only the words. */ plain?: boolean; key: string; name: string; channel: string; currency: string | null; lines: number; numbers: AdsManagerNumbers; total: AdsManagerTotal }
@@ -17,11 +18,13 @@ export interface LineRow<L extends AdsManagerLine = AdsManagerLine> { kind: 'lin
 export interface ListingRow { kind: 'listing'; key: string; name: string; listing: EbayListing; group: ListingGroup }
 export interface ListingGroupRow { kind: 'listing-group'; key: string; name: string; group: ListingGroup }
 export interface ListingMoreRow { kind: 'listing-more'; key: string; name: string; group: ListingGroup }
-export type Row = ListingMoreRow | LineRow | TotalRow | ChannelRow | MoreRow | ReadingRow | ProductTotalRow | ListingRow | ListingGroupRow
+/** A word or a product a campaign does not show for (the page of one campaign). */
+export interface BlockedRow { kind: 'blocked'; key: string; name: string; blocked: AdsOneBlocked; currency: string | null }
+export type Row = BlockedRow | ListingMoreRow | LineRow | TotalRow | ChannelRow | MoreRow | ReadingRow | ProductTotalRow | ListingRow | ListingGroupRow
 
 export const lineRow = <L extends AdsManagerLine>(line: L): LineRow<L> => ({ kind: 'line', key: line.key, name: line.name, line })
 /** Lines a person can tick. */
-export const isPickable = (r: Row | undefined | null): boolean => r?.kind === 'line' || r?.kind === 'listing'
+export const isPickable = (r: Row | undefined | null): boolean => r?.kind === 'line' || r?.kind === 'listing' || r?.kind === 'blocked'
 export const isLine = (r: Row | undefined | null): r is LineRow => r?.kind === 'line'
 
 /** One line per channel and currency: money of two currencies is never one number, and no ACoS stands over two channels. */

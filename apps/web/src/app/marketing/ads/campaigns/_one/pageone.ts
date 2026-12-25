@@ -1,0 +1,66 @@
+/** Page one and shared words of a portfolio: the reads, and what is worked out of them. Pure (`one.vitest.test.ts`). */
+import type { AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
+import { money, percent } from '../_manager/format'
+
+export interface WeekRow { term: string; marketImpressions: number; ourImpressions: number | null; share: number | null; ourAsins: number; targets: number }
+export interface Contender { campaignId: string; campaignName: string; targets: number; impressions30d: number; clicks30d: number; spend30dCents: number; sales30dCents: number }
+export interface Contest { term: string; matchType: string; contenders: Contender[]; championCampaignId: string; championReason: string }
+export interface Cockpit {
+  campaigns: Array<{ id: string; name: string }>
+  products: Array<{ productId: string; sku: string | null; name: string | null; asin: string | null; ads: number }>
+  coverage: { week: string | null; measured: boolean; rows: WeekRow[]; totals: { share: number | null; marketImpressions: number; ourImpressions: number | null } } | null
+  contests: Contest[]
+  proposals: { pending: number; priced: number; spendAtStakeCents: number; recoverableCents: number } | null
+  automation: { notes: string[]; schedulesEnabled: number; schedulesTotal: number }
+}
+export interface Term { id: string; term: string; leadAsin: string | null; status: string; maxCpcCents: number | null; targetSharePct: number | null; isControl: boolean; marketImpressions: number | null; ourImpressions: number | null; share: number | null; familyKeywords: number | null }
+export interface CoverageSet { id: string; name: string; enabled: boolean; dailySpendCapCents: number | null; acosCapPct: number | null; terms: Term[] }
+export interface Decision { term: string; campaignName: string; action: string; currentBidCents: number; nextBidCents: number; reason: string; share: number | null }
+export interface Preview { mode: string; termsEvaluated: number; controlsSkipped: number; ups: number; downs: number; holds: number; decisions: Decision[] }
+export interface LogRow { at: string; term: string | null; campaignName: string | null; action: 'up' | 'down'; fromCents: number | null; toCents: number | null; reason: string | null; kind: 'observed' | 'applied' }
+
+/** From here Amazon's weekly report is worth a guard: the server makes the list from the same line. */
+export const ENOUGH_VIEWS = 2000
+/** A part of one, as a percent; null = nobody measured it. */
+export const partOf = (share: number | null): number | null => (share == null ? null : Math.round(share * 1000) / 10)
+
+/** What the guard would do with a search next, from its own row. */
+export function nextStep(t: Term, on: boolean): { words: string; tone: 'info' | 'warning' | 'neutral' } {
+  if (t.status !== 'ACTIVE') return { words: 'Off', tone: 'neutral' }
+  if (t.isControl) return { words: 'Left alone', tone: 'neutral' }
+  if (t.targetSharePct == null) return { words: 'Needs your wish', tone: 'warning' }
+  if (t.maxCpcCents == null) return { words: 'Needs a highest bid', tone: 'warning' }
+  if (!t.familyKeywords) return { words: 'No keyword of ours', tone: 'warning' }
+  const now = partOf(t.share)
+  if (now == null) return { words: 'Not measured', tone: 'neutral' }
+  if (!on) return { words: 'Guard is off', tone: 'neutral' }
+  return now < t.targetSharePct ? { words: 'Raise the bid', tone: 'info' } : { words: 'Hold', tone: 'neutral' }
+}
+/** Searches of the week that can be guarded and are not yet. */
+export function canGuard(rows: readonly WeekRow[], set: CoverageSet | null): WeekRow[] {
+  const has = new Set((set?.terms ?? []).filter((t) => t.status === 'ACTIVE').map((t) => t.term.toLowerCase()))
+  return rows.filter((r) => r.marketImpressions >= ENOUGH_VIEWS && !has.has(r.term.toLowerCase()))
+}
+
+const REASON: Array<[RegExp, string]> = [[/exact/i, 'Exact goes first'], [/acos|sells? for/i, 'Sells for the least'], [/sales|sold/i, 'Sold most'], [/impression/i, 'Seen most'], [/click/i, 'Clicked most']]
+export const bestWords = (reason: string): string => REASON.find(([r]) => r.test(reason))?.[1] ?? reason
+
+export interface Block { contest: Contest; campaign: Contender; path: string; body: Record<string, unknown> }
+/** The word stays in the best place and is blocked, exact, in all others. Amazon needs each campaign's own number. */
+export function blocksOf(contests: readonly Contest[], campaigns: ReadonlyMap<string, Pick<AdsManagerCampaignLine, 'shopId' | 'market'>>): { blocks: Block[]; out: Array<{ name: string; why: string }> } {
+  const blocks: Block[] = [], out: Array<{ name: string; why: string }> = [], seen = new Set<string>()
+  for (const contest of contests) for (const c of contest.contenders) {
+    if (c.campaignId === contest.championCampaignId) continue
+    const key = `${c.campaignId}|${contest.term.toLowerCase()}`, at = campaigns.get(c.campaignId)
+    // The same word can be shared as exact and as phrase: one block does both.
+    if (seen.has(key)) continue
+    seen.add(key)
+    if (!at?.shopId || !at.market) { out.push({ name: `${contest.term}, ${c.campaignName}`, why: 'its campaign is not known at Amazon, or is over' }); continue }
+    blocks.push({ contest, campaign: c, path: '/api/advertising/negative-keywords', body: { externalCampaignId: at.shopId, keywordText: contest.term, matchType: 'NEGATIVE_EXACT', scope: 'CAMPAIGN', marketplace: at.market } })
+  }
+  // The champion of one match must not be blocked by another match of the same word.
+  const keeps = new Set(contests.map((c) => `${c.championCampaignId}|${c.term.toLowerCase()}`))
+  return { blocks: blocks.filter((b) => { const clash = keeps.has(`${b.campaign.campaignId}|${b.contest.term.toLowerCase()}`); if (clash) out.push({ name: `${b.contest.term}, ${b.campaign.campaignName}`, why: 'it is the best place of the same word with another match' }); return !clash }), out }
+}
+export const bidWords = (d: Pick<Decision, 'action' | 'currentBidCents' | 'nextBidCents'>, cur: string | null) => (d.action === 'hold' ? money(d.currentBidCents, cur) : `${money(d.currentBidCents, cur)} → ${money(d.nextBidCents, cur)}`)
+export const seenWords = (share: number | null): string => (partOf(share) == null ? 'Not measured' : percent(partOf(share), 0))

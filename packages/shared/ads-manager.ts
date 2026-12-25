@@ -246,6 +246,8 @@ export interface AdsManagerCampaignLine extends LineInCampaign {
 export interface AdsManagerGroupLine extends LineBelowCampaign {
   level: 'groups'
   campaign: AdsManagerRef
+  /** The id of the ad group at Amazon; null when Amazon has not taken it (or on eBay). */
+  shopId?: string | null
   /** The bid a new keyword starts with. */
   startBid: AdsManagerBid | null
   /** Positive keywords and targets · ads, without the archived ones. */

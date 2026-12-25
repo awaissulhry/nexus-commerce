@@ -44,12 +44,12 @@ const numbersOf = (r: Row): { n: AdsManagerNumbers; cur: string | null } | null 
 const NOT_READ: Record<string, string> = { not_in_window: 'No day of this window was read', no_report: 'The shop gives no such number here', two_currencies: 'Its rows name two currencies, so its money cannot be added' }
 const notRead = (r: Row): string | null => (isLine(r) && r.line.level !== 'products' && r.line.notRead ? NOT_READ[r.line.notRead] ?? 'Not read' : null)
 
-interface ColumnIn { id: string; head: string; width: number; value: (r: Row) => Value; draw: Draw<Row>; right?: boolean; sort?: AdsManagerSort; hide?: boolean; hint?: string; flex?: boolean; pin?: 'left' | 'right' }
+export interface ColumnIn { id: string; head: string; width: number; value: (r: Row) => Value; draw: Draw<Row>; right?: boolean; sort?: AdsManagerSort; hide?: boolean; hint?: string; flex?: boolean; pin?: 'left' | 'right' }
 /** The column that shows an order: for the sort list of the phone. */
 export const SORT_COLUMN: Partial<Record<AdsManagerSort, string>> = { name: 'name', spend: 'spend', sales: 'sales', acos: 'acos', roas: 'roas', orders: 'orders', clicks: 'clicks', views: 'views', cpc: 'cpc', ctr: 'ctr', cvr: 'cvr', cpa: 'cpa', aov: 'aov', budget: 'budget', bid: 'bid', status: 'on', market: 'place', tacos: 'tacos', profit: 'profit', stock: 'stock' }
 
 /** Builds the grid's columns; the server sorts, so the grid only shows the arrow. */
-function build(list: readonly ColumnIn[], phone: boolean, sort: { sort: AdsManagerSort; dir: 'asc' | 'desc' }): Col[] {
+export function build(list: readonly ColumnIn[], phone: boolean, sort: { sort: AdsManagerSort; dir: 'asc' | 'desc' }): Col[] {
   return list.map((c) => ({
     colId: c.id, headerName: c.head, headerTooltip: c.hint, hide: c.hide,
     ...(c.flex ? { flex: 1, minWidth: c.width } : { width: c.width }), ...(c.pin ? { pinned: c.pin } : {}),
@@ -268,7 +268,7 @@ const runsCol = <L extends Below>(level: L['level'], word?: (l: L) => string | u
 const bidCell = (b: AdsManagerBid | null, l: Below, label: string, w: World): Drawn => {
   if (!b) return muted(DASH)
   const now = money(b.bidCents, l.currency), typed = w.current.draft[l.key]?.bid, idea = w.current.ideas?.get(l.id)
-  return editable(typed != null ? newValue(now, money(typed, l.currency)) : now, b.lowNowCents != null ? `low now: ${money(b.lowNowCents, l.currency)}` : idea != null ? `Amazon ${money(idea, l.currency)}` : null, { act: 'bid', label: `${label}: ${now}`, held: shopHeldWhy(l) })
+  return editable(typed != null ? newValue(now, money(typed, l.currency)) : now, b.lowNowCents != null ? `low now: ${money(b.lowNowCents, l.currency)}` : idea != null ? `${l.channel === 'EBAY' ? 'eBay' : 'Amazon'} ${money(idea, l.currency)}` : null, { act: 'bid', label: `${label}: ${now}`, held: shopHeldWhy(l) })
 }
 const MADE: Record<string, string> = { by_report: 'Shared out: the campaign’s number, by the parts the shop’s product report gives', equal_parts: 'Shared out in equal parts: the shop gives only the number of the campaign', mixed: 'Some of it is shared out: the shop does not give every number at this level' }
 /** The mark on a number that is not the shop's own for this line. */
