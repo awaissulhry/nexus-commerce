@@ -1348,7 +1348,7 @@ function OrderContainer({ id }: { id: string }) {
     const items = await work.waiting()
     return items && asksOf(items, locale).filter((ask) => ask.order?.id === id)
   }
-  const readingAsks = useRef(false)
+  const readingAsks = useRef<object | null>(null)
   const door = { known: yesAsks, read: readYesAsks, mayRead: readsApprovals, reading: readingAsks, open: answers.open, worked: () => setNotice((now) => (now && NOT_READ.has(now.key) ? null : now)) }
   const openDesign = yesDoor(door, record?.order.designApproval?.requestId, design.open, () => setNotice({ tone: 'danger', key: 'designWindow.failed' }))
   const openAccept = yesDoor(door, acceptId, () => void openReconfirm(), () => setNotice({ tone: 'danger', key: 'reconfirm.failed' }))

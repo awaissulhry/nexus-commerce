@@ -10,7 +10,7 @@ function page(over: Partial<YesDoor> = {}) {
   const read = vi.fn<YesDoor['read']>(async () => [OTHER, DESIGN])
   const older = vi.fn<() => void>()
   const failed = vi.fn<() => void>()
-  const door: YesDoor = { known: [], read, mayRead: true, open, reading: { current: false }, ...over }
+  const door: YesDoor = { known: [], read, mayRead: true, open, reading: { current: null }, ...over }
   return { door, open, read, older, failed }
 }
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -45,6 +45,24 @@ describe('the press for one question opens the one window of every yes', () => {
     press()
     await settled()
     expect(open).toHaveBeenCalledTimes(2)
+  })
+
+  it('the list comes while a press is still reading, and the next press opens the window: the first one\'s late answer never starts it anew', async () => {
+    for (const late of [[DESIGN], [OTHER], null]) {
+      let come: (asks: readonly Ask[] | null) => void = () => undefined
+      const { door, open, older, failed } = page({ read: () => new Promise((resolve) => (come = resolve)) })
+      yesDoor(door, 'ask-1', older, failed)!()
+      yesDoor({ ...door, known: [DESIGN] }, 'ask-1', older, failed)!() // the page drew the list; the person presses again, and writes
+      come(late)
+      await settled()
+      expect(open).toHaveBeenCalledExactlyOnceWith([DESIGN])
+      expect(older).not.toHaveBeenCalled()
+      expect(failed).not.toHaveBeenCalled()
+      yesDoor(door, 'ask-1', older, failed)!() // and later a press counts again
+      come([DESIGN])
+      await settled()
+      expect(open).toHaveBeenCalledTimes(2)
+    }
   })
 
   it('the older window is only for a question this person may not answer', async () => {
@@ -95,7 +113,7 @@ describe('the press for one question opens the one window of every yes', () => {
       expect(failed).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(1)
       expect(failed).toHaveBeenCalledOnce()
-      expect(door.reading.current).toBe(false)
+      expect(door.reading.current).toBeNull()
       come([DESIGN])
       await vi.advanceTimersByTimeAsync(0)
       expect(open).not.toHaveBeenCalled()

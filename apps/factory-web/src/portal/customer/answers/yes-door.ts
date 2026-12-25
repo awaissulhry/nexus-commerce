@@ -8,8 +8,8 @@ export interface YesDoor {
   readonly read: () => Promise<readonly Ask[] | null>
   /** This person may read what waits for an answer at all. */
   readonly mayRead: boolean
-  /** A press is on its way: another one is the same press. */
-  readonly reading: { current: boolean }
+  /** The press that is on its way, or null: another one before its answer is the same press. */
+  readonly reading: { current: object | null }
   /** The press works (again): what was said about one that did not goes away. */
   readonly worked?: () => void
   readonly open: (asks: readonly Ask[]) => void
@@ -39,13 +39,20 @@ export function yesDoor(door: YesDoor, id: string | null | undefined, otherwise:
     door.worked?.()
     door.open(asks)
   }
-  if (known) return () => open([known])
+  if (known)
+    return () => {
+      // The list came while an earlier press was still reading: that one is over, or its answer would start this window anew under the person's hands.
+      door.reading.current = null
+      open([known])
+    }
   if (!door.mayRead || !otherwise) return otherwise
   return () => {
     if (door.reading.current) return
-    door.reading.current = true
+    const mine = {}
+    door.reading.current = mine
     void inTime(door.read()).then((asks) => {
-      door.reading.current = false
+      if (door.reading.current !== mine) return
+      door.reading.current = null
       if (asks === null) return failed()
       const ask = asks.find((one) => one.id === id)
       if (ask) return open([ask])
