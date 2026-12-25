@@ -18,18 +18,31 @@
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import type { MemoryMoves } from './ads-mutation.service.js'
-import { bidFieldOf, bidWriteOf, finalNo, lowBidWriteOf, type BidEntity, type RefusedBid } from './low-bid-memory.js'
+import { engineForActor } from './ads-engine-actors.js'
+import { ONLY_A_STOP_BIDS_THIS_LOW, bidFieldOf, bidWriteOf, finalNo, lowBidWriteOf, type BidEntity, type RefusedBid } from './low-bid-memory.js'
+import { afterRefusal, fellAway, wishOf, type BidLine } from './way-back-walk.js'
 
 /** The gate's refusals that judge the bid: a person's own change would hear the same. Not a campaign that is closed for Nexus: it only has to be opened. */
 const JUDGES_IT: ReadonlySet<string> = new Set(['market_limits', 'value_cap', 'entity_bounds', 'needs_confirmation', 'spend_ceiling'])
 export const gateSaysNo = (deniedAt: string | null | undefined): boolean => JUDGES_IT.has(deniedAt ?? '')
-/** Is the bid of this queued write refused? A person's own, whatever the gate says: it is not sent, and they read why. An engine's that only had to wait (ads halted) is still wanted. */
-export const gateRefuses = (actor: string | null | undefined, deniedAt: string): boolean => isPerson(actor) || gateSaysNo(deniedAt)
+
+type Stored = { actor?: string | null; force?: boolean | null; remembered?: MemoryMoves | null } | null | undefined
+const isPerson = (actor: string | null | undefined): boolean => (actor ?? '').startsWith('user:')
+/**
+ * Is this queued write a person's own bid? What the write IS says it, never who pressed: a stop that a person sets, and a
+ * give-back that a person asks for, go in their name too (`lowBid`; the release before only marked those `force`).
+ */
+export const isOwnBid = (stored: unknown, actor: string | null | undefined): boolean => isPerson(actor) && lowBidWriteOf(stored) == null && (stored as Stored)?.force !== true
+/**
+ * Is the bid of this queued write over, now that the gate said no? A person's own, whatever the gate says: it is not sent, and
+ * they read why. A give-back or an engine's bid that only has to wait (a closed campaign, ads halted) is still wanted.
+ */
+export const gateRefuses = (stored: unknown, actor: string | null | undefined, deniedAt: string): boolean => isOwnBid(stored, actor) || gateSaysNo(deniedAt)
 
 interface Memory { low: number; base: number | null }
 interface Row extends Memory { id: string; bid: number }
 const normalOf = (m: Memory): number => m.base ?? m.low
-/** Queue rows are kept for 30 days: they say which writes were a stop's own. */
+/** Queue rows are kept for 30 days: they say what each write was. */
 const LOOK_BACK_MS = 29 * 24 * 3_600_000
 
 /** What the log keeps of a wish set while the stop held the row (keepForAfterStop). */
@@ -38,68 +51,86 @@ const memoryIn = (payload: unknown): Memory | null => {
   return typeof p.suppressedFromBidCents === 'number' ? { low: p.suppressedFromBidCents, base: typeof p.baseBidFromCents === 'number' ? p.baseBidFromCents : null } : null
 }
 
-/** One bid that was to be the normal one and never reached Amazon: what the memory was before it, and after. */
-interface Wish { at: Date; by: string | null; before: Memory; after: Memory; /** Its own line was refused, and `why`. */ refused?: string | null; /** The log of a queued line says nothing of the hour. */ own?: boolean }
+/** What became of a typed row, in the words of the walk. */
+export function endOf(state: string, lastError: string | null, own: boolean): BidLine['end'] {
+  if (state === 'APPLIED') return 'taken'
+  if (state === 'FAILED') return finalNo(lastError) ? 'refused' : 'waits'
+  if (state !== 'CANCELLED') return 'waits'
+  if (!lastError) return own ? 'stopped' : 'over'
+  return gateSaysNo(lastError.split(':')[0]) ? 'limited' : 'over'
+}
 
-/**
- * For each row its wishes that never reached Amazon, newest first, since the last bid Amazon took. Two kinds: kept in the log
- * while the stop was on (or refused: the log of its queue row), and queued but replaced before they left.
- */
-async function wishesOf(entity: BidEntity, rows: readonly Row[], now: Date): Promise<Map<string, Wish[]>> {
+export interface TypedRow { id: string; actor: string | null; state: string; intendedValue: string | null; previousValue: string | null; lastError: string | null; createdAt: Date }
+/** A typed row of the queue as a line of the walk. `said`: the memory from before it, as its log keeps it. Null: no bid. */
+export function typedLine(l: TypedRow, payload: unknown, said: Memory | null): BidLine | null {
+  const cents = Number(l.intendedValue), was = l.previousValue == null ? NaN : Number(l.previousValue), moved = (payload as Stored)?.remembered, mark = lowBidWriteOf(payload)
+  if (l.intendedValue == null || !Number.isFinite(cents)) return null
+  const own = payload != null && isOwnBid(payload, l.actor)
+  // The release before did not mark a stop's lines and its give-backs: both are `force`, and a stop's goes down.
+  const what = mark === 'stop' || (mark == null && (payload as Stored)?.force === true && cents <= was) ? 'stop' : mark ? 'back' : own ? 'wish' : 'other'
+  const before = said ? normalOf(said) : moved?.baseBidFromCents?.was ?? moved?.suppressedFromBidCents?.was ?? was
+  return { at: l.createdAt.getTime(), id: l.id, queued: true, what, cents, before: Number.isFinite(before) ? before : null, end: endOf(l.state, l.lastError, own) }
+}
+/** A stop's low bid is never the bid from before it: the numbers its lines had set, and all that only a stop writes. */
+export function withoutTheStops<L extends BidLine>(lines: readonly L[]): L[] {
+  const low = new Set(lines.filter((l) => l.what === 'stop').map((l) => l.cents))
+  return lines.map((l) => (l.before != null && (l.before < ONLY_A_STOP_BIDS_THIS_LOW || low.has(l.before)) ? { ...l, before: null } : l))
+}
+
+interface Told { by: string | null; why: string | null }
+/** All that is known of these bids, as lines for the walk; and per line who set it and what was said to it. */
+async function linesOf(entity: BidEntity, rows: readonly Row[], now: Date): Promise<Map<string, Array<BidLine & Told>>> {
   const ids = rows.map((r) => r.id), since = { gte: new Date(now.getTime() - LOOK_BACK_MS) }
   const logs = await prisma.advertisingActionLog.findMany({
-    where: { entityType: entity, entityId: { in: ids }, actionType: 'AD_BID_UPDATE', amazonResponseStatus: { in: ['SKIPPED', 'FAILED'] }, rolledBackAt: null, createdAt: since },
-    select: { entityId: true, userId: true, createdAt: true, payloadBefore: true, payloadAfter: true, outboundQueueId: true },
+    where: { entityType: entity, entityId: { in: ids }, actionType: 'AD_BID_UPDATE', rolledBackAt: null, createdAt: since, OR: [{ outboundQueueId: null, amazonResponseStatus: { in: ['SKIPPED', 'CANCELLED'] } }, { outboundQueueId: { not: null }, amazonResponseStatus: { in: ['SKIPPED', 'FAILED'] } }] },
+    select: { id: true, entityId: true, userId: true, createdAt: true, payloadBefore: true, payloadAfter: true, outboundQueueId: true, amazonResponseStatus: true, evidence: true },
   })
-  const lines = await prisma.adMutation.findMany({
-    where: { entityType: entity, entityId: { in: ids }, field: bidFieldOf(entity), state: { in: ['SUPERSEDED', 'APPLIED', 'FAILED', 'CANCELLED'] }, createdAt: since },
-    select: { entityId: true, actor: true, state: true, intendedValue: true, previousValue: true, lastError: true, createdAt: true, outboundQueueId: true },
+  const typed = await prisma.adMutation.findMany({
+    where: { entityType: entity, entityId: { in: ids }, field: bidFieldOf(entity), createdAt: since },
+    select: { id: true, entityId: true, actor: true, state: true, intendedValue: true, previousValue: true, lastError: true, createdAt: true, outboundQueueId: true },
   })
-  const queued = new Map((await prisma.outboundSyncQueue.findMany({ where: { id: { in: lines.flatMap((l) => (l.state === 'APPLIED' || l.state === 'SUPERSEDED' ? l.outboundQueueId ?? [] : [])) } }, select: { id: true, payload: true } })).map((q) => [q.id, q.payload]))
-  const refusal = new Map(lines.flatMap((l) => (l.outboundQueueId && l.lastError && (l.state === 'CANCELLED' ? gateRefuses(l.actor, l.lastError.split(':')[0]!) : l.state === 'FAILED' && finalNo(l.lastError)) ? [[l.outboundQueueId, l.lastError] as const] : [])))
+  const stored = new Map((await prisma.outboundSyncQueue.findMany({ where: { id: { in: typed.flatMap((l) => l.outboundQueueId ?? []) } }, select: { id: true, payload: true } })).map((q) => [q.id, q.payload]))
+  const logOf = new Map(logs.flatMap((k) => (k.outboundQueueId ? [[k.outboundQueueId, k] as const] : [])))
+  const byRow = <T extends { entityId: string }>(list: readonly T[]) => { const m = new Map<string, T[]>(); for (const x of list) m.set(x.entityId, [...(m.get(x.entityId) ?? []), x]); return m }
+  const logsOf = byRow(logs.filter((k) => !k.outboundQueueId)), typedOf = byRow(typed)
   return new Map(rows.map((row) => {
-    // A stop's own line is none of them. The release before did not mark those: the line that set the bid at which the row is held low.
-    const stops = (l: typeof lines[number]) => lowBidWriteOf(queued.get(l.outboundQueueId ?? '')) === 'stop' || (row.bid < normalOf(row) && Number(l.intendedValue) === row.bid)
-    const took = Math.max(0, ...lines.filter((l) => l.entityId === row.id && l.state === 'APPLIED' && !stops(l)).map((l) => l.createdAt.getTime()))
-    const kept = logs.filter((k) => k.entityId === row.id).flatMap((k): Wish[] => {
-      const before = memoryIn(k.payloadBefore), after = memoryIn(k.payloadAfter), own = k.outboundQueueId != null
-      if (!before || !after || before.low === after.low) return []
-      return [{ at: k.createdAt, by: k.userId, before: own ? { ...before, base: row.base } : before, after: own ? { ...after, base: row.base } : after, own, refused: own ? refusal.get(k.outboundQueueId!) : null }]
+    const kept = (logsOf.get(row.id) ?? []).flatMap((k): Array<BidLine & Told> => {
+      const line = { at: k.createdAt.getTime(), id: k.id, queued: false, by: k.userId, why: null }
+      const no = (k.evidence as { wayBackRefused?: { cents?: unknown } } | null)?.wayBackRefused?.cents
+      if (typeof no === 'number') return [{ ...line, what: 'back', cents: no, before: null, end: 'limited' }]
+      const before = memoryIn(k.payloadBefore), after = memoryIn(k.payloadAfter)
+      return k.amazonResponseStatus === 'SKIPPED' && before && after && normalOf(before) !== normalOf(after) ? [{ ...line, what: 'wish', cents: normalOf(after), before: normalOf(before), end: 'waits' }] : []
     })
-    const replaced = lines.filter((l) => l.entityId === row.id && l.state === 'SUPERSEDED' && isPerson(l.actor) && queued.has(l.outboundQueueId ?? '')).map((l): Wish => {
-      const moved = (queued.get(l.outboundQueueId!) as { remembered?: MemoryMoves | null } | null)?.remembered, bid = Number(l.intendedValue)
-      return { at: l.createdAt, by: l.actor, after: { low: bid, base: null }, before: { low: moved?.suppressedFromBidCents?.was ?? Number(l.previousValue), base: moved?.baseBidFromCents?.was ?? null } }
+    const queued = (typedOf.get(row.id) ?? []).flatMap((l): Array<BidLine & Told> => {
+      const line = typedLine(l, stored.get(l.outboundQueueId ?? ''), memoryIn(logOf.get(l.outboundQueueId ?? '')?.payloadBefore))
+      return line ? [{ ...line, by: l.actor, why: l.lastError }] : []
     })
-    return [row.id, [...kept, ...replaced].filter((w) => w.at.getTime() > took).sort((a, b) => b.at.getTime() - a.at.getTime())]
+    return [row.id, withoutTheStops([...kept, ...queued])]
   }))
 }
-/** The wish that this memory is. One that does not fit was replaced, taken back or refused since: it is passed over. */
-const wishBehind = (row: Memory, wishes: readonly Wish[]): Wish | undefined => wishes.find((w) => normalOf(w.after) === normalOf(row) && (!w.own || w.after.low === row.low))
-const isPerson = (actor: string | null | undefined): boolean => (actor ?? '').startsWith('user:')
+/** The memory that reads this normal bid. An hour that is on asks from it at its next look. */
+const reads = (row: Memory, cents: number): Memory => ({ low: cents, base: row.base == null ? null : cents })
 
 const column = (entity: BidEntity) => (entity === 'AD_GROUP' ? 'defaultBidCents' as const : 'bidCents' as const)
-/** The memory after the wish is gone. An hour that was on when the wish was set, and is over now: the normal bid, not the hour's. */
-function backTo(row: Memory, before: Memory): Memory {
-  if (row.base != null && before.base != null) return before
-  return { low: row.base == null ? normalOf(before) : before.low, base: null }
-}
-
 type Found = Row & { name: string; campaign: { id: string; name: string } }
 /** Each of these rows forgets the wish, if it still is as it was read; the change log says so, and people are told. */
 async function goBack(entity: BidEntity, gone: ReadonlyArray<{ row: Found; next: Memory; by: string | null; why: string }>, now: Date): Promise<number> {
   const done: typeof gone[number][] = []
+  let changed = 0
   for (const g of gone) {
     const { row, next } = g, was = { suppressedFromBidCents: row.low, baseBidFromCents: row.base }, data = { suppressedFromBidCents: next.low, baseBidFromCents: next.base }
     const { count } = entity === 'AD_GROUP' ? await prisma.adGroup.updateMany({ where: { id: row.id, ...was }, data }) : await prisma.adTarget.updateMany({ where: { id: row.id, ...was }, data })
     if (!count) continue
-    done.push(g)
+    changed++
     const wish = normalOf(row), back = normalOf(next)
+    if (wish === back) continue // only the hour's bid on top of it was refused: the wish itself is asked for now
+    done.push(g)
     // The change log lists it as a change that did not happen, and why (ads-changes.service.ts stoppedChange).
     const said = `not sent: ${euros(wish)}, set while a stop held this bid low, was refused (${g.why.slice(0, 300)}). The bid from before it comes back: ${euros(back)}`
     await prisma.advertisingActionLog.create({
       data: {
         userId: g.by, actionType: 'AD_BID_UPDATE', entityType: entity, entityId: row.id, amazonResponseStatus: 'CANCELLED',
-        payloadBefore: { [column(entity)]: back }, payloadAfter: { [column(entity)]: wish }, evidence: { stopped: { by: null, at: now.toISOString(), why: said } },
+        payloadBefore: { [column(entity)]: back }, payloadAfter: { [column(entity)]: wish }, evidence: { stopped: { by: null, at: now.toISOString(), why: said }, wayBackRefused: { cents: row.low } }, createdAt: now,
       } as never,
     })
   }
@@ -116,33 +147,43 @@ async function goBack(entity: BidEntity, gone: ReadonlyArray<{ row: Found; next:
       })
     }
   }
-  return done.length
+  return changed
 }
 
 /**
- * These rows' way back was refused (`why`, in the words of who refused). Where it was a wish that never reached Amazon, the
- * memory goes back to the bid from before that wish. Any other refused bid stays, and is asked for again. Never throws.
+ * These rows' way back was refused, and the refusal judged the bid (`why`, in the words of who refused). The memory goes to the
+ * next bid of the walk (way-back-walk.ts), or stays. Never throws.
  */
 export async function wishesRefused(entity: BidEntity, ids: readonly string[], why: string, now: Date = new Date()): Promise<number> {
   return looked(entity, ids, 0, async () => {
-    const rows = await rowsOf(entity, ids), wishes = rows.length ? await wishesOf(entity, rows, now) : new Map<string, Wish[]>()
-    return goBack(entity, rows.flatMap((row) => { const w = wishBehind(row, wishes.get(row.id) ?? []); return w ? [{ row, next: backTo(row, w.before), by: w.by, why }] : [] }), now)
+    const rows = await rowsOf(entity, ids), all = await linesOf(entity, rows, now)
+    return goBack(entity, rows.flatMap((row) => {
+      // The gate may have been asked before anything was queued: then no line says so yet.
+      const no: BidLine = { at: now.getTime(), id: '~', what: 'back', cents: row.low, before: null, end: 'limited', queued: false }
+      const lines = all.get(row.id) ?? [], cents = afterRefusal([...lines, no], normalOf(row))
+      return cents == null ? [] : [{ row, next: reads(row, cents), by: byOf(lines, row), why }]
+    }).filter((g) => moves(g.row, g.next)), now)
   })
 }
+const byOf = (lines: ReadonlyArray<BidLine & Told>, row: Memory): string | null => wishOf(lines, normalOf(row))?.by ?? null
+/** An hour's own bid on top of the normal one is no other wish. */
+const moves = (row: Memory, next: Memory): boolean => next.low !== row.low || next.base !== row.base
 
 /**
- * Asked before a give-back: rows whose memory still reads a wish that a person's own line was refused for. This release puts the
- * memory back with the refusal; the one before it did not, so its refused bids would be sent when their stop ends. The rows whose
- * memory went back now: they are asked for on the next look.
+ * Asked before a give-back: rows whose memory still reads a wish that fell away already. This release puts the memory right with
+ * the refusal; the one before it did not, so its refused bids would be sent when their stop ends. The rows whose memory went back
+ * now: they are asked for on the next look.
  */
 export async function wishesRefusedBefore(entity: BidEntity, ids: readonly string[], now: Date = new Date()): Promise<Set<string>> {
   return looked(entity, ids, new Set<string>(), async () => {
-    const rows = await rowsOf(entity, ids), wishes = rows.length ? await wishesOf(entity, rows, now) : new Map<string, Wish[]>()
-    const gone = rows.flatMap((row) => {
-      let next: Memory = row, last: Wish | undefined
-      for (let w = wishBehind(next, wishes.get(row.id) ?? []); w?.refused; w = wishBehind(next, (wishes.get(row.id) ?? []).filter((x) => x.at < last!.at))) { next = backTo(next, w.before); last = w }
-      return last ? [{ row, next, by: last.by, why: last.refused! }] : []
-    })
+    const rows = await rowsOf(entity, ids), all = await linesOf(entity, rows, now)
+    const gone: Parameters<typeof goBack>[1][number][] = []
+    for (const row of rows) {
+      const lines = all.get(row.id) ?? [], holds = normalOf(row)
+      if (!fellAway(lines, holds)) continue
+      const cents = afterRefusal(lines, holds) ?? afterRefusal(lines, holds, await bidAtAmazon(entity, row))
+      if (cents != null && cents !== holds) gone.push({ row, next: reads(row, cents), by: byOf(lines, row), why: wishOf(lines, holds)?.why ?? 'it was not sent' })
+    }
     return (await goBack(entity, gone, now)) ? new Set(gone.map((g) => g.row.id)) : new Set<string>()
   })
 }
@@ -154,32 +195,42 @@ const looked = async <T>(entity: BidEntity, ids: readonly string[], otherwise: T
 }
 
 /**
- * Amazon refused these bids' way back for good, twice, and no wish explains it. They are not left at the stop's low bid while
- * another one is known: the last bid that Amazon really had before it was lowered is asked for instead. From the bid history, two
- * years long; a value whose line never arrived is passed over. Answers those that stay: Amazon refused that one too, or nobody
- * knows one (`unknown`).
+ * Amazon refused these bids' way back for good, twice. Where the walk knows another bid to ask for (way-back-walk.ts; now with
+ * the one Amazon really had), the memory reads that. Answers those that stay, for a person: `unknown` when nobody knows another.
  */
-export async function lastBidsAtAmazon(refused: readonly RefusedBid[]): Promise<RefusedBid[]> {
+export async function lastBidsAtAmazon(refused: readonly RefusedBid[], now: Date = new Date()): Promise<RefusedBid[]> {
   const stay: RefusedBid[] = []
   for (const b of refused) {
-    const of = { entityType: b.entity, entityId: b.id, field: bidFieldOf(b.entity) }
-    const moves = await prisma.campaignBidHistory.findMany({ where: of, orderBy: { changedAt: 'desc' }, take: 200, select: { oldValue: true, newValue: true, changedAt: true } })
-    const lines = await prisma.adMutation.findMany({ where: { ...of, state: { in: ['APPLIED', 'FAILED', 'CANCELLED', 'SUPERSEDED'] } }, select: { state: true, intendedValue: true, lastError: true, createdAt: true } })
-    let at = b.bidCents, found: number | null = null
-    for (const m of moves) {
-      if (Number(m.newValue) !== at || m.oldValue == null) continue
-      at = Number(m.oldValue)
-      // The lines that set it, not a later way back to it: that one was refused, the bid itself had been there.
-      const its = lines.filter((l) => Number(l.intendedValue) === at && l.createdAt <= m.changedAt)
-      if (at > b.bidCents && (!its.length || its.some((l) => l.state === 'APPLIED'))) { found = at; break }
-    }
-    const no = found != null && (found === b.wantCents || lines.some((l) => Number(l.intendedValue) === found && l.state === 'FAILED' && finalNo(l.lastError)))
-    if (found == null || no) { stay.push({ ...b, ...(found == null ? { unknown: true } : {}) }); continue }
-    const where = { id: b.id, suppressedFromBidCents: b.wantCents }, data = { suppressedFromBidCents: found, baseBidFromCents: null }
+    const row = (await rowsOf(b.entity, [b.id]))[0]
+    if (!row) { stay.push(b); continue }
+    const lines = (await linesOf(b.entity, [row], now)).get(b.id) ?? [], had = await bidAtAmazon(b.entity, row), holds = normalOf(row), cents = afterRefusal(lines, holds, had)
+    if (cents == null || cents === holds) { stay.push({ ...b, ...(had == null && !lines.some((l) => l.what === 'wish' && l.before != null) ? { unknown: true } : {}) }); continue }
+    const where = { id: b.id, suppressedFromBidCents: row.low, baseBidFromCents: row.base }, next = reads(row, cents), data = { suppressedFromBidCents: next.low, baseBidFromCents: next.base }
     const { count } = b.entity === 'AD_GROUP' ? await prisma.adGroup.updateMany({ where, data }) : await prisma.adTarget.updateMany({ where, data })
-    if (count) logger.info('[low-bid] Amazon refuses a way back for good: the last bid it really had is asked for', { entity: b.entity, id: b.id, refusedCents: b.wantCents, wantCents: found })
+    if (count) logger.info('[low-bid] Amazon refuses a way back for good: the last bid it really had is asked for', { entity: b.entity, id: b.id, refusedCents: holds, wantCents: cents })
   }
   return stay
+}
+/** Their bids are the hour's, not the normal ones. */
+const HOURS: ReadonlySet<string> = new Set(['rank-defend', 'dayparting'])
+/** The bid Amazon really had before this row was lowered: from the bid history, two years long. A value whose own line never arrived is passed over, and one that an hour's plan had set. */
+async function bidAtAmazon(entity: BidEntity, row: Row): Promise<number | null> {
+  const of = { entityType: entity, entityId: row.id, field: bidFieldOf(entity) }
+  const moves = await prisma.campaignBidHistory.findMany({ where: of, orderBy: { changedAt: 'desc' }, take: 200, select: { oldValue: true, newValue: true, changedAt: true, changedBy: true } })
+  const typed = await prisma.adMutation.findMany({ where: { ...of, state: { in: ['APPLIED', 'FAILED', 'CANCELLED', 'SUPERSEDED'] } }, select: { state: true, intendedValue: true, createdAt: true } })
+  let at = row.bid
+  for (const [k, m] of moves.entries()) {
+    if (Number(m.newValue) !== at || m.oldValue == null) continue
+    at = Number(m.oldValue)
+    if (at <= row.bid) continue
+    const setter = moves.slice(k + 1).find((x) => Number(x.newValue) === at)
+    // Up from a stop's low bid, it was the way back, so the normal one.
+    if (setter && HOURS.has(engineForActor(setter.changedBy) ?? '') && Number(setter.oldValue) > row.bid) continue
+    // The lines that set it, not a later way back to it: that one was refused, the bid itself had been there.
+    const its = typed.filter((l) => Number(l.intendedValue) === at && l.createdAt <= m.changedAt)
+    if (!its.length || its.some((l) => l.state === 'APPLIED')) return at
+  }
+  return null
 }
 const euros = (cents: number) => `€${(cents / 100).toFixed(2)}`
 
@@ -196,10 +247,10 @@ async function rowsOf(entity: BidEntity, ids: readonly string[]): Promise<Found[
 /**
  * The ads worker calls this after it put a refused bid write back in Nexus (`gate`: the write gate's code; else Amazon's answer).
  * A give-back, an hour's own bid on top of it (108 for a wish of 90), or the same bid set once more: when the memory still reads
- * what was refused, it may be a wish. A newer one, or an older one behind it, has not been judged.
+ * what was refused, the walk says what is asked for next. A give-back that only met a closed campaign was not judged.
  */
 export async function wishRefusedAtDispatch(payload: Parameters<typeof bidWriteOf>[0] & { actor?: string | null }, stored: unknown, no: { gate: string } | { amazon: string | null | undefined }, why: string): Promise<void> {
   const w = bidWriteOf(payload)
-  if (!w || lowBidWriteOf(stored) === 'stop' || ('amazon' in no ? !finalNo(no.amazon) : !gateRefuses(payload.actor, no.gate))) return
+  if (!w || lowBidWriteOf(stored) === 'stop' || ('amazon' in no ? !finalNo(no.amazon) : !gateSaysNo(no.gate))) return
   if ((await rowsOf(w.entity, [w.id])).some((r) => r.low === w.cents)) await wishesRefused(w.entity, [w.id], why)
 }

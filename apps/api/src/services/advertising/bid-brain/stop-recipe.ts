@@ -89,8 +89,9 @@ export function campaignStopOf(items: ReadonlyArray<{ f: Pick<TargetFacts, 'over
 
 /** A saved lane whose way back waited for a person's change of a place: `left`, the percent it had then (stop-memory.ts lanesWait).
  *  `before`: a person set the lane since the stop began, and this is its percent from before the stop (stop-memory.ts lanesRefused).
- *  `refused`: Amazon refused these saved lanes for good: how often, and when the last time (stop-memory.ts lanesRest). */
-export type SavedLane = { placement: string; percentage: unknown; left?: unknown; before?: number; refused?: { times: number; at: string } }
+ *  `refused`: Amazon refused these saved lanes for good: how often, and when the last time (stop-memory.ts lanesRest).
+ *  `closed`: the campaign, the connection or ads automation was closed when they were asked for: since when they wait (stop-memory.ts lanesClosed). */
+export type SavedLane = { placement: string; percentage: unknown; left?: unknown; before?: number; refused?: { times: number; at: string }; closed?: { since: string; told?: boolean } }
 /**
  * The saved lanes as stored (the valid entries); null when no stop holds them (an empty list: none was set). `live`, the lanes
  * now: one that moved since its way back had to wait is the person's (or another writer's), and comes back as it is now.

@@ -224,8 +224,9 @@ async function giveBacksUnderWay(run: Run): Promise<void> {
 }
 
 /**
- * The places and the bidding type a stop had saved, whose way back gave way to a person's change that was on its way: the bids
- * are back, so no restore looks at the campaign any more. Only those: a way back that was refused waits for the next restore.
+ * The places and the bidding type a stop had saved, whose way back gave way to a person's change that was on its way, or met a
+ * closed campaign: the bids are back, so no restore looks at the campaign any more. Only those: a way back that was refused waits
+ * for the next restore.
  */
 async function settingsThatGaveWay(run: Run): Promise<void> {
   const rows = await prisma.campaign.findMany({
@@ -234,10 +235,11 @@ async function settingsThatGaveWay(run: Run): Promise<void> {
   })
   if (!rows.length) return
   const owned = await brainOwnedCampaignIds(rows.map((c) => c.id))
-  const { giveBackStopMemory, lanesRest } = await import('./bid-brain/stop-memory.js')
+  const { giveBackStopMemory, lanesRest, lanesStillClosed } = await import('./bid-brain/stop-memory.js')
   for (const c of rows) {
     if (owned.has(c.id) || !((lanesWaited(c.suppressedFromPlacements) && !lanesRest(c.suppressedFromPlacements, run.now)) || (c.suppressedFromBiddingStrategy && (await personChangedTheType(c.id, run.now))))) continue
-    const why = 'the places and the bidding type from before a stop waited for a person\'s change'
+    if (await lanesStillClosed(c, LOW_BID_FINISH_ACTOR, run.now)) continue
+    const why = 'the places and the bidding type from before a stop still wait'
     await run.step({
       campaignId: c.id, name: c.name, market: c.marketplace, outcome: 'asked-again', kind: 'restore', why, actor: LOW_BID_FINISH_ACTOR,
       count: async () => 0,

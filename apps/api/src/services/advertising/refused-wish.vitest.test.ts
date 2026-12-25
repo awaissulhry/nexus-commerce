@@ -24,6 +24,7 @@ const { notifyAutomation } = await import('./ads-automation-notify.service.js')
 const { listChanges } = await import('./ads-changes.service.js')
 const { finishGiveBacks } = await import('./ads-low-bid-watch.service.js')
 const { giveBackStopMemory } = await import('./bid-brain/stop-memory.js')
+const { restoreCampaignBids, suppressCampaignBids } = await import('./ads-bid-suppression.service.js')
 
 type Json = Record<string, any>
 const WINDOW = { stopWindow: 'person' } as const, TOP = 'PLACEMENT_TOP', REST = 'PLACEMENT_REST_OF_SEARCH'
@@ -137,6 +138,54 @@ describe('the stop is still on, and the wish is kept for after it', () => {
     await stopped(); await wish(r, 69); later(600); await plan('hold'); later(1); await wish(r, 80); later(3); await wish(r, 77); world.refuses.set(`X-${r.id}`, (cents) => (cents >= 60 ? 'HTTP 400 INVALID_ARGUMENT bid' : null))
     later(26); await drain(); expect(await memories(r)).toEqual([2, 69, null]); await looks('hold', 4); expect(await memories(r)).toEqual([r.old, null, null]); expect((atAmazon() as Json)[r.id]).toBe(r.old)
   })
+  it.each([KEYWORD, DEFAULT])('the same bid wished twice, with others between, and Amazon refuses all of them: asked for once, nothing above it is, and the bid from before the stop comes back', async (r) => {
+    await stopped(); for (const cents of [72, 96, 83, 72]) { await wish(r, cents); later(600) } world.refuses.set(`X-${r.id}`, (cents) => { if (cents < 63) return null; asked[cents] = (asked[cents] ?? 0) + 1; return 'HTTP 400 INVALID_ARGUMENT bid' })
+    await plan('hold'); await looks('hold', 14); expect(await memories(r)).toEqual([r.old, null, null]); expect((atAmazon() as Json)[r.id]).toBe(r.old); expect(asked).toEqual({ 72: 1 })
+  })
+  const BY = { engine: 'automation:budget-manager-cron', person: 'user:budget-manager' } as const
+  it.each((['engine', 'person', 'clock'] as const).flatMap((who) => ['campaign_allowlist', 'connection', 'automation_halted'].flatMap((closed) => [20, 90].flatMap((cents) => [KEYWORD, DEFAULT].map((r) => ({ who, closed, cents, name: r.name, r }))))))('$who ends the stop while it is closed ($closed), and it opens later: $cents for $name comes back, whoever pressed', async ({ who, closed, cents, r }) => {
+    if (who === 'clock') await stopped(); else { await inside(() => suppressCampaignBids('c', { actor: BY[who], manual: who === 'person', reason: 'test' })); later(1); await drain(); await drain() }
+    later(60); await wish(r, cents); expect(await memories(r)).toEqual([2, cents, null]); world.gate = () => denied(closed); later(600)
+    if (who === 'clock') await plan('hold'); else await inside(() => restoreCampaignBids('c', { actor: BY[who], manual: who === 'person', reason: 'over' }))
+    for (let k = 0; k < 3; k++) { later(900); await drain(); await inside(() => finishGiveBacks()) } expect(await memories(r)).toEqual([2, cents, null]); expect(told()).toEqual([])
+    world.gate = () => OPEN; for (let k = 0; k < 8; k++) { later(900); await drain(); await inside(() => finishGiveBacks()); later(5); await drain() }
+    expect(await memories(r)).toEqual([cents, null, null]); expect((atAmazon() as Json)[r.id]).toBe(cents); expect(sentOf(r)).not.toContain(r.old)
+  })
+  it.each([KEYWORD, DEFAULT])('a number that was refused, a next stop, and the person sets it again: a new wish does not wait for the old refusal', async (r) => {
+    await stopped(); await wish(r, 72); refuse(r, over(50)); later(60); await plan('hold'); later(30); await drain(); expect(await memories(r)).toEqual([2, r.old, null])
+    later(5); await plan('min'); await drain(); open(r); later(5); await wish(r, 72); later(1_200); await plan('hold'); await looks('hold', 2)
+    expect(await memories(r)).toEqual([72, null, null]); expect((atAmazon() as Json)[r.id]).toBe(72)
+  })
+  /** What went round for ever, or came back too high: each kind by name, with what Amazon refuses and what is right. `min`/`hold`: the stop begins and ends. */
+  const over = (k: number) => (c: number) => c >= k, only = (k: number) => (c: number) => c === k, under = (k: number) => (c: number) => c < k && c > 5
+  const refuse = (r: Row, no: (c: number) => boolean) => world.refuses.set(`X-${r.id}`, (c) => { if (!no(c)) return null; asked[c] = (asked[c] ?? 0) + 1; return 'HTTP 400 INVALID_ARGUMENT bid' })
+  const open = (r: Row) => { world.refuses.delete(`X-${r.id}`); world.gate = () => OPEN }
+  const setOld = async (r: Row, cents: number) => { world.amazon.set(`X-${r.id}`, cents); await inside(() => (r.id === 'g' ? db().adGroup.update({ where: { id: 'g' }, data: { defaultBidCents: cents } }) : db().adTarget.update({ where: { id: r.id }, data: { bidCents: cents } }))) }
+  const wishes = async (r: Row, ...list: number[]) => { for (const c of list) { later(5); await wish(r, c) } }
+  type Kind = [string, { old?: number; first?: number; land?: boolean; again?: boolean; list: number[]; no: (c: number) => boolean; right: number | null }]
+  const KINDS: Kind[] = [
+    ['old 60; 84, 60; all refused: 60 is asked for twice, then a person is told', { old: 60, list: [84, 60], no: over(50), right: null }],
+    ['old 60; 84, 60; only 60 refused: not the 84 they had given up', { old: 60, list: [84, 60], no: only(60), right: null }],
+    ['old 60; 84, 60, 84; over 80 refused', { old: 60, list: [84, 60, 84], no: over(80), right: 60 }],
+    ['84, then 20; only the 20 refused: the bid from before, not the 84', { list: [84, 20], no: under(30), right: 0 }],
+    ['72; stopped again at once; 96, 72; all refused', { first: 72, again: true, list: [96, 72], no: over(50), right: 0 }],
+    ['72 refused; next stop 96, refused too', { first: 72, list: [96], no: over(50), right: 0 }],
+    ['72 lands; next stop 96, 72; both refused now: 72 twice, then a person is told', { first: 72, land: true, list: [96, 72], no: over(50), right: null }],
+    ['72 lands; next stop 96, 72, 96; over 80 refused', { first: 72, land: true, list: [96, 72, 96], no: over(80), right: 72 }],
+  ]
+  it.each(KINDS.flatMap(([what, k]) => [KEYWORD, DEFAULT].map((r) => [what, r.name, k, r] as const)))('%s (%s)', async (_what, _name, k, r) => {
+    if (k.old) await setOld(r, k.old)
+    await stopped()
+    if (k.first) { await wishes(r, k.first); if (!k.land) refuse(r, k.no); later(1_200); await plan('hold'); if (!k.again) await looks('hold', 4); if (k.land) expect(await memories(r)).toEqual([k.first, null, null]); later(5); await plan('min'); await drain(); await drain() }
+    await wishes(r, ...k.list); refuse(r, k.no); asked = {}; later(1_200); await plan('hold'); await looks('hold', 60)
+    const right = k.right === 0 ? (k.old ?? r.old) : k.right
+    if (right != null) { expect(await memories(r)).toEqual([right, null, null]); expect((atAmazon() as Json)[r.id]).toBe(right) }
+    else { // nothing that may come back is taken: it closes, and a person is told, once
+      expect((await memories(r)).slice(0, 2)).toEqual([2, k.list.at(-1)]); expect((await nexus()).stop).toBe('none')
+      expect(vi.mocked(notifyAutomation).mock.calls.filter(([n]) => n.type === 'ads_low_bids_refused')).toHaveLength(1)
+    }
+    expect(Math.max(...Object.values(asked))).toBeLessThanOrEqual(2)
+  })
   it.each([[KEYWORD, 20], [KEYWORD, 90], [DEFAULT, 20], [DEFAULT, 90]] as const)('the campaign is closed for Nexus when the stop ends, and open again later: that says nothing of the wish, it is what comes back', async (r, cents) => {
     await stopped(); await wish(r, cents); world.gate = () => denied('campaign_allowlist'); later(600); await plan('hold'); await looks('hold', 3); expect(await memories(r)).toEqual([2, cents, null]); expect(told()).toEqual([])
     world.gate = () => OPEN; await looks('hold', 4); expect(await memories(r)).toEqual([cents, null, null]); expect((atAmazon() as Json)[r.id]).toBe(cents); expect(sentOf(r)).not.toContain(r.old)
@@ -208,10 +257,10 @@ describe('a wish that was refused before this release', () => {
     await leftBy(r, who === 'Amazon' ? 'Amazon' : 'a limit', { loweredAgain }); await plan('hold'); later(5); await drain(); await looks('hold', 3)
     expect(await memories(r)).toEqual([r.old, null, null]); expect((atAmazon() as Json)[r.id]).toBe(r.old); expect(sentOf(r)).not.toContain(90)
   })
-  it.each([KEYWORD, DEFAULT])('nothing says what it had replaced: after two refusals it goes to the last bid that Amazon really had, not to 2 cents for good', async (r) => {
+  it.each([KEYWORD, DEFAULT])('no log says what it had replaced: it goes to the last bid that Amazon really had, not to 2 cents for good', async (r) => {
     await leftBy(r, 'Amazon', { log: false, history: [[33, r.old], [r.old, 2]] }); REFUSERS.Amazon(r); await plan('hold'); later(5); await drain(); await looks('hold', 40)
     expect(await memories(r)).toEqual([r.old, null, null]); expect((atAmazon() as Json)[r.id]).toBe(r.old)
-    expect(asked[90]).toBe(1) // asked for once more: the refusal of the person's own line, from before this release, was the first of the two
+    expect(asked[90]).toBeUndefined() // it was refused before this release, and the bid history knows the one before it
   })
   it('and when nobody knows an older bid, a person is told, once, which bid and what to do', async () => {
     await leftBy(KEYWORD, 'Amazon', { log: false }); REFUSERS.Amazon(KEYWORD); await plan('hold'); later(5); await drain(); await looks('hold', 60)
@@ -247,6 +296,14 @@ describe('places, while a stop holds them at 0 % or their way back waits', () =>
     expect(notes()).toHaveLength(1); expect(notes()[0]!.body).toMatch(/Test campaign.*top of search 50 %.*rest of search 30 %/s); expect((await campaign()).suppressedFromPlacements).toEqual(expect.arrayContaining([expect.objectContaining({ placement: TOP, percentage: 50 })]))
     // The next stop ends, and Amazon takes them: they come back.
     open(); later(900); await back(); expect(live()).toMatchObject({ [TOP]: 50, [REST]: 30 }); expect((await campaign()).suppressedFromPlacements).toBeNull()
+  })
+  it.each((['automation:rank-defend-s', 'user:budget-manager', 'automation:low-bid-finish'] as const).flatMap((actor) => ['campaign_allowlist', 'connection', 'automation_halted'].flatMap((closed) => [true, false].map((wished) => ({ actor, closed, wished })))))('closed ($closed) when $actor ends the stop, a wish: $wished: the places wait without a line in the log, a person is told once after a day, and they come back when it opens', async ({ actor, closed, wished }) => {
+    await set(0, 0, [{ placement: TOP, percentage: wished ? 80 : 50, ...(wished ? { before: 50 } : {}) }, { placement: REST, percentage: 30 }]); world.gate = () => denied(closed); const want = { [TOP]: wished ? 80 : 50, [REST]: 30 }
+    const lines = () => inside(() => db().advertisingActionLog.count({ where: { actionType: 'update_placement_bidding' } })), notes = () => vi.mocked(notifyAutomation).mock.calls.map(([n]) => n as unknown as Json).filter((n) => n.type === 'ads_places_waiting')
+    later(900); await inside(() => giveBackStopMemory('c', { actor, manual: actor.startsWith('user:'), reason: 'over' })); const first = await lines(); expect(first).toBeLessThanOrEqual(1)
+    for (let k = 0; k < 8; k++) { later(900); await inside(() => finishGiveBacks()) } expect(await lines()).toBe(first); expect(notes()).toEqual([]); expect(told()).toEqual([])
+    later(24 * 3_600); for (let k = 0; k < 3; k++) { later(900); await inside(() => finishGiveBacks()) } expect(notes()).toHaveLength(1); expect(notes()[0]!.body).toMatch(/Test campaign: top of search (80|50) %, rest of search 30 % could not come back since/)
+    open(); later(900); await inside(() => finishGiveBacks()); expect(live()).toMatchObject(want); expect((await campaign()).suppressedFromPlacements).toBeNull(); expect(await lines()).toBe(first + 1)
   })
   it('refused twice, and a person sets the place by hand, as they were told to: theirs stays, and comes back after the next stop too', async () => {
     await set(0, 0, [{ placement: TOP, percentage: 50 }, { placement: REST, percentage: 30 }]); NO.Amazon(); later(900); await back(); for (let k = 0; k < 30; k++) { later(900); await inside(() => finishGiveBacks()) }

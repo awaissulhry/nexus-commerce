@@ -82,6 +82,23 @@ export async function recentBidWrites(entity: BidEntity, ids: readonly string[],
   return out
 }
 
+/** When each of these bids was last wished (kept in the log while a stop was on), and which number: the newest wish of the last day. */
+export async function lastWishes(entity: BidEntity, ids: readonly string[], now: Date = new Date()): Promise<Map<string, { cents: number; at: Date }>> {
+  const out = new Map<string, { cents: number; at: Date }>()
+  try {
+    for (let i = 0; i < ids.length; i += CHUNK) {
+      const kept = await prisma.advertisingActionLog.findMany({
+        where: { entityType: entity, entityId: { in: ids.slice(i, i + CHUNK) }, actionType: 'AD_BID_UPDATE', outboundQueueId: null, amazonResponseStatus: 'SKIPPED', rolledBackAt: null, createdAt: { gte: new Date(now.getTime() - HISTORY_MS) } },
+        orderBy: { createdAt: 'desc' }, select: { entityId: true, payloadAfter: true, createdAt: true },
+      })
+      for (const k of kept) { const cents = (k.payloadAfter as { suppressedFromBidCents?: unknown } | null)?.suppressedFromBidCents; if (typeof cents === 'number' && !out.has(k.entityId)) out.set(k.entityId, { cents, at: k.createdAt }) }
+    }
+  } catch (err) {
+    logger.warn('[low-bid] the last wishes could not be read — a refused number waits its hours', { entity, error: err instanceof Error ? err.message : String(err) })
+  }
+  return out
+}
+
 const MINUTE = 60_000
 /** A write Amazon could not take for now is asked again by its own queue row; one that ran out of time, after this. */
 const AFTER_FAILURE_MS = 30 * MINUTE
@@ -127,19 +144,20 @@ export function amazonHolds(want: number, writes: readonly BidWrite[]): boolean 
 
 /**
  * What one remembered bid still needs, asked on every give-back of it. `bid` = the bid now, `want` = the bid it goes back
- * to, `writes` = its recent writes. Pure.
+ * to, `writes` = its recent writes, `wishedAt` = when a person last set `want` as a wish. Pure.
  *   forget   Amazon holds `want` (amazonHolds).
  *   wait     `want` is on its way, or was refused a moment ago.
  *   write    ask for it; `resync` when Nexus already reads `want` but nothing proves that Amazon does.
  */
-export function giveBackStep(a: { bid: number; want: number; writes: readonly BidWrite[]; now?: Date }): GiveBackStep {
+export function giveBackStep(a: { bid: number; want: number; writes: readonly BidWrite[]; wishedAt?: Date | null; now?: Date }): GiveBackStep {
   const now = a.now ?? new Date()
   const last = a.writes[0]
   if (last && isBelievablyPending({ state: last.state, createdAt: last.createdAt }, now)) {
     return last.intendedCents === a.want ? { do: 'wait', why: 'it is on its way to Amazon' } : { do: 'write', resync: a.bid === a.want }
   }
   if (a.bid === a.want && amazonHolds(a.want, a.writes)) return { do: 'forget' }
-  const why = waitBeforeRetry(a.want, a.writes, now)
+  // A new wish does not wait for what was said to an older one of the same number.
+  const why = waitBeforeRetry(a.want, a.wishedAt ? a.writes.filter((w) => w.createdAt > a.wishedAt!) : a.writes, now)
   return why ? { do: 'wait', why } : { do: 'write', resync: a.bid === a.want }
 }
 
@@ -313,7 +331,7 @@ export const SYNC_BID_SELECT_AD_GROUP = { defaultBidCents: true, suppressedFromB
 export interface SyncedBidRow { id: string; bidCents: number; suppressedFromBidCents: number | null; baseBidFromCents: number | null; lastSyncStatus: string | null }
 
 /** Below this, a bid is a stop's: no engine writes one, and a person who does is asked (ads-mutation.service.ts). */
-const ONLY_A_STOP_BIDS_THIS_LOW = 5
+export const ONLY_A_STOP_BIDS_THIS_LOW = 5
 /** A list read this soon after a write may still show the bid from before it. */
 const LIST_LAG_MS = 15 * MINUTE
 

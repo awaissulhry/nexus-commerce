@@ -30,10 +30,14 @@ it('what comes one by one for a campaign is one notice for each person, and it g
   expect(all[0]!.body!.split('\n')).toEqual(Array.from({ length: 10 }, (_, k) => `Test campaign · word ${k}`))
 })
 
-it('another campaign, one that was read, and one of long ago: each a new notice', async () => {
+it('one of two people has read it: the new lines reach that person too', async () => {
+  await refused('word 1'); await inside(() => db().notification.updateMany({ where: { userId: 'n-1' }, data: { readAt: new Date() } })); await refused('word 2')
+  const all = await inside(() => db().notification.findMany({ where: { userId: { in: ['n-1', 'n-2'] } }, select: { userId: true, title: true, readAt: true } }))
+  expect(all.filter((n) => !n.readAt).map((n) => n.title)).toEqual(['2 refused', '2 refused'])
+})
+
+it('another campaign, and one of long ago: each a new notice', async () => {
   await refused('word 1'); await refused('word 2', 'other'); expect((await notices()).filter((n) => n.userId === 'n-1').map((n) => n.title)).toEqual(['1 refused', '1 refused'])
-  await inside(() => db().notification.updateMany({ data: { readAt: new Date() } })); await refused('word 3')
+  await inside(() => db().notification.updateMany({ data: { createdAt: new Date(Date.now() - 20 * MINUTE) } })); await refused('word 4')
   expect((await notices()).filter((n) => n.userId === 'n-1')).toHaveLength(3)
-  await inside(() => db().notification.updateMany({ data: { readAt: null, createdAt: new Date(Date.now() - 20 * MINUTE) } })); await refused('word 4')
-  expect((await notices()).filter((n) => n.userId === 'n-1')).toHaveLength(4)
 })

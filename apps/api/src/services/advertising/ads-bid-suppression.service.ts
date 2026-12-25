@@ -45,7 +45,7 @@ import { deltaBidCents } from './ads-placement-math.js'
 import { checkAdsWriteGate, effectiveBidBounds, withStrategyBand, type BidBound } from './ads-write-gate.js'
 import { queuedWriteLever } from './ads-authority-pins.js'
 import { engineForActor } from './ads-engine-actors.js'
-import { NO_MARK, STILL_THERE, bidFieldOf, closeGiveBack, giveBackStep, liftedBy, markOf, recentBidWrites, waitBeforeRetry, type BidEntity, type BidWrite } from './low-bid-memory.js'
+import { lastWishes, NO_MARK, STILL_THERE, bidFieldOf, closeGiveBack, giveBackStep, liftedBy, markOf, recentBidWrites, waitBeforeRetry, type BidEntity, type BidWrite } from './low-bid-memory.js'
 import { gateSaysNo, wishesRefused, wishesRefusedBefore } from './refused-wish.js'
 import { isHeldLow, isLifting, isStopped } from './normal-bid.js'
 import { NO_LIMITS, bidSideWords, clampBid, clampToStrategy, limitWords, strategyBidReader, strategyWords, type BidHoldLog, type StrategyBidLimits } from './ads-strategy/bids.js'
@@ -112,6 +112,11 @@ function notAbove(r: BidRow, back: { cents: number; reason: string }, reason: st
 }
 
 /** The recent writes of these bids (recentBidWrites), by row id. */
+async function wishedOf(rows: readonly BidRow[]): Promise<(r: BidRow, cents: number) => Date | null> {
+  const of = async (entity: BidEntity) => lastWishes(entity, rows.filter((r) => r.entity === entity).map((r) => r.id))
+  const groups = await of('AD_GROUP'), targets = await of('AD_TARGET')
+  return (r, cents) => { const w = (r.entity === 'AD_GROUP' ? groups : targets).get(r.id); return w?.cents === cents ? w.at : null }
+}
 async function writesOf(rows: readonly BidRow[]): Promise<(r: BidRow) => BidWrite[]> {
   const of = (entity: BidEntity) => rows.filter((r) => r.entity === entity).map((r) => r.id)
   const groups = await recentBidWrites('AD_GROUP', of('AD_GROUP'))
@@ -157,7 +162,7 @@ async function giveBackRows(
   opts: Omit<BidWriteOpts, 'reason'>, how: { what: string; left?: (r: BidRow) => void; dryRun?: boolean; limit?: number },
 ): Promise<GiveBackOut & { touched: number; written: number }> {
   const out: GiveBackOut & { touched: number; written: number } = { touched: 0, written: 0, failed: 0, waiting: 0 }
-  const writes = await writesOf(rows)
+  const writes = await writesOf(rows), wished = await wishedOf(rows)
   const gone = how.dryRun ? new Set<string>() : await refusedBefore(rows)
   for (const r of rows) {
     if (gone.has(r.id)) { out.waiting++; continue } // what it remembers has changed: the next look asks for that
@@ -174,7 +179,7 @@ async function giveBackRows(
         continue
       }
       if (back.blocked && r.bid !== back.cents) { out.failed++; continue }
-      const step = giveBackStep({ bid: r.bid, want: back.cents, writes: writes(r) })
+      const step = giveBackStep({ bid: r.bid, want: back.cents, writes: writes(r), wishedAt: wished(r, back.cents) })
       if (step.do === 'forget') { if (!how.dryRun) await forgetOnRow(r, r.bid, was); out.touched++; continue }
       if (step.do === 'wait') { out.waiting++; continue }
       out.written++
