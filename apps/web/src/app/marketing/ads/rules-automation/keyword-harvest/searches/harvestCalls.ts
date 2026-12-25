@@ -21,6 +21,8 @@ export interface Answer {
   queued: Stop[]
   /** Requests that wait for the code of an authenticator app before they go. */
   codes: string[]
+  /** The answer was lost, and the server had the press already. */
+  known?: true
 }
 /** The server asks for the approver's code (it does not since October, but it may again). */
 const CODE = new Set(['mfa_required', 'mfa_invalid'])
@@ -79,7 +81,7 @@ export async function decideRows(rows: readonly Row[], yes: boolean): Promise<An
       const mine = rows.filter((r) => r.c.waiting?.approvalId === id), a = sent.ok ? sent.data.results.find((x) => x.approvalId === id) : null
       if (!sent.ok || !a) { Object.assign(out.rows, all(mine, { ok: false, words: sent.ok ? NO_ANSWER : sent.words })); continue }
       const r = answered(a, yes)
-      Object.assign(out.rows, all(mine, r.said)); out.queued.push(...r.queued.map((q) => ({ ...q, rows: mine.map((x) => x.id) }))); if (r.code) out.codes.push(id)
+      Object.assign(out.rows, all(mine, r.said)); out.queued.push(...r.queued.map((q) => ({ ...q, rows: mine.map((x) => x.id) }))); if (r.code) out.codes.push(id); if (r.known) out.known = true
     }
   }
   // One press is one "Stop": it stands once, with all its rows.
@@ -87,9 +89,9 @@ export async function decideRows(rows: readonly Row[], yes: boolean): Promise<An
   return out
 }
 /** One question's answer. The yes to a rule's question goes at once, or waits its seconds when the server names what it queued. */
-export function answered(a: DecideAnswer['results'][number], yes: boolean): { said: RowSaid; queued: Queued[]; code: boolean } {
+export function answered(a: DecideAnswer['results'][number], yes: boolean): { known?: true; said: RowSaid; queued: Queued[]; code: boolean } {
   if (a.ok && !yes) return { said: { ok: true, words: 'No, saved' }, queued: [], code: false }
-  if (a.ok && a.queued) return { said: { ok: true, words: 'On its way' }, queued: (a.queue ? [a.queue] : a.queued.flatMap((q) => queuedIn(a.press ?? null, q) ?? [])).map((q) => ({ ...q, queueId: `queue:${q.queueId}` })), code: false }
+  if (a.ok && a.queued) return { said: { ok: true, words: a.known ?? 'On its way' }, ...(a.known ? { known: true as const } : {}), queued: (a.queue ? [a.queue] : a.queued.flatMap((q) => queuedIn(a.press ?? null, q) ?? [])).map((q) => ({ ...q, queueId: `queue:${q.queueId}` })), code: false }
   return requested('ask', a.approvalId, a)
 }
 /** A no that is taken back: only a rule's question can wait again, a closed request cannot. */

@@ -35,11 +35,11 @@ describe('a press and its answer', () => {
   })
   it('the server had it already: says what became of it, and it can still be stopped', () => {
     const used = (press: object | null) => knownPress(409, { ok: false, error: 'press_id_used', message: 'Nothing was done again.', press }, NOW)
-    expect(used({ pressId: ID, open: false, stopped: false, lines: 2, stopUntil: UNTIL })).toEqual({ ok: true, words: 'Nexus got it the first time. Nothing was sent twice', queue: { queueId: ID, pressId: ID, stopAt: NOW + 18_000 } })
-    expect(used({ pressId: ID, open: true, stopped: false, lines: 0, stopUntil: null })).toEqual({ ok: true, words: 'It is being sent now', queue: { queueId: ID, pressId: ID, stopAt: NOW + 20_000 } })
-    expect(used({ pressId: ID, open: false, stopped: true, lines: 0, stopUntil: null })).toEqual({ ok: false, words: STOPPED_WORDS })
-    expect(used({ pressId: ID, open: false, stopped: false, lines: 0, stopUntil: null })).toEqual({ ok: true, words: 'Nexus got it the first time. Nothing was sent twice' })
-    expect(used(null)).toEqual({ ok: false, words: 'Nothing was done again.' })
+    expect(used({ pressId: ID, open: false, stopped: false, lines: 2, stopUntil: UNTIL })).toEqual({ ok: true, lines: 2, words: 'Nexus got it the first time. Nothing was sent twice', queue: { queueId: ID, pressId: ID, stopAt: NOW + 18_000 } })
+    expect(used({ pressId: ID, open: true, stopped: false, lines: 0, stopUntil: null })).toEqual({ ok: true, lines: 0, words: 'It is being sent now', queue: { queueId: ID, pressId: ID, stopAt: NOW + 20_000 } })
+    expect(used({ pressId: ID, open: false, stopped: true, lines: 0, stopUntil: null })).toEqual({ ok: false, lines: 0, words: STOPPED_WORDS })
+    expect(used({ pressId: ID, open: false, stopped: false, lines: 0, stopUntil: null })).toEqual({ ok: true, lines: 0, words: 'Nexus got it the first time. Nothing was sent twice' })
+    expect(used(null)).toEqual({ ok: false, lines: 0, words: 'Nothing was done again.' })
     expect(knownPress(409, { error: 'one_has_left' })).toBeNull()
   })
   it('a lost answer is asked for once more with the same id, never as a new press', async () => {

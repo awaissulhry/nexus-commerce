@@ -131,7 +131,7 @@ export async function decideWaiting(decisions: readonly WaitingDecision[], reaso
   if (!decisions.some((d) => d.decide === 'approve')) return send('/waiting/decide', body)
   try {
     const a = await sendPress(`${BASE}/waiting/decide`, body, newPress())
-    if (a.known) { const { ok, words, queue } = a.known; return { ok: true, data: { results: decisions.map((d) => ({ approvalId: d.approvalId, ok, ...(ok ? { queued: [] } : { error: words }), ...(queue ? { queue } : {}) })) } } }
+    if (a.known) { const { ok, words, queue } = a.known; return { ok: true, data: { results: decisions.map((d) => ({ approvalId: d.approvalId, ok, ...(ok ? { queued: [], known: words } : { error: words }), ...(queue ? { queue } : {}) })) } } }
     if (a.status >= 400) return { ok: false, status: a.status, words: refusalOf(a.status, a.body) }
     const press = pressIn(a.body)
     return { ok: true, data: { results: ((a.body as DecideAnswer | null)?.results ?? []).map((r) => (press?.stopped && r.ok && r.queued?.length ? { approvalId: r.approvalId, ok: false, error: STOPPED_WORDS } : { ...r, press })) } }

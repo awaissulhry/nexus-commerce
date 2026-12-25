@@ -48,16 +48,17 @@ export function byPress<Q extends Queued>(list: readonly Q[], add: (a: Q, b: Q) 
 }
 
 /** The server had this id already, so nothing was done again: what became of the first time. */
-export interface KnownPress { ok: boolean; words: string; queue?: Queued }
+export interface KnownPress { ok: boolean; words: string; /** How many of its changes wait. The server does not say which: a line may have been refused the first time. */ lines: number; queue?: Queued }
 export function knownPress(status: number, body: unknown, now = Date.now()): KnownPress | null {
   const b = said(body)
   if (status !== 409 || b?.error !== 'press_id_used') return null
   const p = said(b.press), id = text(p?.pressId)
-  if (!p) return { ok: false, words: text(b.message) || 'Nexus has this already. Nothing was sent twice' }
-  if (p.stopped === true) return { ok: false, words: STOPPED_WORDS }
+  const lines = Number(p?.lines) || 0
+  if (!p) return { ok: false, lines, words: text(b.message) || 'Nexus has this already. Nothing was sent twice' }
+  if (p.stopped === true) return { ok: false, lines, words: STOPPED_WORDS }
   // Still being sent: its 20 seconds have not begun, and it can be stopped all the same.
-  const stopAt = p.open === true ? now + WAIT_SECONDS * 1000 : Number(p.lines) > 0 ? stopAtOf(p.stopUntil, now) : undefined
-  return { ok: true, words: p.open === true ? 'It is being sent now' : 'Nexus got it the first time. Nothing was sent twice', ...(id && stopAt ? { queue: { queueId: id, pressId: id, stopAt } } : {}) }
+  const stopAt = p.open === true ? now + WAIT_SECONDS * 1000 : lines > 0 ? stopAtOf(p.stopUntil, now) : undefined
+  return { ok: true, lines, words: p.open === true ? 'It is being sent now' : 'Nexus got it the first time. Nothing was sent twice', ...(id && stopAt ? { queue: { queueId: id, pressId: id, stopAt } } : {}) }
 }
 
 /** The presses that this page is sending now. */

@@ -142,7 +142,7 @@ export const applyLabel = (n: number): string => (n === 1 ? 'Apply 1 suggested b
  * One bid of a bulk send: sent (with its change's Undo handle, the change feed's) or not, with why. `queued`: on its way to
  * Amazon (a queue row), not only saved in Nexus.
  */
-export interface SentBid { targetId: string; ok: boolean; words: string; actionLogId: string | null; queued?: boolean; /** Saved as the normal bid: a stop holds the row low, so it goes when that ends. */ kept?: true; /** The largest change of one step was sent instead. */ stepped?: Stepped; /** It waits its time in the queue: what stops it, and until when. */ queue?: Queued }
+export interface SentBid { targetId: string; ok: boolean; words: string; actionLogId: string | null; queued?: boolean; /** The server had this press already: how many of its bids wait, not which. */ known?: number; /** Saved as the normal bid: a stop holds the row low, so it goes when that ends. */ kept?: true; /** The largest change of one step was sent instead. */ stepped?: Stepped; /** It waits its time in the queue: what stops it, and until when. */ queue?: Queued }
 /** An answer that says until when it can be stopped. */
 export function queueOf(o: { ok?: boolean; outboundQueueId?: string | null; stopUntil?: string | null }, press: PressIn | null = null): { queue?: Queued } {
   const queue = o.ok === false ? null : queuedIn(press, o)

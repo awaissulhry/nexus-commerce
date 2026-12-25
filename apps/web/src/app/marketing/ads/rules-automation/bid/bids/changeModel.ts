@@ -8,6 +8,7 @@ import { waitsNow, normalBid, type BidGridRow } from './bidsModel'
 import { isEbayRow } from './ebayKeywords'
 import { LOW_NOW } from './adjustModel'
 import { limitWords } from '../../../_shared/limitWords'
+import { STOPPED_WORDS } from '../../../_parts/press'
 import { waitWords, wayBackSays, type Queued } from '../../../_parts/stopTime'
 import { applyPlan, skipWords, type SentBid, type SuggestedCell } from './suggestedModel'
 
@@ -44,7 +45,8 @@ export function goesSaid(send: readonly AdjustLine[]): string {
 export const brainSaid = (send: readonly AdjustLine[]): string | null => { const n = send.filter((l) => l.goesManual).length; return n ? `${n === 1 ? 'One of them is' : `${n} of them are`} set by the Brain: it stops there until you let it in again.` : null }
 
 /** What became of one bid, in the words of the result line: it goes, it waits, it went smaller, it did not go and why. */
-export function sentSaid(s: Pick<SentBid, 'ok' | 'words' | 'queued' | 'kept' | 'stepped'>, currency: string): string {
+export function sentSaid(s: Pick<SentBid, 'ok' | 'words' | 'queued' | 'kept' | 'stepped' | 'known'>, currency: string): string {
+  if (s.known !== undefined || s.words === STOPPED_WORDS) return s.words
   if (s.ok) {
     const less = s.stepped ? `. ${money(s.stepped.bidCents, currency)}, not ${money(s.stepped.wantedCents, currency)}: the largest change of one step` : ''
     return `${s.kept ? 'It waits, and comes when the stop ends' : s.queued ? 'On its way' : 'Saved in Nexus, nothing to send'}${less}`
@@ -59,11 +61,12 @@ export function sentSaid(s: Pick<SentBid, 'ok' | 'words' | 'queued' | 'kept' | '
  * The line over the results: how many go, wait, or did not go, and what can still be done. `left`: those that can be stopped or
  * taken back; `undone`: what the person just did about them.
  */
-export function sentLine(results: ReadonlyArray<{ ok: boolean; verb?: string }>, { kept, undone, left, queued, now }: { kept: number; undone: 'stopped' | 'back' | null; left: number; queued: readonly Queued[]; now: number }): { tone: 'success' | 'warning'; line: string } {
+export function sentLine(results: ReadonlyArray<{ ok: boolean; verb?: string }>, { kept, undone, left, queued, now, known }: { /** The answer was lost and the server had the press: so many of these wait. */ known?: number; kept: number; undone: 'stopped' | 'back' | null; left: number; queued: readonly Queued[]; now: number }): { tone: 'success' | 'warning'; line: string } {
   const n = (verb: string) => results.filter((r) => r.ok && r.verb === verb).length, bad = results.filter((r) => !r.ok).length, stopped = n('stopped'), back = n('taken back'), sent = n('sent'), tone = bad ? 'warning' as const : 'success' as const
   const way = left ? ` ${wayBackSays(queued, left, now)}` : ''
   if (undone === 'back') return { tone, line: bad ? 'Not all of them are taken back: the lines say why.' : `Taken back. The old ${back === 1 ? 'bid is' : 'bids are'} on ${back === 1 ? 'its' : 'their'} way, or ${back === 1 ? 'comes' : 'come'} back when the stop ends.` }
   if (undone === 'stopped') return { tone, line: `${[stopped ? `${stopped} stopped: nothing was sent` : '', back ? `${back} taken back` : '', sent ? `${sent} too late to stop` : '', bad ? `${bad} not sent` : ''].filter(Boolean).join(', ')}.${way}` }
+  if (known !== undefined) return { tone, line: `Nexus got it, and nothing was sent twice. ${known === sent ? `${known === 1 ? 'It waits' : `All ${known} wait`} to go.` : `${known} of ${sent} ${known === 1 ? 'waits' : 'wait'} to go: the list shows which.`}${way}` }
   const wait = Math.min(kept, sent), go = sent - wait
   return { tone, line: `${[go ? `${go} on ${go === 1 ? 'its' : 'their'} way` : '', wait ? `${wait} ${wait === 1 ? 'waits' : 'wait'} for the end of the stop` : '', bad ? `${bad} not sent` : ''].filter(Boolean).join(', ')}.${way}` }
 }

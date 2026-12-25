@@ -31,7 +31,7 @@ export const harvestAsks: AskCalls = {
     const out: Record<string, Answered> = {}
     for (let i = 0; i < lines.length; i += 200) {
       const part = lines.slice(i, i + 200), sent = await decideWaiting(part.map((l) => ({ approvalId: l.id, decide: yes ? 'approve' as const : 'reject' as const })))
-      for (const l of part) { const a = sent.ok ? sent.data.results.find((x) => x.approvalId === l.id) : null; const r = a ? answered(a, yes) : null; out[l.id] = r ? { ...r.said, ...(r.queued.length ? { queue: r.queued } : {}) } : { ok: false, words: sent.ok ? 'No answer for this one' : sent.words } }
+      for (const l of part) { const a = sent.ok ? sent.data.results.find((x) => x.approvalId === l.id) : null; const r = a ? answered(a, yes) : null; out[l.id] = r ? { ...r.said, ...(r.known ? { known: true as const } : {}), ...(r.queued.length ? { queue: r.queued } : {}) } : { ok: false, words: sent.ok ? 'No answer for this one' : sent.words } }
     }
     return out
   },

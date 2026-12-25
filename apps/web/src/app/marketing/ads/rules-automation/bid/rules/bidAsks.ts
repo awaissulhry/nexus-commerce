@@ -13,7 +13,7 @@ export const bidAsks: AskCalls = {
       const sent = await decideAsks(amazon.map((l) => { const mine = yes ? own(l) : null; return { id: l.id, kind: yes ? 'apply' as const : 'dismiss' as const, ...(mine != null ? { resultBidCents: mine } : {}) } }))
       for (const l of amazon) {
         const r = sent.ok ? sent.results.find((x) => x.id === l.id) : null, queue = r && yes ? queueOfYes(r) : []
-        out[l.id] = !sent.ok ? { ok: false, words: sent.words } : !r ? { ok: false, words: 'No answer for this one' } : r.ok ? { ok: true, words: !yes ? 'No, saved' : l.brain ? 'Given to the Brain' : 'On its way', ...(queue.length ? { queue } : {}) } : r.error === STOPPED_WORDS ? { ok: false, words: r.error } : { ok: false, words: `Refused: ${(r.error ?? NOT).replace(/_/g, ' ')}` }
+        out[l.id] = !sent.ok ? { ok: false, words: sent.words } : !r ? { ok: false, words: 'No answer for this one' } : r.ok ? { ok: true, words: !yes ? 'No, saved' : r.known ?? (l.brain ? 'Given to the Brain' : 'On its way'), ...(r.known ? { known: true as const } : {}), ...(queue.length ? { queue } : {}) } : r.error === STOPPED_WORDS ? { ok: false, words: r.error } : { ok: false, words: `Refused: ${(r.error ?? NOT).replace(/_/g, ' ')}` }
       }
     }
     if (ebay.length) for (const r of await decideEbay(ebay.map((l) => l.id), yes)) out[r.id] = { ok: r.ok, words: r.ok ? (yes ? 'Sent to eBay' : 'No, saved') : `Refused: ${r.detail}` }

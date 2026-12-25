@@ -59,7 +59,7 @@ export function useSearchTasks({ after, onLook }: {
     const good = rows.filter((r) => out.rows[r.id]?.ok), stopOf = new Map(out.queued.flatMap((q) => q.rows.map((id) => [id, q] as const)))
     put(rows, (r) => { if (!out.rows[r.id]?.ok) return null; const q = stopOf.get(r.id); return { kind, row: r, words: more.word ?? WORDS[kind].row, ...(q ? { stopAt: q.stopAt, ...(q.rows.length === 1 ? { stop: q } : {}) } : {}), ...(more.back ? { back: true } : {}) } })
     const no = refusals(rows, out.rows)
-    setNews({ tone: no.length ? 'warning' : 'success', words: good.length ? WORDS[kind].said(good.length, `“${nameOf(good[0]!.c)}”`) : '', no, queued: out.queued, ...(good.length && more.back ? { back: more.back } : {}) })
+    setNews({ tone: no.length ? 'warning' : 'success', words: good.length && out.known ? 'Nexus got it, and nothing was sent twice. The list shows what waits.' : good.length ? WORDS[kind].said(good.length, `“${nameOf(good[0]!.c)}”`) : '', no, queued: out.queued, ...(good.length && more.back ? { back: more.back } : {}) })
     if (out.codes.length) setCode({ ids: out.codes, rows: [...rows], kind, busy: false, error: null })
     await changed()
   }, [changed])

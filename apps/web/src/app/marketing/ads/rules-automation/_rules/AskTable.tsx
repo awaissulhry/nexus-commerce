@@ -35,7 +35,7 @@ export interface AskCalls {
 const STOPPED = 'Stopped: it waits again'
 export interface Decided { yes: boolean; /** What went was taken back. */ back?: boolean; results: Record<string, Answered>; lines: AskLine[] }
 /** `queue`: what of this yes still waits and can be stopped. */
-export interface Answered { ok: boolean; words: string; queue?: Queued[]; /** What asks for it back when it did not go through a queue. */ handle?: string }
+export interface Answered { /** The answer was lost, and the server had the press already. */ known?: true; ok: boolean; words: string; queue?: Queued[]; /** What asks for it back when it did not go through a queue. */ handle?: string }
 export interface Asks {
   yes: ReadonlySet<string>; flip: (ids: readonly string[], on: boolean) => void
   text: Readonly<Record<string, string>>; write: (id: string, t: string) => void
@@ -128,6 +128,7 @@ export const queueOf = (d: Decided | null): Queued[] => Object.values(d?.results
 export function DecidedSaid({ d, now, back }: { d: Decided; now: number; back: boolean }) {
   const all = Object.entries(d.results), ok = all.filter(([, r]) => r.ok), stopped = ok.filter(([, r]) => r.words === STOPPED).length, brain = d.lines.filter((l) => l.brain && d.results[l.id]?.ok).length, bad = all.length - ok.length, went = ok.length - brain - stopped
   if (d.back) return <span className="ads-b-said" data-bad={bad > 0}>{ok.length > 0 && <b>{ok.length === 1 ? 'Taken back. The question waits again.' : `${ok.length} taken back. The questions wait again.`}</b>}{bad > 0 && ` ${bad} not: the line says why.`}</span>
+  if (all.some(([, r]) => r.known && r.queue?.length)) return <span className="ads-b-said"><b>Nexus got it, and nothing was sent twice.</b>{stopping(d, went, now)} The list shows what waits.</span>
   if (!d.yes) return <span className="ads-b-said" data-bad={bad > 0}><b>{ok.length} times no, saved.</b> Nothing goes to the shop.{bad > 0 && ` ${bad} refused: the line says why.`}</span>
   return <span className="ads-b-said" data-bad={bad > 0}><b>{[went > 0 || !(brain || stopped) ? `${went} on ${went === 1 ? 'its' : 'their'} way.` : '', stopped ? `${stopped} stopped, nothing was sent.` : ''].filter(Boolean).join(' ')}</b>{brain > 0 && ` ${brain} given to the Brain.`}{bad > 0 && ` ${bad} refused: the line says why.`}{went > 0 && (back ? ` ${wayBackSays(queueOf(d), went, now)}` : stopping(d, went, now))}</span>
 }

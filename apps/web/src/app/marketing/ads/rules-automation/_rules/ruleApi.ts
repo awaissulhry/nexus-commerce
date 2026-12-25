@@ -172,7 +172,7 @@ async function decideOnce(ops: readonly AskOp[], confirm = false): Promise<Outco
   if (!ops.some((o) => o.kind === 'apply')) return send('/suggestions/bulk', 'POST', body)
   try {
     const a = await sendPress('/api/advertising/suggestions/bulk', body, newPress())
-    if (a.known) return { ok: true, body: { results: ops.map((o): BulkResult => ({ id: o.id, kind: o.kind, ok: a.known!.ok, ...(a.known!.ok ? {} : { error: a.known!.words }), ...(a.known!.queue ? { queue: a.known!.queue } : {}) })) } }
+    if (a.known) return { ok: true, body: { results: ops.map((o): BulkResult => ({ id: o.id, kind: o.kind, ok: a.known!.ok, ...(a.known!.ok ? { known: a.known!.words } : { error: a.known!.words }), ...(a.known!.queue ? { queue: a.known!.queue } : {}) })) } }
     const got = (a.body as { results?: BulkResult[] } | null)?.results
     return a.status < 400 && Array.isArray(got) ? { ok: true, body: { results: withPress(got, pressIn(a.body)) } } : { ok: false, words: refusalWords(a.status, a.body) }
   } catch (e) { return { ok: false, words: `No answer: ${(e as Error).message}` } }

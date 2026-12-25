@@ -148,7 +148,7 @@ export async function sendBids(entries: ReadonlyArray<{ targetId: string; bidCen
   const run = async (list: ReadonlyArray<{ targetId: string; bidCents: number }>, confirm: boolean): Promise<BulkWait[]> => {
     try {
       const { status, body, known } = await postBulk(list, confirm, reason, timing)
-      if (known) { for (const x of list) out.set(x.targetId, { targetId: x.targetId, ok: known.ok, words: known.words, actionLogId: null, queued: known.ok, ...(known.queue ? { queue: known.queue } : {}) }); return [] }
+      if (known) { for (const x of list) out.set(x.targetId, { targetId: x.targetId, ok: known.ok, words: known.words, actionLogId: null, queued: known.ok, ...(known.ok ? { known: known.lines } : {}), ...(known.queue ? { queue: known.queue } : {}) }); return [] }
       const read = readBulkBid(list, status, body)
       for (const r of read.results) out.set(r.targetId, r)
       return read.waits

@@ -290,7 +290,7 @@ export const approveLabel = (n: number): string => (n > 0 ? `Approve ${n}` : 'Ap
 export const rejectLabel = (n: number): string => (n > 0 ? `Reject ${n}` : 'Reject')
 
 /** `queued`: what a yes put in the queue, and until when it can be stopped (a server that knows the seconds of a person). */
-export interface BulkResult { id: string; kind: string; ok: boolean; refused?: boolean; error?: string; queued?: Array<{ outboundQueueId: string; stopUntil?: string | null }>; /** A number of the person's own that is past a limit of their own: nothing was sent. */ needsConfirmation?: { limits: OwnLimitLine[] }; /** The press of a yes, as the answer named it. */ press?: PressIn | null; /** The server had this press already: what of it can be stopped. */ queue?: Queued }
+export interface BulkResult { id: string; kind: string; ok: boolean; refused?: boolean; error?: string; queued?: Array<{ outboundQueueId: string; stopUntil?: string | null }>; /** A number of the person's own that is past a limit of their own: nothing was sent. */ needsConfirmation?: { limits: OwnLimitLine[] }; /** The press of a yes, as the answer named it. */ press?: PressIn | null; /** The server had this press already: what of it can be stopped. */ queue?: Queued; known?: string }
 /** What of an answered yes can still be stopped. */
 export const queueOfYes = (r: BulkResult, now = Date.now()): Queued[] => (r.ok ? r.queue ? [r.queue] : (r.queued ?? []).flatMap((q) => queuedIn(r.press ?? null, q, now) ?? []) : [])
 /** The lines of an answer with their press; what was stopped while it was still being sent did not go. Pure. */
