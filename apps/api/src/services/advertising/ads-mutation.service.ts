@@ -843,11 +843,25 @@ const yieldsToPerson = (args: Pick<EnqueueArgs, 'actor' | 'manual' | 'lowBid' | 
 
 /** Which of these fields have a person's change that waits to be sent: their own edit, or their yes to a question. */
 export async function personsChangeWaits(tx: Pick<Tx, 'adMutation' | 'outboundSyncQueue'>, entityType: AdEntityType, entityId: string, fields: readonly string[]): Promise<Set<string>> {
-  const waiting = await tx.adMutation.findMany({ where: { entityType, entityId, field: { in: [...fields] }, state: 'PENDING', outboundQueueId: { not: null } }, select: { field: true, outboundQueueId: true } })
-  if (!waiting.length) return new Set()
+  return new Set((await personsChangesOf(tx, entityType, [entityId], fields)).map((w) => w.field))
+}
+
+/**
+ * Asked before a write that is one of a group which only makes sense together (money moved between campaigns, a day's budget
+ * split over them): which of these this writer would have to give way for. One half alone changed the total: when the cut of a
+ * move waited and its raise went, 41 a day became 46. Nothing for a person's own act, as in `yieldsToPerson`.
+ */
+export async function givesWayFor(by: { actor: string; manual?: boolean }, entityType: AdEntityType, ids: readonly string[], field: string): Promise<Set<string>> {
+  if (!ids.length || !by.actor.startsWith('automation:') || by.manual || personsWindow()?.act === true) return new Set()
+  return new Set((await personsChangesOf(prisma, entityType, ids, [field])).map((w) => w.entityId))
+}
+
+async function personsChangesOf(tx: Pick<Tx, 'adMutation' | 'outboundSyncQueue'>, entityType: AdEntityType, ids: readonly string[], fields: readonly string[]): Promise<Array<{ entityId: string; field: string }>> {
+  const waiting = await tx.adMutation.findMany({ where: { entityType, entityId: { in: [...ids] }, field: { in: [...fields] }, state: 'PENDING', outboundQueueId: { not: null } }, select: { entityId: true, field: true, outboundQueueId: true } })
+  if (!waiting.length) return []
   const rows = await tx.outboundSyncQueue.findMany({ where: { id: { in: waiting.map((w) => w.outboundQueueId!) }, syncStatus: 'PENDING' }, select: { id: true, payload: true } })
   const persons = new Set(rows.filter((r) => { const p = r.payload as { manual?: unknown; yes?: unknown; pressId?: unknown; actor?: unknown } | null; return p?.manual === true || p?.yes != null || p?.pressId != null || String(p?.actor).startsWith('user:') }).map((r) => r.id))
-  return new Set(waiting.filter((w) => persons.has(w.outboundQueueId!)).map((w) => w.field))
+  return waiting.filter((w) => persons.has(w.outboundQueueId!))
 }
 
 export type QueuedAct = Pick<Queued, 'id' | 'stopUntil'>

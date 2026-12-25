@@ -58,6 +58,7 @@ import { checkProtectConverting, protectConvertingConfig, normaliseNegTerm } fro
 import { isAsin } from './ads-negation-policy.js'
 import { adProductLabel, adProductOf, SPONSORED_PRODUCTS } from '@nexus/shared/ads-ad-product'
 import {
+  PERSONS_TURN,
   updateCampaignWithSync,
   updateAdGroupWithSync,
   updateAdTargetWithSync,
@@ -723,7 +724,7 @@ ACTION_HANDLERS.reroute_marketplace_budget = async (action, _context, meta): Pro
       return {
         type: action.type,
         ok: false,
-        error: `pool skipped: ${outcome.skipped}`,
+        error: outcome.skipped === 'persons_change' ? PERSONS_TURN : `pool skipped: ${outcome.skipped}`,
       }
     }
     // Estimated value = sum of POSITIVE shifts (increases only — the

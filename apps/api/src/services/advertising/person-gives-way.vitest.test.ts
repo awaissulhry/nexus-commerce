@@ -242,3 +242,33 @@ describe('the places of one campaign belong together', () => {
     })
   })
 })
+
+describe('a pool moves money between campaigns while a person\'s budget of one of them waits', () => {
+  const move = { proposed: [{ allocationId: 'a1', campaignId: 'c', shiftCents: 500, proposedBudgetCents: 2500 }, { allocationId: 'a2', campaignId: 'c2', shiftCents: -500, proposedBudgetCents: 1500 }] as never, actor: BUDGET_POOL_CRON_ACTOR, reason: 'test' }
+  const both = async () => [await budget('c'), await budget('c2')]
+
+  it('nothing moves, whichever half waits; when they stopped it the whole move goes', async () => {
+    expect(await both()).toEqual([20, 20])
+    for (const [i, id] of ['c', 'c2'].entries()) {
+      at(100 * i); const { body } = await send('PATCH', `/campaigns/${id}`, { dailyBudget: 21, ...WINDOW }); at(100 * i + 5)
+      expect(await inside(() => applyRebalance(move))).toMatchObject({ applied: 0, failed: 0, waits: true })
+      expect(await both()).toEqual(id === 'c' ? [21, 20] : [20, 21])
+      at(100 * i + 8); await stop({ ids: [body.outboundQueueId] })
+    }
+    at(900); expect(await inside(() => applyRebalance(move))).toMatchObject({ applied: 2, perAllocation: [{ allocationId: 'a1' }, { allocationId: 'a2' }] })
+    expect(await both()).toEqual([25, 15])
+  })
+  it('it is no run: no line in the history and no cool-down, and the next look moves it', async () => {
+    await inside(async () => {
+      await db().budgetPool.create({ data: { id: 'p1', name: 'Test pool', totalDailyBudgetCents: 4000, enabled: true, dryRun: false } as never })
+      for (const [campaignId, targetSharePct] of [['c', 75], ['c2', 25]] as const) await db().budgetPoolAllocation.create({ data: { budgetPoolId: 'p1', campaignId, marketplace: 'IT', targetSharePct } as never })
+    })
+    const run = () => inside(() => rebalanceAndAudit({ poolId: 'p1', triggeredBy: 'cron', actor: BUDGET_POOL_CRON_ACTOR }))
+    const history = () => inside(async () => [await db().budgetPoolRebalance.count(), (await db().budgetPool.findUniqueOrThrow({ where: { id: 'p1' } })).lastRebalancedAt])
+    await send('PATCH', '/campaigns/c2', { dailyBudget: 21, ...WINDOW }); at(5)
+    expect(await run()).toMatchObject({ skipped: 'persons_change', auditId: null }); expect(await history()).toEqual([0, null])
+    at(30); await drain(); at(900); const next = await run()
+    expect(next.skipped).toBeUndefined(); expect((await history())[0]).toBe(1)
+    expect((await both()).reduce((a, b) => a + b)).toBeLessThanOrEqual(41)
+  })
+})
