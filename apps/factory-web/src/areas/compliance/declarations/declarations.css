@@ -309,7 +309,11 @@
 .nds-modal-b td .fw-decl-row {
   display: flex;
 }
-.nds-modal-b td .fw-decl-row > :is(.nds-btn, .fw-decl-link) {
+.nds-modal-b td .fw-decl-row > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.nds-modal-b td .fw-decl-row :is(.nds-btn, .fw-decl-link) {
   flex: 0 1 auto;
   max-width: 100%;
   height: auto;
