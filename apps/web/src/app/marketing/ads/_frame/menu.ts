@@ -76,8 +76,8 @@ export const PARTS: readonly AdsPart[] = [
       { id: 'control', label: 'Control room', href: `${RULES}/control-room`, icon: SlidersHorizontal },
       { id: 'bid', label: 'Bids', href: `${RULES}/bid`, icon: Target, count: 'bids', where: true },
       { id: 'hourly', label: 'Hourly bids', href: `${RULES}/dayparting`, icon: Clock, where: true },
-      { id: 'budgets', label: 'Budgets', href: `${RULES}/budget`, icon: CalendarClock, count: 'budget' },
-      { id: 'placements', label: 'Placements', href: `${RULES}/placement`, icon: LayoutGrid, count: 'placement' },
+      { id: 'budgets', label: 'Budgets', href: `${RULES}/budget`, icon: CalendarClock, count: 'budget', where: true, also: [`${RULES}/budget-schedules`] },
+      { id: 'placements', label: 'Placements', href: `${RULES}/placement`, icon: LayoutGrid, count: 'placement', where: true },
       { id: 'keyword-harvest', label: 'Keyword harvest', href: `${RULES}/keyword-harvest`, icon: Sprout, count: 'new-keywords', where: true },
       { id: 'negative-targeting', label: 'Negative targeting', href: `${RULES}/negative-targeting`, icon: ShieldBan, count: 'negatives' },
       { id: 'rank', label: 'Rank & share', href: `${RULES}/keyword-tracker`, icon: Radar },
@@ -85,7 +85,6 @@ export const PARTS: readonly AdsPart[] = [
     old([
       { id: 'apply', label: 'Apply rules', href: `${RULES}/apply-rules`, icon: Workflow },
       { id: 'automations', label: 'All automations', href: `${RULES}/automations`, icon: WandSparkles, also: [`${RULES}/builder`] },
-      { id: 'budget-schedules', label: 'Budget schedules', href: `${RULES}/budget-schedules`, icon: CalendarClock },
       { id: 'share', label: 'Share of voice', href: `${RULES}/share-of-voice`, icon: PieChart },
       { id: 'map', label: 'Map of the account', href: `${ADS_ROOT}/autopilot`, icon: MapIcon },
       { id: 'ebay-rules', label: 'eBay rules', href: `${ADS_ROOT}/ebay/automation`, icon: ShoppingBag },

@@ -6,6 +6,7 @@ describe('what became of a change: one word, one tone', () => {
     expect(changeStateOf({ delivery: 'PENDING' })).toBe('waiting')
     expect(changeStateOf({ delivery: 'IN_FLIGHT' })).toBe('sent')
     expect(changeStateOf({ delivery: 'APPLIED' })).toBe('live')
+    expect(changeStateOf({ delivery: 'CONFIRMED' })).toBe('live')
     expect(changeStateOf({ delivery: 'SUCCESS' })).toBe('live')
     expect(changeStateOf({ delivery: 'LANDED' })).toBe('live')
     expect(changeStateOf({ delivery: 'FAILED' })).toBe('failed')

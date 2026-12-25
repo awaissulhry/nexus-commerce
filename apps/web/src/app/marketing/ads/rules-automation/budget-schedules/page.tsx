@@ -1,26 +1,15 @@
-/**
- * Budget Pacing & Schedules — the Rules & Automation tab for budget schedules.
- *
- * U8 (2026-08-18) — this route now mounts `BudgetSchedulesTabClient`: page header · tab bar · the
- * two-part card H10 has (hourly performance + the schedules grid). Study
- * `docs/2026-08-16-ra-h10-reference-study.md` §3.7.
- *
- * `BudgetSchedulesClient` — the pinned pacing band and six section cards this replaced — is PARKED,
- * not deleted: the files sit untouched beside this one, each with a PARKED header, and
- * `docs/2026-08-16-ra-parked-sections.md` names where each is headed (Budget Manager, Control Room,
- * Change Log). Every budget-manager and budget-schedule endpoint is still served.
- *
- * Suspense stays: the client reads `useSearchParams`.
- */
-import { Suspense } from 'react'
-import { BudgetSchedulesTabClient } from './BudgetSchedulesTabClient'
+'use client'
 
-export const dynamic = 'force-dynamic'
+/** The address of the budget schedules before they became a view of the page Budgets: a link of before goes there, with what it chose. */
+import { Suspense, useEffect } from 'react'
+import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
+import { modernQuery } from '../budget/_model/address'
 
+function Go() {
+  const router = useRouter(), params = useSearchParams()
+  useEffect(() => { router.replace(`/marketing/ads/rules-automation/budget?${modernQuery(params?.toString() ?? '', 'budget-schedules')}`) }, [router, params])
+  return null
+}
 export default function Page() {
-  return (
-    <Suspense fallback={null}>
-      <BudgetSchedulesTabClient />
-    </Suspense>
-  )
+  return <Suspense fallback={null}><Go /></Suspense>
 }

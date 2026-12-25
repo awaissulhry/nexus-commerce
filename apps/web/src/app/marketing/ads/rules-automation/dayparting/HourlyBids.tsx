@@ -100,6 +100,12 @@ function Hours() {
     void again(); void writesRead.again()
   }, [q, put, again, writesRead.again])
 
+  // A page that shows a campaign of a plan opens its window here: `?put=<campaign>` to add it, `?out=<campaign>` to take it out.
+  useEffect(() => {
+    const ask = (['put', 'out'] as const).find((k) => q.get(k))
+    if (ask && read) { if (may) setWin({ kind: ask, ids: [q.get(ask)!] }); put({ put: null, out: null }) }
+  }, [q, put, read, may])
+
   // ── what is shown ──
   const markets = useMemo(() => (where.choice.markets === null && where.choice.places === null ? null : [...new Set(where.places.filter((p) => p.channel.toLowerCase() === 'amazon').flatMap((p) => p.market ?? []))]), [where.choice, where.places])
   const inside = useMemo(() => inMarkets(markets), [markets])

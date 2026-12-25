@@ -143,6 +143,17 @@ describe('SG.2 — the projected value mirrors the handlers', () => {
     expect(projectBudgetEur({ type: 'set_daily_budget', value: 7.5 }, 20)).toBe(7.5)
     expect(projectBudgetEur({ type: 'adjust_ad_budget', percent: -15 }, 20)).toBe(17)
   })
+
+  it('knows the ops the rules store: set, and a step in euros', () => {
+    expect([projectBidCents({ type: 'bid_apply', op: 'set', value: 0.35 }, 100), projectBidCents({ type: 'bid_apply', op: 'incAbs', value: 0.05 }, 100), projectBidCents({ type: 'bid_apply', op: 'decAbs', value: 0.05 }, 100)]).toEqual([35, 105, 95])
+    expect([projectBudgetEur({ type: 'budget_apply', op: 'set', value: 12 }, 20), projectBudgetEur({ type: 'budget_apply', op: 'incAbs', value: 2 }, 20)]).toEqual([12, 22])
+  })
+
+  it('a budget step counts from the start value, and stays inside the lowest and highest of the rule', () => {
+    expect(projectBudgetEur({ type: 'budget_apply', op: 'decPct', value: 20 }, 10.8, 9)).toBe(7.2)
+    expect(projectBudgetEur({ type: 'budget_apply', op: 'incPct', value: 50, maxEur: 12 }, 9, 9)).toBe(12)
+    expect(projectBudgetEur({ type: 'budget_apply', op: 'decPct', value: 50, minEur: 5 }, 9, 9)).toBe(5)
+  })
 })
 
 describe('SG.2d — the rule ACoS criterion behind the adaptive dot', () => {

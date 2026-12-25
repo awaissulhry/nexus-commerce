@@ -14,6 +14,10 @@
 .ads-num { font-variant-numeric: tabular-nums; }
 .ads-link { color: var(--nds-text-link); text-align: left; }
 .ads-link:hover { text-decoration: underline; }
+/* The head of a window: a long name without a space goes on in the next line, never under the buttons beside it. */
+.ads-long-words .nds-modal-hl .t, .ads-long-words .nds-banner-body { min-width: 0; overflow-wrap: anywhere; }
+.ads-long-words .nds-detail-meta .nds-tag { max-width: 100%; border-radius: var(--nds-radius-md); white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 760px) { .ads-long-words .nds-pagehdr.phone-compact h1 { white-space: normal; overflow-wrap: anywhere; } }
 .ads-two-line { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
 .ads-two-line b, .ads-two-line em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ads-two-line em { font-style: normal; font-weight: var(--nds-font-weight-regular, 400); font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
@@ -104,7 +108,7 @@
 .ads-picked { font-size: var(--nds-font-size-sm-plus); }
 .ads-phone-list { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
 .ads-phone-bar { display: flex; gap: var(--nds-space-8); overflow-x: auto; }
-.ads-phone-list .nds-cardlist-search { flex: 1; min-width: 0; }
+.ads-phone-list .nds-cardlist-search { flex: 1 1 100%; min-width: 0; }
 .ads-phone-list .nds-cardlist-search > * { width: 100%; min-width: 0; }
 /* On a phone a line of a list is a card: its words take as many lines as they need. */
 .nds-cardlist-field .am-look-cell { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
@@ -130,6 +134,9 @@
 .ads-maker .nds-actionbar { position: static; margin: 0; }
 /* The bar stands on the edge of the window, from side to side; the floating "Ask AI" keeps its room at the right end. */
 .ads-maker .nds-builder-footer { position: sticky; bottom: calc(-1 * var(--nds-fab-reserve-block, 0px)); z-index: var(--nds-z-sticky); display: flex; flex-direction: column; gap: var(--nds-space-10); margin-inline: calc(var(--h10-gutter-x) * -1); margin-bottom: calc(-26px - var(--nds-fab-reserve-block, 0px)); }
+/* Its box is as high as the room under the page: a lower one would leave a strip under the bar at the end of the page. */
+.ads-maker .nds-builder-footer { justify-content: flex-end; min-height: var(--nds-fab-reserve-block, 0px); pointer-events: none; }
+.ads-maker .nds-builder-footer > * { pointer-events: auto; }
 .ads-maker .nds-builder-footer > .nds-actionbar { padding-right: calc(var(--nds-fab-reserve-inline, 0px) + var(--nds-space-16)); }
 .ads-maker .nds-builder-footer > :not(.nds-actionbar) { margin-inline: var(--h10-gutter-x); box-shadow: var(--nds-shadow-card); }
 /* The page's scroll box keeps room at its top (`.h10-main`), and what sticks stands under that room, so the page would show
@@ -165,14 +172,17 @@
 .ads-pick-list ul { margin: 0; padding: 0; list-style: none; }
 .ads-pick-row { display: flex; align-items: center; gap: var(--nds-space-8); min-height: 38px; padding: var(--nds-space-4) var(--nds-space-12); font-size: var(--nds-font-size-sm-plus); }
 .ads-pick-row:hover { background: var(--nds-surface-hover); }
-.ads-pick-row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--nds-font-weight-medium); }
+.ads-pick-row .nm { flex: 1; min-width: 0; line-height: 1.3; overflow-wrap: anywhere; font-weight: var(--nds-font-weight-medium); }
 .ads-pick-row .kind { flex: none; min-width: 46px; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-3); text-align: right; }
 .ads-pick-row .mt { color: var(--nds-text-3); font-size: var(--nds-font-size-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ads-pick-row .added, .ads-pick-group .all { display: inline-flex; align-items: center; gap: 3px; color: var(--nds-text-3); font-size: var(--nds-font-size-sm); font-style: normal; }
 .ads-pick-row .do { display: inline-flex; flex: none; align-items: center; gap: var(--nds-space-6); }
+/* "Add" and "Added" take the same room: the name beside them keeps its lines. */
+.ads-pick-l .ads-pick-row .do { justify-content: flex-end; min-width: 66px; }
 .ads-pick-group .gh { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-7) var(--nds-space-12); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-sm-plus); }
 .ads-pick-group .gh b { min-width: 0; overflow-wrap: anywhere; }
-.ads-pick-group .gh span { flex: 1; color: var(--nds-text-3); font-size: var(--nds-font-size-sm); }
+.ads-pick-group .gh > :not(b, span) { flex: none; }
+.ads-pick-group .gh span { flex: 1 1 76px; min-width: 0; color: var(--nds-text-3); font-size: var(--nds-font-size-sm); }
 .ads-pick-fill { display: grid; place-items: center; height: 100%; min-height: 180px; padding: var(--nds-space-16); }
 .ads-pick-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); padding: var(--nds-space-8) var(--nds-space-12); border-top: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); color: var(--nds-text-3); }
 .ads-pick-foot > :first-child { flex: 1 1 0; min-width: 0; }
@@ -181,7 +191,8 @@
 /* The arrows and the list "Rows" keep their place when there are more or fewer pages: the numbers stand in the middle. */
 .ads-pick-foot > .nds-pager { justify-content: space-between; min-width: 240px; }
 @container (max-width: 470px) {
-  .ads-pick-tools { flex-wrap: wrap; }
+  .ads-pick-tools, .ads-pick-group .gh { flex-wrap: wrap; }
+  .ads-pick-group .gh > b { flex: 1 0 100%; }
   .ads-pick-tools > :first-child { flex-basis: 100%; }
   .ads-pick-foot > :first-child { flex: 1 0 100%; }
   .ads-pick-foot .per { margin-left: 0; }
@@ -190,6 +201,7 @@
 .ads-pick-r { min-width: 0; background: color-mix(in srgb, var(--nds-primary-soft) 35%, var(--nds-surface)); }
 .ads-pick-r .rh { display: flex; align-items: center; justify-content: space-between; min-height: 45px; padding: var(--nds-space-10) var(--nds-space-12); border-bottom: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-base); }
 .ads-picked-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-sm-plus); }
+.ads-picked-line > b { max-width: calc(100% - 26px); }
 .ads-picked-line > svg { color: var(--nds-success); }
 .ads-picked-line .nds-tag { max-width: 100%; background: var(--nds-surface); border: 1px solid var(--nds-border); white-space: normal; overflow-wrap: anywhere; }
 @container (max-width: 700px) {

@@ -4,6 +4,9 @@
 /* ── ready rules ── */
 .ads-starters { display: grid; grid-template-columns: repeat(auto-fit, minmax(134px, 1fr)); gap: var(--nds-space-8); }
 .ads-starters > * { gap: 2px; padding: var(--nds-space-10) var(--nds-space-12); }
+/* A closed one stands in a wrapper that shows the reason: the wrapper is the cell, the card fills it. */
+.ads-starters > :not(button) { display: flex; padding: 0; }
+.ads-starters > :not(button) > .nds-selcard { flex: 1; gap: 2px; padding: var(--nds-space-10) var(--nds-space-12); }
 .ads-starters .nds-selcard-title { font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); }
 .ads-starters .nds-selcard-body { font-size: var(--nds-font-size-xs-plus); line-height: 1.35; }
 .ads-starters .nds-selcard-aside { color: var(--nds-text-3); }
@@ -114,7 +117,8 @@
 
 /* ── how it runs ── */
 .ads-modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--nds-space-10); }
-.ads-open { display: block; margin-top: var(--nds-space-8); }
+.ads-open { display: block; max-width: 100%; margin-top: var(--nds-space-8); }
+.ads-open > * { max-width: 100%; }
 
 /* ── the live column ── */
 .ads-live .say.ads-muted { color: var(--nds-text-3); }
@@ -158,7 +162,7 @@
 
 /* ── less room: each step asks how much IT has (`ads-step`, the steps of `MakerPage`), not how wide the window is ── */
 @container ads-step (max-width: 780px) {
-  .ads-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ads-modes { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 }
 @container ads-step (max-width: 640px) {
   .ads-modes, .ads-r-can, .ads-r-always-ask, .ads-rule-row { grid-template-columns: 1fr; }
