@@ -18,7 +18,7 @@ import { call } from '../dayparting/_data/api'
 import { archivedSay, nextCheck, raises, type ModeDraft, type MoneyKind, type RuleLine } from './rules'
 
 export interface Said { tone: 'success' | 'warning' | 'danger'; title: string; words: ReactNode; action?: { label: string; run: () => void } }
-type Task = { kind: 'modes'; draft: ModeDraft } | { kind: 'archive' | 'back' | 'delete'; ids: string[] }
+type Task = { kind: 'modes'; draft: ModeDraft; /** How they ran when the window opened: the page reads again after a save, and Undo needs the old ones. */ before: Readonly<Record<string, BidMode>> } | { kind: 'archive' | 'back' | 'delete'; ids: string[] }
 const names = (rs: readonly RuleLine[]) => (rs.length === 1 ? `“${rs[0]!.name}”` : many(rs.length, 'rule'))
 
 export function useRuleTasks({ kind, lines, say, after, saved }: { kind: MoneyKind; lines: readonly RuleLine[]; say: (s: Said | null) => void; after: () => void; /** These modes are saved: they leave the draft. */ saved: (ids: string[]) => void }) {
@@ -49,7 +49,7 @@ export function useRuleTasks({ kind, lines, say, after, saved }: { kind: MoneyKi
 
   let win: ReactNode = null
   if (task?.kind === 'modes') {
-    const picks = Object.entries(task.draft).flatMap(([id, next]) => { const l = lines.find((x) => x.id === id); return l ? [{ l, next }] : [] }), before = Object.fromEntries(picks.map((p) => [p.l.id, p.l.rule.mode.set])), auto = picks.filter((p) => p.next === 'AUTO').length
+    const picks = Object.entries(task.draft).flatMap(([id, next]) => { const l = lines.find((x) => x.id === id); return l ? [{ l, next }] : [] }), before = task.before, auto = picks.filter((p) => p.next === 'AUTO').length
     const rows: ReviewChange[] = picks.map(({ l, next }) => ({ id: l.id, where: l.name, what: 'How it runs', now: MODE_WORD[l.rule.mode.set], next: MODE_WORD[next], raise: raises(l.rule.mode.set, next), note: next === 'AUTO' ? `Alone, inside its limits. Next check: ${nextCheck(l.rule)}` : next === 'ASK' ? 'You say yes or no to each change' : next === 'WATCH' ? 'It only writes down what it would do' : l.rule.waiting ? `It does nothing. ${many(l.rule.waiting, 'question')} can get no yes any more` : 'It does nothing' }))
     win = <Review changes={rows} summary="It holds from the next check of the rule. Nothing goes to the shop now." saveLabel={`Save ${picks.length}`} ackLabel={auto ? `I understand: ${auto === 1 ? 'this rule changes' : 'these rules change'} ${kind === 'budget' ? 'budgets' : 'places'} by ${auto === 1 ? 'itself' : 'themselves'} from the next check.` : 'I understand: these rules may now ask for changes.'}
       send={() => modesOnly(picks.map((p) => ({ id: p.l.id, next: p.next })))} back={(went) => modesOnly(went.map((id) => ({ id, next: before[id]! })))}
@@ -63,7 +63,7 @@ export function useRuleTasks({ kind, lines, say, after, saved }: { kind: MoneyKi
   }
   return {
     window: win,
-    askModes: (draft: ModeDraft) => setTask({ kind: 'modes', draft }), askArchive: (ids: string[]) => setTask({ kind: 'archive', ids }), askBack: (ids: string[]) => setTask({ kind: 'back', ids }), askDelete: (ids: string[]) => setTask({ kind: 'delete', ids }),
+    askModes: (draft: ModeDraft) => setTask({ kind: 'modes', draft, before: Object.fromEntries(lines.map((l) => [l.id, l.rule.mode.set])) }), askArchive: (ids: string[]) => setTask({ kind: 'archive', ids }), askBack: (ids: string[]) => setTask({ kind: 'back', ids }), askDelete: (ids: string[]) => setTask({ kind: 'delete', ids }),
   }
 }
 export type RuleTasks = ReturnType<typeof useRuleTasks>

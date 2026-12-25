@@ -12,17 +12,17 @@ import { call } from '../dayparting/_data/api'
 import { countAsks, faultOf, isOwn, meansOf, opsOf, shownValue, valueOf, valueText, type AskLine } from './asks'
 
 export interface Decided { yes: boolean; results: Record<string, { ok: boolean; words: string }>; lines: AskLine[]; back: boolean }
-interface BulkAnswer { results?: Array<{ id: string; ok: boolean; error?: string }>; error?: string }
+interface BulkAnswer { results?: Array<{ id: string; ok: boolean; error?: string; same?: boolean }>; error?: string }
 const plain = (e: string | undefined) => (!e ? 'No reason was given' : /automation_halted/.test(e) ? 'Everything is stopped now' : /\s/.test(e) ? e : e.replace(/_/g, ' '))
 
 export function useAsks(after: () => void) {
   const [no, setNo] = useState<ReadonlySet<string>>(new Set()), [typed, setTyped] = useState<Record<string, string>>({}), [decided, setDecided] = useState<Decided | null>(null), [busy, setBusy] = useState<string | null>(null)
   const flip = useCallback((ids: readonly string[], on: boolean) => setNo((s) => { const n = new Set(s); for (const id of ids) { if (on) n.delete(id); else n.add(id) } return n }), [])
-  const send = async (ops: ReadonlyArray<Record<string, unknown>>): Promise<Record<string, { ok: boolean; error?: string }>> => {
-    const out: Record<string, { ok: boolean; error?: string }> = {}
+  const send = async (ops: ReadonlyArray<Record<string, unknown>>): Promise<Record<string, { ok: boolean; error?: string; same?: boolean }>> => {
+    const out: Record<string, { ok: boolean; error?: string; same?: boolean }> = {}
     for (let i = 0; i < ops.length; i += 100) {
       const part = ops.slice(i, i + 100), r = await call<BulkAnswer>('POST', 'suggestions/bulk', { ops: part }), by = new Map((r.body?.results ?? []).map((x) => [x.id, x]))
-      for (const o of part) { const x = by.get(String(o.id)); out[String(o.id)] = x ? { ok: x.ok, error: x.error } : { ok: false, error: r.ok ? 'No answer for this one' : r.error } }
+      for (const o of part) { const x = by.get(String(o.id)); out[String(o.id)] = x ? { ok: x.ok, error: x.error, same: x.same } : { ok: false, error: r.ok ? 'No answer for this one' : r.error } }
     }
     return out
   }
@@ -30,7 +30,7 @@ export function useAsks(after: () => void) {
   const decide = async (lines: readonly AskLine[], yes: boolean) => {
     setBusy(yes ? 'Sending…' : 'Saving…')
     const r = await send(opsOf(lines, yes, typed))
-    setDecided({ yes, lines: [...lines], back: !yes, results: Object.fromEntries(lines.map((l) => [l.id, r[l.id]!.ok ? { ok: true, words: !yes ? 'No, saved' : l.brain ? 'Given to the Brain' : 'On its way' } : { ok: false, words: `Refused: ${plain(r[l.id]!.error)}` }])) })
+    setDecided({ yes, lines: [...lines], back: !yes, results: Object.fromEntries(lines.map((l) => [l.id, r[l.id]!.ok ? { ok: true, words: !yes ? 'No, saved' : r[l.id]!.same ? 'It has this already' : l.brain ? 'Given to the Brain' : 'On its way' } : { ok: false, words: `Refused: ${plain(r[l.id]!.error)}` }])) })
     setBusy(null); tell()
   }
   /** A no waits again. A yes is a change at the shop: it goes back from the History of the rule. */
