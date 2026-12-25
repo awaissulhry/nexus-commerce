@@ -408,7 +408,7 @@
 /* The button of the dates has room for the longest dates. */
 .am-dates .nds-dp > .nds-btn { min-width: 250px; }
 /* On a phone the count beside "Filters" has its room. */
-.am-phone .nds-cardlist-bar > .nds-btn:nth-last-child(2) { min-width: 122px; font-variant-numeric: tabular-nums; }
+.am-phone .nds-cardlist-bar > .nds-btn:nth-last-child(2) { min-width: 128px; font-variant-numeric: tabular-nums; }
 /* A list in a window that gets short takes the scroll bar of the window away: its room stays, so nothing moves to the side. */
 .am-win .nds-modal-b { scrollbar-gutter: stable; }
 .am-check b { min-width: 0; overflow-wrap: anywhere; }

@@ -14,7 +14,7 @@ import { currencySymbol } from '../../_shell/adsMarkets'
 import { GOAL_WORDS, TYPE_WORDS, heldWhy, isBrand, isEbay, shopHeldWhy, typeWords, type BidGoal, type BiddingType, type Lane, type Step } from '../_manager/changes'
 import { count, dayWords, money, percent, readNumber } from '../_manager/format'
 import { isGoingBack } from '../_manager/levels'
-import { Card, GoesTo, NotRead, Planned } from '../_manager/parts'
+import { Card, GoesTo, NotRead, Planned, useCopy } from '../_manager/parts'
 import { useRead } from '../_manager/read'
 import { post } from '../_manager/send'
 import { NumberOrNone } from '../_manager/windows/ChangeWindow'
@@ -66,6 +66,7 @@ export function GroupSettings({ head, onSave, onFlip, onMore }: { head: AdsOneGr
 
 export interface SettingsProps { head: AdsOneCampaign; about: AdsOneAbout | null; onSave: (s: Step[]) => void; onRates: () => void; onArchive: () => void; onNewPortfolio: () => void; onProducts: () => void; onCopy: () => void }
 export function Settings({ head, about, onSave, onRates, onArchive, onNewPortfolio, onProducts, onCopy }: SettingsProps) {
+  const copy = useCopy()
   const l = head.line, s = l.settings!, e = head.ebay, router = useRouter(), ebay = isEbay(l), shop = ebay ? 'eBay' : 'Amazon', cur = l.currency, sign = currencySymbol(cur)
   const [form, setForm] = useState<Form>({}), [round, setRound] = useState(0), drop = () => { setForm({}); setRound((n) => n + 1) }, put = (x: Form) => setForm((f) => ({ ...f, ...x }))
   // After a save the page has the new values: the form starts again from them.
@@ -82,7 +83,7 @@ export function Settings({ head, about, onSave, onRates, onArchive, onNewPortfol
         {!off && <Line name="Name" to={shop}><span className="am-w420"><Input size="sm" defaultValue={l.name} aria-label="Name" maxLength={128} onChange={(x) => put({ name: x.target.value })} /></span><Bad why={bad.name} /></Line>}
         {!ebay && <Folder line={l} value={form.portfolio === undefined ? l.portfolio : form.portfolio} onPick={(portfolio) => put({ portfolio })} onNew={onNewPortfolio} />}
         {!off && <Line name="Days" sub={s.starts ? `Started ${dayFull(s.starts)}` : undefined} to={shop}><SegmentedControl size="sm" ariaLabel="Ends" value={ends == null ? 'never' : 'date'} onChange={(v) => put({ ends: v === 'never' ? null : s.ends ?? '' })} options={[{ value: 'never', label: 'Never ends' }, { value: 'date', label: 'Ends on' }]} />{ends != null && <span className="am-w190"><DateField value={ends} onChange={(d) => put({ ends: d })} ariaLabel="Last day" /></span>}<Bad why={bad.ends} /></Line>}
-        <Line name={`${shop} number`} sub={ebay ? (e?.madeInNexus ? 'Made in Nexus' : 'Made at eBay') : undefined}><span className="am-num">{l.shopId ?? 'It is not at the shop yet'}</span>{l.shopId && <ToolbarButton icon={<Copy size={13} />} label={`Copy the ${shop} number`} onClick={() => void navigator.clipboard?.writeText(l.shopId!)} />}{l.shopId && <Button size="sm" variant="quiet" onClick={() => openShop(l)}>{ebay ? 'Open in Seller Hub' : 'Open Amazon'}</Button>}</Line>
+        <Line name={`${shop} number`} sub={ebay ? (e?.madeInNexus ? 'Made in Nexus' : 'Made at eBay') : undefined}><span className="am-num">{l.shopId ?? 'It is not at the shop yet'}</span>{l.shopId && <ToolbarButton icon={<Copy size={13} />} label={`Copy the ${shop} number`} onClick={() => copy(l.shopId!, `The ${shop} number`)} />}{l.shopId && <Button size="sm" variant="quiet" onClick={() => openShop(l)}>{ebay ? 'Open in Seller Hub' : 'Open Amazon'}</Button>}</Line>
       </div></Card>
 
       {general ? <Card title="Rate" sub="You pay a part of the price, only when the ad brings a sale."><div>
@@ -127,10 +128,11 @@ function Folder({ line: l, value, onPick, onNew }: { line: AdsManagerCampaignLin
 }
 
 function Products({ line: l, total, onAll }: { line: AdsManagerCampaignLine; total: number; onAll: () => void }) {
+  const copy = useCopy()
   const ebay = isEbay(l), read = useRead<{ lines: AdsManagerAdLine[] }>(`/advertising/manager/lines?${new URLSearchParams({ level: 'ads', campaign: l.id, size: '25', sort: 'spend', status: 'on,sleeping,paused,archived' })}`), words = ebay ? 'listings' : 'products'
   return (
     <Card title={ebay ? 'Listings' : 'Products'} sub={`${count(total)} ${words}. Add or ${ebay ? 'take them out' : 'stop them'} in “${ebay ? 'Listings' : 'Products'}”.`} right={<Button size="sm" onClick={onAll}>See all</Button>}>
-      {read.error ? <NotRead what={`The ${words}`} why={read.error} again={() => read.again()} /> : <ul className="am-prods4">{(read.data?.lines ?? []).slice(0, 4).map((a) => <li key={a.key} className="am-prod4"><Thumbnail src={a.product?.imageUrl ?? null} alt="" /><span className="am-two"><b title={a.product?.name ?? a.name}>{a.product?.name ?? a.name}</b><em>{a.sku ?? a.shopItem}</em></span>{(a.sku ?? a.shopItem) && <ToolbarButton icon={<Copy size={13} />} label={`Copy ${a.sku ?? a.shopItem}`} onClick={() => void navigator.clipboard?.writeText((a.sku ?? a.shopItem)!)} />}</li>)}</ul>}
+      {read.error ? <NotRead what={`The ${words}`} why={read.error} again={() => read.again()} /> : <ul className="am-prods4">{(read.data?.lines ?? []).slice(0, 4).map((a) => <li key={a.key} className="am-prod4"><Thumbnail src={a.product?.imageUrl ?? null} alt="" /><span className="am-two"><b title={a.product?.name ?? a.name}>{a.product?.name ?? a.name}</b><em>{a.sku ?? a.shopItem}</em></span>{(a.sku ?? a.shopItem) && <ToolbarButton icon={<Copy size={13} />} label={`Copy ${a.sku ?? a.shopItem}`} onClick={() => copy((a.sku ?? a.shopItem)!, 'The number')} />}</li>)}</ul>}
     </Card>
   )
 }
