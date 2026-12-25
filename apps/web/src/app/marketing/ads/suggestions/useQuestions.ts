@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ADS_TODAY_FROM, type AdsTodayAsk, type AdsTodayAsks, type AdsTodayFrom, type AdsTodayView } from '@nexus/shared/ads-today'
 import { getBackendUrl } from '@/lib/backend-url'
+import { keywordWords } from '../campaigns/_manager/levels'
 import { useRead, type Read } from '../campaigns/_manager/read'
 import { newPress, stopAll } from '../_parts/press'
 import { useStopClock } from '../_parts/stopChange'
@@ -23,6 +24,8 @@ export type Busy = 'yes' | 'no' | 'quiet' | 'again' | 'wake' | 'done' | 'stop'
 /** The last answer to many of them at once, for the bar under the list. */
 export interface Big { say: 'yes' | 'no' | 'quiet'; ids: string[] }
 export type Waits = Queued & { id: string }
+/** The four aims of an automatic campaign have code names at Amazon; here they stand in words. */
+const inWords = (a: AdsTodayAsk): AdsTodayAsk => { const name = keywordWords(a.name); return name === a.name ? a : { ...a, name } }
 type Cursor = { pending: number; fp: string }
 
 export function useQuestions({ ready, view, amazon, ebay, test, paused }: { ready: boolean; /** Test mode: nothing goes to Amazon. */ test: boolean; view: AdsTodayView; amazon: PlaceAsked; ebay: PlaceAsked; /** A window is open: nothing is read under it. */ paused: boolean }) {
@@ -39,7 +42,7 @@ export function useQuestions({ ready, view, amazon, ebay, test, paused }: { read
   const markets = [amazon.on, ebay.on, amazon.markets?.join(), ebay.markets?.join()].join('|')
   const { lines, twins } = useMemo(() => {
     const here = (a: AdsTodayAsk) => { const w = a.channel === 'ebay' ? ebay : amazon; return w.on && (a.market === null || !w.markets || w.markets.includes(a.market)) }
-    const read = ADS_TODAY_FROM.flatMap((f) => reads[f].data?.items ?? []), ids = new Set(read.map((a) => a.id))
+    const read = ADS_TODAY_FROM.flatMap((f) => reads[f].data?.items ?? []).map(inWords), ids = new Set(read.map((a) => a.id))
     return once([...read, ...[...kept.values()].filter((a) => !ids.has(a.id))].filter(here))
   }, [reads, kept, markets]) // eslint-disable-line react-hooks/exhaustive-deps
 

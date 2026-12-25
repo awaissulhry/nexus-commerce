@@ -5,9 +5,9 @@
  * all campaigns with the same trouble of one product or market. Below: the products whose ads wait for stock or the buy box, and the
  * helpers of Nexus. Each part is read on its own, and one that did not answer says so: it is never "all is well".
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { BellRing, CalendarClock, Check, CheckCircle2, CircleAlert, CircleCheckBig, Mail, SlidersHorizontal, Undo2, VolumeX } from 'lucide-react'
-import type { AdsTodayAlert, AdsTodayAlerts, AdsTodayHealth, AdsTodayHelper, AdsTodayLimit, AdsTodayMarked } from '@nexus/shared/ads-today'
+import type { AdsTodayAlert, AdsTodayHealth, AdsTodayHelper, AdsTodayLimit, AdsTodayMarked } from '@nexus/shared/ads-today'
 import type { AdsTopBar } from '@nexus/shared/ads-top-bar'
 import { Banner, EmptyState, MetricStrip, Thumbnail } from '@/design-system/components'
 import { FilterBar } from '@/design-system/patterns'
@@ -24,14 +24,14 @@ import { post } from '../campaigns/_manager/send'
 import { Card } from '../_parts/Card'
 import { NotRead, ReadingLines } from '../_parts/states'
 import { Table } from '../_parts/Table'
-import { whereAsked } from '../_parts/whereAsked'
 import { serverWords } from '../_shared/serverWords'
 import { StepIs, stepWord } from '../_today/Step'
 import { useAddress } from '../_today/useAddress'
 import { listOf, plural, sumWords } from '../_today/values'
 import { AlertRow } from './AlertRow'
-import { healthOf, healthWords, HOLD, inAll, nextWords, stockWords, titleOf, TROUBLE } from './alert'
-import { AlertSettings, AlertWindow, HoldWindow, RepairAll, ScoreWindow, type Mark } from './windows'
+import { useAlerts } from './useAlerts'
+import { healthOf, healthWords, HOLD, inAll, nextWords, stockWords, TROUBLE } from './alert'
+import { AlertSettings, AlertWindow, HoldWindow, RepairAll, ScoreWindow } from './windows'
 
 const RULES = '/marketing/ads/rules-automation', SHOWN = 10
 const HELPER_HREF: Readonly<Record<string, string>> = { rules: `${RULES}/automations`, hourly: `${RULES}/dayparting`, brain: `${RULES}/bid`, budget: '/marketing/ads/budget-manager', ebay: '/marketing/ads/ebay/automation', goals: '/marketing/ads/ai-advertising', judge: '/marketing/ads/suggestions?view=alone', brake: `${RULES}/control-room?tab=limits`, send: '/marketing/ads/changelog?went=bad' }
@@ -44,29 +44,13 @@ export function troubleWords(h: Pick<AdsTodayHelper, 'trouble'>): string | null 
 type View = 'open' | 'quiet' | 'fixed'
 
 export function Health() {
-  const [q, put] = useAddress(), where = useWhere(), facts = useFrameFacts(), amazon = whereAsked('amazon', where), ebay = whereAsked('ebay', where), ready = where.ready && where.list.state !== 'reading'
+  const [q, put] = useAddress(), where = useWhere(), facts = useFrameFacts(), ready = where.ready && where.list.state !== 'reading'
   const mayCampaigns = usePermission('ads.campaigns.manage'), mayRules = usePermission('ads.automation.manage'), held = mayCampaigns ? null : 'Needs the permission to change campaigns', heldRules = mayRules ? null : 'Needs the permission to change ads automation'
   const days = (['7', '14', '30'].includes(q.get('days') ?? '') ? q.get('days')! : '7') as '7' | '14' | '30', view: View = q.get('view') === 'quiet' || q.get('view') === 'fixed' ? (q.get('view') as View) : 'open', win = q.get('win'), openId = q.get('open')
-  const read = useRead<AdsTodayAlerts>(`/advertising/today/alerts?days=${days}`), healthRead = useRead<AdsTodayHealth>('/advertising/today/health'), limitsRead = useRead<{ limits: AdsTodayLimit[] }>(win === 'settings' ? '/advertising/today/limits' : null), bar = useRead<AdsTopBar>('/advertising/top-bar'), test = bar.data?.channels.amazon?.testMode === true
+  const { read, mark, no, setNo, all, listed, open, here } = useAlerts(where, days), healthRead = useRead<AdsTodayHealth>('/advertising/today/health'), limitsRead = useRead<{ limits: AdsTodayLimit[] }>(win === 'settings' ? '/advertising/today/limits' : null), bar = useRead<AdsTopBar>('/advertising/top-bar'), test = bar.data?.channels.amazon?.testMode === true
   const health = healthRead.data, [starting, setStarting] = useState(false), halted = facts.state?.halted === true
 
-  // ── what a person says about an alert: it stays in its place until the next reading ──
-  const [marks, setMarks] = useState<Record<string, AdsTodayAlert['mark']>>({}), [no, setNo] = useState<string | null>(null)
-  useEffect(() => setMarks({}), [read.at])
-  const mark: Mark = useCallback(async (state, alerts, d = null, note) => {
-    try {
-      const { status, body } = await post({ method: 'POST', path: '/api/advertising/today/marks', body: { state, days: d, items: alerts.map((a) => ({ key: a.id, trouble: a.trouble, title: titleOf(a).slice(0, 400), note: note ?? null, moneyCents: a.moneyCents, currency: a.currency })) } })
-      if (status >= 300) { const why = serverWords((body as { error?: string }).error, { status }); setNo(why); return why }
-      setNo(null); setMarks((m) => ({ ...m, ...Object.fromEntries(alerts.map((a) => [a.id, state === 'open' ? null : { state, until: null, by: 'you', at: new Date().toISOString() }])) }))
-      return null
-    } catch { const why = 'No answer from Nexus. Look at the list again'; setNo(why); return why }
-  }, [])
-
   // ── the list ──
-  const here = useCallback((a: Pick<AdsTodayAlert, 'channel' | 'market'>) => { const w = a.channel === 'ebay' ? ebay : amazon; return w.on && (a.market === null || !w.markets || w.markets.includes(a.market)) }, [amazon.on, ebay.on, amazon.markets?.join(), ebay.markets?.join()]) // eslint-disable-line react-hooks/exhaustive-deps
-  const all = useMemo(() => (read.data?.alerts ?? []).filter(here).map((a) => (a.id in marks ? { ...a, mark: marks[a.id]! } : a)), [read.data, here, marks])
-  // The server's own mark decides who stands in the list; a mark given now leaves the row in its place.
-  const listed = useMemo(() => all.filter((a) => { const was = read.data!.alerts.find((x) => x.id === a.id)!.mark; return !was || was.state === 'seen' }), [all, read.data]), open = listed.filter((a) => !a.mark || a.mark.state === 'seen')
   const [kind, setKind] = useState<string[]>(q.get('kind') ? q.get('kind')!.split(',') : []), [sev, setSev] = useState<string[]>([]), [many, setMany] = useState(SHOWN)
   const fit = useCallback((a: AdsTodayAlert) => (!kind.length || kind.includes(a.trouble)) && (!sev.length || sev.includes(a.serious ? 'serious' : 'look')), [kind, sev]), rows = listed.filter(fit), left = open.filter(fit), repairs = left.filter(inAll), unmarked = left.filter((a) => !a.mark)
   const one = openId ? all.find((a) => a.id === openId) ?? null : null, goneId = !!openId && !one && !!read.data, score = healthOf(read.data ? { ...read.data, alerts: all } : null, health), hold = win?.startsWith('hold-') ? health?.holds?.find((h) => h.product.id === win.slice(5)) ?? null : null

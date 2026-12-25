@@ -8,7 +8,7 @@ import type { AdsOverviewGaps } from '@nexus/shared/ads-overview'
 import { lineOf, dayWords, listWords, monthName, placeWords, withoutPlan, type MonthLine } from '../../budget-manager/_model/month'
 import { euro0, many, pct } from '../../_parts/money/format'
 
-export type NeedIcon = 'money' | 'low' | 'block' | 'rate' | 'cost' | 'ad' | 'alert' | 'empty'
+export type NeedIcon = 'money' | 'low' | 'block' | 'rate' | 'cost' | 'ad' | 'empty'
 export interface Need {
   id: string
   tone: 'danger' | 'warning' | 'success'
@@ -25,7 +25,7 @@ export interface Need {
 /** `ready`: how many of them one press can stop; the others wait for a yes, or something holds them. */
 export interface Waste { n: number; money: string | null; ready: number; days: number | null; first: { text: string; clicks: number } | null }
 /** null: could not be read; undefined: it is still read, or it is not asked here. */
-export interface NeedParts { month?: AdsMonthAnswer | null; waste?: Waste | null; gaps?: AdsOverviewGaps | null; empty?: number | null; alerts?: number | null }
+export interface NeedParts { month?: AdsMonthAnswer | null; waste?: Waste | null; gaps?: AdsOverviewGaps | null; empty?: number | null; /** The alerts are read: what they say themselves is not said a second time here. */ alerts?: boolean }
 
 const BM = '/marketing/ads/budget-manager'
 export function needsOf(p: NeedParts, near: (channel: string, market: string | null) => boolean): Need[] {
@@ -35,13 +35,12 @@ export function needsOf(p: NeedParts, near: (channel: string, market: string | n
     const begun = withoutPlan(lines, (l) => l.budget).filter((l) => l.row.last.budgetCents != null)
     if (begun.length) out.push({ id: 'month-none', tone: 'danger', icon: 'money', title: `${name} has begun: ${listWords(begun.map((l) => placeWords(l.row)))} ${begun.length === 1 ? 'has' : 'have'} no budget`, text: 'Nothing guards them now: no limit, no helper.', money: null, under: null, yes: { label: 'Set the budget…', href: BM } })
     for (const l of lines.filter((x) => x.row.stopped)) out.push({ id: `stopped-${l.id}`, tone: 'danger', icon: 'low', title: `The money of ${placeWords(l.row)} is spent`, text: `${many(l.row.stopped!.campaigns, 'campaign')} ${l.row.stopped!.campaigns === 1 ? 'has' : 'have'} very low bids until ${first}. Nothing is paused.`, money: euro0(l.cap, l.row.currency), under: 'spent', yes: { label: 'Raise the budget…', href: `${BM}?open=${encodeURIComponent(l.id)}` }, look: `${BM}?tab=campaigns&f=low` })
-    for (const l of lines.filter((x) => !x.row.stopped && !x.fits).sort((a, b) => (b.look.overCents ?? 0) - (a.look.overCents ?? 0))) out.push(monthNeed(l, m.month, first))
+    for (const l of lines.filter((x) => !x.row.stopped && !x.fits && !(p.alerts && x.row.channel === 'AMAZON')).sort((a, b) => (b.look.overCents ?? 0) - (a.look.overCents ?? 0))) out.push(monthNeed(l, m.month, first))
   }
   const over = p.gaps?.rates?.over ?? 0, worst = p.gaps?.rates?.worst
-  if (over) out.push({ id: 'rates', tone: 'danger', icon: 'rate', title: `${over === 1 ? '1 eBay rate is' : `${over} eBay rates are`} higher than what the listing earns`, text: worst ? `Like “${short(worst.name)}”: the rate is ${pct(worst.ratePct, 1)}, it earns ${pct(worst.earnsPct, 1)}. Each sale with an ad loses money.` : 'Each sale with an ad loses money.', money: String(over), under: over === 1 ? 'rate' : 'rates', yes: { label: 'Look at the rates…', href: '/marketing/ads/campaigns?chs=ebay&level=ads' } })
-  if (p.empty) out.push({ id: 'empty', tone: 'warning', icon: 'empty', title: `${many(p.empty, 'campaign')} ${p.empty === 1 ? 'has' : 'have'} no money left today`, text: 'Their day budget is used up. Their ads are not shown until midnight.', money: String(p.empty), under: p.empty === 1 ? 'campaign' : 'campaigns', yes: { label: 'Look at the budgets…', href: `${BM}?tab=campaigns&f=empty` } })
+  if (over && !p.alerts) out.push({ id: 'rates', tone: 'danger', icon: 'rate', title: `${over === 1 ? '1 eBay rate is' : `${over} eBay rates are`} higher than what the listing earns`, text: worst ? `Like “${short(worst.name)}”: the rate is ${pct(worst.ratePct, 1)}, it earns ${pct(worst.earnsPct, 1)}. Each sale with an ad loses money.` : 'Each sale with an ad loses money.', money: String(over), under: over === 1 ? 'rate' : 'rates', yes: { label: 'Look at the rates…', href: '/marketing/ads/campaigns?chs=ebay&level=ads' } })
+  if (p.empty && !p.alerts) out.push({ id: 'empty', tone: 'warning', icon: 'empty', title: `${many(p.empty, 'campaign')} ${p.empty === 1 ? 'has' : 'have'} no money left today`, text: 'Their day budget is used up. Their ads are not shown until midnight.', money: String(p.empty), under: p.empty === 1 ? 'campaign' : 'campaigns', yes: { label: 'Look at the budgets…', href: `${BM}?tab=campaigns&f=empty` } })
   if (p.waste?.n) out.push({ id: 'waste', tone: 'warning', icon: 'block', title: `${many(p.waste.n, 'search or keyword', 'searches and keywords')} brought clicks and no sale`, text: p.waste.first ? `Like “${short(p.waste.first.text)}”: ${many(p.waste.first.clicks, 'click')}, nobody bought.` : 'People clicked, and nobody bought.', money: p.waste.money, under: p.waste.money && p.waste.days ? `in ${p.waste.days} days` : null, ...(p.waste.ready ? { yes: { label: 'Stop them…', win: 'block' }, look: `${WASTE_PAGE}?show=wasting` } : { yes: { label: 'Look at them', href: `${WASTE_PAGE}?show=wasting` } }) })
-  if (p.alerts) out.push({ id: 'alerts', tone: 'warning', icon: 'alert', title: `${many(p.alerts, 'alert')} ${p.alerts === 1 ? 'is' : 'are'} open`, text: 'What costs money, what runs out, what somebody changed.', money: String(p.alerts), under: p.alerts === 1 ? 'alert' : 'alerts', yes: { label: 'Look at them', href: '/marketing/ads/health' } })
   const gap = (id: string) => p.gaps?.gaps.find((g) => g.id === id), cost = gap('cost'), costs = (cost?.amazon ?? 0) + (cost?.ebay ?? 0), ads = gap('no_ad')?.ebay ?? 0
   if (costs) out.push({ id: 'cost', tone: 'warning', icon: 'cost', title: `${many(costs, 'product cost is', 'product costs are')} missing`, text: 'Without it Nexus cannot know if an ad earns, and no rule changes these alone.', money: String(costs), under: costs === 1 ? 'cost' : 'costs', yes: { label: 'Enter costs…', win: 'gap-cost' } })
   if (ads) out.push({ id: 'no_ad', tone: 'success', icon: 'ad', title: `${many(ads, 'eBay listing is', 'eBay listings are')} for sale without an ad`, text: 'You pay only when one sells.', money: String(ads), under: ads === 1 ? 'listing' : 'listings', yes: { label: 'Start their ads…', win: 'gap-no_ad' } })
@@ -56,9 +55,11 @@ function monthNeed(l: MonthLine, month: string, first: string): Need {
 }
 
 const COUNT = ['', 'One thing needs', 'Two things need', 'Three things need', 'Four things need', 'Five things need', 'Six things need']
-/** The sentence on top. `unread`: parts that did not answer; `reading`: parts that are still on their way. */
-export function planHead(needs: number, earns: boolean | null, o: { unread: readonly string[]; reading: boolean }): string {
+/** The sentence on top. `more`: there are others behind the ones that stand here; `done`: all of these are done; `unread`: parts that did not answer; `reading`: parts that are still on their way. */
+export function planHead(needs: number, earns: boolean | null, o: { unread: readonly string[]; reading: boolean; more?: boolean; done?: boolean }): string {
   const start = earns ? 'Your ads earn money. ' : ''
+  if (needs && o.done) return o.more ? 'These are done. The rest can wait a little.' : 'All done. Your ads are in good hands.'
+  if (needs && o.more) return `${start}${needs === 1 ? 'Start with this one.' : `Start with these ${['', '', 'two', 'three', 'four', 'five'][needs] ?? needs}.`}`
   if (needs) return `${start}${COUNT[needs] ?? `${needs} things need`} you today.`
   if (o.reading) return `${start}Nexus looks what needs you today.`
   return o.unread.length ? `${start}What needs you today, Nexus could not read.` : `${start}Nothing needs you here today.`

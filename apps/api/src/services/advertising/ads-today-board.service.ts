@@ -295,7 +295,7 @@ export async function getTodayBoard(): Promise<TodayBoard> {
       amountCents: oneCurrency,
       amounts: waste.byCurrency.map(({ currency, cents }) => ({ currency, cents })),
       amountNote: `spent in ${WASTE_WINDOW_DAYS} settled days`,
-      action: { label: 'Open Recommendations', href: '/marketing/ads/recommendations' },
+      action: { label: 'Open Recommendations', href: '/marketing/ads/suggestions?view=recommendations' },
       since: null,
     })
   }

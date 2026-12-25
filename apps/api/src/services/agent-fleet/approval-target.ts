@@ -1126,7 +1126,7 @@ const READERS: Record<string, Reader> = {
       market: marketOf(p.market),
       changes,
       changeCount: changes.length,
-      target: target('other', { id: text(pf?.portfolioId), name: pf ? `Portfolio “${text(pf.name) ?? '?'}”` : `New portfolio ${text(created?.to) ?? ''}`.trim(), href: '/marketing/ads/portfolios' }),
+      target: target('other', { id: text(pf?.portfolioId), name: pf ? `Portfolio “${text(pf.name) ?? '?'}”` : `New portfolio ${text(created?.to) ?? ''}`.trim(), href: '/marketing/ads/campaigns?level=portfolios' }),
     }
   },
   // W4-1 — an hourly bid plan: the plan, then what the op changes (its switch, name, members, the days it paints, a

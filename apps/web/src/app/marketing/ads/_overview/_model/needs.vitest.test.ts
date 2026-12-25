@@ -15,12 +15,16 @@ const all = () => true, ids = (n: ReturnType<typeof needsOf>) => n.map((x) => x.
 
 describe('the things to do', () => {
   it('money that runs out first, then what loses money, then what waits, and what earns more last', () => {
-    const n = needsOf({ month: month(row()), gaps: gaps({ rates: { over: 2, worst: { name: 'Lamp', ratePct: 12, earnsPct: 8 }, highest: null } as never }), empty: 1, alerts: 4, waste: { n: 7, money: '€99', ready: 5, days: 60, first: { text: 'free lamp', clicks: 31 } } }, all)
-    expect(ids(n)).toEqual(['month-amazon-IT', 'rates', 'empty', 'waste', 'alerts', 'cost', 'no_ad'])
+    const n = needsOf({ month: month(row()), gaps: gaps({ rates: { over: 2, worst: { name: 'Lamp', ratePct: 12, earnsPct: 8 }, highest: null } as never }), empty: 1, waste: { n: 7, money: '€99', ready: 5, days: 60, first: { text: 'free lamp', clicks: 31 } } }, all)
+    expect(ids(n)).toEqual(['month-amazon-IT', 'rates', 'empty', 'waste', 'cost', 'no_ad'])
     expect(n[0]).toMatchObject({ tone: 'warning', title: 'Amazon Italy goes over its month budget', text: 'Nothing stops it there.', money: '€240', under: 'over', yes: { href: '/marketing/ads/budget-manager?open=amazon-IT' } })
     expect(n[3]).toMatchObject({ title: '7 searches and keywords brought clicks and no sale', text: 'Like “free lamp”: 31 clicks, nobody bought.', money: '€99', yes: { win: 'block' } })
     expect(needsOf({ waste: { n: 1, money: null, ready: 0, days: 60, first: null } }, all)[0]).toMatchObject({ title: '1 search or keyword brought clicks and no sale', under: null, yes: { label: 'Look at them', href: '/marketing/ads/rules-automation/negative-targeting?show=wasting' } })
     expect(n[2]!.title).toBe('1 campaign has no money left today'); expect(n.at(-1)!.yes).toEqual({ label: 'Start their ads…', win: 'gap-no_ad' })
+  })
+  it('what the alerts say themselves is not said twice; a limit of eBay is not in them', () => {
+    const p = { month: month(row(), row({ id: 'ebay-IT', channel: 'EBAY', standing: true, plan: plan({ pace: null, stop: true }) })), gaps: gaps({ rates: { over: 2, worst: null, highest: null } as never }), empty: 1 }
+    expect(ids(needsOf({ ...p, alerts: true }, all))).toEqual(['month-ebay-IT', 'cost', 'no_ad']); expect(ids(needsOf(p, all))).toEqual(['month-amazon-IT', 'month-ebay-IT', 'rates', 'empty', 'cost', 'no_ad'])
   })
   it('a market that stops says on which day, and what happens then', () => {
     expect(needsOf({ month: month(row({ plan: plan({ stop: true }) })) }, all)[0]).toMatchObject({ tone: 'danger', title: 'Amazon Italy runs out of money on about 25 March', text: 'Then Nexus puts its bids very low until 1 April.', under: 'missing' })
@@ -39,6 +43,10 @@ describe('the sentence on top', () => {
   const o = { unread: [] as string[], reading: false }
   it('counts the things, and says that the ads earn only when it is known', () => {
     expect([planHead(1, true, o), planHead(2, null, o), planHead(9, false, o), planHead(0, true, o)]).toEqual(['Your ads earn money. One thing needs you today.', 'Two things need you today.', '9 things need you today.', 'Your ads earn money. Nothing needs you here today.'])
+  })
+  it('more behind them: start with these; all repaired: done', () => {
+    expect([planHead(5, true, { ...o, more: true }), planHead(1, null, { ...o, more: true })]).toEqual(['Your ads earn money. Start with these five.', 'Start with this one.'])
+    expect([planHead(3, true, { ...o, done: true }), planHead(5, true, { ...o, more: true, done: true })]).toEqual(['All done. Your ads are in good hands.', 'These are done. The rest can wait a little.'])
   })
   it('never "nothing needs you" while a part is read or could not be read', () => {
     expect(planHead(0, null, { ...o, reading: true })).toBe('Nexus looks what needs you today.'); expect(planHead(0, null, { ...o, unread: ['the alerts'] })).toBe('What needs you today, Nexus could not read.')

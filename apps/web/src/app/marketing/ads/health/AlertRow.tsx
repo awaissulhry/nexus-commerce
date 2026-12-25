@@ -1,8 +1,8 @@
 'use client'
 
 /** One alert: a sentence, what it costs, its 14 days, and the buttons. A repair that can wait goes from here, with its Stop; one that goes at once shows its lines first. */
-import { ArrowUpRight, Check, CalendarClock, CircleAlert, CircleOff, Ellipsis, Eye, HandCoins, MousePointerClick, PackageX, SlidersHorizontal, Store, TrendingDown, TrendingUp, Undo2, VolumeX, type LucideIcon } from 'lucide-react'
-import type { AdsTodayAlert, AdsTodayTrouble } from '@nexus/shared/ads-today'
+import { ArrowUpRight, Check, Ellipsis, Eye, SlidersHorizontal, Undo2, VolumeX } from 'lucide-react'
+import type { AdsTodayAlert } from '@nexus/shared/ads-today'
 import { Menu, Sparkline } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
 import { AdsLink, ChannelMark } from '../_frame'
@@ -13,17 +13,13 @@ import { useStopClock } from '../_parts/stopChange'
 import { inBusiness } from '../_shared/inBusiness'
 import { atOnce, blockHref, moneyOf, pageOf, repairWords, sinceOf, textOf, titleOf, TROUBLE, whereOf, whyHref, writes } from './alert'
 import { stepsOf } from './repair'
-import { chartFormat, chartWords, markOf, type Mark } from './windows'
-
-const ICON: Readonly<Record<AdsTodayTrouble, LucideIcon>> = {
-  no_sale: MousePointerClick, too_expensive: CircleAlert, spend_jump: TrendingUp, sales_drop: TrendingDown, month_budget: HandCoins, out_of_budget: CalendarClock, sold_out: PackageX, buy_box: Store, old_stock: PackageX, still_low: TrendingDown,
-  ebay_over_limit: TrendingUp, ebay_over_earn: CircleAlert, ebay_fees_jump: TrendingUp, ebay_clicks_fell: MousePointerClick, ebay_ended: CircleOff, changed_there: Store, not_compared: CircleAlert,
-}
+import { ALERT_ICON, markOf, type Mark } from './mark'
+import { chartFormat, chartWords } from './windows'
 
 export function AlertRow({ a, days, held, test, onOpen, onMark, onLimits }: { a: AdsTodayAlert; days: number; held: string | null; test: boolean; onOpen: (pick: string | null) => void; onMark: Mark; onLimits: () => void }) {
   const flow = useFlow((o) => { const m = markOf(o); if (m) void onMark(m, [a], null, m === 'fixed' ? repairWords(a, a.choices.find((c) => o[0]?.step.id.startsWith(`${a.id}:${c.repair}:`)) ?? a.choices[0]!).label : undefined) }, test)
   const { outcomes: o, phase } = flow, now = useStopClock(o.flatMap((x) => (x.stopAt ? [{ stopAt: x.stopAt }] : []))), done = phase === 'done', good = done && markOf(o) === 'fixed', stop = done && o.some((x) => canStop(x, now)), back = done && !stop && o.some(canTakeBack), bad = done ? o.filter((x) => x.state === 'refused' || x.state === 'failed') : []
-  const I = ICON[a.trouble], m = moneyOf(a), title = titleOf(a), seen = a.mark?.state === 'seen', told = phase === 'look' && a.mark && !seen ? a.mark.state : null
+  const I = ALERT_ICON[a.trouble], m = moneyOf(a), title = titleOf(a), seen = a.mark?.state === 'seen', told = phase === 'look' && a.mark && !seen ? a.mark.state : null
   return (
     <article className="ads-t-alert" data-done={good || told === 'fixed' || undefined}>
       <span className="ads-t-tone" data-tone={good || told === 'fixed' ? 'success' : a.serious ? 'danger' : 'warning'}>{good || told === 'fixed' ? <Check size={17} aria-hidden /> : <I size={17} aria-hidden />}</span>

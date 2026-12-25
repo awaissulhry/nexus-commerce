@@ -152,7 +152,7 @@ function DefaultAdsHeader({
   channel?: 'amazon' | 'ebay' | 'google' | 'meta'
 }) {
   const pathname = usePathname()
-  const changeLogHref = channel === 'ebay' ? '/marketing/ads/ebay/change-log' : channel === 'google' || channel === 'meta' ? null : '/marketing/ads/changelog'
+  const changeLogHref = channel === 'ebay' ? '/marketing/ads/changelog?chs=ebay' : channel === 'google' || channel === 'meta' ? null : '/marketing/ads/changelog'
   const [open, setOpen] = useState<'' | 'action'>('')
   const close = () => setOpen('')
   // AM-16 — the default window is the 7 complete days ending yesterday (DateRangePicker's rule).

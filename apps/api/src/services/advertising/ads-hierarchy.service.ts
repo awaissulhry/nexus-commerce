@@ -192,7 +192,7 @@ export async function hierarchyChildren(q: Query): Promise<HierarchyResult> {
           sub: `${Number(r.campaigns)} ${Number(r.campaigns) === 1 ? 'campaign' : 'campaigns'}`,
           kind: 'portfolio' as NodeKind,
           expandable: true,
-          href: none ? null : '/marketing/ads/portfolios',
+          href: none ? null : '/marketing/ads/campaigns?level=portfolios',
           metrics: readMetrics(r),
         }
       }),

@@ -1,38 +1,45 @@
 'use client'
 
-/** Who moved the money: every change of a day budget, from → to, who, why, if it arrived, and the way back. */
+/** Who moved the money: every change of a day budget of both shops, from → to, who, why, if it arrived, and the way back. The lines, the counts and the window of a change are those of the Change log. */
 import { useMemo, useState } from 'react'
-import { Check } from 'lucide-react'
+import { Check, Undo2 } from 'lucide-react'
+import { ADS_TODAY_MAKERS, type AdsTodayChange, type AdsTodayLog, type AdsTodayLogHead, type AdsTodayMaker } from '@nexus/shared/ads-today'
 import { StageBar } from '@/design-system/charts/stage-bar'
-import { Listbox } from '@/design-system/components'
+import { Banner, Listbox } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
-import { AdsLink, useWhere } from '../../_frame'
+import { AdsLink, ChannelMark, useWhere } from '../../_frame'
 import { Card } from '../../_parts/Card'
-import { ChangeList } from '../../_parts/money/ChangeTable'
-import { moneyChanges, type ChangeRow } from '../../_parts/money/changes'
+import { Table } from '../../_parts/money/Fit'
 import { NotRead, ReadingLines } from '../../_parts/states'
+import { MAKER, beforeAfter, errorOf, makerName, whyOf } from '../../_today/change'
+import { WentTag, Who } from '../../_today/changeCols'
+import { campaignHref, ChangeWindow } from '../../_today/ChangeWindow'
+import { whenCap, ymd } from '../../campaigns/_manager/format'
 import { useAdsSync } from '../../rules-automation/_shared/adsBus'
 import { useRead } from '../../rules-automation/dayparting/_data/api'
 import type { TabProps } from '../_month/MonthTab'
 
-const DAY = 86_400_000, MOST = 500, DAYS = [{ value: '1', label: 'Today' }, { value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }], TONES = ['cat-1', 'cat-3', 'cat-4', 'cat-6', 'cat-5', 'cat-2'] as const
+const DAY = 86_400_000, FIRST = 12, MOST = 200, DAYS = [{ value: '1', label: 'Today' }, { value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }], TONES = ['cat-1', 'cat-3', 'cat-4', 'cat-6', 'cat-5', 'cat-2'] as const
 export function MovesTab({ q, put, held }: Pick<TabProps, 'q' | 'put' | 'held'>) {
-  const where = useWhere(), n = DAYS.some((d) => d.value === q.get('days')) ? q.get('days')! : '7', who = q.get('who'), [more, setMore] = useState(false)
-  const from = useMemo(() => { const now = new Date(); if (n === '1') now.setHours(0, 0, 0, 0); return new Date(n === '1' ? now.getTime() : Math.floor(now.getTime() / 60_000) * 60_000 - Number(n) * DAY).toISOString() }, [n])
-  const read = useRead<{ items: ChangeRow[] }>(`changes?field=dailyBudget&from=${encodeURIComponent(from)}&entityType=CAMPAIGN&limit=${MOST}`, { keep: false })
-  useAdsSync(['ads.budget.changed', 'ads.rule.changed', 'ads.schedule.changed'], () => void read.again())
-  const money = useMemo(() => new Map((where.list.answer?.places ?? []).flatMap((p) => (p.channel.toUpperCase() === 'AMAZON' && p.market ? [[p.market, p.currency] as const] : []))), [where.list.answer])
-  // A campaign that is gone from the list has no market any more: it stands here as long as every market is looked at.
-  const near = useMemo(() => { if (!read.data) return null; const market = new Map(read.data.items.map((r) => [r.campaign?.id ?? r.entity.id, r.marketplace ?? null])), all = moneyChanges(read.data.items, (id) => money.get(market.get(id) ?? '')).filter((c) => !c.place), whole = where.choice.markets === null && where.choice.places === null; return all.filter((c) => (c.market ? where.has('AMAZON', c.market) : whole && where.has('AMAZON'))) }, [read.data, money, where])
-  const by = useMemo(() => { const m = new Map<string, number>(); for (const c of near ?? []) m.set(c.who, (m.get(c.who) ?? 0) + 1); return [...m].sort((a, b) => b[1] - a[1]) }, [near]), list = (near ?? []).filter((c) => !who || c.who === who), refused = (near ?? []).filter((c) => c.state === 'failed').length, shown = more ? list : list.slice(0, 12)
+  const where = useWhere(), n = DAYS.some((d) => d.value === q.get('days')) ? q.get('days')! : '7', who = (ADS_TODAY_MAKERS as readonly string[]).includes(q.get('who') ?? '') ? (q.get('who') as AdsTodayMaker) : null, [more, setMore] = useState(false), [open, setOpen] = useState<string | null>(null), [said, setSaid] = useState<string | null>(null)
+  const time = useMemo(() => { const now = new Date(); return { from: ymd(new Date(now.getTime() - (Number(n) - 1) * DAY)), to: ymd(now) } }, [n]), ask = new URLSearchParams({ ...where.query, ...time, what: 'budget' }).toString(), go = where.ready && where.list.state !== 'reading'
+  const head = useRead<AdsTodayLogHead>(go ? `today/log-head?${ask}` : null), log = useRead<AdsTodayLog>(go ? `today/log?${ask}&page=1&per=${more ? MOST : FIRST}${who ? `&maker=${who}` : ''}` : null), again = () => { void head.again(); void log.again() }
+  useAdsSync(['ads.budget.changed', 'ads.rule.changed', 'ads.schedule.changed'], again)
+  const h = head.data, items = log.data?.items ?? null, total = log.data?.total ?? 0, makers = h ? ADS_TODAY_MAKERS.filter((m) => h.makers[m] > 0).sort((a, b) => h.makers[b] - h.makers[a]) : [], all = makers.reduce((a, m) => a + h!.makers[m], 0), bad = h ? h.notArrived.held + h.notArrived.refused : 0, unread = log.data?.unread ?? [], one = items?.find((c) => c.id === open) ?? null
+  const act = (c: AdsTodayChange) => (c.back.can === 'back' ? <Button key="u" size="sm" heldReason={held} onClick={() => setOpen(c.id)}><Undo2 size={13} aria-hidden /> Take back…</Button> : c.back.can === 'stop' ? <Button key="u" size="sm" heldReason={held} onClick={() => setOpen(c.id)}><Undo2 size={13} aria-hidden /> Stop…</Button> : <Button key="u" size="sm" variant="link" onClick={() => setOpen(c.id)}>{errorOf(c) ? 'Why?' : 'Look'}</Button>)
   return (
-    <Card title="Who moved the money" sub={`Every change of a day budget${where.has('EBAY') ? ' at Amazon' : ''}, newest first. Take back works for 7 days.`} right={<div className="ads-row tight"><Listbox size="sm" width={148} ariaLabel="Days" value={n} onChange={(v) => { setMore(false); put({ days: v === '7' ? null : v }) }} options={DAYS} /><Button size="sm" asChild><AdsLink href="/marketing/ads/changelog?field=dailyBudget">All in the change log</AdsLink></Button></div>}>
-      {read.error && !near ? <NotRead what="The changes" onRetry={() => void read.again()}>They may still be there: the change log has them too.</NotRead> : !near ? <ReadingLines rows={7} label="the changes" /> : <>
-        {near.length > 0 && <StageBar phone="scroll" label="Who moved the money" title="Who" summary={<><b>{near.length}</b> {near.length === 1 ? 'change' : 'changes'}{refused ? `, ${refused} refused` : ''}{read.data!.items.length >= MOST ? `, the newest ${MOST} are counted` : ''}</>} noun="changes" selected={who} onSelect={(id) => { setMore(false); put({ who: id === who ? null : id }) }} segments={by.map(([id, value], i) => ({ id, label: id, value, tone: TONES[i % TONES.length]! }))} />}
-        {list.length ? <ChangeList changes={shown} held={held} onChanged={() => void read.again()} /> : <p className="ads-sub">{near.length ? `${who} moved nothing in these days.` : 'Nothing in these days.'}</p>}
-        {list.length > shown.length && <span><Button size="sm" onClick={() => setMore(true)}>Show all {list.length}</Button></span>}
-        <div className="ads-m-foot"><span className="ads-check ok"><Check size={14} aria-hidden /><span>All together may move a budget by at most −30% or +50% (or €10) in one day. A change that goes further is refused whole: nothing is sent. At midnight, UTC, it starts again.{where.has('EBAY') && ' eBay budgets stand in the change log of eBay.'}</span></span></div>
+    <Card title="Who moved the money" sub="Every change of a day budget, newest first. Take back works for 7 days." right={<div className="ads-row tight"><Listbox size="sm" width={148} ariaLabel="Days" value={n} onChange={(v) => { setMore(false); put({ days: v === '7' ? null : v }) }} options={DAYS} /><Button size="sm" asChild><AdsLink href={`/marketing/ads/changelog?what=budget&from=${time.from}&to=${time.to}`}>Change log</AdsLink></Button></div>}>
+      {said && <Banner tone="success" title={said} onDismiss={() => setSaid(null)} />}
+      {log.error && !items ? <NotRead what="The changes" onRetry={again}>They may still be there: the change log has them too.</NotRead> : !items ? <ReadingLines rows={7} label="the changes" /> : <>
+        {unread.length > 0 && <NotRead what={`The changes of ${unread.join(', ')}`} onRetry={again}>They are not in this list. This does not mean that nothing changed there.</NotRead>}
+        {makers.length > 0 && <StageBar phone="scroll" label="Who moved the money" title="Who" summary={<><b>{all}</b> {all === 1 ? 'change' : 'changes'}{bad ? `, ${bad} did not arrive` : ''}</>} noun="changes" selected={who} onSelect={(id) => { setMore(false); put({ who: id === who ? null : id }) }} segments={makers.map((m, i) => ({ id: m, label: MAKER[m], value: h!.makers[m], tone: TONES[i % TONES.length]! }))} />}
+        {items.length ? <Table label="Who moved the money" density="roomy" stackOnPhone columns={['When', 'Campaign', 'From → to', 'Who', 'Why', 'At the shop', '']} widths={['12%', '24%', '14%', '16%', '13%', '10%', '11%']} align={[undefined, undefined, undefined, undefined, undefined, undefined, 'right']} rows={items.map((c) => { const [a, b] = beforeAfter(c), href = campaignHref(c), name = c.campaign?.name ?? c.name; return { id: c.id, cells: [
+          whenCap(c.at), <span key="n" className="ads-row tight" style={{ flexWrap: 'nowrap' }}><ChannelMark channel={c.channel} size={14} />{href ? <AdsLink className="ads-link" href={href}>{name}</AdsLink> : <span>{name}</span>}</span>, <span key="v">{a} → <b>{b}</b></span>, <Who key="w" maker={c.maker} by={makerName(c)} />, whyOf(c) || <span key="y" className="ads-muted">No reason was written</span>, <WentTag key="s" c={c} />, act(c)] } })} />
+          : <p className="ads-sub">{all && who ? `${MAKER[who]} moved nothing in these days.` : 'Nothing in these days.'}</p>}
+        {total > items.length && !more && <span><Button size="sm" onClick={() => setMore(true)}>Show {total > MOST ? `the newest ${MOST} of ${total}` : `all ${total}`}</Button></span>}
+        <div className="ads-m-foot"><span className="ads-check ok"><Check size={14} aria-hidden /><span>At Amazon, all together may move a budget by at most −30% or +50% (or €10) in one day. A change that goes further is refused whole: nothing is sent. At midnight, UTC, it starts again.</span></span></div>
       </>}
+      {one && <ChangeWindow c={one} ids={items!.map((c) => c.id)} onGo={setOpen} onClose={() => setOpen(null)} held={held} onDone={(w, words) => { setOpen(null); setSaid(w ? (w.n === 1 ? 'The old budget goes back.' : `${w.n} changes of this look go back.`) : words); again() }} />}
     </Card>
   )
 }

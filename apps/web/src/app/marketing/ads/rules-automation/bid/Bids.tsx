@@ -172,14 +172,14 @@ function Page() {
   // What was just saved, with the way back: in the open window, else above the list.
   const news = said && <div ref={newsAt} className="ads-b-line" role="status" data-tone={said.tone}><span>{said.words}</span>{said.back && <Button size="xs" variant="link" heldReason={backing ? 'Taking back…' : null} onClick={() => void (async () => { setBacking(true); const r = await said.back!(); setBacking(false); setSaid(r) })()}><Swap now={backing ? 'Taking back…' : 'Take back'} all={['Taking back…']} /></Button>}<Button size="xs" variant="link" onClick={() => setSaid(null)}>Close</Button></div>
   return (
-    <AdsPage title={TITLE} subtitle={SUB} where={WHERE} actions={<Button size="sm" asChild><AdsLink href="/marketing/ads/changelog?kind=bid"><History size={13} aria-hidden /> Change log</AdsLink></Button>}>
+    <AdsPage title={TITLE} subtitle={SUB} where={WHERE} actions={<Button size="sm" asChild><AdsLink href="/marketing/ads/changelog?what=bid"><History size={13} aria-hidden /> Change log</AdsLink></Button>}>
       <MetricStrip metrics={tiles} />
       {others > 0 && view === 'rules' && markets && <div className="ads-b-line"><span><b>{plural(others, 'rule')}</b> {others === 1 ? 'works' : 'work'} only in other markets</span><Button size="xs" variant="link" onClick={() => where.set({ markets: null, places: null })}>Show all markets</Button></div>}
       {!opened && news}
       {filter.state === 'failed' && <NotRead what="The lists of the filters" onRetry={filter.retry}>{filter.active ? 'You see all rules until they are read.' : 'You can work without them.'}</NotRead>}
       {amazon && read.err && read.answer && <NotRead what="The rules" onRetry={() => void read.load()}>You see the rules of before. {read.err}</NotRead>}
       {eb.error && <NotRead what="The eBay rules" onRetry={() => void eb.load()}>The list shows Amazon only. {eb.error}</NotRead>}
-      {onlyEbay && view === 'rules' && <div className="ads-b-line"><span>The rate of each listing and the rules that remove an ad stand on their own pages.</span><AdsLink className="ads-link" href="/marketing/ads/ebay/campaigns">Rates</AdsLink><AdsLink className="ads-link" href="/marketing/ads/ebay/automation">All eBay rules</AdsLink></div>}
+      {onlyEbay && view === 'rules' && <div className="ads-b-line"><span>The rate of each listing and the rules that remove an ad stand on their own pages.</span><AdsLink className="ads-link" href="/marketing/ads/campaigns?chs=ebay">Rates</AdsLink><AdsLink className="ads-link" href="/marketing/ads/ebay/automation">All eBay rules</AdsLink></div>}
       {view === 'rules' ? (
         <RulesList page={bidPage} room={ROOM} brainMenu={brainMenu} unread={amazon && !!read.err && !read.answer} lines={amazon && read.err && !read.answer ? [] : lines} brain={brainLine} total={archived ? all.filter((r) => r.archived).length : plain.length} archivedCount={all.filter((r) => r.archived).length} viewSwitch={viewSwitch} filter={filter} modes={modes} shows={rShows} archived={archived} q={words} put={putList} clearAll={clearAll}
           draft={draft} setDraft={setDraft} tasks={ruleTasks} held={mayRules} newHeld={held} newHref={makerHref('bid', { market })} open={openRule} openOrder={(id) => show({ win: 'order', start: id })} order={rulesOrder}

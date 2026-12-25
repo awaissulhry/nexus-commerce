@@ -152,10 +152,10 @@ export async function logOf(q: LogQuery, hidden: boolean): Promise<AdsTodayLog> 
 /** All lines of the choice, for the file. */
 export async function logLines(q: LogQuery, hidden: boolean): Promise<LogLine[]> { const all = await loaded(q, hidden); return all.lines.filter((l) => inPlaces(l, q) && fits(l, q)) }
 
-/** The tiles and the chips above the list: of the chosen time and places, without the other filters. */
-export async function logHead(q: Pick<LogQuery, 'from' | 'to' | 'hourly' | 'channels' | 'markets' | 'places'>, hidden: boolean, now = new Date()): Promise<AdsTodayLogHead> {
+/** The tiles and the chips above the list: of the chosen time and places, without the other filters. `what`: only of these kinds (the page about budgets). */
+export async function logHead(q: Pick<LogQuery, 'from' | 'to' | 'hourly' | 'channels' | 'markets' | 'places' | 'what'>, hidden: boolean, now = new Date()): Promise<AdsTodayLogHead> {
   const all = await loaded(q, hidden)
-  return { from: q.from.toISOString(), to: q.to.toISOString(), ...headOf(all.lines.filter((l) => inPlaces(l, q)), romeMidnight(now).toISOString()), hourly: all.hourly, unread: all.unread }
+  return { from: q.from.toISOString(), to: q.to.toISOString(), ...headOf(all.lines.filter((l) => inPlaces(l, q) && (!q.what.length || q.what.includes(l.what))), romeMidnight(now).toISOString()), hourly: all.hourly, unread: all.unread }
 }
 const ROME = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' })
 /** The day a person calls it: 23:30 UTC is the next day already. */

@@ -275,7 +275,7 @@ describe('7b — waste on settled days, per currency', () => {
     expect(b.headline.note).toContain('settled days')
     expect(b.headline.note).toContain('suppression floor')
     // The link stays: Recommendations is a live page.
-    expect(b.exceptions.find((e) => e.key === 'wasted-spend')?.action?.href).toBe('/marketing/ads/recommendations')
+    expect(b.exceptions.find((e) => e.key === 'wasted-spend')?.action?.href).toBe('/marketing/ads/suggestions?view=recommendations')
   })
 })
 

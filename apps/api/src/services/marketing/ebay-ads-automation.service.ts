@@ -1082,7 +1082,7 @@ export async function generateWeeklyDigest(): Promise<{ weekStart: string; creat
   await prisma.ebayAdsDigest.upsert({ where: { workspace_weekStart: workspaceKey({ weekStart: weekStart }) }, create: { weekStart, payload: payload as object }, update: { payload: payload as object } })
   try {
     const { notifyAutomation } = await import('../advertising/ads-automation-notify.service.js')
-    await notifyAutomation({ type: 'ebay-ads-digest', severity: 'info', title: `eBay ads weekly digest ready (${payload.week.start})`, body: `${money.moneyLine} · ${pending.length} proposal(s) awaiting review`, href: '/marketing/ads/ebay/digest' })
+    await notifyAutomation({ type: 'ebay-ads-digest', severity: 'info', title: `eBay ads weekly digest ready (${payload.week.start})`, body: `${money.moneyLine} · ${pending.length} proposal(s) awaiting review`, href: '/marketing/ads/changelog?view=weeks&chs=ebay' })
   } catch { /* notify optional */ }
   return { weekStart: payload.week.start, created: !existing }
 }

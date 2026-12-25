@@ -115,7 +115,7 @@ describe('AM-26 — a market picker with nothing to filter says "not by market y
   it.each([['changelog/ChangeLog.tsx'], ['suggestions/Suggestions.tsx'], ['health/Health.tsx']])('%s has the bar "Where" in its head, and follows it', (rel) => {
     const src = read(rel)
     expect(src).toMatch(/<AdsPage where /)
-    expect(src).toMatch(/whereAsked\('ebay', where\)|useSteadyQuery\(where\)/)
+    expect(src).toMatch(/whereAsked\('ebay', where\)|useSteadyQuery\(where\)|useAlerts\(where, /)
     expect(src).not.toContain('marketNotYet')
   })
 

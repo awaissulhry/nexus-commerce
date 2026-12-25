@@ -4,6 +4,7 @@
 import { useCallback } from 'react'
 import { ArrowRight, RefreshCw } from 'lucide-react'
 import type { AdsOverviewToday } from '@nexus/shared/ads-overview'
+import type { AdsTodayJudge } from '@nexus/shared/ads-today'
 import { DayBars } from '@/design-system/charts/day-bars'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { Button, InfoTip, Skeleton } from '@/design-system/primitives'
@@ -46,15 +47,13 @@ function Yesterday({ where, summary }: Pick<PartProps, 'where' | 'summary'>) {
   )
 }
 
-interface Judge { days: number; counts: Record<'better' | 'same' | 'worse' | 'few', number>; step: string }
-/** Counted by the page Suggestions: the same read, so the same number. A server that has no such read yet: no block. */
+/** Counted by the page Suggestions: the same read, so the same number. */
 export function Helped({ where, go }: Pick<PartProps, 'where' | 'go'>) {
-  const s = shopsOf(where), read = useRead<Judge>(go && s.amazon ? 'today/judge' : null), c = read.data?.counts, all = c ? c.better + c.same + c.worse + c.few : 0, to = (help: string) => `/marketing/ads/suggestions?view=alone&help=${help}`
-  if (s.amazon && !c) return null
+  const s = shopsOf(where), read = useRead<AdsTodayJudge>(go && s.amazon ? 'today/judge' : null), c = read.data?.counts, all = c ? c.better + c.same + c.worse + c.few : 0, to = (help: string) => `/marketing/ads/suggestions?view=alone&help=${help}`
   return (
     <section aria-label="Did Nexus help?">
       <div className="ads-o-hd"><h3>Did Nexus help?</h3>{s.amazon && <span className="ads-small ads-sub">Amazon, all markets</span>}<InfoTip tip="Only for what Nexus did alone. A week after each change of a bid, budget or place it compares 3 full days before and after. “Too few” = under 20 clicks or €10." /></div>
-      {!s.amazon ? <p className="ads-sub">{s.ebay ? 'eBay is not judged yet. Planned: 30 days after each change of a rate.' : 'Nexus changes nothing there, so there is nothing to judge.'}</p> : !all ? <p className="ads-sub">Nothing was judged in {read.data!.days} days. The first answer comes a week after a change that Nexus made alone.</p> : <>
+      {!s.amazon ? <p className="ads-sub">{s.ebay ? 'eBay is not judged yet. Planned: 30 days after each change of a rate.' : 'Nexus changes nothing there, so there is nothing to judge.'}</p> : !c ? read.error ? <p className="ads-sub">It could not be read. This does not mean that nothing got worse. <Button size="sm" variant="link" onClick={() => void read.again()}>Try again</Button></p> : <Skeleton width="100%" height={64} /> : !all ? <p className="ads-sub">Nothing was judged in {read.data!.days} days. The first answer comes a week after a change that Nexus made alone.</p> : <>
         <StageBar label={`Changes judged in ${read.data!.days} days`} size="sm" percent={false} noun="changes" linkAs={AdsLink as never} segments={[{ id: 'better', label: 'Better', value: c!.better, tone: 'good', href: to('better') }, { id: 'same', label: 'Same', value: c!.same, tone: 'neutral', href: to('same') }, { id: 'worse', label: 'Worse', value: c!.worse, tone: 'bad', href: to('worse') }, { id: 'few', label: 'Too few', value: c!.few, tone: 'warn', href: to('few') }]} />
         <AdsLink className="ads-link ads-small" href="/marketing/ads/suggestions?view=alone">See what Nexus did alone, and take it back <ArrowRight size={12} aria-hidden style={{ display: 'inline', verticalAlign: '-1px' }} /></AdsLink></>}
     </section>

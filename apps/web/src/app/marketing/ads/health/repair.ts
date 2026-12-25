@@ -4,6 +4,7 @@
  */
 import type { AdsTodayAlert, AdsTodayAlertLine, AdsTodayChoice } from '@nexus/shared/ads-today'
 import { unitsOf } from '../campaigns/_manager/format'
+import { keywordWords } from '../campaigns/_manager/levels'
 import type { Req, Step } from '../campaigns/_manager/changes'
 import { HELD } from '../_parts/stopTime'
 import { valueWords } from '../_today/values'
@@ -14,7 +15,7 @@ const post = (path: string, body: Record<string, unknown>): Req => ({ method: 'P
 
 export function stepsOf(a: AdsTodayAlert, c: AdsTodayChoice, lines: readonly AdsTodayAlertLine[] = c.lines): Step[] {
   const shop = a.channel === 'ebay' ? 'EBAY' : 'AMAZON', units = unitsOf(a.currency ?? 'EUR')
-  const step = (l: AdsTodayAlertLine, kind: Step['kind'], req: Req, more: Partial<Step> = {}): Step => ({ id: `${a.id}:${c.repair}:${l.id}`, kind, line: { key: l.id, id: l.id, name: l.name, channel: shop, currency: a.currency }, now: valueWords(l.now, a.currency), next: valueWords(l.next, a.currency), to: 'shop', req, ...more })
+  const step = (l: AdsTodayAlertLine, kind: Step['kind'], req: Req, more: Partial<Step> = {}): Step => ({ id: `${a.id}:${c.repair}:${l.id}`, kind, line: { key: l.id, id: l.id, name: keywordWords(l.name), channel: shop, currency: a.currency }, now: valueWords(l.now, a.currency), next: valueWords(l.next, a.currency), to: 'shop', req, ...more })
   const low = (l: AdsTodayAlertLine, kind: 'suppress' | 'restore') => post(`${A}/budget-manager/scenario/commit`, { changes: [{ entityType: 'campaign', entityId: l.id, kind }] })
   return lines.flatMap((l): Step[] => {
     switch (c.repair) {

@@ -14,6 +14,7 @@ import type { Step } from '../campaigns/_manager/changes'
 import { post, type Outcome } from '../campaigns/_manager/send'
 import { DoneFoot, Leave, OnTheWay, outcomeWords, PastLimits, Results, useFlow } from '../campaigns/_manager/windows/flow'
 import { Go } from '../campaigns/_manager/parts'
+import { keywordWords } from '../campaigns/_manager/levels'
 import { waitWords } from '../_parts/stopTime'
 import { Swap } from '../_parts/Swap'
 import { Table } from '../_parts/Table'
@@ -22,14 +23,9 @@ import { campaignHref } from '../_today/ChangeWindow'
 import { Planned } from '../_today/Step'
 import { valueWords } from '../_today/values'
 import { atOnce, blockHref, HOLD, inAll, limitOf, limitText, LIMITS, MORE_HEAD, moneyOf, nextWords, pageOf, repairWords, sinceOf, stockWords, textOf, titleOf, TROUBLE, whereOf, whyHref, writes, type healthOf } from './alert'
+import { markOf, type Mark } from './mark'
 import { stepsOf } from './repair'
 
-export type Mark = (state: 'seen' | 'quiet' | 'fixed' | 'open', alerts: readonly AdsTodayAlert[], days?: number | null, note?: string) => Promise<string | null>
-/** Repaired as soon as one of its changes went; not repaired any more when all of them were stopped or taken back. */
-export function markOf(o: readonly Outcome[]): 'fixed' | 'open' | null {
-  if (o.some((x) => x.state === 'on_its_way' || x.state === 'saved')) return 'fixed'
-  return o.some((x) => x.state === 'stopped' || x.state === 'back') ? 'open' : null
-}
 const DAY_CHART = { cost: 'Ads cost', sales: 'Sales', acos: 'ACoS', clicks: 'Clicks', rate: 'Rate', fees: 'Ad fees' } as const
 export const chartWords = (a: AdsTodayAlert): string => (a.chart ? DAY_CHART[a.chart.what] : '')
 export const chartFormat = (a: AdsTodayAlert) => (v: number): string => (a.chart?.what === 'acos' || a.chart?.what === 'rate' ? percent(v, 0) : a.chart?.what === 'clicks' ? String(Math.round(v)) : money(Math.round(v), a.currency, true))
@@ -41,8 +37,8 @@ export function Lines({ a, c, off, onOff, label = 'What changes' }: { a: AdsToda
   return <div className="ads-col">
     {c.lines.length > 1 && <Checkbox checked={all} ref={(el) => { if (el) el.indeterminate = some && !all }} onChange={(e) => onOff(c.lines.map((l) => l.id), !e.target.checked)} label={all ? `All ${c.lines.length} picked` : `Pick all ${c.lines.length}`} />}
     <Table label={label} columns={['Pick', 'What', ...words, ...(c.more ? [MORE_HEAD[c.more]] : [])]} widths={['52px', '44%']} align={[undefined, undefined, 'right', 'right', 'right']} rows={c.lines.slice(0, 200).map((l) => ({ id: l.id, cells: [
-      <Checkbox key="c" checked={!off.has(l.id)} aria-label={`Pick ${l.name}`} onChange={(e) => onOff([l.id], !e.target.checked)} />,
-      <span key="w" className="ads-two-line"><b>{l.campaign && l.campaign.id === l.id ? <AdsLink className="ads-link" href={campaignHref({ channel: a.channel, campaign: l.campaign })!}>{l.name}</AdsLink> : l.name}</b>{l.campaign && l.campaign.id !== l.id && l.campaign.name !== l.name && <em>{l.campaign.name}</em>}</span>, ...heldLine(l, c, a.currency)] }))} />
+      <Checkbox key="c" checked={!off.has(l.id)} aria-label={`Pick ${keywordWords(l.name)}`} onChange={(e) => onOff([l.id], !e.target.checked)} />,
+      <span key="w" className="ads-two-line"><b>{l.campaign && l.campaign.id === l.id ? <AdsLink className="ads-link" href={campaignHref({ channel: a.channel, campaign: l.campaign })!}>{l.name}</AdsLink> : keywordWords(l.name)}</b>{l.campaign && l.campaign.id !== l.id && l.campaign.name !== l.name && <em>{l.campaign.name}</em>}</span>, ...heldLine(l, c, a.currency)] }))} />
   </div>
 }
 export const flip = (s: ReadonlySet<string>, ids: readonly string[], put: boolean): Set<string> => { const n = new Set(s); for (const id of ids) { if (put) n.add(id); else n.delete(id) } return n }
