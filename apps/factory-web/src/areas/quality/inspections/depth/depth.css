@@ -97,12 +97,41 @@
   min-width: 9rem;
 }
 
+/* On a phone the first unit stands beside its point, and the point's name stays while the units are swiped. */
+@media (max-width: 760px) {
+  .fw-qd-chart :is(th, td):first-child {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    min-width: 6.5rem;
+    max-width: 6.5rem;
+    white-space: normal;
+    background: var(--nds-surface);
+  }
+
+  .fw-qd-chart :is(th, td):nth-child(2) {
+    max-width: 5.5rem;
+    white-space: normal;
+  }
+}
+
 .fw-qd-cell {
   min-width: 7rem;
 }
 
 .fw-qd-value {
   max-width: 6.5rem;
+}
+
+/* On a phone narrow enough that the next unit peeks in: there is more to the right. */
+@media (max-width: 760px) {
+  .fw-qd-cell {
+    min-width: 5rem;
+  }
+
+  .fw-qd-value {
+    width: 4.75rem;
+  }
 }
 
 .fw-qd-out {
