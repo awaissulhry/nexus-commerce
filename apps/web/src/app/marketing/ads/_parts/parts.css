@@ -54,7 +54,15 @@
 .ads-maker .nds-builder-footer { position: sticky; bottom: calc(-1 * var(--nds-fab-reserve-block, 0px)); z-index: var(--nds-z-sticky); display: flex; flex-direction: column; gap: var(--nds-space-10); margin-inline: calc(var(--h10-gutter-x) * -1); margin-bottom: calc(-26px - var(--nds-fab-reserve-block, 0px)); }
 .ads-maker .nds-builder-footer > .nds-actionbar { padding-right: calc(var(--nds-fab-reserve-inline, 0px) + var(--nds-space-16)); }
 .ads-maker .nds-builder-footer > :not(.nds-actionbar) { margin-inline: var(--h10-gutter-x); box-shadow: var(--nds-shadow-card); }
-.ads-maker .nds-builder-aside { overflow: visible; }
+/* The page's scroll box keeps room at its top (`.h10-main`), and what sticks stands under that room, so the page would show
+   through above the bar of the steps: it sticks that much higher. */
+.ads-maker .nds-builder.page > .nds-builder-nav { top: -26px; }
+.ads-maker .nds-builder-aside > * { flex: none; }
+@media (min-width: 1200px) {
+  /* How high it may be: `useAsideRoom`. It scrolls by itself, and a fading end says that there is more. */
+  .ads-maker .nds-builder.page > .nds-builder-aside { top: calc(var(--nds-builder-strip-h, 48px) + var(--nds-space-12) - 26px); scrollbar-width: thin; }
+  .ads-maker .nds-builder-aside[data-more] { mask-image: linear-gradient(to top, transparent, black var(--nds-space-32)); }
+}
 
 /* ── the picker of campaigns ── */
 .ads-pick { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); overflow: hidden; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); }
@@ -73,6 +81,15 @@
 .ads-pick-row .do { display: inline-flex; flex: none; align-items: center; gap: var(--nds-space-6); }
 .ads-pick-group .gh { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-7) var(--nds-space-12); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-sm-plus); }
 .ads-pick-group .gh span { flex: 1; color: var(--nds-text-3); font-size: var(--nds-font-size-sm); }
+/* ── what it does, in words, beside what is made ── */
+.ads-live { overflow: hidden; overflow-wrap: anywhere; background: var(--nds-surface); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); }
+.ads-live > section { display: flex; flex-direction: column; gap: var(--nds-space-8); padding: var(--nds-space-14) var(--nds-space-16); }
+.ads-live > section + section { border-top: 1px solid var(--nds-border-subtle); }
+.ads-live h4 { margin: 0; font-size: var(--nds-font-size-xs-plus); font-weight: var(--nds-font-weight-bold); letter-spacing: .02em; color: var(--nds-text-3); }
+.ads-live .say { margin: 0; font-size: var(--nds-font-size-base); line-height: 1.45; color: var(--nds-text); }
+.ads-live .say b { color: var(--nds-text-strong); }
+.ads-live .big { font-size: var(--nds-font-size-xl); font-weight: var(--nds-font-weight-extrabold); letter-spacing: -.01em; color: var(--nds-text-strong); font-variant-numeric: tabular-nums; }
+
 .ads-pick-fill { display: grid; place-items: center; height: 100%; min-height: 180px; padding: var(--nds-space-16); }
 .ads-pick-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); padding: var(--nds-space-8) var(--nds-space-12); border-top: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); color: var(--nds-text-3); }
 .ads-pick-foot .per { display: inline-flex; flex: none; align-items: center; gap: var(--nds-space-6); margin-left: auto; white-space: nowrap; }
