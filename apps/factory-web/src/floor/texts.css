@@ -125,13 +125,6 @@
     width: 34px;
     height: 34px;
   }
-  /* a row's pill says its state in words: they have the room of its picture */
-  [data-density='floor'] .nds-floor-row .fw-floor-pill {
-    padding-inline: var(--nds-space-8);
-  }
-  [data-density='floor'] .nds-floor-row .fw-floor-pill > :is(svg, .nds-floor-icon) {
-    display: none;
-  }
   [data-density='floor'] .nds-floor-scan-field {
     gap: var(--nds-space-6);
     padding-inline-start: var(--nds-space-10);
