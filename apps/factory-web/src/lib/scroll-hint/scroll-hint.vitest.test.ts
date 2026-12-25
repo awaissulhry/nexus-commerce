@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { I18nProvider } from '../i18n/provider'
-import { EDGE_WIDTH_PX, MORE_RIGHT_PX, NO_EDGE, hasMoreRight, oneViewStep, sameEdge } from './model'
+import { EDGE_WIDTH_PX, MORE_RIGHT_PX, NO_EDGE, hasMoreRight, moreRight, oneViewStep, sameEdge } from './model'
 import { ScrollHint } from './ScrollHint'
 import { scrollHintWordsFor } from './words'
 
@@ -55,6 +55,11 @@ describe('owr-b-13 13.4 — the scroll hint', () => {
     expect(oneViewStep(20)).toBe(30)
     expect(sameEdge(NO_EDGE, { on: false, top: 0, height: 0 })).toBe(true)
     expect(sameEdge(NO_EDGE, { on: true, top: 0, height: 0 })).toBe(false)
+    // A grid whose buttons stand still at the right end: the "›" stands on the line before them, never on a button.
+    expect(sameEdge(NO_EDGE, { on: false, top: 0, height: 0, held: 56 })).toBe(false)
+    expect([moreRight(), moreRight(0), moreRight(56)]).toEqual([0, 0, 40])
+    // One press goes on by what is in sight between the two ends that stand still, never past a column and never back.
+    expect([oneViewStep(1000), oneViewStep(1000, 256 + 56), oneViewStep(300, 400)]).toEqual([970, 658, 30])
   })
 
   it('the view measures on scroll inside, on a resize of the window, the box or its content, and moves smooth unless reduced motion', () => {
@@ -62,8 +67,10 @@ describe('owr-b-13 13.4 — the scroll hint', () => {
     expect(view).toContain("root.addEventListener('scroll', onChange, { capture: true, passive: true })")
     expect(view).toContain("window.addEventListener('resize', onChange)")
     expect(view).toContain('new ResizeObserver(onChange)')
+    // A grid's scroll box may be drawn later than the hint around it: it is watched from the moment it is there.
+    expect(view).toContain('born?.observe(root, { childList: true, subtree: true })')
     expect(view).toContain("window.matchMedia('(prefers-reduced-motion: reduce)').matches")
-    expect(view).toContain("box.scrollBy({ left: oneViewStep(box.clientWidth), behavior: still ? 'auto' : 'smooth' })")
+    expect(view).toContain("box.scrollBy({ left: oneViewStep(box.clientWidth, heldLeft(box) + heldRight(box)), behavior: still ? 'auto' : 'smooth' })")
     expect(view).not.toMatch(/from '@nexus\/ui\/components'/)
   })
 

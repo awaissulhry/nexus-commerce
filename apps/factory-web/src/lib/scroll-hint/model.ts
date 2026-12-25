@@ -25,9 +25,9 @@ export function hasMoreRight(box: ScrollBox): boolean {
   return box.scrollWidth - box.clientWidth - box.scrollLeft > MORE_RIGHT_PX
 }
 
-/** How far "›" scrolls: one view, less the soft edge, so the column the edge covered stays in sight. */
-export function oneViewStep(clientWidth: number): number {
-  return Math.max(clientWidth - EDGE_WIDTH_PX, EDGE_WIDTH_PX)
+/** How far "›" scrolls: one view, less what stands still at its two ends and the soft edge, so the column the edge covered stays in sight. */
+export function oneViewStep(clientWidth: number, held = 0): number {
+  return Math.max(clientWidth - held - EDGE_WIDTH_PX, EDGE_WIDTH_PX)
 }
 
 /** Where the edge sits in the hint's box: the scroll box's top and its height without its own scroll bar (js/app.js:324). */
@@ -35,11 +35,16 @@ export interface Edge {
   readonly on: boolean
   readonly top: number
   readonly height: number
+  /** What stands still at the right end (a grid's column of buttons): the edge lies where the scrolling part ends, never on the buttons. */
+  readonly held?: number
 }
+
+/** How far from the right the "›" stands: at the end as the design has it, or in the middle of the line between the two parts, where no words are. */
+export const moreRight = (held = 0): number => (held > 0 ? held - MORE_BUTTON_PX / 2 : 0)
 
 export const NO_EDGE: Edge = { on: false, top: 0, height: 0 }
 
 /** The same edge (no new state when nothing moved). */
 export function sameEdge(a: Edge, b: Edge): boolean {
-  return a.on === b.on && a.top === b.top && a.height === b.height
+  return a.on === b.on && a.top === b.top && a.height === b.height && (a.held ?? 0) === (b.held ?? 0)
 }
