@@ -29,7 +29,12 @@
 .ads-h-goes > em { font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
 .ads-h-why { display: block; padding-block: var(--nds-space-5); line-height: 1.35; white-space: normal; overflow-wrap: anywhere; font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
 .ads-h-help { display: inline-flex; align-items: center; gap: var(--nds-space-8); white-space: nowrap; font-variant-numeric: tabular-nums; }
-@media (max-width: 760px) { .ads-h-help { flex-wrap: wrap; white-space: normal; } }
+/* On a phone a number stands under its word at the left, and names are read to their end. */
+@media (max-width: 760px) {
+  .ads-h-help { flex-wrap: wrap; white-space: normal; }
+  .ads-h2[data-right] { align-items: flex-start; text-align: left; }
+  .ads-h2 b, .ads-h2 em, .ads-h-goes > b > :first-child, .ads-h-goes > em > :first-child { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+}
 .ads-h-wrap { white-space: normal; overflow-wrap: anywhere; }
 .ads-h-group { display: flex; align-items: center; gap: var(--nds-space-6); margin: 0; font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); }
 .ads-h-news .no { display: block; overflow-wrap: anywhere; }
