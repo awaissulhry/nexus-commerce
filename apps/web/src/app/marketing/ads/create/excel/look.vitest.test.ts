@@ -51,6 +51,7 @@ describe('the numbers and the yellow box', () => {
     '1 bid moves more than 50%. A wrong comma?', '1 campaign would be paused. Better: very low bids. Starting again can take an hour.', '2 ad groups, keywords or products would be paused.', '2 lines archive something for ever. It cannot come back.',
     'All budgets together: €68.00 → €79.00 a day, €11.00 more (+16%), in 5 campaigns.', 'All budgets together: £10.00 → £10.00 a day, in 2 campaigns.', '1 campaign gets another budget, in a market whose money Nexus does not know.', '1 line is skipped: each says why.', '1 line has a mistake and is not sent. The checked file shows the cell in red.',
   ]))
+  it('lines without the hidden column of Nexus: one line says what that means', () => expect(warningsOf(look([row(2, { d: [['Bid', '1', '2']] })], { noBaseline: 1 })).map((w) => w.words)).toContainEqual(expect.stringMatching(/^1 line has no hidden column of Nexus.*goes over it/)))
   it('the second question says what is a lot, also a limit this page does not know', () => expect(tooMuch([{ metric: 'archives', value: 250, limit: 200, message: 'x' }, { metric: 'new', value: 1, limit: 0, message: 'Words of the server.' }])).toEqual(['250 things are archived for ever. More than 200 at once is a lot.', 'Words of the server.']))
 })
 
@@ -73,5 +74,7 @@ describe('after the send', () => {
   it.each([
     [{}, 'All arrived'], [{ failedRows: 2 }, '4 of 6 arrived'], [{ way: way({ arrived: 3, refused: 1 }) }, '3 of 4 arrived'], [{ way: way({ waits: 4 }) }, '4 wait'], [{ way: way({ stopped: 4 }) }, 'Stopped'], [{ way: way({ back: 4 }) }, 'Taken back'], [{ way: way({ back: 2, arrived: 2 }) }, 'Partly taken back'],
     [{ way: null }, 'All sent'], [{ successRows: 0, way: null }, 'Nothing to change'], [{ successRows: 0, failedRows: 3, way: null }, 'Nothing sent'], [{ status: 'PENDING_PREVIEW' }, 'Not sent yet'], [{ status: 'FAILED' }, 'Not a file Nexus can read'], [{ status: 'ROLLED_BACK' }, 'Taken back'],
+    // Stopped in the middle, and sent again: never "all" while lines were not sent.
+    [{ open: 2 }, '4 of 6 arrived'], [{ open: 2, way: way({ waits: 4 }) }, '4 of 6 wait'], [{ open: 2, way: null }, '4 of 6 sent'], [{ successRows: 0, open: 3, way: null }, 'Nothing sent'],
   ] as Array<[Partial<WireJob>, string]>)('the result of a file: %j', (p, words) => expect(resultOf(job(p)).words).toBe(words))
 })

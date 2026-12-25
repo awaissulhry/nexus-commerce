@@ -97,6 +97,12 @@ describe('parseAdsOpsCsv', () => {
     const r = parseAdsOpsCsv(['entity,campaign_id,listing_id,ad_rate_pct', 'AD,"1,23",555,"7,5"'].join('\n'))
     expect(r.ops[0]).toMatchObject({ campaignExternalId: '1,23', ratePct: 7.5 })
   })
+  it('an amount that can be two numbers is refused with a sentence, as in the file for Amazon; the clear ones are read', () => {
+    const line = (v: string) => parseAdsOpsCsv(['entity,campaign_id,daily_budget_eur', `CAMPAIGN,1,"${v}"`].join('\n'))
+    expect(line('1,234')).toEqual({ ops: [], errors: [{ row: 2, error: expect.stringMatching(/"1,234" is ambiguous.*Write it as 1\.234 or 1234/) }] })
+    expect(line('1.234,56').ops).toMatchObject([{ dailyBudgetCents: 123_456 }]); expect(line('1,50').ops).toMatchObject([{ dailyBudgetCents: 150 }]); expect(line('five').errors[0]!.error).toContain('is not a number')
+    expect(parseAdsOpsCsv(['entity,campaign_id,keyword_id,bid_eur', 'KEYWORD,1,2,"0,123"'].join('\n'))).toMatchObject({ ops: [], errors: [{ row: 2 }] })
+  })
   it('rejects an empty file loudly', () => {
     expect(parseAdsOpsCsv('').errors[0]!.error).toMatch(/no data rows/)
   })

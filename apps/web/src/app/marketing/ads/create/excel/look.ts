@@ -8,6 +8,8 @@ import { count, money } from '../../campaigns/_manager/format'
 
 export interface WireRow { rowIndex: number; entity: string; operation: string; label: string; status: string; diffs: Array<{ field: string; current: string; next: string }>; note?: string }
 export interface WireLook {
+  /** Lines that change something and have no hidden column of Nexus: what changed at Amazon since cannot be seen. */
+  noBaseline?: number
   planToken: string
   counts: { total: number; create: number; update: number; archive: number; unchanged: number; conflict: number; unresolved: number; unsupported: number; errorRows: number }
   blastRadius: { archives: number; pauses: number; bidChanges: number; largeBidChanges: number }
@@ -93,7 +95,7 @@ export const linesOf = (look: WireLook): Line[] => { const leaving = new Set(loo
 
 const n = (k: number, one: string, many = `${one}s`) => `${count(k)} ${k === 1 ? one : many}`
 const signed = (cents: number, currency: string | null) => `${money(Math.abs(cents), currency)} ${cents > 0 ? 'more' : 'less'}`
-export interface Warning { flag: Flag | 'bad'; words: string }
+export interface Warning { flag: Flag | 'bad' | 'bare'; words: string }
 export function warningsOf(l: WireLook): Warning[] {
   const b = l.blastRadius, others = b.pauses - l.campaignPauses, skipped = l.counts.unresolved + l.counts.unsupported, out: Warning[] = []
   if (b.largeBidChanges) out.push({ flag: 'big', words: `${n(b.largeBidChanges, 'bid moves', 'bids move')} more than 50%. A wrong comma?` })
@@ -105,6 +107,7 @@ export function warningsOf(l: WireLook): Warning[] {
     // No sign before an amount whose market is not known.
     out.push({ flag: 'money', words: x.currency ? `All budgets together: ${money(x.fromCents, x.currency)} → ${money(x.toCents, x.currency)} a day${d ? `, ${signed(d, x.currency)}${pct}` : ''}, in ${many}.` : `${many} get${x.campaigns === 1 ? 's' : ''} another budget, in a market whose money Nexus does not know.` })
   }
+  if (l.noBaseline) out.push({ flag: 'bare', words: `${n(l.noBaseline, 'line has', 'lines have')} no hidden column of Nexus. If somebody changed ${l.noBaseline === 1 ? 'it' : 'them'} after your download, Nexus cannot see it, and your file goes over it.` })
   if (skipped) out.push({ flag: 'skip', words: `${n(skipped, 'line is', 'lines are')} skipped: each says why.` })
   if (l.counts.errorRows) out.push({ flag: 'bad', words: `${n(l.counts.errorRows, 'line has', 'lines have')} a mistake and ${l.counts.errorRows === 1 ? 'is' : 'are'} not sent. The checked file shows the cell in red.` })
   return out
@@ -148,7 +151,7 @@ export const tooMuch = (list: readonly Breach[]): string[] => list.map((b) => TO
 
 export type JobStatus = 'PROCESSING' | 'PENDING_PREVIEW' | 'APPLYING' | 'COMPLETED' | 'FAILED_PARTIAL' | 'FAILED' | 'ROLLED_BACK'
 export interface Way { waits: number; arrived: number; refused: number; stopped: number; made: number; back: number }
-export interface WireJob { id: string; filename: string | null; status: string; totalRows: number; successRows: number; failedRows: number; skippedRows: number; errorSummary: string | null; createdAt: string; completedAt: string | null; way: Way | null }
+export interface WireJob { id: string; filename: string | null; status: string; totalRows: number; successRows: number; failedRows: number; skippedRows: number; errorSummary: string | null; createdAt: string; completedAt: string | null; way: Way | null; /** Lines that ask for something and were not sent: a stop came first, or they wait for a yes. */ open?: number }
 export interface FileJob extends WireJob { by: { name: string | null; you: boolean } | null }
 export interface SentRow { rowIndex: number; status: string; errorMessage: string | null; before: Record<string, string> | null; after: Record<string, string> | null; went: { state: 'made' | 'arrived' | 'back' | 'stopped' | 'waits' | 'refused'; why?: string } | null; entity: string; operation: string; values?: Record<string, string> }
 export interface SentLine { row: number; name: string; changes: Change[]; words: string; tone: 'positive' | 'warning' | 'danger' | 'neutral'; says: string }
@@ -194,15 +197,15 @@ export function resultOf(j: WireJob): { words: string; tone: 'positive' | 'warni
   if (j.status === 'APPLYING') return { words: 'Being sent', tone: 'info' }
   if (j.status === 'PENDING_PREVIEW') return { words: 'Not sent yet', tone: 'info' }
   if (j.status === 'FAILED') return { words: 'Not a file Nexus can read', tone: 'danger' }
-  const w = j.way, all = j.successRows + j.failedRows
+  const w = j.way, open = j.open ?? 0, all = j.successRows + j.failedRows + open
   if (j.status === 'ROLLED_BACK') return { words: 'Taken back', tone: 'neutral' }
-  if (!j.successRows) return { words: all ? 'Nothing sent' : 'Nothing to change', tone: all ? 'danger' : 'neutral' }
-  if (!w) return { words: j.failedRows ? `${count(j.successRows)} of ${count(all)} sent` : 'All sent', tone: j.failedRows ? 'warning' : 'positive' }
-  if (w.waits) return { words: `${count(w.waits)} wait${w.waits === 1 ? 's' : ''}`, tone: 'info' }
+  if (!j.successRows) return { words: all ? 'Nothing sent' : 'Nothing to change', tone: j.failedRows ? 'danger' : all ? 'warning' : 'neutral' }
+  if (!w) return { words: j.failedRows || open ? `${count(j.successRows)} of ${count(all)} sent` : 'All sent', tone: j.failedRows || open ? 'warning' : 'positive' }
+  if (w.waits) return { words: open ? `${count(w.waits)} of ${count(all)} wait` : `${count(w.waits)} wait${w.waits === 1 ? 's' : ''}`, tone: 'info' }
   const there = w.arrived + w.made
   if (!there && !w.refused) return w.back ? { words: 'Taken back', tone: 'neutral' } : { words: 'Stopped', tone: 'neutral' }
   if (w.back) return { words: 'Partly taken back', tone: 'warning' }
   if (w.stopped) return { words: 'Partly stopped', tone: 'warning' }
-  return !w.refused && !j.failedRows ? { words: 'All arrived', tone: 'positive' } : { words: `${count(Math.max(0, j.successRows - w.refused))} of ${count(all)} arrived`, tone: 'warning' }
+  return !w.refused && !j.failedRows && !open ? { words: 'All arrived', tone: 'positive' } : { words: `${count(Math.max(0, j.successRows - w.refused))} of ${count(all)} arrived`, tone: 'warning' }
 }
 export const byName = (j: FileJob): string => (j.by?.you ? 'You' : j.by?.name ?? 'Not known')

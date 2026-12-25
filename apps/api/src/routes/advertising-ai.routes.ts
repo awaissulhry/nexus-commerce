@@ -6,12 +6,15 @@
  */
 import { inPersonsWindow, stopFields, pressHooks } from '../services/advertising/person-window.js'
 import { stopWindowOf } from '../services/advertising/stop-window.js'
+import { makersMoney } from '../services/advertising/makers/money.js'
 import type { FastifyPluginAsync } from 'fastify'
 
 const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
+  /** Money is taken out for a person who may not see it (makers/money.ts). */
+  const MONEY = { preSerialization: makersMoney() }
   pressHooks(fastify) // person-window.ts: one press, one time, one id
   // AIAD.0 — per-goal + account-level performance rollup for the AI Advertising dashboard.
-  fastify.get('/advertising/ai-goals/summary', async (request, reply) => {
+  fastify.get('/advertising/ai-goals/summary', MONEY, async (request, reply) => {
     const q = request.query as { start?: string; end?: string; marketplace?: string }
     const { productGoalSummary } = await import('../services/advertising/ai-product-goal.service.js')
     reply.header('Cache-Control', 'private, max-age=60')
@@ -20,7 +23,7 @@ const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
 
   // AIAD.4 — evidence for the builder: real converting terms (with metrics + starting bids)
   // and history-backed budget ranges for the selected ASINs.
-  fastify.get('/advertising/ai-goals/suggest', async (request, reply) => {
+  fastify.get('/advertising/ai-goals/suggest', MONEY, async (request, reply) => {
     const q = request.query as { asins?: string; marketplace?: string; limit?: string }
     const { suggestForGoal } = await import('../services/advertising/ai-goal-suggest.service.js')
     reply.header('Cache-Control', 'private, max-age=120')
@@ -33,7 +36,7 @@ const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
 
   // AIAD.4 — "what will be built": the pure scaffold plan for a builder payload. No writes —
   // materialize executes this same plan (same bid evidence), so the preview cannot drift.
-  fastify.post('/advertising/ai-goals/preview', async (request, reply) => {
+  fastify.post('/advertising/ai-goals/preview', MONEY, async (request, reply) => {
     const { planGoalScaffold, MaterializeError, GOAL_AD_GROUP_BID_CENTS } = await import('../services/advertising/ai-goal-materialize.service.js')
     const { resolveGoalBids } = await import('../services/advertising/ai-goal-suggest.service.js')
     const { goalLaunchPlan, launchChecks } = await import('../services/advertising/ads-launch-checks.service.js')
@@ -51,7 +54,7 @@ const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // AIAD.3 — one goal fully resolved for the drawer (config + campaigns by role + plan).
-  fastify.get('/advertising/ai-goals/:id', async (request, reply) => {
+  fastify.get('/advertising/ai-goals/:id', MONEY, async (request, reply) => {
     const { id } = request.params as { id: string }
     const { getProductGoalDetail } = await import('../services/advertising/ai-product-goal.service.js')
     const detail = await getProductGoalDetail(id)
@@ -61,7 +64,7 @@ const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // What a person changes in a goal that is there: the goal and its plan together. Nothing goes to Amazon.
-  fastify.patch('/advertising/ai-goals/:id', async (request, reply) => {
+  fastify.patch('/advertising/ai-goals/:id', MONEY, async (request, reply) => {
     const { changeProductGoal, ValidationError } = await import('../services/advertising/ai-product-goal.service.js')
     try {
       const changed = await changeProductGoal((request.params as { id: string }).id, (request.body ?? {}) as object)
@@ -74,7 +77,7 @@ const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // AIAD.1 — materialize a goal: campaign scaffold + harvest/negate rules + AutopilotPlan.
-  fastify.post('/advertising/ai-goals/:id/materialize', async (request, reply) => {
+  fastify.post('/advertising/ai-goals/:id/materialize', MONEY, async (request, reply) => {
     const { id } = request.params as { id: string }
     // CC-28 — the signed-in person (auth sets `authUser`); the header only without one. The web never sent the header,
     // so a goal's campaigns and rules carried no author.
@@ -89,7 +92,7 @@ const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
       const { describeLaunch } = await import('../services/advertising/launch-outcome.js')
       return { ...result, ok: result.launch.ok, ...(result.launch.ok ? {} : { error: describeLaunch(result.launch) }) }
     } catch (e) {
-      if (e instanceof MaterializeError) { reply.status(e.statusCode); return { ok: false, error: e.message, ...(e.launch ? { launch: e.launch } : {}) } }
+      if (e instanceof MaterializeError) { reply.status(e.statusCode); return { ok: false, error: e.message, ...('sure' in e ? { sure: false } : {}), ...(e.launch ? { launch: e.launch } : {}) } }
       reply.status(500); return { ok: false, error: (e as Error)?.message }
     }
   })

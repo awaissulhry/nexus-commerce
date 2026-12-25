@@ -52,6 +52,7 @@ describe('what came back', () => {
     const a = { ok: true, mode: 'live', campaignId: 'c1', startId: 's1', endDateError: 'busy', moveResults: [{ listingId: '2', ok: false, error: 'no' }], promoteResults: [{ key: '1', ok: true }, { key: '2', ok: false, blocked: 'over what it earns' }], keywordResults: [{ key: 'w', ok: false }], groupResults: [{ name: 'Main', error: 'x' }] }
     const bad = notTaken(a, (id) => (id === '2' ? 'Alfa 2' : null)); expect(bad.map((b) => `${b.what} ${b.name}: ${b.why}`)).toEqual(['Last day The last day: busy', 'Move Alfa 2: no', 'Ad group Main: x', 'Listing Alfa 2: over what it earns', 'Keyword w: eBay did not take it'])
     expect(ebayMade(a, { name: 'M', dayCents: null, currency: 'EUR' }, bad.length)).toMatchObject({ startId: 's1', ids: ['c1'], lines: [{ state: 'part' }] }); expect(ebayMade({ ...a, mode: 'sandbox' }, { name: 'M', dayCents: null, currency: 'EUR' }, 0)).toMatchObject({ ids: [], lines: [{ state: 'unknown' }] })
+    expect(ebayMade({ ...a, moveResults: [{ listingId: '2', ok: false, now: 'none', error: 'It has no ad now' }] }, { name: 'M', dayCents: null, currency: 'EUR' }, 1).lines[0]!.says).toContain('1 listing has no ad now')
   })
 })
 describe('names, families, addresses', () => {

@@ -108,6 +108,8 @@ import { inPersonsWindow, pressHooks, stopFields } from '../services/advertising
 import type { Stopper } from '../services/advertising/stop-writes.js'
 import { stopWindowOf } from '../services/advertising/stop-window.js'
 import { keptValues } from '../services/advertising/hourly-plans/values.js'
+import { makersMoney } from '../services/advertising/makers/money.js'
+import { adMoneyOnly } from '../lib/auth/sees-money.js'
 
 /**
  * CM-24 — the most targets (positives and negatives together) one ad-group read returns. A safety bound, far above
@@ -229,6 +231,10 @@ function cpcPastNote(actor: string, limits: Array<{ reason: string }>): string {
 }
 
 const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
+  /** A file of changes is bids and budgets: closed without the right to see the money of the ads. */
+  const FILE = { preHandler: adMoneyOnly }
+  /** Money is taken out for a person who may not see it (makers/money.ts). */
+  const MONEY = { preSerialization: makersMoney() }
   pressHooks(fastify) // a press of a person that asks for the 20 seconds is one thing: one time, one id
   // Phase 4 — invalidate the ads read cache after any successful write so an
   // operator never sees a stale number right after an edit. Scoped to this
@@ -994,7 +1000,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // live-write gate is open (gated create, no live push). The UI redirects to
   // the Ad Manager grid on success. dryRun returns the plan without writing.
   // PB-5a — the launch lives in ads-sp-wizard-launch.service.ts (moved unchanged), shared with the ads playbook's build.
-  fastify.post('/advertising/campaign-builder/sp-super-wizard/launch', async (request, reply) => {
+  fastify.post('/advertising/campaign-builder/sp-super-wizard/launch', MONEY, async (request, reply) => {
     // Down only, the person's own choice of how it starts, and one record of the press: services/advertising/makers/launch.ts.
     const { launchCampaigns } = await import('../services/advertising/makers/launch.js')
     const out = await launchCampaigns((request.body ?? {}) as Parameters<typeof launchCampaigns>[0], personActor(request), pressKey(request)) // CC-28
@@ -1006,7 +1012,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // types + bids (richer than the SP Super Wizard's uniform model), the placement multiplier,
   // an optional Target-ACoS / strategy bid rule, and an optional inline Negative-Targeting
   // rule. Same gated local-first create path (no Amazon push unless the write gate is open).
-  fastify.post('/advertising/campaign-builder/single/launch', async (request, reply) => {
+  fastify.post('/advertising/campaign-builder/single/launch', MONEY, async (request, reply) => {
     const { launchSingle } = await import('../services/advertising/makers/launch.js')
     const out = await launchSingle((request.body ?? {}) as Parameters<typeof launchSingle>[0], personActor(request), pressKey(request)) // CC-28
     if (out.status !== 200) reply.status(out.status)
@@ -1016,7 +1022,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // ── AT.3 — suggested bid per Auto-targeting group (READ; works pre-launch + while
   // writes are gated). Anchored to the account's OWN median CPC (data-grounded, via
   // ads-bid-suggest), scaled by the same intent multipliers as the smart defaults. ──
-  fastify.get('/advertising/campaign-builder/auto-bid-suggestions', async (request, reply) => {
+  fastify.get('/advertising/campaign-builder/auto-bid-suggestions', { preSerialization: makersMoney(['groups']) }, async (request, reply) => {
     // CC-6 — the launch market's own CPCs. Every builder sent `market=IT`, and a missing market became IT.
     const market = ((request.query as { market?: string })?.market ?? '').trim()
     if (!market) { reply.status(400); return { ok: false, error: 'market is required' } }
@@ -1183,7 +1189,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
    * campaign → ad group, with counts. Includes the unportfolio'd campaigns,
    * which are 128 of 190 and hold the richest product-targeting structures.
    */
-  fastify.get('/advertising/blueprints/sources', async (request, reply) => {
+  fastify.get('/advertising/blueprints/sources', MONEY, async (request, reply) => {
     const q = request.query as { marketplace?: string }
     const { loadSourceTree } = await import('../services/advertising/ads-blueprint.service.js')
     try { return await loadSourceTree({ marketplace: q.marketplace ?? null }) }
@@ -1196,7 +1202,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
    * This is what the builder's step 1 calls as the operator changes the source,
    * the naming or the copy scope.
    */
-  fastify.post('/advertising/blueprints/plan-preview', async (request, reply) => {
+  fastify.post('/advertising/blueprints/plan-preview', MONEY, async (request, reply) => {
     const b = request.body as {
       source?: { campaignIds?: string[]; adGroupIds?: string[]; portfolioId?: string; namePrefix?: string; marketplace?: string }
       sourceProductToken?: string; competitorTokens?: string[]
@@ -1206,6 +1212,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       include?: Record<string, boolean>
       bidPolicy?: { mode: 'copy' | 'scale' | 'fixed'; value?: number }
       budgetPolicy?: { mode: 'copy' | 'scale' | 'fixed'; value?: number }
+      /** The person's yes to this exchange rate, for a market with other money. */
+      exchangeRate?: number
       edits?: Record<string, unknown>
     }
     if (!b?.source) { reply.code(400); return { error: 'source is required' } }
@@ -1228,6 +1236,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
           include: b.include,
           bidPolicy: b.bidPolicy,
           budgetPolicy: b.budgetPolicy,
+          exchangeRate: b.exchangeRate,
         },
         edits: b.edits as never,
         downOnly: true,
@@ -1247,7 +1256,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
    *
    * dryRun DEFAULTS TO TRUE, as everywhere else in this feature.
    */
-  fastify.post('/advertising/blueprints/replicate', async (request, reply) => {
+  fastify.post('/advertising/blueprints/replicate', MONEY, async (request, reply) => {
     const b = request.body as {
       source?: { campaignIds?: string[]; adGroupIds?: string[]; portfolioId?: string; namePrefix?: string; marketplace?: string }
       sourceProductToken?: string; competitorTokens?: string[]
@@ -1257,6 +1266,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       include?: Record<string, boolean>
       bidPolicy?: { mode: 'copy' | 'scale' | 'fixed'; value?: number }
       budgetPolicy?: { mode: 'copy' | 'scale' | 'fixed'; value?: number }
+      /** The person's yes to this exchange rate, for a market with other money. */
+      exchangeRate?: number
       edits?: Record<string, unknown>
       launchMode?: 'live' | 'floor'
       dryRun?: boolean
@@ -1284,6 +1295,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         include: b.include,
         bidPolicy: b.bidPolicy,
         budgetPolicy: b.budgetPolicy,
+        exchangeRate: b.exchangeRate,
       },
       edits: b.edits as never,
       // Defaults to the floor. Spending real money has to be the thing you
@@ -1340,12 +1352,12 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
-  fastify.get('/advertising/blueprints', async () => {
+  fastify.get('/advertising/blueprints', MONEY, async () => {
     const { listBlueprints } = await import('../services/advertising/ads-blueprint.service.js')
     return { items: await listBlueprints() }
   })
 
-  fastify.get('/advertising/blueprints/:id', async (request, reply) => {
+  fastify.get('/advertising/blueprints/:id', MONEY, async (request, reply) => {
     const { id } = request.params as { id: string }
     const row = await prisma.adBlueprint.findUnique({ where: { id } })
     if (!row) { reply.code(404); return { error: 'blueprint not found' } }
@@ -1508,7 +1520,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   /** Has a product's structure drifted from the template it was built from? */
-  fastify.post('/advertising/blueprints/:id/diff', async (request, reply) => {
+  fastify.post('/advertising/blueprints/:id/diff', MONEY, async (request, reply) => {
     const { id } = request.params as { id: string }
     const b = request.body as { campaignIds?: string[]; adGroupIds?: string[]; portfolioId?: string; namePrefix?: string; marketplace?: string; productToken?: string }
     if (!b?.productToken) { reply.code(400); return { error: 'productToken of the compared product is required' } }
@@ -4147,7 +4159,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
-  fastify.get('/advertising/bulk/export', async (request, reply) => {
+  fastify.get('/advertising/bulk/export', FILE, async (request, reply) => {
     const q = request.query as {
       limit?: string; days?: string
       campaignIds?: string; portfolioId?: string; adProduct?: string; marketplace?: string
@@ -4482,7 +4494,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // (parsedValues carries the frozen row, beforeState/afterState drive rollback
   // later) rather than inventing a parallel job model. Preview is AX-IE.5, apply
   // is AX-IE.6 — nothing here touches Amazon or our ad tables.
-  fastify.post('/advertising/bulk/upload', async (request, reply) => {
+  fastify.post('/advertising/bulk/upload', FILE, async (request, reply) => {
     const file = await request.file()
     if (!file) { reply.status(400); return { error: 'no_file', message: 'Attach a .xlsx bulksheet.' } }
 
@@ -4631,7 +4643,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // No competitor ships this: Perpetua and Amazon's own console both validate
   // after upload, so the first time you learn a file was wrong is once it has
   // already been applied.
-  fastify.post('/advertising/bulk/import/:id/preview', async (request, reply) => {
+  fastify.post('/advertising/bulk/import/:id/preview', FILE, async (request, reply) => {
     const { id } = request.params as { id: string }
     const job = await prisma.importJob.findUnique({ where: { id } })
     if (!job || job.targetEntity !== 'adsBulksheet') { reply.status(404); return { error: 'not_found' } }
@@ -4639,8 +4651,10 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     if (job.status === 'FAILED' && !job.totalRows) { reply.status(422); return { error: 'file_rejected', message: job.errorSummary } }
 
     const { buildPreview } = await import('../services/advertising/bulksheet/preview.js')
-    const { fileLook } = await import('../services/advertising/bulksheet/look.js')
+    const { fileLook, jobsNow, sendDied } = await import('../services/advertising/bulksheet/look.js')
     const preview = await buildPreview(prisma, id)
+    // Its server ended while it was sent: from this look on it is a file that was sent in part, and can go on.
+    const now = sendDied(job) ? (await jobsNow([job]))[0]! : null
 
     await prisma.importJob.update({
       where: { id },
@@ -4648,6 +4662,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         planToken: preview.planToken,
         planComputedAt: new Date(),
         planSummary: { counts: preview.counts, blastRadius: preview.blastRadius, warnings: preview.warnings } as object,
+        ...(now ? { status: now.status, successRows: now.successRows, failedRows: now.failedRows, errorSummary: now.errorSummary, completedAt: now.completedAt } : {}),
       },
     })
 
@@ -4658,7 +4673,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       planToken: preview.planToken,
       counts: preview.counts,
       blastRadius: preview.blastRadius,
-      warnings: preview.warnings,
+      warnings: preview.warnings, noBaseline: preview.noBaseline,
       conflicts: preview.conflicts.slice(0, take),
       // Only rows that actually do something — an operator scrolling a diff does
       // not want 9,000 unchanged rows in the way. A row carrying a NOTE is kept
@@ -4686,7 +4701,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // Nothing here talks to Amazon directly: the gate is where env-live, the
   // production-connection check and the default-deny per-campaign allowlist all
   // live, and a bulk upload must not be a way around any of them.
-  fastify.post('/advertising/bulk/import/:id/apply', async (request, reply) => {
+  fastify.post('/advertising/bulk/import/:id/apply', FILE, async (request, reply) => {
     const { id } = request.params as { id: string }
     const b = (request.body ?? {}) as {
       planToken?: string; applyImmediately?: boolean; stopWindow?: string; strict?: boolean; conflicts?: 'skip' | 'mine'
@@ -4758,9 +4773,13 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     // Re-applying a finished job stays allowed: it is the documented recovery
     // after a partial failure, and applyPlan skips rows already marked SUCCESS.
     // Only a run that is genuinely IN FLIGHT is refused.
+    //
+    // "In flight" is said again every 20 seconds (sendAlive). One that said nothing for minutes lost its server in the middle,
+    // and nobody would ever let go of it: it is taken over, and the rows it sent are not sent again.
+    const { releaseStopped, SEND_SILENT_MS, sendAlive, splitBidding } = await import('../services/advertising/bulksheet/look.js')
     const CLAIMABLE = ['PENDING_PREVIEW', 'FAILED_PARTIAL', 'COMPLETED']
     const claimed = await prisma.importJob.updateMany({
-      where: { id, status: { in: CLAIMABLE } },
+      where: { id, OR: [{ status: { in: CLAIMABLE } }, { status: 'APPLYING', updatedAt: { lt: new Date(Date.now() - SEND_SILENT_MS) } }] },
       data: { status: 'APPLYING', startedAt: new Date() },
     })
     if (claimed.count === 0) {
@@ -4778,13 +4797,13 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     }
 
     const { applyPlan } = await import('../services/advertising/bulksheet/apply.js')
-    const { releaseStopped, splitBidding } = await import('../services/advertising/bulksheet/look.js')
     const bidding = splitBidding(plan.rows, b.confirmBiddingRows)
     const actor = personActor(request)
     const started = Date.now()
     let result: Awaited<ReturnType<typeof applyPlan>>
+    const sent = sendAlive(id)
     try {
-      if (job.successRows > 0) await releaseStopped(id) // stopped before they left: they may go now
+      if (job.successRows > 0 || job.status === 'APPLYING') await releaseStopped(id) // stopped before they left: they may go now
       result = await applyPlan(prisma, id, bidding.rows, {
         actor,
         manual: true, // 1e — a person's own upload (isPersonEdit)
@@ -4805,14 +4824,14 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         data: { status: 'FAILED_PARTIAL', errorSummary: `Apply threw: ${(e as Error).message}`.slice(0, 900) },
       })
       throw e
-    }
+    } finally { sent() }
 
     const failedRows = result.failed + (b.onlyRows ? job.failedRows : 0)
     await prisma.importJob.update({
       where: { id },
       data: {
         // Counted from the lines: a second press ("Send anyway") adds to the first one.
-        status: failedRows > 0 ? 'FAILED_PARTIAL' : 'COMPLETED',
+        status: failedRows > 0 || result.notSent > 0 ? 'FAILED_PARTIAL' : 'COMPLETED',
         successRows: await prisma.importJobRow.count({ where: { jobId: id, status: 'SUCCESS' } }),
         failedRows,
         completedAt: new Date(),
@@ -4825,6 +4844,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       applied: result.applied,
       skipped: result.skipped,
       failed: result.failed,
+      /** A stop came before their turn: nothing is wrong with them, and the next send takes them. */
+      notSent: result.notSent,
       // 3A — rows past his own limits, nothing written: the review step lists them with "Send anyway for these rows".
       needsConfirmation: result.needsConfirmation,
       needsConfirmationRows: result.results.filter((r) => r.outcome === 'NEEDS_CONFIRMATION'),
@@ -4842,7 +4863,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // ── POST /advertising/bulk/import/:id/rollback — undo the whole upload ──
   // The teardown could not find one competitor that documents reversing an
   // applied change set. We already had the primitive; this points it at imports.
-  fastify.post('/advertising/bulk/import/:id/rollback', async (request, reply) => {
+  fastify.post('/advertising/bulk/import/:id/rollback', MONEY, async (request, reply) => {
     const { id } = request.params as { id: string }
     const b = (request.body ?? {}) as { reason?: string }
     const job = await prisma.importJob.findUnique({ where: { id } })
@@ -5027,7 +5048,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // ── GET /advertising/bulk/imports — AX-IE.8, history for the bulk page ──
-  fastify.get('/advertising/bulk/imports', async (request, reply) => {
+  fastify.get('/advertising/bulk/imports', MONEY, async (request, reply) => {
     const q = request.query as { limit?: string }
     const take = Math.max(1, Math.min(100, Number(q.limit ?? 25)))
     const jobs = await prisma.importJob.findMany({
@@ -5037,9 +5058,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       select: {
         id: true, filename: true, status: true, totalRows: true, successRows: true,
         failedRows: true, skippedRows: true, errorSummary: true, createdBy: true,
-        createdAt: true, completedAt: true, planSummary: true, planComputedAt: true,
+        createdAt: true, completedAt: true, updatedAt: true, planSummary: true, planComputedAt: true,
       },
-    })
+    }).then(async (found) => (await import('../services/advertising/bulksheet/look.js')).jobsNow(found))
     const { broughtBy, waysOf } = await import('../services/advertising/bulksheet/look.js')
     const [ways, by] = await Promise.all([waysOf(jobs.filter((j) => j.successRows > 0).map((j) => j.id)), broughtBy(jobs, personActor(request))])
     reply.header('Cache-Control', 'private, no-store')
@@ -5056,7 +5077,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // this exact file is a no-op for the rows that worked and only retries the ones
   // that did not. That is what closes the correction loop without the operator
   // reconciling anything by hand.
-  fastify.get('/advertising/bulk/import/:id/annotated', async (request, reply) => {
+  fastify.get('/advertising/bulk/import/:id/annotated', FILE, async (request, reply) => {
     const { id } = request.params as { id: string }
     const job = await prisma.importJob.findUnique({ where: { id } })
     if (!job || job.targetEntity !== 'adsBulksheet') { reply.status(404); return { error: 'not_found' } }
@@ -5073,11 +5094,13 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // ── GET /advertising/bulk/import/:id — the staged plan + full error list ──
-  fastify.get('/advertising/bulk/import/:id', async (request, reply) => {
+  fastify.get('/advertising/bulk/import/:id', FILE, async (request, reply) => {
     const { id } = request.params as { id: string }
     const q = request.query as { status?: string; limit?: string; offset?: string }
-    const job = await prisma.importJob.findUnique({ where: { id } })
-    if (!job || job.targetEntity !== 'adsBulksheet') { reply.status(404); return { error: 'not_found' } }
+    const kept = await prisma.importJob.findUnique({ where: { id } })
+    if (!kept || kept.targetEntity !== 'adsBulksheet') { reply.status(404); return { error: 'not_found' } }
+    const { jobsNow, linesOf, moneyOfLines, waysOf } = await import('../services/advertising/bulksheet/look.js')
+    const job = (await jobsNow([kept]))[0]!
     const take = Math.max(1, Math.min(5000, Number(q.limit ?? 500)))
     const skip = Math.max(0, Number(q.offset ?? 0))
     const rows = await prisma.importJobRow.findMany({
@@ -5085,10 +5108,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       orderBy: { rowIndex: 'asc' }, take, skip,
     })
     const byStatus = await prisma.importJobRow.groupBy({ by: ['status'], where: { jobId: id }, _count: true })
-    const { linesOf, moneyOfLines, waysOf } = await import('../services/advertising/bulksheet/look.js')
     const [way, went] = job.successRows > 0 ? await Promise.all([waysOf([id]).then((w) => w.get(id) ?? null), linesOf(id)]) : [null, null]
     return {
-      job: { id: job.id, filename: job.filename, status: job.status, totalRows: job.totalRows, successRows: job.successRows, failedRows: job.failedRows, skippedRows: job.skippedRows, errorSummary: job.errorSummary, createdAt: job.createdAt, completedAt: job.completedAt, way },
+      job: { id: job.id, filename: job.filename, status: job.status, totalRows: job.totalRows, successRows: job.successRows, failedRows: job.failedRows, skippedRows: job.skippedRows, open: job.open, errorSummary: job.errorSummary, createdAt: job.createdAt, completedAt: job.completedAt, way },
       // Every change of this file that waits: a page opened again can still stop them (POST /advertising/mutations/stop).
       waiting: went?.waiting ?? [],
       counts: Object.fromEntries(byStatus.map((b) => [b.status, b._count])),
@@ -6961,7 +6983,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
 
   // ── AG.1: AI Advertising product goals (AI Goal builder → dashboard "Goals") ──
   // DB-only / sandbox: persists the goal config; no live Amazon writes (P8 gate).
-  fastify.post('/advertising/ai-goals', async (request, reply) => {
+  fastify.post('/advertising/ai-goals', MONEY, async (request, reply) => {
     const { createProductGoal, ValidationError } = await import('../services/advertising/ai-product-goal.service.js')
     try {
       const goal = await createProductGoal(request.body as never)
@@ -6971,12 +6993,12 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       reply.status(500); return { ok: false, error: (e as Error)?.message }
     }
   })
-  fastify.get('/advertising/ai-goals', async (request) => {
+  fastify.get('/advertising/ai-goals', MONEY, async (request) => {
     const q = request.query as { marketplace?: string }
     const { listProductGoals } = await import('../services/advertising/ai-product-goal.service.js')
     return { items: await listProductGoals({ marketplace: q?.marketplace }) }
   })
-  fastify.post('/advertising/ai-goals/:id/archive', async (request, reply) => {
+  fastify.post('/advertising/ai-goals/:id/archive', MONEY, async (request, reply) => {
     const { id } = request.params as { id: string }
     const { archiveProductGoal } = await import('../services/advertising/ai-product-goal.service.js')
     try { return { ok: true, goal: await archiveProductGoal(id) } } catch (e) { reply.status(500); return { ok: false, error: (e as Error)?.message } }
@@ -9400,8 +9422,14 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   }
   const STOP_STATUS: Readonly<Record<string, number>> = { not_found: 404, not_yours: 403, not_saved: 503 }
   fastify.post('/advertising/mutations/stop', async (request, reply) => {
-    const { ids, pressId } = (request.body ?? {}) as { ids?: unknown; pressId?: unknown }
+    const { ids, pressId, importJobId } = (request.body ?? {}) as { ids?: unknown; pressId?: unknown; /** Everything of one file that waits, however many lines. */ importJobId?: unknown }
     const byPress = typeof pressId === 'string' && pressId !== ''
+    if (typeof importJobId === 'string' && importJobId) {
+      const waiting = await (await import('../services/advertising/bulksheet/look.js')).waitingOf(importJobId)
+      const out = waiting.length ? await cancelTogether(waiting, stopperOf(request)) : { ok: false, error: 'nothing_to_stop', message: 'Nothing of this file waits any more.', stopped: [], count: 0 }
+      if (!out.ok) reply.code(STOP_STATUS[out.error ?? ''] ?? 409)
+      return out
+    }
     if (!byPress && (!Array.isArray(ids) || !ids.length || ids.length > 10_000 || ids.some((x) => typeof x !== 'string'))) { reply.code(400); return { ok: false, error: 'press_id_or_ids_required' } }
     const result = byPress ? await stopPress(pressId, stopperOf(request)) : await cancelTogether(ids as string[], stopperOf(request))
     if (!result.ok) reply.code(STOP_STATUS[result.error ?? ''] ?? 409)

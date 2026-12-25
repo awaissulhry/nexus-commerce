@@ -170,8 +170,10 @@ async function marketingFetch(
 ): Promise<Response> {
   const kind = opts.kind ?? 'read'
 
+  let last: Response | null = null
   for (let attempt = 0; attempt < 4; attempt++) {
-    await reserveOne(kind)
+    // A quota that ends between two tries: eBay may have done the first one, so its answer is given on, never "nothing was sent".
+    try { await reserveOne(kind) } catch (e) { if (last) return last; throw e }
     // P1.2 — through the channel gateway; the account is the one the token was handed out for.
     const r = await ebaySend(null, `${API_BASE}${path}`, {
       method: opts.method ?? 'GET',
@@ -185,6 +187,7 @@ async function marketingFetch(
     })
     if (r.status !== 429 && r.status < 500) return r
     if (attempt === 3) return r
+    last = r
     const ra = r.headers.get('retry-after')
     const waitMs = ra && Number.isFinite(Number(ra)) ? Number(ra) * 1000 : defaultRateLimitBackoffMs(attempt)
     logger.warn(`[E2][ebay-ads] HTTP ${r.status} on ${path} — backoff ${waitMs}ms (attempt ${attempt + 1})`)

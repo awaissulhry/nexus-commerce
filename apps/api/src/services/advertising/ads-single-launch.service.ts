@@ -18,6 +18,7 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import type { AdsActor } from './ads-mutation.service.js'
 import { normaliseFloorCents } from './ads-bid-suppression.service.js'
+import { asStarted, isOwn, launchWrites, ruleOf, type Standing } from './makers/goes-on.js'
 
 export type PRef = { asin?: string; sku?: string; productId?: string }
 
@@ -56,6 +57,8 @@ export interface SingleLaunchOptions {
    * set-campaign-live-writes.
    */
   allowlistAtBirth?: boolean
+  /** What stands of this very start, when its server ended in the middle (makers/goes-on.ts): it is used, and only what is missing is made. */
+  stands?: Standing
 }
 
 export interface SingleLaunchResult {
@@ -79,12 +82,12 @@ export async function singleLaunch(b: SingleLaunchBody, userId: AdsActor, opts: 
   // no keywords (or product targets), a name Amazon refuses or this market already uses, a bid or budget outside
   // Amazon's range are refused here; his bid policies and spend ceilings are warnings only.
   const { singleLaunchPlan, launchChecks } = await import('./ads-launch-checks.service.js')
-  const checks = await launchChecks(singleLaunchPlan(b))
+  const checks = await launchChecks(singleLaunchPlan(b), (n) => isOwn(opts.stands, n))
   if (b.dryRun) return { status: 200, body: { ok: true, dryRun: true, plan: { market, name, products: products.length, keywords: (b.keywords ?? []).length }, checks } }
   if (!name) return { status: 400, body: { ok: false, error: 'campaign name required' } }
   if (checks.refusals.length) return { status: 400, body: { ok: false, error: checks.refusals.join(' '), refusals: checks.refusals, warnings: checks.warnings } }
 
-  const { createCampaignLocal, createAdGroupLocal, createKeywordLocal, createProductAdLocal, createTargetLocal, createNegativeProductTargetLocal, createNegativeKeywordLocal, updatePlacementBidding } = await import('./ads-create.service.js')
+  const { createCampaignLocal, createAdGroupLocal, createKeywordLocal, createProductAdLocal, createTargetLocal, createNegativeProductTargetLocal, createNegativeKeywordLocal, updatePlacementBidding } = await launchWrites(opts.stands)
   const biddingStrategy: 'legacyForSales' | 'autoForSales' | 'manual' = b.biddingStrategy === 'updown' ? 'autoForSales' : b.biddingStrategy === 'fixed' ? 'manual' : 'legacyForSales'
   const rulesCreated: Array<{ id: string; name: string }> = []
   // W2-A (CC-2) — what reached Amazon, part by part (launch-outcome.ts); each step is caught on its own.
@@ -121,7 +124,7 @@ export async function singleLaunch(b: SingleLaunchBody, userId: AdsActor, opts: 
         // CC-7 — on the allowlist before the placement write below, which the allowlist binds.
         ...(opts.allowlistAtBirth ? { liveBidWritesEnabled: true } : {}),
         ...(opts.currency ? { dailyBudgetCurrency: opts.currency } : {}),
-        ...(floor != null ? { bidsSuppressedAt: new Date(), bidsSuppressedFloorCents: floor, bidsSuppressedBy: opts.bornSuppressed!.by } : {}),
+        ...(floor != null && asStarted(opts.stands, camp.id) ? { bidsSuppressedAt: new Date(), bidsSuppressedFloorCents: floor, bidsSuppressedBy: opts.bornSuppressed!.by } : {}),
       } })
     }
     const adGroupName = (b.adGroupName || '').trim() || `${name} Ad Group`
@@ -130,7 +133,7 @@ export async function singleLaunch(b: SingleLaunchBody, userId: AdsActor, opts: 
       .catch((e: unknown) => { rec.adGroup(adGroupName, null, e); throw e })
     rec.adGroup(adGroupName, ag)
     const agId = ag.id as string
-    if (floored(defaultBidEur)) await prisma.adGroup.update({ where: { id: agId }, data: { suppressedFromBidCents: cents(defaultBidEur) } })
+    if (floored(defaultBidEur) && asStarted(opts.stands, camp.id)) await prisma.adGroup.update({ where: { id: agId }, data: { suppressedFromBidCents: cents(defaultBidEur) } })
     // W2-A (CC-17) — negatives FIRST, as Replicate does: a launch that fails part-way is then narrower, never wider.
     // 5b — the campaign was created above and is born off the allowlist: its negatives are part of the launch, as its
     // keywords and product ads are, so they pass `creationFlow` (the allowlist binds every other negative).
@@ -203,14 +206,14 @@ export async function singleLaunch(b: SingleLaunchBody, userId: AdsActor, opts: 
       if (plan.note) logger.warn('[single-launch] no bid-strategy rule', { strategy: b.bidConfig.strategy, note: plan.note })
       for (const data of plan.rules) {
         try {
-          const rule = await prisma.automationRule.create({ data: data as never })
+          const rule = await ruleOf(opts.stands, data.name) ?? await prisma.automationRule.create({ data: data as never })
           rulesCreated.push({ id: rule.id, name: rule.name })
         } catch (e) { logger.error('[single-launch] bid rule failed', { error: (e as Error).message }) }
       }
     }
     if (b.addNegativeRule) {
       try {
-        const rule = await prisma.automationRule.create({ data: { name: `${name} — Negative Targeting`.slice(0, 120), description: 'Negative rule from Single Campaign builder', domain: 'advertising', trigger: 'SCHEDULE', conditions: [] as never, actions: [{ type: 'harvest_and_negate', control: 'manual', mode: 'negative', windowDays: 60, minSpendCents: 1000, minOrders: 0, sources: [{ adGroupId: ag.id, campaignId: camp.id, harvestFrom: true, graduate: [], negate: ['EXACT'] }], destinations: {} }] as never, enabled: true, dryRun: true, maxExecutionsPerDay: 3, createdBy: userId ?? null } })
+        const rule = await ruleOf(opts.stands, `${name} — Negative Targeting`.slice(0, 120)) ?? await prisma.automationRule.create({ data: { name: `${name} — Negative Targeting`.slice(0, 120), description: 'Negative rule from Single Campaign builder', domain: 'advertising', trigger: 'SCHEDULE', conditions: [] as never, actions: [{ type: 'harvest_and_negate', control: 'manual', mode: 'negative', windowDays: 60, minSpendCents: 1000, minOrders: 0, sources: [{ adGroupId: ag.id, campaignId: camp.id, harvestFrom: true, graduate: [], negate: ['EXACT'] }], destinations: {} }] as never, enabled: true, dryRun: true, maxExecutionsPerDay: 3, createdBy: userId ?? null } })
         rulesCreated.push({ id: rule.id, name: rule.name })
       } catch (e) { logger.error('[single-launch] negative rule failed', { error: (e as Error).message }) }
     }

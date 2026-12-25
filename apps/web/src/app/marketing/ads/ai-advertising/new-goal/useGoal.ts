@@ -33,11 +33,11 @@ interface Sent { body: object; startAt: AdsStartAt; ask: boolean; goalId: string
  */
 export function useGoalRun(onKept: (id: string, of: string) => void): LaunchRun<GoalAnswer> & { start: (s: Sent) => void } {
   const make = useCommandKey(), build = useCommandKey(), sent = useRef<Sent | null>(null), busy = useRef(false), kept = useRef(onKept); kept.current = onKept
-  const [phase, setPhase] = useState<LaunchRun<GoalAnswer>['phase']>('idle'), [answer, setAnswer] = useState<GoalAnswer | null>(null), [words, setWords] = useState<string | null>(null)
+  const [phase, setPhase] = useState<LaunchRun<GoalAnswer>['phase']>('idle'), [answer, setAnswer] = useState<GoalAnswer | null>(null), [words, setWords] = useState<string | null>(null), [sure, setSure] = useState(true)
   const run = useCallback(async () => {
     const s = sent.current
     if (!s || busy.current) return
-    busy.current = true; setPhase('building'); setWords(null)
+    busy.current = true; setPhase('building'); setWords(null); setSure(true)
     const end = (p: 'lost' | 'idle', w: string | null = null) => { busy.current = false; if (p === 'idle') sent.current = null; setPhase(p); setWords(w) }
     if (!s.goalId) {
       const out = await sendLaunch<{ goal?: { id?: string } }>(make, at('ai-goals'), s.body)
@@ -47,14 +47,15 @@ export function useGoalRun(onKept: (id: string, of: string) => void): LaunchRun<
     }
     const out = await sendLaunch<LaunchAnswer & { errors?: string[] }>(build, at(`ai-goals/${encodeURIComponent(s.goalId)}/materialize`), { startAt: s.startAt })
     if (out.state === 'lost') return end('lost')
-    if (out.state === 'refused') return end('idle', `The goal is kept, but its campaigns were not built: ${out.words} Press again to build them`)
+    if (out.state === 'refused') setSure(out.sure !== false)
+    if (out.state === 'refused') return end('idle', out.sure === false ? out.words : `The goal is kept, but its campaigns were not built: ${out.words} Press again to build them`)
     const errors = [...(out.body.errors ?? [])]
     // A new goal asks the person. "Off" is one more word to its plan, after it is there.
     if (!s.ask) { const r = await fetch(at(`ai-goals/${encodeURIComponent(s.goalId)}`), { method: 'PATCH', headers: JSON_, body: JSON.stringify({ mode: 'OFF' }) }).catch(() => null); if (!r?.ok) errors.push('The goal could not be set to “Off”: it asks you. Turn it off in the list of goals') }
     setAnswer({ ...out.body, goalId: s.goalId, errors }); sent.current = null; busy.current = false; setPhase('done')
   }, [make, build])
   return {
-    phase, progress: null, answer, words, press: () => undefined, again: useCallback(() => void run(), [run]), start: useCallback((s: Sent) => { if (!sent.current) sent.current = { ...s }; void run() }, [run]),
+    phase, progress: null, answer, words, sure, press: () => undefined, again: useCallback(() => void run(), [run]), start: useCallback((s: Sent) => { if (!sent.current) sent.current = { ...s }; void run() }, [run]),
     close: useCallback(() => setPhase((p) => (p === 'building' ? p : 'idle')), []),
   }
 }

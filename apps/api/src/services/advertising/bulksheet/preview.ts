@@ -25,6 +25,7 @@ import { parseRowKey, rowKeyMatchesEntity, isAdTargetEntity } from '@nexus/share
 import { computeBaseline, baselineDrift, parseMoney, parseVocabulary } from '@nexus/shared/ads-bulksheet'
 import { FIELDS_BY_KIND, CREATE_COLUMNS } from './field-map.js'
 import { BID_MEMORY_SELECT, normalBidCents, normalDefaultBidCents } from '../normal-bid.js'
+import { neverSent } from '../press-record.js'
 
 /** One field that would change. */
 export interface FieldDiff {
@@ -84,6 +85,8 @@ export interface PreviewResult {
   }
   blastRadius: BlastRadius
   warnings: string[]
+  /** Rows that change something and have no `_baseline`: what changed at Amazon since the download cannot be seen. */
+  noBaseline: number
   conflicts: PreviewRow[]
   rows: PreviewRow[]
   planToken: string
@@ -137,13 +140,14 @@ export async function buildPreview(prisma: PrismaClient, jobId: string): Promise
   const staged = await prisma.importJobRow.findMany({
     where: { jobId },
     orderBy: { rowIndex: 'asc' },
-    select: { rowIndex: true, status: true, parsedValues: true },
+    select: { rowIndex: true, status: true, errorMessage: true, parsedValues: true },
   })
 
   const actionable: Array<{ rowIndex: number; p: StagedParsed }> = []
   let errorRows = 0
   for (const s of staged) {
-    if (s.status === 'FAILED') { errorRows++; continue }
+    // A row that a stop came before was written down as failed once: it is no mistake, and it goes with the next send.
+    if (s.status === 'FAILED' && !neverSent(s.errorMessage)) { errorRows++; continue }
     const p = s.parsedValues as unknown as StagedParsed
     if (!p?.operation || !p.entity) continue // blank Operation = read row
     actionable.push({ rowIndex: s.rowIndex, p })
@@ -553,6 +557,10 @@ export async function buildPreview(prisma: PrismaClient, jobId: string): Promise
   if (counts.conflict > 0) {
     warnings.push(`${counts.conflict} row${counts.conflict === 1 ? '' : 's'} changed on Amazon after you downloaded this file. Nothing will be overwritten until you choose.`)
   }
+  const bare = new Set(actionable.filter(({ p }) => !p.baseline).map((a) => a.rowIndex)), noBaseline = rows.filter((r) => r.status === 'UPDATE' && r.diffs.length > 0 && bare.has(r.rowIndex)).length
+  if (noBaseline > 0) {
+    warnings.push(`${noBaseline} row${noBaseline === 1 ? ' has' : 's have'} no hidden _baseline, so Nexus cannot see whether somebody changed ${noBaseline === 1 ? 'it' : 'them'} after this file was downloaded: ${noBaseline === 1 ? 'it goes' : 'they go'} over what stands now.`)
+  }
   if (counts.unresolved > 0) {
     warnings.push(`${counts.unresolved} row${counts.unresolved === 1 ? '' : 's'} point at entities we cannot find. They will be skipped.`)
   }
@@ -563,5 +571,5 @@ export async function buildPreview(prisma: PrismaClient, jobId: string): Promise
     warnings.push('Nothing in this file changes anything. Every row is either blank-Operation or already matches.')
   }
 
-  return { counts, blastRadius: blast, warnings, conflicts: rows.filter((r) => r.status === 'CONFLICT'), rows, planToken: planFingerprint(rows) }
+  return { counts, blastRadius: blast, warnings, noBaseline, conflicts: rows.filter((r) => r.status === 'CONFLICT'), rows, planToken: planFingerprint(rows) }
 }

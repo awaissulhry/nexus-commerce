@@ -48,3 +48,15 @@ describe('the sentences of the server', () => {
   })
   it('bids that are at the lowest at this moment are counted', () => expect(lowBids([{ blocks: false, bidCents: 2, out: false }, { blocks: false, bidCents: 2, out: true }, { blocks: true, bidCents: 2, out: false }, { blocks: false, bidCents: null, out: false }, { blocks: false, bidCents: 40, out: false }], 'EUR')).toBe(1))
 })
+describe('a market with other money', () => {
+  const p = pickedOf(T, ['1a']), stop = (o: Partial<CopyForm>, from = 'SEK', to = 'EUR') => copyStops(form(o), p, to, from).some((s) => s.id === 'money'), yes = { from: 'SEK', to: 'EUR', rate: 0.0874 }
+  it('holds the start until the person says yes to a rate, or types every amount', () => {
+    expect(stop({})).toBe(true); expect(stop({ bids: { mode: 'scale', value: '-20' }, days: { mode: 'fixed', value: '5' } })).toBe(true); expect(stop({ rate: '0.09' })).toBe(true)
+    expect(stop({ rateYes: yes })).toBe(false); expect(stop({ bids: { mode: 'fixed', value: '0.40' }, days: { mode: 'fixed', value: '5' } })).toBe(false); expect(stop({}, 'EUR')).toBe(false)
+  })
+  it('the yes is for these two moneys only, and it is what is sent', () => {
+    expect(stop({ rateYes: yes }, 'GBP')).toBe(true); expect(copyBody(form({ rateYes: yes }), p, 'SEK', 'EUR')).toMatchObject({ exchangeRate: 0.0874 })
+    expect(copyBody(form({ rate: '0.09' }), p, 'SEK', 'EUR')).not.toHaveProperty('exchangeRate'); expect(copyBody(form({ rateYes: yes }), p, 'EUR', 'EUR')).not.toHaveProperty('exchangeRate')
+  })
+  it('the server says it too', () => expect(stopWords('other money: the source is in SEK and this market in EUR, so its bids do not go over as they are.', form(), 0, 'EUR')).toMatchObject({ id: 'money', step: 'to' }))
+})

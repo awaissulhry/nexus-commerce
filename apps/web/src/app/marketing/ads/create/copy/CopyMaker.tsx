@@ -19,13 +19,27 @@ import { ProductPicker } from '../_makers/ProductPicker'
 import { useMaker } from '../_makers/useMaker'
 import { useAmazonMarkets, useFirstMarket } from '../_makers/useMarkets'
 import { useSets, useSources, type SavedSet } from '../_start/sets'
-import { copyBody, copyStart, copyStops, groupsOf, howWhy, lowBids, nameStates, newNames, pickedOf, productWord, stopWords, warnWords, WHAT, type CopyForm, type How, type NameState } from './copy'
-import { changesOf, lookOf, setOut, verdictOf } from './edits'
+import { copyBody, copyStart, copyStops, groupsOf, howWhy, lowBids, nameStates, needsRate, newNames, pickedOf, productWord, stopWords, warnWords, WHAT, yesRate, type CopyForm, type How, type NameState } from './copy'
+import { changesOf, lookOf, setOut, verdictOf, type PlanAnswer } from './edits'
 import { Look } from './Look'
 import { Source } from './Source'
 import { useCopyRun, usePlan, type CopySet } from './useCopy'
 
 const NAME: Readonly<Record<NameState, { word: string; tone: 'positive' | 'warning' | 'danger' }>> = { free: { word: 'Free', tone: 'positive' }, used: { word: 'Used already', tone: 'danger' }, twice: { word: 'Twice', tone: 'danger' }, same: { word: 'Not changed', tone: 'warning' } }
+
+/** The market has other money. Nexus fills in the last rate it has; nothing is counted with it before the yes. */
+function RateBox({ f, from, to, known, onChange }: { f: CopyForm; from: string; to: string; known: PlanAnswer['money'] | null; onChange: (p: Partial<CopyForm>) => void }) {
+  const mine = known?.from === from && known.to === to ? known : null, text = f.rate || (mine?.rate ? String(mine.rate) : ''), rate = readNumber(text), ok = rate != null && rate > 0, yes = ok && yesRate(f, from, to) === rate
+  return (
+    <Banner tone={yes ? 'info' : 'warning'} title={`${from} is not ${to}`}>
+      <div className="ads-col">
+        <span>The old campaigns are in {from}. Their bids and budgets need a rate, or an amount that you type above.</span>
+        <Field label={`1 ${from} is`} hint={mine?.rate ? `The rate Nexus has of ${mine.asOf}: ${mine.rate}` : 'Nexus has no rate for this. Type the one you want'}><span className="mk-w230"><Input size="sm" suffix={to} inputMode="decimal" value={text} onChange={(e) => onChange({ rate: e.target.value, rateYes: null })} aria-label={`1 ${from} in ${to}`} aria-invalid={(!!text && !ok) || undefined} /></span></Field>
+        <Checkbox checked={yes} disabled={!ok} onChange={(e) => onChange({ rate: text, rateYes: e.target.checked && ok ? { from, to, rate: rate! } : null })} label={ok ? `Yes, count with it: ${money(100 * unitsOf(from), from)} becomes ${money(Math.round(100 * rate! * unitsOf(to)), to)}` : 'Yes, count with it'} />
+      </div>
+    </Banner>
+  )
+}
 
 export function CopyMaker() {
   const q = useSearchParams(), m = useMaker<CopyForm>('replicate', copyStart, (f) => ({ title: f.group ? `${f.from || '?'} → ${f.group}` : 'Copy what works', market: f.market || null, step: !f.picked.length ? 'Copy from' : !f.group ? 'What and names' : !f.products.length ? 'Copy to' : 'Look' })), { form: f, set } = m
@@ -51,7 +65,7 @@ export function CopyMaker() {
     if ((s && !groupsOf(tree.data, s.sourceCampaignIds).length) || (!s && q.get('set')) || (ids.length && !groupsOf(tree.data, ids).length)) setGone('The campaigns that should be copied are not in this market any more. Pick others below.')
   }, [m.ready, tree.data, sets.items, q, pick, useSet])
 
-  const own = copyStops(f, sum, cur), noPlan = own.some((s) => ['source', 'words', 'market', 'bids', 'days', 'most'].includes(s.id)), body = copyBody(f, sum), plan = usePlan(noPlan ? null : body), verdict = verdictOf(plan.answer), total = verdict?.totals ?? null, dayNow = total?.dailyBudgetTotal ?? 0, day = Math.round(dayNow * units), most = readNumber(f.most)
+  const own = copyStops(f, sum, cur, f.fromMarket && fromCur), noPlan = own.some((s) => ['source', 'words', 'market', 'bids', 'days', 'most'].includes(s.id)), body = copyBody(f, sum, fromCur, cur), plan = usePlan(noPlan ? null : body), verdict = verdictOf(plan.answer), total = verdict?.totals ?? null, dayNow = total?.dailyBudgetTotal ?? 0, day = Math.round(dayNow * units), most = readNumber(f.most)
   const server = verdict && !plan.asking ? verdict.blockers.map((b) => stopWords(b, f, dayNow, cur)) : [], over = server.find((s) => s.id === 'over'), stops = [...own, ...server.filter((s) => !own.some((o) => o.id === s.id)), ...(plan.bad ? [{ id: 'plan', words: `Nexus could not plan the copy: ${plan.bad}` }] : [])]
   const look = useMemo(() => (plan.answer ? lookOf(plan.answer, f.edits, f.decided) : null), [plan.answer, f.edits, f.decided]), changes = plan.answer ? changesOf(plan.answer.plan, f.edits, cur) : [], low = look && f.bids.mode === 'copy' && f.what.bids ? lowBids(look.lines, cur) : 0
   const naming = look ? look.campaigns.filter((c) => !c.out).map((c) => ({ id: c.id, from: c.from, to: c.name })) : newNames(names, f).map((to, i) => ({ id: `${i}`, from: names[i]!, to })), states = nameStates(naming, live), same = states.filter((s) => s === 'same').length
@@ -66,7 +80,7 @@ export function CopyMaker() {
     ...(verdict?.warnings ?? []).flatMap((w): CheckLine[] => { const x = warnWords(w, place); return x ? [{ id: x.id, ok: false, words: <>{x.words}{x.to === 'before' && <> <AdsLink className="ads-link" href={`${CREATE}?tab=before`} target="_blank">See it in “Started before”</AdsLink></>}</> }] : [] }),
     ...(plan.answer?.otherBidding?.length ? [{ id: 'bidding', ok: false, words: `${plan.answer.otherBidding.length} of the old campaigns ${plan.answer.otherBidding.length === 1 ? 'does' : 'do'} not bid “down only”. The copies do.` }] : []),
     ...(low ? [{ id: 'low', ok: false, words: `${low} ${low === 1 ? 'bid is' : 'bids are'} at the lowest now, and ${low === 1 ? 'is' : 'are'} copied like that.` }] : []),
-    ...(f.market && f.fromMarket && cur !== fromCur ? [{ id: 'money', ok: false, words: `The numbers are copied as they are: ${money(unitsOf(fromCur), fromCur)} becomes ${money(units, cur)}.` }] : []),
+    ...(needsRate(f, f.fromMarket && fromCur, f.market && cur) && yesRate(f, fromCur, cur) ? [{ id: 'money', ok: true, words: `Bids and budgets are counted with your rate: 1 ${fromCur} is ${yesRate(f, fromCur, cur)} ${cur}.` }] : []),
     ...(same && !stops.length ? [{ id: 'same', ok: false, words: `${same} ${same === 1 ? 'name has' : 'names have'} no new word.` }] : []),
   ]
   const kept = verdict?.excluded, left = [...WHAT.filter((w) => !f.what[w.key]).map((w) => `${w.label}: you left them out.`), ...(kept ? ([[kept.keywords, 'words'], [kept.negatives, 'blocked words'], [kept.productTargets, 'products aimed at'], [kept.autoClauses, 'automatic groups']] as const).filter(([k]) => k > 0).map(([k, w]) => `${count(k)} ${w} of the old campaigns.`) : []), 'The numbers and the history of the old campaigns.', 'Rules and hourly plans. Add them after the start.', 'The cap of the portfolio, and special days.']
@@ -98,6 +112,7 @@ export function CopyMaker() {
           <Card step={3} done={!!f.market && f.products.length > 0} title="Copy to" sub="Bids and budgets can follow the old ones, or be new.">
             <div className="ads-two"><MarketField shop="Amazon" what="products" value={f.market} options={markets.options} state={markets.state === 'ready' ? undefined : markets.state} onChange={changeMarket} /><PortfolioField market={f.market} value={f.portfolio} onChange={(portfolio) => set({ portfolio })} idea={f.group} /></div>
             <div className="mk-setbox">{how('bids', 'Bids', 'As they are')}{how('days', 'Budgets', 'The same')}<Field label="Refuse over" error={over ? `Now ${money(day, cur)}` : undefined}><span className="mk-w230"><Input size="sm" prefix={currencySymbol(cur)} suffix="a day" inputMode="decimal" value={f.most} placeholder="No limit" onChange={(e) => set({ most: e.target.value })} aria-label="Refuse over" /></span></Field></div>
+            {needsRate(f, f.fromMarket && fromCur, f.market && cur) && <RateBox f={f} from={fromCur} to={cur} known={plan.answer?.money ?? null} onChange={set} />}
             <ProductPicker market={f.market} marketWords={place} value={f.products} onChange={(products) => set({ products })} height={200} />
           </Card>) },
         { id: 'look', label: 'Look', content: look && total ? <Look step={4} look={look} totals={total} products={f.products} currency={cur} asking={plan.asking} onChange={(c) => set((x) => c({ edits: x.edits, decided: x.decided }))} />

@@ -13,6 +13,8 @@ export type Mode = 'copy' | 'scale' | 'fixed'
 /** `scale`: up or down by so many percent ("-20"). `fixed`: one amount for all. */
 export interface How { mode: Mode; value: string }
 
+export interface RateYes { from: string; to: string; rate: number }
+
 export interface CopyForm extends PlaceFormPart {
   /** `group` is the word the copies get; `from` the one it stands for. */
   from: string
@@ -26,6 +28,8 @@ export interface CopyForm extends PlaceFormPart {
   what: Record<What, boolean>
   front: string; behind: string; more: Array<{ from: string; to: string }>
   bids: How; days: How; most: string
+  /** Into a market with other money: what is typed (empty: the rate of Nexus), and the yes, which is for these two moneys and this number only. */
+  rate: string; rateYes: RateYes | null
   edits: PlanEdits; decided: Decided
   startAt: AdsStartAt
   keepSet: boolean; setName: string
@@ -33,7 +37,7 @@ export interface CopyForm extends PlaceFormPart {
 export const copyStart = (): CopyForm => ({
   market: '', group: '', portfolio: '', products: [], from: '', ownFrom: false, fromMarket: '', picked: [], setId: null,
   what: { keywords: true, negatives: true, productTargets: true, autoClauses: true, bids: true, budgets: true, placementBidding: true },
-  front: '', behind: '', more: [], bids: { mode: 'copy', value: '' }, days: { mode: 'copy', value: '' }, most: '', edits: {}, decided: {}, startAt: 'low', keepSet: false, setName: '',
+  front: '', behind: '', more: [], bids: { mode: 'copy', value: '' }, days: { mode: 'copy', value: '' }, most: '', rate: '', rateYes: null, edits: {}, decided: {}, startAt: 'low', keepSet: false, setName: '',
 })
 
 // ── the tree ─────────────────────────────────────────────────────────────────
@@ -90,17 +94,21 @@ const policy = (h: How, cents: boolean): { mode: Mode; value: number } | undefin
   const n = h.mode === 'scale' ? signed(h.value) : readNumber(h.value)
   return h.mode === 'copy' || n == null ? undefined : { mode: h.mode, value: h.mode === 'scale' ? 100 + n : cents ? Math.round(n * 100) : n }
 }
-export const copyBody = (f: CopyForm, p: Picked) => ({
+/** The rate the person said yes to, for these two moneys. */
+export const yesRate = (f: Pick<CopyForm, 'rateYes'>, from: string, to: string): number | null => (f.rateYes && f.rateYes.from === from && f.rateYes.to === to && f.rateYes.rate > 0 ? f.rateYes.rate : null)
+/** 100 kr is not €100: an amount that is copied, or moved by a percent, needs a rate. One the person typed does not. */
+export const needsRate = (f: Pick<CopyForm, 'bids' | 'days' | 'what'>, from: string, to: string): boolean => !!from && !!to && from !== to && !(f.bids.mode === 'fixed' && f.what.bids && f.days.mode === 'fixed')
+export const copyBody = (f: CopyForm, p: Picked, from = '', to = '') => ({
   source: { campaignIds: p.campaigns.map((c) => c.id), adGroupIds: p.groups, marketplace: f.fromMarket }, sourceProductToken: f.from.trim(), productToken: f.group.trim(),
   asins: f.products.map((x) => x.asin || x.sku).filter(Boolean), marketplace: f.market, portfolioId: f.portfolio || undefined, dailyBudgetCapEur: readNumber(f.most) ?? undefined,
   edits: f.edits, acceptSharedTargets: Object.keys(f.decided).filter((k) => f.decided[k] === 'accept').sort(),
   naming: { prefix: f.front, suffix: f.behind, replacements: f.more.filter((m) => m.from.trim()) }, include: f.what, bidPolicy: policy(f.bids, true), budgetPolicy: policy(f.days, false),
-  ...(f.setId ? { setId: f.setId } : {}),
+  ...(f.setId ? { setId: f.setId } : {}), ...(needsRate(f, from, to) && yesRate(f, from, to) ? { exchangeRate: yesRate(f, from, to)! } : {}),
 })
 const pctWhy = (v: string): string | null => { const n = signed(v); return n == null || n === 0 ? 'Type a number, for example -20 or 10' : n <= -100 ? 'It has to be over -100' : null }
 export const howWhy = (h: How, what: 'bid' | 'day', currency: string): string | null => (h.mode === 'copy' ? null : h.mode === 'scale' ? pctWhy(h.value) : what === 'bid' ? bidWhy(h.value, currency) : dayWhy(h.value, currency))
 /** What the page itself can say; the rest is asked from the server (`stopWords`). */
-export function copyStops(f: CopyForm, p: Picked, currency: string): Stop[] {
+export function copyStops(f: CopyForm, p: Picked, currency: string, from = ''): Stop[] {
   const out: Stop[] = []
   if (!p.campaigns.length) out.push({ id: 'source', step: 'from', words: 'Pick a campaign to copy' })
   if (!f.from.trim() || !f.group.trim()) out.push({ id: 'words', step: 'what', words: 'Say which word becomes which' })
@@ -109,6 +117,7 @@ export function copyStops(f: CopyForm, p: Picked, currency: string): Stop[] {
   if (howWhy(f.bids, 'bid', currency)) out.push({ id: 'bids', step: 'to', words: 'The number for the bids is not right' })
   if (howWhy(f.days, 'day', currency)) out.push({ id: 'days', step: 'to', words: 'The number for the budgets is not right' })
   if (f.most.trim() && dayWhy(f.most, currency)) out.push({ id: 'most', step: 'to', words: 'The most a day is not right' })
+  if (f.market && needsRate(f, from, currency) && !yesRate(f, from, currency)) out.push({ id: 'money', step: 'to', words: `The old campaigns are in ${from}, and the new ones in ${currency}: say yes to a rate, or type the amounts` })
   if (f.keepSet && !f.setName.trim()) out.push({ id: 'set', step: 'start', words: 'Give the set a name' })
   return out
 }
@@ -123,6 +132,7 @@ export function stopWords(blocker: string, f: Pick<CopyForm, 'group' | 'most'>, 
   if (/already exist in this marketplace/i.test(blocker)) { const k = n(blocker, /^(\d+)/); return { id: 'names', step: 'what', words: `${many(k, 'name is', 'names are')} used in this market already` } }
   if (/duplicate campaign name/i.test(blocker)) return { id: 'names', step: 'what', words: 'Two copies would have the same name' }
   if (/over the .* cap/i.test(blocker)) return { id: 'over', step: 'start', words: `It would cost ${money(Math.round(day * 100), currency)} a day, over your limit of ${money(Math.round((readNumber(f.most) ?? 0) * 100), currency)}` }
+  if (/^other money:/i.test(blocker)) return { id: 'money', step: 'to', words: 'This market has other money: say yes to a rate, or type the amounts' }
   if (/no ASINs supplied/i.test(blocker)) return { id: 'products', step: 'to', words: 'No products yet. Add at least one' }
   if (/no longer in this plan/i.test(blocker)) return { id: 'stale', step: 'look', words: `${many(n(blocker, /^(\d+)/), 'change of yours is', 'changes of yours are')} for something that is not in the copy any more. Take back what you changed` }
   if (/no writable production Amazon Ads connection/i.test(blocker)) return { id: 'closed', step: 'to', words: 'Nexus may not write at Amazon in this market' }
