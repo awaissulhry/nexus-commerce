@@ -47,7 +47,7 @@ export function FrozenNote({ value, lines, blocked, prefix }: { value: CountReco
             {places.map((place, index) => (
               <span key={place.id}>
                 {index > 0 ? ', ' : null}
-                <Link className="fw-st-link fw-cn-code" href={`${prefix}${recordAddress({ type: 'Location', id: place.id }, OFFICE_PAGES)}`}>
+                <Link className="fw-stock-link fw-cn-code" href={`${prefix}${recordAddress({ type: 'Location', id: place.id }, OFFICE_PAGES)}`}>
                   {place.code}
                 </Link>
               </span>

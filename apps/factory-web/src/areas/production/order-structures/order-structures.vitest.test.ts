@@ -379,7 +379,7 @@ describe('lm4c an order in work shows what it KEPT (rows R18, R19; prototype pla
 
   it('the structure window\'s people chips carry the role word (the office roles\' names), never a personal field', () => {
     const text = source('./view/Windows.tsx')
-    expect(text.match(/person\.role \? <small className="fw-os-pick-s">\{person\.role\}<\/small> : null/g)).toHaveLength(2)
+    expect(text.match(/person\.role \? <small className="fw-ostr-pick-s">\{person\.role\}<\/small> : null/g)).toHaveLength(2)
     expect(STRUCTURES[0]!.people.map((person) => person.role)).toEqual(['Sales', 'Designer'])
   })
 })
@@ -392,7 +392,7 @@ describe('lm4b the windows as the prototype draws them (ruleModal, planModal)', 
 
   it('the rule window: the sentence in one box, the chosen structure with "Open the structure", what it does now with its place, two rules for the same orders in words', () => {
     const text = source('./view/Windows.tsx')
-    for (const part of ['fw-os-sentence', "t('rule.openStructure')", "t('rule.placeN'", "t('rule.sameTitle'", "t('rule.fitsWhat'", "t('rule.keptNote')"]) expect(text, part).toContain(part)
+    for (const part of ['fw-ostr-sentence', "t('rule.openStructure')", "t('rule.placeN'", "t('rule.sameTitle'", "t('rule.fitsWhat'", "t('rule.keptNote')"]) expect(text, part).toContain(part)
     for (const locale of ['en', 'it'] as const) {
       const words = CATALOGUE[locale]['order-structures'] ?? {}
       expect(words['rule.place'], locale).toContain('{place}')
@@ -408,7 +408,7 @@ describe('lm4b the windows as the prototype draws them (ruleModal, planModal)', 
 
   it('the structure window: "1 · The route" (owr-s3-5: As the product says · the ready-made routes · Its own route · Build the route…), team and people chips with their picture, Where it is used', () => {
     const text = source('./view/Windows.tsx')
-    for (const part of ["t('structure.asProduct')", "t('structure.ownRoute')", "t('structure.build')", 'actions.onBuild', 'actions.onRoute', /* owr-s3-10: the design's flags */ '<RouteFlags big', "t('structure.whereUsed')", "t('structure.usedBy'", "t('structure.follows'", 'fw-os-pick']) expect(text, part).toContain(part)
+    for (const part of ["t('structure.asProduct')", "t('structure.ownRoute')", "t('structure.build')", 'actions.onBuild', 'actions.onRoute', /* owr-s3-10: the design's flags */ '<RouteFlags big', "t('structure.whereUsed')", "t('structure.usedBy'", "t('structure.follows'", 'fw-ostr-pick']) expect(text, part).toContain(part)
     expect(windowsScreen.cases.map((item) => item.id)).toEqual(['rule-new', 'rule-new-above', 'rule-edit', 'rule-new-does-now', 'rule-new-no-change', 'rule-same', 'structure-manager', 'structure-new', 'structure-template', 'structure-own-route', 'structure-sales', 'order-change', 'order-by-hand', 'order-read'])
     // the route builder opens for the structure in its own mode, with the design's words (S4's catalogue)
     const page = source('./OrderStructuresPage.tsx')
@@ -422,7 +422,7 @@ describe('lm4b the windows as the prototype draws them (ruleModal, planModal)', 
 
   it('G5: the rule window reads what the rule does now (walk 122) and says the lines that change, or none', () => {
     const text = source('./view/Windows.tsx')
-    for (const part of ['function DoesNow', "t('rule.fitsLines'", "t('rule.noChange')", "t('rule.moreChanges'", "t('rules.normalWay')", 'fw-os-diff']) expect(text, part).toContain(part)
+    for (const part of ['function DoesNow', "t('rule.fitsLines'", "t('rule.noChange')", "t('rule.moreChanges'", "t('rules.normalWay')", 'fw-ostr-diff']) expect(text, part).toContain(part)
     const hook = source('./use-rule-window.ts')
     for (const part of ['previewRule(api', 'sameRuleOf(open, draft)', 'preview: previewNow']) expect(hook, part).toContain(part)
   })
@@ -440,7 +440,7 @@ describe('lm4b the order window reads the rules per category, with the order\'s 
 
   it('the window: the order\'s head, one rule reading per category (Everything else when no rule fits), "Make a rule for …"', () => {
     const text = source('./view/Windows.tsx')
-    for (const part of ['fw-os-ohead', 'lineGroupsOf(read)', "t('order.fitsTo'", "t('order.toNormal')", "t('order.makeRule'", "useT('orders')"]) expect(text, part).toContain(part)
+    for (const part of ['fw-ostr-ohead', 'lineGroupsOf(read)', "t('order.fitsTo'", "t('order.toNormal')", "t('order.makeRule'", "useT('orders')"]) expect(text, part).toContain(part)
     expect(source('./parts/OrderStructurePart.tsx')).toContain("namespaces={[ORDER_STRUCTURES_NS, 'orders']}")
     for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale]['orders']?.['status.CONFIRMED'], locale).toBeTruthy()
   })
@@ -507,8 +507,8 @@ describe('lm4d what :3300 showed (rows R12, R18, R20)', () => {
     expect(page).toMatch(/\| null \| undefined>\(undefined\)/)
     expect(page.match(/\.catch\(\(\) => set(Teams|People)\(null\)\)/g)).toHaveLength(2)
     const windows = source('./view/Windows.tsx')
-    expect(windows).toContain("model.teams === null ? <span className=\"fw-os-sub\">{t('structure.teamsUnread')}</span> : null")
-    expect(windows).toContain("model.people === null ? <span className=\"fw-os-sub\">{t('structure.peopleUnread')}</span> : null")
+    expect(windows).toContain("model.teams === null ? <span className=\"fw-ostr-sub\">{t('structure.teamsUnread')}</span> : null")
+    expect(windows).toContain("model.people === null ? <span className=\"fw-ostr-sub\">{t('structure.peopleUnread')}</span> : null")
   })
 })
 
@@ -548,9 +548,9 @@ describe('owb-ss-lm4g a held picture is drawn (RecordPicture leaves its "reading
 })
 
 describe('owb-ss-lm4h the page is the kit\'s `pt` room (lead 88 + S2 after #2241)', () => {
-  it('the root carries fw-os-page, a `pt` inline-size container, so the phone rule puts "New structure…" under the title', () => {
-    expect(source('./view/OrderStructuresView.tsx')).toContain('<div className="fw-os fw-os-page">')
-    expect(source('./order-structures.css')).toMatch(/\.fw-os-page \{ container: pt \/ inline-size; \}/)
+  it('the root carries fw-ostr-page, a `pt` inline-size container, so the phone rule puts "New structure…" under the title', () => {
+    expect(source('./view/OrderStructuresView.tsx')).toContain('<div className="fw-ostr fw-ostr-page">')
+    expect(source('./order-structures.css')).toMatch(/\.fw-ostr-page \{ container: pt \/ inline-size; \}/)
     expect(source('../../../lib/record-sections/record-sections.css')).toContain('@container pt (max-width: 619px)')
   })
 })
@@ -569,10 +569,10 @@ describe('owr-s3-10: the structure and rule windows as the design — its notes,
   })
 
   it('v2.css:854 / :1327 — the choices are 34-high pills (corner 17), chosen = the primary\'s soft ground and line; the fields 40 high', () => {
-    expect(css).toMatch(/\.fw-os-part \.fw-os-pick\.nds-btn,[\s\S]*?min-height: 34px;[\s\S]*?border-radius: 17px;/)
-    expect(css).toMatch(/\.fw-os-part \.fw-os-pick\.nds-btn\[aria-pressed='true'\],[\s\S]*?background: var\(--nds-primary-soft\);\s*border-color: var\(--nds-primary\);/)
-    expect(css).toMatch(/\.nds-field\.fw-os-inp \{\s*height: 40px;/)
-    expect(windows.match(/fieldClassName="fw-os-inp"/g)).toHaveLength(4)
+    expect(css).toMatch(/\.fw-ostr-part \.fw-ostr-pick\.nds-btn,[\s\S]*?min-height: 34px;[\s\S]*?border-radius: 17px;/)
+    expect(css).toMatch(/\.fw-ostr-part \.fw-ostr-pick\.nds-btn\[aria-pressed='true'\],[\s\S]*?background: var\(--nds-primary-soft\);\s*border-color: var\(--nds-primary\);/)
+    expect(css).toMatch(/\.nds-field\.fw-ostr-inp \{\s*height: 40px;/)
+    expect(windows.match(/fieldClassName="fw-ostr-inp"/g)).toHaveLength(4)
   })
 })
 
@@ -589,8 +589,8 @@ describe('owr-s3-10 (R-120; rules.js:93 planStepsHTML, :160 plsteps big): a stru
     expect(view).toContain("<RouteFlags steps={row.route?.kind === 'PRODUCT' ? [] : (row.route?.steps ?? [])}")
     expect(view).not.toContain('function RouteSteps(')
     expect(view).toContain("className={`fw-rt-flag ${dept ? departmentToneClass(dept.tone) : 'fw-dept-tone-slate'}`} title={big ? undefined : name}")
-    expect(source('./order-structures.css')).toMatch(/\.fw-os-plsteps \{\s*display: inline-flex;\s*flex-wrap: wrap;\s*align-items: center;\s*gap: var\(--nds-space-4\);/)
-    expect(source('./order-structures.css')).toMatch(/\.fw-os-sentence-r > \.nds-select\.sm select \{\s*height: 40px;\s*font-size: var\(--nds-font-size-md\);/)
+    expect(source('./order-structures.css')).toMatch(/\.fw-ostr-plsteps \{\s*display: inline-flex;\s*flex-wrap: wrap;\s*align-items: center;\s*gap: var\(--nds-space-4\);/)
+    expect(source('./order-structures.css')).toMatch(/\.fw-ostr-sentence-r > \.nds-select\.sm select \{\s*height: 40px;\s*font-size: var\(--nds-font-size-md\);/)
   })
 })
 
@@ -636,33 +636,33 @@ describe('owr-s3-15 (D5; rules.js:187-195 oplanModal, v2.css:856-858 `.choice`, 
 
   // owr-s3-17: the second heading's pin MOVED — it was a `legend` inside the group of choices (0 px over the first card, 2 px to the
   // right); it is a part of the body of its own now, as the design's `.b` (the block "owr-s3-17 (R4-1)" below pins its spaces).
-  it('the two headings are 13 px semibold (`fw-os-olabel`), not the 12 px medium label', () => {
-    expect(windows).toContain("<span className=\"fw-os-olabel\">{t(started ? 'order.startedWith' : 'order.howRead')}</span>")
-    expect(windows).toContain("<span id={handId} className=\"fw-os-olabel is-hand\">\n            {t('order.byHand')}\n          </span>")
-    expect(css).toMatch(/\.fw-os-olabel \{\s*font-size: var\(--nds-font-size-base\);\s*font-weight: var\(--nds-font-weight-semibold\);\s*color: var\(--nds-text\);/)
-    expect(css).toMatch(/\.fw-os-group-h \{[^}]*font-size: var\(--nds-font-size-base\);/)
+  it('the two headings are 13 px semibold (`fw-ostr-olabel`), not the 12 px medium label', () => {
+    expect(windows).toContain("<span className=\"fw-ostr-olabel\">{t(started ? 'order.startedWith' : 'order.howRead')}</span>")
+    expect(windows).toContain("<span id={handId} className=\"fw-ostr-olabel is-hand\">\n            {t('order.byHand')}\n          </span>")
+    expect(css).toMatch(/\.fw-ostr-olabel \{\s*font-size: var\(--nds-font-size-base\);\s*font-weight: var\(--nds-font-weight-semibold\);\s*color: var\(--nds-text\);/)
+    expect(css).toMatch(/\.fw-ostr-group-h \{[^}]*font-size: var\(--nds-font-size-base\);/)
   })
 
   it('a rule\'s line reads at 12.5 px (its end words, a `small`, at 10.4 px), its number at 11.5 px; the answer\'s second line at 12 px', () => {
-    expect(css).toMatch(/\.fw-os-trace li \{[^}]*font-size: var\(--nds-font-size-sm-plus\);/)
-    expect(css).toMatch(/\.fw-os-trace \.fw-os-no \{[^}]*font-size: var\(--nds-font-size-xs-plus\);/)
-    expect(css).toMatch(/\.fw-os-res small \{\s*color: var\(--nds-text-2\);\s*font-size: var\(--nds-font-size-sm\);/)
+    expect(css).toMatch(/\.fw-ostr-trace li \{[^}]*font-size: var\(--nds-font-size-sm-plus\);/)
+    expect(css).toMatch(/\.fw-ostr-trace \.fw-ostr-no \{[^}]*font-size: var\(--nds-font-size-xs-plus\);/)
+    expect(css).toMatch(/\.fw-ostr-res small \{\s*color: var\(--nds-text-2\);\s*font-size: var\(--nds-font-size-sm\);/)
     expect(windows).toContain("<small>{reason === 'wins' ? t('order.fitsTo', { name: rule.structure.name }) : t(`try.why.${reason}`)}</small>")
   })
 
   it('a choice is the design\'s card: 64 high, a 1.5 px line, corner 12; its tile 36 with a 17 px icon; the name 700; its line 12.5 px', () => {
-    expect(css).toMatch(/\.nds-radiocard\.fw-os-ochoice \{[^}]*min-height: 64px;\s*border-width: 1\.5px;\s*border-radius: var\(--nds-radius-2xl\);/)
-    expect(css).toMatch(/\.fw-os-choice-i \{[^}]*width: 36px;\s*height: 36px;[^}]*border-radius: var\(--nds-radius-xl\);/)
-    expect(css).toMatch(/\.fw-os-choice \{\s*display: flex;\s*align-items: center;\s*gap: var\(--nds-space-12\);/)
-    expect(css).toMatch(/\.fw-os-choice-t > b \{\s*font-weight: var\(--nds-font-weight-bold\);/)
-    expect(css).toMatch(/\.fw-os-choice-t > small \{\s*font-size: var\(--nds-font-size-sm-plus\);\s*font-weight: var\(--nds-font-weight-normal\);/)
+    expect(css).toMatch(/\.nds-radiocard\.fw-ostr-ochoice \{[^}]*min-height: 64px;\s*border-width: 1\.5px;\s*border-radius: var\(--nds-radius-2xl\);/)
+    expect(css).toMatch(/\.fw-ostr-choice-i \{[^}]*width: 36px;\s*height: 36px;[^}]*border-radius: var\(--nds-radius-xl\);/)
+    expect(css).toMatch(/\.fw-ostr-choice \{\s*display: flex;\s*align-items: center;\s*gap: var\(--nds-space-12\);/)
+    expect(css).toMatch(/\.fw-ostr-choice-t > b \{\s*font-weight: var\(--nds-font-weight-bold\);/)
+    expect(css).toMatch(/\.fw-ostr-choice-t > small \{\s*font-size: var\(--nds-font-size-sm-plus\);\s*font-weight: var\(--nds-font-weight-normal\);/)
     expect(windows).toContain('{id ? <Layers size={17} aria-hidden /> : <Route size={17} aria-hidden />}')
   })
 
   it('the chosen card: the primary\'s line and soft ground, its tile solid, a check at its right (v2.css:858, rules.js:189)', () => {
-    expect(css).toMatch(/\.nds-radiocard\.fw-os-ochoice\.on \{\s*background: var\(--nds-primary-soft\);/)
-    expect(css).toMatch(/\.nds-radiocard\.fw-os-ochoice\.on \.fw-os-choice-i \{\s*background: var\(--nds-primary\);\s*color: var\(--nds-text-inverse\);/)
-    expect(css).toMatch(/\.nds-radiocard\.fw-os-ochoice > \.rc-body \{\s*flex: 1 1 auto;/)
+    expect(css).toMatch(/\.nds-radiocard\.fw-ostr-ochoice\.on \{\s*background: var\(--nds-primary-soft\);/)
+    expect(css).toMatch(/\.nds-radiocard\.fw-ostr-ochoice\.on \.fw-ostr-choice-i \{\s*background: var\(--nds-primary\);\s*color: var\(--nds-text-inverse\);/)
+    expect(css).toMatch(/\.nds-radiocard\.fw-ostr-ochoice > \.rc-body \{\s*flex: 1 1 auto;/)
     expect(windows).toContain('{draft.structureId === id ? <Check size={16} aria-hidden /> : null}')
     // the radio stays for the keyboard and a reader (owr-s3-10): still one RadioCard per choice
     expect(windows).toContain('selected={draft.structureId === id}')
@@ -671,7 +671,7 @@ describe('owr-s3-15 (D5; rules.js:187-195 oplanModal, v2.css:856-858 `.choice`, 
   it('"Make a rule for …" is the design\'s small button, 30 high (base.css:136 `.btn.sm`)', () => {
     expect(windows).toMatch(/<Button size="sm" onClick=\{\(\) => actions\.onMakeRule\(/)
     expect(windows).not.toMatch(/<Button size="xs" onClick=\{\(\) => actions\.onMakeRule\(/)
-    expect(css).toMatch(/\.fw-os-lock > \.nds-btn\.sm \{\s*height: 30px;/)
+    expect(css).toMatch(/\.fw-ostr-lock > \.nds-btn\.sm \{\s*height: 30px;/)
   })
 })
 
@@ -691,7 +691,7 @@ describe('owr-s3-16 (D4; rules.js:168): an open structure\'s foot reads Close th
   const structure = windows.slice(windows.indexOf('export function StructureWindow('), windows.indexOf('// ── one rule ──'))
 
   it('Close this structure · Copy stand at the foot\'s left (`more`); New rule with it… on the right BEFORE the way out (`before`)', () => {
-    expect(structure).toContain("      more={closeCopy('fw-os-foot-pc')}\n      before={newRule('fw-os-foot-pc')}\n    >")
+    expect(structure).toContain("      more={closeCopy('fw-ostr-foot-pc')}\n      before={newRule('fw-ostr-foot-pc')}\n    >")
     // the left group holds the two only: the rule door left it
     const closeCopy = structure.slice(structure.indexOf('const closeCopy = '), structure.indexOf('const newRule = '))
     expect(closeCopy).toContain("{t('structure.close')}")
@@ -711,10 +711,10 @@ describe('owr-s3-16 (D4; rules.js:168): an open structure\'s foot reads Close th
   })
 
   it('on a phone the foot holds Save and Cancel only: the three stand at the END of the body in one row that wraps (rules.js:155, :167; q-office.css:128)', () => {
-    expect(structure).toContain('{row && (model.manage || model.write) ? (\n        <div className="fw-os-mend">\n          {closeCopy()}\n          {newRule()}\n        </div>\n      ) : null}\n    </WindowShell>')
+    expect(structure).toContain('{row && (model.manage || model.write) ? (\n        <div className="fw-ostr-mend">\n          {closeCopy()}\n          {newRule()}\n        </div>\n      ) : null}\n    </WindowShell>')
     // ONE place shows at a time: the foot's on a PC, the body's on a phone
-    expect(css).toMatch(/\.fw-os-mend \{\s*display: none;\s*\}\s*@media \(max-width: 719px\) \{\s*\.nds-btn\.fw-os-foot-pc,\s*\.fw-wsh-more:has\(> \.fw-os-foot-pc\) \{\s*display: none;\s*\}\s*\.fw-os-mend \{\s*display: flex;\s*flex-wrap: wrap;\s*gap: var\(--nds-space-8\);\s*margin-top: var\(--nds-space-14\);\s*padding-top: var\(--nds-space-12\);\s*border-top: 1px solid var\(--nds-border-subtle\);/)
-    expect(css).toMatch(/\.fw-os-mend > \.nds-btn\.sm \{\s*height: 44px;/)
+    expect(css).toMatch(/\.fw-ostr-mend \{\s*display: none;\s*\}\s*@media \(max-width: 719px\) \{\s*\.nds-btn\.fw-ostr-foot-pc,\s*\.fw-wsh-more:has\(> \.fw-ostr-foot-pc\) \{\s*display: none;\s*\}\s*\.fw-ostr-mend \{\s*display: flex;\s*flex-wrap: wrap;\s*gap: var\(--nds-space-8\);\s*margin-top: var\(--nds-space-14\);\s*padding-top: var\(--nds-space-12\);\s*border-top: 1px solid var\(--nds-border-subtle\);/)
+    expect(css).toMatch(/\.fw-ostr-mend > \.nds-btn\.sm \{\s*height: 44px;/)
     // the phone breakpoint is the frame's own (the foot stacks there)
     expect(source('../../../lib/window-shell/window-shell.css')).toContain('@media (max-width: 719px) {\n  .nds-modal.fw-wsh > .nds-modal-f { flex-direction: column-reverse; align-items: stretch; }')
     // a new structure has neither place
@@ -745,9 +745,9 @@ describe('owr-s3-17 (R4-1): Another structure for this order — the spaces betw
 
   it('"Or choose by hand…" is a part of the body of its own, before the group it names (as a heading inside the group it stood right on the first card, 2 px to the right)', () => {
     expect(order).not.toContain('<legend')
-    expect(order).toContain('<fieldset className="fw-os-fieldset" aria-labelledby={handId}>')
-    expect(order.indexOf('className="fw-os-olabel is-hand"')).toBeGreaterThan(-1)
-    expect(order.indexOf('className="fw-os-olabel is-hand"')).toBeLessThan(order.indexOf('<fieldset className="fw-os-fieldset"'))
+    expect(order).toContain('<fieldset className="fw-ostr-fieldset" aria-labelledby={handId}>')
+    expect(order.indexOf('className="fw-ostr-olabel is-hand"')).toBeGreaterThan(-1)
+    expect(order.indexOf('className="fw-ostr-olabel is-hand"')).toBeLessThan(order.indexOf('<fieldset className="fw-ostr-fieldset"'))
     // the id is asked before the window's first return (a hook after it broke the page once: owb-ss-lm4d)
     expect(order.indexOf('const handId = useId()')).toBeGreaterThan(-1)
     expect(order.indexOf('const handId = useId()')).toBeLessThan(order.indexOf('if (!read || !draft) return null'))
@@ -755,33 +755,33 @@ describe('owr-s3-17 (R4-1): Another structure for this order — the spaces betw
   })
 
   it('rules.js:191, :193 — 12 px over the first heading, 14 over the second, 6 under both: with the body\'s 14 that is 26 / 20 and 36 / 20', () => {
-    expect(css).toMatch(/\.fw-os-olabel \{[^}]*margin: var\(--nds-space-12\) 0 var\(--nds-space-6\);\s*\}/)
-    expect(css).toMatch(/\.fw-os-olabel\.is-hand \{\s*margin-top: var\(--nds-space-14\);\s*\}/)
+    expect(css).toMatch(/\.fw-ostr-olabel \{[^}]*margin: var\(--nds-space-12\) 0 var\(--nds-space-6\);\s*\}/)
+    expect(css).toMatch(/\.fw-ostr-olabel\.is-hand \{\s*margin-top: var\(--nds-space-14\);\s*\}/)
     // a heading that opens the body keeps no space of its own over it
-    expect(css).toMatch(/\.fw-os-olabel:first-child \{\s*margin-top: 0;\s*\}/)
+    expect(css).toMatch(/\.fw-ostr-olabel:first-child \{\s*margin-top: 0;\s*\}/)
     // the body's own 14 is the window frame's (the design's `.mbody` gap)
     expect(source('../../../lib/window-shell/window-shell.css')).toMatch(/\.fw-wsh-body \{[^}]*gap: var\(--nds-space-14\);/)
   })
 
   it('v2.css:1331, :1322, :1321 — a category\'s box keeps 8 px under it; its rules stand 8 px under its head, a kept answer 10', () => {
-    expect(css).toMatch(/\.fw-os-group \{\s*display: flex;\s*flex-direction: column;\s*margin-bottom: var\(--nds-space-8\);\s*padding: var\(--nds-space-10\) var\(--nds-space-12\);/)
+    expect(css).toMatch(/\.fw-ostr-group \{\s*display: flex;\s*flex-direction: column;\s*margin-bottom: var\(--nds-space-8\);\s*padding: var\(--nds-space-10\) var\(--nds-space-12\);/)
     // the box has no gap of its own, and no rule takes the two parts' own space away
-    expect(css).not.toMatch(/\.fw-os-group \.fw-os-(trace|res)/)
-    expect(css).toMatch(/\.fw-os-trace \{\s*gap: var\(--nds-space-4\);\s*margin-top: var\(--nds-space-8\);\s*\}/)
-    expect(css).toMatch(/\.fw-os-res \{[^}]*margin-top: var\(--nds-space-10\);/)
+    expect(css).not.toMatch(/\.fw-ostr-group \.fw-ostr-(trace|res)/)
+    expect(css).toMatch(/\.fw-ostr-trace \{\s*gap: var\(--nds-space-4\);\s*margin-top: var\(--nds-space-8\);\s*\}/)
+    expect(css).toMatch(/\.fw-ostr-res \{[^}]*margin-top: var\(--nds-space-10\);/)
   })
 
   it('v2.css:856 — the choice cards stand 8 px apart', () => {
-    expect(css).toMatch(/\.fw-os-fieldset \{\s*display: flex;\s*flex-direction: column;\s*gap: var\(--nds-space-8\);/)
+    expect(css).toMatch(/\.fw-ostr-fieldset \{\s*display: flex;\s*flex-direction: column;\s*gap: var\(--nds-space-8\);/)
   })
 
   it('rules.js:194-195 — "Why is this order different?" 10 px lower, the line under it 6, a reader\'s last line 10', () => {
-    expect(order).toContain("<Field label={t('order.why')} className=\"fw-os-why\">")
-    expect(css).toMatch(/\.nds-field-w\.fw-os-why \{\s*margin-top: var\(--nds-space-10\);\s*\}/)
-    expect(order).toContain('<span className="fw-os-lock fw-os-sub fw-os-always">')
-    expect(css).toMatch(/\.fw-os-always \{\s*margin-top: var\(--nds-space-6\);\s*\}/)
-    expect(order).toContain('<span className="fw-os-lock fw-os-sub fw-os-who">')
-    expect(css).toMatch(/\.fw-os-who \{\s*margin-top: var\(--nds-space-10\);\s*\}/)
+    expect(order).toContain("<Field label={t('order.why')} className=\"fw-ostr-why\">")
+    expect(css).toMatch(/\.nds-field-w\.fw-ostr-why \{\s*margin-top: var\(--nds-space-10\);\s*\}/)
+    expect(order).toContain('<span className="fw-ostr-lock fw-ostr-sub fw-ostr-always">')
+    expect(css).toMatch(/\.fw-ostr-always \{\s*margin-top: var\(--nds-space-6\);\s*\}/)
+    expect(order).toContain('<span className="fw-ostr-lock fw-ostr-sub fw-ostr-who">')
+    expect(css).toMatch(/\.fw-ostr-who \{\s*margin-top: var\(--nds-space-10\);\s*\}/)
   })
 
   it('tokens only in the sheet', () => {
@@ -795,9 +795,9 @@ describe('owr-s3-17 (rules.js:148-149): on a phone "Close this rule" stands at t
   const rule = windows.slice(windows.indexOf('export function RuleWindow('), windows.indexOf('function DoesNow('))
   const css = source('./order-structures.css').replace(/\/\*[\s\S]*?\*\//g, '')
 
-  it('ONE door, two places: the foot\'s left on a PC (`more`, marked `fw-os-foot-pc`), the end of the body on a phone (`fw-os-mend`)', () => {
-    expect(rule).toContain("      more={closeRule('fw-os-foot-pc')}\n    >")
-    expect(rule).toContain('      {model.rule ? <div className="fw-os-mend">{closeRule()}</div> : null}\n    </WindowShell>')
+  it('ONE door, two places: the foot\'s left on a PC (`more`, marked `fw-ostr-foot-pc`), the end of the body on a phone (`fw-ostr-mend`)', () => {
+    expect(rule).toContain("      more={closeRule('fw-ostr-foot-pc')}\n    >")
+    expect(rule).toContain('      {model.rule ? <div className="fw-ostr-mend">{closeRule()}</div> : null}\n    </WindowShell>')
     const door = rule.slice(rule.indexOf('const closeRule = '), rule.indexOf('  return (\n    <WindowShell'))
     expect(door).toContain('model.rule ? (')
     expect(door).toContain('<Button size="sm" className={place} onClick={actions.onCloseRule}>')
@@ -809,11 +809,11 @@ describe('owr-s3-17 (rules.js:148-149): on a phone "Close this rule" stands at t
   })
 
   it('no second way: the two classes and the sheet rules of the structure window (owr-s3-16), none written for the rule', () => {
-    expect(windows.match(/className="fw-os-mend"/g)).toHaveLength(2)
-    expect(css.match(/\.fw-os-mend \{/g)).toHaveLength(2) // hidden on a PC, drawn on a phone
-    expect(css.match(/\.fw-os-foot-pc/g)).toHaveLength(2) // the button, and the foot's left group that holds it
-    expect(css).toMatch(/@media \(max-width: 719px\) \{\s*\.nds-btn\.fw-os-foot-pc,\s*\.fw-wsh-more:has\(> \.fw-os-foot-pc\) \{\s*display: none;\s*\}/)
-    expect(css).toMatch(/\.fw-os-mend > \.nds-btn\.sm \{\s*height: 44px;/)
+    expect(windows.match(/className="fw-ostr-mend"/g)).toHaveLength(2)
+    expect(css.match(/\.fw-ostr-mend \{/g)).toHaveLength(2) // hidden on a PC, drawn on a phone
+    expect(css.match(/\.fw-ostr-foot-pc/g)).toHaveLength(2) // the button, and the foot's left group that holds it
+    expect(css).toMatch(/@media \(max-width: 719px\) \{\s*\.nds-btn\.fw-ostr-foot-pc,\s*\.fw-wsh-more:has\(> \.fw-ostr-foot-pc\) \{\s*display: none;\s*\}/)
+    expect(css).toMatch(/\.fw-ostr-mend > \.nds-btn\.sm \{\s*height: 44px;/)
     // the design's foot on a phone: Save over Cancel, nothing else (the frame stacks the foot there)
     expect(source('../../../lib/window-shell/window-shell.css')).toContain('@media (max-width: 719px) {\n  .nds-modal.fw-wsh > .nds-modal-f { flex-direction: column-reverse; align-items: stretch; }')
   })
@@ -827,26 +827,26 @@ describe('owr-s3-20 R7-4 (rules.js:120, v2.css:854 `.mfield`): the two choices o
   const tryPart = view.slice(view.indexOf('function TrySection('), view.indexOf('function HowSection('))
 
   it('a label is 12.5 px semibold in the second text colour, 6 px over its choice; the type is on the words only', () => {
-    expect(css).toMatch(/\.fw-os-field \{\s*display: flex;\s*flex-direction: column;\s*gap: var\(--nds-space-6\);\s*min-width: 0;\s*font-size: var\(--nds-font-size-sm\);\s*font-weight: var\(--nds-font-weight-medium\);\s*\}/)
-    expect(css).toMatch(/\.fw-os-field > span:first-child \{\s*font-size: var\(--nds-font-size-sm-plus\);\s*font-weight: var\(--nds-font-weight-semibold\);\s*color: var\(--nds-text-2\);\s*\}/)
+    expect(css).toMatch(/\.fw-ostr-field \{\s*display: flex;\s*flex-direction: column;\s*gap: var\(--nds-space-6\);\s*min-width: 0;\s*font-size: var\(--nds-font-size-sm\);\s*font-weight: var\(--nds-font-weight-medium\);\s*\}/)
+    expect(css).toMatch(/\.fw-ostr-field > span:first-child \{\s*font-size: var\(--nds-font-size-sm-plus\);\s*font-weight: var\(--nds-font-weight-semibold\);\s*color: var\(--nds-text-2\);\s*\}/)
     // the words are the label's first child, the choice comes right after them
-    expect(tryPart).toContain("<label className=\"fw-os-field\">\n          <span>{t('try.customer')}</span>\n          <Select size=\"sm\" value={partyId ?? ''}")
-    expect(tryPart).toContain("<label className=\"fw-os-field\">\n          <span>{t('try.category')}</span>\n          <Select size=\"sm\" value={category}")
-    expect(tryPart.match(/<label className="fw-os-field">/g)).toHaveLength(2)
+    expect(tryPart).toContain("<label className=\"fw-ostr-field\">\n          <span>{t('try.customer')}</span>\n          <Select size=\"sm\" value={partyId ?? ''}")
+    expect(tryPart).toContain("<label className=\"fw-ostr-field\">\n          <span>{t('try.category')}</span>\n          <Select size=\"sm\" value={category}")
+    expect(tryPart.match(/<label className="fw-ostr-field">/g)).toHaveLength(2)
   })
 
   it('a choice is 40 high (not the DS small select\'s 28) at every width — the design has ONE height here', () => {
-    expect(css).toMatch(/\.fw-os-field > \.nds-select\.sm > select \{\s*height: 40px;\s*\}/)
-    expect(css.match(/\.fw-os-field > \.nds-select/g)).toHaveLength(1)
+    expect(css).toMatch(/\.fw-ostr-field > \.nds-select\.sm > select \{\s*height: 40px;\s*\}/)
+    expect(css.match(/\.fw-ostr-field > \.nds-select/g)).toHaveLength(1)
     // only this page's two choices wear the class: the windows' fields have their own rules
-    expect(source('./view/Windows.tsx')).not.toContain('fw-os-field"')
-    expect(source('./view/Parts.tsx')).not.toContain('fw-os-field"')
+    expect(source('./view/Windows.tsx')).not.toContain('fw-ostr-field"')
+    expect(source('./view/Parts.tsx')).not.toContain('fw-ostr-field"')
   })
 
   it('as drawn: the label\'s words, then the DS small select — the two shapes the sheet\'s rules name', () => {
     const drawn = render(createElement(OrderStructuresView, { model: designScreen.cases.find((item) => item.id === 'owner')!.model }))
-    expect(drawn).toMatch(/<label class="fw-os-field"><span>Customer<\/span><span class="nds-select sm"><select /)
-    expect(drawn).toMatch(/<label class="fw-os-field"><span>Category<\/span><span class="nds-select sm"><select /)
+    expect(drawn).toMatch(/<label class="fw-ostr-field"><span>Customer<\/span><span class="nds-select sm"><select /)
+    expect(drawn).toMatch(/<label class="fw-ostr-field"><span>Category<\/span><span class="nds-select sm"><select /)
   })
 })
 
@@ -867,16 +867,16 @@ describe('owr-s3-20 R7-4 (rules.js:124, v2.css:1329 `.rh-r`, :1314 `.rn`): "How 
   })
 
   it('a numbered row reads at 13.5 px, a plain row at 12.5 px in the second text colour; the lines are 1.4 high', () => {
-    expect(css).toMatch(/\.fw-os-how-r \{\s*display: flex;\s*align-items: flex-start;\s*gap: var\(--nds-space-10\);\s*font-size: var\(--nds-font-size-base-plus\);\s*line-height: 1\.4;\s*\}/)
-    expect(css).toMatch(/\.fw-os-how-r\.is-plain \{\s*padding-inline-start: var\(--nds-space-4\);\s*color: var\(--nds-text-2\);\s*font-size: var\(--nds-font-size-sm-plus\);\s*\}/)
+    expect(css).toMatch(/\.fw-ostr-how-r \{\s*display: flex;\s*align-items: flex-start;\s*gap: var\(--nds-space-10\);\s*font-size: var\(--nds-font-size-base-plus\);\s*line-height: 1\.4;\s*\}/)
+    expect(css).toMatch(/\.fw-ostr-how-r\.is-plain \{\s*padding-inline-start: var\(--nds-space-4\);\s*color: var\(--nds-text-2\);\s*font-size: var\(--nds-font-size-sm-plus\);\s*\}/)
   })
 
   it('the number of a row (and of a rule) is 12.5 px / 800; a rule\'s line in "Try an order" keeps its 11.5 px', () => {
-    expect(css).toMatch(/\.fw-os-no \{[^}]*font-size: var\(--nds-font-size-sm-plus\);\s*font-weight: var\(--nds-font-weight-extrabold\);\s*flex: none;\s*\}/)
+    expect(css).toMatch(/\.fw-ostr-no \{[^}]*font-size: var\(--nds-font-size-sm-plus\);\s*font-weight: var\(--nds-font-weight-extrabold\);\s*flex: none;\s*\}/)
     // owr-s3-22 (look re-shoot 8, R8-1): in a rule's row the round mark fills the row's 34 px first place (v2.css:1313-1314)
-    expect(css).toMatch(/\.fw-os-rule \{[^}]*grid-template-columns: 34px /)
-    expect(css).toMatch(/\.fw-os-rule > \.fw-os-no \{\s*justify-self: stretch;\s*\}/)
-    expect(css).toMatch(/\.fw-os-trace \.fw-os-no \{[^}]*font-size: var\(--nds-font-size-xs-plus\);/)
+    expect(css).toMatch(/\.fw-ostr-rule \{[^}]*grid-template-columns: 34px /)
+    expect(css).toMatch(/\.fw-ostr-rule > \.fw-ostr-no \{\s*justify-self: stretch;\s*\}/)
+    expect(css).toMatch(/\.fw-ostr-trace \.fw-ostr-no \{[^}]*font-size: var\(--nds-font-size-xs-plus\);/)
   })
 })
 
@@ -885,14 +885,14 @@ describe('owr-s3-20 R7-4 (v2.css:1324-1325 `.plcard` `.pl-h` `.pl-f`): a structu
   const css = source('./order-structures.css').replace(/\/\*[\s\S]*?\*\//g, '')
 
   it('the name is a `b` at 15 px / 700 (it was 600)', () => {
-    expect(view).toContain('<span className="fw-os-card-h">\n                  <b>{row.name}</b>\n                  <ChevronRight size={16} aria-hidden />')
-    expect(css).toMatch(/\.fw-os-card-h \{[^}]*font-size: var\(--nds-font-size-md\);\s*\}/)
-    expect(css).toMatch(/\.fw-os-card-h b \{\s*flex: 1 1 auto;\s*min-width: 0;\s*font-weight: var\(--nds-font-weight-bold\);\s*\}/)
+    expect(view).toContain('<span className="fw-ostr-card-h">\n                  <b>{row.name}</b>\n                  <ChevronRight size={16} aria-hidden />')
+    expect(css).toMatch(/\.fw-ostr-card-h \{[^}]*font-size: var\(--nds-font-size-md\);\s*\}/)
+    expect(css).toMatch(/\.fw-ostr-card-h b \{\s*flex: 1 1 auto;\s*min-width: 0;\s*font-weight: var\(--nds-font-weight-bold\);\s*\}/)
   })
 
   it('the card: 12 px of room and a 12 px corner; its last line 12 px in the second text colour', () => {
-    expect(css).toMatch(/\.fw-os-card \{[^}]*padding: var\(--nds-space-12\);\s*border: 1px solid var\(--nds-border-subtle\);\s*border-radius: var\(--nds-radius-2xl\);/)
-    expect(css).toMatch(/\.fw-os-card-f \{[^}]*color: var\(--nds-text-2\);\s*font-size: var\(--nds-font-size-sm\);\s*\}/)
+    expect(css).toMatch(/\.fw-ostr-card \{[^}]*padding: var\(--nds-space-12\);\s*border: 1px solid var\(--nds-border-subtle\);\s*border-radius: var\(--nds-radius-2xl\);/)
+    expect(css).toMatch(/\.fw-ostr-card-f \{[^}]*color: var\(--nds-text-2\);\s*font-size: var\(--nds-font-size-sm\);\s*\}/)
   })
 })
 
@@ -901,18 +901,18 @@ describe('owr-s3-20 R-120 (v2.css:1312 `.rurow`, :1315 `.rchip`, :1318 `.ruse`, 
   const css = source('./order-structures.css').replace(/\/\*[\s\S]*?\*\//g, '')
 
   it('the row\'s 12 px corner; the structure it uses 14 px bold over a 12 px line; its note 12.5 px (the yellow one with an 8 px corner)', () => {
-    expect(css).toMatch(/\.fw-os-rule \{[^}]*border-radius: var\(--nds-radius-2xl\);/)
-    expect(css).toMatch(/\.fw-os-use b \{\s*font-size: var\(--nds-font-size-md-minus\);\s*font-weight: var\(--nds-font-weight-bold\);\s*\}/)
-    expect(css).toMatch(/\.fw-os-use small \{[^}]*font-size: var\(--nds-font-size-sm\);/)
-    expect(css).toMatch(/\.fw-os-note \{[^}]*font-size: var\(--nds-font-size-sm-plus\);\s*\}/)
-    expect(css).toMatch(/\.fw-os-note\.is-warn \{[^}]*border-radius: var\(--nds-radius-lg\);/)
+    expect(css).toMatch(/\.fw-ostr-rule \{[^}]*border-radius: var\(--nds-radius-2xl\);/)
+    expect(css).toMatch(/\.fw-ostr-use b \{\s*font-size: var\(--nds-font-size-md-minus\);\s*font-weight: var\(--nds-font-weight-bold\);\s*\}/)
+    expect(css).toMatch(/\.fw-ostr-use small \{[^}]*font-size: var\(--nds-font-size-sm\);/)
+    expect(css).toMatch(/\.fw-ostr-note \{[^}]*font-size: var\(--nds-font-size-sm-plus\);\s*\}/)
+    expect(css).toMatch(/\.fw-ostr-note\.is-warn \{[^}]*border-radius: var\(--nds-radius-lg\);/)
   })
 
   it('a rule\'s chips read at 12.5 px — the chips of its "when" only, so the structure window\'s chips keep their size', () => {
-    expect(css).toMatch(/\.fw-os-when > \.fw-os-chip \{\s*font-size: var\(--nds-font-size-sm-plus\);\s*\}/)
-    expect(view).toContain("<span className=\"fw-os-when\">\n      <Tag tone={rule.party ? 'info' : 'neutral'} className={rule.party ? 'fw-os-chip' : 'fw-os-chip is-any'}>")
-    expect(view).toContain('<span className="fw-os-when">\n            <Tag tone="neutral" className="fw-os-chip is-any">')
-    expect(source('./view/Windows.tsx')).not.toContain('fw-os-when')
+    expect(css).toMatch(/\.fw-ostr-when > \.fw-ostr-chip \{\s*font-size: var\(--nds-font-size-sm-plus\);\s*\}/)
+    expect(view).toContain("<span className=\"fw-ostr-when\">\n      <Tag tone={rule.party ? 'info' : 'neutral'} className={rule.party ? 'fw-ostr-chip' : 'fw-ostr-chip is-any'}>")
+    expect(view).toContain('<span className="fw-ostr-when">\n            <Tag tone="neutral" className="fw-ostr-chip is-any">')
+    expect(source('./view/Windows.tsx')).not.toContain('fw-ostr-when')
   })
 
   it('tokens only in the sheet', () => {
@@ -931,8 +931,8 @@ describe('owr-s3-23 S2R7-1: the order\'s structure answer reads in the FIRST tex
       expect(html, read.orderId).toContain('<p class="fw-pt-answer is-lead">')
       expect(html, read.orderId).not.toContain('is-quiet')
       // the body the part hands the kit draws nothing: no facts row, no lines, no box
-      expect(html, read.orderId).not.toContain('fw-os-facts')
-      expect(html, read.orderId).not.toContain('fw-os-lines')
+      expect(html, read.orderId).not.toContain('fw-ostr-facts')
+      expect(html, read.orderId).not.toContain('fw-ostr-lines')
       expect(html, read.orderId).toMatch(/<p class="fw-pt-answer is-lead">.*?<\/p><\/div>/)
     }
     expect(textOf(part(ORDER_STARTED))).toContain('The normal way — this order started before the rules. Kept since the work started.')
@@ -945,24 +945,24 @@ describe('owr-s3-23 S2R7-1: the order\'s structure answer reads in the FIRST tex
       expect(html, read.orderId).toContain('<p class="fw-pt-answer is-lead">')
       expect(html, read.orderId).not.toContain('is-quiet')
     }
-    expect(part(ORDER_ONE)).toContain('fw-os-facts')
-    expect(part(ORDER_ONE_PRINTED)).toContain('fw-os-facts')
-    expect(part(ORDER_MANY_PRINTED)).toContain('fw-os-lines')
+    expect(part(ORDER_ONE)).toContain('fw-ostr-facts')
+    expect(part(ORDER_ONE_PRINTED)).toContain('fw-ostr-facts')
+    expect(part(ORDER_MANY_PRINTED)).toContain('fw-ostr-lines')
   })
 
   it('the part hands the kit a body that draws nothing where it has no facts (the kit dims the answer of a section with NO body: the two cases above draw it)', () => {
     const view = source('./view/Parts.tsx')
-    expect(view).toMatch(/\) : oneRow \? \(\s*<StructureFacts row=\{oneRow\} departments=\{model\.departments\} \/>\s*\) : \(\s*(?:\/\/[^\n]*\s*)+<><\/>\s*\)\s*\) : \(\s*<ul className="fw-os-lines">/)
+    expect(view).toMatch(/\) : oneRow \? \(\s*<StructureFacts row=\{oneRow\} departments=\{model\.departments\} \/>\s*\) : \(\s*(?:\/\/[^\n]*\s*)+<><\/>\s*\)\s*\) : \(\s*<ul className="fw-ostr-lines">/)
   })
 })
 
 describe('owr-s3-26 (look R-123, the first rule rows on the look copy; P rules.js:108 `.pchip`, v2.css:696-697)', () => {
   it('a rule\'s On / Off is the design\'s 30-high pill, pressed = the primary\'s soft ground and line', () => {
     const view = readFileSync(new URL('./view/OrderStructuresView.tsx', import.meta.url), 'utf8')
-    expect(view).toContain('className="fw-os-onoff" aria-pressed={rule.active}')
+    expect(view).toContain('className="fw-ostr-onoff" aria-pressed={rule.active}')
     const css = readFileSync(new URL('./order-structures.css', import.meta.url), 'utf8')
-    expect(css).toContain('.nds-btn.fw-os-onoff {\n  height: 30px;')
-    expect(css).toContain(".nds-btn.fw-os-onoff[aria-pressed='true'] {\n  border-color: var(--nds-primary);")
+    expect(css).toContain('.nds-btn.fw-ostr-onoff {\n  height: 30px;')
+    expect(css).toContain(".nds-btn.fw-ostr-onoff[aria-pressed='true'] {\n  border-color: var(--nds-primary);")
   })
 })
 
@@ -982,7 +982,7 @@ describe('owr-s3-fin1: the order\'s Order structure part draws the structure\'s 
   it('its own route: numbered flags in their departments\' tones (the name for a reader and as the hint), no "as the product says"', () => {
     const html = draw(ORDER_ONE, withRoute(route('OWN', ['d-cut', 'd-stitch', 'd-pack'])))
     expect(textOf(html)).not.toContain('Route: as the product says')
-    expect(html).toContain('class="fw-os-plsteps"')
+    expect(html).toContain('class="fw-ostr-plsteps"')
     expect(flags(html)).toEqual([
       { tone: 'fw-dept-tone-orange', text: '1 Cutting' },
       { tone: 'fw-dept-tone-cyan', text: '2 Stitching' },
@@ -1025,7 +1025,7 @@ describe('owr-s3-fin2: the line rows\' pictures, the read-only words, the race s
   it('row 20 (rules.js:180 `itemPic(x.it, 28)`): with several structures each line row has its garment picture', () => {
     const withPictures = { ...ORDER_MANY_PRINTED, lines: ORDER_MANY_PRINTED.lines.map((line, index) => ({ ...line, picture: index === 0 ? { url: 'https://files.example/one.png', expiresAt: '2026-12-31T00:00:00.000Z' } : null })) }
     const html = render(createElement(OrderStructurePartView, { model: { state: 'ready', problem: null, part: orderPartOf(withPictures), rules: rulesOf(RULES).open, structures: STRUCTURES, pageHref: '/w/demo/production/order-structures' } }))
-    const rows = html.slice(html.indexOf('class="fw-os-lines"'))
+    const rows = html.slice(html.indexOf('class="fw-ostr-lines"'))
     expect(rows.match(/<li[^>]*>/g)).toHaveLength(2)
     expect(rows).toContain('https://files.example/one.png')
     expect(source('./view/Parts.tsx')).toContain('<RecordPicture source="order" recordId={line.salesOrderLineId} number={line.label} size="log"')

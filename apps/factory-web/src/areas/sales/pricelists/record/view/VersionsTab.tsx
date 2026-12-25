@@ -32,14 +32,14 @@ export function VersionsTab({ list, model, actions }: { list: PriceListDetail; m
       id: version.id,
       cells: [
         <strong key="v">{t('versions.name', { revision: version.revision })}</strong>,
-        <span key="d" className="fw-pl-cell">
+        <span key="d" className="fw-plist-cell">
           {validity(version.validFrom, version.validTo)}
-          {version.activatedAt && <span className="fw-pl-sub">{t('versions.activatedOn', { date: day(version.activatedAt.slice(0, 10)) })}</span>}
+          {version.activatedAt && <span className="fw-plist-sub">{t('versions.activatedOn', { date: day(version.activatedAt.slice(0, 10)) })}</span>}
         </span>,
         <VersionPill key="s" version={version} today={model.today} />,
         String(version.entries),
         !earlier ? t('versions.first') : changed === undefined || changed === null ? '—' : t('versions.changedCount', { count: changed }),
-        <span key="a" className="fw-pl-actions">
+        <span key="a" className="fw-plist-actions">
           <Button size="sm" variant="quiet" asChild>
             <Link href={pricesHref(version.id)}>{t('versions.openPrices')}</Link>
           </Button>
@@ -57,10 +57,10 @@ export function VersionsTab({ list, model, actions }: { list: PriceListDetail; m
     }
   })
   return (
-    <div className="fw-pl-stack">
-      <div className="fw-pl-head">
-        <p className="fw-pl-hint">{t('versions.intro')}</p>
-        <span className="fw-pl-actions">
+    <div className="fw-plist-stack">
+      <div className="fw-plist-head">
+        <p className="fw-plist-hint">{t('versions.intro')}</p>
+        <span className="fw-plist-actions">
           <Button size="sm" heldReason={list.versions.length < 2 ? t('versions.held.compareOne') : null} onClick={() => actions?.onDialog?.({ kind: 'compare' })}>
             <GitCompare size={13} aria-hidden /> {t('versions.compare')}
           </Button>
@@ -70,11 +70,11 @@ export function VersionsTab({ list, model, actions }: { list: PriceListDetail; m
         </span>
       </div>
       <Card>
-        <div className="fw-pl-table">
+        <div className="fw-plist-table">
           <SummaryTable label={t('versions.table')} columns={columns} rows={rows} density="roomy" stackOnPhone align={columns.map((_, index) => (index === 3 || index === 4 ? 'right' : 'left'))} />
         </div>
       </Card>
-      <p className="fw-pl-hint">{t('versions.quotesKeep')}</p>
+      <p className="fw-plist-hint">{t('versions.quotesKeep')}</p>
     </div>
   )
 }

@@ -94,7 +94,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
           {t(model.problem)}
         </Banner>
       ) : !ready ? (
-        <p className="fw-pr-hint" role="status">
+        <p className="fw-purep-hint" role="status">
           <Spinner size={14} /> {t('common.loading')}
         </p>
       ) : (
@@ -115,7 +115,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
                   align={[undefined, ...months.map(() => 'right' as const), ...(cost ? (['right', 'right'] as const) : []), 'right', 'right', 'right', ...(cost ? (['right'] as const) : [])]}
                   rows={[...spend!.groups.map((group) => ({ id: group.key, cells: [label(group), ...cells(group, group)] })), { id: 'all', cells: [<strong key="t">{t('spend.all')}</strong>, ...cells(spend!.all, null)] }]}
                 />
-                <p className="fw-pr-print-note">{[t('spend.definition'), spend!.more > 0 ? t('spend.more', { count: spend!.more }) : null, cost ? null : t('spend.noCost')].filter(Boolean).join(' ')}</p>
+                <p className="fw-purep-print-note">{[t('spend.definition'), spend!.more > 0 ? t('spend.more', { count: spend!.more }) : null, cost ? null : t('spend.noCost')].filter(Boolean).join(' ')}</p>
               </>
             )}
           </PrintSection>
@@ -147,7 +147,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
                     }
                   })}
                 />
-                <p className="fw-pr-print-note">{[t('late.definition'), model.lateMore ? t('print.lateMore', { count: late.length }) : null].filter(Boolean).join(' ')}</p>
+                <p className="fw-purep-print-note">{[t('late.definition'), model.lateMore ? t('print.lateMore', { count: late.length }) : null].filter(Boolean).join(' ')}</p>
               </>
             )}
           </PrintSection>

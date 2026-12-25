@@ -12,7 +12,7 @@ const css = readFileSync(new URL('./claim.css', import.meta.url), 'utf8').replac
 
 describe('the claim link — readable error words', () => {
   it('the error line is the DS field error\'s red; no text on the danger fill', () => {
-    expect(css).toMatch(/\.fw-cl-error \{\s*margin: 0;\s*color: var\(--nds-danger-text\);/)
+    expect(css).toMatch(/\.fw-claimlink-error \{\s*margin: 0;\s*color: var\(--nds-danger-text\);/)
     expect(css).not.toMatch(/color: var\(--nds-danger\)/)
   })
 })

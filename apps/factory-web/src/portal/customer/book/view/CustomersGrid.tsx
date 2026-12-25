@@ -128,7 +128,7 @@ export function CustomersGrid(props: CustomersGridProps) {
       minWidth: CUSTOMER_WIDTHS[id],
       cellRenderer: TypedCell,
       cellRendererParams: { cell: id },
-      cellClass: 'fw-bk-cell is-typed',
+      cellClass: 'fw-book-cell is-typed',
       suppressKeyboardEvent: ownKeys,
       // the new-customer row's hint runs over the five cells (design `colspan="5"`)
       colSpan: id === 'contact' ? (params) => (params.data?.kind === 'N' || params.data?.kind === 'E' ? 5 : 1) : undefined,
@@ -138,20 +138,20 @@ export function CustomersGrid(props: CustomersGridProps) {
         groupId: 'customer-band',
         headerName: t('grid.group.customer'),
         headerClass: groupToneClasses('slate'),
-        children: [{ colId: 'identity', headerName: t('grid.col.identity'), pinned: 'left', lockPinned: true, width: CUSTOMER_WIDTHS.identity, minWidth: 240, cellRenderer: IdentityCell, cellClass: 'fw-bk-cell is-id', suppressKeyboardEvent: ownKeys }],
+        children: [{ colId: 'identity', headerName: t('grid.col.identity'), pinned: 'left', lockPinned: true, width: CUSTOMER_WIDTHS.identity, minWidth: 240, cellRenderer: IdentityCell, cellClass: 'fw-book-cell is-id', suppressKeyboardEvent: ownKeys }],
       },
       { groupId: 'contact-band', headerName: t('grid.group.contact'), headerClass: groupToneClasses('blue'), children: [cell('contact'), cell('phone'), cell('email')] },
       {
         groupId: 'address-band',
         headerName: t('grid.group.address'),
         headerClass: groupToneClasses('emerald'),
-        children: [{ colId: 'address', headerName: t('grid.col.address'), flex: CUSTOMER_WIDTHS.address, minWidth: CUSTOMER_WIDTHS.address, cellRenderer: AddressCell, cellClass: 'fw-bk-cell', suppressKeyboardEvent: ownKeys }],
+        children: [{ colId: 'address', headerName: t('grid.col.address'), flex: CUSTOMER_WIDTHS.address, minWidth: CUSTOMER_WIDTHS.address, cellRenderer: AddressCell, cellClass: 'fw-book-cell', suppressKeyboardEvent: ownKeys }],
       },
       {
         groupId: 'orders-band',
         headerName: t('grid.group.orders'),
         headerClass: groupToneClasses('orange'),
-        children: [{ colId: 'orders', headerName: t('grid.col.orders'), flex: CUSTOMER_WIDTHS.orders, minWidth: CUSTOMER_WIDTHS.orders, cellRenderer: OrdersCell, cellClass: 'fw-bk-cell', suppressKeyboardEvent: ownKeys }],
+        children: [{ colId: 'orders', headerName: t('grid.col.orders'), flex: CUSTOMER_WIDTHS.orders, minWidth: CUSTOMER_WIDTHS.orders, cellRenderer: OrdersCell, cellClass: 'fw-book-cell', suppressKeyboardEvent: ownKeys }],
       },
     ]
     // the column names stay plain (design `tr.heads`): only the strip row wears the group's tint (book.css draws its 2px rule)
@@ -165,7 +165,7 @@ export function CustomersGrid(props: CustomersGridProps) {
   )
   const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, headerComponent: LoadedRowsSelectionHeader, pinned: 'left' as const }), [])
   const getRowId = useCallback((params: { data: Row }) => params.data.key, [])
-  const getRowClass = useCallback((params: { data?: Row }) => (params.data ? `fw-bk-row is-${params.data.kind.toLowerCase()}` : undefined), [])
+  const getRowClass = useCallback((params: { data?: Row }) => (params.data ? `fw-book-row is-${params.data.kind.toLowerCase()}` : undefined), [])
   const onGridReady = useCallback((event: GridReadyEvent<Row>) => {
     apiRef.current = event.api
   }, [])
@@ -191,13 +191,13 @@ export function CustomersGrid(props: CustomersGridProps) {
   const archiveChip = props.archivedCount > 0 || archive
 
   return (
-    <div ref={ref} className="fw-bk-room">
+    <div ref={ref} className="fw-book-room">
     <GridCard
-      className="fw-bk-card"
+      className="fw-book-card"
       toolbar={
         <GridToolbar
           wrap
-          count={<span className="fw-bk-count">{t('grid.count', { count: shown.length })}</span>}
+          count={<span className="fw-book-count">{t('grid.count', { count: shown.length })}</span>}
           right={<span className="fw-bk-autosave">{props.saveWords}</span>}
         >
             <>
@@ -215,7 +215,7 @@ export function CustomersGrid(props: CustomersGridProps) {
                   maxLength={60}
                 />
               </GridSearchSlot>
-              <span className="fw-bk-chips" role="group" aria-label={t('grid.filters')}>
+              <span className="fw-book-chips" role="group" aria-label={t('grid.filters')}>
                 {(['ALL', ...BOOK_KINDS] as const).map((kind) => (
                   <FilterChip key={kind} pressed={props.filter === kind} count={props.counts[kind]} onClick={() => props.onFilter(kind)}>
                     {t(`kinds.${kind}`)}
@@ -233,9 +233,9 @@ export function CustomersGrid(props: CustomersGridProps) {
       }
       footer={
         <GridFooterStrip>
-          <span className="fw-bk-footcount">{t('grid.foot', { customers: t('grid.count', { count: props.customers.length }), orders: t('grid.orders', { count: props.ordersLinked }) })}</span>
+          <span className="fw-book-footcount">{t('grid.foot', { customers: t('grid.count', { count: props.customers.length }), orders: t('grid.orders', { count: props.ordersLinked }) })}</span>
           <GridFooterSpacer />
-          <span className="fw-bk-footnote">
+          <span className="fw-book-footnote">
             <WhatsAppMark size={13} />
             {t('grid.talkNote')}
           </span>
@@ -251,7 +251,7 @@ export function CustomersGrid(props: CustomersGridProps) {
         density="cozy"
         rowHeight={46}
         domLayout="autoHeight"
-        className="fw-bk-grid"
+        className="fw-book-grid"
         suppressCellFocus={false}
         rowData={rows}
         columnDefs={columnDefs}
@@ -278,13 +278,13 @@ export function CustomersGrid(props: CustomersGridProps) {
  */
 export function BulkBand({ t, count, onClear, children }: { t: Translate; count: number; onClear: () => void; children: ReactNode }) {
   return (
-    <div className="fw-bk-bulkbar" role="toolbar" aria-label={t('grid.bulkLabel')}>
-      <span className="fw-bk-bulkn">
+    <div className="fw-book-bulkbar" role="toolbar" aria-label={t('grid.bulkLabel')}>
+      <span className="fw-book-bulkn">
         <CheckCheck size={15} aria-hidden />
         {t('grid.selected', { count })}
       </span>
       {children}
-      <span className="fw-bk-grow" />
+      <span className="fw-book-grow" />
       <Button size="sm" variant="link" onClick={onClear}>
         <X size={14} aria-hidden />
         {t('grid.clear')}
@@ -303,8 +303,8 @@ const IdentityCell = memo(function IdentityCell(params: Params) {
   if (row.kind === 'E') return null
   if (row.kind === 'N') {
     return (
-      <span className="fw-bk-id is-new">
-        <span className="fw-bk-rb is-new" aria-hidden>
+      <span className="fw-book-id is-new">
+        <span className="fw-book-rb is-new" aria-hidden>
           <Plus size={12} />
         </span>
         <BookInput value="" label={t('grid.newRowLabel')} placeholder={t('grid.newRow')} strong clearOnCommit maxLength={60} cellKey="new" onCommit={(typed) => (typed ? ctx.onNew(typed) : false)} />
@@ -314,23 +314,23 @@ const IdentityCell = memo(function IdentityCell(params: Params) {
   const customer = row.customer
   const contact = mainContact(customer)
   return (
-    <span className="fw-bk-id">
-      <Link className="fw-bk-avb" href={customerHref(ctx.prefix, customer.id)} aria-label={t('grid.open', { name: customer.name })} title={t('grid.openTip')}>
+    <span className="fw-book-id">
+      <Link className="fw-book-avb" href={customerHref(ctx.prefix, customer.id)} aria-label={t('grid.open', { name: customer.name })} title={t('grid.openTip')}>
         <CustomerPicture customer={customer} px={30} />
       </Link>
       {ctx.mayManage ? (
         <BookInput value={customer.name} label={t('field.name')} strong maxLength={120} cellKey={`${customer.id}|name`} onCommit={(typed) => ctx.onSet(customer, 'name', typed)} />
       ) : (
-        <span className="fw-bk-name">{customer.name}</span>
+        <span className="fw-book-name">{customer.name}</span>
       )}
-      <Select size="xs" className="fw-bk-kind" aria-label={t('grid.kindLabel')} value={customer.kind} disabled={!ctx.mayManage} onChange={(event) => ctx.onKind(customer, event.target.value as BookKind)}>
+      <Select size="xs" className="fw-book-kind" aria-label={t('grid.kindLabel')} value={customer.kind} disabled={!ctx.mayManage} onChange={(event) => ctx.onKind(customer, event.target.value as BookKind)}>
         {BOOK_KINDS.map((kind) => (
           <option key={kind} value={kind}>
             {t(`kind.${kind}`)}
           </option>
         ))}
       </Select>
-      <span className="fw-bk-qtalk">
+      <span className="fw-book-qtalk">
         {ctx.archive ? (
           ctx.mayManage ? (
             <Button size="sm" onClick={() => ctx.onBack(customer)}>
@@ -351,15 +351,15 @@ const TypedCell = memo(function TypedCell(params: Params & { cell: 'contact' | '
   const ctx = params.context
   if (!row || !ctx) return null
   const { t } = ctx
-  if (row.kind === 'N') return params.cell === 'contact' ? <span className="fw-bk-hint">{t('grid.newHint')}</span> : null
-  if (row.kind === 'E') return params.cell === 'contact' ? <span className="fw-bk-hint">{t('grid.empty')}</span> : null
+  if (row.kind === 'N') return params.cell === 'contact' ? <span className="fw-book-hint">{t('grid.newHint')}</span> : null
+  if (row.kind === 'E') return params.cell === 'contact' ? <span className="fw-book-hint">{t('grid.empty')}</span> : null
   const customer = row.customer
   const contact = mainContact(customer)
   const value = (params.cell === 'contact' ? contact?.name : params.cell === 'phone' ? contact?.phone : contact?.email) ?? ''
   const label = t(`field.${params.cell}`)
   // N22 (session 6): the name stays; the phone and the e-mail say that they are hidden, and none of the three is typed.
   if (customer.detailsHidden && params.cell !== 'contact') return <HiddenWords>{t('people.hiddenByAdmin')}</HiddenWords>
-  if (!ctx.mayManage || customer.detailsHidden) return <span className={value ? 'fw-bk-text' : 'fw-bk-text is-muted'}>{value || label}</span>
+  if (!ctx.mayManage || customer.detailsHidden) return <span className={value ? 'fw-book-text' : 'fw-book-text is-muted'}>{value || label}</span>
   return (
     <BookInput
       value={value}
@@ -391,14 +391,14 @@ const AddressCell = memo(function AddressCell(params: Params) {
   }
   const line = addressLine(address)
   return (
-    <span className="fw-bk-addr">
+    <span className="fw-book-addr">
       <MapPin size={14} aria-hidden />
       {line ? (
-        <span className="fw-bk-ell" title={line}>
+        <span className="fw-book-ell" title={line}>
           {line}
         </span>
       ) : (
-        <span className="fw-bk-ell is-muted">{t('grid.addressEmpty')}</span>
+        <span className="fw-book-ell is-muted">{t('grid.addressEmpty')}</span>
       )}
     </span>
   )
@@ -411,17 +411,17 @@ const OrdersCell = memo(function OrdersCell(params: Params) {
   const { t } = ctx
   const orders = row.customer.orders
   const first = orders[0]
-  if (!first) return <span className="fw-bk-small is-muted">{t('grid.noOrder')}</span>
+  if (!first) return <span className="fw-book-small is-muted">{t('grid.noOrder')}</span>
   const order = first.order
   const number = order.yourNumber === null ? '#' : `#${order.yourNumber}`
   return (
-    <span className="fw-bk-orders">
-      <Link className="fw-bk-ochip" href={orderHref(ctx.prefix, order)} title={order.subject ?? undefined}>
+    <span className="fw-book-orders">
+      <Link className="fw-book-ochip" href={orderHref(ctx.prefix, order)} title={order.subject ?? undefined}>
         <RecordPicture source={order.recordType === 'SalesOrder' ? 'customerOrder' : 'customerRequest'} recordId={order.recordId} number={number} size="log" read={ctx.pictures} />
         <span>{number}</span>
       </Link>
       {orders.length > 1 ? (
-        <span className="fw-bk-small is-muted" title={t('grid.moreOrders', { count: orders.length - 1 })}>
+        <span className="fw-book-small is-muted" title={t('grid.moreOrders', { count: orders.length - 1 })}>
           +{orders.length - 1}
         </span>
       ) : null}

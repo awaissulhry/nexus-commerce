@@ -47,8 +47,8 @@ describe('the cards of the customer’s chat', () => {
     expect(answerWayOf(with_(seen, { oneTap: false, pictures: [], files: 1 }))).toBe('LOOK')
   })
   it('a picture opens large, in the same window, for who answers it', () => {
-    expect(one()).toMatch(/<button type="button" class="fw-rtp-card-pic" aria-label="Look at [^"]+ large"/)
-    expect(one({ answers: 'COLLEAGUE', who: ['Bianca Buyer'] })).not.toContain('fw-rtp-card-pic"')
+    expect(one()).toMatch(/<button type="button" class="fw-rtpcard-card-pic" aria-label="Look at [^"]+ large"/)
+    expect(one({ answers: 'COLLEAGUE', who: ['Bianca Buyer'] })).not.toContain('fw-rtpcard-card-pic"')
   })
   it('a price, for who sees prices: its sum, and what it was before', () => {
     const text = textOf(one({ kind: 'PRICE', priced: true, oneTap: false, money: { currency: 'EUR', now: 6_200, before: 5_800, extra: false } }))
@@ -79,7 +79,7 @@ describe('the cards of the customer’s chat', () => {
   })
   it('stands at the end of the chat, also in one without a message yet', () => {
     const html = render(createElement(PartnerColumn, { model: { kind: 'record', state: 'ready', title: 'Messages', recordName: 'Your order 14', companyName: 'Seed Factory A', messages: [], composer: null, cards: { cards: [partnerCardOf(read(), 'en')], said: null } } }))
-    expect(html).toContain('fw-rtp-card is-design')
+    expect(html).toContain('fw-rtpcard-card is-design')
     expect(html).toContain('aria-label="Waits for your answer"')
   })
   it('the page: read with the chat, one tap, and the question’s own window for the rest', () => {

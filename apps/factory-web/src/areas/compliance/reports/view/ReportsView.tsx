@@ -68,7 +68,7 @@ function Reports({ model, actions }: { model: ReportsModel; actions?: ReportsAct
 
   if (!model.can.view) {
     return (
-      <div className="fw-cr">
+      <div className="fw-crep">
         <EmptyState title={t('noAccess.title')} description={t('noAccess.body')} />
       </div>
     )
@@ -98,13 +98,13 @@ function Reports({ model, actions }: { model: ReportsModel; actions?: ReportsAct
   const brandName = model.address.brandId ? (brands.find((brand) => brand.id === model.address.brandId)?.name ?? (model.kpis.status === 'ready' ? model.kpis.value.brand?.name : null) ?? null) : null
 
   return (
-    <div className="fw-cr">
-      <div className="fw-cr-band" role="group" aria-label={t('band.label')}>
-        <span className="fw-cr-status">
-          {model.asOf ? <UpdatedAsOf at={model.asOf} /> : <span className="fw-cr-muted">{t('band.reading')}</span>}
+    <div className="fw-crep">
+      <div className="fw-crep-band" role="group" aria-label={t('band.label')}>
+        <span className="fw-crep-status">
+          {model.asOf ? <UpdatedAsOf at={model.asOf} /> : <span className="fw-crep-muted">{t('band.reading')}</span>}
           <Tag tone={model.live === 'live' ? 'success' : model.live === 'offline' ? 'warning' : 'neutral'}>{t(`live.${model.live}`)}</Tag>
         </span>
-        <span className="fw-cr-actions">
+        <span className="fw-crep-actions">
           <Button size="sm" onClick={() => actions?.onArrange?.(true)} aria-keyshortcuts="a">
             <SlidersHorizontal size={14} aria-hidden /> {t('band.arrange')}
           </Button>
@@ -121,7 +121,7 @@ function Reports({ model, actions }: { model: ReportsModel; actions?: ReportsAct
         </span>
       </div>
 
-      <div className="fw-cr-scope" role="group" aria-label={t('scope.label')}>
+      <div className="fw-crep-scope" role="group" aria-label={t('scope.label')}>
         <DateRangePicker value={{ start: dateOfDay(model.range.from), end: dateOfDay(model.range.to) }} onChange={(next) => actions?.onAddress?.({ from: dayOfDate(next.start), to: dayOfDate(next.end) })} />
         {brands.length > 0 || model.address.brandId ? (
           <Select size="sm" aria-label={t('scope.brand')} value={model.address.brandId ?? ''} onChange={(event) => actions?.onAddress?.({ brandId: event.target.value || null })}>
@@ -132,18 +132,18 @@ function Reports({ model, actions }: { model: ReportsModel; actions?: ReportsAct
             ))}
           </Select>
         ) : null}
-        <span className="fw-cr-hint">{model.companyName ? t('scope.company', { company: model.companyName }) : t('scope.everyCompany')}</span>
-        {brandName ? <span className="fw-cr-hint">{t('scope.brandOnly', { brand: brandName })}</span> : null}
+        <span className="fw-crep-hint">{model.companyName ? t('scope.company', { company: model.companyName }) : t('scope.everyCompany')}</span>
+        {brandName ? <span className="fw-crep-hint">{t('scope.brandOnly', { brand: brandName })}</span> : null}
       </div>
 
-      <SectionLayout sections={model.specs} value={model.layout} onChange={() => undefined} className="fw-cr-sections">
+      <SectionLayout sections={model.specs} value={model.layout} onChange={() => undefined} className="fw-crep-sections">
         {Object.fromEntries(REPORT_SECTIONS.map((id) => [id, panels[id]]))}
       </SectionLayout>
 
       {model.arranging && <ArrangeDialog specs={model.specs.map((spec) => ({ ...spec, label: t(`section.${spec.id}`) }))} layout={model.layout} onApply={(next) => actions?.onArranged?.(next)} onClose={() => actions?.onArrange?.(false)} />}
       {keys && (
         <Modal open onClose={() => setKeys(false)} title={t('keys.title')} size="sm">
-          <dl className="fw-cr-keymap">
+          <dl className="fw-crep-keymap">
             {(
               [
                 ['a', t('keys.arrange')],

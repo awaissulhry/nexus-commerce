@@ -3,22 +3,22 @@
  * label and value pairs, edited as a grid of controls), the money amount beside its currency, and the link picker's
  * results. Every control is the design system's; semantic tokens only; it is as wide as the record's body column, at the end of its first tab (B-TH-280).
  */
-.fw-cf-card {
+.fw-cfield-card {
   min-width: 0;
 }
 
-.fw-cf,
-.fw-cf-section,
-.fw-cf-link,
-.fw-cf-picker,
-.fw-cf-results {
+.fw-cfield,
+.fw-cfield-section,
+.fw-cfield-link,
+.fw-cfield-picker,
+.fw-cfield-results {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   min-width: 0;
 }
 
-.fw-cf-head {
+.fw-cfield-head {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -27,28 +27,28 @@
   min-width: 0;
 }
 
-.fw-cf-title,
-.fw-cf-section-title {
+.fw-cfield-title,
+.fw-cfield-section-title {
   margin: 0;
   color: var(--nds-text-strong);
   font-weight: var(--nds-font-weight-semibold);
 }
 
-.fw-cf-title {
+.fw-cfield-title {
   font-size: var(--nds-font-size-md);
 }
 
-.fw-cf-section-title {
+.fw-cfield-section-title {
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-cf-muted {
+.fw-cfield-muted {
   margin: 0;
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-cf-grid {
+.fw-cfield-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: var(--nds-space-12) var(--nds-space-16);
@@ -56,8 +56,8 @@
   min-width: 0;
 }
 
-.fw-cf-label,
-.fw-cf-value {
+.fw-cfield-label,
+.fw-cfield-value {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -66,30 +66,30 @@
   overflow-wrap: anywhere;
 }
 
-.fw-cf-money {
+.fw-cfield-money {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 72px;
   gap: var(--nds-space-6);
   min-width: 0;
 }
 
-.fw-cf-picker,
-.fw-cf-results {
+.fw-cfield-picker,
+.fw-cfield-results {
   gap: var(--nds-space-6);
 }
 
-.fw-cf-results {
+.fw-cfield-results {
   max-height: 240px;
   overflow-y: auto;
 }
 
 /* F-OO-212: the empty fields folded into one quiet line ("Not filled: Fair date (required), …"): long labels wrap at 375 px. */
-.fw-cf-folded {
+.fw-cfield-folded {
   overflow-wrap: anywhere;
 }
 
 /* F-OO-213: the fields a colleague saved meanwhile, on their own line under "Someone saved these fields first". */
-.fw-cf-changed {
+.fw-cfield-changed {
   display: block;
   margin-top: var(--nds-space-6);
   overflow-wrap: anywhere;

@@ -44,9 +44,9 @@ function Panel({ model, actions }: { model: ProofsPanelModel; actions?: ProofsPa
   const openList = openVersion ? viewerProofs.filter((proof) => viewable(openVersion).some((entry) => entry.currentFileId === proof.id)) : []
 
   return (
-    <Card padded className="fw-qp">
-      <div className="fw-qp-head">
-        <h2 className="fw-q-h2">
+    <Card padded className="fw-qproof">
+      <div className="fw-qproof-head">
+        <h2 className="fw-quo-h2">
           <FileImage size={16} aria-hidden /> {t('office.title')}
         </h2>
         {data?.carry && !held && (
@@ -55,10 +55,10 @@ function Panel({ model, actions }: { model: ProofsPanelModel; actions?: ProofsPa
           </Button>
         )}
       </div>
-      <p className="fw-q-hint">{t('office.hint')}</p>
+      <p className="fw-quo-hint">{t('office.hint')}</p>
 
       {model.state === 'loading' && (
-        <p className="fw-q-hint" role="status">
+        <p className="fw-quo-hint" role="status">
           <Spinner size={14} /> {t('office.loading')}
         </p>
       )}
@@ -79,7 +79,7 @@ function Panel({ model, actions }: { model: ProofsPanelModel; actions?: ProofsPa
           {model.notice && <Banner tone="success" title={say(model.notice)} onDismiss={() => actions?.onDismiss?.()} />}
           {model.problem && <Banner tone="danger" title={say(model.problem)} onDismiss={() => actions?.onDismiss?.()} />}
           {held && held.key !== 'office.held.busy' ? (
-            <p className="fw-qp-held">
+            <p className="fw-qproof-held">
               <Lock size={14} aria-hidden /> {say(held)}
             </p>
           ) : (
@@ -92,14 +92,14 @@ function Panel({ model, actions }: { model: ProofsPanelModel; actions?: ProofsPa
             />
           )}
           {model.busy && (
-            <p className="fw-q-hint" role="status">
+            <p className="fw-quo-hint" role="status">
               <Spinner size={14} /> {model.busy.name ? t(model.busy.step === 'reading' ? 'office.upload.reading' : 'office.upload.sending', { name: model.busy.name }) : t('office.loading')}
             </p>
           )}
           <VersionProofs version={current} model={model} actions={actions} editable={held === null} />
           {earlierOf(data).map((version) => (
             <Disclosure key={version.versionId} summary={`${t('office.versionHead', { revision: version.revision })} · ${t(`office.versionStatus.${version.status}`)}`} open={version.accepted !== null}>
-              <div className="fw-qp-stack">
+              <div className="fw-qproof-stack">
                 <VersionProofs version={version} model={model} actions={actions} editable={false} />
               </div>
             </Disclosure>
@@ -118,11 +118,11 @@ function VersionProofs({ version, model, actions, editable }: { version: ProofVe
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
   return (
-    <div className="fw-qp-stack">
+    <div className="fw-qproof-stack">
       {version.proofs.length === 0 ? (
-        <p className="fw-q-hint">{t(version.current && version.sentAt === null ? 'office.none' : 'office.noneSent')}</p>
+        <p className="fw-quo-hint">{t(version.current && version.sentAt === null ? 'office.none' : 'office.noneSent')}</p>
       ) : (
-        <ul className="fw-qp-list" aria-label={t('office.versionHead', { revision: version.revision })}>
+        <ul className="fw-qproof-list" aria-label={t('office.versionHead', { revision: version.revision })}>
           {version.proofs.map((proof) => (
             <li key={proof.seriesId}>
               <ProofRow proof={proof} editable={editable} busy={model.busy !== null} actions={actions} place={place} />
@@ -131,17 +131,17 @@ function VersionProofs({ version, model, actions, editable }: { version: ProofVe
         </ul>
       )}
       {version.accepted && (
-        <section className="fw-qp-accepted" aria-label={t('office.accepted.title', { revision: version.revision })}>
-          <h3 className="fw-qp-h3">{t('office.accepted.title', { revision: version.revision })}</h3>
-          <p className="fw-q-hint">{t('office.accepted.by', { name: version.accepted.signerName ?? '—', at: formatDateTime(version.accepted.acceptedAt, place) })}</p>
+        <section className="fw-qproof-accepted" aria-label={t('office.accepted.title', { revision: version.revision })}>
+          <h3 className="fw-qproof-h3">{t('office.accepted.title', { revision: version.revision })}</h3>
+          <p className="fw-quo-hint">{t('office.accepted.by', { name: version.accepted.signerName ?? '—', at: formatDateTime(version.accepted.acceptedAt, place) })}</p>
           {version.accepted.proofs.length === 0 ? (
-            <p className="fw-q-hint">{t('office.accepted.none')}</p>
+            <p className="fw-quo-hint">{t('office.accepted.none')}</p>
           ) : (
             <SummaryTable
               label={t('office.accepted.title', { revision: version.revision })}
               columns={[t('office.accepted.name'), t('office.accepted.version'), t('office.accepted.code'), t('office.accepted.size')]}
               align={['left', 'right', 'left', 'right']}
-              rows={version.accepted.proofs.map((proof) => ({ id: proof.fileId, cells: [proof.name, String(proof.versionNo), <code key="c" className="fw-qp-code">{proof.sha256}</code>, sizeOf(proof.sizeBytes, locale)] }))}
+              rows={version.accepted.proofs.map((proof) => ({ id: proof.fileId, cells: [proof.name, String(proof.versionNo), <code key="c" className="fw-qproof-code">{proof.sha256}</code>, sizeOf(proof.sizeBytes, locale)] }))}
               stackOnPhone
             />
           )}
@@ -166,13 +166,13 @@ function ProofRow({ proof, editable, busy, actions, place }: { proof: QuoteProof
       size={proof.sizeBytes}
       tone={proof.state === 'REFUSED' ? 'danger' : 'neutral'}
       status={
-        <span className="fw-qp-status">
+        <span className="fw-qproof-status">
           <Pill tone={STATE_TONE[proof.state]}>{t(`office.state.${proof.state}`)}</Pill>
           <Tag tone="neutral">{t('office.fileVersion', { n: proof.versionNo })}</Tag>
           {proof.sourceFileId && <Tag tone="neutral">{t('office.copied')}</Tag>}
           <span>{proof.sharedWithCustomer ? t('office.shared') : t('office.notShared')}</span>
           <span>{added}</span>
-          <code className="fw-qp-code">{t('office.code', { code: codeOf(proof.sha256) })}</code>
+          <code className="fw-qproof-code">{t('office.code', { code: codeOf(proof.sha256) })}</code>
           {proof.state !== 'READY' && <span>{t(`office.stateHint.${proof.state}`)}</span>}
         </span>
       }
@@ -226,7 +226,7 @@ function RemoveDialog({ model, actions }: { model: ProofsPanelModel; actions?: P
         </>
       }
     >
-      <p className="fw-q-hint">{t('office.removeConfirm.body')}</p>
+      <p className="fw-quo-hint">{t('office.removeConfirm.body')}</p>
     </Modal>
   )
 }

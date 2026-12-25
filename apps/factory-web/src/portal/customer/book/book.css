@@ -5,7 +5,7 @@
  * (as the portal Home's tiles: the DS has no "solid" step). The page fills the portal's main area (no max-width of its own).
  */
 
-.fw-bk-page {
+.fw-book-page {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-16);
@@ -13,20 +13,20 @@
 }
 
 /* ── tones ── */
-.fw-bk-tone-slate { --fw-bk-bg: var(--nds-grid-tone-slate-bg); --fw-bk-fg: var(--nds-grid-tone-slate-fg); --fw-bk-rule: var(--nds-grid-tone-slate-rule); }
-.fw-bk-tone-red { --fw-bk-bg: var(--nds-grid-tone-red-bg); --fw-bk-fg: var(--nds-grid-tone-red-fg); --fw-bk-rule: var(--nds-grid-tone-red-rule); }
-.fw-bk-tone-yellow { --fw-bk-bg: var(--nds-grid-tone-yellow-bg); --fw-bk-fg: var(--nds-grid-tone-yellow-fg); --fw-bk-rule: var(--nds-grid-tone-yellow-rule); }
-.fw-bk-tone-emerald { --fw-bk-bg: var(--nds-grid-tone-emerald-bg); --fw-bk-fg: var(--nds-grid-tone-emerald-fg); --fw-bk-rule: var(--nds-grid-tone-emerald-rule); }
-.fw-bk-tone-blue { --fw-bk-bg: var(--nds-grid-tone-blue-bg); --fw-bk-fg: var(--nds-grid-tone-blue-fg); --fw-bk-rule: var(--nds-grid-tone-blue-rule); }
-.fw-bk-tone-violet { --fw-bk-bg: var(--nds-grid-tone-violet-bg); --fw-bk-fg: var(--nds-grid-tone-violet-fg); --fw-bk-rule: var(--nds-grid-tone-violet-rule); }
-.fw-bk-tone-orange { --fw-bk-bg: var(--nds-grid-tone-orange-bg); --fw-bk-fg: var(--nds-grid-tone-orange-fg); --fw-bk-rule: var(--nds-grid-tone-orange-rule); }
-.fw-bk-tone-cyan { --fw-bk-bg: var(--nds-grid-tone-cyan-bg); --fw-bk-fg: var(--nds-grid-tone-cyan-fg); --fw-bk-rule: var(--nds-grid-tone-cyan-rule); }
-[class*='fw-bk-tone-'] {
+.fw-book-tone-slate { --fw-bk-bg: var(--nds-grid-tone-slate-bg); --fw-bk-fg: var(--nds-grid-tone-slate-fg); --fw-bk-rule: var(--nds-grid-tone-slate-rule); }
+.fw-book-tone-red { --fw-bk-bg: var(--nds-grid-tone-red-bg); --fw-bk-fg: var(--nds-grid-tone-red-fg); --fw-bk-rule: var(--nds-grid-tone-red-rule); }
+.fw-book-tone-yellow { --fw-bk-bg: var(--nds-grid-tone-yellow-bg); --fw-bk-fg: var(--nds-grid-tone-yellow-fg); --fw-bk-rule: var(--nds-grid-tone-yellow-rule); }
+.fw-book-tone-emerald { --fw-bk-bg: var(--nds-grid-tone-emerald-bg); --fw-bk-fg: var(--nds-grid-tone-emerald-fg); --fw-bk-rule: var(--nds-grid-tone-emerald-rule); }
+.fw-book-tone-blue { --fw-bk-bg: var(--nds-grid-tone-blue-bg); --fw-bk-fg: var(--nds-grid-tone-blue-fg); --fw-bk-rule: var(--nds-grid-tone-blue-rule); }
+.fw-book-tone-violet { --fw-bk-bg: var(--nds-grid-tone-violet-bg); --fw-bk-fg: var(--nds-grid-tone-violet-fg); --fw-bk-rule: var(--nds-grid-tone-violet-rule); }
+.fw-book-tone-orange { --fw-bk-bg: var(--nds-grid-tone-orange-bg); --fw-bk-fg: var(--nds-grid-tone-orange-fg); --fw-bk-rule: var(--nds-grid-tone-orange-rule); }
+.fw-book-tone-cyan { --fw-bk-bg: var(--nds-grid-tone-cyan-bg); --fw-bk-fg: var(--nds-grid-tone-cyan-fg); --fw-bk-rule: var(--nds-grid-tone-cyan-rule); }
+[class*='fw-book-tone-'] {
   --fw-bk-solid: color-mix(in srgb, var(--fw-bk-fg) 55%, var(--fw-bk-rule));
 }
 
 /* ── the lock note (design `.note.info`) ── */
-.fw-bk-note {
+.fw-book-note {
   display: flex;
   align-items: flex-start;
   gap: var(--nds-space-10);
@@ -37,20 +37,20 @@
   font-size: var(--nds-font-size-sm-plus);
   line-height: 1.4;
 }
-.fw-bk-note > svg {
+.fw-book-note > svg {
   flex: none;
   margin-top: 1px;
 }
-.fw-bk-note p {
+.fw-book-note p {
   margin: 0;
   min-width: 0;
 }
 
 /* ── the grid card ── */
-.fw-bk-room {
+.fw-book-room {
   min-width: 0;
 }
-.fw-bk-count {
+.fw-book-count {
   font-weight: var(--nds-font-weight-bold);
   color: var(--nds-text);
 }
@@ -59,112 +59,112 @@
    fixed 230 px, so "Cercate un nome, un telefono, una città…" (about 244 px of words) was cut after "telefono" at 1280 and 1440 (brand
    and designer). The list frame's rule (list-frame.css gh-b-22): a hint still too long ends in "…"; under 400 px of card the DS gives
    the search its whole line. */
-.fw-bk-card .nds-grid-search {
+.fw-book-card .nds-grid-search {
   flex: 0 1 340px;
 }
-.fw-bk-card .nds-grid-search .nds-field > input {
+.fw-book-card .nds-grid-search .nds-field > input {
   text-overflow: ellipsis;
 }
-.fw-bk-chips {
+.fw-book-chips {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-6);
   min-width: 0;
 }
-.fw-bk-save,
-.fw-bk-lockline,
-.fw-bk-footnote {
+.fw-book-save,
+.fw-book-lockline,
+.fw-book-footnote {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-4);
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
-.fw-bk-save.is-idle,
-.fw-bk-save.is-saved {
+.fw-book-save.is-idle,
+.fw-book-save.is-saved {
   color: var(--nds-success-text);
   font-weight: var(--nds-font-weight-semibold);
 }
-.fw-bk-save.is-refused {
+.fw-book-save.is-refused {
   color: var(--nds-danger-text);
 }
 
 /* the cells */
-.fw-bk-grid .fw-bk-cell {
+.fw-book-grid .fw-book-cell {
   display: flex;
   align-items: center;
   min-width: 0;
 }
-.fw-bk-grid .fw-bk-cell.is-typed {
+.fw-book-grid .fw-book-cell.is-typed {
   padding-inline: var(--nds-space-6);
 }
-.fw-bk-grid .fw-bk-cell.is-num {
+.fw-book-grid .fw-book-cell.is-num {
   justify-content: flex-end;
   font-variant-numeric: tabular-nums;
 }
-.fw-bk-head-num .ag-header-cell-label {
+.fw-book-head-num .ag-header-cell-label {
   justify-content: flex-end;
 }
-.fw-bk-grid .fw-bk-row.is-n,
-.fw-bk-grid .fw-bk-row.is-t {
+.fw-book-grid .fw-book-row.is-n,
+.fw-book-grid .fw-book-row.is-t {
   background: var(--nds-surface-raised);
 }
-.fw-bk-grid .fw-bk-row.is-c {
+.fw-book-grid .fw-book-row.is-c {
   background: var(--nds-surface);
 }
 
-.fw-bk-id {
+.fw-book-id {
   display: flex;
   align-items: center;
   gap: var(--nds-space-8);
   width: 100%;
   min-width: 0;
 }
-.fw-bk-id.is-child {
+.fw-book-id.is-child {
   padding-left: 30px;
 }
-.fw-bk-id .fw-bk-in,
-.fw-bk-id .fw-bk-infield {
+.fw-book-id .fw-book-in,
+.fw-book-id .fw-book-infield {
   flex: 1 1 0;
   min-width: 0;
 }
-.fw-bk-id .nds-select {
+.fw-book-id .nds-select {
   flex: 0 1 auto;
   min-width: 0;
 }
 
 /* a typed field reads as text until it is pointed at (design `.cin`) */
-.fw-bk-grid .fw-bk-infield {
+.fw-book-grid .fw-book-infield {
   width: 100%;
   border-color: transparent;
   background: transparent;
   box-shadow: none;
 }
-.fw-bk-grid .fw-bk-infield:hover {
+.fw-book-grid .fw-book-infield:hover {
   border-color: var(--nds-border);
 }
-.fw-bk-grid .fw-bk-infield:focus-within {
+.fw-book-grid .fw-book-infield:focus-within {
   border-color: var(--nds-primary);
   background: var(--nds-surface);
   box-shadow: 0 0 0 2px var(--nds-primary-soft);
 }
-.fw-bk-in {
+.fw-book-in {
   text-overflow: ellipsis;
 }
-.fw-bk-in.is-strong {
+.fw-book-in.is-strong {
   font-weight: var(--nds-font-weight-bold);
 }
-.fw-bk-num,
-.fw-bk-num-v {
+.fw-book-num,
+.fw-book-num-v {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.fw-bk-grid .fw-bk-num {
+.fw-book-grid .fw-book-num {
   width: 66px;
 }
 
-.fw-bk-rb {
+.fw-book-rb {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -180,33 +180,33 @@
   font-weight: var(--nds-font-weight-bold);
   line-height: 1;
 }
-.fw-bk-rb.is-c {
+.fw-book-rb.is-c {
   background: transparent;
 }
-.fw-bk-rb.is-new {
+.fw-book-rb.is-new {
   border-color: var(--nds-primary);
   background: var(--nds-primary);
   color: var(--nds-text-inverse);
 }
 
-.fw-bk-avb {
+.fw-book-avb {
   display: inline-flex;
   flex: none;
   border-radius: var(--nds-radius-full);
 }
-.fw-bk-avb:focus-visible {
+.fw-book-avb:focus-visible {
   outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
 }
-.fw-bk-pic .fw-ppic {
+.fw-book-pic .fw-ppic {
   width: var(--fw-bk-pic, 30px);
   height: var(--fw-bk-pic, 30px);
 }
-.fw-bk-pic.is-28 { --fw-bk-pic: 28px; }
-.fw-bk-pic.is-30 { --fw-bk-pic: 30px; }
-.fw-bk-pic.is-34 { --fw-bk-pic: 34px; }
-.fw-bk-pic.is-40 { --fw-bk-pic: 40px; }
-.fw-bk-name {
+.fw-book-pic.is-28 { --fw-bk-pic: 28px; }
+.fw-book-pic.is-30 { --fw-bk-pic: 30px; }
+.fw-book-pic.is-34 { --fw-bk-pic: 34px; }
+.fw-book-pic.is-40 { --fw-bk-pic: 40px; }
+.fw-book-name {
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
@@ -214,19 +214,19 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.fw-bk-qtalk {
+.fw-book-qtalk {
   display: inline-flex;
   flex: none;
   align-items: center;
 }
 
 /* the talk links (design `.tk`: WhatsApp filled green, e-mail tinted blue, phone outlined; "not given yet" dashed and faint) */
-.fw-bk-tks {
+.fw-book-tks {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-4);
 }
-.fw-bk-tk {
+.fw-book-tk {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -242,25 +242,25 @@
     transform 0.12s ease,
     box-shadow 0.12s ease;
 }
-a.fw-bk-tk:hover {
+a.fw-book-tk:hover {
   transform: translateY(-1px);
   box-shadow: 0 2px 6px rgb(var(--nds-shadow-rgb) / 0.12);
 }
-a.fw-bk-tk:focus-visible {
+a.fw-book-tk:focus-visible {
   outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
 }
-.fw-bk-tk.is-wa {
+.fw-book-tk.is-wa {
   border-color: var(--nds-success-strong);
   background: var(--nds-success-strong);
   color: var(--nds-text-inverse);
 }
-.fw-bk-tk.is-mail {
+.fw-book-tk.is-mail {
   border-color: transparent;
   background: var(--nds-grid-tone-blue-bg);
   color: var(--nds-grid-tone-blue-fg);
 }
-.fw-bk-tk.is-off {
+.fw-book-tk.is-off {
   /* owr-s3-8 (look C-14): "not given yet" is the plain dashed mark (design `.tk.off`: no WhatsApp green, no e-mail blue) */
   border-color: var(--nds-border);
   border-style: dashed;
@@ -269,48 +269,48 @@ a.fw-bk-tk:focus-visible {
   opacity: 0.35;
 }
 
-.fw-bk-hint,
-.fw-bk-muted,
+.fw-book-hint,
+.fw-book-muted,
 .is-muted {
   color: var(--nds-text-2);
 }
-.fw-bk-hint,
-.fw-bk-small {
+.fw-book-hint,
+.fw-book-small {
   font-size: var(--nds-font-size-sm);
 }
-.fw-bk-small.is-strong,
+.fw-book-small.is-strong,
 .is-strong {
   font-weight: var(--nds-font-weight-bold);
 }
-.fw-bk-text {
+.fw-book-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.fw-bk-addr,
-.fw-bk-icoline {
+.fw-book-addr,
+.fw-book-icoline {
   display: flex;
   align-items: center;
   gap: var(--nds-space-6);
   min-width: 0;
 }
-.fw-bk-addr > svg,
-.fw-bk-icoline > svg {
+.fw-book-addr > svg,
+.fw-book-icoline > svg {
   flex: none;
 }
-.fw-bk-ell {
+.fw-book-ell {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.fw-bk-orders {
+.fw-book-orders {
   display: flex;
   align-items: center;
   gap: var(--nds-space-4);
   min-width: 0;
 }
-.fw-bk-ochip {
+.fw-book-ochip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -324,24 +324,24 @@ a.fw-bk-tk:focus-visible {
   font-weight: var(--nds-font-weight-bold);
   text-decoration: none;
 }
-.fw-bk-ochip .fw-rpic {
+.fw-book-ochip .fw-rpic {
   width: 20px;
   height: 20px;
   border-radius: 4px;
 }
-.fw-bk-door {
+.fw-book-door {
   min-width: 0;
   color: var(--nds-text-link);
   font-weight: var(--nds-font-weight-semibold);
   text-decoration: none;
 }
-.fw-bk-door.is-strong {
+.fw-book-door.is-strong {
   font-weight: var(--nds-font-weight-bold);
 }
-.fw-bk-door:hover {
+.fw-book-door:hover {
   text-decoration: underline;
 }
-.fw-bk-chev {
+.fw-book-chev {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -354,36 +354,36 @@ a.fw-bk-tk:focus-visible {
   color: var(--nds-text-2);
   cursor: pointer;
 }
-.fw-bk-chev:hover {
+.fw-book-chev:hover {
   background: var(--nds-surface-sunken);
 }
-.fw-bk-paysub {
+.fw-book-paysub {
   display: flex;
   align-items: center;
   gap: var(--nds-space-8);
   min-width: 0;
 }
-.fw-bk-paid,
-.fw-bk-payacts {
+.fw-book-paid,
+.fw-book-payacts {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-8);
   min-width: 0;
 }
-.fw-bk-owe {
+.fw-book-owe {
   color: var(--nds-danger-text);
 }
-.fw-bk-over {
+.fw-book-over {
   color: var(--nds-warning-text);
   font-weight: var(--nds-font-weight-bold);
   white-space: nowrap;
 }
-.fw-bk-link {
+.fw-book-link {
   max-width: 100%;
 }
 
 /* the paid flag and its bar (design `.flag`, `.paybar`) */
-.fw-bk-flag {
+.fw-book-flag {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -396,7 +396,7 @@ a.fw-bk-tk:focus-visible {
   font-weight: var(--nds-font-weight-bold);
   white-space: nowrap;
 }
-.fw-bk-bar {
+.fw-book-bar {
   display: inline-block;
   flex: none;
   width: 64px;
@@ -405,7 +405,7 @@ a.fw-bk-tk:focus-visible {
   border-radius: 3px;
   background: var(--nds-border-subtle);
 }
-.fw-bk-bar > i {
+.fw-book-bar > i {
   display: block;
   height: 100%;
   border-radius: 3px;
@@ -413,13 +413,13 @@ a.fw-bk-tk:focus-visible {
 }
 
 /* ── the KPI cards (design `.kpis .kpi`) ── */
-.fw-bk-kpis {
+.fw-book-kpis {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: var(--nds-space-12);
   min-width: 0;
 }
-.fw-bk-kpi {
+.fw-book-kpi {
   display: flex;
   align-items: flex-start;
   gap: var(--nds-space-12);
@@ -434,7 +434,7 @@ a.fw-bk-tk:focus-visible {
     0 2px 8px rgb(var(--nds-shadow-rgb) / 0.04);
   color: var(--nds-text);
 }
-.fw-bk-kic {
+.fw-book-kic {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -445,12 +445,12 @@ a.fw-bk-tk:focus-visible {
   background: var(--fw-bk-bg);
   color: var(--fw-bk-solid);
 }
-.fw-bk-kbody {
+.fw-book-kbody {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
-.fw-bk-kn {
+.fw-book-kn {
   font-size: 26px;
   font-weight: var(--nds-font-weight-bold);
   line-height: 1;
@@ -458,7 +458,7 @@ a.fw-bk-tk:focus-visible {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.fw-bk-kl {
+.fw-book-kl {
   margin-top: 3px;
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
@@ -466,11 +466,11 @@ a.fw-bk-tk:focus-visible {
 }
 
 /* ── phone: one stacked block per customer (design round 36, `data-l`) ── */
-.fw-bk-blocks {
+.fw-book-blocks {
   display: flex;
   flex-direction: column;
 }
-.fw-bk-block {
+.fw-book-block {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-6);
@@ -478,51 +478,51 @@ a.fw-bk-tk:focus-visible {
   padding: var(--nds-space-12);
   border-top: 1px solid var(--nds-border-subtle);
 }
-.fw-bk-block.is-new {
+.fw-book-block.is-new {
   flex-direction: row;
   align-items: center;
   gap: var(--nds-space-8);
   background: var(--nds-surface-raised);
 }
-.fw-bk-block.is-empty {
+.fw-book-block.is-empty {
   color: var(--nds-text-2);
 }
-.fw-bk-block.is-total {
+.fw-book-block.is-total {
   border-top: 2px solid var(--nds-border-strong);
 }
-.fw-bk-bl-head {
+.fw-book-bl-head {
   display: flex;
   align-items: center;
   gap: var(--nds-space-8);
   min-width: 0;
 }
-.fw-bk-bl-head .fw-bk-infield {
+.fw-book-bl-head .fw-book-infield {
   flex: 1 1 0;
   min-width: 0;
 }
-.fw-bk-bl-row {
+.fw-book-bl-row {
   display: flex;
   align-items: center;
   gap: var(--nds-space-8);
   min-height: 46px;
   min-width: 0;
 }
-.fw-bk-bl-row > :last-child {
+.fw-book-bl-row > :last-child {
   flex: 1 1 0;
   min-width: 0;
 }
-.fw-bk-bl-k {
+.fw-book-bl-k {
   flex: 0 0 108px;
   color: var(--nds-text-2);
   font-size: 11.5px;
   font-weight: var(--nds-font-weight-semibold);
 }
-.fw-bk-bl-acts {
+.fw-book-bl-acts {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-8);
 }
-.fw-bk-bl-child {
+.fw-book-bl-child {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-6);
@@ -530,41 +530,41 @@ a.fw-bk-tk:focus-visible {
   padding-top: var(--nds-space-10);
   border-top: 1px solid var(--nds-border-subtle);
 }
-.fw-bk-bl-child.is-link {
+.fw-book-bl-child.is-link {
   flex-direction: row;
   align-items: center;
   gap: var(--nds-space-8);
 }
-.fw-bk-blocks .fw-bk-tk,
-.fw-bk-blocks .fw-bk-chev {
+.fw-book-blocks .fw-book-tk,
+.fw-book-blocks .fw-book-chev {
   width: 44px;
   height: 44px;
 }
-.fw-bk-blocks .nds-btn.sm,
-.fw-bk-blocks .fw-bk-ochip {
+.fw-book-blocks .nds-btn.sm,
+.fw-book-blocks .fw-book-ochip {
   min-height: 44px;
 }
 
 /* ── the windows (design payModal / payOffModal / askModal: 520 wide; a sheet on a phone) — owr-s3-13: the 520 is the window frame's
    `width={520}` (lib/window-shell/window-width.css, from 720 px), no width rule of the book's own ── */
-.fw-bk-mtitle {
+.fw-book-mtitle {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-12);
   min-width: 0;
 }
-.fw-bk-mtitle-t {
+.fw-book-mtitle-t {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
-.fw-bk-mtitle-t small {
+.fw-book-mtitle-t small {
   /* owr-s3-8c (BASE owr-b-11's note; design `.msub`): 12.5px, 500 */
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm-plus);
   font-weight: var(--nds-font-weight-medium);
 }
-.fw-bk-micon {
+.fw-book-micon {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -575,17 +575,17 @@ a.fw-bk-tk:focus-visible {
   background: var(--fw-bk-bg);
   color: var(--fw-bk-solid);
 }
-.fw-bk-ask {
+.fw-book-ask {
   margin: 0;
   color: var(--nds-text-2);
 }
-.fw-bk-winbody {
+.fw-book-winbody {
   /* owr-s3-8c (BASE owr-b-11's note; design `.mbody` gap 14) */
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-14);
 }
-.fw-bk-money {
+.fw-book-money {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--nds-space-12);
@@ -595,34 +595,34 @@ a.fw-bk-tk:focus-visible {
   border-radius: var(--nds-radius-xl);
   background: var(--nds-surface-raised);
 }
-.fw-bk-money.is-three {
+.fw-book-money.is-three {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.fw-bk-money-k {
+.fw-book-money-k {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-semibold);
 }
-.fw-bk-money-v {
+.fw-book-money-v {
   font-size: 1.35em;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.fw-bk-money .is-owe .fw-bk-money-v {
+.fw-book-money .is-owe .fw-book-money-v {
   color: var(--nds-danger-text);
 }
-.fw-bk-choices {
+.fw-book-choices {
   display: grid;
   gap: var(--nds-space-8);
 }
-.fw-bk-choice {
+.fw-book-choice {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-8);
   font-weight: var(--nds-font-weight-bold);
 }
-.fw-bk-warn {
+.fw-book-warn {
   display: flex;
   align-items: flex-start;
   gap: var(--nds-space-6);
@@ -634,51 +634,51 @@ a.fw-bk-tk:focus-visible {
   color: var(--nds-warning-text);
   font-weight: var(--nds-font-weight-medium);
 }
-.fw-bk-warn > svg {
+.fw-book-warn > svg {
   flex: none;
   margin-top: 1px;
 }
-.fw-bk-field {
+.fw-book-field {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-6);
 }
-.fw-bk-field-k {
+.fw-book-field-k {
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-semibold);
 }
-.fw-bk-grid2 {
+.fw-book-grid2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--nds-space-12);
 }
-.fw-bk-refused {
+.fw-book-refused {
   margin: 0;
   color: var(--nds-danger-text);
   font-size: var(--nds-font-size-sm);
 }
 
 /* ── the acceptance card ── */
-.fw-bk-accept-body {
+.fw-book-accept-body {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   max-width: 720px;
 }
-.fw-bk-accept-body p {
+.fw-book-accept-body p {
   margin: 0;
 }
-.fw-bk-accept-head {
+.fw-book-accept-head {
   display: flex;
   align-items: center;
   gap: var(--nds-space-12);
 }
-.fw-bk-accept-h {
+.fw-book-accept-h {
   margin: 0;
   font-size: 17px;
   font-weight: var(--nds-font-weight-semibold);
 }
-.fw-bk-accept-text {
+.fw-book-accept-text {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-6);
@@ -687,115 +687,115 @@ a.fw-bk-tk:focus-visible {
   border-radius: var(--nds-radius-lg);
   background: var(--nds-surface-raised);
 }
-.fw-bk-accept-texthead {
+.fw-book-accept-texthead {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-8);
 }
-.fw-bk-accept-foot {
+.fw-book-accept-foot {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-8);
 }
 
-.fw-bk-reading {
+.fw-book-reading {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-6);
 }
 
 @media (max-width: 719px) {
-  .fw-bk-kpis {
+  .fw-book-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .fw-bk-kpi {
+  .fw-book-kpi {
     padding: var(--nds-space-12);
     gap: var(--nds-space-10);
   }
-  .fw-bk-grid2,
-  .fw-bk-money {
+  .fw-book-grid2,
+  .fw-book-money {
     grid-template-columns: 1fr 1fr;
   }
-  .fw-bk-grid2 {
+  .fw-book-grid2 {
     grid-template-columns: 1fr;
   }
 }
 
 /* ── owr-s3-3: the brand customer page (design rec.js ccBody; v2.css `.recpage`, `.cc-ord`, `.cc-log`, `.cc-row`, `.ledger`) ── */
-.fw-bk-rec {
+.fw-book-rec {
   gap: var(--nds-space-14);
 }
-.fw-bk-tabs {
+.fw-book-tabs {
   min-width: 0;
   border-bottom: 1px solid var(--nds-border-subtle);
 }
-.fw-bk-tabdot {
+.fw-book-tabdot {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
-.fw-bk-tabdot > i {
+.fw-book-tabdot > i {
   display: inline-block;
   width: 7px;
   height: 7px;
   border-radius: var(--nds-radius-full);
   background: var(--nds-grid-tone-yellow-fg);
 }
-.fw-bk-tabbody {
+.fw-book-tabbody {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-14);
   min-width: 0;
 }
 /* two columns, each from the top (a short card is never stretched); one column in a narrow room (design secFlow) */
-.fw-bk-flow {
+.fw-book-flow {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--nds-space-14);
   align-items: start;
 }
 @media (max-width: 900px) {
-  .fw-bk-flow {
+  .fw-book-flow {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-.fw-bk-money-flag {
+.fw-book-money-flag {
   display: grid;
   gap: var(--nds-space-8);
   justify-items: start;
 }
-.fw-bk-money-v.is-sm {
+.fw-book-money-v.is-sm {
   font-size: 1em;
   font-weight: var(--nds-font-weight-bold);
 }
-.fw-bk-kv {
+.fw-book-kv {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--nds-space-10) var(--nds-space-16);
   margin: 0;
 }
-.fw-bk-kv > div {
+.fw-book-kv > div {
   min-width: 0;
 }
-.fw-bk-kv > div.is-wide {
+.fw-book-kv > div.is-wide {
   grid-column: 1 / -1;
 }
-.fw-bk-kv dt {
+.fw-book-kv dt {
   color: var(--nds-text-2);
   font-size: 11px;
   font-weight: var(--nds-font-weight-bold);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-.fw-bk-kv dd {
+.fw-book-kv dd {
   margin: 2px 0 0;
   font-size: var(--nds-font-size-md);
   font-weight: var(--nds-font-weight-medium);
   overflow-wrap: anywhere;
 }
-.fw-bk-reqrow,
-.fw-bk-linkrow {
+.fw-book-reqrow,
+.fw-book-linkrow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -807,22 +807,22 @@ a.fw-bk-tk:focus-visible {
   color: var(--nds-text);
   text-decoration: none;
 }
-.fw-bk-reqrow + .fw-bk-reqrow,
-.fw-bk-linkrow + .fw-bk-linkrow {
+.fw-book-reqrow + .fw-book-reqrow,
+.fw-book-linkrow + .fw-book-linkrow {
   margin-top: var(--nds-space-8);
 }
-a.fw-bk-linkrow:hover {
+a.fw-book-linkrow:hover {
   background: var(--nds-surface-hover);
 }
-.fw-bk-reqrow-t,
-.fw-bk-linkrow-t {
+.fw-book-reqrow-t,
+.fw-book-linkrow-t {
   display: flex;
   flex: 1 1 190px;
   flex-direction: column;
   min-width: 0;
 }
-.fw-bk-reqrow-t small,
-.fw-bk-linkrow-t small {
+.fw-book-reqrow-t small,
+.fw-book-linkrow-t small {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -830,7 +830,7 @@ a.fw-bk-linkrow:hover {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
-.fw-bk-log {
+.fw-book-log {
   display: grid;
   grid-template-columns: 120px minmax(0, 1fr) minmax(0, 1.4fr) auto;
   gap: var(--nds-space-10);
@@ -838,7 +838,7 @@ a.fw-bk-linkrow:hover {
   padding: 6px 0;
   border-bottom: 1px solid var(--nds-border-subtle);
 }
-.fw-bk-ord {
+.fw-book-ord {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -846,31 +846,31 @@ a.fw-bk-linkrow:hover {
   padding: var(--nds-space-10) 0;
   border-bottom: 1px solid var(--nds-border-subtle);
 }
-.fw-bk-ord:last-child {
+.fw-book-ord:last-child {
   border-bottom: 0;
 }
-.fw-bk-ord-t {
+.fw-book-ord-t {
   display: flex;
   flex: 1 1 220px;
   flex-direction: column;
   gap: 3px;
   min-width: 0;
 }
-.fw-bk-ord-sub {
+.fw-book-ord-sub {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-8);
 }
-.fw-bk-sale .fw-bk-infield {
+.fw-book-sale .fw-book-infield {
   width: 96px;
 }
-.fw-bk-ledger {
+.fw-book-ledger {
   width: 100%;
   border-collapse: collapse;
   font-size: var(--nds-font-size-sm-plus);
 }
-.fw-bk-ledger th {
+.fw-book-ledger th {
   padding: var(--nds-space-6) var(--nds-space-8);
   border-bottom: 1px solid var(--nds-border);
   color: var(--nds-text-2);
@@ -878,39 +878,39 @@ a.fw-bk-linkrow:hover {
   font-weight: var(--nds-font-weight-semibold);
   text-align: left;
 }
-.fw-bk-ledger td {
+.fw-book-ledger td {
   padding: var(--nds-space-8);
   border-bottom: 1px solid var(--nds-border-subtle);
 }
-.fw-bk-ledger .is-num {
+.fw-book-ledger .is-num {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.fw-bk-lacts {
+.fw-book-lacts {
   text-align: right;
   white-space: nowrap;
 }
-.fw-bk-cc-row {
+.fw-book-cc-row {
   display: grid;
   gap: var(--nds-space-6);
   align-items: center;
   padding: var(--nds-space-4) 0;
 }
-.fw-bk-cc-row.is-c4 {
+.fw-book-cc-row.is-c4 {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1.2fr) auto;
 }
-.fw-bk-cc-row.is-a5 {
+.fw-book-cc-row.is-a5 {
   grid-template-columns: minmax(0, 0.6fr) minmax(0, 1.4fr) minmax(0, 0.5fr) minmax(0, 0.9fr) minmax(0, 0.8fr) auto;
 }
-.fw-bk-cc-row.is-l3 {
+.fw-book-cc-row.is-l3 {
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
 }
-.fw-bk-tk.is-link {
+.fw-book-tk.is-link {
   border-color: transparent;
   background: var(--nds-grid-tone-violet-bg);
   color: var(--nds-grid-tone-violet-fg);
 }
-.fw-bk-recfoot {
+.fw-book-recfoot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -918,50 +918,50 @@ a.fw-bk-linkrow:hover {
   padding: var(--nds-space-4) var(--nds-space-4) var(--nds-space-16);
 }
 @media (max-width: 719px) {
-  .fw-bk-cc-row.is-c4,
-  .fw-bk-cc-row.is-a5,
-  .fw-bk-cc-row.is-l3 {
+  .fw-book-cc-row.is-c4,
+  .fw-book-cc-row.is-a5,
+  .fw-book-cc-row.is-l3 {
     grid-template-columns: minmax(0, 1fr);
     padding: var(--nds-space-8) 0;
     border-bottom: 1px solid var(--nds-border-subtle);
   }
-  .fw-bk-log {
+  .fw-book-log {
     grid-template-columns: minmax(0, 1fr);
     gap: 2px;
   }
   /* the payments table: one small card a row, the name of each field before it (design `.qstk` + data-l) */
-  .fw-bk-ledger thead {
+  .fw-book-ledger thead {
     display: none;
   }
-  .fw-bk-ledger,
-  .fw-bk-ledger tbody,
-  .fw-bk-ledger tr,
-  .fw-bk-ledger td {
+  .fw-book-ledger,
+  .fw-book-ledger tbody,
+  .fw-book-ledger tr,
+  .fw-book-ledger td {
     display: block;
   }
-  .fw-bk-ledger tr {
+  .fw-book-ledger tr {
     padding: var(--nds-space-8) 0;
     border-bottom: 1px solid var(--nds-border-subtle);
   }
-  .fw-bk-ledger td {
+  .fw-book-ledger td {
     display: flex;
     gap: var(--nds-space-8);
     padding: 2px 0;
     border: 0;
     text-align: left;
   }
-  .fw-bk-ledger td[data-l]::before {
+  .fw-book-ledger td[data-l]::before {
     content: attr(data-l);
     flex: 0 0 96px;
     color: var(--nds-text-2);
     font-size: 11.5px;
     font-weight: var(--nds-font-weight-semibold);
   }
-  .fw-bk-ledger .is-num {
+  .fw-book-ledger .is-num {
     text-align: left;
   }
-  .fw-bk-recfoot .nds-btn,
-  .fw-bk-ord .nds-btn {
+  .fw-book-recfoot .nds-btn,
+  .fw-book-ord .nds-btn {
     min-height: 44px;
   }
 }
@@ -970,7 +970,7 @@ a.fw-bk-linkrow:hover {
 
 /* the strip row: the group's tint over a 2px rule in the group's solid step (design `.sheet thead tr.strip th`); the column names under
    it stay plain (the grids no longer give them the group classes) */
-.fw-bk-card .fw-bk-grid .ag-header-group-cell.nds-ag-head-tone {
+.fw-book-card .fw-book-grid .ag-header-group-cell.nds-ag-head-tone {
   box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--nds-ag-tone-fg) 55%, var(--nds-ag-tone-rule));
   font-size: var(--nds-font-size-xs);
   letter-spacing: 0.05em;
@@ -978,20 +978,20 @@ a.fw-bk-linkrow:hover {
 }
 
 /* money at the right of its cell (design `td.num`); the AG cell holds a wrapper and a value box */
-.fw-bk-grid .fw-bk-cell.is-num .ag-cell-wrapper,
-.fw-bk-grid .fw-bk-cell.is-num .ag-cell-value {
+.fw-book-grid .fw-book-cell.is-num .ag-cell-wrapper,
+.fw-book-grid .fw-book-cell.is-num .ag-cell-value {
   display: flex;
   justify-content: flex-end;
   width: 100%;
   min-width: 0;
 }
 /* "You sell it for": a framed field at the start of the Sold cell (design `.pin2 .cin`, 66 wide in Payments) */
-.fw-bk-grid .fw-bk-cell.is-num .fw-bk-pin2 {
+.fw-book-grid .fw-book-cell.is-num .fw-book-pin2 {
   display: flex;
   justify-content: flex-start;
   width: 100%;
 }
-.fw-bk-grid .fw-bk-pin2 .fw-bk-infield {
+.fw-book-grid .fw-book-pin2 .fw-book-infield {
   width: auto;
   border-color: var(--nds-border);
   background: var(--nds-surface);
@@ -999,31 +999,31 @@ a.fw-bk-linkrow:hover {
 
 /* the kind in the first column reads as words until it is pointed at (design `.sheet.cc select.cin`: no frame, 12px, the second text);
    owr-s3-8c (look C-5): the kind only — "Link an order…" keeps its frame and its width (design `select.cin[data-cclink]`) */
-.fw-bk-grid .fw-bk-id .nds-select select.fw-bk-kind {
+.fw-book-grid .fw-book-id .nds-select select.fw-book-kind {
   max-width: 92px;
   border-color: transparent;
   background-color: transparent;
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
-.fw-bk-grid .fw-bk-id .nds-select select.fw-bk-kind:hover {
+.fw-book-grid .fw-book-id .nds-select select.fw-book-kind:hover {
   border-color: var(--nds-border);
 }
 
 /* the first row's words are the field's hint (design `.cin` placeholder, 600) */
-.fw-bk-id.is-new .fw-bk-in::placeholder {
+.fw-book-id.is-new .fw-book-in::placeholder {
   color: var(--nds-text-2);
   font-weight: var(--nds-font-weight-semibold);
 }
 
 /* the foot's count: small, the second text (design `.sheetfoot`, 12.5px) */
-.fw-bk-footcount {
+.fw-book-footcount {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm-plus);
 }
 
 /* the selection's band under the bar (design `.bulkbar`, `.bulkn`, `.bulksel`) */
-.fw-bk-bulkbar {
+.fw-book-bulkbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1032,7 +1032,7 @@ a.fw-bk-linkrow:hover {
   border-block: 1px solid var(--nds-primary);
   background: var(--nds-primary-soft);
 }
-.fw-bk-bulkn {
+.fw-book-bulkn {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-6);
@@ -1040,15 +1040,15 @@ a.fw-bk-linkrow:hover {
   color: var(--nds-primary);
   font-weight: 800;
 }
-.fw-bk-grow {
+.fw-book-grow {
   flex: 1 1 auto;
 }
-.fw-bk-bulksel {
+.fw-book-bulksel {
   max-width: 210px;
 }
 
 /* the windows' choices: the icon tile at the left, the round mark at the right (design `.choice`, `.ch-i`, `.ch-t`, `.ch-r`) */
-.fw-bk-choices .nds-radiocard {
+.fw-book-choices .nds-radiocard {
   position: relative;
   align-items: center;
   gap: var(--nds-space-12);
@@ -1057,26 +1057,26 @@ a.fw-bk-linkrow:hover {
   border-width: 1.5px;
   border-radius: var(--nds-radius-xl);
 }
-.fw-bk-choices .nds-radiocard input {
+.fw-book-choices .nds-radiocard input {
   order: 2;
   flex: none;
   width: 20px;
   height: 20px;
   margin: 0 0 0 auto;
 }
-.fw-bk-choices .nds-radiocard .rc-body {
+.fw-book-choices .nds-radiocard .rc-body {
   flex: 1 1 auto;
   min-width: 0;
 }
-.fw-bk-choices .nds-radiocard .rc-title {
+.fw-book-choices .nds-radiocard .rc-title {
   font-size: var(--nds-font-size-md);
   font-weight: var(--nds-font-weight-bold);
 }
-.fw-bk-choices .nds-radiocard .rc-desc {
+.fw-book-choices .nds-radiocard .rc-desc {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm-plus);
 }
-.fw-bk-chi {
+.fw-book-chi {
   position: absolute;
   top: 50%;
   left: var(--nds-space-14);
@@ -1090,75 +1090,75 @@ a.fw-bk-linkrow:hover {
   background: var(--nds-surface-sunken);
   color: var(--nds-text);
 }
-.fw-bk-choices .nds-radiocard.on .fw-bk-chi {
+.fw-book-choices .nds-radiocard.on .fw-book-chi {
   background: var(--nds-primary);
   color: var(--nds-text-inverse);
 }
 
 /* the amount: typed big and bold from the left, 190 wide, 46 high (design `.amt`, `.amt .inp`) */
-.fw-bk-amtwrap .af {
+.fw-book-amtwrap .af {
   color: var(--nds-text);
   font-size: 20px;
   font-weight: var(--nds-font-weight-bold);
 }
-.fw-bk-amt {
+.fw-book-amt {
   width: 190px;
   max-width: 100%;
   min-height: 46px;
 }
-.fw-bk-amt .fw-bk-amt-in {
+.fw-book-amt .fw-book-amt-in {
   font-size: 20px;
   font-weight: var(--nds-font-weight-bold);
   text-align: left;
 }
 
 /* the date 170 wide, the note the rest (design `.mgrid2`); "How was it paid?" chips 34 high (design `.mfield .pchip`) */
-.fw-bk-grid2.is-date {
+.fw-book-grid2.is-date {
   grid-template-columns: 170px minmax(0, 1fr);
 }
-.fw-bk-win .fw-bk-chips .nds-fchip {
+.fw-book-win .fw-book-chips .nds-fchip {
   height: 34px;
   padding: 0 13px;
   font-size: var(--nds-font-size-sm-plus);
 }
 
 /* People & addresses: the typed fields 34 high, in the section's own size (design `.cc-row .cin`: font inherit) */
-.fw-bk-cc-row .nds-field {
+.fw-book-cc-row .nds-field {
   min-height: 34px;
 }
-.fw-bk-cc-row .nds-field input {
+.fw-book-cc-row .nds-field input {
   font-size: var(--nds-font-size-md-minus);
 }
 
 /* What changed: the day and time 96 wide, the line in the body's size (design `.cc-log`) */
-.fw-bk-log {
+.fw-book-log {
   grid-template-columns: 96px minmax(0, 1fr) minmax(0, 1.4fr) auto;
   font-size: var(--nds-font-size-base);
 }
 
 @media (max-width: 719px) {
-  .fw-bk-grid2.is-date {
+  .fw-book-grid2.is-date {
     grid-template-columns: minmax(0, 1fr);
   }
-  .fw-bk-log {
+  .fw-book-log {
     grid-template-columns: minmax(0, 1fr);
   }
-  .fw-bk-win .fw-bk-chips .nds-fchip {
+  .fw-book-win .fw-book-chips .nds-fchip {
     height: 44px;
     border-radius: 22px;
   }
 }
 
 /* ── owr-s3-8b: the customer page's face in the band (PortalBand.face; design rec.js ccBand, v2.css `.band .ref`, `.tk`) ── */
-.fw-bk-bandref {
+.fw-book-bandref {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm-plus);
   white-space: nowrap;
 }
-.fw-pband-actions > .fw-bk-tks {
+.fw-pband-actions > .fw-book-tks {
   gap: var(--nds-space-6);
 }
-.fw-pband-actions > .fw-bk-tks .fw-bk-tk {
+.fw-pband-actions > .fw-book-tks .fw-book-tk {
   width: 30px;
   height: 30px;
 }
@@ -1166,16 +1166,16 @@ a.fw-bk-linkrow:hover {
 /* ── owr-s3-8c: the re-shoot on main f82b458742 (LF2/look/S3.md) ── */
 
 /* the grids' text is the design's 13px (`table.sheet{font-size:13px}`), typed cells too; a faint line between cells (`.sheet td`) */
-.fw-bk-grid .ag-cell {
+.fw-book-grid .ag-cell {
   border-right-color: var(--nds-border-subtle);
   font-size: var(--nds-font-size-base);
 }
-.fw-bk-grid .nds-field.xs > input {
+.fw-book-grid .nds-field.xs > input {
   font-size: var(--nds-font-size-base);
 }
 
 /* the phone's first block: the typed name takes the row's width, 44 high (design round 36 phone `table.sheet.cc .cin{height:42px}`, C-19) */
-.fw-bk-block.is-new .fw-bk-infield {
+.fw-book-block.is-new .fw-book-infield {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 44px;
@@ -1183,10 +1183,10 @@ a.fw-bk-linkrow:hover {
 
 @media (max-width: 719px) {
   /* a tab's answer line on a phone: "Link an order…" takes the line's width (design phone answerLine `.sel`) */
-  .fw-bk-tabbody .fw-sec-ans-d:has(.nds-select) {
+  .fw-book-tabbody .fw-sec-ans-d:has(.nds-select) {
     flex: 1 1 100%;
   }
-  .fw-bk-tabbody .fw-sec-ans-d .nds-select {
+  .fw-book-tabbody .fw-sec-ans-d .nds-select {
     width: 100%;
   }
 }
@@ -1195,51 +1195,51 @@ a.fw-bk-linkrow:hover {
 
 /* the windows' choices and money strip in the design's measure (`.ch-t b` 16px, line height 1.45; `.cc-money .k/.v`): the payment
    window 566, the change 483, the take-out 343 (C-6, C-7, C-15, C-16) */
-.fw-bk-choices .nds-radiocard .rc-title {
+.fw-book-choices .nds-radiocard .rc-title {
   font-size: 16px;
   line-height: 1.45;
 }
-.fw-bk-choices .nds-radiocard .rc-desc {
+.fw-book-choices .nds-radiocard .rc-desc {
   line-height: 1.45;
 }
-.fw-bk-choices .nds-radiocard .rc-body {
+.fw-book-choices .nds-radiocard .rc-body {
   gap: 1px;
 }
-.fw-bk-money-k,
-.fw-bk-money-v {
+.fw-book-money-k,
+.fw-book-money-v {
   line-height: 1.45;
 }
 
 /* the kind takes the design's room (`.sheet.cc select.cin{padding:0 4px}`), so the name keeps its letters (C-1, C-9) */
-.fw-bk-grid .fw-bk-id .nds-select select.fw-bk-kind {
+.fw-book-grid .fw-book-id .nds-select select.fw-book-kind {
   padding-inline: 4px 20px;
 }
 
 /* People & addresses on a phone: two fields a line (design `@media (max-width:820px){ .cc-row.c4,.cc-row.a5,.cc-row.l3{1fr 1fr} }`, C-14) */
 @media (max-width: 820px) {
-  .fw-bk-cc-row.is-c4,
-  .fw-bk-cc-row.is-a5,
-  .fw-bk-cc-row.is-l3 {
+  .fw-book-cc-row.is-c4,
+  .fw-book-cc-row.is-a5,
+  .fw-book-cc-row.is-l3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 /* ── owr-s3-8e: the chosen card's tint (design `.choice[aria-pressed="true"]{background:var(--nds-primary-soft)}`, the portal's teal;
    the DS card's own wash is the blue one; C-6, C-7, C-21) ── */
-.fw-bk-choices .nds-radiocard.on {
+.fw-book-choices .nds-radiocard.on {
   background: var(--nds-primary-soft);
 }
 /* the window's date and note fields 40 high (design `.mfield .inp{min-height:40px}`; C-6, C-7, C-16) */
-.fw-bk-win .fw-bk-grid2 .nds-field {
+.fw-book-win .fw-book-grid2 .nds-field {
   min-height: 40px;
 }
 
 /* ── owr-s3-8f: the last re-shoot (main 8307af87c4; C-6, C-7, C-16) ── */
 /* the warning above what is open in the field's size (design `.mfield` 12.5px → `.paywarn`) */
-.fw-bk-win .fw-bk-warn {
+.fw-book-win .fw-book-warn {
   font-size: var(--nds-font-size-sm-plus);
 }
 /* the date 40 high like the note beside it (design `.mfield .inp{min-height:40px}`; the DS date field is a button) */
-.fw-bk-win .fw-bk-grid2 .nds-datefield .nds-listbox-btn {
+.fw-book-win .fw-book-grid2 .nds-datefield .nds-listbox-btn {
   min-height: 40px;
 }

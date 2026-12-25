@@ -1,26 +1,26 @@
 /* "Send pieces…" and what left our warehouse (`fw-spc-`): layout only, DS tokens only; the window uses the parts of "Pack…" (`fw-pww-`). */
-.fw-spc-h {
+.fw-sendpc-h {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--nds-space-8);
 }
-.fw-spc-list {
+.fw-sendpc-list {
   max-height: 260px;
   overflow: auto;
 }
 /* The count keeps its width: on a phone the words give way, never the number. */
-.fw-spc-list li > .nds-nstep {
+.fw-sendpc-list li > .nds-nstep {
   flex: none;
 }
-.fw-spc-foot,
-.fw-spc-head {
+.fw-sendpc-foot,
+.fw-sendpc-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-8) var(--nds-space-16);
 }
-.fw-spc-head h2 {
+.fw-sendpc-head h2 {
   display: flex;
   align-items: center;
   gap: var(--nds-space-8);
@@ -28,56 +28,56 @@
   font-size: var(--nds-font-size-base);
   font-weight: var(--nds-font-weight-semibold);
 }
-.fw-spc-head > span {
+.fw-sendpc-head > span {
   flex: 1 1 auto;
   color: var(--nds-text-2);
 }
-.fw-spc-card ul {
+.fw-sendpc-card ul {
   display: flex;
   flex-direction: column;
   margin: var(--nds-space-8) 0 0;
   padding: 0;
   list-style: none;
 }
-.fw-spc-card li {
+.fw-sendpc-card li {
   display: flex;
   align-items: center;
   gap: var(--nds-space-12);
   padding: var(--nds-space-8) 0;
   border-top: 1px solid var(--nds-border-subtle);
 }
-.fw-spc-card li > svg {
+.fw-sendpc-card li > svg {
   flex: none;
   color: var(--nds-text-2);
 }
-.fw-spc-words {
+.fw-sendpc-words {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.fw-spc-card small {
+.fw-sendpc-card small {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
-.fw-spc-card li.is-back strong {
+.fw-sendpc-card li.is-back strong {
   color: var(--nds-text-2);
   font-weight: var(--nds-font-weight-normal);
   text-decoration: line-through;
 }
-.fw-spc-back {
+.fw-sendpc-back {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
 }
 
-.fw-spc-back textarea {
+.fw-sendpc-back textarea {
   min-height: 4.5rem;
 }
 
 /* The address of a package: read, not chosen. */
-.fw-spc-to {
+.fw-sendpc-to {
   display: flex;
   flex-direction: column;
   margin: 0;

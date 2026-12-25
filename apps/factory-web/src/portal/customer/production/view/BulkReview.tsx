@@ -48,9 +48,9 @@ export function BulkReview({ model, actions }: { model: BulkReviewModel; actions
   for (const [id, result] of Object.entries(model.results ?? {})) results[id] = { ok: result.ok, words: result.words, tone: result.tone }
   const state = model.phase === 'done' ? ({ phase: 'done', results } as const) : model.phase === 'saving' ? ({ phase: 'saving' } as const) : ({ phase: 'ready' } as const)
   const lead = (
-    <div className="fw-pprod-bulk-lead">
+    <div className="fw-pproduction-bulk-lead">
       {model.problem ? <Banner tone="danger" title={model.problem} /> : null}
-      <p className="fw-pprod-sub">{model.lead}</p>
+      <p className="fw-pproduction-sub">{model.lead}</p>
       {model.needBy ? (
         <Field label={t('bulk.review.needBy')} hint={t('bulk.review.needByHint')}>
           <DateField value={model.needBy.value} min={model.needBy.min} onChange={(value) => actions?.onNeedBy?.(value)} clearable />

@@ -8,7 +8,7 @@ import { BOOK_NS, mainContact } from '../../book/model'
 import { TalkButtons } from '../../book/view/parts' // owr-s2-28 step 6: S3's ONE talk links (design talkBtns), mounted as they are
 import { useBookMoney, useTalkText } from '../../book/words'
 import { useOrderWords } from '../words'
-import '../../book/book.css' // owr-s2-28 step 6: the talk links' own look (S3's `.fw-bk-tk`)
+import '../../book/book.css' // owr-s2-28 step 6: the talk links' own look (S3's `.fw-book-tk`)
 
 /**
  * owr-s2-7 step 1 (prototype crm.js `orderCustFact`; R3 § 1 A) — the order fact "For your customer": linked = the customer's name, a door

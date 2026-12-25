@@ -250,10 +250,10 @@ html[data-words='new'][data-later] .fw-words-line {
    root is `.fw-so` too), the portal orders list `.fw-pol` (js/portal.js:29 `ogrid`), the price sheets `.fw-prs`
    (js/sheet.js:256; S4's K13 b) and the agreed prices `.fw-agr` (S4's K8), the customers list `.fw-pty > .fw-list`
    (js/rec.js:254 custList; the list frame right under the list's root — a party record's root is `.fw-pty` too), the
-   brand's book `.fw-bk-room` (js/crm.js:114, :141), the people by customer `.fw-pbc` (js/chat.js:239); (2) the column-group strip
+   brand's book `.fw-book-room` (js/crm.js:114, :141), the people by customer `.fw-pbc` (js/chat.js:239); (2) the column-group strip
    (`.ag-header-row-group`, the DS's own sunken strip, grid.css:261) and the filter row. WHERE: every DS grid while the office or the
    portal is the page (as 17.2 above); the floor keeps its kit. DS tokens only; packages/ui untouched. */
-:where([data-fw-door='office'], [data-fw-door='portal']) .nds-ag-wrap:not(:is(.fw-osh, .fw-osl, .fw-so > .fw-list, .fw-pol, .fw-prs, .fw-agr, .fw-pty > .fw-list, .fw-bk-room, .fw-pbc) .nds-ag-wrap) .ag-header-row-column {
+:where([data-fw-door='office'], [data-fw-door='portal']) .nds-ag-wrap:not(:is(.fw-osh, .fw-osl, .fw-so > .fw-list, .fw-pol, .fw-prs, .fw-agr, .fw-pty > .fw-list, .fw-book-room, .fw-pbc) .nds-ag-wrap) .ag-header-row-column {
   --ag-header-background-color: var(--nds-grid-bg);
 }
 
@@ -550,7 +550,7 @@ canvas.nds-pdf-canvas {
 
 /* On a phone a table becomes cards, one row each: what a row says stands there whole. In a column its words end in "…" for want of room; in a card there
    is room below, and nothing to press that shows the rest: a fault of a machine, what a hold stops, the name of a material. */
-.nds-cardlist-cards :is([class*='-ellipsis'], [class$='-sub'], [class*='-sub '], .fw-cs-muted, .fw-q-hint) {
+.nds-cardlist-cards :is([class*='-ellipsis'], [class$='-sub'], [class*='-sub '], .fw-cs-muted, .fw-q-hint, .fw-quo-hint) {
   white-space: normal;
 }
 

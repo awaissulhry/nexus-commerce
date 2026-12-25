@@ -110,10 +110,10 @@ describe('owr-gh-s2-s4v-planning — Planning tables at 1440', () => {
   it('Exceptions: the "What" sentence wraps and its row grows', () => {
     const view = source('./exceptions/view/ExceptionsView.tsx')
     expect(view).toMatch(/colId: 'what'[^\n]*autoHeight: true/)
-    expect(view).toContain('<span className="fw-px-cell-sub fw-px-wrap">{sentenceOf(data, words)}</span>')
+    expect(view).toContain('<span className="fw-exc-cell-sub fw-exc-wrap">{sentenceOf(data, words)}</span>')
     const css = source('./exceptions/exceptions.css')
-    expect(css).toMatch(/\.fw-px-what \{\n {2}padding-block: var\(--nds-space-6\);\n\}/)
-    expect(css).toMatch(/\.fw-px-wrap \{\n {2}overflow-wrap: anywhere;\n {2}white-space: normal;\n\}/)
+    expect(css).toMatch(/\.fw-exc-what \{\n {2}padding-block: var\(--nds-space-6\);\n\}/)
+    expect(css).toMatch(/\.fw-exc-wrap \{\n {2}overflow-wrap: anywhere;\n {2}white-space: normal;\n\}/)
   })
 
   it('Leather: "SEED-SO-0001 · line 10" whole in both tables; the heads "Area needed (with loss)" and "Still needed" whole', () => {

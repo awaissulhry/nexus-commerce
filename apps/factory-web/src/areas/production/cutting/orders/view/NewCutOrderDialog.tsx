@@ -78,7 +78,7 @@ function Dialog({ model, can, actions }: { model: NewOrderModel; can: OrdersCan;
       size="lg"
       footer={
         <>
-          <span className="fw-ct-hint">{group ? t('newOrder.total', { count: draftGarments(draft, group) }) : null}</span>
+          <span className="fw-cutting-hint">{group ? t('newOrder.total', { count: draftGarments(draft, group) }) : null}</span>
           <span className="grow" />
           <Button size="sm" onClick={() => actions?.onClose?.()}>
             {t('common.cancel')}
@@ -89,13 +89,13 @@ function Dialog({ model, can, actions }: { model: NewOrderModel; can: OrdersCan;
         </>
       }
     >
-      <div className="fw-ct-dialog">
+      <div className="fw-cutting-dialog">
         <p>{t('newOrder.body')}</p>
         {model.error && <Banner tone="danger" title={say(model.error)} />}
         {model.problem ? (
           <EmptyState title={t('newOrder.failed')} description={t(model.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
         ) : !model.groups ? (
-          <p className="fw-ct-hint" role="status">
+          <p className="fw-cutting-hint" role="status">
             <Spinner size={12} /> {t('newOrder.reading')}
           </p>
         ) : model.groups.length === 0 ? (
@@ -131,7 +131,7 @@ function Dialog({ model, can, actions }: { model: NewOrderModel; can: OrdersCan;
                   listKey={null}
                 />
                 {group.kind === 'FABRIC' ? (
-                  <div className="fw-ct-form">
+                  <div className="fw-cutting-form">
                     <Field label={t('newOrder.markerName')} required>
                       <Input size="sm" value={draft.markerName} maxLength={80} onChange={(event) => set({ markerName: event.target.value })} />
                     </Field>
@@ -149,11 +149,11 @@ function Dialog({ model, can, actions }: { model: NewOrderModel; can: OrdersCan;
                     </Field>
                   </div>
                 ) : (
-                  <p className="fw-ct-hint">{t('newOrder.leather')}</p>
+                  <p className="fw-cutting-hint">{t('newOrder.leather')}</p>
                 )}
                 {picked.length > 0 && (
-                  <section className="fw-ct-card" aria-label={t('newOrder.lines')}>
-                    <h3 className="fw-ct-h3">{t('newOrder.lines')}</h3>
+                  <section className="fw-cutting-card" aria-label={t('newOrder.lines')}>
+                    <h3 className="fw-cutting-h3">{t('newOrder.lines')}</h3>
                     <SummaryTable
                       label={t('newOrder.lines')}
                       density="roomy"
@@ -193,10 +193,10 @@ function Dialog({ model, can, actions }: { model: NewOrderModel; can: OrdersCan;
                         }
                       })}
                     />
-                    {group.kind === 'FABRIC' && <p className="fw-ct-hint">{t('newOrder.ratioLine', { ratio: draftRatio(draft, group) || '—' })}</p>}
+                    {group.kind === 'FABRIC' && <p className="fw-cutting-hint">{t('newOrder.ratioLine', { ratio: draftRatio(draft, group) || '—' })}</p>}
                   </section>
                 )}
-                <div className="fw-ct-form">
+                <div className="fw-cutting-form">
                   <Field label={t('newOrder.table')} hint={can.print ? t('newOrder.tableHint') : t('newOrder.tableNoRight')}>
                     <Select size="sm" value={draft.stationId} disabled={!can.print || !model.stations} onChange={(event) => set({ stationId: event.target.value })}>
                       <option value="">{t('newOrder.noTable')}</option>

@@ -124,11 +124,11 @@ function PiecesSection({ view, pieces, canManage, recordBusy, actions }: { view:
       if (!data) return null
       const value = String(shown(data, 'name') ?? '')
       return (
-        <span className="fw-pp-cell">
+        <span className="fw-piece-cell">
           {editable ? (
             <TextCell value={value} label={t('pieces.cell.name', { piece: data.name })} maxLength={MAX_PIECE_NAME} mark={mark(data.id, 'name')} onCommit={(next) => cellAction(data, 'name', next)} />
           ) : (
-            <b className="fw-pp-text">{data.name}</b>
+            <b className="fw-piece-text">{data.name}</b>
           )}
           <Mark mark={mark(data.id, 'name')} />
         </span>
@@ -137,7 +137,7 @@ function PiecesSection({ view, pieces, canManage, recordBusy, actions }: { view:
     const QuantityCell = ({ data }: ICellRendererParams<Piece>) => {
       if (!data) return null
       return (
-        <span className="fw-pp-cell">
+        <span className="fw-piece-cell">
           {editable ? <TextCell value={String(shown(data, 'quantity') ?? '')} label={t('pieces.cell.quantity', { piece: data.name })} maxLength={2} numeric mark={mark(data.id, 'quantity')} onCommit={(next) => cellAction(data, 'quantity', next)} /> : <span>{data.quantity}</span>}
           <Mark mark={mark(data.id, 'quantity')} />
         </span>
@@ -148,7 +148,7 @@ function PiecesSection({ view, pieces, canManage, recordBusy, actions }: { view:
       const lineId = (shown(data, 'bomLineId') as string | null) ?? ''
       const line = lineId ? lines.get(lineId) : undefined
       return (
-        <span className="fw-pp-cell">
+        <span className="fw-piece-cell">
           {editable ? (
             <Select size="xs" aria-label={t('pieces.cell.line', { piece: data.name })} value={lineId} onChange={(event) => cellAction(data, 'bomLineId', event.target.value)}>
               <option value="">{t('pieces.line.none')}</option>
@@ -159,12 +159,12 @@ function PiecesSection({ view, pieces, canManage, recordBusy, actions }: { view:
               ))}
             </Select>
           ) : line ? (
-            <span className="fw-pp-text">
+            <span className="fw-piece-text">
               {lineLabel(line)}
-              {line.placement ? <span className="fw-pp-sub"> · {line.placement}</span> : null}
+              {line.placement ? <span className="fw-piece-sub"> · {line.placement}</span> : null}
             </span>
           ) : (
-            <span className="fw-pp-sub">{t('pieces.line.none')}</span>
+            <span className="fw-piece-sub">{t('pieces.line.none')}</span>
           )}
           {/* The select's option already says "leather"; as text the tag does. */}
           {!editable && line?.leather && <Tag tone="neutral">{t('pieces.line.leather')}</Tag>}
@@ -180,7 +180,7 @@ function PiecesSection({ view, pieces, canManage, recordBusy, actions }: { view:
       const grade = gradeId ? grades.get(gradeId) : undefined
       const text = grade ? t('pieces.grade.orBetter', { code: grade.code, name: gradeName(grade, locale) }) : leather ? t('pieces.grade.any') : t('pieces.grade.notLeather')
       return (
-        <span className="fw-pp-cell">
+        <span className="fw-piece-cell">
           {editable && leather ? (
             <Select size="xs" aria-label={t('pieces.cell.grade', { piece: data.name })} value={gradeId} onChange={(event) => cellAction(data, 'minGradeId', event.target.value)}>
               <option value="">{t('pieces.grade.any')}</option>
@@ -193,7 +193,7 @@ function PiecesSection({ view, pieces, canManage, recordBusy, actions }: { view:
                 ))}
             </Select>
           ) : (
-            <span className={grade ? 'fw-pp-text' : 'fw-pp-sub'}>{text}</span>
+            <span className={grade ? 'fw-piece-text' : 'fw-piece-sub'}>{text}</span>
           )}
           {grade && !grade.active && <Tag tone="warning">{t('pieces.grade.retired')}</Tag>}
           <Mark mark={mark(data.id, 'minGradeId')} />
@@ -204,7 +204,7 @@ function PiecesSection({ view, pieces, canManage, recordBusy, actions }: { view:
       if (!data) return null
       const grain = String(shown(data, 'grain'))
       return (
-        <span className="fw-pp-cell">
+        <span className="fw-piece-cell">
           {editable ? (
             <Select size="xs" aria-label={t('pieces.cell.grain', { piece: data.name })} value={grain} onChange={(event) => cellAction(data, 'grain', event.target.value)}>
               {PATTERN_GRAINS.map((entry) => (
@@ -225,8 +225,8 @@ function PiecesSection({ view, pieces, canManage, recordBusy, actions }: { view:
       const sizes = (shown(data, 'sizes') as string[]) ?? []
       const words = sizesText(sizes, range)
       return (
-        <span className="fw-pp-cell">
-          <span className={sizes.length === 0 ? 'fw-pp-sub' : 'fw-pp-text'}>{t(words.key, words.params)}</span>
+        <span className="fw-piece-cell">
+          <span className={sizes.length === 0 ? 'fw-piece-sub' : 'fw-piece-text'}>{t(words.key, words.params)}</span>
           {editable && (
             <Button size="sm" variant="quiet" aria-label={t('pieces.cell.sizes', { piece: data.name })} onClick={() => latest.current.actions?.onDialog?.({ kind: 'sizes', pieceId: data.id })}>
               {t('pieces.sizes.change')}
@@ -240,11 +240,11 @@ function PiecesSection({ view, pieces, canManage, recordBusy, actions }: { view:
       if (!data) return null
       const value = String(shown(data, 'note') ?? '')
       return (
-        <span className="fw-pp-cell">
+        <span className="fw-piece-cell">
           {editable ? (
             <TextCell value={value} label={t('pieces.cell.note', { piece: data.name })} maxLength={MAX_PIECE_NOTE} placeholder={t('pieces.note.placeholder')} mark={mark(data.id, 'note')} onCommit={(next) => cellAction(data, 'note', next)} />
           ) : (
-            <span className={data.note ? 'fw-pp-text' : 'fw-pp-sub'}>{data.note ?? '—'}</span>
+            <span className={data.note ? 'fw-piece-text' : 'fw-piece-sub'}>{data.note ?? '—'}</span>
           )}
           <Mark mark={mark(data.id, 'note')} />
         </span>
@@ -362,7 +362,7 @@ function PiecesSection({ view, pieces, canManage, recordBusy, actions }: { view:
       )}
       {view.issues.length > 0 && (
         <Banner tone="warning" title={t('pieces.issues.title', { count: view.issues.length })}>
-          <ul className="fw-pp-issues">
+          <ul className="fw-piece-issues">
             {view.issues.map((issue, index) => {
               const words = issueWords(issue, view)
               return <li key={`${issue.code}-${index}`}>{t(words.key, words.params)}</li>
@@ -431,7 +431,7 @@ function Mark({ mark }: { mark: PieceMark | undefined }) {
   if (mark.state === 'refused') {
     const reason = t(mark.problem ?? 'problem.write.invalid')
     return (
-      <span className="fw-pp-refused" role="img" aria-label={reason} title={reason}>
+      <span className="fw-piece-refused" role="img" aria-label={reason} title={reason}>
         !
       </span>
     )
@@ -566,11 +566,11 @@ function SizesPicker({ range, sizes, only, disabled, name, onOnly, onChange }: {
   const t = useT('products')
   const codes = range.map((size) => size.code)
   return (
-    <div className="fw-pp-choices">
+    <div className="fw-piece-choices">
       <Radio name={name} label={t('pieces.sizes.every')} checked={!only} disabled={disabled} onChange={() => onOnly(false)} />
       <Radio name={name} label={t('pieces.sizes.only')} checked={only} disabled={disabled} onChange={() => onOnly(true)} />
       {only && (
-        <div className="fw-pp-sizes" role="group" aria-label={t('pieces.sizes.only')}>
+        <div className="fw-piece-sizes" role="group" aria-label={t('pieces.sizes.only')}>
           {range.map((size) => (
             <Checkbox
               key={size.code}

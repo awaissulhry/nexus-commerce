@@ -72,10 +72,10 @@ function Body({ model, actions }: { model: LineWaterfallModel; actions?: LineWat
   const money = (value: number) => formatNumber(value, locale, { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 4 })
   const pct = (value: number) => percent(String(value), locale)
 
-  if (!grains.price) return <p className="fw-q-hint">{t('drawer.noPrice')}</p>
+  if (!grains.price) return <p className="fw-quo-hint">{t('drawer.noPrice')}</p>
   if (model.pricing.status === 'loading')
     return (
-      <p className="fw-q-hint" role="status">
+      <p className="fw-quo-hint" role="status">
         <Spinner size={12} /> {t('common.loading')}
       </p>
     )
@@ -129,12 +129,12 @@ function Body({ model, actions }: { model: LineWaterfallModel; actions?: LineWat
       {steps ? (
         <Waterfall steps={chart} label={t('drawer.waterfall', { line: line.seq })} format={money} labels={ds.waterfall} mismatchWords={(total, given) => t('drawer.mismatch', { total, given })} />
       ) : (
-        <p className="fw-q-hint">{t(pricing.fromList ? 'drawer.noStepsList' : 'drawer.noSteps', { price: unitPrice(pricing.unitPrice, currency, locale) })}</p>
+        <p className="fw-quo-hint">{t(pricing.fromList ? 'drawer.noStepsList' : 'drawer.noSteps', { price: unitPrice(pricing.unitPrice, currency, locale) })}</p>
       )}
       {pricing.stepsProblem && <Banner tone="warning" title={t('drawer.stepsProblem')} />}
       {sizes.length > 0 && (
         <div className="fw-qpd-sizes">
-          <span className="fw-q-hint">{t('drawer.bySize')}</span>
+          <span className="fw-quo-hint">{t('drawer.bySize')}</span>
           <ul className="fw-qpd-chips" aria-label={t('drawer.bySize')}>
             {sizes.map((size) => {
               const scope = model.list?.sizeSurcharges.find((entry) => entry.size === size)?.scope
@@ -149,7 +149,7 @@ function Body({ model, actions }: { model: LineWaterfallModel; actions?: LineWat
         </div>
       )}
       {model.list?.list && (
-        <p className="fw-q-hint">
+        <p className="fw-quo-hint">
           {model.list.list.validFrom || model.list.list.validTo
             ? t('drawer.listDays', { code: model.list.list.code, days: [model.list.list.validFrom, model.list.list.validTo].map((day) => (day ? formatDate(`${day}T12:00:00Z`, { locale }) : '…')).join(' – ') })
             : t('drawer.listAlways', { code: model.list.list.code })}
@@ -158,17 +158,17 @@ function Body({ model, actions }: { model: LineWaterfallModel; actions?: LineWat
 
       <h4 className="fw-qpd-h4">{t('drawer.costTitle')}</h4>
       {!grains.cost ? (
-        <p className="fw-q-hint">{t('drawer.noCostGrain')}</p>
+        <p className="fw-quo-hint">{t('drawer.noCostGrain')}</p>
       ) : cost.status === 'held' ? (
-        <p className="fw-q-hint">{say(cost.why)}</p>
+        <p className="fw-quo-hint">{say(cost.why)}</p>
       ) : cost.status === 'loading' ? (
-        <p className="fw-q-hint" role="status">
+        <p className="fw-quo-hint" role="status">
           <Spinner size={12} /> {t('common.loading')}
         </p>
       ) : cost.status === 'error' ? (
-        <p className="fw-q-hint">{say(cost.problem)}</p>
+        <p className="fw-quo-hint">{say(cost.problem)}</p>
       ) : !breakdown ? (
-        <p className="fw-q-hint">{t('drawer.costNoCells')}</p>
+        <p className="fw-quo-hint">{t('drawer.costNoCells')}</p>
       ) : (
         <>
           <Waterfall
@@ -203,7 +203,7 @@ function Body({ model, actions }: { model: LineWaterfallModel; actions?: LineWat
             ]}
           />
           {breakdown.changed !== null && breakdown.changed !== 0 && (
-            <p className="fw-q-hint">{t(editable && pricing.suggested?.unitPrice ? 'cost.changedHint' : 'cost.changedHintView')}</p>
+            <p className="fw-quo-hint">{t(editable && pricing.suggested?.unitPrice ? 'cost.changedHint' : 'cost.changedHintView')}</p>
           )}
         </>
       )}
@@ -220,14 +220,14 @@ function Body({ model, actions }: { model: LineWaterfallModel; actions?: LineWat
           />
           {flag && <Tag tone={flag === 'negative' ? 'danger' : 'warning'}>{t(`flag.${flag}`)}</Tag>}
           {breakdown?.total !== null && breakdown?.total !== undefined && marginOf(pricing.unitPrice, breakdown.total) !== null && (
-            <span className="fw-q-hint">{t('drawer.marginToday', { pct: pct(Math.round(marginOf(pricing.unitPrice, breakdown.total)! * 10) / 10) })}</span>
+            <span className="fw-quo-hint">{t('drawer.marginToday', { pct: pct(Math.round(marginOf(pricing.unitPrice, breakdown.total)! * 10) / 10) })}</span>
           )}
         </div>
       )}
       {suggested && suggested.unitPrice && (
-        <p className="fw-q-hint">{grains.margin && suggested.marginPct ? t('drawer.suggestedAt', { price: unitPrice(suggested.unitPrice, currency, locale), pct: percent(suggested.marginPct, locale) }) : t('drawer.suggested', { price: unitPrice(suggested.unitPrice, currency, locale) })}</p>
+        <p className="fw-quo-hint">{grains.margin && suggested.marginPct ? t('drawer.suggestedAt', { price: unitPrice(suggested.unitPrice, currency, locale), pct: percent(suggested.marginPct, locale) }) : t('drawer.suggested', { price: unitPrice(suggested.unitPrice, currency, locale) })}</p>
       )}
-      {suggested && !suggested.unitPrice && pricing.kind === 'SIZE_GRID' && <p className="fw-q-hint">{t(suggested.basedOn ? 'held.noCost' : 'held.noCostSheet')}</p>}
+      {suggested && !suggested.unitPrice && pricing.kind === 'SIZE_GRID' && <p className="fw-quo-hint">{t(suggested.basedOn ? 'held.noCost' : 'held.noCostSheet')}</p>}
 
       <div className="fw-qpd-actions">
         <Button size="sm" heldReason={held('LIST')} onClick={() => actions?.onReprice?.('LIST')}>
@@ -243,7 +243,7 @@ function Body({ model, actions }: { model: LineWaterfallModel; actions?: LineWat
         )}
       </div>
       {model.net && <NetForm model={model} actions={actions} />}
-      {!editable && model.readOnly && <p className="fw-q-hint">{say(model.readOnly)}</p>}
+      {!editable && model.readOnly && <p className="fw-quo-hint">{say(model.readOnly)}</p>}
     </div>
   )
 }

@@ -71,15 +71,15 @@ export function DowngradeDialog({ model, actions }: { model: ScrapModel; actions
         </>
       }
     >
-      <div className="fw-sc-dialog">
+      <div className="fw-scrap-dialog">
         {model.problem && <Banner tone="danger" title={say(t, model.problem)} />}
         {downgrade.readProblem ? (
           <Banner tone="danger" title={t('second.readFailed')}>
             {t(downgrade.readProblem)}
           </Banner>
         ) : null}
-        <p className="fw-sc-hint">{t('second.espr')}</p>
-        {!options && !downgrade.readProblem ? <p className="fw-sc-hint">{t('held.loading')}</p> : null}
+        <p className="fw-scrap-hint">{t('second.espr')}</p>
+        {!options && !downgrade.readProblem ? <p className="fw-scrap-hint">{t('held.loading')}</p> : null}
         {options ? (
           <>
             <p>{t('second.body', { left: options.left, scrapped: options.scrapped, downgraded: options.downgraded, cell: `${options.cell.colourwayCode} ${options.cell.size}` })}</p>
@@ -87,8 +87,8 @@ export function DowngradeDialog({ model, actions }: { model: ScrapModel; actions
             <Field label={t('second.quantity')} hint={t('second.quantityHint', { max: options.left })}>
               <Input size="sm" type="number" inputMode="numeric" min={1} max={Math.max(1, options.left)} value={draft.quantity} disabled={Boolean(options.held)} onChange={(event) => set({ quantity: event.target.value })} />
             </Field>
-            <fieldset className="fw-sc-choices">
-              <legend className="fw-sc-h3">{t('second.reason')}</legend>
+            <fieldset className="fw-scrap-choices">
+              <legend className="fw-scrap-h3">{t('second.reason')}</legend>
               <div className="fw-sc-reasons">
                 {options.reasons.map((code) => (
                   <RadioCard key={code} variant="row" name="fw-sc-second-reason" value={code} checked={draft.reasonCode === code} selected={draft.reasonCode === code} disabled={Boolean(options.held)} onChange={() => set({ reasonCode: code })} title={t(`second.reasonCode.${code}`)} />
@@ -98,8 +98,8 @@ export function DowngradeDialog({ model, actions }: { model: ScrapModel; actions
             <Field label={draft.reasonCode === 'OTHER' ? t('second.noteRequired') : t('second.note')}>
               <Textarea value={draft.note} onChange={(event) => set({ note: event.target.value })} rows={2} maxLength={500} disabled={Boolean(options.held)} />
             </Field>
-            <fieldset className="fw-sc-choices">
-              <legend className="fw-sc-h3">{t('second.target')}</legend>
+            <fieldset className="fw-scrap-choices">
+              <legend className="fw-scrap-h3">{t('second.target')}</legend>
               <RadioCard variant="row" name="fw-sc-second-target" value="SKU" checked={draft.target === 'SKU'} selected={draft.target === 'SKU'} disabled={!options.sku || Boolean(options.held)} onChange={() => set({ target: 'SKU' })} title={t('second.targetSku', { sku: options.sku?.sku ?? '—' })} description={options.sku ? t('second.targetSkuHint') : t('second.refusal.NO_SKU')} />
               <RadioCard variant="row" name="fw-sc-second-target" value="ITEM" checked={draft.target === 'ITEM'} selected={draft.target === 'ITEM'} disabled={Boolean(options.held)} onChange={() => set({ target: 'ITEM' })} title={t('second.targetItem')} description={options.items.length > 0 ? t('second.targetItemHint') : t('second.held.noItems')} />
             </fieldset>
@@ -146,8 +146,8 @@ export function SecondSection({ model, row, actions }: { model: ScrapModel; row:
   if (!target) return null
   const held = !model.can.downgrade ? t('held.permission', { right: rightRef('production.downgrade') }) : target.withdrawn ? t('second.refusal.ALREADY_WITHDRAWN') : model.busy ? t('held.busy') : null
   return (
-    <section className="fw-sc-card" aria-label={t('second.section')}>
-      <h3 className="fw-sc-h3">{t('second.section')}</h3>
+    <section className="fw-scrap-card" aria-label={t('second.section')}>
+      <h3 className="fw-scrap-h3">{t('second.section')}</h3>
       <KeyValue
         columns={2}
         items={[
@@ -159,11 +159,11 @@ export function SecondSection({ model, row, actions }: { model: ScrapModel; row:
       />
       {target.withdrawn ? <Tag tone="neutral">{t('second.withdrawn')}</Tag> : null}
       {!target.withdrawn && withdrawing ? (
-        <div className="fw-sc-dialog">
+        <div className="fw-scrap-dialog">
           <Field label={t('second.withdrawReason')} hint={t('second.withdrawHint')}>
             <Textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} maxLength={500} />
           </Field>
-          <span className="fw-sc-inline">
+          <span className="fw-scrap-inline">
             <Button size="sm" onClick={() => setWithdrawing(false)}>
               {t('common.cancel')}
             </Button>
@@ -174,7 +174,7 @@ export function SecondSection({ model, row, actions }: { model: ScrapModel; row:
         </div>
       ) : null}
       {!target.withdrawn && !withdrawing ? (
-        <span className="fw-sc-inline">
+        <span className="fw-scrap-inline">
           <Button size="sm" variant="danger-outline" heldReason={held} onClick={() => setWithdrawing(true)}>
             <RotateCcw size={13} aria-hidden /> {t('second.withdraw')}
           </Button>
@@ -193,10 +193,10 @@ export function RepairSection({ model }: { model: ScrapModel }) {
   const place = { locale, timeZone: model.timeZone }
   const value = repair.value
   return (
-    <section className="fw-sc-card" aria-label={t('repair.section')}>
-      <h3 className="fw-sc-h3">{t('repair.section')}</h3>
-      {repair.problem ? <p className="fw-sc-hint">{t('repair.failed')}</p> : null}
-      {!value && !repair.problem ? <p className="fw-sc-hint">{t('held.loading')}</p> : null}
+    <section className="fw-scrap-card" aria-label={t('repair.section')}>
+      <h3 className="fw-scrap-h3">{t('repair.section')}</h3>
+      {repair.problem ? <p className="fw-scrap-hint">{t('repair.failed')}</p> : null}
+      {!value && !repair.problem ? <p className="fw-scrap-hint">{t('held.loading')}</p> : null}
       {value ? (
         <>
           <KeyValue
@@ -210,7 +210,7 @@ export function RepairSection({ model }: { model: ScrapModel }) {
               { label: t('repair.result'), value: value.status === 'DONE' ? t('repair.resultValue', { good: value.goodQuantity, scrap: value.scrapQuantity }) : '—' },
             ]}
           />
-          {value.workerHidden ? <p className="fw-sc-hint">{t('repair.hidden')}</p> : null}
+          {value.workerHidden ? <p className="fw-scrap-hint">{t('repair.hidden')}</p> : null}
         </>
       ) : null}
     </section>

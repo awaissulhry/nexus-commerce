@@ -34,7 +34,7 @@ export function DeleteWindow({ customers, busy, onCancel, onDelete, onErase }: {
       open
       onClose={onCancel}
       size="md"
-      className="fw-bk-win"
+      className="fw-book-win"
       width={520} // owr-s3-13 (owr-b-18 18.1; prototype `.modal.paymodal` v2.css:852): the design's 520 from the frame, not book.css
       icon={Trash2}
       tone="red"
@@ -50,15 +50,15 @@ export function DeleteWindow({ customers, busy, onCancel, onDelete, onErase }: {
       }
     >
       {erasable ? (
-        <div className="fw-bk-choices" role="radiogroup" aria-label={title}>
+        <div className="fw-book-choices" role="radiogroup" aria-label={title}>
           <RadioCard
             name="fw-bk-bin"
             checked={choice === 'archive'}
             selected={choice === 'archive'}
             onChange={() => setChoice('archive')}
             title={
-              <span className="fw-bk-choice">
-                <span className="fw-bk-chi" aria-hidden>
+              <span className="fw-book-choice">
+                <span className="fw-book-chi" aria-hidden>
                   <Archive size={17} />
                 </span>
                 {t('bin.choiceArchive')}
@@ -72,8 +72,8 @@ export function DeleteWindow({ customers, busy, onCancel, onDelete, onErase }: {
             selected={choice === 'erase'}
             onChange={() => setChoice('erase')}
             title={
-              <span className="fw-bk-choice">
-                <span className="fw-bk-chi" aria-hidden>
+              <span className="fw-book-choice">
+                <span className="fw-book-chi" aria-hidden>
                   <Eraser size={17} />
                 </span>
                 {t('bin.choiceErase')}
@@ -83,7 +83,7 @@ export function DeleteWindow({ customers, busy, onCancel, onDelete, onErase }: {
           />
         </div>
       ) : (
-        <p className="fw-bk-ask">
+        <p className="fw-book-ask">
           {deleted > 0 ? t('bin.deleted', { count: deleted }) : null} {archived > 0 ? t('bin.archived', { count: archived }) : null}
         </p>
       )}

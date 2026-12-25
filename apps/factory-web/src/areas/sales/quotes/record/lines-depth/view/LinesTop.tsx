@@ -34,7 +34,7 @@ export function LinesTop({ model, onView, onRetryWarnings }: { model: LinesTopMo
     return () => window.removeEventListener('keydown', onKey)
   }, [])
   return (
-    <div className="fw-q-stack">
+    <div className="fw-quo-stack">
       <WarningsSection model={model.warnings} onRetry={onRetryWarnings} />
       <div className="fw-qd-viewbar">
         <SegmentedControl
@@ -47,7 +47,7 @@ export function LinesTop({ model, onView, onRetryWarnings }: { model: LinesTopMo
             { value: 'table', label: t('view.table') },
           ]}
         />
-        <span className="fw-q-hint">{t(model.view === 'table' ? 'view.tableHint' : 'view.blocksHint')}</span>
+        <span className="fw-quo-hint">{t(model.view === 'table' ? 'view.tableHint' : 'view.blocksHint')}</span>
       </div>
     </div>
   )
@@ -63,12 +63,12 @@ export function ComposerExtra({ model, onPaste }: { model: ComposerExtraModel; o
   const { t } = useDepthWords()
   return (
     <div className="fw-qd-also">
-      <span className="fw-q-hint">{t('composer.also')}</span>
+      <span className="fw-quo-hint">{t('composer.also')}</span>
       <Button size="sm" onClick={() => onPaste?.()}>
         <ClipboardPaste size={14} aria-hidden /> {t('composer.paste')}
       </Button>
       {model.inquiry && (
-        <Link className="fw-q-hint fw-qd-inline" href={model.inquiry.href}>
+        <Link className="fw-quo-hint fw-qd-inline" href={model.inquiry.href}>
           <FileInput size={14} aria-hidden /> {t('composer.fromInquiry', { number: model.inquiry.number })}
         </Link>
       )}

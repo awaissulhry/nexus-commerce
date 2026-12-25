@@ -286,7 +286,7 @@ describe('step 7 — the design window shows the DESIGN SHEET: Front · Back, Me
     const view = src('./basket/design/view/DesignWindowView.tsx')
     expect(view).toContain('size="md" sheet className="fw-floor-dialog fw-fd-window"')
     // Pin moved (owr-s5-24 step 5, W-82 (3d), to the new truth): ONE plain "Close" with no icon, the floor's small height, in the foot.
-    expect(view).toContain('<FloorButton size="sm" variant="secondary" className="fw-fd-close" onClick={() => onAction({ type: \'close\' })}>')
+    expect(view).toContain('<FloorButton size="sm" variant="secondary" className="fw-bdesign-close" onClick={() => onAction({ type: \'close\' })}>')
     expect(view).toContain('footer={close}>')
   })
 })
@@ -418,7 +418,7 @@ describe('step 11b — the office chain names each lot by its model, with its pi
   const view = src('../areas/production/chains/view/ChainsView.tsx')
 
   it('the lot row, the cell\'s words and the count bar say the model\'s name; every lot draws the picture part', () => {
-    expect(view).toContain('<span className="fw-ch-model">{lotNameOf(lot)}</span>')
+    expect(view).toContain('<span className="fw-chains-model">{lotNameOf(lot)}</span>')
     expect(view).toContain('<OrderPic id={lot.workOrderSizeId} number={lotNameOf(lot)} picture={lot.picture ?? null} size="line" />')
     // owr-s5-f2 (pin moved; FLOOR finish audit row 5): the step's name in the reader's language (its own translation, else the routing's).
     expect(view).toContain("t('sel.name', { model: lotNameOf(selected.lot), size: selected.lot.size, step: stepName(selected.step) })")

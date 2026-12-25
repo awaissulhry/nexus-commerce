@@ -88,10 +88,10 @@ describe('owr-s5-17 A (W-8 (1)): a Confirmed order on the chain is made on it â€
 
   it('office: the step\'s chip and colour; no picture: the garment sign', () => {
     const html = officeView(null)
-    const hero = html.slice(html.indexOf('<section class="fw-ch-hero'), html.indexOf('</section>'))
-    expect(hero).toMatch(/^<section class="fw-ch-hero fw-dept-tone-cyan"/)
-    expect(hero).toMatch(/fw-dept-chip fw-ch-life fw-dept-tone-cyan/)
-    expect(hero).toMatch(/fw-ch-hero-icon" aria-hidden="true"><svg[^>]*lucide-shirt/)
+    const hero = html.slice(html.indexOf('<section class="fw-chains-hero'), html.indexOf('</section>'))
+    expect(hero).toMatch(/^<section class="fw-chains-hero fw-dept-tone-cyan"/)
+    expect(hero).toMatch(/fw-dept-chip fw-chains-life fw-dept-tone-cyan/)
+    expect(hero).toMatch(/fw-chains-hero-icon" aria-hidden="true"><svg[^>]*lucide-shirt/)
   })
 })
 

@@ -17,14 +17,14 @@ type Props = { model: ReportsModel; actions?: ReportsActions | undefined }
 /** The panel's head: its title, what it says, and its own controls. */
 export function Head({ id, title, hint, children }: { id: string; title: string; hint?: string | undefined; children?: ReactNode }) {
   return (
-    <div className="fw-pr-head">
-      <div className="fw-pr-head-text">
-        <h2 className="fw-pr-h2" id={id}>
+    <div className="fw-purep-head">
+      <div className="fw-purep-head-text">
+        <h2 className="fw-purep-h2" id={id}>
           {title}
         </h2>
-        {hint ? <p className="fw-pr-hint">{hint}</p> : null}
+        {hint ? <p className="fw-purep-hint">{hint}</p> : null}
       </div>
-      {children ? <div className="fw-pr-head-controls">{children}</div> : null}
+      {children ? <div className="fw-purep-head-controls">{children}</div> : null}
     </div>
   )
 }
@@ -33,7 +33,7 @@ export function Head({ id, title, hint, children }: { id: string; title: string;
 export function Shape({ chart = true }: { chart?: boolean }) {
   const t = useT('purchasing-reports')
   return (
-    <div className="fw-pr-shape" role="status" aria-label={t('common.loading')}>
+    <div className="fw-purep-shape" role="status" aria-label={t('common.loading')}>
       {chart ? <Skeleton height={200} radius={8} /> : null}
       {Array.from({ length: 4 }, (_, index) => (
         <Skeleton key={index} height={20} />
@@ -95,7 +95,7 @@ export function SpendPanel({ model, actions }: Props) {
   const waiting = stateOf(read, t('spend.failed'), () => actions?.onRetry?.('spend'))
   if (waiting || !answer) {
     return (
-      <section className="fw-pr-panel" aria-labelledby="pr-spend">
+      <section className="fw-purep-panel" aria-labelledby="pr-spend">
         {head}
         {waiting}
       </section>
@@ -103,7 +103,7 @@ export function SpendPanel({ model, actions }: Props) {
   }
   if (!answer.sight.orders) {
     return (
-      <section className="fw-pr-panel" aria-labelledby="pr-spend">
+      <section className="fw-purep-panel" aria-labelledby="pr-spend">
         {head}
         <EmptyState title={t('notInRole.title')} description={t('notInRole.orders')} />
       </section>
@@ -111,7 +111,7 @@ export function SpendPanel({ model, actions }: Props) {
   }
   if (answer.groups.length === 0) {
     return (
-      <section className="fw-pr-panel" aria-labelledby="pr-spend">
+      <section className="fw-purep-panel" aria-labelledby="pr-spend">
         {head}
         <EmptyState title={t('spend.empty')} description={t('spend.emptyHint')} />
       </section>
@@ -147,7 +147,7 @@ export function SpendPanel({ model, actions }: Props) {
     ...answer.groups.map((group) => ({
       id: group.key,
       cells: [
-        <button key="g" type="button" className="fw-pr-cell-link" onClick={() => actions?.onDrill?.(group.key)}>
+        <button key="g" type="button" className="fw-purep-cell-link" onClick={() => actions?.onDrill?.(group.key)}>
           {label(group)}
         </button>,
         ...cells(group),
@@ -156,7 +156,7 @@ export function SpendPanel({ model, actions }: Props) {
     { id: 'all', cells: [<strong key="t">{t('spend.all')}</strong>, ...cells(null)] },
   ]
   return (
-    <section className="fw-pr-panel" aria-labelledby="pr-spend">
+    <section className="fw-purep-panel" aria-labelledby="pr-spend">
       {head}
       <KeyValue
         columns={cost ? 2 : 3}
@@ -173,9 +173,9 @@ export function SpendPanel({ model, actions }: Props) {
         ]}
       />
       <BarList labels={ds.barList} label={t('spend.barsLabel', { measure: t(`measure.${measure}`), by: t(`by.${by}`) })} format={format} items={items} onPick={(key) => actions?.onDrill?.(key)} active={model.drill?.key ?? null} />
-      <p className="fw-pr-muted">{t('spend.barsHint')}</p>
+      <p className="fw-purep-muted">{t('spend.barsHint')}</p>
       <SummaryTable label={t('spend.tableLabel')} stackOnPhone columns={columns} widths={['24%']} align={[undefined, ...columns.slice(1).map(() => 'right' as const)]} rows={rows} />
-      <p className="fw-pr-muted">
+      <p className="fw-purep-muted">
         {[
           t('spend.definition'),
           answer.more > 0 ? t('spend.more', { count: answer.more }) : null,

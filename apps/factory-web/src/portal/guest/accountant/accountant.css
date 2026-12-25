@@ -3,54 +3,54 @@
  * page max-width: Owner rule 2026-10-29): the three lists use the whole width; the period picker wraps and stacks on a phone.
  */
 
-.fw-pacc {
+.fw-gacc {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-24);
   min-width: 0;
 }
 
-.fw-pacc > .nds-skeleton {
+.fw-gacc > .nds-skeleton {
   display: block;
 }
 
-.fw-pacc-section {
+.fw-gacc-section {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   min-width: 0;
 }
 
-.fw-pacc-head {
+.fw-gacc-head {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
   min-width: 0;
 }
 
-.fw-pacc-h2 {
+.fw-gacc-h2 {
   margin: 0;
   font-size: var(--nds-font-size-lg);
   font-weight: var(--nds-font-weight-semibold);
   color: var(--nds-text-strong);
 }
 
-.fw-pacc-sub {
+.fw-gacc-sub {
   margin: 0;
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-pacc-text {
+.fw-gacc-text {
   margin: 0;
 }
 
-.fw-pacc-text + .fw-pacc-text {
+.fw-gacc-text + .fw-gacc-text {
   margin-top: var(--nds-space-4);
 }
 
 /* ── the period ── */
-.fw-pacc-picker {
+.fw-gacc-picker {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -58,14 +58,14 @@
   min-width: 0;
 }
 
-.fw-pacc-select {
+.fw-gacc-select {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
   min-width: 12rem;
 }
 
-.fw-pacc-months {
+.fw-gacc-months {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-8) var(--nds-space-16);
@@ -74,39 +74,39 @@
   list-style: none;
 }
 
-.fw-pacc-month {
+.fw-gacc-month {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-6);
 }
 
-.fw-pacc-monthname {
+.fw-gacc-monthname {
   font-weight: var(--nds-font-weight-medium);
   color: var(--nds-text-strong);
 }
 
 /* What is still open in a month: the point, and the office's words under it (as they were written, line for line). */
-.fw-pacc-open {
+.fw-gacc-open {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
   margin: 0 0 var(--nds-space-8);
 }
 
-.fw-pacc-open dt {
+.fw-gacc-open dt {
   font-weight: var(--nds-font-weight-semibold);
   color: var(--nds-text-strong);
 }
 
-.fw-pacc-open dd {
+.fw-gacc-open dd {
   margin: 0;
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
 
 /* ── the list cells ── */
-.fw-pacc-two {
+.fw-gacc-two {
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -118,7 +118,7 @@
   line-height: 1.3;
 }
 
-.fw-pacc-line {
+.fw-gacc-line {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -126,7 +126,7 @@
   min-width: 0;
 }
 
-.fw-pacc-ellipsis {
+.fw-gacc-ellipsis {
   display: block;
   max-width: 100%;
   min-width: 0;
@@ -135,22 +135,22 @@
   white-space: nowrap;
 }
 
-.fw-pacc-mono {
+.fw-gacc-mono {
   font-family: var(--nds-font-mono);
   font-size: var(--nds-font-size-sm);
 }
 
 @media (max-width: 719px) {
-  .fw-pacc-picker {
+  .fw-gacc-picker {
     flex-direction: column;
     align-items: stretch;
   }
 
-  .fw-pacc-select {
+  .fw-gacc-select {
     min-width: 0;
   }
 
-  .fw-pacc-btnword {
+  .fw-gacc-btnword {
     position: absolute;
     width: 1px;
     height: 1px;

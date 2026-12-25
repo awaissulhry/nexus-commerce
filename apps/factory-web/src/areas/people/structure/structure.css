@@ -1064,7 +1064,7 @@
 /* owr-s3-26 (look Merge; prototype org.js:237 `<button class="choice">${uPic(x, 40)}<span class="grow"><b>…</b><small>…</small></span>✓`,
    css/v2.css:856-858 `.choice{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1.5px solid var(--nds-border);
    border-radius:12px}` · chosen: the primary's line and soft ground · no radio dot): "Which profile stays" as the design's choice cards —
-   the order window's card rule (order-structures.css `.fw-os-ochoice`), here with the unit's 40 px picture */
+   the order window's card rule (order-structures.css `.fw-ostr-ochoice`), here with the unit's 40 px picture */
 .nds-radiocard.fw-fs-mchoice {
   position: relative;
   align-items: center;

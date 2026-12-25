@@ -16,7 +16,7 @@
  *
  * WEIGHT (why the selectors look like this): the page scope is `:where(…)` (weight 0) and a window is `.nds-modal[role='dialog']`
  * (0,2,0): one step over the DS's own rule (`.nds-modal`, `.nds-modal-h` … 0,1,0), never over a window's own rule that names its class
- * (`.nds-modal.fw-bk-win`, `.nds-modal.fw-wsh:has(.fw-odw-askfoot) > .nds-modal-f` …): a window's own CSS still wins. The phone sheet
+ * (`.nds-modal.fw-book-win`, `.nds-modal.fw-wsh:has(.fw-odw-askfoot) > .nds-modal-f` …): a window's own CSS still wins. The phone sheet
  * adds `[aria-modal='true']` so it outruns the DS sheet (`.nds-backdrop.sheet > .nds-modal`, 0,3,0) and a width a window set for a PC.
  *
  * DS tokens only, no raw colour: the scrim and the shadow are the DS's own shadow colour (`--nds-shadow-rgb` = the design's

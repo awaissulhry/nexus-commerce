@@ -40,13 +40,13 @@ export function PayOffWindow({ name, payment, money: sums, words, onCancel, onTa
       open
       onClose={onCancel}
       size="md"
-      className="fw-bk-win"
+      className="fw-book-win"
       width={520} // owr-s3-13 (owr-b-18 18.1; prototype `.modal.paymodal` v2.css:852): the design's 520 from the frame, not book.css
       // owr-s3-8 (look C-15): the shared window tile (factory Modal icon + tone, BASE owr-b-10: the design's rounded red tile with ×)
       icon={X}
       tone="red"
       title={
-        <span className="fw-bk-mtitle-t">
+        <span className="fw-book-mtitle-t">
           <span>{t('off.title')}</span>
           <small>{name}</small>
         </span>
@@ -61,24 +61,24 @@ export function PayOffWindow({ name, payment, money: sums, words, onCancel, onTa
         </>
       }
     >
-      <div className="fw-bk-winbody">
-        <div className="fw-bk-money is-three">
+      <div className="fw-book-winbody">
+        <div className="fw-book-money is-three">
           <div>
-            <div className="fw-bk-money-k">{t('off.payment')}</div>
-            <div className="fw-bk-money-v">{words.money(payment.amount)}</div>
+            <div className="fw-book-money-k">{t('off.payment')}</div>
+            <div className="fw-book-money-v">{words.money(payment.amount)}</div>
           </div>
           <div>
-            <div className="fw-bk-money-k">{t('off.whenHow')}</div>
-            <div className="fw-bk-money-v is-sm">{`${words.day(payment.paidOn, true)} · ${words.method}`}</div>
+            <div className="fw-book-money-k">{t('off.whenHow')}</div>
+            <div className="fw-book-money-v is-sm">{`${words.day(payment.paidOn, true)} · ${words.method}`}</div>
           </div>
           <div className="is-owe">
-            <div className="fw-bk-money-k">{t('off.after')}</div>
-            <div className="fw-bk-money-v">{words.money(after)}</div>
+            <div className="fw-book-money-k">{t('off.after')}</div>
+            <div className="fw-book-money-v">{words.money(after)}</div>
           </div>
         </div>
-        <p className="fw-bk-ask">{t('off.body')}</p>
+        <p className="fw-book-ask">{t('off.body')}</p>
         {problem ? (
-          <p className="fw-bk-refused" role="alert">
+          <p className="fw-book-refused" role="alert">
             {problem}
           </p>
         ) : null}
