@@ -1651,7 +1651,7 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
     later({ colId: 'subject', headerName: s('col.subject'), minWidth: 140, flex: 1, valueGetter: ({ data }: { data?: OrderRow }) => data?.subject ?? '', cellRenderer: SubjectCell }),
     { colId: 'status', headerName: t('col.status'), field: 'status', minWidth: 112, flex: 0.9, cellRenderer: StatusCell },
     // F-SA-275: Where it is — the plain stage + health, this order's own pieces (reads `production` and `progress` while shown).
-    later({ colId: 'whereItIs', headerName: s('col.whereItIs'), headerTooltip: s('col.whereItIsHint'), minWidth: 150, flex: 1, cellRenderer: WhereCell, valueGetter: ({ data }: { data?: OrderRow }) => (data ? whereText(data) : '') }),
+    later({ colId: 'whereItIs', headerName: s('col.whereItIs'), headerTooltip: s('col.whereItIsHint'), minWidth: 184, flex: 1, cellRenderer: WhereCell, valueGetter: ({ data }: { data?: OrderRow }) => (data ? whereText(data) : '') }),
     // B-TH-230: only for a reader of threads (the API counts only what the reader may open).
     ...(model.unread && l ? [{ colId: 'newMessages', headerName: l('column'), headerTooltip: l('columnHint'), minWidth: 136, flex: 0.8, sortable: false, valueGetter: ({ data }: { data?: OrderRow }) => unreadValue(data ? latest.current.model.unread?.[data.id] : undefined), cellRenderer: design ? NewMessagesFlagCell /* owr-s2-34 */ : NewMessagesCell, ...(narrowMessages ? { headerComponentParams: { innerHeaderComponent: MessagesHeader }, suppressHeaderMenuButton: true, cellClass: 'fw-sheet-tight', headerClass: 'fw-sheet-tight' } : {}) /* F-CW-102 (S33) */ } as ColDef<OrderRow>] : []),
     // Only for who hears that an order waits for money (the API sends the others none).
