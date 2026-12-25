@@ -26,7 +26,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import prisma from '../../db.js'
 import { adsSyncJobId } from '../../lib/job-id.js'
 import { logger } from '../../utils/logger.js'
-import { closeRecord, isPressId, keepAlive, NEXUS_STOPPED, pressState, recordPress } from './press-record.js'
+import { closeRecord, isPressId, IT_IS_SENT, keepAlive, NEXUS_STOPPED, pressState, recordPress } from './press-record.js'
 import { JOB_AFTER_HOLD_MS, PERSON_STOP_WINDOW_MS, stopWindowOf, type StopWindow } from './stop-window.js'
 
 /** Far longer than any bulk takes. One that is still open then is not sent all the same (left-presses.ts). */
@@ -42,8 +42,8 @@ export interface Press {
   waiting: Array<{ id: string; syncType: string }>
   /** Set when it closed: until when its lines can be stopped. */
   stopUntil: Date | null
-  /** Somebody stopped it while it was open: nothing more is queued. `nexus`: it was taken for left behind (left-presses.ts). */
-  stopped?: 'person' | 'nexus'
+  /** Somebody stopped it while it was open: nothing more is queued. `nexus`: it was taken for left behind (left-presses.ts); `sent`: that too, but the money it moved is sent. */
+  stopped?: 'person' | 'nexus' | 'sent'
 }
 
 /** A queued change, and until when it can be stopped (null: it went at once). */
@@ -191,6 +191,7 @@ export function pressHooks(app: FastifyInstance): void {
     request[DONE]?.()
     await closePress(press)
     settled(payload, press)
+    if (press.stopped === 'sent' && payload !== null && typeof payload === 'object' && !Array.isArray(payload)) return { ...payload, pressId: press.id, stopped: false, stopUntil: null, note: IT_IS_SENT }
     if (press.stopped) return payload !== null && typeof payload === 'object' && !Array.isArray(payload) ? { ...payload, pressId: press.id, stopped: true, stoppedBy: press.stopped, stopUntil: null, ...(press.stopped === 'nexus' ? { stoppedWhy: NEXUS_STOPPED } : {}) } : payload
     if (!press.waiting.length || payload === null || typeof payload !== 'object' || Array.isArray(payload)) return payload
     const own = payload as { stopUntil?: unknown }

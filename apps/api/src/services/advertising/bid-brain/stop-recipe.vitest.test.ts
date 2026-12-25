@@ -30,7 +30,7 @@ vi.mock('./stop-memory.js', () => ({
   rememberStrategy: async (id: string, s: string) => { if (order.memoryFails) throw new Error(order.memoryFails); order.calls.push(`rememberStrategy ${id} ${s}`) },
   forgetStrategy: async (id: string) => { order.calls.push(`forgetStrategy ${id}`) },
   strategySwitchesToday: async () => new Map(),
-  lanesWait: async (id: string) => { order.calls.push(`lanesWait ${id}`) }, strategyWaitsForPerson: async () => false,
+  lanesWait: async (id: string) => { order.calls.push(`lanesWait ${id}`) }, lanesRefused: async () => false, strategyWaitsForPerson: async () => false,
 }))
 const warn = vi.hoisted(() => vi.fn())
 vi.mock('../../../utils/logger.js', () => ({ logger: { warn, info: vi.fn(), error: vi.fn() } }))

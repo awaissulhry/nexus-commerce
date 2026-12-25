@@ -44,7 +44,7 @@ import type { Decision } from './decide.js'
 import { BRAIN_ACTOR } from './live.js'
 import { laneOf, placementOf } from './plan-hour.js'
 import { laneWords, placementsFor, type Lane } from './recipe.js'
-import { forgetLanes, forgetStrategy, lanesWait, rememberLanes, rememberStrategy, strategyWaitsForPerson } from './stop-memory.js'
+import { forgetLanes, forgetStrategy, lanesRefused, lanesWait, rememberLanes, rememberStrategy, strategyWaitsForPerson } from './stop-memory.js'
 import type { StrategyStep } from './stop-recipe.js'
 
 export interface BrainWrite {
@@ -382,11 +382,12 @@ export async function writeOwnedPlacements(list: readonly PlacementWrite[], ctx:
         reason: `bid brain — ${w.note}: ${words}`.slice(0, 480),
         targetKey: w.key,
         evidence: { metric: 'placementBidding', note: `${w.note}: ${words}`.slice(0, 1_000), source: { kind: 'bid-brain', id: ctx.runId }, brain: { runId: ctx.runId, layer: w.recipe ?? 'plan', dataDay: w.dataDay, goalBidCents: null } },
-      }) as { ok?: boolean; mode?: string; reason?: string; deniedAt?: string }
+      }) as { ok?: boolean; mode?: string; reason?: string; deniedAt?: string; error?: string }
       if (r.mode === 'blocked' || r.ok === false) {
         // Nothing was zeroed: the lanes are read again when it is asked again (a person's change may be on its way).
         if (r.mode === 'blocked' && remembered) await forget(w.campaignId)
         else if (r.deniedAt === PERSONS_CHANGE && w.recipe === 'restore') await lanesWait(w.campaignId, w.current)
+        else if (w.recipe === 'restore') await lanesRefused(w.campaignId, w.current, r)
         const reason = r.reason ?? 'placement write refused'
         out.refused++
         noteReason(out, reason)

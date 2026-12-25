@@ -29,7 +29,7 @@ export const world = {
   /** The next writes fail with this. */
   fail: null as string | null,
   /** Every bid of these (external id) is refused with this, whatever it is. */
-  refuses: new Map<string, string>(),
+  refuses: new Map<string, string | ((cents: number) => string | null)>(),
   /** Every bid Amazon was asked for, taken or not (external id). */
   calls: [] as string[],
   gate: ((_ask: GateAsk) => OPEN) as (ask: GateAsk) => GateAnswer,
@@ -117,7 +117,8 @@ export const amazonMock = async (original: () => Promise<object>) => {
     if (eur != null) world.calls.push(id)
     if (world.fail) return { ok: false, mode: 'live', rawResponse: null, error: world.fail }
     if (patch.placementBidding) { world.lanes.set(id, patch.placementBidding); world.sentLanes.push({ id, lanes: patch.placementBidding }) }
-    if (eur != null && world.refuses.has(id)) return { ok: false, rawResponse: null, error: world.refuses.get(id)! }
+    const no = eur == null ? undefined : world.refuses.get(id), why = typeof no === 'function' ? no(Math.round(eur! * 100)) : no
+    if (why) return { ok: false, rawResponse: null, error: why }
     if (eur != null) { const cents = Math.round(eur * 100); world.amazon.set(id, cents); world.sent.push({ id, cents }) }
     return { ok: true, mode: 'live', rawResponse: {} }
   }

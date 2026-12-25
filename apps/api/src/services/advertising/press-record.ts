@@ -50,12 +50,15 @@ export function keepAlive(press: Press): () => void {
 export const PRESS_STOPPED = 'not sent: this was stopped while it was still being sent'
 /** Nobody stopped it: its process said nothing for minutes, so Nexus took it for left behind (left-presses.ts). */
 export const NEXUS_STOPPED = 'not sent: Nexus heard nothing of this for minutes while it was being sent, so Nexus stopped it. Send it again'
-export const stopWords = (press: Pick<Press, 'stopped'>): string => (press.stopped === 'nexus' ? NEXUS_STOPPED : PRESS_STOPPED)
+/** Taken for left behind too, but it had moved money, and a newer change stands on that: it is sent (stop-writes.ts letItStand). */
+export const IT_IS_SENT = 'It is sent. Look at both budgets.'
+const SENT_WITHOUT_THIS = 'not sent: Nexus heard nothing of this for minutes while it was being sent. The money that it had moved between two budgets is sent, this is not. Look at both budgets'
+export const stopWords = (press: Pick<Press, 'stopped'>): string => (press.stopped === 'sent' ? SENT_WITHOUT_THIS : press.stopped === 'nexus' ? NEXUS_STOPPED : PRESS_STOPPED)
 export class PressStopped extends Error {}
 
-/** Asked by the process that has the press open. A person's stop leaves it open; only Nexus closes it from outside. */
+/** Asked by the process that has the press open. A person's stop leaves it open; only Nexus closes it from outside, and it is no stop when its money stands. */
 const whoStopped = (row: { stoppedAt: Date | null; closedAt: Date | null } | null | undefined): Press['stopped'] =>
-  (row?.closedAt ? 'nexus' : row?.stoppedAt ? 'person' : undefined)
+  (row?.closedAt ? (row.stoppedAt ? 'nexus' : 'sent') : row?.stoppedAt ? 'person' : undefined)
 
 /** Asked first in the transaction that queues a line: a stop waits for it, or it hears of the stop. */
 export async function stillOpen(tx: Tx, press: Press): Promise<void> {

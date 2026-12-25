@@ -20,7 +20,8 @@ import { marketLimitsOf } from '@nexus/shared/ads-market-limits'
 import { WorkspaceWorker as Worker } from '../lib/workspace-jobs.js'
 import prisma from '../db.js'
 import { WAITING_ACTS, claimEntityWrite, dispatchPayloadFromMutations, isLetGoWrite, isPersonEdit, isSuppressionWrite, putBackRefusedWrite, settleAdMutations, supersedeOlderWrites } from '../services/advertising/ads-mutation.service.js'
-import { hasBidMemory, isLoneGiveBack, keepLostGiveBack, lowBidWriteOf, settleLowBidWrite } from '../services/advertising/low-bid-memory.js'
+import { finalNo, hasBidMemory, isLoneGiveBack, keepLostGiveBack, lowBidWriteOf, settleLowBidWrite } from '../services/advertising/low-bid-memory.js'
+import { gateRefuses, wishRefusedAtDispatch } from '../services/advertising/refused-wish.js'
 import { pressNeverClosed, stopLeftPresses } from '../services/advertising/left-presses.js'
 import { isRetryableSyncError } from '../services/advertising/ads-write-reconcile.service.js'
 import { AD_SYNC_TYPES, ADS_STALE_INTENT_MS, classifyCrashedWrite } from '../services/ads-core/ad-mutation-state.js'
@@ -852,7 +853,7 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
     // 4k — a refused write leaves no local change. Nexus wrote its own copy when the write was queued, so each refused
     // field still holding the refused value goes back to the value it replaced (putBackRefusedWrite); a newer change
     // stays. Inside the entity claim, before settling. Never fails the worker.
-    await putBackRefusedWrite(payload, { queueId }).then(
+    await putBackRefusedWrite(payload, { queueId, refused: gateRefuses(payload.actor, gate.deniedAt) }).then(
       (r) => {
         if (r.restored.length || r.kept.length) {
           logger.info('[ads-sync.worker] refused write put back in Nexus', {
@@ -866,6 +867,7 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
     )
     await keepLostGiveBack(payload, row.payload)
     await settleAdMutations(queueId, 'SKIPPED', { error: `${gate.deniedAt}: ${gate.reason}` })
+    await wishRefusedAtDispatch(payload, row.payload, { gate: gate.deniedAt }, gate.reason)
     await stampEntitySync(payload, 'SKIPPED', `${gate.deniedAt}: ${gate.reason}`)
     return { status: 'SKIPPED', queueId }
   }
@@ -1013,10 +1015,11 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
     // transient failure that ran out of retries keeps the value: the failed-write reconcile sweep sends it again — but not a
     // bid a stop's memory stands behind: that one shows what Amazon holds, and is asked again.
     if (permanent || (await hasBidMemory(payload, lowBid)) || isLoneGiveBack(payload, row.payload)) {
-      await putBackRefusedWrite(payload, { queueId }).catch((err) => logger.warn('[ads-sync.worker] could not put back a rejected write', {
+      await putBackRefusedWrite(payload, { queueId, refused: permanent && finalNo(result.error) }).catch((err) => logger.warn('[ads-sync.worker] could not put back a rejected write', {
         queueId, entityType: payload.entityType, entityId: payload.entityId, error: err instanceof Error ? err.message : String(err),
       }))
       await keepLostGiveBack(payload, row.payload)
+      await wishRefusedAtDispatch(payload, row.payload, { amazon: result.error }, `Amazon says ${result.error ?? 'no'}`)
     }
     /**
      * BID.S9 — a write that terminally failed must not wait to be discovered on page-load: the

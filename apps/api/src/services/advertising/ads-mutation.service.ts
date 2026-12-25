@@ -737,6 +737,8 @@ interface EnqueueArgs {
   manual?: boolean
   /** 3A — the person confirmed "Send anyway" past his own limits; on the queue row's JSON, honoured by the gate only with `manual`. */
   confirmOwnLimits?: boolean
+  /** One half of money that is moved from one budget to another: the same id on both halves. On the queue row's JSON, for a stop (stop-writes.ts moneyThatStands). */
+  transfer?: string
   /** AA-W2-12 — a deliberate pause or archive (see isLetGoWrite). Kept on the queue row's JSON, like `force`; the worker hands it to the gate (and sends a marked archive as Amazon's delete). */
   letsGo?: boolean
   /**
@@ -916,6 +918,7 @@ async function createQueueRow(tx: Tx, args: EnqueueArgs, holdUntil: Date, press:
         ...(args.manual && args.confirmOwnLimits ? { confirmOwnLimits: true } : {}),
         // AA-W2-12 — and that it is a deliberate pause (isLetGoWrite).
         ...(args.letsGo ? { letsGo: true } : {}),
+        ...(args.transfer ? { transfer: args.transfer } : {}),
         // W4-11 — and that this layer let an SB/SD write through (EnqueueArgs.sbSd).
         ...(args.sbSd ? { sbSd: true } : {}),
         // What it is to a stop's low bids (EnqueueArgs.lowBid).
@@ -1168,6 +1171,11 @@ export async function putBackRefusedWrite(payload: {
   queueId?: string | null
   /** The transaction it belongs to (a stop: the cancel and its put-back are one). */
   tx?: Tx
+  /**
+   * It was refused, not only not delivered: a person's bid that a stop's memory had followed is not what the stop gives back any
+   * more (refused-wish.ts). Without it (Amazon busy, a write too old to send) the wish waits: its memories stay as they are.
+   */
+  refused?: boolean
 } = {}): Promise<{ restored: string[]; kept: string[] }> {
   const db = opts.tx ?? prisma
   // A stop has looked at that itself (stop-writes.ts).
@@ -1179,12 +1187,17 @@ export async function putBackRefusedWrite(payload: {
     // String(): a pre-ZD.1 JSON payload is untyped, as in isSuppressionWrite.
     let oldValue = c.oldValue == null ? null : String(c.oldValue)
     const newValue = c.newValue == null ? null : String(c.newValue)
-    if (oldValue === newValue) continue // a forced re-push changed nothing locally
     const isBid = c.field === 'bid' || c.field === 'defaultBid', line = own.find((l) => l.field === c.field)
+    // Nothing to put back but the normal bid: sent again as it was (a forced re-push), or back to the bid from before a wish that never left.
+    const same = oldValue === newValue
+    if (same && !(isBid && line)) continue
     let memory = isBid ? row?.remembered ?? null : null
     if (line) {
       ({ oldValue, memory } = await beforeTheUnsent(prisma, { entityType: payload.entityType, entityId: payload.entityId, field: c.field, queueId: opts.queueId!, createdAt: line.createdAt }, oldValue, memory))
-      if (oldValue === newValue) { out.restored.push(c.field); continue }
+      const stays = oldValue === newValue
+      if (stays && isBid) await bidBack(payload, Number(newValue), null, memory, { person: row?.manual === true, refused: opts.refused === true })
+      if (stays && !same) out.restored.push(c.field)
+      if (stays || same) continue
     }
     const col = columns?.[c.field]
     const from = col?.value(oldValue)
@@ -1194,14 +1207,19 @@ export async function putBackRefusedWrite(payload: {
     const data = { [col.column]: from }
     let n = 0
     switch (payload.entityType) {
-      case 'AD_TARGET': n = (await db.adTarget.updateMany({ where: where as Prisma.AdTargetWhereInput, data: data as Prisma.AdTargetUpdateManyMutationInput })).count; break
-      case 'AD_GROUP': n = (await db.adGroup.updateMany({ where: where as Prisma.AdGroupWhereInput, data: data as Prisma.AdGroupUpdateManyMutationInput })).count; break
+      case 'AD_TARGET':
+        if (isBid && !opts.tx) n = await bidBack(payload, to as number, from as number, memory, { person: row?.manual === true, refused: opts.refused === true })
+        else n = (await db.adTarget.updateMany({ where: where as Prisma.AdTargetWhereInput, data: data as Prisma.AdTargetUpdateManyMutationInput })).count
+        break
+      case 'AD_GROUP':
+        if (isBid && !opts.tx) n = await bidBack(payload, to as number, from as number, memory, { person: row?.manual === true, refused: opts.refused === true })
+        else n = (await db.adGroup.updateMany({ where: where as Prisma.AdGroupWhereInput, data: data as Prisma.AdGroupUpdateManyMutationInput })).count
+        break
       case 'CAMPAIGN': n = (await db.campaign.updateMany({ where: where as Prisma.CampaignWhereInput, data: data as Prisma.CampaignUpdateManyMutationInput })).count; break
       case 'PRODUCT_AD': n = (await db.adProductAd.updateMany({ where: where as Prisma.AdProductAdWhereInput, data: data as Prisma.AdProductAdUpdateManyMutationInput })).count; break
       case 'PORTFOLIO': n = (await db.amazonAdsPortfolio.updateMany({ where: where as Prisma.AmazonAdsPortfolioWhereInput, data: data as Prisma.AmazonAdsPortfolioUpdateManyMutationInput })).count; break
     }
     ;(n > 0 ? out.restored : out.kept).push(c.field)
-    if (n > 0 && isBid && !opts.tx) await baselineBack(payload, c.field, memory, row?.manual === true)
     // Negative Targeting (review S4) — the pause never reached Amazon: the hold it set ends with it.
     if (n > 0 && payload.entityType === 'AD_TARGET' && c.field === 'status' && newValue === 'PAUSED' && oldValue === 'ENABLED') {
       await endHoldOfUnsentPause(payload.entityId, opts.queueId ?? null, db)
@@ -1211,16 +1229,27 @@ export async function putBackRefusedWrite(payload: {
 }
 
 /**
- * A bid that was never taken is no normal bid either: the baseline of an hour that had followed it is again what it was before
- * (a person's bid set inside a +20 % hour and refused came back after the hour). Not a baseline an engine saved with its own
- * bid (`was` null, no person): its hour is still on, and asks again from it.
+ * A bid that was not taken goes back (`to`; null: only its memories do), with what it had moved, as one:
+ *   the baseline of an hour   a refused bid is no normal bid (one set inside a +20 % hour came back after the hour). Not a baseline
+ *                             an engine saved with its own bid (`was` null, no person): its hour is still on, and asks from it.
+ *   a stop's memory           a refused wish is not what the stop gives back (refused-wish.ts). Only not delivered, the wish is
+ *                             still wanted: both memories stay.
+ * Nothing when the bid is not the refused one any more.
  */
-async function baselineBack(payload: { entityType: string; entityId: string }, field: string, memory: MemoryMoves | null, person: boolean): Promise<void> {
-  const base = memory?.baseBidFromCents
-  if (!base || (base.was == null && !person)) return
-  const change = { where: { id: payload.entityId, baseBidFromCents: base.set }, data: { baseBidFromCents: base.was } }
-  if (field === 'bid') await prisma.adTarget.updateMany(change)
-  else await prisma.adGroup.updateMany(change)
+async function bidBack(payload: { entityType: string; entityId: string }, refusedCents: number, to: number | null, memory: MemoryMoves | null, how: { person: boolean; refused: boolean }): Promise<number> {
+  const { suppressedFromBidCents: low, baseBidFromCents: base } = memory ?? {}
+  const wishWaits = low != null && !how.refused
+  return prisma.$transaction(async (tx) => {
+    const set = async (where: Record<string, unknown>, data: Record<string, unknown>): Promise<number> => (payload.entityType === 'AD_GROUP'
+      ? (await tx.adGroup.updateMany({ where: { id: payload.entityId, ...where }, data })).count
+      : (await tx.adTarget.updateMany({ where: { id: payload.entityId, ...where }, data })).count)
+    const column = payload.entityType === 'AD_GROUP' ? 'defaultBidCents' : 'bidCents', now = to ?? refusedCents
+    const n = await set({ [column]: refusedCents }, { [column]: now })
+    if (!n || wishWaits) return n
+    if (base && (base.was != null || how.person)) await set({ [column]: now, baseBidFromCents: base.set }, { baseBidFromCents: base.was })
+    if (low) await set({ [column]: now, suppressedFromBidCents: low.set }, { suppressedFromBidCents: low.was })
+    return n
+  })
 }
 
 /**
@@ -1651,6 +1680,8 @@ export async function updateCampaignWithSync(args: {
   confirmOwnLimits?: boolean
   /** AA-W2-12 — a deliberate pause or archive (pause-ads, archive-ads): the halt does not hold it (isLetGoWrite). Nothing else is skipped. */
   letsGo?: boolean
+  /** One half of money that is moved to another budget (EnqueueArgs.transfer). */
+  transfer?: string
   /**
    * W4-11 — a Claude request: a Sponsored Brands or Display campaign's daily budget and on/off state are sent to their
    * own endpoints (see adProductRefused). Absent: Sponsored Products only, as before. P2b — and a Sponsored Display
@@ -1868,6 +1899,7 @@ export async function updateCampaignWithSync(args: {
     manual: person,
     confirmOwnLimits,
     letsGo: args.letsGo,
+    transfer: args.transfer,
     sbSd: sbSdWrite != null && isSbSdCampaign(existing),
   }, local)
   if (notQueued(queued)) return queued.refused

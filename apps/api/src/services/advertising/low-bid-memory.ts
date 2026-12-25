@@ -90,9 +90,10 @@ const AFTER_REJECTION_MS = 6 * 60 * MINUTE
 /** The write gate refused it twice within the hour although it was asked first: at most once an hour then. */
 const AFTER_REFUSALS_MS = 60 * MINUTE
 
-/** Amazon refused this write itself (archived, out of range, unknown). A sign-in failure is the account's: it may be over soon. */
-export const refusedForGood = (w: BidWrite): boolean =>
-  w.state === 'FAILED' && !isRetryableSyncError(w.lastError) && !/\b40[13]\b|unauthor|forbidden/i.test(w.lastError ?? '')
+/** Amazon's last word on the value itself (archived, out of range, unknown). A sign-in failure is the account's: it may be over soon. */
+export const finalNo = (error: string | null | undefined): boolean => !isRetryableSyncError(error) && !/\b40[13]\b|unauthor|forbidden/i.test(error ?? '')
+/** Amazon refused this write itself. */
+export const refusedForGood = (w: BidWrite): boolean => w.state === 'FAILED' && finalNo(w.lastError)
 
 /** Null: this value may be written now; else why it waits. `writes`: newest first (recentBidWrites). Pure. */
 export function waitBeforeRetry(want: number, writes: readonly BidWrite[], now: Date = new Date()): string | null {
@@ -189,20 +190,20 @@ export async function closeGiveBack(stop: { campaignId: string } | { adGroupId: 
   return closed.count > 0
 }
 
-/** Of these remembered bids: those whose way back Amazon refused for good, the last time and the time before (hours apart: waitBeforeRetry). */
+/** Of these remembered bids: those whose way back Amazon refused for good, the last time and the time before (hours apart: waitBeforeRetry), and for the same bid: a refused wish is not asked for again, the bid from before it is (refused-wish.ts). */
 export async function refusedBids(bids: ReadonlyArray<Omit<RefusedBid, 'why'>>, now: Date = new Date()): Promise<RefusedBid[]> {
   const of = (entity: BidEntity) => bids.filter((b) => b.entity === entity).map((b) => b.id)
   const writes = { AD_GROUP: await recentBidWrites('AD_GROUP', of('AD_GROUP'), now), AD_TARGET: await recentBidWrites('AD_TARGET', of('AD_TARGET'), now) }
   return bids.flatMap((b) => {
     const asked = (writes[b.entity].get(b.id) ?? []).slice(0, 2)
-    return asked.length === 2 && asked.every((w) => refusedForGood(w) && (w.intendedCents ?? 0) > b.bidCents) ? [{ ...b, why: asked[0]!.lastError ?? 'no reason given' }] : []
+    return asked.length === 2 && asked[0]!.intendedCents === asked[1]!.intendedCents && asked.every((w) => refusedForGood(w) && (w.intendedCents ?? 0) > b.bidCents) ? [{ ...b, why: asked[0]!.lastError ?? 'no reason given' }] : []
   })
 }
 
 interface BidPayload { entityType: string; entityId: string; fieldChanges: Array<{ field: string; oldValue?: string | null; newValue: string | null }> }
 
 /** The bid a queued write sets, when it is a bid write of an ad group or a target. */
-function bidWriteOf(p: BidPayload): { entity: BidEntity; id: string; cents: number } | null {
+export function bidWriteOf(p: BidPayload): { entity: BidEntity; id: string; cents: number } | null {
   if (p.entityType !== 'AD_GROUP' && p.entityType !== 'AD_TARGET') return null
   const cents = centsOf(p.fieldChanges?.find((c) => c.field === bidFieldOf(p.entityType as BidEntity))?.newValue ?? null)
   return cents == null ? null : { entity: p.entityType, id: p.entityId, cents }
