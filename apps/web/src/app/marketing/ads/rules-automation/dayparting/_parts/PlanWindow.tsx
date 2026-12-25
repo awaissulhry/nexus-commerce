@@ -8,6 +8,7 @@ import { DetailModal } from '@/design-system/patterns'
 import { Button, SegmentedControl, Skeleton, Tag, Toggle } from '@/design-system/primitives'
 import { AdsLink } from '../../../_frame'
 import { NotRead } from '../../../_parts/states'
+import { Table } from '../../../_parts/Table'
 import { fmtChangeValue } from '../../../_shared/changeValue'
 import { emitAdsChange } from '../../_shared/adsBus'
 import { call, useRead } from '../_data/api'
@@ -43,7 +44,7 @@ export function PlanWindow({ plan: p, board, rows, campaigns, writes, tab, onTab
   const specials = events.data?.items ?? [], now = levelNow(p)
   return (
     <DetailModal open onClose={onClose} title={p.name}
-      subtitle={!p.on ? 'Off: it sets nothing.' : <>Now: {nameInText(now.name)}.{p.next && <> Then {nameInText(levelIn(p.levels, p.next.key || p.rest).name)} at {whenWords(p.now, p.next)}.</>}</>}
+      subtitle={!p.on ? 'Off: it sets nothing.' : <span className="ads-any">Now: {nameInText(now.name)}.{p.next && <> Then {nameInText(levelIn(p.levels, p.next.key || p.rest).name)} at {whenWords(p.now, p.next)}.</>}</span>}
       meta={<><Tag tone={p.on ? 'positive' : 'neutral'}>{p.on ? 'Auto' : 'Off'}</Tag>{p.markets.map((m) => <Tag key={m}>{m}</Tag>)}<Tag>{p.size} {p.size === 1 ? 'campaign' : 'campaigns'}</Tag></>}
       actions={<><Button size="sm" heldReason={may ? null : 'You may look, not change'} onClick={onCopy}><Copy size={13} aria-hidden /> Copy</Button><Button size="sm" variant="primary" onClick={onEdit}><Pencil size={13} aria-hidden /> {may ? 'Change the plan' : 'Look at the plan'}</Button></>}
       nav={{ ids: nav.ids, current: p.id, onGo: nav.onGo, noun: 'plan' }} activeTab={tab} onTabChange={(t) => onTab(t as PlanTab)}
@@ -111,7 +112,7 @@ function NextTab({ p, touch, mine }: { p: Plan; touch: Touch | null; mine: reado
     <div className="ads-col ads-gap">
       {!p.on ? <Banner tone="info" title="The plan is off">This is what it would do. It sets nothing now.</Banner> : event && <Banner tone="info" title={`${event.name} rules from ${daySaid(event.startsAt, p.timezone)}`}>{new Date(event.startsAt) > new Date() ? 'Until then the week below counts.' : `Until ${daySaid(event.endsAt, p.timezone, true)}. Then the week goes on.`}</Banner>}
       {known && <Sparkline values={hours.map((h) => clickCosts(levelIn(p.levels, h.targetKey ?? ''), prices.normal!))} label="Price of a click, next 24 hours" format={prices.money!} fluid height={64} domain={[0, null]} />}
-      <SummaryTable label="Next 24 hours" density="roomy" stackOnPhone columns={['From', 'To', 'Level', 'What Nexus sets', 'A click costs about', 'Note']} align={[undefined, undefined, undefined, undefined, 'right', undefined]}
+      <Table label="Next 24 hours" columns={['From', 'To', 'Level', 'What Nexus sets', 'A click costs about', 'Note']} align={[undefined, undefined, undefined, undefined, 'right', undefined]}
         rows={runs.map((r, i) => { const l = levelIn(p.levels, r.key); return { id: String(i), cells: [i === 0 ? <b key="n">Now</b> : hh(r.from), hh(r.to), <Lv key="l" level={l} />, levelSays(l, prices.money ?? ((c) => (c / 100).toFixed(2))), r.key && !l.gone ? priceWords(l, prices) || '–' : '–', note(r, i)] } })} />
     </div>
   )
@@ -152,7 +153,7 @@ function DidTab({ p, mine, may, onChanged }: { p: Plan; mine: readonly CampaignR
       {ask && <Banner tone={ask.can ? 'info' : 'warning'} title={ask.can ? 'Take this change back?' : 'This one cannot be taken back'} action={ask.can ? <span className="ads-row tight"><Button size="sm" onClick={() => setAsk(null)}>No</Button><Button size="sm" variant="primary" heldReason={busy ? 'One moment…' : null} onClick={() => void back()}>Yes, take it back</Button></span> : <Button size="sm" onClick={() => setAsk(null)}>Close</Button>}>{ask.words}</Banner>}
       {!read.data ? (read.error ? <NotRead what="What it did" onRetry={() => void read.again()} /> : <Lines />) : !items.length ? <p className="ads-sub">{state === 'all' ? 'Nothing in the last 30 days. A line comes when a level changes a bid or a place.' : 'Nothing like this in the last 30 days.'}</p> : (
         <>
-          <SummaryTable label="What it did" density="roomy" stackOnPhone columns={['When', 'Campaign', 'From → to', 'Why', 'At Amazon', '']} widths={['12%', '25%', '18%', '19%', '13%', '13%']}
+          <Table label="What it did" columns={['When', 'Campaign', 'From → to', 'Why', 'At Amazon', '']} widths={['12%', '25%', '18%', '19%', '13%', '13%']}
             rows={items.slice(0, many).map((c) => { const s = stateOf(c), money = currency(c); return { id: c.id, cells: [
               whenSaid(c.at, p.timezone), <b key="b">{c.campaign?.name ?? '–'}</b>, <span key="f" title={c.entity.name ?? undefined}>{FIELD[c.field] ?? c.field} {fmtChangeValue(c.oldValue, c.field, money)} → {fmtChangeValue(c.newValue, c.field, money)}</span>, c.reason ?? '–',
               s === 'done' ? <Tag key="t" tone="positive">Done</Tag> : s === 'wait' ? <Tag key="t" tone="warning">On the way</Tag> : s === 'no' ? <Tag key="t" tone="danger">Refused</Tag> : <Tag key="t">{c.delivery ? 'Replaced' : 'Only in Nexus'}</Tag>,
@@ -183,7 +184,7 @@ function CampsTab({ p, mine, board, rows, may, onChanged }: { p: Plan; mine: rea
       {closed.length > 0 && <Banner tone="warning" title={`Nexus may not change ${closed.length} of the ${p.size} campaigns`} action={<Button size="sm" asChild><AdsLink href="/settings/advertising">Let Nexus in</AdsLink></Button>}>{closed.slice(0, 3).map((c) => c.c.name).join(', ')}{closed.length > 3 && ` and ${closed.length - 3} more`}. The plan does nothing there.</Banner>}
       {p.stored.elsewhere.length > 0 && <Banner tone="warning" title={`A plan for the whole product runs ${p.stored.elsewhere.length} of them`}>This plan does nothing there.</Banner>}
       {error && <Banner tone="danger" title="Not changed" onDismiss={() => setError('')}>{error}</Banner>}
-      <SummaryTable label="Campaigns" density="roomy" stackOnPhone columns={['Campaign', 'A click costs now', 'Changes today', 'Own value', 'Spend 30 d', 'ACoS', 'At Amazon']} align={[undefined, 'right', 'right', undefined, 'right', 'right', undefined]} widths={['27%', '12%', '11%', '19%', '10%', '7%', '14%']}
+      <Table label="Campaigns" columns={['Campaign', 'A click costs now', 'Changes today', 'Own value', 'Spend 30 d', 'ACoS', 'At Amazon']} align={[undefined, 'right', 'right', undefined, 'right', 'right', undefined]} widths={['27%', '12%', '11%', '19%', '10%', '7%', '14%']}
         rows={[...mine.map((c) => { const acos = acosOf({ spend: c.c.spendCents ?? null, sales: c.c.salesCents ?? null }), words = own(c); return { id: c.id, cells: [
           <AdsLink key="a" className="ads-link" href={`/marketing/ads/campaigns/${c.id}`}>{c.c.name}</AdsLink>,
           c.c.whyNoWrite || !p.on || !c.level || c.c.middleBidCents == null ? '–' : cents(clickCosts(c.level, c.c.middleBidCents), c.c.currency), c.c.today.changes,
@@ -248,7 +249,7 @@ function SpecialTab({ p, touch, specials, may, onChanged }: { p: Plan; touch: To
   return (
     <div className="ads-col ads-gap">
       {error && <Banner tone="danger" title="Not changed" onDismiss={() => setError('')}>{error}</Banner>}
-      <SummaryTable label="Special days" density="roomy" stackOnPhone columns={['Special day', 'From', 'To', 'Does', 'Works']} rows={specials.length ? specials.map((s) => { const one = oneLevel(s); return { id: s.id, cells: [
+      <Table label="Special days" columns={['Special day', 'From', 'To', 'Does', 'Works']} rows={specials.length ? specials.map((s) => { const one = oneLevel(s); return { id: s.id, cells: [
         may ? <Button key="b" variant="link" inline onClick={() => setOpen(s)}><b>{s.name}</b></Button> : <b key="b">{s.name}</b>, daySaid(s.startsAt, p.timezone), daySaid(s.endsAt, p.timezone, true), one !== null ? <Lv key="l" level={levelIn(p.levels, one)} /> : 'Another week',
         new Date(s.endsAt) <= new Date() ? <Tag key="t">Over</Tag> : <Toggle key="t" checked={s.enabled} disabled={!may} onChange={(on) => (on ? setOpen({ ...s, enabled: true }) : void off(s))} aria-label={`${s.name} works`} />] } }) : [{ id: '0', cells: ['None. The week runs every week.', '', '', '', ''] }]} />
       <p className="ads-small ads-sub">Times are said in the clock of the plan: {clockOf(p.timezone).label}.</p>

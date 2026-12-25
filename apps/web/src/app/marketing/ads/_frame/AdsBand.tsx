@@ -47,7 +47,7 @@ export function AdsBand({ header, bar }: { header: ReactNode; bar?: ReactNode })
   const menu = secondMenu(path, counts, { icon: (Icon) => <Icon size={16} aria-hidden />, href })
   const head = <>{header}{bar && <div className={styles.barSlot}>{bar}</div>}</>
   return (
-    <div className={styles.band} data-menu={menu ? '' : undefined}>
+    <div className={styles.band} data-ads-band="" data-menu={menu ? '' : undefined}>
       {menu
         ? <WorkspaceSubheader chrome={chrome} navigationLabel={`${menu.title} navigation`} title={menu.title} groups={menu.groups} onNavigate={navigate} header={head} />
         : <div className="nds-workspace-subheader"><div className="nds-workspace-subheader-main">{head}</div></div>}

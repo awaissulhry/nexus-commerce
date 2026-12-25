@@ -130,7 +130,7 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
 
   const views = p.views && <SegmentedControl size="sm" ariaLabel="View" options={p.views} value={p.view!} onChange={(v) => p.onView?.(v)} wrap={false} />
   const label = `Search ${p.noun}`
-  const search = <Input size="sm" type="search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1) }} leadingIcon={<Search size={14} />} placeholder={label} aria-label={label} />
+  const search = <Input size="sm" type="search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1) }} leadingIcon={<Search size={14} />} placeholder={phone ? 'Search' : label} aria-label={label} />
   const active = [...(p.filters ?? []), ...(p.more ?? [])].filter((d) => (d.kind === 'multiselect' ? d.value.length > 0 : d.kind === 'toggle' ? d.value : false)).length
   const bar = p.filters && <FilterBar layout="chips" dimensions={p.filters} more={p.more?.length ? { dimensions: p.more } : undefined} activeCount={active} onClear={p.onClear} />
   const count = p.unread ? <>Not read</> : !p.rows ? <>Reading…</> : <><b>{narrowed ? `${shown.length.toLocaleString('en-GB')} of ${p.total.toLocaleString('en-GB')}` : p.total.toLocaleString('en-GB')}</b> {!narrowed && p.total === 1 ? p.noun.replace(/s$/, '') : p.noun}</>

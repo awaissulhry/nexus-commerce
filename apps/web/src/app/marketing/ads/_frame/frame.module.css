@@ -9,11 +9,19 @@
 /* ── the top bar ── */
 .brand { width: auto; justify-content: flex-start; padding: 0 var(--nds-space-10) 0 19px; }
 .word { margin-left: var(--nds-space-10); color: var(--nds-topbar-fg-strong); font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); letter-spacing: -0.01em; white-space: nowrap; }
-.context { min-width: 0; }
+.context { flex: 1 0 auto; }
+/* Nothing in the bar is ever covered or cut. When the room gets short it gives way in this order: the search field, down
+   to its icon; the second words of the state; the words about Amazon, down to their mark (a screen reader and the pointer
+   still get them); the platform's name. "Nexus is on" and Stop stay whole. */
+.search { container-type: inline-size; min-width: calc(32px + 2 * var(--nds-space-12)); }
+@container (max-width: 236px) {
+  .search > :global(.nds-searchtrigger) { display: none; }
+  .search > :global(.nds-topbar-search-compact) { display: flex; }
+  @media (min-width: 720px) { .search > :global(.nds-topbar-search-compact) { margin-left: auto; } }
+}
 .state { display: inline-flex; align-items: center; gap: var(--nds-space-14); min-width: 0; color: var(--nds-topbar-fg); font-size: var(--nds-font-size-sm); white-space: nowrap; }
-.fact { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; color: inherit; text-decoration: none; }
+.fact { position: relative; display: inline-flex; align-items: center; gap: var(--nds-space-6); color: inherit; text-decoration: none; }
 .fact svg { flex: none; }
-.fact span { overflow: hidden; text-overflow: ellipsis; }
 .fact b { font-weight: var(--nds-font-weight-semibold); }
 .fact:hover { text-decoration: underline; }
 .fact:focus-visible { outline: 2px solid var(--nds-topbar-fg-strong); outline-offset: 2px; border-radius: var(--nds-radius-sm); }
@@ -22,8 +30,9 @@
 .fact[data-tone='bad'] svg { color: var(--nds-warning); }
 .stop.stop { flex: none; background: transparent; border-color: currentColor; color: var(--nds-topbar-fg-strong); }
 .stop.stop:hover { background: var(--nds-chrome-item-hover); }
-@media (max-width: 1280px) { .same, .more { display: none; } }
-@media (max-width: 760px) { .word { display: none; } }
+@media (max-width: 1240px) { .more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-width: 1080px) { .same span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-width: 900px) { .word { display: none; } }
 
 /* ── the head band: from edge to edge over the page's gutter (`.h10-main`: 26px and `--h10-gutter-x`) ── */
 .band { margin: -26px calc(var(--h10-gutter-x) * -1) var(--nds-space-18); }
@@ -32,6 +41,7 @@
 .barSlot { padding: 0 var(--h10-gutter-x) var(--nds-space-12); }
 .band[data-menu] .barSlot { padding-left: var(--nds-space-20); }
 .band :global(.nds-workspace-subheader-main > .nds-pagehdr):has(+ .barSlot) { padding-bottom: var(--nds-space-10); }
+.band :global(.nds-workspace-subheader-toggle) { padding-bottom: var(--ads-bar-more, 0px); }
 .ownHead { padding: var(--nds-space-14) var(--h10-gutter-x) 0; }
 .band[data-menu] .ownHead { padding-left: var(--nds-space-20); }
 .trail { display: flex; align-items: center; min-height: var(--nds-space-40); padding: 0 var(--h10-gutter-x); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-medium); color: var(--nds-text-2); }

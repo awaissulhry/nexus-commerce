@@ -170,8 +170,9 @@ describe('words', () => {
   it('the closed bar on a phone', () => {
     const short = (c: WhereChoice) => whereShort(plainWhere(c, PLACES), resolveWhere(c, PLACES), CARDS)
     expect(short(WHERE_ALL)).toBe('Everything')
-    expect(short(WHERE_START)).toBe('Amazon +1, all markets')
-    expect(short(choice({ markets: ['DE'] }))).toBe('All channels, Germany')
+    expect(short(WHERE_START)).toBe('Amazon +1')
+    expect(short(choice({ markets: ['DE'] }))).toBe('Germany')
+    expect(short(choice({ channels: ['amazon'], markets: ['IT', 'DE'] }))).toBe('Amazon, Italy +1')
     expect(short(choice({ places: ['amazon-IT'] }))).toBe('Amazon Italy')
     expect(short(choice({ places: ['amazon-IT', 'ebay-IT'] }))).toBe('2 places')
   })
