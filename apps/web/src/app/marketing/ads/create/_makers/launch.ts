@@ -96,6 +96,8 @@ export function madeOf(a: LaunchAnswer, about: Pick<Made, 'name' | 'startAt' | '
   })
   return { ...about, startId: a.startId ?? null, lines, ids: camps.flatMap((c) => (c.campaignId && c.externalCampaignId ? [c.campaignId] : [])), readBack: back }
 }
+/** At the shop, all of it or a part of it: its name is taken, so it is not built again. */
+export const isThere = (l: Pick<MadeLine, 'state'>): boolean => l.state === 'arrived' || l.state === 'part'
 /** Everything asked for is there, and Amazon says the same. */
 export const allRight = (m: Made): boolean => m.lines.length > 0 && m.lines.every((l) => l.state === 'arrived') && (m.lines.every((l) => l.channel === 'ebay') || m.readBack?.ok === true)
 

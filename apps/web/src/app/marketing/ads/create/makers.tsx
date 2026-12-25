@@ -10,5 +10,7 @@ const PAGES: Readonly<Record<MakerPath, ComponentType>> = {
   quick: dynamic(() => import('./quick/QuickMaker').then((m) => m.QuickMaker)),
   guided: dynamic(() => import('./guided/GuidedMaker').then((m) => m.GuidedMaker)),
   single: dynamic(() => import('./single/SingleMaker').then((m) => m.SingleMaker)),
+  'sponsored-brands': dynamic(() => import('./brands/BrandMaker').then((m) => m.BrandsMaker)),
+  'sponsored-display': dynamic(() => import('./brands/BrandMaker').then((m) => m.DisplayMaker)),
 }
 export function MakerAt({ maker }: { maker: MakerPath }) { const Maker = PAGES[maker]; return <Maker /> }

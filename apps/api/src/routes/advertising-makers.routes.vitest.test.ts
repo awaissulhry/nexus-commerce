@@ -46,7 +46,9 @@ interface Asked { name: string; biddingStrategy?: string; state?: string; dailyB
 const amz = vi.hoisted(() => ({ n: 0, campaigns: [] as Asked[], bids: [] as number[], strategies: [] as string[] }))
 vi.mock('../services/advertising/ads-api-client.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../services/advertising/ads-api-client.js')>()
-  const create = (resource: string, idField: string) => async (_ctx: unknown, args: Asked & { bid?: number; defaultBid?: number }) => {
+  const create = (resource: string, idField: string) => async (_ctx: unknown, args: Asked & { bid?: number; defaultBid?: number; dryRun?: boolean }) => {
+    // As the real client: a dry run writes the letter and sends none.
+    if (args.dryRun) return { ok: true, mode: 'dry-run', externalId: null, rawResponse: { wouldSend: { body: args } }, error: null }
     if (resource === 'campaigns') amz.campaigns.push({ name: args.name, biddingStrategy: args.biddingStrategy, state: args.state, dailyBudget: args.dailyBudget })
     const bid = args.bid ?? args.defaultBid
     if (bid != null) amz.bids.push(Number(bid))
@@ -248,6 +250,14 @@ describe('what was started before', () => {
     expect(await start('Pieces')).toMatchObject({ state: 'arrived' })
     expect((await call('PATCH', '/advertising/makers/starts/nobody/parts', { parts })).status).toBe(404)
   })
+  it('a look before it says what would be refused and builds nothing: the name, the banner', async () => {
+    const was = (await starts()).length, look = (o: object) => call('POST', '/advertising/campaigns/create', { name: 'Pieces', type: 'SP', marketplace: 'IT', dailyBudgetEur: 5, dryRun: true, start: { maker: 'sponsored-brands' }, ...o })
+    expect((await look({})).body).toMatchObject({ mode: 'dry-run', checks: { refusals: ['IT already has a campaign named "Pieces"'] } })
+    expect((await look({ name: 'Free one' })).body).toMatchObject({ checks: { refusals: [], warnings: [] }, letters: [{ wouldSend: { body: { name: 'Free one', biddingStrategy: 'legacyForSales' } } }] })
+    const banner = (await look({ name: 'Banner one', type: 'SB', start: { maker: 'sponsored-brands', creative: { creativeType: 'manualCollection', headline: 'x'.repeat(33), asins: ['B0A'], brandName: 'Alfa', logoAssetId: 'l' } } })).body
+    expect(banner.checks.refusals).toEqual(expect.arrayContaining([expect.stringMatching(/at least 3 products/), expect.stringMatching(/32 characters/), expect.stringMatching(/does not know your brand there/)]))
+    expect(await starts()).toHaveLength(was); expect(amz.campaigns).toEqual([])
+  })
   it('while a launch runs, its key says how far it is; a silent one is called stopped, never running for ever', async () => {
     const { beginStart, moveStart } = await import('../services/advertising/makers/starts.js')
     const id = await inside(() => beginStart({ maker: 'guided', name: 'Runs now', market: 'IT', startAt: 'low', actor: 'user:u-1', asked: 4, key: 'k-runs' }))
@@ -283,6 +293,8 @@ describe('a person’s drafts', () => {
     expect(b.id).toBe(a.id)
     expect((await call('GET', D)).body.items).toMatchObject([{ id: a.id, title: 'Alfa gloves 2' }])
     expect((await call('GET', `${D}/${a.id}`)).body.body).toEqual({ words: ['c'] })
+    // The form of a campaign that is half made says which start it can finish.
+    await call('POST', D, draft('Alfa gloves 2', { id: a.id, body: { made: { startId: 's-1' } } })); expect((await call('GET', D)).body.items[0]).toMatchObject({ id: a.id, startId: 's-1' })
     for (let i = 0; i < 2; i++) expect(await call('DELETE', `${D}/${a.id}`)).toEqual({ status: 200, body: { ok: true } })
     expect((await call('GET', `${D}/${a.id}`)).status).toBe(404)
   })

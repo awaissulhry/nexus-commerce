@@ -27,6 +27,8 @@ export interface AdsMakerDraft {
   /** Where they stopped, in words ("Budget, step 3 of 5"). */
   step: string
   savedAt: string
+  /** The start it belongs to: a campaign that is made piece by piece stopped half way, and this form can finish it. */
+  startId?: string
   /** The form, as its maker wrote it. The list leaves it out; one draft has it. */
   body?: unknown
 }

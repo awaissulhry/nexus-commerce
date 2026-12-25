@@ -14,7 +14,7 @@ import { AdsPage } from '../../_frame'
 import { MakerPage } from '../../_parts/MakerPage'
 import { ReadingLines } from '../../_parts/states'
 import { BuildingWindow, shopOf, StartWindow } from './LaunchWindow'
-import type { Made } from './launch'
+import { isThere, type Made } from './launch'
 import type { Stop } from './plans'
 import type { LaunchRun } from './useLaunch'
 import type { MakerForm } from './useMaker'
@@ -46,12 +46,14 @@ export interface MakerShellProps<T, A> {
   /** Its own words in the window after the start. */
   after?: ReactNode
   notice?: ReactNode
+  /** A start that this page makes piece by piece has its own windows, and needs the page to stay open while it runs. */
+  windows?: ReactNode
 }
 
-export function MakerShell<T, A>({ crumb, title, subtitle, form, sections, aside, save, message, stops, checking, run, onBuild, made, names, channel, onPart, note, onNote, after, notice }: MakerShellProps<T, A>) {
+export function MakerShell<T, A>({ crumb, title, subtitle, form, sections, aside, save, message, stops, checking, run, onBuild, made, names, channel, onPart, note, onNote, after, notice, windows }: MakerShellProps<T, A>) {
   const router = useRouter(), [hidden, setHidden] = useState(false), [seen, setSeen] = useState(false)
   if (!form.ready) return <AdsPage crumb={crumb} title={title} subtitle={subtitle}><ReadingLines rows={8} label="your draft" /></AdsPage>
-  const lost = run.phase === 'lost', building = run.phase === 'building', shop = shopOf(channel), arrived = made ? made.lines.filter((l) => l.state === 'arrived') : []
+  const lost = run.phase === 'lost', building = run.phase === 'building', shop = shopOf(channel), arrived = made ? made.lines.filter(isThere) : []
   const close = () => {
     run.close()
     if (!made || !arrived.length) return
@@ -60,17 +62,18 @@ export function MakerShell<T, A>({ crumb, title, subtitle, form, sections, aside
   }
   return (
     <>
-      <MakerPage crumb={crumb} title={title} subtitle={subtitle} sections={sections} aside={aside} back={CREATE} dirty={form.kept === 'not'}
+      <MakerPage crumb={crumb} title={title} subtitle={subtitle} sections={sections} aside={aside} back={CREATE} dirty={form.kept === 'not' || (building && windows !== undefined)} leaving={building && windows !== undefined ? { title: 'Leave while it is being made?', says: 'It is made piece by piece from this page. What is there stays, and you can finish it from your draft.' } : undefined}
         save={lost ? 'Ask again' : save} message={message} busy={building} held={lost || building ? null : stops[0]?.words ?? (checking ? 'One moment: Nexus is checking it' : null)}
         onSave={() => { setHidden(false); if (lost) run.again(); else onBuild() }}
         notice={<>
           {form.gone && !seen && <Banner tone="info" title="This draft is not there any more" onDismiss={() => setSeen(true)}>It was built or deleted. This is a new form.</Banner>}
           {note && <Banner tone="warning" title="The market changed" onDismiss={onNote}>{note}</Banner>}
           {run.words && <Banner tone="danger" title="Nothing was built">{run.words}</Banner>}
-          {lost && hidden && <Banner tone="warning" title="No answer yet" action={<Button size="sm" onClick={() => { setHidden(false); run.again() }}>Ask again</Button>}>The start may still run. Asking again waits for the same start: nothing is built twice.</Banner>}
+          {lost && (hidden || windows !== undefined) && <Banner tone="warning" title="No answer yet" action={<Button size="sm" onClick={() => { setHidden(false); run.again() }}>Ask again</Button>}>The start may still run. Asking again waits for the same start: nothing is built twice.</Banner>}
           {notice}
         </>} />
-      {(building || lost) && !hidden && <BuildingWindow campaigns={names.length} names={names} progress={run.progress} lost={lost} shop={shop} onAgain={run.again} onClose={() => setHidden(true)} />}
+      {windows}
+      {windows === undefined && (building || lost) && !hidden && <BuildingWindow campaigns={names.length} names={names} progress={run.progress} lost={lost} shop={shop} onAgain={run.again} onClose={() => setHidden(true)} />}
       {run.phase === 'done' && made && <StartWindow fresh made={made} channel={channel} onClose={close}>{after}</StartWindow>}
     </>
   )

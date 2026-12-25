@@ -35,6 +35,8 @@ export interface SpOptions<T extends SpForm> {
   dayCents: (f: T, currency: string) => number
   /** One bid or budget for all of its campaigns. */
   numbers: (f: T, n: { bid?: string; day?: string }) => Partial<T>
+  /** Its campaign is there already: there is nothing to ask the shop before the rest of it. */
+  begun?: (f: T) => boolean
   /** What belongs to the old market beside the products and the portfolio. */
   leaves?: (f: T) => { gone: Array<string | false>; form: Partial<T> }
 }
@@ -53,7 +55,7 @@ export function useSp<T extends SpForm>(o: SpOptions<T>): SpMaker<T> {
     if (!f.bid) set((x) => numbers(x, { bid: number.bid, day: x.day || dayFor(Number(number.bid)) }))
   }, [number, m.ready, f.bid, f.market, filled, numbers, set])
 
-  const own = o.stops(f, currency), body = o.body(f), { checks, checking } = useChecks(own.length ? null : o.url, body), run = useLaunch(() => undefined), day = o.dayCents(f, currency)
+  const own = o.stops(f, currency), body = o.body(f), { checks, checking } = useChecks(own.length || o.begun?.(f) ? null : o.url, body), run = useLaunch(() => undefined), day = o.dayCents(f, currency)
   const { answer, phase } = run, made = useMemo(() => (answer ? madeOf(answer, { name: f.group.trim(), startAt: f.startAt, dayCents: day, currency }) : null), [answer]) // eslint-disable-line react-hooks/exhaustive-deps
   const { done } = m
   useEffect(() => { if (phase === 'done' && made?.lines.length && made.lines.every((l) => l.state === 'arrived' || l.state === 'part')) done() }, [phase, made, done])

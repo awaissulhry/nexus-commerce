@@ -12,6 +12,7 @@ import { agoWords } from '../_makers/draft'
 import { StartedBefore } from '../_makers/LaunchWindow'
 import { CREATE } from '../_makers/MakerShell'
 import { channelOf, draftWords, makerHref, mostUsed, openStart } from '../_makers/starts'
+import { Finish } from './Finish'
 import { useSets } from './sets'
 import '../_makers/makers.css'
 
@@ -81,7 +82,7 @@ function DraftsCard({ only, starts, onStarts }: { only: Only; starts: readonly A
           {bad && <p className="ads-sub mk-over" role="alert">{bad}</p>}
         </div>)}
       {last && (!only || last.start.channel === only) && <div className="mk-draft mk-last"><Rocket size={16} aria-hidden className="ads-muted" /><span className="ads-two-line ads-wraps"><b>{last.start.name} {last.start.market}: {last.start.arrived} of {last.start.asked} arrived</b><em>{last.says}</em></span><Button size="sm" variant="tonal" onClick={() => setOpen(last.start.id)}>Look</Button></div>}
-      {open && <StartedBefore id={open} onClose={() => setOpen(null)} onChanged={onStarts} />}
+      {open && <StartedBefore id={open} onClose={() => setOpen(null)} onChanged={onStarts} finish={(d) => <Finish of={d} />} />}
     </section>
   )
 }

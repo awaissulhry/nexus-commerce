@@ -19,7 +19,7 @@ import { Go } from '../../campaigns/_manager/parts'
 import { goesSays } from '../../campaigns/_manager/wait'
 import { readBackAgain, readStart } from './api'
 import { backStepsOf, backWhy, goSteps, isPaused, loose, madeFrom, reachable, type How } from './after'
-import { allRight, differences, readable, type Made, type MadeState, type ReadBack } from './launch'
+import { allRight, differences, isThere, readable, type Made, type MadeState, type ReadBack } from './launch'
 import { Planned } from './parts'
 import '../../campaigns/_manager/manager.css'
 import './makers.css'
@@ -62,8 +62,6 @@ export interface StartWindowProps {
   onChanged?: () => void
   /** What else is said about this start (rules that came along, days that were not taken). */
   children?: ReactNode
-  /** Something of its own at the foot ("Finish it…"). */
-  more?: ReactNode
 }
 const SAYS = (m: Made, live: AdsStartDetail | null, eb: boolean): { title: string; sub: string } => {
   const day = m.dayCents ? money(m.dayCents, m.currency) : null, bids = live?.bids ?? (m.startAt === 'full' ? 'full' : m.startAt)
@@ -73,7 +71,7 @@ const SAYS = (m: Made, live: AdsStartDetail | null, eb: boolean): { title: strin
   return { title: 'Built. It runs now.', sub: eb && !day ? 'You pay only when it sells.' : day ? `It costs about ${day} a day from now.` : 'It spends from now.' }
 }
 
-export function StartWindow({ made, fresh, channel, view: first = 'receipt', onClose, onChanged, children, more }: StartWindowProps) {
+export function StartWindow({ made, fresh, channel, view: first = 'receipt', onClose, onChanged, children }: StartWindowProps) {
   const router = useRouter(), eb = channel === 'ebay', shop = shopOf(channel)
   const [view, setView] = useState<View>(first), [back, setBack] = useState<ReadBack | null>(made.readBack), [looked, setLooked] = useState(made.readBack != null), [busy, setBusy] = useState(false), [bad, setBad] = useState<string | null>(null)
   const [detail, setDetail] = useState<AdsStartDetail | null>(null), [unread, setUnread] = useState(false)
@@ -88,21 +86,23 @@ export function StartWindow({ made, fresh, channel, view: first = 'receipt', onC
   const changed = () => { void load(); onChanged?.() }
   if (view !== 'receipt') return <AfterWindow view={view} name={made.name} detail={detail} unread={unread} onRetry={() => void load()} onBack={() => setView('receipt')} onClose={onClose} onChanged={changed} />
 
-  const lines = made.lines, ok = lines.filter((l) => l.state === 'arrived').length, off = differences(back), whole = { ...made, readBack: back }
+  const lines = made.lines, ok = lines.filter((l) => l.state === 'arrived').length, there = lines.filter(isThere).length, no = lines.length - there, off = differences(back), whole = { ...made, readBack: back }
   const right = allRight(whole) || (lines.length > 0 && ok === lines.length && eb), notRead = !eb && !back, s = SAYS(made, detail, eb), live = detail ? reachable(detail.campaigns) : []
   const canRaise = detail ? goSteps(detail, detail.campaigns).length > 0 : made.startAt !== 'full' && made.ids.length > 0, paused = live.length > 0 && live.every(isPaused)
   return (
-    <Modal open onClose={onClose} size="lg" title={fresh ? (ok ? s.title : 'Nothing was built') : made.name} subtitle={ok || !fresh ? `${ok} of ${lines.length} ${lines.length === 1 ? 'campaign is' : 'campaigns are'} at ${shop}. ${s.sub}` : 'Look below why. Repair it on the page and build again.'}
+    <Modal open onClose={onClose} size="lg" title={fresh ? (there ? s.title : 'Nothing was built') : made.name} subtitle={there || !fresh ? `${there} of ${lines.length} ${lines.length === 1 ? 'campaign is' : 'campaigns are'} at ${shop}. ${s.sub}` : 'Look below why. Repair it on the page and build again.'}
       footer={<>
-        {made.startId && ok > 0 && <Button heldReason={detail && !live.length ? 'None of its campaigns runs any more' : null} onClick={() => setView('back')}>Take back…</Button>}
+        {made.startId && there > 0 && <Button heldReason={detail && !live.length ? 'None of its campaigns runs any more' : null} onClick={() => setView('back')}>Take back…</Button>}
         {!eb && made.ids.length > 0 && <Go room="Looking…" busy={busy} onClick={() => void again()}><RefreshCw size={13} aria-hidden /> Check again</Go>}
-        <span className="ads-grow" />{more}
-        {ok > 0 && <Button variant={canRaise ? undefined : 'primary'} onClick={() => { onClose(); router.push(`${ADS_ROOT}/campaigns?level=campaigns`) }}>See the campaigns</Button>}
+        <span className="ads-grow" />
+        {there > 0 && <Button variant={canRaise ? undefined : 'primary'} onClick={() => { onClose(); router.push(`${ADS_ROOT}/campaigns?level=campaigns`) }}>See the campaigns</Button>}
         {canRaise && <Button variant="primary" onClick={() => setView('raise')}>{paused ? <><Rocket size={14} aria-hidden /> Start it…</> : <><TrendingUp size={14} aria-hidden /> Raise the bids…</>}</Button>}
-        {!ok && <Button variant="primary" onClick={onClose}>{fresh ? 'Back to the page' : 'Close'}</Button>}
+        {!there && <Button variant="primary" onClick={onClose}>{fresh ? 'Back to the page' : 'Close'}</Button>}
       </>}>
       <div className="ads-col ads-gap">
-        {ok < lines.length ? <Banner tone={ok ? 'warning' : 'danger'} title={ok ? `${many(lines.length - ok)} did not arrive as you asked` : `${shop} took nothing`}>{ok ? 'The others are fine. The line says why. Repair it, then build only that one again: a name that is there already is never built twice.' : 'Nothing runs and nothing costs. The line says why.'}</Banner>
+        {!there ? <Banner tone="danger" title={`${shop} took nothing`}>Nothing runs and nothing costs. The line says why.</Banner>
+          : no ? <Banner tone="warning" title={`${many(no)} did not arrive`}>The others are at {shop}. The line says why. Repair it, then build only that one again: a name that is there already is never built twice.</Banner>
+          : ok < lines.length ? <Banner tone="warning" title={`${many(lines.length - ok)} arrived, but not with everything`}>The line says what is missing or different. Add it in the Ad Manager: the campaign is there already.</Banner>
           : right ? <Banner tone="success" title="Everything arrived">{eb ? 'eBay took the campaign and all its parts.' : 'Names, budgets, products and words at Amazon are the same as you asked.'}</Banner>
           : notRead ? <Banner tone="warning" title={fresh || looked ? `Built, but ${shop} could not be read back` : `All were sent. Nobody has looked at ${shop} again`}>{fresh || looked ? `The campaigns were sent. If all is right there, Nexus does not know yet. ${shop} is often busy for a minute: press “Check again”.` : 'Press “Check again” to compare what is there with what you asked.'}</Banner>
           : <Banner tone="warning" title={`${off.length} ${off.length === 1 ? 'thing is' : 'things are'} different at Amazon`}>The campaigns are there. Look at the list under them.</Banner>}
@@ -155,12 +155,27 @@ function AfterWindow({ view, name, detail, unread, onRetry, onBack, onClose, onC
   )
 }
 
+/** A campaign that is made piece by piece stopped half way: what is there, why it stopped, and the three ways on. */
+export function HalfWindow({ name, parts, on, shop, onArchive, archiveHeld, finish, onClose }: { name: string; parts: readonly AdsStartPart[]; on: boolean; shop: string; onArchive: () => void; archiveHeld?: string | null; finish: ReactNode; onClose: () => void }) {
+  const no = parts.find((p) => p.state === 'refused') ?? parts.find((p) => p.state === 'waiting'), there = parts.filter((p) => p.state === 'made').map((p) => p.part.toLowerCase())
+  return (
+    <Modal open onClose={onClose} size="lg" title="Only a part was made" subtitle={`${name}. Nothing was deleted: finish it, or archive it.`} footer={<><Button heldReason={archiveHeld} onClick={onArchive}>Archive what is there…</Button><span className="ads-grow" /><Button onClick={onClose}>{on ? 'Leave it' : 'Leave it, paused'}</Button>{finish}</>}>
+      <div className="ads-col ads-gap">
+        {no && <Banner tone="danger" title={no.state === 'refused' ? `${shop} did not take ${no.part === 'Who sees it' ? 'who sees it' : `the ${no.part.toLowerCase()}`}` : `${no.part}: not sent yet`}>{there.length ? `At ${shop} now${on ? '' : ', paused'}: ${there.join(' and ')}. Without the rest nothing is shown, so nothing is spent.` : 'Nothing runs and nothing costs.'}</Banner>}
+        <Parts parts={parts} shop={shop} />
+      </div>
+    </Modal>
+  )
+}
+
 /** A start of before: read it, then the same window. */
-export function StartedBefore({ id, view, onClose, onChanged, more }: { id: string; view?: View; onClose: () => void; onChanged?: () => void; more?: (d: AdsStartDetail) => ReactNode }) {
-  const [d, setD] = useState<AdsStartDetail | null>(null), [bad, setBad] = useState(false), [round, setRound] = useState(0)
+export function StartedBefore({ id, view, onClose, onChanged, finish }: { id: string; view?: View; onClose: () => void; onChanged?: () => void; /** The way to finish one that is half made. */ finish?: (d: AdsStartDetail) => ReactNode }) {
+  const [back, setBack] = useState(false), [d, setD] = useState<AdsStartDetail | null>(null), [bad, setBad] = useState(false), [round, setRound] = useState(0)
   useEffect(() => { let alive = true; setBad(false); readStart(id).then((x) => { if (alive) setD(x) }).catch(() => { if (alive) setBad(true) }); return () => { alive = false } }, [id, round])
   if (!d) return <Modal open onClose={onClose} size="lg" title="A start of before" footer={<><span className="ads-grow" /><Button onClick={onClose}>Close</Button></>}>{bad ? <NotRead what="This start" onRetry={() => setRound((n) => n + 1)}>It may be gone, or Nexus could not be reached. Nothing was changed.</NotRead> : <JobProgress label="Reading it" />}</Modal>
-  return <StartWindow made={madeFrom(d)} channel={d.channel} view={d.mine ? view : 'receipt'} onClose={onClose} onChanged={onChanged} more={more?.(d)}>{d.parts.length > 0 && <Parts parts={d.parts} shop={shopOf(d.channel)} />}</StartWindow>
+  const left = reachable(d.campaigns)
+  if (!back && !view && left.length > 0 && d.parts.some((p) => p.state !== 'made')) return <HalfWindow name={d.name} parts={d.parts} on={!left.every(isPaused)} shop={shopOf(d.channel)} archiveHeld={d.mine ? null : 'Change it where it was made'} onArchive={() => setBack(true)} finish={finish?.(d)} onClose={onClose} />
+  return <StartWindow made={madeFrom(d)} channel={d.channel} view={back ? 'back' : d.mine ? view : 'receipt'} onClose={onClose} onChanged={onChanged}>{d.parts.length > 0 && <Parts parts={d.parts} shop={shopOf(d.channel)} />}</StartWindow>
 }
 const PART: Readonly<Record<AdsStartPart['state'], { word: string; tone: 'positive' | 'danger' | 'neutral' }>> = { made: { word: 'Made', tone: 'positive' }, refused: { word: 'Refused', tone: 'danger' }, waiting: { word: 'Not sent', tone: 'neutral' } }
 export const Parts = ({ parts, shop }: { parts: readonly AdsStartPart[]; shop: string }) => (

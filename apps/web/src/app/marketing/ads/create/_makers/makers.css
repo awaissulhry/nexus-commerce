@@ -135,3 +135,13 @@
 .mk-names > span { min-width: 0; overflow-wrap: anywhere; }
 .mk-lines { display: flex; flex-direction: column; gap: var(--nds-space-8); }
 .mk-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8) var(--nds-space-12); padding: var(--nds-space-8) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
+
+/* A banner of Sponsored Brands, as buyers see it. */
+.mk-banner { display: grid; grid-template-columns: auto minmax(0, 1fr) repeat(3, auto); align-items: center; gap: var(--nds-space-16); padding: var(--nds-space-14) var(--nds-space-18); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); }
+.mk-banner .logo { width: 54px; height: 54px; display: grid; place-items: center; border-radius: var(--nds-radius-lg); background: var(--nds-text-strong); color: var(--nds-surface); font-size: var(--nds-font-size-xl); font-weight: var(--nds-font-weight-extrabold); }
+.mk-banner .t { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.mk-banner .t b { font-size: var(--nds-font-size-lg); color: var(--nds-text-strong); }
+.mk-banner .t em { font-style: normal; color: var(--nds-text-link); font-size: var(--nds-font-size-sm-plus); }
+@container (max-width: 560px) { .mk-banner { grid-template-columns: auto minmax(0, 1fr); } .mk-banner .pic { display: none; } }
+.mk-logo { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: var(--nds-radius-md); background: var(--nds-primary); color: var(--nds-on-primary, var(--nds-surface)); font-weight: var(--nds-font-weight-semibold); font-size: var(--nds-font-size-sm); }
+.mk-code { max-height: 360px; margin: 0; padding: var(--nds-space-12); overflow: auto; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); font-family: var(--font-mono, monospace); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); white-space: pre-wrap; overflow-wrap: anywhere; }

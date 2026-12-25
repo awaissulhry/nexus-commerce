@@ -17,6 +17,7 @@ import { StartedBefore, type View } from '../_makers/LaunchWindow'
 import { CREATE } from '../_makers/MakerShell'
 import { Planned } from '../_makers/parts'
 import { BIDS, byWords, dayWords, makerHref, makerName, stateOf } from '../_makers/starts'
+import { Finish } from './Finish'
 import { setWords, useSets, useSources, type SavedSet } from './sets'
 import '../_makers/makers.css'
 
@@ -42,7 +43,7 @@ export function Before({ starts, onNew }: { starts: Read<Starts>; onNew: () => v
         <p className="ads-small ads-sub">“Copy what works” kept its starts before. For all other makers this list begins with this page: what was built with them earlier is in the <AdsLink className="ads-link" href="/marketing/ads/campaigns">Ad Manager</AdsLink>.</p>
       </section>
       <SetsCard starts={starts.data?.items ?? []} />
-      {open && <StartedBefore id={open.id} view={open.view} onClose={() => setOpen(null)} onChanged={again} />}
+      {open && <StartedBefore id={open.id} view={open.view} onClose={() => setOpen(null)} onChanged={again} finish={(d) => <Finish of={d} />} />}
     </>
   )
 }

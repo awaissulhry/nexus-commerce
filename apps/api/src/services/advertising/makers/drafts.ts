@@ -31,7 +31,8 @@ const SELECT = { id: true, filters: true, updatedAt: true } as const
 const draftOf = (row: { id: string; filters: unknown; updatedAt: Date }, whole: boolean): AdsMakerDraft[] => {
   const k = row.filters as Partial<Kept> | null
   if (!k || !isAdsMaker(k.maker)) return []
-  return [{ id: row.id, maker: k.maker, title: k.title ?? '', market: k.market ?? null, step: k.step ?? '', savedAt: row.updatedAt.toISOString(), ...(whole ? { body: k.body ?? {} } : {}) }]
+  const start = (k.body as { made?: { startId?: unknown } | null } | undefined)?.made?.startId
+  return [{ id: row.id, maker: k.maker, title: k.title ?? '', market: k.market ?? null, step: k.step ?? '', savedAt: row.updatedAt.toISOString(), ...(typeof start === 'string' ? { startId: start } : {}), ...(whole ? { body: k.body ?? {} } : {}) }]
 }
 
 export async function listDrafts(userId: string): Promise<AdsMakerDraft[]> {

@@ -9,7 +9,7 @@
 import { isAdsMaker, isAdsStartAt, type AdsMaker, type AdsStartAt, type AdsStartPart } from '@nexus/shared/ads-makers'
 import type { AdsActor } from '../ads-mutation.service.js'
 import { SUPPRESSION_FLOOR_CENTS } from '../ads-bid-suppression.service.js'
-import { createCampaignLocal, type NewCampaign } from '../ads-create.service.js'
+import { campaignNamedInMarket, createCampaignLocal, createSbAdLocal, type NewCampaign, type NewSbAd } from '../ads-create.service.js'
 import { downOnlyCampaigns, SCREEN_BIDDING } from '../ads-launch-guards.js'
 import type { SpwLaunchBody } from '../ads-sp-wizard-launch.service.js'
 import type { SingleLaunchBody } from '../ads-single-launch.service.js'
@@ -55,17 +55,37 @@ export async function launchSingle(sent: SingleLaunchBody & MakerPress, actor: A
  * The campaign itself, made alone: Sponsored Brands and Display are made piece by piece from their page (campaign, ad group,
  * ad, targets, each a keyed write of its own). With `start`, the press is kept with the parts it will need, all but the
  * campaign waiting, and the answer names the record; the page then says what became of each part.
+ *
+ * A look before it (`dryRun`) answers `checks` as the other launches do, and what Amazon would get: the name, the brand and,
+ * for Sponsored Brands, the banner (`start.creative`), so nothing is begun that cannot be finished.
  */
 export async function createFirstPart(sent: Record<string, unknown>, actor: AdsActor, key: string | null) {
   const { start, ...plain } = sent
   const input = { ...plain, biddingStrategy: SCREEN_BIDDING, userId: actor } as unknown as NewCampaign
+  const press = (start && typeof start === 'object' ? start : null) as { maker?: unknown; parts?: unknown; creative?: unknown } | null
+  if (input.dryRun && press) return firstPartLook(input, press.creative)
   const out = await createCampaignLocal(input)
-  const press = (start && typeof start === 'object' ? start : null) as { maker?: unknown; parts?: unknown } | null
   if (input.dryRun || !press || !isAdsMaker(press.maker) || !out.externalCampaignId) return out
   const parts = START_PARTS.safeParse([{ part: 'Campaign', state: 'made', why: null }, ...(Array.isArray(press.parts) ? press.parts : [])])
   const id = await beginStart({ maker: press.maker, name: input.name, market: input.marketplace, startAt: input.startEnabled ? 'full' : 'paused', actor, asked: 1, key })
   await endStart(id, { campaignIds: [out.id], arrived: 1, asked: 1, ...(parts.success ? { parts: parts.data as AdsStartPart[], problems: parts.data.length > 1 ? ['Its other parts are being made'] : [] } : {}) })
   return id ? { ...out, startId: id } : out
+}
+
+async function firstPartLook(input: NewCampaign, creative: unknown) {
+  const refusals: string[] = [], letters: unknown[] = [], market = input.marketplace
+  const taken = await campaignNamedInMarket(market, input.name)
+  if (taken) refusals.push(`${market} already has a campaign named "${taken.name}"`)
+  try { letters.push((await createCampaignLocal(input)).dryRun) } catch (e) {
+    const why = (e as Error).message
+    refusals.push(/brandEntityId/.test(why) ? `No Sponsored Brands campaign in ${market} yet, so Nexus does not know your brand there: make the first one at Amazon` : why)
+  }
+  if (input.type === 'SB' && creative && typeof creative === 'object') {
+    const look = await createSbAdLocal({ ...(creative as NewSbAd), adGroupId: undefined, marketplace: market, dryRun: true })
+    refusals.push(...(look.problems ?? []))
+    if (look.wouldSend) letters.push(look.wouldSend)
+  }
+  return { mode: 'dry-run' as const, dryRun: true, checks: { refusals, warnings: [] }, letters }
 }
 
 /** The campaigns of an AI goal. The goal keeps what it made itself; its press stands beside the others in "Started before". */
