@@ -66,7 +66,7 @@ jobs:
   checks:
     name: Static gates, typecheck, web and workspace tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -85,7 +85,9 @@ jobs:
 
       - name: Typecheck affected workspaces
         if: ${{ !cancelled() }} # the steps before it may be red: this one still says what it finds
-        run: npx turbo run typecheck --affected --cache=local:rw -- --incremental false
+        run: npx turbo run typecheck --affected --continue --concurrency=1 --cache=local:rw -- --incremental false
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192 # the web app needs more than Node's own limit (it ended with 134 at 4 GB)
 
       - name: Typecheck both apps (always — each one compiles files of the other)
         if: ${{ !cancelled() }} # the steps before it may be red: this one still says what it finds
@@ -96,7 +98,9 @@ jobs:
         # type-check the app importing them, a change to fixtures.ts alone type-checked no workspace at all, and Deploy
         # API's `verify` runs this job before every release. So both apps are type-checked on every run. A task the step
         # above already ran replays from the local cache: turbo.json puts those outside files into its key.
-        run: npx turbo run typecheck --filter=@nexus/api --filter=@nexus/web --cache=local:rw -- --incremental false
+        run: npx turbo run typecheck --filter=@nexus/api --filter=@nexus/web --continue --concurrency=1 --cache=local:rw -- --incremental false
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
 
       - name: Web tests (whole suite — proxy, workspace paths and permission gates included)
         if: ${{ !cancelled() }} # the steps before it may be red: this one still says what it finds
@@ -124,7 +128,7 @@ jobs:
   api:
     name: API tests (${{ matrix.shard }}/${{ strategy.job-total }}, profiles OFF + ON)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 50 # both passes run now, also when the first one is red
     strategy:
       fail-fast: false
       matrix:
