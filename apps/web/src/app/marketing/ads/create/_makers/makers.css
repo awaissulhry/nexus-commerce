@@ -169,3 +169,5 @@
 .mk-copygroup + .mk-copygroup { border-top: 1px solid var(--nds-border-subtle); }
 .mk-start-left { text-align: left; }
 .mk-end { justify-content: flex-end; }
+.mk-indent { flex: none; width: 24px; }
+.ads-pick-row[data-kid] { padding-left: 40px; }

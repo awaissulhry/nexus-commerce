@@ -88,7 +88,7 @@ export const signed = (text: string): number | null => { const t = text.trim(), 
 const names = (list: readonly string[]): string => (list.length > 3 ? `${list.slice(0, 3).join(', ')} and ${list.length - 3} more` : list.join(', '))
 
 /** Why a bid or a budget cannot go; null when it can. */
-export const bidWhy = (text: string, currency: string): string | null => ((amount(text) ?? 0) >= LEAST_BID ? null : `At least ${money(Math.round(LEAST_BID * unitsOf(currency)), currency)}`)
+export const bidWhy = (text: string, currency: string, least = LEAST_BID): string | null => ((amount(text) ?? 0) >= least ? null : `At least ${money(Math.round(least * unitsOf(currency)), currency)}`)
 export const dayWhy = (text: string, currency: string): string | null => ((amount(text) ?? 0) >= LEAST_DAY ? null : `At least ${money(LEAST_DAY * unitsOf(currency), currency)} a day`)
 
 export function planStops(plans: readonly Plan[], currency: string, step: string): Stop[] {

@@ -13,13 +13,13 @@ import { ideasOf, type Idea, type WireIdea } from './words'
 import { MoneyCell } from './parts'
 
 interface Common { currency: string; height?: number }
-interface WordsProps extends Common { value: readonly Word[]; onChange: (v: Word[]) => void; ideas: readonly Idea[]; reading?: boolean; kinds?: readonly Match[]; /** The start bid of the campaign: a word without a bid of its own takes it. */ bid?: string; /** All words share the bid of the campaign. */ oneBid?: string }
+interface WordsProps extends Common { value: readonly Word[]; onChange: (v: Word[]) => void; ideas: readonly Idea[]; reading?: boolean; kinds?: readonly Match[]; /** The start bid of the campaign: a word without a bid of its own takes it. */ bid?: string; /** All words share the bid of the campaign. */ oneBid?: string; /** The least the shop takes for a word. */ least?: number }
 
-export function WordsPanel({ value, onChange, ideas, reading, kinds = ['BROAD', 'PHRASE', 'EXACT'], bid = '', oneBid, currency, height = 190 }: WordsProps) {
+export function WordsPanel({ value, onChange, ideas, reading, kinds = ['BROAD', 'PHRASE', 'EXACT'], bid = '', oneBid, least, currency, height = 190 }: WordsProps) {
   const [tab, setTab] = useState('ideas'), [match, setMatch] = useState<Match>(kinds[0]!), [own, setOwn] = useState(''), [text, setText] = useState('')
   useEffect(() => { if (!kinds.includes(match)) setMatch(kinds[0]!) }, [kinds, match])
   const put = (list: ReadonlyArray<{ text: string; bidCents?: number | null }>) => onChange(addWords(value, list.map((w): Word => ({ text: w.text, match, bid: oneBid != null ? '' : own.trim() || (w.bidCents ? (w.bidCents / unitsOf(currency)).toFixed(2) : '') }))))
-  const left = ideas.filter((i) => !hasWord(value, { text: i.text, match })), typed = typedWords(text), bad = own.trim() ? bidWhy(own, currency) : null
+  const left = ideas.filter((i) => !hasWord(value, { text: i.text, match })), typed = typedWords(text), bad = own.trim() ? bidWhy(own, currency, least) : null
   return (
     <div className="ads-pick-room mk-pick"><div className="ads-pick">
       <div className="ads-pick-l">
@@ -40,7 +40,7 @@ export function WordsPanel({ value, onChange, ideas, reading, kinds = ['BROAD', 
       <div className="ads-pick-r">
         <div className="rh"><b>{value.length} {value.length === 1 ? 'keyword' : 'keywords'}</b>{value.length > 0 && <Button size="xs" variant="quiet" onClick={() => onChange([])}><Trash2 size={12} aria-hidden /> Remove all</Button>}</div>
         <ul className="ads-pick-list" data-lines={value.length ? '' : undefined} style={{ height: height + 45 }} aria-label="Keywords of the campaign">
-          {value.length ? value.map((w, i) => <li key={`${w.text}|${w.match}`} className="ads-pick-row"><span className="nm">{w.text}</span><Tag>{MATCH_WORDS[w.match]}</Tag>{oneBid == null && <MoneyCell size="xs" aria={`Bid for ${w.text}`} currency={currency} value={w.bid} placeholder={bid || undefined} bad={w.bid.trim() ? bidWhy(w.bid, currency) : null} onChange={(b) => onChange(value.map((x, j) => (j === i ? { ...x, bid: b } : x)))} />}<ToolbarButton size="sm" icon={<X size={13} />} label={`Remove ${w.text}`} onClick={() => onChange(value.filter((_, j) => j !== i))} /></li>)
+          {value.length ? value.map((w, i) => <li key={`${w.text}|${w.match}`} className="ads-pick-row"><span className="nm">{w.text}</span><Tag>{MATCH_WORDS[w.match]}</Tag>{oneBid == null && <MoneyCell size="xs" aria={`Bid for ${w.text}`} currency={currency} value={w.bid} placeholder={bid || undefined} bad={w.bid.trim() ? bidWhy(w.bid, currency, least) : null} onChange={(b) => onChange(value.map((x, j) => (j === i ? { ...x, bid: b } : x)))} />}<ToolbarButton size="sm" icon={<X size={13} />} label={`Remove ${w.text}`} onClick={() => onChange(value.filter((_, j) => j !== i))} /></li>)
             : <li className="ads-pick-fill"><EmptyState icon={<MousePointerClick size={20} />} title="No keywords yet" description="Press Add on the left." /></li>}
         </ul>
         {oneBid != null && <p className="ads-small ads-sub mk-paste">All words of a campaign share its one bid{oneBid ? `, ${currencySymbol(currency)}${oneBid}` : ''}. After the start you can give each word its own.</p>}

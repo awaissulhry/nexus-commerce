@@ -13,5 +13,9 @@ const PAGES: Readonly<Record<MakerPath, ComponentType>> = {
   replicate: dynamic(() => import('./copy/CopyMaker').then((m) => m.CopyMaker)),
   'sponsored-brands': dynamic(() => import('./brands/BrandMaker').then((m) => m.BrandsMaker)),
   'sponsored-display': dynamic(() => import('./brands/BrandMaker').then((m) => m.DisplayMaker)),
+  'ebay-general': dynamic(() => import('./ebay/EbayMaker').then((m) => m.GeneralMaker)),
+  'ebay-priority': dynamic(() => import('./ebay/EbayMaker').then((m) => m.PriorityMaker)),
+  'ebay-smart': dynamic(() => import('./ebay/EbayMaker').then((m) => m.SmartMaker)),
+  'ebay-offsite': dynamic(() => import('./ebay/Offsite').then((m) => m.Offsite)),
 }
 export function MakerAt({ maker }: { maker: MakerPath }) { const Maker = PAGES[maker]; return <Maker /> }
