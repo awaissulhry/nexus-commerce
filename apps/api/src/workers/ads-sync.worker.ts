@@ -21,7 +21,7 @@ import { WorkspaceWorker as Worker } from '../lib/workspace-jobs.js'
 import prisma from '../db.js'
 import { WAITING_ACTS, claimEntityWrite, dispatchPayloadFromMutations, isLetGoWrite, isPersonEdit, isSuppressionWrite, putBackRefusedWrite, settleAdMutations, supersedeOlderWrites } from '../services/advertising/ads-mutation.service.js'
 import { finalNo, hasBidMemory, isLoneGiveBack, keepLostGiveBack, lowBidWriteOf, settleLowBidWrite } from '../services/advertising/low-bid-memory.js'
-import { wishRefusedAtDispatch } from '../services/advertising/refused-wish.js'
+import { gateRefuses, wishRefusedAtDispatch } from '../services/advertising/refused-wish.js'
 import { pressNeverClosed, stopLeftPresses } from '../services/advertising/left-presses.js'
 import { isRetryableSyncError } from '../services/advertising/ads-write-reconcile.service.js'
 import { AD_SYNC_TYPES, ADS_STALE_INTENT_MS, classifyCrashedWrite } from '../services/ads-core/ad-mutation-state.js'
@@ -853,7 +853,7 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
     // 4k — a refused write leaves no local change. Nexus wrote its own copy when the write was queued, so each refused
     // field still holding the refused value goes back to the value it replaced (putBackRefusedWrite); a newer change
     // stays. Inside the entity claim, before settling. Never fails the worker.
-    await putBackRefusedWrite(payload, { queueId, refused: true }).then(
+    await putBackRefusedWrite(payload, { queueId, refused: gateRefuses(payload.actor, gate.deniedAt) }).then(
       (r) => {
         if (r.restored.length || r.kept.length) {
           logger.info('[ads-sync.worker] refused write put back in Nexus', {

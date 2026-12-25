@@ -19,6 +19,8 @@ import { bidFieldOf, bidWriteOf, finalNo, lowBidWriteOf, type BidEntity } from '
 /** The gate's refusals that judge the bid, or the campaign for everybody: a person's own change would hear the same. */
 const JUDGES_IT: ReadonlySet<string> = new Set(['campaign_allowlist', 'ad_product_unsupported', 'market_limits', 'value_cap', 'entity_bounds', 'needs_confirmation', 'spend_ceiling'])
 export const gateSaysNo = (deniedAt: string | null | undefined): boolean => JUDGES_IT.has(deniedAt ?? '')
+/** Is the bid of this queued write refused? A person's own, whatever the gate says: it is not sent, and they read why. An engine's that only had to wait (ads halted) is still wanted. */
+export const gateRefuses = (actor: string | null | undefined, deniedAt: string): boolean => isPerson(actor) || gateSaysNo(deniedAt)
 
 interface Memory { low: number; base: number | null }
 interface Row extends Memory { id: string }
@@ -143,9 +145,9 @@ async function rowsOf(entity: BidEntity, ids: readonly string[]): Promise<Array<
  *   a person's own bid   the one it had replaced may be a wish too, kept while the stop was on: not wanted any more either
  */
 export async function wishRefusedAtDispatch(payload: Parameters<typeof bidWriteOf>[0] & { actor?: string | null }, stored: unknown, no: { gate: string } | { amazon: string | null | undefined }, why: string): Promise<void> {
-  const w = bidWriteOf(payload), person = isPerson(payload.actor ?? null)
-  if (!w || lowBidWriteOf(stored) === 'stop' || ('amazon' in no ? !finalNo(no.amazon) : !person && !gateSaysNo(no.gate))) return
+  const w = bidWriteOf(payload)
+  if (!w || lowBidWriteOf(stored) === 'stop' || ('amazon' in no ? !finalNo(no.amazon) : !gateRefuses(payload.actor, no.gate))) return
   // What the memory reads now, if nobody set a newer wish: that one has not been judged.
-  const asked = (person ? (stored as { remembered?: MemoryMoves | null } | null)?.remembered?.suppressedFromBidCents?.was : null) ?? w.cents
+  const asked = (isPerson(payload.actor) ? (stored as { remembered?: MemoryMoves | null } | null)?.remembered?.suppressedFromBidCents?.was : null) ?? w.cents
   if ((await rowsOf(w.entity, [w.id])).some((r) => r.low === asked)) await wishesRefused(w.entity, [w.id], why)
 }
