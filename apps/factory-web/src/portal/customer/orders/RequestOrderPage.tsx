@@ -302,7 +302,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
     const items = await work.waiting()
     return items && asksOf(items, locale)
   }
-  const readingAsks = useRef(false)
+  const readingAsks = useRef<object | null>(null)
   const door = { known: yesAsks, read: readYesAsks, mayRead: readsApprovals, reading: readingAsks, open: answers.open, worked: () => setNotice((now) => (now?.text === words.t('designWindow.failed') ? null : now)) }
   const openDesign = yesDoor(door, designApproval?.requestId, design.open, () => setNotice({ tone: 'danger', text: words.t('designWindow.failed') }))
   const designFrame = { head: shown?.title ?? '', lines: orderLines }
