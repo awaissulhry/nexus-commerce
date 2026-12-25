@@ -1,0 +1,86 @@
+'use client'
+
+/** The windows that send new percents of places: "Look and save" of what was typed, the same change for many, and paying less where a campaign loses money. */
+import { useMemo, useState } from 'react'
+import { ArrowRight, Check } from 'lucide-react'
+import { EmptyState, Modal, SummaryTable } from '@/design-system/components'
+import { DetailModal } from '@/design-system/patterns'
+import { Button, Checkbox, NumberStepper, RadioCard, SegmentedControl } from '@/design-system/primitives'
+import { euro, many, pct } from '../../../_parts/money/format'
+import type { Line } from '../../../_parts/money/parts'
+import { Review, type Results } from '../../../_parts/money/Review'
+import { emitAdsChange } from '../../_shared/adsBus'
+import { call } from '../../dayparting/_data/api'
+import { acosAt, at, clickAt, keepBest, lowerBid, placeName, PLACES, weakOf, type PlaceCamp, type PlaceKey } from '../_data/places'
+import { costSay, manyOf, requestOf, type Edit, type How } from '../_model/draft'
+
+/** New percents to Amazon, in parts of 25 campaigns; the answer for each line of the window. */
+export async function sendPlaces(edits: ReadonlyArray<Pick<Edit, 'key' | 'c' | 'place' | 'to'>>, reason?: string): Promise<{ results: Results; back: string[] }> {
+  const ask = requestOf(edits), said = new Map<string, Line>(); let failed = ''
+  for (let i = 0; i < ask.length; i += 25) { const part = ask.slice(i, i + 25), r = await call<{ lines: Line[] }>('POST', 'money-pages/set-places', { changes: part, ...(reason ? { reason } : {}) }); for (const l of r.body?.lines ?? []) said.set(l.id, l); if (!r.body?.lines) failed = r.error }
+  emitAdsChange('ads.placement.changed')
+  return { back: [...said.values()].flatMap((l) => l.actionLogId ?? []), results: Object.fromEntries(edits.map((e) => { const l = said.get(e.c.id); return [e.key, !l ? { ok: false, words: failed || 'No answer for this one' } : l.ok ? { ok: true, words: l.same ? 'It has this already' : 'On its way to Amazon' } : { ok: false, words: l.asks?.length ? `Not sent: ${l.asks.join('; ')}` : l.error ?? 'Not sent' }] })) }
+}
+/** Takes back whole requests: all places of a campaign that went together go back together. */
+async function takeBack(ids: readonly string[], keys: readonly string[]): Promise<Results> {
+  let bad = ''
+  for (const id of ids) { const r = await call<{ reversed?: number; reason?: string }>('POST', `changes/${encodeURIComponent(id)}/undo`, {}); if (!r.ok || !r.body?.reversed) bad = r.body?.reason || r.error || 'It was not taken back' }
+  emitAdsChange('ads.placement.changed')
+  return Object.fromEntries(keys.map((k) => [k, bad ? { ok: false, words: bad } : { ok: true, words: 'Taken back: the old % is on its way', verb: 'taken back' }]))
+}
+export function SendReview({ edits, title, onSent, onClose }: { edits: readonly Edit[]; title?: string; /** Which lines went. */ onSent: (went: string[]) => void; /** What the server said; null: nothing was sent. */ onClose: (r: Results | null) => void }) {
+  const [fixed] = useState(edits), [back, setBack] = useState<string[]>([]), n = fixed.length
+  return <Review title={title ?? `Look at ${many(n, 'place')}`} saveLabel={`Send ${n} to Amazon`} doneVerb="sent" summary="Goes to Amazon in about 1 minute. You can take it back for 7 days."
+    changes={fixed.map((e) => ({ id: e.key, where: e.c.name, what: placeName(e.place), now: `+${e.from}%`, next: `+${e.to}%`, note: costSay(e.c, e.from, e.to!, (c) => euro(c, e.c.currency)) || undefined }))}
+    send={async () => { const r = await sendPlaces(fixed); setBack(r.back); onSent(Object.entries(r.results).filter(([, x]) => x.ok).map(([k]) => k)); return r.results }} back={back.length ? (went) => takeBack(back, went) : null} onClose={onClose} />
+}
+
+export function SetWindow({ rows, onSent, onClose }: { rows: readonly PlaceCamp[]; onSent: () => void; onClose: (r: Results | null) => void }) {
+  const [how, setHow] = useState<How>('set'), [on, setOn] = useState<PlaceKey[]>(['top']), [v, setV] = useState<Record<PlaceKey, number>>({ top: 50, rest: 0, page: 20 }), [look, setLook] = useState(false), list = manyOf(rows, how, on, v), go = list.filter((m) => m.changes.length), out = list.length - go.length, middle = rows.map((r) => r.middleBidCents).filter((x): x is number => x != null).sort((a, b) => a - b), bid = middle.length ? middle[Math.floor(middle.length / 2)]! : null, currency = rows[0]?.currency
+  const edits: Edit[] = go.flatMap((m) => m.changes.map((c) => ({ key: `${m.c.id}:${c.place}`, c: m.c, place: c.place, from: c.from, to: c.to, fault: null })))
+  if (look) return <SendReview edits={edits} title={`Set the places of ${many(go.length, 'campaign')}`} onSent={onSent} onClose={onClose} />
+  return (
+    <Modal open onClose={() => onClose(null)} size="xl" title={`Set the places of ${many(rows.length, 'campaign')}`} subtitle="Only the places you tick change. The others stay as they are." footer={<><span className="ads-sub">{go.length} {go.length === 1 ? 'changes' : 'change'}{out > 0 && `, ${out} ${out === 1 ? 'is' : 'are'} left out`}</span><span className="ads-grow" /><Button onClick={() => onClose(null)}>Cancel</Button><Button variant="primary" heldReason={!on.length ? 'Tick a place first' : go.length ? null : 'Nothing would change'} onClick={() => setLook(true)}>Look and save…</Button></>}>
+      <div className="ads-col ads-gap">
+        <div className="ads-three" role="radiogroup" aria-label="How">{([['set', 'Set to', 'The same % for each.'], ['up', 'Raise by', 'Points on top: +50% becomes +60%.'], ['down', 'Lower by', 'Points less, never under 0%.']] as const).map(([k, t, s]) => <RadioCard key={k} name="how" checked={how === k} selected={how === k} onChange={() => setHow(k)} title={t} description={s} />)}</div>
+        <div className="ads-places">{PLACES.map((p) => { const is = on.includes(p.key), cost = bid == null ? null : how === 'set' ? clickAt({ middleBidCents: bid }, v[p.key]) : null; return <div key={p.key} className="pl" data-on={is}><Checkbox checked={is} onChange={(e) => setOn(e.target.checked ? [...on, p.key] : on.filter((x) => x !== p.key))} label={<b>{p.name}</b>} />{is ? <><NumberStepper size="sm" value={v[p.key]} min={0} max={900} step={5} suffix="%" aria-label={`${p.name}, percent`} onChange={(x) => setV({ ...v, [p.key]: Math.round(Math.min(900, Math.max(0, Number(x) || 0))) })} /><span className="ads-sub">{cost != null ? <>a click of {euro(bid, currency)} costs up to <b>{euro(cost, currency)}</b></> : how === 'set' ? '' : 'points'}</span></> : <span className="ads-sub">stays as it is</span>}</div> })}</div>
+        <SummaryTable label="Before and after" density="roomy" stackOnPhone columns={['Campaign', 'Before → after', 'Note']} widths={['42%', '32%', '26%']} rows={[...go, ...list.filter((m) => !m.changes.length)].map((m) => ({ id: m.c.id, tone: m.changes.length ? undefined : 'muted' as const, cells: [<b key="n">{m.c.name}</b>, m.changes.length ? <span key="b" className="ads-row">{m.changes.map((c) => <span key={c.place} className="ads-ba">{on.length > 1 && <em className="ads-m-pl">{PLACES.find((p) => p.key === c.place)!.short}</em>}+{c.from}% <ArrowRight size={11} aria-label="to" /> <b>+{c.to}%</b></span>)}</span> : <span key="b" className="ads-muted">{on.map((k) => `+${at(m.c, k).pct}%`).join(', ') || '–'}</span>, m.changes.length ? <span key="w">{m.held.length ? `${m.held.map((h) => placeName(h.place)).join(' and ')} left out: ${m.held[0]!.why}` : 'Goes to Amazon'}</span> : <span key="w">{m.out ? `Left out: ${m.out}` : 'Tick a place'}</span>] }))} />
+      </div>
+    </Modal>
+  )
+}
+
+// ── pay less in the weak places ──
+const STEPS = [10, 15, 20, 30]
+interface Less { c: PlaceCamp; best: PlaceKey; now: number; next: number | null; bid: number }
+interface LessLine extends Line { bids?: number }
+export function useLess(rows: ReadonlyArray<{ c: PlaceCamp; best: PlaceKey }>) {
+  const [less, setLess] = useState(20), [no, setNo] = useState<ReadonlySet<string>>(new Set()), list = useMemo(() => rows.map((r): Less => { const now = at(r.c, r.best).pct; return { ...r, now, next: keepBest(now, less), bid: lowerBid(r.c.middleBidCents ?? 0, less) } }), [rows, less])
+  return { less, setLess, no, flip: (id: string, on: boolean) => setNo((s) => { const n = new Set(s); if (on) n.delete(id); else n.add(id); return n }), list, on: list.filter((l) => l.next != null && !no.has(l.c.id)) }
+}
+export function LessBody({ s }: { s: ReturnType<typeof useLess> }) {
+  return (
+    <div className="ads-col ads-gap"><div className="ads-row"><span>In the weak places pay</span><SegmentedControl size="sm" ariaLabel="How much less" value={String(s.less)} onChange={(v) => s.setLess(Number(v))} options={STEPS.map((v) => ({ value: String(v), label: `${v}% less` }))} /><span className="ads-sub">All bids of the campaign go down. The % of the best place goes up by as much, so a click there costs the same.</span></div>
+      <SummaryTable label="Pay less in the weak places" density="roomy" stackOnPhone columns={['Pick', 'Campaign', 'Best place', 'Middle bid', 'Best place, %', 'A click there', 'Elsewhere']} widths={['52px', '29%', '15%', '15%', '15%', '12%', '10%']}
+        rows={s.list.map((o) => ({ id: o.c.id, tone: o.next == null ? 'muted' as const : undefined, cells: [<Checkbox key="c" checked={o.next != null && !s.no.has(o.c.id)} disabled={o.next == null} aria-label={`Pick ${o.c.name}`} onChange={(e) => s.flip(o.c.id, e.target.checked)} />, <b key="n">{o.c.name}</b>, <span key="w" className="ads-two-line"><span>{placeName(o.best)}</span><em>ACoS {pct(acosAt(o.c, o.best))}</em></span>, <span key="b" className="ads-ba">{euro(o.c.middleBidCents, o.c.currency)} <ArrowRight size={11} aria-label="to" /> <b>{euro(o.bid, o.c.currency)}</b></span>, o.next == null ? <span key="p">Not possible: it would need more than +900%</span> : <span key="p" className="ads-ba">+{o.now}% <ArrowRight size={11} aria-label="to" /> <b>+{o.next}%</b></span>, <span key="s">{euro(clickAt(o.c, o.now), o.c.currency)}, same</span>, <b key="l" className="ads-m-good">{s.less}% less</b>] }))} />
+      <span className="ads-check ok"><Check size={14} aria-hidden /><span>First the bids of all keywords go down; the % goes up only when all of them went. Take back is in the change log: bids 24 hours, places 7 days.</span></span></div>
+  )
+}
+export function LessReview({ list, less, onSent, onClose }: { list: readonly Less[]; less: number; onSent: () => void; onClose: () => void }) {
+  const [fixed] = useState(list)
+  return <Review title={`Pay ${less}% less in the weak places of ${many(fixed.length, 'campaign')}`} saveLabel={`Send ${fixed.length} to Amazon`} doneVerb="sent" summary="All bids of these campaigns and one % each go to Amazon in about 1 minute."
+    changes={fixed.map((o) => ({ id: o.c.id, where: o.c.name, what: <>All bids, and {placeName(o.best).toLowerCase()}</>, now: `${euro(o.c.middleBidCents, o.c.currency)}, +${o.now}%`, next: `${euro(o.bid, o.c.currency)}, +${o.next}%`, note: `A click at the best place still costs ${euro(clickAt(o.c, o.now), o.c.currency)}` }))}
+    send={async () => { const r = await call<{ lines: LessLine[] }>('POST', 'money-pages/pay-less', { campaigns: fixed.map((o) => ({ id: o.c.id, best: o.best })), lessPct: less }), by = new Map((r.body?.lines ?? []).map((l) => [l.id, l])); emitAdsChange('ads.placement.changed'); emitAdsChange('ads.bid.changed'); onSent(); return Object.fromEntries(fixed.map((o) => { const l = by.get(o.c.id); return [o.c.id, l?.ok ? { ok: true, words: `${many(l.bids ?? 0, 'bid')} and the % are on their way` } : { ok: false, words: l?.error ?? r.error ?? 'No answer for this one' }] })) }} onClose={onClose} />
+}
+/** At most this many in one request: every campaign is all its keywords. */
+const AT_ONCE = 20
+export function LessWindow({ campaigns, asked, onSent, onClose }: { campaigns: readonly PlaceCamp[]; /** Only these, when a person ticked some. */ asked: readonly string[] | null; onSent: () => void; onClose: () => void }) {
+  const all = useMemo(() => weakOf(asked ? campaigns.filter((c) => asked.includes(c.id)) : campaigns), [campaigns, asked]), rows = useMemo(() => all.slice(0, AT_ONCE), [all]), s = useLess(rows), [look, setLook] = useState(false), left = asked ? asked.length - all.length : 0
+  if (look) return <LessReview list={s.on} less={s.less} onSent={onSent} onClose={onClose} />
+  return (
+    <DetailModal open onClose={onClose} title="Pay less in the weak places" subtitle={rows.length ? `${many(all.length, 'campaign')} ${all.length === 1 ? 'sells' : 'sell'} well at one place and ${all.length === 1 ? 'loses' : 'lose'} money at another. Keep the good place, pay less for the rest.` : undefined}
+      footer={<><span className="ads-sub">{all.length > rows.length ? `The ${rows.length} that lose the most come first. ` : ''}{left > 0 ? `${many(left, 'campaign')} you ticked ${left === 1 ? 'is' : 'are'} left out: they have no weak place, or somebody else sets them.` : 'Campaigns with an hourly plan are left out: there the plan decides.'}</span><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={s.on.length ? null : 'Pick a campaign first'} onClick={() => setLook(true)}>Look and save…</Button></>}>
+      {rows.length ? <LessBody s={s} /> : <EmptyState title="Nothing to do here" description="No campaign sells well at one place and loses money at another." />}
+    </DetailModal>
+  )
+}

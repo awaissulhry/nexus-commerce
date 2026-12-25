@@ -56,6 +56,8 @@ export interface RuleMakerProps {
   copy?: StoredAnswer
   /** The market a new rule starts with. */
   market?: string
+  /** The campaigns a new rule starts with. */
+  pick?: readonly string[]
 }
 
 /** A new rule from a stored one: everything of it, but never its id, its mode or the mark that lets it run alone. */
@@ -75,7 +77,7 @@ const picksOf = (p: RuleMakerPlaces | null): { pool: PickCampaign[]; products: P
   products: (p?.products ?? []).map((x) => ({ id: x.id, name: x.name, sub: `${x.sku}${x.variations ? ` · ${plural(x.variations, 'variation')}` : ''}`, campaignIds: x.campaignIds })),
 })
 
-export function RuleMaker({ kind, stored, copy, market = '' }: RuleMakerProps) {
+export function RuleMaker({ kind, stored, copy, market = '', pick }: RuleMakerProps) {
   const k = KINDS[kind], router = useRouter(), where = useWhere(), markets = useAdsMarketplaceOptional()
   // The rights of the three routes a save uses: the rule, its mode, a template.
   const mayRule = usePermission('ads.automation.manage'), mayCampaigns = usePermission('ads.campaigns.manage'), readOnly = !mayRule, mayMode = mayRule && (kind === 'keyword-harvesting' || mayCampaigns)
@@ -122,6 +124,9 @@ export function RuleMaker({ kind, stored, copy, market = '' }: RuleMakerProps) {
     const had = new Map(d.campaigns.map((c) => [c.id, c]))
     set({ campaigns: ids.flatMap((id): DraftCampaign[] => { const c = index.campaigns.get(id); return had.has(id) ? [had.get(id)!] : c ? [{ id, name: c.name, marketplace: c.market, adProduct: c.program, targetingType: c.targeting, dailyBudget: c.dailyBudget ?? null }] : [] }) })
   }
+  // Campaigns a list sent here ("Make a rule for them"): in the new rule as soon as their names are read.
+  const sent = useRef(pick)
+  useEffect(() => { const ids = sent.current; if (!ids?.length || !places) return; sent.current = undefined; onPicked([...ids]) }, [places]) // eslint-disable-line react-hooks/exhaustive-deps
   const [picking, setPicking] = useState(!stored && !d.campaigns.length), [groupsOpen, setGroupsOpen] = useState<number | null>(null)
 
   // ── "Stop waste alone" ──
