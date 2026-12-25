@@ -553,6 +553,12 @@ canvas.nds-pdf-canvas {
 .nds-cardlist-cards :is([class*='-ellipsis'], [class$='-sub'], [class*='-sub '], .fw-cs-muted, .fw-q-hint, .fw-quo-hint) {
   white-space: normal;
 }
+/* …and so does a long tag or state: on a second line, inside the card. */
+.nds-cardlist-cards :is(.nds-tag, .nds-pill) {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 
 /* The steps of a window on a phone: each has a third of the width, so a long name goes on a second line. */
 @media (max-width: 719px) {

@@ -132,11 +132,6 @@
 .nds-cardlist-cards :is(.fw-adm-celltags, .fw-adm-grains) {
   flex-wrap: wrap;
 }
-.nds-cardlist-cards .nds-tag {
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
 
 /* A row one step in a tree (a station under its line). */
 .fw-adm-tree-child {
