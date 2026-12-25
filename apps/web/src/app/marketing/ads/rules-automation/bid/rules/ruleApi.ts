@@ -7,11 +7,11 @@
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand, type CommandKey } from '@/lib/command-key'
-import type { BidMode, BidRulesAnswer, PreviewResult, RuleHistory } from './bidRulesModel'
+import type { BidMode, BidRulesAnswer } from './bidRulesModel'
 import { LEVEL_OF_MODE } from './bidRulesModel'
 import { modeSteps, refusalWords, withBelt } from './ruleChanges'
 import { ebayIdOf, ebayModeBody, type EbayProposal, type EbayRule, type EbayState } from './ebayRules'
-import type { RunRow, StoredRule } from './ruleSettings'
+import type { StoredRule } from './ruleSettings'
 import type { KillAnswer, KillBody } from './brainStop'
 import { askUndoResults, chunks, routeMissing, type BidOwnerInfo, type BulkResult, type WaitingSuggestion } from './waitingModel'
 import { addApiParams, type ScopeApi } from '../../_shared/scopeFilter/scopeFilterModel'
@@ -52,8 +52,10 @@ async function send(path: string, method: 'POST' | 'PATCH', body?: unknown, slot
 
 export const marketQuery = (market: string) => (market && market !== 'all' ? `market=${encodeURIComponent(market)}` : '')
 
-/** The rules of the market; the filter bar's lists narrow the clash count only (the page narrows the rules itself). */
-/** `markets`: several at once; the server then counts what waits inside them. */
+/**
+ * The rules of the market; the filter bar's lists narrow the clash count only (the page narrows the rules itself).
+ * `markets`: several at once; the server then counts what waits inside them.
+ */
 export async function fetchRules(market: string, lists?: ScopeApi | null, markets?: readonly string[] | null): Promise<BidRulesAnswer> {
   const p = addApiParams(new URLSearchParams(marketQuery(market)), lists)
   if (markets?.length) p.set('markets', markets.join(','))
@@ -61,29 +63,12 @@ export async function fetchRules(market: string, lists?: ScopeApi | null, market
   return readJson(await fetch(api(`/bid-rules${q ? `?${q}` : ''}`), { cache: 'no-store' }))
 }
 
-export async function fetchHistory(id: string, days: number, market: string): Promise<RuleHistory> {
-  const q = [`days=${days}`, marketQuery(market)].filter(Boolean).join('&')
-  return readJson(await fetch(api(`/bid-rules/${encodeURIComponent(id)}/history?${q}`), { cache: 'no-store' }))
-}
-
+/** One day of a rule: the bids it changed, and the ACoS of the keywords it changed. */
 export interface RuleDay { day: string; changes: number; acosPct?: number | null }
-/** By day: the bids it changed, and the ACoS of the keywords it changed. */
-export async function fetchRuleDays(id: string, market: string): Promise<{ days: RuleDay[]; keywords: number }> {
-  return readJson(await fetch(api(`/bid-rules/${encodeURIComponent(id)}/days?${['days=28', marketQuery(market)].filter(Boolean).join('&')}`), { cache: 'no-store' }))
-}
-
-export async function fetchPreview(body: Record<string, unknown>): Promise<PreviewResult> {
-  return readJson(await fetch(api('/bid-rules/preview'), { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body), cache: 'no-store' }))
-}
 
 export async function fetchStoredRule(id: string): Promise<StoredRule> {
   const j = await readJson<{ rule: StoredRule }>(await fetch(api(`/automation-rules/${encodeURIComponent(id)}`), { cache: 'no-store' }))
   return j.rule
-}
-
-export async function fetchRuns(id: string, limit = 30): Promise<RunRow[]> {
-  const j = await readJson<{ items?: RunRow[] }>(await fetch(api(`/automation-rule-executions?ruleId=${encodeURIComponent(id)}&limit=${limit}`), { cache: 'no-store' }))
-  return Array.isArray(j.items) ? j.items : []
 }
 
 export interface BrainDiffDay { day: string; decided: number; agree: number; higher: number; lower: number; hold: number; conflicts: number; writes: number; brainWrites: number }

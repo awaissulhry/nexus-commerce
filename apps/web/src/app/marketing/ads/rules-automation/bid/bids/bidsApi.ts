@@ -164,10 +164,6 @@ export async function sendBids(entries: ReadonlyArray<{ targetId: string; bidCen
   return entries.map((e) => out.get(e.targetId) ?? { targetId: e.targetId, ok: false, words: 'No answer from the server.', actionLogId: null })
 }
 
-/** Auto / Manual for one keyword (a person's hold with no end, or handed back). */
-export const setKeywordMode = (targetId: string, mode: 'AUTO' | 'MANUAL'): Promise<WriteResult> =>
-  adsWrite(`/api/advertising/bids/${encodeURIComponent(targetId)}/mode`, { mode }, 'POST')
-
 export interface KeywordModeChange { targetId: string; mode: 'AUTO' | 'MANUAL' }
 /** The same for many in one request (200 at a time), an answer per keyword. Never throws. */
 export async function setKeywordModes(changes: readonly KeywordModeChange[]): Promise<Record<string, { ok: boolean; words: string }>> {

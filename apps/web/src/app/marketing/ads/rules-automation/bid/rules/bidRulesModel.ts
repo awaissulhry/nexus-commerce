@@ -204,7 +204,6 @@ export function brainIdleHere(row: BidRuleRow, market: string): boolean {
 // ── tiles, search ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 export type RulesTile = 'on' | 'changed' | 'waiting'
-export const isRulesTile = (v: unknown): v is RulesTile => v === 'on' || v === 'changed' || v === 'waiting'
 
 export function rowMatchesTile(row: BidRuleRow, tile: RulesTile | null): boolean {
   if (!tile) return true
