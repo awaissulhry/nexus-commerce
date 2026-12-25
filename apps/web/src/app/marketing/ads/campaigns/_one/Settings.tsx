@@ -120,8 +120,9 @@ export function Settings({ head, about, onSave, onRates, onArchive, onNewPortfol
 
 function Folder({ line: l, value, onPick, onNew }: { line: AdsManagerCampaignLine; value: { id: string; name: string } | null; onPick: (p: { id: string; name: string } | null) => void; onNew: () => void }) {
   const read = useRead<{ portfolios: Array<{ id: string; name: string; market: string | null; state: string }> }>('/advertising/manager/choices?channels=amazon'), all = (read.data?.portfolios ?? []).filter((p) => p.market === l.market && p.state !== 'archived')
-  const list = value && !all.some((p) => p.id === value.id) ? [{ ...value }, ...all] : all
-  return <Line name="Portfolio" to="Amazon"><span className="am-w240" title={value?.name}><Listbox size="sm" searchable width="100%" ariaLabel="Portfolio" value={value?.id ?? 'none'} onChange={(v) => { const p = list.find((x) => x.id === v); onPick(p ? { id: p.id, name: p.name } : null) }} options={[{ value: 'none', label: 'No portfolio' }, ...list.map((p) => ({ value: p.id, label: p.name }))]} /></span><Button size="sm" variant="quiet" onClick={onNew}>New portfolio…</Button>{read.error && <span className="am-small am-warnword">The portfolios could not be read</span>}</Line>
+  const list = value && !all.some((p) => p.id === value.id) ? [{ ...value }, ...all] : all, shut = !!useContext(Held).shop
+  // A held list takes no keyboard: then its box does, so a long name can be read whole there too (`FullNames.tsx`).
+  return <Line name="Portfolio" to="Amazon"><span className="am-w240" title={value?.name} tabIndex={shut && value ? 0 : undefined}><Listbox size="sm" searchable width="100%" ariaLabel="Portfolio" value={value?.id ?? 'none'} onChange={(v) => { const p = list.find((x) => x.id === v); onPick(p ? { id: p.id, name: p.name } : null) }} options={[{ value: 'none', label: 'No portfolio' }, ...list.map((p) => ({ value: p.id, label: p.name }))]} /></span><Button size="sm" variant="quiet" onClick={onNew}>New portfolio…</Button>{read.error && <span className="am-small am-warnword">The portfolios could not be read</span>}</Line>
 }
 
 function Products({ line: l, total, onAll }: { line: AdsManagerCampaignLine; total: number; onAll: () => void }) {
