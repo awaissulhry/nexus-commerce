@@ -37,3 +37,16 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* On a phone the ways a trace goes ("Forward (where it went)") stand on two rows: none runs out of the window. */
+@media (max-width: 760px) {
+  :is(.fw-lotdepth-dialog, .fw-lotdepth-form) .nds-seg {
+    flex-wrap: wrap;
+    height: auto;
+    max-width: 100%;
+  }
+
+  :is(.fw-lotdepth-dialog, .fw-lotdepth-form) .nds-seg-opt {
+    min-height: 28px;
+  }
+}

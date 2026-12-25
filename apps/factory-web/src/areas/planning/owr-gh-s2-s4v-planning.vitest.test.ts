@@ -149,12 +149,13 @@ describe('owr-gh-s2-s4v-planning — boards, print sheets and words', () => {
     expect(at(words('it', 'planning-allocation'), 'card.detail_other')).toBe('{style} · {pieces} pz · {due}')
   })
 
-  it('Planning board: a week of days fits the box beside the tray at 1440; a tray card’s facts wrap', () => {
+  it('Planning board: a week of days fits the box beside the tray at 1440; a card’s number, facts and marks wrap, on a day and in the tray', () => {
     const css = source('./board/board.css')
     expect(css).toMatch(/\.fw-pb-board \.nds-pb \{\n {2}--nds-pb-cell-min: 128px;\n\}/)
     // the DS lane column 168 px + 7 days; the box: 1,380 px of page − the 296 px tray − its 12 px gap − 2 px of border
     expect(168 + 7 * 128).toBeLessThanOrEqual(1380 - 296 - 12 - 2)
-    expect(css).toMatch(/\.fw-pb-board \.nds-pb-tray \.nds-pb-card-detail \{\n {2}white-space: normal;\n\}/)
+    expect(css).toMatch(/\.fw-pb-board \.nds-pb-card-label,\n\.fw-pb-board \.nds-pb-card-detail \{\n {2}overflow: visible;\n {2}white-space: normal;/)
+    expect(css).toMatch(/\.fw-pb-board \.nds-pb-card-marks \.nds-tag \{\n {2}max-width: 100%;\n {2}white-space: normal;\n\}/)
   })
 
   it('Leather: a protector for every size says so in words, never "* × 8"', () => {

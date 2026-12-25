@@ -199,3 +199,9 @@
   margin: var(--nds-space-6) 0 0;
   font-size: var(--nds-font-size-sm);
 }
+
+/* What an order or a line is stands whole inside its cell, and inside its card on a phone: on two lines when there is no room for one. */
+[class*='fw-purep'] :is(.nds-summary-table, .nds-cardlist-card) .nds-tag {
+  max-width: 100%;
+  white-space: normal;
+}

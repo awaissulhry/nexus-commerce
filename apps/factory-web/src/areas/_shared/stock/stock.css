@@ -46,6 +46,11 @@
   white-space: nowrap;
 }
 
+/* In a window's foot it is a sentence: it goes over two lines. As one long line it pushed the buttons of a phone's window out of it. */
+.nds-modal-f > .fw-stock-sub {
+  white-space: normal;
+}
+
 .fw-stock-ellipsis {
   overflow: hidden;
   text-overflow: ellipsis;

@@ -318,3 +318,9 @@
     display: none;
   }
 }
+
+/* A state's words stand whole inside their cell, on two lines when the column is narrow. */
+.fw-pdt-dialog-part .nds-summary-table .nds-pill {
+  max-width: 100%;
+  white-space: normal;
+}

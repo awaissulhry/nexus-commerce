@@ -36,10 +36,21 @@
   max-width: 100%;
 }
 
-.fw-pparam-cell > span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* A cell says its words whole: the row has room for two lines ("from the item:" / "Second demo tannery"), so nothing runs under the next column. */
+.fw-pparam-cell > span:first-child,
+.fw-pparam-cell .nds-btn {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+  text-align: left;
+}
+
+.fw-pparam-cell .nds-btn {
+  height: auto;
+  min-height: 28px;
+  padding-block: 0;
 }
 
 .fw-pparam-cell.num {
