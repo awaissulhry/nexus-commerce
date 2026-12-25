@@ -137,7 +137,7 @@ function ShadowReportBody({ report }: { report: ShopifyShadowReport }) {
         </Titled>
         <div style={stack('var(--nds-space-14)')}>
           <Titled title="Fulfilment locations">
-            <SummaryTable
+            <SummaryTable stackOnPhone
               label="Fulfilment locations"
               columns={['Location', 'Orders', 'Fulfilments', 'Cancelled']}
               rows={
@@ -155,7 +155,7 @@ function ShadowReportBody({ report }: { report: ShopifyShadowReport }) {
       {skus.unmatched.length > 0 && (
         <div className="nds-cd-shadow-grid">
           <Titled title={`SKUs not matched (top ${skus.unmatched.length})`}>
-            <SummaryTable
+            <SummaryTable stackOnPhone
               label="SKUs not matched"
               columns={['Shopify SKU', 'Lines', 'Units', 'Near match']}
               rows={skus.unmatched.map((u) => ({ id: u.sku, cells: [u.sku, u.lines, u.units, u.nearMatch ? 'Yes' : 'No'] }))}

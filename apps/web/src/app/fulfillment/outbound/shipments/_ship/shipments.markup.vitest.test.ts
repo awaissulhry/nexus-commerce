@@ -64,14 +64,14 @@ describe('Carrier cell', () => {
     expect(cell('CarrierCell')).toContain('<span class="nds-pill neutral" title="Ships from warehouse IT-MAIN">IT-MAIN</span>')
   })
 
-  it('the tracking number is whole (no give-way class); no service → no empty span before it (audit NIT: stray gap)', () => {
+  it('the tracking number stands first (the last part to give way); no service → no empty span before it (audit NIT: stray gap)', () => {
     const manual: Row = { ...ROW, status: 'DELIVERED', carrierCode: 'MANUAL', serviceName: null, trackingNumber: '3SNXPL0091884' }
     const out = cell('CarrierCell', { tab: 'delivered', rates: {} }, manual)
-    // The sub-line holds only the number, whole (Keep), no empty service span before it.
+    // The sub-line holds only the number, whole , no empty service span.
     expect(text(out)).toBe('Manual carrier IT-MAIN 3SNXPL0091884')
-    expect(out).toMatch(/<span class="[^"]*subLine[^"]*"[^>]*><span class="nds-cell-sku [^"]*keep[^"]*" title="3SNXPL0091884">3SNXPL0091884<\/span><\/span>/)
+    expect(out).toMatch(/<span class="[^"]*subLine[^"]*"[^>]*><span class="nds-cell-sku [^"]*sku[^"]*" title="3SNXPL0091884">3SNXPL0091884<\/span><\/span>/)
     const withService: Row = { ...ROW, status: 'IN_TRANSIT', serviceName: 'BRT Express', trackingNumber: '00009921447301' }
-    expect(text(cell('CarrierCell', { tab: 'in_transit', rates: {} }, withService))).toBe('Sendcloud IT-MAIN BRT Express · 00009921447301')
+    expect(text(cell('CarrierCell', { tab: 'in_transit', rates: {} }, withService))).toBe('Sendcloud IT-MAIN 00009921447301 · BRT Express')
   })
 
   it('End of day (O34): "carrier · service" over the tracking number', () => {
@@ -81,13 +81,13 @@ describe('Carrier cell', () => {
 })
 
 describe('Items cell', () => {
-  it('title over the SKU, the variant (gives way first), how many and "+n more" (always whole)', () => {
+  it('the title with "+n more" over the SKU and how many (always whole); the variant stands last and gives way', () => {
     const two: Row = { ...ROW, items: [{ sku: 'XAVIA-GLV-RED-S', quantity: 1, title: 'XAVIA Summer Gloves', variant: 'Red · S' }, { sku: 'GALE-JKT-BLK-M', quantity: 1, title: 'GALE Touring Jacket' }] }
     const out = cell('ItemsCell', {}, two)
-    expect(text(out)).toMatch(/^XAVIA Summer Gloves XAVIA-GLV-RED-S · Red · S · × 1 · \+1 more/)
+    expect(text(out)).toMatch(/^XAVIA Summer Gloves \+1 more .*XAVIA-GLV-RED-S × 1 · Red · S$/)
     expect(out).toMatch(/class="nds-cell-sku [^"]*sku[^"]*" title="XAVIA-GLV-RED-S"/)
     expect(out).toMatch(/class="[^"]*giveWay[^"]*" title="Red · S"/)
-    expect(out).toMatch(/class="[^"]*keep[^"]*">· × 1</)
+    expect(out).toMatch(/class="[^"]*keep[^"]*">× 1</)
   })
 })
 

@@ -247,7 +247,7 @@ function PlanDetail(props: PlanDetailProps) {
           <Pill tone={statusTone(plan.status)}>{statusText(plan.status)}</Pill>
           <span className={styles.muted}>{planFacts(plan)}</span>
         </div>
-        {plan.lines.length > 0 && <SummaryTable label={DRAWER_COPY.linesTitle(plan.skus)} columns={DRAWER_COPY.lineColumns} rows={lineRows(plan)} />}
+        {plan.lines.length > 0 && <SummaryTable stackOnPhone label={DRAWER_COPY.linesTitle(plan.skus)} columns={DRAWER_COPY.lineColumns} rows={lineRows(plan)} />}
         {draftAction?.(plan)}
       </section>
     )
@@ -293,7 +293,7 @@ function PlanDetail(props: PlanDetailProps) {
 
       {plan.lines.length > 0 && (
         <Disclosure summary={DRAWER_COPY.linesTitle(plan.skus)}>
-          <SummaryTable label={DRAWER_COPY.linesTitle(plan.skus)} columns={DRAWER_COPY.lineColumns} rows={lineRows(plan)} />
+          <SummaryTable stackOnPhone label={DRAWER_COPY.linesTitle(plan.skus)} columns={DRAWER_COPY.lineColumns} rows={lineRows(plan)} />
         </Disclosure>
       )}
     </section>

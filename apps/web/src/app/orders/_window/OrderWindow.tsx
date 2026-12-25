@@ -166,7 +166,7 @@ export function OrderWindow(props: OrderWindowProps) {
               <>
                 <Button size={size} touch onClick={() => press('write')}><MessageSquare size={14} aria-hidden />{ACTION_WORDS.write}</Button>
                 <Menu
-                  touch label={<><MoreHorizontal size={14} aria-hidden /> More</>} triggerProps={{ 'aria-label': 'More to do with this order' }}
+                  touch className={s.more} label={<><MoreHorizontal size={14} aria-hidden /> More</>} triggerProps={{ 'aria-label': 'More to do with this order' }}
                   items={shownActions(order.actions).filter((action) => action !== 'write').map((action) => {
                     const Icon = ICON[action], held = heldOf(action)
                     return { id: action, label: ACTION_WORDS[action], icon: <Icon size={14} aria-hidden />, ...(held ? { disabled: true, description: held } : {}), onSelect: () => press(action) }

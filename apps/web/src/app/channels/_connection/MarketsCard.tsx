@@ -71,7 +71,7 @@ export function MarketsCard({ account, markets, held, onChanged, onDone }: { acc
             <small>{[`${count(m.live)} live`, m.wrong ? `${count(m.wrong)} with a fault` : null, `sent ${m.sentAt ? agoWords(new Date(m.sentAt), now) : 'not known'}`, `last order ${m.orderAt ? orderWords(m.orderAt) : 'not known'}`].filter(Boolean).join(' · ')}</small>
           </li>
         ))}</ul> :
-        <SummaryTable label="Markets" density="compact" columns={['Market', 'Live listings', 'With a fault', 'Stock and prices sent', 'Last order in', ...(switches ? ['Nexus reads it'] : [])]} rows={markets.map((m) => ({ id: m.market, cells: [
+        <SummaryTable stackOnPhone label="Markets" density="compact" columns={['Market', 'Live listings', 'With a fault', 'Stock and prices sent', 'Last order in', ...(switches ? ['Nexus reads it'] : [])]} rows={markets.map((m) => ({ id: m.market, cells: [
           <Link key="m" className={s.more} href={listingsMarketHref(account.channel, m.market)}>{m.name}</Link>, count(m.live), m.wrong ? <Link key="w" className={s.more} href={listingsMarketHref(account.channel, m.market)}>{count(m.wrong)}</Link> : '0', m.sentAt ? agoWords(new Date(m.sentAt), now) : 'Not known', m.orderAt ? orderWords(m.orderAt) : 'Not known',
           ...(switches ? [readSwitch(m)] : []),
         ] }))} />

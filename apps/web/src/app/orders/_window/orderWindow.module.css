@@ -84,7 +84,7 @@
   :global(.nds-modal.detail.is-fixed):has(.lead, .grid) :global(.nds-modal-x) { position: fixed; z-index: 3; inset-block-start: 4px; inset-inline-end: 4px; margin: 0; background: var(--nds-surface); }
   .acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .acts > * { justify-content: center; }
-  .acts > div, .acts > div > button { inline-size: 100%; justify-content: center; }
+  .more, .more > :first-child { inline-size: 100%; justify-content: center; }
   .acts > span:not(.wrong) { display: flex; min-width: 0; }
   .acts > span:not(.wrong) > * { flex: 1 1 auto; justify-content: center; }
   .acts > .wrong { grid-column: 1 / -1; justify-content: start; -webkit-line-clamp: 4; }

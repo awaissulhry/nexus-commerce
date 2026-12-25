@@ -13,6 +13,7 @@ import { SkuTag, numericColumn, rendererOwnsKeyboard, type ColDef, type ICellRen
 import { Menu } from '@/design-system/components'
 import { Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
+import { Hidden } from '../../../_shared/hidden/Hidden'
 import { RowIdentity } from '../../_ui/table/RowIdentity'
 import type { ChildRowsControl } from '../../_ui/table/useChildRows'
 import { CountCell, type CountCellCtx } from './CountCell'
@@ -78,6 +79,7 @@ const AvailableCell = memo(function AvailableCell({ data }: Cell) {
 
 const ValueCell = memo(function ValueCell({ data }: Cell) {
   if (!data) return null
+  if (Number.isNaN(data.value)) return <Hidden />
   if (data.value != null) return <span>{euros(data.value)}</span>
   const why = data.kind === 'parent' ? 'Open the sizes to see the value' : 'No unit cost yet'
   return <span className={s.muted} title={why}>—</span>
@@ -153,7 +155,7 @@ const COLUMNS: ColDef<OverviewRow>[] = [
   { colId: 'inTransit', headerName: 'In transit', valueGetter: (p) => p.data?.inTransit ?? null, width: 76, ...numericColumn },
   { colId: 'reorderAt', headerName: 'Reorder at', headerComponent: ReorderHead, cellRenderer: ReorderCell, width: 88, ...numericColumn },
   { colId: 'fba', headerName: 'Amazon FBA', headerComponent: FbaHead, cellRenderer: FbaCell, width: 100, ...numericColumn },
-  { colId: 'value', headerName: 'Value', cellRenderer: ValueCell, width: 76, ...numericColumn },
+  { colId: 'value', headerName: 'Value', cellRenderer: ValueCell, width: 86, ...numericColumn },
   { colId: 'abc', headerName: 'ABC', cellRenderer: AbcCell, width: 48 },
   { colId: 'lastMove', headerName: 'Last move', cellRenderer: LastMoveCell, width: 84 },
   { colId: 'menu', headerName: '', cellRenderer: MenuCell, width: 56, lockVisible: true, pinned: 'right', suppressKeyboardEvent: rendererOwnsKeyboard },

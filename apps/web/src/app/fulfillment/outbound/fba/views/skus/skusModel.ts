@@ -796,7 +796,7 @@ export function windowView(serverRow: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'set
     runwayTitle: `Runway · days of stock at Amazon ${answer.market}`,
     runway: runwaySpec(row, s, answer.from.code),
     runwayEmpty: row.skip ? `Skipped: ${row.skip.words}` : 'No Amazon sales in the speed window, so there is no runway to draw.',
-    whyTitle: ours !== null && ours > 0 ? `Why ${n0(ours)} units · forecast send line` : 'Why nothing to send · forecast send line',
+    whyTitle: ours !== null && ours > 0 ? `Why ${n0(ours)} ${ours === 1 ? 'unit' : 'units'} · forecast send line` : 'Why nothing to send · forecast send line',
     waterfall,
     whyEmpty: row.skip ? `Skipped: ${row.skip.words}` : 'No Amazon sales in the speed window: no cover and no need.',
     maths: row.steps,

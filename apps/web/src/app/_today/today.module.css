@@ -90,6 +90,12 @@
 /* Money and how many orders: they wrap, they are not cut. */
 .channel > .num { display: block; overflow: visible; }
 
+/* Small phones (360 px): "Updated 06:54 · not live" goes on in a second line; the button beside it stays on the screen. */
+@media (max-width: 760px) {
+  .fresh { min-width: 0; }
+  .fresh > span:first-child { min-width: 0; line-height: 1.25; white-space: normal; }
+}
+
 /* The phone's numbers: one strip above the list. */
 .strip { display: none; }
 

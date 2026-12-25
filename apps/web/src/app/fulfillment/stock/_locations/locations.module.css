@@ -24,7 +24,6 @@
 .cardTools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
 .cardTools > .grow { display: flex; flex: 1 1 220px; min-width: 0; max-width: 320px; }
 .cardTools > .grow > * { flex: 1 1 auto; min-width: 0; }
-.cardTools > .grow input { min-width: 0; }
 .cardGrid { border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); overflow: hidden; }
 
 /* ── Dialogs ── */

@@ -261,8 +261,8 @@ function WhyPanel({ line, edited, proposal, timeZone, phone }: { line: ProposalL
   return (
     <div className={phone ? s.whyPhone : s.why}>
       <div className={s.whyCol}>
-        <p className={s.whyTitle}>Why {n(shownUnits)} units · {line.sku} <Pill tone="neutral">Waterfall</Pill></p>
-        {steps ? <Waterfall label={`Why ${n(shownUnits)} units, ${line.sku}`} steps={steps} format={(v) => n(v)} good={NEED_WATERFALL_GOOD} /> : <p className={s.muted}>{COPY.noSnapshot}</p>}
+        <p className={s.whyTitle}>Why {n(shownUnits)} {shownUnits === 1 ? 'unit' : 'units'} · {line.sku} <Pill tone="neutral">Waterfall</Pill></p>
+        {steps ? <Waterfall label={`Why ${n(shownUnits)} ${shownUnits === 1 ? 'unit' : 'units'}, ${line.sku}`} steps={steps} format={(v) => n(v)} good={NEED_WATERFALL_GOOD} /> : <p className={s.muted}>{COPY.noSnapshot}</p>}
         <Disclosure summary={COPY.showMaths}>
           {line.snapshot && line.snapshot.steps.length > 0 ? (
             <ol className={s.maths}>{line.snapshot.steps.map((st, i) => <li key={i}>{st}</li>)}</ol>

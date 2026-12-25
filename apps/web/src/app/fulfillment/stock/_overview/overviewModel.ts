@@ -52,7 +52,8 @@ export interface ApiProduct {
   abcClass: 'A' | 'B' | 'C' | 'D' | null
   fulfillmentMethod: 'FBA' | 'FBM' | 'BOTH' | null
   lowStockThreshold: number
-  costPrice: number | null
+  /** Not there for a person who may not see costs. */
+  costPrice?: number | null
   thumbnailUrl: string | null
   childCount: number
   /** The search found a size of this family, not the family's own words. */
@@ -193,7 +194,7 @@ export interface OverviewRow {
   levelReorderAt: number | null
   /** Amazon's number, read only (first row of a product only). */
   fba: number | null
-  /** Own on hand × unit cost; null when the cost is not known. */
+  /** Own on hand × unit cost; null when the cost is not known; NaN when the server kept it back. */
   value: number | null
   abc: 'A' | 'B' | 'C' | 'D' | null
   /** The level's own last write (not the largest level's, §6.2 #16). */
@@ -227,7 +228,7 @@ export function sizeTitle(child: Pick<ApiProduct, 'sku' | 'name'>, parentSku: st
 
 const ownLevels = (p: ApiProduct) => p.stockLevels.filter((l) => l.location.type === 'WAREHOUSE')
 /** A cost of 0 is a cost nobody filled in: no value, never €0. */
-const money = (units: number, cost: number | null) => (!cost ? null : Math.round(units * cost * 100) / 100)
+const money = (units: number, cost: number | null | undefined) => (isHidden(cost) ? NaN : !cost ? null : Math.round(units * cost * 100) / 100)
 
 export interface RowOptions {
   /** Location codes the page shows (the Location chip); empty = all. */
@@ -290,7 +291,7 @@ type SortKey = Exclude<OverviewSort, 'product'>
 const SORT_VALUE: Record<SortKey, (r: OverviewRow) => number> = {
   'on-hand': (r) => r.onHand,
   available: (r) => r.available,
-  value: (r) => r.value ?? -1,
+  value: (r) => (Number.isNaN(r.value) ? -1 : r.value ?? -1),
   'last-move': (r) => (r.lastMove ? Date.parse(r.lastMove) || 0 : 0),
 }
 
@@ -499,7 +500,7 @@ export const csvColumns = (supplyWords: (r: OverviewRow) => string): readonly Cs
   { header: 'In transit', value: (r) => r.inTransit },
   { header: 'Reorder at', value: (r) => r.reorderAt },
   { header: 'Amazon FBA (read only)', value: (r) => r.fba },
-  { header: 'Value at cost EUR (own)', value: (r) => r.value },
+  { header: 'Value at cost EUR (own)', value: (r) => (Number.isNaN(r.value) ? HIDDEN_WORD : r.value) },
   { header: 'ABC', value: (r) => r.abc },
   { header: 'Last move', value: (r) => r.lastMove },
 ]

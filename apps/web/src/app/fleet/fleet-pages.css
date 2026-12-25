@@ -689,4 +689,6 @@
 /* On a phone the head of a card (its title, a switch, a state, Refresh) breaks into lines; before, Refresh stood outside the screen. */
 @media (max-width: 760px) {
   .fleet-surface .acr-fl-head, .fleet-surface .acr-fl-headright { flex-wrap: wrap; }
+  /* The words of these pages began at the very edge of the menu: the page takes the shell's margin away and `.acr` gave none back. */
+  .fleet-surface .acr { padding-inline: 14px; }
 }

@@ -40,4 +40,4 @@ it('covers the vocabulary currently emitted by API source writers, without treat
  const emitted = new Set(files.flatMap(file => [...emittedStatuses(readFileSync(file, 'utf8'))]))
  expect(emitted.has('DRAFT')).toBe(true); expect(emitted.has('SUPPRESSED')).toBe(true)
  for (const status of emitted) expect(LISTING_STATUSES, `Writer added ${status}; review its canonical words and tone`).toContain(status)
-})
+}, 60_000) // reads every source file of the server: more than 10 seconds on a busy machine

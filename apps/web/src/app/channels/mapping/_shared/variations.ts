@@ -75,7 +75,7 @@ export function ruleLineText(view: VariationRuleView): string {
 
 /** `Write a rule for <category>` (Appendix A frame + the server's category label). */
 export function writeRuleLabel(view: VariationRuleView): string {
-  return `Write a rule for ${view.categoryLabel}`
+  return `Write a rule for ${view.categoryLabel.replace(/^Every /, 'every ')}`
 }
 
 /**

@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowLeftRight, Download, Film, Images, Pencil, Search, Sparkles, Trash2, Upload, X } from 'lucide-react'
+import { ArrowLeft, ArrowLeftRight, Download, Film, Images, MoreHorizontal, Pencil, Search, Sparkles, Trash2, Upload, X } from 'lucide-react'
 
-import { Listbox } from '@/design-system/components'
+import { Listbox, Menu } from '@/design-system/components'
 import { Button, FilterChip, Input, Pill, SegmentedControl, ToolbarButton } from '@/design-system/primitives'
 import { chooseFiles } from './chooseFiles'
 import { ANYWHERE, EVERYTHING, findPhotos, hasWords, isVideo, languageWord, libraryChips, photoValues, pixelWords, sizeWords, useLines, useWords, type LibraryFacts, type LibraryQuery } from './libraryModel'
@@ -37,12 +37,16 @@ export function LibraryRoom({ read, facts, lines, held, narrow, onBack, onOpen, 
   const folder = (value: string | null, label: string, photo: LibraryAsset | undefined, n: number) => <Press key={value ?? 'all'} aria-current={(query.value ?? null) === value || undefined} onClick={() => setQuery(q => ({ ...q, value }))}>
     <span className={page.place} data-current={(query.value ?? null) === value || undefined}><span className={page.placeShot}><Photo photo={photo} px={64} /></span><span className={page.placeText}><span className={page.placeName}><span>{label}</span></span></span><span className={page.muted}>{n}</span></span></Press>
   const save = (list: string[]) => { for (const id of list) { const a = read.library.find(x => x.id === id); if (!a) continue; const link = document.createElement('a'); link.href = a.url; link.download = a.label; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.click() } }
-  const more = <>
-    <Button size="sm" touch={narrow} variant="secondary" heldReason={held} onClick={onVideos}><Film size={14} aria-hidden />Videos{videos.length ? ` · ${videos.length}` : ''}</Button>
-    <Button size="sm" touch={narrow} variant="secondary" heldReason={held} onClick={onScene}><Sparkles size={14} aria-hidden />Make a scene with AI</Button>
-    <Button size="sm" touch={narrow} variant="secondary" heldReason={held} onClick={onNexus}><Images size={14} aria-hidden />From all products or Shopify</Button>
-    <Button size="sm" touch={narrow} variant="tonal" heldReason={held} onClick={() => void chooseFiles({ multiple: true }).then(files => { if (files.length) onFiles(files) })}><Upload size={14} aria-hidden />Upload</Button>
-  </>
+  const upload = <Button size="sm" touch={narrow} variant="tonal" heldReason={held} onClick={() => void chooseFiles({ multiple: true }).then(files => { if (files.length) onFiles(files) })}><Upload size={14} aria-hidden />Upload</Button>
+  const others: Array<{ id: string; label: string; icon: typeof Film; go(): void }> = [
+    { id: 'videos', label: `Videos${videos.length ? ` · ${videos.length}` : ''}`, icon: Film, go: onVideos },
+    { id: 'scene', label: 'Make a scene with AI', icon: Sparkles, go: onScene },
+    { id: 'nexus', label: 'From all products or Shopify', icon: Images, go: onNexus },
+  ]
+  // A phone: the photos first, so only Upload stands beside the button for the rest.
+  const more = narrow
+    ? <>{upload}<Menu items={others.map(({ icon: Icon, ...o }) => ({ id: o.id, label: o.label, icon: <Icon size={14} aria-hidden />, disabled: !!held, description: held ?? undefined, onSelect: o.go }))} touch align="right" label={<><MoreHorizontal size={15} aria-hidden />More</>} triggerProps={{ className: `nds-btn sm ${touch.finger}`, 'aria-label': 'More for the library' }} /></>
+    : <>{others.map(({ icon: Icon, ...o }) => <Button key={o.id} size="sm" variant="secondary" heldReason={held} onClick={o.go}><Icon size={14} aria-hidden />{o.label}</Button>)}{upload}</>
   return <>
     <div className={`${page.tools} ${r.top}`} role="toolbar" aria-label="Library tools">
       <Button size="sm" variant="quiet" touch={narrow} onClick={() => onBack()}><ArrowLeft size={14} aria-hidden />Back to the slots</Button>

@@ -197,7 +197,7 @@ export function VariationsGroup({ channel, market, category, fixtureKey }: Props
                   <span className={styles.varHint} title={derivationSentence(view)!}>{derivationSentence(view)}</span>
                 )}
                 {view.source !== 'rule' && (
-                  <Button variant="quiet" size="sm" disabled title={view.writeBlockedReason ?? 'You cannot make a rule for a category here yet. Save this group: it counts for the whole market.'}>
+                  <Button variant="quiet" size="sm" wrap disabled title={view.writeBlockedReason ?? 'You cannot make a rule for a category here yet. Save this group: it counts for the whole market.'}>
                     <Plus size={13} />{writeRuleLabel(view)}
                   </Button>
                 )}
@@ -272,7 +272,7 @@ export function VariationsGroup({ channel, market, category, fixtureKey }: Props
                           <span className={styles.varSentence}>{RESOLVER_COPY.fold.suffix?.(view.collisions.foldSeparator)}</span>
                         </>
                       )}
-                      {!available && reason && <Tag tone="warning">held</Tag>}
+                      {!available && reason && <Tag tone="warning" title={reason}>Not possible</Tag>}
                     </span>
                   )
                 })}
@@ -303,7 +303,7 @@ export function VariationsGroup({ channel, market, category, fixtureKey }: Props
                           onChange={(axisKey) => patch({ ...view, split: { ...view.split, axisKey } })}
                         />
                       )}
-                      {mode === 'per-axis' && !available && view.split.reason && <Tag tone="warning">held</Tag>}
+                      {mode === 'per-axis' && !available && view.split.reason && <Tag tone="warning" title={view.split.reason}>Not possible</Tag>}
                     </span>
                   )
                 })}

@@ -587,6 +587,17 @@
    wrap between themselves — only between whole choices. */
 .varChoice { display: inline-flex; align-items: center; gap: 8px; }
 
+/* On a phone the label stands over its line: beside it, a choice had 90 px and its box stood outside the card. */
+@media (max-width: 760px) {
+  .varGroup { margin-inline: var(--nds-space-10); }
+  .varRow { flex-direction: column; align-items: stretch; gap: var(--nds-space-6); padding: var(--nds-space-8) var(--nds-space-12); }
+  .varRowLabel { width: auto; }
+  .varRowMain { flex: none; }
+  .varChoice { max-width: 100%; flex-wrap: wrap; }
+  .varHint { flex: 1 1 100%; white-space: normal; }
+  .varHeadScope, .varHeadCounts { white-space: normal; }
+}
+
 .varFoot {
   display: flex;
   align-items: center;

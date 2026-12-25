@@ -82,6 +82,8 @@
 .resultHead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 
 .footNote { flex: 1; min-width: 0; color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
+/* On a phone the words take a line of their own over the two buttons. */
+@media (max-width: 760px) { .footNote { flex: 1 1 100%; } }
 
 /* The question card inside the drawer */
 .confirm { max-width: 640px; }

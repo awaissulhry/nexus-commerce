@@ -98,8 +98,8 @@ const OrderCell = memo(function OrderCell({ data, context }: Cell) {
 })
 
 /**
- * The order's first line (OrderLine's list form: title over "SKU · variant · × qty · +n more"). In a narrow column the variant
- * gives way first (the SKU says it too), then the SKU; how many, and "+n more", always stand there (SubLine).
+ * The order's first line, in the order of the ship queue: the title with "+n more", over "SKU · × qty · variant". What stands last
+ * gives way: at 1280 the old order ("… · × qty · +n more" at the end) cut how many. The SKU says colour and size too.
  */
 const ItemsCell = memo(function ItemsCell({ data }: Cell) {
   if (!data) return null
@@ -111,12 +111,11 @@ const ItemsCell = memo(function ItemsCell({ data }: Cell) {
   return (
     <IdentityCell
       image={w.image}
-      title={<span className="nds-cell-value-text" title={w.firstTitle}>{w.firstTitle}</span>}
+      title={<><span className="nds-cell-value-text" title={w.firstTitle}>{w.firstTitle}</span>{w.more > 0 && <Keep><MoreLines lines={lines} more={w.more} /></Keep>}</>}
       sub={<SubLine>
         <SkuPart>{first.sku}</SkuPart>
+        <Keep>× {first.qty}</Keep>
         {kind && <GiveWay title={kind}>· {kind}</GiveWay>}
-        <Keep>· × {first.qty}</Keep>
-        {w.more > 0 && <Keep>· <MoreLines lines={lines} more={w.more} /></Keep>}
       </SubLine>}
     />
   )
@@ -147,7 +146,7 @@ function ProblemCell({ row, ctx }: { row: ShipRow; ctx: ShipGridContext }) {
       ) : p.text === 'Upload failed' ? (
         <Link href={outboundHref('tracking', { tab: 'failed', upload: p.uploadId ?? undefined })} className={`nds-cell-title-link ${s.problemLink}`} title={p.title}>Tracking detail</Link>
       ) : words.sub ? (
-        <span className="nds-cell-sub" title={words.sub}>{words.sub}</span>
+        <span className="nds-cell-sub"><span className="nds-cell-value-text" title={words.sub}>{words.sub}</span></span>
       ) : null}
     </div>
   )
@@ -171,8 +170,8 @@ const CarrierCell = memo(function CarrierCell({ data, context }: Cell) {
   if (!data || !ctx) return null
   const v = view(data, ctx)
   const wh = data.warehouse?.code
-  // The tracking number is drawn whole (people copy it); the service name gives way. No service → no empty span (and no
-  // stray gap) before the number. The warehouse is a small Pill beside the carrier (P1 §3.5).
+  // The tracking number stands first and whole (people copy it; only one longer than the column ends in "…"); the service name after
+  // it gives way. No service → no empty span and no stray dot. The warehouse is a small Pill beside the carrier (P1 §3.5).
   return (
     <IdentityCell
       noImage
@@ -180,7 +179,7 @@ const CarrierCell = memo(function CarrierCell({ data, context }: Cell) {
         <span className="nds-cell-value-text" title={v.carrier}>{v.carrier}</span>
         {wh && <Pill tone="neutral" title={`Ships from warehouse ${wh}`}>{wh}</Pill>}
       </span>}
-      sub={<SubLine>{v.service && <GiveWay title={v.service}>{v.service}</GiveWay>}{v.sep && <Keep>·</Keep>}{v.tracking && <Keep mono title={v.tracking}>{v.tracking}</Keep>}</SubLine>}
+      sub={<SubLine>{v.tracking && <SkuPart>{v.tracking}</SkuPart>}{v.service && <GiveWay title={v.service}>{v.sep ? '· ' : ''}{v.service}</GiveWay>}</SubLine>}
     />
   )
 })

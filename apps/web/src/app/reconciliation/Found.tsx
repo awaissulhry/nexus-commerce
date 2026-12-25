@@ -53,7 +53,7 @@ export function Found({ at, go, held, onFresh }: { at: Address; go: (next: Parti
   const [picked, setPicked] = useState<string[]>([]), [busy, setBusy] = useState<Record<string, string>>({}), [refused, setRefused] = useState<Record<string, string>>({})
   const [linking, setLinking] = useState<ReconRow | null>(null), [asking, setAsking] = useState(false), [allBusy, setAllBusy] = useState<string | null>(null)
   const [running, setRunning] = useState<string | null>(null), [said, setSaid] = useState<Said | null>(null)
-  const grid = useRef<{ deselectAll: () => void } | null>(null), turn = useRef(0)
+  const grid = useRef<{ deselectAll: () => void; resetRowHeights: () => void } | null>(null), turn = useRef(0)
 
   // ── Reading: the numbers of all markets, and one page of rows. A newer read wins. ──
   const load = useCallback(async () => {

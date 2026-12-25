@@ -380,6 +380,7 @@ export function SupplyAlertsSection() {
               : (
                 <SummaryTable
                   label="Last webhook deliveries"
+                  stackOnPhone
                   columns={['Sent', 'Event', 'SKU', 'Answer', 'Tries']}
                   widths={['12%', '38%', '20%', '22%', '8%']}
                   rows={deliveries.map((d) => {

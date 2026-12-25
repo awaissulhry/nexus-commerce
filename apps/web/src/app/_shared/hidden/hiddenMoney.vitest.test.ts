@@ -3,7 +3,7 @@
  * and never takes the other numbers of the page with it (15-8, 25 December 2026). `null` stays "nobody knows it".
  */
 import { describe, expect, it } from 'vitest'
-import { tilesOf as stockTiles, type StockKpis } from '../../fulfillment/stock/_overview/overviewModel'
+import { csvColumns, overviewRows, tilesOf as stockTiles, type ApiProduct, type StockKpis } from '../../fulfillment/stock/_overview/overviewModel'
 import { slowRows, slowTiles, tiedUpWords, type SlowAnswer } from '../../fulfillment/stock/_insights/insightsModel'
 import { euros, flowSegments, replFlowFrom } from '../../fulfillment/replenishment/_shell/replFlow'
 import { costHidden, familyOf, tiles, type SuggestionRow } from '../../fulfillment/replenishment/_suggestions/suggestionsModel'
@@ -37,6 +37,12 @@ describe('Stock', () => {
     expect(value(without(kpis, 'totalStockValue'))).toMatchObject({ value: HIDDEN_WORD, hint: expect.stringContaining('right to see money') })
     expect(stockTiles(without(kpis, 'totalStockValue')).own[0].value).toBe('9')
     expect(stockTiles(null).own[4].value).toBe('—')
+  })
+  it('the column Value, its order and its file', () => {
+    const size = { id: 'a', sku: 'A', name: 'A', isParent: false, parentId: null, totalStock: 9, totalReserved: 0, totalAvailable: 9, costPrice: 100, abcClass: null, lowStockThreshold: 5, childCount: 0, thumbnailUrl: null, stockLevels: [{ id: 'l', location: { id: 'm', code: 'MAIN', name: 'Main', type: 'WAREHOUSE' }, quantity: 9, reserved: 0, available: 9, reorderThreshold: null }] } as unknown as ApiProduct
+    const said = (one: ApiProduct) => { const rows = overviewRows([one, { ...one, id: 'b', costPrice: null }], { location: [], sort: 'value' }); return rows.map((r) => csvColumns(() => '').find((c) => c.header.startsWith('Value'))!.value(r)) }
+    expect(said(size)).toEqual([900, null])
+    expect(said(without(size, 'costPrice'))[0]).toBe(HIDDEN_WORD)
   })
   it('capital tied up', () => {
     const answer = { rows: [{ productId: 'a', sku: 'A', name: 'A', totalStock: 9, unitCost: 100, capitalTiedUpCents: 900, daysSinceLastMovement: 200, bucket: 'DORMANT' }] } as unknown as SlowAnswer

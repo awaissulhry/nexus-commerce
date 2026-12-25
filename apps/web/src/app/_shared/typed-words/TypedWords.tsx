@@ -19,7 +19,7 @@ import { writes } from '@/lib/auth/writes'
 import { carries, isChanged, isQuestion, leftOut, lostKind, lostWords, type Field, type Kind } from './lostWords'
 import s from './lostWords.module.css'
 
-const TEXT = 'textarea, input:not([type]), input:is([type="text"], [type="email"], [type="url"], [type="tel"], [type="password"], [type="number"], [type="date"], [type="time"], [type="datetime-local"], [type="month"])'
+const TEXT = 'textarea, input:not([type]), input:is([type="text"], [type="email"], [type="url"], [type="tel"], [type="password"], [type="number"], [type^="date"], [type="time"], [type="datetime-local"], [type="month"])'
 const RICH = '[contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]'
 const CHOICE = 'select, input:is([type="checkbox"], [type="radio"], [type="file"], [type="color"]), [role="switch"], [role="checkbox"], [aria-haspopup="listbox"], [aria-haspopup="dialog"]'
 const NOT_HERE = '[type="search"], [role="searchbox"], [role="search"] *, .ag-root-wrapper *'

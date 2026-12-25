@@ -2658,7 +2658,7 @@
 /* One column, nothing beside anything, and the screen scrolls. Before, the three columns stood side by side: the numbers, Refresh
    and the canvas were outside the screen. Last in the file on purpose: it takes the place of the grids above. */
 @media (max-width: 760px) {
-  .sbm-page { height: auto; padding: 0; }
+  .sbm-page { height: auto; padding: 16px 14px; }
   .sbm-head { flex-flow: column nowrap; align-items: stretch; gap: 10px; }
   .sbm-head-right { flex-wrap: wrap; padding-right: 0; }
   .sbm-modetabs button { white-space: nowrap; }

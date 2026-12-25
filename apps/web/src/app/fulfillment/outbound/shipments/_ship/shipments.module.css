@@ -121,7 +121,7 @@
 .subLine {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
   overflow: hidden;
   white-space: nowrap;
 }

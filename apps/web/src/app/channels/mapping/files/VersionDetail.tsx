@@ -402,7 +402,7 @@ export function VersionDetail({ setId, sets, stores = [], onSelect, onListChange
           <p className={styles.plain}>No import, export or push has used this version yet.</p>
         ) : (
           <div className={styles.tableScroll}>
-            <SummaryTable label={`Recent uses of v${set.version}`}
+            <SummaryTable stackOnPhone label={`Recent uses of v${set.version}`}
               columns={['Use', 'File or sheet', 'Rows', 'Excluded', 'Refused', 'When']}
               rows={data!.uses.map(use => ({
                 id: use.id,

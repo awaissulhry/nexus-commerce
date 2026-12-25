@@ -83,7 +83,7 @@ function Page() {
   const wide = parts.includes('needs') && beside.length > 0
   const title = narrow ? dayLine(new Date(`${day}T12:00:00Z`), new Date(0)).replace(/^\w+ /, '').replace(/ \d{4}$/, '') : dayLine(new Date(`${day}T12:00:00Z`), new Date(0)).replace(/ \d{4}$/, '')
   return (
-    <AreaPage title={`Today, ${title}`} actions={<><LiveNote updatedAt={jobs.at} live={live} pollSeconds={60} failed={!!jobs.error && !!jobs.data} reading={jobs.reading} onRefresh={refresh} touch={narrow} labels={narrow ? { polling: () => 'not live' } : undefined} /><Button size={narrow ? 'md' : 'sm'} touch={narrow} aria-label="Customise this page" onClick={() => setCustom(true)}><SlidersHorizontal size={14} aria-hidden />{narrow ? null : ' Customise'}</Button></>}>
+    <AreaPage title={`Today, ${title}`} actions={<><LiveNote className={s.fresh} updatedAt={jobs.at} live={live} pollSeconds={60} failed={!!jobs.error && !!jobs.data} reading={jobs.reading} onRefresh={refresh} touch={narrow} labels={narrow ? { polling: () => 'not live' } : undefined} /><Button size={narrow ? 'md' : 'sm'} touch={narrow} aria-label="Customise this page" onClick={() => setCustom(true)}><SlidersHorizontal size={14} aria-hidden />{narrow ? null : ' Customise'}</Button></>}>
       <div className={s.page} data-today-area="">
         {narrow && parts.includes('sales') && <Strip read={sales} />}
         {wide ? <div className={s.cols}>{draw.needs}<div className={s.side}>{beside.map((part) => draw[part])}</div></div> : parts.filter((part) => part !== 'happened').map((part) => draw[part])}

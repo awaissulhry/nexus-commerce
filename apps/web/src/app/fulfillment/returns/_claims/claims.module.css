@@ -56,6 +56,8 @@
 .wait { padding: var(--nds-space-12) var(--nds-space-14); }
 @media (max-width: 760px) {
   .page { padding-inline: var(--nds-space-12); }
+  /* The list is as high as its claims: stretched to the foot of the screen, it kept a white hole between the last claim and its note. */
+  .two { align-content: start; }
   .top { min-width: 0; }
   .chips { flex-wrap: nowrap; margin-inline: calc(var(--nds-space-12) * -1); padding-inline: var(--nds-space-12); overflow-x: auto; scrollbar-width: none; }
   .chips > * { flex: none; }
