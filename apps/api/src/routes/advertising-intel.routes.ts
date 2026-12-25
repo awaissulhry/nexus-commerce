@@ -1647,7 +1647,8 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
 
   // Upload → PREVIEW. Parses, stages and reports the arithmetic. Writes nothing
   // that any report can see until the operator commits.
-  fastify.post('/advertising/reporting/imports/preview', async (request, reply) => {
+  // A file of some months has many lines: more than the 1 MB a request may have elsewhere.
+  fastify.post('/advertising/reporting/imports/preview', { bodyLimit: 30 * 1024 * 1024 }, async (request, reply) => {
     const body = request.body as { fileName?: string; content?: string }
     const svc = await import('../services/advertising/ads-console-import.service.js')
     try {
