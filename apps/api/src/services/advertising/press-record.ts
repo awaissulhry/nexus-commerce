@@ -51,6 +51,8 @@ export const PRESS_STOPPED = 'not sent: this was stopped while it was still bein
 /** Nobody stopped it: its process said nothing for minutes, so Nexus took it for left behind (left-presses.ts). */
 export const NEXUS_STOPPED = 'not sent: Nexus heard nothing of this for minutes while it was being sent, so Nexus stopped it. Send it again'
 export const stopWords = (press: Pick<Press, 'stopped'>): string => (press.stopped === 'nexus' ? NEXUS_STOPPED : PRESS_STOPPED)
+/** The words of a line that a stop reached before it was sent, as a list keeps them: it is not a mistake, it can be sent again. */
+export const neverSent = (words: string | null | undefined): boolean => !!words && (words.endsWith(PRESS_STOPPED) || words.endsWith(NEXUS_STOPPED))
 export class PressStopped extends Error {}
 
 /** Asked by the process that has the press open. A person's stop leaves it open; only Nexus closes it from outside. */

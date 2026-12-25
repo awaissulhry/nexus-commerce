@@ -4817,7 +4817,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       where: { id },
       data: {
         // Counted from the lines: a second press ("Send anyway") adds to the first one.
-        status: failedRows > 0 ? 'FAILED_PARTIAL' : 'COMPLETED',
+        status: failedRows > 0 || result.notSent > 0 ? 'FAILED_PARTIAL' : 'COMPLETED',
         successRows: await prisma.importJobRow.count({ where: { jobId: id, status: 'SUCCESS' } }),
         failedRows,
         completedAt: new Date(),
@@ -4830,6 +4830,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       applied: result.applied,
       skipped: result.skipped,
       failed: result.failed,
+      /** A stop came before their turn: nothing is wrong with them, and the next send takes them. */
+      notSent: result.notSent,
       // 3A — rows past his own limits, nothing written: the review step lists them with "Send anyway for these rows".
       needsConfirmation: result.needsConfirmation,
       needsConfirmationRows: result.results.filter((r) => r.outcome === 'NEEDS_CONFIRMATION'),
@@ -5042,9 +5044,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       select: {
         id: true, filename: true, status: true, totalRows: true, successRows: true,
         failedRows: true, skippedRows: true, errorSummary: true, createdBy: true,
-        createdAt: true, completedAt: true, planSummary: true, planComputedAt: true,
+        createdAt: true, completedAt: true, updatedAt: true, planSummary: true, planComputedAt: true,
       },
-    })
+    }).then(async (found) => (await import('../services/advertising/bulksheet/look.js')).jobsNow(found))
     const { broughtBy, waysOf } = await import('../services/advertising/bulksheet/look.js')
     const [ways, by] = await Promise.all([waysOf(jobs.filter((j) => j.successRows > 0).map((j) => j.id)), broughtBy(jobs, personActor(request))])
     reply.header('Cache-Control', 'private, no-store')
@@ -5081,8 +5083,10 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get('/advertising/bulk/import/:id', FILE, async (request, reply) => {
     const { id } = request.params as { id: string }
     const q = request.query as { status?: string; limit?: string; offset?: string }
-    const job = await prisma.importJob.findUnique({ where: { id } })
-    if (!job || job.targetEntity !== 'adsBulksheet') { reply.status(404); return { error: 'not_found' } }
+    const kept = await prisma.importJob.findUnique({ where: { id } })
+    if (!kept || kept.targetEntity !== 'adsBulksheet') { reply.status(404); return { error: 'not_found' } }
+    const { jobsNow, linesOf, moneyOfLines, waysOf } = await import('../services/advertising/bulksheet/look.js')
+    const job = (await jobsNow([kept]))[0]!
     const take = Math.max(1, Math.min(5000, Number(q.limit ?? 500)))
     const skip = Math.max(0, Number(q.offset ?? 0))
     const rows = await prisma.importJobRow.findMany({
@@ -5090,10 +5094,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       orderBy: { rowIndex: 'asc' }, take, skip,
     })
     const byStatus = await prisma.importJobRow.groupBy({ by: ['status'], where: { jobId: id }, _count: true })
-    const { linesOf, moneyOfLines, waysOf } = await import('../services/advertising/bulksheet/look.js')
     const [way, went] = job.successRows > 0 ? await Promise.all([waysOf([id]).then((w) => w.get(id) ?? null), linesOf(id)]) : [null, null]
     return {
-      job: { id: job.id, filename: job.filename, status: job.status, totalRows: job.totalRows, successRows: job.successRows, failedRows: job.failedRows, skippedRows: job.skippedRows, errorSummary: job.errorSummary, createdAt: job.createdAt, completedAt: job.completedAt, way },
+      job: { id: job.id, filename: job.filename, status: job.status, totalRows: job.totalRows, successRows: job.successRows, failedRows: job.failedRows, skippedRows: job.skippedRows, open: job.open, errorSummary: job.errorSummary, createdAt: job.createdAt, completedAt: job.completedAt, way },
       // Every change of this file that waits: a page opened again can still stop them (POST /advertising/mutations/stop).
       waiting: went?.waiting ?? [],
       counts: Object.fromEntries(byStatus.map((b) => [b.status, b._count])),

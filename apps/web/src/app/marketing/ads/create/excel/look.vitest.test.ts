@@ -73,5 +73,7 @@ describe('after the send', () => {
   it.each([
     [{}, 'All arrived'], [{ failedRows: 2 }, '4 of 6 arrived'], [{ way: way({ arrived: 3, refused: 1 }) }, '3 of 4 arrived'], [{ way: way({ waits: 4 }) }, '4 wait'], [{ way: way({ stopped: 4 }) }, 'Stopped'], [{ way: way({ back: 4 }) }, 'Taken back'], [{ way: way({ back: 2, arrived: 2 }) }, 'Partly taken back'],
     [{ way: null }, 'All sent'], [{ successRows: 0, way: null }, 'Nothing to change'], [{ successRows: 0, failedRows: 3, way: null }, 'Nothing sent'], [{ status: 'PENDING_PREVIEW' }, 'Not sent yet'], [{ status: 'FAILED' }, 'Not a file Nexus can read'], [{ status: 'ROLLED_BACK' }, 'Taken back'],
+    // Stopped in the middle, and sent again: never "all" while lines were not sent.
+    [{ open: 2 }, '4 of 6 arrived'], [{ open: 2, way: way({ waits: 4 }) }, '4 of 6 wait'], [{ open: 2, way: null }, '4 of 6 sent'], [{ successRows: 0, open: 3, way: null }, 'Nothing sent'],
   ] as Array<[Partial<WireJob>, string]>)('the result of a file: %j', (p, words) => expect(resultOf(job(p)).words).toBe(words))
 })

@@ -9,6 +9,7 @@ import { parseVocabulary } from '@nexus/shared/ads-bulksheet'
 import prisma from '../../../db.js'
 import { actorNames } from '../waste/hold.js'
 import { currencyOf } from '../money-pages/shared.js'
+import { NEXUS_STOPPED, PRESS_STOPPED } from '../press-record.js'
 import type { PreviewRow } from './preview.js'
 
 const DOWN_ONLY = parseVocabulary('biddingStrategy', 'LEGACY_FOR_SALES')
@@ -98,6 +99,30 @@ export async function moneyOfLines(lines: readonly Placed[]): Promise<Map<number
 export async function fileLook(rows: readonly PreviewRow[]): Promise<FileLook> {
   const money = await moneyOfLines(rows.filter((r) => r.diffs.length))
   return lookAt(rows, (r) => money.get(r.rowIndex) ?? null)
+}
+
+interface JobRow { id: string; status: string; successRows: number; failedRows: number; errorSummary: string | null; completedAt: Date | null; updatedAt: Date }
+/**
+ * The files as they are now. `open`: lines that ask for something and were not sent (a stop came first, or they wait for a yes),
+ * so no list says "all" when it is not all.
+ */
+export async function jobsNow<J extends JobRow>(jobs: readonly J[]): Promise<Array<J & { open: number }>> {
+  const begun = jobs.filter((j) => !['PROCESSING', 'PENDING_PREVIEW', 'FAILED'].includes(j.status)).map((j) => j.id)
+  const rows = begun.length ? await prisma.$queryRaw<Array<{ job: string; status: string; open: boolean; lines: number }>>`
+    SELECT "jobId" AS "job", "status", ("status" = 'PENDING' OR ("status" = 'FAILED' AND ("errorMessage" LIKE ${`%${PRESS_STOPPED}`} OR "errorMessage" LIKE ${`%${NEXUS_STOPPED}`}))) AS "open", COUNT(*)::int AS "lines"
+    FROM "ImportJobRow" WHERE "jobId" = ANY(${begun}) AND COALESCE("parsedValues"->>'operation', '') <> '' GROUP BY 1, 2, 3` : []
+  const of = new Map<string, { open: number; stopped: number; sent: number }>()
+  for (const r of rows) {
+    const x = of.get(r.job) ?? { open: 0, stopped: 0, sent: 0 }
+    if (r.open) x.open += r.lines
+    if (r.open && r.status === 'FAILED') x.stopped += r.lines
+    if (r.status === 'SUCCESS') x.sent += r.lines
+    of.set(r.job, x)
+  }
+  return jobs.map((j) => {
+    const x = of.get(j.id) ?? { open: 0, stopped: 0, sent: 0 }
+    return { ...j, open: x.open, failedRows: Math.max(0, j.failedRows - x.stopped) }
+  })
 }
 
 /** What became of a line that was sent: a change that was stopped and sent again later is the later one, a line with more changes says the one a person has to know about. */

@@ -25,6 +25,7 @@ import { parseRowKey, rowKeyMatchesEntity, isAdTargetEntity } from '@nexus/share
 import { computeBaseline, baselineDrift, parseMoney, parseVocabulary } from '@nexus/shared/ads-bulksheet'
 import { FIELDS_BY_KIND, CREATE_COLUMNS } from './field-map.js'
 import { BID_MEMORY_SELECT, normalBidCents, normalDefaultBidCents } from '../normal-bid.js'
+import { neverSent } from '../press-record.js'
 
 /** One field that would change. */
 export interface FieldDiff {
@@ -137,13 +138,14 @@ export async function buildPreview(prisma: PrismaClient, jobId: string): Promise
   const staged = await prisma.importJobRow.findMany({
     where: { jobId },
     orderBy: { rowIndex: 'asc' },
-    select: { rowIndex: true, status: true, parsedValues: true },
+    select: { rowIndex: true, status: true, errorMessage: true, parsedValues: true },
   })
 
   const actionable: Array<{ rowIndex: number; p: StagedParsed }> = []
   let errorRows = 0
   for (const s of staged) {
-    if (s.status === 'FAILED') { errorRows++; continue }
+    // A row that a stop came before was written down as failed once: it is no mistake, and it goes with the next send.
+    if (s.status === 'FAILED' && !neverSent(s.errorMessage)) { errorRows++; continue }
     const p = s.parsedValues as unknown as StagedParsed
     if (!p?.operation || !p.entity) continue // blank Operation = read row
     actionable.push({ rowIndex: s.rowIndex, p })
