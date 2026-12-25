@@ -607,8 +607,9 @@ body {
 /* The message after an act, on every page. It may take the width of the screen and never more: a long name (of a product, a file, a brand) goes on
    below, so its Undo is always there. On a phone it stands above the bars at the foot: it lies on none of their words and covers no button. */
 .nds-toasts.nds-toasts {
+  left: calc((100% - var(--fw-msg-side, 0px)) / 2);
   width: max-content;
-  max-width: min(720px, calc(100vw - 2 * var(--nds-space-12)));
+  max-width: min(720px, calc(100vw - var(--fw-msg-side, 0px) - 2 * var(--nds-space-12)));
 }
 .nds-toast {
   max-width: 100%;
@@ -627,6 +628,22 @@ body {
   }
   .nds-toasts.nds-toasts {
     bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-12) + env(safe-area-inset-bottom));
+  }
+}
+/* Measured when a message comes (lib/undo/foot.ts): over what stands at the foot, beside an open chat, or at the top. */
+.nds-toasts.nds-toasts[data-stands='foot'] {
+  bottom: calc(max(var(--fw-msg-off, 0px), env(safe-area-inset-bottom)) + var(--nds-space-12));
+}
+.nds-toasts.nds-toasts[data-stands='top'] {
+  top: calc(max(var(--fw-msg-off, 0px), env(safe-area-inset-top)) + var(--nds-space-8));
+  bottom: auto;
+}
+@media (max-width: 719px) {
+  .nds-toasts.nds-toasts[data-stands='top'] {
+    gap: var(--nds-space-4);
+  }
+  .nds-toasts.nds-toasts[data-stands='top'] > .nds-toast {
+    padding-block: var(--nds-space-8);
   }
 }
 

@@ -41,7 +41,7 @@
   .fw-pord-sec-head { flex-wrap: wrap; }
   .fw-pord-sec-h2 { flex: 1 1 min-content; min-width: min-content; max-width: max-content; white-space: normal; overflow-wrap: normal; }
   .fw-pord-sec-acts { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; min-width: 0; margin-left: auto; }
-  .fw-pord-sec-acts .nds-btn:not(.fw-pord-sec-info) { max-width: 100%; height: auto; min-height: var(--nds-control-h-sm); white-space: normal; }
+  .fw-pord-sec-acts .nds-btn:not(.fw-pord-sec-info) { max-width: 100%; height: auto; min-height: var(--nds-control-h-sm); padding-block: var(--nds-space-4); white-space: normal; }
 }
 /* N14 (Session 3, the look at 320 px): too narrow for the title beside a button — the buttons take their own line, the title keeps its words. */
 @container fw-pord-sec (max-width: 320px) {
