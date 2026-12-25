@@ -142,9 +142,10 @@ describe('what the server said', () => {
     const set = readAnswer({ steps: [bid('a')], req: s.req }, 200, { ok: true, results: [{ entityId: 'a', ok: true, outboundQueueId: 'q3', stopUntil: '2026-01-01T10:00:20Z' }] }, now)
     expect(set[0]).toMatchObject({ state: 'on_its_way', queueId: 'q3', stopAt: now + 20_000 })
   })
-  it('200 with ok:false is a refusal, never "saved"', () => expect(readAnswer(job, 200, { ok: false, error: 'the market is closed' })[0]).toMatchObject({ state: 'refused', why: 'the market is closed' }))
+  it('200 with ok:false is a refusal, never "saved"', () => expect(readAnswer(job, 200, { ok: false, error: 'the market is closed' })[0]).toMatchObject({ state: 'refused', why: 'Nexus said no. The market is closed' }))
   it('past your own limits waits for you', () => expect(readAnswer(job, 409, { ok: false, needsConfirmation: { limits: [{ limit: 'max', reason: 'over your highest' }] } })[0]).toMatchObject({ state: 'waits', limits: ['over your highest'] }))
-  it('a budget that moved since is refused in words', () => expect(readAnswer(job, 409, { ok: false, error: 'Changed since: now €14.00.' })[0]).toMatchObject({ state: 'refused', why: 'Changed since: now €14.00.' }))
+  it('a budget that moved since is refused in words', () => expect(readAnswer(job, 409, { ok: false, error: 'Changed since: now €14.00 (the screen showed €12.00). Nothing was written, so the newer value stands.' })[0]).toMatchObject({ state: 'refused', why: 'Somebody changed it meanwhile. It is €14.00 now, and that stays' }))
+  it('a limit of the server is said in money, without its field and its id', () => expect(readAnswer(job, 409, { ok: false, needsConfirmation: { limits: [{ limit: 'entity_bounds', reason: 'bid 935¢ exceeds the 190¢ ceiling (Campaign.maxBidCents on fxc00036)' }] } })[0]).toMatchObject({ state: 'waits', why: '€9.35 is over your highest bid, €1.90' }))
   it('no answer is not "refused"', () => expect(readAnswer(job, 502, {})[0]!.state).toBe('failed'))
   it('a sleep that moved nothing says so', () => {
     const z = step(line(), 'onoff', { onoff: 'sleep' })
@@ -162,7 +163,7 @@ describe('sending', () => {
     const out = await sendSteps([p.first!, p.step], { send })
     expect(seen).toHaveLength(1)
     expect(out.map((o) => o.state)).toEqual(['refused', 'refused'])
-    expect(out[1]!.why).toMatch(/the shop is closed/)
+    expect(out[1]!.why).toMatch(/The shop is closed/)
   })
   it('"Send anyway" is said to the server', async () => {
     const { seen, send } = answers(() => ({ status: 200, body: { ok: true } }))
@@ -174,7 +175,7 @@ describe('sending', () => {
     const s = step(line(), 'budget', { budget: { mode: 'set', value: 12 } })
     const stopAt = Date.now() + 9000, out = await stopWaiting([{ step: s, state: 'on_its_way', queueId: 'q1', stopAt }, { step: s, state: 'on_its_way', queueId: 'q2', stopAt }, { step: s, state: 'refused' }, { step: s, state: 'on_its_way', queueId: 'q3' }], send)
     expect(out.map((o) => o.state)).toEqual(['stopped', 'on_its_way', 'refused', 'on_its_way'])
-    expect([out[1]!.why, canStop(out[1]!)]).toEqual(['Already sent: Amazon has it.', false])
+    expect([out[1]!.why, canStop(out[1]!)]).toEqual(['Already sent: Amazon has it', false])
     expect(seen.map((r) => r.path.split('/').at(-1))).toEqual(['q1', 'q2'])
   })
   it('takes back by the change log, or writes the old value again', async () => {
@@ -195,13 +196,18 @@ describe('what lies under a campaign', () => {
     expect(p.state === 'change' && [p.step.now, p.step.next, p.step.note]).toEqual(['€0.35', '€0.40', 'Held low now (€0.02). Your new bid waits, and comes when the stop ends'])
   })
   it('up, down and set, never under what a shop takes', () => expect([nextBid(35, 'up', 10, 'EUR'), nextBid(35, 'down', 99, 'EUR'), nextBid(35, 'set', 0.47, 'EUR')]).toEqual([39, 2, 47]))
+  it('a bid past the limits of its campaign is asked before it is sent', () => {
+    const at = (cents: number, bidLimits?: { minBidCents: number | null; maxBidCents: number | null }) => { const p = bidPlan(keyword({ bidLimits }), cents); return p.state === 'change' ? p.step.past : p.state }
+    const own = { minBidCents: 10, maxBidCents: 190 }
+    expect([at(935, own), at(5, own), at(190, own), at(935), at(935, { minBidCents: 10, maxBidCents: null })]).toEqual(['€9.35 is over your highest bid, €1.90', '€0.05 is under your lowest bid, €0.10', undefined, undefined, undefined])
+  })
   it('many bids are one request; the answer names each one, also the ones that wait for the person', () => {
     const steps = ['k1', 'k2', 'k3'].map((id) => { const p = bidPlan(keyword({ id, key: `amazon:${id}` }), 50); if (p.state !== 'change') throw new Error('?'); return p.step })
     const [job, ...rest] = jobsOf(steps)
     expect([rest.length, (job!.req.body.entries as unknown[]).length]).toEqual([0, 3])
     const out = readAnswer(job!, 200, { ok: true, outcomes: [{ ok: true, outboundQueueId: 'q1', actionLogId: 'l1' }, { ok: false, error: 'bid_below_floor_5_cents' }], needsConfirmation: [{ adTargetId: 'k2', limits: [{ reason: 'over your highest bid' }] }] })
     expect(out.map((o) => o.state)).toEqual(['on_its_way', 'waits', 'refused'])
-    expect(out[2]!.why).toMatch(/under 5 cents/)
+    expect(out[2]!.why).toBe('The lowest bid Nexus takes is €0.05')
   })
   it('a bid set while a stop holds it low is kept, not on its way, and says when the shop gets it: for one and for many', () => {
     const at = (bid: number) => { const p = bidPlan(keyword({ bid: { bidCents: 35, lowNowCents: 2 } }), bid); if (p.state !== 'change') throw new Error('no change'); return p.step }

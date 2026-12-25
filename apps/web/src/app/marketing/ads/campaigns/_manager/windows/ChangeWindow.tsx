@@ -62,9 +62,9 @@ export interface ChangeProps { ids?: string[]; products?: string[]; what: string
 export function ChangeWindow(p: ChangeProps) {
   const read = useCampaigns(p.ids, p.products, p.query)
   if (!read.lines) {
-    return <Modal open onClose={p.onClose} size="xxl" title={p.ids?.length === 1 ? 'Change a campaign' : 'Change campaigns'} footer={<><span className="am-grow" /><Button onClick={p.onClose}>Close</Button></>}>{read.error ? <NotRead what="The campaigns" why={read.error} again={read.again} /> : <Reading rows={6} label="the campaigns" />}</Modal>
+    return <Modal className="am-win" open onClose={p.onClose} size="xxl" title={p.ids?.length === 1 ? 'Change a campaign' : 'Change campaigns'} footer={<><span className="am-grow" /><Button onClick={p.onClose}>Close</Button></>}>{read.error ? <NotRead what="The campaigns" why={read.error} again={read.again} /> : <Reading rows={6} label="the campaigns" />}</Modal>
   }
-  if (!read.lines.length) return <Modal open onClose={p.onClose} size="md" title="No campaign to change" footer={<><span className="am-grow" /><Button variant="primary" onClick={p.onClose}>Close</Button></>}><p>They are archived or ended, so nothing of them can be changed.</p></Modal>
+  if (!read.lines.length) return <Modal className="am-win" open onClose={p.onClose} size="md" title="No campaign to change" footer={<><span className="am-grow" /><Button variant="primary" onClick={p.onClose}>Close</Button></>}><p>They are archived or ended, so nothing of them can be changed.</p></Modal>
   return <Change {...p} lines={read.lines} />
 }
 
@@ -111,6 +111,7 @@ function Change({ lines, what: asked0, start, onClose, onChanged }: ChangeProps 
   const askedNow: Asked = {
     budget: badOf('budget') ? undefined : { mode: how, value: readNumber(amount)! }, onoff, acos: badOf('acos') ? undefined : acos == null ? null : readNumber(acos)!, bids: pair(bids), limits: pair(limits), places, type, may: { on: may, lowFirst }, portfolio, self, algo, rule,
   }
+  const costless = (listings.rows ?? []).filter((r) => r.listing?.ratePct != null && r.losesOverPct == null).length
   const plans = lines.map((l) => ({ l, by: new Map(now.map((k) => [k, k === 'rate' ? ratePlan(l, listings.rows, rateHow, readNumber(rate) ?? 0, reason) : k === 'rates' ? ratesPlan(l, pair(rates)) : badOf(k) ? null : planOf(l, k, askedNow, { budgetRules: budgetRules.of(l.id) })])) }))
   const steps = plans.flatMap(({ by }) => [...by.values()].flatMap((x): Step[] => (x?.state === 'change' ? [...(x.first ? [x.first] : []), x.step] : [])))
   const out = plans.flatMap(({ l, by }) => { const all = [...by.values()], held = all.find((x) => x?.state === 'out'); return held?.state === 'out' && all.every((x) => x?.state === 'out') ? [{ name: l.name, why: held.why }] : [] })
@@ -128,7 +129,7 @@ function Change({ lines, what: asked0, start, onClose, onChanged }: ChangeProps 
 
   return (
     <>
-      <Modal open onClose={onClose} size="xxl" title={done ? outcomeWords(flow.outcomes) : one ? first.name : `Change ${count(lines.length)} campaigns`} subtitle={done ? undefined : `You see every change before it is saved. ${wait} ${danger ? 'It cannot come back.' : back}`}
+      <Modal className="am-win" open onClose={onClose} size="xxl" title={done ? outcomeWords(flow.outcomes) : one ? first.name : `Change ${count(lines.length)} campaigns`} subtitle={done ? undefined : <span className="am-sub3">{`You see every change before it is saved. ${wait} ${danger ? 'It cannot come back.' : back}`}</span>}
         footer={done ? <DoneFoot flow={flow} onClose={onClose} test={test} />
           : <><GoesTo to={toShop && !test ? shop : 'Nexus'} />{what !== 'agent' && <Checkbox checked={trial} onChange={(e) => setTrial(e.target.checked)} label="Only test it" />}{more > 0 && <span className="am-sub">Up to <b>{money(more, cur)}</b> more a day</span>}{flow.phase === 'sending' && <span className="am-sub" role="status">{flow.done} of {steps.length} sent</span>}<span className="am-grow am-newline" /><Button onClick={onClose}>Cancel</Button>
             <Go room={eb ? 'End for ever' : 'Archive for ever'} data-none={what === 'agent' || undefined} variant={danger ? 'danger' : 'primary'} busy={flow.phase === 'sending'} heldReason={bad ?? (out.length === lines.length ? 'Nothing here can be changed from Nexus' : moved ? null : 'This is how it is now: nothing to save')} onClick={() => (trial ? flow.trial(steps) : flow.start(steps))}>{trial ? `Test ${moved}` : yes}</Go></>}>
@@ -144,6 +145,7 @@ function Change({ lines, what: asked0, start, onClose, onChanged }: ChangeProps 
 
               {what === 'rate' && <>
                 <div className="set"><Field label="Change it"><SegmentedControl size="sm" ariaLabel="How" value={rateHow} onChange={(v) => { if ((v === 'set') !== (rateHow === 'set')) setRate(v === 'set' ? '' : '10'); put(setRateHow, 'rate')(v as BudgetMode) }} options={HOW.map((h) => (h.value === 'set' ? { ...h, label: 'Set to %' } : h))} /></Field><Field label="How much"><span className="am-w136"><Input size="sm" value={rate} onChange={(e) => put(setRate, 'rate')(e.target.value)} suffix="%" inputMode="decimal" aria-label="How much" /></span></Field><span className="am-sub">{rateHow === 'set' ? 'One rate for all listings.' : 'Each listing is counted from its own rate.'} {listings.rows ? `${listings.rows.length} listings.` : listings.error ?? 'Reading the listings…'}</span></div>
+                {costless > 0 && <p className="am-check warn"><Info size={14} aria-hidden /><span>Nexus does not know what a sale of {costless === 1 ? '1 of these listings' : `${costless} of these listings`} earns. Add {costless === 1 ? 'its' : 'their'} cost first. You can still save.</span></p>}
                 {steps.some((x) => (x.req.body.override as unknown) !== undefined) || overEarn(listings.rows, rateHow, readNumber(rate) ?? 0) ? <Field label="Over what some listings earn: why do you want this?" hint="Without a reason these listings are refused, the others go"><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: a push of two weeks" /></Field> : null}
               </>}
               {what === 'rates' && <><LimitPair value={rates} onChange={put(setRates, 'rates')} suffix="%" /><p className="am-sub">Rules of eBay never go outside. Empty = the limits of the whole account.</p></>}
@@ -230,7 +232,7 @@ function useListings(lines: readonly Line[], wanted: boolean): { rows: Listing[]
     if (!wanted || got.rows) return
     const ids = lines.filter((l) => l.kind === 'ebay_general').map((l) => l.id)
     const read = async () => { const out: Listing[] = []; for (let page = 1, pages = 1; page <= pages && page <= 10; page++) { const a = await getJson<{ lines: Listing[]; page: { pages: number } }>(`/advertising/manager/lines?${new URLSearchParams({ level: 'ads', campaign: ids.join(), size: '200', page: String(page) })}`); out.push(...a.lines); pages = a.page.pages } return out }
-    read().then((rows) => setGot({ rows, error: null })).catch((e: unknown) => setGot({ rows: null, error: e instanceof Error ? e.message : String(e) }))
+    read().then((rows) => setGot({ rows, error: null })).catch((e: unknown) => setGot({ rows: null, error: `The listings could not be read. ${e instanceof Error ? e.message : ''}`.trim() }))
   }, [wanted, got.rows, lines])
   return got
 }

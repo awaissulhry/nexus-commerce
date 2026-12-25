@@ -13,6 +13,7 @@ import { previewBidOptimization, applyBidOptimization, holdToStrategy, type BidP
 import { commonTargetOf, targetSourceWords } from '../ads-target-acos-resolver.js'
 import { setSearchPlacement } from '../ads-top-of-search.service.js'
 import { updateCampaignWithSync } from '../ads-mutation.service.js'
+import { placesNotSet } from '../places-not-set.js'
 import { effectiveTargetAcosPct, clamp, type Goal, type Guardrails, type CampaignSignals } from './presets.js'
 import type { ProposedAction } from './modules.js'
 import { brainOwnedCampaignIds } from '../bid-brain/live.js'
@@ -182,7 +183,13 @@ export async function applyPlanActions(opts: {
         const cur = db.placementBidding?.find((x) => x.placement === 'PLACEMENT_TOP')?.percentage ?? 0
         const next = clamp(Math.round(cur + (after.raiseTosPct ?? -(after.lowerTosPct ?? 0))), 0, 200)
         if (next !== cur) {
-          await setSearchPlacement(campaignId, 'PLACEMENT_TOP', next, { actor: 'automation:autopilot', reason: `Top-of-Search bid ${cur}% \u2192 ${next}%` })
+          const r = await setSearchPlacement(campaignId, 'PLACEMENT_TOP', next, { actor: 'automation:autopilot', reason: `Top-of-Search bid ${cur}% \u2192 ${next}%` })
+          const notSet = placesNotSet(r)
+          if (notSet) {
+            denied += 1
+            decisions.push({ module: 'placement', campaignId, action: 'PLACEMENT', before: { tosPct: cur }, after: { tosPct: next }, reason: `Top-of-Search bid ${cur}% → ${next}% — ${notSet}`, status: 'DENIED' })
+            continue
+          }
           applied += 1
           decisions.push({ module: 'placement', campaignId, action: 'PLACEMENT', before: { tosPct: cur }, after: { tosPct: next }, reason: `Top-of-Search bid ${cur}% → ${next}%`, status: 'APPLIED' })
         } else {

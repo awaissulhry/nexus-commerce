@@ -20,7 +20,7 @@ import { scopeDims } from '../../bid/_shared/scopeDims'
 import type { ScopeFilter } from '../../_shared/scopeFilter/useScopeFilter'
 import type { SkipDays } from '../_shared/types'
 import { Two, HowTag, ProductCell, Go } from './parts'
-import { actsOf, barOf, asker, backHeld, cash, goesTo, harvestedAt, isPage, judgedIn, lockOf, makerOf, mayskip, nameOf, pct, placeWhy, plural, searches, sendHeld, SHOW_WORD, SHOWS, SKIPS, stateOf, termOf, together, type ActKind, type Row, type Show } from './searchModel'
+import { actsOf, barOf, asker, backHeld, cash, goesTo, harvestedAt, isPage, judgedIn, lockOf, makerOf, mayskip, nameOf, onlyRead, pct, placeWhy, plural, searches, sendHeld, SHOW_WORD, SHOWS, SKIPS, stateOf, termOf, together, type ActKind, type Row, type Show } from './searchModel'
 import type { Numbers } from './useNumbers'
 import { actWords, type Act, type SearchTasks } from './useSearchTasks'
 
@@ -172,7 +172,7 @@ function List(p: SearchesListProps & { kind: ReturnType<typeof kindOf>; land: bo
   const bulk = (ls: Line[], clear: () => void) => {
     const rows = ls.filter((l) => !l.act).map((l) => l.r), copy = <Button size="sm" onClick={() => void t.copy(ls.map((l) => l.r.c.term))}><Copy size={13} aria-hidden /> Copy words</Button>, go = (f: () => unknown) => () => { clear(); f() }
     if (held) return copy
-    if (past) { const back = rows.filter((r) => !r.block && !backHeld(r.c)); return <><Button size="sm" heldReason={back.length ? null : 'They are taken back already'} onClick={go(() => opens.back(back))}><Undo2 size={13} aria-hidden /> Take back {back.length || ''}…</Button>{copy}</> }
+    if (past) { const back = rows.filter((r) => !r.block && !backHeld(r.c)); return <><Button size="sm" heldReason={back.length ? null : rows.find((r) => r.block) ? onlyRead(rows.find((r) => r.block)!.c) : 'They are taken back already'} onClick={go(() => opens.back(back))}><Undo2 size={13} aria-hidden /> Take back {back.length || ''}…</Button>{copy}</> }
     const mine = together(rows.filter((r) => r.group === 'waiting' || r.group === 'stale'), p.rows ?? []), yes = mine.filter((r) => r.group === 'waiting'), send = rows.filter((r) => !sendHeld(r)), skip = rows.filter((r) => mayskip(r.c) && !r.block), out = rows.filter((r) => r.group === 'skipped')
     return <>
       {send.length > 0 && <Button size="sm" variant="primary" onClick={() => opens.to(send)}><Sprout size={13} aria-hidden /> Harvest {send.length}…</Button>}

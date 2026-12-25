@@ -13,7 +13,7 @@ import { count, money, percent } from '../../_manager/format'
 import { Go, GoesTo, NotRead, Reading } from '../../_manager/parts'
 import { useRead } from '../../_manager/read'
 import type { Outcome } from '../../_manager/send'
-import { promoteStep } from '../../_manager/windows/EbayWindows'
+import { Unknown, promoteStep } from '../../_manager/windows/EbayWindows'
 import { DoneFoot, Results, outcomeWords, useFlow } from '../../_manager/windows/flow'
 import { marketplaceOf } from '../listings'
 
@@ -31,7 +31,7 @@ export function AddListingsWindow({ line, onClose, onChanged }: { line: AdsManag
   const steps = list.map((l): Step => { const s = promoteStep({ key: l.id, id: l.id, name: l.name, channel: 'EBAY' }, { id: line.id, name: line.name, marketplace }, rate, why); if (general && !shopRate) return s; const { defaultRatePct: _rate, ...body } = s.req.body; return { ...s, next: line.name, req: { ...s.req, body } } })
   const done = flow.phase === 'done', test = isTest(line)
   return (
-    <Modal open onClose={onClose} size="xl" title={done ? outcomeWords(flow.outcomes) : 'Add listings'} subtitle={done ? undefined : `To ${line.name}. ${general ? 'You pay the rate only when the ad brings a sale.' : 'You pay for each click.'}`}
+    <Modal className="am-win" open onClose={onClose} size="xl" title={done ? outcomeWords(flow.outcomes) : 'Add listings'} subtitle={done ? undefined : `To ${line.name}. ${general ? 'You pay the rate only when the ad brings a sale.' : 'You pay for each click.'}`}
       footer={done ? <DoneFoot flow={flow} onClose={onClose} test={test} /> : <><GoesTo to={test ? 'Nexus' : 'eBay'} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={flow.phase === 'sending'} heldReason={!list.length ? 'Pick a listing first' : over.length && !why.trim() ? 'Write why first: this rate loses money' : null} onClick={() => flow.start(steps)}>Add {list.length || ''} {list.length === 1 ? 'listing' : 'listings'}</Go></>}>
       {done ? <Results outcomes={flow.outcomes} noun="Listing" /> : (
         <div className="am-col am-gap">
@@ -46,7 +46,7 @@ export function AddListingsWindow({ line, onClose, onChanged }: { line: AdsManag
             </div>
             <div className="am-pick-r">
               <div className="am-pick-head"><b>{list.length} picked</b><Button size="xs" variant="quiet" heldReason={list.length ? undefined : 'Nothing is picked'} onClick={() => setList([])}><Trash2 size={12} aria-hidden /> Remove all</Button></div>
-              <ul className="am-pick-list">{list.map((l) => <li key={l.id} className="am-pick-row"><span className="am-pick-name am-two"><b title={l.name}>{l.name}</b><em>{l.losesOver != null ? <span className={over.includes(l) ? 'am-over' : ''}>loses over {percent(l.losesOver, 0)}</span> : 'Cost not known'}</em></span><ToolbarButton icon={<X size={13} />} label={`Remove ${l.name}`} onClick={() => setList((x) => x.filter((y) => y !== l))} /></li>)}{!list.length && <li className="am-pick-row"><span className="am-sub">Nothing picked yet. Press “Add” at the left.</span></li>}</ul>
+              <ul className="am-pick-list">{list.map((l) => <li key={l.id} className="am-pick-row"><span className="am-pick-name am-two"><b title={l.name}>{l.name}</b><em>{l.losesOver != null ? <span className={over.includes(l) ? 'am-over' : ''}>loses over {percent(l.losesOver, 0)}</span> : 'Cost not known'}</em>{general && !shopRate && l.losesOver == null && <Unknown />}</span><ToolbarButton icon={<X size={13} />} label={`Remove ${l.name}`} onClick={() => setList((x) => x.filter((y) => y !== l))} /></li>)}{!list.length && <li className="am-pick-row"><span className="am-sub">Nothing picked yet. Press “Add” at the left.</span></li>}</ul>
             </div>
           </div>
         </div>

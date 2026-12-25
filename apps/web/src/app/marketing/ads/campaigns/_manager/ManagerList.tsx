@@ -8,7 +8,7 @@
  *   cells     plain elements (dom.tsx); whatever can be pressed says so with `data-act`, and one listener here hears them all
  *   phone     the same columns as cards
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { Search } from 'lucide-react'
 import type { AdsManagerSort } from '@nexus/shared/ads-manager'
 import { GridCard, GridPager, GridSelectionActions, GridToolbar, NexusGrid, gridSelection, type GridApi, type NexusGridProps } from '@/design-system/grid'
@@ -19,7 +19,7 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { count } from './format'
 import { SORT_COLUMN, type Col } from './columns'
 import { Steady } from './parts'
-import { roomFor, withRoom, type RoomCol } from './room'
+import { roomFor, stepOut, withRoom, type RoomCol } from './room'
 import { isPickable, type Row } from './rows'
 
 export interface ManagerListProps {
@@ -128,7 +128,17 @@ export function ManagerList(p: ManagerListProps) {
   // A number is never cut: its column has the room of the longest one of these rows.
   const flat = useMemo(() => p.cols.flatMap((c) => (c as RoomCol).children ?? [c as RoomCol]), [p.cols])
   const need = JSON.stringify(useMemo(() => (p.phone ? {} : roomFor(flat, p.rows, p.totals ?? [])), [p.phone, flat, p.rows, p.totals]))
-  const cols = useMemo(() => withRoom(p.cols as RoomCol[], JSON.parse(need) as Record<string, number>, p.widths) as Col[], [p.cols, need, p.widths])
+  const box = useRef<HTMLDivElement>(null), [room, setRoom] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const el = box.current; if (!el) return
+    const look = () => setRoom(Math.floor(el.clientWidth)), seen = new ResizeObserver(look)
+    look(); seen.observe(el)
+    return () => seen.disconnect()
+  }, [p.phone])
+  const own = useMemo(() => withRoom(p.cols as RoomCol[], JSON.parse(need) as Record<string, number>, p.widths), [p.cols, need, p.widths])
+  // The same columns stay the same object while the window moves by a few pixels: the grid is not built again.
+  const gone = stepOut(own, room).filter((c, i) => c.hide && !own[i]!.hide).map((c) => c.colId).join()
+  const cols = useMemo(() => (gone ? own.map((c) => (gone.split(',').includes(c.colId!) ? { ...c, hide: true } : c)) : own) as Col[], [own, gone])
   const selection = useMemo(() => gridSelection<Row>({ isRowSelectable: (n) => !n.rowPinned && isPickable(n.data) }), [])
   const bar = <FilterBar layout="chips" dimensions={p.filters.chips} more={p.filters.more.length ? { dimensions: p.filters.more } : undefined} activeCount={p.filters.on} onClear={p.filters.onClear} />
   const amount = <><b>{count(p.total)}</b> {p.noun}</>
@@ -159,7 +169,7 @@ export function ManagerList(p: ManagerListProps) {
   const dropRow = (e: { target: EventTarget | null }) => { const el = e.target as HTMLElement; const row = gridRow(el); return row && p.drop?.over(row) ? { row, id: el.closest('[row-id]')!.getAttribute('row-id')! } : null }
   const light = (id: string | null) => document.querySelectorAll<HTMLElement>('.am-list .ag-row').forEach((r) => r.classList.toggle('am-drop', id !== null && r.getAttribute('row-id') === id))
   return (
-    <div className="am-list" data-waiting={p.waiting || undefined} aria-busy={p.waiting} onClick={(e) => press(e, gridRow)} onKeyDownCapture={onKey}
+    <div ref={box} className="am-list" data-waiting={p.waiting || undefined} aria-busy={p.waiting} onClick={(e) => press(e, gridRow)} onKeyDownCapture={onKey}
       onDragOver={p.drop ? (e) => { const at = dropRow(e); light(at?.id ?? null); if (at) { e.preventDefault(); e.dataTransfer.dropEffect = 'link' } } : undefined} onDragLeave={p.drop ? () => light(null) : undefined}
       onDrop={p.drop ? (e) => { const at = dropRow(e); light(null); if (at) { e.preventDefault(); p.drop!.onDrop(at.row, e.dataTransfer) } } : undefined}>
       <GridCard

@@ -10,7 +10,7 @@ import type { Days, ManagerView } from '../view'
 
 export type Opening =
   | { kind: 'change'; ids?: string[]; products?: string[]; what: string; start?: 'archive' }
-  | { kind: 'review'; steps: Step[] }
+  | { kind: 'review'; steps: Step[]; own?: boolean }
   | { kind: 'shop'; line: AdsManagerCampaignLine }
   | { kind: 'product'; id: string; tab: string }
   | { kind: 'goals'; products: AdsManagerProductLine[] }
@@ -76,7 +76,7 @@ const PromoteWindow = later(() => import('./EbayWindows').then((m) => m.PromoteW
 export function Windows({ opening: o, ...p }: WindowProps & { opening: Opening }) {
   switch (o.kind) {
     case 'change': return <ChangeWindow {...p} {...o} />
-    case 'review': return <ReviewWindow {...p} steps={o.steps} />
+    case 'review': return <ReviewWindow {...p} steps={o.steps} own={o.own} />
     case 'shop': return <ShopWindow {...p} line={o.line} />
     case 'product': return <ProductWindow {...p} id={o.id} tab={o.tab} />
     case 'goals': return <GoalWindow products={o.products} onClose={p.onClose} />

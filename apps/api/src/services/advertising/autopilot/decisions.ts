@@ -1,5 +1,6 @@
-import { inPersonsWindow, stopFields } from '../person-window.js'
+import { inPersonsWindow, personsWindow, stopFields } from '../person-window.js'
 import type { StopWindow } from '../stop-window.js'
+import { markAnswered } from '../yes-answered.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 /**
  * SG.8 — operator verbs for the A.I. Bids tab: approve / dismiss / restore one
@@ -297,15 +298,18 @@ export async function approveDecision(id: string): Promise<DecideResult> {
     outboundQueueId: entry.outboundQueueId ?? null,
     at: new Date(),
   }
-  const updated = await prisma.autopilotDecision.updateMany({ where: { id, status: 'PROPOSED' }, data })
-  if (updated.count === 0) {
-    await prisma.autopilotDecision.create({
+  const stopped = await markAnswered(personsWindow()?.queued ?? [], async (db) => {
+    const updated = await db.autopilotDecision.updateMany({ where: { id, status: 'PROPOSED' }, data })
+    if (updated.count) return
+    await db.autopilotDecision.create({
       data: {
         planId: plan.id, cycle: row.cycle, module: row.module, campaignId: row.campaignId,
         action: row.action, source: 'autopilot', ...data,
       },
     })
-  }
+  })
+  // Everything it wrote was stopped before it could be marked: the proposal waits, as after any stop (stop-writes.ts).
+  if (stopped) return { ok: false, refused: true, error: stopped }
   return entry.status === 'APPLIED'
     ? { ok: true, outcome: 'applied', note: entry.reason }
     : { ok: true, outcome: 'skipped', note: entry.reason }

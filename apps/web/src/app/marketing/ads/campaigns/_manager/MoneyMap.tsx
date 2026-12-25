@@ -11,7 +11,7 @@ import type { AdsPlacesAnswer, AdsPlacesSummary } from '@nexus/shared/ads-places
 import { Button, SegmentedControl, Skeleton, Tooltip } from '@/design-system/primitives'
 import { ChannelMark, channelName, marketName, useWhere, type WhereSplit } from '../../_frame'
 import { count, money } from './format'
-import { NO_MARKET, mainCurrency, moneyTable, splitDays, type MoneyMetric } from './overview'
+import { NO_MARKET, mainCurrency, moneyOnAxis, moneyTable, splitDays, type MoneyMetric } from './overview'
 import { Card } from './parts'
 
 const HEIGHT = 292
@@ -36,7 +36,7 @@ export const MoneyMap = memo(function MoneyMap({ places, summary, error }: { pla
   const cards = places?.channels ?? []
   const only = (id: string) => where.set(where.choice.places?.length === 1 && where.choice.places[0] === id ? { channels: null, markets: null, places: null } : { places: [id] })
   const noSum = metric === 'sales' || metric === 'acos'
-  const days = summary && splitDays(summary)
+  const days = summary && splitDays(summary), axis = days && moneyOnAxis(days.rows)
   const cur = mainCurrency(summary), moreMoney = (summary?.total.numbers.cost.length ?? 0) > 1
   return (
     <div className="am-omni" data-many={(t?.channels.length ?? 0) > 5 || undefined}>
@@ -65,9 +65,9 @@ export const MoneyMap = memo(function MoneyMap({ places, summary, error }: { pla
       </Card>
       <Card title="Ads cost, day by day" sub={`${where.words}${where.split === 'none' ? '' : where.split === 'channel' ? ', by channel' : ', by market'}${moreMoney ? `. Only the places in ${cur}` : ''}`}
         right={<SegmentedControl size="sm" ariaLabel="Show" value={where.split} onChange={(v) => where.set({ split: v as WhereSplit })} options={SPLITS} />}>
-        {days
-          ? <Bars key={`${where.split}${days.parts.length}`} data={days.rows} xKey="day" height={HEIGHT}
-              left={{ key: 'spend', label: 'Ads cost', color: 'var(--nds-viz-cat-1)', axis: 'left', shape: 'bar', format: (v: number) => money(v * 100, cur, true), ...(where.split !== 'none' && days.parts.length ? { stack: days.parts.map((p, i) => ({ key: p.key, label: p.label, color: p.key === 'spend_rest' ? 'var(--nds-viz-neutral)' : `var(--nds-viz-cat-${i + 1})` })) } : {}) }}
+        {days && axis
+          ? <Bars key={`${where.split}${days.parts.length}`} data={axis.rows} xKey="day" height={HEIGHT}
+              left={{ key: 'spend', label: axis.per > 1 ? 'Ads cost, in thousands' : 'Ads cost', color: 'var(--nds-viz-cat-1)', axis: 'left', shape: 'bar', format: (v: number) => money(v * axis.per * 100, cur, true), ...(where.split !== 'none' && days.parts.length ? { stack: days.parts.map((p, i) => ({ key: p.key, label: p.label, color: p.key === 'spend_rest' ? 'var(--nds-viz-neutral)' : `var(--nds-viz-cat-${i + 1})` })) } : {}) }}
               right={{ key: 'orders', label: 'Orders', color: 'var(--nds-viz-neutral)', axis: 'right', format: (v: number) => count(v) }} />
           : error ? <p className="am-sub">{error}</p> : <Skeleton height={HEIGHT} />}
       </Card>

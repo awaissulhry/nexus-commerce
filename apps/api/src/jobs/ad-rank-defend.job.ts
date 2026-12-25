@@ -29,6 +29,7 @@ import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { recordCronRun } from '../utils/cron-observability.js'
 import { computeStep, resolveActiveTargetKey, cpcCapPct, strategyHeadroom, type RankTargetSpec, type LaneSpec, type ScheduleWindow } from '../services/advertising/rank-controller.js'
+import { placesNotSet } from '../services/advertising/places-not-set.js'
 import { setSearchPlacement, buildBlendedAdjustments } from '../services/advertising/ads-top-of-search.service.js'
 import { updateAdGroupWithSync, type AdsActor } from '../services/advertising/ads-mutation.service.js'
 import { suppressCampaignBids, restoreCampaignBids, refloorCampaignBids, normaliseFloorCents, applyBaseBidDelta, revertBaseBidDelta, finishStop, stopsLeftOpen } from '../services/advertising/ads-bid-suppression.service.js'
@@ -555,7 +556,10 @@ async function decideAndMaybeApply(
         if (allow('forward')) {
           // Floor first, then the multiplier: for one tick the campaign is at the floored bid
           // with the OLD multiplier, never at the old bid with a new one.
-          try { await setSearchPlacement(camp.id, spec.placement, want, { actor: ctx.actor, reason: `rank — Min bid placement ${currentPct}→${want}%` }); applied++; writes.placement++; placed = true } catch (e) { logger.warn('[rank-defend] min-bid placement failed', { campaignId: camp.id, error: (e as Error).message }) }
+          try {
+            const notSet = placesNotSet(await setSearchPlacement(camp.id, spec.placement, want, { actor: ctx.actor, reason: `rank — Min bid placement ${currentPct}→${want}%` }))
+            if (notSet) { placeHeld = true; placeNote += ` (${notSet})` } else { applied++; writes.placement++; placed = true }
+          } catch (e) { logger.warn('[rank-defend] min-bid placement failed', { campaignId: camp.id, error: (e as Error).message }) }
         }
       } else placeNote = ` · ${shortPlace(spec.placement)} held ${want}%`
     }
@@ -631,15 +635,20 @@ async function decideAndMaybeApply(
     if (budgetHeld.length) logBudgetHold(budgetHeld.join(', '))
     const blendReason = `blend: ${laneDecisions.map((l) => `${shortPlace(l.placement)} ${l.fromPct}→${l.toPct}`).join(', ')}${budgetHeld.length ? ` · ${budgetWait(budgetHeld.join(', '))}` : ''}${capped.length ? ` · CPC ceiling €${((spec.maxCpcCents ?? 0) / 100).toFixed(2)} capped ${capped.join(', ')}${cpcCap?.baseAlone ? ' (base bid ALONE exceeds it)' : ''}` : ''}`
     const placeAllowed = changed && allow('forward')
+    let notSet: string | null = null
     if (placeAllowed) {
-      try { const { updatePlacementBidding } = await import('../services/advertising/ads-create.service.js'); await updatePlacementBidding({ campaignId: camp.id, adjustments, actor: ctx.actor, reason: blendReason, targetKey: spec.key }); applied++; writes.placement++ } catch (e) { logger.warn('[rank-defend] blended apply failed', { campaignId: camp.id, error: (e as Error).message }) }
+      try {
+        const { updatePlacementBidding } = await import('../services/advertising/ads-create.service.js')
+        notSet = placesNotSet(await updatePlacementBidding({ campaignId: camp.id, adjustments, actor: ctx.actor, reason: blendReason, targetKey: spec.key }))
+        if (!notSet) { applied++; writes.placement++ }
+      } catch (e) { logger.warn('[rank-defend] blended apply failed', { campaignId: camp.id, error: (e as Error).message }) }
     }
     const baseRes = await applyBaseBidDirective(camp, spec, ctx, held, writes)
     applied += baseRes.applied
     const baseFloorWaits = held.floor ? ` · base bid low: ${floorWaitWords(ctx.permit)}` : ''
     const head = laneDecisions.find((l) => l.placement === 'PLACEMENT_TOP') ?? laneDecisions[0]
-    const reason = `${blendReason}${baseBidNote(spec)}${baseRes.keptServing ? ` · ${keptServingWords(ctx.entriesToday ?? 0)}` : ''}${baseFloorWaits}`
-    return { decision: { ...base, action: head?.action ?? 'hold', reason, nextPct: head?.toPct ?? currentPct, applied: placeAllowed || reverted + baseRes.applied > 0, lanes: laneDecisions, baseBid: spec.bidMode && spec.bidMode !== 'hold' ? { mode: spec.bidMode, valueCents: spec.bidValueCents } : null }, applied, held, writes, keptServing: baseRes.keptServing }
+    const reason = `${blendReason}${notSet ? ` · ${notSet}` : ''}${baseBidNote(spec)}${baseRes.keptServing ? ` · ${keptServingWords(ctx.entriesToday ?? 0)}` : ''}${baseFloorWaits}`
+    return { decision: { ...base, action: head?.action ?? 'hold', reason, nextPct: head?.toPct ?? currentPct, applied: (placeAllowed && !notSet) || reverted + baseRes.applied > 0, lanes: laneDecisions, baseBid: spec.bidMode && spec.bidMode !== 'hold' ? { mode: spec.bidMode, valueCents: spec.bidValueCents } : null }, applied, held, writes, keptServing: baseRes.keptServing }
   }
 
   // ── Single-placement path ──────────────────────────────────────────────────────
@@ -667,16 +676,20 @@ async function decideAndMaybeApply(
   const targetChanges = (action === 'raise' || action === 'lower') && nextPct !== currentPct
   if (otherCur > 0) reason = `${reason} · dropping ${otherSearch === 'PLACEMENT_TOP' ? 'Top' : 'Rest'} ${otherCur}→0`
   const willApply = (targetChanges || otherCur > 0) && allow('forward')
+  let notSet: string | null = null
   if (willApply) {
     // HX.1 — attribute the write. Without the actor this row lands with userId:null and cannot be
     // traced back to the schedule or plan that made it.
-    try { await setSearchPlacement(camp.id, spec.placement, targetChanges ? nextPct : currentPct, { actor: ctx.actor, reason }); applied++; writes.placement++ } catch (e) { logger.warn('[rank-defend] apply failed', { campaignId: camp.id, error: (e as Error).message }) }
+    try {
+      notSet = placesNotSet(await setSearchPlacement(camp.id, spec.placement, targetChanges ? nextPct : currentPct, { actor: ctx.actor, reason }))
+      if (!notSet) { applied++; writes.placement++ }
+    } catch (e) { logger.warn('[rank-defend] apply failed', { campaignId: camp.id, error: (e as Error).message }) }
   }
   const baseRes = await applyBaseBidDirective(camp, spec, ctx, held, writes)
   applied += baseRes.applied
   const baseFloorWaits = held.floor ? ` · base bid low: ${floorWaitWords(ctx.permit)}` : ''
   const keptNote = `${baseRes.keptServing ? ` · ${keptServingWords(ctx.entriesToday ?? 0)}` : ''}${baseFloorWaits}`
-  return { decision: { ...base, action, reason: reason + baseBidNote(spec) + keptNote, nextPct, applied: willApply || reverted + baseRes.applied > 0, baseBid: spec.bidMode && spec.bidMode !== 'hold' ? { mode: spec.bidMode, valueCents: spec.bidValueCents } : null }, applied, held, writes, keptServing: baseRes.keptServing }
+  return { decision: { ...base, action, reason: reason + (notSet ? ` · ${notSet}` : '') + baseBidNote(spec) + keptNote, nextPct: notSet ? currentPct : nextPct, applied: (willApply && !notSet) || reverted + baseRes.applied > 0, baseBid: spec.bidMode && spec.bidMode !== 'hold' ? { mode: spec.bidMode, valueCents: spec.bidValueCents } : null }, applied, held, writes, keptServing: baseRes.keptServing }
 }
 
 // RD.5 — family guardrails. effectiveSpec transforms the window target before the

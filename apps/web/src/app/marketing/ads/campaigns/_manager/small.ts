@@ -23,19 +23,26 @@ export function nextBid(now: number, how: BidHow, value: number, currency: strin
   const raw = how === 'set' ? value * unitsOf(currency ?? 'EUR') : now * (1 + (how === 'up' ? value : -value) / 100)
   return Math.max(2, Math.round(raw))
 }
+/** Past the lowest or the highest bid the person set for the campaign: they are asked before it is sent. */
+export function bidPast(l: { currency?: string | null; bidLimits?: { minBidCents: number | null; maxBidCents: number | null } }, cents: number): string | undefined {
+  const { minBidCents: min, maxBidCents: max } = l.bidLimits ?? {}
+  if (max != null && cents > max) return `${money(cents, l.currency)} is over your highest bid, ${money(max, l.currency)}`
+  if (min != null && cents < min) return `${money(cents, l.currency)} is under your lowest bid, ${money(min, l.currency)}`
+  return undefined
+}
 export function bidPlan(l: SmallLine, cents: number): Plan {
   const bid = bidOf(l), now = bid ? money(bid.bidCents, l.currency) : '–'
   const why = shopHeldWhy(l) ?? (!bid ? 'It has no bid of its own' : ebay(l) && l.level === 'groups' ? 'eBay: the start bid is changed on the page of the campaign' : null)
   if (why) return { state: 'out', now, why }
   if (cents === bid!.bidCents) return { state: 'same', now }
   const note = bid!.lowNowCents != null ? `Held low now (${money(bid!.lowNowCents, l.currency)}). Your new bid waits, and comes when the stop ends` : `${cents > bid!.bidCents ? '+' : '−'}${money(Math.abs(cents - bid!.bidCents), l.currency)} for a click`
-  const next = money(cents, l.currency)
-  if (l.level === 'groups') return stepOf(l, 'bid', now, next, { method: 'PATCH', path: `${A}/ad-groups/${encodeURIComponent(l.id)}`, body: { defaultBidCents: cents, ...HELD, reason: 'Ad Manager' } }, { note })
+  const next = money(cents, l.currency), past = l.level === 'ads' ? undefined : bidPast(l, cents)
+  if (l.level === 'groups') return stepOf(l, 'bid', now, next, { method: 'PATCH', path: `${A}/ad-groups/${encodeURIComponent(l.id)}`, body: { defaultBidCents: cents, ...HELD, reason: 'Ad Manager' } }, { note, past })
   if (ebay(l)) {
     const update = (bidCents: number): Req => ({ method: 'POST', path: `${E}/campaigns/${encodeURIComponent(l.campaign.id)}/keywords/update`, body: { updates: [{ keywordId: l.id, bidCents }] } })
     return stepOf(l, 'bid', now, next, update(cents), { note, many: `ebay:${l.campaign.id}`, back: update(bid!.bidCents) })
   }
-  return stepOf(l, 'bid', now, next, { method: 'POST', path: `${A}/ad-targets/bulk-bid`, body: { entries: [{ adTargetId: l.id, bidCents: cents }], ...HELD, reason: 'Ad Manager' } }, { note, many: 'bids' })
+  return stepOf(l, 'bid', now, next, { method: 'POST', path: `${A}/ad-targets/bulk-bid`, body: { entries: [{ adTargetId: l.id, bidCents: cents }], ...HELD, reason: 'Ad Manager' } }, { note, past, many: 'bids' })
 }
 
 const RUN_WORDS: Record<RunTo, string> = { on: 'On', pause: 'Paused', archive: 'Archived' }

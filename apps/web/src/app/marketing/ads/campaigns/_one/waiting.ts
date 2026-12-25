@@ -4,6 +4,7 @@
  */
 import type { Suggestion } from '../../suggestions/_shared/types'
 import { count, money, percent } from '../_manager/format'
+import { plainWords } from '../../_shared/serverWords'
 
 export interface Ask_ { id: string; from: 'rule' | 'ebay' | 'guard'; what: string; why: string; now: string; next: string; /** Something to look at first. */ warn?: string; /** The campaign, on a page with many. */ where?: string }
 
@@ -15,7 +16,7 @@ function whyOf(s: Suggestion, cur: string | null): string {
   const own = (s.proposedAction as { metrics?: Suggestion['metrics'] } | null)?.metrics, m = own ?? s.metrics, days = own ? '' : ' in 30 days'
   const said = (s.proposedAction as { reason?: string } | null)?.reason ?? s.ruleCriteria ?? null
   const numbers = m ? [m.acos != null ? `ACoS ${percent(m.acos * 100, 0)}` : m.clicks ? 'no sale' : null, m.clicks != null ? `${count(m.clicks)} clicks` : null, m.spendCents ? `${money(m.spendCents, cur)} spent` : null].filter(Boolean).join(', ') + days : ''
-  return [said, numbers].filter(Boolean).join(' · ') || (s.ruleName ?? 'A rule asks')
+  return [plainWords(said, { currency: cur }), numbers].filter(Boolean).join(' · ') || (s.ruleName ?? 'A rule asks')
 }
 export function ruleAsk(s: Suggestion, cur: string | null): Ask_ {
   const a = (s.proposedAction ?? {}) as { type?: string; placement?: string; query?: string; matchType?: string; to?: string }, name = s.entityType === 'SEARCH_TERM' ? s.source?.keyword ?? a.query ?? s.entityName ?? s.entityId.split(':').at(-1)! : s.entityName ?? s.source?.keyword ?? s.source?.label ?? ''
@@ -39,7 +40,7 @@ const said = (v: string | number | undefined): string => (v == null || v === '' 
 /** `names`: the titles of the listings, by their number. */
 export function ebayAsk(p: EbayProposal, names: ReadonlyMap<string, string>): Ask_ {
   const item = p.entityRef.listingId, name = p.entityRef.keywordText ? `“${p.entityRef.keywordText}”` : item ? `“${names.get(item) ?? item}”` : 'all listings'
-  return { id: p.id, from: 'ebay', what: (EBAY[p.kind] ?? (() => `${p.kind.replace(/_/g, ' ')} ${name}`))(name), why: p.reasoning?.why ?? p.reasoning?.rule ?? 'A rule asks', now: said(p.proposedAction.from), next: said(p.proposedAction.to), ...(p.reasoning?.clampNote ? { warn: p.reasoning.clampNote } : {}) }
+  return { id: p.id, from: 'ebay', what: (EBAY[p.kind] ?? ((n: string) => `A change of ${n}`))(name), why: plainWords(p.reasoning?.why ?? p.reasoning?.rule, { shop: 'eBay' }) || 'A rule asks', now: said(p.proposedAction.from), next: said(p.proposedAction.to), ...(p.reasoning?.clampNote ? { warn: plainWords(p.reasoning.clampNote, { shop: 'eBay' }) } : {}) }
 }
 
 export interface Drift { campaignId: string; kind: string; listingId: string | null; nexusValue: number | null; ebayValue: number | null }

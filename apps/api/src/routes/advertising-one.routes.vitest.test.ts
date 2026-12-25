@@ -74,6 +74,10 @@ beforeAll(async () => {
     await change({ entityType: 'AD_TARGET', entityId: 't1', campaignId: 'words', field: 'bid', oldValue: '60', newValue: '51', changedBy: 'automation:cfxrule000000000000000001', changedAt: ago(30), reason: 'ACoS 52% on 19 clicks' })
     await change({ entityType: 'CAMPAIGN', entityId: 'broad', campaignId: 'broad', field: 'dailyBudget', oldValue: '9.00', newValue: '10.00', changedBy: 'user:u1', changedAt: ago(20), reason: null })
     await change({ entityType: 'CAMPAIGN', entityId: 'broad', campaignId: 'broad', field: 'portfolioId', oldValue: null, newValue: 'pf1', changedBy: 'user:u1', changedAt: ago(21), reason: null })
+    // A lock and a limit: only the log knows them, and they end in Nexus.
+    const log = (actionType: string, payloadBefore: object, payloadAfter: object, at: Date) => c.advertisingActionLog.create({ data: { userId: 'user:u1', actionType, entityType: 'CAMPAIGN', entityId: 'words', payloadBefore, payloadAfter, amazonResponseStatus: 'SUCCESS', createdAt: at } })
+    await log('set_campaign_authority_pins', { pinBids: false, pinPlacement: false, pinBudget: false }, { pinBids: true, pinPlacement: false, pinBudget: false }, ago(26))
+    await log('set_campaign_bid_bounds', { minBidCents: null, maxBidCents: 180 }, { maxBidCents: 190 }, ago(27))
 
     const connection = (await c.channelConnection.create({ data: { channelType: 'EBAY', isActive: true, isPrimary: true, externalAccountId: 'SELLER' } })).id
     await c.ebayCampaign.create({ data: { id: 'rates', channelConnectionId: connection, marketplace: 'EBAY_IT', externalCampaignId: 'E-1', name: 'Rates', fundingStrategy: 'STANDARD', fundingModel: 'COST_PER_SALE', bidPercentage: '6.50', status: 'RUNNING', startDate: day('2026-01-01'), isRulesBased: true, campaignCriterion: { autoSelectFutureInventory: true, selectionRules: [{ brands: ['Testbrand'], minPrice: 20 }] } } })
@@ -165,6 +169,11 @@ describe('the history', () => {
     expect(bid.back.can).not.toBe('rule')
     if (bid.back.can === 'back') expect(Date.parse(bid.back.until!)).toBeLessThan(Date.now())
     expect(changes.some((c) => c.campaign?.id === 'broad')).toBe(false)
+  })
+  it('a lock and a limit say what they are, and that no shop got them', async () => {
+    const { changes } = await ask<AdsOneHistory>('one/history?campaign=words')
+    expect(changes.find((c) => c.what === 'locks')).toMatchObject({ before: null, after: 'bids', shop: 'nexus' })
+    expect(changes.find((c) => c.what === 'limits_bid')).toMatchObject({ unit: 'range', before: '|180', after: '|190', shop: 'nexus' })
   })
   it('a portfolio is said by its name, not by its number', async () => {
     const { changes } = await ask<AdsOneHistory>('one/history?campaign=broad')

@@ -19,6 +19,7 @@ import { ARCHIVED_ADS_DOMAIN } from './bid-rules/pure.js'
 import { isTargetAcosBidCard, muteSuggestion, parseWouldChange, unmuteSuggestion, type DecideResult } from './ads-suggestions.service.js'
 import { done, refused, type ServiceOutcome } from '../automation/service-outcome.js'
 import { inPersonsWindow, stopFields, type QueuedWrite, type Yes } from './person-window.js'
+import { markAnswered, pressStoppedWords } from './yes-answered.js'
 import { stopWindowOf, type StopWindow } from './stop-window.js'
 
 export type { DecideResult }
@@ -215,7 +216,8 @@ export async function applySuggestion(id: string, ov: ApplyOverride = {}, decide
       suggestionId: id, override: ov as Record<string, unknown>, decidedBy, operatorApproved: as.operatorApproved, actor: `automation:${sug.ruleId}`, marketplace: sug.marketplace,
       markWaiting: async (tx, yes) => (await tx.adsRuleSuggestion.updateMany({ where: { id, status: 'pending' }, data: { status: 'applied', decidedAt: new Date(), decidedBy, appliedResult: { waits: yes, output: would.output ?? null } as object } })).count > 0,
     }), { suggestionId: id })
-    if (!queued.length) return { ok: false, httpStatus: 409, error: 'already decided' }
+    const stopped = pressStoppedWords()
+    if (!queued.length) return stopped ? { ok: false, refused: true, error: stopped } : { ok: false, httpStatus: 409, error: 'already decided' }
     return { ok: true, result: would, ...stopFields(queued) }
   }
   const { result, queued } = brain || leverSkip ? { result: (brain ?? leverSkip)!, queued: [] }
@@ -236,9 +238,10 @@ export async function applySuggestion(id: string, ov: ApplyOverride = {}, decide
   // the row keeps waiting (SG.0's rule for a refusal), never "applied" with nothing behind it.
   const skipped = skipSentence(result)
   if (skipped) return { ok: false, refused: true, skipped: true, error: skipped, result }
-  await prisma.adsRuleSuggestion.update({
+  const stopped = await markAnswered(queued, (db) => db.adsRuleSuggestion.update({
     where: { id }, data: { status: 'applied', decidedAt: new Date(), decidedBy, appliedResult: { ...(result as object), ...(overridden && overrideRecord ? { override: overrideRecord } : {}), ...(queued.length ? { queued: queued.map((q) => ({ outboundQueueId: q.outboundQueueId })) } : {}) } as object },
-  })
+  }))
+  if (stopped) return { ok: false, refused: true, error: stopped, result }
   return { ok: true, result, ...stopFields(queued), ...writeSays(result), ...(approval?.negatives.length ? { negatives: approval.negatives } : {}) }
 }
 

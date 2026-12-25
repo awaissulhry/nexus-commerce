@@ -9,7 +9,7 @@ import { Check, CheckCircle2, Info, Plus, Trash2, X } from 'lucide-react'
 import type { AdsManagerCampaignLine, AdsManagerGroupLine, AdsManagerSearchLine } from '@nexus/shared/ads-manager'
 import { Field, Listbox, Modal, SummaryTable, ToolbarButton } from '@/design-system/components'
 import { Button, Checkbox, Input, SegmentedControl, Tag, Textarea } from '@/design-system/primitives'
-import { adsAdd } from '../../../_shared/adsWrite'
+import { sendAdd } from '../../_manager/adds'
 import { currencySymbol } from '../../../_shell/adsMarkets'
 import { isEbay, isTest } from '../../_manager/changes'
 import { count, money } from '../../_manager/format'
@@ -18,6 +18,7 @@ import { Go, GoesTo, NotRead, Reading, KeepFocus } from '../../_manager/parts'
 import { getJson, noteChange } from '../../_manager/read'
 import { post, type Outcome } from '../../_manager/send'
 import { aimsAtProducts, blocks, ebayRequest, kindsOf, lowestBid, matchesOf, plus, requestOf, same, saidWords, searchIdeas, wordsIn, wrong, type Idea, type Into, type Match, type Picked, type Said, type WordsKind } from './words'
+import { addedWords, serverWords } from '../../../_shared/serverWords'
 
 interface List { id: string; name: string; terms: number }
 const WORDS: Record<WordsKind, { title: string; sub: string; none: string }> = {
@@ -86,11 +87,11 @@ export function AddWordsWindow({ kind: k0, line, group: own, start, days, onClos
       const { path, body } = ebayRequest(list, kind, into)
       try {
         const { status, body: b } = await post({ method: 'POST', path, body }), rows = (b.results ?? []) as Array<{ ok: boolean; error?: string | null; blocked?: string }>
-        list.forEach((p, i) => { const r = rows[i]; out.push({ p, r: status < 300 && r ? { added: r.ok, savedOnly: false, reason: r.ok ? null : r.blocked ?? r.error ?? 'eBay refused it' } : { added: false, savedOnly: false, reason: String(b.error ?? b.message ?? `Nexus answered ${status}.`) } }) })
+        list.forEach((p, i) => { const r = rows[i]; out.push({ p, r: status < 300 && r ? { added: r.ok, savedOnly: false, reason: r.ok ? null : r.blocked ?? r.error ?? null } : { added: false, savedOnly: false, reason: serverWords(b.error ?? b.message, { currency: line.currency, shop: 'eBay', status }) } }) })
       } catch { out.push(...list.map((p) => ({ p, r: { added: false, savedOnly: false, reason: 'No answer from Nexus. Look at the list before you send it again.' } }))) }
     } else {
       const left = [...list]
-      await Promise.all(Array.from({ length: 4 }, async () => { for (let p = left.shift(); p; p = left.shift()) { const { path, body } = requestOf(p, kind, into); out.push({ p, r: await adsAdd(path, body) }) } }))
+      await Promise.all(Array.from({ length: 4 }, async () => { for (let p = left.shift(); p; p = left.shift()) out.push({ p, r: await sendAdd(requestOf(p, kind, into)) }) }))
     }
     noteChange()
     setSaid(out.sort((a, b) => Number(a.r.added || a.r.savedOnly) - Number(b.r.added || b.r.savedOnly))); setBusy(false)
@@ -99,15 +100,15 @@ export function AddWordsWindow({ kind: k0, line, group: own, start, days, onClos
   }
   const refused = said?.filter((s) => !s.r.added && !s.r.savedOnly) ?? [], noun = prod ? 'Product' : 'Word', nMany = list.length
   if (said) return (
-    <Modal open onClose={onClose} size="lg" title={saidWords(said, shop, test)} subtitle={refused.length ? 'What was refused stays in the list. Repair it and send it again.' : undefined}
+    <Modal className="am-win" open onClose={onClose} size="lg" title={saidWords(said, shop, test)} subtitle={refused.length ? 'What was refused stays in the list. Repair it and send it again.' : undefined}
       footer={<><KeepFocus /><span className={`am-check ${refused.length ? 'warn' : 'ok'}`}>{refused.length ? <Info size={15} aria-hidden /> : <CheckCircle2 size={15} aria-hidden />}<span>{test ? `Test mode: nothing went to ${shop}.` : block ? 'You let one show again in “Blocked words”.' : `They run now. You ${prod ? 'pause or archive one' : 'pause one'} in “Keywords”.`}</span></span><span className="am-grow" />{refused.length > 0 && <Button onClick={() => { setList(refused.map((s) => s.p)); setSaid(null) }}>Back to the {refused.length === 1 ? 'refused one' : `${refused.length} refused`}</Button>}<Button variant="primary" onClick={onClose}>Done</Button></>}>
-      <SummaryTable label="What happened" density="roomy" stackOnPhone columns={[noun, ...(prod ? [] : ['Match']), 'What happened', 'Why']} align={[undefined, undefined, undefined, 'left']} rows={said.map((s, i) => ({ id: String(i), cells: [<b key="w">{s.p.word}</b>, ...(prod ? [] : [MATCH_WORDS[s.p.match]]), <Tag key="t" tone={s.r.added ? 'positive' : s.r.savedOnly ? 'warning' : 'danger'}>{s.r.added ? 'Added' : s.r.savedOnly ? 'Only in Nexus' : 'Refused'}</Tag>, <span key="y" className="am-sub">{s.r.reason ?? '–'}</span>] }))} />
+      <SummaryTable label="What happened" density="roomy" stackOnPhone columns={[noun, ...(prod ? [] : ['Match']), 'What happened', 'Why']} align={[undefined, undefined, undefined, 'left']} rows={said.map((s, i) => ({ id: String(i), cells: [<b key="w">{s.p.word}</b>, ...(prod ? [] : [MATCH_WORDS[s.p.match]]), <Tag key="t" tone={s.r.added ? 'positive' : s.r.savedOnly ? 'warning' : 'danger'}>{s.r.added ? 'Added' : s.r.savedOnly ? 'Only in Nexus' : 'Refused'}</Tag>, <span key="y" className="am-sub">{addedWords(s.r, { currency: line.currency, shop })}</span>] }))} />
     </Modal>
   )
   const row = (key: string, name: string, under: string, done: boolean, onAdd: () => void) => <li key={key} className="am-pick-row"><span className="am-pick-name am-two"><b title={name}>{name}</b><em>{under}</em></span>{done ? <span className="am-pick-added"><Check size={13} aria-hidden /> Added</span> : <Button size="xs" onClick={onAdd} aria-label={`Add ${name}`}><Plus size={12} aria-hidden /> Add</Button>}</li>
   const takeList = async (l: List) => { try { const x = await getJson<{ items: Array<{ term: string }> }>(`/advertising/keyword-watchlists/${encodeURIComponent(l.id)}/terms`); add(x.items.flatMap((t) => make(t.term.toLowerCase()))) } catch (e) { setMine((m) => ({ ...m, error: reason(e) })) } }
   return (
-    <Modal open onClose={onClose} size="xl" title={WORDS[kind].title} subtitle={WORDS[kind].sub} footer={<><GoesTo to={test ? 'Nexus' : shop} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go room="✓ Block 999" variant="primary" busy={busy} heldReason={held} onClick={() => void send()}><Check size={14} aria-hidden /> {block ? `Block ${nMany || ''}` : `Add ${nMany || ''}`}</Go></>}>
+    <Modal className="am-win" open onClose={onClose} size="xl" title={WORDS[kind].title} subtitle={WORDS[kind].sub} footer={<><GoesTo to={test ? 'Nexus' : shop} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go room="✓ Block 999" variant="primary" busy={busy} heldReason={held} onClick={() => void send()}><Check size={14} aria-hidden /> {block ? `Block ${nMany || ''}` : `Add ${nMany || ''}`}</Go></>}>
       <div className="am-col am-gap">
         <SegmentedControl wrap size="sm" ariaLabel="What" value={kind} onChange={(k) => switchTo(k as WordsKind)} options={kindsOf(ebay).map(([value, label]) => ({ value, label }))} />
         {groupsError && <NotRead what="The ad groups" why={groupsError} />}

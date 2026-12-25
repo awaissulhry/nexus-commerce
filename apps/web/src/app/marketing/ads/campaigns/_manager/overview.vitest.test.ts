@@ -1,7 +1,7 @@
 /** The tiles, the days and the money table. Made-up numbers. */
 import { describe, expect, it } from 'vitest'
 import type { AdsPlace, AdsPlacesDay, AdsPlacesSummary } from '@nexus/shared/ads-places'
-import { ageWords, graphRows, metricsFromOld, metricsOf, moneyTable, splitDays, tilesOf } from './overview'
+import { ageWords, graphRows, metricsFromOld, metricsOf, moneyOnAxis, moneyTable, splitDays, tilesOf } from './overview'
 
 const eur = (n: number) => [{ currency: 'EUR', spendCents: n }]
 const place = (id: string, spend: number, sales: number, over: Partial<AdsPlace> = {}): AdsPlace => {
@@ -93,6 +93,10 @@ describe('where the money goes', () => {
     const d = splitDays(s)
     expect(d.parts.map((p) => p.label)).toEqual(['P0', 'P1', 'P2', 'P3', 'P4', '3 more'])
     expect(d.rows[0]).toMatchObject({ spend_P0: 1, spend_rest: 3 })
+  })
+  it('very much money is drawn in thousands, so the axis has room for its numbers', () => {
+    expect(moneyOnAxis([{ day: '1 Dec', spend: 99_999, orders: 7 }])).toEqual({ per: 1, rows: [{ day: '1 Dec', spend: 99_999, orders: 7 }] })
+    expect(moneyOnAxis([{ day: '1 Dec', spend: 1_400_000, spend_rest: 400_000, orders: 7 }, { day: '2 Dec' }])).toEqual({ per: 1000, rows: [{ day: '1 Dec', spend: 1400, spend_rest: 400, orders: 7 }, { day: '2 Dec' }] })
   })
   it('a day nobody read has no bar and no 0', () => {
     const s = summary(), first = s.days[0]!

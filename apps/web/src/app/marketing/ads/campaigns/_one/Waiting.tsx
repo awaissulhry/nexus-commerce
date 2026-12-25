@@ -9,28 +9,28 @@ import { noteChange } from '../_manager/read'
 import { post, stopRow } from '../_manager/send'
 import { RULE_WAIT_SECONDS, stopSays } from '../_manager/wait'
 import type { Ask_ } from './waiting'
+import { serverWords } from '../../_shared/serverWords'
 
 type Answered = { said: 'yes' | 'no'; words: string; back?: () => Promise<string | null> } | { said: 'wait' } | { said: 'bad'; words: string }
-const reasonOf = (status: number, b: Record<string, unknown>) => (status < 300 && b.ok !== false && !b.refused ? null : String(b.reason ?? b.error ?? b.message ?? `Nexus answered ${status}.`))
+const reasonOf = (status: number, b: Record<string, unknown>) => (status < 300 && b.ok !== false && !b.refused ? null : serverWords(b.reason ?? b.error ?? b.message, { currency: 'EUR', status }))
 /** One write; null when it worked. */
 async function tell(method: string, path: string, body?: Record<string, unknown>): Promise<{ why: string | null; body: Record<string, unknown> }> {
   try { const { status, body: b } = await post({ method, path: `/api${path}`, ...(body ? { body } : {}) }); noteChange(); return { why: reasonOf(status, b as Record<string, unknown>), body: b as Record<string, unknown> } } catch { return { why: 'No answer from Nexus. Look at it again.', body: {} } }
 }
 const only = async (p: ReturnType<typeof tell>) => (await p).why
-const wordsOf = (why: string) => (why === 'automation_halted' ? 'All automation is stopped now: no answer is sent' : why)
 
 export async function answer(a: Ask_, yes: boolean, test: boolean): Promise<Answered> {
   if (a.from === 'ebay') {
     const { why, body } = await tell('POST', '/ebay-ads/automation/proposals/decide', { ids: [a.id], decision: yes ? 'approve' : 'reject' }), one = ((body.results ?? []) as Array<{ ok?: boolean; error?: string; blocked?: string }>)[0]
-    const bad = why ?? (one?.ok === false ? one.error ?? one.blocked ?? 'eBay refused it' : null)
+    const bad = why ?? (one?.ok === false ? serverWords(one.error ?? one.blocked, { currency: 'EUR', shop: 'eBay' }) : null)
     return bad ? { said: 'bad', words: bad } : yes ? { said: 'yes', words: 'Done', back: () => only(tell('POST', `/ebay-ads/automation/proposals/${encodeURIComponent(a.id)}/rollback`, {})) } : { said: 'no', words: 'No' }
   }
   if (a.from === 'guard') {
     const { why } = await tell('POST', `/advertising/ai-decisions/${encodeURIComponent(a.id)}/${yes ? 'approve' : 'dismiss'}`)
-    return why ? { said: 'bad', words: wordsOf(why) } : { said: yes ? 'yes' : 'no', words: yes ? (test ? 'Saved' : 'On its way') : 'No' }
+    return why ? { said: 'bad', words: why } : { said: yes ? 'yes' : 'no', words: yes ? (test ? 'Saved' : 'On its way') : 'No' }
   }
   const { why, body } = await tell('POST', `/advertising/suggestions/${encodeURIComponent(a.id)}/${yes ? 'apply' : 'dismiss'}`, yes ? {} : undefined)
-  if (why) return { said: 'bad', words: wordsOf(why) }
+  if (why) return { said: 'bad', words: why }
   if (!yes) return { said: 'no', words: 'No', back: () => only(tell('POST', `/advertising/suggestions/${encodeURIComponent(a.id)}/restore`)) }
   const queue = (body.result as { output?: { outboundQueueId?: string } } | undefined)?.output?.outboundQueueId
   return { said: 'yes', words: test ? 'Saved' : 'On its way', ...(queue && !test ? { back: async () => { const why = await stopRow(queue); noteChange(); return why } } : {}) }

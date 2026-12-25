@@ -11,6 +11,8 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { actsOf, lockOf, rowOf, sendHeld } from '../rules-automation/keyword-harvest/searches/searchModel'
+import type { HarvestCandidateRow } from '../rules-automation/keyword-harvest/_shared/types'
 
 const ads = join(dirname(fileURLToPath(import.meta.url)), '..')
 const src = (rel: string) => readFileSync(join(ads, rel), 'utf8')
@@ -75,10 +77,25 @@ describe('🔴 4c — write controls on a reading-only market are off, with a fo
     })
   }
 
-  // The Keyword Harvest page (2026-10-11) replaced the parked HvPromote / KeywordHarvestClient: what reaches Amazon (Harvest,
-  // Approve, Undo) is HELD with the market's reason (DS Button `heldReason`, focusable), per row and in the bulk bar.
-  it('the harvest page holds what reaches Amazon on a market Nexus only reads', () => {
-    expect(src('rules-automation/keyword-harvest/terms/TermsView.tsx')).toMatch(/const a = writeAccess\(row\.market\); return a\.canWrite \? null : a\.reason/)
-    expect(src('rules-automation/keyword-harvest/terms/termsColumns.tsx')).toMatch(/ctx\.current\.manageHeld \?\? ctx\.current\.writeHeld\(row\)/)
+  // The Keyword Harvest page: what reaches Amazon (Harvest, Yes, Take back, Finish it, Bring back, a rule for an ad group) is
+  // HELD with the market's reason (DS Button `heldReason`, focusable), in the list, in the window and for many at once.
+  it('the harvest page asks the market of each search, and hands the reason to its rows', () => {
+    const page = src('rules-automation/keyword-harvest/Harvest.tsx'), list = src('rules-automation/keyword-harvest/searches/SearchesList.tsx')
+    expect(page).toMatch(/blocks = useWriteBlockOf\(\)/)
+    expect(page).toMatch(/useSearches\(\{[^}]*\bblockOf\b/)
+    expect(page).toMatch(/useSources\(\{[^}]*\bblockOf\b/)
+    expect(list).toMatch(/actsOf\(r, held, mine\)\.map\(\(a\) => v\(a\.label, .*, a\.held, a\.long\)\)/)
+    expect(list).toMatch(/rows\.filter\(\(r\) => !r\.block && !backHeld\(r\.c\)\)/)
+    expect(src('rules-automation/keyword-harvest/searches/SearchWindow.tsx')).toMatch(/lock = lockOf\(r, held\)/)
+    expect(src('rules-automation/keyword-harvest/sources/windows.tsx')).toMatch(/no = held \?\? r\.block/)
+  })
+  it('the harvest page: no button of a search on a market that is only read can send, and it says why', () => {
+    const only = 'Nexus may only read Amazon Spain', search = (over: Partial<HarvestCandidateRow>) => rowOf({ id: 'ES|p|a', market: 'ES', term: 'a', state: 'READY', ...over } as HarvestCandidateRow, 'only read')
+    for (const state of ['READY', 'NEEDS_CAMPAIGN', 'NEEDS_DESTINATION', 'WAITING', 'HELD', 'HARVESTED', 'SKIPPED'] as const) {
+      const r = search({ state })
+      expect(lockOf(r, null)).toBe(only)
+      expect(sendHeld(r)).toBe(only)
+      for (const a of actsOf(r, null)) expect([state, a.kind, a.held]).toEqual([state, a.kind, a.kind === 'accounts' ? null : only])
+    }
   })
 })

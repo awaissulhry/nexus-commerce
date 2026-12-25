@@ -44,7 +44,7 @@ export function ExportWindow({ view, query, answer, onClose, onChanged }: Window
   if (sub === 'excel') return <ExportScopeModal open onClose={onClose} api={(path) => `${getBackendUrl()}/api/advertising${path}`} grid={ids.length ? { viewIds: ids, selectedIds: [], viewLabel: 'What I see in the Ad Manager' } : undefined} />
   if (sub === 'import') return <ImportCsvModal open onClose={onClose} onDone={() => { noteChange(); onChanged([]) }} />
   return (
-    <Modal open onClose={onClose} size="md" title="Export or change in Excel" footer={<><span className="am-grow" /><Button onClick={onClose}>Close</Button></>}>
+    <Modal className="am-win" open onClose={onClose} size="md" title="Export or change in Excel" footer={<><span className="am-grow" /><Button onClick={onClose}>Close</Button></>}>
       <div className="am-col am-gap">
         <div className="am-door"><Download size={18} aria-hidden /><span><b>This list</b><em>The {count(Math.min(MOST, total))} {noun} that fit your filters{total > MOST ? `, the first ${count(MOST)} of ${count(total)}` : ''}, with their numbers. CSV: every sheet opens it.</em></span><Go size="sm" busy={busy} onClick={list}>Download</Go></div>
         <div className="am-door"><FileSpreadsheet size={18} aria-hidden /><span><b>Amazon, to change many in Excel</b><em>Amazon’s own sheet. Change it, bring it back, look, send.</em></span><Go size="sm" busy={busy} onClick={excel}>Choose…</Go></div>

@@ -97,6 +97,8 @@ export interface AdsManagerLow {
  * normal €0.35" (`lowNowCents: 2, bidCents: 35`).
  */
 export interface AdsManagerBid { bidCents: number; lowNowCents?: number }
+/** The lowest and the highest bid a person set for the campaign: a bid by hand that goes past them is asked first. */
+export interface AdsManagerBidLimits { minBidCents: number | null; maxBidCents: number | null }
 
 /**
  * not_in_window     no day of the window was read for this place
@@ -258,6 +260,8 @@ export interface AdsManagerGroupLine extends LineBelowCampaign {
   shopId?: string | null
   /** The bid a new keyword starts with. */
   startBid: AdsManagerBid | null
+  /** Amazon only; absent when the campaign has none. */
+  bidLimits?: AdsManagerBidLimits
   /** Positive keywords and targets · ads, without the archived ones. */
   keywords: number
   products: number
@@ -271,6 +275,8 @@ export interface AdsManagerKeywordLine extends LineBelowCampaign {
   /** exact · phrase · broad · product · auto · audience · other */
   match: string
   bid: AdsManagerBid | null
+  /** Amazon only; absent when the campaign has none. */
+  bidLimits?: AdsManagerBidLimits
   /** A person keeps it off: nobody else may switch it on. */
   keptOff: { since: string; until: string | null; why: string | null } | null
   targetAcosPct: number | null

@@ -14,6 +14,8 @@ import { getJson, noteChange, useAgain, useRead } from '../_manager/read'
 import { post } from '../_manager/send'
 import { resendStep } from './plans'
 import { SHOP_SAYS, backFor, fits, fromTo, whatWords, whoWords, type HistoryKind } from './history'
+import { plainWords, serverWords } from '../../_shared/serverWords'
+import { whyWords } from '../_manager/why'
 
 export function History({ stamp, of, id, ebay, line, held, onSteps, onChanged, allHref }: { stamp?: number; /** Where it stands, for a number that is sent once more. */ line: { channel: string; access: AdsManagerAccess }; held: string | null; onSteps: (s: Step[]) => void; of: 'campaign' | 'group' | 'portfolio'; id: string; ebay: boolean; onChanged: () => void; allHref: string }) {
   const read = useRead<AdsOneHistory>(`/advertising/one/history?${new URLSearchParams({ [of]: id })}`, { strict: true })
@@ -35,7 +37,7 @@ export function History({ stamp, of, id, ebay, line, held, onSteps, onChanged, a
     try {
       const { status, body } = await post({ method: 'POST', path: c.back.can === 'back' ? `/api/advertising/changes/${encodeURIComponent(c.back.id)}/undo` : `/api/ebay-ads/automation/proposals/${encodeURIComponent(c.back.id)}/rollback`, body: {} })
       noteChange()
-      if (status < 300 && body.ok !== false) { setGone((g) => new Set([...g, c.id])); setError((e) => ({ ...e, [c.id]: '' })); onChanged() } else setError((e) => ({ ...e, [c.id]: String(body.error ?? body.message ?? body.reason ?? `Nexus answered ${status}.`) }))
+      if (status < 300 && body.ok !== false) { setGone((g) => new Set([...g, c.id])); setError((e) => ({ ...e, [c.id]: '' })); onChanged() } else setError((e) => ({ ...e, [c.id]: serverWords(body.error ?? body.message ?? body.reason, { currency: c.currency, shop: ebay ? 'eBay' : 'Amazon', status }) }))
     } catch { setError((e) => ({ ...e, [c.id]: 'No answer from Nexus. Look at the list again.' })) } finally { setBusy(null) }
   }
   const wayBack = (c: AdsOneChange) => {
@@ -44,7 +46,7 @@ export function History({ stamp, of, id, ebay, line, held, onSteps, onChanged, a
     if (at === 'back' || at === 'rule') return <span className="am-ends"><Go size="sm" busy={busy === c.id} onClick={() => void back(c)} aria-label={`Take back: ${whatWords(c)}`}>Take back</Go>{error[c.id] && <span className="am-small am-warnword">{error[c.id]}</span>}</span>
     if (again) return <Button size="sm" heldReason={held ?? undefined} onClick={() => onSteps([again])} aria-label={`${c.resend!.way === 'again' ? 'Send again' : 'Set back'}: ${whatWords(c)}`}>{c.resend!.way === 'again' ? 'Send again…' : `Set it back to ${again.next}…`}</Button>
     if (at === 'late') return <span className="am-small am-muted">Too late</span>
-    const why = c.back.can === 'no' ? c.back.why : ''
+    const why = c.back.can === 'no' ? plainWords(c.back.why) : ''
     return why && c.before != null ? <Tooltip label={why} portal><span className="am-small am-muted" tabIndex={0}>Change it by hand</span></Tooltip> : null
   }
   const rules = ebay ? 'A change by a rule can go back at any time. Yours you set again: here you see the old value.' : 'A bid can go back for 24 hours, a budget and a place for 7 days, if nothing changed them again. The others you change back by hand.'
@@ -56,8 +58,8 @@ export function History({ stamp, of, id, ebay, line, held, onSteps, onChanged, a
         <Table min={1000} label="History" density="roomy" stackOnPhone columns={['When', 'Who', 'What', 'From → to', 'Why', 'At the shop', '']} widths={['12%', '11%', '19%', '15%', '17%', '9%', '17%']} align={[undefined, undefined, undefined, 'left', 'left', undefined, 'right']}
           rows={list.map((c) => ({ id: c.id, cells: [
             whenCap(c.at), <Tag key="w" tone={c.who.kind === 'person' || c.who.kind === 'shop' ? 'neutral' : 'info'} title={c.who.name ?? undefined}>{c.who.kind === 'shop' ? (ebay ? 'At eBay' : 'At Amazon') : whoWords(c)}</Tag>,
-            <span key="x" className="am-two"><b><Codes>{whatWords(c)}</Codes></b>{of === 'portfolio' && c.campaign && <em>{c.campaign.name}</em>}</span>, fromTo(c), <span key="y" className="am-sub">{c.why || (c.who.name ?? '–')}</span>,
-            <span key="s" title={c.error ?? undefined}><Tag tone={SHOP_SAYS[c.shop].tone}>{SHOP_SAYS[c.shop].word}</Tag>{c.error && <span className="am-small am-sub"> {c.error}</span>}</span>, <span key="b">{wayBack(c)}</span>,
+            <span key="x" className="am-two"><b><Codes>{whatWords(c)}</Codes></b>{of === 'portfolio' && c.campaign && <em>{c.campaign.name}</em>}</span>, fromTo(c), <span key="y" className="am-sub">{whyWords(c.why, { currency: c.currency }) || (c.who.name ?? '–')}</span>,
+            <span key="s"><Tag tone={SHOP_SAYS[c.shop].tone}>{SHOP_SAYS[c.shop].word}</Tag>{c.error && <span className="am-small am-sub"> {serverWords(c.error, { currency: c.currency, shop: ebay ? 'eBay' : 'Amazon' })}</span>}</span>, <span key="b">{wayBack(c)}</span>,
           ] }))} />
       )}
       <div className="am-row"><Go size="sm" busy={busy === 'older'} onClick={() => void more()}>Older changes</Go>{since && <Button size="sm" variant="quiet" onClick={() => { setOlder([]); setNext(null); setSince(null) }}>Show only 30 days</Button>}<AdsLink href={allHref} className="am-link am-small">All changes of all campaigns</AdsLink>{error.older && <span className="am-small am-warnword">Not read: {error.older}</span>}</div>

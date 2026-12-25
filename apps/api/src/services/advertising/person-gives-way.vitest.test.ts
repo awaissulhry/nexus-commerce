@@ -6,7 +6,7 @@
  */
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { amazonMock, atAmazon, closeWorld, db, dbMock, denied, gateMock, inside, OPEN, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
+import { amazonMock, atAmazon, closeWorld, db, dbMock, denied, gateMock, inside, meanwhile, OPEN, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
 
 vi.mock('../../db.js', () => dbMock())
 vi.mock('../../lib/queue.js', () => queueMock())
@@ -201,6 +201,18 @@ describe('the places of one campaign belong together', () => {
     expect(await inside(() => updatePlacementBidding({ campaignId: 'c', adjustments: [{ placement: TOP, percentage: 0 }, { placement: REST, percentage: 40 }], actor: 'automation:rank-defend-s' }))).toMatchObject({ ok: true })
   })
 
+  it('the logs of the hourly plan and the autopilot say that it waits, and count nothing', async () => {
+    const { applyPlanActions } = await import('./autopilot/apply.js')
+    await setLanes([{ placement: TOP, percentage: 50 }]); await person(80); at(5)
+    await inside(async () => { await db().rankTarget.create({ data: { key: 'top120', name: 'top120', placement: TOP, biasPct: 120 } as never }); await db().adSchedule.create({ data: { id: 's', campaignId: 'c', name: 's', enabled: true, timezone: 'UTC', windows: [], defaultTargetKey: 'top120' } as never }) })
+    const hour = await inside(() => runRankDefendOnce())
+    expect(hour.applied).toBe(0); expect(hour.decisions[0]).toMatchObject({ applied: false, nextPct: 50, reason: expect.stringContaining('waits: a person has just changed a place') })
+    const plan = await inside(() => applyPlanActions({ planId: 'p', goal: 'PROFIT', marketplace: 'IT', guardrails: {} as never, signals: [], actions: [{ module: 'placement', campaignId: 'c', action: 'PLACEMENT', reason: 'test', after: { raiseTosPct: 10 } }] as never }))
+    expect(plan).toMatchObject({ applied: 0, denied: 1, decisions: [{ status: 'DENIED', reason: expect.stringContaining('waits: a person has just changed a place') }] })
+    at(30); await drain(); at(900); const next = await inside(() => runRankDefendOnce())
+    expect(next.decisions[0]).toMatchObject({ applied: true, nextPct: 120 }); expect(live()).toEqual({ [TOP]: 120 })
+  })
+
   describe('a stop had set them to 0 %, and its way back finds a person\'s place that waits', () => {
     const back = () => inside(() => giveBackStopMemory('c', { actor: 'automation:low-bid-finish', reason: 'the stop is over' }))
     const stopped = () => setLanes([{ placement: TOP, percentage: 0 }, { placement: REST, percentage: 0 }], { suppressedFromPlacements: [{ placement: TOP, percentage: 50 }, { placement: REST, percentage: 30 }] })
@@ -248,6 +260,17 @@ describe('the places of one campaign belong together', () => {
       at(30); await drain(); at(900)
       expect((await brain(zero)).written).toBe(1)
       expect(L(await saved())).toEqual({ [TOP]: 80, [REST]: 30 }); expect(live()).toEqual({ [TOP]: 0, [REST]: 0 })
+    })
+    it('a place at 0 % that they raised seconds before the stop, or while it holds: their wish is what comes back, the others as they were', async () => {
+      const back = () => inside(() => giveBackStopMemory('c', { actor: 'automation:low-bid-finish', reason: 'the stop is over' }))
+      await setLanes([{ placement: TOP, percentage: 0 }, { placement: REST, percentage: 30 }])
+      await person(50); at(5); await brain(zero); expect(live()).toMatchObject({ [REST]: 0 })
+      at(30); await drain(); expect(live()).toMatchObject({ [TOP]: 50 }); at(900); await brain(zero); expect(live()).toMatchObject({ [TOP]: 0, [REST]: 0 })
+      at(4_000); await back(); expect(live()).toMatchObject({ [TOP]: 50, [REST]: 30 })
+      // While it holds, with the whole list as the screen shows it: only what they moved is their wish.
+      at(5_000); await brain(zero); at(5_100); await send('PATCH', '/campaigns/c/placements', { adjustments: [{ placement: TOP, percentage: 70 }, { placement: REST, percentage: 0 }] })
+      at(5_900); await brain(zero); expect(live()).toMatchObject({ [TOP]: 0 }); at(9_000); await back()
+      expect(live()).toMatchObject({ [TOP]: 70, [REST]: 30 })
     })
     it('the bidding type: the one they stopped never comes back after the stop', async () => {
       await setLanes([], { biddingStrategy: 'AUTO_FOR_SALES' })
@@ -334,6 +357,38 @@ describe('a price moves once, while a person\'s bid waits', () => {
     })
     await inside(() => reclaimCrashedAdWrites(new Date())); at(800); await drain(); at(1200); await drain()
     expect((await bid('t1')).bidCents).toBe(42); expect(atAmazon().t1).toBe(42); expect(await later()).toEqual([expect.objectContaining({ syncStatus: 'SUCCESS' })])
+  })
+})
+
+describe('a price that moves once, and the process ends', () => {
+  it('the bid and the word that it is done are saved together: found again after a crash, nobody does it twice', async () => {
+    const id = (await send('PATCH', '/ad-targets/t1', { bidCents: 90, ...WINDOW })).body.outboundQueueId as string
+    at(4); await inside(() => ACTION_HANDLERS.scale_bids_for_price_change!({ type: 'scale_bids_for_price_change', campaignId: 'c', oldPriceEur: 10, newPriceEur: 12 }, {}, { ruleId: RULE, dryRun: false })); at(8); await stop({ ids: [id] }); at(400); await inside(() => db().adTarget.delete({ where: { id: 't2' } }))
+    let there: unknown = null
+    meanwhile('advertisingActionLog.create', 1, () => inside(async () => {
+      there = [(await bid('t1')).bidCents, (await db().outboundSyncQueue.findFirstOrThrow({ where: { syncType: 'AD_PRICE_SCALE' } })).syncStatus]
+      // Here the process ends; two hours later the sweep looks for what was left in the middle.
+      await db().$executeRawUnsafe(`UPDATE "OutboundSyncQueue" SET "updatedAt" = "updatedAt" - interval '2 hours' WHERE "syncType" = 'AD_PRICE_SCALE'`); await reclaimCrashedAdWrites(new Date())
+    }))
+    await drain(); expect(there).toEqual([42, 'SUCCESS'])
+    at(800); await drain(); at(1200); await drain(); expect((await bid('t1')).bidCents).toBe(42); expect(atAmazon().t1).toBe(42)
+  })
+})
+
+describe('a bid that is refused, after it had taken the place of one that never left', () => {
+  it.each([['a limit', () => { world.gate = (ask) => (ask.manual ? denied('campaign_allowlist') : OPEN) }], ['Amazon', () => { world.refuses.set('X-t1', 'HTTP 400 INVALID_ARGUMENT bid') }]] as const)('%s refuses it: Nexus shows what Amazon has, not the one in between', async (_who, refuse) => {
+    await send('PATCH', '/ad-targets/t1', { bidCents: 92, ...WINDOW }); at(1); await send('PATCH', '/ad-targets/t1', { bidCents: 21, ...WINDOW }); refuse()
+    at(25); await drain(); at(400); await drain(); at(900); await drain()
+    expect([(await bid('t1')).bidCents, atAmazon().t1]).toEqual([35, 35])
+  })
+  it('in a +20 % hour: the bid of the hour is back, and the normal bid from before both', async () => {
+    await inside(() => db().adTarget.update({ where: { id: 't1' }, data: { bidCents: 42, baseBidFromCents: 35 } })); world.amazon.set('X-t1', 42)
+    await send('PATCH', '/ad-targets/t1', { bidCents: 92, ...WINDOW }); at(1); await send('PATCH', '/ad-targets/t1', { bidCents: 21, ...WINDOW }); world.gate = () => denied('campaign_allowlist'); at(25); await drain()
+    expect(await bid('t1')).toEqual({ bidCents: 42, suppressedFromBidCents: null, baseBidFromCents: 35 })
+  })
+  it('a budget: the same', async () => {
+    await send('PATCH', '/campaigns/c', { dailyBudget: 40, ...WINDOW }); at(1); await send('PATCH', '/campaigns/c', { dailyBudget: 12, ...WINDOW }); world.gate = () => denied('campaign_allowlist'); at(25); await drain()
+    expect(await budget('c')).toBe(20)
   })
 })
 

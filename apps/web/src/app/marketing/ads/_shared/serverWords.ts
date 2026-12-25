@@ -1,0 +1,180 @@
+/**
+ * THE ONE TABLE of what the server says when it says no, in the words of a person. The server writes for its log: field
+ * names, ids, "935¢", a whole paragraph of where to look. A person reads "€9.35 is over your highest bid, €1.90".
+ *
+ *   plainWords    a sentence of the server in plain words: known ones from the table, others cleaned (money, dates, no code)
+ *   serverWords   the same for a refusal: a sentence nobody gave words yet stands after "Amazon said no" or "Nexus said no"
+ *
+ * Pure (`serverWords.vitest.test.ts`). Nothing of it may show a field name, an id or a code in brackets.
+ */
+import { formatMoney } from '../_shell/adsMarkets'
+
+export interface Told { /** The money of the line. None: a number without a sign. */ currency?: string | null; /** The shop this went to. */ shop?: 'Amazon' | 'eBay' }
+type Say = (m: RegExpExecArray, o: Told) => string
+
+const cents = (n: string, o: Told): string => (o.currency ? formatMoney(Number(n) / 100, o.currency, 2) : (Number(n) / 100).toFixed(2))
+const euros = (n: string, o: Told): string => cents(String(Math.round(Number(n.replace(/,/g, '')) * 100)), { currency: o.currency ?? 'EUR' })
+const shopOf = (o: Told) => o.shop ?? 'Amazon'
+/** Where a limit stands: the person's own on the campaign, or in the ads strategy. */
+const from = (source: string | undefined) => (source && !/^Campaign\./.test(source) ? ' (from your ads strategy)' : '')
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+/** Dates as a person writes them: "15 Jan 2027". */
+export const datesIn = (text: string): string => text.replace(/\b(\d{4})-(\d{2})-(\d{2})(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?/g, (all, y: string, m: string, d: string) => (MONTHS[Number(m) - 1] ? `${Number(d)} ${MONTHS[Number(m) - 1]} ${y}` : all))
+
+/** The browser found no way to Nexus. */
+export const NO_LINE = 'No answer from Nexus. Look at your internet, then try again'
+const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
+  // ── the line to Nexus, and the same press twice (`command-key.ts`) ──
+  [/^(?:TypeError: )?(?:failed to fetch|load failed|networkerror\b.*|network request failed)\.?$/i, NO_LINE],
+  [/^Your earlier \w+ is still running|^The same request is still running/, 'It is on its way already. Wait a little, then look at the list'],
+  [/^This \w+ was not applied: an earlier attempt|^This Idempotency-Key was already used/, 'Not sent: another one was on its way. Look at the list, then try again'],
+  // ── the person's own limits ──
+  [/bid (\d+)¢ exceeds the (\d+)¢ ceiling(?: \((.*)\))?/, (m, o) => `${cents(m[1]!, o)} is over your highest bid, ${cents(m[2]!, o)}${from(m[3])}`],
+  [/bid (\d+)¢ is below the (\d+)¢ floor(?: \((.*)\))?/, (m, o) => `${cents(m[1]!, o)} is under your lowest bid, ${cents(m[2]!, o)}${from(m[3])}`],
+  [/budget €([\d.,]+) exceeds Campaign\.maxBudgetCents=€([\d.,]+)/, (m, o) => `${euros(m[1]!, o)} is over your highest budget, ${euros(m[2]!, o)}`],
+  [/budget €([\d.,]+) is below Campaign\.minBudgetCents=€([\d.,]+)/, (m, o) => `${euros(m[1]!, o)} is under your lowest budget, ${euros(m[2]!, o)}`],
+  [/raising this budget by €([\d.,]+) would take (.+?) past its €([\d.,]+)\/day ceiling — €([\d.,]+) of increases/, (m, o) => `Budgets may go up by ${euros(m[3]!, o)} a day in all. Today it was ${euros(m[4]!, o)} already, and this is ${euros(m[1]!, o)} more`],
+  [/move today's budget on \S+ from €([\d.,]+) to €([\d.,]+) — a (\d+)% (drop|rise), past the (\d+)%\/day/, (m, o) => `From ${euros(m[1]!, o)} to ${euros(m[2]!, o)} is ${m[3]}% ${m[4] === 'drop' ? 'less' : 'more'} in one day. Your limit is ${m[5]}% a day`],
+  [/move today's budget on \S+ to €([\d.,]+) — past the (\d+)%\/day/, (m, o) => `${euros(m[1]!, o)} is more than ${m[2]}% away from the budget of this morning. That is your limit for one day`],
+  [/payload value (\d+)¢ exceeds cap (\d+)¢/, (m, o) => `${cents(m[1]!, o)} is over the most you allow in one change, ${cents(m[2]!, o)}`],
+  [/portfolio cap (\d+)¢ exceeds .*?(\d+)¢ a month/, (m, o) => `${cents(m[1]!, o)} a month is over the highest cap you allow, ${cents(m[2]!, o)} a month`],
+  [/bid of (\d+)¢ is above your CPC ceiling of (\d+)¢/, (m, o) => `${cents(m[1]!, o)} is over the most you pay for a click, ${cents(m[2]!, o)}`],
+  [/protect(?:s|ed) (?:a )?product|a product your ads strategy protects/i, 'It is a product of yours, and your ads strategy protects it'],
+  [/protected term|is protected from (?:being )?(?:negat|block)/i, 'It is one of your protected words: nothing may block it'],
+  // ── the limits of the shop ──
+  [/bid of (\d+)¢ is below Amazon's minimum of (\d+)¢/, (m, o) => `${cents(m[1]!, o)} is under Amazon’s lowest bid, ${cents(m[2]!, o)}`],
+  [/A (daily budget|bid) of (\S+) is below Amazon's minimum of (\S+) in/, (m) => `${m[2]} is under Amazon’s lowest ${m[1] === 'bid' ? 'bid' : 'budget'}, ${m[3]}`],
+  [/A (daily budget|bid) of (\S+) is above Amazon's maximum of (\S+) in/, (m) => `${m[2]} is over Amazon’s highest ${m[1] === 'bid' ? 'bid' : 'budget'}, ${m[3]}`],
+  [/bid_below_floor_5_cents/, (_, o) => `The lowest bid Nexus takes is ${cents('5', { currency: o.currency ?? 'EUR' })}`],
+  [/below Amazon's €1 floor/, 'The other campaign would have less than €1.00 left, and that is Amazon’s lowest budget'],
+  [/Amazon's bid and budget limits for this market are not known yet|has no checked Amazon limits/, 'Nexus does not know the limits of Amazon in this market yet, so it changes nothing there'],
+  [/lifetime budget at Amazon/, 'This campaign has one budget for its whole life. Change it at Amazon'],
+  [/whether its budget is daily or for the campaign's lifetime|has not read from Amazon whether it pays/, 'Nexus has not read all of this campaign yet. Try again after the next reading, or change it at Amazon'],
+  [/pays per thousand viewable impressions/, 'This campaign pays for views, not for clicks. Change its bids at Amazon'],
+  [/is a (Sponsored (?:Brands|Display))[^.]*campaign\. Nexus changes/, (m) => `Nexus cannot change this of ${m[1]} yet. Change it at Amazon`],
+  // ── what holds Nexus ──
+  [/ads automation is stopped|automation_halted/, 'All ads automation is stopped. Start it again at the top of the page first'],
+  [/connection mode=|needs production|connection_mode_not_production/, 'This market runs in test mode: nothing goes to Amazon'],
+  [/writes are not enabled for this Amazon Ads profile/, 'Nexus may not write to this market yet. You open it in Ads settings'],
+  [/live-write allowlist|liveBidWritesEnabled|live bid writes are disabled/, '“Nexus may write” is off for this campaign'],
+  [/no active (?:production )?Amazon ?Ads ?(?:profile|connection)|no_active_connection_for_marketplace|no (?:ads )?connection (?:for|context)|cannot resolve AmazonAdsConnection/i, 'This market is not connected to Amazon Ads'],
+  [/no active eBay connection/i, 'eBay is not connected. You connect it in Settings'],
+  [/^(bids|placements?|budget) (?:is|are) pinned/i, (m) => `You locked the ${/^place/i.test(m[1]!) ? 'places' : m[1]!.toLowerCase()} of this campaign. Unlock ${/^budget/i.test(m[1]!) ? 'it' : 'them'} first`],
+  [/run by the brain|the brain owns|brain_owned/i, 'The Brain looks after this. Take it back from the Brain first'],
+  [/Owner holds the/, 'You locked this value yourself. End the lock first'],
+  [/kept[ _-]paused|kept off/i, 'You keep it off. Turn it on by itself, with the question'],
+  [/automation_may_not_pause|engine_may_not_set/, 'Only a person may do this'],
+  [/a stop holds campaign/, 'A stop holds this campaign now. Change its bidding type when the stop is over'],
+  [/refusing (?:an )?unattributable write/, 'Nexus does not find the campaign of this change. Read the page again'],
+  // ── it moved meanwhile, it is gone, it is the same ──
+  [/Changed since: now (?:[a-z][a-z ]*? )?(\S+?) \(the screen showed/, (m, o) => `Somebody changed it meanwhile. It is ${/^\d+¢$/.test(m[1]!) ? cents(m[1]!.slice(0, -1), o) : datesIn(m[1]!)} now, and that stays`],
+  [/^(?:the )?(?:stop that held this bid low ended|stop was lifted meanwhile|not sent: the stop was lifted)/i, 'The stop that held this bid low has just ended. Nothing was changed: set it once more'],
+  [/a stop only lowers a bid/, 'A stop only lowers a bid, and this one is low already'],
+  [/^(?:no_changes)$/, 'It is like this already'],
+  [/^entity_orphaned$|target_gone|no longer has this item/, (_, o) => `${shopOf(o)} does not have it any more`],
+  [/^portfolio_not_found$|^portfolio not found/i, 'This portfolio is not in Nexus any more'],
+  [/^(?:rule|template|schedule|version) not found/i, 'This rule is not there any more'],
+  [/no ad for this listing in this campaign/, 'This listing is not in the campaign any more'],
+  [/^that keyword does not exist/, 'This keyword is not in Nexus any more'],
+  [/^product not found/i, 'This product is not in Nexus any more'],
+  [/^listing not indexed/, 'Nexus has not read this listing yet. Try again after the next reading'],
+  [/^nothing to promote/, 'None of these is for sale on eBay now'],
+  [/keyword not found in this campaign/, 'This keyword is not in the campaign any more'],
+  [/^(?:campaign(?: or ad group)?|ad group) not found$/i, 'It is not in Nexus any more. Read the page again'],
+  [/^(?:not[ _]found|connection_not_found|job_not_found|scope_matched_nothing)$/i, 'It is not in Nexus any more. Read the page again'],
+  [/^not_pending:|^grace_expired$/, 'It is too late to stop it. Take it back instead'],
+  [/^stopped_again$/, 'A newer stop holds it'],
+  // ── adding ──
+  [/is an ASIN, a product|ASIN stored as keyword text/, 'This is a product number. Block or add it as a product, not as a word'],
+  [/already holds this keyword at Amazon|already exists at Amazon|already belongs to another|duplicate/i, (_, o) => `${shopOf(o)} has it already in this ad group`],
+  [/not a positive keyword/, 'This is a blocked word, not a keyword'],
+  [/has no Amazon ids?|nowhere to push it|missing externalCampaignId/, 'Amazon does not know this campaign yet. Try again after the next reading'],
+  [/returned no id/, 'Amazon took the request but gave no number for it. Nothing was made. You can send it again'],
+  [/invalid keyword \(/, 'eBay takes at most 100 letters and 10 words'],
+  [/^rate ([\d.]+)% exceeds break-even ([\d.]+)%|exceeds break-even ([\d.]+)%/, (m) => `${m[1] ? `${m[1]}% is over what a sale earns, ${m[2]}%` : `It is over what a sale earns, ${m[3]}%`}. Say why you want it`],
+  [/rate floor cannot exceed rate cap|min \d+¢ > max|is above max\w+Cents|lowest .* above .* highest/, 'The lowest must be under the highest'],
+  [/Amazon's own floor is €1/, 'Amazon’s lowest budget is €1.00'],
+  [/^budget requires amount/, 'Type how much first'],
+  [/^costEur must be/, 'Type a cost over 0'],
+  [/^rate discovery: need/, 'The lowest rate must be under the highest, with at least one day for each step'],
+  [/match the listing to a product first/, 'Match the listing to a product first'],
+  [/Priority is not available on eBay Spain/, 'eBay has no Priority ads in Spain'],
+  // ── taking back ──
+  [/Already undone|undone already/, 'It is taken back already'],
+  [/Older than the (.+?) undo window|rollback_window_expired/, (m) => (m[1] ? `It is too late: this can go back for ${m[1]}` : 'It is too late to take it back')],
+  [/never reached Amazon|never landed/, 'It never came to Amazon, so nothing has to go back'],
+  [/That change no longer exists|execution_not_found/, 'Nexus does not find this change any more'],
+  [/payloadBefore missing/, 'Nexus did not keep the old value, so it cannot go back'],
+  [/placement restore failed/, 'The old places could not be set. Nothing went back'],
+  [/unsupported entityType|cannot invert a create/, 'This kind of change has no way back'],
+  [/holds the way back from (\d+)¢ to (\d+)¢ at (\d+)¢/, (m, o) => `The largest step you allow in one change ends at ${cents(m[3]!, o)}, so ${cents(m[2]!, o)} cannot come back in one step. Set it by hand`],
+  // ── the shop itself ──
+  [/\b429\b|throttl|too many requests|rate limit/i, (_, o) => `${shopOf(o)} is very busy now. Try again in a few minutes`],
+  [/\b(?:500|502|503|504)\b|timed? ?out|ETIMEDOUT|ECONNRESET|fetch failed|socket hang up/i, (_, o) => `${shopOf(o)} did not answer. Look at it again before you send it once more`],
+  [/\b(?:401|403)\b.*(?:unauthor|forbidden|token)|invalid_grant|expired token|NO_ACCOUNT/i, (_, o) => `${shopOf(o)} did not let Nexus in. Connect it again in Settings`],
+  [/not eligible|ineligible|NOT_ELIGIBLE/i, (_, o) => `${shopOf(o)} does not take this product for ads now`],
+  [/ARCHIVED|is archived/, (_, o) => `It is archived at ${shopOf(o)}, so it cannot be changed any more`],
+  [/^(?:unauthorized|forbidden)$|you may not/i, 'You may not do this. Ask the owner of the business'],
+  [/^(?:amazon_rejected|write_gate_denied|SUPPRESSED|unknown|the undo was refused|denied)$/, ''],
+]
+
+/** Names of fields, ids, codes. What stands in quotes is a name of the person's: it may look like anything. */
+const CODE = /\b(?!eBay|iPhone|iPad|vCPM)[a-z]+[A-Z]\w*|\b[A-Za-z]+(?:_[A-Za-z0-9]+)+\b|\b\w+\.(?:min|max|live|pin)\w+|\b(?:c[a-z0-9]{20,}|fx[a-z]+\d\w*|\d{10,})\b|[{}]|\b\w+=\S|\bundefined\b|\bnull\b|\bNaN\b|\[\]/
+const quoted = /“[^”]*”|"[^"]*"/g
+const hasCode = (s: string) => CODE.test(s.replace(quoted, ''))
+const WRAP = /^(?:Not sent to Amazon|write-gate closed|dynamic cap|Amazon refused it|Amazon said|eBay said|Error|ApiError)\s*:\s*/i
+
+/** What an answer in JSON says in its own words. */
+function fromJson(text: string): string {
+  const at = text.indexOf('{')
+  if (at < 0) return text
+  const said = /"(?:message|details|description|reason|longMessage)"\s*:\s*"((?:[^"\\]|\\.)+)"/.exec(text.slice(at))?.[1]
+  return `${text.slice(0, at)} ${said ? said.replace(/\\"/g, '"') : ''}`.trim()
+}
+/** Money, dates, no brackets with code, no part that still holds code. */
+function clean(text: string, o: Told): string {
+  let s = datesIn(fromJson(text)).replace(/(\d+)¢/g, (_, n: string) => cents(n, o))
+  for (let i = 0; i < 3; i++) s = s.replace(/\s*[([][^()[\]]*[)\]]/g, (b) => (hasCode(b) ? '' : b))
+  if (hasCode(s)) s = s.split(/(?<=[.;])\s+|\s+—\s+|:\s+/).filter((part) => !hasCode(part)).join('. ')
+  s = s.replace(/\s+—\s+/g, ', ').replace(/\s{2,}/g, ' ').replace(/\s+([.,;])/g, '$1').replace(/[.;,:\s]+$/, '').trim()
+  return s.length < 4 ? '' : s.replace(/^[a-z]/, (x) => (s.startsWith('eBay') ? x : x.toUpperCase()))
+}
+function known(text: string, o: Told): string | null {
+  for (const [r, say] of TABLE) { const m = r.exec(text); if (m) return typeof say === 'string' ? say : say(m, o) }
+  return null
+}
+const texted = (x: unknown): string => {
+  let s = typeof x === 'string' ? x.trim() : ''
+  for (let i = 0; i < 3 && WRAP.test(s); i++) s = s.replace(WRAP, '')
+  return s
+}
+
+/** A sentence of the server in plain words; '' when it says nothing a person can read. */
+export function plainWords(said: unknown, o: Told = {}): string {
+  const text = texted(said)
+  return text ? known(text, o) ?? clean(text, o) : ''
+}
+/** Why something was refused. `status`: the answer had no reason. */
+export function serverWords(said: unknown, o: Told & { status?: number } = {}): string {
+  const text = texted(said), found = text ? known(text, o) : null
+  if (found) return found
+  // Said in our own words already.
+  if (/^(?:Nexus|Amazon|eBay) (?:said no|did not)|^No answer from Nexus/.test(text)) return text.replace(/\.$/, '')
+  const who = /\b(?:amazon|ebay)\b[^.]{0,30}\b(?:refused|rejected|returned|answered|said|error)|amazon_rejected|HTTP \d{3}|"code"/i.test(String(said ?? '')) ? shopOf(o) : 'Nexus', rest = found === null ? clean(text, o) : ''
+  if (!text && o.status && o.status >= 500) return 'Nexus did not answer. Look at it again before you send it once more'
+  if (!rest) return `${who} said no, without a reason`
+  // A whole sentence was written for a person; a note of the log was not.
+  return /^[A-Z“"].*[.!?]$/.test(text) && !hasCode(text) ? rest : `${who} said no. ${rest}`
+}
+/** The answer to something new: added, kept in Nexus only (and why), or refused (and why). */
+export const addedWords = (r: { added: boolean; savedOnly?: boolean; reason?: string | null }, o: Told = {}): string => (r.added ? '–' : r.savedOnly ? plainWords(r.reason, o) || `${shopOf(o)} does not have it yet` : serverWords(r.reason, o))
+/** Why the shop shows an ad or not: Amazon gives a list of codes. */
+const CODES: Record<string, string> = {
+  CAMPAIGN_STATUS_ENABLED: 'the campaign is on', AD_GROUP_STATUS_ENABLED: 'the ad group is on', AD_STATUS_LIVE: 'the ad runs', TARGET_STATUS_LIVE: 'the keyword runs', CAMPAIGN_PAUSED: 'the campaign is paused', CAMPAIGN_ARCHIVED: 'the campaign is archived', CAMPAIGN_ENDED: 'the campaign has ended', ENDED: 'the campaign has ended',
+  CAMPAIGN_INCOMPLETE: 'something is missing in the campaign', CAMPAIGN_OUT_OF_BUDGET: 'the budget of the day is used', PORTFOLIO_OUT_OF_BUDGET: 'the cap of the portfolio is reached', PORTFOLIO_ENDED: 'the dates of the portfolio are over', PORTFOLIO_PENDING_START_DATE: 'the portfolio has not started yet', ACCOUNT_OUT_OF_BUDGET: 'the budget of the account is used',
+  ADVERTISER_PAYMENT_FAILURE: 'the payment to the shop failed', PENDING_START_DATE: 'it has not started yet', PENDING_REVIEW: 'the shop is still checking it', REJECTED: 'the shop did not allow it', AD_GROUP_PAUSED: 'the ad group is paused', AD_GROUP_ARCHIVED: 'the ad group is archived', AD_GROUP_LOW_BID: 'the bid is too low', TARGET_STATUS_PAUSED: 'the keyword is paused',
+}
+/** "the campaign is paused, the cap of the portfolio is reached". A code nobody knows is left out: it says nothing to a person. */
+export const codesWords = (codes: readonly string[]): string => [...new Set(codes.flatMap((c) => CODES[c] ?? []))].join(', ')
+/** Several limits in one line, each one once. */
+export const limitsWords = (reasons: readonly string[], o: Told = {}): string => [...new Set(reasons.map((r) => plainWords(r, o) || 'It is past a limit of yours'))].join('. ')

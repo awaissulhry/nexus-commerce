@@ -43,7 +43,7 @@ import { isHeldLow, normalBidCents, type StopMark } from './normal-bid.js'
 import { queuedWriteLever } from './ads-authority-pins.js'
 import { JOB_AFTER_HOLD_MS, PERSON_STOP_WINDOW_MS, type StopWindow } from './stop-window.js'
 import { inPress, personsWindow, type Press, type Yes } from './person-window.js'
-import { PRESS_STOPPED, PressStopped, stillOpen } from './press-record.js'
+import { PressStopped, stillOpen, stopWords } from './press-record.js'
 import { NO_LIMITS, bidLimitsFor, limitSources, strategyWords, stepClamp, type StrategyBidLimits, type WriteSources } from './ads-strategy/bids.js'
 import { isPersonApprovedRun } from '../agents/tool-types.js'
 import type { LowBidWrite } from './low-bid-memory.js'
@@ -813,7 +813,7 @@ async function enqueueOutbound(args: EnqueueArgs, local: LocalWrite): Promise<Qu
   // write, which is the worst outcome available. Either both land or neither
   // does and the caller sees the error.
   const window = personsWindow()
-  if (window?.press.stopped) return pressStopped()
+  if (window?.press.stopped) return pressStopped(window.press)
   for (let tries = 1; ; tries++) {
     try {
       const queued = await prisma.$transaction(async (tx) => {
@@ -829,7 +829,7 @@ async function enqueueOutbound(args: EnqueueArgs, local: LocalWrite): Promise<Qu
       if (queued) personsWindow()?.queued.push({ outboundQueueId: queued.id, stopUntil: queued.stopUntil })
       return queued
     } catch (err) {
-      if (err instanceof PressStopped) return pressStopped()
+      if (err instanceof PressStopped) return pressStopped(window!.press)
       if (err instanceof PersonsTurn) return { refused: { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: PERSONS_TURN } }
       if (neverBegan(err) && tries < TRIES_TO_BEGIN) continue
       logger.warn('[ads-mutation] a change was not saved — nothing was written, nothing is sent', { entityType: args.entityType, entityId: args.entityId, fields: args.fieldChanges.map((c) => c.field), actor: args.actor, tries, error: err instanceof Error ? err.message : String(err) })
@@ -843,7 +843,7 @@ export type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0]
 /** What a rule, a plan or an engine hears while a person's change of the same field waits. As for a write that was not saved (`isNotSent`), it asks again at its next look. */
 export const PERSONS_TURN = 'not sent: a person\'s change is on its way, and nothing automatic replaces it. It is looked at again after it arrived.'
 class PersonsTurn extends Error {}
-const pressStopped = (): { refused: MutationOutcome } => ({ refused: { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: PRESS_STOPPED } })
+const pressStopped = (press: Press): { refused: MutationOutcome } => ({ refused: { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: stopWords(press) } })
 
 /**
  * Nothing automatic replaces or outlives a person's change that waits (their 20 seconds, or the 5 minutes): a rule's 55 cents,
@@ -1150,7 +1150,8 @@ const LOCAL_COLUMNS: Partial<Record<AdEntityType, Record<string, FieldColumn>>> 
  * The update helpers below write Nexus's own copy when they queue a write; the worker asks the gate only at dispatch.
  * Bounds are now asked before that local write (boundsRefused), but the halt, the allowlist, a pin, a spend ceiling
  * and the day's budget movement can only be known at dispatch, so on every gate refusal the worker calls this and
- * each refused field goes back to the value the write replaced. One conditional update per field, matching on the
+ * each refused field goes back to the value Amazon has: the one the write replaced, or, when that one had never been sent either
+ * (a newer change took its place while it waited), the one before it. One conditional update per field, matching on the
  * refused value: a newer change — a person, another writer, a sync from Amazon — is never overwritten. A field with
  * no column here is left as it is and named in `kept`. Same workspace context as the worker's job.
  */
@@ -1169,13 +1170,22 @@ export async function putBackRefusedWrite(payload: {
   tx?: Tx
 } = {}): Promise<{ restored: string[]; kept: string[] }> {
   const db = opts.tx ?? prisma
+  // A stop has looked at that itself (stop-writes.ts).
+  const own = opts.queueId && !opts.tx ? await prisma.adMutation.findMany({ where: { outboundQueueId: opts.queueId }, select: { field: true, createdAt: true } }) : []
+  const row = own.length ? (await prisma.outboundSyncQueue.findUnique({ where: { id: opts.queueId! }, select: { payload: true } }))?.payload as { remembered?: MemoryMoves | null; manual?: boolean } | null : null
   const columns = LOCAL_COLUMNS[payload.entityType as AdEntityType]
   const out = { restored: [] as string[], kept: [] as string[] }
   for (const c of dedupeFieldChanges(payload.fieldChanges ?? [])) {
     // String(): a pre-ZD.1 JSON payload is untyped, as in isSuppressionWrite.
-    const oldValue = c.oldValue == null ? null : String(c.oldValue)
+    let oldValue = c.oldValue == null ? null : String(c.oldValue)
     const newValue = c.newValue == null ? null : String(c.newValue)
     if (oldValue === newValue) continue // a forced re-push changed nothing locally
+    const isBid = c.field === 'bid' || c.field === 'defaultBid', line = own.find((l) => l.field === c.field)
+    let memory = isBid ? row?.remembered ?? null : null
+    if (line) {
+      ({ oldValue, memory } = await beforeTheUnsent(prisma, { entityType: payload.entityType, entityId: payload.entityId, field: c.field, queueId: opts.queueId!, createdAt: line.createdAt }, oldValue, memory))
+      if (oldValue === newValue) { out.restored.push(c.field); continue }
+    }
     const col = columns?.[c.field]
     const from = col?.value(oldValue)
     const to = col?.value(newValue)
@@ -1191,7 +1201,7 @@ export async function putBackRefusedWrite(payload: {
       case 'PORTFOLIO': n = (await db.amazonAdsPortfolio.updateMany({ where: where as Prisma.AmazonAdsPortfolioWhereInput, data: data as Prisma.AmazonAdsPortfolioUpdateManyMutationInput })).count; break
     }
     ;(n > 0 ? out.restored : out.kept).push(c.field)
-    if (n > 0 && opts.queueId && !opts.tx && (c.field === 'bid' || c.field === 'defaultBid')) await baselineBack(payload, c.field, opts.queueId)
+    if (n > 0 && isBid && !opts.tx) await baselineBack(payload, c.field, memory, row?.manual === true)
     // Negative Targeting (review S4) — the pause never reached Amazon: the hold it set ends with it.
     if (n > 0 && payload.entityType === 'AD_TARGET' && c.field === 'status' && newValue === 'PAUSED' && oldValue === 'ENABLED') {
       await endHoldOfUnsentPause(payload.entityId, opts.queueId ?? null, db)
@@ -1205,11 +1215,9 @@ export async function putBackRefusedWrite(payload: {
  * (a person's bid set inside a +20 % hour and refused came back after the hour). Not a baseline an engine saved with its own
  * bid (`was` null, no person): its hour is still on, and asks again from it.
  */
-async function baselineBack(payload: { entityType: string; entityId: string }, field: string, queueId: string): Promise<void> {
-  const row = await prisma.outboundSyncQueue.findUnique({ where: { id: queueId }, select: { payload: true } })
-  const kept = row?.payload as { remembered?: MemoryMoves | null; manual?: boolean } | null
-  const base = kept?.remembered?.baseBidFromCents
-  if (!base || (base.was == null && kept?.manual !== true)) return
+async function baselineBack(payload: { entityType: string; entityId: string }, field: string, memory: MemoryMoves | null, person: boolean): Promise<void> {
+  const base = memory?.baseBidFromCents
+  if (!base || (base.was == null && !person)) return
   const change = { where: { id: payload.entityId, baseBidFromCents: base.set }, data: { baseBidFromCents: base.was } }
   if (field === 'bid') await prisma.adTarget.updateMany(change)
   else await prisma.adGroup.updateMany(change)
@@ -2337,6 +2345,8 @@ export async function updateAdTargetWithSync(args: {
   remember?: BidMemoryToSave | null
   /** Editing correctness (group 3) — the values this write is judged against (see updateCampaignWithSync `expected`). */
   expected?: ExpectedValues | null
+  /** Saved in the SAME transaction as the bid, and only with it: what must never be true without it (waiting-acts.ts). */
+  alongside?: ((tx: Tx) => Promise<void>) | null
 }): Promise<MutationOutcome> {
   const person = isPersonEdit(args.manual, args.actor)
   const existing = await prisma.adTarget.findUnique({
@@ -2571,12 +2581,13 @@ export async function updateAdTargetWithSync(args: {
   if (keeping) Object.assign(data, keeping)
   if (releasing) Object.assign(data, NO_HOLD)
   // Editing correctness (group 3) — compare-and-set when the caller named what it expects (see updateCampaignWithSync).
-  const local: LocalWrite = async (tx) => {
+  const write: LocalWrite = async (tx) => {
     if (args.expected) return (await tx.adTarget.updateMany({ where: { id: args.adTargetId, ...casWhere(args.expected, existing) }, data })).count > 0
     if (args.lowBid === 'stop') return (await tx.adTarget.updateMany({ where: { id: args.adTargetId, adGroup: STILL_STOPPED }, data })).count > 0
     await tx.adTarget.update({ where: { id: args.adTargetId }, data })
     return true
   }
+  const local: LocalWrite = async (tx) => { const saved = await write(tx); if (saved) await args.alongside?.(tx); return saved }
 
   const queued = await enqueueOutbound({
     entityType: 'AD_TARGET',
@@ -2662,7 +2673,7 @@ export async function updateAdTargetWithSync(args: {
  */
 async function keepForAfterStop(
   entity: 'AD_GROUP' | 'AD_TARGET',
-  args: { actor: AdsActor; changeSetId?: string | null; expected?: ExpectedValues | null },
+  args: { actor: AdsActor; changeSetId?: string | null; expected?: ExpectedValues | null; alongside?: ((tx: Tx) => Promise<void>) | null },
   row: { id: string; status: unknown; suppressedFromBidCents: number | null; baseBidFromCents: number | null },
   nowCents: number, bidCents: number, campaignId: string | null, evidence: AdWriteEvidence | null,
 ): Promise<MutationOutcome> {
@@ -2673,9 +2684,10 @@ async function keepForAfterStop(
   const data = { suppressedFromBidCents: bidCents, ...(row.baseBidFromCents != null ? { baseBidFromCents: bidCents } : {}) }
   // On the memory this was decided on: a stop that ended meanwhile gave the bid back, and this one goes the ordinary way.
   const where = { id: row.id, suppressedFromBidCents: row.suppressedFromBidCents }
-  const n = entity === 'AD_GROUP'
-    ? await prisma.adGroup.updateMany({ where: { ...where, defaultBidCents: nowCents }, data })
-    : await prisma.adTarget.updateMany({ where: { ...where, bidCents: nowCents }, data })
+  const save = async (db: Pick<Tx, 'adGroup' | 'adTarget'>) => (entity === 'AD_GROUP'
+    ? db.adGroup.updateMany({ where: { ...where, defaultBidCents: nowCents }, data })
+    : db.adTarget.updateMany({ where: { ...where, bidCents: nowCents }, data }))
+  const n = args.alongside ? await prisma.$transaction(async (tx) => { const saved = await save(tx); if (saved.count) await args.alongside!(tx); return saved }) : await save(prisma)
   if (n.count === 0) return { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'The stop that held this bid low ended a moment ago. Nothing was written: set the bid again and it is sent at once.' }
   const column = entity === 'AD_GROUP' ? 'defaultBidCents' : 'bidCents'
   const memory = (cents: number | null, base: number | null) => ({ [column]: nowCents, status: row.status, suppressedFromBidCents: cents, ...(row.baseBidFromCents != null ? { baseBidFromCents: base } : {}) })
@@ -2774,7 +2786,8 @@ export async function bulkUpdateAdTargetBids(args: {
     for (const entry of chunk) {
       // One bid that could not be saved never stops the rest: it is a failed one, and says so. Of a press that was stopped
       // meanwhile nothing more is even looked at.
-      const outcome = personsWindow()?.press.stopped ? pressStopped().refused : await orNotSent(updateAdTargetWithSync({
+      const open = personsWindow()?.press
+      const outcome = open?.stopped ? pressStopped(open).refused : await orNotSent(updateAdTargetWithSync({
         adTargetId: entry.adTargetId,
         patch: { bidCents: entry.bidCents },
         actor: args.actor,
@@ -2917,4 +2930,5 @@ export async function updatePortfolioWithSync(args: {
 export const WAITING_ACTS: ReadonlySet<string> = new Set<AdSyncType>(['AD_PLACEMENT_UPDATE', 'AD_SUGGESTION_APPLY', 'AD_PRICE_SCALE', 'AD_BUDGET_BACK'])
 
 // Stopping a queued write lives in a file of its own; every caller finds it here as before.
+import { beforeTheUnsent } from './stop-writes.js'
 export { cancelPendingMutation, cancelTogether, stopPress, tooLateToStop } from './stop-writes.js'

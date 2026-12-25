@@ -1,6 +1,8 @@
 /** Page one and shared words of a portfolio: the reads, and what is worked out of them. Pure (`one.vitest.test.ts`). */
 import type { AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
+import type { Add } from '../_manager/adds'
 import { money, percent } from '../_manager/format'
+import { plainWords } from '../../_shared/serverWords'
 
 export interface WeekRow { term: string; marketImpressions: number; ourImpressions: number | null; share: number | null; ourAsins: number; targets: number }
 export interface Contender { campaignId: string; campaignName: string; targets: number; impressions30d: number; clicks30d: number; spend30dCents: number; sales30dCents: number }
@@ -48,7 +50,7 @@ export function bestWords(reason: string): string {
   if (acos) return `Sells for the least, ACoS ${acos[1]}${/thin/i.test(reason) ? ', but few clicks' : ''}`
   if (/most spend/i.test(reason)) return 'Spent most, no sale yet'
   if (/most traffic/i.test(reason)) return 'Seen most, no sale yet'
-  return /highest bid/i.test(reason) ? 'Highest bid, nobody saw it yet' : reason
+  return /highest bid/i.test(reason) ? 'Highest bid, nobody saw it yet' : plainWords(reason) || '–'
 }
 
 /** What the guard saw, in plain words; the server says it in its own (ads-coverage-engine.service.ts). */
@@ -64,7 +66,7 @@ export function guardWords(reason: string | null | undefined): string {
   if (/^share unmeasured/.test(r)) return 'Amazon did not measure it this week'
   if ((m = at(/share ([<\d.]+%) vs target ([\d.]+)/))) return `Seen ${pct(m[1]!)}, you want ${m[2]}%`
   const seen = at(/impression share (\S+)/)
-  if (!seen) return r || '–'
+  if (!seen) return plainWords(r, { currency: 'EUR' }) || '–'
   const now = `Seen ${pct(seen[1]!)}`, want = at(/target ([\d.]+)%/)?.[1]
   if (/already stepped on this week/.test(r)) return `${now}. One step a week: it waits for the next report`
   if (/daily cap is spent/.test(r)) return `${now}, you want ${want}%, but the money of the day is used`
@@ -77,7 +79,7 @@ export function guardWords(reason: string | null | undefined): string {
 /** "Lumenor | SP | Exact | IT" → "Exact | IT": inside one portfolio the first words are the same. */
 export const shortName = (name: string): string => name.split(' | ').slice(2).join(' | ') || name
 
-export interface Block { contest: Contest; campaign: Contender; path: string; body: Record<string, unknown> }
+export interface Block extends Add { contest: Contest; campaign: Contender }
 /** The word stays in the best place and is blocked, exact, in all others. Amazon needs each campaign's own number. */
 export function blocksOf(contests: readonly Contest[], campaigns: ReadonlyMap<string, Pick<AdsManagerCampaignLine, 'shopId' | 'market'>>): { blocks: Block[]; out: Array<{ name: string; why: string }> } {
   const blocks: Block[] = [], out: Array<{ name: string; why: string }> = [], seen = new Set<string>()
@@ -88,7 +90,7 @@ export function blocksOf(contests: readonly Contest[], campaigns: ReadonlyMap<st
     if (seen.has(key)) continue
     seen.add(key)
     if (!at?.shopId || !at.market) { out.push({ name: `${contest.term}, ${c.campaignName}`, why: 'its campaign is not known at Amazon, or is over' }); continue }
-    blocks.push({ contest, campaign: c, path: '/api/advertising/negative-keywords', body: { externalCampaignId: at.shopId, keywordText: contest.term, matchType: 'NEGATIVE_EXACT', scope: 'CAMPAIGN', marketplace: at.market } })
+    blocks.push({ contest, campaign: c, add: 'blockWord', body: { externalCampaignId: at.shopId, keywordText: contest.term, matchType: 'NEGATIVE_EXACT', scope: 'CAMPAIGN', marketplace: at.market } })
   }
   // The champion of one match must not be blocked by another match of the same word.
   const keeps = new Set(contests.map((c) => `${c.championCampaignId}|${c.term.toLowerCase()}`))

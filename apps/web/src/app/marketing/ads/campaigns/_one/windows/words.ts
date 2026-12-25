@@ -1,6 +1,7 @@
 /** "Add keywords", "Aim at products", "Block words", "Block products": what is picked, and how it is sent. Pure (`one.vitest.test.ts`). */
 import type { AdsManagerSearchLine } from '@nexus/shared/ads-manager'
 import type { AddResult } from '../../../_shared/adsWrite'
+import type { Add } from '../../_manager/adds'
 import { count, money, readNumber } from '../../_manager/format'
 import { MATCH_WORDS } from '../../_manager/levels'
 import { isProductNumber } from '../../_manager/small'
@@ -42,13 +43,13 @@ export function wrong(p: Picked, kind: WordsKind, ebay: boolean, currency: strin
 
 const MATCH = { exact: 'EXACT', phrase: 'PHRASE', broad: 'BROAD', product: 'PRODUCT' } as const
 /** Amazon: one request for each line. `whole`: the block holds for the whole campaign. */
-export function requestOf(p: Picked, kind: WordsKind, into: Into): { path: string; body: Record<string, unknown> } {
-  const A = '/api/advertising', bidEur = readNumber(p.bid)
+export function requestOf(p: Picked, kind: WordsKind, into: Into): Add {
+  const bidEur = readNumber(p.bid)
   switch (kind) {
-    case 'keywords': return { path: `${A}/keywords/create`, body: { adGroupId: into.group!.id, keywordText: p.word, matchType: MATCH[p.match], bidEur } }
-    case 'products': return { path: `${A}/targets/create`, body: { adGroupId: into.group!.id, kind: 'PRODUCT', value: p.word, bidEur } }
-    case 'block-products': return { path: `${A}/negative-targets/create`, body: { adGroupId: into.group!.id, asin: p.word } }
-    case 'block': return { path: `${A}/negative-keywords`, body: { externalCampaignId: into.shopId, ...(into.group ? { externalAdGroupId: into.group.shopId } : {}), keywordText: p.word, matchType: p.match === 'phrase' ? 'NEGATIVE_PHRASE' : 'NEGATIVE_EXACT', scope: into.group ? 'AD_GROUP' : 'CAMPAIGN', marketplace: into.market } }
+    case 'keywords': return { add: 'keyword', body: { adGroupId: into.group!.id, keywordText: p.word, matchType: MATCH[p.match], bidEur } }
+    case 'products': return { add: 'product', body: { adGroupId: into.group!.id, kind: 'PRODUCT', value: p.word, bidEur } }
+    case 'block-products': return { add: 'blockProduct', body: { adGroupId: into.group!.id, asin: p.word } }
+    case 'block': return { add: 'blockWord', body: { externalCampaignId: into.shopId, ...(into.group ? { externalAdGroupId: into.group.shopId } : {}), keywordText: p.word, matchType: p.match === 'phrase' ? 'NEGATIVE_PHRASE' : 'NEGATIVE_EXACT', scope: into.group ? 'AD_GROUP' : 'CAMPAIGN', marketplace: into.market } }
   }
 }
 /** eBay takes all lines of an ad group in one request and answers for each. */

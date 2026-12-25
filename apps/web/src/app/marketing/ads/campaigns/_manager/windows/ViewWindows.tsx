@@ -17,7 +17,7 @@ export function ViewSaveWindow({ query, name: n0 = '', onClose }: { query: strin
   const full = withWhere(query, where.choice)
   const save = async () => { setBusy(true); try { await saveView(name, full); if (first) setStartQuery(full); onClose() } catch (e) { setError(e instanceof Error ? e.message : String(e)); setBusy(false) } }
   return (
-    <Modal open onClose={onClose} size="sm" title="Save this view" subtitle="It keeps the level, the filters, the columns, the order, and where you look." footer={<><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={busy} heldReason={!name.trim() ? 'Give it a name first' : names.includes(name.trim()) ? 'You have a view with this name' : null} onClick={() => void save()}>Save the view</Go></>}>
+    <Modal className="am-win" open onClose={onClose} size="sm" title="Save this view" subtitle="It keeps the level, the filters, the columns, the order, and where you look." footer={<><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={busy} heldReason={!name.trim() ? 'Give it a name first' : names.includes(name.trim()) ? 'You have a view with this name' : null} onClick={() => void save()}>Save the view</Go></>}>
       <div className="am-col am-gap">
         <Field label="Name" hint={viewWords(full)}><Input data-autofocus value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && name.trim() && !names.includes(name.trim())) void save() }} placeholder="For example: Italy, loses money" /></Field>
         <Checkbox checked={false} disabled onChange={() => {}} label={<>For the team too <Planned /></>} />
@@ -34,7 +34,7 @@ export function ViewsWindow({ onClose, onView }: { onClose: () => void; onView: 
   useEffect(() => { void load() }, [])
   const act = (work: Promise<unknown>) => { work.then(load).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))) }
   return (
-    <Modal open onClose={onClose} size="lg" title="Your views" footer={<><span className="am-sub">Type to give a view a new name.</span><span className="am-grow" />{start !== null && <Button onClick={() => { setStartQuery(null); setStart(null) }}>Open the page as usual again</Button>}<Button variant="primary" onClick={onClose}>Done</Button></>}>
+    <Modal className="am-win" open onClose={onClose} size="lg" title="Your views" footer={<><span className="am-sub">Type to give a view a new name.</span><span className="am-grow" />{start !== null && <Button onClick={() => { setStartQuery(null); setStart(null) }}>Open the page as usual again</Button>}<Button variant="primary" onClick={onClose}>Done</Button></>}>
       <div className="am-col am-gap">
         {error && <NotRead what="Your views" why={error} again={() => void load()} />}
         {list && !list.length && <p className="am-sub">You have no saved view yet. Set the list as you like it, then “Views” and “Save this view…”.</p>}

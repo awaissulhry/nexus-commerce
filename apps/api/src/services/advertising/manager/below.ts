@@ -23,6 +23,8 @@ const campaignsOf = (rows: SqlLine[], channel: string) => [...new Set(rows.filte
 const below = (r: SqlLine) => ({
   status: r.st as AdsManagerStatus, campaignStatus: r.cst as AdsManagerStatus, kind: r.kind as AdsManagerKind, campaign: { id: r.cid!, name: r.cname ?? r.cid! },
 })
+/** The bid limits of the campaign above; a line without them says nothing. */
+const limitsOf = (c: { minBidCents: number | null; maxBidCents: number | null } | undefined) => (c && (c.minBidCents != null || c.maxBidCents != null) ? { bidLimits: { minBidCents: c.minBidCents, maxBidCents: c.maxBidCents } } : {})
 /** Keywords held low with no stop above them, in force or over (one the brain stopped, one Amazon refuses for good): since the write that set the bid it has now. */
 async function lowAlone(targets: ReadonlyArray<{ id: string; bidCents: number; updatedAt: Date }>): Promise<LowMark[]> {
   if (!targets.length) return []
@@ -37,7 +39,7 @@ async function lowAlone(targets: ReadonlyArray<{ id: string; bidCents: number; u
 export async function groupLines(rows: SqlLine[], scope: ManagerScope): Promise<AdsManagerGroupLine[]> {
   const [a, e] = [ids(rows, 'AMAZON'), ids(rows, 'EBAY')]
   const [groups, targets, ads, ebayWords, ebayAds, setBy, ebaySetBy] = await Promise.all([
-    a.length ? prisma.adGroup.findMany({ where: { id: { in: a } }, select: { id: true, externalAdGroupId: true, defaultBidCents: true, suppressedFromBidCents: true, baseBidFromCents: true, ...STOP, campaign: { select: STOP } } }) : [],
+    a.length ? prisma.adGroup.findMany({ where: { id: { in: a } }, select: { id: true, externalAdGroupId: true, defaultBidCents: true, suppressedFromBidCents: true, baseBidFromCents: true, ...STOP, campaign: { select: { ...STOP, minBidCents: true, maxBidCents: true } } } }) : [],
     a.length ? prisma.adTarget.groupBy({ by: ['adGroupId'], where: { adGroupId: { in: a }, isNegative: false, status: { not: 'ARCHIVED' } }, _count: { _all: true } }) : [],
     a.length ? prisma.adProductAd.groupBy({ by: ['adGroupId'], where: { adGroupId: { in: a }, status: { not: 'ARCHIVED' } }, _count: { _all: true } }) : [],
     e.length ? prisma.ebayKeyword.groupBy({ by: ['adGroupId'], where: { adGroupId: { in: e }, status: { notIn: ['ARCHIVED', 'DELETED', 'STALE'] } }, _count: { _all: true } }) : [],
@@ -53,7 +55,7 @@ export async function groupLines(rows: SqlLine[], scope: ManagerScope): Promise<
     const g = group.get(r.id)
     return {
       level: 'groups', ...lineOf(r, scope), ...below(r), setBy: setBy.get(r.id) ?? ebaySetBy.get(r.cid!) ?? null, low: low.get(r.id) ?? null,
-      shopId: g?.externalAdGroupId ?? null, startBid: g ? groupBid(g) : r.bid == null ? null : { bidCents: r.bid }, keywords: words.get(r.id) ?? 0, products: products.get(r.id) ?? 0, made: r.made as AdsManagerGroupLine['made'],
+      shopId: g?.externalAdGroupId ?? null, startBid: g ? groupBid(g) : r.bid == null ? null : { bidCents: r.bid }, ...limitsOf(g?.campaign), keywords: words.get(r.id) ?? 0, products: products.get(r.id) ?? 0, made: r.made as AdsManagerGroupLine['made'],
     }
   })
 }
@@ -65,7 +67,7 @@ export async function keywordLines(rows: SqlLine[], scope: ManagerScope, sets: r
       where: { id: { in: a } },
       select: {
         id: true, kind: true, expressionType: true, expressionValue: true, bidCents: true, suppressedFromBidCents: true, baseBidFromCents: true, updatedAt: true, keptPausedAt: true, keptPausedUntil: true, keptPausedReason: true,
-        adGroup: { select: { ...STOP, campaign: { select: { ...STOP, dynamicBidding: true } } } },
+        adGroup: { select: { ...STOP, campaign: { select: { ...STOP, dynamicBidding: true, minBidCents: true, maxBidCents: true } } } },
       },
     }) : [],
     setByOfKeywords(a), setByOfCampaigns({ amazon: [], ebay: campaignsOf(rows, 'EBAY') }),
@@ -81,7 +83,7 @@ export async function keywordLines(rows: SqlLine[], scope: ManagerScope, sets: r
     const held = t?.keptPausedAt && (!t.keptPausedUntil || t.keptPausedUntil > now) ? { since: t.keptPausedAt.toISOString(), until: t.keptPausedUntil?.toISOString() ?? null, why: t.keptPausedReason } : null
     return {
       level: 'keywords', ...lineOf(r, scope), ...below(r), name: t ? labelFor(t.expressionValue, t.kind, t.expressionType).label : r.name ?? r.id, group: { id: r.gid!, name: r.gname ?? r.gid! },
-      setBy: setBy.get(r.id) ?? ebaySetBy.get(r.cid!) ?? null, low: low.get(r.id) ?? null, match: r.match ?? 'other', bid: t ? keywordBid(t) : r.bid == null ? null : { bidCents: r.bid },
+      setBy: setBy.get(r.id) ?? ebaySetBy.get(r.cid!) ?? null, low: low.get(r.id) ?? null, match: r.match ?? 'other', bid: t ? keywordBid(t) : r.bid == null ? null : { bidCents: r.bid }, ...limitsOf(t?.adGroup.campaign),
       keptOff: held, targetAcosPct: typeof goal === 'number' ? round2(goal * 100) : null, ...(sets.includes('orders') ? { orders: ordersOf(r) } : {}),
     }
   })

@@ -24,6 +24,8 @@ export function money(cents: number | null | undefined, currency: string | null 
 }
 const INT = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 })
 export const count = (n: number | null | undefined): string => (n == null ? DASH : INT.format(n))
+/** An order is whole. A number that a campaign shares out over its lines is said as "about 3". */
+export const ordersWords = (n: number): string => (Number.isInteger(n) ? count(n) : n < 0.5 ? 'under 1' : `about ${count(Math.round(n))}`)
 /** 38.02 → "38%", 6.34 → "6.3%". */
 export const percent = (points: number | null | undefined, digits?: number): string => (points == null ? DASH : `${points.toFixed(digits ?? (Math.abs(points) < 10 ? 1 : 0))}%`)
 export const ratio = (n: number | null | undefined): string => (n == null ? DASH : n.toFixed(1))

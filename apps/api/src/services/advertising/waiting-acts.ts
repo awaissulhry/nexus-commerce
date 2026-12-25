@@ -23,7 +23,7 @@ import { randomUUID } from 'node:crypto'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import type { AdWriteEvidence } from './ads-evidence.js'
-import { dispatchPayloadFromMutations, personsChangeWaits, PERSONS_TURN, queueWaiting, type FieldChange, type QueuedAct } from './ads-mutation.service.js'
+import { dispatchPayloadFromMutations, isNotSent, personsChangeWaits, PERSONS_TURN, queueWaiting, type FieldChange, type QueuedAct } from './ads-mutation.service.js'
 import { BID_MEMORY_SELECT, bidAfterPrice } from './normal-bid.js'
 import type { Yes } from './person-window.js'
 import type { StopWindow } from './stop-window.js'
@@ -117,23 +117,30 @@ async function sendPlacements(row: Row): Promise<ActEnd> {
   return r.mode === 'blocked' ? { status: 'SKIPPED', why: `${r.deniedAt ?? 'refused'}: ${r.reason ?? 'the write gate refused it'}` } : { status: 'FAILED', why: r.error ?? 'Amazon did not take it' }
 }
 
-/** The person's bid has arrived, or was stopped: the bid as it is now follows the price that moved. Once, also when the process ended in between. */
+/** The person's bid has arrived, or was stopped: the bid as it is now follows the price that moved. Once, also when the process ends in between. */
 async function followThePrice(row: Row): Promise<ActEnd> {
   const p = row.payload as { entityId: string; actor: string; reason: string | null; act: PriceAct }
   const bid = { entityType: 'AD_TARGET', entityId: p.entityId } as const
   if ((await personsChangeWaits(prisma, 'AD_TARGET', p.entityId, ['bid'])).size) return { status: 'WAITS', why: 'a person\'s bid is still on its way' }
+  // Left in the middle by a version that saved the bid first and the word that it is done after it.
   if (await prisma.advertisingActionLog.count({ where: { ...bid, evidence: { path: ['source', 'id'], equals: row.id } } })) return { status: 'SUCCESS' }
   // A bid a person set after the price had moved is their answer to it.
   if (await prisma.adMutation.count({ where: { ...bid, field: 'bid', actor: { startsWith: 'user:' }, createdAt: { gt: row.createdAt }, state: { in: ['IN_FLIGHT', 'APPLIED'] } } })) return { status: 'SUPERSEDED', why: 'a person set this bid after the price had moved' }
   const t = await prisma.adTarget.findUnique({ where: { id: p.entityId }, select: { id: true, bidCents: true, status: true, ...BID_MEMORY_SELECT } })
   if (!t || String(t.status) !== 'ENABLED') return { status: 'SKIPPED', why: 'the keyword does not run any more' }
-  const { bulkUpdateAdTargetBids } = await import('./ads-mutation.service.js')
-  const { outcomes: [out] } = await bulkUpdateAdTargetBids({
-    entries: [{ adTargetId: t.id, ...bidAfterPrice(t, p.act.factor), evidence: { metric: 'price', note: `the price moved from ${p.act.oldPriceEur} to ${p.act.newPriceEur}`, source: { kind: 'price-change', id: row.id } } }],
-    asNormalBid: true, actor: p.actor as never, reason: p.reason, ...(p.act.changeSetId ? { changeSetId: p.act.changeSetId } : {}),
-  })
-  if (out?.ok) return { status: 'SUCCESS' }
-  return out?.error === PERSONS_TURN ? { status: 'WAITS', why: out.error } : { status: 'SKIPPED', why: out?.error ?? 'refused' }
+  const { orNotSent, updateAdTargetWithSync } = await import('./ads-mutation.service.js')
+  const { bidCents, remember } = bidAfterPrice(t, p.act.factor)
+  const out = await orNotSent(updateAdTargetWithSync({
+    adTargetId: t.id, patch: { bidCents }, ...(remember ? { remember } : {}), asNormalBid: true, actor: p.actor as never, reason: p.reason, ...(p.act.changeSetId ? { changeSetId: p.act.changeSetId } : {}),
+    evidence: { metric: 'price', note: `the price moved from ${p.act.oldPriceEur} to ${p.act.newPriceEur}`, source: { kind: 'price-change', id: row.id } },
+    // Done, in the same transaction as the bid: when the process ends right after it, nobody does it a second time.
+    alongside: async (tx) => {
+      await tx.outboundSyncQueue.updateMany({ where: { id: row.id }, data: { syncStatus: 'SUCCESS', syncedAt: new Date(), errorMessage: null } })
+      await tx.adMutation.updateMany({ where: { outboundQueueId: row.id }, data: { state: 'APPLIED', settledAt: new Date() } })
+    },
+  }))
+  if (out.ok) return { status: 'SUCCESS' }
+  return out.error === PERSONS_TURN || isNotSent(out) ? { status: 'WAITS', why: out.error! } : { status: 'SKIPPED', why: out.error ?? 'refused' }
 }
 
 /** Only a campaign that is at the window's budget again. */

@@ -49,7 +49,7 @@ export interface Asked {
 
 export interface Req { method: 'PATCH' | 'POST' | 'PUT'; path: string; body: Record<string, unknown> }
 /** What a step needs to know of its line, on any level. */
-export interface StepLine { key: string; id: string; name: string; channel: string; access?: Line['access'] }
+export interface StepLine { key: string; id: string; name: string; channel: string; currency?: string | null; access?: Line['access'] }
 export interface Step {
   id: string
   kind: Kind | SmallKind

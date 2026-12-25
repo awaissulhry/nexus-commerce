@@ -46,7 +46,7 @@ export const world = {
   /** What was asked of the plain client while a transaction of the same work was open: that needs a second connection. */
   outsideTheTransaction: [] as string[],
   /** The nth next call of this database operation gets its answer only when `go` is over: what it read is old by then. */
-  slowRead: null as { of: string; nth: number; reached: () => void; go: Promise<unknown> } | null,
+  slowRead: null as { of: string; nth: number; reached: () => void; go: Promise<unknown>; before?: boolean } | null,
 }
 export const db = () => world.database!.client
 const inTransaction = new AsyncLocalStorage<true>()
@@ -78,8 +78,9 @@ export async function dbMock() {
           const slow = world.slowRead
           const last = !!slow && --slow.nth === 0
           if (last) world.slowRead = null
+          if (last && slow.before) { slow.reached(); await slow.go }
           const answer = await (Reflect.get(real(model) as object, p) as (a: unknown) => Promise<unknown>)(args)
-          if (last) { slow.reached(); await slow.go }
+          if (last && !slow.before) { slow.reached(); await slow.go }
           return answer
         }),
       })
@@ -153,7 +154,7 @@ export async function resetWorld(): Promise<void> {
   world.amazon.clear(); world.adGroupsAtAmazon = new Map([['X-g', { campaignId: 'X-c' }]]); world.sent = []; world.calls = []; world.jobs = []; world.lanes.clear(); world.sentLanes = []; world.refuses.clear(); world.fail = null; world.slowMs = 0; world.gate = () => OPEN; world.asked = 0; world.endsAt = null; world.noTransaction = null; world.slowRead = null
   await inside(async () => {
     const d = db()
-    for (const table of [d.adMutation, d.outboundSyncQueue, d.advertisingActionLog, d.campaignBidHistory, d.bidHold, d.adSchedule, d.rankTarget, d.automationRule, d.adTarget, d.adProductAd, d.adGroup, d.campaign] as Array<{ deleteMany: (a: object) => Promise<unknown> }>) await table.deleteMany({})
+    for (const table of [d.adPress, d.adMutation, d.outboundSyncQueue, d.advertisingActionLog, d.campaignBidHistory, d.bidHold, d.adSchedule, d.rankTarget, d.automationRule, d.adTarget, d.adProductAd, d.adGroup, d.campaign] as Array<{ deleteMany: (a: object) => Promise<unknown> }>) await table.deleteMany({})
     await d.campaign.create({ data: { id: 'c', name: 'Test campaign', type: 'SP', adProduct: 'SPONSORED_PRODUCTS', marketplace: 'IT', status: 'ENABLED', externalCampaignId: 'X-c', dailyBudget: '20.00', startDate: new Date('2026-01-01T00:00:00Z'), liveBidWritesEnabled: true } as never })
     await d.adGroup.create({ data: { id: 'g', campaignId: 'c', name: 'Test ad group', externalAdGroupId: 'X-g', defaultBidCents: 40 } as never })
     for (const [id, bidCents] of [['t1', 35], ['t2', 60]] as const) await d.adTarget.create({ data: { id, adGroupId: 'g', kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: `kw ${id}`, externalTargetId: `X-${id}`, bidCents } as never })
@@ -172,6 +173,12 @@ export async function nexus() {
       g: [g.defaultBidCents, g.suppressedFromBidCents], ...Object.fromEntries(t.map((x) => [x.id, [x.bidCents, x.suppressedFromBidCents]])),
     } as { stop: string; by: string | null; g: [number, number | null]; [id: string]: unknown }
   })
+}
+/** The nth next call of this database operation ('adTarget.findMany') has its answer only after `then` ran; `before`: it is done only then. */
+export function meanwhile(of: string, nth: number, then: () => Promise<unknown>, before = false): void {
+  let go = () => undefined as void
+  const gate = new Promise<void>((done) => { go = done })
+  world.slowRead = { of, nth, reached: () => { void then().finally(go) }, go: gate, before }
 }
 export const atAmazon = () => ({ g: world.amazon.get('X-g'), t1: world.amazon.get('X-t1'), t2: world.amazon.get('X-t2') })
 

@@ -28,7 +28,8 @@ beforeAll(async () => {
   cells = await import('./CampaignRowCells')
   rules = await import('./RuleColumnCells')
   ;({ inBusiness } = await import('./inBusiness'))
-})
+  // The cells bring the whole table with them: on a busy machine that alone takes longer than the usual 10 seconds.
+}, 60_000)
 afterAll(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals() })
 
 describe('a link that opens a new tab without a referrer', () => {

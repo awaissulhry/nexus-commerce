@@ -49,6 +49,8 @@ export const SETS: Record<SetId, { label: string; cols: readonly string[] }> = {
 }
 /** eBay has no hours, no places and no share of the top: its set "Delivery" shows what it does give. */
 const EBAY_DELIVERY = ['name', 'shop', 'arrived', 'used', 'views', 'clicks', 'ctr', 'cvr']
+/** The campaigns on the page of a portfolio. */
+export const PORTFOLIO_COLS = ['name', 'on', 'budget', 'spend', 'sales', 'acos', 'who', 'bids', 'may']
 export function columnsOf(set: SetId | 'own', own: readonly string[] | null, onlyEbay = false): string[] {
   const ids = set === 'own' ? (own ?? []).filter((id) => COLUMN.has(id)) : set === 'delivery' && onlyEbay ? EBAY_DELIVERY : SETS[set].cols
   return ids.length ? [...new Set(['name', ...ids])] : [...SETS.money.cols]

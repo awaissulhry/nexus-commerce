@@ -12,7 +12,7 @@ describe('an Undo or a rollback some rows of which changed since says so (the an
     expect(suggestions).toContain('} else if (r.ok && (j?.reversed ?? 0) > 0 && j?.changedSince) {')
     expect(src('bulk/BulkClient.tsx')).toContain('toast(body.changedSince || body.failed')
     expect(src('rules-automation/tabs/RuleListTab.tsx')).toContain("{done.changedSince && done.reason ? ` · ${done.reason}` : ''}")
-    expect(src('rules-automation/bid/rules/ruleApi.ts')).toContain("${b.changedSince && b.reason ? ` · ${b.reason}` : ''}")
+    expect(src('rules-automation/_rules/ruleApi.ts')).toContain("${b.changedSince && b.reason ? ` · ${b.reason}` : ''}")
   })
   it('a Suggestions Undo that left part of its set is not marked undone (its Undo stays)', () => {
     const suggestions = src('suggestions/SuggestionsClient.tsx')

@@ -60,6 +60,8 @@ import { updateAdTargetWithSync, type AdsActor } from './ads-mutation.service.js
 import { computeBlastRadius, blastRadiusSentence, KT6_SUPPRESSION_CENTS, type Kt6Target } from './kt6-bid-action.js'
 import { resolveCeiling, checkCeiling, commitmentCents } from './kt6-spend-ceiling.js'
 import { loadRow, ceilingsFor, committedToday, shareAge } from './kt6-proposal.service.js'
+import { personsWindow } from './person-window.js'
+import { markAnswered } from './yes-answered.js'
 
 /** The flat window the change-set rollback honours. Stated so the UI cannot invent a different one. */
 export const KT7_UNDO_WINDOW_HOURS = 24
@@ -72,6 +74,8 @@ export type Kt7RefusalCode =
   | 'nothing_actionable'
   | 'suppressed_target'
   | 'write_failed'
+  /** Stopped by the person while it was being sent; the proposal still waits. */
+  | 'stopped'
 
 export interface Kt7RowOutcome {
   adTargetId: string
@@ -258,7 +262,8 @@ export async function applyProposal(args: {
   // Everything the radius excluded is SKIPPED — counted, named, never hidden.
   skipped = radius.excluded.length + (capped ? radius.actionable.length - targets.length : 0)
 
-  await prisma.keywordBidProposal.update({
+  // All of it was stopped before it could be marked: the proposal waits, as after any stop (yes-answered.ts).
+  const stopped = await markAnswered(personsWindow()?.queued ?? [], (db) => db.keywordBidProposal.update({
     where: { id: p.id },
     data: {
       status: applied > 0 ? 'APPLIED' : 'REFUSED',
@@ -269,7 +274,8 @@ export async function applyProposal(args: {
       // rather than what was proposed — otherwise a partly-refused apply overstates the commitment.
       commitmentCents: commitmentCents(applied, p.requestedBidCents),
     },
-  }).catch(() => {})
+  })).catch(() => null)
+  if (stopped) return { ...base, ok: false, refusalCode: 'stopped', refused: applied + refused, skipped, summary: `Nothing was changed for “${p.term}” in ${p.marketplace}: ${stopped}. The proposal still waits.` }
 
   const age = await shareAge(p.marketplace)
   return {

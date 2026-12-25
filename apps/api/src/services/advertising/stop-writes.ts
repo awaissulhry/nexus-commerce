@@ -18,6 +18,8 @@ import { logger } from '../../utils/logger.js'
 import { IN_FLIGHT_STATES } from '../ads-core/ad-mutation-state.js'
 import { MEMORIES, dedupeFieldChanges, neverBegan, putBackRefusedWrite, TRIES_TO_BEGIN, WAITING_ACTS, type AdEntityType, type FieldChange, type MemoryMoves, type Tx } from './ads-mutation.service.js'
 import type { Yes } from './person-window.js'
+import { isPressId, recordStopFirst } from './press-record.js'
+import { PERSON_STOP_WINDOW_MS } from './stop-window.js'
 import { holdAgain } from './waste/hold.js'
 
 /** Who stops, when a person does. Their own change always, another one's with a right that could make it. */
@@ -36,7 +38,7 @@ export interface StopAnswer {
   tooLate?: TooLate[]
 }
 type Put = { restored: string[]; kept: string[] }
-type Outcome = StopAnswer & { put: Map<string, Put> }
+type Outcome = StopAnswer & { put: Map<string, Put>; stands?: string[] }
 
 const SELECT = { id: true, syncStatus: true, syncType: true, errorCode: true, holdUntil: true, createdAt: true, payload: true } as const
 interface Row { id: string; syncStatus: string; syncType: string; errorCode: string | null; holdUntil: Date | null; createdAt: Date; payload: unknown }
@@ -59,11 +61,18 @@ export async function cancelTogether(ids: readonly string[], who?: Stopper): Pro
 export async function stopPress(pressId: string, who?: Stopper): Promise<StopAnswer> {
   return answerOf(await stop({ pressId }, who))
 }
-const answerOf = ({ put: _put, ...answer }: Outcome): StopAnswer => answer
+const answerOf = ({ put: _put, stands: _stands, ...answer }: Outcome): StopAnswer => answer
 
-/** A press whose process ended while it was open (left-presses.ts): Nexus stops what is there, whatever came after it, and the log says why. */
-export async function stopLeft(pressId: string, why: string): Promise<StopAnswer> {
-  return answerOf(await stop({ pressId }, undefined, why))
+/** A press nobody finished: the words for the log, and since when its process must have been silent. */
+interface Left { why: string; silentSince: Date }
+/**
+ * A press whose process ended while it was open (left-presses.ts): Nexus stops what is there, and the log says why. Asked again
+ * with its row locked: one that closed well meanwhile, or whose process spoke again, is left alone (`nothing_to_stop`). `stands`:
+ * the lines that were not taken back (`moneyThatStands`).
+ */
+export async function stopLeft(pressId: string, left: Left): Promise<StopAnswer & { stands: string[] }> {
+  const { stands, ...out } = await stop({ pressId }, undefined, left)
+  return { ...answerOf(out), stands: stands ?? [] }
 }
 
 /** One queued write. `error` as its callers know it: not_found, not_pending:<status>, grace_expired; and newer_change, not_yours. */
@@ -75,12 +84,12 @@ export async function cancelPendingMutation(outboundQueueId: string, who?: Stopp
   return { ok: false, error: row && row.syncStatus !== 'PENDING' ? `not_pending:${row.syncStatus}` : 'grace_expired' }
 }
 
-async function stop(which: { ids: string[] } | { pressId: string }, who?: Stopper, left?: string): Promise<Outcome> {
+async function stop(which: { ids: string[] } | { pressId: string }, who?: Stopper, left?: Left): Promise<Outcome> {
   for (let tries = 1; ; tries++) {
-    const put = new Map<string, Put>()
+    const put = new Map<string, Put>(), stands: string[] = []
     try {
-      const stopped = await prisma.$transaction((tx) => stopIn(tx, which, who, put, left), { maxWait: 10_000, timeout: 120_000 })
-      return { ok: true, error: null, stopped, count: stopped.length, put }
+      const stopped = await prisma.$transaction((tx) => stopIn(tx, which, who, put, left, stands), { maxWait: 10_000, timeout: 120_000 })
+      return { ok: true, error: null, stopped, count: stopped.length, put, stands }
     } catch (err) {
       if (err instanceof NotStopped) return { ...err.answer, put }
       if (neverBegan(err) && tries < TRIES_TO_BEGIN) continue
@@ -91,14 +100,25 @@ async function stop(which: { ids: string[] } | { pressId: string }, who?: Stoppe
   }
 }
 
-/** `left`: the words for a press nobody finished; it is stopped whatever stands on its lines. */
-async function stopIn(tx: Tx, which: { ids: string[] } | { pressId: string }, who: Stopper | undefined, put: Map<string, Put>, left?: string): Promise<string[]> {
+/** Could this person have pressed it? Any right to change an ad. */
+const mayPress = (who: Stopper): boolean => (['ads.campaigns.manage', 'ads.budgets.edit', 'ads.bids.edit'] as const).some((right) => who.may(right))
+
+/** `left`: a press nobody finished; it is stopped whatever stands on its lines, but for money that was moved (`stands`). */
+async function stopIn(tx: Tx, which: { ids: string[] } | { pressId: string }, who: Stopper | undefined, put: Map<string, Put>, left?: Left, stands: string[] = []): Promise<string[]> {
   // Its row first: a line that is being queued now is seen here, or hears of the stop (press-record.ts stillOpen).
-  const press = 'pressId' in which ? (await tx.$queryRawUnsafe<Array<{ pressedBy: string | null; closedAt: Date | null; stoppedAt: Date | null }>>('SELECT "pressedBy", "closedAt", "stoppedAt" FROM "AdPress" WHERE id = $1 FOR UPDATE', which.pressId))[0] : undefined
+  const pressRow = async (id: string) => (await tx.$queryRawUnsafe<Array<{ pressedBy: string | null; aliveAt: Date; closedAt: Date | null; stoppedAt: Date | null }>>('SELECT "pressedBy", "aliveAt", "closedAt", "stoppedAt" FROM "AdPress" WHERE id = $1 FOR UPDATE', id))[0]
+  let press = 'pressId' in which ? await pressRow(which.pressId) : undefined
+  // The person was quicker than their press: it is not here yet. Its id is kept as stopped, so nothing of it is done when it
+  // comes. Only for who could have pressed it, and only an id that nobody has.
+  if ('pressId' in which && !press && who && isPressId(which.pressId) && mayPress(who) && !(await tx.adMutation.count({ where: { changeSetId: which.pressId } }))) {
+    if (await recordStopFirst(tx, which.pressId, who.id ? `user:${who.id}` : null)) return []
+    press = await pressRow(which.pressId) // it came in this very moment
+  }
   const open = press != null && press.closedAt == null && press.stoppedAt == null
+  if (left && !(open && press!.aliveAt < left.silentSince)) throw no('nothing_to_stop', { message: 'It was closed, or stopped, meanwhile.' })
   if (open) await tx.adPress.updateMany({ where: { id: (which as { pressId: string }).pressId }, data: { stoppedAt: new Date(), ...(left ? { closedAt: new Date() } : {}) } })
   const ids = 'ids' in which ? which.ids : [...new Set((await tx.adMutation.findMany({ where: { changeSetId: which.pressId }, select: { outboundQueueId: true } })).flatMap((m) => m.outboundQueueId ?? []))]
-  if (!ids.length && open) {
+  if (!ids.length && press && (open || press.stoppedAt)) {
     if (who && !(who.id && press.pressedBy === `user:${who.id}`) && !who.may('ads.campaigns.manage')) throw no('not_yours', { message: NOT_YOURS })
     return [] // nothing of it is queued yet, and nothing will be
   }
@@ -120,13 +140,21 @@ async function stopIn(tx: Tx, which: { ids: string[] } | { pressId: string }, wh
   const late = rows.filter((r) => r.syncStatus !== 'PENDING' || (r.holdUntil != null && r.holdUntil <= now))
   if (late.length && !left) throw no('one_has_left', { tooLate: late.slice(0, NAMED).map((r) => ({ outboundQueueId: r.id, ...lateWords(r) })) })
 
-  const all = rows.map((r) => r.id), typed = [...lines.values()].flat()
-  const newer = await newerOnes(tx, typed.map((l) => l.id), all)
+  let all = rows.map((r) => r.id), typed = [...lines.values()].flat()
+  let newer = await newerOnes(tx, typed.map((l) => l.id), all)
+  const money = left ? moneyThatStands(typed, newer) : null
+  if (money?.size) {
+    stands.push(...money)
+    await letItStand(tx, (which as { pressId: string }).pressId, [...money], left!.why)
+    rows = rows.filter((r) => !money.has(r.id)); for (const id of money) lines.delete(id)
+    all = rows.map((r) => r.id); typed = [...lines.values()].flat(); newer = newer.filter((n) => !money.has(n.mine))
+    if (!rows.length) return []
+  }
   const standing = newer.filter((n) => !remembersTheBid(n.payload))
   if (standing.length && !left) {
     throw no('newer_change', { message: newerWords(standing[0]!), tooLate: standing.slice(0, NAMED).map((n) => ({ outboundQueueId: n.mine, alreadySent: false, reason: newerWords(n) })) })
   }
-  await tx.outboundSyncQueue.updateMany({ where: { id: { in: all } }, data: { syncStatus: 'CANCELLED', ...(left ? { errorMessage: left } : {}) } })
+  await tx.outboundSyncQueue.updateMany({ where: { id: { in: all } }, data: { syncStatus: 'CANCELLED', ...(left ? { errorMessage: left.why } : {}) } })
 
   const replacedOnes = await linesAfterAReplacedOne(tx, typed.map((l) => l.id))
   const bids = await readBids(tx, rows, lines)
@@ -134,18 +162,40 @@ async function stopIn(tx: Tx, which: { ids: string[] } | { pressId: string }, wh
   await saveBids(tx, bids)
 
   await tx.adMutation.updateMany({ where: { id: { in: typed.map((l) => l.id) }, state: { in: [...IN_FLIGHT_STATES] } }, data: { state: 'CANCELLED', settledAt: now, lastError: null } })
-  await noteInTheLog(tx, rows, lines, { by: who?.id ? `user:${who.id}` : null, at: now.toISOString(), ...(left ? { why: left } : {}) })
+  await noteInTheLog(tx, rows, lines, { by: who?.id ? `user:${who.id}` : null, at: now.toISOString(), ...(left ? { why: left.why } : {}) })
   const written = rows.filter((r) => !WAITING_ACTS.has(r.syncType)).flatMap((r) => (lines.get(r.id) ?? []).map((l) => l.id))
   if (written.length) {
-    // Written right after the change was queued; the change itself never happened.
-    await tx.$executeRawUnsafe(`DELETE FROM "CampaignBidHistory" h USING "AdMutation" m WHERE m.id = ANY($1::text[])
-      AND h."entityType" = m."entityType" AND h."entityId" = m."entityId" AND h.field = m.field AND h."changedBy" = m.actor AND h."newValue" IS NOT DISTINCT FROM m."intendedValue"
-      AND h."changedAt" >= m."createdAt" AND h."changedAt" < m."createdAt" + interval '2 minutes'`, written)
+    // The change itself never happened.
+    await tx.$executeRawUnsafe(`DELETE FROM "CampaignBidHistory" h USING "AdMutation" m WHERE m.id = ANY($1::text[]) AND ${ITS_HISTORY}`, written)
   }
   for (const row of rows) { const note = kept(row).brainHold; if (note) await holdsBack(tx, note) }
   await askAgainWhatWasAnswered(tx, rows)
   return all
 }
+
+/**
+ * Money moved from one campaign to another by a press that nobody finished, and a newer change of the person stands on one of the
+ * budgets: they went on from what they saw. Taking the other half back would leave that money twice (15 and 25 of 20 and 20, 5 of
+ * the 25 moved on: 20 and 20 and 25). So none of its budgets is taken back; a person is told (left-presses.ts).
+ */
+function moneyThatStands(lines: readonly Line[], newer: readonly Newer[]): Set<string> {
+  const budgets = lines.filter((l) => l.field === 'dailyBudget' && l.outboundQueueId), step = (l: Line) => Number(l.intendedValue) - Number(l.previousValue)
+  const moved = budgets.some((l) => step(l) < 0) && budgets.some((l) => step(l) > 0)
+  return new Set(moved && newer.some((n) => n.field === 'dailyBudget') ? budgets.map((l) => l.outboundQueueId!) : [])
+}
+/** They leave as after any press, 20 seconds from now, and can be stopped by its id until then. The change log says what happened. */
+async function letItStand(tx: Tx, pressId: string, ids: string[], why: string): Promise<void> {
+  const holdUntil = new Date(Date.now() + PERSON_STOP_WINDOW_MS)
+  await tx.adPress.updateMany({ where: { id: pressId }, data: { stoppedAt: null } })
+  await tx.outboundSyncQueue.updateMany({ where: { id: { in: ids } }, data: { holdUntil } })
+  await tx.adMutation.updateMany({ where: { outboundQueueId: { in: ids } }, data: { holdUntil } })
+  await tx.$executeRawUnsafe(`UPDATE "CampaignBidHistory" h SET reason = COALESCE(h.reason || ' — ', '') || $2 FROM "AdMutation" m WHERE m."outboundQueueId" = ANY($1::text[]) AND ${ITS_HISTORY}`, ids, STANDS_WORDS(why))
+}
+/** "not sent: X" said for a line that is sent. */
+const STANDS_WORDS = (why: string): string => `${why.replace(/^not sent: /, '')}, and a newer change of these budgets stands on it: so it was not taken back, and it is sent. Look at both budgets`
+/** The line of the bid history (h) of a typed row (m). It is written right after the change was queued. */
+const ITS_HISTORY = `h."entityType" = m."entityType" AND h."entityId" = m."entityId" AND h.field = m.field AND h."changedBy" = m.actor AND h."newValue" IS NOT DISTINCT FROM m."intendedValue"
+      AND h."changedAt" >= m."createdAt" AND h."changedAt" < m."createdAt" + interval '2 minutes'`
 
 /** How many lines a refusal names one by one. */
 const NAMED = 100
@@ -242,16 +292,7 @@ async function putBack(tx: Tx, row: Row, lines: readonly Line[] | null, around: 
   for (const c of changes) {
     const own = lines?.find((l) => l.field === c.field), isBid = c.field === BID_FIELD[entityType]
     let oldValue = c.oldValue, memory = isBid ? p.remembered ?? null : null
-    if (own && around.replacedOnes.has(own.id)) {
-      const same = { entityType, entityId, field: c.field, NOT: { outboundQueueId: row.id } }
-      for (let before = own.createdAt; ;) {
-        const prior = await tx.adMutation.findFirst({ where: { ...same, state: { not: 'CANCELLED' }, createdAt: { lt: before } }, orderBy: { createdAt: 'desc' }, select: { state: true, previousValue: true, createdAt: true, outboundQueueId: true } })
-        if (prior?.state !== 'SUPERSEDED') break
-        oldValue = prior.previousValue
-        before = prior.createdAt
-        if (isBid) memory = joined(memory, (await payloadOf(tx, prior.outboundQueueId))?.remembered ?? null)
-      }
-    }
+    if (own && around.replacedOnes.has(own.id)) ({ oldValue, memory } = await beforeTheUnsent(tx, { entityType, entityId, field: c.field, queueId: row.id, createdAt: own.createdAt }, oldValue, memory))
     const next = own && around.newer.find((n) => n.mine === row.id && n.field === c.field && n.state === 'PENDING' && n.previousValue === c.newValue)
     if (next) {
       await tx.adMutation.updateMany({ where: { id: next.id, state: 'PENDING' }, data: { previousValue: oldValue } })
@@ -268,7 +309,22 @@ async function putBack(tx: Tx, row: Row, lines: readonly Line[] | null, around: 
   return out
 }
 
-const payloadOf = async (tx: Tx, queueId: string | null): Promise<Kept | null> =>
+/**
+ * The value from before this line, as Amazon has it: a line that was replaced before it was sent never reached Amazon, so the one
+ * before it counts. With what these lines together moved of a bid's memories.
+ */
+export async function beforeTheUnsent(tx: Pick<Tx, 'adMutation' | 'outboundSyncQueue'>, line: { entityType: string; entityId: string; field: string; queueId: string; createdAt: Date }, oldValue: string | null, memory: MemoryMoves | null): Promise<{ oldValue: string | null; memory: MemoryMoves | null }> {
+  const same = { entityType: line.entityType, entityId: line.entityId, field: line.field, NOT: { outboundQueueId: line.queueId } }, isBid = line.field === BID_FIELD[line.entityType]
+  for (let before = line.createdAt; ;) {
+    const prior = await tx.adMutation.findFirst({ where: { ...same, state: { not: 'CANCELLED' }, createdAt: { lt: before } }, orderBy: { createdAt: 'desc' }, select: { state: true, previousValue: true, createdAt: true, outboundQueueId: true } })
+    if (prior?.state !== 'SUPERSEDED') return { oldValue, memory }
+    oldValue = prior.previousValue
+    before = prior.createdAt
+    if (isBid) memory = joined(memory, (await payloadOf(tx, prior.outboundQueueId))?.remembered ?? null)
+  }
+}
+
+const payloadOf = async (tx: Pick<Tx, 'outboundSyncQueue'>, queueId: string | null): Promise<Kept | null> =>
   (queueId ? await tx.outboundSyncQueue.findUnique({ where: { id: queueId }, select: { payload: true } }) : null)?.payload as Kept | null ?? null
 /** Two writes that never left, one after the other: together they moved a memory from the first one's `was` to the last one's `set`. */
 function joined(last: MemoryMoves | null, first: MemoryMoves | null): MemoryMoves | null {

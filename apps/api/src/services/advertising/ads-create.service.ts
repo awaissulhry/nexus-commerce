@@ -42,6 +42,7 @@ import { marketCurrency } from '../pim/market-currency.js'
 import { readScheduleMembers, releaseScheduleMembers, type ReleaseReport } from './rank-release.service.js'
 import { cancelTogether, isPersonCreate, isPersonEdit, personsChangeWaits, PERSONS_TURN, waitsForPerson } from './ads-mutation.service.js'
 import { inPersonsWindow, personsWindow, type QueuedWrite } from './person-window.js'
+import { stopWords } from './press-record.js'
 import type { StopWindow } from './stop-window.js'
 import { AD_PRODUCT_UNSUPPORTED, SPONSORED_PRODUCTS, adProductOf, adProductRefusal } from '@nexus/shared/ads-ad-product'
 import { amazonSafeName, campaignNameKey } from '@nexus/shared/ads-campaign-name'
@@ -1817,13 +1818,21 @@ async function waitWithPlaces(input: PlacementBiddingInput, at: { externalCampai
       campaignId: input.campaignId, externalCampaignId: at.externalCampaignId, marketplace: at.marketplace, asked, now: prior, actor, manual: input.manual === true, stopWindow: input.stopWindow,
       reason: input.reason, changeSetId: input.changeSetId, targetKey: input.targetKey, evidence: input.evidence,
     })
-    return { ok: true, adjustments: prior, mode: 'waiting', outboundQueueId: row!.id, stopUntil: row!.stopUntil }
+    // Nothing is queued any more: the press was stopped while it was open.
+    if (!row) return { ok: false, adjustments: prior, mode: 'blocked', reason: stopWords(personsWindow()?.press ?? {}), deniedAt: 'press_stopped' }
+    return { ok: true, adjustments: prior, mode: 'waiting', outboundQueueId: row.id, stopUntil: row.stopUntil }
   })
   if (!result.ok) {
     if (queued.length) await cancelTogether(queued.map((q) => q.outboundQueueId))
     return result
   }
   return { ...result, ...(queued.length ? { queued } : {}), ...(result.outboundQueueId || !queued.length ? {} : queued[0]) }
+}
+
+/** The places a full list moves from what the screen showed; one it leaves out goes to 0. */
+function movedFrom(shown: readonly LanePct[], full: readonly LanePct[]): LanePct[] {
+  const pct = (of: readonly LanePct[], p: string) => of.find((a) => a.placement === p)?.percentage ?? 0
+  return [...new Set([...shown, ...full].map((a) => a.placement))].filter((p) => pct(shown, p) !== pct(full, p)).map((placement) => ({ placement, percentage: pct(full, placement) }))
 }
 
 /** An older wish of a person for these fields of the campaign is over. A row of the queue with nothing left to send ends here too. */
@@ -1863,7 +1872,7 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
     if ([...theirs].some(moves)) return { ok: false, adjustments: priorAdjustments, mode: 'blocked', reason: PERSONS_TURN, deniedAt: PERSONS_CHANGE }
   }
   // CM-18 — a partial write: the lanes it leaves out keep the stored value, until a live push merges onto Amazon's instead.
-  const requested = adjustments
+  const requested = adjustments, shown = priorAdjustments
   if (input.partial) adjustments = mergeOntoAmazonPlacements(requested, priorAdjustments, priorAdjustments, { partial: true }).adjustments
   let drift: Array<{ placement: string; local: number; amazon: number }> = []
   let mode = 'local'
@@ -1982,6 +1991,9 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
   // gate, Amazon's read and the PUT ran in between); writing it back whole put back a Target ACoS, bid automation,
   // algorithm, guardrail or CPC ceiling saved meanwhile (`patchDynamicBidding`).
   await patchDynamicBidding(input.campaignId, { set: { placementBidding: adjustments } }, { ...(syncStamp ?? {}), ...(input.biddingStrategy ? { biddingStrategy: STRATEGY_OF[input.biddingStrategy] ?? 'LEGACY_FOR_SALES' } : {}) })
+  // While a stop holds the places at 0 %, what a person sets is what comes back after it, as with a bid (stop-memory.ts).
+  // A full list also names the places as the screen showed them (at 0 % now): only what moved is the wish.
+  if (person) await (await import('./bid-brain/stop-memory.js')).rememberWish(input.campaignId, input.partial ? requested : movedFrom(shown, requested))
   // It is the person's newest wish: an older one of the same places (or bidding type) that still waits is not sent after it.
   if (person && !input.waited) await replaceWaitingWishes(input.campaignId, [...(input.partial ? requested.map((a) => a.placement) : LANES), ...(input.biddingStrategy ? ['biddingStrategy'] : [])])
 
