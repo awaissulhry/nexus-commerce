@@ -139,7 +139,7 @@ function Quarters({ model, actions }: { model: StampDutyModel; actions?: StampDu
                     </span>,
                     <span key="n" className="fw-fin-cell">
                       <span>{quarter.liveCount}</span>
-                      {quarter.stale && <Tag tone="warning">{w('stamp.stale', { count: quarter.invoiceCount })}</Tag>}
+                      {quarter.stale && <Tag tone="warning" className="fw-fin-wraps">{w('stamp.stale', { count: quarter.invoiceCount })}</Tag>}
                     </span>,
                     ...(model.price ? [money(quarter.liveTotal, 'EUR', locale)] : []),
                     <span key="d" className="fw-fin-cell">

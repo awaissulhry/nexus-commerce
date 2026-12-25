@@ -190,3 +190,8 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
+
+/* On a phone a row of a list is a card: a label in it takes the lines it needs. */
+.nds-cardlist-card .nds-tag {
+  white-space: normal;
+}

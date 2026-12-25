@@ -88,3 +88,9 @@
   flex-wrap: wrap;
   gap: var(--nds-space-8);
 }
+
+/* "Invited, never signed in" takes two lines, never the room of the buttons beside it. */
+.nds-pill.fw-cll-state {
+  border-radius: var(--nds-radius-xl);
+  white-space: normal;
+}

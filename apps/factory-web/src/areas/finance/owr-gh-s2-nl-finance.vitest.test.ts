@@ -162,6 +162,6 @@ describe('owr-gh-s2-nl-finance — P3', () => {
   })
 
   it('a payment\'s "Where it went": the placement takes the room its invoice number needs', () => {
-    expect(source('./payments/record/view/PaymentRecordView.tsx')).toContain("widths={model.can.price ? ['36%', '30%', '18%', '16%'] : ['44%', '36%', '20%']}")
+    expect(source('./payments/record/view/PaymentRecordView.tsx')).toContain("widths={model.can.price ? ['32%', '27%', '19%', '22%'] : ['42%', '34%', '24%']}")
   })
 })
