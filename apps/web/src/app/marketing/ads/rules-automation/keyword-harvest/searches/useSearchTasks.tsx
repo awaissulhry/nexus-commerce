@@ -7,6 +7,7 @@
  */
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { StepUpModal } from '@/design-system/patterns'
+import { stopAll } from '../../../_parts/press'
 import { useStopClock } from '../../../_parts/stopChange'
 import { secondsLeft, stopSays } from '../../../_parts/stopTime'
 import { emitAdsChange } from '../../_shared/adsBus'
@@ -77,10 +78,10 @@ export function useSearchTasks({ after, onLook }: {
   const stop = useCallback(async (list: readonly Stop[]) => {
     if (stopping || !list.length) return
     setStopping(true)
-    const said = await Promise.all(list.map(async (q) => ({ q, out: await stopOne(q.queueId) }))), good = said.filter((x) => x.out.ok), late = said.filter((x) => !x.out.ok), ids = new Set(good.flatMap((x) => x.q.rows))
+    const stops = await stopAll(list, stopOne), said = list.map((q) => ({ q, out: stops.get(q.queueId)! })), good = said.filter((x) => x.out.ok), late = said.filter((x) => !x.out.ok), ids = new Set(good.flatMap((x) => x.q.rows))
     setStopping(false)
     setActs((a) => Object.fromEntries(Object.entries(a).filter(([id]) => !ids.has(id))))
-    setNews((n) => { const rest = (n?.queued ?? []).filter((q) => !list.includes(q)); return { tone: late.length ? 'warning' : 'success', words: good.length ? `${ids.size > 1 ? `${ids.size} stopped` : 'Stopped'}: nothing was sent.` : '', no: [...new Set(late.map((x) => `${x.out.words}. You can take it back under “Harvested”.`))], queued: rest } })
+    setNews((n) => { const rest = (n?.queued ?? []).filter((q) => !list.includes(q) || !!stops.get(q.queueId)?.again); return { tone: late.length ? 'warning' : 'success', words: good.length ? `${ids.size > 1 ? `${ids.size} stopped` : 'Stopped'}: nothing was sent.` : '', no: [...new Set(late.map((x) => (x.out.again ? x.out.words : `${x.out.words.replace(/\.$/, '')}. You can take it back under “Harvested”.`)))], queued: rest } })
     await changed()
   }, [stopping, changed])
 

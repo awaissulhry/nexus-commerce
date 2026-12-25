@@ -13,8 +13,9 @@ import { modeSteps, refusalWords, withBelt } from './ruleChanges'
 import { ebayIdOf, ebayModeBody, type EbayProposal, type EbayRule, type EbayState } from './ebayRules'
 import type { StoredRule } from './ruleSettings'
 import type { KillAnswer, KillBody } from '../bid/rules/brainStop'
-import { askUndoResults, chunks, routeMissing, type BidOwnerInfo, type BulkResult, type WaitingSuggestion } from './waitingModel'
-import { HELD } from '../../_parts/stopTime'
+import { askUndoResults, chunks, routeMissing, withPress, type BidOwnerInfo, type BulkResult, type WaitingSuggestion } from './waitingModel'
+import { newPress, pressIn, sendPress } from '../../_parts/press'
+import { askSendAnyway, notSentPastLimits } from '../../_shared/sendAnyway'
 import { addApiParams, type ScopeApi } from '../_shared/scopeFilter/scopeFilterModel'
 import type { ReviewResult } from '@/design-system/patterns'
 
@@ -164,16 +165,33 @@ export async function fetchOwners(market: string, campaignIds: readonly string[]
   return out
 }
 
+type AskOp = { id: string; kind: 'apply' | 'dismiss' | 'restore'; resultBidCents?: number }
+/** One call. A yes waits the seconds of a person, so it can be stopped, all of the call as one press; a no stays in Nexus. */
+async function decideOnce(ops: readonly AskOp[], confirm = false): Promise<Outcome> {
+  const body = { ops, ...(confirm ? { confirmOwnLimits: true } : {}) }
+  if (!ops.some((o) => o.kind === 'apply')) return send('/suggestions/bulk', 'POST', body)
+  try {
+    const a = await sendPress('/api/advertising/suggestions/bulk', body, newPress())
+    if (a.known) return { ok: true, body: { results: ops.map((o): BulkResult => ({ id: o.id, kind: o.kind, ok: a.known!.ok, ...(a.known!.ok ? {} : { error: a.known!.words }), ...(a.known!.queue ? { queue: a.known!.queue } : {}) })) } }
+    const got = (a.body as { results?: BulkResult[] } | null)?.results
+    return a.status < 400 && Array.isArray(got) ? { ok: true, body: { results: withPress(got, pressIn(a.body)) } } : { ok: false, words: refusalWords(a.status, a.body) }
+  } catch (e) { return { ok: false, words: `No answer: ${(e as Error).message}` } }
+}
 /**
  * POST /suggestions/bulk — a result per ask (apply / dismiss / restore; `resultBidCents`: a bid of the person's own), in calls of at most 200 (the route's limit). A
  * call that fails names its own asks; the ones decided before it keep their results.
  */
-export async function decideAsks(ops: ReadonlyArray<{ id: string; kind: 'apply' | 'dismiss' | 'restore'; resultBidCents?: number }>): Promise<{ ok: true; results: BulkResult[] } | { ok: false; words: string }> {
+export async function decideAsks(ops: readonly AskOp[]): Promise<{ ok: true; results: BulkResult[] } | { ok: false; words: string }> {
   const results: BulkResult[] = []
   for (const part of chunks(ops)) {
-    // A yes waits the seconds of a person, so it can be stopped; a no stays in Nexus.
-    const out = await send('/suggestions/bulk', 'POST', { ops: part, ...(part.some((o) => o.kind === 'apply') ? HELD : {}) })
-    const got = out.ok ? (out.body as { results?: BulkResult[] } | null)?.results : null
+    const out = await decideOnce(part)
+    let got = out.ok ? (out.body as { results?: BulkResult[] } | null)?.results : null
+    // A number of one's own past a limit of one's own: the server sent nothing and asks first.
+    const past = (Array.isArray(got) ? got : []).filter((r) => !r.ok && r.needsConfirmation?.limits?.length), limits = past.flatMap((r) => r.needsConfirmation!.limits)
+    if (past.length) {
+      const again = part.filter((o) => past.some((r) => r.id === o.id)), yes = await askSendAnyway(limits, again.length), sent = yes ? await decideOnce(again, true) : null, more = sent?.ok ? (sent.body as { results?: BulkResult[] } | null)?.results : null
+      got = got!.map((r) => (!past.includes(r) ? r : more?.find((x) => x.id === r.id) ?? { ...r, error: !sent ? notSentPastLimits(limits) : sent.ok ? 'No answer for this one' : sent.words }))
+    }
     if (Array.isArray(got)) { results.push(...got); continue }
     const words = out.ok ? 'No results came back' : out.words
     if (!results.length) return { ok: false, words }

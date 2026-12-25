@@ -10,6 +10,8 @@
  * The destination tree's types are the DestinationPicker's own (`rules-automation/_shared/destinationOptions.ts`, lane HDS):
  * re-exported here so a lane never declares them twice.
  */
+import type { PressIn } from '../../../_parts/press'
+import type { Queued } from '../../../_parts/stopTime'
 import type { ScopeApi } from '../../_shared/scopeFilter/scopeFilterModel'
 import type {
   DestinationAdGroup, DestinationCampaign, DestinationNewCampaign, DestinationPortfolio, DestinationStored, HarvestDestinations,
@@ -339,8 +341,9 @@ export interface SkipAnswer { changed: number; until: string | null; forGood: bo
 export interface WaitingDecision { approvalId: string; decide: 'approve' | 'reject'; code?: string }
 /** POST /waiting/decide. `code` back = this one needs the approver's authenticator code. */
 export interface DecideAnswer {
+  /** `press`: the press of these yeses, as the answer named it; `queue`: the server had this press already, and it can be stopped. */
   /** `queued`: what the yes of a rule put in the queue, and until when it can be stopped (a server that knows it). */
-  results: Array<{ approvalId: string; ok: boolean; status?: string; executeAfter?: string | null; error?: string; code?: string; queued?: Array<{ outboundQueueId: string; stopUntil?: string | null }> }>
+  results: Array<{ approvalId: string; ok: boolean; status?: string; executeAfter?: string | null; error?: string; code?: string; queued?: Array<{ outboundQueueId: string; stopUntil?: string | null }>; press?: PressIn | null; queue?: Queued }>
 }
 
 // ── history ───────────────────────────────────────────────────────────────────────────────────────────────────────────

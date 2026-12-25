@@ -1,6 +1,6 @@
 /**
  * How long a change by hand can be stopped before the shop gets it: the question to the server, the words on the screen and
- * the clock of the button "Stop" come from here, for the pages of the rules. Pure.
+ * the clock of the button "Stop" come from here, for every page of the ads. Pure. A press, its answer and its stop: `press.ts`.
  *
  * The server says in each answer until when that change can be stopped (`stopUntil`); no time means that it went at once, as
  * everything of eBay does.
@@ -26,8 +26,8 @@ export const waitWords = (seconds = WAIT_SECONDS): string => (seconds === 1 ? '1
 /** "You can stop it for 20 seconds." With `all`: only some of them can still be stopped. */
 export const stopSays = (n = 1, seconds = WAIT_SECONDS, all = n): string => `You can stop ${n < all ? `${n} of them` : n === 1 ? 'it' : 'them'} for ${waitWords(seconds)}.`
 
-/** A change that went to the queue: what is asked to stop it, and until when. */
-export interface Queued { queueId: string; stopAt: number }
+/** A change that went to the queue, until when it can be stopped, and the press it belongs to: that is stopped as one (`press.ts`). */
+export interface Queued { queueId: string; stopAt: number; pressId?: string }
 /** After the press: how long it can still be stopped, and after that how long it can go back. `all`: how many went. */
 export function wayBackSays(queued: readonly Queued[], all: number, now: number): string {
   const can = queued.filter((q) => q.stopAt > now), it = all === 1 ? 'it' : 'them'

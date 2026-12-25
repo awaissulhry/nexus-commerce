@@ -37,6 +37,9 @@ describe('Stop', () => {
   })
   it('no answer is no stop', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
-    expect(await stopChange('q1')).toEqual({ ok: false, sent: false, words: 'Not stopped: offline' })
+    expect(await stopChange('q1')).toEqual({ ok: false, sent: false, again: true, words: 'Not stopped: offline' })
+    // The server could not decide it either: the button stays.
+    stub(503, { ok: false, error: 'not_saved' })
+    expect(await stopChange('q1')).toMatchObject({ ok: false, sent: false, again: true })
   })
 })

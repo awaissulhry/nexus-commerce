@@ -11,7 +11,7 @@
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand, type CommandKey } from '@/lib/command-key'
-import { HELD } from '../../../_parts/stopTime'
+import { newPress, pressIn, sendPress, STOPPED_WORDS } from '../../../_parts/press'
 import { addApiParams } from '../../_shared/scopeFilter/scopeFilterModel'
 import type {
   ApplyAnswer, ApplyBody, CandidateQuery, CandidatesAnswer, DecideAnswer, HarvestDestinations, HarvestMatch,
@@ -126,8 +126,17 @@ export const skipTerms = (ids: readonly string[], days: SkipDays): Promise<Sent<
 export const unskipTerms = (ids: readonly string[]): Promise<Sent<SkipAnswer>> => send('/unskip', { ids })
 
 /** POST /waiting/decide — approve / reject harvest requests as the person on the page (the Approvals page's own path). */
-export const decideWaiting = (decisions: readonly WaitingDecision[], reason?: string): Promise<Sent<DecideAnswer>> =>
-  send('/waiting/decide', { decisions, ...(reason ? { reason } : {}), ...(decisions.some((d) => d.decide === 'approve') ? HELD : {}) })
+export async function decideWaiting(decisions: readonly WaitingDecision[], reason?: string): Promise<Sent<DecideAnswer>> {
+  const body = { decisions, ...(reason ? { reason } : {}) }
+  if (!decisions.some((d) => d.decide === 'approve')) return send('/waiting/decide', body)
+  try {
+    const a = await sendPress(`${BASE}/waiting/decide`, body, newPress())
+    if (a.known) { const { ok, words, queue } = a.known; return { ok: true, data: { results: decisions.map((d) => ({ approvalId: d.approvalId, ok, ...(ok ? { queued: [] } : { error: words }), ...(queue ? { queue } : {}) })) } } }
+    if (a.status >= 400) return { ok: false, status: a.status, words: refusalOf(a.status, a.body) }
+    const press = pressIn(a.body)
+    return { ok: true, data: { results: ((a.body as DecideAnswer | null)?.results ?? []).map((r) => (press?.stopped && r.ok && r.queued?.length ? { approvalId: r.approvalId, ok: false, error: STOPPED_WORDS } : { ...r, press })) } }
+  } catch (e) { return { ok: false, status: 0, words: `No answer: ${e instanceof Error ? e.message : String(e)}` } }
+}
 
 // ── rules ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 

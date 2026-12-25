@@ -4,6 +4,7 @@
  * block where a search was found is written only after its keyword stands at Amazon. Nothing here throws.
  */
 import { stopChange, type Stopped } from '../../../_parts/stopChange'
+import { byPress, queuedIn } from '../../../_parts/press'
 import { stopAtOf, type Queued } from '../../../_parts/stopTime'
 import { decideAsks } from '../../_rules/ruleApi'
 import { applyHarvest, decideWaiting, previewHarvest, skipTerms, takeBackApproval, undoHarvests, unskipTerms, type Sent } from '../_shared/harvestApi'
@@ -81,12 +82,14 @@ export async function decideRows(rows: readonly Row[], yes: boolean): Promise<An
       Object.assign(out.rows, all(mine, r.said)); out.queued.push(...r.queued.map((q) => ({ ...q, rows: mine.map((x) => x.id) }))); if (r.code) out.codes.push(id)
     }
   }
+  // One press is one "Stop": it stands once, with all its rows.
+  out.queued = byPress(out.queued, (x, y) => ({ ...x, rows: [...new Set([...x.rows, ...y.rows])] }))
   return out
 }
 /** One question's answer. The yes to a rule's question goes at once, or waits its seconds when the server names what it queued. */
 export function answered(a: DecideAnswer['results'][number], yes: boolean): { said: RowSaid; queued: Queued[]; code: boolean } {
   if (a.ok && !yes) return { said: { ok: true, words: 'No, saved' }, queued: [], code: false }
-  if (a.ok && a.queued) return { said: { ok: true, words: 'On its way' }, queued: a.queued.flatMap((q) => { const at = stopAtOf(q.stopUntil); return at ? [{ queueId: `queue:${q.outboundQueueId}`, stopAt: at }] : [] }), code: false }
+  if (a.ok && a.queued) return { said: { ok: true, words: 'On its way' }, queued: (a.queue ? [a.queue] : a.queued.flatMap((q) => queuedIn(a.press ?? null, q) ?? [])).map((q) => ({ ...q, queueId: `queue:${q.queueId}` })), code: false }
   return requested('ask', a.approvalId, a)
 }
 /** A no that is taken back: only a rule's question can wait again, a closed request cannot. */

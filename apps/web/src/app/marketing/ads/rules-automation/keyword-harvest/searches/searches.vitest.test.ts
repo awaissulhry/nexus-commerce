@@ -141,10 +141,15 @@ describe('what is sent', () => {
     const two = [row({ id: 'x', ...waits('q1') }), row({ id: 'y', ...waits('q1') })]
     stub({ 'waiting/decide': { results: [{ approvalId: 'q1', ok: true, status: 'scheduled', executeAfter: soon() }] } })
     expect(await decideRows(two, true)).toMatchObject({ rows: { x: { ok: true }, y: { ok: true } }, queued: [{ queueId: 'ask:q1' }] })
-    expect(asked[0]![1]).toEqual({ decisions: [{ approvalId: 'q1', decide: 'approve' }], stopWindow: 'person' })
+    expect(asked[0]![1]).toEqual({ decisions: [{ approvalId: 'q1', decide: 'approve' }], stopWindow: 'person', pressId: expect.any(String) })
     const no = await decideRows(two, false)
     expect([no.rows, no.queued, asked[1]![1]]).toEqual([{ x: { ok: true, words: 'No, saved' }, y: { ok: true, words: 'No, saved' } }, [], { decisions: [{ approvalId: 'q1', decide: 'reject' }] }])
     expect(together([two[0]!], two)).toHaveLength(2)
+  })
+  it('a yes to many questions is one press: it stands once, with all its rows', async () => {
+    const until = soon(), rows = [row({ id: 'x', ...waits('q1') }), row({ id: 'y', ...waits('q2') })]
+    stub({ 'waiting/decide': { results: ['q1', 'q2'].map((approvalId) => ({ approvalId, ok: true, queued: [{ outboundQueueId: `o-${approvalId}`, stopUntil: until }] })), pressId: 'p1', stopUntil: until } })
+    expect((await decideRows(rows, true)).queued).toMatchObject([{ queueId: 'press:p1', pressId: 'p1', rows: ['x', 'y'] }])
   })
   it('a yes to a rule goes at once, or can be stopped when the server names what it queued; a code is asked for', () => {
     expect(answered({ approvalId: 'a', ok: true, status: 'applied' }, true)).toMatchObject({ said: { ok: true }, queued: [] })

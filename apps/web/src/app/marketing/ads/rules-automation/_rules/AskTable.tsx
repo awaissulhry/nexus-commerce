@@ -11,7 +11,8 @@ import { SummaryTable } from '@/design-system/components'
 import { useNarrow } from '@/design-system/components/useNarrow'
 import { Button, Checkbox, Input, Tag, Tooltip } from '@/design-system/primitives'
 import { AdsLink } from '../../_frame'
-import { stopChange, type Stopped } from '../../_parts/stopChange'
+import { stopAll } from '../../_parts/press'
+import type { Stopped } from '../../_parts/stopChange'
 import { secondsLeft, stopSays, wayBackSays, type Queued } from '../../_parts/stopTime'
 import { emitAdsChange } from '../_shared/adsBus'
 import { currencySymbol } from '../bid/_shared/format'
@@ -73,12 +74,13 @@ export function useAsks(lines: readonly AskLine[] | null, after: () => void, cal
   const stop = async () => {
     if (!decided) return
     setBusy('Stopping…')
-    const next = { ...decided.results }
+    const next = { ...decided.results }, stops = await stopAll(queueOf(decided), calls.stop)
     for (const l of decided.lines) {
       const queue = next[l.id]?.queue
       if (!queue?.length) continue
-      const said = await Promise.all(queue.map((q) => (calls.stop ?? stopChange)(q.queueId))), late = said.find((x) => !x.ok)
-      next[l.id] = late ? { ok: true, words: `On its way. ${late.words}` } : { ok: true, words: STOPPED }
+      const late = queue.map((q) => stops.get(q.queueId)!).find((x) => !x.ok)
+      // Nexus could not decide it: "Stop" stays.
+      next[l.id] = late ? { ok: true, words: `On its way. ${late.words}`, ...(late.again ? { queue } : {}) } : { ok: true, words: STOPPED }
     }
     setDecided({ ...decided, results: next }); setUndoable(undoable && Object.values(next).some((r) => r.ok && r.words !== STOPPED)); setBusy(null); tell(true)
   }

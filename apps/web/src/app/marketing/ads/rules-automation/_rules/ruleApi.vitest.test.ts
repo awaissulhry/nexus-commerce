@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { backToMode, decideAsks, withdrawApproval } from './ruleApi'
+import { setSendAnywayAsker } from '../../_shared/sendAnyway'
 import { queueOfYes } from './waitingModel'
 
 const urls: string[] = []
@@ -16,11 +17,32 @@ describe('a yes to many: what became of each', () => {
     const bodies: unknown[] = []
     vi.stubGlobal('fetch', vi.fn(async (_u: string, i?: RequestInit) => { bodies.push(JSON.parse(String(i?.body))); return new Response(JSON.stringify({ ok: true, results: [] }), { status: 200 }) }))
     await decideAsks([{ id: 'a', kind: 'apply' }]); await decideAsks([{ id: 'a', kind: 'dismiss' }])
-    expect(bodies).toEqual([{ ops: [{ id: 'a', kind: 'apply' }], stopWindow: 'person' }, { ops: [{ id: 'a', kind: 'dismiss' }] }])
+    expect(bodies).toEqual([{ ops: [{ id: 'a', kind: 'apply' }], stopWindow: 'person', pressId: expect.any(String) }, { ops: [{ id: 'a', kind: 'dismiss' }] }])
     const now = Date.parse('2026-05-10T12:00:00Z'), until = '2026-05-10T12:00:20Z'
     expect(queueOfYes({ id: 'a', kind: 'apply', ok: true, queued: [{ outboundQueueId: 'q1', stopUntil: until }, { outboundQueueId: 'q2', stopUntil: null }] }, now)).toEqual([{ queueId: 'q1', stopAt: now + 20_000 }])
     // A server that does not know it yet names nothing: "Take back" works, "Stop" is not offered.
     expect(queueOfYes({ id: 'a', kind: 'apply', ok: true }, now)).toEqual([])
+  })
+  it('many yeses are one press: every line is stopped by its id; one that was stopped while it was sent did not go', async () => {
+    const until = new Date(Date.now() + 15_000).toISOString(), lines = ['a', 'b'].map((id) => ({ id, kind: 'apply', ok: true, queued: [{ outboundQueueId: `q-${id}`, stopUntil: until }], stopUntil: until }))
+    stub([200, { ok: true, results: lines, pressId: 'p1', stopUntil: until }])
+    const out = await decideAsks([{ id: 'a', kind: 'apply' }, { id: 'b', kind: 'apply' }])
+    expect(out.ok && out.results.flatMap((r) => queueOfYes(r))).toMatchObject([{ queueId: 'q-a', pressId: 'p1' }, { queueId: 'q-b', pressId: 'p1' }])
+    stub([200, { ok: true, results: lines, pressId: 'p1', stopped: true, stopUntil: null }])
+    expect(await decideAsks([{ id: 'a', kind: 'apply' }, { id: 'b', kind: 'apply' }])).toMatchObject({ results: [{ id: 'a', ok: false, error: 'Stopped. Nothing was sent' }, { id: 'b', ok: false }] })
+  })
+  it('a number of your own past a limit of your own: asks first, then sends only that one again, as a new press', async () => {
+    const bodies: Array<{ ops: unknown[]; pressId?: string; confirmOwnLimits?: boolean }> = [], limits = [{ limit: 'bid', reason: 'over your highest bid of 2.00' }]
+    const answers = [{ ok: false, results: [{ id: 'a', kind: 'apply', ok: true }, { id: 'b', kind: 'apply', ok: false, error: 'It waits for you', needsConfirmation: { limits } }] }, { ok: true, results: [{ id: 'b', kind: 'apply', ok: true }] }]
+    const catchAll = () => { let n = 0; bodies.length = 0; vi.stubGlobal('fetch', vi.fn(async (_u: string, i?: RequestInit) => { bodies.push(JSON.parse(String(i?.body))); return new Response(JSON.stringify(answers[n++]), { status: 200 }) })) }
+    const ops = [{ id: 'a', kind: 'apply' as const }, { id: 'b', kind: 'apply' as const, resultBidCents: 250 }], seen: unknown[] = []
+    catchAll(); setSendAnywayAsker(async (x) => { seen.push(x); return true })
+    expect(await decideAsks(ops)).toMatchObject({ results: [{ id: 'a', ok: true }, { id: 'b', ok: true }] })
+    expect(seen).toEqual([{ changes: 1, limits }]); expect(bodies[1]).toMatchObject({ ops: [ops[1]], confirmOwnLimits: true })
+    expect(bodies[1]!.pressId).not.toBe(bodies[0]!.pressId)
+    catchAll(); setSendAnywayAsker(async () => false)
+    expect(await decideAsks(ops)).toMatchObject({ results: [{ id: 'a', ok: true }, { id: 'b', ok: false, error: expect.stringContaining('over your highest bid of 2.00') }] })
+    expect(bodies).toHaveLength(1); setSendAnywayAsker(null)
   })
   it('a refusal of the whole request keeps its own words', async () => {
     stub([403, { error: 'Not for you' }])

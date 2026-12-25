@@ -13,7 +13,8 @@ import { ArrowDown, ArrowUp, Equal, ShoppingCart } from 'lucide-react'
 import { Field } from '@/design-system/components'
 import { ReviewChangesModal, type ReviewChange, type ReviewConflict, type ReviewResult, type ReviewState } from '@/design-system/patterns'
 import { Input, SegmentedControl } from '@/design-system/primitives'
-import { stopChange, useStopClock } from '../../../_parts/stopChange'
+import { stopAll } from '../../../_parts/press'
+import { useStopClock } from '../../../_parts/stopChange'
 import { BRAIN_SECONDS, HELD, type Queued } from '../../../_parts/stopTime'
 import { emitAdsChange } from '../../_shared/adsBus'
 import { currencySymbol, money, moneyText, relWords } from '../_shared/format'
@@ -105,12 +106,13 @@ function ChangeBids({ rows: r0, how, ideaOf, onChanged, onClose }: { rows: BidGr
   const undo = async (how: 'stopped' | 'back') => {
     if (undoing) return
     setUndoing(true)
-    const said: Results = {}, over: string[] = [], late: string[] = []
+    const said: Results = {}, over: string[] = [], late: string[] = [], stops = how === 'stopped' ? await stopAll(went.flatMap((w) => w.queue ?? [])) : null
     for (const w of went) {
       if (how === 'stopped' && w.queue) {
-        const x = await stopChange(w.queue.queueId)
+        const x = stops!.get(w.queue.queueId)!
         said[w.id] = x.ok ? { ok: true, words: x.words, verb: 'stopped' } : { ok: true, words: `On its way. ${x.words}`, verb: 'sent' }
-        ;(x.ok ? over : late).push(w.id)
+        // Nexus could not decide it: "Stop" stays, it can be pressed again.
+        if (!x.again) (x.ok ? over : late).push(w.id)
       } else if (w.log && (how === 'back' || w.kept)) {
         const u = await undoChange(w.log)
         said[w.id] = { ok: u.ok, words: u.ok ? 'Taken back' : u.reason ?? 'Not taken back', verb: 'taken back' }
@@ -123,7 +125,7 @@ function ChangeBids({ rows: r0, how, ideaOf, onChanged, onClose }: { rows: BidGr
     if (again.length) for (const [id, x] of Object.entries(await setKeywordModes(again.map((targetId) => ({ targetId, mode: 'AUTO' }))))) if (!x.ok) said[id] = { ...said[id]!, words: `${said[id]!.words}. It is still “Only you”: ${x.words}` }
     // What came too late to be stopped can go back now; what was asked to go back is asked once.
     setWent((all) => (how === 'back' ? [] : all.filter((w) => !over.includes(w.id)).map((w) => (late.includes(w.id) ? { ...w, queue: undefined } : w))))
-    setUndoing(false); setUndone(how); setState((s) => (s.phase === 'done' ? { phase: 'done', results: { ...s.results, ...said } } : s)); await onChanged()
+    setUndoing(false); setUndone(over.length || late.length || how === 'back' ? how : null); setState((s) => (s.phase === 'done' ? { phase: 'done', results: { ...s.results, ...said } } : s)); await onChanged()
   }
 
   const done = state.phase === 'done' ? state.results : null, currencies = currenciesOf(rows), mixed = currencies.length > 1, mark = currencies.map(currencySymbol).join('/') || '€', locked = state.phase === 'saving' || !!done, set = (n: Partial<ChangeDraft>) => { if (!locked) setD({ ...d, ...n }) }
