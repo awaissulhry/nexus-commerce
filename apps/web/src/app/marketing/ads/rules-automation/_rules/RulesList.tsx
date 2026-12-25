@@ -44,7 +44,7 @@ function ModeWithNote(p: ICellRendererParams<RuleLine> & ModeCellParams<RuleLine
   if (!l) return null
   const card = !p.api, note = l.pending ? null : l.row.archived ? { text: 'Archived', why: 'It does nothing. You can bring it back.', less: false } : p.note(l.row)
   if (!note && !card) return <ModeCell {...p} />
-  return <span className="ads-b-mode" data-card={card}>{card ? <span>{MODE_WORD[l.mode.set]}</span> : <ModeCell {...p} />}{note && <Tooltip label={note.why} portal><em tabIndex={-1} data-low={note.less}>{!l.row.archived && <ShieldAlert size={11} aria-hidden />}<span>{note.text}</span></em></Tooltip>}</span>
+  return <span className="ads-b-mode" data-card={card}>{card ? <span>{MODE_WORD[l.mode.set]}</span> : <ModeCell {...p} />}{note && <Tooltip label={`${note.text.replace(/\.$/, '')}. ${note.why}`} portal><em tabIndex={-1} data-low={note.less}>{!l.row.archived && <ShieldAlert size={11} aria-hidden />}<span>{note.text}</span></em></Tooltip>}</span>
 }
 export const Change = ({ v, good, unit = '' }: { v: number; good: boolean | null; unit?: string }) => <span className="ads-b-chg" data-good={good ?? undefined}>{v > 0 ? <ArrowUpRight size={12} aria-hidden /> : <ArrowDownRight size={12} aria-hidden />}{v > 0 ? '+' : '−'}{Math.abs(v)}{unit}</span>
 

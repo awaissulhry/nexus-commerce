@@ -189,7 +189,7 @@ function WhatIf({ row: r, want, onWant, onGoal }: { row: KeywordRow; want: strin
   return (
     <div className="ads-col ads-gap">
       <p className="ads-sub">Ask the Brain: which bid fits another ACoS? It only answers. Nothing is changed.</p>
-      <div className="ads-row"><span className="ads-b-val"><Input className="ads-b-own" suffix="%" inputMode="decimal" value={want} onChange={(e) => onWant(e.target.value)} aria-label="ACoS" /></span>{USUAL.map(String).map((v) => <Button key={v} size="sm" active={want === v} onClick={() => onWant(v)}>{v}%</Button>)}</div>
+      <div className="ads-row"><span className="ads-b-val"><Input className="ads-b-own" suffix="%" inputMode="decimal" maxLength={5} value={want} onChange={(e) => onWant(e.target.value)} aria-label="ACoS" /></span>{USUAL.map(String).map((v) => <Button key={v} size="sm" active={want === v} onClick={() => onWant(v)}>{v}%</Button>)}</div>
       {error && <NotRead what="The answer of the Brain" onRetry={() => { if (w !== null) void ask(w) }}>{error}</NotRead>}
       {w === null ? <p className="ads-sub">Write an ACoS from 1 to 500%.</p> : !known ? (busy || !error) && <Lines /> : d && <>
         <Big a="Now" from={moneyText(bid, c)} b={`For an ACoS of ${w}%`} to={moneyText(d.whatIfCents, c)}>{typeof d.whatIfCents !== 'number' || bid === null ? 'Bids are hidden for you.' : d.whatIfCents > bid ? 'The Brain would go up. More buyers see you, and each sale may cost more.' : d.whatIfCents < bid ? 'The Brain would go down. You pay less for a click, and fewer buyers see you.' : 'The Brain would not change it.'}{layerTag(d.whatIfLayer) && ` What decides: ${layerTag(d.whatIfLayer)!.toLowerCase()}.`}</Big>
