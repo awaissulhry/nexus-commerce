@@ -11,6 +11,7 @@ import prisma from '../../../db.js'
 import { personBidTargetIds } from '../bid-grid.service.js'
 import { authorOf, resolveBidOwner, type AuthorNames, type BidOwnerKind } from '../bid-owner.js'
 import { loadOwnerFacts, type TargetRow } from '../bid-rows.service.js'
+import { isLifting, isStopped } from '../normal-bid.js'
 import type { Narrowed } from './line-sql.js'
 
 const KIND: Record<BidOwnerKind, AdsManagerSetter> = { BRAIN: 'brain', RULE: 'rule', PLAN: 'plan', PERSON: 'person', ENGINE: 'engine', NONE: 'nobody' }
@@ -152,9 +153,24 @@ export async function whoSets(kinds: readonly AdsManagerSetter[], level: string,
 
 // ── Who holds the bids low ───────────────────────────────────────────────────────────────────────────────────────────
 
-export interface LowMark { id: string; at: Date; by: string | null; floorCents: number | null }
+export interface LowMark { id: string; at: Date; by: string | null; floorCents: number | null; goingBack?: true }
 
-/** Since when a stop holds the bids low, and who made it. */
+/** A stop's columns on a campaign or an ad group, for a select. */
+export const STOP = { bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true, bidsGiveBackAt: true, bidsGiveBackBy: true } as const
+type Stop = { bidsSuppressedAt: Date | null; bidsSuppressedBy: string | null; bidsSuppressedFloorCents: number | null; bidsGiveBackAt: Date | null; bidsGiveBackBy: string | null }
+/**
+ * The stop that holds a line: the ad group's own, else the campaign's; with none in force, the one that is over and whose bids
+ * are still on their way back (`nowCents`: the line's own bid while it is low). Asked only for a line that the list counts as
+ * low (`SqlLine.low`).
+ */
+export const stopOf = (id: string, nowCents: number | null, ...stops: Array<Stop | null | undefined>): LowMark[] => {
+  const s = stops.find((x) => x && isStopped(x))
+  if (s) return [{ id, at: s.bidsSuppressedAt!, by: s.bidsSuppressedBy, floorCents: s.bidsSuppressedFloorCents }]
+  const over = stops.find((x) => x && isLifting(x))
+  return over ? [{ id, at: over.bidsGiveBackAt!, by: over.bidsGiveBackBy, floorCents: nowCents, goingBack: true }] : []
+}
+
+/** Since when a stop holds the bids low, and who made it; or since when it is over, and who ended it (`goingBack`). */
 export async function lowOf(marks: LowMark[]): Promise<Map<string, AdsManagerLow>> {
   if (!marks.length) return new Map()
   const ids = [...new Set(marks.flatMap((m) => (m.by ? [m.by.replace(/^(automation:)+/, '').replace(/^(rank-defend|rank-plan|dayparting|autopilot|rule)-/, '')] : [])))]
@@ -170,6 +186,6 @@ export async function lowOf(marks: LowMark[]): Promise<Map<string, AdsManagerLow
   }
   return new Map(marks.map((m) => {
     const { kind, name } = named(authorOf(m.by, names))
-    return [m.id, { since: m.at.toISOString(), by: { kind, name }, floorCents: m.floorCents }]
+    return [m.id, { since: m.at.toISOString(), by: { kind, name }, floorCents: m.floorCents, ...(m.goingBack ? { goingBack: true as const } : {}) }]
   }))
 }

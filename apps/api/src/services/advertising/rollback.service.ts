@@ -905,10 +905,7 @@ export async function rollbackByChangeSetId(args: {
     if (r.ok && !r.skipped) {
       out.reversed += 1
       out.details.push({ ...base, outcome: 'REVERSED' })
-      await prisma.advertisingActionLog.update({
-        where: { id: log.id },
-        data: { rolledBackAt: new Date(), rollbackReason: args.reason },
-      })
+      await markUndone(log.id, args.reason)
     } else if (r.skipped) {
       out.skipped += 1
       out.details.push({ ...base, outcome: 'SKIPPED', reason: r.reason })
@@ -919,7 +916,30 @@ export async function rollbackByChangeSetId(args: {
     }
   }
   noteChangedSince(out, logs.length)
+  await noteFailed(out, logs.length)
   return noteNothingToUndo(out, out.details.find((d) => d.outcome === 'SKIPPED')?.reason)
+}
+
+/**
+ * One line of an Undo is put back: its row says so. Its own write is queued already, so a row that cannot be marked now never
+ * stops the lines after it; the next Undo of the set finds its value back and puts nothing on top.
+ */
+const markUndone = (id: string, reason: string) => prisma.advertisingActionLog.update({ where: { id }, data: { rolledBackAt: new Date(), rollbackReason: reason } })
+  .catch((err: unknown) => logger.warn('[rollback] a line was put back, but its row could not be marked', { actionLogId: id, error: err instanceof Error ? err.message : String(err) }))
+
+/** Which lines of an Undo could not be put back, by name and with the reason: "2 of 9 changes not undone: "kw one": not sent: …". */
+async function noteFailed(out: RollbackOutcome, total: number): Promise<void> {
+  const failed = out.details.filter((d) => d.outcome === 'FAILED')
+  if (!failed.length) return
+  const of = (type: string) => failed.filter((d) => d.entityType === type).map((d) => d.entityId)
+  const names = new Map<string, string>()
+  try {
+    for (const t of of('AD_TARGET').length ? await prisma.adTarget.findMany({ where: { id: { in: of('AD_TARGET') } }, select: { id: true, expressionValue: true } }) : []) names.set(t.id, `"${t.expressionValue}"`)
+    for (const g of of('AD_GROUP').length ? await prisma.adGroup.findMany({ where: { id: { in: of('AD_GROUP') } }, select: { id: true, name: true } }) : []) names.set(g.id, `ad group "${g.name}"`)
+    for (const c of of('CAMPAIGN').length ? await prisma.campaign.findMany({ where: { id: { in: of('CAMPAIGN') } }, select: { id: true, name: true } }) : []) names.set(c.id, `campaign "${c.name}"`)
+  } catch { /* without names: the ids below */ }
+  const words = failed.slice(0, 3).map((d) => `${names.get(d.entityId) ?? `${d.entityType} ${d.entityId}`}: ${d.reason ?? 'refused'}`)
+  out.reason = [out.reason, `${failed.length} of ${total} changes not undone — ${words.join('; ')}${failed.length > 3 ? `; and ${failed.length - 3} more` : ''}. Undo again to put back what is left.`].filter(Boolean).join(' ')
 }
 
 /**
@@ -1051,10 +1071,7 @@ export async function rollbackByExecutionId(args: {
         entityId: log.entityId,
         outcome: 'REVERSED',
       })
-      await prisma.advertisingActionLog.update({
-        where: { id: log.id },
-        data: { rolledBackAt: new Date(), rollbackReason: args.reason },
-      })
+      await markUndone(log.id, args.reason)
     } else if (r.skipped) {
       out.skipped += 1
       out.details.push({
@@ -1085,5 +1102,6 @@ export async function rollbackByExecutionId(args: {
   }
 
   noteChangedSince(out, logs.length)
+  await noteFailed(out, logs.length)
   return noteNothingToUndo(out, out.details.find((d) => d.outcome === 'SKIPPED')?.reason)
 }

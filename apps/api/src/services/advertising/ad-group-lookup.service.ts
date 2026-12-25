@@ -18,7 +18,7 @@ export async function adGroupForChange(id: string) {
   return prisma.adGroup.findFirst({
     where: { id },
     select: {
-      id: true, name: true, status: true, defaultBidCents: true, externalAdGroupId: true, orphanedAt: true, suppressedFromBidCents: true,
+      id: true, name: true, status: true, defaultBidCents: true, externalAdGroupId: true, orphanedAt: true, suppressedFromBidCents: true, baseBidFromCents: true,
       bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true, campaignId: true, campaign: { select: AD_GROUP_CAMPAIGN_SELECT },
     },
   })

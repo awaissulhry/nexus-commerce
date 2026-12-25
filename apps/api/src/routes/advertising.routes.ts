@@ -806,18 +806,19 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       return { error: `moving €${(cents / 100).toFixed(2)} would take “${from.name}” below Amazon's €1 floor (it holds €${(fromCents / 100).toFixed(2)})` }
     }
     const actor = actorFromHeaders(request.headers as Record<string, unknown>)
-    const { updateCampaignWithSync } = await import('../services/advertising/ads-mutation.service.js')
+    const { orNotSent, updateCampaignWithSync } = await import('../services/advertising/ads-mutation.service.js')
     const reason = (leg: string) => `budget transfer €${(cents / 100).toFixed(2)}/day: “${from.name}” → “${to.name}” (${leg})`
-    const cut = await updateCampaignWithSync({ campaignId: from.id, patch: { dailyBudget: (fromCents - cents) / 100 }, actor, reason: reason('source cut') } as never)
+    // A leg the database could not save is a refused one: thrown past here, the cut stood alone.
+    const cut = await orNotSent(updateCampaignWithSync({ campaignId: from.id, patch: { dailyBudget: (fromCents - cents) / 100 }, actor, reason: reason('source cut') } as never))
     if ((cut as { ok?: boolean }).ok === false) {
       reply.code(422)
       return { ok: false, stage: 'cut', error: (cut as { error?: string }).error ?? 'the source cut was refused; nothing moved' }
     }
-    const raise = await updateCampaignWithSync({ campaignId: to.id, patch: { dailyBudget: (toCents + cents) / 100 }, actor, reason: reason('destination raise') } as never)
+    const raise = await orNotSent(updateCampaignWithSync({ campaignId: to.id, patch: { dailyBudget: (toCents + cents) / 100 }, actor, reason: reason('destination raise') } as never))
     if ((raise as { ok?: boolean }).ok === false) {
       // Compensate: put the source back. If even that fails, say so loudly — a half-transfer the
       // response hides is worse than one it names.
-      const undo = await updateCampaignWithSync({ campaignId: from.id, patch: { dailyBudget: fromCents / 100 }, actor, reason: reason('compensation — destination refused') } as never)
+      const undo = await orNotSent(updateCampaignWithSync({ campaignId: from.id, patch: { dailyBudget: fromCents / 100 }, actor, reason: reason('compensation — destination refused') } as never))
       reply.code(422)
       return {
         ok: false, stage: 'raise',

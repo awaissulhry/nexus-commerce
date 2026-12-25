@@ -28,6 +28,7 @@ import { logger } from '../../../utils/logger.js'
 import { strategyMarket } from '../ads-strategy/bids.js'
 import { ownerBrakes } from '../brain/owner-brakes.js'
 import { UNLOWERED_LAYERS } from './decide.js'
+import { STILL_THERE } from '../low-bid-memory.js'
 import { STOP_HOLD_KIND } from './facts.js'
 import { brainLiveCeiling } from './live.js'
 import { bidBrainMode } from './shadow.js'
@@ -125,8 +126,9 @@ export async function flooredNow(campaignId: string): Promise<string | null> {
   const [campaign, flooredGroups, flooredTargets, stops] = await Promise.all([
     prisma.campaign.findFirst({ where: { id: campaignId }, select: { bidsSuppressedAt: true, bidsSuppressedBy: true } }),
     // An ad group's default bid still on its way back from a stop too: the brain never writes one, so nobody would.
-    prisma.adGroup.count({ where: { campaignId, OR: [{ bidsSuppressedAt: { not: null } }, { suppressedFromBidCents: { not: null } }] } }),
-    prisma.adTarget.count({ where: { adGroup: { campaignId }, suppressedFromBidCents: { not: null }, retiredAt: null } }),
+    // Not one that is archived or gone from Amazon: its bid never comes back, and its memory would keep the campaign out for ever.
+    prisma.adGroup.count({ where: { campaignId, OR: [{ bidsSuppressedAt: { not: null } }, { suppressedFromBidCents: { not: null }, ...STILL_THERE }] } }),
+    prisma.adTarget.count({ where: { adGroup: { campaignId, ...STILL_THERE }, suppressedFromBidCents: { not: null }, retiredAt: null, ...STILL_THERE } }),
     prisma.bidHold.findMany({ where: { campaignId, targetId: null, kind: STOP_HOLD_KIND, endedAt: null }, select: { by: true }, orderBy: { createdAt: 'asc' } }),
   ])
   if (!campaign?.bidsSuppressedAt && !flooredGroups && !flooredTargets && !stops.length) return null
@@ -396,7 +398,7 @@ export async function floorsWithoutMemory(campaignId: string): Promise<number> {
      WHERE ((last.layer IN ('stop', 'stock', 'phase', 'min_bid_hour', 'intraday') AND t."bidCents" <= last."decidedCents")
             -- a give-back still waiting (refused at the gate): the keyword sits at the floor it left
             OR (last.layer = 'restore' AND t."bidCents" <= last."currentCents"))
-       AND t."retiredAt" IS NULL
+       AND t."retiredAt" IS NULL AND t."status" <> 'ARCHIVED' AND t."orphanedAt" IS NULL -- nothing gives such a bid back, brain or not
        AND (t."suppressedFromBidCents" IS NULL OR (c."bidsSuppressedAt" IS NULL AND g."bidsSuppressedAt" IS NULL))`)
   return rows[0]?.n ?? 0
 }

@@ -47,6 +47,7 @@ import { logger } from '../../utils/logger.js'
 import { allowChange, engineGuardNote, nothingHeld, openEngineGuard, type EngineGuardReport } from './ads-engine-guard.js'
 import { brainOwnedCampaignIds } from './bid-brain/live.js'
 import { sqpWeekEnd } from './keyword-rank-feed.service.js'
+import { heldLowSql } from './normal-bid.js'
 
 export type CoverageEngineMode = 'off' | 'observe' | 'auto'
 
@@ -337,7 +338,7 @@ export async function runCoverageEngineOnce(opts: { previewSetId?: string } = {}
         spend_c: bigint; sales_c: bigint; impressions: bigint
       }[]>(`
         SELECT t.id, c.id AS campaign_id, COALESCE(t."bidCents", 0) AS bid,
-               BOOL_OR(c."bidsSuppressedAt" IS NOT NULL OR g."bidsSuppressedAt" IS NOT NULL OR t."bidCents" < t."suppressedFromBidCents") AS held_low,
+               BOOL_OR(c."bidsSuppressedAt" IS NOT NULL OR g."bidsSuppressedAt" IS NOT NULL OR ${heldLowSql('t')}) AS held_low,
                COALESCE(SUM(d."costMicros")/10000, 0) AS spend_c,
                COALESCE(SUM(d."sales7dCents"), 0) AS sales_c,
                COALESCE(SUM(d.impressions), 0) AS impressions

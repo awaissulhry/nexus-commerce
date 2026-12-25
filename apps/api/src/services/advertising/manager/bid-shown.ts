@@ -1,7 +1,7 @@
 /**
  * The one place where the Ad Manager's lists learn what a row's NORMAL bid is. The answer itself is `normal-bid.ts`, the
- * same for every engine, export and screen; nothing here decides it. `beingLifted` is not said yet: its column comes with
- * the way back of the low bids.
+ * same for every engine, export and screen; nothing here decides it. That a stop is over and its bids are still on their way
+ * back is not the bid's to say: `low.goingBack` on the line does (below.ts, campaigns.ts).
  */
 import type { AdsManagerBid } from '@nexus/shared/ads-manager'
 import { normalBidSql, shownBid } from '../normal-bid.js'

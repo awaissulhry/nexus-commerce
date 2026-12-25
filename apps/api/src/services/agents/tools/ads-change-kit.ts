@@ -318,7 +318,13 @@ export interface BidStep {
  * Engines, rules and schedules are untouched: the mutation layer steps them as always. Pure.
  */
 export function bidStepOf(input: {
+  /** The bid in force: what a run by rule steps from. */
   currentCents: number
+  /**
+   * The normal bid (normal-bid.ts), where a stop or an hour with bids of its own changed the bid in force: what a person sets,
+   * and so what their change is counted from, as the mutation layer counts it. Absent: the bid in force.
+   */
+  normalCents?: number
   wantedCents: number
   dynamicBidding: unknown
   strategy?: StrategyBidLimits | null
@@ -328,17 +334,19 @@ export function bidStepOf(input: {
 }): BidStep {
   const step = stepClamp(input.currentCents, input.wantedCents, input.dynamicBidding, input.strategy)
   const base = { personCents: input.wantedCents, ruleCents: step.cents, step }
+  const from = input.normalCents ?? input.currentCents
+  const own = from === input.currentCents ? step : stepClamp(from, input.wantedCents, input.dynamicBidding, input.strategy)
   // Not stepped (no largest change, or inside it, or a step that ends on the band's edge anyway): nothing to warn about.
-  if (step.cents === input.wantedCents || step.pct == null) return { ...base, past: null }
-  const moves = Math.round((Math.abs(input.wantedCents - input.currentCents) / input.currentCents) * 10000) / 100
+  if (own.cents === input.wantedCents || own.pct == null) return { ...base, past: null }
+  const moves = Math.round((Math.abs(input.wantedCents - from) / from) * 10000) / 100
   // The strategy row without its version: the warning is compared at approval (reach is material), and a save of the
   // strategy that keeps the number must not make every waiting request stale. The write's evidence keeps the version.
-  const whose = step.by === 'strategy' && input.strategy?.maxChangePct ? strategyWords(input.strategy.maxChangePct.source, { version: false }) : 'the campaign\'s own max-change guardrail'
+  const whose = own.by === 'strategy' && input.strategy?.maxChangePct ? strategyWords(input.strategy.maxChangePct.source, { version: false }) : 'the campaign\'s own max-change guardrail'
   return {
     ...base,
     past: {
       limit: BID_STEP_LIMIT,
-      reason: `${input.label} moves ${moves} % (${amountLabel(input.currentCents, input.currency)} → ${amountLabel(input.wantedCents, input.currency)}), more than the largest bid change ${step.pct} % (${whose}); run by the business's rule instead it moves only to ${amountLabel(step.cents, input.currency)}`,
+      reason: `${input.label} moves ${moves} % (${amountLabel(from, input.currency)} → ${amountLabel(input.wantedCents, input.currency)}), more than the largest bid change ${own.pct} % (${whose}); run by the business's rule instead it moves only to ${amountLabel(step.cents, input.currency)}`,
     },
   }
 }
