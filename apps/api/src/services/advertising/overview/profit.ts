@@ -33,7 +33,9 @@ export async function overviewProfit(q: WindowQuery & ChoiceQuery): Promise<AdsO
 }
 
 export interface DaysQuery extends WindowQuery, ChoiceQuery { q?: string; cost: AdsOverviewCost; product?: string[]; sort: AdsOverviewDaySort; dir: 'asc' | 'desc'; page: number; size: number }
-const FEES = 'd."referralFeesCents" + d."fbaFulfillmentFeesCents" + d."fbaStorageFeesCents" + d."returnsRefundsCents" + d."otherFeesCents"'
+export const FEES = 'd."referralFeesCents" + d."fbaFulfillmentFeesCents" + d."fbaStorageFeesCents" + d."returnsRefundsCents" + d."otherFeesCents"'
+/** What a line leaves after its ads, by the rule of the tile (places/amazon.ts): the stored profit leaves storage and other fees out. Null while the product cost is not known. */
+export const LEFT = `CASE WHEN d."trueProfitCents" IS NOT NULL THEN d."grossRevenueCents" - d."cogsCents" - (${FEES}) - d."advertisingSpendCents" END`
 const ORDER: Record<AdsOverviewDaySort, string> = { date: 'date', units: 'units', sales: 'sales', product: 'cost', fees: 'fees', ads: 'ads', profit: 'profit', margin: 'margin' }
 interface DbDay { id: string; day: string; market: string; units: number; sales: number; cost: number; fees: number; ads: number; profit: number | null; margin: number | null; fee: boolean | null; ship: boolean | null; est: boolean | null; pid: string; name: string; sku: string; family: string; img: string | null; n: number }
 interface DbSum { market: string; lines: number; units: number; sales: number; cost: number; fees: number; ads: number; profit: number | null; knownsales: number; unknown: number }
@@ -46,8 +48,8 @@ export async function overviewDays(q: DaysQuery): Promise<AdsOverviewDays> {
   if (q.product?.length) where.push(`(f.family = ANY(${put(q.product)}::text[]) OR d."productId" = ANY($${values.length}::text[]))`)
   if (q.cost !== 'all') where.push(`d."trueProfitCents" IS ${q.cost === 'known' ? 'NOT ' : ''}NULL`)
   const lines = `WITH ${FAMILIES}, x AS MATERIALIZED (
-    SELECT d.id, d.date, d.marketplace AS market, d."unitsSold" AS units, d."grossRevenueCents"::float8 AS sales, d."cogsCents"::float8 AS cost, (${FEES})::float8 AS fees, d."advertisingSpendCents"::float8 AS ads, d."trueProfitCents"::float8 AS profit,
-           CASE WHEN d."trueProfitCents" IS NOT NULL AND d."grossRevenueCents" > 0 THEN d."trueProfitCents"::float8 / d."grossRevenueCents" * 100 END AS margin,
+    SELECT d.id, d.date, d.marketplace AS market, d."unitsSold" AS units, d."grossRevenueCents"::float8 AS sales, d."cogsCents"::float8 AS cost, (${FEES})::float8 AS fees, d."advertisingSpendCents"::float8 AS ads, (${LEFT})::float8 AS profit,
+           CASE WHEN d."grossRevenueCents" > 0 THEN (${LEFT})::float8 / d."grossRevenueCents" * 100 END AS margin,
            (d.coverage->>'hasReferralFee')::boolean AS fee, (d.coverage->>'hasFbaFee')::boolean AS ship, (d.coverage->>'costEstimated')::boolean AS est, p.id AS pid, p.name, p.sku, COALESCE(f.family, p.id) AS family
       FROM "ProductProfitDaily" d JOIN "Product" p ON p.id = d."productId" LEFT JOIN fam f ON f.id = d."productId"
      WHERE d.marketplace = ANY($1::text[]) AND d.date BETWEEN $2::date AND $3::date${where.map((w) => ` AND ${w}`).join('')})`

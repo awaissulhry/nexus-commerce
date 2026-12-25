@@ -67,7 +67,7 @@ beforeAll(async () => {
     // Italy sold 100.00 of the small lamp on the 18th, and on the 19th 100.00 of it and 25.00 of the large one, whose cost nobody knows.
     const sold = async (id: string, date: string, units: number, gross: number, cost: number, ads: number, known = true) => {
       await c.dailySalesAggregate.create({ data: { sku: id.toUpperCase(), channel: 'AMAZON', marketplace: 'IT', day: day(date), unitsSold: units, grossRevenue: String(gross / 100), ordersCount: units } })
-      await c.productProfitDaily.create({ data: { productId: id, marketplace: 'IT', date: day(date), unitsSold: units, grossRevenueCents: gross, cogsCents: cost, referralFeesCents: gross / 10, advertisingSpendCents: ads, trueProfitCents: known ? gross - cost - gross / 10 - ads : null, coverage: { hasCostPrice: known, hasReferralFee: true, hasFbaFee: false } } })
+      await c.productProfitDaily.create({ data: { productId: id, marketplace: 'IT', date: day(date), unitsSold: units, grossRevenueCents: gross, cogsCents: cost, referralFeesCents: gross / 10, advertisingSpendCents: ads, /* What is stored is not what is shown: the page counts it itself. */ trueProfitCents: known ? 1 : null, coverage: { hasCostPrice: known, hasReferralFee: true, hasFbaFee: false } } })
     }
     await sold('lamp-s', '2026-03-18', 2, 10_000, 4_000, 200); await sold('lamp-s', '2026-03-19', 2, 10_000, 4_000, 500); await sold('lamp-l', '2026-03-19', 1, 2_500, 0, 0, false)
 

@@ -127,7 +127,7 @@ async function monthAlerts(limits: Limits, now: Date): Promise<Alert[]> {
   const bm = await analyzeBudgetManager({ now }), out: Alert[] = []
   for (const r of bm.rows) {
     if (r.spendCents == null || r.tag || !r.monthlyBudgetCents) continue
-    const done = r.daily.slice(0, bm.elapsedDays).reduce((n, v) => n + v, 0), ends = monthEnds({ budgetCents: r.monthlyBudgetCents, spentCents: done, daysDone: bm.elapsedDays, daysInMonth: bm.daysInMonth, overPct: limitOf(limits, 'month_budget') })
+    const daily = r.daily.slice(0, bm.elapsedDays), done = daily.reduce((n, v) => n + v, 0), ends = monthEnds({ budgetCents: r.monthlyBudgetCents, daily, daysInMonth: bm.daysInMonth, overPct: limitOf(limits, 'month_budget') })
     if (!ends) continue
     const campaigns = await prisma.campaign.findMany({ where: { marketplace: r.marketplace, status: 'ENABLED', liveBidWritesEnabled: true, dailyBudget: { gt: 1 } }, select: { id: true, name: true, dailyBudget: true, minBudgetCents: true, dailyBudgetCurrency: true }, orderBy: { dailyBudget: 'desc' }, take: 300 })
     const down = campaigns.map((c) => { const b = Math.round(Number(c.dailyBudget) * 100); return line(c.id, c.name, { id: c.id, name: c.name }, money(b), money(Math.min(b, Math.max(c.minBudgetCents ?? 100, 100, Math.round(b * 0.7))))) }).filter((l) => l.now!.v !== l.next!.v), need = Math.ceil((r.monthlyBudgetCents + ends.missingCents) / 100) * 100

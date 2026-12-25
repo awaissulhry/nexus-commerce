@@ -49,9 +49,9 @@ describe('what a repair would write', () => {
     expect([tooDear(k, 0.3), tooDear({ ...k, clicks: 9 }, 0.3), tooDear({ ...k, bidCents: 5 }, 0.3), tooDear({ ...k, salesCents: 4000 }, 0.3)]).toEqual([true, false, false, false])
   })
   it('the money of a month: the day it ends, and what is missing', () => {
-    expect(monthEnds({ budgetCents: 30_000, spentCents: 20_000, daysDone: 10, daysInMonth: 30, overPct: 0 })).toEqual({ day: 16, missingCents: 30_000, perDayCents: 2000 })
-    expect(monthEnds({ budgetCents: 30_000, spentCents: 10_000, daysDone: 10, daysInMonth: 30, overPct: 0 })).toBeNull()
-    expect(monthEnds({ budgetCents: 0, spentCents: 10_000, daysDone: 10, daysInMonth: 30, overPct: 0 })).toBeNull()
+    expect(monthEnds({ budgetCents: 30_000, daily: Array(10).fill(2_000), daysInMonth: 30, overPct: 0 })).toEqual({ day: 15, missingCents: 30_000, perDayCents: 2000 })
+    expect(monthEnds({ budgetCents: 30_000, daily: Array(10).fill(1_000), daysInMonth: 30, overPct: 0 })).toBeNull()
+    expect(monthEnds({ budgetCents: 0, daily: Array(10).fill(1_000), daysInMonth: 30, overPct: 0 })).toBeNull()
   })
 })
 

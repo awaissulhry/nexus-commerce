@@ -7,6 +7,7 @@
  *
  * The limits are a person's (AdsAlertLimit), else the ones of Nexus below: the same as before for the four alerts there were.
  */
+import { adsMonthOutlook } from '@nexus/shared/ads-month'
 import type { AdsTodayAlert, AdsTodayLimit, AdsTodayTrouble } from '@nexus/shared/ads-today'
 import type { AdsManagerRef } from '@nexus/shared/ads-manager'
 
@@ -72,10 +73,9 @@ export const tooDear = (k: KeywordDays, goal: number): boolean => k.clicks >= EN
 /** The first seriously expensive ones, then the rest: the order of the list. */
 export const byWeight = (a: Pick<AdsTodayAlert, 'serious' | 'moneyCents' | 'id'>, b: Pick<AdsTodayAlert, 'serious' | 'moneyCents' | 'id'>): number => Number(b.serious) - Number(a.serious) || (b.moneyCents ?? -1) - (a.moneyCents ?? -1) || a.id.localeCompare(b.id)
 
-/** The month of a market: on which day its money ends at this pace, and what is missing. Null: it fits. */
-export function monthEnds(p: { budgetCents: number; spentCents: number; daysDone: number; daysInMonth: number; overPct: number }): { day: number; missingCents: number; perDayCents: number } | null {
-  if (p.budgetCents <= 0 || p.daysDone <= 0) return null
-  const perDay = p.spentCents / p.daysDone, all = perDay * p.daysInMonth
-  if (all <= p.budgetCents * (1 + p.overPct / 100)) return null
-  return { day: Math.min(p.daysInMonth, Math.max(p.daysDone, Math.floor(p.budgetCents / perDay)) + 1), missingCents: Math.round(all - p.budgetCents), perDayCents: Math.round(perDay) }
+/** The month of a market: on which day its money ends at this pace, and what is missing. The same line as the Budget Manager draws. Null: it fits. */
+export function monthEnds(p: { budgetCents: number; daily: readonly number[]; daysInMonth: number; overPct: number }): { day: number; missingCents: number; perDayCents: number } | null {
+  const look = adsMonthOutlook({ days: p.daysInMonth, done: p.daily.length, dailySpendCents: p.daily, capCents: p.budgetCents, stops: false })
+  if (look.lineCents == null || look.overCents == null || look.lineCents <= p.budgetCents * (1 + p.overPct / 100)) return null
+  return { day: look.emptyDay ?? p.daysInMonth, missingCents: look.overCents, perDayCents: look.perDayCents! }
 }

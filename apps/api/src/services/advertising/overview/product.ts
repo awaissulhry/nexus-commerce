@@ -13,6 +13,7 @@ import { read } from '../manager/run.js'
 import { managerScope } from '../manager/scope.js'
 import type { ChoiceQuery, WindowQuery } from '../places/places.service.js'
 import { hundredthsToMinor } from '../places/sums.js'
+import { FEES, LEFT } from './profit.js'
 
 interface DayRow { day: string; market: string; units: number; sales: number; cost: number; fees: number; ads: number; profit: number | null; known: number }
 
@@ -28,8 +29,8 @@ export async function overviewProduct(q: WindowQuery & ChoiceQuery & { id: strin
   if (!product) return null
   const rows = places.length ? await read<DayRow>(`WITH ${FAMILIES}
     SELECT d.date::text AS day, d.marketplace AS market, SUM(d."unitsSold")::int AS units, SUM(d."grossRevenueCents")::float8 AS sales, SUM(d."cogsCents")::float8 AS cost,
-           SUM(d."referralFeesCents" + d."fbaFulfillmentFeesCents" + d."fbaStorageFeesCents" + d."returnsRefundsCents" + d."otherFeesCents")::float8 AS fees, SUM(d."advertisingSpendCents")::float8 AS ads,
-           CASE WHEN BOOL_AND(d."trueProfitCents" IS NOT NULL) THEN SUM(d."trueProfitCents")::float8 END AS profit, COALESCE(SUM(d."grossRevenueCents") FILTER (WHERE d."trueProfitCents" IS NOT NULL), 0)::float8 AS known
+           SUM(${FEES})::float8 AS fees, SUM(d."advertisingSpendCents")::float8 AS ads,
+           CASE WHEN BOOL_AND(d."trueProfitCents" IS NOT NULL) THEN SUM(${LEFT})::float8 END AS profit, COALESCE(SUM(d."grossRevenueCents") FILTER (WHERE d."trueProfitCents" IS NOT NULL), 0)::float8 AS known
       FROM "ProductProfitDaily" d JOIN fam f ON f.id = d."productId" WHERE f.family = $4 AND d.marketplace = ANY($1::text[]) AND d.date BETWEEN $2::date AND $3::date GROUP BY 1, 2`,
   [[...currencyOf.keys()], scope.window.from, scope.window.to, family.family]) : []
   const days = new Map<string, DayRow & { currency: string }>()

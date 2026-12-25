@@ -26,6 +26,9 @@ describe('the things to do', () => {
     const p = { month: month(row(), row({ id: 'ebay-IT', channel: 'EBAY', standing: true, plan: plan({ pace: null, stop: true }) })), gaps: gaps({ rates: { over: 2, worst: null, highest: null } as never }), empty: 1 }
     expect(ids(needsOf({ ...p, alerts: true }, all))).toEqual(['month-ebay-IT', 'cost', 'no_ad']); expect(ids(needsOf(p, all))).toEqual(['month-amazon-IT', 'month-ebay-IT', 'rates', 'empty', 'cost', 'no_ad'])
   })
+  it('a limit of the settings under the budget is said here: the alerts look at the month budget only', () => {
+    const r = row({ settingsLimitCents: 85_000, plan: plan({ budgetCents: 900_000 }) }); expect(ids(needsOf({ month: month(r), alerts: true }, all))).toEqual(['month-amazon-IT'])
+  })
   it('a market that stops says on which day, and what happens then', () => {
     expect(needsOf({ month: month(row({ plan: plan({ stop: true }) })) }, all)[0]).toMatchObject({ tone: 'danger', title: 'Amazon Italy runs out of money on about 25 March', text: 'Then Nexus puts its bids very low until 1 April.', under: 'missing' })
     expect(needsOf({ month: month(row({ stopped: { campaigns: 2 } as never })) }, all)[0]).toMatchObject({ title: 'The money of Amazon Italy is spent', yes: { label: 'Raise the budget…' } })
