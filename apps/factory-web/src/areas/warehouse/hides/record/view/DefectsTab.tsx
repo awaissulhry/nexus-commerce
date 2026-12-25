@@ -144,12 +144,12 @@ function PhotosCard({ model, photos, actions, timeZone }: { model: GradingModel;
                   ) : (
                     <span className="fw-hr-photo-missing">{photo.broken ? t('hd.photos.unread', { name: photo.originalName }) : <Spinner size={14} />}</span>
                   )}
-                  <span className="fw-st-cell">
-                    <span className="fw-st-inline">
+                  <span className="fw-stock-cell">
+                    <span className="fw-stock-inline">
                       <Pill tone={photo.place ? 'info' : 'neutral'}>{t(photoPlaceKey(photo))}</Pill>
                       {photo.workOrder && <span className="fw-wl-code">{photo.workOrder.number}</span>}
                     </span>
-                    <span className="fw-st-sub">{formatDateTime(photo.createdAt, place)}</span>
+                    <span className="fw-stock-sub">{formatDateTime(photo.createdAt, place)}</span>
                   </span>
                 </li>
               ))}
@@ -161,10 +161,10 @@ function PhotosCard({ model, photos, actions, timeZone }: { model: GradingModel;
           <ul className="fw-hr-uploads" aria-label={t('hd.photos.uploadsLabel')}>
             {photos.uploads.map((upload) => (
               <li key={upload.key} className="fw-hr-upload">
-                <span className="fw-st-inline">
+                <span className="fw-stock-inline">
                   {upload.phase === 'sending' ? <Spinner size={12} /> : <Pill tone="danger">{t('hd.photos.notAdded')}</Pill>}
                   <span className="fw-wl-text">{upload.phase === 'sending' ? t('hd.photos.sending', { name: upload.name }) : upload.name}</span>
-                  {upload.problem && <span className="fw-st-sub">{t(upload.problem)}</span>}
+                  {upload.problem && <span className="fw-stock-sub">{t(upload.problem)}</span>}
                 </span>
                 {upload.phase === 'failed' && (
                   <Button size="sm" variant="quiet" aria-label={t('hd.photos.dismiss', { name: upload.name })} onClick={() => actions?.onDismissUpload?.(upload.key)}>

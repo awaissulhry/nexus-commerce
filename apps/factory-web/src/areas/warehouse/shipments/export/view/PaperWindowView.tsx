@@ -12,6 +12,7 @@ import { DISPATCH_NAMESPACES, DISPATCH_NS } from '../../pickup/dispatch'
 import type { CustomsDocument } from '../api'
 import '../../shipments.css'
 import '../../pickup/dispatch.css'
+import '../../queue/shared/depth.css'
 
 export interface PaperWindowModel {
   readonly prefix: string

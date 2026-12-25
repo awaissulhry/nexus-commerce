@@ -9,6 +9,7 @@ import { customerOrderRefOf, customerRefOf } from '@nexus/factory-domain/sales/c
 import type { CommandTx } from '../../../core/command'
 import { paidOnDeposit } from '../paid-on-deposit'
 import { underpaymentWrittenOff } from '../write-offs/sums'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Paying online, the reads (B-W2b-185): the intent's columns and views, what a deposit request or an invoice still asks
@@ -163,7 +164,7 @@ export async function targetFacts(db: Reader, target: IntentTarget, id: string):
   const issueDate = day(row.issueDate)
   const payable = row.docType === 'TD01' || row.docType === 'TD24'
   const open = payable && row.status !== 'REJECTED' ? openOnInvoice(row.grossTotal, credited, allocated + (await underpaymentWrittenOff(db, row.id))) : 0
-  const { instalments, dueDateKnown } = instalmentsOf(row.paymentTerms, row.grossTotal, issueDate ?? businessDate(new Date()))
+  const { instalments, dueDateKnown } = instalmentsOf(row.paymentTerms, row.grossTotal, issueDate ?? (await companyDay(db, row.companyId, new Date())))
   // Nobody said when it must be paid: its paper names no day, so its pay page and its mail name none.
   const dueDate = dueDateKnown ? (firstOpenDueDate(openInstalments(instalments, credited + allocated)) ?? instalments[0]?.dueDate ?? null) : null
   const number = row.number ?? ''

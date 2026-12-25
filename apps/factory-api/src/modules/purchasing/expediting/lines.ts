@@ -8,6 +8,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { expectedLinesOf } from '../orders'
 import { dayOf, officeContextOf, quantityText, type Reader } from '../store'
+import { type GroupToday } from '../../../core/today'
 
 /**
  * The reads under the expediting worklist, the demand of each line and the chase (B-W2b-305; SCM-064, SCM-068; the rules:
@@ -112,8 +113,8 @@ export interface WorkLine {
  * The open lines of the orders these filters find, each with its expected day, its reasons and its order (`complete`: all
  * lines were read; W2a reads at most 5000).
  */
-export async function workLinesOf(db: Reader, filters: readonly Prisma.PurchaseOrderWhereInput[], today: string, now: Date): Promise<{ lines: WorkLine[]; complete: boolean }> {
-  const expected = await expectedLinesOf(db as Prisma.TransactionClient, filters, today)
+export async function workLinesOf(db: Reader, filters: readonly Prisma.PurchaseOrderWhereInput[], days: GroupToday, now: Date): Promise<{ lines: WorkLine[]; complete: boolean }> {
+  const expected = await expectedLinesOf(db as Prisma.TransactionClient, filters, days)
   const ids = expected.lines.map((line) => line.lineId)
   const deliveries = ids.length === 0 ? [] : await db.purchaseOrderLineDelivery.findMany({ where: { purchaseOrderLineId: { in: ids } }, orderBy: [{ seq: 'asc' }, { id: 'asc' }], select: { purchaseOrderLineId: true, seq: true, baseQuantity: true, needDate: true, confirmedDate: true } })
   const byLine = new Map<string, LineDeliveryFacts[]>()
@@ -122,6 +123,7 @@ export async function workLinesOf(db: Reader, filters: readonly Prisma.PurchaseO
   const orders = new Map((orderIds.length === 0 ? [] : await db.purchaseOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true, status: true, revision: true, companyId: true, siteId: true, partyId: true, confirmBy: true, version: true } })).map((row) => [row.id, row]))
   const lines = expected.lines.map((line): WorkLine => {
     const order = orders.get(line.purchaseOrderId)!
+    const today = days.of(order.companyId)
     const schedule = byLine.get(line.lineId) ?? []
     const next = nextDeliveryOf(schedule, line.receivedBase)
     const expectedDate = expectedDayOf(line, next)

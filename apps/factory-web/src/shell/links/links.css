@@ -147,3 +147,15 @@
   margin-top: var(--nds-space-12);
   text-align: start;
 }
+
+/* The steps of a form take the page's whole width, each its own part of it: a long name goes on a second line and never lies on the next one. */
+.fw-link .nds-stepper {
+  align-self: stretch;
+  width: 100%;
+}
+.fw-link .nds-step-label {
+  max-width: 100%;
+  text-align: center;
+  text-overflow: clip;
+  white-space: normal;
+}

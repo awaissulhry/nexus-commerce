@@ -59,7 +59,8 @@
       "gone": "Questo ordine non è più alla tua portata. Non è cambiato nulla.",
       "notAllowed": "Questo file non può essere l'immagine. Solo un'immagine o un PDF che il cliente può aprire: mai un file con prezzi né una tabella taglie.",
       "upload": "Il file non è stato caricato. Riprova o scegli un altro file.",
-      "failed": "L'immagine non è stata salvata. Riprova."
+      "failed": "L'immagine non è stata salvata. Riprova.",
+      "password": "Questo PDF chiede una password: qui nessuno potrebbe vederlo o stamparlo. Salvalo senza password e mettilo di nuovo."
     },
     "pick": "Scegli un'immagine o un PDF…",
     "use": "Usala come immagine",

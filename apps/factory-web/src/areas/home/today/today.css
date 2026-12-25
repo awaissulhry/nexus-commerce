@@ -354,11 +354,7 @@ a.fw-today-stage-box:hover {
 }
 
 @media print {
-  .fw-topbar,
-  .h10-rail,
-  .fw-office-subheader,
-  .nds-bottombar,
-  .fw-system-banner,
+  .fw-office-page:has(.fw-today-print-button) > .fw-office-subheader,
   .fw-today-print-button {
     display: none !important;
   }
@@ -499,4 +495,22 @@ a.fw-today-stage-box:hover {
   flex: 1 1 16rem;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* On a phone a row's sentence keeps its line: the record's link and the menu stand under it, and a long name of a record takes the lines it needs. */
+@media (max-width: 719px) {
+  .fw-today-row .nds-prow-actions {
+    flex: 1 0 100%;
+    min-width: 0;
+    order: 2;
+  }
+  .fw-today-row-actions {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .fw-today-row-actions .fw-today-record {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }

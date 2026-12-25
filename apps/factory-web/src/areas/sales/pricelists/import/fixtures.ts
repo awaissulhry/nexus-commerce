@@ -87,7 +87,7 @@ interface ImportCase {
 }
 
 function ImportDesign({ model }: { model: ImportCase }) {
-  return inShell('/sales/price-lists', createElement('div', { className: 'fw-pl' }, createElement(PriceListImportView, { model: model.importer })), model.role)
+  return inShell('/sales/price-lists', createElement('div', { className: 'fw-plist' }, createElement(PriceListImportView, { model: model.importer })), model.role)
 }
 
 const c = (role: PriceListRole, importer: Partial<PriceListImportModel>): ImportCase => ({ role, importer: { held: null, sheet: null, button: true, inline: true, ...importer } })

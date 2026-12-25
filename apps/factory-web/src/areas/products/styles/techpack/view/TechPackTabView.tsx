@@ -100,7 +100,7 @@ function Body({ model, actions }: { model: TechPackTabModel; actions?: TechPackT
   const view = model.view
   if (!model.revision)
     return (
-      <div className="fw-pt fw-tf">
+      <div className="fw-pt fw-tpface">
         <AnswerLine icon={<FileText size={16} />} tone="slate">
           {t('techpack.tab.noRevision.title')}
         </AnswerLine>
@@ -109,7 +109,7 @@ function Body({ model, actions }: { model: TechPackTabModel; actions?: TechPackT
   const front = model.pictures.find((picture) => picture.view === 'FRONT') ?? null
   const back = model.pictures.find((picture) => picture.view === 'BACK') ?? null
   return (
-    <div className="fw-pt fw-tf">
+    <div className="fw-pt fw-tpface">
       <AnswerLine icon={<FileText size={16} />} tone={facts && facts.gaps.length > 0 ? 'yellow' : 'emerald'}>
         <b>
           {t('techpack.tab.answerHead', { revision: model.revision.revision })}
@@ -158,13 +158,13 @@ function Top({ model, actions }: { model: TechPackTabModel; actions?: TechPackTa
   const maker = mayMake(model)
   const gaps = model.facts?.gaps ?? []
   return (
-    <div className="fw-tf-top">
-      <div className="fw-tf-bar">
-        <div className="fw-tf-reader">
-          <span className="fw-tf-lab" id="fw-tf-reader">
+    <div className="fw-tpface-top">
+      <div className="fw-tpface-bar">
+        <div className="fw-tpface-reader">
+          <span className="fw-tpface-lab" id="fw-tpface-reader">
             {t('techpack.reader.label')}
           </span>
-          <span className="fw-tf-pills" role="group" aria-labelledby="fw-tf-reader">
+          <span className="fw-tpface-pills" role="group" aria-labelledby="fw-tpface-reader">
             {READERS.map((reader) => (
               <FilterChip key={reader} pressed={model.reader === reader} onClick={() => actions?.onReader?.(reader)}>
                 {t(`techpack.reader.${reader}`)}
@@ -173,16 +173,16 @@ function Top({ model, actions }: { model: TechPackTabModel; actions?: TechPackTa
           </span>
         </div>
         {maker ? (
-          <Button variant="primary" className="fw-tf-make" onClick={() => actions?.onMake?.()}>
+          <Button variant="primary" className="fw-tpface-make" onClick={() => actions?.onMake?.()}>
             <Download size={15} aria-hidden /> {t('techpack.face.make')}
           </Button>
         ) : null}
       </div>
-      <p className="fw-tf-cut">
+      <p className="fw-tpface-cut">
         <Eye size={14} aria-hidden /> {t(`techpack.cut.${model.reader}`)}
       </p>
       {!maker ? (
-        <p className="fw-tf-cut">
+        <p className="fw-tpface-cut">
           <Lock size={14} aria-hidden /> {t(model.archived ? 'techpack.face.lockArchived' : 'techpack.face.lockMake')}
         </p>
       ) : null}
@@ -192,7 +192,7 @@ function Top({ model, actions }: { model: TechPackTabModel; actions?: TechPackTa
         </YellowLine>
       ) : null}
       {gaps.length > 0 ? (
-        <div className="fw-tf-gaps">
+        <div className="fw-tpface-gaps">
           {gaps.map((gap) => (
             <GapRow key={`${gap.words.key}|${JSON.stringify(gap.words.params ?? {})}`} gap={gap} words={gapWords(gap.words)} model={model} actions={actions} />
           ))}
@@ -206,23 +206,23 @@ function GapRow({ gap, words, model, actions }: { gap: Gap; words: string; model
   const where = useWhereWords()
   const inner = (
     <>
-      <AlertTriangle size={15} aria-hidden className="fw-tf-gap-i" />
-      <b className="fw-tf-gap-w">{words}</b>
-      <span className="fw-tf-to">
+      <AlertTriangle size={15} aria-hidden className="fw-tpface-gap-i" />
+      <b className="fw-tpface-gap-w">{words}</b>
+      <span className="fw-tpface-to">
         <ArrowRight size={13} aria-hidden /> {where(gap.go)}
       </span>
     </>
   )
-  if (!mayGo(gap.go, model)) return <div className="fw-tf-gap">{inner}</div>
+  if (!mayGo(gap.go, model)) return <div className="fw-tpface-gap">{inner}</div>
   const href = goHref(gap.go, model)
   if (href)
     return (
-      <Link className="fw-tf-gap is-door" href={href}>
+      <Link className="fw-tpface-gap is-door" href={href}>
         {inner}
       </Link>
     )
   return (
-    <button type="button" className="fw-tf-gap is-door" onClick={() => ('window' in gap.go && gap.go.window === 'pins' ? actions?.onPins?.(null) : actions?.onLogos?.())}>
+    <button type="button" className="fw-tpface-gap is-door" onClick={() => ('window' in gap.go && gap.go.window === 'pins' ? actions?.onPins?.(null) : actions?.onLogos?.())}>
       {inner}
     </button>
   )
@@ -241,11 +241,11 @@ function PdfsMade({ model, actions }: { model: TechPackTabModel; actions?: TechP
       ) : read.status === 'error' ? (
         <Banner tone="danger" title={t(read.problem)} />
       ) : rows.length > 0 ? (
-        <ul className="fw-tf-rows">
+        <ul className="fw-tpface-rows">
           {rows.map((pdf) => (
-            <li key={pdf.id} className="fw-tf-row">
+            <li key={pdf.id} className="fw-tpface-row">
               <FileText size={15} aria-hidden />
-              <span className="fw-tf-row-t">
+              <span className="fw-tpface-row-t">
                 <span>
                   <b>{t('techpack.face.made.pdf', { label: pdf.label })}</b>
                   {[pdf.audience ? t(`techpack.reader.${pdf.audience}`) : null, t(`techpack.language.${pdf.language}`), pdf.parts === null ? null : t('techpack.face.made.parts', { count: pdf.parts })]

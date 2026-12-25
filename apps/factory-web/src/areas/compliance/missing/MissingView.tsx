@@ -100,12 +100,14 @@ function PaperLine({ product, paper, model, onAction }: { readonly product: Prod
   const Icon = ICON[paper.paper]
   const busy = model.busy === keyOf(product, paper)
   const day = (at: string) => formatDate(at, { locale })
-  // The first thing it stops says enough: a paper that stops the start stops the shipment too.
-  const stops = paper.stops[0]
+  // The first thing it stops says enough: a paper that stops the start stops the shipment too. The label's text stops no start: the print goes on
+  // with a yes, and the label itself waits.
+  const label = paper.paper === 'LABEL_TEMPLATE'
+  const stops = label ? 'LABELS' : paper.stops[0]
   const mine = paper.acts.some((act) => act !== 'ASK')
   const lines = [
     paper.endsBefore ? t('endsBefore') : null,
-    stops ? `${t(`stops.${stops}`)}. ${t('law')}` : null,
+    stops ? `${t(`stops.${stops}`)}.${label ? '' : ` ${t('law')}`}` : null,
     paper.languages.length > 0 ? t('in', { languages: paper.languages.map((language) => language.toUpperCase()).join(', ') }) : null,
   ].filter(Boolean)
   const who = paper.made ? t('made', { day: day(paper.made.at) }) : paper.asked ? t('asked', { who: paper.asked.who ?? '–', day: day(paper.asked.at) }) : mine ? null : paper.who.length > 0 ? t('who', { count: paper.who.length, names: paper.who.map((one) => one.name).join(', ') }) : t('nobody')

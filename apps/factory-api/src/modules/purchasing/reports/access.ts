@@ -3,7 +3,7 @@ import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import { PURCHASING_REPORTS_VIEW } from '@nexus/factory-domain/purchasing/reports/permissions'
 import { periodOf, periodProblems, spanOf, type Period } from '@nexus/factory-domain/purchasing/reports/rules'
@@ -11,6 +11,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { officeContextOf, type Reader } from '../store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Who reads a purchasing report and of what (B-W2b-350). The office caller needs purchasing.reports.view over the screen's
@@ -73,7 +74,7 @@ export async function placeOf(db: Reader, caller: CommandCaller, query: { readon
     site = { id: row.id, code: row.code, name: row.name }
   }
   const now = serverClock.now()
-  const today = businessDate(now)
+  const today = await companyDay(db, companyId ?? null, now)
   const period = periodOf(query, today)
   const problems = periodProblems(period, today)
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)

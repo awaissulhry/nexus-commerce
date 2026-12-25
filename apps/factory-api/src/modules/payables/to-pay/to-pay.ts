@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { can, reachesEveryParty } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { addDays } from '@nexus/factory-domain/money/currency/rates'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { MatchStatus } from '@nexus/factory-domain/payables/match'
@@ -23,6 +23,7 @@ import { dayDate, dayOf, INVOICE_COLUMNS, officeOf, peopleNames, scopeOf, type I
 import { unacceptedOf } from '../views'
 import { bankSaysOf, invoicesOfMatch, namesSupplierInvoice, type BankSays } from './bank-says'
 import { claimsBeside, keptRows, keptView, wentOutOf } from './claims'
+import { dayToSay, groupToday } from '../../../core/today'
 
 /**
  * GET /payables/to-pay (payables.view; amounts with the cost grain only): every open invoice of a supplier the person reaches, where it
@@ -63,10 +64,10 @@ function bankView(says: BankSays | undefined, context: ReturnType<typeof officeO
 export async function toPay(caller: CommandCaller, query: { readonly companyId?: string | undefined }) {
   const context = officeOf(caller)
   const now = serverClock.now()
-  const today = businessDate(now)
-  const weekEnds = weekEnd(now)
   const base: Prisma.SupplierInvoiceWhereInput[] = [scopeOf(context), query.companyId ? { companyId: query.companyId } : {}]
   return caller.withClient(async (db) => {
+    const days = await groupToday(db, now)
+    const today = dayToSay(days, query.companyId)
     const open = await db.supplierInvoice.findMany({ where: { AND: [...base, { kind: 'INVOICE', status: { in: ['RECEIVED', 'APPROVED', 'DISPUTED'] } }] }, select: INVOICE_COLUMNS, orderBy: [{ dueDate: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }], take: MOST + 1 })
     const shown = open.slice(0, MOST)
     const paid = await db.supplierInvoice.findMany({ where: { AND: [...base, { kind: 'INVOICE', status: 'PAID', paidOn: { gte: dayDate(addDays(today, -PAID_DAYS)) } }] }, select: INVOICE_COLUMNS, orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }], take: PAID_SHOWN })
@@ -123,7 +124,7 @@ export async function toPay(caller: CommandCaller, query: { readonly companyId?:
           {
             ...baseOf(row),
             state,
-            part: toPayPartOf(state, dayOf(row.dueDate), weekEnds),
+            part: toPayPartOf(state, dayOf(row.dueDate), weekEnd(days.of(row.companyId))),
             difference: asMoney('cost', state === 'DIFFERENT' ? (differences.get(row.id) ?? 0) : null),
             yes: yes ? { id: yes, name: people.get(yes) ?? null } : null,
             mine: row.createdById === context.actorId,
@@ -142,7 +143,7 @@ export async function toPay(caller: CommandCaller, query: { readonly companyId?:
       kept: kept.map(keptView),
       paid: paid.map((row) => ({ ...baseOf(row), wentOut: asMoney('cost', wentOut(row)), paidOn: dayOf(row.paidOn)!, byBank: byBank.has(row.id), words: row.paymentRef !== null && isOwnReference(row.paymentRef) ? null : row.paymentRef })),
       credits,
-      weekEnds,
+      weekEnds: weekEnd(today),
       nextDue: rows.find((row) => row.part === 'LATER')?.dueDate ?? null,
       more: open.length > MOST,
       readAt: toUtcIso(now),

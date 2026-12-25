@@ -181,6 +181,21 @@ export const snoozeContract = defineContract({
   response: { 200: output({ key: z.string(), condition: z.string(), snoozed: output({ at: instant(), until: instant().nullable() }), version: z.number().int() }) },
 })
 
+/** One row of Today, for its record's own page. */
+export const rowContract = defineContract({
+  params: rowParams,
+  response: {
+    200: output({
+      key: z.string(),
+      condition: z.string(),
+      version: z.number().int(),
+      verbs: z.array(z.enum(ACTION_VERBS)),
+      /** Put away with a note, in its present condition: by whom, when; null: it is on Today. */
+      resolved: output({ by: z.string(), at: z.iso.datetime(), note: z.string() }).nullable(),
+    }),
+  },
+})
+
 export const assigneesContract = defineContract({
   params: rowParams,
   response: {

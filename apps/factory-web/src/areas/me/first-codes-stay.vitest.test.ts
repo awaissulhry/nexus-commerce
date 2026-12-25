@@ -202,14 +202,14 @@ describe('the first recovery codes stay until the person says "I have saved them
     // The real view draws the codes and the one door away from them.
     const { MyProfileView } = await vi.importActual<typeof import('./view/MyProfileView')>('./view/MyProfileView')
     const html = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['me']) }, createElement(MyProfileView, { model: shown().model })))
-    expect(html).toContain('fw-me-codes')
+    expect(html).toContain('fw-omine-codes')
     for (const code of h.codes) expect(html).toContain(code)
     expect(html).toContain('I have saved them')
 
     await press({ type: 'codes-saved' })
     expect(shown().model.authenticator).toEqual({ state: 'on', required: true, recoveryCodesLeft: h.codes.length, turnedOn: true })
     const after = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['me']) }, createElement(MyProfileView, { model: shown().model })))
-    expect(after).not.toContain('fw-me-codes')
+    expect(after).not.toContain('fw-omine-codes')
     expect(after).not.toContain('I have saved them')
     for (const code of h.codes) expect(after).not.toContain(code)
 

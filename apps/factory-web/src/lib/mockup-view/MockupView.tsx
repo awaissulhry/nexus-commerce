@@ -73,7 +73,7 @@ export function MockCap({ tile, name, sub, end, wrap = false }: { readonly tile:
     <div className="fw-mk-cap">
       {tile}
       <span className="fw-mk-fn">
-        <span className={`fw-mk-name${wrap ? ' is-wrap' : ''}`}>{name}</span>
+        <span className={`fw-mk-name${wrap ? ' is-wrap' : ''}`} title={!wrap && typeof name === 'string' ? name : undefined}>{name}</span>
         <span className="fw-mk-sub">{sub}</span>
       </span>
       {end ?? null}

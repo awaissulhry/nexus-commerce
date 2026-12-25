@@ -5,6 +5,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../../lib/window-shell/override' // owr-s4-ov4a (A41)
 import type { ApiClient } from '../../../../../lib/api/client'
 import { isApiError } from '../../../../../lib/api/errors'
+import { AsksPassword } from '../../../../../lib/pdf/opens-here'
 import { downloadLink } from '../../../../../record-panels/api'
 import { storeUrl } from '../../../../../record-panels/store'
 import type { QuoteDetail } from '../../api'
@@ -160,8 +161,8 @@ export function useLineConfigurator(input: LineConfiguratorInput): { model: Conf
         try {
           await uploadArtwork(api, target, file)
           setNotice({ tone: 'success', words: { key: 'artwork.done', params: { name: file.name } } })
-        } catch {
-          setArtworkProblem({ key: 'artwork.problem.failed' })
+        } catch (error) {
+          setArtworkProblem({ key: error instanceof AsksPassword ? 'artwork.problem.password' : 'artwork.problem.failed' })
         } finally {
           setUploading((current) => current.filter((name) => name !== file.name))
         }

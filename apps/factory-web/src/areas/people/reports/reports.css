@@ -17,3 +17,9 @@
   gap: var(--nds-space-8);
   min-width: 0;
 }
+
+/* A whole sentence in a tag: on a phone it goes on a second line. */
+.fw-prp-match > .nds-tag {
+  max-width: 100%;
+  white-space: normal;
+}

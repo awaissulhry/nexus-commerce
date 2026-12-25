@@ -82,7 +82,7 @@ function LibraryScreen({ model, actions }: { model: LibraryModel; actions?: Libr
     const RightsCell = ({ data }: ICellRendererParams<LibraryReport>) => {
       const held = data ? stateWords(data, t) : null
       return held ? (
-        <Tag tone={data?.state === 'NEEDS_GRAIN' ? 'warning' : 'neutral'}>
+        <Tag className="fw-rep-right" title={held} tone={data?.state === 'NEEDS_GRAIN' ? 'warning' : 'neutral'}>
           <ShieldOff size={12} aria-hidden /> {held}
         </Tag>
       ) : (

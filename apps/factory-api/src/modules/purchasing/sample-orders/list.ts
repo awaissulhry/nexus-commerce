@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
@@ -13,6 +13,7 @@ import { serverClock } from '../../../core/time'
 import { SAMPLE_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { dayOf, officeContextOf, orderPartyWhere, type Reader } from '../store'
+import { groupToday, onItsDay } from '../../../core/today'
 
 /**
  * GET /purchasing/sample-orders (purchasing.view; design purchasing.sourcing sec "Sample and development orders", SCR-222): the
@@ -114,6 +115,7 @@ export async function listSampleOrders(caller: CommandCaller, query: ListSampleO
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   const q = query.q
+  const today = await caller.withClient((client) => groupToday(client, serverClock.now()))
   const where: Prisma.PurchaseOrderWhereInput = {
     AND: [
       sampleWall(actor),
@@ -135,7 +137,7 @@ export async function listSampleOrders(caller: CommandCaller, query: ListSampleO
         status: ({ values }) => ({ status: { in: [...values] as PurchaseOrderStatus[] } }),
         product: ({ values }) => ({ developmentStyleId: { in: [...values] } }),
         round: ({ values }) => ({ sampleRoundId: { in: [...values] } }),
-        ordered: (ask) => dayWhere<Prisma.PurchaseOrderWhereInput>(ask, { today: businessDate(serverClock.now()), column: (orderDate) => (orderDate ? { orderDate } : { id: { in: [] } }) }),
+        ordered: (ask) => onItsDay(today, (day) => dayWhere<Prisma.PurchaseOrderWhereInput>(ask, { today: day, column: (orderDate) => (orderDate ? { orderDate } : { id: { in: [] } }) })),
       }),
       query.cursor ? { id: { lt: query.cursor } } : {},
     ],

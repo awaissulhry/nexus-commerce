@@ -17,7 +17,7 @@ import { ReceiptsListView } from './view/ReceiptsListView'
 // B-W2b-182 (SCM-110): the inbound board and its switch.
 import { InboundBoard, useInboundOn } from '../inbound/InboundBoard'
 import { InboundMenu } from '../inbound/view/InboundBoardView'
-import { pageTimeZone, SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 
 /**
@@ -51,7 +51,7 @@ function ReceiptsContainer() {
   // N33: the receipts' filter bar, and without its status for the tiles (each picks its own); `f2` is the expected lines' bar.
   const f = RECEIPT_BAR.term(address)
   const countsTerm = RECEIPT_BAR.counts(address)
-  const postedFrom = useMemo(() => startOfDayIn(SERVER_DAY_ZONE), [])
+  const postedFrom = useMemo(() => startOfDayIn(pageTimeZone()), [])
 
   const [rows, setRows] = useState<ReceiptsListModel['rows']>({ items: null, more: false, problem: null })
   const [expected, setExpected] = useState<ReceiptsListModel['expected']>({ items: null, problem: null })

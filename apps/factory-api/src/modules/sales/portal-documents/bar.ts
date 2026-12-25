@@ -21,7 +21,7 @@ export const documentsAsks = (actor: Actor, term: string | undefined): ReadonlyM
 type BarEntry = Pick<LibraryEntry, 'kind' | 'orderIds' | 'style' | 'date' | 'language' | 'isNew' | 'expiresOn'>
 
 /** The test of an entry: true when it meets every ask. A document past its "valid until" is late (no longer valid). */
-export const entryKeeps = (asks: ReadonlyMap<string, Ask>, today: BusinessDate): ((entry: BarEntry) => boolean) =>
+export const entryKeeps = (asks: ReadonlyMap<string, Ask>, today: BusinessDate, /** The company's clock: the day its papers say. */ zone: string): ((entry: BarEntry) => boolean) =>
   rowTest(
     PORTAL_DOCUMENTS_FILTERS,
     asks,
@@ -29,7 +29,7 @@ export const entryKeeps = (asks: ReadonlyMap<string, Ask>, today: BusinessDate):
       kind: (entry) => entry.kind,
       order: (entry) => entry.orderIds,
       product: (entry) => entry.style?.id ?? null,
-      issued: (entry) => businessDate(entry.date),
+      issued: (entry) => businessDate(entry.date, zone),
       language: (entry) => entry.language,
       new: (entry) => (entry.isNew ? 'yes' : null),
       expires: (entry) => ({ day: entry.expiresOn, open: true }),

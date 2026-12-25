@@ -4,6 +4,7 @@ import { useLayoutEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { DetailHeader } from '@nexus/ui/patterns'
 import { useBandSlot } from '../../../../shell/office/band-slot'
+import '../baskets.css'
 
 /**
  * owb-fl-lm3b (look match: P/office.js page heads — "Baskets board" + a grey line "Tap a basket to move it, give it to a person or print

@@ -47,10 +47,10 @@ function Inner({ model, actions }: { model: CaptureCardModel; actions?: CaptureC
   const t = useT('mail-depth')
   const read = model.read
   return (
-    <div id="capture" className="fw-capa">
+    <div id="capture" className="fw-capture">
       <Card header={t('captureAdmin.title')} headingLevel={3} padded>
-        <div className="fw-capa-stack">
-          <p className="fw-capa-intro">{t('captureAdmin.intro')}</p>
+        <div className="fw-capture-stack">
+          <p className="fw-capture-intro">{t('captureAdmin.intro')}</p>
           {model.notice && (
             <Banner
               tone={model.notice.tone}
@@ -66,7 +66,7 @@ function Inner({ model, actions }: { model: CaptureCardModel; actions?: CaptureC
           )}
           {read.status === 'loading' ? (
             <div aria-busy="true">
-              <p className="fw-capa-hint" role="status">
+              <p className="fw-capture-hint" role="status">
                 <Spinner size={14} /> {t('captureAdmin.reading')}
               </p>
               <Skeleton height={20} />
@@ -87,7 +87,7 @@ function Inner({ model, actions }: { model: CaptureCardModel; actions?: CaptureC
           ) : (
             <Live model={model} actions={actions} capture={read.data.capture} mayManage={read.data.mayManage} />
           )}
-          <p className="fw-capa-hint">
+          <p className="fw-capture-hint">
             <Link href={`${model.prefix}/home/mail-to-sort`}>{t('captureAdmin.toMail')}</Link>
           </p>
         </div>
@@ -105,7 +105,7 @@ function Live({ model, actions, capture, mayManage }: { model: CaptureCardModel;
   const inboxes = model.inboxes ?? (capture.defaultTeamInbox ? [{ id: capture.defaultTeamInbox.id, name: capture.defaultTeamInbox.name }] : [])
   return (
     <>
-      {capture.address ? <CopyField value={capture.address} label={t('captureAdmin.title')} /> : <p className="fw-capa-hint">{t('captureAdmin.noAddress')}</p>}
+      {capture.address ? <CopyField value={capture.address} label={t('captureAdmin.title')} /> : <p className="fw-capture-hint">{t('captureAdmin.noAddress')}</p>}
       <KeyValue
         dense
         labelCase="sentence"
@@ -125,7 +125,7 @@ function Live({ model, actions, capture, mayManage }: { model: CaptureCardModel;
           ))}
         </Select>
       </Field>
-      <div className="fw-capa-actions">
+      <div className="fw-capture-actions">
         <Button size="sm" heldReason={heldText} onClick={() => actions?.onConfirm?.('replace')}>
           <RefreshCw size={14} aria-hidden /> {t('captureAdmin.replace')}
         </Button>
@@ -155,7 +155,7 @@ function ConfirmDialog({ kind, busy, actions }: { kind: CaptureConfirm; busy: bo
         </>
       }
     >
-      <p className="fw-capa-intro">{t(`captureAdmin.confirm.${kind}.body`)}</p>
+      <p className="fw-capture-intro">{t(`captureAdmin.confirm.${kind}.body`)}</p>
     </Modal>
   )
 }

@@ -121,6 +121,7 @@ export function DayDetail({ state, actions, prefix, ids, now, codes, canPeople, 
             <Events value={value} t={t} />
             {value.absences.length > 0 && (
               <SummaryTable
+                stackOnPhone
                 label={t('day.absences')}
                 columns={[t('day.absences'), t('day.lul'), t('day.document'), t('day.hours')]}
                 rows={value.absences.map((entry) => ({ id: entry.id, cells: [`${entry.code} · ${entry.label[locale] ?? entry.label.it ?? entry.code}`, entry.lulCode ?? t('day.noLul'), entry.documentRef ?? '—', hoursWords(entry.minutes, locale)] }))}
@@ -200,6 +201,7 @@ function Events({ value, t }: { value: DayRecord; t: AttendanceWords }) {
   if (value.events.length === 0) return <p className="fw-pp-hint">{t('day.noEvents')}</p>
   return (
     <SummaryTable
+      stackOnPhone
       label={t('day.events')}
       columns={[t('day.time'), t('day.event'), t('day.source'), t('day.reason')]}
       align={['left', 'left', 'left', 'left']}
@@ -224,6 +226,7 @@ function Corrections({ record, t }: { record: DayCorrections; t: AttendanceWords
       <p className="fw-pp-hint">{t(record.differs ? 'day.differs' : 'day.matches')}</p>
       {record.corrections.length > 0 && (
         <SummaryTable
+          stackOnPhone
           label={t('day.corrections')}
           columns={[t('correct.kind'), t('correct.from'), t('correct.to'), t('day.reason'), t('correct.who')]}
           align={['left', 'left', 'left', 'left', 'left']}

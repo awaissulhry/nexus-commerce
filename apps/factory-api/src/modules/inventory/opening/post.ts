@@ -15,6 +15,7 @@ import { postMoves, type MoveDraft } from '../ledger/post-moves'
 // B-W2b-94: a grade text that is an active grade's code names that grade as the hide's record too.
 import { gradeIdsByCode } from '../hides/facts'
 import { readOpeningFacts } from './facts'
+import { companyZone } from '../../../core/zones'
 
 /**
  * One line of opening stock, written inside the import's apply batch (one command per batch; the imports engine,
@@ -70,7 +71,8 @@ export async function postOpeningLine(tools: CommandTools, line: string, values:
   if (context.audience !== 'system' && context.audience !== 'office') throw new ForbiddenError('Opening stock is posted by the office or its import.')
   const tenantId = context.tenantId
   const { jobId, importerId } = await importerOf(tools)
-  const today = businessDate(now)
+  const zone = await companyZone(tx, companyId)
+  const today = businessDate(now, zone)
   const options = { tenantId, companyId, today, reaches: () => true }
   if (text(values.lot) !== null) await lockOpeningLot(tools, tenantId, companyId, values)
   let [facts] = await readOpeningFacts(tx, [values], options)
@@ -85,7 +87,7 @@ export async function postOpeningLine(tools: CommandTools, line: string, values:
   const site = facts!.site!
   const item = facts!.item!
   const colourId = text(values.colour) ? (item.colours.find((colour) => colour.code === text(values.colour))?.id ?? null) : null
-  const at = (day: string | null) => (day ? businessDayStart(day) : now)
+  const at = (day: string | null) => (day ? businessDayStart(day, zone) : now)
 
   // 1. The lot.
   let lot: { id: string; code: string; newLot: boolean; qualityStatus: string; crViStatus: string; shade: string | null } | null = null

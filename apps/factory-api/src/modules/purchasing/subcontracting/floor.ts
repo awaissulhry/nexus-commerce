@@ -3,7 +3,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { FILES_MANAGE, FILES_READ, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, type Grant, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { Balance } from '@nexus/factory-domain/inventory/ledger/moves'
 import { PURCHASING_SUBCONTRACT_KIT, PURCHASING_SUBCONTRACT_RECEIVE } from '@nexus/factory-domain/purchasing/subcontracting/permissions'
 import type { SubcontractOrderStatus } from '@nexus/factory-domain/purchasing/subcontracting/rules'
@@ -25,6 +25,8 @@ import { receiveBackAs, type ReceiveInput } from './receive'
 import { ORDER_COLUMNS, readOrder, type OrderRow } from './store'
 import { orderDetailOf, storedReceipts } from './views'
 import { sharedWithFloorAt } from '../../../platform/files/floor-view' // owr-f1-wall3
+import { companyDay } from '../../../core/zones'
+import { groupToday } from '../../../core/today'
 
 /**
  * Subcontract kits on the floor (B-W2a-76; SCM-140, SCM-142; design floor.kits SCR-181): the warehouse tablet sends a
@@ -55,7 +57,6 @@ const SOURCES_PER_LINE = 6
 export type KitMode = 'send' | 'receive'
 
 const unique = <T>(values: readonly (T | null | undefined)[]): T[] => [...new Set(values.filter((value): value is T => value !== null && value !== undefined))]
-const today = () => businessDate(serverClock.now())
 const scopeOf = (order: Pick<OrderRow, 'companyId' | 'siteId' | 'partyId'>) => ({ companyId: order.companyId, siteId: order.siteId, partyId: order.partyId })
 
 function floorOf(caller: CommandCaller): FloorContext {
@@ -112,11 +113,11 @@ export async function floorKits(caller: CommandCaller, query: KitsQuery) {
     const read = await client.subcontractOrder.findMany({ where, orderBy: { id: 'desc' }, take: code ? 2 : LIST_LIMIT * 2, select: ORDER_COLUMNS })
     const orders = read.filter((order) => can(actorOf(context), permission, scopeOf(order))).sort((a, b) => (a.expectedBackDate?.getTime() ?? Infinity) - (b.expectedBackDate?.getTime() ?? Infinity) || a.number.localeCompare(b.number))
     const found = code ? (orders.length === 1 ? { id: orders[0]!.id, number: orders[0]!.number, status: orders[0]!.status } : null) : null
-    const day = today()
+    const days = await groupToday(client, serverClock.now())
     const rows = []
     for (const order of orders) {
       if (!(statuses as readonly string[]).includes(order.status)) continue
-      const detail = await orderDetailOf(client, order, day)
+      const detail = await orderDetailOf(client, order, days.of(order.companyId))
       const planned = detail.kitLines.filter((line) => line.status === 'PLANNED').length
       const toSend = detail.operations.reduce((sum, operation) => sum + Math.max(0, operation.pieces - operation.piecesSent), 0)
       const atWorkshop = detail.operations.reduce((sum, operation) => sum + operation.atWorkshop, 0)
@@ -169,7 +170,7 @@ async function bundlesSent(db: Reader, orderId: string): Promise<Set<string>> {
 }
 
 async function kitView(db: Reader, order: OrderRow) {
-  const detail = await orderDetailOf(db, order, today())
+  const detail = await orderDetailOf(db, order, await companyDay(db, order.companyId, serverClock.now()))
   const allCells = detail.operations.some((operation) => operation.sizes.length === 0)
   const cellIds = unique(detail.operations.flatMap((operation) => operation.sizes.map((size) => size.workOrderSizeId)))
   const bundleRows = await db.bundle.findMany({

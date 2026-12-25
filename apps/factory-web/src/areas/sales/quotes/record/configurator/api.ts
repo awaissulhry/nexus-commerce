@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newIdempotencyKey, type ApiClient } from '../../../../../lib/api/client'
+import { refusePassword } from '../../../../../lib/pdf/opens-here'
 import { completeUpload, fileSchema, presignedSchema } from '../../../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../../../record-panels/store'
 import { quoteSchema, type QuoteDetail } from '../../api'
@@ -187,6 +188,7 @@ export function saveOrderOptions(api: ApiClient, target: Extract<LineTarget, { k
 
 /** One artwork file onto the line: announced (category ARTWORK), its bytes to the store, confirmed. */
 export async function uploadArtwork(api: ApiClient, target: LineTarget, file: File): Promise<void> {
+  await refusePassword(file)
   const bytes = await file.arrayBuffer()
   const announced = await api.post(`${base(target)}/artwork`, {
     body: { originalName: file.name || 'artwork', contentType: file.type, sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes) },

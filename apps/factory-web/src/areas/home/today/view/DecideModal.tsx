@@ -9,6 +9,7 @@ import { formatDate, formatDateTime, formatNumber } from '../../../../lib/i18n/f
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useStateOf } from '../../../../lib/use-state-of'
 import { decideKey, DECIDED_HERE, dueWords, offersVerb, OWN_KINDS, ownVerbHeld, ownVerbKey, rejectReasonProblem, verbHeld, verbKey, type Loaded, type LiveState, type Notice, type OwnVerb, type QueueItem, type QuoteReview, type ReviewState, type RowVerb } from '../model'
+import { useReadFirst } from '../../approvals/read-first'
 import { phraseText, sentenceText } from '../words'
 
 /** What the decide modal asks of the container: the quotes module's own approve and reject (each resolves true when done). */
@@ -83,7 +84,9 @@ export function DecideModal({
   const [reason, setReason] = useStateOf([open], '')
   const [tried, setTried] = useStateOf([open], false)
 
-  const canDecide = ready !== null && ready.decidable && !busy
+  // The next row comes into this window by itself: it takes an answer once it is read and has stood here for a moment, never from a key that is held.
+  const { waits, counts } = useReadFirst(item && (!decidedHere || ready) ? item.key : null)
+  const canDecide = ready !== null && ready.decidable && !busy && !waits
   const approve = () => {
     if (!item || !canDecide) return
     void actions?.onApprove?.(item.key, null)
@@ -95,6 +98,7 @@ export function DecideModal({
   const heldOf = (verb: RowVerb) => {
     if (!item) return null
     const held = verbHeld(item, verb, { live, busy })
+    if (held === null && waits) return t('today.band.reading')
     return held === null ? null : t(held, { name: item.actions.acknowledged?.by.name ?? '' })
   }
   const acknowledge = () => {
@@ -102,7 +106,7 @@ export function DecideModal({
   }
   const ownHeld = (verb: OwnVerb) => {
     if (!item) return null
-    const held = ownVerbHeld(item, verb, { live, busy })
+    const held = ownVerbHeld(item, verb, { live, busy }) ?? (waits ? 'today.band.reading' : null)
     return held === null ? null : t(held)
   }
   const own = (verb: OwnVerb) => {
@@ -121,7 +125,7 @@ export function DecideModal({
       const verb = ownVerbKey(event.key, { alt: event.altKey, ctrl: event.ctrlKey, meta: event.metaKey, inField })
       if (!verb || !offersVerb(item, verb) || (verb === 'DONE' && !isOwn)) return
       event.preventDefault()
-      own(verb)
+      if (counts(event)) own(verb)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -135,7 +139,7 @@ export function DecideModal({
       const inField = target?.closest('input, textarea, select, [contenteditable="true"]') != null
       if (verbKey(event.key, { alt: event.altKey, ctrl: event.ctrlKey, meta: event.metaKey, inField }) !== 'acknowledge') return
       event.preventDefault()
-      acknowledge()
+      if (counts(event)) acknowledge()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -150,6 +154,7 @@ export function DecideModal({
       const action = decideKey(event.key, { alt: event.altKey, ctrl: event.ctrlKey, meta: event.metaKey, inField })
       if (!action) return
       event.preventDefault()
+      if (!counts(event)) return
       if (action === 'approve') approve()
       else startReject()
     }
@@ -160,7 +165,7 @@ export function DecideModal({
   if (!item) return null
   const due = dueWords(item.due)
   const problem = rejectReasonProblem(reason)
-  const held = !ready ? t('today.decide.reading') : !ready.decidable ? t('today.decide.notWaiting') : undefined
+  const held = !ready ? t('today.decide.reading') : !ready.decidable ? t('today.decide.notWaiting') : waits ? t('today.decide.reading') : undefined
 
   const facts: KeyValueItem[] = [
     { label: t('today.decide.why'), value: phraseText(item.words.why, t, locale) },

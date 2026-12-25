@@ -7,6 +7,7 @@ import { useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { SiteEmergency } from '../emergency'
 import { EmergencyWindow } from './EmergencyWindow'
+import '../../../kit/list.css'
 
 /** The site's number to call when someone is badly hurt, on the site's own page: what the floor shows now, "Yes, it is right" until somebody said so, and "Change…". */
 export function EmergencyCard(props: { emergency: SiteEmergency; name: string; editable: boolean; /** The key of what went wrong (`admin`), or null when it is saved. */ onChange?: (number: string) => Promise<string | null> }) {

@@ -101,7 +101,7 @@ export function LineDrawer({ model, actions }: { model: LineDrawerModel; actions
           <Button size="sm" variant="quiet" heldReason={model.position.index >= model.position.count ? t('drawer.held.last') : null} onClick={() => actions?.onStep?.(1)} aria-keyshortcuts="Meta+ArrowDown Control+ArrowDown">
             <ChevronDown size={14} aria-hidden /> {t('drawer.next')}
           </Button>
-          <span className="fw-q-hint fw-qd-keys" aria-hidden>
+          <span className="fw-quo-hint fw-qd-keys" aria-hidden>
             <Kbd>⌘</Kbd>
             <Kbd>↑</Kbd>
             <Kbd>↓</Kbd>
@@ -111,7 +111,7 @@ export function LineDrawer({ model, actions }: { model: LineDrawerModel; actions
     >
       <div className="fw-qd-drawer">
         <section className="fw-qd-drawer-part" aria-labelledby="fw-qd-d-sizes">
-          <h3 className="fw-q-h3" id="fw-qd-d-sizes">
+          <h3 className="fw-quo-h3" id="fw-qd-d-sizes">
             {t('drawer.sizes')}
           </h3>
           <KeyValue
@@ -139,23 +139,23 @@ export function LineDrawer({ model, actions }: { model: LineDrawerModel; actions
               <SizeGridView colours={shape.colours} sizes={shape.sizes} value={gridValueOf([line])} caption={sales('grid.captionOf', { style: line.style.code })} locale={INTL_LOCALE[locale]} copy={copy} />
             </div>
           )}
-          <p className="fw-q-hint">{refused.length === 0 ? t('drawer.certAll') : t('drawer.certRefused', { count: refused.length, sizes: refused.map((row) => row.size).join(' · ') })}</p>
-          {!grains.price && <p className="fw-q-hint">{sales('summary.noPrice')}</p>}
+          <p className="fw-quo-hint">{refused.length === 0 ? t('drawer.certAll') : t('drawer.certRefused', { count: refused.length, sizes: refused.map((row) => row.size).join(' · ') })}</p>
+          {!grains.price && <p className="fw-quo-hint">{sales('summary.noPrice')}</p>}
         </section>
 
         {model.sections.map((section) => (
           <section key={section.id} className="fw-qd-drawer-part" aria-label={section.title}>
-            <h3 className="fw-q-h3">{section.title}</h3>
+            <h3 className="fw-quo-h3">{section.title}</h3>
             {section.body}
           </section>
         ))}
 
         <section className="fw-qd-drawer-part" aria-labelledby="fw-qd-d-schedule">
-          <h3 className="fw-q-h3" id="fw-qd-d-schedule">
+          <h3 className="fw-quo-h3" id="fw-qd-d-schedule">
             {t('drawer.schedule')}
           </h3>
           {model.schedule.status === 'loading' ? (
-            <p className="fw-q-hint" role="status">
+            <p className="fw-quo-hint" role="status">
               <Spinner size={14} /> {t('common.loading')}
             </p>
           ) : model.schedule.status === 'error' ? (
@@ -169,11 +169,11 @@ export function LineDrawer({ model, actions }: { model: LineDrawerModel; actions
               }
             />
           ) : line.kind === 'FEE' ? (
-            <p className="fw-q-hint">{t('drawer.feeNoSchedule')}</p>
+            <p className="fw-quo-hint">{t('drawer.feeNoSchedule')}</p>
           ) : (
             <>
-              <p className="fw-q-hint">{t('drawer.scheduleHint')}</p>
-              {model.rows.length === 0 && <p className="fw-q-hint">{promise ? t('drawer.allAtPromise', { date: day(promise) }) : t('drawer.allAtPromiseNone')}</p>}
+              <p className="fw-quo-hint">{t('drawer.scheduleHint')}</p>
+              {model.rows.length === 0 && <p className="fw-quo-hint">{promise ? t('drawer.allAtPromise', { date: day(promise) }) : t('drawer.allAtPromiseNone')}</p>}
               <ol className="fw-qd-deliveries">
                 {model.rows.map((row, index) => (
                   <li key={row.key} className="fw-qd-delivery">
@@ -213,7 +213,7 @@ export function LineDrawer({ model, actions }: { model: LineDrawerModel; actions
                 ))}
               </ol>
               {line.kind === 'SIZE_GRID' && model.rows.length > 0 && (
-                <p className="fw-q-hint" role="status">
+                <p className="fw-quo-hint" role="status">
                   {Object.keys(left).length === 0 ? t('drawer.allScheduled') : promise ? t('drawer.rest', { date: day(promise), sizes: sizesText(left, line.sizes.map((entry) => entry.size)) }) : t('drawer.restNoDate', { sizes: sizesText(left, line.sizes.map((entry) => entry.size)) })}
                 </p>
               )}
@@ -243,14 +243,14 @@ export function LineDrawer({ model, actions }: { model: LineDrawerModel; actions
                   </Button>
                 </div>
               )}
-              {model.readOnly && <p className="fw-q-hint">{say(model.readOnly)}</p>}
+              {model.readOnly && <p className="fw-quo-hint">{say(model.readOnly)}</p>}
             </>
           )}
         </section>
 
         {(line.description || line.note) && (
           <section className="fw-qd-drawer-part" aria-labelledby="fw-qd-d-notes">
-            <h3 className="fw-q-h3" id="fw-qd-d-notes">
+            <h3 className="fw-quo-h3" id="fw-qd-d-notes">
               {t('drawer.notes')}
             </h3>
             <KeyValue

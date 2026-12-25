@@ -94,9 +94,26 @@
   --nds-pb-cell-min: 128px;
 }
 
-/* owr-gh-s2-s4v-planning (visual review V09-P03): a card in the tray wraps its facts onto a second line — "due 8 Jan · 1 operation
-   without a slot" whole, never "due 8 Jan · 1 op…" (the DS card cuts its one line with "…") */
-.fw-pb-board .nds-pb-tray .nds-pb-card-detail {
+/* A card says its facts whole, on the board's narrow days and in the tray: its number beside "Pinned", what is made, and every mark
+   (Italian words are longer) go onto a second line; no word is cut with "…" and no mark stands over the card's edge. */
+.fw-pb-board .nds-pb-card-top {
+  flex-wrap: wrap;
+}
+
+.fw-pb-board .nds-pb-card-label,
+.fw-pb-board .nds-pb-card-detail {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.fw-pb-board .nds-pb-card-label {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
+.fw-pb-board .nds-pb-card-marks .nds-tag {
+  max-width: 100%;
   white-space: normal;
 }
 

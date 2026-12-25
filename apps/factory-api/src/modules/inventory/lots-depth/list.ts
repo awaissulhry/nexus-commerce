@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { DEFAULT_LIST_LIFECYCLES, LOT_LIFECYCLES, type LotLifecycle } from '@nexus/factory-domain/inventory/lots-depth/lifecycle'
 import { addDays, EXPIRING_DAYS } from '@nexus/factory-domain/inventory/lots-depth/page'
@@ -12,6 +12,7 @@ import { officeContextOf, assertWholeWarehouseList } from '../ledger/access'
 import { decimalText, fixed, locatedBy, PARTY_SELECT, partyName, SCOPE } from '../stock/read-kit'
 import type { DepthRow } from './contract'
 import { lotBar } from '../stock/lots' // N33: the filter bar
+import { groupToday, lastDayOf } from '../../../core/today'
 
 /**
  * Warehouse › Lots & traceability with its W2b columns (B-W2b-313; SCM-236 "depleted lots hidden by default but
@@ -157,9 +158,10 @@ export async function listLotsDepth(caller: CommandCaller, query: DepthListQuery
   const context = officeContextOf(caller)
   await assertWholeWarehouseList(caller, context, INVENTORY_STOCK_VIEW, query.siteId) // N33: as every other warehouse read (B-PR-10): a person limited to some customers gets the 403 (FR-1f: one site asked, there)
   const scope: Prisma.LotWhereInput = { AND: [scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.LotWhereInput, query.siteId ? { siteId: query.siteId } : {}] }
-  const bar = lotBar(context, query.f) // N33
+  const today = await caller.withClient((client) => groupToday(client, serverClock.now()))
+  const bar = lotBar(context, query.f, today) // N33
   const tiles: Prisma.LotWhereInput = { AND: [scope, bar.tiles] }
-  const until = new Date(`${addDays(businessDate(serverClock.now()), EXPIRING_DAYS)}T00:00:00Z`)
+  const until = new Date(`${addDays(lastDayOf(today), EXPIRING_DAYS)}T00:00:00Z`)
   const text = query.q?.trim()
   const lifecycles: readonly LotLifecycle[] = query.lifecycle ? [query.lifecycle] : query.view === 'DEPLETED' ? ['DEPLETED'] : query.view === 'ALL' ? LOT_LIFECYCLES : DEFAULT_LIST_LIFECYCLES
   return caller.withClient(async (client) => {

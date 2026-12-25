@@ -51,7 +51,8 @@ describe('FR-4 R3 #6 — the Italian floor says "Stabilimento", as the office', 
   it('no floor string says "sede" any more', () => {
     const left = Object.entries(floor('it')).filter(([, text]) => /\bsede\b/i.test(text))
     expect(left).toEqual([])
-    expect(floor('it')['signIn.names.empty']).toContain('questo stabilimento')
+    // The page that has nobody to pick says the plant by its own name.
+    expect(floor('it')['signIn.names.empty']).toContain('{site}')
     expect(floor('it')['signIn.problem.pinNeeded']).toContain('questo stabilimento')
   })
 })

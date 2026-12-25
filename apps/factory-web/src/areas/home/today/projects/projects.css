@@ -82,3 +82,14 @@
     justify-content: flex-start;
   }
 }
+
+.fw-today-myprj-facts .nds-tag {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: var(--nds-radius-lg);
+}
+.fw-today-myprj-facts,
+.fw-today-myprj-stale {
+  min-width: 0;
+}

@@ -27,6 +27,7 @@ import { orderPrices, readDdts } from '../from-shipment/store'
 import { readNotifications, readSends } from '../sdi/store'
 import { MAX_WORK_ROWS } from './contract'
 import { notSentOf } from './tax-office'
+import { dayToSay, groupToday, type GroupToday } from '../../../core/today'
 
 /**
  * GET /invoicing/work (invoices.view): everything about invoices that waits for a person, in one answer: goods that left without an invoice,
@@ -140,10 +141,11 @@ async function saidOf(db: Reader, where: Prisma.PaymentNoticeWhereInput) {
   )
 }
 
-async function lateOf(db: Reader, may: (scope: { companyId: string; partyId: string }) => boolean, companyId: string | undefined, today: string) {
-  const open = (await openInvoices(db, { companyId: companyId ?? null, partyId: null, asOf: today })).filter(may)
+async function lateOf(db: Reader, may: (scope: { companyId: string; partyId: string }) => boolean, companyId: string | undefined, days: GroupToday) {
+  const open = (await openInvoices(db, { companyId: companyId ?? null, partyId: null, asOf: days })).filter(may)
   const late = open
     .flatMap((row) => {
+      const today = days.of(row.companyId)
       const dueDate = row.instalments.filter((instalment) => instalment.open > 0 && instalment.dueDate !== null && instalment.dueDate < today).map((instalment) => instalment.dueDate!).sort()[0]
       return dueDate ? [{ row, dueDate, daysLate: daysBetween(dueDate, today) }] : []
     })
@@ -169,7 +171,7 @@ async function lateOf(db: Reader, may: (scope: { companyId: string; partyId: str
         order: (row.salesOrderId ? orders.get(row.salesOrderId) : undefined) ?? null,
         open: asMoney('price', row.instalments.reduce((sum, instalment) => sum + instalment.open, 0)),
         /** What of it is past its day: a reminder asks for this and no more. */
-        lateOpen: asMoney('price', row.instalments.reduce((sum, instalment) => (instalment.dueDate !== null && instalment.dueDate < today ? sum + instalment.open : sum), 0)),
+        lateOpen: asMoney('price', row.instalments.reduce((sum, instalment) => (instalment.dueDate !== null && instalment.dueDate < days.of(row.companyId) ? sum + instalment.open : sum), 0)),
         currency: row.currency,
         dueDate,
         dueDateKnown: row.dueDateKnown,
@@ -182,7 +184,7 @@ async function lateOf(db: Reader, may: (scope: { companyId: string; partyId: str
   }
 }
 
-async function draftsOf(db: Reader, where: Prisma.InvoiceWhereInput, today: string) {
+async function draftsOf(db: Reader, where: Prisma.InvoiceWhereInput, today: GroupToday) {
   const waiting = await db.moneyPress.findMany({ where: { kind: 'INVOICE_SEND', status: { in: ['WAITING', 'ACTED'] } }, select: { recordId: true } })
   const wanted: Prisma.InvoiceWhereInput = { AND: [where, { status: 'DRAFT' }, waiting.length === 0 ? {} : { id: { notIn: waiting.map((row) => row.recordId) } }] }
   const count = await db.invoice.count({ where: wanted })
@@ -225,25 +227,25 @@ export async function invoiceWork(caller: CommandCaller, query: { readonly compa
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   const now = serverClock.now()
-  const today = businessDate(now)
   const company = query.companyId ? { companyId: query.companyId } : {}
   const goods = await goodsOf(caller, query.companyId)
   return caller.withClient(async (db) => {
+    const days = await groupToday(db, now)
     const where: Prisma.InvoiceWhereInput = { AND: [invoiceWall(actor), company] }
     const seesLate = holds(actor, RECEIVABLES_VIEW)
-    const late = seesLate ? await lateOf(db, (scope) => mayOn(context, RECEIVABLES_VIEW, scope), query.companyId, today) : null
+    const late = seesLate ? await lateOf(db, (scope) => mayOn(context, RECEIVABLES_VIEW, scope), query.companyId, days) : null
     const remindersOn: string[] = []
     if (seesLate) for (const row of await db.company.findMany({ where: { AND: [scopeWhere(actor, RECEIVABLES_VIEW, { company: 'id' }) as Prisma.CompanyWhereInput, query.companyId ? { id: query.companyId } : {}] }, select: { id: true } })) if ((await settingsFor(db, row.id)).remindersEnabled) remindersOn.push(row.id)
     return {
-      asOf: today,
+      asOf: dayToSay(days, query.companyId),
       goods,
       vat: await depositsWaitingForVat(db, context, company),
       refused: await refusedOf(db, where, now),
-      notSent: await notSentOf(db, where, today),
+      notSent: await notSentOf(db, where, businessDate(now)), // the Italian tax office counts its days in Italy
       said: holds(actor, PAYMENTS_VIEW) ? await saidOf(db, { AND: [scopeWhere(actor, PAYMENTS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.PaymentNoticeWhereInput, company] }) : null,
       late,
       remindersOn,
-      drafts: await draftsOf(db, where, today),
+      drafts: await draftsOf(db, where, days),
     }
   })
 }

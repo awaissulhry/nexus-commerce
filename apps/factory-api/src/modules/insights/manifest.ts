@@ -12,6 +12,7 @@ export const manifest = defineManifest({
   'GET /home/flow': { audiences: ['office'], permission: 'home.view', scope: 'record' },
   'GET /home/waiting-on-others': { audiences: ['office'], permission: 'home.view', scope: 'record' },
   'GET /home/today/handled': { audiences: ['office'], permission: 'home.view', scope: 'record' },
+  'GET /home/today/rows/:key': { audiences: ['office'], permission: 'home.view', scope: 'record' },
   'GET /home/today/rows/:key/assignees': { audiences: ['office'], permission: 'home.view', scope: 'record' },
   'POST /home/today/rows/:key/assign': { audiences: ['office'], permission: 'home.view', scope: 'record' },
   'POST /home/today/rows/:key/resolve': { audiences: ['office'], permission: 'home.view', scope: 'record' },

@@ -104,7 +104,7 @@ const SESSIONS: Record<string, SessionContext> = {
   reverser: office(A.tenant, [grant(['inventory.reverse', 'inventory.stock.view'])]),
   /** gh-s4 (glitch hunt WO-1): finds a garment on the shelf (an adjustment in, valued). */
   // A protective garment found among the good ones is Quality's word (quality.lots.release).
-  adjuster: office(A.tenant, [grant(['inventory.adjust', 'inventory.transfer', 'inventory.reverse', 'inventory.stock.view', 'quality.lots.release', 'money.cost'])]),
+  adjuster: office(A.tenant, [grant(['inventory.adjust', 'inventory.transfer', 'inventory.reverse', 'inventory.scrap', 'inventory.stock.view', 'quality.lots.release', 'money.cost'])]),
   /** B-W2b-19: the carrier's freight cost needs the cost grain too. */
   freightCost: office(A.tenant, [grant(['shipping.view', 'shipping.freight.manage', 'money.cost'])]),
   /** Finance's standards (B-W2a-21): the shipped garment's frozen standard (B-W2a-F7). */
@@ -787,15 +787,64 @@ describe('B-W2b-19: a carrier-returned shipment back into finished goods (the B-
       await admin('SET session_replication_role = DEFAULT')
     }
     const { itemId, siteId } = (await admin<{ itemId: string; siteId: string }>(`SELECT "itemId", "siteId" FROM "StockMove" WHERE "idempotencyKey" LIKE $1`, [`shipping.carrierReturnHeld:${sh2()}:%`]))[0]!
-    const good = (quantity: string) => ok('adjuster', 'POST', '/inventory/transfers', { siteId, itemId, fromLocationId: holdId, toLocationId: scheduleA.finishedLocationId, quantity, override: { reason: 'Looked at, it is good (made-up).', codes: ['HOLD_PLACE'] } }, 201)
-    // Both garments came back; Quality freed one, and the other one still waits.
+    // Both garments came back, each known by its number. Quality looks at one of them and is asked which; the other one still waits.
     expect(ids).toHaveLength(2)
-    await good('1')
+    const wait = await ok('adjuster', 'GET', `/inventory/now/which?siteId=${siteId}&itemId=${itemId}&locationId=${holdId}`)
+    expect(wait).toMatchObject({ asks: true, pieces: 2, garments: [{ atMost: 1, number: 'SEED-SN-0002', came: 'PARCEL', paper: null }, { atMost: 1, number: 'SEED-SN-0003', came: 'PARCEL' }] })
+    const seen = await ok('unreleasedA', 'GET', `/inventory/now/which?siteId=${siteId}&itemId=${itemId}&locationId=${holdId}`).catch((error: unknown) => error)
+    expect(seen).toBeInstanceOf(Error)
+    const move = { siteId, itemId, fromLocationId: holdId, toLocationId: scheduleA.finishedLocationId, onHold: true, quantity: '1', override: { reason: 'Looked at, it is good (made-up).', codes: ['HOLD_PLACE'] } }
+    expect((await refused('adjuster', 'POST', '/inventory/now/move', move, 409)).issues[0]).toMatchObject({ path: 'refusal/WHICH_ONE' })
+    // One that never lay there, more of one than there are, and fewer named than go: a no, and nothing moved.
+    for (const which of [[{ moveId: newId(), quantity: 1 }], [{ moveId: wait.garments[1].moveId, quantity: 2 }], wait.garments.map((garment: Json) => ({ moveId: garment.moveId, quantity: 1 }))]) {
+      expect((await refused('adjuster', 'POST', '/inventory/now/move', { ...move, which }, 409)).issues[0]).toMatchObject({ path: 'refusal/WHICH_ONE' })
+    }
+    // The scrap asks the same.
+    await admin(`INSERT INTO "ReasonCode" (id, "tenantId", list, code, "labelIt", "labelEn", active, "needsDetail", "createdAt", "updatedAt") VALUES ($1, $2, 'WRITE_OFF', 'DAMAGED', 'Danneggiato', 'Damaged', true, false, now(), now()) ON CONFLICT DO NOTHING`, [newId(), A.tenant])
+    const scrap = (which?: unknown) => ({ siteId, reasonCode: 'DAMAGED', note: 'Made up: the seam is torn.', lines: [{ itemId, fromLocationId: holdId, quantity: '1', ...(which ? { which } : {}) }] })
+    expect((await refused('adjuster', 'POST', '/inventory/write-offs', scrap(), 409)).issues.map((issue: Json) => issue.path)).toContain('refusal/WHICH_ONE')
+    const chosen = { ...move, which: [{ moveId: wait.garments[1].moveId, quantity: 1 }] }
+    // The Undo: both wait again, as before.
+    const undone = await ok('adjuster', 'POST', '/inventory/now/move', chosen, 201)
+    await ok('adjuster', 'POST', `/inventory/now/acts/${undone.actId}/back`, { note: null })
+    expect(await ok('adjuster', 'GET', `/inventory/now/which?siteId=${siteId}&itemId=${itemId}&locationId=${holdId}`)).toEqual(wait)
+    // Two people name the same garment at the same moment: it goes once, and the other one hears that it is not there any more.
+    const both = await Promise.all([call('adjuster', 'POST', '/inventory/now/move', chosen, key()), call('adjuster', 'POST', '/inventory/now/move', chosen, key())])
+    expect(both.map((answer) => answer.statusCode).sort()).toEqual([201, 409])
+    expect(await admin(`SELECT "garmentSerial", "ofMoveId" FROM "StockMove" WHERE reason = 'TRANSFER' AND "itemId" = $1 ORDER BY "createdAt" DESC LIMIT 1`, [itemId])).toEqual([{ garmentSerial: 'SEED-SN-0003', ofMoveId: wait.garments[1].moveId }])
+    // The card of the basket takes the good one, never the one that waits; nor does the packer by its number.
     const next = (await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: cell!.orderId, lines: [{ workOrderSizeId: cellId, quantity: 1 }] }, 201)).shipment
-    const card = await refused('warehouse', 'POST', `/shipping/packing/${next.id}/scan`, { code: 'SEED-BN-F1' }, 409)
-    expect(card).toMatchObject({ message: expect.stringMatching(/came back and waits for Quality: scan each garment's own number/), issues: [{ path: expect.stringMatching(/SERIAL_NEEDED$/) }] })
-    await good('1')
+    expect((await refused('warehouse', 'POST', `/shipping/packing/${next.id}/scan`, { code: 'SEED-SN-0002' }, 409)).message).toMatch(/waits for Quality in quarantine/)
     expect((await ok('warehouse', 'POST', `/shipping/packing/${next.id}/scan`, { code: 'SEED-BN-F1' })).scan).toMatchObject({ kind: 'BASKET', quantity: 1 })
+    expect(await admin(`SELECT serial FROM "GarmentSerial" WHERE "shipmentLineId" IS NOT NULL AND id = ANY($1::uuid[])`, [ids])).toEqual([{ serial: 'SEED-SN-0003' }])
+    // The one that is left waits alone: nobody is asked which.
+    expect(await ok('adjuster', 'GET', `/inventory/now/which?siteId=${siteId}&itemId=${itemId}&locationId=${holdId}`)).toMatchObject({ asks: false, pieces: 1, garments: [{ number: 'SEED-SN-0002' }] })
+    // It is scrapped: the ledger knows which one it was, and nobody packs it.
+    await ok('adjuster', 'POST', '/inventory/write-offs', scrap(), 201)
+    expect(await admin(`SELECT "garmentSerial", "ofMoveId" FROM "StockMove" WHERE reason = 'SCRAP' AND "itemId" = $1 ORDER BY "createdAt" DESC LIMIT 1`, [itemId])).toEqual([{ garmentSerial: 'SEED-SN-0002', ofMoveId: wait.garments[0].moveId }])
+    // Another shipment for the good one: the scrapped number is refused for what it is, and the card takes the good one, though the other number comes first.
+    const again = async (was: string) => {
+      await ok('warehouse', 'POST', `/shipping/shipments/${was}/cancel`, { reason: 'Made up: packed once more.' })
+      return (await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: cell!.orderId, lines: [{ workOrderSizeId: cellId, quantity: 1 }] }, 201)).shipment.id as string
+    }
+    const second = await again(next.id)
+    expect((await refused('warehouse', 'POST', `/shipping/packing/${second}/scan`, { code: 'SEED-SN-0002' }, 409)).message).toMatch(/SEED-SN-0002 came back and was written off/)
+    expect((await ok('warehouse', 'POST', `/shipping/packing/${second}/scan`, { code: 'SEED-BN-F1' })).scan).toMatchObject({ kind: 'BASKET', quantity: 1 })
+    expect(await admin(`SELECT serial FROM "GarmentSerial" WHERE "shipmentLineId" IS NOT NULL AND id = ANY($1::uuid[])`, [ids])).toEqual([{ serial: 'SEED-SN-0003' }])
+    // Somebody puts the good one back into quarantine by hand: nobody knows its number there. The card stops, and no shipment gets it.
+    const third = await again(second)
+    const back = await ok('adjuster', 'POST', '/inventory/now/move', { siteId, itemId, fromLocationId: scheduleA.finishedLocationId, toLocationId: holdId, quantity: '1' }, 201)
+    expect((await refused('warehouse', 'POST', `/shipping/packing/${third}/scan`, { code: 'SEED-BN-F1' }, 409)).message).toMatch(/came back and waits for Quality: scan each garment's own number/)
+    await ok('warehouse', 'POST', `/shipping/shipments/${third}/cancel`, { reason: 'Made up: it waits.' })
+    const none = { salesOrderId: cell!.orderId, lines: [{ workOrderSizeId: cellId, quantity: 1 }] }
+    expect((await refused('warehouse', 'POST', '/shipping/shipments', none, 409)).message).toMatch(/1 came back and waits for Quality, 1 came back and was scrapped and 0 on shipments, so 0 can still ship/)
+    // It may be the good one of before, or one that nobody knows; the scrapped one is not asked about.
+    expect((await ok('adjuster', 'GET', `/inventory/now/which?siteId=${siteId}&itemId=${itemId}&locationId=${holdId}`)).garments.map((garment: Json) => [garment.number, garment.came])).toEqual([['SEED-SN-0003', 'PARCEL'], [null, 'HAND']])
+    await ok('adjuster', 'POST', '/inventory/now/move', move, 201)
+    const fourth = (await ok('warehouse', 'POST', '/shipping/shipments', none, 201)).shipment
+    expect((await ok('warehouse', 'POST', `/shipping/packing/${fourth.id}/scan`, { code: 'SEED-BN-F1' })).scan).toMatchObject({ kind: 'BASKET', quantity: 1 })
+    expect(await admin(`SELECT serial FROM "GarmentSerial" WHERE "shipmentLineId" IS NOT NULL AND id = ANY($1::uuid[])`, [ids])).toEqual([{ serial: 'SEED-SN-0003' }])
+    expect(back.moved).toBe('1.0000')
   })
 })
 

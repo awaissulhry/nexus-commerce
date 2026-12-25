@@ -25,7 +25,7 @@ export function VersionsTab({ quote, model, actions, depth }: { quote: QuoteDeta
   }
   if (!versions.items) {
     return (
-      <p className="fw-q-hint" role="status">
+      <p className="fw-quo-hint" role="status">
         <Spinner size={14} /> {t('versions.loading')}
       </p>
     )
@@ -68,17 +68,17 @@ export function VersionsTab({ quote, model, actions, depth }: { quote: QuoteDeta
     ],
   }))
   return (
-    <div className="fw-q-stack">
+    <div className="fw-quo-stack">
       {depth ?? (
         <Card>
-          <div className="fw-q-table">
+          <div className="fw-quo-table">
             <SummaryTable label={t('versions.tableLabel')} columns={columns} rows={rows} density="roomy" stackOnPhone />
           </div>
         </Card>
       )}
       {quote.current.status === 'SENT' && (
         <Card padded>
-          <p className="fw-q-hint">{t('versions.reviseNote', { revision: quote.currentRevision, next: quote.currentRevision + 1 })}</p>
+          <p className="fw-quo-hint">{t('versions.reviseNote', { revision: quote.currentRevision, next: quote.currentRevision + 1 })}</p>
           <div>
             <Button size="sm" variant="primary" heldReason={model.can.manage ? null : t('held.noManage')} onClick={() => actions?.onDialog?.('revise')}>
               {t('action.revise', { next: quote.currentRevision + 1 })}

@@ -44,6 +44,45 @@
   line-height: 1.45;
 }
 
+/* In a table's cell nothing leaves its column: a field shrinks to it, and a state's words go onto a second line. */
+.nds-summary-table td :is(.nds-field, .nds-select, .nds-pill, .nds-tag) {
+  max-width: 100%;
+}
+
+.nds-summary-table td :is(.nds-pill, .nds-tag) {
+  white-space: normal;
+}
+
+/* A choice in a list of buttons says its whole line: the button grows with its words. */
+:is(.fw-by-stack, .fw-by-dialog, .fw-by-list) .nds-btn:has(.fw-by-inline) {
+  height: auto;
+  min-height: 28px;
+  max-width: 100%;
+  padding-block: var(--nds-space-4);
+  text-align: left;
+  white-space: normal;
+}
+
+/* On a phone a button with a long line ("Draft orders for every line to buy (3 lines · 1 supplier)") goes onto a second one: it never runs off the page
+   or over the edge of its card. */
+@media (max-width: 760px) {
+  :is(.fw-by, .fw-by-head, .fw-by-actions, .nds-cardlist-card) .nds-btn:not(.icon) {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  :is(.fw-by, .fw-by-head, .fw-by-actions, .nds-cardlist-card) .nds-btn.sm:not(.icon) {
+    height: auto;
+    min-height: 28px;
+    padding-block: var(--nds-space-4);
+  }
+
+  .nds-cardlist-card .nds-btn:not(.icon) {
+    text-align: left;
+  }
+}
+
 p.fw-by-hint[role='status'] {
   display: flex;
   align-items: center;
@@ -383,6 +422,17 @@ p.fw-by-hint[role='status'] {
   padding: var(--nds-space-4) var(--nds-space-6);
   border-bottom: 1px solid var(--nds-border);
   vertical-align: middle;
+}
+
+/* A field of the sheet is as wide as its column, not as wide as an empty field: every column stays in view on a laptop. */
+.fw-by-sheet td .nds-field {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+}
+
+.fw-by-sheet td .nds-field > input {
+  width: 0;
 }
 
 .fw-by-sheet tr:last-child td {

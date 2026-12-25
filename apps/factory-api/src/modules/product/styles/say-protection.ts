@@ -10,7 +10,7 @@ import { actorOf, type RequestContext } from '../../../core/context'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { mayDesign, mayManage, type DraftState } from '../drafts/may-edit'
 import { mayWrite } from '../materials/store'
-import { madeOrSold } from './protection'
+import { cameFromShop, madeHere, madeOrSold } from './protection'
 import { contextOf } from './store'
 import { styleWall } from './styles'
 
@@ -25,7 +25,7 @@ import { styleWall } from './styles'
 
 export const SAY_PROTECTION = 'product.styles.sayProtection'
 
-const COLUMNS = { id: true, code: true, name: true, companyId: true, productType: true, status: true, version: true, ppeCategory: true, protectionSaid: true, ppeStandard: true, ppeClass: true } as const satisfies Prisma.StyleSelect
+const COLUMNS = { id: true, code: true, name: true, nameI18n: true, description: true, companyId: true, productType: true, status: true, version: true, ppeCategory: true, protectionSaid: true, ppeStandard: true, ppeClass: true } as const satisfies Prisma.StyleSelect
 
 async function lockedStyles(tools: CommandTools, ids: readonly string[]) {
   const { tx, context } = tools
@@ -66,9 +66,11 @@ export async function sayProtection(caller: CommandCaller, body: SayBody, idempo
     const newest = await newestOf(tx, styles)
     // "Yes" takes nothing away: only a "no" asks what is out there.
     const out = body.protects ? new Set<string>() : await madeOrSold(tx, styles.filter((style) => !style.protectionSaid).map((style) => style.id))
+    const shop = out.size === 0 ? new Set<string>() : await cameFromShop(tx, [...out])
+    const here = shop.size === 0 ? out : await madeHere(tx, [...shop])
     const rows = styles.map((style) => {
       const mayEdit = mayAnswer(context, style, newest.get(style.id))
-      return { ...style, open: style.status !== 'ARCHIVED', mayEdit, mayDeclare: mayWrite(actorOf(context), DECLARATIONS_MANAGE, style.companyId), outThere: out.has(style.id) }
+      return { ...style, open: style.status !== 'ARCHIVED', mayEdit, mayDeclare: mayWrite(actorOf(context), DECLARATIONS_MANAGE, style.companyId), outThere: out.has(style.id), fromShop: shop.has(style.id) && !here.has(style.id) }
     })
     const plan = sayPlan(rows, body.protects)
     if (plan.say.length === 0 && plan.left.every((entry) => entry.because === 'EDIT')) throw new ForbiddenError('Who may edit the product says if it protects its rider.')

@@ -413,7 +413,7 @@ function ReadyRecord({ style, model, actions, thread, fields, techPack, depth, s
           keys,
         }}
       >
-        <div className="fw-st">
+        <div className="fw-st fw-pd-page">
           {/* owb-pd-wf1 (walk W11): the DS Tabs `sm` with the factory TabLink; owr-s4-11 (look T1): product.css draws it as the design — the
               words 13.5 px, the grey base line, the open tab blue with its 3 px bar on the strip's bottom edge. */}
           <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabItems} active={stripTabOf(tab)} size="sm" overflow="scroll" linkAs={TabLink} />

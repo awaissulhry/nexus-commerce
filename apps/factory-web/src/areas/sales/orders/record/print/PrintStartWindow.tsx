@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey } from '../../../../../lib/api/client'
-import { departmentByNo, type Department } from '../../../../../lib/department/model'
+import { departmentByNo } from '../../../../../lib/department/model'
 import { useDepartments } from '../../../../../lib/department/use-departments'
 import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/context'
 import { companyPrefix } from '../../../../../lib/session/session'
@@ -15,14 +15,17 @@ import { tellOrderTeamsChanged } from '../../../../production/teams/teams-change
 import { ProtectionAct } from '../../../../../record-panels/protection/Protection'
 import { StandardLabelAct } from '../../../../../record-panels/standard-label/StandardLabelAct'
 import { readLineRoutes } from '../../../../products/styles/routing/line/api'
-import { readProblem, writeProblem } from '../../../../warehouse/shipments/model'
+import { readProblem } from '../../../../warehouse/shipments/model'
+import { refusedOf } from './refused'
 import { keepDrawingPrinted, printAndStart, printStartPreview, readFirstPiece, readPlacements, readPrintMaterials, type FirstPiece, type MaterialsRead, type Placement, type PrintPreview } from './api'
-import { NO_ANSWERS, startBodyOf, startHeldOf, type StartAnswers } from './asks'
+import { answersAfter, NO_ANSWERS, startBodyOf, startHeldOf, type StartAnswers } from './asks'
 import { PRINT_NS, mayPrintOf, startPiecesOf } from './model'
 import { savedOf } from './place/model'
 import { PlaceScanCodeWindow } from './PlaceScanCodeWindow'
+import { sampleStepsOf } from './sheet/model'
 import { PrintSheet } from './sheet/PrintSheet'
-import { printableOf } from './print-drawing'
+import { DrawingPagesWindow } from './DrawingPagesWindow'
+import { DrawingShut, printableOf } from './print-drawing'
 import { drawKeyOf, useDrawnPages } from './use-drawn-pages'
 import { usePrintUndo } from './use-print-undo'
 import { PrintStartView, type PrintStartViewModel, type StartPieceView } from './view/PrintStartView'
@@ -94,7 +97,7 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
   // owr-s3-fin2 (audit row 48): every line's route (its departments' numbers), not only the first: where the baskets start
   const [routes, setRoutes] = useState<ReadonlyMap<string, readonly number[]>>(new Map())
   const [placing, setPlacing] = useState<{ readonly salesOrderLineId: string; readonly kind: 'DESIGN' | 'MEASUREMENTS' } | null>(null)
-  const { departments } = useDepartments(api)
+  const { departments, rows: departmentRows } = useDepartments(api)
   const said = usePrintUndo(onChanged)
   /** Started: what is still to be said, "Printed … Undo". It is said once, also when somebody else closes this window with its own. */
   const owed = useRef(false)
@@ -106,9 +109,13 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
   }, [])
   useEffect(() => sayIt, [sayIt])
 
+  const shown = useRef<PrintPreview | null>(null)
   const load = useCallback(() => {
     printStartPreview(api, orderId)
       .then((value) => {
+        const before = shown.current
+        shown.current = value
+        setAnswers((now) => answersAfter(now, before, value))
         setPreview(value)
         setReadFailed(null)
       })
@@ -164,10 +171,9 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
     }
   }, [api, orderId, firstLine])
   const routeNos = useMemo(() => (firstLine ? (routes.get(firstLine) ?? []) : []), [routes, firstLine])
-  const sampleSteps = useMemo(() => [...new Set(routeNos)].flatMap((no): Department[] => {
-    const dept = departmentByNo(departments, no)
-    return dept ? [dept] : []
-  }), [routeNos, departments])
+  const floorLanguages = preview?.card?.floorLanguages
+  // The paper speaks the factory's own words and the floor's second language, never the language of this page.
+  const sampleSteps = useMemo(() => sampleStepsOf(routeNos, departmentRows ?? [], floorLanguages ?? []), [routeNos, departmentRows, floorLanguages])
   // owr-s3-fin2 (audit row 48; app.js:166 `basketsOf(arg).map(b => STG(routeStages(b)[0]).en)`): the department each line's baskets start
   // at, once each, in the lines' order
   const startsAt = useMemo(() => {
@@ -215,8 +221,7 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
       owed.current = true
       setPrintId(started.printId)
     } catch (error) {
-      const said = writeProblem(error)
-      setProblem({ key: said.key, detail: said.detail ?? null })
+      setProblem(refusedOf(error))
       // A refusal (problems, a version that moved, printed meanwhile): the preview says it again in words.
       load()
     } finally {
@@ -226,6 +231,7 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
 
   /** The approved drawing itself, all its pages: read first, then kept in the history, then printed. What cannot be read is not said to be printed. */
   const [drawingBusy, setDrawingBusy] = useState(false)
+  const [pagesOpen, setPagesOpen] = useState(false)
   const printTheDrawing = async () => {
     const drawing = preview?.drawing
     if (!drawing || drawingBusy) return
@@ -236,8 +242,7 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
       await keepDrawingPrinted(api, orderId, drawing.files.map((file) => file.fileId), newIdempotencyKey())
       await print()
     } catch (error) {
-      const said = writeProblem(error)
-      setProblem({ key: said.key, detail: said.detail ?? null })
+      setProblem(error instanceof DrawingShut ? { own: { key: `start.drawing.shut.${error.why}`, params: { name: error.file.name } }, detail: null, file: error.file } : refusedOf(error))
     } finally {
       setDrawingBusy(false)
       load()
@@ -322,10 +327,20 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
           },
           onStart: () => void start(),
           onDrawing: () => void printTheDrawing(),
+          onOpenFile: () => {
+            if (problem?.file) window.open(URL.createObjectURL(new Blob([problem.file.bytes as BlobPart], { type: 'application/pdf' })), '_blank', 'noopener')
+          },
+          onPages: () => setPagesOpen(true),
           onLeaveNoTeam: setLeaveNoTeam,
           onPlace: (salesOrderLineId, kind) => setPlacing({ salesOrderLineId, kind }),
           labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} orderId={orderId} onMade={load} />,
           protectionAct: (styleId) => <ProtectionAct key={styleId} styleId={styleId} asked onSaid={load} />,
+        }}
+      />
+      <DrawingPagesWindow open={pagesOpen} orderId={orderId}
+        onClose={(saved) => {
+          setPagesOpen(false)
+          if (saved) load()
         }}
       />
       {placing ? (

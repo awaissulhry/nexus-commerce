@@ -76,7 +76,7 @@ describe('owr-s2-34 Where it is in one line: the department now and the bar, onl
     expect(line).toContain('{dots && steps.length > 0 && <DeptDots steps={steps} />}') // owr-s2-39b: the bar on every face but the phone qcard
     expect(line).toContain('title={title || undefined}')
     expect(line).not.toMatch(/HealthPill|fw-sheet-wi-pcs|stopChipOf/)
-    const css = read('./sheet/chips.css')
+    const css = read('../../../../lib/order-cells/order-cells.css')
     expect(css).toMatch(/\.fw-sheet-wi\.is-line \{\s*gap: var\(--nds-space-6\) var\(--nds-space-8\);/)
     expect(css).toMatch(/\.fw-sheet-wi\.is-line > \.fw-osh-dots \{\s*width: 96px;/)
   })

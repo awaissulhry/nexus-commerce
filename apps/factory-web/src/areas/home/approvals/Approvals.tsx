@@ -460,11 +460,13 @@ export function Approvals() {
   // ---- W1's quote review ---------------------------------------------------------------------------------------------------
   const decideQuote = async (work: (current: { id: string; version: number }) => Promise<QuoteDetail>, done: string): Promise<boolean> => {
     if (!quoteRow) return false
-    const quote = quoteReview?.quote.status === 'ready' ? quoteReview.quote.value : null
+    // The answer goes with the quote that was read, never with the row's own number.
+    const quote = quoteReview?.id === quoteRow.id && quoteReview.quote.status === 'ready' ? quoteReview.quote.value : null
+    if (!quote) return false
     setBusy(true)
     setNotice(null)
     try {
-      await work({ id: quoteRow.quoteId, version: quote?.version ?? quoteRow.quoteVersion })
+      await work({ id: quoteRow.quoteId, version: quote.version })
       setQuoteRejecting(false)
       const quoteRows = rowsRef.current.flatMap((row) => (row.quote ? [row.quote] : [])) as ApprovalRow[]
       const next = nextAfter(quoteRows, quoteRow.id)

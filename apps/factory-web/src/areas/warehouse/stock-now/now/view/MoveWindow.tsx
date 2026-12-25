@@ -9,6 +9,7 @@ import { movable, moveHeld, placesFor, sourcesOf, thingName, type MoveDraft } fr
 import type { Say } from '../say'
 import type { MoveState } from '../use-move'
 import { PlaceField } from './PlaceField'
+import { WhichGarments } from './WhichGarments'
 
 /** "Move": to which place, how much. Where from and which lot are asked only when there is more than one. View only. */
 export function MoveWindow({ state, say, onDraft, onPress, onAgain, onClose }: { readonly state: MoveState; readonly say: Say; readonly onDraft: (draft: MoveDraft) => void; readonly onPress: () => void; readonly onAgain: () => void; readonly onClose: () => void }) {
@@ -17,12 +18,13 @@ export function MoveWindow({ state, say, onDraft, onPress, onAgain, onClose }: {
   const sources = item ? sourcesOf(item.lying) : []
   const source = sources.find((entry) => entry.key === draft.source)
   const uom = item?.item.baseUom ?? 'PCS'
-  const held = item ? moveHeld(source, draft) : { key: 'reading' }
+  const { waits } = state
+  const held = item && waits ? moveHeld(source, draft, waits) : { key: 'reading' }
   const places = placesFor(state.places, source, item?.item.kind === 'FINISHED')
   const nothing = item !== null && sources.length === 0
   const pickSource = (key: string) => {
     const next = sources.find((entry) => entry.key === key)
-    if (next) onDraft({ ...draft, source: key, lotId: null, to: draft.to && placesFor(state.places, next, item?.item.kind === 'FINISHED').some((place) => place.id === draft.to!.id) ? draft.to : null, amount: typed(next.quantity, say.comma), hideIds: next.hides.map((hide) => hide.id) })
+    if (next) onDraft({ ...draft, source: key, which: {}, lotId: null, to: draft.to && placesFor(state.places, next, item?.item.kind === 'FINISHED').some((place) => place.id === draft.to!.id) ? draft.to : null, amount: typed(next.quantity, say.comma), hideIds: next.hides.map((hide) => hide.id) })
   }
   return (
     <WindowShell
@@ -34,7 +36,7 @@ export function MoveWindow({ state, say, onDraft, onPress, onAgain, onClose }: {
       title={t('move.title')}
       subtitle={item && source ? t('move.sub', { thing: thingName(item), quantity: say.amount(source.quantity, uom), place: source.code }) : item ? thingName(item) : undefined}
       closeHeld={state.busy ? t('busy') : null}
-      act={nothing || state.failed ? null : { words: t('move.press'), icon: <Check size={14} aria-hidden />, onAct: onPress, held: held ? t(held.key) : null, busy: state.busy }}
+      act={nothing || state.failed ? null : { words: t('move.press'), icon: <Check size={14} aria-hidden />, onAct: onPress, held: held ? t(held.key, held.params) : null, busy: state.busy }}
     >
       <div className="fw-bn-stack">
         {state.problem ? <Banner tone="danger" title={state.problem} /> : null}
@@ -81,6 +83,10 @@ export function MoveWindow({ state, say, onDraft, onPress, onAgain, onClose }: {
                 </ul>
                 <span className="fw-bn-hint">{t('move.chosen', { count: draft.hideIds.length, all: source.hides.length })}</span>
               </div>
+            ) : waits === null ? (
+              <Skeleton height={64} />
+            ) : waits.asks ? (
+              <WhichGarments waits={waits} picks={draft.which} say={say} onPicks={(which) => onDraft({ ...draft, which })} />
             ) : (
               <Field label={t('howMany')} hint={t('move.all', { quantity: say.amount(movable(source, draft.lotId), uom) })}>
                 <Input inputMode="decimal" suffix={uom === 'PCS' ? undefined : t(`uom.${uom}`)} value={draft.amount} onChange={(event) => onDraft({ ...draft, amount: event.target.value })} />

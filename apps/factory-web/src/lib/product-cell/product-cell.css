@@ -43,6 +43,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* On a phone's card there is no pointer to show the rest: the name and its line stand whole, on two lines when they must. */
+@media (max-width: 719px) {
+  .fw-prc-text,
+  .fw-prc-sub {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .ag-cell :is(.fw-prc-text, .fw-prc-sub) {
+    white-space: nowrap;
+  }
+}
 .fw-prc-sub,
 .fw-prc-quiet {
   color: var(--nds-text-2);

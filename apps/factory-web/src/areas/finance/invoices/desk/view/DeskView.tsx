@@ -131,6 +131,7 @@ function Desk({ model, actions, side, list, papers, newMenu, more, tickable, ban
       <Card className="fw-ivd-card">
         <div className="fw-ivd-top">
           <Tabs
+            overflow="scroll"
             ariaLabel={t('tab.label')}
             active={model.q ? '' : model.tab}
             onChange={(id) => actions?.onTab?.(id as DeskTab)}

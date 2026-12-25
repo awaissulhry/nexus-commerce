@@ -126,6 +126,16 @@
   gap: var(--nds-space-10);
   font-size: var(--nds-density-font-body);
 }
+/* a small phone: the state stands under the words, not over them */
+@media (max-width: 379.98px) {
+  .fw-bundles-op {
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+  .fw-bundles-op > .fw-floor-pill {
+    grid-column: 3;
+    justify-self: start;
+  }
+}
 .fw-bundles-op[data-done] > .fw-floor-inline-icon {
   color: var(--nds-success-text);
 }

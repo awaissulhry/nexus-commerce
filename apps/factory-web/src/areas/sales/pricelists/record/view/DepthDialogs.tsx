@@ -83,7 +83,7 @@ function DaysDialog({ list, model, dialog, actions, onClose }: Props & { dialog:
       }
     >
       <div className="fw-pld-dialog">
-        <p className="fw-pl-hint">{t('days.body')}</p>
+        <p className="fw-plist-hint">{t('days.body')}</p>
         <div className="fw-pld-fields">
           <Field label={t('days.from')} hint={t('days.fromHint')}>
             <DateField value={dialog.validFrom} onChange={(value) => set({ validFrom: value })} locale={INTL_LOCALE[locale]} clearable />
@@ -95,7 +95,7 @@ function DaysDialog({ list, model, dialog, actions, onClose }: Props & { dialog:
             <Input inputMode="decimal" value={dialog.price} onChange={(event) => set({ price: event.target.value })} aria-label={t('days.price', { currency: list.currency })} />
           </Field>
         </div>
-        {newStart && entry.validFrom !== null && <p className="fw-pl-hint">{t(ownBreaks > 0 ? 'days.newStartBreaks' : 'days.newStart', { count: ownBreaks })}</p>}
+        {newStart && entry.validFrom !== null && <p className="fw-plist-hint">{t(ownBreaks > 0 ? 'days.newStartBreaks' : 'days.newStart', { count: ownBreaks })}</p>}
         <Problem model={model} />
       </div>
     </Modal>
@@ -127,7 +127,7 @@ function AddBreakDialog({ list, model, draft, actions, onClose }: Props & { draf
       }
     >
       <div className="fw-pld-dialog">
-        <p className="fw-pl-hint">{t('breaks.addBody')}</p>
+        <p className="fw-plist-hint">{t('breaks.addBody')}</p>
         <Field label={t('breaks.col.price')}>
           <Select value={draft.entryId} onChange={(event) => set({ entryId: event.target.value })} aria-label={t('breaks.col.price')}>
             <option value="">{t('breaks.everyPrice')}</option>
@@ -188,7 +188,7 @@ function RemoveBreaksDialog({ list, model, actions, onClose }: Props) {
             </li>
           ))}
         </ul>
-        <p className="fw-pl-hint">{t('breaks.removeBody')}</p>
+        <p className="fw-plist-hint">{t('breaks.removeBody')}</p>
         <Problem model={model} />
       </div>
     </Modal>
@@ -217,7 +217,7 @@ function AddSurchargeDialog({ list, model, draft, actions, onClose }: Props & { 
       }
     >
       <div className="fw-pld-dialog">
-        <p className="fw-pl-hint">{t('surcharges.addBody')}</p>
+        <p className="fw-plist-hint">{t('surcharges.addBody')}</p>
         <Field label={t('surcharges.col.who')}>
           <Select value={draft.styleId} onChange={(event) => set({ styleId: event.target.value })} aria-label={t('surcharges.col.who')}>
             <option value="">{t('surcharges.everyStyle')}</option>
@@ -270,7 +270,7 @@ function AddMinimumDialog({ list, model, draft, actions, onClose }: Props & { dr
       }
     >
       <div className="fw-pld-dialog">
-        <p className="fw-pl-hint">{t('minimums.addBody', { code: list.code })}</p>
+        <p className="fw-plist-hint">{t('minimums.addBody', { code: list.code })}</p>
         <Field label={t('minimums.col.subject')}>
           <Select value={draft.subject} onChange={(event) => set({ subject: event.target.value as MinimumDraft['subject'] })} aria-label={t('minimums.col.subject')}>
             {(['STYLE', 'PRODUCT_TYPE', 'MATERIAL'] as const).map((subject) => (
@@ -344,7 +344,7 @@ function AddMinimumDialog({ list, model, draft, actions, onClose }: Props & { dr
             </Select>
           </Field>
         </div>
-        <p className="fw-pl-hint">{t(`minimums.actionHint.${draft.action}`)}</p>
+        <p className="fw-plist-hint">{t(`minimums.actionHint.${draft.action}`)}</p>
         {draft.action === 'SURCHARGE' && (
           <div className="fw-pld-fields">
             <Field label={t('minimums.surchargeKind')}>

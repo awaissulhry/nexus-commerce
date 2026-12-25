@@ -213,12 +213,12 @@ export interface UploadDraft {
 export const blankDraft = (importerKey = '', companyId = '', numberFormat: NumberFormat = 'it'): UploadDraft => ({ importerKey, companyId, numberFormat, sheetName: '', file: null })
 
 /** The upload step's problems, field → message key. Every importer writes one company's records (B-W1-35, parties). */
-export function uploadProblems(draft: UploadDraft): Partial<Record<'importerKey' | 'companyId' | 'file', string>> {
+export function uploadProblems(draft: UploadDraft, zip = false): Partial<Record<'importerKey' | 'companyId' | 'file', string>> {
   const problems: Partial<Record<'importerKey' | 'companyId' | 'file', string>> = {}
   if (!draft.importerKey) problems.importerKey = 'imp.problem.importer'
   if (!draft.companyId) problems.companyId = 'imp.problem.company'
   if (!draft.file) problems.file = 'imp.problem.noFile'
-  else if (!/\.(csv|xlsx)$/i.test(draft.file.name)) problems.file = 'imp.problem.fileType'
+  else if (!(zip ? /\.(csv|xlsx|zip)$/i : /\.(csv|xlsx)$/i).test(draft.file.name)) problems.file = 'imp.problem.fileType'
   else if (draft.file.size > IMPORT_MAX_BYTES) problems.file = 'imp.problem.fileSize'
   else if (draft.file.size === 0) problems.file = 'imp.problem.fileEmpty'
   return problems

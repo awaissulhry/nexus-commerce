@@ -178,6 +178,30 @@ p.fw-bank-muted[role='status'] {
   align-items: flex-end;
 }
 
+/* In the list a cell has two lines: each stays inside the cell and ends in dots; the whole of it is one hover away (`title`). */
+.ag-cell .fw-bank-cell {
+  width: 100%;
+}
+
+.ag-cell .fw-bank-cell > * {
+  max-width: 100%;
+}
+
+.ag-cell .fw-bank-cell > .fw-bank-inline {
+  flex-wrap: nowrap;
+}
+
+.ag-cell .fw-bank-inline > .nds-pill {
+  flex: none;
+}
+
+.ag-cell .fw-bank-cell > .fw-bank-sub,
+.ag-cell > .ag-cell-wrapper .fw-bank-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .fw-bank-cell.is-late,
 .fw-bank-num.is-late {
   color: var(--nds-danger-text);
@@ -308,4 +332,12 @@ p.fw-bank-muted[role='status'] {
 .fw-bank-pay-rows {
   max-height: 40vh;
   overflow-y: auto;
+}
+
+/* The chip of a statement holds the bank's own file name, of any length: on a phone it breaks inside the page. */
+.fw-bank .nds-fchip {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+  white-space: normal;
 }

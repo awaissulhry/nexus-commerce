@@ -5,7 +5,7 @@ import { dayWords } from '@nexus/factory-domain/accounting/periods'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import type { MatchStatus } from '@nexus/factory-domain/payables/match'
 import { PAYABLES_MANAGE, PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
@@ -22,6 +22,8 @@ import { asksOf, dayWhere, filterWhere, numberRange } from '../../platform/list-
 import { rematchInCommand } from './matching'
 import { actorIdOf, dayDate, dayOf, INVOICE_COLUMNS, invoiceInCommand, mayOn, officeInvoice, officeOf, readLines, RECORD, scopeOf, seesCost, type InvoiceRow, type LineRow, type Reader } from './store'
 import { detailOf, namesOf, summaryOf, unacceptedOf, type DetailView, type SummaryView } from './views'
+import { companyDay } from '../../core/zones'
+import { dayToSay, groupToday, onItsDay, type GroupToday } from '../../core/today'
 
 /**
  * Supplier and subcontractor invoices (B-W2a-62; FIN-136; design finance.payables, SCR-153 "Supplier invoices": the
@@ -88,9 +90,8 @@ export interface ListQuery {
   readonly limit: number
 }
 
-/** The Sunday that ends this week (Europe/Rome): the "Due this week" tile counts what falls due by then, overdue included. */
-export function weekEnd(at: Date): string {
-  const today = businessDate(at)
+/** The Sunday that ends this week, from the company's today: the "Due this week" tile counts what falls due by then, overdue included. */
+export function weekEnd(today: BusinessDate): string {
   const day = new Date(`${today}T00:00:00.000Z`)
   const offset = (7 - day.getUTCDay()) % 7
   return new Date(day.getTime() + offset * 86_400_000).toISOString().slice(0, 10)
@@ -98,7 +99,7 @@ export function weekEnd(at: Date): string {
 
 const OUTSIDE = { withinTolerance: false, acceptedAt: null } satisfies Prisma.SupplierInvoiceMatchWhereInput
 
-export function tileWhere(tile: Tile, at: Date): Prisma.SupplierInvoiceWhereInput {
+export function tileWhere(tile: Tile, today: GroupToday): Prisma.SupplierInvoiceWhereInput {
   switch (tile) {
     case 'NEW_FROM_SDI':
       return { source: 'SDI', status: 'RECEIVED', matchStatus: 'PENDING' }
@@ -107,18 +108,18 @@ export function tileWhere(tile: Tile, at: Date): Prisma.SupplierInvoiceWhereInpu
     case 'TO_APPROVE':
       return { status: 'RECEIVED', matchStatus: { in: ['MATCHED', 'NO_PO', 'DIFFERENCES'] }, matches: { none: OUTSIDE } }
     case 'DUE_THIS_WEEK':
-      return { status: { in: ['RECEIVED', 'APPROVED', 'DISPUTED'] }, dueDate: { lte: dayDate(weekEnd(at)) } }
+      return onItsDay(today, (day) => ({ status: { in: ['RECEIVED', 'APPROVED', 'DISPUTED'] }, dueDate: { lte: dayDate(weekEnd(day)) } }))
   }
 }
 
 /** N33: the filter bar, beside the wall. Late: the due day is past and it is still to pay. */
-const barWhere = (actor: Actor, term: string | undefined): Prisma.SupplierInvoiceWhereInput =>
+const barWhere = (actor: Actor, term: string | undefined, today: GroupToday): Prisma.SupplierInvoiceWhereInput =>
   filterWhere<typeof PAYABLE_FILTERS, Prisma.SupplierInvoiceWhereInput>(PAYABLE_FILTERS, asksOf(actor, PAYABLE_FILTERS, term), {
     supplier: ({ values }) => ({ partyId: { in: [...values] } }),
     status: ({ values }) => ({ status: { in: [...values] as InvoiceStatus[] } }),
     match: ({ values }) => ({ matchStatus: { in: [...values] as MatchStatus[] } }),
-    due: (ask) => dayWhere<Prisma.SupplierInvoiceWhereInput>(ask, { today: businessDate(now()), column: (dueDate) => ({ dueDate }), open: { status: { in: ['RECEIVED', 'APPROVED', 'DISPUTED'] } } }),
-    issued: (ask) => dayWhere<Prisma.SupplierInvoiceWhereInput>(ask, { today: businessDate(now()), column: (issueDate) => (issueDate ? { issueDate } : { id: { in: [] } }) }),
+    due: (ask) => onItsDay(today, (day) => dayWhere<Prisma.SupplierInvoiceWhereInput>(ask, { today: day, column: (dueDate) => ({ dueDate }), open: { status: { in: ['RECEIVED', 'APPROVED', 'DISPUTED'] } } })),
+    issued: (ask) => onItsDay(today, (day) => dayWhere<Prisma.SupplierInvoiceWhereInput>(ask, { today: day, column: (issueDate) => (issueDate ? { issueDate } : { id: { in: [] } }) })),
     source: ({ values }) => ({ source: { in: [...values] as InvoiceSource[] } }),
     kind: ({ values }) => ({ kind: { in: [...values] as InvoiceKind[] } }),
     gross: (ask) => ({ grossTotal: numberRange(ask) }),
@@ -141,16 +142,17 @@ const searchWhere = (q: string | null): Prisma.SupplierInvoiceWhereInput =>
 /** payables.view: the invoices the caller reaches, newest first (a cursor of ids), and how many match. */
 export async function listInvoices(caller: CommandCaller, query: ListQuery): Promise<{ items: SummaryView[]; nextCursor: string | null; count: number }> {
   const context = officeOf(caller)
+  const today = await caller.withClient((client) => groupToday(client, now()))
   const base: Prisma.SupplierInvoiceWhereInput[] = [
     scopeOf(context),
-    barWhere(actorOf(context), query.f), // N33
+    barWhere(actorOf(context), query.f, today), // N33
     query.companyId ? { companyId: query.companyId } : {},
     query.partyId ? { partyId: query.partyId } : {},
     query.status ? { status: query.status } : {},
     query.matchStatus ? { matchStatus: query.matchStatus as Prisma.SupplierInvoiceWhereInput['matchStatus'] } : {},
     query.source ? { source: query.source } : {},
     query.kind ? { kind: query.kind } : {},
-    query.tile ? tileWhere(query.tile, now()) : {},
+    query.tile ? tileWhere(query.tile, today) : {},
     query.purchaseOrderId ? { lines: { some: { purchaseOrderLine: { purchaseOrderId: query.purchaseOrderId } } } } : {},
     searchWhere(blank(query.q)),
   ]
@@ -176,12 +178,13 @@ export async function listInvoices(caller: CommandCaller, query: ListQuery): Pro
 export async function invoiceCounts(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly partyId?: string | undefined; readonly q?: string | undefined; readonly f?: string | undefined }) {
   const context = officeOf(caller)
   const at = now()
+  const today = await caller.withClient((client) => groupToday(client, at))
   const base: Prisma.SupplierInvoiceWhereInput[] = [scopeOf(context), query.companyId ? { companyId: query.companyId } : {}, query.partyId ? { partyId: query.partyId } : {}, searchWhere(blank(query.q))]
-  const bars = new Map(TILES.map((tile) => [tile, barWhere(actorOf(context), query.f && payableTileTerm(tile, query.f))]))
+  const bars = new Map(TILES.map((tile) => [tile, barWhere(actorOf(context), query.f && payableTileTerm(tile, query.f), today)]))
   return caller.withClient(async (client) => {
     const counts: Record<Tile, number> = { NEW_FROM_SDI: 0, DIFFERENCES: 0, TO_APPROVE: 0, DUE_THIS_WEEK: 0 }
-    for (const tile of TILES) counts[tile] = await client.supplierInvoice.count({ where: { AND: [...base, bars.get(tile)!, tileWhere(tile, at)] } })
-    return { newFromSdi: counts.NEW_FROM_SDI, differences: counts.DIFFERENCES, toApprove: counts.TO_APPROVE, dueThisWeek: counts.DUE_THIS_WEEK, weekEnds: weekEnd(at), readAt: at.toISOString() }
+    for (const tile of TILES) counts[tile] = await client.supplierInvoice.count({ where: { AND: [...base, bars.get(tile)!, tileWhere(tile, today)] } })
+    return { newFromSdi: counts.NEW_FROM_SDI, differences: counts.DIFFERENCES, toApprove: counts.TO_APPROVE, dueThisWeek: counts.DUE_THIS_WEEK, weekEnds: weekEnd(dayToSay(today, query.companyId)), readAt: at.toISOString() }
   })
 }
 
@@ -349,7 +352,7 @@ function lineData(input: LineInput, mapping: Mapping, at: { seq: number }) {
 export async function createInvoice(caller: CommandCaller, input: CreateInput, idempotencyKey?: string): Promise<{ invoice: DetailView }> {
   const context = officeOf(caller)
   if (!mayOn(context, PAYABLES_MANAGE, { companyId: input.companyId, partyId: input.partyId })) throw new ForbiddenError()
-  const today = businessDate(now())
+  const today = await caller.withClient((client) => companyDay(client, input.companyId, now()))
   const receivedOn = input.receivedOn ?? today
   const problems: Issue[] = []
   if (input.issueDate > today) problems.push({ path: 'body/issueDate', message: 'The invoice is dated in the future.' })
@@ -478,7 +481,7 @@ export async function patchInvoice(caller: CommandCaller, invoiceId: string, inp
       }
       const issueDate = input.issueDate ?? dayOf(before.issueDate)!
       const receivedOn = input.receivedOn ?? dayOf(before.receivedOn)!
-      const today = businessDate(tools.now)
+      const today = await companyDay(tx, before.companyId, tools.now)
       const problems: Issue[] = []
       if (issueDate > today) problems.push({ path: 'body/issueDate', message: 'The invoice is dated in the future.' })
       if (receivedOn > today) problems.push({ path: 'body/receivedOn', message: 'The day it was received is in the future.' })

@@ -60,13 +60,13 @@ export function LinesTable({ model, actions }: { model: LinesTableModel; actions
       ) : null
     const MarginCell = ({ data }: ICellRendererParams<TableRow>) =>
       data ? (
-        <span className="fw-q-inline">
+        <span className="fw-quo-inline">
           {percent(data.marginPct, locale)}
           {data.belowFloor ? <Tag tone="warning">{sales('lines.belowFloor')}</Tag> : null}
         </span>
       ) : null
     const DeliveryCell = ({ data }: ICellRendererParams<TableRow>) =>
-      data ? <span className={data.delivery ? undefined : 'fw-q-hint'}>{data.delivery ? t(data.delivery.count > 1 ? 'table.deliveryMany' : 'table.deliveryOne', { date: formatDate(`${data.delivery.first}T12:00:00Z`, { locale }), count: data.delivery.count }) : t('table.atPromise')}</span> : null
+      data ? <span className={data.delivery ? undefined : 'fw-quo-hint'}>{data.delivery ? t(data.delivery.count > 1 ? 'table.deliveryMany' : 'table.deliveryOne', { date: formatDate(`${data.delivery.first}T12:00:00Z`, { locale }), count: data.delivery.count }) : t('table.atPromise')}</span> : null
     const WarnCell = ({ data }: ICellRendererParams<TableRow>) => (data && data.warnings > 0 ? <Tag tone="warning">{t('table.warnings', { count: data.warnings })}</Tag> : null)
     return [
       { colId: 'seq', headerName: t('table.col.seq'), width: 76, minWidth: 70, type: 'rightAligned', valueGetter: (params) => params.data?.seq ?? null },

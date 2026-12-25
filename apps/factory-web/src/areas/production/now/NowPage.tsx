@@ -384,7 +384,7 @@ function Container() {
   return (
     <>
       <NowView
-        model={{ prefix, now, departments, problem, show, rows: shown, row, side, ticks, pane, route, hold, askText, busy: busy || oneFirst.busy, said, restStops: oneFirst.stops, rights, siteId: siteId ?? (now ? siteOf(now) : null), canBuy: buy.can.ask, canChat: chat !== null, read: now ? new Date(now.asOf) : new Date(0) }}
+        model={{ prefix, ordersHref: session.permissions.includes('orders.view') ? `${prefix}/sales/orders` : null, now, departments, problem, show, rows: shown, row, side, ticks, pane, route, hold, askText, busy: busy || oneFirst.busy, said, restStops: oneFirst.stops, rights, siteId: siteId ?? (now ? siteOf(now) : null), canBuy: buy.can.ask, canChat: chat !== null, read: now ? new Date(now.asOf) : new Date(0) }}
         print={row?.orderId && pane === 'PRINT' ? <PrintPart orderId={row.orderId} baskets={ticked} onChanged={() => void load(row.key)} /> : null}
         actions={{
           onRetry: () => void load(),

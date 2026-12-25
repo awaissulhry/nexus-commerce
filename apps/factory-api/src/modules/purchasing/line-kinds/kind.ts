@@ -1,7 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { certificateWords, isPpeLine } from '@nexus/factory-domain/purchasing/line-kinds/certificates'
 import { normalRolls, rollsOf, rollsProblems, rollsQuantity, type Rolls, type RollsInput } from '@nexus/factory-domain/purchasing/line-kinds/rolls'
@@ -13,6 +12,7 @@ import { assertScheduledEdit, sameQuantity } from '../po-depth/hooks'
 import { dayOf, decimal, LINE_COLUMNS, officeOrder, quantityText } from '../store'
 import { lineKindsOf, type LineKindsView } from './read'
 import { certificateCheckOf, KIND_COLUMNS, readKindFacts, variantOf, widthOfItem } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * A draft line by its kind (B-W2b-328; SCM-076, SCM-077, SCM-186; design purchasing.orders "Lines": "Fabric: roll length and
@@ -59,7 +59,7 @@ export async function putLineKind(caller: CommandCaller, orderId: string, lineId
     const before = (await tx.purchaseOrderLine.findUniqueOrThrow({ where: { id: line.id }, select: KIND_COLUMNS }))
     const facts = await readKindFacts(tx, current, [line])
     const kindItem = facts.items.get(line.itemId)!
-    const today = businessDate(now)
+    const today = await companyDay(tx, current.companyId, now)
     const data: Prisma.PurchaseOrderLineUncheckedUpdateInput = { version: { increment: 1 } }
 
     // Rolls: the line's quantity follows when its unit can say it.

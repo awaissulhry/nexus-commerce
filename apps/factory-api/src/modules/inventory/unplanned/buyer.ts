@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { can, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { INVENTORY_UNPLANNED_DECIDE } from '@nexus/factory-domain/inventory/unplanned/permissions'
 import { buyerTaskWords } from '@nexus/factory-domain/inventory/unplanned/rules'
@@ -13,6 +12,7 @@ import { mayBeAssigned } from '../../../platform/tasks/tasks'
 import { followInCommand } from '../../../platform/threads/followers'
 import { asTenantSystem } from '../../production/bundles/codes'
 import { buyerTaskIdOf, lockUnplanned, readUnplannedLines, type UnplannedRow } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The buyer's task of goods without a purchase order (B-W2b-300; SCM-122 "a buyer task asks for the PO or a return"): ONE task
@@ -83,7 +83,7 @@ export async function askBuyerInCommand(tools: Tools, receiptId: string, by: str
         // assignee as giving it (the event below says the system did: their bell rings).
         assignedById: assigneeId ? (by ?? assigneeId) : null,
         assignedAt: assigneeId ? now : null,
-        dueDate: new Date(`${businessDate(receipt.receivedAt)}T00:00:00.000Z`),
+        dueDate: new Date(`${await companyDay(tools.tx, receipt.companyId, receipt.receivedAt)}T00:00:00.000Z`),
         checklist: [],
         createdAt: now,
         updatedAt: now,

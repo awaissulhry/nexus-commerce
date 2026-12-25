@@ -24,10 +24,10 @@ export function CasesCard({ page, model, actions, compact = false }: { page: Cla
   const locale = useLocale()
   if (page.cases.length === 0) return null
   return (
-    <Card padded className="fw-cl-card">
-      <h2 className="fw-cl-h2 fw-cl-small">{t('cases.title', { count: page.cases.length })}</h2>
-      {compact && <p className="fw-cl-hint">{t('cases.hint')}</p>}
-      <ul className="fw-cl-cases">
+    <Card padded className="fw-claimlink-card">
+      <h2 className="fw-claimlink-h2 fw-claimlink-small">{t('cases.title', { count: page.cases.length })}</h2>
+      {compact && <p className="fw-claimlink-hint">{t('cases.hint')}</p>}
+      <ul className="fw-claimlink-cases">
         {page.cases.map((entry) => {
           const stateKey = caseStateKey(entry.state)
           const documents = entry.type === 'COMPLAINT' ? documentsOf(page, entry.id) : []
@@ -36,19 +36,19 @@ export function CasesCard({ page, model, actions, compact = false }: { page: Cla
           const busy = opening && !opening.failed && ids.includes(opening.id) ? opening.id : null
           const failed = opening?.failed && ids.includes(opening.id)
           return (
-            <li key={entry.id} className="fw-cl-case">
-              <div className="fw-cl-case-head">
-                <strong className="fw-cl-number">{entry.number}</strong>
+            <li key={entry.id} className="fw-claimlink-case">
+              <div className="fw-claimlink-case-head">
+                <strong className="fw-claimlink-number">{entry.number}</strong>
                 <span>{t(`type.${entry.type}.short`)}</span>
                 {stateKey && <Pill tone={caseTone(entry)}>{t(stateKey)}</Pill>}
               </div>
-              <p className="fw-cl-sub" lang={locale}>
+              <p className="fw-claimlink-sub" lang={locale}>
                 {entry.next.forYou ? <strong>{t('cases.yourMove')} </strong> : null}
                 {entry.next.words[locale]}
               </p>
-              <p className="fw-cl-sub">{[t('cases.opened', { day: formatDate(entry.opened, { locale, timeZone: model.timeZone }) }), entry.yourRef ? t('cases.yourRef', { ref: entry.yourRef }) : null].filter(Boolean).join(' · ')}</p>
+              <p className="fw-claimlink-sub">{[t('cases.opened', { day: formatDate(entry.opened, { locale, timeZone: model.timeZone }) }), entry.yourRef ? t('cases.yourRef', { ref: entry.yourRef }) : null].filter(Boolean).join(' · ')}</p>
               {(entry.state === 'SEND_IT_BACK' || documents.length > 0) && (
-                <div className="fw-cl-actions">
+                <div className="fw-claimlink-actions">
                   {entry.type === 'RETURN' && entry.state === 'SEND_IT_BACK' && (
                     <Button size="sm" heldReason={busy ? t('cases.opening') : null} onClick={() => actions?.onInstructions?.(entry.id, entry.number)}>
                       {busy === entry.id ? t('cases.opening') : t('cases.instructions')}
@@ -62,7 +62,7 @@ export function CasesCard({ page, model, actions, compact = false }: { page: Cla
                 </div>
               )}
               {failed && (
-                <p className="fw-cl-error" role="alert">
+                <p className="fw-claimlink-error" role="alert">
                   {t('cases.openFailed')}
                 </p>
               )}

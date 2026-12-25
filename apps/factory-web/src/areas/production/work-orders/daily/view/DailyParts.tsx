@@ -90,8 +90,8 @@ export function ReadinessLine({ readiness }: { readiness: ReadinessView | null |
   if (!readiness) return null
   const attention = readiness.materials.filter((material) => material.word !== 'RECEIVED' && material.word !== 'EXPECTED')
   return (
-    <div className="fw-wd-readiness">
-      <span className="fw-wd-row">
+    <div className="fw-wodaily-readiness">
+      <span className="fw-wodaily-row">
         <b>{t('readiness.title')}</b> <ReadinessPill word={readiness.word} date={readiness.date} />
       </span>
       <span className="fw-pr-hint">{t(`readiness.hint.${readiness.word}`)}</span>
@@ -142,9 +142,9 @@ export function HoldsCard({ workOrder, daily, actions }: { workOrder: WorkOrder;
       {daily.productionHolds && !daily.productionHolds.value && <PartLine part={daily.productionHolds} label={t('holds.plainTitle')} onRetry={() => actions?.onRetry?.('productionHolds')} />}
       {nothing && (holds || daily.holds === null) && (!daily.productionHolds || daily.productionHolds.value) ? <p className="fw-pr-hint">{t('holds.none')}</p> : null}
       {!nothing && (
-        <ul className="fw-wd-holds" aria-label={t('holds.title')}>
+        <ul className="fw-wodaily-holds" aria-label={t('holds.title')}>
           {active.map((hold) => (
-            <li key={hold.id} className="fw-wd-hold">
+            <li key={hold.id} className="fw-wodaily-hold">
               <Lock size={16} className="fw-pr-ico is-blocked" aria-hidden />
               <span className="fw-pr-check-body">
                 <span>
@@ -167,7 +167,7 @@ export function HoldsCard({ workOrder, daily, actions }: { workOrder: WorkOrder;
           {/* ---- F-PR-05b: the plain holds standing (ours: the reason, the office's note marked Office only, what the customer reads;
               the customer's accepted pause), each lifted here with why (workorders.hold) ---- */}
           {plain.standing.map((hold) => (
-            <li key={hold.id} className="fw-wd-hold">
+            <li key={hold.id} className="fw-wodaily-hold">
               <Lock size={16} className="fw-pr-ico is-blocked" aria-hidden />
               <span className="fw-pr-check-body">
                 <span>
@@ -291,7 +291,7 @@ function ReportState({ report, daily, actions }: { report: Finished['reports'][n
   )
   if (!takeBackOffered(report)) return <>{open}</>
   return (
-    <span className="fw-wd-takeback">
+    <span className="fw-wodaily-takeback">
       <span>{open}</span>
       <Button size="sm" variant="quiet" heldReason={say(t, takeBackHeld(daily.can, daily.busy, report, daily.finished?.value?.status))} onClick={() => actions?.onDialog?.({ kind: 'takeBack', reportId: report.id })}>
         <Undo2 size={13} aria-hidden /> {t('finished.takeBack.open')}
@@ -351,15 +351,15 @@ export function YieldCard({ daily, actions }: { daily: DailyModel; actions?: Dai
               { label: t('yield.remnant'), value: quantityText(value.overall.remnant, locale) },
             ]}
           />
-          <ul className="fw-wd-bars" aria-label={t('yield.perHide')}>
+          <ul className="fw-wodaily-bars" aria-label={t('yield.perHide')}>
             {yieldBars(value).map((bar) => (
-              <li key={bar.hideId} className="fw-wd-bar">
+              <li key={bar.hideId} className="fw-wodaily-bar">
                 <span className="fw-pr-cell">
                   <span className="fw-pr-code">{bar.label}</span>
                   <span className="fw-pr-cell-sub">{t('yield.lot', { lot: bar.lot })}</span>
                 </span>
                 <ProgressBar value={bar.yieldPct} height={8} tone={bar.low ? 'partial' : 'complete'} ariaLabel={t('yield.barLabel', { hide: bar.label })} />
-                <span className="fw-wd-num">
+                <span className="fw-wodaily-num">
                   {bar.yieldPct === null ? '—' : `${quantityText(String(bar.yieldPct), locale)} %`}
                   {bar.low && (
                     <>

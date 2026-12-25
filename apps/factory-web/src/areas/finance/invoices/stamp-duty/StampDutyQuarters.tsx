@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useCoalesced, useLive } from '../../_shared/hooks'
-import { readProblem, romeToday, type Phrase } from '../../_shared/model'
+import { readProblem, companyToday, type Phrase } from '../../_shared/model'
 import { depthProblem, type DepthProblem } from '../test-mode/depth'
 import { getQuarters, payQuarter, recountQuarter, stampDutyTouched, type Quarter, type Quarters } from './api'
 import { QUARTER_REFUSALS, quarterName, taxAbilitiesOf } from './model'
@@ -21,7 +21,7 @@ export function StampDutyQuarters({ onClose }: { onClose: () => void }) {
   const can = useMemo(() => taxAbilitiesOf(session.permissions), [session.permissions])
   const price = session.permissions.includes('money.price')
   const companyId = session.company?.id ?? null
-  const today = romeToday()
+  const today = companyToday()
   const thisYear = Number(today.slice(0, 4))
   const [year, setYear] = useState(thisYear)
   const [quarters, setQuarters] = useState<{ value: Quarters | null; problem: string | null }>({ value: null, problem: null })

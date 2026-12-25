@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isTimeZone } from '@nexus/factory-domain/calendars/dates'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 
 /**
@@ -19,7 +20,7 @@ const name = () => z.string().trim().min(1).max(200)
 const optionalText = (max: number) => z.string().trim().max(max).nullable().optional()
 const version = z.number().int().min(1)
 const reason = z.string().trim().min(1).max(500).optional()
-export const timezone = z.string().trim().min(3).max(64)
+export const timezone = z.string().trim().min(3).max(64).refine((zone) => isTimeZone(zone), 'Expected a time zone such as Europe/Rome.')
 export const country = z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, 'Expected an ISO 3166-1 country code such as IT.')
 
 const addressInput = input({

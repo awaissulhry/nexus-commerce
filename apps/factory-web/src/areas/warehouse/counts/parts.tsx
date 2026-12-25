@@ -67,9 +67,9 @@ export function scopeText(t: Words, scope: CountRow['scope']): string {
 /** A cost amount with its currency; "—" when it is not known. The caller draws nothing without the cost grain. */
 export function Money({ minor, currency, signed = false }: { minor: number | null | undefined; currency: string; signed?: boolean }) {
   const locale = useLocale()
-  if (minor === null || minor === undefined) return <span className="fw-st-num">—</span>
+  if (minor === null || minor === undefined) return <span className="fw-stock-num">—</span>
   const text = money(Math.abs(minor), currency, locale)
-  return <span className="fw-st-num">{signed && minor !== 0 ? `${minor > 0 ? '+' : '−'}${text}` : text}</span>
+  return <span className="fw-stock-num">{signed && minor !== 0 ? `${minor > 0 ? '+' : '−'}${text}` : text}</span>
 }
 
 /** The page says which permission is missing (design: "no permission" names it), never an empty list. */

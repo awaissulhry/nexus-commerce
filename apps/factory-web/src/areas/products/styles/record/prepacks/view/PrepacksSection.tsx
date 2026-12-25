@@ -115,14 +115,14 @@ function Packs({ view, prepacks, canManage, recordBusy, actions }: { view: Style
     const plain = { sortable: false, suppressHeaderMenuButton: true } as const
     const NameCell = ({ data }: ICellRendererParams<PrepackView>) =>
       data ? (
-        <span className="fw-ppk-name">
+        <span className="fw-prepack-name">
           <strong>{data.code}</strong>
-          <span className="fw-ppk-sub">{data.byColourway ? `${data.name} · ${t('prepacks.byColour')}` : data.name}</span>
+          <span className="fw-prepack-sub">{data.byColourway ? `${data.name} · ${t('prepacks.byColour')}` : data.name}</span>
         </span>
       ) : null
     const ForCell = ({ data }: ICellRendererParams<PrepackView>) =>
       data ? (
-        <span className="fw-ppk-cell">
+        <span className="fw-prepack-cell">
           <Tag tone={data.scope === 'STYLE' ? 'info' : 'neutral'}>{data.scope === 'STYLE' ? t('prepacks.for.style') : t('prepacks.for.scale', { scale: data.sizeScale.code })}</Tag>
         </span>
       ) : null
@@ -131,7 +131,7 @@ function Packs({ view, prepacks, canManage, recordBusy, actions }: { view: Style
       const size = (params.colDef?.colId ?? '').replace(/^size:/, '')
       const mark = latest.current.marks[markKey(params.data.id, size)]
       return (
-        <span className="fw-ppk-cell fw-ppk-num">
+        <span className="fw-prepack-cell fw-prepack-num">
           {mark && mark.state !== 'refused' && mark.value !== undefined ? (mark.value ?? ds.sizeColumns.notNeeded) : params.valueFormatted}
           <Mark mark={mark} />
         </span>
@@ -158,9 +158,9 @@ function Packs({ view, prepacks, canManage, recordBusy, actions }: { view: Style
     }))
     const PiecesCell = ({ data }: ICellRendererParams<PrepackView>) =>
       data ? (
-        <span className="fw-ppk-cell">
+        <span className="fw-prepack-cell">
           <strong>{data.pieces}</strong>
-          <span className="fw-ppk-sub">{t('prepacks.ratio', { ratio: data.ratio })}</span>
+          <span className="fw-prepack-sub">{t('prepacks.ratio', { ratio: data.ratio })}</span>
         </span>
       ) : null
     const FitCell = ({ data }: ICellRendererParams<PrepackView>) => {
@@ -288,7 +288,7 @@ function Mark({ mark }: { mark: PrepackMark | undefined }) {
   if (mark.state === 'refused') {
     const reason = t(mark.problem ?? 'prepacks.problem.write')
     return (
-      <span className="fw-ppk-refused" role="img" aria-label={reason} title={reason}>
+      <span className="fw-prepack-refused" role="img" aria-label={reason} title={reason}>
         !
       </span>
     )
@@ -367,14 +367,14 @@ function PrepackDialog({ view, prepack, preset, canManage, busy, actions }: { vi
           </Field>
         </div>
         <Field label={t('prepacks.col.for')} hint={prepack ? t('prepacks.dialog.forFixed') : t('prepacks.dialog.forHint')}>
-          <div className="fw-ppk-choices" role="radiogroup" aria-label={t('prepacks.col.for')}>
+          <div className="fw-prepack-choices" role="radiogroup" aria-label={t('prepacks.col.for')}>
             <Radio name="prepack-scope" label={t('prepacks.for.styleLong', { style: view.style.code })} checked={draft.scope === 'STYLE'} disabled={!!prepack || !canManage} onChange={() => setDraft((current) => ({ ...current, scope: 'STYLE' }))} />
             <Radio name="prepack-scope" label={t('prepacks.for.scaleLong', { scale: view.sizeScale.code })} checked={draft.scope === 'SCALE'} disabled={!!prepack || !canManage} onChange={() => setDraft((current) => ({ ...current, scope: 'SCALE', byColour: false, cells: { [ANY_COLOUR]: current.cells[ANY_COLOUR] ?? {} } }))} />
           </div>
         </Field>
         <Checkbox label={t('prepacks.dialog.byColour')} checked={draft.byColour} disabled={!editable || draft.scope === 'SCALE' || view.colourways.length === 0} onChange={(event) => setByColour(event.target.checked)} />
-        <div className="fw-ppk-grid-box" role="region" aria-label={t('prepacks.dialog.grid')}>
-          <table className="fw-ppk-grid">
+        <div className="fw-prepack-grid-box" role="region" aria-label={t('prepacks.dialog.grid')}>
+          <table className="fw-prepack-grid">
             <thead>
               <tr>
                 <th scope="col">{draft.byColour ? t('prepacks.dialog.colourway') : t('prepacks.dialog.pieces')}</th>

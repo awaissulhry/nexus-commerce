@@ -5,6 +5,7 @@ import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { DDT_SOURCE_TYPES, MAX_OTHER_GOODS } from '@nexus/factory-domain/shipping/ddt/sources'
 import { TRANSPORT_MODES } from '@nexus/factory-domain/shipping/shipments/transport'
 import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
+import { CREDIT_LIMITS } from '@nexus/factory-domain/sales/credit/credit'
 import { overridesSchema } from '@nexus/factory-domain/sales/warnings/kinds' // owb- (S3 ss1)
 import { fileView, presignedView } from '../../../platform/files/contract'
 import { oneShipment, statusSchema, transportBySchema } from '../views'
@@ -179,6 +180,13 @@ export const shipContract = defineContract({
   // compliance.gates.override).
   body: input({ version, periodLockOverride: periodLockOverride.optional(), shippedAt: instant().optional(), reason: z.string().trim().max(500).nullish(), overrides: overridesSchema, override: overrideField().optional() }),
   response: { 200: oneShipment },
+})
+
+/** "Ask again" about goods held for credit, with a word to who decides. ASKED: a new yes is asked. WAITS: one is asked already. FREE: nothing holds them. */
+export const askCreditContract = defineContract({
+  params: shipmentParams,
+  body: input({ note: z.string().trim().min(3).max(CREDIT_LIMITS.note) }),
+  response: { 200: output({ answer: z.enum(['ASKED', 'WAITS', 'FREE']) }) },
 })
 
 // ── B-OS-017 (order shipments tab; O7 B): this shipment travels without a DDT (required false) or with one again (true) ──

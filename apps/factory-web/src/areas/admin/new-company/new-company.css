@@ -18,3 +18,16 @@
 .fw-nc-away ul { display: grid; gap: var(--nds-space-6); margin: 0; padding-inline-start: var(--nds-space-20); }
 .fw-nc-names { color: var(--nds-text-2); overflow-wrap: anywhere; }
 .fw-nc-unseen { margin: 0; color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
+
+/* Whose page it goes to: a long name goes on more lines, inside the list. */
+.fw-nc-ready > li {
+  flex-wrap: wrap;
+}
+.fw-nc-ready .nds-btn {
+  flex: 0 1 auto;
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}

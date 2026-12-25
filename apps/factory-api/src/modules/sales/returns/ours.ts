@@ -106,14 +106,14 @@ export async function oursOf(db: Reader, actor: Actor, ask: OursAsk): Promise<Ou
     const shipment = serial.shipmentLine?.shipment ?? null
     const order = serial.shipmentLine?.salesOrderLine.order ?? null
     const waits = (await waitingNumbers(db, { id: serial.id }))[0] ?? null
-    const before = waits ? await db.returnLine.findUnique({ where: { id: waits.returnLineId }, select: { rma: { select: { number: true, companyId: true, siteId: true, partyId: true } } } }) : null
+    const before = waits?.returnLineId ? await db.returnLine.findUnique({ where: { id: waits.returnLineId }, select: { rma: { select: { number: true, companyId: true, siteId: true, partyId: true } } } }) : null
     byNumber = {
       number: serial.serial,
       state: serial.status,
       sample: serial.workOrderSize.salesOrderLineId === null,
       sent: serial.status === 'SHIPPED' && shipment ? { toThem: shipment.partyId === ask.rma.partyId, order: order && can(actor, ORDERS_VIEW, { companyId: order.companyId, partyId: order.partyId }) ? order.number : null } : null,
       packed: serial.status === 'RELEASED' && shipment ? { shipment: can(actor, SHIPPING_VIEW, { companyId: shipment.companyId, siteId: shipment.siteId, partyId: shipment.partyId }) ? shipment.number : null } : null,
-      waits: before ? { returnNumber: can(actor, SALES_RETURNS_VIEW, { companyId: before.rma.companyId, siteId: before.rma.siteId, partyId: before.rma.partyId }) ? before.rma.number : null } : null,
+      waits: waits ? { returnNumber: before && can(actor, SALES_RETURNS_VIEW, { companyId: before.rma.companyId, siteId: before.rma.siteId, partyId: before.rma.partyId }) ? before.rma.number : null } : null,
       inStock: serial.status === 'RELEASED' && (await inStockOfCell(db, serial, sku?.itemId ?? null)) > 0,
     }
   }

@@ -9,7 +9,8 @@ import { catalogueFor, createTranslator } from '../../../lib/i18n/messages'
 import { useOfficeApi } from '../../../lib/session/context'
 import { recordCollection } from '../shipments/collection/api'
 import { doorStopsOf, EMPTY_DRAFT, nameOf, nextDraft, passedOf, takerOf, WHO_TOOK, type DoorDraft, type DoorItem, type Passed } from './door'
-import { LEAVING_NS } from './model'
+import { useAskAgain } from './ask-again'
+import { LEAVING_NS, saidNoOf } from './model'
 import { DoorWindow } from './DoorWindow'
 import { readsLists } from '../../../lib/i18n/program-lists'
 
@@ -23,6 +24,8 @@ readsLists(LEAVING_NS)
  *
  * `askAll`: one press for several goods (orders packed one by one). Each refusal stands in the window with its own goods, and each answer goes
  * back only to the goods that asked. Every refusal is a new window: a line that was green before is read again.
+ *
+ * Goods over the credit limit that somebody said no to: `ask` opens the window with who and why, and "Ask again" (./ask-again.tsx).
  */
 export interface DoorEntry {
   readonly error: unknown
@@ -31,7 +34,7 @@ export interface DoorEntry {
   readonly before?: Passed | undefined
 }
 export interface DoorQuestion {
-  /** True: the refusal is what the door asks, and the window is open. `before`: what the refused press had passed already. */
+  /** True: the refusal is what the door asks (or a no somebody said), and the window is open. `before`: what the refused press had passed already. */
   readonly ask: (error: unknown, item: Omit<DoorItem, 'stops'>, again: (passed: Passed, draft: DoorDraft) => void, before?: Passed) => boolean
   /** The answers, by the goods' name (door.ts nameOf); goods that must stay are in none. */
   readonly askAll: (entries: readonly DoorEntry[], again: (passed: ReadonlyMap<string, Passed>, draft: DoorDraft) => void) => boolean
@@ -64,6 +67,7 @@ export function useDoor({ busy, act, reload, who = 'before', onDismiss }: DoorOp
   const locale = useLocale()
   const { toast } = useToast()
   const [asked, setAsked] = useState<Asked | null>(null)
+  const askAgain = useAskAgain()
   /** What was typed in the question before this one. */
   const last = useRef<{ readonly draft: DoorDraft; readonly codes: string } | null>(null)
   const [working, setWorking] = useState(false)
@@ -112,7 +116,13 @@ export function useDoor({ busy, act, reload, who = 'before', onDismiss }: DoorOp
     last.current = null
   }
   return {
-    ask: (error, item, again, before = {}) => askAll([{ error, item, before }], (passed, draft) => again(passed.get(nameOf(item)) ?? {}, draft)),
+    ask: (error, item, again, before = {}) => {
+      const no = saidNoOf(error)
+      if (!no) return askAll([{ error, item, before }], (passed, draft) => again(passed.get(nameOf(item)) ?? {}, draft))
+      close()
+      askAgain.ask([{ id: item.id, number: item.number, customer: item.customer, no }])
+      return true
+    },
     askAll,
     close,
     window: asked ? (
@@ -129,6 +139,8 @@ export function useDoor({ busy, act, reload, who = 'before', onDismiss }: DoorOp
         }}
         onGo={(draft, going) => void go(draft, going)}
       />
-    ) : null,
+    ) : (
+      askAgain.window
+    ),
   }
 }

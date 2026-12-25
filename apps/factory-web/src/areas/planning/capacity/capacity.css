@@ -256,7 +256,7 @@
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-xs);
   font-weight: 600;
-  white-space: nowrap;
+  text-wrap: balance;
 }
 
 .fw-ldm-weekhead {

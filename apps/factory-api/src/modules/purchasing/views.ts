@@ -43,6 +43,7 @@ import {
   type Reader,
   type SiteRow,
 } from './store'
+import { companyDay } from '../../core/zones'
 
 /**
  * The purchase order as the office reads it (A2 SCR-059: band, Lines, Totals, the send dialog's checklist, the confirm
@@ -237,10 +238,11 @@ export type LineView = ReturnType<typeof lineView>
 
 /** The record (the answer of every read and write route). */
 export async function orderDetail(db: Reader, context: RequestContext, order: OrderRow, now: Date) {
-  const facts = await readFacts(db, order, order.status === 'DRAFT' ? businessDate(now) : undefined)
+  const today = await companyDay(db, order.companyId, now)
+  const facts = await readFacts(db, order, order.status === 'DRAFT' ? today : undefined)
   const { party, contact, site } = facts
   const needDates = facts.lines.map((line) => dayOf(line.needDate)!).sort()
-  const checked = order.status === 'DRAFT' ? checksOf(facts, businessDate(now), await letterheadProblems(db, context, order.companyId)) : null
+  const checked = order.status === 'DRAFT' ? checksOf(facts, today, await letterheadProblems(db, context, order.companyId)) : null
   const supplierOverride = context.audience === 'office' && mayOn(context, PURCHASING_SUPPLIER_OVERRIDE, order)
   const send = checked === null ? null : { ready: checked.ready, checks: [...sendOverrides(checked.checks, { supplierOverride, supplierArchived: party.status === 'ARCHIVED', outside: false }).checks] }
   const receivedRows =

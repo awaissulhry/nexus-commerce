@@ -74,7 +74,7 @@ export function PrivacyCard({ model, actions, onRetry, switchesOnly = false }: {
   const switches = (
     <SectionState read={sites} title={t('privacy.sites')} lines={3} onRetry={onRetry}>
       {(value) => (
-        <div className="fw-ps-sites">
+        <div className="fw-pset-sites">
           {value.map((site) => (
             <SiteGates key={site.site.id} site={site} model={model} {...(actions ? { actions } : {})} />
           ))}
@@ -85,7 +85,7 @@ export function PrivacyCard({ model, actions, onRetry, switchesOnly = false }: {
   if (switchesOnly) return <Card padded>{switches}</Card>
   return (
     <Card padded>
-      <div className="fw-ps-stack">
+      <div className="fw-pset-stack">
         <CardHead title={t('privacy.title')} purpose={t('privacy.purpose')} />
         <SectionState read={company} title={t('privacy.title')} onRetry={onRetry}>
           {(value) => {
@@ -94,14 +94,14 @@ export function PrivacyCard({ model, actions, onRetry, switchesOnly = false }: {
             const widens = privacyWidens(value, current)
             const held = privacyHeld(value, current)
             return (
-              <div className="fw-ps-stack">
+              <div className="fw-pset-stack">
                 {problem && <Banner tone="danger" title={say(problem) ?? ''} />}
-                {!manage && <p className="fw-ps-hint">{t('held.noPrivacy')}</p>}
-                <div className="fw-ps-fields">
+                {!manage && <p className="fw-pset-hint">{t('held.noPrivacy')}</p>}
+                <div className="fw-pset-fields">
                   <Field label={t('privacy.group')} hint={t('privacy.groupHint', { min: MIN_GROUP })}>
                     <NumberStepper value={current.minimumGroupSize} min={MIN_GROUP} max={MAX_GROUP} suffix={t('common.people')} disabled={!manage} onChange={(next) => actions?.onDraft?.({ minimumGroupSize: next })} />
                   </Field>
-                  <fieldset className="fw-ps-roles" disabled={!manage}>
+                  <fieldset className="fw-pset-roles" disabled={!manage}>
                     <legend>{t('privacy.roles')}</legend>
                     {value.roles.map((role) => (
                       <CheckboxCard
@@ -113,7 +113,7 @@ export function PrivacyCard({ model, actions, onRetry, switchesOnly = false }: {
                         onChange={(event) => actions?.onDraft?.({ figureRoleKeys: event.target.checked ? [...current.figureRoleKeys, role.key] : current.figureRoleKeys.filter((key) => key !== role.key) })}
                       />
                     ))}
-                    <p className="fw-ps-hint">{t('privacy.rolesHint')}</p>
+                    <p className="fw-pset-hint">{t('privacy.rolesHint')}</p>
                   </fieldset>
                 </div>
                 {dirty && widens && (
@@ -143,7 +143,7 @@ function SiteGates({ site, model, actions }: { site: SitePrivacy; model: Setting
   const production = `${model.prefix}/production/settings?site=${encodeURIComponent(site.site.id)}`
   const privacy = `${model.prefix}/admin/privacy`
   return (
-    <section className="fw-ps-site" aria-labelledby={`fw-ps-site-${site.site.id}`}>
+    <section className="fw-pset-site" aria-labelledby={`fw-ps-site-${site.site.id}`}>
       <h3 id={`fw-ps-site-${site.site.id}`}>{site.site.name}</h3>
       <KeyValue
         columns={2}
@@ -179,7 +179,7 @@ function SiteGates({ site, model, actions }: { site: SitePrivacy; model: Setting
         ) : null
         const notes = [...entry.readiness.notes, ...entry.notes].map(noteWords)
         return (
-          <div key={entry.purpose} className="fw-ps-stack tight">
+          <div key={entry.purpose} className="fw-pset-stack tight">
             <LegalGate
               title={t(`gate.title.${entry.purpose}`)}
               items={items}
@@ -193,12 +193,12 @@ function SiteGates({ site, model, actions }: { site: SitePrivacy; model: Setting
               {control}
             </LegalGate>
             {notes.map((note) => (
-              <p key={note.key} className="fw-ps-hint">
+              <p key={note.key} className="fw-pset-hint">
                 {t(note.key, note.params)}
               </p>
             ))}
             {entry.purpose === 'PERFORMANCE' && gate && (
-              <fieldset className="fw-ps-who" disabled={!manage}>
+              <fieldset className="fw-pset-who" disabled={!manage}>
                 <legend>{t('gate.who')}</legend>
                 <RadioCard name={`who-${site.site.id}`} title={t('gate.whoHr')} description={t('gate.whoHrHint')} selected={!gate.leadsSeeFigures} checked={!gate.leadsSeeFigures} onChange={() => gate.leadsSeeFigures && actions?.onLeads?.(site, entry, false)} />
                 <RadioCard name={`who-${site.site.id}`} title={t('gate.whoLead')} description={gate.basisCoversLeads ? t('gate.whoLeadHint') : t('gate.whoLeadHeld')} selected={gate.leadsSeeFigures} checked={gate.leadsSeeFigures} disabled={!gate.basisCoversLeads} onChange={() => !gate.leadsSeeFigures && actions?.onLeads?.(site, entry, true)} />
@@ -243,12 +243,12 @@ export function GateDialogs({ model, actions }: { model: SettingsModel; actions?
             </>
           }
         >
-          <div className="fw-ps-stack">
+          <div className="fw-pset-stack">
             {dialog.problem && <Banner tone="danger" title={say(dialog.problem) ?? ''} />}
             {dialog.kind === 'on' && (
               <>
                 <p>{t(`gate.onBody.${dialog.purpose}`)}</p>
-                {dialog.inItaly ? <LawRef law={t(`gate.law.${dialog.purpose}`)} plain={t(`gate.law.${dialog.purpose}Plain`)} labels={ds.lawRef} /> : <p className="fw-ps-hint">{t('gate.letterLaw')}</p>}
+                {dialog.inItaly ? <LawRef law={t(`gate.law.${dialog.purpose}`)} plain={t(`gate.law.${dialog.purpose}Plain`)} labels={ds.lawRef} /> : <p className="fw-pset-hint">{t('gate.letterLaw')}</p>}
                 {takesBodyBasis(dialog.purpose) && !dialog.inItaly ? (
                   <Field label={t('gate.letterDay')} required>
                     <DateField
@@ -260,7 +260,7 @@ export function GateDialogs({ model, actions }: { model: SettingsModel; actions?
                     />
                   </Field>
                 ) : takesBodyBasis(dialog.purpose) ? (
-                  <div className="fw-ps-fields">
+                  <div className="fw-pset-fields">
                     <Field label={t('gate.basisKind')} required htmlFor={`${id}-kind`}>
                       <Select id={`${id}-kind`} value={dialog.basisKind} onChange={(event) => actions?.onDialog?.({ basisKind: event.target.value })}>
                         <option value="">{t('gate.basisPick')}</option>
@@ -277,9 +277,9 @@ export function GateDialogs({ model, actions }: { model: SettingsModel; actions?
                   </div>
                 ) : (
                   <>
-                    <p className="fw-ps-hint">{t('gate.siteBasis', { basis: dialog.siteBasis ? basisText(dialog.siteBasis) : t('privacy.noBasis') })}</p>
+                    <p className="fw-pset-hint">{t('gate.siteBasis', { basis: dialog.siteBasis ? basisText(dialog.siteBasis) : t('privacy.noBasis') })}</p>
                     {basisCanCoverLeads(dialog.siteBasis?.kind) && (
-                      <div className="fw-ps-fields">
+                      <div className="fw-pset-fields">
                         <Field label={t('gate.covers')} hint={t('gate.coversHint')}>
                           <Toggle checked={dialog.coversLeads} aria-label={t('gate.covers')} onChange={(next) => actions?.onDialog?.({ coversLeads: next, leads: next ? dialog.leads : false })} />
                         </Field>

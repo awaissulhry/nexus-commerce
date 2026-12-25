@@ -2,7 +2,7 @@ import type { FactoryClient, LotQualityStatus, Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate, parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
+import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { workOrderUses } from '@nexus/factory-domain/quality/lab/trace'
 import { ZERO } from '@nexus/factory-domain/tax/decimal'
@@ -15,6 +15,7 @@ import type { LotRow } from './reads-contract'
 import { LOT_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
 import { serverClock } from '../../../core/time'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
+import { groupToday, onItsClock, type GroupToday } from '../../../core/today'
 
 /**
  * Warehouse › Lots & traceability (design warehouse.lots; SCM-232, SCM-240, SCM-241; Owner answer Q3 (a): goods on
@@ -136,7 +137,7 @@ export interface StockLotQuery {
 }
 
 /** N33: the filter bar as a where of the lots (this list and its W2b views, ../lots-depth/list.ts): the rows', and the tiles' (each tile picks its quality itself). */
-export function lotBar(context: Parameters<typeof actorOf>[0], term: string | undefined): { readonly rows: Prisma.LotWhereInput; readonly tiles: Prisma.LotWhereInput } {
+export function lotBar(context: Parameters<typeof actorOf>[0], term: string | undefined, today: GroupToday): { readonly rows: Prisma.LotWhereInput; readonly tiles: Prisma.LotWhereInput } {
   const asks = asksOf(actorOf(context), LOT_FILTERS, term)
   const where = (picked: typeof asks) =>
     filterWhere<typeof LOT_FILTERS, Prisma.LotWhereInput>(LOT_FILTERS, picked, {
@@ -144,7 +145,7 @@ export function lotBar(context: Parameters<typeof actorOf>[0], term: string | un
       material: ({ values }) => ({ itemId: { in: [...values] } }),
       colour: ({ values }) => ({ itemColour: { code: { in: [...values] } } }),
       quality: ({ values }) => ({ qualityStatus: { in: [...values] as LotQualityStatus[] } }),
-      received: (ask) => dayWhere<Prisma.LotWhereInput>(ask, { today: businessDate(serverClock.now()), column: (receivedAt) => ({ receivedAt }), zone: BUSINESS_TIME_ZONE }),
+      received: (ask) => onItsClock(today, (day, zone) => dayWhere<Prisma.LotWhereInput>(ask, { today: day, column: (receivedAt) => ({ receivedAt }), zone })),
       site: ({ values }) => ({ siteId: { in: [...values] } }),
     })
   return { rows: where(asks), tiles: where(new Map([...asks].filter(([key]) => key !== 'quality'))) }
@@ -155,7 +156,7 @@ export async function listStockLots(caller: CommandCaller, query: StockLotQuery)
   const context = officeContextOf(caller)
   await assertWholeWarehouseList(caller, context, INVENTORY_STOCK_VIEW, query.siteId) // B-PR-10: the warehouse needs every customer (FR-1f: one site asked, there)
   const scope: Prisma.LotWhereInput = { AND: [scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.LotWhereInput, query.siteId ? { siteId: query.siteId } : {}] }
-  const bar = lotBar(context, query.f) // N33
+  const bar = lotBar(context, query.f, await caller.withClient((client) => groupToday(client, serverClock.now()))) // N33
   const tiles: Prisma.LotWhereInput = { AND: [scope, bar.tiles] }
   const text = query.q?.trim()
   return caller.withClient(async (client) => {

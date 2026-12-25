@@ -683,7 +683,9 @@ function QueueRow({
           verbItem('assign', 'ASSIGN', t('today.actions.assign'), <UserRound size={14} aria-hidden />, () => onDialog({ kind: 'assign', key: item.key })),
           verbItem('resolve', 'RESOLVE', t('today.actions.resolve'), <CheckCircle2 size={14} aria-hidden />, () => onDialog({ kind: 'resolve', key: item.key })),
         ]
-      : []),
+      : item.actions.verbs.includes('RESOLVE')
+        ? [verbItem('resolve', 'RESOLVE', t('today.actions.resolve'), <CheckCircle2 size={14} aria-hidden />, () => onDialog({ kind: 'resolve', key: item.key }))]
+        : []),
     ...(offersVerb(item, 'DONE') ? [ownItem('done', 'DONE', t('today.own.done'), <CheckCircle2 size={14} aria-hidden />)] : []),
     ...(offersVerb(item, 'SNOOZE') ? [ownItem('snooze', 'SNOOZE', t('today.own.snooze'), <AlarmClock size={14} aria-hidden />)] : []),
   ]

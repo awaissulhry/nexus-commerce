@@ -59,7 +59,7 @@ function TraceBody({ model, actions }: { model: TracePageModel; actions?: TraceP
   const back = <Link href={`${model.prefix}/warehouse/lots`}>{t('lt.back')}</Link>
   if (!model.can.stockView) {
     return (
-      <div className="fw-st">
+      <div className="fw-stock">
         <NoAccess permission="inventory.stock.view" />
       </div>
     )
@@ -72,14 +72,14 @@ function TraceBody({ model, actions }: { model: TracePageModel; actions?: TraceP
     </Button>
   )
   return (
-    <div className="fw-st">
+    <div className="fw-stock">
       <div className="fw-wl-band">
         <DetailHeader
           backAsChild
           backLabel={back}
           title={title}
           actions={
-            <span className="fw-st-actions">
+            <span className="fw-stock-actions">
               {model.start && (
                 <Select size="sm" aria-label={t('lt.tracePage.direction')} value={model.start.direction} onChange={(event) => actions?.onDirection?.(event.target.value as Direction)}>
                   {(['BOTH', 'BACKWARD', 'FORWARD'] as const).map((direction) => (

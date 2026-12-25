@@ -14,6 +14,7 @@ import type { ExportRow, ExportStatus, Layout, PayrollMonth } from '../api'
 import { layoutUnconfirmed, monthPill, monthWords, NAMESPACE, toConfirmKeys, type Words } from '../model'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
 import '../payroll.css'
+import '../../_shared/people.css'
 
 /** The catalogues of the Payroll pages: their own, People's shared words (the keys list, the live line), the list frame's. */
 export const PAYROLL_NAMESPACES = [NAMESPACE, 'people', 'lists'] as const

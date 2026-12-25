@@ -70,7 +70,7 @@ export function WhyNumber({ state, prefix, onRetry }: { state: Loaded<Why> | nul
           ...why.steps.map((step) => ({
             id: step.reason,
             cells: [
-              <Link key="r" className="fw-st-link" href={movesAddressOfLink(prefix, step.link, { why: '1' })}>
+              <Link key="r" className="fw-stock-link" href={movesAddressOfLink(prefix, step.link, { why: '1' })}>
                 {s(`reason.${step.reason}`)}
               </Link>,
               String(step.moves),
@@ -87,11 +87,11 @@ export function WhyNumber({ state, prefix, onRetry }: { state: Loaded<Why> | nul
           <ul className="fw-wd-moves">
             {why.last.map((move) => (
               <li key={move.id}>
-                <span className="fw-st-num">{day(move.postingDay)}</span>
+                <span className="fw-stock-num">{day(move.postingDay)}</span>
                 <span>{s(`reason.${move.reason}`)}</span>
-                <span className="fw-st-num">{`${signed(move.delta, locale)} ${unit}`}</span>
+                <span className="fw-stock-num">{`${signed(move.delta, locale)} ${unit}`}</span>
                 {move.document ? (
-                  <Link className="fw-st-link" href={docHref(move.document)}>
+                  <Link className="fw-stock-link" href={docHref(move.document)}>
                     {move.document.number}
                   </Link>
                 ) : (
@@ -103,7 +103,7 @@ export function WhyNumber({ state, prefix, onRetry }: { state: Loaded<Why> | nul
           </ul>
         </>
       )}
-      <Link className="fw-st-link" href={movesAddressOfLink(prefix, why.allMoves, { why: '1' })}>
+      <Link className="fw-stock-link" href={movesAddressOfLink(prefix, why.allMoves, { why: '1' })}>
         {t('wd.why.allMoves', { count: why.moves })}
       </Link>
     </div>

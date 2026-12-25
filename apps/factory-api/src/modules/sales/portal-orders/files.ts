@@ -233,11 +233,11 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
   const files = [...byId.values()].sort((a, b) => b.at.getTime() - a.at.getTime() || (a.id < b.id ? -1 : 1))
   // ---- owb-po-lms1: the factory's open asks to this customer for a document on the order (its UPLOAD_DOCUMENT tasks), named by
   // the customer's own reference (partnerLabelsOf: never the office's series); read in the tenant's scope, this party's only.
-  const today = businessDate(now)
   const asks = await reader.inTenant(async (client) => {
     const tasks = await client.partnerTask.findMany({ where: { partyId: reader.session.partyId, recordType: 'SalesOrder', recordId: order.id, kind: 'UPLOAD_DOCUMENT', status: 'OPEN' }, select: { id: true, partyId: true, recordType: true, recordId: true, recordLabel: true, dueAt: true }, orderBy: [{ dueAt: 'asc' }, { id: 'asc' }] })
     const labels = await partnerLabelsOf(client, reader.session.partyId, tasks)
     const zone = await companyZone(client, order.companyId)
+    const today = businessDate(now, zone)
     return tasks.map((task) => {
       const label = labels.get(task.id) ?? orderLabel ?? ''
       const dueOn = task.dueAt ? businessDate(task.dueAt, zone) : null

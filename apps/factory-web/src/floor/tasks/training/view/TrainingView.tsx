@@ -380,13 +380,13 @@ function Screen({ model, onAction, onFrame }: TrainingViewProps) {
   ];
 
   const sessionHead = (session: FloorSession, id: string) => (
-    <header className="fw-tr-head">
+    <header className="fw-ftrain-head">
       <span className="fw-floor-card-icon" aria-hidden="true">
         <GraduationCap />
       </span>
-      <span className="fw-tr-head-text">
+      <span className="fw-ftrain-head-text">
         <span className="fw-floor-card-type">{t("session.type")}</span>
-        <h2 id={id} className="fw-tr-head-title">
+        <h2 id={id} className="fw-ftrain-head-title">
           {courseName(session, lang)}
         </h2>
       </span>
@@ -626,8 +626,8 @@ function Screen({ model, onAction, onFrame }: TrainingViewProps) {
               alert
             />
           ) : (
-            <section className="fw-floor-section" aria-labelledby="fw-tr-sign">
-              <h3 id="fw-tr-sign" className="fw-floor-subtitle">
+            <section className="fw-floor-section" aria-labelledby="fw-ftrain-sign">
+              <h3 id="fw-ftrain-sign" className="fw-floor-subtitle">
                 {t("session.signTitle")}
               </h3>
               {step.done ? (
@@ -757,8 +757,8 @@ function Screen({ model, onAction, onFrame }: TrainingViewProps) {
       body = (
         <div className="fw-floor-stack">
           {sessionHead(view.session, "fw-tr-check-course")}
-          <section className="fw-floor-section" aria-labelledby="fw-tr-check">
-            <h3 id="fw-tr-check" className="fw-floor-section-title">
+          <section className="fw-floor-section" aria-labelledby="fw-ftrain-check">
+            <h3 id="fw-ftrain-check" className="fw-floor-section-title">
               <span className="fw-floor-inline-icon" aria-hidden="true">
                 <ListChecks />
               </span>
@@ -776,22 +776,22 @@ function Screen({ model, onAction, onFrame }: TrainingViewProps) {
               {t("check.all")}
             </FloorButton>
             <ul
-              className="fw-tr-checks"
+              className="fw-ftrain-checks"
               aria-label={t("check.list", { count: waiting.length })}
             >
               {waiting.map((attendance) => {
                 const value = checks[attendance.id];
                 const name = attendance.displayName ?? t("attendance.unnamed");
                 return (
-                  <li key={attendance.id} className="fw-tr-check">
-                    <span className="fw-tr-check-name">
+                  <li key={attendance.id} className="fw-ftrain-check">
+                    <span className="fw-ftrain-check-name">
                       <span className="fw-floor-inline-icon" aria-hidden="true">
                         <UserRound />
                       </span>
                       {name}
                     </span>
                     <span
-                      className="fw-tr-check-how"
+                      className="fw-ftrain-check-how"
                       role="group"
                       aria-label={t("check.how", { name })}
                     >
@@ -1035,15 +1035,15 @@ function Screen({ model, onAction, onFrame }: TrainingViewProps) {
       const waitsSize = needsSize(line, item);
       body = (
         <div className="fw-floor-stack">
-          <header className="fw-tr-head">
+          <header className="fw-ftrain-head">
             <span className="fw-floor-card-icon" aria-hidden="true">
               {itemIcon(item)}
             </span>
-            <span className="fw-tr-head-text">
+            <span className="fw-ftrain-head-text">
               <span className="fw-floor-card-type">
                 {t("line.type", { name: step.person.name })}
               </span>
-              <h2 id="fw-tr-line" className="fw-tr-head-title">
+              <h2 id="fw-tr-line" className="fw-ftrain-head-title">
                 {itemName(item, lang)}
               </h2>
               {item.standard ? (
@@ -1051,12 +1051,12 @@ function Screen({ model, onAction, onFrame }: TrainingViewProps) {
               ) : null}
             </span>
           </header>
-          <div className="fw-tr-line-row">
-            <section className="fw-floor-section" aria-labelledby="fw-tr-qty">
-              <h3 id="fw-tr-qty" className="fw-floor-subtitle">
+          <div className="fw-ftrain-line-row">
+            <section className="fw-floor-section" aria-labelledby="fw-ftrain-qty">
+              <h3 id="fw-ftrain-qty" className="fw-floor-subtitle">
                 {t("line.quantity")}
               </h3>
-              <div className="fw-tr-qty">
+              <div className="fw-ftrain-qty">
                 <FloorButton
                   size="lg"
                   variant="secondary"
@@ -1066,9 +1066,9 @@ function Screen({ model, onAction, onFrame }: TrainingViewProps) {
                   onClick={() => send({ type: "quantity", delta: -1 })}
                 />
                 <output
-                  className="fw-tr-qty-value"
+                  className="fw-ftrain-qty-value"
                   aria-live="polite"
-                  aria-labelledby="fw-tr-qty"
+                  aria-labelledby="fw-ftrain-qty"
                 >
                   {line.quantity}
                 </output>
@@ -1091,7 +1091,7 @@ function Screen({ model, onAction, onFrame }: TrainingViewProps) {
                 {t("line.why")}
               </h3>
               <div
-                className="fw-tr-reasons"
+                className="fw-ftrain-reasons"
                 role="group"
                 aria-labelledby="fw-tr-why"
               >
@@ -1237,7 +1237,7 @@ function Screen({ model, onAction, onFrame }: TrainingViewProps) {
         ) : undefined
       }
     >
-      <div className="fw-tr">{body}</div>
+      <div className="fw-ftrain">{body}</div>
     </FloorFrameView>
   );
 }
@@ -1326,13 +1326,13 @@ function AttendanceList({
 function PersonCard({ person, t }: { person: PpePerson; t: Translate }) {
   const missing = missingCount(person.kit);
   return (
-    <header className="fw-tr-head">
+    <header className="fw-ftrain-head">
       <span className="fw-floor-card-icon" aria-hidden="true">
         <UserRound />
       </span>
-      <span className="fw-tr-head-text">
+      <span className="fw-ftrain-head-text">
         <span className="fw-floor-card-type">{t("person.type")}</span>
-        <h2 id="fw-tr-person" className="fw-tr-head-title">
+        <h2 id="fw-tr-person" className="fw-ftrain-head-title">
           {person.name}
         </h2>
         <span className="fw-floor-muted">
@@ -1423,23 +1423,23 @@ function ReceiptLines({
 }) {
   return (
     <ul
-      className="fw-tr-receipt"
+      className="fw-ftrain-receipt"
       aria-label={t("receipt.lines", { count: lines.length })}
     >
       {lines.map((line) => {
         const item = items.find((entry) => entry.id === line.ppeItemId);
         return (
-          <li key={line.id} className="fw-tr-receipt-line">
+          <li key={line.id} className="fw-ftrain-receipt-line">
             <span className="fw-floor-inline-icon" aria-hidden="true">
               {itemIcon(item)}
             </span>
-            <span className="fw-tr-receipt-name">
+            <span className="fw-ftrain-receipt-name">
               {item ? itemName(item, locale) : t("line.unknownItem")}
             </span>
-            <span className="fw-tr-receipt-meta">
+            <span className="fw-ftrain-receipt-meta">
               {lineMeta(line, item, t)}
             </span>
-            <span className="fw-tr-receipt-qty">
+            <span className="fw-ftrain-receipt-qty">
               {t("line.times", { count: line.quantity })}
             </span>
           </li>
@@ -1487,7 +1487,7 @@ function PickSize({
   };
   return (
     <div
-      className="fw-tr-sizes"
+      className="fw-ftrain-sizes"
       onKeyDownCapture={onKeyDownCapture}
       onPointerDownCapture={() => (last.current = "pointer")}
       onClickCapture={onClickCapture}
@@ -1521,7 +1521,7 @@ function ItemTiles({
   const last = useRef<"pointer" | "arrow" | "key">("pointer");
   return (
     <div
-      className="fw-tr-tiles"
+      className="fw-ftrain-tiles"
       onKeyDownCapture={(event) =>
         (last.current = ARROWS.has(event.key) ? "arrow" : "key")
       }
@@ -1555,14 +1555,14 @@ function SignLayout({
   children: ReactNode;
 }) {
   return (
-    <div className="fw-tr-sign">
-      <section className="fw-tr-sign-what" aria-labelledby="fw-tr-sign-title">
+    <div className="fw-ftrain-sign">
+      <section className="fw-ftrain-sign-what" aria-labelledby="fw-tr-sign-title">
         <h2 id="fw-tr-sign-title" className="fw-floor-section-title">
           {title}
         </h2>
         {what}
       </section>
-      <div className="fw-tr-sign-pin">{children}</div>
+      <div className="fw-ftrain-sign-pin">{children}</div>
     </div>
   );
 }

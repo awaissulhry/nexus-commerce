@@ -75,9 +75,9 @@ function Dialog({ model, actions }: { model: MoveDialogModel; actions?: MoveDial
               return (
                 <li key={hide.id}>
                   <span className="fw-wl-code">{hide.code}</span>
-                  <span className="fw-st-num">{`${quantity(hide.quantity, locale)} ${t(`stock:uom.${hide.uom}`)}`}</span>
-                  <span className="fw-st-sub">{hide.from ? t('move.from', { place: hide.from.code }) : '—'}</span>
-                  <span className="fw-st-sub">
+                  <span className="fw-stock-num">{`${quantity(hide.quantity, locale)} ${t(`stock:uom.${hide.uom}`)}`}</span>
+                  <span className="fw-stock-sub">{hide.from ? t('move.from', { place: hide.from.code }) : '—'}</span>
+                  <span className="fw-stock-sub">
                     {result ? (result.moved ? t('move.moved') : t('move.refused', { why: say(result.problem) })) : hide.why ? t('move.leftOut', { why: say(hide.why) }) : there ? t('move.there') : t('move.ok')}
                   </span>
                 </li>

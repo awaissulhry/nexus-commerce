@@ -143,9 +143,9 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
             badge: <CustomerPicture customer={record} px={34} />,
             meta: (
               <>
-                <span className="fw-bk-bandref">{[t(`kind.${record.kind}`), city].filter(Boolean).join(' · ')}</span>
+                <span className="fw-book-bandref">{[t(`kind.${record.kind}`), city].filter(Boolean).join(' · ')}</span>
                 {m ? <PayFlagView state={state} words={t(`state.${state}`)} tail={open ? t('page.openTail', { amount: moneyWords(m.open) }) : null} /> : null}
-                {record.archivedAt ? <span className="fw-bk-flag fw-bk-tone-slate">{t('page.archive')}</span> : null}
+                {record.archivedAt ? <span className="fw-book-flag fw-book-tone-slate">{t('page.archive')}</span> : null}
               </>
             ),
             lead: <TalkLinks person={contact} text="" subject="" labels={talkLabelsOf(t, record, contact)} />,
@@ -297,15 +297,15 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
   // ---- the page ---------------------------------------------------------------------------------------------------------------
   if (book.state.kind === 'agreement')
     return (
-      <div className="fw-bk-page">
+      <div className="fw-book-page">
         <AcceptView agreement={book.state.agreement} company={frame.me.party.name} admins={(frame.access?.admins ?? []).map((admin) => admin.displayName)} busy={busy} refused={acceptRefused} onAccept={() => void onAccept()} />
       </div>
     )
-  if (book.state.kind === 'failed') return <div className="fw-bk-page"><BookFailed onRetry={reload} /></div>
-  if (!ready) return <div className="fw-bk-page"><BookReading /></div>
+  if (book.state.kind === 'failed') return <div className="fw-book-page"><BookFailed onRetry={reload} /></div>
+  if (!ready) return <div className="fw-book-page"><BookReading /></div>
   if (!record)
     return (
-      <div className="fw-bk-page">
+      <div className="fw-book-page">
         <EmptyState
           icon={<Lock size={22} aria-hidden />}
           title={t('page.missing')}
@@ -319,7 +319,7 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
     )
 
   const tabs: TabItem[] = [
-    { id: 'overview', label: m && open ? <span className="fw-bk-tabdot">{t('page.tab.overview')}<i aria-label={t('page.moneyOpen')} /></span> : t('page.tab.overview'), href: customerHref(prefix, record.id, 'overview') },
+    { id: 'overview', label: m && open ? <span className="fw-book-tabdot">{t('page.tab.overview')}<i aria-label={t('page.moneyOpen')} /></span> : t('page.tab.overview'), href: customerHref(prefix, record.id, 'overview') },
     // owr-s3-8 (look C-20; design ccTabsOf): Work shows its count, 0 too; Money shows none at 0
     { id: 'work', label: t('page.tab.work'), count: record.orders.length, href: customerHref(prefix, record.id, 'work') },
     ...(seesMoney ? [{ id: 'money', label: t('page.tab.money'), count: record.payments?.length || null, href: customerHref(prefix, record.id, 'money') }] : []),
@@ -328,15 +328,15 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
   const editing = paying?.payment ?? null
 
   return (
-    <div className="fw-bk-page fw-bk-rec">
-      <div className="fw-bk-tabs">
+    <div className="fw-book-page fw-book-rec">
+      <div className="fw-book-tabs">
         <Tabs ariaLabel={t('page.tabs')} tabs={tabs} active={tab} size="lg" overflow="scroll" linkAs={TabLink} />
       </div>
       <CustomerBody
         model={{ t, tab, record, history: data?.history ?? [], free: data?.free ?? [], prefix, money: seesMoney, mayManage, pictures, words: { money: moneyWords, day, at, talk } }}
         actions={{ onLink, onSale, onDeliver, onPay: () => setPaying({ payment: null }), onChangePayment: (payment) => setPaying({ payment }), onTakeOut: setTakingOut, onAddPart, onPatchPart }}
       />
-      <div className="fw-bk-recfoot">
+      <div className="fw-book-recfoot">
         {mayManage ? (
           record.archivedAt ? (
             <Button onClick={onBack}>

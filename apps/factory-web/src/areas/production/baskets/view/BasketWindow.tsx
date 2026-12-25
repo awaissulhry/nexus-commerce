@@ -316,7 +316,7 @@ export function HolderPart({ holder, historyHref, wait, onHand }: { readonly hol
             key={act}
             size="sm"
             variant="secondary"
-            className={act === 'takeBack' ? 'fw-hd-back' : undefined}
+            className={act === 'takeBack' ? 'fw-handw-back' : undefined}
             heldReason={wait ?? (acts[act] ? th(`held.${acts[act]}`) : rightHeld[act] ? null : act === 'takeBack' ? t('right.give', { right: rightRef(GIVE_RIGHT) }) : t('right.behalf', { right: rightRef(BEHALF_RIGHT) }))}
             onClick={() => onHand(act)}
           >

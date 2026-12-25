@@ -90,7 +90,7 @@ describe('the office chain\'s head says its order (look row 30)', () => {
     const head = ['SEED-SO-0105 · SEED-C4', 'Team wear — hoodies and T-shirts · 36 pieces', 'Print the logo', 'bundles of 12'].map((word) => html.indexOf(word))
     expect(head.every((at) => at > 0)).toBe(true)
     expect([...head].sort((a, b) => a - b)).toEqual(head)
-    expect(html).toMatch(/fw-ch-hero fw-dept-tone-pink/)
+    expect(html).toMatch(/fw-chains-hero fw-dept-tone-pink/)
     expect(html).toMatch(/\/ (<!-- -->)?24/)
     expect(html).toContain('24 pieces')
   })
@@ -99,12 +99,12 @@ describe('the office chain\'s head says its order (look row 30)', () => {
   // an order past the chain (Ready to ship) says its life word.
   it('Confirmed on the chain wears the step too; an order past it shows its life word; an older answer the line as before', () => {
     const confirmed = view(chainSchema.parse({ ...answer, order: { ...answer.order, life: 'CONFIRMED' } }))
-    expect(confirmed).toMatch(/fw-ch-hero fw-dept-tone-pink/)
+    expect(confirmed).toMatch(/fw-chains-hero fw-dept-tone-pink/)
     expect(confirmed).not.toContain('data-life="CONFIRMED"')
     expect(view(chainSchema.parse({ ...answer, order: { ...answer.order, life: 'READY_TO_SHIP' } }))).toContain('data-life="READY_TO_SHIP"')
     const older = view(chainSchema.parse({ line: answer.line, steps: answer.steps, lots: answer.lots.map((lot) => ({ workOrderSizeId: lot.workOrderSizeId, model: lot.model, size: lot.size, perStep: lot.perStep })) }))
     expect(older).toContain('Line 1 (A1)')
-    expect(older).not.toMatch(/fw-ch-hero fw-dept-tone/)
+    expect(older).not.toMatch(/fw-chains-hero fw-dept-tone/)
     expect(older).not.toContain('bundles of')
   })
 })

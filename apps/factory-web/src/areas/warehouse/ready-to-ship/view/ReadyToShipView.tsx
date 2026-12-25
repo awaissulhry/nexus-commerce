@@ -7,12 +7,13 @@ import { Banner, Menu, tabPanelProps, Tabs, type MenuItemDef } from '@nexus/ui/c
 import { Button, Checkbox, Input, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { EmptyStart } from '../../../../lib/empty/EmptyStart'
 import { StateChip } from '../../../../lib/order-cells/view/StateChip'
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { PartReading, Quiet } from '../../../../lib/record-sections/Kit'
 import type { ShipmentRow } from '../../shipments/api'
-import { leaveTogether, onTheWayRows, rowActOf, SHIPPING_TABS, toSendRows, type ChipCount, type CustomerGroup, type ReadyRow, type Said, type ShipmentLine, type ShippingTab } from '../model'
+import { asksForCredit, leaveTogether, onTheWayRows, rowActOf, SHIPPING_TABS, toSendRows, type ChipCount, type CustomerGroup, type ReadyRow, type Said, type ShipmentLine, type ShippingTab } from '../model'
 // N33: one filter bar over the orders and the shipments.
 import { READY_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { ListFilterBar, NoRowsWithFilters } from '../../../../list-frame/filters/ListFilterBar'
@@ -34,6 +35,8 @@ import '../ready-to-ship.css'
 export type Part<T> = { readonly state: 'reading' } | { readonly state: 'failed'; readonly problem: string } | { readonly state: 'ready'; readonly value: T }
 
 export interface ReadyToShipViewModel {
+  /** What is being made now, for who may read it: a page with nothing to ship leads there. */
+  readonly workHref?: string | null
   /** By shipment: papers of the law that stop it (./use-lacks). */
   readonly lacks?: ReadonlyMap<string, number>
   /** What stands on top of the page: the packages customers ask for (areas/warehouse/packages, mounted by the page). */
@@ -211,7 +214,7 @@ function ToSend({ model, actions, filter }: { model: ReadyToShipViewModel; actio
           ))}
         </Group>
       ) : null}
-      {read && orders + started.length + packed.length === 0 ? filter.term ? <NoRowsWithFilters filter={filter} /> : <Quiet>{t('ready.empty')}</Quiet> : null}
+      {read && orders + started.length + packed.length === 0 ? filter.term ? <NoRowsWithFilters filter={filter} /> : <EmptyStart title={t('ready.empty')} line={t('ready.emptyLine')} press={model.workHref ? { words: t('ready.work'), href: model.workHref } : null} /> : null}
     </div>
   )
 }
@@ -421,7 +424,7 @@ function ShipmentRowLine({ row, model, actions }: { row: ShipmentLine; model: Re
         </Tag>
       ) : null}
       {row.status === 'PACKED' || (row.status === 'DRAFT' && model.tab === 'send') ? null : <ShipmentChipOf status={row.status} atWarehouse={row.leg === 'AT_OUR_WAREHOUSE'} />}
-      {row.held ? null : row.status === 'DRAFT' && model.pack ? (
+      {row.held && !asksForCredit(row) ? null : row.status === 'DRAFT' && model.pack ? (
         <Button size="sm" onClick={() => actions.onPack?.(row)}>
           <Package size={14} aria-hidden /> {t('ships.pack')}
         </Button>

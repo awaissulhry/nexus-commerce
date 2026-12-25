@@ -91,12 +91,19 @@ export interface RowActions {
 /** Whether a row takes the alert verbs (an approval or a mail is decided in its own review; B-W2a-33: a rule's stored alert in itself). */
 export const takesActions = (item: Pick<AttentionItem, 'category'> & { readonly kind?: string }): boolean => item.category === 'ALERT' && item.kind !== 'RULE_ALERT'
 
+/** Work of a few that may come to nothing: who does it may also say, with a note, that nothing comes of it (the customer said yes, and wants no order any more). */
+export const comesToNothing = (item: { readonly kind?: string; readonly state?: string }): boolean => item.kind === 'QUOTE_ORDER_WAITS' && item.state !== 'SEVERAL'
+
 /** Whether a person may take the row off Today by hand (resolve, snooze). One of FIRST_KINDS never leaves so, also not by what was stored before. */
 export const leavesByHand = (item: Pick<AttentionItem, 'category'> & { readonly kind?: string }): boolean => takesActions(item) && !(FIRST_KINDS as ReadonlySet<string>).has(item.kind ?? '')
 const stays = (item: { readonly kind?: string }): boolean => (FIRST_KINDS as ReadonlySet<string>).has(item.kind ?? '')
 
-/** Resolved in the row's present condition: it is not on Today. */
-export const isResolved = (item: Pick<AttentionItem, 'condition'> & { readonly kind?: string }, stored: StoredAction | undefined): boolean => !stays(item) && stored?.resolvedCondition === item.condition
+/**
+ * Resolved in the row's present condition: it is not on Today. That nothing comes of it (comesToNothing) holds whatever the row waited for: the customer
+ * wants no order any more, also when the hold ends or the number comes.
+ */
+export const isResolved = (item: Pick<AttentionItem, 'condition'> & { readonly kind?: string; readonly state?: string }, stored: StoredAction | undefined): boolean =>
+  !stays(item) && !!stored?.resolvedCondition && (comesToNothing(item) || stored.resolvedCondition === item.condition)
 
 /**
  * Snoozed now: snoozed in the row's present condition, until a time not yet come or until the condition changes (no
@@ -106,10 +113,10 @@ export const isSnoozed = (item: Pick<AttentionItem, 'condition'> & { readonly ki
   !stays(item) && !!stored?.snoozedAt && stored.snoozedCondition === item.condition && (stored.snoozedUntil == null || stored.snoozedUntil.getTime() > now.getTime())
 
 /** The row's actions for its reader (every row on Today is one its reader may act on). */
-export function rowActionsOf(item: Pick<AttentionItem, 'condition' | 'category'> & { readonly kind?: string }, stored: StoredAction | undefined): RowActions {
+export function rowActionsOf(item: Pick<AttentionItem, 'condition' | 'category'> & { readonly kind?: string ; readonly state?: string }, stored: StoredAction | undefined): RowActions {
   const acknowledged = stored && stored.acknowledgedCondition === item.condition && stored.acknowledgedById && stored.acknowledgedAt ? { byId: stored.acknowledgedById, at: stored.acknowledgedAt } : null
   const assigned = stored && stored.assignedToId && stored.assignedById && stored.assignedAt ? { toId: stored.assignedToId, byId: stored.assignedById, at: stored.assignedAt } : null
-  const verbs: ActionVerb[] = takesActions(item) ? ['ASSIGN', ...(leavesByHand(item) ? (['RESOLVE'] as const) : []), ...(acknowledged ? [] : (['ACKNOWLEDGE'] as const))] : []
+  const verbs: ActionVerb[] = takesActions(item) ? ['ASSIGN', ...(leavesByHand(item) ? (['RESOLVE'] as const) : []), ...(acknowledged ? [] : (['ACKNOWLEDGE'] as const))] : comesToNothing(item) ? ['RESOLVE'] : []
   return { condition: item.condition, version: stored?.version ?? 0, verbs, assigned, acknowledged, snoozable: leavesByHand(item) }
 }
 
@@ -173,12 +180,13 @@ export type ActionRefusal = keyof typeof ACTION_REFUSALS
 /** Why this action cannot be done to the row as it is now (null: it can). The note and the assignee are checked apart. */
 export function actionRefusal(
   verb: ActionVerb,
-  item: Pick<AttentionItem, 'condition' | 'category'> & { readonly kind?: string },
+  item: Pick<AttentionItem, 'condition' | 'category'> & { readonly kind?: string; readonly state?: string },
   stored: StoredAction | undefined,
   sent: { readonly condition: string; readonly assigneeId?: string | null },
 ): ActionRefusal | null {
-  if (!takesActions(item)) return 'NOT_AN_ALERT'
-  if (verb === 'RESOLVE' && !leavesByHand(item)) return 'STAYS_UNTIL_DONE'
+  const nothing = verb === 'RESOLVE' && comesToNothing(item)
+  if (!takesActions(item) && !nothing) return 'NOT_AN_ALERT'
+  if (verb === 'RESOLVE' && !leavesByHand(item) && !nothing) return 'STAYS_UNTIL_DONE'
   if (sent.condition !== item.condition) return 'CHANGED'
   if (isResolved(item, stored)) return 'ALREADY_RESOLVED'
   if (verb === 'ACKNOWLEDGE' && stored?.acknowledgedCondition === item.condition) return 'ALREADY_ACKNOWLEDGED'

@@ -1,6 +1,6 @@
 import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { purchaseOrderDocumentNumber } from '@nexus/factory-domain/purchasing/document'
 import { MAX_TEXT, supplierLanguageOf } from '@nexus/factory-domain/purchasing/orders'
 import { confirmationReminderMail, remindProblem } from '@nexus/factory-domain/purchasing/orders/delivery'
@@ -10,7 +10,7 @@ import { SYSTEM_ACTOR_ID } from '../../../core/context'
 import { sendEmail } from '../../../platform/email-out/outbound'
 import { detailInCommand, onOrder } from '../orders'
 import { officeContextOf, officeOrder, senderOf, type OrderRow } from '../store'
-import { companyZone } from '../../../core/zones'
+import { companyZone, companyDay } from '../../../core/zones'
 
 /**
  * A reminder to confirm a purchase order (B-W2a-52; SCM-087 "Confirmation deadline and reminders"; design
@@ -58,7 +58,7 @@ export async function remindInCommand(tools: CommandTools, current: OrderRow, in
     language,
     number: purchaseOrderDocumentNumber(current.number, current.revision),
     recipientName: contact.name,
-    sentOn: businessDate(sentAt),
+    sentOn: await companyDay(tx, current.companyId, sentAt),
     confirmBy: current.confirmBy ?? sentAt,
     timeZone: await companyZone(tx, current.companyId),
     message: input.message,

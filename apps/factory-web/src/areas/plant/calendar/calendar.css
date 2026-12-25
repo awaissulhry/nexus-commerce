@@ -187,3 +187,10 @@
     break-inside: avoid;
   }
 }
+
+/* The button of a row is never wider than its column: its words go on a second line. */
+.fw-hs-stack > .nds-summary-table td .nds-btn {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+}

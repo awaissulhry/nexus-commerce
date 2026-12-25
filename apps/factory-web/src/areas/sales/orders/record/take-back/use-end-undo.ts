@@ -6,6 +6,7 @@ import { useOfficeApi } from '../../../../../lib/session/context'
 import { useUndo } from '../../../../../lib/undo/use-undo'
 import { takeEndBack, takeRefusalBack } from '../../draft/look-api'
 import { useFlowWords } from '../flow-words'
+import { messageStands } from './standing'
 
 export interface Ended {
   readonly kind: 'CANCEL' | 'CLOSE' | 'REFUSE'
@@ -25,13 +26,14 @@ export function useEndUndo(onAnswer?: () => void): (ended: Ended) => void {
   const { doneWithUndo } = useUndo()
   return useCallback(
     (ended) => {
-      doneWithUndo({
+      const message = doneWithUndo({
         message: f(`tb.ended.${ended.kind}`, { number: ended.number }),
         undo: async (key) => void (ended.kind === 'REFUSE' ? await takeRefusalBack(api, ended.id, {}, key) : await takeEndBack(api, ended.id, ended.kind === 'CANCEL' ? 'cancel' : 'close', {}, key)),
         undone: f(`tb.done.${ended.kind}`, { number: ended.number }),
         refusal: (error) => (isApiError(error) && error.kind === 'invalid' ? f('cf.done.told') : null),
         ...(onAnswer ? { onAnswer } : {}),
       })
+      messageStands(ended.kind, ended.id, message)
     },
     [api, f, doneWithUndo, onAnswer],
   )

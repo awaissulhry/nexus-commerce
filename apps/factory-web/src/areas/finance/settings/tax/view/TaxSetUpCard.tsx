@@ -266,8 +266,8 @@ function TaxCard({ model, actions }: { model: TaxSetUpModel; actions?: TaxSetUpA
                   <b>{rule.id}</b>
                   <span className="fw-fin-cell-sub">{rule.law}</span>
                 </span>,
-                <Pill key="c" tone={rule.catalogueStatus === 'VERIFIED' ? 'success' : 'warning'}>{w(`tax.rule.${rule.catalogueStatus}`)}</Pill>,
-                <Pill key="s" tone={rule.status === 'VERIFIED' ? 'success' : 'warning'}>{w(`tax.rule.${rule.status}`)}</Pill>,
+                <Pill key="c" className="fw-fin-wraps" tone={rule.catalogueStatus === 'VERIFIED' ? 'success' : 'warning'}>{w(`tax.rule.${rule.catalogueStatus}`)}</Pill>,
+                <Pill key="s" className="fw-fin-wraps" tone={rule.status === 'VERIFIED' ? 'success' : 'warning'}>{w(`tax.rule.${rule.status}`)}</Pill>,
                 String(rule.taxCodeIds.length),
               ],
             }))}

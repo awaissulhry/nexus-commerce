@@ -22,7 +22,7 @@ export function LinkSelect({ customer, context }: { customer: BookCustomer; cont
     <Select
       size="xs"
       value=""
-      className="fw-bk-link"
+      className="fw-book-link"
       aria-label={t('pay.linkLabel', { name: customer.name })}
       onChange={(event) => {
         const order = context.free.find((each) => `${each.recordType}:${each.recordId}` === event.target.value)
@@ -54,7 +54,7 @@ export function PayActions({ customer, context }: { customer: BookCustomer; cont
       </Button>
     )
   return (
-    <span className="fw-bk-payacts">
+    <span className="fw-book-payacts">
       {context.mayManage ? (
         <Button size="sm" onClick={() => context.onPay(customer)}>
           <Plus size={14} aria-hidden />

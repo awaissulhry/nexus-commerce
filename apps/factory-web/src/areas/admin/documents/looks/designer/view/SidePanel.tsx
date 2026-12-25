@@ -67,6 +67,7 @@ function Sides({ value, label, onChange }: { value: Align; label: string; onChan
     <div>
       <span className="fw-lk-label">{label}</span>
       <SegmentedControl
+        wrap
         size="sm"
         ariaLabel={label}
         value={value}
@@ -206,6 +207,7 @@ function StandsOn({ model, place, set }: { model: DesignerModel; place: Place; s
     <div>
       <span className="fw-lk-label">{t('on.label')}</span>
       <SegmentedControl
+        wrap
         size="sm"
         ariaLabel={t('on.label')}
         value={one ? 'one' : 'all'}

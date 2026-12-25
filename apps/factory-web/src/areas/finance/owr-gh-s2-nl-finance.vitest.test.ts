@@ -77,11 +77,11 @@ describe('owr-gh-s2-nl-finance — P2: ids that told rows apart are whole again'
 describe('owr-gh-s2-nl-finance — P3', () => {
   it('Finance reports: the chip and the basis words share one line, the words end in "…" with the whole sentence as the title', () => {
     const view = source('./reports/view/ValuationView.tsx')
-    expect(view).toContain('<span className="fw-frv-line">')
-    expect(view).toContain('<span className="fw-frv-ellipsis" title={words}>{words}</span>')
+    expect(view).toContain('<span className="fw-frep-line">')
+    expect(view).toContain('<span className="fw-frep-ellipsis" title={words}>{words}</span>')
     const css = source('./reports/reports.css')
-    expect(css).toMatch(/\.fw-frv-line \{\n {2}display: flex;\n {2}flex-wrap: nowrap;/)
-    expect(css).toMatch(/\.fw-frv-line > \.fw-frv-ellipsis \{\n {2}flex: 0 1 auto;\n {2}min-width: 0;/)
+    expect(css).toMatch(/\.fw-frep-line \{\n {2}display: flex;\n {2}flex-wrap: nowrap;/)
+    expect(css).toMatch(/\.fw-frep-line > \.fw-frep-ellipsis \{\n {2}flex: 0 1 auto;\n {2}min-width: 0;/)
     // A row or a category with no currency of its own takes the report's.
     expect(view).toContain('moneyText(entry.value ?? null, entry.currency ?? valuation.currency, locale)')
     expect(view).toContain('moneyText(data.value ?? null, data.currency ?? context.currency ?? null, locale)')
@@ -162,6 +162,6 @@ describe('owr-gh-s2-nl-finance — P3', () => {
   })
 
   it('a payment\'s "Where it went": the placement takes the room its invoice number needs', () => {
-    expect(source('./payments/record/view/PaymentRecordView.tsx')).toContain("widths={model.can.price ? ['36%', '30%', '18%', '16%'] : ['44%', '36%', '20%']}")
+    expect(source('./payments/record/view/PaymentRecordView.tsx')).toContain("widths={model.can.price ? ['32%', '27%', '19%', '22%'] : ['42%', '34%', '24%']}")
   })
 })

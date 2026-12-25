@@ -34,11 +34,11 @@ export function DocumentsTab({ quote, model, actions, proofs, depositActions }: 
   const title = t('docs.pdfTitle', { number: quote.number, revision: quote.currentRevision })
 
   return (
-    <div className="fw-q-stack">
+    <div className="fw-quo-stack">
       <Card padded>
-        <div className="fw-q-docs-head">
-          <h2 className="fw-q-h2">{t(doc.frozen ? 'docs.pdf.frozen' : 'docs.pdf.preview')}</h2>
-          <span className="fw-q-actions">
+        <div className="fw-quo-docs-head">
+          <h2 className="fw-quo-h2">{t(doc.frozen ? 'docs.pdf.frozen' : 'docs.pdf.preview')}</h2>
+          <span className="fw-quo-actions">
             {!doc.frozen && (
               <SegmentedControl
                 ariaLabel={t('docs.language')}
@@ -61,18 +61,18 @@ export function DocumentsTab({ quote, model, actions, proofs, depositActions }: 
           </span>
         </div>
         {doc.frozen && sent ? (
-          <p className="fw-q-hint">
+          <p className="fw-quo-hint">
             {t('docs.sentLine', { at: formatDateTime(sent.sentAt!, { locale }), sha: (sent.documentSha256 ?? '').slice(0, 12) })}
           </p>
         ) : (
-          <p className="fw-q-hint">{t('docs.previewNote')}</p>
+          <p className="fw-quo-hint">{t('docs.previewNote')}</p>
         )}
         {doc.problem ? (
           <Banner tone="warning" title={t(doc.problem)} />
         ) : doc.src ? (
           <PdfViewer src={doc.src} title={title} fileName={`${quote.number}-v${quote.currentRevision}.pdf`} labels={pdfViewerLabels(shell)} height="min(70vh, 760px)" />
         ) : (
-          <p className="fw-q-hint" role="status">
+          <p className="fw-quo-hint" role="status">
             <Spinner size={14} /> {t('docs.loading')}
           </p>
         )}
@@ -80,13 +80,13 @@ export function DocumentsTab({ quote, model, actions, proofs, depositActions }: 
 
       {proofs}
 
-      <div className="fw-q-cards">
+      <div className="fw-quo-cards">
         <Card padded>
-          <h2 className="fw-q-h2">
+          <h2 className="fw-quo-h2">
             <Link2 size={16} aria-hidden /> {t('docs.link.title')}
           </h2>
           {!link ? (
-            <p className="fw-q-hint">{t('docs.link.none')}</p>
+            <p className="fw-quo-hint">{t('docs.link.none')}</p>
           ) : (
             <>
               <KeyValue
@@ -99,7 +99,7 @@ export function DocumentsTab({ quote, model, actions, proofs, depositActions }: 
                   { label: t('docs.link.until'), value: formatDateTime(link.expiresAt, { locale }) },
                 ]}
               />
-              <p className="fw-q-hint">{t('docs.link.never')}</p>
+              <p className="fw-quo-hint">{t('docs.link.never')}</p>
               {/* F-CQ-204 (Q1-B2): not drawn without the right to send AND the price grain (a new link mails the priced PDF). */}
               {quote.current.status === 'SENT' && model.can.send && model.grains.price && (
                 <div>
@@ -113,9 +113,9 @@ export function DocumentsTab({ quote, model, actions, proofs, depositActions }: 
         </Card>
 
         <Card padded>
-          <h2 className="fw-q-h2">{t('docs.evidence.title')}</h2>
+          <h2 className="fw-quo-h2">{t('docs.evidence.title')}</h2>
           {!accepted?.acceptance ? (
-            <p className="fw-q-hint">{t('docs.evidence.none')}</p>
+            <p className="fw-quo-hint">{t('docs.evidence.none')}</p>
           ) : (
             <KeyValue
               dense
@@ -128,8 +128,8 @@ export function DocumentsTab({ quote, model, actions, proofs, depositActions }: 
                 {
                   label: t('docs.evidence.document'),
                   value: (
-                    <span className="fw-q-inline">
-                      <code className="fw-q-code">{accepted.acceptance.documentSha256.slice(0, 16)}…</code>
+                    <span className="fw-quo-inline">
+                      <code className="fw-quo-code">{accepted.acceptance.documentSha256.slice(0, 16)}…</code>
                       <Tag tone={accepted.acceptance.documentMatches ? 'success' : 'danger'}>{t(accepted.acceptance.documentMatches ? 'docs.evidence.matches' : 'docs.evidence.differs')}</Tag>
                     </span>
                   ),
@@ -142,9 +142,9 @@ export function DocumentsTab({ quote, model, actions, proofs, depositActions }: 
         </Card>
 
         <Card padded>
-          <h2 className="fw-q-h2">{t('docs.deposit.title')}</h2>
+          <h2 className="fw-quo-h2">{t('docs.deposit.title')}</h2>
           {!deposit ? (
-            <p className="fw-q-hint">{t(quote.current.depositAmount ? 'docs.deposit.atAcceptance' : 'docs.deposit.none')}</p>
+            <p className="fw-quo-hint">{t(quote.current.depositAmount ? 'docs.deposit.atAcceptance' : 'docs.deposit.none')}</p>
           ) : (
             <KeyValue
               dense

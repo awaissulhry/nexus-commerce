@@ -467,16 +467,20 @@ export function PrivacyPage() {
     }
   }
   const uploadDpia = async (file: File) => {
-    const draft = draftDpiaOf(dpia.value)
-    if (!draft) return
+    if (!companyId) return
     setUploading(true)
     setDpiaProblem(null)
     try {
+      // The first paper has no draft yet: the upload begins it.
+      const draft = draftDpiaOf(dpia.value) ?? (await createDpia(api, { companyId }, keyFor('newDpia')))
+      forget('newDpia')
       await uploadDpiaPdf(api, draft.id, await pickedFile(file))
       setNotice({ tone: 'success', words: { key: 'pv.done.dpiaPdf' } })
       void loadCompany()
     } catch (error) {
       setDpiaProblem({ key: problemOf(error) })
+      // The draft may be there already, and only its paper is not.
+      void loadCompany()
     } finally {
       setUploading(false)
     }

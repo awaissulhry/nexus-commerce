@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState, type ReactNode } from 'react'
+import { waitsForCreditOnly } from '@nexus/factory-domain/shipping/holds/holds'
 import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeSession } from '../../../../lib/session/context'
 import { ReprintCard, useOwnTransport } from '../booking/CarrierDepth'
@@ -34,6 +35,8 @@ export interface ShipmentDepthSlots {
   readonly banner: ReactNode
   /** Why the next step waits on a hold (pack, labels, hand over), in words; null: no hold in force. */
   readonly stepHeld: string | null
+  /** The only hold is the system's own for the credit limit: "It left" may be pressed, and says where the yes is. */
+  readonly waitsForCredit?: boolean
   readonly holds: ReactNode
   readonly held: boolean
   /** A carrier booked by hand: no label is bought (the next step goes on to the hand-over). */
@@ -112,6 +115,7 @@ export function useRecordDepth(input: RecordDepthInput): ShipmentDepthSlots {
   return {
     banner: <HoldBanner holds={holds.holds} holdsHref={input.tab === 'lines' ? null : `${recordHref}?tab=lines`} />,
     stepHeld: held ? t('holds.stepHeld', { reasons }) : null,
+    waitsForCredit: holds.holds !== null && waitsForCreditOnly(inForce(holds.holds)),
     holds: <HoldsPanelView model={holds.model} actions={holds.actions} />,
     held,
     noLabels: transport.arrangement === 'MANUAL_CARRIER',

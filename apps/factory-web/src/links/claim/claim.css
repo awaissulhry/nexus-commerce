@@ -2,65 +2,65 @@
  * The report-a-problem link page (SCR-197) LAYOUT inside the link frame (comfortable density, phone first: the link
  * column is centred and at most 680 px wide, archetype §2.9). Controls are the design system's; semantic tokens only.
  */
-.fw-cl-stack,
-.fw-cl-card,
-.fw-cl-group,
-.fw-cl-head {
+.fw-claimlink-stack,
+.fw-claimlink-card,
+.fw-claimlink-group,
+.fw-claimlink-head {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   min-width: 0;
 }
 
-.fw-cl-stack {
+.fw-claimlink-stack {
   gap: var(--nds-space-16);
 }
 
-.fw-cl-head {
+.fw-claimlink-head {
   gap: var(--nds-space-4);
 }
 
-.fw-cl-h2,
-.fw-cl-h3 {
+.fw-claimlink-h2,
+.fw-claimlink-h3 {
   margin: 0;
   color: var(--nds-text-strong);
   font-weight: var(--nds-font-weight-semibold);
   overflow-wrap: anywhere;
 }
 
-.fw-cl-h2 {
+.fw-claimlink-h2 {
   font-size: var(--nds-font-size-lg);
   outline: none;
 }
 
-.fw-cl-h2.fw-cl-small,
-.fw-cl-h3 {
+.fw-claimlink-h2.fw-claimlink-small,
+.fw-claimlink-h3 {
   font-size: var(--nds-density-font-body, var(--nds-font-size-sm));
 }
 
-.fw-cl-count,
-.fw-cl-hint,
-.fw-cl-sub,
-.fw-cl-keys {
+.fw-claimlink-count,
+.fw-claimlink-hint,
+.fw-claimlink-sub,
+.fw-claimlink-keys {
   margin: 0;
   color: var(--nds-text-2);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
-.fw-cl-count,
-.fw-cl-sub,
-.fw-cl-keys {
+.fw-claimlink-count,
+.fw-claimlink-sub,
+.fw-claimlink-keys {
   font-size: var(--nds-font-size-sm);
 }
 
-p.fw-cl-hint[role='status'] {
+p.fw-claimlink-hint[role='status'] {
   display: flex;
   align-items: center;
   gap: var(--nds-space-6);
 }
 
-.fw-cl-vh {
+.fw-claimlink-vh {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -73,31 +73,31 @@ p.fw-cl-hint[role='status'] {
 }
 
 /* The band: where you are, and how the draft kept with us stands. */
-.fw-cl-band {
+.fw-claimlink-band {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
   min-width: 0;
 }
 
-.fw-cl-stepper {
+.fw-claimlink-stepper {
   overflow-x: auto;
 }
 
-.fw-cl-save,
-.fw-cl-actions {
+.fw-claimlink-save,
+.fw-claimlink-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-8);
 }
 
-.fw-cl-save {
+.fw-claimlink-save {
   justify-content: flex-end;
 }
 
 /* Choices: big cards side by side where there is room, one under the other on a phone. */
-.fw-cl-fieldset {
+.fw-claimlink-fieldset {
   margin: 0;
   padding: 0;
   border: 0;
@@ -107,14 +107,14 @@ p.fw-cl-hint[role='status'] {
   gap: var(--nds-space-8);
 }
 
-.fw-cl-legend {
+.fw-claimlink-legend {
   padding: 0;
   margin-bottom: var(--nds-space-4);
   font-weight: var(--nds-font-weight-medium);
   color: var(--nds-text-strong);
 }
 
-.fw-cl-choices {
+.fw-claimlink-choices {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: var(--nds-space-8);
@@ -125,18 +125,18 @@ p.fw-cl-hint[role='status'] {
    3 px above the words. Now the icon's box is one line high (the icon centred in it, its overflow painted), the words wrap beside it,
    and the radio, the icon and the first line of the words share one centre. The look stays: radio, icon, words, the description
    under them. */
-.fw-cl-choice {
+.fw-claimlink-choice {
   display: flex;
   align-items: flex-start;
   gap: var(--nds-space-8);
   min-width: 0;
 }
 
-.fw-cl-choice > span:last-child {
+.fw-claimlink-choice > span:last-child {
   min-width: 0;
 }
 
-.fw-cl-choice-icon {
+.fw-claimlink-choice-icon {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -144,14 +144,14 @@ p.fw-cl-hint[role='status'] {
   color: var(--nds-primary, var(--nds-text-strong));
 }
 
-.fw-cl-choice-icon > svg {
+.fw-claimlink-choice-icon > svg {
   flex: none;
 }
 
-.fw-cl-items,
-.fw-cl-rows,
-.fw-cl-cases,
-.fw-cl-review-items {
+.fw-claimlink-items,
+.fw-claimlink-rows,
+.fw-claimlink-cases,
+.fw-claimlink-review-items {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -161,32 +161,32 @@ p.fw-cl-hint[role='status'] {
   min-width: 0;
 }
 
-.fw-cl-item {
+.fw-claimlink-item {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
   min-width: 0;
 }
 
-.fw-cl-lines {
+.fw-claimlink-lines {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-2, 2px);
 }
 
-.fw-cl-warn {
+.fw-claimlink-warn {
   color: var(--nds-warning-text, var(--nds-text-strong));
 }
 
 /* An item nothing of which can come back: shown, with why, never picked. */
-.fw-cl-held {
+.fw-claimlink-held {
   opacity: 0.72;
   cursor: not-allowed;
 }
 
 /* A picked item's pieces and serial, under its card. B-W2b-203: a wrapping row, not an auto-fit grid (at 390 px the grid made
    a second 44 px column and the serial's Scan button ran 47 px off the screen). */
-.fw-cl-pick {
+.fw-claimlink-pick {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-12);
@@ -195,30 +195,30 @@ p.fw-cl-hint[role='status'] {
   border-left: 3px solid var(--nds-border);
 }
 
-.fw-cl-pick > * {
+.fw-claimlink-pick > * {
   flex: 1 1 220px;
   min-width: 0;
 }
 
-.fw-cl-pair {
+.fw-claimlink-pair {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: var(--nds-space-12);
 }
 
-.fw-cl-serial {
+.fw-claimlink-serial {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-8);
   align-items: center;
 }
 
-.fw-cl-serial > :first-child {
+.fw-claimlink-serial > :first-child {
   flex: 1 1 10rem;
   min-width: 0;
 }
 
-.fw-cl-group {
+.fw-claimlink-group {
   padding-top: var(--nds-space-12);
   border-top: 1px solid var(--nds-border-subtle, var(--nds-border));
   outline: none;
@@ -226,14 +226,14 @@ p.fw-cl-hint[role='status'] {
 
 /* ds-controls 2026-12-19 (PR-C; H-A 19, H-C G5): the DS field error's red, `--nds-danger-text` (9.7:1 on white, with its own dark
    value) — `--nds-danger` is a fill, about 3.9:1 for this small text and a different red from the DS errors on the same page. */
-.fw-cl-error {
+.fw-claimlink-error {
   margin: 0;
   color: var(--nds-danger-text);
   font-size: var(--nds-font-size-sm);
 }
 
 /* Photos taken on this page: tiles with their marks, Remove under each. */
-.fw-cl-photos {
+.fw-claimlink-photos {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -242,7 +242,7 @@ p.fw-cl-hint[role='status'] {
   gap: var(--nds-space-12);
 }
 
-.fw-cl-photo {
+.fw-claimlink-photo {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -250,7 +250,7 @@ p.fw-cl-hint[role='status'] {
   min-width: 0;
 }
 
-.fw-cl-photo img {
+.fw-claimlink-photo img {
   display: block;
   width: 100%;
   aspect-ratio: 4 / 3;
@@ -261,7 +261,7 @@ p.fw-cl-hint[role='status'] {
 }
 
 /* Check and send: one part per step, each with Change. */
-.fw-cl-summary {
+.fw-claimlink-summary {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
@@ -271,7 +271,7 @@ p.fw-cl-hint[role='status'] {
   min-width: 0;
 }
 
-.fw-cl-summary-head {
+.fw-claimlink-summary-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -279,25 +279,25 @@ p.fw-cl-hint[role='status'] {
   gap: var(--nds-space-8);
 }
 
-.fw-cl-value {
+.fw-claimlink-value {
   margin: 0;
   color: var(--nds-text-strong);
 }
 
-.fw-cl-review-items > li {
+.fw-claimlink-review-items > li {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
   min-width: 0;
 }
 
-.fw-cl-pre {
+.fw-claimlink-pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 /* Back on the left, the way on at the right; one under the other on a narrow phone. */
-.fw-cl-nav {
+.fw-claimlink-nav {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -307,7 +307,7 @@ p.fw-cl-hint[role='status'] {
 }
 
 /* This link's reports. */
-.fw-cl-case {
+.fw-claimlink-case {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
@@ -317,27 +317,27 @@ p.fw-cl-hint[role='status'] {
   min-width: 0;
 }
 
-.fw-cl-case-head {
+.fw-claimlink-case-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-8);
 }
 
-.fw-cl-number {
+.fw-claimlink-number {
   color: var(--nds-text-strong);
   font-variant-numeric: tabular-nums;
 }
 
 /* The camera that reads a label. */
-.fw-cl-video {
+.fw-claimlink-video {
   overflow: hidden;
   border-radius: var(--nds-radius-md);
   background: var(--nds-surface-sunken);
   aspect-ratio: 4 / 3;
 }
 
-.fw-cl-video video {
+.fw-claimlink-video video {
   display: block;
   width: 100%;
   height: 100%;
@@ -347,7 +347,7 @@ p.fw-cl-hint[role='status'] {
 /* On a phone the five step names do not fit: the badges stay, the names are read by a screen reader only (the card's
    head says "Step 2 of 5" and the step's name). */
 @media (max-width: 559px) {
-  .fw-cl-stepper .nds-step-label {
+  .fw-claimlink-stepper .nds-step-label {
     position: absolute;
     width: 1px;
     height: 1px;

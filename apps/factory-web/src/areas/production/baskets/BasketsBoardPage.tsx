@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../lib/api/errors'
 import { useLocale } from '../../../lib/i18n/provider'
-import { useOfficeApi } from '../../../lib/session/context'
+import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { termOfAddress } from '../../../list-frame/filters/model'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useCoalesced, useLive } from '../_shared/hooks'
@@ -33,6 +33,7 @@ export function BasketsBoardPage() {
 
 function Container() {
   const api = useOfficeApi()
+  const session = useOfficeSession()
   const locale = useLocale()
   const router = useRouter()
   const pathname = usePathname()
@@ -77,7 +78,7 @@ function Container() {
   return (
     <>
       <BoardView
-        model={{ state, columns: board ? columnsOf(board, locale) : [], problem, f }}
+        model={{ state, columns: board ? columnsOf(board, locale) : [], problem, f, ordersHref: session.permissions.includes('orders.view') ? `${prefix}/sales/orders` : null }}
         actions={{
           onOpen: setOpen,
           onRetry: load,

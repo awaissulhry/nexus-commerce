@@ -2,7 +2,7 @@ import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { SALES_SAFETY_MANAGE, SALES_SAFETY_VIEW } from '@nexus/factory-domain/sales/safety-reports/permissions'
 import {
   ACCIDENT_LOG_RECORD,
@@ -28,6 +28,7 @@ import { blank, openInCommand, planGarment, planParty, refuse, type GarmentPlan 
 import { SYSTEM_SIGHT, type Sight } from '../service/store' // FR-1, FR-1e (review N5: the system is named)
 import { mayOn } from './access'
 import { asDay, type Reader } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The intake of a product-safety report (B-W2b-351; SAL-414, SAL-415, SAL-423), the same for every door — the public DoC page
@@ -95,7 +96,7 @@ export async function safetyOwnerProblems(db: Reader, context: OfficeContext, ow
 
 /** What the intake would write, or its problems (body/<field>) and warnings. Reads only. */
 export async function planIntake(db: Reader, door: IntakeDoor, body: IntakeBody, now: Date): Promise<{ plan: IntakePlan | null; problems: Issue[]; warnings: Issue[] }> {
-  const received: BusinessDate = businessDate(door.receivedAt)
+  const received: BusinessDate = await companyDay(db, door.companyId, door.receivedAt)
   const outside = OUTSIDE.includes(door.source)
   // The batch the QR names counts as given (the public page of a released batch); a style's page asks the serial or the batch.
   const problems: Issue[] = [...intakeProblems({ ...body, batchNumber: clean(door.fixed?.batchNumber) ?? body.batchNumber }, received, outside)]
@@ -146,7 +147,7 @@ export async function intakeInCommand(tools: CommandTools, door: IntakeDoor, bod
   const g = p.garment
   const createdById = actorIdOf(door.actor)
   const id = newId()
-  const number = await allocateNumber(tools, { companyId: door.companyId, kind: SAFETY_NUMBER_KIND }, { type: SAFETY_REPORT_RECORD, id, date: businessDate(door.receivedAt) })
+  const number = await allocateNumber(tools, { companyId: door.companyId, kind: SAFETY_NUMBER_KIND }, { type: SAFETY_REPORT_RECORD, id, date: await companyDay(tools.tx, door.companyId, door.receivedAt) })
 
   // 2. Its SAFETY service case.
   const caseProblem = caseProblemOf(number.formatted, door.source)
@@ -307,7 +308,7 @@ async function openOutsideCaseInCommand(tools: CommandTools, door: IntakeDoor, p
   const g = plan.garment
   const id = newId()
   const channel: 'PORTAL' | 'LINK' = door.source === 'PORTAL' ? 'PORTAL' : 'LINK'
-  const number = await allocateNumber(tools, { companyId: door.companyId, kind: SERVICE_NUMBER_KIND }, { type: SERVICE_CASE_RECORD, id, date: businessDate(now) })
+  const number = await allocateNumber(tools, { companyId: door.companyId, kind: SERVICE_NUMBER_KIND }, { type: SERVICE_CASE_RECORD, id })
   const facts = {
     companyId: door.companyId,
     number: number.formatted,

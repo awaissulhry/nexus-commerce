@@ -26,7 +26,7 @@ export function WhoHadItPart({ prefix, orderId }: { /** `/w/<company>`. */ reado
 function WhoHadIt({ href }: { readonly href: string }) {
   const t = useT(HISTORY_NAMESPACE)
   return (
-    <p className="fw-wh-link">
+    <p className="fw-whist-link">
       <Button size="sm" variant="quiet" asChild>
         <Link href={href}>
           <History size={14} aria-hidden /> {t('whoHadIt')}

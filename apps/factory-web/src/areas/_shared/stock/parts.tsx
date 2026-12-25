@@ -58,9 +58,9 @@ export function CrViPill({ status, value, limit, chip = false }: { status: CrViS
       </Tag>
     )
   return (
-    <span className="fw-st-inline">
+    <span className="fw-stock-inline">
       <Pill tone={CR_VI_TONE[status]}>{t(`crVi.${status}`)}</Pill>
-      {shown && <span className="fw-st-sub">{shown}</span>}
+      {shown && <span className="fw-stock-sub">{shown}</span>}
     </span>
   )
 }
@@ -90,7 +90,7 @@ export function Qty({ value, uom, decimals = 2, strong }: { value: string | numb
   const text = `${quantity(number, locale, decimals)} ${t(`uom.${uom}`)}`
   const title = converted !== null && other ? `${quantity(converted, locale, decimals)} ${t(`uom.${other}`)}` : undefined
   return (
-    <span className={strong ? 'fw-st-num strong' : 'fw-st-num'} title={title}>
+    <span className={strong ? 'fw-stock-num strong' : 'fw-stock-num'} title={title}>
       {text}
     </span>
   )
@@ -110,9 +110,9 @@ export function Dual({ hides, area, uom, both = false }: { hides: number | null;
   const first = `${quantity(number, locale)} ${t(`uom.${uom}`)}`
   const second = converted !== null && other ? `${quantity(converted, locale)} ${t(`uom.${other}`)}` : null
   return (
-    <span className="fw-st-dual" title={second ?? undefined}>
-      <span className="fw-st-num">{t('dual', { count, area: first })}</span>
-      {both && second && <span className="fw-st-sub">{second}</span>}
+    <span className="fw-stock-dual" title={second ?? undefined}>
+      <span className="fw-stock-num">{t('dual', { count, area: first })}</span>
+      {both && second && <span className="fw-stock-sub">{second}</span>}
     </span>
   )
 }

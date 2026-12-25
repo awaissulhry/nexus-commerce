@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { isStepUpCancelled, useCoalesced, useLive, useStepUp } from '../../_shared/hooks'
-import { abilitiesOf, readProblem, romeToday, type Phrase } from '../../_shared/model'
+import { abilitiesOf, readProblem, companyToday, type Phrase } from '../../_shared/model'
 import { scoped, type DepthProblem } from '../test-mode/depth'
 import { DepthStepUp } from '../test-mode/view/DepthStepUp'
 import { createRun, deleteRun, getRun, issueRun, listRuns, pickRun, runCandidates, runTouched, type Candidates, type IssuedRun, type Run, type RunRow } from './api'
@@ -26,7 +26,7 @@ export function MonthlyRun({ onClose }: { onClose: () => void }) {
   const prefix = pathname.replace(/\/finance\/invoices(\/.*)?$/, '')
   const can = useMemo(() => abilitiesOf(session.permissions), [session.permissions])
   const companyId = session.company?.id ?? null
-  const { months, preset } = useMemo(() => runMonths(romeToday()), [])
+  const { months, preset } = useMemo(() => runMonths(companyToday()), [])
   const [month, setMonth] = useState(preset)
   const [phase, setPhase] = useState<RunPhase>('pick')
   const [candidates, setCandidates] = useState<{ value: Candidates | null; problem: string | null }>({ value: null, problem: null })

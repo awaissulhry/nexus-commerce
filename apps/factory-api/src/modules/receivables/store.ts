@@ -3,7 +3,7 @@ import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { DomainError, ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, businessDayRange, type BusinessDate, type Clock } from '@nexus/factory-domain/core/time'
+import { businessDate, businessDayRange, toUtcIso, type BusinessDate, type Clock } from '@nexus/factory-domain/core/time'
 import type { ReferenceRate } from '@nexus/factory-domain/receivables/interest'
 import { effectiveSettings, type EffectiveSettings, type LateInterestMode, type SettingsRow } from '@nexus/factory-domain/receivables/ladder'
 import { instalmentsOf, openInstalments } from '@nexus/factory-domain/receivables/ledger'
@@ -13,6 +13,8 @@ import { actorOf, type OfficeContext, type RequestContext } from '../../core/con
 import { serverClock } from '../../core/time'
 import { depositsToCarry } from '../payments/deposit-money'
 import { reachedSomebody } from '../../platform/email-out/mailbox/came-back'
+import { companyDay, readableZone } from '../../core/zones'
+import { groupToday, type GroupToday } from '../../core/today'
 
 /**
  * The receivables module's reads and seams (B-W2a-55; factory-db money.prisma Invoice, Payment, PaymentAllocation;
@@ -29,7 +31,10 @@ export function useReceivablesClock(next: Clock | undefined): void {
   clock = next ?? serverClock
 }
 export const receivablesClock = (): Clock => clock
-export const today = (): BusinessDate => businessDate(clock.now())
+/** Today at a company: its reminders, stops and collections are due, and its papers dated, by its own clock. */
+export const todayAt = (db: Reader, companyId: string): Promise<BusinessDate> => companyDay(db, companyId, clock.now())
+/** Today of a list over companies. */
+export const todays = (db: Reader): Promise<GroupToday> => groupToday(db, clock.now())
 
 export function receivablesCommand<Result>(caller: CommandCaller, spec: CommandSpec, work: (tools: CommandTools) => Promise<Result>) {
   return runCommand(caller, spec, work, { ...COMMAND_SETTINGS, clock })
@@ -146,8 +151,8 @@ export interface OpenFilter {
   readonly partyId?: string | null
   readonly invoiceIds?: readonly string[] | null
   readonly salesOrderId?: string | null
-  /** Counted as of the end of this day: credit notes issued and allocations made by then (default today). */
-  readonly asOf?: BusinessDate
+  /** Counted as of the end of this day on the clock of the invoice's company: credit notes issued and allocations made by then (default: its today). */
+  readonly asOf?: BusinessDate | GroupToday
 }
 
 const ibanOf = (terms: unknown): string | null => {
@@ -173,8 +178,11 @@ const ibanOf = (terms: unknown): string | null => {
  * allocation and places the same money on the invoice, netting the request to 0). The ladder holds such an invoice.
  */
 export async function openInvoices(db: Reader, filter: OpenFilter): Promise<OpenInvoiceRow[]> {
-  const asOf = filter.asOf ?? today()
-  const end = businessDayRange(asOf).end
+  const asked = filter.asOf ?? (await todays(db))
+  const days = (await db.company.findMany({ where: filter.companyId ? { id: filter.companyId } : {}, select: { id: true, timezone: true } })).map(({ id, timezone }) => {
+    const asOf = typeof asked === 'string' ? asked : asked.of(id)
+    return { id, asOf, end: toUtcIso(businessDayRange(asOf, readableZone(timezone)).end) }
+  })
   const ids = filter.invoiceIds && filter.invoiceIds.length > 0 ? [...filter.invoiceIds] : null
   const rows = await db.$queryRaw<
     { id: string; companyId: string; partyId: string; number: string | null; docType: string; issueDate: Date; currency: string; grossTotal: number; paymentTerms: unknown; salesOrderId: string | null; lineOrderIds: string[] | null; credited: bigint | null; allocated: bigint | null; written: bigint | null }[]
@@ -183,14 +191,15 @@ export async function openInvoices(db: Reader, filter: OpenFilter): Promise<Open
            ARRAY(SELECT DISTINCT o."orderId" FROM "InvoiceLine" l JOIN "SalesOrderLine" o ON o."tenantId" = l."tenantId" AND o.id = l."salesOrderLineId" WHERE l."invoiceId" = i.id) AS "lineOrderIds",
            c.credited, a.allocated, w.written
       FROM "Invoice" i
+      JOIN unnest(${days.map((day) => day.id)}::uuid[], ${days.map((day) => day.asOf)}::date[], ${days.map((day) => day.end)}::timestamptz[]) AS d("companyId", "asOf", "end") ON d."companyId" = i."companyId"
       LEFT JOIN LATERAL (SELECT sum(cn."grossTotal") AS credited FROM "Invoice" cn
-                          WHERE cn."creditOfId" = i.id AND cn."docType" = 'TD04' AND cn.status <> 'DRAFT' AND cn."issueDate" <= ${asOf}::date) c ON true
+                          WHERE cn."creditOfId" = i.id AND cn."docType" = 'TD04' AND cn.status <> 'DRAFT' AND cn."issueDate" <= d."asOf") c ON true
       LEFT JOIN LATERAL (SELECT sum(pa.amount) AS allocated FROM "PaymentAllocation" pa
-                          WHERE pa."invoiceId" = i.id AND pa."createdAt" < ${end}) a ON true
+                          WHERE pa."invoiceId" = i.id AND pa."createdAt" < d."end") a ON true
       -- B-W2b-393: a small difference written off on the invoice's allocations (UNDERPAYMENT) is settled too.
       LEFT JOIN LATERAL (SELECT sum(wo.amount) AS written FROM "PaymentWriteOff" wo JOIN "PaymentAllocation" wa ON wa."tenantId" = wo."tenantId" AND wa.id = wo."allocationId"
-                          WHERE wa."invoiceId" = i.id AND wo.kind = 'UNDERPAYMENT' AND wo."createdAt" < ${end}) w ON true
-     WHERE i."docType" IN ('TD01', 'TD24', 'TD05') AND i.status <> 'DRAFT' AND i."issueDate" <= ${asOf}::date
+                          WHERE wa."invoiceId" = i.id AND wo.kind = 'UNDERPAYMENT' AND wo."createdAt" < d."end") w ON true
+     WHERE i."docType" IN ('TD01', 'TD24', 'TD05') AND i.status <> 'DRAFT' AND i."issueDate" <= d."asOf"
        AND (${filter.companyId ?? null}::uuid IS NULL OR i."companyId" = ${filter.companyId ?? null}::uuid)
        AND (${filter.partyId ?? null}::uuid IS NULL OR i."buyerPartyId" = ${filter.partyId ?? null}::uuid)
        AND (${filter.salesOrderId ?? null}::uuid IS NULL OR i."salesOrderId" = ${filter.salesOrderId ?? null}::uuid)
@@ -250,6 +259,8 @@ export const REMINDER_COLUMNS = {
   version: true,
   createdAt: true,
   createdById: true,
+  // The day it was prepared or sent is the company's.
+  company: { select: { timezone: true } },
 } as const satisfies Prisma.PaymentReminderSelect
 export type ReminderRow = Prisma.PaymentReminderGetPayload<{ select: typeof REMINDER_COLUMNS }>
 
@@ -260,7 +271,7 @@ type ReminderMail = Pick<KnownReminder, 'mail' | 'leftOn'>
  * reached the customer (it failed, came back or was taken back), and the day one left when that was later than the press. A reminder without
  * a word here went as it was sent.
  */
-export async function reminderMailsOf(db: Reader, reminders: readonly Pick<ReminderRow, 'id' | 'status' | 'action' | 'sentAt'>[]): Promise<Map<string, ReminderMail>> {
+export async function reminderMailsOf(db: Reader, reminders: readonly Pick<ReminderRow, 'id' | 'status' | 'action' | 'sentAt' | 'company'>[]): Promise<Map<string, ReminderMail>> {
   const sent = reminders.filter((row) => row.status === 'SENT' && row.action === 'EMAIL')
   const mails = sent.length === 0 ? [] : await db.emailOutbound.findMany({ where: { recordType: 'PaymentReminder', recordId: { in: sent.map((row) => row.id) } }, orderBy: [{ queuedAt: 'asc' }, { id: 'asc' }], select: { id: true, recordId: true, status: true, sentAt: true, failureCode: true, to: true, cc: true, bcc: true } })
   const known = new Map<string, ReminderMail>()
@@ -274,23 +285,23 @@ export async function reminderMailsOf(db: Reader, reminders: readonly Pick<Remin
     // One of several addresses was wrong: who got it is not asked the same again. The mail says so, and goes to the corrected address only.
     else if (mail.status === 'FAILED' || mail.status === 'WITHDRAWN' || (mail.status === 'BOUNCED' && !(await reachedSomebody(db, mail)))) known.set(row.id, { mail: 'NOT_HEARD' })
     else {
-      const leftOn = mail.sentAt ? businessDate(mail.sentAt) : null
-      if (leftOn && row.sentAt && leftOn > businessDate(row.sentAt)) known.set(row.id, { leftOn })
+      const leftOn = mail.sentAt ? businessDate(mail.sentAt, readableZone(row.company.timezone)) : null
+      if (leftOn && row.sentAt && leftOn > businessDate(row.sentAt, readableZone(row.company.timezone))) known.set(row.id, { leftOn })
     }
   }
   return known
 }
 
-export const knownReminderOf = (row: Pick<ReminderRow, 'id' | 'level' | 'status' | 'invoiceIds' | 'amountDue' | 'currency' | 'createdAt' | 'createdById' | 'oldestDueDate'> & { readonly sentAt?: Date | null }, mail?: ReminderMail): KnownReminder => ({
+export const knownReminderOf = (row: Pick<ReminderRow, 'id' | 'level' | 'status' | 'invoiceIds' | 'amountDue' | 'currency' | 'createdAt' | 'createdById' | 'oldestDueDate' | 'company'> & { readonly sentAt?: Date | null }, mail?: ReminderMail): KnownReminder => ({
   ...mail,
-  ...(row.sentAt ? { sentOn: businessDate(row.sentAt) } : {}),
+  ...(row.sentAt ? { sentOn: businessDate(row.sentAt, readableZone(row.company.timezone)) } : {}),
   id: row.id,
   level: row.level,
   status: row.status as ReminderStatus,
   invoiceIds: row.invoiceIds,
   amountDue: row.amountDue,
   currency: row.currency,
-  preparedOn: businessDate(row.createdAt),
+  preparedOn: businessDate(row.createdAt, readableZone(row.company.timezone)),
   byHand: row.createdById !== null,
   oldestDueDate: businessDate(row.oldestDueDate, 'UTC'),
 })

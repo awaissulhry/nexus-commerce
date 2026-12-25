@@ -3,7 +3,7 @@ import { PORTAL_APPROVE } from '@nexus/factory-domain/auth/partners/permissions'
 import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { ANSWER_FILES, outcomeOf, PORTAL_CLAIM_STATUSES, portalAnswerProblems, portalClaimHeld, portalClaimStateOf, readsPortalClaims, saidOf, SHOW_STATUSES, type PortalClaimAnswer, type PortalClaimShow } from '@nexus/factory-domain/purchasing/claims/portal'
@@ -18,6 +18,7 @@ import { dayOf, quantityText, type Reader } from '../store'
 import { followDiscrepancies } from './follow'
 import { CLAIM_RECORD, readLines, type ClaimRow } from './store'
 import { closeClaimTasks } from './tasks'
+import { companyDay } from '../../../core/zones'
 
 /**
  * A claim in the supplier's portal: what we say is wrong, with its photos and the letter, and the supplier's answer in one press (yes with a
@@ -223,7 +224,7 @@ export async function answerPortalClaim(app: FastifyInstance, request: FastifyRe
   const seen = await read.withClient((client) => ownClaim(client, session, claimId))
   if (session.preview) throw new ForbiddenError(language === 'it' ? 'Un’anteprima legge il portale, non risponde per il fornitore.' : 'A preview reads the portal; it never answers for the supplier.')
   if (!mayAnswer(request, session)) throw new ForbiddenError(language === 'it' ? 'Il vostro accesso legge i reclami e non risponde: chiedete al vostro amministratore il diritto di approvare.' : 'Your access lets you read our claims, not answer them: ask your admin for the right to approve.')
-  const problems = portalAnswerProblems(body, businessDate(appClock(app).now()), language)
+  const problems = portalAnswerProblems(body, await read.withClient((client) => companyDay(client, seen.companyId, appClock(app).now())), language)
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
   const fileIds = [...new Set(body.fileIds ?? [])]
   const { caller, as } = asPerson(request, { tenantId: session.tenantId, companyId: session.company.id, partyId: session.partyId, userId: session.userId })
