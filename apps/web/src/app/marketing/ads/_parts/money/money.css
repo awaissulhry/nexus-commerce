@@ -126,7 +126,12 @@
 .ads-places .pl > * { justify-self: start; }
 .ads-places .pl + .pl { border-top: 1px solid var(--nds-border-subtle); }
 .ads-places .pl[data-on='false'] { grid-template-columns: 170px 1fr; }
-@media (max-width: 760px) { .ads-places .pl, .ads-places .pl[data-on='false'] { display: flex; flex-wrap: wrap; } }
+/* On a phone the words of a place have their own line, long or short, so no box moves when they change. */
+@media (max-width: 760px) {
+  .ads-places .pl, .ads-places .pl[data-on='false'] { display: flex; flex-wrap: wrap; row-gap: var(--nds-space-4); }
+  .ads-places .pl > .nds-check { align-items: center; min-height: 28px; }
+  .ads-places .pl > .ads-sub { flex: 1 0 100%; }
+}
 .ads-ba { display: inline-flex; align-items: center; gap: var(--nds-space-5); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ads-help { display: flex; align-items: center; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
 .ads-warn { display: inline-flex; align-items: center; gap: 3px; color: var(--nds-warning-strong, var(--nds-text)); }
