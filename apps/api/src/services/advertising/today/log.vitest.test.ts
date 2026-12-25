@@ -6,12 +6,12 @@ vi.mock('../../../db.js', () => ({ default: {} }))
 import { digestWeek } from '../ads-weekly-digest.service.js'
 import { spanOf } from '../../../routes/advertising-today.routes.js'
 import { strongest, troubleOf } from './helpers.js'
-import { fits, headOf, inPlaces, makerOf, romeDay, wentOf, type LogLine, type LogQuery } from './log.js'
+import { fits, headOf, inPlaces, makerOf, romeDay, wentOf, withHelp, type LogLine, type LogQuery } from './log.js'
 import { movesOf } from './weeks.js'
 
 const job = { source: 'automation', origin: { kind: 'job', id: null, name: null } } as never, rule = { source: 'automation', origin: { kind: 'rule', id: 'r1', name: 'Too dear' } } as never
 const line = (p: Partial<LogLine>): LogLine => ({ id: 'amazon:1', at: '2026-03-10T09:00:00Z', channel: 'amazon', market: 'IT', currency: 'EUR', maker: 'you', by: 'Ada', makerId: null, what: 'bid', name: 'red lamp', campaign: { id: 'c1', name: 'Lamp exact' }, unit: 'money', before: '50', after: '40', why: null, evidence: null, went: 'arrived', error: null, tries: null, back: { can: 'no', why: '' }, count: 1, run: null, product: 'p1', portfolio: null, ...p })
-const all: LogQuery = { from: new Date(0), to: new Date(), hourly: false, channels: null, markets: null, places: null, maker: [], what: [], went: [], by: null, campaign: null, portfolio: null, product: null, q: '', canBack: false, noName: false, noReason: false, page: 1, per: 50 }
+const all: LogQuery = { from: new Date(0), to: new Date(), hourly: false, channels: null, markets: null, places: null, maker: [], what: [], went: [], by: null, campaign: null, portfolio: null, product: null, help: [], q: '', canBack: false, noName: false, noReason: false, page: 1, per: 50 }
 
 describe('who did it', () => {
   it('a person, a rule, a plan, the money of the day, a goal, Claude and the shop each have their own name', () => {
@@ -42,6 +42,14 @@ describe('the choice of a person', () => {
   it('"did not arrive" is what Nexus held back and what the shop refused; "no name" is a person or a rule nobody can name', () => {
     expect(['held', 'refused', 'stopped', 'replaced'].map((went) => fits(line({ went: went as never }), { ...all, went: ['bad'] }))).toEqual([true, true, false, false])
     expect([fits(line({ by: null }), { ...all, noName: true }), fits(line({ by: null, maker: 'shop' }), { ...all, noName: true })]).toEqual([true, false])
+  })
+})
+describe('did it help', () => {
+  const judged = { entityId: 't1', lever: 'bid', changedAt: new Date('2026-03-10T09:00:20Z'), verdict: 'worse', outcome: 'worse', evidence: { window: { days: 7, entity: { before: { acos: 0.31 }, after: { acos: 0.475 } } } } }
+  it('the answer of the judge stands beside the change it looked at, with the ACoS before and after', () => {
+    const [a, b, c] = withHelp([line({ lever: 't1|bid' }), line({ lever: 't1|dailyBudget' }), line({ lever: 't1|bid', at: '2026-03-10T09:05:00Z' })], [judged])
+    expect([a!.help, b!.help, c!.help]).toEqual([{ v: 'worse', was: 31, is: 47.5 }, undefined, undefined])
+    expect([fits(a!, { ...all, help: ['worse'] }), fits(b!, { ...all, help: ['worse'] })]).toEqual([true, false])
   })
 })
 describe('the tiles', () => {

@@ -74,6 +74,8 @@ export interface AdsTodayAsk {
   lane: string | null
   campaign: (AdsManagerRef & { channel?: 'ebay' }) | null
   group: AdsManagerRef | null
+  /** The keyword or target it is about, by Nexus' own id: it can be paused or put low from here. */
+  target?: string
   /** The product most of its ads are for. */
   product: AdsManagerRef | null
   portfolio: AdsManagerRef | null
@@ -291,6 +293,8 @@ export interface AdsTodayChange {
   /** Many of one kind by the same one at the same minute. */
   count: number
   run: string | null
+  /** What the judge found a week later, with the ACoS of the days before and after (percent points). Only for what Nexus did alone. */
+  help?: { v: AdsTodayHelp; was: number | null; is: number | null }
 }
 export interface AdsTodayLog {
   items: AdsTodayChange[]

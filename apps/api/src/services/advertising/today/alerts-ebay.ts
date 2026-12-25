@@ -40,7 +40,7 @@ export async function ebayAlerts(limits: Limits, now: Date): Promise<Alert[]> {
     prisma.ebayListingIndex.findMany({ where: { itemId: { in: items } }, select: { itemId: true, title: true } }), prisma.ebayListingEconomics.findMany({ where: { itemId: { in: items }, breakEvenAdRatePct: { not: null } }, select: { itemId: true, marketplace: true, breakEvenAdRatePct: true } }),
     placesOf({ amazon: [], ebay: camps.map((c) => c.id) }), isOn(limits, 'changed_there') ? detectDrift() : [],
   ])
-  const title = new Map(titles.map((t) => [t.itemId, t.title])), earn = new Map(earns.map((e) => [`${e.marketplace}|${e.itemId}`, Number(String(e.breakEvenAdRatePct))]))
+  const title = new Map(titles.map((t) => [t.itemId, t.title])), earn = new Map(earns.map((e) => [`${ebayMarket(e.marketplace)}|${e.itemId}`, Number(String(e.breakEvenAdRatePct))]))
   const about = (c: Camp) => ({ channel: 'ebay' as const, market: ebayMarket(c.marketplace), currency: c.budgetCurrency ?? null, product: places.ebay(c.id).product, campaigns: [{ id: c.id, name: c.name }], since: null, chart: null }), ref = (c: Camp) => ({ id: c.id, name: c.name }), out: Alert[] = []
   const rate = (lines: AdsTodayAlertLine[], held: string | null = null): AdsTodayChoice => ({ repair: 'bids_down', more: 'limit', held, lines })
   for (const c of on) {

@@ -86,6 +86,7 @@ export function ruleAsk(r: RuleAskRow, rule: RuleSays | null, place: AskPlace, g
     campaign: s.campaignId ? { id: s.campaignId, name: s.campaignName ?? '' } : null, group: s.adGroupId ? { id: s.adGroupId, name: s.adGroupName ?? '' } : null, product: place.product, portfolio: place.portfolio,
     by: { kind: 'rule', id: r.ruleId, name: rule?.name ?? r.ruleName ?? '' }, why: text(a.reason), checks: rule?.checks ?? null, over: rule?.over ?? null, now, next, money: sweep ? null : monthOf(does, now, next, numbers), numbers: sweep ? null : numbers, goal,
     volume: r.volume != null ? { n: r.volume, week: r.searchVolumeWeekStart } : null, askedAt: r.createdAt.toISOString(), seenAt: r.lastSeenAt?.toISOString() ?? null, strong: null, atOnce: false, set: null, noYes: null,
+    ...(r.entityType === 'AD_TARGET' ? { target: r.entityId } : {}),
     own: (does === 'bid' || does === 'budget' || does === 'place') && next !== null, lands: sweep ? sweepLands(a, groups) : lands,
   }
 }
@@ -144,7 +145,8 @@ const EBAY: Record<string, { kind: AdsTodayKind; does: AdsTodayDoes }> = {
 }
 /** The kinds whose yes the eBay part can carry out (ebay-ads-automation.service.ts applyProposalAction). */
 export const EBAY_CAN: ReadonlySet<string> = new Set(['adjust_ad_rate', 'pause_ad', 'reactivate_ad', 'pause_keyword', 'bid_down_keyword', 'rate_discovery_step', 'enroll_catch_all', 'alert'])
-export const ebayMarket = (m: unknown): string | null => text(m)?.replace(/^EBAY_/, '') ?? null
+/** eBay writes GB where Nexus says UK. */
+export const ebayMarket = (m: unknown): string | null => text(m)?.replace(/^EBAY_/, '').replace(/^GB$/, 'UK') ?? null
 
 export function ebayAsk(p: EbayAskRow, name: string | null, rule: string | null, place: AskPlace): AdsTodayAsk {
   const ref = obj(p.entityRef), act = obj(p.proposedAction), why = obj(p.reasoning), facts = obj(why.facts), { kind, does } = EBAY[p.kind] ?? { kind: 'other' as const, does: 'other' as const }, m = ebayMarket(ref.marketplace) ?? place.market

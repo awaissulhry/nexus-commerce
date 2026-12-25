@@ -13,7 +13,7 @@
  *   GET  /advertising/today/runs?from=&to=, /run?id=   look by look, and the changes of one look
  *   GET  /advertising/today/weeks, /week?monday=    the last 12 weeks, and one of them
  *   POST /advertising/today/notes                   { note, words?, day?, product? } → a line of the change log, a flag on the charts
- *   POST /advertising/today/answers                 { say: no | quiet | again | wake, days?, items } → a result for each. No ad changes
+ *   POST /advertising/today/answers                 { say: no | quiet | again | wake | done, days?, items } → a result for each. No ad changes
  *   POST /advertising/today/ideas                   { ideas, stopWindow, pressId? } → a yes to ideas of Nexus, as part of a press
  *
  * A yes to every other question goes to the route that holds it (suggestions/bulk, ai-decisions/bulk, ebay-ads/…/decide); many of
@@ -43,7 +43,7 @@ import { DAY, answer, rightsOf } from './advertising-manager.routes.js'
 
 const QUESTIONS = z.object({ from: z.enum(ADS_TODAY_FROM), view: z.enum(ADS_TODAY_VIEWS).default('waiting') })
 const ANSWERS = z.object({
-  say: z.enum(['no', 'quiet', 'again', 'wake']), days: z.number().int().min(1).max(365).nullable().default(null),
+  say: z.enum(['no', 'quiet', 'again', 'wake', 'done']), days: z.number().int().min(1).max(365).nullable().default(null),
   items: z.array(z.object({ from: z.enum(ADS_TODAY_FROM), ref: z.string().min(1).max(300), label: z.string().max(300).optional() })).min(1).max(1000),
 })
 const DAYS = z.object({ days: z.enum(['7', '14', '30']).default('7').transform((d) => Number(d) as 7 | 14 | 30) })
@@ -61,9 +61,9 @@ export function spanOf(q: { from?: string; to?: string }, now = new Date()): { f
 }
 const text = z.string().max(200).optional().transform((s) => s || null)
 const LOG = SPAN.extend({
-  hourly: on, channels: list(), markets: list(), at: list(), maker: list(ADS_TODAY_MAKERS), what: list(), went: list(), by: text, campaign: text, portfolio: text, product: text, q: z.string().max(200).default(''), back: on, noname: on, noreason: on,
+  hourly: on, channels: list(), markets: list(), at: list(), maker: list(ADS_TODAY_MAKERS), what: list(), went: list(), by: text, campaign: text, portfolio: text, product: text, help: list(['better', 'same', 'worse', 'few'] as const), q: z.string().max(200).default(''), back: on, noname: on, noreason: on,
   page: z.coerce.number().int().min(1).max(1000).default(1), per: z.coerce.number().int().min(10).max(200).default(50),
-}).transform((q): LogQuery => ({ ...spanOf(q), hourly: q.hourly, channels: q.channels.length ? q.channels : null, markets: q.markets.length ? q.markets : null, places: q.at.length ? q.at : null, maker: q.maker, what: q.what, went: q.went, by: q.by, campaign: q.campaign, portfolio: q.portfolio, product: q.product, q: q.q, canBack: q.back, noName: q.noname, noReason: q.noreason, page: q.page, per: q.per }))
+}).transform((q): LogQuery => ({ ...spanOf(q), hourly: q.hourly, channels: q.channels.length ? q.channels : null, markets: q.markets.length ? q.markets : null, places: q.at.length ? q.at : null, maker: q.maker, what: q.what, went: q.went, by: q.by, campaign: q.campaign, portfolio: q.portfolio, product: q.product, help: q.help, q: q.q, canBack: q.back, noName: q.noname, noReason: q.noreason, page: q.page, per: q.per }))
 const personOf = (request: FastifyRequest): string => { const id = (request as { authUser?: { id?: string } }).authUser?.id, asked = request.headers['x-actor-id']; return id ? `user:${id}` : typeof asked === 'string' && asked ? `user:${asked}` : 'operator' }
 
 /** Money a person may not see leaves the answer: the sums, the bids and the reasons, which name them. */
