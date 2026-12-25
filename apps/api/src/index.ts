@@ -122,6 +122,7 @@ import advertisingHourlyPlansRoutes from "./routes/advertising-hourly-plans.rout
 import advertisingManagerRoutes from "./routes/advertising-manager.routes.js";
 import advertisingOneRoutes from './routes/advertising-one.routes.js';
 import advertisingRuleMakerRoutes from "./routes/advertising-rule-maker.routes.js";
+import advertisingMoneyPagesRoutes from "./routes/advertising-money-pages.routes.js";
 // KT.6 — the Keyword Tracker's action endpoints. A separate file: see its header.
 import keywordActionsRoutes from "./routes/keyword-actions.routes.js";
 import advertisingAiRoutes from "./routes/advertising-ai.routes.js";
@@ -743,6 +744,7 @@ app.register(advertisingHourlyPlansRoutes, { prefix: '/api' }); // Hourly bids �
 app.register(advertisingOneRoutes, { prefix: '/api' }); // one campaign, one ad group, one portfolio
 app.register(advertisingManagerRoutes, { prefix: '/api' }); // Ad Manager — its lists: products, portfolios, campaigns, ad groups, keywords, searches, ads
 app.register(advertisingRuleMakerRoutes, { prefix: '/api' }); // New rule / Change a rule — the places it can be given, and the test of a rule that is not saved
+app.register(advertisingMoneyPagesRoutes, { prefix: '/api' }); // Budgets and Placements — each page in one read, the rules of both, many campaigns in one request
 app.register(advertisingIntelRoutes, { prefix: '/api' });
 app.register(keywordActionsRoutes, { prefix: '/api' });
 app.register(advertisingAiRoutes, { prefix: '/api' }); // AIAD — AI Advertising goal wiring
