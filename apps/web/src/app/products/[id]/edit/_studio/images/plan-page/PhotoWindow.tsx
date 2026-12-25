@@ -91,7 +91,8 @@ export function PhotoWindow(props: PhotoWindowProps) {
     <Button touch={phone} variant="secondary" asChild><a href={photo.url} download={file ?? photo.label} target="_blank" rel="noopener noreferrer" aria-label={phone ? 'Download' : undefined}><Download size={15} aria-hidden />{!phone && 'Download'}</a></Button>
     <Button touch={phone} variant="primary" heldReason={held} onClick={() => props.onReplace(photo)}><ArrowLeftRight size={15} aria-hidden />Replace everywhere</Button>
   </>}>
-    <div className={w.photo} onKeyDown={onKeyDown}>
+    {/* Esc saves the alt texts and the name (`open` below): nothing is lost, so nothing is asked. */}
+    <div className={w.photo} data-keeps-words="" onKeyDown={onKeyDown}>
       <div className={w.photoLeft}>
         <BigPicture photo={photo} change={change} onChange={setChange} />
         {!video && <div className={w.photoTools}>

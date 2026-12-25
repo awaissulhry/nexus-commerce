@@ -63,7 +63,7 @@ export function SharingTab() {
   const data = view.data
   return (
     <TooltipPortalProvider>
-      <div className={styles.page}>
+      <div className={styles.page} data-scrolls-with-head="">
         <header className={styles.head}>
           <h2 className={styles.title}>Other businesses</h2>
           <p className={styles.lead}>How your businesses share this product. What is offered to whom, and shared stock, is in Settings › Shared products.</p>

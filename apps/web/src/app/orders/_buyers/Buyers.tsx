@@ -56,7 +56,7 @@ const nameOf = (row: Pick<BuyerRow, 'name' | 'email'>) => row.name ?? row.email
 const Marks = ({ row }: { row: BuyerRow }) => <>{row.channels.slice(0, 2).map((one) => <ChannelMark key={one.id} channel={one.id} market={one.id === row.newest?.channel ? row.market : null} />)}{row.channels.length > 2 && <b title={row.channels.slice(2).map((one) => one.label).join(', ')}>+{row.channels.length - 2}</b>}</>
 const Name = ({ row, now }: { row: BuyerRow; now: Date }) => <IdentityCell noImage title={<b className={b.cut} title={nameOf(row)}>{nameOf(row)}</b>} sub={<span className={b.line}><Marks row={row} /><span className={b.keep}>{sinceWords(row, now)}</span>{row.joined > 0 && <span className={b.cut} title={`${row.joined + 1} buyers joined into one`}>· {row.joined + 1} joined</span>}</span>} />
 /** From here on every column has its own room; below, each gives a little, so that "State" and the button never hide each other. */
-const WIDE = 1330
+const WIDE = 1350
 const From = ({ row }: { row: BuyerRow }) => <IdentityCell noImage title={row.city ?? muted('Not known')} sub={row.country ? countryWords(row.country) : undefined} />
 const Back = ({ row }: { row: BuyerRow }) => (row.returns ? <span className={row.returns >= RETURNS_A_LOT ? b.many : undefined}>{row.returns} of {row.sentBackOf}</span> : muted('0'))
 const Spent = ({ row }: { row: BuyerRow }) => (row.spentCents === undefined ? <span className="nds-cell-muted" title="Ask an owner for the right to see money">Hidden for you</span> : <>{euros(row.spentCents)}</>)
@@ -129,10 +129,10 @@ export function Buyers() {
       name: { ...still, colId: 'name', headerName: 'Buyer', flex: 1.3, minWidth: 206, cellRenderer: cell((row) => <Name row={row} now={nowRef.current} />) },
       from: { ...still, colId: 'from', headerName: 'From', flex: 0.7, minWidth: wide ? 110 : 96, cellRenderer: cell((row) => <From row={row} />) },
       orders: { ...still, ...numericColumn, colId: 'orders', headerName: 'Orders', headerTooltip: 'Without cancelled and paid-back orders', width: 74, cellRenderer: cell((row) => row.orders) },
-      spent: { ...still, ...numericColumn, colId: 'spent', headerName: 'Bought for', width: wide ? 104 : 96, cellRenderer: cell((row) => <Spent row={row} />) },
+      spent: { ...still, ...numericColumn, colId: 'spent', headerName: 'Bought for', width: wide ? 118 : 104, cellRenderer: cell((row) => <Spent row={row} />) },
       returns: { ...still, ...numericColumn, colId: 'returns', headerName: 'Sent back', width: 94, cellRenderer: cell((row) => <Back row={row} />) },
-      last: { ...still, colId: 'last', headerName: 'Last order', width: wide ? 116 : 104, cellRenderer: cell((row) => (row.lastOrderAt ? boughtWords(row.lastOrderAt, nowRef.current) : muted('Not known'))) },
-      sizes: { ...still, colId: 'sizes', headerName: 'Usual size', flex: 1, minWidth: wide ? 140 : 108, cellRenderer: cell((row) => (row.sizes ? <span className={b.cut} title={row.sizes}>{row.sizes}</span> : muted('Not known'))) },
+      last: { ...still, colId: 'last', headerName: 'Last order', width: wide ? 116 : 100, cellRenderer: cell((row) => (row.lastOrderAt ? boughtWords(row.lastOrderAt, nowRef.current) : muted('Not known'))) },
+      sizes: { ...still, colId: 'sizes', headerName: 'Usual size', flex: 1, minWidth: wide ? 140 : 104, cellRenderer: cell((row) => (row.sizes ? <span className={b.cut} title={row.sizes}>{row.sizes}</span> : muted('Not known'))) },
       tags: { ...still, colId: 'tags', headerName: 'Tags', ...(wide ? { flex: 0.6, minWidth: 122 } : { width: 92 }), cellRenderer: cell((row) => <TagsCell tags={[...(row.company ? ['Company'] : []), ...row.tags].map((name) => ({ id: name, name, colour: null }))} />) },
       state: { ...still, colId: 'state', headerName: 'State', flex: 1.4, minWidth: wide ? 204 : 178, cellRenderer: cell((row) => <State row={row} />) },
       first: { ...still, colId: 'first', headerName: 'First order', width: 116, cellRenderer: cell((row) => (row.firstOrderAt ? boughtWords(row.firstOrderAt, nowRef.current) : muted('Not known'))) },

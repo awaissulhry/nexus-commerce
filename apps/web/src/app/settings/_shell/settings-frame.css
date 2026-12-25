@@ -5,7 +5,7 @@
 .nds-area-frame:has([data-settings-area]) > .nds-area-frame-sheet { padding: 0; }
 @media (min-width: 761px) {
   #main-content:has([data-settings-area]) { display: flex; flex-direction: column; overflow: hidden; }
-  #main-content:has([data-settings-area]) > :last-child { flex: 1 1 0; min-height: 0; }
+  #main-content > :last-child:has([data-settings-area]) { flex: 1 1 0; min-height: 0; }
   .nds-area-frame:has([data-settings-area]) { flex: 1 1 0; min-height: 0; overflow: hidden; }
   .nds-area-frame:has([data-settings-area]) > .nds-area-frame-sheet { flex: 1 1 0; min-height: 0; overflow: hidden; }
 }

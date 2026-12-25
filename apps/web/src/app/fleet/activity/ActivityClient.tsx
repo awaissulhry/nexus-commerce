@@ -2009,6 +2009,7 @@ export function ActivityClient() {
     return null
   })()
 
+  const downloadWords = `Download ${shown?.total ?? 0} ${shown?.total === 1 ? 'row' : 'rows'} (CSV)`
   return (
     <FleetPageShell
       title="Activity"
@@ -2352,9 +2353,7 @@ export function ActivityClient() {
           right={
             <Button size="sm" onClick={exportCsv} disabled={exporting || !shown?.total}>
               <Download size={13} />
-              {exporting
-                ? 'Preparing…'
-                : `Download ${shown?.total ?? 0} ${shown?.total === 1 ? 'row' : 'rows'} (CSV)`}
+              <SteadyWords now={exporting ? 'Preparing…' : downloadWords} all={[downloadWords, 'Preparing…']} />
             </Button>
           }
         >

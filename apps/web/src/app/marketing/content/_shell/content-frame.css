@@ -11,7 +11,7 @@
 
 @media (min-width: 761px) {
   #main-content:has([data-content-fill]) { display: flex; flex-direction: column; overflow: hidden; }
-  #main-content:has([data-content-fill]) > :last-child { flex: 1 1 0; min-height: 0; }
+  #main-content > :last-child:has([data-content-fill]) { flex: 1 1 0; min-height: 0; }
   .nds-area-frame:has([data-content-fill]) { flex: 1 1 0; min-height: 0; overflow: hidden; }
   .nds-area-frame:has([data-content-fill]) > .nds-area-frame-sheet { flex: 1 1 0; min-height: 0; overflow: hidden; padding: 0; }
 }

@@ -45,6 +45,9 @@ export function ParcelsPart({ order, shipping, wantsLabel }: { order: OrderWindo
   const { row } = order
   const { data, flash, busy, create } = shipping
   const parcels = data ? liveParcels(data) : []
+  // The answer to a press stands at the top; the button may be far below it (a phone, a long parcel). It comes into sight by itself.
+  const answer = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (flash) answer.current?.scrollIntoView({ block: 'nearest' }) }, [flash])
   const wanted = useRef(wantsLabel)
   useEffect(() => {
     if (!wanted.current || !data) return
@@ -67,7 +70,7 @@ export function ParcelsPart({ order, shipping, wantsLabel }: { order: OrderWindo
   const customs = <CustomsTab order={data as unknown as ParcelOrder} />
   return (
     <div className={s.col}>
-      {flash && <Banner tone={flash.tone} title={flash.title} onDismiss={() => shipping.setFlash(null)} action={flash.reload ? <Button size="sm" onClick={() => { shipping.setFlash(null); shipping.again() }}>Load the order again</Button> : undefined}>{flash.desc}</Banner>}
+      {flash && <div ref={answer}><Banner tone={flash.tone} title={flash.title} onDismiss={() => shipping.setFlash(null)} action={flash.reload ? <Button size="sm" onClick={() => { shipping.setFlash(null); shipping.again() }}>Load the order again</Button> : undefined}>{flash.desc}</Banner></div>}
       <ParcelsTab order={data as unknown as ParcelOrder} channel={row.channelName} ctl={shipping.parcels} run={shipping.run} busy={busy} onCreate={create} createHeld={order.inTrash ? 'This order is in the trash. Put it back first.' : null} window={data} />
       <div className={s.row}>
         {parcels.length > 0 && <Button size={narrow ? 'md' : 'sm'} touch={narrow} asChild><a href={fileUrl(`/api/fulfillment/shipments/${encodeURIComponent(parcels[0].id)}/pack-slip.html`)} target="_blank" rel="noopener noreferrer"><Printer size={13} aria-hidden />Packing slip</a></Button>}

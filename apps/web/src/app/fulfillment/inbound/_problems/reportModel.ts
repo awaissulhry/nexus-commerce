@@ -8,6 +8,7 @@
  *   scorecardRow    GET /fulfillment/suppliers/:id/scorecard?windowDays= → one row of the scorecard. A number the server
  *                   does not send is never made up: fill rate waits for BE-in-6 ("Coming later").
  */
+import { HIDDEN_WORD, isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { centsWords } from '../../_lib/money'
 import { dayWords } from '../../_lib/whenWords'
 import type { WindowProblem } from '../_window/problemsModel'
@@ -201,7 +202,7 @@ export function scorecardRow(a: ScorecardAnswer, openProblems: number): Scorecar
     leadSub: stated ? `stated ${stated} d` : null,
     onTime: pct(a.onTime?.percent),
     defect: pct(a.defectRate?.percent),
-    spend: money?.main ?? '—',
+    spend: a.spend && isHidden(a.spend.totalCents) && isHidden(a.spend.eurCents) ? HIDDEN_WORD : money?.main ?? '—',
     spendSub: money?.original ?? null,
     fill: fr === undefined ? null : pct(fr.percent),
     fillSub: fr && fr.unitsExpected ? `${fr.unitsReceived ?? 0} of ${fr.unitsExpected} units` : null,

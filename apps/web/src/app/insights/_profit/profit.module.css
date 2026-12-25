@@ -14,7 +14,7 @@
 .cardName { display: flex; flex-direction: column; }
 
 .left :global(.nds-waterfall-row) { padding-block: var(--nds-space-2); }
-.what { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--nds-space-8) var(--nds-space-12); }
+.what { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--nds-space-8) var(--nds-space-12); }
 .what :global(.nds-nstep) { align-self: flex-start; width: max-content; }
 .result { margin: var(--nds-space-10) 0 0; padding-top: var(--nds-space-8); border-top: 1px solid var(--nds-border-subtle); }
 .then { margin: var(--nds-space-6) 0 0; }

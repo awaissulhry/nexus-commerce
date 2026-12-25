@@ -112,7 +112,7 @@ function EtsyReplyCell({ data, context }: EtsyCell) {
           ? <Button asChild size="sm"><Link href={cell.write.href}><MessageSquareReply size={13} aria-hidden /> {cell.note === 'Responded' ? 'See the reply' : 'Write a reply'}</Link></Button>
           : <Button size="sm" heldReason={cell.write.held}><MessageSquareReply size={13} aria-hidden /> Write a reply</Button>}
         <Button asChild size="sm" variant="ghost">
-          <a href={ETSY_REVIEWS_HREF} target="_blank" rel="noopener noreferrer" aria-label="Open on Etsy (opens a new tab)" title="Open on Etsy (opens a new tab)"><ExternalLink size={13} aria-hidden /></a>
+          <a href={ETSY_REVIEWS_HREF} target="_blank" rel="noopener noreferrer" aria-label="Open on Etsy (opens a new tab)" title="Open on Etsy (opens a new tab)"><span className={s.phoneWords}>Open on Etsy</span><ExternalLink size={13} aria-hidden /></a>
         </Button>
       </span>
       <span className={s.sub}>{cell.sub}</span>
@@ -126,7 +126,7 @@ const ETSY_COLUMNS: ColDef<EtsyRow>[] = [
   { colId: 'stars', headerName: 'Stars', width: 100, cellRenderer: StarsCell },
   { colId: 'review', headerName: 'Review', minWidth: 190, flex: 1, cellRenderer: EtsyReviewCell },
   { colId: 'item', headerName: 'Item · order', minWidth: 158, flex: 0.4, cellRenderer: ItemCell },
-  { colId: 'window', headerName: 'Reply window', width: 128, cellRenderer: EtsyWindowCell },
+  { colId: 'window', headerName: 'Reply window', width: 138, cellRenderer: EtsyWindowCell },
   { colId: 'reply', headerName: 'Reply', width: 204, minWidth: 200, cellRenderer: EtsyReplyCell },
 ]
 

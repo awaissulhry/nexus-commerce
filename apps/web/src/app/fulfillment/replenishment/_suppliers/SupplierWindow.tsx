@@ -10,7 +10,7 @@ import { Banner, useActionConfirm, useToast } from '@/design-system/components'
 import { DetailModal, LiveNote } from '@/design-system/patterns'
 import { Button, Tag } from '@/design-system/primitives'
 import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
-import { SUPPLIERS_API, request, wordsOf } from '../_buying/api'
+import { SUPPLIERS_API, plainWords, request, wordsOf } from '../_buying/api'
 import { daysFromToday, plural, relativeDay } from '../_buying/buyingWords'
 import { leaveQuestion } from '../_buying/questions'
 import type { SupplierRow } from '../_buying/types'
@@ -57,7 +57,7 @@ export function SupplierWindow({ id, row, ids, tab, narrow, held, mayOrder, onTa
     } catch (e) { toast(wordsOf(e), 'danger', { duration: 9000 }) } finally { setSaving(false) }
     reload()
   }
-  if (!w) return <DetailModal open onClose={onClose} fixedHeight title={row?.name ?? 'Supplier'} nav={{ ids, current: id, onGo, noun: 'supplier' }} loading={!read.error} error={read.error ?? undefined} onRetry={read.reload} />
+  if (!w) return <DetailModal open onClose={onClose} fixedHeight title={row?.name ?? 'Supplier'} nav={{ ids, current: id, onGo, noun: 'supplier' }} loading={!read.error} error={plainWords(read.error) ?? undefined} onRetry={read.reload} />
   const x = w.supplier
   const follow = w.followUps.find((f) => f.status === 'OPEN')
   const phone = x.phone ?? w.contacts.find((c) => c.phone)?.phone ?? null

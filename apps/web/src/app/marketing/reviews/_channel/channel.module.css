@@ -434,3 +434,21 @@
 .dialogFootStart {
   margin-right: auto;
 }
+
+/* In the narrow cell of the table the sign is enough (its hint says the words); on a card of a phone there is room and no hint. */
+.phoneWords {
+  display: none;
+}
+
+@media (max-width: 759px) {
+  .phoneWords {
+    display: inline;
+  }
+}
+
+/* Four kinds of feedback beside each other on a phone: less air in each, so nothing has to slide. */
+@media (max-width: 759px) {
+  .segScroll :global(.nds-seg-opt) {
+    padding-inline: var(--nds-space-6);
+  }
+}

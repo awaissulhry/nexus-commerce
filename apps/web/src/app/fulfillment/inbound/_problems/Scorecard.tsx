@@ -15,6 +15,7 @@ import { Banner, Disclosure, SummaryTable } from '@/design-system/components'
 import { Button, SegmentedControl, Skeleton, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import Link from '@/lib/workspaces/Link'
+import { withLock } from '../../../_shared/hidden/Hidden'
 import { readErrorOf } from '../_arrivals/arrivalsExtras'
 import {
   FILL_RATE_LATER, SCORE_WINDOWS, scoreWindowOf, scorecardRow, scorecardsOf,
@@ -92,7 +93,7 @@ export function Scorecard({ suppliers, version }: { suppliers: readonly Scorecar
         <span key="l" className={s.money}>{r.lead}{r.leadSub && <span className="nds-summary-sub">{r.leadSub}</span>}</span>,
         r.onTime,
         r.defect,
-        <span key="m" className={s.money}>{r.spend}{r.spendSub && <span className="nds-summary-sub">{r.spendSub}</span>}</span>,
+        <span key="m" className={s.money}>{withLock(r.spend)}{r.spendSub && <span className="nds-summary-sub">{r.spendSub}</span>}</span>,
         String(r.open),
         r.fill === null
           ? <span key="f" title={FILL_RATE_LATER}><Tag tone="neutral">Coming later</Tag></span>

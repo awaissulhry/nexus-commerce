@@ -34,7 +34,7 @@ export function PerformancePage({ title, days, onDays, reading, children }: {
 }) {
   return (
     <TooltipPortalProvider>
-      <div className={styles.page} aria-busy={reading || undefined}>
+      <div className={styles.page} data-scrolls-with-head="" aria-busy={reading || undefined}>
         <header className={styles.head}>
           <h2 className={styles.title}>{title}</h2>
           <span className={styles.spacer} />

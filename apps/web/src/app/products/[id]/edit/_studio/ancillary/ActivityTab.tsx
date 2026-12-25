@@ -35,7 +35,7 @@ interface ActivityPage { events: ProductEvent[]; nextCursor: string | null; cove
 function ActivityPageFrame({ viewSwitch, children }: { viewSwitch: ReactNode; children: ReactNode }) {
   return (
     <TooltipPortalProvider>
-      <div className={styles.page}>
+      <div className={styles.page} data-scrolls-with-head="">
         <header className={styles.head}>
           <h2 className={styles.title}>Activity</h2>
           <span className={styles.spacer} />

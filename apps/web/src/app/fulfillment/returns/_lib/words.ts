@@ -1,5 +1,5 @@
 /** Returns — how a sum, a moment and a piece are written on its pages, its window and its questions. One clock: the shop's. Pure. */
-import type { Money, ReturnPiece, ReturnRow } from '@nexus/shared/returns'
+import type { Money, ReasonId, ReturnPiece, ReturnRow } from '@nexus/shared/returns'
 import { centsWords } from '../../_lib/money'
 import { dayWords, momentWords } from '../../../channels/_lib/words'
 
@@ -26,6 +26,11 @@ export const buyerOf = (row: Pick<ReturnRow, 'buyer'>): string => row.buyer ?? '
 export const firstName = (row: Pick<ReturnRow, 'buyer'>): string => row.buyer?.split(' ')[0] ?? 'the buyer'
 /** “…” around the buyer's own words, without the last full stop. */
 export const quoted = (text: string): string => `“${text.trim().replace(/\.$/, '')}”`
+
+/** The reasons that are too long for the narrow column "Why" of a list; everywhere else the whole words stand. */
+export const SHORT_REASONS: Partial<Record<ReasonId, string>> = {
+  mind: 'Changed mind', colour: 'Other colour', quality: 'Not good', broken: 'Broken', wrong: 'Wrong item', late: 'Too late', other: 'Another', none: 'No reason',
+}
 
 /** What the buyer says, once: the English words, and their own when they are another text. */
 export function saysOf(row: Pick<ReturnRow, 'says'>): { en: string | null; own: string | null } {

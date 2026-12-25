@@ -304,6 +304,7 @@ export function ChannelTab({ channel, destination, family, onChanged, now, focus
         <section className={styles.section} aria-label={`Where ${word} differs from Nexus`}>
           <h2 className={styles.heading}>Where {word} differs from Nexus</h2>
           <SummaryTable
+            stackOnPhone
             label={`Where ${word} differs from Nexus`}
             columns={['SKU', 'Field', 'In Nexus', `On ${word}`]}
             rows={differs.map(({ listing, differ, key }) => ({ id: key, cells: [<SkuTag key="s">{listing.sku}</SkuTag>, differ.field, differ.nexus ?? '—', differ.channel ?? '—'] }))}
@@ -316,6 +317,7 @@ export function ChannelTab({ channel, destination, family, onChanged, now, focus
           <h2 className={styles.heading}>{family ? `Variations (${count(listings.length)})` : 'Listing'}</h2>
           <div className={styles.tableWrap}>
             <SummaryTable
+              stackOnPhone
               label={family ? `Variations on ${place}` : `The listing on ${place}`}
               columns={['SKU', 'Status', 'Price', 'Qty', channelIdLabel(destination.channel, false), 'Last push', 'Messages']}
               rows={listings.map((listing) => ({ id: listing.live.listingId, cells: variationCells(listing, now) }))}
@@ -614,6 +616,7 @@ export function HistoryTab({ channel, destination, focus, onFocus, now }: Histor
       ) : rows ? (
         <div className={styles.tableWrap}>
           <SummaryTable
+            stackOnPhone
             label="Pushes and reads, newest first"
             columns={['When', 'What', 'Result', 'Message']}
             rows={rows.map((row) => ({

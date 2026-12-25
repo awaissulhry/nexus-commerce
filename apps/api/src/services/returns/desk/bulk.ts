@@ -27,7 +27,7 @@ const hereHeld = (d: Desk): string | null => (d.row.ships === 'AMAZON' ? 'Amazon
 function payLine(d: Desk): { held: string | null; says: string | null; amount: Money | null } {
   const held = payHeld(d) ?? (canOf(d.row.channel).pay !== true ? `Pay it in ${canOf(d.row.channel).page}.` : d.facts.pieces.some((p) => p.odd) ? 'Something was wrong in the box. Look at it alone.' : d.facts.money === 'failed' ? 'The first try failed. Look at it alone.' : d.step !== 'pay' ? 'It is not checked yet.' : null)
   const nameless = namelessWords(d)
-  return { held: held ?? (d.facts.toPay ? null : d.amount.cents === null ? 'Nexus does not know the price.' : 'Nothing is left to pay after what is taken off.'), says: nameless && `${nameless} Is it the shipping? Then pay this one alone.`, amount: d.facts.toPay }
+  return { held: held ?? (d.facts.toPay ? null : d.amount.cents === null ? 'Nexus does not know the price.' : 'Nothing is left to pay after what is taken off.'), says: nameless && `${nameless} Is it the shipping? Then pay this one alone.`, amount: d.facts.toPay ?? (d.amount.cents === 0 ? { cents: 0, currency: d.row.paid?.currency ?? d.ret.currencyCode } : null) }
 }
 
 /** A yes or a no to many counts only where Nexus tells the channel itself: else ten returns would say "approved" here while no buyer heard it, and the clock of the channel runs on. */

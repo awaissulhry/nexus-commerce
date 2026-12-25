@@ -2653,3 +2653,30 @@
     transition: none !important;
   }
 }
+
+/* ── on a phone ────────────────────────────────────────────────────────── */
+/* One column, nothing beside anything, and the screen scrolls. Before, the three columns stood side by side: the numbers, Refresh
+   and the canvas were outside the screen. Last in the file on purpose: it takes the place of the grids above. */
+@media (max-width: 760px) {
+  .sbm-page { height: auto; padding: 0; }
+  .sbm-head { flex-flow: column nowrap; align-items: stretch; gap: 10px; }
+  .sbm-head-right { flex-wrap: wrap; padding-right: 0; }
+  .sbm-modetabs button { white-space: nowrap; }
+  .sbm-band { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'verdict' 'meter' 'facts' 'lenses'; }
+  .sbm-band.tone-entities { grid-template-areas: 'verdict' 'meter' 'facts'; }
+  .sbm-facts, .sbm-lensgrp, .sbm-viewswitch { flex-wrap: wrap; row-gap: 8px; }
+  .sbm-bfact .v { white-space: normal; }
+  .sbm-explain, .sbm-gesturehint { margin-left: 0; }
+  .sbm-gesturehint { white-space: normal; }
+  .sbm-defs { grid-template-columns: minmax(0, 1fr); }
+  /* The explanation of a number stands at the foot of the screen: beside its button it ran out of it. */
+  .sbm-def-tip { position: fixed; inset: auto 12px 12px; width: auto; }
+  .sbm-body, .sbm-body.is-list, .sbm-body.is-railcollapsed, .sbm-body.is-list.is-railcollapsed { display: flex; flex-direction: column; }
+  .sbm-centre, .sbm-listwrapper { flex: none; min-width: 0; }
+  .sbm-canvas { flex: none; height: 60dvh; min-height: 340px; }
+  .sbm-orail { display: flex; flex-direction: column; max-height: none; }
+  .sbm-orail-sec + .sbm-orail-sec { margin-top: 14px; padding: 12px 0 0; border-top: 1px solid var(--nds-grey-100); border-left: 0; }
+  .sbm-orail-sec.is-legend .sbm-legend { grid-template-columns: minmax(0, 1fr); }
+  .sbm-orail-filters { max-width: none; }
+  .sbm-rail { max-height: none; }
+}

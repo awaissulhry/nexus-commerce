@@ -17,7 +17,7 @@
  * unlinked", "unlinking needs the channels.sync permission". A bar that hid them would leave an
  * operator with an empty strip and no idea what selection would fill it.
  *
- * 2026-12-25 — when the buttons do not fit on the bar's line, the verbs that delete nothing stand together in one menu, each
+ * 2026-12-25 — below a wide screen the buttons do not fit on the bar's line: the verbs that delete nothing stand together in one menu, each
  * with its reason. Before, the bar got a scroll bar, pushed the sheet down, and "More" left the page.
  */
 import { ChevronDown } from 'lucide-react'

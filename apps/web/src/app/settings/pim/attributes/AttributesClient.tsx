@@ -72,8 +72,8 @@ export default function AttributesClient() {
       <div className={p.facts} role="group" aria-label="Group">
         <FilterChip pressed={show.group === null} count={all ? countOf(all, { only: show.only }, usage) : '…'} onClick={() => setShow((old) => ({ ...old, group: null }))}>All groups</FilterChip>
         {own?.map((one) => <FilterChip key={one.id} pressed={show.group === one.id} count={all ? countOf(all, { group: one.id, only: show.only }, usage) : '…'} title={one.description ?? undefined} onClick={() => setShow((old) => ({ ...old, group: one.id }))}>{one.label}</FilterChip>)}
-        {chosen && <Button size="sm" variant="quiet" onClick={() => setOpen({ what: 'group', row: chosen })}><Pencil size={13} aria-hidden /> Change “{chosen.label}”…</Button>}
         <Button size="sm" variant="quiet" onClick={() => setOpen({ what: 'group', row: null })}><Plus size={13} aria-hidden /> New group</Button>
+        {!!own?.length && <Button size="sm" variant="quiet" heldReason={chosen ? null : 'Choose a group first.'} onClick={() => chosen && setOpen({ what: 'group', row: chosen })}><Pencil size={13} aria-hidden /> Change the group…</Button>}
       </div>
       <PlainList label="Attributes" noun={['attribute', 'attributes']} rows={problem && !all ? [] : own?.length === 0 ? [] : rows} of={all ? countOf(all, { only: show.only }, usage) : undefined} rowId={(a) => a.id} columns={columns} onOpen={(row) => setOpen({ what: 'attribute', row })} opens="open the attribute" empty={empty}
         search={<Input type="search" size="sm" aria-label="Find an attribute" placeholder="Find an attribute" value={show.search} onChange={(e) => setShow((old) => ({ ...old, search: e.target.value }))} />}

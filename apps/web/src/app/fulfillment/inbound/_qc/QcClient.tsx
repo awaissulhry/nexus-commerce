@@ -428,7 +428,7 @@ function Qc() {
         segments={supplierParts(rows, bucket).map((x) => ({ id: x.id, label: x.label, value: x.value, tone: x.tone }))}
         format={(cents) => euro(cents)}
         noun="euros"
-        labels={{ empty: 'Nothing priced waits' }}
+        labels={{ empty: Number.isNaN(totals.atStakeCents) ? 'You may not see what things cost us' : 'Nothing priced waits' }}
         phone={narrow ? 'scroll' : undefined}
       />
     </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blankSentence, invalidBody, marketLabel, outcomeSummary, readsFileMarket, recheckLabel, uploadMarket } from './reviewText'
+import { blankSentence, importState, invalidBody, marketLabel, outcomeSummary, readsFileMarket, recheckLabel, uploadMarket } from './reviewText'
 import type { TransferJob, TransferOutcome } from './sourceMapping'
 import styles from './transfer.module.css'
 import { createElement } from 'react'
@@ -78,6 +78,9 @@ describe('confirmation rows use the full-width layout', () => {
 })
 
 describe('the review screen uses them', () => {
+  it('the state of an import in words, never the letters of the computer', () => {
+    expect(['QUEUED', 'INVALID', 'COMPLETED', 'PARTIAL', 'NEW_ONE'].map((state) => importState(state).words)).toEqual(['Waits for your review', 'Has faults, nothing saved', 'Done', 'Partly done', 'NEW_ONE'])
+  })
   it('states the full-update blank rule in the policy note of a channel-file review', () => {
     const policy = { shared: 'replace' as const, overrides: 'replace' as const }
     expect(renderToStaticMarkup(createElement(PolicyNote, { job: { policy, counts: counts({ cleared: 5 }) } }))).toContain('a blank cell removes that value')

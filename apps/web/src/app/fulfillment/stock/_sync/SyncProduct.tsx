@@ -237,7 +237,7 @@ export function SyncProduct({ masterId }: { masterId: string }) {
       <Thumbnail src={master.imageUrl} alt={master.name} hoverPreview={false} />
       <span className={s.twoLine}>
         <span className={s.inlineEdit}>
-          <Tip help={CONTROL_HELP.productLink}><Link href={OLD_PAGES.productEditor(master.masterId)} target="_blank" rel="noopener" className="nds-cell-title-link"><b>{master.name}</b></Link></Tip>
+          <Tip help={CONTROL_HELP.productLink}><Link href={OLD_PAGES.productEditor(master.masterId)} target="_blank" rel="noopener" className={`nds-cell-title-link ${s.productName}`}><b>{master.name}</b></Link></Tip>
           {master.family && <Tag>{`${master.family.label} family`}</Tag>}
           {master.rollup.hasFba && <Tag>some FBA (Amazon-managed)</Tag>}
         </span>

@@ -4,7 +4,7 @@ import { connectionScopePolicy } from './presence/connection'
 import { useStudioDiscovery, useStudioProduct } from './contracts'
 import { useMemo } from 'react'
 import { AliasMark, Button } from '@/design-system/primitives'
-import { Listbox, MultiSelect } from '@/design-system/components'
+import { Listbox, MultiSelect, useNarrow } from '@/design-system/components'
 import { aliasMarkSpoken, listingParamOf, listingPickerOptions, listingPickerValue, showListingPicker } from './listingScope'
 import { useListingChoices } from './useListingChoices'
 import { ScopeBar } from '@/design-system/patterns'
@@ -24,6 +24,7 @@ export function StudioBar() {
   const discovery = useStudioDiscovery()
   const save = useStudioSave()
   const product = useStudioProduct()
+  const narrow = useNarrow()
   /* Aliases (Owner 2026-10-05: "I do not want to do anything in the address bar") — the listings of this channel ·
      market · account, from one read; the picker below chooses one of them, or all. */
   const listingChoices = useListingChoices(product.id, product.parentId ?? product.id,
@@ -89,6 +90,7 @@ export function StudioBar() {
         }} />}
     </>
   ), [scope, accounts, accountId, setAccount, options, marketplaces, market, setMarket, listingId, destination, setListing, listingChoices, product.id, primaryLanguage, locales, locale, setLanguages, setLocales, setLocale]) // everything the controls (and `languagesOf`, `available`, `languageOptions`) read
-  return <ScopeBar variant="menu" className="nds-workspace-scope" label="Editing" items={items} active={scope} onChange={setScope} right={right} />
+  // On a phone the word "Editing" took a line of its own above the menu; there it is only read aloud.
+  return <ScopeBar variant="menu" className="nds-workspace-scope" label={narrow ? undefined : 'Editing'} ariaLabel="Editing" items={items} active={scope} onChange={setScope} right={right} />
 }
 

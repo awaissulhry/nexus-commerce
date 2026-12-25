@@ -5,6 +5,8 @@
    nothing on this page because it had no scroll area of its own). It scrolls up and down only: hidden tooltips at the
    right edge made it slide 15 px sideways (2026-09-28). Guarded by planPage.scroll.vitest.test.ts. */
 .page { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; min-width: 0; color: var(--nds-text); font-size: var(--nds-font-size-base); }
+/* A phone: the frame scrolls it together with the head of the studio (`data-scrolls-with-head`, studio.module.css). */
+@media (max-width: 760px) { .page[data-scrolls-with-head] { flex: none; overflow: visible; } }
 .page:focus { outline: none; }
 .page[data-dropping] { outline: 2px dashed var(--nds-info); outline-offset: -6px; }
 .muted { margin: 0; color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }

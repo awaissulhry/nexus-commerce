@@ -10,7 +10,7 @@ import { STEPS, type ReturnFact, type ReturnRow } from '@nexus/shared/returns'
 import { IdentityCell } from '@/design-system/grid'
 import { Pill } from '@/design-system/primitives'
 import { ChannelMark } from '../../../messages/_parts/ChannelMark'
-import { photosOf, pieceName, quoted, saysOf, shortDay, sizeWords } from '../_lib/words'
+import { photosOf, pieceName, quoted, saysOf, SHORT_REASONS, shortDay, sizeWords } from '../_lib/words'
 import s from './cells.module.css'
 
 export function StepPill({ row }: { row: Pick<ReturnRow, 'step' | 'money'> }) {
@@ -49,16 +49,16 @@ export function BuyerCell({ row }: { row: ReturnRow }) {
  */
 export const FACT_WIDTH = { goods: { flex: 8, minWidth: 160, maxWidth: 206 }, money: { flex: 8, minWidth: 152, maxWidth: 206 }, clock: { flex: 8, minWidth: 226, maxWidth: 240 } } as const
 
-/** Our word for the reason, the buyer's words in English, and under it their own. */
+/** Our word for the reason (a shorter one in a narrow column: it is what a person reads first), the buyer's words in English, and under it their own. */
 export function WhyCell({ row }: { row: ReturnRow }) {
   const { en, own } = saysOf(row)
   const photos = photosOf(row).length
   return (
-    <IdentityCell
+    <span className={s.whyBox}><IdentityCell
       noImage
-      title={<span className={s.cut} title={[row.reason.words, en].filter(Boolean).join(': ')}><b className={s.strong}>{row.reason.words}</b>{en && <span className={s.plain}> · {en}</span>}</span>}
+      title={<span className={s.cut} title={[row.reason.words, en].filter(Boolean).join(': ')}><b className={`${s.strong} ${s.wide}`}>{row.reason.words}</b><b className={`${s.strong} ${s.small}`}>{SHORT_REASONS[row.reason.id] ?? row.reason.words}</b>{en && <span className={s.plain}> · {en}</span>}</span>}
       sub={<span className={s.said}>{photos > 0 && <span className={s.photos} title={`${photos} ${photos === 1 ? 'photo' : 'photos'}`}><Camera size={12} aria-hidden />{photos}</span>}<span className={s.cut} title={own ?? undefined}>{own ? quoted(own) : 'no words'}</span></span>}
-    />
+    /></span>
   )
 }
 

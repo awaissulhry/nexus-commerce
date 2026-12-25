@@ -107,6 +107,7 @@
 
 .cellSub {
   color: var(--nds-text-2);
+  font-weight: var(--nds-font-weight-normal);
   font-size: var(--nds-font-size-sm);
 }
 

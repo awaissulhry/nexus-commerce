@@ -21,6 +21,8 @@
 }
 /* A card in the page's column keeps its own height: the column scrolls, it never squeezes one. */
 .page > * { flex-shrink: 0; }
+/* A phone: the frame scrolls it together with the head of the studio (`data-scrolls-with-head`, studio.module.css). */
+@media (max-width: 760px) { .page[data-scrolls-with-head] { flex: none; overflow: visible; } }
 
 .head {
   flex-wrap: wrap;

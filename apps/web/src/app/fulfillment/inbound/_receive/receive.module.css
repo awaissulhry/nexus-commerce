@@ -65,7 +65,7 @@
   align-items: center;
 }
 
-.scanBox:has(> :nth-child(2)) > :not(:first-child) {
+.scanBox > :not(:first-child) {
   width: auto;
   flex: none;
 }

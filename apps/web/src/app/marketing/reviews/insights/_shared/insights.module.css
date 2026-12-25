@@ -106,6 +106,7 @@
 
 .sub {
   color: var(--nds-text-muted);
+  font-weight: var(--nds-font-weight-normal);
   font-size: var(--nds-font-size-sm);
 }
 

@@ -30,7 +30,7 @@ import { moreLinesWords, NOT_KNOWN, pieceWords, plural, productWords, reviewWord
 import { BuyerCell, DueWords, MoneyLines, OrderCell, ProductCell, Profit, ShipsCell, StateCell, StatePill, TagsCell } from '../_parts/cells'
 import { RowLink } from '../_parts/RowLink'
 import { SaveView } from '../_parts/SaveView'
-import { useBulk } from '../_parts/useBulk'
+import { NO_RIGHT, useBulk } from '../_parts/useBulk'
 import { useWide } from '../_parts/useWide'
 import { useOrders } from '../_shell/OrdersShell'
 import * as act from '../_window/acts'
@@ -42,7 +42,7 @@ import s from '../_parts/lists.module.css'
 
 type Cell = ICellRendererParams<AllOrdersRow>
 /** From here on the total and the profit have a column each; below, the profit stands under the total. */
-const WIDE = 1330
+const WIDE = 1350
 const still = { sortable: false, suppressHeaderMenuButton: true } as const
 const HINTS = [{ keyLabel: 'J K', label: 'next and previous order' }, { keyLabel: 'Enter', label: 'open the order' }, { keyLabel: 'X', label: 'tick the order' }, { keyLabel: 'O', label: 'open it in Outbound' }, { keyLabel: `1–${ORDER_VIEWS.length}`, label: 'the views' }, { keyLabel: '/', label: 'search' }]
 const SHORT_SORT: Record<OrderSort, string> = { newest: 'Newest', oldest: 'Oldest', ship_by: 'Ship by', total_high: 'Total ↓', total_low: 'Total ↑', buyer: 'Buyer' }

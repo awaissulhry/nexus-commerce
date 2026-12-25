@@ -4,7 +4,7 @@
 import { getBackendUrl } from '@/lib/backend-url'
 import { fileUrl } from '@/lib/file-url'
 import { commandConflict, IDEMPOTENCY_KEY_HEADER, type CommandKey } from '@/lib/command-key'
-import { answerWords } from '../../_lib/readErrorWords'
+import { answerWords, isNoRight, NO_RIGHT_WORDS } from '../../_lib/readErrorWords'
 import type { Plan, PlanAsk, SendResult } from './types'
 
 export const ORDERS_API = '/api/fulfillment/purchase-orders'
@@ -14,6 +14,8 @@ export const PROJECTS_API = '/api/fulfillment/development/projects'
 export class BuyingRefusal extends Error {
   constructor(message: string, readonly status: number | null, readonly code: string | null, readonly body: Record<string, unknown> | null) { super(message) }
 }
+/** The words of the right that is missing, in place of the gate's "Access denied". */
+export const plainWords = (words: string | null) => (isNoRight(words) ? NO_RIGHT_WORDS : words)
 export const wordsOf = (error: unknown) => (error instanceof Error && error.message ? error.message : 'Nexus did not answer. Try again.')
 
 export async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, init: { headers?: Record<string, string>; signal?: AbortSignal } = {}): Promise<T> {
@@ -29,7 +31,7 @@ export async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DEL
     throw new BuyingRefusal('Nexus did not answer. Try again.', null, null, null)
   }
   const answer = (await res.json().catch(() => null)) as Record<string, unknown> | null
-  if (!res.ok) throw new BuyingRefusal(answerWords(res.status, answer), res.status, typeof answer?.code === 'string' ? answer.code : null, answer)
+  if (!res.ok) throw new BuyingRefusal(plainWords(answerWords(res.status, answer))!, res.status, typeof answer?.code === 'string' ? answer.code : null, answer)
   return answer as T
 }
 

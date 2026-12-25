@@ -14,7 +14,7 @@
  * Everything is in the address; the list re-reads every 60 s and when this or another tab changes a review or an alert.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
-import { ChevronsDownUp, ChevronsUpDown, Search, SlidersHorizontal } from 'lucide-react'
+import { Search, SlidersHorizontal } from 'lucide-react'
 import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { CardsOnPhone } from '@/app/marketing/reviews/_shell/CardsOnPhone'
 import type { GridCardListTree } from '@/design-system/grid/card-list'
@@ -240,7 +240,7 @@ function Products() {
     isChild: (r) => r.level === 1,
     fold: (r) => (r.level === 1 || r.variantCount === 0 ? null : {
       open: allOpen !== turned.has(r.familyId),
-      label: `${r.variantCount} ${r.variantCount === 1 ? 'size or colour' : 'sizes and colours'}`,
+      label: `${r.variantCount} ${r.variantCount === 1 ? 'variation' : 'variations'}`,
       onToggle: () => setTurned((now) => { const next = new Set(now); if (!next.delete(r.familyId)) next.add(r.familyId); return next }),
     }),
   }), [allOpen, turned])
@@ -321,7 +321,7 @@ function Products() {
               right={(
                 <>
                   <Button size="sm" onClick={toggleAll} aria-pressed={allOpen}>
-                    {allOpen ? <ChevronsDownUp size={13} aria-hidden /> : <ChevronsUpDown size={13} aria-hidden />} <SteadyWords now={allOpen ? 'Close all' : 'Open all'} all={['Open all', 'Close all']} />
+                    <SteadyWords now={allOpen ? 'Close all' : 'Open all'} all={['Open all', 'Close all']} />
                   </Button>
                   <GridDensityToggle value={density} onChange={setDensity} />
                   <Button size="sm" onClick={customise.openCustomise}><SlidersHorizontal size={13} aria-hidden /> Customise</Button>

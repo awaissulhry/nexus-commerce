@@ -96,7 +96,8 @@ export function ChannelsClient() {
   const holdAccount = !may.manage ? NO_RIGHT : open?.ownedElsewhere ? 'Another business owns this account. Change it there.' : null
   const buttons = open && <>
     <Button size={narrow ? 'md' : 'sm'} touch={narrow} heldReason={testing ? 'Asking the channel…' : holdAccount} onClick={() => void test()}><RefreshCw size={13} aria-hidden /> Test</Button>
-    {!ended && <Button size={narrow ? 'md' : 'sm'} touch={narrow} heldReason={holdAccount ?? (flow.busy ? 'A sign-in window is open' : null)} onClick={() => flow.again(open.id)}><LogIn size={13} aria-hidden /> Sign in again</Button>}
+    {/* On Problems the red card of an ended sign-in has this button; on Connection and Log it stands here. */}
+    {(!ended || part !== 'problems') && <Button size={narrow ? 'md' : 'sm'} touch={narrow} variant={ended ? 'primary' : undefined} heldReason={holdAccount ?? (flow.busy ? 'A sign-in window is open' : null)} onClick={() => flow.again(open.id)}><LogIn size={13} aria-hidden /> Sign in again</Button>}
   </>
   const facts = detail.data && detail.data.account.id === open?.id ? detail.data.facts : null
 

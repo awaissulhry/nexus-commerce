@@ -15,6 +15,7 @@
  */
 import { typedCount } from '@/lib/typed-count'
 import { NOT_AN_AMOUNT, amountError, typedAmount } from '@/lib/typed-money'
+import { HIDDEN_WORD, isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { centsWords } from '../../_lib/money'
 import { whenWords } from '../../_lib/whenWords'
 import { actorWords, lineTitle, type WindowLine, type WindowShipment } from './windowModel'
@@ -158,7 +159,7 @@ export function problemsOf(s: WindowShipment & { discrepancies?: WindowProblem[]
         pill: statusPill(p.status),
         line: p.inboundShipmentItemId ? byLine.get(p.inboundShipmentItemId) ?? null : null,
         qty: qtyWords(p.reasonCode, p.quantityImpact),
-        money: p.costImpactCents == null ? null : moneyPair(p.costImpactCents, s),
+        money: isHidden(p.costImpactCents) ? { main: HIDDEN_WORD, original: null } : p.costImpactCents === null ? null : moneyPair(p.costImpactCents, s),
         who: actorWords(p.reportedBy, meId, p.reportedByName),
         when: whenWords(p.reportedAt, { ...WHEN, now }).replace(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) /, ''),
         text: text || 'No note.',
@@ -169,7 +170,7 @@ export function problemsOf(s: WindowShipment & { discrepancies?: WindowProblem[]
 
 export interface ProblemsSummary {
   open: number
-  /** Euro cents at stake over the open problems that have a cost (and a rate). */
+  /** Euro cents at stake over the open problems that have a cost (and a rate); NaN when the server kept them back. */
   atStakeCents: number
   unpriced: number
   total: number
@@ -183,7 +184,7 @@ export function problemsSummary(s: WindowShipment & { discrepancies?: WindowProb
   let atStake = 0
   let unpriced = 0
   for (const p of open) {
-    const eur = p.costImpactCents == null ? null : toEuroCents(Math.abs(p.costImpactCents), s)
+    const eur = isHidden(p.costImpactCents) ? NaN : p.costImpactCents === null ? null : toEuroCents(Math.abs(p.costImpactCents), s)
     if (eur == null) unpriced += 1
     else atStake += eur
   }

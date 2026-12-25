@@ -16,7 +16,6 @@
 
 .columns { flex: 1; min-height: 0; display: grid; grid-template-columns: 208px minmax(0, 1fr) 320px; }
 .columns[data-library='drawer'] { grid-template-columns: 208px minmax(0, 1fr); }
-.pressed { width: 100%; }
 
 /* ── places ── */
 .places { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--nds-border-subtle); background: var(--nds-surface-sunken); }
@@ -184,10 +183,9 @@
 .bigPick > :first-child { min-height: 44px; }
 .phoneTop > div { display: flex; align-items: center; gap: var(--nds-space-8); }
 .phoneTop > div > :first-child { flex: 1 1 auto; min-width: 0; }
-.phoneMore { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-8); padding: 0 var(--nds-space-12) var(--nds-space-12); }
-.phoneMore > :global(.nds-tooltip), .phoneMore > :global(.nds-tooltip) > :global(.nds-btn) { width: 100%; }
-.phoneMore .vary { justify-content: space-between; margin: 0; }
-.phoneNote { margin: 0; padding: var(--nds-space-8) var(--nds-space-12) 0; font-size: var(--nds-font-size-sm); line-height: 1.4; color: var(--nds-text-2); }
+.phoneMore { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); padding: 0 var(--nds-space-12) var(--nds-space-12); }
+.phoneMore .vary { min-width: 0; margin: 0; }
+.phoneNote { margin: 0; padding: var(--nds-space-8) var(--nds-space-12); font-size: var(--nds-font-size-sm); line-height: 1.4; color: var(--nds-text-2); }
 .libPhone { display: flex; flex-direction: column; min-height: 100%; }
 .libPhone .libGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; }
 .libPhone .libBar { position: sticky; bottom: 0; z-index: 2; }

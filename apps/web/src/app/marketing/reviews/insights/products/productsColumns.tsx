@@ -150,7 +150,7 @@ export const ProductTreeCell = memo(function ProductTreeCell(p: Cell) {
       sub={(
         <>
           <SkuTag>{data.sku}</SkuTag>
-          {expandable && <span className={shared.sub}>{data.variantCount} {data.variantCount === 1 ? 'size or colour' : 'sizes and colours'}</span>}
+          {expandable && <span className={shared.sub}>{data.variantCount} {data.variantCount === 1 ? 'variation' : 'variations'}</span>}
         </>
       )}
     />

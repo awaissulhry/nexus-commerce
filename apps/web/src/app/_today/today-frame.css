@@ -3,5 +3,5 @@
 .nds-area-frame:has([data-today-area]) .nds-detailhdr-right { min-width: 0; }
 @media (max-width: 760px) {
   .nds-area-frame:has([data-today-area]) .nds-detailhdr-right { flex-wrap: nowrap; gap: var(--nds-space-4); }
-  .nds-area-frame:has([data-today-area]) .nds-detailhdr-right > * { flex-wrap: nowrap; gap: var(--nds-space-4); min-width: 0; }
+  .nds-area-frame:has([data-today-area]) .nds-detailhdr-right > :is(.nds-detailhdr-status, .nds-pagehdr-actions) { flex-wrap: nowrap; gap: var(--nds-space-4); min-width: 0; }
 }

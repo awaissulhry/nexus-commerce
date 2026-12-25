@@ -16,6 +16,7 @@ import {
   atStakeOf, decidedProblem, decidedTitle, decidedWarehouse, euro, fromWords, heldDays, splitWords, stockWords, unitsIn, whenWords,
   type DecidedItem, type QcBucket, type QcDetail, type QcRow,
 } from './qcModel'
+import { withLock } from '../../../_shared/hidden/Hidden'
 import s from './qc.module.css'
 
 export interface QcVerbs {
@@ -117,7 +118,7 @@ function StakeCell({ data, verbs }: Cell<QcRow>) {
   const v = verbs.current
   if (!data || !v) return null
   const c = atStakeOf(data, v.bucket)
-  return <span className={c == null ? s.muted : s.num}>{euro(c)}</span>
+  return <span className={c == null ? s.muted : s.num}>{withLock(euro(c))}</span>
 }
 
 function NoteCell({ data, verbs }: Cell<QcRow>) {

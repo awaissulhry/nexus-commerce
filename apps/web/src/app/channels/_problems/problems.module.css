@@ -20,14 +20,16 @@
 .groupWords p { margin: 1px 0 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .row { display: grid; grid-template-columns: 32px minmax(0, 1.1fr) 92px minmax(0, 1.2fr); align-items: center; gap: var(--nds-space-10); min-block-size: 40px; padding: var(--nds-space-3) var(--nds-space-12); border-block-start: 1px solid var(--nds-border-subtle); }
 .rowName { display: flex; flex-direction: column; min-inline-size: 0; }
-.rowName > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The name takes a second line, and the size at the end of the SKU line is always there: with dots two sizes of a jacket look the same. */
+.rowName > * { overflow: hidden; overflow-wrap: anywhere; }
+.rowName > :first-child { display: -webkit-box; align-self: flex-start; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .market { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .change { display: flex; flex-direction: column; min-inline-size: 0; }
-.change > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.change > span:last-child { overflow-wrap: anywhere; }
 .groupFoot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); min-block-size: 34px; padding: var(--nds-space-3) var(--nds-space-8) var(--nds-space-3) var(--nds-space-12); border-block-start: 1px solid var(--nds-border-subtle); background: var(--nds-surface-sunken); }
 .more { display: inline-flex; flex: none; align-items: center; gap: var(--nds-space-3); }
 .mini { inline-size: 22px; block-size: 26px; border-radius: var(--nds-radius-xs); background: var(--nds-surface); object-fit: cover; }
-.groupWords p.words { overflow: hidden; color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
+.groupWords p.words { display: -webkit-box; overflow: hidden; color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 /* The day and the buttons go to the next line together, never one button alone. */
 .footDo { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--nds-space-8); margin-inline-start: auto; }
 .footDo > .muted { white-space: nowrap; }
@@ -74,7 +76,7 @@
   .lastRow > :nth-child(3) { display: none; }
   .row > .change { grid-column: 2; }
   .groupFoot { flex-wrap: wrap; padding-block: var(--nds-space-6); }
-  .groupWords p.words { white-space: normal; }
+  .groupWords p.words { display: block; }
   .groupFoot > .muted { display: none; }
 }
 .mini { overflow: hidden; }

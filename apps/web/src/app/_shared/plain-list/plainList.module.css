@@ -1,5 +1,6 @@
 .page { display: flex; flex-direction: column; gap: var(--nds-space-10); min-inline-size: 0; }
 .above { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.search { display: contents; }
 .count { margin-inline-end: auto; color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
 .cell { display: block; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .number { display: block; font-variant-numeric: tabular-nums; text-align: end; }
@@ -7,9 +8,9 @@
 .wait { display: flex; flex-direction: column; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
 .wait > span { display: flex; align-items: center; block-size: 34px; padding-inline: var(--nds-space-12); }
 .wait > span + span { border-block-start: 1px solid var(--nds-border-subtle); }
-/* Two rows are two rows high: the table keeps no empty room for a third and a fourth. */
-.page :global(.ag-grid-scrolling-rows.ag-layout-auto-height) { min-block-size: 0; }
 .inCard { gap: 0; }
 .inCard > .above { padding: var(--nds-space-8) var(--nds-space-12); }
 .inCard > .none, .inCard > .wait, .inCard > :global(.nds-gridcard) { border: 0; border-radius: 0; }
 @media (max-width: 760px) { .inCard { gap: var(--nds-space-8); padding: var(--nds-space-8); } .inCard > .above { padding: 0; } }
+/* On a phone the search box is as wide as the cards under it. */
+@media (max-width: 760px) { .search { display: flex; flex: 1 1 100%; min-inline-size: 0; } .search > * { flex: 1 1 auto; max-inline-size: none; } }

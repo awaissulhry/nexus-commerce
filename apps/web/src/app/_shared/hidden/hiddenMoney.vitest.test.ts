@@ -11,7 +11,12 @@ import { eoqCsv, eoqRows, unitEuros, type EoqAnswer } from '../../fulfillment/re
 import { slowRowWords, slowSummaryWords, type SlowMoversAnswer } from '../../fulfillment/replenishment/_insights/slowMoversModel'
 import { cashHidden, type CashProjection } from '../../fulfillment/replenishment/_plan/cashFlowModel'
 import { euroCentsOf, euros as problemEuros, stakeOf, stakeSaid, tilesOf as problemTiles, type ProblemItem } from '../../fulfillment/inbound/_problems/problemsModel'
-import { costOf } from '../../fulfillment/inbound/_window/windowModel'
+import { costOf, type WindowShipment } from '../../fulfillment/inbound/_window/windowModel'
+import { atStakeWords, inboundStripFrom } from '../../fulfillment/inbound/_shell/inboundStripModel'
+import { closePlanOf, totalWords } from '../../fulfillment/inbound/_closeShort/closeShortModel'
+import { problemsSummary } from '../../fulfillment/inbound/_window/problemsModel'
+import { scorecardRow, type ScorecardAnswer } from '../../fulfillment/inbound/_problems/reportModel'
+import { atStakeOf, euro, qcRowOf, supplierParts, waitSummary, waitTotals, type QueueItem } from '../../fulfillment/inbound/_qc/qcModel'
 import { costView, tilesFor, type AnalyticsAnswer } from '../../fulfillment/outbound/analytics/_analytics/analyticsModel'
 import { HIDDEN_WORD, isHidden, shownOr } from './hiddenMoney'
 
@@ -91,6 +96,30 @@ describe('Inbound', () => {
     expect([problemEuros(hidden.cents), stakeSaid(hidden.cents, 'at stake'), hidden.unpriced]).toEqual([HIDDEN_WORD, 'value hidden', 0])
     const tile = problemTiles({ counts: null, kpis: { openProblems: 1, unpricedProblems: 0 }, open: null, disputed: null, closed: null }).find((t) => t.id === 'stake')!
     expect(tile).toMatchObject({ value: HIDDEN_WORD, hint: expect.stringContaining('right to see money') })
+  })
+  it('🔴 the strip keeps its counts (Fulfillment read "Counts not read · Try again" on every Inbound page)', () => {
+    const strip = { expected: { count: 3, dueToday: 0 }, inTransit: { count: 1, late: 1, units: 150 }, receiving: { count: 7, notStarted: 2 }, qc: { units: 15, over7d: 0 }, done: { count: 10, closedShort: 0, days: 30 }, late: { count: 1, oldestDays: 3 }, problems: { open: 2, atStake: [{ currencyCode: 'EUR', cents: 8500 }], unpriced: 0 } }
+    expect(atStakeWords(inboundStripFrom({ strip })!.problems)).toBe('€85 at stake')
+    const hidden = inboundStripFrom(without({ strip }, 'atStake'))
+    expect([hidden?.problems.open, hidden?.expected.count, hidden && atStakeWords(hidden.problems)]).toEqual([2, 3, 'value hidden'])
+    expect(inboundStripFrom({ strip: { ...strip, problems: { ...strip.problems, atStake: 'x' } } }), 'a broken answer is still a failed read').toBeNull()
+  })
+  it('🔴 Quality check: "Hidden", not "not priced"', () => {
+    const item = { itemId: 'i', sku: 'A', productName: 'A', product: { title: 'A', variant: null, thumbnailUrl: null }, quantityReceived: 7, quantityHeld: 2, quantityFailed: 0, heldSince: '2026-12-25T03:00:00Z', unitCostCents: 4000, shipment: { id: 's', type: 'SUPPLIER', status: 'RECEIVED', reference: 'R', supplier: { id: 'v', name: 'Test supplier' }, currencyCode: 'EUR', exchangeRate: null, purchaseOrder: null } }
+    const said = (one: unknown) => { const rows = [qcRowOf(one as QueueItem, null)]; return [euro(atStakeOf(rows[0], 'HELD')), waitSummary(waitTotals(rows, 'HELD', Date.parse('2026-12-25T04:00:00Z')), 'HELD'), supplierParts(rows, 'HELD').length] }
+    expect(said(item)).toEqual(['€80.00', '2 units held · €80.00 at stake', 1])
+    expect(said({ ...item, unitCostCents: null })).toEqual(['not priced', '2 units held · €0.00 + 1 line not priced at stake', 0])
+    expect(said(without(item, 'unitCostCents'))).toEqual([HIDDEN_WORD, '2 units held · value hidden', 0])
+  })
+  it('🔴 Close short and the problems of a delivery', () => {
+    const shipment = { id: 's', status: 'PARTIALLY_RECEIVED', currencyCode: 'EUR', exchangeRate: null, items: [{ id: 'l', sku: 'A', product: null, quantityExpected: 10, quantityReceived: 8, unitCostCents: 4000, discrepancies: [] }], discrepancies: [{ id: 'd', status: 'REPORTED', reasonCode: 'SHORT_SHIP', costImpactCents: -8000, reportedAt: '2026-12-25T03:00:00Z' }] }
+    const said = (one: unknown) => { const plan = closePlanOf(one as WindowShipment); return [plan.lines[0].unit.main, totalWords(plan), problemsSummary(one as WindowShipment).atStakeCents] }
+    expect(said(shipment)).toEqual(['€40.00', '€80.00', 8000])
+    expect(said(without(shipment, 'unitCostCents', 'costImpactCents'))).toEqual([HIDDEN_WORD, HIDDEN_WORD, NaN])
+  })
+  it('the spend of a supplier', () => {
+    const answer = { supplierId: 'v', supplierName: 'Test supplier', spend: { totalCents: 100, eurCents: 100, currencyCode: 'EUR', poCount: 1, unconverted: [] } } as unknown as ScorecardAnswer
+    expect([scorecardRow(answer, 0).spend, scorecardRow(without(answer, 'totalCents', 'eurCents'), 0).spend, scorecardRow({ ...answer, spend: undefined }, 0).spend]).toEqual(['€1.00', HIDDEN_WORD, '—'])
   })
   it('the unit cost of a line', () => {
     expect([costOf({ unitCostCents: undefined }, { currencyCode: 'EUR', exchangeRate: null }).main, costOf({ unitCostCents: null }, { currencyCode: 'EUR', exchangeRate: null }).main]).toEqual([HIDDEN_WORD, 'No cost'])

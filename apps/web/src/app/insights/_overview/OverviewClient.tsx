@@ -13,7 +13,7 @@ import { tabPath } from '../_lib/api'
 import { askedFor, versusWords } from '../_lib/choice'
 import { changeTone, lookTarget } from '../_lib/model'
 import { useAnswer } from '../_lib/useAnswer'
-import { count, euros, euros0, noRateWhy, NOT_KNOWN, ownMoney, pct, plural, px, rangeWords, roomFor, signed, tileEuros } from '../_lib/words'
+import { count, euros, euros0, NO_RATE, noRateWhy, NOT_KNOWN, ownMoney, pct, plural, px, rangeWords, roomFor, signed, tileEuros } from '../_lib/words'
 import { About } from '../_parts/About'
 import { InsightsPage } from '../_parts/InsightsPage'
 import { Box, Change, Euros, ProductLine, productHref, Unknown } from '../_parts/parts'
@@ -84,7 +84,8 @@ function marketRoom(o: OverviewAnswer) {
   const room = { market: 96, sales: roomFor([...own, all], 82, 12), change: roomFor([versusWords(o.period.compare), ...[...o.markets.map((m) => m.change), o.tiles.sales.change].map((v) => signed(v ?? 0))], 62, 12), orders: roomFor([...o.markets.map((m) => count(m.orders)), count(o.tiles.orders.now ?? 0)], 56, 12), profit: roomFor([...o.markets.map((m) => euros(m.profit ?? 0)), euros(o.tiles.profit?.now ?? 0)], 78, 12), margin: 56 }
   // 30 = the edges of the box. On a wide window foreign money also says its euros ("= €447.82").
   const box0 = 30 + room.market + room.sales + (o.period.compare ? room.change : 0) + room.orders + (o.money ? room.profit + room.margin : 0)
-  return { ...room, box: box0 + (o.markets.some((m) => m.own) ? roomFor(o.markets.filter((m) => m.own).map((m) => `= ${euros(m.sales)}`), 0, 12) : 0) }
+  const back = o.markets.some((m) => m.own) ? roomFor(o.markets.filter((m) => m.own).map((m) => (m.noRate ? NO_RATE : `= ${euros(m.sales)}`)), 0, 12) : 0
+  return { ...room, back, box: box0 + back }
 }
 
 function Markets({ o, narrow }: { o: OverviewAnswer; narrow: boolean }) {
@@ -98,7 +99,7 @@ function Markets({ o, narrow }: { o: OverviewAnswer; narrow: boolean }) {
   const cols: Col[] = [
     { head: 'Market', width: narrow ? undefined : px(room.market), align: 'left', cell: (m) => (m.market === 'UK' || letters ? m.market : m.name), all: noRate ? <span title="Money without an exchange rate is not in this sum">All with a rate, in euro</span> : 'All, in euro' },
     { head: 'Sales', width: px(room.sales), align: 'right', cell: (m) => num(m.own ? <span title={m.noRate ? noRateWhy(m.noRate) : `= ${euros(m.sales)}`}>{ownMoney(m.own.cents, m.own.currency)}</span> : <Euros cents={m.sales} noRate={m.noRate} />), all: tiles.sales.now === null ? <Unknown why="Nexus has no exchange rate for this money" /> : num(euros(tiles.sales.now)) },
-    ...(narrow ? [] : [{ head: '', align: 'left' as const, cell: (m: MarketRow) => (m.own ? <span className={f.small}>{m.noRate ? '' : '= '}<Euros cents={m.sales} noRate={m.noRate} /></span> : ''), all: '' }]),
+    ...(narrow ? [] : [{ head: '', width: px(room.back), align: 'left' as const, cell: (m: MarketRow) => (m.own ? <span className={f.small}>{m.noRate ? '' : '= '}<Euros cents={m.sales} noRate={m.noRate} /></span> : ''), all: '' }]),
     ...(narrow || !compare ? [] : [{ head: versusWords(o.period.compare), width: px(room.change), align: 'right' as const, cell: (m: MarketRow) => (m.noRate ? '' : <Change value={m.change} />), all: <Change value={tiles.sales.change} /> }]),
     ...(narrow && money ? [] : [{ head: 'Orders', width: px(room.orders), align: 'right' as const, cell: (m: MarketRow) => num(count(m.orders)), all: num(count(tiles.orders.now ?? 0)) }]),
     ...(money ? [{ head: 'Profit', width: px(room.profit), align: 'right' as const, cell: (m: MarketRow) => (m.noRate ? <Euros cents={0} noRate={m.noRate} /> : known(m.profit, euros)), all: known(tiles.profit?.now, euros) }] : []),
@@ -107,7 +108,7 @@ function Markets({ o, narrow }: { o: OverviewAnswer; narrow: boolean }) {
   // Without foreign money the empty column only takes room.
   const shown = own || narrow ? cols : cols.filter((c) => c.head !== '')
   return (
-    <SummaryTable label="Sales by market" columns={shown.map((c) => c.head)} widths={shown.map((c) => (own ? c.width : c.head === 'Market' ? undefined : c.width))} align={shown.map((c) => c.align)}
+    <SummaryTable label="Sales by market" columns={shown.map((c) => c.head)} widths={shown.map((c) => (c.head === 'Market' ? undefined : c.width))} align={shown.map((c) => c.align)}
       rows={[...o.markets.map((m) => ({ id: m.market, cells: shown.map((c, i) => <span key={i}>{c.cell(m)}</span>) })), { id: 'all', tone: 'total' as const, cells: shown.map((c, i) => <span key={i}>{c.all}</span>) }]} />
   )
 }

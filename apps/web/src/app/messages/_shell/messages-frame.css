@@ -5,7 +5,7 @@
  * you are. `--messages-keyboard` = the height of a phone's keyboard, so the write box stays above it.
  */
 #main-content:has([data-messages-fill]) { display: flex; flex-direction: column; overflow: hidden; }
-#main-content:has([data-messages-fill]) > :last-child { flex: 1 1 0; min-height: 0; }
+#main-content > :last-child:has([data-messages-fill]) { flex: 1 1 0; min-height: 0; }
 .nds-area-frame:has([data-messages-fill]) { flex: 1 1 0; min-height: 0; overflow: hidden; margin-bottom: var(--messages-keyboard, 0px); }
 .nds-area-frame:has([data-messages-fill]) > .nds-area-frame-sheet { flex: 1 1 0; min-height: 0; overflow: hidden; padding: 0; }
 /* The strip keeps 4 px round its tabs for the focus ring; in the 48 px band that lifts the words off the title's line. */

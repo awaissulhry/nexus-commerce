@@ -34,7 +34,7 @@ export function ErrorsSyncTab() {
 
   return (
     <TooltipPortalProvider>
-      <div className={styles.page}>
+      <div className={styles.page} data-scrolls-with-head="">
         <ReadinessPanel />
         <ErrorsSyncConsole key={JSON.stringify([coordinate, accountId, listingId, locale])} productId={product.id}
           channel={coordinate?.channel ?? null} marketplace={coordinate?.marketplace} accountId={coordinate ? accountId : undefined} listingId={coordinate ? listingId : undefined}

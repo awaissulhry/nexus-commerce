@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
-import { ArrowLeft, ArrowRight, Columns2, FileArchive, Hand, Images, Maximize2, Redo2, Star, Trash2, Undo2, Upload, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Columns2, CopyPlus, Download, FileArchive, Hand, Images, Maximize2, MoreHorizontal, Redo2, Star, Trash2, Undo2, Upload, X } from 'lucide-react'
 import type { MediaOp, MediaSetRef } from '@nexus/shared/media-plan'
 
 import { Banner, Drawer, FileDropzone, Listbox, Menu, useNarrow, useToast, type MenuItemDef } from '@/design-system/components'
@@ -285,14 +285,24 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
     <ToolbarButton className={touch.finger} icon={<Redo2 size={15} />} label={plan.redoLabel ? `Redo: ${plan.redoLabel}` : 'Redo'} shortcut="Ctrl+Shift+Z" disabled={!plan.canRedo} onClick={plan.redo} />
   </span>
   const more = <>
-    <Button size="sm" variant="secondary" touch={narrow} heldReason={lines.length < 3 ? 'There is only one place to look at.' : null} onClick={() => setWin('compare')}><Columns2 size={14} aria-hidden />Compare</Button>
-    {amazon && <Button size="sm" variant="secondary" touch={narrow} onClick={() => zip.open(line.at.market)}><FileArchive size={14} aria-hidden />Export ZIP{zip.about ? ` · ${zip.about}` : ''}</Button>}
+    <Button size="sm" variant="secondary" heldReason={lines.length < 3 ? 'There is only one place to look at.' : null} onClick={() => setWin('compare')}><Columns2 size={14} aria-hidden />Compare</Button>
+    {amazon && <Button size="sm" variant="secondary" onClick={() => zip.open(line.at.market)}><FileArchive size={14} aria-hidden />Export ZIP{zip.about ? ` · ${zip.about}` : ''}</Button>}
   </>
+  // A phone: what is not needed every day stands behind one button, so the photos come first.
+  const phoneMenu: MenuItemDef[] = [
+    { id: 'compare', label: 'Compare the places', icon: <Columns2 size={14} aria-hidden />, disabled: lines.length < 3, description: lines.length < 3 ? 'There is only one place to look at.' : undefined, onSelect: () => setWin('compare') },
+    ...(amazon ? [{ id: 'zip', label: `Export ZIP for Amazon${zip.about ? ` · ${zip.about}` : ''}`, icon: <FileArchive size={14} aria-hidden />, onSelect: () => zip.open(line.at.market) }] : []),
+    { id: 'bring', label: 'Bring in live photos', icon: <Download size={14} aria-hidden />, disabled: !!bringHeld, description: bringHeld ?? undefined, onSelect: startBring },
+    { id: 'before-copy', separator: true },
+    ...(d && !editHeld ? copyMenu : [{ id: 'copy', label: 'Copy photos from a place', icon: <CopyPlus size={14} aria-hidden />, disabled: true, description: editHeld ?? 'Pick a place first: every place starts from the Shared photos.' }]),
+  ]
   const uploadLabel = moving ? `Upload · ${items.length - moving} of ${items.length}` : waiting + stopped ? `Upload · ${waiting + stopped}` : 'Upload'
   const apart = d ? [] : lines.filter(l => l.d?.targetable && !l.at.market && read.layers.some(layer => layer.key === l.d!.key)).map(l => l.title)
   const note = placeNote(line, place, places.error, apart), choice = lines.map(l => ({ value: l.id, label: l.title, trailing: l.state?.words, ...(l.mark !== null ? { leading: <AliasMark position={l.mark} /> } : {}) }))
   const pickLine = (id: string) => { const next = lines.find(l => l.id === id); if (next) pick(next) }
   const market = d?.channel === 'AMAZON' && d.markets.length ? line.at.market ?? (d.markets.includes(zip.market ?? '') ? zip.market! : d.markets[0]) : null
+  // A phone shows the photos first: only what went wrong stands above them.
+  const phoneNote = narrow && (note.strong || note.text) ? <p className={s.phoneNote}>{note.strong && <b>{note.strong} </b>}{note.text}</p> : null, noteFirst = note.pill?.tone === 'danger'
   const alerts = d?.targetable && !d.accountActive ? <Banner tone="warning" title="This account is paused">You can set its photos. Connect the account again to publish them.</Banner> : null
   const uploads = [
     stopped > 0 && !moving && win !== 'upload' && <Banner key="stopped" tone="warning" title={`${stopped} photo${stopped === 1 ? '' : 's'} did not come in`} action={<Button className={touch.finger} size="sm" variant="secondary" onClick={() => openUpload()}>Look</Button>}>The upload window says why. You can try again there, or leave {stopped === 1 ? 'it' : 'them'} out.</Banner>,
@@ -326,11 +336,11 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
     {(!wide || room) && <Drawer open={drawer && !room} onClose={() => setDrawer(false)} title={`Library · ${read.library.length}`} width="min(390px, 100vw)"><div className={s.libPhone}>{library}</div></Drawer>}
   </>
 
-  if (room) return <div ref={box} className={page.page}><div className={s.shell} data-narrow={narrow || undefined} onDragOver={onDragOver} onDrop={event => { if (!hasFiles(event)) return; event.preventDefault(); setDropping(false); filesToLibrary([...event.dataTransfer.files]) }}>
+  if (room) return <div ref={box} className={page.page} data-scrolls-with-head=""><div className={s.shell} data-narrow={narrow || undefined} onDragOver={onDragOver} onDrop={event => { if (!hasFiles(event)) return; event.preventDefault(); setDropping(false); filesToLibrary([...event.dataTransfer.files]) }}>
     <LibraryRoom read={read} facts={facts} lines={lines} held={editHeld} narrow={narrow} onBack={ids => { setRoom(false); if (ids) { setPicked(ids); if (!wide) setDrawer(true) } }} onOpen={setPhotoId} onDelete={removePhotos} onReplace={replacePhoto} onPair={(a, b) => setPair({ a, b })} onFiles={filesToLibrary} onNexus={() => setWin('nexus')} onScene={() => setWin('scene')} onVideos={() => setWin('videos')} news={foot} />
   </div>{windows}</div>
 
-  return <div ref={box} className={page.page} tabIndex={-1} data-dropping={dropping || undefined} onDragOver={onDragOver} onDrop={onDrop}>
+  return <div ref={box} className={page.page} data-scrolls-with-head="" tabIndex={-1} data-dropping={dropping || undefined} onDragOver={onDragOver} onDrop={onDrop}>
     <div className={s.shell} data-narrow={narrow || undefined}>
       {narrow ? <div className={s.phoneTop} role="toolbar" aria-label="Photo tools">
         <div><Listbox size="md" width="100%" className={s.bigPick} ariaLabel="Place" value={line.id} onChange={pickLine} options={choice} /><PlaceNote short note={note} onAct={act} /></div>
@@ -351,11 +361,12 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
               {market && <SegmentedControl size="sm" ariaLabel="Photos for" value={line.at.market ? 'one' : 'all'} onChange={v => pickLine(placeId({ key: d!.key, market: v === 'all' ? null : market }))} options={[{ value: 'all', label: 'All markets' }, { value: 'one', label: `Only ${market}` }]} />}
               <PlaceNote note={note} onAct={act} />
             </div>}
-            {narrow && (note.strong || note.text) && <p className={s.phoneNote}>{note.strong && <b>{note.strong} </b>}{note.text}</p>}
+            {noteFirst && phoneNote}
             {!read.library.length && !editHeld && <div className={s.banners}><FileDropzone multiple onFiles={files => { openUpload(); addFiles(files) }} hint="Drop all photos of this product here. Names like “black_1.jpg” find their slots by themselves." /></div>}
             <SlotBoard read={read} board={board} sku={sku} allSkus={allSkus} narrow={narrow} carry={carry} coming={coming} onCarry={setCarry} onAllSkus={setAllSkus} onSku={setOpenSku} onOpen={setPhotoId} onPut={putPhotos} onRemove={takeOut} onReset={reset} onFiles={filesTo} menuOf={menuOf} swatchMenu={swatchMenu} onDragging={plan.hold}
               onSwatch={(value, drop) => { if (editHeld) toast(editHeld, 'info'); else if (drop.files) swatchFiles(value, drop.files); else if (drop.ids) setSwatch(value, drop.ids[0]) }} />
-            {narrow && <div className={s.phoneMore}>{varyBy}{more}<Menu items={copyMenu} touch label="Copy from a place" triggerProps={{ className: `nds-btn sm ${s.pressed}` }} /><Button size="sm" variant="secondary" touch heldReason={bringHeld} onClick={startBring}>Bring in live photos</Button></div>}
+            {!noteFirst && phoneNote}
+            {narrow && <div className={s.phoneMore}>{varyBy}<Menu items={phoneMenu} touch align="right" label={<><MoreHorizontal size={15} aria-hidden />More</>} triggerProps={{ className: `nds-btn sm ${touch.finger}`, 'aria-label': 'More for these photos' }} /></div>}
             <BelowBoard narrow={narrow} read={read} line={line} board={board} at={at} place={place} failure={places.failure(line.at)} tab={tab} onTab={setBelow} publishing={publishing} onOpen={id => setPhotoId(photoOf(read, id)?.id ?? null)} onReadAgain={() => readNow(line)}
               onRetry={(runId, lineIds) => { if (publishHeld) { toast(publishHeld, 'info'); return } void publishing.retry(runId, lineIds).then(() => setWin('publish'), (e: Error) => actions.refuse(e.message)) }}
               onShopify={next => setTab(next, 'SHOPIFY')} onSheet={() => setTab('sheet', d?.channel ?? MASTER_SCOPE)} />

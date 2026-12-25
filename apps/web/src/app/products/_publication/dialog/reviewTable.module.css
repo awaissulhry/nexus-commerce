@@ -2,8 +2,6 @@
    the words inside a cell: values WRAP whole (audit D6), nothing is cut, and a row that sends nothing reads quieter. */
 .table { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
 .lines { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nds-space-4); white-space: normal; overflow-wrap: anywhere; min-width: 0; }
-/* New rows are 43 px high until the grid has measured their words: for that moment the words of one row lay over the next. */
-.table :global(.ag-row) { overflow: clip; }
 /* A tag in a narrow cell wraps rather than being cut. */
 .lines :global(.nds-tag) { white-space: normal; max-width: 100%; }
 .what { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }

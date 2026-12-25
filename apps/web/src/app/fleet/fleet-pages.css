@@ -685,3 +685,8 @@
 @media (max-width: 980px) {
   .acr-pg-plangrid { grid-template-columns: 1fr; gap: 16px; }
 }
+
+/* On a phone the head of a card (its title, a switch, a state, Refresh) breaks into lines; before, Refresh stood outside the screen. */
+@media (max-width: 760px) {
+  .fleet-surface .acr-fl-head, .fleet-surface .acr-fl-headright { flex-wrap: wrap; }
+}

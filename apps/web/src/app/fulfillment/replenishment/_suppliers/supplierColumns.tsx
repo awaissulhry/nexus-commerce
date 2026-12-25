@@ -5,7 +5,8 @@ import type { MutableRefObject, ReactNode } from 'react'
 import { actionsColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Pill } from '@/design-system/primitives'
 import { Thumbs, TwoLines } from '../_buying/cells'
-import { amount, daysFromToday, inEuroWords, LANGUAGES, plural, relativeDay, sideBySide, type Tone } from '../_buying/buyingWords'
+import { withLock } from '@/app/_shared/hidden/Hidden'
+import { amount, daysFromToday, HIDDEN_WHY, inEuroWords, LANGUAGES, plural, relativeDay, sideBySide, type Tone } from '../_buying/buyingWords'
 import type { SupplierRow } from '../_buying/types'
 import { csvField } from './csvField'
 import type { SupplierSort, SuppliersState, SupplierTab } from './suppliersParams'
@@ -44,7 +45,7 @@ export function supplierColumns(verbs: MutableRefObject<SupplierVerbs>): ColDef<
     col('spend', 'Spend 12 mo.', 112, (r) => <Spend r={r} />, { type: 'rightAligned' }),
     col('open', 'Open orders', 114, (r) => <span className={`${s.stack} ${s.right}`}><b>{r.openOrders.count}</b><span className={`${s.sub} ${r.openOrders.late ? s.bad : ''}`}>{r.openOrders.count ? `${sideBySide(r.openOrders.byCurrency, 'whole')}${r.openOrders.late ? ' · late' : ''}` : 'none'}</span></span>, { type: 'rightAligned' }),
     col('products', 'Products', 116, (r) => (r.productCount ? <Thumbs products={r.products} count={r.productCount} max={2} /> : <span className={s.sub}>None yet</span>)),
-    col('minimum', 'Minimum', 94, (r) => (r.minOrderCents == null ? <span className={s.muted}>{amount(r.minOrderCents)}</span> : amount(r.minOrderCents, r.currency, 'whole')), { type: 'rightAligned' }),
+    col('minimum', 'Minimum', 94, (r) => (r.minOrderCents == null ? <span className={s.muted}>{withLock(amount(r.minOrderCents), HIDDEN_WHY)}</span> : amount(r.minOrderCents, r.currency, 'whole')), { type: 'rightAligned' }),
     col('follow', 'Follow-up', 150, (r) => <Follow f={r.followUp} />, { flex: 1 }),
     col('state', 'State', 104, (r) => <SupplierState state={r.state} />),
     { ...actionsColumn<SupplierRow>({ primary: [

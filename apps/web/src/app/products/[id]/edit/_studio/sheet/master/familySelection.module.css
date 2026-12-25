@@ -1,11 +1,8 @@
-/* The selection bar has two forms of the quiet verbs: a button each, or one menu when they do not fit on the line. The bar measures
-   itself and says which (`GridSelectionActions`, data-fit). */
+/* The quiet verbs of the ticked rows: a button each on a wide screen, one menu below it. With a button each the bar was wider than a
+   1280 px page: it got a scroll bar of its own, pushed the sheet down and the "…" out of sight; on a phone they took two lines. */
 .verbs { display: contents; }
 .menu.menu { display: none; }
-:global(.nds-grid-selbar[data-fit~='icons']) .verbs { display: none; }
-:global(.nds-grid-selbar[data-fit~='icons']) .menu.menu { display: inline-flex; }
-/* A phone: the two family verbs took two lines of their own above the sheet. */
-@media (max-width: 760px) {
+@media (max-width: 1535px) {
   .verbs { display: none; }
   .menu.menu { display: inline-flex; }
 }

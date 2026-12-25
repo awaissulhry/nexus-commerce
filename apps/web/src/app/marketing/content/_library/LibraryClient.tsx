@@ -77,6 +77,8 @@ export function LibraryClient() {
     const onKey = (event: KeyboardEvent) => {
       const t = event.target as HTMLElement | null
       if (event.metaKey || event.ctrlKey || event.altKey || document.querySelector('[aria-modal="true"]')) return
+      // Esc in a field of the open file belongs to the field: it saves or takes back, and the file stays open.
+      if (event.key === 'Escape' && t?.matches?.('textarea, input:not([type="checkbox"]):not([type="search"])')) return
       if (event.key === 'Escape') { if (picked.length) setPicked([]); else setFile(null); return }
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return
       if (event.key === '/') { event.preventDefault(); search.current?.focus() } else if (event.key === 'u') { event.preventDefault(); setOpen({ what: 'upload' }) } else if (event.key === 'f') setWide(w => !w); else if (event.key === 'g') setView('grid'); else if (event.key === 'l') setView('list')

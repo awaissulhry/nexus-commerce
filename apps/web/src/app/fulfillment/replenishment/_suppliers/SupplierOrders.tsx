@@ -5,7 +5,8 @@ import { Banner, EmptyState, SummaryTable } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { ORDERS_API } from '../_buying/api'
-import { amount, inEuroWords, longDay, plural, shortDay } from '../_buying/buyingWords'
+import { withLock } from '@/app/_shared/hidden/Hidden'
+import { amount, HIDDEN_WHY, inEuroWords, longDay, plural, shortDay } from '../_buying/buyingWords'
 import { StatePill, Thumbs } from '../_buying/cells'
 import type { Board } from '../_buying/types'
 import { PO_PAGE } from '../_orders/ordersParams'
@@ -21,7 +22,7 @@ export function SupplierOrders({ id, name, narrow, onPo }: { id: string; name: s
     <>
       <SummaryTable label={`Orders to ${name}`} density="roomy" stackOnPhone columns={['Order', 'State', 'Products', 'Pieces', 'Total', 'Sent', 'Due', '']} align={[undefined, undefined, undefined, 'right', 'right', undefined, undefined, 'right']} widths={['12%', '17%', '12%', '8%', '17%', '10%', '15%', '9%']}
         rows={list.map((o) => ({ id: o.id, cells: [
-          <b key="i">{o.number}</b>, <StatePill key="s" o={o} />, <Thumbs key="t" products={o.products} count={o.productCount} />, o.pieces, <span key="m">{amount(o.totalCents, o.currency)} {o.currency !== 'EUR' && <span className={s.sub}>{inEuroWords(o.euroCents, o.currency)}</span>}</span>,
+          <b key="i">{o.number}</b>, <StatePill key="s" o={o} />, <Thumbs key="t" products={o.products} count={o.productCount} />, o.pieces, <span key="m">{withLock(amount(o.totalCents, o.currency), HIDDEN_WHY)} {o.currency !== 'EUR' && <span className={s.sub}>{inEuroWords(o.euroCents, o.currency)}</span>}</span>,
           o.sentAt ? shortDay(o.sentAt) : 'Not sent', o.due.lateDays ? <span key="d" className={s.bad}>{longDay(o.due.date)} · {plural(o.due.lateDays, 'day')} late</span> : longDay(o.due.date), <Button key="b" size="sm" touch={narrow} aria-label={`Open ${o.number}`} onClick={() => onPo(o.id)}>Open</Button>,
         ] }))} />
       {read.data.total > list.length && <span className={s.sub}>The newest {list.length} of {read.data.total}. <Link href={`${PO_PAGE}?view=all&supplier=${id}`}>See all in Purchase orders</Link></span>}

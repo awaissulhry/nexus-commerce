@@ -75,6 +75,8 @@ export function TypedWords() {
       row.textContent = lostWords(kind, by)
       dialog.append(row)
       line = { dialog, row }
+      // The row takes its height from the body: the field with the focus stays in sight.
+      if (document.activeElement && dialog.contains(document.activeElement)) document.activeElement.scrollIntoView({ block: 'nearest' })
       return true
     }
 

@@ -18,6 +18,7 @@ import { Banner, Field, Modal, Thumbnail, useNarrow } from '@/design-system/comp
 import { Button, Input, Select, Skeleton } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import Link from '@/lib/workspaces/Link'
+import { Hidden, withLock } from '../../../_shared/hidden/Hidden'
 import { centsWords } from '../../_lib/money'
 import { answerWords } from '../../_lib/readErrorWords'
 import { INBOUND_ROOT } from '../_lib/inboundRoutes'
@@ -162,8 +163,8 @@ export function CloseShortDialog({ shipmentId, name, onClose, onClosed, onStart,
                     </span>
                     <span role="cell" className={s.right}>{l.received} of {l.expected}</span>
                     <span role="cell" className={`${s.right} ${s.strong}`}>−{l.short}</span>
-                    <span role="cell" className={`${s.right} ${s.unitCol}`}>{l.unit.main}{l.unit.original && <span className={s.muted}> {l.unit.original}</span>}</span>
-                    <span role="cell" className={s.right}>{l.atStakeCents == null ? <span className={s.muted}>not priced</span> : centsWords(l.atStakeCents, 'EUR')}</span>
+                    <span role="cell" className={`${s.right} ${s.unitCol}`}>{withLock(l.unit.main)}{l.unit.original && <span className={s.muted}> {l.unit.original}</span>}</span>
+                    <span role="cell" className={s.right}>{l.atStakeCents == null ? <span className={s.muted}>not priced</span> : Number.isNaN(l.atStakeCents) ? <Hidden /> : centsWords(l.atStakeCents, 'EUR')}</span>
                   </div>
                 ))}
                 <div role="row" className={`${s.tr} ${s.total}`}>
@@ -171,7 +172,7 @@ export function CloseShortDialog({ shipmentId, name, onClose, onClosed, onStart,
                   <span role="cell" />
                   <span role="cell" className={s.right}>−{plan.shortUnits}</span>
                   <span role="cell" className={s.unitCol} />
-                  <span role="cell" className={s.right}>{totalWords(plan)}</span>
+                  <span role="cell" className={s.right}>{withLock(totalWords(plan))}</span>
                 </div>
               </div>
             )}

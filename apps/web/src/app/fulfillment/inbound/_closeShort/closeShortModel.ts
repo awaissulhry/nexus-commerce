@@ -8,6 +8,7 @@
  * units on each PO line, files ONE Short shipped problem per short line (a line that has one keeps it) and closes the
  * shipment. Pure here: what the dialog says before the tap and the body it sends.
  */
+import { HIDDEN_WORD, isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { centsWords } from '../../_lib/money'
 import { shipmentTitle } from '../_arrivals/arrivalsModel'
 import type { ArrivalRow } from '../_arrivals/arrivalsModel'
@@ -41,7 +42,7 @@ export interface ShortLine {
   short: number
   /** "€42.50" + "($46.15)" — the unit cost, euro first. */
   unit: { main: string; original: string | null }
-  /** "€85.00" — short × unit cost in euros; null when the line has no cost or the shipment no rate. */
+  /** "€85.00" — short × unit cost in euros; null when the line has no cost or the shipment no rate; NaN when it is kept back. */
   atStakeCents: number | null
   /** The line already has a Short shipped problem: kept, not doubled. */
   hasProblem: boolean
@@ -106,10 +107,11 @@ export function closePlanOf(s: WindowShipment): ClosePlan {
   const lines: ShortLine[] = items.filter((l) => l.quantityExpected > l.quantityReceived).map((l) => {
     const short = l.quantityExpected - l.quantityReceived
     const own = l.unitCostCents == null ? null : l.unitCostCents * short
+    const hidden = isHidden(l.unitCostCents)
     return {
       id: l.id, sku: l.sku, title: lineTitle(l), variant: l.product?.variant ?? null, received: l.quantityReceived, expected: l.quantityExpected, short,
-      unit: moneyPair(l.unitCostCents ?? null, s),
-      atStakeCents: own == null ? null : toEuroCents(own, s),
+      unit: hidden ? { main: HIDDEN_WORD, original: null } : moneyPair(l.unitCostCents ?? null, s),
+      atStakeCents: hidden ? NaN : own == null ? null : toEuroCents(own, s),
       hasProblem: (l.discrepancies ?? []).some((d) => d.reasonCode === 'SHORT_SHIP'),
     }
   })
@@ -163,6 +165,7 @@ export function whatHappens(p: ClosePlan): string[] {
 }
 
 export function totalWords(p: ClosePlan): string {
+  if (Number.isNaN(p.atStakeCents)) return HIDDEN_WORD
   const money = centsWords(p.atStakeCents, 'EUR')
   return p.unpriced ? `${money} + ${plural(p.unpriced, 'line')} not priced` : money
 }

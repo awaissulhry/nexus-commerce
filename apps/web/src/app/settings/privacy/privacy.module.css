@@ -7,3 +7,5 @@
 .verbs { display: flex; flex: none; gap: var(--nds-space-6); }
 .nothing { display: flex; flex-direction: column; gap: var(--nds-space-2); }
 @media (max-width: 1000px) { .two { grid-template-columns: minmax(0, 1fr); } }
+/* On a phone the words take the whole line and the days stand under them: beside the box they were a strip of one word a line. */
+@media (max-width: 760px) { .keep { grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-6); } }

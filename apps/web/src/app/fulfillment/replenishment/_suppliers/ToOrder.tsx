@@ -7,7 +7,8 @@ import { StageBar } from '@/design-system/charts/stage-bar'
 import { EmptyState, Thumbnail } from '@/design-system/components'
 import { csvFileName, downloadCsv, GridDensityProvider } from '@/design-system/grid'
 import { Button, Pill } from '@/design-system/primitives'
-import { amount, inEuroWords, plural, sideBySide, toEuro } from '../_buying/buyingWords'
+import { withLock } from '@/app/_shared/hidden/Hidden'
+import { amount, HIDDEN_WHY, inEuroWords, plural, sideBySide, toEuro } from '../_buying/buyingWords'
 import { totalOf, rowTotal } from '../_buying/sizeModel'
 import type { Plan } from '../_buying/types'
 import { LEVEL_WORDS } from '../_suggestions/supplyModel'
@@ -35,7 +36,7 @@ export function ToOrder({ plan, urgent, late, fills, narrow, held, onOrder, onTo
       <div className={s.above}>
         <section className={narrow ? `${s.bar} ${t.valuePhone}` : s.bar} aria-label="Value to order"><div className={s.grow}>
           {known ? <StageBar title="Value to order" label="Value to order in euro" size="sm" variant="share" summary={`${sideBySide(bands.map((b) => ({ currency: b.block.currency, cents: totalOf(b.block.rows) })))}${bands.some((b) => b.block.currency !== 'EUR') ? ' · in euro below' : ''}`} segments={euro.map((e) => ({ id: e.id, label: e.label, value: Math.round((e.cents as number) / 100) }))} />
-            : <span><b>Value to order</b> {sideBySide(bands.map((b) => ({ currency: b.block.currency, cents: totalOf(b.block.rows) })))}</span>}
+            : <span><b>Value to order</b> {withLock(sideBySide(bands.map((b) => ({ currency: b.block.currency, cents: totalOf(b.block.rows) }))), HIDDEN_WHY)}</span>}
         </div></section>
         <div role="table" aria-label="To order, by supplier" className={narrow ? `${t.table} ${t.phone}` : t.table}>
           <div role="row" className={`${t.row} ${t.head}`}>{HEADS.map((h, i) => <span role="columnheader" key={h || 'do'} className={i > 1 && i < 8 ? t.num : undefined}>{h}</span>)}</div>
@@ -70,7 +71,7 @@ function Band({ b, plan, late, fill, narrow, held, onOrder, onTopUp, onOpen }: {
           {fill?.topUp && <Button size="sm" touch={narrow} heldReason={held} onClick={() => onTopUp(x.id)}><Container size={13} aria-hidden /> {fill.topUp}</Button>}
         </span>
         <span role="cell" data-label="Order" className={t.num}><b>{b.pieces}</b></span>
-        <span role="cell" data-label="Value" className={t.num} title={inEuroWords(toEuro(total, b.block.currency, plan.rates), b.block.currency)}><b>{amount(total, b.block.currency)}</b></span>
+        <span role="cell" data-label="Value" className={t.num} title={inEuroWords(toEuro(total, b.block.currency, plan.rates), b.block.currency)}><b>{withLock(amount(total, b.block.currency), HIDDEN_WHY)}</b></span>
         <span role="cell" data-label="Order by" className={by.tone === 'bad' ? s.bad : by.tone === 'warn' ? s.warn : undefined}>{by.words}</span>
         <span role="cell" className={t.do}><Button variant="primary" size="sm" touch={narrow} heldReason={held ?? (x.active ? null : 'This supplier is paused')} aria-label={`Order ${b.pieces} pieces from ${x.name}`} onClick={() => onOrder(x.id)}>Order · {b.pieces.toLocaleString('en-GB')}</Button></span>
       </div>
@@ -80,7 +81,7 @@ function Band({ b, plan, late, fill, narrow, held, onOrder, onTopUp, onOpen }: {
           <span role="cell"><span className={s.row}>{r.level ? <Pill size="sm" dot tone={TONE[r.level] ?? 'neutral'}>{LEVEL_WORDS[r.level]}</Pill> : <span className={s.muted}>Not known</span>}<span className={s.sub}>{r.level ? r.levelSizes : ''}</span></span></span>
           <span role="cell" data-label="Sold 30 d" className={t.num}>{r.sold}</span><span role="cell" data-label="In stock" className={t.num}>{r.here}</span><span role="cell" data-label="On the way" className={t.num}>{r.way}</span>
           <span role="cell" data-label="Lasts" className={t.num}>{r.lasts == null ? 'no sales' : r.lasts > 365 ? '> 1 year' : plural(r.lasts, 'day')}</span><span role="cell" data-label="Order" className={t.num}>{r.pieces}</span>
-          <span role="cell" data-label="Value" className={t.num}>{amount(rowTotal(r.row), b.block.currency)}</span><span role="cell" className={t.gone}>{byWords(r.byDays).words}</span><span role="cell" className={t.gone} />
+          <span role="cell" data-label="Value" className={t.num}>{withLock(amount(rowTotal(r.row), b.block.currency), HIDDEN_WHY)}</span><span role="cell" className={t.gone}>{byWords(r.byDays).words}</span><span role="cell" className={t.gone} />
         </div>
       ))}
     </div>

@@ -64,14 +64,14 @@ export function FilePanel({ id, read, narrow, turn, onClose, onOpen, onChanged, 
 
       {photo && <>
         <h3>Alt text {missing.length ? <Pill tone="warning" dot>{missing.length} missing</Pill> : <Pill tone="success" dot>Complete</Pill>}<span className={s.grow} />{missing.length > 0 && <Button className={touch.finger} size="xs" variant="quiet" heldReason={read?.ai.altText ?? null} onClick={onAlt}><Sparkles size={12} aria-hidden />Write them</Button>}</h3>
-        <div className={s.alts}>{languages.map(l => <div className={s.altLine} key={l}><Tag>{l.toUpperCase()}</Tag><Input size="sm" lang={l} aria-label={`Alt text in ${languageName(l)}`} placeholder={file.altOne && !file.alt[l] ? file.altOne : 'No text yet'} value={alt[l] ?? ''} onChange={e => setAlt(a => ({ ...a, [l]: e.target.value }))} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }}
+        <div className={s.alts}>{languages.map(l => <div className={s.altLine} key={l}><Tag>{l.toUpperCase()}</Tag><Input size="sm" lang={l} aria-label={`Alt text in ${languageName(l)}`} placeholder={file.altOne && !file.alt[l] ? file.altOne : 'No text yet'} value={alt[l] ?? ''} onChange={e => setAlt(a => ({ ...a, [l]: e.target.value }))} onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur() }}
           onBlur={() => { const next = (alt[l] ?? '').trim(); if (next !== (file.alt[l] ?? '')) void save({ alt: { [l]: next || null } }, next ? `The ${languageName(l)} alt text is saved.` : `The ${languageName(l)} alt text is gone.`) }} /></div>)}</div>
         {file.altOne && missing.length > 0 && <p className={s.note}>The grey text has no language yet. It is used where a language has none.</p>}
       </>}
       {photo && file.assetId && <Sizes key={file.assetId} assetId={file.assetId} strips={file.strips} languages={languages} onFailed={onFailed} />}
     </>
   })()
-  if (narrow) return <Modal open onClose={onClose} size="detail" title={file?.label ?? 'File'}><div className={s.panelPhone}>{body}</div></Modal>
+  if (narrow) return <Modal open onClose={onClose} size="detail" title={file?.label ?? 'File'}><div className={s.panelPhone} data-keeps-words="">{body}</div></Modal>
   return <aside className={s.panel} aria-label={`About ${file?.label ?? 'the file'}`}><div className={s.panelHead}><h2 title={file?.name}>{file?.label ?? '…'}</h2><Button size="sm" variant="ghost" aria-label="Close" onClick={onClose}><X size={16} aria-hidden /></Button></div>{body}</aside>
 }
 

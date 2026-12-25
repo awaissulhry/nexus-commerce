@@ -8,10 +8,10 @@
  * What stands here is the server's own answer (`GET /orders/:id/window`): the reasons, the buttons and what holds them. The
  * shipping step of an order that waits for nothing is Outbound's (`useShipping`), and so is the tab Parcels.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Copy, ExternalLink, FileText, MapPin, MessageSquare, PauseCircle, PlayCircle, RotateCcw, Ruler, ShieldCheck, Tag as TagIcon, Undo2, XCircle, type LucideIcon } from 'lucide-react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Copy, ExternalLink, FileText, MapPin, MessageSquare, MoreHorizontal, PauseCircle, PlayCircle, RotateCcw, Ruler, ShieldCheck, Tag as TagIcon, Undo2, XCircle, type LucideIcon } from 'lucide-react'
 import { ORDER_PAYMENT_WORDS, type OrderWindowData, type WindowActionId } from '@nexus/shared/orders'
-import { Banner, useNarrow } from '@/design-system/components'
+import { Banner, Menu, useNarrow } from '@/design-system/components'
 import { NextStepHero } from '@/design-system/components/NextStepHero'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
@@ -90,6 +90,17 @@ export function OrderWindow(props: OrderWindowProps) {
   const place = ids.indexOf(id)
   const ready = !!order
   useEffect(() => { if (!ready) return; prefetchOrder(ids[place + 1]); if (place > 0) prefetchOrder(ids[place - 1]) }, [ready, ids, place])
+  // A phone reads the whole window as one page: a press on a tab brings the tabs to the top, and what is in it starts right below.
+  const top = useRef<HTMLDivElement>(null)
+  const opened = useRef(false)
+  useLayoutEffect(() => {
+    const lead = top.current, page = lead?.closest<HTMLElement>('.nds-modal')
+    if (!narrow || !ready || !lead || !page) return
+    if (!opened.current && tab === 'overview') { opened.current = true; return }
+    opened.current = true
+    page.scrollTop += lead.getBoundingClientRect().bottom - page.getBoundingClientRect().top
+  }, [narrow, ready, tab])
+
   const { clear } = acts
   useEffect(() => { setInvoice(false); clear() }, [id, clear])
 
@@ -102,6 +113,8 @@ export function OrderWindow(props: OrderWindowProps) {
   const size = narrow ? 'md' as const : 'sm' as const
   const need = order?.needs[0] ?? null
   const working = acts.busy ? 'One moment…' : null
+
+  const heldOf = (action: WindowActionId): string | null => (action === 'invoice' || action === 'write' ? null : order?.actions[action].held ?? working)
 
   const press = (action: WindowActionId) => {
     if (!row || !order) return
@@ -138,23 +151,35 @@ export function OrderWindow(props: OrderWindowProps) {
     )
   } else {
     lead = (
-      <div className={s.lead}>
-        {/* On every tab, so that no button and no tab moves under the pointer; a phone gives the chat the room. */}
-        {!(narrow && tab === 'messages') && (order.inTrash ? (
+      <div ref={top} className={s.lead}>
+        {/* On every tab, so that no button and no tab moves under the pointer. */}
+        {order.inTrash ? (
           <NextStepHero tone="warning" icon="alert" title="This order is in the trash" description="No list and no ship queue shows it." action={<Button variant="primary" touch={narrow} heldReason={has('orders.edit') ? working : 'You do not have the right for this. Ask the owner.'} onClick={() => acts.run('put_back', order.row)}>Put back</Button>} />
         ) : need ? (
           <NextStepHero tone={need.tone === 'success' ? 'neutral' : need.tone} title={need.title} description={needWords(order.needs)}
             action={need.verbs.length ? <span className={s.heroBtns}>{need.verbs.map((verb, i) => <Button key={verb.id} variant={i === 0 ? 'primary' : 'secondary'} touch={narrow} heldReason={verb.held ?? working} onClick={() => acts.press(verb, order.row)}>{verb.label}</Button>)}</span> : undefined} />
-        ) : <ShipHero order={order} shipping={shipping} narrow={narrow} />)}
-        {!(narrow && tab === 'messages') && (
-          <div className={s.acts} role="group" aria-label="What you can do with this order">
-            {shownActions(order.actions).map((action) => {
+        ) : <ShipHero order={order} shipping={shipping} narrow={narrow} />}
+        <div className={s.acts} role="group" aria-label="What you can do with this order">
+          {narrow
+            // A phone: one press for the buyer, the others in one menu with the reason under each grey one. Eight buttons took half the screen.
+            ? (
+              <>
+                <Button size={size} touch onClick={() => press('write')}><MessageSquare size={14} aria-hidden />{ACTION_WORDS.write}</Button>
+                <Menu
+                  touch label={<><MoreHorizontal size={14} aria-hidden /> More</>} triggerProps={{ 'aria-label': 'More to do with this order' }}
+                  items={shownActions(order.actions).filter((action) => action !== 'write').map((action) => {
+                    const Icon = ICON[action], held = heldOf(action)
+                    return { id: action, label: ACTION_WORDS[action], icon: <Icon size={14} aria-hidden />, ...(held ? { disabled: true, description: held } : {}), onSelect: () => press(action) }
+                  })}
+                />
+              </>
+            )
+            : shownActions(order.actions).map((action) => {
               const Icon = ICON[action]
-              return <Button key={action} size={size} touch={narrow} heldReason={action === 'invoice' || action === 'write' ? null : order.actions[action].held ?? working} onClick={() => press(action)}><Icon size={14} aria-hidden />{ACTION_WORDS[action]}</Button>
+              return <Button key={action} size={size} heldReason={heldOf(action)} onClick={() => press(action)}><Icon size={14} aria-hidden />{ACTION_WORDS[action]}</Button>
             })}
-            {acts.wrong && !acts.windows && <span className={s.wrong} title={acts.wrong}>{acts.wrong}</span>}
-          </div>
-        )}
+          {acts.wrong && !acts.windows && <span className={s.wrong} title={acts.wrong}>{acts.wrong}</span>}
+        </div>
       </div>
     )
   }

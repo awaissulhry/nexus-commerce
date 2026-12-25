@@ -50,6 +50,7 @@ describe('a run in the list', () => {
 
   it('where it acted, which run a roll back puts back, and the tag under the status', () => {
     expect(runSub(run())).toBe('Shared product')
+    expect(runSub(run({ actionType: 'LISTING_BULK_ACTION' }))).toBe('Listings on the channels')
     expect(runSub(run({ channel: 'AMAZON', filters: { marketplace: 'IT' } }))).toBe('Amazon IT')
     expect(runSub(run({ actionType: 'STATUS_UPDATE' }))).toBe('Nexus status only')
     const back = run({ actionPayload: { __rollback: true, originalJobName: 'Gloves +2 €' }, isRollbackable: false })

@@ -176,7 +176,7 @@ export function rolledBackFrom(run: Pick<RunRow, 'actionPayload'>): string | nul
 /** Where a run acted: its channel (and market, when its filter names one), or the shared product. */
 export function runScope(run: Pick<RunRow, 'channel' | 'filters' | 'actionType'>): string {
   if (run.actionType === 'STATUS_UPDATE') return 'Nexus status only'
-  if (!run.channel) return 'Shared product'
+  if (!run.channel) return run.actionType === 'LISTING_BULK_ACTION' ? 'Listings on the channels' : 'Shared product'
   const market = run.filters && typeof run.filters.marketplace === 'string' ? ` ${run.filters.marketplace}` : ''
   return `${channelWords(run.channel)}${market}`
 }
