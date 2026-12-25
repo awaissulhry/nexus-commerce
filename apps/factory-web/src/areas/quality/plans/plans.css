@@ -495,3 +495,15 @@
 .fw-qp-sheet-sign p {
   margin: 0;
 }
+
+/* On a phone the rule's words take the whole width; its switch and its buttons come below them. */
+@media (max-width: 760px) {
+  .fw-qp-rule {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fw-qp-rule-side {
+    justify-content: flex-start;
+    padding-inline-start: calc(1.5em + var(--nds-space-10));
+  }
+}

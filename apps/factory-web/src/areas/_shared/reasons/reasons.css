@@ -143,8 +143,16 @@
 }
 
 .fw-reasons-look .fw-reasons-sub {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   min-width: 0;
+  white-space: normal;
+  text-align: start;
+  line-height: 1.25;
+}
+
+/* The icon and the colour in words: on two lines when the column is narrow, never cut. */
+.fw-reasons-cell > .nds-btn:has(> .fw-reasons-look) {
+  height: auto;
+  min-width: 0;
+  max-width: 100%;
+  justify-content: flex-start;
 }

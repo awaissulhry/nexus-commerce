@@ -541,3 +541,9 @@
     display: none !important;
   }
 }
+
+/* A file that did not load stands in a narrow column: what happened takes the whole width, the button comes below it. */
+.fw-wi-media-item .nds-banner-action {
+  order: 1;
+  flex-basis: 100%;
+}

@@ -222,3 +222,9 @@ p.fw-ct-hint[role='status'] {
   gap: var(--nds-space-4);
   min-width: 0;
 }
+
+/* On a phone's card a long mark says its words on two lines, inside the card. */
+.nds-cardlist-card .nds-tag:not(.is-truncated) {
+  max-width: 100%;
+  white-space: normal;
+}

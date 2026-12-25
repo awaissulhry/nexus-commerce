@@ -32,9 +32,10 @@
   gap: var(--nds-space-2);
 }
 
+/* In one row where the card is wide enough for all three; else the answers, and when they were given, go below the words. */
 .fw-qd-check {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--nds-space-6) var(--nds-space-12);
   align-items: center;
   padding: var(--nds-space-8) var(--nds-space-6);
@@ -47,14 +48,14 @@
   box-shadow: var(--nds-focus-ring);
 }
 
-@media (min-width: 1100px) {
-  .fw-qd-check {
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.6fr) minmax(0, 1fr);
-  }
+.fw-qd-check > .fw-q-cell {
+  flex: 1 1 18rem;
 }
 
 .fw-qd-answer {
   display: flex;
+  flex: 0 1 auto;
+  max-width: 100%;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-6);
@@ -63,6 +64,7 @@
 
 .fw-qd-recorded {
   display: flex;
+  flex: 1 1 12rem;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-6);
@@ -82,6 +84,17 @@
 .fw-qd-chart {
   max-width: 100%;
   overflow-x: auto;
+}
+
+/* Each column as wide as its number and its words; what does not fit is one swipe away. */
+.fw-qd-chart > .nds-summary-table {
+  table-layout: auto;
+  width: max-content;
+  min-width: 100%;
+}
+
+.fw-qd-chart :is(th, td):first-child {
+  min-width: 9rem;
 }
 
 .fw-qd-cell {
@@ -270,4 +283,12 @@
   .fw-qd-report-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* The report's window on a phone: the button of a note says all its words on two lines. */
+.fw-qd-report .nds-banner-action > .nds-btn {
+  height: auto;
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
 }
