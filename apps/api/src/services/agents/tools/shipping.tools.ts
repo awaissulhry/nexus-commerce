@@ -37,7 +37,7 @@ import { joinRefusal, joinShipment, packShipment, splitShipment } from '../../fu
 import { planPartShipment, shipWhatWeHave, WAITING_FOR_STOCK, type PartPlan } from '../../fulfillment/part-shipment.service.js'
 import { loadShipReadiness } from '../../fulfillment/ship-readiness.js'
 import { BEFORE_LABEL_WHERE } from '../../fulfillment/shipment-state.js'
-import { shipsWithoutLabel, shipTakesStock } from '../../fulfillment/ship-shipment.service.js'
+import { shipsWithoutLabel, takesStockAtShip } from '../../fulfillment/ship-shipment.service.js'
 import { unclearLabelPurchases } from '../../fulfillment/label-unclear.js'
 import { money as priceWords, sameService, type PickedRate } from '../../fulfillment/picked-rate.js'
 import { voidUnconfirmedIds } from '../../fulfillment/void-unconfirmed.js'
@@ -922,9 +922,11 @@ async function previewConfirm(a: ConfirmArgs): Promise<ToolResult> {
       action: 'confirm-shipment',
       shipments,
       note: 'Marks the shipments shipped and sends each MANUAL tracking number to its channel (the channel tells the buyer). Cannot be undone.',
-      stock: shipTakesStock()
+      stock: shipments.every((s) => takesStockAtShip(s.channel))
         ? 'The stock each order holds for these shipments leaves now.'
-        : "No stock moves now: it leaves when the channel reports the order shipped.",
+        : shipments.some((s) => takesStockAtShip(s.channel))
+          ? 'The stock of the own orders leaves now. For the others it leaves when the channel reports the order shipped.'
+          : 'No stock moves now: it leaves when the channel reports the order shipped.',
     },
   }
 }

@@ -21,9 +21,11 @@
  * nothing more. Units the order still owes with no hold to take them from (it was short: stock fix #3, #3100) are
  * reported as `untaken` and left to the shortfall path. Flag off: no stock is touched; the channel's shipped read
  * takes it as before.
+ * An OWN order (channel MANUAL: the new size of a swap, an order a person typed) has no channel that reports it, so its
+ * stock always leaves here, whatever the flag says (25 December 2026: its piece stayed held for ever).
  *
  * D2 — Order.status is NOT written for an order of one parcel (the channel owns it; a local SHIPPED would be flipped
- * back by the next poll). Part shipments (PR A, Owner 2026-12-10): an order of SEVERAL live parcels (a part shipment or
+ * back by the next poll). An own order is ours: SHIPPED when its parcel left, PARTIALLY_SHIPPED while it still owes pieces. Part shipments (PR A, Owner 2026-12-10): an order of SEVERAL live parcels (a part shipment or
  * a split) is moved by Nexus — PARTIALLY_SHIPPED when a parcel leaves and another has not, SHIPPED when the last one
  * leaves — only forward (PENDING / PROCESSING → PARTIALLY_SHIPPED → SHIPPED), never over a closed status.
  * Order.shippedAt is still set on the first shipment that leaves (the SLA milestone), as before; the transaction whose
@@ -41,6 +43,10 @@ import { publishEvent } from '../../lib/events/publish.js'
 
 /** NEXUS_SHIP_TAKES_STOCK=1 — Mark shipped takes the order's held stock (Owner flips it in Railway; default off). */
 export const shipTakesStock = () => process.env.NEXUS_SHIP_TAKES_STOCK === '1'
+/** An order that lives only in Nexus: no channel will ever say that it was shipped. */
+export const isOwnOrder = (channel: string | null | undefined) => channel === 'MANUAL'
+/** Does the stock of an order of this channel leave when its parcel is marked shipped? */
+export const takesStockAtShip = (channel: string | null | undefined) => shipTakesStock() || isOwnOrder(channel)
 
 export type ShipSource = 'outbound' | 'outbound-bulk' | 'orders-bulk' | 'agent' | 'carrier-scan'
 
@@ -81,6 +87,16 @@ async function leftUnitsInTx(tx: any, orderId: string): Promise<Map<string, numb
   return units
 }
 
+/** Has a part of the order no parcel that left? Parcels that name no product tell nothing: then what left is all of it. */
+async function owesPiecesInTx(tx: any, orderId: string): Promise<boolean> {
+  const left = await leftUnitsInTx(tx, orderId)
+  if (left.size === 0) return false
+  const lines = await tx.orderItem.findMany({ where: { orderId, productId: { not: null } }, select: { productId: true, quantity: true } }) as Array<{ productId: string; quantity: number }>
+  const sold = new Map<string, number>()
+  for (const l of lines) sold.set(l.productId, (sold.get(l.productId) ?? 0) + l.quantity)
+  return [...sold].some(([productId, units]) => (left.get(productId) ?? 0) < units)
+}
+
 /** The statuses Nexus moves an order of several parcels from (never back, never over a closed one). */
 const PARTIAL_FROM = ['PENDING', 'PROCESSING']
 const SHIPPED_FROM = ['PENDING', 'PROCESSING', 'PARTIALLY_SHIPPED']
@@ -88,14 +104,14 @@ const SHIPPED_FROM = ['PENDING', 'PROCESSING', 'PARTIALLY_SHIPPED']
 /**
  * Part shipments — after a parcel left (in the ship transaction, the order's row locked): with several live parcels
  * (not cancelled, not deleted), PARTIALLY_SHIPPED while one has not left, SHIPPED once all have. One parcel: nothing
- * (D2). Returns the status written, or null.
+ * (D2), but for an own order, which nobody else moves. Returns the status written, or null.
  */
-export async function partShipmentStatusInTx(tx: any, orderId: string): Promise<'PARTIALLY_SHIPPED' | 'SHIPPED' | null> {
+export async function partShipmentStatusInTx(tx: any, orderId: string, own = false): Promise<'PARTIALLY_SHIPPED' | 'SHIPPED' | null> {
   const parcels = await tx.shipment.findMany({ where: { orderId, deletedAt: null, status: { not: 'CANCELLED' } }, select: { status: true } }) as Array<{ status: string }>
-  if (parcels.length < 2) return null
+  if (parcels.length < 2 && !own) return null
   const anyLeft = parcels.some((p) => LEFT.includes(p.status))
   if (!anyLeft) return null
-  const all = parcels.every((p) => LEFT.includes(p.status))
+  const all = parcels.every((p) => LEFT.includes(p.status)) && !(own && await owesPiecesInTx(tx, orderId))
   const status = all ? 'SHIPPED' : 'PARTIALLY_SHIPPED'
   const moved = await tx.order.updateMany({ where: { id: orderId, status: { in: all ? SHIPPED_FROM : PARTIAL_FROM } }, data: { status } })
   return moved.count > 0 ? status : null
@@ -113,7 +129,7 @@ export function shipsWithoutLabel(s: { status: string; carrierCode?: string | nu
   return PROMOTE_FROM.includes(s.status) && !s.labelUrl && !s.sendcloudParcelId && !s.carrierShipmentId && (s.carrierCode === 'MANUAL' || !!s.trackingNumber)
 }
 
-type Done = { result: ShipOutcome; after: OrderHoldsAfterCommit; from?: string; orderId?: string | null }
+type Done = { result: ShipOutcome; after: OrderHoldsAfterCommit; from?: string; orderId?: string | null; channel?: string | null }
 
 /** The ship inside the caller's transaction. Call `finishShip` with its answer after the commit. */
 export async function shipShipmentInTx(tx: any, input: ShipInput): Promise<Done> {
@@ -192,8 +208,8 @@ export async function shipShipmentInTx(tx: any, input: ShipInput): Promise<Done>
         shipmentIds,
       })
     }
-    await partShipmentStatusInTx(tx, shipment.orderId)
-    if (shipTakesStock()) {
+    await partShipmentStatusInTx(tx, shipment.orderId, isOwnOrder(orderChannel))
+    if (takesStockAtShip(orderChannel)) {
       const left = await leftUnitsInTx(tx, shipment.orderId)
       const products = [...left.keys()].sort()
       if (products.length > 0) {
@@ -209,7 +225,7 @@ export async function shipShipmentInTx(tx: any, input: ShipInput): Promise<Done>
       }
     }
   }
-  return { result: { outcome: 'shipped', shipment: moved.row, taken, untaken }, after, from: shipment.status, orderId: shipment.orderId }
+  return { result: { outcome: 'shipped', shipment: moved.row, taken, untaken }, after, from: shipment.status, orderId: shipment.orderId, channel: orderChannel }
 }
 
 /** After the commit: stock follow-up, the event, the audit row and the MANUAL tracking upload. */
@@ -232,7 +248,7 @@ export async function finishShip(input: ShipInput, done: Done): Promise<ShipOutc
       action: 'mark-shipped',
       before: { status: done.from },
       after: { status: to, shippedAt: result.shipment?.shippedAt ?? occurredAt },
-      metadata: { source: input.source, stockTaken: shipTakesStock() ? result.taken : null, untaken: result.untaken.length ? result.untaken : undefined },
+      metadata: { source: input.source, stockTaken: takesStockAtShip(done.channel) ? result.taken : null, untaken: result.untaken.length ? result.untaken : undefined },
     })
   }
   // 07 O9 — a MANUAL-carrier shipment gets no carrier webhook: its tracking upload is queued here (one per shipment
@@ -247,7 +263,7 @@ export async function finishShip(input: ShipInput, done: Done): Promise<ShipOutc
 
 const TX_OPTIONS = { isolationLevel: 'ReadCommitted' as const, maxWait: 5_000, timeout: 30_000 }
 
-/** Move one shipment to SHIPPED (the one writer); with the flag, take the order's held stock for what left. */
+/** Move one shipment to SHIPPED (the one writer); with the flag, or for an own order, take the held stock for what left. */
 export async function shipShipment(input: ShipInput): Promise<ShipOutcome> {
   const done = await prisma.$transaction((tx) => shipShipmentInTx(tx, input), TX_OPTIONS)
   return finishShip(input, done)
