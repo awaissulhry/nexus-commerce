@@ -296,14 +296,14 @@ function SupervisorFields({ model, draft, held, move, onDraft, actions }: { mode
       <div className="fw-pa-lim-two">
         <Field label={t('limits.supervisor.label')}>
           {editable ? (
-            <Combobox options={[{ value: '', label: t('limits.supervisor.none') }, ...supervisors.map((entry) => ({ value: entry.value, label: label(entry) }))]} value={draft.supervisorId ?? ''} placeholder={ts('dialog.search')} onChange={(value) => onDraft({ supervisorId: value || null, ...(value ? {} : { backupId: null }) })} />
+            <Combobox className="fw-pa-pick" options={[{ value: '', label: t('limits.supervisor.none') }, ...supervisors.map((entry) => ({ value: entry.value, label: label(entry) }))]} value={draft.supervisorId ?? ''} placeholder={ts('dialog.search')} onChange={(value) => onDraft({ supervisorId: value || null, ...(value ? {} : { backupId: null }) })} />
           ) : (
             person(saved.supervisor)
           )}
         </Field>
         <Field label={t('limits.supervisor.backup')} hint={t('limits.supervisor.backupHint')} error={problems.backup ? t(problems.backup) : undefined}>
           {editable && draft.supervisorId !== null ? (
-            <Combobox options={[{ value: '', label: t('limits.supervisor.none') }, ...backups.map((entry) => ({ value: entry.value, label: label(entry) }))]} value={draft.backupId ?? ''} placeholder={ts('dialog.search')} onChange={(value) => onDraft({ backupId: value || null })} />
+            <Combobox className="fw-pa-pick" options={[{ value: '', label: t('limits.supervisor.none') }, ...backups.map((entry) => ({ value: entry.value, label: label(entry) }))]} value={draft.backupId ?? ''} placeholder={ts('dialog.search')} onChange={(value) => onDraft({ backupId: value || null })} />
           ) : editable ? (
             <span className="fw-pa-hint">{t('limits.supervisor.backupAlone')}</span>
           ) : (
@@ -460,11 +460,11 @@ function DesignerChangeWindow({ model, slot, name, say, actions, inside = false 
         {ready && (
           <>
             <Field label={say({ key: 'customers.designer.label' })} error={problems.designerId ? say(problems.designerId) : undefined}>
-              <Combobox options={[none, ...designers.map((entry) => ({ value: entry.value, label: label(entry) }))]} value={dialog.draft.designerId ?? ''} placeholder={say({ key: 'customers.designer.search' })} onChange={(value) => actions?.onDraft?.({ designerId: value || null })} />
+              <Combobox className="fw-pa-pick" options={[none, ...designers.map((entry) => ({ value: entry.value, label: label(entry) }))]} value={dialog.draft.designerId ?? ''} placeholder={say({ key: 'customers.designer.search' })} onChange={(value) => actions?.onDraft?.({ designerId: value || null })} />
             </Field>
             <Field label={say({ key: 'customers.designer.backup' })} hint={say({ key: 'customers.designer.backupHint' })} error={problems.backupId ? say(problems.backupId) : undefined}>
               {dialog.draft.designerId !== null ? (
-                <Combobox options={[none, ...backups.map((entry) => ({ value: entry.value, label: label(entry) }))]} value={dialog.draft.backupId ?? ''} placeholder={say({ key: 'customers.designer.search' })} onChange={(value) => actions?.onDraft?.({ backupId: value || null })} />
+                <Combobox className="fw-pa-pick" options={[none, ...backups.map((entry) => ({ value: entry.value, label: label(entry) }))]} value={dialog.draft.backupId ?? ''} placeholder={say({ key: 'customers.designer.search' })} onChange={(value) => actions?.onDraft?.({ backupId: value || null })} />
               ) : (
                 <span className="fw-pa-hint">{say({ key: 'customers.designer.refusal.BACKUP_ALONE' })}</span>
               )}
