@@ -96,6 +96,7 @@ vi.mock('../services/connection-resolver.service.js', async () => {
       if (ws === 'ws-c') throw new Error('database blip')
       return ws === 'ws-a' ? [{ id: 'conn-a', channelType: 'AMAZON' }] : []
     }),
+    isOwnConnection: () => true,
   }
 })
 vi.mock('../utils/logger.js', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))

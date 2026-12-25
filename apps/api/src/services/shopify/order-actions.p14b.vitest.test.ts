@@ -22,7 +22,7 @@ const h = vi.hoisted(() => ({
 vi.mock('../../db.js', () => ({
   default: { order: { findUnique: vi.fn(async () => h.order), findFirst: vi.fn(async () => h.order) } },
 }))
-vi.mock('../connection-resolver.service.js', () => ({ listActiveConnections: vi.fn(async () => h.active) }))
+vi.mock('../connection-resolver.service.js', () => ({ listActiveConnections: vi.fn(async () => h.active), isOwnConnection: () => true }))
 vi.mock('./admin-client.js', async (original) => ({
   ...(await original<object>()),
   shopifyAdmin: vi.fn(async (accountId: string) => {
