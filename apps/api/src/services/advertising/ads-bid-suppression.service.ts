@@ -39,13 +39,14 @@
 
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
-import { isPersonEdit, isSbSdCampaign, isStopOver, updateAdTargetWithSync, updateAdGroupWithSync, type AdsActor } from './ads-mutation.service.js'
+import { isNotSent, isPersonEdit, isSbSdCampaign, isStopOver, updateAdTargetWithSync, updateAdGroupWithSync, type AdsActor } from './ads-mutation.service.js'
 import type { AdWriteEvidence } from './ads-evidence.js'
 import { deltaBidCents } from './ads-placement-math.js'
 import { checkAdsWriteGate, effectiveBidBounds, withStrategyBand, type BidBound } from './ads-write-gate.js'
 import { queuedWriteLever } from './ads-authority-pins.js'
 import { engineForActor } from './ads-engine-actors.js'
 import { NO_MARK, STILL_THERE, bidFieldOf, closeGiveBack, giveBackStep, liftedBy, markOf, recentBidWrites, waitBeforeRetry, type BidEntity, type BidWrite } from './low-bid-memory.js'
+import { gateSaysNo, wishesRefused } from './refused-wish.js'
 import { isHeldLow, isLifting, isStopped } from './normal-bid.js'
 import { NO_LIMITS, bidSideWords, clampBid, clampToStrategy, limitWords, strategyBidReader, strategyWords, type BidHoldLog, type StrategyBidLimits } from './ads-strategy/bids.js'
 import { brainOwnedCampaignIds } from './bid-brain/live.js'
@@ -182,7 +183,11 @@ async function giveBackRows(
       if (res.ok && res.outboundQueueId) out.waiting++
       else if (res.ok && res.error === 'no_changes' && !(await landedMeanwhile(r, back.cents))) out.waiting++
       else if (res.ok || res.error === 'not_found') await forgetOnRow(r, back.cents, was)
-      else { out.failed++; logger.warn(`[no-pause] ${how.what} not accepted — the bid before is kept, asked again later`, { entity: r.entity, id: r.id, error: res.error }) }
+      else {
+        out.failed++
+        logger.warn(`[no-pause] ${how.what} not accepted — the bid before is kept, asked again later`, { entity: r.entity, id: r.id, error: res.error })
+        if (!isNotSent(res)) await wishesOf([r], res.error ?? 'refused')
+      }
     } catch (e) { out.failed++; logger.warn(`[no-pause] ${how.what} threw — the bid before is kept, asked again later`, { entity: r.entity, id: r.id, error: (e as Error).message }) }
   }
   return out
@@ -197,6 +202,14 @@ async function landedMeanwhile(r: BidRow, cents: number): Promise<boolean> {
   return giveBackStep({ bid: cents, want: cents, writes }).do === 'forget'
 }
 
+/** The way back of these bids was refused: a person's wish among them is not asked for again (refused-wish.ts). */
+async function wishesOf(rows: ReadonlyArray<Pick<BidRow, 'entity' | 'id'>>, why: string): Promise<void> {
+  for (const entity of ['AD_GROUP', 'AD_TARGET'] as const) {
+    const ids = rows.filter((r) => r.entity === entity).map((r) => r.id)
+    if (ids.length) await wishesRefused(entity, ids, why)
+  }
+}
+
 /** Refusals that are the campaign's or the account's: every bid of it would hear the same. Any other is one bid's. */
 const REFUSES_ALL: ReadonlySet<string> = new Set(['env', 'connection', 'connection_writes', 'campaign_allowlist', 'daily_cap', 'automation_halted', 'authority_pin', 'ad_product_unsupported', 'brain_killed'])
 /** At most this many bids of one kind are asked about before the rest is simply tried (the worker asks the gate for each). */
@@ -209,7 +222,7 @@ const MOST_QUESTIONS = 25
  * value cap, a lock on the ad group's default bid — counts for that bid only (`rows`). The highest is asked first, ad groups
  * and targets apart: once one passes, the lower ones of its kind do too.
  */
-async function gateRefusals(rows: ReadonlyArray<BidRow & { cents: number }>, campaign: { id: string; marketplace: string | null; type?: string | null; adProduct?: string | null }, opts: { actor: AdsActor; manual?: boolean; lowers?: boolean }): Promise<{ all?: string; rows: Map<string, string> }> {
+async function gateRefusals(rows: ReadonlyArray<BidRow & { cents: number }>, campaign: { id: string; marketplace: string | null; type?: string | null; adProduct?: string | null }, opts: { actor: AdsActor; manual?: boolean; lowers?: boolean; dryRun?: boolean }): Promise<{ all?: string; rows: Map<string, string> }> {
   const refused = new Map<string, string>()
   if (isSbSdCampaign(campaign)) return { rows: refused }
   for (const entity of ['AD_GROUP', 'AD_TARGET'] as const) {
@@ -222,8 +235,9 @@ async function gateRefusals(rows: ReadonlyArray<BidRow & { cents: number }>, cam
           ...queuedWriteLever({ entityType: entity, entityId: r.id, fields: [field] }),
         })
         if (gate?.allowed !== false) break
-        const why = `${gate.deniedAt}: ${gate.reason}`
-        if (REFUSES_ALL.has(gate.deniedAt)) return { all: why, rows: refused }
+        const why = `${gate.deniedAt}: ${gate.reason}`, all = REFUSES_ALL.has(gate.deniedAt)
+        if (!opts.dryRun && !opts.lowers && gateSaysNo(gate.deniedAt)) await wishesOf(all ? rows : [r], gate.reason)
+        if (all) return { all: why, rows: refused }
         refused.set(r.id, why)
       } catch (e) {
         logger.warn('[no-pause] the write gate could not be asked first — the worker asks it', { campaignId: campaign.id, error: (e as Error).message })

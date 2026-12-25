@@ -42,6 +42,7 @@ import { marketCurrency } from '../pim/market-currency.js'
 import { readScheduleMembers, releaseScheduleMembers, type ReleaseReport } from './rank-release.service.js'
 import { cancelTogether, isPersonCreate, isPersonEdit, personsChangeWaits, PERSONS_TURN, waitsForPerson } from './ads-mutation.service.js'
 import { inPersonsWindow, personsWindow, type QueuedWrite } from './person-window.js'
+import { finalNo } from './low-bid-memory.js'
 import { stopWords } from './press-record.js'
 import type { StopWindow } from './stop-window.js'
 import { AD_PRODUCT_UNSUPPORTED, SPONSORED_PRODUCTS, adProductOf, adProductRefusal } from '@nexus/shared/ads-ad-product'
@@ -1852,7 +1853,7 @@ async function replaceWaitingWishes(campaignId: string, fields: readonly string[
 }
 
 export async function updatePlacementBidding(input: PlacementBiddingInput): Promise<PlacementBiddingResult> {
-  const c = await prisma.campaign.findUnique({ where: { id: input.campaignId }, select: { externalCampaignId: true, marketplace: true, dynamicBidding: true, name: true, adProduct: true, type: true } })
+  const c = await prisma.campaign.findUnique({ where: { id: input.campaignId }, select: { externalCampaignId: true, marketplace: true, dynamicBidding: true, name: true, adProduct: true, type: true, suppressedFromPlacements: true } })
   if (!c) throw new Error('campaign not found')
   // G.4 — `let`: on a live push this becomes the array merged onto Amazon's current one, i.e. what was sent.
   let adjustments = input.adjustments
@@ -1984,6 +1985,16 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
     // PLC.3 — carry the sentence out. The audit row above, the history rows, the log line and the
     // allowed path below are all unchanged; this return gains two optional fields.
     return { ok: false, adjustments: priorAdjustments, mode: 'blocked', reason: gateDenial, ...(gateDeniedAt ? { deniedAt: gateDeniedAt } : {}) }
+  }
+
+  // Amazon's last word on a place that was to be raised while a stop's memory stands behind it (a person's wish, the way back):
+  // Nexus shows what Amazon has. Shown as asked, the way back read as done, and the places stayed at 0 % for good.
+  const refused = syncStamp?.lastSyncStatus === 'FAILED' ? syncStamp.lastSyncError : null, had = new Map(priorAdjustments.map((a) => [a.placement, a.percentage]))
+  if (refused && c.suppressedFromPlacements != null && finalNo(refused) && adjustments.some((a) => a.percentage > (had.get(a.placement) ?? 0))) {
+    await patchDynamicBidding(input.campaignId, { set: { placementBidding: priorAdjustments } }, syncStamp!)
+    await audit('update_placement_bidding', 'CAMPAIGN', input.campaignId, { adjustments, mode, error: refused }, input.actor ?? input.userId ?? 'system', { adjustments: priorAdjustments }, 'FAILED',
+      { targetKey: input.targetKey, metric: 'placementBidding', note: `refused by Amazon: ${refused.slice(0, 300)}` }, input.changeSetId ?? null).catch(() => { /* an audit row must never fail the write it describes */ })
+    return { ok: false, adjustments: priorAdjustments, mode, error: refused }
   }
 
   // G.4 — the local copy becomes what was actually sent (merged onto Amazon's current array on a live push).
