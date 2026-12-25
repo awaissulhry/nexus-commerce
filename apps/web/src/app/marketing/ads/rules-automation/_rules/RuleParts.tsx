@@ -77,7 +77,7 @@ export function RuleHistory({ rule, brain, days, onDays, checks, error, again, m
   return (
     <div className="ads-col ads-gap">
       <div className="ads-row"><SegmentedControl size="sm" ariaLabel="Days" value={String(days)} onChange={(d) => { onDays(Number(d)); setAll(false) }} options={DAYS.map((d) => ({ value: String(d), label: `${d} days` }))} />
-        {checks && <span className="ads-sub ads-grow"><b>{n.toLocaleString('en-GB')}</b> {n === 1 ? 'change' : 'changes'} in {checks.length} {checks.length === 1 ? 'check' : 'checks'}{young && days > 7 ? `. The rule was made ${relWords(rule.madeAt)}` : ''}</span>}</div>
+        {checks && <span className="ads-sub ads-grow ads-b-count"><b>{n.toLocaleString('en-GB')}</b> {n === 1 ? 'change' : 'changes'} in {checks.length} {checks.length === 1 ? 'check' : 'checks'}{young && days > 7 ? `. The rule was made ${relWords(rule.madeAt)}` : ''}</span>}</div>
       {error && <NotRead what="The history" onRetry={again}>Its changes may still be there. {error}</NotRead>}
       {!checks && !error && <div className="ads-col" role="status" aria-label="Reading the history"><Skeleton height={44} /><Skeleton height={44} /><Skeleton height={44} /></div>}
       {checks && !n && <p className="ads-sub">{rule.mode.set === 'WATCH' ? 'It only watches, so it has changed nothing. What it would do is in “Try it”.' : rule.archived || rule.mode.set === 'OFF' ? 'It is off, so there is nothing new. Older changes stay in the change log.' : `No change in ${days} days.`}</p>}

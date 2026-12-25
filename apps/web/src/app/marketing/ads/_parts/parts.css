@@ -21,6 +21,11 @@
 .ads-two-line { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
 .ads-two-line b, .ads-two-line em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ads-two-line em { font-style: normal; font-weight: var(--nds-font-weight-regular, 400); font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
+/* A table that stands as cards on a phone: a name there may take a second line, and a tag is as wide as its word. */
+@media (max-width: 760px) {
+  .stack-phone .ads-two-line :is(b, em) { white-space: normal; overflow-wrap: anywhere; }
+  .stack-phone td > .nds-tag { justify-self: start; }
+}
 /* Two, or three, beside each other while each has room for its words; else fewer, whatever the window is. */
 .ads-two, .ads-three { --least: 240px; --most: 2; display: grid; grid-template-columns: repeat(auto-fit, minmax(max(min(100%, var(--least)), calc((100% - (var(--most) - 1) * var(--nds-space-14)) / var(--most))), 1fr)); gap: var(--nds-space-14); align-items: start; }
 .ads-three { --least: 210px; --most: 3; }

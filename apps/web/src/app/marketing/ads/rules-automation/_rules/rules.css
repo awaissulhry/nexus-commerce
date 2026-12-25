@@ -46,6 +46,8 @@
 .ads-b-said { font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
 .ads-b-said b { color: var(--nds-success-strong, var(--nds-success)); }
 .ads-b-said[data-bad='true'] b { color: var(--nds-text-strong); }
+/* On a phone the count under "7 days" has a line of its own: a bigger number does not move what is under it. */
+@media (max-width: 760px) { .ads-b-count { flex: 1 0 100%; } }
 /* — one line of news above a list — */
 .ads-b-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-14); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); font-size: var(--nds-font-size-sm-plus); }
 .ads-b-news { margin-bottom: var(--nds-space-14); }
