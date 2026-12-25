@@ -1,7 +1,7 @@
 'use client'
 
 /** Small shared pieces of the Ad Manager: a card with a head, the four states of a read, where a change goes. */
-import type { ComponentProps, CSSProperties, ReactNode } from 'react'
+import { useEffect, useRef, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
 import { CloudUpload, HardDrive, RefreshCw } from 'lucide-react'
 import { Banner, SummaryTable } from '@/design-system/components'
 import { Button, Skeleton, Tag, type ButtonProps } from '@/design-system/primitives'
@@ -31,6 +31,15 @@ export function GoesTo({ to }: { to: string }) {
 /** A button that works on something: it keeps its size, says so, and cannot be pressed twice. The turning sign stands over its words, so nothing beside it moves. */
 export function Go({ busy, heldReason, children, className, ...rest }: ButtonProps & { busy?: boolean }) {
   return <Button {...rest} className={className ? `am-go ${className}` : 'am-go'} heldReason={busy ? 'Working on it' : heldReason} aria-busy={busy || undefined}><span className="am-go-in">{children}</span>{busy && <span className="am-go-busy"><RefreshCw size={14} aria-hidden className="am-spin" /></span>}</Button>
+}
+/** In the foot that comes after sending: the button that was pressed is gone, so the keyboard goes on at the last one, never out of the window. */
+export function KeepFocus() {
+  const at = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    const box = at.current?.closest('[role=dialog]')
+    if (box && !box.contains(document.activeElement)) [...at.current!.parentElement!.querySelectorAll<HTMLElement>('button')].at(-1)?.focus()
+  }, [])
+  return <span ref={at} hidden />
 }
 /** How wide a number is, in its own letter size: figures 0.66, points and spaces 0.34. */
 const wide = (text: string): number => [...text].reduce((n, c) => n + (/[.,:' ]/.test(c) ? 0.34 : /[%–−-]/.test(c) ? 0.9 : 0.68), 0)

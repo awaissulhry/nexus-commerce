@@ -14,7 +14,7 @@ import { currencySymbol } from '../../../_shell/adsMarkets'
 import { isEbay, isTest } from '../../_manager/changes'
 import { count, money } from '../../_manager/format'
 import { MATCH_WORDS } from '../../_manager/levels'
-import { Go, GoesTo, NotRead, Reading } from '../../_manager/parts'
+import { Go, GoesTo, NotRead, Reading, KeepFocus } from '../../_manager/parts'
 import { getJson, noteChange } from '../../_manager/read'
 import { post, type Outcome } from '../../_manager/send'
 import { aimsAtProducts, blocks, ebayRequest, kindsOf, lowestBid, matchesOf, plus, requestOf, same, saidWords, searchIdeas, wordsIn, wrong, type Idea, type Into, type Match, type Picked, type Said, type WordsKind } from './words'
@@ -100,7 +100,7 @@ export function AddWordsWindow({ kind: k0, line, group: own, start, days, onClos
   const refused = said?.filter((s) => !s.r.added && !s.r.savedOnly) ?? [], noun = prod ? 'Product' : 'Word', nMany = list.length
   if (said) return (
     <Modal open onClose={onClose} size="lg" title={saidWords(said, shop, test)} subtitle={refused.length ? 'What was refused stays in the list. Repair it and send it again.' : undefined}
-      footer={<><span className={`am-check ${refused.length ? 'warn' : 'ok'}`}>{refused.length ? <Info size={15} aria-hidden /> : <CheckCircle2 size={15} aria-hidden />}<span>{test ? `Test mode: nothing went to ${shop}.` : block ? 'You let one show again in “Blocked words”.' : `They run now. You ${prod ? 'pause or archive one' : 'pause one'} in “Keywords”.`}</span></span><span className="am-grow" />{refused.length > 0 && <Button onClick={() => { setList(refused.map((s) => s.p)); setSaid(null) }}>Back to the {refused.length === 1 ? 'refused one' : `${refused.length} refused`}</Button>}<Button variant="primary" onClick={onClose}>Done</Button></>}>
+      footer={<><KeepFocus /><span className={`am-check ${refused.length ? 'warn' : 'ok'}`}>{refused.length ? <Info size={15} aria-hidden /> : <CheckCircle2 size={15} aria-hidden />}<span>{test ? `Test mode: nothing went to ${shop}.` : block ? 'You let one show again in “Blocked words”.' : `They run now. You ${prod ? 'pause or archive one' : 'pause one'} in “Keywords”.`}</span></span><span className="am-grow" />{refused.length > 0 && <Button onClick={() => { setList(refused.map((s) => s.p)); setSaid(null) }}>Back to the {refused.length === 1 ? 'refused one' : `${refused.length} refused`}</Button>}<Button variant="primary" onClick={onClose}>Done</Button></>}>
       <SummaryTable label="What happened" density="roomy" stackOnPhone columns={[noun, ...(prod ? [] : ['Match']), 'What happened', 'Why']} align={[undefined, undefined, undefined, 'left']} rows={said.map((s, i) => ({ id: String(i), cells: [<b key="w">{s.p.word}</b>, ...(prod ? [] : [MATCH_WORDS[s.p.match]]), <Tag key="t" tone={s.r.added ? 'positive' : s.r.savedOnly ? 'warning' : 'danger'}>{s.r.added ? 'Added' : s.r.savedOnly ? 'Only in Nexus' : 'Refused'}</Tag>, <span key="y" className="am-sub">{s.r.reason ?? '–'}</span>] }))} />
     </Modal>
   )

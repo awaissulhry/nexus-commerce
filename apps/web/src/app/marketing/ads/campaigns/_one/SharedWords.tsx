@@ -9,7 +9,7 @@ import { Button, Tag } from '@/design-system/primitives'
 import { adsAdd, type AddResult } from '../../_shared/adsWrite'
 import { count, money } from '../_manager/format'
 import { MATCH_WORDS } from '../_manager/levels'
-import { Card, Go, GoesTo, NotRead, Reading, Table } from '../_manager/parts'
+import { Card, Go, GoesTo, NotRead, Reading, Table, KeepFocus } from '../_manager/parts'
 import { getJson, noteChange } from '../_manager/read'
 import { LeftOut } from '../_manager/windows/flow'
 import { bestWords, blocksOf, shortName, type Block, type Cockpit, type Contest } from './pageone'
@@ -48,7 +48,7 @@ function SolveWindow({ contests, currency, held, test, onClose, onDone }: { cont
   const bad = said?.filter((x) => !x.r.added && !x.r.savedOnly).length ?? 0
   return (
     <Modal open onClose={onClose} size="xl" title={said ? [said.length - bad && `${said.length - bad} blocked`, bad && `${bad} refused`].filter(Boolean).join(', ') : one ? `“${contests[0]!.term}”` : `Solve ${contests.length} shared words`} subtitle={said ? undefined : 'The best place keeps the word. In the other places it is blocked, exact.'}
-      footer={said ? <><span className={`am-check ${bad ? 'warn' : 'ok'}`}>{bad ? <Info size={15} aria-hidden /> : <CheckCircle2 size={15} aria-hidden />}<span>{test ? 'Test mode: nothing went to Amazon.' : 'You let a word show again in “Blocked words” of the campaign.'}</span></span><span className="am-grow" /><Button variant="primary" onClick={onClose}>Done</Button></> : <><GoesTo to={test ? 'Nexus' : 'Amazon'} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={busy} heldReason={held ?? (error ? 'The campaigns could not be read' : !camps ? 'Reading the campaigns' : blocks.length ? null : 'There is nothing that can be blocked')} onClick={() => void send()}>Block in {blocks.length} {blocks.length === 1 ? 'place' : 'places'}</Go></>}>
+      footer={said ? <><KeepFocus /><span className={`am-check ${bad ? 'warn' : 'ok'}`}>{bad ? <Info size={15} aria-hidden /> : <CheckCircle2 size={15} aria-hidden />}<span>{test ? 'Test mode: nothing went to Amazon.' : 'You let a word show again in “Blocked words” of the campaign.'}</span></span><span className="am-grow" /><Button variant="primary" onClick={onClose}>Done</Button></> : <><GoesTo to={test ? 'Nexus' : 'Amazon'} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={busy} heldReason={held ?? (error ? 'The campaigns could not be read' : !camps ? 'Reading the campaigns' : blocks.length ? null : 'There is nothing that can be blocked')} onClick={() => void send()}>Block in {blocks.length} {blocks.length === 1 ? 'place' : 'places'}</Go></>}>
       {said ? <SummaryTable label="What happened" density="roomy" stackOnPhone columns={['Search', 'Blocked in', 'What happened', 'Why']} align={[undefined, 'left', undefined, 'left']} rows={said.map((x, i) => ({ id: String(i), cells: [<b key="b">{x.b.contest.term}</b>, x.b.campaign.campaignName, <Tag key="t" tone={x.r.added ? 'positive' : x.r.savedOnly ? 'warning' : 'danger'}>{x.r.added ? 'Blocked' : x.r.savedOnly ? 'Only in Nexus' : 'Refused'}</Tag>, <span key="y" className="am-sub">{x.r.reason ?? '–'}</span>] }))} /> : (
         <div className="am-col am-gap">
           {error && <NotRead what="The campaigns" why={error} />}{out.length > 0 && <LeftOut out={out} />}

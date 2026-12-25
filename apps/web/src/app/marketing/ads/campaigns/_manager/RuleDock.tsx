@@ -4,7 +4,7 @@
  * The rules beside the portfolios: drag one on a line and it works only there. Folded to the edge at the start; Nexus
  * remembers. Every drag also works with a button ("Put it on…"), so a keyboard and a phone can do the same.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronsLeft, ChevronsRight, GripVertical, Pencil, Workflow, X } from 'lucide-react'
 import { Listbox, ToolbarButton } from '@/design-system/components'
 import { Button, FilterChip, Skeleton } from '@/design-system/primitives'
@@ -24,12 +24,15 @@ export function RuleDock({ open, onOpen, onPlace }: { open: boolean; onOpen: (op
   useEffect(() => { void load() }, [load, open])
   // The same memory as the panel of the old page, so it stands as the person left it.
   useEffect(() => { try { if (window.localStorage.getItem(KEY) === 'open') onOpen(true) } catch { /* folded */ } }, [onOpen])
-  const fold = (next: boolean) => { onOpen(next); try { window.localStorage.setItem(KEY, next ? 'open' : 'collapsed') } catch { /* for this visit */ } }
+  // The button that was pressed goes away: the keyboard goes on at the other one.
+  const pressed = useRef(false), box = useRef<HTMLElement>(null)
+  useEffect(() => { if (!pressed.current) return; pressed.current = false; const to = open ? box.current?.querySelector<HTMLElement>('.top button') : document.querySelector<HTMLElement>('.am-dock-edge'); to?.focus() }, [open])
+  const fold = (next: boolean) => { pressed.current = true; onOpen(next); try { window.localStorage.setItem(KEY, next ? 'open' : 'collapsed') } catch { /* for this visit */ } }
   const mode = async (r: RuleOnBoard, level: string) => { setBusy(r.id); const why = await setMode(r.id, level); if (why) setError(`“${r.name}” was not changed: ${why}`); await load(); setBusy(null) }
   if (!open) return <Button variant="ghost" className="am-dock-edge" onClick={() => fold(true)} aria-label="Open the rules, to drag them on a line"><ChevronsLeft size={15} aria-hidden /><span>Rules</span><b>{rules?.length ?? '…'}</b></Button>
   const kinds = ['All', ...new Set((rules ?? []).map(kindOf))], list = (rules ?? []).filter((r) => kind === 'All' || kindOf(r) === kind)
   return (
-    <aside className="am-dock" aria-label="Rules">
+    <aside ref={box} className="am-dock" aria-label="Rules">
       <div className="top"><Workflow size={15} aria-hidden /><b>Rules</b><span className="am-small am-sub">{rules?.length ?? ''}</span><span className="am-grow" /><ToolbarButton icon={<ChevronsRight size={15} />} label="Fold to the edge. All rules go on" onClick={() => fold(false)} /></div>
       <p className="am-small am-sub">Drag a rule on a line. Then it works only there.</p>
       {error && <p className="am-small am-over" role="alert">{error} <Button variant="link" inline onClick={() => void load()}>Try again</Button></p>}

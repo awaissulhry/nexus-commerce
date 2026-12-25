@@ -11,7 +11,7 @@ import { AdsLink } from '../../../_frame'
 import { isTest, planOf, type Step } from '../../_manager/changes'
 import { count, money, whenWords } from '../../_manager/format'
 import { isGoingBack } from '../../_manager/levels'
-import { Go, GoesTo, NotRead, Reading } from '../../_manager/parts'
+import { Go, GoesTo, NotRead, Reading, KeepFocus } from '../../_manager/parts'
 import { getJson } from '../../_manager/read'
 import { EVERYWHERE, kindOf, modeWords, placeOf, placeWords, readRules, ruleHref, setPlace, type Place, type RuleOnBoard } from '../../_manager/rules'
 import type { Outcome } from '../../_manager/send'
@@ -80,7 +80,7 @@ export function RulesHereWindow({ portfolio: p, onClose, onDone }: { portfolio: 
   const back = async () => { setBusy(true); const bad: string[] = []; for (const x of done ?? []) { const why = await setPlace(x.rule.id, x.was); if (why) bad.push(`${x.rule.name}: ${why}`) } setBusy(false); setError(bad.length ? bad.join(' · ') : null); if (!bad.length) { setDone(null); setOn(new Set()) } onDone() }
   return (
     <Modal open onClose={onClose} size="lg" title={`Put a rule on ${p.name}`} subtitle={`It works on all ${count(p.campaigns)} campaigns, and on new ones.`}
-      footer={done ? <><span className="am-check ok"><CheckCircle2 size={15} aria-hidden /><b>{done.length} {done.length === 1 ? 'rule works' : 'rules work'} here now.</b></span><span className="am-grow" /><Go busy={busy} onClick={() => void back()}><Undo2 size={13} aria-hidden /> Take back</Go><Button variant="primary" onClick={onClose}>Done</Button></>
+      footer={done ? <><KeepFocus /><span className="am-check ok"><CheckCircle2 size={15} aria-hidden /><b>{done.length} {done.length === 1 ? 'rule works' : 'rules work'} here now.</b></span><span className="am-grow" /><Go busy={busy} onClick={() => void back()}><Undo2 size={13} aria-hidden /> Take back</Go><Button variant="primary" onClick={onClose}>Done</Button></>
         : <><Button onClick={() => router.push('/marketing/ads/rules-automation/bid/new-bid')}>New rule…</Button><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={busy} heldReason={picked.length ? null : 'Pick a rule first'} onClick={() => void go()}>Put {picked.length || ''} {picked.length === 1 ? 'rule' : 'rules'} here</Go></>}>
       <div className="am-col am-gap">
         {error && <Banner tone="danger" title="Not all of it worked">{error}</Banner>}

@@ -187,7 +187,7 @@ export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay
   const open = (o: Opening) => { opener.current = document.activeElement as HTMLElement | null; setOpening(o) }
   const closeWindow = useCallback(() => {
     setOpening(null)
-    window.setTimeout(() => { const el = opener.current; if (document.activeElement === document.body && el?.isConnected) el.focus({ preventScroll: true }) }, 60)
+    window.setTimeout(() => { if (document.activeElement !== document.body) return; const el = opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>('main [role=tab][aria-selected=true]'); el?.focus({ preventScroll: true }) }, 60) // "Look and save" is gone after a save: then the tab of the list
   }, [])
   const openChange = (campaigns: Line[], what = 'budget') => open({ kind: 'change', ids: campaigns.map((c) => c.id), what })
 

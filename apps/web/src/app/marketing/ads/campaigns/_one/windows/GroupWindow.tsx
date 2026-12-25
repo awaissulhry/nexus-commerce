@@ -10,7 +10,7 @@ import { adsAdd } from '../../../_shared/adsWrite'
 import { currencySymbol } from '../../../_shell/adsMarkets'
 import { isEbay, isTest } from '../../_manager/changes'
 import { money, readNumber } from '../../_manager/format'
-import { Go, GoesTo } from '../../_manager/parts'
+import { Go, GoesTo, KeepFocus } from '../../_manager/parts'
 import { noteChange } from '../../_manager/read'
 import { post, type Outcome } from '../../_manager/send'
 import { lowestBid } from './words'
@@ -29,7 +29,7 @@ export function GroupWindow({ line, onClose, onChanged }: { line: AdsManagerCamp
   }
   return (
     <Modal open onClose={onClose} size="md" title="New ad group" subtitle={auto ? 'A group of products in this campaign. Amazon finds the searches.' : 'A group of keywords and products in this campaign.'}
-      footer={said?.ok ? <><span className="am-check ok"><CheckCircle2 size={15} aria-hidden /><span><b>“{name.trim()}” is there.</b> {said.words || (test ? 'Test mode: nothing went to the shop.' : `Now give it ${auto ? 'products' : 'products and keywords'}.`)}</span></span><span className="am-grow" /><Button variant="primary" onClick={onClose}>Done</Button></>
+      footer={said?.ok ? <><KeepFocus /><span className="am-check ok"><CheckCircle2 size={15} aria-hidden /><span><b>“{name.trim()}” is there.</b> {said.words || (test ? 'Test mode: nothing went to the shop.' : `Now give it ${auto ? 'products' : 'products and keywords'}.`)}</span></span><span className="am-grow" /><Button variant="primary" onClick={onClose}>Done</Button></>
         : <><GoesTo to={test ? 'Nexus' : shop} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={busy} heldReason={!name.trim() ? 'Give it a name first' : low ? `The lowest bid is ${money(lowestBid(ebay), line.currency)}` : null} onClick={() => void go()}>Make the ad group</Go></>}>
       <div className="am-col am-gap">{said && !said.ok && <Banner tone="danger" title="It was not made">{said.words}</Banner>}
         <div className="am-two-cards"><Field label="Name"><Input data-autofocus value={name} disabled={said?.ok} maxLength={ebay ? 80 : 255} onChange={(e) => setName(e.target.value)} placeholder="For example: winter words" /></Field><Field label="Start bid" hint="0,50 and 0.50 both work"><Input prefix={currencySymbol(line.currency)} inputMode="decimal" value={bid} disabled={said?.ok} onChange={(e) => setBid(e.target.value)} aria-label="Start bid" /></Field></div>

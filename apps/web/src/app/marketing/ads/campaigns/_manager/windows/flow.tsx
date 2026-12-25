@@ -9,7 +9,7 @@ import { CheckCircle2, Info, TriangleAlert, Undo2 } from 'lucide-react'
 import { Banner, Modal, SummaryTable } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
 import { isTest, type Step } from '../changes'
-import { Go, GoesTo as GoesWhere } from '../parts'
+import { Go, GoesTo as GoesWhere, KeepFocus } from '../parts'
 import { canStop, canTakeBack, sendSteps, stopWaiting, takeBack, wrote, type Happened, type Outcome } from '../send'
 import { backSays, secondsLeft, stopSays } from '../wait'
 
@@ -126,6 +126,7 @@ export function DoneFoot({ flow, onClose, test }: { flow: Flow; onClose: () => v
   if (outcomes.length && outcomes.every((o) => o.state === 'tested')) return <><span className="am-check ok"><CheckCircle2 size={15} aria-hidden /><span><b>Only tested.</b> Nothing was saved or sent.</span></span><span className="am-grow" /><Button onClick={flow.look}>Back to the change</Button><Button variant="primary" onClick={onClose}>Close</Button></>
   return (
     <>
+      <KeepFocus />
       <span className={`am-check ${good ? 'ok' : 'warn'}`}>{good ? <CheckCircle2 size={15} aria-hidden /> : <Info size={15} aria-hidden />}<span><b>{outcomeWords(outcomes)}.</b> {test ? 'Test mode: nothing went to the shops.' : [stopLine(outcomes, now), later].filter(Boolean).join(' ')}</span></span>
       <span className="am-grow" />
       {waits && <Button onClick={flow.again}>Send anyway…</Button>}
