@@ -107,7 +107,7 @@ export function AskTable({ label, lines, a }: { label: string; lines: readonly A
           l.now,
           l.own && !done ? <span key="x" className="ads-b-new"><Input size="sm" className="ads-b-own" inputMode="decimal" prefix={currencySymbol(l.currency)} value={boxText(l, a.text)} aria-invalid={!!bad || undefined} title={bad ?? undefined} onChange={(e) => a.write(l.id, e.target.value)} aria-label={`New bid of ${l.name}, you may change it`} />{bad ? <em data-bad>{bad}</em> : isOwn(l, a.text) && <em>Nexus: {l.next}</em>}</span>
             : <b key="x">{isOwn(l, a.text) && done?.yes ? `${currencySymbol(l.currency)}${(bidOf(l, a.text)! / 100).toFixed(2)}` : l.next}</b>,
-          done ? r ? r.ok ? <Tag key="r" tone={done.yes ? 'positive' : 'neutral'}>{r.words}</Tag> : <span key="r" className="ads-b-bad ads-small">{r.words}</span> : <span key="r" className="ads-muted">Still waits</span> : <span key="e" className={l.held ? 'ads-muted' : undefined}>{l.effect && !l.held ? l.effect : means(l, a.text)}</span>,
+          done ? r ? r.ok && r.words.length < 34 ? <Tag key="r" tone={done.yes ? 'positive' : 'neutral'}>{r.words}</Tag> : <span key="r" className={`ads-small ads-wraps${r.ok ? '' : ' ads-b-bad'}`}>{r.words}</span> : <span key="r" className="ads-muted">Still waits</span> : <span key="e" className={l.held ? 'ads-muted' : undefined}>{l.effect && !l.held ? l.effect : means(l, a.text)}</span>,
         ] }, ...(shows && !phone ? [{ id: `${l.id}+`, tone: l.held ? 'muted' as const : undefined, cells: ['', <List key="l" lines={l.also!.lines} />, '', '', '', ''] }] : [])]
       })} />
   </>)

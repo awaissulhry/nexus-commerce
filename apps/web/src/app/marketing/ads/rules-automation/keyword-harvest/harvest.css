@@ -71,8 +71,8 @@
 .ads-hto-more { margin-top: var(--nds-space-4); }
 .ads-hto-foot { flex: 0 1 auto; min-width: 0; }
 .ads-hto-kind { gap: var(--nds-space-8) var(--nds-space-18); }
-.ads-hto-num { width: 100%; min-width: 84px; max-width: 104px; }
-.ads-hto .pair .ads-hto-num { width: 104px; }
+.ads-hto-num { width: 100%; min-width: 84px; max-width: 120px; }
+.ads-hto .pair .ads-hto-num { width: 116px; }
 .ads-hto-see { align-self: stretch; justify-content: center; }
 .ads-hto-left { color: var(--nds-warning-text, var(--nds-warning-strong, var(--nds-text))); }
 .ads-hto-new { color: var(--nds-info-text, var(--nds-text-link)); font-weight: var(--nds-font-weight-semibold); }

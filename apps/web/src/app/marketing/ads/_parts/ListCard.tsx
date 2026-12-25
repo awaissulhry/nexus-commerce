@@ -19,6 +19,7 @@ import { GridCardList, useCardList, type CardFieldOverride } from '@/design-syst
 import { ColumnCustomizer, FilterBar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input, SegmentedControl, Skeleton } from '@/design-system/primitives'
 import { saveCsv, saveExcel } from './listFile'
+import { fitWidth } from './fitWidth'
 import { Swap } from './Swap'
 import './parts.css'
 
@@ -91,6 +92,9 @@ function kept(name: string): Kept[] | null {
 }
 const named = <T,>(c: ColDef<T>) => !!c.colId && !!c.headerName?.trim()
 
+/** A column is as wide as its own name with the sort arrow and the menu beside it, so that a press on it never cuts the name. */
+const roomy = <T,>(cols: ColDef<T>[]): ColDef<T>[] => cols.map((c) => (typeof c.width === 'number' && named(c) ? { ...c, width: Math.max(c.width, fitWidth([c.headerName], { min: 0, more: 74, px: 12 })) } : c))
+
 export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   const phone = useCardList()
   const [own, setOwn] = useState('')
@@ -112,10 +116,11 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   // The column of buttons measures itself. Told its first width again with every change of a row it shrank and grew back, which left a gap beside the table: it is told the width it has.
   const buttonsWidth = useRef<number | null>(null), keepsWidth = (def: ColDef<T>): ColDef<T> => ({ ...def, width: buttonsWidth.current ?? def.width })
   const hasMenu = !!p.rowMenu, verbs = useRef(p.verbs), hasVerbs = !!p.verbs; verbs.current = p.verbs
-  const all = useMemo((): ColDef<T>[] => (hasMenu ? [...p.cols, { ...keepsWidth(actionsColumn<T>({ ...(hasVerbs ? { primary: (r: T) => (verbs.current?.(r) ?? []) as unknown as RowVerbs<T> } : {}), menuLabel: (r) => menuName.current?.(r) ?? 'More', items: (r) => menu.current?.(r) ?? [] })),
+  const allCols = useMemo((): ColDef<T>[] => (hasMenu ? [...p.cols, { ...keepsWidth(actionsColumn<T>({ ...(hasVerbs ? { primary: (r: T) => (verbs.current?.(r) ?? []) as unknown as RowVerbs<T> } : {}), menuLabel: (r) => menuName.current?.(r) ?? 'More', items: (r) => menu.current?.(r) ?? [] })),
     // The buttons follow the state of the row: a row that changed draws them again.
     ...(hasVerbs ? { valueGetter: (x: { data?: T }) => x.data, equals: () => false } : {}) }] : p.cols), [p.cols, hasMenu, hasVerbs])
   const cols = useMemo(() => {
+    const all = roomy(allCols)
     // With saved views a column only STARTS hidden: what a view or a person says later must not be put back by these.
     if (saves) return all.map((c): ColDef<T> => (c.hide === undefined ? c : { ...c, hide: undefined, initialHide: c.hide ?? undefined }))
     if (!layout) return all
@@ -123,7 +128,7 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
     const place = all.filter(named).map((c, i) => ({ c: { ...c, hide: !(at.get(c.colId!)?.visible ?? !c.hide) }, i: at.get(c.colId!)?.i ?? 100 + i })).sort((a, b) => a.i - b.i).map((x) => x.c)
     let n = 0
     return all.map((c) => (named(c) ? place[n++]! : c))
-  }, [layout, all, saves])
+  }, [layout, allCols, saves])
   const [columnsNow, setColumnsNow] = useState<Kept[] | null>(null)
   /** The columns as the grid has them now (its order, what it shows). */
   const readColumns = useCallback((a: GridApi<T>) => setColumnsNow(a.getColumnState().map((c) => ({ key: c.colId, visible: !c.hide }))), [])
