@@ -100,7 +100,6 @@
 .ads-m-outname > * { width: 100%; min-width: 0; }
 .ads-m-outname > * > input { width: 100%; min-width: 0; }
 .ads-m-eur { display: flex; flex-wrap: wrap; gap: var(--nds-space-4) var(--nds-space-20); min-height: 28px; align-items: center; font-variant-numeric: tabular-nums; }
-@container ads-step (min-width: 800px) { .ads-m-lset { grid-template-columns: minmax(230px, 1fr) minmax(176px, .75fr) minmax(290px, 1.6fr); } }
 .ads-m-eur > span { display: inline-flex; align-items: center; gap: var(--nds-space-5); }
 .ads-m-eur b { color: var(--nds-text-strong); }
 .ads-m-act { flex-wrap: nowrap; }
@@ -138,6 +137,7 @@
 .ads-m-nowrap { flex-wrap: nowrap; }
 .ads-m-lbox { display: flex; flex-direction: column; gap: var(--nds-space-12); padding: var(--nds-space-12) var(--nds-space-14) var(--nds-space-14); border: 1px solid color-mix(in srgb, var(--lv) 40%, var(--nds-border)); border-left: 4px solid var(--lv); border-radius: var(--nds-radius-lg); background: color-mix(in srgb, var(--lv) 5%, var(--nds-surface)); }
 .ads-m-lset { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 236px), 1fr)); gap: var(--nds-space-10); }
+@container ads-step (min-width: 800px) { .ads-m-lset { grid-template-columns: minmax(230px, 1fr) minmax(176px, .75fr) minmax(290px, 1.6fr); } }
 .ads-m-lset .c { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nds-space-6); padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface); min-width: 0; }
 .ads-m-lset .t { font-weight: var(--nds-font-weight-bold); color: var(--nds-text); }
 .ads-m-lset em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
@@ -145,6 +145,7 @@
 .ads-m-eur > span { flex-wrap: wrap; min-width: 0; max-width: 100%; }
 /* Two buttons of an empty state stand in its middle. */
 .nds-empty .ads-row { justify-content: center; }
+.ads-m-eur .ads-keep { display: inline-flex; flex-direction: row; align-items: center; gap: var(--nds-space-4); }
 .ads-m-eur > span em { min-width: 0; overflow-wrap: anywhere; }
 .ads-m-ready { grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: var(--nds-space-10); }
 .ads-m-ready .nds-selcard.is-held { background: var(--nds-surface); }
